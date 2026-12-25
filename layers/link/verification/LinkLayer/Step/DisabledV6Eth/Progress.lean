@@ -280,7 +280,7 @@ theorem new_ok_disabled_v6_eth_rel (config : memory.Config) (arenas : ArrayArena
         simp only [Slice.length, Array.val_to_slice, arenas.routers6.property] at hr1v
         exact (arrayMutBack_val arenas.routers6 r1 (by rw [hr1v, List.length_replicate])).trans hr1v
       refine ⟨by rw [hf.ndEq, hw.linkMtuEq], hf.dueEq, hf.nowEq, by rw [hf.ndEq, hw.ownLenEq],
-        by rw [hf.ndEq, hw.enabledEq], hf.owedLenEq, ?_, ?_, by rw [hf.ndEq, hw.routerToldEq],
+        by rw [hf.ndEq, hw.enabledEq, ← Library.ok_inj (mem_is_router.symm.trans hw.isRouterEq)]; rfl, hf.owedLenEq, ?_, ?_, by rw [hf.ndEq, hw.routerToldEq],
         by rw [hf.ndEq, hw.routerNextEq]⟩
       · intro nb hnb; rw [hcv] at hnb; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hnb; simp [LinkEffect.no_neighbour6_eq]
       · intro r hr; rw [hrv] at hr; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr; simp [LinkEffect.no_router6_eq]

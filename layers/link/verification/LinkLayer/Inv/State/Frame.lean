@@ -112,6 +112,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         addrs4_nodup := h (.arp .addrs4Nodup)
         addrs4_perm := h (.arp .addrs4Perm)
         nb_nodup := h (.arp .nbNodup)
+        nb_claims_distinct := h (.arp .nbClaimsDistinct)
         nb_resolved_in_table := h (.arp .nbResolvedInTable)
         table_pro := h (.arp .tablePro)
         table_nodup := h (.arp .tableNodup)

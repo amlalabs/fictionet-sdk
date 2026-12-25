@@ -34,13 +34,17 @@ def discovery.Link.redirected
     Clause0_OwedUp)
   := counted_do
   _root_.Counted.tick.{0}
-  let before ← nd.Nd.entry memoryMemoryInst self.nd target
-  let after1 ← nd.redirect_learn target destination tlla before
-  let self1 ←
-    discovery.Link.apply6 memoryMemoryInst self now target after1 nd.NO_ACTIONS
-      discovery.Confirmed.No
-  let n ← nd.Nd.set_dest memoryMemoryInst self1.nd destination target
-  _root_.Counted.C.pure { self1 with nd := n }
+  let b ← _root_.Counted.storage (memoryMemoryInst.IS_ROUTER)
+  if b
+  then _root_.Counted.C.pure self
+  else
+    let before ← nd.Nd.entry memoryMemoryInst self.nd target
+    let after1 ← nd.redirect_learn target destination tlla before
+    let self1 ←
+      discovery.Link.apply6 memoryMemoryInst self now target after1
+        nd.NO_ACTIONS discovery.Confirmed.No
+    let n ← nd.Nd.set_dest memoryMemoryInst self1.nd destination target
+    _root_.Counted.C.pure { self1 with nd := n }
 
 theorem discovery.Link.redirected.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}

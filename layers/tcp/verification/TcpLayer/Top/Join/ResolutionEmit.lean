@@ -43,7 +43,7 @@ theorem RowsKept.of_emit
           prepared.built out bytes written ready.cold_tx_sound ready.tx_ok ready.built_ok
           (by rw [len, ready.len_eq]) native) run
     have token := TcpLayerSentFrame.sent_keeps_waiter sent
-    exact held.of_row_write laws read write ⟨{ HeldAs.of_sent sent with }, .inr token⟩
+    exact held.of_row_write laws read write { HeldFront.of_sent sent with marker := .inr token }
 
 /-- After a refusal of the segment chosen in `chosen`: the row is held as it was, or it is the row
 of that segment, whoever held it holds it, and it waits for nothing. -/
@@ -176,7 +176,7 @@ theorem RefusedSent.refused {s : Tcp M Bf Rn Rw Ow} {i : Usize} {old row : conn.
   · exact .inl (.refl _)
   · obtain ⟨_, _, _, _, rfl, _⟩ := segment_limit_written limited
     exact .inl (.of_waiter (by keeps_row))
-  · exact .inr ⟨selected, { HeldAs.of_sent sent with }, rfl⟩
+  · exact .inr ⟨selected, { HeldFront.of_sent sent with }, rfl⟩
 
 theorem RowsRel.of_unsent
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu before events history)

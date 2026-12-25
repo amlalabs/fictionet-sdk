@@ -38,7 +38,7 @@ theorem IpNativeEvolvedAt.arrive_fragment (atSt : IpNativeEvolvedAt c₀ e4₀ g
       List.flatMap_eq_nil_iff.mpr shown.above, List.flatMap_eq_nil_iff.mpr shown.up ▸ .nil,
       List.flatMap_eq_nil_iff.mpr shown.down ▸ .nil⟩
   rcases post.arrival with ⟨rfl, left⟩ | ⟨rfl, holds, e, inside, stamped⟩
-  · obtain ⟨fs, _, here, at_, onTime, -⟩ := atSt.close_call admitted (ip_arrive_keeps_six_fit actual).2.1 post.events
+  · obtain ⟨fs, _, here, at_, onTime, -⟩ := atSt.close_call admitted (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws actual)).settled.limits post.events
       run tells left table
       shown.timed (clock.imp_left fun ⟨same, untimed⟩ => ⟨same, congrArg (·.q) (post.still untimed), untimed⟩)
     exact ⟨.Done, s', actual, trivial, .inl ⟨fs, fun _ => ⟨_, _, _, _, _, _, here⟩, at_, onTime, (nomatch ·),

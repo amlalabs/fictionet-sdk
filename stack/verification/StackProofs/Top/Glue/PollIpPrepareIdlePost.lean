@@ -169,8 +169,6 @@ theorem ip_prepare_fixed_of_stages
       (Machines.callNow tick < ip.host.want_wake ∧ ip.host.now < ip.host.want_wake))
     (routeClock : (ip.host.routes4_len ||| ip.host.routes6_len) ≠ 0#usize →
       Host.set_now (ipMem R MB) ip.host (Machines.callNow tick) = ok ip.host)
-    (identFuture : ip.host.ident4_wake = 0#u64 ∨
-      (Machines.callNow tick < ip.host.ident4_wake ∧ ip.host.now < ip.host.ident4_wake))
     (pathClock : Host.path_mtu_clock (ipMem R MB) ip.host (Machines.callNow tick) = ok ip.host)
     (owedSettled : ip.host.icmp.len ≠ 0#usize →
       Host.settle_owed (ipMem R MB) ip.host (Machines.callNow tick) = ok ip.host)
@@ -182,7 +180,7 @@ theorem ip_prepare_fixed_of_stages
     (ipLayer R MB).prepare ip tick = ok (none, ip) := by
   rcases reasmFixed with hFuture | hExpFix
   · exact IpPrepareQuietAt.prepare_none
-      ⟨wantFuture, routeClock, identFuture, pathClock, owedSettled, hFuture, head⟩
+      ⟨wantFuture, routeClock, pathClock, owedSettled, hFuture, head⟩
   · let now := Machines.callNow tick
     have hWant :
         (if ip.host.want_wake != core.num.U64.MAX then do
@@ -245,133 +243,21 @@ theorem ip_prepare_fixed_of_stages
     rw [Machines.call_time_eq, bind_ok, hWant, bind_ok]
     simp only [lift, bind_ok]
     rw [hRoutes, bind_ok]
-    rcases identFuture with hZero | ⟨hAfterTick, hAfterHost⟩
-    case' inl =>
-      simp only [hZero, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
-      rw [← hZero]
-    case' inr =>
-      have hNz : (ip.host.ident4_wake != 0#u64) = true := by
-        have hNe : ip.host.ident4_wake ≠ 0#u64 := by
-          intro hZ; have : now.val < ip.host.ident4_wake.val := hAfterTick
-          rw [hZ] at this; simp at this
-        simp [hNe]
-      simp only [hNz, ↓reduceIte, not_le_of_gt hAfterTick, not_le_of_gt hAfterHost,
-        bind_ok, uncurry_apply_pair]
-    all_goals
-      change (do
-        let h ← Host.path_mtu_clock (ipMem R MB) ip.host now
-        _) = ok (none, ip)
-      rw [pathClock, bind_ok, hOwed, bind_ok, hReasm, bind_ok]
-      cases head with
-      | empty read => rw [read, bind_ok]
-      | deferred read retry nowEq => simp [read, retry, nowEq, bind_ok]
-      | retry read pending same waiting =>
-        rcases waiting with rfl | ⟨due, rfl, future⟩
-        · simp [read, bind_ok, pending, same]
-        · have notDue := not_le_of_gt future
-          simp at notDue
-          simp [read, bind_ok, pending, same, notDue]
+    change (do
+      let h ← Host.path_mtu_clock (ipMem R MB) ip.host now
+      _) = ok (none, ip)
+    rw [pathClock, bind_ok, hOwed, bind_ok, hReasm, bind_ok]
+    cases head with
+    | empty read => rw [read, bind_ok]
+    | deferred read retry nowEq => simp [read, retry, nowEq, bind_ok]
+    | retry read pending same waiting =>
+      rcases waiting with rfl | ⟨due, rfl, future⟩
+      · simp [read, bind_ok, pending, same]
+      · have notDue := not_le_of_gt future
+        simp at notDue
+        simp [read, bind_ok, pending, same, notDue]
 
-/-- Bridge the 40-tuple returned by Stage 3 of generated `Ip.prepare` to the
-clean `Host` expression accepted by `prepare_ident4_fixed`. -/
-theorem prepare_ident4_fields {hR : StackHost R MB} {tick : U64}
-    {hId : StackHost R MB}
-    (hS3Raw :
-      (if hR.ident4_wake != 0#u64 then
-        if hR.ident4_wake ≤ Machines.callNow tick then do
-          let (_, h1) ← Host.tick (ipMem R MB) hR (Machines.callNow tick)
-          ok (h1.config, h1.v4, h1.v4_len, h1.v6, h1.v6_len, h1.last4,
-            h1.last6, h1.limit, h1.limit4, h1.icmp, h1.payload_max,
-            h1.routes4_len, h1.routes6_len, h1.now, h1.last4_until,
-            h1.last6_until, h1.routes4, h1.routes6, h1.want_wake,
-            h1.redirect4_src, h1.redirect4_dst, h1.redirect4_tos,
-            h1.redirect4_set, h1.redirect4_gw, h1.groups4_len, h1.groups6_len,
-            h1.groups4, h1.groups6, h1.pmtu6, h1.path_mtu_entries, h1.has_pmtu4,
-            h1.has_pmtu6, h1.ident4, 0#u64, h1.link_mtu6, h1.six, h1.acquiring4,
-            h1.pmtu4, h1.address_limits, h1.route_limits)
-        else if hR.ident4_wake ≤ hR.now then do
-          let (_, h1) ← Host.tick (ipMem R MB) hR (Machines.callNow tick)
-          ok (h1.config, h1.v4, h1.v4_len, h1.v6, h1.v6_len, h1.last4,
-            h1.last6, h1.limit, h1.limit4, h1.icmp, h1.payload_max,
-            h1.routes4_len, h1.routes6_len, h1.now, h1.last4_until,
-            h1.last6_until, h1.routes4, h1.routes6, h1.want_wake,
-            h1.redirect4_src, h1.redirect4_dst, h1.redirect4_tos,
-            h1.redirect4_set, h1.redirect4_gw, h1.groups4_len, h1.groups6_len,
-            h1.groups4, h1.groups6, h1.pmtu6, h1.path_mtu_entries, h1.has_pmtu4,
-            h1.has_pmtu6, h1.ident4, 0#u64, h1.link_mtu6, h1.six, h1.acquiring4,
-            h1.pmtu4, h1.address_limits, h1.route_limits)
-        else
-          ok (hR.config, hR.v4, hR.v4_len, hR.v6, hR.v6_len, hR.last4, hR.last6,
-            hR.limit, hR.limit4, hR.icmp, hR.payload_max, hR.routes4_len,
-            hR.routes6_len, hR.now, hR.last4_until, hR.last6_until, hR.routes4,
-            hR.routes6, hR.want_wake, hR.redirect4_src, hR.redirect4_dst,
-            hR.redirect4_tos, hR.redirect4_set, hR.redirect4_gw, hR.groups4_len,
-            hR.groups6_len, hR.groups4, hR.groups6, hR.pmtu6, hR.path_mtu_entries,
-            hR.has_pmtu4, hR.has_pmtu6, hR.ident4, hR.ident4_wake, hR.link_mtu6,
-            hR.six, hR.acquiring4, hR.pmtu4, hR.address_limits, hR.route_limits)
-      else
-        ok (hR.config, hR.v4, hR.v4_len, hR.v6, hR.v6_len, hR.last4, hR.last6,
-          hR.limit, hR.limit4, hR.icmp, hR.payload_max, hR.routes4_len,
-          hR.routes6_len, hR.now, hR.last4_until, hR.last6_until, hR.routes4,
-          hR.routes6, hR.want_wake, hR.redirect4_src, hR.redirect4_dst,
-          hR.redirect4_tos, hR.redirect4_set, hR.redirect4_gw, hR.groups4_len,
-          hR.groups6_len, hR.groups4, hR.groups6, hR.pmtu6, hR.path_mtu_entries,
-          hR.has_pmtu4, hR.has_pmtu6, hR.ident4, hR.ident4_wake, hR.link_mtu6,
-          hR.six, hR.acquiring4, hR.pmtu4, hR.address_limits, hR.route_limits)) =
-      ok (hId.config, hId.v4, hId.v4_len, hId.v6, hId.v6_len, hId.last4, hId.last6,
-        hId.limit, hId.limit4, hId.icmp, hId.payload_max, hId.routes4_len,
-        hId.routes6_len, hId.now, hId.last4_until, hId.last6_until, hId.routes4,
-        hId.routes6, hId.want_wake, hId.redirect4_src, hId.redirect4_dst,
-        hId.redirect4_tos, hId.redirect4_set, hId.redirect4_gw, hId.groups4_len,
-        hId.groups6_len, hId.groups4, hId.groups6, hId.pmtu6, hId.path_mtu_entries,
-        hId.has_pmtu4, hId.has_pmtu6, hId.ident4, hId.ident4_wake, hId.link_mtu6,
-        hId.six, hId.acquiring4, hId.pmtu4, hId.address_limits, hId.route_limits)) :
-    hId = { hR with now := hId.now, ident4_wake := hId.ident4_wake } ∧
-    hR.now.val ≤ hId.now.val ∧
-    max (Machines.callNow tick).val hId.now.val = max (Machines.callNow tick).val hR.now.val ∧
-    (hId.ident4_wake = 0#u64 ∨
-      (Machines.callNow tick < hId.ident4_wake ∧ hId.now < hId.ident4_wake)) := by
-  have hOfTup : ∀ (a b : StackHost R MB),
-      (a.config, a.v4, a.v4_len, a.v6, a.v6_len, a.last4, a.last6,
-        a.limit, a.limit4, a.icmp, a.payload_max, a.routes4_len,
-        a.routes6_len, a.now, a.last4_until, a.last6_until, a.routes4,
-        a.routes6, a.want_wake, a.redirect4_src, a.redirect4_dst,
-        a.redirect4_tos, a.redirect4_set, a.redirect4_gw, a.groups4_len,
-        a.groups6_len, a.groups4, a.groups6, a.pmtu6, a.path_mtu_entries,
-        a.has_pmtu4, a.has_pmtu6, a.ident4, a.ident4_wake, a.link_mtu6,
-        a.six, a.acquiring4, a.pmtu4, a.address_limits, a.route_limits) =
-      (b.config, b.v4, b.v4_len, b.v6, b.v6_len, b.last4, b.last6,
-        b.limit, b.limit4, b.icmp, b.payload_max, b.routes4_len,
-        b.routes6_len, b.now, b.last4_until, b.last6_until, b.routes4,
-        b.routes6, b.want_wake, b.redirect4_src, b.redirect4_dst,
-        b.redirect4_tos, b.redirect4_set, b.redirect4_gw, b.groups4_len,
-        b.groups6_len, b.groups4, b.groups6, b.pmtu6, b.path_mtu_entries,
-        b.has_pmtu4, b.has_pmtu6, b.ident4, b.ident4_wake, b.link_mtu6,
-        b.six, b.acquiring4, b.pmtu4, b.address_limits, b.route_limits) → a = b := by
-    intro a b h; cases a; cases b; simp only [Prod.mk.injEq] at h
-    rcases h with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
-  apply prepare_ident4_fixed
-  by_cases hNz : (hR.ident4_wake != 0#u64) = true
-  · simp only [hNz, ↓reduceIte] at hS3Raw ⊢
-    by_cases hC1 : hR.ident4_wake ≤ Machines.callNow tick
-    · simp only [hC1, ↓reduceIte] at hS3Raw ⊢
-      obtain ⟨⟨_, h1⟩, hT, hOk⟩ := Library.bind_ok_inv hS3Raw
-      rw [hT, bind_ok]
-      exact congrArg ok (hOfTup { h1 with ident4_wake := 0#u64 } hId (Library.ok_inj hOk))
-    · simp only [hC1, ↓reduceIte] at hS3Raw ⊢
-      by_cases hC2 : hR.ident4_wake ≤ hR.now
-      · simp only [hC2, ↓reduceIte] at hS3Raw ⊢
-        obtain ⟨⟨_, h1⟩, hT, hOk⟩ := Library.bind_ok_inv hS3Raw
-        rw [hT, bind_ok]
-        exact congrArg ok (hOfTup { h1 with ident4_wake := 0#u64 } hId (Library.ok_inj hOk))
-      · simp only [hC2, ↓reduceIte] at hS3Raw ⊢
-        exact congrArg ok (hOfTup hR hId (Library.ok_inj hS3Raw))
-  · simp only [hNz, Bool.false_eq_true, ↓reduceIte] at hS3Raw ⊢
-    exact congrArg ok (hOfTup hR hId (Library.ok_inj hS3Raw))
-
-/-- Complete 7-stage postcondition of a native `(ipLayer R MB).prepare ip tick = ok (none, ip')`. -/
+/-- Complete postcondition of a native `(ipLayer R MB).prepare ip tick = ok (none, ip')`. -/
 structure PrepareNonePost (ip ip' : StackIp R MB) (tick : U64) : Prop where
   nowLe : ip'.host.now.val ≤ max (Machines.callNow tick).val ip.host.now.val
   pmtu6Same :
@@ -383,8 +269,6 @@ structure PrepareNonePost (ip ip' : StackIp R MB) (tick : U64) : Prop where
     (Machines.callNow tick < ip'.host.want_wake ∧ ip'.host.now < ip'.host.want_wake)
   routeClock : (ip'.host.routes4_len ||| ip'.host.routes6_len) ≠ 0#usize →
     Host.set_now (ipMem R MB) ip'.host (Machines.callNow tick) = ok ip'.host
-  identFuture : ip'.host.ident4_wake = 0#u64 ∨
-    (Machines.callNow tick < ip'.host.ident4_wake ∧ ip'.host.now < ip'.host.ident4_wake)
   pathClock : Host.path_mtu_clock (ipMem R MB) ip'.host (Machines.callNow tick) = ok ip'.host
   reasmFixed :
     (ip'.reasm.earliest = core.num.U64.MAX ∨
@@ -408,7 +292,7 @@ structure PrepareNonePost (ip ip' : StackIp R MB) (tick : U64) : Prop where
     ip'.reasm.earliest = core.num.U64.MAX ∨
       (Machines.callNow tick < ip'.reasm.earliest ∧ ip'.host.now < ip'.reasm.earliest)
 
-/-- Extract the full 7-stage postcondition from `(ipLayer R MB).prepare ip tick = ok (none, ip')`. -/
+/-- Extract the full postcondition from `(ipLayer R MB).prepare ip tick = ok (none, ip')`. -/
 theorem prepare_none_post
     {ip ip' : StackIp R MB} {tick : U64}
     (hWantBound : ip.host.want_wake = 0#u64 →
@@ -425,7 +309,7 @@ theorem prepare_none_post
   obtain ⟨rMask, hrMask, hPrep⟩ := Library.bind_ok_inv hPrep
   cases Library.ok_inj hrMask
   obtain ⟨hR, hStage2, hPrep⟩ := Library.bind_ok_inv hPrep
-  have hS2 : hR.want_wake = ww1 ∧ hR.ident4_wake = ip.host.ident4_wake ∧
+  have hS2 : hR.want_wake = ww1 ∧
       hR.routes4_len = ip.host.routes4_len ∧ hR.routes6_len = ip.host.routes6_len ∧
       hR.has_pmtu4 = ip.host.has_pmtu4 ∧ hR.has_pmtu6 = ip.host.has_pmtu6 ∧
       hR.pmtu6 = ip.host.pmtu6 ∧ hR.path_mtu_entries = ip.host.path_mtu_entries ∧
@@ -440,42 +324,24 @@ theorem prepare_none_post
     by_cases hRt : (ip.host.routes4_len ||| ip.host.routes6_len) = 0#usize
     · simp only [hRt, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hStage2
       subst hStage2
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         Nat.le_max_right _ _, hNowLt, fun h => (h hRt).elim⟩
     · have hNe : ((ip.host.routes4_len ||| ip.host.routes6_len) != 0#usize) = true := by simp [hRt]
       simp only [hNe, ↓reduceIte] at hStage2
-      obtain ⟨hN, h4, h6, hW, hId, hR4, hR6, hP4, hP6, hPm, hPe, hMx, hCfg, hIc, _⟩ :=
+      obtain ⟨hN, h4, h6, hW, hR4, hR6, hP4, hP6, hPm, hPe, hMx, hCfg, hIc, _⟩ :=
         host_set_now_fixed hStage2
       have hCallLt := callNow_lt_u64_max' tick
-      exact ⟨hW, hId, hR4, hR6, hP4, hP6, hPm, hPe, hMx, hCfg, hIc,
+      exact ⟨hW, hR4, hR6, hP4, hP6, hPm, hPe, hMx, hCfg, hIc,
         by rw [hN, Nat.max_comm], by rw [hN]; exact max_lt hNowLt hCallLt,
         fun _ => ⟨by rw [hN, Nat.max_comm], h4, h6⟩⟩
-  obtain ⟨hS2Want, _, _, _, _, hS2P6, hS2Pmtu6, hS2PmtuEnt, hS2Payload, _, hS2Icmp,
+  obtain ⟨hS2Want, _, _, _, hS2P6, hS2Pmtu6, hS2PmtuEnt, hS2Payload, _, hS2Icmp,
     hS2NowLe, hS2NowLt, hS2Routes⟩ := hS2
-  obtain ⟨tup, hS3Raw, hPrep⟩ := Library.bind_ok_inv hPrep
-  rcases tup with ⟨c, t, i2, t1, i3, p, t2, l, l1, i4, p1, i5, i6, i7, i8, i9, t3, t4, i10,
-    i11, i12, i13, b, i14, i15, i16, a, a1, t5, p2, b1, b2, i17, i18, i19, c1,
-    a2, t6, p3, p4⟩
-  obtain ⟨hId, hIdDef⟩ : ∃ h : StackHost R MB, h =
-      { config := c, v4 := t, v4_len := i2, v6 := t1, v6_len := i3, last4 := p, last6 := t2,
-        limit := l, limit4 := l1, icmp := i4, payload_max := p1, routes4_len := i5,
-        routes6_len := i6, now := i7, last4_until := i8, last6_until := i9, routes4 := t3,
-        routes6 := t4, want_wake := i10, redirect4_src := i11, redirect4_dst := i12,
-        redirect4_tos := i13, redirect4_set := b, redirect4_gw := i14, groups4_len := i15,
-        groups6_len := i16, groups4 := a, groups6 := a1, pmtu6 := t5, path_mtu_entries := p2,
-        has_pmtu4 := b1, has_pmtu6 := b2, ident4 := i17, ident4_wake := i18, link_mtu6 := i19,
-        six := c1, acquiring4 := a2, pmtu4 := t6, address_limits := p3, route_limits := p4 } :=
-    ⟨_, rfl⟩
-  simp only [uncurry_apply_pair] at hPrep
-  rw [← hIdDef] at hPrep
-  obtain ⟨hIdEq, hIdNowGe, hIdMax, hIdFut⟩ :=
-    prepare_ident4_fields (hId := hId) (by rw [hIdDef]; exact hS3Raw)
   obtain ⟨hPmtu, hStage4, hPrep⟩ := Library.bind_ok_inv hPrep
   obtain ⟨hPmtuEq, hPmtuNowGe, hPmtuMax, hPmtuClk, _⟩ := path_mtu_clock_fixed hStage4
   have hPmtuNowLt : hPmtu.now.val < U64.max := by
     have hCallLt := callNow_lt_u64_max' tick
     have hPmtuMaxR : max (Machines.callNow tick).val hPmtu.now.val =
-        max (Machines.callNow tick).val hR.now.val := hPmtuMax.trans hIdMax
+        max (Machines.callNow tick).val hR.now.val := hPmtuMax
     omega
   obtain ⟨hOwed, hStage5, hPrep⟩ := Library.bind_ok_inv hPrep
   have hS5 : hOwed = { hPmtu with icmp := hOwed.icmp, now := hOwed.now } ∧
@@ -498,19 +364,19 @@ theorem prepare_none_post
     · simp only [hIcZ, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hStage5
       subst hStage5
       refine ⟨rfl, le_rfl, rfl, hPmtuNowLt, fun h => (h hIcZ).elim, fun hWf => ?_⟩
-      rw [hPmtuEq, hIdEq]; dsimp only; rw [hS2Icmp]; exact hWf
+      rw [hPmtuEq]; dsimp only; rw [hS2Icmp]; exact hWf
     · have hNe : (hPmtu.icmp.len != 0#usize) = true := by simp [hIcZ]
       simp only [hNe, ↓reduceIte] at hStage5
       obtain ⟨hEq5, hGe5, hMax5, hLt5, ⟨ent, hSl, hFit⟩, hFix5⟩ :=
         host_settle_owed_post hPmtuNowLt hStage5
       refine ⟨hEq5, hGe5, hMax5, hLt5, fun _ => ⟨ent, hSl, hFit, hFix5⟩, fun hWf => ?_⟩
       apply host_settle_owed_keeps_ringWf _ hStage5
-      rw [hPmtuEq, hIdEq]; dsimp only; rw [hS2Icmp]; exact hWf
-  have hOwedFrame : IpExpireHostFrame hId hOwed := by
-    rw [hS5.1, hPmtuEq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rw [hPmtuEq]; dsimp only; rw [hS2Icmp]; exact hWf
+  have hOwedFrame : IpExpireHostFrame hR hOwed := by
+    rw [hS5.1, hPmtuEq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hOwedMaxEq : max (Machines.callNow tick).val hOwed.now.val =
       max (Machines.callNow tick).val hR.now.val := by
-    rw [hS5.2.2.1, hPmtuMax, hIdMax]
+    rw [hS5.2.2.1, hPmtuMax]
   have hOwedEffLe : max (Machines.callNow tick).val hOwed.now.val ≤
       max (Machines.callNow tick).val ip.host.now.val := by
     rw [hOwedMaxEq]; omega
@@ -581,9 +447,7 @@ theorem prepare_none_post
             ⟨by rw [hS2Payload]; exact hFloor.payloadFloor,
              by rw [hS2Payload]; exact hFloor.payloadAdd,
              fun hp => by rw [hS2PmtuEnt, hS2Pmtu6]; exact hFloor.pmtu6Entries (by rw [← hS2P6]; exact hp)⟩
-          have hFloorId : IpPmtu6Floor hId := by
-            rw [hIdEq]; exact ⟨hFloorR.payloadFloor, hFloorR.payloadAdd, hFloorR.pmtu6Entries⟩
-          have hFloorOwed : IpPmtu6Floor hOwed := hOwedFrame.pmtu6Floor hFloorId
+          have hFloorOwed : IpPmtu6Floor hOwed := hOwedFrame.pmtu6Floor hFloorR
           obtain ⟨ent, hSlOwed, hEntFloor⟩ := pmtu6_slice_of_floor hFloorOwed
           have hHeadOwed : IpHeadFitsAt (ipMem R MB) hOwed.icmp ent hOwed.payload_max.2 eff6
               hOwed.config.path_mtu_expiry_ms.2 := by
@@ -619,7 +483,7 @@ theorem prepare_none_post
           fun _ => ⟨rfl, Or.inr hFut⟩,
           fun _ _ hNe => (hS5.2.2.2.2.1 hNe).choose_spec.2.2,
           fun _ _ => Or.inr hFut⟩
-  have hAllFrame : IpExpireHostFrame hId ip'.host := hOwedFrame.trans hS6.1
+  have hAllFrame : IpExpireHostFrame hR ip'.host := hOwedFrame.trans hS6.1
   have hFinalMax : max (Machines.callNow tick).val ip'.host.now.val =
       max (Machines.callNow tick).val hR.now.val := hS6.2.2.1.trans hOwedMaxEq
   have hFinalNowLe : ip'.host.now.val ≤ max (Machines.callNow tick).val ip.host.now.val := by omega
@@ -627,37 +491,28 @@ theorem prepare_none_post
       ip'.host.has_pmtu6 = ip.host.has_pmtu6 ∧
       ip'.host.pmtu6 = ip.host.pmtu6 ∧
       ip'.host.path_mtu_entries = ip.host.path_mtu_entries :=
-    ⟨hAllFrame.payload_max.trans (by rw [hIdEq]; exact hS2Payload),
-     hAllFrame.has_pmtu6.trans (by rw [hIdEq]; exact hS2P6),
-     hAllFrame.pmtu6.trans (by rw [hIdEq]; exact hS2Pmtu6),
-     hAllFrame.path_mtu_entries.trans (by rw [hIdEq]; exact hS2PmtuEnt)⟩
-  refine ⟨hFinalNowLe, hPmtu6Same, ?_, ?_, ?_, ?_, hS6.2.2.2.1, hHead, ?_,
+    ⟨hAllFrame.payload_max.trans hS2Payload,
+     hAllFrame.has_pmtu6.trans hS2P6,
+     hAllFrame.pmtu6.trans hS2Pmtu6,
+     hAllFrame.path_mtu_entries.trans hS2PmtuEnt⟩
+  refine ⟨hFinalNowLe, hPmtu6Same, ?_, ?_, ?_, hS6.2.2.2.1, hHead, ?_,
     hS6.2.2.2.2.2.1, hS6.2.2.2.2.2.2⟩
   · have hWantEq : ip'.host.want_wake = ww1 :=
-      hAllFrame.want_wake.trans (by rw [hIdEq]; exact hS2Want)
+      hAllFrame.want_wake.trans hS2Want
     rcases hWWPost with hM | ⟨hT, hAll⟩
     · exact Or.inl (hWantEq.trans hM)
     · rw [hWantEq]; exact Or.inr ⟨hT, hAll ip'.host.now hFinalNowLe⟩
   · intro hRt
-    have hR4Eq : ip'.host.routes4_len = hR.routes4_len := hAllFrame.routes4_len.trans (by rw [hIdEq])
-    have hR6Eq : ip'.host.routes6_len = hR.routes6_len := hAllFrame.routes6_len.trans (by rw [hIdEq])
+    have hR4Eq : ip'.host.routes4_len = hR.routes4_len := hAllFrame.routes4_len
+    have hR6Eq : ip'.host.routes6_len = hR.routes6_len := hAllFrame.routes6_len
     have hRtR : (hR.routes4_len ||| hR.routes6_len) ≠ 0#usize := by rw [← hR4Eq, ← hR6Eq]; exact hRt
     obtain ⟨hNowR, h4R, h6R⟩ := hS2Routes hRtR
     have hNowFinal : (Machines.callNow tick).val ≤ ip'.host.now.val := by
       have hGe : hR.now.val ≤ ip'.host.now.val := by omega
       omega
-    have hL4Eq : ip'.host.last4_until = hR.last4_until := hAllFrame.last4_until.trans (by rw [hIdEq])
-    have hL6Eq : ip'.host.last6_until = hR.last6_until := hAllFrame.last6_until.trans (by rw [hIdEq])
+    have hL4Eq : ip'.host.last4_until = hR.last4_until := hAllFrame.last4_until
+    have hL6Eq : ip'.host.last6_until = hR.last6_until := hAllFrame.last6_until
     exact host_set_now_fixed_of_fields hNowFinal (hL4Eq.symm ▸ h4R) (hL6Eq.symm ▸ h6R)
-  · rcases hIdFut with hZ | ⟨hT, hH⟩
-    · exact Or.inl (hAllFrame.ident4_wake.trans hZ)
-    · rw [hAllFrame.ident4_wake]
-      have hMaxId : max (Machines.callNow tick).val ip'.host.now.val =
-          max (Machines.callNow tick).val hId.now.val :=
-        (hS6.2.2.1.trans hS5.2.2.1).trans hPmtuMax
-      have hTV : (Machines.callNow tick).val < hId.ident4_wake.val := hT
-      have hHV : hId.now.val < hId.ident4_wake.val := hH
-      exact Or.inr ⟨hT, show ip'.host.now.val < hId.ident4_wake.val by omega⟩
   · apply path_mtu_clock_fixed_of_clock
     intro hOr
     have hOrPmtu : hPmtu.has_pmtu4 = true ∨ hPmtu.has_pmtu6 = true := by
@@ -673,7 +528,6 @@ theorem prepare_none_post
 end StagePost
 
 #print axioms ip_prepare_fixed_of_stages
-#print axioms prepare_ident4_fields
 #print axioms prepare_none_post
 
 end StackGlue.Poll

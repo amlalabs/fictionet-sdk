@@ -66,7 +66,7 @@ theorem commits_asked {before after : p.State} {call : PublicCall p before after
   cases call <;> simp only [PublicCall.LowerShown] at low
   case poll | pollEgress | pollIngressSingle | pollMaintenance =>
     obtain ⟨_, low⟩ := low
-    obtain ⟨-, timed, _, _, at_, due, same, rfl⟩ := low.commitOfRoutes change here
+    obtain ⟨-, timed, _, _, at_, due, same, -, rfl⟩ := low.commitOfRoutes change here
     obtain ⟨accepted, run⟩ := native_interface_routes_due_of_run due
     have held := at_.lower.held
     obtain ⟨rfl, -⟩ := held.routes_due at_.lower.tablesReady run
@@ -76,14 +76,16 @@ theorem commits_asked {before after : p.State} {call : PublicCall p before after
     cases answer with
     | false => rw [(low.2.2.1 rfl).2] at here; cases here
     | true =>
-      rw [low.2.2.2 rfl] at here
+      rcases low.2.2.2 rfl with ⟨-, -, none_⟩ | ⟨other, one⟩
+      · rw [none_] at here; cases here
+      rw [one] at here
       cases List.mem_singleton.mp here
       rcases set_ip_addrs_made ran with ⟨-, no, -⟩ | ⟨_, _, _, _, _, _, _, listed, split, fits, routed, -, -⟩
       · cases no
       obtain ⟨shown, native⟩ := set_ip_addrs_shown ran listed split routed
       change CommitAsked next.cx.addressing _
-      rw [shown]
-      exact reached.lower.commitAsked fits.1 native
+      rw [shown] at other ⊢
+      exact reached.lower.commitAsked fits.1 (native other)
   case setHardwareAddr | learnNeighbour4 => rw [low.1] at here; cases here
   all_goals
     rw [low.2] at here

@@ -233,6 +233,7 @@ theorem redirected_step_kept {s s' : ArrayLink} {now : U64} {target destination 
     (h : discovery.Link.redirected Mem s now target destination tlla = ok s') :
     StepKept s s' := by
   unfold discovery.Link.redirected at h
+  rw [LinkLayerState.host_does] at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
@@ -254,6 +255,7 @@ theorem solicited_step_kept {s s' : ArrayLink} {now : U64} {env : ndwire.Envelop
     (h : discovery.Link.solicited Mem s now env target read = ok s') :
     StepKept s s' := by
   unfold discovery.Link.solicited at h
+  simp -zeta only [↓LinkLayerState.host_bind] at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   split at h
   · rw [ok.injEq] at h; rw [← h]; exact .kept rfl

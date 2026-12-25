@@ -311,8 +311,10 @@ public import FictionetLayerLink.Groups.Link_cached_link
 public import FictionetLayerLink.Groups.Link_lookup
 public import FictionetLayerLink.Groups.Announced
 public import FictionetLayerLink.Groups.Insert
+public import FictionetLayerLink.Groups.Link_failed4_place_loop
+public import FictionetLayerLink.Groups.Link_learn
 public import FictionetLayerLink.Groups.Link_arp
-public import FictionetLayerLink.Groups.Link_failed4_loop
+public import FictionetLayerLink.Groups.Link_failed4
 public import FictionetLayerLink.Groups.Link_ask_at
 public import FictionetLayerLink.Groups.Link_resolve4
 public import FictionetLayerLink.Groups.Link_wanted_loop
@@ -322,7 +324,6 @@ public import FictionetLayerLink.Groups.Link_resolving
 public import FictionetLayerLink.Groups.Link_destination_slot
 public import FictionetLayerLink.Groups.Link_destination
 public import FictionetLayerLink.Groups.Link_destination_for_send
-public import FictionetLayerLink.Groups.Link_stale_would_fill_active
 public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
 public import FictionetLayerLink.Groups.Link_resolving6
 public import FictionetLayerLink.Groups.Link_unresolved
@@ -378,6 +379,7 @@ public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWire
 public import FictionetLayerLink.Groups.arrive_ip
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_arrive
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerToldNoLesson_told
+public import FictionetLayerLink.Groups.memory_Memory_IS_ROUTER_default
 public import FictionetLayerLink.Groups.memory_Config_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.memory_Config_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.memory_Config_Insts_CoreCmpPartialEqConfig_eq

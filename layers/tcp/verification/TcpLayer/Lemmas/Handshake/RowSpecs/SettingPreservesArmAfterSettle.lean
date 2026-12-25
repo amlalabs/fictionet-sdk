@@ -348,8 +348,11 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
       min c'.timers.retransmit.val (min c'.timers.persist.val
         (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val)))
   owes_mono       : c.owes = true → c'.owes = true
-  cold_deferred   : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-      (c.cold_mask.val &&& conn.COLD_DEFERRED.val)
+  /-- What a setting leaves put off was put off before: another TOS lets it try again. -/
+  deferred_back   : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
+  still_due       : (c.owes = true ∨ (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) →
+      (c'.owes = true ∨ (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
   unsent_ts_offer : c.state = .SynSent → c.send.max = c.send.iss →
     c'.send_cold.active_ts_offer = c.send_cold.active_ts_offer
   active_cubic : c'.cc.cubic.epoch_active = true →
@@ -373,7 +376,7 @@ theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserve
   reports_abandoned := rfl
   retrans_una := rfl; retrans_count := rfl; retrans_r2_syn := rfl; retrans_r1_adv := id; retrans_neg := rfl; retrans_probe_at := rfl
   timer_retx := rfl; timer_persist := rfl; timer_tw := rfl; timer_ack := rfl; ecn_hold := rfl
-  timers_settled := id; owes_mono := id; cold_deferred := rfl
+  timers_settled := id; owes_mono := id; deferred_back := id; still_due := id
   unsent_ts_offer := fun _ _ => rfl
   active_cubic := fun _ => ⟨rfl, rfl⟩
   last_keep_alive := rfl
@@ -438,7 +441,8 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
   ecn_hold_end := h23.ecn_hold_end.trans h12.ecn_hold_end
   timers_settled := fun h => h23.timers_settled (h12.timers_settled h)
   owes_mono := fun h => h23.owes_mono (h12.owes_mono h)
-  cold_deferred := h23.cold_deferred.trans h12.cold_deferred
+  deferred_back := h12.deferred_back ∘ h23.deferred_back
+  still_due := h23.still_due ∘ h12.still_due
   unsent_ts_offer := fun hst heq => (h23.unsent_ts_offer (by rw [h12.state]; exact hst)
     (by rw [h12.send]; exact heq)).trans (h12.unsent_ts_offer hst heq)
   active_cubic := fun active => by

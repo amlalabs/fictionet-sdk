@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.IpArrives
 import IpLayer.Top.Rfc.Hosts
 import IpLayer.Top.Rfc.IpRelDeferred
@@ -51,17 +52,17 @@ theorem reconfigured_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     (v : Whole.Six) (hconf : v.configured = IpLayerSend.configuredOf six1)
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
     (ev : Whole.Ev) (step : ∀ q', Whole.Reconfigured H q1 v q' → Whole.HostStep H ipChoices q ev q')
-    (htime : (Whole.whole H ipChoices).time ev = none)
-    (hb : [ev].flatMap (Whole.whole H ipChoices).below =
+    (htime : (Whole.wholeAnyIds4 H ipChoices).time ev = none)
+    (hb : [ev].flatMap (Whole.wholeAnyIds4 H ipChoices).below =
       Machines.Calls.tookBelow RfcFormIpReading.ipReading h (.below b :: Machines.Calls.answer .Done : List IpEv))
-    (ha : [ev].flatMap (Whole.whole H ipChoices).above =
+    (ha : [ev].flatMap (Whole.wholeAnyIds4 H ipChoices).above =
       Machines.Calls.tookAbove RfcFormIpReading.ipReading h (.below b :: Machines.Calls.answer .Done : List IpEv))
     (hu : List.Forall₂ RfcFormIpReading.ipReading.up
       (Machines.Calls.ups (.below b :: Machines.Calls.answer .Done : List IpEv))
-      ([ev].flatMap (Whole.whole H ipChoices).up))
+      ([ev].flatMap (Whole.wholeAnyIds4 H ipChoices).up))
     (hd : List.Forall₂ RfcFormIpReading.ipReading.down
       (Machines.Calls.downs (.below b :: Machines.Calls.answer .Done : List IpEv))
-      ([ev].flatMap (Whole.whole H ipChoices).down))
+      ([ev].flatMap (Whole.wholeAnyIds4 H ipChoices).down))
     (s2 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (post : IpLayerSix.Apply6Post mem { s1 with host := { s1.host with six := six1 } } (callNow now) q1.owed s2)
     (run : ∀ s3, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s2 = ok s3 →
@@ -85,15 +86,15 @@ theorem reconfigured_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     rw [show H.now { q1 with six := { v with held := v.assigned } } = _ from hH3]
     exact hkept, rfl⟩
   have hheld := IpLayerOwedKept.revalidated_held hinv1 (by rw [howed1]; exact hrq.host.owed) hkept
-  have hrun3C := Machines.Rfc.Runs.snoc hrq.runs hstep
-  have hrun3 := runs_start_imp (fun _ h => h.1) hrun3C
-  refine ⟨.Done, s3, run s3 hlower, trivial, Or.inl ⟨[ev], fun _ => ⟨_, _, hgw, _,
+  have hrun3C := hrq.runs.snoc (Whole.hostStepAnyIds4_of_hostStep hstep) (by owed_atomic)
+  have hrun3 := hrun3C.runs
+  refine ⟨.Done, s3, run s3 hlower, trivial, Or.inl ⟨[ev], ⟨fun _ => ⟨_, _, hgw, _,
     { aged := ?_, runs := hrun3C, host := ⟨hH3, hheld⟩, inv := hinv3, v6_entries := ?_, kept := ?_,
       now_eq := ?_ }⟩,
     (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; rw [htime] at ht'; cases ht'),
     (onTime_of_runs mem H _ e4 _ g4 g6 s s3 l _ q _ hrun hrq.inv hH3 hrun3 hinv3 _
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; rw [htime] at ht'; cases ht')),
-    (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+    (fun h => by cases h), (fun _ h => by cases h), (fun h => by cases h)⟩⟩⟩
   · show ReasmV6Entries _ q1.reasm
     rw [hreasm1]; exact hrq.v6_entries
   · exact kept_step hrun3 hrq.kept hb ha hu hd

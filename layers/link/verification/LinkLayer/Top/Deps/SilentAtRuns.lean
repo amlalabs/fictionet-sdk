@@ -428,6 +428,8 @@ structure FlushExpiredCleanPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   silent : (∀ e ∈ es,
       LinkSilentStamped c q.arp.clock e)
   clock_eq : q'.arp.clock = q.arp.clock
+  asked_eq : q'.arp.asked = q.arp.asked
+  table_sublist : q'.arp.table.Sublist q.arp.table
   inv : StateInv c s q'
   fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
   clean : (∀ t, q.arp.clock ≤ t → CleanAt c s q t → CleanAt c s q' t)
@@ -438,7 +440,7 @@ structure FlushExpiredCleanPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (
 theorem flush_expired_clean {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (quiet : Quiet c s q) :
     ∃ es q', FlushExpiredCleanPost c s q es q' := by
-  obtain ⟨es, q', run, silent, clock, valid, fresh, sameNd, flushes⟩ := inv.flush_expired_with_nd
+  obtain ⟨es, q', run, silent, clock, asked, valid, sublist, fresh, sameNd, flushes⟩ := inv.flush_expired_with_nd
   have keep : ∀ time, q.arp.clock ≤ time → CleanAt c s q time → CleanAt c s q' time := by
     intro time bound clean
     have notOverdue : ¬ q.nd.Overdue c q.arp.clock :=
@@ -450,6 +452,8 @@ theorem flush_expired_clean {c : _root_.Link.Calls.Config} {s : ArrayLink}
   exact ⟨es, q', { runs := run,
                    silent := silent,
                    clock_eq := clock,
+                   asked_eq := asked,
+                   table_sublist := sublist,
                    inv := valid,
                    fresh := fresh,
                    clean := keep,
@@ -473,6 +477,9 @@ structure WriteRequestPreservesNdPost (c : _root_.Link.Calls.Config) (s : ArrayL
   time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some s.now.val)
   inv : StateInv c s' q'
   nd_eq : s'.nd = s.nd
+  table_held : (∀ entry ∈ q.arp.table, ArpEntryHasRow s entry) →
+    ∀ entry ∈ q'.arp.table, ArpEntryHasRow s' entry
+  requests_recorded : ArpRequestsRecorded s q → ArpRequestsRecorded s' q'
   clean : (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val)
   no_dad_frames : FramesNotDad c es
 
@@ -507,6 +514,8 @@ theorem write_request_preserves_nd {c : _root_.Link.Calls.Config} {s : ArrayLink
                                   time_ok := times,
                                   inv := valid,
                                   nd_eq := nd,
+                                  table_held := write_request_post.table_held,
+                                  requests_recorded := write_request_post.requests_recorded,
                                   clean := ?_,
                                   no_dad_frames := notDad }⟩
   intro clean

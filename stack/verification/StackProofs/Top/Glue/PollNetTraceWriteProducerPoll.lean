@@ -19,7 +19,7 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.UdpTurn)
+local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
 
 private theorem poll_walked {start out : p.State} {timestamp : time.Instant} {answer : iface.PollResult} {steps : Steps}
     (returned : iface.InterfaceOf.poll p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
@@ -156,11 +156,11 @@ theorem PublicCall.walked {before after : p.State} (call : PublicCall p before a
     obtain ⟨now, timed, advance, run⟩ := poll_ingress_single_walked ran made
     exact whole run (fun _ again => again) ⟨timed, advance⟩
   | pollMaintenance =>
-    obtain ⟨_, _, _, _, _, _, _, routes, pull, rfl⟩ := made
-    exact still rfl rfl fun dev now =>
-      (routes.no_device dev now).append (StillSteps.one (.inr (.inr (.inr rfl))) pull.quiet dev now)
+    obtain ⟨_, _, _, _, _, _, _, _, _, routes, pull, rfl⟩ := made
+    exact still rfl rfl fun dev now => (routes.no_device dev now).append (pull.no_device dev now)
   | setIpAddrs =>
-    rcases made with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩
+    rcases made with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩
+    · exact still rfl rfl StillSteps.nil
     · exact still rfl rfl StillSteps.nil
     · exact still rfl rfl (StillSteps.one (.inl rfl) rfl)
   | _ =>

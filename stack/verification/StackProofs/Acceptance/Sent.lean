@@ -270,6 +270,14 @@ def serviceOf : QueuedReply → Nat
   | .reply .. => 0
   | .conn _ _ _ more => 4 * more.diffserv
 
+open Classical in
+/-- `from_` is the address the datagram `d` goes from: the one it names, or, where it leaves that to the host, one the host may
+choose for its destination: "the networking software MUST choose a source address" (RFC 1122 3.3.4.2). By the permission it goes
+from 0.0.0.0. -/
+def GoesFrom (addressing : iface.Addressing) (d : Datagram) (from_ : addresses.Address) : Prop :=
+  if Unspecified d.source ∧ d.permitted = false then SourceFor s r addressing d.to_.remote.address (some from_)
+  else from_ = d.source
+
 /-- Nothing that may go is left, at the time `clock`; with `noRoom`, the device refused a frame. -/
 structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where
   syns : ∀ d ∈ g.dials, SynGone o s r g noRoom addressing clock d ∧ SynAgain o s r g noRoom addressing clock d
@@ -286,8 +294,9 @@ structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where
   refused, and does not wait. It is a duty of one poll: under the condition at the head of this file (one frame a poll, and
   IP owes a message at every poll) a datagram may wait for ever. -/
   datagrams : ∀ slot x rest, waiting r slot = x :: rest →
-    let path := pathOf (RfcFormIpReading.ipAddrOf x.2.source) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0
-    WaitsForHop s r (msOf clock) path ∨ noRoom ∨ Tentative s r addressing x.2.source ∨
+    (∃ from_, GoesFrom s r addressing x.2 from_ ∧ WaitsForHop s r (msOf clock)
+        (pathOf (RfcFormIpReading.ipAddrOf from_) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0)) ∨
+      noRoom ∨ Tentative s r addressing x.2.source ∨
       (isV6 x.2.source = true ∧ Unspecified x.2.source ∧ (heldBy addressing true) ≠ [] ∧
         ∀ c ∈ heldBy addressing true, NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1))
   /-- And the messages of IP. -/

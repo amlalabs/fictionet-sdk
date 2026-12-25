@@ -101,6 +101,7 @@ private theorem redirected_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     (hr : ResCapInv s) (h : discovery.Link.redirected Mem s now target dst tlla = ok s') :
     ResCapInv s' := by
   unfold discovery.Link.redirected at h
+  rw [LinkLayerState.host_does] at h
   obtain ⟨bef, hbef, h⟩ := result_bind_eq_ok h
   obtain ⟨aft, haft, h⟩ := result_bind_eq_ok h
   have hred : ∀ en, aft = some en → en.reach = .Incomplete → ∃ b, bef = some b ∧ b.reach = .Incomplete := by
@@ -218,8 +219,8 @@ private theorem learn_preserves_resCapInv {s s' : ArrayLink} {addr : U32}
     obtain ⟨cap, nodup⟩ := hr
     exact ⟨cap.replace_arp hread (hback _) rfl (Nat.le_of_eq rfl), nodup⟩
   | refused _ _ _ _ _ => exact hr
-  | full _ _ _ _ _ _ _ => exact hr
-  | @added count at_ at1 used1 before rows rows' back s2 group len place held add kept taken room
+  | full _ _ _ _ _ _ _ _ => exact hr
+  | @added count at_ _ at1 used1 before rows rows' back s2 group len place held add _ kept taken room
       nextUsed asMut write rem =>
     rw [mem_nb_mut, array_as_mut_eq] at asMut
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
@@ -519,7 +520,9 @@ theorem emit_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {out o
       cases Result.ok_injective len
       by_cases none_ : at_ = 8#usize
       · rw [same none_]; exact cap2
-      · obtain ⟨⟨_, _, asMut, n1, put, _, index, rows⟩, keeps⟩ := other none_
+      · have written := other none_
+        have keeps := written.keeps
+        obtain ⟨_, _, asMut, n1, put, _, index, rows⟩ := written.rows
         rw [mem_nb_mut, array_as_mut_eq] at asMut
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
         obtain ⟨inside, read, back⟩ := slice_index_mut_ok_bounds s2.neighbours at_ n1 put index

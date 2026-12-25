@@ -126,6 +126,7 @@ theorem public_resolving_poll_egress_calls
   have plain : ColdWildcardResolvingGuardedNativeLaws driver eff tcp udp isIp c₀ facts₀ n fun _ : State => True :=
     { clock := fun _ _ => trivial
       lowerStep := fun _ _ => trivial
+      expire := fun _ _ => trivial
       turn := fun run _ at_ => ColdWildcardResolvingGuardedTransportLaws.turn
         ⟨fun _ _ => trivial, fun _ _ _ => trivial, fun _ _ _ => trivial, fun _ _ => trivial⟩ storage
         layerFacts.send_facts run trivial at_

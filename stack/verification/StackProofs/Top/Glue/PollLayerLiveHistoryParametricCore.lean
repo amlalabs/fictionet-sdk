@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollLayerLiveHistoryCore
 import StackProofs.Top.Glue.PollLowerIdle
+import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollTransportChoice
 import StackProofs.Top.Glue.PollUdpRetryNetwork
 import StackProofs.Top.Glue.PollEntryAcquireSpec
@@ -185,6 +186,7 @@ structure ParametricJoinedBundle
     (ChainInv linkTakes (StackDriven.Prepare.ipTakes R MB)
       (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h))
     (PairInv ipUpRouted (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)) (fun _ => True)
+  expires₂ : IpExpireStep Rel₂
   start₁ : Rel₁ initial.lower.lower [] []
   start₂ : Rel₂ initial.lower.upper [] []
   start₃ : Rel₃ initial.upper.first [] []
@@ -230,6 +232,19 @@ def OuterChainInv
         (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h)))
     (PairInv ipUpRouted (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
     s H
+
+/-- The end of the overdue reassemblies keeps the outer history. -/
+theorem OuterChainInv.expire
+    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
+    {s : Joined R MB TM UM B G C O U P Rows Addr} {ip : StackDriven.IpState R MB} {tick : U64}
+    (clock : s.lower.upper.host.now.val ≤ callTime tick)
+    (ended : fictionet_layer_ip.Ip.expire (ipMem R MB) s.lower.upper tick = ok ip)
+    (inv : OuterChainInv bundle s) : OuterChainInv bundle (joinedWithIp s ip) := by
+  obtain ⟨H, hNet, hTrans, ⟨hC', lower, same⟩, upper, rest⟩ := inv
+  exact ⟨H, hNet, hTrans,
+    ⟨hC', chainInv_replace_upper lower fun _ live => IpExpireStep.ended bundle.expires₂ clock ended live, same⟩, upper, rest⟩
 
 /-- Live per-layer state bundle at a joined point `s`: carries both the outer
 `ChainInv` (enabling `chain_lower_prepare_none` without `chainScheduleApi`) and
@@ -484,6 +499,7 @@ theorem layerStatesLive_of_reach_transport_choice
   poll_transport_choice_invariant run layerStatesLive_start
     (fun reached before => layerStatesLive_of_schedule_from before reached)
     (fun _ turn live => layerStatesLive_choose_transport live turn)
+    (fun clock ended live => layerStatesLive_of_outerChainInv (OuterChainInv.expire clock ended live.outerInv))
 
 /-- Acquisition and addressed transport choices preserve the same joined histories. -/
 theorem layerStatesLive_of_acquire_transport_choice_from
@@ -506,6 +522,7 @@ theorem layerStatesLive_of_acquire_transport_choice_from
   poll_transport_choice_invariant run before
     (fun reached before => layerStatesLive_of_acquire_from acquire before reached)
     (fun _ turn live => layerStatesLive_choose_transport live turn)
+    (fun clock ended live => layerStatesLive_of_outerChainInv (OuterChainInv.expire clock ended live.outerInv))
 
 /-- Recover the ordinary layer histories from the constructor start through both call families. -/
 theorem layerStatesLive_of_reach_acquire_transport_choice

@@ -4,7 +4,7 @@ import StackProofs.Top.Accept.WakeLeast
 /-! # An answer is in time for `t`, or the stack is at rest at `t`
 
 `before_or_rest`, for both questions about the next poll: what `WakesFor` asks of a time `t` from the question on
-is given by the answer, or is a fact of a stack at rest at `t`. -/
+is given by the answer, or is a fact of a stack at rest at `t`, whose clock is not past the question. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll StackAcceptJoin
@@ -20,12 +20,14 @@ theorem before_or_rest (reached : PublicReached p before m) {wake : U64}
     {due : Option time.Instant} {delay : Option time.Duration}
     (read : PublicWakeAnswer before.ifaceState.stack.last_now asked wake due delay) {t : Nat}
     (from_ : msOf (readMicros before.ifaceState.stack.last_now asked) ≤ t) :
-    Before (readMicros before.ifaceState.stack.last_now asked) (due.map (·.micros.val)) (t + 1) ∨ AtRest before t := by
+    Before (readMicros before.ifaceState.stack.last_now asked) (due.map (·.micros.val)) (t + 1) ∨
+      (before.ifaceState.stack.last_now.val ≤ msOf (readMicros before.ifaceState.stack.last_now asked) ∧
+        AtRest before t) := by
   rcases now_or_past read reached.lower.maxTime with same | ⟨clock, past⟩
   · rw [same]
     exact .inl ⟨_, rfl, by split <;> first | assumption | rfl⟩
   by_cases early : wake.val ≠ U64.max ∧ wake.val < t + 1
   · exact .inl (before_under read (Nat.le_refl _) early)
-  · exact .inr ⟨clock.trans from_, fun _ also => by rw [wake_selected_one also selected]; omega⟩
+  · exact .inr ⟨clock, clock.trans from_, fun _ also => by rw [wake_selected_one also selected]; omega⟩
 
 end StackAccept

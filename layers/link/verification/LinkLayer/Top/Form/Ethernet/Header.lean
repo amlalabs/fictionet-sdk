@@ -185,9 +185,16 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
           subst refusal
           obtain ⟨hne_bc, hne_mc, hnot_held⟩ := destination_v4_none_spec s a inv.nb_nodup inv.nb_used_bound inv.nb_hint_valid er
           have octets := bytes4_from_be_bytes a
-          obtain ⟨esU, q1, hrunsU, hsilU, hclkU, haddrU, hndU, inv1, hfresh1, hnone⟩ :=
-            inv.forget_unkept (core.num.U32.from_be_bytes a)
-              (fun m hm hmr hmu haddr => hnot_held m hm haddr ⟨hmr, hmu⟩) hfresh
+          obtain ⟨esU, q1, forget⟩ := inv.forget_unkept (core.num.U32.from_be_bytes a)
+            (fun m hm hmr hmu haddr => hnot_held m hm haddr ⟨hmr, hmu⟩) hfresh
+          have hrunsU := forget.runs
+          have hsilU := forget.quiet
+          have hclkU := forget.clock_eq
+          have haddrU := forget.addrs4_eq
+          have hndU := forget.nd_eq
+          have inv1 := forget.inv
+          have hfresh1 := forget.fresh
+          have hnone := forget.spa_ne
           have eligible : q1.addrs4 = [] ∨ q1.ArpCoolingDown (a.val.map _root_.Link.ofWire) := by
             rcases reason with cooling | absent
             · right; rw [← octets]; exact (inv1.arp_coolingDown_iff _).mpr cooling
@@ -244,7 +251,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
     refine ⟨o, ho, ?_, ?_, ?_⟩
     · intro hd heq
       subst heq
-      obtain ⟨rfl, hle_mtu, -, -, -, -⟩ := header_v6_post.now _ rfl
+      obtain ⟨rfl, hle_mtu, -, -, -⟩ := header_v6_post.now _ rfl
       have hmtu_le : s.nd.link_mtu.val ≤ c₀.station.deviceMtu := by
         change s.nd.link_mtu.val ≤ c.station.deviceMtu
         rw [inv.station_device_mtu_eq]; exact inv.mtu_bounds.2
@@ -316,7 +323,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
     · intro hlat now s' hwant hguard
       subst hlat
       obtain ⟨-, hcond6⟩ := header_v6_post.later rfl
-      exact linkConfig_header_v6_later (hdeps c) inv rq a hhop ho hcond6 now hwant hguard
+      exact linkConfig_header_v6_later (hdeps c) inv rq a hhop ho hcond6 now hwant
     · intro f heq now
       subst heq
       have hstep := header_v6_post.never f rfl

@@ -42,7 +42,7 @@ theorem IpNativeEvolvedAt.held_arrival (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g
   obtain ⟨k, full, group, ev, above, up, free, here, made, taken, closed, gives, ⟨step, -⟩, shown, heldIs, reads,
     packet, left, host, release⟩ := holds.gives
   obtain ⟨entry, n, z, _, _, member, -, -, -, finished, -⟩ := id made
-  have limits := (ip_arrive_keeps_six_fit actual).2.1
+  have limits := (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws actual)).settled.limits
   have nowT : (callNow now).val = callTime now := callNow_val now
   have freeNow : free.host.now.val = callTime now := by rw [host, moved]; exact nowT
   have held : q'.six.held = q'.six.assigned.take (min 4 free.host.address_limits.2.val) := by
@@ -64,7 +64,7 @@ theorem IpNativeEvolvedAt.held_arrival (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g
     exact Nat.max_le.mpr ⟨admitted, IpLayerTop.latest_le_of_at r _ _ fsAt⟩
   have clocked : r.clock (l ++ fs) now = callTime now := Nat.max_eq_left late
   -- One step more, and IP is free again.
-  have goes {ev : Whole.Ev} {ys : List IpEv} (ordinary : ¬ ev.Reconfig)
+  have goes {ev : Whole.Ev} {ys : List IpEv} (ordinary : ¬ ev.Reconfig ∧ ¬ sendsOrRoutes ev)
       (step : IpNativeRoutedStep c₀ { st with q := q' } (.evolved (.normal ev)) { st with q := released q' k })
       (time : ipNativeRoutedTime c₀ (.evolved (.normal ev)) = none ∨
         ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some (callTime now))
@@ -74,7 +74,7 @@ theorem IpNativeEvolvedAt.held_arrival (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g
       (.snoc (log := []) (.nil rfl) step) tells left held (atSt.places.kept (by rw [host]; exact limits))
       (fun e inside => List.mem_singleton.mp inside ▸ time) (.inr ⟨freeNow, late⟩)
   replace gives : GivesUp6 (callNow now) k full group ev := gives
-  have ordinary : ¬ ev.Reconfig := by rcases gives with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> exact id
+  have ordinary : ¬ ev.Reconfig ∧ ¬ sendsOrRoutes ev := by rcases gives with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨id, id⟩
   obtain ⟨below, untold, down, time, -⟩ := gives.shows (c₀ := c₀) (address := {})
   rw [nowT] at time
   obtain ⟨gs, _, given, givenAt, givenOnTime, groups4, groups6⟩ := goes ordinary step time (ys := [.up (.record above)])
@@ -100,7 +100,7 @@ theorem IpNativeEvolvedAt.held_arrival (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g
       · exact time.elim (fun none_ => by cases none_.symm.trans when)
           fun some_ => (Option.some.inj (some_.symm.trans when)).le
       · exact from_ e rest stamp when
-  · obtain ⟨gs, _, gone, goneAt, goneOnTime, -⟩ := goes (ev := .releaseHeld (callTime now) k) (ys := [.released]) id
+  · obtain ⟨gs, _, gone, goneAt, goneOnTime, -⟩ := goes (ev := .releaseHeld (callTime now) k) (ys := [.released]) ⟨id, id⟩
       ⟨.normal id _ id ⟨here, entry, n, z, q'.paths, q'.pmtu4, member, finished,
         by simp [ipChoices, RfcFormIpReading.ipHostChoices], by simp [ipChoices, RfcFormIpReading.ipHostChoices],
         by simp [released, show q'.held = some k from here]⟩, IpEvolvedEv.noEnd4 rfl⟩ (.inr rfl) ⟨rfl, rfl, .nil, .nil⟩

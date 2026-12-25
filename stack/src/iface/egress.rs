@@ -476,6 +476,9 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     ) -> (bool, bool) {
         let mut changed = already_changed;
         if !self.lower_drain(timestamp, device, &mut changed) {
+            // IP is not asked when the refused frame is the link's own: a
+            // reassembly ends at its deadline all the same.
+            self.stack.ip.expire(self.stack.last_now);
             return self.full(socket_set, changed);
         }
         loop {

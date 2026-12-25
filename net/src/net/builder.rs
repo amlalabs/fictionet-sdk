@@ -17,7 +17,7 @@ use crate::time::Instant;
 /// [`Self::build_in`] on memory the program hands in.
 ///
 /// ```
-/// use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+/// use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
 /// use fictionet_net::phy::{Loopback, Medium};
 /// use fictionet_net::time::Instant;
 /// use fictionet_net::wire::HardwareAddress;
@@ -30,6 +30,7 @@ use crate::time::Instant;
 ///         IsnKey::new([1; 32]),
 ///         PortSource::new([2; 32]),
 ///         LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+///         Ipv4IdKey::new([6; 32]),
 ///     )
 ///     .udp_ports(UdpPortSource::new([5; 32]));
 ///     let net = Net::builder(config)

@@ -111,12 +111,13 @@ theorem routed_v4_fragment_arrival
     · rw [host0, ← hostQ]; exact all.source some_ d is
   have stepM {ev1 : Whole.Ev} {q1 : Whole.State} (ordinary : ¬ ev1.Reconfig) (about : arrivingDatagram ev1 = some w)
       (other : endsReasm4 ev1 = false) (quiet : ¬ ev1.SetsHost)
+      (silent : ev1.readsIds4 = false)
       (step : TakenStep (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) (asTaken4 s.host w))
         (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q0 ev1 q1) :
       IpNativeRoutedStep c₀ { st with q := q0 } (named ev1) { st with q := q1 } :=
     arrivalEv4_step (base.config (q := q0) inv1.six inv1.gateway4 inv1.loopback inv1.timeout4) ordinary (.inl (ready.aged.symm.trans aged0.symm))
       (fun none_ => by unfold asTaken4 at none_ ⊢; rw [none_]) (takingW about) (fun _ no => by cases no)
-      step other quiet
+      step other quiet silent
   have input {q1 : Whole.State}
       (step : Whole.Step (hostOf cM e4M e6 st.groups4 st.groups6) ipChoices q0 (.frag4 t (wire p.val) (castOf link)) q1) :
       ∃ es, RoutedV4Suffix c₀ st s.host.now.val t es t q1 ∧
@@ -124,7 +125,7 @@ theorem routed_v4_fragment_arrival
     have ordinary : ¬ (Whole.Ev.frag4 t (wire p.val) (castOf link)).Reconfig := by intro no; cases no
     obtain ⟨belowN, aboveN, upN, downN, timeN⟩ := arrivalEv4_reads (c₀ := c₀)
       (.frag4 t w (castOf link)) s.host.now (asTaken4 s.host w) none
-    exact ⟨_, suffixE.append (.at_clock (st := { st with q := q0 }) (stepM ordinary rfl rfl id (by rw [hostM] at step; exact step))
+    exact ⟨_, suffixE.append (.at_clock (st := { st with q := q0 }) (stepM ordinary rfl rfl id rfl (by rw [hostM] at step; exact step))
         (arrivalEv4_preservesSix ordinary _ _ _) (timeN.trans rfl)),
       obsE.after (.one (belowN.trans rfl) (aboveN.trans rfl) (upN.trans rfl) (downN.trans rfl))⟩
   have lbto {q1 : Whole.State}
@@ -148,7 +149,7 @@ theorem routed_v4_fragment_arrival
   · have ordinary : ¬ (Whole.Ev.recv4 (wire p.val) (castOf link) .none).Reconfig := by simp [Whole.Ev.Reconfig]
     obtain ⟨belowN, aboveN, upN, downN, timeN⟩ := arrivalEv4_reads (c₀ := c₀) (.recv4 w (castOf link) .none) s.host.now
       (asTaken4 s.host w) none
-    exact finish (suffixE.append (.untimed (st := { st with q := q0 }) (stepM ordinary rfl rfl id (by rw [hostM] at step; exact step))
+    exact finish (suffixE.append (.untimed (st := { st with q := q0 }) (stepM ordinary rfl rfl id rfl (by rw [hostM] at step; exact step))
         (arrivalEv4_preservesSix ordinary _ _ _) (timeN.trans rfl)))
       (obsE.after (.one (belowN.trans rfl) (aboveN.trans rfl) (upN.trans rfl) (downN.trans rfl)))
       inv1 v61 noStale1 clean1 sync0
@@ -211,7 +212,7 @@ theorem routed_v4_fragment_arrival
       (.discardOverlap4 t w (castOf link)) s.host.now (asTaken4 s.host w) none
     exact finish (by
         rw [clock]
-        exact suffixE.append (.at_clock (st := { st with q := q0 }) (stepM ordinary rfl rfl id (by rw [hostM] at step; exact step))
+        exact suffixE.append (.at_clock (st := { st with q := q0 }) (stepM ordinary rfl rfl id rfl (by rw [hostM] at step; exact step))
           (arrivalEv4_preservesSix ordinary _ _ _) (timeN.trans rfl)))
       (obsE.after (.one (belowN.trans rfl) (aboveN.trans rfl) (upN.trans rfl) (downN.trans rfl)))
       inv' v6 (by rw [redirect', paths1]; exact noStale1) (by rw [paths1]; exact clean1) (Or.inr clock)
@@ -220,7 +221,7 @@ theorem routed_v4_fragment_arrival
       (.dropFull4 t w (castOf link)) s.host.now (asTaken4 s.host w) none
     exact finish (by
         rw [clock]
-        exact suffixE.append (.at_clock (st := { st with q := q0 }) (stepM ordinary rfl rfl id (by rw [hostM] at step; exact step))
+        exact suffixE.append (.at_clock (st := { st with q := q0 }) (stepM ordinary rfl rfl id rfl (by rw [hostM] at step; exact step))
           (arrivalEv4_preservesSix ordinary _ _ _) (timeN.trans rfl)))
       (obsE.after (.one (belowN.trans rfl) (aboveN.trans rfl) (upN.trans rfl) (downN.trans rfl)))
       inv' v61 (by rw [redirect']; exact noStale1) clean1 (Or.inr clock)
@@ -240,7 +241,7 @@ theorem routedV4View_self
   held := fun reads run => reads.1 ▸ run
   heldRefused := fun reads run => reads.1 ▸ run
   release := fun ⟨same, places⟩ run => by subst same; exact ⟨_, run, rfl, places.kept (by keeps_places)⟩
-  close := fun {a b q l h} ⟨same, places⟩ ready six runs kept latest _ _ _ _ => by
+  close := fun {a b q l h} ⟨same, places⟩ ready six runs kept latest _ _ _ _ _ => by
     subst same
     have state : ({ q with six := st.q.six } : Whole.State) = q := by rw [← six]
     rw [state] at runs
@@ -311,10 +312,11 @@ theorem ipNativeRoutedAt_arrive_v4_fragment
   have at_ : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = max (callTime now) s.host.now.val := by
     simp only [Machines.Rfc.clock, atSt.now_eq]
   rw [at_] at arrival
-  exact RoutedV4Arrival.arrives (routedV4View_self (l₀ := l) base) base ⟨rfl, atSt.places⟩
+  exact RoutedV4Arrival.arrives (routedV4View_self (l₀ := l) base) base
+    ⟨atSt.inv, atSt.v6_entries, noStale, atSt.clean6, atSt.aged⟩ ⟨rfl, atSt.places⟩
     { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq, six := rfl
       sound := fun k r member _ => atSt.inv.sound k r member, errors := False.elim,
-      control := False.elim, left := False.elim, tail := .refl }
+      control := False.elim, left := False.elim, plain := False.elim, tail := .refl }
     (ipNativeRoutedAt_waiting_of_leftOwed now atSt noStale clock) run arrival
 
 end

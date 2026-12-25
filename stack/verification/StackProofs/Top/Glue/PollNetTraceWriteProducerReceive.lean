@@ -26,9 +26,6 @@ section Quiet
 
 variable {R MB : Usize} {U : Type} {up : Upper U}
 
-private theorem writing_append (a b : List (IpCallAt R MB)) :
-    ipCallsWriting (a ++ b) = ipCallsWriting a ++ ipCallsWriting b := List.filter_append ..
-
 private theorem drain_quiet {now : U64} {link : StackEffect.DrainLink} {ip : StackEffect.StackIp R MB} {u : U}
     {calls : List (IpCallAt R MB)} (made : DrainCalls up now link ip u calls) : ipCallsWriting calls = [] := by
   induction made with
@@ -63,7 +60,7 @@ private theorem held_quiet {ip : StackEffect.StackIp R MB} {u : U} {now : U64} {
   simp only [uncurry_apply_pair] at made
   obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
   cases Library.ok_inj made
-  rw [writing_append, error_quiet lesson]; rfl
+  rw [ipCallsWriting_append, error_quiet lesson]; rfl
 
 private theorem packet_quiet {ip : StackEffect.StackIp R MB} {u : U} {now : U64} {packet : _}
     {calls : List (IpCallAt R MB)} (made : packetCalls up ip u now packet = ok calls) : ipCallsWriting calls = [] := by
@@ -90,7 +87,7 @@ private theorem packet_quiet {ip : StackEffect.StackIp R MB} {u : U} {now : U64}
       | true => exact error_quiet (by simpa using lesson)
       | false => cases Library.ok_inj lesson; rfl
     change ipCallsWriting (_ ++ _) = []
-    rw [writing_append, none_, List.append_nil]
+    rw [ipCallsWriting_append, none_, List.append_nil]
     cases why <;> rfl
 
 theorem frameCalls_quiet {s : Stack R MB} {u : U} {frame : Slice U8} {calls : List (IpCallAt R MB)}
@@ -108,7 +105,7 @@ end Quiet
 
 variable {p : PublicProfile} {now : time.Instant}
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.UdpTurn)
+local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
 local notation "Entries" => List (PublicDeviceEntry p.D)
 
 /-! ## Steps that leave the device alone -/
@@ -116,8 +113,8 @@ local notation "Entries" => List (PublicDeviceEntry p.D)
 /-- Each step walks by leaving the device as it is. -/
 def StillSteps (steps : Steps) : Prop := ∀ dev : p.D, ∀ now, StepsProduced p now steps dev [] [] dev
 
-theorem StillSteps.one {kind : IpStepKind p.UdpTurn} {calls : List (IpCallAt p.R p.MB)}
-    (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull)
+theorem StillSteps.one {kind : IpStepKind p.TransportTurn} {calls : List (IpCallAt p.R p.MB)}
+    (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull ∨ kind = .expire)
     (none_ : ipCallsWriting calls = []) : StillSteps (p := p) [⟨kind, calls⟩] := fun dev _ =>
   .one (.still dev kind_ none_)
 
@@ -131,7 +128,7 @@ theorem RoutesSteps.no_device {timed cfg : p.Iface} {steps : Steps} (made : Rout
 theorem PullSteps.no_device {s : Stack p.R p.MB} {set : p.Sockets} {steps : Steps} (made : PullSteps p s set steps) :
     StillSteps steps := by
   obtain ⟨_, made, rfl⟩ := made
-  exact .one (.inr (.inr (.inr rfl))) made.quiet
+  exact .one (.inr (.inr (.inr (.inl rfl)))) made.quiet
 
 theorem acquiringStep_still (on : Bool) (before after : Stack p.R p.MB) :
     StillSteps [acquiringStep p on before after] := .one (.inr (.inr (.inl ⟨_, rfl⟩))) rfl

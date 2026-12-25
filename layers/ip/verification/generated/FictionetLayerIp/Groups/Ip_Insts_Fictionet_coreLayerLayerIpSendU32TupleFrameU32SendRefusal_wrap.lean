@@ -78,47 +78,32 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
         else ok { self.host with config := c, now := i }
       let df ←
         Host.send_df4 memoryMemoryInst host request.df_mode destination
-      match df with
-      | Df.Set =>
-        let (_, out1) ←
-          fictionet_proto_ip.ipv4.write out
-            {
-              tos := request.tos,
-              identification := 0#u16,
-              dont_fragment := true,
-              ttl := hops,
-              protocol := request.protocol,
-              source,
-              destination
-            }
-        ok ({ self with host }, out1)
-      | Df.Clear =>
-        let lifetime ← Host.identification_lifetime memoryMemoryInst host
-        let (o, i2) ←
-          id4.Identifications.take host.ident4
-            { source, destination, protocol := request.protocol } host.now
-            lifetime
-        match o with
-        | none =>
-          let b ← core.slice.Slice.is_empty out
-          if b
-          then ok ({ self with host := { host with ident4 := i2 } }, out)
-          else
-            let out1 ← Slice.update out 0#usize 0#u8
-            ok ({ self with host := { host with ident4 := i2 } }, out1)
-        | some id =>
-          let (_, out1) ←
-            fictionet_proto_ip.ipv4.write out
-              {
-                tos := request.tos,
-                identification := id,
-                dont_fragment := false,
-                ttl := hops,
-                protocol := request.protocol,
-                source,
-                destination
-              }
-          ok ({ self with host := { host with ident4 := i2 } }, out1)
+      let (host1, identification) ←
+        match df with
+        | Df.Set => ok (host, 0#u16)
+        | Df.Clear =>
+          do
+          let lifetime ← Host.identification_lifetime memoryMemoryInst host
+          let (identification1, i2) ←
+            id4.Identifications.take host.ident4
+              { source, destination, protocol := request.protocol } host.now
+              lifetime
+          ok ({ host with ident4 := i2 }, identification1)
+      let b ← match df with
+                | Df.Set => ok true
+                | Df.Clear => ok false
+      let (_, out1) ←
+        fictionet_proto_ip.ipv4.write out
+          {
+            tos := request.tos,
+            identification,
+            dont_fragment := b,
+            ttl := hops,
+            protocol := request.protocol,
+            source,
+            destination
+          }
+      ok ({ self with host := host1 }, out1)
     | fictionet_core.addresses.Address.V6 _ =>
       ok ({ self with host := { self.host with config := c, now := i } }, out)
   | fictionet_core.addresses.Address.V6 s =>

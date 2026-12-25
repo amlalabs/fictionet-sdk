@@ -168,6 +168,8 @@ theorem ipNativeUnifiedAt_owed_emit
       kept := hKept
       control := related.control.after (.snoc (log := [_]) (.snoc (log := []) (.nil rfl) step1) stepAge)
       left := related.left.append (by simp)
+      noRedirect := related.noRedirect_after
+      hops := related.hops_after (.snoc (log := [_]) (.snoc (log := []) (.nil rfl) step1) stepAge)
       errors := related.errors_after
       now_eq := by
         change sSh'.host.now.val = r.latest (l ++ [ev, ageEvent])

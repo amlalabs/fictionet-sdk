@@ -1,3 +1,4 @@
+import IpLayer.Effect.Ip.Wrap
 import IpLayer.Effect.Ip.Deferred
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Lemmas.Expire
@@ -32,18 +33,23 @@ theorem release_slots4 (laws : MemLaws mem) {why : Option (Option Refused)}
   cases Library.ok_inj ran
   exact (((reasm_release_slots laws freed).move 0#u64 0#u64 0#u64).four here).resolve_right id
 
+/-- The end of the reassemblies past their deadline opens none. -/
+theorem expire_slots4 (laws : MemLaws mem) (ran : Ip.expire mem ip now = ok ip') {i : Nat}
+    (here : SlotOf mem ip'.reasm.slots i .V4) : SlotOf mem ip.reasm.slots i .V4 :=
+  ((ip_expire_moves laws ran).slots.four here).resolve_right id
+
 theorem prepare_slots4 (laws : MemLaws mem) {out} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok out)
     {i : Nat} (here : SlotOf mem out.2.reasm.slots i .V4) : SlotOf mem ip.reasm.slots i .V4 := by
   revert here
   walk ran out
   refine answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun _ _ =>
-    answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun expired expire => ?_
+    answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun expired expire => ?_
   have expires : SlotOf mem expired.reasm.slots i .V4 → SlotOf mem ip.reasm.slots i .V4 := by
     walk expire expired
     answer_steps
     all_goals first
       | exact id
-      | exact fun _ ran here => ((ip_expire_moves laws ran).slots.four here).resolve_right id
+      | exact fun _ ran => expire_slots4 laws ran
   answer_steps
   all_goals first
     | exact expires
@@ -60,6 +66,12 @@ theorem want_reasm {request} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32Tu
   walk ran ip'
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
   answer_steps <;> rfl
+
+theorem wrap_reasm {send out out'}
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now send out = ok (ip', out')) :
+    ip'.reasm = ip.reasm := by
+  obtain ⟨_, _, _, _, _, _, -, -, rfl⟩ := IpEffect.wrap_writes ran
+  rfl
 
 theorem emit_reasm {out out'} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
     ip'.reasm = ip.reasm := by

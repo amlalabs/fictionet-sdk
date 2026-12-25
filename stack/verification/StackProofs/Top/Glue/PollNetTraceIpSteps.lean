@@ -14,24 +14,26 @@ namespace StackGlue.Poll
 the calls of IP it made. For a poll they follow its own native run from its first call to its
 last, and no step is left out. A setter of the stack is one call of IP, at the stack's last
 clock, and so is `learnNeighbour4`, which tells IP that it may send; `setIpAddrs` is one, the `configure` of the list `of` kept, split, with the routes kept routed
-over it, unless the list was refused (`RefusedList`).
+over it, unless the list was refused (`RefusedList`) or the interface held just this addressing (`InterfaceHolds`).
 Any other call has none, so IP is then the very same. -/
 def PublicCall.IpSteps {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
-    (steps : List (IpStepMade p.R p.MB p.UdpTurn)) : Prop :=
-  let own (op : IpOp) : List (IpStepMade p.R p.MB p.UdpTurn) :=
+    (steps : List (IpStepMade p.R p.MB p.TransportTurn)) : Prop :=
+  let own (op : IpOp) : List (IpStepMade p.R p.MB p.TransportTurn) :=
     [⟨.own, [stackCall op before.ifaceState.stack after.ifaceState.stack]⟩]
   match call with
   | .poll timestamp _ _ _ => PollSteps p before timestamp steps
   | .pollEgress timestamp _ _ _ => PollEgressSteps p before timestamp steps
   | .pollIngressSingle timestamp _ _ _ => PollIngressSingleSteps p before timestamp steps
-  | .pollMaintenance timestamp _ _ _ => PollMaintenanceSteps p before.ifaceState timestamp steps
+  | .pollMaintenance timestamp _ _ _ => PollMaintenanceSteps p before.ifaceState before.sockets timestamp steps
   | .setIpAddrs cidrs answer .. =>
     (RefusedList before.ifaceState cidrs ∧ steps = []) ∨
     ∃ addrs v4 n4 v6 n6 routing, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs) ∧
       fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6) ∧
       (n4.val ≤ 4 ∧ n6.val ≤ 4 ∧ (0 < n6.val → 1280 ≤ before.ifaceState.stack.link.device_mtu.val)) ∧
       fictionet_layer_ip.given.GivenRoutes.routing before.ifaceState.cx.given_routes addrs = ok routing ∧
-      steps = own (.configure v4 n4 v6 n6 routing answer)
+      ((InterfaceHolds before.ifaceState { v4, n4, v6, n6, routing } ∧ steps = []) ∨
+        (¬ InterfaceHolds before.ifaceState { v4, n4, v6, n6, routing } ∧
+          steps = own (.configure v4 n4 v6 n6 routing answer)))
   | .setAnyIp on .. => steps = own (.setAnyIp on)
   | .setReassemblyTimeout timeout answer .. => steps = own (.setReassembly (StackEffect.millis timeout) answer)
   | .joinGroup4 group answer .. => steps = own (.join4 group answer)
@@ -44,22 +46,26 @@ def PublicCall.IpSteps {p : PublicProfile} {before after : p.State} (call : Publ
 /-- **A public call has one list of steps.** It is fixed by the state before the call and what
 the call holds: no second list, with a call fewer, more, elsewhere or under another step. -/
 theorem PublicCall.IpSteps.one {p : PublicProfile} {before after : p.State} {call : PublicCall p before after}
-    {a b : List (IpStepMade p.R p.MB p.UdpTurn)} (x : call.IpSteps a) (y : call.IpSteps b) : a = b := by
+    {a b : List (IpStepMade p.R p.MB p.TransportTurn)} (x : call.IpSteps a) (y : call.IpSteps b) : a = b := by
   cases call with
   | poll => exact PollSteps.one x y
   | pollEgress => exact PollEgressSteps.one x y
   | pollIngressSingle => exact PollIngressSingleSteps.one x y
   | pollMaintenance => exact PollMaintenanceSteps.one x y
   | setIpAddrs =>
-    rcases x with ⟨refused, rfl⟩ | ⟨_, _, _, _, _, _, listed, split, fits, routed, rfl⟩ <;>
-      rcases y with ⟨refused', rfl⟩ | ⟨_, _, _, _, _, _, listed', split', fits', routed', rfl⟩
+    rcases x with ⟨refused, rfl⟩ | ⟨_, _, _, _, _, _, listed, split, fits, routed, taken⟩ <;>
+      rcases y with ⟨refused', rfl⟩ | ⟨_, _, _, _, _, _, listed', split', fits', routed', taken'⟩
     · rfl
     · exact (refused.not_taken listed' split' fits').elim
     · exact (refused'.not_taken listed split fits).elim
     · cases Library.ok_inj (listed.symm.trans listed')
       cases Library.ok_inj (split.symm.trans split')
       cases Library.ok_inj (routed.symm.trans routed')
-      rfl
+      rcases taken with ⟨holds, rfl⟩ | ⟨other, rfl⟩ <;> rcases taken' with ⟨holds', rfl⟩ | ⟨other', rfl⟩
+      · rfl
+      · exact absurd holds other'
+      · exact absurd holds' other
+      · rfl
   | _ => exact Eq.trans x (Eq.symm y)
 
 #print axioms PublicCall.IpSteps.one

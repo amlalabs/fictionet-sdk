@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.EthernetIngress
 import StackProofs.Top.Glue.IpHeld
 import StackProofs.Top.Glue.Ingress
-import LinkLayer.Effect.ArriveOutcomes
+import LinkLayer.Top.LimitKept
 
 /-! # Public receive entry points through Link, IP and the transport pair -/
 
@@ -63,7 +63,7 @@ theorem deliver_frame_eq
   cases arrival with
   | Done => exact deliver_link_done_eq tcp udp s u s.turn holder inner outer frame link linkRun
   | Refused why => exact deliver_link_refused_eq tcp udp s u s.turn holder inner outer frame why link linkRun
-  | Held => exact (LinkEffect.arrive_ne_held _ _ _ _ _ linkRun).elim
+  | Held => exact (LinkLayerTop.arrive_ne_held _ linkRun).elim
   | Up packet =>
     obtain ⟨arrival, ip, ipRun⟩ := ipReady packet link linkRun
     cases arrival with

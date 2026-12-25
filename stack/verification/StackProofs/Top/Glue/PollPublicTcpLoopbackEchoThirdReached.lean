@@ -185,9 +185,9 @@ theorem loopback_echo_third_poll_from_reached_application
 
 /-- Actual third public data exchange on the full original pair. -/
 theorem bare_ip_loopback_tcp_echo_third_after_established_with_reply_fields
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackPoll1SynOutcome opened}
@@ -250,9 +250,9 @@ theorem bare_ip_loopback_tcp_echo_third_after_established_with_reply_fields
     decide
 
 theorem bare_ip_loopback_tcp_echo_third_after_established
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackPoll1SynOutcome opened}
@@ -293,12 +293,12 @@ theorem bare_ip_loopback_tcp_echo_third_after_established
 
 section Rearmed
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
   {id : U32} {tcpKey udpKey : Array U8 32#usize} {serverPort clientPort : U16}
 
 /-- Actual third public data exchange on the live rearmed listener table. -/
 theorem bare_ip_loopback_tcp_echo_third_after_rearm_with_reply_fields
-    (handshake : BareIpLoopbackThreeHandshake sources ports id tcpKey udpKey serverPort clientPort)
+    (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length) :
     ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
@@ -386,7 +386,7 @@ theorem bare_ip_loopback_tcp_echo_third_after_rearm_with_reply_fields
     exact ⟨continuity.listeningWakePositive, continuity.listeningOwesNothing⟩
 
 theorem bare_ip_loopback_tcp_echo_third_after_rearm
-    (handshake : BareIpLoopbackThreeHandshake sources ports id tcpKey udpKey serverPort clientPort)
+    (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length) :
     ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)

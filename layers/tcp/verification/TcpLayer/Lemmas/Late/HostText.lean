@@ -133,7 +133,7 @@ theorem closed_of_abort {answer : core.result.Result Unit user.CallError × conn
   | aborted _ _ close => exact (closed_row close :)
 
 theorem TextKept.of_setting (kept : TcpLayerTopHandshakeRowSpecs.SettingPreserves row out) : TextKept row out :=
-  fun _ waits => waits.of_frame (.imp kept.owes_mono kept.cold_deferred.trans_ne) (congrArg UScalar.val kept.now).ge
+  fun _ waits => waits.of_frame kept.still_due (congrArg UScalar.val kept.now).ge
     kept.ecn_hold (congrArg UScalar.val kept.timer_retx).ge (congrArg UScalar.val kept.timer_persist).le
     kept.retrans_first kept.retrans_retry kept.retrans_una
 

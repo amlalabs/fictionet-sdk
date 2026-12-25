@@ -37,7 +37,7 @@ local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 static IP and UDP, arbitrary `now`). -/
 theorem configured_eth_v6_static_seed_of_new
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
@@ -49,7 +49,7 @@ theorem configured_eth_v6_static_seed_of_new
     {udpState : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
     {caps : sockets.Capacities} {ss : Sockets}
     (tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp) (udpLaws : UdpStorageLaws Udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (hEth : s.stack.link.medium = .Ethernet) (h1280 : 1280 ≤ s.cx.device_ip_mtu.val)
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
@@ -77,7 +77,7 @@ theorem configured_eth_v6_static_seed_of_new
 static IP and UDP, arbitrary `now`, under RFC 791 `576 ≤ device_ip_mtu < 1280`). -/
 theorem configured_eth_disabled_v6_static_seed_of_new
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
@@ -89,7 +89,7 @@ theorem configured_eth_disabled_v6_static_seed_of_new
     {udpState : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
     {caps : sockets.Capacities} {ss : Sockets}
     (tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp) (udpLaws : UdpStorageLaws Udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (hEth : s.stack.link.medium = .Ethernet)
     (hMtuLo : 576 ≤ s.cx.device_ip_mtu.val) (hlt : s.cx.device_ip_mtu.val < 1280)
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
@@ -106,7 +106,7 @@ theorem configured_eth_disabled_v6_static_seed_of_new
       linkPack.Rel₁ = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c₀) ∧
       ConfiguredInitSeed R MB tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss
         link0 linkPack ipPack udpPack := by
-  have fIface := iface_new_initial_facts driver address linkSources ports dev dev' now s ifaceNew
+  have fIface := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   obtain ⟨_, medium, linkAddr, _, larenas, link0, _, _, _,
       _, _, _, hLinkNew, hLinkEq, hLinkZero, _⟩ := fIface.readback
   have hMed : medium = .Ethernet := by
@@ -140,7 +140,7 @@ theorem configured_eth_disabled_v6_static_seed_of_new
 arbitrary `now`, under RFC 791 `576 ≤ device_ip_mtu`). -/
 theorem configured_bare_ip_static_seed_of_new
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
@@ -152,7 +152,7 @@ theorem configured_bare_ip_static_seed_of_new
     {udpState : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
     {caps : sockets.Capacities} {ss : Sockets}
     (tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp) (udpLaws : UdpStorageLaws Udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (hIp : s.stack.link.medium = .Ip) (hMtuLo : 576 ≤ s.cx.device_ip_mtu.val)
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
@@ -168,7 +168,7 @@ theorem configured_bare_ip_static_seed_of_new
       linkPack.Rel₁ = Unlimited (LinkLayerBareIp.BareIpRel c₀) ∧
       ConfiguredInitSeed R MB tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss
         link0 linkPack ipPack udpPack := by
-  have fIface := iface_new_initial_facts driver address linkSources ports dev dev' now s ifaceNew
+  have fIface := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   obtain ⟨_, medium, linkAddr, _, larenas, link0, _, _, _,
       _, _, _, hLinkNew, hLinkEq, hLinkZero, _⟩ := fIface.readback
   have hMed : medium = .Ip := by
@@ -269,13 +269,13 @@ private abbrev VecSockets :=
 (zero storage-law premises). -/
 theorem configured_joined_bundle_of_new_borrowed (boot : fictionet_layer_udp.Bootstrap)
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : BorrowTcpArenas} {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {tcp₀ tcp₁ tcpHost : BorrowTcpHost} {tcpEntries : Slice sockets.TcpEntry}
     {udpState : BorrowUdpState} {udpEntries : Slice sockets.UdpEntry}
     {caps : sockets.Capacities} {ss : BorrowSockets} {E₁ E₂ E₄ : Type}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new borrowTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey borrowTcpMemory tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu borrowTcpMemory tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -312,13 +312,13 @@ theorem configured_joined_bundle_of_new_borrowed (boot : fictionet_layer_udp.Boo
 (zero storage-law premises). -/
 theorem configured_joined_bundle_of_new_vec (boot : fictionet_layer_udp.Bootstrap)
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : VecTcpArenas} {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {tcp₀ tcp₁ tcpHost : VecTcpHost} {tcpEntries : alloc.vec.Vec sockets.TcpEntry}
     {udpState : VecUdpState} {udpEntries : alloc.vec.Vec sockets.UdpEntry}
     {caps : sockets.Capacities} {ss : VecSockets} {E₁ E₂ E₄ : Type}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new vecTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey vecTcpMemory tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -355,13 +355,13 @@ theorem configured_joined_bundle_of_new_vec (boot : fictionet_layer_udp.Bootstra
 arbitrary `now` (zero storage-law premises). -/
 theorem configured_eth_v6_init_seed_of_new_borrowed (boot : fictionet_layer_udp.Bootstrap)
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : BorrowTcpArenas} {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {tcp₀ tcp₁ tcpHost : BorrowTcpHost} {tcpEntries : Slice sockets.TcpEntry}
     {udpState : BorrowUdpState} {udpEntries : Slice sockets.UdpEntry}
     {caps : sockets.Capacities} {ss : BorrowSockets} {E₂ E₄ : Type}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (hEth : s.stack.link.medium = .Ethernet) (h1280 : 1280 ≤ s.cx.device_ip_mtu.val)
     (startTcp : fictionet_layer_tcp.Tcp.new borrowTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey borrowTcpMemory tcp₀ tcp₁ cookieKey)
@@ -386,13 +386,13 @@ theorem configured_eth_v6_init_seed_of_new_borrowed (boot : fictionet_layer_udp.
 `now` (zero storage-law premises). -/
 theorem configured_eth_v6_init_seed_of_new_vec (boot : fictionet_layer_udp.Bootstrap)
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : VecTcpArenas} {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {tcp₀ tcp₁ tcpHost : VecTcpHost} {tcpEntries : alloc.vec.Vec sockets.TcpEntry}
     {udpState : VecUdpState} {udpEntries : alloc.vec.Vec sockets.UdpEntry}
     {caps : sockets.Capacities} {ss : VecSockets} {E₂ E₄ : Type}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (hEth : s.stack.link.medium = .Ethernet) (h1280 : 1280 ≤ s.cx.device_ip_mtu.val)
     (startTcp : fictionet_layer_tcp.Tcp.new vecTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey vecTcpMemory tcp₀ tcp₁ cookieKey)
@@ -418,14 +418,14 @@ evolving `LinkConfigRel c₀`, static IP and UDP, arbitrary `now`, and zero
 storage-law premises. -/
 theorem configured_eth_v6_static_seed_of_new_borrowed (boot : fictionet_layer_udp.Bootstrap)
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : BorrowTcpArenas} {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {tcp₀ tcp₁ tcpHost : BorrowTcpHost} {tcpEntries : Slice sockets.TcpEntry}
     {udpCfg : fictionet_layer_udp.memory.Config} {udpHost : fictionet_layer_udp.memory.HostConfig}
     {udpArenas : BorrowUdpArenas} {udpState : BorrowUdpState} {udpEntries : Slice sockets.UdpEntry}
     {caps : sockets.Capacities} {ss : BorrowSockets}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (hEth : s.stack.link.medium = .Ethernet) (h1280 : 1280 ≤ s.cx.device_ip_mtu.val)
     (startTcp : fictionet_layer_tcp.Tcp.new borrowTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey borrowTcpMemory tcp₀ tcp₁ cookieKey)
@@ -451,14 +451,14 @@ theorem configured_eth_v6_static_seed_of_new_borrowed (boot : fictionet_layer_ud
 premises. -/
 theorem configured_eth_v6_static_seed_of_new_vec (boot : fictionet_layer_udp.Bootstrap)
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : VecTcpArenas} {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {tcp₀ tcp₁ tcpHost : VecTcpHost} {tcpEntries : alloc.vec.Vec sockets.TcpEntry}
     {udpCfg : fictionet_layer_udp.memory.Config} {udpHost : fictionet_layer_udp.memory.HostConfig}
     {udpArenas : VecUdpArenas} {udpState : VecUdpState} {udpEntries : alloc.vec.Vec sockets.UdpEntry}
     {caps : sockets.Capacities} {ss : VecSockets}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (hEth : s.stack.link.medium = .Ethernet) (h1280 : 1280 ≤ s.cx.device_ip_mtu.val)
     (startTcp : fictionet_layer_tcp.Tcp.new vecTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey vecTcpMemory tcp₀ tcp₁ cookieKey)

@@ -44,10 +44,11 @@ theorem PublicPollKept.of_none (changed : after.ifaceState.changed = before.ifac
 
 theorem PublicPollKept.trans {a b c : p.State} {mid : PublicModel p} {seen₁ seen₂ : List (PublicObservation p)}
     {told₁ told₂ : Prop} (first : PublicPollKept a b seen₁ m told₁) (follows : m.Follows seen₁ mid)
-    (next : PublicPollKept b c seen₂ mid told₂) (carry : told₁ → SocketsMarked b.sockets ∨ told₂) :
+    (next : PublicPollKept b c seen₂ mid told₂) (carry : told₁ → SocketsMarked b.sockets ∨ told₂)
+    (clock : c.ifaceState.stack.last_now = b.ifaceState.stack.last_now) :
     PublicPollKept a c (seen₁ ++ seen₂) m told₂ where
   toPublicPollQuiet := first.toPublicPollQuiet.trans
-    (by simpa only [follows.udpLog, PublicUdpLog.sends_append] using next.toPublicPollQuiet) carry
+    (by simpa only [follows.udpLog, PublicUdpLog.sends_append] using next.toPublicPollQuiet) carry clock
   tcpReports := by
     rw [PublicObservation.tcps, List.filterMap_append]
     exact first.tcpReports.trans next.tcpReports

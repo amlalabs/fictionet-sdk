@@ -42,9 +42,9 @@ private theorem new_stack : ∃ (s : Stack R0 MB0) (c₀ : Config) (ctor : Whole
   let sources : fictionet_layer_link.Sources :=
     { nd := { seed := Std.Array.repeat 32#usize 0#u8 }, dad := { seed := Std.Array.repeat 32#usize 0#u8 } }
   obtain ⟨driver, s, -, made, -⟩ := standard_bare_ip_interface_witness sources
-    { seed := Std.Array.repeat 32#usize 0#u8 } { micros := 0#i64 }
+    { seed := Std.Array.repeat 32#usize 0#u8 } { seed := Std.Array.repeat 32#usize 0#u8 } { micros := 0#i64 }
   obtain ⟨_, _, -, -, -, -, -, -, rel⟩ :=
-    ipNativeUnifiedRel_start_of_iface_new driver none sources _ () () _ s made
+    ipNativeUnifiedRel_start_of_iface_new driver none sources _ _ () () _ s made
   obtain ⟨_, s₀, _, fresh, _⟩ := Unspaced.made
   exact ⟨{ s.stack with link := at5500 s₀ }, _, _, fresh.takes, rel⟩
 
@@ -79,7 +79,7 @@ theorem any_ip_on_new_stack (on : Bool) : ∃ (s out : Stack R0 MB0) (c₀ : Con
   obtain ⟨_, _, _, _, _, _, atSt⟩ := id rel
   obtain ⟨out, run⟩ := stack_set_any_ip_returns rel.tablesRead on
   have next := atSt.any_ip_step run
-  exact ⟨s, out, c₀, ctor, run, _, next.control (covered_without6 next.kept rfl)⟩
+  exact ⟨s, out, c₀, ctor, run, _, (next.control (covered_without6 next.kept rfl)).control⟩
 
 /-- The configuration with 10.0.0.1/24 alone is taken. -/
 theorem configured_on_new_stack : ∃ (s out : Stack R0 MB0) (c₀ : Config) (ctor : Whole.State → Prop)
@@ -93,7 +93,7 @@ theorem configured_on_new_stack : ∃ (s out : Stack R0 MB0) (c₀ : Config) (ct
     (Std.Array.repeat 8#usize ⟨0#u128, 0#u8⟩) 0#usize fictionet_layer_ip.given.Routing.NONE
   obtain rfl := orderWitness_stack_configure_accepts run
   have next := (atSt.commit_step run).1
-  exact ⟨s, out, c₀, ctor, _, run, _, next.control (covered_without6 next.kept rfl)⟩
+  exact ⟨s, out, c₀, ctor, _, run, _, (next.control (covered_without6 next.kept rfl)).control⟩
 
 /-- An IPv4 datagram with an IPv6 source is refused, and the record reads the request and the answer. -/
 theorem never_on_new_stack (now : U64) (rq : IpSend U32 Unit) (d : Std.Array U8 4#usize)

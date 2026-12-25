@@ -608,7 +608,9 @@ private theorem blocking_keeps_cache {before after : State}
     UdpSourceCacheEq before.ifaceState.stack after.ifaceState.stack := by
   refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
-  | full lower => exact lower_drain_keeps_udp_source_fields lower
+  | full lower _ =>
+    have kept := lower_drain_keeps_udp_source_fields lower
+    exact kept
   | ready lower rounds =>
     exact (until_keeps_cache rounds).trans (lower_drain_keeps_udp_source_fields lower)
 

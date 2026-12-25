@@ -141,7 +141,7 @@ theorem RowsHeldBut.of_host_call (laws : TcpStorageLaws mem)
     exact .of_callRows (call := .OpenPassive row port bound) (callRows_host_open_passive laws counted' run)
       nofun (named_row (TcpTop.host_open_passive_answer run)) (fun who said => asked row rfl (.inl ⟨who, said⟩))
   | SendWritten => dsimp only at run; exact (rowsKept_host_send laws run).holders.heldBut
-  | ReceiveRead => dsimp only at run; exact (rowsKept_host_receive laws run).holders.heldBut
+  | ReceiveRead => dsimp only at run; exact (rowsTaken_host_receive laws run).holders.heldBut
   | Close => dsimp only at run; exact (rowsKept_host_close laws run).holders.heldBut
   | Abort => dsimp only at run; exact (rowsKept_host_abort laws run).1.holders.heldBut
   | Set => dsimp only at run; exact (rowsKept_host_set laws run).holders.heldBut
@@ -189,7 +189,7 @@ theorem RowsHeldBut.of_call (laws : TcpStorageLaws mem) {mtu : U32}
   | .inr (.inr ()) =>
     obtain ⟨⟨_, _⟩, pull, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact (HoldersKept.of_pull laws pull).heldBut
+    exact (RunsKept.of_pull laws pull).holders.heldBut
   | .inl (call, data) =>
     obtain ⟨⟨_, _⟩, inner, run⟩ := Library.bind_ok_inv run
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run

@@ -209,8 +209,7 @@ theorem arp_failure_requires_attempts_after_learning {c : Config} {q learned exp
     have after : learned.arp = arp := congrArg State.arp hlearned
     have recorded : learned.arp.unanswered = q.arp.unansweredAfter p.spa t learned.arp.table := by
       rw [after, hstep]
-    have changed : (learned.arp.table.any (fun row =>
-        row.1.pro == etherTypeIPv4 && row.1.spa == p.spa && row.2 == t && !(q.arp.table.contains row))) = true := by
+    have changed : q.arp.learns p.spa t learned.arp.table = true := by
       obtain ⟨fresh, member, protocol, sender, time, new⟩ := mapping
       exact List.any_eq_true.mpr ⟨fresh, member, by simp [protocol, sender, time, new]⟩
     rw [recorded, Station.State.unansweredAfter, ite_eq_left changed]
@@ -230,6 +229,48 @@ theorem arp_failure_requires_attempts_after_learning {c : Config} {q learned exp
   dsimp only [State.ArpRetriesExhausted] at retries
   rw [empty] at retries
   exact (by decide : ¬ 3 ≤ (List.map Prod.snd ([] : List (Bytes × Nat))).length) retries.1
+
+open Link.Examples in
+/-- X's request to Y gives X's pair while the lookup of X is cooling down: the cooldown ends. -/
+theorem arp_learning_ends_the_cooldown :
+    ∃ q', Step Checks.y arpCooling (.station (.arp Station.Checks.requestFrame Station.Checks.requestDecoded 3000
+      Station.Checks.checks arpRequest)) q' ∧ q'.failed4 = [] := by
+  obtain ⟨missed, deadline⟩ := exists_missedAt Checks.y arpCooling.nd 3000
+  exact ⟨_, ⟨_, missed, ⟨⟨.envelope, false, Or.inl Station.Checks.request_decodes⟩, .inr (.inr (.inl rfl)), rfl,
+    Station.Checks.request_packet, Nat.le_refl _, .inl rfl, Station.Checks.request_sender_ordinary, rfl⟩,
+    deadline, rfl, (fun _ _ _ h => by cases h), .inr rfl⟩, by dsimp only; decide +kernel⟩
+
+/-- Refused: a station that learns the sender's pair and still holds the sender's address as failed. -/
+theorem arp_cooldown_after_learning_refuted {c : Config} {q learned : State} {b : Bytes} {frame : Eth.Frame} {t : Nat}
+    {chk : Arp.OptionalChecks} {p : Arp.Packet} (receive : Step c q (.station (.arp b frame t chk p)) learned)
+    (mapping : q.arp.learns p.spa t learned.arp.table = true) : ¬ learned.ArpCoolingDown p.spa := by
+  obtain ⟨_, _, _, _, rfl, _, _⟩ := receive
+  rintro ⟨_, member, _⟩
+  dsimp only at mapping member
+  simp [mapping] at member
+
+/-- A packet ends no cooldown but its sender's, and one that teaches nothing ends none. -/
+theorem arp_learning_keeps_other_cooldowns {c : Config} {q learned : State} {b : Bytes} {frame : Eth.Frame} {t : Nat}
+    {chk : Arp.OptionalChecks} {p : Arp.Packet} (receive : Step c q (.station (.arp b frame t chk p)) learned)
+    {row : Bytes × Nat} (other : row.1 ≠ p.spa ∨ q.arp.learns p.spa t learned.arp.table = false) :
+    row ∈ learned.failed4 ↔ row ∈ q.failed4 := by
+  obtain ⟨_, _, _, _, rfl, _, _⟩ := receive
+  dsimp only at other ⊢
+  split <;> simp_all
+
+open Link.Examples in
+/-- X's lookup failed at 3010, its pair was learned and lost again, and three more requests went unanswered. With the
+cooldown gone since the pair was learned, the second failure is allowed. -/
+theorem arp_second_failure_after_learning :
+    ∃ q', Step Checks.y (arpProbing 7100 [4100, 5100, 6100]) (.arpResolutionFailed xIp) q' :=
+  ⟨_, rfl, rfl, by decide, by decide, by simp [State.ArpCoolingDown, arpProbing, State.initial],
+    ⟨by decide, 6100, rfl, by decide⟩, by simp [arpProbing, State.initial], by decide, rfl⟩
+
+open Link.Examples in
+/-- Refused: the same failure while the first cooldown, to 6010, is left in place. Only one request counts then. -/
+theorem arp_second_failure_with_the_cooldown_left_refuted (q' : State) :
+    ¬ Step Checks.y { arpProbing 7100 [4100, 5100, 6100] with failed4 := [(xIp, 6010)] } (.arpResolutionFailed xIp) q' :=
+  fun step => absurd step.2.2.2.2.2.1.1 (by decide)
 
 open Link.Examples in
 /-- The failure stops justifying send refusal when the cooldown ends. -/

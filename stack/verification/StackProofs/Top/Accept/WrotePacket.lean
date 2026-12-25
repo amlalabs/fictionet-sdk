@@ -1,0 +1,91 @@
+import IpLayer.Effect.Ip.Header
+import StackProofs.Top.Accept.PacketOf
+import StackProofs.Top.Glue.PollDeadlineIp
+import StackProofs.Top.Glue.PollNetTraceWriteProducerIndex
+import StackProofs.Top.Glue.PollReturnsUnitSends
+
+/-! # What the frame of a transport's unit says
+
+A step of TCP or of UDP that writes gave IP one unit. IP put it into a packet and Link put that into the frame:
+`TransportFrame` says what stands in it, from the request of the transport down to the octets the device got. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open StackEffect.Tx (ipMem)
+open StackDriven.Prepare (ipTakes)
+open fictionet_interface_datagrams (IpSend)
+open StackGlue.Poll
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+variable {p : PublicProfile}
+
+/-- The frame that a transport's step wrote for `request`. IP had `head` for it at the start of the step, made `packet`
+from `room`, where the transport's octets stood behind the header, and Link framed it for the next hop. -/
+structure TransportFrame (turn : p.TransportTurn) (request : IpSend U32 Unit)
+    (head : layer.Header (fictionet_interface_packets.Frame U32)) (room packet : Slice U8) (frame : List U8) : Prop where
+  header : fictionet_layer_ip.Host.header_for (ipMem p.R p.MB) turn.iface.stack.ip.host request = ok (.Now head)
+  size : room.length = head.requested.bytes.val
+  ran : (ipTakes p.R p.MB).LayerInst.wrap turn.iface.stack.ip turn.iface.stack.last_now request room =
+    ok (turn.nextIface.stack.ip, packet)
+  framed : FrameOf turn.iface.stack turn.nextIface.stack head.requested packet.val
+    (isIpMediumBool turn.iface.stack.link.medium) frame
+  holds : PacketOf request (room.val.drop head.len.val) packet.val
+
+private theorem TurnProduced.frame {turn : p.TransportTurn} {m : PublicModel p} {dev : p.D} {now : time.Instant}
+    {call : IpCallAt p.R p.MB} {prepared : layer.Header (IpSend U32 Unit) → Prop} {writer : Slice U8 → Slice U8 → Prop}
+    {went : iface.Went} {write : DeviceTransmitFrame p.D}
+    (made : TurnProduced (isIpMediumBool turn.iface.stack.link.medium) turn.iface.stack turn.nextIface.stack now [call]
+      prepared writer went [.wrote now write]) (writes : call.op.writes = true)
+    (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ m)
+    (sizes : ∀ unit, prepared unit → unit.len.val = unit.requested.payload.val) :
+    ∃ request head room packet, ipCallUnit call = some (request, room.val.drop head.len.val) ∧
+      TransportFrame turn request head room packet write.operation.emitted.val := by
+  have alone : ipCallsWriting [call] = [call] := by simp [ipCallsWriting, writes]
+  cases made with
+  | unwritten _ quiet => rw [alone] at quiet; cases quiet
+  | @wrap _ unit head _ _ room packet asked header _ _ _ sized one ran _ frame =>
+    obtain rfl := (List.cons.inj (alone.symm.trans one)).1
+    have ready := ((IpEffect.header_effect _ _ _ _ _).mp header).1
+    obtain ⟨live, clock⟩ := reached.ipRel
+    have size : room.length = head.requested.bytes.val := by
+      rw [sized, sizes unit asked]
+      exact (IpLayerPads.header_shape (ipMem p.R p.MB) _ _ _ ready).2.2.symm
+    obtain ⟨_, _, _, _, step, event, _⟩ := live.transport_wrap_route ready (fun _ _ => clock) size ran
+    exact ⟨_, head, room, packet, ipCallUnit_wrap header, ready, size, ran,
+      by rw [publicWriteOf_operation]; exact frame, event.packetOf step⟩
+
+/-- **What a transport's step wrote is the frame of the unit it gave IP.** -/
+theorem _root_.StackGlue.Poll.PublicStepRow.Stands.frame {row : PublicStepRow p} (stands : row.Stands)
+    {turn : p.TransportTurn} (kind : row.step.kind.turn = some turn) {now : time.Instant} {call : IpCallAt p.R p.MB}
+    {write : DeviceTransmitFrame p.D} (wrote : WroteBy p now (row.step.kind, call) write) :
+    ∃ request head room packet, ipCallUnit call = some (request, room.val.drop head.len.val) ∧
+      TransportFrame turn request head room packet write.operation.emitted.val := by
+  obtain ⟨_, reached⟩ := stands.starts turn (IpStepKind.states_of_turn kind)
+  obtain ⟨synced, -⟩ := stands.transport turn kind
+  have tcp := reached.tcp_prepares synced turn.iface.stack.last_now
+  have udp := reached.udp_prepares turn.iface.stack.last_now
+  obtain ⟨writes, _, _, _, made⟩ := wrote
+  dsimp only at writes made
+  generalize row.step.kind = by_ at kind made
+  cases made with
+  | lower => cases kind
+  | transport made =>
+    cases made with
+    | tcp medium _ _ made =>
+      cases kind
+      subst medium
+      refine TurnProduced.frame made writes reached fun unit asked => ?_
+      obtain ⟨_, _, ran, sends⟩ := tcp
+      cases Library.ok_inj (ran.symm.trans asked)
+      exact (sends unit rfl).size
+    | udp medium _ _ made =>
+      cases kind
+      subst medium
+      refine TurnProduced.frame made writes reached fun unit asked => ?_
+      obtain ⟨_, _, ran, sends⟩ := udp
+      cases Library.ok_inj (ran.symm.trans asked)
+      exact (sends unit rfl).size
+
+end StackAccept

@@ -30,7 +30,7 @@ theorem IpStepsRan.trans {a b : List (IpStepMade R MB T)} {x y z : IpOwedPoint R
   ran := first.ran.steps then_.ran
 
 /-- The configure of a poll asks nothing and sends nothing. -/
-theorem RoutesSteps.idle {p : PublicProfile} {timed cfg : p.Iface} {steps : List (IpStepMade p.R p.MB p.UdpTurn)}
+theorem RoutesSteps.idle {p : PublicProfile} {timed cfg : p.Iface} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
     (made : RoutesSteps p timed cfg steps) : ∀ call ∈ ipCallsOf steps, call.Idle := by
   unfold RoutesSteps at made
   split at made
@@ -40,17 +40,17 @@ theorem RoutesSteps.idle {p : PublicProfile} {timed cfg : p.Iface} {steps : List
     exact IpOp.plain.idle trivial
   · rw [made]; simp [ipCallsOf]
 
-/-- The configure and the pull of a poll are no steps of UDP. -/
-theorem RoutesSteps.others {p : PublicProfile} {timed cfg : p.Iface} {steps : List (IpStepMade p.R p.MB p.UdpTurn)}
-    (made : RoutesSteps p timed cfg steps) : ∀ step ∈ steps, ∀ turn, step.kind ≠ .udp turn := by
+/-- The configure and the pull of a poll are no steps that can write. -/
+theorem RoutesSteps.others {p : PublicProfile} {timed cfg : p.Iface} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
+    (made : RoutesSteps p timed cfg steps) : ∀ step ∈ steps, step.kind.states = Option.none := by
   unfold RoutesSteps at made
   split at made
   · obtain ⟨_, _, rfl⟩ := made; simp
   · rw [made]; simp
 
 theorem PullSteps.others {p : PublicProfile} {s : Stack p.R p.MB} {set : p.Sockets}
-    {steps : List (IpStepMade p.R p.MB p.UdpTurn)} (made : PullSteps p s set steps) :
-    ∀ step ∈ steps, ∀ turn, step.kind ≠ .udp turn := by
+    {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (made : PullSteps p s set steps) :
+    ∀ step ∈ steps, step.kind.states = Option.none := by
   obtain ⟨_, _, rfl⟩ := made; simp
 
 /-- The one call of a setter. -/

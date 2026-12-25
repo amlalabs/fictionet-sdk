@@ -1,3 +1,6 @@
+import LinkLayer.Lemmas.ResCap.Helpers
+import LinkLayer.Effect.QueueUp
+import LinkLayer.Effect.FailDueArp
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -277,6 +280,49 @@ structure ArpFailureScanRunsPost (c : _root_.Link.Calls.Config) (now : U64) (bef
       owed_up_len := after.owed_up_len }
   nd_stable : ArpPreservesNdAt c now q q'
 
+/-- The failure scan can clear pending rows, retaining their request time, but cannot
+clear a live pair. Queueing the failure notice writes neither. -/
+theorem fail_due_arp_keeps_record_at {s next : ArrayLink} {now at_ : U64}
+    (ran : Link.fail_due_arp Mem s now = ok next) :
+    (∀ entry, ArpEntryHasRow { s with now := at_ } entry → ArpEntryHasRow { next with now := at_ } entry) ∧
+      (∀ q, ArpRequestsRecorded s q → ArpRequestsRecorded next q) := by
+  refine LinkEffect.fail_due_arp_preserves
+    (P := fun link =>
+      (∀ entry, ArpEntryHasRow { s with now := at_ } entry → ArpEntryHasRow { link with now := at_ } entry) ∧
+      (∀ q, ArpRequestsRecorded s q → ArpRequestsRecorded link q))
+    ?_ ?_ ⟨fun _ => id, fun _ => id⟩ ran
+  · intro a b item limit flag available old queue
+    rw [LinkEffect.queue_up_frame Mem queue]
+    exact old
+  · intro start slot pending put free late old read waiting write
+    obtain ⟨_, _, rows⟩ := LinkLayerResCap.slice_index_mut_ok_bounds start.neighbours slot pending put write
+    have updated := rows { pending with kept := .Empty, want := .No, «until» := free }
+    constructor
+    · intro entry member
+      obtain ⟨row, inside, resolved, live, address⟩ := old.1 entry member
+      obtain ⟨index, within, atRow⟩ := List.getElem_of_mem inside
+      have found : start.neighbours.val[index]? = some row :=
+        (List.getElem?_eq_getElem within).trans (congrArg some atRow)
+      have separate : slot.val ≠ index := by
+        intro same
+        rw [← same, read] at found
+        obtain rfl := Option.some.inj found
+        exact LinkEffect.isPending_ne_resolved waiting resolved
+      refine ⟨row, List.mem_of_getElem? (i := index) ?_, resolved, live, address⟩
+      rw [updated, List.getElem?_set_ne separate]
+      exact found
+    · intro q prior
+      have kept := old.2 q prior
+      exact kept.write updated (fun time asked => kept pending (List.mem_of_getElem? read) time asked)
+
+theorem fail_due_arp_keeps_record {s next : ArrayLink} {now : U64} {q : _root_.Link.Calls.State}
+    (ran : Link.fail_due_arp Mem s now = ok next) :
+    (∀ entry, ArpEntryHasRow s entry → ArpEntryHasRow next entry) ∧
+      (ArpRequestsRecorded s q → ArpRequestsRecorded next q) := by
+  obtain ⟨pairs, requests⟩ := fail_due_arp_keeps_record_at (at_ := s.now) ran
+  have time : next.now = s.now := congrArg (·.now) (LinkEffect.fail_due_arp_frame Mem ran)
+  exact ⟨fun entry member => by simpa only [ArpEntryHasRow, time] using pairs entry member, requests q⟩
+
 /-- Relate the native ordered failure scan to silent station events and queued notices. -/
 theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
     {index : Nat} {before after : ArrayLink} {failed : List U32}
@@ -299,7 +345,7 @@ theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
     have member := List.mem_of_getElem? update.entry
     have three : row.sent.val = 3 := by rw [update.due.2.1]; simp [LinkEffect.arp_attempts_eq]
     have attempted : 0 < row.sent.val := by omega
-    obtain ⟨flush, q0, flushRun, quietFlush, _, inv0, fresh, ndFlush, -⟩ := inv.flush_expired_with_nd
+    obtain ⟨flush, q0, flushRun, quietFlush, _, _, inv0, _, fresh, ndFlush, -⟩ := inv.flush_expired_with_nd
     have absent : ¬ ∃ ea ∈ q0.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧ ea.1.spa = bytes4 row.address := by
       rintro ⟨entry, found, _, same⟩
       have stale := (inv0.nb_arp_waiting row member update.due.1).2 attempted entry found same
@@ -678,10 +724,13 @@ theorem header4_network_refusal {c : _root_.Link.Calls.Config} {s : ArrayLink}
     ∃ es q', Header4NetworkRefusalPost c s q rq a es q' := by
   have ha4 : a.val.length = 4 := a.property
   have hbytes_a := bytes4_from_be_bytes a
-  obtain ⟨es0, q0, hruns0, hsil0, hclk0, inv0, hfresh0⟩ := inv.flush_expired
-  obtain ⟨esU, q1, hrunsU, hsilU, -, -, -, inv1, -, hnone⟩ :=
-    inv0.forget_unkept (core.num.U32.from_be_bytes a)
-      (fun m hm hmr hmu haddr => hnot_held m hm haddr ⟨hmr, hmu⟩) hfresh0
+  obtain ⟨es0, q0, hruns0, hsil0, hclk0, inv0, _, hfresh0⟩ := inv.flush_expired
+  obtain ⟨esU, q1, forget⟩ := inv0.forget_unkept (core.num.U32.from_be_bytes a)
+    (fun m hm hmr hmu haddr => hnot_held m hm haddr ⟨hmr, hmu⟩) hfresh0
+  have hrunsU := forget.runs
+  have hsilU := forget.quiet
+  have inv1 := forget.inv
+  have hnone := forget.spa_ne
   let es1 := es0 ++ esU
   have hruns1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 :=
     runs_append hruns0 hrunsU

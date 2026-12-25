@@ -1,8 +1,8 @@
 import StackProofs.Top.Accept.ArpShown
-import StackProofs.Top.Accept.FinalOpenShows
-import StackProofs.Top.Accept.FinalOpenSettings
-import StackProofs.Top.Accept.FinalOpenWakes
+import StackProofs.Top.Accept.LearnsShown
 import StackProofs.Top.Accept.FinalReads
+import StackProofs.Top.Accept.FinalRest
+import StackProofs.Top.Accept.LateRest
 import StackProofs.Top.Accept.RefusedCause
 import StackProofs.Top.Accept.RunFrames
 import StackProofs.Top.Accept.CarriedRun
@@ -27,13 +27,13 @@ import StackProofs.Top.Accept.LinkAsked
 import StackProofs.Top.Accept.LinkGivenRecord
 import StackProofs.Top.Accept.MessagesAnswered
 import StackProofs.Top.Accept.SourcesShown
+import StackProofs.Top.Accept.StationsOwes
 
 /-! # The last join: `CallShows` for one call
 
 What came on record in one call of a program is what the program, the device and the clock saw, from
 what stands before the call. Proved fields: `frames`, `carried`, `link`, `ip`, `tcp`, `asked`, `clock`,
-`tcpClock`, `cause`, `arp`, `sources`, `stale`, `messages`; of
-`settings` every field but `learns`; `inForce` (from
+`tcpClock`, `cause`, `arp`, `sources`, `stale`, `messages`, `settings`; `inForce` (from
 `RecordsHold` after the call); `polled` but for the fields `late` and `now` of `WakesFor`; and `reads`.
 Every other field is an open lemma of a FinalOpen file, so this
 is NOT a proved clause. -/
@@ -69,7 +69,7 @@ theorem settingsAsked (c : CallRan codeOffsets s n call m next seen entries call
   station := (onlyAsked c.low c.ran.shown items).station
   noStation := (refusedRight c.stood.with_.reached c.stood.with_.holds.medium call c.ran.shown).noStation
   learned := (onlyAsked c.low c.ran.shown items).learned
-  learns := FinalOpen.learns c
+  learns := c.learns
   link4 := link4_asked c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown
   link6 := link6_asked c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown
     (link_own6_in_record c.stood.with_.reached c.stood.with_.holds c.stood.starts c.stood.with_.records)
@@ -90,7 +90,7 @@ theorem polled (c : CallRan codeOffsets s n call m next seen entries calls items
     (.of_ip (WakeIpBoth.of_call call c.there table c.holds.ip c.records.ipLog c.ran.shown))
     (.of_tcp (WakeTcp.of_call codeOffsets call c.there table
       (by rw [tcpRules_code, c.holds.tcp, c.holds.tcpKey, c.holds.cookieKey, c.holds.mtu]) c.records.tcpLog c.ran.shown))
-    (FinalOpen.wakeLate c) (FinalOpen.wakeNow c) c.wakeLater
+    c.wakeLate c.wakeNow c.wakeLater
 
 theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (hold : RecordsHold codeOffsets s (r.and (recordsSeen seen items))) (what : Reading) (said : step.call = .reads what) :
@@ -141,7 +141,7 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
   messages := messages_answered c.ordered c.ran fun ip idle whole =>
     c.stood.messages.rested c.stood.with_.reached c.stood.with_.program c.stood.with_.holds c.stood.with_.table.ready
       c.stood.settings.held.given c.stood.with_.names ip idle whole
-  stations := FinalOpen.stations c
+  stations := c.stationsRight
   clock := clocked_of_stands c.stood.with_.standsAt call c.ran.shown
   tcpClock := tcpClock g step
   settings := c.settingsAsked

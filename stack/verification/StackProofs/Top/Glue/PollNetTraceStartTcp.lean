@@ -12,9 +12,9 @@ namespace StackGlue.Poll
 /-- The bound comes from the Link actually constructed for the interface. -/
 theorem initial_iface_device_mtu_range {R MB : Usize} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {sources : fictionet_layer_link.Sources} {dev dev' : D}
+    {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
     {now : time.Instant} {fresh : iface.InterfaceOf R MB}
-    (initial : InitialIfaceFacts driver address sources dev now fresh dev') :
+    (initial : InitialIfaceFacts driver address sources ipv4Ids dev now fresh dev') :
     68 ≤ fresh.cx.device_ip_mtu.val ∧ fresh.cx.device_ip_mtu.val ≤ 65535 := by
   obtain ⟨_, medium, linkAddr, _, arenas, link, _, _, _, _, _, _, newLink, _⟩ := initial.readback
   exact ⟨LinkEffect.link_new_device_mtu_min StackEffect.Tx.linkMem

@@ -13,10 +13,10 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- On a stack with live IPv6 routes, the native header reads a cache fresh
-at the current poll clock. -/
+/-- With a static route installed IP is at the poll clock, so a header reads the
+routes as they are then; the IPv6 cache is fresh at that clock. -/
 def IpLast6FreshAtPollClock (s : Stack R MB) : Prop :=
-  (liveRoutes6 s.ip ≠ [] → s.ip.host.now.val = callTime s.last_now) ∧
+  (HasRoutes s.ip → s.ip.host.now.val = callTime s.last_now) ∧
     IpSendLast6Fresh (liveRoutes6 s.ip) s.ip
 
 private theorem ip_deferred_for_keeps_host
@@ -55,30 +55,30 @@ private theorem prepare_ip_last6_fresh {s next : Stack R MB} {offered : Option t
       cases (Library.ok_pair_inj run).2
       obtain ⟨_, hIp, hNow⟩ := sync_link_due_frame hSync
       have hClockAfter : ipAfter.host.now = ip.host.now ∧
-          liveRoutes6 ipAfter = liveRoutes6 ip ∧ IpSendLast6Fresh (liveRoutes6 ipAfter) ipAfter := by
+          (HasRoutes ipAfter → HasRoutes ip) ∧ IpSendLast6Fresh (liveRoutes6 ipAfter) ipAfter := by
         cases answer with
         | Now _ =>
             obtain ⟨_, _, hBranch⟩ := Library.bind_ok_inv hBranch
             obtain ⟨_, _, hBranch⟩ := Library.bind_ok_inv hBranch
             obtain rfl := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hBranch)).2).1
-            exact ⟨rfl, rfl, hFresh⟩
+            exact ⟨rfl, id, hFresh⟩
         | Later =>
             obtain ⟨⟨_, _⟩, _, hBranch⟩ := Library.bind_ok_inv hBranch
             simp only [uncurry_apply_pair] at hBranch
             obtain rfl := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hBranch)).2).1
-            exact ⟨rfl, rfl, hFresh⟩
+            exact ⟨rfl, id, hFresh⟩
         | Never _ =>
             obtain ⟨unsent, hUnsent, hBranch⟩ := Library.bind_ok_inv hBranch
             obtain rfl := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hBranch)).2).1
             unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at hUnsent
             obtain ⟨_, _, hUnsent⟩ := Library.bind_ok_inv hUnsent
             cases Library.ok_inj hUnsent
-            exact ⟨rfl, rfl, hFresh⟩
+            exact ⟨rfl, id, hFresh⟩
       obtain ⟨hHostClock, hRoutes, hCache⟩ := hClockAfter
       refine ⟨hNow, ?_⟩
       unfold IpLast6FreshAtPollClock
       rw [hIp, hNow]
-      exact ⟨fun hasRoutes => hHostClock ▸ hSetClock (hRoutes ▸ hasRoutes), hCache⟩
+      exact ⟨fun live => hHostClock ▸ hSetClock (hRoutes live), hCache⟩
 
 private theorem prepare_lower_ip_last6_fresh {s next : Stack R MB}
     {offered : Option tx.LowerStep}
@@ -121,7 +121,7 @@ private theorem prepare_lower_ip_last6_fresh {s next : Stack R MB}
           have hFinal : next = afterRetry := by cases offer <;> exact (Library.ok_pair_inj run).2.symm
           subst next
           refine ⟨hRetryFields.1.trans (hLinkNow.trans hNow), ?_⟩
-          unfold IpLast6FreshAtPollClock IpSendLast6Fresh liveRoutes6 at hFresh ⊢
+          unfold IpLast6FreshAtPollClock HasRoutes IpSendLast6Fresh liveRoutes6 at hFresh ⊢
           rwa [hRetryFields.1, hRetryFields.2, hLinkNow, hLinkIp]
 
 private theorem prepare_lower_skip_last6_fresh {s : Stack R MB} {host : StackIpHost R MB}
@@ -134,7 +134,7 @@ private theorem prepare_lower_skip_last6_fresh {s : Stack R MB} {host : StackIpH
   have hPrep := ip_prepare_when_stack_skips s hSkip hRawClock
   rw [run, bind_ok] at hPrep
   have result := ipNative_prepare_skip_last6Fresh hSkip hRawClock hPrep
-  exact ⟨fun h => (h result.2.1).elim, result.2.2⟩
+  exact ⟨fun live => (result.2.1 live).elim, result.2.2⟩
 
 /-- A quiet native lower prepare leaves the IP cache ready for the transport
 header, including after an IP refusal or deferral followed by a quiet link. -/

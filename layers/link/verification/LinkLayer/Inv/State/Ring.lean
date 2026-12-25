@@ -447,13 +447,6 @@ theorem pending_arp_count_lt_of_available_slot {s : ArrayLink} {row : Neighbour}
   apply Nat.lt_of_lt_of_le (List.countP_lt_length_iff.mpr ⟨row, member, by simp [notPending]⟩)
   rw [length]
 
-theorem pending_nd_count_lt_of_available_slot {s : ArrayLink} {row : nd.Neighbour6}
-    (member : row ∈ s.nd.cache.val) (notPending : isPendingNd row = false) :
-    pendingNdCount s < 8 := by
-  have length : s.nd.cache.val.length = 8 := s.nd.cache.property
-  apply Nat.lt_of_lt_of_le (List.countP_lt_length_iff.mpr ⟨row, member, by simp [notPending]⟩)
-  rw [length]
-
 /-- When a default table has a slot for a new resolution, denial of its
 reservation implies unread upward work will wake the driver. -/
 theorem denied_resolution_has_upward_work {s : ArrayLink} {ipv6 : Bool}

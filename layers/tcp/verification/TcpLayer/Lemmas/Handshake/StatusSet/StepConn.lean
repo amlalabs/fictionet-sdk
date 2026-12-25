@@ -785,20 +785,20 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
             deferred_rows_sync := fun ⟨j, rj, hsj, hst, hcd⟩ => by
               rw [hf_dm]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-              · exact hRel.host_queue.deferred_rows_sync ⟨i, row, hslot, by rwa [← hpres.state], by rwa [← hpres.cold_deferred]⟩
+              · exact hRel.host_queue.deferred_rows_sync ⟨i, row, hslot, by rwa [← hpres.state], hpres.deferred_back hcd⟩
               · exact hRel.host_queue.deferred_rows_sync ⟨j, rj, hsj, hst, hcd⟩
             deferred_row_logged := fun j rj hsj hne hcd => by
               rw [hf_da]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · rw [hslot_id_eq]
                 exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged i row hslot
-                  (by rwa [← hpres.state]) (by rwa [← hpres.cold_deferred]))
+                  (by rwa [← hpres.state]) (hpres.deferred_back hcd))
               · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged j rj hsj hne hcd)
             deferred_timers := fun j rj hsj hne hcd => by
               rw [hf_da]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · have past := hRel.host_queue.deferred_timers i row hslot
-                  (by rwa [← hpres.state]) (by rwa [← hpres.cold_deferred])
+                  (by rwa [← hpres.state]) (hpres.deferred_back hcd)
                 refine ⟨?_, fun tw => past.closing.frame hpres.state (closingTw tw).1 (closingTw tw).2 tw⟩
                 change shape.send.una.val < shape.send.max.val ∨ shape.retrans.first_handoff = .Deferred →
                   _ < shape.timers.retransmit.val

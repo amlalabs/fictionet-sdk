@@ -28,9 +28,9 @@ private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 /-- Native listen/connect state with the original third TCP arena slot still closed
 and its entry still free. -/
 structure BareIpLoopbackTcpThreeOpenedState
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (f : BareIpLoopbackTcpThreeFixture sources ports stamp id tcpKey udpKey)
+    (f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids stamp id tcpKey udpKey)
     (serverPort clientPort : U16) where
   ssListen : AppVecSockets
   ssConnect : AppVecSockets
@@ -160,9 +160,9 @@ private theorem loopback_three_give_ack_delay_10
 /-- Execute native listen and connect from the actual three-row loopback fixture,
 preserving the third row and free socket entry. -/
 theorem bare_ip_loopback_tcp_open_three
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (f : BareIpLoopbackTcpThreeFixture sources ports stamp id tcpKey udpKey)
+    (f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids stamp id tcpKey udpKey)
     (serverPort clientPort : U16) (hS : serverPort ≠ 0#u16) (hC : clientPort ≠ 0#u16) :
     Nonempty (BareIpLoopbackTcpThreeOpenedState f serverPort clientPort) := by
   have hMem : vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst = vecTcpMemory := rfl

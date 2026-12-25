@@ -5,8 +5,8 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_put_address_loop0_body
 public import FictionetCore.Groups.endpoints_put_port
 public import FictionetCore.Groups.endpoints_DOMAIN_PORT
-public import FictionetCore.Groups.siphash_siphash24_5blocks
 public import FictionetCore.Groups.siphash_siphash24_2blocks
+public import FictionetCore.Groups.siphash_siphash24_5blocks
 public import FictionetCore.Groups.siphash_siphash24_loop0_body
 public import FictionetCore.Groups.siphash_fold_key
 public section

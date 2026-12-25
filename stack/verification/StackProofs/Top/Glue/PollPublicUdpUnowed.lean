@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
 import StackProofs.Top.Glue.PollNetTraceUdpSendWritten
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
-import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
+import StackProofs.Top.Glue.PollPublicPollEquations
 import StackProofs.Top.Glue.PollPublicTcpLifecycleClosedOps
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 import StackProofs.Top.Glue.PollPublicUdpLifecycleAddLayerFrame
@@ -53,8 +53,8 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
   | pollIngressSingle _ _ _ ran => exact poll_ingress_single_told ran
   | pollEgress _ _ _ ran => exact poll_egress_told ran
   | pollMaintenance _ _ _ ran =>
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
-    exact unowed
+    obtain ⟨_, _, _, _, _, -, -, -, pull⟩ := poll_maintenance_ran ran
+    exact pull_phase_told pull
   | syncSockets _ ran =>
     obtain ⟨needs, _, synced⟩ := public_sync_sockets_of_run ran
     cases needs with

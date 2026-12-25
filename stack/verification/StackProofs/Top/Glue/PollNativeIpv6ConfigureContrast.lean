@@ -38,13 +38,13 @@ structure NativeContrastFreshStack (before : Stack R0 MB0) (mtu : Usize) : Prop 
   owed : Owes (ipMem R0 MB0) before.ip.host.icmp []
 
 /-- Read the native Link and IP facts at a successful fresh bare-IP constructor. -/
-theorem native_contrast_fresh_stack (sources : fictionet_layer_link.Sources) (now : U64)
+theorem native_contrast_fresh_stack (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : U64)
     (mtu : Usize) (minMtu : 576 ≤ mtu.val) {before : Stack R0 MB0}
-    (start : Stack.new R0 MB0 .Ip emptyMac mtu sources now = ok (some before)) :
+    (start : Stack.new R0 MB0 .Ip emptyMac mtu sources ipv4Ids now = ok (some before)) :
     NativeContrastFreshStack before mtu := by
   obtain ⟨⟨arenas, link, _, linkNew, linkEq⟩, _, _, _, _, _, _, linkMtu, _, castMtu,
     ip, ip1, limits, limitsRead, limOk, ipNew, configured, ipEq, cfgEq, _⟩ :=
-    stack_new_initial_parts .Ip emptyMac mtu sources now before start
+    stack_new_initial_parts .Ip emptyMac mtu sources ipv4Ids now before start
   obtain ⟨_, _, _, noLink4, emptyBcast, _, _, noLink6, _, _, _⟩ :=
     link_new_initial_fields arenas .Ip emptyMac sources _ link linkNew
   obtain ⟨noV4, _, _, _, _, noR4, noR6, _, _, _, _, noSix, _, _, _, zeroMtu6⟩ :=
@@ -112,17 +112,17 @@ an explicitly injected Assigned input installs the configured address. The
 native post-state violates the unguarded IP configuration invariant, and the
 input fails the reached Link notice condition at that exact device MTU. -/
 theorem native_low_mtu_configure_then_synthetic_assigned
-    (sources : fictionet_layer_link.Sources) (now : U64) :
+    (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : U64) :
     ∃ (cold configured : Stack R0 MB0) (after : StackDriven.IpState R0 MB0),
-      Stack.new R0 MB0 .Ip emptyMac 576#usize sources now = ok (some cold) ∧
+      Stack.new R0 MB0 .Ip emptyMac 576#usize sources ipv4Ids now = ok (some cold) ∧
       NativeIpv6OnlyConfigure cold configured oneIpv6Table 1#usize ∧
       Ip.address6 (ipMem R0 MB0) configured.ip now (.Assigned 2#u128) = ok after ∧
       configured.link.device_mtu.val = 576 ∧ after.host.config.mtu = 576#usize ∧
       liveAddrs6 after = [oneIpv6Address] ∧
       ¬ IpLayerTop.RoutedConfigOk after.host.config [] (liveAddrs6 after) [] [] ∧
       ¬ linkSixNoticeMtuOk configured.link.device_mtu (.Address (.Assigned 2#u128)) := by
-  obtain ⟨cold, start⟩ := standard_stack_constructor .Ip emptyMac (mtu := 576#usize) (by decide) (by decide) sources now rfl
-  have fresh := native_contrast_fresh_stack sources now 576#usize (by decide) start
+  obtain ⟨cold, start⟩ := standard_stack_constructor .Ip emptyMac (mtu := 576#usize) (by decide) (by decide) sources ipv4Ids now rfl
+  have fresh := native_contrast_fresh_stack sources ipv4Ids now 576#usize (by decide) start
   have disabled : Link.ipv6_disabled linkMem cold.link = ok true := by
     rw [LinkEffect.ipv6_disabled_eq]
     have low : cold.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU := by

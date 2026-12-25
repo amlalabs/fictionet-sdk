@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollNativeSetGateway4Stages
 /-! # Configuration keeps the times
 
 `configure` changes addresses, routes, the Redirect and the messages owed. No stage of it writes the
-reassembly table, the identification table, the setting or IP's clock. -/
+reassembly table, the Identification counters, the setting or IP's clock. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open LinkLayerState

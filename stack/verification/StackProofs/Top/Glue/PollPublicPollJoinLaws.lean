@@ -1,8 +1,8 @@
 import StackProofs.Top.Glue.PollPublicPollJoinStackClock
 import StackProofs.Top.Glue.PollPublicPollJoinStackAcquiring
 import StackProofs.Top.Glue.PollPublicPollJoinStackDrain
+import StackProofs.Top.Glue.PollPublicPollJoinStackExpire
 import StackProofs.Top.Glue.PollPublicPollJoinStackLower
-import StackProofs.Top.Glue.PollPublicPollJoinStackMaintenanceLaw
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesLaw
 import StackProofs.Top.Glue.PollPublicPollJoinRxFrame
 import StackProofs.Top.Glue.PollPublicPollJoinPullPhase
@@ -33,6 +33,7 @@ theorem public_poll_step_laws (p : PublicProfile) : PublicPollStepLaws p where
   frame := public_frame_law p (public_ip_law p)
   pullPhase := public_pull_phase_law (public_ip_law p)
   lowerStep := public_lower_step_law (public_ip_law p)
+  expire := public_expire_law p
   drainReady := fun ready maxTime run at_ => public_drain_ready_law p run ready maxTime at_
   tcpStep := public_tcp_step_law (public_ip_law p) (public_udp_lawful_since p)
   udpStep := public_udp_step_law (public_ip_law p) (public_udp_lawful_since p)
@@ -40,7 +41,6 @@ theorem public_poll_step_laws (p : PublicProfile) : PublicPollStepLaws p where
   textWaits := public_text_waits_law p
   sweep := public_sweep_law p
   finishPoll := public_finish_poll_law p
-  maintenance := public_maintenance_law p
 
 #print axioms public_poll_step_laws
 

@@ -4,8 +4,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_net::iface::{
-    Arena, CookieKey, DadSource, IsnKey, LinkSources, NdSource, PortSource, SocketArenas, TcpEntry,
-    TcpRun, UdpEntry, UdpMeta, UdpPortSource, tcp_row, udp_row,
+    Arena, CookieKey, DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource,
+    SocketArenas, TcpEntry, TcpRun, UdpEntry, UdpMeta, UdpPortSource, tcp_row, udp_row,
 };
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
@@ -78,6 +78,7 @@ fn config(isn: u8, ports: u8, udp: u8) -> Config {
         IsnKey::new([isn; 32]),
         PortSource::new([ports; 32]),
         link,
+        Ipv4IdKey::new([6; 32]),
     )
     .udp_ports(UdpPortSource::new([udp; 32]))
 }
@@ -126,6 +127,7 @@ fn lent(limits: Limits, mtu: usize, ports: bool, arena: Option<(usize, isize)>) 
                 nd: NdSource::new([3; 32]),
                 dad: DadSource::new([4; 32]),
             },
+            Ipv4IdKey::new([6; 32]),
         );
     }
     let answer = {
@@ -417,6 +419,7 @@ fn accept_new_network_keeps_the_hardware_address() {
             nd: NdSource::new([3; 32]),
             dad: DadSource::new([4; 32]),
         },
+        Ipv4IdKey::new([6; 32]),
     );
     let mut device = fictionet_net::phy::Loopback::new(Medium::Ethernet);
     let net = Net::builder(settings)

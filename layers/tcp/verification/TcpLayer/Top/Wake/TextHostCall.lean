@@ -57,8 +57,8 @@ private theorem host_call_kept (laws : TcpStorageLaws mem) {call answer}
   case SendWritten =>
     exact .of_host_send laws .refl (fun later sent _ => .inr ((TextKept.of_clock later).trans (.of_send sent))) run
   case ReceiveRead =>
-    exact .of_host_receive laws .refl
-      (fun later consumed _ => .inr ((TextKept.of_clock later).trans (.of_consume consumed)))
+    exact .of_host_receive laws (fun _ => .refl)
+      (fun _ later consumed _ => .inr ((TextKept.of_clock later).trans (.of_consume consumed)))
       (fun later _ => .inr (.of_clock later)) run
   case Close =>
     exact .of_host_close laws .refl

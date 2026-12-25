@@ -237,7 +237,7 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
         (unlimitedStack after.ifaceState.stack) next.linkLog next.linkEvents next.ipLog next.ipEvents ∧
       PublicTurnUnit turn went calls m next unit ∧ PublicSentStill m next ∧
       ∃ ends, next.ended = m.ended ++ ends ∧ keep next.accepted ends := by
-  obtain ⟨_, pairCrossed, tcp, udp, ⟨netCrossed, ⟨link, ip, ⟨linkLog, linkRel, linkStamped⟩,
+  obtain ⟨_, pairCrossed, tcp, udp, ⟨netCrossed, ⟨link, ip, ⟨linkLog, ⟨linkRel, arp⟩, linkStamped⟩,
     ⟨⟨ipLog, ⟨ipRel, sentNone⟩, ipStamped⟩, _⟩, inner, _, cameLink, downLink, upIp, aboveIp, held, _⟩, rfl⟩,
     ⟨⟨tcpLog, tcpRel, tcpStamped⟩, noCall⟩, udpSince, merged, outer, cameNet, framesNet, units, tcpUnits, udpUnits,
     arrivedNone, upNone⟩ := passed
@@ -294,7 +294,7 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
     have ipNow : after.ifaceState.stack.ip.host.now.val ≤ callTime after.ifaceState.stack.last_now := by
       rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock
     constructor
-    · exact frame.lower at_.lower ⟨linkRel.1.1, ipRel.1, ipNow⟩ linkRel.1.2.extract inner.records ipRel.2.extract
+    · exact frame.lower at_.lower ⟨linkRel.1.1, ipRel.1, ipNow⟩ linkRel.1.2.extract inner.records ipRel.2.extract arp
     · unfold PublicTcpReached; rw [synced]; exact tcpRel
     · exact ⟨PublicSourceHistory.OnRows.carrier ⟨logged, q, tagged, st⟩ frame.table aligned.source_positions,
         ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms⟩
@@ -327,7 +327,8 @@ private theorem step_start {state : p.State} {m : PublicModel p} (at_ : PublicPo
       (ChainInv linkTakes (ipStill p.R p.MB) (PublicLinkSince m T) (PublicIpTurn m T))
       (publicView state control).lower [] ∧
     PublicTcpSince m T state.sockets.tcp.host [] ∧ PublicUdpOn m state.sockets.udp.udp [] := by
-  refine ⟨⟨[], ⟨[], [], LayerTimed.start ⟨⟨ready.2.link, .refl⟩, at_.linkLeft⟩,
+  refine ⟨⟨[], ⟨[], [], LayerTimed.start ⟨⟨⟨ready.2.link, .refl⟩, at_.linkLeft⟩,
+    at_.link_arp_at (.inl rfl) ready.2.link⟩,
     ⟨LayerTimed.start ⟨⟨ready.2.ip, .refl⟩, rfl⟩, clock⟩, Linked.nil, rfl,
     rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩, rfl⟩, ⟨LayerTimed.start ?_, .nil⟩, ⟨_, _, _, _, at_.udpSince⟩⟩
   have live := at_.tcp

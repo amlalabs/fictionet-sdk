@@ -69,7 +69,7 @@ structure RowSlotWfWith
     (matched : Prop) (row : conn.Conn Bf Rn) : Prop where
   recv_ring : RingWf (bufLaw laws) row.recv_buffer
   send_ring : RingWf (bufLaw laws) row.send_buffer
-  recv_storage : config.receive_bytes.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length
+  recv_storage : ((bufLaw laws).view row.recv_buffer.storage).length = config.receive_bytes.val
   send_storage : ((bufLaw laws).view row.send_buffer.storage).length = config.send_bytes.val
   early_rows : config.early_runs.val ≤ ((runsLaw laws).view row.early.rows).length
   sacked_rows : config.runs.val ≤ ((runsLaw laws).view row.sacked.rows).length

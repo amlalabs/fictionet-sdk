@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceStepQuietCalls
 import StackProofs.Top.Glue.PollNetTraceSteps
+import StackProofs.Top.Glue.PollSetIpAddrsShown
 
 /-! # What each public call logs at Link and at IP, in one statement
 
@@ -29,7 +30,10 @@ def PublicCall.LowerShown {before after : p.State} (call : PublicCall p before a
       (∀ e ∈ PublicObservation.linkSteps seen, LinkEvQuiet e) ∧
       (answer = false → PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = []) ∧
       (answer = true →
-        PublicObservation.ipSteps seen = [.evolved (.commit (commitOf before.ifaceState.stack next.stack))])
+        (InterfaceHolds before.ifaceState next.cx.addressing ∧
+          PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = []) ∨
+        (¬ InterfaceHolds before.ifaceState next.cx.addressing ∧
+          PublicObservation.ipSteps seen = [.evolved (.commit (commitOf before.ifaceState.stack next.stack))]))
   | .setAnyIp on _ _ => PublicObservation.linkSteps seen = [] ∧
       PublicObservation.ipSteps seen = [.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))]
   | .joinGroup4 group answer next _ => PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen =
@@ -48,7 +52,7 @@ def PublicCall.LowerShown {before after : p.State} (call : PublicCall p before a
           address = some station ∧ answer = true ∧
           PublicObservation.linkSteps seen = [setAddressEv station (station_individual valid)])
   | .learnNeighbour4 address link next _ _ => PublicObservation.ipSteps seen = [] ∧
-      LearnShown before.ifaceState.stack.link.medium before.ifaceState.stack next address link
+      LearnShownWithForget before.ifaceState.stack.link.medium before.ifaceState.stack next address link
         (PublicObservation.linkSteps seen)
   | _ => PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = []
 
@@ -77,12 +81,16 @@ theorem PublicCall.Saw.lowerShown {before after : p.State} {call : PublicCall p 
   cases call with
   | poll _ _ _ _ | pollEgress _ _ _ _ | pollIngressSingle _ _ _ _ | pollMaintenance _ _ _ _ =>
     exact ⟨_, (saw.of_poll rfl).1⟩
-  | setIpAddrs _ _ _ _ =>
-    rcases saw.of_setting rfl with ⟨_, rfl, _, rfl⟩ | ⟨_, _, _, _, _, _, link, ip, _, _, _, _, adds, _, rfl⟩
+  | setIpAddrs _ _ _ ran =>
+    rcases saw.of_setting rfl with ⟨_, rfl, _, rfl⟩ |
+      ⟨_, _, _, _, _, _, listed, split, _, routed, ⟨holds, rfl, _, rfl⟩ | ⟨other, link, ip, adds, _, rfl⟩⟩
     · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), (fun _ => ⟨rfl, rfl⟩), (fun no => nomatch no)⟩
+    · rw [← (set_ip_addrs_shown ran listed split routed).1] at holds
+      exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), (fun no => nomatch no), fun _ => .inl ⟨holds, rfl, rfl⟩⟩
     · obtain ⟨linkRead, ipRead, _⟩ := configurationSeen_reads (p := p) link ip
       rw [PublicCall.LowerShown, linkRead, ipRead]
-      exact ⟨adds.noIpSetting, adds.linkQuiet, (by rintro rfl; exact adds), (by rintro rfl; exact adds.1)⟩
+      exact ⟨adds.noIpSetting, adds.linkQuiet, (by rintro rfl; exact adds),
+        by rintro rfl; rw [(set_ip_addrs_shown ran listed split routed).1]; exact .inr ⟨other, adds.1⟩⟩
   | learnNeighbour4 _ _ _ _ _ =>
     obtain ⟨events, shown, _, rfl⟩ := saw.of_setting rfl
     have reads := configurationSeen_reads (p := p) events []

@@ -43,12 +43,16 @@ def discovery.Link.redirected
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp)
   := do
-  let before ← nd.Nd.entry memoryMemoryInst self.nd target
-  let after1 ← nd.redirect_learn target destination tlla before
-  let self1 ←
-    discovery.Link.apply6 memoryMemoryInst self now target after1 nd.NO_ACTIONS
-      discovery.Confirmed.No
-  let n ← nd.Nd.set_dest memoryMemoryInst self1.nd destination target
-  ok { self1 with nd := n }
+  let b ← memoryMemoryInst.IS_ROUTER
+  if b
+  then ok self
+  else
+    let before ← nd.Nd.entry memoryMemoryInst self.nd target
+    let after1 ← nd.redirect_learn target destination tlla before
+    let self1 ←
+      discovery.Link.apply6 memoryMemoryInst self now target after1
+        nd.NO_ACTIONS discovery.Confirmed.No
+    let n ← nd.Nd.set_dest memoryMemoryInst self1.nd destination target
+    ok { self1 with nd := n }
 
 end fictionet_layer_link

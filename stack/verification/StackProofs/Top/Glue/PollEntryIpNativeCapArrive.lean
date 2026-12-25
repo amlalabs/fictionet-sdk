@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpNativeCapExpire
 import StackProofs.Top.Glue.PollEntryIpNativeSixKept
 import StackProofs.Top.Glue.PollEntryIpNativeCapArriveV4
 import StackProofs.Top.Glue.PollEntryIpNativeCapPrepare
@@ -69,17 +70,17 @@ private theorem cap_heldThen_lift_empty
       RfcFormIpReading.ipBackUp (IpNativeEmptyRoutesCapRel c₀ e4₀ g4 g6 six₀ ctor) s l h now := by
   obtain ⟨⟨s0, es0, hRel0, hCap0, hAt0, hOn0⟩, u, hH, hSome⟩ := hHeld
   refine ⟨⟨s0, es0, hRel0,
-      cap_empty_of_ge_1280 h1280 hCap0 (hEmpty.of_sameRouteLens (ip_release_keeps_route_lens hRel0)),
+      cap_empty_of_ge_1280 h1280 hCap0 (hEmpty.of_sameRouteLens (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel0))),
       hAt0, hOn0⟩,
     u, hH, fun x hx => ?_⟩
   obtain ⟨⟨s', es', hRel, hCap', hAt, hOn⟩, hRef⟩ := hSome x hx
   refine ⟨⟨s', es', hRel,
-      cap_empty_of_ge_1280 h1280 hCap' (hEmpty.of_sameRouteLens (ip_release_keeps_route_lens hRel)),
+      cap_empty_of_ge_1280 h1280 hCap' (hEmpty.of_sameRouteLens (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel))),
       hAt, hOn⟩,
     fun why hbu => ?_⟩
   obtain ⟨tag, hRefTag, s2, es2, hRel2, hCap2, hAt2, hOn2⟩ := hRef why hbu
   exact ⟨tag, hRefTag, s2, es2, hRel2,
-    cap_empty_of_ge_1280 h1280 hCap2 (hEmpty.of_sameRouteLens (ip_release_keeps_route_lens hRel2)),
+    cap_empty_of_ge_1280 h1280 hCap2 (hEmpty.of_sameRouteLens (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel2))),
     hAt2, hOn2⟩
 
 private theorem cap_arrives_lift_empty
@@ -115,7 +116,7 @@ private theorem cap_arrives_lift_empty
       fun hh => cap_heldThen_lift_empty h1280 hEmpty' (hHeld hh), fun u hu why hbu => ?_⟩
     obtain ⟨s'', es', hrf, hCap'', hAt', hOn'⟩ := hRef u hu why hbu
     exact ⟨s'', es', hrf,
-      cap_empty_of_ge_1280 h1280 hCap'' (hEmpty'.of_sameRouteLens (ip_refused_keeps_route_lens hrf)),
+      cap_empty_of_ge_1280 h1280 hCap'' (hEmpty'.of_sameRouteLens (SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws hrf))),
       hAt', hOn'⟩
   · right
     exact ⟨rfl, hOwes, es, hCtrl, cap_empty_of_ge_1280 h1280 hCap' hEmpty', hAt, hOn⟩
@@ -209,17 +210,17 @@ theorem ipNativeEmptyRoutesCapRel_arrive_full_range
           refine ⟨es, fun hnh => cap (hNotHeld hnh) hEmpty' six, hAt, hOn,
             fun hh => by
               obtain ⟨⟨s0, es0, hRel0, hEv0, hAt0, hOn0⟩, u, hH, hSome⟩ := hHeld hh
-              refine ⟨⟨s0, es0, hRel0, cap hEv0 (hEmpty'.of_sameRouteLens (ip_release_keeps_route_lens hRel0))
+              refine ⟨⟨s0, es0, hRel0, cap hEv0 (hEmpty'.of_sameRouteLens (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel0)))
                 ((ip_release_keeps_six hRel0).trans six), hAt0, hOn0⟩, u, hH, fun x hx => ?_⟩
               obtain ⟨⟨s1, es1, hRel1, hEv1, hAt1, hOn1⟩, hRefH⟩ := hSome x hx
-              refine ⟨⟨s1, es1, hRel1, cap hEv1 (hEmpty'.of_sameRouteLens (ip_release_keeps_route_lens hRel1))
+              refine ⟨⟨s1, es1, hRel1, cap hEv1 (hEmpty'.of_sameRouteLens (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel1)))
                 ((ip_release_keeps_six hRel1).trans six), hAt1, hOn1⟩, fun why hbu => ?_⟩
               obtain ⟨tag, hRT, s2, es2, hRel2, hEv2, hAt2, hOn2⟩ := hRefH why hbu
-              exact ⟨tag, hRT, s2, es2, hRel2, cap hEv2 (hEmpty'.of_sameRouteLens (ip_release_keeps_route_lens hRel2))
+              exact ⟨tag, hRT, s2, es2, hRel2, cap hEv2 (hEmpty'.of_sameRouteLens (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel2)))
                 ((ip_release_keeps_six hRel2).trans six), hAt2, hOn2⟩,
             fun u hu why hbu => ?_⟩
           obtain ⟨s'', es', hrf, hEv'', hAt', hOn'⟩ := hRef u hu why hbu
-          exact ⟨s'', es', hrf, cap hEv'' (hEmpty'.of_sameRouteLens (ip_refused_keeps_route_lens hrf))
+          exact ⟨s'', es', hrf, cap hEv'' (hEmpty'.of_sameRouteLens (SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws hrf)))
             ((ip_refused_keeps_six hrf).trans six), hAt', hOn'⟩
         · right
           exact ⟨rfl, hOwes, es, hCtrl, cap hEv' hEmpty' six, hAt, hOn⟩
@@ -238,6 +239,7 @@ theorem ipNativeEmptyRoutesCapRel_admittedClockSpec_full_range
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true
       (some (linkSixNoticeMtuOk deviceMtu)) where
   kept := fun rel => rel.kept
+  expireAt := fun now rel hClk => ipNativeEmptyRoutesCapRel_expire now rel hClk
   arriveAt := fun now b rel hClk hEv =>
     ipNativeEmptyRoutesCapRel_arrive_full_range deviceMtu hMtuEq now b rel hClk hEv
   call := fun {s l h} now q adm rel => by
@@ -249,7 +251,7 @@ theorem ipNativeEmptyRoutesCapRel_admittedClockSpec_full_range
     | pathTooBig report =>
       obtain ⟨s', es, hcall, hSixEq, hcap', hAt, hOn⟩ := ipNativeCapEvolvedRel_call_pathTooBig now report rel.1
       exact ⟨.taken, s', es, by simp [StackIpLessons.ipApi, IpLayerTop.ipTransportApi, hcall],
-        ⟨hcap', rel.2.1.of_sameRouteLens (ip_path_too_big_keeps_route_lens hcall),
+        ⟨hcap', rel.2.1.of_sameRouteLens ((SameFitted.of (IpLayerTop.path_too_big_reads StackDriven.ipMem_laws hcall)).settled),
           fun hLt => by rw [hSixEq]; exact rel.2.2 hLt⟩,
         hAt, hOn⟩
     | acquiring _ | loopback _ | reassemblyTimeout _ | anyIp _ | gateway4 _ _ => exact False.elim adm
@@ -286,7 +288,7 @@ theorem ipNativeEmptyRoutesCapRel_admittedClockSpec_full_range
         · have hRel' : IpNativeEmptyRoutesCapRel c₀ e4₀ g4 g6 six₀ ctor next (l ++ events)
               (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
                 .down (.unit hd.requested out'.val)]) :=
-            ⟨live, rel.2.1.of_sameRouteLens (ip_wrap_keeps_route_lens wrapped),
+            ⟨live, rel.2.1.of_sameRouteLens ((SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws wrapped).mono fun _ _ => IpLayerTop.Wrapped.fitted)).settled),
               fun hLt => by rw [hSixEq]; exact rel.2.2 hLt⟩
           simpa only [noPadding] using hRel'
       · intro f selected
@@ -302,7 +304,7 @@ theorem ipNativeEmptyRoutesCapRel_admittedClockSpec_full_range
     obtain ⟨s', es, hw, hSixEq, hcap', hAt, hOn⟩ :=
       ipNativeCapEvolvedRel_want_of_header now rq rel.1 ⟨o, s, layer_header_of_host header⟩
     exact ⟨s', es, hw,
-      ⟨hcap', rel.2.1.of_sameRouteLens (ip_want_keeps_route_lens hw),
+      ⟨hcap', rel.2.1.of_sameRouteLens ((SameFitted.of (IpLayerTop.want_reads StackDriven.ipMem_laws hw)).settled),
         fun hLt => by rw [hSixEq]; exact rel.2.2 hLt⟩,
       hAt, hOn⟩
   prepareAt := fun {s l h} now rel hClk => by
@@ -331,14 +333,14 @@ theorem ipNativeEmptyRoutesCapRel_admittedClockSpec_full_range
         obtain ⟨s'', out', es', hemit, hSixEq, hcap'', hAt', hOn'⟩ :=
           ipNativeCapEvolvedRel_prepared_emit now input reached.1 front fits inputLength
         exact ⟨s'', out', es', hemit, (ip_emit_length hemit).trans inputLength,
-          ⟨hcap'', reached.2.1.of_sameRouteLens (ip_emit_keeps_route_lens hemit),
+          ⟨hcap'', reached.2.1.of_sameRouteLens ((SameFitted.of (IpLayerTop.emit_reads StackDriven.ipMem_laws hemit)).settled),
             fun hLt => by rw [hSixEq]; exact reached.2.2 hLt⟩,
           hAt', hOn'⟩
       · intro f
         obtain ⟨s'', es', huns, hSixEq, hcap'', hAt', hOn'⟩ :=
           ipNativeCapEvolvedRel_prepared_unsent now f reached.1 front
         exact ⟨s'', es', huns,
-          ⟨hcap'', reached.2.1.of_sameRouteLens (ip_unsent_keeps_route_lens huns),
+          ⟨hcap'', reached.2.1.of_sameRouteLens ((SameFitted.of (IpLayerTop.unsent_reads StackDriven.ipMem_laws huns)).settled),
             fun hLt => by rw [hSixEq]; exact reached.2.2 hLt⟩,
           hAt', hOn'⟩
       · obtain ⟨s'', es', hdef, hSixEq, hDefThen, hAt', hOn'⟩ :=
@@ -346,13 +348,13 @@ theorem ipNativeEmptyRoutesCapRel_admittedClockSpec_full_range
         have hDefLift : DeferredThen (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
             (IpNativeEmptyRoutesCapRel c₀ e4₀ g4 g6 six₀ ctor) s'' (l ++ events) es' h hd.requested now := by
           obtain ⟨hRelD, hTail⟩ := hDefThen
-          exact ⟨⟨hRelD, reached.2.1.of_sameRouteLens (ip_deferred_keeps_route_lens hdef),
+          exact ⟨⟨hRelD, reached.2.1.of_sameRouteLens ((SameFitted.of (IpLayerTop.deferred_reads StackDriven.ipMem_laws hdef)).settled),
             fun hLt => by rw [hSixEq]; exact reached.2.2 hLt⟩, hTail⟩
         exact ⟨s'', es', hdef, hDefLift, hAt', hOn'⟩
   unblocked := fun {s l h} rel => by
     obtain ⟨s', hunb, hSixEq, hcap'⟩ := ipNativeCapEvolvedRel_unblocked_spec rel.1
     exact ⟨s', hunb,
-      ⟨hcap', rel.2.1.of_sameRouteLens (ip_unblocked_keeps_route_lens hunb),
+      ⟨hcap', rel.2.1.of_sameRouteLens ((SameFitted.of_reads fun _ => IpLayerTop.unblocked_reads hunb).settled),
         fun hLt => by rw [hSixEq]; exact rel.2.2 hLt⟩⟩
   wake := fun rel => ipNativeCapEvolvedRel_wake_spec rel.1
 

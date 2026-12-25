@@ -90,7 +90,7 @@ theorem query_sim
             after := ⟨.maxSizes 65515 s.size4_max.val,
                     { step := ⟨by simp [Udp.Host.QueryAllowed, Udp.Host.lengthLimit, hostViewOf, queryOf,
                         toAddress, Udp.Host.Address.isV4, hz4], rfl⟩,
-                      answer := by simp [answerUp, replyOf, UdpLayerSend.length4_val],
+                      answer := by simp [answerUp, replyOf, UdpLayerTop.length4_max_val],
                       sim := sim_ups hs (fun j => by rw [handlePort_append]) }⟩ }⟩
     | V6 a =>
       refine ⟨some (.Reply (.MaxSizes LENGTH6_MAX s.size6_max)), s,
@@ -98,7 +98,7 @@ theorem query_sim
             after := ⟨.maxSizes 65535 s.size6_max.val,
                     { step := ⟨by simp [Udp.Host.QueryAllowed, Udp.Host.lengthLimit, hostViewOf, queryOf,
                         toAddress, Udp.Host.Address.isV4, hz6], rfl⟩,
-                      answer := by simp [answerUp, replyOf, UdpLayerSend.length6_val],
+                      answer := by simp [answerUp, replyOf, UdpLayerTop.length6_max_val],
                       sim := sim_ups hs (fun j => by rw [handlePort_append]) }⟩ }⟩
 
 end UdpLayerSim

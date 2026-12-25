@@ -62,7 +62,9 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     cause := c.stood.cause.step c.stood.with_ c.saw c.ordered.valid c.there c.ran.shown shows.frames tells
       with_.program
     stale := (c.stood.stale.step c.stood.with_ c.ordered.valid c.saw c.there c.ran.shown c.items tells :)
-    ipHeld := c.stood.ipHeld.step c.stood.with_.reached c.stood.settings.addresses c.ordered.valid c.there c.low }
+    ipHeld := c.stood.ipHeld.step c.stood.with_.reached c.stood.settings.addresses c.ordered.valid c.there c.low
+    stations := c.stood.stations.step c.stood.with_.reached (clocked_of_stands c.stood.with_.standsAt call c.ran.shown)
+      c.stood.settings.held.limit c.ordered c.there c.low c.ran c.ipTimes tells }
 
 /-- **The law of one call.** NOT proved: see the FinalOpen files. -/
 theorem callReplays (s : Settings) (n : Nat) :
@@ -77,14 +79,16 @@ theorem callReplays (s : Settings) (n : Nat) :
     ⟨stood', saw, ordered, saw.lowerShown, there, ran, read⟩
   obtain ⟨told, tells, placed⟩ := FinalOpen.tells c
   have hold := c.recordsHold
+  have stoodAfter := c.stoodAfter (c.callShows hold) tells placed
   exact ⟨step, recordsSeen seen items, told, CallRan.tcpNow g step, ran, hold, c.callShows hold, tells,
     fun sending =>
-      { late := FinalOpen.late c tells sending
+      { late :=
+          if took : step.refused = [] then stoodAfter.late sending took else FinalOpen.late c tells sending took
         left :=
-          if took : step.refused = [] then FinalOpen.left c tells sending took else left_of_refused hold took _
+          if took : step.refused = [] then stoodAfter.left ran.shown sending took else left_of_refused hold took _
         link := c.allDoneLink sending
         ip := c.allDoneIp sending
         tcp := fun took _ => c.allDoneTcp sending took },
-    dev, modelBack next, (c.stoodAfter (c.callShows hold) tells placed).back dev⟩
+    dev, modelBack next, stoodAfter.back dev⟩
 
 end StackAccept

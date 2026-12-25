@@ -1,4 +1,9 @@
-import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveArriveOps
+import StackProofs.Top.Glue.IpSameReading
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
+import StackProofs.Top.Glue.PollEntryIpNativeExpire
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
+import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveOps
 import StackProofs.Top.Glue.PollAdmittedClockIpBoundary
 import StackProofs.Top.Glue.PollConfiguredEvolvingUdpSync
 import StackProofs.Top.Glue.PollEntryIpConfiguredV6Origin
@@ -83,16 +88,16 @@ theorem ipNativeEmptyRoutesRel_start_of_iface_new {D : Type}
     (driver : device.Device D)
     (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource)
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (dev dev' : D) (now : time.Instant) (s : iface.InterfaceOf R MB)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ (mtu : Usize) (loopback : Bool),
       s.cx.device_ip_mtu.val = mtu.val ∧
       68 ≤ mtu.val ∧ mtu.val ≤ 65535 ∧
       max 576 mtu.val ≤ s.stack.ip.reasm.data_max.val + 20 ∧
       IpPayloadFitsMtu s.stack.ip ∧
       IpEgressMtu mtu s.stack.ip ∧
-      let cfg := initStackIpConfig mtu loopback
+      let cfg := initStackIpConfig mtu loopback ipv4Ids.seed
       let six₀ := publicInitialSix
       let q₀ := { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
@@ -101,7 +106,7 @@ theorem ipNativeEmptyRoutesRel_start_of_iface_new {D : Type}
       IpNativeEmptyRoutesRel (R := R) (MB := MB) cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] ∧
       EmptyContextRoutes s.cx := by
   obtain ⟨mtu, loopback, hMtu, h68, hMax, hRoom, hPay, hEgress, ipStart, _⟩ :=
-    ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
+    ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   exact ⟨mtu, loopback, hMtu, h68, hMax, hRoom, hPay, hEgress,
     ⟨ipStart, ipNativeEmptyRoutes_of_iface_new ifaceNew⟩,
     emptyContextRoutes_of_iface_new ifaceNew⟩
@@ -143,7 +148,7 @@ theorem ipNativeEmptyRoutesRel_acquireStep
       (IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) := by
   intro link ip g h active rel
   obtain ⟨s', hSet, hRel'⟩ := rel.1.set_acquiring4_step (acquiringEnabled link.medium active)
-  exact ⟨s', hSet, hRel', rel.2.of_sameRouteLens (ip_set_acquiring4_keeps_route_lens hSet)⟩
+  exact ⟨s', hSet, hRel', rel.2.of_sameRouteLens ((SameFitted.of (IpLayerTop.set_acquiring4_reads StackDriven.ipMem_laws hSet)).settled)⟩
 
 /-- Whole-batch IP commit law restricted to completed `Stack.configure` calls whose
 `Routing` carries empty static IPv4 and IPv6 route tables. -/
@@ -208,16 +213,16 @@ private theorem heldThen_to_emptyRoutes
       (IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) s l h now where
   drop := by
     obtain ⟨s', es, hRel, hEv, hAt, hOn⟩ := hHeld.drop
-    exact ⟨s', es, hRel, ⟨hEv, hEmpty.of_sameRouteLens (ip_release_keeps_route_lens hRel)⟩, hAt, hOn⟩
+    exact ⟨s', es, hRel, ⟨hEv, hEmpty.of_sameRouteLens (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel))⟩, hAt, hOn⟩
   held := by
     obtain ⟨o, hO, hSome⟩ := hHeld.held
     refine ⟨o, hO, fun x hx => ?_⟩
     obtain ⟨⟨s', es, hRel, hEv, hAt, hOn⟩, hRef⟩ := hSome x hx
-    refine ⟨⟨s', es, hRel, ⟨hEv, hEmpty.of_sameRouteLens (ip_release_keeps_route_lens hRel)⟩, hAt, hOn⟩, ?_⟩
+    refine ⟨⟨s', es, hRel, ⟨hEv, hEmpty.of_sameRouteLens (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel))⟩, hAt, hOn⟩, ?_⟩
     intro why hBack
     obtain ⟨k, hK, s'', es', hRel', hEv', hAt', hOn'⟩ := hRef why hBack
     exact ⟨k, hK, s'', es', hRel',
-      ⟨hEv', hEmpty.of_sameRouteLens (ip_release_keeps_route_lens hRel')⟩, hAt', hOn'⟩
+      ⟨hEv', hEmpty.of_sameRouteLens (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel'))⟩, hAt', hOn'⟩
 
 /-- Full-range (`68..65535`) admitted-clock IP RFC specification on
 `IpNativeEmptyRoutesRel`: discharges `header` and `prepareAt` unconditionally from
@@ -232,6 +237,10 @@ theorem ipNativeEmptyRoutesRel_admittedClockSpec
       (IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor)
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none where
   kept := fun rel => rel.1.kept
+  expireAt := fun now rel hclk => by
+    obtain ⟨s', es, ran, after⟩ := ipNativeEvolvedRel_expire_of_routes4_empty now rel.1 hclk
+      (routes4_len_eq_zero_of_liveRoutes4_nil rel.2.1)
+    exact ⟨s', es, ran, after, rel.2.of_sameRouteLens (SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)).settled⟩
   arriveAt := fun now b rel hclk => by
     obtain ⟨a, s', harr, hhands, hdisj⟩ := arrive now b rel hclk
     have hEmpty' : IpNativeEmptyRoutes s' := ip_arrive_keeps_empty_routes harr rel.2
@@ -242,7 +251,7 @@ theorem ipNativeEmptyRoutesRel_admittedClockSpec
         fun haH => heldThen_to_emptyRoutes hEmpty' (hHeld haH), ?_⟩
       intro u hu why hBack
       obtain ⟨s'', es', href, hEv'', hAt', hOn'⟩ := hUp u hu why hBack
-      exact ⟨s'', es', href, ⟨hEv'', hEmpty'.of_sameRouteLens (ip_refused_keeps_route_lens href)⟩, hAt', hOn'⟩
+      exact ⟨s'', es', href, ⟨hEv'', hEmpty'.of_sameRouteLens (SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws href))⟩, hAt', hOn'⟩
     · right
       exact ⟨haDone, hOwes, es, hCtrl, ⟨hEv, hEmpty'⟩, hAt, hOn⟩
   call := fun now q adm rel => by
@@ -254,7 +263,7 @@ theorem ipNativeEmptyRoutesRel_admittedClockSpec
     | pathTooBig report =>
       obtain ⟨s', es, hcall, hrel', hAt, hOn⟩ := ipNativeEvolvedRel_call_pathTooBig now report rel.1
       exact ⟨.taken, s', es, by simp [StackIpLessons.ipApi, IpLayerTop.ipTransportApi, hcall],
-        ⟨hrel', rel.2.of_sameRouteLens (ip_path_too_big_keeps_route_lens hcall)⟩, hAt, hOn⟩
+        ⟨hrel', rel.2.of_sameRouteLens ((SameFitted.of (IpLayerTop.path_too_big_reads StackDriven.ipMem_laws hcall)).settled)⟩, hAt, hOn⟩
     | acquiring _ | loopback _ | reassemblyTimeout _ | anyIp _ | gateway4 _ _ => exact False.elim adm
   pull := fun now rel =>
     ⟨.Nothing, _, [], pull_spec (ipMem R MB) _ now,
@@ -283,7 +292,7 @@ theorem ipNativeEmptyRoutesRel_admittedClockSpec
         have noPadding : pad hd.least.val out'.val = out'.val :=
           pad_of_le (by rw [least]; exact Nat.zero_le _)
         have hEmptyNext : IpNativeEmptyRoutes next :=
-          rel.2.of_sameRouteLens (ip_wrap_keeps_route_lens wrapped)
+          rel.2.of_sameRouteLens ((SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws wrapped).mono fun _ _ => IpLayerTop.Wrapped.fitted)).settled)
         refine ⟨next, out', events, wrapped, length, payload, ?_, ?_, atTime, onTime⟩
         · rw [noPadding]
           change out'.length = hd.requested.bytes.val
@@ -303,13 +312,13 @@ theorem ipNativeEmptyRoutesRel_admittedClockSpec
     obtain ⟨o, header, _⟩ := ipNativeEvolvedRel_header_of_empty_routes rq rel.1 rel.2.1 rel.2.2
     obtain ⟨s', es, hWant, hRel', hAt, hOn⟩ :=
       ipNativeEvolvedRel_want_of_header now rq rel.1 ⟨o, _, layer_header_of_host header⟩
-    exact ⟨s', es, hWant, ⟨hRel', rel.2.of_sameRouteLens (ip_want_keeps_route_lens hWant)⟩, hAt, hOn⟩
+    exact ⟨s', es, hWant, ⟨hRel', rel.2.of_sameRouteLens ((SameFitted.of (IpLayerTop.want_reads StackDriven.ipMem_laws hWant)).settled)⟩, hAt, hOn⟩
   prepareAt := fun {_ l h} now rel hclk => by
     obtain ⟨hdrOpt, written, events, prepare, reached, atTime, ready, idle⟩ :=
       ipNativeEvolvedRel_prepare_spec_of_routes4_empty now rel.1 hclk
         (routes4_len_eq_zero_of_liveRoutes4_nil rel.2.1)
     have hEmptyW : IpNativeEmptyRoutes written :=
-      rel.2.of_sameRouteLens (ip_prepare_keeps_route_lens prepare)
+      rel.2.of_sameRouteLens ((SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws prepare)).settled)
     refine ⟨hdrOpt, written, events, prepare, ⟨reached, hEmptyW⟩, atTime, ?_, idle⟩
     intro hd isSome
     subst hdrOpt
@@ -336,21 +345,21 @@ theorem ipNativeEmptyRoutesRel_admittedClockSpec
           ipNativeEvolvedRel_prepared_emit now input hReached front fits inputLength
         exact ⟨next, output, more, wrote, (ip_emit_length wrote).trans inputLength,
           ⟨by simpa only [List.append_assoc] using nextRel,
-           hEmptyW.of_sameRouteLens (ip_emit_keeps_route_lens wrote)⟩, moreAt, moreTime⟩
+           hEmptyW.of_sameRouteLens ((SameFitted.of (IpLayerTop.emit_reads StackDriven.ipMem_laws wrote)).settled)⟩, moreAt, moreTime⟩
       · intro why
         obtain ⟨next, more, hUns, nextRel, moreAt, moreTime⟩ :=
           ipNativeEvolvedRel_prepared_unsent now why hReached front
         exact ⟨next, more, hUns,
           ⟨by simpa only [List.append_assoc] using nextRel,
-           hEmptyW.of_sameRouteLens (ip_unsent_keeps_route_lens hUns)⟩, moreAt, moreTime⟩
+           hEmptyW.of_sameRouteLens ((SameFitted.of (IpLayerTop.unsent_reads StackDriven.ipMem_laws hUns)).settled)⟩, moreAt, moreTime⟩
       · obtain ⟨next, more, hDef, hDefThen, moreAt, moreTime⟩ :=
           ipNativeEvolvedRel_prepared_deferred now hd.requested hReached
         exact ⟨next, more, hDef,
-          ⟨⟨hDefThen.1, hEmptyW.of_sameRouteLens (ip_deferred_keeps_route_lens hDef)⟩, hDefThen.2⟩,
+          ⟨⟨hDefThen.1, hEmptyW.of_sameRouteLens ((SameFitted.of (IpLayerTop.deferred_reads StackDriven.ipMem_laws hDef)).settled)⟩, hDefThen.2⟩,
           moreAt, moreTime⟩
   unblocked := fun rel => by
     obtain ⟨s', hUnb, hRel'⟩ := ipNativeEvolvedRel_unblocked_spec rel.1
-    exact ⟨s', hUnb, hRel', rel.2.of_sameRouteLens (ip_unblocked_keeps_route_lens hUnb)⟩
+    exact ⟨s', hUnb, hRel', rel.2.of_sameRouteLens ((SameFitted.of_reads fun _ => IpLayerTop.unblocked_reads hUnb).settled)⟩
   wake := fun rel => ipNativeEvolvedRel_wake_spec rel.1
 
 end EmptyRoutesIpRelation

@@ -36,7 +36,7 @@ theorem ResendKept.of_setting {row next : conn.Conn Bf Rn} {inc inc' : Inc Msg} 
   have count : next.retrans.retransmissions = row.retrans.retransmissions := same.retrans_count
   have resend : next.resend = row.resend := same.resend
   have buffer : next.send_buffer = row.send_buffer := same.send_buffer
-  exact kept.of_frame (fun due => due.imp same.owes_mono fun bit => by rw [same.cold_deferred]; exact bit) le
+  exact kept.of_frame same.still_due le
     (state := state.symm.trans) (iss := congrArg (·.iss) send) (una := congrArg (·.una) send)
     (next := congrArg (·.next) send) (max := congrArg (·.max) send)
     (blocked := fun held => (blocked held).imp_left .inl) (answered := answered)

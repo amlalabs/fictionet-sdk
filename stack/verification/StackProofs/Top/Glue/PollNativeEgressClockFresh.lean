@@ -352,23 +352,24 @@ theorem until_run_header_sites_and_fresh
     · exact hR1 r hA
     · exact (hR2 r hB).trans hNow1
 
-/-- A `Full` opening lower drain in `UntilBlockedRun` performs zero transport
-header reads (`reads = []`) and preserves `LowerStackReady`, `last_now`, and
-`< U64.max`. -/
+/-- A `Full` opening lower drain in `UntilBlockedRun`, and the end of the overdue
+reassemblies after it, perform zero transport header reads (`reads = []`) and
+preserve `LowerStackReady`, `last_now`, and `< U64.max`. -/
 theorem until_blocked_full_no_header_reads
     {driver : device.Device D} {now : time.Instant}
     {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-    {stack : Stack R MB} {dev : D} {before changed : Bool}
+    {stack : Stack R MB} {ip : StackEffect.StackIp R MB} {dev : D} {before changed : Bool}
     (lower : LowerDrain driver now start.ifaceState.stack start.dev before stack dev false changed)
+    (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) stack.ip stack.last_now = ok ip)
     (ready : LowerStackReady start.ifaceState.stack)
     (clockBound : start.ifaceState.stack.last_now.val < U64.max) :
     let reads : List (NativeHeaderReadSite R MB) := []
     reads = [] ∧
     stack.last_now = start.ifaceState.stack.last_now ∧
-    LowerStackReady stack ∧
+    LowerStackReady { stack with ip } ∧
     stack.last_now.val < U64.max := by
   obtain ⟨hLower, hNow⟩ := lower_drain_keeps_ready lower ready
-  exact ⟨rfl, hNow, hLower, by rw [hNow]; exact clockBound⟩
+  exact ⟨rfl, hNow, hLower.expire ended, by rw [hNow]; exact clockBound⟩
 
 /-- Every `UntilBlockedRun` starting from `LowerStackReady` + `< U64.max`
 (with no prior cache-freshness assumption!) either ends immediately on a `Full`
@@ -389,8 +390,8 @@ theorem until_blocked_run_header_sites_and_fresh
       out.ifaceState.stack.last_now.val < U64.max := by
   refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
-  | full lower =>
-    obtain ⟨_, hNow, hLower, hBound⟩ := until_blocked_full_no_header_reads lower ready clockBound
+  | full lower ended =>
+    obtain ⟨_, hNow, hLower, hBound⟩ := until_blocked_full_no_header_reads lower ended ready clockBound
     exact ⟨[], by simp, hNow, hLower, hBound⟩
   | ready lower turns =>
     obtain ⟨hNow1, hReady1⟩ :=

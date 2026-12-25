@@ -201,22 +201,6 @@ private theorem lower_step_asked {stack : Stack p.R p.MB} {dev : p.recording.D}
       cases Library.ok_inj step
       exact asks.add asked ((asks_of_send sent).trans (asks_of_lent lent _))
 
-/-- The frame of a transport: at least 60 octets on Ethernet, or the packet alone. -/
-private theorem ethernet_length {header unit ahead total : Usize}
-    (headers : fictionet_layer_link.HEADER + header = ok ahead)
-    (size : ahead + unit = ok total)
-    (long : 310 < (if total < fictionet_layer_link.MIN_FRAME then fictionet_layer_link.MIN_FRAME else total).val)
-    (short : header.val ≤ 40) : 256 < unit.val := by
-  rw [LinkEffect.header_eq] at headers
-  rw [LinkEffect.min_frame_eq] at long
-  have first := UScalar.add_equiv 14#usize header
-  have whole := UScalar.add_equiv ahead unit
-  rw [headers] at first
-  rw [size] at whole
-  have first := first.2.1
-  have whole := whole.2.1
-  split at long <;> scalar_tac
-
 private theorem bare_length {header unit total : Usize} (size : header + unit = ok total) (long : 310 < total.val)
     (short : header.val ≤ 40) : 256 < unit.val := by
   have whole := UScalar.add_equiv header unit
@@ -238,7 +222,7 @@ private theorem tcp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : 
   obtain ⟨next, cur', ⟨-, ready'⟩, -⟩ := cur.ran
     ((public_poll_step_laws p.recording).tcpStep medium step m cur.reached cur.synced ready) sent_no_frame
     (fun _ _ more => more.1.1)
-    (tcp_step_numbered p.storage.tcpLayer step)
+    (tcp_step_numbered p.storage.tcpLayer step).holders
   refine ⟨next, cur', ready', ?_⟩
   obtain ⟨_, _, _⟩ := after
   unfold iface.egress.InterfaceOf.tcp_step at step
@@ -270,7 +254,9 @@ private theorem tcp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : 
           (if total < fictionet_layer_link.MIN_FRAME then fictionet_layer_link.MIN_FRAME else total).val := by
         by_cases long : 310 <
             (if total < fictionet_layer_link.MIN_FRAME then fictionet_layer_link.MIN_FRAME else total).val
-        · exact .tcp cur offered (ethernet_length headers size long (ip_header_short headed))
+        · rw [ethernet_frame_length headers size] at long
+          have short := ip_header_short headed
+          exact .tcp cur offered (by omega)
         · exact .short (by omega)
       cases StackEffect.Tx.SendTcpEth.of_run sent with
       | refused lent => cases Library.ok_inj step; exact asks.add one (asks_of_lent lent _)
@@ -369,6 +355,11 @@ theorem LoopPoint.loop {out : p.recording.State} {now : time.Instant} {isIp udpE
       drained := fun {s} _ _ _ _ set ⟨_, before, _⟩ run ⟨m, cur, asks⟩ =>
         ⟨m, cur, (public_poll_step_laws p.recording).drainReady (before := ⟨s.ifaceState, s.dev, set⟩)
           before.reached.lower.ready before.reached.lower.maxTime run cur.reached, asks⟩
+      expire := fun ⟨m, cur, asks⟩ ended =>
+        have ⟨next, cur', _⟩ := cur.ran ((public_poll_step_laws p.recording).expire ended m cur.reached)
+          (fun _ none_ _ here => by rw [none_.1] at here; cases here)
+          (fun _ base _ => by unfold PublicSynced; rw [base]; exact cur.synced) (.refl _)
+        ⟨next, cur', asks⟩
       here := fun ⟨m, cur, _, asks⟩ => ⟨m, cur, asks⟩
       tcpStep := fun at_ step => tcp_step_asked at_ (medium at_.choose_spec.1) step
       udpStep := fun at_ step => udp_step_asked at_ (medium at_.choose_spec.1) step

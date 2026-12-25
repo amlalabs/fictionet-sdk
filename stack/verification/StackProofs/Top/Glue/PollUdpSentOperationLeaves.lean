@@ -1,9 +1,10 @@
+import StackProofs.Top.Glue.IpWrapReading
 import LinkLayer.Top.NextHop
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
 import StackProofs.Top.Glue.PollEgressNetworkQuiet
+import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 import IpLayer.Lemmas.Wire
-import IpLayer.Effect.Ip.Wrap
 
 /-! Native operation decomposition, field-framing, and active zero-source
 IPv4-broadcast bootstrap leaves for every `.Sent` `InterfaceOf.udp_step` on
@@ -48,15 +49,6 @@ theorem ip_header_eq_self {ip ip' : StackDriven.IpState R MB}
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   exact (Library.ok_pair_inj h).2.symm
 
-/-- `Ip.Layer.wrap` leaves `host.acquiring4` unchanged across all address families
-and DF branches. -/
-theorem ip_wrap_preserves_acquiring4 {ip ip' : StackDriven.IpState R MB} {now : U64}
-    {req : fictionet_interface_datagrams.IpSend U32 Unit} {sIn sOut : Slice U8}
-    (hw : (ipLayer R MB).wrap ip now req sIn = ok (ip', sOut)) :
-    ip'.host.acquiring4 = ip.host.acquiring4 := by
-  obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := IpEffect.wrap_writes hw
-  rfl
-
 /-- `Link.wrap_resolved` leaves the link state completely unchanged on any IPv4
 next hop. -/
 theorem link_wrap_resolved_v4_eq_self {l l' : StackDriven.LinkState} {now : U64}
@@ -83,91 +75,21 @@ theorem link_wrap_resolved_ip_medium_eq_self {l l' : StackDriven.LinkState} {now
   simp only [hMed, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte] at hw
   have hEq := (Library.ok_pair_inj hw).1.symm; cases l; simp only at hMed; subst hMed; exact hEq
 
-/-- On Ethernet, `Link.send_to` for the limited IPv4 broadcast next hop
-(`255.255.255.255`) resolves to the broadcast MAC and leaves the link state
-completely unchanged whenever `cached_link` returns `none`. -/
-theorem link_send_to_broadcast_eq_self {l l' : StackDriven.LinkState}
-    {req : fictionet_interface_packets.Frame U32} {a : Std.Array U8 4#usize}
-    {mac : Std.Array U8 6#usize} (hMed : l.medium = .Ethernet) (hHop : req.next_hop = .V4 a)
-    (hBcast : core.num.U32.from_be_bytes a = core.num.U32.MAX)
-    (hNoCache : fictionet_layer_link.Link.cached_link linkMem l core.num.U32.MAX l.now = ok none)
-    (hSend : fictionet_layer_link.Link.send_to linkMem l req = ok (.Now mac, l')) :
-    mac = fictionet_layer_link.BROADCAST ∧ l' = l := by
-  unfold fictionet_layer_link.Link.send_to at hSend
-  obtain ⟨⟨s, l1⟩, hprep, hSend⟩ := Library.bind_ok_inv hSend; simp only [Std.uncurry_apply_pair] at hSend
-  cases s with
-  | Later | Never _ => simp only [ok.injEq, Prod.mk.injEq] at hSend; cases hSend.1
-  | Now hdr =>
-    simp only [ok.injEq, Prod.mk.injEq] at hSend; obtain ⟨hMac, rfl⟩ := hSend; cases hMac
-    unfold fictionet_layer_link.Link.prepare_header at hprep
-    obtain ⟨sDec, hdec, hprep⟩ := Library.bind_ok_inv hprep
-    unfold fictionet_layer_link.Link.decide at hdec
-    obtain ⟨b, -, hdec⟩ := Library.bind_ok_inv hdec
-    cases b with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hdec; cases Library.ok_inj hdec
-      cases (Library.ok_pair_inj hprep).1
-    | true =>
-      simp only [↓reduceIte] at hdec; obtain ⟨b1, -, hdec⟩ := Library.bind_ok_inv hdec
-      cases b1 with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at hdec
-        obtain ⟨_, -, hdec⟩ := Library.bind_ok_inv hdec; cases Library.ok_inj hdec
-        cases (Library.ok_pair_inj hprep).1
-      | true =>
-        simp only [↓reduceIte, hMed, Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, hHop] at hdec
-        have hlEq : ({ l with medium := .Ethernet } : StackDriven.LinkState) = l := by
-          cases l; simp only at hMed; subst hMed; rfl
-        rw [hlEq] at hdec
-        rw [LinkNextHop.broadcast linkMem l a hBcast hNoCache] at hdec
-        simp only [Std.bind_ok, Std.uncurry_apply_pair] at hdec
-        obtain ⟨b3, -, hdec⟩ := Library.bind_ok_inv hdec
-        cases b3 with
-        | true =>
-          simp only [↓reduceIte] at hdec; cases Library.ok_inj hdec
-          cases (Library.ok_pair_inj hprep).1
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hdec; cases Library.ok_inj hdec
-          change (if (core.num.Usize.MAX != core.num.Usize.MAX) = true then _ else
-            ok (layer.Sending.Now
-              { len := fictionet_layer_link.HEADER, requested := fictionet_layer_link.BROADCAST,
-                least := fictionet_layer_link.MIN_FRAME }, l)) = ok (layer.Sending.Now hdr, l1) at hprep
-          simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hprep
-          obtain ⟨hH, rfl⟩ := Library.ok_pair_inj hprep; cases hH; exact ⟨rfl, rfl⟩
-
 private theorem header4_preserves_next_hop {h : StackIpHost R MB}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {src dst : U32}
+    {send : fictionet_interface_datagrams.IpSend U32 Unit} {dst : U32}
     {hop : Option addresses.Address} {hdr : layer.Header (fictionet_interface_packets.Frame U32)}
-    (hh : fictionet_layer_ip.Host.header4 (ipMem R MB) h send src dst hop = ok (.Now hdr)) :
+    (hh : fictionet_layer_ip.Host.header4 (ipMem R MB) h send dst hop = ok (.Now hdr)) :
     hop = some hdr.requested.next_hop := by
-  unfold fictionet_layer_ip.Host.header4 at hh
-  obtain ⟨_, -, hh⟩ := Library.bind_ok_inv hh
-  obtain ⟨header, hto, hh⟩ := Library.bind_ok_inv hh
-  obtain ⟨b, hb, hh⟩ := Library.bind_ok_inv hh
-  cases header with
-  | Later | Never _ =>
-    cases Library.ok_inj hb; simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hh; cases hh
-  | Now h0 =>
-    have hhop : hop = some h0.requested.next_hop := by
-      unfold fictionet_layer_ip.header_to at hto
-      cases hop with
-      | none => simp only [ok.injEq] at hto; cases hto
-      | some nh =>
-        rcases if_ok_cases hto with hto | hto
-        · simp only [ok.injEq] at hto; cases hto
-        · obtain ⟨_, -, hto⟩ := Library.bind_ok_inv hto
-          obtain ⟨_, -, hto⟩ := Library.bind_ok_inv hto
-          cases Library.ok_inj hto; rfl
-    cases Library.ok_inj hb; simp only [↓reduceIte] at hh
-    obtain ⟨df, -, hh⟩ := Library.bind_ok_inv hh; obtain ⟨b1, hb1, hh⟩ := Library.bind_ok_inv hh
-    cases df with
-    | Set =>
-      cases Library.ok_inj hb1; simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hh
-      cases hh; exact hhop
-    | Clear =>
-      cases Library.ok_inj hb1; simp only [↓reduceIte] at hh
-      obtain ⟨_, -, hh⟩ := Library.bind_ok_inv hh
-      rcases if_ok_cases hh with hh | hh <;> (simp only [ok.injEq] at hh; cases hh; try exact hhop)
+  obtain ⟨_, _, hto⟩ := IpEffect.header4_run (ipMem R MB) hh
+  unfold fictionet_layer_ip.header_to at hto
+  cases hop with
+  | none => simp only [ok.injEq] at hto; cases hto
+  | some nh =>
+    rcases if_ok_cases hto with hto | hto
+    · simp only [ok.injEq] at hto; cases hto
+    · obtain ⟨_, -, hto⟩ := Library.bind_ok_inv hto
+      obtain ⟨_, -, hto⟩ := Library.bind_ok_inv hto
+      cases Library.ok_inj hto; rfl
 
 /-- Any successful IPv4 `Host.header_for` returns an IPv4 source and an IPv4 next hop. -/
 theorem header_for_v4_next_hop_v4 {h : StackIpHost R MB}
@@ -682,12 +604,12 @@ theorem udp_sent_bootstrap_broadcast_plan_frame {isIp : Bool} {before after : St
     obtain ⟨hInit, hProto, hHop, hRound⟩ := header_for_bootstrap_broadcast_plan hBoot hHeader
     rw [← hLinkReq] at hHop
     exact ⟨hInit, hProto, hDue, Or.inr ⟨plan.link_request, plan.mac, hHop, hSendTo⟩,
-      fun hMed hNoCache => (link_send_to_broadcast_eq_self hMed hHop hRound hNoCache hSendTo).2, Or.inl hIp⟩
+      fun hMed hNoCache => (LinkNextHop.broadcast_sent hMed hHop hRound hNoCache hSendTo).2, Or.inl hIp⟩
   | ethV4 _ plan _ _ hHeader hLinkReq _ hSendTo sIpIn sIpOut hWrap _ _ _ hDue _ =>
     obtain ⟨hInit, hProto, hHop, hRound⟩ := header_for_bootstrap_broadcast_plan hBoot hHeader
     rw [← hLinkReq] at hHop
     exact ⟨hInit, hProto, hDue, Or.inr ⟨plan.link_request, plan.mac, hHop, hSendTo⟩,
-      fun hMed hNoCache => (link_send_to_broadcast_eq_self hMed hHop hRound hNoCache hSendTo).2,
+      fun hMed hNoCache => (LinkNextHop.broadcast_sent hMed hHop hRound hNoCache hSendTo).2,
       Or.inr ⟨sIpIn, sIpOut, hWrap⟩⟩
   | ethV6 _ _ _ _ _ _ _ hHeader hLinkReq hHop _ _ _ _ _ _ _ _ _ _ _ =>
     obtain ⟨-, -, hHop4, -⟩ := header_for_bootstrap_broadcast_plan hBoot hHeader

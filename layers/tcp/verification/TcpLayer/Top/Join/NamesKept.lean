@@ -53,7 +53,15 @@ abbrev HoldersKept (mem : memory.Memory M Bf Rn Rw Ow) : Tcp M Bf Rn Rw Ow → T
 
 theorem RowsKept.holders {before after : Tcp M Bf Rn Rw Ow} (kept : RowsKept mem before after) :
     HoldersKept mem before after :=
-  kept.mono fun _ _ _ => SameHolder.toHeldAs
+  kept.mono fun _ _ _ same => same.toHeldAs
+
+theorem RowsTaken.holders {before after : Tcp M Bf Rn Rw Ow} {taken : Usize → Nat}
+    (kept : RowsTaken mem taken before after) : HoldersKept mem before after :=
+  kept.mono fun _ _ _ same => same.1.toHeldAs
+
+theorem RunsKept.holders {before after : Tcp M Bf Rn Rw Ow} (kept : RunsKept mem before after) :
+    HoldersKept mem before after :=
+  kept.mono fun _ _ _ => HeldFront.toHeldAs
 
 theorem HoldersKept.trans {a b c : Tcp M Bf Rn Rw Ow} (first : HoldersKept mem a b)
     (second : HoldersKept mem b c) : HoldersKept mem a c :=

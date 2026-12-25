@@ -104,7 +104,7 @@ theorem long_segment_sent (rel : TcpRel mem laws config key cookieKey deviceMtu 
       have asked : ask ∈ events.flatMap CallsEv.above := List.mem_flatMap.mpr ⟨e, inside, asks ▸ List.mem_cons_self ..⟩
       rw [quiet] at asked
       cases asked
-    obtain ⟨old, prior, same⟩ := (HoldersKept.of_prepare laws run).back at_ row slot
+    obtain ⟨old, prior, same⟩ := (RunsKept.of_prepare laws run).back at_ row slot
     refine ⟨at_, old, selected, prior, fun closed => open_ (same.closed closed), fun zero => ?_, ?_⟩
     · rw [same.generation, zero] at positive
       exact absurd positive (by decide)

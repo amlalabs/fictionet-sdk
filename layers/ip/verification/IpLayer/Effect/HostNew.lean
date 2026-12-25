@@ -1,5 +1,7 @@
 import FictionetLayerIp
 import Library
+import Endpoints.Ipv4Id
+import IpLayer.Effect.Identification4
 
 /-! # `Host::new`, the one place proofs read it
 
@@ -40,7 +42,7 @@ structure HostNewWitness (A4 A6 R4 R6 P4 P6 : Type _) where
   pmtu6Back : Slice Pmtu6 → P6
 
 /-- The empty host built from its allocated tables and initialized caches. -/
-def hostNewState {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _} (config : Config)
+noncomputable def hostNewState {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _} (config : Config)
     (owed : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (w : HostNewWitness A4 A6 R4 R6 P4 P6) :
     Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
   {
@@ -77,8 +79,8 @@ def hostNewState {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _} (config : Config)
     path_mtu_entries := (w.pmtu4Read.len, w.pmtu6Read.len)
     has_pmtu4 := false
     has_pmtu6 := false
-    ident4 := ⟨Std.Array.repeat 64#usize id4.EMPTY⟩
-    ident4_wake := 0#u64
+    ident4 := ⟨EndpointsProofs.foldKey config.ipv4_id_key, Std.Array.repeat 64#usize 0#u16,
+      Std.Array.repeat 64#usize 0#u64⟩
     link_mtu6 := 0#u32
     acquiring4 := Acquiring.No
     pmtu4 := w.pmtu4Back w.pmtu4Filled
@@ -115,8 +117,8 @@ theorem host_new_eq
         pmtu4Read, pmtu6Read, pmtu4Slice, pmtu4Filled, pmtu4Back,
         pmtu6Slice, pmtu6Filled, pmtu6Back })) := by
   cases pathMtus
-  unfold Host.new hostNewState id4.Identifications.new configured6_of
-  simp only [bind_ok]
+  unfold Host.new hostNewState configured6_of
+  simp only [EndpointsProofs.fold_key_eq, IpLayerId4.new_spec, bind_ok]
   rfl
 
 /-- Pure effect relation of `Host::new`. -/

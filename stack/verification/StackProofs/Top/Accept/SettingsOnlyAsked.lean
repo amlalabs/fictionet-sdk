@@ -86,17 +86,9 @@ theorem link_setting_asked (low : call.LowerShown seen) (e : LinkConfigEv)
       · cases is.symm.trans no
   case learnNeighbour4 =>
     obtain ⟨-, shown⟩ := low
-    unfold LearnShown at shown
-    split at shown
-    · rw [shown] at here; cases here
-    · obtain ⟨own, -, ⟨-, is⟩ | ⟨-, is⟩⟩ := shown <;> rw [is] at here
-      · obtain ⟨_, -, rfl⟩ := List.mem_map.mp here
-        exact ⟨fun _ => nofun, fun _ _ _ => nofun⟩
-      · rcases List.mem_append.mp here with normal | last
-        · obtain ⟨_, -, rfl⟩ := List.mem_map.mp normal
-          exact ⟨fun _ => nofun, fun _ _ _ => nofun⟩
-        · obtain rfl := List.mem_singleton.mp last
-          exact ⟨fun _ => nofun, fun _ _ _ same => by cases same; rfl⟩
+    rcases shown.event here with ⟨_, rfl⟩ | rfl
+    · exact ⟨fun _ => nofun, fun _ _ _ => nofun⟩
+    · exact ⟨fun _ => nofun, fun _ _ _ same => by cases same; rfl⟩
   all_goals first
     | (rw [low.1] at here; cases here)
     | obtain ⟨_, quiet⟩ := low

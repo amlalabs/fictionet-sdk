@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEgressNetworkQuiet
+import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Top.Glue.PollInitialIfaceReadback
 import IpLayer.Top.LaterClock
 
@@ -158,8 +159,7 @@ theorem link_header_never_iff (link link' : StackDriven.LinkState)
                 ⟨slot, by rw [hHop]; exact hDest⟩
                 (by rw [hHop]; exact hd)
             | some mac =>
-              obtain ⟨b3, _, hd⟩ := Library.bind_ok_inv hd
-              cases b3 <;> simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hd <;> cases hd
+              cases Library.ok_inj hd
           | V6 a =>
             simp only [hHop, lift, Std.bind_ok] at hd
             by_cases hSpec : core.num.U128.from_be_bytes a = 0#u128 ∨
@@ -187,8 +187,7 @@ theorem link_header_never_iff (link link' : StackDriven.LinkState)
                   ⟨slot, by rw [hHop]; exact hDest⟩
                   (by rw [hHop]; exact hd)
               | some mac =>
-                obtain ⟨b3, _, hd⟩ := Library.bind_ok_inv hd
-                cases b3 <;> simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hd <;> cases hd
+                cases Library.ok_inj hd
       · have hFitF : ¬ (decide (req.bytes ≤ linkMtuFor link req.next_hop) = true) := by
           intro ht; exact hFit (of_decide_eq_true ht)
         rw [ite_eq_right hFitF, link_mtu_for_eq, Std.bind_ok, ok.injEq] at hd
@@ -323,9 +322,9 @@ theorem bareIp_header_never_excluded {link : StackDriven.LinkState}
 followed by `Stack.set_loopback`. -/
 theorem bareIp_mtu_coherent_of_stack_new
     (address : Std.Array U8 6#usize) (mtu : Usize)
-    (sources : fictionet_layer_link.Sources) (initMs : U64) (loopback : Bool)
+    (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (initMs : U64) (loopback : Bool)
     {st0 st : Stack R MB}
-    (start : Stack.new R MB .Ip address mtu sources initMs = ok (some st0))
+    (start : Stack.new R MB .Ip address mtu sources ipv4Ids initMs = ok (some st0))
     (setLb : Stack.set_loopback st0 loopback = ok st) :
     st.link.medium = .Ip ∧
     st.link.device_mtu = UScalar.cast .U32 mtu ∧
@@ -333,7 +332,7 @@ theorem bareIp_mtu_coherent_of_stack_new
     (UScalar.cast .U32 mtu : U32).val = mtu.val ∧
     st.ip.host.config.mtu = mtu := by
   obtain ⟨_, _, _, _, _, _, hMed, hDev, hNd, hCast, _, _, _, _, _, _, _, _, hCfg, _⟩ :=
-    stack_new_set_loopback_parts .Ip address mtu sources initMs loopback start setLb
+    stack_new_set_loopback_parts .Ip address mtu sources ipv4Ids initMs loopback start setLb
   exact ⟨hMed, hDev, hNd, hCast, by rw [hCfg]; rfl⟩
 
 /-! ## Section 2: `Ip.unsent` single-entry pop frame and post-refusal IP prepare leaves -/
@@ -385,59 +384,12 @@ theorem ip_prepare_some_implies_len_pos {ip0 ip : StackDriven.IpState R MB} {tic
     {unit : layer.Header (fictionet_interface_packets.Frame U32)}
     (hprep : (ipLayer R MB).prepare ip0 tick = ok (some unit, ip)) :
     0 < ip.host.icmp.len.val := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-    (ipMem R MB) ip0 tick = ok (some unit, ip) at hprep
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at hprep
-  rw [Machines.call_time_eq, Std.bind_ok] at hprep
-  obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep
-  simp only [lift, Std.bind_ok] at hprep
-  obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep
-  obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep
-  obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep
-  obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep
-  obtain ⟨self1, _, hprep⟩ := Library.bind_ok_inv hprep
-  obtain ⟨o, ho, hprep⟩ := Library.bind_ok_inv hprep
-  cases o with
-  | none => cases (Library.ok_pair_inj hprep).1
-  | some _ =>
-    have hpos1 : 0 < self1.host.icmp.len.val := by
-      unfold icmp.Icmp.front at ho
-      by_cases hz : self1.host.icmp.len = 0#usize
-      · simp [hz] at ho
-      · have hne0 : self1.host.icmp.len.val ≠ 0 := fun h0 => hz (UScalar.eq_of_val_eq h0)
-        omega
-    have hIcmpEq : ip.host.icmp = self1.host.icmp := by
-      cases hret : self1.retry with
-      | none =>
-        simp only [hret] at hprep
-        split at hprep
-        · cases (Library.ok_pair_inj hprep).1
-        · cases (Library.ok_pair_inj hprep).2; rfl
-      | some p =>
-        rcases p with ⟨hop, retry⟩
-        simp only [hret] at hprep
-        obtain ⟨b3, _, hprep⟩ := Library.bind_ok_inv hprep
-        cases b3 with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hprep
-          obtain ⟨self2, hunb, hprep⟩ := Library.bind_ok_inv hprep
-          cases (Library.ok_pair_inj hprep).2
-          unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked at hunb
-          cases Library.ok_inj hunb; rfl
-        | true =>
-          simp only [↓reduceIte] at hprep
-          cases retry with
-          | OnLowerProgress => cases (Library.ok_pair_inj hprep).1
-          | At due =>
-            by_cases hge : core.cmp.impls.OrdU64.max (Machines.callNow tick) self1.host.now ≥ due
-            · simp only [hge, ↓reduceIte] at hprep
-              obtain ⟨self2, hunb, hprep⟩ := Library.bind_ok_inv hprep
-              cases (Library.ok_pair_inj hprep).2
-              unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked at hunb
-              cases Library.ok_inj hunb; rfl
-            · simp only [hge, ↓reduceIte] at hprep
-              cases (Library.ok_pair_inj hprep).1
-    rw [hIcmpEq]; exact hpos1
+  have front := ip_prepare_some_front hprep
+  unfold icmp.Icmp.front at front
+  by_contra none_
+  have empty : ip.host.icmp.len = 0#usize := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos none_)
+  rw [ite_eq_left empty] at front
+  cases Library.ok_inj front
 
 private abbrev StackHost (R MB : Usize) :=
   Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
@@ -462,7 +414,7 @@ private theorem callNow_idem (tick : U64) :
   simp only [Machines.callNow_val, min_assoc, min_self]
 
 /-- Unconditional no-offer theorem for an empty ICMP queue with future
-reassembly: regardless of `want_wake`, static routes, `ident4_wake`, PMTU, or
+reassembly: regardless of `want_wake`, static routes, PMTU, or
 clock ceiling, `(ipLayer R MB).prepare ip tick` can never offer `some next`. -/
 theorem ip_prepare_none_of_empty_icmp_and_reasm_future
     {ip ipReady : StackDriven.IpState R MB} {tick : U64}
@@ -491,24 +443,6 @@ theorem ip_prepare_none_of_empty_icmp_and_reasm_future
       simp only [uncurry_apply_pair] at hhr
       split at hhr <;> (cases Library.ok_inj hhr; exact ⟨rfl, by dsimp only; omega⟩)
     · cases Library.ok_inj hhr; exact ⟨rfl, Nat.le_max_right _ _⟩
-  obtain ⟨hid, hhid, hprep⟩ := Library.bind_ok_inv hprep
-  have hhidParts : hid.2.2.2.2.2.2.2.2.2.1 = ip.host.icmp ∧
-      hid.2.2.2.2.2.2.2.2.2.2.2.2.2.1.val ≤ max now1.val ip.host.now.val := by
-    split at hhid
-    · split at hhid
-      · obtain ⟨⟨_, hx⟩, ht, hhid⟩ := Library.bind_ok_inv hhid
-        simp only [uncurry_apply_pair, ok.injEq] at hhid; subst hhid
-        obtain ⟨heq, hle⟩ := host_tick_now_le ht
-        rw [hnow1, callNow_idem, ← hnow1] at hle
-        exact ⟨by rw [heq]; exact hhrParts.1, by dsimp only; omega⟩
-      · split at hhid
-        · obtain ⟨⟨_, hx⟩, ht, hhid⟩ := Library.bind_ok_inv hhid
-          simp only [uncurry_apply_pair, ok.injEq] at hhid; subst hhid
-          obtain ⟨heq, hle⟩ := host_tick_now_le ht
-          rw [hnow1, callNow_idem, ← hnow1] at hle
-          exact ⟨by rw [heq]; exact hhrParts.1, by dsimp only; omega⟩
-        · cases Library.ok_inj hhid; exact hhrParts
-    · cases Library.ok_inj hhid; exact hhrParts
   obtain ⟨h1, hh1, hprep⟩ := Library.bind_ok_inv hprep
   have hh1Parts : h1.icmp = ip.host.icmp ∧ h1.now.val ≤ max now1.val ip.host.now.val := by
     unfold Host.path_mtu_clock at hh1
@@ -517,10 +451,10 @@ theorem ip_prepare_none_of_empty_icmp_and_reasm_future
       cases Library.ok_inj hh1
       obtain ⟨heq, hle⟩ := host_tick_now_le ht
       rw [hnow1, callNow_idem, ← hnow1] at hle
-      have hle1 : h1.now.val ≤ max now1.val hid.2.2.2.2.2.2.2.2.2.2.2.2.2.1.val := hle
-      exact ⟨by rw [heq]; exact hhidParts.1,
-        Nat.le_trans hle1 (Nat.max_le.mpr ⟨Nat.le_max_left _ _, hhidParts.2⟩)⟩
-    · cases Library.ok_inj hh1; exact hhidParts
+      have hle1 : h1.now.val ≤ max now1.val hr.now.val := hle
+      exact ⟨by rw [heq]; exact hhrParts.1,
+        Nat.le_trans hle1 (Nat.max_le.mpr ⟨Nat.le_max_left _ _, hhrParts.2⟩)⟩
+    · cases Library.ok_inj hh1; exact hhrParts
   obtain ⟨h2, hh2, hprep⟩ := Library.bind_ok_inv hprep
   have hh2Eq : h2 = h1 := by
     have h0 : h1.icmp.len = 0#usize := by rw [hh1Parts.1, empty]
@@ -606,8 +540,6 @@ theorem ip_unsent_single_entry_ipPrepareQuietAt
       (Machines.callNow tick < ip.host.want_wake ∧ ip.host.now < ip.host.want_wake))
     (routeClock : (ip.host.routes4_len ||| ip.host.routes6_len) ≠ 0#usize →
       Host.set_now (ipMem R MB) ip.host (Machines.callNow tick) = ok ip.host)
-    (identFuture : ip.host.ident4_wake = 0#u64 ∨
-      (Machines.callNow tick < ip.host.ident4_wake ∧ ip.host.now < ip.host.ident4_wake))
     (pathClock : Host.path_mtu_clock (ipMem R MB) ip.host (Machines.callNow tick) = ok ip.host)
     (reassemblyFuture : ip.reasm.earliest = core.num.U64.MAX ∨
       (Machines.callNow tick < ip.reasm.earliest ∧ ip.host.now < ip.reasm.earliest)) :
@@ -670,9 +602,8 @@ theorem ip_unsent_single_entry_ipPrepareQuietAt
     · rename_i hnact
       rw [ite_eq_right hnact]
   have hQuiet : IpPrepareQuietAt ipNext tick := by
-    refine ⟨?_, hRoute', ?_, hPath', ?_, ?_, ?_⟩
+    refine ⟨?_, hRoute', hPath', ?_, ?_, ?_⟩
     · rw [hHostEq]; exact wantFuture
-    · rw [hHostEq]; exact identFuture
     · intro hne; exact (hne hZero).elim
     · rw [hPop.1]; exact reassemblyFuture
     · exact .empty (by unfold icmp.Icmp.front; simp [hZero])

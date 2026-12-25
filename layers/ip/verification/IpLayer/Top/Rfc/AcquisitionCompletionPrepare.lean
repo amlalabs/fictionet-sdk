@@ -19,7 +19,7 @@ theorem ipRelWithCompletion_prepare
     (now : U64)
     (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct s l h) :
     let m := ipCompletionNativeLayer mem
-    let r := ipRfcWithCompletion hosts ipChoices
+    let r := ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)
     let Rel := IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
       Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧

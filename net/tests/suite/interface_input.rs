@@ -138,6 +138,34 @@ fn more_addresses_or_routes_than_the_interface_holds_are_refused_and_the_old_one
     assert_eq!(&net.routes()[..], &[]);
 }
 
+/// Linux refuses it: `fib_check_nh_v4_gw`, "Nexthop has invalid gateway".
+#[test]
+fn a_route_by_a_router_that_is_an_ipv4_group_is_refused_and_the_old_ones_kept() {
+    let (mut a, _) = links();
+    let mut net = net_at(&mut a, 1, 1, net_limits(0, 1));
+    let good = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 9));
+    assert_eq!(net.set_routes(&[good]), Ok(()));
+    for group in [[224, 0, 0, 0], [224, 0, 0, 5], [239, 255, 255, 255]] {
+        let default = Route::new_ipv4_gateway(Ipv4Address::from(group));
+        let network = Route {
+            cidr: IpCidr::new(IpAddress::v4(198, 51, 100, 0), 24).unwrap(),
+            ..default
+        };
+        for list in [
+            &[default][..],
+            &[network],
+            &[good, network],
+            &[network, good],
+        ] {
+            assert_eq!(net.set_routes(list), Err(Error::RouteTableFull), "{list:?}");
+            assert_eq!(&net.routes()[..], &[good]);
+        }
+    }
+    let below = Route::new_ipv4_gateway(Ipv4Address::new(223, 255, 255, 255));
+    assert_eq!(net.set_routes(&[below]), Ok(()));
+    assert_eq!(&net.routes()[..], &[below]);
+}
+
 #[test]
 fn a_prefix_longer_than_the_address_is_refused() {
     let v4 = Ipv4Address::new(10, 0, 0, 1);

@@ -141,12 +141,12 @@ structure V4FragPostStepNative
   route_ok : ∀ gw, sg4 = some gw →
     ∃ dst4, LongestPrefixRoute4 (r4.map toSpecRoute4) dst4 t (some gw.bv)
   step : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices q1 ev2 q2
-  below_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev2 = []
-  above_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev2 = []
-  up_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev2 = []
-  down_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev2 = []
-  time_ok : ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = none ∧ sg4 = none) ∨
-    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = some t
+  below_nil : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev2 = []
+  above_nil : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev2 = []
+  up_nil : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev2 = []
+  down_nil : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev2 = []
+  time_ok : ((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = none ∧ sg4 = none) ∨
+    (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = some t
   inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q2
   v6_entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm
   no_stale : (r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q1.paths) → r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q2.paths

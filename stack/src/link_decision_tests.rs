@@ -63,7 +63,15 @@ fn sources() -> fictionet_layer_link::Sources {
 /// A stack on `medium` holding `10.0.0.1/24` and, when `v6`, `fd00::1/64`,
 /// with no route besides the prefixes.
 fn stack(medium: LinkMedium, v6: bool) -> Stack {
-    let mut stack = <Stack>::new(medium, MAC, 1500, sources(), 0).unwrap();
+    let mut stack = <Stack>::new(
+        medium,
+        MAC,
+        1500,
+        sources(),
+        fictionet_core::Ipv4IdKey::new([3; 32]),
+        0,
+    )
+    .unwrap();
     let mut addrs4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
     addrs4[0] = Cidr4 {
         address: ME4,
@@ -299,43 +307,43 @@ fn tcp_syn_to_a_failed_neighbour_is_refused() {
 
 /// Row 2, UDP: a datagram to an IPv6 neighbour whose entry is Stale while
 /// the Neighbor Cache is one active entry short of full. `Link::header`
-/// answers `Later` (sending would start NUD and fill the last active
-/// place, RFC 4861 7.3.3); the fused path must not emit it.
+/// answers `Now` (RFC 4861 7.3.3: a neighbour with a cached link address is
+/// sent to); the fused path must emit it.
 #[test]
-fn stale_neighbour_with_a_full_cache_is_deferred_udp() {
+fn stale_neighbour_with_a_full_cache_is_sent_udp() {
     let mut stack = ethernet_v6();
     stale_with_cache_one_short(&mut stack, YOU6, [2, 0, 0, 0, 0, 2]);
     let hop = Address::v6(YOU6);
     assert!(matches!(
         Layer::header(&mut stack.link, &frame_to(hop, 100)),
-        Sending::Later
+        Sending::Now(_)
     ));
     let mut udp = udp(&stack);
     let now = stack.last_now();
     udp_send(&mut udp, now, Address::v6(ME6), hop, 52);
     let step = stack.prepare_udp_eth(&mut udp);
     assert!(
-        !matches!(step, UdpEthStep::Emit(_)),
-        "the fused path emits what the link answers Later for: {step:?}"
+        matches!(step, UdpEthStep::Emit(_)),
+        "the fused path holds back what the link answers Now for: {step:?}"
     );
 }
 
 /// Row 2, TCP: the same for a SYN.
 #[test]
-fn stale_neighbour_with_a_full_cache_is_deferred_tcp() {
+fn stale_neighbour_with_a_full_cache_is_sent_tcp() {
     let mut stack = ethernet_v6();
     stale_with_cache_one_short(&mut stack, YOU6, [2, 0, 0, 0, 0, 2]);
     let hop = Address::v6(YOU6);
     assert!(matches!(
         Layer::header(&mut stack.link, &frame_to(hop, 100)),
-        Sending::Later
+        Sending::Now(_)
     ));
     let now = stack.last_now();
     let mut tcp = tcp_opening(now, Address::v6(ME6), hop);
     let step = stack.prepare_tcp_eth(&mut tcp);
     assert!(
-        !matches!(step, TcpEthStep::Emit(_)),
-        "the fused path emits what the link answers Later for: {step:?}"
+        matches!(step, TcpEthStep::Emit(_)),
+        "the fused path holds back what the link answers Now for: {step:?}"
     );
 }
 

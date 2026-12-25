@@ -62,7 +62,7 @@ private theorem transport_wrap_v4_suffix
   obtain ⟨selected, sSh', out', dg, wrapSh, wroteLen, suffix, clock, _,
       _, _, _, _, _, _, inv, noStale, wrapStep⟩ :=
     ipNativeRoutedInv_wrap4_of_header (st := shadow) atSt.inv.shadowRouted atSt.aged
-      shadowConfig (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination headerShadow now out length
+      shadowConfig (by rw [atSt.cfgBase]) (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination headerShadow now out length
   obtain ⟨s', actual, six, -, shEq⟩ := sixLim_transport_swap
     (f := fun ip => (ipLayer R MB).wrap ip now rq out)
     (fun ip configured cap => ip_layer_wrap_sixLim (ipMem R MB) ip now rq out configured cap) wrapSh
@@ -129,7 +129,8 @@ private theorem transport_wrap_v4_suffix
       · trivial
       · obtain rfl := List.mem_singleton.mp tail
         simp [ageEv, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig])
-    (shEq.symm ▸ after) six (ip_wrap_keeps_six_fit actual).2.1 (ip_wrap_keeps_six_fit actual).limit4_eq noStale' clean'
+    (shEq.symm ▸ after) six (SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws actual).mono fun _ _ => IpLayerTop.Wrapped.fitted)).settled.limits (SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws actual).mono fun _ _ => IpLayerTop.Wrapped.fitted)).limit4_eq
+    (Prod.mk.inj (wrap_held4 actual)).2.trans noStale' clean'
     (by rw [shape]; exact atSt.v6_entries) (by
       change (withShadowSix s' e6).host.now.val = _
       rw [shEq]; exact latest)
@@ -230,7 +231,7 @@ private theorem transport_wrap_v6_suffix
       · trivial
       · obtain rfl := List.mem_singleton.mp tail
         simp [ageEv, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig])
-    (shEq.symm ▸ after) six (ip_wrap_keeps_six_fit actual).2.1 (ip_wrap_keeps_six_fit actual).limit4_eq (by
+    (shEq.symm ▸ after) six (SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws actual).mono fun _ _ => IpLayerTop.Wrapped.fitted)).settled.limits (SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws actual).mono fun _ _ => IpLayerTop.Wrapped.fitted)).limit4_eq (by
       change redirOf (withShadowSix s' e6).host = redirOf s.host
       rw [shEq]; exact redirect)
     (by rw [shape]; rfl) (by rw [shape]; exact atSt.v6_entries) (by

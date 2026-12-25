@@ -1,6 +1,6 @@
 import FictionetStack
 import Library
-import TcpLayer.Effect.Flight.SmallestMss
+import TcpLayer.Top.Limits
 
 /-! # `socket_layout`: what a socket set needs, for every configuration
 
@@ -88,35 +88,6 @@ theorem mul_spec (a b : Usize) :
     rw [hs, bind_ok]
     exact ⟨some s, rfl, hsv⟩
 
-/-- `flight_runs_for(b)` is `b / 17 + 2`: one sent packet's boundary per
-smallest segment (16 octets) and two more. -/
-theorem flight_runs_for_spec (b : Usize) :
-    ∃ f, fictionet_layer_tcp.flight.flight_runs_for b = ok f ∧ f.val = b.val / 17 + 2 := by
-  unfold fictionet_layer_tcp.flight.flight_runs_for
-  rw [TcpEffect.flight_smallest_mss_eq, bind_ok]
-  have hc : (UScalar.cast UScalarTy.Usize 16#u64).val = 16 := by
-    simp only [UScalar.cast_val_eq, UScalarTy.numBits]
-    rcases System.Platform.numBits_eq with h | h <;> simp [h]
-  simp only [lift, bind_ok]
-  obtain ⟨i2, h2, h2v⟩ := Library.ok_of_spec
-    (Usize.add_spec (x := UScalar.cast UScalarTy.Usize 16#u64) (y := 1#usize) (by scalar_tac))
-  rw [h2, bind_ok]
-  have hnz : i2.val ≠ 0 := by scalar_tac
-  obtain ⟨i3, h3, h3v⟩ := Library.ok_of_spec (Usize.div_spec b hnz)
-  rw [h3, bind_ok]
-  have hle : i3.val + (2#usize : Usize).val ≤ Usize.max := by
-    have : i2.val = 17 := by scalar_tac
-    rw [this] at h3v
-    have : b.val ≤ Usize.max := by scalar_tac
-    simp only [h3v]
-    have : b.val / 17 ≤ b.val := Nat.div_le_self _ _
-    scalar_tac
-  obtain ⟨i4, h4, h4v⟩ := Library.ok_of_spec (Usize.add_spec hle)
-  refine ⟨i4, h4, ?_⟩
-  have : i2.val = 17 := by scalar_tac
-  rw [h4v, h3v, this]
-  simp
-
 /-- `tcp_row_runs(cfg)` is a row's early, scoreboard and sent-packet runs
 together, or `none` past `usize`. -/
 theorem tcp_row_runs_spec (t : fictionet_layer_tcp.memory.Config) :
@@ -131,7 +102,7 @@ theorem tcp_row_runs_spec (t : fictionet_layer_tcp.memory.Config) :
   | none => exact ⟨none, rfl, by simp only [SumIs] at hos; omega⟩
   | some n =>
     simp only [SumIs] at hos
-    obtain ⟨f, hf, hfv⟩ := flight_runs_for_spec t.send_bytes
+    obtain ⟨f, hf, hfv⟩ := TcpTop.flight_runs_for_val t.send_bytes
     dsimp only
     rw [hf, bind_ok]
     obtain ⟨r, hr, hrs⟩ := add_spec n f

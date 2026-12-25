@@ -305,7 +305,9 @@ impl Layers {
             path_mtu4: [NO_PMTU4; PMTU4_SLOTS],
             path_mtu6: [NO_PMTU6; PMTU6_SLOTS],
         };
-        let ip = Ip::new(IpConfig::new(mtu), &limits, arenas).unwrap();
+        let mut config = IpConfig::new(mtu);
+        config.ipv4_id_key = [3; 32];
+        let ip = Ip::new(config, &limits, arenas).unwrap();
         let mut layers = Self {
             last_now: now,
             config_gen: 1,
@@ -559,11 +561,10 @@ impl Layers {
     fn needs_ip_drain(&self) -> bool {
         let host = &self.ip.host;
         let now = self.last_now;
-        host.identification_retry_due(now)
-            || ((host.icmp.len > 0)
-                | (self.ip.reasm.wake() <= now)
-                | (host.want_wake <= now)
-                | ((host.routes4_len | host.routes6_len) != 0))
+        (host.icmp.len > 0)
+            | (self.ip.reasm.wake() <= now)
+            | (host.want_wake <= now)
+            | ((host.routes4_len | host.routes6_len) != 0)
     }
 
     fn link_own(&mut self) -> Option<Lower> {
@@ -1013,7 +1014,15 @@ struct Twin {
 
 impl Twin {
     fn new(medium: LinkMedium, last: u8, mtu: usize, ipv6: bool, start: u64) -> Self {
-        let mut fused = <Stack>::new(medium, mac(last), mtu, sources(last), start).unwrap();
+        let mut fused = <Stack>::new(
+            medium,
+            mac(last),
+            mtu,
+            sources(last),
+            fictionet_core::Ipv4IdKey::new([3; 32]),
+            start,
+        )
+        .unwrap();
         let mut layers = Layers::new(medium, mac(last), mtu, sources(last), start);
         let (a4, a6, n6) = addresses(last, ipv6);
         assert!(fused.configure(&a4, 1, &a6, n6, &routing()));
@@ -1346,7 +1355,15 @@ struct Peer {
 
 impl Peer {
     fn new(medium: LinkMedium, last: u8, mtu: usize, ipv6: bool, start: u64) -> Self {
-        let mut stack = <Stack>::new(medium, mac(last), mtu, sources(last), start).unwrap();
+        let mut stack = <Stack>::new(
+            medium,
+            mac(last),
+            mtu,
+            sources(last),
+            fictionet_core::Ipv4IdKey::new([3; 32]),
+            start,
+        )
+        .unwrap();
         let (a4, a6, n6) = addresses(last, ipv6);
         assert!(stack.configure(&a4, 1, &a6, n6, &routing()));
         Self {

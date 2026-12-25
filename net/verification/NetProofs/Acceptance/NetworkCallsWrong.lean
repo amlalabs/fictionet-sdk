@@ -24,6 +24,7 @@ import StackProofs.Top.Glue.PollReturnsWake
 * `leavesFrame`: `poll_ingress_single` says that no frame waits, and leaves it at the device.
 * `refuses`: `set_ip_addrs` refuses every list.
 * `cuts`: `set_routes` answers Ok to a list of nine, and keeps the old one.
+* `takesNoRoute`: `set_routes` refuses every list, one route by 0.0.0.0 too.
 * `forgets`: `ip_addrs` shows no address, whatever was set.
 * `denies`: `any_ip` reads the other way round.
 * `deaf`: `set_receive_limit` changes nothing.
@@ -40,7 +41,7 @@ sockets to the other: `real_use` has the calls. No wrong version stands here for
 `set_any_ip`, `set_reassembly_timeout`, `leave_multicast_group`, `routes`,
 `has_multicast_group`, `hardware_addr`, `receive_limit`, `reassembly_timeout`, `udp_max_sizes` and
 `source_address`, nor for `learn_neighbour4` with a TCP segment that waited, a list of nine addresses, a list of
-routes that fits, and what a refused `set_ip_addrs` or `set_hardware_addr` leaves; the native run beside this
+routes that fits and is taken, and what a refused `set_ip_addrs` or `set_hardware_addr` leaves; the native run beside this
 file reaches each of them. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
@@ -63,6 +64,7 @@ def refuses : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n _ => ok
 def cuts : NetworkCalls :=
   { nativeNetwork with
     setRoutes := fun p n routes => if 8 < routes.length then ok (.Ok (), n) else nativeNetwork.setRoutes p n routes }
+def takesNoRoute : NetworkCalls := { nativeNetwork with setRoutes := fun _ n _ => ok (.Err .RouteTableFull, n) }
 def forgets : NetworkCalls := { nativeNetwork with ipAddrs := fun _ _ => ok (Slice.from [] (by scalar_tac)) }
 def denies : NetworkCalls :=
   { nativeNetwork with anyIp := fun _ n => do let on ← Stack.any_ip n.iface.core.stack; ok (!on) }
@@ -119,7 +121,7 @@ private def sentNet {iface0 : Lo.Iface} {ss : Lo.Sockets} (e : Exchange iface0 s
 
 private theorem some_exchange : ∃ (iface0 : Lo.Iface) (ss : Lo.Sockets)
     (_ : PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)), Nonempty (Exchange iface0 ss) := by
-  obtain ⟨iface0, ss, start, e, _⟩ := owned_loopback_exchange_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨0#i64⟩ 0#u32 zeros zeros
+  obtain ⟨iface0, ss, start, e, _⟩ := owned_loopback_exchange_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨zeros⟩ ⟨0#i64⟩ 0#u32 zeros zeros
     1000#u16 2000#u16 (by decide) (by decide) (by decide) octet octet (by simp [octet]) (by simp [octet]) (Nat.le_refl _)
   exact ⟨iface0, ss, start, ⟨e⟩⟩
 
@@ -308,17 +310,31 @@ theorem refuses_refuted : ¬ NetworkCallsMeet refuses := by
   obtain ⟨_, _, told⟩ := Library.bind_ok_inv (show _ = _ from run.symm)
   cases (Prod.mk.inj (Result.ok_injective told)).1
 
+def anyAddress : IpAddress := .Ipv4 { octets := Array.repeat 4#usize 0#u8 }
+
+/-- A route by 0.0.0.0. -/
+def route : Route :=
+  { cidr := { address := anyAddress, prefix_len := 0#u8 }, via_router := anyAddress, preferred_until := none, expires_at := none }
+
 theorem cuts_refuted : ¬ NetworkCallsMeet cuts := by
   intro meets
   obtain ⟨iface0, ss, _, _⟩ := some_exchange
-  let any_ : IpAddress := .Ipv4 { octets := Array.repeat 4#usize 0#u8 }
-  let route : Route := { cidr := { address := any_, prefix_len := 0#u8 }, via_router := any_
-                         preferred_until := none, expires_at := none }
   let nine : Slice Route := Slice.from (List.replicate 9 route) (by scalar_tac)
   have long : 8 < nine.length := by simp [nine]
   have run := meets.2.1.tooManyRoutes Lo { iface := { core := iface0 }, sockets := ss } nine long
   simp only [cuts, long, ↓reduceIte] at run
   cases (Prod.mk.inj (Result.ok_injective run)).1
+
+theorem takesNoRoute_refuted : ¬ NetworkCallsMeet takesNoRoute := by
+  intro meets
+  obtain ⟨iface0, ss, _, _⟩ := some_exchange
+  let n : NetOf Lo := { iface := { core := iface0 }, sockets := ss }
+  rcases meets.2.1.routesFit Lo n n (Slice.from [route] (by scalar_tac)) .RouteTableFull rfl with long | ⟨r, mem, router, by_, group⟩
+  · simp at long
+  · obtain rfl : r = route := by simpa using mem
+    cases by_
+    revert group
+    decide
 
 theorem forgets_refuted : ¬ NetworkCallsMeet forgets := by
   intro meets
@@ -410,7 +426,10 @@ theorem crowds_refuted : ¬ NetworkCallsMeet crowds := by
 /-- The clock of the TCP sockets shows that the interface was not asked to catch up. -/
 theorem late_refuted : ¬ NetworkCallsMeet late := by
   intro meets
-  obtain ⟨iface0, ss, _, ⟨e⟩⟩ := some_exchange
+  obtain ⟨iface0, ss, start, ⟨e⟩⟩ := some_exchange
+  obtain ⟨_, _, first⟩ := public_net_constructed_reached start
+  obtain ⟨_, reached, _⟩ := (PublicTrace.cons (.setIpAddrs bareIpLoopbackCidrs true e.iface1 e.setIpAddrs)
+    (.nil _)).tablesKept first (start.tablesKept first)
   let octets : Std.Array U8 4#usize := Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] (by decide)
   let mine : Slice IpCidr := Slice.from [{ address := .Ipv4 { octets }, prefix_len := 32#u8 }] (by scalar_tac)
   have given : (givenCidrs mine) = bareIpLoopbackCidrs := by
@@ -426,7 +445,9 @@ theorem late_refuted : ¬ NetworkCallsMeet late := by
       Std.bind_ok] at run
     obtain ⟨⟨core, sockets⟩, ran, told⟩ := Library.bind_ok_inv run.symm
     have same := (Prod.mk.inj (Result.ok_injective told)).2
-    have clock := poll_maintenance_sets_tcp_clock (p := Lo) (before := ⟨e.iface1, ⟨[], none⟩, n.sockets⟩) ran
+    rw [show iface.InterfaceOf.poll_maintenance Lo.tcp Lo.udp e.iface1 _ n.sockets =
+      iface.InterfaceOf.poll_maintenance Lo.tcp Lo.udp e.iface1 _ ss by simp only [poll_maintenance_eq]; rfl] at ran
+    have clock := reached.poll_maintenance_sets_tcp_clock ran
     have core_ : core = e.iface1 := congrArg (fun n : NetOf Lo => n.iface.core) same
     have sockets_ : sockets = n.sockets := congrArg (fun n : NetOf Lo => n.sockets) same
     rw [core_, sockets_] at clock
@@ -446,7 +467,8 @@ theorem leavesRecord_refuted : ¬ NetworkCallsMeet leavesRecord := by
     simp [mine, bareIpLoopbackCidrs, givenCidr, givenAddress, octets]
   obtain ⟨_, reached, _⟩ := (PublicTrace.cons (.setIpAddrs bareIpLoopbackCidrs true e.iface1 e.setIpAddrs)
     (.nil _)).tablesKept first (start.tablesKept first)
-  obtain ⟨core, sockets, ran⟩ := reached.pollMaintenance_returns (fun reached => reached.routes_due_returns) ⟨0#i64⟩
+  obtain ⟨core, sockets, ran⟩ := reached.pollMaintenance_returns (fun reached => reached.routes_due_returns)
+    (addressesSet_owned _ _ _ _) ⟨0#i64⟩
   have run : ∃ next : NetOf Lo, nativeNetwork.setIpAddrs Lo n mine = ok (.Ok (), next) := by
     refine ⟨{ iface := { core }, sockets }, (set_ip_addrs_eq n mine).trans ?_⟩
     rw [given, show iface.InterfaceOf.set_ip_addrs n.iface.core bareIpLoopbackCidrs = _ from e.setIpAddrs, Std.bind_ok]
@@ -504,6 +526,7 @@ theorem real_use : ∃ (initial : Lo.State) (fresh ready sent : NetOf Lo) (pkt :
 #print axioms leavesFrame_refuted
 #print axioms refuses_refuted
 #print axioms cuts_refuted
+#print axioms takesNoRoute_refuted
 #print axioms forgets_refuted
 #print axioms denies_refuted
 #print axioms deaf_refuted

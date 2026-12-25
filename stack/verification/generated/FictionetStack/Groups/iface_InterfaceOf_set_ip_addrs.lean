@@ -9,6 +9,7 @@ public import FictionetLayerIp.Groups.given_GivenRoutes_routing_loop
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.iface_InterfaceOf
+public import FictionetStack.Groups.iface_Addressing_Insts_CoreCmpPartialEqAddressing_eq
 public import FictionetStack.Groups.iface_InterfaceOf_configure
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -50,11 +51,18 @@ def iface.InterfaceOf.set_ip_addrs
     else
       let r ←
         fictionet_layer_ip.given.GivenRoutes.routing self.cx.given_routes addrs
-      let (b1, self1) ←
-        iface.InterfaceOf.configure self { v4, n4, v6, n6, routing := r }
-      if b1
-      then
-        ok (true, { self1 with cx := { self1.cx with given_addrs := addrs } })
-      else ok (false, self1)
+      let b1 ←
+        iface.Addressing.Insts.CoreCmpPartialEqAddressing.eq
+          { v4, n4, v6, n6, routing := r } self.cx.addressing
+      if (¬ self.changed) && b1
+      then ok (true, { self with cx := { self.cx with given_addrs := addrs } })
+      else
+        let (b2, self1) ←
+          iface.InterfaceOf.configure self { v4, n4, v6, n6, routing := r }
+        if b2
+        then
+          ok (true,
+            { self1 with cx := { self1.cx with given_addrs := addrs } })
+        else ok (false, self1)
 
 end fictionet_stack

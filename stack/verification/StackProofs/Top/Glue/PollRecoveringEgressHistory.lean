@@ -122,8 +122,11 @@ theorem egress_loop_history_of_recovering_lower
   have phase : ∃ final ops, final.concrete = turned ∧ PollReach tcp udp api initial final.joined ∧
       TxDeviceTrace driver now start.concrete.dev ops turned.dev ∧ inv final := by
     cases blocking with
-    | full lower =>
-      exact recovering_lower_drain_history embed spec recover reach lower
+    | full lower ended =>
+      obtain ⟨point, ops, same, drained, trace, live⟩ :=
+        recovering_lower_drain_history embed spec recover reach lower
+      obtain ⟨final, atEnd, reached, kept⟩ := spec.expired same drained live ended
+      exact ⟨final, ops, atEnd, reached, trace, kept⟩
     | ready lower turns =>
       obtain ⟨post, ops, same, postReach, trace, live⟩ :=
         recovering_lower_drain_history embed spec recover reach lower

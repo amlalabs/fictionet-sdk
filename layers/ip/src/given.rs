@@ -96,6 +96,14 @@ const fn same_address(a: Address, b: Address) -> bool {
     }
 }
 
+/// Whether `address` is an IPv4 group (RFC 1112 section 4).
+const fn is_group4(address: Address) -> bool {
+    match address {
+        Address::V4(a) => u32::from_be_bytes(a) >> 28 == 14,
+        Address::V6(_) => false,
+    }
+}
+
 /// The addresses an interface was given, in the order given.
 #[derive(Clone, Copy, Debug)]
 pub struct GivenAddrs {
@@ -210,7 +218,10 @@ impl GivenRoutes {
         view: [NO_GIVEN_ROUTE; IFACE_MAX_ROUTE_COUNT],
     };
 
-    /// `routes` as one list; `None` for more than [`IFACE_MAX_ROUTE_COUNT`].
+    /// `routes` as one list; `None` for more than [`IFACE_MAX_ROUTE_COUNT`],
+    /// or for a router that is an IPv4 group. No station answers ARP for a
+    /// group, and Linux refuses such a route (`fib_check_nh_v4_gw`, "Nexthop
+    /// has invalid gateway").
     #[must_use]
     pub const fn of(routes: &[GivenRoute]) -> Option<Self> {
         if routes.len() > IFACE_MAX_ROUTE_COUNT {
@@ -219,6 +230,9 @@ impl GivenRoutes {
         let mut list = Self::NONE;
         let mut i = 0;
         while i < routes.len() {
+            if is_group4(routes[i].via_router) {
+                return None;
+            }
             list.view[i] = routes[i];
             i += 1;
         }

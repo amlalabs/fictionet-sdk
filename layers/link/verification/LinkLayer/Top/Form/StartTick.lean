@@ -1,3 +1,5 @@
+import LinkLayer.Lemmas.Arp.Hint.Coherent
+import LinkLayer.Top.Form.Agree
 import LinkLayer.Top.Form.Finish
 import LinkLayer.Top.Form.Runs
 import LinkLayer.Inv.State.NewTick.Step
@@ -11,7 +13,7 @@ ends in the same state, so what binds the link in time is the same. Before that 
 This needs that no pair is taught before the first timed event (`TaughtLate`). A taught pair is entered at the
 clock of the link, so the history without the tick would enter it at zero (`taught_needs_tick`). -/
 
-open Machines.Rfc
+open Aeneas.Std Machines.Rfc
 
 set_option autoImplicit false
 
@@ -19,6 +21,18 @@ namespace LinkLayerForm
 
 variable {c₀ : _root_.Link.Calls.Config} {pre l : List LinkConfigEv} {e : LinkConfigEv} {cs : LinkConfigState}
   {t t₀ : Nat}
+
+/-- The actual newly built link has no previous request time in any slot. -/
+theorem new_no_arp_request (config : fictionet_layer_link.memory.Config)
+    (arenas : LinkLayerState.ArrayArenas) (medium : fictionet_layer_link.Medium)
+    (address : Array U8 6#usize) (sources : fictionet_layer_link.Sources) (mtu : U32)
+    (link : LinkLayerState.ArrayLink)
+    (run : fictionet_layer_link.Link.new LinkLayerState.Mem config arenas medium address sources mtu =
+      Aeneas.Std.Result.ok (some link)) :
+    ∀ row ∈ link.neighbours.val, row.asked = .Never := by
+  intro row member
+  rw [LinkLayerArp.link_new_rows config arenas medium address sources mtu link run] at member
+  rw [List.eq_of_mem_replicate member, LinkEffect.no_neighbour_eq]
 
 /-- An event at `t` reads the clock before it only to be no earlier. -/
 private theorem step_at {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} {ev : _root_.Link.Calls.Ev}
@@ -304,6 +318,224 @@ private theorem runs_ticks {start : List LinkConfigEv} (ticks : OnlyTicks start)
     obtain ⟨_, _, _⟩ := after
     cases state; cases broadcasts; cases address
     exact ⟨t', rfl⟩
+
+/-- The native link starts with a vacuously supported ARP record. -/
+theorem LinkArpTableHeld.of_only_ticks {s : LinkLayerState.ArrayLink} {start : List LinkConfigEv}
+    (ticks : OnlyTicks start) (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) start cs) :
+    LinkArpTableHeld c₀ s start := by
+  refine ⟨cs, runs, ?_⟩
+  obtain ⟨_, rfl⟩ := runs_ticks ticks runs
+  simp [clocked, linkConfigInit, _root_.Link.Calls.State.initial,
+    _root_.Link.Calls.State.at]
+
+/-- Ordinary Link events keep the installed Link settings. -/
+theorem linkConfigRuns_normal_settings {start : List LinkConfigEv} {events : List _root_.Link.Calls.Ev}
+    {previous : LinkConfigState}
+    (earlier : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) start previous)
+    (later : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ events.map .normal) cs) :
+    effectiveConfig c₀ previous = effectiveConfig c₀ cs := by
+  induction events using List.reverseRecOn generalizing cs with
+  | nil =>
+    simp only [List.map_nil, List.append_nil] at later
+    obtain ⟨⟨routes, address⟩, _⟩ := linkConfigRuns_agree earlier later
+    simp only [effectiveConfig, routes, address]
+  | append_singleton earlierEvents ev ih =>
+    rw [List.map_append, List.map_singleton, ← List.append_assoc, runs_snoc_iff] at later
+    obtain ⟨middle, followed, step⟩ := later
+    rw [ih followed]
+    simp only [effectiveConfig, step.2.1, step.2.2]
+
+/-- At the reached clock, the tick and flush suffix keeps the earlier request and failure records. -/
+theorem linkConfigRuns_onlyTime_arp {start : List LinkConfigEv} {ticks : List _root_.Link.Calls.Ev}
+    {t : Nat} (just : LinkLayerState.OnlyTime t ticks)
+    (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ ticks.map .normal) cs) :
+    ∃ old, Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) start old ∧
+      cs.state.arp.table.Sublist old.state.arp.table ∧ cs.state.arp.asked = old.state.arp.asked ∧
+      cs.state.arp.unanswered = old.state.arp.unanswered ∧ cs.state.failed4 = old.state.failed4 := by
+  induction ticks using List.reverseRecOn generalizing cs with
+  | nil =>
+    simp only [List.map_nil, List.append_nil] at runs
+    exact ⟨cs, runs, .refl _, rfl, rfl, rfl⟩
+  | append_singleton earlier ev ih =>
+    rw [List.map_append, List.map_singleton, ← List.append_assoc, runs_snoc_iff] at runs
+    obtain ⟨prior, prefixRun, last⟩ := runs
+    obtain ⟨old, oldRun, priorTable, priorAsked, priorPending, priorFailed⟩ :=
+      ih (fun e member => just e (List.mem_append_left _ member)) prefixRun
+    have finalStep : _root_.Link.Calls.Step (effectiveConfig c₀ prior) prior.state ev cs.state := last.1
+    have empty : Runs (· = prior.state) (_root_.Link.Calls.Step (effectiveConfig c₀ prior)) [] prior.state :=
+      .nil rfl
+    have suffix : Runs (· = prior.state) (_root_.Link.Calls.Step (effectiveConfig c₀ prior)) [ev] cs.state :=
+      empty.snoc finalStep
+    obtain ⟨table, asked, pending, failed⟩ := LinkLayerState.OnlyTime.arp_record
+      (fun e member => just e (List.mem_append_right _ member)) suffix
+    exact ⟨old, oldRun, table.trans priorTable, asked.trans priorAsked, pending.trans priorPending,
+      failed.trans priorFailed⟩
+
+/-- Advancing the recorded clock without a call leaves each native request timestamp
+in the same reached ARP log. -/
+theorem LinkArpRequestsRecorded.after_time {s s' : LinkLayerState.ArrayLink}
+    {start : List LinkConfigEv} {ticks : List _root_.Link.Calls.Ev} {time : Nat}
+    (recorded : LinkArpRequestsRecorded c₀ s start)
+    (rows : s'.neighbours.val = s.neighbours.val) (timeOnly : LinkLayerState.OnlyTime time ticks)
+    (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ ticks.map .normal) cs) :
+    LinkArpRequestsRecorded c₀ s' (start ++ ticks.map .normal) := by
+  obtain ⟨before, prior, _, asked, _, _⟩ := linkConfigRuns_onlyTime_arp timeOnly runs
+  have requests := (recorded.read prior).same rows
+  refine ⟨cs, runs, fun row member at_ when_ => ?_⟩
+  rw [asked]
+  exact requests row member at_ when_
+
+/-- A suffix consisting of the actual tick and flush events only removes table entries. -/
+theorem linkConfigRuns_onlyTime_table {start : List LinkConfigEv} {ticks : List _root_.Link.Calls.Ev}
+    {t : Nat} (just : LinkLayerState.OnlyTime t ticks)
+    (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ ticks.map .normal) cs) :
+    ∃ old, Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) start old ∧
+      cs.state.arp.table.Sublist old.state.arp.table := by
+  obtain ⟨old, prior, table, _, _, _⟩ := linkConfigRuns_onlyTime_arp just runs
+  exact ⟨old, prior, table⟩
+
+/-- The setting event itself leaves the ARP table for the setter's ensuing forget events. -/
+theorem linkConfigRuns_broadcasts_table {start : List LinkConfigEv} {broadcasts : List _root_.Link.Bytes}
+    (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ [.directSetIpv4Broadcasts broadcasts]) cs) :
+    ∃ old, Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) start old ∧
+      cs.state.arp.table = old.state.arp.table := by
+  obtain ⟨old, prefixRun, last⟩ := runs_snoc_iff.mp runs
+  have result : cs = { old with
+      broadcasts := broadcasts
+      state := filterBroadcastArp (LinkDriven.withBroadcasts c₀ broadcasts) old.state } := last
+  rw [result]
+  exact ⟨old, prefixRun, rfl⟩
+
+/-- A directed-broadcast setting does not change the record of requests. -/
+theorem linkConfigRuns_broadcasts_requests {start : List LinkConfigEv} {broadcasts : List _root_.Link.Bytes}
+    (ran : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ [.directSetIpv4Broadcasts broadcasts]) cs) :
+    ∃ prior, Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) start prior ∧
+      cs.state.arp.asked = prior.state.arp.asked := by
+  obtain ⟨prior, earlier, step⟩ := runs_snoc_iff.mp ran
+  have returned : cs = { prior with
+      broadcasts := broadcasts
+      state := filterBroadcastArp (LinkDriven.withBroadcasts c₀ broadcasts) prior.state } := step
+  exact ⟨prior, earlier, by rw [returned]; rfl⟩
+
+private theorem LinkArpTableHeld.after_unchanged_setting {before after : LinkLayerState.ArrayLink}
+    {start : List LinkConfigEv} {event : LinkConfigEv} (held : LinkArpTableHeld c₀ before start)
+    (rows : after.neighbours = before.neighbours) (clock : after.now = before.now)
+    (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ [event]) cs)
+    (same : ∀ {prior}, LinkConfigStep c₀ prior event cs → cs.state.arp.table = prior.state.arp.table) :
+    LinkArpTableHeld c₀ after (start ++ [event]) := by
+  obtain ⟨_, prefixRun, step⟩ := runs_snoc_iff.mp runs
+  refine ⟨cs, runs, fun entry member => ?_⟩
+  rw [same step] at member
+  simpa only [LinkLayerState.ArpEntryHasRow, rows, clock] using held.read prefixRun entry member
+
+private theorem LinkArpRequestsRecorded.after_unchanged_setting {before after : LinkLayerState.ArrayLink}
+    {start : List LinkConfigEv} {event : LinkConfigEv} (held : LinkArpRequestsRecorded c₀ before start)
+    (rows : after.neighbours = before.neighbours)
+    (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ [event]) cs)
+    (same : ∀ {prior}, LinkConfigStep c₀ prior event cs → cs.state.arp.asked = prior.state.arp.asked) :
+    LinkArpRequestsRecorded c₀ after (start ++ [event]) := by
+  obtain ⟨_, prefixRun, step⟩ := runs_snoc_iff.mp runs
+  have recorded := (held.read prefixRun).same (congrArg (·.val) rows)
+  refine ⟨cs, runs, fun row member stamp asked => ?_⟩
+  rw [same step]
+  exact recorded row member stamp asked
+
+/-- Installing or withdrawing an IPv4 address keeps the row's recorded request. -/
+theorem LinkArpRequestsRecorded.after_address4 {before after : LinkLayerState.ArrayLink}
+    {start : List LinkConfigEv} {asked : StackBoundary.Address4Request}
+    (held : LinkArpRequestsRecorded c₀ before start) (rows : after.neighbours = before.neighbours)
+    (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ [.directAddress4 asked]) cs) :
+    LinkArpRequestsRecorded c₀ after (start ++ [.directAddress4 asked]) := by
+  refine held.after_unchanged_setting rows runs fun {_} step => ?_
+  have actual := step.1
+  cases asked with
+  | install _ =>
+    simp only [_root_.Link.Calls.Step] at actual
+    rw [actual]
+    split <;> rfl
+  | withdraw _ =>
+    simp only [_root_.Link.Calls.Step] at actual
+    rw [actual]
+
+/-- The IPv6 address setter keeps the IPv4 rows' recorded request times. -/
+theorem LinkArpRequestsRecorded.after_request6 {before after : LinkLayerState.ArrayLink}
+    {start : List LinkConfigEv} {time : Nat} {asked : StackBoundary.AddressRequest}
+    {own : List _root_.Link.Nd.Host.OwnAddress} {reports : List StackBoundary.AddressReport}
+    (held : LinkArpRequestsRecorded c₀ before start) (rows : after.neighbours = before.neighbours)
+    (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ [.directRequest6 time asked own reports]) cs) :
+    LinkArpRequestsRecorded c₀ after (start ++ [.directRequest6 time asked own reports]) := by
+  refine held.after_unchanged_setting rows runs fun {_} step => ?_
+  obtain ⟨_, _, _, branches⟩ := step.1
+  rcases branches with ⟨_, _, _, returned⟩ | ⟨_, _, _, _, _, returned⟩ <;> rw [returned] <;> rfl
+
+/-- The IPv4 address setter keeps the already recorded neighbour pairs. -/
+theorem LinkArpTableHeld.after_address4 {before after : LinkLayerState.ArrayLink}
+    {start : List LinkConfigEv} {asked : StackBoundary.Address4Request}
+    (held : LinkArpTableHeld c₀ before start) (rows : after.neighbours = before.neighbours)
+    (clock : after.now = before.now)
+    (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ [.directAddress4 asked]) cs) :
+    LinkArpTableHeld c₀ after (start ++ [.directAddress4 asked]) := by
+  refine held.after_unchanged_setting rows clock runs fun {_} step => ?_
+  have actual := step.1
+  cases asked with
+  | install _ =>
+    simp only [_root_.Link.Calls.Step] at actual
+    rw [actual]
+    split <;> rfl
+  | withdraw _ =>
+    simp only [_root_.Link.Calls.Step] at actual
+    rw [actual]
+
+/-- The IPv6 address setter keeps the already recorded IPv4 neighbour pairs. -/
+theorem LinkArpTableHeld.after_request6 {before after : LinkLayerState.ArrayLink}
+    {start : List LinkConfigEv} {time : Nat} {asked : StackBoundary.AddressRequest}
+    {own : List _root_.Link.Nd.Host.OwnAddress} {reports : List StackBoundary.AddressReport}
+    (held : LinkArpTableHeld c₀ before start) (rows : after.neighbours = before.neighbours)
+    (clock : after.now = before.now)
+    (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ [.directRequest6 time asked own reports]) cs) :
+    LinkArpTableHeld c₀ after (start ++ [.directRequest6 time asked own reports]) := by
+  refine held.after_unchanged_setting rows clock runs fun {_} step => ?_
+  obtain ⟨_, _, _, branches⟩ := step.1
+  rcases branches with ⟨_, _, _, returned⟩ | ⟨_, _, _, _, _, returned⟩ <;> rw [returned] <;> rfl
+
+/-- The exact teaching event leaves the prior list of ARP request times intact. -/
+theorem linkConfigRuns_taught_requests {start : List LinkConfigEv}
+    {address : Aeneas.Std.U32} {mac : Aeneas.Std.Array Aeneas.Std.U8 6#usize} {t : Aeneas.Std.U64}
+    (ran : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀)
+      (start ++ [.directLearn4 address mac t]) cs) :
+    ∃ prior, Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) start prior ∧
+      cs.state.arp.asked = prior.state.arp.asked := by
+  obtain ⟨prior, earlier, _, returned⟩ := runs_snoc_iff.mp ran
+  exact ⟨prior, earlier, by rw [returned]; rfl⟩
+
+/-- A teaching updates the chosen sender's pair and leaves the other recorded entries in place. -/
+theorem linkConfigRuns_taught_table {start : List LinkConfigEv}
+    {address : Aeneas.Std.U32} {mac : Aeneas.Std.Array Aeneas.Std.U8 6#usize} {t : Aeneas.Std.U64}
+    (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ [.directLearn4 address mac t]) cs) :
+    ∃ old, Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) start old ∧
+      cs.state.arp.table = taughtTable old.state.arp.table address mac t := by
+  obtain ⟨old, prefixRun, _, result⟩ := runs_snoc_iff.mp runs
+  rw [result]
+  exact ⟨old, prefixRun, rfl⟩
+
+/-- Moving the recorded clock to the actual reached time preserves the live-row converse. -/
+theorem LinkArpTableHeld.after_time
+    {before after : LinkLayerState.ArrayLink} {start : List LinkConfigEv}
+    {ticks : List _root_.Link.Calls.Ev} {old : LinkConfigState}
+    (held : LinkArpTableHeld c₀ before start)
+    (priorRun : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) start old)
+    (prior : LinkLayerState.StateInv (effectiveConfig c₀ old) before old.state)
+    (just : LinkLayerState.OnlyTime after.now.val ticks)
+    (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ ticks.map .normal) cs)
+    (returned : LinkLayerState.StateInv (effectiveConfig c₀ cs) after cs.state)
+    (sameRows : after.neighbours = before.neighbours) (sameKeep : after.keep_ms = before.keep_ms)
+    (fresh : ∀ entry ∈ cs.state.arp.table, cs.state.arp.clock < entry.2 + (effectiveConfig c₀ cs).station.timeout)
+    (withinClock : after.now.val < Aeneas.Std.U64.max) :
+    LinkArpTableHeld c₀ after (start ++ ticks.map .normal) := by
+  obtain ⟨other, observed, subset⟩ := linkConfigRuns_onlyTime_table just runs
+  rw [(linkConfigRuns_agree observed priorRun).2.arp_eq] at subset
+  exact ⟨cs, runs, prior.arp_table_held_of_fresh_sublist
+    (held.read priorRun) returned sameRows sameKeep subset fresh withinClock⟩
 
 /-- As time passes for a link that did nothing yet, it logs ticks alone: it has no entry to flush. -/
 theorem onlyTicks_of_start {es : List _root_.Link.Calls.Ev} (just : LinkLayerState.OnlyTime t es)

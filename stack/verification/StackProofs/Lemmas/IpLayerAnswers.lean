@@ -43,8 +43,8 @@ theorem arena_mtu_val (R MB : Usize) : ∃ most, arena_mtu R MB = ok most ∧ mo
 
 /-- `ip_layer` always answers, and makes the layer exactly at an MTU of 68 octets or more that the message
 and the data room of its arenas suit. -/
-theorem ip_layer_answers (R MB mtu : Usize) :
-    ∃ made, ip_layer R MB mtu = ok made ∧
+theorem ip_layer_answers (R MB mtu : Usize) (ipv4Key : Std.Array U8 32#usize) :
+    ∃ made, ip_layer R MB mtu ipv4Key = ok made ∧
       (made.isSome ↔ 68 ≤ mtu.val ∧ RoomsSuit (MB.val / 4) (IpEffect.dataIn R.val) mtu.val) := by
   obtain ⟨data, dataRun, dataVal⟩ := IpEffect.data_in_val R
   obtain ⟨message, messageRun, messageVal⟩ := message_val MB
@@ -53,15 +53,15 @@ theorem ip_layer_answers (R MB mtu : Usize) :
   rw [messageVal, dataVal] at suits
   by_cases low : 68 ≤ mtu.val
   swap
-  · exact ⟨none, ip_layer_none_below R MB mtu message data limits messageRun dataRun limitsRun (by omega),
+  · exact ⟨none, ip_layer_none_below R MB mtu message data limits messageRun dataRun limitsRun (by omega) ipv4Key,
       by simp [low]⟩
   cases valid with
   | false =>
-    exact ⟨none, ip_layer_none_of_limits_invalid R MB mtu message data limits messageRun dataRun limitsRun validRun,
+    exact ⟨none, ip_layer_none_of_limits_invalid R MB mtu message data limits messageRun dataRun limitsRun validRun ipv4Key,
       by simpa [low] using suits⟩
   | true =>
     obtain ⟨ip, _, run, _⟩ := ip_layer_some_of_limits_valid R MB mtu message data limits messageRun dataRun limitsRun
-      validRun low
+      validRun low ipv4Key
     exact ⟨some ip, run, by simpa [low] using suits⟩
 
 end StackDifftest

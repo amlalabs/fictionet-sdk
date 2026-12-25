@@ -28,9 +28,9 @@ theorem PublicSourceState.arrive_unclaimed {mem : fictionet_layer_udp.memory.Mem
     (state : PublicSourceState mem c₀ facts₀ n s l h q tagged entries lookups refusal) (now : U64) {proto : U8}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (own : dg.specific ≠ .Acquiring)
     (evidence : Udp.Host.udpArrivalEvidence (.Upward (.Transport proto dg)))
-    {ctx : Udp.RecvCtx} (at_ : (arrivalOf dg).ctx {} = some ctx) {d : Udp.Delivered}
-    (accepted : Udp.Receive ctx (arrivalOf dg).bytes (.accept d))
-    (single : ¬ Udp.Host.IcmpErrorForbidden (arrivalOf dg) ctx.addrs)
+    {ctx : Udp.RecvCtx} (at_ : (Udp.Host.udpArrivalOf dg).ctx {} = some ctx) {d : Udp.Delivered}
+    (accepted : Udp.Receive ctx (Udp.Host.udpArrivalOf dg).bytes (.accept d))
+    (single : ¬ Udp.Host.IcmpErrorForbidden (Udp.Host.udpArrivalOf dg) ctx.addrs)
     (free : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some row) →
       row.port ≠ 0#u16 → row.port.val ≠ d.dstPort) :
     ∃ next, (StackHeadlineJoin.udpTakes mem).arrive s now (.Upward (.Transport proto dg)) =

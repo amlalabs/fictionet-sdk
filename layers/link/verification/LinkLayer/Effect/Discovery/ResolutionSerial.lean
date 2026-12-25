@@ -3,7 +3,6 @@ import LinkLayer.Effect.Discovery.GiveUpPlace
 import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 import LinkLayer.Lemmas.U64
 import LinkLayer.Lemmas.Nd.HostRfc
-import FictionetLayerLink.Groups.discovery_Link_resolve6_now
 import LinkLayer.Effect.QueueUp
 
 /-! IPv6 resolution tokens increase for the lifetime of the link. -/
@@ -139,14 +138,6 @@ theorem Apply6Place.issue_history
   obtain ⟨tokenEq, rfl⟩ := Library.ok_pair_inj (allocation.symm.trans run)
   rw [tokenEq, increment, sameSerial]
   exact ⟨rfl, history.issue room⟩
-
-/-- With no unused token, starting resolution leaves a stale cache row
-and all existing episodes intact. -/
-theorem resolve6_now_exhausted (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U128)
-    (exhausted : s.resolution_serial = core.num.U64.MAX) :
-    discovery.Link.resolve6_now mem s now address = ok s := by
-  obtain ⟨_, read, _⟩ := Library.ok_of_spec (LinkNdHostRfc.is_multicast_spec address)
-  simp [discovery.Link.resolve6_now, read, exhausted, Std.bind_ok]
 
 #print axioms resolution_for_issue
 #print axioms ResolutionHistory.never_reused

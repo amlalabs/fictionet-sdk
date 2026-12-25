@@ -44,7 +44,7 @@ private theorem silent_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (∀ e ∈ es, ¬ e.Reconfig ∧ ipNativeRoutedBelow c₀ (.evolved (.normal e)) = [] ∧
       ipNativeRoutedAbove c₀ (.evolved (.normal e)) = [] ∧ ipNativeRoutedUp c₀ (.evolved (.normal e)) = [] ∧
       ipNativeRoutedDown c₀ (.evolved (.normal e)) = [] ∧ ipNativeRoutedTime c₀ (.evolved (.normal e)) = some t) →
-    (∀ e ∈ es, endsReasm4 e = false ∧ e.AtArrival4 ∧ answer4 e = []) →
+    (∀ e ∈ es, endsReasm4 e = false ∧ e.AtArrival4 ∧ answer4 e = [] ∧ ¬ Asks4 e) →
     q'.six = st.q.six ∧
     RoutedV4Suffix c₀ st n0 t (es.map fun e => .evolved (.normal e)) (if es = [] then n0 else t) q' ∧
       RoutedV4Obs c₀ (es.map fun e => IpNativeRoutedEv.evolved (.normal e)) [] [] [] := by
@@ -65,8 +65,12 @@ private theorem silent_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st)
       (base.normal (by rw [six]; exact inv.six) (by rw [keep.2.2]; exact inv.gateway4) (by rw [keep.1]; exact inv.loopback)
         (by rw [keep.2.1]; exact inv.timeout4)
         ordinary step (other e (List.mem_append_right _ List.mem_cons_self)).1
-        (Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) above)) ordinary time
-      ((other e (List.mem_append_right _ List.mem_cons_self)).2.elim answerRule4_normal)), obs.after (.one below above up down)⟩
+        (Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) above)
+        (Whole.readsIds4_of_silent (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (H' := .fixed (hostOf c e4 e6 st.groups4 st.groups6))
+          (ch := ipChoices) (ch' := ipChoices) above down)) ordinary time
+      (by
+        obtain ⟨-, kind, silent, asks⟩ := other e (List.mem_append_right _ List.mem_cons_self)
+        exact answerRule4_normal kind silent fun yes => (asks yes).elim)), obs.after (.one below above up down)⟩
 
 /-- The native settlement of owed control messages before an ICMP delivery. -/
 private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
@@ -90,14 +94,14 @@ private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : 
       · obtain ⟨frame, _, rfl⟩ := List.mem_map.mp drop
         exact ⟨by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl, fun step => by
           obtain ⟨rest, _, _, _, eq⟩ := step; rw [eq]⟩
-  have other : ∀ e ∈ pre, endsReasm4 e = false ∧ e.AtArrival4 ∧ answer4 e = [] := by
+  have other : ∀ e ∈ pre, endsReasm4 e = false ∧ e.AtArrival4 ∧ answer4 e = [] ∧ ¬ Asks4 e := by
     intro e member
     rcases settled.eventsShape with none | ⟨_, _, drops, _, shape⟩
     · rw [none] at member; cases member
     · rw [shape] at member
       rcases List.mem_cons.mp member with rfl | drop
-      · exact ⟨rfl, trivial, rfl⟩
-      · obtain ⟨frame, _, rfl⟩ := List.mem_map.mp drop; exact ⟨rfl, trivial, rfl⟩
+      · exact ⟨rfl, trivial, rfl, id⟩
+      · obtain ⟨frame, _, rfl⟩ := List.mem_map.mp drop; exact ⟨rfl, trivial, rfl, id⟩
   have reasm : state.reasm = st.q.reasm := by
     have all : ∀ {es q'}, Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices) es q' →
         (∀ e ∈ es, e ∈ pre) → q'.reasm = st.q.reasm := by
@@ -260,7 +264,8 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     have after := suffix.append (.at_clock (st := { st with q := state }) (n0 := host.now.val)
       (t := max (callTime now) s.host.now.val) routed (arrivalEv4_preservesSix ordinary _ _ _)
       (reads.2.2.2.2.trans (by rw [← atCall]; rfl))
-      (answerRule4_answered trivial takenFor4_named.2.1 rfl (by rw [host_, base.routes4Eq, base.routes6Eq]; exact hops)))
+      (answerRule4_answered trivial takenFor4_named.2.1 rfl (by rw [host_, base.routes4Eq, base.routes6Eq]; exact hops)
+        (.icmp4 (by rw [kind]; decide))))
     obtain ⟨tail, q', closed, quiet, done, -⟩ := RoutedV4Suffix.close (s' := { s with host := host' }) base
       (by rw [clock]; exact after) inv settledReady.v6_entries fresh settledReady.clean6 (Or.inr clock)
     exact .done closed ((obs.after (.one (reads.1.trans rfl) (reads.2.1.trans rfl) (reads.2.2.1.trans rfl)
@@ -300,7 +305,8 @@ theorem routed_v4_redirect_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       have after := ipNativeRoutedStep_preserves_routes6Clean step before fun _ no => by cases no
       simpa only [base.routes6Eq] using after
     obtain ⟨tail, q', closed, quiet, done, -⟩ := RoutedV4Suffix.close (s' := { s with host := host' }) base
-      (by rw [clock]; exact suffix.append (.at_clock (st := { st with q := state }) step trivial rfl fun _ _ no => nomatch no))
+      (by rw [clock]; exact suffix.append (.at_clock (st := { st with q := state }) step trivial rfl
+        ⟨fun _ _ plain => plain _ _ (.head _) (isRedirect4_of_payload icmp kind), fun _ _ no => nomatch no⟩))
       inv settledReady.v6_entries noStale clean6 (Or.inr clock)
     exact .done closed ((obs.after (.one rfl rfl rfl rfl)).quiet quiet) done
 
@@ -400,7 +406,8 @@ theorem routed_v4_icmp_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
   · cases out with
     | none => obtain ⟨_, _, rfl⟩ := error; exact False.elim readUp
     | transport => obtain ⟨_, _, rfl⟩ := error; exact False.elim readUp
-    | error => exact .up closed (RoutedV4Obs.quiet seen quiet) done readUp (Or.inl error)
+    | error =>
+      exact .up closed (RoutedV4Obs.quiet seen quiet) done readUp (.inl error) (by obtain ⟨_, _, rfl⟩ := error; exact nofun)
 
 #print axioms routed_v4_echo_arrival
 #print axioms routed_v4_redirect_arrival

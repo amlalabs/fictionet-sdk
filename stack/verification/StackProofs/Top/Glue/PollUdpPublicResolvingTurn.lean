@@ -200,6 +200,7 @@ private theorem resolving_native_link_device_calls_of_sent
   clock _ live := ⟨live.lower, live.ready, live.sources, live.udpHistory⟩
   lower := PublicPollEgressAt.lower_step
   drain := PublicPollEgressAt.lower_drain_aligned
+  expire ended live := live.expire ended
   turn {start ifaceOut devOut setOut tcpDue udpMay changed marked went lh} run live := by
     have keeps {before after : Sockets} (eq : after.udp = before.udp) :=
       ColdWildcardResolvingHistory.reaches_of_udp_eq (udp := udp) (c₀ := c₀) (facts := facts)

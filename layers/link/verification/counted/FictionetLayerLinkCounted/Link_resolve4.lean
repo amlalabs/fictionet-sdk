@@ -4,7 +4,7 @@ public import FictionetLayerLink.Groups.Link_resolve4
 import all FictionetLayerLink.Groups.Link_resolve4
 public import FictionetLayerLinkCounted.Link_arp_group4
 public import FictionetLayerLinkCounted.Link_ask_at
-public import FictionetLayerLinkCounted.Link_failed4_loop
+public import FictionetLayerLinkCounted.Link_failed4
 public import FictionetLayerLinkCounted.Link_forget_neighbour_hint
 public import FictionetLayerLinkCounted.Link_freed_at_loop
 public import FictionetLayerLinkCounted.Link_has_resolution_credit_loop0

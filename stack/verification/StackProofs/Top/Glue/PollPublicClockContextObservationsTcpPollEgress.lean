@@ -289,7 +289,9 @@ private theorem until_blocked_polled {isIp udpEmpty tcpIdle : Bool} {start out :
       (fun idle => idle.held_text_waits tcpRows (stack_time_low bound) called)
       fun laws same => ⟨same, .of_held_text_waits laws called⟩⟩
   cases run with
-  | full lower => exact .of_tcp (lower_drain_polled lower) rfl
+  | full lower _ =>
+    exact (EgressTcpPolled.of_tcp (b := { start.ifaceState with stack := _ }) (lower_drain_polled lower) rfl).trans
+      (.of_tcp rfl rfl)
   | ready lower turns =>
     exact (EgressTcpPolled.of_tcp (b := { start.ifaceState with stack := _ }) (lower_drain_polled lower) rfl).trans
       (rounds turns)

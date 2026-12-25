@@ -55,8 +55,8 @@ private theorem borrow_udp_addresses_lawful : UdpAddressesLawful borrowUdpSockMe
 
 private theorem borrow_iface1_sources_valid
     {s0 iface1 : iface.InterfaceOf R0 MB0}
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {stamp : time.Instant}
-    (cfg : BareIpLoopbackConfigured s0 iface1 sources ports stamp) :
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {stamp : time.Instant}
+    (cfg : BareIpLoopbackConfigured s0 iface1 sources ports ipv4Ids stamp) :
     StackUdpSourcesValid iface1.stack := by
   have hG4 : group4 0#u32 = ok false := by rw [UdpEffect.group4_eq]; rfl
   have hG6 : group6 0#u128 = ok false := by rw [UdpEffect.group6_eq]; rfl
@@ -82,7 +82,7 @@ enqueue, separate lower `Udp.call .Send` refusal (`DoesNotFit`), native
 selecting `192.0.2.1 ≠ 0.0.0.0`, native `Udp.emit` producing exact `Udp.Encodes`
 and payload bytes, and re-entry into `RetainedUdpBundleRel`. -/
 theorem borrowed_cold_wildcard_admission_continuation_example
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Std.Array U8 32#usize)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
     (distinctPorts : portA ≠ portB)
@@ -97,7 +97,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
       (addrs' : UdpAddresses) (uChecked : AppBorrowUdpState) (tMtu : AppBorrowTcpHost)
       (len : Usize) (uAfterEmit : AppBorrowUdpState) (wireOut : Slice U8),
       -- 1. Cold builder construction (`device_mtu = 0`, `HostConfig.ZERO`, `NONE`).
-      iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
+      iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
         ok (some iface0, ⟨[], none⟩) ∧
       iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1) ∧
       StandardBorrowedSocketStartBeforeSync id tcpKey udpKey tcpHost udpState ss ∧
@@ -157,7 +157,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
         s₆.tcp.host.device_mtu = iface1.cx.device_ip_mtu ∧
         Poll1EgressOut iface1 iface2 s₅ s₆ pkt udpOut data portA portB d ∧
         RetainedUdpBundleRel borrowUdpMemEx c₀ facts₀ 2#usize s₆.udp.udp lSync hSync := by
-  obtain ⟨iface0, iface1, cfg⟩ := bare_ip_loopback_configured sources ports stamp
+  obtain ⟨iface0, iface1, cfg⟩ := bare_ip_loopback_configured sources ports ipv4Ids stamp
   obtain ⟨tcpHost, udpState, ss, start⟩ := standard_borrowed_socket_start_before_sync id tcpKey udpKey
   have hRemoteValid : core.num.U32.from_be_bytes borrowedBareIpLoopbackOctets ≠ 0#u32 := by
     rw [borrowedBareIpLoopbackOctets_from_be_bytes]; decide
@@ -443,9 +443,9 @@ theorem borrowed_cold_wildcard_admission_continuation_example
       sSync.udp.udp.size4_max sSync.udp.udp.size6_max = ok true := by
     rw [hOccRem, hSyncZ4, hSyncZ6]
     change fictionet_layer_udp.fits payloadLen LENGTH4_MAX 1480#usize = ok true
-    obtain ⟨b, run, hSpec⟩ := UdpLayerSend.fits_spec payloadLen LENGTH4_MAX 1480#usize (by rw [UdpLayerSend.length4_val]; decide)
+    obtain ⟨b, run, hSpec⟩ := UdpLayerSend.fits_spec payloadLen LENGTH4_MAX 1480#usize (by rw [UdpLayerTop.length4_max_val]; decide)
     have yes : b = true := hSpec.2 (by
-      rw [hDataLen, UdpLayerSend.length4_val]
+      rw [hDataLen, UdpLayerTop.length4_max_val]
       change data.length + 8 ≤ 65515 ∧ data.length + 8 ≤ 1480
       omega)
     rwa [yes] at run

@@ -134,12 +134,10 @@ structure Reads {R MB : Usize} (calls : Calls R MB) (c₀ : Config) (ip : IpStat
   timeout : calls.timeout ip = ok st.timeout4
   mtu : calls.mtu ip = ok c₀.mtu
 
-/-- The SEND `send` may be told to wait: an IPv4 datagram that may be fragmented, whose Identification may be
-in use ("Originating sources MAY set the IPv4 ID field of atomic datagrams to any value", RFC 6864 4.1),
-or an IPv6 packet from an address the host does not hold yet (RFC 4862 5.4). -/
+/-- The SEND `send` may be told to wait: an IPv6 packet from an address the host does not hold yet (RFC 4862 5.4). No IPv4
+datagram waits. -/
 def MayBeToldLater (st : IpHost) (send : fictionet_interface_datagrams.IpSend U32 Unit) : Prop :=
-  (∃ d, send.destination = .V4 d) ∧ send.df_mode ≠ .Do ∨
-    ∃ d, send.destination = .V6 d ∧ RfcFormIpReading.ipAddrOf send.source ∉ st.q.six.held.map Prod.fst
+  ∃ d, send.destination = .V6 d ∧ RfcFormIpReading.ipAddrOf send.source ∉ st.q.six.held.map Prod.fst
 
 /-- What IP does beside the shared form, in every state `Rel` has. -/
 structure Beside {R MB : Usize} (calls : Calls R MB) (asked : Clauses) (c₀ : Config) (room : Room) (pick : RoutePick)
@@ -172,9 +170,9 @@ or longer than the memory it was given holds. -/
 def NoSuchMtu (R MB mtu : Usize) : Prop :=
   mtu.val < 68 ∨ 65535 < mtu.val ∨ 65535 < MB.val / 4 ∨ ∃ most, arena_mtu R MB = ok most ∧ most.val < mtu.val
 
-/-- Every IP the calls make, for every MTU, meets the rules with the clauses `asked`. -/
+/-- Every IP the calls make, for every MTU and every key of the IPv4 Identifications, meets the rules with the clauses `asked`. -/
 def MeetsRules (asked : Clauses) {R MB : Usize} (calls : Calls R MB) : Prop :=
-  ∃ pick : RoutePick, ∀ mtu : Usize, ∃ made, calls.new mtu = ok made ∧
+  ∃ pick : RoutePick, ∀ (mtu : Usize) (ipv4Ids : Array U8 32#usize), ∃ made, calls.new mtu ipv4Ids = ok made ∧
     (made = none → NoSuchMtu R MB mtu) ∧
     ∀ (c₀ : Config) (data : Usize) ip, made = some ip → Config.new mtu = ok c₀ → memory.data_in R reasm.SLOTS = ok data →
       let room : Room := ⟨reasm.SLOTS.val, icmp.QUEUE.val, data.val⟩

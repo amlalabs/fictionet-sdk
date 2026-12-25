@@ -42,14 +42,6 @@ structure IpPollClockReady (s : Stack R MB) : Prop where
   clockBound : s.last_now.val < U64.max
   cacheFresh : IpLast6FreshAtPollClock s
 
-theorem IpPollClockReady.hostNowEq {s : Stack R MB} (h : IpPollClockReady s) :
-    liveRoutes6 s.ip ≠ [] → s.ip.host.now.val = callTime s.last_now :=
-  h.cacheFresh.1
-
-theorem IpPollClockReady.hostNowVal {s : Stack R MB} (h : IpPollClockReady s)
-    (hne : liveRoutes6 s.ip ≠ []) : s.ip.host.now.val = s.last_now.val := by
-  rw [h.cacheFresh.1 hne, callTime_eq_val_of_lt_max h.clockBound]
-
 theorem IpPollClockReady.withTurn {s : Stack R MB} (h : IpPollClockReady s) (t : layer.Turn) :
     IpPollClockReady { s with turn := t } where
   lowerReady := ⟨h.lowerReady.linkDue, h.lowerReady.linkClock, h.lowerReady.ipClock⟩
@@ -176,36 +168,19 @@ theorem ip_want_keeps_cache_fields
     (∃ ans, Host.header_for (ipMem R MB) ip.host req = ok ans) ∧
     ip'.host.now = ip.host.now ∧ ip'.host.routes6 = ip.host.routes6 ∧
     ip'.host.routes6_len = ip.host.routes6_len ∧
-    ip'.host.last6 = ip.host.last6 ∧ ip'.host.last6_until = ip.host.last6_until := by
+    ip'.host.last6 = ip.host.last6 ∧ ip'.host.last6_until = ip.host.last6_until ∧
+    ip'.host.routes4_len = ip.host.routes4_len := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want at hw
   obtain ⟨_, _, hw⟩ := Library.bind_ok_inv hw
   obtain ⟨ans, hHdr, hw⟩ := Library.bind_ok_inv hw
   refine ⟨⟨ans, hHdr⟩, ?_⟩
   pop hw
   split at hw
-  · pop hw
-    cases hsrc : req.source with
-    | V4 _ =>
-      rw [hsrc] at hw
-      cases hdst : req.destination with
-      | V4 _ =>
-        rw [hdst] at hw; pop hw; pop hw; pop hw
-        obtain ⟨⟨_, _, _⟩, -, hw⟩ := Library.bind_ok_inv hw
-        simp only [Std.uncurry_apply_pair] at hw
-        split at hw
-        · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-        · pop hw; split at hw
-          · pop hw; cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-          · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-      | V6 _ =>
-        rw [hdst] at hw; pop hw; split at hw
-        · pop hw; cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-        · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    | V6 _ =>
-      rw [hsrc] at hw; pop hw; split at hw
-      · pop hw; cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-      · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · pop hw; pop hw
+    split at hw
+    · pop hw; cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem ipPollClockReady_after_want {s : Stack R MB} {ip' : StackDriven.IpState R MB}
     {now : U64} {req : IpSend U32 Unit} (t : layer.Turn)
@@ -213,14 +188,14 @@ private theorem ipPollClockReady_after_want {s : Stack R MB} {ip' : StackDriven.
     (hw : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
       (ipMem R MB) s.ip now req = ok ip') :
     IpPollClockReady { s with ip := ip', turn := t } := by
-  obtain ⟨_, hNow, hR6, hR6Len, hLast6, hLast6U⟩ := ip_want_keeps_cache_fields hw
+  obtain ⟨_, hNow, hR6, hR6Len, hLast6, hLast6U, hR4Len⟩ := ip_want_keeps_cache_fields hw
   have hRoutes : liveRoutes6 ip' = liveRoutes6 s.ip := by
     rw [liveRoutes6, liveRoutes6, hR6, hR6Len]
   refine
     { lowerReady := ⟨ready.lowerReady.linkDue, ready.lowerReady.linkClock,
         by rw [hNow]; exact ready.lowerReady.ipClock⟩
       clockBound := ready.clockBound
-      cacheFresh := ⟨fun hne => by rw [hNow]; exact ready.cacheFresh.1 (hRoutes ▸ hne),
+      cacheFresh := ⟨fun live => by rw [hNow]; exact ready.cacheFresh.1 (.of_lens hR4Len hR6Len live),
         fun hne => by
           rcases ready.cacheFresh.2 (hRoutes ▸ hne) with hnone | hlt
           · exact Or.inl (by rw [hLast6]; exact hnone)
@@ -460,7 +435,7 @@ private theorem send_udp_eth_false_stack {driver : device.Device D}
 
 private theorem ipPollClockReady_of_sent {s s' : Stack R MB}
     (ready : IpPollClockReady s) (hLower : LowerStackReady s') (hNow : s'.last_now = s.last_now)
-    (hClock' : liveRoutes6 s'.ip ≠ [] → callTime s'.last_now = s'.ip.host.now.val)
+    (hClock' : HasRoutes s'.ip → callTime s'.last_now = s'.ip.host.now.val)
     (hFresh' : IpSendLast6Fresh (liveRoutes6 s'.ip) s'.ip) : IpPollClockReady s' :=
   ⟨hLower, by rw [hNow]; exact ready.clockBound, ⟨fun h => (hClock' h).symm, hFresh'⟩⟩
 

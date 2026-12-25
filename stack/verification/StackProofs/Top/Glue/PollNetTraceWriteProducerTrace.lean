@@ -16,7 +16,7 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.UdpTurn)
+local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
 local notation "Entries" => List (PublicDeviceEntry p.D)
 local notation "DeviceCalls" => List (PublicDeviceCall p.D)
 
@@ -38,9 +38,11 @@ theorem PublicCall.steps_listed {before after : p.State} (call : PublicCall p be
   | pollIngressSingle _ _ _ ran => exact (poll_ingress_single_steps ran).imp fun _ made => made.1
   | pollMaintenance _ _ _ ran => exact (poll_maintenance_steps ran).imp fun _ made => made.1
   | setIpAddrs _ _ _ ran =>
-    rcases set_ip_addrs_made ran with ⟨refused, -, -⟩ | ⟨addrs, v4, n4, v6, n6, routing, -, listed, split, fits, routed, -, -⟩
+    rcases set_ip_addrs_made ran with ⟨refused, -, -⟩ | ⟨addrs, v4, n4, v6, n6, routing, _, listed, split, fits, routed, taken, -⟩
     · exact ⟨[], Or.inl ⟨refused, rfl⟩⟩
-    · exact ⟨_, Or.inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed, rfl⟩⟩
+    · rcases taken with ⟨holds, -, -⟩ | ⟨other, -⟩
+      · exact ⟨[], Or.inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed, .inl ⟨holds, rfl⟩⟩⟩
+      · exact ⟨_, Or.inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed, .inr ⟨other, rfl⟩⟩⟩
   | _ => exact ⟨_, rfl⟩
 
 /-- Every trace walks. This asks for no law and no reached state. -/
@@ -54,7 +56,7 @@ theorem public_trace_walked {before after : p.State} (trace : PublicTrace p befo
     obtain ⟨steps, more, calls, rest⟩ := ih
     exact ⟨_, _, _, .cons made walk rest⟩
 
-variable {before after : p.State} {trace : PublicTrace p before after} {steps : List (IpStepMade p.R p.MB p.UdpTurn)}
+variable {before after : p.State} {trace : PublicTrace p before after} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
 variable {entries : List (PublicDeviceEntry p.D)} {device : List (PublicDeviceCall p.D)}
 
 /-- A trace has one list of steps and one list of raw entries. -/

@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Data.Recv.ReadTaken
 import TcpLayer.Top.Answers.Receive
 import TcpLayer.Top.Calls.Reads
 import TcpLayer.Top.Calls.WaitsBelow
+import TcpLayer.Top.Join.HoldersSteps
 import TcpLayer.Top.Join.InPlace.Receive
 
 /-! # A read by place is a RECEIVE on the name the place holds
@@ -70,7 +71,7 @@ theorem SizedRel.read_made (given : SizedRel mem laws c s l h) (now : U64) {who 
     {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows who.row = ok (some row, back))
     (present : SlotSome mem s who.row row) (owned : TcpEffect.ownsName row who.generation)
-    {x : TcpHostAnswer × List U8} (ran : ReadInPlace laws row asked x row') (same : SameHolder row row')
+    {x : TcpHostAnswer × List U8} (ran : ReadInPlace laws row asked x row') (same : HeldAs row row')
     (stored : row'.send_buffer.storage = row.send_buffer.storage) :
     Made c (SizedRel mem laws c) l h now (.ReceiveRead who asked, Slice.new U8) x
       { s with clock := effNow s now, rows := back (some row') } :=
@@ -193,7 +194,7 @@ theorem SizedRel.readAt (given : SizedRel mem laws c s l h) (right : Answered me
         rw [List.take_take, Nat.min_eq_right fits, octets, least, ← length, ← List.take_eq_take_min]
       dsimp only
       rw [show movedAt count now = now from ite_eq_right (Nat.ne_of_gt positive)]
-      refine ⟨given.read_made now select present owned read_ (.of_waiter (TcpEffect.consume_keeps_waiter consumed))
+      refine ⟨given.read_made now select present owned read_ (HeldStill.of_consume consumed).1.toHeldAs
           (by rw [same]), rest, fun no quiet => given.noSooner (wake_same (tablesAlike_of_taken laws select ?_) ?_),
         given.read_answers right now present owned read_⟩
       swap

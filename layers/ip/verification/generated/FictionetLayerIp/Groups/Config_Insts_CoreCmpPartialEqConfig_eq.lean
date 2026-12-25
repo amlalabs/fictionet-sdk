@@ -42,9 +42,15 @@ def Config.Insts.CoreCmpPartialEqConfig.eq
             then
               if self.mtu = other.mtu
               then
-                Pair.Insts.CoreCmpPartialEqPair.eq core.cmp.PartialEqU64
-                  core.cmp.PartialEqU64 self.path_mtu_expiry_ms
-                  other.path_mtu_expiry_ms
+                let b ←
+                  Pair.Insts.CoreCmpPartialEqPair.eq core.cmp.PartialEqU64
+                    core.cmp.PartialEqU64 self.path_mtu_expiry_ms
+                    other.path_mtu_expiry_ms
+                if b
+                then
+                  core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8
+                    self.ipv4_id_key other.ipv4_id_key
+                else ok false
               else ok false
             else ok false
           else ok false

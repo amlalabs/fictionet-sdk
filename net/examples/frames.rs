@@ -14,7 +14,7 @@ use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 
-use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
 use fictionet_net::phy::{Device, DeviceCapabilities, Loopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
@@ -128,6 +128,7 @@ fn run(device: &mut Tap) -> Result<(), fictionet_net::Error> {
             nd: NdSource::new([3; 32]),
             dad: DadSource::new([4; 32]),
         },
+        Ipv4IdKey::new([6; 32]),
     );
     let mut net = Net::builder(config)
         .tcp(3, 2048, 2048)

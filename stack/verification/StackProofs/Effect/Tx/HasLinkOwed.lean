@@ -4,7 +4,6 @@ import LinkLayer.Effect.DeferredNow
 import LinkLayer.Effect.Wake
 import LinkLayer.Lemmas.Deferred.Held
 import FictionetStack
-import TcpLayer.Effect.Conn.Constants
 import Link.Facts.Core
 import Link.Facts.NdHost
 import Ip.Facts.ProtoSpec

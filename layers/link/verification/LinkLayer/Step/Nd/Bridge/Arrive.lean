@@ -1,5 +1,7 @@
 import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.Arrive
+import LinkLayer.Effect.Discovery.ArpKeptRx
+import LinkLayer.Lemmas.NoHangs.SilentArp
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -125,6 +127,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
         down_nil := rfl
         time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
         inv := inv1
+        arp_record := ArriveArpRecord.of_rows inv inv1 rfl (.refl _) (fun _ member => member)
         now_eq := hnow1_val
         clean := hclean1
         below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
@@ -152,6 +155,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
           down_nil := rfl
           time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
           inv := inv1
+          arp_record := ArriveArpRecord.of_rows inv inv1 rfl (.refl _) (fun _ member => member)
           now_eq := hnow1_val
           clean := hclean1
           below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
@@ -189,6 +193,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
             down_nil := rfl
             time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
             inv := inv1
+            arp_record := ArriveArpRecord.of_rows inv inv1 rfl (.refl _) (fun _ member => member)
             now_eq := hnow1_val
             clean := hclean1
             below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
@@ -203,6 +208,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
             down_nil := rfl
             time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
             inv := inv1
+            arp_record := ArriveArpRecord.of_rows inv inv1 rfl (.refl _) (fun _ member => member)
             now_eq := hnow1_val
             clean := hclean1
             below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
@@ -242,6 +248,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
               down_nil := rfl
               time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
               inv := inv1
+              arp_record := ArriveArpRecord.of_rows inv inv1 rfl (.refl _) (fun _ member => member)
               now_eq := hnow1_val
               clean := hclean1
               below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
@@ -256,6 +263,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
               down_nil := rfl
               time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
               inv := inv1
+              arp_record := ArriveArpRecord.of_rows inv inv1 rfl (.refl _) (fun _ member => member)
               now_eq := hnow1_val
               clean := hclean1
               below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
@@ -306,6 +314,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
               down_nil := rfl
               time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
               inv := inv1
+              arp_record := ArriveArpRecord.of_rows inv inv1 rfl (.refl _) (fun _ member => member)
               now_eq := hnow1_val
               clean := hclean1
               below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
@@ -344,6 +353,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
               down_nil := rfl
               time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
               inv := inv1
+              arp_record := ArriveArpRecord.of_rows inv inv1 rfl (.refl _) (fun _ member => member)
               now_eq := hnow1_val
               clean := hclean1
               below_eq := Or.inl ⟨rfl, rfl⟩
@@ -355,6 +365,49 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
             simp only [hk6, ↓reduceIte, hdis_f, Std.bind_ok, Bool.false_eq_true] at hE
             have hf_v6 : f.payload = .typed _root_.Link.Eth.etherTypeIPv6 (sub.val.map _root_.Link.ofWire) := by rw [hf_typed, hk6, ipv6_val]
             obtain ⟨env_opt, henv_ok, henv_spec⟩ := LinkLayerReceive.envelope_spec sub
+            have physical := hE
+            have rowsOfDone {out : ArrayLink} (done : ok (.Done, out) = E) :
+                out.neighbours = s.neighbours := by
+              obtain ⟨⟨consumed, reached⟩, read, returned⟩ := Library.bind_ok_inv (physical.trans done.symm)
+              have rows := (discovery_step_kept read).unchanged.1
+              let dropped : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
+                  fictionet_interface_frames.Device := .Done
+              cases consumed
+              · have end_ : ok (.Up (.Packet (.Ipv6 sub (isGroupCast cast))), reached) =
+                    ok (dropped, out) := returned
+                have impossible := (Library.ok_pair_inj end_).1
+                unfold dropped at impossible
+                cases impossible
+              · have end_ : ok (dropped, reached) = ok (dropped, out) := returned
+                exact (congrArg (·.neighbours) (Library.ok_pair_inj end_).2).symm.trans rows
+            have noArpNd {es : List _root_.Link.Calls.Ev} {q' : _root_.Link.Calls.State}
+                (runs : Machines.Rfc.Runs (· = q) (_root_.Link.Calls.Step c) es q')
+                (heard : ∀ event ∈ es.flatMap (_root_.Link.Calls.rfc c).below, event = .frame b) :
+                ∀ raw frame at_ checks packet, .station (.arp raw frame at_ checks packet) ∉ es := by
+              intro raw frame at_ checks packet member
+              induction runs with
+              | nil _ => cases member
+              | @snoc prefix_ _ _ ev _ step ih =>
+                rcases List.mem_append.mp member with earlier | last
+                · exact ih (fun event inside => heard event (by
+                    rw [List.flatMap_append]; exact List.mem_append_left _ inside)) earlier
+                · have frameIn : _root_.Link.Calls.Below.frame raw ∈
+                      ((prefix_ ++ [ev]).flatMap (_root_.Link.Calls.rfc c).below) :=
+                    List.mem_flatMap_of_mem (List.mem_append_right _ last) (List.mem_cons_self ..)
+                  cases heard _ frameIn
+                  cases List.mem_singleton.mp last
+                  obtain ⟨_, _, ⟨seen, _, _, arp, _⟩, _⟩ := step
+                  cases seen.ok_unique hrec_f
+                  simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hf_v6] at arp
+                  exact (by decide : _root_.Link.Eth.etherTypeIPv6 ≠ _root_.Link.Eth.etherTypeArp) arp.2.1
+            have ndRecord {out : ArrayLink} {es : List _root_.Link.Calls.Ev} {q' : _root_.Link.Calls.State}
+                (state : StateInv c out q')
+                (runs : Machines.Rfc.Runs (· = q) (_root_.Link.Calls.Step c) es q')
+                (done : ok (.Done, out) = E)
+                (heard : ∀ event ∈ es.flatMap (_root_.Link.Calls.rfc c).below, event = .frame b) :
+                ArriveArpRecord c s q out q' := by
+              obtain ⟨pairs, requests⟩ := LinkNoHangs.runs_arp_record_without_receive runs (noArpNd runs heard)
+              exact ArriveArpRecord.of_rows inv state (rowsOfDone done) pairs requests
             unfold discovery.Link.discovery at hE
             rw [hdis_f, Std.bind_ok] at hE
             simp only [Bool.false_eq_true, ↓reduceIte] at hE
@@ -384,6 +437,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   down_nil := rfl
                   time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
                   inv := inv1
+                  arp_record := ArriveArpRecord.of_rows inv inv1 rfl (.refl _) (fun _ member => member)
                   now_eq := hnow1_val
                   clean := hclean1
                   below_eq := Or.inl ⟨rfl, rfl⟩
@@ -449,8 +503,11 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   rw [← inv_out.clock_eq, runs_clock_const (LinkLayerState.runs_append hrun_t hrun_d) htm_all rfl, hnow1_val]
                 have hrun_all : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ([.tick now1.val] ++ (es_t ++ es_d)) q_out :=
                   LinkLayerState.runs_append hrun_tick (LinkLayerState.runs_append hrun_t hrun_d)
+                have done : ok (.Done, s_out) = E :=
+                  (hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
+                    fun h => by rw [h, bind_tc_ok]) hdisp').symm
                 refine ⟨.Done, s_out, [.tick now1.val] ++ (es_t ++ es_d), q_out,
-                  { run := ?_
+                  { run := hE0.trans done.symm
                     cases := Or.inl rfl
                     runs := hrun_all
                     above_nil := by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_above hsil_t, hab_d]; rfl
@@ -460,13 +517,15 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                         · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
                         · exact hnow1_val ▸ htm_all e h2
                     inv := inv_out
+                    arp_record := ndRecord inv_out hrun_all done (by
+                      intro event member
+                      rw [List.flatMap_append, List.flatMap_append, flatMap_silent_below hsil_t, hbel_d] at member
+                      exact List.mem_singleton.mp member)
                     now_eq := hs_out_now
                     clean := ?_
                     typed := .inl ⟨f, _, _, hrec_f, hf_typed⟩
                     below_eq := Or.inl ⟨by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_below hsil_t, hbel_d]; rfl,
                         by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_up hsil_t, hup_d]; rfl⟩ }⟩
-                · exact hE0.trans <| hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
-                    fun h => by rw [h, bind_tc_ok]) hdisp'
                 · intro hclean
                   have hcl1 := hclean1 hclean
                   obtain ⟨hnm1, hnod1⟩ := runs_silent_preserves_not_overdue hrun_t hsil_t hcl1.1 (by rw [hnow1_val]; exact hcl1.2.1) (owedNsMatched_of_stateInv inv1)
@@ -501,8 +560,11 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   have := cleanAt_of_not_overdue inv_out hnm2 (by rw [hs_out_now, ← hnow1_val, ← hst_now]; exact hnod2)
                   rwa [hs_out_now] at this
                 rcases hbel_or with hbel_d | ⟨hbel_nil, hpr_st, hs'_full⟩
-                · refine ⟨.Done, s_out, [.tick now1.val] ++ (es_t ++ es_d), q_out,
-                    { run := ?_
+                · have done : ok (.Done, s_out) = E :=
+                    (hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
+                      fun h => by rw [h, bind_tc_ok]) hdisp').symm
+                  refine ⟨.Done, s_out, [.tick now1.val] ++ (es_t ++ es_d), q_out,
+                    { run := hE0.trans done.symm
                       cases := Or.inl rfl
                       runs := hrun_all
                       above_nil := by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_above hsil_t, hab_d]; rfl
@@ -512,13 +574,15 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                           · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
                           · exact hnow1_val ▸ htm_all e h2
                       inv := inv_out
+                      arp_record := ndRecord inv_out hrun_all done (by
+                        intro event member
+                        rw [List.flatMap_append, List.flatMap_append, flatMap_silent_below hsil_t, hbel_d] at member
+                        exact List.mem_singleton.mp member)
                       now_eq := hs_out_now
                       clean := hcl_out
                       typed := .inl ⟨f, _, _, hrec_f, hf_typed⟩
                       below_eq := Or.inl ⟨by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_below hsil_t, hbel_d]; rfl,
                           by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_up hsil_t, hup_d]; rfl⟩ }⟩
-                  exact hE0.trans <| hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
-                    fun h => by rw [h, bind_tc_ok]) hdisp'
                 · have hst_pos : st.owed_len > 0#usize := by change 0 < st.owed_len.val; omega
                   have hpr_if : (if st.owed_len > 0#usize then discovery.Link.prune_owed Mem st s1.now else ok st) = ok s_out := by
                     rw [ite_eq_left hst_pos]
@@ -534,8 +598,11 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                       exact Or.inr (heldBack_of_settle
                         { advance := advance_spec s now, timers := LinkEffect.timers_of_ite Mem htim_ok',
                           prune := LinkEffect.prune_of_ite Mem hpr_if } (by omega) inv_out.owed_start_lt)
+                  have done : ok (.Done, s_out) = E :=
+                    (hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
+                      fun h => by rw [h, bind_tc_ok]) hdisp').symm
                   refine ⟨.Done, s_out, [.tick now1.val] ++ (es_t ++ es_d), q_out,
-                    { run := ?_
+                    { run := hE0.trans done.symm
                       cases := Or.inl rfl
                       runs := hrun_all
                       above_nil := by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_above hsil_t, hab_d]; rfl
@@ -545,20 +612,22 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                           · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
                           · exact hnow1_val ▸ htm_all e h2
                       inv := inv_out
+                      arp_record := ndRecord inv_out hrun_all done (by
+                        intro event member
+                        rw [List.flatMap_append, List.flatMap_append, flatMap_silent_below hsil_t, hbel_nil] at member
+                        cases member)
                       now_eq := hs_out_now
                       clean := hcl_out
                       typed := .inl ⟨f, _, _, hrec_f, hf_typed⟩
                       below_eq := Or.inr ⟨rfl, howes_ns, by omega, hctrl_nd,
                           by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_below hsil_t, hbel_nil]; rfl,
                           by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_up hsil_t, hup_d]; rfl⟩ }⟩
-                  exact hE0.trans <| hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
-                    fun h => by rw [h, bind_tc_ok]) hdisp'
           · rw [ho_none hk4 hk6] at hE
             by_cases hkarp : kind = ARP
             · simp only [hkarp, ↓reduceIte] at hE
               have hf_arp : f.payload = .typed _root_.Link.Eth.etherTypeArp (sub.val.map _root_.Link.ofWire) := by rw [hf_typed, hkarp, arp_val]
-              rcases LinkLayerArp.arp_frame_spec inv1 b f sub hrec_f hrecog hftag hf_arp with
-                ⟨hfull, harpf_eq⟩ | ⟨_, s', es2, q', harpf_ok, hrun2, hbel2, hab2, hup2, hdn2, htm2, inv'⟩
+              rcases LinkLayerArp.arp_frame_spec_kept inv1 b f sub hrec_f hrecog hftag hf_arp with
+                ⟨hfull, harpf_eq⟩ | ⟨_, s', es2, q', harpf_ok, hrun2, hbel2, hab2, hup2, hdn2, htm2, inv', table2, requests2⟩
               · rw [harpf_eq] at hE
                 -- Step 1: `if s1.now ≥ s1.due then timers Mem s1 s1.now else ok s1 = ok s_t`
                 have hstep_t : ∃ s_t es_t q_t,
@@ -591,6 +660,16 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                 have hrun_pre := LinkLayerState.runs_append hrun_t hrun_p
                 have hsil_pre : ∀ e ∈ es_t ++ es_p, LinkLayerNdRecv.SilentAt c s1.now.val e :=
                   fun e he => (List.mem_append.mp he).elim (hsil_t e) (hsil_p e)
+                have rows_t : s_t.neighbours = s.neighbours := by
+                  split at htim_ok
+                  · exact (timers_step_kept htim_ok).unchanged.1
+                  · obtain rfl := Library.ok_inj htim_ok
+                    rfl
+                have rows_p : s_p.neighbours = s.neighbours :=
+                  (prune_owed_step_kept hpr_raw).unchanged.1.trans rows_t
+                obtain ⟨_, asked_pre, table_pre⟩ := LinkNoHangs.runs_arp_record hrun_pre hsil_pre
+                have priorArp : ArriveArpRecord c s q s_p q_p :=
+                  ArriveArpRecord.of_rows inv inv_p rows_p table_pre (fun _ member => asked_pre.symm ▸ member)
                 have hbel_pre := flatMap_silent_below hsil_pre
                 have hab_pre := flatMap_silent_above hsil_pre
                 have hup_pre := flatMap_silent_up hsil_pre
@@ -656,6 +735,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                           · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
                           · exact hnow1_val ▸ htm_pre e h2
                       inv := inv_p
+                      arp_record := priorArp
                       now_eq := by rw [hs_p_now]; exact hnow1_val
                       clean := fun hclean => hnow1_val ▸ hcl_pre (hnow1_val.symm ▸ hclean1 hclean)
                       typed := .inl ⟨f, _, _, hrec_f, hf_typed⟩
@@ -666,8 +746,9 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   have hlt8 : s_p.owed_len.val < 8 := by
                     have hne : s_p.owed_len.val ≠ 8 := fun e => hsp_full (UScalar.eq_of_val_eq e)
                     have := inv_p.owed_len_le; omega
-                  obtain ⟨s', es_a, q', arp_post⟩ :=
-                    LinkLayerArp.arp_spec inv_p b f sub hrec_f hrecog hftag hf_arp hlt8
+                  obtain ⟨s', received, _, forgot, q', _, arp_post, _, table, _, _⟩ :=
+                    LinkLayerArp.arp_spec_kept inv_p b f sub hrec_f hrecog hftag hf_arp hlt8
+                  let es_a := received ++ forgot
                   have harp_ok := arp_post.run
                   have hrun_a := arp_post.runs
                   have hbel_a := arp_post.below_out
@@ -694,6 +775,8 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                             · exact hnow1_val ▸ htm_pre e hp
                             · exact hnow1_val ▸ (by simpa [hs_p_now] using htm_a e ha)
                       inv := inv'
+                      arp_record := ⟨fun _ _ entry member _ => table entry member,
+                        fun requests => arp_post.requests_recorded (priorArp.requests requests)⟩
                       now_eq := hs'_now
                       clean := ?_
                       typed := .inl ⟨f, _, _, hrec_f, hf_typed⟩
@@ -720,6 +803,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                         · simp at h1; subst h1; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
                         · exact hnow1_val ▸ htm2 e h2
                     inv := inv'
+                    arp_record := ⟨fun _ _ entry member _ => table2 entry member, requests2⟩
                     now_eq := hs'_now
                     clean := ?_
                     typed := .inl ⟨f, _, _, hrec_f, hf_typed⟩
@@ -751,6 +835,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   down_nil := rfl
                   time_ok := fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl
                   inv := inv1
+                  arp_record := ArriveArpRecord.of_rows inv inv1 rfl (.refl _) (fun _ member => member)
                   now_eq := hnow1_val
                   clean := hclean1
                   below_eq := Or.inl ⟨rfl, rfl⟩ }⟩

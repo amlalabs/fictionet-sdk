@@ -1,5 +1,5 @@
-import TcpLayer.Top.Join.ResolutionHost.Frame
-import TcpLayer.Top.Join.ResolutionHost.ConnWaiter
+import TcpLayer.Top.Join.ResolutionHost.CallRows
+import TcpLayer.Top.Join.ResolutionHost.Consumed
 import TcpLayer.Top.Join.ResolutionHost.SettingWaiter
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.HostSend
@@ -22,7 +22,7 @@ RELEASE is in `HostRelease`.
 
 Each call is walked once, for any relation `R` of the row it reads to the row it writes back
 (`RowsRel.of_host_send` and the like): `R` holds of a row that stays, and `one` answers for the row call at the
-later clock. -/
+later clock. The relation of a RECEIVE may also read the place, and `one` how much was taken. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv
@@ -115,22 +115,24 @@ theorem RowsRel.of_host_send (laws : TcpStorageLaws mem) (all : ∀ row, R row r
     · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
       exact .of_write laws slot rfl (fun _ => all) (all _)
 
-theorem RowsRel.of_host_receive (laws : TcpStorageLaws mem) (all : ∀ row, R row row)
-    {count : Usize}
-    (one : ∀ {old row : conn.Conn Bf Rn} {at_ : U64} {taken : Usize}, old.now.val ≤ at_.val →
+theorem RowsRel.of_host_receive (laws : TcpStorageLaws mem) {R : Usize → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
+    (all : ∀ i row, R i row row) {count : Usize}
+    (one : ∀ {old row : conn.Conn Bf Rn} {at_ : U64} {taken : Usize}, x = .Received taken → old.now.val ≤ at_.val →
       user.Conn.consume mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst { old with now := at_ } taken = ok row → R old row)
-    (clocked : ∀ {old : conn.Conn Bf Rn} {at_ : U64}, old.now.val ≤ at_.val → R old { old with now := at_ })
+        mem.coreconvertAsMutSelf_RunsSliceRunInst { old with now := at_ } taken = ok row →
+        R nm.row old row)
+    (clocked : ∀ {old : conn.Conn Bf Rn} {at_ : U64}, old.now.val ≤ at_.val →
+      R nm.row old { old with now := at_ })
     (run : Tcp.host_receive mem s now nm count = ok (x, s')) :
-    RowsRel mem (fun _ => R) s s' := by
+    RowsRel mem R s s' := by
   rw [TcpEffect.Tcp.host_receive_eq] at run
   obtain ⟨⟨o, back⟩, slot, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   cases o with
   | none =>
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact .of_vacant laws all slot rfl
+    exact .of_rows all (laws.rows.2.2.2 _ _ _ slot)
   | some row =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     split at run
@@ -139,13 +141,13 @@ theorem RowsRel.of_host_receive (laws : TcpStorageLaws mem) (all : ∀ row, R ro
       split at run
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, consumed, run⟩ := Library.bind_ok_inv run
-        obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        exact .of_write laws slot rfl (fun _ => all) (one (later_clock clock) consumed)
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+        exact .of_write laws slot rfl all (one rfl (later_clock clock) consumed)
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        exact .of_write laws slot rfl (fun _ => all) (clocked (later_clock clock))
+        exact .of_write laws slot rfl all (clocked (later_clock clock))
     · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact .of_write laws slot rfl (fun _ => all) (all _)
+      exact .of_write laws slot rfl all (all _ _)
 
 theorem RowsRel.of_host_close (laws : TcpStorageLaws mem) (all : ∀ row, R row row)
     (one : ∀ {old : conn.Conn Bf Rn} {at_ : U64} {answer}, old.now.val ≤ at_.val →
@@ -267,12 +269,16 @@ theorem rowsKept_host_send (laws : TcpStorageLaws mem) {count : Usize} {urgent :
     have kept := TcpEffect.send_written_urgent_keeps_waiter sent
     .of_waiter kept) run
 
-theorem rowsKept_host_receive (laws : TcpStorageLaws mem) {count : Usize}
-    (run : Tcp.host_receive mem s now nm count = ok (x, s')) : RowsKept mem s s' :=
-  .of_host_receive laws .refl (fun _ consumed =>
-    have kept := TcpEffect.consume_keeps_waiter consumed
-    .of_waiter kept)
-    (fun _ => .of_waiter (by keeps_row)) run
+/-- A RECEIVE keeps the rows, and moves the start of the receive ring of its place up by no more than it took. -/
+theorem rowsTaken_host_receive (laws : TcpStorageLaws mem) {count : Usize}
+    (run : Tcp.host_receive mem s now nm count = ok (x, s')) :
+    RowsTaken mem (takenAt (.ReceiveRead nm count) x) s s' :=
+  .of_host_receive laws (fun _ row => ⟨.refl row, Nat.le_add_right _ _⟩)
+    (fun given _ consumed => by
+      obtain ⟨same, moved⟩ := HeldStill.of_consume consumed
+      subst given
+      exact ⟨{ same with }, by simpa [takenAt] using moved⟩)
+    (fun _ => ⟨{ HeldStill.refl _ with }, Nat.le_add_right _ _⟩) run
 
 theorem rowsKept_host_close (laws : TcpStorageLaws mem) (run : Tcp.host_close mem s now nm = ok (x, s')) :
     RowsKept mem s s' :=

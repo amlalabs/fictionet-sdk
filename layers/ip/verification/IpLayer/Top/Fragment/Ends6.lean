@@ -69,7 +69,7 @@ theorem HeldAt.ends (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h s
   have time : qx.aged = now.val := by rw [state]; exact aged
   have moved := routedEv_step (c₀ := c₀) (st := { sty with q := qx }) (router := router) to_ silent ordinary other
     (fun _ => .inl time.symm) (by dsimp only; rw [at_.routes6]; exact selected)
-    (by rw [taken, host_]; exact step qx with_)
+    (by rw [taken, host_]; exact step qx with_) (by cases ev <;> first | rfl | exact ends.elim)
   rw [taken] at moved
   have rule : (routedEv ev now (sty.takenFor6 c₀ now p) router).rule = some (ev, sty.takenFor6 c₀ now p) := by
     rw [← taken]; exact routedEv_rule
@@ -82,7 +82,7 @@ theorem HeldAt.ends (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h s
     exact reason
   · intro ev' address rule' more owed f inside
     cases rule.symm.trans rule'
-    refine ⟨now.val, .inl time.symm, ?_⟩
+    refine ⟨now.val, .inl ⟨time.symm, other⟩, ?_⟩
     rw [host_]
     dsimp only at owed ⊢
     rw [at_.routes4, at_.routes6, state]

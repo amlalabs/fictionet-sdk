@@ -80,6 +80,7 @@ theorem unbounded_receive_redirected (apply : ReceivePolicyApplySix limit)
     discovery.Link.redirected Mem (withLimit limit link) now target destination address =
       ok (withLimit limit out) ∧ out.receive_limit = link.receive_limit := by
   unfold discovery.Link.redirected at run ⊢
+  rw [LinkLayerState.host_does] at run ⊢
   have nd (before : ArrayLink) : (withLimit limit before).nd = before.nd := rfl
   rw [nd]
   iterate 2

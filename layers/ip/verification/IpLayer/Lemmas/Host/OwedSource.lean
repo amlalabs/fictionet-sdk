@@ -110,7 +110,7 @@ theorem encodes6_version {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8}
   · cases meaning
 
 /-- The ICMPv6 error a report makes is an IPv6 packet, whatever addresses the node sends it from. -/
-theorem report6_version {c : Ipv6Config} {n : Ipv6NodeAddresses} {a : Ipv6Arrival} {cause : Icmp6Cause}
+theorem report6_packet {c : Ipv6Config} {n : Ipv6NodeAddresses} {a : Ipv6Arrival} {cause : Icmp6Cause}
     {required : Prop} {burst perSecond now : Nat} {past : List Nat} {report : Option (Bytes × Icmp6Message)}
     {owe : Option StackBoundary.Frame}
     (shape : match report, owe with
@@ -118,7 +118,7 @@ theorem report6_version {c : Ipv6Config} {n : Ipv6NodeAddresses} {a : Ipv6Arriva
       | some (out, _), some f => f.bytes = out ∧ f.tos = trafficClass6 out
       | _, _ => False)
     (sent : Icmp6ReportFor c n a cause required burst perSecond now past report) :
-    ∀ f ∈ owe.toList, byteAt f.bytes 0 / 16 = 6 := by
+    ∀ f ∈ owe.toList, 40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6 := by
   intro f member
   obtain rfl := Option.mem_toList.mp member
   cases report with
@@ -126,7 +126,7 @@ theorem report6_version {c : Ipv6Config} {n : Ipv6NodeAddresses} {a : Ipv6Arriva
   | some r =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, encodes, _⟩, _⟩ := sent
     rw [shape.1]
-    exact encodes6_version encodes
+    exact ⟨Witness.encodes6_len encodes, encodes6_version encodes⟩
 
 /-- An encoded ICMPv6 packet the node may put on the network goes from one of its unicast
 addresses, once it does so when the source is the unspecified address. -/

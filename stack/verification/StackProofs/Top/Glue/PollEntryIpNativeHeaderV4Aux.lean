@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderWrap
-import StackProofs.Top.Glue.PollEntryIpHeader4Ids
+import IpLayer.Lemmas.Send.HeaderSpecV4
+import IpLayer.Lemmas.Id4.SentCounted
 
 /-! Helper lemmas for native `68..65535` IPv4 header admission, IPv4
 identification history, and `IpNativeEvolvedInv`-preserving `Ip.wrap` core. -/
@@ -36,8 +37,6 @@ theorem ipNativeEvolvedInv_wrap4_core
     (hdst0 : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 0)
     (hdst_nlb : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 127)
     (hle_pay : rq.payload.val ≤ c.mtu.val - 20)
-    (ready : IpEffect.Ready4 (ipMem R MB) s.host rq
-      (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
     (now : U64) (out : Slice U8) (hout_val : out.length = 20 + rq.payload.val) :
     let dst32 := core.num.U32.from_be_bytes da
     let eff := if callNow now > s.host.now then callNow now else s.host.now
@@ -54,7 +53,7 @@ theorem ipNativeEvolvedInv_wrap4_core
       Ipv4Encodes dg (wire out'.val) ∧
       dg.header.totalLength.toNat = out'.length ∧
       dg.header.tos.toNat = rq.tos.val ∧
-      Ipv4IdentificationUniqueEach (q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)]) ∧
+      SentCounted4 (EndpointsProofs.foldKey c.ipv4_id_key) (q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)]) ∧
       redirOf host_new = redirOf s.host ∧
       (∀ paths_fin, RoutedPaths c (redirOf host_new) paths_fin → paths_fin.paths = q.paths.paths →
         IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new }
@@ -73,33 +72,26 @@ theorem ipNativeEvolvedInv_wrap4_core
   have hlater : s.host.now.val ≤ eff.val := by omega
   have hsafe : eff.val < U64.max := by
     have := hinv.nowBelowMax; rw [heff_val]; unfold Machines.callTime; omega
-  obtain ⟨identification, after, allocation⟩ := header4_allocation s rq src32 dst32
-    ready hinv.ident4Valid hinv.nowBelowMax eff hsafe hlater
-    (select_df4 (ipMem R MB) { s.host with now := eff } rq entries pmtuView dst32)
-    duration bounded
-    (by
-      rw [bounded, hcfg]
-      have := hinv.timeoutHalf
-      have : 120000 ≤ U64.max / 2 := by simp [U64.max_eq]
-      omega)
-    hinv.ident4Clock
+  obtain ⟨identification, after, allocation⟩ := allocation4 (ipMem R MB) s.host rq src32 dst32 eff
+    ((sendOf rq []).df4 floorHeld) duration bounded
   rw [show s.host.config.reassembly_timeout_ms = c.reassembly_timeout_ms by rw [hcfg]] at allocation
   obtain ⟨out', dg, hwb⟩ := sender4_built_of_write (r4 := r4) (r6 := r6) (clock := s.host.now) hinv.cfgOk rq sa da out 0
     hsrc_eq hdst_eq (by omega) (by omega) httl_nz hsrc_ok hdst0 hdst_nlb floorHeld identification
   obtain ⟨host_new, hwrap, hnow_new, hcfg_n, hv4_n, hv4l_n, hv6_n, hv6l_n,
       hr4_n, hr4l_n, hr6_n, hr6l_n, hg4_n, hg4l_n, hg6_n, hg6l_n, _, _,
       hicmp_n, hpmax_n, hlim_n, hlim4_n, hpm6_n, hpme_n, hhp4_n, hhp6_n, hlm6_n, hpm4_n,
-      hidw_n, hsix_n, hacq_n, hlims_n, hid_sel, hl4_n, hcache_n, hl4r_n, hredir_n⟩ :=
+      hsix_n, hacq_n, hlims_n, hid_sel, hl4_n, hcache_n, hl4r_n, hredir_n⟩ :=
     ipNativeEvolvedInv_wrap4_exact hinv entries pmtuView floorHeld rfl hsrc_eq hdst_eq
       hsrc_ok identification after allocation hwb.write_eq
   have hnow_eff : host_new.now.val = eff.val := by rw [hnow_new, heff_val]
-  obtain ⟨hvalid', hsaved'⟩ := header4_wrapped_history
+  obtain ⟨hkey', hsaved'⟩ := IpLayerId4.wrapped4_history
     (tuple := ⟨src32, dst32, rq.protocol⟩) (df := (sendOf rq []).df4 floorHeld) (id := identification)
-    hinv.ident4Valid hinv.sent4Ids rfl (by omega) (by rw [hnow_eff]; exact hsafe)
-    (Nat.lt_of_lt_of_le (by decide) (Nat.le_max_left _ _)) hwb.atomic hwb.key_eq hwb.identification_eq hid_sel
+    (mdl := (hostOf c e4 e6 g4 g6).mdl) hinv.sent4Ids rfl (by rw [hnow_eff]; exact hlater)
+    (by rw [hnow_eff]; exact hsafe) (hostOf_mdl_pos c e4 e6 g4 g6) hwb.df_eq hwb.atomic hwb.key_eq
+    hwb.identification_eq hid_sel
   refine ⟨host_new, out', dg, hwrap, hwb.length_eq, hwb.drop_eq, hnow_new, hnow_eff,
     hicmp_n, hwb.built, hwb.encodes, by rw [hwb.total_length, hwb.length_eq],
-    hwb.tos_eq, hsaved'.unique, hredir_n, fun paths_fin hpaths_fin hpmtu_paths_eq => ?_⟩
+    hwb.tos_eq, (hsaved'.sentCountedAs (hkey'.trans hinv.ident4Key)), hredir_n, fun paths_fin hpaths_fin hpmtu_paths_eq => ?_⟩
   exact { hinv with
     cfgEq := hcfg_n.trans hcfg
     pmax := {
@@ -139,16 +131,7 @@ theorem ipNativeEvolvedInv_wrap4_core
     limitLeNow := by show host_new.limit.last.val ≤ host_new.now.val; rw [hlim_n, hnow_eff]; exact hinv.limitLeNow.trans hlater
     nowBelowMax := by show host_new.now.val < U64.max; rw [hnow_eff]; exact hsafe
     paths := hpaths_fin
-    ident4Valid := hvalid'
-    ident4Clock := by
-      have htimed := hinv.ident4Clock.advance
-        (by show s.host.now.val ≤ host_new.now.val; rw [hnow_eff]; exact hlater)
-      rcases hid_sel with ⟨_, hsame⟩ | ⟨_, _, _, hissue⟩
-      · rw [hsame]; exact htimed
-      · exact hissue.tableAt htimed
-    ident4Deadline := by
-      show host_new.ident4_wake.val ≤ host_new.now.val + U64.max / 2
-      rw [hidw_n, hnow_eff]; exact hinv.ident4Deadline.trans (Nat.add_le_add_right hlater _)
+    ident4Key := hkey'.trans hinv.ident4Key
     sent4Ids := hsaved'
     routes4Len := by show host_new.routes4_len.val ≤ 8; rw [hr4l_n]; exact hinv.routes4Len
     routes4Take := by show liveRoutes4 { s with host := host_new } = r4; simp only [liveRoutes4, hr4_n, hr4l_n]; exact hinv.routes4Take

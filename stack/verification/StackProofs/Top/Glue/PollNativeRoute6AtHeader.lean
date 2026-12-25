@@ -96,7 +96,7 @@ theorem ipNative_route6_for_at_poll_clock
     · simp only [hEmpty, selectRoute6_nil]
     · have hLive : liveRoutes6 s.ip ≠ [] := by rwa [inv.routes6Take]
       have hNow : s.ip.host.now = callNow s.last_now :=
-        UScalar.eq_of_val_eq ((ready.1 hLive).trans (callNow_val _).symm)
+        UScalar.eq_of_val_eq ((ready.1 (.of_routes6 hLive)).trans (callNow_val _).symm)
       rw [hNow]
   have hFresh : IpSendLast6Fresh r6 s.ip := inv.routes6Take ▸ ready.2
   obtain ⟨addrs, hRead, hBound, hAddrs⟩ := inv.addr6

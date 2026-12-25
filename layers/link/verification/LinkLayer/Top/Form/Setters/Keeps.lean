@@ -91,16 +91,17 @@ private def LinkRequest6Frame (a b : ArrayLink) : Prop :=
   LinkConfigStable a b ∧
   b.addresses = a.addresses ∧ b.addresses_len = a.addresses_len ∧
   b.ipv4_broadcasts = a.ipv4_broadcasts ∧ b.broadcasts_len = a.broadcasts_len ∧
-  b.arp_due = a.arp_due ∧ b.broadcasts_capacity = a.broadcasts_capacity
+  b.arp_due = a.arp_due ∧ b.broadcasts_capacity = a.broadcasts_capacity ∧ b.neighbours = a.neighbours
 
 private theorem LinkRequest6Frame.refl (a : ArrayLink) : LinkRequest6Frame a a :=
-  ⟨.refl a, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨.refl a, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem LinkRequest6Frame.trans {a b c : ArrayLink}
     (h1 : LinkRequest6Frame a b) (h2 : LinkRequest6Frame b c) : LinkRequest6Frame a c :=
   ⟨h1.1.trans h2.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1,
     h2.2.2.2.1.trans h1.2.2.2.1, h2.2.2.2.2.1.trans h1.2.2.2.2.1,
-    h2.2.2.2.2.2.1.trans h1.2.2.2.2.2.1, h2.2.2.2.2.2.2.trans h1.2.2.2.2.2.2⟩
+    h2.2.2.2.2.2.1.trans h1.2.2.2.2.2.1,
+    h2.2.2.2.2.2.2.1.trans h1.2.2.2.2.2.2.1, h2.2.2.2.2.2.2.2.trans h1.2.2.2.2.2.2.2⟩
 
 private theorem drop_owed_na_keeps {s s' : ArrayLink} {addr : U128}
     (run : discovery.Link.drop_owed_na Mem s addr = ok s') :
@@ -136,7 +137,7 @@ private theorem drop_owed_na_keeps {s s' : ArrayLink} {addr : U128}
           hk .addresses (by decide), hk .addressesLen (by decide),
           hk .ipv4Broadcasts (by decide), hk .broadcastsLen (by decide),
           hk .arpDue (by decide),
-          hk .broadcastsCapacity (by decide)⟩
+          hk .broadcastsCapacity (by decide), hk .neighbours (by decide)⟩
       exact hstep.trans (ih cur1 k t h)
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -170,7 +171,7 @@ private theorem schedule_keeps_req6 {s s' : ArrayLink} {t : U64}
     hk .lastDeferral (by decide), hk .priorDeferral (by decide)⟩,
     hk .addresses (by decide), hk .addressesLen (by decide),
     hk .ipv4Broadcasts (by decide), hk .broadcastsLen (by decide), hk .arpDue (by decide),
-          hk .broadcastsCapacity (by decide)⟩
+          hk .broadcastsCapacity (by decide), hk .neighbours (by decide)⟩
 
 private theorem new_own_keeps {s s' : ArrayLink} {now : U64} {addr : U128}
     {anycast : Bool} {own : nd.Own}
@@ -263,21 +264,28 @@ private theorem request6_frame {s s' : ArrayLink} {now : U64}
                 hk .addresses (by decide), hk .addressesLen (by decide),
                 hk .ipv4Broadcasts (by decide), hk .broadcastsLen (by decide),
                 hk .arpDue (by decide),
-          hk .broadcastsCapacity (by decide)⟩
+          hk .broadcastsCapacity (by decide), hk .neighbours (by decide)⟩
             exact h4.trans h5
 
 theorem request6_keeps {s s' : ArrayLink} {now : U64}
     {rq : fictionet_interface_packets.AddressRequest}
     (run : discovery.Link.request Mem s now rq = ok s') :
     LinkRequest6Keeps s s' := by
-  obtain ⟨stable, addresses, used, broadcasts, length, due, _⟩ := request6_frame run
+  obtain ⟨stable, addresses, used, broadcasts, length, due, _, _⟩ := request6_frame run
   exact ⟨stable, addresses, used, broadcasts, length, due⟩
 
 theorem request6_keeps_broadcasts_capacity {s s' : ArrayLink} {now : U64}
     {rq : fictionet_interface_packets.AddressRequest}
     (run : discovery.Link.request Mem s now rq = ok s') :
     s'.broadcasts_capacity = s.broadcasts_capacity := by
-  obtain ⟨_, _, _, _, _, _, capacity⟩ := request6_frame run
+  obtain ⟨_, _, _, _, _, _, capacity, _⟩ := request6_frame run
   exact capacity
+
+/-- An IPv6 request keeps the actual IPv4 neighbour rows. -/
+theorem request6_keeps_arp_rows {s s' : ArrayLink} {now : U64}
+    {rq : fictionet_interface_packets.AddressRequest}
+    (run : discovery.Link.request Mem s now rq = ok s') : s'.neighbours = s.neighbours := by
+  obtain ⟨_, _, _, _, _, _, _, rows⟩ := request6_frame run
+  exact rows
 
 end LinkLayerForm

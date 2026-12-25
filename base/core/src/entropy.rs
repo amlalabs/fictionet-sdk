@@ -299,6 +299,21 @@ source!(
 );
 
 source!(
+    /// The secret key of IPv4's Identifications (Linux `ip_id_key`): which
+    /// counter a datagram draws from and where a counter starts. Read by
+    /// the IP layer alone.
+    Ipv4IdKey
+);
+
+impl Ipv4IdKey {
+    /// The key, for the Identification hash.
+    #[must_use]
+    pub const fn into_key(self) -> [u8; 32] {
+        self.seed
+    }
+}
+
+source!(
     /// The source of UDP's ephemeral ports (RFC 6056 section 3.3.1).
     UdpPortSource
 );

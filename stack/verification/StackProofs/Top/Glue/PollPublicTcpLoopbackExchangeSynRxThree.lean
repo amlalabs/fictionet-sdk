@@ -16,9 +16,9 @@ private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
 theorem loopback_three_tcp_closed_fields
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (f : BareIpLoopbackTcpThreeFixture sources ports stamp id tcpKey udpKey) :
+    (f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids stamp id tcpKey udpKey) :
     f.tcp1.owed = loopbackTcpOwed ∧
     f.closedRow.incarnation.send_cold.urgent_active = false ∧
     f.closedRow.incarnation.retrans.negative_advice_owed = false ∧
@@ -103,9 +103,9 @@ theorem loopback_three_tcp_closed_fields
     rw [hIncEq]
 
 theorem loopback_three_find_for_syn
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort)
     (synTx : BareIpLoopbackNativeSynTxOutcome opened.ssConnect.tcp.host opened.listenRow
@@ -177,9 +177,9 @@ theorem loopback_three_find_for_syn
 /-- Native receive of the exact first poll's TCP payload at row 0, preserving
 the client row and the original closed spare. -/
 theorem bare_ip_loopback_three_tcp_syn_rx_with_mask_and_reports
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     (p1 : BareIpLoopbackThreePoll1Outcome opened) (portsDistinct : serverPort ≠ clientPort)
     (bytes : Slice U8) (length : bytes.length = 32)
@@ -212,9 +212,9 @@ theorem bare_ip_loopback_three_tcp_syn_rx_with_mask_and_reports
   exact ⟨server, iss, next, edge, hi, hn, he, take, ready, early, keep, storage, hot f.closedMask, reports⟩
 
 theorem bare_ip_loopback_three_tcp_syn_rx_with_mask
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     (p1 : BareIpLoopbackThreePoll1Outcome opened) (portsDistinct : serverPort ≠ clientPort)
     (bytes : Slice U8) (length : bytes.length = 32)
@@ -238,9 +238,9 @@ theorem bare_ip_loopback_three_tcp_syn_rx_with_mask
   exact ⟨row, iss, next, edge, hIss, hNext, hEdge, take, ready, early, keep, storage, hot⟩
 
 theorem bare_ip_loopback_three_tcp_syn_rx
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     (p1 : BareIpLoopbackThreePoll1Outcome opened) (portsDistinct : serverPort ≠ clientPort)
     (bytes : Slice U8) (length : bytes.length = 32)
@@ -267,9 +267,9 @@ theorem bare_ip_loopback_three_tcp_syn_rx
 consumes that exact frame, advances only the listening server, and preserves
 both existing socket entries and the closed spare. -/
 theorem bare_ip_loopback_three_tcp_syn_ingress_with_mask_and_reports
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     (p1 : BareIpLoopbackThreePoll1Outcome opened) (portsDistinct : serverPort ≠ clientPort) :
     ∃ (server : LoopbackTcpRow) (cliIss cliNext cliEdge : U64),
@@ -323,9 +323,9 @@ theorem bare_ip_loopback_three_tcp_syn_ingress_with_mask_and_reports
   exact take
 
 theorem bare_ip_loopback_three_tcp_syn_ingress_with_mask
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     (p1 : BareIpLoopbackThreePoll1Outcome opened) (portsDistinct : serverPort ≠ clientPort) :
     ∃ (server : LoopbackTcpRow) (cliIss cliNext cliEdge : U64),
@@ -348,9 +348,9 @@ theorem bare_ip_loopback_three_tcp_syn_ingress_with_mask
   exact ⟨row, iss, next, edge, take, hIss, hNext, hEdge, ready, early, keep, storage, hot⟩
 
 theorem bare_ip_loopback_three_tcp_syn_ingress
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     (p1 : BareIpLoopbackThreePoll1Outcome opened) (portsDistinct : serverPort ≠ clientPort) :
     ∃ (server : LoopbackTcpRow) (cliIss cliNext cliEdge : U64),

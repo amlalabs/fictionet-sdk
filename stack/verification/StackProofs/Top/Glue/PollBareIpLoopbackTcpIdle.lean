@@ -1,8 +1,6 @@
 import StackProofs.Effect.TcpQuietWake
 import StackProofs.Top.Glue.PollStandardOwnedSocketConstructor
-import TcpLayer.Effect.Tcp.Earliest
-import TcpLayer.Effect.Tcp.LayerWake
-import TcpLayer.Top.CallForm.OwedEncodes
+import TcpLayer.Top.CallForm.PrepareClosed
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec
@@ -28,13 +26,8 @@ private theorem idle_closed_rows {tcp : AppVecTcpHost} (idle : OwnedTcpIdle tcp)
 /-- A closed owned TCP row with no queued work has the native distant wake time. -/
 theorem OwnedTcpIdle.wake {tcp : AppVecTcpHost} (idle : OwnedTcpIdle tcp) :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake vecTcpMemory tcp =
-      ok seq.FAR := by
-  have closed := idle_closed_rows idle
-  simp only [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq, idle.owed, idle.deferred,
-    lift, Std.bind_ok, lt_irrefl, decide_false, Bool.false_and, bne_self_eq_false,
-    Bool.false_eq_true, ↓reduceIte, closed.1]
-  simpa only [TcpLayerHostWalks.walk, idle.owed, idle.deferred] using
-    TcpLayerTop.earliest_loop_closed vecTcpStorageLaws.rows tcp 1#usize closed 1 0#usize (by decide)
+      ok seq.FAR :=
+  TcpLayerTop.wake_closed_idle vecTcpStorageLaws.rows tcp 1#usize (idle_closed_rows idle) idle.owed idle.deferred
 
 /-- After processing pending input, an idle TCP turn installs the native wake
 time on the owned socket facade. -/

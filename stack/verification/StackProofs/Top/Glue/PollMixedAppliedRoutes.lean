@@ -31,7 +31,7 @@ inductive AppliedRoutesStep : State → iface.Addressing → State → iface.Add
       AppliedRoutesStep before applied after applied
   | pollUnchanged {before after : State} {applied : iface.Addressing}
       (unchanged : before.ifaceState.changed = false)
-      (runs : SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host)
+      (runs : SameSettled before.ifaceState.stack.ip after.ifaceState.stack.ip)
       (sameContext : after.ifaceState.cx = before.ifaceState.cx)
       (afterUnchanged : after.ifaceState.changed = false) :
       AppliedRoutesStep before applied after applied
@@ -72,7 +72,7 @@ theorem AppliedRoutesStep.keeps_routes_from
     exact .of_context commit.installedRoutes
   | pollRefused commit => exact h.of_same commit.routesUnchanged
   | socket same _ _ =>
-    exact h.of_same (by rw [same]; exact SameInstalledRoutes.refl _)
+    exact h.of_same (by rw [same]; exact SameSettled.refl _)
 
 theorem applied_routes_step_of_deferred_observation
     {before after : State} {applied : iface.Addressing} {act : PublicDeferredRouteAction}

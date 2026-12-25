@@ -34,38 +34,17 @@ def NativeWrap4Selected (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
     hd.requested.next_hop = .V4 (core.num.U32.to_be_bytes hop)
 
 private theorem header4_now_readback
-    {s : StackDriven.IpState R MB} {rq : IpSend U32 Unit} {src dst : U32}
+    {s : StackDriven.IpState R MB} {rq : IpSend U32 Unit} {dst : U32}
     {address : Option addresses.Address} {hd : layer.Header (Frame U32)}
-    (header : Host.header4 (ipMem R MB) s.host rq src dst address = ok (.Now hd)) :
-    IpEffect.Ready4 (ipMem R MB) s.host rq src dst ∧
-      (∃ most, Host.payload_max4 (ipMem R MB) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
+    (header : Host.header4 (ipMem R MB) s.host rq dst address = ok (.Now hd)) :
+    (∃ most, Host.payload_max4 (ipMem R MB) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
       address = some hd.requested.next_hop := by
-  refine ⟨IpEffect.header4_ready (ipMem R MB) header, ?_⟩
-  unfold fictionet_layer_ip.Host.header4 at header
-  obtain ⟨most, limit, tail⟩ := CodecMeaning.bind_eq_ok header
-  obtain ⟨answer, answered, tail⟩ := CodecMeaning.bind_eq_ok tail
-  cases answer with
-  | Now sent =>
-    have same : sent = hd := by
-      simp only [bind_ok, ↓reduceIte] at tail
-      obtain ⟨df, _, tail⟩ := CodecMeaning.bind_eq_ok tail
-      cases df with
-      | Set =>
-        simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at tail
-        cases Library.ok_inj tail; rfl
-      | Clear =>
-        simp only [bind_ok, ↓reduceIte] at tail
-        obtain ⟨wake, _, tail⟩ := CodecMeaning.bind_eq_ok tail
-        cases wake <;> simp at tail
-        exact tail
-    subst same
-    cases (IpEffect.header_to_effect rq v4.HEADER most address (.Now sent)).mp answered with
-    | now within _ _ => exact ⟨⟨most, limit, by scalar_tac⟩, rfl⟩
-  | Later => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq, reduceCtorEq] at tail
-  | Never _ => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq, reduceCtorEq] at tail
+  obtain ⟨most, limit, answered⟩ := IpEffect.header4_run (ipMem R MB) header
+  cases (IpEffect.header_to_effect rq v4.HEADER most address (.Now hd)).mp answered with
+  | now within _ _ => exact ⟨⟨most, limit, by scalar_tac⟩, rfl⟩
 
 /-- Everything `Ip.wrap` needs from the actual IPv4 header answer: legal arguments, a
-payload within the path limit, an identification ready to take, and the
+payload within the path limit, and the
 selected route row with the answered next hop. -/
 theorem ipNativeRouted_header4_now
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -80,7 +59,6 @@ theorem ipNativeRouted_header4_now
     (rq.hop_limit.getD c.hop_limit).val ≠ 0 ∧
     (SendSource4 c e4 r4 s.host.now rq src dst) ∧
     dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧
-    IpEffect.Ready4 (ipMem R MB) s.host rq src dst ∧
     (∃ most, Host.payload_max4 (ipMem R MB) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
     ∃ selected, NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected := by
   intro src dst
@@ -99,13 +77,12 @@ theorem ipNativeRouted_header4_now
         takenSender4 c e4 r4 s.host.now src = true)
       (run : IpEffect.Route4 (ipMem R MB) s.host rq s24 src dst (.Now hd)) :
       dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧
-      IpEffect.Ready4 (ipMem R MB) s.host rq src dst ∧
       (∃ most, Host.payload_max4 (ipMem R MB) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
       ∃ selected, NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected := by
     cases run with
     | routed first notZero notLoopback found made headerRun =>
       cases Library.ok_inj (first.symm.trans hd24)
-      obtain ⟨ready, most, address⟩ := header4_now_readback headerRun
+      obtain ⟨most, address⟩ := header4_now_readback headerRun
       rw [address] at made
       cases made with
       | @some hop _ address =>
@@ -113,7 +90,7 @@ theorem ipNativeRouted_header4_now
           Library.ok_inj (address.symm.trans (addrOf_v4 hop).1)
         obtain ⟨selected, ordered, native⟩ := ipNativeRouted_hop4_selected inv hs24v sourceOk found
         exact ⟨fun h => notZero (UScalar.eq_of_val_eq (by rw [hd24v, h]; rfl)),
-          fun h => notLoopback (UScalar.eq_of_val_eq (by rw [hd24v, h]; rfl)), ready, most,
+          fun h => notLoopback (UScalar.eq_of_val_eq (by rw [hd24v, h]; rfl)), most,
           selected, sa, da, hop, source, destination, ordered, native, nextHop⟩
   have run := (IpEffect.header_for_effect (ipMem R MB) s.host rq (.Now hd)).mp header
   cases run with
@@ -151,16 +128,6 @@ theorem ipNativeRouted_header4_now
       routed (fun _ => .inr is) route⟩
   | v6 dest _ _ | v6Refused dest _ => rw [destination] at dest; cases dest
 
-/-- The IPv4 wrap writes neither field of the native IPv6 hop cache. -/
-theorem ip_wrap4_keeps_last6
-    {s s' : StackDriven.IpState R MB} {now : U64} {rq : IpSend U32 Unit}
-    {sa : Array U8 4#usize} {out out' : Slice U8} (source : rq.source = .V4 sa)
-    (h : (ipLayer R MB).wrap s now rq out = ok (s', out')) :
-    s'.host.last6 = s.host.last6 ∧ s'.host.last6_until = s.host.last6_until := by
-  obtain ⟨_, _, _, _, _, _, _, last6, rfl⟩ := IpEffect.wrap_writes h
-  exact last6 sa source
-
 #print axioms ipNativeRouted_header4_now
-#print axioms ip_wrap4_keeps_last6
 
 end StackGlue.Poll

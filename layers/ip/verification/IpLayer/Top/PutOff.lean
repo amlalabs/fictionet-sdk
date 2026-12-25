@@ -1,5 +1,6 @@
 import IpLayer.Effect.New
 import IpLayer.Lemmas.DeferralKept
+import IpLayer.Lemmas.Expire
 import IpLayer.Top.Join.Retries
 import IpLayer.Top.Rfc.NoticeAddress
 
@@ -33,21 +34,30 @@ def PutOff (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (t : U64) (hop : List UInt8
 def PutOffUnnamed (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
   ip.retry = none ∧ ip.deferred_at ≠ core.num.U64.MAX
 
+/-- IP waits with nothing: the layer below has not put off any message of IP. -/
+def NoWait (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
+  ip.retry = none ∧ ip.deferred_at = core.num.U64.MAX
+
+/-- IP waiting with nothing has no message put off, named or unnamed. -/
+theorem NoWait.not_put_off (waits : NoWait ip) : ¬ PutOff ip t hop ∧ ¬ PutOffUnnamed ip := by
+  simp [PutOff, PutOffUnnamed, waits.1, waits.2]
+
 /-- IP owes a message and its wake is later than `t`: it waits at `t` with the first one it owes. -/
 theorem wake_put_off {f : StackBoundary.Frame} {more : List StackBoundary.Frame} {wake : U64}
     (owes : IpLayerQueue.Owes mem ip.host.icmp (f :: more))
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem ip = ok wake)
     (later : t < wake) : PutOff ip t f.nextHop ∨ PutOffUnnamed ip := by
+  obtain ⟨timers, run, upTo, -⟩ := IpEffect.ip_wake_timers run
   obtain ⟨_, read, -, first⟩ := IpLayerQueue.front_spec mem ip.host.icmp _ owes
   obtain ⟨unit, rfl, -, -, named, -⟩ := first f more rfl
   have some_ : ip.host.icmp.len ≠ 0#usize := by
     intro none_
     have size := owes.frames_len
     simp [none_] at size
-  have never (zero : (ok 0#u64 : Result U64) = ok wake) : False := by
+  have never (zero : (ok 0#u64 : Result U64) = ok timers) : False := by
     cases Library.ok_inj zero
     scalar_tac
-  rw [IpEffect.ip_wake_exact, IpEffect.ipWake, ite_eq_right some_] at run
+  rw [IpEffect.ipWake, ite_eq_right some_] at run
   cases waits : ip.retry with
   | none =>
     refine .inr ⟨waits, fun cleared => never ?_⟩
@@ -59,7 +69,7 @@ theorem wake_put_off {f : StackBoundary.Frame} {more : List StackBoundary.Frame}
     · next same =>
       refine .inl ⟨to_, retry, waits, same, ?_⟩
       rintro a rfl
-      have value := IpEffect.wake_at_value mem ip _ _ run
+      have value := IpEffect.wake_at_value ip _ _ run
       simp only [IpEffect.wakeRetryAt] at value
       scalar_tac
     · exact (never run).elim
@@ -115,19 +125,35 @@ theorem deferred_for_put_off (laws : MemLaws mem) {unit offered retry}
   cases Library.ok_inj (read.symm.trans first)
   simp [PutOffUnnamed, PutOff, and_assoc]
 
+private theorem keep_no_wait (kept : DeferralKept ip ip') (waits : NoWait ip) : NoWait ip' := by
+  rcases kept with ⟨deferred', retry'⟩ | ⟨deferred', retry'⟩
+  · exact ⟨retry'.trans waits.1, deferred'.trans waits.2⟩
+  · exact ⟨retry', deferred'⟩
+
+/-- After `unblocked` IP waits with nothing. -/
+theorem unblocked_no_wait
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked mem ip = ok ip') :
+    NoWait ip' := by
+  rw [IpEffect.ip_unblocked_effect] at run
+  cases Library.ok_inj run
+  exact ⟨rfl, rfl⟩
+
 /-- After `unblocked` IP waits with nothing. -/
 theorem unblocked_not_put_off
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked mem ip = ok ip') :
-    ¬ PutOff ip' t hop ∧ ¬ PutOffUnnamed ip' := by
-  rw [IpEffect.ip_unblocked_effect] at run
-  cases Library.ok_inj run
-  simp [PutOff, PutOffUnnamed]
+    ¬ PutOff ip' t hop ∧ ¬ PutOffUnnamed ip' :=
+  (unblocked_no_wait run).not_put_off
+
+/-- A new IP waits with nothing. -/
+theorem new_no_wait {config limits arenas} (run : Ip.new mem config limits arenas = ok (some ip)) :
+    NoWait ip := by
+  cases IpEffect.ip_new_to_run mem config limits arenas _ run with
+  | created _ _ _ _ _ _ _ _ deferred retry => exact ⟨retry, deferred⟩
 
 /-- A new IP waits with nothing. -/
 theorem new_not_put_off {config limits arenas} (run : Ip.new mem config limits arenas = ok (some ip)) :
-    ¬ PutOff ip t hop ∧ ¬ PutOffUnnamed ip := by
-  cases IpEffect.ip_new_to_run mem config limits arenas _ run with
-  | created _ _ _ _ _ _ _ _ deferred retry => simp [PutOff, PutOffUnnamed, deferred, retry]
+    ¬ PutOff ip t hop ∧ ¬ PutOffUnnamed ip :=
+  (new_no_wait run).not_put_off
 
 private theorem timed_put_off (kept : DeferralKept ip ip')
     (timed : ∀ hop, ip'.retry ≠ some (hop, .OnLowerProgress)) (put : PutOff ip' t hop) :
@@ -157,5 +183,99 @@ theorem notice_put_off (laws : MemLaws mem) {below : fictionet_interface_packets
   cases below with
   | Packet packet => exact absurd rfl (notice packet)
   | _ => exact timed
+
+/-! ### Calls that keep `NoWait` -/
+
+theorem arrive_no_wait (laws : MemLaws mem) {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
+    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      mem).arrive ip now below = ok (a, ip')) (waits : NoWait ip) : NoWait ip' :=
+  keep_no_wait (arrive_deferral laws run) waits
+
+theorem lower_progress_no_wait
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem ip = ok ip')
+    (waits : NoWait ip) : NoWait ip' :=
+  keep_no_wait (ip_lower_progress_moves (now := 0#u64) (learns := False) run).deferral waits
+
+theorem set_acquiring4_no_wait {acquiring : Bool}
+    (run : Ip.set_acquiring4 mem ip acquiring = ok ip') (waits : NoWait ip) : NoWait ip' :=
+  keep_no_wait (set_acquiring4_deferral run) waits
+
+theorem emit_no_wait {out out' : Slice U8}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out'))
+    (waits : NoWait ip) : NoWait ip' :=
+  keep_no_wait (emit_deferral run) waits
+
+theorem unsent_no_wait {why : fictionet_interface_datagrams.SendRefusal}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem ip now why = ok ip')
+    (waits : NoWait ip) : NoWait ip' :=
+  keep_no_wait (unsent_deferral run) waits
+
+theorem want_no_wait {request : fictionet_interface_datagrams.IpSend U32 Unit}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem ip now request = ok ip')
+    (waits : NoWait ip) : NoWait ip' :=
+  keep_no_wait (want_deferral run) waits
+
+theorem wrap_no_wait {request : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now request out = ok (ip', out'))
+    (waits : NoWait ip) : NoWait ip' :=
+  keep_no_wait (wrap_deferral run) waits
+
+theorem prepare_no_wait (laws : MemLaws mem) {next}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (next, ip'))
+    (waits : NoWait ip) : NoWait ip' :=
+  keep_no_wait (prepare_deferral laws run).1 waits
+
+theorem expire_no_wait (laws : MemLaws mem) (run : Ip.expire mem ip now = ok ip') (waits : NoWait ip) :
+    NoWait ip' :=
+  keep_no_wait (ip_expire_moves laws run).deferral waits
+
+theorem path_too_big_no_wait {told : fictionet_interface_datagrams.TooBig}
+    (run : Ip.path_too_big mem ip now told = ok ip') (waits : NoWait ip) : NoWait ip' :=
+  keep_no_wait (path_too_big_deferral run) waits
+
+theorem refused_no_wait {why}
+    (run : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+      mem ip now why = ok ip') (waits : NoWait ip) : NoWait ip' :=
+  keep_no_wait (refused_deferral run) waits
+
+theorem release_no_wait {refused : Option (Option Refused)}
+    (run : Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem ip now refused = ok ip')
+    (waits : NoWait ip) : NoWait ip' :=
+  keep_no_wait (release_deferral run) waits
+
+theorem take_failed_v6_no_wait {failure}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6 mem ip = ok (failure, ip'))
+    (waits : NoWait ip) : NoWait ip' :=
+  keep_no_wait (take_failed_v6_deferral run) waits
+
+theorem configured_no_wait (run : Ip.configured mem ip = ok ip') (waits : NoWait ip) : NoWait ip' :=
+  keep_no_wait (configured_deferral run) waits
+
+theorem set_gateway4_no_wait {gateway4 : U32} {learned : Option Redirect4}
+    (run : Ip.set_gateway4 mem ip now gateway4 learned = ok ip') (waits : NoWait ip) : NoWait ip' :=
+  keep_no_wait (set_gateway4_deferral run) waits
+
+theorem configure6_no_wait {addresses : Slice Cidr6} {gateway6 : U128}
+    (run : Ip.configure6 mem ip now addresses gateway6 = ok ip') (waits : NoWait ip) : NoWait ip' :=
+  keep_no_wait (configure6_deferral run) waits
+
+#print axioms NoWait.not_put_off
+#print axioms unblocked_no_wait
+#print axioms new_no_wait
+#print axioms arrive_no_wait
+#print axioms lower_progress_no_wait
+#print axioms set_acquiring4_no_wait
+#print axioms emit_no_wait
+#print axioms unsent_no_wait
+#print axioms want_no_wait
+#print axioms wrap_no_wait
+#print axioms prepare_no_wait
+#print axioms path_too_big_no_wait
+#print axioms refused_no_wait
+#print axioms release_no_wait
+#print axioms take_failed_v6_no_wait
+#print axioms configured_no_wait
+#print axioms set_gateway4_no_wait
+#print axioms configure6_no_wait
 
 end IpLayerTop

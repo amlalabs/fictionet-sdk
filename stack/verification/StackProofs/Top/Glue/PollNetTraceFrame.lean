@@ -65,13 +65,14 @@ theorem PublicReached.sameStack (reached : PublicReached p before model) {next :
     (mtu : next.cx.device_ip_mtu = before.ifaceState.cx.device_ip_mtu) (held : AppliedHeld next model.applied) :
     PublicReached p (before.withIface next) model where
   lower := by
-    obtain ⟨lower, ready, sources, anyIpCopied, sizesCopied, medium, marked, deviceMtu, maxTime, timeRead, installed, owed, called, -⟩ := reached.lower
+    obtain ⟨lower, ready, sources, anyIpCopied, sizesCopied, medium, marked, deviceMtu, maxTime, timeRead, installed, owed, called, -, arp⟩ := reached.lower
     constructor
     case held => exact held
+    case arp => intro eth tick latest; rw [stack]; exact arp eth tick latest
     case called => exact StackStep.keeps_linkCalled (.untouched (by rw [stack])) called
     all_goals first
       | simpa only [stack, now, mtu]
-      | exact installed.of_same (by rw [stack]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
+      | exact installed.of_same (by rw [stack]; exact .refl _)
   tcp := reached.tcp
   udp := ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
   crossed := reached.crossed
@@ -88,7 +89,8 @@ theorem PublicReached.receiveLimit (reached : PublicReached p before model) {lim
   exact reached.of_same_link rfl rfl rfl
     { reached.lower with
       ready := { reached.lower.ready with }, sources := { reached.lower.sources with }, called
-      held := reached.lower.held.of_same }
+      held := reached.lower.held.of_same
+      arp := fun eth time latest => (reached.lower.arp eth time latest).of_rows rfl rfl }
     reached.tcp { reached.udp with } reached.crossed reached.synced
 
 end StackGlue.Poll

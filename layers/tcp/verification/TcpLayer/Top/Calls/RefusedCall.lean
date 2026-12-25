@@ -30,7 +30,7 @@ theorem TcpRel.of_refused (rel : TcpRel mem laws config key cookieKey deviceMtu 
         (h ++ [.above (.call (.inl q)), .up (.answer (.inl (.Refused err, out)))]) ∧
       r.At (r.clock log now) es ∧ OnTime r log es (r.clock log now) (r.clock log now) := by
   have rows : (stepped s now).rows = s.rows := by rw [stepped_eq]
-  refine OpenResolutionRelWithSettle.of_in_place now rel (.of_rows rows) fun lasting base names => ?_
+  refine OpenResolutionRelWithSettle.of_in_place now rel ((RowsKept.of_rows rows).taken (taken := 0)) fun lasting base names => ?_
   obtain ⟨cs, reads, inv, notBefore, due, records⟩ := base.witness_records
   obtain ⟨after, timed, onTime, reads1, inv1, notBefore1, due1⟩ :=
     tcpTopRel_snoc_hostRefused_with (s' := stepped s now) base.toRel reads inv notBefore due now
@@ -43,7 +43,7 @@ theorem TcpRel.of_refused (rel : TcpRel mem laws config key cookieKey deviceMtu 
   exact ⟨_, .of_step after ⟨cs, reads1, inv1, notBefore1, due1, fun old =>
       recordsInv_of_rows old (by rw [rows]) fun i => by rw [rows]⟩ records, timed, onTime,
     names.of_call lasting base.toRel after
-      (.kept (.of_rows rows) (fun _ _ is => nomatch is) fun _ _ is => nomatch is)
+      (.of_rowsKept (.of_rows rows) (fun _ _ is => nomatch is) fun _ _ is => nomatch is)
       (fun nm count is => (unread nm count is).elim) (names.opened.of_hostless rfl)⟩
 
 end TcpTop

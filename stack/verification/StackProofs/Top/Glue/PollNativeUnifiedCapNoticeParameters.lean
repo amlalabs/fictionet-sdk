@@ -54,9 +54,9 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
       show (if p_.router = 0#u128 then none else some (natBytes 16 p_.router.val)) = routerOf host.six.router
       rw [same]; rfl
     have step : IpNativeRoutedStep c₀ st (.evolved (.normal (.linkMtu seen))) { st with q := q' } :=
-      ⟨⟨⟨id, q', Or.inl ⟨seenRouter, by
+      ⟨⟨⟨id, q', .quietHost (Or.inl ⟨seenRouter, by
         dsimp only [q']
-        rw [show (st.hosts c₀).now st.q = hostOf c e4 e6 st.groups4 st.groups6 from atSt.hostConfig_eq, hostOf_mtu6]⟩, rfl⟩, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+        rw [show (st.hosts c₀).now st.q = hostOf c e4 e6 st.groups4 st.groups6 from atSt.hostConfig_eq, hostOf_mtu6]⟩), rfl⟩, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
     have runs := atSt.runs.snoc step
     exact atSt.notice_arrives_quiet (ev := .evolved (.normal (.linkMtu seen))) htail (ipEvQuiet_of_normal _) rfl
       (arrive_parameters now p_ params router lower)
@@ -72,7 +72,9 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
           rfl rfl .nil .nil
         control := atSt.control.step step
         left := atSt.left.append (by simp)
-        errors := atSt.errors_after (ip_arrive_keeps_six_fit (arrive_parameters now p_ params router lower)).limit4_eq
+        noRedirect := atSt.noRedirect_after (by rw [hhost]; exact hredir1.trans)
+        hops := atSt.hops_step step
+        errors := atSt.errors_after (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws (arrive_parameters now p_ params router lower))).limit4_eq
         now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
         aged := by rw [hnow']; exact atSt.aged }
   · let six1 : Configured6 := { host.six with router := p_.router }

@@ -44,14 +44,14 @@ private theorem same_clock {before after : p.Iface} {m next : PublicModel p} (re
   rw [now] at read
   exact Library.ok_inj (read.symm.trans reached.timeRead)
 
-private theorem no_steps {steps : List (IpStepMade p.R p.MB p.UdpTurn)} (none_ : steps = []) (tick : Nat) :
+private theorem no_steps {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (none_ : steps = []) (tick : Nat) :
     ∀ one ∈ ipCallsOf steps, one.now.val = tick := by
   subst none_
   intro _ here
   simp [ipCallsOf] at here
 
 /-- A public call that is one call of IP gives it the stack's clock. -/
-private theorem own_step {steps : List (IpStepMade p.R p.MB p.UdpTurn)} {op : IpOp} {before after : Stack p.R p.MB}
+private theorem own_step {steps : List (IpStepMade p.R p.MB p.TransportTurn)} {op : IpOp} {before after : Stack p.R p.MB}
     (made : steps = [⟨.own, [stackCall op before after]⟩]) : ∀ one ∈ ipCallsOf steps, one.now.val = before.last_now.val := by
   subst made
   intro one here
@@ -105,14 +105,16 @@ theorem call_clock {before after : p.State} (call : PublicCall p before after) {
     exact ⟨fun steps made => no_steps made _, congrArg (·.last_now.val) (set_routes_frame ran).1⟩
   | setIpAddrs cidrs answer next ran =>
     have clock : next.stack.last_now = before.ifaceState.stack.last_now := by
-      rcases set_ip_addrs_made ran with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, _, configured, rfl⟩
+      rcases set_ip_addrs_made ran with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, _, ⟨_, rfl, rfl⟩ | ⟨_, configured⟩, rfl⟩
+      · rfl
       · rfl
       · have fields := (native_interface_configure_of_run configured).reached_fields ready
           ⟨reached.lower.maxTime, reached.lower.timeRead, ready.linkDue⟩ reached.lower.installed
         rw [← fields.clock]
         split <;> rfl
     refine ⟨fun steps made => ?_, congrArg (·.val) clock⟩
-    rcases made with ⟨_, none_⟩ | ⟨_, _, _, _, _, _, _, _, _, _, own⟩
+    rcases made with ⟨_, none_⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, none_⟩ | ⟨_, own⟩⟩
+    · exact no_steps none_ _
     · exact no_steps none_ _
     · exact own_step own
   | setAnyIp | setReassemblyTimeout | joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 | learnNeighbour4 =>

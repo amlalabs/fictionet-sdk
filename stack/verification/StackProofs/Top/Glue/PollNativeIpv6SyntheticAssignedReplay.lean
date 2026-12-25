@@ -214,9 +214,9 @@ returns the identical state. The five Assigned inputs below are synthetic
 direct calls to IP. After them, IP records five assigned entries and holds the
 first four, which refutes the uncapped IPv6 address relation. -/
 theorem native_high_mtu_configure_then_synthetic_five_assigned
-    (sources : fictionet_layer_link.Sources) (now : U64) :
+    (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : U64) :
     ∃ (cold configured : Stack 7172#usize 6000#usize) (after : StackDriven.IpState 7172#usize 6000#usize),
-      Stack.new 7172#usize 6000#usize .Ip (Array.repeat 6#usize 0#u8) 1500#usize sources now =
+      Stack.new 7172#usize 6000#usize .Ip (Array.repeat 6#usize 0#u8) 1500#usize sources ipv4Ids now =
         ok (some cold) ∧
       NativeIpv6OnlyConfigure cold configured fiveStaticIpv6Table 5#usize ∧
       nativeLinkOwnAddresses configured.link = [2#u128, 3#u128, 4#u128, 5#u128] ∧
@@ -232,8 +232,8 @@ theorem native_high_mtu_configure_then_synthetic_five_assigned
       liveAddrs6 after = syntheticFiveIpv6Entries.take 4 ∧
       ¬ ∃ q, SixRel after.host.six (liveAddrs6 after) after.host.config.gateway6 q := by
   obtain ⟨cold, configured, started, configuredNative, owned, ownedAssigned, fifth⟩ :=
-    native_1500_configure_five_static_ipv6 sources now
-  have fresh := native_contrast_fresh_stack sources now 1500#usize (by decide) started
+    native_1500_configure_five_static_ipv6 sources ipv4Ids now
+  have fresh := native_contrast_fresh_stack sources ipv4Ids now 1500#usize (by decide) started
   have sameTable : fiveStaticIpv6Table = syntheticFiveIpv6Table := rfl
   have config : NativeIpv6OnlyConfigure cold configured syntheticFiveIpv6Table 5#usize := by
     rw [← sameTable]

@@ -48,7 +48,7 @@ theorem SameHolder.of_walk (marked : Bool) (row : conn.Conn Bf Rn) :
     SameHolder row (TcpLayerTopTimersDeferred.walkRow marked row) := by
   obtain ⟨_, _, shaped⟩ := TcpLayerTopTimersDeferred.walkRow_eq marked row
   rw [shaped]
-  exact ⟨⟨rfl, rfl, id, id, fun _ => id, id⟩, .inr rfl⟩
+  exact .of_waiter (by keeps_row)
 
 theorem RowsKept.of_unblocked (laws : TcpStorageLaws mem) {count : Usize}
     (held : RowsKept mem origin before)
@@ -131,7 +131,7 @@ theorem RowsRel.of_pull (laws : TcpStorageLaws mem) {now : U64} {up}
 theorem RowsKept.of_pull (laws : TcpStorageLaws mem) {now : U64} {up} (held : RowsKept mem origin before)
     (run : (tcpTakes mem).pull before now = ok (up, after)) : RowsKept mem origin after :=
   held.trans ((RowsRel.of_pull laws run).mono fun _ _ _ ⟨_, same⟩ => by
-    subst same; exact ⟨⟨rfl, rfl, id, id, fun _ => id, id⟩, .inr rfl⟩)
+    subst same; exact .of_waiter (by keeps_row))
 
 #print axioms RowsKept.of_pull
 #print axioms RowsKept.of_unblocked

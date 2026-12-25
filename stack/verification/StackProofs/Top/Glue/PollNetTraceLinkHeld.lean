@@ -1,3 +1,5 @@
+import LinkLayer.Top.Form.PacketsUp
+import StackProofs.Top.Glue.PollLinkSettingsStamped
 import LinkLayer.Top.StateReads
 import LinkLayer.Top.Form.DeviceMtu
 import StackProofs.Top.Glue.PollNetTraceReached
@@ -28,6 +30,66 @@ theorem PublicBase.link_log_at {p : PublicProfile} (base : PublicBase p)
       base.linkRel.symm).Stage _ _ _ _ at stage
     rw [LinkStagedClockLaws.cast_stage] at stage
     exact (configuredLinkStage_behind stage already).2
+
+/-- The exact stage target is the clock at which its Ethernet history reads. -/
+theorem PublicBase.ethernet_stage_latest {p : PublicProfile} (base : PublicBase p)
+    {link : StackDriven.LinkState} {target : U64} {log : List LinkConfigEv} {events : List PollLinkEv}
+    (eth : base.medium = .Ethernet) (stage : base.linkClock.Stage link target log events) :
+    (linkConfigRfc base.linkCfg).latest log = target.val := by
+  have at_ := base.link_log_at stage
+  rw [eth] at at_
+  exact configuredLinkRel_latest at_
+
+/-- The staged Ethernet view moves only the clock. -/
+theorem PublicBase.ethernet_atTarget {p : PublicProfile} (base : PublicBase p)
+    (ethernet : base.medium = .Ethernet) (link : StackDriven.LinkState) (target : U64) :
+    base.linkClock.atTarget link target = { link with now := target } := by
+  have project {rel rel' : StackDriven.LinkState → List LinkConfigEv → List PollLinkEv → Prop}
+      (same : rel = rel') (laws : LinkStagedClockLaws p.R p.MB rel) :
+      (same ▸ laws : LinkStagedClockLaws p.R p.MB rel').atTarget = laws.atTarget := by
+    cases same
+    rfl
+  unfold PublicBase.linkClock
+  rw [project]
+  rw [ethernet]
+  simp only [configuredLinkStagedClockLaws]
+  split <;> erw [show (LinkStagedClockLaws.cast _ _).atTarget = _ from project _ _] <;> rfl
+
+/-- Convert the Ethernet record at a returned Link relation into the public invariant. -/
+theorem PublicArpRecorded.of_aligned {p : PublicProfile} {s : p.Iface} {m : PublicModel p}
+    (rel : m.base.link.Rel₁ (unlimitedStack s.stack).link m.linkLog m.linkEvents)
+    (record : m.base.medium = .Ethernet →
+      LinkArpRecord m.base.linkCfg (unlimitedStack s.stack).link m.linkLog) :
+    PublicArpRecorded p s m := by
+  intro eth now time
+  rw [m.base.linkRel, eth] at rel
+  have current := configuredLinkRel_latest rel
+  have exactTime := UScalar.eq_of_val_eq (time.symm.trans current)
+  cases exactTime
+  exact record eth
+
+/-- Read the record at the very clock of the returned Ethernet relation. -/
+theorem PublicArpRecorded.at_link {p : PublicProfile} {s : p.Iface} {m : PublicModel p}
+    (record : PublicArpRecorded p s m) {link : StackDriven.LinkState}
+    (ethernet : m.base.medium = .Ethernet)
+    (same : link = { (unlimitedStack s.stack).link with now := link.now })
+    (held : m.base.link.Rel₁ link m.linkLog m.linkEvents) :
+    LinkArpRecord m.base.linkCfg link m.linkLog := by
+  have shape := m.base.linkRel
+  rw [ethernet] at shape
+  exact same.symm ▸ record ethernet _ (configuredLinkRel_latest (shape ▸ held))
+
+/-- A call that keeps the rows and their recorded log keeps the public ARP
+record. The native Link clock may lag because the record is read at its own clock. -/
+theorem PublicArpRecorded.frame {p : PublicProfile} {before after : p.Iface} {m next : PublicModel p}
+    (record : PublicArpRecorded p before m)
+    (base : next.base = m.base) (log : next.linkLog = m.linkLog)
+    (rows : after.stack.link.neighbours = before.stack.link.neighbours) :
+    PublicArpRecorded p after next := by
+  intro eth clock last
+  rw [base] at eth last ⊢
+  rw [log] at last ⊢
+  exact (record eth clock last).of_rows rows rfl
 
 /-- The MTU Link holds for the device is the one the interface was made with. -/
 theorem PublicBase.link_mtu {p : PublicProfile} (base : PublicBase p) {link : StackDriven.LinkState}

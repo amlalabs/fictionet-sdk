@@ -130,7 +130,10 @@ theorem guarded_to_open_addressed_config_api
             refine ⟨.inl (.inl (.inl (.inr (.udp uReq)))), x, ?_, ret⟩
             change (if allowTcp then True else True); cases allowTcp <;> trivial
       | inr rReq => exact ⟨.inl (.inl (.inr rReq)), x, adm, ret⟩
-    | inr cReq => exact ⟨.inl (.inr cReq), x, adm, ret⟩
+    | inr cReq =>
+      cases cReq with
+      | turn turn => exact ⟨.inl (.inr (.turn turn)), x, adm, ret⟩
+      | expire tick => exact ⟨.inl (.inr (.expire tick)), x, adm, ret⟩
   | inr iReq =>
     cases iReq with
     | tcp tick => exact ⟨.inr (.tcp tick), x, adm, ret⟩

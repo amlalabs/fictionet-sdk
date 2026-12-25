@@ -22,8 +22,8 @@ variable {p : PublicProfile}
 private theorem start_clock {fresh : p.State} (start : PublicNetStart p fresh) {m : PublicModel p}
     (reached : PublicReached p fresh m) :
     fresh.ifaceState.stack.last_now.val = clockAfter start.now ([] : Past p) := by
-  have facts := iface_new_initial_facts p.driver start.address start.linkSources start.ports start.device fresh.dev
-    start.now start.fresh start.ifaceNew
+  have facts := iface_new_initial_facts p.driver start.address start.linkSources start.ports start.ipv4Ids
+    start.device fresh.dev start.now start.fresh start.ifaceNew
   have now : fresh.ifaceState.now = start.now := (congrArg (·.now) start.iface).trans facts.nowEq
   obtain ⟨ms, read, value, _⟩ := micros_to_ms_spec start.now.micros
   have time := reached.lower.timeRead
@@ -89,7 +89,7 @@ theorem IpClockAt.between {stack : IpCaller} {begun : time.Instant} {past : Past
 
 /-- The same of the stack that ships, at any state a program can reach. -/
 theorem shipped_between {before after : p.State} (call : PublicCall p before after) {m : PublicModel p}
-    (reached : PublicReached p before m) {steps : List (IpStepMade p.R p.MB p.UdpTurn)} (listed : call.IpSteps steps) :
+    (reached : PublicReached p before m) {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (listed : call.IpSteps steps) :
     ∀ one ∈ ipCallsOf steps, before.ifaceState.stack.last_now.val ≤ one.now.val ∧
       one.now.val = after.ifaceState.stack.last_now.val := by
   obtain ⟨_, _, _, reached'⟩ := public_call_steps call reached

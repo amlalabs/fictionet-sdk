@@ -76,9 +76,9 @@ theorem ipNativeEvolvedInv_header_v6_both
         never := fun f hf _ => by
           injection hf with hf; subst hf
           exact ⟨.send6Refused (RfcFormIpReading.ipRequestOf rq) .arguments,
-            ⟨fun pay hpay => ⟨hv6_send pay, (fun h => by cases h),
+            .quiet ⟨fun pay hpay => ⟨hv6_send pay, (fun h => by cases h),
                 Or.inr ⟨rfl, Or.inl ⟨rfl, hbad pay hpay⟩⟩,
-                (fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩)), (fun _ _ _ hf => by cases hf)⟩, rfl⟩,
+                (fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩)), (fun _ _ _ hf => by cases hf)⟩, rfl⟩ rfl,
             by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩ }⟩
   cases hsrc_eq : rq.source with
   | V4 sa =>
@@ -271,9 +271,9 @@ theorem ipNativeEvolvedInv_header_v6_both
                         rw [hkey, Whole.firstHop_cfg6] at hfh
                         exact hfh6 ⟨nh, hfh⟩
                       exact ⟨.send6Refused (RfcFormIpReading.ipRequestOf rq) .noRoute,
-                        ⟨fun pay _ => ⟨hv6_send pay, (fun h => by cases h),
+                        .quiet ⟨fun pay _ => ⟨hv6_send pay, (fun h => by cases h),
                             Or.inr ⟨rfl, Or.inr (Or.inl ⟨rfl, hno pay⟩)⟩,
-                            (fun _ _ => Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))), (fun _ _ _ hf => by cases hf)⟩, rfl⟩,
+                            (fun _ _ => Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))), (fun _ _ _ hf => by cases hf)⟩, rfl⟩ rfl,
                         by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩ }⟩
               | some nh =>
                 have hr6_le : r6cap.val ≤ most6.val := payloadWithinLinkCap hmost6_val hr6capv
@@ -336,11 +336,11 @@ theorem ipNativeEvolvedInv_header_v6_both
                             rw [show wire (buf.val.drop 40) = [] by rw [wire_drop]; exact mkBuf_drop 40 [] hbuf_max] at hbuilt_buf
                             exact ⟨_, hbuilt_buf⟩
                         exact ⟨.send6Refused (RfcFormIpReading.ipRequestOf rq) .tooLarge,
-                          ⟨fun pay hpay => ⟨hv6_send pay, (fun h => by cases h),
+                          .quiet ⟨fun pay hpay => ⟨hv6_send pay, (fun h => by cases h),
                               Or.inr ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, hbuilt_disj pay hpay,
                                 ⟨natBytes 16 nh.val, hfh_key pay⟩⟩))⟩,
                               (fun _ _ => Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩)))),
-                              (fun _ _ _ hf => by cases hf)⟩, rfl⟩,
+                              (fun _ _ _ hf => by cases hf)⟩, rfl⟩ rfl,
                           by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩ }⟩
                 · have hbig' : ¬ rq.payload > most6 := fun h => hbig (Nat.lt_of_le_of_lt hr6_le h)
                   have found : Host.hop6_for (ipMem R MB) s.host rq dst128 =
@@ -475,12 +475,12 @@ theorem ipNativeEvolvedInv_header_v6_both
                               pmtu := hinv_new.pmtu.withPaths hcache'.2.2.1 }
                           exact ⟨{ s with host := host_new }, out',
                             .send6 t (sendOf rq (wire (out.val.drop 40))) [fr] .sent, q',
-                            hwrap, hwb.length_eq, hwb.drop_eq, hstep, by simp [Whole.Ev.Reconfig],
+                            hwrap, hwb.length_eq, hwb.drop_eq, .quiet hstep rfl, by simp [Whole.Ev.Reconfig],
                             rfl, rfl, rfl, rfl, rfl, hnow_new.trans hclock.symm, rfl, rfl, hinv'⟩
                         · intro t why
                           refine ⟨.send6Unsent t (RfcFormIpReading.ipRequestOf rq)
                               (sendRefusalOf why) (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val,
-                            ⟨fun pay hpay => ?_, rfl⟩, by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
+                            .quiet ⟨fun pay hpay => ?_, rfl⟩ rfl, by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
                           have hpay : pay.length = rq.payload.val := hpay
                           dsimp only; rw [RfcFormIpReading.ipRequestOf_send]
                           have hbuf_max : 40 + pay.length ≤ Usize.max := by

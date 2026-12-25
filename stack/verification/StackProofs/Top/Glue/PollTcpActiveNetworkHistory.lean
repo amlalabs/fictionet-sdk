@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetworkExpires
 import StackProofs.Top.Glue.PollTcpActiveNetworkLeaves
 import StackProofs.Top.Glue.PollTcpEgressConcreteCache
 import StackProofs.Top.Glue.PollTcpFallbackPrep
@@ -738,6 +739,7 @@ theorem egress_history_of_addressed_config_with_tcp_network
       LayerStatesLive bundle s)
     (hooks : TcpActiveNetworkHooks driver now tcp udp isIp bundle stackReady)
     (keepStackReady : TcpStepKeepsStackReady isIp driver tcp udp now stackReady)
+    (stackExpires : StackReadyExpires stackReady)
     (exactLowerQuiet : ExactLowerQuiet (D := D) tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
       (UdpNetworkLiveEgressPoint (D := D) tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)))
     (lower : ∀ (point : Point) (answer : iface.Went) (stack : Stack R MB) (dev : D),
@@ -756,7 +758,8 @@ theorem egress_history_of_addressed_config_with_tcp_network
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle
       (openPollAddressedConfigApi tcp udp deviceMtu) initial
       (UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ stackReady)) :=
-  egress_history_of_addressed_config_with_network hooks.rowsLaw udpRows lower
+  egress_history_of_addressed_config_with_network hooks.rowsLaw udpRows
+    (networkExpires_of_ready bundle.expires₂ stackExpires) lower
     (fun {_} => TcpActiveReplayAtCursor.activeOutcome
       (tcpActiveReplayAtCursor_of_addressed_config_with_network extract hooks keepStackReady exactLowerQuiet))
     udpReplay

@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private def built : Config := initStackIpConfig 1500#usize false
+private def built : Config := initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)
 private def host : IpEvolvedState := {
   anyIp := false, groups4 := [], groups6 := [], timeout4 := 30000#u64, gateway4 := 0#u32
   addrs4 := [⟨0xc0000202#u32, 24#u8⟩], routes4 := [], routes6 := [], places6 := 0, q := initialWholeState 4 4 }
@@ -44,7 +44,7 @@ theorem refused4_group_holds : Explained built [] host (silence .multicast) ∧
     ⟨by decide +kernel, fun _ => .inr (.inr (.inl rfl)), .nil, fun _ none_ => by cases none_⟩
   have made := refused4_explained (why := .noPort) answer
   rw [nothing_taken] at made
-  exact made
+  exact ⟨made.1, made.2.1, made.2.2.1⟩
 
 /-- About a datagram in a frame to the host itself it is refused. -/
 theorem refused4_refuses_silence : ¬ Explained built [] host (silence .unicast) := by

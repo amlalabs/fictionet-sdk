@@ -38,7 +38,7 @@ theorem AdmittedEmptyRoutesCapOutcome.mapObservation
 poll of the cold builder, with observations on its original socket set. -/
 theorem public_full_range_empty_routes_cap_cold_first_poll
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ : fictionet_layer_tcp.Tcp TM B G C O}
@@ -53,7 +53,7 @@ theorem public_full_range_empty_routes_cap_cold_first_poll
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
-    (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
+    (cold : BuilderColdStart driver tcp udp address linkSources ports ipv4Ids dev dev' now
       id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps s ss)
     (first : iface.InterfaceOf.poll driver tcp udp s timestamp dev' ss = ok (answer, out.toTuple)) :
@@ -79,7 +79,7 @@ theorem public_full_range_empty_routes_cap_cold_first_poll
 and a genuine closing poll use the same capacity-aware layer relation. -/
 theorem public_full_range_empty_routes_cap_cold_then_poll
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ : fictionet_layer_tcp.Tcp TM B G C O}
@@ -95,7 +95,7 @@ theorem public_full_range_empty_routes_cap_cold_then_poll
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
-    (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
+    (cold : BuilderColdStart driver tcp udp address linkSources ports ipv4Ids dev dev' now
       id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps s ss)
     (first : iface.InterfaceOf.poll driver tcp udp s firstTime dev' ss = ok (firstAnswer, firstOut.toTuple))

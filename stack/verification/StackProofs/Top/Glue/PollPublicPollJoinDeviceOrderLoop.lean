@@ -134,7 +134,7 @@ theorem until_blocked_recorded {start out : State} {before changed resume : Bool
     rw [EgressEnd.settle_dev settled]
     exact again.imp fun _ b again => ⟨_, _, again, EgressEnd.settle_recorded settled b, resumes⟩
   cases run with
-  | full lower => exact (lower_drain_recorded lower).imp fun a _ again => .full (start := start.recorded a) again
+  | full lower ended => exact (lower_drain_recorded lower).imp fun a _ again => .full (start := start.recorded a) again ended
   | ready lower turns =>
     exact (lower_drain_recorded lower).then (egress_rounds_recorded turns) fun a _ _ again rest =>
       .ready (start := start.recorded a) again rest

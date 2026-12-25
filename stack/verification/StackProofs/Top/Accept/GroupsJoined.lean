@@ -208,14 +208,13 @@ theorem GroupsSound.step {before after : p.State} {m : PublicModel p} {call : Pu
     (held : GroupsHeld before.ifaceState.stack.ip groups) (sound : GroupsSound before.ifaceState.stack.ip groups) :
     GroupsSound after.ifaceState.stack.ip (groupsAfter groups (shownBy call)) := by
   by_cases other : ∀ change answer, shownBy call ≠ .group change answer
-  · obtain ⟨groups4, len4, groups6, len6⟩ := PublicCall.keeps_group_tables call reached other
+  · obtain ⟨live4, live6, -, -⟩ := PublicCall.keeps_groups call reached other
     have stays : groupsAfter groups (shownBy call) = groups := by
       unfold groupsAfter
       split <;> first | rfl | exact absurd ‹_› (other _ _)
     rw [stays]
     obtain ⟨once, reportable4, reportable6⟩ := sound
-    exact ⟨once, by simp only [liveGroups4, groups4, len4]; exact reportable4,
-      by simp only [liveGroups6, groups6, len6]; exact reportable6⟩
+    exact ⟨once, live4 ▸ reportable4, live6 ▸ reportable6⟩
   · cases call <;> simp only [shownBy, ne_eq, ProgramCall.group.injEq, reduceCtorEq, not_false_eq_true,
       implies_true, not_true_eq_false] at other
     case joinGroup4 group answer next ran => exact sound.group reached held (call := .join4 group) ran

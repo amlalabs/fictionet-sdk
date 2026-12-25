@@ -34,6 +34,10 @@ structure EgressNativeLinkDeviceTurnLaws
     EgressLinkDeviceReached driver now
       (fun state history => live state history ∧ (continues = true → ready state.ifaceState.stack history))
       start {start with ifaceState := {start.ifaceState with stack}, dev} history
+  /-- The reassemblies past their deadline end when the device refuses a frame of the drain. -/
+  expire : ∀ {start : State} {ip : StackEffect.StackIp R MB} {history : List PollLinkEv},
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) start.ifaceState.stack.ip start.ifaceState.stack.last_now = ok ip →
+    live start history → live (start.withIp ip) history
   turn : ∀ {start : State} {ifaceOut : iface.InterfaceOf R MB} {devOut : D}
       {setOut : Sockets} {tcpDue udpMay changed marked : Bool} {went : iface.Went}
       {history : List PollLinkEv},
@@ -202,7 +206,9 @@ private theorem fresh_until_blocked
   refine run.keeps (fun run => ?_) fun called reached => reached.then fun _ live =>
     .withoutFrames rfl (laws.textWaits called live)
   cases run with
-  | full drain => exact reached_mono (laws.drain drain initial) And.left
+  | full drain ended =>
+    exact reached_then (laws.drain drain initial) fun _ reached =>
+      EgressLinkDeviceReached.withoutFrames rfl (laws.expire ended reached.1)
   | ready drain turns =>
     exact reached_then (laws.drain drain initial) fun _ reached => fresh_until_turns laws turns ⟨reached.1, reached.2 rfl⟩
 

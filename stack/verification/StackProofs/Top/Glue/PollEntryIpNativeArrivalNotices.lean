@@ -239,7 +239,7 @@ theorem ipNativeEvolvedRel_notice_parameters
         dsimp only [q']
         rw [show (st.hosts c₀).now st.q = hostOf c e4 e6 st.groups4 st.groups6 from atSt.hostConfig_eq, hostOf_mtu6]⟩
     have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
-        (l ++ [.normal (.linkMtu seen)]) { st with q := q' } := .snoc atSt.runs ⟨⟨id, q', hStepH, rfl⟩, rfl⟩
+        (l ++ [.normal (.linkMtu seen)]) { st with q := q' } := .snoc atSt.runs ⟨⟨id, q', .quietHost hStepH, rfl⟩, rfl⟩
     have hRunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.linkMtu seen)]) { st with q := q' } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
     have hKept' : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
@@ -285,7 +285,7 @@ theorem ipNativeEvolvedRel_notice_parameters
     refine ipNativeEvolvedAt_reconfig6_arrives atSt { s with host := host } q' hinv1 hnow1 rfl rfl
       { host.six with router := p_.router } rfl rfl hfit1
       { st.q.six with router := seen.router } hinv1.six.configured hinv1.six.gateway rfl (.linkMtu seen)
-      rfl (host_link_parameters_keeps_six_fit hlp_run).2.1
+      rfl (SameFitted.of (IpLayerTop.link_parameters_reads StackDriven.ipMem_laws hlp_run)).settled.limits
       (Or.inl ⟨seen, rfl, by dsimp only [q']; rw [atSt.hostConfig_eq, hostOf_mtu6]⟩)
       (by simp [ipEvolvedBelow, tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, seen])
       s2 post (fun _ _ _ => router_differs hinv1.six.router hsame) (fun s3 hl => ?_)
@@ -316,7 +316,7 @@ private theorem ipNativeEvolvedAt_address_unchanged
   let rep := RfcFormIpReading.ipAddressReportOf r_
   have hStepH : Whole.HostStep (st.hosts c₀) ipChoices st.q (.linkAddress rep) st.q := Or.inl ⟨hConf, rfl⟩
   have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
-      (l ++ [.normal (.linkAddress rep)]) st := .snoc atSt.runs ⟨⟨id, st.q, hStepH, rfl⟩, rfl⟩
+      (l ++ [.normal (.linkAddress rep)]) st := .snoc atSt.runs ⟨⟨id, st.q, .quietHost hStepH, rfl⟩, rfl⟩
   have hRunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.linkAddress rep)]) st :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
   have hKept' : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading

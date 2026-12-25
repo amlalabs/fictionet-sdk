@@ -119,14 +119,7 @@ theorem ip_prepare_when_stack_skips (s : Stack R MB)
       let h ← fictionet_layer_ip.Host.path_mtu_clock (ipMem R MB) s.ip.host s.last_now
       ok (none, { s.ip with host := h })) := by
   unfold tx.Stack.needs_ip_drain at ipIdle
-  have hIdentDue := StackEffect.Tx.identification_retry_due_eq s
-  dsimp only [StackEffect.stackMem] at hIdentDue
-  rw [hIdentDue, Std.bind_ok] at ipIdle
-  have hIdentFalse : ¬ (s.ip.host.ident4_wake.val ≠ 0 ∧
-      IpEffect.identificationWake s.ip.host.ident4_wake ≤ s.last_now.val) := by
-    intro h
-    simp [h] at ipIdle
-  simp only [decide_eq_false hIdentFalse, Bool.false_eq_true, ↓reduceIte, lift,
+  simp only [lift,
     fictionet_layer_ip.reasm.Reassembly.wake, Std.bind_ok, Result.ok.injEq,
     Bool.or_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not] at ipIdle
   obtain ⟨⟨hQueued, hReasm⟩, hWant⟩ := ipIdle
@@ -170,21 +163,6 @@ theorem ip_prepare_when_stack_skips (s : Stack R MB)
         have hNotLe : ¬ (s.ip.host.want_wake ≤ s.ip.host.now) := by
           change ¬ (s.ip.host.want_wake.val ≤ s.ip.host.now.val); omega
         rw [ite_eq_right hNotLe]
-  have hIdentBranch : s.ip.host.ident4_wake = 0#u64 ∨
-      (¬ (s.ip.host.ident4_wake ≤ Machines.callNow s.last_now) ∧
-       ¬ (s.ip.host.ident4_wake ≤ s.ip.host.now)) := by
-    by_cases h0 : s.ip.host.ident4_wake = 0#u64
-    · exact Or.inl h0
-    · right
-      have hNz : s.ip.host.ident4_wake.val ≠ 0 := fun h => h0 (UScalar.eq_of_val_eq h)
-      have hWakeGt : s.last_now.val < IpEffect.identificationWake s.ip.host.ident4_wake := by
-        by_contra hLe
-        exact hIdentFalse ⟨hNz, Nat.le_of_not_lt hLe⟩
-      unfold IpEffect.identificationWake at hWakeGt
-      simp only [hNz, ↓reduceIte] at hWakeGt
-      constructor
-      · change ¬ (s.ip.host.ident4_wake.val ≤ (Machines.callNow s.last_now).val); omega
-      · change ¬ (s.ip.host.ident4_wake.val ≤ s.ip.host.now.val); omega
   obtain ⟨h1, hClkRun, hClkNow, hClkIcmp⟩ :
       ∃ h1, fictionet_layer_ip.Host.path_mtu_clock (ipMem R MB) s.ip.host s.last_now = ok h1 ∧
         h1.now.val ≤ s.last_now.val ∧ h1.icmp.len = 0#usize := by
@@ -228,29 +206,10 @@ theorem ip_prepare_when_stack_skips (s : Stack R MB)
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
   rw [Machines.call_time_eq, Std.bind_ok, hWantResult, Std.bind_ok]
   simp only [lift, hRoutesZero, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
-  rcases hIdentBranch with h0 | ⟨hNot1, hNot2⟩
-  · have hNotNe : ¬ ((s.ip.host.ident4_wake != 0#u64) = true) := by simp [h0]
-    rw [ite_eq_right hNotNe]
-    simp only [Std.bind_ok, uncurry_apply_pair]
-    change (fictionet_layer_ip.Host.path_mtu_clock (ipMem R MB) s.ip.host (Machines.callNow s.last_now) >>= _) = _
-    rw [path_mtu_clock_callNow, hClkRun, bind_tc_eq, Std.bind_ok]
-    simp only [hClkIcmp, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
-    rw [hReasmSkip, Std.bind_ok, hNoMsg, Std.bind_ok]
-  · by_cases h0 : s.ip.host.ident4_wake = 0#u64
-    · have hNotNe : ¬ ((s.ip.host.ident4_wake != 0#u64) = true) := by simp [h0]
-      rw [ite_eq_right hNotNe]
-      simp only [Std.bind_ok, uncurry_apply_pair]
-      change (fictionet_layer_ip.Host.path_mtu_clock (ipMem R MB) s.ip.host (Machines.callNow s.last_now) >>= _) = _
-      rw [path_mtu_clock_callNow, hClkRun, bind_tc_eq, Std.bind_ok]
-      simp only [hClkIcmp, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
-      rw [hReasmSkip, Std.bind_ok, hNoMsg, Std.bind_ok]
-    · have hNe : (s.ip.host.ident4_wake != 0#u64) = true := by simp [h0]
-      rw [ite_eq_left hNe, ite_eq_right hNot1, ite_eq_right hNot2]
-      simp only [Std.bind_ok, uncurry_apply_pair]
-      change (fictionet_layer_ip.Host.path_mtu_clock (ipMem R MB) s.ip.host (Machines.callNow s.last_now) >>= _) = _
-      rw [path_mtu_clock_callNow, hClkRun, bind_tc_eq, Std.bind_ok]
-      simp only [hClkIcmp, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
-      rw [hReasmSkip, Std.bind_ok, hNoMsg, Std.bind_ok]
+  change (fictionet_layer_ip.Host.path_mtu_clock (ipMem R MB) s.ip.host (Machines.callNow s.last_now) >>= _) = _
+  rw [path_mtu_clock_callNow, hClkRun, bind_tc_eq, Std.bind_ok]
+  simp only [hClkIcmp, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+  rw [hReasmSkip, Std.bind_ok, hNoMsg, Std.bind_ok]
 
 private theorem link_due_eq_min {s : Stack R MB}
     (cache : s.link_due.val = min s.link.due.val s.link.arp_due.val) :
@@ -282,11 +241,8 @@ private theorem needs_link_drain_of_offer {s : Stack R MB}
 private theorem needs_ip_drain_total (s : Stack R MB) :
     ∃ b, tx.Stack.needs_ip_drain s = ok b := by
   rw [StackEffect.Tx.needs_ip_drain_eq]
-  obtain ⟨ident, hIdent, -⟩ :=
-    IpEffect.identification_wake_effect (StackEffect.stackMem R MB) s.ip.host
-  dsimp only [StackEffect.stackMem] at hIdent
   unfold fictionet_layer_ip.reasm.Reassembly.wake
-  simp only [Std.bind_ok, hIdent]
+  simp only [Std.bind_ok]
   exact ⟨_, rfl⟩
 
 private theorem needs_ip_drain_of_offer {s : Stack R MB}

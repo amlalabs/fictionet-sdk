@@ -354,11 +354,44 @@ fn a_poll_that_hands_a_send_error_to_its_socket_says_a_socket_changed() {
     panic!("control: the refusal reached the socket");
 }
 
-/// UDP takes a queued datagram back when the host gave up its source
-/// address. No error is kept for the socket; its queue is empty and no
-/// frame carried the datagram. The poll says a socket changed.
+/// UDP refuses in a poll the datagram that waits to go from 0.0.0.0 when the
+/// socket's permission for it has ended. The datagram is in the queue until
+/// that poll, no frame carries it, and the poll says a socket changed.
 #[test]
 fn a_poll_that_refuses_a_queued_datagram_says_a_socket_changed() {
+    let mut port = Port::new();
+    let hardware = HardwareAddress::Ethernet(EthernetAddress(MAC));
+    let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
+        .limits(Limits::new().udp(1, ENTRIES, 4096))
+        .acquiring()
+        .build(&mut port, Instant::ZERO)
+        .unwrap();
+    net.poll(t(0), &mut port);
+    port.sent.clear();
+    let socket = net.bind_udp(68).unwrap();
+    let socket = net.start_bootstrap(socket).unwrap();
+    net.send_broadcast(&socket, 67, b"DISCOVER").unwrap();
+    let socket = net.end_bootstrap(socket).unwrap();
+    let before = net.udp(&socket).status().unwrap().send_queue;
+    let answer = net.poll(t(10), &mut port);
+    let after = net.udp(&socket).status().unwrap().send_queue;
+    assert_eq!(
+        (before, after, port.sent.len()),
+        (OCTETS, 0, 0),
+        "control: refused in the poll, and no frame went"
+    );
+    assert_eq!(
+        answer,
+        PollResult::SocketStateChanged,
+        "UDP refused a datagram and the poll answered None"
+    );
+}
+
+/// UDP refuses a queued datagram when the host gives up its source address,
+/// in the call that gives it up. No frame carries the datagram, and the next
+/// poll says a socket changed.
+#[test]
+fn a_poll_after_set_ip_addrs_refused_a_queued_datagram_says_a_socket_changed() {
     let mut port = Port::new();
     let mut net = host(&mut port, MAC, Limits::new().udp(1, ENTRIES, 4096));
     net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
@@ -368,19 +401,19 @@ fn a_poll_that_refuses_a_queued_datagram_says_a_socket_changed() {
         Some(IpAddress::v4(10, 0, 0, 1)),
     );
     net.udp_mut(&socket).send_to(b"FROM-ONE", from_one).unwrap();
+    let before = net.udp(&socket).status().unwrap().send_queue;
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 7), 24).unwrap()])
         .unwrap();
-    let before = net.udp(&socket).status().unwrap().send_queue;
-    let answer = net.poll(t(10), &mut port);
     let after = net.udp(&socket).status().unwrap().send_queue;
+    let answer = net.poll(t(10), &mut port);
     assert_eq!(
         (before, after, port.sent.len()),
         (OCTETS, 0, 0),
-        "control: refused in the poll"
+        "control: refused in set_ip_addrs, and no frame went"
     );
     assert_eq!(
         answer,
         PollResult::SocketStateChanged,
-        "UDP refused a datagram in a poll that answered None"
+        "set_ip_addrs refused a datagram and the next poll answered None"
     );
 }

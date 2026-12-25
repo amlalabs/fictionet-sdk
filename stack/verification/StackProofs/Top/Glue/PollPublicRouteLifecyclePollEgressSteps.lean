@@ -13,7 +13,7 @@ import StackProofs.Effect.Tx.SendUdpEth
 
 /-! # Installed static-route preservation across egress steps
 
-Lifts `SameInstalledRoutes` (`routes4`, `routes4_len`, `routes6`, `routes6_len`,
+Lifts `SameSettled` (`routes4`, `routes4_len`, `routes6`, `routes6_len`,
 `route_limits`) unconditionally across `lower_step`, `LowerDrain`, `tcp_step`,
 and `udp_step`. -/
 
@@ -54,11 +54,11 @@ private theorem prepare_link_keeps_ip {s mid : Stack R MB} {o : Option tx.LinkPl
 
 private theorem prepare_ip_keeps_installed_routes {s mid : Stack R MB} {o : Option tx.IpStep}
     (h : tx.Stack.prepare_ip s = ok (o, mid)) :
-    SameInstalledRoutes s.ip.host mid.ip.host := by
+    SameSettled s.ip mid.ip := by
   unfold tx.Stack.prepare_ip at h
   obtain ⟨⟨oi, ip1⟩, hprep, h⟩ := Library.bind_ok_inv h
   simp only [Std.uncurry_apply_pair] at h
-  have h1 := ip_prepare_keeps_installed_routes hprep
+  have h1 := (SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws hprep)).settled
   cases oi with
   | none => cases (Library.ok_pair_inj h).2; exact h1
   | some _ =>
@@ -66,7 +66,7 @@ private theorem prepare_ip_keeps_installed_routes {s mid : Stack R MB} {o : Opti
     simp only [Std.uncurry_apply_pair] at h
     obtain ⟨⟨_, ip2, _⟩, hbranch, h⟩ := Library.bind_ok_inv h
     simp only [Std.uncurry_apply_pair] at h
-    have h2 : SameInstalledRoutes s.ip.host ip2.host := by
+    have h2 : SameSettled s.ip ip2 := by
       cases sending with
       | Now _ =>
         dsimp only at hbranch; pop hbranch; pop hbranch
@@ -81,7 +81,7 @@ private theorem prepare_ip_keeps_installed_routes {s mid : Stack R MB} {o : Opti
         obtain ⟨_, huns, hbranch⟩ := Library.bind_ok_inv hbranch
         simp only [ok.injEq, Prod.mk.injEq] at hbranch
         obtain ⟨-, rfl, -⟩ := hbranch
-        exact h1.trans (ip_unsent_keeps_installed_routes (now := s.last_now) (why := why) huns)
+        exact h1.trans ((SameFitted.of (IpLayerTop.unsent_reads (now := s.last_now) (why := why) StackDriven.ipMem_laws huns)).settled)
     obtain ⟨_, hsync, h⟩ := Library.bind_ok_inv h
     cases (Library.ok_pair_inj h).2
     rw [sync_link_due_keeps_ip_routes hsync]
@@ -89,7 +89,7 @@ private theorem prepare_ip_keeps_installed_routes {s mid : Stack R MB} {o : Opti
 
 private theorem prepare_lower_ip_keeps_installed_routes {s mid : Stack R MB} {o : Option tx.LowerStep}
     (h : tx.Stack.prepare_lower_ip s = ok (o, mid)) :
-    SameInstalledRoutes s.ip.host mid.ip.host := by
+    SameSettled s.ip mid.ip := by
   unfold tx.Stack.prepare_lower_ip at h
   obtain ⟨⟨o1, s1⟩, h1, h⟩ := Library.bind_ok_inv h
   simp only [Std.uncurry_apply_pair] at h
@@ -104,9 +104,9 @@ private theorem prepare_lower_ip_keeps_installed_routes {s mid : Stack R MB} {o 
       simp only [Std.uncurry_apply_pair] at h
       have hs2Ip := prepare_link_keeps_ip hpl
       obtain ⟨s3, hs3, h⟩ := Library.bind_ok_inv h
-      have hr3 : SameInstalledRoutes s2.ip.host s3.ip.host := by
+      have hr3 : SameSettled s2.ip s3.ip := by
         cases retry with
-        | none => cases Library.ok_inj hs3; exact SameInstalledRoutes.refl _
+        | none => cases Library.ok_inj hs3; exact SameSettled.refl _
         | some _ =>
           obtain ⟨⟨s4, _⟩, hs4, hs3'⟩ := Library.bind_ok_inv hs3
           have hs4Eq : s4 = s2 := by
@@ -118,15 +118,15 @@ private theorem prepare_lower_ip_keeps_installed_routes {s mid : Stack R MB} {o 
           subst hs4Eq
           obtain ⟨_, hdef, hs3''⟩ := Library.bind_ok_inv hs3'
           cases Library.ok_inj hs3''
-          exact ip_deferred_for_keeps_installed_routes hdef
+          exact (SameFitted.of (IpLayerTop.deferred_for_reads StackDriven.ipMem_laws hdef)).settled
       cases next <;> (cases (Library.ok_pair_inj h).2; exact hr1.trans (hs2Ip ▸ hr3))
 
 theorem lower_step_keeps_installed_routes {driver : device.Device D} {now : time.Instant}
     {s next : Stack R MB} {dev nextDev : D} {ans : iface.Went}
     (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (ans, next, nextDev)) :
-    SameInstalledRoutes s.ip.host next.ip.host := by
+    SameSettled s.ip next.ip := by
   have hPrep : ∀ {a b : Stack R MB} {o : Option tx.LowerStep},
-      tx.Stack.prepare_lower a = ok (o, b) → SameInstalledRoutes a.ip.host b.ip.host := by
+      tx.Stack.prepare_lower a = ok (o, b) → SameSettled a.ip b.ip := by
     intro a b o hp
     unfold tx.Stack.prepare_lower at hp
     obtain ⟨flag, -, hp⟩ := Library.bind_ok_inv hp
@@ -138,7 +138,7 @@ theorem lower_step_keeps_installed_routes {driver : device.Device D} {now : time
       simp only [Std.uncurry_apply_pair] at hp
       have hplIp := prepare_link_keeps_ip hpl
       cases o1 with
-      | some _ => cases (Library.ok_pair_inj hp).2; rw [hplIp]; exact SameInstalledRoutes.refl _
+      | some _ => cases (Library.ok_pair_inj hp).2; rw [hplIp]; exact SameSettled.refl _
       | none =>
         obtain ⟨b1, -, hp⟩ := Library.bind_ok_inv hp
         cases b1 with
@@ -149,7 +149,7 @@ theorem lower_step_keeps_installed_routes {driver : device.Device D} {now : time
           rw [ite_eq_right Bool.false_ne_true] at hp
           obtain ⟨_, hpmtu, hp⟩ := Library.bind_ok_inv hp
           cases (Library.ok_pair_inj hp).2
-          rw [← hplIp]; exact host_path_mtu_clock_keeps_installed_routes hpmtu
+          rw [← hplIp]; exact (SameFitted.of (IpLayerTop.path_mtu_clock_reads StackDriven.ipMem_laws hpmtu)).settled
     | false =>
       rw [ite_eq_right Bool.false_ne_true] at hp
       pop hp
@@ -162,9 +162,9 @@ theorem lower_step_keeps_installed_routes {driver : device.Device D} {now : time
         rw [ite_eq_right Bool.false_ne_true] at hp
         obtain ⟨_, hpmtu, hp⟩ := Library.bind_ok_inv hp
         cases (Library.ok_pair_inj hp).2
-        exact host_path_mtu_clock_keeps_installed_routes hpmtu
+        exact (SameFitted.of (IpLayerTop.path_mtu_clock_reads StackDriven.ipMem_laws hpmtu)).settled
   have hEmit : ∀ {a b : Stack R MB} {st : tx.LowerStep} {buf out' : Slice U8},
-      tx.Stack.emit_lower a st buf = ok (b, out') → SameInstalledRoutes a.ip.host b.ip.host := by
+      tx.Stack.emit_lower a st buf = ok (b, out') → SameSettled a.ip b.ip := by
     intro a b st buf out' he
     unfold tx.Stack.emit_lower at he
     cases st with
@@ -177,8 +177,8 @@ theorem lower_step_keeps_installed_routes {driver : device.Device D} {now : time
         obtain ⟨_, hsync, he⟩ := Library.bind_ok_inv he
         cases (Library.ok_pair_inj he).1
         rw [sync_link_due_keeps_ip_routes hsync]
-        exact ip_lower_progress_keeps_installed_routes hlp
-      · cases (Library.ok_pair_inj he).1; exact SameInstalledRoutes.refl _
+        exact (SameFitted.of (IpLayerTop.lower_progress_reads StackDriven.ipMem_laws hlp)).settled
+      · cases (Library.ok_pair_inj he).1; exact SameSettled.refl _
     | Ip _ =>
       unfold tx.Stack.emit_ip at he; dsimp only at he
       split at he
@@ -189,8 +189,8 @@ theorem lower_step_keeps_installed_routes {driver : device.Device D} {now : time
         obtain ⟨_, hsync, he⟩ := Library.bind_ok_inv he
         cases (Library.ok_pair_inj he).1
         rw [sync_link_due_keeps_ip_routes hsync]
-        exact ip_emit_keeps_installed_routes hemit
-      · cases (Library.ok_pair_inj he).1; exact SameInstalledRoutes.refl _
+        exact (SameFitted.of (IpLayerTop.emit_reads StackDriven.ipMem_laws hemit)).settled
+      · cases (Library.ok_pair_inj he).1; exact SameSettled.refl _
   unfold iface.egress.InterfaceOf.lower_step at step
   obtain ⟨⟨plan, mid⟩, hprep, step⟩ := Library.bind_ok_inv step
   simp only [Std.uncurry_apply_pair] at step
@@ -214,7 +214,7 @@ theorem lower_step_keeps_installed_routes {driver : device.Device D} {now : time
 theorem lower_drain_keeps_installed_routes {driver : device.Device D} {now : time.Instant}
     {s out : Stack R MB} {dev outDev : D} {before continues marked : Bool}
     (run : LowerDrain driver now s dev before out outDev continues marked) :
-    SameInstalledRoutes s.ip.host out.ip.host := by
+    SameSettled s.ip out.ip := by
   induction run with
   | idle step | blocked step | retry step => exact lower_step_keeps_installed_routes step
   | sent step _ ih => exact (lower_step_keeps_installed_routes step).trans ih
@@ -225,7 +225,7 @@ theorem tcp_step_keeps_installed_routes (isIp : Bool) (driver : device.Device D)
     {set set' : Socks} {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
-    SameInstalledRoutes s.stack.ip.host s'.stack.ip.host ∧ s'.cx = s.cx ∧ s'.changed = s.changed := by
+    SameSettled s.stack.ip s'.stack.ip ∧ s'.cx = s.cx ∧ s'.changed = s.changed := by
   have hDefer : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {n req},
       tx.Stack.defer_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst a t n req = ok (b, t') →
       b.ip = a.ip := by
@@ -234,24 +234,24 @@ theorem tcp_step_keeps_installed_routes (isIp : Bool) (driver : device.Device D)
     | waits _ _ _ hsync _ => exact (sync_link_due_keeps_ip_routes hsync :)
   have hPrepIp : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {st},
       tx.Stack.prepare_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst a t = ok (st, b, t') →
-      SameInstalledRoutes a.ip.host b.ip.host := by
+      SameSettled a.ip b.ip := by
     intro a b t t' st hp
     cases StackEffect.Tx.PrepareTcpIp.of_run hp with
-    | idle _ | emit _ _ _ | never _ _ _ => exact SameInstalledRoutes.refl _
-    | later _ _ asked _ => exact ip_want_keeps_installed_routes asked
+    | idle _ | emit _ _ _ | never _ _ _ => exact SameSettled.refl _
+    | later _ _ asked _ => exact (SameFitted.of (IpLayerTop.want_reads StackDriven.ipMem_laws asked)).settled
   have hPrepEth : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {st},
       tx.Stack.prepare_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst a t = ok (st, b, t') →
-      SameInstalledRoutes a.ip.host b.ip.host := by
+      SameSettled a.ip b.ip := by
     intro a b t t' st hp
     cases StackEffect.Tx.PrepareTcpEth.of_run hp with
-    | idle _ | emit _ _ _ _ _ | refused _ _ _ _ _ | never _ _ _ => exact SameInstalledRoutes.refl _
+    | idle _ | emit _ _ _ _ _ | refused _ _ _ _ _ | never _ _ _ => exact SameSettled.refl _
     | unresolved _ _ _ hdef =>
       rw [hDefer hdef.run]
-      exact SameInstalledRoutes.refl _
-    | later _ _ hw _ => exact ip_want_keeps_installed_routes hw
+      exact SameSettled.refl _
+    | later _ _ hw _ => exact (SameFitted.of (IpLayerTop.want_reads StackDriven.ipMem_laws hw)).settled
   have hEmitIp : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {plan buf out'},
       tx.Stack.emit_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst a t plan buf = ok (b, t', out') →
-      SameInstalledRoutes a.ip.host b.ip.host := by
+      SameSettled a.ip b.ip := by
     intro a b t t' plan buf out' he
     unfold tx.Stack.emit_tcp_ip at he; dsimp only at he
     split at he
@@ -259,19 +259,19 @@ theorem tcp_step_keeps_installed_routes (isIp : Bool) (driver : device.Device D)
       · pop2 he; pop2 he; pop2 he
         obtain ⟨⟨_, _⟩, hwrap, he⟩ := Library.bind_ok_inv he
         simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at he
-        obtain ⟨rfl, -⟩ := he; exact ip_wrap_keeps_installed_routes hwrap
-      · obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj he); exact SameInstalledRoutes.refl _
-    · obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj he); exact SameInstalledRoutes.refl _
+        obtain ⟨rfl, -⟩ := he; exact (SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws hwrap).mono fun _ _ => IpLayerTop.Wrapped.fitted)).settled
+      · obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj he); exact SameSettled.refl _
+    · obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj he); exact SameSettled.refl _
   have hEmitEth : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {plan buf out'},
       tx.Stack.emit_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst a t plan buf = ok (b, t', out') →
-      SameInstalledRoutes a.ip.host b.ip.host := by
+      SameSettled a.ip b.ip := by
     intro a b t t' plan buf out' he
     unfold tx.Stack.emit_tcp_eth at he; dsimp only at he
     split at he
     · pop2 he; pop2 he; pop2 he; pop2 he
       obtain ⟨⟨ip1, _⟩, hwrap, he⟩ := Library.bind_ok_inv he
       simp only [Std.uncurry_apply_pair] at he
-      have hw := ip_wrap_keeps_installed_routes hwrap
+      have hw := (SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws hwrap).mono fun _ _ => IpLayerTop.Wrapped.fitted)).settled
       obtain ⟨⟨st1, _⟩, haddr, he⟩ := Library.bind_ok_inv he
       simp only [Std.uncurry_apply_pair] at he
       have hst1Ip : st1.ip = ip1 := by
@@ -286,7 +286,7 @@ theorem tcp_step_keeps_installed_routes (isIp : Bool) (driver : device.Device D)
       split at he
       · pop2 he; pop he; cases (Library.ok_pair_inj he).1; rw [hst1Ip]; exact hw
       · cases (Library.ok_pair_inj he).1; rw [hst1Ip]; exact hw
-    · cases (Library.ok_pair_inj he).1; exact SameInstalledRoutes.refl _
+    · cases (Library.ok_pair_inj he).1; exact SameSettled.refl _
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases isIp with
   | true =>
@@ -324,7 +324,7 @@ theorem udp_step_keeps_installed_routes (isIp : Bool) (driver : device.Device D)
     {set set' : Socks} {went : iface.Went}
     (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
-    SameInstalledRoutes s.stack.ip.host s'.stack.ip.host ∧ s'.cx = s.cx ∧ s'.changed = s.changed := by
+    SameSettled s.stack.ip s'.stack.ip ∧ s'.cx = s.cx ∧ s'.changed = s.changed := by
   have hUnres : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {n req},
       tx.Stack.prepare_udp_unresolved_eth udp.fictionet_layer_udpmemoryMemoryInst a u n req = ok (b, u') →
       b.ip = a.ip := by
@@ -333,58 +333,58 @@ theorem udp_step_keeps_installed_routes (isIp : Bool) (driver : device.Device D)
     | waits _ _ _ hsync _ => exact (sync_link_due_keeps_ip_routes hsync :)
   have hPrepIp : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {st},
       tx.Stack.prepare_udp_ip udp.fictionet_layer_udpmemoryMemoryInst a u = ok (st, b, u') →
-      SameInstalledRoutes a.ip.host b.ip.host := by
+      SameSettled a.ip b.ip := by
     intro a b u u' st hp
     cases StackEffect.Tx.PrepareUdpIp.of_run hp with
-    | idle _ | emit _ _ _ | never _ _ _ => exact SameInstalledRoutes.refl _
-    | later _ _ asked _ => exact ip_want_keeps_installed_routes asked
+    | idle _ | emit _ _ _ | never _ _ _ => exact SameSettled.refl _
+    | later _ _ asked _ => exact (SameFitted.of (IpLayerTop.want_reads StackDriven.ipMem_laws asked)).settled
   have hPrepEth : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {st},
       tx.Stack.prepare_udp_eth udp.fictionet_layer_udpmemoryMemoryInst a u = ok (st, b, u') →
-      SameInstalledRoutes a.ip.host b.ip.host := by
+      SameSettled a.ip b.ip := by
     intro a b u u' st hp
     cases StackEffect.Tx.PrepareUdpEth.of_run hp with
-    | idle _ => exact SameInstalledRoutes.refl _
+    | idle _ => exact SameSettled.refl _
     | @emit _ _ _ ip0 _ _ _ _ _ hhdr _ _ _ =>
       have hip0 : ip0 = a.ip := ip_header_keeps_ip hhdr
       subst hip0
-      exact SameInstalledRoutes.refl _
+      exact SameSettled.refl _
     | @unresolved _ _ _ _ ip0 _ _ _ hhdr _ hdef =>
       have hip0 : ip0 = a.ip := ip_header_keeps_ip hhdr
       subst hip0
       rw [hUnres hdef.run]
-      exact SameInstalledRoutes.refl _
+      exact SameSettled.refl _
     | @refused _ _ _ _ ip0 _ _ _ _ hhdr _ _ _ =>
       have hip0 : ip0 = a.ip := ip_header_keeps_ip hhdr
       subst hip0
-      exact SameInstalledRoutes.refl _
+      exact SameSettled.refl _
     | @later _ _ _ ip0 _ _ hhdr hw _ =>
       have hip0 : ip0 = a.ip := ip_header_keeps_ip hhdr
       subst hip0
-      exact ip_want_keeps_installed_routes hw
+      exact (SameFitted.of (IpLayerTop.want_reads StackDriven.ipMem_laws hw)).settled
     | @never _ _ _ ip0 _ _ hhdr _ =>
       have hip0 : ip0 = a.ip := ip_header_keeps_ip hhdr
       subst hip0
-      exact SameInstalledRoutes.refl _
+      exact SameSettled.refl _
   have hEmitIp : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {plan buf out'},
       tx.Stack.emit_udp_ip udp.fictionet_layer_udpmemoryMemoryInst a u plan buf = ok (b, u', out') →
-      SameInstalledRoutes a.ip.host b.ip.host := by
+      SameSettled a.ip b.ip := by
     intro a b u u' plan buf out' he
     unfold tx.Stack.emit_udp_ip at he; dsimp only at he
     split at he
     · pop2 he; pop2 he; pop2 he
       obtain ⟨⟨_, _⟩, hwrap, he⟩ := Library.bind_ok_inv he
       simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at he
-      obtain ⟨rfl, -⟩ := he; exact ip_wrap_keeps_installed_routes hwrap
-    · obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj he); exact SameInstalledRoutes.refl _
+      obtain ⟨rfl, -⟩ := he; exact (SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws hwrap).mono fun _ _ => IpLayerTop.Wrapped.fitted)).settled
+    · obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj he); exact SameSettled.refl _
   have hEmitEth : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {plan buf out'},
       tx.Stack.emit_udp_eth udp.fictionet_layer_udpmemoryMemoryInst a u plan buf = ok (b, u', out') →
-      SameInstalledRoutes a.ip.host b.ip.host := by
+      SameSettled a.ip b.ip := by
     intro a b u u' plan buf out' he
     unfold tx.Stack.emit_udp_eth at he; dsimp only at he
     split at he
     · pop2 he; pop2 he; pop2 he
       obtain ⟨⟨ip1, _⟩, hwrap, he⟩ := Library.bind_ok_inv he; simp only [Std.uncurry_apply_pair] at he
-      have hw := ip_wrap_keeps_installed_routes hwrap
+      have hw := (SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws hwrap).mono fun _ _ => IpLayerTop.Wrapped.fitted)).settled
       pop2 he; pop2 he
       obtain ⟨⟨_, _⟩, hb, he⟩ := Library.bind_ok_inv he; simp only [Std.uncurry_apply_pair] at he
       obtain ⟨st1, hst1, he⟩ := Library.bind_ok_inv he
@@ -399,7 +399,7 @@ theorem udp_step_keeps_installed_routes (isIp : Bool) (driver : device.Device D)
       split at he
       · pop2 he; pop he; cases (Library.ok_pair_inj he).1; rw [hst1Ip]; exact hw
       · cases (Library.ok_pair_inj he).1; rw [hst1Ip]; exact hw
-    · cases (Library.ok_pair_inj he).1; exact SameInstalledRoutes.refl _
+    · cases (Library.ok_pair_inj he).1; exact SameSettled.refl _
   unfold iface.egress.InterfaceOf.udp_step at step
   cases isIp with
   | true =>

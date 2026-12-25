@@ -247,7 +247,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
   let plan : tx.IpPlan := { hdr_len := 20#usize, total := total, request := req }
   obtain ⟨totalBytes, _, hTxHdr⟩ :=
     bare_ip_loopback_tx_ip_header_tcp { ifc.stack with turn := .First } req
-      { hQuiet with } hSrc hDst hHop hDf (by change req.payload.val ≤ 1480; omega)
+      { hQuiet with } hSrc hDst hHop (by change req.payload.val ≤ 1480; omega)
   have hPrepIp : tx.Stack.prepare_tcp_ip vecTcpMemory ifc.stack ss.tcp.host =
       ok (.Emit plan, { ifc.stack with turn := .First }, hostPrep) := by
     exact (StackEffect.Tx.PrepareTcpIp.emit (by rw [hQuiet.lastNow]; exact hPrep)
@@ -423,9 +423,9 @@ theorem bare_ip_loopback_egress_one_tcp_frame
 /-- Result bundle for the first poll: bare-IP loopback SYN egress from the opened
 server/client pair on an empty `bareIpLoopbackDevice`. -/
 structure BareIpLoopbackPoll1SynOutcome
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort) where
   synTx : BareIpLoopbackSynTxOutcome opened
@@ -480,9 +480,9 @@ structure BareIpLoopbackPoll1SynOutcome
 exact 52-byte IPv4+TCP SYN frame into `bareIpLoopbackDevice` with zero caller
 poll or setup premises. -/
 theorem bare_ip_loopback_tcp_poll1_syn_egress
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort) :
     Nonempty (BareIpLoopbackPoll1SynOutcome opened) := by

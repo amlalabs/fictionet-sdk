@@ -172,7 +172,7 @@ theorem AdmittedClosedEmptySixFitOutcome.of_bare_ip
 
 theorem closed_core_poll_sequence_native_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -187,7 +187,7 @@ theorem closed_core_poll_sequence_native_tx
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -210,8 +210,8 @@ theorem closed_core_poll_sequence_native_tx
   obtain ⟨udpCfgLive, udpCount, udpFacts, udpPack, _, _, _, _, udpForm, udpRel⟩ :=
     retainedUdpBundlePack_of_new _ udpLaws _ _ _ _ startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
-    ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
-  let ipCfg := initStackIpConfig mtu loopback
+    ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
+  let ipCfg := initStackIpConfig mtu loopback ipv4Ids.seed
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
@@ -275,7 +275,7 @@ theorem closed_core_poll_sequence_native_tx
 
 theorem closed_core_poll_sequence_exact_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -291,7 +291,7 @@ theorem closed_core_poll_sequence_exact_tx
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
     (exactTx : ∀ t, ExactTxGrant driver t)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -314,8 +314,8 @@ theorem closed_core_poll_sequence_exact_tx
   obtain ⟨udpCfgLive, udpCount, udpFacts, udpPack, _, _, _, _, udpForm, udpRel⟩ :=
     retainedUdpBundlePack_of_new _ udpLaws _ _ _ _ startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
-    ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
-  let ipCfg := initStackIpConfig mtu loopback
+    ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
+  let ipCfg := initStackIpConfig mtu loopback ipv4Ids.seed
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
@@ -378,7 +378,7 @@ theorem closed_core_poll_sequence_exact_tx
 
 theorem closed_core_interleaved_then_poll_native_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now timestamp : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -392,7 +392,7 @@ theorem closed_core_interleaved_then_poll_native_tx
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -417,8 +417,8 @@ theorem closed_core_interleaved_then_poll_native_tx
   obtain ⟨udpCfgLive, udpCount, udpFacts, udpPack, _, _, _, _, udpForm, udpRel⟩ :=
     retainedUdpBundlePack_of_new _ udpLaws _ _ _ _ startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
-    ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
-  let ipCfg := initStackIpConfig mtu loopback
+    ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
+  let ipCfg := initStackIpConfig mtu loopback ipv4Ids.seed
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
@@ -482,7 +482,7 @@ theorem closed_core_interleaved_then_poll_native_tx
 
 theorem closed_core_interleaved_then_poll_exact_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now timestamp : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -497,7 +497,7 @@ theorem closed_core_interleaved_then_poll_exact_tx
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
     (exactTx : ∀ t, ExactTxGrant driver t)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -522,8 +522,8 @@ theorem closed_core_interleaved_then_poll_exact_tx
   obtain ⟨udpCfgLive, udpCount, udpFacts, udpPack, _, _, _, _, udpForm, udpRel⟩ :=
     retainedUdpBundlePack_of_new _ udpLaws _ _ _ _ startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
-    ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
-  let ipCfg := initStackIpConfig mtu loopback
+    ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
+  let ipCfg := initStackIpConfig mtu loopback ipv4Ids.seed
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
@@ -586,16 +586,16 @@ theorem closed_core_interleaved_then_poll_exact_tx
 
 theorem no_low_mtu_of_ge_576
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (h576 : 576 ≤ s.cx.device_ip_mtu.val)
     {cfg : fictionet_layer_ip.Config} {ctor : Whole.State → Prop}
     (hStart : IpNativeEmptyRoutesSixFitRel cfg [] [] [] initialSix ctor s.stack.ip [] []) :
     cfg.mtu.val < 576 → IpNativeLowMtuPacketObligation R MB cfg [] [] [] initialSix ctor := by
   intro hLt
   obtain ⟨mtu, _, ifaceMtu, _, _, _, _, initMtu, _, _⟩ :=
-    ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
+    ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   have hCfgEq : cfg.mtu.val = s.cx.device_ip_mtu.val := by
     have h1 := (IpNativeEmptyRoutesSixFitRel.egressMtu hStart).device
     have h2 := initMtu.device

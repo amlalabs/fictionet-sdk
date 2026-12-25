@@ -51,6 +51,9 @@ structure RoutedV4HeldRead (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     ipNativeRoutedBelow c₀ evC = [] ∧ ipNativeRoutedAbove c₀ evC = [] ∧
     (ipNativeRoutedTime c₀ evC = none ∨ ipNativeRoutedTime c₀ evC = some t) ∧ evC.PreservesSix ∧
     qC.held = none ∧ (∀ f ∈ qC.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0) ∧ AnswerRule4 c₀ { st with q := q } evC
+      { st with q := qC } ∧
+    ∀ pr dg, u = .Upward (.Transport pr dg) →
+      ∃ ev address, evC.rule = some (ev, address) ∧ handsUp4 ev = some (wire dg.packet.val)
   sound : ∀ k r, (k, r) ∈ q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r
   drop : ∃ s' es q', (ipTakes R MB).HoldsInst.release s now none = ok s' ∧
     RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st s.host.limit4 s.host.now.val t q [.releaseHeld] [] s' es q'
@@ -98,14 +101,15 @@ theorem routed_v4_held_read
     rw [← host0] at judged ⊢
     exact judged.host_eq invRel
   -- the completion event that hands the held unit up
-  obtain ⟨ev, up, stepC, ordinary, quiet, ⟨kind, silent⟩, belowW, aboveW, upW, downW, timeW, reads⟩ : ∃ ev up,
+  obtain ⟨ev, up, stepC, ordinary, quiet, ⟨kind, silent, kept⟩, belowW, aboveW, upW, downW, timeW, reads, handsW⟩ : ∃ ev up,
       TakenStep (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) (asTaken4 s.host w))
         (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q ev qRel ∧ ¬ ev.Reconfig ∧
-      arrivingDatagram ev = none ∧ (ev.AtArrival4 ∧ answer4 ev = []) ∧
+      arrivingDatagram ev = none ∧ (ev.AtArrival4 ∧ answer4 ev = [] ∧ (Asks4 ev → qRel.owed = q.owed ++ owedMadeBy ev)) ∧
       ipNativeRoutedBelow c₀ (.evolved (.normal ev)) = [] ∧ ipNativeRoutedAbove c₀ (.evolved (.normal ev)) = [] ∧
       ipNativeRoutedUp c₀ (.evolved (.normal ev)) = [up] ∧ ipNativeRoutedDown c₀ (.evolved (.normal ev)) = [] ∧
       (ipNativeRoutedTime c₀ (.evolved (.normal ev)) = none ∨
-        ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some t) ∧ ReadUp4 held.u up := by
+        ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some t) ∧ ReadUp4 held.u up ∧
+      ∀ pr dg, held.u = .Upward (.Transport pr dg) → handsUp4 ev = some (wire held.unit.val) := by
     have fits : FitsReassembly4 (hostOf held.cM held.e4M e6 st.groups4 st.groups6) q.reassembly_data4
         held.z.header.length held.n := by rw [hostM]; exact held.fitLimit
     rcases held.outcome with ⟨notIcmp, out, recv, pr, d, rfl, reads⟩ |
@@ -115,7 +119,8 @@ theorem routed_v4_held_read
         ⟨held.r, held.n, held.z, held.body, held.code, held.memQ, held.kV4, held.finished, fits,
           held.reasmBody, held.reasmEcn, held.fullEq, held.linkEq, recv, (fun h => notIcmp h.1),
           by simp [qRel, held.heldEq]⟩,
-        by simp [Whole.Ev.Reconfig], rfl, ⟨trivial, rfl⟩, rfl, rfl, rfl, rfl, Or.inl rfl, reads⟩
+        by simp [Whole.Ev.Reconfig], rfl, ⟨trivial, rfl, False.elim⟩, rfl, rfl, rfl, rfl, Or.inl rfl, reads,
+        fun _ _ _ => rfl⟩
     · obtain ⟨act, answer⟩ := answers t q.paths
       rw [hostM] at fits recv accepted answer
       exact ⟨.completeReasmIcmp4 t held.k (wire held.unit.val) (castOf held.cast) (.error pr e) act [],
@@ -123,7 +128,8 @@ theorem routed_v4_held_read
         ⟨held.r, held.n, held.z, held.body, held.code, held.memQ, held.kV4, held.finished, fits,
           held.reasmBody, held.reasmEcn, held.fullEq, held.linkEq, icmp, accepted.1, recv, q.paths, q.owed, answer4_loopback.mp answer,
           IpLayerRedirect.rerouted_refl _ _ _, by simp [qRel, held.heldEq, RfcFormIpReading.ipHostChoices]⟩,
-        by simp [Whole.Ev.Reconfig], rfl, ⟨trivial, rfl⟩, rfl, rfl, rfl, rfl, Or.inr rfl, reads⟩
+        by simp [Whole.Ev.Reconfig], rfl, ⟨trivial, rfl, fun _ => (List.append_nil _).symm⟩, rfl, rfl, rfl, rfl, Or.inr rfl, reads,
+        fun _ _ unit => by rw [unit] at reads; exact reads.elim⟩
   let evC := arrivalEv4 ev s.host.now (asTaken4 s.host w) none
   obtain ⟨readBelow, readAbove, readUp, readDown, readTime⟩ :=
     arrivalEv4_reads (c₀ := c₀) ev s.host.now (asTaken4 s.host w) none
@@ -140,8 +146,10 @@ theorem routed_v4_held_read
       (by rw [quiet]; exact ⟨takingHeld.v4, takingHeld.v6, takingHeld.source⟩) (fun _ no => by cases no) stepC
       (endsReasm4_of_up (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) upW)
       (Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) aboveW)
+      (Whole.readsIds4_of_silent (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6))
+        (H' := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) (ch' := ipChoices) aboveW downW)
   have suffixC : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t [evC] t qRel := by
-    rw [atClock]; exact .one (st := { st with q := q }) routedC ordinaryC timeC (answerRule4_quiet kind silent)
+    rw [atClock]; exact .one (st := { st with q := q }) routedC ordinaryC timeC (answerRule4_quiet kind silent kept)
   have obsC : RoutedV4Obs c₀ [evC] [] [] [up] := .one belowC aboveC upC downC
   have readyRel : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t [evC] sRel.host.now.val qRel := by
     rw [clockRel]; exact suffixC
@@ -235,7 +243,10 @@ theorem routed_v4_held_read
   refine ⟨up, {
     held := v4_held_routed_held held
     reads := reads
-    completes := ⟨_, qRel, routedC, belowC, aboveC, timeC, ordinaryC, rfl, invRel.owedFits base.mtu, answerRule4_quiet kind silent⟩
+    completes := ⟨_, qRel, routedC, belowC, aboveC, timeC, ordinaryC, rfl, invRel.owedFits base.mtu,
+      answerRule4_quiet kind silent kept, fun pr dg unit => ⟨ev, (by unfold evC arrivalEv4; split <;> exact ⟨_, rfl⟩ :
+        ∃ address, evC.rule = some (ev, address)).imp fun _ rule =>
+          ⟨rule, by rw [(held.transportEq pr dg unit).1]; exact handsW pr dg unit⟩⟩⟩
     sound := fun k r member open_ => by
       by_cases same : k = held.k
       · subst same

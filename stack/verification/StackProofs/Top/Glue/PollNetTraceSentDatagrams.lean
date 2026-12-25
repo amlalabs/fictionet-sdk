@@ -24,7 +24,7 @@ def PublicDatagramWritten (p : PublicProfile) (rows : List (PublicStepRow p)) (d
   PublicSentAt p rows initial final index k id wire ∧
     unit = (ipCallsUnits (ipCallsOf ((rows.take index).map (·.step)))).length ∧
     frame = (stepsWriting ((rows.take index).map (·.step))).length ∧
-    ∃ (row : PublicStepRow p) (turn : p.UdpTurn) (calls : List (IpCallAt p.R p.MB)) (call : IpCallAt p.R p.MB)
+    ∃ (row : PublicStepRow p) (turn : p.TransportTurn) (calls : List (IpCallAt p.R p.MB)) (call : IpCallAt p.R p.MB)
       (request : fictionet_interface_datagrams.IpSend U32 Unit) (now : time.Instant) (write : DeviceTransmitFrame p.D)
       (front : List U8) (padding : Nat),
       rows[index]? = some row ∧ row.step = ⟨.udp turn, calls⟩ ∧ ipCallsWriting calls = [call] ∧
@@ -53,11 +53,11 @@ def PublicProfile.SentDatagramsWritten (p : PublicProfile) {before after : p.Sta
       (∀ {k k' id id' wire wire'}, PublicSentSince initial final k id wire →
         PublicSentSince initial final k' id' wire' → k < k' →
           place k < place k' ∧ unit k < unit k' ∧ frame k < frame k') ∧
-      ∀ {i : Nat} {turn : p.UdpTurn} {call : IpCallAt p.R p.MB},
+      ∀ {i : Nat} {turn : p.TransportTurn} {call : IpCallAt p.R p.MB},
         (stepsWriting (rows.map (·.step)))[i]? = some (.udp turn, call) →
         ∃ k id wire, PublicSentSince initial final k id wire ∧ frame k = i
 
-variable {before after : p.State} {calls : PublicTrace p before after} {steps : List (IpStepMade p.R p.MB p.UdpTurn)}
+variable {before after : p.State} {calls : PublicTrace p before after} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
 variable {initial final : PublicModel p} {seen : List (PublicObservation p)}
 
 /-- The steps walked are the trace's own list. -/

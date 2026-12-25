@@ -2,7 +2,10 @@ import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNativeUnifiedIpConfigure
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpPolls
-import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixArrive
+import StackProofs.Top.Glue.IpSameReading
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollRoutes
 import StackProofs.Top.Glue.PollDeferredRouteConfig
 import StackProofs.Top.Glue.PollNativeConfigureRefused
@@ -38,26 +41,24 @@ structure EmptySixFitInterface (s : iface.InterfaceOf R MB) : Prop where
   room : 4 ≤ s.stack.ip.host.address_limits.2.val
 
 /-- IPv6's count, its limit and the MTU, as at `start`. -/
-private def SixAs (start ip : StackEffect.StackIp R MB) : Prop := SameSixRoom start.host ip.host
+private def SixAs (start ip : StackEffect.StackIp R MB) : Prop := SameSettled start ip
 
 private theorem sixKeeper (start : StackEffect.StackIp R MB) : IpKeeper (SixAs start) where
-  arrive ran := fun held => held.trans (ip_arrive_keeps_six_fit ran).room
-  unblocked ran := fun held => held.trans (ip_unblocked_keeps_six_fit ran).room
-  lower_progress ran := fun held => held.trans (ip_lower_progress_keeps_six_fit ran).room
-  set_acquiring4 ran := fun held => held.trans (ip_set_acquiring4_keeps_six_fit ran).room
-  emit ran := fun held => held.trans (ip_emit_keeps_six_fit ran).room
-  unsent ran := fun held => held.trans (ip_unsent_keeps_six_fit ran).room
-  want ran := fun held => held.trans (ip_want_keeps_six_fit ran).room
-  wrap ran := fun held => held.trans (ip_wrap_keeps_six_fit ran).room
-  prepare ran := fun held => held.trans (ip_prepare_keeps_six_fit ran).room
-  path_too_big ran := fun held => held.trans (ip_path_too_big_keeps_six_fit ran).room
-  refused ran := fun held => held.trans (ip_refused_keeps_six_room ran)
-  release ran := fun held => held.trans (ip_release_keeps_six_room ran)
-  take_failed_v6 ran := fun held => held.trans (by
-    have same := ip_take_failed_v6_keeps_now ran
-    exact ⟨congrArg (·.six.len) same, (congrArg tableLimits same :), congrArg (·.config.mtu) same,
-      (congrArg programSet same :)⟩)
-  path_mtu_clock ran := fun held => held.trans (host_path_mtu_clock_keeps_six_fit ran).room
+  arrive ran := fun held => held.trans ((SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws ran)).settled)
+  unblocked ran := fun held => held.trans ((SameFitted.of_reads fun _ => IpLayerTop.unblocked_reads ran).settled)
+  lower_progress ran := fun held => held.trans ((SameFitted.of (IpLayerTop.lower_progress_reads StackDriven.ipMem_laws ran)).settled)
+  set_acquiring4 ran := fun held => held.trans ((SameFitted.of (IpLayerTop.set_acquiring4_reads StackDriven.ipMem_laws ran)).settled)
+  emit ran := fun held => held.trans ((SameFitted.of (IpLayerTop.emit_reads StackDriven.ipMem_laws ran)).settled)
+  unsent ran := fun held => held.trans ((SameFitted.of (IpLayerTop.unsent_reads StackDriven.ipMem_laws ran)).settled)
+  want ran := fun held => held.trans ((SameFitted.of (IpLayerTop.want_reads StackDriven.ipMem_laws ran)).settled)
+  wrap ran := fun held => held.trans ((SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws ran).mono fun _ _ => IpLayerTop.Wrapped.fitted)).settled)
+  prepare ran := fun held => held.trans ((SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws ran)).settled)
+  path_too_big ran := fun held => held.trans ((SameFitted.of (IpLayerTop.path_too_big_reads StackDriven.ipMem_laws ran)).settled)
+  refused ran := fun held => held.trans (SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws ran))
+  release ran := fun held => held.trans (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws ran))
+  take_failed_v6 ran := fun held => held.trans (SameFitted.of_host (ip_take_failed_v6_keeps_now ran)).settled
+  path_mtu_clock ran := fun held => held.trans ((SameFitted.of (IpLayerTop.path_mtu_clock_reads StackDriven.ipMem_laws ran)).settled)
+  expire ran := fun held => held.trans ((SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)).settled)
 
 /-- A poll with no addressing left to apply keeps the count, the limit and the MTU. -/
 private theorem poll_keeps_six {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D}
@@ -65,13 +66,13 @@ private theorem poll_keeps_six {D TM UM TE UE B G C O U P Rows Addr : Type} {dri
     {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {timestamp : time.Instant}
     {answer : iface.PollResult} (applied : start.ifaceState.changed = false)
     (run : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
-      ok (answer, out.toTuple)) : SameSixRoom start.ifaceState.stack.ip.host out.ifaceState.stack.ip.host := by
+      ok (answer, out.toTuple)) : SameSettled start.ifaceState.stack.ip out.ifaceState.stack.ip := by
   have keep := sixKeeper start.ifaceState.stack.ip
   obtain ⟨input, mid, _, _, prepared, egress, _, _, same, _⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 run
   rw [← same]
   refine (egress_loop_keeps_ip_property keep.toIpQuietKeeper
-    (fun _ _ _ _ _ told held => held.trans (ip_deferred_for_keeps_six_fit told).room) egress).1 ?_
+    (fun _ _ _ _ _ told held => held.trans ((SameFitted.of (IpLayerTop.deferred_for_reads StackDriven.ipMem_laws told)).settled)) egress).1 ?_
   obtain ⟨_, timed, cfg, _, advance, routes, _, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp prepared
   have still : timed.changed = false := by rw [(advance_time_fields advance).2.1]; exact applied
   rw [still] at routes
@@ -94,12 +95,12 @@ namespace EmptySixFitInterface
 
 /-- A fresh interface. -/
 theorem made {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {dev dev' : D}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
     {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (ran : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (ran : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     EmptySixFitInterface s := by
   obtain ⟨_, room, six⟩ := sixFit_initial_of_iface_new ran
-  have made_ := iface_new_initial_facts driver address linkSources ports dev dev' now s ran
+  have made_ := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ran
   have context := emptySixFitContext_of_iface_new ran
   obtain ⟨len4, len6, _, _⟩ := installedContextRoutes_of_iface_new ran
   rw [context.1.1] at len4
@@ -143,11 +144,12 @@ theorem ipAddrsSet {p : PublicProfile} {before : p.State} {m : PublicModel p} (r
     (fits : answer = true → EmptySixFitAddressing before.ifaceState.cx.device_ip_mtu next.cx.addressing) :
     EmptySixFitInterface next := by
   rcases set_ip_addrs_run ran with
-    ⟨rfl, rfl⟩ | ⟨rfl, _, refused⟩ | ⟨rfl, addressing, mid, addrs, configured, installed, rfl⟩
+    ⟨rfl, rfl⟩ | ⟨rfl, _, refused⟩ | ⟨rfl, addressing, mid, addrs, configured, installed, rfl⟩ | ⟨rfl, -, _, rfl⟩
   · exact at_
   · rw [iface_configure_false_eq refused]; exact at_
   · have kept := at_.configured reached configured (fun _ => installed ▸ fits rfl)
     exact ⟨kept.applied, kept.context, kept.routes, kept.six, kept.room⟩
+  · exact ⟨at_.applied, at_.context, at_.routes, at_.six, at_.room⟩
 
 theorem polled {p : PublicProfile} {before after : p.State} (at_ : EmptySixFitInterface before.ifaceState)
     {timestamp : time.Instant} {answer : iface.PollResult}
@@ -158,7 +160,7 @@ theorem polled {p : PublicProfile} {before after : p.State} (at_ : EmptySixFitIn
   refine ⟨applied, by rw [cx]; exact at_.context, ⟨?_, ?_⟩, at_.six.of_sameSixRoom six, ?_⟩
   · rw [routes.liveRoutes4_eq]; exact at_.routes.1
   · rw [routes.liveRoutes6_eq]; exact at_.routes.2
-  · rw [address_limits_eq six.2.1]; exact at_.room
+  · rw [address_limits_eq six.limits]; exact at_.room
 
 end EmptySixFitInterface
 
@@ -215,7 +217,7 @@ theorem public_trace_empty_routes
     · rw [start.iface]; exact fresh.context
   have last := calls.keeps_empty_six_fit laws fits reached first
   exact ⟨last.context, last.routes, last.six, (iface_new_initial_facts p.driver start.address start.linkSources
-    start.ports start.device initial.dev start.now start.fresh start.ifaceNew).devEq⟩
+    start.ports start.ipv4Ids start.device initial.dev start.now start.fresh start.ifaceNew).devEq⟩
 
 #print axioms PublicTrace.keeps_empty_six_fit
 #print axioms public_trace_empty_routes

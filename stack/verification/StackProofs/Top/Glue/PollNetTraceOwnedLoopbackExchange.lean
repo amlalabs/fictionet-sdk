@@ -181,7 +181,7 @@ private theorem sync_link_due_after_ip {R MB : Usize} (s : Stack R MB) (ip : Sta
 /-- A network with owned sockets is constructed and runs the whole exchange, for any keys, any two
 ports and any data that fits. The frame between the polls is one IPv4 datagram with the UDP datagram in
 it, the reader gets the octets sent, and its count is their number. -/
-theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Std.Array U8 32#usize) (portA portB : U16)
     (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16) (distinctPorts : portA ≠ portB)
     (data out : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452)
@@ -202,7 +202,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
     drained, sentRx, sentEntries, finalUdp, finalGen, _, nextFrame, poll₁, frameLength, framing, ihl, _, _, mf, offset, proto,
     src, dst, payload, _, udpWire, ⟨d, ipTake, ipPacket, startBound, endBound, endpoints, _, unicastSrc, specificDst, _, _,
       readied, poll₂, observe⟩, noDeferred, scratch, _, scratchLength, emit, _⟩ :=
-    bare_ip_loopback_owned_send_and_sync sources ports stamp id tcpKey udpKey portA portB nonzeroA nonzeroB distinctPorts
+    bare_ip_loopback_owned_send_and_sync sources ports ipv4Ids stamp id tcpKey udpKey portA portB nonzeroA nonzeroB distinctPorts
       data nonempty fits 0#u32
   -- The queue of the receiver after the second poll, read off from the same calls.
   have destination : core.num.U32.from_be_bytes bareIpLoopbackOctets ≠ 0#u32 := by
@@ -253,7 +253,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
     (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (Library.ok_inj (poll₁.symm.trans (pollRun.trans complete)))).2).2).2
   -- The second poll again.
   obtain ⟨_, _, make', configured', _, _, _, _, _, _, _, _, _, _, _, noNotices, _, sixCurrent, _, _, _, receiveLimit,
-    dueCurrent⟩ := bare_ip_loopback_interface_configure sources ports stamp
+    dueCurrent⟩ := bare_ip_loopback_interface_configure sources ports ipv4Ids stamp
   obtain rfl := Option.some.inj (Prod.mk.inj (Library.ok_inj (make.symm.trans make'))).1
   obtain rfl := (Prod.mk.inj (Library.ok_inj (configured.symm.trans configured'))).2
   have space : OwnedUdpReceiveSpace rowB := by
@@ -323,7 +323,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
   obtain ⟨u₅, ranSend, rfl⟩ := ownedUdpSend_run (send _ _ s.stack hSrc)
   obtain ⟨u₈, recvB, rfl⟩ := recv_run got
   exact ⟨fresh, ss,
-    { address := none, linkSources := sources, ports, device := ⟨[], none⟩, now := stamp, fresh
+    { address := none, linkSources := sources, ports, ipv4Ids, device := ⟨[], none⟩, now := stamp, fresh
       receiveLimit := fresh.stack.link.receive_limit, id, tcpCfg := _, tcpArenas := _, tcpKey, cookieKey := none
       tcpFresh := tcp, tcpHost := tcp, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _, udp, udpEntries := _
       caps := _, ifaceNew := make, limited := StackEffect.set_receive_limit_kept _, iface := rfl, tcpNew := makeTcp, installed := rfl

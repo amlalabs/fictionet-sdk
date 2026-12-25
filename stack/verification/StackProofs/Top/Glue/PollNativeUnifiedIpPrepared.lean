@@ -47,15 +47,11 @@ theorem ipNativeUnifiedRel_want_of_header_quiet
   obtain ⟨hd, rawHeader, _⟩ := Library.bind_ok_inv header
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
   have inv := atSt.inv.toRoutedInv
-  obtain ⟨s', wanted, frame⟩ :=
-    ip_want_of_header_within now rq inv.nowBelowMax inv.ident4Clock inv.ident4Deadline inv.pmtu4 ⟨_, rawHeader⟩
-  refine ⟨s', [], wanted, ?_, ?_, (fun _ member => by cases member), (fun recoverable => by simpa using recoverable)⟩
-  · rcases frame with rfl | ⟨_, _, _, rfl⟩ <;> rfl
-  · rw [List.append_nil]
-    rcases frame with rfl | ⟨_, _, bound, rfl⟩
-    · exact ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩
-    · exact ⟨⟨c, e4, e6, r4, r6, st,
-        { atSt with places := atSt.places.kept rfl, inv := IpNativeRoutedInv.toUnified (IpNativeEvolvedInv.with_wakes inv bound) }⟩, htail⟩
+  obtain ⟨wake, wanted⟩ := want_of_header (ipMem R MB) now ⟨_, rawHeader⟩
+  refine ⟨_, [], wanted, rfl, ?_, (fun _ member => by cases member), (fun recoverable => by simpa using recoverable)⟩
+  rw [List.append_nil]
+  exact ⟨⟨c, e4, e6, r4, r6, st,
+    { atSt with places := atSt.places.kept rfl, inv := IpNativeRoutedInv.toUnified (IpNativeEvolvedInv.with_wake inv) }⟩, htail⟩
 
 theorem ipNativeUnifiedRel_want_of_header
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -216,6 +212,8 @@ theorem ipNativeUnifiedRel_prepared_emit_quiet
       kept := hKept
       control := related.control.after (.snoc (log := [_]) (.snoc (log := []) (.nil rfl) step1) stepAge)
       left := related.left.append (by simp)
+      noRedirect := related.noRedirect_after
+      hops := related.hops_after (.snoc (log := [_]) (.snoc (log := []) (.nil rfl) step1) stepAge)
       errors := related.errors_after
       now_eq := by
         change sSh'.host.now.val = r.latest (l ++ [ev, ageEvent])
@@ -340,6 +338,8 @@ theorem ipNativeUnifiedRel_prepared_unsent_quiet
     kept := hKept
     control := related.control.step step
     left := related.left.append (by simp)
+    noRedirect := related.noRedirect_after hRedirEq.trans
+    hops := related.hops_step step
     errors := related.errors_after
     now_eq := by
       rw [hNowEq, related.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]

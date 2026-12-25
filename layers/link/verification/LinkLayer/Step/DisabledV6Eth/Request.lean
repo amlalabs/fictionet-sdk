@@ -436,7 +436,7 @@ private theorem disabled_header_answer {c : _root_.Link.Calls.Config} {s l h}
             fun _ h => by rw [← destination_v4_withMtu 1500#u32 s a]; exact h
           exact (LinkEffect.header_effect Mem s rq o).mpr (.v4 (by rw [hhop]; exact hbig) eth hhop
             (by cases send with
-              | resolved d f => exact .resolved (hdest_eq _ d) f
+              | resolved d => exact .resolved (hdest_eq _ d)
               | failed d f => exact .failed (hdest_eq _ d) f
               | unaddressed d f u => exact .unaddressed (hdest_eq _ d) f u
               | waiting d f u => exact .waiting (hdest_eq _ d) f u))

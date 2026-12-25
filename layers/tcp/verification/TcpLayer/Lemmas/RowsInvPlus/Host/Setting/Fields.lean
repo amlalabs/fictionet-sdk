@@ -183,8 +183,12 @@ theorem apply_setting_records_fields {B E : Type}
       (obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩)
   | Tos v =>
     simp only [conn.Conn.apply_setting_eq, conn.Conn.set_tos_eq] at hset
-    simp only [lift, bind_ok] at hset
-    obtain ⟨hk, -⟩ := settingRecordsKept_refresh bR bM eR eM _ c' hset
+    obtain ⟨c1, refresh, cleared⟩ := bind_ok_inv hset
+    obtain rfl := ok_inj cleared
+    have hk := settingRecordsKept_trans (settingRecordsKept_refresh bR bM eR eM _ c1 refresh).1
+      (settingRecordsKept_unblocked c1) (by
+        obtain ⟨_, _, frame⟩ := TcpEffect.clearDeferredRow_frame c1
+        rw [frame])
     exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.probe_at, hk.iw⟩
   | HopLimit hl =>
     simp only [conn.Conn.apply_setting_eq, conn.Conn.set_hop_limit_eq] at hset

@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.Sent
 import IpLayer.Top.HostSettings
+import IpLayer.Top.Runs.CachedRoutes
 import Ip.Facts.Machines
 
 /-! # The first hop of an IPv4 path has four octets
@@ -52,42 +53,6 @@ theorem Names4.sent {cfg : HostConfig} {st st' : HostPaths} {k : PathKey} {hop :
   named.add cached.2.2.2.1 (firstHop_four routers named goes)
 
 /-! ## The events that touch the cache -/
-
-theorem tooBig6_routes {slots : Nat} {cfg : HostConfig} {st st' : HostPaths} {now : Nat} {k : PathKey} {reported : Nat}
-    {sent : Bool} (is : Whole.cachedTooBig6 slots cfg st now k reported sent st') : st'.routes = st.routes := by
-  unfold Whole.cachedTooBig6 TooBigReceived6 at is
-  split at is
-  · rw [is]
-  · split at is
-    · rcases is with ⟨-, is⟩ | ⟨_, -, is⟩
-      · rw [is]
-      · exact is.2.2.1
-    · rw [is]
-
-theorem answer6_routes {cfg : HostConfig} {ch : Whole.Choices} {now : Nat} {st st' : HostPaths}
-    {sent6 : List (List UInt8 × List UInt8)} {frag frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes)}
-    {p : List UInt8} {position : Nat} {act : Icmp6Action} {owe : List StackBoundary.Frame} {had : Bool} {slots : Nat}
-    (is : Whole.Answer6 cfg ch now st sent6 frag p position act owe frag' st' had slots) : st'.routes = st.routes := by
-  by_cases wrong : ∃ e, FictionetSpec.Ip.Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p))
-      (slice p position (limit6 p - position)) e
-  · rw [(is.2 wrong).2.2.2]
-  · obtain ⟨x, _, -, -, -, is⟩ := is.1 (not_exists.mp wrong)
-    split at is
-    · rw [is.2]
-    · obtain ⟨-, -, is⟩ := is
-      split at is
-      · rw [is]
-      · exact tooBig6_routes is
-    · obtain ⟨-, -, is⟩ := is
-      split at is
-      · rw [is]
-      · unfold Whole.discardPaths6 at is
-        split at is
-        · split at is
-          · exact tooBig6_routes is
-          · rw [is]
-        · rw [is]
-    · rw [is.2.2]
 
 theorem answer4_names {cfg : HostConfig} {ch : Whole.Choices} {now : Nat} {st st' : HostPaths} {p : List UInt8}
     {link : StackBoundary.LinkCast} {act : Icmp4Action} {owe : List StackBoundary.Frame} (named : Names4 st.routes)
@@ -175,7 +140,7 @@ theorem step_names {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} 
     · unfold Whole.HeldReleased at is
       split at is
       · obtain ⟨_, _, -, -, ⟨_, _, -, is⟩ | ⟨-, is⟩⟩ := is
-        · exact (tooBig6_routes is).symm ▸ named
+        · exact (cachedTooBig6_routes is).symm ▸ named
         · rw [is]; exact named
       · rw [is]; exact named
   case advice sense k =>
@@ -211,7 +176,7 @@ theorem step_names {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} 
     · obtain ⟨-, is⟩ := is
       split at is
       · rw [is]; exact named
-      · exact (tooBig6_routes is).symm ▸ named
+      · exact (cachedTooBig6_routes is).symm ▸ named
     · rw [is.1]; exact named
   all_goals
     have same : q'.paths.routes = q.paths.routes := by
@@ -277,15 +242,15 @@ theorem Four.move {c₀ : fictionet_layer_ip.Config} {st st' : IpEvolvedState} {
     (step : IpEvolvedMove c₀ st e st') : Four st' := by
   have routers := four.routers c₀
   cases e with
-  | normal ev => obtain ⟨quiet, q', step, rfl⟩ := step; exact four.next (host_step quiet routers four.named step)
+  | normal ev => obtain ⟨quiet, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩ := step; exact four.next (host_step (q := { st.q with sent4 := [] }) quiet routers four.named step :)
   | routed ev now sg4 sg6 =>
-    obtain ⟨-, -, -, -, -, q', step, rfl⟩ := step
-    exact four.next ⟨step_names (static_four routers sg4 sg6) four.named step, Whole.step_gateway4 step⟩
+    obtain ⟨-, -, -, -, -, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩ := step
+    exact four.next ⟨(step_names (q := { st.q with sent4 := [] }) (static_four routers sg4 sg6) four.named step :), (Whole.step_gateway4 step :)⟩
   | taken ev lookup address sg4 sg6 =>
-    obtain ⟨-, -, -, -, -, -, q', step, rfl⟩ := step
-    exact four.next (taken_step (wide := hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) address) (static_four routers sg4 sg6) four.named step)
+    obtain ⟨-, -, -, -, -, -, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩ := step
+    exact four.next (taken_step (q := { st.q with sent4 := [] }) (wide := hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) address) (static_four routers sg4 sg6) four.named step :)
   | routedWrap4 =>
-    obtain ⟨_, _, _, _, _, _, q', -, -, -, -, -, ⟨_, step, rfl⟩, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, q', -, -, -, -, -, ⟨_, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩, rfl⟩ := step
     exact four.next ⟨four.named, (Whole.step_gateway4 step :)⟩
   | routedWrap6 =>
     obtain ⟨_, _, _, q', -, -, -, -, ⟨_, step, rfl⟩, rfl⟩ := step

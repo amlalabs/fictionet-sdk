@@ -1619,10 +1619,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Sets the per-connection Diffserv / TOS octet (RFC 9293 section
-    /// 3.9.1.9, MUST-48), masking the low two ECN bits (RFC 3168).
+    /// 3.9.1.9, MUST-48), masking the low two ECN bits (RFC 3168). Another
+    /// octet can give the row another next hop, so what the layer below
+    /// deferred may go.
     pub(crate) const fn set_tos(&mut self, tos: u8) {
         self.settings.tos = tos & 0xfc;
         self.refresh_cold_mask();
+        self.unblocked();
+    }
+
+    /// The layer below may now take what it deferred of this row.
+    pub(crate) const fn unblocked(&mut self) {
+        if (self.incarnation.cold_mask & COLD_DEFERRED) != 0 {
+            self.put_off(false);
+            self.owes = true;
+        }
     }
 
     /// Sets the per-connection IP TTL / Hop Limit (RFC 9293 section 3.9.2,

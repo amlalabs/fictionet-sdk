@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 import StackProofs.Top.Glue.PollTcpTurn
@@ -254,6 +255,21 @@ theorem until_run_keeps_ready {isIp udpEmpty tcpIdle : Bool}
     obtain ⟨h2, hn2, hl2⟩ := ih h1
     exact ⟨h2, hn2.trans hn1, hl2.trans hl1⟩
 
+/-- IP's clock is not after the call time of a ready stack at a public instant. -/
+theorem LowerStackReady.ip_call_clock {s : Stack R MB} (ready : LowerStackReady s)
+    (atMost : s.last_now ≤ facade.MAX_INSTANT_MS) : s.ip.host.now.val ≤ Machines.callTime s.last_now := by
+  have most : s.last_now.val ≤ facade.MAX_INSTANT_MS.val := atMost
+  have maxEq : facade.MAX_INSTANT_MS.val = 9223372036854775 := by unfold facade.MAX_INSTANT_MS; decide
+  have wide : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
+  have own : s.ip.host.now.val ≤ s.last_now.val := ready.ipClock
+  unfold Machines.callTime
+  omega
+
+theorem boundedReady_expires :
+    StackReadyExpires (R := R) (MB := MB)
+      (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) :=
+  fun ready ended => ⟨ready.1.ip_call_clock ready.2, ready.1.expire ended, ready.2⟩
+
 /-- Every `UntilBlockedRun` preserves `LowerStackReady`, `now`, and
 `stack.last_now` unconditionally. -/
 theorem until_blocked_keeps_ready {isIp udpEmpty tcpIdle : Bool}
@@ -267,9 +283,9 @@ theorem until_blocked_keeps_ready {isIp udpEmpty tcpIdle : Bool}
     out.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
   refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
-  | full lower =>
+  | full lower ended =>
     obtain ⟨hr1, hl1⟩ := lower_drain_keeps_ready lower hr
-    exact ⟨hr1, rfl, hl1⟩
+    exact ⟨hr1.expire ended, rfl, hl1⟩
   | ready lower turns =>
     obtain ⟨hr1, hl1⟩ := lower_drain_keeps_ready lower hr
     obtain ⟨hr2, hn2, hl2⟩ := until_run_keeps_ready turns hr1

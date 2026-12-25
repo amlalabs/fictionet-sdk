@@ -126,6 +126,9 @@ structure WriteRequestSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q
   inv : StateInv c s' q'
   nd_eq : s'.nd = s.nd
   now_eq : s'.now = s.now
+  table_held : (∀ entry ∈ q.arp.table, ArpEntryHasRow s entry) →
+    ∀ entry ∈ q'.arp.table, ArpEntryHasRow s' entry
+  requests_recorded : ArpRequestsRecorded s q → ArpRequestsRecorded s' q'
   nd_same : (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val → q'.nd = q.nd)
   not_dad : (∀ e ∈ es, (_root_.Link.Calls.rfc c).down e ≠ [] →
       ∀ t a opts ip icmp r w, e ≠ .dadNs t a opts ip icmp r w)
@@ -410,6 +413,10 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
               obtain ⟨m2', hm2', hk2, ha2⟩ := hget1 j hj m2 hm2
               rw [ha1, ha2]
               exact inv1.nb_nodup i j hi hj hij m1' m2' hm1' hm2' (hk1 hne1) (hk2 hne2)
+        case nbClaimsDistinct =>
+          change ArpClaimsDistinct s'.neighbours.val s.now
+          rw [hs1_nb_val]
+          exact inv1.nb_claims_distinct.replace hn_get rfl (fun _ => .inl (isPending_ne_empty hku))
         case nbResolvedInTable =>
           exact fun m hm hmr hmu => by
               rw [hs1_nb_val] at hm
@@ -549,7 +556,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
           refine ⟨d, lv, h1, fun x hx => ?_,
             h3.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned, q', hq1_clk] using h⟩
           exact (h2 x hx).imp_right (.imp_left fun hmd => hm.mpr (Or.inl hmd))))
-  refine ⟨s', out', es1 ++ [ev_req], q', { run := ?_, out_len := hout'_len, runs := .snoc hruns1 hstep_req, below_out := ?_, above_out := ?_, up_out := ?_, down_frame := ?_, time_ok := ?_, inv := hinv', nd_eq := rfl, now_eq := rfl, nd_same := ?_, not_dad := ?_ }⟩
+  refine ⟨s', out', es1 ++ [ev_req], q', { run := ?_, out_len := hout'_len, runs := .snoc hruns1 hstep_req, below_out := ?_, above_out := ?_, up_out := ?_, down_frame := ?_, time_ok := ?_, inv := hinv', nd_eq := rfl, now_eq := rfl, table_held := ?_, requests_recorded := ?_, nd_same := ?_, not_dad := ?_ }⟩
   · unfold fictionet_layer_link.Link.write_request
     rw [hwanted, Std.bind_ok, neighbours_len_eq, Std.bind_ok]
     rw [ite_eq_right_of_eq_false _ _ (eq_false hne8)]
@@ -565,6 +572,31 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
       · exact Or.inl h
       · exact Or.inr (by rw [h, inv.clock_eq])
     · simp only [List.mem_singleton] at h2; subst h2; exact Or.inr rfl
+  · intro prior entry member
+    change entry ∈ q1.arp.table at member
+    obtain ⟨row, inside, resolved, live, address⟩ := prior entry
+      (flush_expired_with_nd_post.table_sublist.subset (forget_unkept_post.table_sublist.subset member))
+    obtain ⟨place, within, read⟩ := List.getElem_of_mem inside
+    have rowRead : s.neighbours.val[place]? = some row :=
+      (List.getElem?_eq_getElem within).trans (congrArg some read)
+    have different : place ≠ idx.val := by
+      intro same
+      rw [same, hn_get] at rowRead
+      obtain rfl := Option.some.inj rowRead
+      exact isPending_ne_resolved hku resolved
+    refine ⟨row, List.mem_of_getElem? (i := place) ?_, resolved, live, address⟩
+    rw [hs1_nb_val, List.getElem?_set_ne (Ne.symm different)]
+    exact rowRead
+  · intro prior row member at_ requested
+    rw [hs1_nb_val] at member
+    change (bytes4 row.address, at_.val) ∈ q1.arp.asked ++ [(bytes4 n0.address, s.now.val)]
+    rcases List.mem_or_eq_of_mem_set member with old | rfl
+    · apply List.mem_append_left
+      rw [forget_unkept_post.asked_eq, flush_expired_with_nd_post.asked_eq]
+      exact prior row old at_ requested
+    · change When.At s.now = .At at_ at requested
+      cases requested
+      exact List.mem_append_right _ (List.mem_singleton_self _)
   · intro missed overdue
     have sameNd : q1.nd = q.nd := ndForget.trans (ndFlush missed (by rwa [inv.clock_eq]))
     have clear : m = false := by

@@ -43,7 +43,7 @@ private theorem IpNativeUnifiedAt.address_unchanged_quiet
   obtain ⟨s', lower, hhost, inv'⟩ := atSt.inv.lower_progress
   let rep := RfcFormIpReading.ipAddressReportOf r_
   have step : IpNativeRoutedStep c₀ st (.evolved (.normal (.linkAddress rep))) st :=
-    ⟨⟨⟨id, st.q, Or.inl ⟨same, rfl⟩, rfl⟩, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+    ⟨⟨⟨id, st.q, .quietHost (Or.inl ⟨same, rfl⟩), rfl⟩, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
   have runs := atSt.runs.snoc step
   exact atSt.notice_arrives_quiet (ev := .evolved (.normal (.linkAddress rep))) htail (ipEvQuiet_of_normal _) rfl
     (arrive_address now r_ report lower) (st' := st) { atSt with
@@ -57,6 +57,8 @@ private theorem IpNativeUnifiedAt.address_unchanged_quiet
         rfl rfl .nil .nil
       control := atSt.control.step step
       left := atSt.left.append (by simp)
+      noRedirect := atSt.noRedirect_after (by rw [hhost]; exact id)
+      hops := atSt.hops_step step
       errors := atSt.errors_after (by rw [hhost])
       now_eq := by rw [hhost, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
       aged := by rw [hhost]; exact atSt.aged }

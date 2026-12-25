@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollReturnsAsk
+import StackProofs.Effect.Iface.AddressingSame
 import StackProofs.Effect.SetReassemblyTimeout
 import StackProofs.Top.Glue.PollPublicClockContextObservationsContext
 import StackProofs.Top.Glue.PollNativeHardwareSetterFrame
@@ -63,9 +64,11 @@ theorem PublicAsk.setRoutes_returns (routes : Slice fictionet_layer_ip.given.Giv
     (PublicAsk.setRoutes routes : PublicAsk p).Returns before := by
   change ∃ answer next, iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)
   obtain ⟨given, listed⟩ : ∃ given, fictionet_layer_ip.given.GivenRoutes.of routes = ok given := by
-    by_cases past : 8 < routes.length
-    · exact ⟨_, (IpGiven.given_routes_of_spec routes).1 past⟩
-    · obtain ⟨_, kept, -⟩ := (IpGiven.given_routes_of_spec routes).2 (by omega)
+    obtain ⟨refused, taken⟩ := IpGiven.given_routes_of_spec routes
+    by_cases why : 8 < routes.length ∨ ∃ r ∈ routes.val, IpGiven.GroupAddress4 r.via_router
+    · exact ⟨_, refused why⟩
+    · rw [not_or] at why
+      obtain ⟨_, kept, -⟩ := taken (Nat.not_lt.mp why.1) fun r inside group => why.2 ⟨r, inside, group⟩
       exact ⟨_, kept⟩
   unfold iface.InterfaceOf.set_routes iface.InterfaceOf.set_addressing
   rw [listed, Std.bind_ok]
@@ -73,9 +76,12 @@ theorem PublicAsk.setRoutes_returns (routes : Slice fictionet_layer_ip.given.Giv
   | none => exact ⟨_, _, rfl⟩
   | some list =>
     obtain ⟨v4, n4, v6, n6, split, -⟩ := IpGiven.given_addrs_split_spec before.ifaceState.cx.given_addrs
-    have routed := IpGiven.given_routes_routing_spec list before.ifaceState.cx.given_addrs
-    simp only [split, routed, Std.bind_ok]
-    exact ⟨_, _, rfl⟩
+    obtain ⟨routing, routed⟩ : ∃ routing, fictionet_layer_ip.given.GivenRoutes.routing list
+        before.ifaceState.cx.given_addrs = ok routing := ⟨_, IpGiven.given_routes_routing_spec _ _⟩
+    obtain ⟨other, compares, -⟩ := StackEffect.addressing_other
+      { v4, n4, v6, n6, routing } before.ifaceState.cx.addressing
+    simp only [split, routed, compares, Std.bind_ok, Std.uncurry_apply_pair]
+    cases other <;> exact ⟨_, _, rfl⟩
 
 theorem PublicAsk.sourceFor_returns (remote : addresses.Address) :
     (PublicAsk.sourceFor remote : PublicAsk p).Returns before := by

@@ -35,7 +35,7 @@ theorem EntrySockets.one {cfg : p.Iface} {before first first' : p.Sockets} {f f'
 
 theorem ReceiveSteps.one {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {first : p.Sockets} {f : Bool}
     {input input' : PollEgressInput p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
-    {a b : List (IpStepMade p.R p.MB p.UdpTurn)} (x : ReceiveSteps p cfg eff dev first f input a)
+    {a b : List (IpStepMade p.R p.MB p.TransportTurn)} (x : ReceiveSteps p cfg eff dev first f input a)
     (y : ReceiveSteps p cfg eff dev first f input' b) : input = input' ∧ a = b := by
   cases x with
   | regular medium firstPull first_ ran taken pulled pull =>
@@ -64,7 +64,7 @@ theorem ReceiveSteps.one {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {first
       obtain rfl := Library.ok_inj (medium.symm.trans medium')
       exact ⟨rfl, by rw [first_.one first_', taken.one taken', last_.one last_']⟩
 
-theorem PollSteps.one {s : p.State} {timestamp : time.Instant} {a b : List (IpStepMade p.R p.MB p.UdpTurn)}
+theorem PollSteps.one {s : p.State} {timestamp : time.Instant} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
     (x : PollSteps p s timestamp a) (y : PollSteps p s timestamp b) : a = b := by
   obtain ⟨_, _, _, _, _, _, _, _, _, advance, owed, entry, before, routes, receive, egress, rfl⟩ := x
   obtain ⟨_, _, _, _, _, _, _, _, _, advance', owed', entry', before', routes', receive', egress', rfl⟩ := y
@@ -100,7 +100,7 @@ private theorem standalone_entry_one {cfg s s' : p.Iface} {before synced synced'
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_pair_inj (pull.symm.trans pull')).2
       exact ⟨rfl, (Library.ok_pair_inj (prepare.symm.trans prepare')).2⟩
 
-theorem PollEgressSteps.one {s : p.State} {timestamp : time.Instant} {a b : List (IpStepMade p.R p.MB p.UdpTurn)}
+theorem PollEgressSteps.one {s : p.State} {timestamp : time.Instant} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
     (x : PollEgressSteps p s timestamp a) (y : PollEgressSteps p s timestamp b) : a = b := by
   obtain ⟨_, _, _, _, _, entry, _, _, _, _, _, _, _, _, _, _, run, sockets_, routes, pull, egress, rfl⟩ := x
   obtain ⟨_, _, _, _, _, entry', _, _, _, _, _, _, _, _, _, _, run', sockets_', routes', pull', egress', rfl⟩ := y
@@ -143,7 +143,7 @@ private theorem single_entry_one {cfg s s' : p.Iface} {before set set' : p.Socke
       exact ⟨rfl, rfl, rfl⟩
 
 theorem SingleFrameSteps.one {acquiring active : Bool} {eff : time.Instant} {ready : p.State}
-    {a b : List (IpStepMade p.R p.MB p.UdpTurn)} (x : SingleFrameSteps p acquiring active eff ready a)
+    {a b : List (IpStepMade p.R p.MB p.TransportTurn)} (x : SingleFrameSteps p acquiring active eff ready a)
     (y : SingleFrameSteps p acquiring active eff ready b) : a = b := by
   cases x with
   | empty none_ =>
@@ -161,7 +161,7 @@ theorem SingleFrameSteps.one {acquiring active : Bool} {eff : time.Instant} {rea
       obtain rfl := Library.ok_inj (leave.symm.trans leave')
       rw [pulled.one pulled']
 
-theorem PollIngressSingleSteps.one {s : p.State} {timestamp : time.Instant} {a b : List (IpStepMade p.R p.MB p.UdpTurn)}
+theorem PollIngressSingleSteps.one {s : p.State} {timestamp : time.Instant} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
     (x : PollIngressSingleSteps p s timestamp a) (y : PollIngressSingleSteps p s timestamp b) : a = b := by
   obtain ⟨_, _, _, _, _, ready, _, _, _, _, _, _, _, run, sockets_, routes, pull, single, rfl⟩ := x
   obtain ⟨_, _, _, _, _, ready', _, _, _, _, _, _, _, run', sockets_', routes', pull', single', rfl⟩ := y
@@ -178,12 +178,14 @@ theorem PollIngressSingleSteps.one {s : p.State} {timestamp : time.Instant} {a b
     rfl
   rw [routes.one routes', pull.one pull', single.one single']
 
-theorem PollMaintenanceSteps.one {s : p.Iface} {timestamp : time.Instant} {a b : List (IpStepMade p.R p.MB p.UdpTurn)}
-    (x : PollMaintenanceSteps p s timestamp a) (y : PollMaintenanceSteps p s timestamp b) : a = b := by
-  obtain ⟨_, _, _, _, _, advance, owed, routes, pull, rfl⟩ := x
-  obtain ⟨_, _, _, _, _, advance', owed', routes', pull', rfl⟩ := y
+theorem PollMaintenanceSteps.one {s : p.Iface} {set : p.Sockets} {timestamp : time.Instant}
+    {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
+    (x : PollMaintenanceSteps p s set timestamp a) (y : PollMaintenanceSteps p s set timestamp b) : a = b := by
+  obtain ⟨_, _, _, _, _, _, advance, owed, told, routes, pull, rfl⟩ := x
+  obtain ⟨_, _, _, _, _, _, advance', owed', told', routes', pull', rfl⟩ := y
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj (advance.symm.trans advance')
   obtain rfl := Library.ok_inj (owed.symm.trans owed')
+  obtain rfl := Library.ok_inj (told.symm.trans told')
   rw [routes.one routes', pull.one pull']
 
 #print axioms PollSteps.one

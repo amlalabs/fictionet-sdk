@@ -194,7 +194,7 @@ theorem StandaloneEgressLoop.no_frame {start mid : State}
   have silent : ∀ {went : iface.Went}, went = .Nothing ∨ went = .Retry → went ≠ .Sent := by
     rintro _ (rfl | rfl) <;> exact nofun
   cases loop with
-  | lowerBlocked step settled =>
+  | lowerBlocked step _ settled =>
     rw [EgressEnd.settle_dev settled]
     exact lower_unsent step nofun
   | noWork step unsent => exact lower_unsent step (silent unsent)

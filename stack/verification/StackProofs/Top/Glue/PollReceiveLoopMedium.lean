@@ -588,12 +588,15 @@ private theorem redirected_keeps_medium {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.redirected Mem s now target destination tlla = ok s') : s'.medium = s.medium := by
   unfold discovery.Link.redirected at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  rw [ok.injEq] at h; rw [← h]
-  have kept := apply6_keeps_medium hs1
-  exact kept
+  split at h
+  · rw [ok.injEq] at h; rw [← h]
+  · obtain ⟨_, -, h⟩ := bind_ok_elim h
+    obtain ⟨_, -, h⟩ := bind_ok_elim h
+    obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
+    obtain ⟨_, -, h⟩ := bind_ok_elim h
+    rw [ok.injEq] at h; rw [← h]
+    have kept := apply6_keeps_medium hs1
+    exact kept
 
 private theorem admit_solicited_keeps_medium {s s' : ArrayLink} {now : U64} {b : Bool}
     (h : discovery.Link.admit_solicited Mem s now = ok (b, s')) : s'.medium = s.medium := by
@@ -631,6 +634,7 @@ private theorem solicited_keeps_medium {s s' : ArrayLink} {now : U64} {env : ndw
           obtain ⟨_, -, h⟩ := bind_ok_elim h
           obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
           have h2 := (apply6_keeps_medium hs2).trans h1
+          obtain ⟨_, -, h⟩ := bind_ok_elim h
           obtain ⟨_, -, h⟩ := bind_ok_elim h
           obtain ⟨o1, -, h⟩ := bind_ok_elim h
           cases o1 with
@@ -697,13 +701,8 @@ private theorem discovery_keeps_medium {s s' : ArrayLink} {now : U64}
 
 private theorem learn_keeps_medium {s s' : ArrayLink} {address : U32}
     {link : Std.Array U8 6#usize} {now : U64} {insert : Insert} {announced : Announced} {b : Bool}
-    (h : Link.learn Mem s address link now insert announced = ok (b, s')) : s'.medium = s.medium := by
-  cases (LinkEffect.learn_effect Mem s address link now insert announced b s').mp h with
-  | group | locked | refused | full => rfl
-  | merged _ _ _ _ _ _ _ remember =>
-    rw [(LinkEffect.remember_neighbour_effect Mem _ _ _).mp remember |>.frame]
-  | added _ _ _ _ _ _ _ _ _ _ _ remember =>
-    rw [(LinkEffect.remember_neighbour_effect Mem _ _ _).mp remember |>.frame]
+    (h : Link.learn Mem s address link now insert announced = ok (b, s')) : s'.medium = s.medium :=
+  congrArg (·.medium) ((LinkEffect.learn_effect Mem s address link now insert announced b s').mp h).frame
 
 private theorem arp_keeps_medium {s s' : ArrayLink} {now : U64} {p : Slice U8}
     (h : Link.arp Mem s now p = ok s') : s'.medium = s.medium := by

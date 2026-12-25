@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinPrefix
 import StackProofs.Top.Glue.PollPublicPollJoinEgress
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
 import StackProofs.Top.Glue.PollPublicPollJoinArrivalMark
+import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 
 /-! # The calls that poll, from the laws of their native steps -/
 
@@ -46,7 +47,7 @@ theorem PublicPollMade.steps {before after : p.State} {call : PublicCall p befor
 
 /-- A run of native steps of a poll leaves the receive limit of Link as it was. -/
 theorem PublicPollMade.limit {a b : p.State} {m : PublicModel p} {device : List (PublicDeviceEvent p.D) → Prop}
-    {made : List (IpStepMade p.R p.MB p.UdpTurn) → Prop} {extra : PublicModel p → Prop}
+    {made : List (IpStepMade p.R p.MB p.TransportTurn) → Prop} {extra : PublicModel p → Prop}
     (ran : PublicPollMade (T := T) (told := told) p a b m device made extra) :
     b.ifaceState.stack.link.receive_limit = a.ifaceState.stack.link.receive_limit :=
   let ⟨_, _, _, _, saw, _⟩ := ran
@@ -192,21 +193,15 @@ theorem PublicCall.pollMaintenance_made {before : p.State} {model : PublicModel 
         PublicCall p before ((before.withIface next).withSockets nextSockets)).DeviceCalls
       (PublicCall.pollMaintenance (p := p) (before := before) timestamp next nextSockets ran :
         PublicCall p before ((before.withIface next).withSockets nextSockets)).IpSteps
-      (fun _ => True) := by
-  obtain ⟨steps, made, chain⟩ := poll_maintenance_steps ran
-  refine PublicPollRan.still_ reached
-    ((laws.maintenance ran model reached).weaken (fun _ h => h.1) fun _ _ _ h => ⟨trivial, h⟩) chain ?_ made (fun _ _ h => h) (by
-      obtain ⟨_, _, _, _, _, _, _, configured, pulled, rfl⟩ := made
-      intro step here
-      rcases List.mem_append.mp here with here | here
-      · exact configured.others step here
-      · obtain rfl := List.mem_singleton.mp here; simp)
-  obtain ⟨_, _, _, routes, calls, _, _, configured, pulled, rfl⟩ := made
-  rw [ipCallsOf_append, ipCallsOf_one]
-  intro call here
-  rcases List.mem_append.mp here with here | here
-  · exact configured.idle call here
-  · exact pulled.still call here
+      (PublicSynced p ((before.withIface next).withSockets nextSockets)) := by
+  obtain ⟨_, _, cfg, synced, _, advance, owed, told, pull⟩ := poll_maintenance_ran ran
+  obtain ⟨_, test, sync⟩ := public_sync_sockets_of_run told
+  have made := ((public_poll_clock_ran laws advance owed reached).thenNone
+    fun _ _ at_ _ => public_sync_ran laws (state := (before.withIface cfg).withSockets _) test sync at_).then
+      (made := PollMaintenanceSteps p before.ifaceState before.sockets timestamp)
+      (fun _ _ at_ synced_ => public_pull_phase_ran laws (state := (before.withIface cfg).withSockets synced) pull at_ synced_)
+      fun _ _ a b => ⟨_, _, _, _, _, _, advance, owed, told, a, b, rfl⟩
+  exact made.atEnd.weaken (fun _ none_ => none_.1) fun _ _ _ synced_ => synced_
 
 theorem PublicCall.pollMaintenance_joins {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {timestamp : time.Instant} {next : p.Iface} {nextSockets : p.Sockets}

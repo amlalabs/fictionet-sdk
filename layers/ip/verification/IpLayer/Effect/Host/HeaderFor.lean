@@ -72,7 +72,7 @@ inductive Route4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (notZero : first ≠ 0#u32) (notLoopback : first ≠ 127#u32)
       (found : Hop4 mem host top source destination send.tos hop)
       (made : Address4 hop address)
-      (header : Host.header4 mem host send source destination address = ok r) :
+      (header : Host.header4 mem host send destination address = ok r) :
       Route4 host send top source destination r
 
 /-- What `Host.header_for mem host send` answers. -/

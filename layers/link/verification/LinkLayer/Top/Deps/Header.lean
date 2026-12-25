@@ -571,9 +571,16 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
           subst refusal
           obtain ⟨hne_bc, hne_mc, hnot_held⟩ := destination_v4_none_spec s a inv.nb_nodup inv.nb_used_bound inv.nb_hint_valid er
           have octets := bytes4_from_be_bytes a
-          obtain ⟨esU, q1, hrunsU, hsilU, hclkU, haddrU, hndU, inv1, hfresh1, hnone⟩ :=
-            inv.forget_unkept (core.num.U32.from_be_bytes a)
-              (fun m hm hmr hmu haddr => hnot_held m hm haddr ⟨hmr, hmu⟩) hfresh
+          obtain ⟨esU, q1, forget⟩ := inv.forget_unkept (core.num.U32.from_be_bytes a)
+            (fun m hm hmr hmu haddr => hnot_held m hm haddr ⟨hmr, hmu⟩) hfresh
+          have hrunsU := forget.runs
+          have hsilU := forget.quiet
+          have hclkU := forget.clock_eq
+          have haddrU := forget.addrs4_eq
+          have hndU := forget.nd_eq
+          have inv1 := forget.inv
+          have hfresh1 := forget.fresh
+          have hnone := forget.spa_ne
           have eligible : q1.addrs4 = [] ∨ q1.ArpCoolingDown (a.val.map _root_.Link.ofWire) := by
             rcases reason with cooling | absent
             · right
@@ -644,7 +651,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
     refine ⟨o, ho, ?_, ?_, ?_⟩
     · intro hd heq
       subst heq
-      obtain ⟨rfl, hle_mtu, -, -, -, -⟩ := hnow _ rfl
+      obtain ⟨rfl, hle_mtu, -, -, -⟩ := hnow _ rfl
       have hmtu_le : s.nd.link_mtu.val ≤ c.station.deviceMtu := by
         rw [inv.station_device_mtu_eq]; exact inv.mtu_bounds.2
       refine ⟨by dsimp only; rw [h14]; omega, by dsimp only; rw [h60]; omega, ?_, fun f selected => ⟨f, by cases selected <;> rfl, fun now => hnow_devref _ now f⟩⟩
@@ -752,31 +759,16 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
       have hres6' := resolve6_post.run
       have inv2 := resolve6_post.inv
       have hs2_now := resolve6_post.now_eq
-      have hbusy6 := resolve6_post.stale_fill
+      have hbusy6 := resolve6_post.waiting
       rw [hres6, ok.injEq] at hres6'; subst hres6'
-      have haddr_ne1 : core.num.U128.from_be_bytes a ≠ 1#u128 := by
-        intro h1
-        have ho_u := ho
-        change LinkEffect.headerAnswer Mem s rq = ok .Later at ho_u
-        cases (LinkEffect.header_effect Mem s rq _).mp ho_u with
-        | v4 _ _ hop' _ => rw [hhop] at hop'; cases hop'
-        | v6 _ _ _ hop' send =>
-          rw [hhop] at hop'
-          cases hop'
-          cases send with
-          | stale usable _ _ => exact usable (Or.inr h1)
-          | waiting usable _ _ _ _ _ => exact usable (Or.inr h1)
       have hcond6_1 :
-          (Link.stale_would_fill_active Mem s1 (.V6 a) = ok true ∧ activeCount s1.nd.cache.val = 7 ∧
-            core.num.U128.from_be_bytes a ≠ 1#u128) ∨
           (Link.destination Mem s1 (.V6 a) = ok none ∧
             let addr := core.num.U128.from_be_bytes a
             addr ≠ 0#u128 ∧ addr ≠ 1#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff ∧
             (s1.resolution_serial ≠ core.num.U64.MAX ∨ HasActiveOrTentative s1) ∧
             (∃ src, nd.Nd.assigned_source Mem s1.nd = ok src ∧
-              (src ≠ 0#u128 ∨ nd.Nd.has_tentative Mem s1.nd = ok true))) :=
-        hcond6.imp (fun h => ⟨h.1, h.2, haddr_ne1⟩) (fun h => by
-          obtain ⟨dest, nonzero, nonloop, multicast, sources⟩ := h
+              (src ≠ 0#u128 ∨ nd.Nd.has_tentative Mem s1.nd = ok true))) := by
+          obtain ⟨dest, nonzero, nonloop, multicast, sources⟩ := hcond6
           refine ⟨dest, nonzero, nonloop, multicast, ?_, sources⟩
           have header := ho
           change LinkEffect.headerAnswer Mem s rq = ok .Later at header
@@ -786,10 +778,6 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
             rw [hhop] at hop
             cases hop
             cases send with
-            | stale _ resolved _ =>
-              change Link.destination Mem s (.V6 a) = ok none at dest
-              rw [dest] at resolved
-              cases Library.ok_inj resolved
             | waiting _ _ _ room _ _ _ =>
               rcases room with space | ⟨token, tokenRead⟩
               · exact Or.inl space
@@ -803,28 +791,8 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
                 have addrEq : address = a := by rw [hhop] at hopRead; cases hopRead; rfl
                 subst address
                 exact Or.inr (Or.inr (Or.inl
-                  ⟨index.val, within, socket, slot, socketAddr ▸ nonzero, Or.inr ⟨live, Or.inl incomplete⟩⟩)))
-      have hguard6 :
-          (∃ s₀, linkLayer.prepare s₀ s1.now = ok (none, s1)) ∨
-          (Link.stale_would_fill_active Mem s' (.V6 a) = ok true ∧ activeCount s'.nd.cache.val = 7) ∨
-          Link.destination Mem s' (.V6 a) = ok none := by
-        rcases hguard with ⟨s₀, hprep₀⟩ | hlat'
-        · left
-          have hnow_le : min now.val (U64.max - 1) ≤ s.now.val := prepare_now_ge hprep₀
-          have hnow1_eq : now1 = s.now := UScalar.eq_of_val_eq (by rw [hnow1_val]; omega)
-          have hs1_eq : s1 = s := by dsimp only [s1]; rw [hnow1_eq]
-          rw [hs1_eq]
-          exact ⟨s₀, prepare_at_output_now hprep₀⟩
-        · obtain ⟨o', header_v6_post⟩ := LinkLayerNdWire.header_v6_spec inv2 rq a hhop
-          have ho' := header_v6_post.run
-          have hlater' := header_v6_post.later
-          change LinkEffect.headerAnswer Mem s' rq = ok o' at ho'
-          rw [hlat', ok.injEq] at ho'; subst ho'
-          obtain ⟨-, hcond'⟩ := hlater' rfl
-          rcases hcond' with hsf | hdst
-          · exact Or.inr (Or.inl hsf)
-          · exact Or.inr (Or.inr hdst.1)
-      obtain ⟨hbusy_s', hprep_s'⟩ := hbusy6 a rfl hcond6_1 hguard6
+                  ⟨index.val, within, socket, slot, socketAddr ▸ nonzero, Or.inr ⟨live, Or.inl incomplete⟩⟩))
+      obtain ⟨hbusy_s', hprep_s'⟩ := hbusy6 a rfl hcond6_1
       have hnow_le_s' : min now.val (U64.max - 1) ≤ s'.now.val := by rw [hs2_now, hnow1_val]; exact le_max_right _ _
       have hprep_eq := prepare_eq_at_now s' now hnow_le_s'
       refine ⟨?_, fun s'' hp => hprep_s' s'' (by rwa [← hprep_eq])⟩

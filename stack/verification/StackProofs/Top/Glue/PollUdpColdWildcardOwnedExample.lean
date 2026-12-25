@@ -19,8 +19,8 @@ private abbrev ownedUdpSockMem := vecUdpSocketsMemory .Off
 
 private theorem owned_iface_sources_valid
     {s0 iface1 : iface.InterfaceOf R0 MB0}
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {stamp : time.Instant}
-    (cfg : BareIpLoopbackConfigured s0 iface1 sources ports stamp) :
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {stamp : time.Instant}
+    (cfg : BareIpLoopbackConfigured s0 iface1 sources ports ipv4Ids stamp) :
     StackUdpSourcesValid iface1.stack := by
   have hG4 : group4 0#u32 = ok false := by rw [UdpEffect.group4_eq]; rfl
   have hG6 : group6 0#u128 = ok false := by rw [UdpEffect.group6_eq]; rfl
@@ -43,7 +43,7 @@ private theorem owned_iface_sources_valid
 transmits the queued datagram, and returns its UDP state to the retained
 relation on the very same public device write. -/
 theorem owned_cold_wildcard_public_poll_returns_retained
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
     (distinctPorts : portA ≠ portB)
@@ -53,7 +53,7 @@ theorem owned_cold_wildcard_public_poll_returns_retained
       (a b : sockets.UdpHandle) (frame : Slice U8) (packet : FictionetSpec.Ip.Ipv4Datagram)
       (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (l l' : List RetainedUdpEvent)
       (h h' : List UdpPullHistoryItem) (occ : ColdWildcardOccurrence),
-      iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
+      iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
       iface.InterfaceOf.set_ip_addrs fresh bareIpLoopbackCidrs = ok (true, configured) ∧
       StandardOwnedSocketStartBeforeSync id tcpKey udpKey ss ∧
@@ -81,7 +81,7 @@ theorem owned_cold_wildcard_public_poll_returns_retained
     rows, source4, source6, _, size4, size6, _, _, _, _, _, _, _, emptyB,
     localAddr, _, _, _, ⟨_, _, held, _, _, _, _⟩, view, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, run⟩ :=
-    bare_ip_loopback_owned_send_and_sync sources ports stamp id tcpKey udpKey portA portB
+    bare_ip_loopback_owned_send_and_sync sources ports ipv4Ids stamp id tcpKey udpKey portA portB
       nonzeroA nonzeroB distinctPorts data nonempty fits 0#u32
   obtain ⟨polled, _, final, _, frame, packet,
     _sentStep, _sentRows, _drained, _sentRx, _entries, _finalUdp, _gen,
@@ -100,7 +100,7 @@ theorem owned_cold_wildcard_public_poll_returns_retained
   subst s₃'
   have eq₄ : s₄' = s₄ := (Prod.mk.inj (Library.ok_inj (bindB'.symm.trans bindB))).2
   subst s₄'
-  obtain ⟨fresh', configured', cfg⟩ := bare_ip_loopback_configured sources ports stamp
+  obtain ⟨fresh', configured', cfg⟩ := bare_ip_loopback_configured sources ports ipv4Ids stamp
   have eqFresh : fresh' = fresh := Option.some.inj (Prod.mk.inj (Library.ok_inj (cfg.ifaceNew.symm.trans ifaceNew))).1
   subst fresh'
   have eqConfigured : configured' = configured := (Prod.mk.inj (Library.ok_inj (cfg.ifaceSetIpAddrs.symm.trans configure))).2
@@ -168,10 +168,10 @@ theorem owned_cold_wildcard_public_poll_returns_retained
     rw [remote, size4, size6]
     change fictionet_layer_udp.fits payLen LENGTH4_MAX 1480#usize = ok true
     obtain ⟨answer, ran, hSpec⟩ := UdpLayerSend.fits_spec payLen LENGTH4_MAX 1480#usize
-      (by rw [UdpLayerSend.length4_val]; decide)
+      (by rw [UdpLayerTop.length4_max_val]; decide)
     have y : answer = true := hSpec.2 (by
       dsimp only [payLen]
-      rw [UScalar.ofNatCore_val_eq, bytes, UdpLayerSend.length4_val]
+      rw [UScalar.ofNatCore_val_eq, bytes, UdpLayerTop.length4_max_val]
       change data.length + 8 ≤ 65515 ∧ data.length + 8 ≤ 1480
       omega)
     rwa [y] at ran

@@ -1,3 +1,4 @@
+import IpLayer.Top.Held4
 import StackProofs.Top.Glue.PollNativeRoutedLiftWrap4Header
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 
@@ -52,7 +53,7 @@ theorem IpNativeUnifiedAt.wrap_v4_quiet
   obtain ⟨selected, sSh', out', dg, wrapSh, wroteLen, suffix, clock, selectedRoute,
       _, _, _, _, last6, last6Until, inv, noStale, wrapStep⟩ :=
     ipNativeRoutedInv_wrap4_of_header (st := shadow) atSt.inv.shadowRouted atSt.aged
-      shadowConfig (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination headerShadow now out length
+      shadowConfig (by rw [atSt.cfgBase]) (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination headerShadow now out length
   obtain ⟨s', actual, six, limits, shEq⟩ := sixLim_transport_swap
     (f := fun ip => (ipLayer R MB).wrap ip now rq out)
     (fun ip configured cap => ip_layer_wrap_sixLim (ipMem R MB) ip now rq out configured cap) wrapSh
@@ -119,7 +120,8 @@ theorem IpNativeUnifiedAt.wrap_v4_quiet
       · trivial
       · obtain rfl := List.mem_singleton.mp tail
         simp [ageEv, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig])
-    (shEq.symm ▸ after) six (ip_wrap_keeps_six_fit actual).2.1 (ip_wrap_keeps_six_fit actual).limit4_eq noStale' clean'
+    (shEq.symm ▸ after) six (SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws actual).mono fun _ _ => IpLayerTop.Wrapped.fitted)).settled.limits (SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws actual).mono fun _ _ => IpLayerTop.Wrapped.fitted)).limit4_eq
+    (Prod.mk.inj (wrap_held4 actual)).2.trans noStale' clean'
     (by rw [shape]; exact atSt.v6_entries) (by
       change (withShadowSix s' e6).host.now.val = _
       rw [shEq]; exact latest)

@@ -27,7 +27,7 @@ theorem missingRest : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : 
       linkWake Lo n = ok core.num.U64.MAX ∧ tcpWake Lo n = ok core.num.U64.MAX ∧
       udpWake Lo n = ok core.num.U64.MAX := by
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
-  obtain ⟨fresh, next, make, configured, polls⟩ := looped_fragment_poll keys ports set
+  obtain ⟨fresh, next, make, configured, polls⟩ := looped_fragment_poll keys ports ipv4Ids set
   obtain ⟨start⟩ := startOf make set
   have addressed : PublicTrace Lo ⟨fresh, loopedDevice, ss⟩ ⟨next, loopedDevice, ss⟩ :=
     .cons (.setIpAddrs bareIpLoopbackCidrs true next (by exact configured)) (.nil _)
@@ -54,7 +54,7 @@ theorem withoutIp_refuted : ¬ WakesMeet withoutIp := by
       (first_never link (first_never tcp udp)) ⟨0#i64⟩).1
   obtain rfl := (Prod.mk.inj (Library.ok_inj (run.symm.trans silent))).1
   obtain ⟨t, deadline⟩ := due_ m reached
-  obtain ⟨_, none_, _⟩ := right.ip t deadline
+  obtain ⟨_, none_, _⟩ := right.ip t (ipRoutedExceptIds4_counted .. ▸ deadline)
   cases none_
 
 end NetAccept

@@ -57,6 +57,10 @@ theorem deaf_refused : ¬ LearnRule deaf := by
     have := empty _ (List.mem_of_getElem? at_)
     subst this
     exact used unused
+  | recovered _ at_ _ _ active =>
+    have := empty _ (List.mem_of_getElem? at_)
+    subst this
+    exact absurd active (by simp [LinkEffect.no_neighbour_eq])
   | @added i n _ _ at_ =>
     have inside : i < (rows s₀).length := (List.getElem?_eq_some_iff.mp at_).1
     have placed : taught s₀ neighbour neighbourMac 0#u64 .Never .Peer ∈ rows s₀ := by

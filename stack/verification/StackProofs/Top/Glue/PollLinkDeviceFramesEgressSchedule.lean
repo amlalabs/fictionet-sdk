@@ -23,6 +23,10 @@ structure EgressNativeLinkDeviceLaws
     Stack.impl.last_now start.ifaceState.stack = ok tick → live start history →
     live {start with sockets := {start.sockets with tcp := {start.sockets.tcp with now := tick}}} history
   lower : EgressLowerLinkDeviceStep driver now live
+  /-- The reassemblies past their deadline end when the device refuses a frame of the drain. -/
+  expire : ∀ {start : State} {ip : StackEffect.StackIp R MB} {history : List PollLinkEv},
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) start.ifaceState.stack.ip start.ifaceState.stack.last_now = ok ip →
+    live start history → live (start.withIp ip) history
   turn : ∀ {start : State} {s' : iface.InterfaceOf R MB} {dev' : D}
     {set' : Sockets} {tcpDue udpMay changed marked : Bool} {went : iface.Went}
     {history : List PollLinkEv},
@@ -129,6 +133,7 @@ theorem EgressNativeLinkDeviceLaws.toIteration
     (laws : EgressNativeLinkDeviceLaws driver now tcp udp isIp live) :
     EgressLinkDeviceLaws driver now tcp udp isIp udpEmpty live where
   lower := laws.lower
+  expire := laws.expire
   round := by
     intro idle start before result history run initial
     cases result <;> exact egress_round_link_device_of_native_calls laws run initial

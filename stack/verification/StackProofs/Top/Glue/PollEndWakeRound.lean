@@ -70,6 +70,15 @@ theorem PublicLoopState.lower_drain {s : p.Iface} {stack stack' : Stack p.R p.MB
   | idle step | retry step | blocked step => exact here.lower_step laws (s := { s with stack := _ }) step
   | sent step _ ih => exact ih (here.lower_step laws (s := { s with stack := _ }) step)
 
+/-- The reassemblies past their deadline end. -/
+theorem PublicLoopState.expire {s : p.State} {ip : StackEffect.StackIp p.R p.MB} (here : PublicLoopState p isIp s)
+    (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) s.ifaceState.stack.ip
+      s.ifaceState.stack.last_now = ok ip) :
+    PublicLoopState p isIp (s.withStack { s.ifaceState.stack with ip }) := by
+  obtain ⟨m, at_, synced, medium⟩ := here
+  obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, _⟩ := laws.expire ended m at_
+  exact ⟨next, there, by unfold PublicSynced at *; rw [follows.base]; exact synced, by rw [follows.base]; exact medium⟩
+
 /-- A drain that goes on leaves the state ready for a turn. -/
 theorem PublicLoopState.drained {start : p.State} {stack : Stack p.R p.MB} {dev : p.D} {marked changed : Bool}
     (run : LowerDrain p.driver now start.ifaceState.stack start.dev marked stack dev true changed)
@@ -203,6 +212,10 @@ structure LoopKept (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : tim
     iface.egress.InterfaceOf.turn isIp p.driver p.tcp p.udp s.ifaceState now s.dev set (due, waits) before =
       ok (went, after.ifaceState, after.dev, after.sockets, marked) → (went = .Full → afterFull) →
     Between after ∧ (went = .Sent → Turn after)
+  expire : ∀ {s : p.State} {ip : StackEffect.StackIp p.R p.MB}, Between s →
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) s.ifaceState.stack.ip
+      s.ifaceState.stack.last_now = ok ip →
+    Between (s.withStack { s.ifaceState.stack with ip })
 
 variable {Between Turn : p.State → Prop} {afterFull : Prop}
   (kept : LoopKept p isIp udpEmpty tcpIdle now Between Turn afterFull)
@@ -211,7 +224,7 @@ omit laws in
 /-- A loop that carries nothing. -/
 theorem LoopKept.nothing : LoopKept p isIp udpEmpty tcpIdle now (fun _ => True) (fun _ => True) afterFull :=
   ⟨fun _ _ _ => trivial, fun _ _ _ => trivial, fun _ _ => trivial, fun _ _ => trivial, fun _ _ _ _ => trivial,
-    fun _ _ => trivial, fun _ _ _ _ _ => ⟨trivial, fun _ => trivial⟩⟩
+    fun _ _ => trivial, fun _ _ _ _ _ => ⟨trivial, fun _ => trivial⟩, fun _ _ => trivial⟩
 
 omit laws in
 /-- A round that ended the loop, with the public state it started from and what the loop carried to it. -/
@@ -325,9 +338,9 @@ private theorem phase_kept {start out : p.State} {before changed resume noFull :
     PublicLoopState p isIp out ∧ Between out ∧
       (noFull = true → resume = false → EndedByRound p isIp udpEmpty tcpIdle now Turn out) := by
   cases phase with
-  | full lower settled =>
-    exact ⟨(here.lower_drain laws lower).settle laws settled,
-      settle_kept kept (fun _ => full rfl) (drain_kept laws kept lower here carried) settled, nofun⟩
+  | full lower ended settled =>
+    exact ⟨((here.lower_drain laws lower).expire laws ended).settle laws settled,
+      settle_kept kept (fun _ => full rfl) (kept.expire (drain_kept laws kept lower here carried) ended) settled, nofun⟩
   | ready lower turns settled =>
     obtain ⟨there, between, last⟩ := rounds_kept laws kept turns full (here.drained laws lower) (kept.drained here carried lower)
     refine ⟨there.settle laws settled, settle_kept kept (fun one => full ?_) between settled, fun none once => ?_⟩

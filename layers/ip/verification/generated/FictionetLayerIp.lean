@@ -22,6 +22,7 @@ public import FictionetLayerIp.Groups.routes_NO_ROUTE4
 public import FictionetLayerIp.Groups.routes_Route4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.given_Routing_NONE
 public import FictionetLayerIp.Groups.given_same_address
+public import FictionetLayerIp.Groups.given_is_group4
 public import FictionetLayerIp.Groups.given_GivenAddrs
 public import FictionetLayerIp.Groups.given_GivenAddrs_NONE
 public import FictionetLayerIp.Groups.given_GivenAddrs_of_loop
@@ -74,18 +75,11 @@ public import FictionetLayerIp.Groups.icmp_Limit_Insts_CoreCmpEq_assert_fields_a
 public import FictionetLayerIp.Groups.icmp_Limit_new
 public import FictionetLayerIp.Groups.icmp_Limit_take
 public import FictionetLayerIp.Groups.icmp_Limit_Insts_CoreDefaultDefault_default
-public import FictionetLayerIp.Groups.id4_SLOTS
-public import FictionetLayerIp.Groups.id4_IDS
+public import FictionetLayerIp.Groups.id4_BUCKETS
 public import FictionetLayerIp.Groups.id4_Tuple
-public import FictionetLayerIp.Groups.id4_Tuple_matches
-public import FictionetLayerIp.Groups.id4_Tuple_bucket
-public import FictionetLayerIp.Groups.id4_Entry
-public import FictionetLayerIp.Groups.id4_Entry_deadline
-public import FictionetLayerIp.Groups.id4_EMPTY
 public import FictionetLayerIp.Groups.id4_Identifications
 public import FictionetLayerIp.Groups.id4_Identifications_new
-public import FictionetLayerIp.Groups.id4_Identifications_slot_loop
-public import FictionetLayerIp.Groups.id4_Identifications_wait
+public import FictionetLayerIp.Groups.id4_Identifications_bucket
 public import FictionetLayerIp.Groups.id4_Identifications_take
 public import FictionetLayerIp.Groups.igmp_PROTOCOL
 public import FictionetLayerIp.Groups.igmp_HEADER_LEN
@@ -270,9 +264,10 @@ public import FictionetLayerIp.Groups.Host_next_hop6_v6
 public import FictionetLayerIp.Groups.Host_hop6
 public import FictionetLayerIp.Groups.Host_route6_for
 public import FictionetLayerIp.Groups.Host_hop6_for
+public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
+public import FictionetLayerIp.Groups.routes_earliest_expiry4_loop
+public import FictionetLayerIp.Groups.Host_route_end
 public import FictionetLayerIp.Groups.Host_identification_lifetime
-public import FictionetLayerIp.Groups.Host_identification_wake
-public import FictionetLayerIp.Groups.Host_identification_retry_due
 public import FictionetLayerIp.Groups.Host_send_df4
 public import FictionetLayerIp.Groups.header_to
 public import FictionetLayerIp.Groups.Host_header4
@@ -298,6 +293,7 @@ public import FictionetLayerIp.Groups.Ip_new
 public import FictionetLayerIp.Groups.Ip_ready
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
 public import FictionetLayerIp.Groups.Ip_wake_deferred
+public import FictionetLayerIp.Groups.Ip_wake_timers
 public import FictionetLayerIp.Groups.Ip_reassembly_timeout_ms
 public import FictionetLayerIp.Groups.Ip_set_reassembly_timeout_ms
 public import FictionetLayerIp.Groups.Ip_loopback
@@ -354,7 +350,6 @@ public import FictionetLayerIp.Groups.v4_refused
 public import FictionetLayerIp.Groups.reasm_Reassembly_release
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerHoldsOptionRefused_release
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
-public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
 public import FictionetLayerIp.Groups.wrap6
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked

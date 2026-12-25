@@ -61,7 +61,11 @@ structure InTime (p : PublicProfile) (state : p.State) (m : PublicModel p) (aske
     (due : Option time.Instant) (delay : Option time.Duration) : Prop where
   link : ∀ t, Deadline m.base.link.r₁ m.linkLog t →
     Before (readMicros state.ifaceState.stack.last_now asked) due t
-  ip : ∀ t, Deadline (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) m.ipLog t →
+  /-- IP's rules, with what the stack keeps of RFC 6864 4.3 in place of the rule it breaks (`StackAccept.ipRules`). -/
+  ip : ∀ t, Deadline (ipRoutedExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+      (FictionetSpec.Ip.Ipv4IdentificationCounted
+        (EndpointsProofs.ipv4IdCounter (EndpointsProofs.foldKey m.base.ipCfg.ipv4_id_key) 64))
+      m.base.ipCfg [] [] [] publicInitialSix) m.ipLog t →
     Before (readMicros state.ifaceState.stack.last_now asked) due t
   tcp : ∀ t, Deadline (TcpLayerTopJoin.openResolutionFormWithSettle m.base.tcpCfg m.base.mtu m.base.tcpKey
       m.base.cookieKey) m.tcpLog t → Before (readMicros state.ifaceState.stack.last_now asked) due t

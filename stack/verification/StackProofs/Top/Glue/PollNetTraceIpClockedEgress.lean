@@ -15,10 +15,10 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.UdpTurn)
+local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
 
-theorem LowerSteps.clocked {s : Stack p.R p.MB} {dev : p.D} {steps : Steps} (made : LowerSteps p now s dev steps)
-    (ready : LowerStackReady s) : IpCallsAt s.last_now (ipCallsOf steps) := by
+theorem LowerSteps.clocked {s : p.State} {steps : Steps} (made : LowerSteps p now s steps)
+    (ready : LowerStackReady s.ifaceState.stack) : IpCallsAt s.ifaceState.stack.last_now (ipCallsOf steps) := by
   induction made with
   | last _ _ made => exact .step (lowerStepCalls_clocked made) .noSteps
   | sent ran made _ ih =>
@@ -102,7 +102,8 @@ theorem PhaseSteps.clocked {s : p.State} {before : Bool} {steps : Steps}
     (made : PhaseSteps p isIp udpEmpty tcpIdle now s before steps) (ready : LowerStackReady s.ifaceState.stack) :
     IpCallsAt s.ifaceState.stack.last_now (ipCallsOf steps) := by
   cases made with
-  | full _ made => exact made.clocked ready
+  | full drained made _ =>
+    exact .steps (made.clocked ready) (.step (.cons (lower_drain_keeps_ready drained ready).2 (.none _)) .noSteps)
   | @ready stack _ _ _ _ drained made then_ =>
     obtain ⟨ready', same⟩ := lower_drain_keeps_ready drained ready
     have rounds := then_.clocked (s := ⟨{ s.ifaceState with stack }, _, s.sockets⟩) ready'

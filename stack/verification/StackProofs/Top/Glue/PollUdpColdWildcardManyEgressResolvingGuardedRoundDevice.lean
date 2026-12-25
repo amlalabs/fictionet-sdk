@@ -49,6 +49,8 @@ theorem EgressNativeLinkDeviceLaws.resolvingGuarded
     clock := fun read reached => reached.then fun _ live =>
       EgressLinkDeviceReached.withoutFrames rfl (laws.clock read live)
     lowerStep := fun step reached => reached.then fun _ => laws.lower step
+    expire := fun ended reached => reached.then fun _ live =>
+      EgressLinkDeviceReached.withoutFrames rfl (laws.expire ended live)
     turn := fun run reached at_ => (transport.resolvingGuarded origin links).turn storage sendFacts run reached at_
     pull := fun clock run reached _ => reached.then fun _ live =>
       EgressLinkDeviceReached.withoutFrames rfl (laws.pull clock run live)

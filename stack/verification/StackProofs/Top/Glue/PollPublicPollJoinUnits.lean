@@ -84,21 +84,23 @@ theorem PublicPollAt.none_sent {seen : List (PublicObservation p)} (at_ : Public
   have := List.filterMap_eq_nil_iff.mp empty _ (List.mem_of_getElem? (sent_of_seen follows sent))
   cases this
 
-/-- Steps that are not UDP's, where the transports gave IP no unit that their calls do not show. -/
-theorem PublicEndsMade.of_plain {seen : List (PublicObservation p)} {steps : List (IpStepMade p.R p.MB p.UdpTurn)}
+/-- Steps that cannot write, where the transports gave IP no unit that their calls do not show. -/
+theorem PublicEndsMade.of_plain {seen : List (PublicObservation p)} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
     (at_ : PublicPollAt p a m) (there : PublicPollAt p b next) (follows : m.Follows seen next)
     (units : next.transportUnits = m.transportUnits ++ ipCallsUnits (ipCallsOf steps))
     (quiet : ∀ {k id wire}, ¬ PublicSentSince m next k id wire)
-    (others : ∀ step ∈ steps, ∀ turn, step.kind ≠ .udp turn) :
+    (others : ∀ step ∈ steps, step.kind.states = .none) :
     ∃ rows : List (PublicStepRow p), rows.map (·.step) = steps ∧ PublicStepRows p rows m seen next ∧
       PublicEndsMade p rows m next := by
   have same : (steps.map fun step => (⟨step, m, m⟩ : PublicStepRow p)).map (·.step) = steps := by
     rw [List.map_map]; exact List.map_id _
   refine ⟨_, same, .plain follows others, .none (by rw [same]; exact units)
     (by rw [follows.ended]; exact List.prefix_append ..) (at_.accepted_grows there follows) quiet ?_⟩
-  intro row here turn
+  intro row here turn is_
   obtain ⟨step, listed, rfl⟩ := List.mem_map.mp here
-  exact others step listed turn
+  have := others step listed
+  rw [show step.kind = _ from is_] at this
+  cases this
 
 /-- The request of a datagram that ended as sent in a step is the step's own unit, and the item of UDP's
 history that finished at its place. -/
@@ -152,7 +154,7 @@ def PublicTcpStepMade (p : PublicProfile) (calls : List (IpCallAt p.R p.MB)) (m 
   next.transportUnits = m.transportUnits ++ ipCallsUnits calls ∧ ∀ k id wire, ¬ PublicSentSince m next k id wire
 
 /-- What a step of UDP leaves: its unit, and the one datagram that ended as sent by it. -/
-def PublicUdpStepMade (p : PublicProfile) (turn : p.UdpTurn) (calls : List (IpCallAt p.R p.MB)) (m next : PublicModel p) :
+def PublicUdpStepMade (p : PublicProfile) (turn : p.TransportTurn) (calls : List (IpCallAt p.R p.MB)) (m next : PublicModel p) :
     Prop :=
   next.transportUnits = m.transportUnits ++ ipCallsUnits calls ∧
     (∀ k id wire, PublicSentSince m next k id wire → PublicStepSent p ⟨⟨.udp turn, calls⟩, m, next⟩ k id wire) ∧
@@ -191,26 +193,35 @@ theorem PublicUdpStepMade.of_turn {went : iface.Went} {now : time.Instant} {isIp
     obtain ⟨id, ended, _⟩ := native.permitted rfl _ (Option.mem_toList.mp here)
     exact ⟨m.ended.length, id, by rw [ended, List.getElem?_append_right le_rfl, Nat.sub_self]; rfl, le_rfl⟩
 
-/-- **A step of UDP has its row**, with the models of its own start and its own end. -/
-theorem PublicUdpStepMade.row {seen : List (PublicObservation p)} {calls : List (IpCallAt p.R p.MB)}
+/-- **A step of a transport has its row**, with the models of its own start and its own end. -/
+theorem transport_row {seen : List (PublicObservation p)} {step : IpStepMade p.R p.MB p.TransportTurn}
+    (at_ : PublicPollAt p a m) (synced : PublicSynced p a m) (ready : PublicTurnReady p a m)
+    (there : PublicPollAt p b next) (follows : m.Follows seen next)
+    (kind : step.kind.turn = some ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩)
+    (ends : PublicEndsMade p [⟨step, m, next⟩] m next) :
+    ∃ rows : List (PublicStepRow p), rows.map (·.step) = [step] ∧ PublicStepRows p rows m seen next ∧
+      PublicEndsMade p rows m next := by
+  refine ⟨_, rfl, .one follows ⟨fun turn is_ => ?_, fun turn is_ => ?_⟩, ends⟩
+  · cases (IpStepKind.states_of_turn kind).symm.trans is_
+    exact ⟨a.dev, at_⟩
+  · cases kind.symm.trans is_
+    exact ⟨synced.1, ready.1, ready.2.link, b.dev, there⟩
+
+theorem PublicTcpStepMade.ends {seen : List (PublicObservation p)} {turn : p.TransportTurn} {calls : List (IpCallAt p.R p.MB)}
     (at_ : PublicPollAt p a m) (there : PublicPollAt p b next) (follows : m.Follows seen next)
-    (made : PublicUdpStepMade p ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩ calls m next) :
-    ∃ rows : List (PublicStepRow p),
-      rows.map (·.step) = [⟨.udp ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩, calls⟩] ∧
-        PublicStepRows p rows m seen next ∧ PublicEndsMade p rows m next := by
+    (made : PublicTcpStepMade p calls m next) : PublicEndsMade p [⟨⟨.tcp turn, calls⟩, m, next⟩] m next :=
+  .none (by change _ = _ ++ ipCallsUnits (ipCallsOf [_]); rw [ipCallsOf_one]; exact made.1)
+    (by rw [follows.ended]; exact List.prefix_append ..) (at_.accepted_grows there follows) (made.2 _ _ _) (by simp)
+
+theorem PublicUdpStepMade.ends {seen : List (PublicObservation p)} {turn : p.TransportTurn} {calls : List (IpCallAt p.R p.MB)}
+    (at_ : PublicPollAt p a m) (there : PublicPollAt p b next) (follows : m.Follows seen next)
+    (made : PublicUdpStepMade p turn calls m next) : PublicEndsMade p [⟨⟨.udp turn, calls⟩, m, next⟩] m next := by
   obtain ⟨units, sent, all⟩ := made
-  let row : PublicStepRow p := ⟨⟨.udp ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩, calls⟩, m, next⟩
-  have stands : row.Stands := by
-    intro turn calls is_
-    cases is_
-    exact ⟨⟨a.dev, at_⟩, b.dev, there⟩
-  refine ⟨[row], rfl, ?_, ?_, ?_, at_.accepted_grows there follows, fun _ => 0, fun {k id wire} here => ?_, ?_, ?_⟩
-  · have := PublicStepRows.step (row := row) (.refl m) follows stands (.done (.refl next))
-    rwa [List.append_nil] at this
+  refine ⟨?_, ?_, at_.accepted_grows there follows, fun _ => 0, fun {k id wire} here => ?_, ?_, ?_⟩
   · change _ = _ ++ ipCallsUnits (ipCallsOf [_])
     rw [ipCallsOf_one]; exact units
   · rw [follows.ended]; exact List.prefix_append ..
-  · exact ⟨row, rfl, sent k id wire here, List.prefix_rfl, List.prefix_rfl, (List.append_nil _).symm⟩
+  · exact ⟨_, rfl, sent k id wire here, List.prefix_rfl, List.prefix_rfl, (List.append_nil _).symm⟩
   · intro k k' id id' wire wire' here here' less
     obtain ⟨_, _, _, _, _, place, _⟩ := sent k id wire here
     obtain ⟨_, _, _, _, _, place', _⟩ := sent k' id' wire' here'
@@ -226,6 +237,8 @@ theorem PublicUdpStepMade.row {seen : List (PublicObservation p)} {calls : List 
 
 #print axioms PublicEndsMade.of_plain
 #print axioms PublicUdpStepMade.of_turn
-#print axioms PublicUdpStepMade.row
+#print axioms transport_row
+#print axioms PublicTcpStepMade.ends
+#print axioms PublicUdpStepMade.ends
 
 end StackGlue.Poll

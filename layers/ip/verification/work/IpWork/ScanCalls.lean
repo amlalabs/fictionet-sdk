@@ -33,6 +33,15 @@ theorem routes.lookup6.work (table : Slice routes.Route6)
     try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero] at *
     scalar_tac
 
+theorem routes.earliest_expiry4.work (table : Slice routes.Route4)
+    (len : Usize) (now : U64) :
+    Bounded (routes.earliest_expiry4 table len now) (1 + len.val) := by
+  unfold routes.earliest_expiry4
+  bound_walk_split
+  all_goals
+    try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero] at *
+    scalar_tac
+
 theorem routes.earliest_expiry6.work (table : Slice routes.Route6)
     (len : Usize) (now : U64) :
     Bounded (routes.earliest_expiry6 table len now) (1 + len.val) := by

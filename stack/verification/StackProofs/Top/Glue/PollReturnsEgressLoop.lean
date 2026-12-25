@@ -196,8 +196,9 @@ private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p
   obtain ⟨stack, dev, continues, changed, drained, live, ready⟩ := live.drain sends now before
   cases continues with
   | false =>
+    obtain ⟨ip, ended, live⟩ := live.expire
     obtain ⟨out, settled, live⟩ := live.settle .full
-    exact ⟨out, changed, false, ⟨_, _, .full drained, settled, rfl⟩, live, nofun⟩
+    exact ⟨out, changed, false, ⟨_, _, .full drained ended, settled, rfl⟩, live, nofun⟩
   | true =>
     obtain ⟨m, stands⟩ := live
     obtain ⟨mid, marked, ended, rounds, live, le, resumes⟩ :=

@@ -343,6 +343,7 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
       SolicitAtInv st → SolicitAtInv st' := by
     intro st st' t env tgt read hs hso
     unfold discovery.Link.solicited at hs
+    simp -zeta only [↓LinkLayerState.host_bind] at hs
     obtain ⟨_, -, hs⟩ := bind_ok_elim hs
     split at hs
     · rw [ok.injEq] at hs; rw [← hs]; exact hso
@@ -433,6 +434,7 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
       discovery.Link.redirected Mem st t tgt dst tlla = ok st' → rsFields st'.nd = rsFields st.nd := by
     intro st st' t tgt dst tlla hr
     unfold discovery.Link.redirected at hr
+    rw [LinkLayerState.host_does] at hr
     obtain ⟨_, -, hr⟩ := bind_ok_elim hr
     obtain ⟨_, -, hr⟩ := bind_ok_elim hr
     obtain ⟨s1, ha1, hr⟩ := bind_ok_elim hr

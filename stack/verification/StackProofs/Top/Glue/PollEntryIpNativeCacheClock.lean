@@ -62,24 +62,36 @@ theorem ipNative_path_mtu_clock_at_settled_clock (host : StackIpHost R MB) (now 
   · rw [ipNative_host_tick_at_settled_clock host now hClock, Std.bind_ok, Std.uncurry_apply_pair]
   · rfl
 
+/-- A static route is installed; IP then reads the clock whenever it is asked for a frame. -/
+def HasRoutes (s : StackDriven.IpState R MB) : Prop :=
+  s.host.routes4_len ≠ 0#usize ∨ s.host.routes6_len ≠ 0#usize
+
+theorem HasRoutes.of_lens {s next : StackDriven.IpState R MB}
+    (len4 : next.host.routes4_len = s.host.routes4_len) (len6 : next.host.routes6_len = s.host.routes6_len)
+    (live : HasRoutes next) : HasRoutes s := by
+  rwa [HasRoutes, len4, len6] at live
+
+theorem HasRoutes.of_routes4 {s : StackDriven.IpState R MB} (live : liveRoutes4 s ≠ []) : HasRoutes s :=
+  .inl fun zero => live (by rw [liveRoutes4, zero]; rfl)
+
+theorem HasRoutes.of_routes6 {s : StackDriven.IpState R MB} (live : liveRoutes6 s ≠ []) : HasRoutes s :=
+  .inr fun zero => live (by rw [liveRoutes6, zero]; rfl)
+
 /-- The native lower fast path can skip IP preparation only when there are
 no live IPv6 routes. Its route-cache freshness condition is then vacuous. -/
-theorem ipNative_liveRoutes6_nil_of_skip_prepare (s : Stack R MB)
-    (hSkip : tx.Stack.needs_ip_drain s = ok false) :
-    liveRoutes6 s.ip = [] := by
+theorem no_routes_of_skip_prepare (s : Stack R MB)
+    (hSkip : tx.Stack.needs_ip_drain s = ok false) : ¬ HasRoutes s.ip := by
   rw [StackEffect.Tx.needs_ip_drain_eq] at hSkip
   obtain ⟨_, _, hSkip⟩ := Library.bind_ok_inv hSkip
-  obtain ⟨_, _, hSkip⟩ := Library.bind_ok_inv hSkip
   simp only [Result.ok.injEq, Bool.or_eq_false_iff, bne_eq_false_iff_eq] at hSkip
-  have hOr := congrArg UScalar.val hSkip.1.1.1
+  have hOr := congrArg UScalar.val hSkip.1.1
   simp only [UScalar.val_or] at hOr
-  have hRoute6 : s.ip.host.routes6_len = 0#usize :=
-    UScalar.eq_of_val_eq (Nat.or_eq_zero_iff.mp hOr).2
-  rw [liveRoutes6, hRoute6]
-  rfl
+  obtain ⟨others, none6⟩ := Nat.or_eq_zero_iff.mp hOr
+  exact not_or.mpr ⟨not_not.mpr (UScalar.eq_of_val_eq (Nat.or_eq_zero_iff.mp others).2),
+    not_not.mpr (UScalar.eq_of_val_eq none6)⟩
 
 /-- The full IP prepare represented by the lower fast path offers no
-frame and returns a state with no live IPv6 routes. This covers the PMTU
+frame and returns a state with no static route. This covers the PMTU
 clock update even if it advances an unsettled host clock. -/
 theorem ipNative_prepare_skip_last6Fresh {s : Stack R MB}
     {next : StackDriven.IpState R MB}
@@ -87,20 +99,22 @@ theorem ipNative_prepare_skip_last6Fresh {s : Stack R MB}
     (hSkip : tx.Stack.needs_ip_drain s = ok false)
     (hClock : s.ip.host.now.val ≤ s.last_now.val)
     (hPrepare : (ipLayer R MB).prepare s.ip s.last_now = ok (header, next)) :
-    header = none ∧ liveRoutes6 next = [] ∧ IpSendLast6Fresh (liveRoutes6 next) next := by
+    header = none ∧ ¬ HasRoutes next ∧ IpSendLast6Fresh (liveRoutes6 next) next := by
   rw [ip_prepare_when_stack_skips s hSkip hClock] at hPrepare
   obtain ⟨host', hPath, hReturn⟩ := Library.bind_ok_inv hPrepare
   obtain ⟨rfl, rfl⟩ := (Prod.mk.inj (Library.ok_inj hReturn))
-  have hRoutes : liveRoutes6 { s.ip with host := host' } = liveRoutes6 s.ip := by
+  have hRoutes : host'.routes4_len = s.ip.host.routes4_len ∧ host'.routes6_len = s.ip.host.routes6_len := by
     rw [IpLayerPmtu.path_mtu_clock_eq] at hPath
     split at hPath
     · obtain ⟨eff, hostTick, hTick⟩ := IpLayerHost.host_tick_val (ipMem R MB) s.ip.host s.last_now
       rw [hTick.run, Std.bind_ok, Std.uncurry_apply_pair] at hPath
       rw [← Library.ok_inj hPath, hTick.host_eq]
-      rfl
+      exact ⟨rfl, rfl⟩
     · rw [← Library.ok_inj hPath]
-  rw [hRoutes, ipNative_liveRoutes6_nil_of_skip_prepare s hSkip]
-  exact ⟨rfl, rfl, fun h => (h rfl).elim⟩
+      exact ⟨rfl, rfl⟩
+  have none : ¬ HasRoutes { s.ip with host := host' } := fun live =>
+    no_routes_of_skip_prepare s hSkip (.of_lens hRoutes.1 hRoutes.2 live)
+  exact ⟨rfl, none, fun live => (none (.of_routes6 live)).elim⟩
 
 /-- Wrapping IPv6 with installed static routes refreshes the native cache at
 the effective poll clock and preserves the live route table. The header write
@@ -243,7 +257,7 @@ theorem ipNative_wrap_preserves_last6Fresh_at_poll_clock
 #print axioms ipNative_last6Fresh_of_set_now
 #print axioms ipNative_host_tick_at_settled_clock
 #print axioms ipNative_path_mtu_clock_at_settled_clock
-#print axioms ipNative_liveRoutes6_nil_of_skip_prepare
+#print axioms no_routes_of_skip_prepare
 #print axioms ipNative_prepare_skip_last6Fresh
 #print axioms ipNative_wrap6_static_last6Fresh
 #print axioms ipNative_wrap_preserves_last6Fresh_at_poll_clock

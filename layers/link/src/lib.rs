@@ -1199,6 +1199,9 @@ impl<M: Memory> Link<M> {
         if matches!(insert, Insert::No) {
             return false;
         }
+        if at == count {
+            at = self.failed4_place(now, address);
+        }
         let (asked, origin) = if at < count {
             let before = self.neighbours.as_ref()[at];
             (before.asked, before.origin)
@@ -1501,16 +1504,20 @@ impl<M: Memory> Link<M> {
     }
 
     fn failed4(&self, now: u64, address: u32) -> bool {
+        self.failed4_place(now, address) < self.neighbours_len()
+    }
+
+    fn failed4_place(&self, now: u64, address: u32) -> usize {
         let neighbours = self.neighbours.as_ref();
         let mut at = 0;
         while at < neighbours.len() {
             let n = &neighbours[at];
             if matches!(n.kept, Kept::Empty) && n.address == address && now < n.until {
-                return true;
+                return at;
             }
             at += 1;
         }
-        false
+        neighbours.len()
     }
 
     /// The link address an Ethernet frame to the next hop `hop` goes to, at
@@ -1624,9 +1631,6 @@ impl<M: Memory> Link<M> {
         }
         let (destination, slot) = self.destination_slot(&request.next_hop);
         if let Some(to) = destination {
-            if self.stale_would_fill_active(&request.next_hop) {
-                return Sending::Later;
-            }
             return Sending::Now(Header {
                 len: HEADER,
                 requested: (to, slot),
@@ -2166,30 +2170,6 @@ impl<M: Memory> Link<M> {
         if len <= scratch.len() {
             self.emit(now, &mut scratch[..len]);
         }
-    }
-
-    /// True when sending to a `Stale` IPv6 next hop, or a `Reachable` one
-    /// whose `ReachableTime` may have run out by the time the datagram is
-    /// wrapped, would start NUD and fill the last active Neighbor Cache slot
-    /// (RFC 4861 §7.3.3).
-    #[allow(
-        clippy::inline_always,
-        reason = "asked for every frame sent to a resolved hop: part of the fused pass, not a call"
-    )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    fn stale_would_fill_active(&self, next_hop: &Address) -> bool {
-        let Address::V6(a) = *next_hop else {
-            return false;
-        };
-        if a[0] == 0xff {
-            return false;
-        }
-        let Some(en) = self.nd.entry(u128::from_be_bytes(a)) else {
-            return false;
-        };
-        let reach = en.reach;
-        matches!(reach, nd::Reach::Stale | nd::Reach::Reachable)
-            & (self.nd.active_count() + 1 >= self.nd.cache_len())
     }
 }
 

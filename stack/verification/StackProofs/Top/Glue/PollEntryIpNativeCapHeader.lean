@@ -94,11 +94,11 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
         hInv1.age_step (r.clock l now) (by rw [hq1Aged]; exact hle_t) (by rw [hs'Now])
       let eva : IpEvolvedEv := .normal (.age (r.clock l now) keep4 keep6)
       let es : List IpEvolvedEv := [.normal e, eva]
-      have hRuns1 := atSt.snoc_normal hStep1 hNr1 (by cases e <;> first | exact id | cases hAbv1)
+      have hRuns1 := atSt.snoc_counted hStep1 hNr1 (by cases e <;> first | exact id | cases hAbv1)
       have hNs1 : ¬ e.SetsHost := by
         intro sets; cases e <;> first | exact sets.elim | cases hTime1
       have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
-        (Whole.step_now (H := st.hosts c₀) hStep1 hNs1).trans atSt.hostConfig_eq
+        (Whole.stepAnyIds4_now (H := st.hosts c₀) hStep1.toAny hNs1).trans atSt.hostConfig_eq
       have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
           (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [.normal e]) ++ [eva] by simp [es]]
@@ -157,7 +157,7 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
       obtain ⟨g, hRef, hSameReason⟩ := configured_headerRefusal_ok s hd.len f selected
       refine ⟨g, hRef, fun now => ?_⟩
       obtain ⟨ev, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hunsentSpec (r.clock l now) f
-      have hRuns' := atSt.snoc_normal hStep hNr (by cases ev <;> first | exact id | cases hAbv)
+      have hRuns' := atSt.snoc_counted hStep hNr (by cases ev <;> first | exact id | cases hAbv)
       have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal ev]) st :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
           hRuns'
@@ -191,7 +191,7 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
           hRunsInit' atSt.inv.shadowInv.heldNone (atSt.inv.shadowInv.owedFits hMtu) hAt⟩
   · intro f hf now
     obtain ⟨ev, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hrfc.never f hf (r.clock l now)
-    have hRuns' := atSt.snoc_normal hStep hNr (by cases ev <;> first | exact id | cases hAbv)
+    have hRuns' := atSt.snoc_counted hStep hNr (by cases ev <;> first | exact id | cases hAbv)
     have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal ev]) st :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
         hRuns'

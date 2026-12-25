@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! difftest [--guest PATH] [--kernel PATH] [--sim-only | --linux-only]
-//!          [--part tcp|probes|send|configs|net|dst|long]... [--only NAME] [--seed N] [--seeds N]
+//!          [--part tcp|probes|send|configs|net|router|dst|long]... [--only NAME] [--seed N] [--seeds N]
 //!          [--shrink] [--path I,J,..] [--linux-every N] [--linux-jobs N]
 //!          [--linux-fresh] [--linux-setup WORDS] [--every-setting] [--ours]
 //!          [--plans late-reader|two-falls] [--seed-list N,N,..] [--threads N]
@@ -22,8 +22,9 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use fictionet_difftest::linux_setup::LinuxSetup;
+use fictionet_difftest::router;
 use fictionet_difftest::suite::{self, Options, Turns};
-use fictionet_difftest::vm::{VmConfig, kernels};
+use fictionet_difftest::vm::{Second, VmConfig, kernels};
 use fictionet_difftest::{configs, dst, long, netcases, probe, sendcases};
 
 #[allow(
@@ -57,7 +58,9 @@ struct Args {
 }
 
 /// What `--part` takes.
-const PARTS: [&str; 7] = ["tcp", "probes", "send", "configs", "net", "dst", "long"];
+const PARTS: [&str; 8] = [
+    "tcp", "probes", "send", "configs", "net", "router", "dst", "long",
+];
 
 fn number<T: std::str::FromStr>(flag: &str, value: &str) -> Result<T, String> {
     value.parse().map_err(|_| format!("{flag}: a number"))
@@ -196,6 +199,25 @@ fn run_dst(args: &Args, kernels: Vec<PathBuf>, linux: Option<VmConfig>, turns: &
     ok
 }
 
+/// `--part router`: prints its report; gives whether both routers sent the
+/// same.
+fn run_router(args: &Args, linux: Option<VmConfig>) -> bool {
+    let Some(config) = linux else {
+        eprintln!("difftest: --part router compares with Linux, and there is no guest");
+        return true;
+    };
+    let options = router::RouterOptions {
+        only: args.only.clone(),
+        seed: args.seed,
+        seeds: args.seeds,
+        linux_jobs: args.linux_jobs.max(1),
+        verbose: args.verbose,
+    };
+    let (text, ok) = router::run_all(&options, &config);
+    print!("{text}");
+    ok
+}
+
 /// `--part long`: prints its report; gives whether no rule was broken.
 fn run_long(args: &Args) -> bool {
     let (text, ok) = long::run_all(args.seed, args.seeds, args.threads);
@@ -228,7 +250,7 @@ fn main() -> ExitCode {
     };
     let newest = kernels.last().unwrap_or(&args.kernel).clone();
     // The parts but `dst` run on a plain guest unless told otherwise.
-    let vm = |name: &str, user_net: bool, setup: Option<LinuxSetup>| {
+    let vm = |name: &str, second: Second, setup: Option<LinuxSetup>| {
         args.guest
             .as_ref()
             .filter(|_| args.linux)
@@ -236,7 +258,7 @@ fn main() -> ExitCode {
                 kernel: newest.clone(),
                 guest: guest.clone(),
                 dir: args.out.join(name),
-                user_net,
+                second,
                 setup,
             })
     };
@@ -246,7 +268,7 @@ fn main() -> ExitCode {
     // The one set of turns at the C stacks' libraries for every part.
     let turns = Turns::default();
     let options = Options {
-        linux: vm("vm", false, args.linux_setup.clone()),
+        linux: vm("vm", Second::None, args.linux_setup.clone()),
         threads: args.threads,
         linux_jobs: args.linux_jobs.max(1),
         every_setting: args.every_setting,
@@ -277,16 +299,22 @@ fn main() -> ExitCode {
     if part("net") {
         cells.extend(netcases::run_all(
             &options,
-            vm("vm-net", true, args.linux_setup.clone()).as_ref(),
+            vm("vm-net", Second::UserNet, args.linux_setup.clone()).as_ref(),
         ));
     }
-    let dst_vm = vm("vm-dst", false, args.linux_setup.clone());
+    let dst_vm = vm("vm-dst", Second::None, args.linux_setup.clone());
     let dst_ok = !part("dst") || run_dst(&args, kernels, dst_vm, &turns);
+    let router_vm = vm("vm-router", Second::Card, None);
+    let router_ok = !part("router") || run_router(&args, router_vm);
     let long_ok = !part("long") || run_long(&args);
-    if options.parts.iter().any(|p| p != "dst" && p != "long") {
+    if options
+        .parts
+        .iter()
+        .any(|p| !["dst", "long", "router"].contains(&p.as_str()))
+    {
         print!("{}", suite::render(&cells, started, args.verbose));
     }
-    if !(dst_ok && long_ok)
+    if !(dst_ok && long_ok && router_ok)
         || cells
             .iter()
             .any(|c| c.pairing.subject_is_ours() && !c.passed())

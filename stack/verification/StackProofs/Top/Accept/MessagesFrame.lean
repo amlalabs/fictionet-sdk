@@ -1,4 +1,4 @@
-import LinkLayer.Effect.ArriveIp
+import LinkLayer.Top.BareArrive
 import StackProofs.Top.Accept.MessagesLeft
 import StackProofs.Top.Accept.MessagesUpper
 import StackProofs.Top.Glue.PollNetTraceIpReceiveRan
@@ -29,13 +29,14 @@ theorem link_hands_plain (bare : s.link.medium = .Ip) (fits : frame.length ≤ s
     (first : octet frame.val 0 = 0x45) :
     ∃ link, StackDriven.Prepare.linkTakes.arrive s.link s.last_now { bytes := frame } =
       ok (.Up (.Packet (.Ipv4 frame .Unicast)), link) := by
-  refine ⟨_, (LinkEffect.arrive_effect _ _ _ _ _).mpr
-    (.ip (Machines.call_time_eq _) bare (Nat.not_lt.mpr fits) (LinkEffect.arrive_ip_four ?_ _))⟩
+  refine ⟨s.link, (LinkLayerTop.bare_arrive_eq _ bare _ _).trans ?_⟩
   cases bytes : frame.val with
   | nil => rw [bytes] at first; cases first
   | cons head _ =>
     rw [bytes] at first
-    exact ⟨head, rfl, by rw [show head.val = 0x45 from first]⟩
+    have nibble : head.val / 16 = 4 := by rw [show head.val = 0x45 from first]
+    dsimp only
+    simp only [fits, ↓reduceIte, List.head?_cons, nibble]
 
 theorem frame_left (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s.ip l h st)
     (on : PublicUdpOn m set.udp.udp told) (bare : s.link.medium = .Ip)

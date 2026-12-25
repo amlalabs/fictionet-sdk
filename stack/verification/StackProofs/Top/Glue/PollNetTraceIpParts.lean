@@ -24,14 +24,14 @@ namespace StackGlue.Poll
 /-- The native state of UDP: its table, and what it owes. -/
 abbrev PublicProfile.UdpHost (p : PublicProfile) : Type := fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr
 
-/-- What one step of UDP started from and what it returned: the interface and the sockets. -/
-structure UdpTurnAt (Iface Sockets : Type) where
+/-- What one step of a transport, or a lower step, started from and what it returned: the interface and the sockets. -/
+structure TransportTurnAt (Iface Sockets : Type) where
   iface : Iface
   sockets : Sockets
   nextIface : Iface
   nextSockets : Sockets
 
-abbrev PublicProfile.UdpTurn (p : PublicProfile) : Type := UdpTurnAt p.Iface p.Sockets
+abbrev PublicProfile.TransportTurn (p : PublicProfile) : Type := TransportTurnAt p.Iface p.Sockets
 
 /-- A step that can call IP. -/
 inductive IpStepKind (T : Type) where
@@ -42,10 +42,26 @@ inductive IpStepKind (T : Type) where
   | acquiring (on : Bool)
   | frame (octets : Slice U8)
   | pull
-  | lower
-  | tcp
-  /-- A step of UDP, with the native state it started from and the one it returned. -/
+  /-- A lower step, a step of TCP or one of UDP, with the native state it started from and the one it returned. -/
+  | lower (turn : T)
+  /-- The end of the reassemblies past their deadline, when the device has no room for a frame. -/
+  | expire
+  | tcp (turn : T)
   | udp (turn : T)
+
+/-- The native states of a transport's step. -/
+@[simp] def IpStepKind.turn {T : Type} : IpStepKind T → Option T
+  | .tcp turn | .udp turn => some turn
+  | _ => none
+
+/-- The native states of a step that can write a frame. -/
+@[simp] def IpStepKind.states {T : Type} : IpStepKind T → Option T
+  | .lower turn | .tcp turn | .udp turn => some turn
+  | _ => none
+
+theorem IpStepKind.states_of_turn {T : Type} {kind : IpStepKind T} {turn : T} (is : kind.turn = some turn) :
+    kind.states = some turn := by
+  cases kind <;> cases is <;> rfl
 
 /-- A step, and the calls of IP it made, in order. -/
 structure IpStepMade (R MB : Usize) (T : Type) where
@@ -62,7 +78,7 @@ def StepsWhen {R MB : Usize} {T : Type} (asked : Prop) (made : List (IpStepMade 
 
 variable (p : PublicProfile)
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.UdpTurn)
+local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
 
 /-- One call of the stack on IP as a whole, at the stack's last clock. -/
 def stackCall {R MB : Usize} (op : IpOp) (before after : Stack R MB) : IpCallAt R MB :=
@@ -79,7 +95,7 @@ def RoutesSteps (timed cfg : p.Iface) (steps : Steps) : Prop :=
 
 /-- `Stack.set_acquiring4`: IP is told so on Ethernet, and on bare IP that no address is acquired,
 whatever was asked. -/
-def acquiringStep (on : Bool) (before after : Stack p.R p.MB) : IpStepMade p.R p.MB p.UdpTurn :=
+def acquiringStep (on : Bool) (before after : Stack p.R p.MB) : IpStepMade p.R p.MB p.TransportTurn :=
   ⟨.acquiring on, [stackCall (.acquiring (on && !isIpMediumBool before.link.medium)) before after]⟩
 
 /-- A pull of Link, with the sockets as they were when it began. -/
@@ -100,16 +116,23 @@ inductive FrameSteps (isIp acquiring : Bool) (now : time.Instant) : p.State → 
       (then_ : FrameSteps isIp acquiring now ⟨{ s.ifaceState with stack }, released, set⟩ rest) :
       FrameSteps isIp acquiring now s (⟨.frame frame, calls⟩ :: rest)
 
+/-- A lower step from `s` that left the stack `after`. It touches no socket. -/
+abbrev lowerStep (s : p.State) (after : Stack p.R p.MB) (calls : List (IpCallAt p.R p.MB)) :
+    IpStepMade p.R p.MB p.TransportTurn :=
+  ⟨.lower ⟨s.ifaceState, s.sockets, { s.ifaceState with stack := after }, s.sockets⟩, calls⟩
+
 /-- The lower drain, from its first lower step: another after each one that sent a frame, up to the
 one that did not. -/
-inductive LowerSteps (now : time.Instant) : Stack p.R p.MB → p.D → Steps → Prop
-  | last {s after : Stack p.R p.MB} {dev dev' : p.D} {went : iface.Went} {calls : List (IpCallAt p.R p.MB)}
-      (ran : iface.egress.InterfaceOf.lower_step p.driver s now dev = ok (went, after, dev')) (ends : went ≠ .Sent)
-      (made : lowerStepCalls p.driver now s dev = ok calls) : LowerSteps now s dev [⟨.lower, calls⟩]
-  | sent {s after : Stack p.R p.MB} {dev dev' : p.D} {calls : List (IpCallAt p.R p.MB)} {rest : Steps}
-      (ran : iface.egress.InterfaceOf.lower_step p.driver s now dev = ok (.Sent, after, dev'))
-      (made : lowerStepCalls p.driver now s dev = ok calls) (then_ : LowerSteps now after dev' rest) :
-      LowerSteps now s dev (⟨.lower, calls⟩ :: rest)
+inductive LowerSteps (now : time.Instant) : p.State → Steps → Prop
+  | last {s : p.State} {after : Stack p.R p.MB} {dev' : p.D} {went : iface.Went} {calls : List (IpCallAt p.R p.MB)}
+      (ran : iface.egress.InterfaceOf.lower_step p.driver s.ifaceState.stack now s.dev = ok (went, after, dev'))
+      (ends : went ≠ .Sent) (made : lowerStepCalls p.driver now s.ifaceState.stack s.dev = ok calls) :
+      LowerSteps now s [lowerStep p s after calls]
+  | sent {s : p.State} {after : Stack p.R p.MB} {dev' : p.D} {calls : List (IpCallAt p.R p.MB)} {rest : Steps}
+      (ran : iface.egress.InterfaceOf.lower_step p.driver s.ifaceState.stack now s.dev = ok (.Sent, after, dev'))
+      (made : lowerStepCalls p.driver now s.ifaceState.stack s.dev = ok calls)
+      (then_ : LowerSteps now ⟨{ s.ifaceState with stack := after }, dev', s.sockets⟩ rest) :
+      LowerSteps now s (lowerStep p s after calls :: rest)
 
 variable (isIp : Bool)
 
@@ -122,7 +145,7 @@ inductive TcpTurnSteps (now : time.Instant) (udpMay : Bool) : p.State → Steps 
       (made : tcpStepCalls p.driver p.tcp isIp now s.ifaceState.stack s.dev s.sockets.tcp.host = ok calls)
       (ends : went ≠ .Sent ∨ udpMay = true ∨ ∃ wake, fictionet_layer_tcp.Tcp.single_row_idle_wake
         p.tcp.fictionet_layer_tcpmemoryMemoryInst after.sockets.tcp.host = ok wake ∧ wake ≠ 0#u64 ∧
-          wake > after.sockets.tcp.now) : TcpTurnSteps now udpMay s [⟨.tcp, calls⟩]
+          wake > after.sockets.tcp.now) : TcpTurnSteps now udpMay s [⟨.tcp ⟨s.ifaceState, s.sockets, after.ifaceState, after.sockets⟩, calls⟩]
   | sent {s after : p.State} {wake : U64} {calls : List (IpCallAt p.R p.MB)} {rest : Steps}
       (ran : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
         ok (.Sent, after.toTuple))
@@ -132,7 +155,7 @@ inductive TcpTurnSteps (now : time.Instant) (udpMay : Bool) : p.State → Steps 
       (due : wake = 0#u64 ∨ ¬ wake > after.sockets.tcp.now) (alone : udpMay = false)
       (then_ : TcpTurnSteps now udpMay (if wake = 0#u64 then after
         else after.withTcp { after.sockets.tcp with due_at := wake }) rest) :
-      TcpTurnSteps now udpMay s (⟨.tcp, calls⟩ :: rest)
+      TcpTurnSteps now udpMay s (⟨.tcp ⟨s.ifaceState, s.sockets, after.ifaceState, after.sockets⟩, calls⟩ :: rest)
 
 /-- UDP's part of a turn: steps for as long as each sent and TCP does not wait for the turn. -/
 inductive UdpTurnSteps (now : time.Instant) (tcpDue : Bool) : p.State → Steps → Prop

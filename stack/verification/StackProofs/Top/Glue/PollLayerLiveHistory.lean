@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollIpStaticExpire
 import TcpLayer.Top.Calls.HeldTextWaits
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametric
 import StackProofs.Top.Glue.PollHeadline
@@ -74,10 +75,10 @@ structure OpenLayerLive
     (fun s h => ∃ l, IpLayerTop.IpRelHosts (ipMem R MB) ipHosts ipCfg e4 g4 g6 ct s l h)
   joinedHist : ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
     Machines.Calls.Joined r₁ _root_.Link.Calls.linkReading
-      (FictionetSpec.Ip.Host.Whole.whole ipHosts RfcFormIpReading.ipHostChoices)
+      (IpLayerTop.ipRfcIds4 ipCfg ipHosts)
       RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
     JoinedPairRecorded ipLessonCall ipLessonAnswer
-      (FictionetSpec.Ip.Host.Whole.whole ipHosts RfcFormIpReading.ipHostChoices)
+      (IpLayerTop.ipRfcIds4 ipCfg ipHosts)
       RfcFormIpReading.ipReading
       (TcpLayerTopJoin.openResolutionFormWithSettle tcpCfg deviceMtu tcpKey cookieKey)
       TcpLayerTopJoin.tcpReadingWithSettle
@@ -281,7 +282,7 @@ theorem openLayerLive_of_constructors
       (addrs4.val.map fun e => (e.address, e.«prefix»))
       (addrs6.val.map fun e => (e.address, e.«prefix»))
       groups4.val groups6.val
-    let r₂ := FictionetSpec.Ip.Host.Whole.whole ipHosts RfcFormIpReading.ipHostChoices
+    let r₂ := IpLayerTop.ipRfcIds4 ipCfg ipHosts
     let r₃ := TcpLayerTopJoin.openResolutionFormWithSettle tcpCfg deviceMtu tcpKey cookieKey
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
@@ -345,7 +346,7 @@ theorem openLayerLive_of_constructors
     (I := fun state history => ∃ log, Rel₃ state log history) (valid := fun _ => True)
     (fun ⟨log, r⟩ => ⟨log, r.with_too_big none⟩) (fun _ _ _ => trivial)
   have hand₂ := StackTcpHandOff.ip_hands_transport_evidence (Rel := Rel₂)
-    (fun _ _ _ r => m₂.kept r) deviceMtu
+    (fun _ _ _ r => IpLayerTop.kept_anyIds4 (m₂.kept r)) deviceMtu
   obtain ⟨udpC, udpN, facts, hfacts, -, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ :=
     UdpLayerTop.udp_meets_rfc_with_relation udpMem hUM hUP hURows udpCfg udpHost udpArenas
       initial.upper.second startUdp
@@ -437,6 +438,7 @@ theorem openLayerLive_of_constructors
       retries := linkIp_transports_calls (ipMem R MB) tcpMem udpMem
       resi := networkResolution
       res := transportResolution
+      expires₂ := ipRelHosts_expireStep
       start₁ := start₁
       start₂ := start₂
       start₃ := openStart

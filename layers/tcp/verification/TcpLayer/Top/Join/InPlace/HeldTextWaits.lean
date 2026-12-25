@@ -33,7 +33,7 @@ private theorem with_text_untimed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
 theorem heldRow_holder (clock : U64) (row : conn.Conn Bf Rn) : SameHolder row (TcpEffect.heldRow clock row) := by
   obtain ⟨_, _, _, -, shape, -⟩ := TcpEffect.heldRow_shape clock row
   rw [shape]
-  exact ⟨⟨rfl, rfl, id, id, fun _ => id, id⟩, .inr rfl⟩
+  exact .of_waiter (by keeps_row)
 
 /-- After the call each place holds the row it held, or that row as one turn of the walk leaves it: `R` says how. -/
 theorem held_text_waits_rows (laws : TcpStorageLaws mem) {R : Usize → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}

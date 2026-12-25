@@ -1,7 +1,8 @@
+import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollEntryIpNativePreparedUnsent
 import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
-import StackProofs.Top.Glue.PollIpWantClockFrame
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv
 import StackProofs.Top.Glue.PollDeviceGrantLengths
 import StackProofs.Top.Glue.PollEntryIpConfiguredHeaderV4
 
@@ -65,6 +66,23 @@ theorem IpNativeEvolvedAt.runsInit
   runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
     atSt.runs
 
+theorem IpNativeEvolvedAt.snoc_counted
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {st : IpEvolvedState} {q' : Whole.State} {ev : Whole.Ev}
+    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (hStep : CountedIds4 c (Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices) st.q ev q')
+    (hNr : ¬ ev.Reconfig)
+    (quiet : ¬ ev.SetsHost := by not_sets_host) :
+    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
+      (l ++ [.normal ev]) { st with q := q' } :=
+  .snoc atSt.runs (IpEvolvedStep.counted quiet q' hNr (by
+    change CountedIds4 c₀ (Whole.Step (st.hostConfig c₀) ipChoices) st.q ev q'
+    rw [atSt.hostConfig_eq]; exact hStep.of_key (by rw [atSt.cfgBase])))
+
 theorem IpNativeEvolvedAt.snoc_normal
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -75,12 +93,11 @@ theorem IpNativeEvolvedAt.snoc_normal
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q')
     (hNr : ¬ ev.Reconfig)
-    (quiet : ¬ ev.SetsHost := by not_sets_host) :
+    (quiet : ¬ ev.SetsHost := by not_sets_host)
+    (silent : ev.readsIds4 = false := by rfl) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
-  .snoc atSt.runs (IpEvolvedStep.normal quiet q' hNr (by
-    change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
-    rw [atSt.hostConfig_eq]; exact hStep))
+  atSt.snoc_counted (.quiet hStep silent) hNr quiet
 
 private theorem native_forall₂_snoc {α β : Type} {R : α → β → Prop}
     {xs : List α} {ys : List β} {x : α} {y : β}
@@ -305,7 +322,7 @@ theorem ipNativeEvolvedRel_call_pathTooBig
       change some eff.val = some tx at htx; injection htx with htx; omega)
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   exact ⟨s', [eva, evp], by rw [hsame, hrunT], ⟨c, e4, e6, r4, r6, { st with q := q' }, { atSt with
-    places := atSt.places.kept (ip_path_too_big_keeps_six_fit hrunT).2.1, runs := hRunsP, inv := hInv'
+    places := atSt.places.kept (SameFitted.of (IpLayerTop.path_too_big_reads StackDriven.ipMem_laws hrunT)).settled.limits, runs := hRunsP, inv := hInv'
     v6_entries := by rw [hreasm', hShapeA]; exact atSt.v6_entries
     kept := hKept'
     now_eq := by
@@ -423,7 +440,7 @@ theorem ipNativeEvolvedRel_wake_spec
       (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
   intro r
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (ipMem R MB) s
+  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (ipMem R MB) s (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩)
     (let ⟨o, read, _⟩ := front_spec (ipMem R MB) s.host.icmp st.q.owed atSt.inv.owed; ⟨o, read⟩)
   refine ⟨w, hw_ok, fun hrec t hnot => ?_⟩
   obtain ⟨hlog, _⟩ := ipNativeEvolved_not_overdue_of_recoverable atSt.runsInit
@@ -456,25 +473,20 @@ theorem ipNativeEvolvedRel_want_of_header
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at header
   obtain ⟨_, rawHeader, _⟩ := Library.bind_ok_inv header
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨s', wanted, frame⟩ :=
-    ip_want_of_header (q := st.q)
-      now rq atSt.inv.cfgEq atSt.inv.nowBelowMax atSt.inv.ident4Clock
-      atSt.inv.ident4Deadline atSt.inv.pmtu4 ⟨_, rawHeader⟩
-  have next : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s' l h := by
-    rcases frame with rfl | ⟨wake, deadline, bound, updated⟩
-    · exact ⟨c, e4, e6, r4, r6, st, atSt⟩
-    · subst s'
-      exact ⟨c, e4, e6, r4, r6, st, { atSt with inv := { atSt.inv with
-        pmax := atSt.inv.pmax.frame rfl rfl rfl
-        routeCache := ⟨atSt.inv.routeCache.last4_empty, atSt.inv.routeCache.last6_valid⟩
-        ident4Deadline := bound } }⟩
-  exact ⟨s', [], wanted, by simpa using next, (fun _ member => by cases member),
+  obtain ⟨wake, wanted⟩ := want_of_header (ipMem R MB) now ⟨_, rawHeader⟩
+  have next : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor
+      { s with host := { s.host with want_wake := wake } } l h :=
+    ⟨c, e4, e6, r4, r6, st, { atSt with inv := { atSt.inv with
+      pmax := atSt.inv.pmax.frame rfl rfl rfl
+      routeCache := ⟨atSt.inv.routeCache.last4_empty, atSt.inv.routeCache.last6_valid⟩ } }⟩
+  exact ⟨_, [], wanted, by simpa using next, (fun _ member => by cases member),
     (fun recoverable => by simpa using recoverable)⟩
 
-/-- The arrival, header and prepare continuations needed by native IP at the poll clock. -/
+/-- The expiry, arrival, header and prepare continuations needed by native IP at the poll clock. -/
 structure IpNativeAdmittedOperations (R MB : Usize)
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop) : Prop where
+  expire : IpExpireStep (IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor)
   arrive : ∀ {s l h} (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)),
       IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       s.host.now.val ≤ callTime now →
@@ -552,6 +564,7 @@ theorem ipNativeEvolvedRel_admittedClockSpec
       (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor)
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none where
   kept := fun rel => rel.kept
+  expireAt := operations.expire
   arriveAt := fun now b rel hclk => operations.arrive now b rel hclk
   call := fun now q adm rel => ipNativeEvolvedRel_call_spec now q rel adm
   pull := fun now rel => ipNativeEvolvedRel_pull_spec now rel

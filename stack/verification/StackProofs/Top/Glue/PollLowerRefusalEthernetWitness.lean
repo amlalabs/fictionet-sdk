@@ -1,3 +1,4 @@
+import LinkLayer.Top.ArpReads
 import LinkLayer.Top.NextHop
 import StackProofs.Top.Glue.PollLowerRefusalBranchLeaves
 import StackProofs.Top.Glue.PollLowerPrepare
@@ -109,7 +110,7 @@ private def witnessHost (start len : Usize) :
       (Array reasm.Slot 4#usize) (Array U8 7172#usize)
       (Array icmp.Message 4#usize) (Array U8 6000#usize)
       (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) :=
-  { config := initStackIpConfig 1500#usize false,
+  { config := initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8),
     v4 := Array.make 4#usize [{ address := witnessLocalIp, «prefix» := 24#u8 }, NO_CIDR4, NO_CIDR4, NO_CIDR4],
     v4_len := 1#usize, v6 := Array.repeat 4#usize NO_CIDR6, v6_len := 0#usize,
     last4 := (0#u32, none), last6 := (0#u128, 0#u128, none),
@@ -125,8 +126,7 @@ private def witnessHost (start len : Usize) :
     groups4 := Array.repeat 8#usize 0#u32, groups6 := Array.repeat 8#usize 0#u128,
     pmtu6 := Array.repeat 61#usize NO_PMTU6, path_mtu_entries := (0#usize, 0#usize),
     has_pmtu4 := false, has_pmtu6 := false,
-    ident4 := { entries := Array.repeat 64#usize id4.EMPTY }, ident4_wake := 0#u64,
-    link_mtu6 := 1500#u32, six := NO_CONFIGURED6, acquiring4 := .No,
+    ident4 := { key := (0#u64, 0#u64), next := Array.repeat 64#usize 0#u16, «until» := Array.repeat 64#usize 0#u64 }, link_mtu6 := 1500#u32, six := NO_CONFIGURED6, acquiring4 := .No,
     pmtu4 := Array.repeat 61#usize NO_PMTU4,
     address_limits := (4#usize, 4#usize), route_limits := (8#usize, 8#usize) }
 
@@ -295,14 +295,13 @@ private theorem witness_ip_prepare_slot
   have hWantMax : (witnessIp start len).host.want_wake = core.num.U64.MAX := rfl
   have hR40 : (witnessIp start len).host.routes4_len = 0#usize := rfl
   have hR60 : (witnessIp start len).host.routes6_len = 0#usize := rfl
-  have hId0 : (witnessIp start len).host.ident4_wake = 0#u64 := rfl
   have hReasmMax : (witnessIp start len).reasm.earliest = core.num.U64.MAX := rfl
   have hRetryNone : (witnessIp start len).retry = none := rfl
   have hHostIcmp : (witnessHost start len).icmp = witnessIcmp start len := rfl
   have hHostNow : (witnessHost start len).now = witnessTick := rfl
   have hIpDef : (witnessIp start len).deferred_at = core.num.U64.MAX := rfl
   simp only [Std.bind_ok, hWantMax, hR40, hR60, hOr0, bne_self_eq_false, Bool.false_eq_true,
-    ↓reduceIte, lift, hId0, uncurry_apply_pair]
+    ↓reduceIte, lift]
   have hPmtuConv :
       (do
         let h1 ← Host.path_mtu_clock (ipMem 7172#usize 6000#usize) (witnessHost start len) witnessTick
@@ -473,14 +472,9 @@ private theorem witness_link_header_refused_slot0 :
     simp only [hFromBe, hNow, lift, Std.bind_ok, hCached, hNeMax, hNeLocal, ↓reduceIte,
       hA0, hShift, hNot14, hLookup, hA3, hNot3]
   have hFailed : fictionet_layer_link.Link.resolution_failed linkMem witnessLink (.V4 witnessFailedIpBytes) = ok true := by
-    unfold fictionet_layer_link.Link.resolution_failed fictionet_layer_link.Link.failed4
-    have hFromBe : core.num.U32.from_be_bytes witnessFailedIpBytes = witnessFailedIp := rfl
-    have hNow : witnessLink.now = witnessTick := rfl
-    have hNbEq : witnessLink.neighbours = witnessNeighbours := rfl
-    simp only [hFromBe, hNow, hNbEq, array_as_ref_ok, lift, Std.bind_ok]
-    rw [fictionet_layer_link.Link.failed4_loop]
-    simp only [hNbLen, show 0#usize < 8#usize by decide, ↓reduceIte, hNb0, witnessFailedNeighbour,
-      show witnessTick < 1000#u64 by decide, Std.bind_ok]
+    apply LinkNextHop.cooling4
+    exact ⟨witnessFailedNeighbour, by simp [witnessLink, witnessNeighbours, Array.make],
+      rfl, rfl, by decide⟩
   have hUnres : fictionet_layer_link.Link.unresolved linkMem witnessLink (.V4 witnessFailedIpBytes) =
       ok (.Never .LocalNetwork) := by
     unfold fictionet_layer_link.Link.unresolved
@@ -524,7 +518,7 @@ private theorem witness_link_header_ready_slot1 :
   have hSame : ({ witnessLink with medium := .Ethernet } : StackDriven.LinkState) = witnessLink := rfl
   have hHop : (witnessUnit (.V4 witnessReadyIpBytes)).requested.next_hop = .V4 witnessReadyIpBytes := rfl
   simp only [hSup, hFits, hMed, hHop, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-    hSame, hDest, fictionet_layer_link.Link.stale_would_fill_active, bne_self_eq_false]
+    hSame, hDest, bne_self_eq_false]
 
 /-- Concrete verified native Ethernet state witness for the refused-IP-head
 ready-successor branch. Starts from an explicit 1500-byte Ethernet state

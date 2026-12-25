@@ -26,7 +26,7 @@ local notation "UdpMem" => udp.fictionet_layer_udpmemoryMemoryInst
 the native medium's Link pack, and the reached IP arrival evidence. -/
 theorem admitted_joined_seed_of_builder_cold_at_ip_evidence
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ : fictionet_layer_tcp.Tcp TM B G C O}
@@ -39,7 +39,7 @@ theorem admitted_joined_seed_of_builder_cold_at_ip_evidence
     {ipRel : StackDriven.IpState R MB → List IpEvent → List PollIpEv → Prop}
     {ipEvidence : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
     (tcpLaws : TcpLayerTopInv.TcpStorageLaws TcpMem)
-    (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
+    (cold : BuilderColdStart driver tcp udp address linkSources ports ipv4Ids dev dev' now
       id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps s ss)
     (linkHands : ∀ {cfg : _root_.Link.Calls.Config}, cfg.deviceMtu = s.cx.device_ip_mtu.val →

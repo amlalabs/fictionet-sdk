@@ -351,20 +351,20 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
             deferred_rows_sync := fun ⟨j, rj, hsj, hst, hcd⟩ => by
               rw [hf_dm]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-              · exact hRel.host_queue.deferred_rows_sync ⟨nm.row, row, hslot, by rwa [← hpres.state], by rwa [← hpres.cold_deferred]⟩
+              · exact hRel.host_queue.deferred_rows_sync ⟨nm.row, row, hslot, by rwa [← hpres.state], hpres.deferred_back hcd⟩
               · exact hRel.host_queue.deferred_rows_sync ⟨j, rj, hsj, hst, hcd⟩
             deferred_row_logged := fun j rj hsj hne hcd => by
               rw [hf_da]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · rw [hslot_id_eq]
                 exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged nm.row row hslot
-                  (by rwa [← hpres.state]) (by rwa [← hpres.cold_deferred]))
+                  (by rwa [← hpres.state]) (hpres.deferred_back hcd))
               · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged j rj hsj hne hcd)
             deferred_timers := fun j rj hsj hne hcd => by
               rw [hf_da]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact TcpLayerTopInv.TimersPast.frame (hRel.host_queue.deferred_timers nm.row row hslot
-                  (by rwa [← hpres.state]) (by rwa [← hpres.cold_deferred])) hpres.state hpres.timer_tw hpres.tw_at_far hpres.timer_retx
+                  (by rwa [← hpres.state]) (hpres.deferred_back hcd)) hpres.state hpres.timer_tw hpres.tw_at_far hpres.timer_retx
                   (by rw [hpres.send, hpres.retrans_first]; exact id)
               · deferred_tw (hRel.host_queue.deferred_timers j rj hsj hne hcd)
             deferred_owed_imp := fun hne => by

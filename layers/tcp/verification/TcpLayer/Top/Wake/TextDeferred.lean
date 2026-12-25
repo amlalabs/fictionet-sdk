@@ -24,7 +24,7 @@ theorem TextSince.of_deferred (from_ : TextSince mem s nm since)
   have clock : old.now.val ≤ (TcpLayerStepClock.effNow s now).val :=
     (inv.toRel.clock_inv.row_now_le i old slot).trans (by rw [TcpLayerStepClock.effNow_val]; omega)
   obtain ⟨row, slot', shape⟩ := (RowsRel.of_deferred laws run).forth i old slot
-  obtain ⟨_, held, same⟩ := (HoldersKept.of_deferred laws run).back i row slot'
+  obtain ⟨_, held, same⟩ := (RunsKept.of_deferred laws run).back i row slot'
   obtain rfl := SlotSome.unique slot held
   refine ⟨i, row, slot', (same.id_eq i).trans called, ?_⟩
   rcases shape with rfl | ⟨_, _, arm, rfl⟩

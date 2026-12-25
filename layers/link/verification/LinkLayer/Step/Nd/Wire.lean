@@ -719,7 +719,7 @@ theorem wrap_v6_eth_spec
   have ho := header_v6_post.run
   have hnow := header_v6_post.now
   rw [hhdr, ok.injEq] at ho; subst ho
-  obtain ⟨rfl, hrq_mtu, -, -, ⟨toMac, hdst⟩, -⟩ := hnow _ rfl
+  obtain ⟨rfl, hrq_mtu, -, -, ⟨toMac, hdst⟩⟩ := hnow _ rfl
   have h14 : HEADER.val = 14 := by simp [LinkEffect.header_eq]
   have hout_ge14 : 14 ≤ out.length := by
     change HEADER.val ≤ out.length at hout_ge; omega

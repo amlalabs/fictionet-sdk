@@ -267,7 +267,7 @@ theorem PublicReached.deliver_frame_returns (reached : PublicReached p before m)
         before.ifaceState.stack.last_now rfl { bytes := frame } trivial joined
     obtain ⟨_, _, rel⟩ : ∃ log events, m.base.link.Rel₁ link log events := by
       obtain ⟨_, _, ⟨_, ⟨_, _, ⟨es, rel, _⟩, _⟩, _⟩, _⟩ := joined
-      exact ⟨_, _, rel.1.1⟩
+      exact ⟨_, _, rel.1.1.1⟩
     obtain ⟨a, linkNext, linkRan, _⟩ := m.base.link.m₁.arrive before.ifaceState.stack.last_now { bytes := frame } rel
     obtain ⟨_, _, hosts⟩ := hosts_deliver_returns p.tcp.fictionet_layer_tcpmemoryMemoryInst
       p.udp.fictionet_layer_udpmemoryMemoryInst start.stack (socketTransports before.sockets) _ _ _ _ frame

@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.V4.Base.Quoted
 import IpLayer.Lemmas.SpecFields.HostStep
@@ -41,16 +42,16 @@ structure V4DeliverStepped
     (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q0 : Whole.State) (e : Whole.Ev) (q' : Whole.State) :
     Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 e q'
-  below : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [.input (.ipv4 (wire p.val) (castOf link))]
-  above : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = []
+  below : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [.input (.ipv4 (wire p.val) (castOf link))]
+  above : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = []
   up : (match (generalizing := false) a with
-       | .Done => (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = []
-       | .Up u => ∃ u', (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [u'] ∧ ReadUp4 u u' ∧
+       | .Done => (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = []
+       | .Up u => ∃ u', (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [u'] ∧ ReadUp4 u u' ∧
            (∀ pr d, u = .Upward (.Transport pr d) → 0 < d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 4)
        | _ => False)
-  down : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = []
-  time : (((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none ∧ h'.now = s.host.now) ∨
-       ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t ∧
+  down : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = []
+  time : (((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none ∧ h'.now = s.host.now) ∨
+       ((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t ∧
          h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val))
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } q'
   limit_last : h'.limit.last = s.host.limit.last

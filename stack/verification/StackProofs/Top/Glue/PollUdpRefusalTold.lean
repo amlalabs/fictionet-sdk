@@ -259,7 +259,7 @@ private theorem until_blocked_told {isIp udpEmpty tcpIdle : Bool} {s out : State
     | next round _ ih => exact ih (round_told round told)
   refine run.keeps_end (fun run => ?_) fun _ kept => kept
   cases run with
-  | full _ => exact .inl told
+  | full _ _ => exact .inl told
   | ready _ turns => exact rounds turns told
 
 /-- A returned egress loop that started with no refusal noted ends with none. -/

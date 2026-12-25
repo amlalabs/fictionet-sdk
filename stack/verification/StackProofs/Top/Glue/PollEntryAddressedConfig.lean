@@ -102,6 +102,18 @@ theorem routes_due_keeps_context {before after : iface.InterfaceOf R MB}
   cases Library.ok_inj run
   rfl
 
+/-- After the routes that came due, no setting is left to apply. -/
+theorem due_routes_settle {timed configured : iface.InterfaceOf R MB}
+    (run : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok configured) :
+    configured.changed = false := by
+  split at run
+  next =>
+    unfold iface.InterfaceOf.routes_due at run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    rfl
+  next still => cases Library.ok_inj run; exact Bool.eq_false_iff.mpr still
+
 /-- Attach the scheduled transport send to the configured call history and
 to the actual granted device buffer and transmitted bytes. -/
 theorem scheduled_upper_send_of_addressed_config
@@ -702,6 +714,7 @@ theorem egress_history_of_addressed_config_with_network
     {isIp udpEmpty tcpIdle : Bool} {networkLive : Stack R MB → Network R MB → Prop}
     (tcpRows : RowsLawful TcpRows)
     (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (expires : NetworkExpires (D := D) tcp udp networkLive)
     (lower : ∀ (point : Point) (answer : iface.Went) (stack : Stack R MB) (dev : D),
       UdpNetworkLiveEgressPoint tcp udp networkLive point →
       iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
@@ -721,7 +734,8 @@ theorem egress_history_of_addressed_config_with_network
       initial (UdpNetworkLiveEgressPoint tcp udp networkLive) := by
   refine egressHistorySpec_of_udp_network_ready
     (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-    tcpRows udpRows (fun run => with_addressed_config_api run allowTcp) (tcp_text_waits_reaches .start) lower ?_
+    tcpRows udpRows (fun run => with_addressed_config_api run allowTcp) (tcp_text_waits_reaches .start)
+    (addressed_transport_replays_expire _) expires lower ?_
   intro _ _ _ _ _ _ _ _ cursor _ active returned
   refine egress_turn_of_native_turns ?_
     (fun cursor' udpRan => udp_turn_with_addressed_replay
@@ -749,6 +763,8 @@ theorem egress_history_of_addressed_config
     {isIp udpEmpty tcpIdle : Bool}
     (tcpRows : RowsLawful TcpRows)
     (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (clock : ∀ point : Point, UdpLiveEgressPoint tcp udp point →
+      point.concrete.ifaceState.stack.ip.host.now.val ≤ Machines.callTime point.concrete.ifaceState.stack.last_now)
     (lower : ∀ (point : Point) (answer : iface.Went) (stack : Stack R MB) (dev : D),
       UdpLiveEgressPoint tcp udp point →
       iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
@@ -768,7 +784,7 @@ theorem egress_history_of_addressed_config
   have history := egress_history_of_addressed_config_with_network (allowTcp := true)
     (driver := driver) (now := now)
     (deviceMtu := deviceMtu) (initial := initial) (isIp := isIp) (udpEmpty := udpEmpty) (tcpIdle := tcpIdle)
-    (networkLive := fun _ _ => True) tcpRows udpRows ?_
+    (networkLive := fun _ _ => True) tcpRows udpRows (fun live _ => ⟨clock _ live.1, trivial⟩) ?_
   · rw [udpNetworkLiveEgressPoint_true] at history
     exact history (fun {dev0} => TcpActiveReplayAtCursor.activeOutcome (tcpActive (dev0 := dev0))) udpReplay
   · intro point answer stack dev live step

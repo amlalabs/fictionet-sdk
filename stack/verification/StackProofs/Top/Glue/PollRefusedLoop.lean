@@ -45,9 +45,9 @@ theorem until_blocked_answered {start out : State} {before changed resume : Bool
   obtain ⟨mid, ended, run, settled, rfl⟩ := run
   rw [EgressEnd.settle_dev settled]
   cases run with
-  | full lower =>
-    exact ⟨false, .full lower settled, (lower_drain_answered lower).imp Iff.rfl
-      fun a b again => ⟨_, _, .full (start := start.recorded a) again, EgressEnd.settle_recorded settled b, rfl⟩⟩
+  | full lower ended =>
+    exact ⟨false, .full lower ended settled, (lower_drain_answered lower).imp Iff.rfl
+      fun a b again => ⟨_, _, .full (start := start.recorded a) again ended, EgressEnd.settle_recorded settled b, rfl⟩⟩
   | ready lower turns =>
     obtain ⟨noFull, rounds, calls⟩ := egress_rounds_answered turns
     exact ⟨noFull, .ready lower rounds settled, (lower_drain_answered lower).then calls ⟨fun h => h.2, fun h => ⟨rfl, h⟩⟩

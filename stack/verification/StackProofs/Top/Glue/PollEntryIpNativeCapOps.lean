@@ -47,6 +47,22 @@ theorem IpNativeCapEvolvedAt.mtu_eq_base
   change s.host.config = c at h1
   rw [h1, atSt.cfgBase]
 
+theorem IpNativeCapEvolvedAt.snoc_counted
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
+    {ev : Whole.Ev} {q' : Whole.State}
+    (atSt : IpNativeCapEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (hStep : CountedIds4 c (Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices) st.q ev q')
+    (hNr : ¬ ev.Reconfig)
+    (quiet : ¬ ev.SetsHost := by not_sets_host) :
+    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
+      (l ++ [.normal ev]) { st with q := q' } :=
+  .snoc atSt.runs (IpEvolvedStep.counted quiet q' hNr (by
+    change CountedIds4 c₀ (Whole.Step (st.hostConfig c₀) ipChoices) st.q ev q'
+    rw [atSt.hostConfig_eq]; exact hStep.of_key (by rw [atSt.cfgBase])))
+
 theorem IpNativeCapEvolvedAt.snoc_normal
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -56,12 +72,11 @@ theorem IpNativeCapEvolvedAt.snoc_normal
     (atSt : IpNativeCapEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q')
     (hNr : ¬ ev.Reconfig)
-    (quiet : ¬ ev.SetsHost := by not_sets_host) :
+    (quiet : ¬ ev.SetsHost := by not_sets_host)
+    (silent : ev.readsIds4 = false := by rfl) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
-  .snoc atSt.runs (IpEvolvedStep.normal quiet q' hNr (by
-    change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
-    rw [atSt.hostConfig_eq]; exact hStep))
+  atSt.snoc_counted (.quiet hStep silent) hNr quiet
 
 theorem IpNativeCapEvolvedRel.kept {c₀ e4₀ g4 g6 six₀ ctor s l h}
     (rel : IpNativeCapEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -127,25 +142,25 @@ theorem ipNativeEmptyRoutesCapRel_start_of_iface_new {D : Type}
     (driver : device.Device D)
     (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource)
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (dev dev' : D) (now : time.Instant) (s : iface.InterfaceOf R MB)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ (mtu : Usize) (loopback : Bool),
       s.cx.device_ip_mtu.val = mtu.val ∧
       68 ≤ mtu.val ∧ mtu.val ≤ 65535 ∧
       max 576 mtu.val ≤ s.stack.ip.reasm.data_max.val + 20 ∧
       IpPayloadFitsMtu s.stack.ip ∧
       IpEgressMtu mtu s.stack.ip ∧
-      IpNativeEmptyRoutesCapRel (R := R) (MB := MB) (initStackIpConfig mtu loopback) [] [] []
+      IpNativeEmptyRoutesCapRel (R := R) (MB := MB) (initStackIpConfig mtu loopback ipv4Ids.seed) [] [] []
         publicInitialSix
         (fun q => q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
           s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
           (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
-          loopback := (initStackIpConfig mtu loopback).loopback, timeout4 := (initStackIpConfig mtu loopback).reassembly_timeout_ms.val })
+          loopback := (initStackIpConfig mtu loopback ipv4Ids.seed).loopback, timeout4 := (initStackIpConfig mtu loopback ipv4Ids.seed).reassembly_timeout_ms.val })
         s.stack.ip [] [] ∧
       EmptyContextRoutes s.cx := by
   obtain ⟨mtu, loopback, hMtu, h68, hMax, hRoom, hPay, hEgress, ipStart, hCtx⟩ :=
-    ipNativeEmptyRoutesRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
+    ipNativeEmptyRoutesRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, hEmpty⟩ := ipStart
   have hInitSix : st.q.six = publicInitialSix.table := by
     have hr := atSt.runs
@@ -252,7 +267,7 @@ theorem ipNativeEmptyRoutesCapRel_acquireStep
       (IpNativeEmptyRoutesCapRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) := by
   intro link ip g h active rel
   obtain ⟨s', hSet, hSix, hRel'⟩ := rel.1.set_acquiring4_step (acquiringEnabled link.medium active)
-  exact ⟨s', hSet, hRel', rel.2.1.of_sameRouteLens (ip_set_acquiring4_keeps_route_lens hSet),
+  exact ⟨s', hSet, hRel', rel.2.1.of_sameRouteLens ((SameFitted.of (IpLayerTop.set_acquiring4_reads StackDriven.ipMem_laws hSet)).settled),
     fun hLt => by rw [hSix]; exact rel.2.2 hLt⟩
 
 /-- A configuration the native host accepts keeps the relation, whatever the IPv6 table.
@@ -480,7 +495,7 @@ theorem ipNativeCapEvolvedRel_wake_spec
       (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
   intro r
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (ipMem R MB) s
+  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (ipMem R MB) s (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩)
     (let ⟨o, read, _⟩ := front_spec (ipMem R MB) s.host.icmp st.q.owed atSt.inv.shadowInv.owed; ⟨o, read⟩)
   refine ⟨w, hw_ok, fun hrec t hnot => ?_⟩
   obtain ⟨hlog, _⟩ := ipNativeEvolved_not_overdue_of_recoverable atSt.runsInit
@@ -497,17 +512,15 @@ theorem ipNativeCapEvolvedRel_wake_spec
   have hwe := hrun.le_earliest
   exact ⟨fun h => by omega, by omega⟩
 
-/-- `want` writes two wakeups, which the invariant bounds and nothing else reads. -/
-theorem IpNativeEvolvedInv.with_wakes
+/-- `want` writes the time to ask again, which the invariant does not read. -/
+theorem IpNativeEvolvedInv.with_wake
     {c e4 e6 r4 r6 g4 g6 s q}
-    (inv : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) {wake deadline : U64}
-    (bound : deadline.val ≤ s.host.now.val + U64.max / 2) :
+    (inv : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) {wake : U64} :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
-      { s with host := { s.host with want_wake := wake, ident4_wake := deadline } } q :=
+      { s with host := { s.host with want_wake := wake } } q :=
   { inv with
     pmax := inv.pmax.frame rfl rfl rfl
-    routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩
-    ident4Deadline := bound }
+    routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩ }
 
 theorem ipNativeCapEvolvedRel_want_of_header
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -527,14 +540,10 @@ theorem ipNativeCapEvolvedRel_want_of_header
   obtain ⟨hd, rawHeader, _⟩ := Library.bind_ok_inv header
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
   have inv := atSt.inv.toNativeInv
-  obtain ⟨s', wanted, frame⟩ :=
-    ip_want_of_header now rq inv.cfgEq inv.nowBelowMax inv.ident4Clock inv.ident4Deadline inv.pmtu4 ⟨_, rawHeader⟩
-  refine ⟨s', [], wanted, ?_, ?_, (fun _ member => by cases member), (fun recoverable => by simpa using recoverable)⟩
-  · rcases frame with rfl | ⟨_, _, _, rfl⟩ <;> rfl
-  · rw [List.append_nil]
-    rcases frame with rfl | ⟨_, _, bound, rfl⟩
-    · exact ⟨c, e4, e6, r4, r6, st, atSt⟩
-    · exact ⟨c, e4, e6, r4, r6, st, { atSt with places := atSt.places.kept rfl, inv := (inv.with_wakes bound).toCap }⟩
+  obtain ⟨wake, wanted⟩ := want_of_header (ipMem R MB) now ⟨_, rawHeader⟩
+  refine ⟨_, [], wanted, rfl, ?_, (fun _ member => by cases member), (fun recoverable => by simpa using recoverable)⟩
+  rw [List.append_nil]
+  exact ⟨c, e4, e6, r4, r6, st, { atSt with places := atSt.places.kept rfl, inv := inv.with_wake.toCap }⟩
 
 end CapCoreOps
 

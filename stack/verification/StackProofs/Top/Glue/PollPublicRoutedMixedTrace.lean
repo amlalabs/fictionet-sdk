@@ -392,9 +392,9 @@ driver):
   and IPv6 static routes, default routers, staged `six.addresses`, cleared
   caches on accepted `configure`; full `after = before` on refused `configure`;
   selected pre-poll state `before`, RX/TX device & socket traces, unchanged
-  context, and `SameInstalledRoutes` on `poll`), plus preserved
+  context, and `SameSettled` on `poll`), plus preserved
   `UdpSocketTableInv`;
-- on any TCP or UDP socket operation: carries unchanged stack (`SameInstalledRoutes`
+- on any TCP or UDP socket operation: carries unchanged stack (`SameSettled`
   and unchanged `liveRoutes4`/`liveRoutes6`), unchanged `cx.addressing`,
   `cx.device_ip_mtu`, `changed = false`, `dev`, and preserved `UdpSocketTableInv`. -/
 inductive PublicRoutedMixedStepObservation
@@ -411,7 +411,7 @@ inductive PublicRoutedMixedStepObservation
       (addrEq : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
       (mtuEq : after.ifaceState.cx.device_ip_mtu = before.ifaceState.cx.device_ip_mtu)
       (changedFalse : after.ifaceState.changed = false)
-      (sameRoutes : SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host)
+      (sameRoutes : SameSettled before.ifaceState.stack.ip after.ifaceState.stack.ip)
       (routes4Eq : liveRoutes4 after.ifaceState.stack.ip = liveRoutes4 before.ifaceState.stack.ip)
       (routes6Eq : liveRoutes6 after.ifaceState.stack.ip = liveRoutes6 before.ifaceState.stack.ip)
       (tableInv : UdpSocketTableInv udp after.sockets.udp) :
@@ -432,7 +432,7 @@ inductive PublicRoutedMixedStepObservationExactTx
       (addrEq : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
       (mtuEq : after.ifaceState.cx.device_ip_mtu = before.ifaceState.cx.device_ip_mtu)
       (changedFalse : after.ifaceState.changed = false)
-      (sameRoutes : SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host)
+      (sameRoutes : SameSettled before.ifaceState.stack.ip after.ifaceState.stack.ip)
       (routes4Eq : liveRoutes4 after.ifaceState.stack.ip = liveRoutes4 before.ifaceState.stack.ip)
       (routes6Eq : liveRoutes6 after.ifaceState.stack.ip = liveRoutes6 before.ifaceState.stack.ip)
       (tableInv : UdpSocketTableInv udp after.sockets.udp) :

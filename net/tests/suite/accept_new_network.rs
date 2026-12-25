@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use fictionet_net::iface::{
-    DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource, message_arena,
+    DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource, message_arena,
     reassembly_arena,
 };
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
@@ -104,6 +104,7 @@ fn one_arena<const R: usize, const MB: usize>(
             nd: NdSource::new([3; 32]),
             dad: DadSource::new([4; 32]),
         },
+        Ipv4IdKey::new([6; 32]),
     );
     let ports = rng.below(3) != 0;
     if ports {

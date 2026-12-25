@@ -32,7 +32,7 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
   obtain ⟨_, _, ⟨_, ⟨_, _, ⟨_, link, _⟩, _⟩, _⟩, _⟩ := joined
   obtain ⟨_, limit, generation⟩ := PublicTurnStep.unlimited step
   have medium : after.ifaceState.stack.link.medium = before.ifaceState.stack.link.medium := by
-    have link₁ := link.1.1
+    have link₁ := link.1.1.1
     rw [m.base.linkRel] at link₁
     exact (configuredLinkRelForMedium_media link₁).1.trans at_.lower.medium.symm
   have marked : StackConfigGenMarked after.ifaceState.stack.config_gen := by
@@ -53,7 +53,7 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
       after.ifaceState.stack.last_now = before.ifaceState.stack.last_now ∧
       UdpSourceCacheEq before.ifaceState.stack after.ifaceState.stack ∧
       (∀ {P}, LinkKeeps P → P before.ifaceState.stack.link → P after.ifaceState.stack.link) ∧
-      SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host ∧
+      SameSettled before.ifaceState.stack.ip after.ifaceState.stack.ip ∧
       after.ifaceState.cx = before.ifaceState.cx ∧ after.ifaceState.changed = before.ifaceState.changed := by
     cases turn with
     | First =>

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEgressPhase
 import Library
 import LayerJoin.ChainIngress
 import StackProofs.Top.Glue.PollReach
@@ -375,6 +376,12 @@ structure EgressHistorySpec
       let next : Point := ⟨concrete, control, joined⟩
       LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst point answer output next ∧ inv next
+  /-- When the device is full, IP ends its overdue reassemblies. -/
+  lowerExpire : ∀ (point : Point) (ip : StackEffect.StackIp R MB), inv point →
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) point.concrete.ifaceState.stack.ip
+      point.concrete.ifaceState.stack.last_now = ok ip →
+    ∃ control joined, PollReach tcp udp api point.joined joined ∧
+      inv ⟨point.concrete.withIp ip, control, joined⟩
   setTcpNow : ∀ (point : Point), inv point →
     inv { point with concrete := { point.concrete with sockets := { point.concrete.sockets with
       tcp := { point.concrete.sockets.tcp with now := point.concrete.ifaceState.stack.last_now } } } }

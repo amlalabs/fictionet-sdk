@@ -218,4 +218,10 @@ theorem given_routes_routing_spec (r : given.GivenRoutes) (own : given.GivenAddr
   rw [hs, bind_ok, routing_loop_ok own s s.length _ 0#usize (by simp) (by simp)]
   simp [hv]
 
+/-- With no route given there is no gateway and no static route. -/
+theorem routing_none (own : given.GivenAddrs) :
+    given.GivenRoutes.routing given.GivenRoutes.NONE own = ok given.Routing.NONE := by
+  rw [given_routes_routing_spec]
+  simp [given.GivenRoutes.list, given.GivenRoutes.NONE]
+
 end IpGiven

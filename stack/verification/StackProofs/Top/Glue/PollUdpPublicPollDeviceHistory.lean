@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollUdpSourceCacheEgress
 import StackProofs.Top.Glue.PollNativeTransportRouteHistory
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressPull
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressExpire
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls Machines.Storage
@@ -104,6 +105,21 @@ private theorem FirstSyncToEgress.keeps_lower_ready
     have received := (receive_frames_keeps_ready _ _ driver tcp udp rx acquiring).1
     have cleared := (set_acquiring4_keeps_ready clear received).1
     exact (pull_phase_keeps_ready tcp udp lastPull cleared).1
+
+/-- The end of the overdue reassemblies adds to the IP log alone. -/
+theorem PublicPollEgressAt.expire
+    {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
+    {socketHistory : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → Prop}
+    {ll : List E} {il : List IpNativeRoutedEv} {ih : List IpEv}
+    {state : State} {linkHistory : List PollLinkEv} {ip : StackEffect.StackIp R MB}
+    (live : PublicPollEgressAt pack laws ipCfg e4 g4 g6 six ctor socketHistory ll il ih state linkHistory)
+    (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) state.ifaceState.stack.ip
+      state.ifaceState.stack.last_now = ok ip) :
+    PublicPollEgressAt pack laws ipCfg e4 g4 g6 six ctor socketHistory ll il ih (state.withIp ip) linkHistory := by
+  obtain ⟨target, le, ie, ihe, lower⟩ := live.lower
+  obtain ⟨more, next, _⟩ := lower.expire ended
+  exact ⟨⟨target, le, ie ++ more, ihe, by rw [← List.append_assoc]; exact next⟩, live.ready.expire ended,
+    live.sources.of_cache_eq rfl rfl, live.udpHistory⟩
 
 theorem IndexedPublicPollEgressAt.pull
     {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
@@ -263,6 +279,7 @@ theorem IndexedPublicPollEgressAt.native_calls_of_turn
   clock _ live := ⟨live.lower, live.ready, live.sources, live.udpHistory⟩
   lower := IndexedPublicPollEgressAt.lower_step
   drain := IndexedPublicPollEgressAt.lower_drain
+  expire ended live := PublicPollEgressAt.expire live ended
   turn := turn
   pull _ actual live := live.pull storage factsRead actual
   textWaits _ live := ⟨live.lower, live.ready, live.sources, live.udpHistory⟩
@@ -294,6 +311,7 @@ theorem IndexedPublicPollEgressAt.native_aligned_calls_of_turn
   clock _ live := ⟨live.lower, live.ready, live.sources, live.udpHistory⟩
   lower := IndexedPublicPollEgressAt.lower_step
   drain := IndexedPublicPollEgressAt.lower_drain_aligned
+  expire ended live := PublicPollEgressAt.expire live ended
   turn := turn
   pull _ actual live := live.pull storage factsRead actual
   textWaits _ live := ⟨live.lower, live.ready, live.sources, live.udpHistory⟩

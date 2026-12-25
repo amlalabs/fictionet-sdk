@@ -69,7 +69,7 @@ theorem until_blocked_answering {start out : State} {before changed resume : Boo
     PhaseRun (answering driver) now tcp udp isIp udpEmpty tcpIdle start before out changed resume := by
   refine run.under fun run => ?_
   cases run with
-  | full lower => exact .full (lower_drain_answering lower)
+  | full lower ended => exact .full (lower_drain_answering lower) ended
   | ready lower turns => exact .ready (lower_drain_answering lower) (egress_rounds_answering turns)
 
 theorem resume_answering {start out : State} (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :

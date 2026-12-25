@@ -1,5 +1,8 @@
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveOps
-import StackProofs.Top.Glue.PollNativeSixFitOps
+import StackProofs.Top.Glue.IpSameReading
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInit
 
@@ -13,7 +16,7 @@ Establishes:
    `address_limits.2 = 4#usize`, `SixFitBounds s.stack.ip`, and `EmptySixFitContext s.cx`.
 3. `SixFitBounds` and `4 ≤ address_limits.2` preservation across completed
    `Stack.configure = ok (true, out)` under `SixFitAddressing`.
-4. `SixFitBounds` from `SameSixFit`, which `PollNativeSixFitOps` proves of the host
+4. `SixFitBounds` from `SameFitted`, which `PollNativeSixFitOps` proves of the host
    and IP operations. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
@@ -61,23 +64,23 @@ theorem sixFitAddressing_of_ge_1280 {deviceMtu : U32} {addressing : iface.Addres
 
 theorem SixFitBounds.of_sameSixRoom {R MB : Usize}
     {s s' : StackDriven.IpState R MB}
-    (hFit : SixFitBounds s) (hSame : SameSixRoom s.host s'.host) :
+    (hFit : SixFitBounds s) (hSame : SameSettled s s') :
     SixFitBounds s' where
-  limit := by rw [hSame.1, address_limits_eq hSame.2.1]; exact hFit.limit
-  arena := by rw [hSame.1]; exact hFit.arena
+  limit := by rw [hSame.six, address_limits_eq hSame.limits]; exact hFit.limit
+  arena := by rw [hSame.six]; exact hFit.arena
   mtu := fun hne => by
-    rw [hSame.2.2.1]
-    exact hFit.mtu (by rw [← hSame.1]; exact hne)
+    rw [hSame.mtu]
+    exact hFit.mtu (by rw [← hSame.six]; exact hne)
 
 /-- `InterfaceOf.new` starts with `EmptySixFitContext` (`Addressing.NONE` has
 empty static routes and `n6 = 0`). -/
 theorem emptySixFitContext_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     EmptySixFitContext s.cx := by
-  have hAddr := (iface_new_initial_facts driver address linkSources ports dev dev' now s ifaceNew).addressingNone
+  have hAddr := (iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew).addressingNone
   refine ⟨emptyContextRoutes_of_iface_new ifaceNew, ?_⟩
   apply sixFitAddressing_of_n6_zero
   rw [hAddr]
@@ -88,13 +91,13 @@ theorem emptySixFitContext_of_iface_new {R MB : Usize} {D : Type} {driver : devi
 unconditionally across the entire native `68..65535` MTU range. -/
 theorem sixFit_initial_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     s.stack.ip.host.six.len = 0#usize ∧
     s.stack.ip.host.address_limits.2 = 4#usize ∧
     SixFitBounds s.stack.ip := by
-  have f := iface_new_initial_facts driver address linkSources ports dev dev' now s ifaceNew
+  have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   obtain ⟨_, _, _, _, _, _, limits, ip0, ipCfg, _, _, _, _, _, _, _, _, hLimCfg, _, hIpNew, hIpCfg, hIpEq, _, _⟩ :=
     f.readback
   have hLim6 : limits.addresses6 = 4#usize := by

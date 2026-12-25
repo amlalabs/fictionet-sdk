@@ -79,9 +79,9 @@ theorem TimersRest.wrap_resolved {mac : Std.Array U8 6#usize} {out out' : Slice 
     replace ethernet : s.medium = .Ethernet := by rwa [frame] at ethernet
     obtain ⟨-, -, _, _, inv⟩ := (rests.resolve_left (by simp [ethernet])).resolve_left small
     have answer := (LinkEffect.send_to_header Mem _ _ _ _ (LinkLayerArp.ethernet_send_to_prepared ethernet sent)).2
-    obtain ⟨used, room⟩ := LinkLayerTop.header_v6_room inv hop (LinkEffect.header_answer_of_ok Mem _ _ _ _ answer)
+    obtain ⟨used, other⟩ := LinkLayerTop.header_v6_usable inv hop (LinkEffect.header_answer_of_ok Mem _ _ _ _ answer)
     obtain ⟨_, _, _, _, _, _, post⟩ := LinkLayerNdCore.wrapping6_spec (sent_inv inv sent) (Machines.callNow t) _ out
-      used (by rwa [frame])
+      used other
     obtain rfl := Library.ok_inj (post.run.symm.trans wrapped)
     exact .inr (.inr ⟨here.trans step.clock.not_back,
       post.quiet (by rw [Machines.callNow_val]; omega) rows, _, _, post.post.2.2⟩)

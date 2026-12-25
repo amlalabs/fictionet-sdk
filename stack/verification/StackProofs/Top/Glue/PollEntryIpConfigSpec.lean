@@ -83,25 +83,27 @@ theorem configured_breaks_pathsInv_with_redirect
   · cases hnone
   · exact hRedirGw hgw
 
-/-- 3b. No silent `Whole.HostStep` (`below = []`, `above = []`, `down = []`,
+/-- 3b. No silent `Whole.HostStepAnyIds4` (`below = []`, `above = []`, `down = []`,
 `q.held = none`, `q.reasm = []`) removes or alters any entry in `q.paths.routes`. -/
 theorem static_hostStep_excludes_bulk_redirect_clear
     {hosts : Whole.Hosts} {ch : Whole.Choices} {q q' : Whole.State} {ev : Whole.Ev}
-    (hStep : Whole.HostStep hosts ch q ev q')
-    (hBelow : (Whole.whole hosts ch).below ev = [])
-    (hAbove : (Whole.whole hosts ch).above ev = [])
-    (hDown : (Whole.whole hosts ch).down ev = [])
+    (hStep : Whole.HostStepAnyIds4 hosts ch q ev q')
+    (hBelow : (Whole.wholeAnyIds4 hosts ch).below ev = [])
+    (hAbove : (Whole.wholeAnyIds4 hosts ch).above ev = [])
+    (hDown : (Whole.wholeAnyIds4 hosts ch).down ev = [])
     (hHeld : q.held = none) (hReasm : q.reasm = []) :
     q'.paths.routes = q.paths.routes := by
+  obtain ⟨q₁, hStep, rfl⟩ := hStep
+  show q₁.paths.routes = q.paths.routes
   cases ev with
   | recv4 | recv6 | reject6 | icmp4 | icmp6 | frag4 | discardOverlap4 | dropFull4
   | dropFull6 | frag6 | linkFailure | linkUnreachable | linkMtu | linkAddress
-  | send4Unsent | send6Unsent | outUnsent => simp [Whole.whole, Machines.Rfc.ofSteps] at hBelow
+  | send4Unsent | send6Unsent | outUnsent => simp [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps] at hBelow
   | send4 | send6 | send4Refused | send6Refused | handBack4 | handBack6
   | advice | maxSizes | setAcquiring4 | setLoopback | setAnyIp | setGateway4 | setReassemblyTimeout
   | pathTooBig =>
-    simp [Whole.whole, Machines.Rfc.ofSteps] at hAbove
-  | out => simp [Whole.whole, Machines.Rfc.ofSteps] at hDown
+    simp [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps] at hAbove
+  | out => simp [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps] at hDown
   | releaseHeld => simp [Whole.HostStep, Whole.Step, hHeld] at hStep
   | completeReasm4 | completeReasmIcmp4 | dropReasm4 | expireReasm4
   | completeReasm6 | completeReasmIcmp6 | completeReasmFrag6 | completeReasmReject6 | dropReasm6 | expireReasm6 =>
@@ -124,26 +126,28 @@ theorem configured_keeps_pmtu4Related
   rw [run.outEq]
   exact learned
 
-/-- 4b. No silent `Whole.HostStep` (`q.held = none`, `q.reasm = []`) can clear
+/-- 4b. No silent `Whole.HostStepAnyIds4` (`q.held = none`, `q.reasm = []`) can clear
 an unexpired IPv4 PMTU bucket in `q.pmtu4`. -/
 theorem static_hostStep_excludes_bulk_pmtu4_clear
     {hosts : Whole.Hosts} {ch : Whole.Choices} {q q' : Whole.State} {ev : Whole.Ev}
-    (hStep : Whole.HostStep hosts ch q ev q')
-    (hBelow : (Whole.whole hosts ch).below ev = [])
-    (hAbove : (Whole.whole hosts ch).above ev = [])
+    (hStep : Whole.HostStepAnyIds4 hosts ch q ev q')
+    (hBelow : (Whole.wholeAnyIds4 hosts ch).below ev = [])
+    (hAbove : (Whole.wholeAnyIds4 hosts ch).above ev = [])
     (hHeld : q.held = none) (hReasm : q.reasm = [])
     {i : Nat} {p : BitVec 32 × Nat} (hLearned : q.pmtu4.entry i = some p)
     (hUnexpired : ∀ now keep4 keep6, ev = .age now keep4 keep6 →
       ¬ Ipv4PmtuIncreaseAllowed now (q.pmtu4.tooBigAt i) none) :
     q'.pmtu4.entry i = some p := by
+  obtain ⟨q₁, hStep, rfl⟩ := hStep
+  show q₁.pmtu4.entry i = some p
   cases ev with
   | recv4 | recv6 | reject6 | icmp4 | icmp6 | frag4 | discardOverlap4 | dropFull4
   | dropFull6 | frag6 | linkFailure | linkUnreachable | linkMtu | linkAddress
-  | send4Unsent | send6Unsent | outUnsent => simp [Whole.whole, Machines.Rfc.ofSteps] at hBelow
+  | send4Unsent | send6Unsent | outUnsent => simp [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps] at hBelow
   | send4 | send6 | send4Refused | send6Refused | handBack4 | handBack6
   | advice | maxSizes | setAcquiring4 | setLoopback | setAnyIp | setGateway4 | setReassemblyTimeout
   | pathTooBig =>
-    simp [Whole.whole, Machines.Rfc.ofSteps] at hAbove
+    simp [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps] at hAbove
   | releaseHeld => simp [Whole.HostStep, Whole.Step, hHeld] at hStep
   | completeReasm4 | completeReasmIcmp4 | dropReasm4 | expireReasm4
   | completeReasm6 | completeReasmIcmp6 | completeReasmFrag6 | completeReasmReject6 | dropReasm6 | expireReasm6 =>
@@ -176,11 +180,13 @@ private theorem six_report_preserves_cidrs_and_gateway (v : Whole.Six)
     refine ⟨?_, rfl⟩; simp only [Whole.Six.report, Whole.Six.deprecate, List.map_map]
     exact List.map_congr_left fun e _ => by dsimp only [Function.comp_def]; split <;> rfl
 
-/-- 5a. Every `Whole.HostStep` preserves configured IPv6 CIDRs and configured IPv6 gateway. -/
+/-- 5a. Every `Whole.HostStepAnyIds4` preserves configured IPv6 CIDRs and configured IPv6 gateway. -/
 theorem static_hostStep_excludes_configure6_change
     {hosts : Whole.Hosts} {ch : Whole.Choices} {q q' : Whole.State} {ev : Whole.Ev}
-    (hStep : Whole.HostStep hosts ch q ev q') :
+    (hStep : Whole.HostStepAnyIds4 hosts ch q ev q') :
     q'.six.configured.map (·.cidr) = q.six.configured.map (·.cidr) ∧ q'.six.gateway = q.six.gateway := by
+  obtain ⟨q₁, hStep, rfl⟩ := hStep
+  show q₁.six.configured.map (·.cidr) = q.six.configured.map (·.cidr) ∧ q₁.six.gateway = q.six.gateway
   cases ev with
   | linkMtu l => rcases hStep with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ <;> exact ⟨rfl, rfl⟩
   | linkAddress r =>
@@ -190,11 +196,11 @@ theorem static_hostStep_excludes_configure6_change
   | setGateway4 g learned => obtain ⟨_, _, _, _, rfl⟩ := hStep; exact ⟨rfl, rfl⟩
   | _ => have h := Whole.step_six (by simpa [Whole.HostStep] using hStep); rw [h]; exact ⟨rfl, rfl⟩
 
-/-- 5b. Every reachable state of `Whole.HostStep` preserves starting IPv6 CIDRs and gateway. -/
+/-- 5b. Every reachable state of `Whole.HostStepAnyIds4` preserves starting IPv6 CIDRs and gateway. -/
 theorem static_runs_excludes_configure6_change
     {hosts : Whole.Hosts} {ch : Whole.Choices} {start : Whole.State → Prop}
     {log : List Whole.Ev} {q : Whole.State} (hStart : ∀ q₀, start q₀ → q₀.six = hosts.six₀)
-    (hRun : Machines.Rfc.Runs start (Whole.HostStep hosts ch) log q) :
+    (hRun : Machines.Rfc.Runs start (Whole.HostStepAnyIds4 hosts ch) log q) :
     q.six.configured.map (·.cidr) = hosts.six₀.configured.map (·.cidr) ∧ q.six.gateway = hosts.six₀.gateway := by
   induction hRun with
   | nil h0 => rw [hStart _ h0]; exact ⟨rfl, rfl⟩
@@ -227,20 +233,20 @@ theorem ipConfigHostLog_map_normal (log : List Whole.Ev) : ipConfigHostLog (log.
 theorem ipConfigHostLog_append (a b : List IpConfigEv) : ipConfigHostLog (a ++ b) = ipConfigHostLog a ++ ipConfigHostLog b := by
   simp [ipConfigHostLog]
 
-/-- Evolving IP RFC extending `Whole.whole` with the 6 silent direct-configuration stages. -/
+/-- Evolving IP RFC extending `Whole.wholeAnyIds4` with the 6 silent direct-configuration stages. -/
 def ipConfigRfc (hosts : Whole.Hosts) (ch : Whole.Choices) :
     Machines.Rfc IpConfigEv Whole.Below Whole.Up Whole.FromTransport Whole.Down where
-  Allowed log := (Whole.whole hosts ch).Allowed (ipConfigHostLog log)
-  Finished log := (Whole.whole hosts ch).Finished (ipConfigHostLog log)
-  below | .normal e => (Whole.whole hosts ch).below e | _ => []
-  above | .normal e => (Whole.whole hosts ch).above e | _ => []
-  up | .normal e => (Whole.whole hosts ch).up e | _ => []
-  down | .normal e => (Whole.whole hosts ch).down e | _ => []
-  time | .normal e => (Whole.whole hosts ch).time e | _ => none
-  Due log t := (Whole.whole hosts ch).Due (ipConfigHostLog log) t
-  controlOnly log b := (Whole.whole hosts ch).controlOnly (ipConfigHostLog log) b
-  Defers | .normal e => (Whole.whole hosts ch).Defers e | _ => False
-  Waits | .normal d, .normal e => (Whole.whole hosts ch).Waits d e | _, _ => False
+  Allowed log := (Whole.wholeAnyIds4 hosts ch).Allowed (ipConfigHostLog log)
+  Finished log := (Whole.wholeAnyIds4 hosts ch).Finished (ipConfigHostLog log)
+  below | .normal e => (Whole.wholeAnyIds4 hosts ch).below e | _ => []
+  above | .normal e => (Whole.wholeAnyIds4 hosts ch).above e | _ => []
+  up | .normal e => (Whole.wholeAnyIds4 hosts ch).up e | _ => []
+  down | .normal e => (Whole.wholeAnyIds4 hosts ch).down e | _ => []
+  time | .normal e => (Whole.wholeAnyIds4 hosts ch).time e | _ => none
+  Due log t := (Whole.wholeAnyIds4 hosts ch).Due (ipConfigHostLog log) t
+  controlOnly log b := (Whole.wholeAnyIds4 hosts ch).controlOnly (ipConfigHostLog log) b
+  Defers | .normal e => (Whole.wholeAnyIds4 hosts ch).Defers e | _ => False
+  Waits | .normal d, .normal e => (Whole.wholeAnyIds4 hosts ch).Waits d e | _, _ => False
 
 private theorem ipConfig_flatMap_normal {α : Type} (f : Whole.Ev → List α)
     (g : IpConfigEv → List α) (hN : ∀ e, g (.normal e) = f e) (log : List Whole.Ev) :
@@ -248,7 +254,7 @@ private theorem ipConfig_flatMap_normal {α : Type} (f : Whole.Ev → List α)
   induction log with | nil => rfl | cons _ _ ih => simp [hN, ih]
 
 theorem ipConfig_kept_of_normal {hosts : Whole.Hosts} {log : List Whole.Ev} {calls : List IpControlEv}
-    (hKept : Kept (Whole.whole hosts ipChoices) ipControlReading log calls) :
+    (hKept : Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading log calls) :
     Kept (ipConfigRfc hosts ipChoices) ipControlReading (log.map .normal) calls where
   allowed := by simpa [ipConfigRfc, ipConfigHostLog_map_normal] using hKept.allowed
   below := by rw [ipConfig_flatMap_normal _ _ (fun _ => rfl)]; exact hKept.below
@@ -477,8 +483,8 @@ theorem take_failed_v6_step (rel : IpConfigRel hosts ctor ip g₂ h₂) :
         by simpa [token, empty, tookAbove_append, tookAbove] using p.above,
         by simpa [token, empty] using p.up, by simpa [token, empty] using p.down⟩
   have hKeptBase : ∀ {calls : List IpControlEv} {log : List Whole.Ev},
-      Kept (Whole.whole hosts ipChoices) ipControlReading log calls →
-      Kept (Whole.whole hosts ipChoices) ipControlReading log
+      Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading log calls →
+      Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading log
         (calls ++ token.toList.map fun t => .failedUp t.val) := fun hK => by
     by_cases empty : ip.failed_v6 = 0#u64
     · simpa only [token, empty, ↓reduceIte, Option.toList_none, List.map_nil, List.append_nil] using hK
@@ -532,7 +538,7 @@ theorem configured_restores_ipInv
     (hG6 : ip'.host.groups6 = baseIp.host.groups6) (hG6l : ip'.host.groups6_len = baseIp.host.groups6_len)
     (hIcmp : ip'.host.icmp = baseIp.host.icmp)
     (hLim : ip'.host.limit = baseIp.host.limit) (hLim4 : ip'.host.limit4 = baseIp.host.limit4)
-    (hId4 : ip'.host.ident4 = baseIp.host.ident4) (hId4w : ip'.host.ident4_wake = baseIp.host.ident4_wake)
+    (hId4 : ip'.host.ident4 = baseIp.host.ident4)
     (hPmtu6 : ip'.host.pmtu6 = baseIp.host.pmtu6) (hPmtuE : ip'.host.path_mtu_entries = baseIp.host.path_mtu_entries)
     (hHasP6 : ip'.host.has_pmtu6 = baseIp.host.has_pmtu6) (hLinkMtu6 : ip'.host.link_mtu6 = baseIp.host.link_mtu6)
     (hSix : ip'.host.six = baseIp.host.six) (hAddrLim : ip'.host.address_limits = baseIp.host.address_limits)
@@ -544,7 +550,7 @@ theorem configured_restores_ipInv
     ⟨ip'.host.v4.to_slice, rfl, by simpa [Array.to_slice, Slice.length] using hV4Len,
       by simp only [Array.val_to_slice, liveAddrs4]⟩
     hV4Ok hR4 hR6 hRed hLast4 hLast6 hHasP4 hPmtu4 hPay4 hPay6 hV6 hV6l
-    hG4 hG4l hG6 hG6l hIcmp hLim hLim4 hId4 hId4w
+    hG4 hG4l hG6 hG6l hIcmp hLim hLim4 hId4
     hPmtu6 hPmtuE hHasP6 hLinkMtu6 hSix hAddrLim hOwedNil hReasmNil
 
 end IpConfigRel

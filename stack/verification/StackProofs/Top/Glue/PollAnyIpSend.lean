@@ -58,16 +58,14 @@ theorem _root_.IpLayerTop.IpAdmissionReads.header4_source {mem : memory.Memory M
     obtain rfl := same (destination.symm.trans destination')
     have held := Library.ok_inj ((reads.holds4_run _).symm.trans holds)
     have taken := Library.ok_inj ((reads.takes4_run _).symm.trans ours)
-    obtain ⟨addresses, readAddresses, fits, same'⟩ := reads.addresses4
-    obtain ⟨wide, wideRun, wideIs⟩ := ok_of_spec
-      (broadcast4_spec mem host addresses readAddresses fits (core.num.U32.from_be_bytes s))
-    rw [← same'] at wideIs
+    have wideRun := reads.broadcast4_run (core.num.U32.from_be_bytes s)
+    generalize wideIs : bcast4 view.addresses4 (core.num.U32.from_be_bytes s) = wide at wideRun
     have run' := IpEffect.header_any_ip4_to_run mem header
     cases wide with
     | false =>
-      exact .inr (.inl ⟨held, by rw [IpAdmissionView.sends4, taken, ← wideIs]; simp, run'⟩)
+      exact .inr (.inl ⟨held, by rw [IpAdmissionView.sends4, taken, wideIs]; simp, run'⟩)
     | true =>
-      refine .inr (.inr ⟨by rw [IpAdmissionView.sends4, held, ← wideIs]; simp, ?_⟩)
+      refine .inr (.inr ⟨by rw [IpAdmissionView.sends4, held, wideIs]; simp, ?_⟩)
       cases run' with
       | refused => rfl
       | broadcast => rfl

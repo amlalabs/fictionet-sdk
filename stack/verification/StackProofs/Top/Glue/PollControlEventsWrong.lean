@@ -32,7 +32,7 @@ private def thereWire : List UInt8 := natBytes 16 0x20010db800000000000000000000
 private def came : List UInt8 :=
   [0x60, 0, 0, 0, 0, 8, 17, 64] ++ thereWire ++ hereWire ++ [0, 7, 0, 9, 0, 8, 0, 0]
 
-private def settings : Config := initStackIpConfig 1500#usize false
+private def settings : Config := initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)
 
 /-- The host, with `q` for the rest of its state. -/
 private def hostWith (q : Whole.State) : IpEvolvedState :=
@@ -238,7 +238,7 @@ event is explained. -/
 theorem silent_record6_refused (st : IpEvolvedState) :
     ¬ Controlled settings (· = hostWith idle) [.evolved (.normal (.recv6 optioned false .none))] st := by
   intro controlled
-  have run := controlled fun e member => List.mem_singleton.1 member ▸ optioned_covered
+  have run := (controlled fun e member => List.mem_singleton.1 member ▸ optioned_covered).control
   generalize one : [IpNativeRoutedEv.evolved (.normal (.recv6 optioned false .none))] = log at run
   cases run with
   | nil => cases one

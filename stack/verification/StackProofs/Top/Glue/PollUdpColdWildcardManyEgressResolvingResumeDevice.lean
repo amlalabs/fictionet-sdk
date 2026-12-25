@@ -44,6 +44,9 @@ theorem ColdWildcardResolvingResumeLaws.of_link_device {origin : State} {links :
       LowerDrain driver now start.ifaceState.stack start.dev before stack dev continues changed → live start h →
       EgressLinkDeviceReached driver now (fun s h => live s h ∧ (continues = true → turn s h)) start
         { start with ifaceState := { start.ifaceState with stack }, dev } h)
+    (expire : ∀ {start : State} {ip : StackEffect.StackIp R MB} {h : List PollLinkEv},
+      fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) start.ifaceState.stack.ip start.ifaceState.stack.last_now = ok ip →
+      live start h → live (start.withIp ip) h)
     (textWaits : ∀ {h : List PollLinkEv}, TextWaitsKept tcp (live · h))
     (sweep : ∀ {start : State} {set : Sockets} {swept : Bool} {h : List PollLinkEv},
       sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) → live start h →
@@ -68,12 +71,14 @@ theorem ColdWildcardResolvingResumeLaws.of_link_device {origin : State} {links :
           final.log = history.log ++ lookupAdded) :
     ColdWildcardResolvingResumeLaws driver now tcp udp isIp udpEmpty c₀ facts₀ n (Linked live origin links)
       (Linked (fun s h => live s h ∧ turn s h) origin links) Round Pull := by
-  refine ⟨fun run reached => ?_, round, pull, fun called reached => reached.then fun _ live =>
+  refine ⟨fun run reached => ?_, fun ended reached => ?_, round, pull, fun called reached => reached.then fun _ live =>
     .withoutFrames rfl (textWaits called live), fun run reached => ?_⟩
   · obtain ⟨added, frames, startLive, device⟩ := reached
     obtain ⟨more, moreFrames, ⟨outLive, outTurn⟩, rest⟩ := drain run startLive
     rw [List.append_assoc] at outLive outTurn
     exact ⟨⟨_, _, outLive, device.append rest⟩, fun goes => ⟨_, _, ⟨outLive, outTurn goes⟩, device.append rest⟩⟩
+  · obtain ⟨added, frames, startLive, device⟩ := reached
+    exact ⟨added, frames, expire ended startLive, device⟩
   · obtain ⟨added, frames, startLive, device⟩ := reached
     exact ⟨added, frames, sweep run startLive, device⟩
 

@@ -1,9 +1,5 @@
 import StackProofs.Top.Glue.PollNativeOwedUnreachableNotice
-import FictionetStack.Groups.Upper_unblocked_default
 import StackProofs.Effect.Stack.DrainLinkUpLoop
-import StackProofs.Effect.Stack.SyncLinkDue
-import StackProofs.Top.Glue.ClockedSockets
-import StackProofs.Top.Glue.PollPublicPollEquations
 
 /-! Ordered native Link-to-IP notices of a literal stack pull. -/
 
@@ -55,19 +51,6 @@ inductive NativeDrainNotices (upperInst : Upper U) (clock : U64) :
       (tail : NativeDrainNotices upperInst clock rest records) :
       NativeDrainNotices upperInst clock (.up pull took read report unblock rest)
         (⟨before, record, delivered, failure, after⟩ :: records)
-
-theorem native_drain_notices {upperInst : Upper U} {clock : U64}
-    {link : DrainLink} {ip : StackIp R MB} {upper : U} {out : DrainLink × StackIp R MB × U}
-    (run : DrainRun upperInst clock link ip upper out) :
-    ∃ records, NativeDrainNotices upperInst clock run records := by
-  induction run with
-  | stop pull => exact ⟨[], .stop pull⟩
-  | taken pull told _ ih =>
-    obtain ⟨_, tail⟩ := ih
-    exact ⟨_, .taken pull told tail⟩
-  | up pull took read report unblock _ ih =>
-    obtain ⟨_, tail⟩ := ih
-    exact ⟨_, .up pull took read report unblock tail⟩
 
 /-- An index into the ordered projection selects the actual notice calls
 at that position in the given drain. -/
@@ -126,101 +109,7 @@ inductive NativeStackPullLower (upperInst : Upper U) (before : Stack R MB) (uppe
       (sync : Stack.sync_link_due { before with link, ip } = ok after) :
       NativeStackPullLower upperInst before upper true after ready records
 
-/-- A returned Stack.pull has its actual guard, ordered lower notice
-receipts, and final upper callback at the same unchanged poll clock. -/
-theorem native_stack_pull_notices {upperInst : Upper U}
-    {before after : Stack R MB} {upper upper' : U} {linked : Bool}
-    (ran : Stack.pull upperInst before upper = ok (linked, after, upper')) :
-    ∃ ready records,
-      linked = ((before.link.owed_up_len > 0#usize) || (before.last_now >= before.link_due)) ∧
-      after.last_now = before.last_now ∧
-      NativeStackPullLower upperInst before upper linked after ready records ∧
-      upperInst.pull ready after.last_now = ok upper' := by
-  unfold Stack.pull at ran
-  obtain ⟨⟨staged, ready⟩, lower, ran⟩ := Library.bind_ok_inv ran
-  simp only [uncurry_apply_pair] at ran
-  obtain ⟨finalUpper, pulled, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨rfl, returned⟩ := Library.ok_pair_inj ran
-  obtain ⟨stageToAfter, upperToAfter⟩ := Prod.mk.inj returned
-  subst after upper'
-  split at lower
-  · rename_i on
-    unfold Stack.drain_link_up at lower
-    obtain ⟨⟨link, ip, next⟩, loop, lower⟩ := Library.bind_ok_inv lower
-    simp only [uncurry_apply_pair] at lower
-    obtain ⟨synced, sync, lower⟩ := Library.bind_ok_inv lower
-    obtain ⟨syncResult, upperResult⟩ := Library.ok_pair_inj lower
-    rw [syncResult] at sync
-    rw [upperResult] at loop
-    have sameClock : staged.last_now = before.last_now := by
-      have native := sync
-      rw [StackEffect.sync_link_due_eq] at native
-      split at native <;> (cases Library.ok_inj native; rfl)
-    have run := (StackEffect.drain_link_up_loop_iff upperInst before.link before.ip upper
-      before.last_now (link, ip, ready)).mp loop
-    obtain ⟨records, ordered⟩ := native_drain_notices run
-    exact ⟨ready, records, rfl, sameClock, on.symm ▸ .drained run ordered sync, pulled⟩
-  · rename_i off
-    obtain ⟨stageResult, upperResult⟩ := Library.ok_pair_inj lower
-    subst staged ready
-    have skipped := Bool.eq_false_iff.mpr off
-    exact ⟨upper, [], rfl, rfl, skipped.symm ▸ .skipped, pulled⟩
-
-/-- The maintenance sync follows the exact returned stack pull, including
-the literal upper callback and ordered Link notices selected by that pull. -/
-theorem native_stack_maintenance_notices {upperInst : Upper U}
-    {before after : Stack R MB} {upper upper' : U} {changed : Bool}
-    (ran : Stack.poll_maintenance_now upperInst before upper = ok (changed, after, upper')) :
-    ∃ (linked : Bool) (pulled : Stack R MB) (ready : U) (records : List (NativeIpNotice R MB)),
-      linked = ((before.link.owed_up_len > 0#usize) || (before.last_now >= before.link_due)) ∧
-      pulled.last_now = before.last_now ∧
-      NativeStackPullLower upperInst before upper linked pulled ready records ∧
-      upperInst.pull ready pulled.last_now = ok upper' ∧ Stack.sync6 pulled = ok (changed, after) := by
-  unfold Stack.poll_maintenance_now at ran
-  obtain ⟨⟨linked, pulled, upperDone⟩, pull, ran⟩ := Library.bind_ok_inv ran
-  simp only [uncurry_apply_pair] at ran
-  obtain ⟨⟨synced, returned⟩, sync, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨rfl, final⟩ := Library.ok_pair_inj ran
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj final
-  obtain ⟨ready, records, guard, clock, lower, lastPull⟩ := native_stack_pull_notices pull
-  exact ⟨linked, pulled, ready, records, guard, clock, lower, lastPull, sync⟩
-
-/-- The public interface maintenance entry first advances time and, when
-pending, runs routes_due. Its exact returned pull starts from that selected
-interface. SocketSet pulls use native_stack_pull_notices with their own
-upper implementation. The socket set comes back with its TCP clock at the
-stack's after the clock move. -/
-theorem native_interface_maintenance_notices {TM UM TE UE B G C O UU P Rows Addr : Type}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE UU P Rows Addr}
-    {before after : iface.InterfaceOf R MB} {timestamp : time.Instant}
-    {ss ss' : sockets.SocketSet TM UM TE B G C O UE UU P Rows Addr}
-    (ran : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss')) :
-    ∃ (eff : time.Instant) (advanced configured : iface.InterfaceOf R MB)
-      (linked changed : Bool) (pulled : Stack R MB) (records : List (NativeIpNotice R MB)),
-      iface.InterfaceOf.advance_time before timestamp = ok (eff, advanced) ∧
-      (if advanced.changed then iface.InterfaceOf.routes_due advanced else ok advanced) = ok configured ∧
-      NativeStackPullLower NoTransports.Insts.Fictionet_stackUpper configured.stack () linked pulled () records ∧
-      Stack.sync6 pulled = ok (changed, after.stack) ∧
-      after = { configured with stack := after.stack } ∧
-      ss' = clockedSockets ss advanced.stack.last_now := by
-  rw [poll_maintenance_eq] at ran
-  obtain ⟨⟨eff, advanced⟩, timeRun, ran⟩ := Library.bind_ok_inv ran
-  simp only [uncurry_apply_pair] at ran
-  obtain ⟨configured, routes, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨⟨changed, out, upper⟩, maintenance, ran⟩ := Library.bind_ok_inv ran
-  cases upper
-  cases Library.ok_inj ran
-  obtain ⟨linked, pulled, ready, records, _, _, lower, _, sync⟩ :=
-    native_stack_maintenance_notices maintenance
-  cases ready
-  exact ⟨eff, advanced, configured, linked, changed, pulled, records,
-    timeRun, routes, lower, sync, rfl, rfl⟩
-
-#print axioms native_drain_notices
 #print axioms NativeDrainNotices.read_at
 #print axioms NativeDrainNotices.unreachable_at
-#print axioms native_stack_pull_notices
-#print axioms native_stack_maintenance_notices
-#print axioms native_interface_maintenance_notices
 
 end StackGlue.Poll

@@ -53,9 +53,12 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : ArrayL
   cases Library.ok_inj (returned.symm.trans ran)
   refine ⟨learned, ?_⟩
   suffices taught : out = s ∨
-      StateInv c out { q with arp := { q.arp with table := taughtTable q.arp.table address mac s.now } } from
+      StateInv c out { q with
+        arp := { q.arp with table := taughtTable q.arp.table address mac s.now }
+        failed4 := q.failed4.filter fun row => decide (row.1 ≠ bytes4 address) } from
     taught.imp_right fun taught => by
-      simpa [_root_.Link.Station.State.unansweredAfter, _root_.Link.Eth.etherTypeIPv4, taughtTable, taughtState, bne,
+      simpa [_root_.Link.Station.State.unansweredAfter, _root_.Link.Station.State.learns,
+        _root_.Link.Eth.etherTypeIPv4, taughtTable, taughtState, bne,
         beq_eq_decide] using
         record_arp_learning taught { q.arp with table := [] } (bytes4 address) s.now.val
           (inv.clock_eq.symm.trans taught.clock_eq) rfl
@@ -76,7 +79,7 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : ArrayL
     obtain ⟨next, learned, _, kept⟩ := insert_keeps_stateInv dropped address mac read held
       fun entry member => of_decide_eq_true (List.mem_filter.mp member).2
     cases (Library.ok_pair_inj (learned.symm.trans ran)).2
-    exact .inr kept
+    exact .inr (by simpa [taughtTable, bne, beq_eq_decide] using kept)
   · obtain ⟨row, member, named, resolved, lives⟩ : ∃ n ∈ s.neighbours.val, n.address = address ∧
         n.kept = .Resolved ∧ s.now.val < n.until.val := by
       by_contra none_
@@ -125,7 +128,44 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : ArrayL
     · have clock : s.now.val = q.arp.clock := inv.clock_eq.symm
       dsimp only at taught
       rw [clock] at taught
-      exact taught
+      have nativeClock : out.now = s.now := by rw [post.frame]
+      have noFailed : ∀ row ∈ out.neighbours.val, row.kept = .Empty → row.address = address →
+          row.until.val ≤ out.now.val := by
+        intro current currentMem empty named
+        by_contra! active
+        have saved := (taught.nb_arp_cooldown address current.until.val active).mpr
+          ⟨current, currentMem, empty, named, rfl⟩
+        have activeBefore : s.now.val < current.until.val := by rwa [nativeClock] at active
+        obtain ⟨prior, priorMem, priorEmpty, priorNamed, priorDate⟩ :=
+          (inv.nb_arp_cooldown address current.until.val activeBefore).mp saved
+        have expired := inv.no_failed_of_used held.read (by simp [held.resolved])
+          prior priorMem priorEmpty (priorNamed.trans held.address.symm)
+        omega
+      refine LinkStateFrame.inv_frame taught [] [.failed4]
+        (by frame_same) (by frame_same) ?_
+      state_frame_rest
+      case nbArpAttempts =>
+        intro row member pending
+        obtain ⟨bound, history⟩ := taught.nb_arp_attempts row member pending
+        refine ⟨bound, fun positive => ?_⟩
+        obtain ⟨wanted, attempt⟩ := history positive
+        have different : row.address ≠ address := by
+          intro named
+          have newEntry : (⟨0x0800, bytes4 address, mac.val.map _root_.Link.ofWire⟩, s.now.val) ∈
+              taughtTable q.arp.table address mac s.now :=
+            List.mem_append_right _ (List.mem_singleton_self _)
+          have past := (taught.nb_arp_waiting row member pending).2 positive _ newEntry (by rw [named])
+          have keep : 0 < out.keep_ms.val := by rw [taught.keep_ms_eq, LinkEffect.keep_ms_eq]; decide
+          rw [nativeClock] at past
+          omega
+        exact ⟨wanted, by simpa [bne, beq_eq_decide] using attempt.filter_failed4 address different⟩
+      case nbArpWaiting =>
+        intro row member pending
+        have prior := taught.nb_arp_waiting row member pending
+        exact ⟨fun expiry recorded => prior.1 expiry (List.mem_filter.mp recorded).1, prior.2⟩
+      case nbArpCooldown =>
+        intro host expiry active
+        simpa [bne, beq_eq_decide] using taught.arp_cooldown_filter address noFailed host expiry active
     · unfold taughtTable
       rw [List.map_append, List.nodup_append]
       refine ⟨spa_sublist _ inv.table_nodup, List.nodup_singleton _, fun x hx y hy heq => ?_⟩

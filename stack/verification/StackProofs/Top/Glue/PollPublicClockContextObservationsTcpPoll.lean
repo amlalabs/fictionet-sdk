@@ -12,8 +12,8 @@ import TcpLayer.Top.Join.HoldersSteps
 /-! # The TCP half of the socket set through a poll, up to egress
 
 `TcpSocketsPolled` is what every phase of a poll keeps: the number of named
-sockets, the tags and states of the entries, on lawful storage the generation of
-every row of the host, a resting host while no socket is named and no arrival
+sockets, the tags and states of the entries, on lawful storage who
+holds every row of the host and the start of its receive ring (`RunsKept`), a resting host while no socket is named and no arrival
 marked the layer pending, and a table clock at the time the stack's clock reads. No
 phase takes the marks `pending` and `touched` back, and one that marks nothing ends no
 connection. -/
@@ -21,7 +21,7 @@ connection. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage StackEffect.StorageSliceVec
 open TcpLayerTopInv (TcpStorageLaws)
-open TcpLayerTopJoin (HoldersKept)
+open TcpLayerTopJoin (RunsKept)
 open TcpTop (OverBack)
 
 set_option autoImplicit false
@@ -44,7 +44,7 @@ structure TcpSocketsPolled (tcp : sockets.TcpMemory TM TE B G C O) (reads : U64)
   count : after.count = before.count
   entries : TcpEntriesMetaEq tcp before after
   numbers : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst →
-    HoldersKept tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host
+    RunsKept tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host
   pending : after.pending = false → before.pending = false
   rest : before.count = 0#usize → after.pending = false →
     TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst before.host →
@@ -76,7 +76,7 @@ theorem TcpSocketsPolled.trans {a b c : TcpSocks} (first : TcpSocketsPolled tcp 
 theorem TcpSocketsPolled.of_host {before after : TcpSocks} (count : after.count = before.count)
     (entries : after.entries = before.entries) (pending : after.pending = before.pending)
     (numbers : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst →
-      HoldersKept tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host)
+      RunsKept tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host)
     (clock : before.now = reads → after.now = reads)
     (rest : TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst before.host →
       TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst after.host)
