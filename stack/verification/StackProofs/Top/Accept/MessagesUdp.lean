@@ -59,6 +59,8 @@ theorem udp_reads (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : PlainPacket (nets
       Udp.Receive ctx (Udp.Host.udpArrivalOf dg).bytes (.accept d) ∧ d.dstPort = word p.val 22 ∧
       ¬ Udp.Host.IcmpErrorForbidden (Udp.Host.udpArrivalOf dg) ctx.addrs := by
   obtain ⟨packet, start, stop, ends⟩ := hands_plain plain.taken up
+  rw [plain.uncut] at packet
+  rw [packet] at stop
   have here := plain_held plain.taken
   obtain ⟨notAll, low, some_, notLoop⟩ := local4_facts _ e4 e6 g4 g6 (ok.at1280 (any := false)) _ here
   obtain ⟨zero, loop, below, -⟩ := plain.2.2.2.2.2.2.2.2.2

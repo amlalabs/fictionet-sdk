@@ -54,7 +54,8 @@ theorem plain_addressed (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : TakenPacket
   have here := plain_held plain
   obtain ⟨-, -, -, notLoop⟩ := local4_facts _ e4 e6 g4 g6 (ok.at1280 (any := false)) _ here
   have from_ := source_not_directed plain
-  obtain ⟨-, -, least, -, -, -, single, other, -⟩ := plain
+  have least := plain.long
+  obtain ⟨-, -, -, -, -, -, single, other, -⟩ := plain
   have good : ¬ SrcBad4 e4 c.loopback (wordAt p 12) (wordAt p 16) := by
     simp only [SrcBad4, PrefixRejects4, wordAt_val] at notLoop ⊢
     rintro ((high | high) | high | high | ⟨e, member, rejects | ⟨-, same⟩⟩)

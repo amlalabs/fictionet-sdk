@@ -50,7 +50,7 @@ theorem echo_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
     exact plain_held plain.taken
   have icmp : v4Protocol (wire p.val) = 1 := by
     rw [show wire p.val = ipWire p.val from rfl, v4Protocol, byteAt_ipWire, protocol]
-  have payload : payload4 (wire p.val) = ipWire (p.val.drop 20) := payload_plain plain.taken
+  have payload : payload4 (wire p.val) = ipWire (p.val.drop 20) := payload_plain plain
   obtain ⟨cast, classRun, -, -, ours, -⟩ := class4_hostTaking4 ready1.inv info .Unicast
   obtain rfl : cast = .Ours := ours.mpr (by rw [cfg]; exact ⟨addressed, own, by simp⟩)
   obtain ⟨host, q1, pre, host', start, delivered, result⟩ :=

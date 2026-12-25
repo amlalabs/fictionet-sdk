@@ -1,18 +1,19 @@
 import StackProofs.Top.Accept.AtRestConnections
+import StackProofs.Top.Accept.DialInPoll
 import StackProofs.Top.Accept.DialNow
 import StackProofs.Top.Accept.DialUnsent
 import StackProofs.Top.Accept.FinalOpenStream
 import TcpLayer.Top.Calls.AnswerFree
-import TcpLayer.Top.Calls.AnswerSends
+import TcpLayer.Top.Calls.AnswerNow
 import TcpLayer.Top.Calls.AnswerText
 import TcpLayer.Top.Join.SynOnRecord
 
 /-! # A stack at rest, and the first text of an answered dial
 
-`stream_at_rest`: the field `stream` of `NothingLeft` with no frame refused. After the answer to its SYN alone, a dial that
-the program gave octets may send at once (`TcpTop.Answers.text_free`), so in a stack at rest it is held
-(`connections_at_rest`), or it sent text. The first text it sent is of the octets that the program gave
-(`TcpTop.Answers.first_text`, `Stood.given`), in a frame or not.
+`stream_at_rest`: the field `stream` of `NothingLeft` with no frame refused. The answer is on the record of the dial
+(`Stood.answer_held`). After the answer to its SYN alone, a dial that the program gave octets may send at once
+(`TcpTop.Answers.text_free`), so in a stack at rest it is held (`connections_at_rest`), or it sent text. The first
+text it sent is of the octets that the program gave (`TcpTop.Answers.first_text`, `Stood.given`), in a frame or not.
 
 NOT PROVED: the lemmas of `FinalOpenStream` and `put_off_held`. -/
 
@@ -35,11 +36,11 @@ private theorem may_go {cs : Nat → List (Inc fictionet_interface_datagrams.Icm
     {nm : Nat} (named : nm ∈ names (toHostLog (TcpLayerTopJoin.project r.tcpLog)))
     {c : Inc fictionet_interface_datagrams.IcmpMessage} (member : c ∈ cs nm) (live : ended c.proto = false)
     (answers : TcpTop.Answers c.agreed c.proto iss window) (room : 0 < window) (gave : sendStream (entries c.log) ≠ [])
-    (unsent : sentNew c.agreed (entries c.log) = 0) {now : Nat} : MayGo c c.log ∧
+    (unsent : sentNew c.agreed (entries c.log) = 0) (plain : c.agreed.tsOk = false) {now : Nat} : MayGo c c.log ∧
       ¬ (0 < queued c.agreed (entries c.log) ∧ AwaitsTick c.agreed (entries c.log) now) ∧
       ¬ EcnHeld c.agreed (entries c.log) now := by
   obtain ⟨-, -, opened, offered, -, edge⟩ := answers.reads
-  obtain ⟨net, on, free, idle, ahead, waits, rule, plain⟩ := answers.text_free reads named member room gave unsent
+  obtain ⟨net, on, free, idle, ahead, waits, rule⟩ := answers.text_free reads named member room gave unsent
   refine ⟨⟨live, .inr ⟨opened, idle, net, _, _, on, free, offered, ?_⟩⟩, fun ⟨_, stamps, _⟩ => ?_, ?_⟩
   · change MaySend _ _ _ (announced c.agreed c.proto window)
     rw [announced, edge, Option.all_some, ahead, ite_eq_left rfl]
@@ -55,19 +56,47 @@ private theorem may_go {cs : Nat → List (Inc fictionet_interface_datagrams.Icm
 
 /-- **What an answered dial was given** on its log is what the program gave. -/
 private theorem Stood.given (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials)
+    (single : (g.got.drop d.got).length = 1) {cs : Nat → List (Inc fictionet_interface_datagrams.IcmpMessage)}
+    (reads : HostReads (tcpHost codeOffsets s) s.tcpKey 0 tcpEndpointConfig
+      (toHostLog (TcpLayerTopJoin.project r.tcpLog)) cs (s.cookieKey.map codeOffsets.cookie))
+    (named : tcpNameId d.nm ∈ names (toHostLog (TcpLayerTopJoin.project r.tcpLog)))
+    {c : Inc fictionet_interface_datagrams.IcmpMessage} {log : List (Ev fictionet_interface_datagrams.IcmpMessage)}
+    (now : current (cs (tcpNameId d.nm)) (recordOf r (tcpNameId d.nm)).length = some (c, log))
+    (begun : phase c.agreed c.proto ≠ .start ∨ activeOpen c.log = true) :
+    sendStream (entries c.log) = tcpOcts (g.gave d.handle) := by
+  obtain ⟨_, _, _, _, opened⟩ := stood.dial_opened dialled
+  have heard : (recordOf r (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) ≤ 1 := by
+    have := stood.with_.heard d dialled
+    rw [List.length_drop] at single
+    omega
+  rw [recordOf, stood.with_.records.tcpLog] at heard
+  obtain ⟨-, reads, now⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
+  rw [stood.cause.ledger.gave _ _ (stood.with_.dials.each d dialled).nm, ← stood.cause.sent, sentLogged,
+    stood.with_.records.tcpLog]
+  exact TcpTop.dial_given stood.with_.reached.tcp.1 opened heard reads now begun
+
+/-- **The answer on the record of a dial.** The SYN that was answered went out in a frame, and the answer is the one segment
+that the connection received. -/
+private theorem Stood.answer_held (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials)
+    (answered : g.answered d.handle = some window) (single : (g.got.drop d.got).length = 1)
     {cs : Nat → List (Inc fictionet_interface_datagrams.IcmpMessage)}
     (reads : HostReads (tcpHost codeOffsets s) s.tcpKey 0 tcpEndpointConfig
       (toHostLog (TcpLayerTopJoin.project r.tcpLog)) cs (s.cookieKey.map codeOffsets.cookie))
     (named : tcpNameId d.nm ∈ names (toHostLog (TcpLayerTopJoin.project r.tcpLog)))
     {c : Inc fictionet_interface_datagrams.IcmpMessage} {log : List (Ev fictionet_interface_datagrams.IcmpMessage)}
     (now : current (cs (tcpNameId d.nm)) (recordOf r (tcpNameId d.nm)).length = some (c, log))
-    (answers : TcpTop.Answers c.agreed c.proto iss window) :
-    sendStream (entries c.log) = tcpOcts (g.gave d.handle) := by
-  obtain ⟨_, _, _, _, opened⟩ := stood.dial_opened dialled
+    (begun : phase c.agreed c.proto ≠ .start ∨ activeOpen c.log = true) (live : ended c.proto = false)
+    (took : Took codeOffsets c.agreed c.proto) :
+    ∃ syn ∈ g.sent.drop d.sent, ∃ iss : UInt32, CarriesSyn s.medium syn.2 d.toFlow iss.toNat ∧
+      TcpTop.Answers c.agreed c.proto iss window ∧ c.agreed.tsOk = false := by
+  obtain ⟨time, seq, room, irs, edge, went, held⟩ := stood.with_.answered.known d dialled _ answered single
+  have on := stood.with_.dial_on dialled went single.le
+  obtain ⟨frame, sent, carries, -⟩ := went
   obtain ⟨-, reads, now⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
-  rw [stood.cause.ledger.gave _ _ (stood.with_.dials.each d dialled).nm, ← stood.cause.sent, sentLogged,
-    stood.with_.records.tcpLog]
-  exact answers.given stood.with_.reached.tcp.1 opened reads now
+  exact ⟨_, sent, .ofNat seq, by rwa [UInt32.toNat_ofNat_of_lt' (carries.2.2.2.2 ▸ long_lt ..)],
+    TcpTop.NameAnswered.answers (s := tcpAtMtu state.sockets.tcp.host m.base.mtu) stood.with_.reached.tcp.1
+      ⟨on.opened, on.heard, on.syn⟩ held reads now begun live (fun _ _ => rfl)
+      fun syn more is => (took syn more is).2⟩
 
 /-- **The first text of every answered dial went out, or there is a reason.** -/
 theorem stream_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) :
@@ -77,15 +106,15 @@ theorem stream_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRes
   by_cases over : ended (proj (entries log)) = true
   · have over : Over codeOffsets s r d.nm := ⟨cs, c, _, named, reads, now, took, over⟩
     exact .inr (.inl ⟨over, FinalOpen.answered_over stood rest dialled answered single over⟩)
-  obtain ⟨ends, -⟩ := stands.resolve_left over
+  obtain ⟨ends, begun⟩ := stands.resolve_left over
   have live := Bool.eq_false_iff.mpr over
-  obtain ⟨syn, went, iss, carries, answers⟩ := FinalOpen.answer_held stood dialled answered single
-    ⟨cs, c, _, named, reads, now, took, rfl, rfl⟩ live
   obtain ⟨member, rfl⟩ := TcpTop.open_now reads named now
-  have given := stood.given dialled reads named now answers
+  obtain ⟨syn, went, iss, carries, answers, plain⟩ :=
+    stood.answer_held dialled answered single reads named now begun live took
+  have given := stood.given dialled single reads named now begun
   have some_ : sendStream (entries c.log) ≠ [] := given ▸ fun none_ => gave (List.map_eq_nil_iff.mp none_)
   by_cases unsent : sentNew c.agreed (entries c.log) = 0
-  · obtain ⟨may, noTick, noHold⟩ := may_go reads named member live answers room some_ unsent
+  · obtain ⟨may, noTick, noHold⟩ := may_go reads named member live answers room some_ unsent plain
     refine .inr (.inr (held_unsent stood rest ends ⟨cs, c, _, named, reads, now, took, rfl⟩ (not_not.mp fun free => ?_)))
     exact connections_at_rest stood rest d.nm ⟨cs, c, _, named, reads, now, took, may, noTick, noHold, free⟩
   obtain ⟨tx, sent, seq, -, ack, rst, text, first⟩ := by

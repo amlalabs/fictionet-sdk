@@ -126,7 +126,7 @@ theorem answer_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l
     (flags : (parseHeader x.bytes).flags = Flags.ofNat 18)
     (acks : (parseHeader x.bytes).ack = UInt32.ofNat sequence + 1) :
     NameAnswered mem s' nm (2 ^ 32 + (parseHeader x.bytes).seq.toNat)
-      (2 ^ 32 + (parseHeader x.bytes).seq.toNat + 1 + window) := by
+      (2 ^ 32 + (parseHeader x.bytes).seq.toNat + 1 + window) (parseHeader x.bytes).window.toNat := by
   intro next slot same
   obtain ⟨⟨now, b, a, src, dst, net, seg, evidence, run, reads, pairIs, over, accept, enters⟩, plain⟩ := id brought
   obtain ⟨_, _, _, _, opened⟩ := on.opened
@@ -204,8 +204,9 @@ theorem answer_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l
       cases is : next.incarnation.agreed.stamps <;> [exact (on is).elim; rfl])).1 begun
     rw [none_] at this
     cases this
-  rw [dialled.ran] at answered selected acked
+  have offers := (answered.answers (dialled.peer past) selected acked).reads.2.2.2.2.1
+  rw [dialled.ran] at answered selected acked offers
   exact .inr (.of_log dialled past (irs.trans (congrArg _ seqIs.symm)) stamps (by rw [seqIs, window]; exact edge)
-    answered selected acked)
+    answered selected acked (headerIs ▸ offers))
 
 end TcpTop

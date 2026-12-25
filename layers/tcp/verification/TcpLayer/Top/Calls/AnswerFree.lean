@@ -7,8 +7,8 @@ import TcpLayer.Top.Calls.OpenWindowSizes
 
 `Answers.text_free`: the answer to our SYN came and opened a window, the application gave SEND text, and none went yet. Then
 nothing is in flight, sending is not held off, the window reaches past SND.UNA, and one of the rules of RFC 9293 3.8.6.2.1 lets
-text go: all of it, or as much as the largest window the peer ever offered. No timestamps are on the connection, and no segment
-that came was an ECN-Echo of RFC 3168 for which this side would slow down (`Answers.unmarked`). -/
+text go: all of it, or as much as the largest window the peer ever offered. No segment that came was an ECN-Echo of RFC 3168 for
+which this side would slow down (`Answers.unmarked`). -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.ZeroWindow TcpLayerTopInv
 
@@ -32,40 +32,16 @@ private theorem came_of_peerSyns {syn : Segment} (there : syn ∈ peerSyns p) : 
     | _ => cases is
 
 /-- The answer is the one segment that came. -/
-private theorem Answers.came (answers : Answers a p iss window) :
-    ∃ x, rxs p = [x] ∧ x.seg.header.flags = Flags.ofNat 18 ∧ x.seg.tsValues = [] := by
-  obtain ⟨before, x, later, rfl, unheard, quiet, -, -, -, -, flags, -, -, plain⟩ := answers
-  refine ⟨x, ?_, flags, plain⟩
+private theorem Answers.came (answers : Answers a p iss window) : (rxs p).length = 1 := by
+  obtain ⟨before, x, later, rfl, unheard, quiet, -⟩ := answers
   rw [rxs, List.filterMap_append, ← rxs, unheard]
-  exact congrArg (x :: ·) quiet
-
-/-- An answer without the Timestamps option leaves the connection without it (RFC 7323 3.2). -/
-private theorem Answers.no_stamps {v : IpVersion} {n : Nat} (answers : Answers a p iss window) (ok : AgreedOk v n p a) :
-    a.tsOk = false := by
-  obtain ⟨selected, -, opened, -⟩ := answers.reads
-  obtain ⟨x, came, flags, plain⟩ := answers.came
-  have seen : handshakeSeen p = true := by
-    refine Bool.and_eq_true_iff.mpr ⟨(Bool.and_eq_true_iff.mp opened).1, ?_⟩
-    cases is : ourSyns p with
-    | nil => cases selected.symm.trans (SendStream.iss_none_of_ourSyns_nil p is)
-    | cons => rfl
-  have single : crossingSyns p = false := by
-    have other : x.seg.isInitialSyn = false := by rw [Segment.isInitialSyn, flags]; rfl
-    simp [crossingSyns, came, other]
-  have terms := (ok.2 seen).2
-  simp only [single, Bool.false_eq_true, ↓reduceIte] at terms
-  refine terms.elim And.left fun ⟨_, theirs, _⟩ => ?_
-  obtain ⟨syn, inside, stamped⟩ := List.any_eq_true.mp theirs
-  obtain ⟨y, there, rfl⟩ := came_of_peerSyns inside
-  obtain rfl := List.mem_singleton.mp (came ▸ there)
-  simp [plain] at stamped
+  exact congrArg (List.length <| x :: ·) quiet
 
 /-- The answer alone is no ECN-Echo that this side slows down for: no SYN of the peer came before it. -/
 theorem Answers.unmarked {before later : List Event} {x : Rx} (answers : Answers a (before ++ .received x :: later) iss window) :
     ecnMayMark before = false := by
-  obtain ⟨y, came, -⟩ := answers.came
   have unheard : rxs before = [] := by
-    have count := congrArg List.length came
+    have count := answers.came
     rw [rxs, List.filterMap_append, List.filterMap_cons_some (by rfl), List.length_append, ← rxs] at count
     exact List.eq_nil_of_length_eq_zero (by simp at count; omega)
   have none_ : peerSyns before = [] := List.eq_nil_iff_forall_not_mem.mpr fun _ there => by
@@ -83,7 +59,7 @@ theorem Answers.text_free {Message Secret : Type} {cfgOf : Secret → LocalConfi
       (sndState c.agreed c.proto).una = (sndState c.agreed c.proto).nxt ∧
       lt32 (sndState c.agreed c.proto).una (iss + 1 + UInt32.ofNat window) = true ∧
       0 < queued c.agreed (entries c.log) ∧ (queued c.agreed (entries c.log) ≤ window ∨
-        (sndState c.agreed c.proto).maxWnd ≤ 2 * min (queued c.agreed (entries c.log)) window) ∧ c.agreed.tsOk = false := by
+        (sndState c.agreed c.proto).maxWnd ≤ 2 * min (queued c.agreed (entries c.log)) window) := by
   obtain ⟨selected, una, -, offered, most, -⟩ := answers.reads
   obtain ⟨net, on, _, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c member
   have text : 0 < written (entries c.log) := List.length_pos_of_ne_nil gave
@@ -91,10 +67,9 @@ theorem Answers.text_free {Message Secret : Type} {cfgOf : Secret → LocalConfi
     have := TcpLayerTopCloseArriveCommon.written_le_sentNew_of_endpoint trace fin
     omega
   have small : window < 2 ^ 16 := by
-    obtain ⟨_, x, _, _, _, _, _, _, _, _, _, _, rfl, _⟩ := answers
+    obtain ⟨_, x, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := answers
     exact x.seg.header.window.toNat_lt
-  refine ⟨net, on, ?_, ?_, ?_, by unfold queued; omega, by rw [most]; omega,
-    answers.no_stamps (TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed trace.valid_trace)⟩
+  refine ⟨net, on, ?_, ?_, ?_, by unfold queued; omega, by rw [most]; omega⟩
   · rintro (⟨_, shut⟩ | none_)
     · cases offered.symm.trans shut
       exact Nat.lt_irrefl _ room

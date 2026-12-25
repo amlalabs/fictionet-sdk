@@ -30,7 +30,7 @@ settings (`SettingsHeld.step`, `HoldsSettings.follows`), that nothing is owed
 (`PublicReached.udpUnowed`, Glue), the SETs (`SetsNamed.step`), the listeners (`ListensPassive.step`),
 the rows left (`PublicReached.leaving_kept`), the names of TCP (`NamesCounted.step`), the names of UDP's rows
 (`UdpNamesHeld.step`), the dials (`DialsKept.step`, `DialSyns.step`, `DialsSent.step`, `DialsHeard.step`,
-`StandsWith.answered_step`), and the rooms
+`StandsWith.answered_step`, `SynsFrom.kept`), and the rooms
 (`RoomsLent.step`), given the ledger. The one, the ledger (`ProgramOf`), is `KeepsProgram`, one statement for
 each call. `keepsProgram_joined` (KeepsJoined) proves it for every call but `poll` and `poll_egress`.
 
@@ -70,8 +70,8 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     {tcpNow : Nat} {call : PublicCall p before after} {entries : List (PublicDeviceEntry p.D)}
     {calls : List (PublicDeviceCall p.D)}
     (stands : StandsWith o s n before m g r) (keeps : KeepsProgram o s call) (saw : call.Saw m next seen)
-    (ordered : call.Ordered m next seen entries calls) (reached : PublicReached p after next)
-    (ran : RunStepOf call step) (read : UdpItemsOf (PublicObservation.udps seen) items)
+    (ordered : call.Ordered m next seen entries calls) (low : call.LowerShown seen)
+    (reached : PublicReached p after next) (ran : RunStepOf call step) (read : UdpItemsOf (PublicObservation.udps seen) items)
     (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (placed : DraftAsPlaced after.sockets told step.call) (clock : TcpClock g step tcpNow) :
     StandsWith o s n after next
@@ -104,6 +104,7 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     sent := stands.sent.step stands.dials stands.records stands.holds.medium stands.reached ordered reached ran tells syns
     heard := stands.heard.step stands.records stands.reached valid.follows reached heard tells tcpNow
     answered := stands.answered_step valid.follows heard reached ran tells tcpNow
+    from_ := stands.from_.kept stands.holds.medium stands.reached low ordered reached ran tells tcpNow
     made := stands.made.step stands.reached ordered reached stands.settings.limit ran tells tcpNow }
 
 theorem no_items {log : PublicUdpLog} {items : List UdpItem} (read : UdpItemsOf log items) (none_ : log = []) :

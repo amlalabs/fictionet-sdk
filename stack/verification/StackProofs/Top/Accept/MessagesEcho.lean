@@ -42,21 +42,22 @@ theorem header_plain (first : octet p 0 = 0x45) : (header4 (ipWire p)) = ipWire 
 /-- IP's rules accept a packet that is addressed to the host. -/
 theorem plain_accepted (plain : TakenPacket held p) (addressed : Addressed4 cfg (ipWire p) link) (ts : Bool) :
     Accepted4 cfg (ipWire p) link ts := by
-  obtain ⟨first, total, least, whole, sum, -⟩ := plain
+  have least := plain.long
+  obtain ⟨first, total, some_, whole, sum, -⟩ := plain
   have header := headerLen_plain first
   have none_ : (header4 (ipWire p)).drop 20 = [] := by rw [header_plain first]; simp
-  have length : v4TotalLength (ipWire p) = p.length := by rw [v4TotalLength, be16_ipWire, total]
+  have length : v4TotalLength (ipWire p) = word p 2 := by rw [v4TotalLength, be16_ipWire]
   have checksum : ChecksumVerifies (header4 (ipWire p)) := by
     rw [header_plain first]
     exact checksumVerifies_of_sum16_mod sum (sum16_ne_zero_of_head_ne_zero (by
       simp only [octet, List.getElem?_take] at first ⊢; simp [first]))
   refine ⟨⟨by simpa using least, by simp [byteAt_ipWire, first], by simp [v4Ihl, byteAt_ipWire, first],
-    by unfold v4HeaderLen at header; omega, by simp [length], checksum⟩, whole_ipWire whole, addressed, ?_, ?_⟩
+    by unfold v4HeaderLen at header; omega, by simpa [length] using total, checksum⟩, whole_ipWire whole, addressed, ?_, ?_⟩
   · unfold optionsFault4; rw [none_]; simp [optionFault, frameIpv4Options, interpretAll]
   · unfold routeOpen4; rw [none_]; simp [frameIpv4Options, interpretAll]
 
-theorem payload_plain (plain : TakenPacket held p) : payload4 (ipWire p) = ipWire (p.drop 20) := by
-  obtain ⟨first, total, -⟩ := plain
+theorem payload_plain (plain : PlainPacket held most p) : payload4 (ipWire p) = ipWire (p.drop 20) := by
+  obtain ⟨first, -, total, -⟩ := plain
   have header : v4Ihl (ipWire p) * 4 = 20 := headerLen_plain first
   rw [payload4, header, v4TotalLength, be16_ipWire, total]
   simp [slice]
@@ -87,7 +88,7 @@ theorem echo_accepted (echo : PlainEcho held most p) (addressed : Addressed4 cfg
     IcmpAccepted4 cfg (ipWire p) link ts := by
   obtain ⟨plain, protocol, least, kind, -, sum⟩ := echo
   refine ⟨plain_accepted plain.taken addressed ts, by rw [v4Protocol, byteAt_ipWire, protocol], fun spec => ?_⟩
-  have bytes : (control4 (ipWire p) spec).bytes = ipWire (p.drop 20) := payload_plain plain.taken
+  have bytes : (control4 (ipWire p) spec).bytes = ipWire (p.drop 20) := payload_plain plain
   have type : byteAt (ipWire (p.drop 20)) 0 = 8 := by rw [byteAt_ipWire, octet_drop]; exact kind
   refine ⟨?_, by rw [bytes]; simp; omega, ?_⟩
   · show ChecksumVerifies (control4 (ipWire p) spec).checksumBytes

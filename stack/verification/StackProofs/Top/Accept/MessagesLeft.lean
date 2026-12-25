@@ -107,7 +107,7 @@ theorem refused_left (owes : Owes (ipMem R MB) s.host.icmp owed) (room : s.host.
         ∃ s' owed', (ipTakes R MB).refused up now why = ok s' ∧ Left s s' now p.val owed owed' := by
   obtain ⟨proto, dg, up, ran, carries, hands, q, entered, reads, moved⟩ := upper_left atSt plain.taken other now
   refine ⟨proto, dg, up, ran, carries, hands, fun why reason => ?_⟩
-  have packet := (hands_plain plain.taken hands).1
+  have packet := (hands_plain plain.taken hands).1.trans plain.uncut
   obtain ⟨host, owed', run, owes', clock, leaves⟩ := refusal_call entered.ready (by rw [entered.icmp]; exact room)
     (by rw [entered.limit4]; exact ErrorsCounted.kept atSt.errors (atSt.now_eq ▸ entered.later))
     (by rw [entered.limit4]; exact within) few hands.cast (by rw [packet]; exact plain) (by rw [packet]; exact other) now reason

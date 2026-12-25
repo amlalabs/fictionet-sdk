@@ -38,10 +38,6 @@ private theorem hop_family {ip : StackDriven.IpState p.R p.MB} {request : IpSend
     obtain ⟨_, hop⟩ := ip_ready_v6_next_hop to_ ((IpEffect.header_effect _ ip ip _ _).mpr ⟨ready, rfl⟩)
     rw [hop]; rfl
 
-theorem octet_append {l : List U8} (more : List U8) {i : Nat} (inside : i < l.length) :
-    octet (l ++ more) i = octet l i := by
-  simp [octet, List.getElem?_append_left inside]
-
 /-- The two octets that follow the first `i` of a frame, as a number. -/
 theorem word_at {front : List U8} (two : List U8) (rest : List U8) {i : Nat} (at_ : front.length = i)
     (pair : two.length = 2) :

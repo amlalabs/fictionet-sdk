@@ -18,7 +18,7 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {nm : TcpName} {row : conn.Conn Bf Rn}
-  {cs : Nat → List (Inc Msg)} {c : Inc Msg} {net : Network} {irs edge : Nat}
+  {cs : Nat → List (Inc Msg)} {c : Inc Msg} {net : Network} {irs edge offered : Nat}
 
 /-- The row took no FIN of the peer. -/
 theorem DialledRow.finless (dialled : DialledRow laws config key cookieKey deviceMtu s l nm row cs c net)
@@ -43,7 +43,7 @@ private theorem receiving (dialled : DialledRow laws config key cookieKey device
   cases is : row.state <;> simp_all
 
 /-- The row that took the answer alone takes text at RCV.NXT. -/
-private theorem Answered.takes (answered : Answered row irs edge)
+private theorem Answered.takes (answered : Answered row irs edge offered)
     (dialled : DialledRow laws config key cookieKey deviceMtu s l nm row cs c net) {x : Rx}
     (answer : AnswerIn c.proto x) (waits : TcpLayerTopRowReads.RecvFinState row) : Takes (bufLaw laws) row := by
   obtain ⟨four, begun⟩ := four_of_synchronized answered.past
@@ -110,7 +110,7 @@ def NameTaken (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName)
 /-- **The first text after the answer.** -/
 theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {pair : Lookup.Pair Address} {seq window : Nat} (on : DialOn mem s l nm pair 1 seq window)
-    (answered : NameAnswered mem s nm irs edge)
+    (answered : NameAnswered mem s nm irs edge offered)
     {x : SegmentIn} (brought : Brought mem deviceMtu s s' pair x)
     (flags : (parseHeader x.bytes).flags = Flags.ofNat 16 ∨ (parseHeader x.bytes).flags = Flags.ofNat 24)
     (seqIs : (parseHeader x.bytes).seq = UInt32.ofNat irs + 1)
@@ -128,7 +128,7 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
   obtain ⟨tx, sent, syn, header, -⟩ := on.sent prior named was.past.1
   rw [← header] at acks
   obtain ⟨cs, c, _, dialled, paired⟩ := dialledRow_of_open rel opened (.of_one one) prior named was.past.1
-  obtain ⟨y, iss, answer, selected, una⟩ := was.log dialled one
+  obtain ⟨y, iss, answer, selected, una, -⟩ := was.log dialled one
   obtain ⟨four, begun⟩ := four_of_synchronized was.past
   have wf := (dialled.active.2.2.1 ▸ dialled.rows.slot_wf _ _ prior).connected four
   have matched := dialled.active.2.2.2

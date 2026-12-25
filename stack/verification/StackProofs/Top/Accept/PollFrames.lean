@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.PolledRoom
 import StackProofs.Top.Accept.RunFrames
+import StackProofs.Top.Accept.StationStill
 import StackProofs.Top.Glue.PollAppliedAtReturn
 import StackProofs.Top.Glue.PollBareSilent
 import StackProofs.Top.Glue.PollFixedDeviceContext
@@ -30,6 +31,7 @@ structure InPoll (start : p.State) (m : PublicModel p) (n : Nat) (s : p.State) (
   reached : PublicReached p s next
   follows : ∃ seen, m.Follows seen next ∧ (arrivals (PublicObservation.links seen)).length ≤ n
   limit : s.ifaceState.stack.link.receive_limit = start.ifaceState.stack.link.receive_limit
+  station : m.base.medium = .Ethernet → s.ifaceState.stack.link.address = start.ifaceState.stack.link.address
   context : s.ifaceState.cx = start.ifaceState.cx
   applied : s.ifaceState.changed = false
   rows : HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst start.sockets.tcp.host s.sockets.tcp.host
@@ -97,6 +99,13 @@ private theorem arrivals_le {device : List (PublicDeviceEvent p.D) → Prop} {T 
         simp [List.countP_cons, keptAt, short, came, brought] at ih ⊢ <;> omega
     | _ => simpa [keptAt, came, brought] using ih
 
+/-- No step of a poll sets the station's address. -/
+private theorem still {device : List (PublicDeviceEvent p.D) → Prop} {T : U64} {told : Prop}
+    {next : PublicModel p} {seen : List (PublicObservation p)} (reached : PublicReached p s m₁)
+    (ran : PublicPollSeen (T := T) (told := told) p s s' m₁ device next seen) (ethernet : m₁.base.medium = .Ethernet) :
+    s'.ifaceState.stack.link.address = s.ifaceState.stack.link.address :=
+  station_still reached ran.there ran.follows (fun address here => (ran.quiet.linkNormal _ here).quiet.1 address rfl) ethernet
+
 /-- One step of the poll, in which the device gave `k` frames at most. -/
 private theorem InPoll.step {device : List (PublicDeviceEvent p.D) → Prop} {T : U64} {told : Prop}
     {next : PublicModel p} {seen : List (PublicObservation p)} (here : InPoll start m n s m₁)
@@ -107,7 +116,7 @@ private theorem InPoll.step {device : List (PublicDeviceEvent p.D) → Prop} {T 
     InPoll start m (n + k) s' next := by
   obtain ⟨before, follows, few⟩ := here.follows
   refine ⟨ran.there, ⟨before ++ seen, follows.trans ran.follows, ?_⟩, ran.limit.trans here.limit,
-    context.trans here.context, changed, here.rows.trans rows⟩
+    fun ethernet => (still here.reached ran (follows.base ▸ ethernet)).trans (here.station ethernet), context.trans here.context, changed, here.rows.trans rows⟩
   rw [PublicObservation.links_append, Machines.Calls.arrivals_append, List.length_append]
   exact Nat.add_le_add few ((arrivals_le ran).trans (frames _ ran.device))
 
@@ -139,7 +148,8 @@ private theorem InPoll.begun (reached : PublicReached p start m) {timestamp eff 
     ∃ next, InPoll start m 0 ((start.withIface cfg).withSockets
       (clockedSockets start.sockets timed.stack.last_now)) next := by
   obtain ⟨_, next, seen, _, ran, -⟩ := public_poll_clock_ran (public_poll_step_laws p) advance routes reached
-  refine ⟨next, ran.there, ⟨seen, ran.follows, (arrivals_le ran).trans (no_device _ ran.device)⟩, ran.limit, ?_,
+  refine ⟨next, ran.there, ⟨seen, ran.follows, (arrivals_le ran).trans (no_device _ ran.device)⟩, ran.limit,
+    still reached ran, ?_,
     routes_clear routes, .refl _⟩
   refine Eq.trans ?_ (advance_time_keeps_context advance)
   split at routes

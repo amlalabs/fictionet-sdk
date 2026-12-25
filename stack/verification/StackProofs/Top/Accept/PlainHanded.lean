@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4WholeLocal
 
 /-! # What IP hands up for a packet it takes that carries no ICMP message
 
-It is the packet (`hands_plain`), and it came to this host alone (`hands_alone`). -/
+It is the packet without its padding (`hands_plain`), and it came to this host alone (`hands_alone`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerV4
@@ -20,20 +20,23 @@ namespace StackAccept
 variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {p : Slice U8}
   {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
 
-/-- What IP hands up for a packet it takes that carries no ICMP message is the packet, addressed to this host alone. -/
+/-- What IP hands up for a packet it takes that carries no ICMP message is the packet to its total length. -/
 theorem hands_plain (plain : TakenPacket (netsOf e4) p.val)
     (up : HandsUp4 c e4 e6 g4 g6 p .Unicast dg) :
-    dg.packet.val = p.val ∧ dg.start.val = 20 ∧ dg.«end».val = p.val.length ∧
+    dg.packet.val = p.val.take (word p.val 2) ∧ dg.start.val = 20 ∧ dg.«end».val = dg.packet.val.length ∧
       dg.endpoints = .V4 (wordAt p.val 12) (wordAt p.val 16) := by
-  have packet : dg.packet.val = p.val := ipWire_inj (up.packet.trans (datagram_plain plain))
+  have packet : dg.packet.val = p.val.take (word p.val 2) := ipWire_inj (up.packet.trans (datagram_cut _))
   obtain ⟨_, _, read⟩ := up.read
   obtain ⟨source, destination, ends⟩ := read.read.fields.endpoints
   obtain ⟨here, -⟩ := read.read.fields.wire
   rw [ends, packet] at here
   obtain ⟨-, from_, to_, -⟩ := here
-  obtain ⟨src, dst⟩ := addresses_wire plain.least
+  obtain ⟨src, dst⟩ := addresses_wire (p := p.val.take (word p.val 2)) (by
+    rw [List.length_take, Nat.min_eq_left plain.total]; exact plain.least)
+  rw [plain.cut (by decide)] at src dst
   refine ⟨packet, up.start.trans (headerLen_plain plain.first), up.stop.trans ?_, ends.trans ?_⟩
-  · rw [show wire p.val = ipWire p.val from rfl, v4TotalLength, be16_ipWire, plain.total]
+  · rw [show wire p.val = ipWire p.val from rfl, v4TotalLength, be16_ipWire, packet, List.length_take,
+      Nat.min_eq_left plain.total]
   · rw [UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) (from_.trans (src.trans (by rw [wordAt_val])))),
       UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) (to_.trans (dst.trans (by rw [wordAt_val]))))]
 
@@ -45,7 +48,7 @@ theorem hands_alone (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : TakenPacket (ne
   obtain ⟨specific, _, read⟩ := up.read
   have fields := read.read.fields
   obtain ⟨notAll, low, -⟩ := local4_facts _ e4 e6 g4 g6 (ok.at1280 (any := false)) _ (plain_held plain)
-  obtain ⟨src, dst⟩ := addresses_wire plain.least
+  obtain ⟨src, dst⟩ := addresses_wire plain.long
   obtain ⟨-, noGroup, notLast⟩ := plain.single
   rw [← wordAt_val] at noGroup notLast
   have narrow : dg.directed_broadcast = false := by

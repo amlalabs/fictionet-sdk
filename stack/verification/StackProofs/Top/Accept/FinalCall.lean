@@ -47,7 +47,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     Stood codeOffsets s n after next
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step))
       (r.and (recordsSeen seen items)) :=
-  have with_ := c.stood.with_.step (keepsProgram_every s call) c.saw c.ordered c.there c.ran c.items tells placed
+  have with_ := c.stood.with_.step (keepsProgram_every s call) c.saw c.ordered c.low c.there c.ran c.items tells placed
     (tcpClock g step)
   { with_
     settings := c.stood.settings.step c.stood.with_.reached c.stood.with_.settings c.ran.shown tells

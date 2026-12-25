@@ -8,6 +8,7 @@ import StackProofs.Top.Accept.RoomsLent
 import StackProofs.Top.Accept.SettingReadsRun
 import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Accept.StandsAt
+import StackProofs.Top.Accept.SynsFrom
 import StackProofs.Top.Accept.TcpNamesCounted
 import StackProofs.Top.Accept.TcpSetsNamed
 import StackProofs.Top.Accept.UdpNamesHeld
@@ -53,6 +54,7 @@ structure StandsWith (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m
   sent : DialsSent s.medium g r
   heard : DialsHeard g r
   answered : DialsAnswered s state g
+  from_ : SynsFrom s state g
   made : LinkSent g r
 
 theorem StandsWith.standsAt {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}

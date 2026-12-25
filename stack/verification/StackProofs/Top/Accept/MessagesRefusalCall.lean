@@ -49,7 +49,7 @@ theorem error_allowed {p : List U8} {supports : Nat → Bool} (ok : RoutedConfig
     · rw [none_]
     · rw [whole]
   simp only [wordAt_val] at own
-  simp only [datagram_plain plain.taken, dest, narrow, addr4_natBytes, Icmp4ErrorForbidden, errorContext4,
+  simp only [datagram_plain plain, dest, narrow, addr4_natBytes, Icmp4ErrorForbidden, errorContext4,
     hostAddresses, v4Src, v4Dst, be32_ipWire, v4IsMulticast, v4IsLimitedBroadcast, v4IsThisNetwork, v4IsLoopback,
     v4IsClassE, BitVec.toNat_ofNat, src, dst, from_, offset, v4Protocol, byteAt_ipWire, other, Ipv4Arrival.linkLayerBroadcast]
   simp [show long p 16 % 4294967296 = _ from dst, to_]
@@ -100,7 +100,7 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
   have accepted := plain_accepted plain.taken addressed true
   have handed := handed4_of_accepted accepted.1 accepted.2.2.2
     (by rw [v4Protocol, byteAt_ipWire]; exact other) addressed
-  rw [datagram_plain plain.taken] at handed
+  rw [datagram_plain plain] at handed
   obtain ⟨src, dest⟩ := addresses_wire plain.2.2.2.1
   rcases refusal_owed plain step.1
     (fun key four => (nativeConfigOk_mtu4_ge_68 ok_).1.trans_eq
