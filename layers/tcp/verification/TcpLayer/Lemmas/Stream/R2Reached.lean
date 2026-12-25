@@ -29,7 +29,8 @@ variable {deviceMtu : U32} {Bf Rn : Type}
 theorem r2_reached_of_blocked (held : R2Blocked row now) (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (recovery : TcpLayerTopRowRecovery.RowRecovery row inc) (four : HasFourTuple row.state)
     (order : row.send.iss.val ≤ row.send.una.val) (flight : row.send.una.val < row.send.max.val)
-    (limit : row.retrans.r2_syn_ms = 180000#u64) :
+    (limit : row.retrans.r2_syn_ms = 180000#u64) (retried : row.retrans.retry_since.val ≤ now.val)
+    (probed : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val) :
     (∃ r2, (thresholds tcpEndpointConfig inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 = some r2 ∧
       reached inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) now.val r2 = true) ∧
       probesAnswered inc.agreed inc.proto = false := by
@@ -46,7 +47,18 @@ theorem r2_reached_of_blocked (held : R2Blocked row now) (matched : RowMatchesIn
     refine ⟨by have := count ▸ enough; omega, ?_⟩
     unfold rtoStallSince
     rw [show proj (entries inc.log) = inc.proto from rfl, regime]
-    sorry
+    change _ ≤ now.val - UScalar.val (if TcpLayerTopTimersTickRtoCond.rtoZwp row then _ else _) at elapsed
+    cases zero : TcpLayerTopTimersTickRtoCond.rtoZwp row with
+    | false =>
+      rw [zero] at elapsed
+      exact ⟨_, clock, Nat.add_le_of_le_sub' retried elapsed⟩
+    | true =>
+      rw [zero] at elapsed
+      have running : row.retrans.probe_since ≠ seq.FAR := fun far =>
+        started ⟨zero, (if_pos zero).trans far⟩
+      have shut : row.send.window = 0#u64 := by
+        simpa using (Bool.and_eq_true_iff.mp zero).2
+      exact ⟨_, (probes shut).trans (if_neg running), Nat.add_le_of_le_sub' (probed.resolve_left running) elapsed⟩
   · refine Bool.eq_false_iff.mpr fun answered => ?_
     obtain ⟨shut, yes⟩ := ((matched.alive_sync four).2.2.1 open_).mpr answered
     refine unanswered ⟨fun syn => ?_, shut, yes⟩
