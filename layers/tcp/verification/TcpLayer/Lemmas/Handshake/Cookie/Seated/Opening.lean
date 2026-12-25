@@ -131,12 +131,12 @@ theorem Seating.synAckWindow
     s.seg.header.window = 0 := by
   rw [op.synAckSeg]; rfl
 
-/-- The agreement has the rebuilt <SYN>'s one MSS; it has no Window Scale. -/
+/-- The agreement has the rebuilt <SYN>'s one MSS; it has no Window Scale and no Timestamps. -/
 theorem Seating.firstOf
     (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
     TcpLayerTopInv.FirstOf a r.seg := by
   rw [op.synSeg]
-  refine ⟨fun m value => ?_, fun _ value => by cases value⟩
+  refine ⟨fun m value => ?_, fun _ value => (by cases value), fun on => (by rw [op.agreedTs] at on; cases on)⟩
   have same : (UInt16.ofNat peerMss.val).toNat = m := Option.some.inj value
   rw [op.agreedMss, ← same, UInt16.toNat_ofNat_of_lt' peerMss.hBounds]
 

@@ -63,7 +63,7 @@ theorem peerInitialSyn_of_unacked {Secret : Type} {cfgOf : Secret → LocalConfi
     · obtain ⟨s, inside⟩ := List.exists_mem_of_ne_nil _ unsent
       cases lacks : s.wsValues.isEmpty with
       | true =>
-        obtain ⟨syn, is, -⟩ := matched.our_syns_ws.2 s inside lacks
+        obtain ⟨syn, is, -⟩ := matched.our_syns_ws.2.1 s inside lacks
         rw [first] at is; cases is
       | false =>
         obtain ⟨answers, -⟩ := matched.syn_unacked_syn_acks four una past plain s inside

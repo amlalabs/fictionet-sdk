@@ -440,16 +440,20 @@ theorem rowMatchesInc_after_emit_of_minimal
         have hss' : row'.state = .SynSent := hss_iff.mpr hss
         have hall := hsss hss'
         rw [hproto', TcpLayerTopTimersSendRfc.ourSyns_snoc_sent] at hall
-        have h1 := (hall s (List.mem_append_left _ hs)).1
-        have h2 := (hall tx.seg (List.mem_append_right _ (by simp [hsyn]))).1
-        rw [h1, h2]
+        have h1 := hall s (List.mem_append_left _ hs)
+        have h2 := hall tx.seg (List.mem_append_right _ (by simp [hsyn]))
+        exact ⟨by rw [h1.1, h2.1], Bool.not_inj (h1.2.1.trans h2.2.1.symm)⟩
       | true =>
         have hnss : row.state ≠ .SynSent := (emit_syn_ack_iff hff hsyn_bit hack_iff hsyn).mp hack
         have huna := emit_syn_una_iss hff hsyn_bit hsyn hnss f_iss_una f_una_nxt
         have hsa : tx.seg.isSynAck = true := by
           unfold Segment.isSynAck; unfold Segment.isSyn at hsyn; rw [hsyn, hack]; rfl
-        obtain ⟨_, hws0⟩ := hrm0.syn_unacked_syn_acks hft huna hnss hnc0 s hs
-        exact Bool.eq_iff_iff.mpr (hws0.trans (hsyn_ws hsa).symm)
+        obtain ⟨answers, hws0⟩ := hrm0.syn_unacked_syn_acks hft huna hnss hnc0 s hs
+        obtain ⟨first, found⟩ := Option.isSome_iff_exists.mp
+          (List.find?_isSome (p := (·.isSynAck)).mpr ⟨s, hs, answers⟩)
+        refine ⟨Bool.eq_iff_iff.mpr (hws0.trans (hsyn_ws hsa).symm),
+          (hrm0.our_syns_ws.2.2 hnc0 s hs first (List.mem_of_find?_eq_some found)).trans (Bool.not_inj ?_)⟩
+        exact (hrm0.syn_ack_ts_stamps hft first found).2.trans (hwire_ts hsa).symm
     case syn_unacked_syn_acks =>
       intro _ hui' hnss' hnc s hs
       have hnc0 : crossingSyns inc.proto = false := by
