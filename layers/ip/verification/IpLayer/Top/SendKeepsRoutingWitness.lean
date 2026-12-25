@@ -45,6 +45,4 @@ theorem redirect_stays : ∃ ip next out',
   revert value
   decide
 
-#print axioms redirect_stays
-
 end IpLayerTop.SendKeepsRoutingWitness

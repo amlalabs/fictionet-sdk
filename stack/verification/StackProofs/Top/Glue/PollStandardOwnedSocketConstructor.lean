@@ -13,6 +13,8 @@ import UdpLayer.Effect.AnyGroup
 import UdpLayer.Effect.Source4Of
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
 import UdpLayer.Top.InUse
+import TcpLayer.Top.Calls.Sizes
+import UdpLayer.Top.New
 import TcpLayer.Top.Calls.InUse
 import StackProofs.Effect.Stack.SocketSetNew
 import StackProofs.Top.Glue.PollInitialSockets
@@ -497,7 +499,12 @@ private theorem owned_udp_match (udp : OwnedUdpSockets) (entries : udp.entries =
 private theorem owned_socket_new (id : U32) (tcp : AppVecTcpHost) (udp : AppVecUdpState)
     (tcpCount : tcpRows.count tcp.rows = ok 1#usize) (udpCount : udpRows.count udp.rows = ok 2#usize)
     (tcpFree : fictionet_layer_tcp.stream.Tcp.in_use vecTcpMemory tcp = ok false)
-    (udpFree : fictionet_layer_udp.Udp.in_use udpMem udp = ok false) :
+    (udpFree : fictionet_layer_udp.Udp.in_use udpMem udp = ok false)
+    (told : ∃ buffers queues, fictionet_layer_tcp.Tcp.buffer_sizes vecTcpMemory tcp = ok buffers ∧
+      fictionet_layer_udp.Udp.impl.config udpMem udp = ok queues ∧
+      socketCapacities =
+        { tcp_receive := buffers.receive_bytes, tcp_send := buffers.send_bytes,
+          udp_entries := queues.entries, udp_payload := queues.payload_bytes }) :
     ∃ ss : AppVecSockets,
       sockets.SocketSet.new vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
         id (tcp, tcpEntries) (udp, udpEntries) socketCapacities = ok (.Ok ss) ∧
@@ -528,7 +535,7 @@ private theorem owned_socket_new (id : U32) (tcp : AppVecTcpHost) (udp : AppVecU
   refine ⟨ss, ?_, rfl, rfl, tcpRowsCall, udpRowsCall, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact StackEffect.socketSet_new_ok_iff.mpr ⟨t, u, t, u, _, _, _, _, tcpNew, udpNew,
     owned_tcp_match t rfl tcpRowsCall, owned_udp_match u rfl udpRowsCall, tcpRowsCall, small_row_u32 1#usize (Or.inl rfl),
-    udpRowsCall, small_row_u32 2#usize (Or.inr rfl), tcpFree, udpFree, rfl⟩
+    udpRowsCall, small_row_u32 2#usize (Or.inr rfl), tcpFree, udpFree, told, rfl⟩
 
 /-- A fresh owned socket set has no deferred sends, pending UDP send error, or
 configuration generation installed by a poll. -/
@@ -575,6 +582,8 @@ theorem standard_owned_socket_constructor_at_mtu (id : U32) (tcpKey udpKey : Arr
       ((TcpLayerTopStart.set_device_mtu_in_use vecTcpMemory tcp mtu).trans
         (TcpLayerTopStart.tcp_new_not_in_use vecTcpMemory vecTcpStorageLaws.rows makeTcp))
       (UdpLayerTop.udp_new_not_in_use (vecUdpMemory .Off) (vecUdpStorageLaws .Off).rows makeUdp)
+      ⟨_, _, (TcpTop.set_device_mtu_buffer_sizes tcp mtu).trans (TcpTop.new_buffer_sizes makeTcp),
+        UdpLayerSim.udp_new_tells_config makeUdp, rfl⟩
   exact ⟨ss, row, tcp, sized, udp, makeTcp, rfl, sizeCall, makeUdp, made,
     noTcp, noUdp, tcpRowsRead, udpRowsRead, setId, freeEntries,
     nativeUdp ▸ nativeRows, nativeUdp ▸ source4, nativeUdp ▸ source6, payload4Max,

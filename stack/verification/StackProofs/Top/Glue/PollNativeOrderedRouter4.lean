@@ -43,6 +43,4 @@ theorem hostTaking4_orderedFirstHop (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6
   exact (orderedFirstHop4_iff inv.paths.failed (by rw [addr4_natBytes]; exact selectRoute4_ordered r4 _ _)).trans
     (inv.routed.first_hop4 noStale ((IpAdmissionView.taking_local4 (hostView c e4 e6 r4 r6 s.host) e6 g4 g6 _ _ _).mp own))
 
-#print axioms hostTaking4_orderedFirstHop
-
 end StackGlue.Poll

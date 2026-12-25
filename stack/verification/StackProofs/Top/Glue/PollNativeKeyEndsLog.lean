@@ -80,6 +80,4 @@ theorem SilentRun.log {step : IpEvolvedState → IpEvolvedEv → IpEvolvedState 
   · rw [timed ev member] at some_; exact (Option.some.inj some_).symm
   · rw [IpLayerTop.latest_append, latest_of_all pre timed some_]; exact Nat.max_eq_right le
 
-#print axioms SilentRun.log
-
 end StackGlue.Poll

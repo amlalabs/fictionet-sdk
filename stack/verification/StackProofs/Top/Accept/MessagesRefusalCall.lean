@@ -27,7 +27,7 @@ variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : L
   {most : Nat}
 
 /-- No rule forbids an error about a plain packet that carries no ICMP message (RFC 1122 3.2.2). -/
-theorem error_allowed {p : List U8} {supports : Nat → Bool} (ok : NativeConfigOk c e4 e6 g4 g6)
+theorem error_allowed {p : List U8} {supports : Nat → Bool} (ok : ConfigOk c e4 e6 g4 g6)
     (plain : PlainPacket (netsOf e4) most p) (other : octet p 9 ≠ 1) :
     let cfg := hostOf c e4 e6 g4 g6
     ¬ (Icmp4ErrorForbidden (errorContext4 cfg supports).srcIsBroadcast
@@ -35,7 +35,7 @@ theorem error_allowed {p : List U8} {supports : Nat → Bool} (ok : NativeConfig
       (errorContext4 cfg supports).host.directedBroadcast (addr4 (destination4 (ipWire p)))) := by
   have to_ := plain_no_broadcast ok plain (long p 16) (by simp)
   have from_ := plain_no_broadcast ok plain (long p 12) (by simp)
-  have own := local4_facts _ e4 e6 g4 g6 ok.asConfigOk _ (plain_held plain)
+  have own := local4_facts _ e4 e6 g4 g6 ok _ (plain_held plain)
   have dest : destination4 (ipWire p) = natBytes 4 (wordAt p 16).val :=
     by rw [(addresses_wire plain.2.2.2.1).2, wordAt_val]
   have narrow : broadcastTo4 (hostOf c e4 e6 g4 g6) (natBytes 4 (wordAt p 16).val) = false :=

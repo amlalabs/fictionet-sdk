@@ -105,11 +105,4 @@ theorem held_not_judged {cfg : HostConfig} {ch : Choices} {q : State} (now : Nat
     ¬ ∃ q', Step cfg ch q (.dropFull4 now p link) q' :=
   fun ⟨_, step⟩ => held step.1
 
-#print axioms held_not_judged
-#print axioms full_table_drops
-#print axioms expired_slot_not_full
-#print axioms free_slot_not_full
-#print axioms under_way_not_dropped
-#print axioms full_table_has_its_own_event
-
 end FictionetSpec.Ip.Host.Whole.FullTableWitnesses

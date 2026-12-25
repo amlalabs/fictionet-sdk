@@ -61,7 +61,4 @@ theorem IpNativeEvolvedAt.arrive_v6 (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 s
   · exact atSt.arrives_took admitted actual took
   · exact atSt.arrives_unanswered admitted actual waits
 
-#print axioms IpNativeEvolvedAt.arrive_fragment
-#print axioms IpNativeEvolvedAt.arrive_v6
-
 end StackGlue.Poll

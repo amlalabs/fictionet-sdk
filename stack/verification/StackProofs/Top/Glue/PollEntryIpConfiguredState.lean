@@ -57,7 +57,4 @@ def configuredState {R MB : Usize} (q : Whole.State) (ip : StackDriven.IpState R
       routerOf ip.host.six.router⟩
     gateway4 := RfcFormIpReading.ipGateway4 (liveGateway4 ip) }
 
-#print axioms RoutedPaths.of_pathsInv
-#print axioms RoutedPaths.configured
-
 end StackGlue.Poll

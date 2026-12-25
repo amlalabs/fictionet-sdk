@@ -157,6 +157,4 @@ theorem v6_refused_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
           (fun _ => ⟨ipv6DestinedForNode_taking inv.cfgOk unicast long accepted.2.1, m, _, _, read, ends⟩)
           ⟨_, message⟩⟩, rfl, tos⟩
 
-#print axioms v6_refused_routed
-
 end IpLayerV6

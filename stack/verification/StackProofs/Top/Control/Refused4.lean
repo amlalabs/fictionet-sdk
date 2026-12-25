@@ -127,7 +127,4 @@ theorem RoutedV4Returned.control
 
 end
 
-#print axioms refused4_explained
-#print axioms RoutedV4Returned.control
-
 end StackGlue.Poll

@@ -339,7 +339,7 @@ fn piece(id: u16, protocol: u8, options: &[u8], offset: u16, more: bool, data: &
     let mut p = vec![0x40 | (head / 4) as u8, 0];
     p.extend(((head + data.len()) as u16).to_be_bytes());
     p.extend(id.to_be_bytes());
-    p.extend((u16::from(more) << 13 | offset / 8).to_be_bytes());
+    p.extend(((u16::from(more) << 13) | (offset / 8)).to_be_bytes());
     p.extend([64, protocol, 0, 0, 10, 0, 1, 9, 10, 0, 1, 1]);
     p.extend(options);
     let check = sum(&[&p]).to_be_bytes();

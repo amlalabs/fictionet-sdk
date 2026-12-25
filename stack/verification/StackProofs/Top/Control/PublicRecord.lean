@@ -63,8 +63,4 @@ theorem public_calls_controlled (p : PublicProfile) {initial final : p.State}
   exact ⟨initialModel, finalModel, events, made, replay, reached,
     reached.controlled.imp fun _ => And.left⟩
 
-#print axioms PublicReached.controlled
-#print axioms PublicReached.ip_left
-#print axioms public_calls_controlled
-
 end StackGlue.Poll

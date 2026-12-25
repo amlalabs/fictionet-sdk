@@ -19,7 +19,8 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- What SEND reads of a connection: its buffer, its name, its state and the first
-octet not acknowledged. The calls that leave a room alone leave all of it alone. -/
+octet not acknowledged. The calls that leave a room alone leave all of it alone, and the
+reset the connection owes. -/
 structure TcpConnSendKept {B G : Type} (before after : conn.Conn B G) : Prop where
   buffer : after.send_buffer = before.send_buffer
   generation : after.generation = before.generation
@@ -27,6 +28,7 @@ structure TcpConnSendKept {B G : Type} (before after : conn.Conn B G) : Prop whe
   state : after.incarnation.state = before.incarnation.state
   fin : after.incarnation.send.fin = before.incarnation.send.fin
   una : after.incarnation.send.una = before.incarnation.send.una
+  reset : after.reset = before.reset
 
 /-- A connection that takes data: ESTABLISHED or CLOSE-WAIT, with no CLOSE made. -/
 def TcpConnSending {B G : Type} (conn : conn.Conn B G) : Prop :=

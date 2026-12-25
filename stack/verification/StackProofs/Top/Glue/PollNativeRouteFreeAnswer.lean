@@ -119,8 +119,4 @@ theorem IpNativeEvolvedAt.arrives_unanswered
       rw [groups4, groups6, ← atSt.takes_none (callNow now) (wire p.val)]; exact waits.asks.control group),
     ⟨_, _, _, _, _, _, here⟩, at_, onTime⟩⟩
 
-#print axioms IpNativeEvolvedAt.refused6
-#print axioms IpNativeEvolvedAt.arrives_took
-#print axioms IpNativeEvolvedAt.arrives_unanswered
-
 end StackGlue.Poll

@@ -45,7 +45,4 @@ theorem _root_.IpLayerTop.Fragment6.preservesSix {hosted : Hosted} {now : U64} {
   · exact IpNativeRoutedEv.preservesSix_of_time_some (between.timed (c₀ := c₀))
   · exact routedEv_preservesSix ordinary _ _ _
 
-#print axioms IpNativeUnifiedAt.routedAt
-#print axioms IpLayerTop.Fragment6.preservesSix
-
 end StackGlue.Poll

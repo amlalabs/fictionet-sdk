@@ -23,6 +23,4 @@ theorem _root_.IpLayerTop.RoutedPaths.fitsCurrentLink6 {c : Config} {e4 : List C
       (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) k) :=
   IpLayerSend.fitsCurrentLink6 six paths.learned small floor bounded
 
-#print axioms RoutedPaths.fitsCurrentLink6
-
 end StackGlue.Poll

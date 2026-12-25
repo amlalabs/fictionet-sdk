@@ -73,9 +73,4 @@ theorem Controlled.judged {last : IpEvolvedState} {other : Whole.Six} (before : 
   fun covered => (controlRun_judged more keeps (fun e inside => covered e (List.mem_append_right _ inside))
     st.q.six held router (before fun e inside => covered e (List.mem_append_left _ inside))).2
 
-#print axioms unjudged_of_request
-#print axioms Controlled.longer
-#print axioms Controlled.covered
-#print axioms Controlled.judged
-
 end StackGlue.Poll

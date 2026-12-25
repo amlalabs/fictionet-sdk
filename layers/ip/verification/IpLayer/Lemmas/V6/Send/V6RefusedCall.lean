@@ -50,6 +50,4 @@ theorem v6_refused_call (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   · cases why <;> simp
   · cases why <;> simp only [is58, ite_false, lift, bind_ok, run]
 
-#print axioms v6_refused_call
-
 end IpLayerV6

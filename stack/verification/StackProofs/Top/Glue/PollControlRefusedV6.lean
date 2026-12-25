@@ -35,6 +35,4 @@ theorem judged_handBack6
     rw [is_]
     trivial
 
-#print axioms judged_handBack6
-
 end StackGlue.Poll

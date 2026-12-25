@@ -39,13 +39,16 @@ structure TcpTableReady (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) 
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
       tcp.fictionet_layer_tcpmemoryMemoryInst ts.host = ok core.num.U64.MAX
 
-/-- Tags are kept and no entry stops being named. -/
-def TcpTagsKept (tcp : sockets.TcpMemory TM TE B G C O) (before after : TcpSocks) : Prop :=
+/-- The table has as many entries as before, and each is in `R` to the one before it. -/
+def TcpEntriesRel (tcp : sockets.TcpMemory TM TE B G C O) (R : sockets.TcpEntry → sockets.TcpEntry → Prop)
+    (before after : TcpSocks) : Prop :=
   ∀ es, tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.entries = ok es →
     ∃ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref after.entries = ok es' ∧
-      es'.length = es.length ∧
-      ∀ (i : Usize) e e', es[i]? = some e → es'[i]? = some e' →
-        e'.tag = e.tag ∧ (e'.state ≠ .Named → e.state ≠ .Named)
+      es'.length = es.length ∧ ∀ (i : Usize) e e', es[i]? = some e → es'[i]? = some e' → R e e'
+
+/-- Tags are kept and no entry stops being named. -/
+def TcpTagsKept (tcp : sockets.TcpMemory TM TE B G C O) (before after : TcpSocks) : Prop :=
+  TcpEntriesRel tcp (fun e e' => e'.tag = e.tag ∧ (e'.state ≠ .Named → e.state ≠ .Named)) before after
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
@@ -61,8 +64,9 @@ theorem slice_index_usize {α : Type} (s : Slice α) {i : Nat} (lt : i < s.val.l
     have : s.val.length ≤ Usize.max := bound
     scalar_tac), by simp⟩
 
-theorem TcpTagsKept.trans {a b c : TcpSocks} (first : TcpTagsKept tcp a b) (second : TcpTagsKept tcp b c) :
-    TcpTagsKept tcp a c := fun es read => by
+theorem TcpEntriesRel.trans {R : sockets.TcpEntry → sockets.TcpEntry → Prop} (chain : ∀ a b c, R a b → R b c → R a c)
+    {a b c : TcpSocks} (first : TcpEntriesRel tcp R a b) (second : TcpEntriesRel tcp R b c) :
+    TcpEntriesRel tcp R a c := fun es read => by
   obtain ⟨es1, read1, len1, at1⟩ := first es read
   obtain ⟨es2, read2, len2, at2⟩ := second es1 read1
   refine ⟨es2, read2, len2.trans len1, fun i e e' h h' => ?_⟩
@@ -72,9 +76,11 @@ theorem TcpTagsKept.trans {a b c : TcpSocks} (first : TcpTagsKept tcp a b) (seco
     omega
   have mid : es1[i]? = some (es1.val[i.val]'lt) := by
     rw [slice_getElem?_eq_val]; exact List.getElem?_eq_getElem lt
-  obtain ⟨t1, n1⟩ := at1 i _ _ h mid
-  obtain ⟨t2, n2⟩ := at2 i _ _ mid h'
-  exact ⟨t2.trans t1, fun n => n1 (n2 n)⟩
+  exact chain _ _ _ (at1 i _ _ h mid) (at2 i _ _ mid h')
+
+theorem TcpTagsKept.trans {a b c : TcpSocks} (first : TcpTagsKept tcp a b) (second : TcpTagsKept tcp b c) :
+    TcpTagsKept tcp a c :=
+  TcpEntriesRel.trans (fun _ _ _ one two => ⟨two.1.trans one.1, fun other => one.2 (two.2 other)⟩) first second
 
 /-- Lists of equal tags count the same. -/
 theorem tcpTagged_of_tags {a b : List sockets.TcpEntry} (length : b.length = a.length)
@@ -114,14 +120,12 @@ include tcpEntries
 
 /-- Writing one entry leaves every entry in `R` to the one before it, when the new entry is in `R` to
 the one it is written over. -/
-private theorem entry_written {R : sockets.TcpEntry → sockets.TcpEntry → Prop} (same : ∀ e, R e e) {ts : TcpSocks}
+theorem tcp_entry_written {R : sockets.TcpEntry → sockets.TcpEntry → Prop} (same : ∀ e, R e e) {ts : TcpSocks}
     {es : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE} {slot : Usize} {next : Option sockets.TcpEntry}
     {after : TcpSocks} (borrowed : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut ts.entries = ok (es, back))
     (wrote : after.entries = back (es.set_opt slot next))
-    (kept : ∀ e, es[slot]? = some e → ∀ e', next = some e' → R e e') :
-    ∀ es, tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es →
-      ∃ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref after.entries = ok es' ∧
-        es'.length = es.length ∧ ∀ (i : Usize) e e', es[i]? = some e → es'[i]? = some e' → R e e' := fun es0 read => by
+    (kept : ∀ e, es[slot]? = some e → ∀ e', next = some e' → R e e') : TcpEntriesRel tcp R ts after :=
+    fun es0 read => by
   obtain ⟨esRef, back0, readRef, borrowed0, view⟩ := tcpEntries ts.entries
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (borrowed0.symm.trans borrowed))
   obtain rfl := Library.ok_inj (readRef.symm.trans read)
@@ -148,7 +152,7 @@ theorem tcp_entry_written_tags {ts : TcpSocks} {es : Slice sockets.TcpEntry} {ba
     (wrote : after.entries = back (es.set_opt slot next))
     (kept : ∀ e, es[slot]? = some e → ∀ e', next = some e' → e'.tag = e.tag ∧ (e'.state ≠ .Named → e.state ≠ .Named)) :
     TcpTagsKept tcp ts after :=
-  entry_written tcpEntries (fun _ => ⟨rfl, id⟩) borrowed wrote kept
+  tcp_entry_written tcpEntries (fun _ => ⟨rfl, id⟩) borrowed wrote kept
 
 /-- Writing one entry keeps the state, tag and generation of every entry when the new entry does. -/
 theorem tcp_entry_written_meta {ts : TcpSocks} {es : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE}
@@ -158,7 +162,7 @@ theorem tcp_entry_written_meta {ts : TcpSocks} {es : Slice sockets.TcpEntry} {ba
     (kept : ∀ e, es[slot]? = some e → ∀ e', next = some e' →
       e'.state = e.state ∧ e'.tag = e.tag ∧ e'.generation = e.generation) :
     TcpEntriesMetaEq tcp ts after :=
-  entry_written tcpEntries (fun _ => ⟨rfl, rfl, rfl⟩) borrowed wrote kept
+  tcp_entry_written tcpEntries (fun _ => ⟨rfl, rfl, rfl⟩) borrowed wrote kept
 
 private theorem swept_tags {rows at_ : Usize} {ts res : TcpSocks} (walk : StackEffect.Swept tcp rows at_ ts res) :
     res.count = ts.count ∧ TcpTagsKept tcp ts res := by
@@ -295,7 +299,7 @@ theorem tcpTableReady_of_new
   obtain ⟨_, _, _, _, owed, mask, _, count, countRead, rows⟩ :=
     tcp_new_initial_fields (tcp := tcp) tcpRows startTcp installed onDevice
   refine ⟨⟨?_⟩, fun _ _ => ?_⟩
-  · obtain ⟨_, _, t, _, _, _, _, _, made, madeU, matchT, _, _, _, _, _, _, _, rfl⟩ :=
+  · obtain ⟨_, _, t, _, _, _, _, _, made, madeU, matchT, _, _, _, _, _, _, _, _, rfl⟩ :=
       StackEffect.socketSet_new_ok_iff.mp new
     obtain rfl := Library.ok_inj made
     obtain rfl := Library.ok_inj madeU

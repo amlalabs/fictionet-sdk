@@ -48,7 +48,7 @@ private theorem ordinary_after_source_shift (slot : Usize) (entry : PublicUdpOrd
     | none => rfl
     | some packet =>
       cases packet with
-      | ordinary | bootstrap => rfl
+      | ordinary => rfl
       | source tracked =>
         unfold PublicUdpOrdinalEntry.sourceHeadLeft PublicUdpOrdinalEntry.ordinaryEntry
         simp only [Option.bind_some, Option.bind_map, Function.comp_def, PublicUdpOrdinalPosition.ordinaryEntry,
@@ -105,7 +105,7 @@ theorem PublicUdpOrdinalAlignment.ordinary_head_left
     | none => simp [PublicUdpOrdinalEntry.ordinaryEntry, h] at pickShifted
     | some position =>
       cases position with
-      | source | bootstrap => simp [PublicUdpOrdinalEntry.ordinaryEntry, PublicUdpOrdinalPosition.ordinaryEntry, h] at pickShifted
+      | source => simp [PublicUdpOrdinalEntry.ordinaryEntry, PublicUdpOrdinalPosition.ordinaryEntry, h] at pickShifted
       | ordinary => simp [PublicUdpOrdinalEntry.sourceEntry, PublicUdpOrdinalPosition.sourceEntry, h]
   refine ⟨before.length, entry, next, baseAt, picked, ?_, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
   · intro j previous inside read

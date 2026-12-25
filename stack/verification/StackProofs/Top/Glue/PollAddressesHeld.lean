@@ -7,10 +7,10 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsContext
 
 /-! # The addresses the interface answers from are ones a host may hold
 
-`AddressesHeld`: the addresses and the routing of the context are those of what the interface was given, and each
-IPv4 address is one a host may hold (`NotForHosts4` says which are not: a prefix over 32 bits, and so on). It holds of a
-new interface. `set_ip_addrs` keeps it, for it takes no list that IP refuses, and so does `set_routes`, which makes the addressing
-again from the addresses given before. -/
+`AddressesHeld`: the addresses and the routing of the context are those of what the interface was given, and
+each address is one a host may hold (`NotForHosts4` and `NotForHosts6` say which are not: a prefix over 32
+bits, and so on). It holds of a new interface. `set_ip_addrs` keeps it, for it takes no list that IP refuses,
+and so does `set_routes`, which makes the addressing again from the addresses given before. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip
@@ -24,6 +24,7 @@ structure AddressesHeld (cx : iface.context.Context) : Prop where
     ok (cx.addressing.v4, cx.addressing.n4, cx.addressing.v6, cx.addressing.n6)
   routed : given.GivenRoutes.routing cx.given_routes cx.given_addrs = ok cx.addressing.routing
   valid : ∀ c ∈ requested4 cx.addressing, ¬ IpLayerTop.NotForHosts4 (requested4 cx.addressing) c
+  valid6 : ∀ c ∈ requested6 cx.addressing, ¬ IpLayerTop.NotForHosts6 c
 
 theorem AddressesHeld.of_same {cx next : iface.context.Context} (held : AddressesHeld cx)
     (addressing : next.addressing = cx.addressing) (addrs : next.given_addrs = cx.given_addrs)
@@ -31,6 +32,7 @@ theorem AddressesHeld.of_same {cx next : iface.context.Context} (held : Addresse
   asGiven := by rw [addressing, addrs]; exact held.asGiven
   routed := by rw [addressing, addrs, routes]; exact held.routed
   valid := by rw [addressing]; exact held.valid
+  valid6 := by rw [addressing]; exact held.valid6
 
 variable {R MB : Usize} {before after : iface.InterfaceOf R MB}
 
@@ -55,11 +57,13 @@ theorem AddressesHeld.new {D : Type} {driver : device.Device D} {address : Optio
     {now : time.Instant} (new : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some after, dev')) :
     AddressesHeld after.cx := by
   have made := StackEffect.iface_new_addresses new
-  refine ⟨by rw [made.1, made.2.1]; exact split_none, ?_, ?_⟩
+  refine ⟨by rw [made.1, made.2.1]; exact split_none, ?_, ?_, ?_⟩
   · rw [IpGiven.given_routes_routing_spec, made.1, made.2.2]
     simp [given.GivenRoutes.list, given.GivenRoutes.NONE, iface.Addressing.NONE]
   · rw [made.1]
     simp [requested4, iface.Addressing.NONE]
+  · rw [made.1]
+    simp [requested6, iface.Addressing.NONE]
 
 theorem AddressesHeld.set_ip_addrs (held : AddressesHeld before.cx) {cidrs : Slice given.GivenCidr} {answer : Bool}
     (ran : iface.InterfaceOf.set_ip_addrs before cidrs = ok (answer, after)) : AddressesHeld after.cx := by
@@ -72,7 +76,7 @@ theorem AddressesHeld.set_ip_addrs (held : AddressesHeld before.cx) {cidrs : Sli
   | true =>
     have addressing : mid.cx.addressing = _ := congrArg (·.addressing) (show mid.cx = _ from context)
     rw [same]
-    refine ⟨?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_⟩
     · change given.GivenAddrs.split addrs =
         ok (mid.cx.addressing.v4, mid.cx.addressing.n4, mid.cx.addressing.v6, mid.cx.addressing.n6)
       rw [addressing]; exact split
@@ -80,13 +84,15 @@ theorem AddressesHeld.set_ip_addrs (held : AddressesHeld before.cx) {cidrs : Sli
       rw [show mid.cx = _ from context]; exact routed
     · change ∀ c ∈ requested4 mid.cx.addressing, ¬ IpLayerTop.NotForHosts4 (requested4 mid.cx.addressing) c
       rw [addressing]; exact native_configure_held4 installed
+    · change ∀ c ∈ requested6 mid.cx.addressing, ¬ IpLayerTop.NotForHosts6 c
+      rw [addressing]; exact native_configure_held6 installed
 
 theorem AddressesHeld.set_routes (held : AddressesHeld before.cx) {routes : Slice given.GivenRoute} {answer : Bool}
     (ran : iface.InterfaceOf.set_routes before routes = ok (answer, after)) : AddressesHeld after.cx := by
   rcases StackEffect.iface_set_routes_made ran with ⟨-, rfl⟩ | ⟨-, _, _, _, _, _, routing, split, routed, rfl⟩
   · exact held
   · cases Library.ok_inj (held.asGiven.symm.trans split)
-    exact ⟨held.asGiven, routed, held.valid⟩
+    exact ⟨held.asGiven, routed, held.valid, held.valid6⟩
 
 #print axioms AddressesHeld.new
 #print axioms AddressesHeld.set_ip_addrs

@@ -48,6 +48,4 @@ theorem only_own_source_header : ∃ ip,
   revert value
   decide
 
-#print axioms only_own_source_header
-
 end IpLayerTop.SourceHeldWitness

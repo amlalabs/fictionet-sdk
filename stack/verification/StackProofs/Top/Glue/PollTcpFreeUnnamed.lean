@@ -1,11 +1,11 @@
-import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
+import StackProofs.Top.Glue.PollTcpRowsFrame
 import TcpLayer.Top.Join.NumbersKept
 
 /-! # The TCP row of a free entry was named by no OPEN
 
 `TcpFreeUnnamed` says that the row of an entry in state Free has generation 0. An OPEN writes the
 next generation on its row, which is never 0, and a settlement writes 0 back: the table frees an
-entry once TCP settled its row, and opens only the row of an entry in use.
+entry once TCP settled its row, and opens only the row of an entry in use. A poll keeps it (`tcpFreeUnnamed_frame`).
 
 This is no fact of every socket set. `SocketSet::new` takes any TCP layer and reads none of its
 rows, so a set built on a layer that was used before can have a free entry over a row with another
@@ -14,7 +14,7 @@ generation: `OpenPassive`, `Abort`, then `SocketSet::new`. It holds of a set bui
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage StackEffect.StorageSliceVec
 open TcpLayerTopInv (SlotSome)
-open TcpLayerTopJoin (NumbersKept RowsNumbered)
+open TcpLayerTopJoin (NumbersKept settle_numbers)
 
 set_option autoImplicit false
 
@@ -106,6 +106,15 @@ theorem TcpFreeUnnamed.write (free : TcpFreeUnnamed tcp one)
       exact .inr (zero e' rfl isFree)
     · rw [slice_set_opt_some_getElem?_ne esRef at_ i new (Ne.symm eq)] at here'
       exact .inl ⟨⟨e', here', isFree⟩, id⟩
+
+theorem tcpFreeUnnamed_frame (laws : TcpLayerTopInv.TcpStorageLaws Mem) : TcpRowsFrame tcp (TcpFreeUnnamed tcp) where
+  phase held entries free := free.keep (opens := fun _ => False) tcpEntries held.numbers entries fun _ no => no.elim
+  settled := by
+    rintro _ _ _ ⟨_, settle, ⟨rfl, entries⟩ | ⟨rfl, _, _, lent, wrote⟩⟩ free
+    · exact free.keep (opens := fun _ => False) tcpEntries (settle_numbers laws settle).1 (.of_entries entries)
+        fun _ no => no.elim
+    · exact free.write tcpEntries (settle_numbers laws settle).1 lent wrote fun _ _ _ =>
+        (settle_numbers (opens := fun _ => False) laws settle).2 rfl
 
 end
 

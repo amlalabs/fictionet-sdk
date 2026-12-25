@@ -147,14 +147,4 @@ theorem sound_not_dropped (q q' : State) (last : Option Nat) (reaches : ∀ at_,
     · have := reaches at_ limit; omega
   · exact absurd long (by unfold frag6a peerIp6 hostIp6 udp16Payload; decide +kernel)
 
-#print axioms full_table_drops
-#print axioms expired_slot_not_full
-#print axioms free_slot_not_full
-#print axioms under_way_not_dropped
-#print axioms empty_dropped
-#print axioms long_dropped
-#print axioms narrow_link_dropped
-#print axioms far_header_dropped
-#print axioms sound_not_dropped
-
 end FictionetSpec.Ip.Host.Whole.FullTable6Witnesses

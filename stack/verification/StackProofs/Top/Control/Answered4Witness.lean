@@ -236,7 +236,4 @@ theorem echo4_by_a_stranger : ∃ out st', IpNativeRoutedStep built host (event 
   | static6 _ six => cases six
   | byDefault _ remote => exact absurd (neighbour.symm.trans remote) (by decide)
 
-#print axioms echo4_holds
-#print axioms echo4_by_a_stranger
-
 end StackGlue.Poll

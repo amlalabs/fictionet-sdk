@@ -41,6 +41,4 @@ theorem stray_refused {q q' : Whole.State} {e : IpNativeRoutedEv} (some_ : whole
   | static6 _ six => cases six
   | byDefault _ _ _ _ listed => exact absurd listed (by subst there; decide +kernel)
 
-#print axioms stray_refused
-
 end StackGlue.Poll

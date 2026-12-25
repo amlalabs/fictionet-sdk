@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeEffect
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindEphemeral
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
 import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationNative
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressReadNative
 import UdpLayer.Top.BoundPort
 
 /-! # What each call on UDP does to the address and the port its rows are bound to
@@ -79,7 +80,8 @@ theorem UdpRowsAged.names (aged : UdpRowsAged mem before after)
 end Rows
 
 variable {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
+local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp)
+    (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
 variable {before after : sockets.udp.UdpSockets UM UE U P Rows Addr} {handle : sockets.UdpHandle}
 
 theorem UdpTableAdded.names (added : UdpTableAdded udp before after) (law : RowsLawful (udpRowsOf udp)) :
@@ -97,13 +99,14 @@ theorem UdpSendRoomCall.names {RS MS : Std.Usize} {st : fictionet_stack.Stack RS
   | ends _ _ _ kept | unheld _ _ _ _ _ kept | full _ _ _ _ kept => exact udpNameAt_same kept.rows.rows
   | room _ _ _ _ _ _ rows => exact udpNameAt_written rows.read rows.wrote rows.other rfl rfl
 
-theorem UdpSendWrittenCall.names {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    (call : UdpSendWrittenCall udp before handle answer after) :
+theorem UdpSendWrittenCall.names {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    {answer : core.result.Result Unit sockets.udp.UdpSendError}
+    (call : UdpSendWrittenCall udp before st handle answer after) :
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows := by
   cases call with
   | invalidHandle => rfl
   | noRoom _ _ _ frame | noRow _ _ _ _ frame => rw [frame]
-  | moved _ _ _ _ _ rows => exact udpNameAt_same rows.rows
+  | moved _ _ _ _ _ rows | refused _ _ _ _ _ rows => exact udpNameAt_same rows.rows
   | queued _ _ _ _ _ rows => exact udpNameAt_written rows.read rows.wrote rows.other rfl rfl
 
 theorem udpSockets_send_slice_names (storage : UdpStorageLaws (udpMemOf udp)) (entriesLaw : EntriesLaw udp)
@@ -124,6 +127,21 @@ theorem UdpEndCall.names {TM TE B G C O : Type} {set next : sockets.SocketSet TM
   | invalidHandle => rfl
   | noRow _ _ _ frame => rw [frame]
   | ended _ rows => exact udpNameAt_written rows.read rows.wrote rows.other rfl rfl
+
+/-- A RECEIVE writes the receive queue of its row. -/
+theorem UdpHeadFound.names {slot : Usize} {row : Socket U P} {back : Option (Socket U P) → Rows} {d : Meta}
+    {rest : List Meta} {met : Slice Meta} {pay : Slice U8}
+    (head : UdpHeadFound udp before handle slot row back d rest met pay)
+    (law : RowsLawful (udpRowsOf udp)) (rx : Queue U P) :
+    udpNameAt (udpMemOf udp) (udpRowPut before back { row with rx := rx }).udp.rows =
+      udpNameAt (udpMemOf udp) before.udp.rows :=
+  let write := UdpRowWritten.of_native law head.read head.access { row with rx := rx }
+  udpNameAt_written write.read write.written write.other rfl rfl
+
+theorem UdpNoHead.names {why : sockets.udp.UdpRecvError} (none_ : UdpNoHead udp before handle why after)
+    (storage : UdpStorageLaws (udpMemOf udp)) :
+    udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows :=
+  udpNameAt_same (none_.same_rows storage).rowEq
 
 /-- A bind that is refused binds nothing. -/
 theorem udpSockets_bind_refused_names (law : RowsLawful (udpRowsOf udp)) {endpoint : sockets.ListenEndpoint}

@@ -92,8 +92,4 @@ abbrev RunsAnswered4 (c₀ : Config) (st : IpEvolvedState) (es : List IpNativeRo
 def HandsNoneBack (c₀ : Config) (e : IpNativeRoutedEv) : Prop :=
   ∀ p link why, .handBack p link why ∉ ipNativeRoutedAbove c₀ e
 
-#print axioms answerRule4_quiet
-#print axioms answerRule4_answered
-#print axioms AnsweredStep4.first
-
 end StackGlue.Poll

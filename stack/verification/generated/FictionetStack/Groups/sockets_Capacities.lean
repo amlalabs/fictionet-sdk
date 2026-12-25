@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.Tcp_buffer_sizes
 public import FictionetLayerTcp.Groups.stream_Tcp_in_use_loop
+public import FictionetLayerUdp.Groups.Udp_impl_config
 public import FictionetLayerUdp.Groups.Udp_in_use_loop
 public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetStack.Groups.sockets_udp_UdpSockets
@@ -103,14 +105,26 @@ def sockets.SocketSet.new
           if b5
           then ok (core.result.Result.Err sockets.NewError.UdpInUse)
           else
-            ok (core.result.Result.Ok
-              {
-                tcp := tcp2,
-                udp := udp2,
-                config_gen := 0#u64,
-                arrived_changed := false,
-                udp_quiet := false
-              })
+            let buffers ←
+              fictionet_layer_tcp.Tcp.buffer_sizes
+                TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst tcp2.host
+            let queues ←
+              fictionet_layer_udp.Udp.impl.config
+                UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst udp2.udp
+            if (((capacities.tcp_receive != buffers.receive_bytes) ||
+              (capacities.tcp_send != buffers.send_bytes)) ||
+              (capacities.udp_entries != queues.entries)) ||
+              (capacities.udp_payload != queues.payload_bytes)
+            then ok (core.result.Result.Err sockets.NewError.Capacities)
+            else
+              ok (core.result.Result.Ok
+                {
+                  tcp := tcp2,
+                  udp := udp2,
+                  config_gen := 0#u64,
+                  arrived_changed := false,
+                  udp_quiet := false
+                })
     else ok (core.result.Result.Err sockets.NewError.UdpEntries)
   else ok (core.result.Result.Err sockets.NewError.TcpEntries)
 

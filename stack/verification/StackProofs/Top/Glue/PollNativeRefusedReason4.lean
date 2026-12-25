@@ -118,7 +118,4 @@ theorem refused4_not_allowed (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) {
     · refine .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨?_, all⟩)))))))))))
       rwa [source]
 
-#print axioms RefusedMessage4.counts
-#print axioms refused4_not_allowed
-
 end StackGlue.Poll

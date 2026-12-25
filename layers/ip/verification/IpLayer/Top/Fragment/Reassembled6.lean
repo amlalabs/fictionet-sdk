@@ -96,6 +96,4 @@ theorem RoutedAt.reassembled6 (at_ : RoutedAt mem c₀ h s st) (again : callNow 
   · exact .inl ⟨_, _, es, st', run, last⟩
   · exact .inr ⟨_, _, _, _, _, _, fragment, there, at1⟩
 
-#print axioms RoutedAt.reassembled6
-
 end IpLayerTop

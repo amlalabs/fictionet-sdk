@@ -1,16 +1,15 @@
 import StackProofs.Top.Accept.ProgramOf
 import StackProofs.Top.Accept.TellsNames
+import StackProofs.Top.Accept.UdpBoundCall
 import StackProofs.Top.Accept.UdpNamesCall
 
 /-! # A row of UDP is bound to the address and the port the program knows
 
 `UdpNamesHeld state g`: the row of each UDP socket the program holds is bound to the address and the port the
-ledger has for it, and every other row is bound to nothing. Every public call but a bind that is taken keeps
-it by what the call told (`UdpNamesHeld.step_unbound`). A bind that is taken keeps it when the ledger has the port the
-layer answered (`UdpNamesHeld.step_bound`).
+ledger has for it, and every other row is bound to nothing. Every public call keeps it, by what the call told
+(`UdpNamesHeld.step`).
 
-NOT here: that it holds when the network is made; that the port in what a bind told (`TellsUdp`, `.udpBind`) is the one the layer answered. No case of
-`PublicCall.Saw` names a bind's record on this base.
+When the network is made it holds by `UdpNamesHeld.start` (UdpNamesStart.lean).
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -45,7 +44,7 @@ theorem ProgramOf.udp_row_unique {o : Offsets} {s : Settings} {state : p.State} 
   cases UScalar.eq_of_val_eq row
   rfl
 
-variable {before after : p.State} {o : Offsets} {s : Settings} {g told : Program} {r r' more : Records} {step : Step}
+variable {before after : p.State} {o : Offsets} {s : Settings} {g told : Program} {r r' more : Records} {one : Step}
   {tcpNow : Nat}
 
 theorem UdpNamesHeld.same (held : UdpNamesHeld before g) (rows : udpNames after = udpNames before)
@@ -83,6 +82,17 @@ theorem UdpNamesHeld.bound (held : UdpNamesHeld before g) (program : ProgramOf o
       exact bound.2 ▸ nonzero
     · simp only [put, same, ↓reduceIte] at bound
       exact held.nonzero k at_ q bound
+
+/-- The row that a handle selects is bound to what the program knows of it. -/
+theorem UdpNamesHeld.selected (names : UdpNamesHeld before g) (program : ProgramOf o s before g r)
+    {h : sockets.UdpHandle} (minted : h.tag ≠ 0#u64) {slot : Usize}
+    (found : sockets.udp.UdpSockets.row_of p.udp before.sockets.udp h = ok (.Ok slot)) :
+    udpNames before slot = ok (g.bound h, (g.port h).elim 0#u16 Prod.snd) := by
+  obtain ⟨_, _, read, _⟩ := p.storage.udpEntries before.sockets.udp.entries
+  obtain ⟨e, at_⟩ := udpSplitEntryAt_of_row_of read found
+  obtain ⟨entries, read, here⟩ := at_.read
+  exact names.held h ((program.udps h).mpr
+    ⟨e, minted, ⟨entries, read, by rw [← at_.row]; exact here⟩, at_.tag⟩) slot at_.row
 
 /-- A close of the socket `h`. -/
 theorem UdpNamesHeld.closed (held : UdpNamesHeld before g) (program : ProgramOf o s before g r)
@@ -134,50 +144,41 @@ theorem UdpNamesHeld.added (held : UdpNamesHeld before g) {h : sockets.UdpHandle
 
 /-- The text's step of the ledger leaves the names. -/
 theorem UdpNamesHeld.told_after (held : UdpNamesHeld after told) :
-    UdpNamesHeld after (told.after o s step r' more tcpNow) := held.same rfl ⟨rfl, rfl, rfl⟩
+    UdpNamesHeld after (told.after o s one r' more tcpNow) := held.same rfl ⟨rfl, rfl, rfl⟩
 
-/-- **After every public call** but a bind that is taken. -/
-theorem UdpNamesHeld.step_unbound {m : PublicModel p} {call : PublicCall p before after} (held : UdpNamesHeld before g)
-    (reached : PublicReached p before m) (program : ProgramOf o s before g r) (shown : StepOf call step)
-    (tells : Tells o s r' more g told step) (notBound : ∀ h at_ u, step.call ≠ .udpBind h at_ (.Ok u)) :
-    UdpNamesHeld after (told.after o s step r' more tcpNow) := by
+/-- **After every public call.** -/
+theorem UdpNamesHeld.step {m next : PublicModel p} {seen : List (PublicObservation p)} {items : List UdpItem}
+    {call : PublicCall p before after} (held : UdpNamesHeld before g) (reached : PublicReached p before m)
+    (program : ProgramOf o s before g r) (saw : call.Saw m next seen)
+    (read : UdpItemsOf (PublicObservation.udps seen) items) (shown : StepOf call one)
+    (tells : Tells o s r' (recordsSeen seen items) g told one) :
+    UdpNamesHeld after (told.after o s one r' more tcpNow) := by
   have rows := PublicCall.udp_names reached call
-  rw [← shown.said] at rows
+  have said := shown.said
+  rw [← said] at rows
   refine UdpNamesHeld.told_after ?_
-  cases renamed : renames step.call with
+  cases renamed : renames one.call with
   | false =>
     refine held.same ?_ (tells.sameUdpNames renamed)
-    split at rows <;> first | exact rows | simp_all [renames]
+    generalize one.call = shown at rows renamed
+    split at rows <;> first | exact rows | cases renamed
   | true =>
     have udp := tells.2.1
-    rcases renames_cases renamed with ⟨h, said⟩ | ⟨h, at_, said⟩ | ⟨h, said⟩
-    · rw [said] at rows udp
-      obtain ⟨-, -, -, free, -, rfl⟩ := udp
+    rcases renames_cases renamed with ⟨h, is⟩ | ⟨h, at_, is⟩ | ⟨h, is⟩ <;> rw [is] at rows udp said
+    · obtain ⟨-, -, -, free, -, rfl⟩ := udp
       exact held.added free rows
-    · exact absurd said (notBound h at_ ())
-    · rw [said] at rows udp
-      obtain ⟨-, has, rfl, -⟩ := udp
+    · obtain ⟨-, has, -, port, _, -, calls, nonzero, -, -, rfl⟩ := udp
+      obtain ⟨slot, port', row, ⟨_, bound⟩, rows⟩ := rows
+      cases call <;> cases said
+      obtain ⟨slot', _, row', ⟨_, bound'⟩, calls'⟩ := udpBind_calls saw read
+      obtain rfl : slot' = slot := UScalar.eq_of_val_eq (row'.trans row.symm)
+      cases (Prod.mk.inj (Library.ok_inj (bound.symm.trans bound'))).1
+      cases calls.symm.trans calls'
+      exact held.bound program has row nonzero rows
+    · obtain ⟨-, has, rfl, -⟩ := udp
       obtain ⟨_, row, rows⟩ := rows
       exact held.closed program has row rows
 
-/-- After a bind that is taken, with the port the layer answered. -/
-theorem UdpNamesHeld.step_bound {m : PublicModel p} {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64}
-    {at_ : sockets.ListenEndpoint} {table : p.UdpTable}
-    {ran : sockets.udp_calls.UdpSockets.bind p.udp before.sockets.udp handle at_ = ok (.Ok (), table)}
-    (held : UdpNamesHeld before g) (reached : PublicReached p before m) (program : ProgramOf o s before g r)
-    (has : handle ∈ g.udps) :
-    ∃ (slot : Usize) (port : fictionet_interface_datagrams_with_ports.ReceivePort), slot.val = handle.row.val ∧
-      (∃ next, fictionet_layer_udp.Udp.bind_at (udpMemOf p.udp) before.sockets.udp.udp slot
-        { address := at_.address, port := at_.port, remote := none } = ok (.Bound port, next)) ∧
-      ∀ slot', UdpNamesHeld (before.withUdp table) (Program.after o s
-        { g with port := put g.port handle (some (slot', port.port)), bound := put g.bound handle at_.address }
-        step r' more tcpNow) := by
-  obtain ⟨slot, port, row, ⟨next, bound⟩, rows⟩ :=
-    PublicCall.udp_names reached (.bindUdp handle minted at_ (.Ok ()) table ran)
-  exact ⟨slot, port, row, ⟨next, bound⟩, fun _ =>
-    (held.bound program has row (UdpLayerTop.bind_at_port _ bound).1 rows).told_after⟩
-
-#print axioms UdpNamesHeld.step_unbound
-#print axioms UdpNamesHeld.step_bound
+#print axioms UdpNamesHeld.step
 
 end StackAccept

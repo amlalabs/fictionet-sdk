@@ -556,8 +556,4 @@ theorem OverPadded6.error {cfg : HostConfig} {p : List UInt8} {e : Ipv6Error} (o
     cases over
   · cases over
 
-#print axioms OverPadded6.not_read
-#print axioms OverPadded6.error
-#print axioms overPadded6_of_limit
-
 end IpLayerTop

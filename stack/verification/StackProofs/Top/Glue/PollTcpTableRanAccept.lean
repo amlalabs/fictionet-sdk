@@ -17,7 +17,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-  {udp : sockets.UdpMemory UM UE U P Rows Addr} {mtu : U32} {timed : Bool}
+  {udp : sockets.UdpMemory UM UE U P Rows Addr} {mtu : U32}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpRows" =>
@@ -61,7 +61,7 @@ theorem ListenFreshRun.calls {laws : _} (law : RowsLawful TcpRows) {ss ss' : Soc
     {result : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError}
     (arm : ListenFreshRun tcp udp ss endpoint options result ss') :
     ∃ calls, tcpListenFreshCalls tcp udp ss endpoint options = ok calls ∧
-      TcpTableRanCalls tcp laws mtu (fun _ => True) timed ss.tcp calls ss'.tcp ∧ ss' = { ss with tcp := ss'.tcp } := by
+      TcpTableRanCalls tcp laws mtu (fun _ => True) ss.tcp calls ss'.tcp ∧ ss' = { ss with tcp := ss'.tcp } := by
   cases arm with
   | full add =>
     exact ⟨[], by simp only [tcpListenFreshCalls, add, Std.bind_ok], public_tcp_add_calls add, tcp_add_only add⟩
@@ -121,13 +121,33 @@ def tcpAcceptCalls (ss : Socks) (listener : sockets.listener.Listening) : Result
         else tcpListenFreshCalls tcp udp ss listener.«local» listener.options
       | .handsOver => tcpListenFreshCalls tcp udp ss listener.«local» listener.options
 
+/-- A row handed over: the calls are those of `listen_fresh`. -/
+theorem tcpAcceptCalls_handover {ss : Socks} {listener : sockets.listener.Listening} {h : sockets.TcpHandle}
+    {st : sockets.tcp.TcpStatus} (row : listener.row = some h)
+    (status : sockets.tcp.TcpSockets.status tcp ss.tcp h = ok (.Ok st))
+    (state : st.state ≠ .Listen ∧ st.state ≠ .SynReceived)
+    (closed : st.state = .Closed → sockets.listener.SocketSet.nothing_to_hand_over tcp udp ss h = ok false) :
+    tcpAcceptCalls tcp udp ss listener = tcpListenFreshCalls tcp udp ss listener.«local» listener.options := by
+  cases hs : st.state <;> simp only [hs] at state closed
+  all_goals first
+    | exact absurd rfl state.1
+    | exact absurd rfl state.2
+    | simp only [tcpAcceptCalls, row, status, Std.bind_ok, hs, tcpAcceptWay, closed, Bool.false_eq_true, ↓reduceIte]
+
+theorem tcpAcceptCalls_relisten {ss : Socks} {listener : sockets.listener.Listening} {h : sockets.TcpHandle}
+    {st : sockets.tcp.TcpStatus} (row : listener.row = some h)
+    (status : sockets.tcp.TcpSockets.status tcp ss.tcp h = ok (.Ok st)) (closed : st.state = .Closed)
+    (nothing : sockets.listener.SocketSet.nothing_to_hand_over tcp udp ss h = ok true) :
+    tcpAcceptCalls tcp udp ss listener = tcpListenCalls tcp ss.tcp h listener.«local» := by
+  simp only [tcpAcceptCalls, row, status, closed, tcpAcceptWay, nothing, Std.bind_ok, ↓reduceIte]
+
 /-- `accept` makes the host calls `tcpAcceptCalls` names, and changes the TCP table alone. -/
 theorem public_tcp_accept_calls {laws : _} (law : RowsLawful TcpRows) {ss ss' : Socks}
     {listener kept : sockets.listener.Listening}
     {answer : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError}
     (run : sockets.listener.SocketSet.accept tcp udp ss listener = ok (answer, ss', kept)) :
     ∃ calls, tcpAcceptCalls tcp udp ss listener = ok calls ∧
-      TcpTableRanCalls tcp laws mtu (fun _ => True) timed ss.tcp calls ss'.tcp ∧ ss' = { ss with tcp := ss'.tcp } := by
+      TcpTableRanCalls tcp laws mtu (fun _ => True) ss.tcp calls ss'.tcp ∧ ss' = { ss with tcp := ss'.tcp } := by
   cases accept_run run with
   | unarmed row arm =>
     obtain ⟨calls, named, done⟩ := arm.calls (laws := laws) (mtu := mtu) law
@@ -147,15 +167,9 @@ theorem public_tcp_accept_calls {laws : _} (law : RowsLawful TcpRows) {ss ss' : 
     obtain ⟨calls, named, ran⟩ := public_tcp_listen_calls (laws := laws) (mtu := mtu) law (fun _ _ => trivial) listen
     exact ⟨calls, by simp only [tcpAcceptCalls, row, status, Std.bind_ok, closed, tcpAcceptWay, nothing, ↓reduceIte,
       named], ran, rfl⟩
-  | @handover _ st _ _ row status state closed arm =>
+  | handover row status state closed arm =>
     obtain ⟨calls, named, done⟩ := arm.calls (laws := laws) (mtu := mtu) law
-    refine ⟨calls, ?_, done⟩
-    cases hs : st.state <;> simp only [hs] at state closed
-    all_goals first
-      | exact absurd rfl state.1
-      | exact absurd rfl state.2
-      | simp only [tcpAcceptCalls, row, status, Std.bind_ok, hs, tcpAcceptWay, closed, Bool.false_eq_true,
-          ↓reduceIte, named]
+    exact ⟨calls, (tcpAcceptCalls_handover row status state closed).trans named, done⟩
 
 #print axioms ListenFreshRun.calls
 #print axioms public_tcp_accept_calls

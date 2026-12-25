@@ -9,7 +9,7 @@ import TcpLayer.Effect.Tcp.ClearDeferredLoop
 
 RECEIVE, SET, a report taken, a failed IPv6 lookup and the end of a deferral change
 neither the send buffer, nor the connection's name, state or sequence numbers that SEND
-reads. -/
+reads, nor the reset it owes. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpEffect
@@ -22,15 +22,15 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-/-- What SEND reads of a connection, as one value. -/
-def tcpSendView (row : conn.Conn B E) : ring.Ring B × U64 × Bool × conn.State × conn.Fin × U64 :=
+/-- What SEND reads of a connection and the reset a settlement waits for, as one value. -/
+def tcpSendView (row : conn.Conn B E) : ring.Ring B × U64 × Bool × conn.State × conn.Fin × U64 × conn.Reset :=
   (row.send_buffer, row.generation, row.orphaned, row.incarnation.state, row.incarnation.send.fin,
-    row.incarnation.send.una)
+    row.incarnation.send.una, row.reset)
 
 theorem TcpConnSendKept.of_view {before after : conn.Conn B E} (same : tcpSendView after = tcpSendView before) :
     TcpConnSendKept before after := by
   simp only [tcpSendView, Prod.mk.injEq] at same
-  exact ⟨same.1, same.2.1, same.2.2.1, same.2.2.2.1, same.2.2.2.2.1, same.2.2.2.2.2⟩
+  exact ⟨same.1, same.2.1, same.2.2.1, same.2.2.2.1, same.2.2.2.2.1, same.2.2.2.2.2.1, same.2.2.2.2.2.2⟩
 
 theorem TcpConnSendKept.refl (row : conn.Conn B E) : TcpConnSendKept row row := .of_view rfl
 
@@ -38,7 +38,7 @@ theorem TcpConnSendKept.trans {a b c : conn.Conn B E} (first : TcpConnSendKept a
     (second : TcpConnSendKept b c) : TcpConnSendKept a c :=
   ⟨second.buffer.trans first.buffer, second.generation.trans first.generation,
     second.orphaned.trans first.orphaned, second.state.trans first.state, second.fin.trans first.fin,
-    second.una.trans first.una⟩
+    second.una.trans first.una, second.reset.trans first.reset⟩
 
 theorem refresh_cold_mask_keeps_send {row out : conn.Conn B E}
     (run : conn.Conn.refresh_cold_mask iR iM eR eM row = ok out) : tcpSendView out = tcpSendView row := by

@@ -12,7 +12,6 @@ namespace StackGlue.Poll
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
-    {timed : Bool}
 
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
@@ -23,7 +22,7 @@ theorem TcpTableRanCalls.of_receive {one two : TcpSocks} {nm : fictionet_interfa
     (readable : stream.Tcp.readable TcpMem one.host nm = ok (first, second))
     (called : Tcp.host_call TcpMem one.host one.now (.ReceiveRead nm count) = ok (answer, two.host))
     (clock : two.now = one.now := by rfl) :
-    TcpTableRanCalls tcp laws mtu opens timed one
+    TcpTableRanCalls tcp laws mtu opens one
       [(.inl (.ReceiveRead nm count, tcpNoOctets), .inl (answer, first.val ++ second.val))] two := by
   have ignores := tcp_host_call_ignores_mtu (mem := TcpMem) one.now (.ReceiveRead nm count)
     (fun _ _ _ _ _ h => nomatch h)
@@ -64,7 +63,7 @@ def tcpConsumeCalls (ts : TcpSocks) (h : sockets.TcpHandle) (count : Usize) :
 theorem public_tcp_consume_calls {ts ts' : TcpSocks} {h : sockets.TcpHandle} {count : Usize}
     {result : core.result.Result Unit sockets.tcp.RecvError}
     (run : sockets.tcp_data.TcpSockets.consume tcp ts h count = ok (result, ts')) :
-    ∃ calls, tcpConsumeCalls tcp ts h count = ok calls ∧ TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
+    ∃ calls, tcpConsumeCalls tcp ts h count = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
   unfold sockets.tcp_data.TcpSockets.consume at run
   obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
   cases found with
@@ -103,7 +102,7 @@ theorem public_tcp_consume_calls {ts ts' : TcpSocks} {h : sockets.TcpHandle} {co
           have same := tcp_mark_input_host mark
           exact ⟨[(.inl (.ReceiveRead nm count, tcpNoOctets), .inl (answer, first.val ++ second.val))],
             by simp only [tcpConsumeCalls, row, looked, branch, Std.bind_ok, eq_false some_, ↓reduceIte, readable, eq_false fits, ↓reduceIte, mark, called],
-            (TcpTableRanCalls.of_host same (((StackEffect.Kept.mark_input_leaves rfl).of_run mark).clock)).trans
+            (TcpTableRanCalls.of_host same (((StackEffect.Kept.mark_input_leaves (.refl _)).of_run mark).clock)).trans
               (.of_receive (by rw [same]; exact readable) called)⟩
 
 #print axioms public_tcp_consume_calls

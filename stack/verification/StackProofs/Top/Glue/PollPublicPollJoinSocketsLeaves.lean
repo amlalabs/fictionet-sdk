@@ -17,7 +17,6 @@ namespace StackGlue.Poll
 def PublicUdpOrdinalPosition.up (slot : Usize) : PublicUdpOrdinalPosition → PublicUdpOrdinalPosition
   | .source e => .source (.onRow slot (fun e => e.at_ (e.pos - 1)) e)
   | .ordinary i pos packet => .ordinary i (if i = slot then pos - 1 else pos) packet
-  | .bootstrap i pos => .bootstrap i (if i = slot then pos - 1 else pos)
 
 def PublicUdpOrdinalEntry.up (slot : Usize) (entry : PublicUdpOrdinalEntry) : PublicUdpOrdinalEntry :=
   { entry with queued := entry.queued.map (·.up slot) }
@@ -31,7 +30,7 @@ theorem PublicUdpOrdinalEntry.up_stays (slot : Usize) (entry : PublicUdpOrdinalE
     change PublicUdpOrdinalPosition.Holds _ (.source (PublicSourceEntry.onRow _ _ _))
     unfold PublicSourceEntry.onRow
     cases e <;> split <;> exact this
-  | ordinary | bootstrap => exact this
+  | ordinary => exact this
 
 theorem PublicUdpOrdinalEntry.up_source (slot : Usize) (entry : PublicUdpOrdinalEntry) :
     (entry.up slot).sourceEntry = entry.sourceEntry.map (.onRow slot fun e => e.at_ (e.pos - 1)) := by

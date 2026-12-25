@@ -48,7 +48,7 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
   | poll _ _ _ ran => exact (public_poll_udp_aged storage entries ran).rows.names rows
   | pollIngressSingle _ _ _ ran => exact (public_poll_ingress_single_udp_aged storage entries ran).rows.names rows
   | pollEgress _ _ _ ran => exact (public_poll_egress_udp_aged storage entries ran).rows.names rows
-  | syncSockets _ ran => exact (public_sync_udp_aged storage entries ran).rows.names rows
+  | syncSockets _ ran => exact (public_sync_udp_aged storage ran).rows.names rows
   | pollMaintenance _ _ _ ran =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
     exact same rfl
@@ -58,8 +58,10 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
   | removeTcp _ _ _ _ ran => exact same (congrArg (·.udp.udp) (tcp_remove_only ran))
   | releaseTcp _ _ _ _ ran => exact same (congrArg (·.udp.udp) (tcp_release_only ran))
   | accept _ _ _ _ _ ran =>
-    exact same (congrArg (·.udp.udp)
-      (public_tcp_accept_ran (laws := p.storage.tcpLayer) (mtu := m.base.mtu) p.storage.tcpLayer.rows ran).2)
+    obtain ⟨_, _, _, alone⟩ :=
+      public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+        p.storage.tcpLayer.rows ran
+    exact same (congrArg (·.udp.udp) alone)
   | addUdp _ next ran =>
     exact (udpSockets_add_added storage entries table
       (udpRoomCall_of_add (before := before) (after := before.withSockets next) ran).1).1.names rows
@@ -88,8 +90,19 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
     have sent := (udpSockets_send_room_call storage entries ran written length).names
     cases answer <;> exact sent
   | udpSendWritten _ _ _ _ ran => exact (udpSockets_send_written_call storage entries ran).names
-  | udpRecv _ _ _ _ ran => exact (udpSockets_recv_aged storage ran).rows.names rows
-  | udpRecvSlice _ _ _ _ _ _ ran => exact (udpSockets_recv_slice_aged storage ran).rows.names rows
+  | udpRecv _ _ answer _ ran =>
+    have native := native_udp_recv_of_run storage (reached.udp.carrier.rows.readable storage) ran
+    cases answer with
+    | Ok _ => obtain ⟨_, _, _, _, _, _, _, _, head, _, rfl, _⟩ := native; exact head.names rows _
+    | Err _ => exact native.names storage
+  | udpRecvSlice _ _ _ answer _ _ ran =>
+    have native := native_udp_recv_slice_of_run storage (reached.udp.carrier.rows.readable storage) ran
+    cases answer with
+    | Ok _ => obtain ⟨_, _, _, _, _, _, _, _, head, _, rfl, _⟩ := native; exact head.names rows _
+    | Err why =>
+      cases why with
+      | Truncated => obtain ⟨_, _, _, _, _, _, _, _, head, _, rfl⟩ := native; exact head.names rows _
+      | InvalidHandle | WouldBlock => exact native.2.names storage
   | _ => exact same rfl
 
 #print axioms PublicCall.udp_names

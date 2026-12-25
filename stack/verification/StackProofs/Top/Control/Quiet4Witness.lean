@@ -53,7 +53,4 @@ theorem silent4_hides_no_message :
   | static6 _ six => cases six
   | byDefault _ _ _ _ listed => exact absurd listed (by subst there; decide)
 
-#print axioms silent4_holds
-#print axioms silent4_hides_no_message
-
 end StackGlue.Poll

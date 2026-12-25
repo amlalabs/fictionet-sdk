@@ -45,10 +45,16 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
         { reached := reached
           records := RecordsOf.start made made.tcpLog made.udpOrdinary
           program := programOf_start run made reached
-          table := start.tcpTableKept reached }
+          table := start.tcpTableKept reached
+          holds := .of_start run made
+          unowed := start.udpUnowed
+          names := .start start rfl fun _ => rfl }
       settings := .start start run made reached
+      sizes := .start run
+      idle := start.udp_unbound_idle
       starts := .of_start start made reached
-      tcp := .start }⟩
+      tcp := .start
+      tcpDue := .start start reached }⟩
 
 /-- **The whole stack, for the steps the code made.** NOT PROVED: it rests on the open lemmas of the
 FinalOpen files. -/

@@ -1,9 +1,13 @@
+import StackProofs.Top.Accept.SizesHeld
 import StackProofs.Top.Accept.StandsStep
+import StackProofs.Top.Accept.UdpNamesStart
+import StackProofs.Top.Accept.UdpUnboundIdleHeld
 import StackProofs.Top.Accept.ProgramTrace
 import StackProofs.Top.Accept.RunSteps
 import StackProofs.Top.Accept.LastNow
 import StackProofs.Top.Accept.StartsWithTicks
 import StackProofs.Top.Accept.SettingsStand
+import StackProofs.Top.Accept.SettledPollDue
 import StackProofs.Top.Accept.TcpStand
 
 /-! # What stands between two calls of a program
@@ -37,14 +41,17 @@ variable {p : PublicProfile}
 structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : PublicModel p) (g : Program)
     (r : Records) : Prop where
   with_ : StandsWith o s n state m g r
-  settings : SettingsStand s state m g
+  settings : SettingsStand s state g
+  sizes : SizesHeld s state
+  idle : UdpUnboundIdle p.udp state.sockets.udp
   starts : StartsWithTicks n state.ifaceState.stack.last_now m
   tcp : TcpStand o s g r
+  tcpDue : TcpDueKept state
 
 /-- The medium of the native Link is the one of the settings. -/
 theorem Stood.medium {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
     {r : Records} (stood : Stood o s n state m g r) : state.ifaceState.stack.link.medium = s.medium :=
-  stood.with_.reached.lower.medium.trans stood.settings.model.medium.symm
+  stood.with_.reached.lower.medium.trans stood.with_.holds.medium.symm
 
 /-- What stands between two calls: on some device, at some model. -/
 def Stands (o : Offsets) (s : Settings) (n : Nat) (iface : p.Iface) (sockets : p.Sockets) (g : Program)
@@ -60,9 +67,14 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
       { reached := reached_on stood.with_.reached driver device
         records := { stood.with_.records with }
         program := { stood.with_.program with tcp := fun h e named => { stood.with_.program.tcp h e named with } }
-        table := tcpTableKept_on stood.with_.table driver }
+        table := tcpTableKept_on stood.with_.table driver
+        holds := { stood.with_.holds with }
+        unowed := stood.with_.unowed
+        names := stood.with_.names.on driver device }
     settings := stood.settings.on driver device
-    starts := { stood.starts with } }
+    sizes := { stood.sizes with }
+    starts := { stood.starts with }
+    tcpDue := ⟨stood.tcpDue.covers, stood.tcpDue.behind⟩ }
 
 /-- And back to the device type of the profile. -/
 theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : device.Device D}
@@ -74,9 +86,14 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
       { reached := reached_back stood.with_.reached device
         records := { stood.with_.records with }
         program := { stood.with_.program with tcp := fun h e named => { stood.with_.program.tcp h e named with } }
-        table := tcpTableKept_back (driver := driver) stood.with_.table }
+        table := tcpTableKept_back (driver := driver) stood.with_.table
+        holds := { stood.with_.holds with }
+        unowed := stood.with_.unowed
+        names := stood.with_.names.back device }
     settings := stood.settings.back device
-    starts := { stood.starts with } }
+    sizes := { stood.sizes with }
+    starts := { stood.starts with }
+    tcpDue := ⟨stood.tcpDue.covers, stood.tcpDue.behind⟩ }
 
 /-- One call from a state that stands, with the step of the model its code made, the step of the run and
 the items of what UDP logged in it. -/
@@ -104,7 +121,7 @@ theorem records (c : CallRan o s n call m next seen entries calls items g r step
 
 /-- The settings are those of the model after the call. -/
 theorem holds (c : CallRan o s n call m next seen entries calls items g r step) : HoldsSettings s next :=
-  c.stood.settings.model.follows c.ordered.valid.follows
+  c.stood.with_.holds.follows c.ordered.valid.follows
 
 theorem starts (c : CallRan o s n call m next seen entries calls items g r step) :
     StartsWithTicks n after.ifaceState.stack.last_now next :=

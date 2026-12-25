@@ -100,7 +100,4 @@ theorem HeldSlot6.release (at_ : HeldSlot6 mem s i cast made) (some_ : 0 < made.
         simp only [refusal_of, bind_ok]
   · exact refuses d .Port _ (by simp only [refusal_of]) (packet _ _ rfl)
 
-#print axioms HeldSlot6.held
-#print axioms HeldSlot6.release
-
 end IpLayerTop

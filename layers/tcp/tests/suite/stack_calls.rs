@@ -142,7 +142,8 @@ fn write(w: &mut World, h: usize, p: &Place, at: usize, name: TcpName, b: &Seen)
     let before = Layer::wake(&w.hosts[h]);
     let most = if w.below(3) == 0 { 700 } else { 60 };
     let data = vec![7; w.below(most) as usize];
-    let answer = w.hosts[h].write_send_at(at, &data);
+    let now = w.now;
+    let answer = w.hosts[h].write_send_at(now, at, &data);
     let room = b.status.get(at).copied().flatten().map_or(0, |s| s.room);
     let right = match state {
         _ if !p.held => Err(GONE),
@@ -171,7 +172,8 @@ fn read(w: &mut World, h: usize, p: &Place, at: usize, name: TcpName, b: &Seen) 
     let mut out = vec![0; w.below(100) as usize];
     let (first, second) = w.hosts[h].readable(name);
     let ready = [first, second].concat();
-    let answer = w.hosts[h].read_recv_at(at, &mut out);
+    let now = w.now;
+    let answer = w.hosts[h].read_recv_at(now, at, &mut out);
     let most = out.len().min(ready.len());
     match answer {
         Ok((count, owes)) => {

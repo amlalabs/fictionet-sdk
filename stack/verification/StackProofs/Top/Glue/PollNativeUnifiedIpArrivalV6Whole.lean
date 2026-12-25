@@ -108,8 +108,6 @@ theorem IpNativeUnifiedAt.arrive_v6_of_fragment_quiet
   · exact atSt.arrives_took quiet admitted actual took
   · exact atSt.arrives_unanswered quiet admitted actual waits
 
-#print axioms IpNativeUnifiedAt.arrives_took
-#print axioms IpNativeUnifiedAt.arrives_unanswered
 #print axioms IpNativeUnifiedAt.arrive_v6_of_fragment_quiet
 
 end StackGlue.Poll

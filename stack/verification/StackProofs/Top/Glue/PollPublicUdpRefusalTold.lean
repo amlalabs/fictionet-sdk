@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpRefusalTold
 import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
+import StackProofs.Top.Glue.PollPublicIngressSingleRun
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePolls
 
 /-! # A returned poll holds no UDP refusal back from its socket
@@ -18,6 +19,20 @@ variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {timestamp : time.Instant} {answer : iface.PollResult}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {before after : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+
+/-- Preparing the sockets that acquire an address notes no refusal. -/
+private theorem prepare_bootstrap_told {s : iface.InterfaceOf R MB} {active : Bool}
+    {first last : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (prepare : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s first = ok (active, last))
+    (told : first.udp.udp.send_error = none) : last.udp.udp.send_error = none := by
+  unfold iface.InterfaceOf.prepare_sockets_bootstrap at prepare
+  obtain ⟨_, _, prepare⟩ := Library.bind_ok_inv prepare
+  obtain ⟨needs, _, prepare⟩ := Library.bind_ok_inv prepare
+  obtain ⟨_, synced, prepare⟩ := Library.bind_ok_inv prepare
+  rw [udpBootstrapRead_same prepare]
+  cases needs with
+  | false => cases Library.ok_inj synced; exact told
+  | true => exact (sync_sockets_slow_keeps_send_error synced).trans told
 
 theorem poll_told
     (run : iface.InterfaceOf.poll driver tcp udp before.ifaceState timestamp before.dev before.sockets =
@@ -41,17 +56,29 @@ theorem poll_egress_told
   dsimp only at entered ⊢
   cases entered with
   | matched _ pull | regular _ _ _ pull => exact pull_phase_told pull
-  | acquiring _ _ _ _ _ pull prepare =>
-    unfold iface.InterfaceOf.prepare_sockets_bootstrap at prepare
-    obtain ⟨_, _, prepare⟩ := Library.bind_ok_inv prepare
-    obtain ⟨needs, _, prepare⟩ := Library.bind_ok_inv prepare
-    obtain ⟨_, synced, prepare⟩ := Library.bind_ok_inv prepare
-    rw [udpBootstrapRead_same prepare]
-    cases needs with
-    | false => cases Library.ok_inj synced; exact pull_phase_told pull
-    | true => exact (sync_sockets_slow_keeps_send_error synced).trans (pull_phase_told pull)
+  | acquiring _ _ _ _ _ pull prepare => exact prepare_bootstrap_told prepare (pull_phase_told pull)
+
+theorem poll_ingress_single_told {answer : iface.PollIngressSingleResult}
+    (run : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp before.ifaceState timestamp before.dev
+      before.sockets = ok (answer, after.toTuple)) : after.sockets.udp.udp.send_error = none := by
+  obtain ⟨_, _, _, _, _, ready, _, calls⟩ := ingress_single_run_iff.mp run
+  cases calls.receive with
+  | empty =>
+    have entered := calls.entry
+    change ready.sockets.udp.udp.send_error = none
+    generalize ready.ifaceState = s at entered
+    generalize ready.sockets = ss at entered ⊢
+    cases entered with
+    | matched _ pull | regular _ _ _ pull => exact pull_phase_told pull
+    | acquiring _ _ _ pull again => exact prepare_bootstrap_told again (pull_phase_told pull)
+  | frame _ _ _ _ _ _ pull finish _ =>
+    unfold sockets.upper.SocketSet.finish_poll at finish
+    have told := pull_phase_told pull
+    rw [udpFinishEgress_same finish]
+    exact told
 
 #print axioms poll_told
 #print axioms poll_egress_told
+#print axioms poll_ingress_single_told
 
 end StackGlue.Poll

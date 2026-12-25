@@ -72,6 +72,14 @@ theorem receive_short {s : Socket M P} {hd : Usize} {out : Slice U8} {m : Meta}
   rw [front, bind_ok]
   simp only [longer, ↓reduceIte]
 
+/-- What the record of the datagram `m`, whose run is in `pay`, says of it. -/
+structure HeldTells (hl : fictionet_interface_datagrams_with_ports.Held Usize) (pay : List U8) (m : Meta) : Prop where
+  src : hl.datagram.addrs.src = m.remote
+  dst : hl.datagram.addrs.dst = m.local
+  /-- The port the sender gave, or none for 0. -/
+  port : hl.datagram.src_port.getD 0#u16 = m.port
+  data : hl.datagram.data.val = ((octetsOf pay m).drop (optLen m)).length
+
 /-- A receive of the oldest datagram `m` from socket `s` into `out`: it answers
 with record `hl`, the queue `q'` and the buffer `out2`; `q'` holds the rest;
 and the record read with `out2` is the datagram `m` held. -/
@@ -86,6 +94,7 @@ structure ReceiveOut (s : Socket M P) (hd : Usize) (out : Slice U8) (m : Meta) (
   view : View refM refP q' rest met pay
   /-- The record read with the buffer is the datagram held. -/
   held : heldOf hl out2.val = heldOfEntry s pay.val m
+  tells : HeldTells hl pay.val m
 
 /-- A receive operation on a socket whose oldest datagram fits the buffer:
 the datagram's record and its data then options copied out, and the queue
@@ -151,7 +160,7 @@ theorem receive_spec
     simp only [gt_iff_lt, not_lt]; show m.len.val ≤ (Slice.len out).val; rw [slice_len_val]; exact hout
   have hno : ¬ (k > Slice.len run) := by
     simp only [gt_iff_lt, not_lt]; show k.val ≤ (Slice.len run).val; rw [slice_len_val]; omega
-  refine ⟨hl, q', back1 s5, { receive := ?_, view := hv', held := ?_ }⟩
+  refine ⟨hl, q', back1 s5, { receive := ?_, view := hv', held := ?_, tells := ?_ }⟩
   · unfold Socket.receive
     rw [hfront]
     simp only [bind_ok, hnf, ↓reduceIte, hcopied, hrun, hopt, hno]
@@ -188,5 +197,11 @@ theorem receive_spec
       · have : m.port.val ≠ 0 := fun e => hp (UScalar.eq_of_val_eq e)
         simp [hp, this]
     · rcases ch <;> simp
+  · refine ⟨rfl, rfl, ?_, ?_⟩
+    · change (if m.port = 0#u16 then none else some m.port).getD 0#u16 = m.port
+      split <;> simp_all
+    · simp only [optLen, hent, ← hrunv, List.length_drop]
+      change i.val = run.length - k.val
+      omega
 
 end UdpLayerSim

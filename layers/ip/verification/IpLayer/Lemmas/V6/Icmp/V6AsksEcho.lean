@@ -76,7 +76,4 @@ theorem v6_goes_on {h : fictionet_proto_ip.ipv6.Packet} {at_ : Usize} {d : Slice
     rw [run, Bool.eq_false_iff.mpr fun yes => free ⟨yes, full⟩]
   · rfl
 
-#print axioms v6_asks_echo_spec
-#print axioms v6_asks_echo_true
-
 end IpLayerV6

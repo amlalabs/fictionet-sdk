@@ -75,9 +75,9 @@ fn the_room_is_what_is_not_acknowledged() {
             TcpState::Established
         };
         reads(&a, an, state, true, 0);
-        assert_eq!(a.write_send_at(0, &[7; 100]), Ok(100));
+        assert_eq!(a.write_send_at(5, 0, &[7; 100]), Ok(100));
         reads(&a, an, state, true, 100);
-        assert_eq!(a.write_send_at(0, &[7; BUFFER]), Ok(BUFFER - 100));
+        assert_eq!(a.write_send_at(5, 0, &[7; BUFFER]), Ok(BUFFER - 100));
         reads(&a, an, state, true, BUFFER);
         settle(&mut a, &mut b, 6);
         reads(&a, an, state, true, 0);
@@ -88,7 +88,7 @@ fn the_room_is_what_is_not_acknowledged() {
 fn after_the_users_close() {
     // A closes first: FIN-WAIT-1, FIN-WAIT-2, TIME-WAIT; B: CLOSE-WAIT, LAST-ACK.
     let (mut a, an, mut b, bn) = open();
-    assert_eq!(a.write_send_at(0, &[7; 9]), Ok(9));
+    assert_eq!(a.write_send_at(5, 0, &[7; 9]), Ok(9));
     call(&mut a, TcpHostCall::Close { name: an });
     reads(&a, an, TcpState::FinWait1, false, 9);
     settle(&mut a, &mut b, 6);
@@ -121,7 +121,7 @@ fn after_the_users_close() {
 #[test]
 fn closed_with_a_reset_owed() {
     let (mut a, an, _b, _) = open();
-    assert_eq!(a.write_send_at(0, &[7; 9]), Ok(9));
+    assert_eq!(a.write_send_at(5, 0, &[7; 9]), Ok(9));
     call(&mut a, TcpHostCall::Abort { name: an });
     for sent in [false, true] {
         assert_eq!(a.row_state(0), None, "CLOSED, the reset sent: {sent}");

@@ -72,6 +72,4 @@ theorem Owing6.answered (owing : Owing6 mem h.config h.addresses6 h.routes6 { s1
   rw [at_.host, at_.routes4, at_.routes6]
   exact owing.goes at_ f inside
 
-#print axioms Owing6.answered
-
 end IpLayerV6

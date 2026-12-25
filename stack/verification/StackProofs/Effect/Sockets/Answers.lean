@@ -60,14 +60,25 @@ theorem Answers.try_ {α E β : Type} {r : core.result.Result α E}
   · rw [Library.result_branch_ok, Std.bind_ok]; exact go a rfl
   · rw [Library.result_branch_err, Std.bind_ok]; exact fail e rfl
 
+/-- Closes `MarksKept N t` from what is known of the table that `t` differs from in other fields. -/
+macro "marks_known" : tactic => `(tactic| first
+  | assumption
+  | (rename TableKept _ _ _ => kept; exact kept.marks))
+
+/-- Closes `MarksKept N t`, where `t` may set one of the marks. -/
+macro "marks_same" : tactic => `(tactic| first
+  | marks_known
+  | (refine MarksKept.of_touched (was := ?was) ?kept rfl; case kept => marks_known)
+  | (refine MarksKept.of_pending (was := ?was) ?kept rfl; case kept => marks_known))
+
 /-- Closes a fact about a table read out of the records and pairs it was put in, from what is known of the tables
-it was made from: it has the clock of `N`, or `N` is kept. -/
+it was made from: it has the clock and the marks of `N`, or `N` is kept. -/
 macro "table_same" : tactic => `(tactic| first
   | assumption
   | ((try dsimp only [OpenKept] at *) <;> first
     | assumption
-    | exact TableKept.clock ‹_›
-    | (refine TableKept.due ?_ rfl; first | assumption | (dsimp only; first | assumption | exact TableKept.clock ‹_›))))
+    | marks_same
+    | (refine TableKept.due ?_ rfl; marks_same)))
 
 /-- Closes `Answers (f ..) Q` for a call `f` whose answers are known. Each such fact adds itself. -/
 syntax "table_known" : tactic

@@ -44,6 +44,4 @@ theorem RoutedFrame6.of_encodes {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
   rw [destination6_eq f.bytes shape.1, to_, addr6_natBytes]
   exact inv.longest6 dst
 
-#print axioms RoutedFrame6.of_encodes
-
 end StackGlue.Poll

@@ -268,7 +268,6 @@ theorem ip_v6_transport_from_below {S : Type} {H : Whole.Hosts} {ch : Whole.Choi
 
 #print axioms read_v6_transport
 #print axioms hostStep_v6_transport_origin
-#print axioms hostStep_six_origin
 #print axioms kept_v6_transport_from_below
 #print axioms ip_v6_transport_from_below
 

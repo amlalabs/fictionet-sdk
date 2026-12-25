@@ -5,6 +5,7 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetLayerTcp.Groups.ring_Ring_write
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.tcp_error_of
 public import FictionetLayerTcp.Groups.user_Conn_send_past_limit
 public import FictionetLayerTcp.Groups.user_Conn_send_refusal
@@ -33,7 +34,7 @@ def stream.Tcp.write_send_at
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (data : Slice Std.U8) :
+  (now : Std.U64) («at» : Std.Usize) (data : Slice Std.U8) :
   Result ((core.result.Result Std.Usize
     fictionet_interface_streams.tcp.TcpError) × (Tcp M Clause0_Buffer
     Clause0_Runs Clause0_Rows Clause0_Owed))
@@ -80,7 +81,9 @@ def stream.Tcp.write_send_at
           then
             let t :=
               row_mut_back (some { row with owes := true, send_buffer := r })
-            ok (core.result.Result.Ok count, { self with rows := t })
+            let (_, self1) ←
+              Tcp.step_clock memoryMemoryInst { self with rows := t } now
+            ok (core.result.Result.Ok count, self1)
           else
             let t := row_mut_back (some { row with send_buffer := r })
             ok (core.result.Result.Ok count, { self with rows := t })

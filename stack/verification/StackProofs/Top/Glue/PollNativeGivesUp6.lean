@@ -72,7 +72,4 @@ theorem GivesUp6.handed (gives : GivesUp6 t k full group ev) (taken : address = 
   rw [(packet protocol d rfl).1, ← taken]
   exact gives.accepted (taken ▸ by unfold IpEvolvedState.takenFor6; dsimp only; split <;> rfl) step shown reads
 
-#print axioms GivesUp6.accepted
-#print axioms GivesUp6.handed
-
 end StackGlue.Poll

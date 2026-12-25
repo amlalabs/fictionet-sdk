@@ -158,8 +158,4 @@ def RefusalsAnswered4 (c₀ : Config) (st : IpEvolvedState) (past : List Nat) (a
     (∀ x ∈ pre, HandsNoneBack c₀ x) ∧ (∀ x ∈ tail, HandsNoneBack c₀ x) ∧
     RefusalAnswer4 c₀ { st with q := q1 } past at_ p link owe
 
-#print axioms HandedUp4.of_arrival
-#print axioms acquired4_not_local
-#print axioms RefusedMessage4.answer
-
 end StackGlue.Poll

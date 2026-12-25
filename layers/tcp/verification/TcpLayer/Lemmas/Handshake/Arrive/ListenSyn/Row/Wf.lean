@@ -135,7 +135,7 @@ structure AcceptedSynRowFacts {mem : memory.Memory M Bf Rn Rw Ow}
   recvRing : RingWf (bufLaw laws) row'.recv_buffer
   sendRing : RingWf (bufLaw laws) row'.send_buffer
   receiveCapacity : config.receive_bytes.val ≤ ((bufLaw laws).view row'.recv_buffer.storage).length
-  sendCapacity : config.send_bytes.val ≤ ((bufLaw laws).view row'.send_buffer.storage).length
+  sendCapacity : ((bufLaw laws).view row'.send_buffer.storage).length = config.send_bytes.val
   earlyCapacity : config.early_runs.val ≤ ((runsLaw laws).view row'.early.rows).length
   sackedCapacity : config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length
   sackBoard : TcpLayerSackInv.SackBoardInv (runsLaw laws) row'

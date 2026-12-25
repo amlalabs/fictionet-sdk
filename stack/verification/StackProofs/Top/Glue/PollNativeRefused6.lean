@@ -91,6 +91,4 @@ theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem R MB) c₀ ho
           clock := .inl ⟨rfl, rfl, fun e inside => by rw [List.mem_singleton.mp inside]; rfl⟩ }⟩
   · exact handBack .Port is_ rfl (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
 
-#print axioms IpLayerTop.RoutedAt.refused6
-
 end StackGlue.Poll

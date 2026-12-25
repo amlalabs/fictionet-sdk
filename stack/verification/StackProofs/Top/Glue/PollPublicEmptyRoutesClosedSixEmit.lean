@@ -258,7 +258,6 @@ theorem ip_release_keeps_six_room {R MB : Usize}
           exact h2Same.room.trans (owed_only_keeps_six_room (IpLayerTop.v6_refused_owed (ipMem R MB) h2 now1 slot.cast unit which) hh1)
   · cases Library.ok_inj hh1; exact SameSixRoom.refl _
 
-
 end NonArrivalSixFitEmit
 
 #print axioms ip_apply6_keeps_six_fit
@@ -267,7 +266,5 @@ end NonArrivalSixFitEmit
 #print axioms ip_wrap_keeps_six_fit
 #print axioms ip_want_keeps_six_fit
 #print axioms ip_path_too_big_keeps_six_fit
-#print axioms ip_refused_keeps_six_room
-#print axioms ip_release_keeps_six_room
 
 end StackGlue.Poll

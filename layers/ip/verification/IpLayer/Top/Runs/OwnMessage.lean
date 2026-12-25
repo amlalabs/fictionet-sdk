@@ -333,6 +333,4 @@ theorem packet_of_long_owed {l : List IpNativeRoutedEv} {st : IpEvolvedState} {h
   obtain ⟨v, rfl⟩ := reads_record reads
   exact up v made
 
-#print axioms packet_of_long_owed
-
 end IpLayerTop

@@ -45,6 +45,4 @@ theorem reject6_unowed {wide cfg : HostConfig} {ch : Choices} {now : Nat} {past 
           decide
         · rwa [destination6_eq _ long, multicast6_natBytes _ (show v6Dst p < 2 ^ 128 from beNat_lt p 24 16)] at multicast
 
-#print axioms reject6_unowed
-
 end IpLayerTop

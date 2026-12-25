@@ -152,8 +152,4 @@ theorem controlRun_judged {start : IpEvolvedState → Prop} {l es : List IpNativ
     rw [← List.append_assoc]
     exact ⟨next.trans same, .next runs step explained routed arrived⟩
 
-#print axioms Accounted.withSix
-#print axioms controlRun_covered
-#print axioms controlRun_judged
-
 end StackGlue.Poll

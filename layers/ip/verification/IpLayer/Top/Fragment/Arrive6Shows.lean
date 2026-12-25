@@ -197,11 +197,4 @@ theorem natBytes_destination6 {p : List UInt8} (long : 40 ≤ p.length) :
     rw [addr6, BitVec.toNat_ofNat, beNat_natBytes, again, Nat.mod_eq_of_lt small]
   rw [IpLayerV6.destination6_eq p long, read]
 
-#print axioms natBytes_destination6
-#print axioms Fragment6.still
-#print axioms Fragment6.arrival
-#print axioms IpLayerAcceptance.Runs.Completed6.short
-#print axioms Fragment6.run
-#print axioms Fragment6.shows
-
 end IpLayerTop

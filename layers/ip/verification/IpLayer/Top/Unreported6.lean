@@ -63,8 +63,4 @@ theorem upper6_for_transport {p : List UInt8} {protocol position : Nat}
   exact ⟨protocol, position, accepted, other, esp, ah,
     by simp [hostConfigTaking, hostOf, RfcFormIpReading.ipHostOf, other, esp, ah]⟩
 
-#print axioms quiet_error6
-#print axioms not_stops6_of_upper
-#print axioms upper6_for_transport
-
 end IpLayerTop

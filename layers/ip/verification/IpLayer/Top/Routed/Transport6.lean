@@ -138,6 +138,4 @@ theorem arrive_transport6 {c₀ : Config} {h : Hosted}
       omega
   exact ⟨_, s1, st0, _, called, answered, .inr ⟨protocol, d, record, rfl, rfl, other, read, kept⟩⟩
 
-#print axioms arrive_transport6
-
 end IpLayerTop

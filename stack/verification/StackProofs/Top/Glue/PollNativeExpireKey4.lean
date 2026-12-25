@@ -159,7 +159,4 @@ theorem expire_key4_evolved
     key hcanon hv4 eff heff_ge heff_lt plain4
   exact ⟨s1, q0, pre, { all with inv := all.inv.toEvolved (.inl wide) }⟩
 
-#print axioms expire_key4_native
-#print axioms expire_key4_evolved
-
 end StackGlue.Poll

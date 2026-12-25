@@ -5,7 +5,9 @@ import FictionetLayerUdp.Groups.Queue_pop_front
 import UdpLayer.Effect.AnyGroup
 import UdpLayer.Effect.Source4Of
 import UdpLayer.Top.InUse
+import UdpLayer.Top.New
 import TcpLayer.Top.Calls.InUse
+import TcpLayer.Top.Calls.Sizes
 import StackProofs.Effect.Stack.SocketSetNew
 import TcpLayer.Top.Calls.NewNoConnections
 import StackProofs.Top.Glue.PollPublicUdpLifecycleSequence
@@ -452,6 +454,10 @@ theorem concrete_standard_arenas_and_socketSet_new_witness :
         obtain rfl := Library.ok_inj hTcpHost
         exact (TcpLayerTopStart.set_device_mtu_in_use borrowTcpMemory tcp₀ _).trans
           (TcpLayerTopStart.tcp_new_not_in_use borrowTcpMemory borrowTcpStorageLaws.rows hTcp₀)
+    have hTcpTold : fictionet_layer_tcp.Tcp.buffer_sizes borrowTcpMemory tcpHost =
+        ok { receive_bytes := concreteTcpCfg.receive_bytes, send_bytes := concreteTcpCfg.send_bytes } := by
+      obtain rfl := Library.ok_inj hTcpHost
+      exact (TcpTop.set_device_mtu_buffer_sizes tcp₀ _).trans (TcpTop.new_buffer_sizes hTcp₀)
     have hUdpFree : fictionet_layer_udp.Udp.in_use (borrowUdpMemory .Off) udpState = ok false :=
       UdpLayerTop.udp_new_not_in_use (borrowUdpMemory .Off) (borrowUdpStorageLaws .Off).rows hUdpState
     have hTcpRows0 : borrowTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
@@ -550,7 +556,8 @@ theorem concrete_standard_arenas_and_socketSet_new_witness :
         Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut, Std.bind_ok,
         uncurry_apply_pair, concreteUdpEntries_len, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hUdpMatch]
     exact ⟨_, StackEffect.socketSet_new_ok_iff.mpr ⟨t, u, t, u, _, _, _, _, rfl, rfl, matchT, matchU, rowsT, hR0,
-      rowsU, hR2, hTcpFree, hUdpFree, rfl⟩⟩
+      rowsU, hR2, hTcpFree, hUdpFree,
+      ⟨_, _, hTcpTold, UdpLayerSim.udp_new_tells_config hUdpState, rfl⟩, rfl⟩⟩
   obtain ⟨ss, hSs⟩ := hSockNew
   have hInv := (udpSocketTableInv_of_new (borrowUdpStorageLaws .Off).rows
     (borrowUdpEntriesLawful .Off) hUdpState hSs).1

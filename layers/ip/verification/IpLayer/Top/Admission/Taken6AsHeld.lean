@@ -114,7 +114,4 @@ theorem recv6_withTaken6 {c' : Config} {taken : TakenAddress} {p : List UInt8}
   rw [ite_eq_left rfl] at each ⊢
   rw [each, own6_withTaken6 (c := c')]; rfl
 
-#print axioms configOk_withTaken6
-#print axioms accepted6_withTaken6
-
 end IpLayerTop

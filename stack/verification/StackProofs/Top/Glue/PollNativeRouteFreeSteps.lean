@@ -102,7 +102,4 @@ theorem runs_free {es : List IpNativeRoutedEv} (events : ∀ e ∈ es, Arrived6 
     obtain ⟨e', same, step, routes⟩ := step_free (events _ (by simp)) routes step
     exact ⟨fs ++ [e'], alike.append same, run.snoc step, routes⟩
 
-#print axioms step_free
-#print axioms runs_free
-
 end StackGlue.Poll

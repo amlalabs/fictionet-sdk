@@ -6,6 +6,7 @@ import FictionetStack.Groups.sockets_tcp_calls_bad_remote
 import CoreProofs.Lemmas.Loop.Admissible
 import StackProofs.Effect.Stack.SocketSetNew
 import TcpLayer.Top.Calls.InUse
+import TcpLayer.Top.Calls.Sizes
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_connect
 import FictionetStack.Groups.sockets_SocketSet_add_tcp
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_listen
@@ -382,7 +383,7 @@ theorem socket_set_new_at_mtu {id : U32} {host : Tcp TM B G C O} {entries : TE} 
     sockets.SocketSet.new tcp udp id ({ host with device_mtu := mtu }, entries) (layer_, udpEntries) caps =
       ok (.Ok { ss with tcp := tableAtMtu ss.tcp mtu }) := by
   obtain ⟨one, _, two, _, _, _, _, _, made, udpMade, matched, udpMatched, tcpCount, tcpWidth, udpCount, udpWidth,
-    tcpFree, udpFree, rfl⟩ := StackEffect.socketSet_new_ok_iff.mp run
+    tcpFree, udpFree, ⟨_, _, tcpTold, udpTold, sizes⟩, rfl⟩ := StackEffect.socketSet_new_ok_iff.mp run
   have made' : sockets.tcp.TcpSockets.new tcp id { host with device_mtu := mtu } entries caps.tcp_receive caps.tcp_send =
       ok (tableAtMtu one mtu) := by
     unfold sockets.tcp.TcpSockets.new at made ⊢
@@ -403,7 +404,9 @@ theorem socket_set_new_at_mtu {id : U32} {host : Tcp TM B G C O} {entries : TE} 
       rw [looped, Std.bind_ok]
       cases (Library.ok_pair_inj matched).2; rfl
   exact StackEffect.socketSet_new_ok_iff.mpr ⟨_, _, _, _, _, _, _, _, made', udpMade, matched', udpMatched,
-    tcpCount, tcpWidth, udpCount, udpWidth, (TcpLayerTopStart.set_device_mtu_in_use _ two.host mtu).trans tcpFree, udpFree, rfl⟩
+    tcpCount, tcpWidth, udpCount, udpWidth,
+    (TcpLayerTopStart.set_device_mtu_in_use _ two.host mtu).trans tcpFree, udpFree,
+    ⟨_, _, (TcpTop.set_device_mtu_buffer_sizes two.host mtu).trans tcpTold, udpTold, sizes⟩, rfl⟩
 
 #print axioms tcp_listen_at_mtu
 #print axioms tcp_connect_at_mtu

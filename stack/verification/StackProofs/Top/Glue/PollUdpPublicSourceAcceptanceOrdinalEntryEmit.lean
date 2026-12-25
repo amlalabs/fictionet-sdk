@@ -19,7 +19,7 @@ theorem PublicUdpOrdinalEntry.source_head_cleared {entry : PublicUdpOrdinalEntry
     | none => cases tracked
     | some queue =>
       cases queue with
-      | ordinary | bootstrap => cases tracked
+      | ordinary => cases tracked
       | source source =>
         have eq : source = e := Option.some.inj tracked
         subst source

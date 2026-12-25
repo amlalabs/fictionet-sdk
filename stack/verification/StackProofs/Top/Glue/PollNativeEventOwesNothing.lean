@@ -26,6 +26,4 @@ theorem ipNativeRoutedStep_owes_nothing {c₀ : Config} {st st' : IpEvolvedState
   simp only [List.map_append, List.length_append, List.length_map, List.append_nil] at size
   exact List.eq_nil_of_length_eq_zero (by omega)
 
-#print axioms ipNativeRoutedStep_owes_nothing
-
 end StackGlue.Poll

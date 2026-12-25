@@ -250,18 +250,4 @@ theorem silent_record6_refused (st : IpEvolvedState) :
     | nil here => subst here; exact silent_error6_refused arrived
     | next => simp at none_
 
-#print axioms silent_refusal6_refused
-#print axioms silent_refusal6_full_ring
-#print axioms wrong_hop6_refused
-#print axioms wrong_header6_arrived
-#print axioms right_header6_refused
-#print axioms silent_error6_arrived
-#print axioms silent_error6_refused
-#print axioms silent_end6_refused
-#print axioms silent_end6_no_first
-#print axioms wrong_hop_clock_refused
-#print axioms clock_controlled
-#print axioms optioned_covered
-#print axioms silent_record6_refused
-
 end StackGlue.Poll

@@ -101,7 +101,7 @@ theorem link4_asked (reached : PublicReached p before m) (there : PublicReached 
   | _ => cases is
 
 /-- The broadcasts of the networks asked for are the ones the text names. -/
-private theorem broadcasts4_eq (addressing : iface.Addressing) :
+theorem broadcasts4_eq (addressing : iface.Addressing) :
     broadcasts4 addressing = (directedOf (requested4 addressing)).map fun b => FictionetSpec.Ip.natBytes 4 b.toNat := by
   simp only [broadcasts4, heldBy, Bool.false_eq_true, ↓reduceIte, List.filter_map, List.map_map, directedOf, requested4]
   refine List.map_congr_left fun cidr mem => ?_

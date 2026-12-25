@@ -60,4 +60,3 @@ theorem ipv6_events_only_from_1280 {p : PublicProfile} {state : p.State} {m : Pu
 end StackGlue.Poll
 
 #print axioms StackGlue.Poll.link_hands_ipv6_only_from_1280
-#print axioms StackGlue.Poll.ipv6_events_only_from_1280

@@ -10,6 +10,7 @@ state, CLOSED included. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
 open Machines.Storage
+open TcpLayerStepClock (effNow)
 open TcpLayerTopInv (RingWf)
 
 set_option autoImplicit false
@@ -48,7 +49,7 @@ theorem TcpReadNothing.zero {host : Tcp M B G C O} {at_ : Usize} {out : Slice U8
 
 variable (mem) in
 /-- The outcomes of `read_recv_at`: octets taken, or the rows left as they read. -/
-inductive TcpReadInPlace (host : Tcp M B G C O) (at_ : Usize) (out : Slice U8) :
+inductive TcpReadInPlace (host : Tcp M B G C O) (now : U64) (at_ : Usize) (out : Slice U8) :
     core.result.Result (Usize × Bool) fictionet_interface_streams.tcp.TcpError → Tcp M B G C O → Slice U8 → Prop
   | took (row row1 : conn.Conn B G) (back : Option (conn.Conn B G) → C) (first second written : Slice U8) (count : Usize)
       (place : layer.Rows.row_mut rowOps host.rows at_ = ok (some row, back)) (owned : row.orphaned = false)
@@ -59,22 +60,23 @@ inductive TcpReadInPlace (host : Tcp M B G C O) (at_ : Usize) (out : Slice U8) :
       (consumed : user.Conn.consume mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row count = ok row1) :
-      TcpReadInPlace host at_ out (.Ok (count, row1.owes)) { host with rows := back (some row1) } written
+      TcpReadInPlace host now at_ out (.Ok (count, row1.owes))
+        { host with clock := effNow host now, rows := back (some row1) } written
   | kept (rows : C) (answer) (same : RowsAgree rowOps rows host.rows)
       (nothing : TcpReadNothing mem host at_ out answer) :
-      TcpReadInPlace host at_ out answer { host with rows } out
+      TcpReadInPlace host now at_ out answer { host with rows } out
 
 theorem tcp_read_recv_at_outcome (law : RowsLawful rowOps)
     (buffers : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    {host next : Tcp M B G C O} {at_ : Usize} {out written : Slice U8} {answer}
+    {host next : Tcp M B G C O} {now : U64} {at_ : Usize} {out written : Slice U8} {answer}
     (wf : ∀ row, layer.Rows.row rowOps host.rows at_ = ok (some row) → RingWf buffers row.recv_buffer)
-    (run : stream.Tcp.read_recv_at mem host at_ out = ok (answer, next, written)) :
-    TcpReadInPlace mem host at_ out answer next written := by
+    (run : stream.Tcp.read_recv_at mem host now at_ out = ok (answer, next, written)) :
+    TcpReadInPlace mem host now at_ out answer next written := by
   obtain ⟨found, back, read, place⟩ := law.1 host.rows at_
   have same : RowsAgree rowOps (back found) host.rows := rowsLawful_row_mut_unchanged law place
   have left : ∀ {said} (_ : TcpReadNothing mem host at_ out said),
-      stream.Tcp.read_recv_at mem host at_ out = ok (said, { host with rows := back found }, out) →
-      TcpReadInPlace mem host at_ out answer next written := by
+      stream.Tcp.read_recv_at mem host now at_ out = ok (said, { host with rows := back found }, out) →
+      TcpReadInPlace mem host now at_ out answer next written := by
     intro said none_ ran
     obtain ⟨rfl, rest⟩ := Library.ok_pair_inj (ran.symm.trans run)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj rest

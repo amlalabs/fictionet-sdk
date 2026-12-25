@@ -349,8 +349,6 @@ theorem ipNativeUnifiedBoundaryWitness
 end UnifiedRelation
 
 #print axioms ipNativeUnifiedRel_start_of_iface_new
-#print axioms IpNativeUnifiedRel.controlled
-#print axioms IpNativeUnifiedRel.left_only
 #print axioms IpNativeUnifiedRel.v6_transport_from_below
 #print axioms ipNativeUnifiedBoundaryWitness
 

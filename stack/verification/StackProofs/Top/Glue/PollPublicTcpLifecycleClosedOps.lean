@@ -376,7 +376,7 @@ theorem public_tcp_send_slice_preserves_empty_six_fit (law : RowsLawful TcpRows)
       layer.Rows.row TcpRows ss.tcp.host.rows at_ = ok (some row) →
       TcpLayerTopInv.RingWf bufLw row.send_buffer ∧
       (∀ n, res = .Ok n → 0 < n.val →
-        row.orphaned = false ∧ ss.tcp.host.clock.val ≤ row.now.val))
+        row.orphaned = false ∧ (tcpCallClock ss.tcp).val ≤ row.now.val))
     (run : sockets.tcp_data.TcpSockets.send_slice tcp ss.tcp h data = ok (res, ts')) :
     ∃ final, SixFitLive bundle linkLaws socketPred initial deviceMtu allowTcp
       s ({ ss with tcp := ts' }) control final := by
@@ -402,7 +402,7 @@ theorem public_tcp_recv_slice_preserves_empty_six_fit (law : RowsLawful TcpRows)
     (hRowReady : ∀ at_ row,
       layer.Rows.row TcpRows ss.tcp.host.rows at_ = ok (some row) →
       TcpLayerTopInv.RingWf bufLw row.recv_buffer ∧
-      (∀ n, res = .Ok n → 0 < n.val → ss.tcp.host.clock.val ≤ row.now.val))
+      (∀ n, res = .Ok n → 0 < n.val → (tcpCallClock ss.tcp).val ≤ row.now.val))
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp ss.tcp h out = ok (res, ts', out')) :
     ∃ final, SixFitLive bundle linkLaws socketPred initial deviceMtu allowTcp
       s ({ ss with tcp := ts' }) control final := by

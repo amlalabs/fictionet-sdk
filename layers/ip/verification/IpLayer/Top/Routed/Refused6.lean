@@ -63,6 +63,4 @@ theorem refused_datagram6 (at_ : RoutedAt mem c₀ h s st) {now t : U64}
     answered.left, ⟨answered.same.1, answered.same.2.1, answered.same.2.2.1⟩,
     fun none_ => back.quiet none_ _ _ accepted other, wrote, back.core.limit4⟩
 
-#print axioms refused_datagram6
-
 end IpLayerTop
