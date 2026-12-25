@@ -122,7 +122,7 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
   obtain ⟨_, _, _, _, opened⟩ := on.opened
   have one := on.ran rel
   -- The row that took the answer.
-  obtain ⟨old, prior, named, onward⟩ := NameKept.of_holders (.of_arrive laws run) next slot same
+  obtain ⟨old, prior, named, onward⟩ := NameKept.of_holders (RunsKept.of_arrive laws run).holders next slot same
   rcases answered old prior named with spent | was
   · exact .inl (onward.spent spent)
   obtain ⟨tx, sent, syn, header, -⟩ := on.sent prior named was.past.1
