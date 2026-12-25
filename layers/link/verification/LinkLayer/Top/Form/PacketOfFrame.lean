@@ -38,7 +38,7 @@ theorem step_packets {c named : Config} {q q' : State} {e : Ev} (step : Step c q
     obtain ⟨_, _, was, -⟩ := step
     have notice := owed u (by rw [was]; simp)
     cases u with
-    | ip packet => exact (notice packet rfl).elim
+    | ip => exact notice.elim
     | _ => simp [rfc, Rfc.ofSteps, isIp]
   | _ => simp [rfc, Rfc.ofSteps, isIp]
 

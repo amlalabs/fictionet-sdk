@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceTcpFrame
 import StackProofs.Top.Glue.PollTcpHostRanAnswered
-import StackProofs.Top.Glue.PollPublicPollJoinReports
+import StackProofs.Top.Glue.PollPublicPollJoinReportsKept
 import StackProofs.Top.Glue.PollNetTraceTcpCalls
 import StackProofs.Top.Glue.PollNetTraceStepQuietPollCore
 import StackProofs.Top.Glue.PollPublicOnClock
@@ -106,10 +106,7 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
   the clock the stack has after it. -/
   | poll {before after : p.State} (call : PublicCall p before after) (polls : call.isPoll = true)
       (model next : PublicModel p) (seen : List (PublicObservation p))
-      (quiet : PublicPollQuiet before after seen model.udp.log.sends call.Tells)
-      (tcpReports : TcpReportsKept before.sockets.tcp after.sockets.tcp (PublicObservation.tcps seen))
-      (udpErrors : ∃ crossed, PublicUdpCrossing model.udp.log.sends (PublicObservation.udps seen) crossed ∧
-        UdpErrorsKept model.base.mtu.val before.sockets.udp after.sockets.udp crossed)
+      (kept : PublicPollKept before after seen model call.Tells)
       (timed : PublicOnClock after.ifaceState.stack model next after.ifaceState.stack.last_now) :
       PublicCall.Saw call model next seen
   /-- A call on the UDP table added the record its native reads name, and no other. -/
