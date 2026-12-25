@@ -62,6 +62,10 @@ theorem explained_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
       | none =>
         obtain ⟨r, member, quiet⟩ := reason
         exact ⟨r, member, quietEnd6_reasons quiet⟩
+    | reject6 _ _ _ _ owe | completeReasmReject6 _ _ _ _ _ owe =>
+      cases owe with
+      | some _ => trivial
+      | none => exact fun unknown => quietError6_reasons (reason.2 unknown)
     | _ => trivial
 
 /-- The end of a reassembly of either version, with the reason IP gives, has all three. -/

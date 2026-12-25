@@ -73,117 +73,13 @@ theorem IpNativeCapEvolvedRel.egressMtu {c₀ e4₀ g4 g6 six₀ ctor s l h}
     IpEgressMtu c₀.mtu s := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel; exact atSt.inv.egressMtu atSt.mtu_eq_base
 
-private def capTakesV6 (c : Config) (ev : IpEvolvedEv) : Prop :=
-  ∃ p g, ipEvolvedBelow c ev = [.input (.ipv6 p g)]
-
-private theorem cap_step_reasm_entry {c s s' ev} (step : IpEvolvedStep c s ev s') :
-    ∀ kr ∈ s'.q.reasm, kr ∈ s.q.reasm ∨ (∃ a b pr i, kr.1 = .v4 a b pr i) ∨ capTakesV6 c ev := by
-  cases ev with
-  | normal e => obtain ⟨⟨_, q, took, rfl⟩, -⟩ := step; have entries := hostStep_reasm_entry took; exact entries
-  | routed e now sg4 sg6 =>
-    obtain ⟨_, nonConfig, _, _, _, q, took, rfl⟩ := step
-    have native : Whole.HostStep (.fixed (hostConfigWithStatic (s.hostConfig c) sg4 sg6))
-        RfcFormIpReading.ipHostChoices s.q e q := (Whole.hostStep_iff nonConfig).2 took
-    have entries := hostStep_reasm_entry native; exact entries
-  | taken e now address sg4 sg6 =>
-    obtain ⟨_, nonConfig, _, _, _, _, q, took, rfl⟩ := step
-    cases e with
-    | reject6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := took; cases owe <;> exact fun _ h => Or.inl h
-    | handBack6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := took; cases owe <;> exact fun _ h => Or.inl h
-    | completeReasmReject6 _ _ _ _ _ _ =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := took
-      exact fun _ h => Or.inl (List.mem_filter.mp h).1
-    | _ =>
-      have native : Whole.HostStep (.fixed (hostConfigTaking
-          (hostConfigWithStatic (s.hostConfig c) sg4 sg6) address))
-          RfcFormIpReading.ipHostChoices s.q _ q :=
-        (Whole.hostStep_iff nonConfig).2 (takenStep_plain rfl took)
-      have entries := hostStep_reasm_entry native; exact entries
-  | setting _ => exact fun _ h => Or.inl ((IpSettingStep.kept step).reasm ▸ h)
-  | routedWrap4 _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, hre, _, _⟩ := ipEvolvedStep_routedWrap4_frame_fields step
-    exact fun _ h => Or.inl (hre ▸ h)
-  | routedWrap6 _ _ _ _ =>
-    obtain ⟨_, _, _, _, hre, _, _⟩ := ipEvolvedStep_routedWrap6_frame_fields step
-    exact fun _ h => Or.inl (hre ▸ h)
-  | commit _ => obtain ⟨_, rfl⟩ := step; exact fun _ h => Or.inl h
-  | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := step; exact fun _ h => Or.inl h
-  | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := step; exact fun _ h => Or.inl h
-  | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact fun _ h => Or.inl (List.mem_filter.mp h).1
-  | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, _, moved⟩ := step; rcases moved with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact fun _ h => Or.inl h
-
-private theorem cap_runs_v6_reasm_origin {c e4 g4 g6 six log s}
-    (run : IpNativeEvolvedRuns c e4 g4 g6 six log s) :
-    ∀ kr ∈ s.q.reasm, (∃ a b i, kr.1 = .v6 a b i) → ∃ e ∈ log, capTakesV6 c e := by
-  induction run with
-  | nil initial => intro kr held; rw [initial.2.2.2.2.1.fields.reasm_nil] at held; cases held
-  | @snoc before s s' e _ step ih =>
-    intro kr held key
-    rcases cap_step_reasm_entry step kr held with prior | ⟨a, b, pr, i, v4⟩ | took
-    · obtain ⟨origin, member, evidence⟩ := ih kr prior key
-      exact ⟨origin, List.mem_append_left _ member, evidence⟩
-    · obtain ⟨_, _, _, v6⟩ := key; rw [v4] at v6; cases v6
-    · exact ⟨e, List.mem_append_right _ (List.mem_singleton_self e), took⟩
-
-private theorem cap_step_v6_transport_origin {c s s' ev} (step : IpEvolvedStep c s ev s')
-    {pr : Nat} {d : Received} (source : d.source.length = 16)
-    (made : Whole.Up.upward (.transport pr d) ∈ ipEvolvedUp c ev) :
-    capTakesV6 c ev ∨ ∃ kr ∈ s.q.reasm, ∃ a b i, kr.1 = .v6 a b i := by
-  cases ev with
-  | normal e => obtain ⟨⟨_, q, took, rfl⟩, -⟩ := step; have origin := hostStep_v6_transport_origin took (pr' := pr) source; exact origin made
-  | routed e now sg4 sg6 =>
-    obtain ⟨_, nonConfig, _, _, _, q, took, rfl⟩ := step
-    have native : Whole.HostStep (.fixed (hostConfigWithStatic (s.hostConfig c) sg4 sg6))
-        RfcFormIpReading.ipHostChoices s.q e q := (Whole.hostStep_iff nonConfig).2 took
-    have origin := hostStep_v6_transport_origin native (pr' := pr) source; exact origin made
-  | taken e now address sg4 sg6 =>
-    obtain ⟨_, nonConfig, _, _, _, _, q, took, rfl⟩ := step
-    by_cases plain : sendsError6 e = false
-    · have native : Whole.HostStep (.fixed (hostConfigTaking
-          (hostConfigWithStatic (s.hostConfig c) sg4 sg6) address))
-          RfcFormIpReading.ipHostChoices s.q e q :=
-        (Whole.hostStep_iff nonConfig).2 (takenStep_plain plain took)
-      have origin := hostStep_v6_transport_origin native (pr' := pr) source; exact origin made
-    · cases e <;> first | exact absurd rfl plain | cases made
-  | routedWrap4 _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; cases made
-  | routedWrap6 _ _ _ _ =>
-    obtain ⟨_, _, _, _, rfl, _⟩ := step; cases made
-  | setting setting =>
-    cases setting with
-    | timeout ms ok => cases ok <;> simp [ipEvolvedUp, Whole.whole, Rfc.ofSteps] at made
-    | anyIp _ _ | group _ => cases made
-  | _ => cases made
-
-private theorem cap_runs_v6_transport_origin {c e4 g4 g6 six log s}
-    (run : IpNativeEvolvedRuns c e4 g4 g6 six log s) {pr : Nat} {d : Received} (source : d.source.length = 16)
-    (made : Whole.Up.upward (.transport pr d) ∈ log.flatMap (ipEvolvedUp c)) :
-    ∃ e ∈ log, capTakesV6 c e := by
-  induction run with
-  | nil _ => cases made
-  | @snoc before s s' e prior step ih =>
-    rw [List.flatMap_append, List.flatMap_singleton] at made
-    rcases List.mem_append.mp made with earlier | current
-    · obtain ⟨origin, member, took⟩ := ih earlier; exact ⟨origin, List.mem_append_left _ member, took⟩
-    · rcases cap_step_v6_transport_origin step source current with took | ⟨kr, held, key⟩
-      · exact ⟨e, List.mem_append_right _ (List.mem_singleton_self e), took⟩
-      · obtain ⟨origin, member, took⟩ := cap_runs_v6_reasm_origin prior kr held key
-        exact ⟨origin, List.mem_append_left _ member, took⟩
-
 theorem IpNativeCapEvolvedRel.v6_transport_from_below {c₀ e4₀ g4 g6 six₀ ctor s l h}
     (rel : IpNativeCapEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
     {pr : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     (handed : (Ev.up (.record (.Upward (.Transport pr dg))) : IpEv) ∈ h)
     {a b : U128} (v6 : dg.endpoints = .V6 a b) :
-    ∃ bytes mc, (Ev.below (ToIp.Packet (.Ipv6 bytes mc)) : IpEv) ∈ h := by
-  have kept := rel.kept
-  obtain ⟨pr', d, made, source⟩ := read_v6_transport kept.up handed v6
-  obtain ⟨_, run⟩ := kept.allowed
-  obtain ⟨e, member, p, g, took⟩ := cap_runs_v6_transport_origin run source made
-  have input : Whole.Below.input (.ipv6 p g) ∈ l.flatMap (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).below :=
-    List.mem_flatMap.mpr ⟨e, member, by change Whole.Below.input (.ipv6 p g) ∈ ipEvolvedBelow c₀ e; rw [took]; exact List.mem_singleton_self _⟩
-  rw [kept.below] at input; exact mem_tookBelow_ipv6 [] h input
+    ∃ bytes mc, (Ev.below (ToIp.Packet (.Ipv6 bytes mc)) : IpEv) ∈ h :=
+  ipNativeEvolved_kept_v6_transport_from_below rel.kept handed v6
 
 theorem IpNativeCapEvolvedRel.stack_copied_udpSourcesValid {c₀ e4₀ g4 g6 six₀ ctor} {before out : Stack R MB} {l h}
     (rel : IpNativeCapEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor before.ip l h)

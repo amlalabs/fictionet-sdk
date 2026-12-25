@@ -50,10 +50,11 @@ theorem native_v6_parameter {s : StackDriven.IpState R MB} {q : Whole.State}
     (∃ host' owe sg6 q', NativeParameter6 c e4 e6 r4 r6 g4 g6 wide s q now cast p problem err host' owe sg6 q') ∨
       (v6.parameter (ipMem R MB) s.host now cast p problem = ok s.host ∧
         s.host.icmp.len.val = s.host.icmp.count.val) := by
+  classical
   refine (v6_parameter_routed _ c e4 e6 r4 r6 g4 g6 s q now cast p problem err inv.routed clock long version addressed
     wrong code report group).imp_left ?_
   rintro ⟨host', owe, made⟩
-  have same : (cast != .Unicast) = (castOf cast != .unicast) := by cases cast <;> rfl
+  have same : (cast != .Unicast) = (castOf cast != .unicast) := by cases cast <;> simp [castOf, bne, BEq.beq]
   have step := made.step
   have quiet := made.quiet
   rw [same] at step quiet

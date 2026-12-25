@@ -39,7 +39,6 @@ theorem ipNativeEvolvedInv_wrap4_core
     (ready : IpEffect.Ready4 (ipMem R MB) s.host rq
       (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
     (now : U64) (out : Slice U8) (hout_val : out.length = 20 + rq.payload.val) :
-    let src32 := core.num.U32.from_be_bytes sa
     let dst32 := core.num.U32.from_be_bytes da
     let eff := if callNow now > s.host.now then callNow now else s.host.now
     let floorHeld := IpLayerPmtu.floorHeld4 entries s.host.path_mtu_entries.1.val

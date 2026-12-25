@@ -18,7 +18,8 @@ def routedTakesV6 (c : Config) (ev : IpNativeRoutedEv) : Prop :=
 private theorem routed_step_reasm_entry
     {c : Config}
     {s s' : IpEvolvedState} {ev : IpNativeRoutedEv} (step : IpNativeRoutedStep c s ev s') :
-    ∀ kr ∈ s'.q.reasm, kr ∈ s.q.reasm ∨ (∃ a b pr i, kr.1 = .v4 a b pr i) ∨ routedTakesV6 c ev := by
+    ∀ kr ∈ s'.q.reasm, kr ∈ s.q.reasm ∨ (∃ a b pr i, kr.1 = .v4 a b pr i) ∨ routedTakesV6 c ev ∨
+      ∃ from_ ∈ s.q.reasm, ∃ a b i, from_.1 = .v6 a b i := by
   cases ev with
   | evolved e => exact ipEvolvedStep_reasm_entry step.1
   | orderedExpire4 now k owe =>
@@ -46,11 +47,13 @@ theorem routed_runs_v6_reasm_origin
     cases held
   | @snoc before s s' e _ step ih =>
     intro kr held key
-    rcases routed_step_reasm_entry step kr held with prior | ⟨a, b, pr, i, v4⟩ | took
+    rcases routed_step_reasm_entry step kr held with prior | ⟨a, b, pr, i, v4⟩ | took | ⟨from_, there, six⟩
     · obtain ⟨origin, member, evidence⟩ := ih kr prior key
       exact ⟨origin, List.mem_append_left _ member, evidence⟩
     · obtain ⟨_, _, _, v6⟩ := key; rw [v4] at v6; cases v6
     · exact ⟨e, List.mem_append_right _ (List.mem_singleton_self e), took⟩
+    · obtain ⟨origin, member, evidence⟩ := ih from_ there six
+      exact ⟨origin, List.mem_append_left _ member, evidence⟩
 
 private theorem routed_step_v6_transport_origin
     {c : Config}
