@@ -612,7 +612,8 @@ theorem chain_transport_idle_reachAt_of
           obtain ⟨_, rfl⟩ := returned
           exact ⟨h, inv⟩
       | textWaits =>
-        obtain ⟨_, ran, rfl, rfl⟩ := by simpa [chainTransportIdleApiOf] using returned
+        obtain ⟨_, ran, done⟩ := Library.bind_ok_inv returned
+        obtain ⟨-, rfl⟩ := Library.ok_pair_inj done
         exact ⟨h, chain_pair_first_text_waits hW inv ran⟩
 
 end GenericReachAt
