@@ -54,7 +54,7 @@ theorem TcpPullSteps.hostRan {now : U64} {a b : fictionet_layer_tcp.Tcp TM B G C
 /-- A settlement takes no time: it is a host call at any. -/
 theorem TcpSettleSteps.hostRan (now : U64) {a b : fictionet_layer_tcp.Tcp TM B G C O} {settled : List Usize}
     (steps : TcpSettleSteps mem a settled b) :
-    TcpHostRan mem laws mtu opens now a (settleCalls settled) b := by
+    TcpHostRan mem laws mtu (fun _ => True) now a (settleCalls settled) b := by
   induction steps with
   | nil s => exact .nil s
   | cons read _ ih => exact .call trivial trivial (by simp [read]) ih
