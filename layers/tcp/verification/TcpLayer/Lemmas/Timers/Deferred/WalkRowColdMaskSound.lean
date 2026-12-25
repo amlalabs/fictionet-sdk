@@ -552,7 +552,9 @@ theorem idleDeadlines_mono_rto {B E : Type} (row : conn.Conn B E)
     dsimp only [conn.Conn.state, conn.Conn.keep_alive_ms, conn.Conn.send, conn.Conn.keep_alive_owed,
       conn.Conn.keep_alive_from, conn.Conn.last_heard, conn.Conn.probes_unanswered,
       conn.Conn.last_keep_alive, conn.Conn.rtt]
-    split_ifs <;> omega
+    split_ifs
+    exacts [le_rfl, max_le_max le_rfl probeWait, le_rfl,
+      max_le_max (max_le_max le_rfl probeWait) wait2, max_le_max le_rfl wait2]
   · unfold utDeadline
     dsimp only
     have hho_eq : TcpEffect.halfOpenPassive
@@ -565,10 +567,16 @@ theorem idleDeadlines_mono_rto {B E : Type} (row : conn.Conn B E)
       TcpEffect.resendUntil_mono (a := row)
         (b := { row with incarnation.rtt := rtt, incarnation.timers.retransmit := retransmit }) later rfl
     rw [hho_eq, hleft_eq]
-    cases row.incarnation.state <;> dsimp only <;>
-      split_ifs <;> rcases hwait with hwait | hwait <;>
-      (try (have hmv := congrArg UScalar.val hwait; omega)) <;> (try omega) <;>
-      exact max_le_max (le_refl _) (until_ hwait)
+    have finalWait : min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val ≤
+        min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min rtt.rto.val seq.FAR.val)) seq.FAR.val :=
+      min_le_min (Nat.add_le_add_left (Nat.succ_le_succ rto) _) (le_refl _)
+    have sent (h : row.incarnation.send.una.val < row.incarnation.send.max.val) :=
+      until_ (hwait.resolve_left fun same => h.ne (congrArg UScalar.val same).symm)
+    cases row.incarnation.state <;> dsimp only <;> split_ifs <;>
+      first
+      | exact le_rfl
+      | exact max_le_max le_rfl finalWait
+      | exact max_le_max le_rfl (sent ‹_›)
 
 end TcpLayerTopTimersBurstRows
 
