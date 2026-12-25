@@ -221,7 +221,7 @@ private theorem until_run_keeps_iface_invariants {isIp udpEmpty tcpIdle : Bool}
     obtain ⟨h2, hn2, hl2⟩ := ih h1
     exact ⟨h2, hn2.trans hn1, hl2.trans hl1⟩
 
-private theorem until_blocked_keeps_iface_invariants {isIp udpEmpty tcpIdle : Bool}
+theorem until_blocked_keeps_iface_invariants {isIp udpEmpty tcpIdle : Bool}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {start out : State} {before changed resume : Bool}

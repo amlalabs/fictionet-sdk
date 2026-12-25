@@ -339,11 +339,7 @@ def PollStepReceiptsOf.of_configured_prefix
     (egress : ∀ {start : State} {timestamp : time.Instant} {input : Input} {udpEmpty tcpIdle : Bool},
       pollBeforeEgress driver tcp udp start timestamp = ok input →
       EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle
-        (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpLiveEgressPoint tcp udp))
-    (pull : ∀ {start : State} {timestamp : time.Instant} {input : Input},
-      pollBeforeEgress driver tcp udp start timestamp = ok input →
-      PullEnters tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial input.state.ifaceState.cx
-        (UdpLiveEgressPoint tcp udp) (UdpLiveEgressPoint tcp udp)) :
+        (openPollAddressedConfigApi tcp udp deviceMtu) initial (UdpLiveEgressPoint tcp udp)) :
     PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
       (fun _ ss _ _ => PrefixUdp.socketReady udp ss) where
   egressLive := fun _ _ _ point => PrefixUdp.socketReady udp point.concrete.sockets
@@ -353,9 +349,26 @@ def PollStepReceiptsOf.of_configured_prefix
         ⟨state.lastNowLeMax, state.clockMicros, state.linkDue⟩ state.quiet run
     exact ⟨control, joined, reached, entry.live.1, entry.ifaceInv, entry.live.2, entry.pathNoticesEmpty⟩
   egressHistory := by
-    intro _ _ _ input _ controlEntry _ joinedEntry _ _ prepared reached related ready run
-    exact egress_loop_history (startPt := ⟨input.state, controlEntry, joinedEntry⟩)
-      (fun _ _ => egress prepared) (pull prepared) reached ⟨related, ready⟩ run
+    intro _ _ _ input _ controlEntry _ joinedEntry _ state prepared reached related ready run
+    obtain ⟨_, _, _, _, _, _, entry⟩ :=
+      poll_prefix_of_addressed_config tcpRows udpRows entries state.prior state.related state.startLive
+        ⟨state.lastNowLeMax, state.clockMicros, state.linkDue⟩ state.quiet prepared
+    let inv : Point → Prop := fun point =>
+      UdpLiveEgressPoint tcp udp point ∧ PollIfaceInvariants point.concrete.ifaceState
+    obtain ⟨final, ops, same, reached, sent, live, _⟩ :=
+      egress_loop_history_of_phases (start := ⟨input.state, controlEntry, joinedEntry⟩) (inv := inv) (entry := inv)
+        (fun ⟨⟨rows, ready⟩, face⟩ _ reached pulled => by
+          obtain ⟨joined, reached, rows, ready, now, -, -, clock, -, -, due, -⟩ :=
+            pull_phase_reaches_in_addressed_config_by_rows tcpRows udpRows reached rows ready face.linkDue pulled
+          exact ⟨⟨_, _, joined⟩, rfl, reached, ⟨rows, ready⟩,
+            by dsimp only; rw [clock]; exact face.lastNowLeMax, by dsimp only; rw [now, clock]; exact face.clockMicros,
+            due⟩)
+        (fun ⟨live, face⟩ reached ran => by
+          obtain ⟨final, ops, same, reached, sent, live⟩ :=
+            until_blocked_history (egress prepared) reached (.nil _) live ran
+          exact ⟨final, ops, same, reached, sent, live, same ▸ (until_blocked_keeps_iface_invariants ran face).1⟩)
+        reached ⟨⟨related, ready⟩, entry.ifaceInv⟩ run
+    exact ⟨final, ops, same, reached, sent, live⟩
   egressTooBigQuiet run quiet _ := egress_loop_keeps_empty_notices run quiet
   liveAfterClosing _ _ ready _ _ _ sweep _ _ := by
     unfold PrefixUdp.socketReady at ready ⊢

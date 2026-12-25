@@ -124,7 +124,7 @@ theorem egress_loop_timed {isIp udpEmpty : Bool}
           s'.ifaceState.cx = s.ifaceState.cx ∧ s'.ifaceState.changed = s.ifaceState.changed
       | .stop s' _ _ => StackTimed s.ifaceState.stack s'.ifaceState.stack ∧
           s'.ifaceState.cx = s.ifaceState.cx ∧ s'.ifaceState.changed = s.ifaceState.changed := by
-    intro tcpIdle s b adv hr
+    intro _ _ s b adv hr
     unfold egressRound egressRoundBody at hr
     pop hr; pop hr; pop2 hr
     split at hr
@@ -157,7 +157,7 @@ theorem egress_loop_timed {isIp udpEmpty : Bool}
       UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s0 b0 out0 ch0 res0 →
       StackTimed s0.ifaceState.stack out0.ifaceState.stack ∧
         out0.ifaceState.cx = s0.ifaceState.cx ∧ out0.ifaceState.changed = s0.ifaceState.changed := by
-    intro tcpIdle s0 out0 b0 ch0 res0 hu
+    intro _ _ s0 out0 b0 ch0 res0 hu
     induction hu with
     | stop h => exact hRound h
     | next h _ ih =>
@@ -167,7 +167,7 @@ theorem egress_loop_timed {isIp udpEmpty : Bool}
       UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s0 b0 out0 ch0 res0 →
       StackTimed s0.ifaceState.stack out0.ifaceState.stack ∧
         out0.ifaceState.cx = s0.ifaceState.cx ∧ out0.ifaceState.changed = s0.ifaceState.changed := by
-    intro tcpIdle s0 out0 b0 ch0 res0 hp
+    intro _ _ s0 out0 b0 ch0 res0 hp
     cases hp with
     | full lower => exact ⟨lower_drain_timed lower, rfl, rfl⟩
     | ready lower turns =>

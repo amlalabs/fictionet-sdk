@@ -153,6 +153,6 @@ theorem StandsWith.octets_polled (stands : StandsWith codeOffsets s n before m g
       (here.dial_on stands.reached on)
       (answered_on stands.reached here.reached follows
         ((heard_le_frames stands.reached here.reached follows _).trans few)
-        (.of_holders here.rows) on answered) run rest
+        (.of_holders here.rows.holders) on answered) run rest
 
 end StackAccept
