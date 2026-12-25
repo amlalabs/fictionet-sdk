@@ -331,11 +331,14 @@ private theorem LoopPoint.medium (cur : LoopPoint p.recording start m₀ read s 
 
 /-- The socket table's own clock and deadline are not in the model. -/
 private theorem LoopPoint.facade (cur : LoopPoint p.recording start m₀ read s m) {next : p.TcpTable}
-    (same : next.host = s.sockets.tcp.host) :
+    (same : next.host = s.sockets.tcp.host) (entries : next.entries = s.sockets.tcp.entries) :
     LoopPoint p.recording start m₀ read { s with sockets := { s.sockets with tcp := next } } m := by
   obtain ⟨_, _, seen⟩ := cur.seen
   exact ⟨cur.synced.withTcp (congrArg (·.device_mtu) same),
-    ⟨_, _, { seen with there := seen.there.tcpFacade same, quiet := { seen.quiet with } }⟩,
+    ⟨_, _, { seen with there := seen.there.tcpFacade same, quiet := { seen.quiet with
+      tcpReports := by
+        rw [← List.append_nil (PublicObservation.tcps _)]
+        exact seen.quiet.tcpReports.trans (.of_entries entries) } }⟩,
     cur.rows.trans (.of_rows (congrArg (·.rows) same))⟩
 
 /-- **The asks of an egress loop**, from a point of the call. -/
@@ -357,7 +360,7 @@ theorem LoopPoint.loop {out : p.recording.State} {now : time.Instant} {isIp udpE
       here := fun ⟨m, cur, _, asks⟩ => ⟨m, cur, asks⟩
       tcpStep := fun at_ step => tcp_step_asked at_ (medium at_.choose_spec.1) step
       udpStep := fun at_ step => udp_step_asked at_ (medium at_.choose_spec.1) step
-      facade := fun ⟨m, cur, ready, asks⟩ same => ⟨m, cur.facade same, ready, asks⟩
+      facade := fun ⟨m, cur, ready, asks⟩ same entries => ⟨m, cur.facade same entries, ready, asks⟩
       pull := fun ⟨m, cur, asks⟩ pulled =>
         have ⟨next, cur', _⟩ := cur.ran ((public_poll_step_laws p.recording).udpPull pulled m cur.reached cur.synced)
           (fun _ none_ _ here => by rw [none_.1] at here; cases here) (fun _ _ more => more.1) (.refl _)
