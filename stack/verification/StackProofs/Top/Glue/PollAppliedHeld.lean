@@ -157,7 +157,7 @@ theorem AppliedHeld.set_ip_addrs (held : AppliedHeld before a) (ready : TablesRe
 theorem AppliedHeld.set_routes (held : AppliedHeld before a) {routes : Slice given.GivenRoute} {answer : Bool}
     (ran : iface.InterfaceOf.set_routes before routes = ok (answer, after)) : AppliedHeld after a := by
   have context := held.context.set_routes ran
-  rcases StackEffect.iface_set_routes_made ran with rfl | ⟨_, _, _, _, _, _, split, -, rfl⟩
+  rcases StackEffect.iface_set_routes_made ran with ⟨-, rfl⟩ | ⟨-, _, _, _, _, _, _, split, -, rfl⟩
   · exact held
   cases Library.ok_inj (held.context.asGiven.symm.trans split)
   exact { held with context, addresses := by rw [held.addresses], routing := fun no => nomatch no }

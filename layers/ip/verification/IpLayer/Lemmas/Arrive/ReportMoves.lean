@@ -38,7 +38,9 @@ theorem ip_unreachable_moves {hop : fictionet_core.addresses.Address} {resolutio
   refine .of_host ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inl ⟨rfl, rfl⟩, rfl, ?_⟩ rfl
   rw [IpLayerDropTo.redirOf_past]
   unfold IpLayerDropTo.redirectPast
-  cases redirOf ip.host <;> simp [Option.filter]
+  cases redirOf ip.host with
+  | none => exact .inl rfl
+  | some r => rw [Option.filter_some]; split <;> simp
 
 /-- Progress of the link leaves the host as the moves before it did. -/
 theorem IpMoves.progressed {before : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {learns : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Prop}

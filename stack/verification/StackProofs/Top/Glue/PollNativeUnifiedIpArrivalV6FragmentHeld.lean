@@ -91,7 +91,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     obtain ⟨⟨_, _, _, _, _, _, final⟩, _⟩ := rel
     refine ipNativeRouted_onTime_of_runs before (fun k' r' inside open_ => ?_) final.runsInit
       final.inv.toRoutedInv.heldNone
-      (fun f owed => by rw [← final.mtu_eq_base]; exact final.inv.toRoutedInv.owedWire f owed) at_
+      (final.inv.toRoutedInv.owedFits final.mtu_eq_base) at_
     by_cases same : k' = k
     · exact absurd (finishes _ inside same) open_
     · exact inv.sound k' r' (List.mem_filter.mpr ⟨inside, decide_eq_true same⟩)
@@ -121,7 +121,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
   · have whole := ipNativeRouted_onTime_of_runs atSt.runsInit
       (fun k entry member _ => atSt.inv.toRoutedInv.sound k entry member)
       (runs_append_list atSt.runsInit (steps_of_judged doneRun)) inv.heldNone
-      (fun f owed => by rw [← atSt.mtu_eq_base]; exact inv.owedWire f owed) (at_append timed doneAt)
+      (inv.owedFits atSt.mtu_eq_base) (at_append timed doneAt)
     intro recoverable
     obtain ⟨ext, own, from_, ends⟩ := whole recoverable
     refine ⟨done :: ext, fun e inside => ?_, fun e inside stamp when => ?_, by

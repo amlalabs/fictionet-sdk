@@ -235,8 +235,7 @@ theorem routed_v4_held_read
   refine ⟨up, {
     held := v4_held_routed_held held
     reads := reads
-    completes := ⟨_, qRel, routedC, belowC, aboveC, timeC, ordinaryC, rfl, fun f member => by
-      rw [← base.mtu]; exact invRel.owedWire f member, answerRule4_quiet kind silent⟩
+    completes := ⟨_, qRel, routedC, belowC, aboveC, timeC, ordinaryC, rfl, invRel.owedFits base.mtu, answerRule4_quiet kind silent⟩
     sound := fun k r member open_ => by
       by_cases same : k = held.k
       · subst same

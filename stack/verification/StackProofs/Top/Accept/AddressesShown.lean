@@ -90,7 +90,7 @@ theorem _root_.StackGlue.Poll.PublicCall.addresses_after {before after : p.State
           exact sixes_asked cidrs.val
   | setRoutes routes answer next ran =>
     change ∀ v6, heldBy next.cx.addressing v6 = heldBy before.ifaceState.cx.addressing v6
-    rcases StackEffect.iface_set_routes_made ran with rfl | ⟨_, _, _, _, _, routing, split, -, rfl⟩
+    rcases StackEffect.iface_set_routes_made ran with ⟨-, rfl⟩ | ⟨-, _, _, _, _, _, routing, split, -, rfl⟩
     · exact fun _ => rfl
     · cases Library.ok_inj (held.asGiven.symm.trans split)
       exact fun _ => rfl

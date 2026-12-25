@@ -50,7 +50,7 @@ for the next poll to apply. -/
 theorem iface_set_routes_made {s next : iface.InterfaceOf R MB}
     {routes : Slice fictionet_layer_ip.given.GivenRoute} {answer : Bool}
     (ran : iface.InterfaceOf.set_routes s routes = ok (answer, next)) :
-    next = s ∨ ∃ list v4 n4 v6 n6 routing,
+    (answer = false ∧ next = s) ∨ answer = true ∧ ∃ list v4 n4 v6 n6 routing,
       fictionet_layer_ip.given.GivenAddrs.split s.cx.given_addrs = ok (v4, n4, v6, n6) ∧
       fictionet_layer_ip.given.GivenRoutes.routing list s.cx.given_addrs = ok routing ∧
       next = { s with
@@ -59,14 +59,14 @@ theorem iface_set_routes_made {s next : iface.InterfaceOf R MB}
   obtain ⟨given, -, ran⟩ := Library.bind_ok_inv ran
   cases given with
   | none =>
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj ran
-    exact .inl rfl
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+    exact .inl ⟨rfl, rfl⟩
   | some list =>
     obtain ⟨⟨v4, n4, v6, n6⟩, split, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨routing, routed, ran⟩ := Library.bind_ok_inv ran
     rw [Std.bind_ok] at ran
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj ran
-    exact .inr ⟨list, v4, n4, v6, n6, routing, split, routed, rfl⟩
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+    exact .inr ⟨rfl, list, v4, n4, v6, n6, routing, split, routed, rfl⟩
 
 /-- `draw_port` moves the ports alone. -/
 theorem draw_port_moves_ports {cx next : iface.context.Context} {port : U16}

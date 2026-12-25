@@ -537,7 +537,8 @@ theorem native_v4_handle_redirect
                 redirStage1 mem s.host qsrc qdst qtos = ok i21 ∧
                 i21.count = s.host.icmp.count ∧ i21.size = s.host.icmp.size ∧
                 Owes mem i21 owed1 ∧
-                (∀ f ∈ owed1, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0) ∧
+                (∀ f ∈ owed1, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
+                  (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)) ∧
                 (owed1 = match backOpt with | none => q.owed | some back => q.owed.map (rerouteFrame kold (natBytes 4 back.val))) ∧
                 (∀ back, backOpt = some back → repCond = true ∧
                   (r4 = [] → hop4For c e4 none s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos = some back)) := by
@@ -568,7 +569,8 @@ theorem native_v4_handle_redirect
                     (s.host.redirect4_tos != qtos))) = true from hrep, ↓reduceIte]; rw [hnh_1, ho1, bind_ok]; exact hr1.run
                 · intro f' hf'; obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'
                   exact ⟨by rw [rerouteFrame_bytes]; exact (hinv.owedWire f hf).1,
-                    by rw [rerouteFrame_tos]; exact (hinv.owedWire f hf).2⟩
+                    by rw [rerouteFrame_tos]; exact (hinv.owedWire f hf).2.1,
+                    by rw [rerouteFrame_bytes]; exact (hinv.owedWire f hf).2.2⟩
                 · intro b hb; injection hb with hb; subst hb
                   refine ⟨hrep, fun hr4 => ?_⟩
                   subst hr4
@@ -589,7 +591,8 @@ theorem native_v4_handle_redirect
           let st' : HostPaths := { q.paths with routes := [⟨kq, natBytes 4 gw.val⟩] }
           let owed' : List StackBoundary.Frame := owed1.map (rerouteFrame kq (natBytes 4 gw.val))
           have hp' : RoutedPaths c (redirOf h') st' := hinv.paths.configured rfl
-          have hwire' : ∀ f ∈ owed', f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := by
+          have hwire' : ∀ f ∈ owed', f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
+            (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes) := by
             intro f' hf'; obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'
             exact ⟨by rw [rerouteFrame_bytes]; exact (hwire21 f hf).1,
               by rw [rerouteFrame_tos]; exact (hwire21 f hf).2⟩

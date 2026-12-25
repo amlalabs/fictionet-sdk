@@ -60,7 +60,7 @@ theorem echo_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
       (by rw [payload]; exact checksumVerifies_of_sum16_mod sum (sum16_ne_zero_of_head_ne_zero (by rw [octet_drop]; simp [kind])))
       (by rw [payload, byteAt_ipWire, octet_drop]; exact kind)
   obtain ⟨-, rfl, rfl, rfl⟩ := start.resolve_left fun full => absurd full.1 (Nat.not_le.mpr room)
-  obtain ⟨later, atTime, same, redirect, inv1, answered⟩ := result.resolve_left fun full => absurd full.1 (Nat.not_le.mpr room)
+  obtain ⟨later, atTime, same, redirect, inv1, answered⟩ := result.resolve_left fun full => absurd full.2.1 (Nat.not_le.mpr room)
   have still : takenFor4 later (wire p.val) = {} := (hostTaking4_plain inv1 plain).1
   have arrived := routed_v4_call entered (routed_v4_whole_call taken info accepted.2.1 classRun (by simp) delivered)
   obtain ⟨-, lost⟩ | ⟨action, owe, step, inv', hops⟩ := answered

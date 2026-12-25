@@ -96,7 +96,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment
       clock aged obs.below obs.above obs.up obs.down obs.quiet4 (.inr ran) obs.taken
     exact ⟨result, table, quiet.append (fun e he => ipEvQuiet_of_preservesSix (obs.six e he)), atTime,
       ipNativeRouted_onTime_of_runs atSt.runsInit (fun k entry member _ => atSt.inv.toRoutedInv.sound k entry member)
-        result.runsInit live.heldNone (fun f member => by rw [← atSt.mtu_eq_base]; exact live.owedWire f member) atTime⟩
+        result.runsInit live.heldNone (live.owedFits atSt.mtu_eq_base) atTime⟩
   rcases sync with ⟨aged, clock⟩ | nowT
   · exact ⟨[], q', by rw [List.append_nil]; exact close run shows left table routes clock aged timed⟩
   · obtain ⟨age, q, step, between, here, same⟩ := left.ages

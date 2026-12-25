@@ -1,6 +1,6 @@
+import IpLayer.Top.Given.Routing
 import StackProofs.Top.Accept.CountsFrom
 import StackProofs.Top.Accept.GivenHeld
-import StackProofs.Top.Accept.GivenInForce
 import StackProofs.Top.Accept.MessagesAt
 import StackProofs.Top.Accept.MessagesBrought
 
@@ -25,8 +25,6 @@ structure Rested (g : Program) (most : Nat) (state : p.State) (m : PublicModel p
   bare : m.base.medium = .Ip
   ring : ∀ q, m.base.ipStart q → q.ring = 4
   applied : state.ifaceState.changed = false
-  inForce : GivenInForce state.ifaceState
-  addresses : AddressesHeld state.ifaceState.cx
   given : GivenHeld state.ifaceState.cx g
   frames : FramesTell (g.got.map (·.2)) state.ifaceState.stack.ip
   whole : ∀ f ∈ g.got, word f.2 6 % 16384 = 0
@@ -44,7 +42,11 @@ private theorem Rested.answering (rest : Rested g most start m) {timestamp eff :
   obtain ⟨-, -, ip⟩ := advance_time_fields advance
   have link : timed.stack.link = start.ifaceState.stack.link := by cases maintenanceClock_iff.mp ⟨eff, advance⟩ <;> rfl
   obtain ⟨errors, brought, -⟩ := rest.frames (List.forall_mem_map.mpr rest.whole)
-  have holds := rest.inForce.holds rest.applied
+  have before := rest.reached.lower
+  have addresses := before.held.addrs4
+  have gateway := before.held.gateway4
+  have rows := (InstalledContextRoutes.requested before.installed (congrArg Prod.snd before.table_limits)).1
+  rw [← before.held.addressing_of_clear rest.applied] at addresses gateway rows
   have clock := StackAcceptJoin.last_now_eq_msOf lower.maxTime lower.timeRead
   rw [(advance_time_keeps_ready advance rest.reached.lower.ready).2.2] at clock
   have low : timed.stack.last_now.val ≤ 9223372036854775 := by
@@ -53,16 +55,16 @@ private theorem Rested.answering (rest : Rested g most start m) {timestamp eff :
   have big : 9223372036854775 < U64.max - 1 := by simp [U64.max, U64.numBits]
   have table : start.ifaceState.cx.addressing.routing =
       g.routes.foldl (IpGiven.routeStep start.ifaceState.cx.given_addrs.list) given.Routing.NONE := by
-    rw [← rest.given.routes]; exact rest.addresses.routing
-  refine ⟨link ▸ rest.silent, by rw [link]; exact rest.limit, ?_, by rw [ip]; exact congrArg netsOf holds.addresses,
+    rw [← rest.given.routes]; exact Library.ok_inj (before.held.context.routed.symm.trans (IpGiven.given_routes_routing_spec _ _))
+  refine ⟨link ▸ rest.silent, by rw [link]; exact rest.limit, ?_, by rw [ip]; exact congrArg netsOf addresses,
     by rw [ip]; exact rest.owes, by rw [ip]; exact errors, rest.ports⟩
   rw [ip]
   exact
     { few := by rw [← rest.given.routes]; exact (List.length_take_le' ..).trans_eq (Array.length_eq _)
-      sizes := fun e member => Nat.not_lt.mp fun long => rest.addresses.valid e (holds.addresses ▸ member) (.inl long)
+      sizes := fun e member => Nat.not_lt.mp fun long => before.held.context.valid e (addresses ▸ member) (.inl long)
       soon := by omega
       now := by unfold msOf at clock; omega
-      rows := ⟨start.ifaceState.cx.given_addrs.list, by rw [← table]; exact holds.routes, by rw [← table]; exact holds.gateway⟩
+      rows := ⟨start.ifaceState.cx.given_addrs.list, by rw [← table]; exact rows, by rw [← table]; exact gateway⟩
       redirect := fun r is => by
         obtain ⟨_, member, to_⟩ := brought.redirect r is
         obtain ⟨f, inside, rfl⟩ := List.mem_map.mp member

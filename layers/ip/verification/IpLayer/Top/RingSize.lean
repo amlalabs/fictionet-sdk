@@ -29,7 +29,7 @@ private theorem evolvedStep_ring {e : IpEvolvedEv} (hs : IpEvolvedStep c₀ st e
   | normal _ => obtain ⟨⟨_, _, step, rfl⟩, -⟩ := hs; exact (hostStep_counts step).2
   | routed _ _ _ _ => obtain ⟨_, _, _, _, _, _, step, rfl⟩ := hs; exact (step_counts step).2
   | taken _ _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, step, rfl⟩ := hs; exact takenStep_ring step
-  | routedWrap4 _ _ _ _ _ _ =>
+  | routedWrap4 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hc⟩ := hs
     rcases hc with ⟨_, ⟨_, step, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨_, step, rfl⟩, _, _, rfl⟩ <;>
       exact (step_counts step).2
