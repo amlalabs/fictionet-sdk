@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
 import all FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import FictionetLayerTcpCounted.seq_HALF
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -54,10 +54,14 @@ def arrive.Conn.ack_of_syn
         else _root_.Counted.C.pure conn.State.FinWait1
       _root_.Counted.C.pure (s3, { self.incarnation.send with fin := f }, true)
     else _root_.Counted.C.pure (s, self.incarnation.send, self.changed)
-  let i ← if offered > s2.max_window
-            then _root_.Counted.C.pure offered
-            else _root_.Counted.C.pure s2.max_window
-  let i1 ← seq.lift_seq self.incarnation.recv.next seg_seq
+  let edge ← _root_.Counted.lift (lift (core.num.U64.saturating_add ack offered))
+  let i ← if edge > s2.edge
+            then _root_.Counted.C.pure edge
+            else _root_.Counted.C.pure s2.edge
+  let i1 ← if offered > s2.max_window
+             then _root_.Counted.C.pure offered
+             else _root_.Counted.C.pure s2.max_window
+  let i2 ← seq.lift_seq self.incarnation.recv.next seg_seq
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
@@ -73,7 +77,12 @@ def arrive.Conn.ack_of_syn
                 {
                   s2
                     with
-                    window := offered, wl1 := i1, wl2 := ack, max_window := i
+                    window := offered,
+                    wl1 := i2,
+                    wl2 := ack,
+                    max_window := i1,
+                    taken := offered,
+                    edge := i
                 }
           },
         changed := b1

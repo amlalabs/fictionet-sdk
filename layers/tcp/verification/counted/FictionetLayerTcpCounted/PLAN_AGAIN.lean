@@ -10,6 +10,7 @@ public import FictionetLayerTcpCounted.output_Conn_hold
 public import FictionetLayerTcpCounted.output_Conn_plan
 public import FictionetLayerTcpCounted.output_Conn_plan_ack
 public import FictionetLayerTcpCounted.output_Conn_restart_after_idle
+public import FictionetLayerTcpCounted.output_Conn_resume_wait
 public import FictionetLayerTcpCounted.seat_syn_iss
 public import FictionetLayerTcpCounted.seq_reached
 public import FictionetLayerTcpCounted.seq_sub0
@@ -50,37 +51,41 @@ def plan_row
         coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
         { row with now := i } key now
     else _root_.Counted.C.pure { row with now := i }
+  let row2 ←
+    output.Conn.resume_wait coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row1
   let p ←
     output.Conn.plan coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row1
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row2
   match p with
   | output.Planned.Segment plan =>
     if plan.text > 0#u64
     then
-      let i1 ← seq.sub0 now row1.incarnation.last_send
+      let i1 ← seq.sub0 now row2.incarnation.last_send
       let i2 ←
         conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst row1
+          coreconvertAsMutESliceRunInst row2
       if i1 > i2
       then
-        let (b1, row2) ←
+        let (b1, row3) ←
           output.Conn.restart_after_idle coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst row1 now
+            coreconvertAsMutESliceRunInst row2 now
         if b1
-        then _root_.Counted.C.pure (PLAN_AGAIN, row2, built)
+        then _root_.Counted.C.pure (PLAN_AGAIN, row3, built)
         else
-          if plan.seq < row2.incarnation.send.max
+          if plan.seq < row3.incarnation.send.max
           then
             let i3 ← _root_.Counted.lift (lift (arrive.SYN ||| arrive.FIN))
             let i4 ← _root_.Counted.lift (lift (plan.flags &&& i3))
             if (plan.text > 0#u64) || (i4 != 0#u8)
             then
-              let (b2, row3) ←
+              let b2 ←
                 arrive.Conn.retransmission_allowed coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst row2 plan.flags now
+                  coreconvertAsMutESliceRunInst row3 plan.flags now
               if b2
               then
                 let o ←
@@ -146,29 +151,29 @@ def plan_row
               let o ←
                 output.Conn.build coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst row2 plan
+                  coreconvertAsMutESliceRunInst row3 plan
               match o with
-              | none => _root_.Counted.C.pure (0#u8, row2, built)
-              | some b2 => _root_.Counted.C.pure (1#u8, row2, b2)
+              | none => _root_.Counted.C.pure (0#u8, row3, built)
+              | some b2 => _root_.Counted.C.pure (1#u8, row3, b2)
           else
             let o ←
               output.Conn.build coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst row2 plan
+                coreconvertAsMutESliceRunInst row3 plan
             match o with
-            | none => _root_.Counted.C.pure (0#u8, row2, built)
-            | some b2 => _root_.Counted.C.pure (1#u8, row2, b2)
+            | none => _root_.Counted.C.pure (0#u8, row3, built)
+            | some b2 => _root_.Counted.C.pure (1#u8, row3, b2)
       else
-        if plan.seq < row1.incarnation.send.max
+        if plan.seq < row2.incarnation.send.max
         then
           let i3 ← _root_.Counted.lift (lift (arrive.SYN ||| arrive.FIN))
           let i4 ← _root_.Counted.lift (lift (plan.flags &&& i3))
           if (plan.text > 0#u64) || (i4 != 0#u8)
           then
-            let (b1, row2) ←
+            let b1 ←
               arrive.Conn.retransmission_allowed coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst row1 plan.flags now
+                coreconvertAsMutESliceRunInst row2 plan.flags now
             if b1
             then
               let o ←
@@ -233,29 +238,29 @@ def plan_row
             let o ←
               output.Conn.build coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst row1 plan
+                coreconvertAsMutESliceRunInst row2 plan
             match o with
-            | none => _root_.Counted.C.pure (0#u8, row1, built)
-            | some b1 => _root_.Counted.C.pure (1#u8, row1, b1)
+            | none => _root_.Counted.C.pure (0#u8, row2, built)
+            | some b1 => _root_.Counted.C.pure (1#u8, row2, b1)
         else
           let o ←
             output.Conn.build coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst row1 plan
+              coreconvertAsMutESliceRunInst row2 plan
           match o with
-          | none => _root_.Counted.C.pure (0#u8, row1, built)
-          | some b1 => _root_.Counted.C.pure (1#u8, row1, b1)
+          | none => _root_.Counted.C.pure (0#u8, row2, built)
+          | some b1 => _root_.Counted.C.pure (1#u8, row2, b1)
     else
-      if plan.seq < row1.incarnation.send.max
+      if plan.seq < row2.incarnation.send.max
       then
         let i1 ← _root_.Counted.lift (lift (arrive.SYN ||| arrive.FIN))
         let i2 ← _root_.Counted.lift (lift (plan.flags &&& i1))
         if (plan.text > 0#u64) || (i2 != 0#u8)
         then
-          let (b1, row2) ←
+          let b1 ←
             arrive.Conn.retransmission_allowed coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst row1 plan.flags now
+              coreconvertAsMutESliceRunInst row2 plan.flags now
           if b1
           then
             let o ←
@@ -320,25 +325,25 @@ def plan_row
           let o ←
             output.Conn.build coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst row1 plan
+              coreconvertAsMutESliceRunInst row2 plan
           match o with
-          | none => _root_.Counted.C.pure (0#u8, row1, built)
-          | some b1 => _root_.Counted.C.pure (1#u8, row1, b1)
+          | none => _root_.Counted.C.pure (0#u8, row2, built)
+          | some b1 => _root_.Counted.C.pure (1#u8, row2, b1)
       else
         let o ←
           output.Conn.build coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst row1 plan
+            coreconvertAsMutESliceRunInst row2 plan
         match o with
-        | none => _root_.Counted.C.pure (0#u8, row1, built)
-        | some b1 => _root_.Counted.C.pure (1#u8, row1, b1)
+        | none => _root_.Counted.C.pure (0#u8, row2, built)
+        | some b1 => _root_.Counted.C.pure (1#u8, row2, b1)
   | output.Planned.Held =>
-    let row2 ←
+    let row3 ←
       output.Conn.hold coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst { row1 with owes := false } now
-    _root_.Counted.C.pure (0#u8, row2, built)
-  | output.Planned.Nothing => _root_.Counted.C.pure (0#u8, { row1 with owes := false }, built)
+        coreconvertAsMutESliceRunInst { row2 with owes := false } now
+    _root_.Counted.C.pure (0#u8, row3, built)
+  | output.Planned.Nothing => _root_.Counted.C.pure (0#u8, { row2 with owes := false }, built)
 
 theorem plan_row.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -350,6 +355,7 @@ theorem plan_row.up
     Up (fictionet_layer_tcp.plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key built now) (plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key built now) := by
   have := @fictionet_layer_tcp.Counted.user.Conn.syn_unsent.up
   have := @fictionet_layer_tcp.Counted.seat_syn_iss.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.resume_wait.up
   have := @fictionet_layer_tcp.Counted.output.Conn.plan.up
   have := @fictionet_layer_tcp.Counted.seq.sub0.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
@@ -373,6 +379,7 @@ theorem plan_row.down
     Down (fictionet_layer_tcp.plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key built now) (plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key built now) := by
   have := @fictionet_layer_tcp.Counted.user.Conn.syn_unsent.down
   have := @fictionet_layer_tcp.Counted.seat_syn_iss.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.resume_wait.down
   have := @fictionet_layer_tcp.Counted.output.Conn.plan.down
   have := @fictionet_layer_tcp.Counted.seq.sub0.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down

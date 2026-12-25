@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.alive_Conn_start_keeping
 import all FictionetLayerTcp.Groups.alive_Conn_start_keeping
-public import FictionetLayerTcpCounted.assemble_Run
+public import FictionetLayerTcpCounted.assemble_Runs
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

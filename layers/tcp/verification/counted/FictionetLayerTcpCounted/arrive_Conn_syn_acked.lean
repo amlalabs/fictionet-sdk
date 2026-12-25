@@ -5,8 +5,8 @@ import all FictionetLayerTcp.Groups.arrive_Conn_syn_acked
 public import FictionetCoreCounted.rtt_Tcp_begin_data
 public import FictionetLayerTcpCounted.alive_Conn_arm_idle
 public import FictionetLayerTcpCounted.arrive_Conn_sample_from_ack
-public import FictionetLayerTcpCounted.assemble_Run
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.assemble_Runs
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.conn_Conn_set_retransmit
 public import CoreProofs.Lemmas.CountedBound
@@ -54,6 +54,7 @@ def arrive.Conn.syn_acked
                   {
                     self1.incarnation.retrans
                       with
+                      una_since := self1.now,
                       probe_since := seq.FAR,
                       retransmissions := 0#u8,
                       r1_advised := false
@@ -80,10 +81,7 @@ def arrive.Conn.syn_acked
                   self2.incarnation
                     with
                     retrans :=
-                      {
-                        self2.incarnation.retrans
-                          with
-                          una_since := self2.now, retry_since := self2.now
+                      { self2.incarnation.retrans with retry_since := self2.now
                       }
                 }
           }
@@ -99,11 +97,7 @@ def arrive.Conn.syn_acked
                 self2.incarnation
                   with
                   retrans :=
-                    {
-                      self2.incarnation.retrans
-                        with
-                        una_since := self2.now, retry_since := self2.now
-                    }
+                    { self2.incarnation.retrans with retry_since := self2.now }
               }
         } «at»
   let b ←

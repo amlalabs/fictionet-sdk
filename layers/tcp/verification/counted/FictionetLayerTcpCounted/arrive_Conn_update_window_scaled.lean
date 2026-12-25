@@ -2,9 +2,8 @@
 module
 public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
 import all FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
-public import FictionetLayerTcpCounted.flight_Flight_has_retry
-public import FictionetLayerTcpCounted.seq_le32
-public import FictionetLayerTcpCounted.seq_wire
+public import FictionetLayerTcpCounted.arrive_Conn_record_window
+public import FictionetLayerTcpCounted.output_Conn_start_wait
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,76 +26,13 @@ def arrive.Conn.update_window_scaled
   C (conn.Conn B E)
   := counted_do
   _root_.Counted.tick.{0}
-  let i ← seq.wire position
-  let i1 ← seq.wire self.incarnation.send.wl1
-  let d ← _root_.Counted.lift (lift (core.num.U32.wrapping_sub i i1))
-  let newer ←
-    if d = 0#u32
-    then
-      counted_do
-      let i2 ← seq.wire self.incarnation.send.wl2
-      let i3 ← seq.wire ack
-      seq.le32 i2 i3
-    else seq.le32 0#u32 d
-  if newer
-  then
-    if window > self.incarnation.send.window
-    then
-      let b ← flight.Flight.has_retry self.flight
-      if b
-      then
-        _root_.Counted.C.pure
-          {
-            self
-              with
-              incarnation :=
-                {
-                  self.incarnation
-                    with
-                    send :=
-                      {
-                        self.incarnation.send
-                          with
-                          window, wl1 := position, wl2 := ack
-                      }
-                },
-              owes := true
-          }
-      else
-        _root_.Counted.C.pure
-          {
-            self
-              with
-              incarnation :=
-                {
-                  self.incarnation
-                    with
-                    send :=
-                      {
-                        self.incarnation.send
-                          with
-                          window, wl1 := position, wl2 := ack
-                      }
-                }
-          }
-    else
-      _root_.Counted.C.pure
-        {
-          self
-            with
-            incarnation :=
-              {
-                self.incarnation
-                  with
-                  send :=
-                    {
-                      self.incarnation.send
-                        with
-                        window, wl1 := position, wl2 := ack
-                    }
-              }
-        }
-  else _root_.Counted.C.pure self
+  let self1 ←
+    arrive.Conn.record_window coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self position ack window
+  output.Conn.start_wait coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst self1
 
 theorem arrive.Conn.update_window_scaled.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -106,9 +42,8 @@ theorem arrive.Conn.update_window_scaled.up
   assemble.Run)) (self : conn.Conn B E) (position : Std.U64) (ack : Std.U64)
   (window : Std.U64)  :
     Up (fictionet_layer_tcp.arrive.Conn.update_window_scaled coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self position ack window) (arrive.Conn.update_window_scaled coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self position ack window) := by
-  have := @fictionet_layer_tcp.Counted.seq.wire.up
-  have := @fictionet_layer_tcp.Counted.seq.le32.up
-  have := @fictionet_layer_tcp.Counted.flight.Flight.has_retry.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.record_window.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.start_wait.up
   unfold fictionet_layer_tcp.arrive.Conn.update_window_scaled arrive.Conn.update_window_scaled
   count_walk
 
@@ -120,9 +55,8 @@ theorem arrive.Conn.update_window_scaled.down
   assemble.Run)) (self : conn.Conn B E) (position : Std.U64) (ack : Std.U64)
   (window : Std.U64)  :
     Down (fictionet_layer_tcp.arrive.Conn.update_window_scaled coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self position ack window) (arrive.Conn.update_window_scaled coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self position ack window) := by
-  have := @fictionet_layer_tcp.Counted.seq.wire.down
-  have := @fictionet_layer_tcp.Counted.seq.le32.down
-  have := @fictionet_layer_tcp.Counted.flight.Flight.has_retry.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.record_window.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.start_wait.down
   unfold fictionet_layer_tcp.arrive.Conn.update_window_scaled arrive.Conn.update_window_scaled
   count_walk
 

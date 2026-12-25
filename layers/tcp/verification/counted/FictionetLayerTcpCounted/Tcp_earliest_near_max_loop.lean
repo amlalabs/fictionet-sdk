@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.Tcp_earliest_near_max_loop
 import all FictionetLayerTcp.Groups.Tcp_earliest_near_max_loop
-public import FictionetLayerTcpCounted.assemble_Run
+public import FictionetLayerTcpCounted.assemble_Runs
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

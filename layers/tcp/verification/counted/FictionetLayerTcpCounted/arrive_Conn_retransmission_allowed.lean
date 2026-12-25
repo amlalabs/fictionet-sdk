@@ -23,7 +23,7 @@ def arrive.Conn.retransmission_allowed
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (flags : Std.U8) (now : Std.U64) :
-  C (Bool × (conn.Conn B E))
+  C Bool
   := counted_do
   _root_.Counted.tick.{0}
   let b ←
@@ -32,7 +32,7 @@ def arrive.Conn.retransmission_allowed
       coreconvertAsMutESliceRunInst self
   let b1 ← arrive.has flags arrive.SYN
   if b && b1
-  then _root_.Counted.C.pure (true, self)
+  then _root_.Counted.C.pure true
   else
     arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

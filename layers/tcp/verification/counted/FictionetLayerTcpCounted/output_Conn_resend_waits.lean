@@ -69,49 +69,6 @@ def output.Conn.resend_waits
             if b2
             then _root_.Counted.C.pure true
             else
-              let (s1, b3) ←
-                match self.incarnation.agreed.stamps with
-                | conn.Stamps.Off => _root_.Counted.C.pure (conn.Stamps.Off, false)
-                | conn.Stamps.On => _root_.Counted.C.pure (conn.Stamps.On, true)
-              if b3
-              then
-                let o ←
-                  output.Conn.plan_resend coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                    coreconvertAsMutESliceRunInst
-                    {
-                      self
-                        with
-                        incarnation :=
-                          {
-                            self.incarnation
-                              with
-                              state := s,
-                              resend := r1,
-                              agreed :=
-                                { self.incarnation.agreed with stamps := s1 },
-                              congestion :=
-                                {
-                                  self.incarnation.congestion
-                                    with
-                                    recovery := r
-                                }
-                          }
-                    }
-                match o with
-                | none => _root_.Counted.C.pure false
-                | some resend =>
-                  if resend.text > 0#u64
-                  then _root_.Counted.C.pure true
-                  else _root_.Counted.C.pure false
-              else _root_.Counted.C.pure false
-          else
-            let (s1, b2) ←
-              match self.incarnation.agreed.stamps with
-              | conn.Stamps.Off => _root_.Counted.C.pure (conn.Stamps.Off, false)
-              | conn.Stamps.On => _root_.Counted.C.pure (conn.Stamps.On, true)
-            if b2
-            then
               let o ←
                 output.Conn.plan_resend coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -124,8 +81,7 @@ def output.Conn.resend_waits
                           self.incarnation
                             with
                             state := s,
-                            agreed :=
-                              { self.incarnation.agreed with stamps := s1 },
+                            resend := r1,
                             congestion :=
                               { self.incarnation.congestion with recovery := r
                               }
@@ -137,7 +93,28 @@ def output.Conn.resend_waits
                 if resend.text > 0#u64
                 then _root_.Counted.C.pure true
                 else _root_.Counted.C.pure false
-            else _root_.Counted.C.pure false
+          else
+            let o ←
+              output.Conn.plan_resend coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          state := s,
+                          congestion :=
+                            { self.incarnation.congestion with recovery := r }
+                      }
+                }
+            match o with
+            | none => _root_.Counted.C.pure false
+            | some resend => if resend.text > 0#u64
+                             then _root_.Counted.C.pure true
+                             else _root_.Counted.C.pure false
       else _root_.Counted.C.pure false
 
 theorem output.Conn.resend_waits.up

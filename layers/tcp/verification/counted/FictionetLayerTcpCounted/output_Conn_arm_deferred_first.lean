@@ -4,6 +4,7 @@ public import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
 import all FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.conn_Conn_set_retransmit
+public import FictionetLayerTcpCounted.seq_reached
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -77,7 +78,12 @@ def output.Conn.arm_deferred_first
                   then _root_.Counted.C.pure now
                   else _root_.Counted.C.pure self.incarnation.retrans.probe_since
                 else _root_.Counted.C.pure self.incarnation.retrans.probe_since
+              let b2 ← seq.reached self.incarnation.timers.persist now
               let i3 ←
+                if b2
+                then _root_.Counted.C.pure self.incarnation.timers.persist
+                else _root_.Counted.C.pure seq.FAR
+              let i4 ←
                 conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                   coreconvertAsMutESliceRunInst
@@ -89,6 +95,8 @@ def output.Conn.arm_deferred_first
                           self.incarnation
                             with
                             state := s,
+                            timers :=
+                              { self.incarnation.timers with persist := i3 },
                             retrans :=
                               {
                                 self.incarnation.retrans
@@ -101,7 +109,7 @@ def output.Conn.arm_deferred_first
                               }
                         }
                   }
-              let deadline ← _root_.Counted.lift (lift (core.num.U64.saturating_add now i3))
+              let deadline ← _root_.Counted.lift (lift (core.num.U64.saturating_add now i4))
               if self.incarnation.ecn.timer_hold
               then
                 conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
@@ -115,6 +123,8 @@ def output.Conn.arm_deferred_first
                           self.incarnation
                             with
                             state := s,
+                            timers :=
+                              { self.incarnation.timers with persist := i3 },
                             retrans :=
                               {
                                 self.incarnation.retrans
@@ -139,6 +149,8 @@ def output.Conn.arm_deferred_first
                           self.incarnation
                             with
                             state := s,
+                            timers :=
+                              { self.incarnation.timers with persist := i3 },
                             retrans :=
                               {
                                 self.incarnation.retrans
@@ -202,6 +214,7 @@ theorem output.Conn.arm_deferred_first.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (plan : output.Plan) (now : Std.U64)  :
     Up (fictionet_layer_tcp.output.Conn.arm_deferred_first coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan now) (output.Conn.arm_deferred_first coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan now) := by
+  have := @fictionet_layer_tcp.Counted.seq.reached.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.set_retransmit.up
   unfold fictionet_layer_tcp.output.Conn.arm_deferred_first output.Conn.arm_deferred_first
@@ -214,6 +227,7 @@ theorem output.Conn.arm_deferred_first.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (plan : output.Plan) (now : Std.U64)  :
     Down (fictionet_layer_tcp.output.Conn.arm_deferred_first coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan now) (output.Conn.arm_deferred_first coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan now) := by
+  have := @fictionet_layer_tcp.Counted.seq.reached.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.set_retransmit.down
   unfold fictionet_layer_tcp.output.Conn.arm_deferred_first output.Conn.arm_deferred_first

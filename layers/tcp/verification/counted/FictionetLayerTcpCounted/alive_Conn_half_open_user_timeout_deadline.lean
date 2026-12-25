@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_user_timeout_deadline
 import all FictionetLayerTcp.Groups.alive_Conn_half_open_user_timeout_deadline
+public import FictionetLayerTcpCounted.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcpCounted.seq_max64
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -27,10 +28,18 @@ def alive.Conn.half_open_user_timeout_deadline
   if self.incarnation.retrans.retransmissions = 0#u8
   then _root_.Counted.C.pure seq.FAR
   else
-    let i ←
+    let over ←
       _root_.Counted.lift (lift (core.num.U64.saturating_add self.incarnation.outstanding_since
         self.settings.user_timeout_ms))
-    seq.max64 i self.incarnation.timers.retransmit
+    let i ← _root_.Counted.lift (lift (self.incarnation.cold_mask &&& conn.COLD_DEFERRED))
+    if (self.incarnation.send.next > self.incarnation.send.una) || (i != 0#u8)
+    then _root_.Counted.C.pure over
+    else
+      let i1 ←
+        alive.Conn.resend_until coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self
+      seq.max64 over i1
 
 theorem alive.Conn.half_open_user_timeout_deadline.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -39,6 +48,7 @@ theorem alive.Conn.half_open_user_timeout_deadline.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)  :
     Up (fictionet_layer_tcp.alive.Conn.half_open_user_timeout_deadline coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.half_open_user_timeout_deadline coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
+  have := @fictionet_layer_tcp.Counted.alive.Conn.resend_until.up
   have := @fictionet_layer_tcp.Counted.seq.max64.up
   unfold fictionet_layer_tcp.alive.Conn.half_open_user_timeout_deadline alive.Conn.half_open_user_timeout_deadline
   count_walk
@@ -50,6 +60,7 @@ theorem alive.Conn.half_open_user_timeout_deadline.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)  :
     Down (fictionet_layer_tcp.alive.Conn.half_open_user_timeout_deadline coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.half_open_user_timeout_deadline coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
+  have := @fictionet_layer_tcp.Counted.alive.Conn.resend_until.down
   have := @fictionet_layer_tcp.Counted.seq.max64.down
   unfold fictionet_layer_tcp.alive.Conn.half_open_user_timeout_deadline alive.Conn.half_open_user_timeout_deadline
   count_walk

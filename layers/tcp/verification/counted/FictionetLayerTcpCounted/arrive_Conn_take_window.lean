@@ -3,7 +3,8 @@ module
 public import FictionetLayerTcp.Groups.arrive_Conn_take_window
 import all FictionetLayerTcp.Groups.arrive_Conn_take_window
 public import FictionetLayerTcpCounted.alive_Conn_zwp_acked
-public import FictionetLayerTcpCounted.arrive_Conn_update_window_scaled
+public import FictionetLayerTcpCounted.arrive_Conn_record_window
+public import FictionetLayerTcpCounted.output_Conn_start_wait
 public import FictionetLayerTcpCounted.seq_sub0
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -28,42 +29,54 @@ def arrive.Conn.take_window
   := counted_do
   _root_.Counted.tick.{0}
   let self1 ←
-    arrive.Conn.update_window_scaled coreconvertAsRefBSliceU8Inst
+    arrive.Conn.record_window coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self position ack window
-  if (self1.incarnation.send.wl1 != position) || (self1.incarnation.send.wl2 !=
-    ack)
-  then
-    let i ← _root_.Counted.lift (ack - una)
-    let i1 ← seq.sub0 self.incarnation.send.window i
-    if i1 = 0#u64
+  let self2 ←
+    if (self1.incarnation.send.wl1 != position) || (self1.incarnation.send.wl2
+      != ack)
     then
-      alive.Conn.zwp_acked coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        {
-          self1
-            with
-            incarnation :=
-              {
-                self1.incarnation
-                  with
-                  send := { self1.incarnation.send with window := i1 }
-              }
-        }
-    else
-      _root_.Counted.C.pure
-        {
-          self1
-            with
-            incarnation :=
-              {
-                self1.incarnation
-                  with
-                  send := { self1.incarnation.send with window := i1 }
-              }
-        }
-  else _root_.Counted.C.pure self1
+      counted_do
+      let i ← _root_.Counted.lift (ack - una)
+      let i1 ← seq.sub0 self.incarnation.send.window i
+      if i1 = 0#u64
+      then
+        alive.Conn.zwp_acked coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self1
+              with
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    send := { self1.incarnation.send with window := i1 }
+                }
+          }
+      else
+        _root_.Counted.C.pure
+          {
+            self1
+              with
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    send := { self1.incarnation.send with window := i1 }
+                }
+          }
+    else _root_.Counted.C.pure self1
+  let rl ←
+    if ((self.incarnation.send.window != 0#u64) &&
+      (self2.incarnation.send.window = 0#u64)) && (self2.incarnation.send.max =
+      self2.incarnation.send.una)
+    then _root_.Counted.C.pure { self2.incarnation.retrans with una_since := self2.now }
+    else _root_.Counted.C.pure self2.incarnation.retrans
+  output.Conn.start_wait coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst
+    { self2 with incarnation := { self2.incarnation with retrans := rl } }
 
 theorem arrive.Conn.take_window.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -73,9 +86,10 @@ theorem arrive.Conn.take_window.up
   assemble.Run)) (self : conn.Conn B E) (position : Std.U64) (una : Std.U64)
   (ack : Std.U64) (window : Std.U64)  :
     Up (fictionet_layer_tcp.arrive.Conn.take_window coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self position una ack window) (arrive.Conn.take_window coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self position una ack window) := by
-  have := @fictionet_layer_tcp.Counted.arrive.Conn.update_window_scaled.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.record_window.up
   have := @fictionet_layer_tcp.Counted.seq.sub0.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.zwp_acked.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.start_wait.up
   unfold fictionet_layer_tcp.arrive.Conn.take_window arrive.Conn.take_window
   count_walk
 
@@ -87,9 +101,10 @@ theorem arrive.Conn.take_window.down
   assemble.Run)) (self : conn.Conn B E) (position : Std.U64) (una : Std.U64)
   (ack : Std.U64) (window : Std.U64)  :
     Down (fictionet_layer_tcp.arrive.Conn.take_window coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self position una ack window) (arrive.Conn.take_window coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self position una ack window) := by
-  have := @fictionet_layer_tcp.Counted.arrive.Conn.update_window_scaled.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.record_window.down
   have := @fictionet_layer_tcp.Counted.seq.sub0.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.zwp_acked.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.start_wait.down
   unfold fictionet_layer_tcp.arrive.Conn.take_window arrive.Conn.take_window
   count_walk
 

@@ -3,7 +3,7 @@ module
 public import FictionetLayerTcp.Groups.alive_Conn_set_keep_alive_intvl
 import all FictionetLayerTcp.Groups.alive_Conn_set_keep_alive_intvl
 public import FictionetLayerTcpCounted.alive_Conn_arm_idle
-public import FictionetLayerTcpCounted.assemble_Run
+public import FictionetLayerTcpCounted.assemble_Runs
 public import FictionetLayerTcpCounted.seq_FAR
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

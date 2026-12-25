@@ -8,7 +8,7 @@ public import FictionetLayerTcpCounted.arrive_Conn_first_syn_ack_owed
 public import FictionetLayerTcpCounted.arrive_Conn_offered
 public import FictionetLayerTcpCounted.arrive_Conn_offered_syn
 public import FictionetLayerTcpCounted.arrive_FIN
-public import FictionetLayerTcpCounted.assemble_Run
+public import FictionetLayerTcpCounted.assemble_Runs
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.conn_Conn_unsent
 public import FictionetLayerTcpCounted.conn_Sending_data_end

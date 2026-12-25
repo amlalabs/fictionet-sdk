@@ -4,7 +4,9 @@ public import FictionetLayerTcp.Groups.Tcp_deferred_chosen
 import all FictionetLayerTcp.Groups.Tcp_deferred_chosen
 public import FictionetLayerTcpCounted.Tcp_step_clock
 public import FictionetLayerTcpCounted.Tcp_take_owed
+public import FictionetLayerTcpCounted.alive_Conn_put_off
 public import FictionetLayerTcpCounted.output_Conn_arm_deferred_first
+public import FictionetLayerTcpCounted.output_Conn_start_wait
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -62,15 +64,19 @@ def Tcp.deferred_chosen
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c
             self1.built.plan now1
-        let i ← _root_.Counted.lift (lift (c1.incarnation.cold_mask ||| conn.COLD_DEFERRED))
-        let t1 :=
-          row_mut_back (some
-            {
-              c1
-                with
-                incarnation := { c1.incarnation with cold_mask := i },
-                owes := false
-            })
+        let c2 ←
+          output.Conn.start_wait
+            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c1
+        let c3 ←
+          alive.Conn.put_off
+            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c2 true
+        let t1 := row_mut_back (some { c3 with owes := false })
         _root_.Counted.C.pure (t1, self1.built)
     let i ← _root_.Counted.lift (lift (self1.deferred_mask ||| DEFERRED_ROWS))
     let next ← _root_.Counted.lift (row + 1#usize)
@@ -113,6 +119,8 @@ theorem Tcp.deferred_chosen.up
   have := @fictionet_layer_tcp.Counted.Tcp.step_clock.up
   have := @fictionet_layer_tcp.Counted.Tcp.take_owed.up
   have := @fictionet_layer_tcp.Counted.output.Conn.arm_deferred_first.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.start_wait.up
+  have := @fictionet_layer_tcp.Counted.alive.Conn.put_off.up
   unfold fictionet_layer_tcp.Tcp.deferred_chosen Tcp.deferred_chosen
   count_walk
 
@@ -126,6 +134,8 @@ theorem Tcp.deferred_chosen.down
   have := @fictionet_layer_tcp.Counted.Tcp.step_clock.down
   have := @fictionet_layer_tcp.Counted.Tcp.take_owed.down
   have := @fictionet_layer_tcp.Counted.output.Conn.arm_deferred_first.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.start_wait.down
+  have := @fictionet_layer_tcp.Counted.alive.Conn.put_off.down
   unfold fictionet_layer_tcp.Tcp.deferred_chosen Tcp.deferred_chosen
   count_walk
 

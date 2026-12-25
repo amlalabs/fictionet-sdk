@@ -68,7 +68,7 @@ def output.Conn.plan_path_retry
               counted_do
               let i1 ←
                 seq.max64 self.incarnation.send.una
-                  self.incarnation.send_cold.timer_resent_end
+                  self.incarnation.send_cold.timer_resent.end
               let edge2 ← seq.min64 edge i1
               _root_.Counted.C.pure (self.incarnation.send_cold, edge2)
             else _root_.Counted.C.pure (self.incarnation.send_cold, edge)

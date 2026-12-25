@@ -8,12 +8,15 @@ public import FictionetLayerTcpCounted.arrive_Conn_advance_una_inner
 public import FictionetLayerTcpCounted.arrive_Conn_duplicate
 public import FictionetLayerTcpCounted.arrive_Conn_enter_sack_recovery
 public import FictionetLayerTcpCounted.arrive_Conn_handle_ece
+public import FictionetLayerTcpCounted.arrive_Conn_hold_for_rto
 public import FictionetLayerTcpCounted.arrive_Conn_ingest_sack_blocks_loop
 public import FictionetLayerTcpCounted.arrive_Conn_offered_by
+public import FictionetLayerTcpCounted.arrive_Conn_resend_into_closed
 public import FictionetLayerTcpCounted.arrive_Conn_take_window
 public import FictionetLayerTcpCounted.arrive_Step
 public import FictionetLayerTcpCounted.arrive_has
-public import FictionetLayerTcpCounted.assemble_Run
+public import FictionetLayerTcpCounted.assemble_Runs
+public import FictionetLayerTcpCounted.conn_Conn_set_retransmit
 public import FictionetLayerTcpCounted.seq_HALF
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -165,9 +168,23 @@ def arrive.Conn.accept_ack
       if (self2.incarnation.send.una < ack) && (ack <=
         self2.incarnation.send.max)
       then
-        arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self2 ack seg.stamps (b2 && b3)
+        counted_do
+        let self4 ←
+          arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self2 ack seg.stamps (b2 && b3)
+        if ((b2 && b3) && (self4.incarnation.ecn.reduced_until !=
+          self1.incarnation.ecn.reduced_until)) &&
+          self4.incarnation.ecn.timer_hold
+        then
+          let (_, self5) ←
+            arrive.Conn.hold_for_rto coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self4 self1.incarnation.ecn
+          conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self5 self5.incarnation.ecn.hold_end
+        else _root_.Counted.C.pure self4
       else
         counted_do
         let b4 ← arrive.has seg.flags arrive.FIN
@@ -226,27 +243,34 @@ def arrive.Conn.accept_ack
                 }
           }
     let self6 ←
-      if (self4.incarnation.send.window = 0#u64) ||
-        (self5.incarnation.send.window = 0#u64)
+      if self5.incarnation.send.window = 0#u64
       then
-        alive.Conn.zwp_acked coreconvertAsRefBSliceU8Inst
+        arrive.Conn.resend_into_closed coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self5
       else _root_.Counted.C.pure self5
+    let self7 ←
+      if (self4.incarnation.send.window = 0#u64) ||
+        (self6.incarnation.send.window = 0#u64)
+      then
+        alive.Conn.zwp_acked coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self6
+      else _root_.Counted.C.pure self6
     let b4 ←
       alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self6
-    let self7 ←
+        coreconvertAsMutESliceRunInst self7
+    let self8 ←
       if b4
       then
         alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self6
-      else _root_.Counted.C.pure self6
+          coreconvertAsMutESliceRunInst self7
+      else _root_.Counted.C.pure self7
     arrive.Conn.after_ack coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self7
+      coreconvertAsMutESliceRunInst self8
 
 theorem arrive.Conn.accept_ack.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -262,10 +286,13 @@ theorem arrive.Conn.accept_ack.up
   have := @fictionet_layer_tcp.Counted.arrive.has.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.handle_ece.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.advance_una_inner.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.hold_for_rto.up
+  have := @fictionet_layer_tcp.Counted.conn.Conn.set_retransmit.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.duplicate.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.enter_sack_recovery.up
   have := @fictionet_layer_tcp.Counted.seq.lift_seq.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.take_window.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.resend_into_closed.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.zwp_acked.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.arm_idle.up
@@ -287,10 +314,13 @@ theorem arrive.Conn.accept_ack.down
   have := @fictionet_layer_tcp.Counted.arrive.has.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.handle_ece.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.advance_una_inner.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.hold_for_rto.down
+  have := @fictionet_layer_tcp.Counted.conn.Conn.set_retransmit.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.duplicate.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.enter_sack_recovery.down
   have := @fictionet_layer_tcp.Counted.seq.lift_seq.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.take_window.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.resend_into_closed.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.zwp_acked.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.arm_idle.down

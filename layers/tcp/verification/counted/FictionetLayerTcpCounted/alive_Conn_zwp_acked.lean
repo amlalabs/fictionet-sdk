@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.alive_Conn_zwp_acked
 import all FictionetLayerTcp.Groups.alive_Conn_zwp_acked
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -45,6 +45,10 @@ def alive.Conn.zwp_acked
       if self.incarnation.retrans.probe_seen
       then _root_.Counted.C.pure conn.Answered.Yes
       else _root_.Counted.C.pure self.incarnation.probe_answered
+    let i ←
+      if self.incarnation.send.max != self.incarnation.send.una
+      then _root_.Counted.C.pure self.now
+      else _root_.Counted.C.pure self.incarnation.retrans.una_since
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
@@ -61,7 +65,7 @@ def alive.Conn.zwp_acked
                   {
                     self.incarnation.retrans
                       with
-                      una_since := self.now,
+                      una_since := i,
                       retry_since := self.now,
                       probe_since := seq.FAR,
                       retransmissions := 0#u8,

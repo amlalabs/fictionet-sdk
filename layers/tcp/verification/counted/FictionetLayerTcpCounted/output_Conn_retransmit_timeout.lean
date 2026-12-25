@@ -3,17 +3,17 @@ module
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
 import all FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
 public import FictionetCoreCounted.rtt_Tcp_expire
-public import FictionetLayerTcpCounted.alive_Conn_arm_idle
 public import FictionetLayerTcpCounted.alive_Conn_delete_timed_out
 public import FictionetLayerTcpCounted.alive_Conn_half_open_passive
+public import FictionetLayerTcpCounted.alive_Conn_put_off
 public import FictionetLayerTcpCounted.arrive_Conn_passive_back_to_listen
 public import FictionetLayerTcpCounted.arrive_Conn_returns_to_listen
-public import FictionetLayerTcpCounted.assemble_Run
+public import FictionetLayerTcpCounted.assemble_Runs
 public import FictionetLayerTcpCounted.assemble_Runs_clear
 public import FictionetLayerTcpCounted.congestion_cubic_timeout
 public import FictionetLayerTcpCounted.congestion_flight
 public import FictionetLayerTcpCounted.congestion_timeout
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import FictionetLayerTcpCounted.conn_Conn_clear_limited_transmit
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.conn_Conn_unsent
@@ -263,6 +263,7 @@ def output.Conn.retransmit_timeout
                 {
                   self1.incarnation.send_cold
                     with
+                    rxt := self1.incarnation.send.una,
                     prev_loss_start := i2,
                     prev_loss_end := i3,
                     sack_resent := 0#u64,
@@ -305,8 +306,10 @@ def output.Conn.retransmit_timeout
               let c4 ←
                 congestion.timeout
                   { self1.incarnation.congestion with recovery := r3 } flight
-                  self1.incarnation.send.max (self1.incarnation.send.una <
-                  self1.incarnation.send_cold.timer_resent_end)
+                  self1.incarnation.send.max
+                  ((self1.incarnation.send_cold.timer_resent.start <=
+                  self1.incarnation.send.una) && (self1.incarnation.send.una <
+                  self1.incarnation.send_cold.timer_resent.end))
               _root_.Counted.C.pure (c4, self1.incarnation.cc)
             | congestion.Algorithm.Cubic =>
               counted_do
@@ -314,8 +317,9 @@ def output.Conn.retransmit_timeout
                 congestion.cubic_timeout
                   { self1.incarnation.congestion with recovery := r3 }
                   self1.incarnation.cc.cubic flight self1.incarnation.send.max
-                  (self1.incarnation.send.una <
-                  self1.incarnation.send_cold.timer_resent_end)
+                  ((self1.incarnation.send_cold.timer_resent.start <=
+                  self1.incarnation.send.una) && (self1.incarnation.send.una <
+                  self1.incarnation.send_cold.timer_resent.end))
               _root_.Counted.C.pure (c4, ({ cubic := cb } : conn.Cc))
           let c4 ←
             if (¬ (self1.incarnation.send.una = self1.incarnation.send.iss))
@@ -359,6 +363,7 @@ def output.Conn.retransmit_timeout
                       {
                         self1.incarnation.send_cold
                           with
+                          rxt := self1.incarnation.send.una,
                           prev_loss_start := i2,
                           prev_loss_end := i3,
                           sack_resent := 0#u64,
@@ -465,7 +470,7 @@ def output.Conn.retransmit_timeout
           }
       if b6 && b7
       then
-        alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+        alive.Conn.put_off coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {
@@ -485,7 +490,7 @@ def output.Conn.retransmit_timeout
                     send := { self2.incarnation.send with next := i5 },
                     rtt := t
                 }
-          }
+          } false
       else
         _root_.Counted.C.pure
           {
@@ -533,7 +538,7 @@ theorem output.Conn.retransmit_timeout.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_passive.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.up
-  have := @fictionet_layer_tcp.Counted.alive.Conn.arm_idle.up
+  have := @fictionet_layer_tcp.Counted.alive.Conn.put_off.up
   unfold fictionet_layer_tcp.output.Conn.retransmit_timeout output.Conn.retransmit_timeout
   count_walk
 
@@ -563,7 +568,7 @@ theorem output.Conn.retransmit_timeout.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_passive.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.down
-  have := @fictionet_layer_tcp.Counted.alive.Conn.arm_idle.down
+  have := @fictionet_layer_tcp.Counted.alive.Conn.put_off.down
   unfold fictionet_layer_tcp.output.Conn.retransmit_timeout output.Conn.retransmit_timeout
   count_walk
 

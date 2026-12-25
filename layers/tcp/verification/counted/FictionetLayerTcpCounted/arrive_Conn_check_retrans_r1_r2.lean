@@ -21,25 +21,19 @@ def arrive.Conn.check_retrans_r1_r2
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
-  C (Bool × (conn.Conn B E))
+  C Bool
   := counted_do
   _root_.Counted.tick.{0}
   if self.incarnation.retrans.retransmissions <= conn.R1_RETRANSMISSIONS
-  then _root_.Counted.C.pure (true, self)
+  then _root_.Counted.C.pure true
   else
-    let (a, b) ←
+    let b ←
       match self.incarnation.probe_answered with
-      | conn.Answered.No => _root_.Counted.C.pure (conn.Answered.No, false)
-      | conn.Answered.Yes => _root_.Counted.C.pure (conn.Answered.Yes, true)
+      | conn.Answered.No => _root_.Counted.C.pure false
+      | conn.Answered.Yes => _root_.Counted.C.pure true
     if ((¬ (self.incarnation.send.una = self.incarnation.send.iss)) &&
       (self.incarnation.send.window = 0#u64)) && b
-    then
-      _root_.Counted.C.pure (true,
-        {
-          self
-            with
-            incarnation := { self.incarnation with probe_answered := a }
-        })
+    then _root_.Counted.C.pure true
     else
       let since ←
         if (¬ (self.incarnation.send.una = self.incarnation.send.iss)) &&
@@ -48,41 +42,16 @@ def arrive.Conn.check_retrans_r1_r2
         else _root_.Counted.C.pure self.incarnation.retrans.retry_since
       if ((¬ (self.incarnation.send.una = self.incarnation.send.iss)) &&
         (self.incarnation.send.window = 0#u64)) && (since = seq.FAR)
-      then
-        _root_.Counted.C.pure (true,
-          {
-            self
-              with
-              incarnation := { self.incarnation with probe_answered := a }
-          })
+      then _root_.Counted.C.pure true
       else
         let elapsed ← seq.sub0 now since
-        let (s, r2) ←
+        let r2 ←
           if self.incarnation.send.una = self.incarnation.send.iss
-          then _root_.Counted.C.pure (self.settings, self.incarnation.retrans.r2_syn_ms)
-          else _root_.Counted.C.pure (self.settings, self.settings.r2_ms)
+          then _root_.Counted.C.pure self.incarnation.retrans.r2_syn_ms
+          else _root_.Counted.C.pure self.settings.r2_ms
         if (r2 < seq.FAR) && (elapsed >= r2)
-        then
-          _root_.Counted.C.pure (false,
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      resend := conn.Resend.No, probe_answered := a
-                  },
-                settings := s
-            })
-        else
-          _root_.Counted.C.pure (true,
-            {
-              self
-                with
-                incarnation := { self.incarnation with probe_answered := a },
-                settings := s
-            })
+        then _root_.Counted.C.pure false
+        else _root_.Counted.C.pure true
 
 theorem arrive.Conn.check_retrans_r1_r2.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef

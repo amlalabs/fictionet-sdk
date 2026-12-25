@@ -3,7 +3,7 @@ module
 public import FictionetLayerTcp.Groups.user_Conn_open_passive
 import all FictionetLayerTcp.Groups.user_Conn_open_passive
 public import FictionetLayerTcpCounted.arrive_Conn_listen_again
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import FictionetLayerTcpCounted.user_Conn_open_passive_refusal
 public import FictionetLayerTcpCounted.user_Conn_reset_settings
 public import CoreProofs.Lemmas.CountedBound

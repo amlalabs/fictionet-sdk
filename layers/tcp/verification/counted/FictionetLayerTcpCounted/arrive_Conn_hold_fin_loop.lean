@@ -3,7 +3,7 @@ module
 public import FictionetLayerTcp.Groups.arrive_Conn_hold_fin_loop
 import all FictionetLayerTcp.Groups.arrive_Conn_hold_fin_loop
 public import FictionetLayerTcpCounted.ISS_PER_MS
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

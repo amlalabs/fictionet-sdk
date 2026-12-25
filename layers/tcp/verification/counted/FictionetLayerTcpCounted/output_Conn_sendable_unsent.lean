@@ -31,8 +31,11 @@ def output.Conn.sendable_unsent
     let i ← seq.min64 self.incarnation.congestion.cwnd unsent
     seq.min64 i mss
   else
-    let window ←
-      seq.min64 self.incarnation.send.window self.incarnation.congestion.cwnd
+    let «open» ←
+      if self.incarnation.send.next = self.incarnation.send.max
+      then _root_.Counted.C.pure self.incarnation.send.taken
+      else _root_.Counted.C.pure self.incarnation.send.window
+    let window ← seq.min64 «open» self.incarnation.congestion.cwnd
     let i ← _root_.Counted.lift (self.incarnation.send.una + window)
     let usable ← seq.sub0 i self.incarnation.send.next
     let both ← seq.min64 unsent usable
@@ -46,7 +49,10 @@ def output.Conn.sendable_unsent
       (self.incarnation.send.next = self.incarnation.send.una)) && (i1 >=
       self.incarnation.send.max_window))) || (self.incarnation.send.next <
       self.incarnation.send.max)
-    then seq.min64 both mss
+    then
+      let i2 ← seq.min64 both mss
+      let i3 ← seq.sub0 self.incarnation.send.edge self.incarnation.send.next
+      seq.min64 i2 i3
     else _root_.Counted.C.pure 0#u64
 
 theorem output.Conn.sendable_unsent.up

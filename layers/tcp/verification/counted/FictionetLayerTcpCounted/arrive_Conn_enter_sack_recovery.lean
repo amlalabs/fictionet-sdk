@@ -9,7 +9,7 @@ public import FictionetLayerTcpCounted.congestion_cubic_on_loss
 public import FictionetLayerTcpCounted.congestion_cut_once
 public import FictionetLayerTcpCounted.congestion_flight
 public import FictionetLayerTcpCounted.congestion_loss_threshold
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import FictionetLayerTcpCounted.conn_Conn_clear_limited_transmit
 public import FictionetLayerTcpCounted.seq_min64
 public import FictionetLayerTcpCounted.seq_sub0

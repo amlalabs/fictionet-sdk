@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.Tcp_clear_deferred_loop
 import all FictionetLayerTcp.Groups.Tcp_clear_deferred_loop
+public import FictionetLayerTcpCounted.alive_Conn_put_off
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,15 +36,13 @@ def Tcp.clear_deferred_loop
         let i ← _root_.Counted.lift (lift (row.incarnation.cold_mask &&& conn.COLD_DEFERRED))
         if i != 0#u8
         then
-          let i1 ← _root_.Counted.lift (lift (~~~ conn.COLD_DEFERRED))
-          let i2 ← _root_.Counted.lift (lift (row.incarnation.cold_mask &&& i1))
-          _root_.Counted.C.pure (row_mut_back (some
-            {
-              row
-                with
-                incarnation := { row.incarnation with cold_mask := i2 },
-                owes := true
-            }))
+          let row1 ←
+            alive.Conn.put_off
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row false
+          _root_.Counted.C.pure (row_mut_back (some { row1 with owes := true }))
         else _root_.Counted.C.pure (row_mut_back o)
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     Tcp.clear_deferred_loop memoryMemoryInst t1 count at1
@@ -74,6 +73,7 @@ theorem Tcp.clear_deferred_loop.up
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
   (count : Std.Usize) («at» : Std.Usize)  :
     Up (fictionet_layer_tcp.Tcp.clear_deferred_loop memoryMemoryInst t count «at») (Tcp.clear_deferred_loop memoryMemoryInst t count «at») := by
+  have := @fictionet_layer_tcp.Counted.alive.Conn.put_off.up
   apply (up_iff_okThen _ _).mpr
   revert t «at»
   apply fictionet_layer_tcp.Tcp.clear_deferred_loop.fixpoint_induct (motive := fun countedF => ∀ t «at»,
@@ -94,6 +94,7 @@ theorem Tcp.clear_deferred_loop.down
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
   (count : Std.Usize) («at» : Std.Usize)  :
     Down (fictionet_layer_tcp.Tcp.clear_deferred_loop memoryMemoryInst t count «at») (Tcp.clear_deferred_loop memoryMemoryInst t count «at») := by
+  have := @fictionet_layer_tcp.Counted.alive.Conn.put_off.down
   apply (down_iff_okThen _ _).mpr
   revert t «at»
   apply Tcp.clear_deferred_loop.fixpoint_induct (motive := fun countedG => ∀ t «at»,

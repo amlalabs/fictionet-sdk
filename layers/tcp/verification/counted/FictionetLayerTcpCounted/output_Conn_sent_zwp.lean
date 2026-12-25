@@ -35,7 +35,7 @@ def output.Conn.sent_zwp
       then _root_.Counted.C.pure now
       else _root_.Counted.C.pure self.incarnation.retrans.probe_since
     let (a, b) ←
-      if plan.text > 0#u64
+      if (plan.text = 1#u64) && (plan.seq = self.incarnation.send.una)
       then _root_.Counted.C.pure (conn.Answered.No, true)
       else
         _root_.Counted.C.pure (self.incarnation.probe_answered,

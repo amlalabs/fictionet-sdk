@@ -2,11 +2,11 @@
 module
 public import FictionetLayerTcp.Groups.output_Conn_sent_cold
 import all FictionetLayerTcp.Groups.output_Conn_sent_cold
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import FictionetLayerTcpCounted.output_Conn_initial_segments_sent
 public import FictionetLayerTcpCounted.output_Conn_sent_zwp
 public import FictionetLayerTcpCounted.output_round_sent
-public import FictionetLayerTcpCounted.seq_max64
+public import FictionetLayerTcpCounted.output_timer_resent
 public import FictionetLayerTcpCounted.seq_min64
 public import FictionetLayerTcpCounted.seq_sub0
 public import CoreProofs.Lemmas.CountedBound
@@ -173,17 +173,11 @@ def output.Conn.sent_cold
           (self2.incarnation.send.una = self2.incarnation.send.iss))
         then
           counted_do
-          let i9 ←
-            seq.max64 self2.incarnation.send.una
-              self2.incarnation.send_cold.timer_resent_end
-          let i10 ←
-            if plan.seq <= i9
-            then
-              counted_do
-              let i11 ← seq.min64 «end» prev_max
-              seq.max64 self2.incarnation.send_cold.timer_resent_end i11
-            else _root_.Counted.C.pure self2.incarnation.send_cold.timer_resent_end
-          _root_.Counted.C.pure { self2.incarnation.send_cold with timer_resent_end := i10 }
+          let i9 ← seq.min64 «end» prev_max
+          let r1 ←
+            output.timer_resent self2.incarnation.send_cold.timer_resent
+              self2.incarnation.send.una plan.seq i9
+          _root_.Counted.C.pure { self2.incarnation.send_cold with timer_resent := r1 }
         else _root_.Counted.C.pure self2.incarnation.send_cold
       let b2 ←
         match r with
@@ -357,17 +351,11 @@ def output.Conn.sent_cold
         (self2.incarnation.send.una = self2.incarnation.send.iss))
       then
         counted_do
-        let i7 ←
-          seq.max64 self2.incarnation.send.una
-            self2.incarnation.send_cold.timer_resent_end
-        let i8 ←
-          if plan.seq <= i7
-          then
-            counted_do
-            let i9 ← seq.min64 «end» prev_max
-            seq.max64 self2.incarnation.send_cold.timer_resent_end i9
-          else _root_.Counted.C.pure self2.incarnation.send_cold.timer_resent_end
-        _root_.Counted.C.pure { self2.incarnation.send_cold with timer_resent_end := i8 }
+        let i7 ← seq.min64 «end» prev_max
+        let r1 ←
+          output.timer_resent self2.incarnation.send_cold.timer_resent
+            self2.incarnation.send.una plan.seq i7
+        _root_.Counted.C.pure { self2.incarnation.send_cold with timer_resent := r1 }
       else _root_.Counted.C.pure self2.incarnation.send_cold
     let b2 ←
       match r with
@@ -466,8 +454,8 @@ theorem output.Conn.sent_cold.up
   have := @fictionet_layer_tcp.Counted.seq.sub0.up
   have := @fictionet_layer_tcp.Counted.output.Conn.sent_zwp.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
-  have := @fictionet_layer_tcp.Counted.seq.max64.up
   have := @fictionet_layer_tcp.Counted.seq.min64.up
+  have := @fictionet_layer_tcp.Counted.output.timer_resent.up
   have := @fictionet_layer_tcp.Counted.output.round_sent.up
   unfold fictionet_layer_tcp.output.Conn.sent_cold output.Conn.sent_cold
   count_walk
@@ -484,8 +472,8 @@ theorem output.Conn.sent_cold.down
   have := @fictionet_layer_tcp.Counted.seq.sub0.down
   have := @fictionet_layer_tcp.Counted.output.Conn.sent_zwp.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down
-  have := @fictionet_layer_tcp.Counted.seq.max64.down
   have := @fictionet_layer_tcp.Counted.seq.min64.down
+  have := @fictionet_layer_tcp.Counted.output.timer_resent.down
   have := @fictionet_layer_tcp.Counted.output.round_sent.down
   unfold fictionet_layer_tcp.output.Conn.sent_cold output.Conn.sent_cold
   count_walk

@@ -5,7 +5,7 @@ import all FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
 public import FictionetCoreCounted.rtt_Tcp_expire
 public import FictionetLayerTcpCounted.alive_Conn_arm_idle
 public import FictionetLayerTcpCounted.alive_Conn_owe_keep_alive
-public import FictionetLayerTcpCounted.assemble_Run
+public import FictionetLayerTcpCounted.assemble_Runs
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.seq_reached
 public import CoreProofs.Lemmas.CountedBound
