@@ -1,3 +1,5 @@
+import StackProofs.Top.Accept.InForceCalls
+import StackProofs.Top.Accept.IpRecord
 import StackProofs.Top.Accept.FinalStands
 
 /-! # OPEN: the fields of `CallShows` that no theorem gives for one call
@@ -51,7 +53,8 @@ theorem stations (c : CallRan codeOffsets s n call m next seen entries calls ite
     StationsRight s g step := sorry
 
 theorem inForcePolls (c : CallRan codeOffsets s n call m next seen entries calls items g r step) (poll : polls step.call = true) :
-    InForce s (r.and (recordsSeen seen items)) step := sorry
+    InForce s (r.and (recordsSeen seen items)) step :=
+  c.inForce_of_poll_control poll (StackAcceptJoin.ip_controlled c.there c.records c.holds)
 
 theorem pollSays (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (notAt : ∀ asked due, step.call ≠ .wakeAt asked due) (notIn : ∀ asked wait, step.call ≠ .wakeIn asked wait) :
