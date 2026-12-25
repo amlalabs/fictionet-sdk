@@ -48,26 +48,21 @@ def ReasmNoRedirect4 (q : Whole.State) : Prop := ∃ came, Began4 came q ∧ Pla
 /-- `q'` has no IPv4 route that `q` had not. -/
 def NoNewRoute4 (q q' : Whole.State) : Prop := ∀ e ∈ q'.paths.routes, e.key.ipv6 = false → e ∈ q.paths.routes
 
-/-- A host event sends a message of its own or one of the upper layer. -/
-def sendsMessage : Whole.Ev → Prop
-  | .send4 .. | .send6 .. | .out .. => True
+/-- A host event sends a message of its own or one of the upper layer, or sets the default router. -/
+def sendsOrRoutes : Whole.Ev → Prop
+  | .send4 .. | .send6 .. | .out .. | .setGateway4 .. => True
   | _ => False
 
 /-- A native event takes no Redirect from the link. -/
 def TakesNoRedirect (c₀ : Config) (ev : IpNativeRoutedEv) : Prop := Plain4 (ipNativeRoutedBelow c₀ ev)
 
-/-- A native event takes nothing from the upper layer, and gives the link no message. -/
-def SendsNothing (c₀ : Config) (ev : IpNativeRoutedEv) : Prop :=
-  ipNativeRoutedAbove c₀ ev = [] ∧ ∀ frame, .frame frame ∉ ipNativeRoutedDown c₀ ev
+/-- A native event sends no message, and sets no default router. -/
+def SendsNothing (ev : IpNativeRoutedEv) : Prop := ∀ whole address, ev.rule = some (whole, address) → ¬ sendsOrRoutes whole
 
 variable {cfg wide : HostConfig} {c₀ : Config} {st st' : IpEvolvedState}
 
-private theorem SendsNothing.silent (quiet : SendsNothing c₀ (.evolved (.normal ev))) : ¬ sendsMessage ev := by
-  intro sends
-  cases ev <;> first | exact sends.elim | exact quiet.2 _ (.head _) | cases quiet.1
-
 private theorem wholeStep_route4 (stored : ReasmNoRedirect4 q) (plain : TakesNoRedirect c₀ (.evolved (.normal ev)))
-    (quiet : ¬ sendsMessage ev) (step : Whole.Step cfg ipChoices q ev q') : NoNewRoute4 q q' := by
+    (quiet : ¬ sendsOrRoutes ev) (step : Whole.Step cfg ipChoices q ev q') : NoNewRoute4 q q' := by
   intro e member _
   rcases wholeStep_routes step with caches | same
   · cases ev with
@@ -82,7 +77,7 @@ private theorem wholeStep_route4 (stored : ReasmNoRedirect4 q) (plain : TakesNoR
   · exact same member
 
 private theorem takenStep_route4 (stored : ReasmNoRedirect4 q) (plain : TakesNoRedirect c₀ (.evolved (.normal ev)))
-    (quiet : ¬ sendsMessage ev) (step : TakenStep wide cfg ipChoices q ev q') : NoNewRoute4 q q' := by
+    (quiet : ¬ sendsOrRoutes ev) (step : TakenStep wide cfg ipChoices q ev q') : NoNewRoute4 q q' := by
   cases error : sendsError6 ev with
   | false => exact wholeStep_route4 stored plain quiet (takenStep_plain error step)
   | true =>
@@ -92,7 +87,7 @@ private theorem takenStep_route4 (stored : ReasmNoRedirect4 q) (plain : TakesNoR
     · exact same member
 
 private theorem ipEvolvedStep_route4 {ev : IpEvolvedEv} (stored : ReasmNoRedirect4 st.q)
-    (plain : TakesNoRedirect c₀ (.evolved ev)) (quiet : SendsNothing c₀ (.evolved ev)) (step : IpEvolvedStep c₀ st ev st') :
+    (plain : TakesNoRedirect c₀ (.evolved ev)) (quiet : SendsNothing (.evolved ev)) (step : IpEvolvedStep c₀ st ev st') :
     NoNewRoute4 st.q st'.q := by
   cases ev with
   | normal ev =>
@@ -104,17 +99,17 @@ private theorem ipEvolvedStep_route4 {ev : IpEvolvedEv} (stored : ReasmNoRedirec
         rcases host with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩
         · exact member
         · exact (List.mem_filter.mp member).1
-      | setGateway4 => cases quiet.1
+      | setGateway4 => exact absurd trivial (quiet _ _ rfl)
       | _ => exact settings.elim
-    · exact wholeStep_route4 stored plain quiet.silent ((hostStep_iff settings).1 host)
+    · exact wholeStep_route4 stored plain (quiet _ _ rfl) ((hostStep_iff settings).1 host)
   | routed =>
     obtain ⟨_, _, _, _, _, _, whole, rfl⟩ := step
-    exact wholeStep_route4 stored plain (SendsNothing.silent quiet) whole
+    exact wholeStep_route4 stored plain (quiet _ _ rfl) whole
   | taken =>
     obtain ⟨_, _, _, _, _, _, _, taken, rfl⟩ := step
-    exact takenStep_route4 stored plain (SendsNothing.silent quiet) taken
-  | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; exact absurd trivial (SendsNothing.silent quiet)
-  | routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; exact absurd trivial (SendsNothing.silent quiet)
+    exact takenStep_route4 stored plain (quiet _ _ rfl) taken
+  | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; exact absurd trivial (quiet _ _ rfl)
+  | routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; exact absurd trivial (quiet _ _ rfl)
   | commit =>
     obtain ⟨fits, rfl⟩ := step
     intro e member _
@@ -137,7 +132,7 @@ private theorem ipEvolvedStep_route4 {ev : IpEvolvedEv} (stored : ReasmNoRedirec
 
 /-- After a native event that takes no Redirect and sends nothing, every IPv4 route was there before. -/
 theorem ipNativeRoutedStep_route4 {ev : IpNativeRoutedEv} (stored : ReasmNoRedirect4 st.q) (plain : TakesNoRedirect c₀ ev)
-    (quiet : SendsNothing c₀ ev) (step : IpNativeRoutedStep c₀ st ev st') : NoNewRoute4 st.q st'.q := by
+    (quiet : SendsNothing ev) (step : IpNativeRoutedStep c₀ st ev st') : NoNewRoute4 st.q st'.q := by
   cases ev with
   | evolved => exact ipEvolvedStep_route4 stored plain quiet step.1
   | orderedExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact fun _ member _ => member
@@ -170,7 +165,7 @@ theorem ipNativeRoutedRuns_stored {e4₀ : List Cidr4} {g4 : List U32} {g6 : Lis
 /-- Over events that take no Redirect and send nothing, every IPv4 route after was there before. -/
 theorem ipNativeRoutedRuns_route4 {log : List IpNativeRoutedEv} (stored : ReasmNoRedirect4 st.q)
     (runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) log st') (plain : ∀ ev ∈ log, TakesNoRedirect c₀ ev)
-    (quiet : ∀ ev ∈ log, SendsNothing c₀ ev) : NoNewRoute4 st.q st'.q := by
+    (quiet : ∀ ev ∈ log, SendsNothing ev) : NoNewRoute4 st.q st'.q := by
   suffices both : ReasmNoRedirect4 st'.q ∧ NoNewRoute4 st.q st'.q from both.2
   induction runs with
   | nil same => subst same; exact ⟨stored, fun _ member _ => member⟩

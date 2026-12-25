@@ -22,19 +22,18 @@ namespace StackGlue.Poll
 
 variable {c₀ : Config}
 
-/-- The event answers an ICMPv4 message, or takes back a refused IPv4 datagram. -/
+/-- The event answers an ICMPv4 message, takes back a refused IPv4 datagram, or ends an IPv4 reassembly. -/
 def Asks4 : Whole.Ev → Prop
-  | .icmp4 .. | .completeReasmIcmp4 .. | .handBack4 .. => True
+  | .icmp4 .. | .completeReasmIcmp4 .. | .handBack4 .. | .expireReasm4 .. => True
   | _ => False
 
-/-- Such an event leaves the messages owed as they are. What it makes owed is an IPv4 message, and goes to a first hop
-of its own path at the time of the event.
-A message put together that it answers has its first octets from one fragment. -/
+/-- Such an event leaves the messages owed as they are. An IPv4 message it makes owed goes to a first hop of its own
+path at the time of the event. A message put together that it answers has its first octets from one fragment. -/
 structure Answered4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop where
   block : e.FirstBlock4 st
   kept : ∀ ev, wholeEvent e = some ev → Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev
-  routed : ∀ ev, wholeEvent e = some ev → Asks4 ev → ∀ more, st'.q.owed = st.q.owed ++ more → ∀ f ∈ more,
-    byteAt f.bytes 0 / 16 = 4 ∧ ∃ now, ipNativeRoutedTime c₀ e = some now ∧
+  routed : ∀ ev, wholeEvent e = some ev → Asks4 ev → ∀ f ∈ owedMadeBy ev, byteAt f.bytes 0 / 16 = 4 →
+    ∃ now, ipNativeRoutedTime c₀ e = some now ∧
       OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) (takenIn e)) st.routes4 st.routes6 st.q.paths now
         (key4 f.bytes) f.nextHop
 

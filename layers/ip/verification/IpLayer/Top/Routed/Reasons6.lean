@@ -84,11 +84,11 @@ def Reasoned6 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Pro
     | .icmp4 .. | .completeReasmIcmp4 .. | .handBack4 .. => False
     | _ => told []
 
-/-- Each message the event `e` makes owed goes to a first hop of its own path, at the time of the event or of the
-last step (RFC 1122 3.3.1.1, RFC 4861 5.2). -/
+/-- Each message the event `e` makes owed goes to a first hop of its own path (RFC 1122 3.3.1.1, RFC 4861 5.2), at the
+time of the event. If it ends no IPv4 reassembly, it may be the time of the last step. -/
 def OwedByRoute (c₀ : Config) (st st' : IpEvolvedState) (e : IpNativeRoutedEv) : Prop :=
   ∀ ev address, e.rule = some (ev, address) → ∀ more, st'.q.owed = st.q.owed ++ more → ∀ f ∈ more,
-    ∃ now, (now = st.q.aged ∨ ipNativeRoutedTime c₀ e = some now) ∧
+    ∃ now, (now = st.q.aged ∧ endsReasm4 ev = false ∨ ipNativeRoutedTime c₀ e = some now) ∧
       OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths now
         (if byteAt f.bytes 0 / 16 = 6 then key6 f.bytes else key4 f.bytes) f.nextHop
 

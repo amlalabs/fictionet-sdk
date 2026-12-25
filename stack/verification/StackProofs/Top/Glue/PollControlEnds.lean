@@ -46,7 +46,8 @@ theorem explained_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
   | none => exact ⟨by simp only [Explained, is_], fun known => absurd is_ known⟩
   | some ev =>
     have rule := rule_of_wholeEvent is_
-    refine ⟨?_, fun _ => routed _ _ rule⟩
+    refine ⟨?_, fun _ more added f inside =>
+      (routed _ _ rule more added f inside).imp fun _ goes => ⟨goes.1.imp_left And.left, goes.2⟩⟩
     unfold Reasoned6 at reason
     rw [rule] at reason
     unfold Explained
@@ -68,14 +69,34 @@ theorem explained_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
       | none => exact fun unknown => quietError6_reasons (reason.2 unknown)
     | _ => trivial
 
-/-- A step with the reason IP gives answers nothing over IPv4. -/
+/-- A step with the reason IP gives makes no IPv4 message but the error for a reassembly it ends. -/
 theorem answered4_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (one : ReasonedStep c₀ st e st') :
-    Answered4 c₀ st e st' :=
-  .other fun ev is_ asks => by
-    have reason := one.2.1
+    Answered4 c₀ st e st' := by
+  obtain ⟨step, reason, routed⟩ := one
+  by_cases ends : ∃ now k owe, wholeEvent e = some (.expireReasm4 now k owe)
+  · obtain ⟨now, k, owe, is_⟩ := ends
+    have kept : st'.q.owed = st.q.owed ++ owe := by
+      cases e with
+      | evolved e =>
+        obtain ⟨step, evolved, -⟩ := step
+        cases e <;> cases is_ <;> first
+          | exact (Bool.false_ne_true evolved.symm).elim
+          | (obtain ⟨-, -, -, -, -, -, _, ended, rfl⟩ := step
+             obtain ⟨_, facts⟩ := step_expire_reasm4_facts (takenStep_plain rfl ended)
+             rw [facts.state_eq])
+      | _ => cases is_
+    refine ⟨fun _ _ rule => ?_, fun _ known _ => ?_, fun _ known _ f inside four => ?_⟩
+    · cases (rule_of_wholeEvent is_).symm.trans rule; trivial
+    · cases is_.symm.trans known; exact kept
+    · cases is_.symm.trans known
+      obtain ⟨at_, ⟨_, no⟩ | time, first⟩ := routed _ _ (rule_of_wholeEvent is_) _ kept f inside
+      · cases no
+      · rw [ite_eq_right (by omega)] at first
+        exact ⟨at_, time, first⟩
+  · refine .other fun ev is_ asks => ?_
     unfold Reasoned6 at reason
     rw [rule_of_wholeEvent is_] at reason
-    cases ev <;> first | exact asks | exact reason
+    cases ev <;> first | exact asks | exact reason | exact ends ⟨_, _, _, is_⟩
 
 /-- The end of a reassembly of either version, with the reason IP gives, is accounted for. -/
 theorem accountedStep_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {x : Nat × Key}

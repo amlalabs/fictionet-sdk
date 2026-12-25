@@ -55,11 +55,11 @@ theorem answerRule4_explained {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
       cases ev <;> first | exact kind.elim | exact absurd none_ (hand_back_shown step is_) | exact answers
     refine ⟨?_, routed_of_none step is_ silent, ?_, fun ev address known => (rule ev address known).2.1,
       fun ev known => (rule ev _ (rule_of_wholeEvent known)).2.2.2,
-      fun _ _ _ more added f inside => ?_⟩
+      fun _ known _ f inside _ => ?_⟩
     · cases ev <;> first
         | exact kind.elim | exact absurd none_ (hand_back_shown step is_) | simp only [Explained, is_]
     · cases ev <;> first | exact kind.elim | simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]
-    · cases ipNativeRoutedStep_owes_nothing step (owedMade_of_wholeEvent is_ silent) added ▸ inside
+    · cases is_.symm.trans known; rw [silent] at inside; cases inside
 
 private theorem answerRule4_with_six {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (rule : AnswerRule4 c₀ st e st')
     (real : Whole.Six) (held : real.held = st.q.six.held) (router : real.defaultRouter = st.q.six.defaultRouter) :

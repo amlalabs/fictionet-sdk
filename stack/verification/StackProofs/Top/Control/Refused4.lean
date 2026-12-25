@@ -72,7 +72,7 @@ theorem refused4_explained {past : List Nat} {at_ : U64} {p : List UInt8} {link 
     rw [address]
     exact answer.routed
   refine ⟨?_, fun _ more added f inside => ⟨at_.val, .inr time, ?_⟩, ?_, fun _ _ known => ?_,
-    fun _ known _ => ?_, fun _ _ _ more added f inside => (routed more added f inside).imp_right fun first => ⟨_, time, first⟩⟩
+    fun _ known _ => ?_, fun _ known _ f inside _ => ?_⟩
   · simp only [Explained, is_]
     refine ⟨answer.version, fun none_ => ⟨at_, rfl, ?_⟩⟩
     rcases answer.silent none_ with forbidden | gone | group | limit | ring | noHop
@@ -88,6 +88,7 @@ theorem refused4_explained {past : List Nat} {at_ : U64} {p : List UInt8} {link 
   · simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]
   · cases (rule_of_wholeEvent is_).symm.trans known; trivial
   · cases is_.symm.trans known; rfl
+  · cases is_.symm.trans known; exact ⟨_, time, (routed _ rfl f inside).2⟩
 
 variable {start : IpEvolvedState → Prop} {l es : List IpNativeRoutedEv}
 
