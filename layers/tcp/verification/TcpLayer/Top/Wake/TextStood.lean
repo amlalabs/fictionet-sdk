@@ -66,7 +66,7 @@ theorem TextStood.trans {mid : Tcp M Bf Rn Rw Ow} {l₁ : List TcpSettleEv}
   obtain ⟨ran₂, rfl, waits₂⟩ := next
   refine ⟨ran₁ ++ ran₂, List.append_assoc _ _ _, fun es h' rel' nm since from_ waited => ?_⟩
   rw [List.append_assoc] at waited
-  obtain ⟨before, after⟩ := waited.split rel
+  obtain ⟨before, after⟩ := waited.split rel (by simpa only [List.append_assoc] using rel')
   exact waits₂ es h' rel' nm since (waits₁ [] h (by simpa using rel) nm since from_ (by simpa using before)) after
 
 /-- Every call from a host of TCP's relation keeps `TextStood`. -/

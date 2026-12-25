@@ -119,7 +119,7 @@ theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens now host c
     obtain ⟨steps, done, _, onRecord, stood, stamped⟩ := ih after
     exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, .cons live after onRecord,
       by simpa only [List.append_assoc] using ((TcpTop.TextStood.of_call fun _ _ _ _ rel' waited from_ =>
-        from_.of_send_in_place live place owned ran rel' waited).later es).trans after stood,
+        from_.of_send_in_place live place ran rfl rel' waited).later es).trans after stood,
       fun from_ so_far => by
         simpa only [List.append_assoc] using stamped from_ (so_far.grow at' onTime)⟩
   | received place owned some_ held consumed _ ih =>
@@ -128,7 +128,7 @@ theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens now host c
     obtain ⟨steps, done, _, onRecord, stood, stamped⟩ := ih after
     exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, .cons live after onRecord,
       by simpa only [List.append_assoc] using ((TcpTop.TextStood.of_call fun _ _ _ _ rel' waited from_ =>
-        from_.of_consume_in_place live place owned some_ held consumed rel' waited).later es).trans after stood,
+        from_.of_consume_in_place live place consumed rfl rel' waited).later es).trans after stood,
       fun from_ so_far => by
         simpa only [List.append_assoc] using stamped from_ (so_far.grow at' onTime)⟩
 
