@@ -19,7 +19,7 @@ fictionet_layer_link.Link.broadcast4_loop
 fictionet_layer_link.Link.call
 fictionet_layer_link.Link.drop_owed_arp_loop
 fictionet_layer_link.Link.fail_due_arp_loop
-fictionet_layer_link.Link.failed4_loop
+fictionet_layer_link.Link.failed4_place_loop
 fictionet_layer_link.Link.first_empty_loop
 fictionet_layer_link.Link.first_free_loop
 fictionet_layer_link.Link.freed_at_loop
