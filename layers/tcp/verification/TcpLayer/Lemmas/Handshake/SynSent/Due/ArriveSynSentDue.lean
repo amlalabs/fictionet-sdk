@@ -163,7 +163,7 @@ structure SynSentDueInputs
   /-- `Layer.prepare` totality for `0 < owed_len` on the ticked host `after`. -/
   prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
     TcpTopRel mem laws config key cookieKey deviceMtu after l' h →
-    0 < after.owed_len.val → (OwesPrepare (tcpTakes mem) after (effNow s now) ∨ HeldBack (tcpTakes mem) after (effNow s now))
+    0 < after.owed_len.val → OwesReply mem after (effNow s now)
   /-- Open `SynSentProcessGuard` arm on a ticked quiet `SYN-SENT` row when `0 < after.owed_len.val`. -/
   processOwedPos : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -229,7 +229,7 @@ theorem arrive_synSent_due_sent
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (inputs : SynSentDueInputs mem laws config key cookieKey deviceMtu s l h now) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -452,7 +452,7 @@ theorem arrive_synSent_due
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (unsent : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)

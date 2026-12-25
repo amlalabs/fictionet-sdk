@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollCursorFreshBundle
 import StackProofs.Top.Glue.PollNetTraceUdpEnds
 import StackProofs.Top.Glue.PollPublicPollJoinStill
 import StackProofs.Top.Glue.PollNetTraceStepQuietLink
+import StackProofs.Top.Glue.PollNetTraceTcpLeftOnly
 
 /-! # The joined layers from the state where a native step began
 
@@ -70,7 +71,7 @@ theorem NoCallAbove.noUser {h : List TcpLayerTopJoin.LayerEvSettle} (none_ : NoC
 /-- The TCP host went on from the log and history of `m`, and `h` passed since. No socket called it. -/
 abbrev PublicTcpSince (m : PublicModel p) (T : U64) (t : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O)
     (h : List TcpLayerTopJoin.LayerEvSettle) : Prop :=
-  LayerTimed (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
+  LayerTimed (TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst
     p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpRules T m.tcpLog m.tcpEvents t h ∧
     NoCallAbove h
 

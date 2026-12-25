@@ -266,12 +266,12 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
     hsy hign hfind hslot hsr ⟨unsent, ⟨hwake_le, hwake_lt⟩, reached, notPacingOnly, threshold⟩ v6ev
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
-  have prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) := fun pos =>
+  have prepare : 0 < s.owed_len.val → OwesReply mem s now := fun pos =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now rel pos
       (prepareTotal now H)
   have prepareAfter {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
       (kept : TcpTopInvPlus mem laws config key cookieKey deviceMtu after l' h) (positive : 0 < after.owed_len.val) :
-      (OwesPrepare (tcpTakes mem) after (effNow s now) ∨ HeldBack (tcpTakes mem) after (effNow s now)) :=
+      OwesReply mem after (effNow s now) :=
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       (effNow s now) kept.toRel positive (prepareTotal (effNow s now) kept)
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,

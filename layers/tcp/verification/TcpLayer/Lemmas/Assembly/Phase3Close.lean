@@ -11,6 +11,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.OwesReply
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Scoreboard
@@ -57,7 +58,7 @@ def ArriveObl (mem : memory.Memory M Bf Rn Rw Ow)
         Rel s'' (l ++ es ++ es') (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
-     (a = .Done ∧ (OwesPrepare m s now ∨ HeldBack m s now) ∧ r.controlOnly l (tcpReading.below (downs h) (.record b)) ∧
+     (a = .Done ∧ OwesReply mem s now ∧ r.controlOnly l (tcpReading.below (downs h) (.record b)) ∧
       ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
 

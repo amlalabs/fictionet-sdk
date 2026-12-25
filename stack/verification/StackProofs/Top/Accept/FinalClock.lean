@@ -6,9 +6,8 @@ import StackProofs.Top.Glue.PollNetTraceStepLowerStamped
 
 /-! # The last join: what one call put on record is on the clock
 
-The fields `ip` and `tcp` of `CallShows`, for one call. NOT here: `tcp` at `tcpSendSlice` and `tcpRecvSlice`
-(`tcpByPlace`), which TCP makes on a row by its place, at no time; and the field `link`, whose record leaves
-out the ticks of Link's start (`lowerStamped` has the fact of the model's whole log). -/
+`lowerStamped`: what the call added to the model's logs of Link and IP is on the clock of the call.
+`ipOnClock`: the field `ip` of `CallShows`, for one call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
@@ -28,12 +27,6 @@ theorem ipRules_eq (c : CallRan codeOffsets s n call m next seen entries calls i
     ipRules s = m.ipRules := by
   show IpLayerTop.ipNativeRoutedRfc s.ip [] [] [] publicInitialSix = _
   rw [c.stood.settings.model.ip]
-
-/-- The text's rules of TCP are the model's. -/
-theorem tcpRules_eq (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    tcpRules codeOffsets s = m.tcpRules := by
-  rw [tcpRules_code, c.stood.settings.model.tcp, c.stood.settings.model.tcpKey,
-    c.stood.settings.model.cookieKey, c.stood.settings.model.mtu]
 
 /-- What the call added to the model's logs of Link and IP is on their clock at the time of the step. -/
 theorem lowerStamped (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
@@ -62,19 +55,7 @@ theorem ipOnClock (c : CallRan codeOffsets s n call m next seen entries calls it
   · exact on.at
   · exact ip_onTime_duties rel on.onTime
 
-/-- `CallShows.tcp`, but for the two calls TCP makes by a row's place. -/
-theorem tcpOnClock (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    (timed : call.tcpByPlace = false) :
-    OnClock (tcpRules codeOffsets s) r.tcpLog (recordsSeen seen items).tcpLog
-      (if polls step.call then msOf step.now else g.tcpNow) := by
-  have clock : callTime before.sockets.tcp.now = g.tcpNow := by
-    rw [callTime, ← c.stood.with_.program.tcpNow]
-    exact Nat.min_eq_left (c.stood.tcp.inTime.clock.trans (Nat.min_le_right _ _))
-  exact tcp_onClock codeOffsets c.tcpRules_eq c.saw c.ordered.valid c.there timed c.stood.with_.records.tcpLog items
-    c.ran.shown clock
-
 #print axioms lowerStamped
 #print axioms ipOnClock
-#print axioms tcpOnClock
 
 end StackAccept.CallRan

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollTcpHostRan
+import StackProofs.Top.Glue.PollNetTraceTcpLeftOnly
 import StackProofs.Top.Glue.PollNetTraceModel
 import StackProofs.Top.Glue.PollNetTraceCrossing
 import StackProofs.Top.Glue.PollNetTraceUdpEndsKept
@@ -58,10 +59,10 @@ structure PublicLowerReached (p : PublicProfile) (s : p.Iface) (m : PublicModel 
   installed : InstalledRoutesFrom s m.applied
   owed : PublicOwedAt s.stack.ip m.ipLog m.owed
 
-/-- TCP at its history. No call before the first sync reads the device MTU, so the
+/-- TCP at its history, with what it left alone. No call before the first sync reads the device MTU, so the
 history is that of a host with the interface's from the start. -/
 def PublicTcpReached (p : PublicProfile) (t : p.TcpTable) (m : PublicModel p) : Prop :=
-  TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
+  TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
     m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu (tcpAtMtu t.host m.base.mtu) m.tcpLog m.tcpEvents
 
 structure PublicUdpReached (p : PublicProfile) (sockets : p.Sockets) (m : PublicModel p) : Prop where

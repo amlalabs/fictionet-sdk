@@ -123,7 +123,7 @@ theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel
       cases found
   · -- TCP and UDP: each told that it may send, at the history it had.
     obtain ⟨host, us, clears, unblocks, same⟩ := StackEffect.socket_unblocked_ran heard
-    obtain ⟨host', clears', tcpNext⟩ := tcp_unblocked_at_mtu (one := before.sockets.tcp) reached.tcp
+    obtain ⟨host', clears', tcpNext⟩ := tcp_unblocked_at_mtu (one := before.sockets.tcp) reached.tcp.1
     obtain rfl : host' = host := Library.ok_inj (clears'.symm.trans clears)
     have mtu := (tcp_unblocked_keeps_device_mtu p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer.rows
       clears).1
@@ -148,7 +148,7 @@ theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel
         sources := { reached.lower.sources with }
         installed := reached.lower.installed.of_same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
         owed := ⟨rfl⟩ }
-      tcp := tcpNext
+      tcp := ⟨tcpNext, reached.tcp.2⟩
       udp := ⟨PublicSourceHistory.OnRows.carrier ⟨udpNext.lookups, q, tagged, udpNext.state⟩ table
           udpNext.aligned.source_positions,
         ⟨q, tagged, udpNext.state, udpNext.aligned⟩, ⟨owing, by simpa using udpNext.ledger, udpNext.owing⟩, rooms⟩

@@ -138,11 +138,8 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
           (m.base.linkClock.arrive_bridge _ staged reached)).symm.trans free
     obtain ⟨holder, H, reached, frames, quiet, up⟩ := publicJoined_deliver spec m.base.linkMtu cap
       (public_udp_lawful_since p) at_.crossed.lower.linked (s := start) (control := initControl) rfl whole joined
-    have kept : PublicSynced p after m := by
-      obtain ⟨_, _, _, ⟨⟨_, _, ⟨⟨_, ⟨_, _, top, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := reached
-      exact top.clock_inv.device_mtu_eq
     exact (PublicJoinedSince.ran (after := after) (shown := [.received frame])
-      (device := fun events => events = [.received frame]) at_ reached (at_.deliver_frame_facts run limit kept)
+      (device := fun events => events = [.received frame]) at_ reached (at_.deliver_frame_facts run limit reached.synced)
       (·.elim (deliver_frame_keeps_marks run).marked (·.elim id up))
       (by simp [PublicObservation.ofDevice]) rfl frames.symm (by simp) (.inr quiet)
       (by simpa [PublicObservation.framesRead] using fits) (by simp [PublicObservation.framesOverLimit])).weaken
@@ -170,15 +167,12 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       · have turn := (deliver_frame_keeps_fields (socketUpper p.tcp p.udp) run).2.1
         change PairInv _ _ _ (⟨set.tcp.host, _, set.udp.udp, _, stack.turn, _⟩ : TransportPair _ _ _ _ _ _ _ _ _ _) _
         rw [turn]; exact pair
-    have kept : PublicSynced p after m := by
-      obtain ⟨_, _, _, ⟨⟨_, _, ⟨⟨_, ⟨_, _, top, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := rested
-      exact top.clock_inv.device_mtu_eq
     have limit : stack.link.receive_limit = before.ifaceState.stack.link.receive_limit := by
       rcases over.link with ⟨_, same_⟩ | ⟨_, same_⟩
       · rw [same_]
       · rw [same_]; rfl
     exact (PublicJoinedSince.ran (after := after) (shown := [.overLimit frame]) (H := [])
-      (device := fun events => events = [.received frame]) at_ rested (at_.deliver_frame_facts run limit kept)
+      (device := fun events => events = [.received frame]) at_ rested (at_.deliver_frame_facts run limit rested.synced)
       (·.elim (deliver_frame_keeps_marks run).marked (·.elim False.elim (absurd rfl)))
       (by simp [PublicObservation.ofDevice]) rfl rfl (by simp) (.inl rfl)
       (by simp [PublicObservation.framesRead]) (by simpa [PublicObservation.framesOverLimit] using long)).weaken

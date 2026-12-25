@@ -210,7 +210,7 @@ private theorem a_poll_is_due (start : PublicNetStart Lo (OwnedLoopbackExchange.
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   obtain ⟨m, reached, kept⟩ := (before e (one (sending e))).tablesKept first (start.tablesKept first)
   obtain ⟨lower, lowerRead⟩ := reached.lower_wake_returns
-  obtain ⟨tcpWake, tcpRead, _⟩ := TcpLayerTopJoin.tcp_meets_open_resolution_with_settle.wake reached.tcp
+  obtain ⟨tcpWake, tcpRead, _⟩ := TcpLayerTopJoin.tcp_meets_open_resolution_with_settle.wake reached.tcp.1
   replace tcpRead := (TcpLayerTop.wake_mtu _ m.base.mtu).symm.trans tcpRead
   obtain ⟨udpWake, wake, seen⟩ := active_udp_wake_observed (s := e.iface1) (ss := (queuedNet e).sockets)
     Lo.storage.udpLayer.rows reached.udp.carrier.table kept.tcp.ready.resting lowerRead tcpRead
