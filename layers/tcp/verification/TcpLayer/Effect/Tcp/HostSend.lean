@@ -48,9 +48,14 @@ theorem Tcp.host_send_eq
               { row with now := i } count urgent
           match r with
           | core.result.Result.Ok _ =>
+            let untimed ← output.Conn.text_untimed
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c
             let t := row_mut_back (some c)
             ok (fictionet_interface_streams.tcp.TcpHostAnswer.Taken,
-              { self with rows := t })
+              { self with rows := t, text_untimed := self.text_untimed || untimed })
           | core.result.Result.Err e =>
             let te ← tcp_error_of e
             let t := row_mut_back (some c)

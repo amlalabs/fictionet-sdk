@@ -18,7 +18,7 @@ namespace TcpEffect
 theorem arrive_row_with_eq
     {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16) (destination_port : Std.U16) (ce tw_offers : Bool) (now : Std.U64) :
     fictionet_layer_tcp.arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded seg bytes network source_port destination_port ce tw_offers now =
-      ((do
+      thenWaits (do
       let i ← if now > row.now
                 then ok now
                 else ok row.now
@@ -100,6 +100,8 @@ theorem arrive_row_with_eq
           arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
-      ) : Result (arrive.Reply × (conn.Conn B E))) := rfl
+      ) := by
+  rw [fictionet_layer_tcp.arrive_row_with, arrive_row_with_mtu_eq]
+  rfl
 
 end TcpEffect

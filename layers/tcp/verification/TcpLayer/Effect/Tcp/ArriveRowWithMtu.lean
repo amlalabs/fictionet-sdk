@@ -27,7 +27,8 @@ def thenWaits {A B E : Type _} (handled : Result (A × conn.Conn B E)) : Result 
   handled >>= fun (answer, row) => ok (answer, waitedRow row)
 
 @[simp] theorem thenWaits_ok {A B E : Type _} (answer : A) (row : conn.Conn B E) :
-    thenWaits (ok (answer, row)) = ok (answer, waitedRow row) := rfl
+    thenWaits (ok (answer, row)) = ok (answer, waitedRow row) := by
+  simp only [thenWaits, bind_ok, uncurry_apply_pair]
 
 theorem thenWaits_inv {A B E : Type _} {handled : Result (A × conn.Conn B E)} {answer : A}
     {next : conn.Conn B E} (run : thenWaits handled = ok (answer, next)) :
