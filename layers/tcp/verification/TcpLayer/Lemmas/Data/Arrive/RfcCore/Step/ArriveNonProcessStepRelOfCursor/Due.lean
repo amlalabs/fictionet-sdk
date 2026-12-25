@@ -22,7 +22,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopFrameHost TcpLayerTopDataKept TcpLayerTopDataRelOnTime TcpLayerTopDataRfc TcpLayerTopDataRfcRx
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
@@ -78,7 +77,8 @@ theorem arrive_nonProcess_step_due
     (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) (slotRecordId at_ row) row' inc')
     (hact_to_old : ∀ i r0 inc0, ActiveRowInc deviceMtu mem laws s' cs' (l ++ [ev]) i r0 inc0 →
       (i = at_ ∧ r0 = row' ∧ inc0 = inc') ∨ (i ≠ at_ ∧ ActiveRowInc deviceMtu mem laws s cs l i r0 inc0))
-    (hact0_at : ActiveRowInc deviceMtu mem laws s cs l at_ row inc) :
+    (hact0_at : ActiveRowInc deviceMtu mem laws s cs l at_ row inc)
+    (waits : WindowWaits row' inc'.agreed (entries inc'.log)) :
     DueInv deviceMtu mem laws s' cs' (l ++ [ev]) := by
   have hs_next : row'.send.next = nx := by rw [hsend]
   have hs_una : row'.send.una = row.send.una := by rw [hsend]
@@ -237,8 +237,7 @@ theorem arrive_nonProcess_step_due
         · exact Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega)))
   · intro i r0 inc0 hact_i
     rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
-    · subst i; subst r0; subst inc0
-      sorry
+    · subst i; subst r0; subst inc0; exact waits
     · exact hDue.window_waits i r0 inc0 hact0
   · intro i r0 inc0 hact_i hfin
     rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩

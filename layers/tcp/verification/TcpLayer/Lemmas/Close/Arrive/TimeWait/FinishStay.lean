@@ -96,7 +96,6 @@ open TcpLayerTopCloseArriveTwRfc TcpLayerTopCloseArriveTwSpec
 open TcpLayerTopCloseArriveTwClassify
 open TcpLayerTopDataRfc (getElem?_snoc_lt take_snoc_of_le lt_length_of_getElem?_snoc_ne)
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -712,7 +711,8 @@ theorem finish_tw_stay
           rw [hstay.send_buf_len] at hbuf
           have hbuf0 := (timeWait_send_clean hR hRows hNb hact htw).2.2.1
           rw [hbuf0] at hbuf; cases hbuf
-        window_waits := sorry
+        window_waits := .of_timeWait hrmi' (by rw [hstay.state]; trivial) (hRows'.connected hslot_i' (by rw [hstay.state]; trivial))
+          hstay.state (hstay.send_buf_len.trans (timeWait_send_clean hR hRows hNb hact htw).2.2.1)
         fin_queued_progress := fun _ hfq => by
           rw [hstay.send_fin] at hfq
           have hofa : ourFinAcked inc.agreed inc.proto = true := by

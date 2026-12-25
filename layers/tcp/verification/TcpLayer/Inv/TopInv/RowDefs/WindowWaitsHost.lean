@@ -31,8 +31,8 @@ theorem WindowWaits.at_slot {matched : Prop} {nm clock : Nat} (kept : WindowWait
   · exact kept.quiet quiet fun e added => ((wf.connected four).una_since.trans now).trans (dated e added)
   · have listening : row.state = .Listen := by
       cases state : row.state <;> simp_all [HasFourTuple]
-    exact .of_idle fun idle => not_established_of_opening logged (.inl listening)
-      ((SameWait.of_quiet inc.agreed (entries inc.log) quiet).stands.symm.trans idle.1)
+    exact .of_idle (fun idle => not_established_of_opening logged (.inl listening)
+      ((SameWait.of_quiet inc.agreed (entries inc.log) quiet).stands.symm.trans idle.1))
 
 theorem WindowWaits.host (kept : WindowWaits row inc.agreed (entries inc.log))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)

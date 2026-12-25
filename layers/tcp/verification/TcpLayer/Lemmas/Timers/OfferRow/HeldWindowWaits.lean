@@ -85,21 +85,25 @@ theorem windowWaits_held {persist wake : U64} {inc : Inc Msg}
         wf.congestion_wf.1 slot.slot_wf.flight.bounds.retry_end_le held
       fits := fun goes => TcpLayerTopTimersPlan.held_fits goes (runsLaw laws) slot.slot_wf.sack_board
         wf.congestion_wf.1 slot.slot_wf.flight.bounds.retry_end_le held }
+  have text {since : Nat} (waits : TextWaits inc.agreed (entries inc.log)) (unaSince : row.retrans.una_since.val ≤ since)
+      (from_ : TextWaitsFrom row since) := by
+    have ⟨idle, buffered⟩ := rests waits.1
+    exact (run idle).text (wake := wake) idle (of_decide_eq_false ((shut idle).symm.trans waits.2.2))
+      (waits.2.1.trans_eq buffered) (kept.counted notTimeWait ⟨waits.1.1, waits.1.2.1⟩) unaSince from_
   exact
     { since := kept.since
       counted := kept.counted
       closed := fun waits =>
         have idle := (rests waits.1).1
         (run idle).closed idle (of_decide_eq_true ((shut idle).symm.trans waits.2))
-          (kept.counted ⟨waits.1.1, waits.1.2.1⟩) ((by decide : 1 ≤ 1000).trans wf.rto_min)
+          (kept.counted notTimeWait ⟨waits.1.1, waits.1.2.1⟩) ((by decide : 1 ≤ 1000).trans wf.rto_min)
       text := fun k x m stood at_ =>
-        have ⟨waits, text, opened⟩ := stood.now
-        have ⟨idle, buffered⟩ := rests waits
-        (run idle).text idle (of_decide_eq_false ((shut idle).symm.trans opened)) (text.trans_eq buffered)
-          (kept.counted ⟨waits.1, waits.2.1⟩)
-          (kept.since false k _ ⟨stood.1, fun j low high =>
+        text stood.now
+          (kept.since notTimeWait false k _ ⟨stood.1, fun j low high =>
             have before := stood.2 j low high
             ⟨⟨before.1.1, before.1.2.1⟩, before.2.2⟩⟩ at_)
-          (kept.text k x m stood at_) }
+          (kept.text k x m stood at_)
+      retried := kept.retried
+      put_off := fun _ waits put => text waits wf.una_since (kept.put_off notTimeWait waits put) }
 
 end TcpLayerTopTimersOfferRow

@@ -466,10 +466,11 @@ theorem endNextStep_recordsStep {mem : memory.Memory M Bf Rn Rw Ow}
   have hR' := TcpLayerTopHandshakeSynRecvEndNextHost.endNext_hostReads H hR hRows.handOffs_complete hrel.clock_inv
   have hclk' := TcpLayerTopHandshakeSynRecvEndNextHost.endNext_clock H hrel.clock_inv
   have hreop' := TcpLayerTopHandshakeSynRecvEndNextRows.endNext_reopClean H hRows
-  ⟨_, hR', TcpLayerTopHandshakeSynRecvEndNextRows.endNext_rowsInv H hR hRows (fun _ hnm0 _ hinc0 hend =>
-      TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv hclk' hR' hreop'
-        (TcpLayerTopHandshakeSynRecvEndNextRows.endNext_listenClean H hRows) hnm0 hinc0 hend),
-    TcpLayerTopHandshakeSynRecvEndNextRows.endNext_notBefore H hRows hNB, TcpLayerTopHandshakeSynRecvEndNextRows.endNext_due H hRows hDue,
+  have hRows' := TcpLayerTopHandshakeSynRecvEndNextRows.endNext_rowsInv H hR hRows (fun _ hnm0 _ hinc0 hend =>
+    TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv hclk' hR' hreop'
+      (TcpLayerTopHandshakeSynRecvEndNextRows.endNext_listenClean H hRows) hnm0 hinc0 hend)
+  have hNB' := TcpLayerTopHandshakeSynRecvEndNextRows.endNext_notBefore H hRows hNB
+  ⟨_, hR', hRows', hNB', TcpLayerTopHandshakeSynRecvEndNextRows.endNext_due H hRows hDue hR' hRows' hNB',
     fun hold => by
       refine TcpLayerTopRowsInvPlus.recordsInv_step hold H.count H.other
         (fun n different => by simp [endCs, different]) H.slot H.at_row ?_

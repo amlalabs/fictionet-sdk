@@ -323,6 +323,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
         rw [rowEq]
         show c.send_cold.ts_bytes_at = 0#u64
         rw [hc, hseat]; exact rowFacts.stamped)
+      (.of_opening (hok.slot_wf.connected (by rw [hsr]; trivial)).matched.1 (.inr (.inr hsr)))
   rw [List.append_nil] at hclk' hq' hNB' hDue' logged openFirst
   -- The host half.
   obtain ⟨hkept, hR', hAt, hOnTime⟩ :=

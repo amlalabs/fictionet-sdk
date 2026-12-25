@@ -444,7 +444,6 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           (fun h => by rw [hholdRow] at h; cases h) hclk))
       · rw [hst] at h3; cases h3
     zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl hA_owes), fun _ => Or.inl (Or.inl hA_owes)⟩
-    window_waits := .of_opening hmatchA (.inr (.inr hA_st))
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
     fin_queued_ready := fun _ _ _ _ => .inl (Or.inl hA_owes)
     text_kept := .of_ready (Or.inl hA_owes)

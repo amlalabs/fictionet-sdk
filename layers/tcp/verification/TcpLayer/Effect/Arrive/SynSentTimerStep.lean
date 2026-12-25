@@ -20,41 +20,50 @@ variable {B E : Type}
 
 /-- The acknowledgment of our SYN stops the timer, or starts it again for the octets that went with the SYN. -/
 private theorem syn_acked_timer {row next : conn.Conn B E} {seg : arrive.Seg}
-    (run : arrive.Conn.syn_acked iR iM eR eM row seg = ok next) : TimerRuns next row := by
+    (run : arrive.Conn.syn_acked iR iM eR eM row seg = ok next) :
+    TimerRuns next row ∧ next.retrans.una_since = row.now := by
   have armed {sampled refreshed set out : conn.Conn B E} {t : fictionet_core.rtt.Tcp}
       (sample : arrive.Conn.sample_from_ack iR iM eR eM { row with incarnation.rtt := t } seg.stamps row.send.una =
         ok sampled)
       (refresh : conn.Conn.refresh_cold_mask iR iM eR eM (synAckedPreRefresh sampled) = ok refreshed)
       (idle : SynAckedIdle iR iM eR eM set out)
       (same : set.now = refreshed.now ∧ set.send = refreshed.send ∧ set.send_cold = refreshed.send_cold ∧
-        set.retrans.first_handoff = refreshed.retrans.first_handoff)
-      (later : (rtoFromNow set).val ≤ set.timers.retransmit.val) : TimerRuns out row := by
+        set.retrans.first_handoff = refreshed.retrans.first_handoff ∧
+        set.retrans.una_since = refreshed.retrans.una_since)
+      (later : (rtoFromNow set).val ≤ set.timers.retransmit.val) :
+      TimerRuns out row ∧ out.retrans.una_since = row.now := by
     have frame := sample_from_ack_storage_frame iR iM eR eM true _ _ _ _ sample
     have storage := frame.receiveStorage
     obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM (synAckedPreRefresh sampled)
     obtain rfl := Library.ok_inj (refresh.symm.trans shaped)
-    obtain ⟨now, send, cold, handoff⟩ := same
+    obtain ⟨now, send, cold, handoff, since⟩ := same
     have una : set.send.una = row.send.una := congrArg conn.Sending.una (send.trans frame.send)
+    have since : set.retrans.una_since = row.now := since.trans (congrArg (·.2.2.2.1.2.2.2.2) storage)
     have kept : TimerRuns set row :=
       ⟨now.trans (congrArg (·.2.2.2.1.2.2.2.2) storage),
         (congrArg conn.SendCold.ts_bytes_at cold).trans (congrArg (·.2.2.2.1.2.2.2.1) storage),
         (congrArg conn.Sending.max send).trans (congrArg conn.Sending.max frame.send),
+        (congrArg conn.Sending.iss send).trans (congrArg conn.Sending.iss frame.send),
         (congrArg UScalar.val una).ge,
-        (handoff.trans (congrArg (·.2.2.2.1.1) storage)).symm.trans, fun _ => .inl later⟩
+        (handoff.trans (congrArg (·.2.2.2.1.1) storage)).symm.trans, fun _ => .inl later, .inr since⟩
     cases idle with
-    | off => exact kept
-    | on _ arm => exact (arm_idle_timer arm).toRuns.trans kept
+    | off => exact ⟨kept, since⟩
+    | on _ arm =>
+      have armed := (arm_idle_timer arm).toRuns
+      rw [arm_idle_eq] at arm
+      obtain rfl := Library.ok_inj arm
+      exact ⟨armed.trans kept, since⟩
   cases (syn_acked_effect iR iM eR eM row seg next).mp run with
   | drained _ sample refresh _ set idle =>
     rw [conn.Conn.set_retransmit_eq] at set
     obtain rfl := Library.ok_inj set
-    exact armed sample refresh idle ⟨rfl, rfl, rfl, rfl⟩ (TcpLayerTopInv.le_far _)
+    exact armed sample refresh idle ⟨rfl, rfl, rfl, rfl, rfl⟩ (TcpLayerTopInv.le_far _)
   | armed _ sample refresh _ rto set idle =>
     rw [conn.Conn.set_retransmit_eq] at set
     rw [rto_ms_eq] at rto
     obtain rfl := Library.ok_inj set
     obtain rfl := Library.ok_inj rto
-    exact armed sample refresh idle ⟨rfl, rfl, rfl, rfl⟩ (Nat.le_refl _)
+    exact armed sample refresh idle ⟨rfl, rfl, rfl, rfl, rfl⟩ (Nat.le_refl _)
 
 private theorem syn_handshake_timer {row next : conn.Conn B E} {mss : Option U16} {scaling : Option U8}
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8} {ack : Bool}
@@ -113,28 +122,28 @@ theorem arrive_syn_sent_timer {row next : conn.Conn B E} {mss : Option U16} {sca
     obtain rfl := Library.ok_inj (lift.symm.trans lifted)
     have above : row.send.una.val < ack.val := of_decide_eq_true new.symm
     have moved : TimerRuns (synSentSynAckedInput shaken seg ack) shaken :=
-      ⟨rfl, rfl, rfl, (congrArg UScalar.val una).le.trans above.le, id, fun _ => .inr ⟨rfl, rfl⟩⟩
+      ⟨rfl, rfl, rfl, rfl, (congrArg UScalar.val una).le.trans above.le, id, fun _ => .inr ⟨rfl, rfl⟩, .inl rfl⟩
     cases (offer_window_effect iR iM eR eM _ _).mp offer
-    have rest := syn_acked_timer syn
+    obtain ⟨rest, since⟩ := syn_acked_timer syn
     have past : ack.val ≤ acked.send.una.val := rest.una
-    exact .of_moved ((show TimerRuns _ acked by timer_runs).trans (rest.trans (moved.trans kept)))
-      (above.trans_le past)
+    exact TimerView.Kept.toStep (.of_moved ((show TimerRuns _ acked by timer_runs).trans (rest.trans (moved.trans kept)))
+      (above.trans_le past) (since.trans (moved.now.trans kept.now)))
   cases (arrive_syn_sent_effect iR iM eR eM row mss scaling sack seg bytes shift _).mp run with
-  | unacceptable_ack | unsent_echo | rst_ignored | no_syn | zero_mss_keep => timer_row
+  | unacceptable_ack | unsent_echo | rst_ignored | no_syn | zero_mss_keep =>
+    exact TimerView.Kept.toStep (show TimerKept _ row by timer_row)
   | rst_reset _ _ reset | zero_mss_reset _ _ _ _ reset _ =>
-    have kept := reset_timer reset
-    exact kept
+    exact ((reset_timer reset).trans (owes_timer row true)).toStep
   | established status _ _ _ _ handshake lift syn offer _ _ _ =>
     exact opened status handshake lift syn offer
   | established_text status _ _ _ _ handshake lift syn offer _ text =>
-    exact (arrive_text_timer text).trans (opened status handshake lift syn offer)
+    exact (arrive_text_timer text).step (opened status handshake lift syn offer)
   | syn_received _ _ _ _ _ handshake refresh _ =>
     obtain ⟨kept, una, iss, rxt⟩ := syn_handshake_timer handshake
     obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
     obtain rfl := Library.ok_inj (refresh.symm.trans shaped)
     have back := una.trans (unacked.trans iss.symm)
-    refine ⟨.trans (by timer_runs) kept, fun _ old => ⟨back.symm, ?_,
-      (congrArg UScalar.val rxt).trans_le (old.2.2.1.trans_eq (congrArg UScalar.val una).symm), fun past => absurd back past⟩⟩
+    refine .of_syn (.trans (by timer_runs) kept) unacked una fun old => ⟨back.symm, ?_,
+      (congrArg UScalar.val rxt).trans_le (old.2.2.1.trans_eq (congrArg UScalar.val una).symm), fun past => absurd back past⟩
     exact (congrArg UScalar.val una).trans_lt (old.2.1.trans_eq (congrArg UScalar.val kept.max).symm)
 
 end TcpEffect

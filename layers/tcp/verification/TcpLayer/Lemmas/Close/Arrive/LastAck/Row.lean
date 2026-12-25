@@ -220,7 +220,7 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
             (TcpLayerOuter.arrive_Conn_arrive_ack_with_out _ _ _ _ c sg sack sack_len) hrun
           exact hwf.initial_none.of_run count inRangeFacts.iss_kept (by rw [inRangeFacts.max_kept])
         · exact fun _ => empty
-        · have step := TcpEffect.arrive_ack_with_timer hrun
+        · have ⟨step, -⟩ := TcpEffect.arrive_ack_with_timer hrun
           refine hwf.deferred_first.of_frame step.handoff step.una step.max ?_
           rw [huna, inRangeFacts.max_kept]
           split

@@ -600,6 +600,7 @@ theorem close_sync_invariants
                 exact ((((hwfI.connected hft_r).una_since.trans hX.1).trans clocked).trans called))
               (now := hX.1) (persist := (congrArg UScalar.val htm_per).le)
               (held := fun held => .inl (held.of_frame rfl (congrArg UScalar.val htm_rto).ge (congrArg UScalar.val htm_per).le))
+              (over := fun over => by rcases hsync_st with state | state | state <;> cases state.symm.trans over)
           · have kept := hdue.resend_kept nm.row r inc ha0
             have answered := TcpLayerLetGo.answered_kept (inc := inc) hinc1_ent (by simp) fun y out => by
               rwa [hinc1_proto, sndState_snoc_closeRequested] at out

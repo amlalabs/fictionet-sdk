@@ -1,6 +1,7 @@
 import RfcFormTcpCalls.PathAndReceive
 import TcpProtoSpec.Progress
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Step.ArriveNonProcessStepRelOfCursor.Due
+import TcpLayer.Lemmas.Late.Window.Refused
 import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Lemmas.Timers.RowTimers
 import TcpLayer.Inv.TopInv.RowClauses.Frame
@@ -173,7 +174,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (hkarn : row'.karn = row.karn)
     (htimers : { row'.timers with
       persist := row.timers.persist, idle := row.timers.idle, wake := row.timers.wake } = row.timers)
-    (persisted : PersistWaited row row')
+    (persisted : PersistWaited row row') (started : Started row')
     (idleTimers : TcpLayerRowTimers.RowTimers row')
     (hreset : row'.reset = row.reset)
     (htw_at_far : row'.tw_at_far = row.tw_at_far)
@@ -732,11 +733,19 @@ theorem arrive_nonProcess_step_rel_of_cursor
       · subst i; subst r0; exact idleTimers.timers_wake_eq
       · exact hNB.timers_wake_eq i r0 hs
   -- 8. `DueInv`:
+  have untaken : Untaken row row' nx :=
+    { state := hstate, send := hsend, cursor := cursor.imp (·.1) fun rewound => ⟨rewound.1, rewound.2.1⟩, buffer := hsendBuf
+      sendCold := hscold, retrans := hretrans, resend := hresend, retransmit := hret, persist := persisted.le
+      rtt := hrtt, hold := hecn_hold, owes := howes_mono }
+  have waits : WindowWaits row' inc'.agreed (entries inc'.log) :=
+    (hDue.window_waits at_ row inc hact0_at).of_untaken untaken hmatch0 hmatch' hft hnot_tw (hRows.slot_wf at_ row hslot)
+      (hRows'.connected (slot_at H) (hstate ▸ hft)) started hdef' (hRows.syn_una_iss_sync at_ row hslot hft).1
+      ((hDue.resend_kept at_ row inc hact0_at).stamps.come hft) hnow_ge rfl hent_inc' (hnow'.trans (hs'_clk_t.trans hxt.symm).le)
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ [ev]) :=
     arrive_nonProcess_step_due (inc' := inc') hDue hslot hft hact hne cursor hs'_clk hs'_rep
       hstate hsend hsendBuf hagreed hsettings hscold hretrans hresend hnow_ge hprobe_ans htimers persisted hreset hrtt hecn_hold
       hdef' howes_mono hack_mono hreply_owes hdrop_ack hslot_rel hrec_id' rfl hproto_inc' hent_inc' hmatch'
-      hact_to_old hact0_at
+      hact_to_old hact0_at waits
   -- 9. `Allowed` & `Kept`:
   have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ [ev]) (tcpCookieTags cookieKey) := by

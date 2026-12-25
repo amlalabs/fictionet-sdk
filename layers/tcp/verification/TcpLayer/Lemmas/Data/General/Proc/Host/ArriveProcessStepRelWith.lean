@@ -30,7 +30,10 @@ import TcpLayer.Lemmas.Data.General.Proc.Host.ActiveRowIncOld
 import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
 import TcpLayer.Lemmas.Data.General.Proc.Row
 import TcpLayer.Lemmas.Data.General.Proc.Waited
+import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Late.Arrival
+import TcpLayer.Lemmas.Late.Window.Arrival
+import TcpLayer.Lemmas.Timers.Tick.Ecn.Rfc.EcnHoldReleasedOk
 import TcpLayer.Lemmas.Data.HostBurst.InternalConnEvFlatMapEmpty
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Data.RelOnTime
@@ -181,12 +184,9 @@ theorem arrive_process_step_rel_with
   replace hurgent_row : ∀ n, _ → TcpLayerTopDataGeneralGo.UrgentSet _ (TcpEffect.waitedRow row').reports n :=
     hurgent_row
   replace hadv_row : (TcpEffect.waitedRow row').retrans.negative_advice_owed = _ := hadv_row
-  have view : TcpEffect.timerView (TcpEffect.waitedRow row') = TcpEffect.timerView row' :=
-    congrArg (fun timer => { TcpEffect.timerView row' with timer := timer }) (TimersWaited.of_waited row').retransmit
-  replace step : TcpEffect.TimerStep (TcpEffect.waitedRow row') { row with now := (TcpEffect.waitedRow row').now } := by
-    unfold TcpEffect.TimerStep
-    rw [view]
-    exact step
+  replace step : TcpEffect.TimerStep (TcpEffect.waitedRow row') { row with now := (TcpEffect.waitedRow row').now } :=
+    TcpEffect.TimerView.Kept.step (TcpEffect.waitedRow_timer row') step
+  have started := Started.of_waited row'
   replace closing : ((TcpEffect.waitedRow row').cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TwLive s.deferred_at (TcpEffect.waitedRow row') :=
     fun deferred => (closing deferred).frame rfl (TimersWaited.of_waited row').time_wait rfl
@@ -506,7 +506,7 @@ theorem arrive_process_step_rel_with
       have hgl : (cs (slotRecordId i r0)).getLast? = some inc0 := by
         rw [← hcs_eq]; exact hact_i.2.2.1
       exact ⟨hne_i, hs, hact_i.2.1, hgl, activeRowInc_old hRows hs hact_i.2.1 hgl⟩
-  have received : .entry (.received x m) ∈ inc'.own := by
+  have grownOwn : inc'.own = inc.own ++ (subLog nm (toHostLog es)).map (·.ev) := by
     have before := (hR.1 nm hmatch0.in_names).ownEvents
     have after := (hR'.1 nm hmatch'.in_names).ownEvents
     rw [hcs_nm] at before
@@ -514,7 +514,9 @@ theorem arrive_process_step_rel_with
       TcpLayerTopRecoverable.subLog_append, List.map_append, before] at after
     simp only [List.map_append, List.flatten_append, List.append_assoc, List.append_cancel_left_eq,
       List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil, List.append_nil] at after
-    rw [← after]
+    exact after.symm
+  have received : .entry (.received x m) ∈ inc'.own := by
+    rw [grownOwn]
     exact List.mem_append_right _ (by simp [es, procEv, toHostLog, subLog, ← hnm_def])
   have receiveLogged : OnlyLogged (toHostLog [procEv nm inc.pair x m]) :=
     OnlyLogged.arrival (OnlyLogged.stays_of_live hmatch'.not_ended received)
@@ -892,7 +894,27 @@ theorem arrive_process_step_rel_with
           · exact Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega)))
     · intro i r0 inc0 hact_i
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
-      · subst i; subst r0; subst inc0; exact hok.window_waits
+      · subst i; subst r0; subst inc0
+        obtain ⟨_, log, reacts⟩ := burst
+        have active : ActiveRowInc deviceMtu mem laws s cs l at_ row inc := ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hmatch0⟩
+        have own := hRows.slot_wf at_ row hslot
+        have now := hclk.row_now_le at_ row hslot
+        refine (hDue.window_waits at_ row inc active).of_arrival hmatch0 hmatch' hft hst'_ft (own.connected hft) hwf' step
+          started hdef' ((hRows.syn_una_iss_sync at_ row hslot hft).1) own.deferred_first
+          ((hDue.resend_kept at_ row inc active).stamps.come hft) (now.trans (by rw [hnow', hs'_clk]; omega))
+          (fun over => (TcpLayerTopCloseArriveCommon.timeWait_send_clean hR' hRows' hNB' hact_i over).2.2.1) log reacts
+          (by rw [hnow', hs'_clk_t, hxt']) (fun e inside => ?_) agreedKept
+        have grown : entries inc'.log = entries inc.log ++ entries ((subLog nm (toHostLog es)).map (·.ev)) := by
+          rw [← entries_append_hl, ← List.append_assoc, ← grownOwn, ← hcarried']
+          rfl
+        have inside : e ∈ entries ((subLog nm (toHostLog es)).map (·.ev)) := by
+          rw [← List.append_cancel_left (log.symm.trans grown)]
+          exact List.mem_cons_of_mem _ inside
+        obtain ⟨_, member, at_⟩ := TcpLayerTopTimersTickEcnRfc.entry_time_mem _ e inside
+        obtain ⟨tag, member, rfl⟩ := List.mem_map.mp member
+        obtain ⟨_, same, -, time⟩ := hquiet _ (TcpLayerTopRecoverable.mem_subLog member)
+        cases same
+        exact Option.some.inj (at_.symm.trans time)
       · exact hDue.window_waits i r0 inc0 hact0
     · intro i r0 inc0 hact_i hfin
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩

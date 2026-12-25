@@ -131,7 +131,9 @@ theorem seated_due
       (openInc inc p a r rm sx sm y ym es))
     (answered : RetransmittedOnExpiry (openInc inc p a r rm sx sm y ym es).agreed
       (entries (openInc inc p a r rm sx sm y ym es).log))
-    (stamps : c'.send_cold.ts_bytes_at = 0#u64) :
+    (stamps : c'.send_cold.ts_bytes_at = 0#u64)
+    (waits : WindowWaits c' (openInc inc p a r rm sx sm y ym es).agreed
+      (entries (openInc inc p a r rm sx sm y ym es).log)) :
     DueInv deviceMtu mem laws s'
       (Function.update cs nm (init ++ [openInc inc p a r rm sx sm y ym es]))
       (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) := by
@@ -140,12 +142,12 @@ theorem seated_due
     rcases active_back hRows hnm hs'_cnt hs'_other hs'_at hgen i r0 inc0 hact with
       ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, old⟩
     · subst i; subst r0; subst inc0
-      exact Or.inl (changedDue_of_procRowOk hok answered stamps)
+      exact Or.inl (changedDue_of_procRowOk hok answered stamps waits)
     · exact Or.inr old
   · intro i r0 hs0
     rcases slot_back hs'_cnt hs'_other hs'_at i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
     · subst i; subst r0
-      exact Or.inl ⟨_, changedDue_of_procRowOk hok answered stamps⟩
+      exact Or.inl ⟨_, changedDue_of_procRowOk hok answered stamps waits⟩
     · exact Or.inr hs
 
 end TcpLayerCookieInv
