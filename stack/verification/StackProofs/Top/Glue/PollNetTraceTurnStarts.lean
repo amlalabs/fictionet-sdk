@@ -90,6 +90,7 @@ private theorem along_kept (s : p.Iface) :
   lower_step _ along := along
   tcp_step ran along := (tcp_step_keeps_apart ran).trans along
   udp_step ran along := (udp_step_keeps_apart ran).trans along
+  expire _ along := along
 
 private theorem LowerSteps.along {s : p.State} (made : LowerSteps p now s steps) : TurnsAlong s.ifaceState steps := by
   induction made with

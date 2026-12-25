@@ -29,6 +29,10 @@ structure EgressStepsKeep (Q : iface.InterfaceOf R MB → D → Prop) (isIp : Bo
   udp_step : ∀ {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks} {went : iface.Went},
     iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set') →
       Q s dev → Q s' dev'
+  /-- The end of the reassemblies past their deadline, when the device was full. -/
+  expire : ∀ {s : iface.InterfaceOf R MB} {ip : StackEffect.StackIp R MB} {dev : D},
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) s.stack.ip s.stack.last_now = ok ip →
+      Q s dev → Q { s with stack := { s.stack with ip } } dev
 
 namespace EgressStepsKeep
 
@@ -142,7 +146,7 @@ theorem phase (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : St
     (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev := by
   cases run with
-  | full lower => exact keep.drain lower holds
+  | full lower ended => exact keep.expire ended (keep.drain lower holds)
   | ready lower turns => exact keep.rounds turns (keep.drain lower holds)
 
 theorem resume (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : State}

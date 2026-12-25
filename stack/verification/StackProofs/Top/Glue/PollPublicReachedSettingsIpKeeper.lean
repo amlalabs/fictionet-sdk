@@ -48,21 +48,9 @@ structure IpQuietKeeper (P : StackEffect.StackIp R MB → Prop) : Prop where
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
     (_ : (ipTakes R MB).LayerInst.wrap s now rq out = ok (s', out')),
     IpKept P s s'
-  expire : ∀ {ip ip' : StackEffect.StackIp R MB} {now : U64}
-    (_ : Ip.expire (ipMem R MB) ip now = ok ip'),
-    IpKept P ip ip'
-
-/-- Every IP call the stack makes outside a configuration keeps `P`. -/
-structure IpKeeper (P : StackEffect.StackIp R MB → Prop) : Prop extends IpSendKeeper P where
-  arrive : ∀ {ip ip' : StackEffect.StackIp R MB} {now : U64}
-    {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
-    (_ : (ipTakes R MB).arrive ip now below = ok (a, ip')),
-    IpKept P ip ip'
-  unblocked : ∀ {s s' : StackEffect.StackIp R MB}
-    (_ : (ipTakes R MB).LayerInst.unblocked s = ok s'),
-    IpKept P s s'
-  set_acquiring4 : ∀ {s s' : StackEffect.StackIp R MB} {enabled : Bool}
-    (_ : Ip.set_acquiring4 (ipMem R MB) s enabled = ok s'),
+  prepare : ∀ {s s' : StackEffect.StackIp R MB} {now : U64}
+    {o : Option (layer.Header (fictionet_interface_packets.Frame U32))}
+    (_ : (ipTakes R MB).LayerInst.prepare s now = ok (o, s')),
     IpKept P s s'
   path_too_big : ∀ {ip ip' : StackEffect.StackIp R MB} {now : U64}
     {t : fictionet_interface_datagrams.TooBig}
@@ -74,6 +62,9 @@ structure IpKeeper (P : StackEffect.StackIp R MB → Prop) : Prop extends IpSend
   path_mtu_clock : ∀ {ip : StackEffect.StackIp R MB} {host} {now : U64}
     (_ : Host.path_mtu_clock (ipMem R MB) ip.host now = ok host),
     IpKept P ip { ip with host }
+  expire : ∀ {ip ip' : StackEffect.StackIp R MB} {now : U64}
+    (_ : Ip.expire (ipMem R MB) ip now = ok ip'),
+    IpKept P ip ip'
 
 /-- `IpQuietKeeper`, and the two calls that give IP a refused datagram back keep `P`. -/
 structure IpAnswerKeeper (P : StackEffect.StackIp R MB → Prop) : Prop extends IpQuietKeeper P where
@@ -108,6 +99,7 @@ theorem IpQuietKeeper.under {P : StackEffect.StackIp R MB → Prop} (keep : IpQu
   path_too_big ran held at_ := keep.path_too_big ran (held at_)
   take_failed_v6 ran held at_ := keep.take_failed_v6 ran (held at_)
   path_mtu_clock ran held at_ := keep.path_mtu_clock ran (held at_)
+  expire ran held at_ := keep.expire ran (held at_)
 
 theorem IpQuietKeeper.and {P Q : StackEffect.StackIp R MB → Prop} (one : IpQuietKeeper P) (two : IpQuietKeeper Q) :
     IpQuietKeeper fun ip => P ip ∧ Q ip where
@@ -123,6 +115,7 @@ theorem IpQuietKeeper.and {P Q : StackEffect.StackIp R MB → Prop} (one : IpQui
   path_too_big ran held := ⟨one.path_too_big ran held.1, two.path_too_big ran held.2⟩
   take_failed_v6 ran held := ⟨one.take_failed_v6 ran held.1, two.take_failed_v6 ran held.2⟩
   path_mtu_clock ran held := ⟨one.path_mtu_clock ran held.1, two.path_mtu_clock ran held.2⟩
+  expire ran held := ⟨one.expire ran held.1, two.expire ran held.2⟩
 
 theorem lower_step_keeps_ip_property {P : StackEffect.StackIp R MB → Prop} {D : Type}
     (keep : IpQuietKeeper P) {driver : device.Device D} {now : time.Instant}

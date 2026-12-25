@@ -38,6 +38,7 @@ theorem programSetKeeper (set) : IpKeeper (ProgramSetIs (R := R) (MB := MB) set)
   path_too_big ran := ((SameFitted.of (IpLayerTop.path_too_big_reads StackDriven.ipMem_laws ran)).settled).keeps_program_set
   refused ran := (SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws ran)).keeps_program_set
   release ran := (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws ran)).keeps_program_set
+  expire ran := ((SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)).settled).keeps_program_set
   take_failed_v6 ran := fun held => (congrArg programSet (ip_take_failed_v6_keeps_now ran) :).trans held
   path_mtu_clock ran := (SameFitted.of (IpLayerTop.path_mtu_clock_reads StackDriven.ipMem_laws ran)).settled.keeps_program_set
 

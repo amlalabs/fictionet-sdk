@@ -58,6 +58,7 @@ private theorem sixKeeper (start : StackEffect.StackIp R MB) : IpKeeper (SixAs s
   release ran := fun held => held.trans (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws ran))
   take_failed_v6 ran := fun held => held.trans (SameFitted.of_host (ip_take_failed_v6_keeps_now ran)).settled
   path_mtu_clock ran := fun held => held.trans ((SameFitted.of (IpLayerTop.path_mtu_clock_reads StackDriven.ipMem_laws ran)).settled)
+  expire ran := fun held => held.trans ((SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)).settled)
 
 /-- A poll with no addressing left to apply keeps the count, the limit and the MTU. -/
 private theorem poll_keeps_six {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D}
