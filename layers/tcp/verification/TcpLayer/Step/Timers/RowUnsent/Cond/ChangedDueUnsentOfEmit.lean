@@ -77,7 +77,6 @@ open TcpLayerTopTimersRowEmitInputs (emitAuxNil emitBaseKeptObs rowPathCong_afte
   rowSackCong_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
-set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

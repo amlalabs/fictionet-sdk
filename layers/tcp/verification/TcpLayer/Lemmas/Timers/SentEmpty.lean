@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.IdleSent
 import TcpLayer.Effect.Output.Resent
+import TcpLayer.Inv.TopInv.HoldLater
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
 import TcpLayer.Lemmas.Timers.Waits
 
@@ -70,7 +71,7 @@ private theorem tail_same {row out : conn.Conn B E} {now : U64} {idle changed : 
   | arm stopped _ =>
     simp only [sentNeedsPersistArm, Bool.and_eq_true, decide_eq_true_eq] at stopped
     rw [stopped.2]
-    exact le_far _
+    exact TcpLayerTopInv.le_far _
 
 /-- A segment without text, SYN and FIN leaves `retrans` as it was, and moves the persist timer of what waits to no
 later time. -/
