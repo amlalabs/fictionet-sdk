@@ -31,7 +31,8 @@ private theorem link_counted {cfg : _root_.Link.Calls.Config} {mtu : U32} {mediu
 private theorem stage_counted {R MB : Usize} {cfg : _root_.Link.Calls.Config} {mtu : U32}
     {medium : fictionet_layer_link.Medium} {s t : StackDriven.LinkState} {tick : U64} {l h} {ahead : Prop}
     (called : LinkCalled 4#usize False s)
-    (stage : (configuredLinkStagedClockLaws R MB cfg mtu medium ahead).Stage t tick l h) (nd : s.nd = t.nd) (now : U64) :
+    (stage : (configuredLinkStagedClockLaws R MB cfg mtu medium ahead).Stage t tick l h)
+    (nd : s.nd = t.nd) (now : U64) :
     NoticesLeft now (pullsLeft now s) s := by
   cases medium with
   | Ip => exact link_counted (mtu := mtu) (medium := .Ip) (ahead := ahead) called ⟨stage.1.1, stage.2⟩ nd now
