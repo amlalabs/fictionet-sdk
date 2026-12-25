@@ -224,3 +224,30 @@ fn an_echo_reply_to_a_ninth_neighbour_waits_for_a_place() {
     }
     assert_eq!(link.poll(8000), [Sent::Lookup(19)]);
 }
+
+/// Seven neighbours are in DELAY and one place is empty. The new neighbour
+/// takes that one (RFC 4861 section 7.2.2), so each of the seven keeps its
+/// own.
+#[test]
+fn a_new_neighbour_is_looked_up_in_the_last_empty_place() {
+    let known = [11, 12, 13, 14, 15, 16, 17];
+    let mut link = Link::new();
+    link.meet_all(&known);
+    link.age();
+    for host in known {
+        assert_eq!(link.send(host), [Sent::Datagram(host)]);
+    }
+    link.meet(61_000, 26);
+    for host in known {
+        assert_eq!(link.send(host), [Sent::Datagram(host)]);
+    }
+}
+
+/// Eight silent hosts are looked up at once, one in each place.
+#[test]
+fn every_place_takes_a_lookup() {
+    let mut link = Link::new();
+    for host in 11..=18 {
+        assert_eq!(link.send(host), [Sent::Lookup(host)]);
+    }
+}
