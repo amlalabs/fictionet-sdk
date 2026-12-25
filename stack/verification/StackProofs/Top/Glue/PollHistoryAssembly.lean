@@ -385,7 +385,8 @@ private theorem resume_run_history
   | stop pulled ran =>
     rintro point rfl same reached live
     obtain ⟨⟨_, _, _⟩, rfl, reached, enters⟩ := pull live same reached pulled
-    exact phase enters reached ran
+    have ended := phase enters reached ran
+    exact ended
   | again pulled ran _ rest =>
     rintro point rfl same reached live
     obtain ⟨⟨_, _, _⟩, rfl, reached, enters⟩ := pull live same reached pulled
