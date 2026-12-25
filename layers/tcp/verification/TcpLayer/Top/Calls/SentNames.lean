@@ -25,8 +25,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 theorem nameSent_iff {log : List (CallsEv Msg)} {nm : Nat} :
     NameSent log nm ↔ (sendsOf (subLog nm (toHostLog log))).flatten ≠ [] := by
-  simp only [NameSent, sendsOf, ne_eq, List.flatten_eq_nil_iff, List.mem_filterMap]
-  grind
+  simp only [NameSent, sendsOf, ne_eq, List.flatten_eq_nil_iff, List.mem_filterMap, not_forall]
+  constructor
+  · rintro ⟨x, inside, t, data, urgent, push, is, some_⟩
+    exact ⟨data, ⟨x, inside, by rw [is]⟩, some_⟩
+  · rintro ⟨data, ⟨x, inside, is⟩, some_⟩
+    split at is
+    case h_1 t _ urgent push entry => cases is; exact ⟨x, inside, t, data, urgent, push, entry, some_⟩
+    case h_2 => cases is
 
 /-- What reads as a SEND is one. -/
 private theorem send_of_read {q : TcpHostCall × Slice U8} {nm : Nat} {octets : Bytes} {urgent push : Bool}
