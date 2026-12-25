@@ -51,16 +51,15 @@ theorem StandsWith.listen_refused {endpoint : sockets.ListenEndpoint} {next : p.
         fictionet_core.layer.Rows.row
           p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
           before.sockets.tcp.host.rows nm.row = ok (some row) → row.incarnation.state ≠ .Closed := by
-  by_cases last : before.sockets.tcp.host.generation = core.num.U64.MAX
-  · exact .inl ((stands.counted.used stands.reached stands.records last).and _)
-  refine .inr ?_
   cases listen_err_cases run with
   | @refused slot _ _ _ _ at_ =>
   have rel₀ := tcpRel_of_reached stands.reached stands.records stands.holds
   obtain ⟨row, read, owner⟩ := stands.row_at minted at_
   have seat := TcpLayerTopJoin.slotSome_of_read p.storage.tcpLayer (related_counted rel₀) read
   have owned : row.orphaned = false := owner.elim (·.2.owned) (·.2.2)
-  have found := tcp_listen_refused (nm := ⟨slot, row.generation⟩) rel₀ at_ ⟨last, row, seat, rfl, owned, rfl⟩ run
+  have found := tcp_listen_refused (nm := ⟨slot, row.generation⟩) rel₀ at_ ⟨rfl, row, seat, rfl, owned, rfl⟩ run
+  rw [or_assoc] at found
+  refine found.imp (fun last => (stands.counted.used stands.reached stands.records last).and _) fun found => ?_
   rcases owner with ⟨-, unopened⟩ | ⟨has, -, -⟩
   · rcases found with ⟨late, there, same, owes, -⟩ | ⟨open_, -⟩
     · exact absurd (rel.unopened slot late there (same.trans unopened.generation)).reset owes

@@ -45,18 +45,18 @@ inductive PassiveSays (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ :
 
 variable {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {answer : TcpHostAnswer}
 
-/-- What a passive OPEN answers (RFC 9293 3.10.1). -/
+/-- What a passive OPEN answers (RFC 9293 3.10.1). A refusal changes nothing. -/
 theorem open_passive_says (laws : TcpStorageLaws mem) {port : U16} {bound : TcpBound}
     (startLt : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (capOk : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (run : Tcp.host_open_passive mem s at_ port bound = ok (answer, s')) :
-    PassiveSays laws s at_ answer := by
+    PassiveSays laws s at_ answer ∧ ∀ e, answer = .Refused e → s' = s := by
   obtain ⟨o, _, read, -⟩ := laws.rows.1 s.rows at_
   have effect := TcpLayerHostOpenPassive.host_open_passive_effect mem s at_ port bound
   cases o with
   | none =>
-    obtain ⟨rfl, -⟩ := Library.ok_pair_inj (run.symm.trans ((effect _ _).mpr (.vacant read)))
-    exact .vacant read
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (run.symm.trans ((effect _ _).mpr (.vacant read)))
+    exact ⟨.vacant read, fun _ _ => rfl⟩
   | some row =>
     have refusal := TcpLayerHostOpenPassive.open_passive_refusal_eq row
     cases state : row.incarnation.state with
@@ -65,8 +65,8 @@ theorem open_passive_says (laws : TcpStorageLaws mem) {port : U16} {bound : TcpB
       obtain ⟨can, reuse, iff_⟩ := row_reusable_spec laws s at_
       cases can with
       | false =>
-        obtain ⟨rfl, -⟩ := Library.ok_pair_inj (run.symm.trans ((effect _ _).mpr (.busy read refusal reuse)))
-        exact .busy read fun can => nomatch iff_.mpr ⟨row, read, can⟩
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (run.symm.trans ((effect _ _).mpr (.busy read refusal reuse)))
+        exact ⟨.busy read (fun can => nomatch iff_.mpr ⟨row, read, can⟩), fun _ _ => rfl⟩
       | true =>
         obtain ⟨row', read', can⟩ := iff_.mp rfl
         obtain rfl := Option.some.inj (ok_inj (read.symm.trans read'))
@@ -75,18 +75,18 @@ theorem open_passive_says (laws : TcpStorageLaws mem) {port : U16} {bound : TcpB
             rw [(owedLaw laws).as_ref] at view
             obtain rfl := ok_inj view
             exact ⟨startLt, capOk⟩)
-        obtain ⟨rfl, -⟩ := Library.ok_pair_inj (run.symm.trans given)
-        exact .named read state can
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (run.symm.trans given)
+        exact ⟨.named read state can, nofun⟩
     | Listen =>
       rw [state] at refusal
-      obtain ⟨rfl, -⟩ := Library.ok_pair_inj
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj
         (run.symm.trans ((effect _ _).mpr (.refused read refusal (TcpEffect.tcp_error_of_eq _))))
-      exact .listens read state
+      exact ⟨.listens read state, fun _ _ => rfl⟩
     | _ =>
       rw [state] at refusal
-      obtain ⟨rfl, -⟩ := Library.ok_pair_inj
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj
         (run.symm.trans ((effect _ _).mpr (.refused read refusal (TcpEffect.tcp_error_of_eq _))))
-      exact .connected read (by change HasFourTuple row.incarnation.state; rw [state]; trivial)
+      exact ⟨.connected read (by change HasFourTuple row.incarnation.state; rw [state]; trivial), fun _ _ => rfl⟩
 
 /-- Another row holds a connection of `ends`. -/
 def TakenElsewhere (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
@@ -135,7 +135,8 @@ private theorem refusal_same {B E : Type} {a b : conn.Conn B E} (ends : conn.End
     TcpEffect.openActiveRefusal a ends = TcpEffect.openActiveRefusal b ends := by
   simp only [TcpEffect.openActiveRefusal, same]
 
-/-- What an active OPEN answers (RFC 9293 3.10.1) on a device whose MTU carries a segment. -/
+/-- What an active OPEN answers (RFC 9293 3.10.1) on a device whose MTU carries a segment. A refusal changes
+nothing. -/
 theorem open_active_says (laws : TcpStorageLaws mem) {now : U64}
     {la ra : fictionet_core.addresses.Address} {lp rp : U16} {mtu : U32} {n : Usize}
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
@@ -144,14 +145,14 @@ theorem open_active_says (laws : TcpStorageLaws mem) {now : U64}
     (lenLe : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length)
     (carries : ∀ net, 0 < (TcpEffect.deviceMss net mtu).val)
     (run : Tcp.host_open_active mem s now at_ (la, lp) (ra, rp) mtu = ok (answer, s')) :
-    ActiveSays laws s at_ la ra lp rp answer := by
+    ActiveSays laws s at_ la ra lp rp answer ∧ ∀ e, answer = .Refused e → s' = s := by
   rw [TcpEffect.Tcp.host_open_active_eq] at run
   obtain ⟨o, one⟩ := TcpLayerTopHandshakeOpen.network_of_spec la ra
   rw [one, bind_ok] at run
   cases o with
   | none =>
-    obtain ⟨rfl, -⟩ := Library.ok_pair_inj run
-    exact .versions one
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact ⟨.versions one, fun _ _ => rfl⟩
   | some net =>
   dsimp only at run
   obtain ⟨o, _, read, -⟩ := laws.rows.1 s.rows at_
@@ -159,8 +160,8 @@ theorem open_active_says (laws : TcpStorageLaws mem) {now : U64}
   cases o with
   | none =>
     simp only [core.option.Option.is_none, Option.isNone, ↓reduceIte] at run
-    obtain ⟨rfl, -⟩ := Library.ok_pair_inj run
-    exact .vacant read
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact ⟨.vacant read, fun _ _ => rfl⟩
   | some row =>
   simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte] at run
   obtain ⟨taken, conflicts, takenIff⟩ := connect_conflicts_spec laws.rows s n count at_ ⟨net, lp, rp⟩
@@ -168,8 +169,8 @@ theorem open_active_says (laws : TcpStorageLaws mem) {now : U64}
   cases taken with
   | true =>
     simp only [↓reduceIte] at run
-    obtain ⟨rfl, -⟩ := Library.ok_pair_inj run
-    exact .taken one (takenIff.mp rfl)
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact ⟨.taken one (takenIff.mp rfl), fun _ _ => rfl⟩
   | false =>
   have free : ¬ TakenElsewhere mem s at_ ⟨net, lp, rp⟩ := fun there => nomatch takenIff.mpr there
   simp only [Bool.false_eq_true, ↓reduceIte] at run
@@ -178,8 +179,8 @@ theorem open_active_says (laws : TcpStorageLaws mem) {now : U64}
   | Listen =>
     intro run
     simp only [bind_ok, uncurry_apply_pair, ↓reduceIte] at run
-    obtain ⟨rfl, -⟩ := Library.ok_pair_inj run
-    exact .listens read state
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact ⟨.listens read state, fun _ _ => rfl⟩
   | Closed =>
     intro run
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
@@ -188,8 +189,8 @@ theorem open_active_says (laws : TcpStorageLaws mem) {now : U64}
     | some e =>
       rw [refusal] at run
       obtain ⟨_, error, run⟩ := Library.bind_ok_inv run
-      obtain ⟨rfl, -⟩ := Library.ok_pair_inj run
-      exact .refused one read refusal error
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+      exact ⟨.refused one read refusal error, fun _ _ => rfl⟩
     | none =>
     rw [refusal] at run
     dsimp only at run
@@ -198,8 +199,8 @@ theorem open_active_says (laws : TcpStorageLaws mem) {now : U64}
     cases can with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at run
-      obtain ⟨rfl, -⟩ := Library.ok_pair_inj run
-      exact .busy read fun can => nomatch canIff.mpr ⟨row, read, can⟩
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+      exact ⟨.busy read (fun can => nomatch canIff.mpr ⟨row, read, can⟩), fun _ _ => rfl⟩
     | true =>
     obtain ⟨row', read', can⟩ := canIff.mp rfl
     obtain rfl := Option.some.inj (ok_inj (read.symm.trans read'))
@@ -209,8 +210,8 @@ theorem open_active_says (laws : TcpStorageLaws mem) {now : U64}
     cases queued with
     | true =>
       simp only [↓reduceIte] at run
-      obtain ⟨rfl, -⟩ := Library.ok_pair_inj run
-      exact .reset one (queuedIff.mp rfl)
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+      exact ⟨.reset one (queuedIff.mp rfl), fun _ _ => rfl⟩
     | false =>
     have segment : TcpEffect.deviceMss net mtu ≠ 0#u64 := fun zero =>
       absurd (carries net) (by rw [zero]; decide)
@@ -230,8 +231,8 @@ theorem open_active_says (laws : TcpStorageLaws mem) {now : U64}
     simp only [uncurry_apply_pair] at run
     rw [TcpEffect.open_active_on_device_eq, opened, bind_ok] at run
     simp only [uncurry_apply_pair] at run
-    obtain ⟨rfl, -⟩ := Library.ok_pair_inj run
-    exact .named one read state refusal can free fun there => nomatch queuedIff.mpr there
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact ⟨.named one read state refusal can free (fun there => nomatch queuedIff.mpr there), nofun⟩
   | _ =>
     intro run
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
@@ -240,8 +241,8 @@ theorem open_active_says (laws : TcpStorageLaws mem) {now : U64}
       simp only [TcpEffect.openActiveRefusal, state]
     rw [refusal] at run
     obtain ⟨_, error, run⟩ := Library.bind_ok_inv run
-    obtain ⟨rfl, -⟩ := Library.ok_pair_inj run
-    exact .refused one read refusal error
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact ⟨.refused one read refusal error, fun _ _ => rfl⟩
 
 variable {clock : U64} {la ra : fictionet_core.addresses.Address} {lp rp : U16}
 

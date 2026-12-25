@@ -303,13 +303,13 @@ theorem open_answers {c : TcpInit M Bf Rn Rw Ow} {now : U64} {call : TcpHostCall
       (by rw [clock.device_mtu_eq]; exact clock.device_mtu_range)
     exact active_answer rel reads (present slot) taken (.of_clock (clock := effNow s now)
       (open_active_says (s := { s with clock := effNow s now }) laws count clock.owed_start_lt
-        clock.owed_cap_ok clock.owed_len_le carries asked))
+        clock.owed_cap_ok clock.owed_len_le carries asked).1)
   | OpenPassive slot port bound =>
     dsimp only at asked
     rw [stepped_eq] at asked
     exact passive_answer rel reads (present slot) taken
       (.of_clock (clock := effNow s now) (open_passive_says (s := { s with clock := effNow s now }) laws
-        clock.owed_start_lt clock.owed_cap_ok asked))
+        clock.owed_start_lt clock.owed_cap_ok asked).1)
   | _ => cases opens
 
 end TcpLayerAcceptance

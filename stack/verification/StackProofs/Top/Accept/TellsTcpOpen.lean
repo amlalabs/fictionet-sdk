@@ -11,7 +11,7 @@ import StackProofs.Top.Glue.PollTcpTableRanConnectEntries
 `tellsCall_listen_ok`, `tellsCall_connect_ok`, and `tellsCall_accept_none` for `accept` answering `Ok none`, whichever way
 it went. One that handed a stream over is in `TellsTcpAcceptHandover`.
 
-The three refused by TCP are in `TellsTcpLastName`, for a host that has given its last name. -/
+The three refused by TCP are in `TellsTcpListenRefused` and `TellsTcpConnectRefused`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer opensCall)

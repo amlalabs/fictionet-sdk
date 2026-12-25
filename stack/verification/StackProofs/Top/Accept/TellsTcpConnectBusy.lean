@@ -37,7 +37,7 @@ theorem tellsCall_connect_busy {handle : sockets.TcpHandle} {minted : handle.tag
     simp only [pastListen_log]
     exact connectionNow_of_log ((TcpTop.open_row_live
       (tcpRel_of_reached stands.reached stands.records stands.holds) seen rfl open_).mono
-        fun _ _ is => ⟨is.1, is.2.1, is.2.2 notListen⟩)
+        fun _ _ is => ⟨is.1, is.2.1, (is.2.2 notListen).1⟩)
 
 #print axioms tellsCall_connect_busy
 

@@ -9,7 +9,7 @@ The arms of `TellsTcp` for a refusal the socket set gave by itself, TCP not aske
 socket, a port of zero, ends that no connection has.
 
 NOT proved here: `listen` and `accept` where TCP refused the passive OPEN and `connect` where it refused the active
-one (`TellsTcpLastName` has them for a host that has given its last name), `connect` from a state with a connection,
+one (`TellsTcpListenRefused`, `TellsTcpConnectRefused`), `connect` from a state with a connection,
 `accept` with no row whose fresh row was refused, and `close` where TCP refused it or took it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack

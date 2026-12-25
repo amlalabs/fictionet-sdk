@@ -21,9 +21,9 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-/-- `draw_port` always returns a nonzero ephemeral port. -/
-theorem draw_port_ne_zero {cx cx' : iface.context.Context} {port : U16}
-    (run : iface.context.Context.draw_port cx = ok (port, cx')) : port ≠ 0#u16 := by
+/-- `draw_port` draws an ephemeral port (RFC 6335 6). -/
+theorem draw_port_ephemeral {cx cx' : iface.context.Context} {port : U16}
+    (run : iface.context.Context.draw_port cx = ok (port, cx')) : Ephemeral port := by
   unfold iface.context.Context.draw_port ephemeral_port at run
   obtain ⟨⟨_, _⟩, picked, run⟩ := Library.bind_ok_inv run
   obtain ⟨rfl, _⟩ := Library.ok_pair_inj run
@@ -32,8 +32,12 @@ theorem draw_port_ne_zero {cx cx' : iface.context.Context} {port : U16}
   obtain ⟨rfl, _⟩ := Library.ok_pair_inj picked
   obtain ⟨_, drawn, _, least, _⟩ := TcpTop.ephemeral_port_eq draw
   obtain rfl := Library.ok_inj (drawn.symm.trans ran)
+  exact least
+
+theorem draw_port_ne_zero {cx cx' : iface.context.Context} {port : U16}
+    (run : iface.context.Context.draw_port cx = ok (port, cx')) : port ≠ 0#u16 := by
   rintro rfl
-  exact absurd least (by decide)
+  exact absurd (draw_port_ephemeral run) (by unfold Ephemeral; decide)
 
 /-- `next_ephemeral` always returns a nonzero port. -/
 theorem next_ephemeral_ne_zero {port next : U16}
@@ -122,6 +126,20 @@ theorem source_for_holdsNow {cx : iface.context.Context} {remote source : addres
           exact List.mem_map.mpr ⟨cidr, hMem, rfl⟩
         · simp only [valueOf, AddressOctets.u128_from_to, hVal]
 
+/-- The ends `active_ends` chose: the source asked for, or one the interface holds, in the family of the remote; and the
+port is to be drawn where none was asked for. -/
+theorem active_ends_chosen {cx : iface.context.Context} {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint}
+    {source : addresses.Address} {drawn : Bool}
+    (run : sockets.tcp_calls.active_ends cx remote from_ = ok (.Ok (source, drawn))) :
+    (match from_.address with | some a => source = a | none => HoldsNow cx.addressing source) ∧
+      isV6 source = isV6 remote.address ∧ drawn = decide (from_.port = 0#u16) := by
+  have held := @source_for_holdsNow cx
+  simp only [sockets.tcp_calls.active_ends, lift, Std.bind_ok] at run
+  repeat' first
+    | (simp only [Result.ok.injEq] at run; grind [isV6])
+    | split at run
+    | obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+
 /-- `active_ends` accepting `(remote, from_)` yields `ConnectsTo` for the port asked for, or for a nonzero one where
 it is to be drawn. -/
 theorem connectsTo_of_active_ends {cx : iface.context.Context} {remote : sockets.Endpoint}
@@ -130,15 +148,7 @@ theorem connectsTo_of_active_ends {cx : iface.context.Context} {remote : sockets
     (run : sockets.tcp_calls.active_ends cx remote from_ = ok (.Ok (source, drawn)))
     (chosen : drawn = true → port ≠ 0#u16) (fixed : drawn = false → port = from_.port) :
     ConnectsTo cx.addressing remote from_ (.OpenActive slot source port remote.address remote.port) := by
-  have ends : (match from_.address with | some a => source = a | none => HoldsNow cx.addressing source) ∧
-      isV6 source = isV6 remote.address ∧ drawn = decide (from_.port = 0#u16) := by
-    have held := @source_for_holdsNow cx
-    simp only [sockets.tcp_calls.active_ends, lift, Std.bind_ok] at run
-    repeat' first
-      | (simp only [Result.ok.injEq] at run; grind [isV6])
-      | split at run
-      | obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨address, family, rfl⟩ := ends
+  obtain ⟨address, family, rfl⟩ := active_ends_chosen run
   refine ⟨slot, source, port, rfl, address, family, ?_, fun asked => fixed (decide_eq_false asked)⟩
   by_cases zero : from_.port = 0#u16
   · exact chosen (decide_eq_true zero)
