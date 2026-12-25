@@ -5,7 +5,8 @@ import StackProofs.Top.Accept.FinalWakeArm
 NOT PROVED. Each lemma is one field of `WakesFor`, as `PollSays` asks it of a question for the next poll
 (`WakeArm`), for one call of a program, from what stands before it. `link`, `tcp`, `ip` and `later` are proved
 (`CallRan.wakeLink`, `WakeTcp.of_call`, `WakeIpBoth.of_call`, `CallRan.wakeLater`) and are not here; `later` reads
-`ProgramOf.settled`, which is open over the calls that poll (`FinalOpen.keepsProgram`). Nothing else is in
+`ProgramOf.settled`, which is open over the calls that poll (`FinalOpen.keepsProgram`). `now` rests on the lemmas of
+`FinalOpenRest` (`CallRan.wakeNow`). Nothing else is in
 this file. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -25,9 +26,5 @@ theorem wakeLate (c : CallRan codeOffsets s n call m next seen entries calls ite
     WakeArm step fun from_ due =>
       ∀ t, msOf from_ ≤ t →
         Late codeOffsets s (r.and (recordsSeen seen items)) (g.polledAt ++ [(msOf from_, (r.and (recordsSeen seen items)))]) False t → Before from_ due (t + 1) := sorry
-
-theorem wakeNow (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    WakeArm step fun from_ due =>
-      due = some from_ ∨ NothingLeft codeOffsets s (r.and (recordsSeen seen items)) g False step.addressing from_ := sorry
 
 end StackAccept.FinalOpen

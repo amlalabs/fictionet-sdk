@@ -29,6 +29,10 @@ namespace LinkLayerForm
 /-- The frames of its own that the link has still to send. -/
 def owedFrames (s : ArrayLink) : List Owed := ringElems s.owed.val s.owed_start.val s.owed_len.val 8
 
+/-- A link whose queue is empty has no frame of its own to send. -/
+theorem owedFrames_nil {s : ArrayLink} (empty : s.owed_len.val = 0) : owedFrames s = [] := by
+  simp [owedFrames, ringElems, empty]
+
 /-- The IPv6 addresses the link was given, those found a duplicate included. -/
 def givenOwn (s : ArrayLink) : List nd.Own := s.nd.own.val.take s.nd.own_len.val
 
@@ -72,7 +76,7 @@ private theorem forall₂_nil_iff {α β : Type} {R : α → β → Prop} {a : L
     (rel : List.Forall₂ R a b) : b = [] ↔ a = [] := by
   cases rel <;> simp
 
-private theorem reads_of_stateInv (inv : StateInv c s cs.state)
+theorem reads_of_stateInv (inv : StateInv c s cs.state)
     (hw : c.station.st.hw = cs.address.hw) (mac : c.station.recog.station = cs.address.mac)
     (directed : c.station.ipv4Broadcasts = cs.broadcasts) : EthernetReads s cs where
   addrs4 := inv.addrs4_perm
@@ -219,7 +223,7 @@ theorem BareIpLogRel.reads {ahead : Prop} (rel : BareIpLogRel ahead c₀ s l h) 
     broadcasts := inv.station_broadcasts
     replies := inv.arp_owed_nil
     advertisements := inv.nd_owedNa_nil
-    nothing_owed := by simp [owedFrames, inv.owed_len_zero, ringElems]
+    nothing_owed := owedFrames_nil (by simp [inv.owed_len_zero])
     untimed := by rw [inv.own_eq]; exact List.forall_mem_map.mpr fun _ _ => rfl
     own6 := by rw [inv.own_eq, List.map_map]; rfl
     no_duplicate6 := inv.dups_nil
