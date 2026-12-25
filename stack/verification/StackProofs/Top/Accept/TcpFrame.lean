@@ -70,6 +70,7 @@ theorem frame_to_tcp {state : p.State} {m : PublicModel p} (reached : PublicReac
     (run : Stack.deliver_frame (socketUpper p.tcp p.udp) state.ifaceState.stack state.sockets frame = ok (s', set')) :
     ∃ b a, ∃ x : TcpProtoSpec.SegmentIn, (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).arrive
         state.sockets.tcp.host state.ifaceState.stack.last_now b = ok (a, set'.tcp.host) ∧
+      (∀ mtu, tcpArrivalEvidence mtu b) ∧
       x.bytes = segmentOf frame.val ∧ x.facts.broadcastDestination = false ∧ x.facts.sourceValid = true ∧
       (∀ done, tcpReadingWithSettle.below done (.record b) =
         .host (.segment (.v4 (wordAt frame.val 12).bv) (.v4 (wordAt frame.val 16).bv) x)) := by
@@ -80,7 +81,10 @@ theorem frame_to_tcp {state : p.State} {m : PublicModel p} (reached : PublicReac
   obtain rfl : proto = fictionet_layer_tcp.PROTOCOL := UScalar.eq_of_val_eq (carries.trans (tcp.trans (by simp [fictionet_layer_tcp.PROTOCOL])))
   obtain ⟨a, takes⟩ := deliver_gives linkUp ipUp run
   obtain ⟨x, bytes, alone, valid, reads⟩ := tcp_reads atSt.inv.shadowRouted.cfgOk plain hands
-  exact ⟨_, a, x, takes, bytes, alone, valid, reads _⟩
+  refine ⟨_, a, x, takes, fun _ => ?_, bytes, alone, valid, reads _⟩
+  change match dg.endpoints with | .V4 _ _ => True | .V6 _ _ => _
+  rw [(hands_plain plain hands).2.2.2]
+  trivial
 
 #print axioms frame_to_tcp
 

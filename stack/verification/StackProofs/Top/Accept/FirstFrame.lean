@@ -1,4 +1,5 @@
-import StackProofs.Top.Accept.Frames
+import StackProofs.Top.Accept.PolledRoom
+import StackProofs.Top.Accept.RunFrames
 import StackProofs.Top.Glue.PollAppliedAtReturn
 import StackProofs.Top.Glue.PollBareSilent
 import StackProofs.Top.Glue.PollFixedDeviceContext
@@ -198,7 +199,32 @@ theorem single_first_frame (reached : PublicReached p start m) {timestamp eff : 
     refine ⟨_, _, _, _, at2, synced2, deliver, final'.stack.last_now, .swept (pulled.trans ?_) finish⟩
     exact .of_host rfl rfl rfl (fun _ => .refl _) (fun _ => rfl) id fun _ same => ⟨same, .refl _⟩
 
+/-- **A finished poll that read frames** took the first of them there. -/
+theorem first_frame_read {after : p.State} {call : PublicCall p start after} (reached : PublicReached p start m) {step : Step}
+    (ran : RunStepOf call step) (finished : FinishesPoll (shownBy call)) {f : List U8} {more : List (List U8)}
+    (read : step.read = f :: more) :
+    ∃ frame : Slice U8, frame.val = f ∧ ∃ mid next stack set, FirstFrame start m frame after mid next stack set := by
+  obtain ⟨_, _, _, _, ordered, -⟩ :=
+    call.ordered reached fun _ => public_call_steps call reached
+  cases call with
+  | poll timestamp answer _ run =>
+    obtain ⟨input, frames, _, prepared, trace, -, events⟩ := ordered.valid.device
+    rw [(run_lists ordered ran events).1] at read
+    obtain ⟨frame, _, rfl, rfl, -⟩ := List.map_eq_cons_iff.mp read
+    exact ⟨frame, rfl, poll_first_frame reached run ⟨input, prepared, trace⟩⟩
+  | pollIngressSingle timestamp answer _ run =>
+    obtain ⟨_, _, _, _, _, _, frame, single, events⟩ := ordered.valid.device
+    rw [(run_lists (tx := []) ordered ran (events.trans (List.append_nil _).symm)).1] at read
+    cases frame with
+    | none => cases read
+    | some frame => exact ⟨frame, (List.cons.inj read).1, single_first_frame reached single⟩
+  | pollEgress timestamp answer _ run =>
+    obtain ⟨_, _, _, -, -, events⟩ := ordered.valid.device
+    cases (run_lists (rx := []) ordered ran events).1.symm.trans read
+  | _ => cases finished
+
 #print axioms poll_first_frame
 #print axioms single_first_frame
+#print axioms first_frame_read
 
 end StackAccept

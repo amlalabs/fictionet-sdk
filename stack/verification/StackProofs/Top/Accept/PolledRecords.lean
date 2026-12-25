@@ -3,7 +3,7 @@ import StackProofs.Top.Accept.TcpRecordAfter
 
 /-! # What the program knows of its TCP connections by the record, after a poll
 
-A poll leaves the row of a socket the program holds to its connection (`StandsWith.row_polled`): it settles only rows
+A poll leaves the row of a socket the program holds to its connection (`StandsWith.row_since`): it settles only rows
 whose socket left. So a connection that was over on record is so after each of the four polls
 (`StandsWith.over_polled`). What waited on one may be received still, where the poll records no call of the program
 (`StandsWith.shown_polled`).
@@ -26,14 +26,14 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
   {m next : PublicModel p} {seen : List (PublicObservation p)} {items : List UdpItem} {g : Program} {r : Records}
   {h : sockets.TcpHandle} {nm : TcpName}
 
-/-- The row of a connection the program holds is held for it after a poll as before. -/
-theorem StandsWith.row_polled {o : Offsets} (stands : StandsWith o s n before m g r)
-    (isPoll : polls (shownBy call) = true) (has : g.nm h = some nm) :
-    ∃ old row, TcpLayerTopInv.SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm.row old ∧
+/-- The row of a connection the program holds is held for it after a poll as at any table since its start. -/
+theorem StandsWith.row_since {o : Offsets} (stands : StandsWith o s n before m g r)
+    (isPoll : polls (shownBy call) = true) (has : g.nm h = some nm) {table : p.TcpTable} {reads : U64}
+    (moved : TcpTablePolled p.tcp p.udp reads table after.sockets) :
+    ∃ old row, TcpLayerTopInv.SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst table.host nm.row old ∧
       TcpLayerTopInv.SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst after.sockets.tcp.host nm.row row ∧
       TcpLayerTopJoin.HeldAs old row := by
   have aged := tcp_aged call isPoll
-  obtain ⟨_, moved⟩ := stands.reached.tcp_polled call isPoll
   obtain ⟨held, at_⟩ := stands.program.tcpTable.name_row has
   obtain ⟨e, named⟩ := (stands.program.tcps_polled aged h).mp held
   have inUse := (stands.program.tcp_polled aged named).1
@@ -45,17 +45,24 @@ theorem StandsWith.row_polled {o : Offsets} (stands : StandsWith o s n before m 
   obtain ⟨old, prior, same⟩ := (back _ e here inUse).2 row slot
   exact ⟨old, row, prior, slot, same⟩
 
+/-- So a connection that was over at a table since the start of a poll is over after it. -/
+theorem StandsWith.name_since {o : Offsets} (stands : StandsWith o s n before m g r)
+    (isPoll : polls (shownBy call) = true) (has : g.nm h = some nm) {table : p.TcpTable} {reads : U64}
+    (moved : TcpTablePolled p.tcp p.udp reads table after.sockets) :
+    TcpTop.NameKept p.tcp.fictionet_layer_tcpmemoryMemoryInst table.host after.sockets.tcp.host nm := fun row slot same => by
+  obtain ⟨old, _, prior, slot', held⟩ := stands.row_since isPoll has moved
+  obtain rfl := TcpLayerTopJoin.SlotSome.unique slot' slot
+  exact ⟨old, prior, held.generation.symm.trans same, held.shut, held.closed⟩
+
 /-- The end of a connection that the program knew before a poll is on record after it. -/
 theorem StandsWith.over_polled (stands : StandsWith codeOffsets s n before m g r)
     (isPoll : polls (shownBy call) = true) (valid : call.Valid p m next seen) (reached : PublicReached p after next)
     (read : UdpItemsOf (PublicObservation.udps seen) items) {how : Ending} (over : g.over h = some how)
     (has : g.nm h = some nm) :
     ConnectionNow codeOffsets s (r.and (recordsSeen seen items)) nm fun _ log => OverAs how log := by
-  obtain ⟨old, row, prior, slot, held⟩ := stands.row_polled isPoll has
-  refine stands.over_kept (tcpRel_of_reached reached (stands.records.step valid read)
-    (stands.holds.follows valid.follows)) rfl over has fun row' slot' same => ?_
-  obtain rfl := TcpLayerTopJoin.SlotSome.unique slot slot'
-  exact ⟨old, prior, held.generation.symm.trans same, held.shut, held.closed⟩
+  obtain ⟨_, moved⟩ := stands.reached.tcp_polled call isPoll
+  exact stands.over_kept (tcpRel_of_reached reached (stands.records.step valid read)
+    (stands.holds.follows valid.follows)) rfl over has (stands.name_since isPoll has moved)
 
 /-- What the program was shown before a poll that records no call of the program, and did not take, may be received
 after it, or the connection is over and nothing waits. -/
@@ -67,11 +74,13 @@ theorem StandsWith.shown_polled (stands : StandsWith codeOffsets s n before m g 
   refine stands.shown_kept (tcpRel_of_reached reached (stands.records.step valid read)
     (stands.holds.follows valid.follows)) rfl rfl (taken := []) (fun nm has was there => ?_)
     fun _ _ => .nothing fun _ _ _ asked => (quiet _ asked).elim
-  obtain ⟨old, row, prior, slot, held⟩ := stands.row_polled isPoll has
+  obtain ⟨_, moved⟩ := stands.reached.tcp_polled call isPoll
+  obtain ⟨old, row, prior, slot, held⟩ := stands.row_since isPoll has moved
   obtain rfl := Option.some.inj (Library.ok_inj (prior.choose_spec.2.2.symm.trans there))
   exact ⟨row, slot.choose_spec.2.2, held⟩
 
-#print axioms StandsWith.row_polled
+#print axioms StandsWith.row_since
+#print axioms StandsWith.name_since
 #print axioms StandsWith.over_polled
 #print axioms StandsWith.shown_polled
 
