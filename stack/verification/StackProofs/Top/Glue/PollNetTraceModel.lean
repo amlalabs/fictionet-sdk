@@ -50,6 +50,10 @@ the medium. -/
 def PublicBase.linkClock {p : PublicProfile} (b : PublicBase p) : LinkStagedClockLaws p.R p.MB b.link.Rel₁ :=
   b.linkRel.symm ▸ configuredLinkStagedClockLaws p.R p.MB b.linkCfg b.mtu b.medium True
 
+theorem PublicBase.linkClock_stage {p : PublicProfile} (b : PublicBase p) :
+    b.linkClock.Stage = (configuredLinkStagedClockLaws p.R p.MB b.linkCfg b.mtu b.medium True).Stage :=
+  LinkStagedClockLaws.cast_stage _ b.linkRel.symm
+
 /-- How an accepted datagram ended. -/
 inductive UdpOutcome where
   /-- UDP wrote it, as these octets. -/

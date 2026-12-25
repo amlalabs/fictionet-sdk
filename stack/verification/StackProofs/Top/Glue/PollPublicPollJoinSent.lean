@@ -20,6 +20,7 @@ theorem PublicPollAt.tcpFacade {state : p.State} {m : PublicModel p} (at_ : Publ
     at_.udp.aligned, at_.udp.ledger, at_.udp.rooms⟩
   crossed := at_.crossed
   synced := at_.synced.imp_left (·.withTcp (congrArg (·.device_mtu) host))
+  linkLeft := at_.linkLeft
 
 /-- A write of that table alone. -/
 theorem PublicPollAt.tcpFacade_ran {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)

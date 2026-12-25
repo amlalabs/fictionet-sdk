@@ -133,13 +133,13 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
       sizesCopied := by change PayloadsAt _ drained.sizes; rw [sizes]; exact at_.lower.sizesCopied
       medium := drain_link_up_keeps_medium native
       marked := by change StackConfigGenMarked drained.config_gen; rw [writes]; exact at_.lower.marked
-      deviceMtu := rfl
+      link := (drain_link_up_keeps_link · native)
       maxTime := by change drained.last_now ≤ _; rw [clock]; exact at_.lower.maxTime
       timeRead := by change _ = ok drained.last_now; rw [clock]; exact at_.lower.timeRead
       installed := at_.lower.installed.of_same routes
       limit := limit
       changed := rfl
-      addressing := rfl
+      context := rfl
       table := table.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
       rooms := at_.udp.rooms.aged p.storage.udpEntries table
       synced := synced }

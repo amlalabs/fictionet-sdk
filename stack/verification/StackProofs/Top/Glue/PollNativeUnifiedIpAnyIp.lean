@@ -84,7 +84,7 @@ theorem IpNativeUnifiedAt.any_ip_step
     cfgBase := by
       show { c with any_ip := on } = _
       rw [atSt.cfgBase]; rfl
-    places := atSt.places.kept (by rw [kept.ip])
+    places := atSt.places.kept (by rw [kept.ip]; rfl)
     runs := runs, inv := IpNativeRoutedInv.toUnified inv
     noStale4 := by rw [redirect]; exact atSt.noStale4
     lt1280NoV6 := by rw [six]; exact atSt.lt1280NoV6

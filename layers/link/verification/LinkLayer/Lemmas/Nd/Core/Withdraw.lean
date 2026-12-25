@@ -113,8 +113,9 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         rw [hba]; simp only [↓reduceIte, List.filterMap_cons]
         cases o.state <;> simp only [List.filter_cons, hbip, ↓reduceIte, ih]
   have howed_nd_w : ∃ dropped live, q_w.nd.owedNa.Perm (dropped ++ live) ∧
-      (∀ x ∈ dropped, q_w.nd.missedDeadline = true ∨
-        ((q_w.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+      (∀ x ∈ dropped, (q_w.nd.assigned x.target = true ∧
+          (q_w.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+        (q_w.nd.missedDeadline = true ∨
           (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
             (q_w.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
           x.received + 1000 < s.now.val ∧
@@ -129,18 +130,19 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       dsimp only [q_w, _root_.Link.Calls.filterAssignedNa]
       rw [← List.filter_append]
       exact hp.filter p_na
-    have hdrop_f : ∀ x ∈ dr.filter p_na, q_w.nd.missedDeadline = true ∨
-        ((q_w.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+    have hdrop_f : ∀ x ∈ dr.filter p_na, (q_w.nd.assigned x.target = true ∧
+          (q_w.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+        (q_w.nd.missedDeadline = true ∨
           (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
             (q_w.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
           x.received + 1000 < s.now.val ∧
           ∀ t, s.now.val ≤ t + 1 → q_w.nd.deferrals t = none) := by
       intro x hx
       obtain ⟨hx_dr, hx_p⟩ := List.mem_filter.mp hx
-      rcases hd x hx_dr with hmd | ⟨hany, hsrc, hexp⟩
-      · exact Or.inl (hm.mpr (Or.inl hmd))
-      · right; refine ⟨?_, hsrc, hexp⟩
-        obtain ⟨o, ho, hop⟩ := List.any_eq_true.mp hx_p
+      obtain ⟨⟨-, hany⟩, late⟩ := hd x hx_dr
+      refine ⟨⟨hx_p, ?_⟩,
+        late.imp_left fun hmd => hm.mpr (Or.inl hmd)⟩
+      · obtain ⟨o, ho, hop⟩ := List.any_eq_true.mp hx_p
         have ho_a : o.address = x.target := by
           simp only [Bool.and_eq_true, beq_iff_eq] at hop; exact hop.1
         have hne_addr : x.target ≠ ip6Of address := by

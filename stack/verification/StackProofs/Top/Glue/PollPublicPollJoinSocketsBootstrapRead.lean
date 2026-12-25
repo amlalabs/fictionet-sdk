@@ -37,6 +37,7 @@ theorem PublicPollAt.sameTables {before : p.State} {m : PublicModel p} {next : p
     · rw [udp]; exact rooms
   crossed := at_.crossed
   synced := .inl (synced.sameTables tcp udp)
+  linkLeft := at_.linkLeft
 
 theorem public_bootstrap_read_law (p : PublicProfile) : PublicBootstrapReadLaw p := by
   intro before active next run m at_ synced

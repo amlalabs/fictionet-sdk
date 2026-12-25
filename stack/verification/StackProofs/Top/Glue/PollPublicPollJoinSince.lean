@@ -155,7 +155,7 @@ def PublicJoinedSince (m : PublicModel p) (T : U64) (clock : StackDriven.IpState
     (transportsTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst p.udp.fictionet_layer_udpmemoryMemoryInst)
     (Unlessoned ipLessonCall ipLessonAnswer
       (ChainInv linkTakes (ipStill p.R p.MB)
-        (LayerTimed (LinkNormalFrom m.base.link.Rel₁ m.linkLog) m.linkRules T m.linkLog m.linkEvents)
+        (LayerTimed (LinkLeftNormalFrom m.base.link.r₁ m.base.link.Rel₁ m.linkLog) m.linkRules T m.linkLog m.linkEvents)
         (fun ip h => LayerTimed (PublicIpKept m) m.ipRules T m.ipLog m.ipEvents ip h ∧ clock ip h)))
     (fun pair h => PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m) pair h ∧ FromBelow (TcpHears heard) h) s H
 

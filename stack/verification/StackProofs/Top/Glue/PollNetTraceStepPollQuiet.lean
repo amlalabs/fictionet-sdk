@@ -8,9 +8,7 @@ What it added to TCP's log is on the clock the stack has after the call (`Public
 the clock once, at its start, and every call it then makes of TCP is at that clock.
 
 Each of `poll`, `pollEgress`, `pollIngressSingle`, and `pollMaintenance` emits
-no IP setting event, no Link station event, and no Link neighbour event; when no
-deferred configuration was pending (`before.ifaceState.changed = false`), it
-emits only quiet IP events and normal Link events; and every IP configuration
+no IP setting event and only normal Link events, and every IP configuration
 commit it emits comes from a deferred `routes_due` call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack

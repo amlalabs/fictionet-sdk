@@ -132,7 +132,7 @@ theorem rank_wake {s s' : ArrayLink} {now w w' : U64} (g : NhGround s)
       · rcases cases₁ with h | ⟨-, b⟩
         · rw [h] at hdefp
           cases hdefp
-        · obtain ⟨-, bd⟩ := b upp'
+        · obtain ⟨-, bd, -⟩ := b upp'
           omega
     obtain ⟨reason, -⟩ := due_reason sup (by omega) ew0 due
     have r3 := sw.rank

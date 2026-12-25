@@ -99,7 +99,7 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
   obtain ⟨linkSteps, links, ipSteps, ips, udpSteps, udps, ends, deviceFrames, none_, read, over⟩ :=
     seen_others (p := p) steps calls
   refine ⟨steps, quiet, onRecord, fun all => timed all _ (.refl _ _), .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
-    List.prefix_rfl ?_ ?_ ?_ ?_, ⟨?_, live, ?_, ?_, ?_⟩⟩
+    List.prefix_rfl ?_ ?_ ?_ ?_, reached.of_same_link rfl rfl rfl ?_ live ?_ ?_ ?_⟩
   · obtain ⟨tcpSteps, tcps⟩ := seen_tcp (p := p) steps calls
     constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil,
       UdpBootstrapsKept.refl]

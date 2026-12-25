@@ -256,7 +256,7 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
     · rw [← outer.up, ups_unlesson, ups_unlesson, ← upIp, outs_of_losts _ settled]
     · rw [← outer.down, aboves_unlesson, aboves_unlesson, aboveIp]
   obtain ⟨tcpReports, udpErrors⟩ := EntriesTold.merged (by rw [upNone]; exact .none kept) merged
-  have linkKept := m.base.link.m₁.kept linkRel.1
+  have linkKept := m.base.link.m₁.kept linkRel.1.1
   obtain ⟨crossedBefore, Hbefore, wasCrossing, wasRead, wasLinked, wasMerged⟩ := at_.crossed.upper
   let shown : List (PublicObservation p) := writes.map .transmitted
   have dev : ∀ o ∈ shown, o.ofDevice := by
@@ -267,9 +267,9 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
       accepted, ended := m.ended ++ ends, owed := ⟨after.ifaceState.stack.ip⟩ },
     publicStepSeen shown linkLog link ipLog ip tcpLog tcp ordinary log ends,
     publicStepSeen_follows dev nextRun nextLog bootstraps, ?_, ?_, ?_, ?_, ?_, frame.limit,
-    ⟨.of_normal frame.changed frame.addressing
+    ⟨.of_normal frame.changed (congrArg (·.addressing) frame.context)
       (by rw [publicStepSeen_ipSteps dev]; exact ipRel.2.extract)
-      (by rw [publicStepSeen_linkSteps dev]; exact linkRel.2.extract)
+      (by rw [publicStepSeen_linkSteps dev]; exact linkRel.1.2.extract)
       (by rw [publicStepSeen_udps dev]; exact ⟨_, crossing⟩)
       (by rw [publicStepSeen_tcps dev]; exact noCall.noUser) (by rw [publicStepSeen_udps dev]; exact quiet)
       (by rw [publicStepSeen_udps dev]; exact noUdpCall)
@@ -293,9 +293,7 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
     have ipNow : after.ifaceState.stack.ip.host.now.val ≤ callTime after.ifaceState.stack.last_now := by
       rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock
     constructor
-    · exact ⟨.inr ⟨linkRel.1, ipRel.1, ipNow⟩, frame.ready, frame.sources, frame.anyIpCopied,
-        frame.sizesCopied, frame.medium.trans at_.lower.medium, frame.marked, frame.deviceMtu.trans at_.lower.deviceMtu,
-        frame.maxTime, frame.timeRead, frame.installed, ⟨rfl⟩⟩
+    · exact frame.lower at_.lower ⟨linkRel.1.1, ipRel.1, ipNow⟩ linkRel.1.2.extract inner.records ipRel.2.extract
     · unfold PublicTcpReached; rw [synced]; exact tcpRel
     · exact ⟨PublicSourceHistory.OnRows.carrier ⟨logged, q, tagged, st⟩ frame.table aligned.source_positions,
         ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms⟩
@@ -304,7 +302,8 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
         _, _, by rw [nextLog]; exact wasCrossing.append crossing, at_.endsRead nextLog aligned wasRead read_,
         by rw [unlesson_append]; exact LinkedRecords.append wasLinked passed, Merge.append wasMerged merged⟩
     · exact .inl frame.synced
-  · exact ⟨linkRel.1, ipRel.1, by rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock⟩
+    · exact linkRel.2
+  · exact ⟨linkRel.1.1, ipRel.1, by rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock⟩
   · refine ⟨sent, octets, ?_, ?_, ?_, fun {crossed pair} was => ⟨udp, pairCrossed, ⟨?_, ?_, ?_, ?_⟩, by cases turn <;> exact udpUnits⟩⟩
     · rw [← units, ← passed.written_units]
       simp [PublicModel.transportUnits, writtenUnitsAbove]
@@ -327,7 +326,7 @@ private theorem step_start {state : p.State} {m : PublicModel p} (at_ : PublicPo
       (ChainInv linkTakes (ipStill p.R p.MB) (PublicLinkSince m T) (PublicIpTurn m T))
       (publicView state control).lower [] ∧
     PublicTcpSince m T state.sockets.tcp.host [] ∧ PublicUdpOn m state.sockets.udp.udp [] := by
-  refine ⟨⟨[], ⟨[], [], LayerTimed.start ⟨ready.2.link, .refl⟩,
+  refine ⟨⟨[], ⟨[], [], LayerTimed.start ⟨⟨ready.2.link, .refl⟩, at_.linkLeft⟩,
     ⟨LayerTimed.start ⟨⟨ready.2.ip, .refl⟩, rfl⟩, clock⟩, Linked.nil, rfl,
     rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩, rfl⟩, ⟨LayerTimed.start ?_, .nil⟩, ⟨_, _, _, _, at_.udpSince⟩⟩
   have live := at_.tcp

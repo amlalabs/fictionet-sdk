@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
 import StackProofs.Top.Glue.PollNativeUnifiedIpAnyIp
 import StackProofs.Top.Glue.PollUdpAnyIpCopied
@@ -64,7 +65,12 @@ theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at
   have ip := kept.ip
   generalize out.ip.host.icmp = ring at ip
   have now : out.ip.host.now = before.stack.ip.host.now := by rw [ip]
-  refine ⟨?_, ⟨?_, ?_, ?_⟩, sources, copiedAny, copiedSizes, ?_, marked, at_.deviceMtu, ?_, ?_, ?_, ⟨rfl⟩⟩
+  refine { at_ with
+    lower := ?_, ready := ⟨?_, ?_, ?_⟩, sources, anyIpCopied := copiedAny, sizesCopied := copiedSizes, medium := ?_, marked, maxTime := ?_
+    timeRead := ?_, installed := ?_, owed := ⟨rfl⟩
+    called := StackStep.keeps_linkCalled (.untouched link) at_.called
+    held := at_.held.same_link link (by simp only [liveAddrs4, ip]) (by simp only [liveGateway4, ip])
+      (configured6 := by simp only [ipConfiguredCidrs6, ip]) }
   · simp only [PublicModel.configured, List.append_nil]
     rcases at_.lower with staged | aligned
     · refine .inl ⟨?_, ?_, next, ?_⟩
@@ -115,12 +121,12 @@ theorem PublicReached.any_ip_set {before : p.State} {m : PublicModel p} (reached
       .own (m.configured_follows _ _ [] ip (owed := ⟨out.ip⟩)) calls rfl rfl rfl List.prefix_rfl⟩
     bypass := fun _ here => by simp [configurationSeen] at here
     read := fun _ here => by rw [read] at here; cases here
-    overLimit := fun _ here => by rw [over] at here; cases here }, {
-    lower, tcp := reached.tcp
-    udp := ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
-    crossed := { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
-                 upper := reached.crossed.upper }
-    synced := reached.synced }⟩
+    overLimit := fun _ here => by rw [over] at here; cases here },
+    reached.of_link_log_append rfl rfl rfl lower reached.tcp
+      ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
+      { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
+        upper := reached.crossed.upper }
+      reached.synced⟩
 
 #print axioms ipNativeUnifiedRel_any_ip
 #print axioms PublicLowerReached.any_ip_set

@@ -359,7 +359,7 @@ theorem router_advertised_mk_inv
         case medium =>
           exact hsf_f.keeps.medium.trans inv1_rl.medium
         case stationBroadcasts =>
-          rw [hsf_eq]; show ArpBroadcastsAgree s4 c.station; unfold ArpBroadcastsAgree; rw [hbc4, hbcl4]
+          rw [hsf_eq]; show ArpBroadcastsAgree s4 c.station; unfold ArpBroadcastsAgree readArpBroadcasts; rw [hbc4, hbcl4]
           exact inv1_rl.station_broadcasts
         case owedStartLt =>
           rw [hsf_f.keeps.owed_start]; exact inv1_rl.owed_start_lt
@@ -376,9 +376,8 @@ theorem router_advertised_mk_inv
           obtain ⟨dr, lv, hperm, hdrop, hlive_nd⟩ := inv1_rl.owed_nd_rel
           refine ⟨dr, lv, hperm, ?_, ?_⟩
           · intro x hx
-            rcases hdrop x hx with hmd | hright
-            · exact Or.inl (hm_rl_mono hmd)
-            · exact Or.inr (by rw [hsf_f.keeps.now]; exact hright)
+            rw [hsf_f.keeps.now]
+            exact (hdrop x hx).imp_right (.imp_left hm_rl_mono)
           · rw [hsf_f.keeps.address, hsf_f.keeps.owed, hsf_f.keeps.owed_start, hsf_f.keeps.owed_len]
             exact hlive_nd.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h
         case owedUpStartLt =>

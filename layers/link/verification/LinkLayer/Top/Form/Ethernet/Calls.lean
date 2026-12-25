@@ -46,7 +46,8 @@ private theorem linkConfigRel_refused_tail {c₀ : _root_.Link.Calls.Config}
     ⟨cs,
       { body_r with
         runs := by simpa using linkConfigRuns_append_normal body_r.runs hrun_t
-        kept := hkept'' }⟩,
+        kept := hkept''
+        typed := body_r.typed.event }⟩,
     hat_ok, hon', by simp⟩
 
 /-- `MeetsRfc.pull` (including `refused`, `At`, and `OnTime`) for `LinkConfigRel c₀`. -/
@@ -257,7 +258,7 @@ theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
             · rw [hu]; exact .nil
             · rw [hu]; exact .cons rfl .nil)
         (by rcases post.cases with rfl | ⟨x, rfl⟩ <;> (rw [post.down_nil]; exact .nil))
-        post.time_ok post.inv hsol' hcap' hclk_q' post.clean
+        post.time_ok post.inv hsol' hcap' hclk_q' post.clean (heard := .inr post.typedFrame)
     refine ⟨es_all.map LinkConfigEv.normal, fpost.rel, fpost.at_time, fpost.on_time, ?_, ?_, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (linkUncalled_arrived below a)⟩
     · intro hheld; rcases post.cases with h | ⟨_, h⟩ <;> rw [h] at hheld <;> cases hheld
     · intro x ha_up why _

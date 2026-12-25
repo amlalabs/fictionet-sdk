@@ -36,13 +36,12 @@ def givenOwn (s : ArrayLink) : List nd.Own := s.nd.own.val.take s.nd.own_len.val
 structure EthernetReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
   addrs4 : cs.state.addrs4.Perm ((s.addresses.val.take s.addresses_len.val).map fun a => (0x0800, bytes4 a))
   addrs4_once : (s.addresses.val.take s.addresses_len.val).Nodup
-  /-- A directed broadcast address ends in at least two one bits. -/
-  broadcasts : ∀ a : U32, a.val % 4 = 3 →
-    (bytes4 a ∈ cs.broadcasts ↔ a ∈ s.ipv4_broadcasts.val.take s.broadcasts_len.val)
+  broadcasts : cs.broadcasts = readArpBroadcasts s
   hw : cs.address.hw = s.address.val.map _root_.Link.ofWire
   mac : cs.address.mac = macOf s.address
   replies : cs.state.arp.owed = [] ↔ owedArps (owedFrames s) = []
   advertisements : cs.state.nd.owedNa = [] → owedNds (owedFrames s) = []
+  untimed : ∀ o ∈ cs.state.nd.own, o.validUntil = none
   own6 : ∀ a : U128, ip6Of a ∈ cs.state.nd.own.map (·.address) ↔
     ∃ o ∈ givenOwn s, o.address = a ∧ o.state ≠ .Duplicate
   duplicate6 : ∀ a : U128, ip6Of a ∈ cs.state.dups.map Prod.fst ↔
@@ -57,22 +56,17 @@ structure EthernetReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
 structure BareIpReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
   addrs4 : cs.state.addrs4.Perm ((s.addresses.val.take s.addresses_len.val).map fun a => (0x0800, bytes4 a))
   addrs4_once : (s.addresses.val.take s.addresses_len.val).Nodup
+  broadcasts : cs.broadcasts = readArpBroadcasts s
   replies : cs.state.arp.owed = []
   advertisements : cs.state.nd.owedNa = []
   nothing_owed : owedFrames s = []
+  untimed : ∀ o ∈ cs.state.nd.own, o.validUntil = none
   own6 : cs.state.nd.own.map (·.address) = (givenOwn s).map fun o => ip6Of o.address
   no_duplicate6 : cs.state.dups = []
   no_question6 : ∀ a, cs.state.nd.cache a = none
 
 variable {c c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {t : U64} {l : List LinkConfigEv} {h : LinkCrossed}
   {cs : LinkConfigState}
-
-private theorem low_bits (a : U32) : (a &&& 3#u32) = 3#u32 ↔ a.val % 4 = 3 := by
-  have low : (a &&& 3#u32).val = a.val % 4 := by
-    rw [UScalar.val_and]
-    exact Nat.and_two_pow_sub_one_eq_mod a.val 2
-  rw [← low]
-  exact ⟨fun eq => by rw [eq]; rfl, fun eq => UScalar.eq_of_val_eq (by rw [eq]; rfl)⟩
 
 private theorem forall₂_nil_iff {α β : Type} {R : α → β → Prop} {a : List α} {b : List β}
     (rel : List.Forall₂ R a b) : b = [] ↔ a = [] := by
@@ -83,7 +77,7 @@ private theorem reads_of_stateInv (inv : StateInv c s cs.state)
     (directed : c.station.ipv4Broadcasts = cs.broadcasts) : EthernetReads s cs where
   addrs4 := inv.addrs4_perm
   addrs4_once := inv.addrs4_nodup
-  broadcasts a low := by rw [← directed]; exact inv.station_broadcasts a ((low_bits a).mpr low)
+  broadcasts := directed.symm.trans inv.station_broadcasts
   hw := by rw [← hw]; exact inv.station_hw
   mac := by rw [← mac]; exact inv.station_mac
   replies := forall₂_nil_iff inv.owed_arp_rel
@@ -91,6 +85,10 @@ private theorem reads_of_stateInv (inv : StateInv c s cs.state)
     obtain ⟨dropped, live, perm, _, rows⟩ := inv.owed_nd_rel
     rw [none_] at perm
     exact (forall₂_nil_iff rows).mp (List.append_eq_nil_iff.mp perm.symm.eq_nil).2
+  untimed entry member := by
+    rw [inv.own_eq] at member
+    obtain ⟨o, -, read⟩ := List.mem_filterMap.mp member
+    cases state : o.state <;> rw [state] at read <;> cases read <;> rfl
   own6 a := by
     rw [inv.own_eq]
     constructor
@@ -194,6 +192,16 @@ theorem DisabledV6EthClockRel.reads (rel : DisabledV6EthClockRel c₀ s t l h) :
   exact ⟨cs, body.runs, { read with }, empty.q_owedNa_nil, empty.q_own_nil, empty.q_dups_nil,
     by simp [givenOwn, len]⟩
 
+/-- With IPv6, the rules hold no IPv6 address but those of the link's rows. -/
+theorem LinkConfigRel.own_from_rows (rel : LinkConfigRel c₀ s l h) :
+    ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
+      ∀ own ∈ cs.state.nd.own, ∃ o ∈ givenOwn s, own.address = ip6Of o.address := by
+  obtain ⟨cs, body⟩ := rel
+  refine ⟨cs, body.runs, fun own here => ?_⟩
+  rw [body.inv.own_eq] at here
+  obtain ⟨o, given, read⟩ := List.mem_filterMap.mp here
+  exact ⟨o, given, by cases state : o.state <;> rw [state] at read <;> cases read <;> rfl⟩
+
 /-- Ethernet without IPv6, at the link's own clock. -/
 theorem DisabledV6EthConfigRel.reads (rel : DisabledV6EthConfigRel c₀ s l h) :
     ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧ EthernetReads s cs ∧
@@ -201,16 +209,18 @@ theorem DisabledV6EthConfigRel.reads (rel : DisabledV6EthConfigRel c₀ s l h) :
   (DisabledV6EthClockRel.of_configRel rel).reads
 
 /-- Bare IP. -/
-theorem BareIpConfigRel.reads (rel : BareIpConfigRel c₀ s l h) :
+theorem BareIpLogRel.reads {ahead : Prop} (rel : BareIpLogRel ahead c₀ s l h) :
     ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧ BareIpReads s cs := by
   obtain ⟨cs, body⟩ := rel
   have inv := body.inv
   exact ⟨cs, body.runs, {
     addrs4 := inv.addrs4_perm
     addrs4_once := inv.addrs4_nodup
+    broadcasts := inv.station_broadcasts
     replies := inv.arp_owed_nil
     advertisements := inv.nd_owedNa_nil
     nothing_owed := by simp [owedFrames, inv.owed_len_zero, ringElems]
+    untimed := by rw [inv.own_eq]; exact List.forall_mem_map.mpr fun _ _ => rfl
     own6 := by rw [inv.own_eq, List.map_map]; rfl
     no_duplicate6 := inv.dups_nil
     no_question6 := inv.nd_cache_none }⟩

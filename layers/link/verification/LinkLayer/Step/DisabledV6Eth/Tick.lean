@@ -169,7 +169,7 @@ theorem disabled_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}
       q1.arp.clock = now1.val ∧
       q1.nd = q.nd ∧ q1.dups = q.dups ∧
       DisabledV6EthInv c s1 q1 ∧
-      OnlyTime now1.val es := by
+      OnlyTime now1.val es ∧ .tick now1.val ∈ es := by
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
   have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
@@ -196,7 +196,7 @@ theorem disabled_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hrun1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) (.tick now1.val :: es_f) q1 :=
     runs_append (runs_single hstep_t) hrun_f
   refine ⟨.tick now1.val :: es_f, q1, advance_spec s now, hnow1_val, hle, hlt_max, hrun1, ?_, ?_, hnd1, hdups1, ?_,
-    List.forall_mem_cons.mpr ⟨.inl rfl, only_f⟩⟩
+    List.forall_mem_cons.mpr ⟨.inl rfl, only_f⟩, List.mem_cons_self⟩
   · intro e he
     rcases List.mem_cons.mp he with rfl | hmem
     · exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩

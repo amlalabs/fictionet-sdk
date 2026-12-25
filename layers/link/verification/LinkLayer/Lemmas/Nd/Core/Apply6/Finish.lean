@@ -325,8 +325,9 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       · exact Or.inl rfl
       · exact Or.inr (inv.cache_eq a).symm
     have hnd_full : ∃ dropped live, q_ns.nd.owedNa.Perm (dropped ++ live) ∧
-        (∀ x ∈ dropped, q_ns.nd.missedDeadline = true ∨
-          ((q_ns.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+        (∀ x ∈ dropped, (q_ns.nd.assigned x.target = true ∧
+            (q_ns.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+          (q_ns.nd.missedDeadline = true ∨
             (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
               (q_ns.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
             x.received + 1000 < s5.now.val ∧
@@ -334,7 +335,8 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         List.Forall₂ (NdNaRelPending q_ns (ip6Of address) s5.address)
           (owedNds (ringElems s5.owed.val s5.owed_start.val s5.owed_len.val 8)) live := by
       refine ⟨dr2, lv2, by rw [hqns_f.owed_na]; exact hp2,
-        fun x hx => Or.inl (hmd_ns (hd2 x hx)), ?_⟩
+        fun x hx => ⟨by unfold _root_.Link.Calls.NdState.assigned; rw [hqns_f.own]; exact (hd2 x hx).1,
+          Or.inl (hmd_ns (hd2 x hx).2)⟩, ?_⟩
       rw [owedAfterWrite, owedStartAfterWrite, owedLenAfterWrite, addressAfterWrite]
       refine hl2.imp fun out _ hrel => ?_
       refine (hrel.with_frame (congrArg (·.clock) hqns_f.arp) hqns_f.own rfl).with_cache ?_

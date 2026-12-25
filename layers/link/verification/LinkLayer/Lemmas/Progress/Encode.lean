@@ -182,7 +182,7 @@ theorem forall₂_mem_left {α β : Type} {R : α → β → Prop} {l₁ : List 
 theorem wake_before_timers {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     {w : U64} (hplain : w = LinkEffect.plainWake s)
-    {t : Nat} (hnow_lt : s.now.val < t) (ht : w.val = U64.max ∨ t ≤ w.val) :
+    {t : Nat} (pos : 0 < t) (ht : w.val = U64.max ∨ t ≤ w.val) :
     s.owed_len.val = 0 ∧ ¬ TimerPassed c q.nd t := by
   have hw_eq := hplain
   unfold LinkEffect.plainWake at hw_eq
@@ -395,7 +395,7 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {w : U64} (hplain : w = LinkEffect.plainWake s)
     {t : Nat} (hnow_lt : s.now.val < t) (ht : w.val = U64.max ∨ t ≤ w.val) :
     ¬ q.nd.Overdue c t := by
-  obtain ⟨empty, ahead⟩ := wake_before_timers inv hplain hnow_lt ht
+  obtain ⟨empty, ahead⟩ := wake_before_timers inv hplain (by omega) ht
   exact fun overdue => (passed_of_overdue overdue).elim ahead (no_answer_of_empty hperm hnodrop empty t)
 
 theorem quiescent_owed_empty {s : ArrayLink}

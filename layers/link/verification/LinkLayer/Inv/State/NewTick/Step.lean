@@ -1,5 +1,6 @@
 import LinkLayer.Inv.State.NewTick.Construction
 import LinkLayer.Effect.PopOwed
+import LinkLayer.Top.Form.OnlyTime
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
@@ -54,10 +55,10 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         case owedNdRel =>
           obtain ⟨dropped, live, heq, hdrop, hlive⟩ := inv.owed_nd_rel
           refine ⟨dropped, live, heq, fun x hx => ?_, hlive.imp fun {out sol} h => ?_⟩
-          · rcases hdrop x hx with hmd | ⟨h1, h2, h3⟩
-            · exact Or.inl hmd
-            · exact Or.inr ⟨h1, h2, Nat.lt_of_lt_of_le h3.1 hle,
-                fun t ht => h3.2 t (by simp only at ht; omega)⟩
+          · rcases hdrop x hx with ⟨h1, hmd | ⟨h2, h3⟩⟩
+            · exact ⟨h1, Or.inl hmd⟩
+            · exact ⟨h1, Or.inr ⟨h2, Nat.lt_of_lt_of_le h3.1 hle,
+                fun t ht => h3.2 t (by simp only at ht; omega)⟩⟩
           · refine { h with received_le := Nat.le_trans h.received_le ?_ }
             change q.arp.clock ≤ now'.val
             rw [inv.clock_eq]; exact hle
@@ -113,9 +114,7 @@ theorem StateInv.with_missedDeadline {c : _root_.Link.Calls.Config} {s : ArrayLi
         obtain ⟨dropped, live, heq, hdrop, hlive⟩ := inv.owed_nd_rel
         refine ⟨dropped, live, heq, fun x hx => ?_,
           hlive.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h⟩
-        rcases hdrop x hx with hmd | hrest
-        · exact Or.inl (hmono hmd)
-        · exact Or.inr hrest))
+        exact (hdrop x hx).imp_right (.imp_left hmono)))
 
 /-- Erasing one expired ARP table entry preserves `StateInv`. -/
 theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -182,10 +181,6 @@ theorem runs_append {S E : Type} {init : S → Prop} {step : S → E → S → P
   | snoc _ hstep ih =>
     rw [← List.append_assoc]
     exact .snoc ih hstep
-
-/-- `es` moves the clock to `now` and drops ARP entries out of date by then, nothing else. -/
-def OnlyTime (now : Nat) (es : List _root_.Link.Calls.Ev) : Prop :=
-  ∀ e ∈ es, e = .tick now ∨ ∃ entry after, e = .station (.flush now entry after)
 
 /-- What `flush_expired_with_nd` gives about `es`, `q'`. -/
 structure FlushExpiredWithNdPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where

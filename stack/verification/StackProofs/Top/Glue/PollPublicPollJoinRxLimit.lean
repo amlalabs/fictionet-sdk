@@ -166,16 +166,14 @@ theorem configured_clock_step {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
     obtain ⟨rel, limit⟩ := rel
     obtain ⟨ticks, timed, next⟩ := rel.tick_to (targetClock := LinkEffect.advancedNow link.now now)
       (by rw [LinkEffect.advancedNow_val]; exact Nat.le_max_right _ _)
-    exact ⟨ticks, time ▸ timed, next, limit⟩
+    exact ⟨ticks, time ▸ just.1, next, limit⟩
   · rw [ite_eq_right size]
     obtain ⟨rel, limit⟩ := rel
-    have below : link.now.val < U64.max := by
-      obtain ⟨_, body⟩ := rel
-      exact body.inv.now_lt_max
+    have below := rel.now_lt_max
     have value := LinkEffect.advancedNow_val link.now now
     obtain ⟨ticks, just, next⟩ := rel.tick_to (later := LinkEffect.advancedNow link.now now)
       (by omega) (by omega)
-    exact ⟨ticks, time ▸ just, next, limit⟩
+    exact ⟨ticks, time ▸ just.1, next, limit⟩
 
 /-- After a frame over the limit Link is at its history again, with nothing passed: the call's clock is past the
 one the history had reached. What Link logs there is normal and on that clock. -/

@@ -78,7 +78,7 @@ theorem given6_of_named {cs : LinkConfigState}
         by_cases same : d = b.toList
         · exact .of_asked ⟨ev, List.mem_singleton.mpr rfl, by simp [reads, says6, same]⟩
             (by simp [reads, says6, same])
-        · exact (ih (source.resolve_left fun eq => same eq.symm)).append (by simp [reads, says6, same])
+        · exact (ih (source.resolve_left fun eq => same eq.1.symm)).append (by simp [reads, says6, same])
       | withdraw d =>
         exact (ih source.2).append (by simp [reads, says6, Ne.symm source.1])
     cases ev with
@@ -113,7 +113,7 @@ theorem LinkClockRel.held_given6 (rel : LinkClockRel c₀ s t l h) :
   exact fun _ held => given6_of_reads runs reads held
 
 /-- The same on bare IP. -/
-theorem BareIpConfigRel.held_given6 (rel : BareIpConfigRel c₀ s l h) :
+theorem BareIpLogRel.held_given6 {ahead : Prop} (rel : BareIpLogRel ahead c₀ s l h) :
     ∀ o ∈ givenOwn s, Given6 l (bytes16 o.address) := by
   obtain ⟨_, runs, reads⟩ := rel.reads
   intro o held

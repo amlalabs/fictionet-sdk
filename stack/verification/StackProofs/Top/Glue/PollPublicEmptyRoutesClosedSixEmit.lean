@@ -173,8 +173,8 @@ theorem ip_prepare_keeps_six_fit {R MB : Usize}
     · cases Library.ok_inj hh0; exact SameSixFit.refl _
   obtain ⟨tup, htup, h⟩ := Library.bind_ok_inv h
   have htupSame :
-      let (c, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, len4, len6, groups4, groups6, _, _, _, _, _, _, _, c1, _, _, p3, _) := tup
-      c1.len = s.host.six.len ∧ p3 = s.host.address_limits ∧ c.mtu = s.host.config.mtu ∧
+      let (c, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, len4, len6, groups4, groups6, _, _, _, _, _, _, _, c1, _, _, p3, p4) := tup
+      c1.len = s.host.six.len ∧ (p3, p4) = tableLimits s.host ∧ c.mtu = s.host.config.mtu ∧
         (groups4, len4, groups6, len6, c.any_ip) = programSet s.host := by
     split at htup
     · split at htup

@@ -57,9 +57,12 @@ def taughtTable (table : List (_root_.Link.Arp.Entry × Nat)) (address : U32) (m
   table.filter (fun entry => decide (entry.1.spa ≠ LinkLayerState.bytes4 address)) ++
     [(⟨0x0800, LinkLayerState.bytes4 address, mac.val.map _root_.Link.ofWire⟩, clock.val)]
 
-/-- The rule's state with that table. No frame is received, so nothing else moves. -/
+/-- The rule's state with that table. The pair ends the count of the requests for `address`, as the pair of a packet
+does. No frame is received, so nothing else moves. -/
 def taughtState (q : _root_.Link.Calls.State) (address : U32) (mac : Std.Array U8 6#usize) (clock : U64) :
     _root_.Link.Calls.State :=
-  { q with arp := { q.arp with table := taughtTable q.arp.table address mac clock } }
+  { q with arp := { q.arp with
+    table := taughtTable q.arp.table address mac clock
+    unanswered := q.arp.unanswered.filter fun request => decide (request.1 ≠ LinkLayerState.bytes4 address) } }
 
 end LinkLayerForm

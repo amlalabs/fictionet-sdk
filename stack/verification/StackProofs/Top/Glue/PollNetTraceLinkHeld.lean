@@ -51,6 +51,25 @@ theorem PublicBase.device_mtus {p : PublicProfile} (base : PublicBase p) {stack 
   · exact ⟨ip, base.link_mtu (link := { stack.link with now := target }) (base.linkRel ▸ base.link_log_at staged.link)⟩
   · exact ⟨ip, base.link_mtu aligned.link⟩
 
+/-- The complete lower frame, staged or aligned, gives the same clock-independent Link data. -/
+theorem PublicBase.link_log_stands {p : PublicProfile} (base : PublicBase p)
+    {ipCfg e4 g4 g6 six ctor} {stack : Stack p.R p.MB} {target l h il ih}
+    (lower : ColdWildcardLowerAt base.link base.linkClock ipCfg e4 g4 g6 six ctor stack target l h il ih) :
+    ∃ now, configuredLinkLogRelForMedium base.linkCfg base.mtu base.medium True { stack.link with now } l h := by
+  rcases lower with staged | aligned
+  · exact ⟨target, base.link_log_at staged.link⟩
+  · exact ⟨stack.link.now, base.linkRel ▸ aligned.link⟩
+
+/-- A reached Link has no more than four IPv4 addresses, on either medium. -/
+theorem PublicLowerReached.link_addresses_few {p : PublicProfile} {s : p.Iface} {m : PublicModel p}
+    (at_ : PublicLowerReached p s m) : s.stack.link.addresses_len.val ≤ 4 := by
+  obtain ⟨_, related⟩ := m.base.link_log_stands at_.lower
+  generalize m.base.medium = medium at related
+  unfold configuredLinkLogRelForMedium at related
+  split at related
+  · exact related.1.addresses_few
+  · split at related <;> exact related.1.addresses_few
+
 theorem PublicReached.link_log_held {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) :
     ∃ now, now.val ≤ state.ifaceState.stack.last_now.val ∧

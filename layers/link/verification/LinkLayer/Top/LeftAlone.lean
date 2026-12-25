@@ -6,7 +6,7 @@ import LinkLayer.Top.StateReads
 (`linkConfigRel_arrive_spec`, `disabledV6EthConfigRel_arrive`). The rules then owe an ARP reply or a
 Neighbor Advertisement, so the history is not finished (`LinkConfigRel.not_finished`,
 `DisabledV6EthConfigRel.not_finished`). On bare IP the link has no frame of its own, so it leaves no frame
-alone (`BareIpConfigRel.nothing_to_prepare`). -/
+alone (`BareIpLogRel.nothing_to_prepare`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerDisabledV6Eth
@@ -59,7 +59,7 @@ theorem DisabledV6EthConfigRel.not_finished (rel : DisabledV6EthConfigRel c₀ s
   · exact advertisement (reads.advertisements none_)
 
 /-- Bare IP: no frame is ever the link's own. -/
-theorem BareIpConfigRel.nothing_to_prepare (rel : BareIpConfigRel c₀ s l h) (now : U64) :
+theorem BareIpLogRel.nothing_to_prepare {ahead : Prop} (rel : BareIpLogRel ahead c₀ s l h) (now : U64) :
     ¬ Machines.Calls.OwesPrepare linkTakes s now := by
   rintro ⟨hd, s', ran⟩
   obtain ⟨cs, body⟩ := rel

@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryRoutesReplay
 import StackProofs.Top.Glue.PollEntryLinkConfigDirect
 import StackProofs.Top.Glue.PollConfigureLinkCalls
@@ -69,57 +70,24 @@ private theorem configure_loop0_reaches_direct
 
 private theorem configure_loop1_reaches_direct
     (mkAdd4 : Cidr4 → IC) (hAdd4 : ∀ ip cidr, applyIp ip (mkAdd4 cidr) = applyIpRoutesCall ip (.add4 cidr))
-    {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {host host' : StackHost R MB}
+    {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize} {host host' : StackHost R MB}
     {link link' : StackDriven.LinkState} {bcasts bcasts' : Array U32 4#usize}
     {cnt cnt' i : Usize} {ip : StackDriven.IpState R MB}
-    (run : Stack.configure_loop1 addrs4 len4 host link bcasts cnt i = ok (host', link', bcasts', cnt'))
+    (run : Stack.configure_loop1 addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt'))
     (hHost : ip.host = host) (prior : DirReach ⟨⟨link, ip, netPend⟩, upper, outerPend⟩) :
     DirReach ⟨⟨link', { ip with host := host' }, netPend⟩, upper, outerPend⟩ := by
-  have hMain : ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
-      (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-      Stack.configure_loop1 addrs4 len4 host link bcasts cnt i = ok r →
-      ∀ (ip : StackDriven.IpState R MB), ip.host = host →
-      DirReach ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
-      DirReach ⟨⟨r.2.1, { ip with host := r.1 }, netPend⟩, upper, outerPend⟩ := by
-    refine Stack.configure_loop1.fixpoint_induct addrs4 len4
-      (motive := fun f => ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
-        (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-        f host link bcasts cnt i = ok r → ∀ (ip : StackDriven.IpState R MB), ip.host = host →
-        DirReach ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
-        DirReach ⟨⟨r.2.1, { ip with host := r.1 }, netPend⟩, upper, outerPend⟩)
-      (Loop.answers_admissible5 _) ?_
-    intro rec ih host link bcasts cnt i r h ip hH hReach; dsimp only at h
-    by_cases hlt : i < len4
-    · simp only [hlt, ↓reduceIte] at h
-      obtain ⟨cidr, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨added, host1⟩, hadd, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨host2, bcasts1, cnt1, cidr1⟩, hbr, h⟩ := Library.bind_ok_inv h
-      have hh2 : host2 = host1 := by
-        cases added with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hbr
-          exact (Prod.mk.inj (Result.ok_injective hbr)).1.symm
-        | true =>
-          simp only [↓reduceIte] at hbr; obtain ⟨⟨h0, _, _⟩, hsub, hbr⟩ := Library.bind_ok_inv hbr
-          have hh0 : h0 = host1 := by
-            split at hsub
-            · obtain ⟨_, _, hsub⟩ := Library.bind_ok_inv hsub; obtain ⟨⟨_, _⟩, _, hsub⟩ := Library.bind_ok_inv hsub
-              exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
-            · exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
-          exact (Prod.mk.inj (Result.ok_injective hbr)).1.symm.trans hh0
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h; obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
-      have hIpStep : applyIp ip (mkAdd4 cidr) = ok { ip with host := host1 } := by
-        rw [hAdd4]; simp only [applyIpRoutesCall, hH, hadd, Std.bind_ok]; rfl
-      have added1 := direct_ip_route_call_reaches (ic := mkAdd4 cidr) hReach hIpStep
-      refine ih host2 link1 bcasts1 cnt1 i1 r h { ip with host := host1 } hh2.symm ?_
-      split at ha4
-      · cases Library.ok_inj ha4; exact added1
-      · exact direct_link_call_reaches (dc := .address4 (.Install cidr1.address)) added1 ha4
-    · simp only [hlt, ↓reduceIte, ok.injEq] at h; subst h
-      have hEq : { ip with host := host } = ip := by cases ip; simp only [← hH]
-      simpa only [hEq] using hReach
-  exact hMain host link bcasts cnt i (host', link', bcasts', cnt') run ip hHost prior
+  replace run := StackEffect.configure_loop1_rounds.mp run
+  induction run generalizing ip with
+  | done _ => subst hHost; exact prior
+  | round cidr host1 _ _ add _ _ _ call _ _ ih =>
+    subst hHost
+    have added : applyIp ip (mkAdd4 cidr) = ok { ip with host := host1 } := by
+      rw [hAdd4]; simp only [applyIpRoutesCall, add, Std.bind_ok]; rfl
+    have reached := direct_ip_route_call_reaches (ic := mkAdd4 cidr) prior added
+    refine ih (ip := { ip with host := host1 }) rfl ?_
+    split at call
+    · exact direct_link_call_reaches (dc := .address4 (.Install cidr.address)) reached call
+    · cases Library.ok_inj call; exact reached
 
 private theorem configure_withdrawals_reach_direct
     {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}

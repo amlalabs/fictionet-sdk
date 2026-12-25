@@ -48,7 +48,8 @@ theorem PublicLowerReached.grouped {before : p.Iface} {m : PublicModel p} (at_ :
     ready := ⟨at_.ready.linkDue, at_.ready.linkClock, at_.ready.ipClock⟩
     sources := ⟨at_.sources.1, at_.sources.2, at_.sources.3, at_.sources.4⟩
     installed := at_.installed.of_same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    owed := ⟨rfl⟩ }
+    owed := ⟨rfl⟩
+    held := at_.held.same_link rfl }
   simp only [PublicModel.configured, List.append_nil]
   rcases at_.lower with staged | aligned
   · exact .inl ⟨staged.link, staged.targetTime, next, staged.clock⟩
@@ -82,12 +83,12 @@ theorem PublicReached.grouped {before : p.State} {m : PublicModel p} (reached : 
       rfl List.prefix_rfl⟩
     bypass := fun _ here => by simp [configurationSeen] at here
     read := fun _ here => by rw [read] at here; cases here
-    overLimit := fun _ here => by rw [over] at here; cases here }, {
-    lower, tcp := reached.tcp
-    udp := ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
-    crossed := { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
-                 upper := reached.crossed.upper }
-    synced := reached.synced }⟩
+    overLimit := fun _ here => by rw [over] at here; cases here },
+    reached.of_link_log_append rfl rfl rfl lower reached.tcp
+      ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
+      { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
+        upper := reached.crossed.upper }
+      reached.synced⟩
 
 #print axioms ipNativeUnified_group_kept
 #print axioms PublicReached.grouped

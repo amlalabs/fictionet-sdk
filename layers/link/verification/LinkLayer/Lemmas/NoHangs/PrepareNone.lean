@@ -8,7 +8,7 @@ import LinkLayer.Lemmas.NoHangs.ArpFloor
 A `prepare` that answers nothing moved the link to the call's clock and
 kept the invariant. Either the layer below deferred a frame at that clock,
 or no frame is owed and, while nothing is owed up, both timers are at the
-clock or later (to `u64::MAX - 1`): the ND timer is the next ND deadline
+clock or later (to `u64::MAX - 1`), and after the clock below `u64::MAX / 2`: the ND timer is the next ND deadline
 after a pass of the timers that left nothing due and no ND frame ready
 (`floor_le_pureNextDue`), and the ARP timer is the next request's time
 after a header read that found none (`floor_le_arp_due_of_request_header_none`)
@@ -24,7 +24,7 @@ namespace LinkNoHangs
 /-- The ARP step of a `prepare` that answers nothing: the link it leaves
 differs only in the ARP rows, the owed-up ring and the ARP timer, keeps the
 invariant, and while nothing is owed up its ARP timer is at the clock or
-later. -/
+later, and after the clock below `u64::MAX / 2`. -/
 theorem arp_tail_floor {c : _root_.Link.Calls.Config} {t s₁ : ArrayLink}
     {qt : _root_.Link.Calls.State} {now : U64}
     (invt : StateInv c t qt) (clock : t.now = now)
@@ -36,11 +36,12 @@ theorem arp_tail_floor {c : _root_.Link.Calls.Config} {t s₁ : ArrayLink}
       arp_due := s₁.arp_due } ∧
     (∃ q', StateInv c s₁ q') ∧
     (s₁.owed_up_len.val = 0 →
-      min t.now.val (U64.max - 1) ≤ s₁.arp_due.val ∧ t.owed_up_len.val = 0) := by
+      min t.now.val (U64.max - 1) ≤ s₁.arp_due.val ∧ t.owed_up_len.val = 0 ∧
+        (t.now.val < U64.max / 2 → t.now.val < s₁.arp_due.val)) := by
   by_cases ha : now < t.arp_due
   · obtain ⟨-, e⟩ := tail.quiet_of ha
     subst e
-    refine ⟨rfl, ⟨qt, invt⟩, fun empty => ⟨?_, empty⟩⟩
+    refine ⟨rfl, ⟨qt, invt⟩, fun empty => ⟨?_, empty, fun _ => by rw [clock]; exact ha⟩⟩
     have : now.val < t.arp_due.val := ha
     rw [clock]
     omega
@@ -50,16 +51,19 @@ theorem arp_tail_floor {c : _root_.Link.Calls.Config} {t s₁ : ArrayLink}
     rw [ok.injEq, Prod.mk.injEq] at e
     obtain ⟨-, e⟩ := e
     subst e
-    refine ⟨post.frame, ⟨q', post.inv⟩, fun empty => ⟨?_, ?_⟩⟩
-    · have hge : t.arp_due.val ≤ t.now.val := by
-        have : ¬ (now.val < t.arp_due.val) := ha
-        rw [clock]
-        omega
-      exact floor_le_arp_due_of_request_header_none invt run hge empty
+    have hge : t.arp_due.val ≤ t.now.val := by
+      have : ¬ (now.val < t.arp_due.val) := ha
+      rw [clock]
+      omega
+    refine ⟨post.frame, ⟨q', post.inv⟩, fun empty => ⟨?_, ?_, fun low => ?_⟩⟩
+    · exact floor_le_arp_due_of_request_header_none invt run hge empty
     · have quiet := (request_header_none_exact invt run).quiet empty
       have up : sr.owed_up_len = t.owed_up_len := by rw [quiet]
       rw [← up]
       exact empty
+    · have none_ := request_header_none_exact invt run
+      rw [none_.due hge low, none_.quiet empty]
+      exact lt_pureExactArpDue_of_request_header_none invt run hge low empty
 
 /-- **What a `prepare` that offers nothing leaves.** -/
 theorem prepare_none_read {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink}
@@ -70,7 +74,8 @@ theorem prepare_none_read {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink}
     (LinkEffect.deferredAt s₁.deferred s₁.now = true ∨
       (s₁.owed_len = 0#usize ∧ (s₁.owed_up_len.val = 0 →
         min s₁.now.val (U64.max - 1) ≤ s₁.arp_due.val ∧
-        min s₁.now.val (U64.max - 1) ≤ s₁.due.val))) := by
+        min s₁.now.val (U64.max - 1) ≤ s₁.due.val ∧
+        (s₁.now.val < U64.max / 2 → s₁.now.val < s₁.arp_due.val ∧ s₁.now.val < s₁.due.val)))) := by
   have run := (LinkEffect.prepare_effect Mem s now none s₁).mp hp
   have le : s.now.val ≤ (LinkEffect.advancedLink s now).now.val := by
     change s.now.val ≤ (LinkEffect.advancedNow s.now now).val
@@ -118,7 +123,7 @@ theorem prepare_none_read {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink}
       have due₁ : s₁.due = d := by rw [frame]
       have owed₁ : s₁.owed_len = s3.owed_len := by rw [frame]
       refine ⟨hinv', now₁.trans clock3, .inr ⟨owed₁.trans hreq_len, fun empty => ?_⟩⟩
-      obtain ⟨harp, up3⟩ := arpb empty
+      obtain ⟨harp, up3, later⟩ := arpb empty
       have hdv : d.val = pureNextDue s3 := next_due_eq_pureNextDue s3 inv3.own_len_le hd
       have hnd0 : discovery.Link.nd_ready_len Mem s3 s3.now = ok 0#usize := by
         rw [hs3_now, ← hlen0]
@@ -131,21 +136,21 @@ theorem prepare_none_read {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink}
       have floor := floor_le_pureNextDue inv3 hsol3 hnd0 qo
         (fun n hn hnz live => qc n hn hnz up3 live) hfail qr
       rw [now₁, due₁, hdv]
-      refine ⟨?_, floor⟩
-      exact harp
+      exact ⟨harp, floor, fun low => ⟨later low, lt_pureNextDue_of_quiet_and_zero_ready inv3 hsol3 low hnd0 qo
+        (fun n hn hnz live => qc n hn hnz up3 live) hc3 qr⟩⟩
   · have tail := run.idle_of settle hdef hreq_len hge3
     obtain ⟨frame, hinv', arpb⟩ := arp_tail_floor inv3 hs3_now tail
     have now₁ : s₁.now = s3.now := by rw [frame]
     have due₁ : s₁.due = s3.due := by rw [frame]
     have owed₁ : s₁.owed_len = s3.owed_len := by rw [frame]
     refine ⟨hinv', now₁.trans clock3, .inr ⟨owed₁.trans hreq_len, fun empty => ?_⟩⟩
-    obtain ⟨harp, -⟩ := arpb empty
+    obtain ⟨harp, -, later⟩ := arpb empty
     have hlt : s3.now.val < s3.due.val := by
       have : ¬ (s3.due.val ≤ (LinkEffect.advancedLink s now).now.val) := hge3
       rw [hs3_now]
       omega
     rw [now₁, due₁]
-    exact ⟨harp, by omega⟩
+    exact ⟨harp, by omega, fun low => ⟨later low, hlt⟩⟩
 
 #print axioms prepare_none_read
 

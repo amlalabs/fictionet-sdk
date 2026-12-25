@@ -64,8 +64,9 @@ private theorem deliver_frame_keeps_config_gen {R MB : Usize} {U : Type} (above 
 private theorem PublicJoinedSince.at_rest {m : PublicModel p} {T : U64}
     {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
     {heard : Prop} {state : p.State} {control : Control}
-    (link : ∃ es, LinkNormalFrom m.base.link.Rel₁ m.linkLog (unlimitedStack state.ifaceState.stack).link
-      (m.linkLog ++ es) m.linkEvents ∧ Stamped m.linkRules m.linkLog T (m.linkLog ++ es))
+    (link : ∃ es, LinkLeftNormalFrom m.base.link.r₁ m.base.link.Rel₁ m.linkLog
+      (unlimitedStack state.ifaceState.stack).link (m.linkLog ++ es) m.linkEvents ∧
+      Stamped m.linkRules m.linkLog T (m.linkLog ++ es))
     (ip : PublicIpKept m state.ifaceState.stack.ip m.ipLog m.ipEvents) (ready : clock state.ifaceState.stack.ip [])
     (pair : PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m) (publicView state control).upper []) :
     PublicJoinedSince m T clock heard (publicView state control) [] := by
@@ -108,13 +109,13 @@ private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicM
     marked := by
       change StackConfigGenMarked stack.config_gen
       rw [deliver_frame_keeps_config_gen (socketUpper p.tcp p.udp) run]; exact at_.lower.marked
-    deviceMtu := rfl
+    link := (deliver_frame_keeps_link · run)
     maxTime := by change stack.last_now ≤ _; rw [clock]; exact at_.lower.maxTime
     timeRead := by change _ = ok stack.last_now; rw [clock]; exact at_.lower.timeRead
     installed := at_.lower.installed.of_same (deliver_frame_keeps_installed_routes (socketUpper p.tcp p.udp) run)
     limit
     changed := rfl
-    addressing := rfl
+    context := rfl
     table := table.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
     rooms := at_.udp.rooms.aged p.storage.udpEntries table
     synced }
@@ -160,7 +161,8 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       obtain rfl := Library.ok_inj (heard.symm.trans
         (pair_unblocked_socket_eq p.tcp p.udp before.ifaceState.stack.turn initControl.holder over.told).1)
       obtain ⟨es, linkNext, linkNorm, linkStamped⟩ := over.linkWent at_.lower.medium from_ rel
-      refine PublicJoinedSince.at_rest ⟨es, ⟨linkNext, EventTailFrom.refl.append linkNorm⟩, linkStamped⟩ ⟨ipNext, rfl⟩ ?_ ?_
+      refine PublicJoinedSince.at_rest
+        ⟨es, ⟨⟨linkNext, EventTailFrom.refl.append linkNorm⟩, at_.linkLeft.append_log⟩, linkStamped⟩ ⟨ipNext, rfl⟩ ?_ ?_
       · refine ⟨?_, .nil⟩
         change stack.ip.host.now.val ≤ _
         rw [ip_unblocked_keeps_now over.ip]; exact ceiling.1

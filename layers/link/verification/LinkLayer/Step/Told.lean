@@ -11,38 +11,40 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-theorem LinkTold.called {told : List (Nat × List U8)} {s : ArrayLink} (h : LinkTold told s) : LinkCalled s := by
+theorem LinkTold.called {told : List (Nat × List U8)} {s : ArrayLink} (h : LinkTold told s) :
+    ∃ places, LinkCalled places True s := by
   induction h with
-  | new ran => exact .new ran
-  | learn _ ran ih => exact ih.learn ran
-  | arrive _ ran ih => exact ih.arrive ran
+  | new ran => exact ⟨_, .new ran rfl⟩
+  | learn _ ran ih => exact ⟨_, ih.choose_spec.learn ran⟩
+  | arrive _ ran ih => exact ⟨_, ih.choose_spec.arrive ran⟩
   | other _ call ih =>
     cases call with
-    | advance ran => exact ih.advance ran
-    | @refused now why _ ran => exact ih.refused (now := now) (why := why) ran
-    | pull ran => exact ih.pull ran
-    | prepare ran => exact ih.prepare ran
-    | emit ran => exact ih.emit ran
-    | @unsent now why _ ran => exact ih.unsent (now := now) (why := why) ran
-    | deferred ran => exact ih.deferred ran
-    | unblocked ran => exact ih.unblocked ran
-    | want ran => exact ih.want ran
-    | want_retry ran => exact ih.want_retry ran
-    | header ran => exact ih.header ran
-    | wrap ran => exact ih.wrap ran
-    | send_to ran => exact ih.send_to ran
-    | wrap_resolved ran => exact ih.wrap_resolved ran
-    | call ran => exact ih.call ran
-    | address4 ran => exact ih.address4 ran
-    | request ran => exact ih.request ran
-    | set_ipv4_broadcasts ran => exact ih.set_ipv4_broadcasts ran
-    | set_hardware_addr ran => exact ih.set_hardware_addr ran
-    | set_receive_limit ran => exact ih.set_receive_limit ran
+    | advance ran => exact ⟨_, ih.choose_spec.advance ran⟩
+    | @refused now why _ ran => exact ⟨_, ih.choose_spec.refused (now := now) (why := why) ran⟩
+    | pull ran => exact ⟨_, ih.choose_spec.pull ran⟩
+    | prepare ran => exact ⟨_, ih.choose_spec.prepare ran⟩
+    | emit ran => exact ⟨_, ih.choose_spec.emit ran⟩
+    | @unsent now why _ ran => exact ⟨_, ih.choose_spec.unsent (now := now) (why := why) ran⟩
+    | deferred ran => exact ⟨_, ih.choose_spec.deferred trivial ran⟩
+    | unblocked ran => exact ⟨_, ih.choose_spec.unblocked ran⟩
+    | want ran => exact ⟨_, ih.choose_spec.want ran⟩
+    | want_retry ran => exact ⟨_, ih.choose_spec.want_retry ran⟩
+    | header ran => exact ⟨_, ih.choose_spec.header ran⟩
+    | wrap ran => exact ⟨_, ih.choose_spec.wrap ran⟩
+    | send_to ran => exact ⟨_, ih.choose_spec.send_to ran⟩
+    | wrap_resolved ran => exact ⟨_, ih.choose_spec.wrap_resolved ran⟩
+    | call ran => exact ⟨_, ih.choose_spec.call ran⟩
+    | address4 ran => exact ⟨_, ih.choose_spec.address4 ran⟩
+    | request ran => exact ⟨_, ih.choose_spec.request ran⟩
+    | set_ipv4_broadcasts ran => exact ⟨_, ih.choose_spec.set_ipv4_broadcasts ran⟩
+    | set_hardware_addr ran => exact ⟨_, ih.choose_spec.set_hardware_addr ran⟩
+    | set_receive_limit ran => exact ⟨_, ih.choose_spec.set_receive_limit ran⟩
 
 /-- Every link that calls lead to has its list. -/
-theorem LinkCalled.told {s : ArrayLink} (h : LinkCalled s) : ∃ told, LinkTold told s := by
+theorem LinkCalled.told {places : Usize} {defers : Prop} {s : ArrayLink}
+    (h : LinkCalled places defers s) : ∃ told, LinkTold told s := by
   induction h with
-  | new ran => exact ⟨_, .new ran⟩
+  | new ran _ => exact ⟨_, .new ran⟩
   | learn _ ran ih => exact ⟨_, ih.choose_spec.learn ran⟩
   | arrive _ ran ih => exact ⟨_, ih.choose_spec.arrive ran⟩
   | advance _ ran ih => exact ⟨_, ih.choose_spec.other (.advance ran)⟩
@@ -51,7 +53,7 @@ theorem LinkCalled.told {s : ArrayLink} (h : LinkCalled s) : ∃ told, LinkTold 
   | prepare _ ran ih => exact ⟨_, ih.choose_spec.other (.prepare ran)⟩
   | emit _ ran ih => exact ⟨_, ih.choose_spec.other (.emit ran)⟩
   | @unsent _ now why _ _ ran ih => exact ⟨_, ih.choose_spec.other (.unsent (now := now) (why := why) ran)⟩
-  | deferred _ ran ih => exact ⟨_, ih.choose_spec.other (.deferred ran)⟩
+  | deferred _ _ ran ih => exact ⟨_, ih.choose_spec.other (.deferred ran)⟩
   | unblocked _ ran ih => exact ⟨_, ih.choose_spec.other (.unblocked ran)⟩
   | want _ ran ih => exact ⟨_, ih.choose_spec.other (.want ran)⟩
   | want_retry _ ran ih => exact ⟨_, ih.choose_spec.other (.want_retry ran)⟩
@@ -71,13 +73,15 @@ private theorem toldKeeper (told : List (Nat × List U8)) :
   unch h same step := ⟨neighbourReadyKeeper.unch h.1 same step,
     h.2.step step.clock.not_back step.broadcasts fun _ member => .inl (same.1 ▸ member)⟩
   dfs h ran := ⟨neighbourReadyKeeper.dfs h.1 ran, h.2.destination ran⟩
-  resolve4 h ran := ⟨neighbourReadyKeeper.resolve4 h.1 ran, h.2.resolve4 ran⟩
+  resolve4 h clock ran := ⟨neighbourReadyKeeper.resolve4 h.1 clock ran, h.2.resolve4 ran⟩
   requestHeader h ran := ⟨neighbourReadyKeeper.requestHeader h.1 ran, h.2.requestHeader ran⟩
   writeRequest h ran := ⟨neighbourReadyKeeper.writeRequest h.1 ran, h.2.writeRequest ran⟩
   failDueArp h clock ran := ⟨neighbourReadyKeeper.failDueArp h.1 clock ran, h.2.failDueArp ran⟩
   arp named h ran := ⟨neighbourReadyKeeper.arp trivial h.1 ran, h.2.arp h.1 named ran⟩
+  notice _ fewer h := ⟨neighbourReadyKeeper.notice trivial fewer h.1, h.2.same rfl rfl⟩
 
-private theorem other_told {told : List (Nat × List U8)} {s s_ : ArrayLink} (called : LinkCalled s)
+private theorem other_told {told : List (Nat × List U8)} {places : Usize} {defers : Prop} {s s_ : ArrayLink}
+    (called : LinkCalled places defers s)
     (h : ToldRows told s) (call : OtherCall s s_) : ToldRows told s_ := by
   have K := toldKeeper told
   have both := And.intro called.ready.2.1 h
@@ -102,7 +106,7 @@ private theorem other_told {told : List (Nat × List U8)} {s s_ : ArrayLink} (ca
   | send_to ran => exact hintOnly (header_of_send_to Mem _ _ _ _ ran).choose_spec
   | wrap_resolved ran => exact (wrap_resolved_preserves K both ran).2
   | call ran => exact (call_preserves K both ran).2
-  | address4 ran => exact (K.step both (address4_step_kept ran)).2
+  | address4 ran => exact (K.step both (address4_step_kept ran) id).2
   | request ran => exact (K.step both (request_step_kept ran)).2
   | set_ipv4_broadcasts ran => exact h.set_ipv4_broadcasts both.1.1 ran
   | set_hardware_addr ran =>
@@ -125,14 +129,11 @@ theorem LinkTold.rows {told : List (Nat × List U8)} {s : ArrayLink} (h : LinkTo
     rw [List.eq_of_mem_replicate member, LinkEffect.no_neighbour_eq] at live
     cases live.1
   | learn before ran ih =>
-    exact (ih.more (List.subset_cons_self _ _)).learn before.called.ready.2.1 List.mem_cons_self ran
+    exact (ih.more (List.subset_cons_self _ _)).learn before.called.choose_spec.ready.2.1 List.mem_cons_self ran
   | @arrive told s now frame answer s_ before ran ih =>
-    refine (arrive_heard (toldKeeper _) ⟨before.called.ready.2.1, ih.more (List.subset_append_right _ _)⟩
+    refine (arrive_heard (toldKeeper _) ⟨before.called.choose_spec.ready.2.1, ih.more (List.subset_append_right _ _)⟩
       (fun arp p data => List.mem_append_left _ ?_) ran).2
-    have shift (i : Nat) : octet (frame.bytes.val.drop 14) i = octet frame.bytes.val (14 + i) := by
-      simp only [octet, List.getElem?_drop]
-    rw [claim, ite_eq_left arp, Option.toList_some, List.mem_singleton]
-    simp only [data, packetClaim, word, shift, List.drop_drop, Nat.reduceAdd]
-  | other before call ih => exact other_told before.called ih call
+    rw [claim_of_arp arp, Option.toList_some, List.mem_singleton, data]
+  | other before call ih => exact other_told before.called.choose_spec ih call
 
 end LinkLayerTop

@@ -195,35 +195,39 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
           rw [hinv_fields.now]; simp only [q', hqat]; exact inv.clock_eq
         case owedNdRel =>
           obtain ⟨dr, lv, hperm, hdrop, hlive⟩ := inv.owed_nd_rel
+          have hne_tar : ∀ {target}, q.nd.assigned target = true → target ≠ ip6Of o.address := by
+            intro target ha heq
+            rw [heq] at ha
+            have := ((own_mem_iff_of_stateInv inv o.address).2 at'.val hat_lt o ho rfl).1 htent
+            rw [this.2] at ha; cases ha
+          have hanyc_eq : ∀ {target}, q.nd.assigned target = true →
+              (q'.nd.own.any fun x => x.address == target && x.anycast) =
+              (q.nd.own.any fun x => x.address == target && x.anycast) := by
+            intro target held
+            rw [Bool.eq_iff_iff]; simp only [q', n', _root_.Link.Nd.Host.without, List.any_eq_true,
+              List.mem_filter, Bool.and_eq_true, beq_iff_eq, bne_iff_ne]
+            constructor
+            · rintro ⟨x, ⟨hx, -⟩, h1, h2⟩; exact ⟨x, hx, h1, h2⟩
+            · rintro ⟨x, hx, h1, h2⟩; exact ⟨x, ⟨hx, h1.symm ▸ hne_tar held⟩, h1, h2⟩
+          have hass_eq : ∀ {target}, q.nd.assigned target = true →
+              q'.nd.assigned target = q.nd.assigned target := by
+            intro target held
+            rw [Bool.eq_iff_iff]; simp only [q', n', _root_.Link.Calls.NdState.assigned,
+              _root_.Link.Nd.Host.without, List.any_eq_true, List.mem_filter, Bool.and_eq_true,
+              beq_iff_eq, bne_iff_ne]
+            constructor
+            · rintro ⟨x, ⟨hx, -⟩, h1, h2⟩; exact ⟨x, hx, h1, h2⟩
+            · rintro ⟨x, hx, h1, h2⟩; exact ⟨x, ⟨hx, h1.symm ▸ hne_tar held⟩, h1, h2⟩
           refine ⟨dr, lv, hperm, ?_, ?_⟩
           · intro x hx
-            left
+            obtain ⟨held, anycast⟩ := (hdrop x hx).1
+            refine ⟨⟨(hass_eq held).trans held, (hanyc_eq held).trans anycast⟩, .inl ?_⟩
             have := missed_of_dropped_mem inv hperm hdrop hm x hx
             simp [q', n', this]
           · rw [hinv_fields.address, hinv_fields.owed, hinv_fields.owed_start,
               hinv_fields.owed_len]
             refine hlive.imp fun out sol hrel => ?_
-            have hne_tar : sol.target ≠ ip6Of o.address := by
-              intro heq
-              have ha : q.nd.assigned sol.target = true := hrel.target_assigned
-              rw [heq] at ha
-              have := ((own_mem_iff_of_stateInv inv o.address).2 at'.val hat_lt o ho rfl).1 htent
-              rw [this.2] at ha; cases ha
-            have hanyc_eq : (q'.nd.own.any fun x => x.address == sol.target && x.anycast) =
-                (q.nd.own.any fun x => x.address == sol.target && x.anycast) := by
-              rw [Bool.eq_iff_iff]; simp only [q', n', _root_.Link.Nd.Host.without, List.any_eq_true,
-                List.mem_filter, Bool.and_eq_true, beq_iff_eq, bne_iff_ne]
-              constructor
-              · rintro ⟨x, ⟨hx, -⟩, h1, h2⟩; exact ⟨x, hx, h1, h2⟩
-              · rintro ⟨x, hx, h1, h2⟩; exact ⟨x, ⟨hx, h1.symm ▸ hne_tar⟩, h1, h2⟩
-            have hass_eq : q'.nd.assigned sol.target = q.nd.assigned sol.target := by
-              rw [Bool.eq_iff_iff]; simp only [q', n', _root_.Link.Calls.NdState.assigned,
-                _root_.Link.Nd.Host.without, List.any_eq_true, List.mem_filter, Bool.and_eq_true,
-                beq_iff_eq, bne_iff_ne]
-              constructor
-              · rintro ⟨x, ⟨hx, -⟩, h1, h2⟩; exact ⟨x, hx, h1, h2⟩
-              · rintro ⟨x, hx, h1, h2⟩; exact ⟨x, ⟨hx, h1.symm ▸ hne_tar⟩, h1, h2⟩
-            have hanyc_n : ndNaAnycastOf q'.nd.own sol = ndNaAnycastOf q.nd.own sol := hanyc_eq
+            have hanyc_n : ndNaAnycastOf q'.nd.own sol = ndNaAnycastOf q.nd.own sol := hanyc_eq hrel.target_assigned
             have hrep_n : ndNaReplyOf q'.nd.own s.address sol = ndNaReplyOf q.nd.own s.address sol := by
               simp only [ndNaReplyOf, hanyc_n]
             exact { hrel with
@@ -238,7 +242,7 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
               target_assigned := by
                 have hass : q.nd.assigned sol.target = true := hrel.target_assigned
                 change q'.nd.assigned sol.target = true
-                rwa [hass_eq] }
+                rwa [hass_eq hass] }
         case owedUpLenLe =>
           exact hup_len'
         case owedUpEq =>

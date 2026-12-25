@@ -45,13 +45,16 @@ theorem iface_configure_context {s next : iface.InterfaceOf R MB} {addressing : 
   cases installed <;>
     (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; exact ⟨stack, configured, rfl⟩)
 
-/-- `set_routes` keeps the context, or the addresses given with the routes and the addressing made again from both. -/
-theorem iface_set_routes_context {s next : iface.InterfaceOf R MB}
+/-- `set_routes` keeps the interface, or the addresses given with the routes and the addressing made again from both,
+for the next poll to apply. -/
+theorem iface_set_routes_made {s next : iface.InterfaceOf R MB}
     {routes : Slice fictionet_layer_ip.given.GivenRoute} {answer : Bool}
     (ran : iface.InterfaceOf.set_routes s routes = ok (answer, next)) :
-    next.cx = s.cx ∨ ∃ list v4 n4 v6 n6 routing,
+    next = s ∨ ∃ list v4 n4 v6 n6 routing,
       fictionet_layer_ip.given.GivenAddrs.split s.cx.given_addrs = ok (v4, n4, v6, n6) ∧
-      next.cx = { s.cx with given_routes := list, addressing := { v4, n4, v6, n6, routing } } := by
+      fictionet_layer_ip.given.GivenRoutes.routing list s.cx.given_addrs = ok routing ∧
+      next = { s with
+        cx := { s.cx with given_routes := list, addressing := { v4, n4, v6, n6, routing } }, changed := true } := by
   unfold iface.InterfaceOf.set_routes iface.InterfaceOf.set_addressing at ran
   obtain ⟨given, -, ran⟩ := Library.bind_ok_inv ran
   cases given with
@@ -60,10 +63,10 @@ theorem iface_set_routes_context {s next : iface.InterfaceOf R MB}
     exact .inl rfl
   | some list =>
     obtain ⟨⟨v4, n4, v6, n6⟩, split, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨routing, -, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨routing, routed, ran⟩ := Library.bind_ok_inv ran
     rw [Std.bind_ok] at ran
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj ran
-    exact .inr ⟨list, v4, n4, v6, n6, routing, split, rfl⟩
+    exact .inr ⟨list, v4, n4, v6, n6, routing, split, routed, rfl⟩
 
 /-- `draw_port` moves the ports alone. -/
 theorem draw_port_moves_ports {cx next : iface.context.Context} {port : U16}

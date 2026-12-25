@@ -1,0 +1,147 @@
+import LinkLayer.Effect.Pull
+import LinkLayer.Lemmas.Progress.Weight
+import LinkLayer.Lemmas.ReadySteps
+import LinkLayer.Top.OpenLookup
+import LinkLayer.Top.Waits
+
+/-! # A lookup whose end IP hears of
+
+`LookupOwed link address`: the row of `address` is open, or Link owes IP a notice. Every step of a call keeps it
+(`lookupOwedKeeper`) but an ARP packet and the notice IP takes: a row fails only when its notice is queued. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_link
+open LinkEffect LinkLayerState LinkLayerArp LinkLayerReady LinkLayerProgress
+
+set_option autoImplicit false
+
+namespace LinkLayerTop
+
+variable {a b : ArrayLink} {address : U32} {now : U64}
+
+/-- The row of `address` waits for its answer. -/
+def RowOpen (link : ArrayLink) (address : U32) : Prop :=
+  ∃ row ∈ link.neighbours.val, isPending row.kept ∧ row.address = address
+
+/-- The row of `address` is open, or Link owes IP a notice; and the queue and the table are in order. -/
+structure LookupOwed (link : ArrayLink) (address : U32) : Prop where
+  ready : LinkReady link
+  table : LinkCoherent link ∧ Distinct link
+  owed : 0 < link.owed_up_len.val ∨ RowOpen link address
+
+/-- One row written that stays open if it was, for its own address. -/
+private theorem RowOpen.written {i : Nat} {old row : Neighbour} (held : RowOpen a address)
+    (here : a.neighbours.val[i]? = some old) (wrote : b.neighbours.val = a.neighbours.val.set i row)
+    (same : isPending old.kept → isPending row.kept ∧ row.address = old.address) : RowOpen b address := by
+  obtain ⟨n, member, open_, named⟩ := held
+  obtain ⟨j, inside, at_⟩ := List.getElem_of_mem member
+  have there : a.neighbours.val[j]? = some n := List.getElem?_eq_some_iff.mpr ⟨inside, at_⟩
+  by_cases this : i = j
+  · subst this
+    obtain rfl := Option.some.inj (there.symm.trans here)
+    obtain ⟨opened, address_⟩ := same open_
+    exact ⟨row, wrote ▸ List.mem_set inside row, opened, address_.trans named⟩
+  · exact ⟨n, List.mem_of_getElem? (wrote ▸ (List.getElem?_set_ne this).trans there), open_, named⟩
+
+/-- `b` owes no fewer notices than `a`, and has its open rows. -/
+theorem LookupOwed.owed_of (held : LookupOwed a address) (notices : a.owed_up_len.val ≤ b.owed_up_len.val)
+    (rows : RowOpen a address → RowOpen b address) : 0 < b.owed_up_len.val ∨ RowOpen b address :=
+  held.owed.imp (·.trans_le notices) rows
+
+theorem rowOpen_of_rows (rows : b.neighbours = a.neighbours) (held : RowOpen a address) : RowOpen b address := by
+  unfold RowOpen
+  rwa [rows]
+
+/-- The pass over the due rows queues a notice for each row it fails. -/
+private theorem LookupOwed.failDueArp (held : LookupOwed a address) (ran : Link.fail_due_arp Mem a now = ok b) :
+    0 < b.owed_up_len.val ∨ RowOpen b address := by
+  obtain ⟨_, failed, run, scan⟩ := fail_due_arp_read a now held.ready.owed_up_start held.ready.owed_up_len
+  obtain rfl := Library.ok_inj (run.symm.trans ran)
+  have queued := arp_scan_queue_length scan
+  cases failed with
+  | nil => rw [arp_scan_unchanged scan]; exact held.owed
+  | cons _ _ => exact .inl (by simp only [List.length_cons] at queued; omega)
+
+/-- A lookup owes IP no notice. -/
+theorem resolve4_notices {other : U32} (ran : Link.resolve4 Mem a now other = ok b) :
+    b.owed_up_len = a.owed_up_len := by
+  cases (resolve4_effect Mem a now other b).mp ran with
+  | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => rfl
+  | full _ _ _ _ _ _ _ _ _ ask => exact (ask_at_keeps_parts Mem ask).owed_up_len
+  | taken _ _ _ _ _ _ tail =>
+    cases tail with
+    | noCredit _ _ _ _ => rfl
+    | write _ _ _ _ forget _ _ _ ask =>
+      rw [forget_neighbour_hint_eq, ok.injEq] at forget
+      subst forget
+      exact (ask_at_keeps_parts Mem ask).owed_up_len
+
+private theorem LookupOwed.writeRequest {out out' : Slice U8} (held : LookupOwed a address)
+    (ran : Link.write_request Mem a out = ok (b, out')) : 0 < b.owed_up_len.val ∨ RowOpen b address := by
+  obtain ⟨at_, count, -, -, same, other⟩ := write_request_effect Mem ran
+  by_cases last : at_ = count
+  · rw [same last]; exact held.owed
+  · obtain ⟨_, _, asMut, n, put, _, index, rows⟩ := (other last).rows
+    rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
+    obtain ⟨rfl, rfl⟩ := asMut
+    obtain ⟨-, here, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours at_ n put index
+    have written := (congrArg (·.val) rows).trans (wrote _)
+    exact held.owed_of (congrArg (·.val) (other last).keeps.owed_up_len).ge
+      (·.written here written fun _ => ⟨rfl, rfl⟩)
+
+/-- Every step of a call keeps the lookup, but an ARP packet and the notice IP takes. -/
+theorem lookupOwedKeeper : Keeper (LookupOwed · address) (fun _ => False) False where
+  unch held same step := ⟨step.ready held.ready, neighbourReadyKeeper.unch held.table same step,
+    held.owed_of step.notices (rowOpen_of_rows same.1)⟩
+  dfs {a b _ _} held ran := ⟨linkReadyKeeper.dfs held.ready ran, neighbourReadyKeeper.dfs held.table ran, by
+    cases (destination_for_send_effect Mem _ _ _).mp ran with
+    | kept => exact held.owed
+    | remembered _ _ remember => cases (remember_neighbour_effect Mem _ _ _).mp remember; exact held.owed⟩
+  resolve4 held clock ran := ⟨linkReadyKeeper.resolve4 held.ready clock ran, neighbourReadyKeeper.resolve4 held.table clock ran, by
+    refine held.owed_of (congrArg (·.val) (resolve4_notices ran)).ge ?_
+    obtain ⟨-, rows | ⟨_, _, _, here, wrote, open_, named, own⟩⟩ := resolve4_rows held.table ran
+    · exact rowOpen_of_rows rows
+    · exact (·.written here wrote fun was => ⟨open_, named.trans (own was).1.symm⟩)⟩
+  requestHeader {a b o} held ran := ⟨linkReadyKeeper.requestHeader held.ready ran, neighbourReadyKeeper.requestHeader held.table ran, by
+    cases (request_header_effect Mem a o b).mp ran with
+    | early _ => exact held.owed
+    | scanned _ failed scan =>
+      exact (held.failDueArp failed).imp (·.trans_eq (congrArg (·.owed_up_len.val) scan.frame).symm)
+        (rowOpen_of_rows (congrArg (·.neighbours) scan.frame))⟩
+  writeRequest held ran := ⟨linkReadyKeeper.writeRequest held.ready ran, neighbourReadyKeeper.writeRequest held.table ran, held.writeRequest ran⟩
+  failDueArp held clock ran := ⟨linkReadyKeeper.failDueArp held.ready clock ran, neighbourReadyKeeper.failDueArp held.table clock ran,
+    held.failDueArp ran⟩
+  arp heard _ _ := heard.elim
+  notice took _ _ := took.elim
+
+/-- A pull that hands nothing up keeps the lookup. -/
+theorem LookupOwed.pull (held : LookupOwed a address) (ran : linkTakes.pull a now = ok (.Nothing, b)) :
+    LookupOwed b address := by
+  by_cases quiet : Quiet a now
+  · obtain rfl := (Library.ok_pair_inj ((pull_quiet Mem quiet).symm.trans ran)).2
+    exact held
+  · cases (pull_owed_effect Mem _ _ _ _).mp ((pull_busy Mem quiet).symm.trans ran) with
+    | nothing passes => exact swept_preserves lookupOwedKeeper held passes
+
+/-- A frame that Link does not take itself keeps the lookup. -/
+theorem LookupOwed.arrive {below : fictionet_interface_frames.Wire (Slice U8)}
+    {answer : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_frames.Device}
+    (held : LookupOwed a address) (ran : linkTakes.arrive a now below = ok (answer, b)) (more : answer ≠ .Done) :
+    LookupOwed b address := by
+  rcases arrive_passes ran more with rfl | ⟨_, advance⟩
+  · exact held
+  · exact lookupOwedKeeper.step held (advance_step_kept advance)
+
+/-- Where Link has an address, its ARP timer is set to the next request of every open row. -/
+def RowsDue (link : ArrayLink) : Prop :=
+  0 < link.addresses_len.val → ∀ n ∈ link.neighbours.val, isPending n.kept →
+    link.arp_due.val ≤ activeAt (whenReady n.asked 1000)
+
+/-- Until Link's wake the lookup waits. -/
+theorem LookupOwed.waits (held : LookupOwed a address) (due : RowsDue a) (addressed : 0 < a.addresses_len.val)
+    (free : a.deferred ≠ .At a.now) {wake t : U64}
+    (wakes : linkLayer.wake a = ok wake) (soon : t.val < wake.val) : Waits4 a address t := by
+  obtain ⟨-, none_, timer, -⟩ := link_quiet free wakes soon
+  obtain ⟨n, row, open_, named⟩ := held.owed.resolve_left (by omega)
+  exact .inl ⟨n, row, open_, named, (timer.trans_le (due addressed n row open_)).trans_le (Nat.min_le_left _ _)⟩
+
+end LinkLayerTop

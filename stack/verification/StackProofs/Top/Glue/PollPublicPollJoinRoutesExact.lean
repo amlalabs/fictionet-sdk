@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollConfigureLinkEvents
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesReached
 
@@ -35,8 +36,8 @@ theorem ConfigurationAdds.linkQuiet (adds : ConfigurationAdds time before after 
     obtain ⟨rfl, _⟩ := adds
     exact fun _ no => nomatch no
   | true =>
-    obtain ⟨_, _, _, logged⟩ := adds
-    exact logged.quiet
+    obtain ⟨_, _, made, logged⟩ := adds
+    exact logged.quiet made.no_anycast
 
 theorem ConfigurationAdds.settingAt (adds : ConfigurationAdds time before after requested accepted link ip) :
     ∀ e ∈ link, SettingAt time e := by
@@ -74,16 +75,19 @@ theorem ConfigurationAdds.noIpSetting (adds : ConfigurationAdds time before afte
 end Adds
 
 /-- One native configuration, explicit or owed by a poll, accepted or refused, moves a reached Link and IP to
-reached ones, by what `ConfigurationAdds` names. -/
-theorem PublicLowerReached.configuredNamed {p : PublicProfile} {before next : p.Iface} {m : PublicModel p}
+reached ones, by what `ConfigurationAdds` names. The interface `after` it may show an addressing of its own, which is
+the one the layers hold (`held`). -/
+theorem PublicLowerReached.configured {p : PublicProfile} {before next after : p.Iface} {m : PublicModel p}
     (at_ : PublicLowerReached p before m) {requested : iface.Addressing} {deferred accepted : Bool}
-    (ran : NativeInterfaceConfigureRun before next requested deferred accepted) :
+    (ran : NativeInterfaceConfigureRun before next requested deferred accepted) (stack : after.stack = next.stack)
+    (now : after.now = next.now) (mtu : after.cx.device_ip_mtu = next.cx.device_ip_mtu)
+    (held : AppliedHeld after (if accepted then requested else m.applied)) :
     ∃ link ip,
       IpCallsRan [⟨.configure requested.v4 requested.n4 requested.v6 requested.n6 requested.routing accepted,
           before.stack.last_now, before.stack.ip, next.stack.ip⟩] m.owed.ip next.stack.ip ∧
       ConfigurationAdds (m.linkRules.clock m.linkLog before.stack.last_now) before.stack next.stack requested accepted
         link ip ∧
-      PublicLowerReached p next (m.configured (if accepted then requested else m.applied)
+      PublicLowerReached p after (m.configured (if accepted then requested else m.applied)
         (if accepted then linkCallClock before.stack else m.linkTarget) link ip ⟨next.stack.ip⟩) := by
   have fields := ran.reached_fields at_.ready ⟨at_.maxTime, at_.timeRead, at_.ready.linkDue⟩ at_.installed
   have sources : StackUdpSourcesValid next.stack :=
@@ -94,20 +98,25 @@ theorem PublicLowerReached.configuredNamed {p : PublicProfile} {before next : p.
   have build : ∀ target link ip,
       ColdWildcardLowerAt m.base.link m.base.linkClock m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
         (unlimitedStack next.stack) target (m.linkLog ++ link) m.linkEvents (m.ipLog ++ ip) m.ipEvents →
-      PublicLowerReached p next
-        (m.configured (if accepted then requested else m.applied) target link ip ⟨next.stack.ip⟩) :=
+      PublicLowerReached p after (m.configured (if accepted then requested else m.applied) target link ip ⟨next.stack.ip⟩) :=
     fun target link ip lower => {
-      lower, marked := stack_configure_preserves_config_gen_marked at_.marked ran.native, ready := fields.ready
-      sources := sources
-      anyIpCopied := stack_configure_any_ip at_.anyIpCopied ran.native
-      sizesCopied := stack_configure_sizes at_.sizesCopied ran.native
-        (m.base.device_mtus lower).1 (m.base.device_mtus lower).2
-      medium := fields.lower.1.trans at_.medium
-      deviceMtu := fields.deviceMtu.trans at_.deviceMtu
-      maxTime := by rw [fields.clock]; exact at_.maxTime
-      timeRead := by rw [fields.ifaceTime, fields.clock]; exact at_.timeRead
-      installed := fields.installed
-      owed := ⟨rfl⟩ }
+      lower := by rw [stack]; exact lower
+      marked := by rw [stack]; exact stack_configure_preserves_config_gen_marked at_.marked ran.native
+      ready := by rw [stack]; exact fields.ready
+      sources := by rw [stack]; exact ⟨sources.1, sources.2, sources.3, sources.4⟩
+      anyIpCopied := by rw [stack]; exact stack_configure_any_ip at_.anyIpCopied ran.native
+      sizesCopied := by
+        rw [stack]
+        exact stack_configure_sizes at_.sizesCopied ran.native (m.base.device_mtus lower).1 (m.base.device_mtus lower).2
+      medium := by rw [stack]; exact fields.lower.1.trans at_.medium
+      deviceMtu := mtu.trans (fields.deviceMtu.trans at_.deviceMtu)
+      maxTime := by rw [stack, fields.clock]; exact at_.maxTime
+      timeRead := by rw [now, stack, fields.ifaceTime, fields.clock]; exact at_.timeRead
+      installed := fields.installed.of_same (by rw [stack]; exact .refl _)
+      owed := by rw [stack]; exact ⟨rfl⟩
+      called := StackStep.keeps_linkCalled (.untouched (by rw [stack]))
+        (StackStep.keeps_linkCalled (.configure ran.native) at_.called)
+      held }
   cases accepted with
   | false =>
     have ⟨same, _⟩ := stack_configure_native_refused ran.native
@@ -125,7 +134,7 @@ theorem PublicLowerReached.configuredNamed {p : PublicProfile} {before next : p.
       rwa [call] at le
     obtain ⟨stages⟩ := Stack_configure_native_stages ran.native
     obtain ⟨gone, added, made⟩ := stages.linkCalls
-    obtain ⟨steps, gone4, course, named, outside⟩ := stages.linkCourse made
+    obtain ⟨steps, gone4, added4, course, named, made4⟩ := stages.linkCourse made
     obtain ⟨link, stage, logged⟩ := link_configured (before := unlimitedStack before.stack)
       (out := unlimitedStack next.stack) staged.link at_.medium targetLe whole.1 course.unbounded.1
     have names : (steps.map fun step => (step.1, unboundedReceive step.2)).map Prod.fst = steps.map Prod.fst := by
@@ -147,29 +156,30 @@ theorem PublicLowerReached.configuredNamed {p : PublicProfile} {before next : p.
         exact linkCallClock_le at_.ready.linkClock
       · change (unboundedStack next.stack).ip.host.now.val ≤ Machines.callTime (unboundedStack next.stack).last_now
         rw [ipKept.2.2.2.2.1, clock]; exact staged.clock
-    exact ⟨link, _, calls, ⟨rfl, _, ⟨stages, gone4, gone, added, made, rfl, outside⟩, logged⟩, build _ link _ lower⟩
+    exact ⟨link, _, calls, ⟨rfl, _, ⟨stages, gone4, added4, gone, added, made4, made, rfl⟩, logged⟩, build _ link _ lower⟩
 
 /-- The same of the whole reached state. TCP and UDP are as they were. -/
-theorem PublicReached.configuredNamed {p : PublicProfile} {before : p.State} {m : PublicModel p}
-    (reached : PublicReached p before m) {next : p.Iface} {requested : iface.Addressing} {deferred accepted : Bool}
-    (ran : NativeInterfaceConfigureRun before.ifaceState next requested deferred accepted) :
+theorem PublicReached.configured {p : PublicProfile} {before : p.State} {m : PublicModel p}
+    (reached : PublicReached p before m) {next after : p.Iface} {requested : iface.Addressing} {deferred accepted : Bool}
+    (ran : NativeInterfaceConfigureRun before.ifaceState next requested deferred accepted)
+    (stack : after.stack = next.stack) (now : after.now = next.now)
+    (mtu : after.cx.device_ip_mtu = next.cx.device_ip_mtu)
+    (held : AppliedHeld after (if accepted then requested else m.applied)) :
     ∃ link ip,
       IpCallsRan [⟨.configure requested.v4 requested.n4 requested.v6 requested.n6 requested.routing accepted,
           before.ifaceState.stack.last_now, before.ifaceState.stack.ip, next.stack.ip⟩] m.owed.ip next.stack.ip ∧
       ConfigurationAdds (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now) before.ifaceState.stack
         next.stack requested accepted link ip ∧
-      PublicReached p (before.withIface next) (m.configured (if accepted then requested else m.applied)
+      PublicReached p (before.withIface after) (m.configured (if accepted then requested else m.applied)
         (if accepted then linkCallClock before.ifaceState.stack else m.linkTarget) link ip ⟨next.stack.ip⟩) := by
-  obtain ⟨link, ip, calls, adds, lower⟩ := reached.lower.configuredNamed ran
+  obtain ⟨link, ip, calls, adds, lower⟩ := reached.lower.configured ran stack now mtu held
   have joined := lower.joined reached.crossed.lower.linked
-  exact ⟨link, ip, calls, adds, {
-    lower, tcp := reached.tcp
-    udp := ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
-    crossed := { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
-                 upper := reached.crossed.upper }
-    synced := reached.synced }⟩
+  exact ⟨link, ip, calls, adds, reached.of_link_log_append rfl rfl rfl lower reached.tcp
+    ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
+    { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
+      upper := reached.crossed.upper } reached.synced⟩
 
-#print axioms PublicLowerReached.configuredNamed
-#print axioms PublicReached.configuredNamed
+#print axioms PublicLowerReached.configured
+#print axioms PublicReached.configured
 
 end StackGlue.Poll

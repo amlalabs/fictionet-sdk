@@ -325,9 +325,8 @@ theorem emit_dad_spec
           case owedNdRel =>
             obtain ⟨dropped, live, hperm, hdrop, hlive⟩ := inv.owed_nd_rel
             refine ⟨dropped, live, hperm, fun x hx => ?_, ?_⟩
-            · rcases hdrop x hx with hmd | ⟨ha, hb, hc⟩
-              · exact Or.inl (hm.mpr (Or.inl hmd))
-              · exact Or.inr ⟨by rw [hown_any_eq]; exact ha, hb, hc⟩
+            · obtain ⟨⟨held, ha⟩, late⟩ := hdrop x hx
+              exact ⟨⟨(hown_ass_eq x.target).trans held, by rw [hown_any_eq]; exact ha⟩, late.imp_left fun hmd => hm.mpr (Or.inl hmd)⟩
             · exact hlive.imp fun {o1 o2} h => by
                 have hclk : q'.arp.clock = q.arp.clock := by dsimp only [q']; rw [hq_at]
                 have hanyc_n : ndNaAnycastOf q'.nd.own o2 = ndNaAnycastOf q.nd.own o2 := by

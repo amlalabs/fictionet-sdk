@@ -17,7 +17,7 @@ variable {U : Type} {above : Upper U} {u u' : U}
 variable {R MB : Usize}
 
 private theorem stack_learned {before after : Stack R MB} {address : U32} {mac : Std.Array U8 6#usize}
-    (called : LinkCalled before.link) (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
+    (called : LinkCalled 4#usize False before.link) (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
     after = { before with
         link := after.link, ip := { before.ip with deferred_at := core.num.U64.MAX, retry := none } } ∧
       Learned before.link before.last_now address mac after.link := by
@@ -32,7 +32,7 @@ cleared (IP may send again, and the transports are told so). Link's own deadline
 that of the stack before with IP's deferral cleared. A lookup of another address goes on as it was, unless
 its request is not written yet (`LinkLearn.Unasked`) and no place is free (`LinkLearn.Free`). -/
 theorem stack_learn_neighbour4_waits {before after : Stack R MB} {address : U32}
-    {mac : Std.Array U8 6#usize} (called : LinkCalled before.link)
+    {mac : Std.Array U8 6#usize} (called : LinkCalled 4#usize False before.link)
     (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
     after = { before with
         link := { before.link with

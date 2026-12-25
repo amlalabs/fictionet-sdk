@@ -30,7 +30,7 @@ theorem ethernet_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c₀
   here := .of_linkConfigRel
   clock := fun ⟨_, body⟩ => body.clock_le
   behind_medium := fun ⟨_, body⟩ => body.at_target.inv.medium
-  later now rel le _ := rel.later le
+  later now rel le _ := let ⟨ticks, one_time, after⟩ := rel.later le; ⟨ticks, one_time.1, after⟩
   advance now rel le := by
     obtain ⟨s', ticks, ran, _, one_time, after⟩ := rel.recover_by_advance le
     have behind : _ ≤ (Machines.callNow now).val := Nat.le_trans (rel.choose_spec.clock_le) le

@@ -374,7 +374,8 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, noDevice, read, over⟩ :=
     udpRan_seen_others (p := p) run items
   refine ⟨.stepless ?_ (noDevice ▸ deviceCall) ipCall rfl rfl rfl grows ?_ ?_ ?_ ?_,
-    ⟨{ reached.lower with }, reached.tcp, udp, ?_, reached.synced.imp_left (·.withUdp sizes)⟩⟩
+    reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp udp ?_
+      (reached.synced.imp_left (·.withUdp sizes))⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> try exact bootstraps
     all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,

@@ -43,7 +43,8 @@ theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before mo
         ⟨by rw [noTcp]; rfl, by rw [noTcp]; exact nofun,
           fun t here => silent ⟨t, crossing.model_mem (by rwa [shown] at here)⟩⟩)),
       .of_entries rfl noTcp, items, by rwa [shown], errors⟩,
-    .same rfl rfl rfl rfl, ⟨{ at_.lower with }, at_.tcp, ?_, ?_, .inl synced⟩, synced, ⟨rfl, rfl, rfl⟩, rfl, rfl,
+    .same rfl rfl rfl rfl, at_.of_same_link rfl rfl rfl { at_.lower with } at_.tcp ?_ ?_ (.inl synced),
+      synced, ⟨rfl, rfl, rfl⟩, rfl, rfl,
       (List.append_nil _).symm, (List.append_nil _).symm, ran⟩
   · constructor <;> try exact bootstraps
     all_goals simp [ran, logged, PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,

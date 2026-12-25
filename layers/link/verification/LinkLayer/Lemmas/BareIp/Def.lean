@@ -43,6 +43,7 @@ structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
   medium : s.medium = .Ip
   device_mtu_eq : c.deviceMtu = s.device_mtu.val ∧ c.station.deviceMtu = s.device_mtu.val
   device_mtu_le : s.device_mtu.val ≤ 65535
+  station_broadcasts : ArpBroadcastsAgree s c.station
   clock : s.now.val ≤ q.arp.clock ∧ (ahead ∨ q.arp.clock = s.now.val)
   arp_table_nil : q.arp.table = []
   arp_owed_nil : q.arp.owed = []

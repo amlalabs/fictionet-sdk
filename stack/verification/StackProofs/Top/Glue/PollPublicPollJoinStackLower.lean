@@ -1,3 +1,5 @@
+import StackProofs.Top.Glue.PollAppliedHeldQuiet
+import StackProofs.Top.Glue.PollLinkAddressesKept
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollNetTraceSettings
 import StackProofs.Top.Glue.PollPublicPollJoinStackLowerIp
@@ -50,6 +52,18 @@ theorem ColdWildcardLowerCrossed.device_frames {s out : Stack R MB} {dev dev' : 
   | nothing prepared | full prepared => exact still prepared
   | link prepared => rw [linkDeviceFrames_append, still prepared]; rfl
   | ip => rfl
+
+/-- No lower step leaves a frame alone. -/
+theorem ColdWildcardLowerCrossed.no_offered {s out : Stack R MB} {dev dev' : D} {went : iface.Went}
+    {lhe : List PollLinkEv} {ihe : List IpEv} {frames : List (List U8)}
+    (crossed : ColdWildcardLowerCrossed driver now s out dev dev' went lhe ihe frames) :
+    ∀ b, .offered b ∉ lhe := by
+  have prep : ∀ {mid : Stack R MB} {plan lhe ihe}, ColdWildcardLowerPrepared s mid plan lhe ihe →
+      ∀ b, .offered b ∉ lhe := fun p b mem => by cases p <;> simp at mem
+  cases crossed with
+  | nothing p | full p => exact prep p
+  | link p => intro b mem; simp [prep p b] at mem
+  | ip => intro b mem; simp at mem
 
 end Crossed
 
@@ -107,9 +121,12 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
     have length := congrArg List.length (trace.linkFrames.symm.trans frames)
     rw [List.length_map] at length
     exact Bool.noConfusion (List.filterMap_length_eq_length.mp length _ here)
+  have lower : ColdWildcardLowerAt m.base.link m.base.linkClock m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
+      (unlimitedStack stack) m.linkTarget (m.linkLog ++ le) (m.linkEvents ++ lhe) (m.ipLog ++ ie') (m.ipEvents ++ ihe) :=
+    .inr ⟨returned.lower.link.1, ip.1, returned.lower.clock⟩
   exact .lower_wrote (applied := m.applied) (target := m.linkTarget) (owed := ⟨stack.ip⟩) at_
     { at_.lower with
-      lower := .inr ⟨returned.lower.link.1, ip.1, returned.lower.clock⟩
+      lower
       ready := ⟨returned.ready.linkDue, returned.ready.linkClock, returned.ready.ipClock⟩
       sources := at_.lower.sources.of_cache_eq sources addresses
       anyIpCopied := (congrArg (fun lists => (addressListsOf lists).any_ip) addresses).trans
@@ -120,9 +137,13 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
       maxTime := by rw [clock]; exact at_.lower.maxTime
       timeRead := by rw [clock]; exact at_.lower.timeRead
       installed := at_.lower.installed.of_same (lower_step_keeps_installed_routes run)
-      owed := ⟨rfl⟩ }
+      owed := ⟨rfl⟩
+      called := lower_step_keeps_link linkCalled_keeps run at_.lower.called
+      held := .quiet (m := m) at_.lower lower (lower_step_keeps_link (held4_keeps _) run rfl)
+        returned.lower.link.2.extract crossed.alone.linked ip.2.extract }
     crossed.alone frames (fun op here => (linked op here).elim) ⟨ops, trace.device, rfl⟩ limit
     rfl rfl ip.2.extract returned.lower.link.2.extract ⟨le, rfl, returned.linkAt, returned.linkOnTime⟩ ipStamped
+    crossed.no_offered
     ⟨fun sent read => by
       change ipOwedOutputs (m.ipLog ++ ie') = _
       rw [ipOwedOutputs_append, outputs, crossed.sent ready read], crossed.alone.units rfl⟩

@@ -58,7 +58,7 @@ theorem Filled.teach {s : LinkOfArrays} {used : List Neighbour} {free : Nat} (fi
     (address : U32) (t : U64) (one : ¬ LinkLearn.Group s address)
     (busy : ∀ n ∈ used, n.kept = .Resolved ∧ t.val < n.until.val ∧ n.address ≠ address) :
     ∃ s', Filled s' (held address t .Peer :: used) free := by
-  obtain ⟨merged, s', ran, learned⟩ := filled.reached.called.learned t address neighbourMac
+  obtain ⟨merged, s', ran, learned⟩ := filled.reached.called.choose_spec.learned t address neighbourMac
   have member {n : Neighbour} (mem : n ∈ LinkLearn.rows s) : n ∈ used ∨ n = NO_NEIGHBOUR := by
     rcases List.mem_append.mp (filled.rows.mem_iff.mp mem) with old | blank
     · exact .inl old
@@ -129,7 +129,7 @@ theorem resolves : ∃ s, Filled s [resolving] 7 := by
     rw [frame]; exact start.neighbours
   have blank {n : Neighbour} (mem : n ∈ s.neighbours.val) : n = NO_NEIGHBOUR := by
     rw [rows] at mem; exact (List.mem_replicate.mp mem).2
-  have ready := reached.called.ready
+  have ready := reached.called.choose_spec.ready
   -- Each question `resolve4` asks.
   obtain ⟨group, groupRead, _⟩ := LinkStationSend.ok_of_spec
     (LinkStationSend.arp_group4_spec Mem s s.ipv4_broadcasts.to_slice rfl neighbour)
@@ -213,7 +213,7 @@ theorem resolves : ∃ s, Filled s [resolving] 7 := by
 /-- The answer comes: the user teaches the pair. -/
 theorem resolved : ∃ s, Filled s [held neighbour 0#u64 .Ours] 7 := by
   obtain ⟨s, filled⟩ := resolves
-  obtain ⟨merged, s', ran, learned⟩ := filled.reached.called.learned 0#u64 neighbour neighbourMac
+  obtain ⟨merged, s', ran, learned⟩ := filled.reached.called.choose_spec.learned 0#u64 neighbour neighbourMac
   have mine : resolving ∈ LinkLearn.rows s := filled.rows.mem_iff.mpr (by simp)
   have member {n : Neighbour} (mem : n ∈ LinkLearn.rows s) : n = resolving ∨ n = NO_NEIGHBOUR := by
     have := filled.rows.mem_iff.mp mem

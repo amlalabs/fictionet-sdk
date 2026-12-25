@@ -697,8 +697,9 @@ theorem missed_of_dropped_mem {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     {dropped live : List _root_.Link.Calls.Solicited}
     (hperm : q.nd.owedNa.Perm (dropped ++ live))
-    (hdrop : ∀ x ∈ dropped, q.nd.missedDeadline = true ∨
-      ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+    (hdrop : ∀ x ∈ dropped, (q.nd.assigned x.target = true ∧
+        (q.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+      (q.nd.missedDeadline = true ∨
         (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
           (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
         x.received + 1000 < s.now.val ∧
@@ -707,7 +708,7 @@ theorem missed_of_dropped_mem {c : _root_.Link.Calls.Config} {s : ArrayLink}
     ∀ x ∈ dropped, m = true := by
   intro x hx
   apply hm.mpr
-  rcases hdrop x hx with hmd | ⟨hanyc, hres, hexp⟩
+  rcases hdrop x hx with ⟨⟨-, hanyc⟩, hmd | ⟨hres, hexp⟩⟩
   · exact Or.inl hmd
   · right
     refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hanyc, hres, hexp.1,

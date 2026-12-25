@@ -140,12 +140,12 @@ theorem v4_handle_redirect_keeps_six_fit {R MB : Usize}
   have hEq : v4.handle_redirect (ipMem R MB) h sender msg =
       Std.bind (v4.handle_redirect (ipMem R MB) h sender msg)
         (fun r => ok { r with
-          six := h.six, address_limits := h.address_limits, config := h.config
+          six := h.six, address_limits := h.address_limits, route_limits := h.route_limits, config := h.config
           groups4 := h.groups4, groups4_len := h.groups4_len, groups6 := h.groups6, groups6_len := h.groups6_len }) := by
     unfold v4.handle_redirect
     frame_steps
   rw [hr, Std.bind_ok, ok.injEq] at hEq
-  exact ⟨congrArg (·.six.len) hEq, congrArg (·.address_limits) hEq, congrArg (·.config.mtu) hEq,
+  exact ⟨congrArg (·.six.len) hEq, (congrArg tableLimits hEq :), congrArg (·.config.mtu) hEq,
     (congrArg programSet hEq :)⟩
 
 theorem v6_echo_keeps_six_fit {R MB : Usize}

@@ -1,3 +1,5 @@
+import StackProofs.Top.Glue.PollConfigureGivenLog
+import StackProofs.Top.Glue.PollReachedTables
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
 import StackProofs.Top.Glue.PollNativeUnifiedIpConfigure
 import StackProofs.Top.Glue.PollPublicPollJoinIpOwed
@@ -15,36 +17,27 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- A poll that finds the addressing changed configures the stack with it. Accepted or
-refused, the model goes on by the events of Link and IP, and no device call is made. -/
+/-- A poll that finds the addressing changed configures the stack with it, and is never refused. The model goes on by
+the events of Link and IP. It sets nothing at Link, and no device call is made. -/
 theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
   intro before next pending ran m reached
   obtain ⟨accepted, run⟩ := native_interface_routes_due_of_run ran
-  obtain ⟨link, ip, -, adds, after⟩ := reached.configuredNamed run
+  have ready := reached.lower.tablesReady
+  have ⟨given, fits⟩ := reached.lower.held.shown
+  obtain ⟨rfl, held⟩ := reached.lower.held.routes_due ready run
+  obtain ⟨link, ip, -, adds, after⟩ := reached.configured run rfl rfl rfl held
   obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
   obtain ⟨linkRead, ipRead, _, _, _, tcpRead, _, udpRead, _⟩ := configurationSeen_reads (p := p) link ip
   have quiet : PublicPollQuiet before (before.withIface next) (configurationSeen link ip) m.udp.log.sends := {
     changed := fun _ => pending
-    addressing := by
-      show next.cx.addressing = before.ifaceState.cx.addressing
-      refine (congrArg (fun i : p.Iface => i.cx.addressing) run.returned).trans ?_
-      cases accepted <;> rfl
+    addressing := congrArg (·.cx.addressing) run.returned
     noIpSetting := by rw [ipRead]; exact adds.noIpSetting
-    linkQuiet := by rw [linkRead]; exact adds.linkQuiet
-    whenUnchanged := fun h => by rw [pending] at h; cases h
+    linkNormal := by rw [linkRead]; exact adds.normal_given ready fits given
     commitOfRoutes := by
       intro ch he
-      rw [ipRead] at he
-      cases accepted with
-      | false =>
-        rw [adds.2] at he
-        cases he
-      | true =>
-        rw [adds.1] at he
-        obtain rfl := IpEvolvedEv.commit.inj (IpNativeRoutedEv.evolved.inj (List.mem_singleton.mp he))
-        obtain ⟨bounds, _, owed⟩ := ipNativeUnifiedRel_commitReadback reached.lower.lower.ip
-        exact ⟨pending, before, m, next, reached, ran, rfl, rfl,
-          public_configure_accepted bounds owed run.accepted_configure⟩
+      rw [ipRead, adds.1] at he
+      obtain rfl := IpEvolvedEv.commit.inj (IpNativeRoutedEv.evolved.inj (List.mem_singleton.mp he))
+      exact ⟨pending, before, m, next, reached, ran, rfl, rfl⟩
     noUserCall := by rw [tcpRead]; exact fun _ h => nomatch h
     noSend := by rw [udpRead]; rfl
     udpCrossed := ⟨[], by rw [udpRead]; exact .nil⟩
