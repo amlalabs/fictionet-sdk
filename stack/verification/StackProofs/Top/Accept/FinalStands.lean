@@ -15,13 +15,14 @@ import StackProofs.Top.Accept.StationsStand
 import StackProofs.Top.Accept.SettingsStand
 import StackProofs.Top.Accept.SettledPollDue
 import StackProofs.Top.Accept.TcpStand
+import StackProofs.Top.Accept.TextSincePolls
 
 /-! # What stands between two calls of a program
 
 `Stood o s n state m g r` is all that the clauses proved for one call read of the state before it, one
 field a group: the state is reached at the model `m`, with the records `r` and the ledger `g` true of it
 (`StandsWith`); the settings (`SettingsStand`); where the record of Link started (`StartsWithTicks`); the
-clock and the dials of TCP (`TcpStand`); what was asked of Link (`LinkStand`); what the answers of a poll
+clock and the dials of TCP (`TcpStand`); since when text waits after the polls of the program (`TextSincePolls`); what was asked of Link (`LinkStand`); what the answers of a poll
 need (`MessagesStand`); what a long frame can be of (`CauseStand`); that no datagram whose permission was
 withdrawn may go (`StaleHeld`); that IP has only addresses the interface shows (`HeldIn`); that the ledger has what
 the stations of its frames rest on (`StationsStand`).
@@ -56,6 +57,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   starts : StartsWithTicks n state.ifaceState.stack.last_now m
   tcp : TcpStand o s g r
   tcpDue : TcpDueKept state
+  texts : TextSincePolls state m g
   link : LinkStand state m
   messages : MessagesStand state m g
   cause : CauseStand g r
@@ -90,6 +92,7 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
     sizes := { stood.sizes with }
     starts := { stood.starts with }
     tcpDue := ⟨stood.tcpDue.covers, stood.tcpDue.behind⟩
+    texts := stood.texts
     link := { stood.link with }
     messages := stood.messages.on driver device
     stations := stood.stations.on driver device
@@ -113,6 +116,7 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
     sizes := { stood.sizes with }
     starts := { stood.starts with }
     tcpDue := ⟨stood.tcpDue.covers, stood.tcpDue.behind⟩
+    texts := stood.texts
     link := { stood.link with }
     messages := stood.messages.back device
     stations := stood.stations.back device

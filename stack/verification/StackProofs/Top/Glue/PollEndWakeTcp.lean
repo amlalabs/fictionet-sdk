@@ -11,7 +11,8 @@ import TcpLayer.Top.Wake.IdleUntil
 `egress_loop_tcp_rests`: when no step of the loop answered Full, TCP is at rest at the clock of the stack
 at the state the loop left. The loop skips TCP on its saved deadline `due_at`, so the proof carries
 `TcpDueCovers`: before a saved deadline that is not over, TCP has nothing to do. Every loop keeps it
-(`egress_loop_tcp_covers`). -/
+(`egress_loop_tcp_covers`). With the device full, TCP is at rest too, or its held text got its time
+(`egress_loop_tcp_ends`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -410,13 +411,10 @@ theorem egress_loop_tcp_covers {start out : p.State} {before changed noFull : Bo
   have ⟨_, _, out⟩ := run.keeps laws here (fun _ => tcp_loop_kept laws) fun _ => covers.in_loop
   out.covers
 
-/-- **TCP is at rest where the loop ends**, when no step of it answered Full. -/
-theorem egress_loop_tcp_rests {start out : p.State} {before changed noFull : Bool}
-    (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
-    (none : noFull = true) (here : PublicLoopState p isIp start)
-    (covers : TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now) :
+/-- Where a last round ended the loop, TCP is at rest. -/
+private theorem ended_rests {out : p.State}
+    (ended : EndedByRound p isIp udpEmpty tcpIdle now (TcpInLoop p tcpIdle) out) :
     TcpAtRest p out.sockets.tcp out.ifaceState.stack.last_now := by
-  obtain ⟨_, _, ended⟩ := run.last_round laws none here (fun _ => tcp_loop_kept laws) fun _ => covers.in_loop
   obtain ⟨_, s, set, due, _, public_, carried, reads, _, ⟨idle, rfl⟩ | ⟨_, _, turn⟩⟩ := ended.cases
   · obtain rfl : due = false := by cases due <;> simp_all
     have rests := not_due_rests carried reads
@@ -431,5 +429,29 @@ theorem egress_loop_tcp_rests {start out : p.State} {before changed noFull : Boo
       rw [clock, left rfl]
       have rests := not_due_rests carried reads
       exact rests
+
+/-- **TCP is at rest where the loop ends**, when no step of it answered Full. -/
+theorem egress_loop_tcp_rests {start out : p.State} {before changed noFull : Bool}
+    (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
+    (none : noFull = true) (here : PublicLoopState p isIp start)
+    (covers : TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now) :
+    TcpAtRest p out.sockets.tcp out.ifaceState.stack.last_now :=
+  let ⟨_, _, ended⟩ := run.last_round laws none here (fun _ => tcp_loop_kept laws) fun _ => covers.in_loop
+  ended_rests laws ended
+
+/-- **Where any loop ends**, TCP is at rest, or the device was full and the text TCP holds back got its time. -/
+theorem egress_loop_tcp_ends {start out : p.State} {before changed noFull : Bool}
+    (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
+    (here : PublicLoopState p isIp start)
+    (covers : TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now)
+    (time : out.sockets.tcp.now = out.ifaceState.stack.last_now) :
+    TcpAtRest p out.sockets.tcp out.ifaceState.stack.last_now ∨ ∃ host,
+      fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst host
+        out.ifaceState.stack.last_now = ok out.sockets.tcp.host := by
+  obtain ⟨_, ended | ⟨_, _, carried, settled⟩⟩ := run.ends laws here (fun _ => tcp_loop_kept laws) fun _ => covers.in_loop
+  · exact .inl (ended_rests laws ended)
+  · obtain ⟨early, rfl⟩ | ⟨_, _, waits, rfl⟩ := EgressEnd.settle_cases settled
+    · exact .inl (carried.covers.at_rest time (early rfl))
+    · exact .inr ⟨_, waits⟩
 
 end StackGlue.Poll

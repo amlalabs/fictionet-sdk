@@ -88,7 +88,7 @@ private theorem loop_covers {start mid : p.State} {next : p.Sockets} {now : time
   sweep_covers sweep (egress_loop_tcp_covers (public_poll_step_laws p) answered here covers)
 
 /-- No call takes the clock of the stack back: it goes with that of the interface. -/
-private theorem last_now_later (reached : PublicReached p before m) (there : PublicReached p after n)
+theorem last_now_later (reached : PublicReached p before m) (there : PublicReached p after n)
     (call : PublicCall p before after) :
     before.ifaceState.stack.last_now.val ≤ after.ifaceState.stack.last_now.val := by
   have later : before.ifaceState.now.micros.val ≤ after.ifaceState.now.micros.val := by
