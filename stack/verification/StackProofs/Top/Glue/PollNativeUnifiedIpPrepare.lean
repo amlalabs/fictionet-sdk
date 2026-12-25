@@ -255,7 +255,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
         cfgBase := by rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
         addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
         routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
-        routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq, places := atSt.places.kept (ip_prepare_keeps_six_fit sp.prep_ok).2.1
+        routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq, places := atSt.places.kept (SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws sp.prep_ok)).settled.limits
         runs := hrun_nil
         inv := by rw [sp.same.groups4, sp.same.groups6]; exact sp.inv3
         v6_entries := by rw [sp.same.groups4, sp.same.groups6]; exact sp.inv6_2
@@ -272,7 +272,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
         left := atSt.left.append_log
         noRedirect := atSt.noRedirect_after sp.redir_eq.trans
         hops := atSt.hops_after (hE_nil ▸ sp.explained.steps)
-        errors := atSt.errors_after (ip_prepare_keeps_six_fit sp.prep_ok).limit4_eq
+        errors := atSt.errors_after (SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws sp.prep_ok)).limit4_eq
         now_eq := by rw [List.append_nil, hnow_same]; exact atSt.now_eq
         aged := haged_same }, (fun _ hm => nomatch hm), hE_nil ▸ sp.explained, sp.meta_eq.2.2.2.2.2, (fun _ hm => nomatch hm), rfl, rfl⟩
     · have hs3_call : s3.host.now = callNow now := by
@@ -329,7 +329,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
           rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
         addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
         routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
-        routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq, places := atSt.places.kept (ip_prepare_keeps_six_fit sp.prep_ok).2.1
+        routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq, places := atSt.places.kept (SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws sp.prep_ok)).settled.limits
         runs := hrun_fin
         inv := by
           show IpNativeUnifiedInv c e4 e6 r4 r6 st2.groups4 st2.groups6 s3 q_fin
@@ -352,7 +352,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
           have ⟨old, new⟩ := List.forall_mem_append.mp plain
           (AccountedRun.hops4 explained (fun e he => .of_between (between e he)) new
             (fitsClock_of_latest hnow_fin) (atSt.defaultHops old)).hops
-        errors := atSt.errors_after (ip_prepare_keeps_six_fit sp.prep_ok).limit4_eq (errorTimes4_silent hrun_fin (List.subset_append_right _ _)
+        errors := atSt.errors_after (SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws sp.prep_ok)).limit4_eq (errorTimes4_silent hrun_fin (List.subset_append_right _ _)
           (List.flatMap_eq_nil_iff.mpr fun e he => (hsil_es e he).2.1))
         now_eq := hnow_fin, aged := by dsimp only [st_fin]; rw [hqFinEq, hs3_call] },
         (fun e he => ipEvQuiet_of_preservesSix (IpNativeRoutedEv.preservesSix_of_time_some (hsil_es e he).2.2.2.2)),

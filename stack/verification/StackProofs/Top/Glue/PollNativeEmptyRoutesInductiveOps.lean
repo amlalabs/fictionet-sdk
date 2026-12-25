@@ -2,7 +2,9 @@ import StackProofs.Top.Glue.PollConfiguredPublicApplicationsCore
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollNativeConfigureRefused
-import StackProofs.Top.Glue.PollNativeRouteLensOps
+import StackProofs.Top.Glue.IpSameReading
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 
 /-! # Native empty-route state predicates and their base cases
@@ -62,10 +64,19 @@ theorem ipNativeEmptyRoutes_iff_lens_zero {R MB : Usize}
 `IpNativeEmptyRoutes`. -/
 theorem IpNativeEmptyRoutes.of_sameRouteLens {R MB : Usize}
     {s s' : StackDriven.IpState R MB}
-    (hEmpty : IpNativeEmptyRoutes s) (hSame : SameRouteLens s.host s'.host) :
+    (hEmpty : IpNativeEmptyRoutes s) (hSame : SameSettled s s') :
     IpNativeEmptyRoutes s' := by
   obtain ⟨h4, h6⟩ := ipNativeEmptyRoutes_iff_lens_zero.1 hEmpty
-  exact ipNativeEmptyRoutes_iff_lens_zero.2 ⟨hSame.1.trans h4, hSame.2.trans h6⟩
+  exact ipNativeEmptyRoutes_iff_lens_zero.2 ⟨hSame.routeLens.1.trans h4, hSame.routeLens.2.trans h6⟩
+
+/-- An arrival keeps `IpNativeEmptyRoutes`. -/
+theorem ip_arrive_keeps_empty_routes {R MB : Usize}
+    {ip ip' : StackEffect.StackIp R MB} {now : U64}
+    {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
+    (ha : (StackDriven.Prepare.ipTakes R MB).arrive ip now below = ok (a, ip'))
+    (hEmpty : IpNativeEmptyRoutes ip) :
+    IpNativeEmptyRoutes ip' :=
+  hEmpty.of_sameRouteLens (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws ha)).settled
 
 /-- `InterfaceOf.new` starts with empty context routing (`Addressing.NONE`). -/
 theorem emptyContextRoutes_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D}

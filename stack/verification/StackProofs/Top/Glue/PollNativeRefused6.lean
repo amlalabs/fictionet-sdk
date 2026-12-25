@@ -1,7 +1,10 @@
 import IpLayer.Top.Routed.Refused6
 import StackProofs.Top.Glue.PollControlRefusedV6
 import StackProofs.Top.Glue.PollNativeErrorsCounted4
-import StackProofs.Top.Glue.PollNativeSixFitOps
+import StackProofs.Top.Glue.IpSameReading
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 import StackProofs.Top.Glue.PollNativeWhole6
 
 /-! # The layer above refuses what an IPv6 packet gave it

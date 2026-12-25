@@ -85,7 +85,7 @@ private theorem socketOp_obs_of_ifaceEq {before after : State}
     (hTbl : UdpSocketTableInv udp after.sockets.udp) :
     PublicRoutedMixedStepObservation driver tcp udp before after :=
   .socketOp (by rw [ifaceEq]) devEq (by rw [ifaceEq]) (by rw [ifaceEq])
-    (by rw [ifaceEq]; exact hChg) (by rw [ifaceEq]; exact SameInstalledRoutes.refl _)
+    (by rw [ifaceEq]; exact hChg) (by rw [ifaceEq]; exact SameSettled.refl _)
     (by rw [ifaceEq]) (by rw [ifaceEq]) hTbl
 
 /-- The native mixed call preserves the reached live state, including while an
@@ -204,7 +204,7 @@ theorem admitted_routed_mixed_step_with_poll
     intro installed unchanged
     have hChgMid : s₂.ifaceState.changed = false := by rw [ifaceEq]; exact unchanged
     exact ⟨.socketOp hStackEq devEq hAddrEq hMtuEq hChgMid
-      (by rw [hStackEq]; exact SameInstalledRoutes.refl _)
+      (by rw [hStackEq]; exact SameSettled.refl _)
       (by rw [hStackEq]) (by rw [hStackEq]) hTblMid,
       installed.of_stack_and_addr_eq hStackEq hAddrEq, hChgMid⟩
   | set_options h opts res ts' ran ifaceEq devEq sockEq =>

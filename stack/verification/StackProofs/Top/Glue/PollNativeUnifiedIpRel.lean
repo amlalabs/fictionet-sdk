@@ -7,8 +7,10 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftRuns
 import StackProofs.Top.Glue.PollEntryIpNativeCapOps
 import StackProofs.Top.Glue.PollNativeErrorsCounted4
 import StackProofs.Top.Glue.PollNativeErrorsCounted4Start
-import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixArrive
-import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixEmit
+import StackProofs.Top.Glue.IpSameReading
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
@@ -77,10 +79,10 @@ macro "keeps_limit4" : tactic =>
   `(tactic| first
     | rfl
     | assumption
-    | exact (ip_arrive_keeps_six_fit (by assumption)).limit4_eq
-    | exact (ip_prepare_keeps_six_fit (by assumption)).limit4_eq
-    | exact (ip_unsent_keeps_six_fit (by assumption)).limit4_eq
-    | exact (ip_path_too_big_keeps_six_fit (by assumption)).limit4_eq)
+    | exact (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws (by assumption))).limit4_eq
+    | exact (SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws (by assumption))).limit4_eq
+    | exact (SameFitted.of (IpLayerTop.unsent_reads StackDriven.ipMem_laws (by assumption))).limit4_eq
+    | exact (SameFitted.of (IpLayerTop.path_too_big_reads StackDriven.ipMem_laws (by assumption))).limit4_eq)
 
 /-- A call that leaves the limit on the rate of IPv4 errors, and owes none for a refused datagram,
 keeps the count. -/

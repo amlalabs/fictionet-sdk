@@ -107,13 +107,13 @@ private theorem groups_step {before after : p.State} {m : PublicModel p} (reache
     {groups : List (Bool × Nat)} (held : GroupsHeld before.ifaceState.stack.ip groups) (call : PublicCall p before after) :
     GroupsHeld after.ifaceState.stack.ip (groupsAfter groups (shownBy call)) := by
   by_cases other : ∀ change answer, shownBy call ≠ .group change answer
-  · obtain ⟨groups4, len4, groups6, len6⟩ := PublicCall.keeps_group_tables call reached other
+  · obtain ⟨live4, live6, len4, len6⟩ := PublicCall.keeps_groups call reached other
     have stays : groupsAfter groups (shownBy call) = groups := by
       unfold groupsAfter
       split <;> first | rfl | exact absurd ‹_› (other _ _)
     rw [stays]
     obtain ⟨room4, room6, once4, once6, same4, same6⟩ := held
-    constructor <;> simp only [liveGroups4, liveGroups6, groups4, groups6, len4, len6] <;> assumption
+    constructor <;> simp only [live4, live6, len4, len6] <;> assumption
   · cases call <;> simp only [shownBy, ne_eq, ProgramCall.group.injEq, reduceCtorEq, not_false_eq_true,
       implies_true, not_true_eq_false] at other
     case joinGroup4 group answer next ran => exact held.group reached (call := .join4 group) ran

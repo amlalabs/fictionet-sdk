@@ -3,7 +3,11 @@ import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
 import StackProofs.Top.Glue.PollUdpPublicPollResolvingPrefixLower
 import StackProofs.Top.Glue.PollPublicMaintenanceFields
-import StackProofs.Top.Glue.PollPublicRouteLifecycleIpOps
+import StackProofs.Top.Glue.IpSameReading
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
+import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveOps
 import StackProofs.Top.Glue.PollNetTraceReachedClocked
 
 /-! # The clock step of a public poll

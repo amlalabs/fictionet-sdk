@@ -99,7 +99,7 @@ theorem PublicReached.withStation (reached : PublicReached p before model)
       lower
       ready := ⟨reached.lower.ready.linkDue, reached.lower.ready.linkClock, reached.lower.ready.ipClock⟩
       sources := { reached.lower.sources with }
-      installed := reached.lower.installed.of_same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      installed := reached.lower.installed.of_same (.refl _)
       called
       held := reached.lower.held.of_same
       arp := reached.lower.arp.station address individual }

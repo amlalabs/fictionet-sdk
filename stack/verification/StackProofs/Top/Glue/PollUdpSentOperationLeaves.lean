@@ -1,9 +1,9 @@
+import StackProofs.Top.Glue.IpWrapReading
 import LinkLayer.Top.NextHop
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
 import StackProofs.Top.Glue.PollEgressNetworkQuiet
 import IpLayer.Lemmas.Wire
-import IpLayer.Effect.Ip.Wrap
 
 /-! Native operation decomposition, field-framing, and active zero-source
 IPv4-broadcast bootstrap leaves for every `.Sent` `InterfaceOf.udp_step` on
@@ -47,15 +47,6 @@ theorem ip_header_eq_self {ip ip' : StackDriven.IpState R MB}
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   exact (Library.ok_pair_inj h).2.symm
-
-/-- `Ip.Layer.wrap` leaves `host.acquiring4` unchanged across all address families
-and DF branches. -/
-theorem ip_wrap_preserves_acquiring4 {ip ip' : StackDriven.IpState R MB} {now : U64}
-    {req : fictionet_interface_datagrams.IpSend U32 Unit} {sIn sOut : Slice U8}
-    (hw : (ipLayer R MB).wrap ip now req sIn = ok (ip', sOut)) :
-    ip'.host.acquiring4 = ip.host.acquiring4 := by
-  obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := IpEffect.wrap_writes hw
-  rfl
 
 /-- `Link.wrap_resolved` leaves the link state completely unchanged on any IPv4
 next hop. -/

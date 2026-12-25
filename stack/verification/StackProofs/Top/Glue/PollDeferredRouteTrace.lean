@@ -122,13 +122,13 @@ inductive PublicDeferredRouteStepObservation
       PublicDeferredRouteStepObservation driver tcp udp before (.configure addressing true) after
   | configureRefused {before after : State} (addressing : iface.Addressing)
       (stateEq : after = before)
-      (routesUnchanged : SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host) :
+      (routesUnchanged : SameSettled before.ifaceState.stack.ip after.ifaceState.stack.ip) :
       PublicDeferredRouteStepObservation driver tcp udp before (.configure addressing false) after
   | setAddressing {before after : State} (addressing : iface.Addressing)
       (ifaceEq : after.ifaceState = { before.ifaceState with
         cx := { before.ifaceState.cx with addressing }, changed := true })
       (devEq : after.dev = before.dev) (sockEq : after.sockets = before.sockets)
-      (routesUnchanged : SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host) :
+      (routesUnchanged : SameSettled before.ifaceState.stack.ip after.ifaceState.stack.ip) :
       PublicDeferredRouteStepObservation driver tcp udp before (.setAddressing addressing) after
   | pollUnchanged {before after : State} (timestamp : time.Instant) (answer : iface.PollResult)
       (wasUnchanged : before.ifaceState.changed = false)
@@ -136,7 +136,7 @@ inductive PublicDeferredRouteStepObservation
       (pollTrace : GrantPollStepTrace driver tcp udp before after timestamp)
       (afterCx : after.ifaceState.cx = before.ifaceState.cx)
       (afterChanged : after.ifaceState.changed = false)
-      (routesUnchanged : SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host) :
+      (routesUnchanged : SameSettled before.ifaceState.stack.ip after.ifaceState.stack.ip) :
       PublicDeferredRouteStepObservation driver tcp udp before (.poll timestamp answer) after
   | pollDeferredAccepted {before after : State} (timestamp effective : time.Instant)
       (answer : iface.PollResult) (timed cfg : iface.InterfaceOf R MB)
@@ -183,13 +183,13 @@ inductive PublicDeferredRouteStepObservationExactTx
       PublicDeferredRouteStepObservationExactTx driver tcp udp before (.configure addressing true) after
   | configureRefused {before after : State} (addressing : iface.Addressing)
       (stateEq : after = before)
-      (routesUnchanged : SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host) :
+      (routesUnchanged : SameSettled before.ifaceState.stack.ip after.ifaceState.stack.ip) :
       PublicDeferredRouteStepObservationExactTx driver tcp udp before (.configure addressing false) after
   | setAddressing {before after : State} (addressing : iface.Addressing)
       (ifaceEq : after.ifaceState = { before.ifaceState with
         cx := { before.ifaceState.cx with addressing }, changed := true })
       (devEq : after.dev = before.dev) (sockEq : after.sockets = before.sockets)
-      (routesUnchanged : SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host) :
+      (routesUnchanged : SameSettled before.ifaceState.stack.ip after.ifaceState.stack.ip) :
       PublicDeferredRouteStepObservationExactTx driver tcp udp before (.setAddressing addressing) after
   | pollUnchanged {before after : State} (timestamp : time.Instant) (answer : iface.PollResult)
       (wasUnchanged : before.ifaceState.changed = false)
@@ -197,7 +197,7 @@ inductive PublicDeferredRouteStepObservationExactTx
       (pollTrace : PollStepTrace driver tcp udp before after timestamp)
       (afterCx : after.ifaceState.cx = before.ifaceState.cx)
       (afterChanged : after.ifaceState.changed = false)
-      (routesUnchanged : SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host) :
+      (routesUnchanged : SameSettled before.ifaceState.stack.ip after.ifaceState.stack.ip) :
       PublicDeferredRouteStepObservationExactTx driver tcp udp before (.poll timestamp answer) after
   | pollDeferredAccepted {before after : State} (timestamp effective : time.Instant)
       (answer : iface.PollResult) (timed cfg : iface.InterfaceOf R MB)
@@ -255,7 +255,7 @@ theorem public_deferred_route_step_observation_of_step
       have hIface := iface_configure_false_eq ran
       have hEq : after = before := by
         cases before; cases after; simp only at hIface devEq sockEq; subst hIface devEq sockEq; rfl
-      exact .configureRefused addressing hEq (by rw [hEq]; exact SameInstalledRoutes.refl _)
+      exact .configureRefused addressing hEq (by rw [hEq]; exact SameSettled.refl _)
   | setAddressing addressing ran devEq sockEq =>
     obtain ⟨hIface, _, _, _, _, _, hRoutes⟩ := iface_set_addressing_exact ran
     exact .setAddressing addressing hIface devEq sockEq hRoutes
@@ -327,14 +327,14 @@ inductive DeferredRouteNoInstall
   | nil (s : State) : DeferredRouteNoInstall (.nil s)
   | configureRefused {s₁ s₂ s₃ : State} {addr : iface.Addressing} {rest}
       {hEq : s₂ = s₁}
-      {hR : SameInstalledRoutes s₁.ifaceState.stack.ip.host s₂.ifaceState.stack.ip.host}
+      {hR : SameSettled s₁.ifaceState.stack.ip s₂.ifaceState.stack.ip}
       {tail : PublicDeferredRouteSequenceObservations driver tcp udp s₂ rest s₃}
       (hTail : DeferredRouteNoInstall tail) :
       DeferredRouteNoInstall (.cons (.configureRefused addr hEq hR) tail)
   | setAddressing {s₁ s₂ s₃ : State} {addr : iface.Addressing} {rest}
       {hIface : s₂.ifaceState = { s₁.ifaceState with cx := { s₁.ifaceState.cx with addressing := addr }, changed := true }}
       {hDev : s₂.dev = s₁.dev} {hSock : s₂.sockets = s₁.sockets}
-      {hR : SameInstalledRoutes s₁.ifaceState.stack.ip.host s₂.ifaceState.stack.ip.host}
+      {hR : SameSettled s₁.ifaceState.stack.ip s₂.ifaceState.stack.ip}
       {tail : PublicDeferredRouteSequenceObservations driver tcp udp s₂ rest s₃}
       (hTail : DeferredRouteNoInstall tail) :
       DeferredRouteNoInstall (.cons (.setAddressing addr hIface hDev hSock hR) tail)
@@ -343,7 +343,7 @@ inductive DeferredRouteNoInstall
       {pObs : PublicGrantPollStepObservation driver tcp udp s₁ s₂ ts ans}
       {pTr : GrantPollStepTrace driver tcp udp s₁ s₂ ts}
       {hCx : s₂.ifaceState.cx = s₁.ifaceState.cx} {hChg : s₂.ifaceState.changed = false}
-      {hR : SameInstalledRoutes s₁.ifaceState.stack.ip.host s₂.ifaceState.stack.ip.host}
+      {hR : SameSettled s₁.ifaceState.stack.ip s₂.ifaceState.stack.ip}
       {tail : PublicDeferredRouteSequenceObservations driver tcp udp s₂ rest s₃}
       (hTail : DeferredRouteNoInstall tail) :
       DeferredRouteNoInstall (.cons (.pollUnchanged ts ans hUnch pObs pTr hCx hChg hR) tail)
@@ -363,12 +363,12 @@ theorem DeferredRouteNoInstall.keeps_routes
     {s₁ s₂ : State} {acts : List PublicDeferredRouteAction}
     {obs : PublicDeferredRouteSequenceObservations driver tcp udp s₁ acts s₂}
     (noInstall : DeferredRouteNoInstall obs) :
-    SameInstalledRoutes s₁.ifaceState.stack.ip.host s₂.ifaceState.stack.ip.host := by
+    SameSettled s₁.ifaceState.stack.ip s₂.ifaceState.stack.ip := by
   induction noInstall with
-  | nil _ => exact SameInstalledRoutes.refl _
-  | configureRefused _ ih => exact (by assumption : SameInstalledRoutes _ _).trans ih
-  | setAddressing _ ih => exact (by assumption : SameInstalledRoutes _ _).trans ih
-  | pollUnchanged _ ih => exact (by assumption : SameInstalledRoutes _ _).trans ih
+  | nil _ => exact SameSettled.refl _
+  | configureRefused _ ih => exact (by assumption : SameSettled _ _).trans ih
+  | setAddressing _ ih => exact (by assumption : SameSettled _ _).trans ih
+  | pollUnchanged _ ih => exact (by assumption : SameSettled _ _).trans ih
   | @pollDeferredRefused _ _ _ _ _ _ _ _ _ _ hCom _ _ _ _ ih =>
     exact hCom.routesUnchanged.trans ih
 
@@ -381,7 +381,7 @@ theorem deferred_accepted_persists_until_install
     (commit : DeferredPollCommitAccepted before.ifaceState timed cfg mid.ifaceState)
     {suffix : PublicDeferredRouteSequenceObservations driver tcp udp mid rest out}
     (noInstall : DeferredRouteNoInstall suffix) :
-    SameInstalledRoutes cfg.stack.ip.host out.ifaceState.stack.ip.host ∧
+    SameSettled cfg.stack.ip out.ifaceState.stack.ip ∧
     out.ifaceState.stack.ip.host.routes4_len.val =
       effectiveRouteCount before.ifaceState.cx.addressing.routing.routes4_len
         before.ifaceState.stack.ip.host.route_limits.1 ∧
@@ -398,11 +398,11 @@ theorem deferred_accepted_persists_until_install
   have hKeep := noInstall.keeps_routes
   have hFromCfg := commit.routesKept.trans hKeep
   exact ⟨hFromCfg,
-    by rw [hKeep.2.1]; exact commit.routes4LenEq,
-    by rw [hKeep.2.2.2.1]; exact commit.routes6LenEq,
-    by rw [hKeep.liveRoutes4_eq, hKeep.2.1]; exact commit.liveRoutes4Eq,
-    by rw [hKeep.liveRoutes6_eq, hKeep.2.2.2.1]; exact commit.liveRoutes6Eq,
-    by rw [hKeep.2.2.2.2.1]; exact commit.routeLimitsEq⟩
+    by rw [hKeep.routeLens.1]; exact commit.routes4LenEq,
+    by rw [hKeep.routeLens.2]; exact commit.routes6LenEq,
+    by rw [hKeep.liveRoutes4_eq, hKeep.routeLens.1]; exact commit.liveRoutes4Eq,
+    by rw [hKeep.liveRoutes6_eq, hKeep.routeLens.2]; exact commit.liveRoutes6Eq,
+    by rw [hKeep.routeLimits]; exact commit.routeLimitsEq⟩
 
 /-- After a refused deferred installation, any subsequent `PollSequence`
 preserves both the unchanged installed route table and the retained requested
@@ -412,18 +412,18 @@ theorem deferred_refused_persists_across_polls
     {calls : List (time.Instant × iface.PollResult)}
     (commit : DeferredPollCommitRefused before.ifaceState timed cfg mid.ifaceState)
     (polls : PollSequence driver tcp udp mid calls out) :
-    SameInstalledRoutes before.ifaceState.stack.ip.host out.ifaceState.stack.ip.host ∧
+    SameSettled before.ifaceState.stack.ip out.ifaceState.stack.ip ∧
     out.ifaceState.cx = before.ifaceState.cx ∧
     out.ifaceState.changed = false := by
   have hAux : ∀ {s₁ s₂ : State} {cs : List (time.Instant × iface.PollResult)},
       PollSequence driver tcp udp s₁ cs s₂ →
       s₁.ifaceState.changed = false →
-      SameInstalledRoutes s₁.ifaceState.stack.ip.host s₂.ifaceState.stack.ip.host ∧
+      SameSettled s₁.ifaceState.stack.ip s₂.ifaceState.stack.ip ∧
       s₂.ifaceState.cx = s₁.ifaceState.cx ∧
       s₂.ifaceState.changed = false := by
     intro s₁ s₂ cs seq
     induction seq with
-    | nil _ => intro hChg; exact ⟨SameInstalledRoutes.refl _, rfl, hChg⟩
+    | nil _ => intro hChg; exact ⟨SameSettled.refl _, rfl, hChg⟩
     | cons step _ ih =>
       intro hChg
       obtain ⟨hR1, hCx1, hChg1⟩ := poll_keeps_installed_routes hChg step

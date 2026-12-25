@@ -1,4 +1,7 @@
-import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixArrive
+import StackProofs.Top.Glue.IpSameReading
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixOps
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveSpec
 import StackProofs.Top.Glue.PollNativeRouteFreeArrival
@@ -155,11 +158,11 @@ theorem ipNativeEmptyRoutesSixFitBoundaryWitness
     exact ipIcmpRingWf_of_owes atIp.inv.owed
   · intro _ _ _ deferAt retry rel
     exact ⟨⟨rel.1.1.with_retry deferAt retry, rel.1.2⟩,
-      rel.2.1.of_sameSixRoom (SameSixRoom.refl _), rel.2.2⟩
+      rel.2.1.of_sameSixRoom (SameSettled.refl _), rel.2.2⟩
   · rintro s l h ⟨⟨⟨cfg, addrs4, addrs6, routes4, routes6, state, atIp⟩, hEmpty⟩, hFit, hLim⟩
     refine ⟨⟨⟨cfg, addrs4, addrs6, routes4, routes6, state,
       { atIp with inv := atIp.inv.with_failed_v6 0#u64, kept := ?_ }⟩, hEmpty⟩,
-      hFit.of_sameSixRoom (SameSixRoom.refl _), hLim⟩
+      hFit.of_sameSixRoom (SameSettled.refl _), hLim⟩
     by_cases empty : s.failed_v6 = 0#u64
     · simpa [empty] using atIp.kept
     · simpa [empty] using kept_append_failedUp atIp.kept s.failed_v6.val
@@ -183,8 +186,8 @@ theorem ipNativeEmptyRoutesSixFitRel_acquireStep
       (IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) := by
   intro link ip g h active rel
   obtain ⟨s', hSet, hRel'⟩ := ipNativeEmptyRoutesRel_acquireStep c₀ e4₀ g4 g6 six₀ ctor link ip g h active rel.1
-  have hSame := ip_set_acquiring4_keeps_six_fit hSet
-  exact ⟨s', hSet, hRel', rel.2.1.of_sameSixRoom hSame.room, by rw [address_limits_eq hSame.2.1]; exact rel.2.2⟩
+  have hSame := (SameFitted.of (IpLayerTop.set_acquiring4_reads StackDriven.ipMem_laws hSet))
+  exact ⟨s', hSet, hRel', rel.2.1.of_sameSixRoom hSame.settled, by rw [address_limits_eq hSame.settled.limits]; exact rel.2.2⟩
 
 /-- Whole-batch IP commit law for completed `Stack.configure` calls whose
 `Routing` carries empty static routes and whose IPv6 count fits the 4-slot
@@ -226,22 +229,22 @@ private theorem heldThen_to_emptyRoutesSixFit
       (IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) s l h now where
   drop := by
     obtain ⟨s', es, hRel, hEv, hAt, hOn⟩ := hHeld.drop
-    have hSame := ip_release_keeps_six_room hRel
-    exact ⟨s', es, hRel, ⟨⟨hEv, hEmpty.of_sameRouteLens (ip_release_keeps_route_lens hRel)⟩,
-      hFit.of_sameSixRoom hSame, by rw [address_limits_eq hSame.2.1]; exact hLim⟩, hAt, hOn⟩
+    have hSame := (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel))
+    exact ⟨s', es, hRel, ⟨⟨hEv, hEmpty.of_sameRouteLens (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel))⟩,
+      hFit.of_sameSixRoom hSame, by rw [address_limits_eq hSame.limits]; exact hLim⟩, hAt, hOn⟩
   held := by
     obtain ⟨o, hO, hSome⟩ := hHeld.held
     refine ⟨o, hO, fun x hx => ?_⟩
     obtain ⟨⟨s', es, hRel, hEv, hAt, hOn⟩, hRef⟩ := hSome x hx
-    have hSame := ip_release_keeps_six_room hRel
-    refine ⟨⟨s', es, hRel, ⟨⟨hEv, hEmpty.of_sameRouteLens (ip_release_keeps_route_lens hRel)⟩,
-      hFit.of_sameSixRoom hSame, by rw [address_limits_eq hSame.2.1]; exact hLim⟩, hAt, hOn⟩, ?_⟩
+    have hSame := (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel))
+    refine ⟨⟨s', es, hRel, ⟨⟨hEv, hEmpty.of_sameRouteLens (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel))⟩,
+      hFit.of_sameSixRoom hSame, by rw [address_limits_eq hSame.limits]; exact hLim⟩, hAt, hOn⟩, ?_⟩
     intro why hBack
     obtain ⟨k, hK, s'', es', hRel', hEv', hAt', hOn'⟩ := hRef why hBack
-    have hSame' := ip_release_keeps_six_room hRel'
+    have hSame' := (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel'))
     exact ⟨k, hK, s'', es', hRel',
-      ⟨⟨hEv', hEmpty.of_sameRouteLens (ip_release_keeps_route_lens hRel')⟩,
-       hFit.of_sameSixRoom hSame', by rw [address_limits_eq hSame'.2.1]; exact hLim⟩, hAt', hOn'⟩
+      ⟨⟨hEv', hEmpty.of_sameRouteLens (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hRel'))⟩,
+       hFit.of_sameSixRoom hSame', by rw [address_limits_eq hSame'.limits]; exact hLim⟩, hAt', hOn'⟩
 
 private theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_arrives
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
@@ -258,9 +261,9 @@ private theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_arrives
   arriveAt := fun now b rel hclk => by
     obtain ⟨a, s', harr, hhands, hdisj⟩ := arrive now b rel hclk
     have hEmpty' : IpNativeEmptyRoutes s' := ip_arrive_keeps_empty_routes harr rel.1.2
-    have hSame := ip_arrive_keeps_six_fit harr
-    have hFit' : SixFitBounds s' := rel.2.1.of_sameSixRoom hSame.room
-    have hLim' : 4 ≤ s'.host.address_limits.2.val := by rw [address_limits_eq hSame.2.1]; exact rel.2.2
+    have hSame := (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws harr))
+    have hFit' : SixFitBounds s' := rel.2.1.of_sameSixRoom hSame.settled
+    have hLim' : 4 ≤ s'.host.address_limits.2.val := by rw [address_limits_eq hSame.settled.limits]; exact rel.2.2
     refine ⟨a, s', harr, hhands, ?_⟩
     rcases hdisj with ⟨es, hne, hAt, hOn, hHeld, hUp⟩ | ⟨haDone, hOwes, es, hCtrl, hEv, hAt, hOn⟩
     · left
@@ -268,10 +271,10 @@ private theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_arrives
         fun haH => heldThen_to_emptyRoutesSixFit hEmpty' hFit' hLim' (hHeld haH), ?_⟩
       intro u hu why hBack
       obtain ⟨s'', es', href, hEv'', hAt', hOn'⟩ := hUp u hu why hBack
-      have hSame'' := ip_refused_keeps_six_room href
+      have hSame'' := (SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws href))
       exact ⟨s'', es', href,
-        ⟨⟨hEv'', hEmpty'.of_sameRouteLens (ip_refused_keeps_route_lens href)⟩,
-         hFit'.of_sameSixRoom hSame'', by rw [address_limits_eq hSame''.2.1]; exact hLim'⟩, hAt', hOn'⟩
+        ⟨⟨hEv'', hEmpty'.of_sameRouteLens (SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws href))⟩,
+         hFit'.of_sameSixRoom hSame'', by rw [address_limits_eq hSame''.limits]; exact hLim'⟩, hAt', hOn'⟩
     · right
       exact ⟨haDone, hOwes, es, hCtrl, ⟨⟨hEv, hEmpty'⟩, hFit', hLim'⟩, hAt, hOn⟩
   call := fun now q adm rel => by
@@ -282,10 +285,10 @@ private theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_arrives
         ⟨⟨hrel', rel.1.2⟩, rel.2.1, rel.2.2⟩, hAt, hOn⟩
     | pathTooBig report =>
       obtain ⟨s', es, hcall, hrel', hAt, hOn⟩ := ipNativeEvolvedRel_call_pathTooBig now report rel.1.1
-      have hSame := ip_path_too_big_keeps_six_fit hcall
+      have hSame := (SameFitted.of (IpLayerTop.path_too_big_reads StackDriven.ipMem_laws hcall))
       exact ⟨.taken, s', es, by simp [StackIpLessons.ipApi, IpLayerTop.ipTransportApi, hcall],
-        ⟨⟨hrel', rel.1.2.of_sameRouteLens (ip_path_too_big_keeps_route_lens hcall)⟩,
-         rel.2.1.of_sameSixRoom hSame.room, by rw [address_limits_eq hSame.2.1]; exact rel.2.2⟩, hAt, hOn⟩
+        ⟨⟨hrel', rel.1.2.of_sameRouteLens ((SameFitted.of (IpLayerTop.path_too_big_reads StackDriven.ipMem_laws hcall)).settled)⟩,
+         rel.2.1.of_sameSixRoom hSame.settled, by rw [address_limits_eq hSame.settled.limits]; exact rel.2.2⟩, hAt, hOn⟩
     | acquiring _ | loopback _ | reassemblyTimeout _ | anyIp _ | gateway4 _ _ => exact False.elim adm
   pull := fun now rel =>
     ⟨.Nothing, _, [], pull_spec (ipMem R MB) _ now,
@@ -313,15 +316,15 @@ private theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_arrives
         have length := ip_wrap_length wrapped
         have noPadding : pad hd.least.val out'.val = out'.val :=
           pad_of_le (by rw [least]; exact Nat.zero_le _)
-        have hSame := ip_wrap_keeps_six_fit wrapped
+        have hSame := (SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws wrapped).mono fun _ _ => IpLayerTop.Wrapped.fitted))
         refine ⟨next, out', events, wrapped, length, payload, ?_, ?_, atTime, onTime⟩
         · rw [noPadding]
           change out'.length = hd.requested.bytes.val
           change out.length - hd.len.val = rq.payload.val at sized
           rw [length, bytes]; omega
         · exact ⟨⟨by simpa only [noPadding] using live,
-            rel.1.2.of_sameRouteLens (ip_wrap_keeps_route_lens wrapped)⟩,
-            rel.2.1.of_sameSixRoom hSame.room, by rw [address_limits_eq hSame.2.1]; exact rel.2.2⟩
+            rel.1.2.of_sameRouteLens ((SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws wrapped).mono fun _ _ => IpLayerTop.Wrapped.fitted)).settled)⟩,
+            rel.2.1.of_sameSixRoom hSame.settled, by rw [address_limits_eq hSame.settled.limits]; exact rel.2.2⟩
       · intro f selected
         obtain ⟨g, href, hEv⟩ := (ready hd rfl).2 f selected
         exact ⟨g, href, fun now => by
@@ -334,18 +337,18 @@ private theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_arrives
     obtain ⟨o, header, _⟩ := ipNativeEvolvedRel_header_of_empty_routes rq rel.1.1 rel.1.2.1 rel.1.2.2
     obtain ⟨s', es, hWant, hRel', hAt, hOn⟩ :=
       ipNativeEvolvedRel_want_of_header now rq rel.1.1 ⟨o, _, layer_header_of_host header⟩
-    have hSame := ip_want_keeps_six_fit hWant
-    exact ⟨s', es, hWant, ⟨⟨hRel', rel.1.2.of_sameRouteLens (ip_want_keeps_route_lens hWant)⟩,
-      rel.2.1.of_sameSixRoom hSame.room, by rw [address_limits_eq hSame.2.1]; exact rel.2.2⟩, hAt, hOn⟩
+    have hSame := (SameFitted.of (IpLayerTop.want_reads StackDriven.ipMem_laws hWant))
+    exact ⟨s', es, hWant, ⟨⟨hRel', rel.1.2.of_sameRouteLens ((SameFitted.of (IpLayerTop.want_reads StackDriven.ipMem_laws hWant)).settled)⟩,
+      rel.2.1.of_sameSixRoom hSame.settled, by rw [address_limits_eq hSame.settled.limits]; exact rel.2.2⟩, hAt, hOn⟩
   prepareAt := fun {_ l h} now rel hclk => by
     obtain ⟨hdrOpt, written, events, prepare, reached, atTime, ready, idle⟩ :=
       ipNativeEvolvedRel_prepare_spec_of_routes4_empty now rel.1.1 hclk
         (routes4_len_eq_zero_of_liveRoutes4_nil rel.1.2.1)
     have hEmptyW : IpNativeEmptyRoutes written :=
-      rel.1.2.of_sameRouteLens (ip_prepare_keeps_route_lens prepare)
-    have hSameW := ip_prepare_keeps_six_fit prepare
-    have hFitW : SixFitBounds written := rel.2.1.of_sameSixRoom hSameW.room
-    have hLimW : 4 ≤ written.host.address_limits.2.val := by rw [address_limits_eq hSameW.2.1]; exact rel.2.2
+      rel.1.2.of_sameRouteLens ((SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws prepare)).settled)
+    have hSameW := (SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws prepare))
+    have hFitW : SixFitBounds written := rel.2.1.of_sameSixRoom hSameW.settled
+    have hLimW : 4 ≤ written.host.address_limits.2.val := by rw [address_limits_eq hSameW.settled.limits]; exact rel.2.2
     refine ⟨hdrOpt, written, events, prepare, ⟨⟨reached, hEmptyW⟩, hFitW, hLimW⟩, atTime, ?_, idle⟩
     intro hd isSome
     subst hdrOpt
@@ -370,31 +373,31 @@ private theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_arrives
       · intro input inputLength
         obtain ⟨next, output, more, wrote, nextRel, moreAt, moreTime⟩ :=
           ipNativeEvolvedRel_prepared_emit now input hReached front fits inputLength
-        have hSameE := ip_emit_keeps_six_fit wrote
+        have hSameE := (SameFitted.of (IpLayerTop.emit_reads StackDriven.ipMem_laws wrote))
         exact ⟨next, output, more, wrote, (ip_emit_length wrote).trans inputLength,
           ⟨⟨by simpa only [List.append_assoc] using nextRel,
-            hEmptyW.of_sameRouteLens (ip_emit_keeps_route_lens wrote)⟩,
-           hFitW.of_sameSixRoom hSameE.room, by rw [address_limits_eq hSameE.2.1]; exact hLimW⟩, moreAt, moreTime⟩
+            hEmptyW.of_sameRouteLens ((SameFitted.of (IpLayerTop.emit_reads StackDriven.ipMem_laws wrote)).settled)⟩,
+           hFitW.of_sameSixRoom hSameE.settled, by rw [address_limits_eq hSameE.settled.limits]; exact hLimW⟩, moreAt, moreTime⟩
       · intro why
         obtain ⟨next, more, hUns, nextRel, moreAt, moreTime⟩ :=
           ipNativeEvolvedRel_prepared_unsent now why hReached front
-        have hSameU := ip_unsent_keeps_six_fit hUns
+        have hSameU := (SameFitted.of (IpLayerTop.unsent_reads StackDriven.ipMem_laws hUns))
         exact ⟨next, more, hUns,
           ⟨⟨by simpa only [List.append_assoc] using nextRel,
-            hEmptyW.of_sameRouteLens (ip_unsent_keeps_route_lens hUns)⟩,
-           hFitW.of_sameSixRoom hSameU.room, by rw [address_limits_eq hSameU.2.1]; exact hLimW⟩, moreAt, moreTime⟩
+            hEmptyW.of_sameRouteLens ((SameFitted.of (IpLayerTop.unsent_reads StackDriven.ipMem_laws hUns)).settled)⟩,
+           hFitW.of_sameSixRoom hSameU.settled, by rw [address_limits_eq hSameU.settled.limits]; exact hLimW⟩, moreAt, moreTime⟩
       · obtain ⟨next, more, hDef, hDefThen, moreAt, moreTime⟩ :=
           ipNativeEvolvedRel_prepared_deferred now hd.requested hReached
-        have hSameD := ip_deferred_keeps_six_fit hDef
+        have hSameD := (SameFitted.of (IpLayerTop.deferred_reads StackDriven.ipMem_laws hDef))
         exact ⟨next, more, hDef,
-          ⟨⟨⟨hDefThen.1, hEmptyW.of_sameRouteLens (ip_deferred_keeps_route_lens hDef)⟩,
-            hFitW.of_sameSixRoom hSameD.room, by rw [address_limits_eq hSameD.2.1]; exact hLimW⟩, hDefThen.2⟩,
+          ⟨⟨⟨hDefThen.1, hEmptyW.of_sameRouteLens ((SameFitted.of (IpLayerTop.deferred_reads StackDriven.ipMem_laws hDef)).settled)⟩,
+            hFitW.of_sameSixRoom hSameD.settled, by rw [address_limits_eq hSameD.settled.limits]; exact hLimW⟩, hDefThen.2⟩,
           moreAt, moreTime⟩
   unblocked := fun rel => by
     obtain ⟨s', hUnb, hRel'⟩ := ipNativeEvolvedRel_unblocked_spec rel.1.1
-    have hSame := ip_unblocked_keeps_six_fit hUnb
-    exact ⟨s', hUnb, ⟨hRel', rel.1.2.of_sameRouteLens (ip_unblocked_keeps_route_lens hUnb)⟩,
-      rel.2.1.of_sameSixRoom hSame.room, by rw [address_limits_eq hSame.2.1]; exact rel.2.2⟩
+    have hSame := (SameFitted.of_reads fun _ => IpLayerTop.unblocked_reads hUnb)
+    exact ⟨s', hUnb, ⟨hRel', rel.1.2.of_sameRouteLens ((SameFitted.of_reads fun _ => IpLayerTop.unblocked_reads hUnb).settled)⟩,
+      rel.2.1.of_sameSixRoom hSame.settled, by rw [address_limits_eq hSame.settled.limits]; exact rel.2.2⟩
   wake := fun rel => ipNativeEvolvedRel_wake_spec rel.1.1
 
 /-- **Zero-IP-premise `576..65535` admitted-clock IP RFC specification**:

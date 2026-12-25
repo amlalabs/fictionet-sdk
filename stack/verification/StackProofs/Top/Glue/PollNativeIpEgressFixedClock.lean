@@ -1,6 +1,11 @@
+import StackProofs.Top.Glue.IpWrapReading
 import StackProofs.Top.Glue.PollNativeMixedPollClockFresh
 import StackProofs.Top.Glue.PollEntryIpNativePrepareCache
-import StackProofs.Top.Glue.PollPublicRouteLifecycleIpOps
+import StackProofs.Top.Glue.IpSameReading
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
+import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveOps
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
@@ -30,14 +35,14 @@ theorem IpPollClockReady.toIpEgressClockReadyAt {stack : Stack R MB} (h : IpPoll
 /-- A call that keeps the routes, and with one installed the clock and the cached
 route, keeps IP ready. -/
 private theorem IpEgressClockReadyAt.of_kept {tick : U64} {s next : StackDriven.IpState R MB}
-    (h : IpEgressClockReadyAt tick s) (routes : SameInstalledRoutes s.host next.host)
+    (h : IpEgressClockReadyAt tick s) (routes : SameSettled s next)
     (ceiling : next.host.now.val ≤ callTime tick)
     (kept : HasRoutes next → next.host.now = s.host.now ∧ next.host.last6 = s.host.last6 ∧
       next.host.last6_until = s.host.last6_until) :
     IpEgressClockReadyAt tick next := by
   refine ⟨ceiling, fun live => ?_, fun nonempty => ?_⟩
   · rw [(kept live).1]
-    exact h.settled (.of_lens routes.2.1 routes.2.2.2.1 live)
+    exact h.settled (.of_lens routes.routeLens.1 routes.routeLens.2 live)
   · obtain ⟨clock, cached, untilEq⟩ := kept (.of_routes6 nonempty)
     rw [cached, clock, untilEq]
     exact h.fresh (routes.liveRoutes6_eq ▸ nonempty)
@@ -57,11 +62,11 @@ theorem IpEgressClockReadyAt.of_wrap {tick : U64} {s next : StackDriven.IpState 
     (ran : (ipLayer R MB).wrap s tick rq out = ok (next, out')) :
     IpEgressClockReadyAt tick next := by
   have same := callTime_eq_val_of_lt_max bounded
-  have routes := ip_wrap_keeps_installed_routes ran
+  have routes := (SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws ran).mono fun _ _ => IpLayerTop.Wrapped.fitted)).settled
   refine ⟨same.symm ▸ ip_wrap_clock_le ran (same ▸ h.ceiling) le_rfl, ?_, ?_⟩
   · intro live
     exact (ipNative_wrap_preserves_last6Fresh_at_poll_clock
-      (h.settled (.of_lens routes.2.1 routes.2.2.2.1 live)).symm h.fresh ran).1
+      (h.settled (.of_lens routes.routeLens.1 routes.routeLens.2 live)).symm h.fresh ran).1
   · intro nonempty
     exact (ipNative_wrap_preserves_last6Fresh_at_poll_clock
       (h.settled (.of_routes6 (routes.liveRoutes6_eq ▸ nonempty))).symm h.fresh ran).2.2 nonempty
@@ -70,7 +75,7 @@ theorem IpEgressClockReadyAt.of_want {tick : U64} {s next : StackDriven.IpState 
     {rq : IpSend U32 Unit} (h : IpEgressClockReadyAt tick s)
     (ran : (ipLayer R MB).want s tick rq = ok next) : IpEgressClockReadyAt tick next := by
   obtain ⟨_, clock, _, _, cached, untilEq, _⟩ := ip_want_keeps_cache_fields ran
-  exact h.of_kept (ip_want_keeps_installed_routes ran) (clock ▸ h.ceiling) fun _ => ⟨clock, cached, untilEq⟩
+  exact h.of_kept ((SameFitted.of (IpLayerTop.want_reads StackDriven.ipMem_laws ran)).settled) (clock ▸ h.ceiling) fun _ => ⟨clock, cached, untilEq⟩
 
 private theorem path_too_big_keeps_cache_at_settled_clock
     {tick : U64} {s next : StackDriven.IpState R MB} {notice : TooBig}
@@ -108,9 +113,9 @@ theorem IpEgressClockReadyAt.of_path_too_big
     (ran : Ip.path_too_big (ipMem R MB) s tick notice = ok next) :
     IpEgressClockReadyAt tick next := by
   have same := callTime_eq_val_of_lt_max bounded
-  have routes := ip_path_too_big_keeps_installed_routes ran
+  have routes := (SameFitted.of (IpLayerTop.path_too_big_reads StackDriven.ipMem_laws ran)).settled
   exact h.of_kept routes (same.symm ▸ ip_path_too_big_clock_le ran (same ▸ h.ceiling) le_rfl) fun live =>
-    path_too_big_keeps_cache_at_settled_clock (h.settled (.of_lens routes.2.1 routes.2.2.2.1 live)).ge ran
+    path_too_big_keeps_cache_at_settled_clock (h.settled (.of_lens routes.routeLens.1 routes.routeLens.2 live)).ge ran
 
 theorem IpEgressClockReadyAt.of_transport_call
     {tick : U64} {s next : StackDriven.IpState R MB}
@@ -146,7 +151,7 @@ theorem IpEgressClockReadyAt.of_pull {tick : U64} {s next : StackDriven.IpState 
 theorem IpEgressClockReadyAt.of_same_host {tick : U64} {s next : StackDriven.IpState R MB}
     (h : IpEgressClockReadyAt tick s) (sameHost : next.host = s.host) :
     IpEgressClockReadyAt tick next :=
-  h.of_kept (sameHost ▸ .refl _) (sameHost ▸ h.ceiling) fun _ => by rw [sameHost]; exact ⟨rfl, rfl, rfl⟩
+  h.of_kept (SameFitted.of_host sameHost).settled (sameHost ▸ h.ceiling) fun _ => by rw [sameHost]; exact ⟨rfl, rfl, rfl⟩
 
 theorem IpEgressClockReadyAt.of_unblocked {tick : U64} {s next : StackDriven.IpState R MB}
     (h : IpEgressClockReadyAt tick s)
@@ -207,11 +212,11 @@ theorem IpEgressClockReadyAt.of_emit {tick : U64} {s next : StackDriven.IpState 
     (h : IpEgressClockReadyAt tick s) (bounded : tick.val < U64.max)
     (ran : (ipLayer R MB).emit s tick out = ok (next, out')) : IpEgressClockReadyAt tick next := by
   have same := callTime_eq_val_of_lt_max bounded
-  have routes := ip_emit_keeps_installed_routes ran
+  have routes := (SameFitted.of (IpLayerTop.emit_reads StackDriven.ipMem_laws ran)).settled
   have clockCache (live : HasRoutes next) :
       next.host.now = s.host.now ∧ next.host.last6 = s.host.last6 ∧
         next.host.last6_until = s.host.last6_until := by
-    have atTick := h.settled (.of_lens routes.2.1 routes.2.2.2.1 live)
+    have atTick := h.settled (.of_lens routes.routeLens.1 routes.routeLens.2 live)
     change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
       (ipMem R MB) s tick out = ok (next, out') at ran
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at ran
@@ -235,11 +240,11 @@ theorem IpEgressClockReadyAt.of_refused {tick : U64} {s next : StackDriven.IpSta
     (h : IpEgressClockReadyAt tick s) (bounded : tick.val < U64.max)
     (ran : (ipTakes R MB).refused s tick why = ok next) : IpEgressClockReadyAt tick next := by
   have same := callTime_eq_val_of_lt_max bounded
-  have routes := ip_refused_keeps_installed_routes ran
+  have routes := (SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws ran))
   have clockCache (live : HasRoutes next) :
       next.host.now = s.host.now ∧ next.host.last6 = s.host.last6 ∧
         next.host.last6_until = s.host.last6_until := by
-    have atTick := h.settled (.of_lens routes.2.1 routes.2.2.2.1 live)
+    have atTick := h.settled (.of_lens routes.routeLens.1 routes.routeLens.2 live)
     dsimp only [ipTakes] at ran
     unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused at ran
     obtain ⟨refusal, _, ran⟩ := Library.bind_ok_inv ran
@@ -266,11 +271,11 @@ theorem IpEgressClockReadyAt.of_release {tick : U64} {s next : StackDriven.IpSta
     (ran : (ipTakes R MB).HoldsInst.release s tick refused = ok next) :
     IpEgressClockReadyAt tick next := by
   have same := callTime_eq_val_of_lt_max bounded
-  have routes := ip_release_keeps_installed_routes ran
+  have routes := (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws ran))
   have clockCache (live : HasRoutes next) :
       next.host.now = s.host.now ∧ next.host.last6 = s.host.last6 ∧
         next.host.last6_until = s.host.last6_until := by
-    have atTick := h.settled (.of_lens routes.2.1 routes.2.2.2.1 live)
+    have atTick := h.settled (.of_lens routes.routeLens.1 routes.routeLens.2 live)
     dsimp only [ipTakes] at ran
     unfold Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release at ran
     obtain ⟨_, host, ran⟩ := Library.bind_ok_inv ran

@@ -304,7 +304,7 @@ theorem ipNativeEvolvedAt_v4_enter_at
       rw [hlatest, hs1n]
     have limits : tableLimits s1.host = tableLimits s.host := by
       split at hset
-      · exact (host_set_now_keeps_six_fit hset).2.1
+      · exact (SameFitted.of (IpLayerTop.set_now_reads StackDriven.ipMem_laws hset)).settled.limits
       · rw [Library.ok_inj hset]
     refine ⟨s1, q1, _, hset, hs1, { atSt with
       places := atSt.places.kept limits

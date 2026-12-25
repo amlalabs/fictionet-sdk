@@ -51,19 +51,23 @@ theorem installedContextRoutes_of_iface_new
   · simp [hEmptyIp.1]
   · simp [hEmptyIp.2]
 
-/-- Any operation preserving `SameInstalledRoutes` and `cx` preserves
+/-- Any operation preserving `SameSettled` and `cx` preserves
 `InstalledContextRoutes`. -/
 theorem InstalledContextRoutes.of_same
     {s s' : iface.InterfaceOf R MB}
     (h : InstalledContextRoutes s)
-    (hSame : SameInstalledRoutes s.stack.ip.host s'.stack.ip.host)
+    (hSame : SameSettled s.stack.ip s'.stack.ip)
     (hCx : s'.cx = s.cx) :
     InstalledContextRoutes s' := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [hSame.2.1, hCx, hSame.2.2.2.2.1]; exact h.1
-  · rw [hSame.2.2.2.1, hCx, hSame.2.2.2.2.1]; exact h.2.1
-  · rw [hSame.1, hCx, hSame.2.1]; exact h.2.2.1
-  · rw [hSame.2.2.1, hCx, hSame.2.2.2.1]; exact h.2.2.2
+  obtain ⟨count4, count6⟩ := hSame.routeLens
+  have limits := hSame.routeLimits
+  have rows4 := hSame.liveRoutes4_eq
+  have rows6 := hSame.liveRoutes6_eq
+  unfold liveRoutes4 at rows4
+  unfold liveRoutes6 at rows6
+  unfold InstalledContextRoutes
+  rw [rows4, rows6, count4, count6, hCx, limits]
+  exact h
 
 /-- One public call recorded in a route-capable lifecycle trace, preserving
 the addressing/routing input and accepted/refused outcome of every
@@ -198,7 +202,7 @@ inductive PublicRouteStepObservation
       (trace : GrantPollStepTrace driver tcp udp before after timestamp)
       (cxEq : after.ifaceState.cx = before.ifaceState.cx)
       (changedFalse : after.ifaceState.changed = false)
-      (sameRoutes : SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host)
+      (sameRoutes : SameSettled before.ifaceState.stack.ip after.ifaceState.stack.ip)
       (routes4Eq : liveRoutes4 after.ifaceState.stack.ip = liveRoutes4 before.ifaceState.stack.ip)
       (routes6Eq : liveRoutes6 after.ifaceState.stack.ip = liveRoutes6 before.ifaceState.stack.ip) :
       PublicRouteStepObservation driver tcp udp before (.poll timestamp answer) after
@@ -252,7 +256,7 @@ inductive PublicRouteStepObservationExactTx
       (trace : PollStepTrace driver tcp udp before after timestamp)
       (cxEq : after.ifaceState.cx = before.ifaceState.cx)
       (changedFalse : after.ifaceState.changed = false)
-      (sameRoutes : SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host)
+      (sameRoutes : SameSettled before.ifaceState.stack.ip after.ifaceState.stack.ip)
       (routes4Eq : liveRoutes4 after.ifaceState.stack.ip = liveRoutes4 before.ifaceState.stack.ip)
       (routes6Eq : liveRoutes6 after.ifaceState.stack.ip = liveRoutes6 before.ifaceState.stack.ip) :
       PublicRouteStepObservationExactTx driver tcp udp before (.poll timestamp answer) after

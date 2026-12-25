@@ -161,7 +161,7 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
         lower := .inl ⟨after, by rw [whole.2]; exact linkCallClock_le ready.linkClock, ipNext, clock⟩
         ready := ⟨ready.linkDue, ready.linkClock, ready.ipClock⟩
         sources := { reached.lower.sources with }
-        installed := reached.lower.installed.of_same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+        installed := reached.lower.installed.of_same (.refl _)
         owed := ⟨rfl⟩
         called
         held := reached.lower.held.of_same

@@ -285,7 +285,7 @@ theorem ipNativeEvolvedRel_notice_parameters
     refine ipNativeEvolvedAt_reconfig6_arrives atSt { s with host := host } q' hinv1 hnow1 rfl rfl
       { host.six with router := p_.router } rfl rfl hfit1
       { st.q.six with router := seen.router } hinv1.six.configured hinv1.six.gateway rfl (.linkMtu seen)
-      rfl (host_link_parameters_keeps_six_fit hlp_run).2.1
+      rfl (SameFitted.of (IpLayerTop.link_parameters_reads StackDriven.ipMem_laws hlp_run)).settled.limits
       (Or.inl ⟨seen, rfl, by dsimp only [q']; rw [atSt.hostConfig_eq, hostOf_mtu6]⟩)
       (by simp [ipEvolvedBelow, tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, seen])
       s2 post (fun _ _ _ => router_differs hinv1.six.router hsame) (fun s3 hl => ?_)

@@ -72,7 +72,7 @@ theorem PublicReached.sameStack (reached : PublicReached p before model) {next :
     case called => exact StackStep.keeps_linkCalled (.untouched (by rw [stack])) called
     all_goals first
       | simpa only [stack, now, mtu]
-      | exact installed.of_same (by rw [stack]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
+      | exact installed.of_same (by rw [stack]; exact .refl _)
   tcp := reached.tcp
   udp := ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
   crossed := reached.crossed

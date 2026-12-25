@@ -113,8 +113,8 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : Stack p.R 
       · change copied.last_now ≤ _; rw [clock]; exact at_.lower.maxTime
       · change _ = ok copied.last_now; rw [clock]; exact at_.lower.timeRead
       · refine at_.lower.installed.of_same ?_
-        change SameInstalledRoutes before.ifaceState.stack.ip.host copied.ip.host
-        rw [ip]; exact SameInstalledRoutes.refl _
+        change SameSettled before.ifaceState.stack.ip copied.ip
+        rw [ip]; exact SameSettled.refl _
       · change PublicOwedAt copied.ip _ _; rw [ip]; exact at_.lower.owed
     exact .of_same_model rfl (congrArg (·.receive_limit) link) rfl rfl
       (at_.of_same_link rfl rfl rfl lower at_.tcp at_.udp at_.crossed at_.synced) ⟨synced, rfl, rfl, rfl⟩ clock
