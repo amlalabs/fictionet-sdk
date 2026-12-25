@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.DialsAnswered
 import StackProofs.Top.Accept.DialsHeard
+import StackProofs.Top.Accept.DialsSent
 import StackProofs.Top.Accept.DialSyns
 import StackProofs.Top.Accept.ListensPassive
 import StackProofs.Top.Accept.RoomsLent
@@ -48,6 +49,7 @@ structure StandsWith (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m
   idle : UdpUnboundIdle p.udp state.sockets.udp
   dials : DialsKept s g r
   syns : DialSyns s.medium g r
+  sent : DialsSent s.medium g r
   heard : DialsHeard g r
   answered : DialsAnswered s state g
 
