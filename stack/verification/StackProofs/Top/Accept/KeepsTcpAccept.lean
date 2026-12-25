@@ -10,7 +10,7 @@ import StackProofs.Top.Glue.PollTcpTableRanAccept
 stream over, and the listener goes on on a fresh row or on none. `keepsProgram_accept_relisten_refused`: its CLOSED row
 had nothing to hand over, and `listen` on it was refused. For an unknown row see `KeepsTcpRefused`.
 
-NOT PROVED: `accept` whose fresh row was refused (`listenRefused`, `optionsRefused`), #1459. The row was added and removed
+NOT PROVED: `accept` whose fresh row was refused (`listenRefused`, `optionsRefused`). The row was added and removed
 again, so its generation went up. Where `accept` answers `Err`, the ledger counts no use of the row and `tcpRows` is false.
 Where it hands a stream over, the text of its answer (`NextRow`) is false of the code, so there is no ledger to keep.
 

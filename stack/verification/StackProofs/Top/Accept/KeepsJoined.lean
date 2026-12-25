@@ -23,8 +23,7 @@ import StackProofs.Top.Accept.SettledKept
 each, whatever it answers.
 
 NOT PROVED, so `false` in `ledgerJoined`: the four polls; `accept` that handed a connection over or was refused
-(`KeepsTcpAccept` has some of its ways, #1459); `send_written` of TCP (#1360); taking back the permission of a
-UDP socket (#1362). -/
+(`KeepsTcpAccept` has some of its ways); `send_written` of TCP; taking back the permission of a UDP socket. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 

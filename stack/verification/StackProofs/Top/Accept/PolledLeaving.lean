@@ -10,7 +10,7 @@ ends a poll lets the row go then, so the clause `leaving` of `ProgramOf` holds a
 (`StandsWith.leaving_polled`). Every finished poll ends so (`TcpSlotPolled.untouched`).
 
 NOT PROVED here: `leaving` after a `poll_ingress_single` that found no frame. It ends without the sweep, and the ledger
-drops the connection all the same. It waits for #1495.
+drops the connection all the same.
 
 Nothing here is a clause of the whole-stack statement. -/
 

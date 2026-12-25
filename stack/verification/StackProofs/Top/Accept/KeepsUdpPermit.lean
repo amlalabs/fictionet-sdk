@@ -8,7 +8,7 @@ import StackProofs.Top.Glue.PollNetTraceUdpPermission
 A permission writes the send queues and the permission of the rows. The entries and the receive queues stay, and the
 ledger has the permission of the handle as the records do.
 
-`end_ipv4_bootstrap` is not here: it takes the placed datagram back while the ledger keeps it (#1362).
+`end_ipv4_bootstrap` is not here: it takes the placed datagram back while the ledger keeps it.
 
 One of the calls of the step law, not a clause of the whole-stack statement. -/
 

@@ -13,9 +13,8 @@ import StackProofs.Top.Accept.TellsUdpTaken
 `tellsJoined` names them, by what the program sees of the call. `tellsCall_joined` is `TellsCall` for each.
 
 NOT PROVED, so `false` in `tellsJoined`: `listen` and `connect` refused (`TellsTcpLastName`, `TellsTcpConnectBusy`
-and `TellsCalls` have some of the reasons); `accept` that handed a connection over or was refused (#1459, #1460);
-`send_room` of TCP (#954), `send_written` (#1360) and `consume` (#899); `bind` of a UDP socket refused for its address
-(#1530, #643); what is sent at UDP. -/
+and `TellsCalls` have some of the reasons); `accept` that handed a connection over or was refused; `send_room`,
+`send_written` and `consume` of TCP; `bind` of a UDP socket refused for its address; what is sent at UDP. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 

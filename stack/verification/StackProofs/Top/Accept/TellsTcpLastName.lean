@@ -12,7 +12,7 @@ NOT PROVED: the same refusals while a name is left. A CLOSED row is then refused
 (`NoRoomForReset`), and no fact of the TCP layer says that the ring of resets has the places of the settings
 (`memory.Config.resets`). A row with a connection needs its reading on record (`StillOpen`).
 
-NOT PROVED: `accept` whose fresh row was refused, #1459. -/
+NOT PROVED: `accept` whose fresh row was refused. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer opensCall)

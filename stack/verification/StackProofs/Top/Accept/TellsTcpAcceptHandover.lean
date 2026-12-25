@@ -5,7 +5,7 @@ import StackProofs.Top.Accept.TellsTcpOpen
 `tellsCall_accept_handover`: the call has a fresh row, or found no place for one.
 
 NOT PROVED: `accept` that handed a stream over and whose fresh row was refused (`listenRefused`, `optionsRefused`). There
-the text is false of the code: it answers no row while a place is free (#1459). -/
+the text is false of the code: it answers no row while a place is free. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
