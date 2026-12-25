@@ -32,6 +32,7 @@ mod late_first_solicitation;
 mod learn_without_a_free_place;
 mod link_local_broadcast_gateway;
 mod link_mss;
+mod maintenance_tells_sockets;
 mod malformed_packets;
 mod memory;
 mod no_neighbour_place_free;
