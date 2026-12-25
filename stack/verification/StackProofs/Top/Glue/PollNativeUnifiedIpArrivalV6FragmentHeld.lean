@@ -168,7 +168,4 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     exact ⟨kept, keeps, s'', _, (refuses).trans refused, rel', by rw [clocked]; exact at_append freeAt' at', by
       rw [clocked]; exact onTime rel' (at_append freeAt' at')⟩
 
-#print axioms IpNativeUnifiedAt.refused6
-#print axioms IpNativeUnifiedAt.held_v6_fragment
-
 end StackGlue.Poll

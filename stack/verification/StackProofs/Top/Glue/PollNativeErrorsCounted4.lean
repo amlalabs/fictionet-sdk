@@ -117,9 +117,4 @@ theorem latest_le_append {E B U W D : Type} (r : Machines.Rfc E B U W D) (l es :
     r.latest l ≤ r.latest (l ++ es) := by
   rw [IpLayerTop.latest_append]; exact Nat.le_max_left _ _
 
-#print axioms errorsCounted_after
-#print axioms errorTimes4_none
-#print axioms errorTimes4_request
-#print axioms errorTime4_arrivalEv4
-
 end StackGlue.Poll

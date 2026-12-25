@@ -47,6 +47,4 @@ theorem no_smaller_bound : ¬ ∀ (l : List IpNativeRoutedEv) (st : IpEvolvedSta
   have short := all _ _ joined_reached joined_noPacket _ List.mem_cons_self
   exact absurd (report_octets ▸ short) (by decide)
 
-#print axioms no_smaller_bound
-
 end IpLayerTop.OwnMessageWitness

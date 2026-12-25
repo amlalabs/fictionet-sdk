@@ -75,10 +75,4 @@ theorem other_packet_held_refused {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
   obtain ⟨rfl, rfl⟩ := transport protocol d (Option.some.inj (Library.ok_inj (gives.symm.trans held)))
   exact other k heldK completed
 
-#print axioms full_with_a_free_slot_refused
-#print axioms other_packet_held_refused
-#print axioms lost_fragment_refused
-#print axioms lost_made_fragment_refused
-#print axioms Fragment6.answers
-
 end IpLayerTop

@@ -145,8 +145,6 @@ theorem at_callTime
   · cases none_.symm.trans when
   · exact (Option.some.inj (some_.symm.trans when)).symm.trans (callNow_val now)
 
-#print axioms UnifiedFragmentSuffix.append
-#print axioms UnifiedFragmentSuffix.of_shows
 #print axioms IpNativeUnifiedAt.close_v6_fragment
 
 end StackGlue.Poll

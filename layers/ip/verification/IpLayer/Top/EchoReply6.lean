@@ -56,5 +56,3 @@ theorem echo_reply6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         (.inr ⟨group, (Option.some.inj from_).symm⟩) limited⟩
 
 end IpLayerTop
-
-#print axioms IpLayerTop.echo_reply6

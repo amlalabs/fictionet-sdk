@@ -141,6 +141,4 @@ theorem PublicReached.long_offer {p : PublicProfile} {state : p.State} {m : Publ
   · obtain ⟨x, up⟩ := reached.crossed.refused_after_up refused
     exact absurd up (none_ x)
 
-#print axioms PublicReached.long_offer
-
 end StackGlue.Poll

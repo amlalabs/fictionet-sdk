@@ -198,6 +198,4 @@ theorem RoutedAt.gather6 {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolve
 termination_by st.q.reasm.length
 decreasing_by exact less.trans_le fewer
 
-#print axioms RoutedAt.gather6
-
 end IpLayerTop

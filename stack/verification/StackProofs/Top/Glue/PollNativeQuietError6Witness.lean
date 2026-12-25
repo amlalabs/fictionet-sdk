@@ -58,7 +58,4 @@ theorem quietError6_full_ring (now : Nat) (f : StackBoundary.Frame) :
     QuietError6 host [] [] { idle with owed := [f, f, f, f] } now datagram false :=
   .inr (.inr (.inl (Nat.le_refl 4)))
 
-#print axioms quietError6_refuses_silence
-#print axioms quietError6_full_ring
-
 end StackGlue.Poll

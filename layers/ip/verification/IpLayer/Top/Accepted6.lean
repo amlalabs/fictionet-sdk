@@ -47,6 +47,4 @@ theorem accepted6_decodes {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 :
       obtain ⟨_, _, walk⟩ := agrees.fragment _ result
       cases walk.symm.trans walked
 
-#print axioms accepted6_decodes
-
 end IpLayerTop

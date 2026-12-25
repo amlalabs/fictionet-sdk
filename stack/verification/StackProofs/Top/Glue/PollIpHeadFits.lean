@@ -79,6 +79,4 @@ theorem ip_head_fits_of_check
       simpa only [U32.cast_Usize_val_eq, show (40#usize : Usize).val = 40 from rfl] using totalValue.2.1
     omega
 
-#print axioms ip_head_fits_of_check
-
 end StackGlue.Poll

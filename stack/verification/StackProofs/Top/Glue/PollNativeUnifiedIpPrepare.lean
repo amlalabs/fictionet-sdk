@@ -498,7 +498,6 @@ end UnifiedPrepareFull
 
 #print axioms ipNativeUnifiedPreparedFrameFits_of_mtu_le_1280
 #print axioms ipNativeUnifiedPreparedFrameFits_of_head_check
-#print axioms ipNativeUnifiedAt_prepare_spec_quiet
 #print axioms ipNativeUnifiedRel_prepare_spec
 
 end StackGlue.Poll

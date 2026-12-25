@@ -188,7 +188,6 @@ theorem ipNativeRouted_kept_v6_transport_from_below
   obtain ⟨_, run⟩ := kept.allowed
   exact kept_taken_v6 kept (routed_runs_v6_transport_origin run source made)
 
-#print axioms ipNativeRouted_kept_six_from_below
 #print axioms ipNativeRouted_kept_v6_transport_from_below
 
 end StackGlue.Poll

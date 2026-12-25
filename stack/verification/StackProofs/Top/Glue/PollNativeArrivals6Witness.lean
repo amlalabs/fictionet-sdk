@@ -263,26 +263,4 @@ theorem told6_option_first_refused (now most : Nat) (hop : Prop) (owe : Option S
     ¬ Told6 host idle now hop most (.reject6 now optionFirst true (.optionUnrecognized 42 3) owe) :=
   fun told => told.1 (.inr (.inr (.inr (.inl limits_differ.1))))
 
-#print axioms silent6_over_limit
-#print axioms within_limit6
-#print axioms limits_differ
-#print axioms silent6_option_first
-#print axioms told6_option_first_refused
-#print axioms silent6_foreign
-#print axioms silent6_datagram_refused
-#print axioms told6_empty_fragment_refused
-#print axioms completed_fragment_not_dropped
-#print axioms completed_fragment_not_stopped
-#print axioms reasmDrop6_past_last
-#print axioms reasmDrop6_waiting_refused
-#print axioms told6_full_table
-#print axioms told6_free_slot_refused
-#print axioms told6_unanswered_refused
-#print axioms told6_unanswered_completed_refused
-#print axioms echoDrop6_no_address
-#print axioms group_reply6_other_source_refused
-#print axioms told6_completed_error
-#print axioms told6_completed_no_error_refused
-#print axioms told6_completed_quiet_error
-
 end StackGlue.Poll

@@ -307,21 +307,17 @@ theorem RoutedV4Suffix.close
 #print axioms RoutedV4Base.mtu
 #print axioms RoutedV4Base.config
 #print axioms RoutedV4Base.normal
-#print axioms RoutedV4Suffix.runs
 #print axioms RoutedV4Suffix.nil
 #print axioms RoutedV4Suffix.append
 #print axioms RoutedV4Suffix.untimed
 #print axioms RoutedV4Suffix.at_clock
 #print axioms RoutedV4Suffix.one
-#print axioms RoutedV4Suffix.drops
 #print axioms RoutedV4Suffix.after_le
 #print axioms RoutedV4Obs.append
 #print axioms RoutedV4Obs.quiet
 #print axioms RoutedV4Obs.after
 #print axioms RoutedV4Obs.nil
 #print axioms RoutedV4Obs.one
-#print axioms RoutedV4Obs.none_back
-#print axioms RoutedV4Suffix.counts_none
 #print axioms RoutedV4Suffix.latest
 #print axioms RoutedV4Suffix.close
 

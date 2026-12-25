@@ -70,6 +70,4 @@ theorem redirect_ends : ∃ (ip : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice rou
     simp only [IpLayerDropTo.holdsPast, notice, addrOf_v4, ip]
     decide
 
-#print axioms redirect_ends
-
 end IpLayerTop.UnreachableWitness

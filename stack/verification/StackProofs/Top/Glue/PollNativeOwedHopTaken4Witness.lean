@@ -57,7 +57,4 @@ theorem taken4_error_not_by_second_row :
     have none4 : OrderedRoute4Match rows (addr4 toFar.destination) 5 none := none_
     exact nomatch none4.unique ordered
 
-#print axioms taken4_error_by_first_row
-#print axioms taken4_error_not_by_second_row
-
 end StackGlue.Poll

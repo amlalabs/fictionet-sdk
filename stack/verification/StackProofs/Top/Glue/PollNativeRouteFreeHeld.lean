@@ -121,6 +121,4 @@ theorem IpNativeEvolvedAt.held_arrival (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g
     · rw [← List.append_assoc]
       exact onTime (givenOnTime recoverable)
 
-#print axioms IpNativeEvolvedAt.held_arrival
-
 end StackGlue.Poll

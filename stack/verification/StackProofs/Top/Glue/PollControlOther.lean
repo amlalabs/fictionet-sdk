@@ -57,7 +57,4 @@ theorem AccountedRun.of_plain {c₀ : Config} {st st' : IpEvolvedState} {es : Li
     (plain : ∀ e ∈ es, ∀ ev, wholeEvent e = some ev → plainEvent ev = true) : AccountedRun c₀ st es st' :=
   runs_step_mem run fun e inside _ _ step => ⟨step, fun _ => controlled_plain step (plain e inside)⟩
 
-#print axioms controlled_plain
-#print axioms AccountedRun.of_plain
-
 end StackGlue.Poll

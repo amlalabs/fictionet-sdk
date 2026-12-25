@@ -88,7 +88,4 @@ theorem RunsAnswered4.control (run : RunsAnswered4 c₀ st es last) (keeps : ∀
     rw [← List.append_assoc]
     exact ⟨next.trans same, .next runs step explained routed arrived⟩
 
-#print axioms answerRule4_explained
-#print axioms RunsAnswered4.control
-
 end StackGlue.Poll

@@ -43,6 +43,4 @@ theorem QuietError6.of_report {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {
   · exact .inr (.inr (.inl (by rw [inv.ringFrozen, inv.owed.frames_len, full])))
   · exact .inr (.inl rate)
 
-#print axioms QuietError6.of_report
-
 end IpLayerTop

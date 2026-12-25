@@ -164,10 +164,4 @@ theorem unknownOption6 (within : ipv6OptionLimitAt Ipv6Walk.C 8 (wire p.val) = n
       (action = 1 ∨ action = 3 ∧ multicast6 (destination6 (wire p.val)) = true) :=
   OverPadded6.error over ((ipv6OptionLimitAt_hostOf c e4 e6 g4 g6 8 _).trans within) stops
 
-#print axioms named6_ends
-#print axioms stops6_of_decode
-#print axioms decode6_error
-#print axioms overPadded6_of_decode
-#print axioms unknownOption6
-
 end IpLayerTop

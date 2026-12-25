@@ -43,6 +43,4 @@ theorem _root_.IpLayerTop.Fragment6.events {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Ty
       · exact .inr ⟨ev, _, router, by cases ev <;> first | exact id | exact ends.elim, List.mem_singleton.mp last⟩
     · cases ending
 
-#print axioms IpLayerTop.Fragment6.events
-
 end StackGlue.Poll

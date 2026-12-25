@@ -74,8 +74,4 @@ theorem refused4_refuses_silence : ¬ Explained built [] host (silence .unicast)
     exact h ⟨_, .onLink (by decide +kernel)⟩
   | tooLong h => revert h; decide +kernel
 
-#print axioms refused4_silent_step
-#print axioms refused4_group_holds
-#print axioms refused4_refuses_silence
-
 end StackGlue.Poll

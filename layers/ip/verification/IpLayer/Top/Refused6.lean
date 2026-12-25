@@ -70,8 +70,4 @@ theorem refused6_of_decode {code pointer : Nat} (decode : fictionet_proto_ip.ipv
   refused6_of_stops decode ipsec named
     (stops6_of_decode named (decode6_error (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) decode ipsec named).1 report) addressed kept
 
-#print axioms Refused6.not_dropped
-#print axioms refused6_of_stops
-#print axioms refused6_of_decode
-
 end IpLayerTop

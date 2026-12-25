@@ -100,6 +100,4 @@ theorem v6_held_taking {taken : TakenAddress}
       exact ⟨pos, out, pr, x, same.1 here, recvIcmp6_withTaken6 loopback accepted received, read,
         fun q now st sent6 sent6Frag => answer6_up_withTaken6 (answer q now st sent6 sent6Frag), meaning⟩
 
-#print axioms v6_held_taking
-
 end IpLayerTop

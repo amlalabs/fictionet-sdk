@@ -189,6 +189,4 @@ theorem RoutedAt.holds6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = now
     exact at_.freed frees.inv (fun _ inside => (List.mem_filter.mp inside).1) (frees.count_eq.trans count)
       (frees.data_max_eq.trans data_max) (by rw [frees.holding_count, frees.count_eq, count, at_.inv.holdNone])
 
-#print axioms RoutedAt.holds6
-
 end IpLayerTop

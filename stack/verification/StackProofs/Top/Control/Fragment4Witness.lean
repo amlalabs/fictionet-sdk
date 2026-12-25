@@ -154,13 +154,4 @@ theorem completeReasm4_hides_no_message :
     ¬ RoutedOwn settings (hostWith both) (hostWith { start.q with owed := [stray] }) handedUp :=
   stray_refused (fun no => nomatch no) rfl rfl rfl rfl
 
-#print axioms frag4_holds
-#print axioms frag4_hides_no_message
-#print axioms dropFull4_holds
-#print axioms dropFull4_hides_no_message
-#print axioms dropReasm4_holds
-#print axioms dropReasm4_hides_no_message
-#print axioms completeReasm4_holds
-#print axioms completeReasm4_hides_no_message
-
 end StackGlue.Poll.Fragment4Witness

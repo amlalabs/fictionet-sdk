@@ -49,6 +49,4 @@ theorem ipNativeEmptyRoutesRel_arrive (now : U64) (b : fictionet_interface_packe
   | Parameters p => exact ipNativeEvolvedRel_notice_parameters now p (fun _ => fit) ⟨_, _, _, _, _, _, atSt⟩
   | Address r => exact ipNativeEvolvedRel_notice_address now r fit ⟨_, _, _, _, _, _, atSt⟩
 
-#print axioms ipNativeEmptyRoutesRel_arrive
-
 end StackGlue.Poll

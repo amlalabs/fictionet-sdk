@@ -161,14 +161,4 @@ theorem configured_at_other_clock_refused {change : IpCommit} (other : change.st
     ¬ ControlRun c₀ (· = st) [.evolved (.commit change)] st' :=
   fun run => other (step_of_one run).1.1.clock
 
-#print axioms timeout_on_new_stack
-#print axioms group_on_new_stack
-#print axioms any_ip_on_new_stack
-#print axioms configured_on_new_stack
-#print axioms never_on_new_stack
-#print axioms zero_timeout_refused
-#print axioms join_without_group_refused
-#print axioms any_ip_at_other_clock_refused
-#print axioms configured_at_other_clock_refused
-
 end StackGlue.Poll

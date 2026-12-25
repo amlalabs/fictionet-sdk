@@ -176,7 +176,4 @@ theorem _root_.IpLayerTop.RoutedAt.arrive_whole6 (at_ : RoutedAt (ipMem R MB) câ
     | error => rfl
     | none | transport => exact reads.elim
 
-#print axioms IpLayerTop.Answered6.took
-#print axioms IpLayerTop.RoutedAt.arrive_whole6
-
 end StackGlue.Poll

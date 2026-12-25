@@ -64,8 +64,4 @@ theorem reject6_without_message {wide cfg : HostConfig} {p : List UInt8} {now : 
   obtain ⟨sent, inside, rfl⟩ := List.mem_map.mp member
   exact (limited.past_le_last sent inside).trans (Nat.div_le_div_right reached)
 
-#print axioms ErrorsCounted.new
-#print axioms ErrorsCounted.kept
-#print axioms reject6_without_message
-
 end IpLayerTop

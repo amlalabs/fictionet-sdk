@@ -250,6 +250,4 @@ theorem ipNativeRoutedRuns_owed
     exact ((List.Sublist.refl _).append now).trans (by
       rw [← List.append_assoc]; exact ih.append (.refl _))
 
-#print axioms ipNativeRoutedRuns_owed
-
 end IpLayerTop

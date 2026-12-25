@@ -117,8 +117,4 @@ theorem OnRecord.close (record : OnRecord c₀ e4₀ g4 g6 six₀ ctor c e4 l h 
   exact ipNativeEvolved_close_le (st' := { st with q := q' }) record.runsInit record.sound record.settings
     record.addresses4 record.routes4 record.routes6 grown.runs inv left.stored grown.kept late at_ sync places
 
-#print axioms IpNativeEvolvedAt.routedAt
-#print axioms OnRecord.grow
-#print axioms OnRecord.close
-
 end StackGlue.Poll

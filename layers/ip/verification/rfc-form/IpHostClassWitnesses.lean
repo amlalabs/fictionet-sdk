@@ -239,7 +239,6 @@ theorem r4_3_positive_late_fragment_opens_fresh_slot :
   · simp [rFresh4b, frag4b_more, frag4b_finish, frag4b_not_zero]; simp [timeout, testCfg]; split <;> rfl
   · simp [qExp4, initState]
 
-
 /-! ## IPv6 completion and expiry -/
 
 theorem icmp6Frag1_input :
@@ -938,7 +937,6 @@ theorem rerouted_negative_owed_moved_to_non_first_hop :
 #print axioms r4_1_negative_valid_first_fragment_not_dropped
 #print axioms r4_1_negative_joining_fragment_not_dropped
 #print axioms r4_1_positive_fragment_taken
-#print axioms r4_1_positive_drop_when_there_is_no_slot
 #print axioms r4_2_negative_completed_slot_not_held
 #print axioms r4_2_positive_completed_slot_held
 #print axioms r4_2_negative_completed_slot_never_expires

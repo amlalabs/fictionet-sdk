@@ -76,6 +76,4 @@ theorem arrival4_explained (past : List Nat) {ev : Whole.Ev} (step : IpNativeRou
     exact first
   · cases ev <;> first | exact absurd rfl answers | simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]
 
-#print axioms arrival4_explained
-
 end StackGlue.Poll

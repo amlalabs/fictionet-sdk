@@ -85,9 +85,4 @@ theorem controlled_age {past : List Nat} {st st' : IpEvolvedState} {now : Nat} {
     Accounted c₀ past st (.evolved (.normal (.age now k4 k6))) st' :=
   ⟨trivial, routedOwn_of_none step rfl, trivial⟩
 
-#print axioms controlRun_append
-#print axioms AccountedRun.control
-#print axioms routedOwn_of_none
-#print axioms controlled_age
-
 end StackGlue.Poll

@@ -158,11 +158,4 @@ theorem redirect4_hides_no_message : ¬ IpNativeRoutedStep settings (hostWith st
     (hostWith { start.q with owed := [stray] }) :=
   fun step => nomatch (redirect4_explained [] step).2.2.2 [stray] rfl
 
-#print axioms icmp4_unanswered_holds
-#print axioms icmp4_unanswered_hides_no_message
-#print axioms completeReasmIcmp4_unanswered_holds
-#print axioms completeReasmIcmp4_unanswered_hides_no_message
-#print axioms redirect4_holds
-#print axioms redirect4_hides_no_message
-
 end StackGlue.Poll.Unanswered4Witness

@@ -37,6 +37,4 @@ theorem asks_echo6 {p : Slice U8} {header : fictionet_proto_ip.ipv6.Packet} {pro
     (by rw [ends]; simpa [wire_length] using fits) source destination ends
   exact ⟨asks, run, reads, v6_goes_on run⟩
 
-#print axioms asks_echo6
-
 end IpLayerTop

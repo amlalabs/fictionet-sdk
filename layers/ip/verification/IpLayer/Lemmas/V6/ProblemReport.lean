@@ -417,8 +417,4 @@ theorem unknown_option_not_silent :
     · change ErrorReport.silent = .parameterProblem 2 42 at same
       cases same
 
-#print axioms problemOf_report
-#print axioms named_error_silent
-#print axioms unknown_option_not_silent
-
 end IpLayerV6

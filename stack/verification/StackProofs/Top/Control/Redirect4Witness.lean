@@ -137,7 +137,4 @@ theorem redirect4_followed_with_message (f : StackBoundary.Frame) :
     ¬ IpNativeRoutedStep built host event { after with q := { after.q with owed := [f] } } :=
   fun wrong => nomatch (redirect4_explained [] wrong).2.2.2 [f] rfl
 
-#print axioms redirect4_followed
-#print axioms redirect4_followed_with_message
-
 end StackGlue.Poll.Redirect4Witness

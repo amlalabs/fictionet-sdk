@@ -78,7 +78,4 @@ theorem ipv6DestinedForNode_taking {c : Config} {e4 : List Cidr4} {e6 : List Cid
     rw [← own6_withTaken6 taken]
     exact own6_unspecified fun e member => (addrs6_withTaken6 ok_.addrs6_ok unicast e member).2.2.1) p long accepted
 
-#print axioms icmp6SourceAddress_taking
-#print axioms ipv6DestinedForNode_taking
-
 end IpLayerV6

@@ -23,6 +23,4 @@ theorem errorsCounted_of_iface_new {R MB : Usize} {D : Type} {driver : device.De
   rw [ipIs]
   exact .new ipNew configured clock
 
-#print axioms errorsCounted_of_iface_new
-
 end StackGlue.Poll

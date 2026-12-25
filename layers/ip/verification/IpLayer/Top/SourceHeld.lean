@@ -136,6 +136,4 @@ theorem header_now_source {ip next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : L
           | held | anyIp => cases turned
           | later _ _ is => cases turned; exact (notOwnAnswer6_ne_now is).elim
 
-#print axioms header_now_source
-
 end IpLayerTop

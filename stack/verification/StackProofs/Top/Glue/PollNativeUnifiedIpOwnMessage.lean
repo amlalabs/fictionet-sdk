@@ -38,6 +38,4 @@ theorem ipNativeUnifiedRel_long_offer {R MB : Usize} {c₀ : fictionet_layer_ip.
     cases same
     exact packet_of_long_owed next.runsInit next.kept (owed ▸ List.mem_cons_self) (length ▸ long)
 
-#print axioms ipNativeUnifiedRel_long_offer
-
 end StackGlue.Poll

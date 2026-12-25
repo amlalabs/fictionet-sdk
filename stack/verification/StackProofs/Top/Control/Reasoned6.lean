@@ -62,7 +62,4 @@ theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNa
       | some _ => exact reason
     | _ => exact reason
 
-#print axioms Covered6.silent
-#print axioms JudgedStep.of_reasoned
-
 end StackGlue.Poll

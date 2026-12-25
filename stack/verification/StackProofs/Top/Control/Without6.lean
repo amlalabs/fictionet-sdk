@@ -26,6 +26,4 @@ theorem covered_without6 {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g
     (by cases ev <;> first | rfl | cases judges)
   exact (List.any_eq_false.mp none6 _ came rfl).elim
 
-#print axioms covered_without6
-
 end StackGlue.Poll

@@ -38,6 +38,4 @@ theorem redirect4_explained (past : List Nat) {key : Option Key} {sg : Option U3
       ∀ more, st'.q.owed = st.q.owed ++ more → more = [] :=
   ⟨trivial, fun some_ => absurd rfl some_, trivial, fun _ added => ipNativeRoutedStep_owes_nothing step rfl added⟩
 
-#print axioms redirect4_explained
-
 end StackGlue.Poll

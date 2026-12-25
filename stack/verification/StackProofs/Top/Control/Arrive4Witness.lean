@@ -66,7 +66,4 @@ theorem arrive4_refuses_a_stranger : ∃ c₀ st e st', IpNativeRoutedStep c₀ 
     | nil made => subst made; exact routed
     | next => exact absurd empty.symm (List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil _ _))
 
-#print axioms arrive4_on_new_interface
-#print axioms arrive4_refuses_a_stranger
-
 end StackGlue.Poll

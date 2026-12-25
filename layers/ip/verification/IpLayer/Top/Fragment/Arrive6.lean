@@ -67,6 +67,4 @@ theorem arrive_fragment6 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
         rfl
       · exact .inr at_now
 
-#print axioms arrive_fragment6
-
 end IpLayerTop

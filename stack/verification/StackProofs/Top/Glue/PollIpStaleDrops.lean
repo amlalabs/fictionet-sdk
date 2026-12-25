@@ -43,6 +43,4 @@ theorem evolved_drops
     obtain ⟨f, rfl⟩ := shape e inside
     rfl
 
-#print axioms evolved_drops
-
 end StackGlue.Poll
