@@ -312,7 +312,7 @@ theorem sync_sockets_slow_related
     (self : iface.InterfaceOf R MB)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     {addrs' : Addresses}
-    {u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses} {payload4 payload6 : Usize}
+    {u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses}
     {ss' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
     {acquiring : Bool} {gen' : U64}
     {control : Control}

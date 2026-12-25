@@ -171,7 +171,7 @@ theorem bootstrapUdp_send_slice {udp : sockets.UdpMemory UM UE U P Rows Addr} (s
     obtain ⟨place, waited, met', pay', queued⟩ := out.joined rfl
     obtain ⟨iff_, notRevoked, unspecified_⟩ :=
       udpSplitEnds_unspecified (udp := udp) (table := before) (table.checks slot row read) ends
-    obtain ⟨srcPort, dstPort, _, same_, _⟩ := udpSplitEnds_source (udp := udp) (table := before) ends
+    obtain ⟨srcPort, dstPort, _, same_, _⟩ := udpSplitEnds_source (udp := udp) ends
     have family_ : same_family loc to_.remote.address = ok true := by
       revert same_
       cases loc <;> cases to_.remote.address <;> intro same_ <;> first | rfl | exact same_.elim
@@ -220,7 +220,7 @@ theorem bootstrapUdp_send_written {udp : sockets.UdpMemory UM UE U P Rows Addr}
     obtain ⟨waited, met', pay', view', _, kept, bytes_⟩ := appended.view view
     obtain ⟨iff_, notRevoked, unspecified_⟩ :=
       udpSplitEnds_unspecified (udp := udp) (table := before) (table.checks slot row read) ends
-    obtain ⟨srcPort, dstPort, _, same_, _⟩ := udpSplitEnds_source (udp := udp) (table := before) ends
+    obtain ⟨srcPort, dstPort, _, same_, _⟩ := udpSplitEnds_source (udp := udp) ends
     have family_ : same_family loc entry.pending.to.remote.address = ok true := by
       revert same_
       cases loc <;> cases entry.pending.to.remote.address <;> intro same_ <;> first | rfl | exact same_.elim

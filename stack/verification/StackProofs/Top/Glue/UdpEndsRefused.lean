@@ -68,10 +68,10 @@ theorem ends_of_refused {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usi
     · rename_i none_
       cases Library.ok_inj run
       first
-      | exact .remote (.inl (by simp [remoteGiven, remote, none_]))
+      | exact .remote (.inl (by rw [remote]; exact fun given => given none_))
       | (simp only [Bool.or_eq_true, decide_eq_true_eq] at none_
-         exact none_.elim (fun zero => .remote (.inl (by simp [remoteGiven, remote, zero])))
-          fun off => .disabled (by simp [familyEnabled, remote, off]))
+         exact none_.elim (fun zero => .remote (.inl (by rw [remote]; exact fun given => given zero)))
+          fun off => .disabled (by rw [remote]; exact fun on => on off))
     rename_i given
     split at run
     · rename_i over
