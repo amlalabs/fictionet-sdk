@@ -5,7 +5,7 @@ import TcpLayer.Top.Calls.AnswerLog
 `Answers a p iss window`: the one segment on the record is a `<SYN,ACK>` without options that acknowledges the SYN `iss` and
 offers `window` octets. Then that is the window the log has (`Answers.reads`), and all of it is open. -/
 
-open TcpProtoSpec TcpLayerTopInv
+open TcpProtoSpec TcpProtoSpec.ZeroWindow TcpLayerTopInv
 
 set_option autoImplicit false
 
@@ -73,7 +73,7 @@ theorem Answers.reads (answers : Answers a p iss window) : (sndState a p).iss = 
   have syn : x.seg.isSyn = true := by rw [Segment.isSyn, flags]; rfl
   have ack : x.seg.header.flags.ack = true := by rw [flags]; rfl
   have ahead : lt32 iss (iss + 1) = true := by
-    simp [SendStream.lt32_toNat]
+    rw [SendStream.lt32_toNat, UInt32.add_comm, UInt32.add_sub_cancel]; rfl
   have reach : le32 iss (iss + 1) = true := by simp [le32, ahead]
   have first : peers a (before ++ [.received x]) =
       (some iss, iss + 1, some window, window, true, some (iss + 1 + UInt32.ofNat window)) := by
@@ -88,7 +88,8 @@ theorem Answers.reads (answers : Answers a p iss window) : (sndState a p).iss = 
   have last := (peers_still (congrArg Prod.fst first) quiet).trans first
   simp only [peers, Prod.mk.injEq, Option.map_eq_some_iff] at last
   obtain ⟨iss_, una_, ⟨w, is, wide⟩, most_, acked_, edge_⟩ := last
-  exact ⟨iss_, una_, by rw [established, opened, acked_]; rfl, by simp [peerAckWindow, is, una_, wide], most_, edge_⟩
+  exact ⟨iss_, una_, by rw [established, opened, acked_]; rfl, by
+    rw [peerAckWindow, is, una_, Option.map_some, wide], most_, edge_⟩
 
 #print axioms Answers.reads
 

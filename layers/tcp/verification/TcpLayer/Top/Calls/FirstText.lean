@@ -7,7 +7,7 @@ import TcpProtoSpec.SendStream
 is the start of what the application gave SEND (RFC 9293 3.4: "the first data octet immediately following the header is the
 lowest numbered"). -/
 
-open TcpProtoSpec TcpProtoSpec.SendStream TcpLayerTopInv
+open TcpProtoSpec TcpProtoSpec.SendStream TcpProtoSpec.HostCalls TcpLayerTopInv
 
 set_option autoImplicit false
 
