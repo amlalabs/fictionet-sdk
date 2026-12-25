@@ -21,7 +21,7 @@ theorem OpenResolutionRelWithSettle.of_in_place
     {s s' : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {h : List LayerEvSettle} (now : U64) {q : HostQ}
     {x : fictionet_interface_streams.tcp.TcpHostAnswer × List U8}
     (related : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h)
-    (rows : RowsKept mem s s')
+    {taken : Usize → Nat} (rows : RowsTaken mem taken s s')
     (step : ∀ {l hBase settled}, Lasting settled → TcpTopInvPlus mem laws config key cookieKey deviceMtu s l hBase →
       NamesOk mem settled s l →
       let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -35,7 +35,7 @@ theorem OpenResolutionRelWithSettle.of_in_place
   intro r
   obtain ⟨kept, hBase, base⟩ := related
   obtain ⟨es, after, timed, onTime, names⟩ := step (lasting_settledBefore log) base.1 base.2.1
-  have both := base.of_rowsKept ⟨after, names⟩ rfl rows
+  have both := base.of_ordinary ⟨after, names⟩ rfl (·.of_waiterKept (.of_taken rows)) (·.of_taken · rows)
   have clock : (openResolutionForm config deviceMtu key cookieKey (SettledBefore log)).clock (project log) now =
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (project log) now :=
     (resolution_clock _ _).trans (strict_clock _ _)

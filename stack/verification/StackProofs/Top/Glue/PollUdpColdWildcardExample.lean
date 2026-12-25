@@ -112,7 +112,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
           (sendOut : Slice U8), req.options.val = [] →
         Udp.call borrowUdpMemEx s₄.udp.udp now (.Send req) sendOut =
           ok (some (.Sent (.Refused .DoesNotFit)), s₄.udp.udp, sendOut)) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 → data.length ≤ (udpLimits st).1.val →
         borrowedUdpSend s₄ st hA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), s₅)) ∧
       occ.slot = 0#usize ∧ occ.family = .v4 ∧ occ.srcPort = portA ∧ occ.dstPort = portB ∧
       occ.remote = .V4 borrowedBareIpLoopbackOctets ∧ occ.payload = data.val ∧
@@ -207,11 +207,11 @@ theorem borrowed_cold_wildcard_admission_continuation_example
     obtain ⟨hOk, hS4⟩ := Prod.mk.inj (Library.ok_inj hRet)
     have hU : s₄.udp = uOut := by rw [← hS4]
     exact hCall.trans (congrArg ok (Prod.ext hOk hU.symm))
-  have hSendSock : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
+  have hSendSock : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 → data.length ≤ (udpLimits st).1.val →
       sockets.udp_calls.UdpSockets.send_slice borrowUdpSockMemEx s₄.udp st hA data
         ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), s₅.udp) := by
-    intro RS MS st hSrc
-    have hSend := hSend RS MS st hSrc
+    intro RS MS st hSrc short
+    have hSend := hSend RS MS st hSrc short
     unfold borrowedUdpSend at hSend
     obtain ⟨⟨_, _⟩, h1, h2⟩ := Library.bind_ok_inv hSend
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj h1)
@@ -307,7 +307,8 @@ theorem borrowed_cold_wildcard_admission_continuation_example
     rfl
   obtain ⟨occ, pos, hOccSlot, hOccSrc, hOccDst, hOccRem, hOccPay, hWc5Raw, _⟩ :=
     coldWildcardAdmission_of_send_slice storage hEntriesLaw hRet4 hRowOfA4 (by decide) hRow40 rfl ⟨rfl, rfl⟩
-      ⟨fun _ _ => rfl, fun _ _ => rfl⟩ (hSendSock _ _ iface1.stack (by rw [cfg.sourcesEq]; decide))
+      ⟨fun _ _ => rfl, fun _ _ => rfl⟩ (hSendSock _ _ iface1.stack (by rw [cfg.sourcesEq]; decide)
+        (loopback_send_fits cfg.sizesEq fits))
   have hOccFam : occ.family = .v4 := by
     cases hF : occ.family with
     | v4 => rfl
@@ -358,7 +359,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
         Nat.min_eq_left (by omega : mPre.len.val ≤ pay.val.length - mPre.offset.val)] at hO
       omega
   obtain ⟨qTx', metSync, sSync, hSyncRun, _, _, _, _, _, hSyncMtuEq,
-    _, _, _, _, _, hSyncUdp, hViewSync, hMSyncLoc, _, _, hMSyncEnt, _⟩ :=
+    _, _, _, hSyncUdp, hViewSync, hMSyncLoc, _, _, hMSyncEnt, _⟩ :=
     borrow_cold_sync_sockets_slow (s₅ := clockedSockets s₅ iface1.stack.last_now) cfg
       (by rw [clockedSockets_udp, hUdp5]) (by rw [clockedSockets_config_gen, hGen0])
       (by rw [clockedSockets_udp, hUdp5]; exact start.udpDeferredAt)
@@ -443,9 +444,9 @@ theorem borrowed_cold_wildcard_admission_continuation_example
       sSync.udp.udp.size4_max sSync.udp.udp.size6_max = ok true := by
     rw [hOccRem, hSyncZ4, hSyncZ6]
     change fictionet_layer_udp.fits payloadLen LENGTH4_MAX 1480#usize = ok true
-    obtain ⟨b, run, hSpec⟩ := UdpLayerSend.fits_spec payloadLen LENGTH4_MAX 1480#usize (by rw [UdpLayerSend.length4_val]; decide)
+    obtain ⟨b, run, hSpec⟩ := UdpLayerSend.fits_spec payloadLen LENGTH4_MAX 1480#usize (by rw [UdpLayerTop.length4_max_val]; decide)
     have yes : b = true := hSpec.2 (by
-      rw [hDataLen, UdpLayerSend.length4_val]
+      rw [hDataLen, UdpLayerTop.length4_max_val]
       change data.length + 8 ≤ 65515 ∧ data.length + 8 ≤ 1480
       omega)
     rwa [yes] at run
@@ -486,7 +487,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
   rw [hOccFam, hSyncS4, hOccRem, hOccSrc, hOccDst, hOccPay] at hWEnc
   simp only [coldWildcardEmittedAddrs, hToBe] at hWEnc
   obtain ⟨iface2, sameSync, s₆, pkt, udpOut, d, sameRun,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, publicMtu, publicPoll, nativeEmit⟩ :=
+    _, _, _, _, _, _, _, _, _, _, _, publicMtu, publicPoll, nativeEmit⟩ :=
     borrowed_udp_cold_poll1_egress cfg start hTcp5 hGen0 hUdpCount hUdp5
       hView5 hLoc5 hRem5 hPort5 hEnt5 hOct5 fits
   have hSame : sameSync = sSync := Library.ok_inj (sameRun.symm.trans hSyncRun)

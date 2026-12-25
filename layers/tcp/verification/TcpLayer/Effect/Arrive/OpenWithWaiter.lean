@@ -5,6 +5,7 @@ import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 import TcpLayer.Effect.Arrive.UpdateWindow
 import TcpLayer.Effect.Arrive.CrossingSynAck
 import TcpLayer.Effect.Arrive.FastPathStep
+import TcpLayer.Effect.Ring.StartKept
 
 /-! Both open-row receive paths preserve the row's resolution waiter. -/
 
@@ -42,13 +43,14 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
   let decl ← getLocalDeclFromUserName h.getId
   let some (_, lhs, _) := decl.type.eq? | throwError "expected a successful receive equation"
   let .const head _ := lhs.consumeMData.getAppFn | throwError "expected a receive operation"
+  let text ← `(tactic| (apply Keeps.of_text $(mkIdent `live) (front := ?_); assumption; rfl; rfl; rfl; rfl
+                        receive_moved; exact (write_start (by assumption)).le))
   discard <| do
     if head == ``Aeneas.Std.Result.ok then
       evalTactic (← `(tactic| (
         have same := (Library.ok_pair_inj $arg).2
         rw [← same]
-        first | assumption |
-          (apply Keeps.of_text $(mkIdent `live); assumption; rfl; rfl; rfl; rfl; receive_moved) | keeps_row)))
+        first | assumption | ($text:tactic) | keeps_row)))
     else if head == ``Bind.bind || head == ``Aeneas.Std.bind then
       let operation := lhs.getArg! (lhs.getAppNumArgs - 2)
       let frameName := match operation.consumeMData.getAppFn with
@@ -63,8 +65,7 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
         evalTactic (← `(tactic| (
           obtain ⟨next, operated, $h:ident⟩ := Library.bind_ok_inv $arg
           have kept := $(mkIdent frame) operated
-          have waiterKept : Keeps next $sourceTerm := kept.trans (by first | assumption |
-            (apply Keeps.of_text $(mkIdent `live); assumption; rfl; rfl; rfl; rfl; receive_moved) | keeps_row))))
+          have waiterKept : Keeps next $sourceTerm := kept.trans (by first | assumption | ($text:tactic) | keeps_row))))
       else if operation.isAppOf ``ite &&
           ((← inferType operation).find? (·.isConstOf ``fictionet_layer_tcp.conn.Receiving)).isSome then
         evalTactic (← `(tactic| stamps_step $h:ident at $(← rowRead operation)))
@@ -81,8 +82,7 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
     else if head == ``fictionet_layer_tcp.arrive.Conn.arrive_open_general then
       evalTactic (← `(tactic| (
         have kept := arrive_open_general_waiter $arg
-        exact kept.trans (by first | assumption |
-            (apply Keeps.of_text $(mkIdent `live); assumption; rfl; rfl; rfl; rfl; receive_moved) | keeps_row))))
+        exact kept.trans (by first | assumption | ($text:tactic) | keeps_row))))
     else if ← isMatcher head then
       evalTactic (← `(tactic| split at $h:ident))
     else

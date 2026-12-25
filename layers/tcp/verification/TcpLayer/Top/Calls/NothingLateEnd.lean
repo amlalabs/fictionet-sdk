@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Late.Clock
 import TcpLayer.Lemmas.Late.Quiet
+import TcpLayer.Top.Calls.OpenNow
 
 /-! # No connection stays open past its end
 

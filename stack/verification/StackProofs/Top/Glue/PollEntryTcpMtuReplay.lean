@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollEntryTcpMtuSpec
+import TcpLayer.Top.DeviceMtu.AfterWrite
+import StackProofs.Top.Glue.PollEntrySocketSyncSpec
 import StackProofs.Top.Glue.PollEntrySocketSyncReplay
 import TcpLayer.Effect.Tcp.LayerUnblocked
 import TcpLayer.Effect.Tcp.ClearDeferred
@@ -22,6 +23,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp fictionet_stack
 open Machines Machines.Calls Machines.Storage
 open StackDriven.Prepare (transportsTakes)
 open TcpLayerTopInv TcpLayerTopJoin
+open TcpDeviceMtu
 
 set_option autoImplicit false
 

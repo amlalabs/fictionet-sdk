@@ -170,7 +170,7 @@ theorem udpSyncSlow_aged (storage : UdpStorageLaws (memOf udp))
     {cfg : iface.InterfaceOf R MB} {before after : Socks}
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp cfg before = ok after) :
     UdpTableAged udp before.udp after.udp := by
-  obtain ⟨addresses, checked, max4, max6, _, _, sync⟩ := sync_sockets_slow_iff.1 run
+  obtain ⟨addresses, checked, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   have run := sync.unblocked
   unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input at run
   rw [Std.bind_ok] at run
@@ -178,7 +178,7 @@ theorem udpSyncSlow_aged (storage : UdpStorageLaws (memOf udp))
   obtain ⟨open_, unblocked, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
   have told : UdpTableAged udp before.udp
-      { before.udp with udp := checked, payload4_max := max4, payload6_max := max6 } :=
+      { before.udp with udp := checked } :=
     .of_rows rfl rfl rfl
       ((UdpAged.of_rows (u := before.udp.udp) (next := syncedUdp cfg before.udp.udp addresses) (.refl _)).trans
         (udpCheckSources_aged storage sync.checks))

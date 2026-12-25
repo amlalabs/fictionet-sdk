@@ -56,6 +56,16 @@ has completed successfully" (RFC 4862 5.4). -/
 def Tentative (a : addresses.Address) : Prop :=
   isV6 a = true ∧ HoldsNow addressing a ∧ NotHeld s r (RfcFormIpReading.ipAddrOf a)
 
+/-- The source for a packet to `remote`: an address of the interface in the family of `remote`, for
+IPv4 one on its network when there is one, and none only when the interface has none, or for
+IPv6 when the host does not have those it was given: "A tentative address is not considered "assigned to an
+interface"" (RFC 4862 5.4). -/
+def SourceFor (remote : addresses.Address) : Option addresses.Address → Prop
+  | none => ∀ c ∈ heldBy addressing (isV6 remote), isV6 remote = true ∧ NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)
+  | some a => isV6 a = isV6 remote ∧ HoldsNow addressing a ∧
+      (isV6 remote = false → OnNetwork addressing remote →
+        ∃ c ∈ heldBy addressing false, c.1 = valueOf a ∧ Shares false c (valueOf remote))
+
 /-! ## Sockets -/
 
 /-- Every place for a TCP socket is taken: by a socket the program has, by the connection of one

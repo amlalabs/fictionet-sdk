@@ -10,6 +10,7 @@ import LinkLayer.Top.Deps.Now
 import LinkLayer.Effect.Discovery.GiveUpPlace
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.Apply6
+import LinkLayer.Effect.Discovery.Resolve6Now
 import LinkLayer.Effect.Nd.SetDest
 
 /-! # Neighbor Discovery's timers and cache changes keep the ARP table and a ready link
@@ -170,15 +171,9 @@ theorem timers_step_kept {s s' : ArrayLink} {now : U64}
 
 theorem resolve6_now_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6_now Mem s now address = ok s') : StepKept s s' := by
-  have looked {a b : ArrayLink} (look : Lookup6 a now address b) : StepKept a b := by
-    cases look with
-    | active | full => exact .refl a
-    | starts run => exact apply6_step_kept run
-  cases resolve6_now_steps h with
-  | stays => exact .refl s
-  | unheld _ _ _ look => exact looked look
-  | stale _ _ _ _ _ note _ kept look =>
-    exact ((note_ns_evicted_step_kept note).trans (.of_cache kept)).trans (looked look)
+  cases (LinkEffect.resolve6_now_effect Mem s now address s').mp h with
+  | stays _ => exact .kept rfl
+  | asks _ _ _ _ _ _ _ run => exact apply6_step_kept run
 
 theorem resolve6_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6 Mem s now address = ok s') : StepKept s s' := by

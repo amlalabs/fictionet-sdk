@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollInitialSockets
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollStackConfigGen
-import StackProofs.Top.Glue.PollEntryTcpEventMtuSpec
+import TcpLayer.Top.DeviceMtu.Rel
 import StackProofs.Top.Glue.PollConfiguredUdpBundle
 import StackProofs.Top.Glue.PollEntryUdpConfiguredAdmission
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
@@ -21,8 +21,7 @@ and `net/src/iface/arenas.rs::set_on`):
 3. `Udp.new` runs with cold `HostConfig` (`source4 = 0`, `source6 = 0`,
    `size4_max = 0`, `size6_max = 0`) and `UdpAddresses.NONE`, passing the UDP
    state directly to `SocketSet.new`.
-4. `SocketSet.new` keeps original transport state and metadata (`config_gen = 0`,
-   `payload4_max = Usize.MAX`, `payload6_max = Usize.MAX`, `tcp.count = 0`,
+4. `SocketSet.new` keeps original transport state and metadata (`config_gen = 0`, `tcp.count = 0`,
    `udp.count = 0`), establishes both `OpenResolutionRelWithSettle` /
    `TcpEventMtuOpenRel` at `0#u32` and `UdpConfiguredStableRel` (empty sending
    queue), and guarantees `needs_config_sync = ok true` before the first poll. -/
@@ -31,6 +30,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 open UdpLayerTop UdpLayerSim
+open TcpDeviceMtu
 
 set_option autoImplicit false
 
@@ -237,8 +237,6 @@ theorem initial_sockets_of_builder_cold
     ss.udp.udp.source6 = 0#u128 ∧
     ss.udp.udp.size4_max = 0#usize ∧
     ss.udp.udp.size6_max = 0#usize ∧
-    ss.udp.payload4_max = core.num.Usize.MAX ∧
-    ss.udp.payload6_max = core.num.Usize.MAX ∧
     ss.config_gen = 0#u64 ∧
     ss.config_gen ≠ s.stack.config_gen ∧
     facade.needs_config_sync ss.config_gen s.stack.config_gen = ok true ∧
@@ -269,8 +267,7 @@ theorem initial_sockets_of_builder_cold
     by rw [hFields.udpLayerEq]; exact hUdpCold.1,
     by rw [hFields.udpLayerEq]; exact hUdpCold.2.1,
     by rw [hFields.udpLayerEq]; exact hUdpCold.2.2.1,
-    by rw [hFields.udpLayerEq]; exact hUdpCold.2.2.2.1,
-    hFields.udpPayload4Max, hFields.udpPayload6Max, hFields.configGen,
+    by rw [hFields.udpLayerEq]; exact hUdpCold.2.2.2.1, hFields.configGen,
     hSync.1, hSync.2.2, fIface.devEq, hMin, hMax⟩
 
 /-- Establish both cold TCP relations (`OpenResolutionRelWithSettle` and
@@ -370,8 +367,8 @@ theorem builder_cold_start_borrowed (boot : fictionet_layer_udp.Bootstrap)
     (borrowUdpEntriesLawful boot) hCold
   obtain ⟨hOpen, hEvt, c, facts, n, _, hLf, _, _, hUdpRel⟩ :=
     builder_cold_tcp_udp_relations_of_new borrowTcpStorageLaws (borrowUdpStorageLaws boot) hCold
-  exact ⟨hCold, hInit.2.2.2.2.2.2.1, hInit.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    hInit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hOpen, hEvt, c, facts, n, hLf, hUdpRel⟩
+  exact ⟨hCold, hInit.2.2.2.2.2.2.1, hInit.2.2.2.2.2.2.2.2.2.2.2.1,
+    hInit.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hOpen, hEvt, c, facts, n, hLf, hUdpRel⟩
 
 /-- Owned `Vec<T>` cold builder specialization (any `boot` and optional
 `cookieKey`) with zero storage-law premises. -/
@@ -421,8 +418,8 @@ theorem builder_cold_start_owned (boot : fictionet_layer_udp.Bootstrap)
     (vecUdpEntriesLawful boot) hCold
   obtain ⟨hOpen, hEvt, c, facts, n, _, hLf, _, _, hUdpRel⟩ :=
     builder_cold_tcp_udp_relations_of_new vecTcpStorageLaws (vecUdpStorageLaws boot) hCold
-  exact ⟨hCold, hInit.2.2.2.2.2.2.1, hInit.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    hInit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hOpen, hEvt, c, facts, n, hLf, hUdpRel⟩
+  exact ⟨hCold, hInit.2.2.2.2.2.2.1, hInit.2.2.2.2.2.2.2.2.2.2.2.1,
+    hInit.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hOpen, hEvt, c, facts, n, hLf, hUdpRel⟩
 
 /-- Connect `StandardOwnedSocketStartBeforeSync` directly into the generic
 `BuilderColdStart` witness and both cold transport relations. -/
@@ -445,7 +442,7 @@ theorem standard_owned_before_sync_to_builder_cold
     ∃ (c : Cfg) (facts : Udp.Host.Facts) (n : Usize),
       LayerFactsOf c facts ∧
       UdpConfiguredStableRel (vecUdpMemory .Off) c facts n ss.udp.udp [] [] := by
-  obtain ⟨_, tcp, udp, startTcp, startUdp, sockNew, hTcpEq, hUdpEq, hMtu0, _, _, _, _, _, _, _, hIdle⟩ := owned
+  obtain ⟨_, tcp, udp, startTcp, startUdp, sockNew, hTcpEq, hUdpEq, hMtu0, _, _, _, _, _, hIdle⟩ := owned
   have hMarked := iface_new_config_gen_marked ifaceNew
   have hSync := cold_config_gen_needs_sync (ssGen := ss.config_gen) (by rw [hIdle.generation]; decide) hMarked
   have hTcp0 := tcp_new_device_mtu_zero (tcp := vecTcpSocketsMemory) startTcp

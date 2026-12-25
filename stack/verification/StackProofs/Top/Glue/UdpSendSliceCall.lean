@@ -53,7 +53,7 @@ inductive UdpSendSliceCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before
       {loc : addresses.Address} {check : SourceCheck} {rowBack : Option (Socket U P) → Rows}
       (selected : UdpSplitEntryAt udp before handle slot entry)
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
-      (found : udpSendEnds udp before st entry.df_mode row to_ (Slice.len data) =
+      (found : udpSendEnds udp st entry.df_mode row to_ (Slice.len data) =
         ok (.Ok (loc, to_.remote.address, check)))
       (goes : udpSourceRefused st row.bootstrap (loc, to_.remote.address, check) = ok false)
       (push : udpSlicePush udp row entry to_ loc to_.remote.address check data = ok (false, row.tx))
@@ -67,7 +67,7 @@ inductive UdpSendSliceCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before
   | queued {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P} {tx : Queue U P}
       {loc : addresses.Address} {check : SourceCheck}
       (selected : UdpSplitEntryAt udp before handle slot entry)
-      (found : udpSendEnds udp before st entry.df_mode row to_ (Slice.len data) =
+      (found : udpSendEnds udp st entry.df_mode row to_ (Slice.len data) =
         ok (.Ok (loc, to_.remote.address, check)))
       (goes : udpSourceRefused st row.bootstrap (loc, to_.remote.address, check) = ok false)
       (push : udpSlicePush udp row entry to_ loc to_.remote.address check data = ok (true, tx))

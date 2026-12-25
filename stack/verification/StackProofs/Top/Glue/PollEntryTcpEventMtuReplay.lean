@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollEntryTcpMtuReplay
-import StackProofs.Top.Glue.PollEntryTcpEventMtuOpenActive
-import StackProofs.Top.Glue.PollEntryTcpEventMtuOpenPassive
-import StackProofs.Top.Glue.PollEntryTcpEventMtuAccept
+import TcpLayer.Top.DeviceMtu.OpenActive
+import TcpLayer.Top.DeviceMtu.OpenPassive
+import TcpLayer.Top.DeviceMtu.Accept
 
 /-! Concrete `1500 -> 576` coexistence witnesses, fixed-MTU impossibility,
 `LayerSyncStep`, `ChainInv`, and `sync_sockets_slow` replay for dynamic TCP
@@ -32,6 +32,7 @@ open Machines Machines.Calls Machines.Storage
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin
 open TcpLayerTopHandshakeArriveListenSyn
+open TcpDeviceMtu
 
 set_option autoImplicit false
 

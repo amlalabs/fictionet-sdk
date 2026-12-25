@@ -1,7 +1,8 @@
+import IpLayer.Top.PutOff
 import IpLayer.Top.SettersKept
 import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Effect.SetReassemblyTimeout
-import StackProofs.Top.Glue.PollIpNoWait
+import StackProofs.Top.Glue.PollNativeLowerIpFrame
 import StackProofs.Top.Glue.PollNetTraceLimitAfterHardware
 import StackProofs.Top.Glue.PollNetTraceLimitAfterLearn
 import StackProofs.Top.Glue.PollNetTraceLimitAfterWake
@@ -25,7 +26,7 @@ namespace StackAccept
 def heldByIp {R MB : Usize} (ip : StackDriven.IpState R MB) := (ip.host.limit4, held4 ip.host, ip.reasm)
 
 /-- `ip'` has what `heldByIp` names from `ip`, and waits for nothing if `ip` did not. -/
-def LeavesIp {R MB : Usize} (ip ip' : StackDriven.IpState R MB) : Prop := heldByIp ip' = heldByIp ip ∧ IpKept IpNoWait ip ip'
+def LeavesIp {R MB : Usize} (ip ip' : StackDriven.IpState R MB) : Prop := heldByIp ip' = heldByIp ip ∧ IpKept NoWait ip ip'
 
 variable {p : PublicProfile}
 
@@ -38,7 +39,7 @@ private theorem group_leaves {before : p.State} {m : PublicModel p} (reached : P
   have kept := ipNativeUnified_group_kept (before := before.ifaceState.stack) reached.lower.lower.ip ran
   unfold MulticastKept at kept
   rw [kept]
-  exact ⟨rfl, fun waits => ⟨waits.retry, waits.deferred⟩⟩
+  exact ⟨rfl, id⟩
 
 private theorem any_ip_leaves {before after : Stack p.R p.MB} {any_ip : Bool} (ran : Stack.set_any_ip before any_ip = ok after) :
     LeavesIp before.ip after.ip := by
@@ -47,7 +48,7 @@ private theorem any_ip_leaves {before after : Stack p.R p.MB} {any_ip : Bool} (r
   have ⟨host, reasm, retry, deferred⟩ := set_any_ip_kept set
   rw [(copied_preserves_layers ran).2.1] at limit ⊢
   exact ⟨congrArg₂ Prod.mk limit (congrArg₂ Prod.mk host reasm),
-    fun waits => ⟨retry.trans waits.retry, deferred.trans waits.deferred⟩⟩
+    fun waits => ⟨retry.trans waits.1, deferred.trans waits.2⟩⟩
 
 /-- **Every public call but the polls and `set_ip_addrs` leaves this state of IP.** -/
 theorem PublicCall.leaves_ip {before after : p.State} {m : PublicModel p} (call : PublicCall p before after)
@@ -70,7 +71,7 @@ theorem PublicCall.leaves_ip {before after : p.State} {m : PublicModel p} (call 
     exact ⟨rfl, id⟩
   case setReassemblyTimeout ran =>
     rcases StackEffect.set_reassembly_timeout_cases ran with ⟨-, -, rfl⟩ | ⟨-, -, same⟩
-    · exact ⟨rfl, fun waits => ⟨waits.retry, waits.deferred⟩⟩
+    · exact ⟨rfl, id⟩
     · exact same_leaves same
   case setHardwareAddr ran =>
     rcases stack_set_hardware_addr_moves reached ran with ⟨_, -, -, -, -, same, -⟩ | ⟨-, -, same, -⟩

@@ -13,7 +13,6 @@ import LinkLayer.Lemmas.Arp.Place
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
-import LinkLayer.Effect.StaleWouldFillActive
 import LinkLayer.Effect.Constants
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
@@ -802,7 +801,7 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     | some dst =>
       have hans : LinkEffect.headerAnswer Mem s rq =
           ok (.Now ⟨HEADER, (), MIN_FRAME⟩) :=
-        ofRun _ (.v4 within inv.medium hhop (.resolved er (LinkEffect.stale_v4 Mem s a)))
+        ofRun _ (.v4 within inv.medium hhop (.resolved er))
       refine ⟨.Now ⟨HEADER, (), MIN_FRAME⟩, { run := hans, now_case := (fun hd hhd => ?_),
                                               later_case := (fun h => by cases h),
                                               never_case := (fun _ h => by cases h) }⟩

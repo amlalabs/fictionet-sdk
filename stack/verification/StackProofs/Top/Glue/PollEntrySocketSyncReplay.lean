@@ -51,7 +51,7 @@ theorem sync_sockets_slow_factor
     {s : iface.InterfaceOf R MB} {ss ss' : Socks}
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
     ∃ addrs' uChecked tMtu, SyncSocketsSlowSteps tcp udp s ss ss' addrs' uChecked tMtu := by
-  obtain ⟨addrs', uChecked, _, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
+  obtain ⟨addrs', uChecked, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   exact ⟨addrs', uChecked, _, sync.stored, sync.checks, rfl, fun turn holder =>
     (pair_unblocked_socket_eq tcp udp turn holder (show (socketUpper tcp udp).unblocked _ = ok ss' from sync.unblocked)).1⟩
 

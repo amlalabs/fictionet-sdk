@@ -1,4 +1,4 @@
-import TcpLayer.Top.Answers.NothingToSend
+import TcpLayer.Top.Answers.AckNothingNew
 import StackProofs.Top.Glue.PollTcpUnsentEmpty
 import StackProofs.Top.Glue.PollPublicTcpLoopbackLift
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReceiveWire
@@ -6,10 +6,8 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReverseReceiveRow
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataReceive
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 import TcpLayer.Effect.Arrive.ArriveAckWith
-import TcpLayer.Effect.Arrive.AfterAck
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.User.SynAckUnsent
-import TcpLayer.Lemmas.Data.General.Predicted.Window
 import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! # Native synchronized receive of the reverse bare FIN|ACK -/
@@ -121,48 +119,18 @@ theorem loopback_native_receive_reverse_fin_open_with_frame (row : LoopbackTcpRo
     incarnation.send.wl1 := wl.1
     incarnation.send.wl2 := wl.2
     incarnation.send.taken := loopbackTakenAfter row.incarnation.send.taken pos ack (UScalar.cast .U64 window) wl }
-  have windowRun : arrive.Conn.record_window bRef bMut eRef eMut windowed pos ack (UScalar.cast .U64 window) =
-      ok updated :=
-    loopback_echo_update_window_at windowed pos ack (UScalar.cast .U64 window) wl ready.sendWindow.1 line (by
-      have room := ready.sendWindow.2.2
-      rw [ready.sendWindow.1] at room
-      exact room)
-  have takeWindow : arrive.Conn.take_window bRef bMut eRef eMut windowed pos ack ack (UScalar.cast .U64 window) =
-      ok updated := by
-    have took : TcpEffect.recordWindow windowed pos ack (UScalar.cast .U64 window) = updated :=
-      Library.ok_inj ((TcpEffect.record_window_eq bRef bMut eRef eMut windowed pos ack (UScalar.cast .U64 window)).symm.trans windowRun)
-    have open_ : windowed.incarnation.send.window ≠ 0#u64 := by
-      rw [show windowed.incarnation.send.window = _ from ready.sendWindow.1]; exact windowOpen
-    rw [TcpEffect.take_window_same bRef bMut eRef eMut windowed pos ack (UScalar.cast .U64 window) open_ (by rw [took]; exact open_), took]
-    exact congrArg ok (TcpLayerAnswers.no_wait_row ready.sendEmpty ready.finSent)
   have ackStage : arrive.Conn.arrive_ack_with bRef bMut eRef eMut row seg sack 0#u8 = ok (.Go, updated) := by
     have notSyn : row.incarnation.state ≠ .SynReceived := by rw [ready.state]; intro h; cases h
     have inside : AckInside row ack := .of_una_le (Nat.le_refl _) (by rw [ready.sendDrained])
     have noSynStep : ¬ AckOfSynDue row ack := fun h => Nat.lt_irrefl _ h.2
     have ackHere : arrive.Conn.accept_ack bRef bMut eRef eMut row seg sack 0#u8 ack = ok (.Go, updated) := by
-      have notTw : row.incarnation.state ≠ .TimeWait := by rw [ready.state]; intro h; cases h
-      have liveWin : started.incarnation.send.window ≠ 0#u64 := ready.sendWindow.1 ▸ windowOpen
-      have liveWin' : updated.incarnation.send.window ≠ 0#u64 := ready.sendWindow.1 ▸ windowOpen
-      have afterAck : arrive.Conn.after_ack bRef bMut eRef eMut updated = ok (.Go, updated) := by
-        apply after_ack_other_state_eq
-        all_goals change row.incarnation.state ≠ _; rw [ready.state]; intro h; cases h
-      have offeredHere : (if ((seg.flags &&& arrive.SYN) != 0#u8) = true
-          then ok (UScalar.cast .U64 seg.window)
-          else UScalar.cast .U64 seg.window <<< row.incarnation.agreed.send_shift) = ok (UScalar.cast .U64 window) := by
-        rw [ite_eq_right (by rw [flags, arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]; decide)]
-        exact shifted
-      refine (accept_ack_effect bRef bMut eRef eMut row seg sack 0#u8 ack _).2
-        (.active offeredHere notTw (.skip (Or.inl rfl)) (.plain (Or.inl ready.ecn))
-          (.keep (Or.inl (le_refl _)) (Or.inr (Or.inr (Or.inr (Or.inl ?_)))))
-          (.keep (Or.inl rfl)) (.take (le_refl _) ?_ posLift takeWindow)
-          (.of_open _ _ _ _ liveWin liveWin') (.off ?_) afterAck)
-      · change row.incarnation.send.max ≤ row.incarnation.send.una
-        rw [ready.sendDrained]
-      · change row.incarnation.send.una ≤ row.incarnation.send.max
-        rw [ready.sendDrained]
-      · unfold alive.Conn.idle_on
-        change (match row.incarnation.idle with | .Off => ok false | .On => ok true) = _
-        rw [ready.idle]
+      have room := ready.sendWindow.2.2
+      rw [ready.sendWindow.1] at room
+      exact (TcpLayerAnswers.accept_ack_nothing_new bRef bMut eRef eMut (.inr ready.state) ready.sendDrained ready.ecn
+        ready.idle ready.sendEmpty ready.finSent
+        (by rw [flags, arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]; decide) shifted ready.sendWindow.1 windowOpen room
+        posLift).trans (congrArg (fun after => ok (arrive.Step.Go, after))
+        (loopback_echo_window_taken windowed pos ack (UScalar.cast .U64 window) wl ready.sendWindow.1 line))
     exact (arrive_ack_with_effect bRef bMut eRef eMut row seg sack 0#u8 _).2
       (.accept ackLift inside (fun h => notSyn h.1) (.kept noSynStep) ackHere)
   have noRst : arrive.has seg.flags arrive.RST = ok false := by

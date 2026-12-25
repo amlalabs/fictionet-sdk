@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Late.Clock
 import TcpLayer.Lemmas.Late.Quiet
+import TcpLayer.Top.Calls.OpenNow
 
 /-! # An ACK owed for 500 ms waits for the layer below
 

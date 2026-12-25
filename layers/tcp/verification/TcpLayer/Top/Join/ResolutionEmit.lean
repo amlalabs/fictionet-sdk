@@ -42,7 +42,7 @@ theorem RowsKept.of_emit
           prepared.built out bytes written ready.cold_tx_sound ready.tx_ok ready.built_ok
           (by rw [len, ready.len_eq]) native) run
     have token := TcpLayerSentFrame.sent_keeps_waiter sent
-    exact held.of_row_write laws read write ⟨{ HeldAs.of_sent sent with }, .inr token⟩
+    exact held.of_row_write laws read write { HeldFront.of_sent sent with marker := .inr token }
 
 /-- After a refusal of the segment chosen in `chosen`: the row is held as it was, or it is the row
 of that segment, whoever held it holds it, and it waits for nothing. -/
@@ -74,7 +74,7 @@ private theorem RowsRel.of_unsent_chosen
       unsent_chosen_row_spec mem laws.rows before after now i row selected observed run
     have token : sentRow.incarnation.wait_v6 = 0#u64 := TcpLayerSentFrame.sent_keeps_waiter sent
     exact .of_write laws read write (fun _ row => .inl (.refl row))
-      (.inr ⟨selected, { HeldAs.of_sent sent with }, token⟩)
+      (.inr ⟨selected, { HeldFront.of_sent sent with }, token⟩)
 
 private theorem slot_after_write
     {before after : Tcp M Bf Rn Rw Ow} {i : Usize} {row next : conn.Conn Bf Rn}

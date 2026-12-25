@@ -2,11 +2,13 @@ import StackProofs.Top.Accept.FinalStands
 
 /-! # OPEN: `Tells` and `PollDoes` of one call
 
-NOT PROVED. `tells` is the clause `Tells` of `Replay.next` for one call of a program, with the arm of its
-one "or" that the native state names (`DraftAsPlaced`). `late` and `left` are the open fields of `PollDoes`;
-its Link, IP and TCP fields are proved (`CallRan.allDoneLink`, `allDoneIp`, `allDoneTcp`) and are not here.
-`left` is open for a poll in which the device took every frame, and proved for the others (`left_of_refused`).
-Nothing else is in this file. -/
+NOT PROVED. `tells` is the clause `Tells` of `Replay.next` for one call of a program, with the arm of its one "or" that the
+native state names (`DraftAsPlaced`). `late` is the field of `PollDoes` for a poll in which the device refused a frame: false
+of the code, which then runs neither IP's timers nor TCP's behind that frame.
+
+The other fields of `PollDoes` are not here. `link`, `ip` and `tcp` are proved (`CallRan.allDoneLink`, `allDoneIp`,
+`allDoneTcp`). When the device took every frame, `late` rests on `not_late_at_rest` (`Stood.late`) and `left` on the lemmas of
+`FinalOpenRest` (`Stood.left`); when it refused one, `left` is proved (`left_of_refused`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls
@@ -25,12 +27,8 @@ theorem tells (c : CallRan codeOffsets s n call m next seen entries calls items 
     ∃ told, Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step ∧ DraftAsPlaced after.sockets told step.call := sorry
 
 theorem late (c : CallRan codeOffsets s n call m next seen entries calls items g r step) {told : Program}
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) (sending : sends step.call = true) :
-    ¬ Late codeOffsets s (r.and (recordsSeen seen items)) (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step)).polledAt step.noRoom (msOf step.now) := sorry
-
-theorem left (c : CallRan codeOffsets s n call m next seen entries calls items g r step) {told : Program}
     (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) (sending : sends step.call = true)
-    (took : step.refused = []) :
-    NothingLeft codeOffsets s (r.and (recordsSeen seen items)) (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step)) step.noRoom step.addressing step.now := sorry
+    (refused : step.refused ≠ []) :
+    ¬ Late codeOffsets s (r.and (recordsSeen seen items)) (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step)).polledAt step.noRoom (msOf step.now) := sorry
 
 end StackAccept.FinalOpen

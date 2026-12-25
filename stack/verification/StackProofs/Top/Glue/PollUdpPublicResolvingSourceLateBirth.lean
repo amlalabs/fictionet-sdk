@@ -31,7 +31,7 @@ def UdpRowHeldTrue (mem : memory.Memory UM U P Rows Addr) (u : Udp UM U P Rows A
 at that moment. -/
 theorem udpSockets_send_held {before : UdpSocks} {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {row : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize}
     {loc rem : addresses.Address} (true_ : UdpRowHeldTrue (memOf udp) before.udp row)
-    (found : udpSplitEnds udp before st row to_ len = ok (.Ok (loc, rem, .Held))) :
+    (found : udpSplitEnds udp st row to_ len = ok (.Ok (loc, rem, .Held))) :
     udpCheckNow (memOf udp) before.udp loc = ok .Held ∧ same_family loc rem = ok true := by
   obtain ⟨_, _, _, family, _, given, _, source⟩ := udpSplitEnds_source found
   refine ⟨?_, by cases loc <;> cases rem <;> first | rfl | exact family.elim⟩

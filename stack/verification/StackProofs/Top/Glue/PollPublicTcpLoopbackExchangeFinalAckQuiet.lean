@@ -3,7 +3,7 @@ import TcpLayer.Lemmas.Data.General.Predicted.Rxw.Keeps
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckOpen
 import TcpLayer.Lemmas.AckStage.Gate.AdvanceUnaInnerGate
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckAdvance
-import TcpLayer.Lemmas.AckStage.Retx
+import TcpLayer.Top.CallForm.AdvanceUnaInnerHotResend
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Flight
 import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
@@ -19,84 +19,7 @@ private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
 private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
-open TcpLayerTopAckStageRetx
-open TcpLayerTopAckStageGate
 open TcpLayerArrive (refresh_cold_mask_only_mask)
-
-private theorem cold_ack_keeps_no_resend (before after : LoopbackTcpRow)
-    (una ack acked : U64) (stamps : Option (U32 × U32))
-    (noResend : before.incarnation.resend = .No)
-    (notFast : before.incarnation.congestion.recovery ≠ .Fast)
-    (step : arrive.Conn.advance_una_cold bRef bMut eRef eMut before una ack acked stamps false =
-      ok after) : after.incarnation.resend = .No := by
-  have sampleKeeps {cleared sampled : LoopbackTcpRow} {board : assemble.Runs _}
-      (clear : conn.Conn.clear_limited_transmit bRef bMut eRef eMut before = ok cleared)
-      (sample : arrive.Conn.sample_from_ack bRef bMut eRef eMut
-        (TcpEffect.advanceUnaColdPreSample cleared ack board) stamps ack = ok sampled) :
-      sampled.incarnation.resend = .No ∧ sampled.incarnation.congestion.recovery ≠ .Fast := by
-    have clearedFrame := clear_limited_rk bRef bMut eRef eMut before cleared clear
-    have sampledFrame := sample_from_ack_keeps bRef bMut eRef eMut _ sampled stamps ack sample
-    exact ⟨sampledFrame.resend.trans (clearedFrame.resend_kept.trans noResend),
-      fun recovery => notFast (clearedFrame.recovery_kept.symm.trans
-        ((congrArg congestion.Congestion.recovery sampledFrame.cong).symm.trans recovery))⟩
-  match (TcpEffect.advance_una_cold_effect bRef bMut eRef eMut before una ack acked stamps false after).mp step with
-  | .ece_fast_exit (ece := h) .. | .ece_fast_stay (ece := h) .. | .ece_not_fast (ece := h) .. =>
-      cases h
-  | .plain_fast (clear_ok := clear) (sample_ok := sample) (fast := fast) .. =>
-      exact False.elim ((sampleKeeps clear sample).2 fast)
-  | .plain_not_fast (self4 := adjusted) (clear_ok := clear) (sample_ok := sample) (cc_step := cc)
-      (refresh_ok := refresh) .. =>
-      obtain ⟨_, rfl⟩ := refresh_cold_mask_only_mask bRef bMut eRef eMut _ _ refresh
-      have sampledNo := (sampleKeeps clear sample).1
-      have ccNo : adjusted.incarnation.resend = .No := by
-        cases cc with
-        | reno => exact sampledNo
-        | cubic _ cubic =>
-            cases (TcpEffect.advance_una_cubic_effect bRef bMut eRef eMut _ _ _ _ _).mp cubic <;>
-              exact sampledNo
-      unfold TcpEffect.advanceUnaColdClearPrevLoss
-      split <;> exact ccNo
-
-private theorem advance_ack_keeps_no_resend (before after : LoopbackTcpRow) (ack : U64)
-    (stamps : Option (U32 × U32)) (noResend : before.incarnation.resend = .No)
-    (notFast : before.incarnation.congestion.recovery ≠ .Fast)
-    (step : arrive.Conn.advance_una_inner bRef bMut eRef eMut before ack stamps false = ok after) :
-    after.incarnation.resend = .No := by
-  have afterEdge {issNext : U64} {stored : Bool × flight.Flight _} {sendBuf : ring.Ring _}
-      {row : LoopbackTcpRow}
-      (edge : TcpEffect.AdvanceUnaHandshake bRef bMut eRef eMut (TcpEffect.advanceUnaFlight before stored)
-        issNext ack sendBuf row) :
-      row.incarnation.resend = .No ∧ row.incarnation.congestion.recovery ≠ .Fast := by
-    cases stored
-    cases edge with
-    | left_edge _ run =>
-        obtain ⟨_, resend, _, congestion, _⟩ := left_handshake_gate bRef bMut eRef eMut _ _ _ _ run
-        exact ⟨resend.trans noResend, fun fast => notFast ((congrArg fictionet_layer_tcp.congestion.Congestion.recovery congestion).symm.trans fast)⟩
-    | past_edge => exact ⟨noResend, notFast⟩
-  have afterCc {entered out : LoopbackTcpRow} {acked : U64}
-      (resend : entered.incarnation.resend = .No) (noFast : entered.incarnation.congestion.recovery ≠ .Fast)
-      (cc : TcpEffect.AdvanceUnaCongestion bRef bMut eRef eMut before entered ack acked stamps false out) :
-      out.incarnation.resend = .No := by
-    cases cc with
-    | cold _ cold => exact cold_ack_keeps_no_resend _ _ _ _ _ _ resend noFast cold
-    | fast _ _ sample fast _ =>
-        have kept := sample_from_ack_keeps bRef bMut eRef eMut _ _ _ _ sample
-        exact False.elim (noFast ((congrArg congestion.Congestion.recovery kept.cong).symm.trans fast))
-    | open_ack _ _ sample _ _ =>
-        exact (sample_from_ack_keeps bRef bMut eRef eMut _ _ _ _ sample).resend.trans resend
-  match TcpEffect.advance_una_inner_to_run bRef bMut eRef eMut step with
-  | .all_acked (timer_step := timer) .. =>
-      -- An ACK of everything sent clears the resend owed.
-      cases timer with
-      | set set =>
-          exact (set_retransmit_keeps bRef bMut eRef eMut _ _ _ set).resend
-  | .in_flight (self3 := armed) (edge_step := edge) (cong_step := cc) (timer_step := timer) (idle_step := idle) .. =>
-      have noRetry := afterCc (afterEdge edge).1 (afterEdge edge).2 cc
-      have beforeIdle : armed.incarnation.resend = .No := by
-        cases timer with
-        | set set => exact (set_retransmit_keeps bRef bMut eRef eMut _ _ _ set).resend.trans noRetry
-      cases idle <;> exact beforeIdle
-
 open TcpLayerTopInv
 
 /-- Native send and timing fields after the final ACK opens the server. -/
@@ -232,7 +155,7 @@ theorem loopback_final_ack_server_quiet_with_timer_frame
     LoopbackFinalAckServerQuiet (owedAfter advanced unsent) ∧
       (owedAfter advanced unsent).incarnation.timers.wake = seq.FAR ∧
       (owedAfter advanced unsent).incarnation.last_keep_alive = pre.serverAfter.incarnation.last_keep_alive := by
-  obtain ⟨openResend, openRecovery, openEcn, openAck, openKeep, openTw, openTimers, openFlight,
+  obtain ⟨_, _, openEcn, openAck, openKeep, openTw, openTimers, openFlight,
     openOwes, openNext, openNow, openGen, openOrphaned, openKeepAlive, openAgreed, openReset⟩ := final_ack_open_keeps_output_fields _ _ _ _ _ openedCall
   have timers : opening.incarnation.timers =
       { conn.Timers.NONE with retransmit := 1000#u64, wake := 1000#u64 } :=
@@ -289,16 +212,9 @@ theorem loopback_final_ack_server_quiet_with_timer_frame
       omega
     · change pre.srvNext64.val = opening.incarnation.send.iss.val + 1
       rw [← readback.flight.iss, iss, pre.srvNextVal]
-  have beforeResend : before.incarnation.resend = .No := openResend.trans fields.resend
-  have openedRecovery : opening.incarnation.congestion.recovery = .None :=
-    (congrArg congestion.Congestion.recovery openRecovery).trans fields.recovery
-  have beforeNotFast : before.incarnation.congestion.recovery ≠ .Fast := by
-    change opening.incarnation.congestion.recovery ≠ .Fast
-    rw [openedRecovery]
-    decide
   have noResend : advanced.incarnation.resend = .No :=
-    advance_ack_keeps_no_resend before advanced pre.srvNext64 none
-      beforeResend beforeNotFast advanceInner
+    TcpLayerTop.advance_una_inner_all_acked_resend bRef bMut eRef eMut advanceInner
+      (Nat.le_of_eq (congrArg UScalar.val max))
   have currentNext : advanced.incarnation.send.next = pre.srvNext64 := by
     calc
       advanced.incarnation.send.next =

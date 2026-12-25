@@ -12,6 +12,7 @@ import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Effect.Nd.NudStep
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.Apply6
+import LinkLayer.Effect.Discovery.Resolve6Now
 import LinkLayer.Effect.Constants
 
 /-! # Pure `ResolutionCapacity` Preservation Across Native `Link` Operations -/
@@ -550,110 +551,16 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
 private theorem resolve6_now_preserves_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
     (hr : ResCapInv s) (h : discovery.Link.resolve6_now Mem s now addr = ok s') :
     ResCapInv s' ∧ s'.owed_len.val ≤ s.owed_len.val := by
-  unfold discovery.Link.resolve6_now at h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  split_ifs at h
-  · rw [ok.injEq] at h; subst h; exact ⟨hr, le_refl _⟩
-  · obtain ⟨pl, -, h⟩ := result_bind_eq_ok h
-    rw [cache_len_eq, Std.bind_ok] at h
-    split_ifs at h
-    · simp only [array_as_ref_eq, Std.bind_ok] at h
-      obtain ⟨en, hen, h⟩ := result_bind_eq_ok h
-      obtain ⟨hpl8, hread⟩ := slice_index_ok_bounds s.nd.cache pl en hen
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      split_ifs at h
-      · obtain ⟨bcr, hbcr, h⟩ := result_bind_eq_ok h
-        cases bcr with
-        | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h; exact ⟨hr, le_refl _⟩
-        | true =>
-          simp only [↓reduceIte] at h
-          rw [has_resolution_credit_spec s true (resCapInv_owed_up_len_le hr), ok.injEq, decide_eq_true_eq] at hbcr
-          obtain ⟨s1, hne, h⟩ := result_bind_eq_ok h
-          obtain ⟨noteArp, noteCache, noteUpLen, noteOwedLen⟩ := note_ns_evicted_fields hne
-          simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
-          obtain ⟨sl2, hsl2, h⟩ := result_bind_eq_ok h
-          obtain ⟨_, hc_val⟩ := slice_update_ok_bounds s1.nd.cache pl nd.NO_NEIGHBOUR6 sl2 hsl2
-          let s2 : ArrayLink := { s1 with nd := { s1.nd with cache := arrayMutBack s1.nd.cache sl2 } }
-          have hc_val' : s2.nd.cache.val = s.nd.cache.val.set pl.val nd.NO_NEIGHBOUR6 := by
-            change (arrayMutBack s1.nd.cache sl2).val = _; rw [hc_val, noteCache]
-          have hr2 : ResCapInv s2 := ⟨hr.1.replace_nd hread noteArp hc_val' (by rw [noteUpLen]; simp [isPendingNd, LinkEffect.no_neighbour6_eq]),
-            cacheNodup_set_zero hr.2.1 hc_val', by
-              change s1.upward_notices.val ≤ 16
-              rw [note_ns_evicted_spec, ok.injEq] at hne; rw [← hne]; exact hr.2.2⟩
-          have hroom2 : s2.owed_up_len.val + pendingArpCount s2 + pendingNdCount s2 < 32 := by
-            have hcnt : pendingNdCount s2 ≤ pendingNdCount s := by
-              unfold pendingNdCount; rw [hc_val']
-              have hparts : s.nd.cache.val = s.nd.cache.val.take pl.val ++ en :: s.nd.cache.val.drop (pl.val + 1) := by
-                have hget : s.nd.cache.val[pl.val]'hpl8 = en := by
-                  have := List.getElem?_eq_getElem hpl8; rw [hread, Option.some.injEq] at this; exact this.symm
-                conv_lhs => rw [← List.take_append_drop pl.val s.nd.cache.val, List.drop_eq_getElem_cons hpl8, hget]
-              have htake : (s.nd.cache.val.take pl.val).length = pl.val := by
-                rw [List.length_take, Nat.min_eq_left (Nat.le_of_lt hpl8)]
-              have hupd : s.nd.cache.val.set pl.val nd.NO_NEIGHBOUR6 =
-                  s.nd.cache.val.take pl.val ++ nd.NO_NEIGHBOUR6 :: s.nd.cache.val.drop (pl.val + 1) := by
-                conv_lhs => rw [hparts, List.set_append, htake, ite_eq_right (Nat.lt_irrefl _), Nat.sub_self, List.set_cons_zero]
-              rw [hupd]; conv_rhs => rw [hparts]
-              simp only [List.countP_append, List.countP_cons]
-              have hzero : isPendingNd nd.NO_NEIGHBOUR6 = false := by simp [isPendingNd, LinkEffect.no_neighbour6_eq]
-              rw [hzero]
-              cases hpe : isPendingNd en <;> simp
-            have hnb2 : pendingArpCount s2 = pendingArpCount s := by unfold pendingArpCount; exact congrArg (fun x => x.val.countP isPendingArp) noteArp
-            have hup2 : s2.owed_up_len = s.owed_up_len := noteUpLen
-            have hlt32 := hbcr.2
-            rw [hup2, hnb2]; omega
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          rw [cache_len_eq, Std.bind_ok] at h
-          split at h
-          · rw [ok.injEq] at h; subst h; exact ⟨hr2, by change s1.owed_len.val ≤ _; rw [noteOwedLen]⟩
-          · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-            obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-            split at h
-            · rw [ok.injEq] at h; subst h; exact ⟨hr2, by change s1.owed_len.val ≤ _; rw [noteOwedLen]⟩
-            · obtain ⟨rtr, -, h⟩ := result_bind_eq_ok h
-              obtain ⟨⟨aft, act⟩, hnud, h⟩ := result_bind_eq_ok h
-              simp only [uncurry_apply_pair] at h
-              have hno_u : act.queued ≠ .Unreachable := by
-                rw [LinkEffect.nud_step_none_send, ok.injEq, Prod.mk.injEq] at hnud
-                rw [← hnud.2]; simp [LinkEffect.no_actions_eq]
-              have keep : act.routers = .Keep := by
-                rw [LinkEffect.nud_step_none_send, ok.injEq, Prod.mk.injEq] at hnud
-                rw [← hnud.2, LinkEffect.no_actions_eq]
-              obtain ⟨capacity, _, owedLen⟩ := apply6_resCapInv hr2 hno_u (Or.inr ⟨keep, hroom2⟩) h
-              exact ⟨capacity, by change s'.owed_len.val ≤ s1.owed_len.val at owedLen; rwa [noteOwedLen] at owedLen⟩
-      · rw [ok.injEq] at h; subst h; exact ⟨hr, le_refl _⟩
-    · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      split_ifs at h
-      · rw [ok.injEq] at h; subst h; exact ⟨hr, le_refl _⟩
-      · obtain ⟨bcr, hbcr, h⟩ := result_bind_eq_ok h
-        cases bcr with
-        | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h; exact ⟨hr, le_refl _⟩
-        | true =>
-          simp only [↓reduceIte] at h
-          rw [has_resolution_credit_spec s true (resCapInv_owed_up_len_le hr), ok.injEq, decide_eq_true_eq] at hbcr
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-          split at h
-          · rw [ok.injEq] at h; subst h; exact ⟨hr, le_refl _⟩
-          · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-            obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-            split at h
-            · rw [ok.injEq] at h; subst h; exact ⟨hr, le_refl _⟩
-            · obtain ⟨rtr, -, h⟩ := result_bind_eq_ok h
-              obtain ⟨⟨aft, act⟩, hnud, h⟩ := result_bind_eq_ok h
-              simp only [uncurry_apply_pair] at h
-              have hno_u : act.queued ≠ .Unreachable := by
-                rw [LinkEffect.nud_step_none_send, ok.injEq, Prod.mk.injEq] at hnud
-                rw [← hnud.2]; simp [LinkEffect.no_actions_eq]
-              have keep : act.routers = .Keep := by
-                rw [LinkEffect.nud_step_none_send, ok.injEq, Prod.mk.injEq] at hnud
-                rw [← hnud.2, LinkEffect.no_actions_eq]
-              have hap := apply6_resCapInv hr hno_u (Or.inr ⟨keep, by have := hbcr.2; omega⟩) h
-              exact ⟨hap.1, hap.2.2⟩
+  cases (LinkEffect.resolve6_now_effect Mem s now addr s').mp h with
+  | stays _ => exact ⟨hr, le_refl _⟩
+  | asks allowed _ _ _ _ _ _ run =>
+    have credit := allowed.credit
+    rw [has_resolution_credit_spec s true (resCapInv_owed_up_len_le hr), ok.injEq,
+      decide_eq_true_eq] at credit
+    have kept := apply6_resCapInv hr (by simp [LinkEffect.lookupActions, LinkEffect.no_actions_eq])
+      (Or.inr ⟨by simp [LinkEffect.lookupActions, LinkEffect.no_actions_eq],
+        by have := credit.2; omega⟩) run
+    exact ⟨kept.1, kept.2.2⟩
 
 theorem resolve6_preserves_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
     (hr : ResCapInv s) (h : discovery.Link.resolve6 Mem s now addr = ok s') :

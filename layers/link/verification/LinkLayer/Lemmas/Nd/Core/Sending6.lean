@@ -44,7 +44,7 @@ private theorem sending6_stale_helper {c : _root_.Link.Calls.Config}
     {s1 : ArrayLink} {q_d : _root_.Link.Calls.State}
     (hinv_qd : StateInv c s1 q_d) (address : U128) (nb : nd.Neighbour6) (m : Bool)
     (haddr_nz : address ≠ 0#u128) (haddr_nm : address.val / 2 ^ 120 ≠ 0xff)
-    (haddr_ne1 : address ≠ 1#u128) (_hact_b : activeCount s1.nd.cache.val + 1 < 8)
+    (haddr_ne1 : address ≠ 1#u128)
     (hrow : nb ∈ s1.nd.cache.val ∧ nb.address = address)
     (hrc : nb.entry.reach = .Stale) (hmd_qd : q_d.nd.missedDeadline = m)
     (hm_qd : _root_.Link.Calls.missedAt c q_d.nd s1.now.val m) :
@@ -207,9 +207,7 @@ then `Stale`, advances it to `Delay` via `apply6_spec`. -/
 theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address destination : U128)
     (haddr_nz : address ≠ 0#u128)
-    (hstale_active : ∀ nb ∈ s.nd.cache.val, nb.address = address →
-      (nb.entry.reach = .Stale ∨ nb.entry.reach = .Reachable) →
-      activeCount s.nd.cache.val + 1 < 8 ∧ address ≠ 1#u128) :
+    (haddr_ne1 : address ≠ 1#u128) :
     ∃ s' es_pre q1 m es_post q', Sending6SpecPost c s q address destination s' es_pre q1 m es_post q' := by
   obtain ⟨hmc_a, _⟩ := is_multicast_spec address
   obtain ⟨hmc_d, _⟩ := is_multicast_spec destination
@@ -335,18 +333,6 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           (live_of_not_incomplete inv hnb_mem_s hnz_nb (by rw [hre]; decide))
         rw [hnb_addr] at h
         exact h
-      have hact_s2 : activeCount s2.nd.cache.val = activeCount s.nd.cache.val := by
-        rw [hcache2, ← hs1_cache]
-        have h1 := activeCount_set s1.nd.cache.val pl.val nb2 (by rw [cache_len_8]; exact hpl_lt8)
-        have hnb_el : s1.nd.cache.val[pl.val]'(by rw [cache_len_8]; exact hpl_lt8) = nb := by
-          have h := List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl_lt8 : pl.val < s1.nd.cache.val.length)
-          rw [hnb_get] at h; exact Option.some.inj h.symm
-        rw [hnb_el] at h1
-        dsimp only at h1
-        simp only [hre, hnb2_entry] at h1
-        simp at h1
-        omega
-      obtain ⟨hact_b, haddr_ne1⟩ := hstale_active nb hnb_mem_s hnb_addr (Or.inr hre)
       obtain ⟨m2, hm2⟩ := _root_.Link.Calls.exists_missedAt c X.nd s.now.val
       have hm2s : _root_.Link.Calls.missedAt c q2s.nd s.now.val m2 := by
         rw [hX] at hm2; exact hm2
@@ -357,7 +343,7 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         rw [hs2_now]; exact ⟨fun h => Or.inl h, fun h => h.elim id (fun hov => hm2s.mpr (Or.inr hov))⟩
       obtain ⟨s', es_post, q', happly, quiet2, hrest⟩ :=
         sending6_stale_helper hinv_qdD address nb2 m2 haddr_nz haddr_nm haddr_ne1
-          (by rw [hact_s2]; exact hact_b) ⟨List.mem_of_getElem? hn2, hnb2_addr.trans hnb_addr⟩ hrc2 rfl hm_qdD
+          ⟨List.mem_of_getElem? hn2, hnb2_addr.trans hnb_addr⟩ hrc2 rfl hm_qdD
       have hsend_exec : discovery.Link.sending6 Mem s s.now address destination = ok s' := by
         rw [hbody, ite_eq_left hre, hnt_exec', Std.bind_ok,
           sending6_tail s2 pl hpl_lt8 nb2 s.now address hn2, ite_eq_left hrc2]
@@ -461,10 +447,9 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       have hpre := hpre_same hfresh
       cases hrc : nb.entry.reach with
       | Stale =>
-        obtain ⟨hact_b, haddr_ne1⟩ := hstale_active nb hnb_mem_s hnb_addr (Or.inl hrc)
         obtain ⟨s', es_post, q', happly, quiet2, hrest⟩ :=
           sending6_stale_helper hinv_qd address nb m haddr_nz haddr_nm haddr_ne1
-            (by rw [hs1_cache]; exact hact_b) ⟨hnb_mem_s1, hnb_addr⟩ hrc hmd_qd hm_qd'
+            ⟨hnb_mem_s1, hnb_addr⟩ hrc hmd_qd hm_qd'
         have hsend_exec : discovery.Link.sending6 Mem s s.now address destination = ok s' := by
           rw [hbody, hidle, sending6_tail s1 pl hpl_lt8 nb s.now address hnb_get, ite_eq_left hrc]
           rwa [hs1_now] at happly
@@ -539,9 +524,7 @@ extracts the IPv6 destination address at frame offset 38, and invokes `sending6_
 theorem wrapping6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (now : U64) (hop : U128) (out : Slice U8)
     (hhop_nz : hop ≠ 0#u128)
-    (hstale_active : ∀ nb ∈ s.nd.cache.val, nb.address = hop →
-      (nb.entry.reach = .Stale ∨ nb.entry.reach = .Reachable) →
-      activeCount s.nd.cache.val + 1 < 8 ∧ hop ≠ 1#u128) :
+    (hhop_ne1 : hop ≠ 1#u128) :
     ∃ s' es_pre q1 m es_post q', Wrapping6SpecPost c s q now hop out s' es_pre q1 m es_post q' := by
   let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now }
   have hs1_adv : Link.advance Mem s now = ok s1 := advance_spec s now
@@ -572,7 +555,7 @@ theorem wrapping6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
   obtain ⟨es_t, q_t, hruns_t, hsil_t, hqt_clk, hqt_cache, hqt_vars, hinv_t⟩ := htick
   obtain ⟨dst, hdst_loop, hdst_eq⟩ := wrapping6_dst_spec out
   obtain ⟨s', es_pre, q1, m, es_post, q', sending6_post⟩ :=
-    sending6_spec hinv_t hop dst hhop_nz hstale_active
+    sending6_spec hinv_t hop dst hhop_nz hhop_ne1
   have hsend := sending6_post.run
   have hruns_pre := sending6_post.runs_pre
   have hsil_pre := sending6_post.silent_pre

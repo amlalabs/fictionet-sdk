@@ -175,7 +175,7 @@ theorem udpSyncSlow_no_late {tcp : sockets.TcpMemory TM TE B G C O} {udp : socke
     {cfg : iface.InterfaceOf R MB} {before after : Socks} (plain : UdpQueuesPlain (memOf udp) before.udp.udp)
     (ran : iface.InterfaceOf.sync_sockets_slow tcp udp cfg before = ok after) :
     UdpNoLate (memOf udp) after.udp.udp ∧ UdpQueuesPlain (memOf udp) after.udp.udp := by
-  obtain ⟨addresses, checked, _, _, _, _, sync⟩ := sync_sockets_slow_iff.1 ran
+  obtain ⟨addresses, checked, _, _, sync⟩ := sync_sockets_slow_iff.1 ran
   have ran := sync.unblocked
   unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input at ran
   rw [Std.bind_ok] at ran

@@ -22,19 +22,20 @@ theorem callRows_host_open_active (laws : TcpStorageLaws mem) {s s' : Tcp M Bf R
   simp only [TcpEffect.open_active_on_device_eq] at run
   repeat' (first
     | (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-       exact .kept (.refl _) (fun _ _ named => by cases named) fun _ _ taken => by cases taken)
+       exact .of_rowsKept (.refl _) (fun _ _ named => by cases named) fun _ _ taken => by cases taken)
     | (have hb := Library.bind_ok_inv run; obtain ⟨_, _, run⟩ := hb); split_pairs
     | (simp only [Aeneas.Std.uncurry_apply_pair] at run)
     | (split at run))
   all_goals
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     first
-    | exact .kept ((rowsKept_flush_row_reset laws (by assumption)).1.trans (.of_vacant laws (by assumption) rfl))
+    | exact .of_rowsKept ((rowsKept_flush_row_reset laws (by assumption)).1.trans (.of_vacant laws (by assumption) rfl))
         (fun _ _ named => by cases named) fun _ _ taken => by cases taken
     | exact .of_open laws (by assumption) (by assumption) (by assumption) rfl
         ((TcpEffect.open_active_with_mtu_waiter (by assumption)).2 _ rfl)
-        (TcpEffect.open_active_with_mtu_listening (by assumption)) rfl counted
-    | exact .kept ((rowsKept_flush_row_reset laws (by assumption)).1.trans
+        (TcpEffect.open_active_with_mtu_listening (by assumption))
+        (TcpEffect.open_active_with_mtu_front (by assumption)) rfl counted
+    | exact .of_rowsKept ((rowsKept_flush_row_reset laws (by assumption)).1.trans
         (.of_write laws (by assumption) rfl (.of_waiter (TcpEffect.Keeps.of_eq
           ((TcpEffect.open_active_with_mtu_waiter (by assumption)).1 _ rfl)))))
         (fun _ _ named => by cases named) fun _ _ taken => by cases taken

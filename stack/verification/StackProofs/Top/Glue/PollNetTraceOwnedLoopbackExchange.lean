@@ -216,11 +216,12 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
   obtain rfl := (Prod.mk.inj (Library.ok_inj (bindA.symm.trans bindA'))).2
   obtain rfl := (Prod.mk.inj (Library.ok_inj (bindB.symm.trans bindB'))).2
   have hSrc : s.stack.sources.1 ≠ 0#u32 := by rw [source]; decide
-  obtain rfl := (Prod.mk.inj (Library.ok_inj ((send _ _ s.stack hSrc).symm.trans (send' _ _ s.stack hSrc)))).2
+  have short := loopback_send_fits limits fits
+  obtain rfl := (Prod.mk.inj (Library.ok_inj ((send _ _ s.stack hSrc short).symm.trans (send' _ _ s.stack hSrc short)))).2
   have bootOff : facade.has_aux_flag queued.config_gen = ok false := by
     rw [idle.generation]
     simp [facade.has_aux_flag, aux_gen_bit_ok, lift]
-  obtain ⟨_, rowA', rowB', _, sync', rows', _, _, _, keptQ, _, _, _, rxB, _, _, _, frameA, frameB, native, _, _, reports,
+  obtain ⟨_, rowA', rowB', _, sync', rows', _, keptQ, _, _, _, rxB, _, _, _, frameA, frameB, native, _, _, reports,
     syncedCount, syncedTcp⟩ :=
     bare_ip_loopback_sync_sockets_slow s (clockedSockets queued s.stack.last_now) aRow bRow m₀ met₀ pay₀ source limits rowsQ
       idle.tcpDeferred idle.udpDeferred bootOff wildA wildB (by assumption) view₀ portA 0#u8 none .Want
@@ -320,7 +321,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
   have clock₂ : next.now = stamp := by rw [nextFrame]; exact now
   obtain ⟨u₃, ranA, rfl⟩ := ownedUdpBind_run bindA
   obtain ⟨u₄, ranB, rfl⟩ := ownedUdpBind_run bindB
-  obtain ⟨u₅, ranSend, rfl⟩ := ownedUdpSend_run (send _ _ s.stack hSrc)
+  obtain ⟨u₅, ranSend, rfl⟩ := ownedUdpSend_run (send _ _ s.stack hSrc short)
   obtain ⟨u₈, recvB, rfl⟩ := recv_run got
   exact ⟨fresh, ss,
     { address := none, linkSources := sources, ports, device := ⟨[], none⟩, now := stamp, fresh

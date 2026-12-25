@@ -56,16 +56,13 @@ structure PublicSyncTcp (tcp : sockets.TcpMemory TM TE B G C O) (s : iface.Inter
 /-- The sources, addresses and limits a slow sync installed in the UDP sockets. -/
 structure PublicSyncUdp (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : iface.InterfaceOf R MB)
     (before after : UdpSocks) : Prop where
-  facade : after = { before with
-    udp := after.udp, payload4_max := after.payload4_max, payload6_max := after.payload6_max }
+  facade : after = { before with udp := after.udp }
   host : after.udp = { before.udp with
     rows := after.udp.rows, source4 := (udpSyncLive s.stack).s4, source6 := s.stack.sources.2
     addresses := after.udp.addresses, size4_max := s.stack.sizes.1, size6_max := s.stack.sizes.2
     deferred_at := core.num.U64.MAX }
   addresses : UdpEffect.ReadsAs udp.fictionet_layer_udpmemoryMemoryInst.AddressListInst after.udp.addresses
     (addressListsOf s.stack.addresses)
-  payload4 : sockets.udp.payload_max s.stack.sizes.1 fictionet_layer_udp.LENGTH4_MAX = ok after.payload4_max
-  payload6 : sockets.udp.payload_max s.stack.sizes.2 fictionet_layer_udp.LENGTH6_MAX = ok after.payload6_max
 
 /-- The branch the generation check took, and the whole state after it. The index
 is the native answer of the check. -/

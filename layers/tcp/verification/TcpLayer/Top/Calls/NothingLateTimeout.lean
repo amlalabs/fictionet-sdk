@@ -1,6 +1,6 @@
 import TcpLayer.Lemmas.Late.Clock
-import TcpLayer.Lemmas.Late.Connection
 import TcpLayer.Lemmas.Late.UserTimeout
+import TcpLayer.Top.Calls.OpenNow
 
 /-! # No connection stays open past its user timeout
 

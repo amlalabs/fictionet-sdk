@@ -351,9 +351,9 @@ theorem NamesOk.of_call (ok : NamesOk mem settled before l) (lasting : Lasting s
   cases rows with
   | kept rows quiet over =>
     refine ⟨refused, fun nm => ?_, fun i row slot given => ?_, opened, counted, fun i row slot gone => by
-      obtain ⟨old, prior, same⟩ := rows.back i row slot
+      obtain ⟨old, prior, same⟩ := rows.holders.back i row slot
       exact same.shut (ok.released i old prior (same.orphaned.symm.trans gone)), fun i row slot => by
-      obtain ⟨old, prior, same⟩ := rows.back i row slot
+      obtain ⟨old, prior, same⟩ := rows.holders.back i row slot
       exact (ok.rows i old prior).of_same same.generation same.orphaned same.closed same.drained
         (fun later _ => unnamed quiet later)
         (unreleased _ fun who release taken _ =>
@@ -362,7 +362,7 @@ theorem NamesOk.of_call (ok : NamesOk mem settled before l) (lasting : Lasting s
           obtain rfl : i = who.row := congrArg (·.row) (tcpNameId_inj is)
           exact (over who gives taken).2.2 row slot)⟩
     rotate_left
-    · obtain ⟨old, prior, same⟩ := rows.back i row slot
+    · obtain ⟨old, prior, same⟩ := rows.holders.back i row slot
       exact given_of_old prior same.generation given
     rcases ok.names nm with gone | gone | holds
     · exact .inl (nameGone_append gone (unnamed quiet nm))

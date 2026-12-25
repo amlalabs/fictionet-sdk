@@ -91,8 +91,7 @@ theorem vec_socket_set_new_answers (boot : fictionet_layer_udp.Bootstrap) (id : 
     reported := false, pending := false, epoch := 0#u64, room_given := false }
   let u : sockets.udp.UdpSockets Unit _ _ _ _ _ := {
     set := id, udp, entries := same sockets.UdpEntry.EMPTY count, count := 0#usize,
-    queue_entries := capacities.udp_entries, queue_bytes := capacities.udp_payload,
-    payload4_max := core.num.Usize.MAX, payload6_max := core.num.Usize.MAX }
+    queue_entries := capacities.udp_entries, queue_bytes := capacities.udp_payload }
   have tcpCount : sockets.tcp.TcpSockets.rows vecTcpSocketsMemory t = ok connections :=
     thenOk (a := tcp.rows) rfl ((vec_count _).trans (congrArg ok tcpRows))
   have udpCount : sockets.udp.UdpSockets.rows (vecUdpSocketsMemory boot) u = ok count :=

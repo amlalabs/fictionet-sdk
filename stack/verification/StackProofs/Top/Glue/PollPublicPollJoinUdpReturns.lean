@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietSelect
 import StackProofs.Top.Glue.PollUdpColdWildcardManyMaintenanceFailedNative
 import StackProofs.Top.Glue.PollUdpExplicitSourceRecheckRow
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
-import StackProofs.Top.Glue.PollUdpTableReturns
+import UdpLayer.Top.PullWork
 
 /-! # The native UDP calls of a poll return
 
@@ -25,7 +25,7 @@ theorem PublicSourceBody.reads {mem : memory.Memory UM U P Rows Addr} {c : Cfg} 
     {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
     {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal) : UdpTableReads mem n s where
+    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal) : TableReads mem n s where
   count := b.count
   views i sock inside read := let ⟨es, met, pay, tx⟩ := (b.fifo i sock inside read).tx; ⟨es, met, pay, tx.view⟩
   addresses := ⟨_, b.config.addresses⟩
@@ -54,7 +54,7 @@ theorem udp_wake_returns {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (
 
 /-- The first entry of a populated row with a queue can be taken off. -/
 private theorem refuse_returns {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (rowsRt mem)) {n i : Usize}
-    {u : UdpState} (table : UdpTableReads mem n u) {sock : Socket U P} (inside : i.val < n.val)
+    {u : UdpState} (table : TableReads mem n u) {sock : Socket U P} (inside : i.val < n.val)
     (read : (rowsRt mem).row u.rows i = ok (some sock)) (queued : sock.tx.len ≠ 0#usize) :
     ∃ u', Udp.refuse mem u i = ok u' ∧ u' = { u with rows := u'.rows } ∧ ∃ sock' es met pay,
       (rowsRt mem).row u'.rows i = ok (some sock') ∧
@@ -74,7 +74,7 @@ private theorem refuse_returns {mem : memory.Memory UM U P Rows Addr} (rows : Ro
     exact ((rows.law.write u.rows i sock back acc.row_mut _).rows i).trans (ite_eq_left rfl)
 
 theorem udp_queue_failed_returns {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (rowsRt mem)) {n : Usize}
-    {u : UdpState} (table : UdpTableReads mem n u) : ∃ u', Udp.queue_failed_v6 mem u = ok u' := by
+    {u : UdpState} (table : TableReads mem n u) : ∃ u', Udp.queue_failed_v6 mem u = ok u' := by
   have loop : ∀ (k : Nat) (at_ : Usize), n.val - at_.val = k → at_.val ≤ n.val →
       ∃ out, Udp.queue_failed_v6_loop mem u.rows u.turn u.chosen u.source4 u.source6 u.addresses u.size4_max
         u.size6_max u.send_error u.send_error_at u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap
@@ -113,10 +113,10 @@ theorem udp_queue_failed_returns {mem : memory.Memory UM U P Rows Addr} (rows : 
     exact ⟨_, rfl⟩
 
 theorem udp_failed_v6_returns {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (rowsRt mem)) {n : Usize}
-    {u : UdpState} (table : UdpTableReads mem n u) (now token : U64) :
+    {u : UdpState} (table : TableReads mem n u) (now token : U64) :
     ∃ u', (UdpLayer mem).failed_v6 u now token = ok u' := by
   obtain ⟨after, read, count, run⟩ := failed_resolution_effect mem rows u now token n table.count
-  have table' : UdpTableReads mem n { u with rows := after } := by
+  have table' : TableReads mem n { u with rows := after } := by
     refine ⟨count, fun i sock inside row => ?_, table.addresses, table.bootstrap⟩
     rw [read i inside] at row
     obtain ⟨o, old, row⟩ := Library.bind_ok_inv row
@@ -151,7 +151,7 @@ private theorem held_returns {mem : memory.Memory UM U P Rows Addr} {u : UdpStat
 /-- Native `pull` returns, from any table. -/
 theorem udp_pull_returns {mem : memory.Memory UM U P Rows Addr}
     (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
-    (rows : RowsOk (rowsRt mem)) {n : Usize} {u : UdpState} (table : UdpTableReads mem n u) (now : U64) :
+    (rows : RowsOk (rowsRt mem)) {n : Usize} {u : UdpState} (table : TableReads mem n u) (now : U64) :
     ∃ p u', udpPull mem u now = ok (p, u') := by
   cases owed : u.send_error with
   | some why =>
@@ -168,7 +168,7 @@ theorem udp_pull_returns {mem : memory.Memory UM U P Rows Addr}
     | none => exact ⟨_, _, udp_pull_of_no_sender owed select⟩
     | some i =>
     obtain ⟨inside, sock, read, queued⟩ := select.chosen i rfl
-    have table1 : UdpTableReads mem n s1 := by
+    have table1 : TableReads mem n s1 := by
       refine ⟨select.count, fun j sk lt row => ?_, by rw [frame]; exact table.addresses,
         by rw [frame]; exact table.bootstrap⟩
       obtain ⟨o, _, acc⟩ := rows.law.agree u.rows j

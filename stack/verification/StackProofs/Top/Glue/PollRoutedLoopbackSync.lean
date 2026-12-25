@@ -90,9 +90,7 @@ theorem routed_sync_rows (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (
               addresses := ifc.stack.addresses
               size4_max := 1480#usize
               size6_max := 1460#usize
-              rows }
-            payload4_max := 1472#usize
-            payload6_max := 1452#usize },
+              rows } },
           config_gen := gen } ∧
       facade.aux_gen_set ifc.stack.config_gen false = ok gen ∧
       rows.slice.val = [routedCheckedRow x, routedCheckedRow x] := by
@@ -172,13 +170,11 @@ theorem routed_sync_rows (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (
     rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some, Slice.set_opt_val_eq, CodecMeaning.set_opt_some]
     simp [hVal]
   let uChecked : AppVecUdpState := { uSized with rows := rows2 }
-  let udpSynced := { ss.udp with udp := uChecked, payload4_max := 1472#usize, payload6_max := 1452#usize }
+  let udpSynced := { ss.udp with udp := uChecked }
   obtain ⟨gen, genCall, _⟩ := has_aux_flag_aux_gen_set ifc.stack.config_gen false
   refine ⟨rows2, gen, ?_, genCall, hRows2⟩
-  exact sync_sockets_slow_iff.2 ⟨ad, uChecked, _, _, false, gen,
+  exact sync_sockets_slow_iff.2 ⟨ad, uChecked, false, gen,
     { stored := rfl
-      longest4 := by rw [hSizes]; exact loopback_payload_limits.1
-      longest6 := by rw [hSizes]; exact loopback_payload_limits.2
       checks := by unfold syncedUdp; rw [hSources, hSizes]; exact hCheckSrc
       flag := tcp_loopback_has_aux_flag_false_of_clear _ hClear, keeps := genCall
       unblocked := owned_unblocked_cold _ hTcpDef hUdpDef }⟩

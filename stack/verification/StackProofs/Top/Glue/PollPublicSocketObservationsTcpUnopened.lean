@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveLookup
 import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault
 import FictionetStack.Groups.sockets_tcp_TcpSockets_status
+import TcpLayer.Top.Calls.RowReads
 import TcpLayer.Top.Join.Unopened
 
 /-! # The native result of `status` on a socket that opened no connection -/
@@ -48,19 +49,18 @@ theorem tcpSockets_status_unopened (laws : TcpStorageLaws tcp.fictionet_layer_tc
     unfold sockets.tcp.TcpSockets.name_at
     simp only [read, get, Std.bind_ok, never]
   unfold sockets.tcp.TcpSockets.status sockets.tcp.TcpSockets.status_at sockets.tcp.TcpSockets.state_at
-    stream.Tcp.row_state stream.Tcp.row_may_send stream.Tcp.row_may_recv stream.Tcp.row_can_send stream.Tcp.row_ready
-    stream.Tcp.row_unread sockets.tcp.TcpSockets.listened_at sockets.ListenEndpoint.Insts.CoreDefaultDefault.default
-    tcpStatusUnopened
+    sockets.tcp.TcpSockets.listened_at sockets.ListenEndpoint.Insts.CoreDefaultDefault.default tcpStatusUnopened
+  simp only [at_.selected, core.result.Result.Insts.CoreOpsTry.branch, name_, Std.bind_ok, uncurry_apply_pair]
   cases place with
   | none =>
-    simp [at_.selected, core.result.Result.Insts.CoreOpsTry.branch, rowAt, sockets.tcp.state_of, name_,
-      uncurry_apply_pair]
+    obtain ⟨state, unread, ready, maySend, mayRecv, canSend⟩ := TcpTop.row_reads_none rowAt
+    simp [state, unread, ready, maySend, mayRecv, canSend, sockets.tcp.state_of, uncurry_apply_pair]
   | some row =>
     obtain ⟨un, sends⟩ := unopened row rfl
     obtain ⟨room, free, _⟩ := tcpSendRoom_of_wf (bufLaw laws) row.send_buffer sends
-    simp only [at_.selected, core.result.Result.Insts.CoreOpsTry.branch, rowAt, un.closed, un.unread,
-      TcpEffect.tcp_state_of_eq, sockets.tcp.state_of, name_, free, Std.bind_ok, uncurry_apply_pair]
-    cases fin : row.incarnation.send.fin <;> simp
+    simp [TcpTop.row_state_closed rowAt un.closed, TcpTop.row_unread_some rowAt, TcpTop.row_ready_some rowAt,
+      TcpTop.row_may_send_some rowAt, TcpTop.row_may_recv_some rowAt, TcpTop.row_can_send_some rowAt free,
+      sockets.tcp.state_of, un.closed, un.unread, TcpTop.sendsIn, TcpTop.receivesIn, uncurry_apply_pair]
 
 #print axioms tcpSockets_status_unopened
 

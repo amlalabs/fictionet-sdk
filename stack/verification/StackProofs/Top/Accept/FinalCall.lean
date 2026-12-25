@@ -70,14 +70,16 @@ theorem callReplays (s : Settings) (n : Nat) :
     ⟨stood', saw, ordered, saw.lowerShown, there, ran, read⟩
   obtain ⟨told, tells, placed⟩ := FinalOpen.tells c
   have hold := c.recordsHold
+  have stoodAfter := c.stoodAfter (c.callShows hold) tells placed
   exact ⟨step, recordsSeen seen items, told, CallRan.tcpNow g step, ran, hold, c.callShows hold, tells,
     fun sending =>
-      { late := FinalOpen.late c tells sending
+      { late :=
+          if took : step.refused = [] then stoodAfter.late sending took else FinalOpen.late c tells sending took
         left :=
-          if took : step.refused = [] then FinalOpen.left c tells sending took else left_of_refused hold took _
+          if took : step.refused = [] then stoodAfter.left ran.shown sending took else left_of_refused hold took _
         link := c.allDoneLink sending
         ip := c.allDoneIp sending
         tcp := fun took _ => c.allDoneTcp sending took },
-    dev, modelBack next, (c.stoodAfter (c.callShows hold) tells placed).back dev⟩
+    dev, modelBack next, stoodAfter.back dev⟩
 
 end StackAccept
