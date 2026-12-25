@@ -99,12 +99,12 @@ theorem StackStep.keeps_linkCalled {before after : Stack R MB} (step : StackStep
     exact maintenance_now_keeps_link linkCalled_keeps.toLinkSends maintained ready
   | prepare_lower ran => exact prepare_lower_keeps_link linkCalled_keeps.toLinkSends ran ready
   | emit_lower ran => exact emit_lower_keeps_link linkCalled_keeps.toLinkSends ran ready
-  | prepare_tcp_ip ran => exact prepare_tcp_ip_keeps_link ran ready
-  | emit_tcp_ip ran => exact emit_tcp_ip_keeps_link ran ready
+  | prepare_tcp_ip ran => exact prepare_tcp_ip_keeps_link (Kept := fun _ => LinkCalled 4#usize False) ran ready
+  | emit_tcp_ip ran => exact emit_tcp_ip_keeps_link (Kept := fun _ => LinkCalled 4#usize False) ran ready
   | prepare_tcp_eth ran => exact prepare_tcp_eth_keeps_link linkCalled_keeps.toLinkSends ran ready
   | emit_tcp_eth ran => exact emit_tcp_eth_keeps_link linkCalled_keeps.toLinkSends ran ready
-  | prepare_udp_ip ran => exact prepare_udp_ip_keeps_link ran ready
-  | emit_udp_ip ran => exact emit_udp_ip_keeps_link ran ready
+  | prepare_udp_ip ran => exact prepare_udp_ip_keeps_link (Kept := fun _ => LinkCalled 4#usize False) ran ready
+  | emit_udp_ip ran => exact emit_udp_ip_keeps_link (Kept := fun _ => LinkCalled 4#usize False) ran ready
   | prepare_udp_eth ran => exact prepare_udp_eth_keeps_link linkCalled_keeps.toLinkSends ran ready
   | emit_udp_eth ran => exact emit_udp_eth_keeps_link linkCalled_keeps.toLinkSends ran ready
 

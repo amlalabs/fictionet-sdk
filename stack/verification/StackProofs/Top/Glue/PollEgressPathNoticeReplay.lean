@@ -252,17 +252,17 @@ theorem pull_phase_keeps_too_big {tcp : sockets.TcpMemory TM TE B G C O} {udp : 
     {s final : iface.InterfaceOf R MB} {before after : Sockets} {quiet : Bool}
     (run : iface.InterfaceOf.pull_phase tcp udp s before = ok (quiet, final, after)) :
     after.tcp.host.too_big = before.tcp.host.too_big ∧ after.udp.udp.too_big = before.udp.udp.too_big := by
-  obtain ⟨_, _, heard, pulled, _, calls⟩ := pull_phase_calls run
+  obtain ⟨drained, _, heard, pulled, _, calls⟩ := pull_phase_calls run
   have told : heard.tcp.host.too_big = before.tcp.host.too_big ∧ heard.udp.udp.too_big = before.udp.udp.too_big := by
     cases calls.notices with
     | idle _ => exact ⟨rfl, rfl⟩
     | drained _ loop deadline =>
-      have ran : Stack.drain_link_up (socketUpper tcp udp) s.stack before = ok (_, heard) := by
+      have ran : Stack.drain_link_up (socketUpper tcp udp) s.stack before = ok (drained, heard) := by
         unfold Stack.drain_link_up
         rw [(StackEffect.drain_link_up_loop_iff ..).2 loop, Std.bind_ok]
         simp only [Std.uncurry_apply_pair, deadline, Std.bind_ok]
       obtain ⟨_, _, _, _, _, _, same⟩ := drain_link_up_replays tcp udp (Inv := fun _ _ _ => True)
-        (control := ⟨.First, .None, .None⟩) (by intros; trivial) trivial ran (by intro; intros; trivial)
+        (control := ⟨.First, .Nothing, .Nothing⟩) (by intros; trivial) trivial ran (by intro; intros; trivial)
       exact same
   obtain ⟨_, tcpPulled, udpPulled, _⟩ := pull_transports_facts tcp udp calls.reports
   have synced : after.tcp.host.too_big = pulled.tcp.host.too_big ∧ after.udp.udp.too_big = pulled.udp.udp.too_big := by
@@ -271,7 +271,8 @@ theorem pull_phase_keeps_too_big {tcp : sockets.TcpMemory TM TE B G C O} {udp : 
     | synced _ sync =>
       obtain ⟨_, _, _, _, _, _, parts⟩ := sync_sockets_slow_iff.1 sync
       obtain ⟨_, tcpKept, udpKept⟩ := pair_unblocked_socket_eq tcp udp .First .First parts.unblocked
-      exact ⟨tcpKept, udpKept.trans (UdpLayerTop.check_sources_keeps_too_big _ parts.checks)⟩
+      have checked := UdpLayerTop.check_sources_keeps_too_big _ parts.checks
+      exact ⟨tcpKept, udpKept.trans checked⟩
   exact ⟨synced.1.trans (tcpPulled.trans told.1), synced.2.trans (udpPulled.trans told.2)⟩
 
 /-- Every returned `EgressLoopRun` preserves both `tcp.host.too_big` and

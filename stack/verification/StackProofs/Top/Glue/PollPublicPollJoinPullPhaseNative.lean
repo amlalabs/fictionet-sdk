@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollReceiveLoopFrame
 import StackProofs.Top.Glue.PollReceivePrepPull
 import StackProofs.Effect.Stack.DrainLinkUpLoop
 
