@@ -22,7 +22,7 @@ private theorem six_kept (six : fictionet_layer_ip.Configured6) :
     IpSendKeeper fun ip : StackEffect.StackIp R MB => ip.host.six = six where
   lower_progress ran held := (congrArg (·.six) (IpLayerTop.lower_progress_host ran)).trans held
   emit ran held := (IpLayerTop.emit_keeps_routing ran).six.trans held
-  unsent ran held := (IpLayerTop.unsent_keeps_routing ran).six.trans held
+  unsent {_ _ now why} ran held := (IpLayerTop.unsent_keeps_routing (now := now) (why := why) ran).six.trans held
   prepare ran held := (IpLayerTop.prepare_keeps_routing ran).six.trans held
   path_mtu_clock ran held := (IpLayerTop.path_mtu_clock_keeps_routing ran).six.trans held
   want ran held := (IpLayerTop.want_keeps_six ran).trans held

@@ -18,6 +18,7 @@ wake is after that clock (`egress_loop_link_later`). The loop stops only when Li
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack LinkLayerForm
 open StackDriven.Prepare (linkTakes)
+open fictionet_layer_link (Link.send_to Link.wrap_resolved)
 open StackEffect.Tx (linkMem)
 
 set_option autoImplicit false
@@ -144,8 +145,10 @@ theorem link_rest_kept (laws : PublicPollStepLaws p) :
 
 theorem link_none_due_kept (laws : PublicPollStepLaws p) :
     RestKept p isIp now fun stack => NoneDue stack.link stack.last_now :=
-  link_kept laws (fun ⟨_, _, _, _, _, run, kind⟩ never clock early => kind.elim (·.none_due early clock run never)
-      (·.elim (·.1.none_due early clock run never) (·.1.none_due early clock run)))
+  link_kept laws (fun {after _} ⟨_, _, limit, _, _, run, kind⟩ never clock early =>
+      show NoneDue { after with receive_limit := limit } _ from
+        kind.elim (·.none_due early clock run never)
+          (·.elim (·.1.none_due early clock run never) (·.1.none_due early clock run)))
     NoneDue.send_to fun rests chosen => (rests.send_to chosen).wrap_resolved
 
 variable {start out : p.State} {before changed noFull : Bool}
@@ -163,7 +166,7 @@ theorem egress_loop_link_later (laws : PublicPollStepLaws p)
     (none : noFull = true) (here : PublicLoopState p isIp start) {wake : U64}
     (woke : linkTakes.LayerInst.wake out.ifaceState.stack.link = ok wake) :
     out.ifaceState.stack.last_now.val < wake.val := by
-  obtain ⟨-, quiet, _, rests⟩ := run.rests (link_none_due_kept laws) laws none here
+  obtain ⟨-, quiet, rests⟩ := run.rests (link_none_due_kept laws) laws none here
   exact rests.wake_later (by have := (Bool.or_eq_false_iff.mp quiet).2; scalar_tac) woke
 
 end StackGlue.Poll

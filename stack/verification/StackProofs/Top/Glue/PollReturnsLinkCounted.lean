@@ -9,6 +9,7 @@ raises them once its frames came. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open LinkDriven
+open LinkLayerReady (LinkReady)
 
 set_option autoImplicit false
 
