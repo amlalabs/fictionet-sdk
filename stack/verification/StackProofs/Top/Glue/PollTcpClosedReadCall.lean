@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollTcpClosedRead
+import StackProofs.Top.Glue.PollTcpReadInPlaceCall
 import StackProofs.Top.Glue.PollPublicSocketTcpRecvSlice
 
 /-! # `recv_slice` on a CLOSED row
