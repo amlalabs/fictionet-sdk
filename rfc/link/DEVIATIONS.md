@@ -91,8 +91,10 @@ is, why, and whether it is meant to go away. Kinds are as in
   unanswered, the lookup has failed. For `unreachable_ms` after that (3,000 ms
   by default) a send to the address is refused and no request goes out for it.
   The hold ends early when the address's pair is learned, from an ARP packet or
-  from the program (`learn_neighbour4`), and only that address's hold ends. A
-  packet whose pair is not taken ends none.
+  from the program (`learn_neighbour4`), and only that address's hold ends. It
+  ends even when the table then has no place for the pair. A packet that does
+  not name this host, or whose sender address is a group or broadcast address or
+  fails the sender filter below, ends none.
 - **RFC 1122 section 2.3.2.1:** "The recommended maximum rate is 1 per second
   per destination" for ARP requests. It says nothing of a hold after a failed
   lookup. RFC 826 has none either.
