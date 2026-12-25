@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceTextStood
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollTcpHostRanRelated
 import StackProofs.Top.Glue.PollPublicOnClock
@@ -58,6 +59,9 @@ private theorem seen_others : linkSteps (tcpRanSeen (p := p) steps calls) = [] �
     simp [tcpRanSeen, linkSteps, links, ipSteps, ips, udpSteps, udps, udpEnds, deviceLinkFrames, device, framesRead,
       framesOverLimit]
 
+/-- TCP's own log has the steps. -/
+theorem tcpRanSeen_steps : tcpSteps (tcpRanSeen (p := p) steps calls) = steps := (seen_tcp steps calls).1
+
 /-- TCP's events are the host calls with their answers. -/
 theorem tcpRanSeen_tcps : tcps (tcpRanSeen (p := p) steps calls) = tcpHostEvents calls := (seen_tcp steps calls).2
 
@@ -94,12 +98,13 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
     (ip : call.IpSteps [] := by exact rfl) :
     ∃ steps, (calls = [] → steps = []) ∧ CallsOnRecord calls steps ∧
       Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps) ∧
+      PublicTextStood model before.sockets.tcp.host next.host steps ∧
       call.Valid p model (model.tcpRan steps calls) (tcpRanSeen steps calls) ∧
       PublicReached p { before.withTcp next with ifaceState := iface } (model.tcpRan steps calls) := by
-  obtain ⟨steps, live, quiet, onRecord, timed⟩ := ran.stepped_left reached.tcp
+  obtain ⟨steps, live, quiet, onRecord, texts, timed⟩ := ran.stepped_left reached.tcp
   obtain ⟨linkSteps, links, ipSteps, ips, udpSteps, udps, ends, deviceFrames, none_, read, over⟩ :=
     seen_others (p := p) steps calls
-  refine ⟨steps, quiet, onRecord, timed _ (.refl _ _), .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
+  refine ⟨steps, quiet, onRecord, timed _ (.refl _ _), texts, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
     List.prefix_rfl ?_ ?_ ?_ ?_, reached.of_same_link rfl rfl rfl ?_ live ?_ ?_ ?_⟩
   · obtain ⟨tcpSteps, tcps⟩ := seen_tcp (p := p) steps calls
     constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil,
@@ -133,7 +138,7 @@ theorem PublicCall.Steps.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
     call.Steps model :=
-  let ⟨_, _, _, _, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran mtu ip
+  let ⟨_, _, _, _, _, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran mtu ip
   ⟨_, _, valid, after⟩
 
 /-- A call on the TCP table whose host calls are `calls`, on a host that reads the

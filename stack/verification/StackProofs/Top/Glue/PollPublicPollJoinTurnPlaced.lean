@@ -291,13 +291,11 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
   · rw [publicStepSeen_read]; intro taken here; simp [shown, PublicObservation.framesRead, List.filterMap_map] at here
   · rw [publicStepSeen_over]; intro taken here
     simp [shown, PublicObservation.framesOverLimit, List.filterMap_map] at here
-  · have synced : tcpAtMtu after.sockets.tcp.host m.base.mtu = after.sockets.tcp.host := by
-      rw [← frame.synced.1]
-    have ipNow : after.ifaceState.stack.ip.host.now.val ≤ callTime after.ifaceState.stack.last_now := by
+  · have ipNow : after.ifaceState.stack.ip.host.now.val ≤ callTime after.ifaceState.stack.last_now := by
       rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock
     constructor
     · exact frame.lower at_.lower ⟨linkRel.1.1, ipRel.1, ipNow⟩ linkRel.1.2.extract inner.records ipRel.2.extract arp
-    · unfold PublicTcpReached; rw [synced]; exact tcpRel
+    · unfold PublicTcpReached; rw [frame.synced.tcp_at_mtu]; exact tcpRel
     · exact ⟨PublicSourceHistory.OnRows.carrier ⟨logged, q, tagged, st⟩ frame.table aligned.source_positions,
         ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms⟩
     · exact ⟨⟨linkKept, ipRel.1.kept, LinkedRecords.append at_.crossed.lower.linked inner.records⟩, ipRel.1.kept,

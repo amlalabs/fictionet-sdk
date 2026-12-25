@@ -1,0 +1,88 @@
+import StackProofs.Top.Glue.PollNetTraceStepAddTcp
+import StackProofs.Top.Glue.PollNetTraceStepLearnNeighbour4
+import StackProofs.Top.Glue.PollNetTraceStepSyncSockets
+import StackProofs.Top.Glue.PollPublicTcpReportReadsAgain
+import StackProofs.Top.Glue.PollReturnsTcpTable
+
+/-! # Text that waited through a call counts its wait as before
+
+For every public call (`PublicCall.Saw.texts`). A poll and a call on the TCP table say so themselves. Of the others,
+`sync_sockets` and `learn_neighbour4` tell TCP that it may send, and the rest leave TCP's host alone. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile} {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
+  {seen : List (PublicObservation p)} {steps : List TcpLayerTopJoin.TcpSettleEv}
+
+private theorem sync_texts (reached : PublicReached p before m) {synced : p.Sockets}
+    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok synced) :
+    PublicTextStood m before.sockets.tcp.host synced.tcp.host steps := by
+  obtain ⟨needs, -, sync⟩ := public_sync_sockets_of_run ran
+  cases needs with
+  | false =>
+    obtain rfl := Library.ok_inj sync
+    exact .same rfl
+  | true =>
+    obtain ⟨_, _, _, slow⟩ := sync_sockets_slow_factor sync
+    obtain ⟨live, texts⟩ := reached.tcp.synced reached.lower.deviceMtu slow
+    obtain ⟨⟨_, _, top, _⟩, _⟩ := id live
+    rw [List.append_nil] at texts
+    rw [PublicTextStood, tcpAtMtu_self top.clock_inv.device_mtu_eq]
+    exact texts.later steps
+
+private theorem unblocked_texts {told : p.Sockets}
+    (ran : (socketUpper p.tcp p.udp).unblocked before.sockets = ok told) :
+    PublicTextStood m before.sockets.tcp.host told.tcp.host steps := by
+  obtain ⟨host, _, clears, _, rfl⟩ := StackEffect.socket_unblocked_ran ran
+  exact (TcpTop.TextStood.of_call fun _ _ _ _ _ _ from_ => from_.of_unblocked p.storage.tcpLayer clears).later steps
+
+/-- A call that is no poll and makes no host call of TCP. -/
+private theorem PublicCall.texts (reached : PublicReached p before m)
+    (other : call.layerFree = true ∨ (∃ record, call.UdpCallsOf m record) ∨ call.UdpMadeOf m next seen ∨
+      call.SettingOf m next seen) : PublicTextStood m before.sockets.tcp.host after.sockets.tcp.host steps := by
+  cases call with
+  | syncSockets _ ran => exact sync_texts reached ran
+  | learnNeighbour4 _ _ _ _ ran => exact unblocked_texts (stack_learn_neighbour4_told ran).2
+  | addTcp _ _ ran => exact .same (add_tcp_keeps_host ran).2
+  | takeTcpIcmpError handle _ _ _ ran =>
+    obtain ⟨_, _, again, read⟩ := tcpSockets_take_icmp_error_returns p.storage.tcpEntries before.sockets.tcp handle
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans again)
+    rcases read.same_or_written with rfl | ⟨_, _, _, written, _⟩
+    · exact .same rfl
+    · exact .same (congrArg (·.host) written.frame)
+  | takeAbandoned handle _ _ _ ran =>
+    obtain ⟨_, _, again, read⟩ := tcpSockets_take_abandoned_returns p.storage.tcpEntries before.sockets.tcp handle
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans again)
+    rcases read.same_or_written with rfl | ⟨_, _, _, written, _⟩
+    · exact .same rfl
+    · exact .same (congrArg (·.host) written.frame)
+  | addUdp _ _ ran =>
+    unfold sockets.SocketSet.add_udp at ran
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    exact .same (by rw [← (Library.ok_pair_inj ran).2])
+  | removeUdp _ _ _ _ ran => exact .same (congrArg (·.host) (remove_udp_tcp ran))
+  | permitBootstrap _ _ _ _ ran => exact .same (congrArg (·.host) (permit_ipv4_bootstrap_tcp ran))
+  | endBootstrap _ _ _ _ ran => exact .same (congrArg (·.host) (end_ipv4_bootstrap_tcp ran))
+  | _ => first
+    | exact .same rfl
+    | simp [PublicCall.layerFree, PublicCall.UdpCallsOf, PublicCall.UdpMadeOf, PublicCall.SettingOf] at other
+
+/-- **Every call.** -/
+theorem PublicCall.Saw.texts (saw : call.Saw m next seen) (reached : PublicReached p before m) :
+    PublicTextStood m before.sockets.tcp.host after.sockets.tcp.host (PublicObservation.tcpSteps seen) := by
+  cases saw with
+  | tcp _ calls _ steps _ _ _ _ _ texts => rwa [(tcpRanSeen_steps steps calls)]
+  | poll _ _ _ _ _ _ _ _ texts => exact texts
+  | receiveLimit => exact .same rfl
+  | nothing _ free => exact PublicCall.texts (next := m) (seen := []) reached (.inl free)
+  | udp _ _ record named => exact PublicCall.texts (next := m) (seen := []) reached (.inr (.inl ⟨record, named⟩))
+  | made _ _ _ _ named => exact PublicCall.texts reached (.inr (.inr (.inl named)))
+  | setting _ _ _ _ named => exact PublicCall.texts reached (.inr (.inr (.inr named)))
+
+#print axioms PublicCall.Saw.texts
+
+end StackGlue.Poll
