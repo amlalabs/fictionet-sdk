@@ -3,7 +3,7 @@ Public TCP slice I/O (`TcpSockets.send_slice` and `TcpSockets.recv_slice`)
 preservation on `PollLiveStateByRows` over `AdmittedNativeEmptyRoutesStagedLive`.
 -/
 
-import StackProofs.Effect.Sockets.TcpTableClockKept
+import StackProofs.Effect.Sockets.TcpTableKept
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall
 import StackProofs.Top.Glue.PollTcpRecvNone
@@ -136,7 +136,7 @@ theorem public_tcp_send_slice_preserves_live (law : RowsLawful TcpRows)
       · cases Library.ok_inj hdrop; rfl
     have hts1Now : ts1.now = ss.tcp.now := by
       split at hdrop
-      · exact StackEffect.ClockKept.drop_room_leaves rfl _ hdrop
+      · exact (StackEffect.Kept.drop_room_leaves (StackEffect.Kept.TableKept.refl _) _ hdrop).clock
       · cases Library.ok_inj hdrop; rfl
     obtain ⟨⟨r1, t⟩, hws, run⟩ := Library.bind_ok_inv run
     simp only [Std.uncurry_apply_pair] at run
