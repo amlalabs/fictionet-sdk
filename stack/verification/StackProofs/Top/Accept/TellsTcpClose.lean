@@ -51,7 +51,7 @@ private theorem ends_of_abort (program : ProgramOf o s before g r) (reached : Pu
     (table : PublicTcpTableKept p before.sockets.tcp) (minted : handle.tag ≠ 0#u64) {slot : Usize}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot)) {opens : Usize → Prop}
     {number : U64} {ans : TcpHostAnswer} {pre post : List (TcpSettleCall × TcpSettleAnswer)} {next : p.TcpTable}
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens false before.sockets.tcp
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp
       (pre ++ (.inl (.Abort ⟨slot, number⟩, tcpNoOctets), .inl (ans, [])) :: post) next)
     (quiet : ∀ c ∈ pre, NumbersWithin (fun _ => False) c.1 c.2) (said : ans = .Taken ∨ ∃ e, ans = .Refused e)
     (over : ∀ nm, g.nm handle = some nm →

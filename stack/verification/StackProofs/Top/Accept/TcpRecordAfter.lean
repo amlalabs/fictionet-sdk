@@ -45,7 +45,15 @@ theorem rel_after (records : RecordsOf n m r) (holds : HoldsSettings s m)
     TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey
       s.cookieKey s.mtu (tcpAtMtu after.sockets.tcp.host s.mtu) r'.tcpLog r'.tcpEvents := by
   rw [holds.tcp, holds.tcpKey, holds.cookieKey, holds.mtu, log, events, records.tcpLog, records.tcpEvents]
-  exact reached.tcp
+  exact reached.tcp.1
+
+theorem rel_ran (records : RecordsOf n m r) (holds : HoldsSettings s m)
+    (reached : PublicReached p after (m.tcpRan steps calls)) :
+    TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey
+      s.cookieKey s.mtu (tcpAtMtu after.sockets.tcp.host s.mtu)
+      (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }).tcpLog
+      (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }).tcpEvents :=
+  rel_after records holds reached rfl rfl
 
 theorem ran_at (holds : HoldsSettings s m)
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls
@@ -237,7 +245,7 @@ theorem StandsWith.not_reported (stands : StandsWith o s n before m g r) {table 
   refine reportsOn_nil fun question report member => ?_
   rw [split] at member
   rcases List.mem_append.mp member with early | late
-  · exact ran.1.not_reported split opening stands.reached.tcp question report early
+  · exact ran.1.not_reported split opening stands.reached.tcp.1 question report early
   · rcases List.mem_cons.mp late with is | late
     · cases is
     · obtain ⟨_, _, is⟩ := quiet _ late
@@ -253,7 +261,7 @@ theorem StandsWith.opened_unset (stands : StandsWith o s n before m g r) {table 
   refine noSetOn_userCalls fun setting data mem => ?_
   have named := stands.sets nm setting data mem
   rw [stands.records.tcpLog] at named
-  exact lt_irrefl _ ((ran.1.opened_above split opening stands.reached.tcp).2 nm named)
+  exact lt_irrefl _ ((ran.1.opened_above split opening stands.reached.tcp.1).2 nm named)
 
 /-- The state STATUS tells is that of the row of the connection. -/
 theorem StandsWith.status_row (stands : StandsWith codeOffsets s n before m g r)

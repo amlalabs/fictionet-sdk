@@ -53,10 +53,10 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.udp_seen (saw : call.Saw m next see
     | udpSendSlice _ _ _ _ answer | udpSendWritten _ _ answer =>
       cases answer with
       | Err _ => exact (made : False).elim
-      | Ok _ =>
-        first
-          | obtain ⟨_, _, _, _, _, _, _, _, _, _, events, _, _, rfl⟩ := made; exact .inr ⟨_, _, _, events, rfl⟩
-          | obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, events, _, _, rfl⟩ := made; exact .inr ⟨_, _, _, events, rfl⟩
+      | Ok result =>
+        cases result
+        obtain ⟨_, _, _, _, _, _, events, _, _, rfl⟩ := made
+        exact .inr ⟨_, _, _, events, rfl⟩
     | _ => exact (made : False).elim
 
 /-- The calls on the UDP table whose record is one of UDP's own: `add_udp`, whose record is empty, and those it has with

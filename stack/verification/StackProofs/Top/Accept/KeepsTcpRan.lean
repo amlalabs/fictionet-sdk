@@ -64,8 +64,8 @@ theorem tcpHostRan_keeps_count {TM B G C O : Type} {mem : fictionet_layer_tcp.me
   | call _ _ ran _ ih => exact ih.trans (TcpLayerTopJoin.call_keeps_count laws ran)
   | rows same _ ih => exact ih.trans same.count
   | room held _ ih => exact ih.trans held.count
-  | sent _ place _ _ _ _ ih => exact ih.trans (laws.rows.2.1 _ _ _ _ place _).1
-  | received _ place _ _ _ _ _ ih => exact ih.trans (laws.rows.2.1 _ _ _ _ place _).1
+  | sent place _ _ _ _ ih => exact ih.trans (laws.rows.2.1 _ _ _ _ place _).1
+  | received place _ _ _ _ _ ih => exact ih.trans (laws.rows.2.1 _ _ _ _ place _).1
 
 /-- The table has its places after host calls. -/
 theorem TcpPlaces.ran {one two : p.TcpTable} {mtu : U32} (places : TcpPlaces s one)

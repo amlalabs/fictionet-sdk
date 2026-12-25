@@ -242,7 +242,7 @@ theorem PublicReached.set_named (reached : PublicReached p before m)
   obtain ⟨row, slot⟩ := kept.seated es read _ e here
   have held := kept.named es read _ e row here inUse slot
   rw [opened] at held
-  exact TcpTop.row_named reached'.tcp slot.choose_spec.2.2 held.generation
+  exact TcpTop.row_named reached'.tcp.1 slot.choose_spec.2.2 held.generation
     fun zero => held.numbered (congrArg some zero)
 
 #print axioms PublicReached.set_named

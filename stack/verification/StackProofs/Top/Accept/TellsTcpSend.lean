@@ -211,18 +211,18 @@ private theorem written_taken (stands : StandsWith codeOffsets s n before m g r)
   obtain ⟨held, loan, rfl, octets, lent⟩ := stands.lent handle fun none_ =>
     positive (UScalar.eq_of_val_eq (Nat.le_zero.mp (by simpa [none_] using fits)))
   obtain ⟨_, _, _, _, ran', -, -, -, taken, -⟩ := lent.commit p.storage.tcpLayer p.storage.tcpEntries
-    (fun _ _ place => (open_resolution_rows_ringWf stands.reached.tcp place).1) count
+    (fun _ _ place => (open_resolution_rows_ringWf stands.reached.tcp.1 place).1) count
   obtain ⟨rfl, -⟩ := Library.ok_pair_inj (ran.symm.trans ran')
-  exact ⟨taken.mpr (octets ▸ fits), held, loan, rfl, octets, lent⟩
+  exact ⟨taken.mpr (fits.trans_eq (congrArg List.length octets).symm), held, loan, rfl, octets, lent⟩
 
 /-- `send_written` of a count within the room: one SEND of the octets the program left there. -/
 private theorem tellsTcp_sendWritten_called (stands : StandsWith codeOffsets s n before m g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {count slot : Usize} {entry : sockets.TcpEntry}
     {nm : TcpName} {conn : fictionet_layer_tcp.conn.Conn _ _}
-    (selected : TcpEntryAt p.tcp before.sockets.tcp handle slot entry)
+    (selected : StackGlue.Poll.TcpEntryAt p.tcp before.sockets.tcp handle slot entry)
     (positive : count ≠ 0#usize) (fits : count.val ≤ (g.room handle).length)
     (named : TcpSendNamed p.tcp before.sockets.tcp slot entry nm)
-    (read : fictionet_core.layer.Rows.row TcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+    (read : fictionet_core.layer.Rows.row (TcpMem).fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
       before.sockets.tcp.host.rows slot = ok (some conn)) {next : p.TcpTable}
     (ran : sockets.tcp_data.TcpSockets.send_written p.tcp before.sockets.tcp handle count = ok (.Ok (), next))
     (step : Step) :
@@ -239,7 +239,7 @@ private theorem tellsTcp_sendWritten_called (stands : StandsWith codeOffsets s n
   obtain ⟨-, going⟩ := TcpTop.row_takes_send_takes_data
     (tcpRel_of_reached stands.reached stands.records stands.holds) (stands.program.row_owns stands.table has)
     (by rw [named.row]; exact asked.trans (congrArg ok (yes.mpr ⟨_, rfl, takes⟩)))
-  have within : count.val ≤ loan.written.length := octets ▸ fits
+  have within : count.val ≤ loan.written.length := fits.trans_eq (congrArg List.length octets).symm
   have sent := (tcpWrittenOctets_val _ _ (within.trans (run.whole ▸ Nat.min_le_left _ _))).trans (run.tail within)
   rw [octets] at sent
   exact ⟨_, held, fits, rfl, .inr ⟨g_over_none_of_not_ended stands.program has going, nm, has,
@@ -251,8 +251,8 @@ theorem tellsCall_tcpSendWritten (handle : sockets.TcpHandle) (minted : handle.t
     TellsCall codeOffsets s
       (PublicCall.tcpSendWritten (p := p) (before := before) handle minted count answer next ran) := by
   obtain ⟨calls, made, case_⟩ := tcp_send_written_cases (laws := p.storage.tcpLayer) p.storage.tcpEntries ran
-  refine tellsCall_tcp made fun steps step stands _ _ _ _ => ?_
-  have room {slot entry} (selected : TcpEntryAt p.tcp before.sockets.tcp handle slot entry) :=
+  refine tellsCall_tcp made @fun _ m g _ steps step stands _ _ _ _ => ?_
+  have room {slot entry} (selected : StackGlue.Poll.TcpEntryAt p.tcp before.sockets.tcp handle slot entry) :=
     (stands.program.tcp _ _ (tcpNamed_of_selected minted selected)).room
   cases case_ with
   | unknown row =>

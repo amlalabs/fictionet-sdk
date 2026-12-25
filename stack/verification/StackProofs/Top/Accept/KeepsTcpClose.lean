@@ -105,7 +105,7 @@ private theorem keeps_withoutTcp {next : p.Sockets} {call : PublicCall p before 
     {steps : List TcpLayerTopJoin.TcpSettleEv} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     {old new : sockets.TcpEntry} (stands : StandsWith codeOffsets s n before m g r)
     (reached : PublicReached p { before with sockets := next } (m.tcpRan steps calls)) (named : call.TcpCallsOf calls)
-    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens true before.sockets.tcp calls next.tcp)
+    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls next.tcp)
     (onRow : ∀ c ∈ calls, OnRow (UScalar.cast .Usize handle.row) c) (shown : StepOf call step)
     (tells : Tells codeOffsets s (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
       { tcpLog := steps, tcpEvents := tcpHostEvents calls } g told step)

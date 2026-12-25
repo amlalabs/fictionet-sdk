@@ -101,7 +101,7 @@ private theorem room_given {m : PublicModel p} (reached : PublicReached p before
       cases is
       have gave := TcpSendRoomCall.of_run p.storage.tcpEntries (written := written) ran
       obtain ⟨loan, named, octets, -, stands, -⟩ := gave.gives p.storage.tcpLayer
-        (fun _ _ place => (open_resolution_rows_ringWf reached.tcp place).1) (length first rfl)
+        (fun _ _ place => (open_resolution_rows_ringWf reached.tcp.1 place).1) (length first rfl)
       exact ⟨loan, named, congrArg (·.val) octets, stands⟩
   | _ => cases is
 
@@ -123,7 +123,7 @@ theorem RoomsLent.step {step : Step} {r' : Records} {tcpNow : Nat} (lent : Rooms
     have said := tells.1
     rw [is] at said
     obtain ⟨-, -, -, ⟨nm, has, -⟩, rfl⟩ := said
-    rw [put_here]
+    simp only [put_here]
     refine ⟨?_, room_given reached call (shown.said.symm.trans is)⟩
     by_contra unheld
     exact nomatch (program.unheld h unheld).symm.trans has

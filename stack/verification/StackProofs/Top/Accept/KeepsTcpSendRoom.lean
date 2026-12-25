@@ -100,7 +100,7 @@ theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handl
   have call : TcpSendRoomCall p.tcp before.sockets.tcp handle written (.Ok lent) (back (.Ok written)) :=
     .of_run p.storage.tcpEntries ran
   obtain ⟨_, _, _, _, _, _, _, _, rowsHeld⟩ := call.filled p.storage.tcpLayer
-    (fun _ _ found => (open_resolution_rows_ringWf stands.reached.tcp found).1) (length lent rfl)
+    (fun _ _ found => (open_resolution_rows_ringWf stands.reached.tcp.1 found).1) (length lent rfl)
   obtain ⟨slot, entry, selected, wrote, epoch, now⟩ := room_written call
   have rows := sameTcpRows_of_written (before := before) wrote rfl rfl rfl
   obtain ⟨⟨count, places, isCount⟩, entries, small⟩ := stands.program.tcpPlaces.written wrote
