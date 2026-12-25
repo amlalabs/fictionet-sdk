@@ -1,5 +1,5 @@
-import StackProofs.Top.Glue.PollEntryTcpEventMtuFresh
-import StackProofs.Top.Glue.PollEntryTcpEventMtuListenHost
+import TcpLayer.Lemmas.DeviceMtu.Fresh
+import TcpLayer.Lemmas.DeviceMtu.ListenHost
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Wf
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ListenSynAcceptResult
@@ -20,7 +20,7 @@ import TcpLayer.Effect.Arrive.HandshakeWaiter
 3. `mtu_accept_syn_row_wf`, `mtu_accepted_syn_row_frame`, and
    `mtu_listen_syn_notBefore_due` for `MtuRowsInv`/`MtuNotBeforeInv`/`MtuDueInv`. -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin
@@ -30,7 +30,7 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpDeviceMtu
 
 section ListenSynHelpers
 
@@ -639,4 +639,4 @@ theorem mtu_listen_inc_local_bound {receiveBytes : Usize} {key : Std.Array U8 32
 
 end ListenSynHelpers
 
-end StackGlue.Poll
+end TcpDeviceMtu

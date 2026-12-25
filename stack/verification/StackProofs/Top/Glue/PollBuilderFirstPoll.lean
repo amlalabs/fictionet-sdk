@@ -313,7 +313,7 @@ theorem builder_first_poll_forces_sync_slow
   obtain ⟨addrs', uChecked, tMtu, steps⟩ := sync_sockets_slow_factor hSync
   have hMtuSync : synced.tcp.host.device_mtu = s.cx.device_ip_mtu := by
     have hMtuStep := steps.setDeviceMtu
-    have hEqMtu := tcp_set_device_mtu_eq.mp hMtuStep
+    have hEqMtu := TcpDeviceMtu.tcp_set_device_mtu_eq.mp hMtuStep
     have hPair := steps.unblocked s2.stack.turn .First
     change (do
       let t ← (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked tMtu
