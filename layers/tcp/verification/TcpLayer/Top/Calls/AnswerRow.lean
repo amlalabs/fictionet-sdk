@@ -1,4 +1,6 @@
+import RfcFormTcpHeldListen
 import TcpLayer.Lemmas.Data.Align.RecReadsPrefixProtoAlign
+import TcpLayer.Top.Calls.NameOver
 import TcpLayer.Top.Calls.SegmentRan
 
 /-! # The row that took the answer to its SYN, and nothing since
@@ -43,7 +45,7 @@ theorem DialledRow.peer (dialled : DialledRow laws config key cookieKey deviceMt
     rw [dialled.active.2.2.2.phase_eq, rowPhase]
     split <;> first | rfl | contradiction
   by_contra none_
-  simp only [phase, established, none_, Bool.false_and, Bool.or_self, Bool.false_eq_true, ↓reduceIte] at synchronized
+  simp [phase, established, none_] at synchronized
   split at synchronized <;> cases synchronized
 
 /-- A record that received one segment did so once. -/
@@ -89,22 +91,20 @@ theorem Answered.log (answered : Answered row irs edge)
   have sent := matched.snd_sync four (ahead.trans_le (wf.una_le_next.trans wf.next_le_max))
   obtain ⟨state, is, -, done, -, fin, -⟩ := matched.rcv_sync four begun
   obtain ⟨-, positions, -⟩ := matched.recv_buf_bytes four begun
-  have irs_ := congrArg Prod.fst answered.least.1
-  have next := answered.next
-  have finless : row.incarnation.recv.fin = false := by
+  have irs_ : irs = row.recv.irs.val := congrArg Prod.fst answered.least.1
+  have next : row.recv.next.val = irs + 1 := answered.next
+  have finless : row.recv.fin = false := by
     by_contra fin
     simp only [Bool.not_eq_false] at fin
-    simp only [fin, ↓reduceIte, TcpEffect.received] at positions irs_
+    simp only [fin, ↓reduceIte] at positions
     omega
   simp only [finless, Bool.false_eq_true, ↓reduceIte] at positions fin
-  have nothing : rcvdData c.agreed c.proto = 0 := by
-    simp only [TcpEffect.received] at irs_
-    omega
+  have nothing : rcvdData c.agreed c.proto = 0 := by omega
   have opened : established c.agreed c.proto = true := by
     simp only [established, dialled.peer answered.past, sent.2.2.2.1, ahead, decide_true, Bool.and_self]
   obtain ⟨before, x, later, split_, unheard, quiet⟩ := one_split (p := c.proto) (fun none_ =>
     nomatch is.symm.trans (received_of_unheard none_).1) (dialled.ran ▸ one)
-  have recv := (dialled.events _ (split_ ▸ mem_withPrefix_split before _ later)).recv_ok
+  have recv := (dialled.events _ (split_ ▸ Uniq.mem_withPrefix_split before _ later)).recv_ok
   refine ⟨x, _, dialled.ran ▸ ?_, dialled.ran ▸ sent.1, dialled.ran ▸ sent.2.1.trans answered.acks⟩
   rw [split_] at opened nothing fin is ⊢
   exact answerIn_of_reads unheard quiet recv.2.2.2.2.2.1 (short_of_received recv.1) opened (by rw [is]; rfl) nothing
@@ -140,7 +140,8 @@ theorem Answered.of_log (dialled : DialledRow laws config key cookieKey deviceMt
   rw [dialled.ran] at sent fin positions
   rw [none_] at fin
   rw [nothing] at positions
-  have next : row.incarnation.recv.next.val = irs + 1 := by
+  have first : row.recv.irs.val = irs := opened
+  have next : row.recv.next.val = irs + 1 := by
     simp only [← fin, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at positions
     omega
   refine ⟨past, ⟨by simp only [TcpEffect.received, opened, stamps], next.ge, window⟩, next, ?_⟩
@@ -169,7 +170,7 @@ theorem NameAnswered.still {es : List TcpSettleEv} {more : List LayerEvSettle}
   have open_ := fun is => closed (onward.closed is)
   have was := (answered old prior named).resolve_left open_
   obtain ⟨past, least⟩ := (onward.forward was.past).resolve_left closed
-  obtain ⟨_, _, _, dialled, -⟩ := dialledRow_of_open rel opened (.of_one one) prior named open_
+  obtain ⟨_, before, _, dialled, -⟩ := dialledRow_of_open rel opened (.of_one one) prior named open_
   obtain ⟨x, iss, answer, selected, acks⟩ := was.log dialled one
   have joined : ranIn (toHostLog (project (l ++ es))) (tcpNameId nm) =
       ranIn (toHostLog (project l)) (tcpNameId nm) ++ ranIn (toHostLog (project es)) (tcpNameId nm) := by
@@ -178,7 +179,7 @@ theorem NameAnswered.still {es : List TcpSettleEv} {more : List LayerEvSettle}
     (by rw [project_append, toHostLog_append]; exact List.mem_append_left _ opened)
     (.of_one (by rw [joined, rxs, List.filterMap_append, ← rxs, ← rxs, quiet, List.append_nil]; exact one))
     slot same closed
-  have reads := una_agreed _ c.agreed (ranIn (toHostLog (project l)) (tcpNameId nm))
+  have reads := una_agreed before.agreed c.agreed (ranIn (toHostLog (project l)) (tcpNameId nm))
   simp only [Prod.mk.injEq, selected, acks] at reads
   obtain ⟨selected, acks⟩ := una_still reads.1.symm reads.2.2.1.symm quiet
   obtain ⟨first, -, window⟩ := was.least.trans least
