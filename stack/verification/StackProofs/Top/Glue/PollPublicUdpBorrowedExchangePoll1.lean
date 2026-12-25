@@ -593,7 +593,7 @@ theorem borrowed_udp_loopback_poll1_egress
     change { s₅.tcp with now := iface1.stack.last_now } = _
     rw [hTcpEq]
   obtain ⟨qTx', met', sSync, hSyncRun, hSyncGen, _, _, hSyncTcp, hSyncSet, hSyncEnt, hSyncCnt,
-    _, _, hSyncUdp, hView', hOct'⟩ :=
+    hSyncUdp, hView', hOct'⟩ :=
     borrow_sync_sockets_slow (s₅ := clockedSockets s₅ iface1.stack.last_now) cfg
       (by rw [clockedSockets_udp, hUdpState]) (by rw [clockedSockets_config_gen, hConfigGen0])
       (by rw [clockedSockets_udp, hUdpState]; exact start.udpDeferredAt)

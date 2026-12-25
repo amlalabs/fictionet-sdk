@@ -53,11 +53,12 @@ theorem owned_udp_layer_two_rows (u : AppVecUdpState) (a b : Row)
   change (do let slice ← ok u.rows.slice; ok slice.len) = _
   exact thenOk (a := u.rows.slice) rfl (congrArg Result.ok len)
 
-/-- The longest payloads the loopback's IP sizes leave. -/
-theorem loopback_payload_limits :
-    sockets.udp.payload_max 1480#usize LENGTH4_MAX = ok 1472#usize ∧
-    sockets.udp.payload_max 1460#usize LENGTH6_MAX = ok 1452#usize := by
-  exact ⟨payload_max_eq_of_val (by unfold LENGTH4_MAX; decide),
-    payload_max_eq_of_val (by unfold LENGTH6_MAX; decide)⟩
+/-- The loopback's IP sizes send any datagram of up to 1452 octets whole. -/
+theorem loopback_send_fits {R MB : Usize} {st : fictionet_stack.Stack R MB} (sizes : st.sizes = (1480#usize, 1460#usize))
+    {length : Nat} (fits : length ≤ 1452) : length ≤ (udpLimits st).1.val := by
+  have most : LENGTH4_MAX.val = 65515 := UdpLayerSend.length4_val
+  rw [udpLimits, payloadMax_val, sizes, most]
+  change length ≤ min 1480 65515 - 8
+  omega
 
 end StackGlue.Poll

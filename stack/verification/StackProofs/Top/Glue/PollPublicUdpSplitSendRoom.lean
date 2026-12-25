@@ -43,7 +43,7 @@ private inductive UdpSendRoomRun (udp : sockets.UdpMemory UM UE U P Rows Addr) (
       {ends : addresses.Address × addresses.Address × SourceCheck} {rowBack : Option (Socket U P) → Rows}
       (selected : UdpSplitEntryAt udp before handle slot entry)
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
-      (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok ends))
+      (found : udpSendEnds udp st entry.df_mode row to_ len = ok (.Ok ends))
       (mutRow : (rowsOf udp).row_mut before.udp.rows slot = ok (some row, rowBack))
       (none_ : udpSplitPlace udp row len = ok none)
       (after : ∀ returned, back returned =
@@ -53,7 +53,7 @@ private inductive UdpSendRoomRun (udp : sockets.UdpMemory UM UE U P Rows Addr) (
       {check : SourceCheck} {rowBack : Option (Socket U P) → Rows} {place last : Usize} {first old : Slice U8}
       {octetsBack : Slice U8 → P} {put : Slice U8 → Slice U8} {entries : UE}
       (selected : UdpSplitEntryAt udp before handle slot entry)
-      (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok (loc, to_.remote.address, check)))
+      (found : udpSendEnds udp st entry.df_mode row to_ len = ok (.Ok (loc, to_.remote.address, check)))
       (goes : udpSourceRefused st row.bootstrap (loc, to_.remote.address, check) = ok false)
       (mutRow : (rowsOf udp).row_mut before.udp.rows slot = ok (some row, rowBack))
       (placed : udpSplitPlace udp row len = ok (some place)) (ends : place + len = ok last)
@@ -205,7 +205,7 @@ theorem udpSockets_send_room_writes {udp : sockets.UdpMemory UM UE U P Rows Addr
       ∃ (slot : Usize) (entry : sockets.UdpEntry) (row : Socket U P) (payload : P) (place : Usize)
         (loc : addresses.Address) (check : SourceCheck),
         UdpSplitEntryAt udp before handle slot entry ∧
-        udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok (loc, to_.remote.address, check)) ∧
+        udpSendEnds udp st entry.df_mode row to_ len = ok (.Ok (loc, to_.remote.address, check)) ∧
         UdpSplitRowWritten udp before.udp.rows (back returned).udp.rows slot row
           { row with tx := { row.tx with payload := payload } } ∧
         UdpSplitEntryWritten udp before.entries (back returned).entries slot entry
@@ -336,7 +336,7 @@ theorem udpSockets_send_room_of_fits {udp : sockets.UdpMemory UM UE U P Rows Add
     (view : UdpQueue.View (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
       (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met octets) {RS MS : Std.Usize}
     {st : fictionet_stack.Stack RS MS} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp before handle slot entry)
-    (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok ends))
+    (found : udpSendEnds udp st entry.df_mode row to_ len = ok (.Ok ends))
     (goes : udpSourceRefused st row.bootstrap ends = ok false)
     (placed : udpSplitPlace udp row len = ok (some place)) :
     ∃ first back, sockets.udp_calls.UdpSockets.send_room udp before st handle len to_ = ok (.Ok first, back) := by

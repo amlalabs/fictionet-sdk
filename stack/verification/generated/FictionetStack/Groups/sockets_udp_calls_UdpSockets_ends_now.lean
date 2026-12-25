@@ -10,8 +10,8 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_UdpSendError
-public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_limits_to
 public import FictionetStack.Groups.sockets_udp_calls_ends_of
+public import FictionetStack.Groups.sockets_udp_calls_limits_to
 public import FictionetStack.Groups.sockets_udp_calls_sourced
 public import FictionetStack.Groups.sockets_udp_calls_unheld
 public section
@@ -49,8 +49,7 @@ def sockets.udp_calls.UdpSockets.ends_now
     sockets.udp.UdpSendError)
   := do
   let limits ←
-    sockets.udp_calls.UdpSockets.limits_to UdpMemoryInst self stack df_mode
-      «to».remote.address
+    sockets.udp_calls.limits_to stack df_mode «to».remote.address
   let o ←
     UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
       self.udp.rows «at»
