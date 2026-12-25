@@ -97,7 +97,7 @@ local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsR
 
 /-- Under DF Do, what native code finds for a datagram is `TooLarge` exactly when the remote family is
 enabled and the length is over its part of the limits `path_limits` finds. -/
-private theorem sendEnds_too_large {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks} {row : Socket U P}
+private theorem sendEnds_too_large {udp : sockets.UdpMemory UM UE U P Rows Addr} {row : Socket U P}
     (port : row.port ≠ 0#u16) {to_ : sockets.udp.UdpTo} (remotePort : to_.remote.port ≠ 0#u16)
     (given : remoteGiven to_.remote.address) {RS MS : Usize} {st : Stack RS MS} {limits : Usize × Usize}
     (found : sockets.udp_calls.path_limits st to_.remote.address (udpLimits st) = ok limits)
@@ -251,7 +251,7 @@ theorem udpSockets_send_written_too_large {udp : sockets.UdpMemory UM UE U P Row
     cases (sendEnds_too_large port remotePort given found taken).2 over
 
 /-- When IPv6 is disabled, what native code finds for a datagram to an IPv6 destination is `Unaddressable`. -/
-private theorem sendEnds_v6_disabled {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks} {row : Socket U P}
+private theorem sendEnds_v6_disabled {udp : sockets.UdpMemory UM UE U P Rows Addr} {row : Socket U P}
     {to_ : sockets.udp.UdpTo} {r : Std.Array U8 16#usize} (v6 : to_.remote.address = .V6 r)
     {RS MS : Usize} {st : Stack RS MS} (disabled : (udpLimits st).2 = 0#usize)
     {mode : fictionet_interface_datagrams.DfMode} {len : Usize}
