@@ -125,6 +125,12 @@ theorem broadcasts_asked (reached : PublicReached p before m) (there : PublicRea
     exact .rfl
   | _ => cases is
 
+/-- The addresses shown by the program use the same octets as Link. -/
+theorem shown6_octets (addressing : iface.Addressing) :
+    shown6 addressing = ((requested6 addressing).map (·.address)).map bytes16 := by
+  simp only [shown6, heldBy, ↓reduceIte, List.map_map, requested6]
+  exact List.map_congr_left fun cidr _ => sixteen_octets cidr.address
+
 /-- **`link6` for one public call**, from what the rules' table holds of the native one. -/
 theorem link6_asked {s : Settings} {r : Records} (reached : PublicReached p before m) (there : PublicReached p after next)
     (follows : m.Follows seen next) (saw : call.Saw m next seen) (shown : StepOf call step)
@@ -138,10 +144,7 @@ theorem link6_asked {s : Settings} {r : Records} (reached : PublicReached p befo
   intro t asked own reports here
   obtain ⟨accepted, e, _, _, _, is, direct, logged, adds, -⟩ := address_event_asked reached there follows saw shown here trivial
   refine ⟨.inl accepted, ?_⟩
-  have shows : shown6 step.addressing = ((requested6 step.addressing).map (·.address)).map bytes16 := by
-    simp only [shown6, heldBy, ↓reduceIte, List.map_map, requested6]
-    exact List.map_congr_left fun cidr _ => sixteen_octets cidr.address
-  rw [shows]
+  rw [shown6_octets]
   cases e with
   | normal own => exact (direct ⟨own, rfl⟩).elim
   | directRequest6 =>

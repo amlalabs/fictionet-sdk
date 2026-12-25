@@ -1,4 +1,6 @@
 import StackProofs.Top.Accept.ReadsStored
+import StackProofs.Top.Accept.LinkAsked
+import StackProofs.Top.Accept.LinkGivenRecord
 import StackProofs.Top.Glue.PollPublicPollJoinSetAnyIp
 
 /-! # What a call asked is in force after it (`InForce` of the whole-stack statement), but for the polls
@@ -18,6 +20,20 @@ namespace StackAcceptJoin
 open StackGlue.Poll StackAccept
 
 variable {p : PublicProfile}
+
+/-- The IPv6 addresses shown after a poll were installed on Ethernet, including addresses whose
+duplicate-address check failed. The dropped prefix is the constructor's ticks. -/
+theorem inForce_poll_given6 {s : Settings} {after : p.State} {m : PublicModel p} {n : Nat}
+    {r : Records} (reached : PublicReached p after m) (medium : s.medium = m.base.medium)
+    (records : RecordsOf n m r) (ticks : ∀ e ∈ m.linkLog.take n, ∃ t, e = .normal (.tick t))
+    (ethernet : s.medium = .Ethernet) :
+    ∀ address ∈ shown6 after.ifaceState.cx.addressing, StackAccept.Given6 r.linkLog address := by
+  intro address shown
+  rw [shown6_octets] at shown
+  obtain ⟨nativeAddress, asked, rfl⟩ := List.mem_map.mp shown
+  have held := (reached.lower.held.shown.1.addrs6 nativeAddress).mpr asked
+  obtain ⟨own, here, rfl⟩ := List.mem_map.mp held
+  exact given6_reached_record reached (medium.symm.trans ethernet) records ticks here
 
 /-- `InForce` after a call that is no poll, when the records hold. -/
 theorem inForce_call {o : Offsets} {s : Settings} {before after : p.State} {past m : PublicModel p} {n : Nat}
