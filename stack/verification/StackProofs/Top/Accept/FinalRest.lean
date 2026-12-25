@@ -2,6 +2,7 @@ import StackProofs.Top.Accept.AtRestAnswers
 import StackProofs.Top.Accept.AtRestConnections
 import StackProofs.Top.Accept.AtRestMessages
 import StackProofs.Top.Accept.AtRestResets
+import StackProofs.Top.Accept.AtRestSyns
 import StackProofs.Top.Accept.FinalOpenRest
 import StackProofs.Top.Accept.FinalWakeArm
 
@@ -11,7 +12,7 @@ import StackProofs.Top.Accept.FinalWakeArm
 leaves the stack at rest (`Stood.left`: `PollDoes.left`), and a question for the next poll is answered with the time it
 counts from, or the stack is at rest at that time (`CallRan.wakeNow`: `WakesFor.now`).
 
-It is NOT proved: it reads the lemmas of `FinalOpenRest`, `FinalOpenMessages` and `FinalOpenPutOff`. -/
+It is NOT proved: it reads the lemmas of `FinalOpenRest`, `FinalOpenSyns`, `FinalOpenMessages` and `FinalOpenPutOff`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -26,7 +27,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat}
 theorem nothing_left_at_rest {state : p.State} {m : PublicModel p} {g : Program} {r : Records} {clock : Int}
     (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) :
     NothingLeft codeOffsets s r g False state.ifaceState.cx.addressing clock where
-  syns := FinalOpen.syns stood rest
+  syns d dialled := ⟨syn_gone_at_rest stood rest d dialled, syn_again_at_rest stood rest d dialled⟩
   stream := FinalOpen.stream stood rest
   connections := connections_at_rest stood rest
   resets := resets_at_rest stood rest

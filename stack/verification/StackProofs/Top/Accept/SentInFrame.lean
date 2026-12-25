@@ -29,15 +29,19 @@ def HeldBack {Message : Type} (seg : Segment) : CallsEv Message → Prop
   | .pathLimited _ _ _ _ tx _ _ => tx.seg = seg
   | _ => False
 
+/-- TCP asked IP for a unit between the sockets of `pair` and gave no octets, or it held the segment `tx` back. -/
+def Withheld (pair : Lookup.Pair HostForm.Address) (tx : Tx) (events : List LayerEvSettle) (log : List TcpSettleEv) : Prop :=
+  (∃ request, tcpToAddr request.source = pair.localSocket.address ∧
+    tcpToAddr request.destination = pair.remoteSocket.address ∧ .request request ∈ downs events) ∨
+  ∃ e ∈ project log, HeldBack tx.seg e
+
 /-- What came of the segment `tx` between the sockets of `pair`, by the frames that went out, what crossed TCP's sides and
-TCP's log: a frame has its unit, TCP asked IP for it and gave no octets, or TCP held it back. -/
+TCP's log: a frame has its unit, or it was withheld. -/
 inductive SegmentWent (medium : fictionet_layer_link.Medium) (pair : Lookup.Pair HostForm.Address) (tx : Tx)
     (frames : List (List U8)) (events : List LayerEvSettle) (log : List TcpSettleEv) : Prop
   | framed {frame : List U8} (wrote : frame ∈ frames) {request : IpSend U32 Unit} {octets : List U8}
       (unit : UnitOf pair request octets tx.bytes) (carries : CarriesUnit medium request octets frame)
-  | asked {request : IpSend U32 Unit} (source : tcpToAddr request.source = pair.localSocket.address)
-      (destination : tcpToAddr request.destination = pair.remoteSocket.address) (asked : .request request ∈ downs events)
-  | held (back : ∃ e ∈ project log, HeldBack tx.seg e)
+  | withheld (why : Withheld pair tx events log)
 
 /-- It stays so when more goes out, crosses and is logged. -/
 theorem SegmentWent.mono {medium : fictionet_layer_link.Medium} {pair : Lookup.Pair HostForm.Address} {tx : Tx}
@@ -46,11 +50,13 @@ theorem SegmentWent.mono {medium : fictionet_layer_link.Medium} {pair : Lookup.P
     (logged : log ⊆ log') : SegmentWent medium pair tx frames' events' log' := by
   cases went with
   | framed wrote unit carries => exact .framed (more wrote) unit carries
-  | asked source destination asked => exact .asked source destination (List.filterMap_subset _ crossed asked)
-  | held back =>
-    obtain ⟨e, inside, back⟩ := back
-    obtain ⟨step, among, gives⟩ := List.mem_flatMap.mp inside
-    exact .held ⟨e, List.mem_flatMap.mpr ⟨step, logged among, gives⟩, back⟩
+  | withheld why =>
+    refine .withheld (why.imp ?_ ?_)
+    · rintro ⟨request, source, destination, asked⟩
+      exact ⟨request, source, destination, List.filterMap_subset _ crossed asked⟩
+    · rintro ⟨e, inside, back⟩
+      obtain ⟨step, among, gives⟩ := List.mem_flatMap.mp inside
+      exact ⟨e, List.mem_flatMap.mpr ⟨step, logged among, gives⟩, back⟩
 
 /-- The step that put a segment on record gave it to IP, or held it back. -/
 private theorem down_of_sent {Message : Type} {log : List (CallsEv Message)} {nm : Nat} {x : Tagged Message} {tx : Tx}
@@ -128,8 +134,8 @@ theorem went_of_sent (reached : PublicReached p before m) (there : PublicReached
       obtain ⟨frame, wrote, carries⟩ := frame_of_unit reached there ordered ran crossed
       exact .framed wrote ⟨protocol, source, destination, octets⟩ carries
     · exact read.elim
-    · exact .asked read.1 read.2.1 crossed
-  · exact .held back
+    · exact .withheld (.inl ⟨request, read.1, read.2.1, crossed⟩)
+  · exact .withheld (.inr back)
 
 #print axioms went_of_sent
 
