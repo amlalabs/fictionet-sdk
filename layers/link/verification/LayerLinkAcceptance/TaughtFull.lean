@@ -78,6 +78,10 @@ theorem Filled.teach {s : LinkOfArrays} {used : List Neighbour} {free : Nat} (fi
     | group group => exact absurd group one
     | locked _ at_ named live | merged _ at_ named live => exact (new at_ named (by rw [live.1]; nofun)).elim
     | renewed _ at_ named used_ => exact (new at_ named used_).elim
+    | recovered _ at_ _ empty active =>
+      rcases member (List.mem_of_getElem? at_) with old | rfl
+      · exact absurd empty (by rw [(busy _ old).1]; nofun)
+      · rw [unused.2] at active; omega
     | full _ _ none_ => exact absurd (.inl free_) (none_ _ blank).1
     | @added i n _ _ at_ first =>
       have isFree : LinkLearn.Free n t := first.elim id fun no => absurd free_ (no.1 _ blank)
@@ -230,6 +234,10 @@ theorem resolved : ∃ s, Filled s [held neighbour 0#u64 .Ours] 7 := by
       rw [this] at live
       cases live.1
     | full _ new _ | added _ new _ _ => exact absurd rfl (new _ mine nofun)
+    | recovered _ at_ _ empty active =>
+      rcases member (List.mem_of_getElem? at_) with rfl | rfl
+      · cases empty
+      · rw [unused.2] at active; omega
     | renewed _ at_ _ used_ _ =>
       obtain rfl := is at_ used_
       have row : LinkLearn.taught s neighbour neighbourMac 0#u64 resolving.asked resolving.origin =
