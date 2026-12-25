@@ -145,7 +145,9 @@ private theorem lookup6 {s s' : ArrayLink} {now : U64} {address : U128} {len : U
   split at run
   · rename_i no
     obtain rfl := Library.ok_inj run
-    exact .active (by rw [router]; simpa using fun is => (by simp [is] at no : False))
+    cases listed with
+    | true => simp at no
+    | false => exact .active router
   obtain ⟨claim, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨place, victim, run⟩ := Library.bind_ok_inv run
   split at run
@@ -153,8 +155,9 @@ private theorem lookup6 {s s' : ArrayLink} {now : U64} {address : U128} {len : U
     obtain rfl := Library.ok_inj run
     exact .full (none_ ▸ victim)
   · refine .starts (listed := listed) ?_
-    cases listed <;> simpa only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, nud_step_none_send,
-      Std.uncurry_apply_pair] using run
+    cases listed <;>
+      simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, nud_step_none_send, Std.uncurry_apply_pair] at run <;>
+      exact run
 
 theorem resolve6_now_steps {s s' : ArrayLink} {now : U64} {address : U128}
     (run : discovery.Link.resolve6_now Mem s now address = ok s') : Resolve6Now s now address s' := by
@@ -173,9 +176,11 @@ theorem resolve6_now_steps {s s' : ArrayLink} {now : U64} {address : U128}
     obtain rfl := Library.ok_inj slice
     obtain ⟨row, index, run⟩ := Library.bind_ok_inv run
     obtain ⟨stale, state, run⟩ := Library.bind_ok_inv run
+    have isStale : stale = true → row.entry.reach = .Stale := by
+      cases is : row.entry.reach <;> simp only [is, ok.injEq] at state <;> simp [← state]
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-    rw [cache_len_eq, Std.bind_ok] at run
+    rw [Std.bind_ok] at run
     split at run
     · rename_i idle
       obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
@@ -183,11 +188,14 @@ theorem resolve6_now_steps {s s' : ArrayLink} {now : U64} {address : U128}
       · obtain ⟨s1, note, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, _, asMut, run⟩ := bind_pair_ok_elim run
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj asMut)
-        obtain ⟨_, clear, run⟩ := Library.bind_ok_inv run
-        refine .stale held serial place (LinkLayerResCap.slice_index_ok_bounds _ _ _ index).2 ?_ note
+        obtain ⟨rows, clear, run⟩ := Library.bind_ok_inv run
+        refine .stale (s2 := { s1 with nd := { s1.nd with cache := arrayMutBack s1.nd.cache rows } }) held serial place
+          (LinkLayerResCap.slice_index_ok_bounds _ _ _ index).2 ?_ note
           (LinkLayerResCap.slice_update_ok_bounds _ _ _ _ clear).2 (by frame_same) (lookup6 rfl ?_)
-        · cases is : row.entry.reach <;> simp_all
-        · simpa only [cache_len_eq, Std.bind_ok] using run
+        · simp only [Bool.and_eq_true] at idle
+          exact isStale idle.1.1.1
+        · simp only [cache_len_eq, Std.bind_ok] at run
+          exact run
       · obtain rfl := Library.ok_inj run
         exact .stays
     · obtain rfl := Library.ok_inj run

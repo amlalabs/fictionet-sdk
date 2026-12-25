@@ -160,6 +160,7 @@ structure VictimSpecPost (n : ArrayNd) (claim : nd.Claim) (idx : Aeneas.Std.Usiz
     nb.address ≠ 0#u128 ∧
     (nd.Nd.is_router Mem n nb.address = ok true ∨
       (LinkEffect.claimMostValue claim).val < (LinkEffect.placeRankValue nb).val)
+  empty : (∃ nb ∈ n.cache.val, nb.address = 0#u128) → ∀ nb, n.cache.val[idx.val]? = some nb → nb.address = 0#u128
 
 theorem victim_spec (n : ArrayNd) (claim : nd.Claim) :
     ∃ idx, VictimSpecPost n claim idx := by
@@ -170,7 +171,8 @@ theorem victim_spec (n : ArrayNd) (claim : nd.Claim) :
   · have hlt : emp.val < 8 := by scalar_tac
     obtain ⟨nb, hnb, hz⟩ := hemp_lt hlt
     refine ⟨emp, { run := ?_, idx_le := hemp_post.idx_le, found := fun _ => ⟨nb, hnb, Or.inl hz⟩,
-                   full := fun h => by omega }⟩
+                   full := fun h => by omega,
+                   empty := fun _ nb' read => Option.some.inj (hnb.symm.trans read) ▸ hz }⟩
     unfold nd.Nd.victim
     rw [cache_len_eq, Std.bind_ok, hemp_post.run, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true he)]
   · have hemp8 : emp.val = 8 := by
@@ -185,7 +187,8 @@ theorem victim_spec (n : ArrayNd) (claim : nd.Claim) :
     have h8 := hpost.all_miss
     refine ⟨idx, { run := ?_, idx_le := hpost.idx_le,
                    found := fun h => let ⟨nb, hget, hnr, hle⟩ := hpost.found h; ⟨nb, hget, Or.inr ⟨hnr, hle⟩⟩,
-                   full := fun hidx8 nb hnb => ?_ }⟩
+                   full := fun hidx8 nb hnb => ?_,
+                   empty := fun ⟨nb, hnb, zero⟩ => ?_ }⟩
     · unfold nd.Nd.victim
       rw [cache_len_eq, Std.bind_ok, hemp_post.run, Std.bind_ok,
         ite_eq_right_of_eq_false _ _ (eq_false he), LinkEffect.claim_most_eq, Std.bind_ok]
@@ -195,6 +198,8 @@ theorem victim_spec (n : ArrayNd) (claim : nd.Claim) :
       have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
       exact ⟨hemp_ne j (by omega) _ (List.getElem?_eq_getElem hj),
         (h8 hidx8).2 j (Nat.zero_le _) hj8 _ (List.getElem?_eq_getElem hj)⟩
+    · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
+      exact absurd zero (hemp_ne j (by rw [hemp8, ← cache_len_8 n]; exact hj) _ (List.getElem?_eq_getElem hj))
 
 /-- A listed router can take any unlisted cache row. The neighbour cache
 has more rows than the Default Router List. -/

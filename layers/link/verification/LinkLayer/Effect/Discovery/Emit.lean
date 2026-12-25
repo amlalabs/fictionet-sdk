@@ -43,8 +43,8 @@ theorem emit_ns_row {s s' : ArrayLink} {now : U64} {place : Usize} {out out' : S
   obtain ⟨row, put, index, run⟩ := bind_pair_ok_elim run
   obtain ⟨sent, -, run⟩ := bind_ok_elim run
   obtain ⟨_, -, run⟩ := bind_ok_elim run
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj asMut)
   obtain rfl := (Library.ok_pair_inj run).1
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj asMut)
   obtain ⟨_, read, write⟩ := LinkLayerResCap.slice_index_mut_ok_bounds _ _ _ _ index
   exact ⟨row, deadline, sent, read, write _, by frame_same⟩
 
@@ -60,8 +60,8 @@ theorem dad_refused_row {s s' : ArrayLink} {now : U64} {at_ : Usize}
   obtain ⟨_, _, asMut, run⟩ := bind_pair_ok_elim run
   obtain ⟨own, put, index, run⟩ := bind_pair_ok_elim run
   obtain ⟨_, -, run⟩ := bind_ok_elim run
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj asMut)
   obtain rfl := Library.ok_inj run
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj asMut)
   obtain ⟨_, read, write⟩ := LinkLayerResCap.slice_index_mut_ok_bounds _ _ _ _ index
   exact ⟨own, deadline, read, write _, by frame_same⟩
 

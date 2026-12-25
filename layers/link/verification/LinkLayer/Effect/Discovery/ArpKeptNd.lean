@@ -113,7 +113,7 @@ theorem sending6_step_kept {s s' : ArrayLink} {now : U64} {address destination :
     | passed => exact .refl s
   refine first.trans ?_
   cases steps with
-  | unheld => exact .refl s1
+  | unheld => exact .refl _
   | @held _ _ _ s2 _ _ _ timer _ use =>
     have second : StepKept s1 s2 := by
       cases timer with
@@ -122,7 +122,7 @@ theorem sending6_step_kept {s s' : ArrayLink} {now : U64} {address destination :
     refine second.trans ?_
     cases use with
     | stale _ _ run => exact apply6_step_kept run
-    | passed => exact .refl s2
+    | passed => exact .refl _
 
 theorem dad_timer_step_kept {s s' : ArrayLink} {now : U64} {at_ : Usize}
     (h : discovery.Link.dad_timer Mem s now at_ = ok s') : StepKept s s' := by

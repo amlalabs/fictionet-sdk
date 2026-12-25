@@ -62,7 +62,96 @@ theorem lookup_anew_kept {s s1 s2 s' : ArrayLink} {address : U128} {at_ : Usize}
     (state : row.entry.reach = .Stale) (note : discovery.Link.note_ns_evicted Mem s row.ns_spaced_from = ok s1)
     (write : s2.nd.cache.val = s1.nd.cache.val.set at_.val nd.NO_NEIGHBOUR6) (kept : LinkRecord.Keeps [.ndCache] s1 s2)
     (look : Lookup6 s2 s.now address s') : CountKept s s' := by
-  sorry
+  obtain ⟨spaced, _⟩ := note_ns_evicted_kept note
+  have both := spaced.trans kept
+  have w : RowWritten s s2 at_.val row nd.NO_NEIGHBOUR6 := ⟨read, by rw [write, spaced.nd_cache], both.mono⟩
+  have empty : nd.NO_NEIGHBOUR6.address = 0#u128 := by rw [no_neighbour6_eq]
+  have inside : at_.val < 8 := by simpa using (List.getElem?_eq_some_iff.mp read).1
+  have here : row.address = address := by
+    obtain ⟨i, post⟩ := place_spec s.nd address
+    obtain rfl := Library.ok_inj (post.run.symm.trans place)
+    obtain ⟨_, row', read', here⟩ := post.found inside
+    exact Option.some.inj (read'.symm.trans read) ▸ here
+  refine .of fun counted => ?_
+  have distinct : CacheNodup s2 := cacheNodup_set_zero counted.distinct empty w.write
+  have after : CacheCounted s2 := counted.written w
+    ((LinkLayerArp.StepKept.of_cache kept).ready ((LinkLayerArp.note_ns_evicted_step_kept note).ready counted.ready))
+    distinct fun held => absurd empty held
+  -- The empty place counts two; a listed router's entry counted one, and the router may be reported.
+  have emptied : noticesDue s2 ≤ noticesDue s + if Listed s2.nd address then 2 else 0 := by
+    have least := takenLeft_le_placeLeft (n := s.nd) (now := s.now) (row := row) (by
+      rintro (none_ | failed)
+      · exact held (here.symm.trans none_)
+      · simpa [state] using counted.failed row (List.mem_of_getElem? read) (here ▸ held) failed)
+    have listed : Listed s2.nd address ↔ Listed s.nd address := by unfold Listed; rw [both.nd_routers]
+    unfold takenLeft at least
+    rw [ite_eq_right (by simp [state]), here] at least
+    simp only [listed]
+    by_cases known : Listed s.nd address
+    · have due := w.due
+      rw [placeLeft_empty (.inl empty)] at due
+      rw [ite_eq_left known] at least ⊢
+      omega
+    · have due := w.due_same_router counted.distinct distinct fun router is =>
+        iff_of_false (fun same => known (here ▸ same.2 ▸ is)) fun same => same.1.1 empty
+      rw [placeLeft_empty (.inl empty)] at due
+      rw [ite_eq_right known] at least ⊢
+      omega
+  have spare : nd.NO_NEIGHBOUR6 ∈ s2.nd.cache.val := by rw [w.write]; exact List.mem_set (by simpa using inside) _
+  have vacant {claim : nd.Claim} {slot : Usize} (victim : nd.Nd.victim Mem s2.nd claim = ok slot) :
+      ∃ found, s2.nd.cache.val[slot.val]? = some found ∧ found.address = 0#u128 := by
+    obtain ⟨i, post⟩ := victim_spec s2.nd claim
+    obtain rfl := Library.ok_inj (post.run.symm.trans victim)
+    obtain ⟨found, read, _⟩ := post.found (Nat.lt_of_le_of_ne post.idx_le fun full => (post.full full _ spare).1 empty)
+    exact ⟨found, read, post.empty ⟨_, spare, empty⟩ found read⟩
+  have finds {claim : nd.Claim} (victim : nd.Nd.victim Mem s2.nd claim = ok 8#usize) : False := by
+    obtain ⟨_, read, _⟩ := vacant victim
+    simpa using (List.getElem?_eq_some_iff.mp read).1
+  have absent : ∀ other ∈ s2.nd.cache.val, other.address ≠ address := by
+    intro other member same
+    obtain ⟨j, inJ, rfl⟩ := List.getElem_of_mem member
+    by_cases slot : j = at_.val
+    · subst slot
+      simp only [w.write, List.getElem_set_self] at same
+      exact held (same.symm.trans empty)
+    · simp only [w.write, List.getElem_set_ne (Ne.symm slot)] at same
+      exact counted.distinct j at_.val (by simpa using inJ) inside slot _ row
+        (List.getElem?_eq_getElem (by simpa using inJ)) read (same ▸ held) (here ▸ held) (same.trans here.symm)
+  have missing : nd.Nd.place Mem s2.nd address = ok 8#usize := by
+    obtain ⟨i, post⟩ := place_spec s2.nd address
+    rw [post.run]
+    refine congrArg ok (UScalar.eq_of_val_eq (Nat.le_antisymm post.idx_le (Nat.le_of_not_lt fun small => ?_)))
+    obtain ⟨_, other, read, same⟩ := post.found small
+    exact absent other (List.mem_of_getElem? read) same
+  cases look with
+  | active unlisted =>
+    rw [is_router_spec, ok.injEq, decide_eq_false_iff_not] at unlisted
+    refine ⟨fun _ => both.now, fun _ => after, fun _ => ?_⟩
+    rwa [ite_eq_right (show ¬ Listed s2.nd address from unlisted)] at emptied
+  | full victim => exact (finds victim).elim
+  | starts run =>
+    rw [← both.now] at run
+    have ready := (LinkLayerArp.apply6_step_kept run).ready
+    cases lookup_steps missing run with
+    | full _ _ victim => exact (finds victim).elim
+    | exhaustedFresh _ _ _ _ _ _ _ exhausted =>
+      rw [(apply6Exhausted_eq_false _ _ _).mpr fun _ _ => both.resolution_serial.symm ▸ serial] at exhausted
+      cases exhausted
+    | exhaustedUpdate found | update found => exact absurd rfl found
+    | evictRefused _ _ victim _ slice index _ _ lives =>
+      obtain rfl := Library.ok_inj slice
+      obtain ⟨_, read, none_⟩ := vacant victim
+      exact absurd (Option.some.inj (read.symm.trans (slice_index_ok_bounds _ _ _ index).2) ▸ none_) lives
+    | fresh _ _ victim _ new =>
+      have slice := new.slice
+      obtain rfl := Library.ok_inj slice
+      obtain ⟨_, read, none_⟩ := vacant victim
+      obtain rfl := Option.some.inj (read.symm.trans (slice_index_ok_bounds _ _ _ new.row).2)
+      obtain ⟨now, counted', row', named, entry, due⟩ := fresh_due new ready absent held rfl (.inl none_) after
+      refine ⟨fun _ => now.trans both.now, fun _ => counted', fun _ => ?_⟩
+      unfold takenLeft at due
+      rw [placeLeft_empty (.inl none_), ite_eq_right (fun is => is.1 none_), named, entry, ite_eq_left rfl] at due
+      split_ifs at due emptied <;> omega
 
 theorem resolve6_kept {s s' : ArrayLink} {address : U128}
     (run : discovery.Link.resolve6 Mem s s.now address = ok s') : CountKept s s' := by
