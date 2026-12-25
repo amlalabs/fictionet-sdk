@@ -66,7 +66,7 @@ theorem learn_preserves_coherent {s s' : ArrayLink} {address : U32}
   cases (learn_effect Mem s address link now insert announced merged s').mp h with
   | group _ => exact coh
   | refused _ _ _ _ _ => exact coh
-  | full _ _ _ _ _ _ _ => exact coh
+  | full _ _ _ _ _ _ _ _ => exact coh
   | @locked count at_ rows back n put _ _ _ _ asMut write _ =>
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
@@ -102,7 +102,7 @@ theorem learn_preserves_coherent {s s' : ArrayLink} {address : U32}
       rw [hback n_upd, List.getElem?_set_self hlt8] at hm
       cases hm
       exact held.1
-  | @added count at_ at1 used1 before rows rows' back _ _ len _ _ _ _ _ room nextUsed asMut write rem =>
+  | @added count at_ _ at1 used1 before rows rows' back _ _ len _ _ _ _ _ _ room nextUsed asMut write rem =>
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
     obtain ⟨hlt8, hrows_val⟩ := LinkLayerResCap.slice_update_ok_bounds s.neighbours at1

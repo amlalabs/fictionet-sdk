@@ -1,3 +1,6 @@
+import LinkLayer.Lemmas.NoHangs.SilentArp
+import LinkLayer.Top.Form.Agree
+import LinkLayer.Top.Form.PacketsUp
 import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Form.DisabledV6.Pull
 
@@ -50,7 +53,7 @@ private theorem arpFailureScan_ring_cfg {now : U64} {idx : Nat} {s final : Array
     rw [ih, step.queue, List.append_assoc]; rfl
 
 /-- `refused` continuation for `DisabledV6EthConfigRel c₀`. -/
-theorem disabledV6EthConfigRel_refused {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem disabledV6EthConfigRel_refused_with_arp_record {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
     {l : List LinkConfigEv} {h : LinkCrossed} (now : U64) (why : fictionet_interface_packets.Taken)
     (hrel : DisabledV6EthConfigRel c₀ s l h) :
     ∃ s'' es', linkTakes.refused s now why = ok s'' ∧
@@ -58,7 +61,9 @@ theorem disabledV6EthConfigRel_refused {c₀ : _root_.Link.Calls.Config} {s : Ar
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es' ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es'
         ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-      ∀ e ∈ es', ¬ e.IsSetting := by
+      (∀ e ∈ es', ¬ e.IsSetting) ∧
+      (LinkArpTableHeld c₀ s l → LinkArpTableHeld c₀ s'' (l ++ es')) ∧
+      (LinkArpRequestsRecorded c₀ s l → LinkArpRequestsRecorded c₀ s'' (l ++ es')) := by
   obtain ⟨cs, body⟩ := hrel
   have inv := body.inv
   have hst : _root_.Link.Calls.Step (effectiveConfig c₀ cs) cs.state (.station .taken) cs.state :=
@@ -74,10 +79,24 @@ theorem disabledV6EthConfigRel_refused {c₀ : _root_.Link.Calls.Config} {s : Ar
     inv
   exact ⟨s, [.normal (.station .taken)], rfl, ⟨cs, body'⟩,
     fun e he => by simp at he; subst he; simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-    disabledV6EthConfig_onTime body'.runs body'.inv _ _, by simp⟩
+    disabledV6EthConfig_onTime body'.runs body'.inv _ _, by simp,
+    fun pairs => ⟨cs, body'.runs, pairs.read body.runs⟩,
+    fun requests => ⟨cs, body'.runs, requests.read body.runs⟩⟩
 
-/-- `MeetsRfc.pull` for `DisabledV6EthConfigRel c₀`. -/
-theorem disabledV6EthConfigRel_pull {c₀ : _root_.Link.Calls.Config}
+theorem disabledV6EthConfigRel_refused {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
+    {l : List LinkConfigEv} {h : LinkCrossed} (now : U64) (why : fictionet_interface_packets.Taken)
+    (hrel : DisabledV6EthConfigRel c₀ s l h) :
+    ∃ s'' es', linkTakes.refused s now why = ok s'' ∧
+      DisabledV6EthConfigRel c₀ s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
+      (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es' ∧
+      Machines.Calls.OnTime (linkConfigRfc c₀) l es'
+        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
+      ∀ e ∈ es', ¬ e.IsSetting := by
+  obtain ⟨s'', es', run, rel, at_, on, plain, _, _⟩ := disabledV6EthConfigRel_refused_with_arp_record now why hrel
+  exact ⟨s'', es', run, rel, at_, on, plain⟩
+
+/-- The selected pull and refusal keep the ARP record on their exact logs. -/
+theorem disabledV6EthConfigRel_pull_with_arp_record {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} (now : U64)
     (hrel : DisabledV6EthConfigRel c₀ s l h) :
     ∃ p s' es, linkTakes.pull s now = ok (p, s') ∧
@@ -90,8 +109,10 @@ theorem disabledV6EthConfigRel_pull {c₀ : _root_.Link.Calls.Config}
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
           ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now) ∧
-        ∀ e ∈ es', ¬ e.IsSetting) ∧
-      ∀ e ∈ es, ¬ e.IsSetting := by
+        (∀ e ∈ es', ¬ e.IsSetting) ∧
+        (LinkArpRecord c₀ s' (l ++ es) → LinkArpRecord c₀ s'' (l ++ es ++ es'))) ∧
+      (∀ e ∈ es, ¬ e.IsSetting) ∧
+      (LinkArpRecord c₀ s l → LinkArpRecord c₀ s' (l ++ es)) := by
   obtain ⟨cs, body⟩ := hrel
   let c := effectiveConfig c₀ cs
   let q := cs.state
@@ -100,7 +121,8 @@ theorem disabledV6EthConfigRel_pull {c₀ : _root_.Link.Calls.Config}
   · refine ⟨.Nothing, s, [], ?_, ⟨cs, by simpa [Machines.Calls.pulled] using body⟩,
       by simp [Machines.Rfc.At],
       disabledV6EthConfig_onTime (es := []) (by simpa using body.runs) inv _ _,
-      (fun _ hc => by cases hc), by simp⟩
+      (fun _ hc => by cases hc), (by simp),
+      fun record => by simpa only [List.append_nil] using record⟩
     change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _
     unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
     simp only [hfast, ↓reduceIte]
@@ -118,7 +140,7 @@ theorem disabledV6EthConfigRel_pull {c₀ : _root_.Link.Calls.Config}
       have hge' : (core.num.U64.MAX).val ≤ now1.val := hge
       have hlt' : now1.val < U64.max := hlt_max
       rw [u64_max_val] at hge'; omega
-    obtain ⟨s2, es_a, q2, hscan_real, hrun_a, hsil_a, hd2, hnd2, hdue2, hnow2, ho2, hos2, hol2, inv2⟩ :
+    obtain ⟨s2, es_a, q2, hscan_real, hrun_a, hsil_a, hd2, hnd2, hdue2, hnow2, ho2, hos2, hol2, inv2, keepsPairs, keepsRequests⟩ :
         ∃ s2 es_a q2,
           (if now1 >= s1.arp_due then Link.fail_due_arp Mem s1 now1 else ok s1) = ok s2 ∧
           Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) es_a q2 ∧
@@ -127,7 +149,9 @@ theorem disabledV6EthConfigRel_pull {c₀ : _root_.Link.Calls.Config}
             ((_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some now1.val)) ∧
           s2.device_mtu = s1.device_mtu ∧ s2.nd = s1.nd ∧ s2.due = s1.due ∧ s2.now = now1 ∧
           s2.owed = s1.owed ∧ s2.owed_start = s1.owed_start ∧ s2.owed_len = s1.owed_len ∧
-          DisabledV6EthInv c s2 q2 := by
+          DisabledV6EthInv c s2 q2 ∧
+          (∀ entry, ArpEntryHasRow s1 entry → ArpEntryHasRow s2 entry) ∧
+          (∀ state, ArpRequestsRecorded s1 state → ArpRequestsRecorded s2 state) := by
       by_cases harp : now1 >= s1.arp_due
       · obtain ⟨s2, failed, hread, trace⟩ :=
           fail_due_arp_read s1 now1 inv1.shadow.owed_up_start_lt inv1.shadow.owed_up_len_le
@@ -201,7 +225,8 @@ theorem disabledV6EthConfigRel_pull {c₀ : _root_.Link.Calls.Config}
             (by rw [hnd_f]; exact inv1.nd_empty.q_owedNs_nil) (by rw [hnd_f]; exact inv1.nd_empty.q_enabled_none)
             (by rw [hnd_f]; exact inv1.nd_empty.q_rs_nil) hsh2' hcap2 hfresh_f
         refine ⟨s2, es_a ++ es_f, q2', by rw [ite_eq_left harp]; exact hread, runs_append hrun_a hrun_f,
-          fun e he => ?_, hd2, hnd2, hdue2, hnow2, ho2, hos2, hol2, inv2⟩
+          fun e he => ?_, hd2, hnd2, hdue2, hnow2, ho2, hos2, hol2, inv2,
+          (fail_due_arp_keeps_record (q := q) hread).1, fun state => (fail_due_arp_keeps_record (q := state) hread).2⟩
         rcases List.mem_append.mp he with h1 | h2
         · obtain ⟨e0, he0, hte0, -⟩ := hta e h1
           exact ⟨List.flatMap_eq_nil_iff.mp (hba.trans (List.flatMap_eq_nil_iff.mpr fun x hx => (post_a.silent x hx).below_nil)) e h1,
@@ -214,7 +239,7 @@ theorem disabledV6EthConfigRel_pull {c₀ : _root_.Link.Calls.Config}
             have hce2 : q2.arp.clock = s2.now.val := hsh2.clock_eq
             rw [hnow2] at hce2; exact hce2
           exact ⟨hs.below_nil, hs.above_nil, hs.up_nil, hs.down_nil, Or.inr (by rw [← hclk2]; exact hs.time_eq)⟩
-      · exact ⟨s1, [], q1, ite_eq_right harp, .nil rfl, by simp, rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv1⟩
+      · exact ⟨s1, [], q1, ite_eq_right harp, .nil rfl, by simp, rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv1, fun _ => id, fun _ => id⟩
     let es_pre := es_t ++ es_a
     have hrun_pre := runs_append hrun_t hrun_a
     have hsil_pre : ∀ e ∈ es_pre, (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
@@ -255,6 +280,31 @@ theorem disabledV6EthConfigRel_pull {c₀ : _root_.Link.Calls.Config}
             (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
             EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
         cases media : s2.medium <;> cases item <;> simp [queuedNotice, lift, Std.bind_ok, packet]
+    have finish {state : _root_.Link.Calls.State} {native : ArrayLink} {events : List _root_.Link.Calls.Ev}
+        {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
+        (returned : DisabledV6EthConfigRelBody c₀ native (l ++ events.map LinkConfigEv.normal)
+          (h ++ Machines.Calls.pulled p) { cs with state })
+        (rows : native.neighbours = s2.neighbours) (clock : native.now = now1) :
+        LinkArpRecord c₀ s l → LinkArpRecord c₀ native (l ++ events.map LinkConfigEv.normal) := by
+      intro record
+      refine arp_record_of_no_frame body.kept returned.kept (linkEvents_map_normal _)
+        (by intro frame member; cases p <;> simp [Machines.Calls.pulled] at member) ?_ ?_ record
+      · intro prior final priorRun finalRun entry member early row
+        rw [(linkConfigRuns_agree priorRun body.runs).2.arp_eq] at early
+        rw [(linkConfigRuns_agree finalRun returned.runs).2.arp_eq] at member
+        have fresh := returned.inv.fresh entry member
+        have bound : now1.val < entry.2 + s.keep_ms.val := by
+          change now1.val < entry.2 + (shadowLink s).keep_ms.val
+          rw [← clock]
+          change (shadowLink native).now.val < _
+          rw [← returned.inv.shadow.clock_eq, ← inv.shadow.station_timeout]
+          exact fresh
+        have live := inv.shadow.arp_entry_held_at early row bound hlt_max
+        have carried := keepsPairs entry live
+        simpa only [ArpEntryHasRow, rows, clock, hnow2] using carried
+      · intro _ _ _ _ asked prior row member at_ stamp
+        have after := keepsRequests _ prior
+        exact asked ((after.same (congrArg (·.val) rows)) row member at_ stamp)
     by_cases h0 : s2.owed_up_len = 0#usize
     · have hpull : linkTakes.pull s now = ok (.Nothing, s2) := by rw [hpo_step, ite_eq_left h0]
       have body2 := body.extend_normal hrun_pre (xs := Machines.Calls.pulled .Nothing)
@@ -266,7 +316,8 @@ theorem disabledV6EthConfigRel_pull {c₀ : _root_.Link.Calls.Config}
           · have : (_root_.Link.Calls.rfc c).time e = some t' := ht'; rw [hnone] at this; cases this
           · have : (_root_.Link.Calls.rfc c).time e = some t' := ht'; rw [hsome] at this; exact Option.some.inj this.symm,
         disabledV6EthConfig_onTime body2.runs body2.inv _ _, (fun _ hc => by cases hc),
-        linkConfigKept_logs_no_setting body.kept body2.kept (linkEvents_map_normal _) (linkUncalled_pulled _)⟩
+        linkConfigKept_logs_no_setting body.kept body2.kept (linkEvents_map_normal _) (linkUncalled_pulled _),
+        finish (p := .Nothing) body2 rfl hnow2⟩
     · have hpos : 0 < s2.owed_up_len.val := by
         have : s2.owed_up_len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq e); omega
       have hst_lt : s2.owed_up_start.val < 32 := inv2.shadow.owed_up_start_lt
@@ -353,14 +404,39 @@ theorem disabledV6EthConfigRel_pull {c₀ : _root_.Link.Calls.Config}
         disabledV6EthConfig_onTime body3.runs body3.inv _ _,
         (fun x0 hx0 why _ => by
           cases hx0
-          obtain ⟨s'', es', refused, rel, at_time, on_time, normal⟩ :=
-            disabledV6EthConfigRel_refused now why ⟨{ cs with state := q3 }, body3⟩
+          obtain ⟨s'', es', refused, rel, at_time, on_time, normal, pairs, requests⟩ :=
+            disabledV6EthConfigRel_refused_with_arp_record now why ⟨{ cs with state := q3 }, body3⟩
           exact ⟨s'', es', refused, by simpa [Machines.Calls.pulled, List.append_assoc] using rel,
-            at_time, on_time, normal⟩),
-        linkConfigKept_logs_no_setting body.kept body3.kept (linkEvents_map_normal _) (linkUncalled_pulled _)⟩
+            at_time, on_time, normal, fun prior => ⟨pairs prior.1, requests prior.2⟩⟩),
+        linkConfigKept_logs_no_setting body.kept body3.kept (linkEvents_map_normal _) (linkUncalled_pulled _),
+        finish (p := .Up (queuedNotice item)) body3 rfl hnow2⟩
 
-/-- `MeetsRfc.want` for `DisabledV6EthConfigRel c₀`. -/
-theorem disabledV6EthConfigRel_want {c₀ : _root_.Link.Calls.Config}
+/-- `MeetsRfc.pull` for `DisabledV6EthConfigRel c₀`. -/
+theorem disabledV6EthConfigRel_pull {c₀ : _root_.Link.Calls.Config}
+    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} (now : U64)
+    (hrel : DisabledV6EthConfigRel c₀ s l h) :
+    ∃ p s' es, linkTakes.pull s now = ok (p, s') ∧
+      DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ Machines.Calls.pulled p) ∧
+      (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
+      Machines.Calls.OnTime (linkConfigRfc c₀) l es
+        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
+      (∀ x, p = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+        DisabledV6EthConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
+        (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
+        Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
+          ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now) ∧
+        ∀ e ∈ es', ¬ e.IsSetting) ∧
+      ∀ e ∈ es, ¬ e.IsSetting := by
+  obtain ⟨p, s', es, run, rel, at_, time, refuses, normal, _⟩ :=
+    disabledV6EthConfigRel_pull_with_arp_record now hrel
+  exact ⟨p, s', es, run, rel, at_, time, fun x up why ok => by
+    obtain ⟨out, tail, called, reached, timed, on, plain, _⟩ := refuses x up why ok
+    exact ⟨out, tail, called, reached, timed, on, plain⟩, normal⟩
+
+#print axioms disabledV6EthConfigRel_pull_with_arp_record
+
+/-- The actual lookup without IPv6 keeps the pairs and request times in its returned record. -/
+theorem disabledV6EthConfigRel_want_with_arp_record {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} (now : U64)
     (rq : fictionet_interface_packets.Frame U32) (hrel : DisabledV6EthConfigRel c₀ s l h) :
     ∃ s' es, linkLayer.want s now rq = ok s' ∧
@@ -368,7 +444,9 @@ theorem disabledV6EthConfigRel_want {c₀ : _root_.Link.Calls.Config}
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
         ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-      ∀ e ∈ es, ¬ e.IsSetting := by
+      (∀ e ∈ es, ¬ e.IsSetting) ∧
+      (LinkArpTableHeld c₀ s l → LinkArpTableHeld c₀ s' (l ++ es)) ∧
+      (LinkArpRequestsRecorded c₀ s l → LinkArpRequestsRecorded c₀ s' (l ++ es)) := by
   obtain ⟨cs, body⟩ := hrel
   let c := effectiveConfig c₀ cs
   have inv : DisabledV6EthInv c s cs.state := body.inv
@@ -381,6 +459,11 @@ theorem disabledV6EthConfigRel_want {c₀ : _root_.Link.Calls.Config}
   have ht_a : es_t.flatMap (_root_.Link.Calls.rfc c).above = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.1
   have ht_u : es_t.flatMap (_root_.Link.Calls.rfc c).up = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.2.1
   have ht_d : es_t.flatMap (_root_.Link.Calls.rfc c).down = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.2.2.1
+  have quiet : ∀ ev ∈ es_t, LinkSilentAt c now1.val ev := fun ev member =>
+    ⟨List.flatMap_eq_nil_iff.mp ht_b ev member, List.flatMap_eq_nil_iff.mp ht_a ev member,
+      List.flatMap_eq_nil_iff.mp ht_u ev member, List.flatMap_eq_nil_iff.mp ht_d ev member,
+      (hsil_t ev member).2.2.2.2⟩
+  obtain ⟨_, asked1, table1⟩ := LinkNoHangs.runs_arp_record hrun_t quiet
   have hat1 : (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) (es_t.map LinkConfigEv.normal) :=
     disabledV6EthConfig_at_map_normal fun e he t' ht' => by
       rw [hclk_eq, ← hnow1_val]
@@ -403,8 +486,19 @@ theorem disabledV6EthConfigRel_want {c₀ : _root_.Link.Calls.Config}
     have body1 : DisabledV6EthConfigRelBody c₀ s1 (l ++ es_t.map LinkConfigEv.normal) h { cs with state := q1 } := by
       simpa only [List.append_nil] using body.extend_normal hrun_t (xs := []) (by rw [ht_b]; rfl) (by rw [ht_a]; rfl)
         (by rw [ht_u]; exact .nil) (by rw [ht_d]; exact .nil) inv1
-    exact ⟨s1, es_t.map LinkConfigEv.normal, hwant, ⟨{ cs with state := q1 }, body1⟩, hat1,
-      disabledV6EthConfig_onTime body1.runs body1.inv _ _, linkConfigKept_quiet_no_setting body.kept body1.kept (by simp)⟩
+    refine ⟨s1, es_t.map LinkConfigEv.normal, hwant, ⟨{ cs with state := q1 }, body1⟩, hat1,
+      disabledV6EthConfig_onTime body1.runs body1.inv _ _, linkConfigKept_quiet_no_setting body.kept body1.kept (by simp),
+      ?_, ?_⟩
+    · intro pairs
+      have covered : ∀ entry ∈ (shadowState q1).arp.table, ArpEntryHasRow (shadowLink s1) entry :=
+        inv.shadow.arp_table_held_of_fresh_sublist
+          (returned := inv1.shadow) (recorded := pairs.read body.runs)
+          rfl rfl table1 inv1.fresh hlt_max
+      exact ⟨_, body1.runs, covered⟩
+    · intro requests
+      refine ⟨_, body1.runs, fun row member at_ asked => ?_⟩
+      rw [asked1]
+      exact requests.read body.runs row member at_ asked
   | V4 a =>
     let addr := core.num.U32.from_be_bytes a
     obtain ⟨s2_sh, post_r4⟩ := resolve4_spec inv1.shadow addr
@@ -438,11 +532,93 @@ theorem disabledV6EthConfigRel_want {c₀ : _root_.Link.Calls.Config}
         (by rw [hsh_s2]; exact post_r4.inv)
         (by rw [hsh_s2]; exact LinkLayerResCap.resolve4_preserves_resolution_capacity inv1.cap post_r4.run)
         inv1.fresh
-    have body2 : DisabledV6EthConfigRelBody c₀ s2 (l ++ es_t.map LinkConfigEv.normal) h { cs with state := q1 } := by
-      simpa only [List.append_nil] using body.extend_normal hrun_t (xs := []) (by rw [ht_b]; rfl) (by rw [ht_a]; rfl)
-        (by rw [ht_u]; exact .nil) (by rw [ht_d]; exact .nil) inv2
-    exact ⟨s2, es_t.map LinkConfigEv.normal, hwant, ⟨{ cs with state := q1 }, body2⟩, hat1,
-      disabledV6EthConfig_onTime body2.runs body2.inv _ _, linkConfigKept_quiet_no_setting body.kept body2.kept (by simp)⟩
+    obtain ⟨forgot, recordSh, forgetRun, silent, recordInv, recordFrame, sub, kept, _, _, _⟩ :=
+      post_r4.inv.forget_entries (fun entry => ArpEntryHasRow (shadowLink s1) entry ∧ ¬ ArpEntryHasRow s2_sh entry)
+        (fun _ _ displaced => displaced.2)
+    have sameOwed : recordSh.nd.owedUp = q1.nd.owedUp := by rw [recordFrame]; rfl
+    obtain ⟨projected, projectedRun, below, above, up, down, untimed⟩ :=
+      project_arp_runs (c := c) inv1.shadow.bareIp_false inv1.q_ipv6_disabled inv1.q_missed_false
+        (List.flatMap_eq_nil_iff.mpr fun e he => (silent e he).above_nil)
+        (List.flatMap_eq_nil_iff.mpr fun e he => (silent e he).up_nil)
+        (fun e he => Or.inl (silent e he).below_nil)
+        (fun e he => Or.inl (silent e he).down_nil)
+        (by rw [sameOwed, List.drop_length]; simp) forgetRun
+    let record : _root_.Link.Calls.State := { q1 with arp := { q1.arp with table := recordSh.arp.table } }
+    have sameRecord : { recordSh with nd := { q1.nd with owedUp := recordSh.nd.owedUp } } = record := by
+      rw [sameOwed, recordFrame]
+      cases q1
+      rfl
+    rw [sameRecord] at projectedRun
+    have inv3 : DisabledV6EthInv c s2 record := by
+      have shadow : shadowState record = recordSh := by rw [recordFrame]; rfl
+      refine { inv2 with nd_empty := { inv2.nd_empty with }, shadow := ?_, fresh := ?_ }
+      · rw [shadow, hsh_s2]
+        exact recordInv
+      · exact fun ea member => inv1.fresh ea (sub.subset member)
+    have belowEmpty : projected.flatMap (_root_.Link.Calls.rfc c).below = [] :=
+      below.trans (List.flatMap_eq_nil_iff.mpr fun e he => (silent e he).below_nil)
+    have downEmpty : projected.flatMap (_root_.Link.Calls.rfc c).down = [] :=
+      down.trans (List.flatMap_eq_nil_iff.mpr fun e he => (silent e he).down_nil)
+    have body2 : DisabledV6EthConfigRelBody c₀ s2
+        (l ++ (es_t ++ projected).map LinkConfigEv.normal) h { cs with state := record } := by
+      simpa only [List.append_nil] using
+        body.extend_normal (LinkLayerState.runs_append hrun_t projectedRun) (xs := [])
+          (by rw [List.flatMap_append, ht_b, belowEmpty]; rfl)
+          (by rw [List.flatMap_append, ht_a, above]; rfl)
+          (by rw [List.flatMap_append, ht_u, up]; exact .nil)
+          (by rw [List.flatMap_append, ht_d, downEmpty]; exact .nil) inv3
+    have atForgot : (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now)
+        (projected.map LinkConfigEv.normal) :=
+      disabledV6EthConfig_at_map_normal fun ev member tick stamp => by
+        change (_root_.Link.Calls.rfc c).time ev = some tick at stamp
+        obtain ⟨original, originalMember, stampEq, _⟩ := untimed ev member
+        rw [stampEq, (silent original originalMember).time_eq] at stamp
+        cases stamp
+    have atAll : (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now)
+        ((es_t ++ projected).map LinkConfigEv.normal) := by
+      rw [List.map_append]
+      intro ev member tick stamp
+      exact (List.mem_append.mp member).elim (fun earlier => hat1 ev earlier tick stamp)
+        (fun later => atForgot ev later tick stamp)
+    refine ⟨s2, (es_t ++ projected).map LinkConfigEv.normal, hwant, ⟨{ cs with state := record }, body2⟩, atAll,
+      disabledV6EthConfig_onTime body2.runs body2.inv _ _,
+      linkConfigKept_quiet_no_setting body.kept body2.kept (by
+        intro ev member
+        obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
+        exact ⟨_, rfl⟩), ?_, ?_⟩
+    · intro pairs
+      have retained : ∀ entry ∈ (shadowState q1).arp.table, ArpEntryHasRow (shadowLink s1) entry :=
+        inv.shadow.arp_table_held_of_fresh_sublist
+          (returned := inv1.shadow) (recorded := pairs.read body.runs)
+          rfl rfl table1 inv1.fresh hlt_max
+      refine ⟨_, body2.runs, fun entry member => ?_⟩
+      change entry ∈ recordSh.arp.table at member
+      change ArpEntryHasRow s2_sh entry
+      by_contra missing
+      exact kept entry member ⟨retained entry (sub.subset member), missing⟩
+    · intro requests
+      refine ⟨_, body2.runs, fun row member at_ asked => ?_⟩
+      change (bytes4 row.address, at_.val) ∈ q1.arp.asked
+      have before : ArpRequestsRecorded (shadowLink s1) (shadowState q1) := by
+        intro old inside time stamp
+        change (bytes4 old.address, time.val) ∈ q1.arp.asked
+        rw [asked1]
+        exact requests.read body.runs old inside time stamp
+      exact post_r4.requests_recorded before row member at_ asked
+
+/-- `MeetsRfc.want` for `DisabledV6EthConfigRel c₀`. -/
+theorem disabledV6EthConfigRel_want {c₀ : _root_.Link.Calls.Config}
+    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} (now : U64)
+    (rq : fictionet_interface_packets.Frame U32) (hrel : DisabledV6EthConfigRel c₀ s l h) :
+    ∃ s' es, linkLayer.want s now rq = ok s' ∧
+      DisabledV6EthConfigRel c₀ s' (l ++ es) h ∧
+      (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
+      Machines.Calls.OnTime (linkConfigRfc c₀) l es
+        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
+      ∀ e ∈ es, ¬ e.IsSetting := by
+  obtain ⟨s', es, run, rel, at_, onTime, ordinary, _, _⟩ :=
+    disabledV6EthConfigRel_want_with_arp_record now rq hrel
+  exact ⟨s', es, run, rel, at_, onTime, ordinary⟩
 
 /-- `MeetsRfc.call` for `DisabledV6EthConfigRel c₀` (all 5 `LinkCall` constructors). -/
 theorem disabledV6EthConfigRel_call {c₀ : _root_.Link.Calls.Config}

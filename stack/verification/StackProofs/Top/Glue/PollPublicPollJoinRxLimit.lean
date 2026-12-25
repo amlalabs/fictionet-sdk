@@ -175,16 +175,49 @@ theorem configured_clock_step {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
       (by omega) (by omega)
     exact ⟨ticks, time ▸ just.1, next, limit⟩
 
+/-- A later time is a step of Link's history, at the relation of each size of Ethernet. -/
+theorem configured_clock_step_with_arp_record {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {link : ArrayLink}
+    {log : List LinkConfigEv} {h : List PollLinkEv} (rel : configuredLinkRelForMedium cfg deviceMtu .Ethernet link log h)
+    (now : U64) (within : link.now.val < U64.max) :
+    ∃ ticks, OnlyTime ((linkConfigRfc cfg).clock log now) ticks ∧
+      configuredLinkRelForMedium cfg deviceMtu .Ethernet (LinkEffect.advancedLink link now) (log ++ ticks.map .normal) h ∧
+      (LinkArpRecord cfg link log →
+        LinkArpRecord cfg (LinkEffect.advancedLink link now) (log ++ ticks.map .normal)) := by
+  have time : (LinkEffect.advancedNow link.now now).val = (linkConfigRfc cfg).clock log now := by
+    rw [LinkEffect.advancedNow_val, ← configuredLinkRel_latest rel]; rfl
+  have lower : link.now.val ≤ (LinkEffect.advancedNow link.now now).val := by
+    rw [LinkEffect.advancedNow_val]; exact Nat.le_max_right _ _
+  have upper : (LinkEffect.advancedNow link.now now).val < U64.max := by
+    rw [LinkEffect.advancedNow_val]
+    have clamped : min now.val (U64.max - 1) < U64.max := by omega
+    exact Nat.max_lt.mpr ⟨clamped, within⟩
+  unfold configuredLinkRelForMedium at rel ⊢
+  dsimp only at rel ⊢
+  split at rel <;> rename_i size
+  · rw [ite_eq_left size]
+    obtain ⟨rel, limit⟩ := rel
+    obtain ⟨ticks, timed, stage, record⟩ :=
+      (LinkClockRel.of_linkConfigRel rel).later_with_arp_record lower upper
+    obtain ⟨cs, stage⟩ := stage
+    exact ⟨ticks, time ▸ timed.1, ⟨⟨cs, stage.at_target⟩, limit⟩, record⟩
+  · rw [ite_eq_right size]
+    obtain ⟨rel, limit⟩ := rel
+    obtain ⟨ticks, timed, stage, record⟩ :=
+      (DisabledV6EthClockRel.of_configRel rel).later_with_arp_record lower upper
+    exact ⟨ticks, time ▸ timed.1, ⟨stage.at_target, limit⟩, record⟩
+
 /-- After a frame over the limit Link is at its history again, with nothing passed: the call's clock is past the
 one the history had reached. What Link logs there is normal and on that clock. -/
-theorem OverLimitDelivery.linkWent {U : Type} {above : Upper U} {s s' : Stack p.R p.MB} {u u' : U}
+theorem OverLimitDelivery.linkWentWithArpRecord {U : Type} {above : Upper U} {s s' : Stack p.R p.MB} {u u' : U}
     (over : OverLimitDelivery above s u s' u') {m : PublicModel p} (medium : s.link.medium = m.base.medium)
     {link : StackDriven.LinkState} (from_ : link = (unlimitedStack s).link ∨
       ∃ target, m.base.linkClock.Stage (unlimitedStack s).link target m.linkLog m.linkEvents ∧
         target.val ≤ (Machines.callNow s.last_now).val ∧ link = m.base.linkClock.atTarget (unlimitedStack s).link target)
     (rel : m.base.link.Rel₁ link m.linkLog m.linkEvents) :
     ∃ es, m.base.link.Rel₁ (unlimitedStack s').link (m.linkLog ++ es) m.linkEvents ∧
-      (∀ e ∈ es, LinkEvNormal e) ∧ Stamped m.linkRules m.linkLog s.last_now (m.linkLog ++ es) := by
+      (∀ e ∈ es, LinkEvNormal e) ∧ Stamped m.linkRules m.linkLog s.last_now (m.linkLog ++ es) ∧
+      (m.base.medium = .Ethernet → link.now.val < U64.max → LinkArpRecord m.base.linkCfg link m.linkLog →
+        LinkArpRecord m.base.linkCfg (unlimitedStack s').link (m.linkLog ++ es)) := by
   have bridge : linkTakes.arrive (unlimitedStack s).link s.last_now { bytes := Slice.new U8 } =
       linkTakes.arrive link s.last_now { bytes := Slice.new U8 } := by
     rcases from_ with rfl | ⟨target, staged, reached, rfl⟩
@@ -201,7 +234,8 @@ theorem OverLimitDelivery.linkWent {U : Type} {above : Upper U} {s s' : Stack p.
     have whole : (unlimitedStack s').link = link := by
       change unboundedReceive s'.link = _
       rw [same_]; exact (Library.ok_pair_inj bridge).2
-    exact ⟨[], by rw [whole, List.append_nil]; exact rel, by simp, by rw [List.append_nil]; exact .refl _ _⟩
+    exact ⟨[], by rw [whole, List.append_nil]; exact rel, by simp, by rw [List.append_nil]; exact .refl _ _,
+      fun eth => by rw [← medium, ip] at eth; cases eth⟩
   · rw [link_arrive_empty (link := (unlimitedStack s).link) ethernet, link_arrive_empty (kind.trans ethernet)] at bridge
     have whole : (unlimitedStack s').link = LinkEffect.advancedLink link s.last_now := by
       have again : LinkEffect.advancedLink link (Machines.callNow s.last_now) = LinkEffect.advancedLink link s.last_now := by
@@ -211,12 +245,37 @@ theorem OverLimitDelivery.linkWent {U : Type} {above : Upper U} {s s' : Stack p.
       rw [same_]; rfl
     have shape := m.base.linkRel
     rw [← medium, ethernet] at shape
-    obtain ⟨ticks, just, next⟩ := configured_clock_step (shape ▸ rel) s.last_now
+    obtain ⟨ticks, just, next, record⟩ :
+        ∃ ticks, OnlyTime ((linkConfigRfc m.base.linkCfg).clock m.linkLog s.last_now) ticks ∧
+          configuredLinkRelForMedium m.base.linkCfg m.base.mtu .Ethernet
+            (LinkEffect.advancedLink link s.last_now) (m.linkLog ++ ticks.map .normal) m.linkEvents ∧
+          (link.now.val < U64.max → LinkArpRecord m.base.linkCfg link m.linkLog →
+            LinkArpRecord m.base.linkCfg (LinkEffect.advancedLink link s.last_now) (m.linkLog ++ ticks.map .normal)) := by
+      by_cases within : link.now.val < U64.max
+      · obtain ⟨ticks, just, next, record⟩ := configured_clock_step_with_arp_record (shape ▸ rel) s.last_now within
+        exact ⟨ticks, just, next, fun _ => record⟩
+      · obtain ⟨ticks, just, next⟩ := configured_clock_step (shape ▸ rel) s.last_now
+        exact ⟨ticks, just, next, fun clock => (within clock).elim⟩
     change configuredLinkLogRelForMedium m.base.linkCfg m.base.mtu .Ethernet True
       (LinkEffect.advancedLink link s.last_now) (m.linkLog ++ ticks.map .normal) m.linkEvents at next
     rw [← shape, ← whole] at next
     rw [← m.base.linkRfc] at just
-    exact ⟨_, next, linkEvNormal_map_normal ticks, m.base.settings_stamped rel next (onlyTime_settings just)⟩
+    exact ⟨_, next, linkEvNormal_map_normal ticks, m.base.settings_stamped rel next (onlyTime_settings just),
+      fun _ within kept => whole.symm ▸ record within kept⟩
+
+/-- An over-limit frame keeps the old Link log shape and stamps. -/
+theorem OverLimitDelivery.linkWent {U : Type} {above : Upper U} {s s' : Stack p.R p.MB} {u u' : U}
+    (over : OverLimitDelivery above s u s' u') {m : PublicModel p} (medium : s.link.medium = m.base.medium)
+    {link : StackDriven.LinkState} (from_ : link = (unlimitedStack s).link ∨
+      ∃ target, m.base.linkClock.Stage (unlimitedStack s).link target m.linkLog m.linkEvents ∧
+        target.val ≤ (Machines.callNow s.last_now).val ∧ link = m.base.linkClock.atTarget (unlimitedStack s).link target)
+    (rel : m.base.link.Rel₁ link m.linkLog m.linkEvents) :
+    ∃ es, m.base.link.Rel₁ (unlimitedStack s').link (m.linkLog ++ es) m.linkEvents ∧
+      (∀ e ∈ es, LinkEvNormal e) ∧ Stamped m.linkRules m.linkLog s.last_now (m.linkLog ++ es) := by
+  obtain ⟨es, next, normal, stamped, _⟩ := over.linkWentWithArpRecord medium from_ rel
+  exact ⟨es, next, normal, stamped⟩
+
+#print axioms OverLimitDelivery.linkWentWithArpRecord
 
 #print axioms deliver_frame_limit
 #print axioms OverLimitDelivery.linkWent

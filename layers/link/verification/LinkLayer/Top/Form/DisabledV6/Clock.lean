@@ -1,3 +1,4 @@
+import LinkLayer.Top.Form.StartTick
 import LinkLayer.Step.DisabledV6Eth.Tick
 import LinkLayer.Top.Form.DisabledV6.Rel
 import LinkLayer.Top.Form.EventSetting
@@ -129,6 +130,36 @@ theorem later {later : U64} (rel : DisabledV6EthClockRel c₀ s t l h)
       DisabledV6EthClockRel c₀ s later (l ++ ticks.map LinkConfigEv.normal) h := by
   obtain ⟨ticks, just, after⟩ := rel.at_target.tick_to le cap
   exact ⟨ticks, just, rel.clock_le.trans le, after⟩
+
+/-- The shadow clock moves over the same native ARP rows, preserving the reached record. -/
+theorem later_with_arp_table {later : U64} (rel : DisabledV6EthClockRel c₀ s t l h)
+    (le : t.val ≤ later.val)
+    (cap : later.val < U64.max) :
+    ∃ ticks : List _root_.Link.Calls.Ev, (OnlyTime later.val ticks ∧ .tick later.val ∈ ticks) ∧
+      DisabledV6EthClockRel c₀ s later (l ++ ticks.map LinkConfigEv.normal) h ∧
+      (LinkArpTableHeld c₀ { s with now := t } l →
+        LinkArpTableHeld c₀ { s with now := later } (l ++ ticks.map LinkConfigEv.normal)) := by
+  obtain ⟨ticks, just, next⟩ := rel.later le cap
+  have prior := rel.at_target.choose_spec
+  have after := next.at_target.choose_spec
+  obtain ⟨other, observed, subset⟩ := linkConfigRuns_onlyTime_table just.1 after.runs
+  rw [(linkConfigRuns_agree observed prior.runs).2.arp_eq] at subset
+  refine ⟨ticks, just, next, fun held => ⟨_, after.runs, ?_⟩⟩
+  have covered := prior.inv.shadow.arp_table_held_of_fresh_sublist
+    (recorded := held.read prior.runs)
+    (returned := after.inv.shadow) rfl rfl subset after.inv.fresh cap
+  exact covered
+
+/-- The same tick and expiry log keeps the table and request facts when IPv6 is disabled. -/
+theorem later_with_arp_record {later : U64} (rel : DisabledV6EthClockRel c₀ s t l h)
+    (le : t.val ≤ later.val) (cap : later.val < U64.max) :
+    ∃ ticks : List _root_.Link.Calls.Ev, (OnlyTime later.val ticks ∧ .tick later.val ∈ ticks) ∧
+      DisabledV6EthClockRel c₀ s later (l ++ ticks.map LinkConfigEv.normal) h ∧
+      (LinkArpRecord c₀ { s with now := t } l →
+        LinkArpRecord c₀ { s with now := later } (l ++ ticks.map LinkConfigEv.normal)) := by
+  obtain ⟨ticks, just, next, table⟩ := rel.later_with_arp_table le cap
+  exact ⟨ticks, just, next, fun record => ⟨table record.1,
+    record.2.after_time rfl just.1 next.at_target.choose_spec.runs⟩⟩
 
 end DisabledV6EthClockRel
 

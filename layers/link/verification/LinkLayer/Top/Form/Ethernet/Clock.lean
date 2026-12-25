@@ -1,3 +1,4 @@
+import LinkLayer.Top.Form.StartTick
 import LinkLayer.Effect.Discovery.ArpKeptRx
 import LinkLayer.Lemmas.NoHangs.PrepareNone
 import LinkLayer.Top.Form.Ethernet.Pull
@@ -114,6 +115,34 @@ theorem LinkClockRel.later {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
   obtain ⟨cs, body⟩ := rel
   obtain ⟨ticks, just, cs', after⟩ := LinkConfigRel.tick_to ⟨cs, body.at_target⟩ hle
   exact ⟨ticks, just, cs', ⟨Nat.le_trans body.clock_le hle, after⟩⟩
+
+/-- Keep the complete ARP table relation across the actual tick and flush prefix. -/
+theorem LinkClockRel.later_with_arp_table {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
+    {targetClock later : U64} {l : List LinkConfigEv} {h : LinkCrossed}
+    (rel : LinkClockRel c₀ s targetClock l h)
+    (hle : targetClock.val ≤ later.val) (withinClock : later.val < U64.max) :
+    ∃ ticks : List _root_.Link.Calls.Ev, (OnlyTime later.val ticks ∧ .tick later.val ∈ ticks) ∧
+      LinkClockRel c₀ s later (l ++ ticks.map LinkConfigEv.normal) h ∧
+      (LinkArpTableHeld c₀ { s with now := targetClock } l →
+        LinkArpTableHeld c₀ { s with now := later } (l ++ ticks.map LinkConfigEv.normal)) := by
+  obtain ⟨ticks, just, next⟩ := rel.later hle
+  have prior := rel.choose_spec
+  have after := next.choose_spec
+  exact ⟨ticks, just, next, fun held => held.after_time prior.at_target.runs prior.at_target.inv
+    just.1 after.at_target.runs after.at_target.inv rfl rfl after.at_target.cap_fresh.2 withinClock⟩
+
+/-- Advancing the clock preserves both ARP facts on the chosen tick and expiry log. -/
+theorem LinkClockRel.later_with_arp_record {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
+    {targetClock later : U64} {l : List LinkConfigEv} {h : LinkCrossed}
+    (rel : LinkClockRel c₀ s targetClock l h)
+    (hle : targetClock.val ≤ later.val) (withinClock : later.val < U64.max) :
+    ∃ ticks : List _root_.Link.Calls.Ev, (OnlyTime later.val ticks ∧ .tick later.val ∈ ticks) ∧
+      LinkClockRel c₀ s later (l ++ ticks.map LinkConfigEv.normal) h ∧
+      (LinkArpRecord c₀ { s with now := targetClock } l →
+        LinkArpRecord c₀ { s with now := later } (l ++ ticks.map LinkConfigEv.normal)) := by
+  obtain ⟨ticks, just, next, table⟩ := rel.later_with_arp_table hle withinClock
+  exact ⟨ticks, just, next, fun record => ⟨table record.1,
+    record.2.after_time rfl just.1 next.choose_spec.at_target.runs⟩⟩
 
 /-! ## Direct configuration steps under `LinkClockRel` -/
 

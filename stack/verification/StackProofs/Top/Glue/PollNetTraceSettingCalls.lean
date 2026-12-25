@@ -79,7 +79,7 @@ def PublicCall.SettingOf {before after : p.State} :
     ((∀ station, address = some station → before.ifaceState.stack.link.medium = .Ethernet →
         LinkEffect.isInvalidEthAddress .Ethernet station = true) ∧ n = m ∧ seen = [])
   | .learnNeighbour4 address link next _ _, m, n, seen =>
-    ∃ events, LearnShown before.ifaceState.stack.link.medium before.ifaceState.stack next address link events ∧
+    ∃ events, LearnShownWithForget before.ifaceState.stack.link.medium before.ifaceState.stack next address link events ∧
       n = { m with
         linkTarget := linkCallClock before.ifaceState.stack, linkLog := m.linkLog ++ events, owed := ⟨next.ip⟩ } ∧
       seen = events.map .linkStep

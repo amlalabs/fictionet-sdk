@@ -50,9 +50,9 @@ theorem learn_clockParts {address : U32} {mac : Std.Array U8 6#usize} {now : U64
     {announced : Announced} {merged : Bool}
     (ran : Link.learn Mem a address mac now insert announced = ok (merged, b)) : clockParts b = clockParts a := by
   cases (learn_effect Mem a address mac now insert announced merged b).mp ran with
-  | group _ | refused _ _ _ _ _ | full _ _ _ _ _ _ _ | locked _ _ _ _ _ _ _ => rfl
+  | group _ | refused _ _ _ _ _ | full _ _ _ _ _ _ _ _ | locked _ _ _ _ _ _ _ => rfl
   | merged _ _ _ _ _ _ _ remember => exact (remember_clockParts remember :)
-  | added _ _ _ _ _ _ _ _ _ _ _ remember => exact (remember_clockParts remember :)
+  | added _ _ _ _ _ _ _ _ _ _ _ _ remember => exact (remember_clockParts remember :)
 
 theorem resolve4_clockParts {now : U64} {address : U32} (ran : Link.resolve4 Mem a now address = ok b) :
     clockParts b = clockParts a := by

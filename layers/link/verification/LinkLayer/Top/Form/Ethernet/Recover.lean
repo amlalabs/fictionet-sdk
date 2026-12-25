@@ -151,11 +151,52 @@ structure FinishLinkConfigPost (c₀ : _root_.Link.Calls.Config)
   inv : StateInv (effectiveConfig c₀ cs) s' q_fin
   late : NsLate s' q_fin
   solicit_at : SolicitAtInv s'
+  table_sublist : q_fin.arp.table.Sublist q'.arp.table
+  asked_eq : q_fin.arp.asked = q'.arp.asked
   table_fresh : ∀ ea ∈ q_fin.arp.table, q_fin.arp.clock < ea.2 + (effectiveConfig c₀ cs).station.timeout
   clean : LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s cs.state (max s.now.val (min now.val (U64.max - 1))) →
     LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' q_fin (max s.now.val (min now.val (U64.max - 1)))
   clean_from : ∀ t, q'.arp.clock ≤ t → LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' q' t →
     LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' q_fin t
+
+/-- Expiry at the end of the call keeps each remaining pair and each request time
+in the very run used by the returned Link relation. -/
+theorem FinishLinkConfigPost.arp_record {c₀ : _root_.Link.Calls.Config}
+    {s s' : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState}
+    {now : U64} {h xs : LinkCrossed} {before after : _root_.Link.Calls.State}
+    {events : List _root_.Link.Calls.Ev}
+    (post : FinishLinkConfigPost c₀ s s' l cs now h xs before events after)
+    (held : ∀ entry ∈ before.arp.table, ArpEntryHasRow s' entry)
+    (requests : ArpRequestsRecorded s' before) :
+    LinkArpTableHeld c₀ s' (l ++ events.map LinkConfigEv.normal) ∧
+      ArpRequestsRecorded s' after := by
+  refine ⟨⟨_, post.body.runs, fun entry member => held entry (post.table_sublist.subset member)⟩, ?_⟩
+  intro row member at_ asked
+  rw [post.asked_eq]
+  exact requests row member at_ asked
+
+/-- If the native call keeps the rows and its RFC run only removes pairs, advancing
+the clock and expiring entries keeps the reached ARP record. -/
+theorem FinishLinkConfigPost.arp_record_of_unchanged_rows {c₀ : _root_.Link.Calls.Config}
+    {s s' : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState}
+    {now : U64} {h xs : LinkCrossed} {before after : _root_.Link.Calls.State}
+    {events : List _root_.Link.Calls.Ev}
+    (post : FinishLinkConfigPost c₀ s s' l cs now h xs before events after)
+    (started : LinkConfigRelBody c₀ s l h cs) (rows : s'.neighbours = s.neighbours)
+    (table : before.arp.table.Sublist cs.state.arp.table)
+    (asked : before.arp.asked = cs.state.arp.asked) (within : s'.now.val < U64.max) :
+    (LinkArpTableHeld c₀ s l → LinkArpTableHeld c₀ s' (l ++ events.map .normal)) ∧
+    (LinkArpRequestsRecorded c₀ s l → LinkArpRequestsRecorded c₀ s' (l ++ events.map .normal)) := by
+  have keep : s'.keep_ms = s.keep_ms :=
+    UScalar.eq_of_val_eq (post.inv.station_timeout.symm.trans started.inv.station_timeout)
+  constructor
+  · intro pairs
+    exact ⟨_, post.body.runs, started.inv.arp_table_held_of_fresh_sublist
+      (pairs.read started.runs) post.inv rows keep (post.table_sublist.trans table) post.table_fresh within⟩
+  · intro requests
+    refine ⟨_, post.body.runs, fun row member at_ request => ?_⟩
+    rw [post.asked_eq, asked]
+    exact (requests.read started.runs).same (congrArg (·.val) rows) row member at_ request
 
 /-- Generic timed-step packager for `LinkConfigRel`: appends `flush_expired_clean`
 to produce `LinkConfigRel`, `At`, and `OnTime` at `linkConfigRfc c₀`. -/
@@ -265,6 +306,8 @@ theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
       inv := flPost.inv
       late := lateF
       solicit_at := hsol'
+      table_sublist := flPost.table_sublist
+      asked_eq := flPost.asked_eq
       table_fresh := flPost.fresh
       clean := hclean_all
       clean_from := flPost.clean }⟩
@@ -315,5 +358,8 @@ theorem linkConfigRel_quiescent_finished {c₀ : _root_.Link.Calls.Config}
   rw [hdrop_nil, List.nil_append] at hperm
   exact ⟨cs, hrun,
     LinkLayerProgress.quiescent_finished_state inv hw hw_max howed0 hnm hperm hlive htable_fresh⟩
+
+#print axioms FinishLinkConfigPost.arp_record
+#print axioms FinishLinkConfigPost.arp_record_of_unchanged_rows
 
 end LinkLayerForm

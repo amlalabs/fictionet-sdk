@@ -35,7 +35,8 @@ theorem PublicLowerReached.timeout_set {before : p.Iface} {m : PublicModel p} (a
   obtain ⟨t, rfl⟩ := shape
   refine { at_ with
     lower := ?_, ready := ⟨at_.ready.linkDue, at_.ready.linkClock, at_.ready.ipClock⟩
-    sources := at_.sources.of_cache_eq rfl rfl, installed := ?_, owed := ⟨rfl⟩, held := at_.held.same_link rfl }
+    sources := at_.sources.of_cache_eq rfl rfl, installed := ?_, owed := ⟨rfl⟩, held := at_.held.same_link rfl
+    arp := at_.arp.frame rfl (List.append_nil _) rfl }
   · simp only [PublicModel.lowerWent, List.append_nil]
     rcases at_.lower with staged | aligned
     · exact .inl ⟨staged.link, staged.targetTime, next, staged.clock⟩

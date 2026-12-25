@@ -21,7 +21,7 @@ namespace LinkStateFrame
 
 /-- One field of `StateInv` in this group. -/
 inductive ArpFld where
-  | clockEq | addrs4Len | addrs4Nodup | addrs4Perm | nbNodup | nbResolvedInTable
+  | clockEq | addrs4Len | addrs4Nodup | addrs4Perm | nbNodup | nbClaimsDistinct | nbResolvedInTable
   | tablePro | tableNodup | askedBound | askedSpacing | nbAskedLe | arpDueBound
   | nbWantUnicast | nbArpUnresolvedWanted | nbArpAttempts | nbArpWaiting | nbArpCooldown
   | nbUsedBound | nbHintValid | nbEmptySpaced
@@ -34,6 +34,7 @@ def ArpFld.reads : ArpFld → List Part
   | .addrs4Nodup => [.addresses, .addressesLen]
   | .addrs4Perm => [.addresses, .addressesLen]
   | .nbNodup => [.neighbours]
+  | .nbClaimsDistinct => [.neighbours, .now]
   | .nbResolvedInTable => [.neighbours, .now, .keepMs]
   | .tablePro => [.now]
   | .tableNodup => []
@@ -57,6 +58,7 @@ def ArpFld.specReads : ArpFld → List SpecPart
   | .addrs4Nodup => []
   | .addrs4Perm => [.addrs4]
   | .nbNodup => []
+  | .nbClaimsDistinct => []
   | .nbResolvedInTable => [.arpTable]
   | .tablePro => [.arpTable]
   | .tableNodup => [.arpTable]
@@ -88,6 +90,7 @@ def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q
   | .nbNodup => ∀ i j, i < 8 → j < 8 → i ≠ j →
         ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
           n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address
+  | .nbClaimsDistinct => ArpClaimsDistinct s.neighbours.val s.now
   | .nbResolvedInTable => ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val →
         ∃ t, HeldEntry s.keep_ms q.arp.table n t
   | .tablePro => ∀ ea ∈ q.arp.table, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧
@@ -136,6 +139,7 @@ theorem ArpFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | addrs4Nodup => exact h.addrs4_nodup
   | addrs4Perm => exact h.addrs4_perm
   | nbNodup => exact h.nb_nodup
+  | nbClaimsDistinct => exact h.nb_claims_distinct
   | nbResolvedInTable => exact h.nb_resolved_in_table
   | tablePro => exact h.table_pro
   | tableNodup => exact h.table_nodup
@@ -187,6 +191,10 @@ theorem ArpFld.frame (f : ArpFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLi
     simp only [ArpFld.holds] at h ⊢
     simp only [e0]
     exact h
+  | nbClaimsDistinct =>
+    have rows : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    have clock : s'.now = s.now := ha .now (by decide)
+    simpa only [ArpFld.holds, rows, clock] using h
   | nbResolvedInTable =>
     have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
     have e1 : s'.now = s.now := ha .now (by decide)

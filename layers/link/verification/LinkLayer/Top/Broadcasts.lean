@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.NewTick.Step
 import LinkLayer.Lemmas.Arp.Cache
 import LinkLayer.Lemmas.Broadcasts.Loop
 import LinkLayer.Lemmas.Broadcasts.Rows
@@ -157,5 +158,26 @@ theorem set_ipv4_broadcasts_returns (s : ArrayLink) (broadcasts : Slice U32) (sm
         afterTrim := { afterLoop with neighbours_used := final }
         arpDue := due })
     ⟨rfl, copy, loop, (trim_neighbours_effect Mem afterLoop _).mpr (.ok rfl trim), next, rfl⟩⟩
+
+/-- The literal broadcast write keeps the request time of each retained address. -/
+theorem set_ipv4_broadcasts_keeps_requests {q : _root_.Link.Calls.State}
+    (ran : Link.set_ipv4_broadcasts Mem s broadcasts = ok s')
+    (recorded : ArpRequestsRecorded s q) : ArpRequestsRecorded s' q := by
+  intro row member time asked
+  obtain ⟨i, within, rfl⟩ := List.getElem_of_mem member
+  have prior : i < s.neighbours.val.length := by
+    rw [s.neighbours.property]
+    rwa [s'.neighbours.property] at within
+  obtain ⟨cleared, retained⟩ := set_ipv4_broadcasts_row ran i _ _
+    (List.getElem?_eq_getElem prior) (List.getElem?_eq_getElem within)
+  by_cases changed : i < s.neighbours_used.val ∧ Link.broadcast_hop4 Mem s' s.neighbours.val[i].address = ok true
+  · rcases cleared changed.1 changed.2 with ⟨empty, _⟩ | ⟨recent, _⟩
+    · rw [empty, LinkEffect.no_neighbour_eq] at asked
+      cases asked
+    · rw [recent] at asked ⊢
+      exact recorded _ (List.getElem_mem prior) time asked
+  · rw [retained changed] at asked ⊢
+    exact recorded _ (List.getElem_mem prior) time asked
+
 
 end LinkLayerTop

@@ -178,6 +178,11 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     refine LinkStateFrame.inv_frame inv [.neighbours, .owedUp, .owedUpLen] [.failed4, .ndOwedUp]
       (by frame_same) (by frame_same) ?_
     state_frame_rest
+    case nbClaimsDistinct =>
+      change ArpClaimsDistinct after.neighbours.val before.now
+      rw [run.neighbours]
+      exact inv.nb_claims_distinct.replace run.entry rfl
+        (fun _ => .inl (LinkEffect.isPending_ne_empty run.due.1))
     case nbArpUnresolvedWanted =>
       exact fun row member unresolved =>
         inv.nb_arp_unresolved_wanted row (otherWaiting row member unresolved).1 unresolved

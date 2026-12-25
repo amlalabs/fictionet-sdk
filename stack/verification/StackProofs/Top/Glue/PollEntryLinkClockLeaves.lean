@@ -5,6 +5,7 @@ import CoreProofs.Lemmas.Loop.Admissible
 import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Top.Glue.PollEgressLinkClockLeaves
 import LinkLayer.Effect.Arrive
+import LinkLayer.Lemmas.Arp.Clock
 import LinkLayer.Effect.ArpFrame
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.RouterAdvertised
@@ -169,42 +170,8 @@ private theorem link_learn_keeps_now {s s' : ArrayLink} {addr : U32}
     {mac : Std.Array U8 6#usize} {now : U64} {ins : fictionet_layer_link.Insert}
     {ann : fictionet_layer_link.Announced} {b : Bool}
     (h : fictionet_layer_link.Link.learn Mem s addr mac now ins ann = ok (b, s')) :
-    s'.now = s.now := by
-  unfold fictionet_layer_link.Link.learn at h
-  obtain ⟨g, -, h⟩ := Library.bind_ok_inv h
-  cases g with
-  | true => cases (Library.ok_pair_inj h).2; rfl
-  | false =>
-    iterate 3 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-    obtain ⟨held, -, h⟩ := Library.bind_ok_inv h
-    cases held with
-    | true =>
-      iterate 2 (obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h)
-      iterate 3 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-      split at h
-      · cases (Library.ok_pair_inj h).2; rfl
-      · obtain ⟨s1, hrem, h⟩ := Library.bind_ok_inv h
-        cases (Library.ok_pair_inj h).2
-        have hfr := ((LinkEffect.remember_neighbour_effect Mem _ s' _).mp hrem).frame
-        rw [hfr]
-    | false =>
-      obtain ⟨noIns, -, h⟩ := Library.bind_ok_inv h
-      cases noIns with
-      | true => cases (Library.ok_pair_inj h).2; rfl
-      | false =>
-        obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
-        simp only [Std.uncurry_apply_pair] at h
-        obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-        split at h
-        · cases (Library.ok_pair_inj h).2; rfl
-        · iterate 2 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-          obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
-          simp only [Std.uncurry_apply_pair] at h
-          obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-          obtain ⟨s1, hrem, h⟩ := Library.bind_ok_inv h
-          cases (Library.ok_pair_inj h).2
-          have hfr := ((LinkEffect.remember_neighbour_effect Mem _ s' _).mp hrem).frame
-          rw [hfr]
+    s'.now = s.now :=
+  LinkLayerArp.clock_of_clockParts (LinkLayerArp.learn_clockParts h)
 
 private theorem link_arp_keeps_now {s s' : ArrayLink} {now : U64} {p : Slice U8}
     (h : fictionet_layer_link.Link.arp Mem s now p = ok s') : s'.now = s.now := by

@@ -158,6 +158,19 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
             simp only [ipEq]
             exact routes
           owed := ⟨ipEq.symm⟩
+          arp := by
+            intro _ clock _
+            have allowed := pack.m₁.kept linkLive |>.allowed
+            rw [form] at allowed
+            obtain ⟨cs, ran⟩ := allowed
+            refine ⟨LinkLayerForm.LinkArpTableHeld.of_only_ticks ticks ran, cs, ran, ?_⟩
+            intro row member at_ asked
+            change row ∈ (unlimitedStack state.ifaceState.stack).link.neighbours.val at member
+            rw [fresh] at member
+            have empty := initial_iface_no_arp_request facts row member
+            change row.asked = .At at_ at asked
+            rw [empty] at asked
+            cases asked
           called := start.linkCalled
           held := by
             have made := AppliedHeld.start start.ifaceNew

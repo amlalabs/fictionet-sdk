@@ -1,4 +1,5 @@
 import StackProofs.Lemmas.LinkedRecords
+import StackProofs.Top.Glue.PollPublicPollJoinLinkArpLaws
 import StackProofs.Top.Glue.PollPublicPollJoinNoUnit
 import StackProofs.Top.Glue.PollPublicPollJoinRxIp
 import StackProofs.Top.Glue.PollPublicPollJoinRxTcp
@@ -29,9 +30,6 @@ variable {p : PublicProfile} (m : PublicModel p) (T : U64)
 
 /-! The four layers at a model. -/
 
-abbrev PublicLinkSince : StackDriven.LinkState → List PollLinkEv → Prop :=
-  LayerTimed (LinkLeftNormalFrom m.base.link.r₁ m.base.link.Rel₁ m.linkLog) m.linkRules T m.linkLog m.linkEvents
-
 /-- IP's clock is at most the time of the calls, and no transport gave IP a unit. -/
 abbrev PublicAtMost (p : PublicProfile) (T : U64) (ip : StackDriven.IpState p.R p.MB) (h : List PollIpEv) : Prop :=
   ip.host.now.val ≤ callTime T ∧ NoUnitAbove h
@@ -58,24 +56,15 @@ theorem publicTcp_answers : Answers (tcpTakes PTcp) (fun _ _ => True) (PublicTcp
     (evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence m.base.mtu))) :=
   answers_no_call (StackGlue.Poll.MeetsRfc.answers_timed tcp_left_meets_rfc T _ _)
 
-theorem publicLink_lawful : Lawful linkTakes linkApi (_root_.Link.Calls.linkMaxFrameFor m.base.mtu) (fun _ _ => True)
-    RfcFormIpReading.ipBack (PublicLinkSince m T) _root_.Link.Calls.linkSized
-    (_root_.Link.Calls.linkSizedDownFor m.base.mtu) (fun now => now = T) (fun _ _ => False) (evidenceOk none) :=
-  StackGlue.Poll.MeetsRfc.lawful_timed (m.base.leftNormalLinkPack m.linkLog).m₁ T _ _
-
-theorem publicLink_answers : Answers linkTakes RfcFormIpReading.ipBack (PublicLinkSince m T) (fun now => now = T)
-    (evidenceOk none) :=
-  StackGlue.Poll.MeetsRfc.answers_timed (m.base.leftNormalLinkPack m.linkLog).m₁ T _ _
-
 /-- Reading the lookup a request waits for changes nothing in Link. -/
 theorem publicLink_resolving {s : StackDriven.LinkState} {h : List PollLinkEv}
     (rq : fictionet_interface_packets.Frame U32) (at_ : PublicLinkSince m T s h) :
     ∃ token, linkTakes.LayerInst.resolving_v6 s rq = ok (token, s) ∧
       PublicLinkSince m T s (h ++ token.toList.map fun t => Ev.resolving t.val) := by
-  obtain ⟨es, rel, st⟩ := at_
+  obtain ⟨es, ⟨rel, arp⟩, st⟩ := at_
   obtain ⟨token, run, next⟩ := (m.base.leftNormalLinkPack m.linkLog).resolving rq rel
   have next : LinkLeftNormalFrom m.base.link.r₁ m.base.link.Rel₁ m.linkLog s _ _ := next
-  exact ⟨token, run, es, by simpa only [List.append_assoc] using next, st⟩
+  exact ⟨token, run, es, ⟨by simpa only [List.append_assoc] using next, arp⟩, st⟩
 
 /-! Link with IP -/
 
@@ -153,7 +142,7 @@ theorem publicIp_told {s : StackDriven.IpState p.R p.MB} {h : List PollIpEv}
 include linkMtu in
 /-- Link hands up a notice only on a device that can carry IPv6. -/
 theorem publicLink_hands : HandsOff (PublicLinkSince m T) (evidenceOk (some (linkSixNoticeMtuOk m.base.mtu))) := by
-  rintro s h x ⟨es, rel, -⟩ here
+  rintro s h x ⟨es, ⟨rel, _⟩, -⟩ here
   have rel₁ := rel.1.1
   rw [m.base.linkRel] at rel₁
   exact configuredLinkRelForMedium_hands_six_notice_mtu m.base.medium linkMtu s _ x ⟨_, rel₁⟩
@@ -315,7 +304,7 @@ between the two before the step began. -/
 theorem publicNet_hands (linked : LinkedRecords m.linkEvents m.ipEvents) :
     HandsOff NetInv (fun x => evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence m.base.mtu)) x ∧
       evidenceOk (some Udp.Host.udpArrivalEvidence) x) := by
-  rintro s H x ⟨h₁, h₂, ⟨linkLog, link, -⟩, ⟨⟨ipLog, ⟨ip, -⟩, -⟩, -⟩, lk, -, -, -, upIp, -⟩ here
+  rintro s H x ⟨h₁, h₂, ⟨linkLog, ⟨link, _⟩, -⟩, ⟨⟨ipLog, ⟨ip, -⟩, -⟩, -⟩, lk, -, -, -, upIp, -⟩ here
   have inner : Ev.up (.record x) ∈ h₂ := by
     have out : Told.record x ∈ outs H := List.mem_filterMap.mpr ⟨_, here, rfl⟩
     rw [upIp] at out

@@ -91,6 +91,10 @@ inductive Table (s : ArrayLink) (t : U64) (address : U32) (mac : Std.Array U8 6#
   | renewed {i : Nat} {n : Neighbour} (one : ¬ Group s address) (at_ : (rows s)[i]? = some n)
       (named : n.address = address) (used : n.kept ≠ .Empty) (stale : ¬ Live n t) :
       Table s t address mac ((rows s).set i (taught s address mac t n.asked n.origin))
+  /-- The address's active failed row is replaced by the taught pair with its spacing and origin. -/
+  | recovered {i : Nat} {n : Neighbour} (one : ¬ Group s address) (at_ : (rows s)[i]? = some n)
+      (named : n.address = address) (empty : n.kept = .Empty) (active : t.val < n.until.val) :
+      Table s t address mac ((rows s).set i (taught s address mac t n.asked n.origin))
   /-- A new address: a free place, else that of a lookup whose request is not written, else the live one that
   gives way and runs out first. -/
   | added {i : Nat} {n : Neighbour} (one : ¬ Group s address)

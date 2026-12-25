@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollNetTraceStationCallLink
 import LinkLayer.Top.Hardware
+import LinkLayer.Top.Form.PacketsUp
 
 /-! # The stack's address setter at a reached state
 
@@ -31,6 +32,17 @@ def EgressState.withStation {p : PublicProfile} (before : p.State) (address : St
 def PublicModel.withStation (model : PublicModel p) (address : Std.Array U8 6#usize)
     (individual : _root_.Link.Eth.isGroup (macOf address) = false) : PublicModel p :=
   { model with linkLog := model.linkLog ++ [setAddressEv address individual] }
+
+/-- Changing the station uses the same ARP rows and the same Link clock. -/
+theorem PublicArpRecorded.station (prior : PublicArpRecorded p before.ifaceState model)
+    (address : Std.Array U8 6#usize) (individual : _root_.Link.Eth.isGroup (macOf address) = false) :
+    PublicArpRecorded p (EgressState.withStation before address).ifaceState (model.withStation address individual) := by
+  intro eth clock latest
+  change (linkConfigRfc model.base.linkCfg).latest (model.linkLog ++ [setAddressEv address individual]) = clock.val at latest
+  have unchanged := linkConfig_latest_set_station (c := model.base.linkCfg) (log := model.linkLog)
+  rw [show (linkConfigRfc model.base.linkCfg).latest (model.linkLog ++ [setAddressEv address individual]) =
+    (linkConfigRfc model.base.linkCfg).latest model.linkLog from unchanged _] at latest
+  exact (prior eth clock latest).set_station _ rfl rfl
 
 section Base
 
@@ -89,7 +101,8 @@ theorem PublicReached.withStation (reached : PublicReached p before model)
       sources := { reached.lower.sources with }
       installed := reached.lower.installed.of_same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
       called
-      held := reached.lower.held.of_same }
+      held := reached.lower.held.of_same
+      arp := reached.lower.arp.station address individual }
     tcp := reached.tcp
     udp := { reached.udp with }
     crossed := { reached.crossed with lower := { reached.crossed.lower with lower := publicLower_kept lower } }

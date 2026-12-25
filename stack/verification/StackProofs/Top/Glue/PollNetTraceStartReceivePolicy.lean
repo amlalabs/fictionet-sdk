@@ -1,3 +1,4 @@
+import LinkLayer.Top.Form.StartTick
 import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.PollInitialIface
@@ -35,6 +36,19 @@ theorem initial_iface_receive_policy {R MB : Usize} {D : Type}
     omega
   · rw [ipClock]
     exact Nat.zero_le _
+
+/-- No neighbour row has sent an ARP request when the interface is constructed. -/
+theorem initial_iface_no_arp_request {R MB : Usize} {D : Type}
+    {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
+    {sources : fictionet_layer_link.Sources} {dev dev' : D}
+    {now : time.Instant} {fresh : iface.InterfaceOf R MB}
+    (initial : InitialIfaceFacts driver address sources dev now fresh dev') :
+    ∀ row ∈ fresh.stack.link.neighbours.val, row.asked = .Never := by
+  obtain ⟨_, medium, linkAddr, _, arenas, link, _, _, _, _, _, _, newLink, advanced, _⟩ := initial.readback
+  intro row member
+  rw [advanced] at member
+  change row ∈ link.neighbours.val at member
+  exact LinkLayerForm.new_no_arp_request _ arenas medium linkAddr sources _ link newLink row member
 
 /-- Link's clock starts at the interface's. -/
 theorem link_now_of_made {R MB : Usize} {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
@@ -85,6 +99,7 @@ theorem new_iface_with_receive_policy {R MB : Usize} {D : Type}
     rw [← defaultLimit]
 
 #print axioms initial_iface_receive_policy
+#print axioms initial_iface_no_arp_request
 #print axioms new_iface_with_receive_policy
 
 end StackGlue.Poll

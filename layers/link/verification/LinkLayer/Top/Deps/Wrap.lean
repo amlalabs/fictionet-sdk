@@ -1,3 +1,5 @@
+import LinkLayer.Lemmas.Arp.Emit
+import LinkLayer.Effect.Discovery.ArpKeptNd
 import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Invariant
@@ -237,6 +239,62 @@ private theorem prepare_now_eq {s₀ s : ArrayLink} {now : U64}
     cases tail with
     | quiet _ => exact clock
     | request _ header => rw [request_header_now_eq header]; exact clock
+
+/-- Preparing advances time, may prune owed frames and scan failed ARP requests.
+It can neither replace a live resolved row nor invent a remembered request. -/
+theorem prepare_keeps_arp_rows {before after : ArrayLink} {now : U64}
+    {offer : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
+    {q : _root_.Link.Calls.State} (ran : linkLayer.prepare before now = ok (offer, after)) :
+    (∀ entry, ArpEntryHasRow { before with now := after.now } entry → ArpEntryHasRow after entry) ∧
+      (ArpRequestsRecorded before q → ArpRequestsRecorded after q) := by
+  have rowsOfSettle {s1 s2 s3 : ArrayLink} (settle : LinkEffect.PrepareSettle Mem before now s1 s2 s3) :
+      s3.neighbours = before.neighbours := by
+    have first := (advance_step_kept settle.advance).unchanged.1
+    have second : s2.neighbours = s1.neighbours := by
+      cases settle.timers with
+      | early _ => rfl
+      | due _ turn => exact (timers_step_kept turn).unchanged.1
+    have third : s3.neighbours = s2.neighbours := by
+      cases settle.prune with
+      | empty _ => rfl
+      | owed _ run => exact (prune_owed_step_kept run).unchanged.1
+    exact third.trans (second.trans first)
+  have sameRows {out : ArrayLink} (rows : out.neighbours = before.neighbours) :
+      (∀ entry, ArpEntryHasRow { before with now := out.now } entry → ArpEntryHasRow out entry) ∧
+      (ArpRequestsRecorded before q → ArpRequestsRecorded out q) :=
+    ⟨fun entry held => by simpa only [ArpEntryHasRow, rows] using held,
+      fun requests => requests.same (congrArg (·.val) rows)⟩
+  have tailRows {a b : ArrayLink} {tick : U64} {o}
+      (tail : LinkEffect.PrepareArp Mem tick a o b) (rows : a.neighbours = before.neighbours) :
+      (∀ entry, ArpEntryHasRow { before with now := b.now } entry → ArpEntryHasRow b entry) ∧
+      (ArpRequestsRecorded before q → ArpRequestsRecorded b q) := by
+    cases tail with
+    | quiet _ => exact sameRows rows
+    | request _ request =>
+      have clock := request_header_now_eq request
+      obtain ⟨live, stamps⟩ := sameRows rows
+      cases (LinkEffect.request_header_effect Mem _ _ _).mp request with
+      | early _ => exact ⟨live, stamps⟩
+      | scanned _ fail scan =>
+        have saved := fail_due_arp_keeps_record (q := q) fail
+        constructor
+        · intro entry held
+          have liveNow := live entry (by rwa [clock] at held)
+          rw [scan.frame]
+          exact saved.1 entry liveNow
+        · intro requests
+          rw [scan.frame]
+          exact saved.2 (stamps requests)
+  cases (LinkEffect.prepare_effect Mem before now offer after).mp ran with
+  | owed settle => exact sameRows (rowsOfSettle settle)
+  | nd settle => exact sameRows (rowsOfSettle settle)
+  | held settle _ held =>
+    have rows := rowsOfSettle settle
+    cases held <;> exact sameRows rows
+  | due settle _ _ _ _ _ _ tail =>
+    have rows := rowsOfSettle settle
+    exact tailRows tail rows
+  | idle settle _ _ _ tail => exact tailRows tail (rowsOfSettle settle)
 
 theorem prepare_now_ge {s₀ s : ArrayLink} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}

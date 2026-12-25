@@ -105,6 +105,51 @@ theorem overdue_withDeferral (c : _root_.Link.Calls.Config) (n : _root_.Link.Cal
   · exact overdue_with_deferrals c n _ m t
       (by simp [_root_.Link.Calls.NdState.withDeferral, show t - 1 ≠ t by omega])
 
+/-- A nonempty ARP row or an unexpired failed row reserves its address. -/
+def ArpPlaceClaimed (now : U64) (row : Neighbour) : Prop :=
+  row.kept ≠ .Empty ∨ now.val < row.until.val
+
+/-- No two occupied ARP rows reserve the same address. -/
+def ArpClaimsDistinct (rows : List Neighbour) (now : U64) : Prop :=
+  ∀ (i j : Nat), i ≠ j → ∀ n m, rows[i]? = some n → rows[j]? = some m →
+    ArpPlaceClaimed now n → ArpPlaceClaimed now m → n.address ≠ m.address
+
+theorem ArpClaimsDistinct.clock {rows : List Neighbour} {now later : U64}
+    (claims : ArpClaimsDistinct rows now) (early : now.val ≤ later.val) : ArpClaimsDistinct rows later := by
+  have earlier {row} (claim : ArpPlaceClaimed later row) : ArpPlaceClaimed now row :=
+    claim.imp id (Nat.lt_of_le_of_lt early)
+  intro i j distinct n m first second nClaim mClaim
+  exact claims i j distinct n m first second (earlier nClaim) (earlier mClaim)
+
+theorem ArpClaimsDistinct.write {rows : List Neighbour} {now : U64} {slot : Nat} {row : Neighbour}
+    (claims : ArpClaimsDistinct rows now) (inside : slot < rows.length)
+    (other : ∀ j, slot ≠ j → ∀ n, rows[j]? = some n →
+      ArpPlaceClaimed now row → ArpPlaceClaimed now n → row.address ≠ n.address) :
+    ArpClaimsDistinct (rows.set slot row) now := by
+  intro i j distinct n m first second nClaim mClaim
+  by_cases left : slot = i
+  · subst i
+    rw [List.getElem?_set_self inside] at first
+    obtain rfl := Option.some.inj first
+    rw [List.getElem?_set_ne distinct] at second
+    exact other j distinct m second nClaim mClaim
+  rw [List.getElem?_set_ne left] at first
+  by_cases right : slot = j
+  · subst j
+    rw [List.getElem?_set_self inside] at second
+    obtain rfl := Option.some.inj second
+    exact (other i left n first mClaim nClaim).symm
+  rw [List.getElem?_set_ne right] at second
+  exact claims i j distinct n m first second nClaim mClaim
+
+theorem ArpClaimsDistinct.replace {rows : List Neighbour} {now : U64} {slot : Nat} {old row : Neighbour}
+    (claims : ArpClaimsDistinct rows now) (read : rows[slot]? = some old) (named : row.address = old.address)
+    (prior : ArpPlaceClaimed now row → ArpPlaceClaimed now old) :
+    ArpClaimsDistinct (rows.set slot row) now := by
+  refine claims.write (List.getElem?_eq_some_iff.mp read).1 (fun j distinct n here wrote other => ?_)
+  rw [named]
+  exact claims slot j distinct old n read here (prior wrote) other
+
 /-- Complete state invariant relating `s : ArrayLink` and `q : Link.Calls.State`. -/
 structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
   -- 1. Static configuration
@@ -151,6 +196,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   nb_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
     ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
       n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address
+  nb_claims_distinct : ArpClaimsDistinct s.neighbours.val s.now
   nb_resolved_in_table : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val →
     ∃ t, HeldEntry s.keep_ms q.arp.table n t
   table_pro : ∀ ea ∈ q.arp.table, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧
@@ -426,6 +472,84 @@ theorem StateInv.arp_cooldown_set {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · exact (inv.nb_arp_cooldown address expiry active).mpr ⟨row, old, empty, same, date⟩
     · have stale := newNoCooldown empty
       omega
+
+/-- A used row excludes a separate live failure for its address. -/
+theorem StateInv.no_failed_of_used {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) {index : Nat} {used : Neighbour}
+    (read : s.neighbours.val[index]? = some used) (nonempty : used.kept ≠ .Empty)
+    (row : Neighbour) (member : row ∈ s.neighbours.val) (empty : row.kept = .Empty)
+    (same : row.address = used.address) : row.until.val ≤ s.now.val := by
+  by_contra! live
+  obtain ⟨j, inside, get⟩ := List.getElem_of_mem member
+  have rowRead := List.getElem?_eq_some_iff.mpr ⟨inside, get⟩
+  have different : j ≠ index := by
+    intro equal
+    subst j
+    exact nonempty ((congrArg Neighbour.kept (Option.some.inj (read.symm.trans rowRead))).trans empty)
+  exact (inv.nb_claims_distinct j index different row used rowRead read (.inr live) (.inl nonempty)) same
+
+/-- Removing an address with no active failed row does not change the native cooldown correspondence. -/
+theorem StateInv.arp_cooldown_filter {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (sender : U32)
+    (none : ∀ row ∈ s.neighbours.val, row.kept = .Empty → row.address = sender → row.until.val ≤ s.now.val)
+    (address : U32) (expiry : Nat) (active : s.now.val < expiry) :
+    (bytes4 address, expiry) ∈ q.failed4.filter (fun row => row.1 != bytes4 sender) ↔
+      ∃ row ∈ s.neighbours.val, row.kept = .Empty ∧ row.address = address ∧ row.until.val = expiry := by
+  constructor
+  · intro member
+    exact (inv.nb_arp_cooldown address expiry active).mp (List.mem_filter.mp member).1
+  · rintro ⟨row, member, empty, named, time⟩
+    refine List.mem_filter.mpr ⟨(inv.nb_arp_cooldown address expiry active).mpr ⟨row, member, empty, named, time⟩,
+      bne_iff_ne.mpr ?_⟩
+    intro same
+    have expired := none row member empty (named.trans (bytes4_inj same))
+    omega
+
+/-- Installing a pair ends the cooldown of its own address and preserves every other active cooldown. -/
+theorem StateInv.arp_cooldown_learn {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (sender : U32) (index : Nat) (replacement : Neighbour)
+    (inside : index < s.neighbours.val.length) (named : replacement.address = sender)
+    (resolved : replacement.kept = .Resolved)
+    (oldCooldown : ∀ row, s.neighbours.val[index]? = some row → row.kept = .Empty →
+      row.until.val ≤ s.now.val ∨ row.address = sender)
+    (claims : ArpClaimsDistinct (s.neighbours.val.set index replacement) s.now)
+    (address : U32) (expiry : Nat) (active : s.now.val < expiry) :
+    (bytes4 address, expiry) ∈ q.failed4.filter (fun row => row.1 != bytes4 sender) ↔
+      ∃ row ∈ s.neighbours.val.set index replacement,
+        row.kept = .Empty ∧ row.address = address ∧ row.until.val = expiry := by
+  constructor
+  · intro stored
+    obtain ⟨before, other⟩ := List.mem_filter.mp stored
+    obtain ⟨row, member, empty, same, date⟩ := (inv.nb_arp_cooldown address expiry active).mp before
+    obtain ⟨j, hj, found⟩ := List.getElem_of_mem member
+    have read : s.neighbours.val[j]? = some row := List.getElem?_eq_some_iff.mpr ⟨hj, found⟩
+    have distinct : index ≠ j := by
+      intro eq
+      subst j
+      rcases oldCooldown row read empty with expired | senderRow
+      · omega
+      · exact (bne_iff_ne.mp other) (congrArg bytes4 (same.symm.trans senderRow))
+    have after : (s.neighbours.val.set index replacement)[j]? = some row := by
+      rwa [List.getElem?_set_ne distinct]
+    exact ⟨row, List.mem_of_getElem? after, empty, same, date⟩
+  · rintro ⟨row, member, empty, same, date⟩
+    obtain ⟨j, hj, found⟩ := List.getElem_of_mem member
+    have read : (s.neighbours.val.set index replacement)[j]? = some row :=
+      List.getElem?_eq_some_iff.mpr ⟨hj, found⟩
+    have written : (s.neighbours.val.set index replacement)[index]? = some replacement :=
+      List.getElem?_set_self inside
+    have distinct : index ≠ j := by
+      intro eq
+      subst j
+      obtain rfl := Option.some.inj (read.symm.trans written)
+      rw [resolved] at empty
+      cases empty
+    have other := claims index j distinct replacement row written read (.inl (by rw [resolved]; nofun))
+      (.inr (by rwa [date]))
+    rw [List.getElem?_set_ne distinct] at read
+    refine List.mem_filter.mpr ⟨(inv.nb_arp_cooldown address expiry active).mpr
+      ⟨row, List.mem_of_getElem? read, empty, same, date⟩, bne_iff_ne.mpr ?_⟩
+    exact fun eq => other (named.trans ((bytes4_inj eq).symm.trans same.symm))
 
 /-- Two different places of the interface's addresses hold different
 addresses. -/

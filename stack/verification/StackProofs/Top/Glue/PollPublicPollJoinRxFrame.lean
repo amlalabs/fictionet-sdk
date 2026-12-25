@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicPollJoinStackLower
 import StackProofs.Top.Glue.PollPublicPollJoinRxLimit
 import StackProofs.Top.Glue.PollPublicPollJoinRxWent
 import StackProofs.Top.Glue.PollPublicPollJoinRun
@@ -23,6 +24,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
 open StackHeadlineJoin (ipUpRouted)
 open StackIpTold (ipLessonCall ipLessonAnswer)
+
+open LinkLayerForm (LinkConfigEv)
 
 set_option autoImplicit false
 
@@ -64,14 +67,11 @@ private theorem deliver_frame_keeps_config_gen {R MB : Usize} {U : Type} (above 
 private theorem PublicJoinedSince.at_rest {m : PublicModel p} {T : U64}
     {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
     {heard : Prop} {state : p.State} {control : Control}
-    (link : ∃ es, LinkLeftNormalFrom m.base.link.r₁ m.base.link.Rel₁ m.linkLog
-      (unlimitedStack state.ifaceState.stack).link (m.linkLog ++ es) m.linkEvents ∧
-      Stamped m.linkRules m.linkLog T (m.linkLog ++ es))
+    (link : PublicLinkSince m T (unlimitedStack state.ifaceState.stack).link [])
     (ip : PublicIpKept m state.ifaceState.stack.ip m.ipLog m.ipEvents) (ready : clock state.ifaceState.stack.ip [])
     (pair : PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m) (publicView state control).upper []) :
     PublicJoinedSince m T clock heard (publicView state control) [] := by
-  obtain ⟨es, link⟩ := link
-  exact ⟨[], [], ⟨[], ⟨[], [], ⟨es, by rw [List.append_nil]; exact link⟩,
+  exact ⟨[], [], ⟨[], ⟨[], [], link,
     ⟨.start ip, ready⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
     KeepsDeferrals.nil⟩, rfl⟩, ⟨pair, fromBelow_nil⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩
 
@@ -160,9 +160,16 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
         (public_udp_lawful_since p)).unblocked ⟨at_.transports synced initControl, fromBelow_nil (P := TcpHears False)⟩
       obtain rfl := Library.ok_inj (heard.symm.trans
         (pair_unblocked_socket_eq p.tcp p.udp before.ifaceState.stack.turn initControl.holder over.told).1)
-      obtain ⟨es, linkNext, linkNorm, linkStamped⟩ := over.linkWent at_.lower.medium from_ rel
+      have old := at_.link_arp_at from_ rel
+      obtain ⟨es, linkNext, linkNorm, linkStamped, keeps⟩ := over.linkWentWithArpRecord at_.lower.medium from_ rel
+      have new : LinkArpAt m.base (unlimitedStack stack).link (m.linkLog ++ es) := fun eth =>
+        ⟨m.base.arp_clock_lt_of_stamped eth rel linkNext (old eth).1 linkStamped,
+          keeps eth (old eth).1 (old eth).2⟩
       refine PublicJoinedSince.at_rest
-        ⟨es, ⟨⟨linkNext, EventTailFrom.refl.append linkNorm⟩, at_.linkLeft.append_log⟩, linkStamped⟩ ⟨ipNext, rfl⟩ ?_ ?_
+        (by
+          refine ⟨es, ?_⟩
+          rw [List.append_nil]
+          exact ⟨⟨⟨⟨linkNext, EventTailFrom.refl.append linkNorm⟩, at_.linkLeft.append_log⟩, new⟩, linkStamped⟩) ⟨ipNext, rfl⟩ ?_ ?_
       · refine ⟨?_, .nil⟩
         change stack.ip.host.now.val ≤ _
         rw [ip_unblocked_keeps_now over.ip]; exact ceiling.1

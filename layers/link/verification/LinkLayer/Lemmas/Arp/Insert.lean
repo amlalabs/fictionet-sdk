@@ -28,8 +28,10 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         neighbours := out.neighbours
         neighbours_used := out.neighbours_used
         neighbour_hint := out.neighbour_hint } ∧
-      StateInv c out { q with arp := { q.arp with table := q.arp.table ++
-        [(⟨0x0800, bytes4 sender, sender_link.val.map _root_.Link.ofWire⟩, s.now.val)] } } := by
+      StateInv c out { q with
+        arp := { q.arp with table := q.arp.table ++
+          [(⟨0x0800, bytes4 sender, sender_link.val.map _root_.Link.ofWire⟩, s.now.val)] }
+        failed4 := q.failed4.filter (fun row => row.1 != bytes4 sender) } := by
   let sha := sender_link.val.map _root_.Link.ofWire
   have hsha_eq : sha = sender_link.val.map _root_.Link.ofWire := rfl
   let s2 : ArrayLink := s
@@ -40,10 +42,12 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
   let table1 := q.arp.table
   let table2 := if mergeSpec then table1 else table1 ++ [(⟨0x0800, bytes4 sender, sha⟩, s.now.val)]
   have htable2_eq : table2 = if mergeSpec then table1 else table1 ++ [(⟨0x0800, bytes4 sender, sha⟩, s.now.val)] := rfl
-  let q2_tbl : _root_.Link.Calls.State := { q with arp := { q.arp with table := table2 } }
+  let q2_tbl : _root_.Link.Calls.State := { q with
+    arp := { q.arp with table := table2 }
+    failed4 := q.failed4.filter (fun row => row.1 != bytes4 sender) }
   change ∃ out, _ ∧ _ ∧ StateInv c out q2_tbl
   obtain ⟨s3, hlearn2, hs3_f, hs3_used, hs3_hint, hs3_cases⟩ :=
-    learn_insert_spec s2 sender sender_link .Yes .No nofun ordinary notHeld hinv_s2.nb_nodup hinv_s2.nb_used_bound
+    learn_insert_spec s2 sender sender_link .Yes .No nofun ordinary notHeld hinv_s2.nb_nodup hinv_s2.nb_claims_distinct hinv_s2.nb_used_bound
       hinv_s2.nb_hint_valid
   have htbl2_pro : ∀ ea ∈ table2, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧ ea.2 ≤ s.now.val := by
     intro ea hea
@@ -79,11 +83,11 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
       · have value := List.mem_singleton.mp added
         rw [value] at same
         exact False.elim (different (bytes4_inj same.symm))
-  rcases hs3_cases with ⟨hs3_nb, noSender⟩ | ⟨idx, hidx8, old, asked, origin, hold_get, hold_ok, oldCooldown, hask_same, hask_new, hs3_nb_val⟩
+  rcases hs3_cases with ⟨hs3_nb, noSender⟩ | ⟨idx, hidx8, old, asked, origin, hold_get, hold_ok, oldCooldown, hask_same, hask_new, hs3_nb_val, othersUnclaimed⟩
   · -- No place for the sender: the cache stays as it was.
     refine ⟨s3, hlearn2, hs3_f, ?_⟩
     exact
-      (LinkStateFrame.inv_frame hinv_s2 [.neighboursUsed, .neighbourHint] [.arpTable]
+      (LinkStateFrame.inv_frame hinv_s2 [.neighboursUsed, .neighbourHint] [.arpTable, .failed4]
         (by frame_same [hs3_f, hs2_now, hs3_nb, hs2_keep])
         (by frame_same)
         (by
@@ -106,6 +110,14 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                 rw [hs3_now]; exact htbl2_pro ea hea
           case tableNodup =>
             exact htbl2_nodup
+          case nbArpAttempts =>
+            intro row member pending
+            rw [hs3_nb] at member
+            obtain ⟨bound, history⟩ := hinv_s2.nb_arp_attempts row member pending
+            refine ⟨bound, fun positive => ?_⟩
+            obtain ⟨wanted, attempt⟩ := history positive
+            exact ⟨wanted, attempt.filter_failed4 sender (noSender row member
+              (.inl (LinkEffect.isPending_ne_empty pending)))⟩
           case nbArpWaiting =>
             exact fun row member unresolved => by
                 rw [hs3_nb] at member
@@ -113,9 +125,17 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                 have old := (hinv_s2.nb_arp_waiting row member unresolved).1
                 have clock : s3.now = s2.now := by rw [hs3_f]
                 have keep : s3.keep_ms = s2.keep_ms := by rw [hs3_f]
-                refine ⟨fun expiry prior => by rw [clock]; exact old expiry prior, ?_⟩
+                refine ⟨fun expiry prior => by rw [clock]; exact old expiry (List.mem_filter.mp prior).1, ?_⟩
                 rw [clock, keep]
-                exact table2Waiting row member unresolved (noSender row member room)
+                exact table2Waiting row member unresolved (noSender row member (.inl room))
+          case nbArpCooldown =>
+            intro address expiry live
+            have clock : s3.now = s2.now := by rw [hs3_f]
+            rw [clock] at live
+            rw [hs3_nb]
+            exact hinv_s2.arp_cooldown_filter sender
+              (fun row member _ named => Nat.le_of_not_gt (fun held =>
+                noSender row member (.inr held) named)) address expiry live
           case nbUsedBound => exact hs3_used
           case nbHintValid => exact hs3_hint))
   · -- Inserted at slot `idx` in `s3.neighbours`
@@ -125,7 +145,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
     have hs3_keep : s3.keep_ms = s.keep_ms := by rw [hs3_f, hs2_keep]
     have hask_le : ∀ a : U64, asked = .At a → a.val ≤ s.now.val := by
       intro a ha
-      by_cases hsame : old.kept ≠ .Empty ∧ old.address = sender
+      by_cases hsame : old.address = sender ∧ (old.kept ≠ .Empty ∨ s2.now.val < old.until.val)
       · obtain ⟨askedOld, -⟩ := hask_same hsame
         rw [askedOld] at ha
         have := hinv_s2.nb_asked_le old (List.mem_of_getElem? hold_get) a ha
@@ -134,35 +154,22 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         rw [askedNever] at ha; cases ha
     refine ⟨s3, hlearn2, hs3_f, ?_⟩
     exact
-      (LinkStateFrame.inv_frame hinv_s2 [.neighbours, .neighboursUsed, .neighbourHint] [.arpTable]
+      (LinkStateFrame.inv_frame hinv_s2 [.neighbours, .neighboursUsed, .neighbourHint] [.arpTable, .failed4]
         (by frame_same [hs3_f, hs3_now, hs3_nb_val, hsha_eq, hs2_now, hs2_keep, hs3_keep])
         (by frame_same)
         (by
           state_frame_rest
           case nbNodup =>
-            exact fun i j hi hj hij m1 m2 hm1 hm2 hne1 hne2 => by
-                rw [hs3_nb_val] at hm1 hm2
-                by_cases hi_eq : i = idx
-                · subst hi_eq
-                  rw [List.getElem?_set_self (by rw [nb_len_8]; exact hidx8)] at hm1; cases hm1
-                  rw [List.getElem?_set_ne (Ne.symm (Ne.symm hij))] at hm2
-                  by_cases hsame : old.kept ≠ .Empty ∧ old.address = sender
-                  · rw [← hsame.2]
-                    exact hinv_s2.nb_nodup i j hi hj hij old m2 hold_get hm2 hsame.1 hne2
-                  · obtain ⟨-, -, othersDiffer⟩ := hask_new hsame
-                    exact (othersDiffer m2 (List.mem_of_getElem? hm2) hne2).symm
-                · by_cases hj_eq : j = idx
-                  · subst hj_eq
-                    rw [List.getElem?_set_self (by rw [nb_len_8]; exact hidx8)] at hm2; cases hm2
-                    rw [List.getElem?_set_ne (Ne.symm hi_eq)] at hm1
-                    by_cases hsame : old.kept ≠ .Empty ∧ old.address = sender
-                    · rw [← hsame.2]
-                      exact hinv_s2.nb_nodup i j hi hj hij m1 old hm1 hold_get hne1 hsame.1
-                    · obtain ⟨-, -, othersDiffer⟩ := hask_new hsame
-                      exact othersDiffer m1 (List.mem_of_getElem? hm1) hne1
-                  · rw [List.getElem?_set_ne (Ne.symm hi_eq)] at hm1
-                    rw [List.getElem?_set_ne (Ne.symm hj_eq)] at hm2
-                    exact hinv_s2.nb_nodup i j hi hj hij m1 m2 hm1 hm2 hne1 hne2
+            intro i j _ _ different row other here there used otherUsed
+            rw [hs3_nb_val] at here there
+            have claims := hinv_s2.nb_claims_distinct.write
+              (row := n_ins) (by rwa [nb_len_8]) (fun j apart row read _ holds =>
+                (othersUnclaimed j apart row read holds).symm)
+            exact claims i j different row other here there (.inl used) (.inl otherUsed)
+          case nbClaimsDistinct =>
+            rw [hs3_nb_val, hs3_now, ← hs2_now]
+            exact hinv_s2.nb_claims_distinct.write (by rwa [nb_len_8]) (fun j apart row read _ holds =>
+              (othersUnclaimed j apart row read holds).symm)
           case nbResolvedInTable =>
             exact fun m hm hmr hmu => by
                 rw [hs3_now] at hmu; rw [hs3_nb_val] at hm
@@ -197,7 +204,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                     rcases hold_ok with hke | haddr | ⟨-, hsp⟩
                     · exact absurd hke hmk
                     · left
-                      obtain ⟨hask_eq, -⟩ := hask_same ⟨hmk, haddr⟩
+                      obtain ⟨hask_eq, -⟩ := hask_same ⟨haddr, .inl hmk⟩
                       refine ⟨n_ins, ?_, by simp [n_ins, LinkEffect.learnedRow], by dsimp [n_ins, LinkEffect.learnedRow]; rw [← haddr]; exact hma, a, by dsimp [n_ins, LinkEffect.learnedRow]; rw [hask_eq]; exact hmask, hpa⟩
                       rw [hs3_nb_val]
                       have hmem' : (s2.neighbours.val.set j n_ins)[j]'(by rw [List.length_set]; exact hj) ∈ _ := List.getElem_mem _
@@ -251,11 +258,20 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                 · exact hinv_s2.nb_arp_unresolved_wanted row prior unresolved
                 · cases unresolved
           case nbArpAttempts =>
-            exact fun row member unresolved => by
-                rw [hs3_nb_val] at member
-                rcases List.mem_or_eq_of_mem_set member with prior | rfl
-                · exact hinv_s2.nb_arp_attempts row prior unresolved
-                · cases unresolved
+            intro row member pending
+            rw [hs3_nb_val] at member
+            obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
+            by_cases selected : j = idx
+            · subst j
+              rw [List.getElem_set_self] at pending
+              cases pending
+            · rw [List.getElem_set_ne (Ne.symm selected)] at pending ⊢
+              have was : j < s2.neighbours.val.length := by rwa [List.length_set] at inside
+              obtain ⟨bound, history⟩ := hinv_s2.nb_arp_attempts _ (List.getElem_mem was) pending
+              refine ⟨bound, fun positive => ?_⟩
+              obtain ⟨wanted, attempt⟩ := history positive
+              exact ⟨wanted, attempt.filter_failed4 sender (othersUnclaimed j (Ne.symm selected) _
+                (List.getElem?_eq_getElem was) (.inl (LinkEffect.isPending_ne_empty pending)))⟩
           case nbArpWaiting =>
             exact fun row member unresolved => by
                 rw [hs3_nb_val] at member
@@ -269,18 +285,12 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                   let prior := s2.neighbours.val[j]
                   have member := List.getElem_mem oldInside
                   have notEmpty : prior.kept ≠ .Empty := LinkEffect.isPending_ne_empty unresolved
-                  have different : prior.address ≠ sender := by
-                    by_cases same : old.kept ≠ .Empty ∧ old.address = sender
-                    · rw [← same.2]
-                      have j8 : j < 8 := by rwa [nb_len_8] at oldInside
-                      exact hinv_s2.nb_nodup j idx j8 hidx8 sameIndex prior old
-                        (List.getElem?_eq_getElem oldInside) hold_get notEmpty same.1
-                    · obtain ⟨-, -, othersDiffer⟩ := hask_new same
-                      exact othersDiffer prior member notEmpty
+                  have different : prior.address ≠ sender :=
+                    othersUnclaimed j (Ne.symm sameIndex) prior (List.getElem?_eq_getElem oldInside) (.inl notEmpty)
                   have oldWaiting := (hinv_s2.nb_arp_waiting prior member unresolved).1
                   have clock : s3.now = s2.now := by rw [hs3_f]
                   have keep : s3.keep_ms = s2.keep_ms := by rw [hs3_f]
-                  refine ⟨fun expiry recorded => by rw [clock]; exact oldWaiting expiry recorded, ?_⟩
+                  refine ⟨fun expiry recorded => by rw [clock]; exact oldWaiting expiry (List.mem_filter.mp recorded).1, ?_⟩
                   rw [clock, keep]
                   exact table2Waiting prior member unresolved different
           case nbArpCooldown =>
@@ -288,11 +298,14 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
             have clock : s3.now = s2.now := by rw [hs3_f]
             rw [clock] at live
             rw [hs3_nb_val]
-            refine hinv_s2.arp_cooldown_set idx n_ins (fun row read empty => ?_)
-              (fun empty => by cases empty) address expiry live
-            rw [hold_get] at read
-            obtain rfl := Option.some.inj read
-            exact oldCooldown empty
+            exact hinv_s2.arp_cooldown_learn sender idx n_ins (by rwa [nb_len_8]) rfl rfl
+              (fun row read empty => by
+                rw [hold_get] at read
+                obtain rfl := Option.some.inj read
+                exact oldCooldown empty)
+              (hinv_s2.nb_claims_distinct.write (by rwa [nb_len_8]) (fun j apart row read _ holds =>
+                (othersUnclaimed j apart row read holds).symm))
+              address expiry live
           case nbUsedBound => exact hs3_used
           case nbHintValid => exact hs3_hint))
 

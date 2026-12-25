@@ -48,7 +48,7 @@ def PublicCall.LowerShown {before after : p.State} (call : PublicCall p before a
           address = some station ∧ answer = true ∧
           PublicObservation.linkSteps seen = [setAddressEv station (station_individual valid)])
   | .learnNeighbour4 address link next _ _ => PublicObservation.ipSteps seen = [] ∧
-      LearnShown before.ifaceState.stack.link.medium before.ifaceState.stack next address link
+      LearnShownWithForget before.ifaceState.stack.link.medium before.ifaceState.stack next address link
         (PublicObservation.linkSteps seen)
   | _ => PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = []
 

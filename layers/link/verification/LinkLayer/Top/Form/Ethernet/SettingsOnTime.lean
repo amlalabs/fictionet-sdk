@@ -90,11 +90,13 @@ private theorem InTime.step (ok : InTime c₀ cs t) {e : LinkConfigEv} (setting 
     (took : LinkConfigStep c₀ cs e next) : InTime c₀ next t := by
   cases e with
   | normal e =>
-    rcases setting with rfl | ⟨_, _, rfl⟩
+    rcases setting with rfl | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩
     · obtain ⟨⟨_, _, missed, state⟩, _⟩ := took
       exact ok.passed missed (by rw [state])
     · obtain ⟨⟨_, _, _, missed, state, _⟩, _⟩ := took
       exact ok.passed missed (by rw [state])
+    · obtain ⟨⟨_, _, _, missed, state, _⟩, _⟩ := took
+      exact ok.same (by rw [state, missed])
   | directAddress4 _ => exact ok.same (address4_keeps_nd took.1)
   | directRequest6 t' _ _ _ =>
     obtain rfl : t' = t := setting

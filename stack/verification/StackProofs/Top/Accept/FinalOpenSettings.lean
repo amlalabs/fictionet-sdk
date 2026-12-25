@@ -1,10 +1,10 @@
 import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Accept.CrossedLowerLeftOut
 
-/-! # OPEN: the fields of `SettingsAsked` that no theorem gives for one call
+/-! # Learning a neighbour in the reached public run
 
-NOT PROVED. Each lemma is one field of `SettingsAsked` (the field `settings` of `CallShows`) for one call
-of a program, from what stands before it. The other fields are proved (`refusedRight`, `AddrsHeld.shown`, `onlyAsked`, `joined`,
-`routesRefused`, `CallRan.noAddresses`, `commits_asked`, `link4_asked`, `link6_asked`, `broadcasts_asked`) and are not here. Nothing else is in this file. -/
+The native teaching either records the supplied pair or leaves the ARP table
+unchanged for a reason described by the earlier public record. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls
@@ -22,6 +22,17 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
 theorem learns (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ a m, step.call = .learn4 a m →
       let address := FictionetSpec.Ip.natBytes 4 a.val
-      .neighbour address (m.val.map _root_.Link.ofWire) ∈ (recordsSeen seen items).linkLog ∨ NotLearned s r address := sorry
+      .neighbour address (m.val.map _root_.Link.ofWire) ∈ (recordsSeen seen items).linkLog ∨ NotLearned s r address := by
+  intro address mac teaches
+  have said := c.ran.shown.said.symm.trans teaches
+  have reached := c.stood.with_.reached
+  have shown := c.low
+  cases call <;> simp only [shownBy, ProgramCall.learn4.injEq, reduceCtorEq] at said
+  case learnNeighbour4 ran =>
+    obtain ⟨rfl, rfl⟩ := said
+    exact StackAcceptJoin.learned_or_refused_of_arp_record reached c.stood.with_.holds c.stood.starts
+      c.stood.with_.records c.stood.with_.reached.lower.arp ran shown.2
+
+#print axioms learns
 
 end StackAccept.FinalOpen

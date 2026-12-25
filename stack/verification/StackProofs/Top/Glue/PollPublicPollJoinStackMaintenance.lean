@@ -10,6 +10,7 @@ import StackProofs.Top.Glue.PollPublicRouteLifecyclePollPullRoutes
 import StackProofs.Top.Glue.PollEntryLinkNoticeReachability
 import StackProofs.Top.Glue.PollUdpAnyIpCopied
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
+import StackProofs.Top.Glue.PollPublicPollJoinLinkArp
 import StackProofs.Top.Glue.PollNetTraceStepQuietLink
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
 
@@ -21,6 +22,7 @@ as handed up; no socket hears of it, so no transport's history has it. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls
 open FictionetSpec.Ip.Host IpLayerTop
+open LinkLayerForm (LinkConfigEv LinkArpRecord linkConfigRfc)
 open StackIpTold (ipLessonCall ipLessonAnswer)
 
 set_option autoImplicit false
@@ -73,6 +75,7 @@ private theorem maintenance_drain_quiet {p : PublicProfile} {m : PublicModel p}
     {ll : List LinkLayerForm.LinkConfigEv} {lh : List PollLinkEv}
     {il : List IpNativeRoutedEv} {ih : List IpEv}
     (linkLive : LinkNormalFrom m.base.link.Rel₁ m.linkLog link ll lh)
+    (arp : LinkArpAt m.base link ll)
     (ipLive : IpQuietFrom (IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart)
       m.ipLog ip il ih)
     (clock : ip.host.now.val ≤ callTime now) :
@@ -80,48 +83,63 @@ private theorem maintenance_drain_quiet {p : PublicProfile} {m : PublicModel p}
       IpQuietFrom (IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart)
         m.ipLog final (il ++ ie) (ih ++ ihe) ∧
       MaintenanceIpEvents records ihe ∧ final.host.now.val ≤ callTime now ∧
+      LinkArpAt m.base last (ll ++ le) ∧
       Stamped m.linkRules ll now (ll ++ le) ∧ Stamped m.ipRules il now (il ++ ie) := by
   induction run generalizing ll lh il ih with
   | stop pull =>
-    obtain ⟨_, _, es, actual, reached, at_, on, _⟩ := (m.base.normalLinkPack m.linkLog).m₁.pull now linkLive
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (actual.symm.trans pull))
-    exact ⟨es, [], [], reached, by simpa using ipLive, .done, clock, ⟨es, rfl, at_, on⟩,
-      by rw [List.append_nil]; exact .refl _ _⟩
+    obtain ⟨es, reached, stamp, normal, kept⟩ := m.base.pulled_with_arp_record linkLive.1 arp pull
+    exact ⟨es, [], [], ⟨reached, linkLive.2.append normal⟩, by simpa using ipLive,
+      .done, clock, kept, stamp, by rw [List.append_nil]; exact .refl _ _⟩
   | @record _ _ _ _ _ _ _ item rest pull arrive failed _ next =>
-    obtain ⟨_, _, es, actual, reached, at_, on, _⟩ := (m.base.normalLinkPack m.linkLog).m₁.pull now linkLive
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (actual.symm.trans pull))
-    have admissible := hands _ _ item.notice ⟨ll ++ es, reached.1⟩ (by simp [Machines.Calls.pulled])
+    obtain ⟨es, reached, stamp, normal, carried⟩ := m.base.pulled_with_arp_record linkLive.1 arp pull
+    have admissible := hands _ _ item.notice ⟨ll ++ es, reached⟩ (by simp [Machines.Calls.pulled])
     obtain ⟨ie, event, kind, ipNext, ipFirst, bound⟩ :=
       maintenance_ip_record_quiet ipLive m.base.ipMtu clock admissible arrive failed
-    obtain ⟨le, ie', ihe, linkLast, ipLast, events, lastClock, linkRest, ipRest⟩ := next reached ipNext bound
-    refine ⟨es ++ le, ie ++ ie', _, ?_, ?_, .record kind events, lastClock, ?_, ?_⟩
+    obtain ⟨le, ie', ihe, linkLast, ipLast, events, lastClock, record, linkRest, ipRest⟩ :=
+      next ⟨reached, linkLive.2.append normal⟩ carried ipNext bound
+    refine ⟨es ++ le, ie ++ ie', _, ?_, ?_, .record kind events, lastClock, ?_, ?_, ?_⟩
     · simpa only [maintenanceLinkEvents, List.flatMap_cons, List.append_assoc] using linkLast
     · simpa only [List.append_assoc, List.cons_append] using ipLast
-    · rw [← List.append_assoc]; exact .trans ⟨es, rfl, at_, on⟩ linkRest
+    · simpa only [List.append_assoc] using record
+    · rw [← List.append_assoc]; exact .trans stamp linkRest
     · rw [← List.append_assoc]; exact ipFirst.trans ipRest
 
 /-- The lower pull from the reached histories: what Link logs is normal, what IP logs is quiet, and both are on the
 clock of the call. -/
 private theorem maintenance_pull_quiet {p : PublicProfile} {m : PublicModel p}
-    {start after : Stack p.R p.MB} {records : List MaintenanceRecord}
-    (run : MaintenancePull start records after)
+    {before : p.Iface} {after : Stack p.R p.MB} {records : List MaintenanceRecord}
+    (run : MaintenancePull (unlimitedStack before.stack) records after)
     (hands : HandsOff (fun link h => ∃ l, m.base.link.Rel₁ link l h)
       (evidenceOk (some (linkSixNoticeMtuOk m.base.mtu))))
-    (live : ColdWildcardLowerAt m.base.link m.base.linkClock m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
-      start m.linkTarget m.linkLog m.linkEvents m.ipLog m.ipEvents) :
+    (at_ : PublicLowerReached p before m) :
     ∃ target le ie ihe,
       ColdWildcardLowerAt m.base.link m.base.linkClock m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
         after target (m.linkLog ++ le) (m.linkEvents ++ maintenanceLinkEvents records)
         (m.ipLog ++ ie) (m.ipEvents ++ ihe) ∧
       MaintenanceIpEvents records ihe ∧
       (∀ e ∈ le, LinkEvNormal e) ∧ (∀ e ∈ ie, IpEvQuiet e) ∧
-      Stamped m.linkRules m.linkLog start.last_now (m.linkLog ++ le) ∧
-      Stamped m.ipRules m.ipLog start.last_now (m.ipLog ++ ie) := by
+      Stamped m.linkRules m.linkLog before.stack.last_now (m.linkLog ++ le) ∧
+      Stamped m.ipRules m.ipLog before.stack.last_now (m.ipLog ++ ie) ∧
+      ∀ _eth : m.base.medium = .Ethernet, ∀ tick : U64,
+        (linkConfigRfc m.base.linkCfg).latest (m.linkLog ++ le) = tick.val →
+        LinkArpRecord m.base.linkCfg { after.link with now := tick } (m.linkLog ++ le) := by
+  have live := at_.lower
+  obtain ⟨cap, called⟩ := callNow_eq_of_le_max_instant_ms at_.maxTime
+  have record {s : StackDriven.LinkState} {es : List LinkConfigEv} {h : List PollLinkEv}
+      (related : m.base.link.Rel₁ s (m.linkLog ++ es) h) (current : LinkArpAt m.base s (m.linkLog ++ es))
+      (eth : m.base.medium = .Ethernet) (tick : U64)
+      (latest : (linkConfigRfc m.base.linkCfg).latest (m.linkLog ++ es) = tick.val) :
+      LinkArpRecord m.base.linkCfg { s with now := tick } (m.linkLog ++ es) := by
+    rw [m.base.linkRel, eth] at related
+    have exactTime := UScalar.eq_of_val_eq (latest.symm.trans (configuredLinkRel_latest related))
+    cases exactTime
+    exact (current eth).2
   cases run with
   | idle =>
     exact ⟨m.linkTarget, [], [], [], by simpa [maintenanceLinkEvents] using live, .done,
       (fun _ h => nomatch h), (fun _ h => nomatch h), by rw [List.append_nil]; exact .refl _ _,
-      by rw [List.append_nil]; exact .refl _ _⟩
+      (by rw [List.append_nil]; exact .refl _ _),
+      fun eth tick latest => by simpa only [List.append_nil] using at_.arp eth tick (by simpa using latest)⟩
   | @drained _ link ip _ drain =>
     rcases live with staged | aligned
     · rcases m.base.linkClock.pull_bridge staged.link staged.targetTime with idle | first
@@ -130,24 +148,36 @@ private theorem maintenance_pull_quiet {p : PublicProfile} {m : PublicModel p}
           have kept := (Library.ok_pair_inj (pull0.symm.trans idle)).2
           subst kept
           refine ⟨m.linkTarget, [], [], [], .inl ?_, .done, (fun _ h => nomatch h), (fun _ h => nomatch h),
-            by rw [List.append_nil]; exact .refl _ _, by rw [List.append_nil]; exact .refl _ _⟩
+            (by rw [List.append_nil]; exact .refl _ _), (by rw [List.append_nil]; exact .refl _ _),
+            fun eth tick latest => by simpa only [List.append_nil] using at_.arp eth tick (by simpa using latest)⟩
           simp only [maintenanceLinkEvents, List.flatMap_nil, List.append_nil]
           exact ⟨staged.link, staged.targetTime, staged.ip, staged.clock⟩
         | record pull0 => cases (Library.ok_pair_inj (pull0.symm.trans idle)).1
-      · have shifted : MaintenanceDrain start.last_now
-            (m.base.linkClock.atTarget start.link m.linkTarget) start.ip records link ip := by
+      · have shifted : MaintenanceDrain before.stack.last_now
+            (m.base.linkClock.atTarget (unlimitedStack before.stack).link m.linkTarget) before.stack.ip records link ip := by
           cases drain with
           | stop pull0 => exact .stop (first.symm.trans pull0)
           | record pull0 arrive failed next => exact .record (first.symm.trans pull0) arrive failed next
-        obtain ⟨le, ie, ihe, linkLast, ipLast, events, clock, stamps⟩ :=
-          maintenance_drain_quiet shifted hands ⟨m.base.linkClock.at_target staged.link, .refl⟩
+        have related := m.base.linkClock.at_target staged.link
+        have stamp := m.base.linkClock.atTarget_clock staged.link
+        have early : m.linkTarget.val ≤ (callNow before.stack.last_now).val := staged.targetTime
+        rw [called] at early
+        have startArp : LinkArpAt m.base (m.base.linkClock.atTarget (unlimitedStack before.stack).link m.linkTarget)
+            m.linkLog := fun eth =>
+          ⟨by rw [stamp]; exact early.trans_lt cap,
+            at_.arp.at_link eth (by rw [stamp]; exact m.base.ethernet_atTarget eth _ _) related⟩
+        obtain ⟨le, ie, ihe, linkLast, ipLast, events, clock, recordLast, linkStamps, ipStamps⟩ :=
+          maintenance_drain_quiet shifted hands ⟨related, .refl⟩ startArp
             ⟨staged.ip, .refl⟩ staged.clock
         exact ⟨m.linkTarget, le, ie, ihe, .inr ⟨linkLast.1, ipLast.1, clock⟩, events,
-          linkLast.2.extract, ipLast.2.extract, stamps⟩
-    · obtain ⟨le, ie, ihe, linkLast, ipLast, events, clock, stamps⟩ :=
-        maintenance_drain_quiet drain hands ⟨aligned.link, .refl⟩ ⟨aligned.ip, .refl⟩ aligned.clock
+          linkLast.2.extract, ipLast.2.extract, linkStamps, ipStamps, record linkLast.1 recordLast⟩
+    · have startArp : LinkArpAt m.base (unlimitedStack before.stack).link m.linkLog := fun eth =>
+        ⟨at_.ready.linkClock.trans_lt cap, at_.arp.at_link eth
+          (by cases (unlimitedStack before.stack).link; rfl) aligned.link⟩
+      obtain ⟨le, ie, ihe, linkLast, ipLast, events, clock, recordLast, linkStamps, ipStamps⟩ :=
+        maintenance_drain_quiet drain hands ⟨aligned.link, .refl⟩ startArp ⟨aligned.ip, .refl⟩ aligned.clock
       exact ⟨m.linkTarget, le, ie, ihe, .inr ⟨linkLast.1, ipLast.1, clock⟩, events,
-        linkLast.2.extract, ipLast.2.extract, stamps⟩
+        linkLast.2.extract, ipLast.2.extract, linkStamps, ipStamps, record linkLast.1 recordLast⟩
 
 /-- `poll_maintenance_now` with no transport: the pull alone. -/
 theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {changed : Bool} {after : Stack p.R p.MB}
@@ -182,8 +212,8 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, medium, linkLate, sources,
     maxTime, timeRead⟩ := public_maintenance_lower hands m.base.ipMtu at_.lower.lower linkTime
       (at_.lower.sourcesValid.of_cache_eq rfl rfl) at_.lower.maxTime at_.lower.timeRead native
-  obtain ⟨target, le, ie, ihe, reachedLower, events, linkNormal, ipQuiet, linkStamped, ipStamped⟩ :=
-    maintenance_pull_quiet pulledFree hands at_.lower.lower
+  obtain ⟨target, le, ie, ihe, reachedLower, events, linkNormal, ipQuiet, linkStamped, ipStamped, arp⟩ :=
+    maintenance_pull_quiet (before := before.ifaceState) pulledFree hands at_.lower
   have reached := reachedLower.sync6 syncFree
   have frames : linkDeviceFrames (maintenanceLinkEvents records) = [] := maintenanceLinkEvents_no_frames records
   have quiet : IpEvDeltaNoUnit ihe := events.no_unit
@@ -213,11 +243,13 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
     cases moved with
     | false => rw [kept rfl]; cases pulled <;> exact at_.lower.marked
     | true => exact stack_copied_config_gen_marked (copied rfl)
-  have sameIp : after.ip = lower.ip := by
+  obtain ⟨sameLink, sameIp⟩ : after.link = lower.link ∧ after.ip = lower.ip := by
     obtain ⟨_, _, _, _, kept, copied⟩ := maintenance_sync_generation sync
     cases moved with
-    | false => rw [kept rfl]
-    | true => exact (copied_preserves_layers (copied rfl)).2.1
+    | false => rw [kept rfl]; exact ⟨rfl, rfl⟩
+    | true =>
+      obtain ⟨link, ip, _⟩ := copied_preserves_layers (copied rfl)
+      exact ⟨link, ip⟩
   have silent : ipOwedOutputs ie = [] := by
     have late : Kept (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) RfcFormIpReading.ipReading
         (m.ipLog ++ ie) (m.ipEvents ++ ihe) := by
@@ -237,7 +269,6 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
     obtain ⟨_, _, _, _, kept, copied⟩ := maintenance_sync_generation sync
     cases moved with
     | true =>
-      obtain ⟨sameLink, sameIp, _⟩ := copied_preserves_layers (copied rfl)
       obtain ⟨ip, link⟩ := m.base.device_mtus reached
       exact stack_copied_sizes (copied rfl) (sameIp ▸ ip) (sameLink ▸ link)
     | false =>
@@ -248,7 +279,10 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
     { at_.lower with
       lower := reached, ready, sources := sources', anyIpCopied, sizesCopied, medium := medium.trans at_.lower.medium, marked
       maxTime, timeRead, installed := at_.lower.installed.of_same routes, owed := ⟨rfl⟩, called
-      held := .quiet (m := m) at_.lower reached addrs4 linkNormal events.alone.linked ipQuiet }
+      held := .quiet (m := m) at_.lower reached addrs4 linkNormal events.alone.linked ipQuiet
+      arp := by
+        intro eth tick latest
+        exact (arp eth tick latest).of_rows (congrArg (·.neighbours) sameLink) rfl }
   exact .lower_alone at_ lower' events.alone frames (syncLimit.trans pullLimit) rfl rfl ipQuiet linkNormal
     linkStamped ipStamped
     (fun b mem => by obtain ⟨_, _, h⟩ := List.mem_flatMap.mp mem; simp [Machines.Calls.pulled] at h)

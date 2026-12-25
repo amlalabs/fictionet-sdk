@@ -65,7 +65,7 @@ theorem learn {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert :
     {announced : Announced} {merged : Bool} (h : EmptySpacedAt a.neighbours a.now)
     (ran : Link.learn Mem a address mac now insert announced = ok (merged, b)) : EmptySpacedAt b.neighbours b.now := by
   cases (learn_effect Mem a address mac now insert announced merged b).mp ran with
-  | group _ | refused _ _ _ _ _ | full _ _ _ _ _ _ _ => exact h
+  | group _ | refused _ _ _ _ _ | full _ _ _ _ _ _ _ _ => exact h
   | @locked count i rows back n put _ _ _ _ asMut write _ =>
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
@@ -78,7 +78,7 @@ theorem learn {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert :
     obtain ⟨rows, clock⟩ := remember_same remember
     exact kept (row := { n with link := mac, «until» := learnUntil now a.keep_ms, updated := now })
       (by rw [clock]; exact h) here (by rw [rows]; exact wrote _) rfl rfl
-  | @added count i at1 used1 before rows rows' back _ _ len place _ _ _ taken _ _ asMut write remember =>
+  | @added count i _ at1 used1 before rows rows' back _ _ len place _ _ _ _ taken _ _ asMut write remember =>
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
     obtain ⟨_, wrote⟩ := LinkLayerResCap.slice_update_ok_bounds a.neighbours at1 _ rows' write

@@ -29,36 +29,29 @@ theorem stack_learn_neighbour4_call {before after : Stack R MB} {address : U32} 
   obtain ⟨merged, _, _, learned, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
   exact ⟨merged, learned⟩
 
-private theorem logged {Ahead : ArrayLink → U64 → List LinkConfigEv → LinkCrossed → Prop}
-    (rel : Ahead before.link before.last_now l h) (step : LearnStep Ahead before.link before.last_now l h address mac)
+/-- Read the literal teaching and its lost pairs from the native stack call. -/
+theorem stack_learn_neighbour4_with_forget {c₀ : _root_.Link.Calls.Config} {Ahead : ArrayLink → U64 → List LinkConfigEv → LinkCrossed → Prop}
+    (rel : Ahead before.link before.last_now l h)
+    (step : LearnStepWithForget (c₀ := c₀) Ahead before.link before.last_now l h address mac)
     (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
     ∃ events, (after.link = before.link ∧ events = [] ∨
-        after.link ≠ before.link ∧ events = [.directLearn4 address mac before.last_now]) ∧
-      Ahead after.link before.last_now (l ++ events) h := by
-  obtain ⟨held, link, learned, _, _, taken⟩ := step
+        after.link ≠ before.link ∧ ∃ forgot : List _root_.Link.Calls.Ev,
+          events = [.directLearn4 address mac before.last_now] ++ forgot.map .normal ∧
+          (∀ e ∈ forgot, ∃ entry, ArpEntryHasRow { before.link with now := before.last_now } entry ∧
+            ¬ ArpEntryHasRow { after.link with now := before.last_now } entry ∧
+            e = .station (.forget entry.1 entry.2))) ∧
+      Ahead after.link before.last_now (l ++ events) h ∧
+      (before.last_now.val < U64.max →
+        LinkArpTableHeld c₀ { before.link with now := before.last_now } l →
+        LinkArpTableHeld c₀ { after.link with now := before.last_now } (l ++ events)) ∧
+      (LinkArpRequestsRecorded c₀ { before.link with now := before.last_now } l →
+        LinkArpRequestsRecorded c₀ { after.link with now := before.last_now } (l ++ events)) := by
+  obtain ⟨held, link, events, learned, _, _, outcome, keepTable, keepRequests⟩ := step
   obtain ⟨_, _, _, again, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
   cases Library.ok_inj (learned.symm.trans again)
-  by_cases same : link = before.link
-  · exact ⟨[], .inl ⟨same, rfl⟩, by rw [List.append_nil, show link = before.link from same]; exact rel⟩
-  · rcases taken with taken | kept
-    · exact ⟨_, .inr ⟨same, rfl⟩, taken⟩
-    · exact absurd kept same
-
-/-- Ethernet with IPv6: the pair taught when the call changed Link, nothing when it did not. -/
-theorem stack_learn_neighbour4_linkClockRel (rel : LinkClockRel c₀ before.link before.last_now l h)
-    (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
-    ∃ events, (after.link = before.link ∧ events = [] ∨
-        after.link ≠ before.link ∧ events = [.directLearn4 address mac before.last_now]) ∧
-      LinkClockRel c₀ after.link before.last_now (l ++ events) h :=
-  logged rel (rel.learn_step address mac) ran
-
-/-- Ethernet without IPv6: the pair taught when the call changed Link, nothing when it did not. -/
-theorem stack_learn_neighbour4_disabledV6ClockRel (rel : DisabledV6EthClockRel c₀ before.link before.last_now l h)
-    (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
-    ∃ events, (after.link = before.link ∧ events = [] ∨
-        after.link ≠ before.link ∧ events = [.directLearn4 address mac before.last_now]) ∧
-      DisabledV6EthClockRel c₀ after.link before.last_now (l ++ events) h :=
-  logged rel (rel.learn_step address mac) ran
+  rcases outcome with ⟨same, rfl⟩ | ⟨different, forgot, rfl, lost, updated⟩
+  · exact ⟨[], .inl ⟨same, rfl⟩, by rw [List.append_nil, same]; exact rel, keepTable, keepRequests⟩
+  · exact ⟨_, .inr ⟨different, forgot, rfl, lost⟩, updated, keepTable, keepRequests⟩
 
 /-- Bare IP: whatever the call wrote, the same history, and the two Links are twins: `BareTwins` has
 that each later call answers alike from both. -/
@@ -70,8 +63,6 @@ theorem stack_learn_neighbour4_bareIp {ahead : Prop} (rel : BareIpLogRel ahead c
   obtain ⟨same, idle, idleAfter, after⟩ := rel.learn_step learned
   exact ⟨by rw [same], ⟨medium, same, idle, idleAfter⟩, after⟩
 
-#print axioms stack_learn_neighbour4_linkClockRel
-#print axioms stack_learn_neighbour4_disabledV6ClockRel
 #print axioms stack_learn_neighbour4_bareIp
 
 end StackGlue.Poll

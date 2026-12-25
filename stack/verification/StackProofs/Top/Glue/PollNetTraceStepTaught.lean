@@ -17,17 +17,18 @@ theorem TaughtLate.of_quiet {cfg : _root_.Link.Calls.Config} {log : List LinkCon
     (quiet : ∀ e ∈ log, LinkEvQuiet e) : TaughtLate cfg log :=
   .of_none fun _ _ _ there => (quiet _ there).2.1 _ _ _ rfl
 
-theorem LearnShown.taughtLate {R MB : Usize} {s s' : Stack R MB} {medium : fictionet_layer_link.Medium} {address : U32}
-    {mac : Std.Array U8 6#usize} {events : List LinkConfigEv} (shown : LearnShown medium s s' address mac events)
+theorem LearnShownWithForget.taughtLate {R MB : Usize} {s s' : Stack R MB}
+    {medium : fictionet_layer_link.Medium} {address : U32} {mac : Std.Array U8 6#usize} {events : List LinkConfigEv}
+    (shown : LearnShownWithForget medium s s' address mac events)
     (cfg : _root_.Link.Calls.Config) : TaughtLate cfg events := by
   cases medium with
   | Ip => obtain rfl : events = [] := shown; exact .nil
   | Ethernet =>
-    obtain ⟨own, ⟨-, tick⟩, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩ := shown
-    all_goals
-      have none_ : ∀ address mac clock, LinkConfigEv.directLearn4 address mac clock ∉ own.map .normal := by simp
-    · exact .of_none none_
-    · exact .taught none_ ⟨_, List.mem_map_of_mem tick, by intro none_; cases none_⟩ _ _ _
+    obtain ⟨own, ⟨_, tick⟩, ⟨_, rfl⟩ | ⟨_, forgot, rfl, _⟩⟩ := shown
+    · exact .of_none (by simp)
+    · have before : TaughtLate cfg (own.map .normal ++ [.directLearn4 address mac s.last_now]) :=
+        .taught (by simp) ⟨_, List.mem_map_of_mem tick, by intro none_; cases none_⟩ _ _ _
+      exact before.append (.of_none (by simp))
 
 /-- What one call adds to the log. -/
 theorem taught_late_of_shown {before after : p.State} {call : PublicCall p before after}
