@@ -20,45 +20,34 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::failed4_place]: loop 0:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::failed4]: loop 0:
     Source: 'layers/link/src/lib.rs' -/
 @[rust_loop]
-def Link.failed4_place_loop
+def Link.failed4_loop
   (now : Std.U64) (address : Std.U32) (neighbours : Slice Neighbour)
   («at» : Std.Usize) :
-  Result Std.Usize
+  Result Bool
   := do
   let i := Slice.len neighbours
   if «at» < i
   then
     let n ← Slice.index_usize neighbours «at»
-    let b ←
-      match n.kept with
-      | Kept.Empty => ok true
-      | Kept.Wanted => ok false
-      | Kept.Unresolved => ok false
-      | Kept.Resolved => ok false
-    if b
+    if n.failed.address = address
     then
-      if n.address = address
-      then
-        if now < n.until
-        then ok «at»
-        else
-          let at1 ← «at» + 1#usize
-          Link.failed4_place_loop now address neighbours at1
+      if now < n.failed.until
+      then ok true
       else
         let at1 ← «at» + 1#usize
-        Link.failed4_place_loop now address neighbours at1
+        Link.failed4_loop now address neighbours at1
     else
       let at1 ← «at» + 1#usize
-      Link.failed4_place_loop now address neighbours at1
-  else ok (Slice.len neighbours)
+      Link.failed4_loop now address neighbours at1
+  else ok false
 partial_fixpoint
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::failed4_place]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::failed4]:
     Source: 'layers/link/src/lib.rs' -/
-def Link.failed4_place
+def Link.failed4
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
   Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
@@ -68,11 +57,11 @@ def Link.failed4_place
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (now : Std.U64) (address : Std.U32) :
-  Result Std.Usize
+  Result Bool
   := do
   let neighbours ←
     memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
       self.neighbours
-  Link.failed4_place_loop now address neighbours 0#usize
+  Link.failed4_loop now address neighbours 0#usize
 
 end fictionet_layer_link

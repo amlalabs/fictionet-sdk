@@ -29,7 +29,8 @@ theorem max_rtr_solicitation_delay_ms_eq : nd.MAX_RTR_SOLICITATION_DELAY_MS = 10
 
 theorem no_neighbour_eq : NO_NEIGHBOUR = {
       kept := .Empty, address := 0#u32, link := Array.repeat 6#usize 0#u8, «until» := 0#u64
-      updated := 0#u64, sent := 0#u8, want := .No, asked := .Never, origin := .Peer } := by
+      updated := 0#u64, sent := 0#u8, want := .No, asked := .Never, origin := .Peer
+      failed := { address := 0#u32, «until» := 0#u64 } } := by
   unfold NO_NEIGHBOUR; rfl
 
 theorem ipv4_eq : IPV4 = 2048#u16 := by unfold IPV4; rfl

@@ -93,14 +93,12 @@ theorem address4_step (rel : DisabledV6EthClockRel c₀ s t l h)
   have clock := (link_address4_native_frame native).2.1
   exact ⟨next, native, ⟨by rw [clock]; exact rel.clock_le, after⟩, clock⟩
 
-/-- Without `spaced` it is false (`PollEntryLinkClockUnspaced`). -/
-theorem set_ipv4_broadcasts_step (rel : DisabledV6EthClockRel c₀ s t l h)
-    (spaced : s.now.val < t.val → EmptySpaced s) (addresses : Slice U32) :
+theorem set_ipv4_broadcasts_step (rel : DisabledV6EthClockRel c₀ s t l h) (addresses : Slice U32) :
     ∃ next, Link.set_ipv4_broadcasts Mem s addresses = ok next ∧
       DisabledV6EthClockRel c₀ next t (l ++ [.directSetIpv4Broadcasts
         ((addresses.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h ∧ next.now = s.now := by
   obtain ⟨next, native, after⟩ :=
-    rel.at_target.set_ipv4_broadcasts_step_at (clock := s.now) rel.clock_le spaced addresses
+    rel.at_target.set_ipv4_broadcasts_step_at (clock := s.now) rel.clock_le addresses
   have native : Link.set_ipv4_broadcasts Mem s addresses = ok next := native
   have clock := (link_set_ipv4_broadcasts_keeps_parts native).2.1
   exact ⟨next, native, ⟨by rw [clock]; exact rel.clock_le, after⟩, clock⟩

@@ -678,8 +678,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           rw [hs'_keep.addresses, hs'_keep.addresses_len]; exact inv.addrs4_perm
         case nbNodup =>
           rw [hs'_keep.neighbours]; exact inv.nb_nodup
-        case nbClaimsDistinct =>
-          rw [hs'_keep.neighbours, hs'_keep.now]; exact inv.nb_claims_distinct
+        case nbUnfailed =>
+          rw [hs'_keep.neighbours, hs'_keep.now]; exact inv.nb_unfailed
         case nbResolvedInTable =>
           rw [hs'_keep.neighbours, hs'_keep.keep_ms, hs'_keep.now]; exact inv.nb_resolved_in_table
         case tablePro =>
@@ -688,8 +688,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           rw [hs'_keep.neighbours, hs'_keep.now]; exact inv.asked_bound
         case nbAskedLe =>
           rw [hs'_keep.neighbours, hs'_keep.now]; exact inv.nb_asked_le
-        case nbEmptySpaced =>
-          rw [hs'_keep.neighbours, hs'_keep.now]; exact inv.nb_empty_spaced
+        case nbEmptyCleared =>
+          rw [hs'_keep.neighbours]; exact inv.nb_empty_cleared
         case arpDueBound =>
           rw [hs'_keep.addresses_len, hs'_keep.neighbours, hs'_keep.arp_due]; exact inv.arp_due_bound
         case nbWantUnicast =>

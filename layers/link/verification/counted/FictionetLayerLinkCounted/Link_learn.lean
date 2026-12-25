@@ -3,7 +3,7 @@ module
 public import FictionetLayerLink.Groups.Link_learn
 import all FictionetLayerLink.Groups.Link_learn
 public import FictionetLayerLinkCounted.Link_arp_group4
-public import FictionetLayerLinkCounted.Link_failed4_place_loop
+public import FictionetLayerLinkCounted.Link_forget_failure_loop
 public import FictionetLayerLinkCounted.Link_held
 public import FictionetLayerLinkCounted.Link_neighbours_len
 public import FictionetLayerLinkCounted.Link_place_for
@@ -80,58 +80,59 @@ def Link.learn
       if b2
       then _root_.Counted.C.pure (false, self)
       else
-        let at1 ←
-          if «at» = count
-          then Link.failed4_place memoryMemoryInst self now address
-          else _root_.Counted.C.pure «at»
-        let (asked, origin) ←
-          if at1 < count
+        let self1 ← Link.forget_failure memoryMemoryInst self address
+        let (self2, asked, origin) ←
+          if «at» < count
           then
             counted_do
             let s ←
               _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
-                self.neighbours)
-            let before ← _root_.Counted.lift (Slice.index_usize s at1)
-            _root_.Counted.C.pure (before.asked, before.origin)
-          else _root_.Counted.C.pure (When.Never, Origin.Peer)
-        let at2 ←
-          if at1 = count
+                self1.neighbours)
+            let before ← _root_.Counted.lift (Slice.index_usize s «at»)
+            _root_.Counted.C.pure (self1, before.asked, before.origin)
+          else _root_.Counted.C.pure (self1, When.Never, Origin.Peer)
+        let at1 ←
+          if «at» = count
           then
             match insert with
-            | Insert.No => Link.place_for memoryMemoryInst self now Origin.Peer
+            | Insert.No =>
+              Link.place_for memoryMemoryInst self2 now Origin.Peer
             | Insert.Peer =>
-              Link.place_for memoryMemoryInst self now Origin.Peer
-            | Insert.Yes => Link.place_to_teach memoryMemoryInst self now
-          else _root_.Counted.C.pure at1
-        if at2 = count
-        then _root_.Counted.C.pure (false, self)
+              Link.place_for memoryMemoryInst self2 now Origin.Peer
+            | Insert.Yes => Link.place_to_teach memoryMemoryInst self2 now
+          else _root_.Counted.C.pure «at»
+        if at1 = count
+        then _root_.Counted.C.pure (false, self2)
         else
-          let i ← _root_.Counted.lift (at2 + 1#usize)
+          let i ← _root_.Counted.lift (at1 + 1#usize)
           let i1 ←
-            if i > self.neighbours_used
+            if i > self2.neighbours_used
             then _root_.Counted.C.pure i
-            else _root_.Counted.C.pure self.neighbours_used
+            else _root_.Counted.C.pure self2.neighbours_used
           let (s, as_mut_back) ←
             _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
-              self.neighbours)
-          let s1 ←
-            _root_.Counted.lift (Slice.update s at2
-              ({
-                 kept := Kept.Resolved,
-                 address,
-                 link,
-                 «until»,
-                 updated := now,
-                 sent := 0#u8,
-                 want := Want.No,
-                 asked,
-                 origin
-               } : Neighbour))
+              self2.neighbours)
+          let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s at1)
+          let s1 :=
+            index_mut_back
+              {
+                n
+                  with
+                  kept := Kept.Resolved,
+                  address,
+                  link,
+                  «until»,
+                  updated := now,
+                  sent := 0#u8,
+                  want := Want.No,
+                  asked,
+                  origin
+              }
           let t := as_mut_back s1
-          let self1 ←
+          let self3 ←
             Link.remember_neighbour memoryMemoryInst
-              { self with neighbours := t, neighbours_used := i1 } at2
-          _root_.Counted.C.pure (false, self1)
+              { self2 with neighbours := t, neighbours_used := i1 } at1
+          _root_.Counted.C.pure (false, self3)
 
 theorem Link.learn.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -150,7 +151,7 @@ theorem Link.learn.up
   have := @fictionet_layer_link.Counted.Link.place_of.up
   have := @fictionet_layer_link.Counted.Link.held.up
   have := @fictionet_layer_link.Counted.Link.remember_neighbour.up
-  have := @fictionet_layer_link.Counted.Link.failed4_place.up
+  have := @fictionet_layer_link.Counted.Link.forget_failure.up
   have := @fictionet_layer_link.Counted.Link.place_for.up
   have := @fictionet_layer_link.Counted.Link.place_to_teach.up
   unfold fictionet_layer_link.Link.learn Link.learn
@@ -173,7 +174,7 @@ theorem Link.learn.down
   have := @fictionet_layer_link.Counted.Link.place_of.down
   have := @fictionet_layer_link.Counted.Link.held.down
   have := @fictionet_layer_link.Counted.Link.remember_neighbour.down
-  have := @fictionet_layer_link.Counted.Link.failed4_place.down
+  have := @fictionet_layer_link.Counted.Link.forget_failure.down
   have := @fictionet_layer_link.Counted.Link.place_for.down
   have := @fictionet_layer_link.Counted.Link.place_to_teach.down
   unfold fictionet_layer_link.Link.learn Link.learn

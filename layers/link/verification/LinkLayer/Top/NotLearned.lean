@@ -23,9 +23,6 @@ inductive Occupied (q : _root_.Link.Calls.State) (t : U64) (n : Neighbour) : Pro
   | pair {link : _root_.Link.Bytes} {at_ : Nat} (live : LinkLearn.Live n t)
       (held : (⟨0x0800, bytes4 n.address, link⟩, at_) ∈ q.arp.table)
       (needed : n.origin ≠ .Peer ∨ ¬ LinkLearn.Spaced n t)
-  /-- A lookup that failed, for as long as its next hop counts as unreachable. -/
-  | failed (empty : n.kept = .Empty) (held : (bytes4 n.address, n.until.val) ∈ q.failed4)
-      (waits : t.val < n.until.val)
   /-- A lookup that asked and has no answer. -/
   | asked {at_ : Nat} (open_ : LinkLearn.Waiting n) (sent : 0 < n.sent.val)
       (held : (bytes4 n.address, at_) ∈ q.arp.unanswered)
@@ -48,32 +45,27 @@ inductive NotTaken (c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) 
   | full (new : ∀ n ∈ LinkLearn.rows s, n.kept ≠ .Empty → n.address ≠ address)
       (occupied : ∀ n ∈ LinkLearn.rows s, Occupied q t n)
 
-/-- Every row that prevents teaching still claims its address. -/
-theorem Occupied.claims {q : _root_.Link.Calls.State} {t : U64} {n : Neighbour}
-    (occupied : Occupied q t n) : ArpPlaceClaimed t n := by
+/-- An occupied row is in use. -/
+theorem Occupied.used {q : _root_.Link.Calls.State} {t : U64} {n : Neighbour}
+    (occupied : Occupied q t n) : n.kept ≠ .Empty := by
   cases occupied with
-  | pair live _ _ => exact .inl (by rw [live.1]; nofun)
-  | failed _ _ waits => exact .inr waits
-  | asked waiting _ _ | unasked waiting _ _ =>
-    rcases waiting with kept | kept <;> exact .inl (by rw [kept]; nofun)
-  | ended kept _ _ => exact .inl (by rw [kept]; nofun)
+  | pair live _ _ => rw [live.1]; nofun
+  | asked waiting _ _ | unasked waiting _ _ => rcases waiting with kept | kept <;> (rw [kept]; nofun)
+  | ended kept _ _ => rw [kept]; nofun
 
 /-- With all places occupied, their addresses count separately. -/
 theorem distinct_occupied_addresses {q : _root_.Link.Calls.State} {s : ArrayLink} {t : U64}
-    (claims : ArpClaimsDistinct (LinkLearn.rows s) t)
-    (occupied : ∀ n ∈ LinkLearn.rows s, Occupied q t n) :
+    (distinct : LinkLayerArp.Distinct s) (occupied : ∀ n ∈ LinkLearn.rows s, Occupied q t n) :
     ((LinkLearn.rows s).map fun n => bytes4 n.address).Nodup := by
   rw [List.nodup_iff_eq_of_getElem_eq]
   intro i j hi hj equal
   have iRow : i < (LinkLearn.rows s).length := by simpa only [List.length_map] using hi
   have jRow : j < (LinkLearn.rows s).length := by simpa only [List.length_map] using hj
-  have left := (occupied _ (List.getElem_mem iRow)).claims
-  have right := (occupied _ (List.getElem_mem jRow)).claims
-  have addressEq : ((LinkLearn.rows s)[i]'iRow).address = ((LinkLearn.rows s)[j]'jRow).address :=
-    bytes4_inj (by simpa only [List.getElem_map] using equal)
+  have eight : (LinkLearn.rows s).length = 8 := LinkLayerArp.nb_len_8 s
   by_contra different
-  exact claims i j different _ _ (List.getElem?_eq_getElem iRow) (List.getElem?_eq_getElem jRow)
-    left right addressEq
+  exact distinct i j (eight ▸ iRow) (eight ▸ jRow) different _ _ (List.getElem?_eq_getElem iRow)
+    (List.getElem?_eq_getElem jRow) (occupied _ (List.getElem_mem iRow)).used (occupied _ (List.getElem_mem jRow)).used
+    (bytes4_inj (by simpa only [List.getElem_map] using equal))
 
 /-- A refusal with no row for the address has no pair for it in the same reached record. -/
 theorem no_pair_of_no_row {q : _root_.Link.Calls.State} {s : ArrayLink} {address : U32}
@@ -85,9 +77,7 @@ theorem no_pair_of_no_row {q : _root_.Link.Calls.State} {s : ArrayLink} {address
   exact new row inside (by rw [kept]; nofun) (bytes4_inj (named.trans same))
 
 /-- The recorded contribution of an occupied native row. -/
-theorem Occupied.on_record {c₀ : _root_.Link.Calls.Config} {cs : LinkConfigState} {log : List LinkConfigEv}
-    {s : ArrayLink} {t : U64} {n : Neighbour}
-    (ran : Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) log cs)
+theorem Occupied.on_record {cs : LinkConfigState} {s : ArrayLink} {t : U64} {n : Neighbour}
     (row : n ∈ s.neighbours.val) (requests : ArpRequestsRecorded s cs.state)
     (sent : LinkLayerArp.UnresolvedRequestsSent s) (occupied : Occupied cs.state t n) :
     bytes4 n.address ∈ cs.state.arp.table.map (·.1.spa) ∨
@@ -105,9 +95,6 @@ theorem Occupied.on_record {c₀ : _root_.Link.Calls.Config} {cs : LinkConfigSta
       exact ⟨last.val, requests n row last asked, Nat.lt_of_not_ge tight⟩
   cases occupied with
   | pair _ held _ => exact .inl (List.mem_map_of_mem held)
-  | failed _ held _ =>
-    obtain ⟨_, asked⟩ := linkConfigRuns_failure_request ran held
-    exact .inr (.inl (List.mem_map_of_mem asked))
   | asked _ _ held => exact .inr (.inl (List.mem_map_of_mem held))
   | unasked waiting zero tight =>
     rcases waiting with wanted | unresolved
@@ -139,17 +126,8 @@ private theorem occupied_of_kept (inv : StateInv c x q) (clock : x.now = t) {n :
       · exact .inr fun spaced => stays.1 (.inr ⟨⟨kept, live⟩, spaced, made⟩)
       · exact .inl made
     · exact .ended kept (Nat.not_lt.mp live)
-        fun spaced => notFree (.inr ⟨spaced, Nat.not_lt.mp live, .inr kept⟩)
-  | Empty =>
-    have spaced : LinkLearn.Spaced n t := by
-      unfold LinkLearn.Spaced
-      cases asked : n.asked with
-      | Never => trivial
-      | At time => have := inv.nb_empty_spaced n member kept time asked; rw [clock] at this; exact this
-    have waits : t.val < n.until.val :=
-      Nat.not_le.mp fun old => notFree (.inr ⟨spaced, old, .inl kept⟩)
-    exact .failed kept
-      ((inv.nb_arp_cooldown n.address n.until.val (by rw [clock]; exact waits)).mpr ⟨n, member, kept, rfl, rfl⟩) waits
+        fun spaced => notFree (.inr ⟨spaced, Nat.not_lt.mp live, kept⟩)
+  | Empty => exact absurd (.inl kept) notFree
 
 /-- `s` is the link that was taught, and `x` is it at the clock of the rules. -/
 private theorem notTaken_of_table (inv : StateInv c x q) (clock : x.now = t) (early : t.val < U64.max)
@@ -158,12 +136,12 @@ private theorem notTaken_of_table (inv : StateInv c x q) (clock : x.now = t) (ea
     {address : U32} {mac : Std.Array U8 6#usize} {after : List Neighbour}
     (table : LinkLearn.Table s t address mac after) (unchanged : after = LinkLearn.rows s) :
     NotTaken c q s t address mac := by
-  have row : ∀ {i : Nat} {n new : Neighbour}, (LinkLearn.rows s)[i]? = some n →
-      (LinkLearn.rows s).set i new = LinkLearn.rows s → new = n := by
-    intro i n new at_ eq
+  have row : ∀ {rows : List Neighbour} {i : Nat} {n new : Neighbour}, (LinkLearn.rows s)[i]? = some n →
+      rows.length = (LinkLearn.rows s).length → rows.set i new = LinkLearn.rows s → new = n := by
+    intro rows i n new at_ long eq
     have inside := (List.getElem?_eq_some_iff.mp at_).1
     have read := congrArg (·[i]?) eq
-    simp only [List.getElem?_set_self inside, at_, Option.some.injEq] at read
+    simp only [List.getElem?_set_self (long ▸ inside), at_, Option.some.injEq] at read
     exact read
   have inside : ∀ {i : Nat} {n : Neighbour}, (LinkLearn.rows s)[i]? = some n → n ∈ x.neighbours.val :=
     fun at_ => by rw [same]; exact List.mem_of_getElem? at_
@@ -180,12 +158,12 @@ private theorem notTaken_of_table (inv : StateInv c x q) (clock : x.now = t) (ea
     exact Std.Array.ext _ _ (List.map_injective_iff.mpr (fun _ _ h => LinkNdHostRfc.ofWire_inj h) eq)
   | merged _ at_ named live _ =>
     obtain ⟨time, held⟩ := inv.nb_resolved_in_table _ (inside at_) live.1 (by rw [clock]; exact live.2)
-    have now := congrArg Neighbour.updated (row at_ unchanged)
+    have now := congrArg Neighbour.updated (row at_ rfl unchanged)
     have updated := held.updated_eq
     rw [← now] at updated
     exact .recent (named ▸ held.mem) (by simp only at updated; omega) (.inr updated.symm)
   | renewed _ at_ _ _ stale =>
-    have eq := row at_ unchanged
+    have eq := row at_ (List.length_map _) unchanged
     refine absurd ⟨by rw [← eq]; rfl, ?_⟩ stale
     rw [← eq]
     have positive : 0 < s.keep_ms.val := by rw [← keep, inv.keep_ms_eq, KEEP_MS]; decide
@@ -193,12 +171,8 @@ private theorem notTaken_of_table (inv : StateInv c x q) (clock : x.now = t) (ea
     rw [core.num.U64.saturating_add_val_eq]
     have most : UScalar.max .U64 = U64.max := by simp [U64.max, U64.numBits]
     omega
-  | recovered _ at_ _ empty _ =>
-    have eq := row at_ unchanged
-    rw [← eq] at empty
-    cases empty
   | added _ new at_ _ =>
-    have eq := row at_ unchanged
+    have eq := row at_ (List.length_map _) unchanged
     exact absurd (by rw [← eq]; rfl) (new _ (List.mem_of_getElem? at_) (by rw [← eq]; simp [LinkLearn.taught]))
   | full _ new none_ =>
     exact .full new fun n member => occupied_of_kept inv clock (by rw [same]; exact member) (none_ n member)
@@ -235,7 +209,6 @@ theorem DisabledV6EthClockRel.not_taken (rel : DisabledV6EthClockRel c₀ s t l 
     refine .full new fun n member => ?_
     cases occupied n member with
     | pair live held needed => exact .pair live held needed
-    | failed empty held waits => exact .failed empty held waits
     | asked open_ sent held => exact .asked open_ sent held
     | unasked open_ sent recent => exact .unasked open_ sent recent
     | ended kept old recent => exact .ended kept old recent
@@ -267,7 +240,7 @@ theorem eight_occupied_before_teaching {c₀ : _root_.Link.Calls.Config}
     (ran : Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (log ++ ticks.map .normal) after)
     (prior : Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) log before)
     (just : OnlyTime t.val ticks) (clock : before.state.arp.clock ≤ t.val)
-    (claims : ArpClaimsDistinct (LinkLearn.rows s) t)
+    (distinct : LinkLayerArp.Distinct s)
     (requests : ArpRequestsRecorded s after.state) (sent : LinkLayerArp.UnresolvedRequestsSent s)
     (occupied : ∀ row ∈ LinkLearn.rows s, Occupied after.state t row) :
     8 ≤ before.state.arp.table.length + before.state.arp.unanswered.length +
@@ -281,12 +254,12 @@ theorem eight_occupied_before_teaching {c₀ : _root_.Link.Calls.Config}
     exact table
   have oldAsked : after.state.arp.asked = before.state.arp.asked := by rw [← same]; exact asked
   have oldPending : after.state.arp.unanswered = before.state.arp.unanswered := by rw [← same]; exact pending
-  refine eight_arp_places_counted (distinct_occupied_addresses claims occupied) ?_ ?_
+  refine eight_arp_places_counted (distinct_occupied_addresses distinct occupied) ?_ ?_
   · rw [List.length_map]
     exact LinkLayerArp.nb_len_8 s
   · intro address member
     obtain ⟨row, inside, rfl⟩ := List.mem_map.mp member
-    rcases (occupied row inside).on_record ran inside requests sent with pair | waiting | ⟨time, recent, bound⟩
+    rcases (occupied row inside).on_record inside requests sent with pair | waiting | ⟨time, recent, bound⟩
     · exact .inl ((oldTable.map (·.1.spa)).subset pair)
     · exact .inr (.inl (oldPending ▸ waiting))
     · exact .inr (.inr ⟨time, oldAsked ▸ recent, clock.trans_lt bound⟩)
@@ -313,7 +286,7 @@ theorem NotTaken.prior_arp_record {c₀ : _root_.Link.Calls.Config} {s : ArrayLi
     (just : OnlyTime time.val ticks) (clock : before.state.arp.clock ≤ time.val)
     (pairs : LinkArpTableHeld c₀ { s with now := beforeClock } log)
     (requests : LinkArpRequestsRecorded c₀ s log)
-    (claims : ArpClaimsDistinct (LinkLearn.rows s) time)
+    (distinct : LinkLayerArp.Distinct s)
     (sent : LinkLayerArp.UnresolvedRequestsSent s) :
     PriorArpRefusal c₀ before address := by
   cases reason with
@@ -328,7 +301,7 @@ theorem NotTaken.prior_arp_record {c₀ : _root_.Link.Calls.Config} {s : ArrayLi
     have none_ : ∀ entry ∈ before.state.arp.table, entry.1.spa ≠ bytes4 address :=
       no_pair_of_no_row (s := { s with now := beforeClock }) new (pairs.read prior)
     have recorded := (requests.after_time (s' := s) rfl just arrived).read arrived
-    exact .inr (.inr ⟨none_, eight_occupied_before_teaching arrived prior just clock claims recorded sent occupied⟩)
+    exact .inr (.inr ⟨none_, eight_occupied_before_teaching arrived prior just clock distinct recorded sent occupied⟩)
 
 /-- Use the real teaching clock and its exact prefix to read a refusal on Ethernet. -/
 theorem LinkClockRel.prior_arp_refusal {target : U64}
@@ -342,7 +315,7 @@ theorem LinkClockRel.prior_arp_refusal {target : U64}
   have earlier := rel.choose_spec.at_target
   have clock := earlier.inv.clock_eq
   exact ⟨_, earlier.runs, why.prior_arp_record arrived earlier.runs just.1 (clock.trans_le time)
-    pairs requests after.choose_spec.at_target.inv.nb_claims_distinct sent⟩
+    pairs requests after.choose_spec.at_target.inv.nb_nodup sent⟩
 
 /-- The disabled-IPv6 stage reads the same refusal from the earlier native record. -/
 theorem DisabledV6EthClockRel.prior_arp_refusal {target : U64}
@@ -356,7 +329,7 @@ theorem DisabledV6EthClockRel.prior_arp_refusal {target : U64}
   have earlier := rel.at_target.choose_spec
   have clock := earlier.inv.shadow.clock_eq
   exact ⟨_, earlier.runs, why.prior_arp_record arrived earlier.runs just.1 (clock.trans_le time)
-    pairs requests after.at_target.choose_spec.inv.shadow.nb_claims_distinct sent⟩
+    pairs requests after.at_target.choose_spec.inv.shadow.nb_nodup sent⟩
 
 #print axioms eight_occupied_before_teaching
 #print axioms NotTaken.prior_arp_record

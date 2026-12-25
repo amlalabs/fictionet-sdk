@@ -79,12 +79,11 @@ private theorem forall₂_set {α β : Type} {R : α → β → Prop} {xs : List
     | succ i => exact .cons first (ih here step)
 
 /-- Ending the lookups that got no answer: every row stays as it was, but for some that waited and whose last
-request is a second old. Those are failed now and keep that time. Beside the table only the notices owed up
-move. -/
+request is a second old. Those places are empty now and remember the failure for that address. Beside the table
+only the notices owed up move. -/
 theorem fail_due_arp_table (ran : Link.fail_due_arp Mem s t = ok s_) :
     s_ = { s with neighbours := s_.neighbours, owed_up := s_.owed_up, owed_up_len := s_.owed_up_len } ∧
-    List.Forall₂ (fun n new => new = n ∨ Waiting n ∧ Spaced n t ∧
-      new = { n with kept := .Empty, want := .No, «until» := new.until }) (rows s) (rows s_) := by
+    List.Forall₂ (fun n new => new = n ∨ Waiting n ∧ Spaced n t ∧ ∃ hold, new = failedRow n hold) (rows s) (rows s_) := by
   refine fail_due_arp_preserves (P := fun a =>
     a = { s with neighbours := a.neighbours, owed_up := a.owed_up, owed_up_len := a.owed_up_len } ∧
       List.Forall₂ _ (rows s) (rows a)) (fun {a b _ _ _ _} sofar queued => ?_)
@@ -95,10 +94,9 @@ theorem fail_due_arp_table (ran : Link.fail_due_arp Mem s t = ok s_) :
     unfold rows
     rw [(LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours at_ n put write).2.2]
     refine forall₂_set sofar.2 here fun old related => .inr ?_
-    rcases related with rfl | ⟨_, _, ended⟩
-    · exact ⟨waiting_iff.mp waits, spaced_iff.mp late, rfl⟩
-    · rw [ended] at waits
-      cases waits
+    rcases related with rfl | ⟨_, _, _, rfl⟩
+    · exact ⟨waiting_iff.mp waits, spaced_iff.mp late.1, _, rfl⟩
+    · cases waits
 
 /-- With 32 notices owed up no lookup is ended: there is no room to tell of it. -/
 theorem fail_due_arp_full (full : 32 ≤ s.owed_up_len.val) : Link.fail_due_arp Mem s t = ok s :=

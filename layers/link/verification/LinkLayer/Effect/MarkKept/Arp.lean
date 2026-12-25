@@ -65,11 +65,15 @@ theorem remember_neighbour_mark {«at»} {r}
   cases (LinkEffect.remember_neighbour_effect mem ..).mp run
   all_goals rfl
 
+theorem forget_failure_mark {address} {r}
+    (run : Link.forget_failure mem s address = ok r) : r.deferred = s.deferred := by
+  rw [((LinkEffect.forget_failure_effect mem ..).mp run).frame]
+
 theorem learn_mark {address} {link} {now} {insert} {announced} {r}
     (run : Link.learn mem s address link now insert announced = ok r) : r.2.deferred = s.deferred := by
   obtain ⟨_, _⟩ := r
   cases (LinkEffect.learn_effect mem ..).mp run
-  all_goals first | rfl | grind [→ remember_neighbour_mark]
+  all_goals first | rfl | grind [→ remember_neighbour_mark, → forget_failure_mark]
 
 theorem owe_mark {owed} {r}
     (run : Link.owe mem s owed = ok r) : r.2.deferred = s.deferred :=
@@ -131,8 +135,9 @@ private theorem broadcasts_loop_mark {from_ last : Link M A N O N6 R6 D6 Ow OU} 
     (run : LinkEffect.SetIpv4BroadcastsLoopRun mem from_ k last) : last.deferred = from_.deferred := by
   induction run with
   | done _ => rfl
-  | clear _ _ _ _ forgot _ _ _ _ ih => exact ih.trans (forget_neighbour_hint_mark mem forgot :)
-  | keep _ _ _ _ _ _ ih => exact ih
+  | clear _ forgot _ _ _ hint _ _ _ _ ih =>
+    exact (ih.trans (forget_neighbour_hint_mark mem hint :)).trans (congrArg (·.deferred) forgot.frame)
+  | keep _ forgot _ _ _ _ _ ih => exact ih.trans (congrArg (·.deferred) forgot.frame)
 
 theorem set_ipv4_broadcasts_mark {broadcasts} {r}
     (run : Link.set_ipv4_broadcasts mem s broadcasts = ok r) : r.deferred = s.deferred := by

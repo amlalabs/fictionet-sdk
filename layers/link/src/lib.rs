@@ -187,6 +187,16 @@ pub const fn when_ready_at(when: When, duration: u64) -> u64 {
     }
 }
 
+/// A failed resolution: IP is refused sends to the address until its hold
+/// ends.
+#[derive(Clone, Copy, Debug)]
+pub struct Failure {
+    /// The IPv4 address nobody answered for.
+    pub address: u32,
+    /// When the hold ends; 0 when nothing failed.
+    pub until: u64,
+}
+
 /// One IPv4 neighbour: its address, its link address and until when that
 /// is kept, whether a request is to go for it and when one last went.
 #[derive(Clone, Copy, Debug)]
@@ -197,7 +207,7 @@ pub struct Neighbour {
     pub address: u32,
     /// Its link address, when resolved.
     pub link: [u8; 6],
-    /// When the resolved address or the failed resolution expires.
+    /// When the resolved address expires.
     pub until: u64,
     /// When the link address was last learned or updated: the start of
     /// its one-second lock ([`LOCK_MS`]).
@@ -210,6 +220,10 @@ pub struct Neighbour {
     pub asked: When,
     /// Who made the place.
     pub origin: Origin,
+    /// The last resolution that failed in this place. It outlives what the
+    /// place holds: the place is free at once, the failure is remembered
+    /// until its hold ends.
+    pub failed: Failure,
 }
 
 /// An ARP packet this host owes.
@@ -447,7 +461,19 @@ pub const NO_NEIGHBOUR: Neighbour = Neighbour {
     want: Want::No,
     asked: When::Never,
     origin: Origin::Peer,
+    failed: Failure {
+        address: 0,
+        until: 0,
+    },
 };
+
+/// The place of `neighbour` with nothing in it but the failure it remembers.
+const fn emptied(neighbour: Neighbour) -> Neighbour {
+    Neighbour {
+        failed: neighbour.failed,
+        ..NO_NEIGHBOUR
+    }
+}
 
 /// When an ARP request may go again after one at `asked`: a second later;
 /// at once when none went.
@@ -699,12 +725,15 @@ impl<M: Memory> Link<M> {
         self.broadcasts_len = at;
         let mut at = 0;
         while at < self.neighbours_used {
+            if self.broadcast_hop4(self.neighbours.as_ref()[at].failed.address) {
+                self.neighbours.as_mut()[at].failed = NO_NEIGHBOUR.failed;
+            }
             if self.broadcast_hop4(self.neighbours.as_ref()[at].address) {
                 self.forget_neighbour_hint(at);
                 let now = self.now;
                 let n = &mut self.neighbours.as_mut()[at];
                 if spaced(n.asked, now) {
-                    *n = NO_NEIGHBOUR;
+                    *n = emptied(*n);
                 } else {
                     n.kept = Kept::Resolved;
                     n.until = now;
@@ -915,7 +944,7 @@ impl<M: Memory> Link<M> {
         let neighbours = self.neighbours.as_ref();
         while self.neighbours_used != 0 {
             let last = &neighbours[self.neighbours_used - 1];
-            if !matches!(last.kept, Kept::Empty) || last.until != 0 {
+            if !matches!(last.kept, Kept::Empty) || last.failed.until != 0 {
                 break;
             }
             self.neighbours_used -= 1;
@@ -968,7 +997,7 @@ impl<M: Memory> Link<M> {
         let n = self.neighbours.as_ref()[at];
         match n.kept {
             Kept::Wanted | Kept::Unresolved => false,
-            Kept::Empty => now >= n.until && spaced(n.asked, now),
+            Kept::Empty => true,
             Kept::Resolved => spaced(n.asked, now),
         }
     }
@@ -991,7 +1020,7 @@ impl<M: Memory> Link<M> {
         let mut at = 0;
         while at < neighbours.len() {
             let n = neighbours[at];
-            if matches!(n.kept, Kept::Empty) && n.until == 0 {
+            if matches!(n.kept, Kept::Empty) {
                 return at;
             }
             at += 1;
@@ -1016,8 +1045,7 @@ impl<M: Memory> Link<M> {
     /// The held place made by `origin` whose link address was updated
     /// longest ago, among those no ARP request went for within the last
     /// second (so forgetting the address breaks no spacing); the first of
-    /// equals; `neighbours_len()` for none. An unresolved place or a failed
-    /// resolution's is never one.
+    /// equals; `neighbours_len()` for none. An unresolved place is never one.
     #[must_use]
     pub fn oldest_of(&self, now: u64, origin: Origin) -> usize {
         let neighbours = self.neighbours.as_ref();
@@ -1092,8 +1120,8 @@ impl<M: Memory> Link<M> {
     }
 
     /// The earliest time a place frees for a lookup of this host's, when
-    /// none is free now: a held place once spaced, a failed resolution's
-    /// once its hold ends, an unresolved one once it fails and that ends.
+    /// none is free now: a held place once spaced, an unresolved one once
+    /// its lookup fails.
     #[must_use]
     pub fn freed_at(&self) -> u64 {
         let neighbours = self.neighbours.as_ref();
@@ -1105,12 +1133,10 @@ impl<M: Memory> Link<M> {
             let mut free_at = spaced_from(n.asked);
             if pending(kept) {
                 let retry_ms = u64::from(ARP_ATTEMPTS.saturating_sub(n.sent)) * RETRY_MS;
-                free_at = self
-                    .ready_at(at)
-                    .saturating_add(retry_ms)
-                    .saturating_add(self.unreachable_ms);
-            } else if matches!(kept, Kept::Empty) & (n.until > free_at) {
-                free_at = n.until;
+                free_at = self.ready_at(at).saturating_add(retry_ms);
+                if n.failed.until > free_at {
+                    free_at = n.failed.until;
+                }
             }
             if free_at < earliest {
                 earliest = free_at;
@@ -1159,12 +1185,13 @@ impl<M: Memory> Link<M> {
     /// becomes `link` and its timeout restarts (RFC 1122 section 2.3.2.1),
     /// unless it was updated less than [`LOCK_MS`] ago and `link` is
     /// another, from a packet that is not an announcement (call 7,
-    /// rfc/link DEVIATIONS.md); otherwise, when `insert`, the triplet is
-    /// added, in the address's own place, a free one, or a peer's least
-    /// recently updated ([`Link::place_for`], [`Link::place_to_teach`]).
-    /// Answers whether it was held (the merge flag). With no such place the triplet is not kept: a
-    /// peer's packet never takes the place of an address this host
-    /// resolves.
+    /// rfc/link DEVIATIONS.md); otherwise, when `insert`, the hold after a
+    /// failed lookup of `address` ends, and the triplet is added, in the
+    /// address's own place, a free one, for a pair this host is taught that
+    /// of a lookup not asked yet ([`Link::place_to_teach`]), or a peer's
+    /// least recently updated ([`Link::place_for`]). With no such place it
+    /// is not kept: a peer's packet never takes the place of an address
+    /// this host resolves. Answers whether it was held (the merge flag).
     pub fn learn(
         &mut self,
         address: u32,
@@ -1199,9 +1226,7 @@ impl<M: Memory> Link<M> {
         if matches!(insert, Insert::No) {
             return false;
         }
-        if at == count {
-            at = self.failed4_place(now, address);
-        }
+        self.forget_failure(address);
         let (asked, origin) = if at < count {
             let before = self.neighbours.as_ref()[at];
             (before.asked, before.origin)
@@ -1220,7 +1245,8 @@ impl<M: Memory> Link<M> {
         if at + 1 > self.neighbours_used {
             self.neighbours_used = at + 1;
         }
-        self.neighbours.as_mut()[at] = Neighbour {
+        let n = &mut self.neighbours.as_mut()[at];
+        *n = Neighbour {
             kept: Kept::Resolved,
             address,
             link,
@@ -1230,9 +1256,27 @@ impl<M: Memory> Link<M> {
             want: Want::No,
             asked,
             origin,
+            failed: n.failed,
         };
         self.remember_neighbour(at);
         false
+    }
+
+    /// Ends the hold after a failed lookup of `address`, in whichever place
+    /// it is remembered. A failure that waited there for that hold is due.
+    fn forget_failure(&mut self, address: u32) {
+        let neighbours = self.neighbours.as_mut();
+        let mut at = 0;
+        while at < neighbours.len() {
+            if neighbours[at].failed.address == address {
+                neighbours[at].failed = NO_NEIGHBOUR.failed;
+            }
+            at += 1;
+        }
+        let due = self.next_arp();
+        if due < self.arp_due {
+            self.arp_due = due;
+        }
     }
 
     /// Queues a frame of the link's own, unless the queue is full; answers
@@ -1372,7 +1416,7 @@ impl<M: Memory> Link<M> {
         self.forget_neighbour_hint(at);
         let n = &mut self.neighbours.as_mut()[at];
         if fresh {
-            *n = NO_NEIGHBOUR;
+            *n = emptied(*n);
             n.address = address;
         }
         if !asks {
@@ -1443,11 +1487,10 @@ impl<M: Memory> Link<M> {
             let kept = n.kept;
             let want = n.want;
             if pending(kept) & matches!(want, Want::Yes) {
-                let ready = if n.sent == ARP_ATTEMPTS {
-                    spaced_from(n.asked)
-                } else {
-                    self.ready_at(at)
-                };
+                let mut ready = self.ready_at(at);
+                if (n.sent == ARP_ATTEMPTS) & (n.failed.until > ready) {
+                    ready = n.failed.until;
+                }
                 let ready = if ready == u64::MAX {
                     u64::MAX - 1
                 } else {
@@ -1504,20 +1547,16 @@ impl<M: Memory> Link<M> {
     }
 
     fn failed4(&self, now: u64, address: u32) -> bool {
-        self.failed4_place(now, address) < self.neighbours_len()
-    }
-
-    fn failed4_place(&self, now: u64, address: u32) -> usize {
         let neighbours = self.neighbours.as_ref();
         let mut at = 0;
         while at < neighbours.len() {
-            let n = &neighbours[at];
-            if matches!(n.kept, Kept::Empty) && n.address == address && now < n.until {
-                return at;
+            let failed = &neighbours[at].failed;
+            if failed.address == address && now < failed.until {
+                return true;
             }
             at += 1;
         }
-        neighbours.len()
+        false
     }
 
     /// The link address an Ethernet frame to the next hop `hop` goes to, at
@@ -2133,6 +2172,11 @@ impl<M: Memory> Link<M> {
         self.arp_due = self.next_arp();
     }
 
+    /// Tells IP of each lookup that had no answer for a second after its
+    /// third request, and frees its place. A place remembers one failure,
+    /// so the next one there waits for the hold of the last to end; a
+    /// lookup takes three seconds, so with a hold no longer than that none
+    /// ever waits.
     fn fail_due_arp(&mut self, now: u64) {
         let mut at = 0;
         while at < self.neighbours_len() {
@@ -2140,12 +2184,15 @@ impl<M: Memory> Link<M> {
             if pending(n.kept)
                 && n.sent == ARP_ATTEMPTS
                 && spaced(n.asked, now)
+                && now >= n.failed.until
                 && self.queue_up(OwedUp::Unreachable4(n.address), self.up_capacity())
             {
                 let n = &mut self.neighbours.as_mut()[at];
-                n.kept = Kept::Empty;
-                n.want = Want::No;
-                n.until = now.saturating_add(self.unreachable_ms);
+                n.failed = Failure {
+                    address: n.address,
+                    until: now.saturating_add(self.unreachable_ms),
+                };
+                *n = emptied(*n);
             }
             at += 1;
         }

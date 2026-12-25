@@ -1,6 +1,5 @@
 import LayerLinkAcceptance.InUse.Kind
 import LayerLinkAcceptance.InUse.Resolving
-import LinkLayer.Top.Called.Spaced
 import LinkLayer.Top.Form.DisabledV6.Clock
 import LinkLayer.Top.Form.DisabledV6.Meets
 import LinkLayer.Top.Form.Setters.LearnStep
@@ -42,8 +41,8 @@ theorem small_mtu_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c�
   address4 request rel := by
     obtain ⟨s', ran, after, clock⟩ := rel.address4_step request
     exact ⟨s', ran, clock, after⟩
-  broadcasts addresses rel called := by
-    obtain ⟨s', ran, after, clock⟩ := rel.set_ipv4_broadcasts_step (fun _ => called.emptySpaced) addresses
+  broadcasts addresses rel _ := by
+    obtain ⟨s', ran, after, clock⟩ := rel.set_ipv4_broadcasts_step addresses
     exact ⟨s', ran, clock, after⟩
   request := by
     intro s t l h request rel

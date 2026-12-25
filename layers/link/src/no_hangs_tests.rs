@@ -116,7 +116,13 @@ fn work(l: &Link<Arrays>, now: u64) -> u64 {
 }
 
 fn rank(l: &Link<Arrays>) -> u64 {
-    4 * potential(l) + 2 * u64::from(l.arp_due != l.next_arp()) + u64::from(l.due != l.next_due())
+    // `request_header` stores `u64::MAX - 1` for "never" when every place is
+    // held at the clock's end, so a waiting datagram still has a poll due
+    // (b389c8ebddd): that deadline is not stale.
+    let kept_at_the_end = l.arp_due == u64::MAX - 1 && l.next_arp() == u64::MAX;
+    4 * potential(l)
+        + 2 * u64::from(l.arp_due != l.next_arp() && !kept_at_the_end)
+        + u64::from(l.due != l.next_due())
 }
 
 /// `LinkLayerWakeProgress.coreWakeRank`: 10 while a Router Solicitation

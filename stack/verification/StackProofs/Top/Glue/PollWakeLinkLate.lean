@@ -31,9 +31,9 @@ theorem configuredLinkStage_wake_late {R MB : Usize} {cfg : _root_.Link.Calls.Co
   | Ethernet =>
     by_cases six : 1280 ≤ mtu.val
     · rw [configuredLinkStage_ethernet six] at staged
-      exact staged.1.1.wake_late free none_
+      exact staged.1.wake_late free none_
     · rw [configuredLinkStage_disabledV6 six] at staged
-      exact never fun _ => staged.1.1.at_target.ahead
+      exact never fun _ => staged.1.at_target.ahead
 
 theorem PublicReached.link_wake_late {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) (none_ : NoAnycast m.linkLog)

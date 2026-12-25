@@ -56,11 +56,9 @@ theorem arp_scan_burst_le {now : U64} {k : Nat} {s f : ArrayLink} {failed : List
       rw [st.neighbours]
       have hj : j < sb.neighbours.val.length := (List.getElem?_eq_some_iff.mp st.entry).1
       have hset := sum_map_set_add arpSlotBurst sb.neighbours.val j
-        { rw0 with kept := .Empty, «until» := core.num.U64.saturating_add now sb.unreachable_ms,
-                   want := .No } hj
+        (LinkEffect.failedRow rw0 (core.num.U64.saturating_add now sb.unreachable_ms)) hj
       have h0 : arpSlotBurst
-          { rw0 with kept := .Empty, «until» := core.num.U64.saturating_add now sb.unreachable_ms,
-                     want := .No } = 0 := rfl
+          (LinkEffect.failedRow rw0 (core.num.U64.saturating_add now sb.unreachable_ms)) = 0 := rfl
       omega
     have hle : linkBurst su ≤ linkBurst sb := by
       unfold linkBurst; rw [hcore, howed, hdad, hrs]; omega

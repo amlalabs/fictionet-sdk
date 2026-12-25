@@ -22,13 +22,11 @@ theorem spaced_iff : spacedNow n.asked t = true ↔ Spaced n t := by
   unfold spacedNow Spaced
   cases n.asked <;> simp
 
-/-- The rows `place_for` calls unused or free are the ones `Free` names. -/
-theorem free_iff : Unused n t ↔ Free n t := by
-  have zero : n.until = 0#u64 ↔ n.until.val = 0 :=
-    ⟨fun eq => by rw [eq]; rfl, fun eq => UScalar.eq_of_val_eq (by rw [eq]; rfl)⟩
+/-- The rows whose place `place_for` calls free are the ones `Free` names. -/
+theorem free_iff : ArpSlotReusable n t ↔ Free n t := by
   have second : RETRY_MS.val = 1000 := by simp [LinkEffect.retry_ms_eq]
-  unfold Unused ArpSlotReusable Free Spaced
-  rw [zero, second]
-  cases n.kept <;> cases n.asked <;> simp <;> omega
+  unfold ArpSlotReusable Free Spaced
+  rw [second]
+  cases n.asked <;> simp <;> grind
 
 end LinkLearn

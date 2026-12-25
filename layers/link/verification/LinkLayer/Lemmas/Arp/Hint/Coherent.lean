@@ -2,6 +2,7 @@ import LinkLayer.Effect.New
 import LinkLayer.Effect.Constants
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
+import LinkLayer.Lemmas.Arp.ForgetFailure
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Keeps
@@ -41,7 +42,7 @@ structure NeighbourCacheCoherent
     (s : Link M A N O N6 R6 D6 Ow OU) (v : Slice Neighbour) : Prop where
   used_le : s.neighbours_used.val ≤ v.length
   tail_empty : ∀ j, s.neighbours_used.val ≤ j → j < v.length →
-    ∀ n, v.val[j]? = some n → n.kept = .Empty ∧ n.until = 0#u64
+    ∀ n, v.val[j]? = some n → n.kept = .Empty ∧ n.failed.until = 0#u64
   hint_valid : s.neighbour_hint.until ≠ 0#u64 →
     s.neighbour_hint.at.val < s.neighbours_used.val ∧
     ∃ n, v.val[s.neighbour_hint.at.val]? = some n ∧
@@ -63,6 +64,15 @@ theorem NeighbourCacheCoherent.hint_ok
         n.address = s.neighbour_hint.address ∧ n.link = s.neighbour_hint.link ∧
         n.until = s.neighbour_hint.until :=
   fun hnz => (coh.hint_valid hnz).2
+
+/-- The end of a hold keeps the hint and the used places. -/
+theorem FailureForgotten.coherent {s s₁ : ArrayLink} {address : U32} (forgotten : FailureForgotten s address s₁)
+    (coherent : LinkCoherent s) : LinkCoherent s₁ := by
+  have used := forgotten.used_bound ⟨by simpa using coherent.used_le, fun j past inside n at_ =>
+    coherent.tail_empty j past (by simpa using inside) n (by simpa [Array.val_to_slice] using at_)⟩
+  refine ⟨by simpa using used.1, fun j past inside n at_ => used.2 j past (by simpa using inside) n
+    (by simpa [Array.val_to_slice] using at_), fun set_ => ?_⟩
+  simpa [Array.val_to_slice] using forgotten.hint (by simpa [Array.val_to_slice] using coherent.hint_valid) set_
 
 /-- `StateInv` implies `LinkCoherent`. -/
 theorem LinkCoherent.of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}

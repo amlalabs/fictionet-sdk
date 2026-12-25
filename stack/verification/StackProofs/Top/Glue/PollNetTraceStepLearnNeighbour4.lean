@@ -108,9 +108,9 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
           next.link = before.ifaceState.stack.link := by
         refine ⟨fun same => ?_, fun same => by rw [same]⟩
         have rows := congrArg
-          (fun l : StackHeadlineJoin.ArrayLink => (l.neighbours, l.neighbours_used, l.neighbour_hint)) same
+          (fun l : StackHeadlineJoin.ArrayLink => (l.neighbours, l.neighbours_used, l.neighbour_hint, l.arp_due)) same
         simp only [unboundedReceive, Prod.mk.injEq] at rows
-        rw [frame, rows.1, rows.2.1, rows.2.2]
+        rw [frame, rows.1, rows.2.1, rows.2.2.1, rows.2.2.2]
       exact shown.imp fun _ => And.imp_right (Or.imp (And.imp_left same.mp) (And.imp_left (mt same.mpr)))
   refine ⟨target, { model with
       linkTarget := linkCallClock before.ifaceState.stack
@@ -151,15 +151,16 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
     have aged := udpSocketUnblocked_aged p.storage.udpLayer heard
     have table := aged.steady.occupied reached.udp.carrier.table p.storage.udpLayer.rows
     have rooms := reached.udp.rooms.aged p.storage.udpEntries aged
+    have due := stack_learn_neighbour4_due ran
     clear heard ran wide shown
     subst same
     generalize next.link.neighbours = rows, next.link.neighbours_used = used,
-      next.link.neighbour_hint = hint at frame
+      next.link.neighbour_hint = hint, next.link.arp_due = arpDue, next.link_due = linkDue at frame due
     subst frame
     exact { reached with
       lower := { reached.lower with
         lower := .inl ⟨after, by rw [whole.2]; exact linkCallClock_le ready.linkClock, ipNext, clock⟩
-        ready := ⟨ready.linkDue, ready.linkClock, ready.ipClock⟩
+        ready := ⟨due, ready.linkClock, ready.ipClock⟩
         sources := { reached.lower.sources with }
         installed := reached.lower.installed.of_same (.refl _)
         owed := ⟨rfl⟩

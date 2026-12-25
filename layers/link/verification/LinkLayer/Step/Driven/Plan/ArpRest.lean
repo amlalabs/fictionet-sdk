@@ -83,7 +83,7 @@ theorem _root_.LinkLayerState.ArpFailureScan.spent {now : U64} {i : Nat} {s fina
       rw [rest.rows_before j (by omega), step.neighbours, List.getElem?_set_self inside] at entry'
       cases entry'
       have kept := due.1
-      simp at kept
+      simp [LinkEffect.failedRow, LinkEffect.emptiedRow] at kept
     · exact ih j (by omega) row entry' due
 
 /-- **After the ARP failure pass no resolution is spent**, when the link it

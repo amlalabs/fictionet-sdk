@@ -128,14 +128,11 @@ theorem LinkConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
 
 /-- Direct `Link.set_ipv4_broadcasts` under `LinkConfigRel` (any ARP table), made
 while the Link's own clock may still be at an earlier `clock`: a poll with nothing due
-leaves it there. `StateInv` at the later clock does not say that the free rows' requests are a
-second old at the earlier one, so `spaced` does; without it the statement is false
-(`PollEntryLinkClockUnspaced`). The step sets the station's broadcasts
+leaves it there. The step sets the station's broadcasts
 and leaves the Link-to-IP history `h`. -/
 theorem LinkConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {clock : U64}
-    (rel : LinkConfigRel c₀ s l h) (early : clock.val ≤ s.now.val)
-    (spaced : clock.val < s.now.val → EmptySpaced { s with now := clock }) (bs : Slice U32) :
+    (rel : LinkConfigRel c₀ s l h) (early : clock.val ≤ s.now.val) (bs : Slice U32) :
     ∃ s', Link.set_ipv4_broadcasts Mem { s with now := clock } bs = ok s' ∧
       LinkConfigRel c₀ { s' with now := s.now }
         (l ++ [.directSetIpv4Broadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h := by
@@ -143,7 +140,7 @@ theorem LinkConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.Calls.Conf
   obtain ⟨s0, hrun⟩ := LinkLayerTop.set_ipv4_broadcasts_returns { s with now := clock } bs body.inv.nb_used_bound.1
   let newBs := (bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4
   obtain ⟨hKeeps, _, _⟩ := link_set_ipv4_broadcasts_keeps_parts hrun
-  obtain ⟨hInv', hCap'⟩ := stateInv_set_ipv4_broadcasts_at body.inv early spaced hrun
+  obtain ⟨hInv', hCap'⟩ := stateInv_set_ipv4_broadcasts_at body.inv early hrun
   refine ⟨s0, hrun, ?_⟩
   let s' : ArrayLink := { s0 with now := s.now }
   have hnow : s'.now = s.now := rfl
@@ -179,12 +176,6 @@ theorem LinkConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.Calls.Conf
         rw [hnow, hOverdueEq]
         exact body.quiet_next (by simpa [cs', hnow, filterBroadcastArp] using hsome) }⟩
 
-theorem LinkConfigRel.emptySpaced {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} (rel : LinkConfigRel c₀ s l h) :
-    EmptySpaced s :=
-  let ⟨_, body⟩ := rel
-  emptySpaced_at_of_stateInv body.inv (Nat.le_refl _) fun behind => absurd behind (Nat.lt_irrefl _)
-
 /-- The same at the Link's own clock. -/
 theorem LinkConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
@@ -192,8 +183,7 @@ theorem LinkConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
     ∃ s', Link.set_ipv4_broadcasts Mem s bs = ok s' ∧
       LinkConfigRel c₀ s'
         (l ++ [.directSetIpv4Broadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h := by
-  obtain ⟨s', hrun, after⟩ := rel.set_ipv4_broadcasts_step_at (clock := s.now) (Nat.le_refl _)
-    (fun behind => absurd behind (Nat.lt_irrefl _)) bs
+  obtain ⟨s', hrun, after⟩ := rel.set_ipv4_broadcasts_step_at (clock := s.now) (Nat.le_refl _) bs
   have hrun : Link.set_ipv4_broadcasts Mem s bs = ok s' := hrun
   have whole : ({ s' with now := s.now } : ArrayLink) = s' := by
     rw [← (link_set_ipv4_broadcasts_keeps_parts hrun).2.1]

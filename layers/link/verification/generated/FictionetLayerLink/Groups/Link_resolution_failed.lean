@@ -6,7 +6,7 @@ public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
-public import FictionetLayerLink.Groups.Link_failed4
+public import FictionetLayerLink.Groups.Link_failed4_loop
 public import FictionetLayerLink.Groups.Link_resolution_failed_closure
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

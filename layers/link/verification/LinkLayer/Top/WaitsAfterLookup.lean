@@ -53,23 +53,17 @@ structure LookupWaits (link : ArrayLink) (address : U32) : Prop where
 
 /-- No row gives its place to a lookup: at the clock each is kept, or it is open and due for its next request. -/
 private theorem full_row (full : Link.place_for Mem a now .Ours = ok 8#usize) (before : now.val < U64.max)
-    {n : Neighbour} (row : n ∈ a.neighbours.val) (gone : arpFreeAt a.unreachable_ms.val n ≤ now.val) :
-    isPending n.kept ∧ whenReady n.asked 1000 ≤ now.val := by
+    {n : Neighbour} (row : n ∈ a.neighbours.val) (gone : arpFreeAt n ≤ now.val) :
+    isPending n.kept ∧ arpRetryAt n ≤ now.val := by
   obtain ⟨_, post⟩ := place_for_spec a now .Ours
   obtain rfl := Library.ok_inj (post.run.symm.trans full)
-  obtain ⟨-, used, peers, ours⟩ := post.none rfl n row
-  have spaced (ready : whenReady n.asked 1000 ≤ now.val) : spacedNow n.asked now = true :=
-    (spacedNow_iff _ _).mpr (by cases asked : n.asked <;> simp only [asked, whenReady] at ready ⊢; omega)
+  obtain ⟨used, peers, ours⟩ := post.none rfl n row
   unfold arpFreeAt at gone
   split at gone
-  · exact ⟨‹_›, by omega⟩
-  · exfalso
-    split at gone
-    · refine used ⟨‹_›, (le_max_right _ _).trans gone, ?_⟩
-      have ready := (spacedNow_iff _ _).mp (spaced ((le_max_left _ _).trans gone))
-      cases asked : n.asked <;> simp_all [retry_ms_eq]
-    · have ready := spaced gone
-      cases kept : n.kept <;> cases made : n.origin <;> simp_all [givesWay, sameOrigin]
+  · exact ⟨‹_›, by unfold arpRetryAt; split <;> omega⟩
+  · have ready : spacedNow n.asked now = true :=
+      (spacedNow_iff _ _).mpr (by cases asked : n.asked <;> simp only [asked, whenReady] at gone ⊢; omega)
+    cases kept : n.kept <;> cases made : n.origin <;> simp_all [givesWay, sameOrigin, ArpSlotReusable]
 
 /-- Link may ask for `address`, and does not hold it. -/
 structure MayAsk (link : ArrayLink) (address : U32) : Prop where
@@ -87,8 +81,7 @@ private theorem resolve4_waits (ready : LinkReady a) (table : LinkCoherent a ∧
   have able : 0 < b.addresses_len.val := by
     rw [after.addresses]; scalar_tac
   have young : ∀ t : U64, t.val < b.arp_due.val → ∀ n ∈ b.neighbours.val, isPending n.kept →
-      t.val < whenReady n.asked 1000 := fun t soon n row open_ => by
-    exact (soon.trans_le (after.rows_due able n row open_)).trans_le (Nat.min_le_left _ _)
+      t.val < restsUntil n := fun _ soon _ row open_ => after.rows_due.rests able row open_ soon
   obtain ⟨_, found⟩ := neighbour_place table address
   cases (resolve4_effect Mem a a.now address b).mp ran with
   | group group => exact absurd (Library.ok_inj (single.symm.trans group)) Bool.false_ne_true
@@ -117,18 +110,17 @@ private theorem resolve4_waits (ready : LinkReady a) (table : LinkCoherent a ∧
       exact found.none_before j (by rw [nb_len_8] at inside; exact inside) n
         (List.getElem?_eq_some_iff.mpr ⟨inside, here⟩) used
     · by_cases open_ : isPending n.kept
-      · exact .inl (young t soon n row open_)
+      · exact young t soon n row open_
       · have free := least n (rows ▸ row)
         rw [arpFreeAt, ite_eq_right open_] at free
+        rw [restsUntil, ite_eq_right open_]
         unfold activeAt at timer
-        split at free
-        · exact (lt_max_iff.mp (show t.val < _ by omega)).imp id fun held => ⟨‹_›, held⟩
-        · exact .inl (by omega)
+        omega
     · have able' : 0 < a.addresses_len.val := by scalar_tac
       by_contra reached
       rw [clock, timer] at reached
       unfold activeAt at reached
-      suffices ∃ n ∈ a.neighbours.val, isPending n.kept ∧ whenReady n.asked 1000 ≤ a.now.val by
+      suffices ∃ n ∈ a.neighbours.val, isPending n.kept ∧ arpRetryAt n ≤ a.now.val by
         obtain ⟨n, row, open_, ready⟩ := this
         have := due able' n row open_
         unfold activeAt at this
@@ -140,7 +132,7 @@ private theorem resolve4_waits (ready : LinkReady a) (table : LinkCoherent a ∧
         obtain rfl := Library.ok_inj (nextRun.symm.trans nextArp)
         rcases (some_ (by scalar_tac)).reached with never | ⟨n, row, open_, -, value⟩
         · omega
-        · unfold activeAt arpRetryAt at value
+        · unfold activeAt at value
           exact ⟨n, row, open_, by omega⟩
   | taken _ _ _ len place spot tail =>
     obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
@@ -206,7 +198,7 @@ theorem want_waits (eth : EthernetAt a) (ready : LinkReady a) (table : LinkCoher
 
 /-- Up to the time that `want_retry` names the lookup waits. Where it names none, IP hears of its end. -/
 theorem retry_waits (eth : EthernetAt a) (ready : LinkReady a) (table : LinkCoherent a ∧ Distinct a)
-    (spaced : EmptySpacedAt a.neighbours a.now) (idle : Idle a)
+    (cleared : EmptyCleared a.neighbours) (idle : Idle a)
     (low : a.now.val < U64.max / 2) (same : now.val ≤ a.now.val)
     {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 4#usize} (to_ : request.next_hop = .V4 hop)
     {headed : ArrayLink} (later : linkLayer.header a request = ok (.Later, headed)) {retry : fictionet_core.layer.Retry}
@@ -219,15 +211,15 @@ theorem retry_waits (eth : EthernetAt a) (ready : LinkReady a) (table : LinkCohe
   obtain rfl : retryAt b.now (plainWake b) = retry :=
     Option.some.inj (Library.ok_pair_inj ((want_retry_of_want Mem want wakes).symm.trans ran)).1
   have table_ := want_preserves neighbourReadyKeeper table want
-  have spaced_ := want_preserves emptySpacedKeeper spaced want
+  have cleared_ := want_preserves emptyClearedKeeper cleared want
   have timed (w : U64) (is : retryAt b.now (plainWake b) = .At w) : w = plainWake b := by
     unfold retryAt at is
     split at is <;> cases is
     rfl
   rcases waits with held | ⟨waits, ⟨frames, timers⟩, none_⟩
-  · exact ⟨fun w is t soon => ⟨table_, spaced_, fun _ =>
+  · exact ⟨fun w is t soon => ⟨table_, cleared_, fun _ =>
       held.waits (eth.want same to_ want).rows_due addressed free wakes (timed w is ▸ soon)⟩, fun _ => ⟨held, addressed⟩⟩
-  · refine ⟨fun w is t soon => ⟨table_, spaced_, fun _ => waits.until_timer t (link_quiet free wakes (timed w is ▸ soon)).2.2.1⟩,
+  · refine ⟨fun w is t soon => ⟨table_, cleared_, fun _ => waits.until_timer t (link_quiet free wakes (timed w is ▸ soon)).2.2.1⟩,
       fun is => ?_⟩
     obtain ⟨early, due⟩ := timers none_
     have wake := plainWake_val frames none_

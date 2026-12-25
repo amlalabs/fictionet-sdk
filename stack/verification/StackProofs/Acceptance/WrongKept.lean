@@ -85,6 +85,6 @@ theorem waits_for_hop {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r
     ∃ from_, GoesFrom s r addressing d from_ ∧ WaitsForHop s r (msOf clock)
       (pathOf (RfcFormIpReading.ipAddrOf from_) (RfcFormIpReading.ipAddrOf d.to_.remote.address) 0) :=
   ⟨ten1, (goes_from_ten1 left held ten1).mpr rfl, [10, 0, 0, 9], by
-    rw [left.remote]; exact ⟨st, run, .onLink (straight one)⟩, asks⟩
+    rw [left.remote]; exact ⟨st, run, .onLink (straight one)⟩, .inl asks⟩
 
 end StackAccept

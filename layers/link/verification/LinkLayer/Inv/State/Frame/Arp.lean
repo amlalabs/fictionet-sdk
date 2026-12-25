@@ -21,10 +21,10 @@ namespace LinkStateFrame
 
 /-- One field of `StateInv` in this group. -/
 inductive ArpFld where
-  | clockEq | addrs4Len | addrs4Nodup | addrs4Perm | nbNodup | nbClaimsDistinct | nbResolvedInTable
+  | clockEq | addrs4Len | addrs4Nodup | addrs4Perm | nbNodup | nbUnfailed | nbResolvedInTable
   | tablePro | tableNodup | askedBound | askedSpacing | nbAskedLe | arpDueBound
   | nbWantUnicast | nbArpUnresolvedWanted | nbArpAttempts | nbArpWaiting | nbArpCooldown
-  | nbUsedBound | nbHintValid | nbEmptySpaced
+  | nbUsedBound | nbHintValid | nbEmptyCleared
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
@@ -34,14 +34,14 @@ def ArpFld.reads : ArpFld → List Part
   | .addrs4Nodup => [.addresses, .addressesLen]
   | .addrs4Perm => [.addresses, .addressesLen]
   | .nbNodup => [.neighbours]
-  | .nbClaimsDistinct => [.neighbours, .now]
+  | .nbUnfailed => [.neighbours, .now]
   | .nbResolvedInTable => [.neighbours, .now, .keepMs]
   | .tablePro => [.now]
   | .tableNodup => []
   | .askedBound => [.neighbours, .now]
   | .askedSpacing => []
   | .nbAskedLe => [.neighbours, .now]
-  | .nbEmptySpaced => [.neighbours, .now]
+  | .nbEmptyCleared => [.neighbours]
   | .arpDueBound => [.addressesLen, .neighbours, .arpDue]
   | .nbWantUnicast => [.neighbours]
   | .nbArpUnresolvedWanted => [.neighbours]
@@ -58,19 +58,19 @@ def ArpFld.specReads : ArpFld → List SpecPart
   | .addrs4Nodup => []
   | .addrs4Perm => [.addrs4]
   | .nbNodup => []
-  | .nbClaimsDistinct => []
+  | .nbUnfailed => [.failed4]
   | .nbResolvedInTable => [.arpTable]
   | .tablePro => [.arpTable]
   | .tableNodup => [.arpTable]
   | .askedBound => [.arpAsked]
   | .askedSpacing => [.arpAsked]
   | .nbAskedLe => []
-  | .nbEmptySpaced => []
+  | .nbEmptyCleared => []
   | .arpDueBound => []
   | .nbWantUnicast => []
   | .nbArpUnresolvedWanted => []
   | .nbArpAttempts => [.arpUnanswered, .failed4]
-  | .nbArpWaiting => [.arpTable, .failed4]
+  | .nbArpWaiting => [.arpTable]
   | .nbArpCooldown => [.failed4]
   | .nbUsedBound => []
   | .nbHintValid => []
@@ -90,7 +90,8 @@ def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q
   | .nbNodup => ∀ i j, i < 8 → j < 8 → i ≠ j →
         ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
           n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address
-  | .nbClaimsDistinct => ArpClaimsDistinct s.neighbours.val s.now
+  | .nbUnfailed => ∀ n ∈ s.neighbours.val, n.kept ≠ .Empty →
+        ∀ expiry, (bytes4 n.address, expiry) ∈ q.failed4 → expiry ≤ s.now.val
   | .nbResolvedInTable => ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val →
         ∃ t, HeldEntry s.keep_ms q.arp.table n t
   | .tablePro => ∀ ea ∈ q.arp.table, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧
@@ -102,26 +103,24 @@ def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q
         p.2 + 1000 ≤ s.now.val
   | .askedSpacing => ∀ target, _root_.Link.Arp.RequestSpacing ((q.arp.asked.filter (·.1 = target)).map (·.2))
   | .nbAskedLe => ∀ n ∈ s.neighbours.val, ∀ a : U64, n.asked = .At a → a.val ≤ s.now.val
-  | .nbEmptySpaced => ∀ n ∈ s.neighbours.val, n.kept = .Empty → ∀ a : U64, n.asked = .At a →
-        a.val + 1000 ≤ s.now.val
+  | .nbEmptyCleared => ∀ n ∈ s.neighbours.val, n.kept = .Empty → n.asked = .Never ∧ n.until = 0#u64
   | .arpDueBound => s.addresses_len.val > 0 →
         ∀ n ∈ s.neighbours.val, LinkEffect.isPending n.kept → n.want = .Yes →
-          s.arp_due.val ≤ activeAt (whenReady n.asked 1000)
+          s.arp_due.val ≤ activeAt (arpRetryAt n)
   | .nbWantUnicast => ∀ n ∈ s.neighbours.val, LinkEffect.isPending n.kept → n.want = .Yes →
         n.address ≠ core.num.U32.MAX ∧ n.address.val / 2 ^ 28 ≠ 14
   | .nbArpUnresolvedWanted => ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept → row.want = .Yes
   | .nbArpAttempts => ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept →
         row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q row)
   | .nbArpWaiting => ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept →
-        (∀ expiry, (bytes4 row.address, expiry) ∈ q.failed4 → expiry ≤ s.now.val) ∧
-        (0 < row.sent.val → ∀ entry ∈ q.arp.table, entry.1.spa = bytes4 row.address →
-          entry.2 + s.keep_ms.val ≤ s.now.val)
+        0 < row.sent.val → ∀ entry ∈ q.arp.table, entry.1.spa = bytes4 row.address →
+          entry.2 + s.keep_ms.val ≤ s.now.val
   | .nbArpCooldown => ∀ (address : U32) (expiry : Nat), s.now.val < expiry →
         ((bytes4 address, expiry) ∈ q.failed4 ↔
-          ∃ row ∈ s.neighbours.val, row.kept = .Empty ∧ row.address = address ∧ row.until.val = expiry)
+          ∃ row ∈ s.neighbours.val, row.failed.address = address ∧ row.failed.until.val = expiry)
   | .nbUsedBound => s.neighbours_used.val ≤ 8 ∧
         ∀ j, s.neighbours_used.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
-          n.kept = .Empty ∧ n.until = 0#u64
+          n.kept = .Empty ∧ n.failed.until = 0#u64
   | .nbHintValid => s.neighbour_hint.until ≠ 0#u64 →
         s.neighbour_hint.at.val < s.neighbours_used.val ∧
         ∃ n, s.neighbours.val[s.neighbour_hint.at.val]? = some n ∧
@@ -139,14 +138,14 @@ theorem ArpFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | addrs4Nodup => exact h.addrs4_nodup
   | addrs4Perm => exact h.addrs4_perm
   | nbNodup => exact h.nb_nodup
-  | nbClaimsDistinct => exact h.nb_claims_distinct
+  | nbUnfailed => exact h.nb_unfailed
   | nbResolvedInTable => exact h.nb_resolved_in_table
   | tablePro => exact h.table_pro
   | tableNodup => exact h.table_nodup
   | askedBound => exact h.asked_bound
   | askedSpacing => exact h.asked_spacing
   | nbAskedLe => exact h.nb_asked_le
-  | nbEmptySpaced => exact h.nb_empty_spaced
+  | nbEmptyCleared => exact h.nb_empty_cleared
   | arpDueBound => exact h.arp_due_bound
   | nbWantUnicast => exact h.nb_want_unicast
   | nbArpUnresolvedWanted => exact h.nb_arp_unresolved_wanted
@@ -191,10 +190,11 @@ theorem ArpFld.frame (f : ArpFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLi
     simp only [ArpFld.holds] at h ⊢
     simp only [e0]
     exact h
-  | nbClaimsDistinct =>
+  | nbUnfailed =>
     have rows : s'.neighbours = s.neighbours := ha .neighbours (by decide)
     have clock : s'.now = s.now := ha .now (by decide)
-    simpa only [ArpFld.holds, rows, clock] using h
+    have failures : q'.failed4 = q.failed4 := hq .failed4 (by decide)
+    simpa only [ArpFld.holds, rows, clock, failures] using h
   | nbResolvedInTable =>
     have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
     have e1 : s'.now = s.now := ha .now (by decide)
@@ -232,11 +232,10 @@ theorem ArpFld.frame (f : ArpFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLi
     simp only [ArpFld.holds] at h ⊢
     simp only [e0, e1]
     exact h
-  | nbEmptySpaced =>
+  | nbEmptyCleared =>
     have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
-    have e1 : s'.now = s.now := ha .now (by decide)
     simp only [ArpFld.holds] at h ⊢
-    simp only [e0, e1]
+    simp only [e0]
     exact h
   | arpDueBound =>
     have e0 : s'.addresses_len = s.addresses_len := ha .addressesLen (by decide)
@@ -268,9 +267,8 @@ theorem ArpFld.frame (f : ArpFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLi
     have e1 : s'.now = s.now := ha .now (by decide)
     have e2 : s'.keep_ms = s.keep_ms := ha .keepMs (by decide)
     have g0 : q'.arp.table = q.arp.table := hq .arpTable (by decide)
-    have g1 : q'.failed4 = q.failed4 := hq .failed4 (by decide)
     simp only [ArpFld.holds] at h ⊢
-    simp only [e0, e1, e2, g0, g1]
+    simp only [e0, e1, e2, g0]
     exact h
   | nbArpCooldown =>
     have e0 : s'.now = s.now := ha .now (by decide)

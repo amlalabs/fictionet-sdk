@@ -629,13 +629,14 @@ structure ArpFieldsAgree (c : _root_.Link.Calls.Config) (s' : ArrayLink)
   unresolved_wanted : ∀ row ∈ s'.neighbours.val, LinkEffect.isPending row.kept → row.want = .Yes
   attempts : ∀ row ∈ s'.neighbours.val, LinkEffect.isPending row.kept →
     row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q' row)
+  unfailed : ∀ row ∈ s'.neighbours.val, row.kept ≠ .Empty →
+    ∀ expiry, (bytes4 row.address, expiry) ∈ q'.failed4 → expiry ≤ s'.now.val
   waiting : ∀ row ∈ s'.neighbours.val, LinkEffect.isPending row.kept →
-    (∀ expiry, (bytes4 row.address, expiry) ∈ q'.failed4 → expiry ≤ s'.now.val) ∧
-    (0 < row.sent.val → ∀ entry ∈ q'.arp.table, entry.1.spa = bytes4 row.address →
-      entry.2 + s'.keep_ms.val ≤ s'.now.val)
+    0 < row.sent.val → ∀ entry ∈ q'.arp.table, entry.1.spa = bytes4 row.address →
+      entry.2 + s'.keep_ms.val ≤ s'.now.val
   cooldown : ∀ (address : U32) (expiry : Nat), s'.now.val < expiry →
     ((bytes4 address, expiry) ∈ q'.failed4 ↔
-      ∃ row ∈ s'.neighbours.val, row.kept = .Empty ∧ row.address = address ∧ row.until.val = expiry)
+      ∃ row ∈ s'.neighbours.val, row.failed.address = address ∧ row.failed.until.val = expiry)
 
 /-- The ARP fields of `StateInv` read only the neighbour table, clock and
 broadcast list of the link and the ARP side of the model. -/
@@ -653,13 +654,14 @@ theorem arp_fields_congr {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       last_attempt := by simpa only [hf, harp] using hb'.last_attempt
       sent_le := by simpa only [hf, harp] using hb'.sent_le
       expiry_le := by simpa only [hf] using hb'.expiry_le }⟩
-  refine { broadcasts := ?_, unresolved_wanted := ?_, attempts := ?_, waiting := ?_, cooldown := ?_ }
+  refine { broadcasts := ?_, unresolved_wanted := ?_, attempts := ?_, unfailed := ?_, waiting := ?_, cooldown := ?_ }
   · unfold ArpBroadcastsAgree readArpBroadcasts; rw [hb, hbl]; exact inv.station_broadcasts
   · rw [hn]; exact inv.nb_arp_unresolved_wanted
   · rw [hn]; intro row hr hk'
     obtain ⟨h1, h2⟩ := inv.nb_arp_attempts row hr hk'
     exact ⟨h1, fun h => ⟨(h2 h).1, (hhist row).mpr (h2 h).2⟩⟩
-  · rw [hn, hf, harp, hnow, hk]; exact inv.nb_arp_waiting
+  · rw [hn, hf, hnow]; exact inv.nb_unfailed
+  · rw [hn, harp, hnow, hk]; exact inv.nb_arp_waiting
   · rw [hn, hf, hnow]; exact inv.nb_arp_cooldown
 
 /-- A row that is not INCOMPLETE, or owes a solicitation, is live. -/

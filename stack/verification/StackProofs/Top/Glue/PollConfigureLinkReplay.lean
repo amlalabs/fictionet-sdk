@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollConfigureLinkCalls
 import LinkLayer.Top.Called
-import LinkLayer.Top.EmptySpaced.Calls
 import LinkLayer.Top.Form.Station
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Form.Broadcasts
@@ -160,13 +159,6 @@ theorem stack_configure_linkCalled {R MB : Usize} {before out : Stack R MB}
   stack_configure_keeps_link (fun held ran => held.address4 ran) (fun held ran => held.set_ipv4_broadcasts ran)
     (fun held ran => held.request ran) run called
 
-theorem stack_configure_emptySpaced {R MB : Usize} {before out : Stack R MB}
-    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (run : Stack.configure before v4 n4 v6 n6 routing = ok (true, out)) (spaced : EmptySpaced before.link) :
-    EmptySpaced out.link :=
-  stack_configure_keeps_link (fun held ran => held.address4 ran) (fun held ran => held.set_ipv4_broadcasts ran)
-    (fun held ran => held.request ran) run spaced
-
 /-- The stages up to the last withdrawal. The installs follow at the stack's clock. -/
 theorem NativeStackConfigureStages.LinkCalls.replay_withdrawn {R MB : Usize} {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
@@ -199,7 +191,6 @@ theorem NativeStackConfigureStages.LinkCalls.replay_withdrawn {R MB : Usize} {be
 #print axioms LinkAddress4Run.replay
 #print axioms NativeStackConfigureStages.LinkCalls.replay_withdrawn
 #print axioms stack_configure_linkCalled
-#print axioms stack_configure_emptySpaced
 #print axioms ConfigureWithdrawals.replay
 #print axioms ConfigureInstalls.replay
 

@@ -2,7 +2,7 @@
 module
 public import FictionetLayerLink.Groups.Link_resolution_failed
 import all FictionetLayerLink.Groups.Link_resolution_failed
-public import FictionetLayerLinkCounted.Link_failed4
+public import FictionetLayerLinkCounted.Link_failed4_loop
 public import FictionetLayerLinkCounted.nd_Nd_place_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

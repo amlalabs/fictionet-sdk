@@ -31,15 +31,14 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 /-- The table gives a lookup no place: Link's ARP timer is at or before the time at which a second has passed
-since the last request of each row that asked less than a second ago. -/
+since the last request of each row, and the failure its place remembers is over. -/
 theorem resolve4_full_in_time {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a b : ArrayLink}
     {address : U32} (inv : StateInv c a q) (ran : Link.resolve4 Mem a a.now address = ok b)
     (single : Link.arp_group4 Mem a address = ok false) (warm : Link.failed4 Mem a a.now address = ok false)
     (addressed : 0 < a.addresses_len.val) (lacks : Link.place_of Mem a address = ok 8#usize)
     (full : Link.place_for Mem a a.now .Ours = ok 8#usize)
-    {n : Neighbour} (row : n ∈ a.neighbours.val) {last : U64} (asked : n.asked = .At last)
-    (recent : a.now.val < last.val + 1000) :
-    b.arp_due.val ≤ activeAt (min U64.max (last.val + 1000)) := by
+    {n : Neighbour} (row : n ∈ a.neighbours.val) {last : U64} (asked : n.asked = .At last) :
+    b.arp_due.val ≤ activeAt (max (min U64.max (last.val + 1000)) n.failed.until.val) := by
   have ready : whenReady n.asked 1000 = min U64.max (last.val + 1000) := by rw [asked]; rfl
   cases (resolve4_effect Mem a a.now address b).mp ran with
   | group group => exact absurd (Library.ok_inj (single.symm.trans group)) Bool.false_ne_true
@@ -62,14 +61,13 @@ theorem resolve4_full_in_time {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       obtain rfl := Library.ok_inj (nextRun.symm.trans nextArp)
       have below := (some_ addressed).below n row open_ (inv.nb_arp_unresolved_wanted n row open_)
       rw [arpRetryAt, ready] at below
-      exact due ▸ Nat.le_trans (Nat.min_le_right _ _) below
+      refine due ▸ Nat.le_trans (Nat.min_le_right _ _) (Nat.le_trans below ?_)
+      unfold activeAt
+      split <;> omega
     · obtain ⟨_, freedRun, least, -⟩ := freed_at_spec a
       obtain rfl := Library.ok_inj (freedRun.symm.trans freedAt)
       have below := least n row
-      have used : n.kept ≠ .Empty := fun empty => by
-        have := inv.nb_empty_spaced n row empty last asked
-        omega
-      rw [arpFreeAt, ite_eq_right open_, ite_eq_right used, ready] at below
+      rw [arpFreeAt, ite_eq_right open_, ready] at below
       refine due ▸ Nat.le_trans (Nat.min_le_left _ _) ?_
       unfold activeAt
       omega
@@ -123,7 +121,7 @@ theorem crowded_full {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State
         simp only at this
         omega
       rcases gives with (empty | reusable) | way | way
-      · exact used empty.1
+      · exact used empty
       · have := reusable.2.2
         rw [own] at this
         simp only [retry_ms_eq] at this
@@ -137,7 +135,8 @@ theorem crowded_full {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State
     exact post.run
 
 /-- While eight other addresses asked for in the last second keep every place, a lookup leaves Link's ARP timer at
-or before the time at which the first of them may give its place away. -/
+or before the time at which the first of them may give its place away: a second after its last request, once the
+failure its place remembers is over. -/
 theorem resolve4_crowded_in_time {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a b : ArrayLink}
     {address : U32} (inv : StateInv c a q) (ran : Link.resolve4 Mem a a.now address = ok b)
     (single : Link.arp_group4 Mem a address = ok false) (warm : Link.failed4 Mem a a.now address = ok false)
@@ -145,11 +144,11 @@ theorem resolve4_crowded_in_time {c : _root_.Link.Calls.Config} {q : _root_.Link
     (eight : 8 ≤ others.length) (other : bytes4 address ∉ others)
     (asked : ∀ o ∈ others, ∃ at_, (o, at_) ∈ q.arp.asked ∧ a.now.val < at_ + 1000) :
     ∀ n ∈ a.neighbours.val, ∃ last : U64, n.asked = .At last ∧ a.now.val < last.val + 1000 ∧
-      b.arp_due.val ≤ activeAt (min U64.max (last.val + 1000)) := by
+      b.arp_due.val ≤ activeAt (max (min U64.max (last.val + 1000)) n.failed.until.val) := by
   obtain ⟨lacks, full, rows⟩ := crowded_full inv distinct eight other asked
   intro n row
   obtain ⟨-, last, own, recent⟩ := rows n row
-  exact ⟨last, own, recent, resolve4_full_in_time inv ran single warm addressed lacks full row own recent⟩
+  exact ⟨last, own, recent, resolve4_full_in_time inv ran single warm addressed lacks full row own⟩
 
 /-- A lookup of an address asked for in the last second, whose link address Link does not hold: Link's ARP timer is
 at or before the end of the second after the last request of its row. Or Link has no credit for a new round, and

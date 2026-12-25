@@ -139,11 +139,12 @@ private theorem broadcasts_loop_ready {a b : ArrayLink} {at_ : Usize}
     (run : SetIpv4BroadcastsLoopRun Mem a at_ b) (ready : LinkReady a) : LinkReady b := by
   induction run with
   | done => exact ready
-  | clear _ _ _ _ forget _ _ _ _ ih =>
+  | @clear _ start _ _ _ _ _ _ _ _ _ _ _ forgot _ _ _ forget _ _ _ _ ih =>
     rw [forget_neighbour_hint_eq, ok.injEq] at forget
     subst forget
-    exact ih ready.unread
-  | keep _ _ _ _ _ _ ih => exact ih ready
+    have begun : LinkReady start := by rw [forgot.frame]; exact ready.unread
+    exact ih begun.unread
+  | keep _ forgot _ _ _ _ _ ih => exact ih (by rw [forgot.frame]; exact ready.unread)
 
 theorem set_ipv4_broadcasts {a b : ArrayLink} {addresses : Slice U32} (ready : LinkReady a)
     (ran : Link.set_ipv4_broadcasts Mem a addresses = ok b) : LinkReady b := by

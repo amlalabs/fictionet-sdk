@@ -1,4 +1,4 @@
-import LinkLayer.Inv.ArpSpaced
+import LinkLayer.Inv.EmptyCleared
 import LinkLayer.Lemmas.Arp.Hint.Broadcasts
 import LinkLayer.Lemmas.Arp.Table
 import LinkLayer.Top.Broadcasts
@@ -13,9 +13,9 @@ set_option autoImplicit false
 namespace LinkLayerArp
 
 /-- A row whose address is on the new list is emptied, or keeps its address and is out of date.
-No empty row is filled again: its last request is a second old. -/
+No empty row is filled again: it names no request. -/
 theorem set_ipv4_broadcasts_table {a b : ArrayLink} {broadcasts : Slice U32} (ready : LinkCoherent a ∧ Distinct a)
-    (spaced : EmptySpacedAt a.neighbours a.now)
+    (cleared : EmptyCleared a.neighbours)
     (ran : Link.set_ipv4_broadcasts Mem a broadcasts = ok b) : LinkCoherent b ∧ Distinct b := by
   refine ⟨set_ipv4_broadcasts_preserves_coherent ready.1 ran,
     ready.2.traced fun i row here some_ => ?_⟩
@@ -24,16 +24,18 @@ theorem set_ipv4_broadcasts_table {a b : ArrayLink} {broadcasts : Slice U32} (re
     rw [nb_len_8] at this ⊢
     exact this
   have old := List.getElem?_eq_getElem inside
-  obtain ⟨struck, others⟩ := LinkLayerTop.set_ipv4_broadcasts_row ran i _ row old here
+  obtain ⟨visited, others⟩ := LinkLayerTop.set_ipv4_broadcasts_row ran i _ row old here
   refine ⟨_, old, ?_⟩
-  by_cases is : i < a.neighbours_used.val ∧ Link.broadcast_hop4 Mem b (a.neighbours.val[i]).address = ok true
-  · rcases struck is.1 is.2 with ⟨gone, _⟩ | ⟨stays, t, asked, young⟩
+  by_cases used : i < a.neighbours_used.val
+  · rcases (visited used).2 with ⟨_, stays⟩ | ⟨_, _, gone⟩ | ⟨_, ⟨t, asked, _⟩, stays⟩
+    · rw [stays] at some_ ⊢
+      exact ⟨some_, rfl⟩
     · rw [gone] at some_
-      exact (some_ (by rw [LinkEffect.no_neighbour_eq])).elim
+      exact (some_ rfl).elim
     · refine ⟨fun empty => ?_, by rw [stays]⟩
-      have := spaced _ (List.getElem_mem inside) empty t asked
-      omega
-  · have same := others is
+      rw [(cleared _ (List.getElem_mem inside) empty).1] at asked
+      cases asked
+  · have same := others used
     subst same
     exact ⟨some_, rfl⟩
 
@@ -46,14 +48,15 @@ theorem UnresolvedRequestsSent.broadcasts {a b : ArrayLink} {broadcasts : Slice 
   have now_ : b.neighbours.val[i]? = some row := by rw [List.getElem?_eq_getElem inside, here]
   obtain ⟨struck, others⟩ :=
     LinkLayerTop.set_ipv4_broadcasts_row ran i _ row (List.getElem?_eq_getElem earlier) now_
-  by_cases broadcast : i < a.neighbours_used.val ∧
-      Link.broadcast_hop4 Mem b (a.neighbours.val[i]'earlier).address = ok true
-  · rcases struck broadcast.1 broadcast.2 with ⟨gone, _⟩ | ⟨stale, _⟩
-    · rw [gone, LinkEffect.no_neighbour_eq] at pending
+  by_cases used : i < a.neighbours_used.val
+  · rcases (struck used).2 with ⟨_, stays⟩ | ⟨_, _, gone⟩ | ⟨_, _, stale⟩
+    · rw [stays] at pending ⊢
+      exact sent a.neighbours.val[i] (List.getElem_mem earlier) pending
+    · rw [gone] at pending
       cases pending
     · rw [stale] at pending
       cases pending
-  · obtain rfl := others broadcast
+  · obtain rfl := others used
     exact sent _ (List.getElem_mem earlier) pending
 
 end LinkLayerArp

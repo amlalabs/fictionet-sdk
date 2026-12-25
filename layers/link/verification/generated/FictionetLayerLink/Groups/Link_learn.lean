@@ -16,7 +16,7 @@ public import FictionetLayerLink.Groups.Link_place_for
 public import FictionetLayerLink.Groups.Link_place_to_teach
 public import FictionetLayerLink.Groups.Announced
 public import FictionetLayerLink.Groups.Insert
-public import FictionetLayerLink.Groups.Link_failed4_place_loop
+public import FictionetLayerLink.Groups.Link_forget_failure_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -94,57 +94,58 @@ def Link.learn
       if b2
       then ok (false, self)
       else
-        let at1 ←
-          if «at» = count
-          then Link.failed4_place memoryMemoryInst self now address
-          else ok «at»
-        let (asked, origin) ←
-          if at1 < count
+        let self1 ← Link.forget_failure memoryMemoryInst self address
+        let (self2, asked, origin) ←
+          if «at» < count
           then
             do
             let s ←
               memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
-                self.neighbours
-            let before ← Slice.index_usize s at1
-            ok (before.asked, before.origin)
-          else ok (When.Never, Origin.Peer)
-        let at2 ←
-          if at1 = count
+                self1.neighbours
+            let before ← Slice.index_usize s «at»
+            ok (self1, before.asked, before.origin)
+          else ok (self1, When.Never, Origin.Peer)
+        let at1 ←
+          if «at» = count
           then
             match insert with
-            | Insert.No => Link.place_for memoryMemoryInst self now Origin.Peer
+            | Insert.No =>
+              Link.place_for memoryMemoryInst self2 now Origin.Peer
             | Insert.Peer =>
-              Link.place_for memoryMemoryInst self now Origin.Peer
-            | Insert.Yes => Link.place_to_teach memoryMemoryInst self now
-          else ok at1
-        if at2 = count
-        then ok (false, self)
+              Link.place_for memoryMemoryInst self2 now Origin.Peer
+            | Insert.Yes => Link.place_to_teach memoryMemoryInst self2 now
+          else ok «at»
+        if at1 = count
+        then ok (false, self2)
         else
-          let i ← at2 + 1#usize
+          let i ← at1 + 1#usize
           let i1 ←
-            if i > self.neighbours_used
+            if i > self2.neighbours_used
             then ok i
-            else ok self.neighbours_used
+            else ok self2.neighbours_used
           let (s, as_mut_back) ←
             memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
-              self.neighbours
-          let s1 ←
-            Slice.update s at2
-              ({
-                 kept := Kept.Resolved,
-                 address,
-                 link,
-                 «until»,
-                 updated := now,
-                 sent := 0#u8,
-                 want := Want.No,
-                 asked,
-                 origin
-               } : Neighbour)
+              self2.neighbours
+          let (n, index_mut_back) ← Slice.index_mut_usize s at1
+          let s1 :=
+            index_mut_back
+              {
+                n
+                  with
+                  kept := Kept.Resolved,
+                  address,
+                  link,
+                  «until»,
+                  updated := now,
+                  sent := 0#u8,
+                  want := Want.No,
+                  asked,
+                  origin
+              }
           let t := as_mut_back s1
-          let self1 ←
+          let self3 ←
             Link.remember_neighbour memoryMemoryInst
-              { self with neighbours := t, neighbours_used := i1 } at2
-          ok (false, self1)
+              { self2 with neighbours := t, neighbours_used := i1 } at1
+          ok (false, self3)
 
 end fictionet_layer_link

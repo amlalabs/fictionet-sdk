@@ -9,6 +9,7 @@ public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.ArpOut
+public import FictionetLayerLink.Groups.Failure
 public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Origin
 public section
@@ -51,6 +52,7 @@ structure Neighbour where
   want : Want
   asked : When
   origin : Origin
+  failed : Failure
 
 /-- Trait declaration: [fictionet_layer_link::memory::Memory]
     Source: 'layers/link/src/memory.rs'

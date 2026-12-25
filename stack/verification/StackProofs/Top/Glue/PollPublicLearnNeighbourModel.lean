@@ -38,11 +38,9 @@ theorem stack_learn_neighbour4_with_forget {c₀ : _root_.Link.Calls.Config} {Ah
     ∃ events, (after.link = before.link ∧ events = [] ∨
         after.link ≠ before.link ∧ ∃ forgot : List _root_.Link.Calls.Ev,
           events = [.directLearn4 address mac before.last_now] ++ forgot.map .normal ∧
-          (∀ e ∈ forgot, ArpForgetShown { before.link with now := before.last_now }
-            { after.link with now := before.last_now } e)) ∧
+          (∀ e ∈ forgot, ArpForgetShown { after.link with now := before.last_now } e)) ∧
       Ahead after.link before.last_now (l ++ events) h ∧
-      (before.last_now.val < U64.max →
-        LinkArpTableHeld c₀ { before.link with now := before.last_now } l →
+      (LinkArpTableHeld c₀ { before.link with now := before.last_now } l →
         LinkArpTableHeld c₀ { after.link with now := before.last_now } (l ++ events)) ∧
       (LinkArpRequestsRecorded c₀ { before.link with now := before.last_now } l →
         LinkArpRequestsRecorded c₀ { after.link with now := before.last_now } (l ++ events)) := by
