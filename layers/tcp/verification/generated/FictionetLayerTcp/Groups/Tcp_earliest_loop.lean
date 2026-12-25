@@ -43,7 +43,7 @@ def Tcp.earliest_loop
   (o1 : Option Std.U64) (i2 : Std.U32) (i3 : Std.U64) (i4 : Std.Usize)
   (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
   (o2 : Option fictionet_interface_datagrams.TooBig) (i5 : Std.U32)
-  (i6 : Std.U8) (i7 : Std.U64) (i8 : Std.U64)
+  (i6 : Std.U8) (i7 : Std.U64) (b3 : Bool) (i8 : Std.U64)
   (a1 : Array (Array Std.U32 4#usize) 256#usize) (bs : memory.BufferSizes)
   (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) :
   Result Std.U64
@@ -57,11 +57,11 @@ def Tcp.earliest_loop
     | none =>
       let at1 ← «at» + 1#usize
       Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2
-        i5 i6 i7 i8 a1 bs count wake at1
+        i5 i6 i7 b3 i8 a1 bs count wake at1
     | some row =>
       if row.owes
       then
-        let (r, b3) ←
+        let (r, b4) ←
           match row.reset with
           | conn.Reset.None => ok (conn.Reset.None, false)
           | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row.reset, true)
@@ -72,12 +72,12 @@ def Tcp.earliest_loop
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
             { row with reset := r }
-        let b4 ←
+        let b5 ←
           match p1 with
           | output.Planned.Segment _ => ok false
           | output.Planned.Held => ok false
           | output.Planned.Nothing => ok true
-        if b3 || (¬ b4)
+        if b4 || (¬ b5)
         then ok 0#u64
         else
           let wake1 ←
@@ -86,7 +86,7 @@ def Tcp.earliest_loop
             else ok wake
           let at1 ← «at» + 1#usize
           Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1
-            b2 o2 i5 i6 i7 i8 a1 bs count wake1 at1
+            b2 o2 i5 i6 i7 b3 i8 a1 bs count wake1 at1
       else
         let wake1 ←
           if row.incarnation.timers.wake < wake
@@ -94,7 +94,7 @@ def Tcp.earliest_loop
           else ok wake
         let at1 ← «at» + 1#usize
         Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2
-          o2 i5 i6 i7 i8 a1 bs count wake1 at1
+          o2 i5 i6 i7 b3 i8 a1 bs count wake1 at1
   else
     let i9 ← seq.FAR / 2#u64
     if (wake = seq.FAR) && (i8 >= i9)
@@ -119,6 +119,7 @@ def Tcp.earliest_loop
           device_mtu := i5,
           deferred_mask := i6,
           deferred_at := i7,
+          text_untimed := b3,
           clock := i8,
           flows := a1,
           sizes := bs
@@ -149,7 +150,7 @@ def Tcp.earliest
         self.owed_len self.key self.cookies self.cookie_sent_at
         self.cookie_ack_mtu self.generation self.turn self.prepared self.built
         self.reports_owed self.advice_owed self.too_big self.device_mtu
-        self.deferred_mask self.deferred_at self.clock self.flows self.sizes
-        count seq.FAR 0#usize
+        self.deferred_mask self.deferred_at self.text_untimed self.clock
+        self.flows self.sizes count seq.FAR 0#usize
 
 end fictionet_layer_tcp
