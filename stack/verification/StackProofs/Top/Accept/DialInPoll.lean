@@ -75,7 +75,8 @@ theorem StandsWith.dial_on (stands : StandsWith o s n before m g r) (dialled : d
   · rcases TcpTop.dial_syn rel quiet among whole down syn with ⟨y, tx, more, entry, ev, header⟩ | over
     · exact .inr ⟨y, tx, more, entry, ev, header ▸ syn.syn, by simp [header], by rw [header, offered]⟩
     · obtain ⟨cs, c, log, -, reads, now, -, over⟩ := over
-      exact .inl (.of_reading rel reads now over)
+      have closed := TcpTop.NameClosed.of_reading rel reads now over
+      exact .inl closed
 
 /-- In a poll the frames that it took so far came for the dial too. -/
 theorem InPoll.dial_on (here : InPoll before m k at_ next) (reached : PublicReached p before m)
@@ -90,7 +91,7 @@ theorem StandsWith.brought (stands : StandsWith o s n before m g r) (finished : 
     (ran : RunStepOf call step) (ip : s.medium = .Ip) (dialled : d ∈ g.dials)
     (went : SynOf s.medium g d time seq window) (takes : TakesFrom step.addressing d) {frame : Slice U8}
     (fits : frame.val.length ≤ min g.limit.val s.mtu.val) (intact : Intact d.toFlow frame.val)
-    (header : octet frame.val 32 = 0x50) (here : InPoll before m k at_ next) (synced : PublicSynced p at_ next)
+    (header : octet frame.val 32 = 0x50) (here : InPoll before m k at_ next)
     {stack : Stack p.R p.MB} {set : p.Sockets}
     (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
     ∃ x, TcpTop.Brought Memory next.base.mtu at_.sockets.tcp.host set.tcp.host d.toFlow.pair x ∧
@@ -98,7 +99,7 @@ theorem StandsWith.brought (stands : StandsWith o s n before m g r) (finished : 
   obtain ⟨_, inside, carries, -⟩ := went
   obtain ⟨away, single⟩ := stands.syns.to_host dialled inside carries intact.2.1
   obtain ⟨_, follows, -⟩ := here.follows
-  refine intact_brought here.reached synced ?_ ?_ ?_ intact header away run
+  refine intact_brought here.reached ?_ ?_ ?_ intact header away run
   · rw [here.reached.lower.medium, follows.base, ← stands.holds.medium, ip]
   · rw [here.limit, ← stands.settings.limit]
     exact fits.trans (Nat.min_le_left ..)
@@ -114,7 +115,7 @@ theorem StandsWith.answer_taken (stands : StandsWith o s n before m g r) (finish
     (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
     NameAnswered Memory set.tcp.host d.nm (2 ^ 32 + theirs) (2 ^ 32 + theirs + 1 + window) := by
   obtain ⟨intact, length, header, flags, rfl, acks⟩ := answers
-  obtain ⟨x, brought, bytes⟩ := stands.brought finished ran ip dialled went takes fits intact header here synced run
+  obtain ⟨x, brought, bytes⟩ := stands.brought finished ran ip dialled went takes fits intact header here run
   obtain ⟨flagsIs, seqIs, ackIs⟩ := header_segmentOf frame.val
   rw [flags] at flagsIs
   rw [acks, ofNat_next] at ackIs

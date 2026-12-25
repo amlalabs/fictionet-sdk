@@ -83,7 +83,7 @@ theorem StandsWith.text_shown (stands : StandsWith codeOffsets s n before m g r)
     (rest : PollFrames before m after (k + 1) ⟨{ at_.ifaceState with stack }, dev, set⟩ model []) :
     ShownWaits codeOffsets s (r.and (recordsSeen seen items)) (g.nm d.handle) (frame.val.drop 40) := by
   obtain ⟨intact, header, flags, seqs, acks, some_, short⟩ := text
-  obtain ⟨x, brought, bytes⟩ := stands.brought finished ran ip dialled went takes fits intact header here synced run
+  obtain ⟨x, brought, bytes⟩ := stands.brought finished ran ip dialled went takes fits intact header here run
   obtain ⟨flagsIs, seqIs, ackIs⟩ := header_segmentOf frame.val
   rw [seqs, ofNat_next] at seqIs
   rw [acks, ofNat_next] at ackIs

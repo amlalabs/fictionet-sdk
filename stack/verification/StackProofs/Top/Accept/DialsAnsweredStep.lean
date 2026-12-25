@@ -47,7 +47,8 @@ theorem StandsWith.answered_step (stands : StandsWith o s n before m g r) (follo
     rw [List.take_append_of_le_length
       (was.sent x (List.mem_of_mem_drop (settings ▸ List.mem_singleton_self x)))] at went
     have on := stands.dial_on old went.of_take (k := 1) (by simpa using (congrArg List.length came).le)
-    exact answered_on stands.reached reached follows (none_ ▸ heard _) (stands.reached.name_kept call on.named) on
+    exact answered_on stands.reached reached follows ((heard _).trans (by rw [none_]; rfl))
+      (stands.reached.name_kept call on.named) on
       (was.rows d old theirs window ⟨ip, time, seq, answer, x, came, settings, went, fits, takes, answers⟩)
   have finished := ran.shown.finishes none_
   obtain rfl := tells.of_finished ran.shown finished

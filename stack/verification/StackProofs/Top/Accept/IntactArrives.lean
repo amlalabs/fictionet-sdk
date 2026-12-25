@@ -34,7 +34,7 @@ theorem header_segmentOf (frame : List U8) :
 /-- The number after `n`, as the wire has it. -/
 theorem ofNat_next (n : Nat) : UInt32.ofNat ((n + 1) % 2 ^ 32) = UInt32.ofNat n + 1 := UInt32.toNat_inj.mp (by simp)
 
-theorem intact_brought (reached : PublicReached p state m) (synced : PublicSynced p state m)
+theorem intact_brought (reached : PublicReached p state m)
     (bare : state.ifaceState.stack.link.medium = .Ip) {frame : Slice U8}
     (fits : frame.length ≤ state.ifaceState.stack.link.receive_limit.val)
     (plain : TakenPacket (netsOf (ipAdmissionView state.ifaceState.stack.ip.host).addresses4) frame.val) {flow : Flow}
@@ -47,8 +47,10 @@ theorem intact_brought (reached : PublicReached p state m) (synced : PublicSynce
     frame_to_tcp reached bare fits plain intact.2.2.2.2.2.2.2.1 run
   obtain ⟨none_, accept⟩ := intact_received intact header
   have known : TcpProtoSpec.unspecifiedSource (.v4 (wordAt frame.val 12).bv) = false := by
-    have := long_of_address intact.2.1 intact.2.2.2.2.2.2.2.2.2.1
-    simpa [TcpProtoSpec.unspecifiedSource, AddressesRoutes.thisNetwork4, this] using away
+    have value : (wordAt frame.val 12).bv.toNat = valueOf flow.remote.address :=
+      (wordAt_val ..).trans (long_of_address intact.2.1 intact.2.2.2.2.2.2.2.2.2.1)
+    simp only [TcpProtoSpec.unspecifiedSource, AddressesRoutes.thisNetwork4, value]
+    exact beq_eq_false_iff_ne.mpr away
   refine ⟨x, ⟨⟨_, b, a, _, _, _, _, evidence _, takes, reads, by rw [bytes]; exact intact_pair intact,
     by rw [bytes]; rfl, bytes ▸ accept, fun e _ there good from_ => ?_⟩, bytes ▸ none_⟩, bytes⟩
   rw [source, known, or_self] at from_

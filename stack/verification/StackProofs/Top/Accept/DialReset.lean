@@ -31,7 +31,7 @@ theorem StandsWith.reset_polled (stands : StandsWith codeOffsets s n before m g 
   obtain ⟨frame, _, rfl, rfl, -⟩ := List.map_eq_cons_iff.mp (is.symm.trans brought)
   cases run with | frame here synced delivered rest =>
   obtain ⟨x, brought, bytes⟩ :=
-    stands.brought finished ran ip dialled went takes fits resets.1 resets.2.1 here synced delivered
+    stands.brought finished ran ip dialled went takes fits resets.1 resets.2.1 here delivered
   obtain ⟨rst, ack, noSyn, acks⟩ := reset_header resets
   rw [← bytes] at rst ack noSyn acks
   have closed := TcpTop.reset_closes (tcp_synced here.reached synced) (here.dial_on stands.reached on) brought rst ack
