@@ -50,7 +50,7 @@ theorem StandsWith.close_asked (stands : StandsWith codeOffsets s n before m g r
     · exact nomatch held.symm.trans has
     · obtain rfl := Option.some.inj (held.symm.trans has)
       exact stands.over_of_closed reached made log events has read closed
-  obtain ⟨has, numbered, owned⟩ := owner.resolve_left fun is => closed is.2
+  obtain ⟨has, numbered, owned⟩ := owner.resolve_left fun is => closed is.2.closed
   obtain ⟨said, rfl, call, answered⟩ := public_tcp_close_open p.storage.tcpLayer.rows ran named slot read closed owned
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   have onRecord := TcpTop.row_named (nm := ⟨_, row.generation⟩) rel read rfl numbered

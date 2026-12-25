@@ -106,10 +106,10 @@ theorem StandsWith.udpError_unbound {o : Offsets} (stands : StandsWith o s n bef
   obtain ⟨-, ⟨es, read, here⟩, -⟩ := was
   obtain ⟨-, ⟨new, readNew, there⟩, -⟩ := named
   rw [← slot] at here there
-  obtain ⟨held, readRow, name⟩ := Library.bind_ok_inv names
+  obtain ⟨held, readRow, bound⟩ := Library.bind_ok_inv names
   have quiet : ∀ row ∈ held, row.port = 0#u16 ∧ row.tx.len = 0#usize := by
     rintro row rfl
-    have port : row.port = 0#u16 := by simpa [free] using congrArg Prod.snd (Library.ok_inj name)
+    have port : row.port = 0#u16 := by simpa [free] using congrArg Prod.snd (Library.ok_inj bound)
     exact ⟨port, (stands.idle es read _ old row here readRow port).resolve_left fun left =>
       nomatch socket.named.symm.trans left⟩
   obtain ⟨_, same⟩ := (udp_aged call isPoll).idle _
