@@ -209,11 +209,11 @@ fn application_call(w: &mut World, h: usize, which: u64, seed: u32) -> String {
             "SendWritten".into()
         }
         7 => {
-            let _ = w.hosts[h].write_send_at(at, b"text");
+            let _ = w.hosts[h].write_send_at(now, at, b"text");
             "write_send_at".into()
         }
         _ => {
-            let _ = w.hosts[h].read_recv_at(at, &mut [0; 40]);
+            let _ = w.hosts[h].read_recv_at(now, at, &mut [0; 40]);
             "read_recv_at".into()
         }
     }

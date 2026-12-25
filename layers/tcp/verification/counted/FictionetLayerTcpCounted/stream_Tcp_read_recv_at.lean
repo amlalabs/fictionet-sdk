@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.stream_Tcp_read_recv_at
 import all FictionetLayerTcp.Groups.stream_Tcp_read_recv_at
+public import FictionetLayerTcpCounted.Tcp_step_clock
 public import FictionetLayerTcpCounted.stream_copy_prefix
 public import FictionetLayerTcpCounted.stream_read_empty_at
 public import FictionetLayerTcpCounted.stream_ready_of
@@ -23,7 +24,7 @@ def stream.Tcp.read_recv_at
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (out : Slice Std.U8) :
+  (now : Std.U64) («at» : Std.Usize) (out : Slice Std.U8) :
   C ((core.result.Result (Std.Usize × Bool)
     fictionet_interface_streams.tcp.TcpError) × (Tcp M Clause0_Buffer
     Clause0_Runs Clause0_Rows Clause0_Owed) × (Slice Std.U8))
@@ -79,8 +80,9 @@ def stream.Tcp.read_recv_at
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row count
         let t := row_mut_back (some row1)
-        _root_.Counted.C.pure (core.result.Result.Ok (count, row1.owes), { self with rows := t },
-          out2)
+        let (_, self1) ←
+          Tcp.step_clock memoryMemoryInst { self with rows := t } now
+        _root_.Counted.C.pure (core.result.Result.Ok (count, row1.owes), self1, out2)
       else
         if row.recv_buffer.len > 0#usize
         then
@@ -108,11 +110,12 @@ theorem stream.Tcp.read_recv_at.up
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (out : Slice Std.U8)  :
-    Up (fictionet_layer_tcp.stream.Tcp.read_recv_at memoryMemoryInst self «at» out) (stream.Tcp.read_recv_at memoryMemoryInst self «at» out) := by
+  (now : Std.U64) («at» : Std.Usize) (out : Slice Std.U8)  :
+    Up (fictionet_layer_tcp.stream.Tcp.read_recv_at memoryMemoryInst self now «at» out) (stream.Tcp.read_recv_at memoryMemoryInst self now «at» out) := by
   have := @fictionet_layer_tcp.Counted.stream.ready_of.up
   have := @fictionet_layer_tcp.Counted.stream.copy_prefix.up
   have := @fictionet_layer_tcp.Counted.user.Conn.consume_nonempty.up
+  have := @fictionet_layer_tcp.Counted.Tcp.step_clock.up
   have := @fictionet_layer_tcp.Counted.stream.read_empty_at.up
   unfold fictionet_layer_tcp.stream.Tcp.read_recv_at stream.Tcp.read_recv_at
   count_walk
@@ -122,11 +125,12 @@ theorem stream.Tcp.read_recv_at.down
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (out : Slice Std.U8)  :
-    Down (fictionet_layer_tcp.stream.Tcp.read_recv_at memoryMemoryInst self «at» out) (stream.Tcp.read_recv_at memoryMemoryInst self «at» out) := by
+  (now : Std.U64) («at» : Std.Usize) (out : Slice Std.U8)  :
+    Down (fictionet_layer_tcp.stream.Tcp.read_recv_at memoryMemoryInst self now «at» out) (stream.Tcp.read_recv_at memoryMemoryInst self now «at» out) := by
   have := @fictionet_layer_tcp.Counted.stream.ready_of.down
   have := @fictionet_layer_tcp.Counted.stream.copy_prefix.down
   have := @fictionet_layer_tcp.Counted.user.Conn.consume_nonempty.down
+  have := @fictionet_layer_tcp.Counted.Tcp.step_clock.down
   have := @fictionet_layer_tcp.Counted.stream.read_empty_at.down
   unfold fictionet_layer_tcp.stream.Tcp.read_recv_at stream.Tcp.read_recv_at
   count_walk
@@ -136,8 +140,8 @@ theorem stream.Tcp.read_recv_at.erase
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (out : Slice Std.U8)  :
-    Erases (fictionet_layer_tcp.stream.Tcp.read_recv_at memoryMemoryInst self «at» out) (stream.Tcp.read_recv_at memoryMemoryInst self «at» out) :=
-  Erases.of (stream.Tcp.read_recv_at.up memoryMemoryInst self «at» out) (stream.Tcp.read_recv_at.down memoryMemoryInst self «at» out)
+  (now : Std.U64) («at» : Std.Usize) (out : Slice Std.U8)  :
+    Erases (fictionet_layer_tcp.stream.Tcp.read_recv_at memoryMemoryInst self now «at» out) (stream.Tcp.read_recv_at memoryMemoryInst self now «at» out) :=
+  Erases.of (stream.Tcp.read_recv_at.up memoryMemoryInst self now «at» out) (stream.Tcp.read_recv_at.down memoryMemoryInst self now «at» out)
 
 end fictionet_layer_tcp.Counted

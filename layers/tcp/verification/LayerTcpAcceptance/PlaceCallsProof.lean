@@ -28,13 +28,13 @@ theorem LessonRel.made (given : LessonRel mem laws c s l h) {now : U64} {q : Hos
 
 theorem place_calls_ok (given : LessonRel mem laws c s l h) (right : Answered mem (inPlaceCall mem) c s l) :
     PlaceCallsOk mem (stackFns mem) (tcpTakes mem) c (LessonRel mem laws c) s l h := by
-  refine ⟨fun now place => ?_, fun now place => ?_, fun place data => ?_, fun place out => ?_⟩
+  refine ⟨fun now place => ?_, fun now place => ?_, fun now place data => ?_, fun now place out => ?_⟩
   · obtain ⟨o, next, who, run, same, isName, made, answers⟩ := given.1.closeAt right now place
     refine ⟨o, next, who, run, isName, ?_⟩
     rcases o with _ | _ | _ <;> exact ⟨given.made same made, answers⟩
   · obtain ⟨o, next, who, run, same, isName, made, answers⟩ := given.1.abortAt right now place
     exact ⟨o, next, who, run, isName, given.made same made, answers⟩
-  · obtain ⟨o, next, run, same, free, held⟩ := given.1.writeAt place data
+  · obtain ⟨o, next, run, same, free, held⟩ := given.1.writeAt now place data
     refine ⟨o, next, run, fun no => ⟨⟨(free no).1, given.2.of_same same⟩, (free no).2⟩, fun who at_ is => ?_⟩
     obtain ⟨made, answers⟩ := held who at_ is
     refine ⟨?_, answers⟩
@@ -43,7 +43,7 @@ theorem place_calls_ok (given : LessonRel mem laws c s l h) (right : Answered me
       obtain ⟨⟨part, octets, made⟩, later⟩ := made
       exact ⟨⟨part, octets, given.made same made⟩, later⟩
     | Err why => exact given.made same made
-  · obtain ⟨o, next, out', run, same, size, free, held⟩ := given.1.readAt right place out
+  · obtain ⟨o, next, out', run, same, size, free, held⟩ := given.1.readAt right now place out
     refine ⟨o, next, out', run, size, fun no => ⟨⟨(free no).1, given.2.of_same same⟩, (free no).2⟩,
       fun who at_ is => ?_⟩
     have told := held who at_ is

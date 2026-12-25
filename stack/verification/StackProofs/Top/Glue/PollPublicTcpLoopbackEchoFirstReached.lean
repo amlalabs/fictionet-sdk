@@ -174,6 +174,7 @@ theorem bare_ip_loopback_tcp_echo_first_after_established_with_server_name
     (by change before.tcp.host.deferred_mask = _; rw [establishedClock]; exact p4.hostDeferredMask)
     (by change before.tcp.host.reports_owed = _; rw [establishedClock]; exact p4.hostReportsOwed)
     (by change before.tcp.host.clock = _; rw [establishedClock]; exact p4.hostClock)
+    p4.polled.tcpNow
     (by change before.tcp.host.turn = 0#usize; rw [establishedClock]; exact p4.hostTurn)
     (by change before.tcp.host.device_mtu = _; rw [establishedClock]; exact p4.hostMtu)
     row.sendBufOrigin row.sendBufLen cap earlier timeWait idle rto p4.serverQuiet.wake p4.serverQuiet.owes

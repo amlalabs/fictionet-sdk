@@ -22,7 +22,7 @@ fn waits(h: &mut Host, name: TcpName, state: TcpState) {
             "the call in {state:?}"
         );
         assert_eq!(
-            h.read_recv_at(name.row, &mut [0; 4][..count]),
+            h.read_recv_at(1, name.row, &mut [0; 4][..count]),
             Ok((0, false)),
             "the read by place in {state:?}"
         );
@@ -65,10 +65,10 @@ fn a_read_in_syn_received_waits_for_the_text() {
     settle(&mut a, &mut b, 1);
     waits(&mut a, client, TcpState::Established);
     waits(&mut b, server, TcpState::Established);
-    assert_eq!(a.write_send_at(0, b"text"), Ok(4));
+    assert_eq!(a.write_send_at(2, 0, b"text"), Ok(4));
     settle(&mut a, &mut b, 2);
     let mut out = [0; 4];
-    assert_eq!(b.read_recv_at(0, &mut out).map(|r| r.0), Ok(4));
+    assert_eq!(b.read_recv_at(2, 0, &mut out).map(|r| r.0), Ok(4));
     assert_eq!(&out, b"text");
 }
 

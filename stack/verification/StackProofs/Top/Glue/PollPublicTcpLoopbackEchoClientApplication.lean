@@ -99,6 +99,7 @@ theorem bare_ip_loopback_tcp_echo_client_application_after_ack
       (by rw [loopbackEchoPayload_len]; decide) (by rw [loopbackEchoPayload_len]; exact outFits) wide
   have hostEq : ts.host = { fourth.socketsAfter.tcp.host with
       rows := loopbackTcpRowsOf server (loopbackEchoClearedReceive row) extra } := by
+    rw [tcpCallClock, effNow_idle (by rw [fourth.readback.tcpNow, fourth.clock])] at host
     apply host
     obtain ⟨put, rowMut, putRow⟩ := loopbackTcpRowsOf_row_mut1 server row extra
     refine ⟨put, ?_, ?_⟩

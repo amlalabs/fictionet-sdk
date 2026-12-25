@@ -10,6 +10,7 @@ It writes the caller's octets in a row's send buffer and commits them with one l
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
 open Machines.Storage
+open TcpLayerStepClock (effNow stepped_eq step_clock_eq)
 open TcpLayerTopInv (RingWf)
 open TcpLayerTopDataRing (ring_write_spec)
 open TcpProtoSpec.HostCalls (writtenOver)
@@ -28,29 +29,30 @@ local notation "eM" => mem.coreconvertAsMutSelf_RunsSliceRunInst
 
 variable (mem) in
 /-- The outcomes of `write_send_at`: octets queued, or the rows left as they read. -/
-inductive TcpWriteInPlace (host : Tcp M B G C O) (at_ : Usize) (data : Slice U8) :
+inductive TcpWriteInPlace (host : Tcp M B G C O) (now : U64) (at_ : Usize) (data : Slice U8) :
     core.result.Result Usize fictionet_interface_streams.tcp.TcpError → Tcp M B G C O → Prop
   | wrote (row : conn.Conn B G) (back : Option (conn.Conn B G) → C) (buffer : ring.Ring B) (count : Usize)
       (place : layer.Rows.row_mut rowOps host.rows at_ = ok (some row, back))
       (open_ : user.Conn.send_refusal row = ok none) (within : user.Conn.send_past_limit bR bM eR eM row = ok false)
       (written : ring.Ring.write bR bM row.send_buffer data = ok (count, buffer)) (some_ : 0 < count.val) :
-      TcpWriteInPlace host at_ data (.Ok count)
-        { host with rows := back (some { row with owes := true, send_buffer := buffer }) }
+      TcpWriteInPlace host now at_ data (.Ok count)
+        { host with clock := effNow host now, rows := back (some { row with owes := true, send_buffer := buffer }) }
   | kept (rows : C) (answer) (same : RowsAgree rowOps rows host.rows)
       (none_ : ∀ count, answer = .Ok count → count = 0#usize) :
-      TcpWriteInPlace host at_ data answer { host with rows }
+      TcpWriteInPlace host now at_ data answer { host with rows }
 
 theorem tcp_write_send_at_outcome (law : RowsLawful rowOps) (buffers : PoolProofs.Lawful bR bM)
-    (exact_ : BufferAsRefInjective bR) {host next : Tcp M B G C O} {at_ : Usize} {data : Slice U8} {answer}
+    (exact_ : BufferAsRefInjective bR) {host next : Tcp M B G C O} {now : U64} {at_ : Usize} {data : Slice U8} {answer}
     (wf : ∀ row, layer.Rows.row rowOps host.rows at_ = ok (some row) → RingWf buffers row.send_buffer)
-    (run : stream.Tcp.write_send_at mem host at_ data = ok (answer, next)) :
-    TcpWriteInPlace mem host at_ data answer next := by
+    (run : stream.Tcp.write_send_at mem host now at_ data = ok (answer, next)) :
+    TcpWriteInPlace mem host now at_ data answer next := by
   unfold stream.Tcp.write_send_at at run
   obtain ⟨⟨found, back⟩, place, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
   have same : RowsAgree rowOps (back found) host.rows := rowsLawful_row_mut_unchanged law place
   have left : ∀ {said} (_ : ∀ count, said = .Ok count → count = 0#usize),
-      ok (said, { host with rows := back found }) = ok (answer, next) → TcpWriteInPlace mem host at_ data answer next := by
+      ok (said, { host with rows := back found }) = ok (answer, next) →
+      TcpWriteInPlace mem host now at_ data answer next := by
     intro said none_ same_
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj same_
     exact .kept _ _ same none_
@@ -76,6 +78,7 @@ theorem tcp_write_send_at_outcome (law : RowsLawful rowOps) (buffers : PoolProof
         simp only [Std.uncurry_apply_pair] at run
         split at run
         · rename_i some_
+          rw [step_clock_eq, Std.bind_ok, Std.uncurry_apply_pair, stepped_eq] at run
           obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
           exact .wrote row back buffer count place open_ (by simpa [notPast] using within) written some_
         · rename_i none_
@@ -84,18 +87,20 @@ theorem tcp_write_send_at_outcome (law : RowsLawful rowOps) (buffers : PoolProof
           obtain rfl := ring_write_zero_eq buffers exact_ (wf row (rowsLawful_row_of_row_mut law place)) written
           exact left (by rintro _ ⟨⟩; rfl) run
 
-/-- What `write_send_at` queued, as the octets written in `send_room` and SEND at the host's
-clock. The row's own clock is at the host's, so the call leaves it as it was. -/
+/-- What `write_send_at` queued, as the octets written in `send_room` and SEND at `now`.
+The row's own clock is there already, so the call leaves it as it was. -/
 theorem tcp_send_of_write (law : RowsLawful rowOps) (buffers : PoolProofs.Lawful bR bM)
-    (exact_ : BufferAsRefInjective bR) {host : Tcp M B G C O} {at_ : Usize} {data : Slice U8} {row : conn.Conn B G}
+    (exact_ : BufferAsRefInjective bR) {host : Tcp M B G C O} {now : U64} {at_ : Usize}
+    {data : Slice U8} {row : conn.Conn B G}
     {back : Option (conn.Conn B G) → C} {buffer : ring.Ring B} {count : Usize}
     (place : layer.Rows.row_mut rowOps host.rows at_ = ok (some row, back)) (owned : row.orphaned = false)
     (open_ : user.Conn.send_refusal row = ok none) (within : user.Conn.send_past_limit bR bM eR eM row = ok false)
     (written : ring.Ring.write bR bM row.send_buffer data = ok (count, buffer)) (some_ : 0 < count.val)
-    (wf : RingWf buffers row.send_buffer) (clock : host.clock.val ≤ row.now.val) :
+    (wf : RingWf buffers row.send_buffer) (clock : (effNow host now).val ≤ row.now.val) :
     ∃ (payload : Slice U8) (rows : C), payload.val = data.val.take count.val ∧
-      TcpProtoSpec.HostCalls.inPlaceCall mem host 0#u64
-        (.SendWritten ⟨at_, row.generation⟩ count false, payload) = ok ((.Taken, []), { host with rows }) ∧
+      TcpProtoSpec.HostCalls.inPlaceCall mem host now
+        (.SendWritten ⟨at_, row.generation⟩ count false, payload) =
+        ok ((.Taken, []), { host with clock := effNow host now, rows }) ∧
       RowsAgree rowOps (back (some { row with owes := true, send_buffer := buffer })) rows := by
   obtain ⟨a, b, fback, free, mid, commit, size⟩ := ring_write_pos_eq_free_runs_commit buffers exact_ wf some_ written
   let payload : Slice U8 := Slice.from (data.val.take count.val) (by
@@ -157,12 +162,12 @@ theorem tcp_send_of_write (law : RowsLawful rowOps) (buffers : PoolProofs.Lawful
   dsimp only [TcpProtoSpec.HostCalls.inPlaceCall]
   rw [room1, Std.bind_ok, Std.uncurry_apply_pair]
   dsimp only
-  rw [mid, size, TcpEffect.Tcp.host_call_eq, tcp_step_clock_zero, Std.bind_ok, Std.uncurry_apply_pair]
+  rw [mid, size, TcpEffect.Tcp.host_call_eq, step_clock_eq, stepped_eq, Std.bind_ok, Std.uncurry_apply_pair]
   dsimp only [Tcp.host_send]
   rw [place2, Std.bind_ok, Std.uncurry_apply_pair]
   dsimp only
-  have later : ¬ host.clock > rowMid.now := fun less =>
-    absurd (show row.now.val < host.clock.val from less) (by omega)
+  have later : ¬ effNow ({ host with rows := back (some rowMid) } : Tcp M B G C O) now > rowMid.now := fun less =>
+    absurd (show row.now.val < (effNow host now).val from less) (by omega)
   rw [namedMid, Std.bind_ok, ite_eq_left rfl, ite_eq_right later, Std.bind_ok]
   have itself : ({ rowMid with now := rowMid.now } : conn.Conn B G) = rowMid := rfl
   have openMid : user.Conn.send_refusal rowMid = ok none := open_

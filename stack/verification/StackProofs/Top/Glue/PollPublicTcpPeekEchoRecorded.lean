@@ -35,7 +35,7 @@ structure NativeTcpPeekEcho
     layer.Rows.row
       tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
       before.sockets.tcp.host.rows at_ = ok (some row) →
-    row.orphaned = false ∧ before.sockets.tcp.host.clock.val ≤ row.now.val
+    row.orphaned = false ∧ (tcpCallClock before.sockets.tcp).val ≤ row.now.val
   send : sockets.tcp_data.TcpSockets.send_slice tcp before.sockets.tcp h payload =
     ok (.Ok sentCount, sentState)
   consume : sockets.tcp_data.TcpSockets.consume tcp sentState h sentCount = ok (.Ok (), consumedState)

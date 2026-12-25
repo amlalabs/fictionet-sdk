@@ -51,8 +51,8 @@ def sockets.tcp_data.TcpSockets.send_slice
       else ok self
     let (r1, t) ←
       fictionet_layer_tcp.stream.Tcp.write_send_at
-        TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self1.host «at»
-        data
+        TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self1.host 
+        self1.now «at» data
     match r1 with
     | core.result.Result.Ok count =>
       if count > 0#usize

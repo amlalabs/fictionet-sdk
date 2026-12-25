@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.stream_ready_of
 public import FictionetLayerTcp.Groups.stream_read_empty_at
 public import FictionetLayerTcp.Groups.user_Conn_consume_nonempty
@@ -33,7 +34,7 @@ def stream.Tcp.read_recv_at
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (out : Slice Std.U8) :
+  (now : Std.U64) («at» : Std.Usize) (out : Slice Std.U8) :
   Result ((core.result.Result (Std.Usize × Bool)
     fictionet_interface_streams.tcp.TcpError) × (Tcp M Clause0_Buffer
     Clause0_Runs Clause0_Rows Clause0_Owed) × (Slice Std.U8))
@@ -88,8 +89,9 @@ def stream.Tcp.read_recv_at
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row count
         let t := row_mut_back (some row1)
-        ok (core.result.Result.Ok (count, row1.owes), { self with rows := t },
-          out2)
+        let (_, self1) ←
+          Tcp.step_clock memoryMemoryInst { self with rows := t } now
+        ok (core.result.Result.Ok (count, row1.owes), self1, out2)
       else
         if row.recv_buffer.len > 0#usize
         then

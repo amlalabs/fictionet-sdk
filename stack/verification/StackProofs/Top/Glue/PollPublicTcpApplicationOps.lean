@@ -183,7 +183,7 @@ theorem tcpSockets_recv_slice_single_run_clear
       after.entries = ts.entries ∧ after.set = ts.set ∧ after.count = ts.count ∧ after.now = ts.now ∧
       after.pending = ts.pending ∧ after.room_given = ts.room_given ∧
       (∀ r' : C, (∃ put, layer.Rows.row_mut TcpRows ts.host.rows at_ = ok (some row, put) ∧
-        put (some nextRow) = r') → after.host = { ts.host with rows := r' }) := by
+        put (some nextRow) = r') → after.host = { ts.host with clock := tcpCallClock ts, rows := r' }) := by
   obtain ⟨o, put, get, rowMut⟩ := storage.rows.1 ts.host.rows at_
   have eqRow := Library.ok_inj (get.symm.trans rowRead)
   subst o
@@ -228,8 +228,10 @@ theorem tcpSockets_recv_slice_single_run_clear
       rw [UScalar.cast_val_eq, UScalar.cast_val_eq, Nat.mod_eq_of_lt hCapLt]
       exact Nat.mod_eq_of_lt cap.hBounds
     rw [hCastBack, hMul, Std.bind_ok, ite_eq_right hNotLe]
-  let hostAfter : Tcp TM B G C O := { ts.host with rows := put (some nextRow) }
-  have hReadAt : stream.Tcp.read_recv_at TcpMem ts.host at_ out =
+  let hostAfter : Tcp TM B G C O := { ts.host with
+    clock := tcpCallClock ts
+    rows := put (some nextRow) }
+  have hReadAt : stream.Tcp.read_recv_at TcpMem ts.host ts.now at_ out =
       ok (.Ok (first.len, nextRow.owes), hostAfter, out') := by
     unfold stream.Tcp.read_recv_at
     rw [rowMut, Std.bind_ok, Std.uncurry_apply_pair]
@@ -240,7 +242,9 @@ theorem tcpSockets_recv_slice_single_run_clear
       Std.uncurry_apply_pair, hSecondEmpty, Std.bind_ok]
     simp only [not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
       Std.bind_ok, Std.uncurry_apply_pair]
-    rw [hConsume, Std.bind_ok]
+    rw [hConsume, Std.bind_ok, TcpLayerStepClock.step_clock_eq, Std.bind_ok,
+      Std.uncurry_apply_pair, TcpLayerStepClock.stepped_eq]
+    rfl
   let after : TcpSocks :=
     if nextRow.owes then { ts with host := hostAfter, due_at := 0#u64, input := true, touched := true }
     else { ts with host := hostAfter }

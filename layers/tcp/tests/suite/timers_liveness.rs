@@ -791,7 +791,7 @@ fn fin_wait_2_trickling_peer_is_deleted_after_tcp_fin_timeout() {
         assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
         heard = w.a.rows[0].recv_buffer.len;
         assert_eq!(
-            w.a.read_recv_at(0, &mut [0]),
+            w.a.read_recv_at(w.now, 0, &mut [0]),
             Err(fictionet_interface_streams::tcp::TcpError::ConnectionDoesNotExist),
         );
     }

@@ -41,7 +41,8 @@ def sockets.tcp_data.TcpSockets.read_into
   := do
   let (r, t, out1) ←
     fictionet_layer_tcp.stream.Tcp.read_recv_at
-      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host «at» out
+      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host self.now
+      «at» out
   match r with
   | core.result.Result.Ok p =>
     let (count, owes) := p

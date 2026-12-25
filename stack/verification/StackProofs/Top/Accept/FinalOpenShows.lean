@@ -20,9 +20,6 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
-theorem tcp (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    OnClock (tcpRules codeOffsets s) r.tcpLog (recordsSeen seen items).tcpLog (if polls step.call then msOf step.now else g.tcpNow) := sorry
-
 theorem cause (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ len ∈ step.refused, 310 < len →
       g.got.map Prod.snd ++ step.read ≠ [] ∨ g.udpRows ≠ [] ∨ g.leaving ≠ [] ∨ ∃ h, g.gave h ≠ [] := sorry

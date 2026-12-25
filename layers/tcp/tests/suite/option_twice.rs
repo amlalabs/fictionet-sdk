@@ -112,7 +112,7 @@ fn open(how: Open, first: &[u8], second: &[u8]) -> Host {
 /// The largest text and all the text that goes when A has 9,000 octets.
 fn goes(how: Open, first: &[u8], second: &[u8]) -> (usize, usize) {
     let mut a = open(how, first, second);
-    assert_eq!(a.write_send_at(0, &[7; 9000]), Ok(9000));
+    assert_eq!(a.write_send_at(5, 0, &[7; 9000]), Ok(9000));
     let sent: Vec<usize> = drain(&mut a, 5).iter().map(|s| text_len(s)).collect();
     (*sent.iter().max().unwrap(), sent.iter().sum())
 }
