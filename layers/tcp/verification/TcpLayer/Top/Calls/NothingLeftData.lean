@@ -1,8 +1,6 @@
-import RfcFormTcpUniqAnswers
 import TcpLayer.Lemmas.Data.Reclaim.Core.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Late.Clock
-import TcpLayer.Lemmas.Late.Scale
-import TcpLayer.Lemmas.NothingLeft.OpenRow
+import TcpLayer.Lemmas.Late.RowReading
 import TcpLayer.Lemmas.NothingLeft.PutOff
 import TcpLayer.Lemmas.NothingLeft.SameScale
 import TcpLayer.Lemmas.NothingLeft.SameTerms
@@ -86,56 +84,41 @@ theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookie
   obtain ⟨own, reads₀, rows, notBefore, due⟩ := inv'.toRel.witness
   have past : phase inc.agreed inc.proto ≠ .start := by
     rw [phase_synchronized_of_established open_]; exact nofun
-  obtain ⟨i, row, inc₀, active, rfl, four, proto, sends, closes⟩ :=
-    row_of_open inv'.toRel reads₀ rows reads named member live (holds_tcb live (.inl past))
+  obtain ⟨i, row, inc₀, active, rfl, four, -, same, scale, sends, -⟩ :=
+    TcpLayerLate.row_same_events inv'.toRel reads₀ rows reads named member live (holds_tcb live (.inl past)) first
+      fun syn rest is => (took syn rest is).2
+  have state := sndState_same_shift scale
   suffices found : (Tcp.waits_below mem s' = ok true ∧
       CallsEv.deferred (max s.clock.val (callTime now)) (slotRecordId i row) ∈ project (l ++ es)) ∨
       TextLeft s' mem (max s.clock.val (callTime now)) (slotRecordId i row) inc₀ from
     found.imp_right fun why => ⟨own, inc₀, reads₀, active.2.2.1, why⟩
-  have open₀ : established inc₀.agreed inc₀.proto = true := (Uniq.established_eq _ _ proto).trans open_
-  obtain ⟨-, una, nxt, syn⟩ := Uniq.sndState_core_eq inc₀.agreed inc.agreed proto
   have acked : (sndState inc.agreed inc.proto).synAcked = true := ((Bool.and_eq_true _ _).mp open_).2
-  have acked₀ := syn.trans acked
-  have idle₀ := una.trans (idle.trans nxt.symm)
   obtain ⟨net₀, on₀, _, trace₀⟩ := (reads₀.1 _ named).2.2.2.2.2.2.2.2 inc₀ (List.mem_of_getLast? active.2.2.1)
   obtain ⟨net₁, on₁, _, trace⟩ := (reads.1 _ named).2.2.2.2.2.2.2.2 inc member
-  have offset := (Uniq.saysSame_of_protoRel trace₀.valid_trace trace.valid_trace proto
-    (rows.all_syns_ws _ named inc₀ (List.mem_of_getLast? active.2.2.1))).acked
-  have count : queued inc₀.agreed (entries inc₀.log) = queued inc.agreed (entries inc.log) := by
-    have here := all_sent_is_acked trace₀.1 trace₀.events_ok acked₀ idle₀
-    have there := all_sent_is_acked trace.1 trace.events_ok acked idle
-    have fins : ourFinSeq (proj (entries inc₀.log)) = ourFinSeq (proj (entries inc.log)) :=
-      Uniq.ourFinSeq_protoRel proto
-    rw [fins] at here
-    unfold queued written
-    rw [sends]
-    omega
-  -- The host's own reading has the same send MSS and, where scaling is in force, the same shift.
+  have count := queued_same trace₀.1 trace.1 trace₀.events_ok trace.events_ok same scale sends acked idle
+  have open₀ : established inc₀.agreed inc₀.proto = true := by
+    unfold established at open_ ⊢; rwa [state, same]
+  -- The host's own reading has the same ends and the same send MSS.
   obtain rfl : net₀ = net₁ := by
     have pair := same_pair inv'.toRel reads₀ rows reads named active.2.2.1
       (TcpLayerTopTimersFinished.getLast?_of_not_ended (reads.1 _ named).2.1 member live) active.2.2.2.not_ended live
       (by rw [phase_synchronized_of_established open₀]; exact nofun) past
     rw [pair, on₁] at on₀
     exact (Option.some.inj on₀).symm
-  have ok₀ := TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed trace₀.valid_trace
-  have ok := agreedOk_protoRel proto (TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed trace.valid_trace)
   obtain ⟨syn, found⟩ := Option.isSome_iff_exists.mp ((Bool.and_eq_true _ _).mp open₀).1
   obtain ⟨rest, syns⟩ := List.head?_eq_some_iff.mp (TcpLayerPeerFirstSyn.peerSyns_head trace₀.events_ok found)
-  rw [← Uniq.peerSyns_protoRel proto, ← Uniq.ourSyns_protoRel proto] at took
-  have firsts := rows.first_values _ named inc₀ (List.mem_of_getLast? active.2.2.1)
-  have mss := same_sendMss ok₀ ok found (firsts syn found).1 fun m is => by
-    obtain ⟨ms, all⟩ := List.head?_eq_some_iff.mp is
-    rw [← first m ms, ← all]
-    exact (took _ _ syns).1 (by rw [all]; exact List.cons_ne_nil _ _)
-  have scale := TookScale.same trace₀.events_ok active.2.2.2.our_syns_ws ok₀ ok
-    (.of_first trace₀.events_ok firsts first) fun syn rest is => (took syn rest is).2
-  have state : sndState inc₀.agreed inc₀.proto = sndState inc.agreed inc.proto :=
-    sndState_same_scale rfl scale trace₀.events_ok proto acked
-  have seen : peerAckWindow inc₀.agreed inc₀.proto = some (base, window) := by
-    unfold peerAckWindow at offered ⊢
-    rw [state]; exact offered
+  have ok : AgreedOk _ _ inc.proto inc.agreed := TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed trace.valid_trace
+  rw [← same] at ok idle offered took acked
+  have mss := same_sendMss (TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed trace₀.valid_trace) ok found
+    (rows.first_values _ named inc₀ (List.mem_of_getLast? active.2.2.1) syn found).1 fun m is => by
+      obtain ⟨ms, all⟩ := List.head?_eq_some_iff.mp is
+      rw [← first m ms, ← all]
+      exact (took _ _ syns).1 (by rw [all]; exact List.cons_ne_nil _ _)
+  rw [← state] at idle acked
+  unfold peerAckWindow at offered
+  rw [← state] at offered
   unfold RuleLets sendMssNow at rule
-  rw [← state, ← count, ← mss, ← Uniq.peerSyn_isSome_protoRel proto, found, Option.isSome_some, ite_eq_left rfl] at rule
+  rw [← same, ← state, ← count, ← mss, found, Option.isSome_some, ite_eq_left rfl] at rule
   have notSyn : row.state ≠ .SynSent := fun syn => by
     have at_ := active.2.2.2.phase_eq
     rw [phase_synchronized_of_established open₀] at at_
@@ -148,8 +131,8 @@ theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookie
   cases hold : row.ecn.timer_hold with
   | true => exact .inr (.ecnHold i row active.1 rfl hold)
   | false =>
-    obtain ⟨past, all, some_, may, edge⟩ := text_of_log reads₀ rows notBefore active four notSyn acked₀ idle₀ some₀
-      seen opened rule
+    obtain ⟨past, all, some_, may, edge⟩ := text_of_log reads₀ rows notBefore active four notSyn acked idle some₀
+      offered opened rule
     by_cases shut : WindowShut row.send
     · obtain ⟨_, highest, reached⟩ := edge shut
       exact .inr (.olderAck highest reached)

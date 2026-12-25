@@ -1,12 +1,10 @@
-import RfcFormTcpUniqAnswers
-import TcpLayer.Lemmas.Data.Send.SendDataIwKept
 import TcpLayer.Lemmas.NothingLeft.OpenRow
 import TcpLayer.Lemmas.Row.Edge.Inside
 
 /-! # A connection with only its FIN to send
 
-With nothing in flight all it sent is acknowledged, so what is queued is the same in two readings of the
-log, and the row holds a FIN after no text. `DueInv.fin_queued_ready` then has the row owe it. -/
+With nothing in flight, its text gone and CLOSE called, the row holds a FIN after no text.
+`DueInv.fin_queued_ready` then has the row owe it. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -20,26 +18,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {own : Nat → List (Inc Msg)}
 
-/-- With nothing in flight and no FIN sent, all the text sent is acknowledged. -/
-theorem sent_is_acked {net : Network} {cfg : LocalConfig} {a : Agreed} {tr : List (Entry Msg)}
-    (shape : ShapeOk tr) (events : ∀ pe ∈ withPrefix (proj tr), EventOk net cfg a pe)
-    (acked : (sndState a (proj tr)).synAcked = true)
-    (idle : (sndState a (proj tr)).una = (sndState a (proj tr)).nxt) (noFin : ourFinSeq (proj tr) = none) :
-    sentNew a tr = ackedStreamOffset a (proj tr) := by
-  rcases TcpLayerTopDataSend.seqState_ackedStreamOffset tr shape events with
-    ⟨-, -, sent, offset⟩ | ⟨start, last, -, has, is⟩
-  · rw [sent, offset]
-  · have nxt := has.nxt
-    have le := has.uLe
-    have span := has.span
-    rw [noFin] at nxt le
-    simp only [Option.isSome_none, Bool.toNat_false, Nat.add_zero] at nxt le
-    rw [acked, ite_eq_left rfl] at is
-    have gap := TcpProtoSpec.SendStream.sub_pos_le start le (by omega)
-    rw [← nxt, ← has.una, idle, UInt32.sub_self] at gap
-    change 0 = _ at gap
-    omega
-
 /-- The row of a connection with nothing in flight, its text gone and CLOSE called owes the FIN, unless its
 window takes no octet or it is held after an ECN-Echo. -/
 theorem fin_owed (rows : RowsInv mem laws config key cookieKey deviceMtu s own l)
@@ -50,8 +28,9 @@ theorem fin_owed (rows : RowsInv mem laws config key cookieKey deviceMtu s own l
     (noText : queued inc.agreed (entries inc.log) = 0)
     (asked : (entries inc.log).any Entry.closeCall = true) (noFin : ourFinSeq inc.proto = none)
     {base : UInt32} {window : Nat} (seen : peerAckWindow inc.agreed inc.proto = some (base, window))
-    (room : 0 < window) {edge : UInt32} (offered : maxOfferedEdge inc.agreed inc.proto = some edge)
-    (ahead : lt32 (sndState inc.agreed inc.proto).una edge = true) (noHold : row.ecn.timer_hold = false) : RowReadyOrDeferred row := by
+    (room : 0 < window)
+    (ahead : (maxOfferedEdge inc.agreed inc.proto).all (lt32 (sndState inc.agreed inc.proto).una) = true)
+    (noHold : row.ecn.timer_hold = false) : RowReadyOrDeferred row := by
   have same := active.2.2.2
   have wf := (rows.slot_wf i row active.1).connected four
   have := wf.iss_le_una; have := wf.una_le_next; have := wf.next_le_max
@@ -89,8 +68,7 @@ theorem fin_owed (rows : RowsInv mem laws config key cookieKey deviceMtu s own l
   obtain ⟨last, set_, is⟩ := Option.map_eq_some_iff.mp seen
   have wide : last.2.2 = window := congrArg Prod.snd is
   obtain ⟨_, best, behind⟩ := (same.edge_sync four live).edge_of_shut set_ (by rw [wide]; exact room) shut
-  obtain rfl := Option.some.inj (best.symm.trans offered)
-  rw [una] at ahead
+  rw [best, Option.all_some, una] at ahead
   exact absurd (behind.symm.trans ahead) (by decide)
 
 end TcpLayerNothingLeft

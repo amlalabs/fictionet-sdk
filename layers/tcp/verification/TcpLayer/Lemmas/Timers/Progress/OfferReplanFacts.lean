@@ -410,13 +410,15 @@ theorem plan_nothing_not_initial_syn (row : conn.Conn Bf Rn)
       cases ok_inj seg
     | ack past _ _ _ => exact past initial
 
-/-- A pull of a sound row with nothing to plan settles it: the row owes nothing, and only its clock moves. -/
+/-- A pull of a sound row with nothing to plan settles it: the row owes nothing, and only its clock moves,
+not at all when it is at the call's time. -/
 theorem plan_row_nothing_spec {row : conn.Conn Bf Rn} (sound : TcpTop.RowSound row) (owes : row.owes = true)
     (noReset : row.reset = .None) (nothing : planOf mem row = ok .Nothing)
     (key : Std.Array U8 32#usize) (built : output.Built) (now : U64) :
-    ∃ time, plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row key built now = ok (0#u8, { row with owes := false, now := time }, built) := by
+    ∃ time, (row.now = now → time = row.now) ∧
+      plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row key built now = ok (0#u8, { row with owes := false, now := time }, built) := by
   have seated : TcpEffect.synUnsent row = false := by
     classical
     by_contra due
@@ -425,10 +427,9 @@ theorem plan_row_nothing_spec {row : conn.Conn Bf Rn} (sound : TcpTop.RowSound r
     obtain ⟨issNext, nextMax⟩ := sound.order syn
     rw [unsent] at nextMax
     exact plan_nothing_not_initial_syn mem row nothing syn (UScalar.eq_of_val_eq (Nat.le_antisymm nextMax issNext))
-  obtain ⟨time, -, planned⟩ := TcpLayerTopTimersPlan.plan_row_nothing_any_time (key := key) (built := built) now
+  exact TcpLayerTopTimersPlan.plan_row_nothing_any_time (key := key) (built := built) now
     ((TcpEffect.syn_unsent_eq ..).trans (congrArg ok seated))
     (TcpLayerTopTimersOfferRow.resume_wait_of_plan_nothing mem sound owes noReset nothing) nothing
-  exact ⟨time, planned⟩
 
 #print axioms plan_row_nothing_spec
 

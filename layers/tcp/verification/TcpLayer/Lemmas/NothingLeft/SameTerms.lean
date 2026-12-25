@@ -11,22 +11,7 @@ set_option autoImplicit false
 
 namespace TcpLayerNothingLeft
 
-variable {v : IpVersion} {r r₁ r₂ : Nat} {a a₁ a₂ : Agreed} {p p₁ p₂ : List Event}
-
-/-- What a log allows, a log of the same segments allows. -/
-theorem agreedOk_protoRel (rel : Uniq.ProtoRel p₁ p₂) (ok : AgreedOk v r p₂ a) : AgreedOk v r p₁ a := by
-  have settled : crossingOptionsSettled p₁ = crossingOptionsSettled p₂ := by
-    unfold crossingOptionsSettled
-    rw [Uniq.crossingAckSeen_protoRel rel, Uniq.ourSyns_protoRel rel, Uniq.peerSyns_protoRel rel]
-  refine ⟨fun ps found => ?_, ?_⟩
-  · have seg := Uniq.peerSyn_seg_protoRel rel
-    rw [found] at seg
-    obtain ⟨ps₂, found₂, is⟩ := Option.map_eq_some_iff.mp seg.symm
-    have := ok.1 ps₂ found₂
-    rwa [is] at this
-  · rw [Uniq.handshakeSeen_protoRel rel, Uniq.crossingSyns_protoRel rel, Uniq.windowScaleSeen_protoRel rel, settled,
-      Uniq.peerSyns_protoRel rel, Uniq.ourSyns_protoRel rel]
-    exact ok.2
+variable {v : IpVersion} {r r₁ r₂ : Nat} {a a₁ a₂ : Agreed} {p : List Event}
 
 /-- Two agreements with the first MSS of the peer's SYN, where it has one, have the same send MSS. -/
 theorem same_sendMss (ok₁ : AgreedOk v r₁ p a₁) (ok₂ : AgreedOk v r₂ p a₂) {syn : Rx} (first : peerSyn p = some syn)

@@ -7,8 +7,8 @@ import TcpLayer.Lemmas.NothingLeft.OpenRow
 
 /-! # A row's own log and the log of any reading show the sender the same
 
-Of a connection that holds a TCB, under every reading of the log that takes the host's Window Scale
-(`row_log_alike`). -/
+Of a connection that holds a TCB, under every reading of the log that takes the host's Window Scale: the same
+events (`row_same_events`), and the same of what the sender reads (`row_log_alike`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -22,6 +22,44 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {own cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {h : List LayerEv}
+
+/-- The connection has a row. The row's log has the events of `inc`'s, the same text sent and the same CLOSE called, and
+both shift the window alike. -/
+theorem row_same_events (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog l) own (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s own l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
+    (live : ended inc.proto = false) (tcb : Uniq.tcbsOf inc ≠ [])
+    {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
+    (took : TookScale option inc.agreed inc.proto) :
+    ∃ at_ row inc₀, ActiveRowInc deviceMtu mem laws s own l at_ row inc₀ ∧ slotRecordId at_ row = nm ∧
+      HasFourTuple row.state ∧ Uniq.tcbsOf inc₀ ≠ [] ∧ inc₀.proto = inc.proto ∧
+      (windowScaleSeen inc₀.proto = true → inc₀.agreed.sndShift = inc.agreed.sndShift) ∧
+      sendStream (entries inc₀.log) = sendStream (entries inc.log) ∧
+      (entries inc₀.log).any Entry.closeCall = (entries inc.log).any Entry.closeCall := by
+  obtain ⟨at_, row, inc₀, active, rfl, four, -, sends, closes⟩ :=
+    TcpLayerNothingLeft.row_of_open rel reads₀ rows reads named member live tcb
+  have last := TcpLayerTopTimersFinished.getLast?_of_not_ended (reads.1 _ named).2.1 member live
+  have member₀ := List.mem_of_getLast? active.2.2.1
+  have tcb₀ : Uniq.tcbsOf inc₀ ≠ [] := by
+    rwa [← Uniq.recordAt_tcbs (reads₀.1 _ named) active.2.2.1, ← recordAt_same_reading rel reads₀ rows reads named,
+      Uniq.recordAt_tcbs (reads.1 _ named) last]
+  obtain ⟨_, _, _, trace₀⟩ := (reads₀.1 _ named).2.2.2.2.2.2.2.2 inc₀ member₀
+  obtain ⟨_, _, _, trace⟩ := (reads.1 _ named).2.2.2.2.2.2.2.2 inc member
+  have same : inc₀.proto = inc.proto := same_events (reads₀.1 _ named) (reads.1 _ named)
+    (TcpLayerReceiveGives.stays_of_logged reads rel.only_logged _) (rows.reopen_no_syn_data _ named)
+    (rows.listen_start_clean _ named) (Uniq.listenClean_every_reading (reads₀.1 _ named) (reads.1 _ named)
+      (rows.reopen_no_syn_data _ named) (rows.listen_start_clean _ named))
+    (rel.opened.first _) (Uniq.passiveFirst_of_hostRules reads.2 _) active.2.2.1 last (.inl tcb₀) (.inl tcb)
+  have allowed : AgreedOk _ _ inc.proto inc.agreed :=
+    TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed trace.valid_trace
+  rw [← same] at allowed took
+  exact ⟨at_, row, inc₀, active, rfl, four, tcb₀, same, TookScale.same trace₀.events_ok active.2.2.2.our_syns_ws
+    (TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed trace₀.valid_trace) allowed
+    (.of_first trace₀.events_ok (rows.first_values _ named inc₀ member₀) first) took, sends, closes⟩
 
 /-- The connection has a row. The row's log and `inc`'s end with one tail, and both show the sender the same after as
 much of it. -/
@@ -40,33 +78,19 @@ theorem row_log_alike (rel : TcpTopRel mem laws config key cookieKey deviceMtu s
         entries inc.log = front₂ ++ tail ∧ Uniq.Front front₁ ∧
         ∀ n, SameProto inc₀.agreed inc.agreed (proj (front₁ ++ tail.take n)) (proj (front₂ ++ tail.take n)) ∧
           SameView inc₀.agreed inc.agreed (front₁ ++ tail.take n) (front₂ ++ tail.take n) := by
-  obtain ⟨at_, row, inc₀, active, rfl, four, -⟩ :=
-    TcpLayerNothingLeft.row_of_open rel reads₀ rows reads named member live tcb
+  obtain ⟨at_, row, inc₀, active, rfl, four, tcb₀, same, scale, -⟩ :=
+    row_same_events rel reads₀ rows reads named member live tcb first took
   have last := TcpLayerTopTimersFinished.getLast?_of_not_ended (reads.1 _ named).2.1 member live
-  have member₀ := List.mem_of_getLast? active.2.2.1
-  have tcb₀ : Uniq.tcbsOf inc₀ ≠ [] := by
-    rwa [← Uniq.recordAt_tcbs (reads₀.1 _ named) active.2.2.1, ← recordAt_same_reading rel reads₀ rows reads named,
-      Uniq.recordAt_tcbs (reads.1 _ named) last]
-  obtain ⟨_, _, _, trace₀⟩ := (reads₀.1 _ named).2.2.2.2.2.2.2.2 inc₀ member₀
+  obtain ⟨_, _, _, trace₀⟩ := (reads₀.1 _ named).2.2.2.2.2.2.2.2 inc₀ (List.mem_of_getLast? active.2.2.1)
   obtain ⟨_, _, _, trace⟩ := (reads.1 _ named).2.2.2.2.2.2.2.2 inc member
-  have clean := Uniq.listenClean_every_reading (reads₀.1 _ named) (reads.1 _ named)
-    (rows.reopen_no_syn_data _ named) (rows.listen_start_clean _ named)
   -- Both logs end with one tail, after fronts that start no timer.
   obtain ⟨-, front₁, front₂, tail, log₁, log₂, one, two⟩ := Uniq.cut_alike (reads₀.1 _ named) (reads.1 _ named)
     (rows.reopen_no_syn_data _ named) (rows.listen_start_clean _ named)
-    clean (rel.opened.first _) (Uniq.passiveFirst_of_hostRules reads.2 _)
+    (Uniq.listenClean_every_reading (reads₀.1 _ named) (reads.1 _ named)
+      (rows.reopen_no_syn_data _ named) (rows.listen_start_clean _ named))
+    (rel.opened.first _) (Uniq.passiveFirst_of_hostRules reads.2 _)
     (Uniq.activeNoPassiveIcmp_of_hostReads reads named (rel.opened.first _)) (rel.opened.timer _)
     active.2.2.1 last (.inl tcb₀) (.inl tcb)
-  have same : inc₀.proto = inc.proto := same_events (reads₀.1 _ named) (reads.1 _ named)
-    (TcpLayerReceiveGives.stays_of_logged reads rel.only_logged _) (rows.reopen_no_syn_data _ named)
-    (rows.listen_start_clean _ named) clean (rel.opened.first _) (Uniq.passiveFirst_of_hostRules reads.2 _)
-    active.2.2.1 last (.inl tcb₀) (.inl tcb)
-  have allowed : AgreedOk _ _ inc.proto inc.agreed :=
-    TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed trace.valid_trace
-  rw [← same] at allowed took
-  have scale := TookScale.same trace₀.events_ok active.2.2.2.our_syns_ws
-    (TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed trace₀.valid_trace) allowed
-    (.of_first trace₀.events_ok (rows.first_values _ named inc₀ member₀) first) took
   obtain ⟨-, -, -, -, -, -, -, -, samples₀, -⟩ := id trace₀
   obtain ⟨-, -, -, -, -, -, -, -, samples, -⟩ := id trace
   have start : SameView inc₀.agreed inc.agreed front₁ front₂ :=

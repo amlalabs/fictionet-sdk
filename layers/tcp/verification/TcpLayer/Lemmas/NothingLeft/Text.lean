@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Late.SameSegments
+import TcpLayer.Lemmas.NothingLeft.SameScale
 import TcpLayer.Inv.TopInv.RowDefs.TextKept
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Close.Spec.SlotEnds
@@ -37,6 +39,21 @@ theorem all_sent_is_acked {net : Network} {cfg : LocalConfig} {a : Agreed} {tr :
     rw [← nxt, ← has.una, idle, UInt32.sub_self] at gap
     change 0 = _ at gap
     omega
+
+/-- Two readings with the same events, sends and Window Scale have the same text queued, once all sent is acknowledged. -/
+theorem queued_same {net₁ net₂ : Network} {cfg₁ cfg₂ : LocalConfig} {a₁ a₂ : Agreed} {tr₁ tr₂ : List (Entry Msg)}
+    (shape₁ : ShapeOk tr₁) (shape₂ : ShapeOk tr₂) (events₁ : ∀ pe ∈ withPrefix (proj tr₁), EventOk net₁ cfg₁ a₁ pe)
+    (events₂ : ∀ pe ∈ withPrefix (proj tr₂), EventOk net₂ cfg₂ a₂ pe) (same : proj tr₁ = proj tr₂)
+    (scale : windowScaleSeen (proj tr₁) = true → a₁.sndShift = a₂.sndShift) (sends : sendStream tr₁ = sendStream tr₂)
+    (acked : (sndState a₂ (proj tr₂)).synAcked = true)
+    (idle : (sndState a₂ (proj tr₂)).una = (sndState a₂ (proj tr₂)).nxt) : queued a₁ tr₁ = queued a₂ tr₂ := by
+  have there := all_sent_is_acked shape₂ events₂ acked idle
+  rw [← same, ← sndState_same_shift scale] at acked idle
+  have here := all_sent_is_acked shape₁ events₁ acked idle
+  rw [(TcpLayerLate.SameProto.of_scale scale).acked, same] at here
+  unfold queued written
+  rw [sends]
+  omega
 
 /-- The row of a connection with nothing in flight whose queued text one of the rules lets go with SND.WND, in
 the log's own terms: its text may go by the row's own numbers, and its window takes an octet unless the highest
