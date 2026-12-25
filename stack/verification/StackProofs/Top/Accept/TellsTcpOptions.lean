@@ -24,6 +24,7 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g : Program} {r : Records}
 
+open Classical in
 theorem tellsTcp_options_ok (program : ProgramOf o s before g r) {handle : sockets.TcpHandle}
     (minted : handle.tag ≠ 0#u64) {asked : sockets.tcp.TcpOptions} {next : p.TcpTable}
     {calls : List (TcpSettleCall × TcpSettleAnswer)}
@@ -31,7 +32,10 @@ theorem tellsTcp_options_ok (program : ProgramOf o s before g r) {handle : socke
     (named : tcpSetOptionsCalls p.tcp before.sockets.tcp handle asked = ok calls)
     (r' : Records) (hEvents : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls) (step : Step) :
     TellsTcp o s r' step (userCalls (tcpHostEvents calls)) g
-      { g with options := put g.options handle asked, answered := put g.answered handle none }
+      { g with
+        options := put g.options handle asked, answered := put g.answered handle none
+        timeout := put g.timeout handle
+          (if ∃ nm, g.nm handle = some nm ∧ Over o s r' nm then g.timeout handle else asked.timeout) }
       (.tcpOptions handle asked (.Ok ())) := by
   obtain ⟨-, ⟨es, read, -⟩, -⟩ := program.tcpPlaces
   obtain ⟨_, _, _, _, hHop, slot, es', new, hRow, _, _, hAck, hTs, hNag, hHL, hTos, hAlg, hTo, hKa,

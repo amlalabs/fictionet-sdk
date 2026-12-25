@@ -115,7 +115,7 @@ theorem stream_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRes
   have some_ : sendStream (entries c.log) ≠ [] := given ▸ fun none_ => gave (List.map_eq_nil_iff.mp none_)
   by_cases unsent : sentNew c.agreed (entries c.log) = 0
   · obtain ⟨may, noTick, noHold⟩ := may_go reads named member live answers room some_ unsent plain
-    refine .inr (.inr (held_unsent stood rest ends ⟨cs, c, _, named, reads, now, took, rfl⟩ (not_not.mp fun free => ?_)))
+    refine .inr (.inr (.inr (held_unsent stood rest ends ⟨cs, c, _, named, reads, now, took, rfl⟩ (not_not.mp fun free => ?_))))
     exact connections_at_rest stood rest d.nm ⟨cs, c, _, named, reads, now, took, may, noTick, noHold, free⟩
   obtain ⟨tx, sent, seq, -, ack, rst, text, first⟩ := by
     obtain ⟨named, reads, -⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now

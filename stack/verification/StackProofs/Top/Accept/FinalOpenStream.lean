@@ -7,8 +7,7 @@ import StackProofs.Top.Accept.SentInFrame
 NOT PROVED. `stream_at_rest` reads these lemmas; nothing else is in this file.
 
 * `answered_over`: what ends a connection that got the answer to its SYN, and no frame since. Open like `limit_passed`.
-* `lost_text`: false while the text has no arm for a segment that was lost to a next hop that did not answer, like
-  `lost_unsent`. -/
+* `lost_text`: false of the code for a segment that IP refused for want of a route, like `lost_unsent`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -34,6 +33,6 @@ theorem lost_text (stood : Stood codeOffsets s n state m g r) (rest : AtRest sta
     (first : tx.seg.data ≠ [] ∧ tx.seg.data <+: tcpOcts (g.gave d.handle))
     (lost : ∀ data ∈ g.sent.drop d.sent, ¬ CarriesFirst s.medium data.2 d.toFlow tx.seg.header.seq.toNat (g.gave d.handle))
     (withheld : Withheld d.toFlow.pair tx r.tcpEvents r.tcpLog) :
-    Unsent s r g False state.ifaceState.cx.addressing clock d := sorry
+    Stopped codeOffsets s r clock d ∨ Unsent codeOffsets s r g False state.ifaceState.cx.addressing clock d := sorry
 
 end StackAccept.FinalOpen

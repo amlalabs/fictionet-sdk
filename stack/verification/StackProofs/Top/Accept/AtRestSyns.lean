@@ -55,8 +55,8 @@ theorem syn_gone_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtR
     obtain ⟨named', reads', now'⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
     exact .inr (.unsent (put_off_unsent stood rest ends ⟨cs, c, _, named, reads, now, took, rfl⟩
       (TcpTop.nothing_left_syn stood.with_.reached.tcp.1 run later reads' named' now' live begun unsent)))
-  refine or_iff_not_imp_left.mpr fun none_ => .unsent (FinalOpen.lost_unsent stood rest dialled
-    ⟨cs, c, _, named, reads, now, took, live, unsent, fun syn ours => ?_⟩)
+  refine or_iff_not_imp_left.mpr fun none_ => FinalOpen.lost_unsent stood rest dialled
+    ⟨cs, c, _, named, reads, now, took, live, unsent, fun syn ours => ?_⟩
   have none_ (at_ window) (went : SynOf s.medium g d at_ syn.header.seq.toNat window) : False :=
     none_ ⟨at_, _, window, went, cs, c, _, named, reads, now, took, syn, ours, rfl⟩
   obtain ⟨among, isSyn⟩ := List.mem_filter.mp ours
@@ -77,7 +77,7 @@ theorem syn_again_at_rest (stood : Stood codeOffsets s n state m g r) (rest : At
     ∀ d ∈ g.dials, SynAgain codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
   intro d dialled bare quiet last went
   by_cases over : Over codeOffsets s r d.nm
-  · exact .inr (no_syn_of_over stood rest dialled over)
-  · exact (FinalOpen.again_due stood rest dialled bare quiet over went).imp_right .unsent
+  · exact .inr (.inr (no_syn_of_over stood rest dialled over))
+  · exact FinalOpen.again_due stood rest dialled bare quiet over went
 
 end StackAccept

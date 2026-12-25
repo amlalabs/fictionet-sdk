@@ -116,7 +116,7 @@ theorem held_unsent {clock : Int} (stood : Stood codeOffsets s n state m g r) (r
     {c : Inc fictionet_interface_datagrams.IcmpMessage} (ends : c.pair = d.toFlow.pair)
     (current : ConnectionNow codeOffsets s r d.nm fun c' _ => c' = c)
     (held : Held s r False (msOf clock) (connectionPath r d.nm c)) :
-    Unsent s r g False state.ifaceState.cx.addressing clock d := by
+    Unsent codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
   rw [dial_path ends] at held
   cases held with
   | source no => exact (source_unsent stood no).elim .source .tentative
@@ -131,7 +131,7 @@ theorem put_off_unsent {clock : Int} (stood : Stood codeOffsets s n state m g r)
     {c : Inc fictionet_interface_datagrams.IcmpMessage} (ends : c.pair = d.toFlow.pair)
     (current : ConnectionNow codeOffsets s r d.nm fun c' _ => c' = c)
     (put : TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu state.sockets.tcp.host m.base.mtu)
-      (tcpNameId d.nm)) : Unsent s r g False state.ifaceState.cx.addressing clock d :=
+      (tcpNameId d.nm)) : Unsent codeOffsets s r g False state.ifaceState.cx.addressing clock d :=
   held_unsent stood rest ends current (put_off_held stood rest current put)
 
 end StackAccept
