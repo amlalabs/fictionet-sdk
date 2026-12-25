@@ -152,8 +152,7 @@ theorem rowsKept_host_abort (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
     {nm : fictionet_interface_streams.tcp.TcpName}
     {x : fictionet_interface_streams.tcp.TcpHostAnswer}
     (run : Tcp.host_abort mem s now nm = ok (x, s')) : RowsKept mem s s' ∧
-      (x = .Taken → (∃ old, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some old) ∧
-        old.generation = nm.generation) ∧ ∀ row, SlotSome mem s' nm.row row →
+      (x = .Taken → ∀ row, SlotSome mem s' nm.row row →
         row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize) := by
   rw [TcpEffect.Tcp.host_abort_eq] at run
   obtain ⟨⟨o, back⟩, slot, run⟩ := Library.bind_ok_inv run
@@ -163,7 +162,7 @@ theorem rowsKept_host_abort (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact ⟨.of_vacant laws slot rfl, fun taken => by cases taken⟩
   | some row =>
-    obtain ⟨_, named, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     split at run
     · obtain ⟨clock, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -180,12 +179,9 @@ theorem rowsKept_host_abort (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
       cases res with
       | Ok u =>
         obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        refine ⟨.of_write laws slot rfl (.of_waiter kept), fun _ => ⟨?_, fun found there => ?_⟩⟩
-        · obtain ⟨_, _, read, edit⟩ := laws.rows.1 s.rows nm.row
-          obtain rfl := congrArg Prod.fst (Library.ok_inj (edit.symm.trans slot))
-          exact ⟨row, read, by simp_all [conn.Conn.matches_name_eq]⟩
-        · obtain ⟨rfl, -⟩ := (slot_write laws slot rfl).2.1 found there
-          exact TcpEffect.abort_closed aborted
+        refine ⟨.of_write laws slot rfl (.of_waiter kept), fun _ found there => ?_⟩
+        obtain ⟨rfl, -⟩ := (slot_write laws slot rfl).2.1 found there
+        exact TcpEffect.abort_closed aborted
       | Err e =>
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run

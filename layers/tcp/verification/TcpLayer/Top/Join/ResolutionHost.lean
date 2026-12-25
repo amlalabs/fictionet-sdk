@@ -53,8 +53,7 @@ theorem callRows_host_call (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow
   case Release => exact callRows_host_release laws counted' run
   case Abort =>
     obtain ⟨rows, over⟩ := rowsKept_host_abort laws run
-    exact .kept rows (fun opens => by cases opens) fun who same => by cases same; exact fun taken =>
-      ⟨rfl, (over taken).imp_left fun ⟨old, read, named⟩ => ⟨old, slotSome_of_read laws counted' read, named⟩⟩
+    exact .kept rows (fun opens => by cases opens) fun who same => by cases same; exact fun taken => ⟨rfl, over taken⟩
   case Status =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
