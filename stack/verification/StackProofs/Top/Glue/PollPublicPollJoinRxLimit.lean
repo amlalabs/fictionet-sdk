@@ -166,7 +166,7 @@ theorem configured_clock_step {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
     obtain ⟨rel, limit⟩ := rel
     obtain ⟨ticks, timed, next⟩ := rel.tick_to (targetClock := LinkEffect.advancedNow link.now now)
       (by rw [LinkEffect.advancedNow_val]; exact Nat.le_max_right _ _)
-    exact ⟨ticks, time ▸ just.1, next, limit⟩
+    exact ⟨ticks, time ▸ timed.1, next, limit⟩
   · rw [ite_eq_right size]
     obtain ⟨rel, limit⟩ := rel
     have below := rel.now_lt_max
