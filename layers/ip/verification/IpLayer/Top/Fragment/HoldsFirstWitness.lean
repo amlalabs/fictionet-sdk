@@ -3,10 +3,10 @@ import IpLayer.Inv.Reasm
 /-! Two fragments of the same 8 octets with different data: the datagram has the data of the first, and one with
 the data of the second is not it. -/
 
-open FictionetSpec.Ip.Host
+open IpLayerReassemble FictionetSpec.Ip.Host
 set_option autoImplicit false
 
-namespace IpLayerReassemble.HoldsFirstWitness
+namespace IpLayerTop.HoldsFirstWitness
 
 def came (octet : UInt8) : Fragment := { start := 0, bytes := List.replicate 8 octet, more := false, ecn := 0 }
 
@@ -22,4 +22,4 @@ theorem later_not_kept : ¬ ReassemblesFirst [came 1, came 2] 8 (List.replicate 
   cases first
   cases octet
 
-end IpLayerReassemble.HoldsFirstWitness
+end IpLayerTop.HoldsFirstWitness

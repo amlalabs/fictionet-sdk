@@ -1,7 +1,7 @@
 import StackProofs.Acceptance.LinkRules
 import RfcFormIpReading
 
-/-! # No layer tells IP of a dead IPv4 router (#590)
+/-! # No layer tells IP of a dead IPv4 router
 
 `rfc/ip` lets a host leave a router for an alternate one on a failure of the link (`.linkFailure`) and on advice of the
 layer above (`.advice`). Link's rules hand IP no such failure (`link_hands_no_failure`), and no call of the layer above is

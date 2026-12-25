@@ -703,7 +703,9 @@ fn poll_at_names_the_time_a_syn_waiting_for_a_redirects_router_can_go() {
     icmp.extend(&first[14..42]);
     let sum = checksum(&icmp).to_be_bytes();
     icmp[2..4].copy_from_slice(&sum);
-    let mut ip = vec![0x45, 0, 0, 56, 0, 0, 0, 0, 64, 1, 0, 0, 10, 0, 0, 2, 10, 0, 0, 1];
+    let mut ip = vec![
+        0x45, 0, 0, 56, 0, 0, 0, 0, 64, 1, 0, 0, 10, 0, 0, 2, 10, 0, 0, 1,
+    ];
     let sum = checksum(&ip).to_be_bytes();
     ip[10..12].copy_from_slice(&sum);
     let redirect = [&mac[..], &router[..], &[8, 0], &ip[..], &icmp[..]].concat();
