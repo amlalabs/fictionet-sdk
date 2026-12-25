@@ -83,6 +83,10 @@ structure EgressLinkDeviceLaws
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty : Bool) (live : State → List PollLinkEv → Prop) : Prop where
   lower : EgressLowerLinkDeviceStep driver now live
+  /-- The reassemblies past their deadline end when the device refuses a frame of the drain. -/
+  expire : ∀ {start : State} {ip : StackEffect.StackIp R MB} {history : List PollLinkEv},
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) start.ifaceState.stack.ip start.ifaceState.stack.last_now = ok ip →
+    live start history → live (start.withIp ip) history
   round : ∀ idle {start : State} {prior : Bool} {result : EgressAdvance State} {history : List PollLinkEv},
     egressRound isIp udpEmpty idle driver now tcp udp start prior = ok result →
     live start history →
@@ -117,8 +121,9 @@ theorem until_blocked_link_device_reached
     (initial : live start history) :
     EgressLinkDeviceReached driver now live start out history := by
   cases run with
-  | full lower =>
-    exact lowerDrain_link_device_reached laws.lower lower (base := start.ifaceState) initial
+  | full lower ended =>
+    exact (lowerDrain_link_device_reached laws.lower lower (base := start.ifaceState) initial).then fun _ lowerLive =>
+      EgressLinkDeviceReached.withoutFrames rfl (laws.expire ended lowerLive)
   | ready lower turns =>
     have first := lowerDrain_link_device_reached laws.lower lower (base := start.ifaceState) initial
     exact first.then fun _ lowerLive => until_run_link_device_reached laws turns lowerLive

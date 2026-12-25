@@ -1023,7 +1023,8 @@ pub struct Nd<M: Memory> {
     pub router_next: usize,
     /// The Destination Cache.
     pub dests: M::Destinations6,
-    /// Whether the interface was enabled.
+    /// Whether the interface was enabled. A router's always was, so it never
+    /// starts to solicit routers.
     pub enabled: Enabled,
     /// When the interface was enabled (its first address installed).
     pub enabled_at: u64,
@@ -1139,7 +1140,11 @@ impl<M: Memory> Nd<M> {
             cache,
             routers,
             dests,
-            enabled: Enabled::No,
+            enabled: if M::IS_ROUTER {
+                Enabled::Yes
+            } else {
+                Enabled::No
+            },
             enabled_at: 0,
             rs_delay: 0,
             last_rs: When::Never,

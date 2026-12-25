@@ -3323,3 +3323,115 @@ fn sends_to_dead_addresses_do_not_starve_a_moved_neighbour() {
         "a dead address each 500 ms: {beside} sends arrived, {alone} without"
     );
 }
+
+/// The arrays of a host's link, for a router's.
+struct RouterArrays;
+
+impl Memory for RouterArrays {
+    type Addresses = <Arrays as Memory>::Addresses;
+    type Neighbours = <Arrays as Memory>::Neighbours;
+    type Own = <Arrays as Memory>::Own;
+    type Neighbours6 = <Arrays as Memory>::Neighbours6;
+    type Routers6 = <Arrays as Memory>::Routers6;
+    type Destinations6 = <Arrays as Memory>::Destinations6;
+    type Owed = <Arrays as Memory>::Owed;
+    type OwedUp = <Arrays as Memory>::OwedUp;
+    const IS_ROUTER: bool = true;
+}
+
+fn made_router() -> Link<RouterArrays> {
+    let host = Arenas::arrays();
+    Link::new(
+        &Config::DEFAULT,
+        Arenas {
+            addresses: host.addresses,
+            broadcasts: host.broadcasts,
+            neighbours: host.neighbours,
+            own: host.own,
+            neighbours6: host.neighbours6,
+            routers6: host.routers6,
+            destinations6: host.destinations6,
+            owed: host.owed,
+            owed_up: host.owed_up,
+        },
+        Medium::Ethernet,
+        OURS,
+        super::link_sources(7),
+        fictionet_layer_link::MTU,
+    )
+    .expect("the default layout")
+}
+
+/// A router's link with `ME` on it, its test over.
+fn assigned_router() -> Link<RouterArrays> {
+    let mut l = made_router();
+    install(&mut l, ME);
+    drain(&mut l, 0);
+    drain(&mut l, 1000);
+    drain(&mut l, 2000);
+    assert!(l.nd.own_in(ME, OwnState::Assigned));
+    l
+}
+
+#[test]
+fn a_router_solicits_no_routers() {
+    let mut l = made_router();
+    install(&mut l, ME);
+    for now in (0..60_000).step_by(100) {
+        for f in drain(&mut l, now) {
+            assert_ne!(read(&f).kind, 133, "RFC 4861 6.3.7: a host does");
+        }
+    }
+}
+
+#[test]
+fn a_router_says_so_when_it_answers_a_solicitation() {
+    let mut l = assigned_router();
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
+    l.arrive(3000, Wire { bytes: &f });
+    let sent = not_rs(drain(&mut l, 3000));
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        (sent[0].kind, sent[0].flags),
+        (136, 0xe0),
+        "RFC 4861 4.4: router, solicited, override"
+    );
+}
+
+#[test]
+fn a_router_does_not_learn_from_an_advertisement_or_a_redirect() {
+    let mut l = assigned_router();
+    let f = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, Some(PEER), Some(1400)),
+    );
+    l.arrive(3000, Wire { bytes: &f });
+    assert_eq!((l.nd.default_router(), l.nd.entry(ROUTER)), (0, None));
+    assert_ne!(l.nd.link_mtu, 1400);
+
+    // The neighbour `ROUTER` is the first hop of a packet it passes on.
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, ROUTER, g, 255, &ns(ME, Some(PEER)));
+    l.arrive(3000, Wire { bytes: &f });
+    drain(&mut l, 3000);
+    let far: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0009;
+    let mut out = vec![0u8; HEADER + 40];
+    out[HEADER + 24..].copy_from_slice(&far.to_be_bytes());
+    assert!(matches!(l.header(&hop(ROUTER)), Sending::Now(_)));
+    l.wrap(3000, &hop(ROUTER), &mut out);
+    assert_eq!(l.nd.first_hop(far), Some(ROUTER));
+    let m = redirect(YOU, far, Some(OTHER));
+    let f = icmp6(OURS, PEER, ROUTER, ME, 255, &m);
+    l.arrive(3000, Wire { bytes: &f });
+    assert_eq!(
+        l.nd.first_hop(far),
+        Some(ROUTER),
+        "RFC 4861 8.2: a router must not update its tables for a Redirect"
+    );
+    assert_eq!(l.nd.entry(YOU), None);
+}

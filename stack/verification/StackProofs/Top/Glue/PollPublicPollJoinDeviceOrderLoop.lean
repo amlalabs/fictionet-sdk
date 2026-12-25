@@ -118,7 +118,7 @@ theorem until_blocked_recorded {start out : State} {before changed resume : Bool
       UntilBlockedRun (recordingDevice driver) now tcp udp isIp udpEmpty tcpIdle (start.recorded a) before
         (out.recorded b) changed resume := by
   cases run with
-  | full lower => exact (lower_drain_recorded lower).imp fun a _ again => .full (start := start.recorded a) again
+  | full lower ended => exact (lower_drain_recorded lower).imp fun a _ again => .full (start := start.recorded a) again ended
   | ready lower turns =>
     exact (lower_drain_recorded lower).then (egress_rounds_recorded turns) fun a _ _ again rest =>
       .ready (start := start.recorded a) again rest

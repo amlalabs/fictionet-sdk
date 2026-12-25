@@ -287,6 +287,8 @@ settlement and reuse traces.
   return, including errors and refusals.
 - That the joined theorems are not empty. No acceptance file applies
   them yet.
+- The router (`fictionet-router`). It is tested beside Linux, but not
+  translated, and no theorem covers it.
 - DHCP and DNS. Their engine crates are translated and have proofs of
   their own, outside the stack theorems.
 - A bound on the work of a whole `poll`. The `*Work` libraries bound the
@@ -314,7 +316,7 @@ These crates have a checked-in Lean translation, in
 - `net/`, except what `left_out` in `tools/xtask/src/main.rs` lists.
 
 The rest are not translated. Among them are the other engines,
-`base/crypto` and `tls-rustls/`. A translated crate is not
+`router/`, `base/crypto` and `tls-rustls/`. A translated crate is not
 necessarily proved: the release theorems are what is proved.
 
 ### Checking it yourself
@@ -401,6 +403,7 @@ unsafe blocks says why it is sound.
 | [`protocols/`](protocols/) | Parsers and encoders for wire formats (DNS, DHCP, HTTP/1 to HTTP/3, QUIC, TLS, SSH, X.509 and others), with no I/O. |
 | [`engines/`](engines/) | Protocol state machines with no I/O: DHCP, DNS, HTTP/1, HTTP/2, HTTP/3, Modbus, MPTCP and SSH. |
 | [`rfc/`](rfc/) | The Lean specifications of the RFCs, and the RFC texts they quote (`rfc/texts/`). |
+| [`router/`](router/) | `fictionet-router`: a router between ports, for IPv4 and IPv6, over Ethernet or bare IP. |
 | [`wire/`](wire/) | A simulated network between hosts, for tests. |
 | [`fictionet/`](fictionet/) | One crate that re-exports the others under one name. |
 | [`tls-rustls/`](tls-rustls/) | A TLS server over a byte stream, using rustls. |

@@ -169,7 +169,7 @@ theorem egress_loop_timed {isIp udpEmpty : Bool}
         out0.ifaceState.cx = s0.ifaceState.cx ∧ out0.ifaceState.changed = s0.ifaceState.changed := by
     intro tcpIdle s0 out0 b0 ch0 res0 hp
     cases hp with
-    | full lower => exact ⟨lower_drain_timed lower, rfl, rfl⟩
+    | full lower ended => exact ⟨(lower_drain_timed lower).trans ⟨rfl, ip_expire_timed ended⟩, rfl, rfl⟩
     | ready lower turns =>
       obtain ⟨hr2, hcx2, hch2⟩ := hUntil turns
       exact ⟨(lower_drain_timed lower).trans hr2, hcx2, hch2⟩

@@ -34,4 +34,6 @@ theorem egress_loop_keeps_ip_property (keep : IpQuietKeeper P) {isIp udpEmpty : 
         ⟨(udp_step_keeps_medium isIp driver tcp udp ran).trans on, kept.trans kept', cx'.trans cx, mark'.trans mark⟩ }
   exact (steps.loop run ⟨rfl, .refl _, rfl, rfl⟩).2
 
+end Loop
+
 end StackGlue.Poll

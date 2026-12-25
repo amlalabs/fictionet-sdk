@@ -87,6 +87,8 @@ fn run(reply: &Reply, verb: &str, kind: &str, options: &Options) {
     match (verb, kind) {
         ("sysctl", _) => reply.send(&boot::sysctl(options)),
         ("mtu", _) => reply.send(&boot::mtu(options)),
+        ("address", _) => reply.send(&boot::address(options)),
+        ("route", _) => reply.send(&boot::route(options)),
         ("frags", _) => reply.send(&boot::frags()),
         ("iface", _) => reply.send(&boot::iface(options)),
         ("ping", _) => reply.send("done pong"),

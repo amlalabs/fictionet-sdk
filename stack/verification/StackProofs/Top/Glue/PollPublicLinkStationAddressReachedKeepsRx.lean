@@ -297,11 +297,14 @@ theorem redirected_station_same {s s' : ArrayLink} {now : U64} {target destinati
     StationSame s s' := by
   unfold discovery.Link.redirected at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  rw [ok.injEq] at h; rw [← h]
-  exact station_eq_of (apply6_station_same hs1)
+  split at h
+  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
+  · obtain ⟨_, -, h⟩ := bind_ok_elim h
+    obtain ⟨_, -, h⟩ := bind_ok_elim h
+    obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
+    obtain ⟨_, -, h⟩ := bind_ok_elim h
+    rw [ok.injEq] at h; rw [← h]
+    exact station_eq_of (apply6_station_same hs1)
 
 theorem admit_solicited_station_same {s s' : ArrayLink} {now : U64} {b : Bool}
     (h : discovery.Link.admit_solicited Mem s now = ok (b, s')) :
@@ -343,6 +346,7 @@ theorem solicited_station_same {s s' : ArrayLink} {now : U64} {env : ndwire.Enve
           obtain ⟨_, -, h⟩ := bind_ok_elim h
           obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
           have h2 := h1.trans (apply6_station_same hs2)
+          obtain ⟨_, -, h⟩ := bind_ok_elim h
           obtain ⟨_, -, h⟩ := bind_ok_elim h
           obtain ⟨o1, -, h⟩ := bind_ok_elim h
           cases o1 with

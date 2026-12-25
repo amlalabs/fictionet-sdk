@@ -109,41 +109,6 @@ theorem ipNativeUnifiedPreparedFrameFits_of_head_check
     exact Nat.le_min.mp (show frame.bytes.length ≤ min (state.q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
       (state.q.paths.sendLimit (state.q.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 frame.bytes)) by omega)
 
-private theorem latest_all_some_routed
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-    (es : List IpNativeRoutedEv) (t : Nat)
-    (hall : ∀ e ∈ es, ipNativeRoutedTime c₀ e = some t) (hne : es ≠ []) :
-    (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest es = t := by
-  induction es with
-  | nil => exact absurd rfl hne
-  | cons e rest ih =>
-    have he : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).time e = some t := hall e List.mem_cons_self
-    cases rest with
-    | nil => simp [Machines.Rfc.latest, he]
-    | cons e2 rest2 =>
-      have hih := ih (fun x hx => hall x (List.mem_cons_of_mem _ hx)) (by simp)
-      change max (((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).time e).getD 0)
-        ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (e2 :: rest2)) = t
-      rw [he, hih]; simp
-
-private theorem kept_append_silent_routed
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-    {l es : List IpNativeRoutedEv} {h : List IpEv} {st' : IpEvolvedState}
-    (hrun : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st')
-    (hkept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
-    (hsil : ∀ e ∈ es, ipNativeRoutedBelow c₀ e = [] ∧ ipNativeRoutedAbove c₀ e = [] ∧
-      ipNativeRoutedUp c₀ e = [] ∧ ipNativeRoutedDown c₀ e = []) :
-    Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) h := by
-  refine ⟨⟨st', hrun⟩, ?_, ?_, ?_, ?_⟩
-  · simpa [ipNativeRoutedRfc, Machines.Rfc.ofSteps, List.flatMap_append,
-      List.flatMap_eq_nil_iff.mpr (fun e he => (hsil e he).1)] using hkept.below
-  · simpa [ipNativeRoutedRfc, Machines.Rfc.ofSteps, List.flatMap_append,
-      List.flatMap_eq_nil_iff.mpr (fun e he => (hsil e he).2.1)] using hkept.above
-  · simpa [Machines.Rfc.madeUp, ipNativeRoutedRfc, Machines.Rfc.ofSteps, List.flatMap_append,
-      List.flatMap_eq_nil_iff.mpr (fun e he => (hsil e he).2.2.1)] using hkept.up
-  · simpa [Machines.Rfc.madeDown, ipNativeRoutedRfc, Machines.Rfc.ofSteps, List.flatMap_append,
-      List.flatMap_eq_nil_iff.mpr (fun e he => (hsil e he).2.2.2)] using hkept.down
-
 private theorem wire_injective_pf : ∀ {a b : List U8}, wire a = wire b → a = b
   | [], [], _ => rfl
   | x :: xs, y :: ys, h => by

@@ -18,7 +18,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use fictionet_difftest_guest::GUEST_MAC;
+use fictionet_difftest_guest::{GUEST_MAC, GUEST_MAC1};
 
 use crate::linux_setup::LinuxSetup;
 
@@ -33,10 +33,21 @@ pub struct VmConfig {
     pub guest: PathBuf,
     /// A folder for the run's sockets, initramfs and console log.
     pub dir: PathBuf,
-    /// Whether to add the user-mode network link.
-    pub user_net: bool,
+    /// The second link, if any.
+    pub second: Second,
     /// How the guest is set up; `None`: as each run's seed draws it.
     pub setup: Option<LinuxSetup>,
+}
+
+/// What a guest's second link is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Second {
+    /// There is none.
+    None,
+    /// QEMU's user-mode network, which the guest has no card on.
+    UserNet,
+    /// The guest's second network card, `eth1`.
+    Card,
 }
 
 /// A running guest.
@@ -45,7 +56,7 @@ pub struct Vm {
     dir: PathBuf,
     frames: UnixDatagram,
     guest_frames: PathBuf,
-    user: Option<(UnixDatagram, PathBuf)>,
+    second: Option<(UnixDatagram, PathBuf)>,
     commands: UnixStream,
     replies: Receiver<String>,
     pending: Vec<String>,
@@ -330,7 +341,7 @@ fn qemu_acceleration() -> (&'static str, &'static str) {
 
 fn qemu_args(config: &VmConfig, image: &Path, dir: &Path) -> Vec<String> {
     let p = |name: &str| dir.join(name).to_string_lossy().into_owned();
-    let mac = GUEST_MAC.map(|b| format!("{b:02x}")).join(":");
+    let text = |mac: [u8; 6]| mac.map(|b| format!("{b:02x}")).join(":");
     let (machine, cpu) = qemu_acceleration();
     let mut args: Vec<String> = [
         "-machine",
@@ -366,7 +377,7 @@ fn qemu_args(config: &VmConfig, image: &Path, dir: &Path) -> Vec<String> {
             p("h0")
         ),
         "-device".into(),
-        format!("virtio-net-pci,netdev=n0,mac={mac},romfile="),
+        format!("virtio-net-pci,netdev=n0,mac={},romfile=", text(GUEST_MAC)),
         "-device".into(),
         "virtio-serial-pci".into(),
         "-chardev".into(),
@@ -374,21 +385,29 @@ fn qemu_args(config: &VmConfig, image: &Path, dir: &Path) -> Vec<String> {
         "-device".into(),
         "virtserialport,chardev=c0,name=ctl".into(),
     ]);
-    if config.user_net {
-        args.extend([
+    let second = format!(
+        "dgram,id=n1,local.type=unix,local.path={},remote.type=unix,remote.path={}",
+        p("g1"),
+        p("h1")
+    );
+    match config.second {
+        Second::None => {}
+        Second::Card => args.extend([
+            "-netdev".into(),
+            second,
+            "-device".into(),
+            format!("virtio-net-pci,netdev=n1,mac={},romfile=", text(GUEST_MAC1)),
+        ]),
+        Second::UserNet => args.extend([
             "-netdev".into(),
             "user,id=u0,net=10.0.2.0/24".into(),
             "-netdev".into(),
-            format!(
-                "dgram,id=n1,local.type=unix,local.path={},remote.type=unix,remote.path={}",
-                p("g1"),
-                p("h1")
-            ),
+            second,
             "-netdev".into(),
             "hubport,id=p0,hubid=1,netdev=u0".into(),
             "-netdev".into(),
             "hubport,id=p1,hubid=1,netdev=n1".into(),
-        ]);
+        ]),
     }
     args
 }
@@ -460,12 +479,12 @@ impl Vm {
         fs::write(dir.join("initramfs"), initramfs(config, &release)?)?;
         let frames = UnixDatagram::bind(dir.join("h0"))?;
         frames.set_nonblocking(true)?;
-        let user = if config.user_net {
+        let second = if config.second == Second::None {
+            None
+        } else {
             let socket = UnixDatagram::bind(dir.join("h1"))?;
             socket.set_nonblocking(true)?;
             Some((socket, dir.join("g1")))
-        } else {
-            None
         };
         let child = Command::new("qemu-system-x86_64")
             .args(qemu_args(config, &image, &dir))
@@ -488,7 +507,7 @@ impl Vm {
             guest_frames: dir.join("g0"),
             dir,
             frames,
-            user,
+            second,
             commands,
             replies,
             pending: Vec::new(),
@@ -606,17 +625,17 @@ impl Vm {
         Some(buffer)
     }
 
-    /// Sends a frame to the user-mode network.
-    pub fn send_user_frame(&self, frame: &[u8]) {
-        if let Some((socket, peer)) = &self.user {
+    /// Sends a frame on the second link.
+    pub fn send_second_frame(&self, frame: &[u8]) {
+        if let Some((socket, peer)) = &self.second {
             let _ = send(socket, frame, peer);
         }
     }
 
-    /// A frame from the user-mode network, if one is waiting.
+    /// A frame from the second link, waiting up to `wait`.
     #[must_use]
-    pub fn recv_user_frame(&self, wait: Duration) -> Option<Vec<u8>> {
-        let (socket, _) = self.user.as_ref()?;
+    pub fn recv_second_frame(&self, wait: Duration) -> Option<Vec<u8>> {
+        let (socket, _) = self.second.as_ref()?;
         receive(socket, wait)
     }
 

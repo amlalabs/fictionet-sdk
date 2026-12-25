@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollIpPrepareIdleSend
 import IpLayer.Top.LaterClock
+import IpLayer.Top.NoneDue
 
 /-! Stage 6 (`Ip.end_slot`, `Ip.expire_loop`, `Ip.expire`) preservation and
 fixed-point leaves for native `Ip.prepare` returning `none`, re-exporting
@@ -387,6 +388,37 @@ theorem reasmSlotsConsistent_of_reasmInv
   rw [hT, ← hF] at hD
   exact hD
 
+/-- `Ip.expire` reads its clock through `call_time`. -/
+theorem ip_expire_callNow (ip : StackIpState R MB) (now : U64) :
+    Ip.expire (ipMem R MB) ip now = Ip.expire (ipMem R MB) ip (Machines.callNow now) := by
+  unfold Ip.expire
+  simp only [Machines.call_time_eq, Machines.callNow_callNow]
+
+/-- The end of the overdue reassemblies leaves the others as they are. -/
+theorem ip_expire_slots {ip next : StackIpState R MB} {now : U64} (slots : ReasmSlotsConsistent ip.reasm)
+    (ran : Ip.expire (ipMem R MB) ip now = ok next) :
+    ReasmSlotsConsistent next.reasm ∧ ∀ tick : U64, tick < ip.reasm.earliest → tick < next.reasm.earliest := by
+  rw [ip_expire_callNow] at ran
+  obtain ⟨_, _, _, _, count, _, kept, first, _⟩ := ip_expire_post (entries := ip.host.pmtu6.to_slice)
+    (by rw [Machines.callNow_val, U64.max_eq]; omega) ran
+  have least : next.reasm.earliest.val = IpLayerReassemble.minWake (next.reasm.slots.val.take next.reasm.count.val) := by
+    rcases first with ⟨same, table⟩ | least
+    · rw [same, table, count]; exact slots.earliestEq
+    · exact least slots.countLe
+  refine ⟨⟨count ▸ slots.countLe, least, fun j here len active => ?_⟩, fun tick before => ?_⟩
+  · have same := kept j len active
+    rw [same] at active ⊢
+    exact slots.slotDeadlines j (count ▸ here) _ active
+  · change tick.val < _
+    change tick.val < _ at before
+    rw [least]
+    refine Nat.lt_of_lt_of_le (slots.earliestEq ▸ before) (IpLayerTop.first_deadline_of_kept fun slot here active => ?_)
+    obtain ⟨j, bound, rfl⟩ := List.getElem_of_mem here
+    rw [List.length_take] at bound
+    rw [List.getElem_take] at active ⊢
+    rw [kept j (by omega) active, ← count]
+    exact List.mem_take_iff_getElem.mpr ⟨j, by simpa using bound, rfl⟩
+
 /-- Under `ReasmSlotsConsistent` and `eff < U64.max - 1`, `Ip.expire` leaves
 `s'.reasm.earliest` strictly above `eff`. -/
 theorem ip_expire_earliest_gt
@@ -479,5 +511,6 @@ end ExpireLeaves
 #print axioms ip_expire_post
 #print axioms reasmSlotsConsistent_of_reasmInv
 #print axioms ip_expire_earliest_gt
+#print axioms ip_expire_slots
 
 end StackGlue.Poll

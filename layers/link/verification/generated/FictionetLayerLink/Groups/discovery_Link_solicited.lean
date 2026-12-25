@@ -96,18 +96,19 @@ def discovery.Link.solicited
           let self2 ←
             discovery.Link.apply6 memoryMemoryInst self1 now envelope.source
               after1 nd.NO_ACTIONS discovery.Confirmed.No
+          let b3 ← memoryMemoryInst.IS_ROUTER
           let reply ←
-            nd.na_reply false self2.address envelope.source
-              envelope.destination target own.anycast false true
+            nd.na_reply b3 self2.address envelope.source envelope.destination
+              target own.anycast false true
           let o1 ←
             discovery.Link.reply_link memoryMemoryInst self2 reply.destination
               read.slla
           match o1 with
           | none => ok self2
           | some «to» =>
-            let b3 := core.option.Option.is_some reply.tlla
+            let b4 := core.option.Option.is_some reply.tlla
             let option ←
-              if b3
+              if b4
               then ok ndwire.LinkOption.Target
               else ok ndwire.LinkOption.Nothing
             if own.anycast

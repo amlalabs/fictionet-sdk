@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.IpWrapReading
+import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollEgressLinkClockLeaves
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Top.Glue.PollEgressFrameSteps
@@ -263,6 +264,12 @@ theorem lower_step_nothing_ready {driver : device.Device D} {now : time.Instant}
     (hr : LowerStackReady s) :
     LowerStackReady next ∧ next.last_now = s.last_now :=
   lower_step_keeps_ready step hr
+
+/-- Ending the reassemblies at the stack's own clock keeps the stack ready. -/
+theorem LowerStackReady.expire {s : Stack R MB} {ip : StackEffect.StackIp R MB} (ready : LowerStackReady s)
+    (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) s.ip s.last_now = ok ip) :
+    LowerStackReady { s with ip } :=
+  { ready with ipClock := ip_expire_clock_le ended ready.ipClock (Nat.min_le_left ..) }
 
 /-- Every returned `LowerDrain` preserves `LowerStackReady` and `last_now`
 unconditionally. -/

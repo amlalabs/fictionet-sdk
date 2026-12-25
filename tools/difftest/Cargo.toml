@@ -62,6 +62,7 @@ fictionet-engine-dns = { path = "../../engines/dns" }
 fictionet-proto-dhcp = { path = "../../protocols/dhcp" }
 fictionet-proto-dns = { path = "../../protocols/dns" }
 fictionet-net = { path = "../../net" }
+fictionet-router = { path = "../../router" }
 fictionet-layer-ip = { path = "../../layers/ip" }
 fictionet-layer-udp = { path = "../../layers/udp" }
 fictionet-stack = { path = "../../stack", default-features = false }
