@@ -82,7 +82,7 @@ theorem callReplays (s : Settings) (n : Nat) :
       { late := FinalOpen.late c tells sending
         left :=
           if took : step.refused = [] then FinalOpen.left c tells sending took else left_of_refused hold took _
-        link := FinalOpen.allDoneLink c tells sending
+        link := c.allDoneLink sending
         ip := c.allDoneIp sending
         tcp := fun took _ => c.allDoneTcp sending took },
     dev, modelBack next, (c.stoodAfter (c.callShows hold) tells placed).back dev⟩

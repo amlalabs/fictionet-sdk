@@ -3,13 +3,15 @@ import StackProofs.Top.Accept.ClockedOfStands
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.PollSettlement
 import StackProofs.Top.Accept.FinalClock
+import StackProofs.Top.Accept.LinkAllDone
 import StackProofs.Top.Accept.WakesForIpDuties
+import StackProofs.Top.Glue.PollEndRestLink
 import StackProofs.Top.Glue.PollEndWakeIp
 import StackProofs.Top.Accept.TcpOnClock
 import StackProofs.Top.Accept.TcpRulesOfCode
 
-/-! TCP and IP have nothing due after a sending poll whose frames the device took. The native poll's
-answered loop and final sweep leave its wake after the poll clock. -/
+/-! Link, IP and TCP have nothing due after a sending poll whose frames the device took. The native poll's
+answered loop and final sweep leave the wakes of IP and TCP after the poll clock, and no timer of Link due at it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
@@ -62,25 +64,21 @@ theorem ipUntil (c : CallRan codeOffsets s n call m next seen entries calls item
   rw [c.ipRules_eq, c.stood.with_.records.ipLog]
   exact ((Nat.le_max_right _ _).trans clock.le).trans c.later
 
-private theorem ip_wake_after_sending_poll
-    (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    (sending : sends step.call = true) (took : step.refused = [])
-    {wake : U64} (read : (StackDriven.Prepare.ipTakes p.R p.MB).LayerInst.wake after.ifaceState.stack.ip = ok wake) :
-    after.ifaceState.stack.last_now.val < wake.val := by
+/-- A poll that sends ends with an egress loop. When the device took every frame, no step of it answered Full. -/
+private theorem sending_loop (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
+    (sending : sends step.call = true) (took : step.refused = []) :
+    ∃ now isIp udpEmpty start out was changed, PublicLoopState p isIp start ∧ out.ifaceState = after.ifaceState ∧
+      EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out was changed true := by
   rw [c.ran.shown.said] at sending
   cases call with
   | poll _ _ _ ran =>
     obtain ⟨_, _, _, _, entry, loop, answered, _, same⟩ := answered_loop_after_poll c.ran took
-    have iface := congrArg (·.ifaceState) same
-    rw [← iface] at read ⊢
-    exact egress_loop_ip_later (public_poll_step_laws p) answered rfl
-      (c.stood.tcpDue.at_loop c.stood.with_.reached c.there ran entry loop same).1 read
+    exact ⟨_, _, _, _, _, _, _, (c.stood.tcpDue.at_loop c.stood.with_.reached c.there ran entry loop same).1,
+      congrArg (·.ifaceState) same, answered⟩
   | pollEgress _ _ _ ran =>
     obtain ⟨_, _, _, _, _, _, _, _, _, egress, answered⟩ := answered_loop_after_poll_egress c.ran took
-    have iface := congrArg (·.ifaceState) egress.final
-    rw [iface] at read ⊢
-    exact egress_loop_ip_later (public_poll_step_laws p) answered rfl
-      (c.stood.tcpDue.at_egress_loop c.stood.with_.reached c.there egress).1 read
+    exact ⟨_, _, _, _, _, _, _, (c.stood.tcpDue.at_egress_loop c.stood.with_.reached c.there egress).1,
+      (congrArg (·.ifaceState) egress.final).symm, answered⟩
   | _ => cases sending
 
 /-- IP has nothing due, for its own rules and for the duties they place on the stack. -/
@@ -93,14 +91,35 @@ theorem allDoneIp (c : CallRan codeOffsets s n call m next seen entries calls it
   obtain rfl := Library.ok_inj (readDuties.symm.trans read)
   obtain ⟨ipClock, dutiesClock⟩ := c.ipOnClock
   rw [← c.records.ipLog, ← c.holds.ip] at wakes wakesDuties
-  have later := c.ip_wake_after_sending_poll sending took read
+  obtain ⟨_, _, _, _, _, _, _, here, same, loop⟩ := c.sending_loop sending took
+  rw [← same] at read
+  have later := egress_loop_ip_later (public_poll_step_laws p) loop rfl here read
+  rw [same] at later
   rw [last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead, ← c.ran.shown.clock_after] at later
   have dutiesUntil : (ipDuties s).latest r.ipLog ≤ msOf step.now :=
     (withAsked_latest (ipRules s) ipAsked r.ipLog).trans_le c.ipUntil
   exact ⟨StackAcceptJoin.allDone_of_wake ipClock wakes (by rwa [Nat.max_eq_left c.ipUntil]),
     StackAcceptJoin.allDone_of_wake dutiesClock wakesDuties (by rwa [Nat.max_eq_left dutiesUntil])⟩
 
+/-- Link has nothing due, for its own rules and for the duties they place on the stack. -/
+theorem allDoneLink (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
+    (sending : sends step.call = true) (took : step.refused = []) :
+    AllDone (linkRules s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) ∧
+      AllDone (linkDuties s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) := by
+  obtain ⟨_, _, _, _, _, _, _, here, same, loop⟩ := c.sending_loop sending took
+  have rests := egress_loop_link_rests (public_poll_step_laws p) loop rfl here
+  rw [same] at rests
+  have none_ := no_anycast_of_reached c.there (c.stood.link.step c.low c.ordered.valid.follows).noAnycast
+  have time := last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead
+  rw [← c.ran.shown.clock_after] at time
+  have deadline := @link_deadline_of_model _ _ _ _ _ c.there c.starts _ c.holds.link _ c.records.linkLog
+  exact ⟨link_allDone linkForm_duties c.there none_ rests c.holds.link c.records.linkLog time c.linkOnClock.1
+      fun _ due => deadline (.inl due),
+    link_allDone (linkDuties_duties s) c.there none_ rests c.holds.link c.records.linkLog time c.linkOnClock.2
+      fun _ due => deadline (.inr due)⟩
+
 #print axioms allDoneTcp
 #print axioms allDoneIp
+#print axioms allDoneLink
 
 end StackAccept.CallRan

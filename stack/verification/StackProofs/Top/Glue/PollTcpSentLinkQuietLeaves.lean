@@ -82,20 +82,19 @@ theorem tcp_step_sent_bareIp_keeps_link_prepare_none (driver : device.Device D)
   obtain ⟨hl, -, -⟩ := tcp_step_sent_bareIp_link_eq driver tcp udp step
   rw [hl]; exact hprep
 
-/-- Unpack an Ethernet TCP `.Sent` step into its Link transition: `send_to`
-(`neighbour_hint` only), followed by either unchanged Link (`.V4` or short-buf
-fallback) or `Link.wrap_resolved` + `Stack.sync_link_due` (`.V6`). -/
-private theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
+/-- Unpack an Ethernet TCP `.Sent` step into its Link transition: `send_to`,
+followed by either unchanged Link (`.V4` or short-buf fallback) or `Link.wrap_resolved` + `Stack.sync_link_due` (`.V6`). -/
+theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.tcp_step false driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
     s'.stack.last_now = s.stack.last_now ∧
-    ∃ l1 : StackDriven.LinkState,
-      l1 = { s.stack.link with neighbour_hint := l1.neighbour_hint } ∧
+    ∃ (plan : tx.EthPlan) (l1 : StackDriven.LinkState),
+      Link.send_to linkMem s.stack.link plan.link_request = ok (.Now plan.mac, l1) ∧
       ((s'.stack.link = l1 ∧ s'.stack.link_due = s.stack.link_due) ∨
-        ∃ (plan : tx.EthPlan) (a : Std.Array U8 16#usize) (buf out' : Slice U8),
+        ∃ (a : Std.Array U8 16#usize) (buf out' : Slice U8),
           plan.link_request.next_hop = .V6 a ∧
           Link.wrap_resolved linkMem l1 s.stack.last_now plan.link_request plan.mac buf =
             ok (s'.stack.link, out') ∧
@@ -108,9 +107,9 @@ private theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
   | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; cases step.1
   | Emit plan =>
     have hst1 : st1.last_now = s.stack.last_now ∧ st1.link_due = s.stack.link_due ∧
-        st1.link = { s.stack.link with neighbour_hint := st1.link.neighbour_hint } := by
+        Link.send_to linkMem s.stack.link plan.link_request = ok (.Now plan.mac, st1.link) := by
       cases StackEffect.Tx.PrepareTcpEth.of_run hprep with
-      | emit _ _ hto _ _ => exact ⟨rfl, rfl, link_send_to_only_neighbour_hint hto⟩
+      | emit _ _ hto _ _ => exact ⟨rfl, rfl, hto⟩
     obtain ⟨⟨sent, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step
     simp only [Std.uncurry_apply_pair] at step
     have hsent : sent = true ∧ s'.stack = st2 := by
@@ -135,7 +134,7 @@ private theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
           rw [hnh] at haddr; pop2 haddr; pop haddr; pop haddr; pop2 haddr; pop haddr; pop haddr
           pop2 haddr; pop haddr; pop haddr
           cases (Library.ok_pair_inj haddr).1
-          exact ⟨hend.2.2.trans hst1.1, st1.link, hst1.2.2, Or.inl ⟨hend.1, hend.2.1.trans hst1.2.1⟩⟩
+          exact ⟨hend.2.2.trans hst1.1, plan, st1.link, hst1.2.2, Or.inl ⟨hend.1, hend.2.1.trans hst1.2.1⟩⟩
         | V6 a =>
           rw [hnh] at haddr
           obtain ⟨⟨s4, _⟩, _, haddr⟩ := Library.bind_ok_inv haddr
@@ -148,12 +147,12 @@ private theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
             rw [StackEffect.sync_link_due_eq] at hsync
             split at hsync <;> (cases Library.ok_inj hsync; exact ⟨rfl, rfl⟩)
           cases (Library.ok_pair_inj haddr).1
-          refine ⟨hend.2.2.trans (hs2Fields.2.trans hst1.1), st1.link, hst1.2.2, Or.inr ?_⟩
+          refine ⟨hend.2.2.trans (hs2Fields.2.trans hst1.1), plan, st1.link, hst1.2.2, Or.inr ?_⟩
           have hwrap' : Link.wrap_resolved linkMem st1.link s.stack.last_now plan.link_request plan.mac s4 = ok (st2.link, out2) := by
             rw [hend.1, hs2Fields.1, ← hst1.1]; exact hwrap
-          exact ⟨plan, a, s4, out2, hnh, hwrap', by rw [hend.2.1, hend.1]; exact hdue⟩
+          exact ⟨a, s4, out2, hnh, hwrap', by rw [hend.2.1, hend.1]; exact hdue⟩
       · cases (Library.ok_pair_inj hemit).1
-        exact ⟨hst1.1, st1.link, hst1.2.2, Or.inl ⟨rfl, hst1.2.1⟩⟩
+        exact ⟨hst1.1, plan, st1.link, hst1.2.2, Or.inl ⟨rfl, hst1.2.1⟩⟩
 
 /-- Both BareIp and Ethernet native TCP `.Sent` steps preserve
 `LinkSettledQuietAt`, `last_now`, and `link_due = min link.due link.arp_due`
@@ -175,14 +174,15 @@ theorem tcp_step_sent_keeps_linkSettledQuietAt (isIp : Bool) (driver : device.De
     obtain ⟨hl, hd, hn⟩ := tcp_step_sent_bareIp_link_eq driver tcp udp step
     rw [hl, hd, hn]; exact ⟨hq, rfl, hdue⟩
   | false =>
-    obtain ⟨hn, l1, hl1, hcase⟩ := tcp_step_sent_eth_link_decomp driver tcp udp step
+    obtain ⟨hn, _, l1, hto, hcase⟩ := tcp_step_sent_eth_link_decomp driver tcp udp step
+    have hl1 := link_send_to_only_neighbour_hint hto
     have hq1 : LinkSettledQuietAt l1 s.stack.last_now := by
       have hde : Link.deferred_now linkMem l1 = Link.deferred_now linkMem s.stack.link := by
         unfold Link.deferred_now; rw [hl1]
       exact ⟨by rw [hl1]; exact hq.clock, by rw [hl1]; exact hq.ndFuture,
         by rw [hl1]; exact hq.empty,
         hq.arpQuiet.imp (by rw [hl1]; exact id) (by rw [hde]; exact id)⟩
-    rcases hcase with ⟨hlEq, hdEq⟩ | ⟨plan, a, buf, out', _, hwrap, hdue'⟩
+    rcases hcase with ⟨hlEq, hdEq⟩ | ⟨a, buf, out', _, hwrap, hdue'⟩
     · refine ⟨by rw [hlEq, hn]; exact hq1, hn, ?_⟩
       rw [hlEq, hdEq, hl1]; exact hdue
     · have hcallLt : (Machines.callNow s.stack.last_now).val < U64.max - 1 := by
@@ -210,12 +210,13 @@ theorem tcp_step_sent_keeps_link_prepare_none (isIp : Bool) (driver : device.Dev
     obtain ⟨hl, -, hn⟩ := tcp_step_sent_bareIp_link_eq driver tcp udp step
     rw [hl, hn]; exact ⟨hprep, rfl⟩
   | false =>
-    obtain ⟨hn, l1, hl1, hcase⟩ := tcp_step_sent_eth_link_decomp driver tcp udp step
+    obtain ⟨hn, _, l1, hto, hcase⟩ := tcp_step_sent_eth_link_decomp driver tcp udp step
+    have hl1 := link_send_to_only_neighbour_hint hto
     have hq1 : LinkQuietFields s.stack.link l1 := by
       rw [hl1]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have hnd1 : l1.now < l1.due := by rw [hl1]; exact hnd
     have hprep1 := link_prepare_none_of_quiet_fields hq1 hnd hnd1 hempty hprep
-    rcases hcase with ⟨hlEq, _⟩ | ⟨plan, a, buf, out', _, hwrap, _⟩
+    rcases hcase with ⟨hlEq, _⟩ | ⟨a, buf, out', _, hwrap, _⟩
     · rw [hlEq, hn]; exact ⟨hprep1, rfl⟩
     · have hprep2 := link_wrap_resolved_keeps_prepare_none_of_ndFuture_empty hwrap hnd1
         (by rw [hl1]; exact hempty) (by rw [hl1]; exact hclk) hlt hprep1
@@ -245,8 +246,9 @@ theorem tcp_step_sent_keeps_needs_link_drain_false (isIp : Bool) (driver : devic
       obtain ⟨hl, -, -⟩ := tcp_step_sent_bareIp_link_eq driver tcp udp step
       rw [hl]; exact harp0
     | false =>
-      obtain ⟨_, l1, hl1, hcase⟩ := tcp_step_sent_eth_link_decomp driver tcp udp step
-      rcases hcase with ⟨hlEq, _⟩ | ⟨_, _, _, _, _, hwrap, _⟩
+      obtain ⟨_, _, l1, hto, hcase⟩ := tcp_step_sent_eth_link_decomp driver tcp udp step
+      have hl1 := link_send_to_only_neighbour_hint hto
+      rcases hcase with ⟨hlEq, _⟩ | ⟨_, _, _, _, hwrap, _⟩
       · rw [hlEq, hl1]; exact harp0
       · cases LinkEffect.wrap_resolved_to_run linkMem hwrap with
         | bare _ | v4 _ _ _ _ => rw [hl1]; exact harp0
