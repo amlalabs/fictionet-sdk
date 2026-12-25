@@ -113,7 +113,7 @@ theorem PublicCall.Saw.of_setting (several : call.oneSetting = false) (saw : cal
   | udp _ _ _ named => cases call <;> cases several <;> exact (named : False).elim
   | made _ _ _ _ named => cases call <;> cases several <;> exact (named : False).elim
 
-/-- The step of a poll is quiet for Link and IP, and on the clock the stack has after it. -/
+/-- The step of a poll is quiet for Link and IP, told by its answer, and on the clock the stack has after it. -/
 theorem PublicCall.Saw.of_poll (polls : call.isPoll = true) (saw : call.Saw m a seen) :
     PublicPollQuiet before after seen m.udp.log.sends call.Tells ∧
       PublicOnClock after.ifaceState.stack m a after.ifaceState.stack.last_now := by
@@ -125,6 +125,11 @@ theorem PublicCall.Saw.of_poll (polls : call.isPoll = true) (saw : call.Saw m a 
   | udp _ _ _ named => rw [named.no_poll] at polls; cases polls
   | made _ _ _ _ named => rw [named.no_poll] at polls; cases polls
   | setting _ _ _ _ named => rw [named.no_poll] at polls; cases polls
+
+/-- A poll whose answer tells nothing took no record for TCP, and no transport handed anything up in it. -/
+theorem PublicCall.Saw.unheard (polls : call.isPoll = true) (saw : call.Saw m a seen) (untold : ¬ call.Tells) :
+    PublicUnheard seen :=
+  by_contra fun loud => untold ((saw.of_poll polls).1.heard (.inr loud))
 
 /-- A call that calls no layer saw nothing and left the model. -/
 theorem PublicCall.Saw.of_free (free : call.layerFree = true) (saw : call.Saw m a seen) : seen = [] ∧ a = m := by

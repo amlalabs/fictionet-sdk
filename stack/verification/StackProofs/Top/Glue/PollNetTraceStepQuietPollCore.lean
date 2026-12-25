@@ -12,7 +12,8 @@ Every step inside a poll (`poll`, `pollEgress`, `pollIngressSingle`,
 station or neighbour event, emits only quiet IP and normal Link events when no
 deferred configuration was pending (`before.ifaceState.changed = false`), and
 attributes every IP configuration commit to a deferred `routes_due` call.
-What UDP logged in the step reads as what crossed its sides in the step (`PublicUdpCrossing`). -/
+What UDP logged in the step reads as what crossed its sides in the step (`PublicUdpCrossing`).
+What the transports heard in it is told: by the marks of the sockets, or where they are read, by that answer. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop LinkLayerForm UdpLayerTop Machines.Calls
@@ -197,7 +198,6 @@ theorem PublicPollQuiet.trans {p : PublicProfile} {a b c : p.State}
     obtain ⟨_, next⟩ := h₂.udpCrossed
     rw [PublicObservation.udps, List.filterMap_append]
     exact ⟨_, first.append next⟩
-
   heard before := by
     have second (one : told₁) := (carry one).elim (h₂.heard ∘ .inl) id
     rcases before with marked | loud
