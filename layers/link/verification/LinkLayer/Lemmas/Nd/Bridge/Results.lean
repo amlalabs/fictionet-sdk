@@ -71,6 +71,27 @@ structure Resolve6TopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
       ∀ s'', linkLayer.prepare s' s'.now = ok (none, s'') →
         ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max
 
+/-- The ARP record on the very state and log chosen by a receive. The table is read
+after expiry removes entries that are no longer fresh at the new clock. -/
+structure ArriveArpRecord (c : _root_.Link.Calls.Config)
+    (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (q' : _root_.Link.Calls.State) : Prop where
+  table : (∀ entry ∈ q.arp.table, ArpEntryHasRow s entry) → s'.now.val < U64.max →
+    ∀ entry ∈ q'.arp.table, q'.arp.clock < entry.2 + c.station.timeout → ArpEntryHasRow s' entry
+  requests : ArpRequestsRecorded s q → ArpRequestsRecorded s' q'
+
+theorem ArriveArpRecord.of_rows {c : _root_.Link.Calls.Config}
+    {s s' : ArrayLink} {q q' : _root_.Link.Calls.State}
+    (prior : StateInv c s q) (returned : StateInv c s' q')
+    (rows : s'.neighbours = s.neighbours) (table : q'.arp.table.Sublist q.arp.table)
+    (asked : q.arp.asked ⊆ q'.arp.asked) : ArriveArpRecord c s q s' q' := by
+  constructor
+  · intro held within entry member fresh
+    have someRow := prior.arp_entry_held_at (table.subset member) (held entry (table.subset member))
+      (now := s'.now) (by rwa [← prior.station_timeout, ← returned.clock_eq]) within
+    simpa only [ArpEntryHasRow, rows] using someRow
+  · intro requests row member at_ stamp
+    exact asked (requests.same (congrArg (·.val) rows) row member at_ stamp)
+
 /-- What `arrive_dispatch_top_spec` gives about `a`, `s'`, `es`, `q'`. -/
 structure ArriveDispatchTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (now : U64) (below : fictionet_interface_frames.Wire (Slice U8)) (a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Aeneas.Std.Slice Aeneas.Std.U8)) fictionet_interface_frames.Device) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : linkTakes.arrive s now below = ok (a, s')
@@ -81,6 +102,7 @@ structure ArriveDispatchTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLin
   time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
       (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1))))
   inv : StateInv c s' q'
+  arp_record : ArriveArpRecord c s q s' q'
   now_eq : s'.now.val = max s.now.val (min now.val (U64.max - 1))
   clean : (CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1))))
   below_eq : ((es.flatMap (_root_.Link.Calls.rfc c).below = [.frame (below.bytes.val.map _root_.Link.ofWire)] ∧

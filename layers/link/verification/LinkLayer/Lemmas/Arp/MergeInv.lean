@@ -182,6 +182,9 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
                 obtain ⟨m2', hm2', hk2, ha2⟩ := hg j hj m2 hm2
                 rw [ha1, ha2]
                 exact inv1.nb_nodup i j hi hj hij m1' m2' hm1' hm2' (hk1 ▸ hne1) (hk2 ▸ hne2)
+          case nbClaimsDistinct =>
+            rw [hs2_nb_val, hs2_now]
+            exact inv1.nb_claims_distinct.replace hn_get rfl (fun _ => .inl (by rw [hnr]; decide))
           case nbResolvedInTable =>
             rw [hs2_now, hs2_keep]; exact hnb_in_tbl
           case tablePro =>
@@ -369,5 +372,69 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
                 refine ⟨fun expiry prior => by rw [hs2_now]; exact expired expiry prior, ?_⟩
                 intro counted entry found same
                 exact False.elim (noPendingTable1 row member unresolved counted entry found same)))
+
+theorem pending_address_ne_of_learned {c : _root_.Link.Calls.Config}
+    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {previous : _root_.Link.Station.State} {sender : U32}
+    (learns : previous.learns (bytes4 sender) s.now.val q.arp.table = true)
+    (row : Neighbour) (member : row ∈ s.neighbours.val) (pending : isPending row.kept)
+    (positive : 0 < row.sent.val) : row.address ≠ sender := by
+  unfold _root_.Link.Station.State.learns at learns
+  obtain ⟨entry, found, properties⟩ := List.any_eq_true.mp learns
+  simp only [Bool.and_eq_true, beq_iff_eq, and_assoc] at properties
+  intro same
+  have expired := (inv.nb_arp_waiting row member pending).2 positive entry found
+    (by rw [same]; exact properties.2.1)
+  have keep : 0 < s.keep_ms.val := by rw [inv.keep_ms_eq, LinkEffect.keep_ms_eq]; decide
+  have date := properties.2.2.1
+  omega
+
+/-- A pair entered now ends the count of the requests for its address: no row is an open lookup of an address that has a pair
+in date. -/
+theorem record_arp_learning {c : _root_.Link.Calls.Config}
+    {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (previous : _root_.Link.Station.State)
+    (sender : _root_.Link.Bytes) (t : Nat) (atNow : t = s.now.val)
+    (same : previous.unanswered = q.arp.unanswered) :
+    StateInv c s { q with arp := { q.arp with
+      unanswered := previous.unansweredAfter sender t q.arp.table } } := by
+  refine LinkStateFrame.inv_frame inv [] [.arpUnanswered]
+    (by frame_same) (by frame_same) ?_
+  state_frame_rest
+  case nbArpAttempts =>
+    intro row member unresolved
+    have prior := inv.nb_arp_attempts row member unresolved
+    refine ⟨prior.1, fun counted => ?_⟩
+    obtain ⟨wanted, last, asked, latest, enough, expiry⟩ := prior.2 counted
+    have retained : ∀ (p : Nat → Prop) [DecidablePred p],
+        ((previous.unansweredAfter sender t q.arp.table).filter
+          (fun e => decide (e.1 = bytes4 row.address ∧ p e.2))) =
+          q.arp.unanswered.filter (fun e => decide (e.1 = bytes4 row.address ∧ p e.2)) := by
+      intro p _
+      unfold _root_.Link.Station.State.unansweredAfter
+      split
+      · rename_i learned
+        unfold _root_.Link.Station.State.learns at learned
+        obtain ⟨entry, found, read⟩ := List.any_eq_true.mp learned
+        simp only [Bool.and_eq_true, beq_iff_eq, and_assoc] at read
+        obtain ⟨_, address, time, _⟩ := read
+        have different : bytes4 row.address ≠ sender := by
+          intro equal
+          have expired := (inv.nb_arp_waiting row member unresolved).2 counted entry found
+            (address.trans equal.symm)
+          have keep : 0 < s.keep_ms.val := by rw [inv.keep_ms_eq, LinkEffect.keep_ms_eq]; decide
+          omega
+        rw [same, List.filter_filter]
+        apply List.filter_congr
+        intro e _
+        by_cases target : e.1 = bytes4 row.address
+        · simp [target, different]
+        · simp [target]
+      · rw [same]
+    refine ⟨wanted, last, asked, ?_, ?_, expiry⟩
+    · rw [retained]
+      exact latest
+    · rw [retained]
+      exact enough
 
 end LinkLayerArp

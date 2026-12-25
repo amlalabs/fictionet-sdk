@@ -1199,6 +1199,9 @@ impl<M: Memory> Link<M> {
         if matches!(insert, Insert::No) {
             return false;
         }
+        if at == count {
+            at = self.failed4_place(now, address);
+        }
         let (asked, origin) = if at < count {
             let before = self.neighbours.as_ref()[at];
             (before.asked, before.origin)
@@ -1501,16 +1504,20 @@ impl<M: Memory> Link<M> {
     }
 
     fn failed4(&self, now: u64, address: u32) -> bool {
+        self.failed4_place(now, address) < self.neighbours_len()
+    }
+
+    fn failed4_place(&self, now: u64, address: u32) -> usize {
         let neighbours = self.neighbours.as_ref();
         let mut at = 0;
         while at < neighbours.len() {
             let n = &neighbours[at];
             if matches!(n.kept, Kept::Empty) && n.address == address && now < n.until {
-                return true;
+                return at;
             }
             at += 1;
         }
-        false
+        neighbours.len()
     }
 
     /// The link address an Ethernet frame to the next hop `hop` goes to, at

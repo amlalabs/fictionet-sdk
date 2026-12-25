@@ -2,7 +2,6 @@
 module
 public import FictionetLayerLinkCounted.HEADER
 public import FictionetLayerLinkCounted.IPV6
-public import FictionetLayerLinkCounted.Insert
 public import FictionetLayerLinkCounted.Kept
 public import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerHoldsTuple_release
 public import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_deferred
@@ -40,7 +39,8 @@ public import FictionetLayerLinkCounted.Link_destination_slot
 public import FictionetLayerLinkCounted.Link_drop_owed_arp_loop
 public import FictionetLayerLinkCounted.Link_drop_unsent
 public import FictionetLayerLinkCounted.Link_fail_due_arp_loop
-public import FictionetLayerLinkCounted.Link_failed4_loop
+public import FictionetLayerLinkCounted.Link_failed4
+public import FictionetLayerLinkCounted.Link_failed4_place_loop
 public import FictionetLayerLinkCounted.Link_first_empty_loop
 public import FictionetLayerLinkCounted.Link_first_free_loop
 public import FictionetLayerLinkCounted.Link_first_wanted_loop
@@ -52,6 +52,7 @@ public import FictionetLayerLinkCounted.Link_freed_at_loop
 public import FictionetLayerLinkCounted.Link_has_ipv4_broadcasts_loop
 public import FictionetLayerLinkCounted.Link_has_resolution_credit_loop0
 public import FictionetLayerLinkCounted.Link_held
+public import FictionetLayerLinkCounted.Link_learn
 public import FictionetLayerLinkCounted.Link_longest_frame
 public import FictionetLayerLinkCounted.Link_lookup_slot
 public import FictionetLayerLinkCounted.Link_mtu_for

@@ -311,8 +311,10 @@ public import FictionetLayerLink.Groups.Link_cached_link
 public import FictionetLayerLink.Groups.Link_lookup
 public import FictionetLayerLink.Groups.Announced
 public import FictionetLayerLink.Groups.Insert
+public import FictionetLayerLink.Groups.Link_failed4_place_loop
+public import FictionetLayerLink.Groups.Link_learn
 public import FictionetLayerLink.Groups.Link_arp
-public import FictionetLayerLink.Groups.Link_failed4_loop
+public import FictionetLayerLink.Groups.Link_failed4
 public import FictionetLayerLink.Groups.Link_ask_at
 public import FictionetLayerLink.Groups.Link_resolve4
 public import FictionetLayerLink.Groups.Link_wanted_loop

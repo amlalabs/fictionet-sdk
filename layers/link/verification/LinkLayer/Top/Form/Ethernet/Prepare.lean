@@ -1,3 +1,5 @@
+import LinkLayer.Top.Deps.Wrap
+import LinkLayer.Top.Form.PacketsUp
 import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Form.Ethernet.Emit
 import LinkLayer.Top.Form.FirstSolicit
@@ -11,6 +13,76 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 set_option autoImplicit false
 
 namespace LinkLayerForm
+
+/-- An ARP request emitted from the actual ready row keeps both parts of the record.
+Refusing the frame uses the same native requester write and the ordered unsent events. -/
+theorem linkConfig_arp_request_emit_unsent {c₀ : _root_.Link.Calls.Config}
+    {emission : ArrayLink} {events l : List LinkConfigEv} {h : LinkCrossed} {now : U64}
+    (rel : LinkConfigRel c₀ emission (l ++ events) h)
+    (heldClock : min now.val (U64.max - 1) ≤ emission.now.val)
+    (ready : emission.owed_len = 0#usize)
+    (noNd : discovery.Link.nd_ready_len Mem emission emission.now = ok 0#usize)
+    (recheck : Link.request_header Mem emission = ok (some ⟨MIN_FRAME, (), 0#usize⟩, emission))
+    (index : Usize) (wanted : Link.wanted Mem emission emission.now = ok index)
+    (within : index.val < 8) :
+    (∀ out : Slice U8, out.length = MIN_FRAME.val →
+      ∃ s'' out' es', linkLayer.emit emission now out = ok (s'', out') ∧ out'.length = MIN_FRAME.val ∧
+        LinkConfigRel c₀ s'' (l ++ events ++ es') (h ++ [Machines.Calls.Ev.down (.unit () out'.val)]) ∧
+        (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ events) now) es' ∧
+        Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ events) es'
+          ((linkConfigRfc c₀).clock (l ++ events) now)
+          ((linkConfigRfc c₀).clock (l ++ events) now) ∧
+        (∀ e ∈ es', ¬ e.IsSetting) ∧
+        ((LinkArpTableHeld c₀ emission (l ++ events) ∧ LinkArpRequestsRecorded c₀ emission (l ++ events)) →
+          LinkArpTableHeld c₀ s'' (l ++ events ++ es') ∧ LinkArpRequestsRecorded c₀ s'' (l ++ events ++ es'))) ∧
+    (∀ f : fictionet_interface_datagrams.SendRefusal,
+      ∃ s'' es', linkLayer.unsent emission now f = ok s'' ∧
+        LinkConfigRel c₀ s'' (l ++ events ++ es')
+          (h ++ [Machines.Calls.Ev.down (.request ()), Machines.Calls.Ev.unsent f]) ∧
+        (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ events) now) es' ∧
+        Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ events) es'
+          ((linkConfigRfc c₀).clock (l ++ events) now)
+          ((linkConfigRfc c₀).clock (l ++ events) now) ∧
+        (∀ e ∈ es', ¬ e.IsSetting) ∧
+        ((LinkArpTableHeld c₀ emission (l ++ events) ∧ LinkArpRequestsRecorded c₀ emission (l ++ events)) →
+          LinkArpTableHeld c₀ s'' (l ++ events ++ es') ∧ LinkArpRequestsRecorded c₀ s'' (l ++ events ++ es'))) := by
+  have frameLength : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
+  have hown : emission.nd.own_len.val ≤ 4 := by obtain ⟨_, b⟩ := rel; exact b.inv.own_len_le
+  have output := arp_output_at hown now heldClock ready noNd recheck
+  refine linkConfig_build_emit_unsent_preserving
+    (Core := fun next q =>
+      (LinkArpTableHeld c₀ emission (l ++ events) ∧ LinkArpRequestsRecorded c₀ emission (l ++ events)) →
+        (∀ entry ∈ q.arp.table, ArpEntryHasRow next entry) ∧ ArpRequestsRecorded next q)
+    (Kept := fun next log =>
+      (LinkArpTableHeld c₀ emission (l ++ events) ∧ LinkArpRequestsRecorded c₀ emission (l ++ events)) →
+        LinkArpTableHeld c₀ next log ∧ LinkArpRequestsRecorded c₀ next log)
+    ?_ ⟨MIN_FRAME, (), 0#usize⟩ rel (by dsimp only; omega)
+    (fun refusal scratch back scratchRead final out emitted => by
+      rw [output.2 refusal scratch back scratchRead, emitted, Std.bind_ok]; rfl)
+    (fun cs_r hrun_r inv_r sol_r _ out length => by
+      obtain ⟨final, data, log, post, p⟩ :=
+        write_request_preserves_nd inv_r index wanted within out (by rwa [← frameLength])
+      have emitted : linkLayer.emit emission now out = ok (final, data) := (output.1 out).trans p.run
+      have atNow : max emission.now.val (min now.val (U64.max - 1)) = emission.now.val := Nat.max_eq_left heldClock
+      have clock' : post.arp.clock = max emission.now.val (min now.val (U64.max - 1)) := by
+        rw [atNow]
+        have endTime : max emission.now.val ((linkConfigRfc c₀).latest (log.map LinkConfigEv.normal)) = post.arp.clock := by
+          have h1 := linkConfigRuns_clock_eq_latest (linkConfigRuns_append_normal hrun_r p.runs)
+          rw [Machines.Calls.latest_append, ← linkConfigRuns_clock_eq_latest hrun_r, inv_r.clock_eq] at h1
+          exact h1.symm
+        have logTime := Machines.Calls.latest_le_of_at (r := linkConfigRfc c₀) (linkConfig_at_of_normal_time_eq p.time_ok)
+        rcases logTime with bounded | hempty
+        · omega
+        · rw [hempty] at endTime; exact endTime.symm.trans (Nat.max_zero _)
+      exact ⟨final, data, log, post, emitted, by change data.val.length = MIN_FRAME.val; rw [frameLength]; exact p.out_len, p.runs,
+        p.below_out, p.above_out, p.up_out, p.down_frame,
+        fun e m => by simpa only [atNow] using p.time_ok e m, p.inv,
+        solicitAtInv_of_rsFields (congrArg rsFields p.nd_eq) sol_r, clock',
+        fun hcl => by rw [atNow] at hcl ⊢; exact p.clean hcl, p.no_dad_frames,
+        fun prior => ⟨p.table_held (prior.1.read hrun_r), p.requests_recorded (prior.2.read hrun_r)⟩⟩)
+  intro next cs crossed mid history after finish kept prior
+  obtain ⟨table, requests⟩ := finish.arp_record (kept prior).1 (kept prior).2
+  exact ⟨table, ⟨_, finish.body.runs, requests⟩⟩
 
 /-- `MeetsRfc.prepare` for `LinkConfigRel c₀`. -/
 theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
@@ -286,32 +358,7 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
       (index : Usize) (wanted : Link.wanted Mem emission emission.now = ok index)
       (within : index.val < 8) := by
     have heldClock : min now.val (U64.max - 1) ≤ emission.now.val := by rw [clock]; exact hnow_le_now1
-    have frameLength : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
-    have hown : emission.nd.own_len.val ≤ 4 := by obtain ⟨_, b⟩ := rel; exact b.inv.own_len_le
-    have output := arp_output_at hown now heldClock ready noNd recheck
-    exact linkConfig_build_emit_unsent ⟨MIN_FRAME, (), 0#usize⟩ rel (by dsimp only; omega)
-      (fun refusal scratch back scratchRead final out emitted => by
-        rw [output.2 refusal scratch back scratchRead, emitted, Std.bind_ok]; rfl)
-      (fun cs_r hrun_r inv_r sol_r _ out length => by
-        obtain ⟨final, data, log, post, p⟩ :=
-          write_request_preserves_nd inv_r index wanted within out (by rwa [← frameLength])
-        have emitted : linkLayer.emit emission now out = ok (final, data) := (output.1 out).trans p.run
-        have atNow : max emission.now.val (min now.val (U64.max - 1)) = emission.now.val := Nat.max_eq_left heldClock
-        have clock' : post.arp.clock = max emission.now.val (min now.val (U64.max - 1)) := by
-          rw [atNow]
-          have endTime : max emission.now.val ((linkConfigRfc c₀).latest (log.map LinkConfigEv.normal)) = post.arp.clock := by
-            have h1 := linkConfigRuns_clock_eq_latest (linkConfigRuns_append_normal hrun_r p.runs)
-            rw [Machines.Calls.latest_append, ← linkConfigRuns_clock_eq_latest hrun_r, inv_r.clock_eq] at h1
-            exact h1.symm
-          have logTime := Machines.Calls.latest_le_of_at (r := linkConfigRfc c₀) (linkConfig_at_of_normal_time_eq p.time_ok)
-          rcases logTime with bounded | hempty
-          · omega
-          · rw [hempty] at endTime; exact endTime.symm.trans (Nat.max_zero _)
-        exact ⟨final, data, log, post, emitted, by change data.val.length = MIN_FRAME.val; rw [frameLength]; exact p.out_len, p.runs,
-          p.below_out, p.above_out, p.up_out, p.down_frame,
-          fun e m => by simpa only [atNow] using p.time_ok e m, p.inv,
-          solicitAtInv_of_rsFields (congrArg rsFields p.nd_eq) sol_r, clock',
-          fun hcl => by rw [atNow] at hcl ⊢; exact p.clean hcl, p.no_dad_frames⟩)
+    exact linkConfig_arp_request_emit_unsent rel heldClock ready noNd recheck index wanted within
   -- Step 4: settle and branch on deferral, `owed_len`, `due`, `arp_due`
   have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
     { advance := advance_spec s now, timers := htm, prune := hpr }
@@ -430,10 +477,16 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
               exact nd_ready_len_zero_of_nd s3 s4 s3.now (by rw [rp.frame]) inv3.own_len_le original
             obtain ⟨emit, unsent⟩ := arpParts link stateClock (by rw [rp.frame]; exact hreq_eq) noNd repeated index wanted within
             have fits : MIN_FRAME.val ≤ max 60 (14 + c₀.station.deviceMtu) := by simp [MIN_FRAME]
-            exact ⟨fits, fits, fpost.on_time, emit, unsent,
+            refine ⟨fits, fits, fpost.on_time, ?_, ?_,
               linkConfig_deferred_keeps _ (prepare_now_ge hprep_prefix) link
                 (by rw [owedNds_len_zero (by rw [rp.frame]; exact hreq_eq)]; intro _ hm; cases hm)
                 (by rw [rp.frame]; exact hns3) (by rw [rp.frame]; exact hsq3)⟩
+            · intro out len
+              obtain ⟨final, bytes, log, run, size, reached, time, onTime, ordinary, _⟩ := emit out len
+              exact ⟨final, bytes, log, run, size, reached, time, onTime, ordinary⟩
+            · intro refused
+              obtain ⟨final, log, run, reached, time, onTime, ordinary, _⟩ := unsent refused
+              exact ⟨final, log, run, reached, time, onTime, ordinary⟩
     · by_cases hlt_arp : s1.now < s3.arp_due
       · exact hfinish_none inv3 hsol3 hclk3 hs3_now hclean13
           ((LinkEffect.prepare_effect Mem s now _ _).mpr (.idle settle hdef hreq_eq hge_due (.quiet hlt_arp))) (.nil rfl) (by simp)
@@ -471,10 +524,16 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
             exact nd_ready_len_zero_of_nd s3 s4 s3.now (by rw [rp.frame]) inv3.own_len_le original
           obtain ⟨emit, unsent⟩ := arpParts link stateClock (by rw [rp.frame]; exact hreq_eq) noNd repeated index wanted within
           have fits : MIN_FRAME.val ≤ max 60 (14 + c₀.station.deviceMtu) := by simp [MIN_FRAME]
-          exact ⟨fits, fits, fpost.on_time, emit, unsent,
+          refine ⟨fits, fits, fpost.on_time, ?_, ?_,
             linkConfig_deferred_keeps _ (prepare_now_ge hprep_prefix) link
               (by rw [owedNds_len_zero (by rw [rp.frame]; exact hreq_eq)]; intro _ hm; cases hm)
               (by rw [rp.frame]; exact hns3) (by rw [rp.frame]; exact hsq3)⟩
+          · intro out len
+            obtain ⟨final, bytes, log, run, size, reached, time, onTime, ordinary, _⟩ := emit out len
+            exact ⟨final, bytes, log, run, size, reached, time, onTime, ordinary⟩
+          · intro refused
+            obtain ⟨final, log, run, reached, time, onTime, ordinary, _⟩ := unsent refused
+            exact ⟨final, log, run, reached, time, onTime, ordinary⟩
   · have hready_lt : (0#usize).val < s3.owed_len.val := by
       have : s3.owed_len.val ≠ 0 := fun e => hreq_eq (UScalar.eq_of_val_eq e); change 0 < s3.owed_len.val; omega
     have hidx_lt : s3.owed_start.val < 8 := inv3.owed_start_lt
@@ -535,5 +594,37 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
           (fun out_nd hm => (hpruned3 out_nd hm).1) (by rw [hs3_now]; exact hnow_le_now1) out hout_len)
     exact ⟨hn_le, hn_le, fpost.on_time, hemit_part, hunsent_part,
       linkConfig_deferred_keeps _ (prepare_now_ge hprep_ow) hrel_h fresh3 hns3 hsq3⟩
+
+#print axioms linkConfig_arp_request_emit_unsent
+
+/-- The exact prepared Link and chosen log keep the reached ARP record. -/
+theorem LinkConfigRel.prepare_arp_record {c₀ : _root_.Link.Calls.Config}
+    {before after : ArrayLink} {now : U64} {offer : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
+    {start events : List LinkConfigEv} {crossed : LinkCrossed}
+    (prior : LinkConfigRel c₀ before start crossed)
+    (returned : LinkConfigRel c₀ after (start ++ events) crossed)
+    (normal : ∀ ev ∈ events, ∃ ordinary, ev = .normal ordinary)
+    (ran : linkLayer.prepare before now = ok (offer, after)) (within : after.now.val < U64.max)
+    (record : LinkArpRecord c₀ before start) : LinkArpRecord c₀ after (start ++ events) := by
+  obtain ⟨cs, here⟩ := prior
+  obtain ⟨next, there⟩ := returned
+  have kept := here.kept
+  have keptAfter := there.kept
+  rw [linkReading_eq_core] at kept keptAfter
+  refine arp_record_of_no_frame (tail := []) kept (by simpa only [List.append_nil] using keptAfter)
+    normal (by simp) ?_ ?_ record
+  · intro old out oldRun outRun entry member earlier held
+    rw [(linkConfigRuns_agree oldRun here.runs).2.arp_eq] at earlier
+    rw [(linkConfigRuns_agree outRun there.runs).2.arp_eq] at member
+    have fresh := there.cap_fresh.2 entry member
+    have bound : after.now.val < entry.2 + before.keep_ms.val := by
+      rw [← here.inv.station_timeout, ← there.inv.clock_eq]
+      exact fresh
+    exact (prepare_keeps_arp_rows (q := cs.state) ran).1 entry
+      (here.inv.arp_entry_held_at earlier held bound within)
+  · intro old _ _ _ asked known row member at_ stamp
+    exact asked ((prepare_keeps_arp_rows (q := old.state) ran).2 known row member at_ stamp)
+
+#print axioms LinkConfigRel.prepare_arp_record
 
 end LinkLayerForm

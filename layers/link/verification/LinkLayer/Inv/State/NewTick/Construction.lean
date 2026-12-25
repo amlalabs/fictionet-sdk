@@ -251,6 +251,12 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 rw [hnbv] at hn1
                 have := List.mem_replicate.mp (List.mem_of_getElem? hn1)
                 exact absurd (by rw [this.2, hno_nb_kept]) hne
+              nb_claims_distinct := by
+                intro i j distinct n m read other claim _
+                change (arrayMutBack arenas.neighbours nb1).val[i]? = some n at read
+                rw [hnbv] at read
+                obtain ⟨_, rfl⟩ := List.mem_replicate.mp (List.mem_of_getElem? read)
+                simp [ArpPlaceClaimed, LinkEffect.no_neighbour_eq] at claim
               nb_resolved_in_table := by
                 intro n hn hres
                 change n ∈ (arrayMutBack arenas.neighbours nb1).val at hn

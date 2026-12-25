@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.NewTick.Step
 import LinkLayer.Lemmas.Progress.Agree
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Own
@@ -252,6 +253,197 @@ theorem linkConfigRuns_addrs4 {c₀ : _root_.Link.Calls.Config}
     (h2 : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs₂) :
     cs₁.state.addrs4 = cs₂.state.addrs4 :=
   (linkConfigRuns_agree h1 h2).2.addrs4_eq
+
+/-- The failed IPv4 addresses still have unanswered requests in the same record. -/
+private def FailureRequests (q : _root_.Link.Calls.State) : Prop :=
+  ∀ address expiry, (address, expiry) ∈ q.failed4 → ∃ t, (address, t) ∈ q.arp.unanswered
+
+private theorem filter_failure_requests {q : _root_.Link.Calls.State}
+    (prior : FailureRequests q) (keep : _root_.Link.Bytes → Bool) :
+    FailureRequests { q with
+      failed4 := q.failed4.filter (fun row => keep row.1)
+      arp := { q.arp with unanswered := q.arp.unanswered.filter (fun row => keep row.1) } } := by
+  intro address expiry held
+  obtain ⟨wasHeld, kept⟩ := List.mem_filter.mp held
+  obtain ⟨t, asked⟩ := prior address expiry wasHeld
+  exact ⟨t, List.mem_filter.mpr ⟨asked, kept⟩⟩
+
+private theorem step_failure_requests {c : _root_.Link.Calls.Config}
+    {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
+    (prior : FailureRequests q) (step : _root_.Link.Calls.Step c q e q') :
+    FailureRequests q' := by
+  cases e with
+  | station e =>
+    obtain ⟨_, _, got⟩ := LinkStep.station_iff.mp step
+    have native := got.station
+    obtain rfl := got.next
+    cases e with
+    | arp _ _ time checks packet =>
+      obtain ⟨_, _, _, _, _, _, _, rfl⟩ := native
+      unfold _root_.Link.Station.State.unansweredAfter
+      cases learned : q.arp.learns packet.spa time
+          (_root_.Link.Arp.receiveWithLock _root_.Link.Station.lockMs time (q.station c).st checks q.arp.table packet).1
+      · simpa only [FailureRequests, learned, Bool.false_eq_true, ↓reduceIte] using prior
+      · simpa only [FailureRequests, learned, ↓reduceIte] using
+          filter_failure_requests prior (fun address => address != packet.spa)
+    | request _ _ _ _ _ =>
+      obtain ⟨_, _, _, _, _, rfl⟩ := native
+      intro address expiry held
+      obtain ⟨t, found⟩ := prior address expiry held
+      exact ⟨t, List.mem_append_left _ found⟩
+    | reply _ _ => obtain ⟨_, _, _, _, rfl⟩ := native; exact prior
+    | flush _ _ _ => obtain ⟨_, _, _, rfl⟩ := native; exact prior
+    | bad _ _ | forget _ _ => obtain ⟨_, rfl⟩ := native; exact prior
+    | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ =>
+      obtain ⟨_, _, _, rfl⟩ := native; exact prior
+    | send _ _ => obtain ⟨_, rfl⟩ := native; exact prior
+    | taken => subst native; exact prior
+  | arpResolutionFailed nextHop =>
+    have failed := LinkStep.arpResolutionFailed_iff.mp step
+    obtain ⟨_, last, time, _⟩ := failed.exhausted
+    obtain ⟨row, member, _⟩ := List.mem_map.mp (List.mem_of_getLast? time)
+    obtain ⟨asked, matched⟩ := List.mem_filter.mp member
+    obtain rfl := failed.next
+    intro address expiry held
+    rcases List.mem_cons.mp held with named | previous
+    · have addressEq := (Prod.mk.inj named).1
+      exact ⟨row.2, by rw [addressEq, ← (of_decide_eq_true matched).1]; exact asked⟩
+    · exact prior address expiry (List.mem_filter.mp previous).1
+  | nd _ _ _ _ _ out _ _ _ =>
+    obtain ⟨_, got⟩ := LinkStep.nd_iff.mp step
+    cases out with
+    | discard => obtain rfl := got.discard_next; exact prior
+    | accept _ _ => obtain ⟨_, _, _, rfl⟩ := got.outcome; exact prior
+    | routerRedirect => cases got.outcome
+  | send6 _ _ hop _ _ =>
+    obtain ⟨_, got⟩ := LinkStep.send6_iff.mp step
+    have next := got.next
+    dsimp only at next
+    by_cases group : isMulticast hop = true
+    · simp only [group, ↓reduceIte] at next; subst next; split <;> exact prior
+    · simp only [group, Bool.false_eq_true, ↓reduceIte] at next
+      obtain ⟨_, _, _, _, _, _, rfl⟩ := next; split <;> exact prior
+  | evict _ claim _ =>
+    obtain ⟨_, got⟩ := LinkStep.evict_iff.mp step
+    have body := got.body
+    cases claim with
+    | peer => rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact prior
+    | send => rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact prior
+    | router => rcases body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact prior
+  | address4 rq =>
+    cases rq with
+    | install _ => subst step; split <;> exact prior
+    | withdraw _ => subst step; exact prior
+  | request _ _ _ _ =>
+    obtain ⟨_, _, _, branches⟩ := step
+    rcases branches with ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ <;> exact prior
+  | confirm _ _ =>
+    obtain ⟨_, _, _, branches⟩ := step
+    rcases branches with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ <;> exact prior
+  | deviceRefusedOwn _ dropped =>
+    change _root_.Link.Calls.StepOwn c q dropped q' at step
+    cases dropped with
+    | dadNs _ _ =>
+      obtain ⟨_, _, got⟩ := LinkStepOwn.dadNs_iff.mp step
+      obtain rfl := got.next
+      exact prior
+    | keep =>
+      rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ (fun _ _ h => by cases h)] at step
+      subst step; exact prior
+    | reply _ _ | request _ _ _ _ _ | na _ _ _ _ _ _ _ _ | ns _ _ _ _ _ _ _ _ | rs _ _ _ _ _ _ =>
+      rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ (fun _ _ h => by cases h)] at step
+      exact step_failure_requests prior step
+  | ipv6DisabledDrop _ _ => obtain rfl := (LinkStep.ipv6DisabledDrop_iff.mp step).next; exact prior
+  | tick _ => obtain ⟨_, _, _, rfl⟩ := step; exact prior
+  | deferred _ => obtain ⟨_, _, _, _, _, rfl⟩ := step; exact prior
+  | na _ _ _ _ _ _ _ _ => obtain ⟨_, _, _, got⟩ := LinkStep.na_iff.mp step; obtain rfl := got.next; exact prior
+  | dropUnresolvedNa _ _ =>
+    obtain ⟨_, _, _, got⟩ := LinkStep.dropUnresolvedNa_iff.mp step; obtain rfl := got.next; exact prior
+  | expireUnresolvedAnycastNa _ _ =>
+    obtain ⟨_, _, _, got⟩ := LinkStep.expireUnresolvedAnycastNa_iff.mp step; obtain rfl := got.next; exact prior
+  | retargetNa _ _ => obtain ⟨_, _, got⟩ := LinkStep.retargetNa_iff.mp step; obtain rfl := got.next; exact prior
+  | ns _ _ _ _ _ _ _ _ => obtain ⟨_, got⟩ := LinkStep.ns_iff.mp step; obtain rfl := got.next; exact prior
+  | nsUnsendable _ _ _ =>
+    obtain ⟨_, got⟩ := LinkStep.nsUnsendable_iff.mp step; obtain rfl := got.next; exact prior
+  | dadNs _ _ _ _ _ _ _ =>
+    obtain ⟨_, _, got⟩ := LinkStep.dadNs_iff.mp step; obtain rfl := got.next; exact prior
+  | dadEnd _ _ => obtain ⟨_, _, _, got⟩ := LinkStep.dadEnd_iff.mp step; obtain rfl := got.next; exact prior
+  | rs _ _ _ _ _ _ => obtain ⟨_, got⟩ := LinkStep.rs_iff.mp step; obtain rfl := got.next; exact prior
+  | nud _ _ _ _ => obtain ⟨_, got⟩ := LinkStep.nud_iff.mp step; obtain ⟨_, _, _, rfl⟩ := got.next_applyNud; exact prior
+  | resolve _ _ => obtain ⟨_, got⟩ := LinkStep.resolve_iff.mp step; obtain rfl := got.next; exact prior
+  | collect _ _ => obtain ⟨_, _, got⟩ := LinkStep.collect_iff.mp step; obtain rfl := got.next; exact prior
+  | collectDest _ => subst step; exact prior
+  | collectRouter _ _ _ =>
+    obtain ⟨_, got⟩ := LinkStep.collectRouter_iff.mp step; obtain ⟨_, _, rfl⟩ := got.next_eq; exact prior
+  | routerExpires _ _ _ =>
+    obtain ⟨_, _, got⟩ := LinkStep.routerExpires_iff.mp step; obtain ⟨_, _, rfl⟩ := got.next_eq; exact prior
+  | age _ _ _ => obtain ⟨_, got⟩ := LinkStep.age_iff.mp step; obtain rfl := got.next; exact prior
+  | queryReport _ _ | queryParameters _ | sendRefused _ _ _ => obtain ⟨_, rfl⟩ := step; exact prior
+  | deviceRefusedSend _ _ _ => subst step; exact prior
+  | up _ _ => obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.step_up_frame step; exact prior
+  | bareIpIn _ _ | bareIpOut _ => obtain ⟨_, rfl, _⟩ := step; exact prior
+termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
+
+/-- A recorded IPv4 failure has an unanswered request in the same reached RFC run. -/
+theorem linkConfigRuns_failure_request {c : _root_.Link.Calls.Config}
+    {events : List LinkConfigEv} {cs : LinkConfigState}
+    (run : Machines.Rfc.Runs (· = linkConfigInit c) (LinkConfigStep c) events cs)
+    {address : _root_.Link.Bytes} {expiry : Nat} (held : (address, expiry) ∈ cs.state.failed4) :
+    ∃ t, (address, t) ∈ cs.state.arp.unanswered := by
+  have reached : FailureRequests cs.state := by
+    clear held
+    induction run with
+    | nil start =>
+      subst start
+      exact fun _ _ no => nomatch no
+    | @snoc _ before after ev _ step prior =>
+      cases ev with
+      | normal _ | directAddress4 _ | directRequest6 _ _ _ _ => exact step_failure_requests prior step.1
+      | directSetAddress _ => rw [step]; exact prior
+      | directSetIpv4Broadcasts addresses =>
+        rw [step]
+        exact filter_failure_requests prior
+          (fun address => !isIpv4BroadcastBool (withBroadcasts c addresses).station address)
+      | directLearn4 address _ _ =>
+        rw [step.2]
+        exact filter_failure_requests prior (fun sender => decide (sender ≠ bytes4 address))
+  exact reached address expiry held
+
+/-- At the returned native link, each entry of the same recorded ARP table has a live row. -/
+def LinkArpTableHeld (c : _root_.Link.Calls.Config) (s : ArrayLink)
+    (events : List LinkConfigEv) : Prop :=
+  ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c) (LinkConfigStep c) events cs ∧
+    ∀ entry ∈ cs.state.arp.table, ArpEntryHasRow s entry
+
+theorem LinkArpTableHeld.read {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {events : List LinkConfigEv} {cs : LinkConfigState} (held : LinkArpTableHeld c s events)
+    (runs : Machines.Rfc.Runs (· = linkConfigInit c) (LinkConfigStep c) events cs) :
+    ∀ entry ∈ cs.state.arp.table, ArpEntryHasRow s entry := by
+  obtain ⟨prior, ran, table⟩ := held
+  have arp : prior.state.arp = cs.state.arp := (linkConfigRuns_agree ran runs).2.arp_eq
+  rw [← arp]
+  exact table
+
+/-- Each request time retained in the native rows was logged for the same address. -/
+def LinkArpRequestsRecorded (c : _root_.Link.Calls.Config) (s : ArrayLink)
+    (events : List LinkConfigEv) : Prop :=
+  ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c) (LinkConfigStep c) events cs ∧
+    ArpRequestsRecorded s cs.state
+
+theorem LinkArpRequestsRecorded.read {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {events : List LinkConfigEv} {cs : LinkConfigState} (recorded : LinkArpRequestsRecorded c s events)
+    (runs : Machines.Rfc.Runs (· = linkConfigInit c) (LinkConfigStep c) events cs) :
+    ArpRequestsRecorded s cs.state := by
+  obtain ⟨prior, ran, requests⟩ := recorded
+  intro row member at_ when_
+  have arp := (linkConfigRuns_agree ran runs).2.arp_eq
+  rw [← arp]
+  exact requests row member at_ when_
+
+/-- Both ARP facts hold at the same native Link and for the same recorded log. -/
+def LinkArpRecord (c : _root_.Link.Calls.Config) (s : ArrayLink)
+    (events : List LinkConfigEv) : Prop :=
+  LinkArpTableHeld c s events ∧ LinkArpRequestsRecorded c s events
 
 /-- Of two states that agree, the second is done when the first is. -/
 theorem done_agree {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}

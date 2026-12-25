@@ -1,3 +1,4 @@
+import LinkLayer.Top.ArpReads
 import LinkLayer.Top.NextHop
 import StackProofs.Top.Glue.PollLowerRefusalBranchLeaves
 import StackProofs.Top.Glue.PollLowerPrepare
@@ -473,14 +474,9 @@ private theorem witness_link_header_refused_slot0 :
     simp only [hFromBe, hNow, lift, Std.bind_ok, hCached, hNeMax, hNeLocal, ↓reduceIte,
       hA0, hShift, hNot14, hLookup, hA3, hNot3]
   have hFailed : fictionet_layer_link.Link.resolution_failed linkMem witnessLink (.V4 witnessFailedIpBytes) = ok true := by
-    unfold fictionet_layer_link.Link.resolution_failed fictionet_layer_link.Link.failed4
-    have hFromBe : core.num.U32.from_be_bytes witnessFailedIpBytes = witnessFailedIp := rfl
-    have hNow : witnessLink.now = witnessTick := rfl
-    have hNbEq : witnessLink.neighbours = witnessNeighbours := rfl
-    simp only [hFromBe, hNow, hNbEq, array_as_ref_ok, lift, Std.bind_ok]
-    rw [fictionet_layer_link.Link.failed4_loop]
-    simp only [hNbLen, show 0#usize < 8#usize by decide, ↓reduceIte, hNb0, witnessFailedNeighbour,
-      show witnessTick < 1000#u64 by decide, Std.bind_ok]
+    apply LinkNextHop.cooling4
+    exact ⟨witnessFailedNeighbour, by simp [witnessLink, witnessNeighbours, Array.make],
+      rfl, rfl, by decide⟩
   have hUnres : fictionet_layer_link.Link.unresolved linkMem witnessLink (.V4 witnessFailedIpBytes) =
       ok (.Never .LocalNetwork) := by
     unfold fictionet_layer_link.Link.unresolved

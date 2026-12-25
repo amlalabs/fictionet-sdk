@@ -29,6 +29,7 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           exact fun t ht => inv.deferrals_rel t (by simp only at ht; omega)
         case deferredNowFresh =>
           exact deferredNowFresh_of_tick inv now' hle
+        case nbClaimsDistinct => exact inv.nb_claims_distinct.clock hle
         case nbResolvedInTable =>
           exact fun n hn hr hlt =>
               inv.nb_resolved_in_table n hn hr (Nat.lt_of_le_of_lt hle hlt)
@@ -188,7 +189,9 @@ structure FlushExpiredWithNdPost (c : _root_.Link.Calls.Config) (s : ArrayLink) 
   silent : (∀ e ∈ es,
       LinkSilentStamped c q.arp.clock e)
   clock_eq : q'.arp.clock = q.arp.clock
+  asked_eq : q'.arp.asked = q.arp.asked
   inv : StateInv c s q'
+  table_sublist : q'.arp.table.Sublist q.arp.table
   fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
   nd_kept : (q.nd.missedDeadline = false → ¬ q.nd.Overdue c q.arp.clock → q'.nd = q.nd)
   flushes : ∀ e ∈ es, ∃ entry after, e = .station (.flush q.arp.clock entry after)
@@ -200,12 +203,12 @@ private theorem StateInv.flush_expired_nd_aux (n : Nat) {c : _root_.Link.Calls.C
   induction n generalizing q with
   | zero =>
     have hemp : q.arp.table = [] := List.eq_nil_of_length_eq_zero (Nat.le_zero.mp hlen)
-    exact ⟨[], q, { runs := .nil rfl, silent := by simp, clock_eq := rfl, inv := inv,
-                    fresh := by simp [hemp], nd_kept := fun _ _ => rfl, flushes := by simp }⟩
+    exact ⟨[], q, { runs := .nil rfl, silent := by simp, clock_eq := rfl, asked_eq := rfl, inv := inv,
+                    fresh := by simp [hemp], table_sublist := .refl _, nd_kept := fun _ _ => rfl, flushes := by simp }⟩
   | succ k ih =>
     by_cases hall : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout
-    · exact ⟨[], q, { runs := .nil rfl, silent := by simp, clock_eq := rfl, inv := inv,
-                      fresh := hall, nd_kept := fun _ _ => rfl, flushes := by simp }⟩
+    · exact ⟨[], q, { runs := .nil rfl, silent := by simp, clock_eq := rfl, asked_eq := rfl, inv := inv,
+                      fresh := hall, table_sublist := .refl _, nd_kept := fun _ _ => rfl, flushes := by simp }⟩
     · have hex : ∃ ea ∈ q.arp.table, ea.2 + c.station.timeout ≤ q.arp.clock := by
         by_contra hno
         apply hall
@@ -222,7 +225,8 @@ private theorem StateInv.flush_expired_nd_aux (n : Nat) {c : _root_.Link.Calls.C
       have hsil := post.silent
       have quiet := post.nd_kept
       refine ⟨.station (.flush q.arp.clock e a) :: es, q', { runs := ?_, silent := ?_,
-                                                             clock_eq := post.clock_eq, inv := post.inv, fresh := post.fresh, nd_kept := ?_,
+                                                             clock_eq := post.clock_eq, asked_eq := post.asked_eq, inv := post.inv, fresh := post.fresh, nd_kept := ?_,
+                                                             table_sublist := post.table_sublist.trans List.erase_sublist,
                                                              flushes := List.forall_mem_cons.mpr ⟨⟨e, a, rfl⟩, post.flushes⟩ }⟩
       · have h0 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) [] q :=
           .nil rfl
@@ -271,6 +275,7 @@ structure FlushExpiredPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _
       LinkSilentStamped c q.arp.clock e)
   clock_eq : q'.arp.clock = q.arp.clock
   inv : StateInv c s q'
+  table_sublist : q'.arp.table.Sublist q.arp.table
   fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
 
 theorem StateInv.flush_expired {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -282,6 +287,7 @@ theorem StateInv.flush_expired {c : _root_.Link.Calls.Config} {s : ArrayLink}
                         silent := post.silent,
                         clock_eq := post.clock_eq,
                         inv := post.inv,
+                        table_sublist := post.table_sublist,
                         fresh := post.fresh }⟩
 
 /-- What `forget_unkept` gives about `es`, `q'`. -/
@@ -290,11 +296,221 @@ structure ForgetUnkeptPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _
   quiet : (∀ e ∈ es,
       LinkSilentUntimed c e)
   clock_eq : q'.arp.clock = q.arp.clock
+  asked_eq : q'.arp.asked = q.arp.asked
+  table_sublist : q'.arp.table.Sublist q.arp.table
   addrs4_eq : q'.addrs4 = q.addrs4
   nd_eq : q'.nd = q.nd
   inv : StateInv c s q'
   fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
   spa_ne : (∀ ea ∈ q'.arp.table, ea.1.spa ≠ bytes4 x)
+
+/-- Erasing a recorded pair for an address absent from the native cache keeps the native relation. -/
+theorem StateInv.forget_unkept_entry {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) {e : _root_.Link.Arp.Entry} {a : Nat}
+    (hmem : (e, a) ∈ q.arp.table)
+    (hnot : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val → bytes4 n.address ≠ e.spa) :
+    let q' := { q with arp := { q.arp with table := q.arp.table.erase (e, a) } }
+    _root_.Link.Calls.Step c q (.station (.forget e a)) q' ∧ StateInv c s q' := by
+  let q' : _root_.Link.Calls.State :=
+    { q with arp := { q.arp with table := q.arp.table.erase (e, a) } }
+  have hstep : _root_.Link.Calls.Step c q (.station (.forget e a)) q' :=
+    LinkStep.station_iff.mpr ⟨{ q.arp with table := q.arp.table.erase (e, a) }, q.nd.missedDeadline, { station := ⟨hmem, rfl⟩, missed := rfl, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv.bareIp_false }⟩
+  have hmem_erase : ∀ ea, ea.1.spa ≠ e.spa →
+      (ea ∈ q.arp.table.erase (e, a) ↔ ea ∈ q.arp.table) := by
+    intro ea hne
+    refine List.mem_erase_of_ne (fun h => hne ?_)
+    rw [h]
+  have hinv' : StateInv c s q' :=
+    (LinkStateFrame.inv_frame inv [] [.arpTable]
+      (by frame_same)
+      (by frame_same)
+      (by
+        state_frame_rest
+        case nbResolvedInTable =>
+          exact fun n hn hr hlt => by
+              obtain ⟨a', a'_held⟩ := inv.nb_resolved_in_table n hn hr hlt
+              refine ⟨a', { a'_held with mem := (hmem_erase _ ?_).mpr a'_held.mem }⟩
+              intro h
+              exact hnot n hn hr hlt h
+        case tablePro =>
+          exact fun ea hea => inv.table_pro ea (List.mem_of_mem_erase hea)
+        case tableNodup =>
+          have hsub : (q.arp.table.erase (e, a)).Sublist q.arp.table := List.erase_sublist
+          exact (hsub.map (·.1.spa)).nodup inv.table_nodup
+        case nbArpWaiting =>
+          exact fun row member unresolved => by
+              obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved
+              exact ⟨cooldown, fun counted entry found same =>
+                table counted entry (List.mem_of_mem_erase found) same⟩))
+  exact ⟨hstep, hinv'⟩
+
+/-- Each request time that a reached native row remembers belongs to its address in the record. -/
+def ArpRequestsRecorded (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+  ∀ row ∈ s.neighbours.val, ∀ at_ : U64, row.asked = .At at_ →
+    (bytes4 row.address, at_.val) ∈ q.arp.asked
+
+theorem ArpRequestsRecorded.same {s next : ArrayLink} {q : _root_.Link.Calls.State}
+    (recorded : ArpRequestsRecorded s q) (rows : next.neighbours.val = s.neighbours.val) :
+    ArpRequestsRecorded next q := by
+  unfold ArpRequestsRecorded
+  rw [rows]
+  exact recorded
+
+theorem ArpRequestsRecorded.write {s next : ArrayLink} {q : _root_.Link.Calls.State} {i : Nat} {row : Neighbour}
+    (recorded : ArpRequestsRecorded s q) (rows : next.neighbours.val = s.neighbours.val.set i row)
+    (pair : ∀ at_ : U64, row.asked = .At at_ → (bytes4 row.address, at_.val) ∈ q.arp.asked) :
+    ArpRequestsRecorded next q := by
+  intro n member at_ asked
+  rw [rows] at member
+  rcases List.mem_or_eq_of_mem_set member with old | rfl
+  · exact recorded n old at_ asked
+  · exact pair at_ asked
+
+/-- The recorded address has a live native row. -/
+def ArpEntryHasRow (s : ArrayLink) (entry : _root_.Link.Arp.Entry × Nat) : Prop :=
+  ∃ row ∈ s.neighbours.val, row.kept = .Resolved ∧ s.now.val < row.until.val ∧ bytes4 row.address = entry.1.spa
+
+/-- The row behind a recorded address agrees on both addresses and the update time. -/
+theorem StateInv.arp_entry_exact {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) {entry : _root_.Link.Arp.Entry × Nat} (member : entry ∈ q.arp.table)
+    (hasRow : ArpEntryHasRow s entry) :
+    ∃ row ∈ s.neighbours.val, row.kept = .Resolved ∧ s.now.val < row.until.val ∧
+      entry = (⟨0x0800, bytes4 row.address, row.link.val.map _root_.Link.ofWire⟩, row.updated.val) := by
+  obtain ⟨row, inside, resolved, live, address⟩ := hasRow
+  obtain ⟨when_, held⟩ := inv.nb_resolved_in_table row inside resolved live
+  have same := List.inj_on_of_nodup_map inv.table_nodup member held.mem address.symm
+  refine ⟨row, inside, resolved, live, ?_⟩
+  rw [held.updated_eq]
+  exact same
+
+/-- Ticks and expiry only remove pairs, and keep the request and failure records. -/
+theorem OnlyTime.arp_record {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
+    {events : List _root_.Link.Calls.Ev} {clock : Nat} (just : OnlyTime clock events)
+    (runs : Machines.Rfc.Runs (· = q) (_root_.Link.Calls.Step c) events q') :
+    q'.arp.table.Sublist q.arp.table ∧ q'.arp.asked = q.arp.asked ∧
+      q'.arp.unanswered = q.arp.unanswered ∧ q'.failed4 = q.failed4 := by
+  induction runs with
+  | nil same => subst same; exact ⟨.refl _, rfl, rfl, rfl⟩
+  | @snoc prefix_ prior out ev _ step previous =>
+    have retained := previous (fun e member => just e (List.mem_append_left _ member))
+    have last := just ev (List.mem_append_right _ (List.mem_singleton_self _))
+    rcases last with rfl | ⟨entry, time, rfl⟩
+    · obtain ⟨_, _, _, same⟩ := step
+      rw [same]
+      exact retained
+    · obtain ⟨arp, _, shown⟩ := LinkStep.station_iff.mp step
+      obtain ⟨_, _, _, same⟩ :
+          prior.arp.clock ≤ clock ∧ (entry, time) ∈ prior.arp.table ∧
+            time + c.station.timeout ≤ clock ∧
+            arp = { prior.arp with table := prior.arp.table.erase (entry, time), clock := clock } :=
+        shown.station
+      rw [shown.next, same]
+      exact ⟨List.erase_sublist.trans retained.1, retained.2⟩
+
+/-- The real tick and flush suffix can only remove entries from the ARP table. -/
+theorem OnlyTime.arp_table_sublist {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
+    {events : List _root_.Link.Calls.Ev} {clock : Nat} (just : OnlyTime clock events)
+    (runs : Machines.Rfc.Runs (· = q) (_root_.Link.Calls.Step c) events q') :
+    q'.arp.table.Sublist q.arp.table :=
+  (just.arp_record runs).1
+
+/-- A retained, fresh record still has its live row when read at the returned clock. -/
+theorem StateInv.arp_entry_held_at {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) {entry : _root_.Link.Arp.Entry × Nat} (member : entry ∈ q.arp.table)
+    (recorded : ArpEntryHasRow s entry) {now : U64}
+    (fresh : now.val < entry.2 + s.keep_ms.val) (withinClock : now.val < U64.max) :
+    ArpEntryHasRow { s with now } entry := by
+  obtain ⟨row, inside, resolved, live, named⟩ := inv.arp_entry_exact member recorded
+  obtain ⟨_, saved⟩ := inv.nb_resolved_in_table row inside resolved live
+  refine ⟨row, inside, resolved, ?_, (congrArg (fun pair : _root_.Link.Arp.Entry × Nat => pair.1.spa) named).symm⟩
+  change now.val < row.until.val
+  rw [saved.until_eq, ← saved.updated_eq]
+  rw [named] at fresh
+  exact Nat.lt_min.mpr ⟨withinClock, fresh⟩
+
+/-- When an operation keeps the native rows, every retained and fresh table entry still has its row. -/
+theorem StateInv.arp_table_held_of_fresh_sublist {c c' : _root_.Link.Calls.Config}
+    {before after : ArrayLink} {q q' : _root_.Link.Calls.State}
+    (inv : StateInv c before q) (recorded : ∀ entry ∈ q.arp.table, ArpEntryHasRow before entry)
+    (returned : StateInv c' after q') (sameRows : after.neighbours = before.neighbours)
+    (sameKeep : after.keep_ms = before.keep_ms)
+    (retained : q'.arp.table.Sublist q.arp.table)
+    (fresh : ∀ entry ∈ q'.arp.table, q'.arp.clock < entry.2 + c'.station.timeout)
+    (withinClock : after.now.val < U64.max) :
+    ∀ entry ∈ q'.arp.table, ArpEntryHasRow after entry := by
+  intro entry member
+  have old := retained.subset member
+  have recent := fresh entry member
+  rw [returned.clock_eq, returned.station_timeout, sameKeep] at recent
+  simpa only [ArpEntryHasRow, sameRows] using
+    inv.arp_entry_held_at old (recorded entry old) recent withinClock
+
+/-- Expiry removes the entries whose previously live rows have reached their deadline. -/
+theorem FlushExpiredPost.arp_table_held {c : _root_.Link.Calls.Config} {before : ArrayLink}
+    {q q' : _root_.Link.Calls.State} {events : List _root_.Link.Calls.Ev} {now : U64}
+    (inv : StateInv c before q) (recorded : ∀ entry ∈ q.arp.table, ArpEntryHasRow before entry)
+    (post : FlushExpiredPost c { before with now } (q.at now.val) events q')
+    (withinClock : now.val < U64.max) :
+    ∀ entry ∈ q'.arp.table, ArpEntryHasRow { before with now } entry :=
+  inv.arp_table_held_of_fresh_sublist recorded post.inv rfl rfl post.table_sublist post.fresh withinClock
+
+#print axioms FlushExpiredPost.arp_table_held
+
+/-- Drop exactly the selected ARP entries when they have no live row in the returned cache. -/
+theorem StateInv.forget_entries {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (drop : _root_.Link.Arp.Entry × Nat → Prop)
+    (gone : ∀ entry ∈ q.arp.table, drop entry → ¬ ArpEntryHasRow s entry) :
+    ∃ es q',
+      Machines.Rfc.Runs (· = q) (_root_.Link.Calls.Step c) es q' ∧
+      (∀ e ∈ es, LinkSilentUntimed c e) ∧ StateInv c s q' ∧
+      q' = { q with arp := { q.arp with table := q'.arp.table } } ∧
+      q'.arp.table.Sublist q.arp.table ∧
+      (∀ entry ∈ q'.arp.table, ¬ drop entry) ∧
+      (∀ entry ∈ q.arp.table, ¬ drop entry → entry ∈ q'.arp.table) ∧
+      (∀ ev ∈ es, ∃ entry ∈ q.arp.table,
+        drop entry ∧ ev = .station (.forget entry.1 entry.2)) ∧
+      (∀ entry ∈ q.arp.table, drop entry → .station (.forget entry.1 entry.2) ∈ es) := by
+  classical
+  generalize len : q.arp.table.length = n
+  induction n using Nat.strong_induction_on generalizing q with
+  | h n ih =>
+    by_cases allKeep : ∀ entry ∈ q.arp.table, ¬ drop entry
+    · exact ⟨[], q, .nil rfl, by simp, inv, rfl, List.Sublist.refl _, allKeep, fun _ h _ => h, by simp,
+        fun entry member selected => (allKeep entry member selected).elim⟩
+    · push Not at allKeep
+      obtain ⟨entry, member, removed⟩ := allKeep
+      let mid : _root_.Link.Calls.State := { q with arp := { q.arp with table := q.arp.table.erase entry } }
+      obtain ⟨step, middle⟩ := inv.forget_unkept_entry member
+        (fun row inside resolved live address => gone entry member removed ⟨row, inside, resolved, live, address⟩)
+      have shorter : mid.arp.table.length < n := by
+        change (q.arp.table.erase entry).length < n
+        have positive := List.length_pos_of_mem member
+        rw [List.length_erase_of_mem member, ← len]
+        omega
+      have fromMid : mid.arp.table.Sublist q.arp.table := List.erase_sublist
+      obtain ⟨later, q', ran, silent, kept, frame, subset, held, keepLive, forgot, complete⟩ :=
+        ih _ shorter middle (fun ea there => gone ea (fromMid.subset there)) rfl
+      refine ⟨.station (.forget entry.1 entry.2) :: later, q', ?_, ?_, kept,
+        frame, subset.trans fromMid, held, ?_, ?_, ?_⟩
+      · have initial : Machines.Rfc.Runs (· = q) (_root_.Link.Calls.Step c) [] q := .nil rfl
+        exact runs_append (initial.snoc step) ran
+      · intro ev found
+        rcases List.mem_cons.mp found with rfl | later
+        · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+        · exact silent ev later
+      · intro ea there live
+        have distinct : ea ≠ entry := fun eq => live (by rwa [eq])
+        exact keepLive ea ((List.mem_erase_of_ne distinct).mpr there) live
+      · intro ev found
+        rcases List.mem_cons.mp found with rfl | later
+        · exact ⟨entry, member, removed, rfl⟩
+        · obtain ⟨ea, there, missing, event⟩ := forgot ev later
+          exact ⟨ea, fromMid.subset there, missing, event⟩
+      · intro ea there selected
+        by_cases same : ea = entry
+        · subst ea
+          exact List.mem_cons_self
+        · exact List.mem_cons_of_mem _ (complete ea ((List.mem_erase_of_ne same).mpr there) selected)
 
 /-- With every entry within its timeout, the pair of an address `x` the
 cache does not hold is dropped (`Station.Ev.forget`, the bounded-memory
@@ -308,7 +524,7 @@ theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : ArrayLink}
   swap
   · exact ⟨[], q, { runs := .nil rfl,
                     quiet := by simp,
-                    clock_eq := rfl,
+                    clock_eq := rfl, asked_eq := rfl, table_sublist := List.Sublist.refl _,
                     addrs4_eq := rfl,
                     nd_eq := rfl,
                     inv := inv,
@@ -317,39 +533,12 @@ theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : ArrayLink}
   obtain ⟨⟨e, a⟩, hmem, hspa⟩ := hex
   let q' : _root_.Link.Calls.State :=
     { q with arp := { q.arp with table := q.arp.table.erase (e, a) } }
-  have hstep : _root_.Link.Calls.Step c q (.station (.forget e a)) q' :=
-    LinkStep.station_iff.mpr ⟨{ q.arp with table := q.arp.table.erase (e, a) }, q.nd.missedDeadline, { station := ⟨hmem, rfl⟩, missed := rfl, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv.bareIp_false }⟩
   have hnodup : q.arp.table.Nodup := List.Nodup.of_map _ inv.table_nodup
-  have hmem_erase : ∀ ea, ea.1.spa ≠ bytes4 x →
-      (ea ∈ q.arp.table.erase (e, a) ↔ ea ∈ q.arp.table) := by
-    intro ea hne
-    refine List.mem_erase_of_ne (fun h => hne ?_)
-    rw [h]; exact hspa
-  have hinv' : StateInv c s q' :=
-    (LinkStateFrame.inv_frame inv [] [.arpTable]
-      (by frame_same)
-      (by frame_same)
-      (by
-        state_frame_rest
-        case nbResolvedInTable =>
-          exact fun n hn hr hlt => by
-              obtain ⟨a', a'_held⟩ := inv.nb_resolved_in_table n hn hr hlt
-              refine ⟨a', { a'_held with mem := (hmem_erase _ ?_).mpr a'_held.mem }⟩
-              intro h
-              exact hnot n hn hr hlt (bytes4_inj h)
-        case tablePro =>
-          exact fun ea hea => inv.table_pro ea (List.mem_of_mem_erase hea)
-        case tableNodup =>
-          have hsub : (q.arp.table.erase (e, a)).Sublist q.arp.table := List.erase_sublist
-          exact (hsub.map (·.1.spa)).nodup inv.table_nodup
-        case nbArpWaiting =>
-          exact fun row member unresolved => by
-              obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved
-              exact ⟨cooldown, fun counted entry found same =>
-                table counted entry (List.mem_of_mem_erase found) same⟩))
+  obtain ⟨hstep, hinv'⟩ := inv.forget_unkept_entry hmem
+    (fun n hn hr live eq => hnot n hn hr live (bytes4_inj (eq.trans hspa)))
   refine ⟨[.station (.forget e a)], q', { runs := .snoc (log := []) (.nil rfl) hstep,
                                           quiet := ?_,
-                                          clock_eq := rfl,
+                                          clock_eq := rfl, asked_eq := rfl, table_sublist := List.erase_sublist,
                                           addrs4_eq := rfl,
                                           nd_eq := rfl,
                                           inv := hinv',
@@ -369,6 +558,7 @@ structure ForgetIfUnheldPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
   runs : Machines.Rfc.Runs (fun y => y = q) (_root_.Link.Calls.Step c) es q'
   quiet : (∀ e ∈ es, LinkSilentUntimed c e)
   clock_eq : q'.arp.clock = q.arp.clock
+  asked_eq : q'.arp.asked = q.arp.asked
   inv : StateInv c s q'
   fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
   spa_ne : (∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val → n.address ≠ x) →
@@ -382,9 +572,9 @@ theorem StateInv.forget_if_unheld {c : _root_.Link.Calls.Config} {s : ArrayLink}
     ∃ es q', ForgetIfUnheldPost c s q x es q' := by
   by_cases hnot : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val → n.address ≠ x
   · obtain ⟨es, q', post⟩ := inv.forget_unkept x hnot hfresh
-    exact ⟨es, q', { runs := post.runs, quiet := post.quiet, clock_eq := post.clock_eq,
+    exact ⟨es, q', { runs := post.runs, quiet := post.quiet, clock_eq := post.clock_eq, asked_eq := post.asked_eq,
                      inv := post.inv, fresh := post.fresh, spa_ne := fun _ => post.spa_ne }⟩
-  · exact ⟨[], q, { runs := .nil rfl, quiet := by simp, clock_eq := rfl, inv := inv,
+  · exact ⟨[], q, { runs := .nil rfl, quiet := by simp, clock_eq := rfl, asked_eq := rfl, inv := inv,
                     fresh := hfresh, spa_ne := fun h => absurd h hnot }⟩
 
 /-- Invert a successful Result bind. -/

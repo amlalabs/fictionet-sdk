@@ -88,6 +88,20 @@ theorem meets_inv {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {
           rw [rows_val] at h
           interval_cases k <;> first | rfl | (cases h; exact absurd rfl kept)
         exact absurd ((one i hi n1 h1 k1).trans (one j hj n2 h2 k2).symm) differ
+      | nbClaimsDistinct =>
+        intro i j differ n1 n2 h1 h2 k1 k2
+        have one : ∀ k n, rows.val[k]? = some n → ArpPlaceClaimed 6000#u64 n → k = 1 := by
+          intro k n read claimed
+          have inside := (List.getElem?_eq_some_iff.mp read).1
+          have low : k < 8 := by simpa [rows_val] using inside
+          rw [rows_val] at read
+          interval_cases k <;> first
+          | rfl
+          | cases read
+            rcases claimed with nonempty | live
+            · exact (nonempty rfl).elim
+            · exact (Nat.not_lt_zero _ live).elim
+        exact absurd ((one i n1 h1 k1).trans (one j n2 h2 k2).symm) differ
       | nbResolvedInTable =>
         intro n mem kept late
         exfalso

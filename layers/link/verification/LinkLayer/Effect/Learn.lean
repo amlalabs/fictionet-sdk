@@ -74,6 +74,11 @@ inductive LearnPlace (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (insert : Ins
   | taught {place : Usize} (lacks : at_ = count) (yes : insert = .Yes)
       (offered : Link.place_to_teach mem s now = ok place) : LearnPlace s now insert at_ count place
 
+/-- With no ordinary row, an active failed row for the same address has priority over an unrelated place. -/
+abbrev preferredPlace (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U32) (at_ count : Usize) :
+    Result Usize :=
+  if at_ = count then Link.failed4_place mem s now address else ok at_
+
 /-- The effect relation of `Link::learn`, one constructor per outcome. -/
 inductive LearnRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std.Array U8 6#usize)
     (now : U64) (insert : Insert) (announced : Announced) : Bool → Link M A N O N6 R6 D6 Ow OU → Prop
@@ -118,26 +123,28 @@ inductive LearnRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std
       (refuse : insert = .No) :
       LearnRun s address link now insert announced false s
   /-- Not held, to be added, and no place: not kept. -/
-  | full {count at_ : Usize} {before : When × Origin}
+  | full {count at_ home : Usize} {before : When × Origin}
       (group : Link.arp_group4 mem s address = ok false)
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
       (held : Link.held mem s at_ now = ok false)
       (add : insert ≠ .No)
-      (kept : LearnBefore mem s at_ count before)
-      (none : LearnPlace mem s now insert at_ count count) :
+      (preferred : preferredPlace mem s now address at_ count = ok home)
+      (kept : LearnBefore mem s home count before)
+      (none : LearnPlace mem s now insert home count count) :
       LearnRun s address link now insert announced false s
   /-- Not held, to be added, and a place: the triplet written there, `neighbours_used`
   raised if needed, and the hint updated. -/
-  | added {count at_ at1 used1 : Usize} {before : When × Origin} {rows rows' : Slice Neighbour}
+  | added {count at_ home at1 used1 : Usize} {before : When × Origin} {rows rows' : Slice Neighbour}
       {back : Slice Neighbour → N} {s' : Link M A N O N6 R6 D6 Ow OU}
       (group : Link.arp_group4 mem s address = ok false)
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
       (held : Link.held mem s at_ now = ok false)
       (add : insert ≠ .No)
-      (kept : LearnBefore mem s at_ count before)
-      (taken : LearnPlace mem s now insert at_ count at1)
+      (preferred : preferredPlace mem s now address at_ count = ok home)
+      (kept : LearnBefore mem s home count before)
+      (taken : LearnPlace mem s now insert home count at1)
       (room : at1 ≠ count)
       (nextUsed : at1 + 1#usize = ok used1)
       (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
@@ -267,13 +274,14 @@ private theorem learn_to_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
   obtain ⟨no, adds, h⟩ := Library.bind_ok_inv h
   obtain rfl : no = false := by cases insert <;> first | exact absurd rfl refuse | exact (Result.ok_injective adds).symm
   simp only [Bool.false_eq_true, ↓reduceIte] at h
+  obtain ⟨home, preferred, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨asked, origin⟩, kept, h⟩ := Library.bind_ok_inv h
   obtain ⟨at1, taken, h⟩ := Library.bind_ok_inv h
   by_cases none : at1 = count
   · rw [ite_eq_left none] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
     subst none
-    exact .full group len place held refuse (before_of mem kept) (place_of' mem taken)
+    exact .full group len place held refuse preferred (before_of mem kept) (place_of' mem taken)
   · rw [ite_eq_right none] at h
     obtain ⟨used1, nextUsed, h⟩ := Library.bind_ok_inv h
     rw [grown_eq, Std.bind_ok] at h
@@ -281,7 +289,7 @@ private theorem learn_to_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     obtain ⟨rows', write, h⟩ := Library.bind_ok_inv h
     obtain ⟨self1, rem, h⟩ := Library.bind_ok_inv h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-    exact .added group len place held refuse (before_of mem kept) (place_of' mem taken) none nextUsed
+    exact .added group len place held refuse preferred (before_of mem kept) (place_of' mem taken) none nextUsed
       asMut write rem
 
 private theorem learn_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
@@ -330,24 +338,26 @@ private theorem learn_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     simp only [lift, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [↓reduceIte]
-  | @full count at_ before group len place held add kept none =>
+  | @full count at_ home before group len place held add preferred kept none =>
     obtain ⟨asked, origin⟩ := before
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [lift, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     refine Library.bind_eq_ok.mpr ⟨false, by cases insert <;> first | exact absurd rfl add | rfl, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
+    refine Library.bind_eq_ok.mpr ⟨_, preferred, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, of_before mem kept, ?_⟩
     simp only [uncurry_apply_pair]
     refine Library.bind_eq_ok.mpr ⟨_, of_place mem none, ?_⟩
     rw [ite_eq_left rfl]
-  | @added count at_ at1 used1 before rows rows' back s' group len place held add kept taken room nextUsed asMut write rem =>
+  | @added count at_ home at1 used1 before rows rows' back s' group len place held add preferred kept taken room nextUsed asMut write rem =>
     obtain ⟨asked, origin⟩ := before
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [lift, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     refine Library.bind_eq_ok.mpr ⟨false, by cases insert <;> first | exact absurd rfl add | rfl, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
+    refine Library.bind_eq_ok.mpr ⟨_, preferred, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, of_before mem kept, ?_⟩
     simp only [uncurry_apply_pair]
     refine Library.bind_eq_ok.mpr ⟨_, of_place mem taken, ?_⟩
@@ -376,7 +386,7 @@ theorem LearnRun.frame {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {lin
   | merged _ _ _ _ _ _ _ rem =>
     have hf := ((remember_neighbour_effect mem _ _ _).mp rem).frame
     rw [hf]
-  | added _ _ _ _ _ _ _ _ _ _ _ rem =>
+  | added _ _ _ _ _ _ _ _ _ _ _ _ rem =>
     have hf := ((remember_neighbour_effect mem _ _ _).mp rem).frame
     rw [hf]
   | _ => rfl

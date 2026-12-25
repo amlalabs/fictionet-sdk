@@ -61,6 +61,9 @@ private theorem table_of_learned (learned : NeighbourLearned s t address mac out
   | renewed ordinary at_ kept named stale written =>
     rw [rows, written.rows]
     exact .renewed (not_group ordinary) at_ named kept stale
+  | recovered ordinary at_ empty named active written =>
+    rw [rows, written.rows]
+    exact .recovered (not_group ordinary) at_ named empty active
   | full ordinary unknown noPlace =>
     obtain ⟨given, place⟩ := place_to_teach_spec s t
     obtain rfl : given = 8#usize := Result.ok_injective (place.run.symm.trans noPlace)

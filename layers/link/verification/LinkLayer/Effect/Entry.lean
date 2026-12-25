@@ -1,3 +1,11 @@
+import LinkLayer.Effect.DestinationForSend
+import LinkLayer.Effect.RememberNeighbour
+import LinkLayer.Lemmas.Arp.Held
+import LinkLayer.Lemmas.Arp.Emit
+import LinkLayer.Effect.WriteRequest
+import LinkLayer.Effect.RequestHeader
+import LinkLayer.Inv.State.NewTick.Step
+import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Effect.Discovery.ArpKeptRx
 import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.Pull
@@ -236,6 +244,151 @@ theorem emit_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {tak
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact coh2
 
+/-- The rows an output may change, read at any common clock. A pair survives,
+and a request stamp either has the same earlier owner or is in a pending row
+whose native sent count is positive. -/
+structure ArpOutputRows (before after : ArrayLink) : Prop where
+  pairs : ∀ (at_ : U64) entry, ArpEntryHasRow { before with now := at_ } entry →
+    ArpEntryHasRow { after with now := at_ } entry
+  requests : ∀ row ∈ after.neighbours.val, ∀ at_ : U64, row.asked = .At at_ →
+    (∃ old ∈ before.neighbours.val, old.address = row.address ∧ old.asked = .At at_) ∨
+    (LinkEffect.isPending row.kept ∧ 0 < row.sent.val)
+
+/-- An upper call may move the clock, but it never writes an ARP row. -/
+theorem call_keeps_arp_rows {s next : ArrayLink} {now : U64}
+    {q : fictionet_interface_packets.LinkCall} {answer : fictionet_interface_packets.LinkAnswer}
+    (run : Link.call Mem s now q = ok (answer, next)) : next.neighbours = s.neighbours := by
+  unfold Link.call at run
+  obtain ⟨advanced, tick, run⟩ := bind_ok_elim run
+  have rows := (advance_step_kept tick).unchanged.1
+  cases q with
+  | Address4 _ =>
+    obtain ⟨other, write, run⟩ := bind_ok_elim run
+    obtain rfl := (Library.ok_pair_inj run).2
+    exact (address4_step_kept write).unchanged.1.trans rows
+  | Address _ =>
+    obtain ⟨other, write, run⟩ := bind_ok_elim run
+    obtain rfl := (Library.ok_pair_inj run).2
+    exact (request_step_kept write).unchanged.1.trans rows
+  | Confirm _ =>
+    obtain ⟨other, write, run⟩ := bind_ok_elim run
+    obtain rfl := (Library.ok_pair_inj run).2
+    exact (confirm6_step_kept write).unchanged.1.trans rows
+  | Report _ =>
+    obtain ⟨found, _, run⟩ := bind_ok_elim run
+    cases found <;> (obtain rfl := (Library.ok_pair_inj run).2; exact rows)
+  | Parameters =>
+    obtain ⟨_, _, run⟩ := bind_ok_elim run
+    obtain rfl := (Library.ok_pair_inj run).2
+    exact rows
+
+theorem ArpOutputRows.of_rows {before after : ArrayLink} (rows : after.neighbours = before.neighbours) :
+    ArpOutputRows before after := by
+  refine ⟨fun at_ entry held => by simpa only [ArpEntryHasRow, rows] using held, ?_⟩
+  intro row member at_ stamp
+  exact .inl ⟨row, rows ▸ member, rfl, stamp⟩
+
+/-- Wrapping a transport frame reads a next-hop row but changes no ARP row. -/
+theorem wrap_arp_rows {before after : ArrayLink} {now : U64}
+    {request : fictionet_interface_packets.Frame U32} {out octets : Slice U8}
+    (native : linkLayer.wrap before now request out = ok (after, octets)) : ArpOutputRows before after := by
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem before now request out =
+    ok (after, octets) at native
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap at native
+  obtain ⟨_, _, _, native⟩ := bind_pair_ok_elim native
+  split at native
+  · rw [ok.injEq, Prod.mk.injEq] at native
+    exact .of_rows (native.1 ▸ rfl)
+  · obtain ⟨link, selected, lookup, native⟩ := bind_pair_ok_elim native
+    have rows : selected.neighbours = before.neighbours := by
+      cases (LinkEffect.destination_for_send_to_run Mem lookup) with
+      | kept => rfl
+      | remembered _ _ remembered =>
+        rw [((LinkEffect.remember_neighbour_effect Mem _ _ _).mp remembered).frame]
+    cases link with
+    | none =>
+      rw [ok.injEq, Prod.mk.injEq] at native
+      exact .of_rows (native.1 ▸ rows)
+    | some _ =>
+      exact .of_rows ((wrap_resolved_step_kept native).unchanged.1.trans rows)
+
+private theorem write_request_arp_rows {a b : ArrayLink} {out octets : Slice U8}
+    (native : Link.write_request Mem a out = ok (b, octets)) : ArpOutputRows a b := by
+  obtain ⟨index, end_, wanted, size, same, changed⟩ := LinkEffect.write_request_effect Mem native
+  by_cases submitted : index = end_
+  · cases same submitted
+    exact .of_rows rfl
+  · obtain ⟨buffer, back, borrowed, old, put, sent, indexed, rows, count⟩ :=
+      (changed submitted).counted_rows
+    rw [mem_nb_mut] at borrowed
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj borrowed
+    obtain ⟨_, found, stored⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours index old put indexed
+    have wrote := (congrArg (·.val) rows).trans (stored _)
+    obtain ⟨candidate, ready⟩ := wanted_spec a a.now
+    have sameIndex := Library.ok_inj (ready.run.symm.trans wanted)
+    subst candidate
+    have n : end_ = 8#usize := Library.ok_inj (size.symm.trans (neighbours_len_eq a))
+    have below : index.val < 8 := by
+      have le := ready.idx_le
+      have different : index.val ≠ 8 := fun same => submitted (UScalar.eq_of_val_eq (by rw [n]; exact same))
+      omega
+    obtain ⟨_, picked, pick, pending, _, _, _⟩ := ready.found below
+    obtain rfl := Option.some.inj (pick.symm.trans found)
+    constructor
+    · intro at_ entry held
+      obtain ⟨row, member, resolved, live, address⟩ := held
+      obtain ⟨slot, inside, indexed⟩ := List.getElem_of_mem member
+      have selected : a.neighbours.val[slot]? = some row :=
+        (List.getElem?_eq_getElem inside).trans (congrArg some indexed)
+      have different : index.val ≠ slot := by
+        intro eq
+        rw [← eq, found] at selected
+        cases Option.some.inj selected
+        exact LinkEffect.isPending_ne_resolved pending resolved
+      refine ⟨row, List.mem_of_getElem? (i := slot) ?_, resolved, live, address⟩
+      rw [wrote, List.getElem?_set_ne different]
+      exact selected
+    · intro row member at_ stamp
+      rw [wrote] at member
+      rcases List.mem_or_eq_of_mem_set member with prior | rfl
+      · exact .inl ⟨row, prior, rfl, stamp⟩
+      · exact .inr ⟨rfl, show 0 < sent.val from by rw [count]; exact Nat.zero_lt_succ _⟩
+
+/-- The native emit either keeps the ARP rows or performs its actual request write. -/
+theorem emit_arp_rows {before after : ArrayLink} {now : U64} {out octets : Slice U8}
+    (native : linkLayer.emit before now out = ok (after, octets)) : ArpOutputRows before after := by
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem before now out =
+    ok (after, octets) at native
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at native
+  obtain ⟨advanced, clock, native⟩ := bind_ok_elim native
+  have first := (advance_step_kept clock).unchanged.1
+  split at native
+  · obtain ⟨_, ready, native⟩ := bind_triple_ok_elim native
+    obtain ⟨_, didNd, native⟩ := native
+    have rows := (write_nd_ready_step_kept didNd).unchanged.1.trans first
+    split at native
+    · rw [ok.injEq, Prod.mk.injEq] at native
+      exact .of_rows (native.1 ▸ rows)
+    · obtain ⟨pairs, remembered⟩ := write_request_arp_rows native
+      refine ⟨fun at_ entry held => pairs at_ entry (by simpa only [ArpEntryHasRow, rows] using held), ?_⟩
+      intro row member at_ stamp
+      rcases remembered row member at_ stamp with ⟨old, prior, same, asked⟩ | written
+      · exact .inl ⟨old, rows ▸ prior, same, asked⟩
+      · exact .inr written
+  · obtain ⟨owed, ready, popped, native⟩ := bind_pair_ok_elim native
+    have rows := (pop_owed_step_kept popped).unchanged.1.trans first
+    cases owed with
+    | Arp _ =>
+      obtain ⟨_, _, done⟩ := bind_ok_elim native
+      rw [ok.injEq, Prod.mk.injEq] at done
+      exact .of_rows (done.1 ▸ rows)
+    | Nd _ =>
+      obtain ⟨_, _, native⟩ := bind_ok_elim native
+      obtain ⟨_, _, _, native⟩ := bind_pair_ok_elim native
+      obtain ⟨_, _, done⟩ := bind_ok_elim native
+      rw [ok.injEq, Prod.mk.injEq] at done
+      exact .of_rows (done.1 ▸ rows)
+
 theorem drop_unsent_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken moved : Prop} (K : Keeper P heard taken moved) {s s' : ArrayLink} {now : U64}
     (coh : P s) (h : Link.drop_unsent Mem s now = ok s') : P s' := by
   unfold Link.drop_unsent at h
@@ -287,6 +440,107 @@ theorem unsent_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {t
     · exact K.step coh1 (dad_refused_step_kept h)
     · exact drop_unsent_preserves K coh1 h
   · exact drop_unsent_preserves K coh1 h
+
+/-- The part of output that the ARP record must justify. A newly stamped
+row is a pending request with a positive native attempt count. -/
+structure ArpOutputRecord (before after : ArrayLink) : Prop where
+  pairs : ∀ (at_ : U64) entry, ArpEntryHasRow { before with now := at_ } entry →
+    ArpEntryHasRow { after with now := at_ } entry
+  requests : ∀ q, ArpRequestsRecorded before q →
+    ∀ row ∈ after.neighbours.val, ∀ at_ : U64, row.asked = .At at_ →
+      (bytes4 row.address, at_.val) ∈ q.arp.asked ∨ (LinkEffect.isPending row.kept ∧ 0 < row.sent.val)
+
+theorem ArpOutputRows.to_record {before after : ArrayLink} (rows : ArpOutputRows before after) :
+    ArpOutputRecord before after := by
+  refine ⟨rows.pairs, ?_⟩
+  intro q record row member time stamp
+  rcases rows.requests row member time stamp with ⟨old, inside, named, asked⟩ | changed
+  · exact .inl (named ▸ record old inside time asked)
+  · exact .inr changed
+
+private theorem drop_unsent_arp_record {before after : ArrayLink} {now : U64}
+    (native : Link.drop_unsent Mem before now = ok after) : ArpOutputRecord before after := by
+  have unchanged : ArpOutputRecord before before := (ArpOutputRows.of_rows rfl).to_record
+  have output {out octets : Slice U8} (emit : linkLayer.emit before now out = ok (after, octets)) :
+      ArpOutputRecord before after := (emit_arp_rows emit).to_record
+  unfold Link.drop_unsent at native
+  split at native
+  · obtain ⟨_, _, native⟩ := bind_ok_elim native
+    split at native
+    · obtain ⟨_, _, native⟩ := bind_ok_elim native
+      dsimp only at native
+      split at native
+      · obtain ⟨_, _, _, native⟩ := bind_pair_ok_elim native
+        obtain ⟨_, _, emitted, exactState⟩ := bind_pair_ok_elim native
+        obtain rfl := Library.ok_inj exactState
+        exact output emitted
+      · obtain rfl := Library.ok_inj native
+        exact unchanged
+    · obtain ⟨_, ready, header, native⟩ := bind_pair_ok_elim native
+      have pairs (at_ : U64) entry (member : ArpEntryHasRow { before with now := at_ } entry) :
+          ArpEntryHasRow { ready with now := at_ } entry := by
+        cases (LinkEffect.request_header_effect Mem _ _ _).mp header with
+        | early => exact member
+        | scanned _ fail scan =>
+          have held := (LinkLayerArp.fail_due_arp_keeps_record_at fail).1 entry member
+          rw [scan.frame]
+          exact held
+      have requests (q : _root_.Link.Calls.State) (prior : ArpRequestsRecorded before q) :
+          ArpRequestsRecorded ready q := by
+        cases (LinkEffect.request_header_effect Mem _ _ _).mp header with
+        | early => exact prior
+        | scanned _ fail scan =>
+          rw [scan.frame]
+          exact (LinkLayerArp.fail_due_arp_keeps_record (q := q) fail).2 prior
+      dsimp only at native
+      split at native
+      · obtain ⟨_, _, native⟩ := bind_ok_elim native
+        split at native
+        · obtain ⟨_, _, _, native⟩ := bind_pair_ok_elim native
+          obtain ⟨_, _, emitted, exactState⟩ := bind_pair_ok_elim native
+          obtain rfl := Library.ok_inj exactState
+          have wrote := (emit_arp_rows emitted).to_record
+          exact ⟨fun at_ entry held => wrote.pairs at_ entry (pairs at_ entry held),
+            fun q prior => wrote.requests q (requests q prior)⟩
+        · obtain rfl := Library.ok_inj native
+          exact ⟨pairs, fun q prior row inside time stamp => .inl (requests q prior row inside time stamp)⟩
+      · obtain rfl := Library.ok_inj native
+        exact ⟨pairs, fun q prior row inside time stamp => .inl (requests q prior row inside time stamp)⟩
+  · obtain ⟨_, _, native⟩ := bind_ok_elim native
+    obtain ⟨_, _, native⟩ := bind_ok_elim native
+    obtain ⟨_, _, native⟩ := bind_ok_elim native
+    obtain ⟨_, _, native⟩ := bind_ok_elim native
+    dsimp only at native
+    split at native
+    · obtain ⟨_, _, _, native⟩ := bind_pair_ok_elim native
+      obtain ⟨_, _, emitted, exactState⟩ := bind_pair_ok_elim native
+      obtain rfl := Library.ok_inj exactState
+      exact output emitted
+    · obtain rfl := Library.ok_inj native
+      exact unchanged
+
+/-- A discarded prepared frame follows the native unsent path, including
+the internal ARP attempt and the case where only DAD reacted. -/
+theorem unsent_arp_record {before after : ArrayLink} {now : U64}
+    {why : fictionet_interface_datagrams.SendRefusal}
+    (native : linkLayer.unsent before now why = ok after) : ArpOutputRecord before after := by
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem before now why = ok after at native
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent at native
+  obtain ⟨advanced, stepped, native⟩ := bind_ok_elim native
+  have start := (ArpOutputRows.of_rows (advance_step_kept stepped).unchanged.1).to_record
+  have finish (out : ArpOutputRecord advanced after) : ArpOutputRecord before after := by
+    refine ⟨fun at_ entry held => out.pairs at_ entry (start.pairs at_ entry held), ?_⟩
+    intro q prior
+    have known := prior.same (congrArg (·.val) (advance_step_kept stepped).unchanged.1)
+    exact out.requests q known
+  split at native
+  · obtain ⟨_, _, native⟩ := bind_ok_elim native
+    split at native
+    · exact finish ((ArpOutputRows.of_rows (dad_refused_step_kept native).unchanged.1).to_record)
+    · exact finish (drop_unsent_arp_record native)
+  · exact finish (drop_unsent_arp_record native)
+
+#print axioms unsent_arp_record
 
 /-- What a pull does before it hands a notice up. -/
 theorem swept_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken moved : Prop} (K : Keeper P heard taken moved)

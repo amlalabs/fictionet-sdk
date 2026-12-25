@@ -1,6 +1,6 @@
 import FictionetLayerLinkCounted.discovery_Link_router_place_loop
 import FictionetLayerLinkCounted.discovery_Link_router_victim_loop
-import FictionetLayerLinkCounted.Link_failed4_loop
+import FictionetLayerLinkCounted.Link_failed4_place_loop
 import FictionetLayerLinkCounted.nd_Nd_listens_loop
 import FictionetLayerLinkCounted.Link_held
 import CoreProofs.Lemmas.Loop.For
@@ -49,19 +49,19 @@ theorem discovery.Link.router_victim_loop_rounds_le
       bound_done
     · bound_done
 
-theorem Link.failed4_loop_rounds_le
+theorem Link.failed4_place_loop_rounds_le
   (now : Std.U64) (address : Std.U32) (neighbours : Slice Neighbour)
   («at» : Std.Usize) :
-    Bounded (Link.failed4_loop now address neighbours «at») ((Slice.len neighbours).val - «at».val) := by
+    Bounded (Link.failed4_place_loop now address neighbours «at») ((Slice.len neighbours).val - «at».val) := by
   generalize hk : (Slice.len neighbours).val - «at».val = k
   induction k using Nat.strong_induction_on generalizing «at» with
   | _ k ih =>
     subst hk
-    rw [Link.failed4_loop]
+    rw [Link.failed4_place_loop]
     bound_ite
     · rename_i h
       obtain ⟨next, hn, hv⟩ := Loop.loopIndex_next «at» (Slice.len neighbours) (by scalar_tac)
-      have IH : Bounded (Link.failed4_loop now address neighbours next)
+      have IH : Bounded (Link.failed4_place_loop now address neighbours next)
           ((Slice.len neighbours).val - next.val) := ih _ (by scalar_tac) next rfl
       clear ih
       bound_done

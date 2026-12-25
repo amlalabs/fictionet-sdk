@@ -1,3 +1,6 @@
+import LinkLayer.Effect.Entry
+import LinkLayer.Top.Deps.Wrap
+import LinkLayer.Top.Form.PacketsUp
 import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Form.DisabledV6.PrepareOwed
 import LinkLayer.Top.Form.FirstSolicit
@@ -436,5 +439,133 @@ theorem disabledV6EthConfigRel_prepare {c₀ : _root_.Link.Calls.Config}
       exact ⟨{ cs with state := q2_fl }, body2.runs, ⟨⟨hq_owed_nil, inv2.fresh⟩, hq_up_nil, inv2.q_missed_false,
         fun hc => by rw [inv2.q_ipv6_disabled] at hc; cases hc⟩⟩
   · exact disabledV6EthConfigRel_prepare_owed body now1 s1 rfl hnow1_val hlt_max hrun_t hsil_t inv1 hsettle hdef h0
+
+/-- The exact prepared Link and chosen log keep the reached ARP record. -/
+theorem DisabledV6EthConfigRel.prepare_arp_record {c₀ : _root_.Link.Calls.Config}
+    {before after : ArrayLink} {now : U64} {offer : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
+    {start events : List LinkConfigEv} {crossed : LinkCrossed}
+    (prior : DisabledV6EthConfigRel c₀ before start crossed)
+    (returned : DisabledV6EthConfigRel c₀ after (start ++ events) crossed)
+    (normal : ∀ ev ∈ events, ∃ ordinary, ev = .normal ordinary)
+    (ran : linkLayer.prepare before now = ok (offer, after)) (within : after.now.val < U64.max)
+    (record : LinkArpRecord c₀ before start) : LinkArpRecord c₀ after (start ++ events) := by
+  obtain ⟨cs, here⟩ := prior
+  obtain ⟨next, there⟩ := returned
+  refine arp_record_of_no_frame (tail := []) here.kept (by simpa only [List.append_nil] using there.kept)
+    normal (by simp) ?_ ?_ record
+  · intro old out oldRun outRun entry member earlier held
+    rw [(linkConfigRuns_agree oldRun here.runs).2.arp_eq] at earlier
+    rw [(linkConfigRuns_agree outRun there.runs).2.arp_eq] at member
+    have fresh := there.inv.fresh entry member
+    have bound : after.now.val < entry.2 + before.keep_ms.val := by
+      change (shadowLink after).now.val < entry.2 + (shadowLink before).keep_ms.val
+      rw [← here.inv.shadow.station_timeout, ← there.inv.shadow.clock_eq]
+      exact fresh
+    exact (prepare_keeps_arp_rows (q := cs.state) ran).1 entry
+      (here.inv.shadow.arp_entry_held_at earlier held bound within)
+  · intro old _ _ _ asked known row member at_ stamp
+    exact asked ((prepare_keeps_arp_rows (q := old.state) ran).2 known row member at_ stamp)
+
+#print axioms DisabledV6EthConfigRel.prepare_arp_record
+
+private theorem DisabledV6EthConfigRel.output_arp_record {c₀ : _root_.Link.Calls.Config}
+    {before after : ArrayLink}
+    {start events : List LinkConfigEv} {crossed tail : LinkCrossed}
+    (prior : DisabledV6EthConfigRel c₀ before start crossed)
+    (returned : DisabledV6EthConfigRel c₀ after (start ++ events) (crossed ++ tail))
+    (normal : ∀ ev ∈ events, ∃ ordinary, ev = .normal ordinary)
+    (noFrame : ∀ frame, .below frame ∉ tail)
+    (rows : ArpOutputRecord before after) (within : after.now.val < U64.max)
+    (record : LinkArpRecord c₀ before start) : LinkArpRecord c₀ after (start ++ events) := by
+  obtain ⟨cs, here⟩ := prior
+  obtain ⟨next, there⟩ := returned
+  have kept := here.kept
+  have keptAfter := there.kept
+  refine arp_record_of_no_frame kept keptAfter normal noFrame ?_ ?_ record
+  · intro old out oldRun outRun entry member earlier held
+    rw [(linkConfigRuns_agree oldRun here.runs).2.arp_eq] at earlier
+    rw [(linkConfigRuns_agree outRun there.runs).2.arp_eq] at member
+    have fresh := there.inv.fresh entry member
+    have bound : after.now.val < entry.2 + before.keep_ms.val := by
+      change (shadowLink after).now.val < entry.2 + (shadowLink before).keep_ms.val
+      rw [← here.inv.shadow.station_timeout, ← there.inv.shadow.clock_eq]
+      exact fresh
+    exact rows.pairs after.now entry (here.inv.shadow.arp_entry_held_at earlier held bound within)
+  · intro prior out _ outRun asked known row member at_ stamp
+    rcases rows.requests prior.state known row member at_ stamp with earlier | newStamp
+    · exact asked earlier
+    · rw [(linkConfigRuns_agree outRun there.runs).2.arp_eq]
+      exact arp_record_of_pending_attempt there.runs there.inv.shadow rfl member newStamp.1 newStamp.2 stamp
+
+/-- A native Link output keeps its ARP pairs, and the request stamp it
+actually writes has the same address and time in the selected log. -/
+theorem DisabledV6EthConfigRel.emit_arp_record {c₀ : _root_.Link.Calls.Config}
+    {before after : ArrayLink} {now : U64} {buffer wire : Slice U8}
+    {start events : List LinkConfigEv} {crossed : LinkCrossed}
+    (prior : DisabledV6EthConfigRel c₀ before start crossed)
+    (returned : DisabledV6EthConfigRel c₀ after (start ++ events)
+      (crossed ++ [.down (.unit () wire.val)]))
+    (normal : ∀ ev ∈ events, ∃ ordinary, ev = .normal ordinary)
+    (ran : linkLayer.emit before now buffer = ok (after, wire)) (within : after.now.val < U64.max)
+    (record : LinkArpRecord c₀ before start) : LinkArpRecord c₀ after (start ++ events) :=
+  prior.output_arp_record returned normal (by simp) (emit_arp_rows ran).to_record within record
+
+/-- Wrapping an actual transport frame retains the ARP record of the selected output run. -/
+theorem DisabledV6EthConfigRel.wrap_arp_record {c₀ : _root_.Link.Calls.Config}
+    {before after : ArrayLink} {now : U64} {buffer wire : Slice U8}
+    {request : fictionet_interface_packets.Frame U32} {body padded : List U8}
+    {start events : List LinkConfigEv} {crossed : LinkCrossed}
+    (prior : DisabledV6EthConfigRel c₀ before start crossed)
+    (returned : DisabledV6EthConfigRel c₀ after (start ++ events)
+      (crossed ++ [.above (.unit request body), .down (.unit () padded)]))
+    (normal : ∀ ev ∈ events, ∃ ordinary, ev = .normal ordinary)
+    (ran : linkLayer.wrap before now request buffer = ok (after, wire)) (within : after.now.val < U64.max)
+    (record : LinkArpRecord c₀ before start) : LinkArpRecord c₀ after (start ++ events) :=
+  prior.output_arp_record returned normal (by simp) (wrap_arp_rows ran).to_record within record
+
+/-- Discarding a prepared Ethernet frame preserves the record on the actual
+unsent suffix, including any internal request attempt. -/
+theorem DisabledV6EthConfigRel.unsent_arp_record {c₀ : _root_.Link.Calls.Config}
+    {before after : ArrayLink} {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
+    {start events : List LinkConfigEv} {crossed tail : LinkCrossed}
+    (prior : DisabledV6EthConfigRel c₀ before start crossed)
+    (returned : DisabledV6EthConfigRel c₀ after (start ++ events) (crossed ++ tail))
+    (normal : ∀ ev ∈ events, ∃ ordinary, ev = .normal ordinary)
+    (noFrame : ∀ frame, .below frame ∉ tail)
+    (ran : linkLayer.unsent before now why = ok after) (within : after.now.val < U64.max)
+    (record : LinkArpRecord c₀ before start) : LinkArpRecord c₀ after (start ++ events) :=
+  prior.output_arp_record returned normal noFrame (LinkLayerArp.unsent_arp_record ran) within record
+
+/-- Deferral can move Link's clock without writing any ARP row. -/
+theorem DisabledV6EthConfigRel.deferred_arp_record {c₀ : _root_.Link.Calls.Config}
+    {before after : ArrayLink} {now : U64}
+    {start events : List LinkConfigEv} {crossed tail : LinkCrossed}
+    (prior : DisabledV6EthConfigRel c₀ before start crossed)
+    (returned : DisabledV6EthConfigRel c₀ after (start ++ events) (crossed ++ tail))
+    (normal : ∀ ev ∈ events, ∃ ordinary, ev = .normal ordinary)
+    (noFrame : ∀ frame, .below frame ∉ tail)
+    (ran : linkLayer.deferred before now = ok after) (within : after.now.val < U64.max)
+    (record : LinkArpRecord c₀ before start) : LinkArpRecord c₀ after (start ++ events) := by
+  obtain rfl := Library.ok_inj ((LinkEffect.deferred_eq Mem before now).symm.trans ran)
+  have rows : (LinkEffect.markDeferred (LinkEffect.advancedLink before now)).neighbours = before.neighbours := rfl
+  exact prior.output_arp_record returned normal noFrame (ArpOutputRows.of_rows rows).to_record within record
+
+/-- The upper call keeps the rows, interpreted at the clock of its returned history. -/
+theorem DisabledV6EthConfigRel.call_arp_record {c₀ : _root_.Link.Calls.Config}
+    {before after : ArrayLink} {now : U64}
+    {request : fictionet_interface_packets.LinkCall} {answer : fictionet_interface_packets.LinkAnswer}
+    {start events : List LinkConfigEv} {crossed : LinkCrossed}
+    (prior : DisabledV6EthConfigRel c₀ before start crossed)
+    (returned : DisabledV6EthConfigRel c₀ after (start ++ events) (crossed ++ [.above (.call request), .up (.answer answer)]))
+    (normal : ∀ ev ∈ events, ∃ ordinary, ev = .normal ordinary)
+    (ran : Link.call Mem before now request = ok (answer, after)) (within : after.now.val < U64.max)
+    (record : LinkArpRecord c₀ before start) : LinkArpRecord c₀ after (start ++ events) :=
+  prior.output_arp_record returned normal (by simp) (ArpOutputRows.of_rows (call_keeps_arp_rows ran)).to_record within record
+
+#print axioms DisabledV6EthConfigRel.call_arp_record
+#print axioms DisabledV6EthConfigRel.deferred_arp_record
+#print axioms DisabledV6EthConfigRel.unsent_arp_record
+#print axioms DisabledV6EthConfigRel.emit_arp_record
+#print axioms DisabledV6EthConfigRel.wrap_arp_record
 
 end LinkLayerForm

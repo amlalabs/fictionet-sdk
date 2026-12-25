@@ -697,13 +697,8 @@ private theorem discovery_keeps_medium {s s' : ArrayLink} {now : U64}
 
 private theorem learn_keeps_medium {s s' : ArrayLink} {address : U32}
     {link : Std.Array U8 6#usize} {now : U64} {insert : Insert} {announced : Announced} {b : Bool}
-    (h : Link.learn Mem s address link now insert announced = ok (b, s')) : s'.medium = s.medium := by
-  cases (LinkEffect.learn_effect Mem s address link now insert announced b s').mp h with
-  | group | locked | refused | full => rfl
-  | merged _ _ _ _ _ _ _ remember =>
-    rw [(LinkEffect.remember_neighbour_effect Mem _ _ _).mp remember |>.frame]
-  | added _ _ _ _ _ _ _ _ _ _ _ remember =>
-    rw [(LinkEffect.remember_neighbour_effect Mem _ _ _).mp remember |>.frame]
+    (h : Link.learn Mem s address link now insert announced = ok (b, s')) : s'.medium = s.medium :=
+  congrArg (·.medium) ((LinkEffect.learn_effect Mem s address link now insert announced b s').mp h).frame
 
 private theorem arp_keeps_medium {s s' : ArrayLink} {now : U64} {p : Slice U8}
     (h : Link.arp Mem s now p = ok s') : s'.medium = s.medium := by

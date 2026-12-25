@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicPollJoinNoCall
+import StackProofs.Top.Glue.PollPublicPollJoinLinkArpLaws
 import StackProofs.Top.Glue.PollPublicPollJoinState
 import StackProofs.Top.Glue.PollCursorFreshBundle
 import StackProofs.Top.Glue.PollNetTraceUdpEnds
@@ -155,7 +156,7 @@ def PublicJoinedSince (m : PublicModel p) (T : U64) (clock : StackDriven.IpState
     (transportsTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst p.udp.fictionet_layer_udpmemoryMemoryInst)
     (Unlessoned ipLessonCall ipLessonAnswer
       (ChainInv linkTakes (ipStill p.R p.MB)
-        (LayerTimed (LinkLeftNormalFrom m.base.link.r₁ m.base.link.Rel₁ m.linkLog) m.linkRules T m.linkLog m.linkEvents)
+        (PublicLinkSince m T)
         (fun ip h => LayerTimed (PublicIpKept m) m.ipRules T m.ipLog m.ipEvents ip h ∧ clock ip h)))
     (fun pair h => PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m) pair h ∧ FromBelow (TcpHears heard) h) s H
 

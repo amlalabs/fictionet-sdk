@@ -87,7 +87,8 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : Stack p.R 
         medium := ?_, marked := stack_copied_config_gen_marked copy, maxTime := ?_, timeRead := ?_, installed := ?_
         owed := ?_, called := StackStep.keeps_linkCalled (.untouched link) at_.lower.called
         held := at_.lower.held.same_link link (congrArg liveAddrs4 ip) (congrArg liveGateway4 ip)
-          (configured6 := congrArg ipConfiguredCidrs6 ip) }
+          (configured6 := congrArg ipConfiguredCidrs6 ip)
+        arp := at_.lower.arp.frame rfl rfl (congrArg (·.neighbours) link) }
       · rcases at_.lower.lower with staged | aligned
         · refine .inl ⟨?_, ?_, ?_, ?_⟩
           · change m.base.linkClock.Stage { copied.link with receive_limit := _ } _ _ _

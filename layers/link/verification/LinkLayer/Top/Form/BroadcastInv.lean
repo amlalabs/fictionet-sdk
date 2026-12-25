@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.NewTick.Step
 import LinkLayer.Lemmas.Driven.Broadcasts
 import LinkLayer.Top.Form.Broadcasts
 import LinkLayer.Top.Form.BroadcastNative
@@ -19,24 +20,6 @@ open LinkLayerState LinkLayerArp LinkDriven LinkEffect LinkRecord PartFrame
 set_option autoImplicit false
 
 namespace LinkLayerForm
-
-private theorem filter_find?_of_pred_true {α : Type} {p : _root_.Link.Bytes → Bool}
-    (xs : List (_root_.Link.Bytes × α)) (k : _root_.Link.Bytes) (hp : p k = true) :
-    (xs.filter (fun x => p x.1)).find? (fun e => e.1 == k) = xs.find? (fun e => e.1 == k) := by
-  induction xs with
-  | nil => rfl
-  | cons x rest ih =>
-    by_cases hpx : p x.1 = true
-    · simp only [List.filter_cons, hpx, ↓reduceIte, List.find?_cons]
-      cases hkx : (x.1 == k) <;> simp [ih]
-    · have hpf : p x.1 = false := Bool.eq_false_iff.mpr hpx
-      have hne : (x.1 == k) = false := by
-        cases hkx : (x.1 == k)
-        · rfl
-        · have heq : x.1 = k := beq_iff_eq.mp hkx
-          rw [heq, hp] at hpf; cases hpf
-      simp only [List.filter_cons, hpf, Bool.false_eq_true, ↓reduceIte, List.find?_cons, hne]
-      exact ih
 
 private theorem filter_filter_of_pred_true {α : Type} {p : _root_.Link.Bytes → Bool}
     (xs : List (_root_.Link.Bytes × α)) (k : _root_.Link.Bytes) (P : _root_.Link.Bytes × α → Prop)
@@ -207,6 +190,23 @@ theorem stateInv_set_ipv4_broadcasts_at
       obtain ⟨keptOld', eq'⟩ := named after' keptM
       rw [eq, eq']
       exact inv.nb_nodup i j hi hj different old old' here here' keptOld keptOld'
+    case nbClaimsDistinct =>
+      intro i j different n m readN readM claimN claimM
+      have hi := (List.getElem?_eq_some_iff.mp readN).1
+      have hj := (List.getElem?_eq_some_iff.mp readM).1
+      rw [nb_len_8] at hi hj
+      obtain ⟨old, here, after⟩ := back i hi n readN
+      obtain ⟨old', here', after'⟩ := back j hj m readM
+      have named {before after : Neighbour} (changed : Became c'.station clock before after)
+          (claimed : ArpPlaceClaimed s.now after) : ArpPlaceClaimed s.now before ∧ after.address = before.address := by
+        rcases changed with ⟨_, rfl⟩ | ⟨_, _, empty, zero, _⟩ | ⟨some_, rfl⟩
+        · exact ⟨claimed, rfl⟩
+        · simp [ArpPlaceClaimed, empty, zero] at claimed
+        · exact ⟨.inl some_, rfl⟩
+      obtain ⟨oldClaim, eq⟩ := named after claimN
+      obtain ⟨oldClaim', eq'⟩ := named after' claimM
+      rw [eq, eq']
+      exact inv.nb_claims_distinct i j different old old' here here' oldClaim oldClaim'
     case nbResolvedInTable =>
       intro n member resolved live
       obtain ⟨old, oldMember, after⟩ := backMem n member
@@ -364,6 +364,50 @@ theorem stateInv_set_ipv4_broadcasts_at
       · right; rw [stays]; rfl
     omega
 
+/-- At the reached clock, a broadcast update keeps exactly the live pairs whose addresses are not broadcasts. -/
+theorem arpEntryHasRow_set_ipv4_broadcasts {c : _root_.Link.Calls.Config} {s s0 : ArrayLink}
+    {q : _root_.Link.Calls.State} {bs : Slice U32} {clock : U64}
+    (inv : StateInv c s q) (early : clock.val ≤ s.now.val)
+    (spaced : clock.val < s.now.val → EmptySpaced { s with now := clock })
+    (run : Link.set_ipv4_broadcasts Mem { s with now := clock } bs = ok s0)
+    (entry : _root_.Link.Arp.Entry × Nat) :
+    let station := (withBroadcasts c ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)).station
+    ArpEntryHasRow { s0 with now := s.now } entry ↔
+      ArpEntryHasRow s entry ∧ isIpv4BroadcastBool station entry.1.spa = false := by
+  intro station
+  have agree : ArpBroadcastsAgree s0 station :=
+    LinkLayerReceive.set_ipv4_broadcasts_agrees { s with now := clock } s0 c.station bs run
+  have rows := row_became inv (emptySpaced_at_of_stateInv inv early spaced) run agree
+  constructor
+  · rintro ⟨new, member, resolved, live, address⟩
+    obtain ⟨slot, inside, rfl⟩ := List.getElem_of_mem member
+    have prior : slot < s.neighbours.val.length := by
+      rw [s.neighbours.property]
+      rwa [s0.neighbours.property] at inside
+    have oldRead := List.getElem?_eq_getElem prior
+    have newRead := List.getElem?_eq_getElem inside
+    rcases rows slot _ _ oldRead newRead with ⟨plain, same⟩ | ⟨_, _, empty, _⟩ | ⟨_, after⟩
+    · rw [same] at resolved live address
+      exact ⟨⟨_, List.getElem_mem prior, resolved, live, address⟩, address ▸ plain⟩
+    · rw [resolved] at empty
+      cases empty
+    · rw [after] at live
+      exact (Nat.not_lt_of_ge early live).elim
+  · rintro ⟨⟨old, member, resolved, live, address⟩, plain⟩
+    obtain ⟨slot, inside, rfl⟩ := List.getElem_of_mem member
+    have later : slot < s0.neighbours.val.length := by
+      rw [s0.neighbours.property]
+      rwa [s.neighbours.property] at inside
+    have oldRead := List.getElem?_eq_getElem inside
+    have newRead := List.getElem?_eq_getElem later
+    have kept := (LinkLayerTop.set_ipv4_broadcasts_row run slot _ _ oldRead newRead).2
+    have unchanged := kept (fun changed => by
+      rw [broadcast_hop4_iff_station_isIpv4Broadcast agree, ok.injEq, address, plain] at changed
+      cases changed.2)
+    exact ⟨_, List.getElem_mem later, unchanged.symm ▸ resolved, unchanged.symm ▸ live,
+      unchanged.symm ▸ address⟩
+
+#print axioms arpEntryHasRow_set_ipv4_broadcasts
 #print axioms stateInv_set_ipv4_broadcasts_at
 
 end LinkLayerForm

@@ -1,3 +1,4 @@
+import LinkLayer.Top.Form.Agree
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
 import StackProofs.Top.Glue.PollAppliedHeld
 import StackProofs.Top.Glue.PollTcpHostRan
@@ -45,6 +46,14 @@ structure PublicOwedAt (ip : StackDriven.IpState p.R p.MB) (l : List IpNativeRou
     Prop where
   layer : point.ip = ip
 
+/-- The reached Ethernet record is read at the latest clock of its Link log.
+The model's configuration target can lag an aligned Link after a poll. -/
+def PublicArpRecorded (p : PublicProfile) (s : p.Iface) (m : PublicModel p) : Prop :=
+  m.base.medium = .Ethernet → ∀ now : U64,
+    (LinkLayerForm.linkConfigRfc m.base.linkCfg).latest m.linkLog = now.val →
+    LinkLayerForm.LinkArpRecord m.base.linkCfg
+      { (unlimitedStack s.stack).link with now } m.linkLog
+
 /-- Link and IP at their histories, with what a call reads of the stack's clock. -/
 structure PublicLowerReached (p : PublicProfile) (s : p.Iface) (m : PublicModel p) : Prop where
   lower : ColdWildcardLowerAt m.base.link m.base.linkClock m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
@@ -68,6 +77,7 @@ structure PublicLowerReached (p : PublicProfile) (s : p.Iface) (m : PublicModel 
   called : IfaceLinkCalled s
   /-- The layers hold the addressing last applied, and only the routes the interface shows may be newer. -/
   held : AppliedHeld s m.applied
+  arp : PublicArpRecorded p s m
 
 /-- **At every reached state** IP has places for four addresses and eight routes of each family. -/
 theorem PublicLowerReached.table_limits {s : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p s m) :
