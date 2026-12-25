@@ -162,20 +162,7 @@ theorem GotGaveOf.step {g told : Program} {r more : Records} {step : Step} {tcpN
       · have other : n' ≠ n := by rintro rfl; exact eq (apart k h n' named has)
         rw [gave, put, ite_eq_right eq, given_sends_other sends other]; exact before.gave k n named
 
-/-- No frame came to a program that got none. -/
-theorem GotGaveOf.none_came {g : Program} {r more : Records} {step : Step} (gg : GotGaveOf g r)
-    (frames : framesPassed more.linkEvents =
-      (step.read.filter (·.length ≤ g.limit.val)).map .came ++ step.wrote.map .went)
-    (none_ : g.got.map Prod.snd ++ step.read = []) : cameIn (r.and more).linkEvents = [] := by
-  obtain ⟨none_, read⟩ := List.append_eq_nil_iff.mp none_
-  change cameIn (r.linkEvents ++ more.linkEvents) = []
-  rw [cameIn_append, cameIn_of_frames frames, read, List.filter_nil, List.append_nil]
-  exact List.eq_nil_iff_forall_not_mem.mpr fun frame mem => by
-    have := gg.got frame mem
-    rw [none_] at this; cases this
-
 #print axioms ProgramOf.names_apart
 #print axioms GotGaveOf.step
-#print axioms GotGaveOf.none_came
 
 end StackAccept
