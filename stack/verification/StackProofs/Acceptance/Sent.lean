@@ -331,7 +331,7 @@ def HasSource (source : List UInt8) : Prop :=
     (source.length = 16 → IpNow s r fun st => ∃ a : List UInt8, a.length = 16 ∧ (st.hostConfig s.ip).own6 a = true)
 
 /-- A packet that could go now, had it the link address of its next hop, goes first to `hop`. -/
-inductive Wants (now : Nat) (hop : List UInt8) : Prop where
+inductive Wants (addressing : iface.Addressing) (now : Nat) (hop : List UInt8) : Prop where
   | syn (d : Dial) (dialled : d ∈ g.dials) (from_ : HasSource s r (d.path r).source) (goes : GoesTo s r now (d.path r) hop)
       (none_ : ConnectionNow o s r d.nm fun _ log =>
         ended (proj (entries log)) = false ∧ ourSyns (proj (entries log)) = [])
@@ -341,10 +341,11 @@ inductive Wants (now : Nat) (hop : List UInt8) : Prop where
   | reset (st : _) (q : QueuedReply) (rest : List QueuedReply) (owed : owedState (TcpLayerTopJoin.project r.tcpLog) = some st)
       (first : st.replies ++ st.aborts.map Prod.snd = q :: rest) (from_ : HasSource s r (endsOf q).1)
       (goes : GoesTo s r now (pathOf (endsOf q).1 (endsOf q).2 (serviceOf q)) hop)
+  /-- Its source is the one it goes from (`GoesFrom`). Where the host may choose among several, `hop` is the first hop from each. -/
   | datagram (slot : _) (x : _) (rest : _) (first : waiting r slot = x :: rest)
-      (from_ : HasSource s r (RfcFormIpReading.ipAddrOf x.2.source))
-      (goes : GoesTo s r now
-        (pathOf (RfcFormIpReading.ipAddrOf x.2.source) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0) hop)
+      (from_ : ∃ a, GoesFrom s r addressing x.2 a ∧ HasSource s r (RfcFormIpReading.ipAddrOf a))
+      (goes : ∀ a, GoesFrom s r addressing x.2 a → HasSource s r (RfcFormIpReading.ipAddrOf a) → GoesTo s r now
+        (pathOf (RfcFormIpReading.ipAddrOf a) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0) hop)
 
 /-- Nothing that may go is left, at the time `clock`; with `noRoom`, the device refused a frame. -/
 structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where

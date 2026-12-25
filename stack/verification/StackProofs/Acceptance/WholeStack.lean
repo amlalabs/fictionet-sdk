@@ -277,7 +277,7 @@ structure WakesFor (o : Offsets) (s : Settings) (r : Records) (g : Program) (ste
   late : ∀ t, msOf from_ ≤ t → Late o s r (g.polledAt ++ [(msOf from_, r)]) False t → Before from_ due (t + 1)
   now : due = some from_ ∨ NothingLeft o s r g False step.addressing from_
   /-- A packet that waits because no request for its hop may go yet is asked for as soon as one may. -/
-  spaced : ∀ hop, Wants o s r g (msOf from_) hop → NoRequestYet s r (msOf from_) hop → ¬ LinkWaits s r hop →
+  spaced : ∀ hop, Wants o s r g step.addressing (msOf from_) hop → NoRequestYet s r (msOf from_) hop → ¬ LinkWaits s r hop →
     ∀ t, msOf from_ < t → ¬ NoRequestYet s r t hop → Before from_ due (t + 1)
   /-- The same for the first message of IP, in one run of its rules, as in `NothingLeft.messages`: they leave open whether a
   Redirect moves a message that is owed (`RedirectRerouted4`). -/
