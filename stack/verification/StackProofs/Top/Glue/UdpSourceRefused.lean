@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.UdpStackHolds
-import UdpLayer.Effect.BootstrapSend
+import UdpLayer.Top.BootstrapSend
 
 /-! # Whether the source of a datagram is refused when it is sent
 
