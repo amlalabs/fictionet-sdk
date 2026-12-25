@@ -91,8 +91,8 @@ private theorem PublicCall.stands {before after : p.State} {model : PublicModel 
   | releaseTcp _ _ _ _ ran =>
     exact quiet (fun _ h => h) (.beside (congrArg sockets.SocketSet.udp (tcp_release_only ran) :)) idle fun _ _ h => h
   | accept _ _ _ _ _ ran =>
-    exact quiet (fun _ h => h) (.beside (congrArg sockets.SocketSet.udp (public_tcp_accept_ran
-      (laws := p.storage.tcpLayer) (mtu := model.base.mtu) p.storage.tcpLayer.rows ran).2 :)) idle fun _ _ h => h
+    exact quiet (fun _ h => h) (.beside (congrArg sockets.SocketSet.udp (public_tcp_accept_calls (timed := false)
+      (laws := p.storage.tcpLayer) (mtu := model.base.mtu) p.storage.tcpLayer.rows ran).choose_spec.2.2 :)) idle fun _ _ h => h
   | addUdp answer next ran =>
     obtain ⟨added, rest⟩ := udpRoomCall_of_add (before := before) (after := before.withSockets next) ran
     exact quiet (fun _ h => h) (.table (.add answer added) (congrArg before.withSockets rest)) idle fun _ _ h => h
