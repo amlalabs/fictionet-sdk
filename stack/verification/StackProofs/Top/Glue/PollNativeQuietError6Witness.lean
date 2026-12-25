@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollNativeQuietError6
+import IpLayer.Top.InitialState
+import IpLayer.Top.Routed.Reasons6
 import StackProofs.Top.Glue.PollInitialIfaceReadback
 
 /-! # The five reasons for no ICMPv6 error can hold and can fail

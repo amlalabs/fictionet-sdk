@@ -46,7 +46,7 @@ theorem HeldAt.wrong (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h 
     rw [at_.inv.ringFrozen, at_.inv.owed.frames_len]
     exact full.ge
   have redirect := hostSameCore_redirOf told.core
-  have left := told.at_ at_ clock
+  have left := told.at_ told.wrote at_ clock
   by_cases over : OverPadded6 (hostConfigTaking h.host (sty.takenFor6 c₀ now (wire made.val))) (wire made.val)
   · -- The rules drop it in silence, and the host owes no message about its unknown option.
     obtain rfl : owe = none := reject6_unowed told.step.1

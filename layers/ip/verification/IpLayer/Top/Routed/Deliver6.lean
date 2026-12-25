@@ -144,7 +144,7 @@ theorem RoutedAt.arrive_message6 (at_ : RoutedAt mem c₀ h s st) (now : U64)
               let (a, host) ← v6.icmp mem host (callNow now) false p
               ok (a, { s1 with host })) ∨
           (q = st.q ∧ AsksEcho6 (wire p.val) offset.val ∧ st.q.ring ≤ st.q.owed.length ∧
-            LeftOwed mem s.host (callNow now) ∧ (host.now = s.host.now ∨ host.now = callNow now) ∧
+            LeftOwed mem s.host (callNow now) ∧ (h.routes6 = [] ∧ host.now = s.host.now ∨ host.now = callNow now) ∧
             arrives = ok (.Done, { s1 with host }))) := by
   intro arrives taken
   rcases at_.arrive_decoded6 now forward group decode (by rw [upper]; nofun) with dropped |
@@ -166,7 +166,7 @@ theorem RoutedAt.arrive_message6 (at_ : RoutedAt mem c₀ h s st) (now : U64)
   · exact .inr ⟨s1, host, q, at1, redirect, message, accepted, names, quiet, .inl ⟨time, aged, room, called.trans (by rw [run])⟩⟩
   · exact .inr ⟨s1, host, st.q, at1, redirect, message, accepted, names, quiet,
       .inr ⟨rfl, asks, full, waits left,
-        late.elim (fun same => clock.imp (fun stays => same.trans stays.2) same.trans) .inr,
+        late.elim (fun same => clock.imp (fun stays => ⟨stays.1, same.trans stays.2⟩) same.trans) .inr,
         called.trans (by rw [run, bind_ok]; rfl)⟩⟩
 
 end IpLayerTop

@@ -61,21 +61,9 @@ theorem Fragment6.answers {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
 /-- No fragment is dropped because the table is full while a slot is free. -/
 theorem full_with_a_free_slot_refused {at_ : Nat} (free : st.q.reasm.length < st.q.slots) :
     ¬ ReasonedStep c₀ st (routedEv (.dropFull6 at_ p group) now address router) st' := by
-  have never {cfg : HostConfig} {q' : State} (step : Step cfg ipChoices st.q (.dropFull6 at_ p group) q') : False := by
-    obtain ⟨_, ⟨_, _, full, _⟩, _⟩ := step
-    omega
   rintro ⟨step, _⟩
-  unfold routedEv at step
-  split at step
-  · obtain ⟨⟨_, _, _, _, _, _, q', took, _⟩, _⟩ := step
-    exact never (takenStep_plain rfl took)
-  · cases router with
-    | none =>
-      obtain ⟨⟨⟨_, q', took, _⟩, _⟩, _⟩ := step
-      exact never ((Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).1 took)
-    | some _ =>
-      obtain ⟨⟨_, _, _, _, _, q', took, _⟩, _⟩ := step
-      exact never took
+  obtain ⟨_, ⟨_, _, full, _⟩, _⟩ := routedEv_own_step step id
+  omega
 
 /-- What IP holds for a transport is a packet the rules put together, not another one. -/
 theorem other_packet_held_refused {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {h : Hosted}
@@ -83,7 +71,7 @@ theorem other_packet_held_refused {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
     (held : (ipCompletionNativeLayer mem).held s = ok (some (.Upward (.Transport protocol d))))
     (other : ∀ k, st.q.held = some k → ¬ Completed6 st.q k (wire d.packet.val) (IpLayerV4.castOf d.link != .unicast)) :
     ¬ Holds6 mem c₀ h now address s st := by
-  rintro ⟨k, full, group, ev, above, up, free, heldK, completed, _, _, _, _, gives, _, transport, _⟩
+  rintro ⟨k, full, group, ev, above, up, free, heldK, completed, _, _, _, _, _, gives, _, transport, _⟩
   obtain ⟨rfl, rfl⟩ := transport protocol d (Option.some.inj (Library.ok_inj (gives.symm.trans held)))
   exact other k heldK completed
 

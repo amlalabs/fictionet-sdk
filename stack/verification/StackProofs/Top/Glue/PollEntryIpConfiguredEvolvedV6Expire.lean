@@ -4,8 +4,8 @@ import IpLayer.Lemmas.V6.Reasm.V6Held
 import IpLayer.Lemmas.V6.EndSlot
 import IpLayer.Top.LaterClock
 import StackProofs.Top.Glue.PollIpPrepareIdleLeaves
-import StackProofs.Top.Glue.PollNativeQuietError6
 import StackProofs.Top.Glue.PollNativeOwedHop6
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
 
 /-! Evolved IPv6 reassembly expiry (`v6.timed_out`, `Ip.end_slot`, `Ip.expire_key`)
 directly on `IpEvolvedInv` with arbitrary live static routes `r4`/`r6`, producing
@@ -269,20 +269,13 @@ theorem v6_timed_out_evolved
     | none =>
       exact hnone_done h' hrep_ok hcore' hr4' hr6' hl6u' hlast (by simpa using howes') hcnt' hsz' (by simpa using hlim') (by
         rw [hlg_eq]
-        refine .of_report hinv hnow_eq hzok.inv40 (cast := sl.cast) ?_
-        rw [hinv_v6_src_dst.2.1, hinv_v6_src_dst.2.2] at hpost
-        rcases hpost with h | h | h | ⟨h, -⟩ | ⟨h, -⟩ | ⟨src_, value, none, -⟩ | ⟨h, -⟩ | h
-        · exact .inl h
-        · exact .inr (.inl h)
-        · exact .inr (.inr (.inl h))
-        · exact .inr (.inr (.inr (.inl h)))
-        · exact .inr (.inr (.inr (.inr (.inl h))))
-        · have same : src_ = ⟨BitVec.ofNat 128 (v6Src z.invoking)⟩ := UScalar.eq_of_val_eq
-            (value.trans (Nat.mod_eq_of_lt (IpLayerWire.beNat_lt _ 8 16)).symm)
-          rw [same] at none
-          exact .inr (.inr (.inr (.inr (.inr (.inl none)))))
-        · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl h))))))
-        · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr h)))))))
+        rw [hinv_v6_src_dst.2.1, hinv_v6_src_dst.2.2, ← UScalar.eq_of_val_eq hnow_eq] at hpost
+        classical
+        have linked : (linkOf sl.cast != .unicast) = (sl.cast != .Unicast) := by
+          rw [Bool.eq_iff_iff, bne_iff_ne, bne_iff_ne]; cases sl.cast <;> simp [linkOf]
+        rw [linked]
+        exact .of_report hinv.toNative.routed now hzok.inv40 (source := ⟨BitVec.ofNat 128 (v6Src z.invoking)⟩)
+          (Nat.mod_eq_of_lt (IpLayerWire.beNat_lt _ 8 16)) hpost)
     | some f =>
       obtain ⟨hs_nz, hs_nl, hs_nm, hallow, hrl', hflen1280, hflenMtu, hftos, hftc, hfdst_f, howed, hsrc_a,
         pk, x, hx_eq, henc, hmay, hexts, htail_pk, hi_enc⟩ := hpost

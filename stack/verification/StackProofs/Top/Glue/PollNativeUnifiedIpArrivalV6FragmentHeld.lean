@@ -1,7 +1,6 @@
-import StackProofs.Top.Glue.PollNativeAccounted6
-import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalControl
+import StackProofs.Top.Glue.PollNativeGivesUp6
+import StackProofs.Top.Glue.PollNativeRefused6
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6FragmentClose
-import StackProofs.Top.Glue.PollNativeUnifiedIpRefusedV6
 
 /-! # IP holds an IPv6 packet put together from fragments
 
@@ -26,88 +25,28 @@ variable {R MB : Usize} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cid
   {up : Whole.Up} {above : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
     (fictionet_interface_datagrams.Errored (Slice U8))}
 
-/-- The end of a reassembly that gives a packet to the layer above. -/
-def GivesUp6 (t : U64) (k : Key) (full : List UInt8) (group : Bool) (ev : Whole.Ev) : Prop :=
-  (∃ out, ev = .completeReasm6 k full group out) ∨ ∃ out act, ev = .completeReasmIcmp6 t.val k full group out act []
-
-/-- It shows nothing but that packet. -/
-theorem GivesUp6.shows (gives : GivesUp6 t k full group ev) :
-    ipNativeRoutedBelow c₀ (routedEv ev t address none) = [] ∧ ipNativeRoutedAbove c₀ (routedEv ev t address none) = [] ∧
-      ipNativeRoutedDown c₀ (routedEv ev t address none) = [] ∧
-      (ipNativeRoutedTime c₀ (routedEv ev t address none) = none ∨
-        ipNativeRoutedTime c₀ (routedEv ev t address none) = some t.val) ∧
-      (routedEv ev t address none).PreservesSix := by
-  obtain ⟨below, above, -, down, time⟩ := routedEv_shows (c₀ := c₀) ev t address none
-  rcases gives with ⟨_, rfl⟩ | ⟨_, _, rfl⟩
-  · exact ⟨below, above, down, .inl time, routedEv_preservesSix id _ _ _⟩
-  · exact ⟨below, above, down, .inr time, routedEv_preservesSix id _ _ _⟩
-
-/-- A datagram it gives up is for a transport, and the host accepts it. -/
-theorem GivesUp6.accepted (gives : GivesUp6 t k full group ev) (bare : address = { v6 := address.v6 })
-    (step : IpNativeRoutedStep c₀ st (routedEv ev t address none) st')
-    (shown : ipNativeRoutedUp c₀ (routedEv ev t address none) = [up]) {pr : U8}
-    {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (reads : ReadUp6 (.Upward (.Transport pr dg)) up) :
-    ∃ protocol position, Accepted6 (hostConfigTaking (st.hostConfig c₀) { v6 := address.v6 }) full protocol position ∧
-      protocol ≠ 58 := by
-  rw [(routedEv_shows ..).2.2.1] at shown
-  rw [routedEv_arrival bare] at step
-  rcases gives with ⟨out, rfl⟩ | ⟨out, act, rfl⟩
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, recv, _⟩ := arrivalEv6_own_step step id
-    cases out with
-    | transport protocol record =>
-      obtain ⟨position, accepted, other, _⟩ := recv
-      exact ⟨protocol, position, (accepted6_hostConfigWithStatic_iff _ _ _ _ _ _).mp accepted, other⟩
-    | none => cases shown
-    | error _ _ => cases shown; exact reads.elim
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, recv, _⟩ := arrivalEv6_own_step step id
-    cases out with
-    | transport _ _ => cases act <;> first | exact recv.elim | cases recv
-    | none => cases shown
-    | error _ _ => cases shown; exact reads.elim
-
-/-- A refusal of the packet that IP gave up, as its state after that takes it. -/
-theorem IpNativeUnifiedAt.refused_held
+/-- **The layer above refuses what IP handed up**, with the steps on the record. -/
+theorem IpNativeUnifiedAt.refused6
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) (quiet : EventTailFrom IpEvQuiet l₀ l)
-    (now : U64) (taken : TakenAt6 st (hostOf c e4 e6 st.groups4 st.groups6) e6 s.host.now address.v6)
-    (clock : callTime now ≤ s.host.now.val) (reads : ReadUp6 above up) (short : WellFormed6 full → limit6 full ≤ U32.max)
-    (datagram : ∀ pr dg, above = .Upward (.Transport pr dg) → wire dg.packet.val = full ∧ ∃ protocol position,
-      Accepted6 (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) { v6 := address.v6 }) full protocol position ∧
-        protocol ≠ 58)
-    (why : fictionet_core.layer.PairRefusal
-      (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
-        (fictionet_interface_datagrams.Errored (Slice U8)))
-      (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8))))
+    (now : U64) (admitted : s.host.now.val ≤ callTime now)
+    (handed : Handed6 c₀ (hostOf c e4 e6 st.groups4 st.groups6) st (callNow now) above) {why}
     (back : RfcFormIpReading.ipBackUp why above) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ s'' es', (ipTakes R MB).refused s now why = ok s'' ∧
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
-      r.At (r.clock l now) es' := by
+      r.At (r.clock l now) es' ∧ OnTime r l es' (r.clock l now) (r.clock l now) := by
   intro r
-  have refusing {pr : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (which : Refused)
-      (is_ : above = .Upward (.Transport pr dg)) (names : refusal_of why = ok (some (dg, which)))
-      (shows : tookAbove RfcFormIpReading.ipReading h [.above (.refusal why)] =
-        [.handBack (wire dg.packet.val) (castOf dg.link)
-          (match which with | .Protocol => .noTransport | .Port => .noPort)]) :
-      ∃ s'' es', (ipTakes R MB).refused s now why = ok s'' ∧
-        IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
-        r.At (r.clock l now) es' := by
-    obtain ⟨rfl, protocol, position, accepted, other⟩ := datagram pr dg is_
-    have size : (wire dg.packet.val).length = dg.packet.length := by simp [wire, Slice.length]
-    obtain ⟨s'', es', run, -, -, rel, timed, -⟩ := atSt.refused_v6_datagram_quiet now dg which why quiet taken
-      (fun _ => clock) (by have := accepted.1.1; omega) accepted.1.2.1 ⟨protocol, position, accepted, other⟩
-      (short accepted.1) names (by cases which <;> exact shows)
-    exact ⟨s'', es', run, rel, timed⟩
-  rcases back with rfl | ⟨pr, dg, is_, rfl⟩
-  · cases above with
-    | ProbeDue _ _ => cases up <;> exact reads.elim
-    | Upward record =>
-      cases record with
-      | Error pr err =>
-        obtain ⟨s'', es', run, rel, timed, -⟩ := atSt.refused_icmp_error_quiet now pr err quiet
-        exact ⟨s'', es', run, rel, timed⟩
-      | Transport pr dg =>
-        exact refusing .Protocol rfl rfl (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
-  · exact refusing .Port is_ rfl (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
+  obtain ⟨s'', es', st', run, took⟩ := atSt.routedAt.refused6 admitted h handed back
+  obtain ⟨q', rfl⟩ : ∃ q', st' = { st with q := q' } := ⟨_, took.same.1⟩
+  obtain ⟨six, limits, limit4, redirect⟩ := took.host
+  have shows : UnifiedFragmentSuffix c₀ h [.above (.refusal why)] es' :=
+    { took.tells with
+      six := fun e inside => (took.events e inside).preservesSix c₀, quiet4 := took.quiet4, taken := by simp }
+  rw [show r.clock l now = callTime now from Nat.max_eq_left (atSt.now_eq ▸ admitted)]
+  obtain ⟨extra, _, here, -, tail, at_, onTime⟩ := atSt.close_v6_fragment quiet took.run shows took.left took.same.2.2
+    six limits limit4 redirect took.same.2.1 admitted (at_callTime took.timed)
+    (atSt.in_time (took.clock.imp_left fun ⟨same, still, untimed⟩ => ⟨same, congrArg (·.q) still, untimed⟩))
+  exact ⟨s'', es' ++ extra, run, ⟨⟨_, _, _, _, _, _, here⟩, tail⟩, at_, onTime⟩
 
 /-- **IP holds the packet put together**, and the layer above does with it what the form allows. -/
 theorem IpNativeUnifiedAt.held_v6_fragment
@@ -116,8 +55,6 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     (shows : UnifiedFragmentSuffix c₀ h xs es)
     (held : Holds6 (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) address s'
       { st with q := q' })
-    (bare : address = { v6 := address.v6 })
-    (taken : TakenAt6 st (hostOf c e4 e6 st.groups4 st.groups6) e6 (callNow now) address.v6)
     (table : q'.six = st.q.six) (six : s'.host.six = s.host.six)
     (limits : tableLimits s'.host = tableLimits s.host) (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
@@ -128,10 +65,11 @@ theorem IpNativeUnifiedAt.held_v6_fragment
       HeldThen (ipTakes R MB) r RfcFormIpReading.ipBackUp (IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀) s'
         (l ++ es) (h ++ xs) now := by
   intro r
-  obtain ⟨k, full, group, ev, above, up, free, here, made, finishes, gives, step, shown, heldIs, reads, packet, left,
-    host, release⟩ := held.gives
+  obtain ⟨k, full, group, ev, above, up, free, here, made, taken, finishes, gives, step, shown, heldIs, reads,
+    packet, left, host, release⟩ := held.gives
   obtain ⟨entry, n, z, body, code, member, -, -, -, finished, -⟩ := id made
-  obtain ⟨below, untold, down, time, keeps⟩ := GivesUp6.shows (c₀ := c₀) (address := address) gives
+  replace gives : GivesUp6 (callNow now) k full group ev := gives
+  obtain ⟨below, untold, down, time, keeps⟩ := gives.shows (c₀ := c₀) (address := address)
   let done := routedEv ev (callNow now) address none
   have nowT : free.host.now.val = callTime now := by rw [host, clock, callNow_val]; rfl
   have before := runs_append_list atSt.runsInit (steps_of_judged run)
@@ -179,7 +117,6 @@ theorem IpNativeUnifiedAt.held_v6_fragment
       (h ++ xs ++ [.up (.record above)]) := by
     have rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ free _ _ := ⟨⟨_, _, _, _, _, _, atFree⟩, tail⟩
     simpa only [List.append_assoc] using rel
-  have now_ : callTime now ≤ free.host.now.val := nowT.ge
   refine ⟨?_, ?_, some above, heldIs, fun x same => ?_⟩
   · have whole := ipNativeRouted_onTime_of_runs atSt.runsInit
       (fun k entry member _ => atSt.inv.toRoutedInv.sound k entry member)
@@ -204,7 +141,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
       · simp [released, show q'.held = some k from here]
     obtain ⟨extra, q, atGone, _, tail, goneAt, _⟩ := goes
       (run.snoc (judgedStep_plain let_go (by rintro _ ⟨⟩; rfl)))
-      (ys := [.released]) ⟨fun e inside => List.mem_singleton.mp inside ▸ id, rfl, rfl, .nil, .nil, rfl, by simp⟩
+      (ys := [.released]) ⟨⟨rfl, rfl, .nil, .nil⟩, fun e inside => List.mem_singleton.mp inside ▸ id, rfl, by simp⟩
       (fun e inside stamp when => by rw [List.mem_singleton.mp inside] at when; exact (Option.some.inj when).symm)
     have at_ : r.At (callTime now) ([gone] ++ extra) := fun e inside => goneAt e (by
       rw [List.append_assoc]; exact List.mem_append_right _ inside)
@@ -217,15 +154,9 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     refine ⟨⟨free, _, (release now).1, freeRel, by rw [clocked]; exact freeAt', by
       rw [clocked]; exact onTime freeRel freeAt'⟩, fun why back => ?_⟩
     obtain ⟨kept, keeps, refuses⟩ := (release now).2 why back
-    have there : (hostOf c e4 e6 st.groups4 st.groups6) = ({ st with q := q' } : IpEvolvedState).hostConfig c₀ :=
-      left.host.symm
-    obtain ⟨s'', es', refused, rel, at_⟩ := atFree.refused_held tail now (full := full) (address := address)
-      (by rw [show free.host.now = callNow now from (congrArg (·.now) host).trans clock]
-          exact taken.of_same rfl rfl (congrArg (·.held) freeSix))
-      now_ reads made.short (fun pr dg is_ => ⟨(packet pr dg is_).1, by
-        subst is_
-        rw [there]
-        exact GivesUp6.accepted gives bare step.1 shown reads⟩) why back
+    have handed := (gives.handed taken step.1 shown reads packet left.host).of_same (st' := { st with q := q })
+      fun _ => takenFor6_same (atFree.hostConfig_eq.trans left.host.symm) rfl rfl (freeSix.trans table.symm) rfl _
+    obtain ⟨s'', es', refused, rel, at_, -⟩ := atFree.refused6 tail now nowT.le handed back
     have at' : r.At (callTime now) es' := by
       have same : r.clock (l ++ (es ++ [done] ++ extra)) now = callTime now := by
         refine Nat.max_eq_left ?_
@@ -237,8 +168,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     exact ⟨kept, keeps, s'', _, (refuses).trans refused, rel', by rw [clocked]; exact at_append freeAt' at', by
       rw [clocked]; exact onTime rel' (at_append freeAt' at')⟩
 
-#print axioms GivesUp6.accepted
-#print axioms IpNativeUnifiedAt.refused_held
+#print axioms IpNativeUnifiedAt.refused6
 #print axioms IpNativeUnifiedAt.held_v6_fragment
 
 end StackGlue.Poll

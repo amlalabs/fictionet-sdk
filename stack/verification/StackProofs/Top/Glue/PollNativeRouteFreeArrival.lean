@@ -10,6 +10,7 @@ premise `IpNativeLowMtuPacketObligation`. -/
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerHost IpLayerTop
+open IpLayerV4 (castOf)
 open FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
 

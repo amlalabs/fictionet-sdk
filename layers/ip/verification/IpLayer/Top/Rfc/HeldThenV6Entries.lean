@@ -565,7 +565,7 @@ theorem heldThen_v6_entries
           simp [hng]
         obtain ⟨h', owe, q_fin, hrf⟩ :=
           v6_refused_spec mem c e4 e6 g4 g6 { s with host := s.host, reasm := r' } q_filt s.host.now
-            hd.cast hd.unit which hinv_r' rfl hacc0 hlim32
+            hd.cast hd.unit which hinv_r' rfl hacc0
         have hrel_ok_full :
             Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem s now (some (some which)) =
               ok { s with host := h', reasm := r' } := by

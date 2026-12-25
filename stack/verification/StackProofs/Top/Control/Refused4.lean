@@ -31,7 +31,6 @@ theorem errors4_eq (log : List IpNativeRoutedEv) : errors4 log = errorTimes4 log
       | (rename_i ev; cases ev <;> first | rfl | (rename_i owe; cases owe <;> rfl))
       | (rename_i ev _ _ _; cases ev <;> first | rfl | (rename_i owe; cases owe <;> rfl))
       | (rename_i ev _ _ _ _; cases ev <;> first | rfl | (rename_i owe; cases owe <;> rfl))
-      | (rename_i ev _ _ _ _ _; cases ev <;> first | rfl | (rename_i owe; cases owe <;> rfl))
   | _ => rfl
 
 /-- The IPv6 table is no part of the answer. -/

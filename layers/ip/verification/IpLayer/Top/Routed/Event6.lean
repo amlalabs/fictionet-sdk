@@ -1,6 +1,7 @@
 import IpLayer.Top.Routed.Reasons6
 import IpLayer.Top.Runs.EndOwes4
 import IpLayer.Top.Runs.TakenState
+import IpLayer.Top.Runs.TakenStep
 
 /-! # The event of IP's record for an IPv6 packet
 
@@ -73,6 +74,29 @@ theorem routedEv_step {destination : U128} (to_ : destination6 p = natBytes 16 d
     | none => exact ⟨IpEvolvedStep.normal quiet q ordinary step, IpEvolvedEv.noEnd4 other⟩
     | some gw => exact ⟨⟨quiet, ordinary, clock (.inr rfl) |>.imp_left id, nofun, selected, q, step, rfl⟩,
         IpEvolvedEv.noEnd4 other⟩
+
+/-- The step of the rules inside such an event, when it sends no error. -/
+theorem routedEv_own_step {address : TakenAddress} {st' : IpEvolvedState}
+    (step : IpNativeRoutedStep c₀ st (routedEv ev now address router) st') (ordinary : ¬ ev.Reconfig)
+    (plain : sendsError6 ev = false := by rfl) :
+    Whole.Step (hostConfigWithStatic (hostConfigTaking (st.hostConfig c₀) (if address.v6.isSome then address else {}))
+      none router) ipChoices st.q ev st'.q := by
+  unfold routedEv at step
+  split at step
+  · rename_i taken
+    obtain ⟨⟨_, _, _, _, _, _, _, went, rfl⟩, -⟩ := step
+    rw [ite_eq_left taken]
+    exact takenStep_plain plain went
+  · rename_i free
+    rw [ite_eq_right free, hostConfigTaking_none]
+    cases router with
+    | none =>
+      obtain ⟨⟨⟨_, _, went, rfl⟩, -⟩, -⟩ := step
+      rw [show hostConfigWithStatic (st.hostConfig c₀) none none = st.hostConfig c₀ by simp [hostConfigWithStatic]]
+      exact (Whole.hostStep_iff ordinary).1 went
+    | some _ =>
+      obtain ⟨⟨_, _, _, _, _, _, went, rfl⟩, -⟩ := step
+      exact went
 
 /-- An event that owes nothing owes each message by its own route. -/
 theorem owedByRoute_none {st' : IpEvolvedState} {e : IpNativeRoutedEv} (same : st'.q.owed = st.q.owed) :

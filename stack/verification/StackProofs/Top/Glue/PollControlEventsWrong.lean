@@ -1,6 +1,7 @@
+import IpLayer.Top.OverPadded
+import IpLayer.Top.Refused6
 import StackProofs.Top.Control.History
 import StackProofs.Top.Glue.PollControlOther
-import StackProofs.Top.Glue.PollControlRejectedV6
 import StackProofs.Top.Glue.PollInitialIfaceReadback
 
 /-! # The text refuses a wrong refusal and a wrong end over IPv6
@@ -155,13 +156,14 @@ private def hushed : List UInt8 :=
 /-- The host may be silent about it. -/
 theorem silent_error6_arrived : Arrived settings (hostWith idle) (.evolved (.normal (.recv6 hushed false .none))) :=
   .inr (.inl ⟨.optionUnrecognized 42 1, ⟨⟨by decide, by decide, .inr ⟨by decide +kernel, .inr ⟨[.optionUnrecognized 42 1],
-    by decide +kernel, List.mem_singleton_self _⟩⟩⟩, .inl rfl, nofun, nofun, nofun⟩, .inr rfl⟩)
+    by decide +kernel, List.mem_singleton_self _⟩⟩⟩, .inl rfl, nofun, nofun, nofun⟩, .inr rfl,
+    fun ⟨_, _, same⟩ => nomatch same⟩)
 
 /-- It may not be about the option that asks for a message. -/
 theorem silent_error6_refused : ¬ Arrived settings (hostWith idle) (.evolved (.normal (.recv6 optioned false .none))) := by
   have errors : (ipv6Walk (protocolConfig6 (host {})) optioned).result = .error [.optionUnrecognized 42 2] := by
     decide +kernel
-  rintro (dropped | ⟨e, stops, allowed⟩ | ⟨_, _, walk, _⟩)
+  rintro (dropped | ⟨e, stops, allowed, -⟩ | ⟨_, _, walk, _⟩)
   · exact optioned_refused.not_dropped rfl dropped
   · rcases (wrong6_met (cfg := protocolConfig6 (host {})) stops.1 stops.2.2.1 stops.2.2.2.1).2.2 with
       early | ⟨-, soft | ⟨es, stop, member⟩⟩

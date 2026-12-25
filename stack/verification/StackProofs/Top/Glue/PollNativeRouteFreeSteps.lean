@@ -33,13 +33,9 @@ theorem Alike.append {es es' : List IpNativeRoutedEv} {fs fs' : List IpEvolvedEv
   time := by rw [List.map_append, List.map_append, one.time, two.time]
 
 /-- With no route the host takes in no address. -/
-theorem takenFor4_free (free : st.routes4 = []) (at_ : U64) : (st.takenFor4 at_ p).v4 = none := by
+private theorem takenFor4_free (free : st.routes4 = []) (at_ : U64) : (st.takenFor4 at_ p).v4 = none := by
   have takes : ∀ d, st.takes4 at_ d = false := fun d => by simp [IpEvolvedState.takes4, free, selectRoute4_nil]
   simp [IpEvolvedState.takenFor4, takes]
-
-theorem takenFor6_free (free : st.routes6 = []) (at_ : U64) : st.takenFor6 c₀ at_ p = {} := by
-  have takes : ∀ d, st.takes6 at_ d = false := fun d => by simp [IpEvolvedState.takes6, free, selectRoute6_nil]
-  simp [IpEvolvedState.takenFor6, takes]
 
 /-- An event with a step of the rules in it leaves the static IPv4 routes. -/
 theorem evolvedStep_keeps_routes4 {ev : IpEvolvedEv} (rule : (IpNativeRoutedEv.evolved ev).rule.isSome)

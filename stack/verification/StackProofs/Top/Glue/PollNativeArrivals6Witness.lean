@@ -1,9 +1,9 @@
 import IpLayer.Top.InitialState
 import IpLayer.Top.Refused6
+import IpLayer.Top.Routed.Upper6
 import IpLayer.Top.WrongHeader6
 import StackProofs.Top.Control.Judged6
 import StackProofs.Top.Glue.PollInitialIfaceReadback
-import StackProofs.Top.Glue.PollNativeAccounted6
 
 /-! # What is said of an IPv6 arrival can hold and can fail
 

@@ -1,16 +1,11 @@
 import StackProofs.Top.Glue.PollEntryIpNativeStepSettings
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtu
 import IpLayer.Top.LaterClock
-import IpLayer.Top.EchoReply6
 
 /-! Core low-MTU (`68..575`) IPv6 arrival primitives directly on
 `IpNativeEvolvedInv` and `IpNativeEvolvedAt`:
-- `addressed6_multicast_of_lt_1280` proves every accepted IPv6 packet under
-  `c.mtu.val < 1280` targets a multicast destination (since `e6 = []`);
-- `v6_parameter_eq_host_of_v6_len_zero`,
-  `v6_parameter_step_of_e6_nil`, and `v6_timed_out_eq_host_of_v6_len_zero`
-  establish that `v6.parameter` and `v6.timed_out` are silent no-ops when
-  `v6_len = 0#usize`;
+- `v6_timed_out_eq_host_of_v6_len_zero` establishes that `v6.timed_out` is a silent
+  no-op when `v6_len = 0#usize`;
 - `IpNativeEvolvedInv.with_reasm_eq`, `ipNativeEvolved_close_le`,
   `controlOnly_of_nativeEvolvedAt`, and `native_leftOwed_of_set_now` provide
   clock-closing and reassembly-update utilities on `IpNativeEvolvedAt`. -/
@@ -49,22 +44,7 @@ theorem v6_low_bind {α β : Type} {x : Result α} {a : α} {f : α → Result �
     (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by
   rw [hx, bind_ok, hf]
 
-/-! ## Section 1: Multicast destination and silent low-MTU ICMPv6 error paths -/
-
-/-- Whenever `c.mtu.val < 1280` (forcing `e6 = []`), every packet accepted by
-`Addressed6 (hostOf c e4 e6 g4 g6)` targets a multicast IPv6 address. -/
-theorem addressed6_multicast_of_lt_1280
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    (hOk : RoutedConfigOk c e4 e6 g4 g6) (hlt : c.mtu.val < 1280)
-    {p : Bytes} (_h40 : 40 ≤ p.length)
-    (hAddr : Addressed6 (hostOf c e4 e6 g4 g6) p) :
-    multicast6 (destination6 p) = true := by
-  have he6 : e6 = [] := hOk.e6_nil_of_lt_1280 hlt
-  have hownF : (hostOf c e4 e6 g4 g6).own6 (destination6 p) = false := by
-    rw [hostOf_own6, he6]; rfl
-  have h2 := hAddr.2.1
-  rw [hownF, Bool.false_or, Bool.and_eq_true] at h2
-  exact h2.1
+/-! ## Section 1: Silent low-MTU ICMPv6 error path -/
 
 private theorem match_u8_58 {α : Type} (x : U8) (a b : α) :
     (match x with | UScalar.mk 58#8 => a | _ => b) = if x = 58#u8 then a else b := by
@@ -73,127 +53,6 @@ private theorem match_u8_58 {α : Type} (x : U8) (a b : α) :
     · subst h; rfl
     · have hne : UScalar.mk (ty := .U8) bv ≠ 58#u8 := fun e => h (by injection e)
       simp [h, hne]
-
-/-- Whenever `host.v6_len = 0#usize`, `v6.parameter` always returns `ok host`
-unchanged without queueing any ICMPv6 error or touching `host.limit`. -/
-theorem v6_parameter_eq_host_of_v6_len_zero
-    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s6 : Slice Cidr6) (now : U64) (cast : fictionet_interface_packets.LinkCast)
-    (p : Slice U8) (problem : v6.Problem)
-    (has6 : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6)
-    (hZero : host.v6_len = 0#usize) :
-    v6.parameter mem host now cast p problem = ok host := by
-  unfold v6.parameter
-  obtain ⟨ofix, hfix, hfix_spec⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read Ipv6Walk.C p)
-  refine v6_low_bind hfix ?_
-  cases ofix with
-  | none => rfl
-  | some fixed =>
-    dsimp only
-    have hfx := Ipv6FixedFields.of hfix_spec
-    have h40p : 40 ≤ p.length := by simpa [wire_length] using hfx.len_ge_40
-    obtain ⟨pl, hpl_ok, _, _⟩ := ok_of_spec
-      (packet_payload_len_spec p fixed.next_header fixed.payload_length h40p hfx.next_header_eq hfx.payload_length_eq)
-    refine v6_low_bind hpl_ok ?_
-    have h40_hdr : v6.HEADER = 40#usize := by unfold v6.HEADER fictionet_proto_ip.ipv6.HEADER; rfl
-    have hsat : ∃ inv : Slice U8,
-        (do
-          let «end» ← lift (core.num.Usize.saturating_add v6.HEADER pl)
-          if «end» < Slice.len p then
-            core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p { «end» }
-          else ok p) = ok inv ∧ 40 ≤ inv.length := by
-      set endU : Usize := core.num.Usize.saturating_add v6.HEADER pl
-      have hend_ge : 40 ≤ endU.val := by
-        dsimp only [endU]; rw [h40_hdr, core.num.Usize.saturating_add_val_eq]
-        have h40v : (40#usize : Usize).val = 40 := rfl
-        have hmax : 40 ≤ UScalar.max UScalarTy.Usize := by scalar_tac
-        rw [h40v]; exact le_min hmax (by omega)
-      by_cases hlt : endU < Slice.len p
-      · have hlt_v : endU.val < p.length := by scalar_tac
-        obtain ⟨inv, hinv_ok, _, hinv_l⟩ := ok_of_spec
-          (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := endU } p (le_of_lt hlt_v))
-        dsimp only at hinv_l
-        exact ⟨inv, by simp only [lift, bind_ok, hlt, ↓reduceIte]; exact hinv_ok, by omega⟩
-      · exact ⟨p, by simp only [lift, bind_ok, hlt, ↓reduceIte], h40p⟩
-    obtain ⟨inv, hinv_ok, hinv_40⟩ : ∃ inv : Slice U8,
-        (if fixed.payload_length = 0#u16 then
-           if fixed.next_header = 0#u8 then
-             if pl = 0#usize then ok p
-             else do
-               let «end» ← lift (core.num.Usize.saturating_add v6.HEADER pl)
-               if «end» < Slice.len p then
-                 core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p { «end» }
-               else ok p
-           else do
-             let «end» ← lift (core.num.Usize.saturating_add v6.HEADER pl)
-             if «end» < Slice.len p then
-               core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p { «end» }
-             else ok p
-         else do
-           let «end» ← lift (core.num.Usize.saturating_add v6.HEADER pl)
-           if «end» < Slice.len p then
-             core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p { «end» }
-           else ok p) = ok inv ∧ 40 ≤ inv.length := by
-      split_ifs
-      · exact ⟨p, rfl, h40p⟩
-      · exact hsat
-      · exact hsat
-      · exact hsat
-    refine v6_low_bind hinv_ok ?_
-    obtain ⟨ou, hou_ok, _⟩ := ok_of_spec (Ipv6Upper.ipv6_upper_skipping_ah inv fixed.next_header v6.HEADER (inv.length + 1) (by omega))
-    refine v6_low_bind hou_ok ?_
-    have hrep := fun inv0 => v6_report_eq_host_of_v6_len_zero mem host s6 now cast inv0
-      { error := .V6ParameterProblem problem.code problem.pointer, group := problem.group } has6 hZero
-    cases ou with
-    | none =>
-      simp only [lift, bind_ok]; exact hrep _
-    | some p1 =>
-      rcases p1 with ⟨i, upper⟩
-      refine (match_u8_58 i _ _).trans ?_
-      by_cases h58 : i = 58#u8
-      · simp only [h58, ↓reduceIte]
-        by_cases hlt : upper < Slice.len inv
-        · simp only [hlt, ↓reduceIte]
-          have hlt_v : upper.val < inv.length := by scalar_tac
-          obtain ⟨b, hb_ok, _⟩ := ok_of_spec (Slice.index_usize_spec inv upper hlt_v)
-          refine v6_low_bind hb_ok ?_
-          split_ifs
-          · rfl
-          · simp only [lift, bind_ok]; exact hrep _
-        · simp only [hlt, ↓reduceIte, lift, bind_ok]; exact hrep _
-      · simp only [h58, ↓reduceIte, lift, bind_ok]; exact hrep _
-
-/-- When `e6 = []`, the RFC `Whole.Step` for `.reject6 ... err none` holds
-immediately for any addressed packet without changing state. -/
-theorem v6_parameter_step_of_e6_nil
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    (he6 : e6 = []) (q : Whole.State) (t : Nat) (p : Bytes) (group : Bool) (err : Ipv6Error)
-    (hAddr : Addressed6 (hostOf c e4 e6 g4 g6) p) :
-    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.reject6 t p group err none) q := by
-  refine ⟨Or.inr ⟨rfl, hAddr, Or.inl ?_⟩, by cases q; simp [Whole.State.owe]⟩
-  rintro ⟨addr, hown⟩
-  simp only [nodeAddresses] at hown
-  rw [hostOf_own6, he6] at hown
-  cases hown
-
-/-- Below MTU 1280 the host holds no IPv6 address to answer an Echo Request to a group from. -/
-theorem v6_echo_eq_host_of_lt_1280
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (hlt : c.mtu.val < 1280)
-    (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
-    (group : multicast6 (natBytes 16 h.destination.val) = true) :
-    v6.echo (ipMem R MB) s.host h at_ req p = ok s.host := by
-  obtain ⟨source, run, held, -⟩ := IpLayerRoutes.source_for6_held hinv.addr6 hinv.sixLen h.source
-  cases source with
-  | none => exact (IpLayerTop.echo_reply6 (ipMem R MB) s.host h at_ req p run).1 (by simp [IpLayerTop.echoReplySource6, group])
-  | some own =>
-    obtain ⟨_, entry, -⟩ := held own rfl
-    rw [hinv.cfgOk.e6_nil_of_lt_1280 hlt] at entry
-    cases entry
 
 /-- Whenever `host.v6_len = 0#usize`, `v6.timed_out` on a gathering IPv6 slot
 always returns `ok host` unchanged. -/
@@ -413,9 +272,6 @@ theorem native_leftOwed_of_set_now
 
 end NativeArrivalLowMtuV6Core
 
-#print axioms addressed6_multicast_of_lt_1280
-#print axioms v6_parameter_eq_host_of_v6_len_zero
-#print axioms v6_parameter_step_of_e6_nil
 #print axioms v6_timed_out_eq_host_of_v6_len_zero
 #print axioms IpNativeEvolvedInv.with_reasm_eq
 #print axioms ipNativeEvolved_close_le

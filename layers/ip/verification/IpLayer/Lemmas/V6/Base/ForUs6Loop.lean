@@ -481,32 +481,34 @@ theorem addressed6_static_dst_props (cfg : HostConfig) (p : Bytes) (h40 : 40 ≤
     · exact h2 (by omega)
 
 
-theorem addressed6_dst_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (hok : ConfigOk c e4 e6 g4 g6) (p : Bytes) (h40 : 40 ≤ p.length)
-    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) p) :
-    v6Dst p ≠ 1 ∧
-    ¬ (v6IsMulticast (v6Dst p) = true ∧ v6MulticastScope (v6Dst p) = 0) ∧
-    Ipv6DestinedForNode (nodeAddresses (hostOf c e4 e6 g4 g6)) true (BitVec.ofNat 128 (v6Dst p)) := by
+/-- With no unspecified address in use, `::` is none of the host's own. -/
+theorem own6_unspecified {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    (held : ∀ e ∈ e6, e.address.val ≠ 0) : (hostOf c e4 e6 g4 g6).own6 (natBytes 16 0) = false := by
+  rw [hostOf_own6, List.any_eq_false]
+  intro e member same
+  exact held e member (natBytes16_inj e.address.val 0 (u128_lt _) (by norm_num) (beq_iff_eq.mp same).symm)
+
+/-- A packet addressed to the host is destined for the node. -/
+theorem addressed6_destined (cfg : HostConfig) (unspecified : cfg.own6 (natBytes 16 0) = false) (p : Bytes)
+    (h40 : 40 ≤ p.length) (haddr : Addressed6 cfg p) :
+    Ipv6DestinedForNode (nodeAddresses cfg) true (BitVec.ofNat 128 (v6Dst p)) := by
   have hdst_eq : destination6 p = natBytes 16 (v6Dst p) := destination6_eq p h40
   have hdst_lt : v6Dst p < 2 ^ 128 := by unfold v6Dst; exact IpLayerWire.beNat_lt p 24 16
   have hbv_nat : (BitVec.ofNat 128 (v6Dst p)).toNat = v6Dst p := by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hdst_lt]
-  obtain ⟨hne1, hnsc0⟩ := addressed6_static_dst_props (hostOf c e4 e6 g4 g6) p h40 haddr
+  obtain ⟨hne1, hnsc0⟩ := addressed6_static_dst_props cfg p h40 haddr
   have hd := haddr.fields.dst_ours
-  refine ⟨hne1, hnsc0, ?_⟩
   unfold Ipv6DestinedForNode; dsimp only; rw [hbv_nat]
   simp only [Bool.or_eq_true, Bool.and_eq_true] at hd
   have hne0 : v6Dst p ≠ v6Unspecified := by
+    intro h0
     rcases hd with hown | ⟨hmc, _⟩
-    · rw [hostOf_own6] at hown; simp only [List.any_eq_true, beq_iff_eq] at hown
-      obtain ⟨e, he, hde⟩ := hown
-      have hnz := (hok.addrs6_ok e he).2.2.1
-      intro h0; rw [hdst_eq, h0] at hde
-      exact hnz (natBytes16_inj e.address.val 0 (u128_lt _) (by norm_num) hde.symm)
+    · rw [hdst_eq, h0] at hown
+      exact Bool.false_ne_true (unspecified.symm.trans hown)
     · rw [hdst_eq, multicast6_natBytes _ hdst_lt] at hmc
       have h255 := of_decide_eq_true hmc
-      intro h0; rw [h0] at h255; simp [v6Unspecified] at h255
-  have hil : ¬ (true = true ∧ ¬ (nodeAddresses (hostOf c e4 e6 g4 g6)).loopback ∧
+      rw [h0] at h255; simp [v6Unspecified] at h255
+  have hil : ¬ (true = true ∧ ¬ (nodeAddresses cfg).loopback ∧
       v6IsMulticast (v6Dst p) = true ∧ v6MulticastScope (v6Dst p) = 1) := by
     rintro ⟨_, other, multicast, scope⟩
     refine other (haddr.fields.dst_interface_local ?_)
@@ -518,12 +520,12 @@ theorem addressed6_dst_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g
   refine ⟨hne0, fun ⟨_, h1⟩ => hne1 h1, hnsc0, hil, ?_⟩
   rcases hd with hown | ⟨hmc, hgrp⟩
   · left
-    show (hostOf c e4 e6 g4 g6).own6 (natBytes 16 (BitVec.ofNat 128 (v6Dst p)).toNat) = true
+    show cfg.own6 (natBytes 16 (BitVec.ofNat 128 (v6Dst p)).toNat) = true
     rw [hbv_nat, ← hdst_eq]; exact hown
   · right; right
     refine ⟨?_, Or.inl ?_⟩
     · rw [hdst_eq, multicast6_natBytes _ hdst_lt] at hmc; exact hmc
-    · show (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 (BitVec.ofNat 128 (v6Dst p)).toNat) = true
+    · show cfg.groups6 (natBytes 16 (BitVec.ofNat 128 (v6Dst p)).toNat) = true
       rw [hbv_nat, ← hdst_eq]; exact hgrp
 
 /-! ## `protocolConfig6` = `Ipv6Walk.C`, `quotedUpper` = `chainUpperAt`, `walkChain` ↔ `walkFrom` -/

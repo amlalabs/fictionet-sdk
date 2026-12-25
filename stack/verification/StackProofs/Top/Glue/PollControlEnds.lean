@@ -1,5 +1,5 @@
+import IpLayer.Top.Routed.Reasons6
 import StackProofs.Top.Glue.PollControlRunSteps
-import StackProofs.Top.Glue.PollNativeQuietError6
 
 /-! # The reasons IP gives for its errors are those of the text
 

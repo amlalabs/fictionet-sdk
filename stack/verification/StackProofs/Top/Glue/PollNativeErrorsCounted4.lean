@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftRuns
 import StackProofs.Top.Glue.PollAnyIpV4ArrivalHost
-import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
+import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
 import IpLayer.Top.ErrorRate
 
 /-! # The IPv4 errors IP owes, and the limit on their rate
@@ -112,14 +112,6 @@ theorem errorTime4_arrivalEv4 (ev : Whole.Ev) (t : U64) (address : TakenAddress)
   unfold arrivalEv4
   split <;> rfl
 
-/-- The same of an IPv6 arrival's. -/
-theorem errorTime4_arrivalEv6 (ev : Whole.Ev) (t : U64) (address sg6 : Option U128) :
-    errorTime4 (arrivalEv6 ev t address sg6) = errorOf4 ev := by
-  unfold arrivalEv6
-  split
-  · split <;> rfl
-  · rfl
-
 /-- A record's last time is no later once events follow. -/
 theorem latest_le_append {E B U W D : Type} (r : Machines.Rfc E B U W D) (l es : List E) :
     r.latest l ≤ r.latest (l ++ es) := by
@@ -129,6 +121,5 @@ theorem latest_le_append {E B U W D : Type} (r : Machines.Rfc E B U W D) (l es :
 #print axioms errorTimes4_none
 #print axioms errorTimes4_request
 #print axioms errorTime4_arrivalEv4
-#print axioms errorTime4_arrivalEv6
 
 end StackGlue.Poll

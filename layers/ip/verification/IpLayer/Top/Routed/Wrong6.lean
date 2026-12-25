@@ -1,9 +1,10 @@
 import IpLayer.Lemmas.V6.Arrive.V6Ends
+import IpLayer.Lemmas.V6.Send.V6Parameter
 import IpLayer.Top.OverPadded
 import IpLayer.Top.OverPaddedReport
 import IpLayer.Top.Refused6
 import IpLayer.Top.Routed.Arrival6
-import IpLayer.Top.Routed.Parameter6
+import IpLayer.Top.Routed.Owing6
 import IpLayer.Top.Routed.Room6
 import IpLayer.Top.Routed.TakenHop6
 import IpLayer.Top.Unreported6
@@ -60,7 +61,8 @@ theorem wrong_not_walked {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : 
 variable {c₀ : Config} {h : Hosted} {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState} {now : U64}
 
 /-- A packet too short for a destination is dropped, and the host takes no address in for it. -/
-private theorem RoutedAt.short6 (at_ : RoutedAt mem c₀ h s' st) (clock : s'.host.now = s.host.now ∨ s'.host.now = now)
+private theorem RoutedAt.short6 (at_ : RoutedAt mem c₀ h s' st)
+    (clock : h.routes6 = [] ∧ s'.host.now = s.host.now ∨ s'.host.now = now)
     (redirect : redirOf s'.host = redirOf s.host) {p : List UInt8} (group : Bool) (short : p.length < 40) :
     Answered6 mem c₀ h now s st (.recv6 p group .none) (st.takenFor6 c₀ now p) none st s' st := by
   have none_ : st.takenFor6 c₀ now p = {} := by
@@ -71,7 +73,7 @@ private theorem RoutedAt.short6 (at_ : RoutedAt mem c₀ h s' st) (clock : s'.ho
     recv6_silent (fun _ _ taken => absurd taken.1.1 (by omega)) fun _ fragment => absurd fragment.1.1 (by omega)
   rw [none_]
   exact {
-    first := ⟨[], .nil rfl, List.forall_mem_nil _, clock.imp_left (⟨·, rfl, rfl, rfl⟩)⟩
+    first := ⟨[], .nil rfl, List.forall_mem_nil _, clock.imp_left fun ⟨none_, same⟩ => ⟨none_, same, rfl, rfl, rfl⟩⟩
     step := ⟨⟨IpEvolvedStep.normal (by not_sets_host) st.q id silent, IpEvolvedEv.noEnd4 rfl⟩,
       .inl (.inl (.inl (.inl short))), owedByRoute_none rfl⟩
     left := at_, same := ⟨rfl, rfl, rfl, rfl⟩, redirect }
@@ -95,28 +97,12 @@ section Report
 variable {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cast : fictionet_interface_packets.LinkCast}
   {problem : v6.Problem} {err : Ipv6Error} {owe : Option StackBoundary.Frame}
 
-/-- The state after the report agrees with the rules. -/
-theorem _root_.IpLayerV6.Parameter6.at_ {wide : HostConfig} (at_ : RoutedAt mem c₀ h { s with host } st)
-    (clock : host.now = now)
-    (made : Parameter6 mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6 wide
-      { s with host } st.q now cast p problem err host' owe) :
-    RoutedAt mem c₀ h { s with host := host' } { st with q := { st.q.owe st.q.paths owe with
-      errors6 := st.q.errors6 ++ (owe.map fun _ => now.val).toList } } := by
-  have inv := made.left at_.inv clock
-  exact { at_ with inv, entries4 := by rw [hostSameCore_redirOf made.core]; exact at_.entries4 }
-
-/-- The message goes to a first hop of its own path. -/
-theorem _root_.IpLayerV6.Parameter6.goes {wide : HostConfig} {taken : TakenAddress} (at_ : RoutedAt mem c₀ h s st)
-    (made : Parameter6 mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6 wide s st.q now
-      cast p problem err host' owe) : ∀ f ∈ owe.toList,
-      OrderedFirstHopWithStatic (hostConfigTaking h.host taken) h.routes4 h.routes6 st.q.paths now.val
-        (if byteAt f.bytes 0 / 16 = 6 then key6 f.bytes else key4 f.bytes) f.nextHop := by
-  intro f inside
-  obtain ⟨_, _, dst, goes⟩ := made.sent f (by simpa using inside)
-  have first := goes.first_hop at_.inv.paths at_.entries6 (at_.inv.longest6 dst now) h.addresses4 h.routes4 h.groups4
-    h.groups6
-  rw [ite_eq_left goes.version] at first ⊢
-  exact (ordered_first_hop6_taking rfl).mpr first
+/-- The call writes the messages owed and the limits on errors. -/
+theorem _root_.IpLayerV6.Parameter6.wrote {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+    {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {wide : HostConfig} {q : Whole.State}
+    (made : Parameter6 mem c e4 e6 r4 r6 g4 g6 wide { s with host } q now cast p problem err host' owe) :
+    host' = withOwed host (hostOwed host') :=
+  kept_of_owed (IpLayerMoves.v6_parameter_owed ..) made.run
 
 /-- The host reports the error, or has a reason to owe no message, by one event of the rules. -/
 private theorem _root_.IpLayerV6.Parameter6.answered {s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {destination : U128}
@@ -127,27 +113,15 @@ private theorem _root_.IpLayerV6.Parameter6.answered {s1 : Ip M A4 A6 R4 R6 Sl R
     (refused : Refused6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) (wire p.val) err) :
     ∃ st', Answered6 mem c₀ h now s st (.reject6 now.val (wire p.val) (cast != .Unicast) err owe)
       (st.takenFor6 c₀ now (wire p.val)) none st { s1 with host := host' } st' := by
-  refine ⟨_, {
-    first := ⟨[], .nil rfl, List.forall_mem_nil _, .inr (made.core.now_eq.trans clock)⟩
-    step := ⟨routedEv_step (router := none) to_ (by not_sets_host) id rfl (fun _ => .inr rfl) nofun
-      (by rw [at_.host]; exact made.step), ?_, ?_⟩
-    left := made.at_ at_ clock
-    same := ⟨rfl, rfl, rfl, rfl⟩
-    redirect := (hostSameCore_redirOf made.core).trans redirect }⟩
-  · unfold Reasoned6
-    rw [routedEv_rule, at_.host, at_.routes4, at_.routes6]
-    have told := And.intro (show ¬ Dropped6 _ st.q.loopback _ by rw [at_.inv.loopback]; exact refused.not_dropped rfl)
-      refused.stops
-    cases owe with
-    | none => exact ⟨told, fun _ => made.quiet rfl⟩
-    | some _ => exact told
-  · intro ev address rule more owed f inside
-    rw [routedEv_rule] at rule
-    cases rule
-    obtain rfl := List.append_cancel_left owed
-    refine ⟨now.val, .inr (by unfold routedEv; split <;> rfl), ?_⟩
-    rw [at_.host, at_.routes4, at_.routes6]
-    exact made.goes at_ f inside
+  refine made.toOwing6.answered made.wrote at_ clock redirect to_
+    (by not_sets_host) id rfl rfl made.step ?_
+  unfold Reasoned6
+  rw [routedEv_rule, at_.host, at_.routes4, at_.routes6]
+  have told := And.intro (show ¬ Dropped6 _ st.q.loopback _ by rw [at_.inv.loopback]; exact refused.not_dropped rfl)
+    refused.stops
+  cases owe with
+  | none => exact ⟨told, fun _ => made.quiet rfl⟩
+  | some _ => exact told
 
 end Report
 
@@ -189,7 +163,7 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
     refine ⟨s1, v6_arrive_headless decode ends, .inl ?_⟩
     by_cases long : 40 ≤ (wire p.val).length
     swap
-    · exact ⟨st, st, _, at1.short6 (clock.imp_left And.right) redirect group (by omega), .inl rfl⟩
+    · exact ⟨st, st, _, at1.short6 clock redirect group (by omega), .inl rfl⟩
     have to_ : destination6 (wire p.val) = natBytes 16 (⟨BitVec.ofNat 128 (v6Dst (wire p.val))⟩ : U128).val := by
       rw [destination6_eq _ long]
       exact congrArg _ (Nat.mod_eq_of_lt (IpLayerWire.beNat_lt _ 24 16)).symm
@@ -234,7 +208,8 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
     ⟨host, q, quiet, time, -, room, run⟩ | ⟨host, quiet, -, full, still, late, run⟩
   case inr =>
     exact ⟨_, run, .inr { left := quiet.left, redirect := quiet.redirect.trans redirect, full
-                          clock := late.elim (fun same => clock.imp (fun stays => same.trans stays.2) same.trans) .inr
+                          clock := late.elim
+                            (fun same => clock.imp (fun stays => ⟨stays.1, same.trans stays.2⟩) same.trans) .inr
                           waits := waits still
                           asks := ⟨err, by rw [at_.host]; exact stops⟩ }⟩
   have at2 := quiet.left
@@ -260,7 +235,7 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
         (g6 := h.groups6) decode ipsec named).2.1 stops over)
       fun _ _ same => by cases report.symm.trans same; exact UScalar.hBounds _
     have at3 : RoutedAt mem c₀ h { s1 with host := host' } { st with q } := by
-      simpa [Whole.State.owe] using made.at_ at2 time
+      simpa [Whole.State.owe] using made.at_ made.wrote at2 time
     obtain ⟨st0, answered⟩ := at3.silent6 (s := s) (.inr (made.core.now_eq.trans time))
       ((hostSameCore_redirOf made.core).trans (quiet.redirect.trans redirect)) group there
       (fun _ => recv6_silent (OverPadded6.unread over).1 fun _ fragment => absurd fragment

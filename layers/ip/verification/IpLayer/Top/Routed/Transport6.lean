@@ -45,9 +45,9 @@ private theorem transport_taking {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
       Recv6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) (link != .Unicast)
         (.transport protocol.val record) ∧
       ReadUp6 (.Upward (.Transport protocol d)) (.upward (.transport protocol.val record)) ∧
-      40 ≤ d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 6 ∧
-      (∃ position, Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire d.packet.val) protocol.val position) ∧
-      limit6 (wire d.packet.val) ≤ U32.max := by
+      destination6 (wire d.packet.val) = destination6 (wire p.val) ∧
+      ∃ position, Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire d.packet.val)
+        protocol.val position := by
   let c1 : Config := { c with mtu := 1280#usize, any_ip := false }
   obtain ⟨whole, -, -, -, -, jumbo, walk⟩ := decode6_readback p header decode
   rw [upper] at walk
@@ -62,13 +62,15 @@ private theorem transport_taking {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
     rcases up with (⟨protocol1, d⟩ | _) | _ <;> try exact read.elim
     exact ⟨d, by rw [UScalar.eq_of_val_eq read.1]⟩
   have delivered := sent.delivered protocol d rfl
+  have ends : 40 ≤ limit6 (wire p.val) := by unfold limit6; omega
+  have there : destination6 (wire d.packet.val) = destination6 (wire p.val) := by
+    unfold destination6
+    rw [delivered.packet_eq, IpLayerWireFacts.slice_take _ _ 24 16 (by omega)]
   have still : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire d.packet.val) := by
-    have ends : 40 ≤ limit6 (wire p.val) := by unfold limit6; omega
-    unfold Addressed6 source6 destination6 at addressed ⊢
-    rwa [delivered.packet_eq, IpLayerWireFacts.slice_take _ _ 8 16 (by omega),
-      IpLayerWireFacts.slice_take _ _ 24 16 (by omega)]
-  exact ⟨d, record, sent.transport_ok, recv6_withTaken6 (c' := c1) addressed rfl sent.recv, sent.read_up, delivered.len_ge_40,
-    delivered.version_6, ⟨_, (accepted6_withTaken6 (c' := c1) still rfl).1 delivered.accepted⟩, delivered.limit_le⟩
+    unfold Addressed6 source6 at addressed ⊢
+    rwa [there, delivered.packet_eq, IpLayerWireFacts.slice_take _ _ 8 16 (by omega)]
+  exact ⟨d, record, sent.transport_ok, recv6_withTaken6 (c' := c1) addressed rfl sent.recv, sent.read_up, there, _,
+    (accepted6_withTaken6 (c' := c1) still rfl).1 delivered.accepted⟩
 
 /-- **A whole IPv6 packet for a transport arrives, or one with no next header.** It is dropped, or the call hands it up: the
 packet to its end, which the host accepts for that protocol. -/
@@ -85,10 +87,10 @@ theorem arrive_transport6 {c₀ : Config} {h : Hosted}
       Answered6 mem c₀ h (callNow now) s st (.recv6 (wire p.val) group out) taken none st0 s' st0 ∧
       ((a = .Done ∧ out = .none) ∨
         ∃ protocol d record, a = .Up (.Upward (.Transport protocol d)) ∧ out = .transport protocol.val record ∧
+          protocol ≠ 58#u8 ∧
           ReadUp6 (.Upward (.Transport protocol d)) (.upward out) ∧
-          40 ≤ d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 6 ∧
-          (∃ position, Accepted6 (hostConfigTaking h.host taken) (wire d.packet.val) protocol.val position) ∧
-          limit6 (wire d.packet.val) ≤ U32.max) := by
+          destination6 (wire d.packet.val) = destination6 (wire p.val) ∧
+          ∃ position, Accepted6 (hostConfigTaking h.host taken) (wire d.packet.val) protocol.val position) := by
   intro taken
   rcases at_.arrive_decoded6 now forward group decode (by rcases tail with ⟨_, is⟩ | ⟨_, _, is, _⟩ <;> rw [is] <;> nofun)
     with ⟨s', st0, run, answered⟩ | ⟨s1, at1, clock, -, redirect, -, addressed, names, called⟩
@@ -134,7 +136,7 @@ theorem arrive_transport6 {c₀ : Config} {h : Hosted}
       refine accepted.not_dropped ?_
       have : U32.max = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]
       omega
-  exact ⟨_, s1, st0, _, called, answered, .inr ⟨protocol, d, record, rfl, rfl, read, kept⟩⟩
+  exact ⟨_, s1, st0, _, called, answered, .inr ⟨protocol, d, record, rfl, rfl, other, read, kept⟩⟩
 
 #print axioms arrive_transport6
 

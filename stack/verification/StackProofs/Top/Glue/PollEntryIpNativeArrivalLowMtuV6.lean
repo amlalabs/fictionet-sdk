@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtu
-import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Icmp
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Owes
 
 /-! A step of the end of a call that shows nothing keeps the log one that can end in time. -/
 

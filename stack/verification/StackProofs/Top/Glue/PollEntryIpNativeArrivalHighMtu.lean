@@ -137,47 +137,6 @@ theorem ipNativeEvolvedRel_arrive_v4_of_ge_576
   (ipNativeEvolvedArrives_iff_evolved_of_ge_576 h576).2
     (ipEvolvedRel_arrive_v4 now p link (atSt.toEvolved (Or.inl h576)) ready)
 
-/-- Unified high-MTU (`576..65535`) transport refusal clause on
-`IpNativeEvolvedAt` (both IPv4 and IPv6 datagrams and errors), unconditional
-across arbitrary live static routes `r4`/`r6`. -/
-theorem ipNativeEvolvedRel_refused_of_ge_576
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
-    (now : U64)
-    (u : fictionet_interface_datagrams.Up
-      (fictionet_interface_datagrams.Datagram (Slice U8))
-      (fictionet_interface_datagrams.Errored (Slice U8)))
-    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (h576 : 576 ≤ c₀.mtu.val)
-    (hver :
-      (∀ pr d, u = .Upward (.Transport pr d) → 0 < d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 4) ∨
-      (∀ pr d, u = .Upward (.Transport pr d) →
-        (∃ pr0 pos0, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire d.packet.val) pr0 pos0) ∧
-        limit6 (wire d.packet.val) ≤ U32.max))
-    (herr_now : ∀ pr er, u = .Upward (.Error pr er) → min now.val (U64.max - 1) ≤ s.host.now.val)
-    (hupward : ∃ up, u = .Upward up)
-    (why : fictionet_core.layer.PairRefusal
-      (fictionet_interface_datagrams.Up
-        (fictionet_interface_datagrams.Datagram (Slice U8))
-        (fictionet_interface_datagrams.Errored (Slice U8)))
-      (fictionet_interface_datagrams.PortUnreachable
-        (fictionet_interface_datagrams.Datagram (Slice U8))))
-    (hbu : RfcFormIpReading.ipBackUp why u)
-    (plain4 : c.any_ip = false ∨ r4 = []) :
-    ∃ s'' es',
-      (ipTakes R MB).refused s now why = ok s'' ∧
-      IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
-      (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now) es' ∧
-      OnTime (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) l es'
-        ((ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now)
-        ((ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now) := by
-  rw [ipNativeEvolvedRfc_eq_evolved,
-      ipNativeEvolvedRel_eq_evolved_of_ge_576 h576]
-  exact ipEvolvedRel_refused (plain4 := plain4) now u (atSt.toEvolved (Or.inl h576)) hver herr_now hupward why hbu
-
 end NativeArrivalHighMtu
 
 #print axioms IpNativeEvolvedAt.mtu_eq_base
@@ -186,6 +145,5 @@ end NativeArrivalHighMtu
 #print axioms ipNativeEvolvedRel_eq_evolved_of_ge_576
 #print axioms ipNativeEvolvedArrives_iff_evolved_of_ge_576
 #print axioms ipNativeEvolvedRel_arrive_v4_of_ge_576
-#print axioms ipNativeEvolvedRel_refused_of_ge_576
 
 end StackGlue.Poll

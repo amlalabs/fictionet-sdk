@@ -1,5 +1,6 @@
 import IpLayer.Top.Routed.Aged
 import StackProofs.Top.Control.Reasoned6
+import StackProofs.Top.Glue.PollNativeArrived6
 import StackProofs.Top.Glue.PollNativeFragment6
 import StackProofs.Top.Glue.PollNativeTells
 import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
@@ -57,7 +58,7 @@ theorem UnifiedFragmentSuffix.of_shows {st st' : IpEvolvedState} {now : Nat} {be
 
 variable {c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop} {s s' : StackDriven.IpState R MB}
-  {l₀ l es : List IpNativeRoutedEv} {h xs : List IpEv} {st : IpEvolvedState} {q' : Whole.State} {t : Nat}
+  {l₀ l es : List IpNativeRoutedEv} {h xs : List IpEv} {st : IpEvolvedState} {q' : Whole.State} {t : Nat} {now : U64}
 
 /-- The stack's invariant of IP, from IP's own, when the IPv6 table and its limits are as they were. -/
 theorem IpNativeUnifiedAt.native (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -115,6 +116,34 @@ theorem IpNativeUnifiedAt.close_v6_fragment
       exact (Nat.max_eq_right before).symm
     · rw [List.mem_singleton.mp member, stamped] at when
       exact (Option.some.inj when).symm.trans nowT
+
+/-- No event of an arrival writes the IPv6 table. -/
+theorem Arrived6.preservesSix (c₀ : Config) {e : IpNativeRoutedEv} (event : Arrived6 now e) : e.PreservesSix := by
+  rcases event with between | ⟨ev, address, router, ordinary, rfl⟩
+  · exact IpNativeRoutedEv.preservesSix_of_time_some (between.timed (c₀ := c₀))
+  · exact routedEv_preservesSix ordinary _ _ _
+
+/-- After a call at `now` the clock is that of the record, or the one of the call. -/
+theorem IpNativeUnifiedAt.in_time (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (clock : (s'.host.now = s.host.now ∧ q' = st.q ∧ ∀ e ∈ es, ipNativeRoutedTime c₀ e = none) ∨
+      s'.host.now = callNow now) :
+    (q'.aged = s'.host.now.val ∧ s'.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) ∨
+      s'.host.now.val = callTime now := by
+  rcases clock with ⟨same, still, untimed⟩ | atNow
+  · have none_ : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest es = 0 :=
+      Nat.le_zero.mp (latest_le_of_at _ 0 es fun e inside stamp when => by cases (untimed e inside).symm.trans when)
+    refine .inl ⟨by rw [still, same]; exact atSt.aged, ?_⟩
+    rw [IpLayerTop.latest_append, none_, Nat.max_zero, same]
+    exact atSt.now_eq
+  · exact .inr (by rw [atNow]; exact callNow_val now)
+
+/-- Steps with the time of the call, or none, are at that time. -/
+theorem at_callTime
+    (timed : ∀ e ∈ es, ipNativeRoutedTime c₀ e = none ∨ ipNativeRoutedTime c₀ e = some (callNow now).val) :
+    (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (callTime now) es := fun e inside stamp when => by
+  rcases timed e inside with none_ | some_
+  · cases none_.symm.trans when
+  · exact (Option.some.inj (some_.symm.trans when)).symm.trans (callNow_val now)
 
 #print axioms UnifiedFragmentSuffix.append
 #print axioms UnifiedFragmentSuffix.of_shows

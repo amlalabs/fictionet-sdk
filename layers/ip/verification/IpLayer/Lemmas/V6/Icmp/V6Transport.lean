@@ -287,7 +287,7 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
       have hns_lb : loopback6 (natBytes 16 h.source.val) = false := hsrc_ok.2
       have hdst_sc0 : (multicast6 (natBytes 16 h.destination.val) &&
           (byteAt (natBytes 16 h.destination.val) 1 % 16 == 0)) = false := by
-        obtain ⟨_, hsc0, _⟩ := addressed6_dst_props c e4 e6 g4 g6 hok (wire p.val) h40w haddr
+        obtain ⟨_, hsc0⟩ := addressed6_static_dst_props _ (wire p.val) h40w haddr
         rw [← hdst] at hsc0
         rw [multicast6_natBytes _ (u128_lt _), byte1_natBytes16 _ (u128_lt _), Bool.and_eq_false_iff]
         by_cases hm : h.destination.val / 2 ^ 120 = 255

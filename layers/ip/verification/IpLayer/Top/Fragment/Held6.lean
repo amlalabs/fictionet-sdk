@@ -20,17 +20,24 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c₀ : Config} {h : Hosted} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState} {now : U64}
 
-/-- What the host takes in is an address for one interface. -/
-theorem takenFor6_unicast {p : List UInt8} : ∀ d, (st.takenFor6 c₀ now p).v6 = some d → unicastSource6 d = true := by
+/-- What the host takes in is an address the routes give it. -/
+theorem takenFor6_takes {p : List UInt8} : ∀ d, (st.takenFor6 c₀ now p).v6 = some d → st.takes6 now d = true := by
   intro d named
   unfold IpEvolvedState.takenFor6 at named
   dsimp only at named
   split at named
   · rename_i takes
     cases named
-    simp only [IpEvolvedState.takes6, Bool.and_eq_true] at takes
-    exact takes.1.2.1.2
+    simp only [Bool.and_eq_true] at takes
+    exact takes.1.2
   · cases named
+
+/-- It is an address for one interface. -/
+theorem takenFor6_unicast {p : List UInt8} (d : U128) (named : (st.takenFor6 c₀ now p).v6 = some d) :
+    unicastSource6 d = true := by
+  have takes := takenFor6_takes d named
+  simp only [IpEvolvedState.takes6, Bool.and_eq_true] at takes
+  exact takes.1.2
 
 /-- It is the packet's destination. -/
 theorem takenFor6_destination {p : List UInt8} {destination : U128}
@@ -169,7 +176,7 @@ theorem RoutedAt.holds6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = now
   obtain ⟨n, z, body, code, key, live, fits, finished, bytes, ecn, full, group⟩ := whole
   refine ⟨k, wire made.val, _, ev, above, up, { s with reasm := free }, rfl,
     ⟨entry, n, z, body, code, List.mem_append_right _ (List.mem_singleton_self _), key, live, fits, finished, bytes,
-      ecn, full, group⟩, fun e inside same => ?_, kind, step, tells, slot6.held.trans held, reads,
+      ecn, full, group⟩, rfl, fun e inside same => ?_, kind, step, tells, slot6.held.trans held, reads,
     fun protocol d same => ?_, ?_, rfl,
     slot6.release (Nat.lt_of_lt_of_le (by decide) (wire_length made.val ▸ formed.1)) formed.2.1 frees.ok_eq packet⟩
   · rcases List.mem_append.mp inside with other | last

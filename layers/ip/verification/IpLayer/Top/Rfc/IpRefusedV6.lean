@@ -45,7 +45,15 @@ theorem ip_refused_version (pkt : Slice U8) (hne : 0 < pkt.length) :
     simp only [Option.map_some, Option.getD_some, hb0_eq, UInt8.toNat_ofBitVec, UScalar.bv_toNat]
   rw [hba0]
 
-private theorem ip_refused_step
+/-- An ICMP error the layer above hands back changes nothing. -/
+theorem refused_error (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (now : U64) (protocol : U8) (e : fictionet_interface_datagrams.Errored (Slice U8)) :
+    Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+      mem s now (.Neither (.Upward (.Error protocol e))) = ok s := by
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+  simp only [refusal_of, bind_ok]
+
+theorem ip_refused_step
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now eff : U64)
     (h_tick h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -167,7 +175,7 @@ theorem ip_refused_v4
           { runs := hrun'C, host := hrun'CH, inv := hinv, v6_entries := hinv6, kept := hkept', now_eq := hnow_c } hat_ev
           (Or.inr hclk_eq.symm)
         exact ⟨s, es_c,
-          { refused_eq := by unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused; simp only [refusal_of, bind_ok], rel := ⟨q_c, hrel_c⟩, at_clock := hat_c, on_time := hon_c }⟩
+          { refused_eq := refused_error .., rel := ⟨q_c, hrel_c⟩, at_clock := hat_c, on_time := hon_c }⟩
     | Transport pr d =>
         obtain ⟨hpos, hv4⟩ := htr pr d rfl
         obtain ⟨eff, h_tick, htickPost⟩ := host_tick_val mem s.host now
@@ -332,9 +340,9 @@ theorem ip_refused_v6
           { runs := hrun'C, host := hrun'CH, inv := hinv, v6_entries := hinv6, kept := hkept', now_eq := hnow_c } hat_ev
           (Or.inr hclk_eq.symm)
         exact ⟨s, es_c,
-          { refused_eq := by unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused; simp only [refusal_of, bind_ok], rel := ⟨q_c, hrel_c⟩, at_clock := hat_c, on_time := hon_c }⟩
+          { refused_eq := refused_error .., rel := ⟨q_c, hrel_c⟩, at_clock := hat_c, on_time := hon_c }⟩
     | Transport pr d =>
-        obtain ⟨h40, hv6, hacc, hlim32⟩ := htr pr d rfl
+        obtain ⟨h40, hv6, hacc, -⟩ := htr pr d rfl
         obtain ⟨eff, h_tick, htickPost⟩ := host_tick_val mem s.host now
         have htick_ok := htickPost.run; have heff_v := htickPost.eff_val
         have htick_eq := htickPost.host_eq
@@ -349,7 +357,7 @@ theorem ip_refused_v6
         have hver_eq6 : ver = 6#u8 := UScalar.eq_of_val_eq (by rw [hver_val, hv6]; rfl)
         obtain ⟨h', owe, q', hrf⟩ :=
           v6_refused_spec mem c e4 e6 g4 g6 { s with host := { s.host with now := eff } } q eff
-            d.link d.packet .Protocol hinv_t rfl ⟨pr.val, hacc⟩ hlim32
+            d.link d.packet .Protocol hinv_t rfl ⟨pr.val, hacc⟩
         have hrf_full :
             Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
               mem s now (.Neither (.Upward (.Transport pr d))) = ok { s with host := h' } :=
@@ -382,7 +390,7 @@ theorem ip_refused_v6
             (latest_le_clock r l now)))
         exact ⟨{ s with host := h' }, es_c,
           { refused_eq := hrf_full, rel := ⟨q_c, hrel_c⟩, at_clock := hat_c, on_time := hon_c }⟩
-  · obtain ⟨h40, hv6, hacc, hlim32⟩ := htr pr d rfl
+  · obtain ⟨h40, hv6, hacc, -⟩ := htr pr d rfl
     obtain ⟨eff, h_tick, htickPost⟩ := host_tick_val mem s.host now
     have htick_ok := htickPost.run; have heff_v := htickPost.eff_val
     have htick_eq := htickPost.host_eq
@@ -397,7 +405,7 @@ theorem ip_refused_v6
     have hver_eq6 : ver = 6#u8 := UScalar.eq_of_val_eq (by rw [hver_val, hv6]; rfl)
     obtain ⟨h', owe, q', hrf⟩ :=
       v6_refused_spec mem c e4 e6 g4 g6 { s with host := { s.host with now := eff } } q eff
-        d.link d.packet .Port hinv_t rfl ⟨pr.val, hacc⟩ hlim32
+        d.link d.packet .Port hinv_t rfl ⟨pr.val, hacc⟩
     have hrf_full :
         Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
           mem s now (.Refused ⟨d⟩) = ok { s with host := h' } :=

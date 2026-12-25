@@ -114,7 +114,7 @@ theorem RoutedAt.answers_recv6 (at_ : RoutedAt mem c₀ h s' st)
   obtain ⟨before, st0, first, quiet, still, last, left, same⟩ := at_.recv6 (clock.imp_left And.left) group to_ step reason
   refine ⟨st0, ⟨before, first, quiet, ?_⟩, last, left, same, redirect⟩
   rcases still with ⟨rfl, rfl⟩ | late
-  · exact clock.imp_left fun stays => ⟨stays.2, rfl, rfl, (routedEv_shows _ _ _ _).2.2.2.2⟩
+  · exact clock.imp_left fun stays => ⟨stays.1, stays.2, rfl, rfl, (routedEv_shows _ _ _ _).2.2.2.2⟩
   · exact .inr late
 
 /-- So it does for a packet to drop whatever it is, or with an error that needs no message. -/

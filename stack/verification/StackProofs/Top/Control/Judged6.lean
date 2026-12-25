@@ -1,7 +1,6 @@
 import IpLayer.Top.Form.RunsBeside
 import StackProofs.Top.Glue.PollControlOther
 import StackProofs.Top.Glue.PollEntryIpNativeCapPrepared
-import StackProofs.Top.Glue.PollEntryIpTakenAccept
 import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
 
 /-! # Steps of IP's record in which every event about a covered IPv6 packet is accounted for
