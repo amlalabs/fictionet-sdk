@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.CrossedLowerLeftOut
 import StackProofs.Top.Glue.PollConfigureGiven
 import LinkLayer.Top.Given6
 import StackProofs.Acceptance.WholeStack
@@ -67,6 +68,38 @@ theorem link_own6_from_rows {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium
       exact ⟨row.address, List.mem_map_of_mem member, same ▸ LinkLayerState.ip6Of_toList _⟩
     · obtain ⟨cs, run, _, _, empty, _, _⟩ := rel.1.reads
       exact ⟨cs, run, fun own member => by rw [empty] at member; cases member⟩
+
+/-- Removing the constructor ticks keeps the reached IPv4 rows, broadcasts and IPv6 rows
+in the run of the actual public record. -/
+theorem link_record_settings {state : p.State} {m : PublicModel p} {s : Settings} {n : Nat} {clock : U64}
+    {r : Records} {cs : LinkConfigState} (reached : PublicReached p state m) (holds : HoldsSettings s m)
+    (starts : StartsWithTicks n clock m) (records : RecordsOf n m r)
+    (run : Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) m.linkLog cs) :
+    LinkNow s r fun q =>
+      q.broadcasts = cs.broadcasts ∧ q.state.addrs4 = cs.state.addrs4 ∧ q.state.nd.own = cs.state.nd.own := by
+  have kept := m.base.linkRfc ▸ reached.crossed.lower.lower
+  have quiet := noAddressCall_of_linked reached.crossed.lower.linked
+  have setters : BySetters (m.linkLog.drop n) := fun e here =>
+    bySetters_of_kept kept quiet e (List.mem_of_mem_drop here)
+  rw [← List.take_append_drop n m.linkLog] at run
+  obtain ⟨q, suffix, same⟩ := ticks_left_out starts.ticks starts.late run
+  refine ⟨LinkHost.of q, ?_, ?_⟩
+  · rw [records.linkLog, linkEventOf_eq setters, holds.link]
+    exact runs_of setters suffix
+  · rcases same with rfl | ⟨_, _, _, _, tick, rfl⟩ <;> exact ⟨rfl, rfl, rfl⟩
+
+/-- Each IPv6 row in the public record of the prior state comes from its native Link table. -/
+theorem link_own6_in_record {state : p.State} {m : PublicModel p} {s : Settings} {n : Nat} {clock : U64}
+    {r : Records} (reached : PublicReached p state m) (holds : HoldsSettings s m)
+    (starts : StartsWithTicks n clock m) (records : RecordsOf n m r) :
+    LinkNow s r fun q => ∀ own ∈ q.state.nd.own,
+      ∃ a ∈ heldAddrs6 state.ifaceState.stack.link, own.address.toList = LinkLayerState.bytes16 a := by
+  obtain ⟨now, _, related⟩ := reached.link_log_held
+  obtain ⟨cs, run, owned⟩ := link_own6_from_rows related
+  obtain ⟨q, replay, _, _, rows⟩ := link_record_settings reached holds starts records run
+  refine ⟨q, replay, fun own member => ?_⟩
+  rw [rows] at member
+  exact owned own member
 
 /-- A native IPv6 row on Ethernet was installed in the actual Link record.
 The disabled IPv6 configuration has no row. -/

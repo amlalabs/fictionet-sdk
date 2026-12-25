@@ -1,5 +1,5 @@
 import LinkLayer.Top.Form.StartTick
-import StackProofs.Acceptance.LinkDuties
+import StackProofs.Top.Accept.LinkDuties
 
 /-! # The link's record without the ticks of its start
 

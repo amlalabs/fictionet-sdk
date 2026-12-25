@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.LinkLogKept
+import StackProofs.Top.Accept.LinkLogKept
 import StackProofs.Top.Accept.CrossedRulesRun
 
 /-! # `Crossed.lower` of the whole-stack statement, and what it takes to say it of Link's log
