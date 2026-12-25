@@ -48,7 +48,7 @@ theorem DialsSent.step {o : Offsets} {s : Settings} {n tcpNow : Nat} {g told : P
       d.sent).map Prod.snd = (g.sent.drop d.sent).map Prod.snd ++ step.wrote := by
     simp [Program.after, tells.dials.2.1, List.drop_append_of_le_length early, Function.comp_def]
   rw [frames]
-  have entry := TcpProtoSpec.HostForm.Uniq.mem_subLog inside
+  have entry := Uniq.mem_subLog inside
   rw [recordOf_and] at inside
   rcases List.mem_append.mp inside with past | now
   · have here := was.resolve_right fun ⟨_, _, none_⟩ => by rw [none_] at past; cases past

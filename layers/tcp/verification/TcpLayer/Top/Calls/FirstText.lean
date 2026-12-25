@@ -78,8 +78,8 @@ theorem first_text (shape : ShapeOk tr) (events : ∀ pe ∈ withPrefix (proj tr
     exact Nat.not_lt_zero _ low
   have starts : x.seg.firstDataSeq = x.seg.header.seq := by simp [Segment.firstDataSeq, syn]
   have some_ := List.length_pos_of_ne_nil text
-  obtain ⟨-, each, -⟩ := (ite_eq_right (by simp [alive]) ▸ sequence :
-    x.seg.header.flags.rst = false → _) rst
+  rw [SendSequenceOk, alive, ite_eq_right Bool.false_ne_true] at sequence
+  obtain ⟨-, each, -⟩ := sequence rst
   obtain ⟨fits, open_⟩ := each 0 some_
   have at_ : x.seg.header.seq = (sndState a (proj before)).nxt := by
     simp only [empty, List.find?_nil, is, reduceCtorEq, false_or, starts] at fits

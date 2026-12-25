@@ -42,7 +42,9 @@ private theorem peers_unheard (unheard : rxs p = []) : (sndState a p).wnd = none
     rw [maxOfferedEdge_snoc, edge, sndState_append]
     cases e with
     | received => simp [Event.rx?] at unheard
-    | sent => simp only [sndStep, none_, offeredEdge, laterEdge]; repeat' split <;> simp_all
+    | sent =>
+      cases is : (sndState a p).iss <;> simp only [sndStep, none_, offeredEdge, laterEdge, is] <;>
+        repeat' split <;> simp_all
     | _ => exact ⟨wnd, most, acked, rfl⟩
 
 /-- Once the ISS is chosen, events that bring no segment leave what the log says of the window. -/
@@ -53,8 +55,8 @@ private theorem peers_still (selected : (sndState a p).iss = some iss) (quiet : 
   | append_singleton q e ih =>
     simp only [rxs, List.filterMap_append, List.append_eq_nil_iff] at quiet
     rw [← ih quiet.1, ← List.append_assoc]
-    have is := (congrArg Prod.fst (ih quiet.1)).trans selected
-    unfold peers at is ⊢
+    have is : (sndState a (p ++ q)).iss = some iss := (congrArg Prod.fst (ih quiet.1)).trans selected
+    unfold peers
     rw [maxOfferedEdge_snoc, sndState_append]
     have same (e : Option UInt32) : laterEdge e none = e := by cases e <;> rfl
     cases e with
