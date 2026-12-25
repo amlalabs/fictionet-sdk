@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.SocketDispatch
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicIngress
 import StackProofs.Top.Glue.PollEntryPrefixArrive
 import StackProofs.Top.Glue.PollReceiveUpperEffects
@@ -83,18 +84,10 @@ theorem socket_unblock_udp_run {before after : Socks}
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, udpRun, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
-  unfold sockets.udp.UdpSockets.unblock at udpRun
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
-  split at udpRun
-  · rename_i notIdle
-    simp only [notIdle, ↓reduceIte]
-    obtain ⟨_, clear, udpRun⟩ := Library.bind_ok_inv udpRun
-    cases Library.ok_inj udpRun
-    simpa only [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked,
-      notIdle, ↓reduceIte] using clear
-  · rename_i idle
-    cases Library.ok_inj udpRun
-    simp [idle]
+  rw [socket_udp_unblock_eq] at udpRun
+  obtain ⟨_, native, udpRun⟩ := Library.bind_ok_inv udpRun
+  cases Library.ok_inj udpRun
+  exact native
 
 /-- The typed set asks TCP first. If UDP supplies the lesson, the only UDP
 write is clearing the stored path report. -/
