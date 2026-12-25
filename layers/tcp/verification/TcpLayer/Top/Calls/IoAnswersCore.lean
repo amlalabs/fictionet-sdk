@@ -50,6 +50,13 @@ def ConnectionLog (config : memory.Config) (key : Std.Array U8 32#usize)
       (syn.wsValues ≠ [] → c.agreed.sndShift = effectiveShift (syn.wsValues.headD 0))) ∧
     P c log
 
+theorem ConnectionLog.mono {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {deviceMtu : U32} {l : List TcpSettleEv} {nm : TcpName} {P Q : Inc Msg → List (Ev Msg) → Prop}
+    (log : ConnectionLog config key cookieKey deviceMtu l nm P) (weaker : ∀ c log, P c log → Q c log) :
+    ConnectionLog config key cookieKey deviceMtu l nm Q := by
+  obtain ⟨cs, c, log, named, reads, now, first, holds⟩ := log
+  exact ⟨cs, c, log, named, reads, now, first, weaker c log holds⟩
+
 /-- In every reading of the log the connection `nm` is not over. -/
 def StillGoing (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (l : List TcpSettleEv) (nm : TcpName) : Prop :=

@@ -231,7 +231,7 @@ theorem opened_number (laws : TcpStorageLaws mem)
     cases answered
     obtain rfl := SlotSome.unique slot there
     exact ⟨UScalar.eq_of_val_eq (congrArg (·.1) holder),
-      fun zero => Nat.not_lt_zero _ (later.trans_eq (congrArg UScalar.val zero)), congrArg (·.2.2) holder⟩
+      fun zero => nomatch later.symm.trans (congrArg UScalar.val zero), congrArg (·.2.2) holder⟩
   | released _ answered => cases answered
 
 /-! ## The generations alone -/
