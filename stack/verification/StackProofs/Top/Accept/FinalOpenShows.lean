@@ -29,9 +29,6 @@ theorem sources (c : CallRan codeOffsets s n call m next seen entries calls item
 theorem stale (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ n wire, (n, .sent wire) ∈ (recordsSeen seen items).ended → n ∉ g.stale := sorry
 
-theorem messages (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    sends step.call = true → MessagesAnswered s g step := sorry
-
 theorem stations (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     StationsRight s g step := sorry
 
