@@ -464,3 +464,25 @@
   keeps a debug build's stack within the default thread stack. This count is
   the coordinator's decision, not an owner ruling.
 - **Goes away** No.
+
+## No Identification counter of its own for a connected socket
+
+- **Does** A datagram with DF set carries Identification 0. One with DF clear
+  takes the next value of the hashed counter of its source, destination and
+  protocol, whichever connection or socket sent it. Linux gives a connected
+  socket a counter of its own (`inet_id`), which starts at a random value and
+  numbers the socket's datagrams with DF set and with DF clear.
+- **RFC 6864 section 4.1** ">> Originating sources MAY set the IPv4 ID field of
+  atomic datagrams to any value." It allows both choices for a datagram with DF
+  set. With DF clear the entries above hold.
+- **Kind** Chooses within. In Linux 6.12, `include/net/ip.h`,
+  `ip_select_ident_segs` takes the Identification from `inet_id` when the
+  socket has a destination (`if (sk && inet_sk(sk)->inet_daddr)`). Only for
+  other datagrams does it write 0 with DF set and call `__ip_select_ident`, the
+  hashed counters, with DF clear.
+- **Why** IP chooses the Identification and keeps nothing for each socket. The
+  sockets that share a counter wrap it together, so it wraps sooner than a
+  counter for each would. Below the wrap, two sockets with the same source,
+  destination and protocol never give the same Identification within one
+  lifetime; two Linux counters with random starts can.
+- **Goes away** No.
