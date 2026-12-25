@@ -438,8 +438,9 @@ def PollStepReceiptsOf.of_configured_prefix_with_network
         (ConfiguredPollLive udp deviceMtu allowTcp networkLive) initial
         start.ifaceState start.sockets control joined →
       pollBeforeEgress driver tcp udp start timestamp = ok input →
-      PullEnters tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial input.state.ifaceState.cx
-        (UdpNetworkLiveEgressPoint tcp udp networkLive) (UdpNetworkLiveEgressPoint tcp udp networkLive))
+      PullEnters (D := D) tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
+        input.state.ifaceState.cx (UdpNetworkLiveEgressPoint tcp udp networkLive)
+        (UdpNetworkLiveEgressPoint tcp udp networkLive))
     (admitSync : ConfiguredSyncAdmission tcp udp deviceMtu allowTcp initial := by
       exact fun {_ _ _ _} _ _ _ => .inl rfl) :
     PollStepReceiptsOf driver tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
