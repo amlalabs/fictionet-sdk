@@ -108,7 +108,7 @@ theorem PublicPollRan.still_ {steps : List (IpStepMade p.R p.MB p.TransportTurn)
     (chain : IpCallsRan (ipCallsOf steps) a.ifaceState.stack.ip b.ifaceState.stack.ip)
     (idle : ∀ call ∈ ipCallsOf steps, call.Idle) (listed : made steps)
     (keep : ∀ (next : PublicModel p) owed, e next → e { next with owed := owed })
-    (others : ∀ step ∈ steps, step.kind.turn = none := by simp) :
+    (others : ∀ step ∈ steps, step.kind.states = Option.none := by simp) :
     PublicPollMade (T := T) (told := told) p a b m d made e :=
   PublicPollRan.booked (w := fun next => next.transportUnits = m.transportUnits) at_
     (ran.weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, by
