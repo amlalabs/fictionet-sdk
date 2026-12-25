@@ -97,7 +97,7 @@ StackProofs.Acceptance.Reads 3331066327590947671
 StackProofs.Acceptance.Refused 8119166445103437689
 StackProofs.Acceptance.Rules 16410274650420877386
 StackProofs.Acceptance.Sent 711801512446368240
-StackProofs.Acceptance.Tells 8058673462830228239
+StackProofs.Acceptance.Tells 5901104733980793530
 StackProofs.Acceptance.WholeStack 4267419012799459689
 StackProofs.Acceptance.Wire 18249570537258575610
 StorageLaws 3095842273577075836
