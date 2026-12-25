@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.Tells
+import StackProofs.Top.Accept.UserCalls
 
 /-! # The dials of the ledger, tied to the records and to the frames
 
@@ -48,67 +49,6 @@ theorem DialsKept.start (s : Settings) : DialsKept s { limit := s.receiveLimit, 
   ⟨fun _ dialled => (List.not_mem_nil dialled).elim, List.nodup_nil⟩
 
 /-! ## The records go on -/
-
-/-- A call of the user on record stays there. -/
-theorem userCalls_mono {call : fictionet_interface_streams.tcp.TcpHostCall} {nm : TcpName}
-    (more : List TcpLayerTopJoin.LayerEvSettle) : ∀ (events : List TcpLayerTopJoin.LayerEvSettle),
-      .opened call nm ∈ userCalls events → .opened call nm ∈ userCalls (events ++ more) := by
-  intro events
-  fun_induction userCalls events with
-  | case1 call' data answer out rest ih =>
-    intro here
-    simp only [List.cons_append, userCalls, List.mem_cons] at here ⊢
-    exact here.imp_right ih
-  | case2 call' data rest other ih =>
-    intro here
-    rcases List.mem_cons.mp here with bad | here
-    · cases bad
-    · cases rest with
-      | nil => cases here
-      | cons e rest =>
-        have go := ih here
-        rw [List.cons_append, List.cons_append, userCalls]
-        · exact List.mem_cons_of_mem _ (by simpa using go)
-        · intro answer out rest' same
-          simp only [List.cons.injEq] at same
-          exact other answer out rest (by rw [same.1])
-  | case3 e rest none_ other ih =>
-    intro here
-    have go := ih here
-    rw [List.cons_append, userCalls.eq_def]
-    split
-    · rename_i same
-      exact (other _ _ (List.cons.inj same).1).elim
-    · rename_i same
-      exact (other _ _ (List.cons.inj same).1).elim
-    · rename_i same
-      exact (List.cons.inj same).2 ▸ go
-    · rename_i same; cases same
-  | case4 => intro here; cases here
-
-/-- One event more before a list of events takes no call of the user from it. -/
-theorem userCalls_cons {x : UserCall} (e : TcpLayerTopJoin.LayerEvSettle) {l : List TcpLayerTopJoin.LayerEvSettle}
-    (here : x ∈ userCalls l) : x ∈ userCalls (e :: l) := by
-  rw [userCalls.eq_def]
-  split
-  · rename_i same
-    obtain ⟨rfl, rfl⟩ := List.cons.inj same
-    simp only [userCalls] at here
-    exact List.mem_cons_of_mem _ here
-  · rename_i same
-    obtain ⟨rfl, rfl⟩ := List.cons.inj same
-    exact List.mem_cons_of_mem _ here
-  · rename_i same
-    obtain ⟨rfl, rfl⟩ := List.cons.inj same
-    exact here
-  · rename_i same; cases same
-
-/-- An OPEN that came on record in a call is on the whole record. -/
-theorem userCalls_of_more {x : UserCall} {more : List TcpLayerTopJoin.LayerEvSettle} (here : x ∈ userCalls more)
-    (events : List TcpLayerTopJoin.LayerEvSettle) : x ∈ userCalls (events ++ more) := by
-  induction events with
-  | nil => exact here
-  | cons e _ ih => exact userCalls_cons e ih
 
 theorem DialsKept.and {s : Settings} {g : Program} {r : Records} (kept : DialsKept s g r) (more : Records) :
     DialsKept s g (r.and more) where

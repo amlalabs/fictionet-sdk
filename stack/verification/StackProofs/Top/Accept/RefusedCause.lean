@@ -70,7 +70,6 @@ private theorem segment_sent (point : LoopPoint p start m₀ read state m) (reac
       row.generation ≠ 0#u64 ∧ NameSent (project m₀.tcpLog) (slotRecordId at_ row) := by
   obtain ⟨_, _, seen⟩ := point.seen
   have rel := point.reached.tcp.1
-  unfold PublicTcpReached at rel
   rw [show tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host by rw [← point.synced.1]] at rel
   obtain ⟨at_, row, -, slot, -, opened, sent⟩ := TcpTop.long_segment_sent rel ready long
   obtain ⟨old, held, same⟩ := point.rows.back at_ row slot
