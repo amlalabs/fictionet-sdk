@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.AtRestRefused
 import StackProofs.Top.Accept.CallItems
+import StackProofs.Top.Accept.FinalDone
 import StackProofs.Top.Accept.FinalOpenTells
 import StackProofs.Top.Accept.FinalRecords
 import StackProofs.Top.Accept.FinalShows
@@ -76,7 +77,7 @@ theorem callReplays (s : Settings) (n : Nat) :
           if took : step.refused = [] then FinalOpen.left c tells sending took else left_of_refused hold took _
         link := FinalOpen.allDoneLink c tells sending
         ip := FinalOpen.allDoneIp c tells sending
-        tcp := FinalOpen.allDoneTcp c tells sending },
+        tcp := fun took _ => c.allDoneTcp sending took },
     dev, modelBack next, (c.stoodAfter (c.callShows hold) tells placed).back dev⟩
 
 end StackAccept
