@@ -50,27 +50,30 @@ def SendSide (row : conn.Conn B E) : Prop :=
 def Synchronized (state : conn.State) : Prop :=
   state ≠ .Closed ∧ state ≠ .Listen ∧ state ≠ .SynSent ∧ state ≠ .SynReceived
 
-/-- A receive side: IRS, RCV.NXT and the right edge of the window it offered. -/
+/-- A receive side: IRS, whether the peer's SYN turned timestamps on, RCV.NXT and the right edge of the window it
+offered. -/
 structure Received where
   irs : Nat
+  stamps : conn.Stamps
   next : Nat
   edge : Nat
 
 /-- One receive side after another of the same connection: neither RCV.NXT nor the edge moved back. -/
 instance : Preorder Received where
-  le a b := a.irs = b.irs ∧ a.next ≤ b.next ∧ a.edge ≤ b.edge
+  le a b := (a.irs, a.stamps) = (b.irs, b.stamps) ∧ a.next ≤ b.next ∧ a.edge ≤ b.edge
   le_refl _ := ⟨rfl, le_refl _, le_refl _⟩
   le_trans _ _ _ early late :=
     ⟨early.1.trans late.1, early.2.1.trans late.2.1, early.2.2.trans late.2.2⟩
 
 /-- Where the receive side of a row is. -/
 def received (row : conn.Conn B E) : Received :=
-  ⟨row.incarnation.recv.irs.val, row.incarnation.recv.next.val, row.incarnation.recv.edge.val⟩
+  ⟨row.incarnation.recv.irs.val, row.incarnation.agreed.stamps, row.incarnation.recv.next.val,
+    row.incarnation.recv.edge.val⟩
 
-theorem received_of_recv {next row : conn.Conn B E} (same : next.incarnation.recv = row.incarnation.recv) :
-    received row ≤ received next := by
+theorem received_of_recv {next row : conn.Conn B E} (same : next.incarnation.recv = row.incarnation.recv)
+    (stamps : next.incarnation.agreed.stamps = row.incarnation.agreed.stamps) : received row ≤ received next := by
   unfold received
-  rw [same]
+  rw [same, stamps]
 
 theorem le_of_add {a b c : U64} (run : a + b = ok c) : a.val ≤ c.val := by
   have sum := UScalar.add_equiv a b

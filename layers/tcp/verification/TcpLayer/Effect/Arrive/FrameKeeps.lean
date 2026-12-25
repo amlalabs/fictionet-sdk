@@ -27,11 +27,17 @@ theorem unread_of_ackReceiveStorage {row next : conn.Conn B E}
     row.recv_buffer.len = 0#usize → next.recv_buffer.len = 0#usize :=
   (congrArg (·.2.1.len) kept).trans
 
+/-- The ACK leaves the timestamps on or off. -/
+private theorem stamps_of_ackReceiveStorage {row next : conn.Conn B E}
+    (kept : ackReceiveStorage full next = ackReceiveStorage full row) :
+    next.incarnation.agreed.stamps = row.incarnation.agreed.stamps :=
+  congrArg (·.2.2.2.1.2.2.2) kept
+
 theorem Keeps.of_frame {row next : conn.Conn B E} (frame : AckStorageFrame full row next) :
     Keeps next row :=
   .of_same frame.waiter frame.state (congrArg conn.Sending.fin frame.send)
     (unread_of_ackReceiveStorage frame.receiveStorage) (fun _ => (congrArg (·.len) frame.sendBuffer).trans)
-    (received_of_recv frame.recv)
+    (received_of_recv frame.recv (stamps_of_ackReceiveStorage frame.receiveStorage))
 
 theorem cap_successive_loss_keeps {row next : conn.Conn B E} {una cwnd thresh : U64}
     (run : arrive.Conn.cap_successive_loss iR iM eR eM row una cwnd thresh = ok next) :
@@ -39,7 +45,8 @@ theorem cap_successive_loss_keeps {row next : conn.Conn B E} {una cwnd thresh : 
   obtain ⟨recv, state, send, storage, waiter⟩ :=
     cap_successive_loss_ack_frame iR iM eR eM true _ _ _ _ _ run
   exact .of_same waiter state (congrArg conn.Sending.fin send) (unread_of_ackReceiveStorage storage)
-    (fun _ => (congrArg (·.len) (cap_successive_loss_send_buffer run)).trans) (received_of_recv recv)
+    (fun _ => (congrArg (·.len) (cap_successive_loss_send_buffer run)).trans)
+    (received_of_recv recv (stamps_of_ackReceiveStorage storage))
 
 theorem init_recovery_budget_keeps {row next : conn.Conn B E} {flight una high : U64}
     (run : arrive.Conn.init_recovery_budget iR iM eR eM row flight una high = ok next) :
@@ -47,7 +54,8 @@ theorem init_recovery_budget_keeps {row next : conn.Conn B E} {flight una high :
   obtain ⟨storage, waiter⟩ := init_recovery_budget_ack_frame iR iM eR eM true _ _ _ _ _ run
   obtain ⟨recv, state, -⟩ := init_recovery_budget_frame iR iM eR eM _ _ _ _ _ run
   exact .of_same waiter state (fin_of_ackReceiveStorage storage) (unread_of_ackReceiveStorage storage)
-    (fun _ => (congrArg (·.len) (init_recovery_budget_send_buffer run)).trans) (received_of_recv recv)
+    (fun _ => (congrArg (·.len) (init_recovery_budget_send_buffer run)).trans)
+    (received_of_recv recv (stamps_of_ackReceiveStorage storage))
 
 /-- Any segment: the two steps read one field of it each. -/
 private def anySeg : arrive.Seg := ⟨0#u32, 0#u32, 0#u8, 0#u16, 0#u16, 0#usize, 0#usize, none⟩
@@ -61,7 +69,8 @@ theorem advance_una_inner_keeps {row next : conn.Conn B E} {ack : U64}
     (by simpa using run) (fun impossible => nomatch impossible)
   obtain ⟨recv, state, -⟩ := advance_una_inner_frame iR iM eR eM _ _ _ _ _ run
   exact .of_same (advance_una_inner_waiter iR iM eR eM _ _ _ _ _ run) state (fin_of_ackReceiveStorage storage)
-    (unread_of_ackReceiveStorage storage) (fun _ => advance_una_inner_unsent run) (received_of_recv recv)
+    (unread_of_ackReceiveStorage storage) (fun _ => advance_una_inner_unsent run)
+    (received_of_recv recv (stamps_of_ackReceiveStorage storage))
 
 theorem duplicate_keeps {row next : conn.Conn B E} {window : U16} {eceBlock newSack : Bool}
     (run : arrive.Conn.duplicate iR iM eR eM row window eceBlock newSack = ok next) :
@@ -72,6 +81,6 @@ theorem duplicate_keeps {row next : conn.Conn B E} {window : U16} {eceBlock newS
   obtain ⟨recv, state, -⟩ := duplicate_frame iR iM eR eM _ _ _ _ _ run
   exact .of_same (duplicate_waiter iR iM eR eM _ _ _ _ _ run) state (fin_of_ackReceiveStorage storage)
     (unread_of_ackReceiveStorage storage) (fun _ => (congrArg (·.len) (duplicate_send_buffer run)).trans)
-    (received_of_recv recv)
+    (received_of_recv recv (stamps_of_ackReceiveStorage storage))
 
 end TcpEffect
