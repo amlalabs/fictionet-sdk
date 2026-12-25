@@ -18,6 +18,7 @@ theorem wake_later (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {s : Ip
     (reasm : 0 < s.reasm.earliest.val) :
     ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧ 0 < w.val := by
   obtain ⟨w, run, value⟩ := IpEffect.ip_wake_empty mem s routes (congrArg UScalar.val icmp)
+  have some_ : 0 < U64.max := by scalar_tac
   have later := IpEffect.routeEnd_later mem s.host
   exact ⟨w, run, by rw [value]; omega⟩
 

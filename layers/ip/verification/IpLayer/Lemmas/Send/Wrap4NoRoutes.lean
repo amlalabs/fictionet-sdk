@@ -490,7 +490,7 @@ theorem header_spec_later
   obtain ⟨armed, sameQueue⟩ := IpEffect.want_later_armed_with_queue mem s s' now rq later ran
   obtain ⟨front, read, _⟩ := front_spec mem s.host.icmp frames owed
   have kept : IpEffect.RoutesReadable mem s'.host := by
-    obtain ⟨_, _, rfl⟩ := IpEffect.want_only_updates_wakes mem ran
+    obtain ⟨_, rfl⟩ := IpEffect.want_only_updates_wake mem ran
     exact routes
   obtain ⟨w, run, finite⟩ := IpEffect.ip_wake_finite_when_armed mem s' kept
     ⟨front, by rw [sameQueue]; exact read⟩ armed

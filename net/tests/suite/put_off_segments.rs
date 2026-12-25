@@ -1,8 +1,9 @@
 //! A TCP segment that the layers below cannot send yet goes once they can,
 //! whatever number of TCP rows the host has, when the caller sleeps for
 //! `poll_delay` alone. Here A has lost its next hop B from its Neighbor
-//! Cache, and looks up as many silent hosts as it can at once, so it cannot
-//! look up B until it has given one of them up.
+//! Cache, and probes the neighbours in every other place of the cache but
+//! one, which stays free of probes (RFC 4861 section 7.3.3). So it cannot
+//! look up B until it has given one of them up, and nothing tells TCP then.
 
 use fictionet_layer_link::nd::NEIGHBOURS6;
 use fictionet_net::socket::tcp::State;
@@ -18,11 +19,7 @@ use super::v6::eth_icmpv6;
 fn host(last: u8, rows: usize, device: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
     let mut net = Net::builder(super::net_config_of(hardware, u64::from(last), last))
-        .limits(
-            Limits::new()
-                .tcp(rows, 4096, 4096)
-                .udp(NEIGHBOURS6, 4, 2048),
-        )
+        .limits(Limits::new().tcp(rows, 4096, 4096).udp(1, 16, 8192))
         .build(device, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[IpCidr::new(on_link(true, last), 64).unwrap()])
@@ -30,10 +27,10 @@ fn host(last: u8, rows: usize, device: &mut FixedPipe) -> OwnedNet {
     net
 }
 
-/// A silent host is given up 3 s after its lookup starts: three
-/// solicitations 1 s apart (RFC 4861 section 10, `MAX_MULTICAST_SOLICIT`,
-/// `RETRANS_TIMER`).
-const PLACE_FREE_AT: i64 = 3;
+/// A neighbour that has gone silent is given up 8 s after A sent to it: 5 s
+/// in DELAY, then three probes 1 s apart (RFC 4861 section 10,
+/// `DELAY_FIRST_PROBE_TIME`, `MAX_UNICAST_SOLICIT`, `RETRANS_TIMER`).
+const PLACE_FREE_AT: i64 = 8;
 
 fn is_tcp(frame: &[u8]) -> bool {
     frame[12..14] == [0x86, 0xdd] && frame[20] == 6
@@ -109,21 +106,23 @@ impl Hosts {
         segment(&mut self.port_a)
     }
 
-    /// Lets A forget B's link address, with no lookup free to ask for it: A
-    /// looks up silent hosts in every place of its Neighbor Cache but B's. A
-    /// solicitation from B with another link address then makes B's entry
-    /// STALE (RFC 4861 section 7.2.3), and one from a third host takes its
-    /// place.
+    /// Lets A forget B's link address, with no lookup free to ask for it.
+    /// Every place of A's Neighbor Cache but B's goes to a host that tells A
+    /// its link address, gets a datagram, and then is silent. A solicitation
+    /// from B with another link address makes B's entry STALE (RFC 4861
+    /// section 7.2.3), and one from a last host takes its place.
     fn forget_b(&mut self) {
+        let udp = self.a.bind_udp(9).unwrap();
         for last in (100..).take(NEIGHBOURS6 - 1) {
-            let udp = self.a.bind_udp(u16::from(last)).unwrap();
+            put(&mut self.port_b, &solicitation_from(last));
+            self.a.poll(self.now, &mut self.port_a);
             let to = IpEndpoint::new(on_link(true, last), 9000);
             self.a.udp_mut(&udp).send_to(b"a", to).unwrap();
+            self.a.poll(self.now, &mut self.port_a);
+            let sent = frames(&mut self.port_b);
+            let datagrams = sent.iter().filter(|f| f[20] == 17).count();
+            assert_eq!(datagrams, 1, "the datagram to {last}");
         }
-        self.a.poll(self.now, &mut self.port_a);
-        let lookups = frames(&mut self.port_b);
-        assert_eq!(lookups.len(), NEIGHBOURS6 - 1);
-        assert!(lookups.iter().all(|f| is_lookup(f)));
         for last in [2, 99] {
             put(&mut self.port_b, &solicitation_from(last));
             self.a.poll(self.now, &mut self.port_a);
@@ -197,8 +196,8 @@ fn run_both(
 /// The seconds after which a connection with a keep-alive ends once its peer
 /// gets no more segments, its first keep-alive put off; none when it is still
 /// open after an hour. The first keep-alive is due 130 s after the
-/// connection's last segment, which went 1 s before the start, so the silent
-/// hosts are looked up from 1 s before it is due to 2 s after. It goes only
+/// connection's last segment, which went 1 s before the start, and the silent
+/// hosts are probed from 5 s before it is due to 3 s after. It goes only
 /// then.
 fn end_of_a_connection_to_a_dead_peer(rows: usize) -> Option<i64> {
     let mut hosts = Hosts::new(rows, Some(Duration::from_secs(130)));
@@ -209,7 +208,7 @@ fn end_of_a_connection_to_a_dead_peer(rows: usize) -> Option<i64> {
         &mut hosts.b,
         &mut hosts.port_b,
         &mut hosts.now,
-        128,
+        124,
     );
     let forgotten_at = hosts.now;
     hosts.forget_b();
