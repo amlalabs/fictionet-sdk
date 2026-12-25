@@ -6,8 +6,8 @@ import StackProofs.Acceptance.Sent
 A host at 10.0.0.1/24, with no route, router or Redirect, has a datagram for 10.0.0.9 first in a socket's queue. The program named
 0.0.0.0 as its source, so the host chooses one, and 10.0.0.9 is the first hop from it.
 
-* `kept_refuted`: the host does not wait for the link address of 10.0.0.9. No clause lets it keep the datagram, whatever other
-  hop it waits for.
+* `kept_refuted`: the host does not wait for the link address of 10.0.0.9, and may ask for it now. No clause lets it keep the
+  datagram, whatever other hop it waits for.
 * `waits_for_hop`: it does wait for that. Then it has the reason `NothingLeft.datagrams` asks for.
 
 Both are said of the records alone: no theorem carries them to a whole run of the stack. -/
@@ -62,7 +62,8 @@ theorem goes_from_ten1 (left : LeftToHost d) (held : heldBy addressing false = [
 
 theorem kept_refuted {slot : Usize} {n : Nat} {rest : List (Nat × Datagram)}
     (host : ∀ st, ControlRun s.ip (ipStart s) r.ipLog st → OneAddress st) (held : heldBy addressing false = [(0x0A000001, 24)])
-    (waits : waiting r slot = (n, d) :: rest) (left : LeftToHost d) (idle : ¬ LinkWaits s r [10, 0, 0, 9]) :
+    (waits : waiting r slot = (n, d) :: rest) (left : LeftToHost d)
+    (idle : ¬ (LinkWaits s r [10, 0, 0, 9] ∨ NoRequestYet s r (msOf clock) [10, 0, 0, 9])) :
     ¬ NothingLeft o s r g False addressing clock := by
   intro nothing
   rcases nothing.datagrams slot _ rest waits with ⟨from_, goes, hop, ⟨st, run, first⟩, asks⟩ | no | ⟨six, -⟩ | ⟨six, -⟩
