@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollLowerRun
-import IpLayer.Effect.Ip.Unblocked
+import IpLayer.Top.Join.Retries
 import LayerRfc.Form
 
 /-! Recover the joined receipts of a returned lower step. -/
@@ -182,11 +182,7 @@ theorem lower_link_plan_to_call
   intro buf bytes stack length emitted
   have size : buf.length = header.len.val := congrArg (fun n : Usize => n.val) length
   obtain ⟨link', bytes', wrote, size'⟩ := emit buf size
-  have progress : ∃ ip', (ipLayer R MB).lower_progress staged.ip = ok ip' := by
-    rcases IpEffect.ip_lower_progress_effect (ipMem R MB) staged.ip with h | h
-    · exact ⟨_, h⟩
-    · exact ⟨_, h⟩
-  obtain ⟨ip', progressed⟩ := progress
+  obtain ⟨ip', progressed⟩ := IpLayerTop.lower_progress_returns (ipMem R MB) staged.ip
   have matchedEmit := StackDriven.Prepare.iface_link_emit tcp udp
     staged
     before.concrete.sockets.tcp.host before.concrete.sockets.udp.udp before.control.holder

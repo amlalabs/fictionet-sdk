@@ -1,3 +1,4 @@
+import IpLayer.Top.Join.Retries
 import StackProofs.Top.Glue.PollEntryIpNativePrepareCache
 import StackProofs.Top.Glue.PollRankLowerIp
 
@@ -18,21 +19,6 @@ routes as they are then; the IPv6 cache is fresh at that clock. -/
 def IpLast6FreshAtPollClock (s : Stack R MB) : Prop :=
   (HasRoutes s.ip → s.ip.host.now.val = callTime s.last_now) ∧
     IpSendLast6Fresh (liveRoutes6 s.ip) s.ip
-
-private theorem ip_deferred_for_keeps_host
-    {s next : StackDriven.IpState R MB} {tick : U64} {retry : layer.Retry}
-    (run : (ipLayer R MB).deferred_for s tick retry = ok next) :
-    next.host = s.host := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-    (ipMem R MB) s tick retry = _ at run
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for at run
-  obtain ⟨deferred, hDeferred, run⟩ := Library.bind_ok_inv run
-  have hHost : deferred.host = s.host := by
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred at hDeferred
-    obtain ⟨_, _, hDeferred⟩ := Library.bind_ok_inv hDeferred
-    split at hDeferred <;> (cases Library.ok_inj hDeferred; rfl)
-  obtain ⟨answer, _, run⟩ := Library.bind_ok_inv run
-  cases answer <;> (cases Library.ok_inj run; exact hHost)
 
 private theorem prepare_ip_last6_fresh {s next : Stack R MB} {offered : Option tx.IpStep}
     (hClock : s.ip.host.now.val ≤ callTime s.last_now)
@@ -117,7 +103,9 @@ private theorem prepare_lower_ip_last6_fresh {s next : Stack R MB}
                 subst waited
                 obtain ⟨_, hDeferred, hRetry⟩ := Library.bind_ok_inv hRetry
                 cases Library.ok_inj hRetry
-                exact ⟨rfl, ip_deferred_for_keeps_host hDeferred⟩
+                have same := congrArg (fun ip : StackDriven.IpState R MB => ip.host)
+                  (IpLayerTop.deferred_for_shape (mem := ipMem R MB) hDeferred)
+                exact ⟨rfl, same⟩
           have hFinal : next = afterRetry := by cases offer <;> exact (Library.ok_pair_inj run).2.symm
           subst next
           refine ⟨hRetryFields.1.trans (hLinkNow.trans hNow), ?_⟩

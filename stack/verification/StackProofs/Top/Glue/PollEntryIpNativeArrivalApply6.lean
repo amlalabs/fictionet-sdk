@@ -1,3 +1,5 @@
+import IpLayer.Top.Join.Retries
+import IpLayer.Top.Rfc.NoticeDone
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalHighMtu
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedApply6
 import IpLayer.Top.LaterClock
@@ -37,9 +39,10 @@ theorem IpNativeEvolvedInv.lower_progress
     ∃ s', Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
       (ipMem R MB) s = ok s' ∧ s'.host = s.host ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q := by
-  rcases IpEffect.ip_lower_progress_effect (ipMem R MB) s with kept | cleared
-  · exact ⟨s, kept, rfl, h⟩
-  · exact ⟨_, cleared, rfl, h.with_retry _ _⟩
+  obtain ⟨next, ran⟩ := lower_progress_returns (ipMem R MB) s
+  refine ⟨next, ran, ?_⟩
+  rw [lower_progress_shape (ipMem R MB) ran]
+  exact ⟨rfl, h.with_retry _ _⟩
 
 theorem kept_native_evolved_append
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
