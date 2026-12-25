@@ -41,7 +41,7 @@ theorem PublicPollAt.tcp_rel {state : p.State} {m : PublicModel p} (at_ : Public
       m.base.cookieKey m.base.mtu state.sockets.tcp.host m.tcpLog m.tcpEvents := by
   have rel := at_.tcp
   unfold PublicTcpReached at rel
-  rw [← synced] at rel ⊢
+  rw [← synced.1] at rel ⊢
   exact rel.1
 
 /-- A step of TCP that found nothing: `prepare` offered no segment. -/
@@ -92,8 +92,7 @@ omit laws in
 private theorem PublicTurnState.facade {a : p.State} (here : PublicTurnState p isIp a) {next : p.TcpTable}
     (host : next.host = a.sockets.tcp.host) : PublicTurnState p isIp (a.withTcp next) := by
   obtain ⟨m, at_, turn⟩ := here
-  exact ⟨m, at_.tcpFacade host, by
-    have := turn.synced; unfold PublicSynced at *; rw [← this]; exact congrArg (·.device_mtu) host, turn.ready, turn.medium⟩
+  exact ⟨m, at_.tcpFacade host, turn.synced.withTcp (congrArg (·.device_mtu) host), turn.ready, turn.medium⟩
 
 omit laws in
 private theorem PublicTurnState.quick_wake {a : p.State} (here : PublicTurnState p isIp a) {wake : U64}
@@ -186,7 +185,7 @@ private theorem tcp_turn_rests {udpMay changed changed' : Bool} {s s' : p.State}
       (went = .Nothing → TcpAtRest p s'.sockets.tcp s'.ifaceState.stack.last_now) := by
   obtain ⟨set, _, table, run, done, out, _⟩ := tcp_turn_to_run run
   obtain ⟨⟨m, at_, turn⟩, time, covers, rests⟩ := tcp_run_rests laws run here clock due
-  have host := public_egress_done_host done
+  have host := (public_egress_done done).1
   obtain ⟨covers, sameTime⟩ := egress_done_covers done covers (at_.tcp_rel turn.synced) fun idle =>
     (rests (by cases went <;> simp_all [wentActive])).imp fun _ => And.right
   cases s'
