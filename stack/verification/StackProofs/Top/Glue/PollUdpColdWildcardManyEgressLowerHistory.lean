@@ -204,7 +204,7 @@ theorem ColdWildcardLowerPrepared.histories {s mid : Stack R MB} {plan : Option 
     obtain ⟨_, _, actual, ipLive, ipAt', ipTime'⟩ := ipUnsent why
     cases Library.ok_inj (actual.symm.trans dropped)
     exact ⟨link, Within.grow ipGrown ipLive ipAt' ipTime', linkPlan writes⟩
-  | @deferred _ _ _ _ unit _ _ next linkIdle ipReady later wanted again kept =>
+  | @deferred _ _ _ _ unit _ _ next linkIdle ipReady later wanted again kept _ _ =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ipRun.symm.trans ipReady)
     obtain ⟨⟨l, linkRel, stamped⟩, _⟩ := link_prepare_within startLink linkIdle
     obtain ⟨_, _, ipTime, _, _, _, _, plain, ⟨held, _⟩, ipAt', ipTime'⟩ := ipSome unit rfl
