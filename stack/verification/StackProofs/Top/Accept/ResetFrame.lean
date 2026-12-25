@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.DialSyns
 import StackProofs.Top.Accept.ResetWire
 import StackProofs.Top.Accept.TakenPacket
+import TcpLayer.Top.Calls.SegmentOnRecord
 
 /-! # The frame that resets a dial's SYN, as IP and TCP read it
 
@@ -32,8 +33,8 @@ private theorem address_of_word {a : addresses.Address} {at_ : Nat} (four : isV6
   have value := long_of_address four is
   cases a with
   | V6 => cases four
-  | V4 a => exact congrArg (fun x : U32 => AddressesRoutes.Address.v4 x.bv)
-    (UScalar.eq_of_val_eq ((wordAt_val ..).trans value))
+  | V4 a =>
+    exact congrArg (AddressesRoutes.Address.v4 <| U32.bv ·) (UScalar.eq_of_val_eq ((wordAt_val ..).trans value))
 
 theorem intact_pair (intact : Intact flow frame) :
     TcpTop.arrivedFor (.v4 (wordAt frame 12).bv) (.v4 (wordAt frame 16).bv) (segmentOf frame) = flow.pair := by
