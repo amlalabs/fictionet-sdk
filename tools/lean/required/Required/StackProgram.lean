@@ -82,7 +82,7 @@ StackProofs.Acceptance.ControlArrivals 6788960169271939493
 StackProofs.Acceptance.ControlOwed 11278476428960424386
 StackProofs.Acceptance.Datagrams 7768626191221121049
 StackProofs.Acceptance.Device 13515868485099846790
-StackProofs.Acceptance.Late 9649373089777714205
+StackProofs.Acceptance.Late 7599476484136672581
 StackProofs.Acceptance.LeftOnly 13028534710664566964
 StackProofs.Acceptance.LinkRules 1903807396274013621
 StackProofs.Acceptance.Messages 12644241437958991965
@@ -96,7 +96,7 @@ StackProofs.Acceptance.PublicProfile 1228187411273769825
 StackProofs.Acceptance.Reads 3331066327590947671
 StackProofs.Acceptance.Refused 8119166445103437689
 StackProofs.Acceptance.Rules 16410274650420877386
-StackProofs.Acceptance.Sent 8504213323192397202
+StackProofs.Acceptance.Sent 7598095264549337504
 StackProofs.Acceptance.Tells 1440387451544397643
 StackProofs.Acceptance.WholeStack 2116140016550311596
 StackProofs.Acceptance.Wire 18249570537258575610

@@ -34,8 +34,6 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-abbrev TcpEntries := List (Entry fictionet_interface_datagrams.IcmpMessage)
-
 noncomputable section
 
 variable (o : Offsets) (s : Settings) (r : Records) (polledAt : List (Nat × Records)) (noRoom : Prop)
@@ -88,16 +86,6 @@ def lastMoved (log : TcpEntries) : Nat :=
     | .received x _ => some x.t
     | .user t _ => some t
     | _ => none).foldl max 0
-
-/-- At `now` R2 is reached for the segment at `y`, and no answer came to a window probe. Then `R2Ok` of `rfc/tcp` lets nothing
-with `y` go again, and the connection closes when the timer next expires: "When the number of transmissions of the same segment
-reaches a threshold R2 greater than R1, close the connection" (RFC 9293 3.8.3 (c)). An expiry that should have closed it is no
-such reason. Nor is R2 one for the first SYN,ACK after a SYN that crossed ours, which `R2Ok` always lets go. -/
-def StoppedByR2 (a : Agreed) (log : TcpEntries) (y : UInt32) (now : Nat) : Prop :=
-  outstanding (sndState a (proj log)) y = true ∧ probesAnswered a (proj log) = false ∧
-    ¬ (phase a (proj log) = .synReceived ∧ (sndState a (proj log)).iss = some y ∧ (ourSyns (proj log)).any (·.isSynAck) = false) ∧
-    (∃ r2, (thresholds tcpEndpointConfig a log y).2 = some r2 ∧ reached a log y now r2 = true) ∧
-    NoPendingR2Timeout tcpEndpointConfig a log
 
 /-- What the connection `c` with this record has not done by `now`, and could. `seen t past`: a poll that sends, at
 `t`, left the record at `past`. -/
