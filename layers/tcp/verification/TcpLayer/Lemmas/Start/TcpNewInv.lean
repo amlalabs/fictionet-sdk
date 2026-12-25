@@ -104,7 +104,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
     obtain ⟨row0, hrow0, hres⟩ := hreset_all i hi_lt row' hrow'
     obtain ⟨receive, send, early, sacked⟩ := hfit_all i hi_lt row0 hrow0
     refine initialRowFacts_of_reset laws (TcpEffect.layout_eq config)
-      ⟨receive.ge, ?_, send, ?_, early, sacked, congrArg tcpShiftFor receive⟩ hres
+      ⟨receive, ?_, send, ?_, early, sacked, congrArg tcpShiftFor receive⟩ hres
     · rw [receive, hneed_rx]; exact TcpEffect.maxHalf_val ▸ receive_le
     · rw [send, hneed_tx]; exact TcpEffect.maxHalf_val ▸ send_le
   refine ⟨?_, fun i row slot => (hrow_facts i row _ slot rfl).flight_wf, rfl, rfl, rfl,

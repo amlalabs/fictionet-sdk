@@ -114,7 +114,7 @@ private theorem frame_brought {s s' : Stack R MB} {set set' : sockets.SocketSet 
 
 /-- What the packets `read` tell of IP, if none of them is a fragment. -/
 def FramesTell (read : List (List U8)) (ip : StackEffect.StackIp R MB) : Prop :=
-  (∀ f ∈ read, word f 6 % 16384 = 0) → ErrorsWithin ip.host.limit4 (read.filter notEcho).length ∧ Brought read ip ∧ IpNoWait ip
+  (∀ f ∈ read, word f 6 % 16384 = 0) → ErrorsWithin ip.host.limit4 (read.filter notEcho).length ∧ Brought read ip ∧ NoWait ip
 
 /-- A configuration tells nothing else of IP. -/
 theorem frames_tell_configure (read : List (List U8)) : ConfigureKeepsIp R MB (FramesTell read) :=

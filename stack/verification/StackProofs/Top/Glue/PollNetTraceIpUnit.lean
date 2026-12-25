@@ -49,6 +49,9 @@ def IpOp.writes : IpOp → Bool
 
 def ipCallsWriting (calls : List (IpCallAt R MB)) : List (IpCallAt R MB) := calls.filter (·.op.writes)
 
+theorem ipCallsWriting_append (a b : List (IpCallAt R MB)) :
+    ipCallsWriting (a ++ b) = ipCallsWriting a ++ ipCallsWriting b := List.filter_append ..
+
 /-- The unit a `wrap` was given: its request, and the octets behind the header that IP gives
 for that request at that very call. -/
 def ipCallUnit (call : IpCallAt R MB) : Option (fictionet_interface_datagrams.IpSend U32 Unit × List U8) :=

@@ -3,10 +3,10 @@ import TcpLayer.Top.Join.ResolutionHost.Frame
 
 /-! # What a host call does to the rows
 
-`CallRows mem before after call answer`: the call keeps the rows and names no
-connection, and if it gives a record up and was taken it is an ABORT, which left its row CLOSED with
-nothing unread; or it is an OPEN that took a
-place and gave its row the host's next generation, with the name it answers; or it is a RELEASE that was
+`CallRows mem before after call answer`: the call keeps the rows, moves the start of a receive ring up by no
+more than it took (`takenAt`) and names no connection, and if it gives a record up and was taken it is an ABORT,
+which left its row CLOSED with nothing unread; or it is an OPEN that took a place and gave its row the host's next
+generation, with the name it answers; or it is a RELEASE that was
 taken and left its row released, with its send side over. Every other place keeps its row in each case. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -28,10 +28,17 @@ def givesUpCall : fictionet_interface_streams.tcp.TcpHostCall → Option fiction
   | .Abort who | .Release who => some who
   | _ => none
 
+/-- How many octets a call took from the place `i`: a RECEIVE says it. -/
+def takenAt (call : fictionet_interface_streams.tcp.TcpHostCall)
+    (answer : fictionet_interface_streams.tcp.TcpHostAnswer) (i : Usize) : Nat :=
+  match call, answer with
+  | .ReceiveRead who _, .Received count => if i = who.row then count.val else 0
+  | _, _ => 0
+
 inductive CallRows (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf Rn Rw Ow)
     (call : fictionet_interface_streams.tcp.TcpHostCall)
     (answer : fictionet_interface_streams.tcp.TcpHostAnswer) : Prop where
-  | kept (rows : RowsKept mem before after) 
+  | kept (rows : RowsTaken mem (takenAt call answer) before after)
       (unnamed : opensCall call = true → ∀ who, answer ≠ .Named who)
       (over : ∀ who, givesUpCall call = some who → answer = .Taken →
         call = .Abort who ∧ ∀ row, SlotSome mem after who.row row →
@@ -43,6 +50,7 @@ inductive CallRows (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf 
       (slot : SlotSome mem after at_ row)
       (holder : TcpEffect.waiter row = (next.val, 0#u64, false))
       (listening : TcpEffect.ListenEmpty row)
+      (front : row.recv_buffer.start = 0#usize)
   | released {who : fictionet_interface_streams.tcp.TcpName} {old row : conn.Conn Bf Rn}
       (asked : call = .Release who) (answered : answer = .Taken)
       (others : RowsKeptBut mem who.row before after)
@@ -52,15 +60,23 @@ inductive CallRows (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf 
       (shut : TcpEffect.SendSide old → (old.orphaned = true → TcpEffect.SendShut old) →
         TcpEffect.SendShut row)
 
+/-- A call that keeps the rows. -/
+theorem CallRows.of_rowsKept {before after : Tcp M Bf Rn Rw Ow} {call answer} (rows : RowsKept mem before after)
+    (unnamed : opensCall call = true → ∀ who, answer ≠ .Named who)
+    (over : ∀ who, givesUpCall call = some who → answer = .Taken →
+      call = .Abort who ∧ ∀ row, SlotSome mem after who.row row →
+        row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize) : CallRows mem before after call answer :=
+  .kept rows.taken unnamed over
+
 /-- A step that keeps the rows before a call. -/
 theorem CallRows.after_rowsKept {before mid after : Tcp M Bf Rn Rw Ow} {call answer}
     (same : mid.rows = before.rows) (generation : mid.generation = before.generation)
     (step : CallRows mem mid after call answer) : CallRows mem before after call answer := by
   have first : RowsKept mem before mid := .of_rows same
   cases step with
-  | kept rows unnamed over => exact .kept (first.trans rows) unnamed over
-  | opened answered later others slot holder listening =>
-    exact .opened answered (generation ▸ later) ((first.but _).trans others) slot holder listening
+  | kept rows unnamed over => exact .kept (first.then_taken rows) unnamed over
+  | opened answered later others slot holder listening front =>
+    exact .opened answered (generation ▸ later) ((first.but _).trans others) slot holder listening front
   | released asked answered others prior named slot holder shut =>
     exact .released asked answered ((first.but _).trans others)
       (by simpa only [SlotSome, same] using prior) named slot holder shut
@@ -69,7 +85,7 @@ theorem CallRows.after_rowsKept {before mid after : Tcp M Bf Rn Rw Ow} {call ans
 theorem WaiterKept.of_callRows {before after : Tcp M Bf Rn Rw Ow} {call answer}
     (step : CallRows mem before after call answer) : WaiterKept mem before after := by
   cases step with
-  | kept rows _ _ => exact .of_rowsKept rows
+  | kept rows _ _ => exact .of_taken rows
   | opened _ _ others slot holder _ =>
     refine .of_but others fun found present marked => ?_
     obtain rfl := SlotSome.unique present slot

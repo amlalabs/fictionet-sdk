@@ -20,9 +20,6 @@ open private lent_recorded send_recorded from StackProofs.Top.Glue.PollPublicPol
 
 /-! ## The preparation writes nothing -/
 
-private theorem writing_append (a b : List (IpCallAt R MB)) :
-    ipCallsWriting (a ++ b) = ipCallsWriting a ++ ipCallsWriting b := List.filter_append ..
-
 private theorem ip_calls_quiet {s : Stack R MB} {calls : List (IpCallAt R MB)} (made : lowerIpCalls s = ok calls) :
     ipCallsWriting calls = [] := by
   unfold lowerIpCalls at made
@@ -205,7 +202,7 @@ theorem lower_step_produced {s s' : Stack R MB} {dev dev' : D} {went : iface.Wen
         rw [← filled, whole] at all
         exact ((List.append_inj all (by omega)).1).symm
       have both : ipCallsWriting (first ++ second) = ipCallsWriting second := by
-        rw [writing_append, quiet, List.nil_append]
+        rw [ipCallsWriting_append, quiet, List.nil_append]
       cases plan with
       | Link plan =>
         have equal := prepare_lower_link_plan prepared

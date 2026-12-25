@@ -1,3 +1,4 @@
+import LinkLayer.Top.Resolve6
 import LinkLayer.Effect.DestinationForSend
 import LinkLayer.Top.LookupRows
 import StackProofs.Top.Glue.PollRankLowerTimers
@@ -98,82 +99,9 @@ theorem resolve4_work_le (eff : U64) {s s' : ArrayLink} {address : U32}
 
 theorem resolve6_now_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6_now Mem s now address = ok s') : LinkWorkLe eff s s' := by
-  unfold discovery.Link.resolve6_now at h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  split at h
-  · cases Library.ok_inj h; exact LinkWorkLe.refl eff s
-  · obtain ⟨pl, -, h⟩ := Library.bind_ok_inv h
-    obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-    split at h
-    · simp only [array_as_ref_eq, Std.bind_ok] at h
-      obtain ⟨entry, hread, h⟩ := Library.bind_ok_inv h
-      have hget : s.nd.cache.val[pl.val]? = some entry :=
-        (LinkLayerResCap.slice_index_ok_bounds s.nd.cache pl entry hread).2
-      obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-      split at h
-      · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-        split at h
-        · obtain ⟨s1, hnote, h⟩ := Library.bind_ok_inv h
-          unfold discovery.Link.note_ns_evicted at hnote
-          obtain ⟨w, hw, hnote⟩ := Library.bind_ok_inv hnote
-          cases Library.ok_inj hnote
-          simp only [array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair] at h
-          obtain ⟨sl3, hupd, h⟩ := Library.bind_ok_inv h
-          obtain ⟨_, hc_val⟩ := LinkLayerResCap.slice_update_ok_bounds s.nd.cache pl nd.NO_NEIGHBOUR6 sl3 hupd
-          have hwl := whenSpaced_latest (eff := eff) (dur := s.nd.retrans_ms.val) hw
-          let sMid : ArrayLink := { s with nd := { s.nd with ns_unheld := w, cache := arrayMutBack s.nd.cache sl3 } }
-          have hMid : LinkWorkLe eff s sMid := by
-            refine ⟨Nat.le_refl _, Nat.le_refl _, ?_, Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩
-            unfold nsAtCount
-            change (arrayMutBack s.nd.cache sl3).val.countP
-              (fun n => if n.address = 0#u128 then whenSpaced eff s.nd.retrans_ms.val w
-                else whenSpaced eff s.nd.retrans_ms.val n.ns_spaced_from) ≤ nsAtCount eff s
-            rw [hc_val]
-            refine nsAtCount_evict_set_le eff s w pl.val entry nd.NO_NEIGHBOUR6 hget hwl.1 (fun hn => ?_)
-            have hzero : nd.NO_NEIGHBOUR6.address = 0#u128 := by simp [nd.NO_NEIGHBOUR6]
-            rw [ite_eq_left hzero] at hn
-            unfold nsSlotCanSend
-            split_ifs
-            · exact hwl.1 hn
-            · exact hwl.2 hn
-          obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-          obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-          obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-          obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-          split at h
-          · cases Library.ok_inj h; exact hMid
-          · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-            obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-            split at h
-            · cases Library.ok_inj h; exact hMid
-            · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-              obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
-              simp only [Std.uncurry_apply_pair] at h
-              exact hMid.trans (apply6_work_le eff h)
-        · cases Library.ok_inj h; exact LinkWorkLe.refl eff s
-      · cases Library.ok_inj h; exact LinkWorkLe.refl eff s
-    · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-      split at h
-      · cases Library.ok_inj h; exact LinkWorkLe.refl eff s
-      · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-        split at h
-        · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-          obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-          obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-          split at h
-          · cases Library.ok_inj h; exact LinkWorkLe.refl eff s
-          · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-            obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-            split at h
-            · cases Library.ok_inj h; exact LinkWorkLe.refl eff s
-            · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-              obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
-              simp only [Std.uncurry_apply_pair] at h
-              exact apply6_work_le eff h
-        · cases Library.ok_inj h; exact LinkWorkLe.refl eff s
+  rcases LinkLayerTop.resolve6_now_applied h with rfl | ⟨_, _, run⟩
+  · exact LinkWorkLe.refl eff _
+  · exact apply6_work_le eff run
 
 theorem resolve6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6 Mem s now address = ok s') : LinkWorkLe eff s s' := by

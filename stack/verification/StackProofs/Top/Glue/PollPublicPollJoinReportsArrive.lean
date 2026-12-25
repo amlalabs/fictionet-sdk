@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinReportsJoined
 import StackProofs.Top.Glue.PollPublicPollJoinReportsUdp
 import StackProofs.Top.Glue.PollReportMarksFrame
 import TcpLayer.Effect.Tcp.ArriveAnswer
-import UdpLayer.Effect.ArriveAnswer
+import UdpLayer.Top.ArriveAnswer
 
 /-! # What the entries got of a delivered frame
 
@@ -28,7 +28,7 @@ private theorem finishUdpArrival_told {now : U64} {record answer next refusal}
   cases answer with
   | Done | Held | Refused => cases Library.ok_inj run; exact .none ⟨⟨id, id, id⟩, rfl, rfl⟩
   | Up report =>
-    obtain ⟨row, _, error, rfl⟩ := UdpEffect.takes_arrive_up_icmp _ arrived
+    obtain ⟨row, _, error, rfl⟩ := UdpLayerTop.takes_arrive_up_icmp _ arrived
     obtain ⟨_, noted, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
     exact ⟨rfl, [_], rfl, show UdpErrorsKept mtu { before.udp with udp := next } _ _ from

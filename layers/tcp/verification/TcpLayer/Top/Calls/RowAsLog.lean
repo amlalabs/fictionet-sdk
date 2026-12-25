@@ -2,6 +2,7 @@ import LayerTcpAcceptance.SettledGone
 import LayerTcpAcceptance.StatusSaysProof
 import TcpLayer.Lemmas.RowAsLog.OpenRow
 import TcpLayer.Top.Calls.Relation
+import TcpLayer.Top.Join.ListenEmpty
 
 /-! # An open row reads as its log reads
 
@@ -9,8 +10,7 @@ import TcpLayer.Top.Calls.Relation
 shows (`RowReads`): the state (RFC 9293 3.3.2), the octets SEND queued (3.10.2), the octets RECEIVE may give
 (3.10.3), the two FINs (3.10.4, 3.10.7.4) and both ends (3.9.1.1).
 
-It asks one thing of the row besides the relation: in LISTEN it has nothing queued. Every call keeps that of every row
-(`ListensEmpty`). -/
+It takes `ListensEmpty`, the host invariant that every row in LISTEN has nothing queued. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -121,7 +121,7 @@ private theorem state_reads {inc d : Inc Msg} {nm : Nat} {l : List (CallsEv Msg)
 
 /-- An open row, in every reading of the log, is what the log says now of the connection of its name. The row is
 released exactly when the application released the name; while it is not, the log does not give the name up. -/
-theorem open_row_reads (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (empty : TcpEffect.ListenEmpty row)
+theorem open_row_reads (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (empty : ListensEmpty mem s)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (named : row.generation = nm.generation) (open_ : row.incarnation.state ≠ .Closed) :
     let events := toHostLog (project l)
@@ -191,7 +191,7 @@ theorem open_row_reads (rel : TcpRel mem laws config key cookieKey deviceMtu s l
       change (if ourFinAcked d.agreed d.proto then 1 else 0) = _
       cases ourFinAcked d.agreed d.proto <;> rfl]
     by_cases listens_ : row.incarnation.state = .Listen
-    · have empty := empty listens_
+    · have empty := empty nm.row row slot listens_
       have none_ := listen_unacked active listens_
       have quiet : inc.proto = [] := (matched.listen_sync listens_).2.2.1
       unfold unacked at none_

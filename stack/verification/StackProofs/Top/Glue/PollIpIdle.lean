@@ -1,9 +1,9 @@
 import IpLayer.Top.Idle
 import IpLayer.Top.OfNew
+import IpLayer.Top.PutOff
 import IpLayer.Top.Waiting
 import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollInitialIface
-import StackProofs.Top.Glue.PollIpNoWait
 import StackProofs.Top.Glue.PollNativeConfigureOwed
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
@@ -92,13 +92,11 @@ theorem InitialIfaceFacts.ip_brought_none {D : Type} {driver : device.Device D} 
 /-- A new interface's IP waits for nothing. -/
 theorem InitialIfaceFacts.ip_no_wait {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (made : InitialIfaceFacts driver address sources dev now s dev') : IpNoWait s.stack.ip := by
-  obtain ⟨_, _, _, _, _, _, _, ip, _, _, _, _, _, _, _, _, _, _, _, new, configured, same, _⟩ := made.readback
-  obtain ⟨_, _, waits⟩ := native_configured_readback (before := { s.stack with ip }) (after := { s.stack with ip := _ }) configured
-  cases (IpEffect.ip_new_effect _ _ _ _ _).mp new with
-  | created _ _ _ _ _ _ _ _ deferred retry =>
-    exact ⟨((congrArg (·.retry) same).trans (congrArg (·.retry) waits)).trans retry,
-      ((congrArg (·.deferred_at) same).trans (congrArg (·.deferred_at) waits)).trans deferred⟩
+    (made : InitialIfaceFacts driver address sources dev now s dev') : IpLayerTop.NoWait s.stack.ip := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, new, configured, same, _⟩ := made.readback
+  have waits := IpLayerTop.configured_no_wait configured (IpLayerTop.new_no_wait new)
+  rw [same]
+  exact waits
 
 /-- Taking a list of addresses keeps IP idle, and keeps its reassembly table. -/
 theorem set_ip_addrs_ip_idle {s next : iface.InterfaceOf R MB} {cidrs : Slice given.GivenCidr}

@@ -71,6 +71,17 @@ theorem udp_pull_nothing_no_error {s s' : Udp X M P R AD} {now : U64}
       | kept => exact (picked turn).trans free
       | dropped _ => simp [answerOf] at answer
 
+/-- A pull hands up no ICMP message. Those come up as they arrive. -/
+theorem udp_pull_no_icmp {s s' : Udp X M P R AD} {now : U64} {row sent error}
+    (run : (UdpTakes mem).pull s now = ok (.Up (.Icmp row sent error), s')) : False := by
+  generalize answer : fictionet_core.layer.Pulled.Up _ = pulled at run
+  cases pulls_of_pull mem run with
+  | judged _ _ _ _ verdict =>
+    cases verdict with
+    | checked => unfold answerOf at answer; split at answer <;> cases answer
+    | _ => cases answer
+  | _ => cases answer
+
 /-- With no refusal owed and no socket waiting, a pull changes nothing while the next datagram can go
 from its own source. -/
 theorem udp_pull_sendable {s : Udp X M P R AD} {at_ : Usize} {m : Meta} (now : U64)
@@ -83,6 +94,7 @@ theorem udp_pull_sendable {s : Udp X M P R AD} {at_ : Usize} {m : Meta} (now : U
 #print axioms udp_pull_keeps_host
 #print axioms udp_failed_v6_keeps_host
 #print axioms udp_pull_nothing_no_error
+#print axioms udp_pull_no_icmp
 #print axioms udp_pull_sendable
 
 end UdpLayerTop

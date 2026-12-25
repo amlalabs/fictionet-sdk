@@ -1,3 +1,4 @@
+import LinkLayer.Top.Resolve6
 import Batteries.Tactic.OpenPrivate
 import StackProofs.Top.Glue.PollReceiveLoopMedium
 import LinkLayer.Effect.Resolve4
@@ -15,7 +16,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-open private note_ns_evicted_keeps_medium apply6_keeps_medium from StackProofs.Top.Glue.PollReceiveLoopMedium
+open private apply6_keeps_medium from StackProofs.Top.Glue.PollReceiveLoopMedium
 
 private theorem resolve4_keeps_medium {s s' : ArrayLink} {now : U64} {address : U32}
     (h : Link.resolve4 Mem s now address = ok s') : s'.medium = s.medium := by
@@ -32,49 +33,9 @@ private theorem resolve4_keeps_medium {s s' : ArrayLink} {now : U64} {address : 
 
 private theorem resolve6_now_keeps_medium {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6_now Mem s now address = ok s') : s'.medium = s.medium := by
-  unfold discovery.Link.resolve6_now at h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  split at h
-  · cases Library.ok_inj h; rfl
-  · iterate 2 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-    split at h
-    · simp only [array_as_ref_eq, Std.bind_ok] at h
-      iterate 5 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-      split at h
-      · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-        split at h
-        · obtain ⟨s1, noted, h⟩ := Library.bind_ok_inv h
-          have first := note_ns_evicted_keeps_medium noted
-          clear noted
-          simp only [array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair] at h
-          iterate 5 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-          split at h
-          · cases Library.ok_inj h; exact first
-          · iterate 2 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-            split at h
-            · cases Library.ok_inj h; exact first
-            · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-              obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
-              simp only [Std.uncurry_apply_pair] at h
-              exact (apply6_keeps_medium h).trans first
-        · cases Library.ok_inj h; rfl
-      · cases Library.ok_inj h; rfl
-    · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-      split at h
-      · cases Library.ok_inj h; rfl
-      · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-        split at h
-        · iterate 3 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-          split at h
-          · cases Library.ok_inj h; rfl
-          · iterate 2 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-            split at h
-            · cases Library.ok_inj h; rfl
-            · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-              obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
-              simp only [Std.uncurry_apply_pair] at h
-              exact apply6_keeps_medium h
-        · cases Library.ok_inj h; rfl
+  rcases LinkLayerTop.resolve6_now_applied h with rfl | ⟨_, _, run⟩
+  · exact rfl
+  · exact apply6_keeps_medium run
 
 theorem link_want_keeps_medium {s s' : ArrayLink} {now : U64}
     {request : fictionet_interface_packets.Frame U32}

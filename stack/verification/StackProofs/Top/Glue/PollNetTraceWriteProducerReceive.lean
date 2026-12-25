@@ -26,9 +26,6 @@ section Quiet
 
 variable {R MB : Usize} {U : Type} {up : Upper U}
 
-private theorem writing_append (a b : List (IpCallAt R MB)) :
-    ipCallsWriting (a ++ b) = ipCallsWriting a ++ ipCallsWriting b := List.filter_append ..
-
 private theorem drain_quiet {now : U64} {link : StackEffect.DrainLink} {ip : StackEffect.StackIp R MB} {u : U}
     {calls : List (IpCallAt R MB)} (made : DrainCalls up now link ip u calls) : ipCallsWriting calls = [] := by
   induction made with
@@ -63,7 +60,7 @@ private theorem held_quiet {ip : StackEffect.StackIp R MB} {u : U} {now : U64} {
   simp only [uncurry_apply_pair] at made
   obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
   cases Library.ok_inj made
-  rw [writing_append, error_quiet lesson]; rfl
+  rw [ipCallsWriting_append, error_quiet lesson]; rfl
 
 private theorem packet_quiet {ip : StackEffect.StackIp R MB} {u : U} {now : U64} {packet : _}
     {calls : List (IpCallAt R MB)} (made : packetCalls up ip u now packet = ok calls) : ipCallsWriting calls = [] := by
@@ -90,7 +87,7 @@ private theorem packet_quiet {ip : StackEffect.StackIp R MB} {u : U} {now : U64}
       | true => exact error_quiet (by simpa using lesson)
       | false => cases Library.ok_inj lesson; rfl
     change ipCallsWriting (_ ++ _) = []
-    rw [writing_append, none_, List.append_nil]
+    rw [ipCallsWriting_append, none_, List.append_nil]
     cases why <;> rfl
 
 theorem frameCalls_quiet {s : Stack R MB} {u : U} {frame : Slice U8} {calls : List (IpCallAt R MB)}

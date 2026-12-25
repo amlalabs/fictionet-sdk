@@ -1,5 +1,5 @@
-import TcpLayer.Top.Join.ResolutionHost.Frame
-import TcpLayer.Top.Join.ResolutionHost.ConnWaiter
+import TcpLayer.Top.Join.ResolutionHost.CallRows
+import TcpLayer.Top.Join.ResolutionHost.Consumed
 import TcpLayer.Top.Join.ResolutionHost.SettingWaiter
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.HostSend
@@ -92,17 +92,19 @@ theorem rowsKept_host_send (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow
     · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
       exact .of_write laws slot rfl (.of_waiter (by keeps_row))
 
-theorem rowsKept_host_receive (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+/-- A RECEIVE keeps the rows, and moves the start of the receive ring of its place up by no more than it took. -/
+theorem rowsTaken_host_receive (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize}
     {x : fictionet_interface_streams.tcp.TcpHostAnswer}
-    (run : Tcp.host_receive mem s now nm count = ok (x, s')) : RowsKept mem s s' := by
+    (run : Tcp.host_receive mem s now nm count = ok (x, s')) :
+    RowsTaken mem (takenAt (.ReceiveRead nm count) x) s s' := by
   rw [TcpEffect.Tcp.host_receive_eq] at run
   obtain ⟨⟨o, back⟩, slot, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   cases o with
   | none =>
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact .of_vacant laws slot rfl
+    exact (RowsKept.of_vacant laws slot rfl).taken
   | some row =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     split at run
@@ -111,14 +113,14 @@ theorem rowsKept_host_receive (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw
       split at run
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, consumed, run⟩ := Library.bind_ok_inv run
-        have kept := TcpEffect.consume_keeps_waiter consumed
-        obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        exact .of_write laws slot rfl (.of_waiter kept)
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+        obtain ⟨same, moved⟩ := HeldStill.of_consume consumed
+        exact .of_write laws slot rfl ⟨{ same with }, moved⟩
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        exact .of_write laws slot rfl (.of_waiter (by keeps_row))
+        exact (RowsKept.of_write laws slot rfl (.of_waiter (by keeps_row))).taken
     · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact .of_write laws slot rfl (.of_waiter (by keeps_row))
+      exact (RowsKept.of_write laws slot rfl (.of_waiter (by keeps_row))).taken
 
 theorem rowsKept_host_close (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {nm : fictionet_interface_streams.tcp.TcpName}

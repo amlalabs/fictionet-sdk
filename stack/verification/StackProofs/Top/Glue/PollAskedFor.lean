@@ -222,7 +222,7 @@ private theorem tcp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : 
   obtain ⟨next, cur', ⟨-, ready'⟩, -⟩ := cur.ran
     ((public_poll_step_laws p.recording).tcpStep medium step m cur.reached cur.synced ready) sent_no_frame
     (fun _ _ more => more.1.1)
-    (tcp_step_numbered p.storage.tcpLayer step)
+    (tcp_step_numbered p.storage.tcpLayer step).holders
   refine ⟨next, cur', ready', ?_⟩
   obtain ⟨_, _, _⟩ := after
   unfold iface.egress.InterfaceOf.tcp_step at step

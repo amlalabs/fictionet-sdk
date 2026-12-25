@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveLookup
 import FictionetStack.Groups.sockets_Endpoint
 import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault
 import FictionetStack.Groups.sockets_tcp_TcpSockets_status
+import TcpLayer.Top.Calls.RowReads
 /-! # The native result of `status` on a connection, CLOSED or not -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
@@ -32,16 +33,14 @@ private theorem status_closed (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemo
   obtain ⟨room, free, _⟩ := tcpSendRoom_of_wf (bufLaw laws) row.send_buffer sends
   have status := at_.layer_status_closed gone
   unfold sockets.tcp.TcpSockets.status sockets.tcp.TcpSockets.status_at sockets.tcp.TcpSockets.state_at
-    stream.Tcp.row_state
-  simp only [at_.selected, core.result.Result.Insts.CoreOpsTry.branch, at_.rowAt, gone, TcpEffect.tcp_state_of_eq,
-    sockets.tcp.state_of, at_.name_at, status, Std.bind_ok, uncurry_apply_pair]
-  unfold stream.Tcp.row_may_send stream.Tcp.row_may_recv stream.Tcp.row_can_send stream.Tcp.row_ready
-    stream.Tcp.row_unread sockets.tcp.TcpSockets.listened_at sockets.ListenEndpoint.Insts.CoreDefaultDefault.default
-  simp only [at_.rowAt, gone, free, Std.bind_ok, uncurry_apply_pair]
-  cases fin : row.incarnation.send.fin <;>
-  · refine ⟨_, by simp; rfl, ?_⟩
-    constructor <;> simp [tcpSocketState, TcpMaySend, TcpReceiveOpen, gone, unread,
-      sockets.ListenEndpoint.Insts.CoreDefaultDefault.default]
+    sockets.tcp.TcpSockets.listened_at sockets.ListenEndpoint.Insts.CoreDefaultDefault.default
+  simp only [at_.selected, core.result.Result.Insts.CoreOpsTry.branch, TcpTop.row_state_closed at_.rowAt gone,
+    sockets.tcp.state_of, at_.name_at, status, TcpTop.row_unread_some at_.rowAt, TcpTop.row_ready_some at_.rowAt,
+    TcpTop.row_may_send_some at_.rowAt, TcpTop.row_may_recv_some at_.rowAt, TcpTop.row_can_send_some at_.rowAt free,
+    gone, TcpTop.sendsIn, TcpTop.receivesIn, Bool.false_and, Bool.false_or, Std.bind_ok, uncurry_apply_pair]
+  refine ⟨_, by simp; rfl, ?_⟩
+  constructor <;> simp [tcpSocketState, TcpMaySend, TcpReceiveOpen, gone, unread,
+    sockets.ListenEndpoint.Insts.CoreDefaultDefault.default]
 
 private theorem status_open (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
     {table : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize} {entry : sockets.TcpEntry} {row : conn.Conn B G}

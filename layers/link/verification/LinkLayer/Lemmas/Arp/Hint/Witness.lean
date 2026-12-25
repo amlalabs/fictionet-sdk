@@ -233,7 +233,7 @@ theorem wrap_sends_needs_coherent_hint : WrapSendsNeedsCoherentHint := by
             not_sends := ?_ }
   · exact (LinkEffect.header_effect Mem fabricatedHintLink toLimitedBroadcast _).mpr
       (.v4 (by simp [toLimitedBroadcast, LinkEffect.sendMtu, fabricatedHintLink]) rfl rfl
-        (.resolved fabricated_destination (LinkEffect.stale_v4 Mem fabricatedHintLink limitedBroadcastV4)))
+        (.resolved fabricated_destination))
   · intro n hn hres
     change n ∈ List.replicate 8 NO_NEIGHBOUR at hn
     obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
