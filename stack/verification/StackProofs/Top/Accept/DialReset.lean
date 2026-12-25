@@ -32,7 +32,8 @@ theorem Unread.nets {start s : p.State} {m next : PublicModel p} (unread : Unrea
   exact congrArg netsOf addresses
 
 /-- **The reset closes the connection**, where TCP's record has the OPEN and the SYN, and nothing from the peer. -/
-theorem reset_closes_at {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) (synced : PublicSynced p state m)
+theorem reset_closes_at {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
+    (synced : PublicSynced p state m)
     (bare : state.ifaceState.stack.link.medium = .Ip) {frame : Slice U8}
     (fits : frame.length ≤ state.ifaceState.stack.link.receive_limit.val)
     (plain : TakenPacket (netsOf (ipAdmissionView state.ifaceState.stack.ip.host).addresses4) frame.val)
@@ -44,7 +45,8 @@ theorem reset_closes_at {state : p.State} {m : PublicModel p} (reached : PublicR
     (went : .conn (tcpNameId nm) y ∈ toHostLog (project m.tcpLog)) (sent : y.ev = .entry (.sent tx more))
     (syn : tx.seg.header.flags.syn = true) (resets : ResetsSyn flow tx.seg.header.seq.toNat frame.val) :
     TcpTop.NameClosed p.tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host nm := by
-  obtain ⟨b, a, x, takes, evidence, bytes, alone, valid, reads⟩ := frame_to_tcp reached bare fits plain resets.1.2.2.2.2.2.2.2.1 run
+  obtain ⟨b, a, x, takes, evidence, bytes, alone, valid, reads⟩ :=
+    frame_to_tcp reached bare fits plain resets.1.2.2.2.2.2.2.2.1 run
   obtain ⟨_, _, _, _, opened⟩ := dialled.opened
   obtain ⟨rst, ack, noSyn, acks⟩ := reset_header resets
   obtain ⟨none_, accept⟩ := intact_received resets.1 resets.2.1
@@ -56,10 +58,12 @@ theorem reset_closes_at {state : p.State} {m : PublicModel p} (reached : PublicR
     (fun x inside r m is => ?_) reads (by rw [bytes]; exact intact_pair resets.1) (by rw [bytes]; rfl) accept none_
     (fun a header there source => ?_) (TcpTop.mem_subLog_of_entry went) sent syn rst ack noSyn (acks.trans (by simp))
   · exact List.countP_eq_zero.mp unheard x inside (by simp [is, Heard])
-  · simp [TcpProtoSpec.Lookup.discardsIngress, TcpProtoSpec.discardsBroadcast, TcpProtoSpec.discardsSyn, header, there, alone, noSyn]
+  · simp [TcpProtoSpec.Lookup.discardsIngress, TcpProtoSpec.discardsBroadcast, TcpProtoSpec.discardsSyn, header, there,
+      alone, noSyn]
 
 variable {before after : p.State} {call : PublicCall p before after} {s : Settings} {n : Nat}
-  {m next : PublicModel p} {seen : List (PublicObservation p)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
+  {m next : PublicModel p} {seen : List (PublicObservation p)} {items : List UdpItem} {g : Program} {r : Records}
+  {step : Step}
 
 /-- A finished poll leaves the context of the interface. -/
 private theorem polled_context (call : PublicCall p before after) (finished : FinishesPoll (shownBy call)) :
@@ -72,8 +76,10 @@ theorem StandsWith.reset_polled (stands : StandsWith codeOffsets s n before m g 
     (syns : DialSyns s.medium g r) (heard : DialsHeard g r) (finished : FinishesPoll (shownBy call))
     (valid : call.Valid p m next seen) (reached : PublicReached p after next) (ran : RunStepOf call step)
     (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (single : ∀ d ∈ g.dials, ∀ x ∈ g.sent.drop d.sent, ∀ seq, CarriesSyn s.medium x.2 d.toFlow seq → isV6 d.remote.address = false →
-      valueOf d.remote.address / 2 ^ 24 ≠ 127 ∧ valueOf d.remote.address / 2 ^ 28 ≠ 14 ∧ valueOf d.remote.address ≠ 2 ^ 32 - 1)
+    (single : ∀ d ∈ g.dials, ∀ x ∈ g.sent.drop d.sent, ∀ seq, CarriesSyn s.medium x.2 d.toFlow seq →
+      isV6 d.remote.address = false →
+      valueOf d.remote.address / 2 ^ 24 ≠ 127 ∧ valueOf d.remote.address / 2 ^ 28 ≠ 14 ∧
+        valueOf d.remote.address ≠ 2 ^ 32 - 1)
     {d : Dial} (dialled : d ∈ g.dials) (came : ResetCame s g step d) :
     ConnectionNow codeOffsets s (r.and (recordsSeen seen items)) d.nm fun _ log => OverAs .reset log := by
   have isPoll := finished.polls
@@ -88,7 +94,8 @@ theorem StandsWith.reset_polled (stands : StandsWith codeOffsets s n before m g 
       TcpTop.NameClosed p.tcp.fictionet_layer_tcpmemoryMemoryInst table.host d.nm by
     obtain ⟨_, _, moved, closed⟩ := closed
     exact connectionNow_of_log ((TcpTop.unheld_connectionLog (tcpRel_of_reached reached (stands.records.step valid read)
-      (stands.holds.follows valid.follows)) (named_after rfl named) ((stands.name_since isPoll has moved).closed closed)).mono
+      (stands.holds.follows valid.follows)) (named_after rfl named)
+      ((stands.name_since isPoll has moved).closed closed)).mono
       fun _ _ => Or.inl)
   obtain ⟨ip, takes, none_, _, seq, _, frame, more, ⟨_, inside, carries, -⟩, brought, fits, resets⟩ := came
   rcases syns.on_record rel d dialled _ inside seq carries with ⟨y, tx, _, entry, sent, syn, rfl⟩ | over

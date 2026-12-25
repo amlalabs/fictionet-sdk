@@ -35,9 +35,11 @@ theorem echo_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
   rw [← ring] at room
   rw [← before]
   have ok1 := ready1.inv.cfgOk
-  have addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) .unicast := plain_addressed ok1 plain.taken
+  have addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) .unicast :=
+    plain_addressed ok1 plain.taken
   have accepted := plain_accepted plain.taken addressed true
-  have cfg : hostTaking4 c e4 e6 st.groups4 st.groups6 host (wire p.val) = _ := (hostTaking4_plain ready1.inv plain.taken).2
+  have cfg : hostTaking4 c e4 e6 st.groups4 st.groups6 host (wire p.val) = _ :=
+    (hostTaking4_plain ready1.inv plain.taken).2
   obtain ⟨header, taken, info⟩ := taken_plain accepted plain.taken
   have to_ : header.destination = wordAt p.val 16 := UScalar.eq_of_val_eq (by
     rw [info.destination_eq, wordAt_val, v4Dst, show wire p.val = ipWire p.val from rfl, be32_ipWire])

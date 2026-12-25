@@ -23,7 +23,8 @@ variable {p : PublicProfile} {s s' : Stack p.R p.MB} {set set' : p.Sockets} {fra
 
 /-- The sockets give a datagram for TCP to TCP, which refuses none. -/
 private theorem socket_gives {now : U64} {dg : fictionet_interface_datagrams.Datagram (Slice U8)} {why}
-    (run : (socketUpper p.tcp p.udp).arrive set now (.Upward (.Transport fictionet_layer_tcp.PROTOCOL dg)) = ok (why, set')) :
+    (run : (socketUpper p.tcp p.udp).arrive set now (.Upward (.Transport fictionet_layer_tcp.PROTOCOL dg)) =
+      ok (why, set')) :
     ∃ a, (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).arrive set.tcp.host now
       (.Upward (.Transport fictionet_layer_tcp.PROTOCOL dg)) = ok (a, set'.tcp.host) := by
   change sockets.SocketSet.Insts.Fictionet_stackUpper.arrive p.tcp p.udp set now _ = _ at run
@@ -64,7 +65,8 @@ private theorem deliver_gives {link ip} {b : fictionet_interface_packets.ToIp (S
 
 /-- A packet of TCP on bare IP: TCP takes its segment. -/
 theorem frame_to_tcp {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
-    (bare : state.ifaceState.stack.link.medium = .Ip) (fits : frame.length ≤ state.ifaceState.stack.link.receive_limit.val)
+    (bare : state.ifaceState.stack.link.medium = .Ip)
+    (fits : frame.length ≤ state.ifaceState.stack.link.receive_limit.val)
     (plain : TakenPacket (netsOf (ipAdmissionView state.ifaceState.stack.ip.host).addresses4) frame.val)
     (tcp : octet frame.val 9 = 6)
     (run : Stack.deliver_frame (socketUpper p.tcp p.udp) state.ifaceState.stack state.sockets frame = ok (s', set')) :
@@ -78,7 +80,8 @@ theorem frame_to_tcp {state : p.State} {m : PublicModel p} (reached : PublicReac
   rw [atSt.inv.toRoutedInv.reading.2.2.1] at plain
   obtain ⟨_, linkUp⟩ := link_hands_plain bare fits plain.first
   obtain ⟨proto, dg, _, ipUp, carries, hands, -⟩ := upper_left atSt plain (by omega) state.ifaceState.stack.last_now
-  obtain rfl : proto = fictionet_layer_tcp.PROTOCOL := UScalar.eq_of_val_eq (carries.trans (tcp.trans (by simp [fictionet_layer_tcp.PROTOCOL])))
+  obtain rfl : proto = fictionet_layer_tcp.PROTOCOL := UScalar.eq_of_val_eq
+    (carries.trans (tcp.trans (by simp [fictionet_layer_tcp.PROTOCOL])))
   obtain ⟨a, takes⟩ := deliver_gives linkUp ipUp run
   obtain ⟨x, bytes, alone, valid, reads⟩ := tcp_reads atSt.inv.shadowRouted.cfgOk plain hands
   refine ⟨_, a, x, takes, fun _ => ?_, bytes, alone, valid, reads _⟩

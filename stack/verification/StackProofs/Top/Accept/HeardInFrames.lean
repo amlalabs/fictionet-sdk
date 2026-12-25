@@ -118,8 +118,8 @@ theorem heard_le_upwards (before : PublicReached p state m) (after : PublicReach
   have was := merged.arrivals_first
   have is := merged'.arrivals_first
   rw [← handedUp_eq linked.up] at was
-  rw [← handedUp_eq linked'.up, follows.tcpEvents, follows.ipEvents, unlesson_append, handedUp_append, List.filter_append,
-    arrivals_append, was] at is
+  rw [← handedUp_eq linked'.up, follows.tcpEvents, follows.ipEvents, unlesson_append, handedUp_append,
+    List.filter_append, arrivals_append, was] at is
   rw [List.append_cancel_left is]
   refine List.filter_sublist.countP_le.trans ?_
   rw [handedUp, ups_unlesson]
@@ -135,7 +135,8 @@ theorem upwards_le_packets (before : PublicReached p state m) (after : PublicRea
   rw [follows.base, follows.ipLog, follows.ipEvents] at kept
   obtain ⟨took, -, gave, -⟩ := before.crossed.ip.step kept
   obtain ⟨_, runs⟩ := kept.allowed
-  rw [follows.linkEvents, follows.ipEvents, ups_append, came_append, List.map_append, before.crossed.lower.linked.up] at lower
+  rw [follows.linkEvents, follows.ipEvents, ups_append, came_append, List.map_append,
+    before.crossed.lower.linked.up] at lower
   rw [handedUp_eq (List.append_cancel_left lower)]
   refine (handedUp_le (P := IpLayerTop.isUpward) (fun up out reads is => ?_) gave).trans
     ((IpLayerTop.upwards_le_packets at_.runsInit at_.inv.shadowRouted.heldNone runs).trans ?_)
@@ -143,7 +144,8 @@ theorem upwards_le_packets (before : PublicReached p state m) (after : PublicRea
   · change ((PublicObservation.ipSteps seen).flatMap
       (IpLayerTop.ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix).below).countP IpLayerTop.isPacket ≤ _
     rw [took]
-    refine took_le_arrivals (P := (IpLayerTop.isPacket · = true)) (R := isPacketUp) (fun _ x h => ?_) (fun _ _ h => by cases h)
+    refine took_le_arrivals (P := (IpLayerTop.isPacket · = true)) (R := isPacketUp) (fun _ x h => ?_)
+      (fun _ _ h => by cases h)
       (fun t => by refine ⟨fun b is h => ?_, fun b is h => ?_, fun b is h => ?_⟩ <;> cases is) _ _
     rcases x with (_ | _ | _) | _ | _ | _ <;> first | rfl | cases h
 
@@ -160,7 +162,8 @@ theorem packets_le_frames (before : PublicReached p state m) (after : PublicReac
     ((LinkLayerForm.packets_le_frames kept.allowed).trans ?_)
   · rcases up with (_ | _ | _) | _ | _ | _ <;> cases is <;> subst reads <;> rfl
   · rw [took]
-    exact (took_le_arrivals (P := (LinkLayerForm.isFrame · = true)) (R := fun _ => true) (fun _ _ _ => rfl) (fun _ _ h => by cases h)
+    exact (took_le_arrivals (P := (LinkLayerForm.isFrame · = true)) (R := fun _ => true) (fun _ _ _ => rfl)
+      (fun _ _ h => by cases h)
       (fun t => by refine ⟨fun b is h => ?_, fun b is => ?_, fun b is => ?_⟩ <;> cases is; cases h) _ _).trans
       List.countP_le_length
 

@@ -4,8 +4,10 @@ import StackProofs.Top.Accept.RunFrames
 
 /-! # A dial heard no more than the frames that came since it
 
-`DialsHeard g r`: the segments and the ICMP errors on the record of a dial (`Heard`) are no more than the frames that the
-program read since the dial. The start has it (`DialsHeard.start`), and every call keeps it (`DialsHeard.step`): what TCP
+`DialsHeard g r`: the segments and the ICMP errors on the record of a dial (`Heard`) are no more than the frames that
+the
+program read since the dial. The start has it (`DialsHeard.start`), and every call keeps it (`DialsHeard.step`): what
+TCP
 hears in a call came in frames that the call read (`heard_le_frames`), and a new dial has nothing on the record before
 its call (`dial_was_or_new`). -/
 
@@ -31,7 +33,8 @@ def Passed.isCame : Passed → Bool
   | .came _ => true
   | .went _ => false
 
-theorem arrivals_le_came (events : List LinkEv) : (arrivals events).length ≤ (framesPassed events).countP Passed.isCame := by
+theorem arrivals_le_came (events : List LinkEv) :
+    (arrivals events).length ≤ (framesPassed events).countP Passed.isCame := by
   induction events with
   | nil => exact Nat.le_refl _
   | cons e rest ih =>

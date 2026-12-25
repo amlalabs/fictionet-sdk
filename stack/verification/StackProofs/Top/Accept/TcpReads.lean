@@ -21,7 +21,8 @@ variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : 
 
 theorem tcp_reads (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : TakenPacket (netsOf e4) p.val)
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (up : HandsUp4 c e4 e6 g4 g6 p .Unicast dg) :
-    ∃ x : TcpProtoSpec.SegmentIn, x.bytes = segmentOf p.val ∧ x.facts.broadcastDestination = false ∧ x.facts.sourceValid = true ∧
+    ∃ x : TcpProtoSpec.SegmentIn, x.bytes = segmentOf p.val ∧ x.facts.broadcastDestination = false ∧
+      x.facts.sourceValid = true ∧
       ∀ proto done, tcpReadingWithSettle.below done (.record (.Upward (.Transport proto dg))) =
         .host (.segment (.v4 (wordAt p.val 12).bv) (.v4 (wordAt p.val 16).bv) x) := by
   obtain ⟨packet, start, stop, ends⟩ := hands_plain plain up
@@ -42,7 +43,8 @@ theorem tcp_reads (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : TakenPacket (nets
       change ¬ ((_ ≤ (wordAt p.val 16).val ∧ (wordAt p.val 16).val < _) ∨ (wordAt p.val 16).val = _)
       omega
     simp [delivery, noSelf]
-  · have noPeer : TcpProtoSpec.Network.remoteGroup (tcpDgNetwork (.V4 (wordAt p.val 12) (wordAt p.val 16))) = false := by
+  · have noPeer : TcpProtoSpec.Network.remoteGroup (tcpDgNetwork (.V4 (wordAt p.val 12) (wordAt p.val 16))) =
+      false := by
       simp only [tcpDgNetwork, TcpProtoSpec.Network.remoteGroup, decide_eq_false_iff_not]
       change ¬ ((_ ≤ (wordAt p.val 12).val ∧ (wordAt p.val 12).val < _) ∨ (wordAt p.val 12).val = _)
       omega

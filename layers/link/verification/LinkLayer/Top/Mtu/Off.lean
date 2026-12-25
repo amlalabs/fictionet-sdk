@@ -177,7 +177,8 @@ theorem step_keeps {c : Config} {q q' : State} {e : Ev} (st : Step c q e q') : K
     exact ⟨kept.off, kept.owed⟩
   case resolve t a =>
     obtain ⟨-, -, -, -, -, -, -, -, -, _, -, rfl⟩ := st
-    have kept := Keeps.act (q.nd.setEntry t a (_root_.Link.Nd.Host.nudStep none (.send (q.nd.routers a).isSome)).1 false)
+    have kept := Keeps.act (q.nd.setEntry t a (_root_.Link.Nd.Host.nudStep none
+      (.send (q.nd.routers a).isSome)).1 false)
       a (_root_.Link.Nd.Host.nudStep none (.send (q.nd.routers a).isSome)).2 none
     exact ⟨kept.off, kept.owed⟩
   case send6 =>
@@ -226,7 +227,8 @@ theorem step_keeps {c : Config} {q q' : State} {e : Ev} (st : Step c q e q') : K
     · have kept := Keeps.act (q.nd.setObservedEntry t a
         (_root_.Link.Nd.Host.nudStep (q.nd.cache a) (_root_.Link.Nd.Host.Confirm.event cf)).1
         ((_root_.Link.Nd.Host.nudStep (q.nd.cache a) (_root_.Link.Nd.Host.Confirm.event cf)).1.any
-          (·.reach == .reachable))) a (_root_.Link.Nd.Host.nudStep (q.nd.cache a) (_root_.Link.Nd.Host.Confirm.event cf)).2
+          (·.reach == .reachable))) a (_root_.Link.Nd.Host.nudStep (q.nd.cache a)
+            (_root_.Link.Nd.Host.Confirm.event cf)).2
         none
       exact ⟨kept.off, kept.owed⟩
     · exact .same rfl rfl

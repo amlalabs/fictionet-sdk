@@ -52,10 +52,11 @@ private theorem sum16_pseudo (short : frame.length < 65536) :
   have := long_lt frame 16
   have := long_lt frame 12
   simp only [← sum16_eq_words16_sum, Nat.reduceMul, Nat.reducePow] at to_ from_ length
-  have cut : sum16 (pseudoOf frame) = sum16 (Wire.beBytes 4 (long frame 16)) + sum16 (Wire.beBytes 4 (long frame 12)) + 6 +
-      sum16 (Wire.beBytes 2 (frame.length - 20)) := by
+  have cut : sum16 (pseudoOf frame) = sum16 (Wire.beBytes 4 (long frame 16)) + sum16 (Wire.beBytes 4 (long frame 12)) +
+      6 + sum16 (Wire.beBytes 2 (frame.length - 20)) := by
     rw [pseudoOf, TcpSegmentRfc.pseudoBytes, wordAt_val, wordAt_val, TcpSegmentRfc.tb_length, List.length_drop,
-      sum16_append (by simp [Wire.beBytes]), sum16_append (by simp [Wire.beBytes]), sum16_append (by simp [Wire.beBytes])]
+      sum16_append (by simp [Wire.beBytes]),
+      sum16_append (by simp [Wire.beBytes])]
     simp [sum16]
   omega
 
@@ -69,10 +70,11 @@ theorem intact_checksum (intact : Intact flow frame) :
     simp [List.drop_take, sum16]
     simp [word, octet]
     omega
-  have field : sum16 (frame.drop 20) = sum16 ((frame.drop 20).take 16) + word frame 36 + sum16 ((frame.drop 20).drop 18) := by
+  have field : sum16 (frame.drop 20) = sum16 ((frame.drop 20).take 16) + word frame 36 +
+      sum16 ((frame.drop 20).drop 18) := by
     conv_lhs => rw [← List.take_append_drop 16 (frame.drop 20)]
-    rw [sum16_append (by simp; omega), sum16_of_word (l := (frame.drop 20).drop 16) (by simp; omega), word_drop, word_drop,
-      List.drop_drop]
+    rw [sum16_append (by simp; omega), sum16_of_word (l := (frame.drop 20).drop 16) (by simp; omega), word_drop,
+      word_drop, List.drop_drop]
     simp only [Nat.reduceAdd]
     omega
   obtain ⟨pseudo, some_⟩ := sum16_pseudo (frame := frame) (by omega)

@@ -101,8 +101,8 @@ theorem udp_reads (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : PlainPacket (nets
     (by rw [word_drop, words, List.length_drop]; exact sum)
   rw [← reads, bytes]
   obtain ⟨_, _, read⟩ := up.read
-  refine ⟨own, fun _ _ => ⟨read.read.fields.classified own, fun six => by rw [ends] at six; cases six⟩, _, d, at_, accepted,
-    port.trans (word_drop _ _ _), ?_⟩
+  refine ⟨own, fun _ _ => ⟨read.read.fields.classified own, fun six => by rw [ends] at six; cases six⟩, _, d, at_,
+    accepted, port.trans (word_drop _ _ _), ?_⟩
   have limited := (Bool.or_eq_false_iff.mp srcGroup).2
   have multicast := (Bool.or_eq_false_iff.mp srcGroup).1
   rintro (group | wide' | cast | away)

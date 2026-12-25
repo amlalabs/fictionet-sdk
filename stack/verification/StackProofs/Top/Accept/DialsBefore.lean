@@ -26,7 +26,8 @@ variable {p : PublicProfile} {state state' : p.State} {m next : PublicModel p} {
 /-- The name that an OPEN got in a call has nothing on the record before it. -/
 theorem fresh_name (reached : PublicReached p state m) (there : PublicReached p state' next)
     (follows : m.Follows seen next) (records : RecordsOf n m r) {call : fictionet_interface_streams.tcp.TcpHostCall}
-    {nm : fictionet_interface_streams.tcp.TcpName} (opened : .opened call nm ∈ userCalls (PublicObservation.tcps seen)) :
+    {nm : fictionet_interface_streams.tcp.TcpName}
+    (opened : .opened call nm ∈ userCalls (PublicObservation.tcps seen)) :
     recordOf r (tcpNameId nm) = [] := by
   obtain ⟨_, named⟩ := named_of_opened opened
   have rel := there.tcp
@@ -35,7 +36,8 @@ theorem fresh_name (reached : PublicReached p state m) (there : PublicReached p 
   rw [recordOf, records.tcpLog]
   exact TcpTop.named_new reached.tcp.1 rel.1 (List.mem_filterMap.mpr ⟨_, named, rfl⟩)
 
-/-- **A dial after a call** was there before it, or it is as long as the ledger then and its record begins in the call. -/
+/-- **A dial after a call** was there before it, or it is as long as the ledger then and its record begins in the call.
+-/
 theorem dial_was_or_new {items : List UdpItem} {o : Offsets} {s : Settings} {g told : Program} {step : Step}
     (reached : PublicReached p state m) (there : PublicReached p state' next) (follows : m.Follows seen next)
     (records : RecordsOf n m r)

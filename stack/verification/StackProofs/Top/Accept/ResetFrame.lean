@@ -32,7 +32,8 @@ private theorem address_of_word {a : addresses.Address} {at_ : Nat} (four : isV6
   have value := long_of_address four is
   cases a with
   | V6 => cases four
-  | V4 a => exact congrArg (fun x : U32 => AddressesRoutes.Address.v4 x.bv) (UScalar.eq_of_val_eq ((wordAt_val ..).trans value))
+  | V4 a => exact congrArg (fun x : U32 => AddressesRoutes.Address.v4 x.bv)
+    (UScalar.eq_of_val_eq ((wordAt_val ..).trans value))
 
 theorem intact_pair (intact : Intact flow frame) :
     TcpTop.arrivedFor (.v4 (wordAt frame 12).bv) (.v4 (wordAt frame 16).bv) (segmentOf frame) = flow.pair := by
@@ -41,7 +42,8 @@ theorem intact_pair (intact : Intact flow frame) :
   simp [TcpTop.arrivedFor, Flow.pair, TcpTop.askedPair, TcpProtoSpec.parseHeader, be16At_segmentOf, port, own]
 
 /-- The host takes the packet from the peer of a dial, when the peer's address is that of one host elsewhere. -/
-theorem intact_taken {addressing : iface.Addressing} {d : Dial} (intact : Intact d.toFlow frame) (takes : TakesFrom addressing d)
+theorem intact_taken {addressing : iface.Addressing} {d : Dial} (intact : Intact d.toFlow frame)
+    (takes : TakesFrom addressing d)
     (single : valueOf d.remote.address / 2 ^ 24 ≠ 127 ∧ valueOf d.remote.address / 2 ^ 28 ≠ 14 ∧
       valueOf d.remote.address ≠ 2 ^ 32 - 1) : TakenPacket (heldBy addressing false) frame := by
   obtain ⟨here, there, first, total, least, whole, -, -, sum, from_, to_, -⟩ := intact
@@ -49,7 +51,8 @@ theorem intact_taken {addressing : iface.Addressing} {d : Dial} (intact : Intact
   rw [here] at held
   have peer := long_of_address there from_
   rw [← peer] at single
-  refine ⟨first, total, by omega, whole, sum, ?_, single, ?_, fun c inside shares short all => wide ⟨there, c, inside, short, ?_⟩⟩
+  refine ⟨first, total, by omega, whole, sum, ?_, single, ?_, fun c inside shares short all => wide
+    ⟨there, c, inside, short, ?_⟩⟩
   · rw [long_of_address here to_]
     exact List.mem_map.mpr ⟨own, held, isOwn⟩
   · intro among
@@ -59,7 +62,8 @@ theorem intact_taken {addressing : iface.Addressing} {d : Dial} (intact : Intact
 
 theorem reset_header {seq : Nat} (resets : ResetsSyn flow seq frame) :
     let header := TcpProtoSpec.parseHeader (segmentOf frame)
-    header.flags.rst = true ∧ header.flags.ack = true ∧ header.flags.syn = false ∧ header.ack = UInt32.ofNat seq + 1 := by
+    header.flags.rst = true ∧ header.flags.ack = true ∧ header.flags.syn = false ∧
+      header.ack = UInt32.ofNat seq + 1 := by
   obtain ⟨-, -, flags, acks⟩ := resets
   refine ⟨?_, ?_, ?_, ?_⟩ <;> simp only [TcpProtoSpec.parseHeader, byteAt_segmentOf, be32At_segmentOf, flags, acks]
   · decide

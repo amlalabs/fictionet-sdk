@@ -66,6 +66,7 @@ theorem hands_alone (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : TakenPacket (ne
       Bool.eq_false_iff.mpr (mt (broadcastTo4_hostOf_iff c e4 e6 g4 g6 _).mp notAll),
       Bool.eq_false_iff.mpr (mt (multicast4_natBytes _).mp (by omega))] at named
     simp at named
-  exact ⟨own, narrow, read.read.alone ends own up.cast narrow from_ fields.source_anycast_eq.symm (by omega) notLast noGroup⟩
+  exact ⟨own, narrow, read.read.alone ends own up.cast narrow from_ fields.source_anycast_eq.symm
+    (by omega) notLast noGroup⟩
 
 end StackAccept

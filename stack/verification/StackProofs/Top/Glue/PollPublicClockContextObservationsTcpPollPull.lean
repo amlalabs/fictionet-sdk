@@ -110,7 +110,8 @@ theorem deliver_frame_tcp_polled {st st' : Stack R MB} {ss after : Socks} {frame
 
 /-- The receive loop keeps the TCP sockets as a poll does, and the stack's clock. -/
 theorem receive_loop_tcp_polled {isIp acquiring : Bool} {driver : device.Device D} {tick : time.Instant}
-    {s : iface.InterfaceOf R MB} {d : D} {before : Socks} {received : Bool} {res : Bool × iface.InterfaceOf R MB × D × Socks}
+    {s : iface.InterfaceOf R MB} {d : D} {before : Socks} {received : Bool}
+    {res : Bool × iface.InterfaceOf R MB × D × Socks}
     (run : ReceiveLoopRun isIp acquiring driver tcp udp tick s d before received res)
     (medium : acquiring = false → (isIp = true → s.stack.link.medium = .Ip) ∧
       (isIp = false → s.stack.link.medium = .Ethernet)) :
@@ -131,7 +132,8 @@ theorem receive_frames_tcp_polled {isIp acquiring : Bool} {driver : device.Devic
     (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring driver tcp udp s tick d before =
       ok (received, next, d', after)) :
     TcpSocketsPolled tcp reads before.tcp after.tcp ∧ next.stack.last_now = s.stack.last_now :=
-  receive_loop_tcp_polled tcpRows ((receive_frames_loop_iff isIp acquiring driver tcp udp tick s d before false _).mp run) medium
+  receive_loop_tcp_polled tcpRows ((receive_frames_loop_iff isIp acquiring driver tcp udp tick s d before false _).mp
+    run) medium
 
 variable (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)

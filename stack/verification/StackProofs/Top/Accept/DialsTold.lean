@@ -14,8 +14,8 @@ namespace StackAccept
 frame came or went since. No call tells of a frame. -/
 theorem Tells.dials {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
     (tells : Tells o s r more g told step) : told.got = g.got ∧ told.sent = g.sent ∧ ∀ d ∈ told.dials, d ∈ g.dials ∨
-      (d.got = g.got.length ∧ d.sent = g.sent.length ∧ ∃ row, .opened (.OpenActive row d.source d.port d.remote.address d.remote.port) d.nm ∈
-        userCalls more.tcpEvents) := by
+      (d.got = g.got.length ∧ d.sent = g.sent.length ∧ ∃ row,
+        .opened (.OpenActive row d.source d.port d.remote.address d.remote.port) d.nm ∈ userCalls more.tcpEvents) := by
   obtain ⟨tt, tu, ti⟩ := tells
   generalize step.call = call at tt tu ti
   cases call <;> try exact (ti rfl) ▸ ⟨rfl, rfl, fun _ => .inl⟩

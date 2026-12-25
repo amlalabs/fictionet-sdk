@@ -49,9 +49,9 @@ theorem error_allowed {p : List U8} {supports : Nat → Bool} (ok : RoutedConfig
     · rw [none_]
     · rw [whole]
   simp only [wordAt_val] at own
-  simp only [datagram_plain plain.taken, dest, narrow, addr4_natBytes, Icmp4ErrorForbidden, errorContext4, hostAddresses, v4Src,
-    v4Dst, be32_ipWire, v4IsMulticast, v4IsLimitedBroadcast, v4IsThisNetwork, v4IsLoopback, v4IsClassE, BitVec.toNat_ofNat,
-    src, dst, from_, offset, v4Protocol, byteAt_ipWire, other, Ipv4Arrival.linkLayerBroadcast]
+  simp only [datagram_plain plain.taken, dest, narrow, addr4_natBytes, Icmp4ErrorForbidden, errorContext4,
+    hostAddresses, v4Src, v4Dst, be32_ipWire, v4IsMulticast, v4IsLimitedBroadcast, v4IsThisNetwork, v4IsLoopback,
+    v4IsClassE, BitVec.toNat_ofNat, src, dst, from_, offset, v4Protocol, byteAt_ipWire, other, Ipv4Arrival.linkLayerBroadcast]
   simp [show long p 16 % 4294967296 = _ from dst, to_]
   omega
 

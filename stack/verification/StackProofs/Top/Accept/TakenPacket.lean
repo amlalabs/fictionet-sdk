@@ -27,6 +27,7 @@ structure TakenPacket (held : List (Nat × Nat)) (p : List U8) : Prop where
 theorem PlainPacket.taken {held : List (Nat × Nat)} {most : Nat} {p : List U8} (plain : PlainPacket held most p) :
     TakenPacket held p := by
   obtain ⟨first, -, total, least, -, whole, -, sum, to_, -, loop, low, other, -, last⟩ := plain
-  exact ⟨first, total, least, by omega, sum, to_, by omega, other, fun c inside share short => (last c inside share short).2⟩
+  exact ⟨first, total, least, by omega, sum, to_, by omega, other, fun c inside share short =>
+    (last c inside share short).2⟩
 
 end StackAccept

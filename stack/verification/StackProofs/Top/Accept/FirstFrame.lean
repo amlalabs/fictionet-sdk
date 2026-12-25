@@ -10,7 +10,8 @@ import StackProofs.Top.Glue.PollReturnsTcpTablePolls
 
 /-! # The first frame of a poll
 
-`Unread`: what stands in a poll before it took a frame. The interface shows the addresses that IP holds, and Link took no
+`Unread`: what stands in a poll before it took a frame. The interface shows the addresses that IP holds, and Link took
+no
 frame since the poll began. `poll_first_frame` and `single_first_frame`: a poll that takes a frame takes the first one
 there, and moves the TCP table from there on as polls do. -/
 
@@ -52,7 +53,8 @@ private theorem no_arrival {T : U64} {told : Prop} {next : PublicModel p} {seen 
 private theorem Unread.begun (reached : PublicReached p start m) {timestamp eff : time.Instant} {timed cfg : p.Iface}
     (advance : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) :
-    ∃ next, Unread start m ((start.withIface cfg).withSockets (clockedSockets start.sockets timed.stack.last_now)) next := by
+    ∃ next, Unread start m ((start.withIface cfg).withSockets
+      (clockedSockets start.sockets timed.stack.last_now)) next := by
   obtain ⟨_, next, seen, _, ran, -⟩ := public_poll_clock_ran (public_poll_step_laws p) advance routes reached
   refine ⟨next, ran.there, ⟨seen, ran.follows, no_arrival ran⟩, ran.limit, ?_, routes_clear routes⟩
   refine Eq.trans ?_ (advance_time_keeps_context advance)
@@ -84,7 +86,8 @@ private theorem Unread.acquiring {active : Bool} {next : Stack p.R p.MB} (at_ : 
     ∃ m', Unread start m (s.withStack next) m' ∧ PublicSynced p (s.withStack next) m' :=
   at_.quiet (public_acquiring_ran (public_poll_step_laws p) ran at_.reached synced)
 
-private theorem Unread.sync {cfg : p.Iface} {set synced : p.Sockets} {dev : p.D} (at_ : Unread start m ⟨cfg, dev, set⟩ m₁)
+private theorem Unread.sync {cfg : p.Iface} {set synced : p.Sockets} {dev : p.D}
+    (at_ : Unread start m ⟨cfg, dev, set⟩ m₁)
     (ran : FirstSocketSync p.tcp p.udp cfg set synced) :
     ∃ m', Unread start m ⟨cfg, dev, synced⟩ m' ∧ PublicSynced p ⟨cfg, dev, synced⟩ m' := by
   have laws := public_poll_step_laws p
@@ -95,7 +98,8 @@ private theorem Unread.sync {cfg : p.Iface} {set synced : p.Sockets} {dev : p.D}
 
 /-- The first frame `frame` of a call from `start` to `after`: the call delivered it in the state `mid`, and it left the
 sockets `set`. -/
-structure FirstFrame (start : p.State) (m : PublicModel p) (frame : Slice U8) (after mid : p.State) (next : PublicModel p)
+structure FirstFrame (start : p.State) (m : PublicModel p) (frame : Slice U8) (after mid : p.State)
+    (next : PublicModel p)
     (stack : Stack p.R p.MB) (set : p.Sockets) : Prop where
   unread : Unread start m mid next
   synced : PublicSynced p mid next
@@ -125,7 +129,8 @@ private theorem loop_first {isIp acquiring : Bool} {now : time.Instant} {s : p.I
 
 /-- `poll` takes its first frame. -/
 theorem poll_first_frame (reached : PublicReached p start m) {timestamp : time.Instant} {answer : iface.PollResult}
-    {after : p.State} (run : iface.InterfaceOf.poll p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
+    {after : p.State} (run : iface.InterfaceOf.poll p.driver p.tcp p.udp start.ifaceState timestamp
+      start.dev start.sockets =
       ok (answer, after.toTuple)) {frame : Slice U8} {more : List (Slice U8)}
     (trace : ∃ input, pollBeforeEgress p.driver p.tcp p.udp start timestamp = ok input ∧
       RxDeviceTrace p.driver input.now start.dev (frame :: more) input.state.dev) :
@@ -164,7 +169,8 @@ theorem poll_first_frame (reached : PublicReached p start m) {timestamp : time.I
 /-- `poll_ingress_single` takes its frame. -/
 theorem single_first_frame (reached : PublicReached p start m) {timestamp eff : time.Instant} {timed cfg : p.Iface}
     {acquiring active : Bool} {ready after : p.State} {frame : Slice U8} {answer : iface.PollIngressSingleResult}
-    (run : IngressSingleRun p.driver p.tcp p.udp timestamp start eff timed cfg acquiring active ready (some frame) answer after) :
+    (run : IngressSingleRun p.driver p.tcp p.udp timestamp start eff timed cfg acquiring active ready
+      (some frame) answer after) :
     ∃ mid next stack set, FirstFrame start m frame after mid next stack set := by
   obtain ⟨advance, routes, entry, dev, receive⟩ := run
   obtain ⟨cfg', _, asked⟩ := ready
@@ -192,7 +198,8 @@ theorem single_first_frame (reached : PublicReached p start m) {timestamp eff : 
       · exact at1.acquiring synced1 enter
       · cases Library.ok_inj enter; exact ⟨_, at1, synced1⟩
     have still := (deliver_frame_keeps_fields (socketUpper p.tcp p.udp) deliver).1
-    have clock := (show _ = _ by split at leave <;> [exact acquiring_clock leave; (cases Library.ok_inj leave; rfl)]).trans still
+    have clock := (show _ = _ by split at leave <;>
+      [exact acquiring_clock leave; (cases Library.ok_inj leave; rfl)]).trans still
     obtain ⟨pulled, -⟩ := pull_phase_tcp_polled p.storage.tcpLayer.rows p.storage.tcpEntries
       (le_of_eq_of_le clock at2.reached.lower.maxTime) pull
     unfold sockets.upper.SocketSet.finish_poll at finish
@@ -200,7 +207,8 @@ theorem single_first_frame (reached : PublicReached p start m) {timestamp eff : 
     exact .of_host rfl rfl rfl (fun _ => .refl _) (fun _ => rfl) id fun _ same => ⟨same, .refl _⟩
 
 /-- **A finished poll that read frames** took the first of them there. -/
-theorem first_frame_read {after : p.State} {call : PublicCall p start after} (reached : PublicReached p start m) {step : Step}
+theorem first_frame_read {after : p.State} {call : PublicCall p start after} (reached : PublicReached p start m)
+    {step : Step}
     (ran : RunStepOf call step) (finished : FinishesPoll (shownBy call)) {f : List U8} {more : List (List U8)}
     (read : step.read = f :: more) :
     ∃ frame : Slice U8, frame.val = f ∧ ∃ mid next stack set, FirstFrame start m frame after mid next stack set := by
