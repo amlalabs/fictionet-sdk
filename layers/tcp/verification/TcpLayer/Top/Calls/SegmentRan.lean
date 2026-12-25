@@ -15,6 +15,7 @@ record ran. -/
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpProtoSpec.Lookup TcpLayerTopInv TcpLayerTopJoin
+open TcpProtoSpec.SendStream (proj_append)
 open fictionet_interface_streams.tcp (TcpName)
 
 set_option autoImplicit false
@@ -52,8 +53,8 @@ theorem heard_ran {Message : Type} {log : List (HostEv Message)} {nm : Nat}
   | cons x rest ih =>
     have later := ih fun y inside => shaped y (List.mem_cons_of_mem _ inside)
     obtain ⟨notRebuilt, notWire⟩ := shaped x List.mem_cons_self
-    rw [List.map_cons, ← List.singleton_append, TcpLayerTopJoin.entries_append, proj_append, rxs, List.filterMap_append,
-      List.length_append, ← List.singleton_append, List.countP_append]
+    rw [← List.singleton_append, List.map_append, TcpLayerTopJoin.entries_append, proj_append, rxs,
+      List.filterMap_append, List.length_append, List.countP_append]
     refine Nat.add_le_add ?_ later
     obtain ⟨pair, opens, ev⟩ := x
     cases ev with
@@ -99,7 +100,9 @@ theorem dial_ran_le (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
   have shaped := dial_shaped rel' opened
   have took := rel'.1.below
   rw [List.flatMap_append, rel.1.below, tookBelow_append] at took
-  rw [← List.append_cancel_left took, base_below]
+  have took := List.append_cancel_left took
+  rw [List.nil_append, base_below] at took
+  rw [← took]
   obtain ⟨-, _, base, -⟩ := rel'
   obtain ⟨_, reads, -, -⟩ := base.witness
   rw [project_append, toHostLog_append] at shaped reads
