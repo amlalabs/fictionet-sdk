@@ -7,13 +7,13 @@ import StackProofs.Top.Accept.LinkAsked
 import StackProofs.Top.Accept.LinkGivenRecord
 import StackProofs.Top.Glue.PollPublicPollJoinSetAnyIp
 
-/-! # What a call asked is in force after it (`InForce` of the whole-stack statement), but for the polls
+/-! # What a call asked is in force after it (`InForce` of the whole-stack statement)
 
 `any_ip`, the reassembly timeout and the hardware address are in force from the call that set them.
 Every other call that is no poll asks nothing of `InForce`.
 
-NOT PROVED here: the polls, which put the addresses and routes in force; and `RecordsHold`, another clause of
-the text, which is a premise. -/
+For polls, the installed addresses and routes follow from the reached Link and IP records. The IP
+control receipt is read at the returned state. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -21,7 +21,7 @@ set_option autoImplicit false
 
 namespace StackAcceptJoin
 
-open StackGlue.Poll StackAccept
+open StackGlue.Poll StackAccept LinkLayerForm LinkLayerState
 
 variable {p : PublicProfile}
 
@@ -119,6 +119,99 @@ theorem _root_.StackAccept.CallRan.inForce_poll_settings {o : Offsets} {s : Sett
   rw [asked] at settings
   rw [shown.said]
   cases call <;> first | exact settings | trivial
+
+/-- The reached Ethernet state and its public record agree on the addresses the interface shows. -/
+theorem ethernet_addressing_in_record {state : p.State} {m : PublicModel p} {s : Settings}
+    {n : Nat} {clock : U64} {r : Records} (reached : PublicReached p state m) (holds : HoldsSettings s m)
+    (starts : StartsWithTicks n clock m) (records : RecordsOf n m r) (ethernet : s.medium = .Ethernet) :
+    let a := state.ifaceState.cx.addressing
+    LinkNow s r fun q =>
+      (∀ address, address ∈ q.state.addrs4.map Prod.snd ↔ address ∈ shown4 a) ∧
+      (∀ address, address ∈ q.broadcasts ↔ address ∈ broadcasts4 a) ∧
+      ∀ own ∈ q.state.nd.own, own.address.toList ∈ shown6 a := by
+  let native := state.ifaceState.stack.link
+  let a := state.ifaceState.cx.addressing
+  have given := reached.lower.held.shown.1
+  obtain ⟨now, _, related⟩ := reached.link_log_held
+  have medium := holds.medium.symm.trans ethernet
+  rw [medium] at related
+  have nativeRows : ∃ cs,
+      Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) m.linkLog cs ∧
+      cs.state.addrs4.Perm ((LinkAddress4.held4 native).map fun address => (0x0800, bytes4 address)) ∧
+      cs.broadcasts = readArpBroadcasts native ∧
+      ∀ own ∈ cs.state.nd.own, ∃ address ∈ heldAddrs6 native, own.address.toList = bytes16 address := by
+    by_cases six : 1280 ≤ m.base.mtu.val <;> simp only [configuredLinkLogRelForMedium, six, ↓reduceIte] at related
+    · obtain ⟨cs, body⟩ := related.1
+      refine ⟨cs, body.runs, body.inv.addrs4_perm, body.inv.station_broadcasts, ?_⟩
+      intro own member
+      rw [body.inv.own_eq] at member
+      obtain ⟨row, here, read⟩ := List.mem_filterMap.mp member
+      refine ⟨row.address, List.mem_map_of_mem here, ?_⟩
+      cases kept : row.state <;> rw [kept] at read <;> cases read <;> exact ip6Of_toList _
+    · obtain ⟨cs, run, reads, _, empty, _, _⟩ := related.1.reads
+      exact ⟨cs, run, reads.addrs4, reads.broadcasts, fun own member => by rw [empty] at member; cases member⟩
+  obtain ⟨cs, nativeRun, four, broadcast, six⟩ := nativeRows
+  obtain ⟨q, replay, sameBroadcast, sameFour, sameSix⟩ := link_record_settings reached holds starts records nativeRun
+  refine ⟨q, replay, ?_, ?_, ?_⟩
+  · intro address
+    rw [sameFour]
+    have names := four.map Prod.snd
+    simp only [List.map_map] at names
+    rw [names.mem_iff, given.addrs4]
+    simp only [shown4, heldBy, Bool.false_eq_true, ↓reduceIte, List.map_map, requested4]
+    constructor
+    · rintro member
+      obtain ⟨ip, here, rfl⟩ := List.mem_map.mp member
+      obtain ⟨cidr, asked, rfl⟩ := List.mem_map.mp (List.mem_eraseDups.mp here)
+      exact List.mem_map.mpr ⟨cidr, asked, four_octets _⟩
+    · rintro member
+      obtain ⟨cidr, asked, rfl⟩ := List.mem_map.mp member
+      exact List.mem_map.mpr ⟨cidr.address, List.mem_eraseDups.mpr (List.mem_map_of_mem asked), (four_octets _).symm⟩
+  · intro address
+    rw [sameBroadcast, broadcast, broadcasts4_eq, ← given.broadcasts]
+    simp only [readArpBroadcasts, List.map_map]
+    rw [List.map_congr_left fun ip _ => (four_octets ip).symm]
+    rfl
+  · intro own member
+    rw [sameSix] at member
+    obtain ⟨address, held, read⟩ := six own member
+    rw [shown6_octets, read]
+    exact List.mem_map_of_mem (given.addrs6 address |>.mp held)
+
+/-- The Link field of `InForce` for a poll, using the actual returned record. -/
+theorem _root_.StackAccept.CallRan.inForce_poll_link {o : Offsets} {s : Settings} {n : Nat}
+    {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
+    {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
+    {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
+    (c : CallRan o s n call m next seen entries calls items g r step) (poll : polls step.call = true)
+    (ethernet : s.medium = .Ethernet) :
+    LinkNow s (r.and (recordsSeen seen items)) fun q =>
+      match step.call with
+      | .hardware (some address) true => q.station.hw = address.val.map _root_.Link.ofWire
+      | .poll .. | .pollEgress .. | .pollOne .. =>
+        (∀ a, a ∈ q.state.addrs4.map Prod.snd ↔ a ∈ shown4 step.addressing) ∧
+        (∀ a, a ∈ q.broadcasts ↔ a ∈ broadcasts4 step.addressing) ∧
+        ∀ own ∈ q.state.nd.own, own.address.toList ∈ shown6 step.addressing
+      | _ => True := by
+  obtain ⟨q, run, addressing⟩ := ethernet_addressing_in_record c.there c.holds c.starts c.records ethernet
+  have shown := c.ran.shown
+  have asked : after.ifaceState.cx.addressing = step.addressing := Library.ok_inj shown.addressing
+  refine ⟨q, run, ?_⟩
+  rw [asked] at addressing
+  rw [shown.said] at poll ⊢
+  cases call <;> first | exact addressing | trivial
+
+/-- The poll fields share the returned public record once IP's rules have run on it. -/
+theorem _root_.StackAccept.CallRan.inForce_of_poll_control {o : Offsets} {s : Settings} {n : Nat}
+    {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
+    {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
+    {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
+    (c : CallRan o s n call m next seen entries calls items g r step) (poll : polls step.call = true)
+    (control : IpNow s (r.and (recordsSeen seen items)) fun _ => True) :
+    InForce s (r.and (recordsSeen seen items)) step where
+  settings := c.inForce_poll_settings poll control
+  link := c.inForce_poll_link poll
+  link6 := fun ethernet _ => c.given6_at_return ethernet
 
 /-- `InForce` after a call that is no poll, when the records hold. -/
 theorem inForce_call {o : Offsets} {s : Settings} {before after : p.State} {past m : PublicModel p} {n : Nat}

@@ -29,7 +29,7 @@ import StackProofs.Top.Accept.LinkGivenRecord
 What came on record in one call of a program is what the program, the device and the clock saw, from
 what stands before the call. Proved fields: `frames`, `carried`, `link`, `ip`, `tcp`, `asked`, `clock`,
 `tcpClock`, `arp`; of
-`settings` every field but `learns`; `inForce` for every call but the polls (from
+`settings` every field but `learns`; `inForce` (from
 `RecordsHold` after the call); of `polled` the fields `link`, `tcp` and `ip` of `WakesFor`; and `reads`.
 Every other field is an open lemma of a FinalOpen file, so this
 is NOT a proved clause. -/
@@ -74,7 +74,7 @@ theorem settingsAsked (c : CallRan codeOffsets s n call m next seen entries call
 theorem inForce (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (hold : RecordsHold codeOffsets s (r.and (recordsSeen seen items))) : InForce s (r.and (recordsSeen seen items)) step := by
   cases quiet : polls step.call with
-  | true => exact FinalOpen.inForcePolls c quiet
+  | true => exact c.inForce_of_poll_control quiet hold.control
   | false =>
     exact inForce_call c.stood.with_.reached c.there c.holds.link c.holds.ip c.starts.toStartsAtStation c.records call c.ran.shown
       quiet hold
