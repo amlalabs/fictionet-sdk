@@ -33,9 +33,9 @@ theorem error_allowed {p : List U8} {supports : Nat → Bool} (ok : RoutedConfig
     ¬ (Icmp4ErrorForbidden (errorContext4 cfg supports).srcIsBroadcast
         ⟨datagram4 (ipWire p), .unicast, broadcastTo4 cfg (destination4 (ipWire p))⟩ ∨
       (errorContext4 cfg supports).host.directedBroadcast (addr4 (destination4 (ipWire p)))) := by
-  have to_ := plain_no_broadcast ok plain (long p 16) (by simp)
-  have from_ := plain_no_broadcast ok plain (long p 12) (by simp)
-  have own := local4_facts _ e4 e6 g4 g6 (ok.at1280 (any := false)) _ (plain_held plain)
+  have to_ := plain_no_broadcast ok plain.taken (long p 16) (by simp)
+  have from_ := plain_no_broadcast ok plain.taken (long p 12) (by simp)
+  have own := local4_facts _ e4 e6 g4 g6 (ok.at1280 (any := false)) _ (plain_held plain.taken)
   have dest : destination4 (ipWire p) = natBytes 4 (wordAt p 16).val :=
     by rw [(addresses_wire plain.2.2.2.1).2, wordAt_val]
   have narrow : broadcastTo4 (hostOf c e4 e6 g4 g6) (natBytes 4 (wordAt p 16).val) = false :=
@@ -49,7 +49,7 @@ theorem error_allowed {p : List U8} {supports : Nat → Bool} (ok : RoutedConfig
     · rw [none_]
     · rw [whole]
   simp only [wordAt_val] at own
-  simp only [datagram_plain plain, dest, narrow, addr4_natBytes, Icmp4ErrorForbidden, errorContext4, hostAddresses, v4Src,
+  simp only [datagram_plain plain.taken, dest, narrow, addr4_natBytes, Icmp4ErrorForbidden, errorContext4, hostAddresses, v4Src,
     v4Dst, be32_ipWire, v4IsMulticast, v4IsLimitedBroadcast, v4IsThisNetwork, v4IsLoopback, v4IsClassE, BitVec.toNat_ofNat,
     src, dst, from_, offset, v4Protocol, byteAt_ipWire, other, Ipv4Arrival.linkLayerBroadcast]
   simp [show long p 16 % 4294967296 = _ from dst, to_]
@@ -86,7 +86,7 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
   have run := ip_refused_step_ev s now at_ _ host' why dg which b0 version reads tick.run some_ first shift (by
     rw [unicast, ite_eq_right fun six => by rw [four, six] at value; cases value]; exact refused.run)
   have cfg : hostTaking4 c e4 e6 g4 g6 { s.host with now := at_ } (wire dg.packet.val) = hostOf c e4 e6 g4 g6 :=
-    (hostTaking4_plain ticked plain).2
+    (hostTaking4_plain ticked plain.taken).2
   have stale : r4 = [] ∨ NoStaleRoute4 (redirOf host') q.paths := by
     rw [v4_refused_keeps_redirect refused.run]; exact ready.noStale
   have message := refused.message rfl ready.noStale
@@ -96,11 +96,11 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
   rw [cfg, ← clock] at hops
   rw [cfg] at step message
   refine ⟨_, _, run, refused.inv.owed, by rw [← atCall]; exact congrArg _ clock, ?_⟩
-  have addressed := plain_addressed ok_ plain
-  have accepted := plain_accepted plain addressed true
+  have addressed := plain_addressed ok_ plain.taken
+  have accepted := plain_accepted plain.taken addressed true
   have handed := handed4_of_accepted accepted.1 accepted.2.2.2
     (by rw [v4Protocol, byteAt_ipWire]; exact other) addressed
-  rw [datagram_plain plain] at handed
+  rw [datagram_plain plain.taken] at handed
   obtain ⟨src, dest⟩ := addresses_wire plain.2.2.2.1
   rcases refusal_owed plain step.1
     (fun key four => (nativeConfigOk_mtu4_ge_68 ok_).1.trans_eq
@@ -111,7 +111,7 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
   · refine .inr ⟨List.append_nil _, 0#u8, Option.eq_none_iff_forall_ne_some.mpr fun hop is => ?_⟩
     rcases message.silent rfl handed past (counted.kept later) with never | away | group | often | full | no
     · exact error_allowed ok_ plain other never
-    · have held := (local4_hostOf_iff c e4 e6 g4 g6 _).mpr (plain_held plain)
+    · have held := (local4_hostOf_iff c e4 e6 g4 g6 _).mpr (plain_held plain.taken)
       rw [show destination4 (wire dg.packet.val) = _ from dest, ← wordAt_val, held] at away
       cases away
     · cases group

@@ -60,7 +60,7 @@ private theorem hopBack_cases (by_ : RoutesByProgram view host.now g clock) (pla
           selectRoute4 (view).routes4 (wordAt p 12) host.now = none ∧ (view).config.gateway4 = hop ∧ hop ≠ 0#u32) ∧
         bcastHop4 (view).addresses4 hop = false) := by
   have own : takenDirect4 (view).addresses4 (wordAt p 16) (wordAt p 12) = false := by
-    obtain ⟨e, member, same⟩ := plain_held plain
+    obtain ⟨e, member, same⟩ := plain_held plain.taken
     have held : (view).addresses4.any (fun e => decide (e.address = wordAt p 16)) = true :=
       List.any_eq_true.mpr ⟨e, member, decide_eq_true (UScalar.eq_of_val_eq same)⟩
     simp [takenDirect4, held]
