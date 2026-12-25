@@ -10,6 +10,7 @@ off by the layer below.
 NOT PROVED: that a reset put off is held (`FinalOpen.reset_put_off_held`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
