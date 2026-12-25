@@ -175,6 +175,17 @@ DNS clients are not built.
   QEMU's user-mode DHCP server, and the DNS client through QEMU's DNS
   forwarder, judged by the response on the wire (needs network access).
 
+- `router`: Fictionet's router (`router/`) against Linux as a router. Both
+  stand between the same two Ethernet links, with the same addresses, routes
+  and hosts, get the same packets, and must send the same frames. The packets
+  are cases written by hand (`src/router/cases.rs`: hop counts, no route, no
+  answer, fragments, Packet Too Big, Redirect, IPv4 options, source routes,
+  extension headers, addresses no router forwards, broadcast, ARP, Neighbor
+  Discovery, damaged headers) and 200 more for each seed. A difference that
+  is written down in `rfc/router/DEVIATIONS.md` is counted under its reason
+  (`src/router/allowed.rs`); any other fails the part. `--linux-jobs N` runs N
+  guests at once, and `--kernel` picks the Linux to compare with.
+
 - `dst` (not in the default set): deterministic simulation. Each seed
   generates a whole scenario (`src/dst/plan.rs`): up to six TCP
   connections over IPv4 and IPv6, opened actively, passively,

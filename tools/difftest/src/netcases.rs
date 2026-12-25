@@ -36,7 +36,7 @@ impl Pump<'_> {
 
     fn recv(&self, wait: Duration) -> Option<Vec<u8>> {
         if self.user {
-            self.vm.recv_user_frame(wait)
+            self.vm.recv_second_frame(wait)
         } else {
             self.vm.recv_frame(wait)
         }
@@ -67,7 +67,7 @@ impl Pump<'_> {
             self.log(Direction::Out, true, &frame);
             self.log(Direction::Out, false, &frame);
             if self.user {
-                self.vm.send_user_frame(&frame);
+                self.vm.send_second_frame(&frame);
             } else {
                 self.vm.send_frame(&frame);
             }
