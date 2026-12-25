@@ -551,7 +551,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
   have hok := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_procRowOk (cookieKey := cookieKey) (deviceMtu := deviceMtu) (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
     (hawaits := TcpLayerTopCloseArriveClosingGoClasses.awaitsAt_proc_advRest_any _ _ l inc.pair _ segIn.ip _
       optRtt optUrg optCong emitCwndRed [] (fun _ h => nomatch h))
-    (s' := ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with reports_owed := c'.reports.pending || s2.reports_owed })) (x := x) (m := segIn.ip)
+    (s' := ({ ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with reports_owed := c'.reports.pending || s2.reports_owed })) (x := x) (m := segIn.ip)
     (es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ []) (rest := (advRest (slotRecordId at_ ({ row with now := eff } : conn.Conn Bf Rn)) x.t optRtt optUrg optCong emitCwndRed []))
     (clk := s.clock)
     htrR hsr timedSlot hm1.butKarn (hm1.karnSeqLe hft)
@@ -577,7 +577,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
         (TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem)
         (by rw [kk.agreed]) (fun _ => UScalar.eq_of_val_eq hack_eq) rfl off cleared act adv cov))
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
-    (s' := ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+    (s' := ({ ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }))
     (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
     (rs := []) (hloss := fun _ _ h => nomatch h)

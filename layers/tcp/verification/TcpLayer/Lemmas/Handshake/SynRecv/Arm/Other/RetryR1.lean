@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Advice.Rel
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.RowRecordsSynRecvNonProc
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Waited
 
 /-! # The passive SYN retry past R1
 
@@ -120,6 +121,7 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     decide
   -- The take writes the advised row back and raises the host's advice flag.
   obtain ⟨sfT, htkT, hobsT⟩ := synRecv_take_advise F hsr wr hrw hnot hopen
+  rw [waitedRow_syn (row := TcpEffect.passiveSynRetryRow { row with now := eff }) (by rw [hrow]; exact env.una_iss)] at hobsT
   have harr := htake_arr _ _ htkT
   -- The arrival, the rewound row written back.
   obtain ⟨hRel1, hAt1, hOT1, cs1, hcs1, hR1, hRows1, hNB1, hDue1⟩ :=

@@ -550,7 +550,7 @@ def DataQuietGoStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U3
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
-    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some (TcpEffect.waitedRow c')) →
     ∃ ceHon q samp rest inc' urg,
       TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey deviceMtu s' cs l
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
@@ -624,7 +624,7 @@ def DataQuietGoInputs (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
-    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some (TcpEffect.waitedRow c')) →
     ∃ (q : List UInt32) (samp : Option UInt32) (optRtt optUrg : Option Nat)
       (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
       let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process (arv.ce && ecnOn c) q samp

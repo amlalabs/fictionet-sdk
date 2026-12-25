@@ -191,7 +191,8 @@ theorem take_general_go_slice_react
       let es := procEv (slotRecordId at_ c) inc.pair x m ::
         rs.map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c))
       Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, s') ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ = ok (some c') ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ =
+        ok (some (TcpEffect.waitedRow c')) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r l es t t ∧
       (RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate

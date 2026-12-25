@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Data.General.Proc.Host.ActiveRowIncOld
 import TcpLayer.Lemmas.Data.General.Proc.Row
+import TcpLayer.Lemmas.Data.General.Proc.Waited
 import TcpLayer.Lemmas.Data.HostBurst.InternalConnEvFlatMapEmpty
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Data.RelOnTime
@@ -65,7 +66,8 @@ open TcpLayerArrive (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- `arrive_process_step_rel` with the witness facts of the grown log at `cs'`. -/
+/-- `arrive_process_step_rel` with the witness facts of the grown log at `cs'`. The clauses are of the row `row'`
+that the handling left; the slot holds it once what waits there has started to wait. -/
 theorem arrive_process_step_rel_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -126,7 +128,8 @@ theorem arrive_process_step_rel_with
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
+      ok (some (TcpEffect.waitedRow row')))
     -- The row after the arrival:
     (hgen : row'.generation = row.generation)
     (hends : row'.ends = row.ends)
@@ -161,6 +164,23 @@ theorem arrive_process_step_rel_with
     RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧ NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧
       DueInv deviceMtu mem laws s' cs' (l ++ es) := by
   intro r t es
+  replace hok := hok.waited hst'_cl
+  replace hs'_rep : _ = (_ || (TcpEffect.waitedRow row').reports.pending) := hs'_rep
+  replace hgen : (TcpEffect.waitedRow row').generation = _ := hgen
+  replace hends : (TcpEffect.waitedRow row').ends = _ := hends
+  replace hst'_cl : (TcpEffect.waitedRow row').state ≠ _ := hst'_cl
+  replace hst'_lis : (TcpEffect.waitedRow row').state ≠ _ := hst'_lis
+  replace hnow' : (TcpEffect.waitedRow row').now.val ≤ _ := hnow'
+  replace hdef' : ((TcpEffect.waitedRow row').cold_mask.val &&& _) = _ := hdef'
+  replace hrep_row : _ → (TcpEffect.waitedRow row').reports.pending = _ ∧
+    rowPendingReports (TcpEffect.waitedRow row') = _ := hrep_row
+  replace hurgent_row : ∀ n, _ → TcpLayerTopDataGeneralGo.UrgentSet _ (TcpEffect.waitedRow row').reports n :=
+    hurgent_row
+  replace hadv_row : (TcpEffect.waitedRow row').retrans.negative_advice_owed = _ := hadv_row
+  replace hdtw : ((TcpEffect.waitedRow row').cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      TcpLayerTopInv.DeferredTwLive s.deferred_at (TcpEffect.waitedRow row') :=
+    fun deferred => (hdtw deferred).frame rfl (TimersWaited.of_waited row').time_wait rfl
+  generalize TcpEffect.waitedRow row' = row' at *
   set nm := slotRecordId at_ row with hnm_def
   have hne_cl : row.state ≠ .Closed := by
     intro hc; rw [hc] at hft; exact hft

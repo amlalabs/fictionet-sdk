@@ -211,7 +211,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon
       rs.queued none throttled)
     (m := segIn.ip)
-    (s' := { ({ s2 with rows := back2 (some (owing { row with now := eff } ak ow ch ece cm invAt)) } :
+    (s' := { ({ s2 with rows := back2 (some (TcpEffect.waitedRow (owing { row with now := eff } ak ow ch ece cm invAt))) } :
       Tcp M Bf Rn Rw Ow) with
         reports_owed := (owing { row with now := eff } ak ow ch ece cm invAt).reports.pending || s2.reports_owed })
     eff ak ow ch ece cm invAt hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm (hact.symm) ordinary

@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryRow
 import TcpLayer.Lemmas.Advice.RowMatch
 import TcpLayer.Lemmas.Timers.RowTimersKept
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Waited
 
 /-! # Phase 1 (`Handshake`): a SYN-RECEIVED row sends its SYN,ACK again
 
@@ -233,6 +234,7 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
       hm.invalid_ack_sync hft heff_far rfl (fun rb' key' => by
         rw [eligible rb' key', unpaced]; rfl))
+    (persisted := .of_eq rfl)
     (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2)
   exact step
 
@@ -312,6 +314,7 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
   have hrow : row' = rewoundRow row eff := passiveSynRetryRow_of_below below
   -- The take writes the row back; below R1 the arrival's reply is none.
   obtain ⟨sfT, htkT, hobsT⟩ := synRecv_take_none F hsr wr hrw hnot hopen
+  rw [waitedRow_syn (row := TcpEffect.passiveSynRetryRow { row with now := eff }) (by rw [hrow]; exact env.una_iss)] at hobsT
   have harr := htake_arr _ _ htkT
   have step := synRecv_arm_retry_rewound F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret
     hbelow_eq hnet_pair env hrecvN retry unpaced hnc

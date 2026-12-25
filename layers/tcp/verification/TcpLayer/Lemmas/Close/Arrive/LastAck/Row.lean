@@ -17,7 +17,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
-import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.FinAckedIdle
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Burst
 import TcpLayer.Lemmas.Close.Frame
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
@@ -148,7 +148,9 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
     (h58.2 (by simp only [hsent]; exact decide_eq_true hat')).2.2.1 hla
   have huna : c2.send.una.val = (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by
     rw [h11]; split <;> rfl
-  refine ⟨hdrop, ⟨at', hsent, by rw [huna]; exact hat'⟩, h11, ?_⟩
+  have hacked : at'.val < c2.send.una.val := by rw [huna]; exact hat'
+  have empty := (TcpLayerTopCloseArriveFinAcked.fin_acked_idle hwf env.cold (.inr hla) hrun hlift hin hsent hacked).1
+  refine ⟨hdrop, ⟨at', hsent, hacked⟩, h11, ?_⟩
   have a1 := hwf.recv_ring
   have a2 := hwf.send_ring
   have a3 := hwf.recv_storage
@@ -188,6 +190,7 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
       recv_window := by show c2.recv.edge.val - c2.recv.next.val ≤ _; rw [h15]; exact env.wnd_le
       send_fin := hfinNone
       send_iss := inRangeFacts.iss_kept
+      send_empty := empty
       slot_wf := fun cs l => by
         refine ⟨?_, h6, ?_, ?_, ?_, ?_, h8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try dsimp only
         · rw [hrecvBuf]; exact a1

@@ -429,8 +429,8 @@ theorem dataQuiet_open_step
       mem.coreconvertAsMutSelf_RunsSliceRunInst row0 base.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
       (TcpEffect.rowSynOffer row0 sg) now1 =
-        ok (.None, final) := by
-    rw [hrow]; exact hopen_with
+        ok (.None, TcpEffect.waitedRow final) := by
+    rw [hrow, hopen_with, TcpEffect.thenWaits_ok]
   -- `Tcp.take_general` clock & lookup setup on `base`
   have hclk_step : Tcp.step_clock mem base effective = ok (now1, { base with clock := now1 }) := by
     rw [TcpLayerStepClock.step_clock_ite]
@@ -488,6 +488,9 @@ theorem dataQuiet_open_step
       rw [hpv]
       exact (TcpLayerAcceptable.at_next _ _ env.next_lo hsq).mpr hseq'
     obtain ⟨cm, hc', hdef0, hsound⟩ := hat (UScalar.eq_of_val_eq hpos_v)
+    have idle : TcpEffect.waitedRow final = final := TcpEffect.waitedRow_idle (by subst hc'; rfl)
+      (TcpEffect.finUnsent_none final (by subst hc'; rfl))
+    rw [idle] at harr
     subst hc'
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_open_ticked_closed mem laws
       base net bytes sy (dgCeBit dg) effective now1 hdec hseg hign_seg hfind1 hslot
@@ -684,9 +687,9 @@ theorem dataQuiet_open_step
     obtain ⟨o', back', erow', emut'⟩ := laws.rows.1 s1b.rows at_
     rw [hup.at_row] at erow'
     obtain rfl := TcpLayerArrive.ok_inj erow'
-    obtain ⟨ecount', eread'⟩ := laws.rows.2.1 s1b.rows at_ row0 back' emut' final
+    obtain ⟨ecount', eread'⟩ := laws.rows.2.1 s1b.rows at_ row0 back' emut' (TcpEffect.waitedRow final)
     let s' : Tcp M Bf Rn Rw Ow := { s1b with
-      rows := back' (some final)
+      rows := back' (some (TcpEffect.waitedRow final))
       reports_owed := final.reports.pending || (row.reports.pending || s1.reports_owed)
       advice_owed := row.retrans.negative_advice_owed || s1.advice_owed }
     have hrep' : s'.reports_owed =
@@ -702,10 +705,10 @@ theorem dataQuiet_open_step
     have hother' : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1b.rows j := by
       intro j hj
-      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) j = _
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some (TcpEffect.waitedRow final))) j = _
       rw [eread']; simp only [hj, ↓reduceIte]
-    have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some final) := by
-      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) at_ = _
+    have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some (TcpEffect.waitedRow final)) := by
+      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some (TcpEffect.waitedRow final))) at_ = _
       rw [eread']; simp
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := go (m := m) rel1b hR hRows hNb hDue hslot1b
       openRow hcs_eq hmatch env hnow0 hrecv hdec hseg rfl hrep hdisc hce' hnet_pair hloc_a.symm

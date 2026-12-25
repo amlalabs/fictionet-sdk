@@ -327,7 +327,7 @@ def SynRecvCrossingStepOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.
           (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
             rs.queued) segIn.ip) ∧
       ProcRowOk mem laws config key cookieKey deviceMtu
-        { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+        { ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
           reports_owed := c'.reports.pending || s2.reports_owed }
         (l ++ [procEv (slotRecordId at_ row) inc.pair
           (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
@@ -391,7 +391,7 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey de
       (x := crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued)
       (m := segIn.ip)
-      (s' := { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+      (s' := { ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed })
       hRel hR hRows hNB hDue hslot hft hcs_nm hm hxt hb
       (fun _ h0 => by cases h0) (fun _ _ h0 => by cases h0) (fun _ h0 => by cases h0)

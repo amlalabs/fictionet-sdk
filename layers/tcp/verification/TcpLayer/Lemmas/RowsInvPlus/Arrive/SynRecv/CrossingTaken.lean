@@ -488,7 +488,7 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
       (x := crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued)
       (m := segIn.ip)
-      (s' := { ({ s2 with rows := back2 (some (finalRow row eff k)) } : Tcp M Bf Rn Rw Ow) with
+      (s' := { ({ s2 with rows := back2 (some (TcpEffect.waitedRow (finalRow row eff k))) } : Tcp M Bf Rn Rw Ow) with
         reports_owed := (finalRow row eff k).reports.pending || s2.reports_owed })
       hRel hR hRows hNB hDue hslot hft hcs_nm hm hxt hb
       (fun _ h0 => by cases h0) (fun _ _ h0 => by cases h0) (fun _ h0 => by cases h0)

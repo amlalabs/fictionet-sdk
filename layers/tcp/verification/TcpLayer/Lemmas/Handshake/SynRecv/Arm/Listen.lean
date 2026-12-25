@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Waited
 
 /-! # A passive SYN-RECEIVED row back to LISTEN: the arrival's obligation
 
@@ -213,6 +214,9 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       listeningRow 0#u8 none :=
     ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => (h0.2 rfl).elim⟩
+  have waits : TcpEffect.thenWaits _ = ok (arrive.Reply.None, listeningRow) := by
+    rw [hopen, TcpEffect.thenWaits_ok, waitedRow_syn (row := listeningRow)
+      ((hRows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr hsr))]
   have hn : row.now.val ≤ eff.val :=
     Nat.le_trans (hrel.clock_inv.row_now_le at_ row hslot) (by rw [F.eff_eq]; exact Nat.le_max_right _ _)
   have hclk2 : s2.clock.val = max (callTime now) s.clock.val := by rw [F.clock2]; exact F.eff_eq
@@ -251,7 +255,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
         exact hcold
       · rw [clock, ← listenerEq]
         exact disposition
-    obtain ⟨sfT, take, hobsT⟩ := (hspec .None _ 0#u8 none hopen hrm).1 rfl
+    obtain ⟨sfT, take, hobsT⟩ := (hspec .None _ 0#u8 none waits hrm).1 rfl
     refine ⟨_, _, htake_arr _ _ take, TcpLayerFlow.relStep_of_flowsObs hobsT <| finish _ listeningRow F.clock2
       (by change (listeningRow.reports.pending || s2.reports_owed) = _; rw [F.reports_owed])
       F.advice_owed ?_ rfl⟩
@@ -263,7 +267,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     simpa only [reportsNew, ↓reduceIte] using hreport
   clear hreport
   subst reports
-  obtain ⟨sfT, htk, hobsT⟩ := (hspec .None _ 0#u8 none hopen hrm).1 rfl
+  obtain ⟨sfT, htk, hobsT⟩ := (hspec .None _ 0#u8 none waits hrm).1 rfl
   refine ⟨_, [TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x segIn.ip],
     htake_arr _ _ htk, TcpLayerFlow.relStep_of_flowsObs hobsT ?_⟩
   exact TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_listen_step_rel_cm (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2) rs' hrel hR hRows hNB

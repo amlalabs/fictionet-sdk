@@ -130,8 +130,8 @@ theorem tick_row_for_take_lag
 /-- `take_general` on a decoded segment without SYN or SACK blocks that
 selects an ESTABLISHED row with no timer due and no TIME-WAIT expiry pending,
 at the host's clock, without a CE mark: its answer comes from `arrive_open`
-on the row at the call's clock. With no reply, that row is written back, the
-arrival is the row's, and the host owes reports when the row did or does,
+on the row at the call's clock. With no reply, that row,
+with `start_wait` run on it, is written back, the arrival is the row's, and the host owes reports when the row did or does,
 and negative advice when the row did. -/
 theorem take_general_open_run
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -159,7 +159,7 @@ theorem take_general_open_run
           advice_owed := s1.advice_owed || row.retrans.negative_advice_owed } ∧
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows2 =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows ∧
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows2 at_ = ok (some X) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows2 at_ = ok (some (TcpEffect.waitedRow X)) ∧
         ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows2 j =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j) := by
   have hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) := by
@@ -207,9 +207,9 @@ theorem take_general_open_run
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c1 key d seg bytes net
       d.fields.source_port d.fields.destination_port false (TcpEffect.rowSynOffer c1 seg) now1 =
-        arrive.Conn.arrive_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        TcpEffect.thenWaits (arrive.Conn.arrive_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst c1 seg bytes := by
+          mem.coreconvertAsMutSelf_RunsSliceRunInst c1 seg bytes) := by
     intro key
     rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec _ _ _ _ c1 c1 key d seg bytes
       net _ _ false (TcpEffect.rowSynOffer c1 seg) now1 hrt (Or.inr (Or.inl hc1st)),
@@ -275,15 +275,16 @@ theorem take_general_open_run
           cases h1
           cases finish <;> try contradiction
           rw [TcpLayerTakeGeneral.arrive_row_with_mtu_zero, hrw] at arrived
-          refine ⟨reply, row1, arrived, fun hnone => ?_⟩
+          obtain ⟨X, opened, rfl⟩ := TcpEffect.thenWaits_inv arrived
+          refine ⟨reply, X, opened, fun hnone => ?_⟩
           subst hnone
           cases owe with
           | reset replied _ _ => exact absurd rfl replied
           | none _ =>
-            obtain ⟨hc3, hrd3⟩ := laws.rows.2.1 rows2 at_ c1 back2 hmut_r row1
-            refine ⟨rfl, back2 (some row1), ?_, hc3.trans hcnt2, by rw [hrd3]; simp,
+            obtain ⟨hc3, hrd3⟩ := laws.rows.2.1 rows2 at_ c1 back2 hmut_r (TcpEffect.waitedRow X)
+            refine ⟨rfl, back2 (some (TcpEffect.waitedRow X)), ?_, hc3.trans hcnt2, by rw [hrd3]; simp,
               fun j hj => by rw [hrd3 j]; simp only [hj, ↓reduceIte]; exact hread2 j hj⟩
-            cases hp : row1.reports.pending <;>
+            cases hp : X.reports.pending <;>
               simp only [hp, Bool.false_eq_true, ↓reduceIte, hs2, Bool.or_false, Bool.or_true]
 
 /-- The predicted path's option step, when it keeps the segment: the decoder's

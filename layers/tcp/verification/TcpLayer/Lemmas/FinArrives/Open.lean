@@ -43,7 +43,7 @@ theorem arrive_open_fin_wait_two {c : conn.Conn Bf Rn} {sg : arrive.Seg} {bytes 
 
 /-- `arrive_row_with` on a FIN-WAIT-2 row with no timer due at `clock`, for a segment with no
 SACK blocks and no CE mark: `arrive_open_general_with` on the row with its clock moved up to
-`clock`, with no SACK blocks and no CE mark. -/
+`clock`, with no SACK blocks and no CE mark, and what waits on the row starts to wait. -/
 theorem arrive_row_opens_general {b : conn.Conn Bf Rn} {key : Std.Array U8 32#usize}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {bytes : Slice U8}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {twOffers : Bool} {clock : U64}
@@ -54,8 +54,8 @@ theorem arrive_row_opens_general {b : conn.Conn Bf Rn} {key : Std.Array U8 32#us
     (wire : seq.wire b.recv.next = ok w) :
     arrive_row_with bR bM eR eM { b with now := rowTime b clock } key decoded sg bytes net sp dp
         false twOffers clock =
-      arrive.Conn.arrive_open_general_with bR bM eR eM { b with now := rowTime b clock } sg bytes
-        (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 false := by
+      TcpEffect.thenWaits (arrive.Conn.arrive_open_general_with bR bM eR eM { b with now := rowTime b clock } sg bytes
+        (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 false) := by
   set c : conn.Conn Bf Rn := { b with now := rowTime b clock } with hc
   have st : c.incarnation.state = .FinWait2 := state
   have tick : TcpLayerTopDataGeneralRowWith.rowTick bR bM eR eM c clock = ok c := by

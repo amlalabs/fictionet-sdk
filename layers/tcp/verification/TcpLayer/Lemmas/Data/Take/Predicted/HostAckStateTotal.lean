@@ -33,7 +33,7 @@ variable {B E : Type}
 
 /-- `arrive_row_with` on a row in one of these states (after its tick), for a
 segment with neither SYN nor RST, no SACK blocks and no CE mark, answers what
-`arrive_open_general` answers on the ticked row. -/
+`arrive_open_general` answers on the ticked row, once `start_wait` ran on it. -/
 theorem arrive_row_with_ack_state_rev (row c1 X : conn.Conn B E) (key : Std.Array U8 32#usize)
     (d : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (twOffers : Bool) (now : U64)
@@ -43,10 +43,12 @@ theorem arrive_row_with_ack_state_rev (row c1 X : conn.Conn B E) (key : Std.Arra
     (hsyn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = false)
     (hrst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = false)
     (hgen : arrive.Conn.arrive_open_general bR bM eR eM c1 seg bytes = ok (rep, X)) :
-    arrive_row_with bR bM eR eM row key d seg bytes net sp dp false twOffers now = ok (rep, X) := by
+    arrive_row_with bR bM eR eM row key d seg bytes net sp dp false twOffers now =
+      ok (rep, TcpEffect.waitedRow X) := by
   obtain ⟨hopen, hne, htw, -, -, -⟩ := ackState_facts hst
   rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec _ _ _ _ row c1 key d seg bytes net sp dp
     false twOffers now htick hopen]
+  refine (congrArg TcpEffect.thenWaits (b := ok (rep, X)) ?_).trans (TcpEffect.thenWaits_ok rep X)
   have fresh := TcpLayerTopDataArriveAck.arrive_time_wait_syn_freshness_ne bR bM eR eM c1 seg twOffers htw
   obtain ⟨cb, hcb⟩ : ∃ cb, arrive.Conn.crossing_awaited bR bM eR eM c1 = ok cb :=
     ⟨_, TcpEffect.crossing_awaited_read bR bM eR eM c1⟩

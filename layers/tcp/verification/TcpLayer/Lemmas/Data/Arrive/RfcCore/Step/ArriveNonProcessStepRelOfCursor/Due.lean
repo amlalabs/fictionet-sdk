@@ -13,6 +13,7 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Timers.Waited
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -54,7 +55,9 @@ theorem arrive_nonProcess_step_due
     (hscold : row'.send_cold = row.send_cold)
     (hretrans : row'.retrans = row.retrans)
     (hprobe_ans : row'.probe_answered = row.probe_answered)
-    (htimers : { row'.timers with idle := row.timers.idle, wake := row.timers.wake } = row.timers)
+    (htimers : { row'.timers with
+      persist := row.timers.persist, idle := row.timers.idle, wake := row.timers.wake } = row.timers)
+    (persisted : PersistWaited row row')
     (hreset : row'.reset = row.reset)
     (hrtt : row'.rtt = row.rtt)
     (hecn_hold : row'.ecn.timer_hold = row.ecn.timer_hold)
@@ -85,7 +88,6 @@ theorem arrive_nonProcess_step_due
     · exact Or.inr (by rw [hdef']; exact hd)
   have hret : row'.timers.retransmit = row.timers.retransmit := by simpa using congrArg conn.Timers.retransmit htimers
   have hackAt : row'.timers.ack = row.timers.ack := by simpa using congrArg conn.Timers.ack htimers
-  have hper : row'.timers.persist = row.timers.persist := by simpa using congrArg conn.Timers.persist htimers
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i r0 inc0 hact_i how_ne
     rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
@@ -203,11 +205,11 @@ theorem arrive_nonProcess_step_due
       rcases cursor with kept | rewound
       swap
       · exact ⟨fun _ => Or.inl (Or.inl rewound.2.2.1), fun _ => Or.inl (Or.inl rewound.2.2.1)⟩
-      rw [hsend0 kept.1, hret, hper]
+      rw [hsend0 kept.1, hret]
       refine ⟨fun heq => ?_, fun hlt => ?_⟩
       · rcases hz1 heq with hrd | hp | hrt_zwp | hsat
         · exact Or.inl (hrow_rd_mono hrd)
-        · exact Or.inr (Or.inl hp)
+        · exact Or.inr (Or.inl (persisted.armed hp))
         · exact Or.inr (Or.inr (Or.inl hrt_zwp))
         · exact Or.inr (Or.inr (Or.inr (hsat.of_frame
             (Nat.le_of_eq (congrArg (fun r => r.rto.val) hrtt.symm))
@@ -235,7 +237,7 @@ theorem arrive_nonProcess_step_due
       rcases hDue.fin_queued_progress at_ row inc hact0_at (hs_fin.symm.trans hfin) with hrd | hbuf | hp | hsat
       · exact Or.inl (hrow_rd_mono hrd)
       · exact Or.inr (Or.inl (by rw [hsend]; exact hbuf))
-      · exact Or.inr (Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp hper hecn_hold)))
+      · exact Or.inr (Or.inr (Or.inl (hp.of_frame persisted.armed (fun held => hecn_hold.trans held))))
       · exact Or.inr (Or.inr (Or.inr (by rw [hrtt, hs'_clk]; omega)))
     · rcases hDue.fin_queued_progress i r0 inc0 hact0 hfin with a | b | c | d
       · exact Or.inl a
@@ -254,7 +256,7 @@ theorem arrive_nonProcess_step_due
     · subst i; subst r0; subst inc0
       exact (hDue.text_kept at_ row inc hact0_at).of_frame hrow_rd_mono (by rw [hsend]) hs_una hs_max
         (by rw [hsend]) (by rw [hsend]) (by rw [hsend]) (by rw [hsendBuf]) (by rw [hagreed]) (by rw [hagreed]) (by rw [hscold])
-        (by rw [hscold]) (fun held => hecn_hold.trans held) (by rw [hper]) (by rw [hstate]; exact id)
+        (by rw [hscold]) (fun held => hecn_hold.trans held) persisted.le (by rw [hstate]; exact id)
     · exact hDue.text_kept i r0 inc0 hact0
   · intro i r0 inc0 hact_i
     rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
@@ -271,7 +273,7 @@ theorem arrive_nonProcess_step_due
     · subst i; subst r0; subst inc0
       rcases hDue.unsent_progress at_ row inc hact0_at hft (hstate ▸ hne_ss) (hsendBuf ▸ hpos) (hs_una.symm.trans (heq.trans hs_max)) with hrd | hp | hsat
       · exact Or.inl (hrow_rd_mono hrd)
-      · exact Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp hper hecn_hold))
+      · exact Or.inr (Or.inl (hp.of_frame persisted.armed (fun held => hecn_hold.trans held)))
       · exact Or.inr (Or.inr (by rw [hrtt, hs'_clk]; omega))
     · rcases hDue.unsent_progress i r0 inc0 hact0 hft_i hne_ss hpos heq with a | b | c
       · exact Or.inl a

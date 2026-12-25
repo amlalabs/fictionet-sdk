@@ -569,8 +569,9 @@ theorem openData_due_arrive_plus
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst cT0 after1.key decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce
-        (TcpEffect.rowSynOffer cT0 sg) now1 = ok (.None, final) := by
-      rw [hrow_arr]; exact hopen_with
+        (TcpEffect.rowSynOffer cT0 sg) now1 =
+          ok (.None, TcpEffect.waitedRow final) := by
+      rw [hrow_arr, hopen_with, TcpEffect.thenWaits_ok]
     have hrun_cT0 : arrive.Conn.arrive_open_general_with
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -596,7 +597,7 @@ theorem openData_due_arrive_plus
             reports_owed := final.reports.pending || after1.reports_owed }) ∧
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_take =
             mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after1.rows ∧
-          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_take at_ = ok (some final) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_take at_ = ok (some (TcpEffect.waitedRow final)) ∧
           (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_take j =
             mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows j) := by
       rcases hst_disj with hcl | hlive

@@ -58,7 +58,6 @@ theorem ProcRowOk.waited (ok : ProcRowOk mem laws config key cookieKey deviceMtu
       (ok.fin_queued_progress queued).imp_right (.imp_right timer)
     unsent_progress := fun four opened some_ settled =>
       (ok.unsent_progress four opened some_ settled).imp_right timer
-    text_kept := ok.text_kept.of_frame id (persist := wait.persist.elim
-      (fun same => Nat.le_of_eq (congrArg UScalar.val same)) fun sooner => Nat.le_of_lt sooner.1) }
+    text_kept := ok.text_kept.of_frame id (persist := wait.persist.le) }
 
 end TcpLayerTopDataGeneralProcRow

@@ -23,20 +23,7 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-! ## `arrive_row_with` and `arrive_open_with` on a FIN segment -/
-
-/-- `arrive_row_with` on a row the tick leaves ESTABLISHED, FIN-WAIT-1 or
-FIN-WAIT-2 runs `arrive_open_with` on it. -/
-theorem arrive_row_with_fin_spec (row row1 : conn.Conn B E) (key : Std.Array U8 32#usize)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
-    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce twOffers : Bool) (now : U64)
-    (htick : TcpLayerTopDataGeneralRowWith.rowTick iR iM eR eM row now = ok row1)
-    (hst : row1.state = .Established ∨ row1.state = .FinWait1 ∨ row1.state = .FinWait2) :
-    arrive_row_with iR iM eR eM row key decoded seg bytes net sp dp ce twOffers now =
-      arrive.Conn.arrive_open_with iR iM eR eM row1 decoded seg bytes ce twOffers :=
-  TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec iR iM eR eM row row1 key decoded seg
-    bytes net sp dp ce twOffers now htick
-    (by rcases hst with h | h | h <;> simp [TcpLayerTopDataGeneralRowWith.OpenWithState, h])
+/-! ## `arrive_open_with` on a FIN segment -/
 
 /-- A segment with <FIN> fails the header prediction: its control bits among
 SYN, RST, FIN, URG, ECE, CWR and ACK are not exactly ACK. -/

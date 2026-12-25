@@ -159,7 +159,7 @@ theorem arrive_nonProcess_step_records
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
-      ok (some (owing row ak ow ch ece cm invAt)))
+      ok (some (TcpEffect.waitedRow (owing row ak ow ch ece cm invAt))))
     (hece_eq : ece = row.ecn.ece_owed)
     (hchal_le : ch.count.val ≤ row.settings.challenge_limit.val)
     (hchal_sync : ch = row.challenge ∨
