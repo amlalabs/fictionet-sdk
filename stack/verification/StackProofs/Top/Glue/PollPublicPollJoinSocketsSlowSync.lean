@@ -60,21 +60,26 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
   have tcp := at_.tcpStep (next := next.tcp) mtu (items := []) (fun _ no => nomatch no) (fun _ no => nomatch no) live
     (by rw [List.append_nil]; exact Stamped.refl _ _)
     (told := SocketsMarked (before.withTcp next.tcp).sockets)
-    (Or.rec (SocketMarksKept.marked ⟨id, kept.touched, kept.reported⟩) nofun) (.of_entries kept.tcpEntries)
+    (fun marks => marks.elim (SocketMarksKept.marked ⟨id, kept.touched, kept.reported⟩) fun ⟨_, no, _⟩ =>
+      (List.not_mem_nil no).elim) (.of_entries kept.tcpEntries)
   refine tcp.then (fun m₁ at₁ ⟨base₁, same₁, alone₁⟩ => ?_) (nothing (b := before.withTcp next.tcp) rfl rfl)
   obtain ⟨_, _, _, on⟩ := at₁.udpSince
-  obtain ⟨_, _, _, _, _, _, _, _, done, logged, shown, sizes⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, done, logged, shown, _, sizes⟩ :=
     on.synced (ss := before.sockets) at₁.lower.sourcesValid at₁.lower.sizesCopied run
   have synced₁ : PublicSynced p ((before.withTcp next.tcp).withUdp next.udp) m₁ :=
     ⟨by rw [base₁]; exact mtu, by change PayloadsAt _ (udpSizes next.udp.udp); rw [sizes]; exact at₁.lower.sizesCopied⟩
   refine (at₁.udpStep (next := next.udp) synced₁ (items := []) (fun _ no => nomatch no) done logged ?_ ?_
-      (told := SocketsMarked ((before.withTcp next.tcp).withUdp next.udp).sockets) (Or.rec id nofun) (.of_entries kept.udpEntries fun _ => rfl)).then
+      (told := SocketsMarked ((before.withTcp next.tcp).withUdp next.udp).sockets)
+      (fun marks => marks.elim id fun ⟨_, no⟩ => (List.not_mem_nil no).elim)
+      (.of_entries kept.udpEntries fun _ => rfl)).then
       (fun m₂ at₂ ⟨synced₂, same₂, alone₂⟩ => ?_)
     (nothing (b := (before.withTcp next.tcp).withUdp next.udp) rfl rfl)
   · exact (udpSyncSlow_aged p.storage.udpLayer run).steady.occupied at₁.udp.carrier.table p.storage.udpLayer.rows
   · exact (udpSyncSlow_aged p.storage.udpLayer run).rooms p.storage.udpEntries at₁.udp.rooms
-  · refine ⟨m₂, [], .refl m₂, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
-      .of_none rfl rfl ⟨⟨kept.arrived, id, id⟩, rfl, rfl⟩, .same rfl rfl rfl rfl,
+  · have quiet : PublicPollKept ((before.withTcp next.tcp).withUdp next.udp) (before.withSockets next) [] m₂ :=
+      .of_none rfl rfl ⟨⟨kept.arrived, id, id⟩, rfl, rfl⟩
+    refine ⟨m₂, [], .refl m₂, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here),
+      (fun _ here => nomatch here), rfl, quiet, .same rfl rfl rfl rfl,
       at₂.sameTables synced₂ rfl rfl, synced₂, same₁.trans same₂, _, alone₁.trans alone₂, shown⟩
 
 #print axioms public_slow_sync_law

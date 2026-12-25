@@ -62,7 +62,8 @@ theorem public_udp_pull_law (p : PublicProfile) : PublicUdpPullLaw p := by
   obtain ⟨⟨_, _, _, _, _, _, _, on⟩, above⟩ := start.pulls pulls
   obtain ⟨_, ran, _⟩ := on.run
   have sizes := on.sizes at_ synced.2
-  refine (at_.udpStep ⟨synced.1, sizes⟩ above on ran table rooms (Or.imp_right ?_) (.pulled pulls noted sizes)).weaken (fun _ h => h)
+  refine (at_.udpStep (next := next) ⟨synced.1, sizes⟩ above on ran table rooms (Or.imp_right ?_)
+    (.pulled pulls noted sizes)).weaken (fun _ h => h)
     fun _ _ _ h => ⟨h.1, h.2.1⟩
   rintro ⟨_, here⟩
   exact told (by rintro rfl; cases here)
