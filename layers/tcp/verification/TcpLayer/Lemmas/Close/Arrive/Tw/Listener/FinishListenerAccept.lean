@@ -236,7 +236,7 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   have answered : arrive_row_with bR bM eR eM row after.key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock = ok (.Reset seg.ack, ready) := by
     exact TcpLayerListenMtu.listener_row_reads bR bM eR eM row after.key decoded seg bytes net ce clock ends readEnds
-      listens wakeFar localTime (TcpLayerListenMtu.listener_still rows0 slot listens)
+      listens wakeFar localTime (TcpLayerListenMtu.listener_still (row := row) rows0 slot listens)
       ((listen_spec bR bM eR eM ready after.key decoded.options.mss decoded.options.window_scale
         decoded.options.sack_permitted seg ends clock).2.1 noRst (bne_iff_ne.mpr ackSet))
   have reportsKeep : (ready.reports.pending || after.reports_owed) = after.reports_owed := by

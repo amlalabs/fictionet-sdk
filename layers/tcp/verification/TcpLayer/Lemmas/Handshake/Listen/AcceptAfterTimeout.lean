@@ -290,7 +290,7 @@ theorem listener_accept_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock
       deviceMtu = ok (.None, stamped) :=
     TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM row after.key decoded seg bytes net ce
-      clock deviceMtu ends readEnds listens wakeFar localTime (TcpLayerListenMtu.accepted_still laws acceptRun) listened
+      clock deviceMtu ends readEnds listens wakeFar localTime (TcpLayerListenMtu.accepted_still laws (accepted := accepted) acceptRun) listened
   have quietReset : Tcp.row_would_owe_reset mem after index seg = ok false := by
     rw [TcpLayerRowWouldOweReset.listen_eq mem readRow listens noRst, noAck]; simp
   have quietOpening : Tcp.syn_would_owe_reset mem after index seg decoded.options.mss net deviceMtu =

@@ -694,7 +694,7 @@ theorem closing_due_kept_plus
       (by rw [hclk1]; exact (TcpLayerStepClock.max_callTime_self _).symm)
       rfl rfl rfl rfl rfl hrepN rfl rfl rfl hcount hotherF hrowF
       hece_eq hrowN.challenge_le hchal_sync
-      (by change cT0.now.val ≤ after1.clock.val; rw [hnow1, hclk1])
+      (by change cT0.now.val = after1.clock.val; rw [hnow1, hclk1])
       hrowN.deferred hrowN.cold hrowN.owes_mono hrowN.ack_mono
       (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) hts' hece' hrowN.limited hrowN.iw
       (TcpLayerTopInv.invalidAckSync_snoc_received_proto hmatch.invalid_ack_sync h4t1 hcT0_far
