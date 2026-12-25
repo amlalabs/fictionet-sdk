@@ -36,9 +36,12 @@ fn is_tcp(frame: &[u8]) -> bool {
     frame[12..14] == [0x86, 0xdd] && frame[20] == 6
 }
 
-/// A Neighbor Solicitation or Advertisement.
-fn is_lookup(frame: &[u8]) -> bool {
-    frame[12..14] == [0x86, 0xdd] && frame[20] == 58 && matches!(frame[54], 135 | 136)
+fn is_solicitation(frame: &[u8]) -> bool {
+    frame[12..14] == [0x86, 0xdd] && frame[20] == 58 && frame[54] == 135
+}
+
+fn is_advertisement(frame: &[u8]) -> bool {
+    frame[12..14] == [0x86, 0xdd] && frame[20] == 58 && frame[54] == 136
 }
 
 /// The Neighbor Solicitation with which the host at `fd00::<last>` asks for
@@ -137,12 +140,15 @@ impl Hosts {
         self.a.poll(self.now, &mut self.port_a);
         let sent = frames(&mut self.port_b);
         let segments = sent.iter().filter(|f| is_tcp(f)).count();
-        if sent.iter().any(|f| is_lookup(f)) {
-            for lookup in sent.iter().filter(|f| is_lookup(f)) {
+        if sent.iter().any(|f| is_solicitation(f)) {
+            for lookup in sent.iter().filter(|f| is_solicitation(f)) {
                 put(&mut self.port_a, lookup);
             }
             self.b.poll(self.now, &mut self.port_b);
-            for reply in frames(&mut self.port_a).iter().filter(|f| is_lookup(f)) {
+            for reply in frames(&mut self.port_a)
+                .iter()
+                .filter(|f| is_advertisement(f))
+            {
                 put(&mut self.port_b, reply);
             }
             return segments + self.poll_and_sleep();
