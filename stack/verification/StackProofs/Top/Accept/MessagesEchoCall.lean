@@ -74,7 +74,7 @@ theorem echo_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
   rw [still, hostConfigTaking_none, from_, ← same] at answer
   have stale : r4 = [] ∨ NoStaleRoute4 (redirOf host') q1.paths := by rw [redirect]; exact ready1.noStale
   refine ⟨_, _, arrived, inv'.owed, by rw [← clock, ← atCall, callNow_val, callTime], ?_⟩
-  have own := local4_facts _ e4 e6 st.groups4 st.groups6 ok1 _ (plain_held plain)
+  have own := local4_facts _ e4 e6 st.groups4 st.groups6 (ok1.at1280 (any := false)) _ (plain_held plain)
   rw [wordAt_val] at own
   rcases echo_owed echo answer.accepted.1.2.2.1 answer.answer (by omega) (plain_no_broadcast ok1 plain)
     (fun key four => by
