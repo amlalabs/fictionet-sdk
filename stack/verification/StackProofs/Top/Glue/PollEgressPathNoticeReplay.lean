@@ -269,7 +269,7 @@ theorem pull_phase_keeps_too_big {tcp : sockets.TcpMemory TM TE B G C O} {udp : 
     cases calls.sync with
     | same | current _ => exact ⟨rfl, rfl⟩
     | synced _ sync =>
-      obtain ⟨_, _, _, _, _, _, parts⟩ := sync_sockets_slow_iff.1 sync
+      obtain ⟨_, _, _, _, parts⟩ := sync_sockets_slow_iff.1 sync
       obtain ⟨_, tcpKept, udpKept⟩ := pair_unblocked_socket_eq tcp udp .First .First parts.unblocked
       have checked := UdpLayerTop.check_sources_keeps_too_big _ parts.checks
       exact ⟨tcpKept, udpKept.trans checked⟩
