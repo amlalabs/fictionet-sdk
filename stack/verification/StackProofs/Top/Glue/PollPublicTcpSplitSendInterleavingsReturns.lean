@@ -127,7 +127,8 @@ theorem tcpHostCall_send_returns (laws : TcpStorageLaws TcpMem) {host : Tcp TM B
       (TcpMem).coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { conn with now := at_ } count false wf
   obtain ⟨refusal, refusalRun, open_, _⟩ := TcpLayerTopDataUser.user_send_refusal_spec { conn with now := at_ }
   have whole : ∀ {answer}, (match said with
-        | .Ok _ => ok (fictionet_interface_streams.tcp.TcpHostAnswer.Taken, { stepped with rows := back (some conn') })
+        | .Ok _ => ok (fictionet_interface_streams.tcp.TcpHostAnswer.Taken, { stepped with
+            rows := back (some conn'), text_untimed := stepped.text_untimed || TcpEffect.textUntimed conn' })
         | .Err e => do
           let te ← tcp_error_of e
           ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te, { stepped with rows := back (some conn') }) :
