@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Late.ByClock
+import TcpLayer.Lemmas.Late.Clock
 import TcpLayer.Lemmas.Late.Connection
 import TcpLayer.Top.Calls.Relation
 
@@ -18,6 +19,12 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
+
+/-- The latest time in the RFC log is the time held by the TCP host. -/
+theorem latest_eq_host_clock (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) :
+    (tcpForm config key cookieKey deviceMtu).latest l = s.clock.val := by
+  simpa only [Rfc.clock, show callTime 0#u64 = 0 from rfl, Nat.zero_max, Nat.max_zero]
+    using clock_of_rel rel 0#u64
 
 theorem log_by_clock (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
