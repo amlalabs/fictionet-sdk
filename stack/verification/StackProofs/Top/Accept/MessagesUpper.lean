@@ -8,7 +8,7 @@ import StackProofs.Top.Glue.PollPublicUdpUnclaimed
 ICMP, IGMP, TCP and UDP, come back to IP with the datagram it handed up. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open fictionet_layer_ip IpLayerWire IpLayerHost
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop
 open Machines.Storage
 open StackGlue.Poll
 
