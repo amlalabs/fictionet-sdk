@@ -49,7 +49,8 @@ theorem PublicReached.udp_prepares (reached : PublicReached p before m) (now : U
   · obtain ⟨marked, u', marks, deferred, _⟩ := laws.2.2.2.1 hop live (is ▸ run) six after
     exact ⟨marked, u', marks, deferred⟩
 
-theorem PublicReached.tcp_prepares (reached : PublicReached p before m) (synced : PublicSynced p before m) (now : U64) :
+theorem PublicReached.tcp_prepares (reached : PublicReached p before m)
+    (synced : before.sockets.tcp.host.device_mtu = m.base.mtu) (now : U64) :
     ∃ unit next, (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.prepare before.sockets.tcp.host now =
         ok (unit, next) ∧
       ∀ some_, unit = some some_ →
@@ -57,7 +58,7 @@ theorem PublicReached.tcp_prepares (reached : PublicReached p before m) (synced 
   have live : PublicTcpSince m now before.sockets.tcp.host [] := by
     have tcp := reached.tcp
     unfold PublicTcpReached at tcp
-    rw [show tcpAtMtu before.sockets.tcp.host m.base.mtu = before.sockets.tcp.host by rw [← synced.1]] at tcp
+    rw [show tcpAtMtu before.sockets.tcp.host m.base.mtu = before.sockets.tcp.host by rw [← synced]] at tcp
     exact ⟨.start tcp, .nil⟩
   obtain ⟨unit, next, _, run, _, after, outputs⟩ := publicTcp_lawful.prepare now rfl live
   refine ⟨unit, next, run, fun some_ is => ?_⟩

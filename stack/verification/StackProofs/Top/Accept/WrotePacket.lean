@@ -47,12 +47,12 @@ private theorem TurnProduced.frame {turn : p.TransportTurn} {m : PublicModel p} 
   have alone : ipCallsWriting [call] = [call] := by simp [ipCallsWriting, writes]
   cases made with
   | unwritten _ quiet => rw [alone] at quiet; cases quiet
-  | @wrap _ unit head _ _ room packet asked header _ length _ one ran _ frame =>
+  | @wrap _ unit head _ _ room packet asked header _ _ _ sized one ran _ frame =>
     obtain rfl := (List.cons.inj (alone.symm.trans one)).1
     have ready := ((IpEffect.header_effect _ _ _ _ _).mp header).1
     obtain ⟨live, clock⟩ := reached.ipRel
     have size : room.length = head.requested.bytes.val := by
-      rw [length, (says unit asked).1]
+      rw [sized, (says unit asked).1]
       exact (IpLayerPads.header_shape (ipMem p.R p.MB) _ _ _ ready).2.2.symm
     obtain ⟨_, _, _, _, step, event, _⟩ := live.transport_wrap_route ready (fun _ _ => clock) size ran
     exact ⟨_, head, room, packet, ipCallUnit_wrap header, (says unit asked).2, ready, size, ran,

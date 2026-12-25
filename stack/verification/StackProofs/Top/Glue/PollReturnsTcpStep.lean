@@ -346,7 +346,7 @@ private theorem unlimited_step_returns (device : DeviceSends p.driver Holds m.ba
 theorem tcp_step_returns (p : PublicProfile) : TcpStepReturns p := fun {Holds before m} now device holds reached synced ready => by
   let free : p.Iface := { before.ifaceState with stack := unlimitedStack before.ifaceState.stack }
   obtain ⟨⟨went, i, dev, ss⟩, run, holds'⟩ := unlimited_step_returns device (i := free) (ss := before.sockets)
-    ready.lowerAt (reached.tcp_prepares synced before.ifaceState.stack.last_now) now holds
+    ready.lowerAt (reached.tcp_prepares synced.1 before.ifaceState.stack.last_now) now holds
   have own := TurnLimit.tcp_step_free p.driver p.tcp p.udp (isIpMediumBool before.ifaceState.stack.link.medium) free
     (before.ifaceState.stack.link.receive_limit, before.ifaceState.stack.config_gen) now before.dev before.sockets
   rw [show iface.egress.InterfaceOf.tcp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.driver p.tcp p.udp free

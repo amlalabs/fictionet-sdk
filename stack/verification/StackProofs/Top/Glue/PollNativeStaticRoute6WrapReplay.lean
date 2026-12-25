@@ -97,7 +97,7 @@ theorem ipNative_route6_wrap_replay
     (Or.inl ((Nat.le_min.mp within).2)) (Nat.le_min.mp within).1
     (by simp only [frame, headerTos, written.traffic_class_eq])
   have clock (nonempty : r6 ≠ []) : s.ip.host.now.val = callTime s.last_now :=
-    ready.1 (by rwa [inv.routes6Take])
+    ready.1 (.of_routes6 (by rwa [inv.routes6Take]))
   obtain ⟨host', wrapped, clock', _, redirect, fresh, inv'⟩ := ipNativeEvolvedInv_wrap6_exact_with_redirect inv
     (fun nonempty => (clock nonempty).le) source destination written.write_eq
   refine ⟨{ s.ip with host := host' }, wrapped, written.length_eq, written.drop_eq, clock',
@@ -150,7 +150,7 @@ theorem ipNative_static_route6_wrap_replay
     intro empty
     simp [empty, selectRoute6_nil] at chosen
   have clock : s.ip.host.now.val = callTime s.last_now :=
-    ready.1 (by rwa [inv.routes6Take])
+    ready.1 (.of_routes6 (by rwa [inv.routes6Take]))
   have timeEq : max (callTime s.last_now) s.ip.host.now.val = (callNow s.last_now).val := by
     rw [clock, Nat.max_self]
     exact (callNow_val s.last_now).symm

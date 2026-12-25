@@ -137,7 +137,7 @@ theorem IpLast6FreshAtPollClock.fresh_and_ahead {s : Stack R MB} (cache : IpLast
   have after : liveRoutes6 s.ip ≠ [] → s.ip.host.last6.2.2 ≠ none →
       s.ip.host.now.val < s.ip.host.last6_until.val :=
     fun nonempty cached => (fresh nonempty).resolve_left cached
-  exact ⟨after, fun nonempty cached => clock nonempty ▸ after nonempty cached⟩
+  exact ⟨after, fun nonempty cached => clock (.of_routes6 nonempty) ▸ after nonempty cached⟩
 
 /-- The returned clock and cache are the ones a following send starts from. -/
 theorem ipLast6FreshAtPollClock_of_returned {s : Stack R MB}

@@ -129,7 +129,7 @@ theorem poll_before_egress_lastRoute6
     · exact .inr gone
   · rw [liveRoutes6, liveRoutes6, rest.1, rest.2.1, routes2 quiet]
 
-/-- The stack egress starts from is fresh exactly when no static IPv6 route is
+/-- The stack egress starts from is fresh exactly when no static route is
 installed or IP's clock has reached the poll clock, as long as the entry the
 poll began with lasts to the poll clock. -/
 theorem poll_before_egress_last6Fresh_iff
@@ -141,11 +141,11 @@ theorem poll_before_egress_last6Fresh_iff
     (lasts : LastRoute6Lasts input.state.ifaceState.stack.last_now
       (lastRoute6 start.ifaceState.stack.ip)) :
     IpLast6FreshAtPollClock input.state.ifaceState.stack ↔
-      (liveRoutes6 input.state.ifaceState.stack.ip ≠ [] →
+      (HasRoutes input.state.ifaceState.stack.ip →
         input.state.ifaceState.stack.ip.host.now.val =
           callTime input.state.ifaceState.stack.last_now) := by
   rw [ipLast6FreshAtPollClock_iff]
-  refine ⟨fun fresh installed => (fresh installed).1, fun clock installed => ⟨clock installed, ?_⟩⟩
+  refine ⟨fun fresh => fresh.1, fun clock => ⟨clock, fun _ => ?_⟩⟩
   rcases (poll_before_egress_lastRoute6 driver tcp udp run).1 with same | gone
   · rw [same]; exact lasts
   · rw [gone]; exact .inl rfl

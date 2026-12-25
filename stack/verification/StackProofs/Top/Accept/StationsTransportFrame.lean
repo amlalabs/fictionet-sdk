@@ -65,7 +65,7 @@ theorem TransportFrame.station (made : TransportFrame turn request head room pac
       turn.iface.stack.ip.host.now.val = Machines.callTime turn.iface.stack.last_now)
     {g : Program} {step : Step} (settings : HasSettings turn.iface.stack (heldBy step.addressing false) g.routes)
     (now : turn.iface.stack.last_now.val = step.now.toNat / 1000) (soon : step.now.toNat / 1000 < U64.max)
-    {told : List (Nat × List U8)} (called : LinkLayerState.LinkTold told turn.iface.stack.link)
+    {told : List (Nat × List U8)} (called : LinkLayerTop.LinkTold told turn.iface.stack.link)
     (heard : ∀ row ∈ LinkLearn.rows turn.iface.stack.link, LinkLearn.Live row turn.iface.stack.link.now →
       (row.address.val, row.link.val) ∈ g.named ++ (g.got.map Prod.snd ++ step.read).filterMap claims)
     (ipv4 : word frame 12 = 0x0800) (own : long frame 26 ∈ (heldBy step.addressing false).map Prod.fst)
@@ -78,7 +78,7 @@ theorem TransportFrame.station (made : TransportFrame turn request head room pac
     | V4 da => exact ⟨da, rfl⟩
     | V6 => rw [to_] at typed; cases ipv4.symm.trans typed
   obtain ⟨live, -⟩ := reached.ipRel
-  obtain ⟨c, e4, e6, r4, r6, _, _, _, selected, _, _, at_, chosen, -⟩ :=
+  obtain ⟨c, e4, e6, r4, r6, _, _, _, selected, _, at_, chosen, -⟩ :=
     live.transport_wrap_v4 to_ made.header made.size made.ran
   have inv := at_.inv.shadowRouted
   obtain rfl : liveAddrs4 turn.iface.stack.ip = e4 := inv.live.1
