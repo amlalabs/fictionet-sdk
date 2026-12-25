@@ -151,9 +151,9 @@ theorem phase (keep : EgressStepsKeep Q isIp driver now tcp udp) {start out : St
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     (holds : Q start.ifaceState start.dev) :
     EgressEndsWith Q out.ifaceState out.dev ∧ (resume = true → Q out.ifaceState out.dev) := by
-  refine run.keeps
-    (Holds := fun s => EgressEndsWith Q s.ifaceState s.dev ∧ (resume = true → Q s.ifaceState s.dev)) (fun run => ?_)
-    fun _ kept => kept
+  refine run.keeps_end
+    (Holds := fun s resume => EgressEndsWith Q s.ifaceState s.dev ∧ (resume = true → Q s.ifaceState s.dev))
+    (fun run => ?_) fun _ _ kept => kept
   cases run with
   | full lower ended => exact ⟨.inr ⟨_, _, keep.drain lower holds, ended, rfl⟩, nofun⟩
   | ready lower turns => exact have kept := keep.rounds turns (keep.drain lower holds); ⟨.inl kept, fun _ => kept⟩
