@@ -83,14 +83,15 @@ relation (`TakenArriveOblPlus`).
 
 * `synRecv_arm_process_taken_plus`: the `process` arm. `synRecvProcArmTakenPlus_of_go`'s
   run, its host step `arrive_process_step_records_of_out`: the processed row's records
-  come from the records premise (`goRecords`, the statement of
-  `TcpLayerTopRowsInvPlusArriveSynRecvJoin.SynRecvGoRowRecords`), and the processed row is
+  come from the records premise (`goRecords`), and the processed row is
   not SYN-RECEIVED (`synRecv_go_send`: SND.UNA moved past ISS, while a SYN-RECEIVED row
   has SND.UNA = ISS, `ProcRowOk.syn_una_iss_sync`), so `ReopenKept` holds.
 -/
 
-/-- The statement of `TcpLayerTopRowsInvPlusArriveSynRecvJoin.SynRecvGoRowRecords` (the Join
-module imports this one and passes its own): the records of the processed SYN-RECEIVED row. -/
+/-- **The records of the processed SYN-RECEIVED row.** The premises of
+`TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep`; given the `ProcOut` its producer
+returns, the processed row meets `RowRecords` against the record's new last incarnation
+(as `TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords` for an open row). -/
 def GoRowRecords (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

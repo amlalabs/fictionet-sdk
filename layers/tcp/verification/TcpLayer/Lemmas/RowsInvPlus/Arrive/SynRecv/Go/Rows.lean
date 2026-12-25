@@ -35,8 +35,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The records of the processed SYN-RECEIVED row (route 1)
 
-`goRowRecords`: `TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.GoRowRecords`, the statement of
-`TcpLayerTopRowsInvPlusArriveSynRecvJoin.SynRecvGoRowRecords`. RFC 9293 section 3.10.7.4,
+`goRowRecords`: `TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.GoRowRecords`. RFC 9293 section 3.10.7.4,
 fifth check, SYN-RECEIVED: an ACK with SND.UNA < SEG.ACK =< SND.NXT moves the row to
 ESTABLISHED (or FIN-WAIT-1 after a CLOSE, CLOSE-WAIT or CLOSING with the peer's FIN). Before
 it SND.UNA = ISS and SND.MAX = ISS + 1, so after it SND.UNA = SND.MAX: nothing is outstanding.
