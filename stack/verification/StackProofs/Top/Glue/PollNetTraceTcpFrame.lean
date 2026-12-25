@@ -58,6 +58,9 @@ private theorem seen_others : linkSteps (tcpRanSeen (p := p) steps calls) = [] â
     simp [tcpRanSeen, linkSteps, links, ipSteps, ips, udpSteps, udps, udpEnds, deviceLinkFrames, device, framesRead,
       framesOverLimit]
 
+/-- The steps on TCP's log are the ones it was given. -/
+theorem tcpRanSeen_steps : tcpSteps (tcpRanSeen (p := p) steps calls) = steps := (seen_tcp steps calls).1
+
 /-- TCP's events are the host calls with their answers. -/
 theorem tcpRanSeen_tcps : tcps (tcpRanSeen (p := p) steps calls) = tcpHostEvents calls := (seen_tcp steps calls).2
 

@@ -1,14 +1,14 @@
 import RfcFormLinkCalls
 
-/-! # A link of device MTU below 1280 keeps IPv6 off, in `rfc/link`'s runs
+/-! # What Link owes IP is never a packet, and IPv6 that is off stays off, in `rfc/link`'s runs
 
 RFC 8200 section 5: "IPv6 requires that every link in the Internet have an
 MTU of 1280 octets or greater." `Link.Calls.State.initial` starts a link of
 device MTU below 1280 with IPv6 disabled (`ipv6Disabled`). Every event of
-`Link.Calls.Step` keeps it disabled, and nothing it queues for IP
-(`owedUp`) is an IP packet (`Off`): what it queues are address reports, link
-parameters and unreachable next hops. So every state a run of such a link
-reaches is `Off` (`runs_off`). -/
+`Link.Calls.Step` keeps it disabled, and what an event adds to what is queued
+for IP (`owedUp`) are notices: address reports, link parameters and
+unreachable next hops, never an IP packet (`step_keeps`). So every state a run
+of such a link reaches is `Off` (`runs_off`). -/
 
 open Machines
 
@@ -18,306 +18,238 @@ namespace LinkMtu
 
 open _root_.Link.Calls
 
+/-- A notice to IP, and no packet. -/
+def Notice (u : Up) : Prop := ∀ x, u ≠ .ip x
+
 /-- IPv6 disabled, and nothing owed up an IP packet. -/
 def Off (n : NdState) : Prop :=
-  n.ipv6Disabled = true ∧ ∀ u ∈ n.owedUp, ∀ x, u ≠ Up.ip x
+  n.ipv6Disabled = true ∧ ∀ u ∈ n.owedUp, Notice u
 
-/-- `Off` reads only `ipv6Disabled` and `owedUp`. -/
-theorem Off.of_eq {n n' : NdState} (h : Off n) (hd : n'.ipv6Disabled = n.ipv6Disabled)
-    (hu : n'.owedUp = n.owedUp) : Off n' :=
-  ⟨hd.trans h.1, hu ▸ h.2⟩
+theorem unreachable_notice (hop : List UInt8) : ∀ u ∈ [Up.unreachable hop], Notice u :=
+  fun _ mem _ is => nomatch (List.mem_singleton.mp mem).symm.trans is
 
-/-- `Off` with more owed up that is no IP packet. -/
-theorem Off.of_append {n n' : NdState} (h : Off n) (hd : n'.ipv6Disabled = n.ipv6Disabled)
-    {extra : List Up} (hu : n'.owedUp = n.owedUp ++ extra) (he : ∀ u ∈ extra, ∀ x, u ≠ Up.ip x) :
-    Off n' := by
-  refine ⟨hd.trans h.1, ?_⟩
-  rw [hu]
-  intro u mem x
-  rcases List.mem_append.mp mem with m | m
-  · exact h.2 u m x
-  · exact he u m x
+theorem reports_notice (reports : List StackBoundary.AddressReport) : ∀ u ∈ reports.map Up.report, Notice u := by
+  intro u mem x is
+  obtain ⟨_, -, rfl⟩ := List.mem_map.mp mem
+  cases is
 
-theorem push_noIp {cap : Option Nat} {owed extra : List Up}
-    (ho : ∀ u ∈ owed, ∀ x, u ≠ Up.ip x) (he : ∀ u ∈ extra, ∀ x, u ≠ Up.ip x) :
-    ∀ u ∈ pushOwedUp cap owed extra, ∀ x, u ≠ Up.ip x := by
-  unfold pushOwedUp
-  split
-  · exact ho
-  · intro u mem x
-    rcases List.mem_append.mp mem with m | m
-    · exact ho u m x
-    · exact he u m x
+/-- From `n` to `n'`: IPv6 that is off stays off, and only notices are added to what is owed IP. -/
+structure Keeps (n n' : NdState) : Prop where
+  off : n.ipv6Disabled = true → n'.ipv6Disabled = true
+  owed : ∀ u ∈ n'.owedUp, u ∈ n.owedUp ∨ Notice u
 
-theorem reports_noIp (reports : List StackBoundary.AddressReport) :
-    ∀ u ∈ reports.map Up.report, ∀ x, u ≠ Up.ip x := by
-  intro u mem x
-  obtain ⟨r, -, rfl⟩ := List.mem_map.mp mem
-  exact fun e => Up.noConfusion e
+namespace Keeps
 
-theorem Off.setEntry {n : NdState} (h : Off n) (t : Nat) (a : _root_.Link.Nd.Ip6)
-    (e : Option _root_.Link.Nd.Host.Entry) (cf : Bool) : Off (n.setEntry t a e cf) :=
-  h.of_eq rfl rfl
+theorem same {n n' : NdState} (off : n'.ipv6Disabled = n.ipv6Disabled) (owed : n'.owedUp = n.owedUp) : Keeps n n' :=
+  ⟨off.trans, fun _ mem => .inl (owed ▸ mem)⟩
 
-theorem Off.setObservedEntry {n : NdState} (h : Off n) (t : Nat) (a : _root_.Link.Nd.Ip6)
-    (e : Option _root_.Link.Nd.Host.Entry) (cf : Bool) : Off (n.setObservedEntry t a e cf) :=
-  h.of_eq rfl rfl
+theorem trans {a b c : NdState} (first : Keeps a b) (next : Keeps b c) : Keeps a c :=
+  ⟨fun off => next.off (first.off off), fun u mem => (next.owed u mem).elim (first.owed u) .inr⟩
 
-theorem Off.act {n : NdState} (h : Off n) (a : _root_.Link.Nd.Ip6)
-    (acts : List _root_.Link.Nd.Host.Action) (cap : Option Nat) : Off (n.act a acts cap) := by
-  refine ⟨h.1, push_noIp h.2 ?_⟩
-  intro u mem x
+theorem append {n n' : NdState} (off : n'.ipv6Disabled = n.ipv6Disabled) {more : List Up}
+    (owed : n'.owedUp = n.owedUp ++ more) (notices : ∀ u ∈ more, Notice u) : Keeps n n' :=
+  ⟨off.trans, fun u mem => (List.mem_append.mp (owed ▸ mem)).imp_right (notices u)⟩
+
+theorem push {n n' : NdState} (off : n.ipv6Disabled = true → n'.ipv6Disabled = true) {cap : Option Nat}
+    {more : List Up} (owed : n'.owedUp = pushOwedUp cap n.owedUp more) (notices : ∀ u ∈ more, Notice u) :
+    Keeps n n' := by
+  refine ⟨off, fun u mem => ?_⟩
+  rw [owed, pushOwedUp] at mem
   split at mem
-  · rw [List.mem_singleton] at mem
-    subst mem
-    exact fun e => Up.noConfusion e
+  · exact .inl mem
+  · exact (List.mem_append.mp mem).imp_right (notices u)
+
+theorem act (n : NdState) (a : _root_.Link.Nd.Ip6) (acts : List _root_.Link.Nd.Host.Action) (cap : Option Nat) :
+    Keeps n (n.act a acts cap) := by
+  refine push id rfl fun u mem => ?_
+  split at mem
+  · exact unreachable_notice _ u mem
   · cases mem
 
-theorem Off.tell {n : NdState} (h : Off n) (cap : Option Nat) (d : Option _root_.Link.Nd.Ip6) :
-    Off (n.tell cap d) := by
+theorem tell (n : NdState) (cap : Option Nat) (d : Option _root_.Link.Nd.Ip6) : Keeps n (n.tell cap d) := by
   unfold NdState.tell
   split
-  · exact h
-  · exact h.of_append rfl rfl (by
-      intro u mem x
-      rw [List.mem_singleton] at mem
-      subst mem
-      exact fun e => Up.noConfusion e)
+  · exact .same rfl rfl
+  · exact .append rfl rfl fun _ mem _ is => nomatch (List.mem_singleton.mp mem).symm.trans is
 
-theorem Off.applyNud {n : NdState} (h : Off n) (cap : Option Nat) (hold t : Nat)
-    (a : _root_.Link.Nd.Ip6) (ev : _root_.Link.Nd.Host.Event) : Off (n.applyNud cap hold t a ev) := by
-  have hu := (h.setEntry t a (_root_.Link.Nd.Host.nudStep (n.cache a) ev).1 false).act a
-    (_root_.Link.Nd.Host.nudStep (n.cache a) ev).2 cap
-  unfold NdState.applyNud
-  cases ev <;> dsimp only <;> split_ifs <;> first | exact h | exact hu.of_eq rfl rfl
-
-theorem Off.passedNud {n : NdState} (h : Off n) (c : Config) (t : Nat)
-    (a : _root_.Link.Nd.Ip6) (ev : _root_.Link.Nd.Host.Event) : Off (n.passedNud c t a ev) := by
-  have hu := h.applyNud c.resolutionOwedUp c.unreachableMs t a ev
-  unfold NdState.passedNud
-  split
-  · exact hu.of_eq rfl rfl
-  · exact hu
-
-theorem Off.afterNud {n : NdState} (h : Off n) (c : Config) (t : Nat)
-    (a : _root_.Link.Nd.Ip6) (ev : _root_.Link.Nd.Host.Event) (router : Option _root_.Link.Nd.Ip6) :
-    Off (n.afterNud c t a ev router) := by
-  have hu := h.passedNud c t a ev
+theorem nud (n : NdState) (c : Config) (t : Nat) (a : _root_.Link.Nd.Ip6) (ev : _root_.Link.Nd.Host.Event)
+    (router : Option _root_.Link.Nd.Ip6) : Keeps n (n.afterNud c t a ev router) := by
+  have applied : Keeps n (n.applyNud c.resolutionOwedUp c.unreachableMs t a ev) := by
+    have acted := act (n.setEntry t a (_root_.Link.Nd.Host.nudStep (n.cache a) ev).1 false) a
+      (_root_.Link.Nd.Host.nudStep (n.cache a) ev).2 c.resolutionOwedUp
+    unfold NdState.applyNud
+    cases ev <;> dsimp only <;> split_ifs <;> first | exact .same rfl rfl | exact ⟨acted.off, acted.owed⟩
+  have passed : Keeps n (n.passedNud c t a ev) := by
+    unfold NdState.passedNud
+    split
+    · exact ⟨applied.off, applied.owed⟩
+    · exact applied
   unfold NdState.afterNud
   dsimp only
   split
-  · exact hu.tell _ _
-  · exact hu
+  · exact passed.trans (tell ..)
+  · exact passed
 
-theorem Off.routersChanged {n n' : NdState} (h : Off n) {cap : Option Nat}
-    {d : Option _root_.Link.Nd.Ip6} (hr : n.RoutersChanged cap d n') : Off n' := by
-  obtain ⟨-, rfl⟩ := hr
+theorem changed {n n' : NdState} {cap : Option Nat} {d : Option _root_.Link.Nd.Ip6}
+    (is : n.RoutersChanged cap d n') : Keeps n n' := by
+  obtain ⟨-, rfl⟩ := is
   split
-  · exact h
-  · exact h.tell _ _
+  · exact .same rfl rfl
+  · exact tell ..
 
-theorem Off.ends {n n' : NdState} (h : Off n) {c : Config} {a : _root_.Link.Nd.Ip6}
-    {v : _root_.Link.Nd.Host.DadVerdict} (he : n.Ends c a v n') : Off n' := by
-  obtain ⟨own', reports, -, hn⟩ := he
-  simp only at hn
-  subst hn
-  exact ⟨by simp [h.1], push_noIp h.2 (reports_noIp _)⟩
+theorem ends {c : Config} {n n' : NdState} {a : _root_.Link.Nd.Ip6} {v : _root_.Link.Nd.Host.DadVerdict}
+    (is : n.Ends c a v n') : Keeps n n' := by
+  obtain ⟨_, _, -, rfl⟩ := is
+  exact push (fun off => by simp [off]) rfl (reports_notice _)
 
-/-- Every event of `rfc/link` keeps `Off`. -/
-theorem step_off {c : Config} {q q' : State} {e : Ev} (st : Step c q e q') (h : Off q.nd) :
-    Off q'.nd := by
-  have hd := h.1
-  cases e with
-  | station se =>
-    obtain ⟨arp', m, -, -, rfl, -, -⟩ := st
-    exact h.of_eq rfl rfl
-  | ipv6DisabledDrop b f =>
-    obtain ⟨-, -, -, -, rfl⟩ := st
-    exact h
-  | tick t =>
-    obtain ⟨-, m, -, rfl⟩ := st
-    exact h.of_eq rfl rfl
-  | arpResolutionFailed nh =>
-    obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := st
-    exact h.of_append rfl rfl (by
-      intro u mem x
-      rw [List.mem_singleton] at mem
-      subst mem
-      exact fun e => Up.noConfusion e)
-  | nd b f t ip icmp out dis declined router =>
-    obtain ⟨-, -, -, -, hif, m, -, hm⟩ := st
-    simp only [hd, Bool.true_eq_false, false_and, ↓reduceIte] at hif
-    subst hif
-    simp only at hm
-    split at hm
-    · exact hm.elim
-    · obtain ⟨-, rfl⟩ := hm
-      exact h.of_eq rfl rfl
-  | na t s reply opts ip icmp r w =>
-    obtain ⟨-, -, h6, -⟩ := st
-    simp [hd] at h6
-  | dropUnresolvedNa t s =>
-    obtain ⟨-, h6, -⟩ := st
-    simp [hd] at h6
-  | expireUnresolvedAnycastNa t s =>
-    obtain ⟨-, h6, -⟩ := st
-    simp [hd] at h6
-  | retargetNa s mac =>
-    obtain ⟨-, h6, -⟩ := st
-    simp [hd] at h6
-  | ns t target act opts ip icmp r w =>
-    obtain ⟨-, -, h6, -⟩ := st
-    simp [hd] at h6
-  | nsUnsendable t target act =>
-    obtain ⟨-, h6, -⟩ := st
-    simp [hd] at h6
-  | dadNs t a opts ip icmp r w =>
-    obtain ⟨-, -, h6, -⟩ := st
-    simp [hd] at h6
-  | dadEnd t a =>
-    obtain ⟨-, d, -, -, n', m, he, -, rfl⟩ := st
-    exact (h.ends he).of_eq rfl rfl
-  | rs t opts ip icmp r w =>
-    obtain ⟨-, -, h6, -⟩ := st
-    simp [hd] at h6
-  | nud t a ev router =>
-    obtain ⟨-, -, -, m, -, -, rfl⟩ := st
-    exact (h.afterNud c t a ev router).of_eq rfl rfl
-  | resolve t a =>
-    obtain ⟨-, -, h6, -⟩ := st
-    simp [hd] at h6
-  | send6 t f hop r w =>
-    obtain ⟨-, -, h6, -⟩ := st
-    simp [hd] at h6
-  | collect t a =>
-    obtain ⟨-, -, en, m, -, -, -, rfl⟩ := st
-    exact (h.setEntry t a none false).of_eq rfl rfl
-  | evict t claim a =>
-    obtain ⟨-, -, -, -, m, -, hr⟩ := st
-    cases claim with
-    | peer _ =>
-      rcases hr with ⟨en, -, -, -, -, rfl⟩ | ⟨-, -, rfl⟩
-      · exact (h.setEntry t a none false).of_eq rfl rfl
-      · exact h.of_eq rfl rfl
-    | send _ =>
-      rcases hr with ⟨en, -, -, -, -, rfl⟩ | ⟨en, -, -, -, rfl⟩ | ⟨-, -, rfl⟩
-      · exact (h.setEntry t a none false).of_eq rfl rfl
-      · exact (h.setEntry t a none false).of_append rfl rfl (by
-          intro u mem x
-          rw [List.mem_singleton] at mem
-          subst mem
-          exact fun e => Up.noConfusion e)
-      · exact h.of_eq rfl rfl
-    | router _ =>
-      rcases hr with ⟨en, -, -, -, rfl⟩ | ⟨en, -, -, rfl⟩ | ⟨-, -, rfl⟩
-      · exact (h.setEntry t a none false).of_append rfl rfl (by
-          intro u mem x
-          rw [List.mem_singleton] at mem
-          subst mem
-          exact fun e => Up.noConfusion e)
-      · exact (h.setEntry t a none false).of_eq rfl rfl
-      · exact h.of_eq rfl rfl
-  | collectDest d =>
-    subst st
-    exact h.of_eq rfl rfl
-  | collectRouter t a router =>
-    obtain ⟨-, -, m, -, n', hr, rfl⟩ := st
-    refine Off.routersChanged ?_ hr
-    exact h.of_eq rfl rfl
-  | routerExpires t a router =>
-    obtain ⟨-, d, -, -, m, -, n', hr, rfl⟩ := st
-    refine Off.routersChanged ?_ hr
-    exact h.of_eq rfl rfl
-  | age t own' reports =>
-    obtain ⟨-, -, m, -, rfl⟩ := st
-    exact ⟨h.1, push_noIp h.2 (reports_noIp _)⟩
-  | address4 rq =>
-    cases rq with
-    | install a =>
-      subst st
+theorem accepts {c : Config} {n n' : NdState} {t : Nat} {ip : _root_.Link.Nd.IpFields} {icmp : _root_.Link.Bytes}
+    {body : _root_.Link.Nd.Body} {os : List _root_.Link.Nd.Option'} {declined : Bool}
+    {selected : Option _root_.Link.Nd.Ip6} (is : Accepts c n t ip icmp body os n' declined selected) :
+    Keeps n n' := by
+  cases body with
+  | ns target =>
+    simp only [Accepts, NdState.WithObservation] at is
+    repeat' split at is
+    all_goals first
+      | exact is.elim
+      | (rw [is]; exact .same rfl rfl)
+      | (have ended := ends is; exact ⟨ended.off, ended.owed⟩)
+      | (obtain ⟨-, rfl⟩ := is; cases declined <;> exact .same rfl rfl)
+  | na router solicited override target =>
+    simp only [Accepts] at is
+    repeat' split at is
+    · exact is.elim
+    · exact ends is
+    · rw [is]; exact .same rfl rfl
+    · refine .trans (.trans ?_ (act ..)) (changed is)
+      exact .same rfl rfl
+    · rw [is]
+      refine .trans ?_ (act ..)
+      exact .same rfl rfl
+  | ra hop _ _ lifetime reachable retrans =>
+    simp only [Accepts, NdState.WithObservation] at is
+    obtain ⟨_, _, -, -, -, is⟩ := is
+    obtain ⟨-, -, -, -, rfl⟩ | ⟨-, -, rfl⟩ := is
+    all_goals
       split
-      · exact h.of_eq rfl rfl
-      · exact h
-    | withdraw a =>
-      subst st
-      exact h.of_eq rfl rfl
-  | request t rq own' reports =>
-    obtain ⟨-, m, -, hr⟩ := st
-    rcases hr with ⟨-, -, -, rfl⟩ | ⟨-, -, nonce, -, -, rfl⟩
-    · exact h.of_eq rfl rfl
-    · exact ⟨h.1, push_noIp (cap := c.maxOwedUp) h.2 (reports_noIp reports)⟩
-  | confirm t cf =>
-    obtain ⟨-, m, -, hr⟩ := st
-    rcases hr with ⟨a, -, rfl⟩ | ⟨-, rfl⟩
-    · have hr := (h.setObservedEntry t a
+      · refine .trans ?_ (tell ..)
+        cases declined <;> exact .same rfl rfl
+      · cases declined <;> exact .same rfl rfl
+  | redirect target destination =>
+    simp only [Accepts, NdState.WithObservation] at is
+    rw [is.2]
+    cases declined <;> exact .same rfl rfl
+  | rs =>
+    simp only [Accepts] at is
+    split at is
+    · exact is.elim
+    · rw [is]; exact .same rfl rfl
+
+end Keeps
+
+/-- What an event of `rfc/link` keeps of IPv6 being off and of what is owed IP. -/
+theorem step_keeps {c : Config} {q q' : State} {e : Ev} (st : Step c q e q') : Keeps q.nd q'.nd := by
+  cases e
+  case arpResolutionFailed =>
+    obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := st
+    exact .append rfl rfl (unreachable_notice _)
+  case nd out _ _ _ =>
+    obtain ⟨-, -, -, -, -, _, -, is⟩ := st
+    cases out with
+    | discard =>
+      simp only at is
+      split at is
+      · exact is.elim
+      · obtain ⟨-, rfl⟩ := is
+        exact .same rfl rfl
+    | accept =>
+      obtain ⟨_, took, -, rfl⟩ := is
+      have kept := Keeps.accepts took
+      exact ⟨kept.off, kept.owed⟩
+    | routerRedirect => exact is.elim
+  case dadEnd =>
+    obtain ⟨-, _, -, -, _, _, ended, -, rfl⟩ := st
+    have kept := Keeps.ends ended
+    exact ⟨kept.off, kept.owed⟩
+  case nud t a ev router =>
+    obtain ⟨-, -, -, _, -, -, rfl⟩ := st
+    have kept := Keeps.nud q.nd c t a ev router
+    exact ⟨kept.off, kept.owed⟩
+  case resolve t a =>
+    obtain ⟨-, -, -, -, -, -, -, -, -, _, -, rfl⟩ := st
+    have kept := Keeps.act (q.nd.setEntry t a (_root_.Link.Nd.Host.nudStep none (.send (q.nd.routers a).isSome)).1 false)
+      a (_root_.Link.Nd.Host.nudStep none (.send (q.nd.routers a).isSome)).2 none
+    exact ⟨kept.off, kept.owed⟩
+  case send6 =>
+    obtain ⟨-, -, -, -, -, -, -, -, _, -, is⟩ := st
+    dsimp only at is
+    split at is
+    · rw [is]; split <;> exact .same rfl rfl
+    · obtain ⟨_, _, -, -, -, -, rfl⟩ := is
+      refine Keeps.trans ?_ (.act ..)
+      split <;> exact .same rfl rfl
+  case evict claim _ =>
+    obtain ⟨-, -, -, -, _, -, gone⟩ := st
+    cases claim with
+    | peer => obtain ⟨_, -, -, -, -, rfl⟩ | ⟨-, -, rfl⟩ := gone <;> exact .same rfl rfl
+    | send =>
+      obtain ⟨_, -, -, -, -, rfl⟩ | ⟨_, -, -, -, rfl⟩ | ⟨-, -, rfl⟩ := gone
+      · exact .same rfl rfl
+      · exact .append rfl rfl (unreachable_notice _)
+      · exact .same rfl rfl
+    | router =>
+      obtain ⟨_, -, -, -, rfl⟩ | ⟨_, -, -, rfl⟩ | ⟨-, -, rfl⟩ := gone
+      · exact .append rfl rfl (unreachable_notice _)
+      · exact .same rfl rfl
+      · exact .same rfl rfl
+  case collectRouter =>
+    obtain ⟨-, -, _, -, _, is, rfl⟩ := st
+    have kept := Keeps.changed is
+    exact ⟨kept.off, kept.owed⟩
+  case routerExpires =>
+    obtain ⟨-, _, -, -, _, -, _, is, rfl⟩ := st
+    have kept := Keeps.changed is
+    exact ⟨kept.off, kept.owed⟩
+  case age =>
+    obtain ⟨-, -, _, -, rfl⟩ := st
+    exact .push id rfl (reports_notice _)
+  case address4 rq =>
+    cases rq <;> subst st
+    · split <;> exact .same rfl rfl
+    · exact .same rfl rfl
+  case request reports =>
+    obtain ⟨-, _, -, ⟨-, -, -, rfl⟩ | ⟨-, -, _, -, -, rfl⟩⟩ := st
+    · exact .same rfl rfl
+    · exact .push id (cap := c.maxOwedUp) rfl (reports_notice reports)
+  case confirm t cf =>
+    obtain ⟨-, _, -, ⟨a, -, rfl⟩ | ⟨-, rfl⟩⟩ := st
+    · have kept := Keeps.act (q.nd.setObservedEntry t a
         (_root_.Link.Nd.Host.nudStep (q.nd.cache a) (_root_.Link.Nd.Host.Confirm.event cf)).1
         ((_root_.Link.Nd.Host.nudStep (q.nd.cache a) (_root_.Link.Nd.Host.Confirm.event cf)).1.any
-          (fun x => x.reach == _root_.Link.Nd.Host.Reach.reachable))).act a
-        (_root_.Link.Nd.Host.nudStep (q.nd.cache a) (_root_.Link.Nd.Host.Confirm.event cf)).2 none
-      exact hr.of_eq rfl rfl
-    · exact h.of_eq rfl rfl
-  | queryReport a rep =>
-    obtain ⟨-, rfl⟩ := st
-    exact h
-  | queryParameters p =>
-    obtain ⟨-, rfl⟩ := st
-    exact h
-  | sendRefused nh bytes f =>
-    obtain ⟨-, rfl⟩ := st
-    exact h
-  | deviceRefusedSend nh bytes f =>
-    subst st
-    exact h
-  | deviceRefusedOwn f dropped =>
-    cases dropped with
-    | keep =>
-      subst st
-      exact h
-    | reply r w =>
-      obtain ⟨arp', m, -, -, rfl, -⟩ := st
-      exact h.of_eq rfl rfl
-    | request t target req r w =>
-      obtain ⟨arp', m, -, -, rfl, -⟩ := st
-      exact h.of_eq rfl rfl
-    | na t s reply opts ip icmp r w =>
-      obtain ⟨-, -, h6, -⟩ := st
-      simp [hd] at h6
-    | ns t target act opts ip icmp r w =>
-      obtain ⟨-, -, h6, -⟩ := st
-      simp [hd] at h6
-    | dadNs t a =>
-      obtain ⟨-, -, h6, -⟩ := st
-      simp [hd] at h6
-    | rs t opts ip icmp r w =>
-      obtain ⟨-, -, h6, -⟩ := st
-      simp [hd] at h6
-  | deferred t =>
-    obtain ⟨-, m, -, src, -, rfl⟩ := st
-    exact h.of_eq rfl rfl
-  | up u selected =>
-    obtain ⟨pre, post, hq, hs⟩ := st
-    have hp : Off { q.nd with owedUp := pre ++ post } := by
-      refine ⟨h.1, ?_⟩
-      intro v mem x
-      apply h.2 v _ x
-      rw [hq]
-      rcases List.mem_append.mp mem with m | m
-      · exact List.mem_append_left _ m
-      · exact List.mem_append_right _ (List.mem_cons_of_mem _ m)
-    simp only at hs
-    split at hs
-    · obtain ⟨-, rfl⟩ := hs
+          (·.reach == .reachable))) a (_root_.Link.Nd.Host.nudStep (q.nd.cache a) (_root_.Link.Nd.Host.Confirm.event cf)).2
+        none
+      exact ⟨kept.off, kept.owed⟩
+    · exact .same rfl rfl
+  case up =>
+    obtain ⟨pre, post, was, is⟩ := st
+    have popped : Keeps q.nd { q.nd with owedUp := pre ++ post } :=
+      ⟨id, fun u mem => .inl (by rw [was]; simp at mem ⊢; tauto)⟩
+    dsimp only at is
+    split at is
+    · obtain ⟨-, rfl⟩ := is
       split
-      · exact hp
-      · exact hp.tell _ _
-    · subst hs
-      exact hp
-  | bareIpIn b out =>
-    obtain ⟨-, rfl, -⟩ := st
-    exact h
-  | bareIpOut f =>
-    obtain ⟨-, rfl, -⟩ := st
-    exact h
+      · exact popped
+      · exact popped.trans (.tell ..)
+    · rw [is]; exact popped
+  case deviceRefusedOwn dropped =>
+    cases dropped <;> simp only [Step, StepOwn] at st <;> refine .same ?_ ?_ <;> aesop
+  all_goals
+    simp only [Step] at st
+    refine .same ?_ ?_ <;> aesop
+
+/-- Every state a run of a link of device MTU below 1280 reaches is `Off`. -/
+theorem step_off {c : Config} {q q' : State} {e : Ev} (st : Step c q e q') (h : Off q.nd) : Off q'.nd :=
+  ⟨(step_keeps st).off h.1, fun u mem => ((step_keeps st).owed u mem).elim (h.2 u) id⟩
 
 /-- A link of device MTU below 1280 starts with IPv6 off. -/
 theorem initial_off {c : Config} (hc : c.deviceMtu < 1280) : Off (State.initial c).nd :=
