@@ -42,7 +42,7 @@ theorem Stood.dial_now (stood : Stood codeOffsets s n state m g r) (dialled : d 
   have holds := stood.with_.holds
   refine ⟨cs, c, c.log, ?_, ?_, ?_,
     fun syn rest first => (took syn rest first).imp id fun shift given => .inl (shift given),
-    stands.imp_right fun ⟨ends, begun, -⟩ => ⟨ends, begun⟩⟩
+    stands.imp_right fun ⟨ends, begun, _⟩ => ⟨ends, begun⟩⟩
   · rw [stood.with_.records.tcpLog]
     exact mem_names_of_conn_mem opened
   · rw [tcpHost_code, codeOffsets_cookie, holds.tcp, holds.mtu, holds.tcpKey, holds.cookieKey, stood.with_.records.tcpLog]

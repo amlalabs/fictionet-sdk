@@ -61,7 +61,7 @@ private theorem peers_still (selected : (sndState a p).iss = some iss) (quiet : 
     have same (e : Option UInt32) : laterEdge e none = e := by cases e <;> rfl
     cases e with
     | received => simp [Event.rx?] at quiet
-    | sent => simp only [sndStep, is, offeredEdge, same]; split <;> rfl
+    | sent => simp only [sndStep, is, offeredEdge, same]; split <;> simp only [is]
     | _ => simp [sndStep, offeredEdge, same]
 
 /-- **After the answer alone** SND.UNA is the octet after our SYN, and the peer's window, the largest it had, and the

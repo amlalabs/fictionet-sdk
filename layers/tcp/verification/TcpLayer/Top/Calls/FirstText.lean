@@ -87,9 +87,10 @@ theorem first_text (shape : ShapeOk tr) (events : ∀ pe ∈ withPrefix (proj tr
   have finless : ourFinSeq (proj before) = none := by
     refine Option.eq_none_iff_forall_ne_some.mpr fun f fin => ?_
     have past := open_ f fin
-    have next := state.nxt
-    rw [starts, at_, next, state.fin f fin, fin, lt32_toNat] at past
-    simp [sub_pos] at past
+    rw [starts, at_, state.nxt, state.fin f fin, fin, lt32_toNat, Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at past
+    have back := sub_pos s 2 1
+    simp at past back
+    omega
   have next : x.seg.header.seq = iss + 1 := by
     have stays : ∀ q : List Event, (sndState a (proj before ++ q)).iss = some s := fun q => by
       induction q using List.reverseRecOn with
@@ -102,7 +103,7 @@ theorem first_text (shape : ShapeOk tr) (events : ∀ pe ∈ withPrefix (proj tr
   rw [SendStream.sendStream_append]
   refine List.IsPrefix.trans (List.prefix_iff_getElem?.mpr fun i low => ?_) (List.prefix_append _ _)
   have octet := data _ place stream i low (fresh _)
-  simpa [none_, newIndex, fresh, List.getD_eq_getElem _ _ low] using octet
+  simpa [none_, newIndex, fresh, low] using octet
 
 #print axioms first_text
 
