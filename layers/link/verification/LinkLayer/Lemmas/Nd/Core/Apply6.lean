@@ -23,63 +23,6 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-! ## Part 4B: `resolve6_now`, `resolve6`, `pull_owed`, `pull`, and `prune_owed` -/
 
-/-- When no row gives way to a lookup, some row still has a timer to wait for. -/
-private theorem resolve6_full_due {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q) {claim : nd.Claim} {v : Usize}
-    (run : nd.Nd.victim Mem s.nd claim = ok v) (full : v.val = 8) : s.due.val < U64.max := by
-  obtain ⟨_, victim_post⟩ := victim_spec s.nd claim
-  obtain rfl := Library.ok_inj (run.symm.trans victim_post.run)
-  have hv_full := victim_post.full
-  by_contra hge
-  have hmax : s.due = core.num.U64.MAX := UScalar.eq_of_val_eq (by
-    have hle := s.due.hBounds; rw [u64_max_val]; have := u64_max_nat; simp [UScalarTy.numBits] at hle; omega)
-  have hnb0_lt : 0 < s.nd.cache.val.length := by rw [cache_len_8]; omega
-  let nb0 := s.nd.cache.val[0]'hnb0_lt
-  have hnb0_mem : nb0 ∈ s.nd.cache.val := List.getElem_mem hnb0_lt
-  obtain ⟨hnz, hno⟩ := hv_full (by omega) nb0 hnb0_mem
-  have hfl : nb0.failed = false := by
-    cases hf : nb0.failed with
-    | false => rfl
-    | true =>
-      have hdl := (inv.cache_failed nb0 hnb0_mem hnz hf).2.2
-      have hdb := (inv.due_bound.2.2.1 nb0 hnb0_mem hnz).1
-      have := u64_max_nat
-      omega
-  have hrc : nb0.entry.reach = .Stale := by
-    have hact0 := activeCount_zero_of_due_max inv hmax
-    have hnot_act : (nb0.address != 0#u128 && !nb0.failed && match nb0.entry.reach with
-        | .Incomplete | .Delay | .Probe => true | _ => false) = false := by
-      unfold activeCount at hact0
-      have h0 := List.countP_eq_zero.mp hact0 nb0 hnb0_mem
-      exact Bool.eq_false_iff.mpr h0
-    cases hrc' : nb0.entry.reach with
-    | Stale => rfl
-    | Incomplete | Delay | Probe =>
-      simp [hnz, hfl, hrc'] at hnot_act
-    | Reachable =>
-      have hcf := inv.cache_fields nb0 hnb0_mem hnz
-      have hdl := hcf.deadline_eq hfl
-      unfold cacheDeadline at hdl
-      rw [hrc'] at hdl; dsimp only at hdl
-      have hact_le : activeAt (nb0.since.val + s.nd.reachable_ms.val) ≤ U64.max - 1 := Nat.min_le_right _ _
-      have hdb := (inv.due_bound.2.2.1 nb0 hnb0_mem hnz).1
-      have := u64_max_nat; omega
-  rcases hno with hrt | hrank
-  · have hrt_eq := is_router_iff inv nb0.address
-    rw [hrt, router_none_of_due_max inv hmax, ok.injEq] at hrt_eq
-    cases hrt_eq
-  · have hwn : nb0.want_ns = .Nothing := by
-      by_contra hwn
-      have hdb := (inv.due_bound.2.2.1 nb0 hnb0_mem hnz).2 hwn
-      have hact_le : activeAt (whenReady nb0.ns_spaced_from s.nd.retrans_ms.val) ≤ U64.max - 1 :=
-        Nat.min_le_right _ _
-      have := u64_max_nat; omega
-    have hpr1 : (LinkEffect.placeRankValue nb0).val = 1 := by
-      simp [LinkEffect.placeRankValue, hfl, hrc, hwn]
-    have hcm_ge1 : 1 ≤ (LinkEffect.claimMostValue claim).val := by
-      cases claim <;> decide
-    omega
-
 /-- What the lookup of a hop the cache has no row for does, when row `v` gives way. -/
 private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (address : U128)
@@ -335,29 +278,14 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
       rw [credit, ok.injEq, decide_eq_true_eq] at credit_run
       have := credit_run.2
       omega
-    have allowed : LinkEffect.Resolve6Allowed Mem s address 8#usize
-        (q.nd.routers (ip6Of address)).isSome :=
-      ⟨wanted, ⟨asrc, hasrc, has0⟩, credit_run, is_router_iff inv address⟩
-    obtain ⟨ac, count, hac_v⟩ := active_count_spec s.nd
-    have hac_le8 : ac.val ≤ 8 := by rw [hac_v.1]; exact inv.active_count_le
-    obtain ⟨ac1, step, hac1_v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := ac) (y := 1#usize) (usize_add1_bound (by omega)))
-    have hac1_val : ac1.val = ac.val + 1 := by simpa using hac1_v
-    by_cases crowd : (q.nd.routers (ip6Of address)).isSome = false ∧ ac1 ≥ 8#usize
-    · rw [crowd.1] at allowed
-      refine stays (.crowded allowed count step crowd.2) (fun hmax => ?_)
-      have := activeCount_zero_of_due_max inv hmax
-      have : ac1.val ≥ 8 := crowd.2
-      have := hac_v.1
-      omega
+    have allowed : LinkEffect.Resolve6Allowed Mem s address 8#usize :=
+      ⟨wanted, ⟨asrc, hasrc, has0⟩, credit_run⟩
     obtain ⟨v, victim_post⟩ := victim_spec s.nd (apply6ClaimVal s address .Multicast)
     have victim := victim_post.run
     by_cases full : v = 8#usize
-    · refine stays (.full allowed count step crowd (claim_of_spec s address .Multicast)
-        (full ▸ victim)) (fun hmax => ?_)
-      have := resolve6_full_due inv victim (by rw [full]; rfl)
-      rw [hmax, u64_max_val] at this
-      exact (Nat.lt_irrefl _ this).elim
+    · refine stays (.full allowed (claim_of_spec s address .Multicast) (full ▸ victim)) (fun hmax => ?_)
+      have lookup := lookup_of_no_place inv (apply6ClaimVal_multicast s address) victim_post (by rw [full]; rfl)
+      exact absurd (activeCount_zero_of_due_max inv hmax) lookup.ne'
     have hv_lt : v.val < 8 := by
       have := victim_post.idx_le
       have : v.val ≠ 8 := fun h => full (UScalar.eq_of_val_eq h)
@@ -368,7 +296,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
       resolve6_insert_helper inv address haddr_nz haddr_ne1 haddr_nm hno hcredit exhausted victim hv_lt
     refine ⟨s', es, q', {
       run := (LinkEffect.resolve6_now_effect Mem s s.now address s').mpr
-        (.asks allowed count step crowd (claim_of_spec s address .Multicast) victim full run)
+        (.asks allowed (claim_of_spec s address .Multicast) victim full (is_router_iff inv address) run)
       runs := runs
       silent := silent
       now_eq := now_eq

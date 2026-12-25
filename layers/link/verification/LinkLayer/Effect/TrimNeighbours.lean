@@ -27,14 +27,14 @@ inductive TrimNeighboursLoopRun (rows : Slice Neighbour) : Usize → Usize → P
       (sub : i - 1#usize = ok iPrev)
       (read : Slice.index_usize rows iPrev = ok last)
       (empty : last.kept = .Empty)
-      (untilNz : last.until ≠ 0#u64) :
+      (remembers : last.failed.until ≠ 0#u64) :
       TrimNeighboursLoopRun rows i i
   | step {i iPrev iFinal : Usize} {last : Neighbour}
       (nz : i ≠ 0#usize)
       (sub : i - 1#usize = ok iPrev)
       (read : Slice.index_usize rows iPrev = ok last)
       (empty : last.kept = .Empty)
-      (untilZero : last.until = 0#u64)
+      (forgotten : last.failed.until = 0#u64)
       (rest : TrimNeighboursLoopRun rows iPrev iFinal) :
       TrimNeighboursLoopRun rows i iFinal
 
@@ -61,14 +61,14 @@ private theorem trim_loop_of_run {rows : Slice Neighbour} {i iFinal : Usize}
     | Empty => exact absurd hk nonEmpty
     | Wanted | Unresolved => simp
     | Resolved => simp
-  | stopCooldown nz sub read empty untilNz =>
+  | stopCooldown nz sub read empty remembers =>
     conv_lhs => rw [Link.trim_neighbours_loop]
     simp only [bne_iff_ne, ne_eq, nz, not_false_eq_true, ↓reduceIte, sub, Std.bind_ok, read, empty,
-      untilNz]
-  | step nz sub read empty untilZero _ ih =>
+      remembers]
+  | step nz sub read empty forgotten _ ih =>
     conv_lhs => rw [Link.trim_neighbours_loop]
     simp only [bne_iff_ne, ne_eq, nz, not_false_eq_true, ↓reduceIte, sub, Std.bind_ok, read, empty,
-      untilZero, not_true_eq_false]
+      forgotten, not_true_eq_false]
     exact ih
 
 private theorem trim_loop_to_run_aux (rows : Slice Neighbour) :
@@ -103,7 +103,7 @@ private theorem trim_loop_to_run_aux (rows : Slice Neighbour) :
         rw [hk, ok.injEq] at hb
         subst hb
         simp only [↓reduceIte] at h
-        by_cases hu : last.until = 0#u64
+        by_cases hu : last.failed.until = 0#u64
         · simp only [hu, not_true_eq_false, ↓reduceIte] at h
           have hiPos : 0 < i.val := Nat.pos_of_ne_zero fun hz => hnz (UScalar.eq_of_val_eq hz)
           obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec (Usize.sub_spec (x := i) (y := 1#usize) (by scalar_tac))

@@ -3,7 +3,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
+use fictionet_core::layer::{Arrival, Layer, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{
@@ -114,6 +114,7 @@ fn a_cached_arp_slot_follows_expiry_resolution_and_mutable_access() {
         want: fictionet_layer_link::Want::No,
         asked: fictionet_layer_link::When::Never,
         origin: fictionet_layer_link::Origin::Peer,
+        failed: fictionet_layer_link::NO_NEIGHBOUR.failed,
     };
     assert_eq!(
         link.destination_for_send(&Address::v4(manual)),
@@ -1244,10 +1245,121 @@ fn a_failed_arp_entry_honors_the_configured_hold_time() {
     }
     let failed = start + 3 * RETRY_MS;
     let expires = failed + config.unreachable_ms;
-    assert_eq!(link.freed_at(), expires);
+    assert_eq!(link.freed_at(), failed);
     assert!(drain(&mut link, failed).is_empty());
-    let rows: &[fictionet_layer_link::Neighbour] = link.neighbours();
-    assert_eq!(rows[0].until, expires);
+    assert_eq!(link.free_place(failed), 0, "free at once");
+    assert_eq!(link.neighbours()[0].failed.until, expires);
+    link.want(expires - 1, &hop(YOU));
+    assert!(drain(&mut link, expires - 1).is_empty(), "still refused");
+    link.want(expires, &hop(YOU));
+    assert_eq!(drain(&mut link, expires).len(), 1);
+}
+
+/// One place and a hold longer than a lookup takes: the failure of the next
+/// lookup there is told when the hold of the last ends, so no hold is cut
+/// short, and `wake` names that time.
+#[test]
+fn a_failure_waits_for_the_hold_of_the_last_one_in_its_place() {
+    let config = Config {
+        neighbours: 1,
+        unreachable_ms: 10_000,
+        ..Config::DEFAULT
+    };
+    let mut link = Link::new(
+        &config,
+        heap(&config, None),
+        Medium::Ethernet,
+        OURS,
+        super::link_sources(1),
+        fictionet_layer_link::MTU,
+    )
+    .unwrap();
+    assert_eq!(link.set_addresses(&[ME]), 1);
+    let other = YOU + 1;
+    let ends = 3000 + config.unreachable_ms;
+    for (start, who) in [(0, YOU), (3000, other)] {
+        link.want(start, &hop(who));
+        for step in 0..3 {
+            assert_eq!(drain(&mut link, start + step * RETRY_MS).len(), 1);
+        }
+        assert!(drain(&mut link, start + 3 * RETRY_MS).is_empty());
+        while !matches!(link.pull(start + 3 * RETRY_MS), Pulled::Nothing) {}
+    }
+    assert!(link.resolution_failed(Address::v4(YOU)));
+    assert!(!link.resolution_failed(Address::v4(other)));
+    assert!(link.resolving(Address::v4(other)));
+    assert_eq!(link.freed_at(), ends);
+    assert_eq!(link.wake(), ends);
+    assert!(drain(&mut link, ends).is_empty());
+    assert!(!link.resolution_failed(Address::v4(YOU)));
+    assert!(link.resolution_failed(Address::v4(other)));
+}
+
+/// The hold a failure waits for ends early when that address's pair is
+/// learned, so the failure is due then, and `wake` says so.
+#[test]
+fn a_learned_pair_lets_the_failure_that_waited_for_its_hold_be_told() {
+    let config = Config {
+        neighbours: 2,
+        unreachable_ms: 10_000,
+        ..Config::DEFAULT
+    };
+    let mut link = Link::new(
+        &config,
+        heap(&config, None),
+        Medium::Ethernet,
+        OURS,
+        super::link_sources(1),
+        fictionet_layer_link::MTU,
+    )
+    .unwrap();
+    assert_eq!(link.set_addresses(&[ME]), 1);
+    let other = YOU + 1;
+    for (start, who) in [(0, YOU), (3000, other)] {
+        link.want(start, &hop(who));
+        for step in 0..=3 {
+            drain(&mut link, start + step * RETRY_MS);
+        }
+        while !matches!(link.pull(start + 3 * RETRY_MS), Pulled::Nothing) {}
+    }
+    assert_eq!(link.wake(), 3000 + config.unreachable_ms);
+    let now = 7000;
+    assert!(!link.learn(YOU, PEER, now, Insert::Yes, Announced::No));
+    assert!(link.wake() <= now, "due at {}", link.wake());
+    assert!(drain(&mut link, now).is_empty());
+    assert!(link.resolution_failed(Address::v4(other)));
+}
+
+/// A packet ends the hold after a failed lookup of its sender, also when a
+/// full table has no place for the pair.
+#[test]
+fn a_packet_ends_the_hold_of_its_sender_with_no_place_for_the_pair() {
+    let config = Config {
+        neighbours: 1,
+        ..Config::DEFAULT
+    };
+    let mut link = Link::new(
+        &config,
+        heap(&config, None),
+        Medium::Ethernet,
+        OURS,
+        super::link_sources(1),
+        fictionet_layer_link::MTU,
+    )
+    .unwrap();
+    assert_eq!(link.set_addresses(&[ME]), 1);
+    link.want(0, &hop(YOU));
+    for step in 0..=3 {
+        drain(&mut link, step * RETRY_MS);
+    }
+    let now = 3 * RETRY_MS;
+    link.want(now, &hop(YOU + 1));
+    assert_eq!(drain(&mut link, now).len(), 1);
+    assert!(link.resolution_failed(Address::v4(YOU)));
+    let request = padded(BROADCAST, PEER, 0x0806, &arp(1, PEER, YOU, [0; 6], ME));
+    link.arrive(now, Wire { bytes: &request });
+    assert_eq!(link.lookup(YOU, now), None);
+    assert!(!link.resolution_failed(Address::v4(YOU)));
 }
 
 fn failed_arp_link() -> (Link<Arrays>, usize, u64) {

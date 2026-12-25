@@ -15,7 +15,6 @@ public import FictionetLayerLink.Groups.nd_Nd_victim_loop
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.discovery_Link_claim_of
 public import FictionetLayerLink.Groups.discovery_Link_apply6
-public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
 public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -67,26 +66,20 @@ def discovery.Link.resolve6_now
         let b1 ← Link.has_resolution_credit memoryMemoryInst self true
         if b1
         then
-          let listed ← nd.Nd.is_router memoryMemoryInst self.nd address
-          let i3 ← nd.Nd.active_count memoryMemoryInst self.nd
-          let i4 ← i3 + 1#usize
-          if (¬ listed) && (i4 >= i1)
+          let claim ←
+            discovery.Link.claim_of memoryMemoryInst self address
+              nd.Solicit.Multicast
+          let i3 ← nd.Nd.victim memoryMemoryInst self.nd claim
+          if i3 = i1
           then ok self
           else
-            let claim ←
-              discovery.Link.claim_of memoryMemoryInst self address
-                nd.Solicit.Multicast
-            let i5 ← nd.Nd.victim memoryMemoryInst self.nd claim
-            if i5 = i1
-            then ok self
-            else
-              let router ←
-                if listed
-                then ok nd.IsRouter.Yes
-                else ok nd.IsRouter.No
-              let (after1, actions) ← nd.nud_step none (nd.Event.Send router)
-              discovery.Link.apply6 memoryMemoryInst self now address after1
-                actions discovery.Confirmed.No
+            let b2 ← nd.Nd.is_router memoryMemoryInst self.nd address
+            let router ← if b2
+                           then ok nd.IsRouter.Yes
+                           else ok nd.IsRouter.No
+            let (after1, actions) ← nd.nud_step none (nd.Event.Send router)
+            discovery.Link.apply6 memoryMemoryInst self now address after1
+              actions discovery.Confirmed.No
         else ok self
 
 end fictionet_layer_link

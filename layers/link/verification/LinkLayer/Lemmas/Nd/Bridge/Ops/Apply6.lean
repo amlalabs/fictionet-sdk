@@ -79,15 +79,15 @@ private theorem finish_apply6_cache_slot {s s' : ArrayLink} {now : U64} {at' : U
   have hat8 : at'.val < 8 := by
     by_contra hge
     have hfail : s.nd.cache.to_slice.update at'
-        { address := p.address, resolution := p.resolution, entry := p.entry, since := i1, deadline := i2, sent := i3, failed := p.failed, want_ns := s1, ns_spaced_from := p.ns_spaced_from } = fail .arrayOutOfBounds := by
+        { p with since := i1, deadline := i2, sent := i3, want_ns := s1 } = fail .arrayOutOfBounds := by
       unfold Slice.update; simp [Array.val_to_slice, hge]
     rw [hfail] at hsl3; simp at hsl3
   obtain ⟨sl3', hsl3', hsl3'v⟩ := LinkStationSend.ok_of_spec
     (Slice.update_spec s.nd.cache.to_slice at'
-      { address := p.address, resolution := p.resolution, entry := p.entry, since := i1, deadline := i2, sent := i3, failed := p.failed, want_ns := s1, ns_spaced_from := p.ns_spaced_from }
+      { p with since := i1, deadline := i2, sent := i3, want_ns := s1 }
       (by simp [Slice.length, Array.val_to_slice]; exact hat8))
   rw [hsl3', ok.injEq] at hsl3; subst hsl3
-  let p_new : nd.Neighbour6 := { address := p.address, resolution := p.resolution, entry := p.entry, since := i1, deadline := i2, sent := i3, failed := p.failed, want_ns := s1, ns_spaced_from := p.ns_spaced_from }
+  let p_new : nd.Neighbour6 := { p with since := i1, deadline := i2, sent := i3, want_ns := s1 }
   have hc_val : (arrayMutBack s.nd.cache sl3').val = s.nd.cache.val.set at'.val p_new := by
     have hb : sl3'.val = s.nd.cache.val.set at'.val p_new := by rw [hsl3'v, slice_set_val, Array.val_to_slice]
     exact (arrayMutBack_val s.nd.cache sl3' (by rw [hb, List.length_set, cache_len_8]; rfl)).trans hb
@@ -447,9 +447,7 @@ theorem timers_loop1_no_expired :
           by_cases hrun : (b1 && decide (n.deadline ≤ now)) = true
           · simp only [hrun, ↓reduceIte] at hx1
             have hwn0 : n.want_ns = .Nothing := hb1_eq.mp (Bool.and_eq_true _ _ |>.mp hrun).1
-            have hn_eq : ({
-                address := n.address, resolution := n.resolution, entry := n.entry, since := n.since, deadline := n.deadline,
-                sent := n.sent, failed := n.failed, want_ns := s_w, ns_spaced_from := n.ns_spaced_from } : nd.Neighbour6) = n := by
+            have hn_eq : ({ n with want_ns := s_w } : nd.Neighbour6) = n := by
               cases n; simp only [hsw_eq.1]
             rw [hn_eq] at hx1
             unfold discovery.Link.neighbour_timer at hx1

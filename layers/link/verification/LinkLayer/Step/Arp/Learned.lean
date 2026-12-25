@@ -19,7 +19,7 @@ private theorem givesWay_peer {n : Neighbour} (gives : givesWay n .Peer t = true
   obtain ⟨resolved, made, spaced⟩ := givesWay_true gives
   by_cases live : t.val < n.until.val
   · exact .inr ⟨⟨resolved, live⟩, spaced_iff.mp spaced, made⟩
-  · exact .inl (.inr ⟨spaced_iff.mp spaced, Nat.not_lt.mp live, .inr resolved⟩)
+  · exact .inl (.inr ⟨spaced_iff.mp spaced, Nat.not_lt.mp live, resolved⟩)
 
 private theorem peer_givesWay {n : Neighbour} (gives : GivesWay n t) :
     Free n t ∨ givesWay n .Peer t = true := by
@@ -58,34 +58,40 @@ private theorem table_of_learned (learned : NeighbourLearned s t address mac out
     obtain ⟨other, recent⟩ := not_or.mp both
     rw [locks_iff.mpr ⟨other, Nat.not_le.mp recent⟩] at unlocked
     cases unlocked
-  | renewed ordinary at_ kept named stale written =>
-    rw [rows, written.rows]
-    exact .renewed (not_group ordinary) at_ named kept stale
-  | recovered ordinary at_ empty named active written =>
-    rw [rows, written.rows]
-    exact .recovered (not_group ordinary) at_ named empty active
-  | full ordinary unknown noPlace =>
-    obtain ⟨given, place⟩ := place_to_teach_spec s t
+  | renewed ordinary forgotten at_ kept named stale written =>
+    rw [forgotten.read] at at_
+    obtain ⟨n, there, rfl⟩ := Option.map_eq_some_iff.mp at_
+    rw [rows, written.rows, forgotten.rows]
+    exact .renewed (not_group ordinary) there named kept stale
+  | full ordinary unknown forgotten noPlace =>
+    obtain ⟨given, place⟩ := place_to_teach_spec out t
     obtain rfl : given = 8#usize := Result.ok_injective (place.run.symm.trans noPlace)
+    rw [rows, forgotten.rows]
     refine .full (not_group ordinary) unknown fun n held => ?_
-    obtain ⟨notUnused, notWaiting, notPeer⟩ := place.none rfl n held
+    obtain ⟨notUnused, notWaiting, notPeer⟩ := place.none rfl (unfailed address n)
+      (by rw [forgotten.rows]; exact List.mem_map_of_mem held)
     refine ⟨fun gives => ?_, fun waits => notWaiting (unasked_iff.mpr waits)⟩
     rcases peer_givesWay gives with free | peer
     · exact notUnused (free_iff.mpr free)
-    · rw [notPeer] at peer
-      cases peer
-  | @added i _ ordinary unknown chosen written =>
-    obtain ⟨given, place⟩ := place_to_teach_spec s t
+    · exact Bool.false_ne_true (notPeer.symm.trans peer)
+  | @added i row l₁ _ ordinary unknown forgotten there chosen written =>
+    obtain ⟨given, place⟩ := place_to_teach_spec l₁ t
     obtain rfl : given = i := Result.ok_injective (place.run.symm.trans chosen)
-    rw [rows, written.rows]
-    obtain ⟨n, at_, goes⟩ := place.found written.place
-    refine .added (not_group ordinary) unknown at_ (goes.imp free_iff.mp fun ⟨noneFree, others⟩ => ?_)
-    have noneFree : ∀ m ∈ rows s, ¬ Free m t := fun m held free => noneFree m held (free_iff.mpr free)
+    obtain ⟨_, at_, goes⟩ := place.found written.place
+    obtain rfl := Option.some.inj (there.symm.trans at_)
+    rw [forgotten.read] at at_
+    obtain ⟨n, was, rfl⟩ := Option.map_eq_some_iff.mp at_
+    rw [rows, written.rows, forgotten.rows]
+    have inside {m : Neighbour} (held : m ∈ rows s) : unfailed address m ∈ l₁.neighbours.val := by
+      rw [forgotten.rows]
+      exact List.mem_map_of_mem held
+    refine .added (not_group ordinary) unknown was (goes.imp free_iff.mp fun ⟨noneFree, others⟩ => ?_)
+    have noneFree : ∀ m ∈ rows s, ¬ Free m t := fun m held free => noneFree _ (inside held) (free_iff.mpr free)
     refine ⟨noneFree, others.imp unasked_iff.mp fun ⟨gives, least⟩ => ⟨givesWay_peer gives, fun m held => ?_⟩⟩
-    refine ⟨fun waits => (least m held).1 (unasked_iff.mpr waits), fun mGives => ?_⟩
+    refine ⟨fun waits => (least _ (inside held)).1 (unasked_iff.mpr waits), fun mGives => ?_⟩
     rcases peer_givesWay mGives with free | peer
     · exact absurd free (noneFree m held)
-    · exact (least m held).2 peer
+    · exact (least _ (inside held)).2 peer
 
 /-- Where the used prefix and the hint agree with the rows and no address has two rows, `Link::learn` returns and does
 what `Learned` says, at every clock. -/
@@ -95,6 +101,6 @@ theorem learned_of_table (table : LinkCoherent s ∧ Distinct s) (t : U64) (addr
   obtain ⟨merged, s', ran⟩ := neighbour_learn_returns table t address mac
   have learned := neighbourLearned_of_run table ran
   exact ⟨merged, s', ran, table_of_learned learned,
-    fun other => lookup_table (learn_table table ran) other t, learned.frame⟩
+    fun other => lookup_table (learn_table table ran) other t, learned.frame, learned.sooner⟩
 
 end LinkLearn

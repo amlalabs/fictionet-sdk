@@ -1,5 +1,6 @@
 import StackProofs.Top.Control.Without6
-import StackProofs.Top.Glue.PollConfigureLinkUnspaced
+import StackProofs.Top.Glue.PollNativeIpv4RouteOrderWitness
+import StackProofs.Top.Glue.PollReturnsConfigure
 import StackProofs.Top.Glue.PollReturnsGroups
 import StackProofs.Top.Glue.PollReturnsIp
 import StackProofs.Top.Glue.PollNativeUnifiedIpAnyIp
@@ -22,7 +23,6 @@ open Machines Machines.Calls
 open StackAccept
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
-open LinkLayerForm.Unspaced
 
 set_option autoImplicit false
 
@@ -37,16 +37,20 @@ private def Explains (c₀ : Config) (ctor : Whole.State → Prop) (l : List IpN
 
 /-- The stack of a new interface, on a link that takes the requests of a configuration. -/
 private theorem new_stack : ∃ (s : Stack R0 MB0) (c₀ : Config) (ctor : Whole.State → Prop),
-    TakesCalls s.link ∧
+    (∃ Takes, LinkRequestsRun s.last_now Takes ∧ Takes s.link) ∧
     IpNativeUnifiedRel c₀ [] [] [] publicInitialSix ctor s.ip [] [] := by
   let sources : fictionet_layer_link.Sources :=
     { nd := { seed := Std.Array.repeat 32#usize 0#u8 }, dad := { seed := Std.Array.repeat 32#usize 0#u8 } }
-  obtain ⟨driver, s, -, made, -⟩ := standard_bare_ip_interface_witness sources
+  obtain ⟨driver, s, capable, made, -⟩ := standard_bare_ip_interface_witness sources
     { seed := Std.Array.repeat 32#usize 0#u8 } { seed := Std.Array.repeat 32#usize 0#u8 } { micros := 0#i64 }
   obtain ⟨_, _, -, -, -, -, -, -, rel⟩ :=
     ipNativeUnifiedRel_start_of_iface_new driver none sources _ _ () () _ s made
-  obtain ⟨_, s₀, _, fresh, _⟩ := Unspaced.made
-  exact ⟨{ s.stack with link := at5500 s₀ }, _, _, fresh.takes, rel⟩
+  obtain ⟨cfg, _, _, ⟨_, _, _, _, reads, linked, -⟩, -, moved, -, -, related, _, silent⟩ := made_link_pack_of_iface_new made
+  obtain rfl := Library.ok_inj (capable.symm.trans reads)
+  have bare : s.stack.link.medium = .Ip := (congrArg (·.1) (Library.ok_inj linked)).symm
+  have link := silent.rel
+  rw [related, bare, ← moved] at link
+  exact ⟨s.stack, _, _, ⟨_, linkRequestsRun_bareIp cfg _, _, _, link.1⟩, rel⟩
 
 /-- A timeout of one second is taken. -/
 theorem timeout_on_new_stack : ∃ (s out : Stack R0 MB0) (c₀ : Config) (ctor : Whole.State → Prop) (ms : U64),
@@ -86,9 +90,9 @@ theorem configured_on_new_stack : ∃ (s out : Stack R0 MB0) (c₀ : Config) (ct
     (addrs6 : Std.Array Cidr6 8#usize), Stack.configure s orderWitnessAddrs4 1#usize addrs6 0#usize
         fictionet_layer_ip.given.Routing.NONE = ok (true, out) ∧
       Explains c₀ ctor [.evolved (.commit (commitOf s out))] := by
-  obtain ⟨s, c₀, ctor, takes, rel⟩ := new_stack
+  obtain ⟨s, c₀, ctor, ⟨_, runs, takes⟩, rel⟩ := new_stack
   obtain ⟨_, _, _, _, _, _, atSt⟩ := id rel
-  obtain ⟨⟨applied, out⟩, run⟩ := stack_configure_returns (Unspaced.requests_run _) takes
+  obtain ⟨⟨applied, out⟩, run⟩ := stack_configure_returns runs takes
     rel.tablesRead.configReady orderWitnessAddrs4 1#usize
     (Std.Array.repeat 8#usize ⟨0#u128, 0#u8⟩) 0#usize fictionet_layer_ip.given.Routing.NONE
   obtain rfl := orderWitness_stack_configure_accepts run

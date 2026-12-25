@@ -386,8 +386,9 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                                                                                   silent := fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
                                                                                   shapes := fun e he => (List.mem_cons.mp he).elim (fun h => Or.inl ⟨_, _, h⟩)
                                                                                       (fun h => by
-                                                                                        rcases (hsil e h).2 with ⟨cl, a, _, ha⟩ | ⟨sol, mac, ha⟩ | ⟨⟨act, ha⟩, _⟩
-                                                                                        · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, cl, a, ha⟩)))
+                                                                                        rcases (hsil e h).2 with room | ⟨sol, mac, ha⟩ | ⟨⟨act, ha⟩, _⟩
+                                                                                        · obtain ⟨cl, a, _, ha⟩ := room.evicts (by simp [LinkEffect.no_actions_eq])
+                                                                                          exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, cl, a, ha⟩)))
                                                                                         · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨sol, mac, ha⟩)))
                                                                                         · exact Or.inr (Or.inr (Or.inl ⟨_, _, act, ha⟩))),
                                                                                   frame := by simpa only [serial] using hs'_eq,

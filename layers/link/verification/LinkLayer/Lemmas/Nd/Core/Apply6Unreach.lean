@@ -204,14 +204,6 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
   have hn_el : s.nd.cache.val[place.val]'(by rw [cache_len_8]; exact hpl) = n := by
     have h := List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl : place.val < s.nd.cache.val.length)
     rw [hn] at h; exact Option.some.inj h.symm
-  have hact' : activeCount s'.nd.cache.val ≤ 8 := by
-    rw [hcache']
-    have h := activeCount_set s.nd.cache.val place.val x (by rw [cache_len_8]; exact hpl)
-    have hinv_a := inv.active_count_le
-    dsimp only at h
-    simp only [x, Bool.not_true, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      Nat.add_zero] at h ⊢
-    split_ifs at h <;> omega
   have hcache_eq' : ∀ a, q_base.nd.cache a =
       (s'.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind
         (fun n => if n.failed then none else some (readEntry n.entry)) := by
@@ -279,8 +271,6 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
           have hst : s'.owed_up_start = s.owed_up_start := by rw [hs'_eq]
           show q_base.nd.owedUp = (ringElems s'.owed_up.val s.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp
           rw [← hst]; exact hup_eq
-        case activeCountLt =>
-          exact hact'
         case cacheTokens =>
           rw [hcache']
           exact cacheTokens_set _ _ x inv.cache_tokens (fun _ live => by simp [x] at live)

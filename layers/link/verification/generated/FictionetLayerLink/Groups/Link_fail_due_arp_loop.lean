@@ -2,13 +2,13 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.OwedUp
-public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Link_up_capacity
 public import FictionetLayerLink.Groups.Link_queue_up
 public import FictionetLayerLink.Groups.pending
 public import FictionetLayerLink.Groups.ARP_ATTEMPTS
+public import FictionetLayerLink.Groups.emptied
 public import FictionetLayerLink.Groups.spaced
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public section
@@ -62,28 +62,32 @@ def Link.fail_due_arp_loop
           let b1 ← spaced n.asked now
           if b1
           then
-            let i1 ← Link.up_capacity memoryMemoryInst self
-            let (b2, self2) ←
-              Link.queue_up memoryMemoryInst self (OwedUp.Unreachable4
-                n.address) i1
-            if b2
+            if now >= n.failed.until
             then
-              let (s1, as_mut_back) ←
-                memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
-                  self2.neighbours
-              let (n1, index_mut_back) ← Slice.index_mut_usize s1 «at»
-              let i2 ←
-                lift (core.num.U64.saturating_add now self2.unreachable_ms)
-              let s2 :=
-                index_mut_back
-                  {
-                    n1
-                      with
-                      kept := Kept.Empty, «until» := i2, want := Want.No
-                  }
-              let t := as_mut_back s2
-              ok { self2 with neighbours := t }
-            else ok self2
+              let i1 ← Link.up_capacity memoryMemoryInst self
+              let (b2, self2) ←
+                Link.queue_up memoryMemoryInst self (OwedUp.Unreachable4
+                  n.address) i1
+              if b2
+              then
+                let (s1, as_mut_back) ←
+                  memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
+                    self2.neighbours
+                let (n1, index_mut_back) ← Slice.index_mut_usize s1 «at»
+                let i2 ←
+                  lift (core.num.U64.saturating_add now self2.unreachable_ms)
+                let n2 ←
+                  emptied
+                    {
+                      n1
+                        with
+                        failed := { address := n1.address, «until» := i2 }
+                    }
+                let s2 := index_mut_back n2
+                let t := as_mut_back s2
+                ok { self2 with neighbours := t }
+              else ok self2
+            else ok self
           else ok self
         else ok self
       else ok self

@@ -569,13 +569,14 @@ private theorem bare_request_header_none {c : _root_.Link.Calls.Config} {s : Arr
     have hne : s.neighbours.val ≠ [] := by intro he; rw [he] at hlen8; simp at hlen8
     obtain ⟨n0, hn0⟩ := List.exists_mem_of_ne_nil s.neighbours.val hne
     obtain ⟨hk, -, asked⟩ := inv.nb_idle n0 hn0
-    apply (hall n0 hn0).2
-    refine ⟨?_, ?_, ?_⟩
-    · exact hk
-    · rw [atEnd, u64_max_val]
+    apply hall n0 hn0
+    cases kept : n0.kept with
+    | Empty => exact .inl kept
+    | Wanted | Unresolved => exact absurd (by rw [kept]; rfl) hk
+    | Resolved =>
+      refine .inr ⟨kept, ?_, by rw [asked]; trivial⟩
+      rw [atEnd, u64_max_val]
       scalar_tac
-    · rw [asked]
-      trivial
   by_cases hlt : s.now < s.arp_due
   · exact (LinkEffect.request_header_effect Mem s none s).mpr (.early hlt)
   · have endClock : s.now = core.num.U64.MAX := by

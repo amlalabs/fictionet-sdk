@@ -1,3 +1,4 @@
+import IpLayer.Top.Join.Retries
 import StackProofs.Top.Glue.PollPublicPollJoinRxLayers
 import StackProofs.Top.Glue.PollPublicPollJoinTurnIp
 
@@ -35,19 +36,13 @@ local notation "TransportInv" => fun pair h =>
 
 variable {m T}
 
-private theorem ip_deferred_same_host {R MB : Usize} {s next : StackDriven.IpState R MB} {tick : U64}
-    (ran : (ipTakes R MB).LayerInst.deferred s tick = ok next) : next.host = s.host := by
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
-    (ipMem R MB) s tick = ok next at ran
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred at ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  split at ran <;> (cases Library.ok_inj ran; rfl)
-
 theorem turnInner_calls : JoinCalls linkTakes.LayerInst (ipStill p.R p.MB).LayerInst (PublicIpTurn m T) where
   want := link_want_retry
   defer := fun deferred ⟨⟨l, rel, st⟩, clock⟩ retry => by
     obtain ⟨v, run, kept⟩ := (publicIpBoundary m).still.deferredFor retry deferred rel
-    exact ⟨v, run, ⟨l, kept, st⟩, (clock.of_same_host (ip_deferred_same_host deferred).symm).of_deferred_for run⟩
+    have same := congrArg (fun ip : StackDriven.IpState p.R p.MB => ip.host)
+      (IpLayerTop.deferred_shape (mem := ipMem p.R p.MB) deferred)
+    exact ⟨v, run, ⟨l, kept, st⟩, (clock.of_same_host same.symm).of_deferred_for run⟩
   progress := fun ⟨⟨l, rel, st⟩, clock⟩ => by
     obtain ⟨v, run, kept⟩ := (publicIpBoundary m).still.lowerProgress rel
     exact ⟨v, run, ⟨l, kept, st⟩, clock.of_lower_progress run⟩

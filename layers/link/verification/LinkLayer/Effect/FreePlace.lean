@@ -61,14 +61,25 @@ end LinkEffect
 
 namespace LinkLayerState
 
-/-- A neighbour slot with a live resolution or cooldown cannot be reused. -/
+/-- The native conditions for giving the place of `row` to another address: it is empty, or its link
+address is out of date and no request for it went within the last second. -/
+abbrev ArpSlotReusable (row : Neighbour) (now : U64) : Prop :=
+  row.kept = .Empty ∨ row.kept = .Resolved ∧ row.until.val ≤ now.val ∧
+    (match row.asked with
+      | .Never => True
+      | .At asked => asked.val + RETRY_MS.val ≤ now.val)
+
+theorem ArpSlotReusable.not_pending {row : Neighbour} {now : U64} (reusable : ArpSlotReusable row now) :
+    LinkEffect.isPending row.kept = false := by
+  rcases reusable with empty | ⟨resolved, -⟩
+  · rw [empty]; rfl
+  · rw [resolved]; rfl
+
+/-- A place with a lookup or a live link address cannot be reused. -/
 theorem free_arp_neighbour_read (s : ArrayLink) (index : Usize) (now : U64) (row : Neighbour)
     (entry : s.neighbours.val[index.val]? = some row) :
     ∃ free, fictionet_layer_link.Link.free Mem s index now = ok free ∧
-      (free = true ↔ ¬ LinkEffect.isPending row.kept ∧ row.until.val ≤ now.val ∧
-        (match row.asked with
-          | .Never => True
-          | .At asked => asked.val + RETRY_MS.val ≤ now.val)) := by
+      (free = true ↔ ArpSlotReusable row now) := by
   obtain ⟨bound, rowValue⟩ := List.getElem?_eq_some_iff.mp entry
   have sliceBound : index.val < s.neighbours.to_slice.length := by
     simpa [Slice.length, Array.val_to_slice] using bound
@@ -96,28 +107,24 @@ theorem free_arp_neighbour_read (s : ArrayLink) (index : Usize) (now : U64) (row
   unfold fictionet_layer_link.Link.free
   rw [held, Std.bind_ok]
   cases kept : row.kept with
-  | Wanted | Unresolved => exact ⟨false, by simp [read, kept], by simp⟩
-  | Empty =>
-    by_cases past : row.until.val ≤ now.val
-    · refine ⟨isSpaced, by simp [read, kept, elapsed, past], ?_⟩
-      cases when : row.asked <;> simp [isSpaced, when, past]
-    · exact ⟨false, by simp [read, kept, past], by simp [past]⟩
+  | Wanted | Unresolved => exact ⟨false, by simp [read, kept], by simp [ArpSlotReusable, kept]⟩
+  | Empty => exact ⟨true, by simp [read, kept], by simp [ArpSlotReusable, kept]⟩
   | Resolved =>
     by_cases past : row.until.val ≤ now.val
     · refine ⟨isSpaced, by simp [read, kept, elapsed, show ¬ now.val < row.until.val by omega], ?_⟩
-      cases when : row.asked <;> simp [isSpaced, when, past]
-    · exact ⟨false, by simp [show now.val < row.until.val by omega], by simp [past]⟩
+      cases when : row.asked <;> simp [ArpSlotReusable, kept, isSpaced, when, past]
+    · exact ⟨false, by simp [show now.val < row.until.val by omega], by simp [ArpSlotReusable, kept, past]⟩
 
 /-- What `first_fresh_arp_neighbour_read` gives about `index`. -/
 structure FirstFreshArpNeighbourReadPost (s : ArrayLink) (index : Aeneas.Std.Usize) : Prop where
   run : fictionet_layer_link.Link.first_empty Mem s = ok index
   le : index.val ≤ 8
   found : (index.val < 8 → ∃ row, s.neighbours.val[index.val]? = some row ∧
-      row.kept = .Empty ∧ row.until = 0#u64)
+      row.kept = .Empty)
   before : (∀ prior, prior < index.val → ∀ row, s.neighbours.val[prior]? = some row →
-      ¬ (row.kept = .Empty ∧ row.until = 0#u64))
+      row.kept ≠ .Empty)
 
-/-- The first empty scan skips slots which still carry a cooldown deadline. -/
+/-- The first scan answers the first empty place. -/
 theorem first_fresh_arp_neighbour_read (s : ArrayLink) :
     ∃ index, FirstFreshArpNeighbourReadPost s index := by
   have size : s.neighbours.val.length = 8 := s.neighbours.property
@@ -128,9 +135,9 @@ theorem first_fresh_arp_neighbour_read (s : ArrayLink) :
       ∃ index, fictionet_layer_link.Link.first_empty_loop s.neighbours.to_slice at' = ok index ∧
         at'.val ≤ index.val ∧ index.val ≤ 8 ∧
         (index.val < 8 → ∃ row, s.neighbours.val[index.val]? = some row ∧
-          row.kept = .Empty ∧ row.until = 0#u64) ∧
+          row.kept = .Empty) ∧
         (∀ prior, at'.val ≤ prior → prior < index.val → ∀ row, s.neighbours.val[prior]? = some row →
-          ¬ (row.kept = .Empty ∧ row.until = 0#u64)) := by
+          row.kept ≠ .Empty) := by
     intro fuel
     induction fuel with
     | zero =>
@@ -152,8 +159,8 @@ theorem first_fresh_arp_neighbour_read (s : ArrayLink) :
         rw [List.getElem?_eq_getElem memberBound]
         simp only [Array.val_to_slice] at item
         rw [item]
-      by_cases fresh : row.kept = .Empty ∧ row.until = 0#u64
-      · simp only [fresh.1, fresh.2, Std.bind_ok, ↓reduceIte]
+      by_cases fresh : row.kept = .Empty
+      · simp only [fresh, Std.bind_ok, ↓reduceIte]
         exact ⟨at', rfl, le_refl _, bound, fun _ => ⟨row, entry, fresh⟩, by omega⟩
       · obtain ⟨next, add, nextValue⟩ := LinkStationSend.ok_of_spec
           (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
@@ -161,9 +168,7 @@ theorem first_fresh_arp_neighbour_read (s : ArrayLink) :
           ih next (by scalar_tac) (by scalar_tac)
         refine ⟨index, ?_, by omega, upper, found, ?_⟩
         · cases kept : row.kept with
-          | Empty =>
-            have cooled : row.until ≠ 0#u64 := fun h => fresh ⟨kept, h⟩
-            simp only [Std.bind_ok, cooled, ↓reduceIte, add, finished]
+          | Empty => exact absurd kept fresh
           | Wanted | Unresolved | Resolved =>
             simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, add, finished]
         · intro prior lower earlier candidate candidateEntry
@@ -177,13 +182,6 @@ theorem first_fresh_arp_neighbour_read (s : ArrayLink) :
   refine ⟨index, { run := ?_, le := bound, found := found, before := before }⟩
   unfold fictionet_layer_link.Link.first_empty
   rw [mem_nb_ref, Std.bind_ok, run]
-
-/-- The native time and status conditions for recycling an ARP row. -/
-abbrev ArpSlotReusable (row : Neighbour) (now : U64) : Prop :=
-  ¬ LinkEffect.isPending row.kept ∧ row.until.val ≤ now.val ∧
-    (match row.asked with
-      | .Never => True
-      | .At asked => asked.val + RETRY_MS.val ≤ now.val)
 
 private theorem first_reusable_arp_neighbour_read (s : ArrayLink) (now : U64) :
     ∀ (fuel : Nat) (at' : Usize), 8 - at'.val = fuel → at'.val ≤ 8 →
@@ -233,11 +231,11 @@ structure FreeArpPlaceReadPost (s : ArrayLink) (now : U64) (index : Aeneas.Std.U
   run : fictionet_layer_link.Link.free_place Mem s now = ok index
   le : index.val ≤ 8
   found : (index.val < 8 → ∃ row, s.neighbours.val[index.val]? = some row ∧
-      (row.kept = .Empty ∧ row.until = 0#u64 ∨ ArpSlotReusable row now))
+      ArpSlotReusable row now)
   full : (index.val = 8 → ∀ row ∈ s.neighbours.val,
-      ¬ (row.kept = .Empty ∧ row.until = 0#u64) ∧ ¬ ArpSlotReusable row now)
+      ¬ ArpSlotReusable row now)
 
-/-- Slot selection uses a fresh row before considering reusable expired rows. -/
+/-- An empty place is taken before one whose link address is out of date. -/
 theorem free_arp_place_read (s : ArrayLink) (now : U64) :
     ∃ index, FreeArpPlaceReadPost s now index := by
   have count : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize :=
@@ -246,7 +244,6 @@ theorem free_arp_place_read (s : ArrayLink) (now : U64) :
   have scan := freshPost.run
   have freshBound := freshPost.le
   have foundFresh := freshPost.found
-  have skippedFresh := freshPost.before
   by_cases inside : fresh < 8#usize
   · refine ⟨fresh, { run := ?_, le := freshBound, found := ?_, full := fun full => by scalar_tac }⟩
     · unfold fictionet_layer_link.Link.free_place
@@ -264,13 +261,13 @@ theorem free_arp_place_read (s : ArrayLink) (now : U64) :
       exact run
     · intro small
       obtain ⟨row, entry, reusable⟩ := found small
-      exact ⟨row, entry, Or.inr reusable⟩
+      exact ⟨row, entry, reusable⟩
     · intro atEnd row member
       obtain ⟨prior, bound, rfl⟩ := List.getElem_of_mem member
       have real : prior < 8 := by
         have size : s.neighbours.val.length = 8 := s.neighbours.property
         omega
       have entry := List.getElem?_eq_getElem (l := s.neighbours.val) bound
-      exact ⟨skippedFresh prior (by scalar_tac) _ entry, skipped prior (Nat.zero_le _) (by omega) _ entry⟩
+      exact skipped prior (Nat.zero_le _) (by omega) _ entry
 
 end LinkLayerState

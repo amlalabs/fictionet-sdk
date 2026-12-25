@@ -9,7 +9,6 @@ public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.pending
 public import FictionetLayerLink.Groups.ARP_ATTEMPTS
-public import FictionetLayerLink.Groups.spaced_from
 public import FictionetLayerLink.Groups.Link_ready_at
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public section
@@ -67,47 +66,48 @@ def Link.next_arp_loop
       then
         do
         let ready ←
-          if n1.sent = ARP_ATTEMPTS
-          then spaced_from n1.asked
-          else
-            Link.ready_at memoryMemoryInst
-              {
-                medium := m,
-                receive_limit := i,
-                device_mtu := i1,
-                address := a,
-                addresses := t,
-                addresses_len := i2,
-                ipv4_broadcasts := t1,
-                broadcasts_capacity := i3,
-                broadcasts_len := i4,
-                neighbours := t2,
-                neighbours_used := i5,
-                neighbour_hint := nh,
-                keep_ms := i6,
-                unreachable_ms := i7,
-                resolution_serial := i8,
-                nd := n,
-                owed := t3,
-                owed_start := i9,
-                owed_len := i10,
-                owed_up := t4,
-                owed_up_start := i11,
-                owed_up_len := i12,
-                upward_notices := i13,
-                now := i14,
-                due := i15,
-                arp_due := i16,
-                deferred := w,
-                last_deferral := w1,
-                prior_deferral := w2
-              } «at»
+          Link.ready_at memoryMemoryInst
+            {
+              medium := m,
+              receive_limit := i,
+              device_mtu := i1,
+              address := a,
+              addresses := t,
+              addresses_len := i2,
+              ipv4_broadcasts := t1,
+              broadcasts_capacity := i3,
+              broadcasts_len := i4,
+              neighbours := t2,
+              neighbours_used := i5,
+              neighbour_hint := nh,
+              keep_ms := i6,
+              unreachable_ms := i7,
+              resolution_serial := i8,
+              nd := n,
+              owed := t3,
+              owed_start := i9,
+              owed_len := i10,
+              owed_up := t4,
+              owed_up_start := i11,
+              owed_up_len := i12,
+              upward_notices := i13,
+              now := i14,
+              due := i15,
+              arp_due := i16,
+              deferred := w,
+              last_deferral := w1,
+              prior_deferral := w2
+            } «at»
         let ready1 ←
-          if ready = core.num.U64.MAX
-          then core.num.U64.MAX - 1#u64
+          if (n1.sent = ARP_ATTEMPTS) && (n1.failed.until > ready)
+          then ok n1.failed.until
           else ok ready
-        if ready1 < due
-        then ok ready1
+        let ready2 ←
+          if ready1 = core.num.U64.MAX
+          then core.num.U64.MAX - 1#u64
+          else ok ready1
+        if ready2 < due
+        then ok ready2
         else ok due
       else ok due
     let at1 ← «at» + 1#usize

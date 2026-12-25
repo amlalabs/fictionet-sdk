@@ -1,7 +1,10 @@
+import IpLayer.Top.ArriveRedirect4
 import IpLayer.Top.Held4
 import IpLayer.Top.ReasmKept
 import IpLayer.Top.SettersKept
+import LinkLayer.Top.BareArrive
 import StackProofs.Top.Accept.MessagesCount
+import StackProofs.Top.Glue.IpSameReading
 import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollIpNoWaitKept
 import StackProofs.Top.Glue.PollNativePublicConfigureRedirect
@@ -97,20 +100,36 @@ private theorem frame_brought {s s' : Stack R MB} {set set' : sockets.SocketSet 
     (bare : s.link.medium = .Ip) (whole : word frame.val 6 % 16384 = 0)
     (ran : Stack.deliver_frame (socketUpper tcp udp) s set frame = ok (s', set')) (held : Brought read s.ip) :
     Brought (read ++ [frame.val]) s'.ip := by
-  refine deliver_frame_keeps_ip_property (brought_quiet _) _ (fun up arrives => ?_) ran
+  refine deliver_frame_keeps_ip_property (brought_quiet _) _ (fun {packet _ _ _} up arrives => ?_) ran
     ⟨fun r is => (held.redirect r is).imp fun _ => And.imp_left (List.mem_append_left _), held.slots⟩
-  have redirect := arrive_redirect4 StackDriven.ipMem_laws arrives
+  have upEq := (Library.ok_pair_inj ((LinkLayerTop.bare_arrive_eq _ bare _ _).symm.trans up)).1
+  dsimp only at upEq
+  have kind : (∃ cast, packet = .Packet (.Ipv4 frame cast)) ∨ ∃ group, packet = .Packet (.Ipv6 frame group) := by
+    split at upEq
+    · cases hhead : frame.val.head? with
+      | none => rw [hhead] at upEq; cases upEq
+      | some first =>
+        rw [hhead] at upEq
+        dsimp only at upEq
+        split at upEq
+        · cases upEq; exact .inl ⟨_, rfl⟩
+        · split at upEq
+          · cases upEq; exact .inr ⟨_, rfl⟩
+          · cases upEq
+    · cases upEq
   have slots := fun i => arrive_slots4 StackDriven.ipMem_laws arrives (i := i)
-  rcases LinkEffect.arrive_bare_up bare up with ⟨_, rfl⟩ | ⟨_, rfl⟩
-  · refine fun there => ⟨fun r is => ?_, fun i here => there.slots i ((slots i here).resolve_right (not_not_intro (whole_ipWire whole)))⟩
-    rcases redirect with same | brings
+  rcases kind with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · have redir := kept_of (arrive_ipv4_redirect4 StackDriven.ipMem_laws arrives (whole_ipWire whole))
+    dsimp only [ipHostView, tablesView] at redir
+    refine fun there => ⟨fun r is => ?_, fun i here => there.slots i ((slots i here).resolve_right (not_not_intro (whole_ipWire whole)))⟩
+    rcases redir with same | brought
     · exact there.redirect r (same ▸ is)
-    · have quotes := BringsRedirect4.quotes brings (whole_ipWire whole) is
-      obtain ⟨icmp, type⟩ := BringsRedirect4.isRedirect brings (whole_ipWire whole)
-      simp only [FictionetSpec.Ip.v4Protocol, FictionetSpec.Ip.v4HeaderLen, FictionetSpec.Ip.v4Ihl, show wire frame.val = RfcFormIpReading.ipWire frame.val from rfl,
+    · obtain ⟨icmp, type, quotes⟩ := brought r is
+      simp only [FictionetSpec.Ip.v4Protocol, FictionetSpec.Ip.v4HeaderLen, FictionetSpec.Ip.v4Ihl,
         byteAt_ipWire, be32_ipWire] at quotes icmp type
       exact ⟨_, List.mem_append_right _ (List.mem_singleton.mpr rfl), icmp, type, quotes.symm⟩
-  · exact .step (.inl (redirect.resolve_right id)) fun i here => (slots i here).resolve_right id
+  · have redirect := arrive_redirect4 StackDriven.ipMem_laws arrives
+    exact .step (.inl (redirect.resolve_right id)) fun i here => (slots i here).resolve_right id
 
 /-- What the packets `read` tell of IP, if none of them is a fragment. -/
 def FramesTell (read : List (List U8)) (ip : StackEffect.StackIp R MB) : Prop :=

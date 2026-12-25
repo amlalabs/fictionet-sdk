@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.SocketDispatch
 import StackProofs.Top.Glue.PollUdpColdWildcardManyMaintenance
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLoop
 import StackProofs.Top.Glue.PollUdpColdWildcardManyPullRun
@@ -74,16 +75,10 @@ private theorem sockets_unblock_native (udp : sockets.UdpMemory UM UE U P Rows A
     (run : sockets.udp.UdpSockets.unblock udp s = ok next) :
     Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
       udp.fictionet_layer_udpmemoryMemoryInst s.udp = ok next.udp ∧ next.count = s.count := by
-  unfold sockets.udp.UdpSockets.unblock at run
-  split at run
-  · unfold sockets.udp.UdpSockets.unblock_cold at run
-    obtain ⟨u, native, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    exact ⟨native, rfl⟩
-  · rename_i idle
-    cases Library.ok_inj run
-    unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
-    simp only [idle, Bool.false_eq_true, ↓reduceIte, and_self]
+  rw [StackGlue.socket_udp_unblock_eq] at run
+  obtain ⟨_, native, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  exact ⟨native, rfl⟩
 
 theorem coldWildcardMany_socket_unblocked_of_run
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)

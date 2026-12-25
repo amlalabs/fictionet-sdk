@@ -1,6 +1,7 @@
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Record.SameTactic
+import LinkLayer.Effect.Emptied
 import LinkLayer.Effect.QueueUp
 import LinkLayer.Effect.Spaced
 import LinkLayer.Lemmas.Arp.Ring
@@ -12,8 +13,9 @@ import Library
 
 `fail_due_arp` walks the ARP table once. At each `Unresolved` row out of
 requests it queues an unreachable notice up (`Link::queue_up`) and, when the
-notice was queued, empties that row, under its address and last request, which
-is at least a second old; every other row and every other part is kept. So a
+notice was queued, empties that row, which then remembers the failure until its
+hold ends (`failedRow`); it waits while the hold of the failure the row remembers
+still runs. Every other row and every other part is kept. So a
 property of the link that a queued notice keeps, and that emptying such a row
 keeps, holds after the pass (`fail_due_arp_preserves`).
 `fail_due_arp_read` gives the pass row by row, `fail_due_arp_stalled` when it changes nothing, and
@@ -38,15 +40,18 @@ private def failRow (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (k : Usize) (n
   if waits then
     if n.sent = ARP_ATTEMPTS then do
       let due ← spaced n.asked now
-      if due then do
-        let limit ← Link.up_capacity mem s
-        let (went, queued) ← Link.queue_up mem s (OwedUp.Unreachable4 n.address) limit
-        if went then do
-          let (rows, back) ← mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut queued.neighbours
-          let (row, put) ← Slice.index_mut_usize rows k
-          let hold ← lift (core.num.U64.saturating_add now queued.unreachable_ms)
-          ok { queued with neighbours := back (put { row with kept := Kept.Empty, «until» := hold, want := Want.No }) }
-        else ok queued
+      if due then
+        if now >= n.failed.until then do
+          let limit ← Link.up_capacity mem s
+          let (went, queued) ← Link.queue_up mem s (OwedUp.Unreachable4 n.address) limit
+          if went then do
+            let (rows, back) ← mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut queued.neighbours
+            let (row, put) ← Slice.index_mut_usize rows k
+            let hold ← lift (core.num.U64.saturating_add now queued.unreachable_ms)
+            let empty ← emptied { row with failed := { address := row.address, «until» := hold } }
+            ok { queued with neighbours := back (put empty) }
+          else ok queued
+        else ok s
       else ok s
     else ok s
   else ok s
@@ -76,19 +81,23 @@ private theorem failRow_frame {s s' : Link M A N O N6 R6 D6 Ow OU} {now : U64} {
   · split at run
     · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
       split at run
-      · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-        obtain ⟨⟨_, _⟩, queued, run⟩ := Library.bind_ok_inv run
-        simp only [Std.uncurry_apply_pair] at run
-        split at run
-        · obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
+      · split at run
+        · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+          obtain ⟨⟨_, _⟩, queued, run⟩ := Library.bind_ok_inv run
           simp only [Std.uncurry_apply_pair] at run
-          obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
-          simp only [Std.uncurry_apply_pair] at run
-          obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-          cases Library.ok_inj run
-          cases (queue_up_effect mem _ _ _ _ _).mp queued <;> rfl
+          split at run
+          · obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
+            simp only [Std.uncurry_apply_pair] at run
+            obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
+            simp only [Std.uncurry_apply_pair] at run
+            obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+            obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+            cases Library.ok_inj run
+            cases (queue_up_effect mem _ _ _ _ _).mp queued <;> rfl
+          · cases Library.ok_inj run
+            cases (queue_up_effect mem _ _ _ _ _).mp queued <;> rfl
         · cases Library.ok_inj run
-          cases (queue_up_effect mem _ _ _ _ _).mp queued <;> rfl
+          rfl
       · cases Library.ok_inj run
         rfl
     · cases Library.ok_inj run
@@ -121,24 +130,26 @@ private theorem failRow_reads {a b : Link M A N O N6 R6 D6 Ow OU} (same : SameAr
       cases due with
       | false => simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, same.back]
       | true =>
-        simp only [↓reduceIte, Std.bind_assoc]
-        rw [up_capacity_same mem same.ring]
-        refine bind_congr' fun limit => ?_
-        rw [queue_up_reads mem same.ring same.start same.count]
-        conv_rhs => rw [queue_up_reads mem (a := a) (b := a) rfl rfl rfl]
-        simp only [bind_tc_eq, Std.bind_assoc, Std.bind_ok]
-        refine bind_congr' fun answer => ?_
-        obtain ⟨went, x⟩ := answer
-        cases went with
-        | false => simp only [Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, withArp, ← same.rows]
-        | true =>
-          simp only [Std.uncurry_apply_pair, ↓reduceIte, ← same.rows, ← same.hold, Std.bind_assoc]
-          refine bind_congr' fun taken => ?_
-          obtain ⟨_, _⟩ := taken
-          simp only [Std.uncurry_apply_pair, Std.bind_assoc]
-          refine bind_congr' fun taken => ?_
-          obtain ⟨_, _⟩ := taken
-          simp only [Std.uncurry_apply_pair, Std.bind_assoc, Std.bind_ok]
+        by_cases over : now >= n.failed.until
+        · simp only [↓reduceIte, over, Std.bind_assoc]
+          rw [up_capacity_same mem same.ring]
+          refine bind_congr' fun limit => ?_
+          rw [queue_up_reads mem same.ring same.start same.count]
+          conv_rhs => rw [queue_up_reads mem (a := a) (b := a) rfl rfl rfl]
+          simp only [bind_tc_eq, Std.bind_assoc, Std.bind_ok]
+          refine bind_congr' fun answer => ?_
+          obtain ⟨went, x⟩ := answer
+          cases went with
+          | false => simp only [Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, withArp, ← same.rows]
+          | true =>
+            simp only [Std.uncurry_apply_pair, ↓reduceIte, ← same.rows, ← same.hold, Std.bind_assoc]
+            refine bind_congr' fun taken => ?_
+            obtain ⟨_, _⟩ := taken
+            simp only [Std.uncurry_apply_pair, Std.bind_assoc]
+            refine bind_congr' fun taken => ?_
+            obtain ⟨_, _⟩ := taken
+            simp only [Std.uncurry_apply_pair, Std.bind_assoc, Std.bind_ok, emptied_eq]
+        · simp only [↓reduceIte, over, Std.bind_ok, same.back]
     · simp only [↓reduceIte, tries, Std.bind_ok, same.back]
 
 private theorem past {k count : Usize} (room : Usize.max - k.val ≤ 0) : ¬ k < count := by
@@ -251,9 +262,9 @@ theorem fail_due_arp_preserves {P : ArrayLink → Prop} {s s' : ArrayLink} {now 
     (queued : ∀ {a b : ArrayLink} {item : OwedUp} {limit : Usize} {flag : Bool}
       {_places : Link.up_capacity Mem a = ok limit}, P a → Link.queue_up Mem a item limit = ok (flag, b) → P b)
     (cleared : ∀ {a : ArrayLink} {at' : Usize} {n : Neighbour} {put : Neighbour → Slice Neighbour}
-      {free : U64} {_late : spacedNow n.asked now = true}, P a → a.neighbours.val[at'.val]? = some n →
+      {hold : U64} {_late : spacedNow n.asked now = true ∧ n.failed.until.val ≤ now.val}, P a → a.neighbours.val[at'.val]? = some n →
       isPending n.kept → Slice.index_mut_usize a.neighbours.to_slice at' = ok (n, put) →
-      P { a with neighbours := arrayMutBack a.neighbours (put { n with kept := .Empty, want := .No, «until» := free }) })
+      P { a with neighbours := arrayMutBack a.neighbours (put (failedRow n hold)) })
     (start : P s) (h : Link.fail_due_arp Mem s now = ok s') : P s' := by
   have hloop : ∀ (fuel : Nat) (st st' : ArrayLink) (at_ : Usize),
       8 - at_.val ≤ fuel → P st →
@@ -303,6 +314,9 @@ theorem fail_due_arp_preserves {P : ArrayLink → Prop} {s s' : ArrayLink} {now 
                 subst hst1; exact p
               | true =>
                 rw [ite_eq_left rfl] at hst1
+                split at hst1
+                case isFalse => rw [ok.injEq] at hst1; subst hst1; exact p
+                rename_i over
                 obtain ⟨i1, places, hst1⟩ := Library.bind_ok_inv hst1
                 obtain ⟨⟨b2, st2⟩, hqu, hst1⟩ := Library.bind_ok_inv hst1
                 simp only [Std.uncurry_apply_pair] at hst1
@@ -321,14 +335,14 @@ theorem fail_due_arp_preserves {P : ArrayLink → Prop} {s s' : ArrayLink} {now 
                   obtain ⟨⟨n1, put⟩, hmut, hst1⟩ := Library.bind_ok_inv hst1
                   simp only [Std.uncurry_apply_pair] at hst1
                   obtain ⟨i2, -, hst1⟩ := Library.bind_ok_inv hst1
-                  rw [ok.injEq] at hst1
+                  rw [emptied_eq, Std.bind_ok, ok.injEq] at hst1
                   subst hst1
                   obtain ⟨_, hn1_get, -⟩ :=
                     LinkLayerResCap.slice_index_mut_ok_bounds st2.neighbours at_ n1 put hmut
                   obtain rfl : n = n1 := by
                     rw [keep.neighbours, hn_get] at hn1_get
                     exact Option.some.inj hn1_get
-                  exact cleared (_late := hlate) p2 hn1_get hunres hmut
+                  exact cleared (_late := ⟨hlate, over⟩) p2 hn1_get hunres hmut
             · rw [ite_eq_right hsent, ok.injEq] at hst1
               subst hst1; exact p
         exact ih st1 st' v (by omega) p1 hl
@@ -382,11 +396,14 @@ theorem fail_due_arp_skip (s : ArrayLink) (t : U64) (index : Usize) (row : Neigh
         simp only [Std.bind_ok, attempts, elapsed, Bool.false_eq_true, ↓reduceIte, add]
       | true =>
         rw [due] at elapsed
-        have full := blocked.resolve_right (fun noDue => noDue ⟨kept, attempts, elapsed⟩)
+        by_cases over : row.failed.until ≤ t
+        swap
+        · simp only [Std.bind_ok, attempts, elapsed, ↓reduceIte, ge_iff_le, over, add]
+        have full := blocked.resolve_right (fun noDue => noDue ⟨kept, attempts, elapsed, over⟩)
         have refuse : fictionet_layer_link.Link.queue_up Mem s (.Unreachable4 row.address) 32#usize =
             ok (false, s) :=
           (LinkEffect.queue_up_effect Mem _ _ _ _ _).mpr (.full (by scalar_tac))
-        simp only [Std.bind_ok, attempts, elapsed, ↓reduceIte, up_capacity_spec s, refuse, add]
+        simp only [Std.bind_ok, attempts, elapsed, ↓reduceIte, ge_iff_le, over, up_capacity_spec s, refuse, add]
         change (ok s >>= fun state => fictionet_layer_link.Link.fail_due_arp_loop Mem state t next) = _
         simp only [Bind.bind, Std.bind_ok]
     · simp only [Std.bind_ok, attempts, ↓reduceIte, add]
@@ -433,7 +450,7 @@ structure FailDueArpStepPost (s : ArrayLink) (now : U64) (index : Usize) (row : 
   frame : updated = { s with
       neighbours := updated.neighbours, owed_up := updated.owed_up, owed_up_len := updated.owed_up_len }
   rows : updated.neighbours.val = s.neighbours.val.set index.val
-      { row with kept := .Empty, «until» := core.num.U64.saturating_add now s.unreachable_ms, want := .No }
+      (LinkEffect.failedRow row (core.num.U64.saturating_add now s.unreachable_ms))
   count : updated.owed_up_len.val = s.owed_up_len.val + 1
   items : ringElems updated.owed_up.val updated.owed_up_start.val updated.owed_up_len.val 32 =
       ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [.Unreachable4 row.address]
@@ -443,7 +460,7 @@ before the scan continues. -/
 theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Neighbour)
     (entry : s.neighbours.val[index.val]? = some row) (pending : LinkEffect.isPending row.kept)
     (attempts : row.sent = ARP_ATTEMPTS) (elapsed : spaced row.asked now = ok true)
-    (start : s.owed_up_start.val < 32) (room : s.owed_up_len.val < 32) :
+    (over : row.failed.until ≤ now) (start : s.owed_up_start.val < 32) (room : s.owed_up_len.val < 32) :
     ∃ updated next, FailDueArpStepPost s now index row updated next := by
   obtain ⟨indexBound, _⟩ := List.getElem?_eq_some_iff.mp entry
   have sliceBound : index.val < s.neighbours.to_slice.length := by
@@ -485,8 +502,7 @@ theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Nei
     omega
   obtain ⟨next, add, nextValue⟩ :=
     LinkStationSend.ok_of_spec (Usize.add_spec (x := index) (y := 1#usize) canAdvance)
-  let cooled : Neighbour :=
-    { row with kept := .Empty, «until» := core.num.U64.saturating_add now queued.unreachable_ms, want := .No }
+  let cooled : Neighbour := LinkEffect.failedRow row (core.num.U64.saturating_add now queued.unreachable_ms)
   let updated : ArrayLink :=
     { queued with neighbours := arrayMutBack s.neighbours (replace cooled) }
   refine ⟨updated, next, { run := ?_,
@@ -497,13 +513,12 @@ theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Nei
                            items := queue }⟩
   · rw [fictionet_layer_link.Link.fail_due_arp_loop.eq_1, length, Std.bind_ok, ite_eq_left atEntry]
     simp only [array_as_ref_eq, Std.bind_ok, readResult, readRow, LinkEffect.pending_eq, pending, attempts, elapsed,
-      up_capacity_spec s, queuedRun, add, ↓reduceIte, lift]
+      ge_iff_le, over, up_capacity_spec s, queuedRun, add, ↓reduceIte, lift, LinkEffect.emptied_eq]
     simp only [array_as_mut_eq, Std.bind_ok]
     change ((if true = true then do
           let (current, replace) ← queued.neighbours.to_slice.index_mut_usize index
-          let cooledRow := { current with
-            kept := Kept.Empty, «until» := core.num.U64.saturating_add now queued.unreachable_ms, want := Want.No }
-          ok { queued with neighbours := arrayMutBack queued.neighbours (replace cooledRow) }
+          let hold := core.num.U64.saturating_add now queued.unreachable_ms
+          ok { queued with neighbours := arrayMutBack queued.neighbours (replace (LinkEffect.failedRow current hold)) }
         else ok queued) >>= fun updatedState =>
       fictionet_layer_link.Link.fail_due_arp_loop Mem updatedState now next) = _
     rw [ite_eq_left (show true = true from rfl), neighbours, updateRun, Std.bind_ok, currentRow]
@@ -557,7 +572,7 @@ theorem fail_due_arp_read (s : ArrayLink) (now : U64)
           have notFull : state.owed_up_len.val ≠ 32 := fun full => blocked (Or.inl full)
           omega
         obtain ⟨updated, next, fail_due_arp_step_post⟩ :=
-          fail_due_arp_step state now index row entry due.1 due.2.1 due.2.2 head room
+          fail_due_arp_step state now index row entry due.1 due.2.1 due.2.2.1 due.2.2.2 head room
         have native := fail_due_arp_step_post.run
         have nextValue := fail_due_arp_step_post.next_eq
         have frame := fail_due_arp_step_post.frame

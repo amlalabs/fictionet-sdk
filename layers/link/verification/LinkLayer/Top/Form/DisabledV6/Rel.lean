@@ -125,18 +125,25 @@ private theorem trim_neighbours_withMtu (mtu : U32) {s s' : ArrayLink}
   | ok hasRef hloop =>
     exact (trim_neighbours_effect Mem (withMtu mtu s) (withMtu mtu _)).mpr (.ok hasRef hloop)
 
+private theorem forgotten_withMtu (mtu : U32) {cur start : ArrayLink} {at_ : Usize}
+    (forgot : FailureForgotten Mem cur at_ start) :
+    FailureForgotten Mem (withMtu mtu cur) at_ (withMtu mtu start) := by
+  cases forgot with
+  | kept asRef read other => exact .kept asRef read other
+  | cleared asRef read named asMut write => exact .cleared asRef read named asMut write
+
 private theorem set_ipv4_broadcasts_loop_withMtu (mtu : U32)
     {cur final : ArrayLink} {at_ : Usize}
     (r : SetIpv4BroadcastsLoopRun Mem cur at_ final) :
     SetIpv4BroadcastsLoopRun Mem (withMtu mtu cur) at_ (withMtu mtu final) := by
   induction r with
   | done hge => exact .done hge
-  | @clear cur mid final at_ atNext s sMut back entry row put hlt hRef hIdx hBcast hForget hMut hUpd hAdd _ ih =>
-    have hForg' : Link.forget_neighbour_hint Mem (withMtu mtu cur) at_ = ok (withMtu mtu mid) :=
-      (forget_neighbour_hint_withMtu mtu cur at_ mid hForget).1
-    exact .clear hlt hRef hIdx (by rw [broadcast_hop4_withMtu]; exact hBcast) hForg' hMut hUpd hAdd ih
-  | keep hlt hRef hIdx hBcast hAdd _ ih =>
-    exact .keep hlt hRef hIdx (by rw [broadcast_hop4_withMtu]; exact hBcast) hAdd ih
+  | @clear cur start mid final at_ atNext s sMut back entry row put hlt hForgot hRef hIdx hBcast hForget hMut hUpd hAdd _ ih =>
+    have hForg' : Link.forget_neighbour_hint Mem (withMtu mtu start) at_ = ok (withMtu mtu mid) :=
+      (forget_neighbour_hint_withMtu mtu start at_ mid hForget).1
+    exact .clear hlt (forgotten_withMtu mtu hForgot) hRef hIdx (by rw [broadcast_hop4_withMtu]; exact hBcast) hForg' hMut hUpd hAdd ih
+  | keep hlt hForgot hRef hIdx hBcast hAdd _ ih =>
+    exact .keep hlt (forgotten_withMtu mtu hForgot) hRef hIdx (by rw [broadcast_hop4_withMtu]; exact hBcast) hAdd ih
 
 /-- Native `Link.set_ipv4_broadcasts` commutes with `withMtu` (it never reads
 `device_mtu` or `nd.link_mtu`). -/
@@ -275,12 +282,10 @@ theorem disabledV6EthInv_frame {c c' : _root_.Link.Calls.Config} {s s' : ArrayLi
 /-- Unconditional live-cache `Link.set_ipv4_broadcasts` step under
 `DisabledV6EthConfigRel c₀` (supporting any ARP table), made while the Link's own
 clock may still be at an earlier `clock`, updating effective broadcasts and filtering broadcast-matching ARP state via
-`filterBroadcastArp`, leaving Link-to-IP history `h` and `s.now` unchanged. Without `spaced` it is
-false (`PollEntryLinkClockUnspaced`). -/
+`filterBroadcastArp`, leaving Link-to-IP history `h` and `s.now` unchanged. -/
 theorem DisabledV6EthConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {clock : U64}
-    (rel : DisabledV6EthConfigRel c₀ s l h) (early : clock.val ≤ s.now.val)
-    (spaced : clock.val < s.now.val → EmptySpaced { s with now := clock }) (bs : Slice U32) :
+    (rel : DisabledV6EthConfigRel c₀ s l h) (early : clock.val ≤ s.now.val) (bs : Slice U32) :
     ∃ s', Link.set_ipv4_broadcasts Mem { s with now := clock } bs = ok s' ∧
       DisabledV6EthConfigRel c₀ { s' with now := s.now }
         (l ++ [.directSetIpv4Broadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h := by
@@ -294,7 +299,7 @@ theorem DisabledV6EthConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.C
   have hrun_sh : Link.set_ipv4_broadcasts Mem { shadowLink s with now := clock } bs =
       ok (shadowLink s0) :=
     set_ipv4_broadcasts_withMtu 1500#u32 hrun
-  obtain ⟨hShInv', hShCap'⟩ := stateInv_set_ipv4_broadcasts_at inv.shadow early spaced hrun_sh
+  obtain ⟨hShInv', hShCap'⟩ := stateInv_set_ipv4_broadcasts_at inv.shadow early hrun_sh
   let cs' : LinkConfigState :=
     { cs with broadcasts := newBs, state := filterBroadcastArp (withBroadcasts c₀ newBs) cs.state }
   have hCfgShEq : withBroadcasts (shadowCfg (effectiveConfig c₀ cs)) newBs =
@@ -320,12 +325,6 @@ theorem DisabledV6EthConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.C
       typed := body.typed.direct
       inv := hinv' }⟩
 
-theorem DisabledV6EthConfigRel.emptySpaced {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s l h) :
-    EmptySpaced s :=
-  let ⟨_, body⟩ := rel
-  emptySpaced_at_of_stateInv (s := shadowLink s) (clock := s.now) body.inv.shadow (Nat.le_refl _) fun behind => absurd behind (Nat.lt_irrefl _)
-
 /-- The same at the Link's own clock. -/
 theorem DisabledV6EthConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
@@ -333,8 +332,7 @@ theorem DisabledV6EthConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Call
     ∃ s', Link.set_ipv4_broadcasts Mem s bs = ok s' ∧
       DisabledV6EthConfigRel c₀ s'
         (l ++ [.directSetIpv4Broadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h := by
-  obtain ⟨s', hrun, after⟩ := rel.set_ipv4_broadcasts_step_at (clock := s.now) (Nat.le_refl _)
-    (fun behind => absurd behind (Nat.lt_irrefl _)) bs
+  obtain ⟨s', hrun, after⟩ := rel.set_ipv4_broadcasts_step_at (clock := s.now) (Nat.le_refl _) bs
   have hrun : Link.set_ipv4_broadcasts Mem s bs = ok s' := hrun
   have whole : ({ s' with now := s.now } : ArrayLink) = s' := by
     rw [← (link_set_ipv4_broadcasts_keeps_parts hrun).2.1]

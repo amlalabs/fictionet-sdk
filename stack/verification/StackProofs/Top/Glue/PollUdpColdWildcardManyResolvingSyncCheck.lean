@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpUnblocked
 import StackProofs.Top.Glue.PollUdpColdWildcardManyCheck
 import StackProofs.Top.Glue.PollUdpColdWildcardManyMaintenance
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingTable
@@ -74,16 +75,7 @@ theorem UdpLookupsCleared.unblocked {mem : memory.Memory UM U P Rows Addr} (rows
       UdpLookupsCleared mem lookups s' p' := by
   obtain ⟨read, all⟩ := udp_unblocked_of_run rows count run
   have countP : (uRowsSk mem).count p.rows = ok n := cleared.count.trans count
-  obtain ⟨p', runP⟩ : ∃ p', Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem p =
-      ok p' := by
-    unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
-    split
-    · obtain ⟨_, clear⟩ := clear_deferred_loop_spec mem rows n n.val 0#usize p.rows (by simp) (by simp) countP
-      unfold Udp.clear_deferred
-      simp only [countP, Std.bind_ok, clear.loop]
-      exact ⟨_, rfl⟩
-    · exact ⟨_, rfl⟩
-  obtain ⟨readP, _⟩ := udp_unblocked_of_run rows countP runP
+  obtain ⟨p', runP, readP⟩ := unblocked_runs rows countP
   have sameAt : p.deferred_at = s.deferred_at := by rw [cleared.frame]
   refine ⟨read, p', runP, ?_, readP.count.trans (cleared.count.trans read.count.symm), fun i => ?_,
     fun i sock some_ here => ?_⟩

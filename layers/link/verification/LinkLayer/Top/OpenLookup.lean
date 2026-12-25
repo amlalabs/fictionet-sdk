@@ -73,6 +73,7 @@ theorem openRow_asks {link : ArrayLink} {past : Nat} {c : _root_.Link.Calls.Conf
   · exact .inl (.arp row (LinkLearn.waiting_iff.mp open_) sent rfl)
   · refine .inr ⟨by omega, ?_⟩
     have bound := inv.arp_due_bound addressed n row open_ (inv.nb_arp_unresolved_wanted n row open_)
+    rw [arpRetryAt_of_unspent (by omega)] at bound
     unfold activeAt at bound
     cases asked : n.asked with
     | Never => rw [asked] at bound; simp only [whenReady] at bound; omega
@@ -138,8 +139,8 @@ theorem resolve4_written (table : LinkCoherent a ∧ Distinct a)
       obtain rfl : m = before := Option.some.inj (there.symm.trans here)
       exfalso
       rcases free with (free | free) | way | way
-      · exact isPending_ne_empty waits free.1
-      · exact free.1 waits
+      · exact isPending_ne_empty waits free
+      · exact isPending_ne_resolved waits free.1
       · exact isPending_ne_resolved waits (givesWay_true way).resolved
       · exact isPending_ne_resolved waits (givesWay_true way.2).resolved
     | own has _ =>

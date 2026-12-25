@@ -56,13 +56,13 @@ private theorem ethernet_want_at_target {link : StackDriven.LinkState} {target n
 
 theorem linkStagedWant_of_ethernetClock (c₀ : _root_.Link.Calls.Config) :
     LinkStagedWant (linkStagedClockLaws_of_ethernetClock R MB c₀) := by
-  rintro link target now l h hop ⟨⟨_, body⟩, _⟩ reached
+  rintro link target now l h hop ⟨_, body⟩ reached
   exact ethernet_want_at_target hop body.at_target.inv.medium body.clock_le reached
 
 /-- The same without IPv6. -/
 theorem linkStagedWant_of_disabledV6Clock (c₀ : _root_.Link.Calls.Config) :
     LinkStagedWant (linkStagedClockLaws_of_disabledV6Clock R MB c₀) := fun hop stage reached =>
-  ethernet_want_at_target hop (disabledV6EthConfigRel_readback stage.1.at_target).1 stage.1.clock_le reached
+  ethernet_want_at_target hop (disabledV6EthConfigRel_readback stage.at_target).1 stage.clock_le reached
 
 /-- The receive limit is no part of `want`. -/
 private theorem LinkStagedWant.unlimited {Rel : StackDriven.LinkState → List E → List PollLinkEv → Prop}

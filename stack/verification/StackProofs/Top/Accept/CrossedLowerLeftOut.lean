@@ -122,10 +122,10 @@ theorem notLearned_of_ethernet_readback {state : p.State} {m : PublicModel p} {s
   rw [m.base.linkClock_stage, ethernet] at stage
   by_cases ipv6 : 1280 ≤ m.base.mtu.val
   · rw [configuredLinkStage_ethernet ipv6] at stage
-    obtain ⟨_, ranBefore, why⟩ := stage.1.1.prior_arp_refusal early earlyEnough pairs requests sent ran
+    obtain ⟨_, ranBefore, why⟩ := stage.1.prior_arp_refusal early earlyEnough pairs requests sent ran
     exact notLearned_of_prior_arp_refusal reached holds starts records ranBefore why
   · rw [configuredLinkStage_disabledV6 ipv6] at stage
-    obtain ⟨_, ranBefore, why⟩ := stage.1.1.prior_arp_refusal early earlyEnough pairs requests sent ran
+    obtain ⟨_, ranBefore, why⟩ := stage.1.prior_arp_refusal early earlyEnough pairs requests sent ran
     exact notLearned_of_prior_arp_refusal reached holds starts records ranBefore why
 
 /-- A teaching uses the already reached ARP record if the native table did

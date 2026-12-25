@@ -4,6 +4,7 @@ import LinkLayer.Effect.TrimNeighbours
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Lemmas.Broadcasts.Visit
 
 /-! # The two loops of `Link::set_ipv4_broadcasts`
 
@@ -22,36 +23,67 @@ theorem loop_frame {cur final : ArrayLink} {at_ : Usize} (run : SetIpv4Broadcast
     final = { cur with neighbours := final.neighbours, neighbour_hint := final.neighbour_hint } := by
   induction run with
   | done => rfl
-  | clear _ _ _ _ forget _ _ _ _ ih =>
+  | clear _ forgot _ _ _ forget _ _ _ _ ih =>
     rw [forget_neighbour_hint_eq, ok.injEq] at forget
     subst forget
+    rw [forgot.frame] at ih
     exact ih
-  | keep _ _ _ _ _ _ ih => exact ih
+  | keep _ forgot _ _ _ _ _ ih =>
+    rw [forgot.frame] at ih
+    exact ih
 
-/-- A hint still live after the visit is the one before it, and so is the row it names. -/
+/-- A hint still live after the visit is the one before it, and so is the row it names, but for the
+failure that row remembers. -/
 theorem loop_hint {cur final : ArrayLink} {at_ : Usize} (run : SetIpv4BroadcastsLoopRun Mem cur at_ final)
     (live : final.neighbour_hint.«until» ≠ 0#u64) :
     final.neighbour_hint = cur.neighbour_hint ∧
-      final.neighbours.val[cur.neighbour_hint.at.val]? = cur.neighbours.val[cur.neighbour_hint.at.val]? := by
-  induction run with
-  | done => exact ⟨rfl, rfl⟩
-  | @clear cur mid final at_ _ _ _ _ _ row put _ _ _ _ forget asMut write _ _ ih =>
-    rw [forget_neighbour_hint_eq, ok.injEq] at forget
-    subst forget
-    rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
-    obtain ⟨rfl, rfl⟩ := asMut
-    obtain ⟨_, _, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds cur.neighbours at_ row put write
+      ∀ row, cur.neighbours.val[cur.neighbour_hint.at.val]? = some row →
+        ∃ new, final.neighbours.val[cur.neighbour_hint.at.val]? = some new ∧ new = { row with failed := new.failed } := by
+  classical
+  have visits := visits_of_run run
+  clear run
+  induction visits with
+  | done => exact ⟨rfl, fun row here => ⟨row, here, rfl⟩⟩
+  | @step cur final at_ next old rows _ there _ wrote _ ih =>
     obtain ⟨hint, same⟩ := ih live
-    have hint : final.neighbour_hint = forgottenHint cur.neighbour_hint at_ := hint
-    by_cases named : cur.neighbour_hint.at = at_
-    · exact absurd (by rw [hint]; simp [forgottenHint, named]) live
-    · have kept : forgottenHint cur.neighbour_hint at_ = cur.neighbour_hint := by simp [forgottenHint, named]
-      have same : final.neighbours.val[(forgottenHint cur.neighbour_hint at_).at.val]? =
-          (arrayMutBack cur.neighbours (put (clearedRow row cur.now))).val[
-            (forgottenHint cur.neighbour_hint at_).at.val]? := same
-      rw [kept, wrote, List.getElem?_set_ne fun eq => named (UScalar.eq_of_val_eq eq.symm)] at same
-      exact ⟨hint.trans kept, same⟩
-  | keep _ _ _ _ _ _ ih => exact ih live
+    dsimp only at hint same wrote
+    have below := (List.getElem?_eq_some_iff.mp there).1
+    by_cases broadcast : Link.broadcast_hop4 Mem cur old.address = ok true
+    · rw [ite_eq_left broadcast] at hint same
+      by_cases named : cur.neighbour_hint.at = at_
+      · exact absurd (by rw [hint]; simp [forgottenHint, named]) live
+      · have kept : forgottenHint cur.neighbour_hint at_ = cur.neighbour_hint := by simp [forgottenHint, named]
+        rw [kept] at hint same
+        rw [wrote, List.getElem?_set_ne fun eq => named (UScalar.eq_of_val_eq eq.symm)] at same
+        exact ⟨hint, same⟩
+    · rw [ite_eq_right broadcast] at hint same
+      refine ⟨hint, fun row here => ?_⟩
+      by_cases named : at_.val = cur.neighbour_hint.at.val
+      · rw [named] at there below
+        obtain rfl := Option.some.inj (here.symm.trans there)
+        have is : visited cur row = { row with failed := (visited cur row).failed } := by
+          rcases visited_cases cur row with ⟨_, is⟩ | ⟨bad, _⟩ | ⟨bad, _⟩
+          · exact is
+          · exact absurd bad broadcast
+          · exact absurd bad broadcast
+        obtain ⟨new, read, eq⟩ := same (visited cur row) (by rw [wrote, named, List.getElem?_set_self below])
+        refine ⟨new, read, eq.trans ?_⟩
+        rw [is]
+      · exact same row (by rw [wrote, List.getElem?_set_ne named]; exact here)
+
+/-- The first half of a visit ends. -/
+private theorem forgot_returns (cur : ArrayLink) {at_ : Usize} (at8 : at_.val < 8) :
+    ∃ start, FailureForgotten Mem cur at_ start := by
+  have small : at_.val < cur.neighbours.to_slice.length := by
+    simp [Array.val_to_slice, cur.neighbours.property]; exact at8
+  obtain ⟨entry, read, _⟩ := Library.ok_of_spec (Slice.index_usize_spec cur.neighbours.to_slice at_ small)
+  obtain ⟨broadcast, test, _⟩ := LinkStationSend.ok_of_spec
+    (LinkStationSend.broadcast_hop4_spec Mem cur cur.ipv4_broadcasts.to_slice rfl entry.failed.address)
+  cases broadcast with
+  | false => exact ⟨cur, .kept rfl read test⟩
+  | true =>
+    obtain ⟨⟨row, put⟩, write, _⟩ := Library.ok_of_spec (Slice.index_mut_usize_spec cur.neighbours.to_slice at_ small)
+    exact ⟨_, .cleared rfl read test rfl write⟩
 
 /-- The visit ends. -/
 theorem loop_returns : ∀ (fuel : Nat) (cur : ArrayLink) (at_ : Usize), cur.neighbours_used.val ≤ 8 →
@@ -66,25 +98,27 @@ theorem loop_returns : ∀ (fuel : Nat) (cur : ArrayLink) (at_ : Usize), cur.nei
     by_cases inside : at_ < cur.neighbours_used
     · have inside' : at_.val < cur.neighbours_used.val := inside
       have at8 : at_.val < 8 := by omega
-      obtain ⟨entry, read, _⟩ := Library.ok_of_spec
-        (Slice.index_usize_spec cur.neighbours.to_slice at_
-          (by simp [Array.val_to_slice, cur.neighbours.property]; exact at8))
+      obtain ⟨start, forgot⟩ := forgot_returns cur at8
+      have used : start.neighbours_used = cur.neighbours_used := by rw [forgot.frame]
+      have low : at_.val < start.neighbours.to_slice.length := by
+        simp [Array.val_to_slice, start.neighbours.property]; exact at8
+      obtain ⟨entry, read, _⟩ := Library.ok_of_spec (Slice.index_usize_spec start.neighbours.to_slice at_ low)
       obtain ⟨broadcast, test, _⟩ := LinkStationSend.ok_of_spec
-        (LinkStationSend.broadcast_hop4_spec Mem cur cur.ipv4_broadcasts.to_slice rfl entry.address)
+        (LinkStationSend.broadcast_hop4_spec Mem start start.ipv4_broadcasts.to_slice rfl entry.address)
       obtain ⟨next, add, value⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
       have value : next.val = at_.val + 1 := by scalar_tac
       cases broadcast with
       | true =>
         obtain ⟨⟨row, put⟩, write, _⟩ := Library.ok_of_spec
-          (Slice.index_mut_usize_spec (forgottenHintLink cur at_).neighbours.to_slice at_
-            (by simp [forgottenHintLink, Array.val_to_slice, cur.neighbours.property]; exact at8))
-        obtain ⟨final, last⟩ := ih { forgottenHintLink cur at_ with
-          neighbours := arrayMutBack cur.neighbours (put (clearedRow row cur.now)) } next small
-          (by change cur.neighbours_used.val - next.val ≤ fuel; omega)
-        exact ⟨final, .clear inside rfl read test (forget_neighbour_hint_eq Mem cur at_) rfl write add last⟩
+          (Slice.index_mut_usize_spec (forgottenHintLink start at_).neighbours.to_slice at_ low)
+        obtain ⟨final, last⟩ := ih { forgottenHintLink start at_ with
+          neighbours := arrayMutBack start.neighbours (put (clearedRow row start.now)) } next
+          (by change start.neighbours_used.val ≤ 8; rw [used]; exact small)
+          (by change start.neighbours_used.val - next.val ≤ fuel; rw [used]; omega)
+        exact ⟨final, .clear inside forgot rfl read test (forget_neighbour_hint_eq Mem start at_) rfl write add last⟩
       | false =>
-        obtain ⟨final, last⟩ := ih cur next small (by omega)
-        exact ⟨final, .keep inside rfl read test add last⟩
+        obtain ⟨final, last⟩ := ih start next (by rw [used]; exact small) (by rw [used]; omega)
+        exact ⟨final, .keep inside forgot rfl read test add last⟩
     · exact ⟨cur, .done inside⟩
 
 private theorem sub_one {i before : Usize} (some_ : i ≠ 0#usize) (sub : i - 1#usize = ok before) :
@@ -101,13 +135,13 @@ private theorem read_slice {rows : Slice Neighbour} {at_ : Usize} {row : Neighbo
   | none => simp [found] at read
   | some _ => simpa [found] using read
 
-/-- The cut takes free rows with no time, and stops at the first row that is not one. -/
+/-- The cut takes empty rows that remember no failure, and stops at the first row that is not one. -/
 theorem trim_loop {rows : Slice Neighbour} {i final : Usize} (run : TrimNeighboursLoopRun rows i final) :
     final.val ≤ i.val ∧
     (∀ (place : Nat) (row : Neighbour), final.val ≤ place → place < i.val → rows.val[place]? = some row →
-      row.kept = .Empty ∧ row.«until» = 0#u64) ∧
+      row.kept = .Empty ∧ row.failed.«until» = 0#u64) ∧
     (∀ (place : Nat) (row : Neighbour), final.val = place + 1 → rows.val[place]? = some row →
-      row.kept ≠ .Empty ∨ row.«until» ≠ 0#u64) := by
+      row.kept ≠ .Empty ∨ row.failed.«until» ≠ 0#u64) := by
   induction run with
   | zero => exact ⟨Nat.le_refl _, fun _ _ _ below => absurd below (by simp), fun _ _ eq => by simp at eq⟩
   | stopNonEmpty some_ sub read full =>
@@ -147,7 +181,7 @@ theorem trim_returns (rows : Slice Neighbour) (length : rows.val.length = 8) :
       obtain ⟨last, read, _⟩ := Library.ok_of_spec
         (Slice.index_usize_spec rows before (by rw [Slice.length, length]; scalar_tac))
       by_cases empty : last.kept = .Empty
-      · by_cases undated : last.«until» = 0#u64
+      · by_cases undated : last.failed.«until» = 0#u64
         · obtain ⟨final, tail⟩ := ih before (by scalar_tac) (by scalar_tac)
           exact ⟨final, .step zero sub read empty undated tail⟩
         · exact ⟨i, .stopCooldown zero sub read empty undated⟩

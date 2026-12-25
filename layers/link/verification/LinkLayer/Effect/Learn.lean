@@ -1,6 +1,7 @@
 import FictionetLayerLink
 import Library
 import CodecMeaning.Equality
+import LinkLayer.Effect.ForgetFailure
 import LinkLayer.Effect.RememberNeighbour
 
 /-! # `Link::learn`, the one place proofs read it
@@ -16,7 +17,8 @@ takes the address's own place, keeping its spacing and who made it, or a new
 one: for a pair the host is taught (`Insert::Yes`) the one of
 `Link::place_to_teach`, for a peer's packet the one of `Link::place_for`
 (call 6, rfc/link DEVIATIONS.md). With none it is not kept: a peer's packet
-never takes this host's place. The answer is then `false`.
+never takes this host's place. Kept or not, such a triplet ends the hold after a
+failed lookup of its address (`Link::forget_failure`). The answer is then `false`.
 
 `learn_effect` states a run as `LearnRun`. It is the only proof that unfolds
 `Link.learn`. `learnUntil` is the timeout the body computes and
@@ -34,13 +36,13 @@ variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 O
 /-- Until when a link address learned at `now` is kept. -/
 def learnUntil (now keep : U64) : U64 := core.num.U64.saturating_add now keep
 
-/-- The row `learn` writes for a new triplet at `now`: resolved, no request
-owed, the spacing of the requests for the place's address and who made it
-kept. -/
-def learnedRow (address : U32) (link : Std.Array U8 6#usize) (expiry now : U64) (asked : When)
+/-- The row `learn` writes for a new triplet at `now` over `n`: resolved, no
+request owed, the spacing of the requests for the place's address and who made
+it kept. The place goes on remembering a failure. -/
+def learnedRow (n : Neighbour) (address : U32) (link : Std.Array U8 6#usize) (expiry now : U64) (asked : When)
     (origin : Origin) : Neighbour :=
   { kept := Kept.Resolved, address, link, «until» := expiry, updated := now, sent := 0#u8,
-    want := Want.No, asked, origin }
+    want := Want.No, asked, origin, failed := n.failed }
 
 /-- Updated `neighbours_used` after writing slot `at_` with `at_ + 1 = used1`. -/
 def grownUsed (cur used1 : Usize) : Usize :=
@@ -73,11 +75,6 @@ inductive LearnPlace (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (insert : Ins
       (offered : Link.place_for mem s now .Peer = ok place) : LearnPlace s now insert at_ count place
   | taught {place : Usize} (lacks : at_ = count) (yes : insert = .Yes)
       (offered : Link.place_to_teach mem s now = ok place) : LearnPlace s now insert at_ count place
-
-/-- With no ordinary row, an active failed row for the same address has priority over an unrelated place. -/
-abbrev preferredPlace (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U32) (at_ count : Usize) :
-    Result Usize :=
-  if at_ = count then Link.failed4_place mem s now address else ok at_
 
 /-- The effect relation of `Link::learn`, one constructor per outcome. -/
 inductive LearnRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std.Array U8 6#usize)
@@ -122,64 +119,67 @@ inductive LearnRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std
       (held : Link.held mem s at_ now = ok false)
       (refuse : insert = .No) :
       LearnRun s address link now insert announced false s
-  /-- Not held, to be added, and no place: not kept. -/
-  | full {count at_ home : Usize} {before : When × Origin}
+  /-- Not held, to be added, and no place: not kept. The hold after a failed lookup of the address ends. -/
+  | full {count at_ : Usize} {before : When × Origin} {s₁ : Link M A N O N6 R6 D6 Ow OU}
       (group : Link.arp_group4 mem s address = ok false)
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
       (held : Link.held mem s at_ now = ok false)
       (add : insert ≠ .No)
-      (preferred : preferredPlace mem s now address at_ count = ok home)
-      (kept : LearnBefore mem s home count before)
-      (none : LearnPlace mem s now insert home count count) :
-      LearnRun s address link now insert announced false s
-  /-- Not held, to be added, and a place: the triplet written there, `neighbours_used`
-  raised if needed, and the hint updated. -/
-  | added {count at_ home at1 used1 : Usize} {before : When × Origin} {rows rows' : Slice Neighbour}
-      {back : Slice Neighbour → N} {s' : Link M A N O N6 R6 D6 Ow OU}
+      (forget : Link.forget_failure mem s address = ok s₁)
+      (kept : LearnBefore mem s₁ at_ count before)
+      (none : LearnPlace mem s₁ now insert at_ count count) :
+      LearnRun s address link now insert announced false s₁
+  /-- Not held, to be added, and a place: the hold after a failed lookup of the address ended, the triplet
+  written there, `neighbours_used` raised if needed, and the hint updated. -/
+  | added {count at_ at1 used1 : Usize} {before : When × Origin} {rows : Slice Neighbour}
+      {back : Slice Neighbour → N} {n : Neighbour} {put : Neighbour → Slice Neighbour}
+      {s₁ s' : Link M A N O N6 R6 D6 Ow OU}
       (group : Link.arp_group4 mem s address = ok false)
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
       (held : Link.held mem s at_ now = ok false)
       (add : insert ≠ .No)
-      (preferred : preferredPlace mem s now address at_ count = ok home)
-      (kept : LearnBefore mem s home count before)
-      (taken : LearnPlace mem s now insert home count at1)
+      (forget : Link.forget_failure mem s address = ok s₁)
+      (kept : LearnBefore mem s₁ at_ count before)
+      (taken : LearnPlace mem s₁ now insert at_ count at1)
       (room : at1 ≠ count)
       (nextUsed : at1 + 1#usize = ok used1)
-      (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
+      (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s₁.neighbours =
         ok (rows, back))
-      (write : Slice.update rows at1
-        (learnedRow address link (learnUntil now s.keep_ms) now before.1 before.2) = ok rows')
+      (write : Slice.index_mut_usize rows at1 = ok (n, put))
       (remember : Link.remember_neighbour mem
-        { s with neighbours := back rows', neighbours_used := grownUsed s.neighbours_used used1 }
+        { s₁ with
+          neighbours := back (put (learnedRow n address link (learnUntil now s.keep_ms) now before.1 before.2))
+          neighbours_used := grownUsed s₁.neighbours_used used1 }
         at1 = ok s') :
       LearnRun s address link now insert announced false s'
 
-private theorem before_of {s : Link M A N O N6 R6 D6 Ow OU} {at_ count : Usize} {before : When × Origin}
+private theorem before_of {s : Link M A N O N6 R6 D6 Ow OU} {at_ count : Usize}
+    {found : Link M A N O N6 R6 D6 Ow OU × When × Origin}
     (h : (if at_ < count then do
       let rows ← mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours
       let n ← Slice.index_usize rows at_
-      ok (n.asked, n.origin)
-    else ok (When.Never, Origin.Peer)) = ok before) :
-    LearnBefore mem s at_ count before := by
+      ok (s, n.asked, n.origin)
+    else ok (s, When.Never, Origin.Peer)) = ok found) :
+    ∃ before, found = (s, before) ∧ LearnBefore mem s at_ count before := by
   by_cases inside : at_ < count
   · rw [ite_eq_left inside] at h
     obtain ⟨rows, asRef, h⟩ := Library.bind_ok_inv h
     obtain ⟨n, read, h⟩ := Library.bind_ok_inv h
     cases Result.ok_injective h
-    exact .own inside asRef read
+    exact ⟨_, rfl, .own inside asRef read⟩
   · rw [ite_eq_right inside] at h
     cases Result.ok_injective h
-    exact .none inside
+    exact ⟨_, rfl, .none inside⟩
 
 private theorem of_before {s : Link M A N O N6 R6 D6 Ow OU} {at_ count : Usize} {before : When × Origin}
     (h : LearnBefore mem s at_ count before) :
     (if at_ < count then do
       let rows ← mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours
       let n ← Slice.index_usize rows at_
-      ok (n.asked, n.origin)
-    else ok (When.Never, Origin.Peer)) = ok before := by
+      ok (s, n.asked, n.origin)
+    else ok (s, When.Never, Origin.Peer)) = ok (s, before) := by
   cases h with
   | own inside asRef read => rw [ite_eq_left inside, asRef, Std.bind_ok, read, Std.bind_ok]
   | none outside => rw [ite_eq_right outside]
@@ -274,22 +274,23 @@ private theorem learn_to_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
   obtain ⟨no, adds, h⟩ := Library.bind_ok_inv h
   obtain rfl : no = false := by cases insert <;> first | exact absurd rfl refuse | exact (Result.ok_injective adds).symm
   simp only [Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨home, preferred, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨asked, origin⟩, kept, h⟩ := Library.bind_ok_inv h
+  obtain ⟨s₁, forget, h⟩ := Library.bind_ok_inv h
+  obtain ⟨_, reads, h⟩ := Library.bind_ok_inv h
+  obtain ⟨⟨asked, origin⟩, rfl, kept⟩ := before_of mem reads
   obtain ⟨at1, taken, h⟩ := Library.bind_ok_inv h
   by_cases none : at1 = count
   · rw [ite_eq_left none] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
     subst none
-    exact .full group len place held refuse preferred (before_of mem kept) (place_of' mem taken)
+    exact .full group len place held refuse forget kept (place_of' mem taken)
   · rw [ite_eq_right none] at h
     obtain ⟨used1, nextUsed, h⟩ := Library.bind_ok_inv h
     rw [grown_eq, Std.bind_ok] at h
     obtain ⟨⟨rows, back⟩, asMut, h⟩ := Library.bind_ok_inv h
-    obtain ⟨rows', write, h⟩ := Library.bind_ok_inv h
+    obtain ⟨⟨n, put⟩, write, h⟩ := Library.bind_ok_inv h
     obtain ⟨self1, rem, h⟩ := Library.bind_ok_inv h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-    exact .added group len place held refuse preferred (before_of mem kept) (place_of' mem taken) none nextUsed
+    exact .added group len place held refuse forget kept (place_of' mem taken) none nextUsed
       asMut write rem
 
 private theorem learn_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
@@ -338,33 +339,31 @@ private theorem learn_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     simp only [lift, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [↓reduceIte]
-  | @full count at_ home before group len place held add preferred kept none =>
+  | @full count at_ before s₁ group len place held add forget kept none =>
     obtain ⟨asked, origin⟩ := before
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [lift, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     refine Library.bind_eq_ok.mpr ⟨false, by cases insert <;> first | exact absurd rfl add | rfl, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
-    refine Library.bind_eq_ok.mpr ⟨_, preferred, ?_⟩
-    refine Library.bind_eq_ok.mpr ⟨_, of_before mem kept, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨_, forget, Library.bind_eq_ok.mpr ⟨_, of_before mem kept, ?_⟩⟩
     simp only [uncurry_apply_pair]
     refine Library.bind_eq_ok.mpr ⟨_, of_place mem none, ?_⟩
     rw [ite_eq_left rfl]
-  | @added count at_ home at1 used1 before rows rows' back s' group len place held add preferred kept taken room nextUsed asMut write rem =>
+  | @added count at_ at1 used1 before rows back n put s₁ s' group len place held add forget kept taken room nextUsed asMut write rem =>
     obtain ⟨asked, origin⟩ := before
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [lift, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     refine Library.bind_eq_ok.mpr ⟨false, by cases insert <;> first | exact absurd rfl add | rfl, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
-    refine Library.bind_eq_ok.mpr ⟨_, preferred, ?_⟩
-    refine Library.bind_eq_ok.mpr ⟨_, of_before mem kept, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨_, forget, Library.bind_eq_ok.mpr ⟨_, of_before mem kept, ?_⟩⟩
     simp only [uncurry_apply_pair]
     refine Library.bind_eq_ok.mpr ⟨_, of_place mem taken, ?_⟩
     rw [ite_eq_right room, nextUsed, Std.bind_ok, grown_eq, Std.bind_ok]
     refine Library.bind_eq_ok.mpr ⟨_, asMut, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, write, ?_⟩
-    rw [rem, Std.bind_ok]
+    exact Library.bind_eq_ok.mpr ⟨_, rem, rfl⟩
 
 theorem learn_effect (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std.Array U8 6#usize)
     (now : U64) (insert : Insert) (announced : Announced) (merged : Bool)
@@ -374,21 +373,20 @@ theorem learn_effect (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : S
   ⟨learn_to_run mem s address link now insert announced merged s',
    learn_of_run mem s address link now insert announced merged s'⟩
 
-/-- `learn` changes only the ARP cache and its usage/hint metadata. -/
+/-- `learn` changes only the ARP cache, its usage and hint metadata, and when its next work is due. -/
 theorem LearnRun.frame {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {link : Std.Array U8 6#usize}
     {now : U64} {insert : Insert} {announced : Announced} {merged : Bool}
     (run : LearnRun mem s address link now insert announced merged s') :
     s' = { s with
       neighbours := s'.neighbours
       neighbours_used := s'.neighbours_used
-      neighbour_hint := s'.neighbour_hint } := by
+      neighbour_hint := s'.neighbour_hint
+      arp_due := s'.arp_due } := by
   cases run with
-  | merged _ _ _ _ _ _ _ rem =>
-    have hf := ((remember_neighbour_effect mem _ _ _).mp rem).frame
-    rw [hf]
-  | added _ _ _ _ _ _ _ _ _ _ _ _ rem =>
-    have hf := ((remember_neighbour_effect mem _ _ _).mp rem).frame
-    rw [hf]
+  | merged _ _ _ _ _ _ _ rem => rw [((remember_neighbour_effect mem _ _ _).mp rem).frame]
+  | full _ _ _ _ _ forget _ _ => rw [((forget_failure_effect mem _ _ _).mp forget).frame]
+  | added _ _ _ _ _ forget _ _ _ _ _ _ rem =>
+    rw [((remember_neighbour_effect mem _ _ _).mp rem).frame, ((forget_failure_effect mem _ _ _).mp forget).frame]
   | _ => rfl
 
 end LinkEffect

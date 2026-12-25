@@ -24,6 +24,7 @@ mod configure;
 mod entropy;
 mod ethernet_jumbo;
 mod facade;
+mod full_table;
 mod host_calls;
 #[cfg(feature = "socket-tcp-cubic")]
 mod http1_byte_stream;
@@ -37,6 +38,7 @@ mod link_mss;
 mod maintenance_tells_sockets;
 mod malformed_packets;
 mod memory;
+mod ninth_lookup;
 mod no_neighbour_place_free;
 mod no_poll_alloc;
 mod odd_packets;

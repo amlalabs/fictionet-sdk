@@ -50,8 +50,7 @@ structure Resolve4SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _
       0 < s'.owed_up_len.val ∨
       (s'.arp_due.val < U64.max ∧ s'.addresses_len.val > 0 ∧
         ((∃ n ∈ s'.neighbours.val, isPending n.kept ∧ n.want = .Yes) ∨
-          ((∀ m ∈ s'.neighbours.val,
-            ¬ (m.kept = .Empty ∧ m.until = 0#u64) ∧ ¬ ArpSlotReusable m s.now) ∧
+          ((∀ m ∈ s'.neighbours.val, ¬ ArpSlotReusable m s.now) ∧
             fictionet_layer_link.Link.free_place Mem s' s'.now = ok 8#usize ∧
             (s'.now.val < U64.max - 1 → s'.now.val < s'.arp_due.val)))))
 
@@ -79,8 +78,8 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       intro expiry found
       by_contra h
       have active : s.now.val < expiry := by omega
-      obtain ⟨row, member, empty, same, date⟩ := (inv.nb_arp_cooldown addr expiry active).mp found
-      have contradiction := assessment.mpr ⟨row, member, empty, same, by rwa [date]⟩
+      obtain ⟨row, member, same, date⟩ := (inv.nb_arp_cooldown addr expiry active).mp found
+      have contradiction := assessment.mpr ⟨row, member, same, by rwa [date]⟩
       cases contradiction
     have hne_max : addr ≠ core.num.U32.MAX := fun h => notGroup (Or.inr (Or.inl h))
     have hne_14 : addr.val / 2 ^ 28 ≠ 14 := fun h => notGroup (Or.inl h)
@@ -211,10 +210,14 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       obtain ⟨m2', hm2', hk2, ha2⟩ := hg j hj m2 hm2
                       rw [ha1, ha2]
                       exact inv.nb_nodup i j hi hj hij m1' m2' hm1' hm2' (hk1 hne1) (hk2 hne2)
-                case nbClaimsDistinct =>
-                  have clock : s'.now = s.now := by rw [hs'_f]
-                  rw [hs'_nb, clock]
-                  exact inv.nb_claims_distinct.replace hn_get newAddress (fun _ => .inl hne)
+                case nbUnfailed =>
+                  intro m member used
+                  rw [hs'_nb] at member
+                  rw [show s'.now = s.now by rw [hs'_f]]
+                  rcases List.mem_or_eq_of_mem_set member with old | rfl
+                  · exact inv.nb_unfailed m old used
+                  · rw [newAddress]
+                    exact inv.nb_unfailed n1 (List.mem_of_getElem? hn_get) hne
                 case nbResolvedInTable =>
                   exact fun m hm hmr hmu => by
                       have hs'_now : s'.now = s.now := by rw [hs'_f]
@@ -256,22 +259,22 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                         exact inv.nb_asked_le n1 (List.mem_of_getElem? hn_get) a hma
                       · rw [List.getElem_set_ne (Ne.symm hji)] at hma
                         exact inv.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
-                case nbEmptySpaced =>
-                  exact fun m hm he a hma => by
-                      have hs'_now : s'.now = s.now := by rw [hs'_f]
-                      rw [hs'_now]; rw [hs'_nb] at hm
+                case nbEmptyCleared =>
+                  exact fun m hm he => by
+                      rw [hs'_nb] at hm
                       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
                       by_cases hji : j = idx.val
                       · subst hji; rw [List.getElem_set_self] at he; exact absurd newPending (by rw [he]; decide)
-                      · rw [List.getElem_set_ne (Ne.symm hji)] at he hma
-                        exact inv.nb_empty_spaced _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) he a hma
+                      · rw [List.getElem_set_ne (Ne.symm hji)] at he ⊢
+                        exact inv.nb_empty_cleared _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) he
                 case arpDueBound =>
                   exact fun hp m hm hmk hmw => by
                       rw [hdue_eq]; rw [hs'_nb] at hm
                       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
                       by_cases hji : j = idx.val
                       · subst hji; rw [List.getElem_set_self]
-                        rw [← hrdy_eq]; exact Nat.min_le_left _ _
+                        refine (Nat.min_le_left _ _).trans (activeAt_mono ?_)
+                        rw [hrdy_eq]; exact whenReady_le_arpRetryAt _
                       · rw [List.getElem_set_ne (Ne.symm hji)] at hmk hmw ⊢
                         have hb := inv.arp_due_bound hpos _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw
                         exact Nat.le_trans (Nat.min_le_right _ _) hb
@@ -310,25 +313,20 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       rw [clock, keep]
                       rcases List.mem_or_eq_of_mem_set member with old | rfl
                       · exact inv.nb_arp_waiting row old unresolved
-                      · refine ⟨by rw [newAddress, haddr]; exact cooldownOver, ?_⟩
-                        intro counted
+                      · intro counted
                         have original : isPending n1.kept := by
                           by_contra wasNot
                           have zero : n_new.sent.val = 0 := by simp [n_new, roundRow, wasNot]
                           omega
                         have positive : 0 < n1.sent.val := by simpa [n_new, roundRow, original] using counted
                         rw [newAddress]
-                        exact (inv.nb_arp_waiting n1 (List.mem_of_getElem? hn_get) original).2 positive
+                        exact inv.nb_arp_waiting n1 (List.mem_of_getElem? hn_get) original positive
                 case nbArpCooldown =>
                   intro address expiry live
                   have clock : s'.now = s.now := by rw [hs'_f]
                   rw [clock] at live
                   rw [hs'_nb]
-                  refine inv.arp_cooldown_set idx.val n_new (fun row read empty => ?_)
-                    (fun empty => absurd newPending (by rw [empty]; decide)) address expiry live
-                  rw [hn_get] at read
-                  obtain rfl := Option.some.inj read
-                  exact False.elim (hne empty)
+                  exact inv.arp_cooldown_set (replacement := n_new) hn_get (roundRow_failed _ _) address expiry live
                 case nbUsedBound =>
                   have hu_eq : s'.neighbours_used = grownUsed s.neighbours_used used1 := by rw [hs'_f]
                   rw [hu_eq]
@@ -442,16 +440,12 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                   have member := List.mem_of_getElem? found
                   rw [unchangedRows] at member
                   rw [unchangedClock] at free
-                  obtain ⟨notFresh, notReusable, -⟩ := capacity row member
-                  rcases free with fresh | expired
-                  · exact notFresh fresh
-                  · exact notReusable expired
+                  exact (capacity row member).1 free
                 have exactIndex : index = 8#usize := UScalar.eq_of_val_eq atEnd
                 rwa [exactIndex] at read
               refine ⟨fun m hm => ?_, stillFull, ?_⟩
               · rw [unchangedRows] at hm
-                obtain ⟨notFresh, notReusable, -⟩ := capacity m hm
-                exact ⟨notFresh, notReusable⟩
+                exact (capacity m hm).1
               intro beforeLimit
               rw [unchangedClock] at beforeLimit ⊢
               have nextMax : due0.val = U64.max := by
@@ -462,42 +456,26 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               have notWaiting : ¬ isPending row.kept := by
                 intro waits
                 exact pending ⟨row, member, waits, inv.nb_arp_unresolved_wanted row member waits⟩
-              obtain ⟨-, notReusable, peerKeeps, oursKeep⟩ := capacity row member
+              obtain ⟨notReusable, peerKeeps, oursKeep⟩ := capacity row member
               have future : s.now.val < freed.val := by
                 rw [freeAt, arpFreeAt, ite_eq_right notWaiting]
-                by_cases empty : row.kept = .Empty
-                · rw [ite_eq_left empty]
-                  by_contra notFuture
-                  apply notReusable
-                  have pastUntil : row.until.val ≤ s.now.val := by omega
-                  refine ⟨notWaiting, pastUntil, ?_⟩
-                  cases asked : row.asked with
-                  | Never => trivial
-                  | At at' =>
-                    rw [asked] at notFuture
-                    unfold whenReady at notFuture
-                    dsimp only at notFuture ⊢
-                    have retry : RETRY_MS.val = 1000 := by simp [LinkEffect.retry_ms_eq]
-                    have maxTime := u64_max_nat
-                    omega
-                · rw [ite_eq_right empty]
-                  have resolved : row.kept = .Resolved := by
-                    cases kept : row.kept with
-                    | Empty => exact absurd kept empty
-                    | Wanted | Unresolved => exact absurd (by rw [kept]; rfl) notWaiting
-                    | Resolved => rfl
-                  have notSpaced : spacedNow row.asked s.now = false := by
-                    cases made : row.origin
-                    · simpa [givesWay, resolved, sameOrigin, made] using oursKeep rfl
-                    · simpa [givesWay, resolved, sameOrigin, made] using peerKeeps
-                  cases asked : row.asked with
-                  | Never => simp [spacedNow, asked] at notSpaced
-                  | At at' =>
-                    simp only [spacedNow, asked, decide_eq_false_iff_not, not_le] at notSpaced
-                    unfold whenReady
-                    dsimp only
-                    have maxTime := u64_max_nat
-                    omega
+                have resolved : row.kept = .Resolved := by
+                  cases kept : row.kept with
+                  | Empty => exact absurd (.inl kept) notReusable
+                  | Wanted | Unresolved => exact absurd (by rw [kept]; rfl) notWaiting
+                  | Resolved => rfl
+                have notSpaced : spacedNow row.asked s.now = false := by
+                  cases made : row.origin
+                  · simpa [givesWay, resolved, sameOrigin, made] using oursKeep rfl
+                  · simpa [givesWay, resolved, sameOrigin, made] using peerKeeps
+                cases asked : row.asked with
+                | Never => simp [spacedNow, asked] at notSpaced
+                | At at' =>
+                  simp only [spacedNow, asked, decide_eq_false_iff_not, not_le] at notSpaced
+                  unfold whenReady
+                  dsimp only
+                  have maxTime := u64_max_nat
+                  omega
               rw [hdue_eq, nextMax]
               unfold activeAt
               have maxTime := u64_max_nat
@@ -508,22 +486,14 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             omega
           obtain ⟨old, hold_get, hold_free⟩ := place_post.found hfp_lt
           have notWaiting : ¬ isPending old.kept := by
-            rcases hold_free with (⟨empty, -⟩ | ⟨notWaiting, -⟩) | gives | ⟨-, gives⟩
-            · rw [empty]; intro same; cases same
-            · exact notWaiting
+            rcases hold_free with reusable | gives | ⟨-, gives⟩
+            · rw [reusable.not_pending]; decide
             · rw [(givesWay_true gives).resolved]; intro same; cases same
             · rw [(givesWay_true gives).resolved]; intro same; cases same
-          have emptyPast : old.kept = .Empty → old.until.val ≤ s.now.val := by
-            intro empty
-            rcases hold_free with (⟨-, fresh⟩ | ⟨-, expired, -⟩) | gives | ⟨-, gives⟩
-            · rw [fresh]; exact Nat.zero_le _
-            · exact expired
-            · rw [(givesWay_true gives).resolved] at empty; cases empty
-            · rw [(givesWay_true gives).resolved] at empty; cases empty
           have spacedOld : old.kept ≠ .Empty →
               (match old.asked with | .Never => True | .At t => t.val + 1000 ≤ s.now.val) := by
             intro kept
-            rcases hold_free with (⟨empty, -⟩ | ⟨-, -, spaced⟩) | gives | ⟨-, gives⟩
+            rcases hold_free with (empty | ⟨-, -, spaced⟩) | gives | ⟨-, gives⟩
             · exact absurd empty kept
             · cases asked : old.asked with
               | Never => trivial
@@ -575,10 +545,15 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           let mid1 : ArrayLink := { mid0 with neighbour_hint := forgottenHint s.neighbour_hint fp }
           have hforget : Link.forget_neighbour_hint Mem mid0 fp = ok mid1 :=
             forget_neighbour_hint_eq Mem mid0 fp
-          let fresh : Neighbour := { NO_NEIGHBOUR with address := addr }
-          obtain ⟨⟨oldRow, back_nb⟩, hmut, _, hback_nb⟩ := LinkStationSend.ok_of_spec
+          let fresh : Neighbour := { emptiedRow old with address := addr }
+          obtain ⟨⟨oldRow, back_nb⟩, hmut, oldRowVal, hback_nb⟩ := LinkStationSend.ok_of_spec
             (Slice.index_mut_usize_spec s.neighbours.to_slice fp
               (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hfp_lt))
+          have oldRowIs : oldRow = old := by
+            simp only [Array.val_to_slice] at oldRowVal
+            rw [List.getElem?_eq_getElem (by rw [hnb8]; exact hfp_lt)] at hold_get
+            exact oldRowVal.trans (Option.some.inj hold_get)
+          rw [oldRowIs] at hmut
           let n_new : Neighbour :=
             { fresh with kept := .Wanted, «until» := 0#u64, sent := 0#u8, want := .Yes, origin := .Ours }
           let s1 : ArrayLink := { mid1 with neighbours := arrayMutBack s.neighbours (back_nb n_new) }
@@ -629,17 +604,13 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                         · rw [List.getElem?_set_ne (Ne.symm hi_eq)] at hm1
                           rw [List.getElem?_set_ne (Ne.symm hj_eq)] at hm2
                           exact inv.nb_nodup i j hi hj hij m1 m2 hm1 hm2 hne1 hne2
-                case nbClaimsDistinct =>
-                  have clock : s'.now = s.now := by rw [hs'_f]
-                  rw [hs'_nb, clock]
-                  refine inv.nb_claims_distinct.write (by rw [hnb8]; exact hfp_lt) (fun _ _ row present _ claimed => ?_)
-                  intro same
-                  have named : row.address = addr := same.symm
-                  rcases claimed with used | cooling
-                  · exact hall_ne row (List.mem_of_getElem? present) used named
-                  · by_cases empty : row.kept = .Empty
-                    · cases assessment.mpr ⟨row, List.mem_of_getElem? present, empty, named, cooling⟩
-                    · exact hall_ne row (List.mem_of_getElem? present) empty named
+                case nbUnfailed =>
+                  intro m member used
+                  rw [hs'_nb] at member
+                  rw [show s'.now = s.now by rw [hs'_f]]
+                  rcases List.mem_or_eq_of_mem_set member with old | rfl
+                  · exact inv.nb_unfailed m old used
+                  · exact cooldownOver
                 case nbResolvedInTable =>
                   exact fun m hm hmr hmu => by
                       have hs'_now : s'.now = s.now := by rw [hs'_f]
@@ -678,25 +649,25 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       rw [hs'_now]; rw [hs'_nb] at hm
                       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
                       by_cases hji : j = fp.val
-                      · subst hji; rw [List.getElem_set_self] at hma; simp [n_new, fresh, LinkEffect.no_neighbour_eq] at hma
+                      · subst hji; rw [List.getElem_set_self] at hma; simp [n_new, fresh, emptiedRow] at hma
                       · rw [List.getElem_set_ne (Ne.symm hji)] at hma
                         exact inv.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
-                case nbEmptySpaced =>
-                  exact fun m hm he a hma => by
-                      have hs'_now : s'.now = s.now := by rw [hs'_f]
-                      rw [hs'_now]; rw [hs'_nb] at hm
+                case nbEmptyCleared =>
+                  exact fun m hm he => by
+                      rw [hs'_nb] at hm
                       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
                       by_cases hji : j = fp.val
                       · subst hji; rw [List.getElem_set_self] at he; cases he
-                      · rw [List.getElem_set_ne (Ne.symm hji)] at he hma
-                        exact inv.nb_empty_spaced _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) he a hma
+                      · rw [List.getElem_set_ne (Ne.symm hji)] at he ⊢
+                        exact inv.nb_empty_cleared _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) he
                 case arpDueBound =>
                   exact fun hp m hm hmk hmw => by
                       rw [hdue_eq]; rw [hs'_nb] at hm
                       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
                       by_cases hji : j = fp.val
                       · subst hji; rw [List.getElem_set_self]
-                        rw [← hrdy_eq]; exact Nat.min_le_left _ _
+                        refine (Nat.min_le_left _ _).trans (activeAt_mono ?_)
+                        rw [hrdy_eq]; exact whenReady_le_arpRetryAt _
                       · rw [List.getElem_set_ne (Ne.symm hji)] at hmk hmw ⊢
                         have hb := inv.arp_due_bound hpos _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw
                         exact Nat.le_trans (Nat.min_le_right _ _) hb
@@ -730,19 +701,14 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       rw [clock, keep]
                       rcases List.mem_or_eq_of_mem_set member with old | rfl
                       · exact inv.nb_arp_waiting row old unresolved
-                      · refine ⟨cooldownOver, ?_⟩
-                        have zero : n_new.sent.val = 0 := by simp [n_new]
+                      · have zero : n_new.sent.val = 0 := by simp [n_new]
                         omega
                 case nbArpCooldown =>
                   intro address expiry live
                   have clock : s'.now = s.now := by rw [hs'_f]
                   rw [clock] at live
                   rw [hs'_nb]
-                  refine inv.arp_cooldown_set fp.val n_new (fun row read empty => ?_)
-                    (fun empty => by cases empty) address expiry live
-                  rw [hold_get] at read
-                  obtain rfl := Option.some.inj read
-                  exact emptyPast empty
+                  exact inv.arp_cooldown_set (replacement := n_new) hold_get rfl address expiry live
                 case nbUsedBound =>
                   have hu_eq : s'.neighbours_used = grownUsed s.neighbours_used used1 := by rw [hs'_f]
                   rw [hu_eq]
@@ -773,12 +739,10 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             rw [hs'_f]
           have keepRequests (old : ArpRequestsRecorded s q) : ArpRequestsRecorded s' q :=
             old.write hs'_nb fun _ named => by
-              change NO_NEIGHBOUR.asked = _ at named
-              rw [no_neighbour_eq] at named
-              cases named
+              cases (named : When.Never = _)
           refine ⟨s', { run := ?_, frame := hs'_eq, inv := hinv', requests_recorded := keepRequests,
                         rows := .inr ⟨fp.val, _, _, hold_get, rfl, rfl, hs'_nb⟩, scheduled := fun _ _ _ _ => Or.inr ⟨hdue_lt, by rw [hs'_f]; exact hpos, Or.inl ⟨n_new, ?_, rfl, rfl⟩⟩ }⟩
-          · have row : lookupRow idx 8#usize (pendingAt idx 8#usize before) addr oldRow = n_new := by
+          · have row : lookupRow idx 8#usize (pendingAt idx 8#usize before) addr old = n_new := by
               rw [notPendingAt]; unfold lookupRow startRow; rw [ite_eq_left hidx_eq]; rfl
             exact ofRun s' (.taken groupRead failedRead h0 (neighbours_len_eq s) hidx (.fresh hidx_eq hfp hfp8)
               (.write (mem_nb_ref s.neighbours) beforeRead (by rw [notPendingAt]; exact .credit credit)

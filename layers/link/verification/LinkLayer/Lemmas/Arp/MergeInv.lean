@@ -80,7 +80,7 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
     intro entry found same
     obtain ⟨previous, wasPresent, spa⟩ := table1_spa entry found
     have priorAddress : previous.1.spa = bytes4 row.address := spa ▸ same
-    have expired := (inv1.nb_arp_waiting row member unresolved).2 counted previous wasPresent priorAddress
+    have expired := inv1.nb_arp_waiting row member unresolved counted previous wasPresent priorAddress
     have fresh := hfresh1 previous wasPresent
     rw [inv1.clock_eq, inv1.station_timeout] at fresh
     omega
@@ -182,9 +182,13 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
                 obtain ⟨m2', hm2', hk2, ha2⟩ := hg j hj m2 hm2
                 rw [ha1, ha2]
                 exact inv1.nb_nodup i j hi hj hij m1' m2' hm1' hm2' (hk1 ▸ hne1) (hk2 ▸ hne2)
-          case nbClaimsDistinct =>
-            rw [hs2_nb_val, hs2_now]
-            exact inv1.nb_claims_distinct.replace hn_get rfl (fun _ => .inl (by rw [hnr]; decide))
+          case nbUnfailed =>
+            intro m member used
+            rw [hs2_nb_val] at member
+            rw [hs2_now]
+            rcases List.mem_or_eq_of_mem_set member with old | rfl
+            · exact inv1.nb_unfailed m old used
+            · exact inv1.nb_unfailed n (List.mem_of_getElem? hn_get) used
           case nbResolvedInTable =>
             rw [hs2_now, hs2_keep]; exact hnb_in_tbl
           case tablePro =>
@@ -229,14 +233,14 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
                   exact inv1.nb_asked_le n (List.mem_of_getElem? hn_get) a hma
                 · rw [List.getElem_set_ne (Ne.symm hji)] at hma
                   exact inv1.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
-          case nbEmptySpaced =>
-            exact fun m hm he a hma => by
-                rw [hs2_now]; rw [hs2_nb_val] at hm
+          case nbEmptyCleared =>
+            exact fun m hm he => by
+                rw [hs2_nb_val] at hm
                 obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
                 by_cases hji : j = idx
                 · subst hji; rw [List.getElem_set_self] at he; rw [hnr] at he; cases he
-                · rw [List.getElem_set_ne (Ne.symm hji)] at he hma
-                  exact inv1.nb_empty_spaced _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) he a hma
+                · rw [List.getElem_set_ne (Ne.symm hji)] at he ⊢
+                  exact inv1.nb_empty_cleared _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) he
           case arpDueBound =>
             exact fun hp m hm hmk hmw => by
                 rw [hs2_nb_val] at hm
@@ -276,10 +280,8 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
             exact fun row member unresolved => by
                 rw [hs2_nb_val] at member
                 rcases List.mem_or_eq_of_mem_set member with old | rfl
-                · obtain ⟨expired, _⟩ := inv1.nb_arp_waiting row old unresolved
-                  refine ⟨fun expiry prior => by rw [hs2_now]; exact expired expiry prior, ?_⟩
-                  intro counted entry found same
-                  exact False.elim (noPendingTable1 row old unresolved counted entry found same)
+                · exact fun counted entry found same =>
+                    absurd same (noPendingTable1 row old unresolved counted entry found)
                 · change isPending n.kept at unresolved
                   rw [hnr] at unresolved
                   cases unresolved
@@ -287,15 +289,7 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
             intro address expiry live
             rw [hs2_now] at live
             rw [hs2_nb_val]
-            refine inv1.arp_cooldown_set idx n_upd (fun old read empty => ?_) (fun empty => ?_)
-              address expiry live
-            · rw [hn_get] at read
-              obtain rfl := Option.some.inj read
-              rw [hnr] at empty
-              cases empty
-            · change n.kept = .Empty at empty
-              rw [hnr] at empty
-              cases empty
+            exact inv1.arp_cooldown_set (replacement := n_upd) hn_get rfl address expiry live
           case nbUsedBound =>
             have hused_eq : s2.neighbours_used = s.neighbours_used := by rw [hs2_f]
             rw [hused_eq]
@@ -368,10 +362,8 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
           case nbArpWaiting =>
             exact fun row member unresolved => by
                 rw [hs2_nb] at member
-                obtain ⟨expired, _⟩ := inv1.nb_arp_waiting row member unresolved
-                refine ⟨fun expiry prior => by rw [hs2_now]; exact expired expiry prior, ?_⟩
-                intro counted entry found same
-                exact False.elim (noPendingTable1 row member unresolved counted entry found same)))
+                exact fun counted entry found same =>
+                  absurd same (noPendingTable1 row member unresolved counted entry found)))
 
 theorem pending_address_ne_of_learned {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
@@ -383,7 +375,7 @@ theorem pending_address_ne_of_learned {c : _root_.Link.Calls.Config}
   obtain ⟨entry, found, properties⟩ := List.any_eq_true.mp learns
   simp only [Bool.and_eq_true, beq_iff_eq, and_assoc] at properties
   intro same
-  have expired := (inv.nb_arp_waiting row member pending).2 positive entry found
+  have expired := inv.nb_arp_waiting row member pending positive entry found
     (by rw [same]; exact properties.2.1)
   have keep : 0 < s.keep_ms.val := by rw [inv.keep_ms_eq, LinkEffect.keep_ms_eq]; decide
   have date := properties.2.2.1
@@ -420,7 +412,7 @@ theorem record_arp_learning {c : _root_.Link.Calls.Config}
         obtain ⟨_, address, time, _⟩ := read
         have different : bytes4 row.address ≠ sender := by
           intro equal
-          have expired := (inv.nb_arp_waiting row member unresolved).2 counted entry found
+          have expired := inv.nb_arp_waiting row member unresolved counted entry found
             (address.trans equal.symm)
           have keep : 0 < s.keep_ms.val := by rw [inv.keep_ms_eq, LinkEffect.keep_ms_eq]; decide
           omega

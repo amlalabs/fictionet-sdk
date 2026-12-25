@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardAppendNative
+import StackProofs.Top.Glue.PollUdpColdWildcardPop
 import UdpLayer.Lemmas.Sim.Bind
 
 /-! # Ordinary ready UDP send behind a queued cold wildcard: the full state
@@ -59,33 +60,6 @@ local notation "UdpState" => Udp UM U P Rows Addr
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 private abbrev uRowsApp (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
-/-- `ColdWildcardBody` reads the history only through the port of each handle. -/
-theorem ColdWildcardBody.with_ups {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
-    {q : Udp.Host.RunWithResolution} {ups ups' : List Up'} {n : Usize}
-    {tagged : List (Usize × Udp.Host.PendingSend)} {occ : ColdWildcardOccurrence} {pos : Nat}
-    {phase : ColdWildcardPhase}
-    (b : ColdWildcardBody mem c s q ups n tagged occ pos phase)
-    (hSame : ∀ i : Usize, handlePort ups' i = handlePort ups i) :
-    ColdWildcardBody mem c s q ups' n tagged occ pos phase :=
-  { b with
-    far := fun i hi => (hSame i).trans (b.far i hi)
-    emptyRow := fun i hi hRow =>
-      let old := b.emptyRow i hi hRow
-      ⟨old.1, old.2.1, (hSame i).trans old.2.2⟩
-    fifoOther := fun i sock hi hNe hRow =>
-      let old := b.fifoOther i sock hi hNe hRow
-      { old with handle := (hSame i).trans old.handle }
-    fifoAtSlot := by
-      obtain ⟨sock, hRow, hAt⟩ := b.fifoAtSlot
-      refine ⟨sock, hRow, ?_⟩
-      cases phase with
-      | unchecked => exact { hAt with handle := (hSame _).trans hAt.handle }
-      | syncedHeld => exact ⟨hAt.1, { hAt.2 with handle := (hSame _).trans hAt.2.handle }⟩
-      | prepared _ =>
-        obtain ⟨h1, h2, h3, h4, h5, hRow⟩ := hAt
-        exact ⟨h1, h2, h3, h4, h5, { hRow with handle := (hSame _).trans hRow.handle }⟩
-      | pendingUnsentRefusal _ => exact { hAt with handle := (hSame _).trans hAt.handle } }
 
 /-- The body after one ready packet is queued on `slot`: the row facts come from
 the row writeback, the queue facts from `ColdWildcardReadyAppend`. -/
@@ -356,7 +330,6 @@ theorem coldWildcardAdmissionRel_append_ready_from_send_slice
 end ColdWildcardAppendReady
 
 #print axioms UdpReadyEnqueueReadback.eq
-#print axioms ColdWildcardBody.with_ups
 #print axioms ColdWildcardBody.append_ready
 #print axioms coldWildcardAdmission_append_ready_from_send_slice
 #print axioms coldWildcardAdmissionRel_append_ready_from_send_slice

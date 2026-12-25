@@ -10,7 +10,6 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Core.Apply6Repair
 import LinkLayer.Lemmas.U64
 import IpLayer.Effect.Ip.Wake
-import IpLayer.Step.DropTo
 import IpLayer.Step.Send
 import StackProofs.Lemmas.EffectSupport
 import StackProofs.Effect.Ingress.DeliverLinkUpNotice

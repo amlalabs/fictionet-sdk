@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardManyState
+import StackProofs.Top.Glue.PollUdpColdWildcardManySizeFrame
 import StackProofs.Top.Glue.PollUdpColdWildcardAppendReady
 import StackProofs.Top.Glue.PollUdpRetainedBundleSendCore
 
@@ -8,9 +9,7 @@ import StackProofs.Top.Glue.PollUdpRetainedBundleSendCore
 - `ColdWildcardManyTxQueue.append_ready`: that FIFO step on any queue view;
 - `ColdWildcardManyBody.append_ready`: the whole table after the row's transmit
   queue is written and one ready packet is recorded on it, with the same tracked
-  wildcards and the same pending local refusal;
-- `ColdWildcardManyBody.with_ups`: the table reads the history only through the
-  port of each handle. -/
+  wildcards and the same pending local refusal. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -83,23 +82,6 @@ theorem ColdWildcardManyTxQueue.append_ready {mem : memory.Memory UM U P Rows Ad
     rw [coldWildcardOrdinaryFrom_append, hNew]
     exact forall₂_append (RetainedSendOf.waited before.ordinary (coldWildcardOrdinaryFrom_waited _ _ _ keeps))
       (.cons sent .nil)
-
-/-- `ColdWildcardManyBody` reads the history only through the port of each handle. -/
-theorem ColdWildcardManyBody.with_ups {mem : memory.Memory UM U P Rows Addr} {c : Cfg}
-    {s : UdpState} {q : Udp.Host.RunWithResolution} {ups ups' : List Up'} {n : Usize}
-    {tagged : List (Usize × Udp.Host.PendingSend)} {tracked : List ColdWildcardTracked}
-    {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (b : ColdWildcardManyBody mem c s q ups n tagged tracked refusal)
-    (hSame : ∀ i : Usize, handlePort ups' i = handlePort ups i) :
-    ColdWildcardManyBody mem c s q ups' n tagged tracked refusal :=
-  { b with
-    far := fun i hi => (hSame i).trans (b.far i hi)
-    emptyRow := fun i hi hRow =>
-      let old := b.emptyRow i hi hRow
-      ⟨old.1, (hSame i).trans old.2⟩
-    fifo := fun i sock hi hRow =>
-      let old := b.fifo i sock hi hRow
-      { old with handle := (hSame i).trans old.handle } }
 
 /-- Frame for a step that writes one row's transmit queue and records one ready
 ordinary packet last on that row. It states only the row's queue; the tracked
@@ -272,7 +254,6 @@ theorem ColdWildcardManyBody.append_ready {mem : memory.Memory UM U P Rows Addr}
 end ColdWildcardManyAppendReadyBody
 
 #print axioms ColdWildcardManyTxQueue.append_ready
-#print axioms ColdWildcardManyBody.with_ups
 #print axioms ColdWildcardManyBody.append_ready
 
 end StackGlue.Poll

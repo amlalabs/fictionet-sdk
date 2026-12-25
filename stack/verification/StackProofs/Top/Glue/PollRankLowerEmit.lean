@@ -306,9 +306,8 @@ private theorem write_request_work_lt {s s' : ArrayLink} {eff : U64} {out out' :
     unfold arpAtCount
     rw [hnbEq, hb.2.2]
     refine countP_set_lt s.neighbours.val at'.val hb.2.1 ?_ ?_
-    · have waits := hasksP.1
-      unfold arpSlotCanAsk
-      cases kept : n1.kept <;> rw [kept] at waits <;> first | exact hsp | cases waits
+    · unfold arpSlotCanAsk
+      cases n1.kept <;> first | rfl | exact hsp
     · unfold arpSlotCanAsk; rw [hNow]
       exact whenSpaced_at_self (by decide)
   have hOwed : s'.owed_len = s.owed_len := by simpa [LinkRecord.Part.Same] using wr.keeps .owedLen (by decide)

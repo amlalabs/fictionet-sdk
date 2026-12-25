@@ -160,18 +160,16 @@ theorem LinkClockRel.address4_step {c₀ : _root_.Link.Calls.Config}
   exact ⟨s', hrun, hnow, cs', ⟨hnow.symm ▸ body.clock_le, body'⟩⟩
 
 /-- Direct `Link.set_ipv4_broadcasts` under `LinkClockRel`: executes on native `s`,
-keeps `s'.now = s.now`, keeps `targetClock`, and leaves `h` unchanged. Without `spaced` it is false
-(`PollEntryLinkClockUnspaced`). -/
+keeps `s'.now = s.now`, keeps `targetClock`, and leaves `h` unchanged. -/
 theorem LinkClockRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {targetClock : U64} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : LinkClockRel c₀ s targetClock l h)
-    (spaced : s.now.val < targetClock.val → EmptySpaced s) (bs : Slice U32) :
+    (rel : LinkClockRel c₀ s targetClock l h) (bs : Slice U32) :
     ∃ s', Link.set_ipv4_broadcasts Mem s bs = ok s' ∧ s'.now = s.now ∧
       LinkClockRel c₀ s' targetClock
         (l ++ [.directSetIpv4Broadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h := by
   obtain ⟨cs, body⟩ := rel
   obtain ⟨s', hrun, cs', body'⟩ :=
-    LinkConfigRel.set_ipv4_broadcasts_step_at (clock := s.now) ⟨cs, body.at_target⟩ body.clock_le spaced bs
+    LinkConfigRel.set_ipv4_broadcasts_step_at (clock := s.now) ⟨cs, body.at_target⟩ body.clock_le bs
   have hrun : Link.set_ipv4_broadcasts Mem s bs = ok s' := hrun
   have hnow : s'.now = s.now := (set_ipv4_broadcasts_keeps hrun).1.2.1
   exact ⟨s', hrun, hnow, cs', ⟨hnow.symm ▸ body.clock_le, body'⟩⟩

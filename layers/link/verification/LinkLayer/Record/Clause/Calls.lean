@@ -426,7 +426,7 @@ structure Collect (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : 
   clock_le : q.arp.clock ≤ t
   not_router : (q.nd.routers a).isNone = true
   cache_eq : q.nd.cache a = some en
-  collectable : (en.reach = .stale ∨ en.reach = .reachable)
+  collectable : en.reach ≠ .incomplete
   missed : missedAt c q.nd t m
   next : q' = { q.at t with nd := { q.nd.setEntry t a none false with missedDeadline := m } }
 

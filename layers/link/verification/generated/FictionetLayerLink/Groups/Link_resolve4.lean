@@ -7,7 +7,7 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.pending
 public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
-public import FictionetLayerLink.Groups.NO_NEIGHBOUR
+public import FictionetLayerLink.Groups.emptied
 public import FictionetLayerLink.Groups.Link_ready_at
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_next_arp_loop
@@ -17,7 +17,7 @@ public import FictionetLayerLink.Groups.Link_place_of_loop0
 public import FictionetLayerLink.Groups.Link_held
 public import FictionetLayerLink.Groups.Link_place_for
 public import FictionetLayerLink.Groups.Link_freed_at_loop
-public import FictionetLayerLink.Groups.Link_failed4
+public import FictionetLayerLink.Groups.Link_failed4_loop
 public import FictionetLayerLink.Groups.Link_ask_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -101,7 +101,9 @@ def Link.resolve4
                 let (n, index_mut_back) ← Slice.index_mut_usize s1 at1
                 let n1 ←
                   if «at» = count
-                  then ok { NO_NEIGHBOUR with address }
+                  then do
+                       let n2 ← emptied n
+                       ok { n2 with address }
                   else ok n
                 let n2 ←
                   if asks
@@ -141,7 +143,9 @@ def Link.resolve4
                   let (n, index_mut_back) ← Slice.index_mut_usize s1 at1
                   let n1 ←
                     if «at» = count
-                    then ok { NO_NEIGHBOUR with address }
+                    then do
+                         let n2 ← emptied n
+                         ok { n2 with address }
                     else ok n
                   let n2 ←
                     if asks
@@ -190,7 +194,9 @@ def Link.resolve4
               let (n, index_mut_back) ← Slice.index_mut_usize s1 «at»
               let n1 ←
                 if «at» = count
-                then ok { NO_NEIGHBOUR with address }
+                then do
+                     let n2 ← emptied n
+                     ok { n2 with address }
                 else ok n
               let n2 ←
                 if asks
@@ -228,7 +234,9 @@ def Link.resolve4
                 let (n, index_mut_back) ← Slice.index_mut_usize s1 «at»
                 let n1 ←
                   if «at» = count
-                  then ok { NO_NEIGHBOUR with address }
+                  then do
+                       let n2 ← emptied n
+                       ok { n2 with address }
                   else ok n
                 let n2 ←
                   if asks
@@ -288,7 +296,9 @@ def Link.resolve4
                   let (n, index_mut_back) ← Slice.index_mut_usize s1 at1
                   let n1 ←
                     if «at» = count
-                    then ok { NO_NEIGHBOUR with address }
+                    then do
+                         let n2 ← emptied n
+                         ok { n2 with address }
                     else ok n
                   let n2 ←
                     if asks
@@ -330,7 +340,9 @@ def Link.resolve4
                     let (n, index_mut_back) ← Slice.index_mut_usize s1 at1
                     let n1 ←
                       if «at» = count
-                      then ok { NO_NEIGHBOUR with address }
+                      then do
+                           let n2 ← emptied n
+                           ok { n2 with address }
                       else ok n
                     let n2 ←
                       if asks
@@ -379,7 +391,9 @@ def Link.resolve4
                 let (n, index_mut_back) ← Slice.index_mut_usize s1 «at»
                 let n1 ←
                   if «at» = count
-                  then ok { NO_NEIGHBOUR with address }
+                  then do
+                       let n2 ← emptied n
+                       ok { n2 with address }
                   else ok n
                 let n2 ←
                   if asks
@@ -419,7 +433,9 @@ def Link.resolve4
                   let (n, index_mut_back) ← Slice.index_mut_usize s1 «at»
                   let n1 ←
                     if «at» = count
-                    then ok { NO_NEIGHBOUR with address }
+                    then do
+                         let n2 ← emptied n
+                         ok { n2 with address }
                     else ok n
                   let n2 ←
                     if asks

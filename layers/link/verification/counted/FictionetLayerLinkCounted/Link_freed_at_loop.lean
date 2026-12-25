@@ -84,19 +84,11 @@ def Link.freed_at_loop
               last_deferral := w1,
               prior_deferral := w2
             } «at»
-        let i21 ← _root_.Counted.lift (lift (core.num.U64.saturating_add i20 retry_ms))
-        _root_.Counted.C.pure (core.num.U64.saturating_add i21 i7)
-      else
-        counted_do
-        let b1 ←
-          match n1.kept with
-          | Kept.Empty => _root_.Counted.C.pure true
-          | Kept.Wanted => _root_.Counted.C.pure false
-          | Kept.Unresolved => _root_.Counted.C.pure false
-          | Kept.Resolved => _root_.Counted.C.pure false
-        if b1 && (n1.until > free_at)
-        then _root_.Counted.C.pure n1.until
-        else _root_.Counted.C.pure free_at
+        let free_at2 ← _root_.Counted.lift (lift (core.num.U64.saturating_add i20 retry_ms))
+        if n1.failed.until > free_at2
+        then _root_.Counted.C.pure n1.failed.until
+        else _root_.Counted.C.pure free_at2
+      else _root_.Counted.C.pure free_at
     let earliest1 ← if free_at1 < earliest
                       then _root_.Counted.C.pure free_at1
                       else _root_.Counted.C.pure earliest
