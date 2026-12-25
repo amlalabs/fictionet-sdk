@@ -64,7 +64,7 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
       (List.not_mem_nil no).elim) (.of_entries kept.tcpEntries)
   refine tcp.then (fun m₁ at₁ ⟨base₁, same₁, alone₁⟩ => ?_) (nothing (b := before.withTcp next.tcp) rfl rfl)
   obtain ⟨_, _, _, on⟩ := at₁.udpSince
-  obtain ⟨_, _, _, _, _, _, _, _, done, logged, shown, _, sizes⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, done, logged, shown, ⟨_, rfl, silent⟩, sizes⟩ :=
     on.synced (ss := before.sockets) at₁.lower.sourcesValid at₁.lower.sizesCopied run
   have synced₁ : PublicSynced p ((before.withTcp next.tcp).withUdp next.udp) m₁ :=
     ⟨by rw [base₁]; exact mtu, by change PayloadsAt _ (udpSizes next.udp.udp); rw [sizes]; exact at₁.lower.sizesCopied⟩
@@ -80,7 +80,7 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
       .of_none rfl rfl ⟨⟨kept.arrived, id, id⟩, rfl, rfl⟩
     refine ⟨m₂, [], .refl m₂, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here),
       (fun _ here => nomatch here), rfl, quiet, .same rfl rfl rfl rfl,
-      at₂.sameTables synced₂ rfl rfl, synced₂, same₁.trans same₂, _, alone₁.trans alone₂, shown⟩
+      at₂.sameTables synced₂ rfl rfl, synced₂, same₁.trans same₂, _, _, alone₁.trans alone₂, shown, silent⟩
 
 #print axioms public_slow_sync_law
 

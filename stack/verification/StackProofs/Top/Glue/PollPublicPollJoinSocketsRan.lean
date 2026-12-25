@@ -112,7 +112,7 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
     (reports : TcpReportsKept before.sockets.tcp next items) :
     PublicPollRan (told := told) p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
       (fun last => last.base = model.base ∧ PublicBookStill model last ∧
-        PublicTransportsLogged model last steps items []) := by
+        PublicTransportsLogged model last steps items [] []) := by
   refine ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ items },
     steps.map .tcpStep ++ items.map .tcp, ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
     ⟨.of_empty rfl rfl (by simp [PublicObservation.ipSteps, List.filterMap_map])
@@ -123,7 +123,8 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
       (by rwa [tcps_shown]), by rw [tcps_shown]; exact reports, [],
       by simpa [PublicObservation.udps, List.filterMap_map] using PublicUdpCrossing.nil, .of_entries rfl fun _ => rfl⟩,
     ⟨rfl, .refl _ _, .refl _ _, stamped⟩,
-    at_.tcpStepped mtu above live, rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, (List.append_nil _).symm⟩
+    at_.tcpStepped mtu above live, rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, (List.append_nil _).symm,
+      (List.append_nil _).symm⟩
   · constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
       PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
       PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]

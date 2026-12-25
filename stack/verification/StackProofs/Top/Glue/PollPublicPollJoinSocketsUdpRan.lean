@@ -26,7 +26,7 @@ theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before mo
     (errors : UdpErrorsKept model.base.mtu.val before.sockets.udp next items) :
     PublicPollRan (told := told) p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
       (fun last => PublicSynced p (before.withUdp next) last ∧ PublicBookStill model last ∧
-        PublicTransportsLogged model last [] [] ordinary) := by
+        PublicTransportsLogged model last [] [] ordinary log) := by
   obtain ⟨_, logged, noSend, crossing, ledger, owes, written, lookups, st, ordinals, bootstraps, noUdpCall⟩ := since
   have shown : PublicObservation.udps (p := p)
       (ordinary.map .udpStep ++ log.map .udp ++ ends.map fun e => .udpEnded e.1 e.2) = log := by
@@ -47,7 +47,7 @@ theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before mo
     ⟨quiet, .of_entries rfl noTcp, items, by rwa [shown], errors⟩,
     .same rfl rfl rfl rfl, at_.of_same_link rfl rfl rfl { at_.lower with } at_.tcp ?_ ?_ (.inl synced),
       synced, ⟨rfl, rfl, rfl⟩, rfl, rfl,
-      (List.append_nil _).symm, (List.append_nil _).symm, ran⟩
+      (List.append_nil _).symm, (List.append_nil _).symm, ran, logged⟩
   · constructor <;> try exact bootstraps
     all_goals simp [ran, logged, PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
       PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,

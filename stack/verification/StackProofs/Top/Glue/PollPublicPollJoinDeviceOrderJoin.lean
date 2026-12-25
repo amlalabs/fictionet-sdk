@@ -120,6 +120,7 @@ private theorem quiet_plain {before after : p.State} {one two : List (PublicDevi
   noUserCall := by rw [PublicObservation.plain_tcps]; exact quiet.noUserCall
   noSend := by rw [PublicObservation.plain_udps]; exact quiet.noSend
   udpCrossed := by rw [PublicObservation.plain_udps]; exact quiet.udpCrossed
+  noUdpCall := by rw [PublicObservation.plain_udps]; exact quiet.noUdpCall
   heard h := quiet.heard (h.imp_right fun loud silent => loud ⟨by rw [PublicObservation.plain_tcps]; exact silent.taken,
     by rw [PublicObservation.plain_tcps]; exact silent.reports, by rw [PublicObservation.plain_udps]; exact silent.udp⟩)
 
