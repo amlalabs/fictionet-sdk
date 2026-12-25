@@ -38,7 +38,7 @@ theorem SameWait.waitsClosed {a : Agreed} {log grown : List (Entry M)} (same : S
 private theorem no_segment {e : Entry M} (quiet : WaitQuiet e) {ev : Event} (event : e.event? = some ev) :
     ev.tx? = none ∧ ev.rx? = none := by
   unfold Entry.event? at event
-  split at event <;> cases event <;> first | exact quiet.elim | exact ⟨rfl, rfl⟩ | skip
+  split at event <;> cases event <;> try exact quiet.elim
   cases ev <;> first | exact quiet.elim | exact ⟨rfl, rfl⟩
 
 private theorem sameWait_snoc (a : Agreed) (log : List (Entry M)) {e : Entry M} (quiet : WaitQuiet e) :
@@ -55,7 +55,7 @@ private theorem sameWait_snoc (a : Agreed) (log : List (Entry M)) {e : Entry M} 
       simp only [List.filterMap_cons, event, List.filterMap_nil]
       unfold sndState
       rw [Progress.withPrefix_append, List.foldl_append]
-      cases ev <;> first | rfl | cases no_tx | cases no_rx
+      cases ev <;> first | rfl | exact nomatch no_tx | exact nomatch no_rx
   have no_sent : ∀ s m, e ≠ .sent s m := by rintro s m rfl; exact quiet
   refine ⟨by unfold established peerSyn; rw [read.2.1, read.2.2], read.2.2, ?_, ?_, by unfold ourFinSeq; rw [read.1]⟩
   · have sent : sentNew a (log ++ [e]) = sentNew a log := by
