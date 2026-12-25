@@ -10,6 +10,7 @@ import IpLayer.Lemmas.SpecFields.HostRules
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Lemmas.Host.RedirStands
 import IpLayer.Lemmas.Arrive.HostMoves
+import IpLayer.Lemmas.V4.Deliver.RedirectMessage
 
 /-! # IP layer proofs: V4 Deliver
 
@@ -667,9 +668,17 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
 theorem v4_handle_redirect_moves {sender : U32} {message : Slice U8}
-    (ran : v4.handle_redirect mem h sender message = ok h') : HostMoves now h h' := by
+    (ran : v4.handle_redirect mem h sender message = ok h') :
+    HostMoves now h h' (IpLayerTop.QuotedBy (wire message.val) h') := by
   walk ran h'
   unfold v4.handle_redirect
-  answer_steps <;> exact .same rfl rfl ⟨rfl, rfl⟩
+  answer_steps
+  all_goals first
+    | exact .same rfl rfl ⟨rfl, rfl⟩
+    | (refine ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inl ⟨rfl, rfl⟩, rfl,
+         .inr ⟨fun redirect learned => ?_, fun free plain redirect learned => ?_⟩⟩ <;>
+         simp only [IpLayerHost.redirOf, ↓reduceIte, Option.some.injEq] at learned <;> subst learned
+       · exact IpLayerTop.quoted_destination ‹_› ‹_› ‹_› ‹_› ‹_› ‹_›
+       · grind [IpLayerHost.next_hop4_for_at_default])
 
 end IpLayerMoves

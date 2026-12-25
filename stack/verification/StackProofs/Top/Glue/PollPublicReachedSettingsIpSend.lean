@@ -32,15 +32,7 @@ variable {R MB : Usize} {P : StackEffect.StackIp R MB → Prop} {D TM UM TE UE B
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P' Rows Addr
 
-theorem lower_drain_keeps_ip_property (keep : IpKeeper P) {driver : device.Device D} {now : time.Instant}
-    {s out : Stack R MB} {dev outDev : D} {before continues marked : Bool}
-    (run : LowerDrain driver now s dev before out outDev continues marked) :
-    IpKept P s.ip out.ip := by
-  induction run with
-  | idle step | blocked step | retry step => exact lower_step_keeps_ip_property keep step
-  | sent step _ ih => exact (lower_step_keeps_ip_property keep step).trans ih
-
-theorem tcp_step_keeps_ip_property (keep : IpKeeper P) (isIp : Bool) (driver : device.Device D)
+theorem tcp_step_keeps_ip_property (keep : IpQuietKeeper P) (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P' Rows Addr)
     {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
@@ -139,7 +131,7 @@ theorem tcp_step_keeps_ip_property (keep : IpKeeper P) (isIp : Bool) (driver : d
         have hr2 := hr1.trans (hEmitEth hemit)
         split at step <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact ⟨hr2, rfl, rfl⟩)
 
-theorem udp_step_keeps_ip_property (keep : IpKeeper P) (isIp : Bool) (driver : device.Device D)
+theorem udp_step_keeps_ip_property (keep : IpQuietKeeper P) (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P' Rows Addr)
     {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}

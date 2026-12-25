@@ -1,9 +1,12 @@
 import IpLayer.Top.Idle
+import IpLayer.Top.OfNew
 import IpLayer.Top.Waiting
 import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollInitialIface
+import StackProofs.Top.Glue.PollIpNoWait
 import StackProofs.Top.Glue.PollNativeConfigureOwed
 import StackProofs.Top.Glue.PollNativeGivenSetters
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 
 /-! # IP is idle in a new interface, and stays so when it is configured -/
 
@@ -65,6 +68,38 @@ theorem InitialIfaceFacts.ip_slots {D : Type} {driver : device.Device D} {addres
   rw [same]
   exact (IpLayerTop.slots_of_new new configured).trans (IpLayerTop.limits_slots limits)
 
+/-- A new interface's IP has places for four owed messages. -/
+theorem InitialIfaceFacts.ip_ring {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
+    {sources : fictionet_layer_link.Sources} {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
+    (made : InitialIfaceFacts driver address sources dev now s dev') : s.stack.ip.host.icmp.count = 4#usize := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, limits, _, new, configured, same, _⟩ := made.readback
+  obtain ⟨_, _, limits⟩ := Library.bind_ok_inv limits
+  obtain ⟨_, _, limits⟩ := Library.bind_ok_inv limits
+  rw [same]
+  exact (IpLayerTop.ring_of_new new configured).trans (IpLayerTop.limits_messages limits)
+
+/-- A new interface's IP has no Redirect in force and no reassembly open. -/
+theorem InitialIfaceFacts.ip_brought_none {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
+    {sources : fictionet_layer_link.Sources} {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
+    (made : InitialIfaceFacts driver address sources dev now s dev') : IpLayerHost.redirOf s.stack.ip.host = none ∧
+      ∀ i, ¬ IpLayerMoves.SlotUsed (ipMem R MB) s.stack.ip.reasm.slots i := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, new, configured, same, _⟩ := made.readback
+  have none_ := IpLayerTop.no_redirect_of_configured configured
+  rw [same]
+  exact ⟨none_, fun _ ⟨_, here, used⟩ =>
+    used (IpLayerTop.free_of_new StackDriven.ipMem_laws new configured here)⟩
+
+/-- A new interface's IP waits for nothing. -/
+theorem InitialIfaceFacts.ip_no_wait {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
+    {sources : fictionet_layer_link.Sources} {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
+    (made : InitialIfaceFacts driver address sources dev now s dev') : IpNoWait s.stack.ip := by
+  obtain ⟨_, _, _, _, _, _, _, ip, _, _, _, _, _, _, _, _, _, _, _, new, configured, same, _⟩ := made.readback
+  obtain ⟨_, _, waits⟩ := native_configured_readback (before := { s.stack with ip }) (after := { s.stack with ip := _ }) configured
+  cases (IpEffect.ip_new_effect _ _ _ _ _).mp new with
+  | created _ _ _ _ _ _ _ _ deferred retry =>
+    exact ⟨((congrArg (·.retry) same).trans (congrArg (·.retry) waits)).trans retry,
+      ((congrArg (·.deferred_at) same).trans (congrArg (·.deferred_at) waits)).trans deferred⟩
+
 /-- Taking a list of addresses keeps IP idle, and keeps its reassembly table. -/
 theorem set_ip_addrs_ip_idle {s next : iface.InterfaceOf R MB} {cidrs : Slice given.GivenCidr}
     (run : iface.InterfaceOf.set_ip_addrs s cidrs = ok (true, next)) (idle : IpLayerTop.Idle s.stack.ip) :
@@ -84,6 +119,9 @@ theorem set_ip_addrs_ip_idle {s next : iface.InterfaceOf R MB} {cidrs : Slice gi
 
 #print axioms InitialIfaceFacts.ip_idle
 #print axioms InitialIfaceFacts.ip_slots
+#print axioms InitialIfaceFacts.ip_ring
+#print axioms InitialIfaceFacts.ip_brought_none
+#print axioms InitialIfaceFacts.ip_no_wait
 #print axioms set_ip_addrs_ip_idle
 #print axioms NativeStackConfigureStages.ip_idle
 

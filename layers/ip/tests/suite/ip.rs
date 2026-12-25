@@ -5,7 +5,7 @@
 
 use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Header, Layer, PairRefusal, Sending, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Sending, Takes};
 use fictionet_interface_datagrams::{DfMode, IpSend, PortUnreachable, SendRefusal, Up, Upward};
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
@@ -3287,15 +3287,21 @@ fn the_configured_constructor_takes_the_edges() {
 
 // ---- the IPv4 default gateway as a call on IP ----
 
-/// An ICMP Redirect from `by` about a datagram from `from` to `to`, naming
-/// the gateway `named`, arrives at the host.
-fn redirect_for(l: &mut Ip<Heap>, by: u32, from: u32, to: u32, named: u32) {
-    let mut m = vec![5, 1, 0, 0];
-    m.extend(named.to_be_bytes());
+/// The ICMP message of type `kind` and code 1 with `word` in its second four
+/// octets, about a datagram from `from` to `to`.
+fn about(kind: u8, word: u32, from: u32, to: u32) -> Vec<u8> {
+    let mut m = vec![kind, 1, 0, 0];
+    m.extend(word.to_be_bytes());
     m.extend(v4(17, from, to, &[0; 8]));
     let sum = internet(&m);
     m[2..4].copy_from_slice(&sum.to_be_bytes());
-    let _ = arrive4(l, &v4(1, by, ME, &m));
+    m
+}
+
+/// An ICMP Redirect from `by` about a datagram from `from` to `to`, naming
+/// the gateway `named`, arrives at the host.
+fn redirect_for(l: &mut Ip<Heap>, by: u32, from: u32, to: u32, named: u32) {
+    let _ = arrive4(l, &v4(1, by, ME, &about(5, named, from, to)));
 }
 
 /// A Redirect the host learned after the caller took one out came from the
@@ -3344,6 +3350,72 @@ fn a_redirect_for_a_path_left_without_a_router_goes() {
     l.configured();
     l.set_gateway4(1000, 0, taken);
     assert_eq!(l.host.next_hop4_for_at(ME, FAR, 0, 1000), None);
+}
+
+/// The packet `p` in two fragments, the first with 16 octets of its data.
+fn halves(p: &[u8]) -> [Vec<u8>; 2] {
+    [(&p[20..36], 0x2000), (&p[36..], 2)].map(|(data, place): (_, u16)| {
+        let mut f = v4(p[9], header4(p).unwrap().source, ME, data);
+        f[4..8].copy_from_slice(&[0, 7, (place >> 8) as u8, place as u8]);
+        f[10..12].fill(0);
+        let sum = internet(&f[..20]);
+        f[10..12].copy_from_slice(&sum.to_be_bytes());
+        f
+    })
+}
+
+/// Only a Redirect moves a path off its route (RFC 1122 section 3.2.2.2).
+/// Once the one in force has gone with its gateway, no other message brings
+/// one back, whole or in fragments, and neither does a send, a release or a
+/// change of the configuration; the next Redirect does.
+#[test]
+fn only_a_redirect_brings_one_after_the_last_has_gone() {
+    let messages = [
+        (1, about(5, G2, ME, FAR), true),
+        (1, echo_request(&[5; 24]), false),
+        (1, about(0, G2, ME, FAR), false),
+        (1, about(3, G2, ME, FAR), false),
+        (1, about(11, G2, ME, FAR), false),
+        (1, about(12, G2, ME, FAR), false),
+        (17, about(5, G2, ME, FAR), false),
+    ];
+    for (protocol, message, redirects) in messages {
+        for whole in [true, false] {
+            let mut config = Config::new(1500);
+            config.gateway4 = YOU;
+            let mut l = layer_with(config);
+            redirect_for(&mut l, YOU, ME, FAR, G2);
+            assert_eq!(l.host.next_hop4_for_at(ME, FAR, 0, 0), Some(G2));
+            l.set_gateway4(0, G1, None);
+            assert_eq!(l.host.next_hop4_for_at(ME, FAR, 0, 0), Some(G1));
+
+            let packet = v4(protocol, G1, ME, &message);
+            let arrivals = if whole {
+                vec![packet]
+            } else {
+                halves(&packet).to_vec()
+            };
+            for p in &arrivals {
+                if matches!(arrive4(&mut l, p), Arrival::Held) {
+                    l.release(0, None);
+                }
+            }
+            while let Some(h) = l.prepare(0) {
+                l.emit(0, &mut vec![0; h.len]);
+            }
+            let request = send(ME, FAR);
+            let header = now(l.header(&request));
+            l.wrap(0, &request, &mut vec![0; header.len + 20]);
+            l.set_any_ip(0, true);
+            l.set_any_ip(0, false);
+            assert_eq!(
+                l.host.next_hop4_for_at(ME, FAR, 0, 0),
+                Some(if redirects { G2 } else { G1 }),
+                "protocol {protocol}, type {}, whole: {whole}",
+                message[0]
+            );
+        }
+    }
 }
 
 // ---- what a held IPv4 Redirect stands on ----

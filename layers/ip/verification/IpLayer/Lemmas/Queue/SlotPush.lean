@@ -672,12 +672,13 @@ theorem limitInv_new :
 theorem limitInv_rateLimited (lim : icmp.Limit) (past : List Nat)
     (h : LimitInv lim past) : Icmp6RateLimited 9 1 (past.map (· / 100)) := h.rate_limited
 
-/-- `icmp.Limit.take` always succeeds (`ok (allowed, lim')`) for any token count
-`≤ 10` (used for the separate IPv4 error rate limit `host.limit4`). -/
-theorem limit_take_ok (lim : icmp.Limit) (now : U64) (htok : lim.tokens.val ≤ 10) :
-    ∃ allowed lim', icmp.Limit.take lim now = ok (allowed, lim') ∧ lim'.tokens.val ≤ 10 := by
+/-- A token limit answers at any time: it takes one token at most, and allows the error when one was left. -/
+theorem limit_take_spends (lim : icmp.Limit) (now : U64) (htok : lim.tokens.val ≤ 10) :
+    ∃ allowed lim', icmp.Limit.take lim now = ok (allowed, lim') ∧ lim'.tokens.val ≤ 10 ∧
+      lim.tokens.val ≤ lim'.tokens.val + 1 ∧ (0 < lim.tokens.val → allowed = true) := by
   have hB : icmp.BURST = 10#u64 := IpEffect.icmp_BURST_eq
-  have htake : icmp.Limit.take lim now ⦃ res => res.2.tokens.val ≤ 10 ⦄ := by
+  have htake : icmp.Limit.take lim now ⦃ res => res.2.tokens.val ≤ 10 ∧
+      lim.tokens.val ≤ res.2.tokens.val + 1 ∧ (0 < lim.tokens.val → res.1 = true) ⦄ := by
     unfold icmp.Limit.take
     step as ⟨nt, hnt⟩
     step as ⟨lt, hlt⟩
@@ -691,33 +692,43 @@ theorem limit_take_ok (lim : icmp.Limit) (now : U64) (htok : lim.tokens.val ≤ 
         have hne0 : ¬ (10#u64 = 0#u64) := by decide
         simp only [hne0, ↓reduceIte]
         step as ⟨r, hr⟩
-        show r.val ≤ 10; omega
+        exact ⟨by omega, by omega, fun _ => trivial⟩
       · simp only [hge, ↓reduceIte]
         have hlt_el : el.val < rm.val := by scalar_tac
         step as ⟨sum, hsum⟩
         by_cases hz : sum = 0#u64
-        · simp only [hz, ↓reduceIte, WP.spec_ok]; decide
+        · have : sum.val = 0 := by rw [hz]; rfl
+          omega
         · simp only [hz, ↓reduceIte]
           have hpos : 0 < sum.val := by
             have : sum.val ≠ 0 := fun e => hz (UScalar.eq_of_val_eq (by rw [e]; rfl))
             omega
           step as ⟨r, hr⟩
-          show r.val ≤ 10; omega
+          exact ⟨by omega, by omega, fun _ => trivial⟩
     · simp only [hgt, ↓reduceIte]
       rw [bind_ok]
       change (if lim.tokens = 0#u64 then ok (false, ({ tokens := lim.tokens, last := lim.last } : icmp.Limit))
         else do
           let i2 ← lim.tokens - 1#u64
-          ok (true, ({ tokens := i2, last := lim.last } : icmp.Limit))) ⦃ res => res.2.tokens.val ≤ 10 ⦄
+          ok (true, ({ tokens := i2, last := lim.last } : icmp.Limit))) ⦃ res => res.2.tokens.val ≤ 10 ∧
+      lim.tokens.val ≤ res.2.tokens.val + 1 ∧ (0 < lim.tokens.val → res.1 = true) ⦄
       by_cases hz : lim.tokens = 0#u64
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true hz), WP.spec_ok]; exact htok
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true hz), WP.spec_ok]
+        exact ⟨htok, Nat.le_succ _, fun some_ => absurd (congrArg UScalar.val hz) (Nat.pos_iff_ne_zero.mp some_)⟩
       · simp only [hz, ↓reduceIte]
         have hpos : 0 < lim.tokens.val := by
           have : lim.tokens.val ≠ 0 := fun e => hz (UScalar.eq_of_val_eq (by rw [e]; rfl))
           omega
         step as ⟨r, hr⟩
-        show r.val ≤ 10; omega
+        exact ⟨by omega, by omega, fun _ => trivial⟩
   obtain ⟨⟨b, l'⟩, hok, hle⟩ := ok_of_spec htake
   exact ⟨b, l', hok, hle⟩
+
+/-- `icmp.Limit.take` always succeeds (`ok (allowed, lim')`) for any token count
+`≤ 10` (used for the separate IPv4 error rate limit `host.limit4`). -/
+theorem limit_take_ok (lim : icmp.Limit) (now : U64) (htok : lim.tokens.val ≤ 10) :
+    ∃ allowed lim', icmp.Limit.take lim now = ok (allowed, lim') ∧ lim'.tokens.val ≤ 10 :=
+  have ⟨allowed, lim', run, tokens, _⟩ := limit_take_spends lim now htok
+  ⟨allowed, lim', run, tokens⟩
 
 end IpLayerQueue

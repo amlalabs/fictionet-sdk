@@ -49,6 +49,10 @@ theorem igmpPacket_length (kind : Igmp2Kind) (src dst group : U32) :
     (igmpPacket kind src dst group).length = 32 := by
   simp [igmpPacket, withChecksum, overwrite]
 
+theorem igmpPacket_protocol (kind : Igmp2Kind) (src dst group : U32) :
+    v4Protocol (igmpPacket kind src dst group) = 2 := by
+  rw [igmpPacket_eq]; rfl
+
 /-- The header `write_igmp_header` writes over the first 24 octets of `h`. -/
 theorem write_igmp_header_val (src d : U32) (h : Slice U8) (h24 : 24 ≤ h.length) :
     ∃ r, multicast.write_igmp_header src d h = ok r ∧

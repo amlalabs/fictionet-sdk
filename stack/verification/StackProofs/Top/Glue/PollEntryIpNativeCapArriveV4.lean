@@ -485,7 +485,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
           (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil habvC) qRel hnrC (by change Whole.Step ({ st0 with q := q1 }.hostConfig c₀) _ _ _ _; rw [hhcQ1]; exact hstepC))
       obtain ⟨_, _, _, hinvRel0, _, hsame0, _⟩ := v4_held_evolved_release (plain4 := (.inr rfl)) hhd now none
       have howedRel : ∀ f ∈ qRel.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 := fun f hf => by
-        rw [← hmtu0]; exact hinvRel0.owedWire f (by simpa [(hsame0 (Or.inl rfl)).2] using hf)
+        rw [← hmtu0]; have full := hinvRel0.owedWire f (by simpa [(hsame0 (Or.inl rfl)).2] using hf); exact ⟨full.1, full.2.1⟩
       have hAtEvD : r.At t [evD] := fun x hx tx htx => by
         have hxe := List.mem_singleton.mp hx; rw [hxe] at htx; change ipEvolvedTime c₀ evD = some tx at htx
         rcases htmC with htn | hts

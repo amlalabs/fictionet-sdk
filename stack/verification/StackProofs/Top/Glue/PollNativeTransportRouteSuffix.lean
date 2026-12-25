@@ -150,7 +150,7 @@ private theorem transport_wrap_v4_suffix
     exact ipNativeRouted_onTime_of_runs atSt.runsInit
       (fun k a member _ => atSt.inv.shadowRouted.sound k a member)
       reached.runsInit after.heldNone
-      (fun f member => by rw [← atSt.mtu_eq_base]; exact after.owedWire f member) timed
+      (after.owedFits atSt.mtu_eq_base) timed
 
 private theorem transport_wrap_v6_suffix
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
@@ -253,7 +253,7 @@ private theorem transport_wrap_v6_suffix
     exact ipNativeRouted_onTime_of_runs atSt.runsInit
       (fun k a member _ => atSt.inv.shadowRouted.sound k a member)
       reached.runsInit after.heldNone
-      (fun f member => by rw [← atSt.mtu_eq_base]; exact after.owedWire f member) timed
+      (after.owedFits atSt.mtu_eq_base) timed
 
 /-- The actual native wrap extends the same reached IP history with the
 request-indexed transport event and the corresponding native age event. -/

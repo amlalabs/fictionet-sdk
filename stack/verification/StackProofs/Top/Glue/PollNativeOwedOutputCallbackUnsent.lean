@@ -127,7 +127,7 @@ theorem ipNativeUnifiedAt_owed_unsent
     aged := by show nextSh.q.aged = s'.host.now.val; rw [hAged', hNowEq]; exact related.aged }, by show nextSh.q.owed = rest; rw [stateEq], hAt,
     ipNativeRouted_onTime_of_runs related.runsInit
       (fun k a member _ => related.inv.shadowRouted.sound k a member) hRunsInit invSh'.heldNone
-      (fun f member => by simpa only [hMtu] using invSh'.owedWire f member) hAt⟩
+      (invSh'.owedFits hMtu) hAt⟩
 
 #print axioms ipNativeUnifiedAt_owed_unsent
 

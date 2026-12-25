@@ -92,8 +92,8 @@ theorem GivenHeld.step {before after : p.State} {call : PublicCall p before afte
   obtain ⟨addresses, routes⟩ := PublicCall.given_after call
   rw [← shown.said, held.addresses] at addresses
   rw [← shown.said, held.routes] at routes
-  have asked : told.asked = g.asked := congrArg (·.2.2.2.1) tells.settings
-  have paths : told.routes = g.routes := congrArg (·.2.2.2.2) tells.settings
+  have asked : told.asked = g.asked := congrArg (·.2.2.2.2.1) tells.settings
+  have paths : told.routes = g.routes := congrArg (·.2.2.2.2.2.1) tells.settings
   constructor
   · rw [addresses, ← asked]; rfl
   · rw [routes, ← paths]; rfl

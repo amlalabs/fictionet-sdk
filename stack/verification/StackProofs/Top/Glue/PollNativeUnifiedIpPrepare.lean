@@ -359,7 +359,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
     fun hc => hc.of_subset_routes (fun e he => Or.inl (by rw [← hRoutesEq]; exact he))
   have hOnTime0 : OnTime r l es (r.clock l now) (r.clock l now) :=
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => hinv.sound k r0 hm)
-      hAtFin.runsInit hAtFin.inv.shadowRouted.heldNone (fun f hf => by rw [← hMtu]; exact hAtFin.inv.shadowRouted.owedWire f hf) hAt_es
+      hAtFin.runsInit hAtFin.inv.shadowRouted.heldNone (hAtFin.inv.shadowRouted.owedFits hMtu) hAt_es
   refine ⟨o, s3, es, st_fin, sp.prep_ok, hAtFin, hQuiet_es, hns_fin, hclean6_fin, hTimer, hAt_es, ?_, ?_⟩
   · intro hd ho
     refine ⟨hOnTime0, fun hgt1280 => ?_⟩
@@ -401,7 +401,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
     · have hrec1 := hOnTime0 hrec
       have hlog1 := routedOnTimeLog_of_recoverable hrec1
       refine ipNativeRouted_recoverable_of_not_overdue hAtFin.runsInit hlog1 hAtFin.inv.shadowRouted.heldNone
-        (fun f hf => by rw [← hMtu]; exact hAtFin.inv.shadowRouted.owedWire f hf) (r.clock l now + 1) ?_
+        (hAtFin.inv.shadowRouted.owedFits hMtu) (r.clock l now + 1) ?_
       rintro ⟨k0, r0, hm0, _, hlt0⟩
       have hnd := sp.not_due (k0, r0) (by rw [← hFinReasm]; exact hm0)
       dsimp only at hnd; change r0.deadline < _ at hlt0; rw [hclk] at hlt0; omega

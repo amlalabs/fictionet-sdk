@@ -524,7 +524,8 @@ theorem native_v4_redirect_taking
   -- The messages of a path that another Redirect held go back to that path's own first hop.
   obtain ⟨i21, owed1, hi21, hc21, hsz21, howes21, hwire21, hback⟩ : ∃ (i21 : _) (owed1 : _),
       redirStage1 mem s.host qsrc qdst qtos = ok i21 ∧ i21.count = s.host.icmp.count ∧ i21.size = s.host.icmp.size ∧
-      Owes mem i21 owed1 ∧ (∀ f ∈ owed1, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0) ∧
+      Owes mem i21 owed1 ∧ (∀ f ∈ owed1, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
+        (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)) ∧
       (owed1 = q.owed ∨ ∃ back : U32,
         ¬ (s.host.redirect4_src = qsrc ∧ s.host.redirect4_dst = qdst ∧ s.host.redirect4_tos = qtos) ∧
         view0.nextHop4 s.host.now s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos = some back ∧
@@ -552,7 +553,8 @@ theorem native_v4_redirect_taking
           hr1.count_eq, hr1.size_eq, hr1.owes, fun f' hf' => by
             obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'
             exact ⟨by rw [rerouteFrame_bytes]; exact (hinv.owedWire f hf).1,
-              by rw [rerouteFrame_tos]; exact (hinv.owedWire f hf).2⟩, .inr ⟨back, apart, rfl, rfl⟩⟩
+              by rw [rerouteFrame_tos]; exact (hinv.owedWire f hf).2.1,
+              by rw [rerouteFrame_bytes]; exact (hinv.owedWire f hf).2.2⟩, .inr ⟨back, apart, rfl, rfl⟩⟩
     · exact ⟨s.host.icmp, q.owed, by unfold redirStage1; simp [Bool.eq_false_iff.mpr hrep], rfl, rfl, hinv.owed,
         hinv.owedWire, .inl rfl⟩
   obtain ⟨i22, hr2⟩ := reroute4_spec mem hinv.memLaws i21 owed1 qsrc qdst qtos gw howes21 (by rw [hc21]; exact hinv.icmpCountHalf)
@@ -588,7 +590,8 @@ theorem native_v4_redirect_taking
       icmpCountHalf := by show i22.count.val + i22.count.val ≤ _; rw [hr2.count_eq, hc21]; exact hinv.icmpCountHalf
       icmpSizeMtu := by show c.mtu.val ≤ i22.size.val; rw [hr2.size_eq, hsz21]; exact hinv.icmpSizeMtu
       icmpSizeMax := by show i22.size.val ≤ 65535; rw [hr2.size_eq, hsz21]; exact hinv.icmpSizeMax
-      owedWire := fun f' hf' => by obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'; exact ⟨by rw [rerouteFrame_bytes]; exact (hwire21 f hf).1, by rw [rerouteFrame_tos]; exact (hwire21 f hf).2⟩
+      owedWire := fun f' hf' => by obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'; exact ⟨by rw [rerouteFrame_bytes]; exact (hwire21 f hf).1,
+        by rw [rerouteFrame_tos]; exact (hwire21 f hf).2.1, by rw [rerouteFrame_bytes]; exact (hwire21 f hf).2.2⟩
       ringFrozen := by show q.ring = i22.count.val; rw [hr2.count_eq, hc21]; exact hinv.ringFrozen }
   have hred_ok : Host.Redirected q.paths (source4 w) kq (natBytes 4 gw.val) st' :=
     RedirectedFields.spec {

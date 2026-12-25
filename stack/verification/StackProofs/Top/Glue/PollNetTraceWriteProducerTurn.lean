@@ -295,7 +295,7 @@ theorem tcp_step_produced {isIp : Bool} {state state' : iface.InterfaceOf R MB} 
         have g₂ : plan.total ≤ Slice.len part := fits
         simp only [bareEmitCalls, g₁, g₂, decide_true, Bool.and_self, ↓reduceIte] at emitMade
         cases Library.ok_inj (emitMade.symm.trans one)
-        exact planned.produced asked enough used wroteBody innerIs (by rw [both]; rfl) wrapped
+        exact planned.produced asked enough used wroteBody innerIs (by rw [both]; rfl) wrapped writtenLen
           (front_of size enough filled whole writtenLen)
 
 theorem udp_step_produced {isIp : Bool} {state state' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Sockets}
@@ -447,7 +447,7 @@ theorem udp_step_produced {isIp : Bool} {state state' : iface.InterfaceOf R MB} 
         have g₂ : plan.total ≤ Slice.len op.grantBuf := fits
         simp only [bareEmitCalls, g₁, g₂, decide_true, Bool.and_self, ↓reduceIte] at emitMade
         cases Library.ok_inj (emitMade.symm.trans one)
-        exact planned.produced asked enough used wroteBody innerIs (by rw [both]; rfl) wrapped
+        exact planned.produced asked enough used wroteBody innerIs (by rw [both]; rfl) wrapped writtenLen
           (front_of size enough filled whole writtenLen)
 
 #print axioms tcp_step_produced

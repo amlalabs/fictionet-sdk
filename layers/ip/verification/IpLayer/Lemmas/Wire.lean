@@ -57,6 +57,18 @@ theorem byteAt_wire (l : List U8) (i : Nat) (h : i < l.length) :
     byteAt (wire l) i = l[i].val := by
   simp [byteAt, wire, List.getElem?_map, List.getElem?_eq_getElem h]
 
+/-- An octet read from a slice is that octet of its wire form. -/
+theorem byteAt_wire_index {p : Slice U8} {i : Usize} {byte : U8}
+    (read : p.index_usize i = ok byte) : byteAt (wire p.val) i.val = byte.val := by
+  unfold Slice.index_usize at read
+  cases found : p.val[i.val]? with
+  | none => simp [found] at read
+  | some value =>
+    have equal : value = byte := by simpa [found] using read
+    simp only [byteAt, wire, List.getElem?_map, found, Option.map_some, Option.getD_some, UInt8.toNat_ofBitVec]
+    rw [equal]
+    rfl
+
 theorem byteAt_wire_ge (l : List U8) (i : Nat) (h : l.length ≤ i) :
     byteAt (wire l) i = 0 := by
   simp [byteAt, wire, List.getElem?_eq_none (by simpa using h)]

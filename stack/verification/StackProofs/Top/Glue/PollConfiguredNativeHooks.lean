@@ -142,7 +142,7 @@ theorem medium_of_isIpMediumBool {m : fictionet_layer_link.Medium} {isIp : Bool}
     subst h
     exact ⟨(fun _ => rfl), (fun hc => by cases hc), rfl⟩
 
-private theorem routes_due_keeps_medium {R MB : Usize}
+theorem routes_due_keeps_medium {R MB : Usize}
     {s s' : iface.InterfaceOf R MB}
     (run : iface.InterfaceOf.routes_due s = ok s') :
     s'.stack.link.medium = s.stack.link.medium := by
@@ -155,7 +155,7 @@ private theorem routes_due_keeps_medium {R MB : Usize}
   | true =>
     exact (stack_configure_factor hcfg).2.1.1
 
-private theorem set_acquiring4_keeps_medium {R MB : Usize}
+theorem set_acquiring4_keeps_medium {R MB : Usize}
     {st st' : Stack R MB} {active : Bool}
     (run : Stack.set_acquiring4 st active = ok st') :
     st'.link.medium = st.link.medium := by

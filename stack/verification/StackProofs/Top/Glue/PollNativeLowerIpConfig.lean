@@ -132,7 +132,6 @@ private theorem unsent_keeps_config {before after : StackIp R MB} {now : U64}
 private theorem configLowerKeeper
     (config : Config) : IpLowerKeeper (fun ip : StackIp R MB => ip.host.config = config) where
   lower_progress ran held := (progress_keeps_config ran).trans held
-  deferred_for ran held := (defer_keeps_config ran).trans held
   emit ran held := (emit_keeps_config ran).trans held
   unsent ran held := (unsent_keeps_config ran).trans held
   prepare ran held := (prepare_keeps_config ran).trans held
@@ -145,7 +144,8 @@ theorem native_lower_step_keeps_config {D : Type}
     {before after : Stack R MB} {dev dev' : D} {went : iface.Went}
     (ran : iface.egress.InterfaceOf.lower_step driver before now dev = ok (went, after, dev')) :
     after.ip.host.config = before.ip.host.config :=
-  native_lower_step_keeps_ip_property (configLowerKeeper before.ip.host.config) ran rfl
+  native_lower_step_keeps_ip_property (configLowerKeeper before.ip.host.config)
+    (fun _ _ _ _ _ told held => (defer_keeps_config told).trans held) ran rfl
 
 /-- A finite lower drain preserves the setting through every successful
 write and through the final native device answer. -/

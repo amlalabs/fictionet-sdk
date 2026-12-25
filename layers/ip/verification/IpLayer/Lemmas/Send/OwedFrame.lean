@@ -40,6 +40,32 @@ theorem first_octet {b : List UInt8} {sending ts : Bool} {d : Ipv4Datagram}
     · cases meaning
   · cases meaning
 
+theorem owedHeader4_of {b : List UInt8} {sending ts : Bool} {d : Ipv4Datagram}
+    (meaning : ipv4Meaning b sending ts = some d) (version : byteAt b 0 / 16 = 4)
+    (ihl : d.header.ihl.toNat = 5) (df : d.header.df = true) : OwedHeader4 b := by
+  refine fun _ => ⟨first_octet meaning version ihl, ?_⟩
+  unfold ipv4Meaning at meaning; dsimp only at meaning
+  split at meaning
+  · split at meaning
+    · cases meaning; exact df
+    · cases meaning
+  · cases meaning
+
+theorem encoded6_shape {cfg : Ipv6Config} {packet : Ipv6Packet} {b : List UInt8} (encodes : Ipv6Encodes cfg packet b) :
+    b.length ≥ 40 ∧ v6Version b = 6 := by
+  have meaning := encodes.2.2.1
+  unfold ipv6Meaning at meaning
+  by_cases whole : b.length ≥ 40 ∧ b.length ≥ 40 + v6PacketPayloadLength b ∧ v6Version b = 6
+  · exact ⟨whole.1, whole.2.2⟩
+  · simp [whole] at meaning
+
+/-- An IPv6 packet is no IPv4 message. -/
+theorem owedHeader4_of_ipv6 {cfg : Ipv6Config} {packet : Ipv6Packet} {b : List UInt8} (encodes : Ipv6Encodes cfg packet b)
+    (version : byteAt b 0 / 16 = 4) : OwedHeader4 b := by
+  have six := (encoded6_shape encodes).2
+  unfold v6Version at six
+  omega
+
 /-- A datagram with no options has none that is wrong. -/
 theorem clean4_of_first {b : List UInt8} (first : byteAt b 0 = 69) : FictionetSpec.Ip.Host.Clean4 b := by
   have none_ : (header4 b).drop 20 = [] := by

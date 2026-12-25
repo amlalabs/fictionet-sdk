@@ -34,7 +34,7 @@ theorem IpNativeEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : List
       g ≠ mld.ALL_NODES ∧ 1280 ≤ c.mtu.val)
     (count : out.host.icmp.count = s.host.icmp.count) (size : out.host.icmp.size = s.host.icmp.size)
     (owes : Owes (ipMem R MB) out.host.icmp owed)
-    (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0) :
+    (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4' g6' out { q with owed := owed } := by
   rw [kept]
   exact { inv with
@@ -132,7 +132,8 @@ theorem IpNativeUnifiedAt.group_step
         ⟨by simpa [MulticastWire.v6IsMulticast] using ok.2.1, ok.2.2.2, fun same =>
           ok.2.2.1 (by rw [same]; exact IpLayerMulticast.mld_all_nodes_bv), by rw [mtu]; exact ok.1⟩)
       count size ready.owes (fun f inside => by
-        have old : ∀ f ∈ st.q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := whole.owedWire
+        have old : ∀ f ∈ st.q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
+          (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes) := whole.owedWire
         rcases List.mem_append.mp inside with was | added
         · exact old f was
         · split at added
@@ -142,7 +143,7 @@ theorem IpNativeUnifiedAt.group_step
               (by rw [← mtu]; exact (nativeConfigOk_mtu4_ge_68 whole.cfgOk).1) (fun some => by
                 obtain ⟨g, inside⟩ := List.exists_mem_of_ne_nil _ some
                 rw [← mtu]; exact (whole.cfgOk.groups6_ok g inside).2.2.2) st.addrs4 change.addrs6
-              |>.trans (by rw [mtu]), rfl⟩
+              |>.trans (by rw [mtu]), rfl, change.call.owedHeader4 _ _⟩
           · cases added)
   obtain ⟨runs, history, latest, control⟩ := atSt.kept_setting (ev := .group change)
     (st' := change.state st) ⟨tables, by rw [whole.six.held, ← live6]; rfl,

@@ -240,7 +240,7 @@ theorem ipNativeEvolvedAt_header_v6_now
           aged := by rw [hq2Eq]; exact hs'Clock.symm }⟩,
         hAt, ipNativeEvolved_onTime_of_runs atSt.runsInit
           (fun k r0 hm _ => atSt.inv.sound k r0 hm) hRunsInit2 hInv2.heldNone
-          (fun f hf => by rw [← hMtu]; exact hInv2.owedWire f hf) hAt⟩
+          (hInv2.owedFits hMtu) hAt⟩
     · intro f sel
       obtain ⟨g, hRef, _, hStepRef⟩ :=
         ipNativeEvolvedAt_headerRefusal_v6 atSt clean6 empty destination header f sel

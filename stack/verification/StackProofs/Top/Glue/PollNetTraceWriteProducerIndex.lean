@@ -68,8 +68,8 @@ theorem StepProduced.single {step : IpStepMade p.R p.MB p.UdpTurn} {dev next : p
     cases made with | unwritten _ quiet => simp [quiet] | link _ one => simp [one] | ip _ one => simp [one]
   | transport made =>
     cases made with
-    | tcp _ _ made => cases made with | unwritten _ quiet => simp [quiet] | wrap _ _ _ _ _ one => simp [one]
-    | udp _ _ made => cases made with | unwritten _ quiet => simp [quiet] | wrap _ _ _ _ _ one => simp [one]
+    | tcp _ _ made => cases made with | unwritten _ quiet => simp [quiet] | wrap _ _ _ _ _ _ one => simp [one]
+    | udp _ _ made => cases made with | unwritten _ quiet => simp [quiet] | wrap _ _ _ _ _ _ one => simp [one]
 
 theorem StepsProduced.single {steps : List (IpStepMade p.R p.MB p.UdpTurn)} {dev next : p.D}
     {entries : List (PublicDeviceEntry p.D)} {device : List (PublicDeviceCall p.D)}
@@ -155,7 +155,7 @@ theorem WroteBy.udp_frame {turn : p.UdpTurn} {call : IpCallAt p.R p.MB} {write :
     | udp _ _ made =>
       cases made with
       | unwritten _ quiet => rw [alone] at quiet; cases quiet
-      | @wrap write unit head lent body room written asked header used length wrote one ran unitOf frame =>
+      | @wrap write unit head lent body room written asked header used length wrote sized one ran unitOf frame =>
         obtain rfl := (List.cons.inj (alone.symm.trans one)).1
         have keeps := ip_wrap_keeps_body header ran
         change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header

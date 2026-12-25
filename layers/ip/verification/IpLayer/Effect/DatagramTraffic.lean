@@ -54,17 +54,6 @@ theorem datagram4_traffic_class_wire {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     fields.header_len_eq fields.total_len_eq).tos
   rw [samePacket, sameTraffic, packetWire, fields.tos_eq, trimmed]
 
-private theorem byteAt_wire_index {p : Slice U8} {i : Usize} {byte : U8}
-    (read : p.index_usize i = ok byte) : byteAt (wire p.val) i.val = byte.val := by
-  unfold Slice.index_usize at read
-  cases found : p.val[i.val]? with
-  | none => simp [found] at read
-  | some value =>
-    have equal : value = byte := by simpa [found] using read
-    simp only [byteAt, wire, List.getElem?_map, found, Option.map_some, Option.getD_some, UInt8.toNat_ofBitVec]
-    rw [equal]
-    rfl
-
 private theorem traffic6_val (a b : BitVec 8) :
     (((a &&& 15) <<< 4) ||| (b >>> 4)).toNat = a.toNat % 16 * 16 + b.toNat / 16 := by
   rw [BitVec.toNat_or, BitVec.toNat_shiftLeft, BitVec.toNat_and, BitVec.toNat_ushiftRight]

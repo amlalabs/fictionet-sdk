@@ -1,0 +1,86 @@
+import IpLayer.Effect.Ip.Deferred
+import IpLayer.Effect.Ip.Unblocked
+import IpLayer.Lemmas.Expire
+import IpLayer.Lemmas.Reassemble.ReasmUnitMut
+import IpLayer.Top.Rfc.NoticeAddress
+
+/-! # The reassemblies in progress, over the calls of IP
+
+Only an arrival, a release and the timer of `prepare` change them, and only an IPv4 fragment opens one for IPv4. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_ip IpLayerWire IpLayerMoves
+set_option autoImplicit false
+
+namespace IpLayerTop
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem arrive_slots4 (laws : MemLaws mem) {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
+    (ran : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      mem).arrive ip now below = ok (a, ip')) {i : Nat} (here : SlotOf mem ip'.reasm.slots i .V4) :
+    SlotOf mem ip.reasm.slots i .V4 ∨ bringsFragment4 below :=
+  (ip_arrive_moves laws ran).1.moves.slots.four here
+
+theorem release_slots4 (laws : MemLaws mem) {why : Option (Option Refused)}
+    (ran : Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem ip now why = ok ip') {i : Nat}
+    (here : SlotOf mem ip'.reasm.slots i .V4) : SlotOf mem ip.reasm.slots i .V4 := by
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, freed, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  exact (((reasm_release_slots laws freed).move 0#u64 0#u64 0#u64).four here).resolve_right id
+
+theorem prepare_slots4 (laws : MemLaws mem) {out} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok out)
+    {i : Nat} (here : SlotOf mem out.2.reasm.slots i .V4) : SlotOf mem ip.reasm.slots i .V4 := by
+  revert here
+  walk ran out
+  refine answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun _ _ =>
+    answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun expired expire => ?_
+  have expires : SlotOf mem expired.reasm.slots i .V4 → SlotOf mem ip.reasm.slots i .V4 := by
+    walk expire expired
+    answer_steps
+    all_goals first
+      | exact id
+      | exact fun _ ran here => ((ip_expire_moves laws ran).slots.four here).resolve_right id
+  answer_steps
+  all_goals first
+    | exact expires
+    | (rename_i unblocked; rw [IpEffect.ip_unblocked_effect] at unblocked; cases Library.ok_inj unblocked; exact expires)
+
+theorem refused_reasm {why} (ran : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+      mem ip now why = ok ip') : ip'.reasm = ip.reasm := by
+  walk ran ip'
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+  answer_steps <;> rfl
+
+theorem want_reasm {request} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem ip now request = ok ip') :
+    ip'.reasm = ip.reasm := by
+  walk ran ip'
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+  answer_steps <;> rfl
+
+theorem wrap_reasm {request room out} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now request room = ok out) :
+    out.1.reasm = ip.reasm := by
+  walk ran out
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+  answer_steps <;> rfl
+
+theorem emit_reasm {out out'} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
+    ip'.reasm = ip.reasm := by
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  rfl
+
+theorem unsent_reasm {why} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem ip now why = ok ip') :
+    ip'.reasm = ip.reasm := by
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  rfl
+
+#print axioms arrive_slots4
+#print axioms prepare_slots4
+
+end IpLayerTop

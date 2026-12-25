@@ -146,7 +146,7 @@ theorem owed_hop4_kept (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (la
   unfold OwedSourceHeld at held
   rw [ite_eq_right ipv4] at held
   obtain ⟨formed, source⟩ := held
-  have clean : Clean4 (wire packet.val) := (ok_.2.2.1 (by simpa using ipv4)).2.2
+  have clean : Clean4 (wire packet.val) := (ok_.2.2.1 (by simpa using ipv4)).2.2.1
   obtain ⟨decoded, parse, taken⟩ := ok_of_spec (IpLayerV4.taken_spec packet)
   cases decoded with
   | none => exact absurd ⟨formed, clean⟩ taken

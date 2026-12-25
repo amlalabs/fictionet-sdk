@@ -39,13 +39,7 @@ theorem RoutedFrame6.of_encodes {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     (owed : OwedFrameOk { c with gateway6 := (selectRoute6 r6 dst s.host.now).getD c.gateway6 }
       e4 e6 g4 g6 redirect f) :
     RoutedFrame6 c e4 e6 r6 g4 g6 redirect s.host.now.val (selectRoute6 r6 dst s.host.now) f := by
-  have shape : f.bytes.length ≥ 40 ∧ v6Version f.bytes = 6 := by
-    have meaning := encodes.2.2.1
-    unfold ipv6Meaning at meaning
-    by_cases whole : f.bytes.length ≥ 40 ∧
-        f.bytes.length ≥ 40 + v6PacketPayloadLength f.bytes ∧ v6Version f.bytes = 6
-    · exact ⟨whole.1, whole.2.2⟩
-    · simp [whole] at meaning
+  have shape := IpLayerSend.encoded6_shape encodes
   refine ⟨shape.1, shape.2, owed, fun _ chosen => selectRoute6_nonzero r6 dst s.host.now chosen, ?_⟩
   rw [destination6_eq f.bytes shape.1, to_, addr6_natBytes]
   exact inv.longest6 dst

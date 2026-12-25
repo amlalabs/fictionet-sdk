@@ -221,7 +221,7 @@ theorem ipNativeRoutedRel_header_of_rfcPost
           kept := hKept2, now_eq := by rw [hs'Now, hLatest2]
           aged := by rw [hq2Eq]; dsimp only; exact hs'Now.symm }⟩,
         hAt, ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-          hRunsInit2 hInv2.heldNone (fun f hf => by rw [← hMtu]; exact hInv2.owedWire f hf) hAt⟩
+          hRunsInit2 hInv2.heldNone (hInv2.owedFits hMtu) hAt⟩
     · intro f selected
       obtain ⟨g, hRef, hSameReason⟩ := configured_headerRefusal_ok s hd.len f selected
       refine ⟨g, hRef, fun now => ?_⟩
@@ -262,7 +262,7 @@ theorem ipNativeRoutedRel_header_of_rfcPost
         kept := hKept'
         now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r ev hT, Nat.max_zero] }⟩,
         hAt, ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-          hRunsInit' atSt.inv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.owedWire f0 hf0) hAt⟩
+          hRunsInit' atSt.inv.heldNone (atSt.inv.owedFits hMtu) hAt⟩
   · intro f ho now
     obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hrfc.never f ho (r.clock l now)
     let ev : IpNativeRoutedEv := .evolved (.normal e)
@@ -299,7 +299,7 @@ theorem ipNativeRoutedRel_header_of_rfcPost
         kept := hKept'
         now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r ev hT, Nat.max_zero] }⟩,
       hAt, ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-        hRunsInit' atSt.inv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.owedWire f0 hf0) hAt⟩
+        hRunsInit' atSt.inv.heldNone (atSt.inv.owedFits hMtu) hAt⟩
 
 /-- Exact `IpNativeRoutedHeaderClause` for any IPv4 request when `liveRoutes4 s = []`. -/
 theorem ipNativeRoutedRel_header_v4_of_empty_r4

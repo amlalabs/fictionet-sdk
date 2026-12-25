@@ -55,6 +55,25 @@ theorem next_hop4_for_at_spec
         · simp only [hg, ↓reduceIte]
           exact hgw _
 
+/-- With no Redirect in force and no static route, a path off the link goes by the default gateway. -/
+theorem next_hop4_for_at_default {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {src dst hop : U32} {tos : U8} {now : U64}
+    (remote : Host.is_direct4 mem h src dst = ok false) (free : redirOf h = none)
+    (plain : h.routes4_len = 0#usize)
+    (ran : Host.next_hop4_for_at mem h src dst tos now = ok (some hop)) : hop = h.config.gateway4 := by
+  have unset : h.redirect4_set = false := by
+    cases set : h.redirect4_set with
+    | false => rfl
+    | true => simp [redirOf, set] at free
+  unfold Host.next_hop4_for_at Host.gateway4_hop at ran
+  rw [remote, bind_ok] at ran
+  have none_ : ¬ (0#usize > 0#usize) := by scalar_tac
+  simp only [unset, plain, none_, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at ran
+  split at ran
+  · cases Library.ok_inj ran
+  · obtain ⟨broadcast, -, ran⟩ := Library.bind_ok_inv ran
+    cases broadcast <;> simp_all
+
 theorem next_hop4_for_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)

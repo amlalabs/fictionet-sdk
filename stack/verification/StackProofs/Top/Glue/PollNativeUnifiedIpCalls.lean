@@ -94,7 +94,7 @@ theorem ipNativeUnifiedRel_call_maxSizes_quiet
     htail.snoc (by simp [ev, IpEvQuiet])⟩, hAt,
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowRouted.sound k r0 hm)
       hRunsInit' atSt.inv.shadowRouted.heldNone
-      (fun f hf => by rw [← hMtu]; exact atSt.inv.shadowRouted.owedWire f hf) hAt⟩
+      (atSt.inv.shadowRouted.owedFits hMtu) hAt⟩
 
 theorem ipNativeUnifiedRel_call_maxSizes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -240,7 +240,7 @@ theorem ipNativeUnifiedRel_call_pathTooBig_quiet
       simp only [List.mem_cons, List.not_mem_nil, or_false] at he
       rcases he with rfl | rfl <;> simp [eva, evp, IpEvQuiet])⟩, hAt,
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowRouted.sound k r0 hm)
-      hRunsInit' hInvSh'.heldNone (fun f hf => by rw [← hMtu]; exact hInvSh'.owedWire f hf) hAt⟩
+      hRunsInit' hInvSh'.heldNone (hInvSh'.owedFits hMtu) hAt⟩
 
 theorem ipNativeUnifiedRel_call_pathTooBig
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
