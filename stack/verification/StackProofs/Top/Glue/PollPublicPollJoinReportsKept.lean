@@ -38,7 +38,8 @@ theorem PublicPollQuiet.kept (quiet : PublicPollQuiet before after seen m.udp.lo
     (tcpEntries : after.sockets.tcp.entries = before.sockets.tcp.entries)
     (udpEntries : after.sockets.udp.entries = before.sockets.udp.entries)
     (host : after.sockets.tcp.host = before.sockets.tcp.host) : PublicPollKept before after seen m told :=
-  ⟨quiet, .of_entries tcpEntries tcp, [], by rw [udp]; exact .nil, .of_entries udpEntries fun _ => rfl, .same host⟩
+  ⟨quiet, .of_entries tcpEntries tcp, ⟨[], by rw [udp]; exact .nil, .of_entries udpEntries fun _ => rfl⟩,
+    PublicTextStood.same host⟩
 
 /-- A step that shows nothing. -/
 theorem PublicPollKept.of_none (changed : after.ifaceState.changed = before.ifaceState.changed)
