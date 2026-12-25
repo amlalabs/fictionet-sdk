@@ -13,6 +13,7 @@ open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerAnswers TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin TcpLayerAcceptance
 open fictionet_interface_streams.tcp (TcpName)
+open TcpLayerTopHandshakeOpen (network_of_facts)
 
 set_option autoImplicit false
 
