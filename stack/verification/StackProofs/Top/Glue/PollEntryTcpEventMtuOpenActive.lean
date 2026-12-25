@@ -241,7 +241,7 @@ theorem TcpEventMtuOpenRel.step_open_active
     rw [effectiveMtu_append, hdyn_proj]
     exact fresh_open_dynamicClockInv rel.clock_inv heff heq_fl rfl hcnt' hslot_cases hthl rfl rfl
       (by rw [hr'_now])
-      (fun _ _ hold _ => by rw [hr'_ecn] at hold; simp [conn.EcnState.OFF_eq] at hold)
+      (.of_free (by rw [hr'_ecn, conn.EcnState.OFF_eq]))
       (FreshIsnClock.of_due hr'_isn)
   have hhq' : HostQueueInv mem laws s' (project (projectDynamicMtu (dynLog ++ [.settle (.base ev)]))) := by
     rw [hdyn_proj]
@@ -522,7 +522,7 @@ theorem TcpEventMtuOpenRel.step_open_active
               (fun h0 => by rw [hr'_st] at h0; cases h0),
               (fun _ => ?_),
               (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq
-                sending.1, fun _ => sending.2⟩
+                sending.1, fun _ => sending.2, fun h0 => by rw [hr'_st] at h0; cases h0⟩
             · exact ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
                 fun hp => by rw [hr'_rbst]; exact hp, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
             · exact ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,
@@ -662,7 +662,7 @@ theorem TcpEventMtuOpenRel.step_open_active
              .up (.answer (.inl (.Named { row := at_, generation := g }, [])))]) :=
     { kept := hkept', clock_inv := hclk', host_queue := hhq',
       witness := by rw [hdyn_proj]; exact ⟨_, _, hw'.1, hw'.2.1, hw'.2.2.1, hw'.2.2.2.1, hw'.2.2.2.2⟩,
-      open_first := by rw [hdyn_proj, hthl]; exact rel.open_first.fresh hfresh_w,
+      opened := by rw [hdyn_proj, hthl]; exact rel.opened.fresh hfresh_w,
       resolution := by rw [hdyn_proj, hres_eq]; exact ⟨hBase, waits, trace, agrees, hwaiter⟩ }
   refine ⟨g, row', s', ev, hcall, hi_dev.trans rel.clock_inv.device_mtu_eq,
     (hslot_cases at_ row').mpr (Or.inl ⟨rfl, rfl⟩), hMssFields.1, hr'_ends,

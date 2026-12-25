@@ -53,7 +53,7 @@ theorem dial_last (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {
   · exact .inl over
   · obtain ⟨_, call, inLog, passive⟩ := Uniq.lastCall_some (by simpa [HostForm.listens] using listens)
     cases call <;> first
-      | exact (no_passive reads (base.open_first nm) (TcpLayerCookie.mem_subLog_of_conn_mem' opened)
+      | exact (no_passive reads (base.open_first.first nm) (TcpLayerCookie.mem_subLog_of_conn_mem' opened)
           (List.mem_of_getLast? last) _ _ inLog).elim
       | cases passive
   · unfold Uniq.tcbsOf at holds
@@ -75,7 +75,7 @@ theorem dial_now (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (o
         (phase c.agreed c.proto ≠ .start ∨ activeOpen c.log = true) ∧
         ∀ j, i < j → nm ∈ names ((toHostLog (project l)).take j) ∧
           (recordAt cs ((toHostLog (project l)).take j) nm).tcbs = [⟨⟨here, port⟩, remote⟩])) := by
-  have openFirst := let ⟨_, _, base, _⟩ := rel; base.open_first nm
+  have openFirst := let ⟨_, _, base, _⟩ := rel; base.open_first.first nm
   obtain ⟨cs, c, reads, rows, last, now⟩ := dial_last rel (List.mem_of_getElem? opened)
   have named := mem_names_of_conn_mem (List.mem_of_getElem? opened)
   have dialled := TcpLayerCookie.mem_subLog_of_conn_mem' (List.mem_of_getElem? opened)

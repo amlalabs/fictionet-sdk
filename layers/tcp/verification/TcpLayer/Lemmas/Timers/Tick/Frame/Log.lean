@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Recoverable.Recoverable
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.Begun
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Tick.Frame
@@ -190,7 +191,8 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
     (quiet : ∀ e ∈ es, e.sizeQuiet = true := by size_quiet)
     (receiveQuiet : ∀ e ∈ es, e.receiveQuiet = true := by receive_quiet)
-    (way : ∀ {p : List Event}, HostOneWay p (toHostLog es) := by exact Or.inl rfl) :
+    (way : ∀ {p : List Event}, HostOneWay p (toHostLog es) := by exact Or.inl rfl)
+    (timer : TimerFirst (HasFourTuple row.state) xs := by exact TimerFirst.none rfl) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h' ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -467,6 +469,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
       fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2
       text_kept := fun j r inc ha => (hall j r ha.1).text_kept inc ha.2
+      resend_kept := fun j r inc ha => (hall j r ha.1).resend_kept inc ha.2
       unsent_progress := fun j r inc ha => (hall j r ha.1).unsent_progress inc ha.2
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha =>
@@ -479,7 +482,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2 quiet receiveQuiet⟩
   exact ⟨⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
     hRel.only_logged.appendCalls hlogged,
-    hRel.open_first.appendCalls (by rw [hhost]; exact NoActiveOpen.notOpen hxopen)⟩,
+    hRel.opened.record hhost hxopen timer (TcpLayerTopRowsInvPlusPrepare.begun_of_slot hR hRows hRel.opened hslot)⟩,
     cs', hR', hRows', hnb', hdue', hcs_ne, hsFit⟩
 
 #print axioms rel_of_slot_update_log

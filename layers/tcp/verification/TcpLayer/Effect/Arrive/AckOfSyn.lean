@@ -32,13 +32,16 @@ variable {B E : Type}
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 /-- The updated send state after `ack_of_syn`: `SND.WND`, `SND.WL1`, `SND.WL2`,
-and `MAX.SND.WND` raised to `wnd`. -/
+and `MAX.SND.WND` and the highest edge offered raised to `wnd` and to `wl2 + wnd`. -/
 def ackOfSynSend (send : conn.Sending) (wnd wl1 wl2 : U64) : conn.Sending :=
   { send with
     window := wnd
     wl1 := wl1
     wl2 := wl2
-    max_window := if wnd > send.max_window then wnd else send.max_window }
+    max_window := if wnd > send.max_window then wnd else send.max_window
+    taken := wnd
+    edge := if core.num.U64.saturating_add wl2 wnd > send.edge then core.num.U64.saturating_add wl2 wnd
+      else send.edge }
 
 /-- What a run of `arrive.Conn.ack_of_syn` produces. -/
 inductive AckOfSynRun (self : conn.Conn B E) (seg_seq : U32) (offered : U64) (ack : U64) :
@@ -168,7 +171,7 @@ private theorem ack_of_syn_body (self : conn.Conn B E) (seg_seq : U32) (offered 
       body iR iM eR eM self seg_seq offered ack := by
   unfold arrive.Conn.ack_of_syn body ackOfSynSend
   cases hstate : self.incarnation.state <;>
-    simp only [hstate, stateFlag, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
+    simp only [hstate, stateFlag, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
       ↓reduceIte, if_ok_eq]
   cases self.incarnation.send.fin <;>
     simp only [finNoneFlag, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]

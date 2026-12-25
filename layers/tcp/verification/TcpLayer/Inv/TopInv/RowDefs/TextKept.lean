@@ -7,7 +7,7 @@ whose text may go owes a segment or was put off below (`RowReadyOrDeferred`). `p
 `sendable_unsent` (output.rs) follow the rules, and three native checks hold the text back:
 
 * `ecn.timer_hold` (`plan_ecn_hold`): RFC 3168 6.1.2;
-* the window in use is zero (`sendable_unsent` gives no octet): the persist timer probes it;
+* the window takes no octet (`WindowShut`, `sendable_unsent` gives none): the persist timer probes it;
 * `ts_byte_room` is zero: RFC 7323 5.4, under 2^31 octets in one millisecond (`StampFull`).
 
 The clause reads the row alone, so a step that keeps what it reads takes it by `TextKept.of_frame`, and a step
@@ -29,17 +29,22 @@ structure StampFull (row : conn.Conn Bf Rn) : Prop where
   full : 2147483647 ≤ row.send_cold.ts_bytes.val
   wakes : row.timers.persist.val ≤ row.send_cold.ts_bytes_at.val + 1
 
-/-- One of the three rules of RFC 9293 3.8.6.2.1 lets text go with the window in use, nothing in flight. -/
+/-- The window of the peer takes no octet at SND.UNA: SND.WND is zero, or no edge it offered lies past
+SND.UNA (RFC 9293 3.10.7.4, RFC 7323 2.4). -/
+def WindowShut (send : conn.Sending) : Prop :=
+  send.taken.val = 0 ∨ send.edge.val ≤ send.una.val
+
+/-- One of the three rules of RFC 9293 3.8.6.2.1 lets text go with SND.WND, nothing in flight. -/
 def TextMayGo (row : conn.Conn Bf Rn) : Prop :=
-  row.agreed.send_mss.val ≤ min row.send_buffer.len.val row.send.window.val ∨
-    row.send_buffer.len.val ≤ row.send.window.val ∨
-    row.send.max_window.val ≤ 2 * min row.send_buffer.len.val row.send.window.val
+  row.agreed.send_mss.val ≤ min row.send_buffer.len.val row.send.taken.val ∨
+    row.send_buffer.len.val ≤ row.send.taken.val ∨
+    row.send.max_window.val ≤ 2 * min row.send_buffer.len.val row.send.taken.val
 
 /-- A synchronized row with nothing in flight whose text may go owes a segment, or was put off below, or has
 sent all that this millisecond allows. -/
 def TextKept (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state → row.send.iss.val < row.send.una.val → row.send.una = row.send.max → 0 < row.send_buffer.len.val →
-    0 < row.send.window.val → row.ecn.timer_hold = false → TextMayGo row →
+    ¬ WindowShut row.send → row.ecn.timer_hold = false → TextMayGo row →
       RowReadyOrDeferred row ∨ StampFull row
 
 /-- A row that owes a segment, or was put off, keeps the clause. -/
@@ -67,7 +72,8 @@ millisecond, the ECN hold and the persist timer, and whether the row owes a segm
 theorem TextKept.of_frame {before after : conn.Conn Bf Rn} (kept : TextKept before)
     (ready : RowReadyOrDeferred before → RowReadyOrDeferred after)
     (iss : after.send.iss = before.send.iss := by rfl) (una : after.send.una = before.send.una := by rfl)
-    (max : after.send.max = before.send.max := by rfl) (window : after.send.window = before.send.window := by rfl)
+    (max : after.send.max = before.send.max := by rfl) (taken : after.send.taken = before.send.taken := by rfl)
+    (edge : after.send.edge = before.send.edge := by rfl)
     (most : before.send.max_window.val ≤ after.send.max_window.val := by exact le_rfl)
     (len : after.send_buffer.len = before.send_buffer.len := by rfl)
     (mss : before.agreed.send_mss.val ≤ after.agreed.send_mss.val := by exact le_rfl)
@@ -84,9 +90,9 @@ theorem TextKept.of_frame {before after : conn.Conn Bf Rn} (kept : TextKept befo
     | false => rfl
     | true => rw [hold state] at free; cases free
   unfold TextMayGo at rule
-  rw [len, window] at rule
+  rw [len, taken] at rule
   refine (kept (four peer) (by rw [← iss, ← una]; exact past) (by rw [← una, ← max]; exact same) (by rw [← len]; exact some_)
-    (by rw [← window]; exact room) free ?_).imp ready fun full =>
+    (by unfold WindowShut at room ⊢; rw [← taken, ← edge, ← una]; exact room) free ?_).imp ready fun full =>
       ⟨stamps.trans full.stamps, by rw [octets]; exact full.full, by rw [counted]; exact persist.trans full.wakes⟩
   exact rule.imp mss.trans (.imp_right most.trans)
 

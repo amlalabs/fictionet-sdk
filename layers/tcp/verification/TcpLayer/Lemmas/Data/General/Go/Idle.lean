@@ -93,7 +93,9 @@ structure IdleClauses (d : conn.Conn B E) : Prop where
 
 theorem IdleClauses.congr {c d : conn.Conn B E} (v : IdleView c d) (h : IdleClauses c)
     (hki : d.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms := by rfl)
-    (hop : c.state ≠ .SynReceived ∨ d.incarnation.opened = c.incarnation.opened := by right; rfl) :
+    (hop : c.state ≠ .SynReceived ∨ (d.incarnation.opened = c.incarnation.opened ∧
+      d.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val =
+        c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by right; exact ⟨rfl, rfl⟩) :
     IdleClauses d := by
   have hka : keepAliveDeadline d = keepAliveDeadline c := by
     simp only [keepAliveDeadline, v.state, v.keep_alive_owed, v.keep_alive_ms, v.send,
@@ -104,16 +106,25 @@ theorem IdleClauses.congr {c d : conn.Conn B E} (v : IdleView c d) (h : IdleClau
       TcpLayerReturnsToListen.noFin
     have hds : d.incarnation.state = c.incarnation.state := v.state
     have hdf : d.incarnation.send.fin = c.incarnation.send.fin := congrArg conn.Sending.fin v.send
-    rcases hop with hnsr | hop_eq
+    rcases hop with hnsr | ⟨hop_eq, _⟩
     · rw [hds]; cases hs : c.incarnation.state <;> simp [hs] at hnsr ⊢
     · rw [hds, hdf, hop_eq]
+  have hleft : TcpEffect.halfOpenPassive c = true → TcpEffect.resendLeft d = TcpEffect.resendLeft c := by
+    intro passive
+    rcases hop with hnsr | ⟨_, mark⟩
+    · exact absurd ((TcpEffect.halfOpenPassive_iff c).mp passive).1 hnsr
+    · exact TcpEffect.resendLeft_congr (congrArg conn.Sending.una v.send) (congrArg conn.Sending.next v.send) mark
   have hrt : d.incarnation.retrans.retransmissions = c.incarnation.retrans.retransmissions :=
     congrArg conn.RetransLimits.retransmissions v.retrans
-  have hret : d.incarnation.timers.retransmit = c.incarnation.timers.retransmit := v.retransmit
+  have hret : TcpEffect.resendUntil d = TcpEffect.resendUntil c :=
+    TcpEffect.resendUntil_congr v.retransmit (congrArg TcpEffect.resendLimits v.retrans)
   have hut : userTimeoutDeadline d = userTimeoutDeadline c := by
     simp only [userTimeoutDeadline, v.state, v.user_timeout_ms, v.send, v.probe_answered,
       v.outstanding_since, v.keep_alive_ms, v.probes_unanswered, v.last_heard, v.keep_alive_from,
       v.rtt, hho_eq, hrt, hret]
+    by_cases passive : TcpEffect.halfOpenPassive c = true
+    · rw [hleft passive]
+    · simp only [passive, Bool.false_eq_true, ↓reduceIte]
   have hel : IdleEligibleOrUserTimeoutActive d ↔ IdleEligibleOrUserTimeoutActive c := by
     simp only [IdleEligibleOrUserTimeoutActive, v.idle, v.keep_alive_at, v.keep_alive_ms,
       v.keep_alive_owed, v.state, v.send, v.user_timeout_at, v.user_timeout_ms, v.probe_answered,

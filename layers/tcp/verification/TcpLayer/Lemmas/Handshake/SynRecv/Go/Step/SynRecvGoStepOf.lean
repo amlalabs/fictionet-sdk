@@ -455,10 +455,15 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
   have s_utm := timedSlot.user_timeout_ms_ok
   have s_iff := timedSlot.idle_off_iff
   have s_four := timedSlot.connected
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, t_rhi, t_kaf, t_us, t_os, t_lh,
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, t_rhi, t_kaf, -, t_os, t_lh,
     -, -, -, -, t_ps, -⟩ := s_four hft
   obtain ⟨d_min, d_ka, d_off, -⟩ := hNB.idle_deadlines_exact at_ row hslot
   have old_cfg := hNB.rtt_min_floor at_ row hslot
+  have old_hold_clock : EcnHoldClock ({ row with now := eff } : conn.Conn Bf Rn) s.clock :=
+    (hRel.clock_inv.row_ecn_hold_clock at_ row hslot).of_frame rfl id rfl (Nat.le_refl _)
+      (now := hn)
+  have old_hold_floor := fun held =>
+    (old_hold_clock hft (by rw [hsr]; exact conn.State.noConfusion) held).2.floor
   have old_persist_floor : ({ row with now := eff } : conn.Conn Bf Rn).timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ ({ row with now := eff } : conn.Conn Bf Rn).now.val ∧ min (t_arm + 1) seq.FAR.val ≤ ({ row with now := eff } : conn.Conn Bf Rn).timers.persist.val := by
     intro h0
@@ -519,16 +524,16 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     old_cfg.2 (hrec.rto_est_sync hft) hkeep (readsC.awaited_quiet hsr).1
     (readsC.ecn_off_quiet hft)
   simp only [← TcpLayerTopHandshakeSynRecvGoOpen.burstEs_cv] at fields
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, t_rhi', -⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, t_rlo', t_rhi', -⟩ :=
     TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (c := ({ row with now := eff } : conn.Conn Bf Rn)) (clk := s.clock)
-      (clk' := s2.clock) hsr timedSlot old_persist_floor (hNB.persist_at_una at_ row inc hactive)
+      (clk' := s2.clock) hsr timedSlot old_hold_floor old_persist_floor (hNB.persist_at_una at_ row inc hactive)
       old_tw_only ⟨d_min, d_ka, d_off⟩ (hNB.timers_wake_eq at_ row hslot) s_kam s_utm s_iff t_kaf
-      t_us t_os t_lh t_ps hlo env.recv_win hruns hroomR hnotB hseg hflags.1 past hflags.2
+      t_os t_lh t_ps hlo env.recv_win hruns hroomR hnotB hseg hflags.1 past hflags.2
       (fun _ => env.fin) hgv hrfin hnoKept F.text_fit hgoA hgen old_cfg.2 hclk2
   have hecn := TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_ecn_hold_clock (c := ({ row with now := eff } : conn.Conn Bf Rn))
     (clk := s.clock) (clk' := s2.clock) hsr timedSlot env.fin hlo env.recv_win hruns hroomR hnotB
     hseg hflags.1 past hflags.2 hgv hrfin hnoKept F.text_fit hgoA hgen
-    (hRel.clock_inv.row_ecn_hold_clock at_ row hslot) t_rhi t_rhi' hclk2
+    old_hold_clock t_rhi t_rhi' (s_four hft).rto_min t_rlo' hclk2
     (Nat.le_of_eq (congrArg UScalar.val F.clock2.symm))
   have hnpo := go_no_pending_synRecv config.receive_bytes key (netSwap (netOf net))
     (bufLaw laws) (runsLaw laws) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
@@ -554,8 +559,8 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     env env.phase env.una_iss env.fin hshift
     (hRows.send_max_le_buf at_ row hslot hft) readsC.goReads
     ((hRows.rows at_ row hslot).frame [] (by row_same <;> rfl) (by row_rest))
-    old_cfg old_persist_floor (hNB.persist_at_una at_ row inc hactive) old_tw_only
-    ⟨d_min, d_ka, d_off⟩ (hNB.timers_wake_eq at_ row hslot) s_kam s_utm s_iff t_kaf t_us t_os t_lh
+    old_cfg old_hold_floor old_persist_floor (hNB.persist_at_una at_ row inc hactive) old_tw_only
+    ⟨d_min, d_ka, d_off⟩ (hNB.timers_wake_eq at_ row hslot) s_kam s_utm s_iff t_kaf t_os t_lh
     t_ps (hDue.owed_conn_replies at_ row inc hactive) old_armed
     hlo env.recv_win hruns hroomR hnotB hseg hflags.1 past hflags.2 hgv hrfin hnoKept F.text_fit
     hgoA hgen rfl hdata rfl rfl rfl rfl rfl (fun on => TcpLayerOldSyn.processedRx_tsVal on ..) rfl rfl rfl

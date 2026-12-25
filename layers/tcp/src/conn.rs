@@ -449,7 +449,8 @@ pub struct Sending {
     /// The highest position sent: SND.NXT goes back to SND.UNA on a
     /// retransmission timeout, and comes up again to here.
     pub(crate) max: u64,
-    /// SND.WND, in octets (scaled).
+    /// The octets from SND.UNA to the right edge of the last window taken
+    /// (scaled): SND.WND, less what an older segment acknowledged since.
     pub(crate) window: u64,
     /// SND.WL1, lifted on the receiving side.
     pub(crate) wl1: u64,
@@ -457,6 +458,13 @@ pub struct Sending {
     pub(crate) wl2: u64,
     /// The largest window the peer offered (RFC 5961 section 5.2).
     pub(crate) max_window: u64,
+    /// SND.WND as last taken, in octets (scaled): an offset from SND.UNA,
+    /// which an older segment that acknowledges data moves with it
+    /// (section 3.10.7.4).
+    pub(crate) taken: u64,
+    /// The highest right edge the peer has offered since our SYN went,
+    /// lifted. No octet goes at or past it (RFC 7323 section 2.4).
+    pub(crate) edge: u64,
     /// This end's FIN.
     pub(crate) fin: Fin,
 }
@@ -521,9 +529,10 @@ pub struct SendCold {
     /// the smoothed RTT as it stood then. A later, smaller sample does not
     /// shorten the round. A running maximum, never cleared.
     pub(crate) ep_round_until: u64,
-    /// End of contiguous timer retransmissions that can still cover SND.UNA.
-    /// The value is zero before any retransmission has been emitted.
-    pub(crate) timer_resent_end: u64,
+    /// The timer's contiguous retransmissions. They start past SND.UNA when
+    /// only the octet there went into a closed window, which counts as a
+    /// probe, and the rest when the window opened.
+    pub(crate) timer_resent: Run,
     /// Whether this fast-recovery episode has had a partial ACK: without
     /// SACK, new text then waits so the budget goes to the repairs.
     pub(crate) ep_partial: PartialAck,
@@ -570,7 +579,7 @@ impl SendCold {
         ep_last_seq: 0,
         ep_min_until: 0,
         ep_round_until: 0,
-        timer_resent_end: 0,
+        timer_resent: Run::EMPTY,
         ep_partial: PartialAck::NotYet,
         path_mss: FAR,
         largest_flight_segment: 0,
@@ -691,8 +700,13 @@ pub struct RetransLimits {
     /// ms (MUST-23).
     pub(crate) r2_syn_ms: u64,
     /// Wire stall origin for the current SND.UNA, used by the user timeout.
+    /// With nothing outstanding and the peer's window closed: since when both
+    /// hold, from which the first zero-window probe waits (RFC 9293 section
+    /// 3.8.6.1).
     pub(crate) una_since: u64,
     /// Retry stall origin for R1 and R2. It can start at a lower-layer deferral.
+    /// Text put off so that then no longer fits the window waits for its
+    /// override timeout from here (section 3.8.6.2.1).
     pub(crate) retry_since: u64,
     /// Time of the first unanswered transmission of SND.UNA since the last
     /// processed ACK while `send.window == 0`, or `FAR` if none (RFC 9293
@@ -831,6 +845,8 @@ pub struct EcnState {
     pub(crate) reduced_until: u64,
     /// Hold new data until RTO expires after ECE at `cwnd <= SMSS` (`EceTimerOk`).
     pub(crate) timer_hold: bool,
+    /// While `timer_hold` is set, when it ends: one RTO after its ECN-Echo. Else no meaning.
+    pub(crate) hold_end: u64,
 }
 
 impl EcnState {
@@ -841,6 +857,7 @@ impl EcnState {
         cwr_owed: false,
         reduced_until: 0,
         timer_hold: false,
+        hold_end: 0,
     };
 }
 
@@ -1254,6 +1271,8 @@ impl Sending {
         wl1: CYCLE,
         wl2: CYCLE,
         max_window: 0,
+        taken: 0,
+        edge: CYCLE,
         fin: Fin::None,
     };
 

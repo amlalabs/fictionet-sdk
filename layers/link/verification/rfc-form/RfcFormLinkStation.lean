@@ -145,10 +145,14 @@ structure State where
   /-- Requests since the last accepted mapping for their target. -/
   unanswered : List (Bytes × Nat)
 
+/-- `table`, the station's next one, has an IPv4 pair of `sender` that was put in or refreshed at `t`. -/
+def State.learns (q : State) (sender : Bytes) (t : Nat) (table : Arp.TimedTable) : Bool :=
+  table.any fun row => row.1.pro == etherTypeIPv4 && row.1.spa == sender && row.2 == t && !(q.table.contains row)
+
 /-- A learned or refreshed IPv4 sender mapping ends its unanswered round. -/
 def State.unansweredAfter (q : State) (sender : Bytes) (t : Nat) (table : Arp.TimedTable) :
     List (Bytes × Nat) :=
-  if table.any (fun row => row.1.pro == etherTypeIPv4 && row.1.spa == sender && row.2 == t && !(q.table.contains row)) then
+  if q.learns sender t table then
     q.unanswered.filter (fun attempt => attempt.1 != sender)
   else q.unanswered
 

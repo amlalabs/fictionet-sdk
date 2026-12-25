@@ -12,7 +12,8 @@ import TcpLayer.Effect.Tcp.EarliestNearMax
 
 `wake_bound`: a host `t` whose rows owe nothing (or, CLOSED, owe only an
 abort reset waiting on a full owed ring behind the deferred head reply),
-whose rows not deferred have their deadline after `B`, and which, with anything deferred, was deferred at its clock `B`,
+whose rows not deferred have their deadline after `B`, and which, with anything deferred, was deferred at its clock `B`
+and whose rows' user timeouts lie after its clock,
 has the wake `FAR`, `FAR - 1` or a time after `B` (`Tcp::earliest`,
 `earliest_deferred`, `earliest_near_max`).
 
@@ -83,6 +84,9 @@ theorem wake_bound
           ∃ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref t.owed = ok sl ∧
             sl.length ≤ t.owed_len.val)) ∧
       B < row.incarnation.timers.wake.val)
+    (hcalm : t.deferred_mask ≠ 0#u8 → ∀ (j : Usize) (row : conn.Conn Bf Rn), j.val < count.val →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t.rows j = ok (some row) →
+      t.clock.val < row.incarnation.user_timeout_at.val)
     {w : U64} (hw : Tcp.earliest mem t = ok w) :
     w.val = seq.FAR.val ∨ w.val = seq.FAR.val - 1 ∨ B < w.val := by
   have hfarv := seq.FAR_val
@@ -160,7 +164,9 @@ theorem wake_bound
       (by simp) (fun j row _ hj hr => hplan j row hj hr)
     rcases hloop with ⟨hhot, _⟩ | ⟨_, m0, _, hm_fl, hend⟩
     · exfalso
-      obtain ⟨j, row, p, _, hj, hr, hnd, hp, hhot'⟩ := hhot
+      obtain ⟨j, row, _, hj, hr, ⟨hnd, p, hp, hhot'⟩ | ⟨_, late⟩⟩ := hhot
+      swap
+      · exact absurd late (Nat.not_le.mpr (hcalm hdm j row hj hr))
       rcases (hquiet j row hj hr hnd).1 with hn | ⟨hcl, _, sl, hsl, hle⟩
       · have := hhot'.1
         rw [hn] at this

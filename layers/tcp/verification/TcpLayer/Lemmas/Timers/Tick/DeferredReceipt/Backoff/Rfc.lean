@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Rto.Whole
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -219,6 +220,7 @@ theorem deferred_rto_sync_backoff {l l' : List (CallsEv Msg)} {nm : Nat}
     Fld.rto_sync.holds deviceMtu lwB lwE l' nm row
       (Inc.appendOwn inc ((rtoBackoffEntries now.val none false na rep).map Ev.entry)) := by
   simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry, rtoAfter_backoff,
+    wholeRto_backoff,
     hstate]
   intro four
   obtain ⟨hpos, _, _⟩ := hrec.retryDeferred four huna hdef
@@ -238,12 +240,16 @@ theorem deferred_rto_sync_backoff {l l' : List (CallsEv Msg)} {nm : Nat}
         | true => rfl
       change (awaitingSynAck inc.agreed inc.proto || decide (r.send.una = r.send.iss)) = _
       simp [awaitingSynAck, heq, hack]
-  rw [TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_timerExpired tcpEndpointConfig.rto inc.agreed
-    (entries inc.log) now.val hepos, hawaitEq]
+  obtain ⟨hrto0, hss0, whole0⟩ := hrm.rto_sync four
+  have expired := TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_timerExpired tcpEndpointConfig.rto
+    inc.agreed (entries inc.log) now.val hepos
+  rw [← and_assoc]
+  refine ⟨?_, TcpLayerRtoWhole.below_of_backoff (cap := 60000) rfl
+    (by rw [expired]; exact Nat.lt_succ_self _) whole0 (by rw [hrto]; push_cast; rfl)⟩
+  rw [expired, hawaitEq]
   have hcap : tcpEndpointConfig.rto.cap = some 60000 := rfl
   rw [hcap]
   dsimp only
-  obtain ⟨hrto0, hss0⟩ := hrm.rto_sync four
   constructor
   · rw [hrto]; push_cast; exact min_le_min (le_refl _) (by linarith)
   · rw [hsyn, hss0]

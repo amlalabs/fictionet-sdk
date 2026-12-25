@@ -88,7 +88,7 @@ theorem plan_resend_sack_rfc
     pl.seq.val + pl.text.val ≤ c.incarnation.send.max.val ∧
     ((c.incarnation.send.window = 0#u64 ∧ c.incarnation.send.next = c.incarnation.send.una ∧
         c.incarnation.send.una.val < c.incarnation.send.max.val ∧
-        c.incarnation.congestion.recovery = .None ∧
+        c.incarnation.congestion.recovery ≠ .Fast ∧
         pl.seq = c.incarnation.send.una ∧ pl.text.val = 1) ∨
     (0 < c.sacked.len.val →
       ∀ frm h_start h_end,
@@ -115,7 +115,7 @@ theorem plan_resend_sack_rfc
       pl.seq.val + pl.text.val ≤ c.incarnation.send.max.val ∧
       ((c.incarnation.send.window = 0#u64 ∧ c.incarnation.send.next = c.incarnation.send.una ∧
         c.incarnation.send.una.val < c.incarnation.send.max.val ∧
-        c.incarnation.congestion.recovery = .None ∧
+        c.incarnation.congestion.recovery ≠ .Fast ∧
         pl.seq = c.incarnation.send.una ∧ pl.text.val = 1) ∨
       (0 < c.sacked.len.val →
         ∀ frm h_start h_end,
@@ -133,10 +133,8 @@ theorem plan_resend_sack_rfc
       unfold TcpEffect.planFirstZeroWinProbe at hc
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
       obtain ⟨⟨⟨⟨⟨hw, hn⟩, hum'⟩, hnr⟩, _⟩, hdpos⟩ := hc
-      have hrec : c.incarnation.congestion.recovery = .None := by
-        cases hrc : c.incarnation.congestion.recovery <;>
-          rw [hrc] at hnr <;>
-          simp [TcpEffect.planFirstNotRecovering] at hnr
+      have hrec : c.incarnation.congestion.recovery ≠ .Fast := fun fast => by
+        simp [fast, TcpEffect.planFirstNotFast] at hnr
       have hd1 : 0 < d0.val := hdpos
       have hum'' : c.incarnation.send.una.val < c.incarnation.send.max.val := hum'
       refine ⟨?_, Nat.le_refl _, ?_, Or.inl ⟨hw, hn, hum'', hrec, rfl, rfl⟩⟩

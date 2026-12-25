@@ -64,7 +64,7 @@ variable {Bf Rn : Type}
 
 section AckStage
 
-open TcpLayerTopDataGeneralGoAdvCong (CcKeep open_ack_step take_window_cc zwp_acked_cc)
+open TcpLayerTopDataGeneralGoAdvCong (CcKeep open_ack_step)
 open TcpLayerTopDataGeneralGoAdvCongCc (CubicShape cc_step_mss advance_una_inner_cc
   advance_una_inner_ece handle_ece_cc prevAfter_zero)
 

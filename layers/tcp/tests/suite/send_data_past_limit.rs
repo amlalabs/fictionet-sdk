@@ -139,7 +139,8 @@ fn shift(a: &mut Host, by: u64) {
         &mut c.urgent,
         &mut c.rxt,
         &mut c.ep_last_seq,
-        &mut c.timer_resent_end,
+        &mut c.timer_resent.start,
+        &mut c.timer_resent.end,
     ] {
         if near(*v) {
             *v += by;

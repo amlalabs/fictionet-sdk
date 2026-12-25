@@ -567,7 +567,7 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
       · rw [TcpLayerTopTimersRowEmitActive.synMask_testBit, hnosyn] at syn; cases syn
       · clear hpo
         apply byCwnd
-        have := Nat.min_le_right row.incarnation.send.window.val src.incarnation.congestion.cwnd.val
+        have := Nat.min_le_right (TcpEffect.openWindow row.incarnation.send) src.incarnation.congestion.cwnd.val
         omega
       · rw [ht0] at htext; exact absurd htext (Nat.lt_irrefl 0)
       · -- a persist probe: nothing outstanding
@@ -576,7 +576,7 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
         rcases hpo with ⟨-, h0 | ⟨room, -⟩ | ⟨h1, -, -, -⟩ | lim⟩ | ⟨-, h0⟩ | ⟨-, h1, -, -⟩ | ⟨-, h0, -⟩
         · omega
         · apply byCwnd
-          have := Nat.min_le_right row.incarnation.send.window.val src.incarnation.congestion.cwnd.val
+          have := Nat.min_le_right (TcpEffect.openWindow row.incarnation.send) src.incarnation.congestion.cwnd.val
           omega
         · apply byCwnd; omega
         · obtain ⟨atMax, credit, -, -, -, -, -, twoSeg, -⟩ := lim
@@ -598,8 +598,8 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
       rw [esend] at textMax
       have resendOwed : row.incarnation.resend ≠ .No := by
         rw [← eresend, hres]; intro h; cases h
-      rcases room with ⟨-, -, hrecNone, hseqU, ht1, -⟩ | ⟨hle, -, hmssT, hcwRoom⟩
-      · have cwPos := pos (Or.inl (by rw [hrecNone]; intro h; cases h))
+      rcases room with ⟨-, -, notFast, hseqU, ht1, -⟩ | ⟨hle, -, hmssT, hcwRoom⟩
+      · have cwPos := pos (Or.inl notFast)
         have hsv : built.plan.seq.val = row.incarnation.send.una.val := by rw [hseqU]
         apply byCwnd; omega
       · by_cases hgt : row.incarnation.send.una.val < built.plan.seq.val

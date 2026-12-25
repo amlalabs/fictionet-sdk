@@ -5,9 +5,10 @@
 use std::collections::VecDeque;
 
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Limits, Net, OwnedNet};
+use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
 
 const MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const NINTH_MAC: [u8; 6] = [2, 0, 0, 0, 0, 2];
@@ -310,4 +311,167 @@ fn a_waiting_request_is_not_sent_without_an_address() {
     for ms in 10..20 {
         assert_eq!(asked_at(&mut net, &mut port, ms), [] as [u8; 0]);
     }
+}
+
+fn teach_after_failed_lookup(port: &mut Port, trace: bool) -> (OwnedNet, UdpSocket, IpEndpoint) {
+    let hardware = HardwareAddress::Ethernet(EthernetAddress(MAC));
+    let mut net = Net::builder(super::net_config_of(hardware, 1346, 1))
+        .limits(Limits::new().udp(1, 4, 2048))
+        .build(port, Instant::ZERO)
+        .unwrap();
+    net.set_ip_addrs(&[IpCidr::new(on_link(1), 24).unwrap()])
+        .unwrap();
+    for ms in 0..5 {
+        net.poll(t(ms), port);
+    }
+    let socket = net.bind_udp(41_000).unwrap();
+    let x = [10, 0, 0, NINTH];
+    let destination = IpEndpoint::new(on_link(NINTH), 9);
+    port.sent.clear();
+    net.udp_mut(&socket)
+        .send_to(b"will-fail", destination)
+        .unwrap();
+    for ms in [10, 1010, 2010, 3010, 3011] {
+        net.poll(t(ms), port);
+    }
+    let requests: Vec<_> = port.sent.iter().filter_map(|f| asked_for(f)).collect();
+    assert_eq!(requests, [NINTH; 3]);
+    if trace {
+        println!("X {NINTH} requested at 10, 1010 and 2010 ms; failure observed by 3011 ms");
+    }
+    assert!(net.udp_mut(&socket).take_error().unwrap().is_some());
+
+    net.learn_neighbour4(x.into(), EthernetAddress(NINTH_MAC));
+    port.sent.clear();
+    net.udp_mut(&socket)
+        .send_to(b"first-teaching", destination)
+        .unwrap();
+    net.poll(t(3012), port);
+    assert!(
+        port.sent
+            .iter()
+            .any(|frame| carries(frame, b"first-teaching", NINTH_MAC))
+    );
+    (net, socket, destination)
+}
+
+#[test]
+fn a_teaching_after_displacement_reuses_its_failed_arp_slot() {
+    let mut port = port();
+    let (mut net, socket, destination) = teach_after_failed_lookup(&mut port, false);
+    let x = [10, 0, 0, NINTH];
+
+    for offset in 0..7 {
+        let host = FIRST + offset;
+        let at = 3020 + i64::from(offset) * 3;
+        let link = [2, 0, 0, 0, 1, host];
+        port.sent.clear();
+        net.udp_mut(&socket)
+            .send_to(b"local-lookup", IpEndpoint::new(on_link(host), 9))
+            .unwrap();
+        net.poll(t(at), &mut port);
+        assert!(port.sent.iter().any(|frame| asked_for(frame) == Some(host)));
+        port.sent.clear();
+        net.learn_neighbour4([10, 0, 0, host].into(), EthernetAddress(link));
+        net.poll(t(at + 1), &mut port);
+        assert!(
+            port.sent
+                .iter()
+                .any(|frame| carries(frame, b"local-lookup", link))
+        );
+    }
+
+    net.poll(t(4100), &mut port);
+    let new_link = [2, 0, 0, 0, 2, NINTH];
+    net.learn_neighbour4(x.into(), EthernetAddress(new_link));
+    port.sent.clear();
+    net.udp_mut(&socket)
+        .send_to(b"after-teaching", destination)
+        .unwrap();
+    net.poll(t(4100), &mut port);
+    assert!(
+        !port
+            .sent
+            .iter()
+            .any(|frame| asked_for(frame) == Some(NINTH))
+    );
+    assert!(
+        port.sent
+            .iter()
+            .any(|frame| carries(frame, b"after-teaching", new_link))
+    );
+}
+
+#[test]
+fn a_new_request_can_follow_a_learned_pair_that_left_during_its_old_hold() {
+    let mut port = port();
+    let (mut net, socket, destination) = teach_after_failed_lookup(&mut port, true);
+
+    println!("3012 ms: X payload used the taught MAC");
+    for offset in 0..8 {
+        let host = FIRST + offset;
+        let at = 3020 + i64::from(offset) * 3;
+        let link = [2, 0, 0, 0, 1, host];
+        port.sent.clear();
+        net.udp_mut(&socket)
+            .send_to(b"local-lookup", IpEndpoint::new(on_link(host), 9))
+            .unwrap();
+        net.poll(t(at), &mut port);
+        assert!(port.sent.iter().any(|frame| asked_for(frame) == Some(host)));
+        println!("{at} ms: own request for host {host}");
+        port.sent.clear();
+        net.learn_neighbour4([10, 0, 0, host].into(), EthernetAddress(link));
+        net.poll(t(at + 1), &mut port);
+        assert!(
+            port.sent
+                .iter()
+                .any(|frame| carries(frame, b"local-lookup", link))
+        );
+    }
+
+    net.poll(t(4100), &mut port);
+    port.sent.clear();
+    net.udp_mut(&socket)
+        .send_to(b"after-displacement", destination)
+        .unwrap();
+    net.poll(t(4100), &mut port);
+    let asked: Vec<_> = port
+        .sent
+        .iter()
+        .filter_map(|frame| asked_for(frame))
+        .collect();
+    let payload = port
+        .sent
+        .iter()
+        .any(|frame| carries(frame, b"after-displacement", NINTH_MAC));
+    println!("4100 ms: ARP requests {asked:?}; payload to X's taught MAC: {payload}");
+    assert_eq!(asked, [NINTH]);
+    assert!(!payload);
+    assert_eq!(net.udp_mut(&socket).take_error().unwrap(), None);
+
+    for ms in [5100, 6100] {
+        port.sent.clear();
+        net.poll(t(ms), &mut port);
+        let asked: Vec<_> = port
+            .sent
+            .iter()
+            .filter_map(|frame| asked_for(frame))
+            .collect();
+        println!("{ms} ms: ARP requests {asked:?}");
+        assert_eq!(asked, [NINTH]);
+        assert_eq!(net.udp_mut(&socket).take_error().unwrap(), None);
+    }
+
+    port.sent.clear();
+    net.poll(t(7100), &mut port);
+    let error = net.udp_mut(&socket).take_error().unwrap();
+    println!("7100 ms: UDP error {error:?}");
+    assert_eq!(error, Some(UdpError::Refused(SendRefusal::LocalNetwork)));
+    assert_eq!(net.udp_mut(&socket).take_error().unwrap(), None);
+    assert!(
+        !port
+            .sent
+            .iter()
+            .any(|frame| asked_for(frame) == Some(NINTH))
+    );
 }

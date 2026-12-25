@@ -49,7 +49,7 @@ theorem hostQueueInv_snoc_received_slot
     (hreset : row'.reset = row.reset)
     (hreports : row'.reports = row.reports)
     (hretrans : row'.retrans = row.retrans)
-    (htimers : row'.timers = row.timers)
+    (htw : row'.timers.time_wait = row.timers.time_wait)
     (htw_at_far : row'.tw_at_far = row.tw_at_far)
     (hdef' : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val)) :
     HostQueueInv mem laws s'
@@ -119,7 +119,7 @@ theorem hostQueueInv_snoc_received_slot
       · subst i; subst r0
         exact TcpLayerTopInv.DeferredTwLive.frame (hq_inv.deferred_tw_live at_ row hslot
           (by rw [← hstate]; exact hne0) (by rw [← hdef']; exact hdef0)) hstate
-          (by rw [htimers]) htw_at_far
+          htw htw_at_far
       · exact hq_inv.deferred_tw_live i r0 hsi0 hne0 hdef0
     · intro hdo; rw [hs'_len]; exact hq_inv.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)
     · rw [hs'_dm]; exact hq_inv.deferred_mask_bits

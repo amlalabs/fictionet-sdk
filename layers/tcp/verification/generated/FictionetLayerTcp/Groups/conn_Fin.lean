@@ -39,6 +39,8 @@ structure conn.Sending where
   wl1 : Std.U64
   wl2 : Std.U64
   max_window : Std.U64
+  taken : Std.U64
+  edge : Std.U64
   fin : conn.Fin
 
 end fictionet_layer_tcp

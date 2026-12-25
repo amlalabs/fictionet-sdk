@@ -374,7 +374,7 @@ theorem crossing_awaited_fresh_receipt {B E : Type}
     (offset : after.last_ack_sent = after.recv.next)
     (next : after.recv.next.val = after.recv.irs.val + 1)
     (empty : ∀ t, bytesSent inc.proto t = 0)
-    (small : after.send_cold.ts_bytes.val < 2147483648)
+    (small : after.send_cold.ts_bytes.val = 0)
     (clock : after.send_cold.ts_bytes_at.val ≤ after.now.val)
     (offer : TcpLayerUser.connSynTimestampOffer after = TcpLayerUser.connSynTimestampOffer row)
     (stamps : after.agreed.stamps =
@@ -383,7 +383,7 @@ theorem crossing_awaited_fresh_receipt {B E : Type}
     (off : after.agreed.stamps = .Off) (offerOn : TcpLayerUser.connSynTimestampOffer after = true) :
     after.last_ack_sent = after.recv.next ∧ after.recv.next.val = after.recv.irs.val + 1 ∧
     (∀ t, bytesSent (crossingInc inc a x more).proto t = 0) ∧
-    after.send_cold.ts_bytes.val < 2147483648 ∧ after.send_cold.ts_bytes_at.val ≤ after.now.val ∧
+    after.send_cold.ts_bytes.val = 0 ∧ after.send_cold.ts_bytes_at.val ≤ after.now.val ∧
     tsState (crossingInc inc a x more).agreed (crossingInc inc a x more).proto = none ∧
     (ourSyns (crossingInc inc a x more).proto).any (fun s => !s.tsValues.isEmpty) = true := by
   have enabled : TcpLayerUser.connSynTimestampOffer row = true := offer.symm.trans offerOn
@@ -455,7 +455,7 @@ theorem resentSync_crossing {B E : Type} {row after : conn.Conn B E} {inc : Inc 
     (noProc : NoProc inc.proto)
     (iss : after.send.iss = row.send.iss) (una : after.send.una = row.send.una)
     (smax : after.send.max = row.send.max)
-    (resentEnd : after.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (resentEnd : after.send_cold.timer_resent = row.send_cold.timer_resent)
     (recovery : after.congestion.recovery = .Timeout ↔ row.congestion.recovery = .Timeout)
     (hout : ∀ y, outstanding (sndState a (inc.proto ++ [.received x])) y =
       outstanding (sndState inc.agreed inc.proto) y)

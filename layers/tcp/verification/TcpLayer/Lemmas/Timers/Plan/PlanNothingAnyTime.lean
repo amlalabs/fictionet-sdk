@@ -5,6 +5,7 @@ import TcpLayer.Effect.Output.PlanPathRetry
 import TcpLayer.Effect.Output.FinGoes
 import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.User.SynUnsent
+import TcpLayer.Lemmas.Timers.OfferRow.ResumeSettled
 
 /-! # A row with nothing to plan has nothing to plan at any time
 
@@ -224,10 +225,11 @@ theorem plan_nothing_any_time (t : U64)
     | fresh past noResend noPathRetry fresh =>
       exact .fresh past noResend noPathRetry (new_any t zero fresh)
 
-/-- `plan_row` at any time on a row with nothing to plan and no SYN left to seat
+/-- `plan_row` at any time on a row with nothing to plan, no SYN left to seat and its wait settled
 settles the row and moves only its clock, not at all at its own time. -/
 theorem plan_row_nothing_any_time {key : Array U8 32#usize} {built : output.Built} (now : U64)
     (seated : user.Conn.syn_unsent iR iM eR eM row = ok false)
+    (settled : output.Conn.resume_wait iR iM eR eM row = ok row)
     (run : output.Conn.plan iR iM eR eM row = ok .Nothing) :
     ∃ t, (row.now = now → t = row.now) ∧
       plan_row iR iM eR eM row key built now = ok (0#u8, { row with owes := false, now := t }, built) := by
@@ -236,7 +238,7 @@ theorem plan_row_nothing_any_time {key : Array U8 32#usize} {built : output.Buil
     exact seated
   refine ⟨if now > row.now then now else row.now, fun same => by rw [same, ite_self], ?_⟩
   rw [plan_row_eq]
-  split <;> simp only [bind_ok, seatedAt, plan_nothing_any_time _ run, Bool.false_eq_true, ↓reduceIte]
+  split <;> simp only [bind_ok, seatedAt, TcpLayerTopTimersOfferRow.resume_wait_at _ settled, plan_nothing_any_time _ run, Bool.false_eq_true, ↓reduceIte]
 
 #print axioms plan_nothing_any_time
 #print axioms plan_row_nothing_any_time

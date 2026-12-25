@@ -62,7 +62,7 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
     (flightCover : FlightCover row inc → FlightCover row' inc')
-    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (resentEnd : row'.send_cold.timer_resent = row.send_cold.timer_resent)
     (fastGate : FastGate row inc → FastGate row' inc')
     (fin : row'.send.fin = row.send.fin := by rr_keep)
     (rxt : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
@@ -77,7 +77,9 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (probeSince : row'.retrans.probe_since = row.retrans.probe_since := by rr_keep)
     (answered : row'.probe_answered = row.probe_answered := by rr_keep)
     (iwRow : TcpLayerTopRowIwCount.IwCount row inc' → TcpLayerTopRowIwCount.IwCount row' inc' := by iw_row)
-    (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row) :
+    (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row)
+    (timerStart : TimerStart row inc → TimerStart row' inc' := by timer_keep)
+    (holdStart : HoldStart row inc → HoldStart row' inc' := by hold_keep) :
     RowRecovery row' inc' := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled h.karn_unsampled, rtoEst h.rto_est_sync,
     lastSend h.last_send_sync, fun f => origin (h.deferred_origin (four f)),
@@ -106,7 +108,9 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
       (fun c => c.of_same four iss una smax handoff window probeSince answered count),
     iwRow (h.iw_count.of_log (iwLogKept_append_quiet agreed log quiet)),
     ltRow (h.lt_credit.of_log (ltLogKept_append_quiet agreed log quiet)),
-    h.recover_cover.of_same four una smax recover agreed es log (fun e he t => (quiet e he).2.1 t)⟩
+    h.recover_cover.of_same four una smax recover agreed es log (fun e he t => (quiet e he).2.1 t),
+    timerStart h.timer_start,
+    holdStart h.hold_start⟩
   · intro hf hsyn
     rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
       una, smax, recover, recovery]
@@ -179,6 +183,8 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
     (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
+    (timerStart : TimerStart row inc → TimerStart row' inc')
+    (holdStart : HoldStart row inc → HoldStart row' inc')
     (flightCover : FlightCover row inc → FlightCover row' inc')
     (resent : ResentSync row inc → ResentSync row' inc')
     (fastGate : FastGate row inc → FastGate row' inc')
@@ -200,7 +206,8 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
       rw [agreed, hlog, append_quiet_of_snoc _ (lossEpisode_snoc_quiet inc.agreed) _ _ quiet]
       exact lossEpisode_fst_snoc_timer _ _ _),
     LostFast.of_not_lost notLost, specRound_of_rto agreed log quiet, r1, iwCount h.iw_count, ltCredit h.lt_credit,
-    RecoverCover.of_recover (Nat.le_of_eq (by rw [smax, recover]))⟩
+    RecoverCover.of_recover (Nat.le_of_eq (by rw [smax, recover])), timerStart h.timer_start,
+    holdStart h.hold_start⟩
   · intro _ _
     have hend : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         some (UInt32.ofNat row.send.max.val) := by
@@ -474,7 +481,9 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
     (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
-    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (timerStart : TimerStart row inc → TimerStart row' inc')
+    (holdStart : HoldStart row inc → HoldStart row' inc')
+    (resentEnd : row'.send_cold.timer_resent = row.send_cold.timer_resent)
     (fastGate : FastGate row inc → FastGate row' inc')
     (next : row'.send.next = row.send.next) (r1 : R1Row row' inc')
     (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep)
@@ -511,7 +520,8 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
       (by simp [Silent, Entry.event?]))),
     ltRow (h.lt_credit.of_log (ltLogKept_append_ltQuiet agreed log
       (by simp [LtQuiet, Silent, Entry.event?]))),
-    RecoverCover.of_idle (Nat.le_of_eq (by rw [una, smax, idle]))⟩
+    RecoverCover.of_idle (Nat.le_of_eq (by rw [una, smax, idle])), timerStart h.timer_start,
+    holdStart h.hold_start⟩
   · intro hf' hsyn
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         newRenoRecoveryEnd inc.agreed (entries inc.log) := by
@@ -596,7 +606,7 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
     (Nat.le_of_eq (by rw [k.send])) (fun p hp => by rw [k.send]; exact hp) (by rw [k.cold])
   have lostFast : LostFast row' := h.lost_owed.of_same four (by rw [k.send]) (by rw [k.send])
     resend (by rw [k.cong])
-  obtain ⟨send, cong, cold, retrans, karn, rtt, agreed, lastSend, hold⟩ := k
+  obtain ⟨send, cong, cold, retrans, karn, rtt, agreed, lastSend, hold, holdEnd⟩ := k
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fastGate h.fast_gate,
     h.go_back.of_same four send rfl [] (by simp) (by simp),
     h.go_back_pending.of_step (fun hf _ => ⟨four hf, Nat.le_of_eq (by rw [send]),
@@ -605,7 +615,7 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
     specRound_append_kept (es := []) h.spec_round four
       (by rw [cong]) (by rw [cong]) (by rw [send]) (by unfold RoundColdKept; rw [cold]; simp) resend
       rfl (List.append_nil _).symm id id (fun _ impossible => nomatch impossible), r1, iwRow h.iw_count, ltRow h.lt_credit,
-    h.recover_cover.of_same four (by rw [send]) (by rw [send]) (by rw [cong]) rfl [] (by simp) (by simp)⟩
+    h.recover_cover.of_same four (by rw [send]) (by rw [send]) (by rw [cong]) rfl [] (by simp) (by simp), ?_, ?_⟩
   · intro hf; rw [send, cong]; exact h.newreno_sync (four hf)
   · intro hf; rw [cold]; exact h.limited_sync (four hf)
   · intro hf; rw [send, retrans]; exact h.retrans_origin_sync (four hf)
@@ -658,6 +668,18 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
   · exact h.resent_sync.of_same four (by rw [send]) (by rw [send]) (by rw [send]) (by rw [cold])
       (by rw [cong]) (fun _ => rfl) (fun _ => rfl)
   · exact DupIdle.of_same h.dup_idle four (by rw [send]) (by rw [send]) (Or.inl rfl)
+  · rcases timer with e | ⟨tw, -⟩
+    · refine h.timer_start.of_same (fun f => ⟨four f.1, ?_⟩) (by rw [send]) (by rw [send]) (by rw [retrans])
+        (by rw [retrans]) e (by rw [rtt])
+      exact (live (fun c => by have g := f.1; rw [c] at g; exact g) (fun c => by have g := f.1; rw [c] at g; exact g)
+        f.2).2.2
+    · exact ⟨fun f => absurd tw f.2, fun f => absurd tw f.2⟩
+  · rcases timer with e | ⟨tw, -⟩
+    · refine h.hold_start.of_same (fun f => ⟨four f.1, ?_⟩) (by rw [send]) (by rw [send]) (by rw [retrans])
+        e ⟨hold, holdEnd⟩ (by rw [rtt])
+      exact (live (fun c => by have g := f.1; rw [c] at g; exact g) (fun c => by have g := f.1; rw [c] at g; exact g)
+        f.2).2.2
+    · exact .of_not_timed fun f => f.2 tw
 
 /-- **The tail frame on a row whose tail keeps its state** (the rows that
 already took the peer's FIN: CLOSE-WAIT, CLOSING, LAST-ACK, TIME-WAIT): a

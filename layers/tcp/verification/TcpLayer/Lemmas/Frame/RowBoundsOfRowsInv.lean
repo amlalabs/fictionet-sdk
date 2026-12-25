@@ -165,6 +165,10 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     obtain ⟨tc, htc, e1, e2, e3, e4⟩ := kt.2 tc' htc'
     obtain ⟨q1, q2, q3, q4, q5, q6⟩ := p7 tc htc
     exact ⟨e1.trans q1, e2.trans q2, e3.trans q3, fun hv => q4 (by rw [← e4]; exact hv), q5, q6⟩
+  case our_syns_ws =>
+    obtain ⟨ours, peers, -, -, crossing, -⟩ := hk .syns (by decide)
+    simp only [Fld.holds, OurSynsWs, OurSynsAlike, ours, crossing, peerInitialSyn_of_peerSyns_eq peers] at h ⊢
+    exact h
   case cong_sync => exact (hk .congF (by decide)) _ _ _ _ _ _ lwB lwE row h
   case cubic_sync =>
     have ks := hk .syns (by decide)

@@ -28,7 +28,8 @@ theorem conn.EcnState.OFF_eq
     ece_owed := false,
     cwr_owed := false,
     reduced_until := 0#u64,
-    timer_hold := false
+    timer_hold := false,
+    hold_end := 0#u64
   }) := by
   unfold conn.EcnState.OFF; rfl
 

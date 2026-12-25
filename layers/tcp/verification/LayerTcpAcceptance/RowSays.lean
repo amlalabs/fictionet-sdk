@@ -151,7 +151,7 @@ theorem closed_row_says (related : TcpTopInvPlus mem laws config key cookieKey d
     ∃ last, lastLog (ds (slotRecordId i row)) = some last ∧
       row.recv_buffer.len.val = ready last.agreed (entries last.log) := by
   obtain ⟨inc, -, -, held, d, -, last, readings⟩ :=
-    ended_every_reading own rows related.toRel.open_first reads present closed numbered owned named kept
+    ended_every_reading own rows related.toRel.opened reads present closed numbered owned named kept
   refine ⟨d, last, ?_⟩
   have octets := held.octets
   change _ = rcvdData d.agreed d.proto - (receivedStream (entries d.log)).length

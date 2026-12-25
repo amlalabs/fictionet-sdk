@@ -1,3 +1,5 @@
+import TcpLayer.Inv.TopInv.RtoFloor
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.HoldSack
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -47,6 +49,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Waited
 
 /-! # Timer clauses of the processed CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoTimers`)
 
@@ -101,23 +104,6 @@ private theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b 
   · exact h0 rfl
   · exact h1 rfl
 
-/-- A deadline at least now plus the RTO is the RTO floor `NotBeforeInv.rto_floor` states,
-armed now. -/
-private theorem floor_of_deadline {B E : Type} (x : conn.Conn B E) (now rt : U64)
-    (lo : 1000 ≤ x.rtt.rto.val)
-    (h : (core.num.U64.saturating_add now (TcpEffect.rtoMs x)).val ≤ rt.val) :
-    min (now.val + max 1000 x.rtt.rto.val) seq.FAR.val ≤ rt.val := by
-  change 1000 ≤ x.incarnation.rtt.rto.val at lo
-  show min (now.val + max 1000 x.incarnation.rtt.rto.val) seq.FAR.val ≤ rt.val
-  rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val] at h
-  have far : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
-  have uintMax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
-    simp [U64.max, U64.numBits]
-  rw [uintMax, far] at h
-  rw [far, max_eq_right lo]
-  omega
-
 /-- Two timer sets with the same six deadlines are equal. -/
 private theorem timers_eq {x y : conn.Timers} (h1 : x.retransmit = y.retransmit)
     (h2 : x.persist = y.persist) (h3 : x.time_wait = y.time_wait) (h4 : x.ack = y.ack)
@@ -160,11 +146,12 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
+    (holdClock : EcnHoldClock c s.clock)
     (hclk : s.clock.val ≤ s'.clock.val) :
     -- NotBeforeInv, at the slot
     (c'.timers.retransmit ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧
-        min (t_arm + max 1000 c'.rtt.rto.val) seq.FAR.val ≤ c'.timers.retransmit.val) ∧
+        min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val) ∧
     (c'.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧
         min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
@@ -212,10 +199,12 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     c'.last_heard.val ≤ c'.now.val ∧
     (c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val) := by
   obtain ⟨-, -, k_st, k_now, k_rtt, k_retrans, k_os, k_reopen, k_send, k_agr, k_idle, k_kam,
-    k_utm, t_off, t_on, htail, -⟩ :=
+    k_utm, t_off, t_on, htail, -, -, -, k_ecn, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst hrfin
       hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
+  have holdFloor := fun held => (holdClock hft
+    (fun h => by rw [h] at hst; rcases hst with h | h | h <;> cases h) held).2.floor
   have hncl : c.state ≠ .Closed := by
     rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hntw : c.state ≠ .TimeWait := by
@@ -254,6 +243,16 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
   have hrangeInside : TcpEffect.AckInside c ack :=
     TcpEffect.AckInside.of_out hout (by intro h; cases h)
   have inRangeFacts := hin2 hrangeInside
+  have held2 : c.ecn.timer_hold = true → c2.ecn.timer_hold = true :=
+    (TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_hold_sack _ _ _ _
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift hrangeInside env.state env.cold
+      env.send_buf env.flight.planning env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight hgo).1
+  have held' : c.ecn.timer_hold = true → c'.ecn.timer_hold = true := fun on => by
+    rw [k_ecn]; exact held2 on
   have hiss2 := inRangeFacts.iss_kept
   have huna2 := inRangeFacts.una_after
   have hnxt2 := inRangeFacts.next_after
@@ -366,6 +365,9 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     ⟨(t_on a1 a2 a3 a4 a5 a6).1, (t_on a1 a2 a3 a4 a5 a6).2.1, (t_on a1 a2 a3 a4 a5 a6).2.2,
       hon' a1 a2 a3 a4 a5 a6⟩
   have kNow : c'.now = c.now := k_now.trans hnow2
+  have waited (same : c2 = r) : PersistWaited c c' :=
+    r_pers.frame rfl (hpersT.trans (by rw [same])) (by rw [k_rtt, same]) (by rw [k_now, same])
+      (by rw [k_send, same]) (by rw [k_send, same]) (by rw [k_send, same])
   -- The RTO range of the ACK stage's row.
   have rRange : 1000 ≤ r.rtt.rto.val ∧ r.rtt.rto.val ≤ 60000 := by
     by_cases hadv : c.send.una.val < ack.val
@@ -396,9 +398,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     by_cases hadv : c.send.una.val < ack.val
     · obtain ⟨⟨us, ps, os, -, -, -⟩, -, -, -⟩ := r_adv hadv
       refine ⟨?_, ?_, ?_⟩
-      · change r.incarnation.retrans.una_since.val ≤ _
-        rcases us with h | h <;> rw [show r.retrans.una_since = _ from congrArg Prod.fst h]
-        · exact o_us
+      · exact Nat.le_of_eq (congrArg UScalar.val us.1)
       · change r.incarnation.outstanding_since.val ≤ _
         rcases os with h | h <;> rw [h]
         · exact o_os
@@ -408,7 +408,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
         · exact Or.inl rfl
     · obtain ⟨-, -, -, -, us, ps, os, -, -⟩ := r_same hadv
       refine ⟨?_, ?_, ?_⟩
-      · rcases us with h | h <;> rw [show r.retrans.una_since = _ from congrArg Prod.fst h]
+      · rcases us.1 with h | h <;> rw [h]
         · exact o_us
       · rcases os with h | h <;> rw [h]
         · exact o_os
@@ -491,43 +491,34 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
   case rto =>
     intro finite
     rw [hrt] at finite ⊢
-    rw [kNow, k_rtt]
+    rw [kNow]
     rcases hcase with h | ⟨tm, h, hrtF, -⟩
     · subst h
       by_cases hadv : c.send.una.val < ack.val
       · obtain ⟨⟨-, -, -, rt, -, -⟩, -, -, -⟩ := r_adv hadv
-        have deadline : (core.num.U64.saturating_add c.now
-            (TcpEffect.rtoMs c2)).val ≤ c2.timers.retransmit.val := by
-          rcases rt with far | running | ⟨full, noEcho, hold, _⟩
-          · exact absurd far finite
-          · exact running
-          · have := r_held hadv full (Or.inl ⟨noEcho, hold⟩)
-            rw [r_now] at this
-            exact this
-        exact ⟨c.now.val, le_rfl, floor_of_deadline c2 c.now _ rRange.1 deadline⟩
+        exact rtoFloorOf_ack holdFloor k_rtt rRange.1
+          (fun on _ => held' on) rt finite
       · obtain ⟨hrtt, -, -, ⟨hrt_or, -⟩, -⟩ := r_same hadv
-        rw [hrtt]
         rcases hrt_or with same | armed
         · rw [same] at finite ⊢
-          exact hNB.rto_floor at_ c inc hact finite
+          exact rtoFloorOf_kept held' (k_rtt.trans hrtt) (hNB.rto_floor at_ c inc hact finite)
         · rw [armed]
-          exact ⟨c.now.val, le_rfl, floor_of_deadline c c.now _ o_rlo (le_of_eq rfl)⟩
+          exact ⟨c.now.val, le_rfl,
+            rtoFloorOf_deadline (k_rtt.trans hrtt) o_rlo (le_of_eq rfl)⟩
     · rw [h] at finite
       exact absurd hrtF finite
   case persistFloor =>
     intro finite
-    rw [hpersT] at finite ⊢
-    rw [kNow]
     rcases hcase with h | ⟨tm, h, -, -, hpF, -⟩
-    · rw [h, r_pers] at finite ⊢
-      exact hNB.persist_floor at_ c inc hact finite
-    · rw [h] at finite
-      exact absurd hpF finite
+    · exact (waited h).floor (by rw [kNow]) (by rw [k_rtt, hcr.1]; have := rRange.1; omega)
+        (hNB.persist_floor at_ c inc hact) finite
+    · exact absurd (hpersT.trans (by rw [h]; exact hpF)) finite
   case persistWake =>
-    intro finite
-    have finite2 : c2.timers.persist ≠ seq.FAR := by rw [← hpersT]; exact finite
     rcases hcase with h | ⟨tm, h, -, -, hpF, -⟩
-    · have oldFinite : c.timers.persist ≠ seq.FAR := by rw [← r_pers, ← h]; exact finite2
+    · have cursor := inRangeFacts.cursor (hwf.connected hft).una_le_next (hwf.connected hft).next_le_max
+        hrangeInside.high
+      refine (waited h).wake (by rw [k_send]; exact cursor.1) (by rw [k_send]; exact cursor.2) fun kept finite => ?_
+      have oldFinite : c.timers.persist ≠ seq.FAR := fun far => finite (kept.trans far)
       have e1 : c'.send.next = (if c.send.una.val < ack.val then
           (if c.send.next < ack then ack else c.send.next) else c.send.next) := by rw [k_send, hnxt2]
       have e2 : c'.send.una = (if c.send.una.val < ack.val then ack else c.send.una) := by
@@ -544,10 +535,9 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
           exact eq
       · right
         refine ⟨by rw [k_agr, hagr2]; exact stamps, ?_⟩
-        rw [hpersT, h, r_pers]
+        rw [kept]
         exact bound.trans (Nat.add_le_add_right hclk 1)
-    · rw [h] at finite2
-      exact absurd hpF finite2
+    · exact fun finite => absurd (hpersT.trans (by rw [h]; exact hpF)) finite
   case twExact =>
     intro tw
     rcases hcase with h | ⟨tm, h, -, -, -, -, htwv, -⟩

@@ -44,8 +44,9 @@ theorem loopback_reverse_fin_ready_after_peer_ack {before receiver : LoopbackTcp
     drainedUna := fields.drained.symm
     drainedMax := ?_
     sendOpen := by
+      refine ⟨?_, received.window.2⟩
       change receiver.incarnation.send.window ≠ 0#u64
-      rw [received.window]
+      rw [received.window.1]
       decide
     seqBound := ?_
     pastIss := ?_

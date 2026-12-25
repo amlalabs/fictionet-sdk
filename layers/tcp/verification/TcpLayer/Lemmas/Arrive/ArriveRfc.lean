@@ -176,13 +176,16 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       seq.lift_seq c.incarnation.recv.next sg.seq = ok c.incarnation.recv.irs
     let pastR1 : Bool :=
       decide (conn.R1_RETRANSMISSIONS.val ≤ c.incarnation.retrans.retransmissions.val)
+    let again : conn.Conn B E := { c with
+      owes := true
+      incarnation.recv_cold.invalid_ack_at := c.now
+      incarnation.send.next := c.incarnation.send.iss }
     let synAckAgain : Prop :=
       if pacedNow then reply = .None ∧ c' = c
       else reply = (if pastR1 then .Advise else .None) ∧
-        c' = { c with
-          owes := true
-          incarnation.recv_cold.invalid_ack_at := c.now
-          incarnation.send.next := c.incarnation.send.iss
+        ∃ timed, (c.incarnation.idle = .On → alive.Conn.arm_idle iR iM eR eM again = ok timed) ∧
+          (c.incarnation.idle = .Off → timed = again) ∧
+        c' = { timed with
           incarnation.retrans.negative_advice_owed :=
             pastR1 || c.incarnation.retrans.negative_advice_owed }
     TcpProtoSpec.PawsTsInput negotiated s tsVal ∧
@@ -282,7 +285,8 @@ RCV.WND):
   FIN"): without ACK it is dropped, its ACK is judged and its text is taken like any other
   segment's, from one past its SYN;
 * the opening SYN again (at IRS, no ACK) is answered with our SYN,ACK, sent again from ISS at most
-  once in the pace of invalid ACKs, with the advice of R1 when it is reached
+  once in the pace of invalid ACKs, its idle timer armed again where the row keeps one, with the
+  advice of R1 when it is reached
   (`rfc/tcp/DEVIATIONS.md`, "Early SYN,ACK resend after a duplicate passive SYN");
 * an accepted segment without SYN and ACK is dropped;
 * in a synchronized state an ACK `ackAction` (with mitigation) answers with
@@ -371,13 +375,16 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       seq.lift_seq c.incarnation.recv.next sg.seq = ok c.incarnation.recv.irs
     let pastR1 : Bool :=
       decide (conn.R1_RETRANSMISSIONS.val ≤ c.incarnation.retrans.retransmissions.val)
+    let again : conn.Conn B E := { c with
+      owes := true
+      incarnation.recv_cold.invalid_ack_at := c.now
+      incarnation.send.next := c.incarnation.send.iss }
     let synAckAgain : Prop :=
       if pacedNow then reply = .None ∧ c' = c
       else reply = (if pastR1 then .Advise else .None) ∧
-        c' = { c with
-          owes := true
-          incarnation.recv_cold.invalid_ack_at := c.now
-          incarnation.send.next := c.incarnation.send.iss
+        ∃ timed, (c.incarnation.idle = .On → alive.Conn.arm_idle iR iM eR eM again = ok timed) ∧
+          (c.incarnation.idle = .Off → timed = again) ∧
+        c' = { timed with
           incarnation.retrans.negative_advice_owed :=
             pastR1 || c.incarnation.retrans.negative_advice_owed }
     TcpProtoSpec.PawsTsInput negotiated s tsVal ∧
@@ -447,7 +454,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
                 en.val < c.incarnation.recv.edge.val)) ∧ c.incarnation.recv.fin = false then 1 else 0)) := by
   intro rcvNxt rcvWnd negotiated tsVal ts verdict f una nxt synReceived skip cap
     pacedNow syncedNonTw oowPaceable oowPaced cPacedOow challenge ackPaceable ackPaced cPacedAck
-    rejected resetState restart zwAllow oldSyn firstSyn pastR1 synAckAgain
+    rejected resetState restart zwAllow oldSyn firstSyn pastR1 again synAckAgain
   unfold arrive.Conn.arrive_open at h
   obtain ⟨⟨s0, b0⟩, hsb0, h⟩ := bind_ok_inv h
   have hs0 : s0 = c.incarnation.state ∧ (b0 = true → c.incarnation.state = .Established) := by

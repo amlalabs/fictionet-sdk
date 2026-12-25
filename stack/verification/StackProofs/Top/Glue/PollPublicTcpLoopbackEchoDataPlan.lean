@@ -1,10 +1,10 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientQueue
+import StackProofs.Top.Glue.PollPublicTcpLoopbackWaitKept
 import StackProofs.Top.Glue.PollPublicTcpLoopbackWindow
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.PlanNew
 import TcpLayer.Effect.Output.PlanNewText
-import TcpLayer.Effect.Output.SendableUnsent
 import TcpLayer.Effect.Output.Build
 import TcpLayer.Effect.Output.WindowField
 import TcpLayer.Effect.Output.NeedsFullHeader
@@ -44,38 +44,9 @@ theorem loopback_echo_six_bytes_plan_warm {row : LoopbackTcpRow} {sendSeq : U64}
   let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
   have seqEq : queued.incarnation.send.next = queued.incarnation.send.una :=
     sendNext.trans sendUna.symm
-  have six : UScalar.cast .U64 (6#usize : Usize) = 6#u64 :=
-    UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
-  have unsent : conn.Conn.unsent bRef bMut eRef eMut queued = ok 6#u64 := by
-    unfold conn.Conn.unsent
-    have queuedLen : queued.send_buffer.len = 6#usize := txLen
-    have zero : core.num.U64.saturating_sub queued.incarnation.send.una queued.incarnation.send.una =
-        0#u64 := UScalar.eq_of_val_eq (by
-      rw [Library.u64_saturating_sub_val, Nat.sub_self]; rfl)
-    have sixSubZero : core.num.U64.saturating_sub 6#u64 0#u64 = 6#u64 :=
-      UScalar.eq_of_val_eq (by rw [Library.u64_saturating_sub_val]; rfl)
-    rw [queuedLen, seqEq, TcpEffect.sub0_eq, Std.bind_ok, six, lift, Std.bind_ok,
-      TcpEffect.sub0_eq, zero, sixSubZero]
-  have fast : TcpEffect.sendableFastGuard queued 6#u64 = true := by
-    have win : (6#u64 : U64) ≤ queued.incarnation.send.window := window
-    simp [TcpEffect.sendableFastGuard, seqEq, win]
-  have cwnd : ¬ queued.incarnation.congestion.cwnd < 6#u64 := by
-    intro lt
-    change queued.incarnation.congestion.cwnd.val < (6#u64).val at lt
-    have bound := cwndReady
-    have valSix : (6#u64).val = 6 := rfl
-    change row.incarnation.congestion.cwnd.val < (6#u64).val at lt
-    omega
-  have minCwnd : seq.min64 queued.incarnation.congestion.cwnd 6#u64 = ok 6#u64 := by
-    rw [TcpEffect.min64_eq]
-    simp [TcpEffect.lesser, cwnd]
-  have minMss : seq.min64 6#u64 queued.incarnation.agreed.send_mss = ok 6#u64 := by
-    have hMss : queued.incarnation.agreed.send_mss = 1460#u64 := sendMss
-    rw [hMss]
-    rfl
+  have unsent : conn.Conn.unsent bRef bMut eRef eMut queued = ok 6#u64 := loopback_six_unsent txLen seqEq
   have sendable : output.Conn.sendable_unsent bRef bMut eRef eMut queued 6#u64
-      queued.incarnation.agreed.send_mss = ok 6#u64 :=
-    (TcpEffect.sendable_unsent_effect bRef bMut eRef eMut _ _ _ _).2 (.fast fast minCwnd minMss)
+      queued.incarnation.agreed.send_mss = ok 6#u64 := loopback_six_sendable seqEq window cwndReady sendMss
   have noFin : output.Conn.fin_goes bRef bMut eRef eMut queued 6#u64 6#u64 = ok false := by
     have noFinQueued : queued.incarnation.send.fin = .None := sendFin
     rw [TcpEffect.fin_goes_eq]
@@ -111,7 +82,7 @@ theorem loopback_echo_six_bytes_plan
     let queued := { row with owes := true, send_buffer := tx }
     output.Conn.plan bRef bMut eRef eMut queued =
       ok (.Segment { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }) :=
-  loopback_echo_six_bytes_plan_warm est.state est.sendNext est.sendUna (by rw [est.sendWindow]; decide)
+  loopback_echo_six_bytes_plan_warm est.state est.sendNext est.sendUna (by rw [est.sendWindow.1]; decide)
     (Nat.le_trans (by decide) est.cwndReady) est.sendMss est.sendFin est.sendIssNe est.resend est.noPathRetry
     (by rw [est.coldMask, TcpEffect.planNewColdMask_eq]; decide) tx txLen
 

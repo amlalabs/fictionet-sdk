@@ -330,7 +330,7 @@ theorem send_refused_live_step
         exact hmatch0.rx_urgent_floor hft hne hnf
   obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
     live_dataUser_step_invs (hr_text := .inl (by rw [hrow'_eq])) (hr_max_window := by rw [hrow'_eq]) (hr_ts_bytes := by rw [hrow'_eq]) (hr_ts_bytes_at := by rw [hrow'_eq])
-      (hr_window := by rw [hrow'_eq]) (hr_owner := by rw [hrow'_eq]) (hr_isn := by rw [hrow'_eq]) (hr_active := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
+      (hr_taken := by rw [hrow'_eq]) (hr_edge := by rw [hrow'_eq]) (hr_owner := by rw [hrow'_eq]) (hr_isn := by rw [hrow'_eq]) (hr_active := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
       (hr_ka_owed := by rw [hrow'_eq]) (hr_ka_from := by rw [hrow'_eq]) (hr_lka := by rw [hrow'_eq])
       (hr_next_rtt := by rw [hrow'_eq])
       (hr_lh := by rw [hrow'_eq])
@@ -338,7 +338,7 @@ theorem send_refused_live_step
       hrel.clock_inv hrel.host_queue hicmp hpathOk hreads hrows hnb hdue
       now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot owned.1 hcl hsplit_c hmatch0
       h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
-      h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])
+      h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq]) (by rw [hrow'_eq])
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
@@ -405,7 +405,7 @@ theorem send_refused_live_step
       subst hL
       exact old.of_snoc (row' := row0') (inc' := last')
         (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (row' := row0') (inc' := last')
-          (ackSource := fun _ h => by rwa [hrow'_eq] at h) (rxtEq := by rw [hrow'_eq]) (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h => by rw [hrow'_eq]; exact h) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
+          (ackSource := fun _ h => by rwa [hrow'_eq] at h) (rxtEq := by rw [hrow'_eq]) (opened := by rw [hrow'_eq]) (persist := fun _ => by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h => by rw [hrow'_eq]; exact h) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq (by rw [hrow'_eq])) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq])
           (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (fun h0 => by rw [hrow'_eq]; exact h0) (fun h0 => by rw [hrow'_eq]; exact h0) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
@@ -436,7 +436,7 @@ theorem send_refused_live_step
   exact ⟨[ev], named,
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
       hrel.only_logged.appendCalls (OnlyLogged.entry rfl),
-      hrel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; simp [ent] at equal))⟩, hat', hot',
+      hrel.opened.appendCalls (NoOpenOrTimer.conn (by intro _ _ _ _ equal; simp [ent] at equal))⟩, hat', hot',
     _, hreads', hrows', hnb', hdue', hrecs⟩
 
 end TcpLayerTopDataSend

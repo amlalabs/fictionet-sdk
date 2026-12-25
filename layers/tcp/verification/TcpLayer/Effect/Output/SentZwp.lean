@@ -7,7 +7,7 @@ import FictionetLayerTcp.Groups.output_Conn_sent_zwp
 - Otherwise, `probe_since` is set to `now` when the segment covers `send.una`
   (`endSeq > plan.seq`, `plan.seq ≤ send.una`, `endSeq > send.una`) and
   `probe_since = seq.FAR`.
-- When `plan.text > 0`, `probe_answered` becomes `.No` and `probe_seen` becomes
+- When `plan.text = 1` at `send.una`, `probe_answered` becomes `.No` and `probe_seen` becomes
   `true`.
 - When `prevMax = send.una`, `plan.seq = prevMax`, `plan.text = 1`, and `FIN`
   is clear in `plan.flags`, `probe_at` becomes `prevMax`.
@@ -26,6 +26,18 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
+/-- The text of a zero-window probe (RFC 9293 section 3.8.6.1): one octet at SND.UNA. -/
+def ProbeText (send : conn.Sending) (plan : output.Plan) : Prop :=
+  plan.text = 1#u64 ∧ plan.seq = send.una
+
+instance (send : conn.Sending) (plan : output.Plan) : Decidable (ProbeText send plan) :=
+  inferInstanceAs (Decidable (plan.text = 1#u64 ∧ plan.seq = send.una))
+
+theorem not_probeText_of_no_text {send : conn.Sending} {plan : output.Plan}
+    (noText : plan.text = 0#u64) : ¬ ProbeText send plan := fun probe => by
+  have one := noText.symm.trans probe.1
+  cases one
+
 /-- Updated `probe_since` after `sent_zwp` on a non-SYN segment. -/
 def sentZwpProbeSince (self : conn.Conn B E) (plan : output.Plan) (endSeq now : U64) : U64 :=
   if endSeq > plan.seq ∧ plan.seq ≤ self.incarnation.send.una ∧
@@ -35,11 +47,11 @@ def sentZwpProbeSince (self : conn.Conn B E) (plan : output.Plan) (endSeq now : 
 
 /-- Updated `probe_answered` after `sent_zwp` on a non-SYN segment. -/
 def sentZwpProbeAnswered (self : conn.Conn B E) (plan : output.Plan) : conn.Answered :=
-  if plan.text > 0#u64 then .No else self.incarnation.probe_answered
+  if ProbeText self.incarnation.send plan then .No else self.incarnation.probe_answered
 
 /-- Updated `probe_seen` after `sent_zwp` on a non-SYN segment. -/
 def sentZwpProbeSeen (self : conn.Conn B E) (plan : output.Plan) : Bool :=
-  if plan.text > 0#u64 then true else self.incarnation.retrans.probe_seen
+  if ProbeText self.incarnation.send plan then true else self.incarnation.retrans.probe_seen
 
 /-- Updated `probe_at` after `sent_zwp` on a non-SYN segment. -/
 def sentZwpProbeAt (self : conn.Conn B E) (plan : output.Plan) (prevMax : U64) : U64 :=
@@ -93,11 +105,14 @@ theorem sent_zwp_eq (self : conn.Conn B E) (plan : output.Plan)
       · rw [ite_eq_left (hps_iff.mpr h), ite_eq_left h]
       · rw [ite_eq_right (fun ht => h (hps_iff.mp ht)), ite_eq_right h]
     have hflags :
-        (if plan.text > 0#u64 then ok (conn.Answered.No, true)
+        (if (decide (plan.text = 1#u64) && decide (plan.seq = self.incarnation.send.una)) = true then
+          ok (conn.Answered.No, true)
           else ok (self.incarnation.probe_answered, self.incarnation.retrans.probe_seen)) =
         ok (sentZwpProbeAnswered self plan, sentZwpProbeSeen self plan) := by
-      unfold sentZwpProbeAnswered sentZwpProbeSeen
-      by_cases ht : plan.text > 0#u64 <;> simp only [ht, ↓reduceIte]
+      unfold sentZwpProbeAnswered sentZwpProbeSeen ProbeText
+      by_cases one : plan.text = 1#u64 <;> by_cases first : plan.seq = self.incarnation.send.una <;>
+        simp only [one, first, decide_true, decide_false, Bool.and_true, Bool.and_false, Bool.false_eq_true,
+          and_true, and_false, ↓reduceIte]
     simp only [hps, hflags, bind_ok, uncurry_apply_pair]
     have hpat_iff :
         ((((decide (prevMax = self.incarnation.send.una) && decide (plan.seq = prevMax)) &&

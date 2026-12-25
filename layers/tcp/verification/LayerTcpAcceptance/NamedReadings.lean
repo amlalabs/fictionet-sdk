@@ -76,7 +76,7 @@ theorem active_every_reading (rel : TcpTopRel mem laws config key cookieKey devi
     obtain ⟨⟨_, _, is, -⟩, -⟩ := second
     exact ⟨_, List.getLast?_eq_some_getLast (by rw [is]; exact List.cons_ne_nil _ _)⟩
   obtain ⟨proto, sends, given, closes⟩ := Uniq.calls_every_reading own reads
-    (fun nm named => ⟨rows.reopen_no_syn_data nm named, rows.listen_start_clean nm named⟩) rel.open_first
+    (fun nm named => ⟨rows.reopen_no_syn_data nm named, rows.listen_start_clean nm named⟩) rel.opened.first
     (fun _ _ logged _ _ _ _ _ call opens => kept_activeOpen_local rel.kept logged call opens)
     (fun _ named _ last => TcpLayerTopHandshakeIcmpNoMatch.canonical_last own rows named last) named
     active.2.2.1 lastD holds
@@ -177,10 +177,10 @@ theorem held_answered (given : SizedRel mem laws c s l h) (reads : Reads c l ds)
     obtain rfl := Option.some.inj
       (Library.ok_inj (there.choose_spec.2.2.symm.trans present.choose_spec.2.2))
     exact open_ closed
-  have after := held_after_end own base.open_first inNames held.2.1 member over
+  have after := held_after_end own base.opened inNames held.2.1 member over
   have keeps := ((rows.2.ends i row present).against closed numbered inc last).closed.held after owned
   obtain ⟨d, inside, lastD, which⟩ := Uniq.ended_every_reading own reads inNames
-    ⟨rows.rows.reopen_no_syn_data _ inNames, rows.rows.listen_start_clean _ inNames⟩ (base.open_first _)
+    ⟨rows.rows.reopen_no_syn_data _ inNames, rows.rows.listen_start_clean _ inNames⟩ (base.opened.first _)
     held.2.1 last over fun before rest split done x here => by
       have := keeps.after_end before rest split done x here
       cases x with
@@ -205,7 +205,7 @@ theorem held_answered (given : SizedRel mem laws c s l h) (reads : Reads c l ds)
       obtain ⟨_, _, _, traceD⟩ := (reads.1 _ inNames).2.2.2.2.2.2.2.2 d inside
       exact receive_same_ended (Uniq.saysSame_of_protoRel trace.valid_trace traceD.valid_trace proto
         (rows.rows.all_syns_ws _ inNames inc member)) octets after
-        (held_after_end reads base.open_first inNames held.2.1 inside (Uniq.ended_protoRel proto ▸ over))
+        (held_after_end reads base.opened inNames held.2.1 inside (Uniq.ended_protoRel proto ▸ over))
         told answered
     · exact receive_nothing_ended every noFin ends quiet answered
   · have refused := closed_refused rows.rows bounds due present closed ⟨rfl, owned⟩ asked run

@@ -280,6 +280,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
               exact { hwf with
                   closed := (fun _ => ⟨rfl, hcl_old.2.1, hcl_old.2.2⟩)
                   listener := (fun h => by cases h)
+                  listener_empty := (fun h => by cases h)
                   connected := (fun h => False.elim h) }
             · have hwf := hrows.slot_wf j rj hsj
               refine { hwf with
@@ -324,7 +325,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
     refine
       { kept := hKept'
         only_logged := hthl.symm ▸ hRel.only_logged
-        open_first := hthl.symm ▸ hRel.open_first
+        opened := hthl.symm ▸ hRel.opened
         clock_inv := by
           refine hRel.clock_inv.frame [.log, .clock, .owed, .owedLen, .rows] ?_ ?_
           · clock_same
@@ -491,6 +492,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
             (hdue.active_open_syn_due j rj c0 (hact_cases j rj c0 ha).2 hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hfl_clk]; omega)⟩)
           fin_queued_ready := fun j rj c0 ha => hdue.fin_queued_ready j rj c0 (hact_cases j rj c0 ha).2
           text_kept := fun j rj c0 ha => hdue.text_kept j rj c0 (hact_cases j rj c0 ha).2
+          resend_kept := fun j rj c0 ha => (hdue.resend_kept j rj c0 (hact_cases j rj c0 ha).2).mono (by rw [hfl_clk]; exact hclk_le)
           ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno => by
             obtain ⟨a1, a2, a3, hdisj⟩ := hdue.ack_deadline_armed j rj c0 idx rx (hact_cases j rj c0 ha).2 hidx hna hno
             refine ⟨a1, a2, a3, ?_⟩

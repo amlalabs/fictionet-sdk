@@ -72,7 +72,7 @@ theorem retransmission_allowed_ite {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (flags : U8) (now : U64) :
     arrive.Conn.retransmission_allowed bR bM eR eM row flags now =
-      if FirstSynAckExempt row flags then ok (true, row)
+      if FirstSynAckExempt row flags then ok true
       else arrive.Conn.check_retrans_r1_r2 bR bM eR eM row now := by
   rw [TcpEffect.retransmission_allowed_eq_of_owed bR bM eR eM row flags now
     (first_syn_ack_owed_eq bR bM eR eM row)]
@@ -80,9 +80,8 @@ theorem retransmission_allowed_ite {B E : Type}
   by_cases h1 : row.incarnation.send_cold.first_syn_ack = conn.FirstSynAck.Owed <;>
     by_cases h2 : (flags &&& arrive.SYN) = 0#u8 <;> simp [h1, h2]
 
-/-- `check_retrans_r1_r2_spec` for the gate `plan_row` asks: a denied resend is blocked by R2 and
-leaves the row with no resend owed; an allowed one leaves the row as it was and, unless it is the
-exempt first SYN,ACK, is not blocked. -/
+/-- `check_retrans_r1_r2_spec` for the gate `plan_row` asks: a denied resend is blocked by R2; an
+allowed one, unless it is the exempt first SYN,ACK, is not. -/
 theorem retransmission_allowed_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -98,25 +97,21 @@ theorem retransmission_allowed_spec {B E : Type}
     let blocked := ¬ zwpAnswered ∧ ¬ (zwp = true ∧ since = seq.FAR) ∧
       r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
       conn.R1_RETRANSMISSIONS.val < row.incarnation.retrans.retransmissions.val
-    ∃ allow row',
-      arrive.Conn.retransmission_allowed bR bM eR eM row flags now = ok (allow, row') ∧
-      (allow = false → blocked ∧ row' = { row with incarnation.resend := conn.Resend.No }) ∧
-      (allow = true → row' = row ∧ (¬ FirstSynAckExempt row flags → ¬ blocked)) := by
+    ∃ allow, arrive.Conn.retransmission_allowed bR bM eR eM row flags now = ok allow ∧
+      (allow = false → blocked) ∧ (allow = true → ¬ FirstSynAckExempt row flags → ¬ blocked) := by
   rw [retransmission_allowed_ite]
   by_cases hx : FirstSynAckExempt row flags
-  · exact ⟨true, row, by simp [hx], fun h => Bool.noConfusion h, fun _ => ⟨rfl, fun h => absurd hx h⟩⟩
-  · obtain ⟨allow, row', hcr, hden, hal⟩ :=
+  · exact ⟨true, by simp [hx], Bool.noConfusion, fun _ h => absurd hx h⟩
+  · obtain ⟨allow, answer, denied, allowed⟩ :=
       TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec bR bM eR eM row now
-    refine ⟨allow, row', by simp [hx, hcr], hden, fun h => ?_⟩
-    obtain ⟨hr, hnb⟩ := hal h
-    exact ⟨hr, fun _ => hnb⟩
+    exact ⟨allow, by simp [hx, answer], denied, fun h _ => allowed h⟩
 
 /-- The exempt first SYN,ACK always goes. -/
 theorem retransmission_allowed_exempt {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (flags : U8) (now : U64) (hx : FirstSynAckExempt row flags) :
-    arrive.Conn.retransmission_allowed bR bM eR eM row flags now = ok (true, row) := by
+    arrive.Conn.retransmission_allowed bR bM eR eM row flags now = ok true := by
   rw [retransmission_allowed_ite]
   simp [hx]
 

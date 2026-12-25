@@ -11,6 +11,7 @@ import TcpLayer.Effect.Tcp.EarliestNearMax
 import TcpLayer.Effect.Tcp.EarliestNearMaxLoop
 import TcpLayer.Effect.Tcp.HostWalks
 import TcpLayer.Effect.Tcp.LayerWake
+import TcpLayer.Top.Wake.RowSound
 
 /-! # A TCP host whose deadline is never
 
@@ -57,15 +58,13 @@ structure TcpHostRest (mem : memory.Memory TM B G C O) (host : Tcp TM B G C O) :
     TcpRowRest mem (tcpRowsDeferred host) row ∧ (TcpClockHigh host → TcpRowSettled row)
 
 /-- Host facts every reached TCP state has: the clock is below its sentinel, the
-ring of owed resets has a place, and no row sends next past what it sent. -/
+ring of owed resets has a place, and every row is sound. -/
 structure TcpHostSound (mem : memory.Memory TM B G C O) (host : Tcp TM B G C O) : Prop where
   counted : ∃ count, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok count
   clock : host.clock.val < seq.FAR.val
   ring : ∃ s, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref host.owed = ok s ∧ 0 < s.length
-  order : ∀ (i : Usize) row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows i = ok (some row) →
-    row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived →
-    row.incarnation.send.iss.val ≤ row.incarnation.send.next.val ∧
-      row.incarnation.send.next.val ≤ row.incarnation.send.max.val
+  row : ∀ (i : Usize) row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows i = ok (some row) →
+    TcpTop.RowSound row
 
 section Walks
 
@@ -400,6 +399,9 @@ theorem tcp_dwalk_iff (law : RowsLawful rowOps) (host : Tcp TM B G C O) (count :
             tauto
         · rw [lift, Std.bind_ok, ite_eq_left (by simp [mark])]
           refine iff_of_false ?_ (fun h => mark (h.1.1.2.1 marked))
+          by_cases late : row.incarnation.user_timeout_at ≤ host.clock
+          · rw [ite_eq_left late]; exact zero_ne_far
+          rw [ite_eq_right late]
           obtain ⟨v, vRun, vLt⟩ : ∃ v, (if row.incarnation.timers.wake < seq.FAR then
               if row.incarnation.timers.wake < floor then ok floor else ok row.incarnation.timers.wake
               else ok far1 : Result U64) = ok v ∧ v.val < seq.FAR.val := by
@@ -589,7 +591,9 @@ private theorem dwalk_owed (law : RowsLawful rowOps) (host : Tcp TM B G C O) (co
       split at run
       · rw [lift, Std.bind_ok] at run
         split at run
-        · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        · split at run
+          · exact (zero_ne_far run).elim
+          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
           obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
           rw [added, Std.bind_ok] at run
           exact step _ run

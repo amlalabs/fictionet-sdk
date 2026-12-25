@@ -267,7 +267,7 @@ theorem synSent_crossing_step_rel
     (by rw [hst']; intro h0; cases h0) hnow' hdef' (fun _ => ⟨hpending, hrows_rep⟩)
     (fun _ h0 => by cases h0) hadv_row hok
   · rw [hproto]
-    exact crossing_syns hnp x hmatch0.our_syns_ws
+    exact crossing_syns hnp x hmatch0.our_syns_ws.1
   · intro _
     rw [hproto]
     exact (fun h => ⟨h.1, fun idx r hi hn hle => Or.inl (h.2 idx r hi hn hle)⟩)

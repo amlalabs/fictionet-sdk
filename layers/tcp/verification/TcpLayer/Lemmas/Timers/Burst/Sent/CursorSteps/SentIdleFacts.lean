@@ -46,7 +46,7 @@ theorem resent_cursor_fields {B E : Type}
     (c c' : conn.Conn B E) (start text prevMax : U64)
     (h : output.Conn.resent iR iM eR eM c start text prevMax = ok c') :
     c'.incarnation.congestion.recovery = c.incarnation.congestion.recovery ∧
-    c'.incarnation.send_cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end ∧
+    c'.incarnation.send_cold.timer_resent = c.incarnation.send_cold.timer_resent ∧
     c'.incarnation.send_cold.iw_sent = c.incarnation.send_cold.iw_sent ∧
     c'.incarnation.send_cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧
     c'.incarnation.send_cold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧
@@ -75,8 +75,9 @@ theorem utDeadline_noncl {B E : Type} (row : conn.Conn B E)
       else if row.incarnation.send.una.val < row.incarnation.send.max.val then
         if TcpEffect.halfOpenPassive row = true then
           if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-          else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-            row.incarnation.timers.retransmit.val
+          else if TcpEffect.resendLeft row then min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+            else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+              (TcpEffect.resendUntil row).val
         else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
         max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
@@ -357,8 +358,8 @@ theorem resend_waits_ack {B E : Type}
       (answerRun : TcpEffect.ResendWaitsRun iR iM eR eM row plan answer)
       (hit : answer = true) : TcpEffect.resendWaitsEligible row plan = true := by
     match answerRun with
-    | .ineligible .. | .stamps_off .. => cases hit
-    | .fast_first (elig := elig) .. | .stamps_on (elig := elig) .. => exact elig
+    | .ineligible .. => cases hit
+    | .fast_first (elig := elig) .. | .planned (elig := elig) .. => exact elig
   have read := eligible ((TcpEffect.resend_waits_effect iR iM eR eM row plan true).mp run) rfl
   simp only [TcpEffect.resendWaitsEligible, Bool.and_eq_true, decide_eq_true_eq] at read
   obtain ⟨⟨⟨flags, _⟩, owed⟩, _⟩ := read
@@ -575,7 +576,7 @@ structure SentResendFacts {B E : Type} (c out : conn.Conn B E) (plan : output.Pl
   noResend : c.incarnation.resend = .No → out.incarnation.resend = .No
   resend : SendResendFrame c out plan
   cursor : out.incarnation.congestion.recovery = c.incarnation.congestion.recovery ∧
-    out.incarnation.send_cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end ∧
+    out.incarnation.send_cold.timer_resent = c.incarnation.send_cold.timer_resent ∧
     out.incarnation.send_cold.iw_sent = c.incarnation.send_cold.iw_sent ∧
     out.incarnation.send_cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧
     out.incarnation.send_cold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧
@@ -627,7 +628,7 @@ theorem sent_resent_facts {B E : Type}
       have impossible : false = true := Library.ok_inj (noWait.symm.trans waits)
       cases impossible⟩
 
-/-- `Conn::sent` keeps `opened`, leaves `retransmissions` either zeroed or unchanged,
+/-- `Conn::sent` keeps `opened`, leaves `retransmissions` zeroed or `resendLimits` unchanged,
 and keeps `halfOpenPassive` unchanged when no FIN is sent on a half-open SYN-RECEIVED row. -/
 theorem sent_halfOpen_retrans {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -638,13 +639,13 @@ theorem sent_halfOpen_retrans {B E : Type}
       (built.plan.flags &&& arrive.FIN) = 0#u8) :
     TcpEffect.halfOpenPassive c1 = TcpEffect.halfOpenPassive c ∧
     (c1.incarnation.retrans.retransmissions = 0#u8 ∨
-      c1.incarnation.retrans.retransmissions = c.incarnation.retrans.retransmissions) := by
+      TcpEffect.resendLimits c1.incarnation.retrans = TcpEffect.resendLimits c.incarnation.retrans) := by
   cases (TcpEffect.sent_effect iR iM eR eM c built now c1).mp h with
   | mk repair_run resend_run idle_run end_run karn_run _ ack_run retrans_run cold_run tail_run =>
     have h1 : ∀ {a b : conn.Conn B E}, TcpEffect.SentResendRun iR iM eR eM a built.plan b →
         b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
         b.incarnation.send.fin = a.incarnation.send.fin ∧
-        b.incarnation.retrans.retransmissions = a.incarnation.retrans.retransmissions := by
+        TcpEffect.resendLimits b.incarnation.retrans = TcpEffect.resendLimits a.incarnation.retrans := by
       intro a b hr
       cases hr with
       | no_resend _ | waits _ _ _ => exact ⟨rfl, rfl, rfl, rfl⟩
@@ -654,7 +655,7 @@ theorem sent_halfOpen_retrans {B E : Type}
     have h2 : ∀ {a b : conn.Conn B E} {id : Bool}, TcpEffect.SentIdleRun iR iM eR eM a built.plan now id b →
         b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
         b.incarnation.send.fin = a.incarnation.send.fin ∧
-        b.incarnation.retrans.retransmissions = a.incarnation.retrans.retransmissions := by
+        TcpEffect.resendLimits b.incarnation.retrans = TcpEffect.resendLimits a.incarnation.retrans := by
       intro a b id hr
       cases hr with
       | off _ => exact ⟨rfl, rfl, rfl, rfl⟩
@@ -669,7 +670,7 @@ theorem sent_halfOpen_retrans {B E : Type}
         TcpEffect.SentEndRun iR iM eR eM a built.plan built.header rf b d e →
         a.incarnation.state = c.incarnation.state → a.incarnation.send.fin = c.incarnation.send.fin →
         b.incarnation.opened = a.incarnation.opened ∧
-        b.incarnation.retrans.retransmissions = a.incarnation.retrans.retransmissions ∧
+        TcpEffect.resendLimits b.incarnation.retrans = TcpEffect.resendLimits a.incarnation.retrans ∧
         (a.incarnation.state = .SynReceived → a.incarnation.send.fin = .None →
           b.incarnation.state = .SynReceived ∧ b.incarnation.send.fin = .None) ∧
         (b.incarnation.state = .SynReceived → b.incarnation.send.fin = .None →
@@ -702,7 +703,7 @@ theorem sent_halfOpen_retrans {B E : Type}
     have h4 : ∀ {a b : conn.Conn B E} {es pm : U64}, TcpEffect.SentKarnRun iR iM eR eM a built.plan es pm now b →
         b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
         b.incarnation.send.fin = a.incarnation.send.fin ∧
-        b.incarnation.retrans.retransmissions = a.incarnation.retrans.retransmissions := by
+        TcpEffect.resendLimits b.incarnation.retrans = TcpEffect.resendLimits a.incarnation.retrans := by
       intro a b es pm hr
       cases hr with
       | skip _ => exact ⟨rfl, rfl, rfl, rfl⟩
@@ -712,7 +713,7 @@ theorem sent_halfOpen_retrans {B E : Type}
         TcpEffect.SentAckRun iR iM eR eM a built.plan built.window es pm f1 id b tc →
         b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
         b.incarnation.send.fin = a.incarnation.send.fin ∧
-        b.incarnation.retrans.retransmissions = a.incarnation.retrans.retransmissions := by
+        TcpEffect.resendLimits b.incarnation.retrans = TcpEffect.resendLimits a.incarnation.retrans := by
       intro a b es pm f1 id tc hr
       cases hr with
       | no_ack _ => exact ⟨rfl, rfl, rfl, rfl⟩
@@ -726,7 +727,7 @@ theorem sent_halfOpen_retrans {B E : Type}
         (TcpEffect.sentArmRow x y z built.plan es now rto tm).incarnation.opened = z.incarnation.opened ∧
         (TcpEffect.sentArmRow x y z built.plan es now rto tm).incarnation.send.fin = z.incarnation.send.fin ∧
         ((TcpEffect.sentArmRow x y z built.plan es now rto tm).incarnation.retrans.retransmissions = 0#u8 ∨
-         (TcpEffect.sentArmRow x y z built.plan es now rto tm).incarnation.retrans.retransmissions = z.incarnation.retrans.retransmissions) := by
+         TcpEffect.resendLimits (TcpEffect.sentArmRow x y z built.plan es now rto tm).incarnation.retrans = TcpEffect.resendLimits z.incarnation.retrans) := by
       intro x y z es rto tm
       refine ⟨rfl, rfl, rfl, ?_⟩
       unfold TcpEffect.sentArmRow TcpEffect.sentArmFields
@@ -737,7 +738,7 @@ theorem sent_halfOpen_retrans {B E : Type}
         b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
         b.incarnation.send.fin = a.incarnation.send.fin ∧
         (b.incarnation.retrans.retransmissions = 0#u8 ∨
-          b.incarnation.retrans.retransmissions = a.incarnation.retrans.retransmissions) := by
+          TcpEffect.resendLimits b.incarnation.retrans = TcpEffect.resendLimits a.incarnation.retrans) := by
       intro a b es tc1 tc2 hr
       cases hr with
       | skip _ => exact ⟨rfl, rfl, rfl, Or.inr rfl⟩
@@ -745,7 +746,7 @@ theorem sent_halfOpen_retrans {B E : Type}
       | text_hot _ _ _ _ => exact harm_fields c a _ es _ _
       | text_cold _ _ _ _ hcold =>
         have hcf := (sent_cold_fields iR iM eR eM _ _ _ _ _ _ hcold).1
-        have hcr := (TcpLayerTopTimersEmitSent.sent_cold_history_fields iR iM eR eM _ _ _ _ _ _ hcold).2.1
+        have hcr := TcpLayerTopTimersEmitSent.sent_cold_resend_limits iR iM eR eM _ _ _ _ _ _ hcold
         obtain ⟨a1, a2, a3, a4⟩ := harm_fields c a _ es _ _
         refine ⟨by rw [a1, hcf],
           by rw [a2, hcf],
@@ -758,27 +759,27 @@ theorem sent_halfOpen_retrans {B E : Type}
         TcpEffect.SentSynFinColdRun iR iM eR eM a built.plan pm es now b →
         b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
         b.incarnation.send.fin = a.incarnation.send.fin ∧
-        b.incarnation.retrans.retransmissions = a.incarnation.retrans.retransmissions := by
+        TcpEffect.resendLimits b.incarnation.retrans = TcpEffect.resendLimits a.incarnation.retrans := by
       intro a b pm es hr
       cases hr with
       | skip _ => exact ⟨rfl, rfl, rfl, rfl⟩
       | cold _ _ _ hcold =>
         have hcf := (sent_cold_fields iR iM eR eM a b _ _ _ _ hcold).1
-        have hcr := (TcpLayerTopTimersEmitSent.sent_cold_history_fields iR iM eR eM a b _ _ _ _ hcold).2.1
+        have hcr := TcpLayerTopTimersEmitSent.sent_cold_resend_limits iR iM eR eM a b _ _ _ _ hcold
         exact ⟨by rw [hcf], by rw [hcf], by rw [hcf], hcr⟩
     obtain ⟨s7_st, s7_op, s7_fin, s7_rt⟩ := h7 cold_run
     have h8 : ∀ {a b : conn.Conn B E} {id tc2 : Bool},
         TcpEffect.SentTailRun iR iM eR eM a now id tc2 b →
         b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
         b.incarnation.send.fin = a.incarnation.send.fin ∧
-        b.incarnation.retrans.retransmissions = a.incarnation.retrans.retransmissions := by
+        TcpEffect.resendLimits b.incarnation.retrans = TcpEffect.resendLimits a.incarnation.retrans := by
       intro a b id tc2 hr
       cases hr with
       | mk _ _ arm_run settle_run mt_run =>
         have ha : ∀ {x y : conn.Conn B E}, TcpEffect.SentIdleArmRun iR iM eR eM x id y →
             y.incarnation.state = x.incarnation.state ∧ y.incarnation.opened = x.incarnation.opened ∧
             y.incarnation.send.fin = x.incarnation.send.fin ∧
-            y.incarnation.retrans.retransmissions = x.incarnation.retrans.retransmissions := by
+            TcpEffect.resendLimits y.incarnation.retrans = TcpEffect.resendLimits x.incarnation.retrans := by
           intro x y h'
           cases h' with
           | off _ => exact ⟨rfl, rfl, rfl, rfl⟩
@@ -787,7 +788,7 @@ theorem sent_halfOpen_retrans {B E : Type}
         have hs : ∀ {x y : conn.Conn B E} {tc3 : Bool}, TcpEffect.SentSettleRun x tc3 y →
             y.incarnation.state = x.incarnation.state ∧ y.incarnation.opened = x.incarnation.opened ∧
             y.incarnation.send.fin = x.incarnation.send.fin ∧
-            y.incarnation.retrans.retransmissions = x.incarnation.retrans.retransmissions := by
+            TcpEffect.resendLimits y.incarnation.retrans = TcpEffect.resendLimits x.incarnation.retrans := by
           intro x y tc3 h'
           cases h' <;> exact ⟨rfl, rfl, rfl, rfl⟩
         obtain ⟨b1, b2, b3, b4⟩ := hs settle_run
@@ -795,7 +796,7 @@ theorem sent_halfOpen_retrans {B E : Type}
             (TcpEffect.sentFinalRow x m).incarnation.state = x.incarnation.state ∧
             (TcpEffect.sentFinalRow x m).incarnation.opened = x.incarnation.opened ∧
             (TcpEffect.sentFinalRow x m).incarnation.send.fin = x.incarnation.send.fin ∧
-            (TcpEffect.sentFinalRow x m).incarnation.retrans.retransmissions = x.incarnation.retrans.retransmissions := by
+            TcpEffect.resendLimits (TcpEffect.sentFinalRow x m).incarnation.retrans = TcpEffect.resendLimits x.incarnation.retrans := by
           intro x m; unfold TcpEffect.sentFinalRow; split <;> exact ⟨rfl, rfl, rfl, rfl⟩
         obtain ⟨hf_st, hf_op, hf_fin, hf_rt⟩ := hf_all _ _
         exact ⟨hf_st.trans (b1.trans a1), hf_op.trans (b2.trans a2),
@@ -827,7 +828,7 @@ theorem sent_halfOpen_retrans {B E : Type}
         exact ⟨(s8_st.trans (s7_st.trans (s6_st.trans (s5_st.trans s4_st)))).trans hs3,
           by rw [hop]; exact ho_b, by rw [hcf1]⟩
     · rcases s6_rt with h0 | hs
-      · exact Or.inl (s8_rt.trans (s7_rt.trans h0))
+      · exact Or.inl ((congrArg Prod.fst (s8_rt.trans s7_rt)).trans h0)
       · exact Or.inr (s8_rt.trans (s7_rt.trans (hs.trans (s5_rt.trans (s4_rt.trans (s3_rt.trans (s2_rt.trans s1_rt)))))))
 
 end TcpLayerTopTimersBurstSent

@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.NoHangs.Prepare.Plan.Seat
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Output.ResumeWait
 import TcpLayer.Effect.User.SynUnsent
 import TcpLayer.Effect.Output.RestartAfterIdle
 import TcpLayer.Effect.Output.Hold
@@ -58,9 +59,9 @@ theorem hold_plan_step {B E : Type}
     obtain ⟨tw, idle, retx, ack⟩ := ht_fields
     have first : PlanStep row self1 := by
       cases (TcpEffect.arm_persist_effect iR iM eR eM row now self1).mp harm <;>
-        exact ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        exact ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl⟩
-    refine first.trans ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, tw, rfl, retx, idle, ack,
+    refine first.trans ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, tw, rfl, retx, idle, ack,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- **`plan_row` does not raise `rowSilent`**, and leaves its row `SeatReady`. -/
@@ -90,6 +91,12 @@ theorem plan_row_silent_le {B E : Type}
       exact ⟨le, SeatReady.of_seated step.seated⟩
   suffices hs : PlanStep row1 row' from
     ⟨fun e m => (hs.silent_le e m).trans (h1.1 e m), h1.2.of_planStep hs⟩
+  obtain ⟨waited, waitRun, h⟩ := bind_ok_inv h
+  have waitStep : PlanStep row1 waited := by
+    obtain ⟨_, _, rfl⟩ := TcpEffect.resume_wait_shape waitRun
+    exact ⟨.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine waitStep.trans ?_
+  clear waitRun waitStep
   obtain ⟨pl, _, h⟩ := bind_ok_inv h
   cases pl with
   | Segment p =>
@@ -97,9 +104,9 @@ theorem plan_row_silent_le {B E : Type}
     by_cases hasText : p.text > 0#u64
     case' neg =>
       rw [ite_eq_right hasText] at h
-      let planned := row1
-      have planned_step : PlanStep row1 planned := PlanStep.refl row1
-      have planned_eq : planned = row1 := rfl
+      let planned := waited
+      have planned_step : PlanStep waited planned := PlanStep.refl waited
+      have planned_eq : planned = waited := rfl
       rw [← planned_eq] at h
     case' pos =>
       rw [ite_eq_left hasText] at h
@@ -108,17 +115,17 @@ theorem plan_row_silent_le {B E : Type}
       by_cases idleDue : idle > rto
       case' neg =>
         rw [ite_eq_right idleDue] at h
-        let planned := row1
-        have planned_step : PlanStep row1 planned := PlanStep.refl row1
-        have planned_eq : planned = row1 := rfl
+        let planned := waited
+        have planned_step : PlanStep waited planned := PlanStep.refl waited
+        have planned_eq : planned = waited := rfl
         rw [← planned_eq] at h
       case' pos =>
         rw [ite_eq_left idleDue] at h
         obtain ⟨⟨again, planned⟩, restartRun, h⟩ := bind_ok_inv h
         simp only [uncurry_apply_pair] at h
-        have planned_step : PlanStep row1 planned := by
+        have planned_step : PlanStep waited planned := by
           obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape iR iM eR eM restartRun
-          exact ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          exact ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl⟩
         by_cases retry : again = true
         case' neg =>
@@ -132,40 +139,35 @@ theorem plan_row_silent_le {B E : Type}
       · simp only [hret, ↓reduceIte, lift, bind_ok] at h
         by_cases htxt : ((decide (p.text > 0#u64) || ((p.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
         · simp only [htxt, ↓reduceIte] at h
-          obtain ⟨⟨allow, row2⟩, hchk, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-          obtain ⟨allow', row'', result, denied, allowed⟩ :=
-            TcpLayerRetransAllowed.retransmission_allowed_spec iR iM eR eM planned p.flags now
-          have heq := Prod.mk.inj (ok_inj (hchk.symm.trans result))
+          obtain ⟨allow, _, h⟩ := bind_ok_inv h
           cases allow with
           | true =>
-            rw [heq.2.trans (allowed heq.1.symm).1] at h
             simp only [↓reduceIte] at h
             obtain ⟨o, _, h⟩ := bind_ok_inv h
             cases o with
             | none =>
               rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
               rcases Prod.mk.inj hr with ⟨rfl, _⟩
-              exact planned_step.trans ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+              exact planned_step.trans ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
                 rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
             | some b1 =>
               simp only [lift, bind_ok] at h
               rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
               rcases Prod.mk.inj hr with ⟨rfl, _⟩
-              exact planned_step.trans ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+              exact planned_step.trans ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
                 rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           | false =>
-            rw [heq.2.trans (denied heq.1.symm).2] at h
             simp only [Bool.false_eq_true, ↓reduceIte] at h
             obtain ⟨reached, _, h⟩ := bind_ok_inv h
             obtain ⟨timers, settled, h⟩ := bind_ok_inv h
             have timerFields := denied_persist_timers _ timers reached settled
             have tail (owes : Bool) (hown : owes = planned.owes ∨ owes = false) :
-                PlanStep row1 { planned with
-                  incarnation.resend := conn.Resend.No, owes := owes,
+                PlanStep waited { planned with
+                  owes := owes,
                   incarnation.timers := timers } := by
               refine planned_step.trans ?_
               rcases timerFields with rfl | ⟨_, rfl⟩ <;>
-                exact ⟨hown, Or.inr rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+                exact ⟨hown, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
                   rfl, rfl, rfl, rfl, rfl⟩
             obtain ⟨ack, _, h⟩ := bind_ok_inv h
             cases ack with
@@ -185,13 +187,13 @@ theorem plan_row_silent_le {B E : Type}
           | none =>
             rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
             rcases Prod.mk.inj hr with ⟨rfl, _⟩
-            exact planned_step.trans ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+            exact planned_step.trans ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
               rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           | some b1 =>
             simp only [lift, bind_ok] at h
             rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
             rcases Prod.mk.inj hr with ⟨rfl, _⟩
-            exact planned_step.trans ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+            exact planned_step.trans ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
               rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · simp only [hret, ↓reduceIte] at h
         obtain ⟨o, _, h⟩ := bind_ok_inv h
@@ -199,24 +201,24 @@ theorem plan_row_silent_le {B E : Type}
         | none =>
           rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
           rcases Prod.mk.inj hr with ⟨rfl, _⟩
-          exact planned_step.trans ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          exact planned_step.trans ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         | some b1 =>
           simp only [lift, bind_ok] at h
           rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
           rcases Prod.mk.inj hr with ⟨rfl, _⟩
-          exact planned_step.trans ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          exact planned_step.trans ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | Held =>
     obtain ⟨row2, hhold, h⟩ := bind_ok_inv h
     rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
     rcases Prod.mk.inj hr with ⟨rfl, _⟩
-    exact PlanStep.trans (b := { row1 with owes := false }) ⟨Or.inr rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    exact PlanStep.trans (b := { waited with owes := false }) ⟨Or.inr rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ (hold_plan_step iR iM eR eM now _ row2 hhold)
   | Nothing =>
     rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
     rcases Prod.mk.inj hr with ⟨rfl, _⟩
-    exact ⟨Or.inr rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    exact ⟨Or.inr rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl⟩
 
 end TcpLayerNoHangs

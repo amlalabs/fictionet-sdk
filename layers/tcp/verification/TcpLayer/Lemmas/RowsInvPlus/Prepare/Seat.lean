@@ -285,6 +285,11 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
               idle_probe_sync := fun _ _ held => nomatch held.symm.trans hNoHandoff
               idle_probe_far := TcpLayerTopRowRecovery.IdleProbeFar.of_far
                 (old.idle_probe_far four0 huna_max0 (Or.inr hUnaIss)) }
+        timer_start := .of_idle (by rw [hSeatNowEq]) (by rw [hSeatNowEq]; exact hNoHandoff)
+        hold_start := .of_free (fun _ => hrec0.hold_start.counted
+            ⟨four0, by rcases hState with h | h <;> rw [h] <;> nofun⟩)
+          (by rw [hSeatNowEq]; exact (hrd0.seat_reads hState hMaxIss hDue).2.2.1)
+          (by rw [hSeatNowEq]; exact fun put => nomatch hNoHandoff.symm.trans put)
         una_since_far := fun _ hcase _ => by
           rcases hcase with hlt | hd
           · rw [hSeatNowEq] at hlt; exact (Nat.lt_irrefl _ hlt).elim
@@ -337,7 +342,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
         cases p <;> first
           | exact False.elim (hp (by decide))
           | exact rfl
-          | (simp only [TcpLayerTopRowReads.XPart.Same]; split <;> rfl))
+          | (simp only [TcpLayerTopRowReads.XPart.Same]; split <;> first | rfl | exact ⟨rfl, rfl⟩))
       TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
       [.SynSent, .SynReceived] (by rw [hSeatNowEq]; rcases hState with h | h <;> simp [h]) ?_
     reads_rest
@@ -375,7 +380,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
             urgent_clear := by rw [hSeatNowEq]; exact sf0.urgent_clear
             no_kept_fin := by rw [hSeatNowEq]; exact sf0.no_kept_fin
             no_owed := sf0.no_owed
-            ts_bytes_small := by rw [hsc_tb]; exact sf0.ts_bytes_small
+            ts_bytes_zero := by rw [hsc_tb]; exact sf0.ts_bytes_zero
             ts_bytes_at_le := by rw [hsc_ta, hSeatNowEq]; exact le_trans sf0.ts_bytes_at_le hNowLe
             prev_loss_zero := by rw [hsc_pl]; exact sf0.prev_loss_zero
             ece_clear := by rw [hSeatNowEq]; exact sf0.ece_clear

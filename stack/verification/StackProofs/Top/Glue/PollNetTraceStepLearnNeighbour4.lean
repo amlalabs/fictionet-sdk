@@ -15,13 +15,13 @@ import StackProofs.Effect.Sockets.Unblocked
 
 /-! # The public neighbour call on a reached state
 
-Link learns the pair: the model moves by Link events alone, the ones `LearnShown` names. On bare IP there is
+Link learns the pair: the model moves by Link events alone, the ones `LearnShownWithForget` names. On bare IP there is
 none. Then IP and the sockets are told that they may send, as after an ARP packet Link took: one call of IP in
 the book, which logs nothing, and TCP and UDP at the histories they had. No side of a layer is crossed. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackDriven.Prepare (ipTakes ipLayer)
-open LinkLayerForm
+open LinkLayerForm LinkLayerState
 
 set_option autoImplicit false
 
@@ -49,15 +49,29 @@ private theorem follows_link (model : PublicModel p) (target : U64) (events : Li
     | exact UdpBootstrapsKept.refl _
     | (symm; refine (congrArg _ (only_steps _ (fun _ => rfl) events)).trans (List.append_nil _))
 
-/-- `learnNeighbour4` made the step `SettingOf` names: Link events alone, the ones `LearnShown` names. IP and the
+/-- `learnNeighbour4` made the step `SettingOf` names: Link events alone, the ones `LearnShownWithForget` names. IP and the
 sockets are told that they may send, as after an ARP packet Link took. -/
-theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel p}
+theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {address : U32} {link : Std.Array U8 6#usize} {next : Stack p.R p.MB} {told : p.Sockets}
       (ran : Stack.learn_neighbour4 (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
         before.ifaceState.stack before.sockets address link = ok (next, told)) :
-    (PublicCall.learnNeighbour4 (p := p) (before := before) address link next told ran : PublicCall p before
-      ((before.withStack next).withSockets told)).StepsSaw model := by
+    let call : PublicCall p before ((before.withStack next).withSockets told) :=
+      .learnNeighbour4 address link next told ran
+    ∃ target nextModel seen,
+      model.base.linkClock.Stage (unlimitedStack before.ifaceState.stack).link target model.linkLog model.linkEvents ∧
+      call.Saw model nextModel seen ∧ call.Valid p model nextModel seen ∧
+      PublicReached p ((before.withStack next).withSockets told) nextModel ∧
+      (model.base.medium = .Ethernet →
+        LinkArpTableHeld model.base.linkCfg { (unlimitedStack before.ifaceState.stack).link with now := target }
+          model.linkLog →
+        LinkArpTableHeld model.base.linkCfg
+          { (unlimitedStack next).link with now := nextModel.linkTarget } nextModel.linkLog) ∧
+      (model.base.medium = .Ethernet →
+        LinkArpRequestsRecorded model.base.linkCfg { (unlimitedStack before.ifaceState.stack).link with now := target }
+          model.linkLog →
+        LinkArpRequestsRecorded model.base.linkCfg
+          { (unlimitedStack next).link with now := nextModel.linkTarget } nextModel.linkLog) := by
   have called := StackStep.keeps_linkCalled (.learn ran) reached.lower.called
   have lower := reached.lower.lower
   have ready := reached.lower.ready
@@ -73,8 +87,10 @@ theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel
     rcases lower with ⟨stage, early, ip, clock⟩ | ⟨rel, ip, clock⟩
     · exact ⟨_, by rw [whole.2] at early; exact early, stage, ip, clock⟩
     · exact ⟨_, ready.linkClock, model.base.linkClock.of_rel rel, ip, clock⟩
+  have inputStage := stage
   rw [model.base.linkClock_stage] at stage
-  obtain ⟨events, shown, after⟩ := stack_learn_neighbour4_stage stage reached.lower.medium early whole.1 wide
+  obtain ⟨events, shown, after, keepsTable, keepsRequests⟩ :=
+    stack_learn_neighbour4_stage_with_forget stage reached.lower.medium early whole.1 wide
   rw [← model.base.linkClock_stage] at after
   -- IP: the same history, and one call of IP.
   obtain ⟨ipOut, toldIp', -, ipNext⟩ := ipNativeUnifiedRel_unblocked_spec ip
@@ -82,7 +98,7 @@ theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel
   have calls : IpCallsRan [stackCall .unblocked before.ifaceState.stack next] model.owed.ip next.ip := by
     rw [reached.lower.owed.layer]; exact .one (.unblocked toldIp)
   have follows := follows_link model (linkCallClock before.ifaceState.stack) events ⟨next.ip⟩
-  have shown : LearnShown before.ifaceState.stack.link.medium before.ifaceState.stack next address link events := by
+  have shown : LearnShownWithForget before.ifaceState.stack.link.medium before.ifaceState.stack next address link events := by
     rw [reached.lower.medium]
     cases medium : model.base.medium with
     | Ip => rw [medium] at shown; exact shown
@@ -96,9 +112,11 @@ theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel
         simp only [unboundedReceive, Prod.mk.injEq] at rows
         rw [frame, rows.1, rows.2.1, rows.2.2]
       exact shown.imp fun _ => And.imp_right (Or.imp (And.imp_left same.mp) (And.imp_left (mt same.mpr)))
-  refine .setting (next := { model with
-      linkTarget := linkCallClock before.ifaceState.stack, linkLog := model.linkLog ++ events, owed := ⟨next.ip⟩ })
-    (seen := events.map .linkStep) ?_ ?_ ⟨events, shown, rfl, rfl⟩
+  refine ⟨target, { model with
+      linkTarget := linkCallClock before.ifaceState.stack
+      linkLog := model.linkLog ++ events
+      owed := ⟨next.ip⟩ }, events.map .linkStep, inputStage,
+    .setting _ _ _ _ ⟨events, shown, rfl, rfl⟩, ?_, ?_, keepsTable, keepsRequests⟩
   · have none_ : ∀ {β : Type} (f : PublicObservation p → Option β), (∀ e, f (.linkStep e) = none) →
         (events.map (PublicObservation.linkStep (p := p))).filterMap f = [] := fun f no => only_steps f no events
     constructor
@@ -143,10 +161,17 @@ theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel
         lower := .inl ⟨after, by rw [whole.2]; exact linkCallClock_le ready.linkClock, ipNext, clock⟩
         ready := ⟨ready.linkDue, ready.linkClock, ready.ipClock⟩
         sources := { reached.lower.sources with }
-        installed := reached.lower.installed.of_same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+        installed := reached.lower.installed.of_same (.refl _)
         owed := ⟨rfl⟩
         called
-        held := reached.lower.held.of_same }
+        held := reached.lower.held.of_same
+        arp := by
+          intro eth tick latest
+          have initial := reached.lower.arp eth target (model.base.ethernet_stage_latest eth inputStage)
+          have returned := model.base.ethernet_stage_latest eth after
+          have exactTick : tick = linkCallClock before.ifaceState.stack := UScalar.eq_of_val_eq (latest.symm.trans returned)
+          cases exactTick
+          exact ⟨keepsTable eth initial.1, keepsRequests eth initial.2⟩ }
       tcp := ⟨tcpNext, reached.tcp.2⟩
       udp := ⟨PublicSourceHistory.OnRows.carrier ⟨udpNext.lookups, q, tagged, udpNext.state⟩ table
           udpNext.aligned.source_positions,
@@ -156,6 +181,19 @@ theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel
           lower := model.base.link.m₁.kept (model.base.linkClock.at_target after) } }
       synced := reached.synced.imp_left fun synced => ⟨mtu.trans synced.1, udpNext.sizes reached synced.2⟩
       linkLeft := reached.linkLeft.append_log }
+
+
+/-- The public teaching call has the settings step named by its actual Link log. -/
+theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel p}
+    (reached : PublicReached p before model)
+    {address : U32} {link : Std.Array U8 6#usize} {next : Stack p.R p.MB} {told : p.Sockets}
+    (ran : Stack.learn_neighbour4 (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
+      before.ifaceState.stack before.sockets address link = ok (next, told)) :
+    (PublicCall.learnNeighbour4 (p := p) (before := before) address link next told ran : PublicCall p before
+      ((before.withStack next).withSockets told)).StepsSaw model := by
+  obtain ⟨_, nextModel, seen, _, saw, valid, reached, _, _⟩ :=
+    PublicCall.learnNeighbour4_steps_with_arp_table reached ran
+  exact ⟨nextModel, seen, saw, valid, reached⟩
 
 #print axioms PublicCall.learnNeighbour4_steps
 

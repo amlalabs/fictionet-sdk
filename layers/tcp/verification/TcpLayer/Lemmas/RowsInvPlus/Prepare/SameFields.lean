@@ -113,7 +113,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrto : TcpLayerTopRowReads.RtoArmed r0 → TcpLayerTopRowReads.RtoArmed r1)
     (hhold : r0.ecn.timer_hold = false → r1.ecn.timer_hold = false := by exact id)
     (hsynTimers : TcpLayerTopRowReads.SynTimersQuiet r0 → TcpLayerTopRowReads.SynTimersQuiet r1 := by
-      exact fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o rfl rfl rfl rfl)
+      exact fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o rfl rfl (fun _ => rfl) rfl)
     (hresend : r1.incarnation.resend = r0.incarnation.resend ∨ r1.incarnation.resend = .No := by
       first | exact Or.inl rfl | exact Or.inr rfl)
     (hlim : (r0.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
@@ -127,7 +127,9 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
       (r0.cold_mask.val &&& conn.COLD_IW.val) := by rfl)
     (hearly : r1.early = r0.early := by rr_keep)
     (hackOrigin : r1.ack_owed = true → r0.ack_owed = true ∨ r0.timers.ack ≠ seq.FAR := by
-      intro owed; exact Or.inl owed) :
+      intro owed; exact Or.inl owed)
+    (htimer : TcpLayerTopRowRecovery.TimerStart r0 inc → TcpLayerTopRowRecovery.TimerStart r1 inc := by timer_keep)
+    (holdStart : TcpLayerTopRowRecovery.HoldStart r0 inc → TcpLayerTopRowRecovery.HoldStart r1 inc := by hold_keep) :
     RowRecords deviceMtu (runsLaw laws) r1 inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := h
   have hft : HasFourTuple r1.state ↔ HasFourTuple r0.state := by rw [hstate]
@@ -174,6 +176,8 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
       exact fun hf => horigin (hrec0.deferred_origin (hft.mp hf))
     case una_since_far =>
       exact hsince hrec0.una_since_far
+    case timer_start => exact htimer hrec0.timer_start
+    case hold_start => exact holdStart hrec0.hold_start
     case flight_cover =>
       exact TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover hft.mp hsend
           (by rw [hscold]) rfl ⟨[], (List.append_nil _).symm⟩
@@ -227,14 +231,12 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     case timer_resend_cursor =>
       intro f t
       rw [hcong] at t
-      obtain ⟨noRes, cur⟩ := hrd0.timer_resend_cursor (hft.mp f) t
-      refine ⟨?_, fun lt => ?_⟩
-      · rcases hresend with e | e
-        · rw [e]; exact noRes
-        · exact e
-      · rw [hsend] at lt
-        rw [hsend, hscold]
-        exact cur lt
+      obtain ⟨owed, rxt, cur⟩ := hrd0.timer_resend_cursor (hft.mp f) t
+      rw [hsend, hscold]
+      refine ⟨?_, rxt, cur⟩
+      rcases hresend with e | e
+      · rw [show r1.resend = r0.resend from e]; exact owed
+      · exact .inl e
     case iss_guard =>
       intro st hu
       rw [hstate] at st
@@ -257,7 +259,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           urgent_clear := by rw [hrcold]; exact sf0.urgent_clear
           no_kept_fin := by rw [hrecv, hrcold]; exact sf0.no_kept_fin
           no_owed := sf0.no_owed
-          ts_bytes_small := by rw [hscold]; exact sf0.ts_bytes_small
+          ts_bytes_zero := by rw [hscold]; exact sf0.ts_bytes_zero
           ts_bytes_at_le := by rw [hscold]; exact le_trans sf0.ts_bytes_at_le hnow
           prev_loss_zero := by rw [hscold]; exact sf0.prev_loss_zero
           ece_clear := by rw [hecn_ece]; exact sf0.ece_clear

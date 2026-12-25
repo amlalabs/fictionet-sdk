@@ -341,39 +341,24 @@ theorem advance_una_inner_first (x d : conn.Conn B E) (ack : U64) (stamps : Opti
         exact Or.inl ⟨f1, e.imp (fun e' => by rw [← k2.resend_kept]; exact e') id⟩
   -- An ACK of everything sent clears the resend owed (RFC 6298 5.2); otherwise it is kept.
   have tail : ∀ z : conn.Conn B E, FirstA z x1 → FirstA z d := by
+    simp only [TcpEffect.allAckedDue_eq, TcpEffect.inFlightDue_eq, bind_ok, uncurry_apply_pair] at h
     split at h
-    · split at h
-      · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]
-        have kept := Keeps.fk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-        exact fun _ _ => FirstA.of_no kept.recovery.resend_kept
-      · split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-            rw [← ok_inj h]
-            have kept := Keeps.fk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-            exact fun _ _ => FirstA.of_no kept.recovery.resend_kept
-          · rw [← ok_inj h]; exact fun _ _ => FirstA.of_no rfl
-        · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-          rw [← ok_inj h]
-          have kept := Keeps.fk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-          exact fun _ _ => FirstA.of_no kept.recovery.resend_kept
+    · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
+      rw [← ok_inj h]
+      have kept := Keeps.fk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
+      exact fun _ _ => FirstA.of_no kept.recovery.resend_kept
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
       have k2 : FK x1 x2 := by
-        split at hx2 <;> (try split at hx2) <;> (try split at hx2) <;> (try split at hx2) <;>
-          first
-          | (rw [← ok_inj hx2]; exact { recovery := { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }, una_kept := rfl })
-          | (have kept := Keeps.fk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-             exact {
-               recovery := {
-                 rxt_kept := kept.recovery.rxt_kept
-                 resend_kept := kept.recovery.resend_kept
-                 recovery_kept := kept.recovery.recovery_kept
-               }
-               una_kept := kept.una_kept
-             })
+        have kept := Keeps.fk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
+        exact {
+          recovery := {
+            rxt_kept := kept.recovery.rxt_kept
+            resend_kept := kept.recovery.resend_kept
+            recovery_kept := kept.recovery.recovery_kept
+          }
+          una_kept := kept.una_kept
+        }
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h <;> (rw [← ok_inj h]; exact fun _ s => s.post (k2.trans { recovery := { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }, una_kept := rfl }))
   exact tail x (s1.pre ky)
@@ -423,7 +408,8 @@ open TcpLayerTopCloseArriveAckSyncSpec in
 was outside fast recovery); or `HighRxt` and `recover` are kept and: the ACK did not advance, the resend was
 owed before and the recovery state is kept; or the ACK advanced and the row is in fast recovery
 with the resend owed before or `HighRxt` at or below the new SND.UNA; or the ACK advanced and
-the resend was owed before, outside fast recovery. -/
+the resend was owed before, outside fast recovery. Or the window closed after an expiry, which took
+SND.NXT back to SND.UNA. -/
 theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
@@ -441,10 +427,16 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
         (before.send.una.val < ack.val ∧
           ((row.congestion.recovery = .Fast ∧
               (before.incarnation.resend = .First ∨ row.send_cold.rxt.val ≤ ack.val)) ∨
-            (before.congestion.recovery ≠ .Fast ∧ before.incarnation.resend = .First))))) := by
+            (before.congestion.recovery ≠ .Fast ∧ before.incarnation.resend = .First))))) ∨
+    (row.send.next = row.send.una ∧ row.send.una < row.send.max) := by
   unfold AckSackStage at stage
   dsimp only at stage
   obtain ⟨prepared, acked, selected, facts⟩ := stage
+  rw [← or_assoc]
+  rcases facts.row_resend with rRes | resent
+  swap
+  · exact Or.inr ⟨resent.back, resent.flight⟩
+  refine Or.inl ?_
   have frame := facts.ece_frame
   have pUna := facts.prepared_una
   have pMax := facts.prepared_max
@@ -457,7 +449,6 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
   have rowCong := facts.row_congestion
   have dupIff := facts.same_duplicate_entry
   have dupRun := facts.duplicate_run
-  have rRes := facts.row_resend
   have rCold := facts.row_cold
   have rNext := facts.row_next
   have rBit := facts.row_limited_bit
@@ -483,8 +474,13 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
         recovery_kept := kr.recovery_kept.trans (congrArg (·.recovery) same.congestion) }
     have selF' : acked.incarnation.resend = .First := same.resend.symm.trans selF
     by_cases adv : before.send.una.val < ack.val
-    · have fa := advance_una_inner_first iR iM eR eM _ _ _ _ _ (advSpec adv).1
-      obtain ⟨rx, -⟩ := advance_una_inner_retx iR iM eR eM _ _ _ _ _ (advSpec adv).1
+    · obtain ⟨advanced, run, stepped⟩ := (advSpec adv).1
+      have fa : FirstA prepared acked := by
+        have first := advance_una_inner_first iR iM eR eM _ _ _ _ _ run
+        rw [stepped]; exact first
+      have rx : acked.send_cold.rxt = prepared.send_cold.rxt := by
+        have kept := (advance_una_inner_retx iR iM eR eM _ _ _ _ _ run).1
+        rw [stepped]; exact kept
       have aU : acked.send.una = ack := by simpa only [adv, ↓reduceIte] using aUna
       refine Or.inr ⟨kr'.rxt_kept.trans (rx.trans kp.rxt_kept),
         by rw [rowCong, same.congestion, (advSpec adv).2.1], Or.inr ⟨adv, ?_⟩⟩

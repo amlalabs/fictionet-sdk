@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.AcceptAckTail
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -272,9 +273,11 @@ private theorem adv_entry_lost_edge (lwE : PoolProofs.Lawful eR eM)
           (congrArg conn.Sending.max send2).trans s1Max,
           (congrArg conn.SendCold.loss_flight cold2).trans s1Cold, Or.inl rfl⟩
     obtain ⟨p2rec, p2recover, p2mss, p2una, p2max, p2cold, p2cond⟩ := hself2
-    have h3 : arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps eceBlock = ok self3 := by
+    obtain ⟨advanced, h3, stepped⟩ : ∃ advanced,
+        arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps eceBlock = ok advanced ∧
+          self3 = TcpEffect.startEceHold self1.incarnation.ecn eceBlock advanced := by
       cases ack_step with
-      | advance _ _ adv_ok => exact adv_ok
+      | advance _ _ adv_ok => exact ⟨_, adv_ok, rfl⟩
       | duplicate at_una _ _ _ _ _ =>
         have : ack.val = c.send.una.val := (congrArg UScalar.val at_una).trans (congrArg UScalar.val p2una)
         omega
@@ -282,11 +285,15 @@ private theorem adv_entry_lost_edge (lwE : PoolProofs.Lawful eR eM)
         rcases not_adv with hle0 | hgt0
         · change ack.val ≤ self2.send.una.val at hle0; rw [p2una] at hle0; omega
         · change self2.send.max.val < ack.val at hgt0; rw [p2max] at hgt0; omega
-    have hsd3 : self3.send_cold.sack_dups = 0#u8 :=
-      TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_sack_dups_zero h3 p2cond
-    have huna3 : self3.send.una = ack :=
-      (TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3).2.2
+    have hsd3 : self3.send_cold.sack_dups = 0#u8 := by
+      rw [stepped]
+      change advanced.send_cold.sack_dups = 0#u8
+      exact TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_sack_dups_zero h3 p2cond
+    have huna3 : self3.send.una = ack := by
+      rw [stepped]; exact (TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3).2.2
     have hcong3 : self3.congestion.recovery ≠ .Fast ∧ self3.congestion.mss = c.congestion.mss := by
+      rw [stepped]
+      change advanced.congestion.recovery ≠ .Fast ∧ advanced.congestion.mss = c.congestion.mss
       by_cases hf : c.congestion.recovery = .Fast
       · have hgt : c.congestion.recover.val < ack.val := by
           by_contra h; exact hent.2 ⟨hf, Nat.le_of_not_lt h⟩
@@ -312,27 +319,9 @@ private theorem adv_entry_lost_edge (lwE : PoolProofs.Lawful eR eM)
           · have ho := hcs.of_hyAcked.1
             exact ⟨(by rw [hc, ho]; intro h; cases h), (by rw [hc, ho]; exact p2mss)⟩
     have htail : c2.congestion = self4.congestion ∧ c2.sacked = self4.sacked := by
-      have e5 : self5.congestion = self4.congestion ∧ self5.sacked = self4.sacked := by
-        cases window_step with
-        | take _ _ _ take_ok =>
-          have h := TcpLayerTopDataGeneralGoReactCong.take_window_cong take_ok
-          exact ⟨h.1, h.2.1⟩
-        | keep _ => exact ⟨rfl, rfl⟩
-      have e6 : self6.congestion = self5.congestion ∧ self6.sacked = self5.sacked := by
-        cases zwp_step with
-        | acked _ zwp_ok =>
-          have h := TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong zwp_ok
-          exact ⟨h.1, h.2.1⟩
-        | keep _ => exact ⟨rfl, rfl⟩
-      have e7 : self7.congestion = self6.congestion ∧ self7.sacked = self6.sacked := by
-        cases idle_step with
-        | on _ arm_ok =>
-          obtain ⟨_, _, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self6
-          rw [hrun] at arm_ok; rw [← TcpLayerArrive.ok_inj arm_ok]; exact ⟨rfl, rfl⟩
-        | off _ => exact ⟨rfl, rfl⟩
+      have tail := TcpEffect.TailStep.of_steps window_step zwp_step idle_step
       have final := TcpLayerTopDataGeneralGoAdvCong.after_ack_cc after_ok
-      exact ⟨final.1.1.trans (e7.1.trans (e6.1.trans e5.1)),
-        final.2.trans (e7.2.trans (e6.2.trans e5.2))⟩
+      exact ⟨final.1.1.trans (congrArg (·.congestion) tail.1), final.2.trans (congrArg (·.sacked) tail.1)⟩
     cases recovery_step with
     | keep _ =>
       have : c2.congestion.recovery = self3.congestion.recovery := congrArg congestion.Congestion.recovery htail.1

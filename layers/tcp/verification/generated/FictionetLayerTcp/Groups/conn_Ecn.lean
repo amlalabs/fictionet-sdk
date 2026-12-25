@@ -35,5 +35,6 @@ structure conn.EcnState where
   cwr_owed : Bool
   reduced_until : Std.U64
   timer_hold : Bool
+  hold_end : Std.U64
 
 end fictionet_layer_tcp

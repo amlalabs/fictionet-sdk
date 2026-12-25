@@ -3,12 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp_begin_data
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.alive_Conn_arm_idle
 public import FictionetLayerTcp.Groups.conn_COLD_IW
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.arrive_Conn_sample_from_ack
@@ -63,6 +62,7 @@ def arrive.Conn.syn_acked
                   {
                     self1.incarnation.retrans
                       with
+                      una_since := self1.now,
                       probe_since := seq.FAR,
                       retransmissions := 0#u8,
                       r1_advised := false
@@ -89,10 +89,7 @@ def arrive.Conn.syn_acked
                   self2.incarnation
                     with
                     retrans :=
-                      {
-                        self2.incarnation.retrans
-                          with
-                          una_since := self2.now, retry_since := self2.now
+                      { self2.incarnation.retrans with retry_since := self2.now
                       }
                 }
           }
@@ -108,11 +105,7 @@ def arrive.Conn.syn_acked
                 self2.incarnation
                   with
                   retrans :=
-                    {
-                      self2.incarnation.retrans
-                        with
-                        una_since := self2.now, retry_since := self2.now
-                    }
+                    { self2.incarnation.retrans with retry_since := self2.now }
               }
         } «at»
   let b ←

@@ -163,7 +163,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
             sndKept).of_silent_one rfl rfl rfl rfl rfl id rfl hent2 rfl))
     exact ⟨_, _, harr, TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT ⟨hR1.kept, hR1.clock_inv, hR1.host_queue,
       ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
-      hR1.only_logged, hR1.open_first⟩, hAt, hOT⟩
+      hR1.only_logged, hR1.opened⟩, hAt, hOT⟩
   · -- Below R1: the arrival only.
     have quiet : TcpEffect.passiveSynRetryReply { row with now := eff } = .None := by
       unfold TcpEffect.passiveSynRetryReply
@@ -213,6 +213,6 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
             sndKept))
     exact ⟨_, _, harr, TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT ⟨hR1.kept, hR1.clock_inv, hR1.host_queue,
       ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
-      hR1.only_logged, hR1.open_first⟩, hAt, hOT⟩
+      hR1.only_logged, hR1.opened⟩, hAt, hOT⟩
 
 end TcpLayerTopRowsInvPlusArriveSynRecvRetry

@@ -490,11 +490,7 @@ theorem fresh_open_notBefore_due {mem : memory.Memory M Bf Rn Rw Ow}
     MtuDueInv incMtu' mem laws s' cs' (l ++ [ev]) := by
   refine ⟨?_, ?_⟩
   · exact
-      { rto_floor := fun j rj c0 ha => by
-          rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-          · intro hc; exact False.elim (hc hr'_tr)
-          · exact hnb0.rto_floor j rj c0 ha0
-        persist_floor := fun j rj c0 ha => by
+      { persist_floor := fun j rj c0 ha => by
           rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
           · intro hc; exact False.elim (hc hr'_tp)
           · exact hnb0.persist_floor j rj c0 ha0

@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.AcceptAckTail
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -641,33 +642,10 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     · exact keep (ok_inj h4).symm
   have hrest : c2.congestion = self4.congestion ∧ c2.sacked = self4.sacked ∧
       c2.send_cold = self4.send_cold ∧ c2.cc = self4.cc := by
-    obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
-    have e5 : self5.congestion = self4.congestion ∧ self5.sacked = self4.sacked ∧
-        self5.send_cold = self4.send_cold ∧ self5.cc = self4.cc := by
-      split at h5
-      · obtain ⟨_, _, h5⟩ := bind_ok_inv h5
-        have := take_window_cong_with_epoch h5
-        exact this
-      · rw [← ok_inj h5]; exact ⟨rfl, rfl, rfl, rfl⟩
-    obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
-    have e6 : self6.congestion = self5.congestion ∧ self6.sacked = self5.sacked ∧
-        self6.send_cold = self5.send_cold ∧ self6.cc = self5.cc := by
-      split at h6
-      · exact zwp_acked_cong_with_epoch h6
-      · rw [← ok_inj h6]; exact ⟨rfl, rfl, rfl, rfl⟩
-    obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
-    obtain ⟨self7, h7, hgo⟩ := bind_ok_inv hgo
-    have e7 : self7.congestion = self6.congestion ∧ self7.sacked = self6.sacked ∧
-        self7.send_cold = self6.send_cold ∧ self7.cc = self6.cc := by
-      split at h7
-      · obtain ⟨idl, w, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self6
-        rw [hrun] at h7
-        rw [← ok_inj h7]; exact ⟨rfl, rfl, rfl, rfl⟩
-      · rw [← ok_inj h7]; exact ⟨rfl, rfl, rfl, rfl⟩
-    obtain ⟨a1, a2, a3, a4⟩ := after_ack_cong_with_epoch hgo
-    exact ⟨a1.trans (e7.1.trans (e6.1.trans e5.1)), a2.trans (e7.2.1.trans (e6.2.1.trans e5.2.1)),
-      a3.trans (e7.2.2.1.trans (e6.2.2.1.trans e5.2.2.1)),
-      a4.trans (e7.2.2.2.trans (e6.2.2.2.trans e5.2.2.2))⟩
+    obtain ⟨last, tail, hgo⟩ := TcpEffect.accept_ack_tail hgo
+    obtain ⟨congestion, sacked, cold, control⟩ := after_ack_cong_with_epoch hgo
+    exact ⟨congestion.trans (congrArg (·.congestion) tail.1), sacked.trans (congrArg (·.sacked) tail.1),
+      cold.trans (congrArg (·.send_cold) tail.1), control.trans (congrArg (·.cc) tail.1)⟩
   have oldEpoch (old : a.val < c.send.una.val)
       (before : c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic)
       (active : c2.cc.cubic.epoch_active = true) :

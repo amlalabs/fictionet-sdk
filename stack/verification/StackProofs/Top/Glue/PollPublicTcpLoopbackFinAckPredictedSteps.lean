@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAdvancingAck
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaInnerTimerFrame
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Core.Steps
 import TcpLayer.Lemmas.Data.Take.Predicted.Row.AckStateTail
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! # The native advancing stages used by predicted acknowledgment of a FIN -/
 
@@ -36,6 +37,8 @@ private theorem predicted_fin_advance_with_row_frame
       z.incarnation.state = row.incarnation.state ∧
       z.incarnation.send.una = ack ∧ z.incarnation.send.next = ack ∧ z.incarnation.send.max = ack ∧
       z.incarnation.send.window = row.incarnation.send.window ∧
+      z.incarnation.send.taken = row.incarnation.send.taken ∧
+      z.incarnation.send.edge = row.incarnation.send.edge ∧
       z.incarnation.send.wl1 = row.incarnation.send.wl1 ∧ z.incarnation.send.wl2 = row.incarnation.send.wl2 ∧
       z.incarnation.send.fin = row.incarnation.send.fin ∧ z.incarnation.recv = row.incarnation.recv ∧
       z.incarnation.agreed = row.incarnation.agreed ∧ z.send_buffer.len = 0#usize ∧
@@ -88,8 +91,8 @@ private theorem predicted_fin_advance_with_row_frame
   have call : arrive.Conn.advance_una bRef bMut eRef eMut raw ack seg.stamps = ok z := by
     rw [TcpEffect.advance_una_eq]
     exact run
-  exact ⟨z, call, state, una, sendNext, max, sendWindow, wl1, wl2, fin, recv, agreed, emptyAfter,
-    hasWindow, window, idle, clock, flight, reports, reset, generation, ring, received, owner⟩
+  exact ⟨z, call, state, una, sendNext, max, sendWindow, wl2.2.1, wl2.2.2, wl1, wl2.1, fin, recv, agreed, emptyAfter,
+    hasWindow, window, idle, clock, flight, reports, reset, generation, ring, received, owner.1⟩
 
 /-- Exact row data retained by the native final ACK before draining. -/
 structure LoopbackLastAckRowReadback (before after : LoopbackTcpRow) : Prop where
@@ -110,6 +113,8 @@ private theorem predicted_fin_window
     (recv : z.incarnation.recv = row.incarnation.recv)
     (max : z.incarnation.send.max = row.incarnation.send.max)
     (window : z.incarnation.send.window = row.incarnation.send.window)
+    (same : z.incarnation.send.taken = row.incarnation.send.taken ∧
+      z.incarnation.send.edge = row.incarnation.send.edge)
     (wl1 : z.incarnation.send.wl1 = row.incarnation.send.wl1)
     (wl2 : z.incarnation.send.wl2 = row.incarnation.send.wl2)
     (hasWindow : z.incarnation.has_rx_ack_window = true)
@@ -124,7 +129,9 @@ private theorem predicted_fin_window
       w.incarnation.send = { z.incarnation.send with
         window := w.incarnation.send.window
         wl1 := w.incarnation.send.wl1
-        wl2 := w.incarnation.send.wl2 } ∧
+        wl2 := w.incarnation.send.wl2
+        taken := w.incarnation.send.taken
+        edge := w.incarnation.send.edge } ∧
       w.incarnation.state = z.incarnation.state ∧ w.incarnation.idle = z.incarnation.idle ∧
       w.send_buffer = z.send_buffer ∧ w.incarnation.agreed = z.incarnation.agreed ∧ w.now = z.now ∧
       w.reports = z.reports ∧ w.reset = z.reset ∧ w.generation = z.generation ∧
@@ -133,9 +140,9 @@ private theorem predicted_fin_window
       then seg.window.val else seg.window.val * 2 ^ row.incarnation.agreed.send_shift.val) := by
     rw [ite_eq_right (by rw [noSyn]; exact Bool.false_ne_true)]
     exact offeredValue
-  obtain ⟨win, l1, l2, mask, answered, outstanding, retrans, owes, call, _⟩ :=
+  obtain ⟨win, l1, l2, taken, edge, mask, answered, outstanding, retrans, owes, ⟨timers, call, _⟩, _⟩ :=
     accept_ack_step4_take_window bRef bMut eRef eMut row row z seg row.incarnation.send.max offered
-      (Nat.le_refl _) bound offeredHere rfl recv max window wl1 wl2
+      (Nat.le_refl _) bound offeredHere rfl recv max window wl1 wl2 same
   let chosen : LoopbackTcpRow := { z with
     incarnation.has_rx_ack_window := true
     incarnation.last_rx_ack_window := seg.window
@@ -143,10 +150,13 @@ private theorem predicted_fin_window
     incarnation.send.window := win
     incarnation.send.wl1 := l1
     incarnation.send.wl2 := l2
+    incarnation.send.taken := taken
+    incarnation.send.edge := edge
     incarnation.cold_mask := mask
     incarnation.probe_answered := answered
     incarnation.outstanding_since := outstanding
-    incarnation.retrans := retrans }
+    incarnation.retrans := retrans
+    incarnation.timers := timers }
   have h : ({ z with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window }
       : LoopbackTcpRow) = z := by rw [← hasWindow, ← advertised]
   have condition : ((row.incarnation.send.una ≤ row.incarnation.send.max) &&
@@ -177,14 +187,14 @@ theorem loopback_native_predicted_fin_ack_steps_with_row_frame
         after.incarnation.send.fin = .None ∧ after.reports.pending = true ∧ after.reports.close = .Normal ∧
         after.incarnation.ack_owed = false ∧ LoopbackLastAckRowReadback row after) := by
   let ack := row.incarnation.send.max
-  obtain ⟨z, advance, state, una, next, max, window, wl1, wl2, fin, recv, zAgreed, zEmpty, hasWindow, advertised,
+  obtain ⟨z, advance, state, una, next, max, window, taken, edge, wl1, wl2, fin, recv, zAgreed, zEmpty, hasWindow, advertised,
     _, zNow, _, zReports, zReset, zGeneration, zRing, zReceived, zOwner⟩ := predicted_fin_advance_with_row_frame row seg offered ready empty
   have advanced : row.incarnation.send.una.val < ack.val := by
     change row.incarnation.send.una.val < row.incarnation.send.max.val
     rw [ready.unitFlight]
     omega
   obtain ⟨y, windowRun, send, yState, _, yRing, yAgreed, yNow, yReports, yReset, yGeneration, yRecv, yReceived, yOwner⟩ := predicted_fin_window row z seg offered
-    recv max window wl1 wl2 hasWindow advertised (Nat.le_of_lt advanced) ready.recvBound noSyn offeredValue sequence
+    recv max window ⟨taken, edge⟩ wl1 wl2 hasWindow advertised (Nat.le_of_lt advanced) ready.recvBound noSyn offeredValue sequence
   have yUna : y.incarnation.send.una = ack := by rw [send]; exact una
   have yNext : y.incarnation.send.next = ack := by rw [send]; exact next
   have yFin : y.incarnation.send.fin = row.incarnation.send.fin := by rw [send]; exact fin

@@ -115,15 +115,15 @@ def DeniedRetransmission {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (prepared : conn.Conn B E) : Prop :=
-  ∃ (source gate checked : conn.Conn B E) (plan : output.Plan) (at_ : U64),
+  ∃ (source gate : conn.Conn B E) (plan : output.Plan) (at_ : U64),
     output.Conn.plan iR iM eR eM source = ok (.Segment plan) ∧
     { source with
       incarnation.congestion.cwnd := gate.incarnation.congestion.cwnd
       incarnation.cc := gate.incarnation.cc } = gate ∧
     plan.seq < gate.send.max ∧
     ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true ∧
-    arrive.Conn.retransmission_allowed iR iM eR eM gate plan.flags at_ = ok (false, checked) ∧
-    ({ checked with incarnation.timers := prepared.incarnation.timers } :
+    arrive.Conn.retransmission_allowed iR iM eR eM gate plan.flags at_ = ok false ∧
+    ({ gate with incarnation.timers := prepared.incarnation.timers } :
       conn.Conn B E) = prepared ∧
     at_.val ≤ prepared.now.val
 
@@ -749,8 +749,11 @@ theorem waiting_backoff_preserves_wf {B E : Type}
     · rw [utDeadline_eq_userTimeoutDeadline armed snd]
       have hut_armed : userTimeoutDeadline armed = userTimeoutDeadline pending := by
         have hho : TcpEffect.halfOpenPassive armed = TcpEffect.halfOpenPassive pending := rfl
+        have hleft : TcpEffect.resendLeft armed = TcpEffect.resendLeft pending := rfl
+        have huntil : TcpEffect.resendUntil armed = TcpEffect.resendUntil pending :=
+          TcpEffect.resendUntil_congr retxSame rfl
         unfold userTimeoutDeadline
-        simp only [armed, conn.Conn.timers, retxSame, hho]
+        simp only [armed, conn.Conn.timers, hho, hleft, huntil]
       rw [hut_armed]
       exact le_of_eq utRead
     · intro _ ho
@@ -772,35 +775,16 @@ theorem waiting_backoff_preserves_wf {B E : Type}
     idle_exact := ⟨idleRead, fun h => ⟨(disabled h).1, (disabled h).2.1⟩, fun _ => ⟨kaRead, by
       have hut_armed : userTimeoutDeadline armed = userTimeoutDeadline pending := by
         have hho : TcpEffect.halfOpenPassive armed = TcpEffect.halfOpenPassive pending := rfl
+        have hleft : TcpEffect.resendLeft armed = TcpEffect.resendLeft pending := rfl
+        have huntil : TcpEffect.resendUntil armed = TcpEffect.resendUntil pending :=
+          TcpEffect.resendUntil_congr retxSame rfl
         unfold userTimeoutDeadline
-        simp only [armed, conn.Conn.timers, retxSame, hho]
+        simp only [armed, conn.Conn.timers, hho, hleft, huntil]
       rw [hut_armed]; exact utRead⟩⟩
     ft := fun _ => ⟨cold, iss, start, una, next, sendMax, limit, cfg, boundedNext, floorNext,
       floor, kaFrom, idleOk, checksum, loss⟩
     now_le := wf.now_le
     rto_cap := fun _ => capNext }, (fun h => (active h).elim), rfl, rfl, fun flight => flight.kept rfl rfl rfl⟩
-
-theorem retransmission_allowed_preserves_wf {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lwE : PoolProofs.Lawful eR eM) (clk now : U64) (row row' : conn.Conn B E) (flags : U8) (b : Bool)
-    (hwf : BurstRowWf lwE clk row)
-    (h : arrive.Conn.retransmission_allowed iR iM eR eM row flags now = ok (b, row')) :
-    BurstRowWf lwE clk row' := by
-  obtain ⟨allow, after, run, blocked, allowed⟩ :=
-    TcpLayerRetransAllowed.retransmission_allowed_spec iR iM eR eM row flags now
-  rw [run] at h
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-  cases allow
-  · rw [(blocked rfl).2]
-    refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake,
-      hwf.listen_wake, hwf.idle_exact, ?_, hwf.now_le, hwf.rto_cap⟩
-    intro tuple
-    obtain ⟨cold, iss, start, una, next, sendMax, limit, cfg, rtt, floor, minRto, clock, idle, tx, _⟩ := hwf.ft tuple
-    exact ⟨cold, iss, start, una, next, sendMax, limit, cfg, rtt, floor, minRto, clock, idle, tx,
-      fun _ impossible => by cases impossible⟩
-  · rw [(allowed rfl).1]
-    exact hwf
 
 section HostBurst
 

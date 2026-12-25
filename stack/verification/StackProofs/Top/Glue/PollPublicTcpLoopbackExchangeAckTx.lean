@@ -11,6 +11,7 @@ import TcpLayer.Effect.Output.Sent
 import TcpLayer.Effect.Arrive.Offered
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedSpec
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! # Bare-IP loopback TCP third-poll client bare ACK row-level TX
 
@@ -81,7 +82,7 @@ structure LoopbackClientQuietEstabFields (row : LoopbackTcpRow)
   sendNext : row.incarnation.send.next = cliNext64
   sendMax : row.incarnation.send.max = cliNext64
   sendFin : row.incarnation.send.fin = .None
-  sendWindow : row.incarnation.send.window = 8192#u64
+  sendWindow : row.incarnation.send.window = 8192#u64 ∧ LoopbackSendOpen row.incarnation.send
   recvIrs : row.incarnation.recv.irs = srvIss64
   recvNext : row.incarnation.recv.next = srvNext64
   recvEdge : row.incarnation.recv.edge = srvEdge64

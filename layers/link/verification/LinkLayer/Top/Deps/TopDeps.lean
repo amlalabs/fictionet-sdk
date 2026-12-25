@@ -1,3 +1,6 @@
+import LinkLayer.Effect.Discovery.ArpKeptNd
+import LinkLayer.Lemmas.Arp.Table
+import LinkLayer.Lemmas.NoHangs.SilentArp
 import RfcFormLinkCalls.Routers
 import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.FrameTactic
@@ -375,6 +378,10 @@ structure PullOwedSpecPost (c : _root_.Link.Calls.Config) (deps : TopDeps c) (s 
   clean : (CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1))))
   rank_le : (p = .Nothing → deps.rank s' ≤ deps.rank s)
 
+  arp_table_sublist : q'.arp.table.Sublist q.arp.table
+  arp_pairs : ∀ entry, ArpEntryHasRow { s with now := s'.now } entry → ArpEntryHasRow s' entry
+  arp_requests : ArpRequestsRecorded s q → ArpRequestsRecorded s' q'
+
 /-- `pull_owed` executes cleanly, pops `owed_up` when non-empty (emitting `Step.up`), and preserves
 `StateInv`, `SolicitAtInv`, and `CleanAt`. -/
 theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
@@ -449,6 +456,33 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     rcases List.mem_append.mp member with ticked | scanned
     · exact tickTime e ticked
     · exact (quiet e scanned).time_eq
+  have timersRows : swept.neighbours = s.neighbours := by
+    split at htm
+    · exact (timers_step_kept htm).unchanged.1
+    · obtain rfl := Result.ok_injective htm
+      rfl
+  have keptNative :
+      (∀ entry, ArpEntryHasRow swept entry → ArpEntryHasRow s2 entry) ∧
+        (ArpRequestsRecorded swept q → ArpRequestsRecorded s2 q) := by
+    split at scanRead
+    · exact fail_due_arp_keeps_record scanRead
+    · obtain rfl := Result.ok_injective scanRead
+      exact ⟨fun _ => id, id⟩
+  have keptRfc : q2.arp.table.Sublist q.arp.table ∧ q2.arp.asked = q.arp.asked := by
+    have silent : ∀ event ∈ es2, LinkSilentAt c now1.val event := fun event member =>
+      ⟨List.flatMap_eq_nil_iff.mp hb2 event member, List.flatMap_eq_nil_iff.mp ha2 event member,
+        List.flatMap_eq_nil_iff.mp hu2 event member, List.flatMap_eq_nil_iff.mp hd2 event member,
+        ht2 event member⟩
+    obtain ⟨_, asked, table⟩ := LinkNoHangs.runs_arp_record hrun2 silent
+    exact ⟨table, asked⟩
+  have livePairs (entry : _root_.Link.Arp.Entry × Nat)
+      (held : ArpEntryHasRow { s with now := s2.now } entry) : ArpEntryHasRow s2 entry :=
+    keptNative.1 entry (by simpa only [ArpEntryHasRow, timersRows, sweptClock, hs2_now] using held)
+  have requests (prior : ArpRequestsRecorded s q) : ArpRequestsRecorded s2 q2 := by
+    have saved := keptNative.2 (prior.same (congrArg (·.val) timersRows))
+    intro row member at_ asked
+    rw [keptRfc.2]
+    exact saved row member at_ asked
   have hclean2 := scanClean ∘ sweptClean
   have hrank_le (empty : s2.owed_up_len = 0#usize) : deps.rank s2 ≤ deps.rank s := by
     rw [unchanged empty]
@@ -467,7 +501,10 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                                                        solicit_at := hsol2,
                                                        now_eq := by rw [hs2_now, hnow1_val],
                                                        clean := fun hcl => by rw [← hnow1_val]; exact hclean2 (hclean1 hcl),
-                                                       rank_le := fun _ => hrank_le h0 }⟩
+                                                       rank_le := fun _ => hrank_le h0
+                                                       arp_table_sublist := keptRfc.1
+                                                       arp_pairs := livePairs
+                                                       arp_requests := requests }⟩
     · exact LinkEffect.pull_owed_none Mem passes h0
     · intro e he
       rcases List.mem_cons.mp he with rfl | he'
@@ -573,7 +610,19 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       solicit_at := hsol4
       now_eq := by rw [now4, hs2_now, hnow1_val]
       clean := fun hcl => by rw [← hnow1_val]; exact hclean4 (hclean2 (hclean1 hcl))
-      rank_le := fun h => by cases h }⟩
+      rank_le := fun h => by cases h
+      arp_table_sublist := by
+        obtain ⟨_, _, same⟩ := _root_.Link.Calls.step_up_frame step
+        rw [same]
+        exact keptRfc.1
+      arp_pairs := fun entry held => by
+        rw [now4] at held
+        rw [frame]
+        exact livePairs entry held
+      arp_requests := fun prior => by
+        obtain ⟨_, _, same⟩ := _root_.Link.Calls.step_up_frame step
+        rw [frame, same]
+        exact requests prior }⟩
     · rw [LinkEffect.pull_owed_first Mem passes (mem_owed_up_ref _) hitem (up_capacity_spec _) hnxt
         popLen, retry, Std.bind_ok]
     · simp only [List.flatMap_append, List.flatMap_cons, hb2, List.append_nil]; rfl

@@ -509,7 +509,7 @@ theorem mtu_accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
       rowFacts.idlePolicy, fun hcl => (noClosed hcl).elim, fun hl => (noListen hl).elim, fun _ => ?_,
       (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq
         (show finalRow.flight = _ from sending.1),
-      fun _ => sending.2⟩
+      fun _ => sending.2, fun hl => (noListen hl).elim⟩
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
         a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29⟩ := rowFacts.liveBounds
     exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
@@ -591,9 +591,7 @@ theorem mtu_listen_syn_clock_and_queue {mem : memory.Memory M Bf Rn Rw Ow}
         intro j rj hsj; rw [finalClock]
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj0⟩
         · rw [hfinal_eq]
-          intro _ _ hold _
-          change row'.ecn.timer_hold = true at hold
-          rw [hrowFacts.ecnHoldOff] at hold; cases hold
+          exact .of_free hrowFacts.ecnHoldOff
         · exact (clk.row_ecn_hold_clock j rj hsj0).clock_mono hclk_le
       case row_fresh_isn =>
         intro j rj hsj; rw [finalClock]

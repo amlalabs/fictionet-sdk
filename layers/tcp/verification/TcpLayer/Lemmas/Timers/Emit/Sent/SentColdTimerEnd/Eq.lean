@@ -85,15 +85,10 @@ def sentColdTail
       (self2.incarnation.send.una = self2.incarnation.send.iss))
     then
       do
-      let i4 ← seq.max64 self2.incarnation.send.una self2.incarnation.send_cold.timer_resent_end
-      let i5 ←
-        if plan.seq <= i4
-        then
-          do
-          let i6 ← seq.min64 «end» prev_max
-          seq.max64 self2.incarnation.send_cold.timer_resent_end i6
-        else ok self2.incarnation.send_cold.timer_resent_end
-      ok { self2.incarnation.send_cold with timer_resent_end := i5 }
+      let i4 ← seq.min64 «end» prev_max
+      let r1 ← output.timer_resent self2.incarnation.send_cold.timer_resent
+        self2.incarnation.send.una plan.seq i4
+      ok { self2.incarnation.send_cold with timer_resent := r1 }
     else ok self2.incarnation.send_cold
   let b2 ←
     match r with
@@ -230,13 +225,10 @@ private theorem sentColdTail_to_txRun {B E : Type}
           (((row2.incarnation.send.window > 0#u64) || ((plan.flags &&& arrive.SYN) != 0#u8)) ||
           (row2.incarnation.send.una = row2.incarnation.send.iss))
        then do
-         let i4 ← seq.max64 row2.incarnation.send.una row2.incarnation.send_cold.timer_resent_end
-         let i5 ←
-           if plan.seq <= i4 then do
-             let i6 ← seq.min64 endSeq prev_max
-             seq.max64 row2.incarnation.send_cold.timer_resent_end i6
-           else ok row2.incarnation.send_cold.timer_resent_end
-         ok { row2.incarnation.send_cold with timer_resent_end := i5 }
+         let i4 ← seq.min64 endSeq prev_max
+         let r1 ← output.timer_resent row2.incarnation.send_cold.timer_resent
+           row2.incarnation.send.una plan.seq i4
+         ok { row2.incarnation.send_cold with timer_resent := r1 }
        else ok row2.incarnation.send_cold) = ok sc ∧
       TcpEffect.SentColdTimeoutRun row2 plan prev_max endSeq sc := by
     cases hto : TcpEffect.sentColdTimeoutGuard row2 plan prev_max endSeq with
@@ -250,19 +242,8 @@ private theorem sentColdTail_to_txRun {B E : Type}
       have hto' := hto
       unfold TcpEffect.sentColdTimeoutGuard at hto'
       rw [htimeout_eq] at hto'
-      simp only [hto', ↓reduceIte]
-      obtain ⟨trackLimit, hlim, _⟩ :=
-        TcpEffect.max64_exists row2.incarnation.send.una row2.incarnation.send_cold.timer_resent_end
-      rw [hlim, bind_ok]
-      by_cases hin : plan.seq ≤ trackLimit
-      · simp only [hin, ↓reduceIte]
-        obtain ⟨segEnd, hseg, _⟩ := TcpEffect.min64_exists endSeq prev_max
-        obtain ⟨newEnd, hnew, _⟩ :=
-          TcpEffect.max64_exists row2.incarnation.send_cold.timer_resent_end segEnd
-        rw [hseg, bind_ok, hnew, bind_ok]
-        exact ⟨_, rfl, TcpEffect.SentColdTimeoutRun.advance hto hlim hin hseg hnew⟩
-      · simp only [hin, ↓reduceIte, bind_ok]
-        exact ⟨_, rfl, TcpEffect.SentColdTimeoutRun.past_limit hto hlim hin⟩
+      simp only [hto', ↓reduceIte, TcpEffect.min64_eq, TcpEffect.timer_resent_eq, bind_ok]
+      exact ⟨_, rfl, TcpEffect.SentColdTimeoutRun.advance hto⟩
   obtain ⟨sc, hsc_step, hto_run⟩ := htimeoutEx
   set rec2Fast : Bool := match row2.incarnation.congestion.recovery with | .Fast => true | _ => false
   have hfast_pair :

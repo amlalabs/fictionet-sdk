@@ -39,13 +39,7 @@ theorem sets_no_anycast_of_shown {before after : p.State} {call : PublicCall p b
     · rw [none_] at there; cases there
     · rw [one] at there; obtain rfl := List.mem_singleton.mp there; exact nofun
   | learnNeighbour4 =>
-    have learned := shown.2
-    unfold LearnShown at learned
-    split at learned
-    · rw [learned] at there; cases there
-    · obtain ⟨_, -, ⟨-, is⟩ | ⟨-, is⟩⟩ := learned <;> rw [is] at there <;> simp at there
-      · obtain ⟨_, -, rfl⟩ := there; exact nofun
-      · rcases there with ⟨_, -, rfl⟩ | rfl <;> exact nofun
+    rcases shown.2.event there with ⟨_, rfl⟩ | rfl <;> exact nofun
   | _ => rw [shown.1] at there; cases there
 
 /-- Link's own calls for an address are not made by the stack, so no request at all asks for an anycast one. -/

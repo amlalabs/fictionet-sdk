@@ -131,7 +131,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
         case deferred_clock => exact fun hne => absurd rfl hne
         case row_now_le => exact fun i row hslot => by rw [(hrow_facts i row _ hslot rfl).now]
         case row_ecn_hold_clock =>
-          intro i row hslot four _ _ _
+          intro i row hslot four _ _
           have closed := (hrow_facts i row _ hslot rfl).state
           rw [closed] at four
           exact False.elim four
@@ -176,7 +176,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
               simp [rowPendingReports, hrep, conn.Reports.EMPTY_eq, conn.IcmpReport.NONE_eq] at hr⟩⟩ }
       witness := ⟨fun _ => [], ?_, ?_, ?_, ?_⟩
       only_logged := OnlyLogged.nil
-      open_first := OpenFirstLog.nil }
+      opened := OpenedLog.nil }
   · -- HostReads [] (fun _ => [])
     refine ⟨fun _ hm => by simp [toHostLog, names] at hm, ?_⟩
     refine ⟨fun _ _ hi => by simp [toHostLog] at hi,
@@ -208,7 +208,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
             (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.1),
             (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.2),
             by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_, facts.flight_wf.slot,
-              fun _ => facts.sending.2.2⟩
+              fun _ => facts.sending.2.2, fun listens => by rw [facts.state] at listens; cases listens⟩
           · rw [facts.ack_delay]; decide
           · rw [facts.default_settings.1, facts.default_settings.2]
             (rewrite [conn.ChallengeLimit.DEFAULT_eq]; rewrite [conn.Settings.DEFAULT_eq]; rewrite [conn.DEFAULT_CHALLENGE_LIMIT_eq])
@@ -283,6 +283,8 @@ theorem tcp_new_inv_keyed_with_planning_flight
         fin_queued_ready := fun i row _ hact =>
           absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
         text_kept := fun i row _ hact =>
+          absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
+        resend_kept := fun i row _ hact =>
           absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
         unsent_progress := fun i row _ hact =>
           absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1

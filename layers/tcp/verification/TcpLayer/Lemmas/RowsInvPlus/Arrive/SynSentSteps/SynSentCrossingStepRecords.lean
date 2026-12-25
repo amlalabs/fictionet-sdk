@@ -126,7 +126,7 @@ theorem tcpTopInvPlus_of_rowsEquiv {s0 s : Tcp M Bf Rn Rw Ow}
   exact ⟨rel0.kept, rel0.clock_inv, rel0.host_queue,
     ⟨cs, reads, rowsInvPlus_of_rowsEquiv heq rowsPlus,
       notBeforeInv_of_rowsEquiv heq nb, dueInv_of_rowsEquiv heq due⟩,
-    rel0.only_logged, rel0.open_first⟩
+    rel0.only_logged, rel0.opened⟩
 
 /-- `SYN-SENT` reset-reply step (`connRst_step_rel_rstTx`) upgraded with `RecordsStep`
 via `recordsInv_synSent_connRst`. -/
@@ -627,7 +627,7 @@ theorem synSent_crossing_step_records
     (by rw [hst']; intro h0; cases h0) hnow' hdef' (fun _ => ⟨hpending, hrows_rep⟩)
     (fun _ h0 => by cases h0) hadv_row hok
     (fun old => ⟨hrecords old, .of_state (by rw [hst']; exact conn.State.noConfusion)⟩) hretry
-  · rw [hproto]; exact crossing_syns hnp x hmatch0.our_syns_ws
+  · rw [hproto]; exact crossing_syns hnp x hmatch0.our_syns_ws.1
   · intro _; rw [hproto]
     exact (fun h0 => ⟨h0.1, fun idx r0 hi hn hle => Or.inl (h0.2 idx r0 hi hn hle)⟩)
       (crossing_acks _ _ _ hnp x _ hxt)

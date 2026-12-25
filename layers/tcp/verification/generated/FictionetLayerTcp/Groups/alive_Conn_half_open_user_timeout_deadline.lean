@@ -2,9 +2,11 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.seq_max64
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,9 +37,17 @@ def alive.Conn.half_open_user_timeout_deadline
   if self.incarnation.retrans.retransmissions = 0#u8
   then ok seq.FAR
   else
-    let i ←
+    let over ←
       lift (core.num.U64.saturating_add self.incarnation.outstanding_since
         self.settings.user_timeout_ms)
-    seq.max64 i self.incarnation.timers.retransmit
+    let i ← lift (self.incarnation.cold_mask &&& conn.COLD_DEFERRED)
+    if (self.incarnation.send.next > self.incarnation.send.una) || (i != 0#u8)
+    then ok over
+    else
+      let i1 ←
+        alive.Conn.resend_until coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self
+      seq.max64 over i1
 
 end fictionet_layer_tcp

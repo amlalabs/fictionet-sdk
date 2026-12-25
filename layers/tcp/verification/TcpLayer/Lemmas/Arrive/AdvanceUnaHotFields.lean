@@ -131,21 +131,19 @@ theorem advance_una_inner_hot_fields_with_recovery {row after : conn.Conn B E} {
   | all_acked _ _ _ _ _ _ edge cong _ timer =>
     obtain ⟨keeps, grows, recovery⟩ := hot_fields_at_congestion iR iM eR eM edge cong mask nonFast
     cases timer with
-    | disarm _ set | hold_rearm _ _ _ _ set =>
+    | set set =>
       obtain ⟨newMask, newCong⟩ := timer_preserves_hot_fields iR iM eR eM set
       exact ⟨fun bits disjoint => by rw [newMask]; exact keeps bits disjoint,
         fun bound => by rw [newCong]; exact grows bound,
         by rw [newCong]; exact recovery⟩
-    | hold_keep => exact ⟨keeps, grows, recovery⟩
   | in_flight _ _ _ _ _ _ edge cong _ _ timer idle =>
     obtain ⟨keeps, grows, recovery⟩ := hot_fields_at_congestion iR iM eR eM edge cong mask nonFast
     cases timer with
-    | rearm _ set =>
+    | set set =>
       obtain ⟨newMask, newCong⟩ := timer_preserves_hot_fields iR iM eR eM set
       cases idle <;> exact ⟨fun bits disjoint => by rw [newMask]; exact keeps bits disjoint,
         fun bound => by rw [newCong]; exact grows bound,
         by rw [newCong]; exact recovery⟩
-    | hold_keep => cases idle <;> exact ⟨keeps, grows, recovery⟩
 
 /-- The original native hot-field readback. -/
 theorem advance_una_inner_hot_fields {row after : conn.Conn B E} {ack : U64}
@@ -249,17 +247,15 @@ theorem advance_una_inner_hot_iw_stays_clear {row after : conn.Conn B E} {ack : 
   | all_acked _ _ _ _ _ _ edge cong _ timer =>
     have kept := hot_iw_at_congestion iR iM eR eM edge cong mask nonFast past clear
     cases timer with
-    | disarm _ set | hold_rearm _ _ _ _ set =>
+    | set set =>
       rw [(timer_preserves_hot_fields iR iM eR eM set).1]
       exact kept
-    | hold_keep => exact kept
   | in_flight _ _ _ _ _ _ edge cong _ _ timer idle =>
     have kept := hot_iw_at_congestion iR iM eR eM edge cong mask nonFast past clear
     cases timer with
-    | rearm _ set =>
+    | set set =>
       have next := (timer_preserves_hot_fields iR iM eR eM set).1
       cases idle <;> exact next ▸ kept
-    | hold_keep => cases idle <;> exact kept
 
 #print axioms advance_una_inner_hot_iw_stays_clear
 #print axioms advance_una_inner_hot_fields_with_recovery

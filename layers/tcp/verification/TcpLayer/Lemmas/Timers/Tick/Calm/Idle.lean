@@ -327,6 +327,7 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       fin_queued_progress := fun _ _ _ => Or.inl hrd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl hrd
       text_kept := fun _ _ => .of_ready hrd
+      resend_kept := fun _ _ => .of_ready hrd
       unsent_progress := fun _ _ _ _ _ _ => Or.inl hrd
       pending_reset_tracked := fun _ => rfl
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
@@ -530,6 +531,7 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         fin_queued_progress := fun inc ha => h.fin_queued_progress inc (activeAt_back' h ha rfl rfl)
         fin_queued_ready := fun inc ha => h.fin_queued_ready inc (activeAt_back' h ha rfl rfl)
         text_kept := fun _ _ => .of_ready (Or.inl howes)
+        resend_kept := fun _ _ => .of_ready (Or.inl howes)
         unsent_progress := fun inc ha => h.unsent_progress inc (activeAt_back' h ha rfl rfl)
         pending_reset_tracked := h.pending_reset_tracked
         pending_report_pullable := fun inc ha => h.pending_report_pullable inc (activeAt_back' h ha rfl rfl) }

@@ -526,9 +526,10 @@ theorem ack_origin
               henv.cold henv.send_buf henv.flight.planning henv.sacked henv.iss_lo issLimit henv.iss_le_una
               henv.una_le_max (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift
               henv.cong henv.rtt_valid henv.rtt_bounded width hack
-          rcases atFar far with h | ⟨h, -⟩
+          rcases atFar far with h | ⟨-, h⟩ | ⟨new, -⟩
           · exact h
           · rw [h]; exact farR
+          · exact absurd new adv
   · -- idle_probe_far: a processed ACK leaving a zero window clears the clock; at our SYN the
     -- ACK moved nothing and the old row's clock was off
     rcases case2 with ⟨w0, -⟩ | atIss

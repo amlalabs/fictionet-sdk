@@ -62,12 +62,13 @@ theorem tick_retrans_weight {B E : Type}
     (hmin : 1000 ≤ row.incarnation.rtt_config.minimum.val)
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
     (cached : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row))
+    (hnodef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (h : TcpEffect.TickRetransRun iR iM eR eM row now row') :
     rowWeight now.val row' ≤ rowWeight now.val row ∧ (SeatReady row → SeatReady row') := by
   cases h with
   | not_due => exact ⟨le_refl _, id⟩
   | timeout due _ run =>
-    exact retransmit_timeout_weight iR iM eR eM now row row' hcfg hbnd hmin hcap cached
+    exact retransmit_timeout_weight iR iM eR eM now row row' hcfg hbnd hmin hcap cached hnodef
       (reachedAt_of_reached due) run
   | ecn_hold_none due _ _ _ refresh =>
     obtain ⟨hm_eq, _⟩ := refresh_cold_mask_spec iR iM eR eM _ _ refresh
@@ -90,7 +91,7 @@ theorem tick_retrans_weight {B E : Type}
       (le_of_eq (by rw [hm_eq])) hrt (reachedAt_of_reached due) ?_
     exact le_trans (fpBody_le_of_retx (by rw [hm_eq]) hrt) (Nat.le_add_right _ _)
   | @ecn_hold_deferred_due rto dataEnd self3 _ due held _ _ retryDue _ refresh run =>
-    obtain ⟨hm_eq, _⟩ := refresh_cold_mask_spec iR iM eR eM _ _ refresh
+    obtain ⟨hm_eq, mark⟩ := refresh_cold_mask_spec iR iM eR eM _ _ refresh
     have hr3 : reachedAt self3.incarnation.timers.retransmit now.val = 1 := by
       rw [hm_eq]; exact reachedAt_of_reached retryDue
     have hr1 := reachedAt_of_reached due
@@ -111,9 +112,8 @@ theorem tick_retrans_weight {B E : Type}
       have ha : reachedAt self3.incarnation.timers.ack now.val =
           reachedAt row.incarnation.timers.ack now.val := by rw [hm_eq]
       refine weight_le_parts (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq])
-        (le_of_eq (by rw [hm_eq]; rfl)) (le_of_eq (by rw [hm_eq]; rfl)) ?_ (by omega)
-      rw [hr3, hr1, hi, ha]
-      omega
+        (by rw [hm_eq]; exact id) (le_of_eq (by rw [hm_eq]; rfl)) (le_of_eq (by rw [hm_eq]; rfl))
+        (le_of_eq hi) (le_of_eq ha) (le_of_eq (hr3.trans hr1.symm)) (by omega)
     have seat3 : SeatReady row → SeatReady self3 := fun hs =>
       hs.of_same (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq]) (Or.inr (by rw [hm_eq]))
     have hcfg3 : (RttProofs.config self3.incarnation.rtt_config).Valid := by rw [hm_eq]; exact hcfg
@@ -132,7 +132,7 @@ theorem tick_retrans_weight {B E : Type}
       simp only [hnlt, ↓reduceIte] at cached ⊢
       exact cached
     obtain ⟨w, sr⟩ := retransmit_timeout_weight iR iM eR eM now self3 row' hcfg3 hbnd3 hmin3 hcap3
-      cached3 hr3 run
+      cached3 (mark.trans hnodef) hr3 run
     exact ⟨le_trans w mid, sr ∘ seat3⟩
 
 end TcpLayerNoHangs

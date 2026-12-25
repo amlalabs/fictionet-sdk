@@ -421,6 +421,12 @@ theorem arrive_synSent_crossing_taken_plus
           row nativeClock oldClock decoded.options.mss decoded.options.window_scale
           decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet
           room positive shiftBound after arrival .timersRetransmit (by decide))
+        (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_hrow
+          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+          row nativeClock oldClock decoded.options.mss decoded.options.window_scale
+          decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet
+          room positive shiftBound after arrival .ecnState (by decide)).2.2.2.1
         (fun o member => ourSyns_initial_of_noProc _ _ _ _ eventsOld noProc o member)
         (oldRec.2.1.syn_sent state).not_fast
     have hfin0 : ourFinSeq inc.proto = none :=
@@ -437,7 +443,8 @@ theorem arrive_synSent_crossing_taken_plus
   obtain ⟨related, atTime, onTime, recStep⟩ :=
     synSent_crossing_step_records (s' := afterHost)
       (values := TcpLayerTopHandshakeSynSentFirstValues.crossing_firstOf optionsRep.mss wsHead
-        fun sh hw => by rw [sendShiftAfter]; exact (wsParts.2.2 sh hw).1) (x := x) (m := m)
+        (fun sh hw => by rw [sendShiftAfter]; exact (wsParts.2.2 sh hw).1)
+        fun on => TcpLayerTopHandshakeSynSentFirstValues.stamped_of_agree hagree stampsEq tsHead (stampsAfter ▸ on)) (x := x) (m := m)
       baseRel reads rows notBefore due slot state list matched
       clock.symm reading readsAfter clockAtMax rfl rfl rfl rfl rfl rfl rfl rfl rfl count other
       atRow genAfter endsAfter stateAfter (by rw [nowAfter]) deferredAfter

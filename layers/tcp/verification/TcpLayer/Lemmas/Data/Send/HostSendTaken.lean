@@ -447,7 +447,7 @@ theorem send_written_live_step
         by_cases hc : 0 < (Slice.len data).val
         · exact Or.inr (hcount_owes hc)
         · exact Or.inl (UScalar.eq_of_val_eq (by omega))) (hr_max_window := by rw [hrow'_eq]) (hr_ts_bytes := by rw [hrow'_eq]) (hr_ts_bytes_at := by rw [hrow'_eq])
-      (hr_window := by rw [hrow'_eq]) (hr_owner := by rw [hrow'_eq]) (hr_isn := by rw [hrow'_eq]) (hr_active := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
+      (hr_taken := by rw [hrow'_eq]) (hr_edge := by rw [hrow'_eq]) (hr_owner := by rw [hrow'_eq]) (hr_isn := by rw [hrow'_eq]) (hr_active := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
       (hr_ka_owed := by rw [hrow'_eq]) (hr_ka_from := by rw [hrow'_eq]) (hr_lka := by rw [hrow'_eq])
       (hr_next_rtt := by rw [hrow'_eq])
       (hr_lh := by rw [hrow'_eq])
@@ -455,7 +455,7 @@ theorem send_written_live_step
       hrel.clock_inv hrel.host_queue hicmp hpathOk hreads hrows hnb hdue
       now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot owned.1 hcl hsplit_c hmatch0
       h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
-      h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])
+      h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq]) (by rw [hrow'_eq])
       hr_state hr_gen hr_ends hr_bound hr_agreed (by rw [hrow'_eq]) hr_timers
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_reset hr_reports
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]; exact hnow_le) hdef'
@@ -503,7 +503,10 @@ theorem send_written_live_step
             have hs_fn : row0'.incarnation.send.fin = row.incarnation.send.fin := by rw [hrow'_eq]
             rw [hs_st, hs_op, hs_fn]
           have hrt_eq : row0'.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions := by rw [hrow'_eq]
-          have htm_eq : row0'.incarnation.timers.retransmit = row.incarnation.timers.retransmit := by rw [hrow'_eq]
+          have hleft_eq : TcpEffect.resendLeft row0' = TcpEffect.resendLeft row :=
+            TcpEffect.resendLeft_congr hr_una (by rw [hrow'_eq]) hdef'
+          have htm_eq : TcpEffect.resendUntil row0' = TcpEffect.resendUntil row :=
+            TcpEffect.resendUntil_congr (by rw [hrow'_eq]) (by rw [hrow'_eq])
           unfold userTimeoutDeadline at eu ⊢
           rw [show row0'.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq], hr_state,
               show row0'.probe_answered = row.probe_answered from by rw [hrow'_eq],
@@ -514,7 +517,7 @@ theorem send_written_live_step
               show row0'.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq],
               show row0'.last_heard = row.last_heard from by rw [hrow'_eq],
               show row0'.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq], hr_rto,
-              hho_eq, hrt_eq, htm_eq]; exact eu)
+              hho_eq, hrt_eq, htm_eq, hleft_eq]; exact eu)
       (by rw [show row0'.rtt_config = row.rtt_config from by rw [hrow'_eq]]; exact hnb.rtt_min_floor nm.row row hslot)
       (by rw [hlen', show row0.send_buffer.len = row.send_buffer.len from rfl]; omega)
       (fun hpos => by
@@ -618,7 +621,7 @@ theorem send_written_live_step
                 rw [hrow'_eq]; exact hwf0.flight
               exact kept.una_grows (Nat.le_refl _) (by omega),
             by rw [hr_iss, hr_max, show row0'.send_cold.iw_sent = row.send_cold.iw_sent from by rw [hrow'_eq]]
-               exact hwf0.initial_none⟩)
+               exact hwf0.initial_none, .of_four (hr_state ▸ hft)⟩)
   obtain ⟨hkept', hat'⟩ := kept_snoc_call_send hrel.kept t nm count urgent data [] hallowed
   have hlogE : entries last'.log = entries last.log ++ [ent] := by
     have hlog_eq : last'.log = last.log ++ [.entry ent] := by
@@ -654,7 +657,7 @@ theorem send_written_live_step
             (TcpLayerTopRowIwCount.IwLogKept.rfl _) (by rw [hrow'_eq]; exact id))
           (ltRow := fun h => TcpLayerTopRowIwCount.LtCredit.of_same h (by rw [hrow'_eq]; exact id)
             (by rw [hrow'_eq]) (TcpLayerTopRowIwCount.LtLogKept.rfl _) (by rw [hrow'_eq]; exact id))
-          (rxtEq := by rw [hrow'_eq]) (fsaEq := by rw [hrow'_eq]) (advisedKept := fun _ a s => ⟨by rw [hrow'_eq] at a; exact a, by rw [hrow'_eq] at s; exact s⟩) (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h h0 => h (hlim'.symm.trans h0)) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
+          (rxtEq := by rw [hrow'_eq]) (fsaEq := by rw [hrow'_eq]) (advisedKept := fun _ a s => ⟨by rw [hrow'_eq] at a; exact a, by rw [hrow'_eq] at s; exact s⟩) (opened := by rw [hrow'_eq]) (persist := fun _ => by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h h0 => h (hlim'.symm.trans h0)) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
           (by rw [hrow'_eq]) (by rw [hrow'_eq])
           ⟨by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq],
            by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq],
@@ -686,7 +689,7 @@ theorem send_written_live_step
   exact ⟨[ev], rfl,
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
       hrel.only_logged.appendCalls (OnlyLogged.entry rfl),
-      hrel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; simp [ent] at equal))⟩, hat', hot',
+      hrel.opened.appendCalls (NoOpenOrTimer.conn (by intro _ _ _ _ equal; simp [ent] at equal))⟩, hat', hot',
     _, hreads', hrows', hnb', hdue', hrecs⟩
 
 /-- The SEND in place on a live (not CLOSED) row of the named generation, taken: the host

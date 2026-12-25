@@ -167,7 +167,7 @@ theorem ipNativeEvolvedCleanRel_prepare_spec
         cfgBase := by rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
         addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
         routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
-        routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq, places := atSt.places.kept (ip_prepare_keeps_six_fit sp.prep_ok).2.1
+        routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq, places := atSt.places.kept (SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws sp.prep_ok)).settled.limits
         runs := hrun_nil, inv := sp.inv3, v6_entries := sp.inv6_2
         kept := kept_append_silent_native hrunInit_nil atSt.kept (fun _ hm => nomatch hm)
         now_eq := by rw [List.append_nil, hnow_same]; exact atSt.now_eq
@@ -211,7 +211,7 @@ theorem ipNativeEvolvedCleanRel_prepare_spec
           rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
         addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
         routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
-        routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq, places := atSt.places.kept (ip_prepare_keeps_six_fit sp.prep_ok).2.1
+        routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq, places := atSt.places.kept (SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws sp.prep_ok)).settled.limits
         runs := hrun_fin, inv := hInvFin
         v6_entries := by dsimp only [st_fin]; rw [hqFinEq]; exact sp.inv6_2
         kept := kept_append_silent_native hrunInit_fin atSt.kept (fun e he => ⟨(hsil_es e he).1, (hsil_es e he).2.1, (hsil_es e he).2.2.1, (hsil_es e he).2.2.2.1⟩)

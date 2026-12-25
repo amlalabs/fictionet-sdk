@@ -7,6 +7,7 @@ import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Arrive.Offered
 import TcpLayer.Effect.Seq.Constants
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! # Native sent bookkeeping for the six-byte loopback data segment -/
 
@@ -59,7 +60,9 @@ structure LoopbackTcpEchoSentPreserved (before after : LoopbackTcpRow) : Prop wh
   early : after.early = before.early
   sacked : after.sacked = before.sacked
   sendIss : after.incarnation.send.iss = before.incarnation.send.iss
-  sendWindow : after.incarnation.send.window = before.incarnation.send.window
+  sendWindow : after.incarnation.send.window = before.incarnation.send.window ∧
+    after.incarnation.send.taken = before.incarnation.send.taken ∧
+    after.incarnation.send.edge = before.incarnation.send.edge
   lastKeepAlive : after.incarnation.last_keep_alive = before.incarnation.last_keep_alive
   idle : after.incarnation.idle = before.incarnation.idle
   resend : after.incarnation.resend = before.incarnation.resend
@@ -643,7 +646,7 @@ theorem loopback_echo_six_bytes_sent_window_readback
   have karnPreserved : LoopbackTcpEchoSentPreserved row karn := by
     rcases karnFields with eq | eq <;> rw [eq] <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun sound => sound⟩
   have preserved := echo_sent_preserved_after row queued karn plan endSeq limSent limCredit karnPreserved
   exact ⟨next, max, una, state, flight, buffer, ackOwed, last, ack, persist, unsent, sentRetrans, owed,

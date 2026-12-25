@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Arrive.AcceptAckTail
+import TcpLayer.Effect.Arrive.EceHoldStart
 import TcpLayer.Effect.Arrive.TakeText
 import TcpSegment
 import FictionetLayerTcp
@@ -110,7 +112,7 @@ private theorem arrive_ack_go_receive (x : conn.Conn B E) (sg : arrive.Seg) (st 
       · exact Or.inr (Or.inl e)
       · exact Or.inr (Or.inr e)
   unfold arrive.Conn.accept_ack at h
-  simp only [lift, bind_ok] at h
+  simp only [TcpEffect.start_ece_hold_eq] at h
   obtain ⟨off, -, h⟩ := bind_ok_inv h
   obtain ⟨i1, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨s1, b2⟩, hb2, h⟩ := bind_ok_inv h
@@ -130,10 +132,19 @@ private theorem arrive_ack_go_receive (x : conn.Conn B E) (sg : arrive.Seg) (st 
     · obtain ⟨a, b, -⟩ := handle_ece_frame iR iM eR eM _ _ hy0
       exact ⟨a.trans f1.1, by rw [b]; exact f1.2⟩
     · rw [← ok_inj hy0]; exact f1
-  refine ack_tail_go iR iM eR eM x sg p _ _ st x1 _ ?_ _ h
-  intro y hy
-  obtain ⟨a, b⟩ := una_step_frame iR iM eR eM y0 sg p _ _ (b4 && b5) false y hy
-  exact ⟨a.trans hy0f.1, by rw [b]; exact hy0f.2⟩
+  obtain ⟨y, hy, h⟩ := bind_ok_inv h
+  obtain ⟨stepped, hy, held⟩ := TcpEffect.start_ece_hold_choice_inv hy
+  obtain ⟨a, b⟩ := una_step_frame iR iM eR eM y0 sg p _ _ (b4 && b5) false stepped hy
+  have kept : stepped.incarnation.recv = x.incarnation.recv ∧
+      (stepped.incarnation.state = .Established ∨ stepped.incarnation.state = .FinWait1 ∨
+        stepped.incarnation.state = .FinWait2) := ⟨a.trans hy0f.1, by rw [b]; exact hy0f.2⟩
+  have opened : y.incarnation.recv = x.incarnation.recv ∧ (y.incarnation.state = .Established ∨
+      y.incarnation.state = .FinWait1 ∨ y.incarnation.state = .FinWait2) := by
+    rcases held with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact kept
+  obtain ⟨last, tail, h⟩ := TcpEffect.accept_ack_tail h
+  obtain ⟨go, recv, state⟩ := after_ack_go iR iM eR eM _ _ _
+    (by rw [show last.incarnation.state = _ from congrArg (·.incarnation.state) tail.1]; exact opened.2) h
+  exact ⟨go, recv.trans ((congrArg (·.incarnation.recv) tail.1).trans opened.1), state⟩
 
 private theorem arrive_ack_go_ack_storage (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step) (x1 : conn.Conn B E)
     (hU2 : x.incarnation.send.una.val < 2 ^ 62)
@@ -200,7 +211,7 @@ private theorem arrive_ack_go_ack_storage (x : conn.Conn B E) (sg : arrive.Seg) 
     | ackOfSyn _ _ hy1 => exact ack_of_syn_ack_storage iR iM eR eM true _ _ _ _ _ hy1
     | kept _ => rfl
   unfold arrive.Conn.accept_ack at h
-  simp only [lift, bind_ok] at h
+  simp only [TcpEffect.start_ece_hold_eq] at h
   obtain ⟨off, -, h⟩ := bind_ok_inv h
   obtain ⟨i1, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨s1, b2⟩, hb2, h⟩ := bind_ok_inv h
@@ -224,11 +235,21 @@ private theorem arrive_ack_go_ack_storage (x : conn.Conn B E) (sg : arrive.Seg) 
     split at hy0
     · exact (handle_ece_ack_storage iR iM eR eM true _ _ hy0).trans f1e
     · rw [← ok_inj hy0]; exact f1e
-  refine ack_tail_ack_storage iR iM eR eM true x sg p _ _ st x1 _ ?_ _ h
-  intro y hy
-  obtain ⟨-, b⟩ := una_step_frame iR iM eR eM y0 sg p _ _ (b4 && b5) false y hy
-  exact ⟨(una_step_ack_storage iR iM eR eM true y0 sg p _ _ (b4 && b5) false y hy
-    (fun h => Bool.noConfusion h)).trans hy0e, by rw [b]; exact hy0f.2⟩
+  obtain ⟨y, hy, h⟩ := bind_ok_inv h
+  obtain ⟨stepped, hy, held⟩ := TcpEffect.start_ece_hold_choice_inv hy
+  obtain ⟨-, b⟩ := una_step_frame iR iM eR eM y0 sg p _ _ (b4 && b5) false stepped hy
+  have kept : ackReceiveStorage true stepped = ackReceiveStorage true x ∧
+      (stepped.incarnation.state = .Established ∨ stepped.incarnation.state = .FinWait1 ∨
+        stepped.incarnation.state = .FinWait2) :=
+    ⟨(una_step_ack_storage iR iM eR eM true y0 sg p _ _ (b4 && b5) false stepped hy
+      (fun h => Bool.noConfusion h)).trans hy0e, by rw [b]; exact hy0f.2⟩
+  have opened : ackReceiveStorage true y = ackReceiveStorage true x ∧ (y.incarnation.state = .Established ∨
+      y.incarnation.state = .FinWait1 ∨ y.incarnation.state = .FinWait2) := by
+    rcases held with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact kept
+  obtain ⟨last, tail, h⟩ := TcpEffect.accept_ack_tail h
+  exact (after_ack_ack_storage iR iM eR eM true _ _ _
+    (by rw [show last.incarnation.state = _ from congrArg (·.incarnation.state) tail.1]; exact opened.2) h).trans
+    ((congrArg (ackReceiveStorage true) tail.1).trans opened.1)
 
 theorem arrive_ack_go (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step) (x1 : conn.Conn B E)
     (hU2 : x.incarnation.send.una.val < 2 ^ 62)

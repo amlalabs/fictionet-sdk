@@ -1,8 +1,13 @@
+import StackProofs.Top.Glue.PollNetTraceLinkHeld
 import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
 import StackProofs.Top.Glue.PollUdpPublicPollResolvingPrefixLower
 import StackProofs.Top.Glue.PollPublicMaintenanceFields
-import StackProofs.Top.Glue.PollPublicRouteLifecycleIpOps
+import StackProofs.Top.Glue.IpSameReading
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
+import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveOps
 import StackProofs.Top.Glue.PollNetTraceReachedClocked
 
 /-! # The clock step of a public poll
@@ -52,7 +57,8 @@ theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
     refine { at_.lower with
       ready, maxTime, timeRead, lower := ?_, sources := ?_, anyIpCopied := ?_, sizesCopied := ?_, owed := ?_, medium := ?_, marked := ?_
       deviceMtu := ?_, installed := ?_, called := StackStep.keeps_linkCalled (.untouched (by rw [stack])) at_.lower.called
-      held := at_.lower.held.same_link (by rw [stack]) (by rw [stack]) (by rw [stack]) (by rw [cx]) changed (by rw [stack]) }
+      held := at_.lower.held.same_link (by rw [stack]) (by rw [stack]) (by rw [stack]) (by rw [cx]) changed (by rw [stack])
+      arp := at_.lower.arp.frame rfl rfl (by rw [stack]) }
     · obtain ⟨_, advanced⟩ := maintenanceClock_iff.mpr (maintenanceClock_iff.mp ⟨_, advance⟩).unlimited
       exact ColdWildcardLowerAt.advance_time
         (before := { before.ifaceState with stack := unlimitedStack before.ifaceState.stack })

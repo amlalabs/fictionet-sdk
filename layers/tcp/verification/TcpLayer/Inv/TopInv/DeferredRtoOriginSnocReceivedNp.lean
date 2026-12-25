@@ -162,6 +162,43 @@ theorem owedWindow_after_receive (n : UInt32) {a b e : Nat}
   · rw [kb]
     omega
 
+theorem HoldSpan.clock_mono {holdEnd before after : U64} (span : HoldSpan holdEnd before)
+    (clock : before.val ≤ after.val) : HoldSpan holdEnd after := by
+  obtain ⟨armed, rto, past, rest⟩ := span
+  exact ⟨armed, rto, past.trans clock, rest⟩
+
+/-- A hold that starts now, with an RTO in its range. -/
+theorem HoldSpan.of_now {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
+    (least : 1000 ≤ row.rtt.rto.val) (most : row.rtt.rto.val ≤ 60000)
+    (now : row.now.val ≤ clock.val) :
+    HoldSpan (core.num.U64.saturating_add row.now (TcpEffect.rtoMs row)) clock := by
+  refine ⟨row.now.val, row.rtt.rto.val, now, least, most, ?_⟩
+  rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val]
+  change 1000 ≤ row.incarnation.rtt.rto.val at least
+  change row.incarnation.rtt.rto.val ≤ 60000 at most
+  have far : seq.FAR.val = 18446744073709551615 := by
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
+  have most' : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+    simp [U64.max, U64.numBits]
+  rw [most', far]
+  change _ = min (row.now.val + row.incarnation.rtt.rto.val) _
+  omega
+
+/-- A hold without an end in time needs a clock near its limit. -/
+theorem HoldSpan.far {holdEnd clock : U64} (span : HoldSpan holdEnd clock)
+    (far : holdEnd = seq.FAR) : seq.FAR.val / 2 ≤ clock.val := by
+  obtain ⟨armed, rto, past, -, most, value⟩ := span
+  rw [far] at value
+  have limit : seq.FAR.val = 18446744073709551615 := by
+    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
+  omega
+
+/-- The end of a hold is at least one second after a time that has passed. -/
+theorem HoldSpan.floor {holdEnd clock : U64} (span : HoldSpan holdEnd clock) :
+    ∃ armed, armed ≤ clock.val ∧ min (armed + 1000) seq.FAR.val ≤ holdEnd.val := by
+  obtain ⟨armed, rto, past, least, -, value⟩ := span
+  exact ⟨armed, past, by omega⟩
+
 theorem EcnHoldClock.of_closed {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
     (closed : row.state = .Closed) : EcnHoldClock row clock := by
   intro four
@@ -172,14 +209,26 @@ theorem EcnHoldClock.of_time_wait {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock 
     (waiting : row.state = .TimeWait) : EcnHoldClock row clock :=
   fun _ live => (live waiting).elim
 
+/-- Without a hold there is nothing to say. -/
+theorem EcnHoldClock.of_free {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
+    (free : row.ecn.timer_hold = false) : EcnHoldClock row clock :=
+  fun _ _ held => absurd held (by rw [free]; exact Bool.false_ne_true)
+
 theorem EcnHoldClock.of_frame {Bf Rn : Type} {before after : conn.Conn Bf Rn}
     {beforeClock afterClock : U64} (prior : EcnHoldClock before beforeClock)
     (state : after.state = before.state)
     (hold : after.ecn.timer_hold = true → before.ecn.timer_hold = true)
     (timer : after.timers.retransmit = before.timers.retransmit)
-    (clock : beforeClock.val ≤ afterClock.val) : EcnHoldClock after afterClock :=
-  fun four live held far =>
-    (prior (state ▸ four) (state ▸ live) (hold held) (timer.symm.trans far)).trans clock
+    (clock : beforeClock.val ≤ afterClock.val)
+    (holdEnd : after.ecn.timer_hold = true → after.ecn.hold_end = before.ecn.hold_end := by
+      intro _; rfl)
+    (now : before.now.val ≤ after.now.val := by exact Nat.le_refl _) :
+    EcnHoldClock after afterClock := by
+  intro four live held
+  obtain ⟨saturated, span⟩ := prior (state ▸ four) (state ▸ live) (hold held)
+  refine ⟨fun far => (saturated (timer.symm.trans far)).trans clock, ?_⟩
+  rw [holdEnd held]
+  exact span.clock_mono now
 
 theorem EcnHoldClock.clock_mono {Bf Rn : Type} {row : conn.Conn Bf Rn}
     {beforeClock afterClock : U64} (prior : EcnHoldClock row beforeClock)
@@ -190,7 +239,7 @@ theorem EcnHoldClock.rto_progress {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock 
     (prior : EcnHoldClock row clock) (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
     (held : row.ecn.timer_hold = true) (far : row.timers.retransmit = seq.FAR) :
     RtoProgressClock row clock :=
-  Or.inr ⟨held, prior four live held far⟩
+  Or.inr ⟨held, (prior four live held).1 far⟩
 
 section ProbeClock
 
@@ -603,65 +652,6 @@ theorem sentNew_snoc_other {M : Type} (a : Agreed) (tr : List (Entry M)) (e : En
 theorem sentNew_snoc_rx_kept {M : Type} (a : Agreed) (tr : List (Entry M)) (x : Rx)
     (m : RecvMore) : sentNew a (tr ++ [.received x m]) = sentNew a tr := by
   unfold sentNew; rw [TcpLayerUser.prefixes_snoc, List.map_append, List.sum_append]; simp
-
-end TcpLayerTopInv
-
-namespace TcpLayerTopInv
-
-theorem NoActiveOpen.appendCalls {l es : List (CallsEv Msg)}
-    (before : NoActiveOpen (toHostLog l)) (added : NoActiveOpen (toHostLog es)) :
-    NoActiveOpen (toHostLog (l ++ es)) := by
-  rw [toHostLog_append]
-  exact before.append added
-
-theorem NoActiveOpen.call {event : CallsEv Msg}
-    (safe : ∀ nm (tag : Tagged Msg) t la b r, event = .host (.conn nm tag) →
-      tag.ev ≠ .entry (.user t (.openActive la b r))) : NoActiveOpen (toHostLog [event]) := by
-  cases event
-  case host native =>
-    intro nm tag t la b r _ member call _
-    exact safe nm tag t la b r (congrArg CallsEv.host (List.mem_singleton.mp member).symm) call
-  all_goals simp [NoActiveOpen, toHostLog]
-  all_goals aesop
-
-theorem NoActiveOpen.notOpen {nm : Nat} {xs : List (Tagged Msg)}
-    (notOpen : ∀ x ∈ xs, x.ev.isOpen = false) : NoActiveOpen (xs.map (HostEv.conn nm)) :=
-  NoActiveOpen.taggedList fun tag member t la b r call => by
-    have closed := notOpen tag member
-    simp [call, Ev.isOpen] at closed
-
-theorem OpenFirstLog.append {l r : List (HostEv Msg)}
-    (before : OpenFirstLog l) (added : NoActiveOpen r) : OpenFirstLog (l ++ r) := by
-  intro nm k x t la b rc op get call opens
-  rw [Uniq.subLog_append] at get
-  rcases Nat.lt_or_ge k (subLog nm l).length with early | late
-  · rw [List.getElem?_append_left early] at get
-    exact before nm k x t la b rc op get call opens
-  · rw [List.getElem?_append_right late] at get
-    exact (added nm x t la b rc op (Uniq.mem_subLog (List.mem_of_getElem? get)) call opens).elim
-
-theorem OpenFirstLog.appendCalls {l es : List (CallsEv Msg)}
-    (before : OpenFirstLog (toHostLog l)) (added : NoActiveOpen (toHostLog es)) :
-    OpenFirstLog (toHostLog (l ++ es)) := by
-  rw [toHostLog_append]
-  exact before.append added
-
-/-- A record event under a name the log has not used is its record's first
-event, whatever it is. -/
-theorem OpenFirstLog.fresh {l : List (HostEv Msg)} {nm : Nat} {tag : Tagged Msg}
-    (before : OpenFirstLog l) (fresh : nm ∉ names l) : OpenFirstLog (l ++ [.conn nm tag]) := by
-  intro n k x t la b rc op get call opens
-  by_cases same : nm = n
-  · subst same
-    rw [Uniq.subLog_append, subLog_nil_of_not_mem_names fresh] at get
-    simp only [subLog, ↓reduceIte, List.nil_append] at get
-    cases k with
-    | zero => rfl
-    | succ k => simp at get
-  · rw [Uniq.subLog_append] at get
-    have none : subLog n [HostEv.conn nm tag] = [] := by simp [subLog, same]
-    rw [none, List.append_nil] at get
-    exact before n k x t la b rc op get call opens
 
 end TcpLayerTopInv
 

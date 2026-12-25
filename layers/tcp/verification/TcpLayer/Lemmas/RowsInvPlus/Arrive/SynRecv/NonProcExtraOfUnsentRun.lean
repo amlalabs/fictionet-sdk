@@ -293,6 +293,11 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
                 TcpLayerTopTimersSendRfc.sndState_synAcked_snoc_sent]
               exact (hrec1.1.deferred_origin four).syn_prefix_sync _ (List.prefix_refl _) o ho)
           (by rw [hag2, hent2, hdef2])
+    case timer_start =>
+      exact hrec1.1.timer_start.log_append hag2 hent2 (by simp [List.takeWhile, Entry.isReaction])
+    case hold_start =>
+      exact hrec1.1.hold_start.log_append hag2 hent2 (by simp) (by simp [Entry.ecnHoldExpiry?])
+        (by simp [List.takeWhile, Entry.isReaction])
     case una_since_far =>
       exact hrec1.1.una_since_far
     case flight_cover =>

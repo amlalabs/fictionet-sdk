@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinSent
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAckHost
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoSchedule
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
+import StackProofs.Top.Glue.PollPublicTcpLoopbackWaitKept
 
 /-! # Native first FIN on the two- and three-row loopback hosts -/
 
@@ -23,7 +25,7 @@ structure LoopbackFinReady (row : LoopbackTcpRow) : Prop where
   sendEmpty : row.send_buffer.len = 0#usize
   drainedUna : row.incarnation.send.una = row.incarnation.send.next
   drainedMax : row.incarnation.send.max = row.incarnation.send.next
-  sendOpen : row.incarnation.send.window ≠ 0#u64
+  sendOpen : row.incarnation.send.window ≠ 0#u64 ∧ LoopbackSendOpen row.incarnation.send
   seqBound : row.incarnation.send.next.val + 1 ≤ U64.max
   pastIss : row.incarnation.send.iss < row.incarnation.send.next
   resend : row.incarnation.resend = .No
@@ -51,7 +53,7 @@ structure LoopbackFinOperativeReady (row : LoopbackTcpRow) : Prop where
   sendEmpty : row.send_buffer.len = 0#usize
   drainedUna : row.incarnation.send.una = row.incarnation.send.next
   drainedMax : row.incarnation.send.max = row.incarnation.send.next
-  sendOpen : row.incarnation.send.window ≠ 0#u64
+  sendOpen : row.incarnation.send.window ≠ 0#u64 ∧ LoopbackSendOpen row.incarnation.send
   seqBound : row.incarnation.send.next.val + 1 ≤ U64.max
   pastIss : row.incarnation.send.iss < row.incarnation.send.next
   resend : row.incarnation.resend = .No
@@ -121,7 +123,7 @@ structure LoopbackFinCandidateFields (row : LoopbackTcpRow) (window : U16) : Pro
   sendEmpty : row.send_buffer.len = 0#usize
   drainedUna : row.incarnation.send.una = row.incarnation.send.next
   drainedMax : row.incarnation.send.max = row.incarnation.send.next
-  sendOpen : row.incarnation.send.window ≠ 0#u64
+  sendOpen : row.incarnation.send.window ≠ 0#u64 ∧ LoopbackSendOpen row.incarnation.send
   pastIss : row.incarnation.send.iss < row.incarnation.send.next
   resend : row.incarnation.resend = .No
   noPathRetry : row.flight.retry_end = 0#u64
@@ -157,7 +159,7 @@ private theorem plan_fin_row (host : AppVecTcpHost) (row : LoopbackTcpRow) {wind
     exact lt_irrefl _
   have sameTime : ¬ (0#u64 : U64) > row.now := by rw [fields.now]; exact lt_irrefl _
   rw [plan_row_eq, ite_eq_right sameTime, Std.bind_ok, syn, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
-    plan, Std.bind_ok]
+    loopback_wait_kept fields.sendEmpty (.inl fields.sendOpen.1), Std.bind_ok, plan, Std.bind_ok]
   dsimp only
   rw [ite_eq_right zero, ite_eq_right fresh, build, Std.bind_ok]
 

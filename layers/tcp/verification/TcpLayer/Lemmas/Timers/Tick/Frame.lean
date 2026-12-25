@@ -80,6 +80,25 @@ structure SlotUpdate (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw 
   cookie_ack_mtu : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption
   device_mtu : s'.device_mtu = s.device_mtu := by first | rfl | assumption
 
+/-- Two hosts that both replaced the same slot of one host differ in that slot alone. -/
+theorem SlotUpdate.replaced {s t t' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {a b : conn.Conn Bf Rn}
+    (first : SlotUpdate mem s t at_ a) (second : SlotUpdate mem s t' at_ b) : SlotUpdate mem t t' at_ b where
+  clock := second.clock.trans first.clock.symm
+  owed := second.owed.trans first.owed.symm
+  owed_start := second.owed_start.trans first.owed_start.symm
+  owed_len := second.owed_len.trans first.owed_len.symm
+  key_eq := second.key_eq.trans first.key_eq.symm
+  generation := second.generation.trans first.generation.symm
+  turn := second.turn.trans first.turn.symm
+  deferred_mask := second.deferred_mask.trans first.deferred_mask.symm
+  deferred_at := second.deferred_at.trans first.deferred_at.symm
+  count := second.count.trans first.count.symm
+  other := fun j elsewhere => (second.other j elsewhere).trans (first.other j elsewhere).symm
+  at_row := second.at_row
+  cookies := second.cookies.trans first.cookies.symm
+  cookie_ack_mtu := second.cookie_ack_mtu.trans first.cookie_ack_mtu.symm
+  device_mtu := second.device_mtu.trans first.device_mtu.symm
+
 theorem slot_cases {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hup : SlotUpdate mem s s' at_ row') (hslot : SlotSome mem s at_ row) (j : Usize)
     (r : conn.Conn Bf Rn) :
@@ -120,6 +139,7 @@ theorem slotInv_host_mono {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       row_fresh_isn := h.row_fresh_isn.clock_mono hclk
       persist_at_una := fun inc active => (h.persist_at_una inc active).clock_mono hclk
       owed_conn_replies := fun inc active owed => owedHeld_mono (h.owed_conn_replies inc active owed) hclk
+      resend_kept := fun inc active => (h.resend_kept inc active).mono hclk
       active_open_syn_due := fun inc active ss nx =>
         (h.active_open_syn_due inc active ss nx).imp_right fun ⟨flight, armed⟩ =>
           ⟨flight, armed.imp_right floor⟩
@@ -369,6 +389,7 @@ theorem rel_of_slot_update_observed_unreopened {s s' : Tcp M Bf Rn Rw Ow} {l : L
       fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
       fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2
       text_kept := fun j r inc ha => (hall j r ha.1).text_kept inc ha.2
+      resend_kept := fun j r inc ha => (hall j r ha.1).resend_kept inc ha.2
       unsent_progress := fun j r inc ha => (hall j r ha.1).unsent_progress inc ha.2
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha =>

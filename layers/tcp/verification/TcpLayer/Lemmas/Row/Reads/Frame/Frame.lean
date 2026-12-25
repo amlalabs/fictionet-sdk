@@ -289,12 +289,12 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
     exact synRecvUnheld_of_same h (hs .state (by decide)) (hx .ecnHold (by decide))
   case syn_timers_quiet =>
     exact synTimersQuiet_of_same h (hs .state (by decide)) (hs .timersAck (by decide))
-      (hx .persist (by decide)) (hs .probesUnanswered (by decide))
+      (fun _ => hx .persist (by decide)) (hs .probesUnanswered (by decide))
   case timer_resend_cursor =>
     have econg : row'.congestion = row.congestion := hs .congestion (by decide)
     exact timeoutResendCursor_of_kept h (fun f => (hs .state (by decide)) ▸ f) (by rw [econg])
-      (hs .sendUna (by decide)) (hs .sendNext (by decide)) (hs .sendMax (by decide))
-      (hx .resend (by decide)) (hx .timerResentEnd (by decide))
+      (hs .sendUna (by decide)) (hs .sendNext (by decide)) (hs .sendMax (by decide)) (hs .sendIss (by decide))
+      (hx .resend (by decide)) (hx .timerResent (by decide)).1 (hx .timerResent (by decide)).2
   case cwnd_floor =>
     exact cwndFloor_of_same h (hs .state (by decide)) (hs .congestion (by decide))
       (hs .sendUna (by decide)) (hs .sendIss (by decide)) (hx .probeAt (by decide))

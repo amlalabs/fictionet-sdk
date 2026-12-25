@@ -63,10 +63,10 @@ theorem unread_grows (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
     by_cases closed : row.incarnation.state = .Closed
     · have numbered : row.generation ≠ 0#u64 := fun zero => some_ ((rows.2.ends nm.row row slot).fresh closed zero).1
       have inNames := names.named slot numbered
-      obtain ⟨inc, last, -, -, same, -⟩ := unread_of_closed own rows base.open_first slot closed numbered
+      obtain ⟨inc, last, -, -, same, -⟩ := unread_of_closed own rows base.opened slot closed numbered
         owned.2 inNames fun gone => some_ (TcpLayerAcceptance.row_of_given_up before slot numbered owned.2 gone).2.1
       exact ⟨inc, last, inNames, same⟩
-    · obtain ⟨inc, active, -, same, -⟩ := unread_of_open own rows.rows base.open_first slot closed
+    · obtain ⟨inc, active, -, same, -⟩ := unread_of_open own rows.rows base.opened slot closed
       exact ⟨inc, active.2.2.1, active.in_names, same⟩
   have at_ : (cs (slotRecordId nm.row row))[(cs (slotRecordId nm.row row)).length - 1]? = some inc := by
     rwa [← List.getLast?_eq_getElem?]
@@ -82,11 +82,11 @@ theorem unread_grows (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
       rest now.agreed (entries now.log) = (unreadOf laws row').map some ∧
       ∀ k, (ds (tcpNameId nm))[k + 1]? = some now → now.start ≠ .fresh := by
     by_cases closed : row'.incarnation.state = .Closed
-    · obtain ⟨now, last', -, -, same', notFresh⟩ := unread_of_closed own' rows' base'.open_first slot' closed
+    · obtain ⟨now, last', -, -, same', notFresh⟩ := unread_of_closed own' rows' base'.opened slot' closed
         (owned'.1 ▸ numbered) owned'.2 (is' ▸ inNames') (is' ▸ kept)
       rw [is'] at last' notFresh
       exact ⟨now, last', same', notFresh⟩
-    · obtain ⟨now, active', -, same', notFresh⟩ := unread_of_open own' rows'.rows base'.open_first slot' closed
+    · obtain ⟨now, active', -, same', notFresh⟩ := unread_of_open own' rows'.rows base'.opened slot' closed
       have last' := active'.2.2.1
       rw [is'] at last' notFresh
       exact ⟨now, last', same', notFresh⟩
@@ -106,7 +106,7 @@ theorem unread_grows (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
       rw [List.length_map, TcpLayerTopDataRecv.ringBytes_length (bufLaw laws) row.recv_buffer ring]
     exact some_ (UScalar.eq_of_val_eq (by change _ = 0; omega))
   have two := own'.1 _ inNames'
-  have openFirst := base'.open_first (tcpNameId nm)
+  have openFirst := base'.opened.first (tcpNameId nm)
   have passiveFirst := Uniq.passiveFirst_of_hostRules own'.2 (tcpNameId nm)
   have stays := stays_of_logged own' base'.only_logged (tcpNameId nm)
   rw [joined, Uniq.subLog_append] at two openFirst passiveFirst stays

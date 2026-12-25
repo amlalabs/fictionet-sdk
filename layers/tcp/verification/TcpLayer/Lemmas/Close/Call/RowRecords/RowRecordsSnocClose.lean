@@ -156,7 +156,7 @@ theorem rowRecords_snoc_close
           change established inc'.agreed (proj (entries inc'.log)) = true at he
           rw [agreed, log, proj_snoc_close_user, established_snoc_closeRequested] at he
           exact he) limitedBit) sendNext (by rw [sendCold]) resend
-      (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [sendCold]; simp) settings answered iwCount
+      (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [sendCold]; simp) (by rw [ecn]) settings answered iwCount
       (fun lt => TcpLayerTopRowIwCount.LtCredit.of_same lt (fun _ => four0) (by rw [sendCold])
         (ltLogKept_snoc_close agreed log)
         (fun _ => by rcases sync with st | st | st <;> rw [st] <;> nofun))

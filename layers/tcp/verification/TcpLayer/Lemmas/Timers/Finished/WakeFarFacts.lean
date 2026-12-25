@@ -43,7 +43,7 @@ open TcpLayerTopTimersWake (Hot planOf MinIn NearWork earliest_loop_spec near_ma
 open TcpLayerTopTimersChosen (earliest_spec)
 open TcpLayerStepClock (effNow effNow_val)
 open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing pull_nothing_no_pending)
-open TcpLayerTopTimersWakeStep (isDefRow HotNonDefIn NonDefLeIn earliest_deferred_spec
+open TcpLayerTopTimersWakeStep (isDefRow DueIn NonDefLeIn earliest_deferred_spec
   earliest_deferred_loop_spec dwalkEnd)
 open TcpLayerHostWalks (walk dwalk)
 open TcpLayerTopTimersProgress (choose_len_facts prepare_none_inv)

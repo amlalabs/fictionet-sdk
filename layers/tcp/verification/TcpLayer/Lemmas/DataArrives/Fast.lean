@@ -53,11 +53,13 @@ theorem taken_of_row (laws : TcpStorageLaws mem) {b y : conn.Conn Bf Rn} {text :
       recv_buffer := y.recv_buffer,
       incarnation := { b.incarnation with
         has_rx_ack_window := y.incarnation.has_rx_ack_window,
-        last_rx_ack_window := y.incarnation.last_rx_ack_window,
+        last_rx_ack_window := y.incarnation.last_rx_ack_window, timers := y.incarnation.timers,
         send := { b.incarnation.send with
           max_window := y.incarnation.send.max_window, window := y.incarnation.send.window,
-          wl1 := y.incarnation.send.wl1, wl2 := y.incarnation.send.wl2 },
+          wl1 := y.incarnation.send.wl1, wl2 := y.incarnation.send.wl2,
+          taken := y.incarnation.send.taken, edge := y.incarnation.send.edge },
         recv := { b.incarnation.recv with next := y.incarnation.recv.next } } })
+    (timers : y.incarnation.timers = (started b y clock).incarnation.timers)
     (now : y.now = rowTime b clock) (changed : y.changed = true)
     (next : y.recv.next.val = b.recv.next.val + text.length)
     (bytes : ringBytes (bufLaw laws) y.recv_buffer = ringBytes (bufLaw laws) b.recv_buffer ++ text)
@@ -71,8 +73,8 @@ theorem taken_of_row (laws : TcpStorageLaws mem) {b y : conn.Conn Bf Rn} {text :
       y.send.window = b.send.window ∧ y.send.wl1 = b.send.wl1 ∧ y.send.wl2 = b.send.wl2) :
     DataTaken laws b text window clock { TcpEffect.textTaken y with owes := o } := by
   have tf := TcpEffect.textTaken_frame y
-  have reads := textTaken_reads (x := y) (y := { b with now := rowTime b clock })
-    (by rw [frame]) now (by rw [frame]) (by rw [frame]) (by rw [frame])
+  have reads := textTaken_reads (x := y) (y := started b y clock)
+    (by rw [frame]; rfl) now (by rw [frame]; rfl) timers (by rw [frame]; rfl)
   have unacked : TcpEffect.textTakenUnacked y = TcpEffect.textTakenUnacked b := by
     unfold TcpEffect.textTakenUnacked; rw [frame]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -87,7 +89,10 @@ theorem taken_of_row (laws : TcpStorageLaws mem) {b y : conn.Conn Bf Rn} {text :
   · rw [tf]; exact storage
   · rw [tf]; exact newer
   · rw [tf]; exact older
-  · refine ⟨reads.1, reads.2, ?_⟩
+  · have same : started b { TcpEffect.textTaken y with owes := o } clock = started b y clock := by
+      rw [tf]; rfl
+    rw [same]
+    refine ⟨reads.1, reads.2, ?_⟩
     rw [tf]; exact unacked
 
 theorem predicted_takes_data (laws : TcpStorageLaws mem) {t : Tcp M Bf Rn Rw Ow} {i : Usize}
@@ -232,8 +237,8 @@ theorem predicted_takes_data (laws : TcpStorageLaws mem) {t : Tcp M Bf Rn Rw Ow}
   have storageOk : ((bufLaw laws).view ({ r with len := n } : ring.Ring Bf).storage).length =
       ((bufLaw laws).view b.recv_buffer.storage).length := storage'
   simp only [nowRun, shifted', maxRun, bind_ok, TcpEffect.update_window_scaled_eq]
-  generalize hU : TcpEffect.updateWindowScaled _ _ _ _ = row1
-  unfold TcpEffect.updateWindowScaled at hU
+  generalize hU : TcpEffect.recordWindow _ _ _ _ = row1
+  unfold TcpEffect.recordWindow at hU
   split at hU
   all_goals
     rename_i newerRun
@@ -246,6 +251,7 @@ theorem predicted_takes_data (laws : TcpStorageLaws mem) {t : Tcp M Bf Rn Rw Ow}
       intro o
       apply taken_of_row laws o
       · rw [← sp]
+      · rw [← sp]; rfl
       · rfl
       · rfl
       · exact textNext

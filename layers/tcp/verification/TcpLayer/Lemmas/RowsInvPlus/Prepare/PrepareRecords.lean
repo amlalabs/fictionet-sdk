@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -71,24 +72,24 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
     (Selected : Usize → Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → Prop)
     (offer : let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
       ∀ current prior i, TcpTopInvPlus mem laws config key cookieKey deviceMtu current (l ++ prior) h →
-      r.At (r.clock l now) prior → i < count →
+      MadeAt r (r.clock l now) prior → i < count →
       ∃ length next events, Tcp.offer mem current i (TcpLayerStepClock.clockAt now) = ok (length, next) ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu next ((l ++ prior) ++ events) h ∧
-        r.At (r.clock l now) events ∧
+        MadeAt r (r.clock l now) events ∧
         OnTime r (l ++ prior) events (r.clock l now) (r.clock l now) ∧
         ∀ len, length = some len → Selected len next ((l ++ prior) ++ events)) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ header after events, m.LayerInst.prepare s now = ok (header, after) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
-      r.At (r.clock l now) events ∧
+      MadeAt r (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) ∧
       ∀ hd, header = some hd → Selected hd.len after (l ++ events) := by
   intro m r
   let time := r.clock l now
   let Ready (length : Option Usize) (state : Tcp M Bf Rn Rw Ow) : Prop :=
     ∃ events, TcpTopInvPlus mem laws config key cookieKey deviceMtu state (l ++ events) h ∧
-      r.At time events ∧ OnTime r l events time time ∧
+      MadeAt r time events ∧ OnTime r l events time time ∧
       ∀ len, length = some len → Selected len state (l ++ events)
   have initial : Ready none s := by
     refine ⟨[], by simpa only [List.append_nil] using H, ?_, ?_, fun _ impossible => nomatch impossible⟩
@@ -96,6 +97,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
     · intro recoverable; simpa only [List.append_nil] using recoverable
   let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨clockPlus, clockAt, clockOnTime⟩ := step_clock_plus now H
+  replace clockAt := MadeAt.of_clock clockAt
   have clocked : Ready none (stepped s now) :=
     ⟨clockEvents, clockPlus, clockAt, clockOnTime, fun _ impossible => nomatch impossible⟩
   have cleared (next : Tcp M Bf Rn Rw Ow)
@@ -131,7 +133,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
         host_queue := { kept.host_queue with }
         witness := ⟨cs, reads, ⟨{ rows.1 with }, rows.2⟩, { notBefore with }, { due with }⟩
         only_logged := kept.only_logged
-        open_first := kept.open_first }
+        opened := kept.opened }
     exact ⟨none, _, events, run, keptFinal, timed, onTime, fun _ impossible => nomatch impossible⟩
   | some hd =>
     exact ⟨some hd, after, events, run, kept, timed, onTime, fun _ same =>
@@ -147,23 +149,24 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
     (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (offer : let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
       ∀ current prior i, TcpTopInvPlus mem laws config key cookieKey deviceMtu current (l ++ prior) h →
-      r.At (r.clock l now) prior → i < count →
+      MadeAt r (r.clock l now) prior → i < count →
       ∃ length next events, Tcp.offer mem current i (effNow s now) = ok (length, next) ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu next ((l ++ prior) ++ events) h ∧
-        r.At (r.clock l now) events ∧
+        MadeAt r (r.clock l now) events ∧
         OnTime r (l ++ prior) events (r.clock l now) (r.clock l now)) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
-      r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
+      MadeAt r (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
   intro r
   let time := r.clock l now
   let Ready (current : Tcp M Bf Rn Rw Ow) : Prop :=
     ∃ events, TcpTopInvPlus mem laws config key cookieKey deviceMtu current (l ++ events) h ∧
-      r.At time events ∧ OnTime r l events time time
+      MadeAt r time events ∧ OnTime r l events time time
   let clocked := stepped s now
   let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨clockPlus, clockAt, clockOnTime⟩ := step_clock_plus now H
+  replace clockAt := MadeAt.of_clock clockAt
   have initial : Ready clocked := ⟨clockEvents, clockPlus, clockAt, clockOnTime⟩
   have clockedCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count clocked.rows =
       ok count := by
@@ -178,7 +181,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
           offer current prior i priorPlus priorAt inside
         have kept' : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (l ++ (prior ++ events)) h := by
           simpa only [List.append_assoc] using kept
-        have timed' : r.At time (prior ++ events) := by
+        have timed' : MadeAt r time (prior ++ events) := by
           intro e member
           exact (List.mem_append.1 member).elim (priorAt e) (timed e)
         have onTime' : OnTime r l (prior ++ events) time time := by
@@ -192,7 +195,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
       (chosen : Tcp.choose_len mem s now = ok (some len, { scanned with prepared := prepared })) :
       ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
-        r.At time events ∧ OnTime r l events time time := by
+        MadeAt r time events ∧ OnTime r l events time time := by
     obtain ⟨header, run, _⟩ := TcpLayerTopTimersProgressWrap.prepare_some_of_choose_len
       mem now len H.toRel chosen
     obtain ⟨cs, reads, rows, notBefore, due⟩ := scannedPlus.witness
@@ -202,7 +205,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
         host_queue := { scannedPlus.host_queue with }
         witness := ⟨cs, reads, ⟨{ rows.1 with }, rows.2⟩, { notBefore with }, { due with }⟩
         only_logged := scannedPlus.only_logged
-        open_first := scannedPlus.open_first },
+        opened := scannedPlus.opened },
       atNow, timely⟩
   cases choice with
   | none =>
@@ -217,7 +220,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
           host_queue := { scannedPlus.host_queue with }
           witness := ⟨cs, reads, ⟨{ rows.1 with }, rows.2⟩, { notBefore with }, { due with }⟩
           only_logged := scannedPlus.only_logged
-          open_first := scannedPlus.open_first },
+          opened := scannedPlus.opened },
         atNow, timely⟩
     · exact finish (TcpEffect.wireLen head) .Reset chosen
   | some row =>
@@ -232,15 +235,15 @@ theorem prepare_records_of_offers_at_prior_plus
     (offer : let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
       ∀ asked current prior i, (asked = TcpLayerStepClock.clockAt now ∨ asked = effNow s now) →
       TcpTopInvPlus mem laws config key cookieKey deviceMtu current (l ++ prior) h →
-      r.At (r.clock l now) prior → i < count →
+      MadeAt r (r.clock l now) prior → i < count →
       ∃ length next events, Tcp.offer mem current i asked = ok (length, next) ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu next ((l ++ prior) ++ events) h ∧
-        r.At (r.clock l now) events ∧
+        MadeAt r (r.clock l now) events ∧
         OnTime r (l ++ prior) events (r.clock l now) (r.clock l now)) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
-      r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
+      MadeAt r (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
   intro r
   by_cases empty : s.owed_len = 0#usize
   · obtain ⟨header, after, events, run, kept, timed, onTime, _⟩ :=

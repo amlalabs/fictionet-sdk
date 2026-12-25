@@ -47,8 +47,8 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- A full advancing ACK with an active hold retains the post-sample deadline
-comparison through window bookkeeping and the final row transition. -/
+/-- The timer a full advancing ACK leaves under an active hold (`FullAckHeldTimer`), through window
+bookkeeping and the final row transition. -/
 theorem arrive_ack_with_full_held_deadline
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg)
@@ -72,10 +72,8 @@ theorem arrive_ack_with_full_held_deadline
     (advancing : c.send.una.val < ack.val) (full : ack = c.send.max)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, result))
-    (hold : ((((match c.agreed.ecn with | .Off => false | .On => true) &&
-      ((seg.flags &&& arrive.ECE) != 0#u8)) = false) ∧ c.ecn.timer_hold = true) ∨
-      result.ecn.timer_hold = true) :
-    (core.num.U64.saturating_add result.now (TcpEffect.rtoMs result)).val ≤ result.timers.retransmit.val := by
+    (hold : c.ecn.timer_hold = true ∨ result.ecn.timer_hold = true) :
+    FullAckHeldTimer c result := by
   have inside := inRange
   have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
     ⟨Nat.le_trans (TcpEffect.window_low_le_ackLow c) inRange.low, inRange.high⟩
@@ -97,45 +95,10 @@ theorem arrive_ack_with_full_held_deadline
 
 #print axioms arrive_ack_with_full_held_deadline
 
-theorem arrive_ack_with_full_ece_deadline
-    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    (c : conn.Conn B E) (seg : arrive.Seg)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
-    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
-    (hcms : ColdMaskSound c)
-    (hsend_buf : RingWf lwB c.send_buffer)
-    (flightWf : PlanningFlightWf lwE c)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
-    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
-    (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
-    (hmax_lim : c.send.max.val ≤ seq.LIMIT.val) (huna_lim : c.send.una.val < seq.LIMIT.val)
-    (hrx_lim : c.recv.next.val < seq.LIMIT.val)
-    (hsh : c.agreed.send_shift.val ≤ 14)
-    (hwf : CongestionWf c.congestion c.cc.cubic)
-    (hvalid : (RttProofs.config c.rtt_config).Valid)
-    (hbound : (RttProofs.tcp c.rtt).Bounded)
-    (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits)
-    (result : conn.Conn B E) (established : c.state = .Established)
-    (synAcked : c.send.iss.val < c.send.una.val)
-    (advancing : c.send.una.val < ack.val) (full : ack = c.send.max)
-    (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
-    (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, result))
-    (_ece : ((match c.agreed.ecn with | .Off => false | .On => true) &&
-      ((seg.flags &&& arrive.ECE) != 0#u8)) = true)
-    (hold : result.ecn.timer_hold = true) :
-    (core.num.U64.saturating_add result.now (TcpEffect.rtoMs result)).val ≤ result.timers.retransmit.val :=
-  arrive_ack_with_full_held_deadline iR iM eR eM lwB lwE c seg sack sack_len ack
-    (TcpEffect.AckInside.of_una_le advancing.le hir.2)
-    hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
-    hvalid hbound hflight_usize result established synAcked advancing full lifted run (Or.inr hold)
-
-#print axioms arrive_ack_with_full_ece_deadline
-
 /-- The accepted ACK that advances SND.UNA on an ESTABLISHED row: what `accept_ack` leaves in
 the retransmission clocks (`AckAdvancingTimers`): SND.UNA's time, the probe time and the
 outstanding time kept or set (cleared for the probe time), the retransmission timer off, at
-least now plus the post-sample RTO, or the RFC 3168 hold timer kept on a full ACK without
-ECN-Echo; the idle deadlines kept when idle is off; the TIME-WAIT reopen flag cleared. -/
+least now plus the post-sample RTO, or the RFC 3168 hold timer kept on a full ACK; the idle deadlines kept when idle is off; the TIME-WAIT reopen flag cleared. -/
 theorem arrive_ack_with_advancing_timers
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg)
@@ -158,8 +121,7 @@ theorem arrive_ack_with_advancing_timers
     (advancing : c.send.una.val < ack.val) (hack_le : ack.val ≤ c.send.max.val)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, result)) :
-    AckAdvancingTimers c result ack ((match c.agreed.ecn with | .Off => false | .On => true) &&
-      ((seg.flags &&& arrive.ECE) != 0#u8)) := by
+    AckAdvancingTimers c result ack := by
   have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
     ⟨by omega, hack_le⟩
   have inside : TcpEffect.AckInside c ack := by
@@ -276,10 +238,7 @@ theorem arrive_ack_with_karn_kept_syn
   obtain ⟨cm, -, -, hcms1, hrun⟩ := initial ⟨synEdge, advancing⟩ wnd pos hpos hwnd
   obtain ⟨step, actual, accepted, _, _, _, _, _, _, _, _, _, _, _, _, _, kept, _⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE
-      { c with incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with
-        window := wnd, wl1 := pos, wl2 := ack,
-        max_window := if wnd > c.incarnation.send.max_window then wnd
-          else c.incarnation.send.max_window } }
+      { c with incarnation.cold_mask := cm, incarnation.send := TcpEffect.ackOfSynSend c.send wnd pos ack }
       seg sack sack_len ack ⟨Nat.le_trans (Nat.sub_le _ _) (Nat.le_of_lt advancing), hack_le⟩
       hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
       huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize

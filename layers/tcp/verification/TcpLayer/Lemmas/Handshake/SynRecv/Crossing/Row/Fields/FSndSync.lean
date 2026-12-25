@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.OurSynsWs
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -158,6 +159,8 @@ structure RowFacts {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U8)}
   cwnd_keep : k.ccwnd = row.congestion.cwnd
   /-- The crossing SYN,ACK keeps the `COLD_LIMITED` bit (the marked row's, `refresh_cold_mask`). -/
   limited : k.mask.val &&& conn.COLD_LIMITED.val = row.cold_mask.val &&& conn.COLD_LIMITED.val
+  /-- It keeps the mark of a segment the layer below put off, which the user timeout reads. -/
+  deferred : k.mask.val &&& conn.COLD_DEFERRED.val = row.cold_mask.val &&& conn.COLD_DEFERRED.val
   /-- The invalid-ACK pacing clock update from the crossing SYN,ACK. -/
   inv_at_eq : k.invAt =
     if x.d.inWindow && !TcpEffect.invalidAckWithinPace { row with now := eff } then eff
@@ -329,14 +332,11 @@ theorem f_unsent_syn_no_syns (F : RowFacts lwB row x eff k) :
   have := F.sent
   exact absurd hmax (by show row.send.max.val ≠ row.send.iss.val; omega)
 
-theorem f_our_syns_ws (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+theorem f_our_syns_ws (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
     Fld.our_syns_ws.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
-  intro hc
-  rw [crossingSyns_snoc_nonProcess _ _ L.ne] at hc
-  rw [TcpLayerTopCloseArriveOpenFinRfc.ourSyns_snoc_received]
-  exact hm.our_syns_ws hc
+  exact hm.our_syns_ws.append (TcpLayerTopCloseArriveOpenFinRfc.ourSyns_snoc_received _ _)
 
 /-- A crossing SYN,ACK comes after crossed initial SYNs (`crossingSynAckTests` finds both). -/
 theorem crossingSyns_of_crossingSynAck {p : List Event} {y : Rx} (h : crossingSynAck p y = true) :

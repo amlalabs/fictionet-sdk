@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.Edge.Offer
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -460,8 +461,12 @@ theorem waiting_backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc 
   case stateFlags =>
     simp only [timeWait_cw, closing_cw, lastAck_cw, ourFinAcked_cw, and_self]
   case snd =>
-    exact ⟨sndState_cw _ _ _ _, ourFinSeq_cw _ _ _, sentBefore_cw _ _ _ _,
-      ackedStreamOffset_cw _ _ _ _⟩
+    refine ⟨sndState_cw _ _ _ _, ourFinSeq_cw _ _ _, sentBefore_cw _ _ _ _,
+      ackedStreamOffset_cw _ _ _ _, ?_⟩
+    unfold cwOpt
+    split
+    · exact TcpLayerEdge.maxOfferedEdge_not_received (fun _ h => nomatch h)
+    · rfl
   case streams =>
     simp only [es, sendStream_backoff, written_backoff, sentNew_backoff, receivedStream_backoff,
       urgentEndOffset_backoff, and_self]

@@ -39,10 +39,10 @@ theorem RowBetween.fin_ready (r : RowBetween row .Established localPort remotePo
   sendEmpty := r.sendEmpty
   drainedUna := r.sendUna.trans r.sendNext.symm
   drainedMax := r.sendMax.trans r.sendNext.symm
-  sendOpen := fun closed => by
+  sendOpen := ⟨fun closed => by
     have none : row.incarnation.send.window.val = 0 := congrArg UScalar.val closed
-    have := r.sendWindow
-    omega
+    have := r.sendWindow.1
+    omega, r.sendWindow.2⟩
   seqBound := by
     change row.incarnation.send.next.val + 1 ≤ U64.max
     rw [r.sendNext, U64.max_eq]
@@ -147,7 +147,7 @@ theorem RowBetween.prediction (wake : 0#u64 < sent.incarnation.timers.wake) (ope
   sendWindow := by
     rw [frame.row]
     change 0 < row.incarnation.send.window.val
-    rw [r.sendWindow]
+    rw [r.sendWindow.1]
     exact opened
   wake := wake
   noFar := by rw [frame.row]; exact r.noFar
@@ -160,7 +160,7 @@ theorem RowBetween.quiet_input {offered : U16} (step : window = offered.val + 1)
     (hot : row.incarnation.cold_mask.val &&& (conn.COLD_TX.val ||| conn.COLD_RX.val) = 0)
     (waits : row.incarnation.timers.time_wait = seq.FAR) (calm : row.incarnation.congestion.recovery = .None)
     (wake : 0#u64 < sent.incarnation.timers.wake) : LoopbackFinQuietAckInput sent offered where
-  window := by rw [frame.row]; exact r.sendWindow.trans step
+  window := by rw [frame.row]; exact ⟨r.sendWindow.1.trans step, r.sendWindow.2⟩
   warm := by
     apply UScalar.eq_of_val_eq
     rw [sent_mask frame, UScalar.val_and, UScalar.val_and, Nat.and_assoc,
@@ -233,8 +233,9 @@ theorem RowBetween.fin_wait_two {offered : U16} (ack : LoopbackFinWaitTwoAckRead
   sendNext := ack.sendNext.trans nextAt
   sendMax := ack.sendMax.trans nextAt
   sendWindow := by
+    refine ⟨?_, ack.sendWindow.2⟩
     change after.incarnation.send.window.val = offered.val
-    rw [ack.sendWindow]
+    rw [ack.sendWindow.1]
     exact loopback_window_val offered
   sendEmpty := ack.quiet.empty
   sendRing := ack.sendRing

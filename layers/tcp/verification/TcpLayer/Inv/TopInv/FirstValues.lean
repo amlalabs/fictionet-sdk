@@ -1,12 +1,13 @@
 import TcpLayer.Inv.TopInv.PawsUsed
 
-/-! # A record's agreement has the first MSS and the first Window Scale of the peer's first SYN (`FirstValues`)
+/-! # What a record's agreement has from the peer's first SYN (`FirstValues`)
 
 A SYN may have an option more than once, and rfc/tcp lets a receiver use any one of the values. TCP uses the
 first (`Options.record` in protocols/tcp/src/segment.rs keeps a value it has), and of two SYNs of a crossed open
-those of the first (`crossing_syn_ack` in layers/tcp/src/arrive.rs reads neither option). `TakesFirst` says it of
-one log, `FirstValues` of every incarnation of every record. Once the peer's SYN is processed the log's growth
-changes nothing (`TakesFirst.grow`), so only a step that processes the first SYN has something to show. -/
+those of the first (`crossing_syn_ack` in layers/tcp/src/arrive.rs reads neither option). It uses timestamps
+only when that first SYN has them (`agree` there). `TakesFirst` says it of one log, `FirstValues` of every
+incarnation of every record. Once the peer's SYN is processed the log's growth changes nothing
+(`TakesFirst.grow`), so only a step that processes the first SYN has something to show. -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
@@ -14,16 +15,19 @@ set_option autoImplicit false
 
 namespace TcpLayerTopInv
 
-/-- `a` has the first MSS and the first Window Scale of the SYN segment `syn`, where it has them. -/
+/-- `a` has the first MSS and the first Window Scale of the SYN segment `syn`, where it has them, and timestamps
+only if `syn` has them. -/
 def FirstOf (a : Agreed) (syn : Segment) : Prop :=
   (∀ m, syn.mssValues.head? = some m → a.sendMss = flooredMss m) ∧
-    (∀ s, syn.wsValues.head? = some s → a.sndShift = effectiveShift s)
+    (∀ s, syn.wsValues.head? = some s → a.sndShift = effectiveShift s) ∧
+    (a.tsOk = true → syn.tsValues ≠ [])
 
 /-- From the values a decoder read, the first of each option. -/
 theorem FirstOf.of_heads {a : Agreed} {syn : Segment} {mss ws : Option Nat} (mssHead : mss = syn.mssValues.head?)
     (wsHead : ws = syn.wsValues.head?) (sendMss : ∀ m, mss = some m → a.sendMss = flooredMss m)
-    (shift : ∀ s, ws = some s → a.sndShift = effectiveShift s) : FirstOf a syn :=
-  ⟨fun m value => sendMss m (mssHead.trans value), fun s value => shift s (wsHead.trans value)⟩
+    (shift : ∀ s, ws = some s → a.sndShift = effectiveShift s) (stamped : a.tsOk = true → syn.tsValues ≠ []) :
+    FirstOf a syn :=
+  ⟨fun m value => sendMss m (mssHead.trans value), fun s value => shift s (wsHead.trans value), stamped⟩
 
 /-- `a` has the values of the peer's first SYN, once one is processed. -/
 def TakesFirst (a : Agreed) (p : List Event) : Prop := ∀ r, peerSyn p = some r → FirstOf a r.seg

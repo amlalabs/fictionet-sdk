@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Lemmas.Timers.Waited
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -126,7 +127,7 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     subst hc' hr
     obtain ⟨rtt, reopen, urgent, timer, times, probe, outstanding, idleOff, idleOn⟩ := same hna
     exact ⟨⟨rtt, reopen, urgent, timer,
-      times.imp (congrArg Prod.fst) (congrArg Prod.fst), probe, outstanding, idleOff, idleOn⟩, dup hna⟩
+      times.1, probe, outstanding, idleOff, idleOn⟩, dup hna⟩
   · obtain ⟨ack', step, c', hrun, hlift', -, -, -, -, -, -, -, same, dup, -⟩ :=
       arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
         c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
@@ -142,14 +143,14 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     obtain ⟨rtt, reopen, urgent, timer, times, probe, outstanding, idleOff, idleOn⟩ :=
       same h1 hest.ne_closing hest.ne_lastAck (TcpEffect.inside_of_go iR iM eR eM hgo hlift) hna
     exact ⟨⟨rtt, reopen, urgent, timer,
-      times.imp (congrArg Prod.fst) (congrArg Prod.fst), probe, outstanding, idleOff, idleOn⟩,
+      times.1, probe, outstanding, idleOff, idleOn⟩,
       dup h1 hest.ne_closing hest.ne_lastAck (TcpEffect.inside_of_go iR iM eR eM hgo hlift) hna⟩
 
 #print axioms takesText_ack_same
 
 /-- **An ACK on an `AdvKept` row**: the ACK check's advancing clauses (Karn and the RTT
-observation, the retransmission deadline at SND.MAX, the advancing timers) and the persist timer
-hold of the row it leaves, on FIN-WAIT-1 as on ESTABLISHED: `after_ack` leaves the ACK stage's
+observation, the retransmission deadline at SND.MAX, the advancing timers) and what it may do to
+the persist timer (`PersistWaited`) hold of the row it leaves, on FIN-WAIT-1 as on ESTABLISHED: `after_ack` leaves the ACK stage's
 row as it is when our FIN is not acknowledged (`arrive_ack_with_stage_detail_spec`). -/
 theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
@@ -163,14 +164,11 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (c.send.iss.val < c.send.una.val → c.send.una.val < ack.val →
       AckAdvancingKarn c c2 ack ∧ AckRttObservation iR iM eR eM c sg.stamps ack c2.rtt env.rtt_valid) ∧
     (c.send.una.val < ack.val → ack = c.send.max →
-      ((((match c.agreed.ecn with | .Off => false | .On => true) &&
-        ((sg.flags &&& arrive.ECE) != 0#u8)) = false ∧ c.ecn.timer_hold = true) ∨
-        c2.ecn.timer_hold = true) →
-      (core.num.U64.saturating_add c2.now (TcpEffect.rtoMs c2)).val ≤ c2.timers.retransmit.val) ∧
+      (c.ecn.timer_hold = true ∨ c2.ecn.timer_hold = true) →
+      FullAckHeldTimer c c2) ∧
     (c.send.una.val < ack.val →
-      AckAdvancingTimers c c2 ack ((match c.agreed.ecn with | .Off => false | .On => true) &&
-        ((sg.flags &&& arrive.ECE) != 0#u8))) ∧
-    c2.timers.persist = c.timers.persist := by
+      AckAdvancingTimers c c2 ack) ∧
+    TcpLayerTopInv.PersistWaited c c2 := by
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.OurSynsWs
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -174,7 +175,7 @@ theorem listenRow_match_of {Bf Rn : Type}
   case listen_sync =>
     exact fun _ => ⟨by rw [hlog]; exact hlistens, by rw [hlog]; exact hlistening, hproto,
       hawait, by rw [hlog]; exact hall, fun y hy => by rw [hd_own] at hy; simp at hy⟩
-  case our_syns_ws => rw [hproto]; intro _ s1 hs1; simp [ourSyns, txs] at hs1
+  case our_syns_ws => exact .none (by rw [hproto]; rfl)
   case path_room => intro e he; rw [hproto] at he; cases he
   case stream_closed =>
     exact StreamClosed.of_noCongEntries (by

@@ -76,6 +76,9 @@ theorem offer_tail_held_timers_spec
     (selected : (if seats then seat_syn_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key (effNow s now) else ok initial) = ok row)
+    (settled : output.Conn.resume_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row)
     (planned : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok .Held)
@@ -97,8 +100,7 @@ theorem offer_tail_held_timers_spec
       (persist ≠ seq.FAR → ∃ armedAt, armedAt ≤ (effNow s now).val ∧
         min (armedAt + 1) seq.FAR.val ≤ persist.val) ∧
       (row.send.max = row.send.una ∧
-        TcpLayerTopTimersWaits.Waits row ∧
-        ¬ TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row →
+        TcpLayerTopTimersWaits.Waits row →
         persist ≠ seq.FAR ∨ (row.ecn.timer_hold = true ∧ row.timers.retransmit = seq.FAR) ∨
           seq.FAR.val ≤ (effNow s now).val + max 1000 row.rtt.rto.val) ∧
       offerTail mem s at_ (TcpLayerStepClock.clockAt now) initial back = ok (none,
@@ -125,13 +127,13 @@ theorem offer_tail_held_timers_spec
         RowMatchesInc deviceMtu lwB lwE l nm
           { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } inc) ∧
       (TcpLayerTopTimersPlan.StampSpent row → persist.val ≤ (effNow s now).val + 1) := by
-  obtain ⟨persist, wake, holding, settled, floor, armed, timestamp, spentWake⟩ :=
+  obtain ⟨persist, wake, holding, wakeTime, floor, armed, timestamp, spentWake⟩ :=
     TcpLayerTopTimersEmitRow.hold_spec_with_timestamp_wake mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } (effNow s now)
       previousFloor retransmitFloor rtoPositive
-  refine ⟨persist, wake, holding, settled, floor, armed,
-    offer_tail_held_spec mem s at_ now initial row back seats owes noReset atTime syn selected planned holding,
+  refine ⟨persist, wake, holding, wakeTime, floor, armed,
+    offer_tail_held_spec mem s at_ now initial row back seats owes noReset atTime syn selected settled planned holding,
     timestamp, ?_, ?_, fun spent => spentWake (spent.of_same rfl rfl rfl rfl)⟩
   · intro finite
     by_cases una : row.send.next = row.send.una
@@ -144,8 +146,7 @@ theorem offer_tail_held_timers_spec
       rw [retry, TcpLayerTopTimersTickRow.u64_sat_add_val]
       exact Nat.min_le_left _ _
   · intro lwB lwE l nm inc matched
-    exact row_matches_planner_writeback mem matched false row.resend row.now persist wake (Nat.le_refl _)
-      (.inl rfl)
+    exact row_matches_planner_writeback mem matched false row.now persist wake (Nat.le_refl _)
 
 #print axioms offer_tail_held_timers_spec
 

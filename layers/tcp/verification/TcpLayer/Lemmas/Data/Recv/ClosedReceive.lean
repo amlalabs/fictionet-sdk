@@ -304,10 +304,11 @@ theorem closed_receive
       fun e listed loud => on_record e listed loud⟩
     · exact hrel.only_logged.appendCalls (OnlyLogged.entry (by
         rcases entry with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl))
-    · exact hrel.open_first.appendCalls (NoActiveOpen.conn (by
+    · exact hrel.opened.appendCalls (NoOpenOrTimer.conn (by
         intro _ _ _ _ bad
         rcases entry with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
-          simp at bad))
+          simp at bad)
+        (by rcases entry with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl))
     · exact TcpLayerTopRowsInvPlus.recordsInv_gone records wrote.count wrote.other hslot read
         (by rw [shape]; show ¬ HasFourTuple row.state; rw [closed]; exact id)
         (fun n other => ite_eq_right (by rw [← recordId]; exact other))

@@ -510,7 +510,7 @@ input_file layerTcpAcceptanceReleasePins where
     `RfcFormTcpReading, `RfcFormTcpCookieTag, `RfcFormTcpSettled, `RfcFormTcpHeldReadingsBase, `RfcFormTcpHeldRebuilt, `RfcFormTcpKept,
     `RfcFormTcpHeldListen, `RfcFormTcpHeldActiveOpen, `RfcFormTcpHeldListenAgain,
     `RfcFormTcpHeldReadback,
-    `RfcFormTcpHeldEveryReading, `RfcFormTcpHeldSettings, `RfcFormTcpHeldCalls, `RfcFormTcpHeldReadings,
+    `RfcFormTcpHeldEveryReading, `RfcFormTcpHeldSettings, `RfcFormTcpHeldCalls, `RfcFormTcpTimerRecords, `RfcFormTcpTimerFront, `RfcFormTcpHeldReadings,
     `RfcFormTcpEndedReadings, `RfcFormTcpAborted,
     `RfcFormTcpR3Fixtures, `RfcFormTcpR3Traces, `RfcFormTcpR3RecReadsInv,
     `RfcFormTcpR3FourTuple, `RfcFormTcpR3CrossInc, `RfcFormTcpR3Icmp,

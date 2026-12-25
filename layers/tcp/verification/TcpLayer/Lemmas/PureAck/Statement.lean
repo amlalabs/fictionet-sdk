@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Waited
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Inv.TopInv.RowDefs.ColdMask
 import TcpLayer.Inv.TopInv.RowDefs.PlanningFlightWf
@@ -211,7 +212,7 @@ structure PureAckTaken (laws : TcpStorageLaws mem) (b : conn.Conn Bf Rn) (ack : 
     (a.owes = true ↔ b.owes = true ∨ a.ack_owed = true ∨ 0 < unsent.val ∨ a.send.fin ≠ .None ∨
       a.resend ≠ .No ∨ a.keep_alive_owed = .Owed ∨ a.send.next = a.send.iss)
   timers : a.state ≠ .Closed → a.state ≠ .TimeWait →
-    a.timers.persist = b.timers.persist ∧ a.timers.ack = b.timers.ack ∧ a.timers.idle = b.timers.idle
+    PersistWaited b a ∧ a.timers.ack = b.timers.ack ∧ a.timers.idle = b.timers.idle
   waits : a.state ≠ .Closed → a.state ≠ .TimeWait → ¬ (a.state = .FinWait2 ∧ b.orphaned = true) →
     a.timers.time_wait = b.timers.time_wait ∧ a.tw_at_far = false
   retransmit : a.state ≠ .Closed → a.state ≠ .TimeWait → b.ecn.timer_hold = false →

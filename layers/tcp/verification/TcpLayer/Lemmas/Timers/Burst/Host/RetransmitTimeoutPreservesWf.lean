@@ -227,8 +227,9 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
         incarnation.timers := { self1.timers with retransmit := i6_ret, persist := seq.FAR }
         incarnation.send.next := i3
         incarnation.rtt := t }
+    let cleared : conn.Conn B E := TcpEffect.marked false updated
     have hrearm_same : ∀ (y : conn.Conn B E),
-        (y = updated ∨ y = TcpEffect.armed updated) →
+        (y = updated ∨ y = TcpEffect.armed cleared) →
         y.state = row.state ∧ ColdTxSound y ∧ y.send.max = row.send.max ∧ y.send.una = row.send.una ∧
         y.settings = row.settings ∧ y.idle = row.idle ∧ y.now = row.now ∧
         y.keep_alive_from = row.keep_alive_from ∧ y.keep_alive_owed = row.keep_alive_owed ∧
@@ -254,7 +255,9 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
           by change self1.send_buffer = _; rw [hm_eq],
           by change TxChecksumAndMtuOk self1; unfold TxChecksumAndMtuOk at htx ⊢; rwa [hm_eq]⟩
       · refine ⟨by change self1.state = _; rw [hm_eq],
-          fun hct => hcm1 (by simpa [coldTx, TcpEffect.armed, updated] using hct),
+          fun hct => (TcpEffect.cold_clear_and self1.incarnation.cold_mask conn.COLD_TX
+            (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq]; decide)).trans_ne
+            (hcm1 (by simpa [coldTx, TcpEffect.armed, cleared, TcpEffect.marked, updated] using hct)),
           by change self1.send.max = _; rw [hm_eq],
           by change self1.send.una = _; rw [hm_eq],
           by change self1.settings = _; rw [hm_eq],
@@ -271,14 +274,14 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
     have halfOpenRearm_cases : ∀ {a b : conn.Conn B E},
         TcpLayerRetransmitTimeout.HalfOpenRearm iR iM eR eM a b →
         ((TcpEffect.halfOpenPassive a && TcpLayerIdleOn.idleOn a) = false ∧ b = a) ∨
-        ((TcpEffect.halfOpenPassive a && TcpLayerIdleOn.idleOn a) = true ∧ b = TcpEffect.armed a) := by
+        ((TcpEffect.halfOpenPassive a && TcpLayerIdleOn.idleOn a) = true ∧ b = TcpEffect.armed (TcpEffect.marked false a)) := by
       intro a b hr
       cases hr with
       | keep s => exact Or.inl ⟨s, rfl⟩
       | arm r arm => rw [TcpEffect.arm_idle_eq] at arm; exact Or.inr ⟨r, (ok_inj arm).symm⟩
     change TcpLayerRetransmitTimeout.HalfOpenRearm iR iM eR eM updated row' at rearm
     have hrearm_disj := halfOpenRearm_cases rearm
-    have hrow'_cases : row' = updated ∨ row' = TcpEffect.armed updated :=
+    have hrow'_cases : row' = updated ∨ row' = TcpEffect.armed cleared :=
       hrearm_disj.imp (fun h => h.2) (fun h => h.2)
     obtain ⟨hst_out, hcm_out, maxSame, unaSame, settingsRead, idleRead, nowRead, kaFrom, kaOwed,
       cfgRead, snd, rttRead, resendRead, mssRead, flightRead, sbufRead, checksum⟩ :=
@@ -359,30 +362,30 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
             hho_same hno_ho⟩
       ·
         simp only [Bool.and_eq_true] at resumes
-        have hho_u : TcpEffect.halfOpenPassive updated = true := resumes.1
-        have hst_sr : updated.incarnation.state = .SynReceived := ((TcpEffect.halfOpenPassive_iff updated).mp hho_u).1
-        have hres_on : updated.idle = .On := by
-          have h := resumes.2
-          unfold TcpLayerIdleOn.idleOn at h
-          cases hi : updated.incarnation.idle with
-          | Off => simp [hi] at h
+        have hho_u : TcpEffect.halfOpenPassive cleared = true := resumes.1
+        have hst_sr : cleared.incarnation.state = .SynReceived := ((TcpEffect.halfOpenPassive_iff cleared).mp hho_u).1
+        have hres_on : cleared.idle = .On := by
+          cases hi : cleared.incarnation.idle with
+          | Off =>
+            have off : TcpLayerIdleOn.idleOn cleared = false := by unfold TcpLayerIdleOn.idleOn; rw [hi]
+            exact absurd (off.symm.trans resumes.2) Bool.false_ne_true
           | On => exact hi
-        have hid_m : (TcpEffect.armed updated).timers.idle.val =
-            min (TcpEffect.armed updated).keep_alive_at.val (TcpEffect.armed updated).user_timeout_at.val := by
-          change (TcpEffect.idleAt updated).val = _
+        have hid_m : (TcpEffect.armed cleared).timers.idle.val =
+            min (TcpEffect.armed cleared).keep_alive_at.val (TcpEffect.armed cleared).user_timeout_at.val := by
+          change (TcpEffect.idleAt cleared).val = _
           unfold TcpEffect.idleAt; rw [TcpEffect.lesser_val]
-        have hka_e : (TcpEffect.armed updated).keep_alive_at.val = keepAliveDeadline (TcpEffect.armed updated) := by
-          change (TcpEffect.keepAliveAt updated).val = _
+        have hka_e : (TcpEffect.armed cleared).keep_alive_at.val = keepAliveDeadline (TcpEffect.armed cleared) := by
+          change (TcpEffect.keepAliveAt cleared).val = _
           simp only [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag,
             keepAliveDeadline, TcpEffect.armed, hst_sr]
           split <;> simp
-        have hut_e : (TcpEffect.armed updated).user_timeout_at.val = userTimeoutDeadline (TcpEffect.armed updated) :=
-          TcpLayerTopTimersTickRow.userTimeoutAt_val_eq updated (fun _ => au)
-        have hka_e' : (TcpEffect.armed updated).keep_alive_at.val = kaDeadline (TcpEffect.armed updated) :=
+        have hut_e : (TcpEffect.armed cleared).user_timeout_at.val = userTimeoutDeadline (TcpEffect.armed cleared) :=
+          TcpLayerTopTimersTickRow.userTimeoutAt_val_eq cleared (fun _ => au)
+        have hka_e' : (TcpEffect.armed cleared).keep_alive_at.val = kaDeadline (TcpEffect.armed cleared) :=
           hka_e
-        have hut_e' : (TcpEffect.armed updated).user_timeout_at.val = utDeadline (TcpEffect.armed updated) := by
+        have hut_e' : (TcpEffect.armed cleared).user_timeout_at.val = utDeadline (TcpEffect.armed cleared) := by
           rw [hut_e]
-          have hho_arm : TcpEffect.halfOpenPassive (TcpEffect.armed updated) = TcpEffect.halfOpenPassive updated := rfl
+          have hho_arm : TcpEffect.halfOpenPassive (TcpEffect.armed cleared) = TcpEffect.halfOpenPassive cleared := rfl
           unfold userTimeoutDeadline utDeadline
           rw [hho_arm]
           dsimp only [TcpEffect.armed, conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send,
@@ -390,22 +393,22 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
             conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
             conn.Conn.rtt, conn.Conn.timers]
           simp only [hst_sr]
-          have hneq_iff : ((updated.incarnation.send.una == updated.incarnation.send.iss) = false) ↔
-              updated.incarnation.send.iss.val < updated.incarnation.send.una.val := by
+          have hneq_iff : ((cleared.incarnation.send.una == cleared.incarnation.send.iss) = false) ↔
+              cleared.incarnation.send.iss.val < cleared.incarnation.send.una.val := by
             constructor
             · intro hne
-              have hne' : updated.incarnation.send.una ≠ updated.incarnation.send.iss := by
+              have hne' : cleared.incarnation.send.una ≠ cleared.incarnation.send.iss := by
                 intro he; rw [he] at hne; simp at hne
-              have : updated.incarnation.send.una.val ≠ updated.incarnation.send.iss.val := fun he =>
+              have : cleared.incarnation.send.una.val ≠ cleared.incarnation.send.iss.val := fun he =>
                 hne' (UScalar.eq_of_val_eq he)
-              have hau : updated.incarnation.send.iss.val ≤ updated.incarnation.send.una.val := au
+              have hau : cleared.incarnation.send.iss.val ≤ cleared.incarnation.send.una.val := au
               omega
             · intro hlt
               exact beq_false_of_ne (fun he => by rw [he] at hlt; exact Nat.lt_irrefl _ hlt)
-          cases hpa : updated.incarnation.probe_answered <;>
+          cases hpa : cleared.incarnation.probe_answered <;>
             simp only [hpa, hneq_iff, reduceCtorEq, Bool.false_eq_true, or_false, false_and, and_false, true_and, ↓reduceIte]
-        refine ⟨(fun hoff => by change updated.idle = .Off at hoff; rw [hres_on] at hoff; cases hoff),
-          ⟨hid_m, (fun hoff => by change updated.idle = .Off at hoff; rw [hres_on] at hoff; cases hoff),
+        refine ⟨(fun hoff => by change cleared.idle = .Off at hoff; rw [hres_on] at hoff; cases hoff),
+          ⟨hid_m, (fun hoff => by change cleared.idle = .Off at hoff; rw [hres_on] at hoff; cases hoff),
            fun _ => ⟨hka_e, hut_e⟩⟩,
           ⟨hid_m, le_of_eq hka_e', le_of_eq hut_e',
            fun _ _ => hres_on⟩⟩
@@ -655,6 +658,8 @@ theorem tick_preserves_ft_wf {B E : Type}
         rw [hnone, hi1_far, hi3_far] at hsettle
         obtain ⟨-, wake⟩ := TcpEffect.settle_wake _ _ hsettle
         apply UScalar.eq_of_val_eq; simp [conn.Timers.NONE_eq] at wake ⊢; omega
+      have huntil : TcpEffect.resendUntil (TcpEffect.tickTailRow self2 ackDue settled) =
+          TcpEffect.resendUntil self2 := TcpEffect.resendUntil_congr ht_rt rfl
       refine ⟨⟨hwf2.ka_ms_ok, hwf2.ut_ms_ok, hwf2.idle_off_iff, hwf2.idle_off_ka,
         fun hcl => hcl_wake (Or.inl hcl), fun hli => hcl_wake (Or.inr hli),
         ⟨by rw [ht_id]; exact hwf2.idle_exact.1, hwf2.idle_exact.2.1,
@@ -664,8 +669,7 @@ theorem tick_preserves_ft_wf {B E : Type}
           have h1b := h1.2
           refine ⟨?_, ?_⟩
           · unfold keepAliveDeadline at h1a ⊢; dsimp only at h1a ⊢; exact h1a
-          · unfold userTimeoutDeadline at h1b ⊢; dsimp only at h1b ⊢
-            simp only [TcpEffect.tickTailRow, conn.Conn.timers, ht_rt]; exact h1b⟩,
+          · unfold userTimeoutDeadline at h1b ⊢; rw [huntil]; exact h1b⟩,
         fun hft2 => by
           obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf2.ft hft2
           obtain ⟨idleDeadline, keepAliveAt, userTimeoutAt, idleAt⟩ := a11
@@ -673,7 +677,7 @@ theorem tick_preserves_ft_wf {B E : Type}
             a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10,
             ⟨by rw [ht_id]; exact idleDeadline,
              by unfold kaDeadline keepAliveDeadline at keepAliveAt ⊢; exact keepAliveAt,
-             by unfold utDeadline at userTimeoutAt ⊢; simp only [TcpEffect.tickTailRow, ht_rt]; exact userTimeoutAt,
+             by unfold utDeadline at userTimeoutAt ⊢; rw [huntil]; exact userTimeoutAt,
              idleAt⟩,
             a12, a13⟩,
         hwf2.now_le, hwf2.rto_cap⟩, ?_, work2.trans work1,

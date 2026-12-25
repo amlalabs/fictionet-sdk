@@ -151,7 +151,7 @@ theorem establishing_ack_rto_sync
       (rtoAfter tcpEndpointConfig.rto
         (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))).agreed
         (entries (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))).log)).estimate := by
-  obtain ⟨hrto0, hss0⟩ := matched.rto_sync four
+  obtain ⟨hrto0, hss0, whole0⟩ := matched.rto_sync four
   -- the RTO state after the establishing arrival (RFC 6298 section 5.7)
   obtain ⟨r1, r2, r3⟩ :=
     TcpLayerTopHandshakeSynSentEstFields.rtoAfter_snoc_establish tcpEndpointConfig.rto inc.agreed
@@ -200,8 +200,8 @@ theorem establishing_ack_rto_sync
     refine ⟨?_, ?_⟩
     · dsimp only [Fld.holds]
       intro _
-      rw [logEq, agreement, suffix, update]
-      refine ⟨?_, ?_⟩
+      rw [logEq, agreement, update]
+      refine TcpLayerRtoWhole.stored_kept suffix noSamples ⟨?_, ?_, ?_⟩
       · rw [r1']
         have hd : (xr.rtt.rto.val : Rat) =
             ((if c.incarnation.rtt.short_syn_timeout then 3000 else c.incarnation.rtt.rto.val : Nat) :
@@ -218,6 +218,12 @@ theorem establishing_ack_rto_sync
         · simpa using hrto0
         · simp
       · rw [r3']; exact hdss
+      · refine TcpLayerRtoWhole.below_of_data r1 hrto0 whole0 ?_
+        rw [← hss0]
+        change (((RttProofs.tcp xr.rtt).rto : Nat) : Rat) = _
+        rw [hdrto]
+        change _ = if c.incarnation.rtt.short_syn_timeout then _ else _
+        cases c.incarnation.rtt.short_syn_timeout <;> rfl
     · rw [logEq, agreement, suffix, update, r2', hdest]
       exact contained
   | some sample =>
@@ -238,7 +244,7 @@ theorem establishing_ack_rto_sync
     have hcont : RttSpec.Precision.ContainsEstimate (RttProofs.tcp xr.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc.agreed received).estimate := by
       rw [r2', hdest]; exact contained
-    obtain ⟨estimate, short, conservative⟩ := rtoAfter_snoc_rtt_observe _
+    obtain ⟨estimate, short, conservative, whole⟩ := rtoAfter_snoc_rtt_observe _
       inc.agreed received t r ⟨RttProofs.config xr.rtt_config, valid⟩
       (RttProofs.tcp xr.rtt) (RttProofs.tcp row.rtt) (RttProofs.sample sample)
       establishedReceived rfl rfl (by dsimp; rw [sameConfig, config]; rfl)
@@ -259,8 +265,8 @@ theorem establishing_ack_rto_sync
     refine ⟨?_, ?_⟩
     · dsimp only [Fld.holds]
       intro _
-      rw [logEq, agreement, suffix]
-      exact ⟨conservative, short⟩
+      rw [logEq, agreement]
+      exact TcpLayerRtoWhole.stored_kept suffix noSamples ⟨conservative, short, whole⟩
     · rw [logEq, agreement, suffix]
       exact estimate
 

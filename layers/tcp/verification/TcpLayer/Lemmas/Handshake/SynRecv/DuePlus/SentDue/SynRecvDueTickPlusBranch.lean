@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Lemmas.RowsInvPlus.Timers.TickRowOutReturnListenWithTimingPlus
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Rto.Specs
+import TcpLayer.Effect.Alive.UserTimeoutAfterExpiry
 import TcpLayer.Lemmas.Timers.Tick.Calm
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.Close.Idle.TickRowOutCloseWithTiming
@@ -216,7 +217,7 @@ theorem synRecv_due_tick_plus_branch
         (fun r hr => by rw [slot_row_eq hr currentSlot, hstClosed]; exact id) off
     have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h :=
       ⟨kept.kept, kept.clock_inv, kept.host_queue,
-        ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.open_first⟩
+        ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.opened⟩
     exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
       ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hstClosed, fun r2 => absurd hidle r2.1⟩
   · have hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row s0.clock :=
@@ -254,7 +255,7 @@ theorem synRecv_due_tick_plus_branch
                 (fun r hr => by rw [slot_row_eq hr currentSlot, hclSt]; exact id) off
             have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h :=
               ⟨kept.kept, kept.clock_inv, kept.host_queue,
-                ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.open_first⟩
+                ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.opened⟩
             exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
               ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hclSt, fun _ => Or.inl hclSt⟩
           | false =>
@@ -290,7 +291,7 @@ theorem synRecv_due_tick_plus_branch
               exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).bound
             have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h :=
               ⟨kept.kept, kept.clock_inv, kept.host_queue,
-                ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.open_first⟩
+                ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.opened⟩
             exact ⟨false, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
               ⟨rows', hrec'⟩, nb', due', atNow, onTime',
               .listen cur hlis hnowEq hwakeFar hportEq hboundEq
@@ -319,7 +320,7 @@ theorem synRecv_due_tick_plus_branch
               (fun r hr => by rw [slot_row_eq hr currentSlot, hstCl]; exact id) off
           have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h :=
             ⟨kept.kept, kept.clock_inv, kept.host_queue,
-              ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.open_first⟩
+              ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.opened⟩
           exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
             ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hstCl, fun _ => Or.inl hstCl⟩
       · -- Branch 4: RTO backoff (stays `.SynReceived`).
@@ -465,6 +466,7 @@ theorem synRecv_due_tick_plus_branch
               DueInv deviceMtu mem laws installed cs' (l ++ evs) ∧
               (∀ n, n ≠ slotRecordId slot row → cs' n = cs n) ∧ cs' = records := by
           refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
+            (timer := TcpLayerTopTimersTickRtoRmiLog.backoff_timer hft)
             (quiet := fun e he => by
               obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
               exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
@@ -480,7 +482,7 @@ theorem synRecv_due_tick_plus_branch
             TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
             fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))
             (Or.inl fields.reset_eq) hlive (Or.inl hstate)
-            (fun _ bit => ⟨hlive, fields.deferred_eq ▸ bit⟩)
+            (fun _ bit => ⟨hlive, fields.deferred_of bit⟩)
             (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
             (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged (by
               intro e found
@@ -557,28 +559,56 @@ theorem synRecv_due_tick_plus_branch
               backoffValues.idle_row.idle = .On
           · obtain ⟨_, hut_r1_val, hidle_r1⟩ := backoffRun.idle.rearmed hrearm
             have hho_r1 : TcpEffect.halfOpenPassive row1 = true := backoffRun.idle.halfOpen_same.trans hrearm.1
-            have huna_r1 : row1.send.una.val < row1.send.max.val := by
-              have hu := keptParts .sendUna (by decide)
-              have hm := keptParts .sendMax (by decide)
-              rw [hu, hm]; exact houtstanding
-            have hge_ret : row1.timers.retransmit.val ≤ row1.timers.idle.val := by
-              rw [hidle_r1, hut_r1_val]
-              unfold TcpEffect.userTimeoutAt
-              have hgt_r1 : row1.incarnation.send.max > row1.incarnation.send.una := huna_r1
-              simp only [TcpEffect.inactive, hstSr, Bool.false_eq_true, ↓reduceIte, hgt_r1, hho_r1]
-              split_ifs
-              · exact TcpLayerTopTimersTickRow.u64_val_le_far _
-              · exact TcpLayerTopTimersTickRow.u64_val_le_far _
-              · unfold TcpEffect.halfOpenUserTimeoutAt
-                split_ifs
-                · exact TcpLayerTopTimersTickRow.u64_val_le_far _
-                · rw [TcpEffect.greater_val]; exact le_max_right _ _
-            rcases hrtoGt with hfar | hlt
-            · left
-              apply UScalar.eq_of_val_eq
-              have hle := TcpLayerTopTimersTickRow.u64_val_le_far row1.timers.idle
-              rw [hfar] at hge_ret; omega
-            · right; omega
+            have hleft : TcpEffect.resendLeft row1 = false := by
+              refine TcpEffect.resendLeft_false ?_ (backoffRun.idle.unmarked hrearm)
+              have next : row1.send.next = _ := backoffRun.effects.next_send
+              have una : row1.send.una = row.send.una := keptParts .sendUna (by decide)
+              change row1.send.next.val ≤ row1.send.una.val
+              rw [next, una]
+              simp only [hunaEq, ↓reduceIte, Nat.le_refl]
+            have hreads : TcpEffect.userTimeoutReads row1 = TcpEffect.userTimeoutReads row := by
+              have part := keptParts
+              unfold TcpEffect.userTimeoutReads
+              rw [show row1.incarnation.state = row.incarnation.state from part .state (by decide),
+                show row1.incarnation.opened = row.incarnation.opened from part .opened (by decide),
+                show row1.incarnation.send.fin = row.incarnation.send.fin from part .sendFin (by decide),
+                show row1.incarnation.send.window = row.incarnation.send.window from part .sendWindow (by decide),
+                show row1.incarnation.send.una = row.incarnation.send.una from part .sendUna (by decide),
+                show row1.incarnation.send.iss = row.incarnation.send.iss from part .sendIss (by decide),
+                show row1.incarnation.send.max = row.incarnation.send.max from part .sendMax (by decide),
+                show row1.incarnation.probe_answered = row.incarnation.probe_answered from
+                  part .probeAnswered (by decide),
+                show row1.incarnation.outstanding_since = row.incarnation.outstanding_since from
+                  part .outstandingSince (by decide),
+                show row1.settings.user_timeout_ms = row.settings.user_timeout_ms from
+                  part .userTimeoutMs (by decide)]
+            have hon : row.idle = .On := by
+              rcases hk with same | ⟨_, _, _, rearmed⟩
+              · have on := hrearm.2
+                rw [same] at on
+                exact on
+              · exact rearmed.idle_on
+            have hut_row : row.user_timeout_at.val = (TcpEffect.userTimeoutAt row).val := by
+              rw [TcpLayerTopTimersTickRow.userTimeoutAt_val_eq row (fun _ => le_of_eq (congrArg UScalar.val hunaEq.symm))]
+              exact (hinv.idle_deadlines_exact.2.2.2.1 hon).2
+            have hahead : (TcpEffect.userTimeoutAt row).val < seq.FAR.val →
+                s0.clock.val < (TcpEffect.userTimeoutAt row).val := by
+              rw [← hut_row]
+              exact fun finite => Nat.lt_of_not_le fun reached => hnoIdle.1 ⟨reached, finite⟩
+            have hlater := TcpEffect.userTimeoutAt_after_expiry hret hahead hho_r1 hreads houtstanding
+              (by
+                rw [show row1.incarnation.retrans.retransmissions =
+                  TcpLayerTopTimersTickRto.rtoExpiryCount row from fields.counted_expiry]
+                exact TcpLayerTopTimersTickRto.rtoExpiryCount_same_or_next row)
+              hleft (fun finite => hrtoGt.resolve_left fun far => by
+                change row1.timers.retransmit.val < seq.FAR.val at finite
+                rw [far] at finite
+                exact Nat.lt_irrefl _ finite)
+            rw [hidle_r1, hut_r1_val]
+            by_cases far : (TcpEffect.userTimeoutAt row1).val < seq.FAR.val
+            · exact .inr (hlater far)
+            · exact .inl (UScalar.eq_of_val_eq
+                (le_antisymm (TcpLayerTopTimersTickRow.u64_val_le_far _) (Nat.not_lt.mp far)))
           · have hut_r1 := (backoffRun.idle.unchanged hrearm).2.1
             have hut_eq : row1.user_timeout_at = row.user_timeout_at := by
               rw [hut_r1]
@@ -595,7 +625,7 @@ theorem synRecv_due_tick_plus_branch
           rw [htf] at hf; cases hf.2
         have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu installed (l ++ evs) h :=
           ⟨kept.kept, kept.clock_inv, kept.host_queue,
-            ⟨records, reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.open_first⟩
+            ⟨records, reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.opened⟩
         exact ⟨false, installed, row1, evs, records, hselectedTick, hframe, currentSlot,
           hplus', reads', ⟨rows', hrec'⟩, nb', due', atNow, onTime',
           .synRecv row1 hstSr hnowEq hsent1 hendsEq hnotWake hnotFar,
@@ -718,7 +748,7 @@ theorem synRecv_due_tick_plus_branch
       have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ []) h := by
         simpa only [List.append_nil] using
           (⟨kept.kept, kept.clock_inv, kept.host_queue,
-            ⟨cs, hR, ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.open_first⟩ :
+            ⟨cs, hR, ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.opened⟩ :
             TcpTopInvPlus mem laws config key cookieKey deviceMtu after l h)
       exact ⟨false, after, row1, [], cs, htick, frame, currentSlot, hplus',
         by simpa only [List.append_nil] using hR,

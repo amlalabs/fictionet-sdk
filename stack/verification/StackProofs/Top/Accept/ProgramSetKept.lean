@@ -45,7 +45,7 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
   have keep := programSetKeeper (R := p.R) (MB := p.MB) (programSet before.ifaceState.stack.ip.host)
   have configure := configure_keeps (R := p.R) (MB := p.MB) (programSet before.ifaceState.stack.ip.host)
   have deferral {medium} : DeferralKeeps medium (ProgramSetIs (R := p.R) (MB := p.MB) (programSet before.ifaceState.stack.ip.host)) :=
-    fun _ _ _ _ _ told => (ip_deferred_for_keeps_six_fit told).room.keeps_program_set
+    fun _ _ _ _ _ told => ((SameFitted.of (IpLayerTop.deferred_for_reads StackDriven.ipMem_laws told)).settled).keeps_program_set
   cases call
   case poll ran => exact poll_keeps_ip_property keep deferral ran (configure.begun rfl)
   case pollEgress ran => exact poll_egress_keeps_ip_property keep.toIpQuietKeeper deferral ran (configure.begun rfl)
@@ -61,7 +61,7 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
       rw [same]
       split <;> exact kept
   case setRoutes ran => exact congrArg (fun s : Stack p.R p.MB => programSet s.ip.host) (set_routes_frame ran).1
-  case setAnyIp ran => exact (stack_set_any_ip_six_fit ran).2.2.2.1
+  case setAnyIp ran => exact (stack_set_any_ip_six_fit ran).settled.programSet_eq
   case joinGroup4 => exact absurd rfl (other _ _)
   case joinGroup6 => exact absurd rfl (other _ _)
   case leaveGroup4 => exact absurd rfl (other _ _)
@@ -86,28 +86,16 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
     exact kept
   all_goals rfl
 
-/-- The tables of groups after every public call but a group call. -/
-theorem PublicCall.keeps_group_tables {before after : p.State} {m : PublicModel p} (call : PublicCall p before after)
-    (reached : PublicReached p before m) (other : ∀ change answer, shownBy call ≠ .group change answer) :
-    after.ifaceState.stack.ip.host.groups4 = before.ifaceState.stack.ip.host.groups4 ∧
-      after.ifaceState.stack.ip.host.groups4_len = before.ifaceState.stack.ip.host.groups4_len ∧
-      after.ifaceState.stack.ip.host.groups6 = before.ifaceState.stack.ip.host.groups6 ∧
-      after.ifaceState.stack.ip.host.groups6_len = before.ifaceState.stack.ip.host.groups6_len := by
-  have kept := PublicCall.program_set_after call reached other
-  split at kept <;>
-    (simp only [programSet, Prod.mk.injEq] at kept; exact ⟨kept.1, kept.2.1, kept.2.2.1, kept.2.2.2.1⟩)
-
-/-- **Every public call but the group calls keeps what `has_group4` and `has_group6` answer.** -/
+/-- The groups joined, and how many they are, after every public call but a group call. -/
 theorem PublicCall.keeps_groups {before after : p.State} {m : PublicModel p} (call : PublicCall p before after)
     (reached : PublicReached p before m) (other : ∀ change answer, shownBy call ≠ .group change answer) :
-    (∀ group, Stack.has_group4 after.ifaceState.stack group = Stack.has_group4 before.ifaceState.stack group) ∧
-      ∀ group, Stack.has_group6 after.ifaceState.stack group = Stack.has_group6 before.ifaceState.stack group := by
-  obtain ⟨groups4, len4, groups6, len6⟩ := PublicCall.keeps_group_tables call reached other
-  constructor <;> intro group
-  · unfold Stack.has_group4 fictionet_layer_ip.Host.has_group4
-    rw [groups4, len4]
-  · unfold Stack.has_group6 fictionet_layer_ip.Host.has_group6
-    rw [groups6, len6]
+    liveGroups4 after.ifaceState.stack.ip = liveGroups4 before.ifaceState.stack.ip ∧
+      liveGroups6 after.ifaceState.stack.ip = liveGroups6 before.ifaceState.stack.ip ∧
+      after.ifaceState.stack.ip.host.groups4_len.val = before.ifaceState.stack.ip.host.groups4_len.val ∧
+      after.ifaceState.stack.ip.host.groups6_len.val = before.ifaceState.stack.ip.host.groups6_len.val := by
+  have kept := PublicCall.program_set_after call reached other
+  split at kept <;>
+    (simp only [programSet, Prod.mk.injEq] at kept; exact ⟨kept.1, kept.2.1, congrArg Prod.fst kept.2.2.1, congrArg Prod.snd kept.2.2.1⟩)
 
 /-- A group call leaves `any_ip`. -/
 private theorem group_keeps_any_ip {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)

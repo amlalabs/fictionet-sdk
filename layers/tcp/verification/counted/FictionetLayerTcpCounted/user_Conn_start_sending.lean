@@ -8,7 +8,7 @@ public import FictionetLayerTcpCounted.alive_Conn_settle_idle
 public import FictionetLayerTcpCounted.alive_Conn_start_idle
 public import FictionetLayerTcpCounted.assemble_Runs_clear
 public import FictionetLayerTcpCounted.congestion_Congestion_opened
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import FictionetLayerTcpCounted.flight_Flight_clear
 public import FictionetLayerTcpCounted.output_shift_for_loop
 public import FictionetLayerTcpCounted.ring_Ring_capacity
@@ -95,6 +95,8 @@ def user.Conn.start_sending
                       with
                       window := 0#u64,
                       max_window := 0#u64,
+                      taken := 0#u64,
+                      edge := self1.incarnation.send.una,
                       fin := conn.Fin.None
                   },
                 recv :=

@@ -25,26 +25,24 @@ def output.Conn.fin_goes
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
+  let «at» ←
+    _root_.Counted.lift (lift (core.num.U64.saturating_add self.incarnation.send.next text))
   match self.incarnation.send.fin with
   | conn.Fin.None => _root_.Counted.C.pure false
   | conn.Fin.Queued =>
+    let i ←
+      _root_.Counted.lift (lift (core.num.U64.saturating_add self.incarnation.send.una
+        self.incarnation.send.taken))
     let b ← seq.reached self.incarnation.timers.persist self.now
-    let i ←
-      _root_.Counted.lift (lift (core.num.U64.saturating_add self.incarnation.send.next text))
-    let b1 ←
-      output.Conn.fin_fits coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self i
-    _root_.Counted.C.pure ((((self.incarnation.send.window != 0#u64) || b) && (text = unsent)) &&
-      b1)
-  | conn.Fin.Sent «at» =>
-    let i ←
-      _root_.Counted.lift (lift (core.num.U64.saturating_add self.incarnation.send.next text))
+    _root_.Counted.C.pure ((((«at» < i) && ((«at» < self.incarnation.send.edge) ||
+      (self.incarnation.send.una = self.incarnation.send.iss))) || ((«at» =
+      self.incarnation.send.una) && b)) && (text = unsent))
+  | conn.Fin.Sent sent =>
     let b ←
       output.Conn.fin_fits coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self i
-    _root_.Counted.C.pure (((self.incarnation.send.next <= «at») && (text = unsent)) && b)
+        coreconvertAsMutESliceRunInst self «at»
+    _root_.Counted.C.pure (((self.incarnation.send.next <= sent) && b) && (text = unsent))
 
 theorem output.Conn.fin_goes.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef

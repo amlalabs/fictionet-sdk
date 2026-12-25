@@ -376,6 +376,15 @@ theorem rtoAfter_listen_syn {M : Type} {bound : conn.Bound} (p : RtoProfile) (a 
     · exact Or.inl (h e h1)
     · exact Or.inr (List.mem_singleton.mp h2))
 
+theorem wholeRto_listen_syn {bound : conn.Bound} (p : RtoProfile) (a : Agreed)
+    {tr : List (Entry Msg)} (h : ∀ e ∈ tr, ListenEntryOk bound e) (rx : Rx) (more : RecvMore) :
+    TcpLayerRtoWhole.wholeRto p a (tr ++ [.received rx more]) = p.initial := by
+  refine TcpLayerRtoWhole.wholeRto_same (tr := []) (rtoAfter_listen_syn p a h rx more) fun e member => ?_
+  rcases List.mem_append.mp member with set | received
+  · have ok := h e set
+    cases e <;> first | rfl | simp [ListenEntryOk] at ok
+  · rw [List.mem_singleton.mp received]; rfl
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The actual accepted-SYN row writer installs the newly initialized

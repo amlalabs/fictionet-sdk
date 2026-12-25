@@ -463,12 +463,17 @@ the effective window: the counterpart of `ProbeTimingOk` for the probes
 `OfferedEdgeOk` admits past the highest offered edge (`isEffProbe`). The
 first such probe after the effective window closed comes at least one RTO
 after it closed; each later interval is at least `probeBackoff` times the
-last. `ProbeTimingOk` stays as is, on the literal window. -/
+last. An octet or a FIN at SND.UNA that lies before the highest edge offered
+is no such probe: the peer announced a window that takes it, and
+`OfferedEdgeOk` admits it as it admits any octet before that edge. This is so
+when the segment that moved SND.UNA offered a window but was too old to set
+SND.WND (§3.10.7.4). `ProbeTimingOk` stays as is, on the literal window. -/
 def ProbeTimingEffOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x _ =>
       let p := proj pe.1
       (isEffProbe a p x.seg || isFinProbe a p x.seg) = true →
+      (∀ e, maxOfferedEdge a p = some e → lt32 (sndState a p).una e = false) →
       ∀ z, zeroSinceEff a p = some z →
         let probes := ((txs p).filter fun t => decide (z ≤ t.t) &&
           (!t.seg.data.isEmpty || (t.seg.header.flags.fin && !t.seg.header.flags.rst))).map (·.t)

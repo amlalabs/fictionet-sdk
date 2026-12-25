@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.AcceptAckTail
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -217,9 +218,11 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
       unfold textStart
       rw [show self2.send.una = c.send.una from (congrArg conn.Sending.una p2send).trans s1Una,
         show self2.send.iss = c.send.iss from (congrArg conn.Sending.iss p2send).trans s1Iss]
-    have h3 : arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps eceBlock = ok self3 := by
+    obtain ⟨advanced, h3, stepped⟩ : ∃ advanced,
+        arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps eceBlock = ok advanced ∧
+          self3 = TcpEffect.startEceHold self1.incarnation.ecn eceBlock advanced := by
       cases ack_step with
-      | advance _ _ adv_ok => exact adv_ok
+      | advance _ _ adv_ok => exact ⟨_, adv_ok, rfl⟩
       | duplicate at_una _ _ _ _ _ =>
         have huna2 : self2.send.una.val = c.send.una.val :=
           (congrArg conn.Sending.una p2send).trans s1Una ▸ rfl
@@ -235,8 +238,18 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
         · change self2.send.max.val < ack.val at h; rw [hmax2] at h; omega
     have k2 : ColdKeep c self2 := ColdKeep.trans s1Cold (ColdKeep.of_eq p2cold)
     have hmax2 : self2.send.max = c.send.max := (congrArg conn.Sending.max p2send).trans s1Max
-    obtain ⟨hp3, hq3, hr3, epoch3, threshold3⟩ := advance_una_inner_fast (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
-      p2rec p2rx (fun _ => by rw [k2.1]; exact hsum)
+    obtain ⟨hp3, hq3, hr3, epoch3, threshold3⟩ :
+        (ack.val ≤ self2.congestion.recover.val →
+          PartialAck self2 self3
+            (min ack.val (TcpLayerTopDataGeneralGoAckBuf.finAt self2) - textStart self2)) ∧
+        (self2.congestion.recover.val < ack.val → FullAck self2 self3 ack) ∧
+        (ack.val ≤ self2.congestion.recover.val → RoundKeep self2 self3) ∧
+        (self3.cc.cubic.epoch_active = true → self2.cc.cubic.epoch_active = true) ∧
+        (self2.congestion.mss.val ≤ self2.congestion.ssthresh.val →
+          self3.congestion.mss.val ≤ self3.congestion.ssthresh.val) := by
+      have facts := advance_una_inner_fast (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
+        p2rec p2rx (fun _ => by rw [k2.1]; exact hsum)
+      rw [stepped]; exact facts
     have round3 : ack.val ≤ c.congestion.recover.val → RoundKeep c self3 := fun hle' =>
       RoundKeep.trans (RoundKeep.trans s1Round (RoundKeep.of_eq (congrArg (·.ep_seg_sent) p2cold)))
         (hr3 (by rw [p2recover]; exact hle'))
@@ -264,7 +277,11 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
       rw [hmax2, k2.1] at a9
       exact ⟨a1, a2.trans p2recover, a3.trans p2mss, a4, a5.trans hmax2, a6, Nat.le_trans a7 p2ss,
         a8, a9, a10.trans k2.1⟩
-    have advanceFrame := TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3
+    have una3 : self3.send.una = ack := by
+      rw [stepped]; exact (TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3).2.2
+    obtain ⟨fin3, max3⟩ : self3.send.fin = self2.send.fin ∧ self3.send.max = self2.send.max := by
+      have kept := TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3
+      rw [stepped]; exact ⟨kept.2.1, kept.2.2.2.2.2.2⟩
     have entryMss : self3.congestion.mss.val ≤ 65535 := by
       by_cases hp : ack.val ≤ c.congestion.recover.val
       · rw [(part3 hp).2.2.1]; exact hwfc.1
@@ -272,6 +289,8 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
         unfold FullAck at hq
         rw [hq.2.2.1]; exact hwfc.1
     have hsd3 : self3.send_cold.sack_dups = 0#u8 := by
+      rw [stepped]
+      change advanced.send_cold.sack_dups = 0#u8
       refine advance_una_inner_sack_dups_zero h3 ?_
       cases ece_step <;> [exact Or.inl rfl; exact Or.inr s1Rx]
     have entry : self4.state = self3.state ∧ self4.send = self3.send ∧ self4.sacked = self3.sacked ∧
@@ -344,38 +363,14 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
           · rwa [cc] at active
       | keep _ => exact keep rfl
     have hrest : CcKeep self4 c2 ∧ c2.sacked = self4.sacked ∧ c2.cc = self4.cc := by
-      have e5 : CcKeep self4 self5 ∧ self5.sacked = self4.sacked ∧ self5.cc = self4.cc := by
-        cases window_step with
-        | take _ _ _ take_ok =>
-          have frame := take_window_cc take_ok
-          have controller := take_window_cubic take_ok
-          exact ⟨frame,
-            (TcpLayerTopDataGeneralGoReactCong.take_window_cong take_ok).2.1, controller⟩
-        | keep _ => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-      have e6 : CcKeep self5 self6 ∧ self6.sacked = self5.sacked ∧ self6.cc = self5.cc := by
-        cases zwp_step with
-        | acked _ zwp_ok =>
-          exact ⟨zwp_acked_cc zwp_ok, (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong zwp_ok).2.1,
-            zwp_acked_cubic zwp_ok⟩
-        | keep _ => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-      have e7 : CcKeep self6 self7 ∧ self7.state = self6.state ∧ self7.sacked = self6.sacked ∧
-          self7.cc = self6.cc := by
-        cases idle_step with
-        | on _ arm_ok =>
-          obtain ⟨idl, w, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self6
-          rw [hrun] at arm_ok
-          rw [← ok_inj arm_ok]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
-        | off _ => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+      have tail := TcpEffect.TailStep.of_steps window_step zwp_step idle_step
       have final := after_ack_cc after_ok
-      exact ⟨((e5.1.trans e6.1).trans e7.1).trans final.1,
-        final.2.trans (e7.2.2.1.trans (e6.2.1.trans e5.2.1)),
-        (after_ack_cubic after_ok).trans (e7.2.2.2.trans (e6.2.2.trans e5.2.2))⟩
-    exact ⟨eceBlock, self3, self4, part3, full3, round3, advanceFrame.2.2,
-      (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.2.2.2.2.2.trans
-        hmax2,
+      exact ⟨(CcKeep.of_tail tail).trans final.1, final.2.trans (congrArg (·.sacked) tail.1),
+        (after_ack_cubic after_ok).trans (congrArg (·.cc) tail.1)⟩
+    exact ⟨eceBlock, self3, self4, part3, full3, round3, una3, max3.trans hmax2,
       entry.2.1, hrest.2.1.trans entry.2.2.1, hrest.1, entry.2.2.2.1,
       fun active => epoch2 (epoch3 (entry.2.2.2.2 (by simpa only [hrest.2.2] using active))),
-      (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.1.trans ((congrArg conn.Sending.fin p2send).trans s1Fin),
+      fin3.trans ((congrArg conn.Sending.fin p2send).trans s1Fin),
       fun guard old => threshold3 (by rw [p2mss, threshold2 guard]; exact old)⟩
 
 #print axioms adv_ack_fast_cases

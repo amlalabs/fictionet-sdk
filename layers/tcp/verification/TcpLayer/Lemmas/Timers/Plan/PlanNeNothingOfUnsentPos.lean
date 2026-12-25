@@ -186,7 +186,8 @@ theorem plan_ecn_hold_eq (self : conn.Conn B E) (unsent : U64) :
 
 theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
     (hnext : 1 ≤ row.incarnation.send.next.val)
-    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
+    (hwin : row.incarnation.send.una.val +
+      max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) :
     ∃ p, output.Conn.plan_ecn_hold iR iM eR eM row unsent = ok p := by
   obtain ⟨mss, hmss, _⟩ := data_mss_cold_total iR iM eR eM row
@@ -225,7 +226,8 @@ theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
 theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
     (hiss : row.incarnation.send.iss.val < U64.max)
     (hnext : 1 ≤ row.incarnation.send.next.val)
-    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
+    (hwin : row.incarnation.send.una.val +
+      max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) :
     ∃ p, output.Conn.plan_new_tx iR iM eR eM row unsent counted = ok p := by
   by_cases hhold : row.incarnation.ecn.timer_hold = true

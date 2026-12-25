@@ -27,7 +27,7 @@ The FIN takes the sequence number after the segment's text (RFC 9293 section
 3.4), and "The range of new sequence numbers that may be emitted by a TCP
 implementation lies between SND.NXT and SND.UNA + SND.WND - 1" (section 4).
 `plan_fin_place`: every segment `output.Conn.plan` plans with a FIN has that
-number before SND.UNA + SND.WND, or at SND.UNA, where it probes a zero window
+number in the peer's window (`FinRoom`), or at SND.UNA, where it probes a zero window
 (section 3.8.6.1). New FINs go through `fin_goes`, FINs sent again through
 `plan_again` and the path repair; each checks the place (`finFits`). -/
 
@@ -43,10 +43,9 @@ namespace TcpLayerTopEmitPlanFinPlace
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- The sequence number after the plan's text lies before SND.UNA + SND.WND, or is SND.UNA. -/
+/-- The sequence number after the plan's text has a place in the window (`FinRoom`). -/
 def FinPlace (c : conn.Conn B E) (pl : output.Plan) : Prop :=
-  pl.seq.val + pl.text.val < c.incarnation.send.una.val + c.incarnation.send.window.val ∨
-    pl.seq.val + pl.text.val = c.incarnation.send.una.val
+  TcpEffect.FinRoom c.incarnation.send (pl.seq.val + pl.text.val)
 
 /-- The FIN bit of the plan has a place. -/
 def FinPlaced (c : conn.Conn B E) (pl : output.Plan) : Prop :=
@@ -89,6 +88,11 @@ theorem placed_syn {c : conn.Conn B E} {flags : U8} {pl : output.Plan}
   | syn _ => exact placed_of_bit0 clear
   | ack _ ack => exact placed_ack iR iM eR eM ack
 
+/-- What is left of the last window has a place for a FIN that fits. -/
+theorem finRoom_of_fits {c : conn.Conn B E} {at_ : U64} (fits : TcpEffect.finFits c at_ = true) :
+    TcpEffect.FinRoom c.incarnation.send at_.val :=
+  (TcpEffect.finFits_place fits).imp_right Or.inr
+
 /-- A FIN sent again goes only where it fits. -/
 theorem placed_again {c : conn.Conn B E} {start text : U64} {pl : output.Plan}
     (run : output.Conn.plan_again iR iM eR eM c start text = ok pl) : FinPlaced c pl := by
@@ -105,7 +109,7 @@ theorem placed_again {c : conn.Conn B E} {start text : U64} {pl : output.Plan}
     | true =>
       intro _
       obtain ⟨same, fits⟩ := Bool.and_eq_true_iff.mp goes
-      have place := TcpEffect.finFits_place fits
+      have place := finRoom_of_fits fits
       have sum := TcpLayerScoreboard.add_ok _ _ _ end_ok
       rw [← of_decide_eq_true same, sum] at place
       exact place
@@ -121,14 +125,16 @@ theorem ends_below {c : conn.Conn B E} {pl : output.Plan} (below : Below c)
   have := below.window
   have := below.una
   have small : pl.seq.val ≤ U64.max := by scalar_tac
-  rcases window with zero | inside | ⟨one, atUna⟩ <;> omega
+  have edge : c.incarnation.send.edge.val ≤ U64.max := by scalar_tac
+  unfold PlanInWindow TcpEffect.openWindow at window
+  split at window <;> rcases window with zero | inside | ⟨one, atUna⟩ <;> omega
 
 /-- A FIN that `fin_goes` lets go has its place after the text. -/
 theorem place_of_goes {c : conn.Conn B E} {text unsent : U64} {flags : U8}
     (goes : output.Conn.fin_goes iR iM eR eM c text unsent = ok true)
     (ends : c.incarnation.send.next.val + text.val ≤ U64.max) :
     FinPlace c { seq := c.incarnation.send.next, text := text, flags := flags } := by
-  have place := TcpEffect.finFits_place (TcpEffect.fin_goes_place iR iM eR eM goes).2
+  have place := (TcpEffect.fin_goes_place iR iM eR eM goes).2
   rw [Library.u64_saturating_add_val, Nat.min_eq_right ends] at place
   exact place
 
@@ -320,7 +326,9 @@ theorem plan_fin_place {c : conn.Conn B E} {pl : output.Plan} (below : Below c)
     | syn _ syn seg =>
       obtain rfl := taken seg
       exact placed_syn iR iM eR eM synAck_clear syn
-    | fin _ _ _ fits => exact fun _ => by simpa [FinPlace] using TcpEffect.finFits_place fits
+    | fin _ _ _ fits =>
+      exact fun _ => by
+        simpa [FinPlace] using finRoom_of_fits fits
     | ack _ _ ack seg =>
       obtain rfl := taken seg
       exact placed_ack iR iM eR eM ack

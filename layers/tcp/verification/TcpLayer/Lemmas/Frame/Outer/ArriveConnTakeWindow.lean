@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Frame.Outer.Run
-import TcpLayer.Lemmas.Frame.Outer.ArriveConnUpdateWindowScaled
+import TcpLayer.Lemmas.Frame.Outer.ArriveConnRecordWindow
 import TcpLayer.Lemmas.Frame.Outer.AliveConnZwpAcked
+import TcpLayer.Effect.Arrive.TakeWindow
 
 /-! # `arrive.Conn.take_window` keeps the row's bound address and listener port
 
@@ -28,7 +29,17 @@ theorem arrive_Conn_take_window_out
     (window : Std.U64)
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
     Out b l m n (arrive.Conn.take_window coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self position una ack window) id := by
-  unfold arrive.Conn.take_window
-  outer_run [arrive_Conn_update_window_scaled_out, alive_Conn_zwp_acked_out]
+  refine ⟨fun out run => ?_⟩
+  obtain ⟨window, wait⟩ := (TcpEffect.take_window_effect _ _ _ _ _ _ _ _ _ _).mp run
+  obtain rfl := wait
+  cases window with
+  | matched update | shrunk_nonzero update =>
+    have kept := (arrive_Conn_record_window_out _ _ _ _ _ _ _ _ h).run _ update
+    exact ⟨kept.1, kept.2.1, kept.2.2.1, kept.2.2.2⟩
+  | @shrunk_zero self1 _ _ update _ _ _ zwp =>
+    have updated := (arrive_Conn_record_window_out _ _ _ _ _ _ _ _ h).run _ update
+    have closed : Has b l m n (TcpEffect.takeWindowWithWindow self1 0#u64) := ⟨updated.1, updated.2.1, updated.2.2.1, updated.2.2.2⟩
+    have kept := (alive_Conn_zwp_acked_out _ _ _ _ _ closed).run _ zwp
+    exact ⟨kept.1, kept.2.1, kept.2.2.1, kept.2.2.2⟩
 
 end TcpLayerOuter

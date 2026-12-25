@@ -38,9 +38,9 @@ window (`isEffProbe`).
   segment's octets lying in the effective window or forming an effective-window probe.
 * `EffEdgeBelowMax` holds on the incarnation's log, whose events meet `EventOk` (`inc_trace`):
   `TcpLayerTopEmitOfferedEdgeInv.effEdge_of_events`.
-* `offeredEdge_of_ctx`: the planned text lies in [SND.UNA, SND.UNA + SND.WND) of the row, or is
-  one octet at SND.UNA (`plan_window`); the row's SND.UNA and `send.window` are the
-  specification's SND.UNA and effective width (`snd_sync`). -/
+* `offeredEdge_of_ctx`: the planned text lies in the row's open window, or is one octet at SND.UNA
+  (`plan_window`); the row's SND.UNA and `send.window` are the specification's SND.UNA and
+  effective width (`snd_sync`), and `send.edge` is the highest edge offered (`edge_sync`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -68,16 +68,18 @@ def EffEdgeBelowMax (a : Agreed) (p : List Event) : Prop :=
       lt32 ((sndState a p).una + UInt32.ofNat j) e = true
 
 /-- `OfferedEdgeOk` from `EffEdgeBelowMax` and the segment's octets lying in the effective
-window (or the segment being an effective-window probe). -/
+window or before the highest edge itself (or the segment being an effective-window probe). -/
 theorem offeredEdgeOk_of_effWindow (a : Agreed) (p : List Event) (s : Segment)
     (hcov : EffEdgeBelowMax a p)
     (hin : ∀ i < s.data.length,
       (∃ j < (sndState a p).effWnd,
         s.firstDataSeq + UInt32.ofNat i = (sndState a p).una + UInt32.ofNat j) ∨
-      isEffProbe a p s = true)
+      isEffProbe a p s = true ∨
+      ∀ e, maxOfferedEdge a p = some e → lt32 (s.firstDataSeq + UInt32.ofNat i) e = true)
     (hfin : s.header.flags.fin = true → peerAckWindow a p ≠ none →
       (∃ j < (sndState a p).effWnd, finSeqOf s = (sndState a p).una + UInt32.ofNat j) ∨
-      (finSeqOf s = (sndState a p).una ∧ adoptedZero a p = true)) :
+      (finSeqOf s = (sndState a p).una ∧ adoptedZero a p = true) ∨
+      ∀ e, maxOfferedEdge a p = some e → lt32 (finSeqOf s) e = true) :
     OfferedEdgeOk a p s := by
   unfold OfferedEdgeOk
   split
@@ -87,12 +89,14 @@ theorem offeredEdgeOk_of_effWindow (a : Agreed) (p : List Event) (s : Segment)
     · trivial
     · rename_i e he
       refine ⟨fun i hi => ?_, fun fin set => ?_⟩
-      · rcases hin i hi with ⟨j, hj, heq⟩ | hp
+      · rcases hin i hi with ⟨j, hj, heq⟩ | hp | before
         · left; rw [heq]; exact hcov e he j hj
         · right; exact hp
-      · rcases hfin fin set with ⟨j, hj, heq⟩ | hp
+        · left; exact before e he
+      · rcases hfin fin set with ⟨j, hj, heq⟩ | hp | before
         · left; rw [heq]; exact hcov e he j hj
         · right; exact hp
+        · left; exact before e he
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -109,14 +113,15 @@ theorem ofNat_add_split (u s i : Nat) (h : u ≤ s) :
   simp only [TcpProtoSpec.SendStream.u32_add_toNat, TcpProtoSpec.SendStream.u32_ofNat_toNat]
   omega
 
-/-- The FIN of the emitted segment lies in the effective window, or at SND.UNA while that
-window is zero. -/
+/-- The FIN of the emitted segment lies in the effective window, at SND.UNA while that window is
+zero, or before the highest edge offered. -/
 theorem finEdge_of_ctx
     (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (fin : seg.header.flags.fin = true) (set : peerAckWindow inc.agreed inc.proto ≠ none) :
     (∃ j < (sndState inc.agreed inc.proto).effWnd,
       finSeqOf seg = (sndState inc.agreed inc.proto).una + UInt32.ofNat j) ∨
-    (finSeqOf seg = (sndState inc.agreed inc.proto).una ∧ adoptedZero inc.agreed inc.proto = true) := by
+    (finSeqOf seg = (sndState inc.agreed inc.proto).una ∧ adoptedZero inc.agreed inc.proto = true) ∨
+    ∀ e, maxOfferedEdge inc.agreed inc.proto = some e → lt32 (finSeqOf seg) e = true := by
   obtain ⟨position, starts, place, notTimeWait, -, sent⟩ :=
     TcpLayerTopEmitSendHFinPlaceFill.fin_place_of_ctx C fin
   obtain ⟨-, huna, -, -, -, hwin, -⟩ := C.hrm0.snd_sync C.hft sent
@@ -127,9 +132,15 @@ theorem finEdge_of_ctx
     have split := ofNat_add_split row.send.una.val
       (s'.built.plan.seq.val + s'.built.plan.text.val) 0 starts
     rw [show UInt32.ofNat 0 = 0 from rfl, UInt32.add_zero, Nat.add_zero] at split
+    have sync := C.hrm0.edge_sync C.hft notTimeWait
+    by_cases before : s'.built.plan.seq.val + s'.built.plan.text.val < row.send.edge.val
+    · right; right
+      rw [position]
+      exact sync.before_edge starts before
+    have place := sync.fin_cases (by rw [hw]; exact Option.some_ne_none _) place
     rw [position, huna]
     by_cases zero : (sndState inc.agreed inc.proto).effWnd = 0
-    · right
+    · right; left
       refine ⟨congrArg UInt32.ofNat (by omega), ?_⟩
       simp [adoptedZero, effectiveWindow, hw, zero]
     · left
@@ -202,16 +213,22 @@ theorem offeredEdge_of_ctx
     simp only [conn.Conn.send] at heff una_le hpw
     have e1 : row.incarnation.send.una.val = row.send.una.val := rfl
     have e2 : row.incarnation.send.window.val = row.send.window.val := rfl
+    have sync := C.hrm0.edge_sync hft hntw
+    by_cases before : s'.built.plan.seq.val + i < row.send.edge.val
+    · right; right
+      rw [← UInt32.ofNat_add]
+      exact sync.before_edge (by omega) before
     rcases hpw with h0 | hin | ⟨h1, hsu⟩
     · exfalso
       omega
-    · left
+    · have inside := openWindow_cases (send := row.send) hin
+      left
       refine ⟨s'.built.plan.seq.val + i - row.send.una.val, ?_,
         ofNat_add_split row.send.una.val s'.built.plan.seq.val i hule⟩
       rw [heff]
       omega
     · by_cases hz : (sndState inc.agreed inc.proto).effWnd = 0
-      · right
+      · right; left
         have hseq : s'.built.plan.seq.val = row.send.una.val := by omega
         have hfd : seg.firstDataSeq = (sndState inc.agreed inc.proto).una := by
           rw [hfirst, huna, hseq]

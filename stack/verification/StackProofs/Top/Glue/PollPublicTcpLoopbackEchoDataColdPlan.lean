@@ -44,35 +44,10 @@ theorem loopback_echo_six_bytes_plan_initial
   let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
   have seqEq : row.incarnation.send.next = row.incarnation.send.una :=
     sendNext.trans sendUna.symm
-  have six : UScalar.cast .U64 (6#usize : Usize) = 6#u64 :=
-    UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
-  have unsent : conn.Conn.unsent bRef bMut eRef eMut row = ok 6#u64 := by
-    unfold conn.Conn.unsent
-    have zero : core.num.U64.saturating_sub row.incarnation.send.una row.incarnation.send.una =
-        0#u64 := UScalar.eq_of_val_eq (by
-      rw [Library.u64_saturating_sub_val, Nat.sub_self]; rfl)
-    have sixSubZero : core.num.U64.saturating_sub 6#u64 0#u64 = 6#u64 :=
-      UScalar.eq_of_val_eq (by rw [Library.u64_saturating_sub_val]; rfl)
-    rw [txLen, seqEq, TcpEffect.sub0_eq, Std.bind_ok, six, lift, Std.bind_ok,
-      TcpEffect.sub0_eq, zero, sixSubZero]
-  have fast : TcpEffect.sendableFastGuard row 6#u64 = true := by
-    have win : row.incarnation.send.window = 8192#u64 := sendWindow
-    simp [TcpEffect.sendableFastGuard, seqEq, win]
-  have cwnd : ¬ row.incarnation.congestion.cwnd < 6#u64 := by
-    intro lt
-    change row.incarnation.congestion.cwnd.val < (6#u64).val at lt
-    have valSix : (6#u64).val = 6 := rfl
-    omega
-  have minCwnd : seq.min64 row.incarnation.congestion.cwnd 6#u64 = ok 6#u64 := by
-    rw [TcpEffect.min64_eq]
-    simp [TcpEffect.lesser, cwnd]
-  have minMss : seq.min64 6#u64 row.incarnation.agreed.send_mss = ok 6#u64 := by
-    have hMss : row.incarnation.agreed.send_mss = 1460#u64 := sendMss
-    rw [hMss]
-    rfl
+  have unsent : conn.Conn.unsent bRef bMut eRef eMut row = ok 6#u64 := loopback_six_unsent txLen seqEq
   have sendable : output.Conn.sendable_unsent bRef bMut eRef eMut row 6#u64
       row.incarnation.agreed.send_mss = ok 6#u64 :=
-    (TcpEffect.sendable_unsent_effect bRef bMut eRef eMut _ _ _ _).2 (.fast fast minCwnd minMss)
+    loopback_six_sendable seqEq (by rw [sendWindow]; decide) (by omega) sendMss
   have noFin : output.Conn.fin_goes bRef bMut eRef eMut row 6#u64 6#u64 = ok false := by
     have noFinQueued : row.incarnation.send.fin = .None := sendFin
     rw [TcpEffect.fin_goes_eq]

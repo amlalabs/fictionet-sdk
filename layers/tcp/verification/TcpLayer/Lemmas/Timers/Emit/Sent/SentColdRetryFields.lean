@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Alive.ResendUntil
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -28,8 +29,8 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopTimersEmitSent
 
 /-- The zero-window probe mark after `Conn::sent_cold` (`sent_zwp`, output.rs): with the cold
-tail live (not the initial-window early return), text sent with no SYN into a zero send window
-marks a probe seen; otherwise the mark is kept. -/
+tail live (not the initial-window early return), one octet sent at SND.UNA with no SYN into a zero send
+window marks a probe seen; otherwise the mark is kept. -/
 theorem sent_cold_probe_seen {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -39,19 +40,19 @@ theorem sent_cold_probe_seen {B E : Type}
         row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8))
     (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
     sent.incarnation.retrans.probe_seen =
-      (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val
+      (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ TcpEffect.ProbeText row.incarnation.send plan
         then true else row.incarnation.retrans.probe_seen) := by
   have tail (before : conn.Conn B E)
       (h : sentColdTail bR bM eR eM before plan prevMax endSeq now = ok sent)
-      (hw : before.incarnation.send.window = row.incarnation.send.window)
+      (hs : before.incarnation.send = row.incarnation.send)
       (hp : before.incarnation.retrans.probe_seen = row.incarnation.retrans.probe_seen) :
       sent.incarnation.retrans.probe_seen =
-        (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val
+        (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ TcpEffect.ProbeText row.incarnation.send plan
           then true else row.incarnation.retrans.probe_seen) := by
     obtain ⟨r', h', facts⟩ :=
       sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
     obtain rfl := ok_inj (h.symm.trans h')
-    rw [facts.probe_seen, hw, hp]
+    rw [facts.probe_seen, hs, hp]
   obtain ⟨_, hcnt⟩ := sent_cold_counted bR bM eR eM run
   rw [sent_cold_eq bR bM eR eM row plan prevMax endSeq now hcnt] at run
   split at run
@@ -133,6 +134,34 @@ theorem sent_cold_history_fields {B E : Type}
   · split at run
     · obtain rfl := Result.ok_injective run
       exact ⟨rfl, rfl, rfl, rfl⟩
+    · have kept := tailKeeps _ run
+      exact kept
+  · have kept := tailKeeps _ run
+    exact kept
+
+/-- The cold send keeps the count of retransmissions and the R2 time of the SYN. -/
+theorem sent_cold_resend_limits {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row sent : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
+    (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
+    TcpEffect.resendLimits sent.incarnation.retrans = TcpEffect.resendLimits row.incarnation.retrans := by
+  have tailKeeps (before : conn.Conn B E)
+      (tail : sentColdTail bR bM eR eM before plan prevMax endSeq now = ok sent) :
+      TcpEffect.resendLimits sent.incarnation.retrans =
+        TcpEffect.resendLimits before.incarnation.retrans := by
+    obtain ⟨actual, executed, facts⟩ :=
+      sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
+    rw [tail] at executed
+    obtain rfl := Result.ok_injective executed
+    exact Prod.ext facts.kept.retransmissions
+      (Prod.ext (congrArg Prod.snd facts.kept.retrans_clocks) facts.kept.r2_syn_ms)
+  obtain ⟨_, hcnt⟩ := sent_cold_counted bR bM eR eM run
+  rw [sent_cold_eq bR bM eR eM row plan prevMax endSeq now hcnt] at run
+  split at run
+  · split at run
+    · obtain rfl := Result.ok_injective run
+      rfl
     · have kept := tailKeeps _ run
       exact kept
   · have kept := tailKeeps _ run

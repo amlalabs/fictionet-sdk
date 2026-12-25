@@ -126,7 +126,7 @@ theorem arrive_open_eq
               if offered > self.incarnation.send.max_window
               then ok offered
               else ok self.incarnation.send.max_window
-            let self1 ←
+            let self2 ←
               arrive.Conn.update_window coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst
@@ -152,7 +152,7 @@ theorem arrive_open_eq
                     recovery_exit := none
                 } self.incarnation.recv.next self.incarnation.send.una seg.window
             let (s2, b6) ←
-              match self1.incarnation.agreed.stamps with
+              match self2.incarnation.agreed.stamps with
               | conn.Stamps.Off => ok (conn.Stamps.Off, false)
               | conn.Stamps.On => ok (conn.Stamps.On, true)
             let (i14, r, rc) ←
@@ -160,39 +160,39 @@ theorem arrive_open_eq
               then
                 match seg.stamps with
                 | none =>
-                  ok (self1.incarnation.ts_recent, self1.incarnation.recv,
-                    self1.incarnation.recv_cold)
+                  ok (self2.incarnation.ts_recent, self2.incarnation.recv,
+                    self2.incarnation.recv_cold)
                 | some p =>
                   do
                   let (value, _) := p
                   let (i15, rc1) ←
-                    if self1.incarnation.recv.next <=
-                      self1.incarnation.last_ack_sent
+                    if self2.incarnation.recv.next <=
+                      self2.incarnation.last_ack_sent
                     then
                       do
-                      let b7 ← seq.le32 self1.incarnation.ts_recent value
+                      let b7 ← seq.le32 self2.incarnation.ts_recent value
                       let (i16, i17) ←
                         if b7
-                        then ok (value, self1.now)
+                        then ok (value, self2.now)
                         else
                           do
                           let i18 ←
-                            seq.sub0 self1.now
-                              self1.incarnation.recv_cold.ts_recent_at
+                            seq.sub0 self2.now
+                              self2.incarnation.recv_cold.ts_recent_at
                           let i19 ← arrive.TS_IDLE_LIMIT_MS
                           if i18 > i19
-                          then ok (value, self1.now)
+                          then ok (value, self2.now)
                           else
-                            ok (self1.incarnation.ts_recent,
-                              self1.incarnation.recv_cold.ts_recent_at)
+                            ok (self2.incarnation.ts_recent,
+                              self2.incarnation.recv_cold.ts_recent_at)
                       ok (i16,
-                        { self1.incarnation.recv_cold with ts_recent_at := i17 })
+                        { self2.incarnation.recv_cold with ts_recent_at := i17 })
                     else
-                      ok (self1.incarnation.ts_recent, self1.incarnation.recv_cold)
-                  ok (i15, self1.incarnation.recv, rc1)
+                      ok (self2.incarnation.ts_recent, self2.incarnation.recv_cold)
+                  ok (i15, self2.incarnation.recv, rc1)
               else
-                ok (self1.incarnation.ts_recent, self1.incarnation.recv,
-                  self1.incarnation.recv_cold)
+                ok (self2.incarnation.ts_recent, self2.incarnation.recv,
+                  self2.incarnation.recv_cold)
             let i15 ← seg.at + seg.text
             let s3 ←
               core.slice.index.Slice.index
@@ -200,59 +200,59 @@ theorem arrive_open_eq
                 { start := seg.at, «end» := i15 }
             let (taken, r1) ←
               ring.Ring.write coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst self1.recv_buffer s3
+                coreconvertAsMutBSliceU8Inst self2.recv_buffer s3
             let i16 ← lift (UScalar.cast .U64 taken)
             let i17 ← r.next + i16
-            let self2 ←
+            let self3 ←
               arrive.Conn.text_taken coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst
                 {
-                  self1
+                  self2
                     with
                     incarnation :=
                       {
-                        self1.incarnation
+                        self2.incarnation
                           with
                           ts_recent := i14,
-                          agreed := { self1.incarnation.agreed with stamps := s2 },
+                          agreed := { self2.incarnation.agreed with stamps := s2 },
                           recv := { r with next := i17 },
                           recv_cold := rc
                       },
                     changed := true,
                     recv_buffer := r1
                 }
-            if self2.incarnation.recv.next >= seq.LIMIT
+            if self3.incarnation.recv.next >= seq.LIMIT
             then
-              let self3 ←
+              let self4 ←
                 arrive.Conn.reset coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst self2
-              ok (arrive.Reply.None, self3)
+                  coreconvertAsMutESliceRunInst self3
+              ok (arrive.Reply.None, self4)
             else
               let i18 ←
                 conn.Conn.unsent coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst self2
+                  coreconvertAsMutESliceRunInst self3
               let (r2, b7) ←
-                match self2.incarnation.resend with
+                match self3.incarnation.resend with
                 | conn.Resend.No => ok (conn.Resend.No, true)
                 | conn.Resend.First => ok (conn.Resend.First, false)
                 | conn.Resend.Lost => ok (conn.Resend.Lost, false)
               let (ka, b8) ←
-                match self2.incarnation.keep_alive_owed with
+                match self3.incarnation.keep_alive_owed with
                 | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
                 | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-              if (((self2.incarnation.ack_owed || (i18 > 0#u64)) || (¬ b7)) || b8)
-                || (self2.incarnation.send.next = self2.incarnation.send.iss)
+              if (((self3.incarnation.ack_owed || (i18 > 0#u64)) || (¬ b7)) || b8)
+                || (self3.incarnation.send.next = self3.incarnation.send.iss)
               then
                 ok (arrive.Reply.None,
                   {
-                    self2
+                    self3
                       with
                       incarnation :=
                         {
-                          self2.incarnation
+                          self3.incarnation
                             with
                             resend := r2, keep_alive_owed := ka
                         },
@@ -261,11 +261,11 @@ theorem arrive_open_eq
               else
                 ok (arrive.Reply.None,
                   {
-                    self2
+                    self3
                       with
                       incarnation :=
                         {
-                          self2.incarnation
+                          self3.incarnation
                             with
                             resend := r2, keep_alive_owed := ka
                         }

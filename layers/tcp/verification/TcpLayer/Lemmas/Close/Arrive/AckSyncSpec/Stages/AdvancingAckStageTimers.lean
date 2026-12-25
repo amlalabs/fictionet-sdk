@@ -10,6 +10,7 @@ import Pool
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.Edge.Taken
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
@@ -24,6 +25,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Arrive.EceHoldStart
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -54,7 +56,8 @@ variable {B E : Type}
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 /-- The advancing, duplicate or no-op ACK stage of `arrive_ack_with` (after the SACK and
-ECE steps, on the row `self2` they leave): the row it returns, its kept invariants and fields,
+ECE steps, on the row `self2` they leave; an advance on an ECN-Echo starts its hold,
+`TcpEffect.startEceHold`): the row it returns, its kept invariants and fields,
 and its timers: the delayed-ACK, persist and TIME-WAIT timers and the TIME-WAIT far flag kept,
 and the wake time exact or the timers as they were. -/
 theorem ack_stage_spec
@@ -94,8 +97,9 @@ theorem ack_stage_spec
       incarnation.cold_mask := cm2, incarnation.timers := tm2, incarnation.congestion := cg2,
       incarnation.ecn := ecn2, incarnation.cc := { self1.cc with cubic := cb2 } }
     ∃ self3 : conn.Conn B E,
-    (if (self2.send.una < ack) && (ack <= self2.send.max) then
-      arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps ece_on
+    (if (self2.send.una < ack) && (ack <= self2.send.max) then do
+      let advanced ← arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps ece_on
+      ok (TcpEffect.startEceHold c.ecn ece_on advanced)
      else do
       let b5 ← arrive.has seg.flags arrive.FIN
       if ((((ack = self2.send.una) && (seg.text = 0#usize)) && (¬ b5)) &&
@@ -144,7 +148,7 @@ theorem ack_stage_spec
         (min self3.timers.persist.val self3.timers.idle.val))) ∨
      self3.timers = c.timers) ∧
     self3.send.window = c.send.window ∧ self3.send.wl1 = c.send.wl1 ∧
-    self3.send.wl2 = c.send.wl2 ∧
+    (self3.send.wl2 = c.send.wl2 ∧ TcpLayerEdge.Same c.send self3.send) ∧
     (c.send.una.val < ack.val →
       self3.send_buffer.len.val = c.send_buffer.len.val -
         (min ack.val (match c.send.fin with
@@ -169,6 +173,8 @@ theorem ack_stage_spec
         self3.congestion.recovery = self2.congestion.recovery)) ∧
     (c.send.una.val < ack.val → ack = c.send.max →
       (self2.ecn.timer_hold = true ∨ self3.ecn.timer_hold = true) →
+      ((ece_on = true → ecn2.reduced_until = c.ecn.reduced_until) ∧
+        self3.timers.retransmit = ecn2.hold_end) ∨
       (core.num.U64.saturating_add self3.now (TcpEffect.rtoMs self3)).val ≤ self3.timers.retransmit.val) ∧
     self3.probe_answered = c.probe_answered ∧ self3.congestion.repair = cg2.repair ∧
     self3.congestion.mss = cg2.mss ∧
@@ -179,7 +185,8 @@ theorem ack_stage_spec
       assemble.Runs.prune_below eR eM sk1 ack = ok self3.sacked ∨
         (self3.sacked = sk1 ∧ sk1.len.val = 0)) ∧
     (¬ c.send.una.val < ack.val → self3.sacked = sk1) ∧
-    (c.send.una.val < ack.val → self3.ecn = ecn2) ∧
+    (c.send.una.val < ack.val →
+      ∃ advanced, self3 = TcpEffect.startEceHold c.ecn ece_on advanced ∧ advanced.ecn = ecn2) ∧
     (¬ c.send.una.val < ack.val →
       (duplicateAckTest self2 seg ack = true →
         arrive.Conn.duplicate iR iM eR eM self2 seg.window ece_on newSack = ok self3) ∧
@@ -223,36 +230,55 @@ theorem ack_stage_spec
       obtain ⟨_, pending, _, _, flightAck, owed⟩ := flightPost.updates
       simp only [hadv, ↓reduceIte]
       exact ⟨pending, flightAck, owed⟩
-    refine ⟨s3, by simp only [hcond, ↓reduceIte, hs3_run], h_cms3, h_def3.trans hdef2,
+    have others := TcpEffect.eceHoldTimers_others c.ecn ece_on s3
+    have holds : s3.ecn.timer_hold = ecn2.timer_hold := congrArg conn.EcnState.timer_hold h_ecn3
+    refine ⟨TcpEffect.startEceHold c.ecn ece_on s3,
+      by simp only [hcond, ↓reduceIte, hs3_run, bind_ok], h_cms3, h_def3.trans hdef2,
       h_wf3, h_bd3, ⟨h_rcfg, h_nrtt⟩, h_bwf, h_bcap,
-      by rw [h_una, h_max]; exact h_sk3, h_skcap3.trans hsk1_cap,
-      h_st, stageFlight, h_ao, h_na, h_id, h_kao, h_tsr, h_now, h_las, h_ls, h_ad, h_en,
-      h_tbs, h_tml, h_ag, h_iss, by rw [h_una]; simp only [hadv, ↓reduceIte],
-      by rw [h_nxt]; simp only [hadv, ↓reduceIte]; rfl, h_max, h_mw, h_fin,
+      (by
+        change TcpLayerSackInv.RunsInv lwE s3.sacked (s3.incarnation.send.una.val + 1) s3.incarnation.send.max.val
+        rw [h_una, h_max]; exact h_sk3), h_skcap3.trans hsk1_cap,
+      h_st, ⟨⟨stageFlight.wf.bounds, stageFlight.wf.beforeSyn⟩, stageFlight.changes⟩, h_ao, h_na, h_id, h_kao, h_tsr, h_now, h_las, h_ls, h_ad, h_en,
+      h_tbs, h_tml, h_ag, h_iss,
+      h_una.trans (by simp only [hadv, ↓reduceIte]), h_nxt.trans (by simp only [hadv, ↓reduceIte]; rfl), h_max, h_mw, h_fin,
       h_rcv, h_op, h_isn, h_pu, h_bnd, h_rst, h_kam, h_utm, h_lh, h_kaf, h_se, h_gen,
       h_tos, h_hl, h_rep, h_ch, h_rcold, h_alg, h_ots, h_r1m, h_r2m, h_r2sm, h_ps, h_nao,
       h_scu, h_scpm, h_sctba, h_sctb, h_scto,
       (congrArg conn.EcnState.enabled h_ecn3).trans he2_1,
       (congrArg conn.EcnState.ece_owed h_ecn3).trans he2_2,
-      h_persist.trans h2_persist, h_ack3.trans h2_ack,
-      h_tw3.trans h2_tw, h_twf3,
-      (by rcases h_wake3 with h | h
-          · exact Or.inl h
-          · simp only [conn.Conn.timers, h]; exact h2_wake), h_win, h_wl1, h_wl2,
+      others.1.trans (h_persist.trans h2_persist), others.2.1.trans (h_ack3.trans h2_ack),
+      others.2.2.1.trans (h_tw3.trans h2_tw), h_twf3, ?_, h_win, h_wl1, h_wl2,
       fun _ => ⟨h_blen, h_bbytes⟩, fun h => absurd hadv h, fun h => absurd hadv h, fun h => absurd hadv h, ?_,
-      h_pa, repair, mssAdv, congrArg conn.EcnState.timer_hold h_ecn3, fun _ => stopped,
-      fun _ => pruned, fun h => absurd hadv h, fun _ => h_ecn3, fun h => absurd hadv h, h_owner⟩
+      h_pa, repair, mssAdv, holds, ?_,
+      fun _ => pruned, fun h => absurd hadv h, fun _ => ⟨s3, rfl, h_ecn3⟩, fun h => absurd hadv h, h_owner⟩
+    · rcases TcpEffect.eceHoldTimers_wake c.ecn ece_on s3 with set | same
+      · exact Or.inl ((congrArg UScalar.val set).trans (TcpEffect.wakeOf_val _))
+      · simp only [TcpEffect.startEceHold, conn.Conn.timers, same]
+        rcases h_wake3 with h | h
+        · exact Or.inl h
+        · rw [h]; exact h2_wake
+    rotate_left
+    · intro _ full off
+      rw [TcpEffect.startEceHold_of_free (holds.trans off)]
+      exact stopped full off
     intro _ full hold
     obtain ⟨actual, actualRun, timer⟩ := advance_una_inner_full_ack_timer iR iM eR eM lwB lwE
       self2 ack seg.stamps ece_on hcms2 hsend_buf flightBefore.bounds hsk1_inv hiss_lo hiss_hi huna_ge hadv hack_le hmax_lim
       hwf2 hvalid hbound hacked_u
     obtain rfl := TcpLayerArrive.ok_inj (actualRun.symm.trans hs3_run)
     have held : self2.ecn.timer_hold = true :=
-      hold.elim id (fun after => (congrArg conn.EcnState.timer_hold h_ecn3).symm.trans after)
-    rcases timer full held with
-      ⟨_, deadline⟩ | allocated
-    · exact deadline
-    · rw [allocated]
+      hold.elim id holds.symm.trans
+    have kept : actual.timers.retransmit = ecn2.hold_end := timer full held
+    have sameEcn : actual.incarnation.ecn = ecn2 := h_ecn3
+    rcases TcpEffect.startEceHold_cases c.ecn ece_on actual with ⟨set, -⟩ | same
+    · exact Or.inr ((TcpEffect.le_holdEndFrom _ _).trans (congrArg UScalar.val set).ge)
+    · by_cases reacted : ece_on = true ∧ ecn2.reduced_until ≠ c.ecn.reduced_until
+      · obtain ⟨rfl, moved⟩ := reacted
+        have late := TcpEffect.startEceHold_reacted (before := c.ecn) (row := actual)
+          (by rw [sameEcn]; exact moved) (by rw [sameEcn]; exact held)
+        exact Or.inr ((TcpEffect.le_holdEndFrom _ _).trans (congrArg UScalar.val late.1).ge)
+      · exact Or.inl ⟨fun echo => not_not.mp fun moved => reacted ⟨echo, moved⟩,
+          (congrArg (fun row => row.incarnation.timers.retransmit) same).trans kept⟩
   · have hcond : ((self2.send.una < ack) && (ack <= self2.send.max)) = false := by
       simp only [self2, self1, c0, Bool.and_eq_false_iff, decide_eq_false_iff_not]
       exact Or.inl hadv
@@ -284,7 +310,7 @@ theorem ack_stage_spec
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         hu3, hpm3, htba3, htb3, hto3, he3_1.trans he2_1, he3_2.trans he2_2, h2_persist, h2_ack, h2_tw, rfl, h2_wake,
-        rfl, rfl, rfl, fun h => absurd h hadv, fun _ => rfl,
+        rfl, rfl, ⟨rfl, rfl, rfl⟩, fun h => absurd h hadv, fun _ => rfl,
         fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hua3, he3_hold⟩, ?_, fun advancing => (hadv advancing).elim,
         rfl, repair, mssDup, he3_hold, fun h => absurd h hadv, fun h => absurd h hadv, fun _ => rfl,
         fun h => absurd h hadv, fun _ => ⟨fun _ => hdup_run, fun h => absurd hdup h⟩, rfl⟩
@@ -302,7 +328,7 @@ theorem ack_stage_spec
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, he2_1, he2_2, h2_persist, h2_ack, h2_tw, rfl, h2_wake,
-        rfl, rfl, rfl, fun h => absurd h hadv, fun _ => rfl,
+        rfl, rfl, ⟨rfl, rfl, rfl⟩, fun h => absurd h hadv, fun _ => rfl,
         fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, fun advancing => (hadv advancing).elim,
         rfl, rfl, rfl, rfl, fun h => absurd h hadv, fun h => absurd h hadv, fun _ => rfl,
         fun h => absurd h hadv, fun _ => ⟨fun h => absurd h hdup, fun _ => rfl⟩, rfl⟩
@@ -311,12 +337,24 @@ theorem ack_stage_spec
       exact ⟨⟨rfl, rfl, fun _ => rfl, fun impossible _ => (noSource impossible).elim,
         fun impossible _ _ => (noSource impossible).elim⟩, fun _ => ⟨rfl, rfl⟩⟩
 
+/-- One RTO after now is the largest time only when the sum is past it. -/
+private theorem far_of_rtoFromNow {row : conn.Conn B E} (far : TcpEffect.rtoFromNow row = seq.FAR) :
+    seq.FAR.val ≤ row.now.val + max 1000 row.rtt.rto.val := by
+  have sat := congrArg UScalar.val far
+  unfold TcpEffect.rtoFromNow at sat
+  rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val] at sat
+  have bound := Nat.min_le_right (UScalar.max .U64)
+    (row.now.val + min row.rtt.rto.val seq.FAR.val)
+  rw [sat] at bound
+  omega
+
 theorem advancing_ack_stage_spec
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    (row next : conn.Conn B E) (ack : U64) (seg : arrive.Seg) (ece : Bool)
+    (row next : conn.Conn B E) (ack : U64) (seg : arrive.Seg) (ece : Bool) (before : conn.EcnState)
     (fallback : Result (conn.Conn B E))
-    (run : (if (row.send.una < ack) && (ack <= row.send.max) then
-      arrive.Conn.advance_una_inner iR iM eR eM row ack seg.stamps ece
+    (run : (if (row.send.una < ack) && (ack <= row.send.max) then do
+      let advanced ← arrive.Conn.advance_una_inner iR iM eR eM row ack seg.stamps ece
+      ok (TcpEffect.startEceHold before ece advanced)
       else fallback) = ok next)
     (mask : ColdMaskSound row) (ring : RingWf lwB row.send_buffer)
     (flightWf : RowFlightWf lwE row)
@@ -330,13 +368,15 @@ theorem advancing_ack_stage_spec
     (advancing : row.send.una.val < ack.val) :
     (ack.val < row.send.max.val → next.timers.retransmit ≠ seq.FAR ∨
       seq.FAR.val ≤ next.now.val + max 1000 next.rtt.rto.val ∨
-      (next.ecn.timer_hold = true ∧ row.ecn.timer_hold = true ∧
-        next.timers.retransmit = row.timers.retransmit)) ∧
+      (next.ecn.timer_hold = true ∧
+        ((row.ecn.timer_hold = true ∧ next.timers.retransmit = row.ecn.hold_end) ∨
+          (before.timer_hold = true ∧ next.timers.retransmit = before.hold_end)))) ∧
     AckAdvancingKarn row next ack ∧
     (row.send.iss.val < row.send.una.val →
       AckRttObservation iR iM eR eM row seg.stamps ack next.rtt valid) ∧
     (next.ecn.timer_hold = true → next.timers.retransmit = seq.FAR →
-      (row.ecn.timer_hold = true ∧ row.timers.retransmit = seq.FAR) ∨
+      ((row.ecn.timer_hold = true ∧ row.ecn.hold_end = seq.FAR) ∨
+          (before.timer_hold = true ∧ before.hold_end = seq.FAR)) ∨
         seq.FAR.val ≤ next.now.val + max 1000 next.rtt.rto.val) := by
   have copied : min ack.val (match row.send.fin with
         | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
@@ -351,16 +391,36 @@ theorem advancing_ack_stage_spec
   obtain ⟨actual, actualRun, armed, seqEq, sentEq, active, observed, holdSource⟩ := advance_una_inner_retransmit_karn
     iR iM eR eM lwB lwE row ack seg.stamps ece mask ring flightWf sack issLo issHi una advancing ackMax
     maxLim congestion valid bounded copied
-  simp only [chosen, ↓reduceIte, actualRun] at run
+  simp only [chosen, ↓reduceIte, actualRun, bind_ok] at run
   obtain rfl := TcpLayerArrive.ok_inj run
-  exact ⟨armed, ⟨seqEq, sentEq, active⟩, observed, holdSource⟩
+  refine ⟨fun part => ?_, ⟨seqEq, sentEq, active⟩, observed, fun held far => ?_⟩
+  · rcases TcpEffect.startEceHold_cases before ece actual with ⟨set, -, still⟩ | same
+    · rcases TcpEffect.holdEndFrom_cases before (TcpEffect.rtoFromNow actual) with
+        own | ⟨older, kept⟩
+      · by_cases far : TcpEffect.rtoFromNow actual = seq.FAR
+        · exact Or.inr (Or.inl (far_of_rtoFromNow far))
+        · exact Or.inl (fun off => far ((set.trans own).symm.trans off))
+      · exact Or.inr (Or.inr ⟨still, Or.inr ⟨older, set.trans kept⟩⟩)
+    · rw [same]
+      rcases armed part with finite | allocated | ⟨after, prior, kept⟩
+      · exact Or.inl finite
+      · exact Or.inr (Or.inl allocated)
+      · exact Or.inr (Or.inr ⟨after, Or.inl ⟨prior, kept⟩⟩)
+  · rcases TcpEffect.startEceHold_cases before ece actual with ⟨set, -, -⟩ | same
+    · rcases TcpEffect.holdEndFrom_cases before (TcpEffect.rtoFromNow actual) with
+        own | ⟨older, kept⟩
+      · exact Or.inr (far_of_rtoFromNow ((set.trans own).symm.trans far))
+      · exact Or.inl (Or.inr ⟨older, (set.trans kept).symm.trans far⟩)
+    · rw [same] at held far ⊢
+      exact (holdSource held far).imp_left Or.inl
 
 theorem advancing_ack_stage_kept
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    (row next : conn.Conn B E) (ack : U64) (seg : arrive.Seg) (ece : Bool)
+    (row next : conn.Conn B E) (ack : U64) (seg : arrive.Seg) (ece : Bool) (before : conn.EcnState)
     (fallback : Result (conn.Conn B E))
-    (run : (if (row.send.una < ack) && (ack <= row.send.max) then
-      arrive.Conn.advance_una_inner iR iM eR eM row ack seg.stamps ece
+    (run : (if (row.send.una < ack) && (ack <= row.send.max) then do
+      let advanced ← arrive.Conn.advance_una_inner iR iM eR eM row ack seg.stamps ece
+      ok (TcpEffect.startEceHold before ece advanced)
       else fallback) = ok next)
     (mask : ColdMaskSound row) (ring : RingWf lwB row.send_buffer)
     (flightWf : RowFlightWf lwE row)
@@ -386,16 +446,17 @@ theorem advancing_ack_stage_kept
   obtain ⟨actual, actualRun, kept⟩ := advance_una_inner_karn_kept
     iR iM eR eM lwB lwE row ack seg.stamps ece mask ring flightWf sack issLo issHi una advancing ackMax
     maxLim congestion valid bounded copied
-  simp only [chosen, ↓reduceIte, actualRun] at run
+  simp only [chosen, ↓reduceIte, actualRun, bind_ok] at run
   obtain rfl := TcpLayerArrive.ok_inj run
   exact kept
 
 theorem advancing_ack_stage_syn
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    (row next : conn.Conn B E) (ack : U64) (seg : arrive.Seg) (ece : Bool)
+    (row next : conn.Conn B E) (ack : U64) (seg : arrive.Seg) (ece : Bool) (before : conn.EcnState)
     (fallback : Result (conn.Conn B E))
-    (run : (if (row.send.una < ack) && (ack <= row.send.max) then
-      arrive.Conn.advance_una_inner iR iM eR eM row ack seg.stamps ece
+    (run : (if (row.send.una < ack) && (ack <= row.send.max) then do
+      let advanced ← arrive.Conn.advance_una_inner iR iM eR eM row ack seg.stamps ece
+      ok (TcpEffect.startEceHold before ece advanced)
       else fallback) = ok next)
     (mask : ColdMaskSound row) (ring : RingWf lwB row.send_buffer)
     (flightWf : RowFlightWf lwE row)
@@ -428,16 +489,17 @@ theorem advancing_ack_stage_syn
   obtain ⟨actual, actualRun, syn⟩ := advance_una_inner_syn_observation
     iR iM eR eM lwB lwE row ack seg.stamps ece mask ring flightWf sack issLo issHi una advancing ackMax
     maxLim congestion valid bounded copied
-  simp only [chosen, ↓reduceIte, actualRun] at run
+  simp only [chosen, ↓reduceIte, actualRun, bind_ok] at run
   obtain rfl := TcpLayerArrive.ok_inj run
   exact syn
 
 theorem advancing_ack_stage_timers
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    (row next : conn.Conn B E) (ack : U64) (seg : arrive.Seg) (ece : Bool)
+    (row next : conn.Conn B E) (ack : U64) (seg : arrive.Seg) (ece : Bool) (before : conn.EcnState)
     (fallback : Result (conn.Conn B E))
-    (run : (if (row.send.una < ack) && (ack <= row.send.max) then
-      arrive.Conn.advance_una_inner iR iM eR eM row ack seg.stamps ece
+    (run : (if (row.send.una < ack) && (ack <= row.send.max) then do
+      let advanced ← arrive.Conn.advance_una_inner iR iM eR eM row ack seg.stamps ece
+      ok (TcpEffect.startEceHold before ece advanced)
       else fallback) = ok next)
     (mask : ColdMaskSound row) (ring : RingWf lwB row.send_buffer)
     (flightWf : RowFlightWf lwE row)
@@ -449,7 +511,7 @@ theorem advancing_ack_stage_timers
     (valid : (RttProofs.config row.rtt_config).Valid) (bounded : (RttProofs.tcp row.rtt).Bounded)
     (flight : row.send.max.val - row.send.una.val < 2 ^ UScalarTy.Usize.numBits)
     (advancing : row.send.una.val < ack.val) :
-    AdvanceUnaTimers row next ack ece ∧ next.timers.idle = row.timers.idle ∧
+    AdvanceUnaTimers row next ack ∧ next.timers.idle = row.timers.idle ∧
       next.keep_alive_at = row.keep_alive_at ∧ next.user_timeout_at = row.user_timeout_at ∧
       next.reopen.from_tw = false := by
   have copied : min ack.val (match row.send.fin with
@@ -464,16 +526,25 @@ theorem advancing_ack_stage_timers
     exact ⟨advancing, ackMax⟩
   obtain ⟨actual, actualRun, timers⟩ := advance_una_inner_timer_frame iR iM eR eM lwB lwE row ack
     seg.stamps ece mask ring flightWf sack issLo issHi una advancing ackMax maxLim congestion valid bounded copied
-  obtain ⟨other, otherRun, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+  obtain ⟨other, otherRun, _, _, _, _, _, _, _, _, _, _, _, _, now, _, _, _, _, _, _, _,
       _, _, _, idle, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, keepAlive, userTimeout, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, fromTw, _⟩ :=
     advance_una_inner_total_spec iR iM eR eM lwB lwE row ack seg.stamps ece mask ring flightWf sack issLo
       issHi una advancing ackMax maxLim congestion valid bounded copied
-  simp only [chosen, ↓reduceIte, actualRun] at run
+  simp only [chosen, ↓reduceIte, actualRun, bind_ok] at run
   obtain rfl := TcpLayerArrive.ok_inj run
   obtain rfl := TcpLayerArrive.ok_inj (otherRun.symm.trans actualRun)
-  exact ⟨timers, idle, keepAlive, userTimeout, fromTw⟩
+  obtain ⟨t1, t2, t3, t4, t5, t6⟩ := timers
+  refine ⟨⟨t1, t2, t3, ?_, t5, t6⟩,
+    (TcpEffect.eceHoldTimers_others before ece other).2.2.2.trans idle, keepAlive, userTimeout, fromTw⟩
+  rcases TcpEffect.startEceHold_cases before ece other with ⟨set, -⟩ | same
+  · refine Or.inr (Or.inl ?_)
+    have clock : other.now = row.now := now
+    rw [← clock]
+    exact (TcpEffect.le_holdEndFrom _ _).trans (congrArg UScalar.val set).ge
+  · rw [same]
+    exact t4
 
 end SyncAck
 end TcpLayerTopCloseArriveAckSyncSpec

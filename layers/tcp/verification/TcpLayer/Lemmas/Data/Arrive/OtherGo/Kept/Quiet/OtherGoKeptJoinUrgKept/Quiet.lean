@@ -472,13 +472,13 @@ theorem peerFin_est_kept_quiet_procRowOk
       (by rw [hest]; intro h; cases h) (Nat.le_of_lt hiu) env.una_le_max env.flight_le k_una g_max hidle'
       (by simpa only [decide_eq_true hiu] using hsa1) huna1
       (by simpa only [decide_eq_true hiu, Bool.true_and] using hzw1) hack hsyn rfl rfl hes
-      (fun _ hz => by
+      (fun flight _ hz => by
         rw [htk.retrans, hout_since]
-        exact w_zero hiu (by rwa [htk.send] at hz))
+        exact w_zero flight hiu (by rwa [htk.send] at hz))
       (fun h0 h1 => by
         rw [htk.retrans, hout_since]
         exact w_nz.1 h0 (by rwa [htk.send] at h1))
-      (fun before => (Nat.not_le_of_lt hiu before).elim)
+      (fun _ before => (Nat.not_le_of_lt hiu before).elim)
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
@@ -651,7 +651,7 @@ theorem peerFin_est_kept_quiet_procRowOk
         exact h0
       exact ⟨hcong', hecn'⟩
   obtain ⟨hcong', hecn'⟩ := hcong_ecn
-  have hmatch' := peerFin_rowMatchesInc (hbare := TcpLayerGoReply.emptyOutside_accept hverd)
+  have hmatch' := peerFin_rowMatchesInc (hoff := hrec.2.1.shift_off) (hbare := TcpLayerGoReply.emptyOutside_accept hverd)
       (hsc := by
       -- `stream_closed`: the kept join's reaction on an ACK of nothing new (`sc_kept`)
       dsimp only
@@ -705,10 +705,13 @@ theorem peerFin_est_kept_quiet_procRowOk
     (fun _ => ⟨htw_k, htwf_k⟩) hut_v hidle_pos hidle_ex hwake_eq
     hftw hkam_wf hutm_wf hidle_iff hrlo hrhi hkaf hus hos hlh hps hmatch'
     (peerFin_ecn_hold_clock hRows hslot hopen env hgo htk
-      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le hnow_le hnow' hrhi
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le hnow_le hnow' hrhi hrlo
       (fun _ => by
         rw [tecn]
         exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
+      (fun _ => by
+        rw [tecn]
+        exact TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_hold_end c2 sg _)
       (fun _ => hrt_k))
     (TcpLayerTopCloseArrivePeerFinResidual.peerFin_retransmit_armed hRows hDue hslot hopen hcs_nm
       hmatch0 env hgo htk (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le hnow_le howes'

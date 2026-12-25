@@ -23,17 +23,17 @@ fn plan_bound(r: usize, f: usize, s: usize) -> usize {
 
 /// `planRowBound`.
 fn plan_row_bound(r: usize, e: usize, f: usize, s: usize) -> usize {
-    436 + plan_bound(r, f, s) + 8 * e
+    450 + plan_bound(r, f, s) + 8 * e
 }
 
 /// `offerBound`.
 fn offer_bound(r: usize, e: usize, f: usize, s: usize) -> usize {
-    142 + 2 * plan_row_bound(r, e, f, s)
+    150 + 2 * plan_row_bound(r, e, f, s)
 }
 
 /// `chooseLenBound`.
 fn choose_len_bound(n: usize, r: usize, e: usize, f: usize, s: usize) -> usize {
-    12 + 2 * n + n * (1 + 2 * offer_bound(r, e, f, s))
+    12 + 21 * n + n * (1 + 2 * offer_bound(r, e, f, s))
 }
 
 /// `prepareBound`.

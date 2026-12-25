@@ -123,10 +123,9 @@ private theorem other_keeps {c : _root_.Link.Calls.Config} {q q' : _root_.Link.C
 theorem step_repliesHeld {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
     {e : _root_.Link.Calls.Ev} (held : RepliesHeld q) (step : _root_.Link.Calls.Step c q e q') :
     RepliesHeld q' ∧ ∀ x ∈ q'.addrs4, x ∈ q.addrs4 ∨ e = .address4 (.install x.2) := by
-  have onStation {e' : _root_.Link.Station.Ev} {arp' : _root_.Link.Station.State} {m : Bool}
-      (st : _root_.Link.Station.Step (q.station c) q.arp e' arp') :
-      RepliesHeld { q with arp := arp', nd := { q.nd with missedDeadline := m } } := fun o mem =>
-    (station_owed st o mem).elim (held o) id
+  have onStation {e' : _root_.Link.Station.Ev} {arp' : _root_.Link.Station.State}
+      (st : _root_.Link.Station.Step (q.station c) q.arp e' arp') : RepliesHeld { q with arp := arp' } :=
+    fun o mem => (station_owed st o mem).elim (held o) id
   cases e
   case station e' =>
     obtain ⟨_, _, st, _, rfl, _⟩ := step

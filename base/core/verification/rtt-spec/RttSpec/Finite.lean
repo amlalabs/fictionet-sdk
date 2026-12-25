@@ -87,25 +87,30 @@ theorem initial_refines (cfg : Tcp.Config.Checked) : Refines (initial cfg) (Tcp.
 theorem measure_refines (cfg : Tcp.Config.Checked) (before : State) (exact : Tcp.State)
     (sample : Nat) (refines : Refines before exact) :
     Refines (measure cfg before sample) (Tcp.measure cfg exact sample) := by
-  have contains := Precision.measure_contains cfg exact before.estimate sample refines.1
   have timer := Precision.timeout_refines cfg (Precision.update before.estimate sample)
-  unfold Precision.ContainsEstimate at contains
-  simp only [Tcp.measure] at contains
+  obtain ⟨enclosed, -, -, flag⟩ := refines
   cases he : exact.estimate with
   | none =>
-    have contains : (Precision.update before.estimate sample).Contains sample ((sample : Rat)/2) := by
-      simpa [he] using contains
-    have timer := timer _ _ contains
-    simp only [Refines, measure, Tcp.measure, he, Nat.min_zero]
-    exact ⟨contains, by omega, trivial, refines.2.2.2⟩
+    cases hb : before.estimate with
+    | some estimate => simp [hb, he] at enclosed
+    | none =>
+      have contains : (Precision.update before.estimate sample).Contains sample ((sample : Rat)/2) := by
+        rw [hb]; exact Precision.first_contains sample
+      have timer := timer _ _ contains
+      simp only [Refines, measure, Tcp.measure, he, Nat.min_zero]
+      exact ⟨contains, by omega, trivial, flag⟩
   | some pair =>
-    have contains : (Precision.update before.estimate sample).Contains
-        ((7*pair.1+sample)/8)
-        ((3*pair.2+max (pair.1-sample) ((sample : Rat)-pair.1))/4) := by
-      simpa [he] using contains
-    have timer := timer _ _ contains
-    simp only [Refines, measure, Tcp.measure, he, Nat.min_zero]
-    exact ⟨contains, by omega, trivial, refines.2.2.2⟩
+    cases hb : before.estimate with
+    | none => simp [hb, he] at enclosed
+    | some estimate =>
+      have contains : (Precision.update before.estimate sample).Contains
+          ((7*pair.1+sample)/8)
+          ((3*pair.2+max (pair.1-sample) ((sample : Rat)-pair.1))/4) := by
+        rw [hb]
+        exact Precision.next_contains estimate _ _ sample (by simpa [hb, he] using enclosed)
+      have timer := timer _ _ contains
+      simp only [Refines, measure, Tcp.measure, he, Nat.min_zero]
+      exact ⟨contains, by omega, trivial, flag⟩
 
 theorem observe_refines (cfg : Tcp.Config.Checked) (before : State) (exact : Tcp.State)
     (sample : Tcp.Sample) (refines : Refines before exact) :

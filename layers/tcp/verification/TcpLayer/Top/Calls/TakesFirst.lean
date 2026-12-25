@@ -49,7 +49,7 @@ theorem agreed_takes_first {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)
     rw [is, first]; exact taken.1 v (by rw [is]; rfl)
   · intro some_
     obtain ⟨v, vs, is⟩ := List.exists_cons_of_ne_nil some_
-    rw [is, first]; exact taken.2 v (by rw [is]; rfl)
+    rw [is, first]; exact taken.2.1 v (by rw [is]; rfl)
 
 /-- `reading_takes_first` of the reading of the invariant. -/
 theorem takes_first {cs : Nat → List (Inc Msg)}

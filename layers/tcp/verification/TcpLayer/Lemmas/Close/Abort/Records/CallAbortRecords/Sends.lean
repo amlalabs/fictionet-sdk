@@ -87,7 +87,7 @@ theorem call_abort_r1_cold_and_slot_wf
     exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (htx_imp htx))),
       (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
   · intro cs' l'
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [hr1_eq]; exact ringWf_clear hwfI.recv_ring
     · rw [hr1_eq]; exact ringWf_clear hwfI.send_ring
     · rw [hr1_eq]; exact hwfI.recv_storage
@@ -114,6 +114,7 @@ theorem call_abort_r1_cold_and_slot_wf
     · intro h; rw [hst1] at h; cases h
     · rw [hr1_eq]; exact FlightSlotWf.of_cleared _ _ _ _ _ _
     · rw [hr1_eq]; exact hwfI.initial_none
+    · intro hlis; rw [hst1] at hlis; cases hlis
 
 theorem call_abort_sends_host_queue
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -288,7 +289,7 @@ theorem call_abort_sends_finish
     (hno3_inc3 : NoPendingEndpointObligations tcpEndpointConfig inc3.agreed (entries inc3.log) inc3.start.isReopened (inc3.own.any Ev.isRebuilt))
     (htx_time : tx.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (logged_es : OnlyLogged ([x1, x2, x3].map (HostEv.conn (slotRecordId nm.row r))))
-    (hopen_first_es : NoActiveOpen ([x1, x2, x3].map (HostEv.conn (slotRecordId nm.row r))))
+    (hopen_first_es : NoOpenOrTimer ([x1, x2, x3].map (HostEv.conn (slotRecordId nm.row r))))
     (hR3 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.abortOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId nm.row r) inc.pair tx more])) cs' (tcpCookieTags cookieKey))
     (hhost_eq : toHostLog (l ++ [.abortOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId nm.row r) inc.pair tx more]) =
@@ -393,16 +394,12 @@ theorem call_abort_sends_finish
           · simp [names] at h0; rw [h0]; exact hm.in_names
         by_cases hself : n = nmId ∧ c = inc3
         · obtain ⟨rfl, rfl⟩ := hself
-          refine ⟨hend3, ⟨net, by rw [hinc3_pair]; exact hnet,
-            by rw [hinc3_proto, hinc3_agreed]; exact owedReplies_snoc_closed _ _ t .abort,
-            by rw [hinc3_proto, hinc3_agreed]; exact pendingAbort_snoc_closed _ _ t .abort,
-            fun _ => hend3,
-            hno3_inc3,
-            fun _ => Or.inr hend3, fun _ => hend3,
-            fun _ _ _ _ _ => Or.inr (Or.inr hend3),
-            fun _ _ _ _ _ _ _ => Or.inr hend3⟩, fun hrec' =>
+          refine TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended hend3 (by rw [hinc3_pair]; exact hnet)
+            (by rw [hinc3_proto, hinc3_agreed]; exact owedReplies_snoc_closed _ _ t .abort)
+            (by rw [hinc3_proto, hinc3_agreed]; exact pendingAbort_snoc_closed _ _ t .abort)
+            hno3_inc3 (fun hrec' =>
             closed_inc_ack_of_recoverable hR3 (hreop' nmId hn) (hls' nmId hn)
-              (hall_syns' nmId hn c hc') (by rw [hlat', ht_eq]; exact hhost_le') hrec' hn hc' hend3⟩
+              (hall_syns' nmId hn c hc') (by rw [hlat', ht_eq]; exact hhost_le') hrec' hn hc' hend3)
         · have hc0 : c ∈ cs n := by
             by_cases hnn : n = nmId
             · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hc'
@@ -478,6 +475,8 @@ theorem call_abort_sends_finish
           hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3 hfree
         text_kept := fun j r' c hact =>
           hdue.text_kept j r' c (hactBack j r' c hact).2
+        resend_kept := fun j r' c hact =>
+          (hdue.resend_kept j r' c (hactBack j r' c hact).2).mono hle
         ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
           obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed j r' c idx rx (hactBack j r' c hact).2 hrx hna hno
           refine ⟨h1, h2, h3, ?_⟩
@@ -537,9 +536,9 @@ theorem call_abort_sends_finish
         only_logged := by
           rw [hhost_eq]
           exact hrel.only_logged.append logged_es
-        open_first := by
+        opened := by
           rw [hhost_eq]
-          exact hrel.open_first.append hopen_first_es }
+          exact hrel.opened.append hopen_first_es }
   have hrecs : TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s cs →
       TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s' cs' := by
     intro hrec

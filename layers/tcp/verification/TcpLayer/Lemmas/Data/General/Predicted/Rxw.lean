@@ -10,6 +10,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Arrive.AdvanceUnaInner
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Conn.Unsent
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
@@ -500,17 +501,8 @@ theorem advance_una_inner_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option
   obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
   refine bind_ok_step hi2 ?_
   obtain ⟨x0, hx0, h⟩ := bind_ok_inv h
-  have hx0' : (if x.send.una <= i then
-      arrive.Conn.left_handshake_edge iR iM eR eM
-        (rxw a b { x with
-          incarnation := { x.incarnation with send := { x.incarnation.send with una := ack, next := i2, fin := f } },
-          owes := b1, flight := f1, send_buffer := r })
-        x.send.una ack
-    else ok (rxw a b { x with
-          incarnation := { x.incarnation with send := { x.incarnation.send with una := ack, next := i2, fin := f } },
-          owes := b1, flight := f1, send_buffer := r })) =
-      ok (rxw a b x0) := by
-    split at hx0
+  refine bind_ok_step (v := rxw a b x0) ?_ ?_
+  · split at hx0
     · rename_i hc
       simp only [hc, ↓reduceIte]
       exact left_handshake_edge_rxw iR iM eR eM _ _ _ _ a b hx0
@@ -518,7 +510,6 @@ theorem advance_una_inner_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option
       simp only [hc, ↓reduceIte]
       obtain rfl := ok_inj hx0
       rfl
-  refine bind_ok_step hx0' ?_
   dsimp only [rxw]
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   refine bind_ok_step (v := rxw a b x1) ?_ ?_
@@ -544,85 +535,32 @@ theorem advance_una_inner_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option
       · simp only [↓reduceIte] at hx1 ⊢
         exact recovery_ack_rxw iR iM eR eM _ _ _ _ a b hx1
   · dsimp only [rxw]
+    simp only [TcpEffect.allAckedDue_eq, TcpEffect.inFlightDue_eq, bind_ok, uncurry_apply_pair] at h ⊢
     split at h
     · rename_i hg
       simp only [hg, ↓reduceIte]
-      split at h
-      · rename_i h0
-        simp only [h0, ↓reduceIte]
-        obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-        refine bind_ok_step (set_retransmit_rxw iR iM eR eM _ _ _ a b hx2) ?_
-        obtain rfl := ok_inj h
-        rfl
-      · rename_i h0
-        simp only [h0, ↓reduceIte]
-        split at h
-        · rename_i hth
-          simp only [hth, ↓reduceIte]
-          obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-          refine bind_ok_step hi5 ?_
-          split at h
-          · rename_i hc
-            simp only [hth, Bool.not_true, Bool.and_false, Bool.false_or] at hc ⊢
-            simp only [hc, ↓reduceIte]
-            obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-            refine bind_ok_step (set_retransmit_rxw iR iM eR eM _ _ _ a b hx2) ?_
-            obtain rfl := ok_inj h
-            rfl
-          · rename_i hc
-            simp only [hth, Bool.not_true, Bool.and_false, Bool.false_or] at hc ⊢
-            simp only [hc, ↓reduceIte]
-            obtain rfl := ok_inj h
-            rfl
-        · rename_i hth
-          simp only [hth, Bool.false_eq_true, ↓reduceIte]
-          obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-          refine bind_ok_step (set_retransmit_rxw iR iM eR eM _ _ _ a b hx2) ?_
-          obtain rfl := ok_inj h
-          rfl
+      obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
+      refine bind_ok_step (set_retransmit_rxw iR iM eR eM _ _ _ a b hx2) ?_
+      obtain rfl := ok_inj h
+      rfl
     · rename_i hg
       simp only [hg, ↓reduceIte]
       obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
       refine bind_ok_step hi4 ?_
       obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-      refine bind_ok_step (v := rxw a b x2) ?_ ?_
-      · split at hx2
-        · rename_i h0
-          simp only [h0, ↓reduceIte]
-          exact set_retransmit_rxw iR iM eR eM _ _ _ a b hx2
-        · rename_i h0
-          simp only [h0, ↓reduceIte]
-          split at hx2
-          · rename_i hth
-            simp only [hth, ↓reduceIte]
-            split at hx2
-            · rename_i hfar
-              simp [hth] at hfar
-            · rename_i hfar
-              simp only [hth, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-              split at hx2
-              · rename_i hgt
-                simp only [hgt, ↓reduceIte]
-                exact set_retransmit_rxw iR iM eR eM _ _ _ a b hx2
-              · rename_i hgt
-                simp only [hgt, ↓reduceIte]
-                obtain rfl := ok_inj hx2
-                rfl
-          · rename_i hth
-            simp only [hth, Bool.false_eq_true, ↓reduceIte]
-            exact set_retransmit_rxw iR iM eR eM _ _ _ a b hx2
-      · dsimp only [rxw]
-        obtain ⟨bi, hbi, h⟩ := bind_ok_inv h
-        refine bind_ok_step hbi ?_
-        split at h
-        · rename_i hc
-          simp only [hc, ↓reduceIte]
-          obtain rfl := ok_inj h
-          rfl
-        · rename_i hc
-          simp only [hc, Bool.false_eq_true, ↓reduceIte]
-          obtain rfl := ok_inj h
-          rfl
+      refine bind_ok_step (v := rxw a b x2) (set_retransmit_rxw iR iM eR eM _ _ _ a b hx2) ?_
+      dsimp only [rxw]
+      obtain ⟨bi, hbi, h⟩ := bind_ok_inv h
+      refine bind_ok_step hbi ?_
+      split at h
+      · rename_i hc
+        simp only [hc, ↓reduceIte]
+        obtain rfl := ok_inj h
+        rfl
+      · rename_i hc
+        simp only [hc, Bool.false_eq_true, ↓reduceIte]
+        obtain rfl := ok_inj h
+        rfl
 
 theorem advance_una_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32))
     (a : Bool) (b : U16)

@@ -145,7 +145,7 @@ theorem advancing_ack_round_reason {B E : Type}
   have preparedCold := facts.prepared_cold
   obtain ⟨_, preparedClock, preparedCount⟩ := facts.prepared_count
   have rowRepair := facts.row_repair
-  obtain ⟨run, ackedRecover, _⟩ := advance advancing
+  obtain ⟨⟨advanced, run, stepped⟩, ackedRecover, _⟩ := advance advancing
   have selectedAcked : TcpLayerTopCloseArriveAckSyncSpec.SackStageKept acked selected := by
     rcases outcome with same | entryFacts
     · exact same
@@ -163,7 +163,17 @@ theorem advancing_ack_round_reason {B E : Type}
     rw [frame.recover_kept]
     exact Nat.not_lt.mpr within
   obtain ⟨ackedFacts, feedback⟩ :=
-    (TcpLayerTopAckStageGate.advance_una_inner_gate iR iM eR eM prepared acked ack _ _ run).2.2.1
+    (show prepared.congestion.recovery = .Fast →
+        prepared.congestion.recover.val + 1 ≤ prepared.send.max.val →
+        ¬ prepared.congestion.recover.val < ack.val → acked.congestion.recovery = .Fast →
+        TcpLayerTopAckStageGate.FastAcked prepared acked ∧
+          TcpLayerTopAckStageGate.RoundFeedback prepared acked ack by
+      have facts := (TcpLayerTopAckStageGate.advance_una_inner_gate iR iM eR eM prepared advanced
+        ack _ _ run).2.2.1
+      rw [stepped]
+      intro isFast recoverSpan notPast stays
+      obtain ⟨fastAcked, feedback⟩ := facts isFast recoverSpan notPast stays
+      exact ⟨fastAcked, ⟨feedback.timing.last, feedback.timing.until_⟩, feedback.count⟩)
       preparedFast (by rw [frame.recover_kept, facts.prepared_max]; exact recoverMax) preparedWithin
       ackedFast
   have oldTiming : TcpLayerTopAckStageGate.RoundTiming before prepared :=
@@ -187,8 +197,11 @@ theorem advancing_ack_round_reason {B E : Type}
     have mode : acked.congestion.repair = .Partial := by
       rw [rowCongestion, selectedAcked.congestion] at rowRepair
       exact rowRepair.trans partialRepair
-    rw [rowCold, rowResend, selectedAcked.send_cold, selectedAcked.resend]
-    exact ackedFacts.2.2.1 mode
+    obtain ⟨seen, notLost⟩ := ackedFacts.2.2.1 mode
+    refine ⟨by rw [rowCold, selectedAcked.send_cold]; exact seen, ?_⟩
+    rcases rowResend with kept | resent
+    · rw [kept, selectedAcked.resend]; exact notLost
+    · exact resent.not_lost
 
 /-- A non-advancing ACK in fast recovery preserves round timing. Only SACK ingestion or
 an elapsed round deadline can reset the count. -/
@@ -200,6 +213,7 @@ theorem same_ack_round_reason {B E : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
     (fast : before.congestion.recovery = .Fast) (noAdvance : ¬ before.send.una.val < ack.val)
+    (atMax : row.send.next = row.send.max)
     (mss : before.congestion.mss.val ≤ 65535)
     (len : sack_len.val ≤ 4) (unaLower : 4294967296 ≤ before.send.una.val)
     (unaLimit : before.send.una.val < seq.LIMIT.val) (unaMax : before.send.una.val ≤ before.send.max.val)
@@ -271,7 +285,8 @@ theorem same_ack_round_reason {B E : Type}
       · rw [partialRepair] at mode
         cases mode
     refine ⟨keptCount, by rw [rowCold, selectedAcked.send_cold, duplicateFacts.partial_ack, preparedCold], ?_⟩
-    rw [rowResend, selectedAcked.resend, duplicateFacts.partial_owed (frame.repair_kept.trans partialRepair)]
+    rw [rowResend.resolve_right fun resent => resent.next_ne_max atMax, selectedAcked.resend,
+      duplicateFacts.partial_owed (frame.repair_kept.trans partialRepair)]
     exact preparedResend
 
 /-- Fast recovery entered after the old recovery point schedules the first repair. -/
@@ -297,7 +312,9 @@ theorem ack_stage_entry_first {B E : Type}
   have duplicate := facts.nonadvancing
   have outcome := facts.sack_outcome
   have rowCongestion := facts.row_congestion
-  have rowResend := facts.row_resend
+  rcases facts.row_resend with rowResend | resent
+  swap
+  · exact resent.first_owed
   rw [rowResend]
   rcases outcome with same | entryFacts
   · rw [same.resend]

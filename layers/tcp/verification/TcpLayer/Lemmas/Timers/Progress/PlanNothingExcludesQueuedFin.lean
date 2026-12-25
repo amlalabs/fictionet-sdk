@@ -22,7 +22,6 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
-import TcpLayer.Lemmas.Frame.Resend
 import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
 import TcpLayer.Lemmas.Handshake.SynSent.Owed
@@ -43,6 +42,7 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Output.FinGoes
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -346,21 +346,19 @@ theorem row_matches_planner_writeback
       mem.coreconvertAsMutSelf_RunsSliceRunInst}
     {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {row : conn.Conn Bf Rn}
     (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
-    (owes : Bool) (resend : conn.Resend) (clock persist wake : U64)
-    (forward : row.now.val ≤ clock.val) (cleared : resend = row.incarnation.resend ∨ resend = .No) :
+    (owes : Bool) (clock persist wake : U64) (forward : row.now.val ≤ clock.val) :
     RowMatchesInc deviceMtu lwB lwE l nm
       { row with
-        owes := owes, incarnation.resend := resend, now := clock,
+        owes := owes, now := clock,
         incarnation.timers := { row.timers with persist := persist, wake := wake } } inc := by
-  refine TcpLayerTopFrame.rowMatchesInc_row_step
-    (TcpLayerTopFrame.rowMatchesInc_resend matched resend cleared) [] ?_ ?_
+  refine TcpLayerTopFrame.rowMatchesInc_row_step matched [] ?_ ?_
   · intro part _
     cases part <;> simp [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer, forward]
   · intro _ impossible
     simp at impossible
 
 /-- A selected fallback acknowledgment keeps the slot ready while denial clears
-only resend and a reached persist deadline. No send event is credited here. -/
+only a reached persist deadline. No send event is credited here. -/
 theorem slotInv_denied_ack_selected
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -375,7 +373,6 @@ theorem slotInv_denied_ack_selected
       wake = row.timers.wake) :
     let reached : Prop := row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val
     let after : conn.Conn Bf Rn := { row with
-      incarnation.resend := .No
       now := if eff > row.now then eff else row.now
       incarnation.timers := { row.timers with
         persist := if reached then seq.FAR else row.timers.persist
@@ -391,7 +388,6 @@ theorem slotInv_denied_ack_selected
   dsimp only
   rw [clockEq]
   let after : conn.Conn Bf Rn := { row with
-    incarnation.resend := .No
     now := eff
     incarnation.timers := { row.timers with
       persist := if row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val
@@ -400,7 +396,7 @@ theorem slotInv_denied_ack_selected
   have frame : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i after) after inc := by
     intro inc matched
-    exact row_matches_planner_writeback mem matched row.owes .No eff _ wake nowLe (.inr rfl)
+    exact row_matches_planner_writeback mem matched row.owes eff _ wake nowLe
   have hback : ∀ inc, ActiveAt deviceMtu laws cs l i after inc → ActiveAt deviceMtu laws cs l i row inc :=
     fun inc active => TcpLayerTopTimersTickCalmIdle.activeAt_back' h active rfl rfl
   have rd : RowReadyOrDeferred after := Or.inl ready
@@ -421,7 +417,7 @@ theorem slotInv_denied_ack_selected
     · simpa only [hit, ↓reduceIte, whenNotReached hit] using h.timers_wake_eq
   refine
     { row_now_le := Nat.le_refl _
-      row_ecn_hold_clock := h.row_ecn_hold_clock.of_frame rfl id rfl clock
+      row_ecn_hold_clock := h.row_ecn_hold_clock.of_frame rfl id rfl clock (now := nowLe)
       row_fresh_isn := h.row_fresh_isn.of_frame id rfl rfl rfl rfl rfl clock
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
@@ -466,6 +462,7 @@ theorem slotInv_denied_ack_selected
       fin_queued_progress := fun _ _ _ => Or.inl rd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl rd
       text_kept := fun _ _ => .of_ready rd
+      resend_kept := fun _ _ => .of_ready rd
       unsent_progress := fun _ _ _ _ _ _ => Or.inl rd
       pending_reset_tracked := fun _ => ready
       pending_report_pullable := fun inc active => h.pending_report_pullable inc (hback inc active) }
@@ -512,7 +509,7 @@ theorem slotInv_denied_ack_selected
 #print axioms slotInv_denied_ack_selected
 
 /-- A held row with a queued FIN, nothing before it and no ECN hold: the peer's
-window is zero. The FIN waits there for the persist timer. -/
+window takes nothing at SND.UNA. The FIN waits there for the persist timer. -/
 theorem held_fin_queued_ready
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -525,7 +522,7 @@ theorem held_fin_queued_ready
     {inc : Inc Msg} (active : ActiveAt deviceMtu laws cs l i row inc)
     (queued : row.send.fin = conn.Fin.Queued) (same : row.send.una = row.send.max)
     (empty : row.send_buffer.len = 0#usize) (notHeld : row.ecn.timer_hold = false) :
-    row.send.window = 0#u64 := by
+    WindowShut row.send := by
   have opened : row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧ row.state ≠ .SynReceived ∧
       HasFourTuple row.state := by
     have planning := held
@@ -553,16 +550,29 @@ theorem held_fin_queued_ready
   · exact absurd (notHeld.symm.trans hold) (by decide)
   · exact absurd fast (queued_fin_alone_not_fast mem reads invariant active queued same notListen notSyn notSynReceived)
   · by_contra opened
-    have due : TcpEffect.finDue row = true := by
-      simp only [TcpEffect.finDue, bne_iff_ne.mpr opened, Bool.true_or]
-    have fits : TcpEffect.finFits row (core.num.U64.saturating_add row.incarnation.send.next 0#u64) = true := by
-      refine TcpEffect.finFits_una (UScalar.eq_of_val_eq ?_)
+    have position : (core.num.U64.saturating_add row.incarnation.send.next 0#u64).val =
+        row.send.una.val := by
       rw [Library.u64_saturating_add_val]
       have small := row.incarnation.send.next.hBounds
       have : row.incarnation.send.next.val = row.incarnation.send.una.val := congrArg UScalar.val nextUna
       scalar_tac
+    obtain ⟨wide, before⟩ := not_or.mp opened
+    have due : TcpEffect.finDue row
+        (core.num.U64.saturating_add row.incarnation.send.next 0#u64) = true := by
+      simp only [TcpEffect.finDue, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+      refine .inl ⟨?_, .inl ?_⟩
+      · show UScalar.val _ < UScalar.val _
+        rw [position, Library.u64_saturating_add_val]
+        have small := row.send.una.hBounds
+        have room := (bounds four).max_lt_limit
+        have limit := seq.LIMIT_val
+        change row.send.una.val < min _ (row.send.una.val + row.send.taken.val)
+        scalar_tac
+      · show UScalar.val _ < UScalar.val _
+        rw [position]
+        exact Nat.lt_of_not_le before
     have fin : row.incarnation.send.fin = .Queued := queued
-    simp only [TcpEffect.finGoesValue, fin, due, fits, decide_true, Bool.and_self] at waits
+    simp only [TcpEffect.finGoesValue, fin, due, decide_true, Bool.and_self] at waits
     cases waits
 
 #print axioms held_fin_queued_ready

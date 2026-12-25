@@ -25,7 +25,7 @@ theorem recordAt_same_reading (rel : TcpTopRel mem laws config key cookieKey dev
     recordAt ds (toHostLog log) nm = recordAt cs (toHostLog log) nm :=
   Uniq.recordAt_every_reading own reads
     (fun nm named => ⟨rows.reopen_no_syn_data nm named, rows.listen_start_clean nm named⟩)
-    rel.open_first (fun _ _ logged _ _ _ _ _ call opens => kept_activeOpen_local rel.kept logged call opens)
+    rel.opened.first (fun _ _ logged _ _ _ _ _ call opens => kept_activeOpen_local rel.kept logged call opens)
     (fun _ named _ last => TcpLayerTopHandshakeIcmpNoMatch.canonical_last own rows named last) named
 
 end TcpLayerTopJoin

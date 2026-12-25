@@ -235,10 +235,10 @@ theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
         exact Or.inl ⟨hnm_l, hold, hno_l⟩
   have stepLogged : OnlyLogged (toHostLog [ev]) :=
     OnlyLogged.arrival (by simp [H.act])
-  have noActiveOpen : NoActiveOpen (toHostLog [ev]) :=
-    NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
+  have noActiveOpen : NoOpenOrTimer (toHostLog [ev]) :=
+    NoOpenOrTimer.conn (by intro _ _ _ _ equal; cases equal)
   exact ⟨⟨hkept', hclk', hq', ⟨endCs cs nm init inc x m d, hR', hRows', hNB', hDue'⟩,
     hrel.only_logged.appendCalls stepLogged,
-    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
+    hrel.opened.appendCalls noActiveOpen⟩, hat', hot'⟩
 
 end TcpLayerTopHandshakeSynRecvEndNextRel

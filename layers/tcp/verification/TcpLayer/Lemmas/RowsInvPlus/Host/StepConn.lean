@@ -303,7 +303,8 @@ theorem step_status_or_setting_conn_plus
             by rw [hpres.generation]; exact hgen_pos⟩,
           fun hft => ?_, by rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight,
           hwf_i.initial_none.of_frame (by rw [hpres.send])
-            (by have same := congrArg conn.SendCold.iw_sent hpres.send_cold; exact same) (by rw [hpres.send])⟩
+            (by have same := congrArg conn.SendCold.iw_sent hpres.send_cold; exact same) (by rw [hpres.send]),
+          by rw [hpres.state, hpres.send_buffer]; exact hwf_i.listener_empty⟩
         have a1 := (hwf_i.connected (hpres.state ▸ hft)).iss_min
         have a2 := (hwf_i.connected (hpres.state ▸ hft)).iss_le_una
         have a3 := (hwf_i.connected (hpres.state ▸ hft)).una_le_next
@@ -370,8 +371,10 @@ theorem step_status_or_setting_conn_plus
   have hNB' : NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) :=
     { rto_floor := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
-        · obtain ⟨ta, hta, hle⟩ := hNB.rto_floor i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ (hpres.timer_retx ▸ hne)
-          exact ⟨ta, Nat.le_trans hta hnow_ge, by rw [hpres.rtt, hpres.timer_retx]; exact hle⟩
+        · obtain ⟨ta, hta, hle⟩ := rtoFloorOf_kept
+            (fun held => hpres.ecn_hold.trans held) hpres.rtt (hNB.rto_floor i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
+              (hpres.timer_retx ▸ hne))
+          exact ⟨ta, Nat.le_trans hta hnow_ge, by rw [hpres.timer_retx]; exact hle⟩
         · exact hNB.rto_floor j rj c0 ha0 hne
       persist_floor := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
@@ -533,11 +536,19 @@ theorem step_status_or_setting_conn_plus
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
         · exact (hDue.text_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_frame
             (fun d => d.imp hpres.owes_mono (fun d => by rw [hpres.cold_deferred]; exact d))
-            (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send])
+            (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send])
             (by rw [hpres.send_buffer]) (by rw [hpres.agreed]) (by rw [hpres.agreed])
             (by have same := congrArg conn.SendCold.ts_bytes hpres.send_cold; exact same)
             (by have same := congrArg conn.SendCold.ts_bytes_at hpres.send_cold; exact same) (fun h => hpres.ecn_hold.trans h) (by rw [hpres.timer_persist]) (by rw [hpres.state]; exact id)
         · exact hDue.text_kept j rj c0 ha0
+      resend_kept := fun j rj c0 ha => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
+        · exact (hDue.resend_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_frame
+            (fun d => d.imp hpres.owes_mono (fun d => by rw [hpres.cold_deferred]; exact d))
+            (by rw [hf_clk]; exact hclk_le) (by rw [hpres.state]; exact id)
+            (congrArg (·.iss) hpres.send) (congrArg (·.una) hpres.send) (congrArg (·.next) hpres.send)
+            (congrArg (·.max) hpres.send) hkept.retry_since hpres.retrans_r2_syn hpres.retrans_count
+        · exact (hDue.resend_kept j rj c0 ha0).mono (by rw [hf_clk]; exact hclk_le)
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
@@ -573,7 +584,7 @@ theorem step_status_or_setting_conn_plus
         · exact hDue.pending_reset_tracked j rj hsj0 hne
       pending_report_pullable := fun _ _ _ ha hno => absurd ha.2.2.2.no_pending_obl hno }
   exact ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue, ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
-    hRel'.only_logged, hRel'.open_first⟩
+    hRel'.only_logged, hRel'.opened⟩
 
 end StatusSet
 

@@ -245,7 +245,7 @@ theorem hack_allow_of_emit {Bf Rn : Type}
     intro h0
     have := TcpLayerTopDataArriveRfcCore.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto h0
     rw [hsnd.1] at this; cases this
-  rcases hheld.2.2.2.2.2.2.2 lwE hiu huna_nxt hnm htext hsf with ⟨hsmax, howd⟩ | ⟨hka1, hka2⟩
+  rcases hheld.2.2.2.2.2.2 lwE hiu huna_nxt hnm htext hsf with ⟨hsmax, howd⟩ | ⟨hka1, hka2⟩
   · -- The owed acknowledgment at `empty_seq`.
     obtain ⟨-, -, hcredit⟩ := hrm.ack_allowance_sync hft hnss
     rcases hcredit howd with h | h | hopen
@@ -386,7 +386,7 @@ theorem hwu_of_emit {Bf Rn : Type}
     have := (hff.synSent_only hss).2.2; rw [hb1] at this; cases this
   have hiu : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := ready.iss_una
   have hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max
-  rcases hheld.2.2.2.2.2.2.2 lwE hiu huna_nxt hnm htext hsf with ⟨_, howd⟩ | ⟨hka1, hka2⟩
+  rcases hheld.2.2.2.2.2.2 lwE hiu huna_nxt hnm htext hsf with ⟨_, howd⟩ | ⟨hka1, hka2⟩
   · -- The owed acknowledgment at SND.MAX: with no credit and no owed acknowledgment, the
     -- window update a RECEIVE that returned octets owes.
     refine hrm.ack_owed_read hft hnss howd h0 ?_

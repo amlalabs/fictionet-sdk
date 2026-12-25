@@ -456,10 +456,14 @@ theorem wrapping6_callNow (s : ArrayLink) (now : U64) (hop : U128) (out : Slice 
 abbrev ArpFailureDue (row : Neighbour) (now : U64) : Prop :=
   LinkEffect.isPending row.kept ∧ row.sent = ARP_ATTEMPTS ∧ spaced row.asked now = ok true
 
-private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (address : U32) :
+private theorem failed4_place_loop_read (neighbours : Slice Neighbour) (now : U64) (address : U32) :
     ∀ (fuel : Nat) (index : Usize), neighbours.length - index.val = fuel →
-      ∃ result, fictionet_layer_link.Link.failed4_loop now address neighbours index = ok result ∧
-        (result = true ↔ ∃ n ∈ neighbours.val.drop index.val,
+      ∃ result, fictionet_layer_link.Link.failed4_place_loop now address neighbours index = ok result ∧
+        result.val ≤ neighbours.length ∧
+        (∀ h : result.val < neighbours.val.length,
+          let row := neighbours.val[result.val]
+          row.kept = .Empty ∧ row.address = address ∧ now.val < row.until.val) ∧
+        (result.val < neighbours.length ↔ ∃ n ∈ neighbours.val.drop index.val,
           n.kept = .Empty ∧ n.address = address ∧ now.val < n.until.val) := by
   intro fuel
   induction fuel with
@@ -471,8 +475,9 @@ private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (ad
     have past : neighbours.val.length ≤ index.val := by
       unfold Slice.length at remaining
       omega
-    rw [fictionet_layer_link.Link.failed4_loop.eq_1, ite_eq_right stop]
-    exact ⟨false, rfl, by simp [List.drop_eq_nil_iff.mpr past]⟩
+    rw [fictionet_layer_link.Link.failed4_place_loop.eq_1, ite_eq_right stop]
+    exact ⟨Slice.len neighbours, rfl, le_rfl, (fun h => (Nat.lt_irrefl _ h).elim),
+      by simp [List.drop_eq_nil_iff.mpr past]⟩
   | succ fuel ih =>
     intro index remaining
     have inside : index.val < neighbours.length := by omega
@@ -486,14 +491,15 @@ private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (ad
     have entries : neighbours.val.drop index.val = row :: neighbours.val.drop next.val := by
       rw [nextIndex, entry]
       exact (List.cons_getElem_drop_succ (h := inside)).symm
-    obtain ⟨rest, recurse, readRest⟩ := ih next (by omega)
-    rw [fictionet_layer_link.Link.failed4_loop.eq_1, ite_eq_left step, read, Std.bind_ok]
+    obtain ⟨rest, recurse, restBound, restRow, readRest⟩ := ih next (by omega)
+    rw [fictionet_layer_link.Link.failed4_place_loop.eq_1, ite_eq_left step, read, Std.bind_ok]
     by_cases live : row.kept = .Empty ∧ row.address = address ∧ now.val < row.until.val
     · rw [live.1]
       have before : now < row.until := live.2.2
       simp only [Std.bind_ok, ↓reduceIte, live.2.1, before]
-      exact ⟨true, rfl, fun _ => ⟨row, by simp [entries], live⟩, fun _ => rfl⟩
-    · have continued : rest = true ↔ ∃ n ∈ neighbours.val.drop index.val,
+      exact ⟨index, rfl, inside.le, (by intro _; rwa [← entry]),
+        fun _ => ⟨row, by simp [entries], live⟩, fun _ => inside⟩
+    · have continued : rest.val < neighbours.length ↔ ∃ n ∈ neighbours.val.drop index.val,
           n.kept = .Empty ∧ n.address = address ∧ now.val < n.until.val := by
         rw [readRest, entries]
         constructor
@@ -503,7 +509,7 @@ private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (ad
           rcases List.mem_cons.mp member with rfl | tail
           · exact (live classified).elim
           · exact ⟨n, tail, classified⟩
-      refine ⟨rest, ?_, continued⟩
+      refine ⟨rest, ?_, restBound, restRow, continued⟩
       cases kept : row.kept with
       | Empty =>
         simp only [Std.bind_ok, ↓reduceIte]
@@ -514,18 +520,35 @@ private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (ad
       | Wanted | Unresolved | Resolved =>
         simp [increment, Std.bind_ok, recurse]
 
+/-- The cooldown scan selects a live failed row for this address, or returns the table length. -/
+theorem failed4_place_read_at (s : ArrayLink) (now : U64) (target : U32) :
+    ∃ place, fictionet_layer_link.Link.failed4_place Mem s now target = ok place ∧
+      place.val ≤ s.neighbours.val.length ∧
+      (∀ h : place.val < s.neighbours.val.length,
+        let row := s.neighbours.val[place.val]
+        row.kept = .Empty ∧ row.address = target ∧ now.val < row.until.val) ∧
+      (place.val < s.neighbours.val.length ↔ ∃ row ∈ s.neighbours.val,
+        row.kept = .Empty ∧ row.address = target ∧ now.val < row.until.val) := by
+  obtain ⟨place, read, bound, selected, present⟩ := failed4_place_loop_read s.neighbours.to_slice now
+    target s.neighbours.to_slice.length 0#usize (Nat.sub_zero _)
+  refine ⟨place, ?_, ?_, ?_, ?_⟩
+  · unfold fictionet_layer_link.Link.failed4_place
+    rw [mem_nb_ref, Std.bind_ok]
+    exact read
+  · simpa only [Slice.length, Array.val_to_slice] using bound
+  · simpa only [Array.val_to_slice] using selected
+  · simpa only [Slice.length, Array.val_to_slice, show (0#usize).val = 0 by rfl, List.drop_zero] using present
+
 /-- The native ARP lookup finds exactly the unexpired cooldown for this next hop. -/
 theorem failed4_read_at (s : ArrayLink) (now : U64) (target : U32) :
     ∃ result, fictionet_layer_link.Link.failed4 Mem s now target = ok result ∧
       (result = true ↔ ∃ row ∈ s.neighbours.val,
         row.kept = .Empty ∧ row.address = target ∧ now.val < row.until.val) := by
-  obtain ⟨result, read, exactRead⟩ := failed4_loop_read s.neighbours.to_slice now
-    target s.neighbours.to_slice.length 0#usize (Nat.sub_zero _)
-  refine ⟨result, ?_, ?_⟩
+  obtain ⟨place, read, _, _, present⟩ := failed4_place_read_at s now target
+  refine ⟨decide (place < 8#usize), ?_, ?_⟩
   · unfold fictionet_layer_link.Link.failed4
-    rw [mem_nb_ref, Std.bind_ok]
-    exact read
-  · simpa only [Array.val_to_slice, show (0#usize).val = 0 by rfl, List.drop_zero] using exactRead
+    rw [read, Std.bind_ok, LinkLayerArp.neighbours_len_eq s, Std.bind_ok]
+  · simpa only [decide_eq_true_eq, UScalar.lt_equiv, Array.property] using present
 
 /-- A next hop in cooldown does not open a new ARP resolution round. -/
 theorem resolve4_during_cooldown (s : ArrayLink) (now : U64) (target : U32)

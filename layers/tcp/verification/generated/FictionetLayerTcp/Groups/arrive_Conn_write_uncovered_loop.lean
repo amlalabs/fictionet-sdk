@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
-public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.ring_Ring_write_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

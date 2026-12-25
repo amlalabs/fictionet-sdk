@@ -227,7 +227,9 @@ theorem quietUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (
   case ts => exact ⟨id, fun state hstate => ⟨state, hstate, rfl, rfl, rfl, rfl⟩⟩
   case rxProc => simp
   case alive => simp
-  case rto => exact ⟨rtoAfter_snoc_user _ _ _ t uc hnc, fun y => lastSend_snoc_user _ _ _ y t uc⟩
+  case rto =>
+    have kept := rtoAfter_snoc_user tcpEndpointConfig.rto inc.agreed (entries inc.log) t uc hnc
+    exact ⟨kept, TcpLayerRtoWhole.wholeRto_same kept (by simp [Entry.isRtt]), fun y => lastSend_snoc_user _ _ _ y t uc⟩
   case stall =>
     refine ⟨by rw [hproj], fun y hout => ⟨stalledSince_snoc_user _ _ y t uc hnc hout, ?_, ?_⟩⟩
     · exact rtoProbeSince_snoc_keep _ _ _ _ (fun _ _ h => by cases h) (fun _ _ _ h => by cases h)
@@ -313,7 +315,7 @@ theorem statusSet_parts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Na
     | exact hpres.orphaned
     | exact hstep.karn_eq
     | exact ⟨hstep.has_rx_ack, hstep.last_rx_ack⟩
-    | exact ⟨hstep.ecn_ece, hstep.ecn_cwr, hstep.ecn_red, hstep.ecn_th⟩
+    | exact ⟨hstep.ecn_ece, hstep.ecn_cwr, hstep.ecn_red, hstep.ecn_th, hpres.ecn_hold_end⟩
     | (simp only [Part.Same, hpres.state, hpres.ends, hpres.bound, hpres.agreed, hpres.send,
         hpres.timer_ack, hpres.recv, hpres.recv_cold, hpres.opened, hpres.congestion,
         hstep.probe_ans_eq, hpres.reopen, hpres.ack_owed, hpres.last_ack_sent, hpres.send_buffer,

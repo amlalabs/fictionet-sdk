@@ -581,6 +581,7 @@ theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
   -- the old row's facts
   have hle_rcv := ((hRows.slot_wf at_ c H.slot).connected hft).next_le_edge
   have o_rhi := ((hRows.slot_wf at_ c H.slot).connected hft).rto_max
+  have o_rlo := ((hRows.slot_wf at_ c H.slot).connected hft).rto_min
   have hiss_max := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows H.reads H.slot hst6
     hlast H.match0
   obtain ⟨_, -, -, htr⟩ := (H.reads.1 (slotRecordId at_ c) H.match0.in_names).2.2.2.2.2.2.2.2 inc
@@ -606,13 +607,14 @@ theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
   have hs_le : s.clock.val ≤ s'.clock.val := by
     rw [H.clk, H.rel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
   have hnow' : c.now.val ≤ s'.clock.val := by rw [H.now_eq, H.clk]
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, t_rhi, -⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, t_rlo, t_rhi, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses hRows H.nb H.slot H.cs_nm H.match0
-      H.env hst3 hrfin hseg H.rst H.syn H.ackf hverd H.go H.run hs_le
+      H.env hst3 hrfin hseg H.rst H.syn H.ackf hverd H.go H.run
+      (H.rel.clock_inv.row_ecn_hold_clock at_ c H.slot) hs_le
   have hecn_hold_clock : EcnHoldClock c' s'.clock :=
     TcpLayerTopCloseArriveClosingGoTiming.close_go_ecn_hold_clock (bufLaw laws) (runsLaw laws) H.env
       hst3 hrfin hseg H.rst H.syn H.ackf hverd H.go H.run
-      (H.rel.clock_inv.row_ecn_hold_clock at_ c H.slot) o_rhi t_rhi hs_le hnow'
+      (H.rel.clock_inv.row_ecn_hold_clock at_ c H.slot) o_rhi t_rhi o_rlo t_rlo hs_le hnow'
   -- the reaction's entries and the call log after `l`
   have hes0 : ∀ e ∈ burstEs (X).t (rttOf c sg.stamps ack tv) none optCong emit ++ rr, ReactEntry e :=
     TcpLayerTopCloseArrivePeerFinResidual.burstEs_react hrs
@@ -728,7 +730,7 @@ theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
       (fun e he => (hrs e he).1)) H.reads hRows H.nb
     H.due H.slot
     H.cs_nm H.match0 H.env hst3 hrfin hseg H.rst H.syn H.ackf hverd rfl rfl rfl rfl rfl hq0.symm H.go
-    H.run hes0 hs_le hr_names
+    H.run hes0 (H.rel.clock_inv.row_ecn_hold_clock at_ c H.slot) hs_le hr_names
     (fun hcw hlt => TcpLayerTopCloseArriveClosingGoTiming.closeWait_go_rto_armed (bufLaw laws)
       (runsLaw laws) H.env H.match0 hcw hrfin hseg H.rst H.syn H.ackf hverd H.go H.run
       (TcpLayerTopCloseArriveClosingGoRest.close_go_old_rto H.reads hRows H.due H.slot H.cs_nm

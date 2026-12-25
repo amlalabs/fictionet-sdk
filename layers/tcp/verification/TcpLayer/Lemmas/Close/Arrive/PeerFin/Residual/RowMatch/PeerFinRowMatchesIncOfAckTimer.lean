@@ -182,6 +182,8 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
       StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
     -- the arrival is accepted or carries a FIN: the pacing does not read it
     (hbare : TcpLayerGoReply.emptyOutside c arv.segment = false)
+    -- Snd.Wind.Shift is zero while window scaling is off
+    (hoff : TcpLayerTopRowReads.ShiftOff c)
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
       awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
@@ -190,7 +192,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
       (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hst).2.2.2.2
-  apply peerFin_rowMatchesInc_arm (cookieKey := cookieKey) (deviceMtu := deviceMtu) (hawaits := hawaits) (hunack_le := hunack'.2)
+  apply peerFin_rowMatchesInc_arm (cookieKey := cookieKey) (deviceMtu := deviceMtu) (hawaits := hawaits) (shiftOff := hoff) (hunack_le := hunack'.2)
     (hack_arm := peerFin_ackArm_of_tw htw_ack' fun htw hne => by
       rcases htimer_ack' htw with hsame | hpos
       · rw [hsame] at hne
@@ -329,6 +331,8 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
     -- the arrival is accepted or carries a FIN: the pacing does not read it
     (hbare : TcpLayerGoReply.emptyOutside c arv.segment = false)
+    -- Snd.Wind.Shift is zero while window scaling is off
+    (hoff : TcpLayerTopRowReads.ShiftOff c)
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
       awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
@@ -337,7 +341,7 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hst).2.2.2.2
-  apply peerFin_rowMatchesInc_arm (cookieKey := cookieKey) (deviceMtu := deviceMtu) (hawaits := hawaits) (hunack_le := hunack'.2)
+  apply peerFin_rowMatchesInc_arm (cookieKey := cookieKey) (deviceMtu := deviceMtu) (hawaits := hawaits) (shiftOff := hoff) (hunack_le := hunack'.2)
     (hack_arm := fun hne => by
       rcases hack_timer' hne with hsame | hpos
       · rw [hsame] at hne

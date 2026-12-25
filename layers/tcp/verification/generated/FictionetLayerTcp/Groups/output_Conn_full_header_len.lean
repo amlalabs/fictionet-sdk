@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_header_len
-public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.output_Conn_outgoing
 public section

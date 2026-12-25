@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RtoFloor
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -49,6 +50,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Lemmas.Timers.Waited
 
 /-! # Timer clauses of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoTimers`)
 
@@ -98,23 +100,6 @@ private theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b 
   · exact h0 rfl
   · exact h1 rfl
 
-/-- A deadline at least now plus the RTO is the RTO floor `NotBeforeInv.rto_floor` states,
-armed now. -/
-private theorem floor_of_deadline {B E : Type} (x : conn.Conn B E) (now rt : U64)
-    (lo : 1000 ≤ x.rtt.rto.val)
-    (h : (core.num.U64.saturating_add now (TcpEffect.rtoMs x)).val ≤ rt.val) :
-    min (now.val + max 1000 x.rtt.rto.val) seq.FAR.val ≤ rt.val := by
-  change 1000 ≤ x.incarnation.rtt.rto.val at lo
-  show min (now.val + max 1000 x.incarnation.rtt.rto.val) seq.FAR.val ≤ rt.val
-  rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val] at h
-  have far : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
-  have uintMax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
-    simp [U64.max, U64.numBits]
-  rw [uintMax, far] at h
-  rw [far, max_eq_right lo]
-  omega
-
 /-- **The timer clauses of the processed SYN-RECEIVED row** (see the module comment). -/
 theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
@@ -123,6 +108,9 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     -- the old row's clauses
+    (old_hold_floor : c.ecn.timer_hold = true →
+      ∃ t_arm, t_arm ≤ c.now.val ∧
+        min (t_arm + 1000) seq.FAR.val ≤ c.ecn.hold_end.val)
     (old_persist_floor : c.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c.timers.persist.val)
     (old_persist_wake : PersistWake clk c)
@@ -142,7 +130,6 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       (1 ≤ c.user_timeout_ms.val ∧ c.user_timeout_ms.val ≤ seq.FAR.val / 4))
     (old_iff : c.idle = conn.Idle.Off ↔ (c.keep_alive_ms = seq.FAR ∧ c.user_timeout_ms = seq.FAR))
     (old_kaf : c.keep_alive_from.val ≤ c.now.val)
-    (old_us : c.retrans.una_since.val ≤ c.now.val)
     (old_os : c.outstanding_since.val ≤ c.now.val)
     (old_lh : c.last_heard.val ≤ c.now.val)
     (old_ps : c.retrans.probe_since = seq.FAR ∨ c.retrans.probe_since.val ≤ c.now.val)
@@ -177,7 +164,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     (hclk : clk.val ≤ clk'.val) :
     (c'.timers.retransmit ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧
-        min (t_arm + max 1000 c'.rtt.rto.val) seq.FAR.val ≤ c'.timers.retransmit.val) ∧
+        min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val) ∧
     (c'.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧
         min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
@@ -341,11 +328,12 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     have hcr : c2.rtt = r.rtt ∧ c2.retrans = r.retrans ∧ c2.outstanding_since = r.outstanding_since ∧
         c2.reopen = r.reopen ∧ c2.keep_alive_owed = r.keep_alive_owed ∧
         c2.timers.retransmit = r.timers.retransmit ∧ c2.timers.persist = r.timers.persist ∧
-        c2.idle = r.idle := by
+        c2.idle = r.idle ∧ c2.ecn = r.ecn := by
       rcases hcase with h | h | ⟨-, idl, w', h, -⟩ <;> rw [h] <;>
         first
-        | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        | simp only [armed, TcpEffect.armedFinWait2]; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        | simp only [armed, TcpEffect.armedFinWait2]; split <;>
+            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have closingKept (inactive : c2.state ≠ .FinWait2 ∨ c2.orphaned = false) :
         c2.timers.time_wait = r.timers.time_wait ∧ c2.tw_at_far = r.tw_at_far := by
       rcases hcase with h | h | ⟨-, _, _, h, -⟩
@@ -397,7 +385,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
         owes := c'.owes } :=
       TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
-    obtain ⟨hc5s, -, -, h5rt, -, h5tw, h5per, h5wake, -, -, h5off, h5on⟩ :=
+    obtain ⟨hc5s, -, h5ecn, h5rt, -, h5tw, h5per, h5wake, -, -, h5off, h5on⟩ :=
       TcpLayerOldSyn.entered_shape (c2 := c2)
         (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b settled
     have frame6 := keep.frame
@@ -481,6 +469,15 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       rw [kTm, t_rt', h5rt]; exact hcr.2.2.2.2.2.1
     have kPer : c'.timers.persist = r.timers.persist := by
       rw [kTm, t_per', h5per]; exact hcr.2.2.2.2.2.2.1
+    have waited : PersistWaited c c' := by
+      have stage : c2.send = r.send ∧ c2.now = r.now := by
+        rcases hcase with h | h | ⟨-, idl, w', h, -⟩ <;> rw [h] <;>
+          first
+          | exact ⟨rfl, rfl⟩
+          | simp only [armed, TcpEffect.armedFinWait2]; split <;> exact ⟨rfl, rfl⟩
+      have send : c'.send = r.send := kSend5.trans (send52.trans stage.1)
+      exact r_pers.frame rfl kPer (by rw [kRtt]) (kNow5.trans (n52.trans stage.2)) (by rw [send])
+        (by rw [send]) (by rw [send])
     -- The idle clauses.
     have c2IdleOff : c.idle = .Off →
         c2.timers.idle = seq.FAR ∧ c2.keep_alive_at = seq.FAR ∧ c2.user_timeout_at = seq.FAR := by
@@ -491,7 +488,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       have cFar : c.timers.idle = seq.FAR := by
         apply UScalar.eq_of_val_eq
         rw [d_min, f_ka, f_ut, Nat.min_self]
-      have rIdle : r.idle = .Off := hcr.2.2.2.2.2.2.2.symm.trans (hidle2.trans hoff0)
+      have rIdle : r.idle = .Off := hcr.2.2.2.2.2.2.2.1.symm.trans (hidle2.trans hoff0)
       rcases hcase with h | h | ⟨hon, -⟩
       · rw [h]; exact ⟨i1.trans cFar, i2.trans f_ka, i3.trans f_ut⟩
       · rw [h]
@@ -563,7 +560,8 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
               ⟨kSt6.trans hst, kIdle5, kKao5, kKam5, kUtm5, kSend5, kKaf5, kPr5, kRtt5, kPa5, kOs5,
                 kLh5, kKa6.trans kKa56, kUt6.trans kUt56, kNow5, by rw [kTm]; exact t_idle6,
                 by rw [kTm]; exact t_rt', kReopen5, kRetrans5, kSc5, kLka5⟩
-            exact hcl.congr v (by rw [hc', frame6]) (Or.inr (by rw [hc', frame6]))
+            exact hcl.congr v (by rw [hc', frame6]) (Or.inl (by
+              rw [h5st]; rcases h2st with h | h | h <;> rw [h] <;> nofun))
           · rw [idle52, hon2] at hoff5; cases hoff5
           · -- a peer FIN taken on an idle row: the deadlines re-armed for the new state
             have hft' : HasFourTuple c'.state := by
@@ -603,25 +601,20 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     case rto =>
       intro finite
       rw [kRt] at finite ⊢
-      rw [kNow, kRtt]
+      rw [kNow]
       have lo : 1000 ≤ r.rtt.rto.val := by rw [← hcr.1]; exact synRange.1
-      have deadline : (core.num.U64.saturating_add c.now
-          (TcpEffect.rtoMs r)).val ≤ r.timers.retransmit.val := by
-        rcases r_rt with far | running | ⟨full, noEcho, hold, _⟩
-        · exact absurd far finite
-        · exact running
-        · have := r_held advancing full (Or.inl ⟨noEcho, hold⟩)
-          rw [r_now] at this
-          exact this
-      exact ⟨c.now.val, le_rfl, floor_of_deadline r c.now _ lo deadline⟩
+      have e_ecn : c'.ecn = c5.ecn := by rw [hc', frame6]
+      exact rtoFloorOf_ack (row := opened) old_hold_floor kRtt lo
+        (fun _ on => by rw [e_ecn, h5ecn, hcr.2.2.2.2.2.2.2.2]; exact on) r_rt finite
     case persistFloor =>
       intro finite
-      rw [kPer, r_pers] at finite ⊢
-      rw [kNow]
-      exact old_persist_floor finite
+      exact waited.floor (by rw [kNow]) (by rw [kRtt, ← hcr.1]; have := synRange.1; omega)
+        old_persist_floor finite
     case persistWake =>
-      intro finite
-      have oldFinite : c.timers.persist ≠ seq.FAR := fun far => finite (kPer.trans (r_pers.trans far))
+      have cursor := inRangeFacts.cursor unaNxt nxtMax hin2
+      refine waited.wake (by rw [kSend5, send52]; exact cursor.1) (by rw [kSend5, send52]; exact cursor.2)
+        fun kept finite => ?_
+      have oldFinite : c.timers.persist ≠ seq.FAR := fun far => finite (kept.trans far)
       rcases old_persist_wake oldFinite with eq | ⟨stamps, bound⟩
       · left
         rw [kSend5, send52, hnxt2, huna2]
@@ -631,7 +624,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         simp only [show opened.send.una.val < ack.val from advancing, ↓reduceIte, hlt]
       · right
         refine ⟨by rw [kAgr5, agr52, hagr2, TcpLayerOldSyn.agreedAfter_ecn]; exact stamps, ?_⟩
-        rw [kPer, r_pers]
+        rw [kept]
         exact bound.trans (Nat.add_le_add_right hclk 1)
     case twOnly =>
       intro inactive
@@ -676,9 +669,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
               exact hw
     case us =>
       rw [kRetrans, kNow]
-      change r.incarnation.retrans.una_since.val ≤ _
-      rcases r_us with h | h <;>
-        rw [show r.retrans.una_since = _ from congrArg Prod.fst h] <;> first | exact old_us | exact le_rfl
+      exact Nat.le_of_eq (congrArg UScalar.val r_us.1)
     case os =>
       rw [kOs, kNow]
       change r.incarnation.outstanding_since.val ≤ _

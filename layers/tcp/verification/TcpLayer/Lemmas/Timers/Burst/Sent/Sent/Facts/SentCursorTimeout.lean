@@ -284,48 +284,6 @@ private theorem SentCursor.before_wait_clear {B E : Type} {old after : conn.Conn
   ⟨cursor.end_val, cursor.end_ne, cursor.una, cursor.next_val, cursor.max_val,
     cursor.window, cursor.recovery, cursor.resend_no, cursor.resent_end, cursor.resend_kept⟩
 
-/-- The actual refusal keeps the send callback’s timer-resend frontier and retains or arms
-the retransmission timer through the engine's loss bookkeeping. -/
-theorem unsent_chosen_row_retransmit_armed
-    (mem : memory.Memory M Bf Rn Rw Ow)
-    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn} {i : Usize} {now : U64}
-    (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
-    (rto_lower : 1000 ≤ old.rtt.rto.val)
-    (occupied : 0 < s.built.plan.text.val ∨
-      (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
-    (run : Tcp.unsent_chosen mem s now = ok s') :
-    ∃ row, SlotSome mem s' i row ∧ row.incarnation.rtt = old.rtt ∧
-      old.send_cold.timer_resent_end.val ≤ row.incarnation.send_cold.timer_resent_end.val ∧
-      (row.incarnation.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 row.incarnation.rtt.rto.val ∨
-        (old.ecn.timer_hold = true ∧ old.timers.retransmit = seq.FAR)) := by
-  obtain ⟨count, counted, bound, observed⟩ := present
-  obtain ⟨back, next, read, sent, clock, rows, _⟩ :=
-    TcpLayerTopTimersBurst.unsent_chosen_row_spec mem storage s s' now i old prepared observed run
-  let row := unsentAfterSent (planOccupies s.built.plan) next
-  obtain ⟨_, _, sameRtt, deadline⟩ := sent_retransmit_armed _ _ _ _
-    (effNow s now) (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u64 }) next s.built rto_lower (Or.inl occupied) sent
-  obtain ⟨endSeq, cursor⟩ :=
-    sent_cursor _ _ _ _ (effNow s now) (rowAtClock (effNow s now) { old with incarnation.wait_v6 := 0#u64 }) next s.built sent
-  have frontier : old.send_cold.timer_resent_end.val ≤ row.send_cold.timer_resent_end.val := by
-    change old.send_cold.timer_resent_end.val ≤ next.send_cold.timer_resent_end.val
-    rw [cursor.before_wait_clear.resent_end]
-    split
-    · unfold TcpLayerTopTimersEmitSent.timerResentEndAfter
-      split_ifs
-      · exact Nat.le_max_left _ _
-      · exact le_rfl
-    · exact le_rfl
-  obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
-  refine ⟨row, ⟨count, ?_, bound, ?_⟩, sameRtt, frontier, ?_⟩
-  · rw [rows]
-    exact sameCount.trans counted
-  · rw [rows, readBack]
-    simp
-  · rw [clock]
-    exact deadline
-
 /-- Refusal publishes the initial count from the actual send callback. -/
 theorem unsent_chosen_row_initial_count
     (mem : memory.Memory M Bf Rn Rw Ow)
@@ -365,7 +323,7 @@ theorem unsent_chosen_row_initial_count
 
 /-- In timeout recovery a row whose cold mask is sound has `COLD_TX` set, so `Conn::sent`
 always calls `Conn::sent_cold` for a segment with text or SYN/FIN, and the timer resend end
-is `timerResentEndAfter` with the timeout flag on. -/
+is `timerResentAfter` with the timeout flag on. -/
 theorem sent_cursor_timeout {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -373,8 +331,8 @@ theorem sent_cursor_timeout {B E : Type}
     (sound : ColdMaskSound c)
     (h : output.Conn.sent iR iM eR eM c built now = ok c1) :
     ∃ endSeq : U64, SentCursor c built.plan c1 endSeq ∧
-      (c.incarnation.congestion.recovery = .Timeout → c1.incarnation.send_cold.timer_resent_end.val =
-        TcpLayerTopTimersEmitSent.timerResentEndAfter c.incarnation.send_cold c.incarnation.send.una c.incarnation.send.iss built.plan.seq
+      (c.incarnation.congestion.recovery = .Timeout → c1.incarnation.send_cold.timer_resent =
+        TcpLayerTopTimersEmitSent.timerResentAfter c.incarnation.send_cold c.incarnation.send.una c.incarnation.send.iss built.plan.seq
           c.incarnation.send.max endSeq c.incarnation.send.window (built.plan.flags &&& arrive.SYN) true) := by
   obtain ⟨endSeq, cur⟩ := sent_cursor iR iM eR eM now c c1 built h
   refine ⟨endSeq, cur, fun timeout => ?_⟩
@@ -393,7 +351,6 @@ theorem sent_cursor_timeout {B E : Type}
 
 #print axioms write_chosen_row_retransmit_armed
 
-#print axioms unsent_chosen_row_retransmit_armed
 
 #print axioms sent_retransmit_timer
 

@@ -185,9 +185,16 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
           subst refusal
           obtain ⟨hne_bc, hne_mc, hnot_held⟩ := destination_v4_none_spec s a inv.nb_nodup inv.nb_used_bound inv.nb_hint_valid er
           have octets := bytes4_from_be_bytes a
-          obtain ⟨esU, q1, hrunsU, hsilU, hclkU, haddrU, hndU, inv1, hfresh1, hnone⟩ :=
-            inv.forget_unkept (core.num.U32.from_be_bytes a)
-              (fun m hm hmr hmu haddr => hnot_held m hm haddr ⟨hmr, hmu⟩) hfresh
+          obtain ⟨esU, q1, forget⟩ := inv.forget_unkept (core.num.U32.from_be_bytes a)
+            (fun m hm hmr hmu haddr => hnot_held m hm haddr ⟨hmr, hmu⟩) hfresh
+          have hrunsU := forget.runs
+          have hsilU := forget.quiet
+          have hclkU := forget.clock_eq
+          have haddrU := forget.addrs4_eq
+          have hndU := forget.nd_eq
+          have inv1 := forget.inv
+          have hfresh1 := forget.fresh
+          have hnone := forget.spa_ne
           have eligible : q1.addrs4 = [] ∨ q1.ArpCoolingDown (a.val.map _root_.Link.ofWire) := by
             rcases reason with cooling | absent
             · right; rw [← octets]; exact (inv1.arp_coolingDown_iff _).mpr cooling

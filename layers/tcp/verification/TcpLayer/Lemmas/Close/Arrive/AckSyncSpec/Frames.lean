@@ -193,7 +193,7 @@ theorem after_ack_retransmit_frame (c : conn.Conn B E)
     (run : arrive.Conn.after_ack iR iM eR eM c = ok (step, final))
     (notClosed : final.state ≠ .Closed) (notWait : final.state ≠ .TimeWait) :
     final.timers.retransmit = c.timers.retransmit ∧ final.now = c.now ∧ final.rtt = c.rtt ∧
-      final.ecn.timer_hold = c.ecn.timer_hold := by
+      final.ecn.timer_hold = c.ecn.timer_hold ∧ final.ecn.hold_end = c.ecn.hold_end := by
   obtain ⟨actualStep, actual, eq, normal, finished⟩ := after_ack_spec iR iM eR eM c
   rw [run] at eq
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj eq)
@@ -202,10 +202,10 @@ theorem after_ack_retransmit_frame (c : conn.Conn B E)
     by_cases isWait : c.state = .FinWait1
     · obtain ⟨_, off, on⟩ := wait isWait
       cases idle : c.idle with
-      | Off => rw [off idle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+      | Off => rw [off idle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
       | On =>
         obtain ⟨idl, w, same, _, _⟩ := on idle
-        rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+        rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     · by_cases isClosing : c.state = .Closing
       · obtain ⟨_, tm, same, _⟩ := closing isClosing
         exact False.elim (notWait (by rw [same]))
@@ -213,9 +213,9 @@ theorem after_ack_retransmit_frame (c : conn.Conn B E)
         · obtain ⟨_, same⟩ := last isLast
           exact False.elim (notClosed (by rw [same]))
         · rw [(other isWait isClosing isLast).2]
-          exact ⟨rfl, rfl, rfl, rfl⟩
+          exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   · rw [(normal fin).2]
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `after_ack` never writes the RTT state. -/
 theorem after_ack_rtt (c : conn.Conn B E)
@@ -331,12 +331,41 @@ theorem after_ack_r1_frame (c : conn.Conn B E)
         · rw [(other isWait isClosing isLast).2]
   · rw [(normal fin).2]
 
-/-- `after_ack` keeps the resend owed, the congestion state and the send state's cold part. -/
+/-- `after_ack` writes the FIN's state alone of the send variables, and keeps the unsent text. -/
+theorem after_ack_send_frame (c : conn.Conn B E)
+    {step : arrive.Step} {final : conn.Conn B E}
+    (run : arrive.Conn.after_ack iR iM eR eM c = ok (step, final)) :
+    (∃ fin, final.send = { c.send with fin := fin }) ∧ final.send_buffer = c.send_buffer := by
+  obtain ⟨actualStep, actual, eq, normal, finished⟩ := after_ack_spec iR iM eR eM c
+  rw [run] at eq
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj eq)
+  by_cases fin : (match c.send.fin with
+      | .Sent at' => c.send.una.val > at'.val | _ => false)
+  · obtain ⟨wait, closing, last, other⟩ := finished fin
+    by_cases isWait : c.state = .FinWait1
+    · obtain ⟨_, idleOff, idleOn⟩ := wait isWait
+      cases idle : c.idle with
+      | Off => rw [idleOff idle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨⟨_, rfl⟩, rfl⟩
+      | On =>
+        obtain ⟨_, _, same, _, _⟩ := idleOn idle
+        rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨⟨_, rfl⟩, rfl⟩
+    · by_cases isClosing : c.state = .Closing
+      · obtain ⟨_, _, same, _⟩ := closing isClosing
+        rw [same]; exact ⟨⟨_, rfl⟩, rfl⟩
+      · by_cases isLast : c.state = .LastAck
+        · obtain ⟨_, same⟩ := last isLast
+          rw [same]; exact ⟨⟨_, rfl⟩, rfl⟩
+        · obtain ⟨_, same⟩ := other isWait isClosing isLast
+          rw [same]; exact ⟨⟨_, rfl⟩, rfl⟩
+  · obtain ⟨_, same⟩ := normal fin
+    rw [same]; exact ⟨⟨_, rfl⟩, rfl⟩
+
+/-- `after_ack` keeps the resend owed, the cold part of the send state and the congestion state. -/
 theorem after_ack_resend_frame (c : conn.Conn B E)
     {step : arrive.Step} {final : conn.Conn B E}
     (run : arrive.Conn.after_ack iR iM eR eM c = ok (step, final)) :
     final.incarnation.resend = c.incarnation.resend ∧
-      final.send_cold.timer_resent_end = c.send_cold.timer_resent_end ∧
+      final.send_cold = c.send_cold ∧
       final.congestion = c.congestion := by
   obtain ⟨actualStep, actual, eq, normal, finished⟩ := after_ack_spec iR iM eR eM c
   rw [run] at eq

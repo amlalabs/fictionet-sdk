@@ -61,7 +61,7 @@ theorem sendable_bound {B E : Type}
     (c : conn.Conn B E) (u mss i text : U64)
     (hi : output.Conn.sendable_unsent iR iM eR eM c u mss = ok i) (hle : text.val ≤ i.val) :
     text.val = 0 ∨
-      c.incarnation.send.next.val + text.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val := by
+      c.incarnation.send.next.val + text.val ≤ c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val := by
   rcases TcpLayerSegmentOut.sendable_unsent_val iR iM eR eM c u mss i hi with h0 | ⟨h1, _⟩
   · left; omega
   · right; omega
@@ -73,7 +73,7 @@ theorem sendable_pick_bound {B E : Type}
     (hi : (if counted then output.Conn.sendable_counted iR iM eR eM c u mss
       else output.Conn.sendable_unsent iR iM eR eM c u mss) = ok i) (hle : text.val ≤ i.val) :
     text.val = 0 ∨
-      c.incarnation.send.next.val + text.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val := by
+      c.incarnation.send.next.val + text.val ≤ c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val := by
   rcases TcpLayerSegmentOut.sendable_pick_val iR iM eR eM c counted u mss i hi with h0 | ⟨h1, _⟩
   · left; omega
   · right; omega
@@ -302,7 +302,7 @@ private theorem plan_ecn_hold_facts {B E : Type}
       simp only [lift, bind_ok] at h
       have htv : 0 < text.val := htp
       have hbound : c.incarnation.send.next.val + text.val ≤
-          c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val := by
+          c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val := by
         have e1 := TcpEffect.min64_val hi1
         have e2 := TcpEffect.min64_val htext
         rcases sendable_bound iR iM eR eM c u _ i text hi (by omega) with h0 | hb
@@ -411,7 +411,7 @@ theorem plan_new_tx_facts {B E : Type}
         (emit := hemit) .. =>
       have e := output.Planned.Segment.inj heq; subst e
       have htext_c : (text.val = 0 ∨ c.incarnation.send.next.val + text.val ≤
-          c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val) ∧
+          c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val) ∧
           (counted = true → InitialWindowExhausted c →
             text.val ≤ c.incarnation.send.max.val - c.incarnation.send.next.val) := by
         match htrun with
@@ -490,7 +490,7 @@ theorem plan_new_text_facts {B E : Type}
     (hnext_max : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (hntw : c.incarnation.state ≠ .TimeWait)
     (htext_b : text.val = 0 ∨ c.incarnation.send.next.val + text.val ≤
-      c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val)
+      c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val)
     (h : output.Conn.plan_new_text iR iM eR eM c u text = ok (.Segment pl)) :
     (PlanFacts c pl ∧ PlanNew c pl) ∧
       (text.val ≤ c.incarnation.send.max.val - c.incarnation.send.next.val →

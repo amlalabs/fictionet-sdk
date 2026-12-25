@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RtoFloor
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -178,7 +179,7 @@ theorem kept_join_timers
     c'.timers.time_wait = seq.FAR ∧ c'.incarnation.tw_at_far = false ∧
     (c'.timers.retransmit ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧
-        min (t_arm + max 1000 c'.rtt.rto.val) seq.FAR.val ≤ c'.timers.retransmit.val) ∧
+        min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val) ∧
     (c'.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
     PersistWake s'.clock c' ∧
@@ -282,7 +283,8 @@ theorem kept_join_timers
       hrto2, hpersF2, hpersW2, inactiveTimer, -, hwake2, hidleOff2,
       hrlo2, hrhi2, hus2, hos2, hps2, hftw2, hisu2⟩ :=
     peerFin_ack_stage_timers hRows hNB hslot hopen hcs_nm hmatch0 env hgo
-      (fun h0 => by rw [hest] at h0; cases h0) (fun h0 => by rw [hest] at h0; cases h0) hclk_le
+      (fun h0 => by rw [hest] at h0; cases h0) (fun h0 => by rw [hest] at h0; cases h0)
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le
   obtain ⟨htw2, htwf2⟩ := inactiveTimer (Or.inl (by rw [state2]; exact conn.State.noConfusion))
   have hackfs : c2.generation = c.generation ∧ c2.nagle = c.nagle ∧ c2.opened = c.opened ∧
       c2.tos = c.tos ∧ c2.hop_limit = c.hop_limit := by
@@ -305,7 +307,7 @@ theorem kept_join_timers
     have hhop2 := inRangeFacts.hop_limit_kept
     exact ⟨hgen2, hn2, hop2, htos2, hhop2⟩
   -- `heard`, the Timestamps and ECN steps (`c5`).
-  obtain ⟨hc5shape, _, _, h5rt, -, h5tw, h5pers, h5wake, _, _, h5off, h5on, -⟩ :=
+  obtain ⟨hc5shape, _, h5ecn, h5rt, -, h5tw, h5pers, h5wake, _, _, h5off, h5on, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any
       (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b hc5a (fun h0 => hc5b (fun hc => h0 hA hc))
   have hidle5 : c5.idle = c.idle := by rw [hc5shape]; exact hidle2
@@ -381,26 +383,30 @@ theorem kept_join_timers
       c'.tx_base_sum = c5.tx_base_sum ∧ c'.tx_max_len = c5.tx_max_len ∧ c'.nagle = c5.nagle ∧
       c'.opened = c5.opened ∧ c'.tos = c5.tos ∧ c'.hop_limit = c5.hop_limit ∧
       c'.probe_answered = c5.probe_answered ∧ c'.generation = c5.generation ∧
-      c'.incarnation.tw_at_far = c5.incarnation.tw_at_far ∧ c'.timers = tm := by
+      c'.incarnation.tw_at_far = c5.incarnation.tw_at_far ∧
+      c'.ecn.timer_hold = c5.ecn.timer_hold ∧ c'.timers = tm := by
     rw [hc'eq, shape6]
     cases hid : beforeFin.idle with
     | Off =>
       rw [hafe, hoff hid, bfShape]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | On =>
       obtain ⟨_, _, e, -⟩ := hon hid
       rw [hafe, e, bfShape]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨k_now, k_idle, k_kam, k_utm, k_kao, k_kaf, k_lh, k_pr, k_rtt, k_retrans, k_os, k_reopen,
     k_send, k_agreed, k_ad, k_ch, k_sum, k_len, k_nag, k_op, k_tos, k_hop, k_pa, k_gen, k_twf,
-    k_tm⟩ := hk
+    k_hold, k_tm⟩ := hk
   have hnow' : c'.now = c.now := by rw [k_now, hc5shape]; exact hnow2
   have hidle' : c'.idle = c.idle := by rw [k_idle]; exact hidle5
   have hkam' : c'.keep_alive_ms = c.keep_alive_ms := by rw [k_kam, hc5shape]; exact hkam2
   have hutm' : c'.user_timeout_ms = c.user_timeout_ms := by rw [k_utm, hc5shape]; exact hutm2
   have hrtt' : c'.rtt = c2.rtt := by rw [k_rtt, hc5shape]
+  have holdKept : c2.ecn.timer_hold = true → c'.ecn.timer_hold = true := fun held => by
+    rw [k_hold, h5ecn]
+    exact held
   have hretrans' : c'.retrans = c2.retrans := by rw [k_retrans, hc5shape]
   have hos' : c'.outstanding_since = c2.outstanding_since := by rw [k_os, hc5shape]
   have hreopen' : c'.reopen = c2.reopen := by rw [k_reopen, hc5shape]
@@ -539,7 +545,7 @@ theorem kept_join_timers
   refine ⟨hcms', howes', hgen', hrt',
     Or.inr (by rw [hc'eq, shape6]; exact sat_unack_pos _),
     hpers', htw', htwf',
-    by rw [hrt', hnow', hrtt']; exact hrto2,
+    by rw [hrt', hnow']; exact fun finite => rtoFloorOf_kept holdKept hrtt' (hrto2 finite),
     by rw [hpers', hnow']; exact hpersF2,
     by intro hf; rw [hpers'] at hf; rw [hsend', hagr', hpers']; exact hpersW2 hf,
     ?_, ?_, ?_, hwake',

@@ -215,7 +215,7 @@ theorem handle_ece_hold_source {iR : core.convert.AsRef B (Slice U8)}
   rcases timer with kept | allocated
   · have oldFar := kept.symm.trans far
     by_cases previous : x.ecn.timer_hold = true
-    · exact Or.inl ⟨previous, oldFar⟩
+    · exact Or.inl ⟨previous, Or.inl oldFar⟩
     · have off : x.ecn.timer_hold = false := Bool.eq_false_iff.mpr previous
       rcases (handle_ece_hold run).2.2 held with already | ⟨outside, small⟩
       · exact (previous already).elim
@@ -233,6 +233,67 @@ theorem handle_ece_hold_source {iR : core.convert.AsRef B (Slice U8)}
         have deadline := (set (Or.inl ⟨oldFar, off⟩)).1
         exact Or.inr (deadline.symm.trans far)
   · exact Or.inr (allocated.symm.trans far)
+
+/-- `handle_ece` leaves the hold as it was, or the hold stands and runs to `holdEndFrom`: one RTO
+after now, or the end of an older hold that is later. -/
+theorem handle_ece_hold_end {iR : core.convert.AsRef B (Slice U8)}
+    {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)} {x d : conn.Conn B E}
+    (run : arrive.Conn.handle_ece iR iM eR eM x = ok d) :
+    (d.ecn.timer_hold = x.ecn.timer_hold ∧ d.ecn.hold_end = x.ecn.hold_end) ∨
+      (d.ecn.timer_hold = true ∧ d.ecn.hold_end = TcpEffect.holdEndFrom x.ecn
+        (core.num.U64.saturating_add x.now (TcpEffect.rtoMs x))) := by
+  cases (TcpEffect.handle_ece_effect iR iM eR eM x d).mp run with
+  | guarded => exact Or.inl ⟨rfl, rfl⟩
+  | minCwnd _ _ _ _ _ _ timer _ refresh =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refresh
+    refine Or.inr ?_
+    cases timer with
+    | rearm _ set =>
+      rw [conn.Conn.set_retransmit_eq] at set
+      cases TcpLayerArrive.ok_inj set
+      exact ⟨rfl, rfl⟩
+    | keep => exact ⟨rfl, rfl⟩
+  | aboveMss _ _ _ _ _ _ _ refresh =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refresh
+    exact Or.inl ⟨rfl, rfl⟩
+
+/-- A reaction at one segment of window starts the hold (RFC 3168 section 6.1.2). -/
+theorem handle_ece_hold_end_at_one_segment {iR : core.convert.AsRef B (Slice U8)}
+    {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)} {x d : conn.Conn B E}
+    (run : arrive.Conn.handle_ece iR iM eR eM x = ok d)
+    (reacted : d.ecn.reduced_until ≠ x.ecn.reduced_until)
+    (oneSegment : x.congestion.cwnd.val ≤ x.congestion.mss.val) :
+    d.ecn.hold_end = TcpEffect.holdEndFrom x.ecn
+      (core.num.U64.saturating_add x.now (TcpEffect.rtoMs x)) := by
+  cases (TcpEffect.handle_ece_effect iR iM eR eM x d).mp run with
+  | guarded => exact absurd rfl reacted
+  | minCwnd _ _ _ _ _ _ timer _ refresh =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refresh
+    cases timer with
+    | rearm _ set =>
+      rw [conn.Conn.set_retransmit_eq] at set
+      cases TcpLayerArrive.ok_inj set
+      rfl
+    | keep => rfl
+  | aboveMss _ _ _ _ _ larger => exact absurd larger (Nat.not_lt.mpr oneSegment)
+
+/-- A `handle_ece` that left the end of the last reduction where it was did nothing: a reaction
+moves it to the end of the data sent. -/
+theorem handle_ece_kept {iR : core.convert.AsRef B (Slice U8)}
+    {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)} {x d : conn.Conn B E}
+    (run : arrive.Conn.handle_ece iR iM eR eM x = ok d)
+    (same : d.ecn.reduced_until = x.ecn.reduced_until) : d = x := by
+  obtain ⟨early, cut, initial⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM x _ run
+  by_cases first : x.incarnation.send.una = x.incarnation.send.iss
+  · exact initial first
+  · refine early ?_
+    by_contra later
+    obtain ⟨past, more⟩ := not_or.mp later
+    obtain ⟨-, moved, -⟩ := cut first (Nat.le_of_not_lt past) (Nat.lt_of_not_le more)
+    exact more (congrArg UScalar.val (moved.symm.trans same)).le
 
 end AeneasSpecs
 

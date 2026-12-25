@@ -123,7 +123,7 @@ theorem synSentFacts_of_records {Bf Rn : Type}
       unacked_zero := fresh.unacked_zero
       urgent_clear := fresh.urgent_clear
       no_owed := fresh.no_owed
-      ts_bytes_small := fresh.ts_bytes_small
+      ts_bytes_zero := fresh.ts_bytes_zero
       ts_bytes_at_le := fresh.ts_bytes_at_le
       prev_loss_zero := fresh.prev_loss_zero
       ece_clear := fresh.ece_clear

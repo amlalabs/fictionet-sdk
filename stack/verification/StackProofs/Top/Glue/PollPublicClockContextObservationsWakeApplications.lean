@@ -207,7 +207,7 @@ theorem public_wake_observed_cold_startup
   have sized := (tcp_poll_ready_of_live (s := (⟨s, dev', withTcpMtu ss s.cx.device_ip_mtu⟩ : State))
     (fun rel => tcp_host_sound_of_open_resolution rel) live).sound
   have tcpTable := tcpTableReady_of_new (deviceMtu := tcp₁.device_mtu) tcpLaws.rows tcpEntriesLaw cold.startTcp
-    cold.installed rfl cold.sockNew ⟨sized.counted, sized.clock, sized.ring, sized.order⟩
+    cold.installed rfl cold.sockNew ⟨sized.counted, sized.clock, sized.ring, sized.row⟩
   exact (public_wake_observed_after_startup tcpLaws.rows udpLaws tcpEntriesLaw laws copyValid live
     ctor.2.2.2.2.2.1 tcpTable startup shape tagged).2
 
@@ -300,7 +300,7 @@ theorem public_wake_observed_cold
   have sized := (tcp_poll_ready_of_live (s := (⟨s, dev', withTcpMtu ss s.cx.device_ip_mtu⟩ : State))
     (fun rel => tcp_host_sound_of_open_resolution rel) live).sound
   have tcpTable := tcpTableReady_of_new (deviceMtu := tcp₁.device_mtu) tcpLaws.rows tcpEntriesLaw cold.startTcp
-    cold.installed rfl cold.sockNew ⟨sized.counted, sized.clock, sized.ring, sized.order⟩
+    cold.installed rfl cold.sockNew ⟨sized.counted, sized.clock, sized.ring, sized.row⟩
   obtain ⟨medium, bareMtu, ether⟩ :=
     configuredLink_ip_admission_at_device_mtu (ipRel := ipRel) linkMtu related ipMtu
   exact (public_wake_observed_after_first_poll tcpLaws.rows udpLaws tcpEntriesLaw (TcpLayerTopInv.bufLaw tcpLaws) tcpBufInj

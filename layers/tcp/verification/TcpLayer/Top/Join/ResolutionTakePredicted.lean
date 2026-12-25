@@ -53,6 +53,7 @@ local elab "predict_step " h:ident " from " source:ident " using " mark:ident
         | .const ``fictionet_layer_tcp.arrive.Conn.ack_of_syn _ => some ``ack_of_syn_waiter
         | .const ``fictionet_layer_tcp.arrive.Conn.advance_una _ => some ``advance_una_waiter
         | .const ``fictionet_layer_tcp.arrive.Conn.take_window _ => some ``take_window_waiter
+        | .const ``fictionet_layer_tcp.output.Conn.start_wait _ => some ``start_wait_run_waiter
         | .const ``fictionet_layer_tcp.arrive.Conn.after_ack _ => some ``after_ack_waiter
         | .const ``fictionet_layer_tcp.arrive.Conn.update_window_scaled _ => some ``update_window_scaled_waiter
         | .const ``fictionet_layer_tcp.arrive.Conn.text_taken _ => some ``text_taken_waiter

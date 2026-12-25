@@ -1,4 +1,6 @@
 import LinkLayer.Effect.ReceiveLimit.EveryCall
+import LinkLayer.Effect.ArriveOutcomes
+import LinkLayer.Effect.Unblocked
 
 /-! # Each call of the link keeps the receive limit, for the stack -/
 
@@ -10,6 +12,20 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 variable {s s' : ArrayLink} {now : U64} {request : fictionet_interface_packets.Frame U32}
+
+/-- Link consumes or passes an arrival immediately. It never returns a held payload. -/
+theorem arrive_ne_held (frame : fictionet_interface_frames.Wire (Slice U8)) :
+    linkTakes.arrive s now frame ≠ ok (.Held, s') :=
+  LinkEffect.arrive_ne_held Mem s s' now frame
+
+theorem frame_fits_unlimited (frame : fictionet_interface_frames.Wire (Slice U8)) :
+    frame.bytes.length ≤ core.num.Usize.MAX.val :=
+  Nat.not_lt.mp (LinkEffect.slice_len_not_gt_max frame.bytes)
+
+theorem unblocked_keeps_arp_rows (ran : linkLayer.unblocked s = ok s') :
+    s'.neighbours = s.neighbours ∧ s'.now = s.now := by
+  obtain rfl := Library.ok_inj ((LinkEffect.unblocked_eq Mem s).symm.trans ran)
+  exact ⟨rfl, rfl⟩
 
 theorem arrive_keeps_receive_limit {frame answer} (ran : linkTakes.arrive s now frame = ok (answer, s')) :
     s'.receive_limit = s.receive_limit := LinkReceiveLimit.arrive_keeps ran

@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Rto.Rfc.SynRetryHistoryAfterBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
+import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
@@ -134,6 +135,13 @@ theorem backoff_no_handoff {t : Nat} {cong : Option CongestionVars} {cr na rep :
   intro u present
   rcases mem_backoff present with impossible | ⟨_, impossible⟩ | impossible |
     impossible | impossible <;> cases impossible
+
+/-- A backoff begins with the timer's record. -/
+theorem backoff_timer {p : Lookup.Pair AddressesRoutes.Address} {t : Nat} {cong : Option CongestionVars}
+    {cr na rep : Bool} {going : Prop} (h : going) :
+    TcpLayerTopInv.TimerFirst going
+      ((rtoBackoffEntries t cong cr na rep).map (TcpLayerTopTimersTickReads.tickTag p)) :=
+  ⟨by cases cong <;> cases cr <;> cases na <;> cases rep <;> rfl, fun _ => h⟩
 
 /-- A backoff neither sends nor receives. -/
 theorem backoff_oneWay {before : List Event} {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} :
@@ -332,6 +340,15 @@ theorem rtoAfter_backoff (p : RtoProfile) (a : Agreed) (tr : List (Entry M)) (t 
   rcases hk with ⟨c, rfl⟩ | rfl | rfl | rfl <;> intro hest <;> dsimp only <;>
     simp only [hest, Bool.and_assoc, Bool.and_not_self, Bool.and_false, Bool.false_eq_true,
       ↓reduceIte]
+
+theorem wholeRto_backoff (p : RtoProfile) (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (cong : Option CongestionVars) (cr na rep : Bool) :
+    TcpLayerRtoWhole.wholeRto p a (tr ++ rtoBackoffEntries t cong cr na rep) =
+      TcpLayerRtoWhole.wholeRto p a (tr ++ [Entry.timerExpired t]) := by
+  have same := rtoAfter_backoff p a tr t cong cr na rep
+  rw [append_backoff_eq] at same ⊢
+  refine TcpLayerRtoWhole.wholeRto_same same fun e member => ?_
+  rcases restKind_of_mem member with ⟨c, rfl⟩ | rfl | rfl | rfl <;> rfl
 
 theorem lastSend_backoff (p : RtoProfile) (a : Agreed) (tr : List (Entry M)) (y : UInt32) (t : Nat)
     (cong : Option CongestionVars) (cr na rep : Bool) :

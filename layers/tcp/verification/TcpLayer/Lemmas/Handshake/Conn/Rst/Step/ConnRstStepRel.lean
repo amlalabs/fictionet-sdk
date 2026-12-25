@@ -288,6 +288,7 @@ theorem connRst_step_rel_rstTx_of_tcb
         rcases slot_after H i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
         · subst i; subst r0
           exact (hclk.row_ecn_hold_clock at_ row hslot).of_frame rfl id rfl (by rw [hs'_clk]; omega)
+            (now := hn)
         · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega)
       case row_fresh_isn =>
         intro i r0 hs0
@@ -444,11 +445,11 @@ theorem connRst_step_rel_rstTx_of_tcb
       (fun _ _ _ _ _ _ _ same => by
         obtain ⟨-, -, -, rfl, -⟩ := CallsEv.connRstOwe.inj same
         simp [hact])
-  have noActiveOpen : NoActiveOpen (toHostLog [ev]) :=
-    NoActiveOpen.call (by intro _ _ _ _ _ _ equal; simp [ev] at equal)
+  have noActiveOpen : NoOpenOrTimer (toHostLog [ev]) :=
+    NoOpenOrTimer.call (by intro _ _ _ _ _ _ equal; simp [ev] at equal)
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,
     hrel.only_logged.appendCalls stepLogged,
-    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
+    hrel.opened.appendCalls noActiveOpen⟩, hat', hot'⟩
 
 /-- The queued reset step after the connection leaves the start phase. -/
 theorem connRst_step_rel_rstTx

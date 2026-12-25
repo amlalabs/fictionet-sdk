@@ -318,7 +318,7 @@ theorem synSent_drop_step_records
           | exact absurd hp (by decide)
           | exact hnow_ge
           | simp [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer])
-      ⟨rfl, rfl, rfl⟩
+      ⟨rfl, rfl, rfl, rfl⟩
       (fun _ tc htc => by
         rw [TcpLayerTopHandshakeSynSentDropRow.tsState_none_of_peerSyn_none _ _
           (by rw [TcpLayerTopHandshakeSynSentDropSpec.peerSyn_snoc_np hne]; exact hps)] at htc
@@ -790,6 +790,7 @@ theorem synSent_reset_step_records
         closed_inc_ended := fun _ => ?_
         reopen_saved_sync := fun _ hftw => by cases hftw }
     · refine { hwf0 with
+        listener_empty := fun h => nomatch h
         send_ring := TcpLayerTopCloseHelpers.ringWf_clear hwf0.send_ring
         sack_board := TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _
         early_runs := TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _
@@ -798,15 +799,15 @@ theorem synSent_reset_step_records
         listener := (fun hl => by cases hl)
         connected := (fun hf => hf.elim)
         flight := FlightSlotWf.of_cleared _ _ _ _ _ _ }
-    · refine ⟨hend2, ⟨net, hnet,
-        by rw [hproto2]; exact TcpLayerTopDataArriveRst.owedReplies_snoc_reset inc.agreed inc.proto x hrst,
-        by rw [hproto2]; exact TcpLayerTopDataArriveRfcCore.pendingAbort_snoc_rx inc.agreed inc.proto x,
-        fun _ => hend2, by rw [show entries inc2.log = entries inc.log ++ [.received x m, .report t .aborted] from by rw [hent2]; simp]; exact (by exact_flag hno2),
-        fun _ => Or.inr hend2, fun _ => hend2,
-        fun _ _ _ _ _ => Or.inr (Or.inr hend2), fun _ _ _ _ _ _ _ => Or.inr hend2⟩,
-        TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv hrel'.clock_inv hR2
+    · have ent : entries inc2.log = entries inc.log ++ [.received x m, .report t .aborted] := by
+        rw [hent2]; simp
+      exact TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended hend2 hnet
+        (by rw [hproto2]; exact TcpLayerTopDataArriveRst.owedReplies_snoc_reset inc.agreed inc.proto x hrst)
+        (by rw [hproto2]; exact TcpLayerTopDataArriveRfcCore.pendingAbort_snoc_rx inc.agreed inc.proto x)
+        (by rw [ent]; exact (by exact_flag hno2))
+        (TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv hrel'.clock_inv hR2
           hreopClean' hlisClean' ((TcpLayerTopFrameHost.names_after Hstep nm).mpr hmatch0.in_names)
-          (by simp [cs2]) hend2⟩
+          (by simp [cs2]) hend2)
   have hchangedPairs : TcpLayerTopFrameHost.ChangedPairs mem s' at_ rowReset :=
     { unique_tcb := fun _ _ _ _ hf1 _ => False.elim hf1 }
   have hRows' := TcpLayerTopFrameHostRows.rowsInv_after (way := .of_arrival (.inl hne)) Hstep hR hRows hR2 hrel'.clock_inv
@@ -845,6 +846,7 @@ theorem synSent_reset_step_records
       fin_queued_progress := fun ha => (ha.2.1 rfl).elim
       fin_queued_ready := fun ha => (ha.2.1 rfl).elim
       text_kept := fun ha => (ha.2.1 rfl).elim
+      resend_kept := fun ha => (ha.2.1 rfl).elim
       unsent_progress := fun ha => (ha.2.1 rfl).elim
       pending_reset_tracked := fun h0 => False.elim (h0 hnr) }
   refine ⟨cs2, hR2, hRows', hNB', hDue', fun hold => ?_⟩

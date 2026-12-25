@@ -105,12 +105,19 @@ def rowPhase {Bf Rn : Type} (row : conn.Conn Bf Rn) : Phase :=
 
 /-! ## Host-level invariants (`ClockInv` and `HostQueueInv`) -/
 
-/-- A saturated ECN pacing timer on a live connection requires a clock near
-its limit. TIME-WAIT stops the retransmission timer. -/
+/-- `holdEnd` is one RTO after a time no later than `clock`, the RTO between one second and
+sixty (RFC 6298 sections 2.4 and 2.5). -/
+def HoldSpan (holdEnd clock : U64) : Prop :=
+  ∃ armed rto, armed ≤ clock.val ∧ 1000 ≤ rto ∧ rto ≤ 60000 ∧
+    holdEnd.val = min (armed + rto) seq.FAR.val
+
+/-- The hold of an ECN-Echo on a live connection (RFC 3168 section 6.1.2): it ends one RTO after
+the echo that started it, and a saturated timer under it requires a clock near its limit.
+TIME-WAIT stops the retransmission timer. -/
 def EcnHoldClock {Bf Rn : Type} (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
-  HasFourTuple row.state → row.state ≠ .TimeWait →
-    row.ecn.timer_hold = true → row.timers.retransmit = seq.FAR →
-    seq.FAR.val / 2 ≤ clock.val
+  HasFourTuple row.state → row.state ≠ .TimeWait → row.ecn.timer_hold = true →
+    (row.timers.retransmit = seq.FAR → seq.FAR.val / 2 ≤ clock.val) ∧
+      HoldSpan row.ecn.hold_end row.now
 
 /-- A TIME-WAIT row deferred at `at_` (`deferred_chosen`, lib.rs) has its 2 MSL
 deadline past `at_`, or a FAR deadline that never fires (`tw_at_far` clear): the
@@ -580,54 +587,6 @@ theorem QueuedOutputTimer.clock_mono {Bf Rn : Type} {row : conn.Conn Bf Rn}
   prior.of_frame id le_rfl clock
 
 /-! ## Top-level frozen relational invariant `TcpTopInv` / `TcpTopRel` -/
-
-/-- No record event of the log is an accepted active OPEN that names its
-connection (an `opens` tag). -/
-def NoActiveOpen (log : List (HostEv Msg)) : Prop :=
-  ∀ nm (tag : Tagged Msg) t la b r op, HostEv.conn nm tag ∈ log →
-    tag.ev = .entry (.user t (.openActive la b r)) → tag.opens = some op → False
-
-theorem NoActiveOpen.nil : NoActiveOpen [] := by
-  intro _ _ _ _ _ _ _ member
-  cases member
-
-theorem NoActiveOpen.append {l r : List (HostEv Msg)}
-    (left : NoActiveOpen l) (right : NoActiveOpen r) : NoActiveOpen (l ++ r) := by
-  intro nm tag t la b rc op member
-  rcases List.mem_append.mp member with inLeft | inRight
-  · exact left nm tag t la b rc op inLeft
-  · exact right nm tag t la b rc op inRight
-
-theorem NoActiveOpen.conn {nm : Nat} {tag : Tagged Msg}
-    (other : ∀ t la b r, tag.ev ≠ .entry (.user t (.openActive la b r))) :
-    NoActiveOpen [.conn nm tag] := by
-  intro _ tag' t la b r _ member call _
-  have same := (HostEv.conn.inj (List.mem_singleton.mp member)).2
-  rw [same] at call
-  exact other t la b r call
-
-theorem NoActiveOpen.nonConn {event : HostEv Msg}
-    (other : ∀ nm tag, event ≠ .conn nm tag) : NoActiveOpen [event] := by
-  intro nm tag _ _ _ _ _ member
-  exact False.elim (other nm tag (List.mem_singleton.mp member).symm)
-
-theorem NoActiveOpen.taggedList {nm : Nat} {tags : List (Tagged Msg)}
-    (safe : ∀ tag ∈ tags, ∀ t la b r, tag.ev ≠ .entry (.user t (.openActive la b r))) :
-    NoActiveOpen (tags.map (HostEv.conn nm)) := by
-  intro _ tag t la b r _ member call _
-  obtain ⟨event, present, equal⟩ := List.mem_map.mp member
-  rw [← (HostEv.conn.inj equal).2] at call
-  exact safe event present t la b r call
-
-/-- Every accepted active OPEN that names its connection is the first event
-of its record: a native active OPEN takes a fresh connection name (the
-slot's generation is bumped). -/
-def OpenFirstLog (log : List (HostEv Msg)) : Prop :=
-  ∀ nm, Uniq.OpenFirst (subLog nm log)
-
-theorem OpenFirstLog.nil : OpenFirstLog [] := by
-  intro _ _ _ _ _ _ _ _ get
-  simp [subLog] at get
 
 theorem subLog_nil_of_not_mem_names {nm : Nat} :
     ∀ {l : List (HostEv Msg)}, nm ∉ names l → subLog nm l = []

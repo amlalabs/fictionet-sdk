@@ -269,22 +269,17 @@ private theorem advanced_kept {x z : conn.Conn B E} {ack : U64}
   | all_acked next _ _ _ _ table edge cong _ timer =>
     obtain ⟨kept, iw, tracked⟩ := middle next table edge cong
     cases timer with
-    | disarm _ set | hold_rearm _ _ _ _ set =>
+    | set set =>
       obtain ⟨k, f, m⟩ := timer_kept iR iM eR eM set
       exact ⟨kept.trans { k with }, iw.of_mask m, fun idle => f.trans (tracked idle)⟩
-    | hold_keep =>
-      exact ⟨kept.trans (by kept_rfl), iw, tracked⟩
   | in_flight next _ _ _ _ table edge cong _ _ timer idle =>
     obtain ⟨kept, iw, tracked⟩ := middle next table edge cong
     cases timer with
-    | rearm _ set =>
+    | set set =>
       obtain ⟨k, f, m⟩ := timer_kept iR iM eR eM set
       cases idle <;>
         exact ⟨kept.trans { k with advice := fun _ => k.advice rfl }, iw.of_mask m,
           fun idle => f.trans (tracked idle)⟩
-    | hold_keep =>
-      cases idle <;>
-        exact ⟨kept.trans (by kept_rfl), iw, tracked⟩
 
 /-! ## The window, and what follows the ACK -/
 
@@ -293,12 +288,21 @@ private theorem windowed_kept {x y : conn.Conn B E} {position una ack window : U
     (opened : 0 < y.send.window.val) :
     Kept x y ∧ y.cold_mask = x.cold_mask ∧ y.congestion = x.congestion ∧ y.flight = x.flight := by
   have update {z : conn.Conn B E}
-      (h : arrive.Conn.update_window_scaled iR iM eR eM x position ack window = ok z) :
+      (h : arrive.Conn.record_window iR iM eR eM x position ack window = ok z) :
       Kept x z ∧ z.cold_mask = x.cold_mask ∧ z.congestion = x.congestion ∧ z.flight = x.flight := by
-    rw [update_window_scaled_eq] at h
-    rw [← Library.ok_inj h, updateWindowScaled_frame]
+    rw [record_window_eq] at h
+    rw [← Library.ok_inj h, recordWindow_frame]
     exact ⟨(by kept_rfl), rfl, rfl, rfl⟩
-  cases (take_window_effect iR iM eR eM x position una ack window y).mp run with
+  obtain @⟨taken, applied, rfl⟩ := (take_window_effect iR iM eR eM x position una ack window y).mp run
+  suffices took : Kept x taken ∧ taken.cold_mask = x.cold_mask ∧ taken.congestion = x.congestion ∧
+      taken.flight = x.flight by
+    have open_ : taken.incarnation.send.window ≠ 0#u64 := fun zero => by
+      rw [show (waitedRow (closedSince x taken)).send.window = 0#u64 from zero] at opened
+      exact absurd opened (by decide)
+    rw [closedSince_open fun _ => open_]
+    exact ⟨took.1.trans (by kept_rfl), took.2⟩
+  replace opened : 0 < taken.send.window.val := opened
+  cases applied with
   | matched h => exact update h
   | shrunk_zero _ _ _ _ zwp =>
     obtain ⟨d, answered, row, _⟩ :=

@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Arrive.AcceptAckTail
+import TcpLayer.Effect.Arrive.EceHoldStart
 import TcpSegment
 import FictionetLayerTcp
 import TcpSerialEquivalence
@@ -48,7 +50,7 @@ private theorem accept_ack_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
     (hfull : full = false → ack.val < x.incarnation.send.max.val) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
   unfold arrive.Conn.accept_ack at h
-  simp only [lift, bind_ok] at h
+  simp only [TcpEffect.start_ece_hold_eq] at h
   iterate 2 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -79,13 +81,16 @@ private theorem accept_ack_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
       · exact (handle_ece_ack_storage iR iM eR eM full _ _ eceRun).trans recordedStorage
       · rw [← ok_inj eceRun]; exact recordedStorage
     obtain ⟨advanced, advanceRun, h⟩ := bind_ok_inv h
-    have advanceStorage : ackReceiveStorage full advanced = ackReceiveStorage full x :=
-      (una_step_ack_storage iR iM eR eM full eceRow seg ack _ _ _ learned advanced advanceRun
+    obtain ⟨stepped, advanceRun, held⟩ := TcpEffect.start_ece_hold_choice_inv advanceRun
+    have steppedStorage : ackReceiveStorage full stepped = ackReceiveStorage full x :=
+      (una_step_ack_storage iR iM eR eM full eceRow seg ack _ _ _ learned stepped advanceRun
         (fun hf _ => by
           have hm : eceRow.incarnation.send.max = x.incarnation.send.max :=
             congrArg (fun t => t.2.2.2.2.2.2.1) eceStorage
           rw [hm]
           exact hfull hf)).trans eceStorage
+    have advanceStorage : ackReceiveStorage full advanced = ackReceiveStorage full x := by
+      rcases held with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact steppedStorage
     obtain ⟨entered, enterRun, h⟩ := bind_ok_inv h
     have enterStorage : ackReceiveStorage full entered = ackReceiveStorage full x := by
       split at enterRun
@@ -95,24 +100,9 @@ private theorem accept_ack_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
           · rw [← ok_inj enterRun]; exact advanceStorage
         · rw [← ok_inj enterRun]; exact advanceStorage
       · rw [← ok_inj enterRun]; exact advanceStorage
-    obtain ⟨window, windowRun, h⟩ := bind_ok_inv h
-    have windowStorage : ackReceiveStorage full window = ackReceiveStorage full x := by
-      split at windowRun
-      · obtain ⟨_, _, windowRun⟩ := bind_ok_inv windowRun
-        exact (take_window_ack_storage iR iM eR eM full _ _ _ _ _ _ windowRun).trans enterStorage
-      · rw [← ok_inj windowRun]; exact enterStorage
-    obtain ⟨probe, probeRun, h⟩ := bind_ok_inv h
-    have probeStorage : ackReceiveStorage full probe = ackReceiveStorage full x := by
-      split at probeRun
-      · exact (zwp_acked_ack_storage iR iM eR eM full _ _ probeRun).trans windowStorage
-      · rw [← ok_inj probeRun]; exact windowStorage
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨idle, idleRun, h⟩ := bind_ok_inv h
-    have idleStorage : ackReceiveStorage full idle = ackReceiveStorage full x := by
-      split at idleRun
-      · exact (arm_idle_ack_storage iR iM eR eM full _ _ idleRun).trans probeStorage
-      · rw [← ok_inj idleRun]; exact probeStorage
-    exact (after_ack_go_storage iR iM eR eM full _ _ h).trans idleStorage
+    obtain ⟨last, tail, h⟩ := TcpEffect.accept_ack_tail h
+    exact (after_ack_go_storage iR iM eR eM full _ _ h).trans
+      ((congrArg (ackReceiveStorage full) tail.1).trans enterStorage)
 
 private theorem arrive_ack_with_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
@@ -159,7 +149,7 @@ theorem arrive_ack_with_go_sender_kept (x d : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
     (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack len = ok (.Go, d)) :
     d.incarnation.retrans.first_handoff = x.incarnation.retrans.first_handoff ∧
-      d.incarnation.send_cold.timer_resent_end = x.incarnation.send_cold.timer_resent_end ∧
+      d.incarnation.send_cold.timer_resent = x.incarnation.send_cold.timer_resent ∧
       d.incarnation.send.fin = x.incarnation.send.fin ∧
       d.incarnation.send.max = x.incarnation.send.max ∧
       (∀ ack, seq.lift_seq x.incarnation.send.una seg.ack = ok ack →

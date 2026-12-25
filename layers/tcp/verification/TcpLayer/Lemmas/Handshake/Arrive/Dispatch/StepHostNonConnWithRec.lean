@@ -240,9 +240,9 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
         only_logged := by
           rw [hthl]
           exact hRel.only_logged.append (OnlyLogged.nonConn hnc)
-        open_first := by
+        opened := by
           rw [hthl]
-          exact hRel.open_first.append (NoActiveOpen.nonConn hnc)
+          exact hRel.opened.append (NoOpenOrTimer.nonConn hnc)
         clock_inv := by
           refine hRel.clock_inv.frame [.log, .clock, .owed, .owedLen, .cookieSentAt] ?_ ?_
           · clock_same
@@ -454,9 +454,9 @@ theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
         only_logged := by
           rw [hthl]
           exact hRel.only_logged.append (OnlyLogged.nonConn hnc)
-        open_first := by
+        opened := by
           rw [hthl]
-          exact hRel.open_first.append (NoActiveOpen.nonConn hnc)
+          exact hRel.opened.append (NoOpenOrTimer.nonConn hnc)
         clock_inv := by
           refine hRel.clock_inv.frame [.log, .clock] ?_ ?_
           · clock_same

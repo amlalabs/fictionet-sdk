@@ -27,31 +27,28 @@ namespace TcpLayerTopCloseArriveUnaSpec
 
 /-! # TcpLayerTopCloseArriveUnaSpec: advance_una_inner: total spec with timers and its timer, Karn and SYN corollaries -/
 
-/-- The user timeout origin and the ordinary retransmission origin. -/
-def ackClocks (limits : conn.RetransLimits) : U64 × U64 :=
-  (limits.una_since, limits.retry_since)
-
 section ConnUna
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 /-- The retransmission clocks after `advance_una_inner` moved SND.UNA to `ack`: SND.UNA's
-time and the retry origin kept or set to now, the probe time kept or cleared, the outstanding time kept or set to
+time set to now, the retry origin kept or set to now, the probe time kept or cleared, the outstanding time kept or set to
 now, and the retransmission timer off, at least now plus the RTO after the ACK's sample, or,
-on a full ACK without ECN-Echo while the RFC 3168 section 6.1.2 hold is on, kept as it was.
-On a partial ACK (data still outstanding), both origins are now, the R1 advice is cleared,
+on a full ACK while the RFC 3168 section 6.1.2 hold is on, the end of that hold, the hold still on.
+On a partial ACK (data still outstanding), the retry origin is now, the R1 advice is cleared,
 and with idle on the outstanding time is now. The urgent flag is cleared once the ACK
 reaches SND.UP (`advance_una_cold`; with the cold mask clear the flag is already off). -/
-def AdvanceUnaTimers (c c' : conn.Conn B E) (ack : U64) (ece_block : Bool) : Prop :=
-  (ackClocks c'.retrans = ackClocks c.retrans ∨ ackClocks c'.retrans = (c.now, c.now)) ∧
+def AdvanceUnaTimers (c c' : conn.Conn B E) (ack : U64) : Prop :=
+  (c'.retrans.una_since = c.now ∧
+    (c'.retrans.retry_since = c.retrans.retry_since ∨ c'.retrans.retry_since = c.now)) ∧
   (c'.incarnation.retrans.probe_since = c.incarnation.retrans.probe_since ∨ c'.incarnation.retrans.probe_since = seq.FAR) ∧
   (c'.incarnation.outstanding_since = c.incarnation.outstanding_since ∨ c'.incarnation.outstanding_since = c.now) ∧
   (c'.incarnation.timers.retransmit = seq.FAR ∨
     (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c')).val ≤ c'.incarnation.timers.retransmit.val ∨
-    (ack = c.incarnation.send.max ∧ ece_block = false ∧ c.incarnation.ecn.timer_hold = true ∧
-      c'.incarnation.timers.retransmit = c.incarnation.timers.retransmit)) ∧
-  (ack.val < c.incarnation.send.max.val → ackClocks c'.retrans = (c.now, c.now) ∧ c'.incarnation.retrans.r1_advised = false ∧
+    (ack = c.incarnation.send.max ∧ c.incarnation.ecn.timer_hold = true ∧ c'.incarnation.ecn.timer_hold = true ∧
+      c'.incarnation.timers.retransmit = c.incarnation.ecn.hold_end)) ∧
+  (ack.val < c.incarnation.send.max.val → c'.retrans.retry_since = c.now ∧ c'.incarnation.retrans.r1_advised = false ∧
     (c.incarnation.idle = .On → c'.incarnation.outstanding_since = c.now)) ∧
   c'.incarnation.send_cold.urgent_active =
     (if c.incarnation.send_cold.urgent_active && (ack >= c.incarnation.send_cold.urgent) then false

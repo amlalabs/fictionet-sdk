@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Log
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Row.Edge.Handshake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -94,7 +95,9 @@ theorem synAck_snd_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
       window := W,
       wl1 := irs,
       wl2 := ack,
-      max_window := W }) :
+      max_window := W,
+      taken := W,
+      edge := core.num.U64.saturating_add ack W }) :
     Fld.snd_sync.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_agreed]
   intro _ _
@@ -115,6 +118,46 @@ theorem synAck_snd_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     exact ⟨hseqw, rfl, hw⟩
   · intro _ _ _ hn
     cases hn
+
+/-- The first window is that of the `<SYN,ACK>`, and its right edge is the highest one offered
+(`edge_sync`). -/
+theorem synAck_edge_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l' : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
+    {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
+    {ack irs W : U64}
+    (hs : SynSentSnd c inc) (hnp : NoProc inc.proto)
+    (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
+    (hack : ack.val = c.send.iss.val + 1) (maxLim : c.send.iss.val < seq.LIMIT.val)
+    (hackw : x.seg.header.ack = UInt32.ofNat ack.val)
+    (hw : peerWindow x.seg 0 = W.val) (width : W.val ≤ 65535)
+    (hsend : row.incarnation.send = { c.incarnation.send with
+      una := ack,
+      next := (if c.incarnation.send.next < ack then ack else c.incarnation.send.next),
+      window := W,
+      wl1 := irs,
+      wl2 := ack,
+      max_window := W,
+      taken := W,
+      edge := core.num.U64.saturating_add ack W }) :
+    Fld.edge_sync.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+  simp only [Fld.holds, synAckInc_agreed]
+  intro _ _
+  have sameSnd := TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a' inc.agreed _ hnp
+  have next : x.seg.header.ack = (sndState inc.agreed inc.proto).una + 1 := by
+    rw [hackw, hs.una, hack, ofNat_succ]
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
+  have right : (core.num.U64.saturating_add ack W).val = ack.val + W.val := by
+    rw [core.num.U64.saturating_add_val_eq]
+    scalar_tac
+  rw [sndState_synAckInc hs hnp hact hackf hack hackw, synAckInc_proto,
+    TcpLayerEdge.maxOfferedEdge_synAck hnp hact hackf (by rw [sameSnd, hs.iss]; rfl)
+      (by rw [sameSnd, next, TcpProtoSpec.SendStream.le32_iff]
+          simp only [TcpProtoSpec.SendStream.u32_sub_toNat, UInt32.toNat_add, UInt32.toNat_one]
+          omega)
+      (by rw [sameSnd, next, hs.nxt, hs.una, TcpProtoSpec.SendStream.le32_iff]
+          simp),
+    hackw, hw, show row.send = _ from hsend]
+  exact .of_first right (show W.val ≤ 1073725440 by omega) (fun _ => ⟨rfl, rfl⟩)
 
 /-- `last_send_rto`: no sequence position is outstanding in the log. -/
 theorem synAck_last_send_rto {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -637,7 +680,7 @@ theorem synAck_rto_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hold := rowMatchesInc_field hm .rto_sync
   simp only [Fld.holds] at hold
-  obtain ⟨hrto0, hss0⟩ := hold hft
+  obtain ⟨hrto0, hss0, whole0⟩ := hold hft
   have hnp' : NoProc (proj (entries inc.log)) := hnp
   have hA := TcpLayerTopHandshakeSynSentAgreedRttFns.rtoAfter_noProc inc.agreed a'
     tcpEndpointConfig.rto hnp'
@@ -687,14 +730,22 @@ theorem synAck_rto_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
         (q ++ [Entry.congestion x.t cg] ++ [Entry.report x.t (.urgent n)]) = _
       rw [TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est _ _ _ _
         (by rw [hpc]; exact hq) trivial, hc]
+  have wholeTail : ∀ q : List (Entry Msg), established a' (proj q) = true →
+      TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto a' (q ++ [Entry.congestion x.t cg] ++
+        (urg.map fun n => Entry.report x.t (.urgent n)).toList) =
+        TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto a' q := by
+    intro q hq
+    have kept := htail q hq
+    rw [List.append_assoc] at kept ⊢
+    exact TcpLayerRtoWhole.wholeRto_same kept (by cases urg <;> simp [Entry.isRtt])
   simp only [Fld.holds, synAckInc_agreed, synAckInc_entries]
   rw [hent]
   rcases hobs with ⟨rfl, hrow⟩ | ⟨r, obs, valid, rfl, helig, hdelta, hrow⟩
   · have e0 : entries inc.log ++ [Entry.received x m] ++
         ((none : Option Nat).map fun r => Entry.rtt x.t r).toList =
         entries inc.log ++ [Entry.received x m] := by simp
-    rw [e0, htail _ hestR, r1, r2, r3, hrow]
-    refine ⟨fun _ => ⟨?_, ?_⟩, ?_⟩
+    rw [e0, htail _ hestR, wholeTail _ hestR, r1, r2, r3, hrow]
+    refine ⟨fun _ => ⟨?_, ?_, ?_⟩, ?_⟩
     · have hd : (dataRtt.rto.val : Rat) =
           ((if c.incarnation.rtt.short_syn_timeout then 3000 else c.incarnation.rtt.rto.val : Nat) :
             Rat) := by
@@ -710,6 +761,14 @@ theorem synAck_rto_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
       · simpa using hrto0
       · simp
     · exact hdss
+    · rw [hA] at r1 hrto0 hss0
+      rw [TcpLayerTopHandshakeSynSentAgreedRttFns.wholeRto_noProc inc.agreed a' _ hnp'] at whole0
+      refine TcpLayerRtoWhole.below_of_data r1 hrto0 whole0 ?_
+      rw [← hss0]
+      change (((RttProofs.tcp dataRtt).rto : Nat) : Rat) = _
+      rw [hdrto]
+      change _ = if c.incarnation.rtt.short_syn_timeout then _ else _
+      cases c.incarnation.rtt.short_syn_timeout <;> rfl
     · rw [hdest]
       exact hcont
   · have hq : established a' (proj (entries inc.log ++ [.received x m] ++ [Entry.rtt x.t r])) =
@@ -717,7 +776,7 @@ theorem synAck_rto_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     have e1 : entries inc.log ++ [Entry.received x m] ++
         ((some r).map fun r => Entry.rtt x.t r).toList =
         entries inc.log ++ [Entry.received x m] ++ [Entry.rtt x.t r] := rfl
-    rw [e1, htail _ hq]
+    rw [e1, htail _ hq, wholeTail _ hq]
     have horizon : (rtoAfter tcpEndpointConfig.rto a'
         (entries inc.log ++ [.received x m] ++ [.rtt x.t r])).rto ≤ (RttSpec.clockLimit : Rat) := by
       rw [TcpLayerTopDataProcBurstObs.rtoAfter_snoc_rtt_est _ _ _ _ _ hestR]
@@ -731,13 +790,13 @@ theorem synAck_rto_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
         (rtoAfter tcpEndpointConfig.rto a' (entries inc.log ++ [.received x m])).estimate := by
       rw [r2, hdest]; exact hcont
     generalize hR : entries inc.log ++ [Entry.received x m] = R at hshort hcont' hestR horizon ⊢
-    obtain ⟨estimate, short, conservative⟩ :=
+    obtain ⟨estimate, short, conservative, whole⟩ :=
       TcpLayerTopDataProcBurstObs.rtoAfter_snoc_rtt_observe (Message := Msg) tcpEndpointConfig.rto a'
         R x.t r ⟨RttProofs.config c.incarnation.rtt_config, valid⟩
         (RttProofs.tcp dataRtt) (RttProofs.tcp row.rtt) obs hestR rfl rfl
         (by dsimp; rw [hcfg]; rfl) (by dsimp; rw [hcfg]; rfl) (by dsimp; rw [hcfg]; rfl)
         hcont' hshort helig hdelta hrow horizon
-    exact ⟨fun _ => ⟨conservative, short⟩, estimate⟩
+    exact ⟨fun _ => ⟨conservative, short, whole⟩, estimate⟩
 
 end
 

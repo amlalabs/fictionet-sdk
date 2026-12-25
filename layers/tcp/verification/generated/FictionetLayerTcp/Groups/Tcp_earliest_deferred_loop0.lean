@@ -70,20 +70,23 @@ def Tcp.earliest_deferred_loop0
           if time_advanced
           then ok 0#u64
           else
-            let w ←
-              if row.incarnation.timers.wake < seq.FAR
-              then
-                if row.incarnation.timers.wake < floor
-                then ok floor
-                else ok row.incarnation.timers.wake
-              else ok i
-            let wake1 ← if w < wake
-                          then ok w
-                          else ok wake
-            let at1 ← «at» + 1#usize
-            Tcp.earliest_deferred_loop0 memoryMemoryInst i t t1 i1 i2 a o o1 i3
-              i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 bs time_advanced
-              has_deferred_rows floor ring_free count wake1 at1
+            if row.incarnation.user_timeout_at <= i9
+            then ok 0#u64
+            else
+              let w ←
+                if row.incarnation.timers.wake < seq.FAR
+                then
+                  if row.incarnation.timers.wake < floor
+                  then ok floor
+                  else ok row.incarnation.timers.wake
+                else ok i
+              let wake1 ← if w < wake
+                            then ok w
+                            else ok wake
+              let at1 ← «at» + 1#usize
+              Tcp.earliest_deferred_loop0 memoryMemoryInst i t t1 i1 i2 a o o1
+                i3 i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 bs time_advanced
+                has_deferred_rows floor ring_free count wake1 at1
         else
           if row.owes
           then
@@ -241,20 +244,23 @@ def Tcp.earliest_deferred_loop1
           if time_advanced
           then ok 0#u64
           else
-            let w ←
-              if row.incarnation.timers.wake < seq.FAR
-              then
-                if row.incarnation.timers.wake < floor
-                then ok floor
-                else ok row.incarnation.timers.wake
-              else ok i
-            let wake1 ← if w < wake
-                          then ok w
-                          else ok wake
-            let at1 ← «at» + 1#usize
-            Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 a o o1 i3
-              i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 bs time_advanced
-              has_deferred_rows floor ring_free count wake1 at1
+            if row.incarnation.user_timeout_at <= i9
+            then ok 0#u64
+            else
+              let w ←
+                if row.incarnation.timers.wake < seq.FAR
+                then
+                  if row.incarnation.timers.wake < floor
+                  then ok floor
+                  else ok row.incarnation.timers.wake
+                else ok i
+              let wake1 ← if w < wake
+                            then ok w
+                            else ok wake
+              let at1 ← «at» + 1#usize
+              Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 a o o1
+                i3 i4 i5 p b b1 b2 o2 i6 i7 i8 i9 a1 bs time_advanced
+                has_deferred_rows floor ring_free count wake1 at1
         else
           if row.owes
           then

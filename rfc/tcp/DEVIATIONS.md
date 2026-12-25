@@ -32,18 +32,20 @@ Kinds:
 - **Does:** the user timeout does not end a connection in SYN-RECEIVED from a
   passive OPEN (`relistens`) before its SYN,ACK has been resent
   (`0 < retransmissionTimeouts`): the first expiry of the retransmission timer
-  resends the SYN,ACK, which then has until the next expiry to be answered
-  (`userTimeoutExpiredAt`, `TimeoutCloseOk`). After the first resend, the user
-  timeout ends the connection at the first expiry of the retransmission timer
-  at or after it, aborting to CLOSED with `Report.userTimeout`.
+  resends the SYN,ACK (`userTimeoutExpiredAt`, `TimeoutCloseOk`). From then on
+  the user timeout ends the connection as soon as it has run out, at the
+  resend itself if it ran out before, aborting to CLOSED with
+  `Report.userTimeout`.
 - **RFC 9293 3.10.8:** "For any state if the user timeout expires, flush all
   queues, signal the user \"error: connection aborted due to user timeout\" in
   general and for any outstanding calls, delete the TCB, enter the CLOSED
   state, and return."
 - **Kind:** Departs.
 - **Why:** with a user timeout shorter than the first retransmission timeout
-  (1 s), one lost ACK would leave the peer ESTABLISHED with no connection
-  behind it. Linux resends a request's SYN,ACK whatever `TCP_USER_TIMEOUT`
+  (1 s), the connection would end before its SYN,ACK was sent a second time.
+  The peer answers the second one also when the connection is gone, and learns
+  that from the reset its ACK gets (RFC 9293 3.10.7.1: "An incoming segment
+  not containing a RST causes a RST to be sent in response."). Linux resends a request's SYN,ACK whatever `TCP_USER_TIMEOUT`
   says. Shown by `passive_syn_received_user_timeout_waits_for_syn_ack_resend`,
   `passive_syn_received_user_timeout_closes_after_syn_ack_resend`, and
   `passive_syn_received_close_arms_user_timeout`

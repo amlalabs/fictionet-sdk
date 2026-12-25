@@ -5,14 +5,14 @@ public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_FirstSynAck
 public import FictionetLayerTcp.Groups.conn_Crossing
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_heard
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
@@ -26,6 +26,7 @@ public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.arrive_reset_for
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.arrive_Conn_agree
+public import FictionetLayerTcp.Groups.output_Conn_start_wait
 public import FictionetLayerTcp.Groups.arrive_Conn_reset
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_text
 public import FictionetLayerTcp.Groups.arrive_Conn_offer_window
@@ -211,7 +212,8 @@ def arrive.Conn.arrive_syn_sent
                 self.incarnation.send.max)
               then
                 let ack1 ← seq.lift_seq self4.incarnation.send.una seg.ack
-                let i5 ←
+                let i5 ← lift (core.num.U64.saturating_add ack1 i4)
+                let i6 ←
                   if self4.incarnation.send.next < ack1
                   then ok ack1
                   else ok self4.incarnation.send.next
@@ -234,42 +236,53 @@ def arrive.Conn.arrive_syn_sent
                                   self4.incarnation.send
                                     with
                                     una := ack1,
-                                    next := i5,
+                                    next := i6,
                                     window := i4,
                                     wl1 := self4.incarnation.recv.irs,
                                     wl2 := ack1,
-                                    max_window := i4
+                                    max_window := i4,
+                                    taken := i4,
+                                    edge := i5
                                 }
                           }
                     } seg
                 let self6 ←
+                  output.Conn.start_wait coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst self5
+                let self7 ←
                   arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                     coreconvertAsMutESliceRunInst
                     {
-                      self5
+                      self6
                         with
                         incarnation :=
-                          { self5.incarnation with ack_owed := true },
+                          { self6.incarnation with ack_owed := true },
                         changed := true
                     }
                 let b7 ← arrive.has seg.flags arrive.URG
                 let b8 ← arrive.has seg.flags arrive.FIN
                 if (b7 || (seg.text > 0#usize)) || b8
                 then
-                  let self7 ←
+                  let self8 ←
                     arrive.Conn.arrive_text coreconvertAsRefBSliceU8Inst
                       coreconvertAsMutBSliceU8Inst
                       coreconvertAsRefESliceRunInst
-                      coreconvertAsMutESliceRunInst self6 seg bytes
-                  ok (arrive.Reply.None, self7)
-                else ok (arrive.Reply.None, self6)
+                      coreconvertAsMutESliceRunInst self7 seg bytes
+                  ok (arrive.Reply.None, self8)
+                else ok (arrive.Reply.None, self7)
               else
-                let (c, fsa) ←
+                let (i5, c, fsa) ←
                   if self4.incarnation.send.iss < self4.incarnation.send.max
-                  then ok (conn.Crossing.Awaited, conn.FirstSynAck.Owed)
+                  then
+                    do
+                    let i6 ←
+                      lift (core.num.U64.saturating_add
+                        self4.incarnation.send.una i4)
+                    ok (i6, conn.Crossing.Awaited, conn.FirstSynAck.Owed)
                   else
-                    ok (conn.Crossing.Settled,
+                    ok (self4.incarnation.send.edge, conn.Crossing.Settled,
                       self4.incarnation.send_cold.first_syn_ack)
                 let self5 ←
                   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
@@ -289,7 +302,9 @@ def arrive.Conn.arrive_syn_sent
                                     with
                                     window := i4,
                                     wl1 := self4.incarnation.recv.irs,
-                                    max_window := i4
+                                    max_window := i4,
+                                    taken := i4,
+                                    edge := i5
                                 },
                               send_cold :=
                                 {
@@ -299,8 +314,8 @@ def arrive.Conn.arrive_syn_sent
                                 }
                           }
                     }
-                let i5 ← lift (core.convert.num.FromU64U32.from seg.ack)
-                let i6 ← seq.CYCLE + i5
+                let i6 ← lift (core.convert.num.FromU64U32.from seg.ack)
+                let i7 ← seq.CYCLE + i6
                 ok (arrive.Reply.None,
                   {
                     self5
@@ -314,7 +329,7 @@ def arrive.Conn.arrive_syn_sent
                               {
                                 self5.incarnation.send
                                   with
-                                  next := self5.incarnation.send.iss, wl2 := i6
+                                  next := self5.incarnation.send.iss, wl2 := i7
                               }
                         }
                   })
@@ -421,11 +436,16 @@ def arrive.Conn.arrive_syn_sent
                     }
               }
           let i4 ← lift (core.convert.num.FromU64U16.from seg.window)
-          let (c, fsa) ←
+          let (i5, c, fsa) ←
             if self4.incarnation.send.iss < self4.incarnation.send.max
-            then ok (conn.Crossing.Awaited, conn.FirstSynAck.Owed)
+            then
+              do
+              let i6 ←
+                lift (core.num.U64.saturating_add self4.incarnation.send.una
+                  i4)
+              ok (i6, conn.Crossing.Awaited, conn.FirstSynAck.Owed)
             else
-              ok (conn.Crossing.Settled,
+              ok (self4.incarnation.send.edge, conn.Crossing.Settled,
                 self4.incarnation.send_cold.first_syn_ack)
           let self5 ←
             conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
@@ -445,7 +465,9 @@ def arrive.Conn.arrive_syn_sent
                               with
                               window := i4,
                               wl1 := self4.incarnation.recv.irs,
-                              max_window := i4
+                              max_window := i4,
+                              taken := i4,
+                              edge := i5
                           },
                         send_cold :=
                           {
@@ -455,8 +477,8 @@ def arrive.Conn.arrive_syn_sent
                           }
                     }
               }
-          let i5 ← lift (core.convert.num.FromU64U32.from seg.ack)
-          let i6 ← seq.CYCLE + i5
+          let i6 ← lift (core.convert.num.FromU64U32.from seg.ack)
+          let i7 ← seq.CYCLE + i6
           ok (arrive.Reply.None,
             {
               self5
@@ -470,7 +492,7 @@ def arrive.Conn.arrive_syn_sent
                         {
                           self5.incarnation.send
                             with
-                            next := self5.incarnation.send.iss, wl2 := i6
+                            next := self5.incarnation.send.iss, wl2 := i7
                         }
                   }
             })

@@ -41,9 +41,8 @@ variable {Bf Rn : Type}
 once R1 is reached. -/
 theorem passiveSynRetryRow_eq (row : conn.Conn Bf Rn) (eff : U64) :
     TcpEffect.passiveSynRetryRow { row with now := eff } =
-      { owing { row with now := eff } row.ack_owed true row.challenge row.ecn.ece_owed
-          row.cold_mask eff with
-        incarnation.send.next := row.send.iss
+      { TcpEffect.rearmed { owing { row with now := eff } row.ack_owed true row.challenge row.ecn.ece_owed
+          row.cold_mask eff with incarnation.send.next := row.send.iss } with
         incarnation.retrans.negative_advice_owed :=
           if row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS then true
           else row.incarnation.retrans.negative_advice_owed } := rfl
@@ -106,9 +105,8 @@ theorem rowReads_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x :
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   rw [passiveSynRetryRow_eq]
   let c' : conn.Conn Bf Rn :=
-    { owing { row with now := eff } row.ack_owed true row.challenge row.ecn.ece_owed
-        row.cold_mask eff with
-      incarnation.send.next := row.send.iss
+    { TcpEffect.rearmed { owing { row with now := eff } row.ack_owed true row.challenge row.ecn.ece_owed
+        row.cold_mask eff with incarnation.send.next := row.send.iss } with
       incarnation.retrans.negative_advice_owed :=
         if row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS then true
         else row.incarnation.retrans.negative_advice_owed }
@@ -210,12 +208,8 @@ theorem rowReads_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x :
       (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
       (by rw [hours])
   case timer_resend_cursor =>
-    intro four timeout
-    obtain ⟨resend, -⟩ := old.timer_resend_cursor four timeout
-    refine ⟨resend, fun _ => ?_⟩
-    show row.send.iss.val ≤ max row.send.una.val row.send_cold.timer_resent_end.val
-    rw [una]
-    exact Nat.le_max_left _ _
+    exact timeoutResendCursor_of_unacked old.timer_resend_cursor hft una una rfl id
+      (fun _ => (Nat.le_of_eq (congrArg UScalar.val una.symm)).trans (Nat.le_succ _))
 
 /-- **`RowRecords` across the passive SYN retry**, given the R1 facts of the rewound row. -/
 theorem rowRecords_synRecv_retry

@@ -6,11 +6,12 @@
 
 use super::nothing_left::{PEER_ISS, arrive, arrive_bytes, dial};
 use crate::common::{
-    B_TO_A, F_ACK, F_ECE, F_FIN, F_SYN, Host, bytes_of, checksum, flags_of, made, prepare, pull,
-    seq_of, text_len,
+    B_TO_A, F_ACK, F_ECE, F_FIN, F_SYN, Host, Opens as _, bytes_of, checksum, flags_of, made,
+    prepare, pull, seq_of, text_len,
 };
 use fictionet_core::layer::Layer;
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName, TcpSetting, TcpState};
+use fictionet_layer_tcp::Bound;
 use fictionet_proto_tcp::segment::{Outgoing, Summary, Timestamps};
 
 /// The octets of the send buffer.
@@ -21,7 +22,9 @@ const BYTES: usize = 1 << 16;
 enum Left {
     /// The layer below put the segment off.
     PutOff,
-    /// An ACK that brought no newer window took its octets off the window in use, which may be zero now.
+    /// No right edge the peer offered is ahead of SND.UNA: an older segment acknowledged data
+    /// and left SND.WND as it was, and "the initial transmission MUST be within the window
+    /// announced by the most recent <ACK>" (RFC 7323 section 2.4).
     OlderAck,
     /// RFC 3168 section 6.1.2: after an ECN-Echo at a congestion window of one
     /// segment, new data waits for the retransmission timer.
@@ -49,9 +52,10 @@ struct Run {
     una: u32,
     next: u32,
     queued: u64,
-    /// SND.WND of RFC 9293 section 3.10.7.4, and the part of it still in use.
+    /// SND.WND of RFC 9293 section 3.10.7.4.
     window: u64,
-    usable: u64,
+    /// The octets from SND.UNA to the highest right edge the peer offered.
+    ahead: u64,
     most: u64,
     wl1: u32,
     wl2: u32,
@@ -84,7 +88,7 @@ impl Run {
             next: 0,
             queued: 0,
             window: 0,
-            usable: 0,
+            ahead: 0,
             most: 0,
             wl1: PEER_ISS,
             wl2: 0,
@@ -130,7 +134,7 @@ impl Run {
         let out = Self::segment(PEER_ISS, run.next, F_SYN | F_ECE, window, syn);
         arrive(&mut run.a, run.now, &out, &[]);
         run.window = u64::from(window);
-        run.usable = run.window;
+        run.ahead = run.window;
         run.most = run.window;
         run
     }
@@ -168,13 +172,12 @@ impl Run {
         let newer = seq > self.wl1 || (seq == self.wl1 && ack.wrapping_sub(self.wl2) < 1 << 31);
         if newer {
             self.window = u64::from(window) << self.shift;
-            self.usable = self.window;
             (self.wl1, self.wl2) = (seq, ack);
-        } else {
-            self.usable = self.usable.saturating_sub(took);
         }
+        let offered = u64::from(window) << self.shift;
+        self.ahead = self.ahead.saturating_sub(took).max(offered);
         // The largest window counts one that is not taken for SND.WND too.
-        self.most = self.most.max(u64::from(window) << self.shift);
+        self.most = self.most.max(offered);
         self.una = ack;
         self.echoed |= echo;
     }
@@ -204,6 +207,12 @@ impl Run {
         let new = end.wrapping_sub(self.next);
         if self.next == 0 || (0 < new && new < 1 << 31) {
             if text > 0 {
+                let sent = u64::from(end.wrapping_sub(self.una));
+                assert!(
+                    sent <= self.ahead || (sent == 1 && self.ahead == 0),
+                    "{sent} octets past SND.UNA, the highest edge is {} ahead",
+                    self.ahead
+                );
                 self.queued -= u64::from(new);
                 self.echoed = false;
             }
@@ -251,7 +260,7 @@ impl Run {
         }
         Some(if self.a.waits_below() {
             Left::PutOff
-        } else if !self.rules(self.usable).contains(&true) {
+        } else if self.ahead == 0 {
             Left::OlderAck
         } else if self.echoed {
             Left::EcnHold
@@ -260,7 +269,7 @@ impl Run {
         } else {
             panic!(
                 "data that may go is left at {}: {} octets, window {}",
-                self.now, self.queued, self.usable
+                self.now, self.queued, self.window
             )
         })
     }
@@ -320,8 +329,8 @@ fn data_that_may_go_goes_or_has_a_named_reason() {
             }
             run.step();
             // The data a call lets go is asked for before the next one.
-            for (n, rule) in went.iter_mut().zip(run.rules(run.usable)) {
-                *n += usize::from(rule);
+            for (n, rule) in went.iter_mut().zip(run.rules(run.window)) {
+                *n += usize::from(rule && run.ahead > 0);
             }
         }
     }
@@ -374,6 +383,7 @@ fn left_after(syns: &[(u8, &[u8])]) -> u64 {
         run.poll(u64::MAX);
     }
     run.una = run.next;
+    run.ahead = 2_000;
     run.acked(run.next, false, false, 600);
     assert!(run.open());
     run.send(700);
@@ -425,4 +435,109 @@ fn data_goes_in_the_millisecond_after_a_full_one() {
         Layer::wake(&run.a)
     );
     assert_ne!(run.una, run.next, "nothing went");
+}
+
+/// An old segment acknowledges what is in flight and leaves SND.WND as it was (RFC 9293
+/// section 3.10.7.4). The peer offered a higher edge before, so data goes with SND.WND.
+#[test]
+fn data_goes_with_the_window_an_old_ack_leaves() {
+    let mut run = Run::new(1, false, 0, Some(60_000));
+    run.poll(u64::MAX);
+    run.later(20);
+    run.send(1_072);
+    run.poll(u64::MAX);
+    assert_eq!(run.queued, 0);
+    run.acked(run.una, true, false, 1_300);
+    run.acked(run.next, false, false, 1_300);
+    run.send(1_000);
+    run.poll(u64::MAX);
+    assert_ne!(run.una, run.next, "nothing went");
+}
+
+/// The window of the peer's SYN offers no right edge to a passive open: SND.UNA is not chosen yet.
+/// Data past the edge its ACKs offered waits (RFC 7323 section 2.4), and a wide SYN changes nothing.
+#[test]
+fn the_window_of_a_syn_offers_no_edge_before_our_iss() {
+    // Its ISS is 15,225, below the window of the SYN.
+    let mut a = made(BYTES, 40_292);
+    let name = a.listen(0, 10_000, Bound::Any).expect("a free place");
+    let syn = Outgoing {
+        flags: F_SYN,
+        ..Run::segment(PEER_ISS, 0, 0, 60_000, Summary::absent())
+    };
+    arrive(&mut a, 1, &syn, &[]);
+    let mut run = Run::idle(a, name);
+    run.pull().expect("the SYN,ACK");
+    assert_eq!(run.next, 15_226);
+    run.una = run.next;
+    run.acked(run.next, false, false, 536);
+    assert!(run.open());
+    run.send(536);
+    run.poll(u64::MAX);
+    assert_eq!(run.queued, 0);
+    run.acked(run.una, true, false, 536);
+    run.acked(run.next, false, false, 0);
+    assert_eq!(run.ahead, 0);
+    run.send(536);
+    run.poll(u64::MAX);
+    assert_eq!(run.queued, 536);
+}
+
+/// A connection whose SYNs agree on a segment of 536 octets, with `segments` of them in flight in
+/// a window of `window` octets. The next ACKs without `ahead` bring no newer window.
+fn in_flight(segments: u32, window: u16) -> Run {
+    let mut run = (1..1000)
+        .map(|seed| Run::new(seed, false, 0, Some(536)))
+        .find(|run| run.mss == 536)
+        .expect("a seed");
+    run.poll(u64::MAX);
+    run.later(20);
+    run.acked(run.next, true, false, window);
+    run.send(u64::from(segments) * 536);
+    run.poll(u64::MAX);
+    assert_eq!(run.next.wrapping_sub(run.una), segments * 536);
+    run
+}
+
+/// New text goes up to SND.UNA + SND.WND (RFC 9293 section 3.10.7.4) and up to the highest right
+/// edge offered (RFC 7323 section 2.4), whichever is nearer: the last octet before it goes, and
+/// none after it. An old segment acknowledges two or three of the three segments in flight and
+/// offers 0 to 5 more.
+#[test]
+fn new_text_goes_up_to_the_window_and_the_highest_edge_and_no_further() {
+    for acked in [2, 3] {
+        for offered in 0..=5 {
+            let mut run = in_flight(3, 3 * 536);
+            let ack = run.una + acked * 536;
+            run.acked(ack, false, false, offered * 536);
+            let edge = u32::from(offered).max(3 - acked);
+            run.send(20 * 536);
+            run.poll(u64::MAX);
+            assert_eq!(
+                run.next.wrapping_sub(run.una),
+                edge.min(3) * 536,
+                "acknowledged {acked}, offered {offered}"
+            );
+        }
+    }
+}
+
+/// Text sent before goes again only by what is left of the last window taken: the peer took its
+/// right edge back to 636 octets, and an old segment acknowledges 536 of them.
+#[test]
+fn text_goes_again_up_to_what_is_left_of_the_last_window() {
+    let mut run = in_flight(3, 3 * 536);
+    run.acked(run.una, true, false, 636);
+    run.acked(run.una + 536, false, false, 0);
+    run.poll(u64::MAX);
+    run.later(Layer::wake(&run.a));
+    let mut again = Vec::new();
+    let mut out = [0u8; 2048];
+    while let Some((len, _)) = pull(&mut run.a, &mut out, run.now) {
+        again.push((
+            seq_of(&out[..len]).wrapping_sub(run.una),
+            text_len(&out[..len]),
+        ));
+    }
+    assert_eq!(again, [(0, 100)]);
 }

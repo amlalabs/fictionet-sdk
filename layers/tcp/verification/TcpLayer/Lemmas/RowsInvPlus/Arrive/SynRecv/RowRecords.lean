@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.AcceptAckTail
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -502,9 +503,11 @@ private theorem accept_ack_full_sack_dups_zero {B E : Type}
         exact ⟨(congrArg conn.Sending.una send2).trans s1Una,
           (congrArg conn.Sending.max send2).trans s1Max, Or.inl rfl⟩
     obtain ⟨p2una, p2max, p2cond⟩ := hself2
-    have h3 : arrive.Conn.advance_una_inner iR iM eR eM self2 ack sg.stamps eceBlock = ok self3 := by
+    obtain ⟨advanced, h3, stepped⟩ : ∃ advanced,
+        arrive.Conn.advance_una_inner iR iM eR eM self2 ack sg.stamps eceBlock = ok advanced ∧
+          self3 = TcpEffect.startEceHold self1.incarnation.ecn eceBlock advanced := by
       cases ack_step with
-      | advance _ _ adv_ok => exact adv_ok
+      | advance _ _ adv_ok => exact ⟨_, adv_ok, rfl⟩
       | duplicate at_una _ _ _ _ _ =>
         have : ack.val = c.send.una.val := (congrArg UScalar.val at_una).trans (congrArg UScalar.val p2una)
         omega
@@ -512,12 +515,16 @@ private theorem accept_ack_full_sack_dups_zero {B E : Type}
         rcases not_adv with hle0 | hgt0
         · change ack.val ≤ self2.send.una.val at hle0; rw [p2una] at hle0; omega
         · change self2.send.max.val < ack.val at hgt0; rw [p2max, ← hfull] at hgt0; omega
-    have hsd3 : self3.send_cold.sack_dups = 0#u8 :=
-      TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_sack_dups_zero h3 p2cond
-    have huna3 : self3.send.una = ack :=
-      (TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3).2.2
-    have hmax3 : self3.send.max = c.send.max :=
-      (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.2.2.2.2.2.trans p2max
+    have hsd3 : self3.send_cold.sack_dups = 0#u8 := by
+      rw [stepped]
+      change advanced.send_cold.sack_dups = 0#u8
+      exact TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_sack_dups_zero h3 p2cond
+    have huna3 : self3.send.una = ack := by
+      rw [stepped]; exact (TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3).2.2
+    have hmax3 : self3.send.max = c.send.max := by
+      rw [stepped]
+      exact (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _
+        h3).2.2.2.2.2.2.trans p2max
     have hsd4 : self4.send_cold.sack_dups = 0#u8 := by
       cases recovery_step with
       | keep _ => exact hsd3
@@ -536,22 +543,9 @@ private theorem accept_ack_full_sack_dups_zero {B E : Type}
           change self3.send.una.val < self3.send.max.val at hlt
           rw [huna3, hmax3, hfull] at hlt
           exact False.elim (Nat.lt_irrefl _ hlt)
-    have e5 : self5.send_cold = self4.send_cold := by
-      cases window_step with
-      | take _ _ _ take_ok => exact (TcpLayerTopDataGeneralGoReactCong.take_window_cong take_ok).2.2
-      | keep _ => rfl
-    have e6 : self6.send_cold = self5.send_cold := by
-      cases zwp_step with
-      | acked _ zwp_ok => exact (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong zwp_ok).2.2
-      | keep _ => rfl
-    have e7 : self7.send_cold = self6.send_cold := by
-      cases idle_step with
-      | on _ arm_ok =>
-        obtain ⟨_, _, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self6
-        rw [hrun] at arm_ok; rw [← TcpLayerArrive.ok_inj arm_ok]
-      | off _ => rfl
-    have hfinal := (TcpLayerTopCloseArriveAckSyncSpec.after_ack_congestion_frame iR iM eR eM self7 after_ok).2.2.1
-    rw [hfinal, e7, e6, e5]
+    have tail := TcpEffect.TailStep.of_steps window_step zwp_step idle_step
+    rw [(TcpLayerTopCloseArriveAckSyncSpec.after_ack_congestion_frame iR iM eR eM self7 after_ok).2.2.1,
+      show self7.send_cold = self4.send_cold from congrArg (·.send_cold) tail.1]
     exact hsd4
 
 theorem synRecv_go_sack_dups_zero {M Bf Rn Rw Ow : Type}

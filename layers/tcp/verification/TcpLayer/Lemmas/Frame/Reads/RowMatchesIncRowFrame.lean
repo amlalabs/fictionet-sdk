@@ -51,12 +51,15 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .ecnEnabled, r, r' => r'.ecn.enabled = r.ecn.enabled
   | .ecnState, r, r' =>
     r'.ecn.ece_owed = r.ecn.ece_owed ∧ r'.ecn.cwr_owed = r.ecn.cwr_owed ∧
-    r'.ecn.reduced_until = r.ecn.reduced_until ∧ r'.ecn.timer_hold = r.ecn.timer_hold
+    r'.ecn.reduced_until = r.ecn.reduced_until ∧ r'.ecn.timer_hold = r.ecn.timer_hold ∧
+    r'.ecn.hold_end = r.ecn.hold_end
   | .sendIss, r, r' => r'.send.iss = r.send.iss
   | .sendUna, r, r' => r'.send.una = r.send.una
   | .sendNext, r, r' => r'.send.next = r.send.next
   | .sendMax, r, r' => r'.send.max = r.send.max
   | .sendWindow, r, r' => r'.send.window = r.send.window
+  | .sendTaken, r, r' => r'.send.taken = r.send.taken
+  | .sendEdge, r, r' => r'.send.edge = r.send.edge
   | .sendWl, r, r' => r'.send.wl1 = r.send.wl1 ∧ r'.send.wl2 = r.send.wl2
   | .sendMaxWindow, r, r' => r'.send.max_window = r.send.max_window
   | .sendFin, r, r' => r'.send.fin = r.send.fin
@@ -311,6 +314,18 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     have e8 : row'.recv.irs = row.recv.irs := hs .recvIrs (by decide)
     dsimp only [Fld.holds] at h ⊢
     rw [e1, e2, e3, e4, e5, e6.1, e6.2, e7, e8]
+    exact h
+  case edge_sync =>
+    have e1 : row'.state = row.state := hs .state (by decide)
+    have e2 : row'.send.iss = row.send.iss := hs .sendIss (by decide)
+    have e4 : row'.send.una = row.send.una := hs .sendUna (by decide)
+    have e5 : row'.send.wl2 = row.send.wl2 :=
+      (hs .sendWl (by decide) : row'.send.wl1 = row.send.wl1 ∧ row'.send.wl2 = row.send.wl2).2
+    have e6 : row'.send.window = row.send.window := hs .sendWindow (by decide)
+    have e7 : row'.send.taken = row.send.taken := hs .sendTaken (by decide)
+    have e8 : row'.send.edge = row.send.edge := hs .sendEdge (by decide)
+    dsimp only [Fld.holds] at h ⊢
+    rw [e1, e2, e4, e5, e6, e7, e8]
     exact h
   case owed_sync =>
     have e1 : row'.state = row.state := hs .state (by decide)

@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Row.Recovery.Base.HoldAgreed
+import TcpLayer.Lemmas.Row.Recovery.KarnOnce.OutstandingWitness
 import TcpLayer.Lemmas.Handshake.Cookie.Probe.Ctx
 import TcpLayer.Lemmas.Handshake.Cookie.Probe.Facts
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Reads.Main
@@ -419,17 +421,39 @@ theorem probe_records {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws
               cases ho
             idle_probe_sync := fun _ _ hd => by rw [hnone0] at hd; cases hd
             idle_probe_far := IdleProbeFar.of_far hps0 }
+        timer_start := by
+          have rtt : c0.rtt = accepted.rtt := by
+            change c.rtt = _
+            rw [hcdef, hc]
+            rfl
+          have whole := (seat_rto_sync (ackOwed := false) hseatCtx
+            (by rw [hseatCtx.state]; trivial)).2.2
+          have log : entries incB.log = (entries inc.log ++ [.received r rm]) ++ .sent s sm :: [] := by
+            rw [hlogB]; simp
+          refine ⟨fun _ _ => ?_,
+            fun _ deferred => (nomatch hnone0.symm.trans deferred)⟩
+          refine TimerFrom.set (row := c0) (now := eff.val) log ?_
+            (Nat.le_of_eq (ctx.op.synAckAt.trans ctx.op.ackAt).symm) rfl (fun _ member => nomatch member) (by rw [rtt]; exact whole) ?_
+          · change occupies s.seg (UInt32.ofNat c0.send.una.val) = true
+            rw [hunaq, TcpLayerTopRowRecoveryKarnOnce.occupies_iff, UInt32.sub_self]
+            simp [Segment.segLen, TcpLayerCookieTrace.s_syn sh]
+          · rw [f0.timerRetransmit, hnow0]
+            exact (saturated_le eff _).trans (Nat.add_le_add_left (by rw [TcpEffect.rtoMs_val]; exact Nat.min_le_left _ _) _)
+        hold_start := .of_free (fun _ => by
+            rw [hlogB]
+            exact .first_processed (by rw [TcpLayerCookieTrace.proj_listen clean]; exact fun _ member => nomatch member) (by simp)) f0.timerHold
+          fun put => nomatch hnone0.symm.trans put
         una_since_far := fun _ _ hfar => by
           rw [hretry0] at hfar
           exact absurd (congrArg UScalar.val hfar) (Nat.ne_of_lt ctx.clock)
         flight_cover := fun _ k hlo hhi hne _ => by
           rw [f0.una] at hlo; rw [f0.max] at hhi; omega
         resent_sync := fun _ => by
-          have htre : c0.send_cold.timer_resent_end.val = 0 := by
+          have htre : c0.send_cold.timer_resent = assemble.Run.EMPTY := by
             rw [hcold0]; simp [conn.SendCold.EMPTY_eq]
-          refine ⟨fun k _ _ _ => ?_, by rw [htre]; omega, fun _ => htre, ?_, ?_⟩
+          refine ⟨fun k _ _ _ => ?_, by rw [htre]; simp [assemble.Run.EMPTY], fun _ => htre, ?_, ?_⟩
           · rw [htre, hnotResent]
-            simp
+            simp [InRun, assemble.Run.EMPTY]
           · rw [hnotResent, f0.recovery]
             simp
           · intro hto; rw [f0.recovery] at hto; cases hto

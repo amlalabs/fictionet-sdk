@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
 import StackProofs.Top.Glue.PollAdmittedClockFirstLower
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
+import TcpLayer.Top.Wake.ReachedRow
 
 /-! # What a reached state gives the wake reads
 
@@ -31,25 +32,22 @@ theorem tcp_host_sound_of_open_resolution
   obtain ⟨_, _, top, _, _, _, _⟩ := rel
   obtain ⟨_, _, hRowsPlus, _, _⟩ := top.witness
   obtain ⟨n, hCnt, _⟩ := hRowsPlus.1.count_ok
-  refine ⟨⟨n, hCnt⟩, top.clock_inv.clock_lt_far, ?_, fun i row hRow opening => ?_⟩
+  refine ⟨⟨n, hCnt⟩, top.clock_inv.clock_lt_far, ?_, fun i row hRow => ?_⟩
   · exact ⟨_, (TcpLayerTopInv.owedLaw tcpLaws).as_ref t.owed, top.clock_inv.owed_cap_pos⟩
   · have hLt : i.val < n.val := by
       by_contra hGe
       have hNone := tcpLaws.rows.2.2.1 t.rows n i hCnt (by omega)
       rw [hRow] at hNone
       cases Library.ok_inj hNone
-    have hWf := (hRowsPlus.1.slot_wf i row ⟨n, hCnt, hLt, hRow⟩).connected (by
-      change TcpLayerTopInv.HasFourTuple row.incarnation.state
-      rcases opening with state | state <;> rw [state] <;> trivial)
-    exact ⟨Nat.le_trans hWf.iss_le_una hWf.una_le_next, hWf.next_le_max⟩
+    exact TcpTop.row_sound top.toRel ⟨n, hCnt, hLt, hRow⟩
 
 /-- The same facts for a host whose rows read the same. -/
 theorem TcpHostSound.of_rowsAgree {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     {host : fictionet_layer_tcp.Tcp TM B G C O} {other : C}
     (same : RowsAgree mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst host.rows other)
     (sound : TcpHostSound mem { host with rows := other }) : TcpHostSound mem host := by
-  obtain ⟨⟨n, count⟩, clock, ring, order⟩ := sound
-  exact ⟨⟨n, same.count.trans count⟩, clock, ring, fun i row read => order i row ((same.row i).symm.trans read)⟩
+  obtain ⟨⟨n, count⟩, clock, ring, rows⟩ := sound
+  exact ⟨⟨n, same.count.trans count⟩, clock, ring, fun i row read => rows i row ((same.row i).symm.trans read)⟩
 
 /-- Link always answers a deadline. -/
 theorem link_wake_ok (link : StackDriven.LinkState) :

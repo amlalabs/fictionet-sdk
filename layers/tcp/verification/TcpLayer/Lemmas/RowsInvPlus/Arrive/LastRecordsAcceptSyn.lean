@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Row.Recovery.Base.HoldAgreed
 import TcpLayer.Lemmas.Handshake.Listen.AcceptSynWithMtuFlight
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
 import RfcFormTcpReading
@@ -119,7 +120,7 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
   obtain ⟨_, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, hkarn, _, _, _, _, _, _, _, hps_far, _⟩ := acceptedFacts
+      _, _, hth0, _, hkarn, _, _, _, _, _, _, _, hps_far, _⟩ := acceptedFacts
   let tr0 := entries inc.log
   have hquiet0 : ∀ e ∈ tr0, TcpLayerTopRowRecovery.Quiet e := by
     intro e he
@@ -187,7 +188,7 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
     (by change row'.send.max.val ≤ row'.send.iss.val; rw [hmax, hiss])
     hlim
     (by change row'.send.max.val ≤ row'.send.una.val; rw [hmax, huna])
-    hhandoff
+    hhandoff hth0
     hdef
     (by rw [hproto']; exact Nat.zero_le 1)
     (TcpLayerTopRowRecovery.karnUnsampled_of_no_sends (by
@@ -222,7 +223,7 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       (by change row'.timers.retransmit = seq.FAR; exact hret))
     (TcpLayerTopRowRecovery.ResentSync.of_fresh
       (by change row'.send.max.val ≤ row'.send.una.val; rw [hmax, huna])
-      (by change row'.send_cold.timer_resent_end.val = 0; rw [hsc0]; simp [conn.SendCold.EMPTY_eq])
+      (by change row'.send_cold.timer_resent = assemble.Run.EMPTY; rw [hsc0]; simp [conn.SendCold.EMPTY_eq])
       (by rw [hlog']; exact TcpLayerTopRowRecovery.timerResentPosition_bit_quiet_received _ _ _ _ hquiet0 _)
       (by change row'.congestion.recovery ≠ .Timeout; rw [hrecov0]; exact fun h0 => nomatch h0))
     (TcpLayerTopRowRecovery.dupIdle_of_zero (by
@@ -253,6 +254,9 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
         (by rw [hproto']; rfl)
       unfold earliestOutstanding
       simp [noIss])
+    (by
+      rw [hlog']
+      exact .first_processed (by rw [hpre_proj]; exact fun _ member => nomatch member) (by simp))
 
 /-- `RowReads` for the accepted `SYN-RECEIVED` row. -/
 theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}

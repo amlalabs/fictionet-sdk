@@ -3,8 +3,7 @@ import TcpLayer.Lemmas.NoHangs.Prepare.Core
 /-! # Steps of `plan_row` that `rowSilent` barely sees
 
 `PlanStep row row'`: `row'` keeps every field `rowSilent` reads of `row`,
-except that it may no longer owe (`owes := false`) and may have no resend
-owed (`resend := No`, a denied retransmission). Planning, holding and
+except that it may no longer owe (`owes := false`). Planning, holding and
 building make such steps (`plan_row`'s write-back: the clock, the persist
 timer, cwnd); `PlanStep.silent_le`: they do not raise `rowSilent`. -/
 
@@ -16,11 +15,11 @@ set_option autoImplicit false
 
 namespace TcpLayerNoHangs
 
-/-- `row'` keeps what `rowSilent` reads of `row`, its owed flag and resend
-cursor perhaps cleared. -/
+/-- `row'` keeps what `rowSilent` reads of `row`, its owed flag perhaps
+cleared. -/
 structure PlanStep {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop where
   owes : row'.owes = row.owes ∨ row'.owes = false
-  resend : row'.incarnation.resend = row.incarnation.resend ∨ row'.incarnation.resend = .No
+  resend : row'.incarnation.resend = row.incarnation.resend
   state : row'.incarnation.state = row.incarnation.state
   send : row'.incarnation.send = row.incarnation.send
   rxt : row'.incarnation.send_cold.rxt = row.incarnation.send_cold.rxt
@@ -40,7 +39,7 @@ structure PlanStep {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop where
   send_buffer : row'.send_buffer = row.send_buffer
 
 theorem PlanStep.refl {Bf Rn : Type} (row : conn.Conn Bf Rn) : PlanStep row row :=
-  ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl⟩
 
 theorem PlanStep.trans {Bf Rn : Type} {a b c : conn.Conn Bf Rn} (h1 : PlanStep a b)
@@ -49,10 +48,7 @@ theorem PlanStep.trans {Bf Rn : Type} {a b c : conn.Conn Bf Rn} (h1 : PlanStep a
     rcases h2.owes with h | h
     · rw [h]; exact h1.owes
     · exact Or.inr h
-  resend := by
-    rcases h2.resend with h | h
-    · rw [h]; exact h1.resend
-    · exact Or.inr h
+  resend := h2.resend.trans h1.resend
   state := h2.state.trans h1.state
   send := h2.send.trans h1.send
   rxt := h2.rxt.trans h1.rxt
@@ -76,7 +72,9 @@ theorem PlanStep.silent_le {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (p : Plan
     (e : Nat) (m : Bool) : rowSilent e m row' ≤ rowSilent e m row := by
   have hc : coldAt m row' = coldAt m row := by unfold coldAt; rw [p.cold_mask]
   have ht (c : Bool) : tickingAt e c row' = tickingAt e c row := by
-    unfold tickingAt; rw [p.time_wait, p.idle, p.retransmit, p.ack, p.state, p.tw_at_far]
+    unfold tickingAt
+    rw [p.time_wait, p.idle, p.retransmit, p.ack, p.state, p.tw_at_far,
+      liveCount_congr _ _ p.state (by rw [p.send]) (by rw [p.send])]
   have hp : probeAnsBit row' = probeAnsBit row := by
     unfold probeAnsBit; rw [p.from_tw, p.probe_answered]
   have hr : resetBit row' = resetBit row := by unfold resetBit; rw [p.reset]
@@ -87,10 +85,8 @@ theorem PlanStep.silent_le {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (p : Plan
     · have hF : rowFlight row' = rowFlight row := by unfold rowFlight; rw [p.send_buffer]
       have hcur : cursorRto e c row' = cursorRto e c row := by
         unfold cursorRto; rw [p.send, p.retransmit, hF]
-      have hres : resendPart row' ≤ resendPart row := by
-        rcases p.resend with h | h
-        · unfold resendPart; rw [h, p.send, p.rxt, hF]
-        · unfold resendPart; rw [h]; exact Nat.zero_le _
+      have hres : resendPart row' = resendPart row := by
+        unfold resendPart; rw [p.resend, p.send, p.rxt, hF]
       have hrep : repairPart row' = repairPart row := by
         unfold repairPart; rw [p.flight, p.send, hF]
       have ha : ackBit row' = ackBit row := by unfold ackBit; rw [p.ack_owed]

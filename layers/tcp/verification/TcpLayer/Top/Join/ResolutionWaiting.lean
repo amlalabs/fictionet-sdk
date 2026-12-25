@@ -20,7 +20,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
-private theorem recordDeferred
+/-- The answer "later" of the layer below takes nothing from above and hands nothing down. -/
+theorem recordDeferred
     {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h) :
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s log (h ++ [.deferred (callTime now)]) :=
@@ -94,7 +95,7 @@ theorem timerRowWaiting_plus
       witness := ⟨cs, reads, ⟨nextRows, records⟩, nextNotBefore, nextDue⟩
       clock_inv := nextClock
       host_queue := queue }
-  obtain ⟨deferred, trace, deferredCall, kept, atTime, onTime, recordsDefer⟩ :=
+  obtain ⟨deferred, deferredCall, kept, atTime, onTime⟩ :=
     TcpLayerTopRowsInvPlusPrepare.deferred_row_plus now at_ row' markedRel selected newSlot
       live rowClock sameTime closing' seated { flags with } span
   obtain ⟨armed, arm, armedShape⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields
@@ -108,7 +109,8 @@ theorem timerRowWaiting_plus
   have tableRead := congrArg (fun next : Tcp M Bf Rn Rw Ow => next.rows)
     (Library.ok_inj (exactDeferred.symm.trans native))
   have waiting : ∃ retained, SlotSome mem deferred at_ retained ∧ retained.incarnation.wait_v6 = token ∧
-      CallsEv.deferred (effNow s' now).val (slotRecordId at_ retained) ∈ trace := by
+      CallsEv.deferred (effNow s' now).val (slotRecordId at_ retained) ∈
+        TcpLayerTopRowsInvPlusPrepare.deferredRowSteps at_ row' marked.built.plan (effNow marked now) := by
     refine ⟨TcpLayerTopTimersChosen.deferRow armed, ⟨count, ?_, inBounds, ?_⟩, ?_, ?_⟩
     · rw [tableRead]
       exact countAfter
@@ -117,7 +119,7 @@ theorem timerRowWaiting_plus
     · have sameId : slotRecordId at_ (TcpLayerTopTimersChosen.deferRow armed) = slotRecordId at_ row' := by
         rcases armedShape with shape | ⟨_, _, _, _, shape, _, _⟩ <;> (rw [shape]; rfl)
       rw [sameId]
-      exact recordsDefer
+      exact List.mem_cons_self
   have countAfterRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count deferred.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows := by
     rw [tableRead, countAfter, countRead]
@@ -127,7 +129,7 @@ theorem timerRowWaiting_plus
     rw [tableRead, rowsAfter, ite_eq_right different]
     change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row out.rows i = _
     rw [rowRead, ite_eq_right different]
-  exact ⟨marked, deferred, trace, runMark, deferredCall, waiting,
+  exact ⟨marked, deferred, _, runMark, deferredCall, waiting,
     recordDeferred now kept, atTime, onTime, fun i other different => by
       unfold SlotSome
       rw [countAfterRead, otherRead i different]⟩
@@ -168,9 +170,9 @@ theorem tcp_waiting_plus
     | reset _ marked => cases marked.symm.trans selected
     | row _ marked => cases marked.symm.trans selected
   | Reset =>
-    obtain ⟨_, _, _, deferred, trace, calls, kept, atTime, onTime⟩ :=
+    obtain ⟨_, _, _, deferred, calls, kept, atTime, onTime⟩ :=
       TcpLayerTopRowsInvPlusPrepare.resetAfterPrepare_plus now header initial prepared selected ready
-    refine ⟨offered, deferred, ?_, calls, trace, recordDeferred now kept, atTime, onTime, ?_⟩
+    refine ⟨offered, deferred, ?_, calls, _, recordDeferred now kept, atTime, onTime, ?_⟩
     · change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem offered token = _
       unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
       rw [selected]

@@ -608,7 +608,9 @@ theorem progress_clause4_quiet {mem : memory.Memory M Bf Rn Rw Ow}
     (hw_ne : w.val ≠ U64.max)
     (hclk_lt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now < U64.max / 2)
     (hplan_s' : ∀ (j : Usize) (row : conn.Conn Bf Rn),
-      SlotSome mem s' j row → ∃ p, planOf mem row = ok p) :
+      SlotSome mem s' j row → ∃ p, planOf mem row = ok p)
+    (hcalm : ∀ (j : Usize) (row : conn.Conn Bf Rn), SlotSome mem s' j row →
+      s'.clock.val < row.incarnation.user_timeout_at.val) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     r.clock l now < w.val ∧
       ∀ o'' s3, (tcpTakes mem).LayerInst.prepare s' w = ok (o'', s3) →
@@ -619,7 +621,7 @@ theorem progress_clause4_quiet {mem : memory.Memory M Bf Rn Rw Ow}
     rw [seq.FAR_val]
     have : U64.max = 18446744073709551615 := by simp [U64.max, UScalar.max, U64.numBits]
     omega
-  exact progress_clause4_advance now w hRel hprep hwake hw_ne hclk_lt hplan_s'
+  exact progress_clause4_advance now w hRel hprep hwake hw_ne hclk_lt hplan_s' hcalm
     (fun j row p hslot hnd hp => by
       obtain ⟨how, hw, _⟩ := prepare_none_quiet mem now hRel hprep j row hslot hnd
       refine ⟨?_, hw hmax_lt⟩

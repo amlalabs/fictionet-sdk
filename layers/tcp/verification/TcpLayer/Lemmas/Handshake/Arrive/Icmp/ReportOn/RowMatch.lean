@@ -292,7 +292,9 @@ theorem arrive_icmp_report_on_row_match
   case rto_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .rto_sync
     exact fun hft0 => by
-      rw [hinc'_ent, rtoAfter_append2_icmp_report]; exact hrm.rto_sync hft0
+      rw [hinc'_ent]
+      exact TcpLayerRtoWhole.stored_kept (rtoAfter_append2_icmp_report _ _ _ _ _ _) (by simp [Entry.isRtt])
+        (hrm.rto_sync hft0)
   case retrans_timer_ge_lastSend =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .retrans_timer_ge_lastSend
     exact fun hft0 hne hlt => by

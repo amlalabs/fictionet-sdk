@@ -114,7 +114,7 @@ private theorem record_waiting
     (fun _ _ => List.mem_append_left _)
     (TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key neutral
       (fun _ _ h => nomatch h) (Nat.le_of_eq sameLatest.symm))
-  exact ⟨kept, clock, queue, ⟨cs, after⟩, sameHost.symm ▸ related.only_logged, sameHost.symm ▸ related.open_first⟩
+  exact ⟨kept, clock, queue, ⟨cs, after⟩, sameHost.symm ▸ related.only_logged, sameHost.symm ▸ related.opened⟩
 
 /-- Register the actual output that deferred. Only a connection row can
 own a waiter; a reset still records the lower layer's wait receipt. -/

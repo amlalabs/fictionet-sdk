@@ -26,6 +26,7 @@ import TcpLayer.Effect.Seq.Lt32
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.AddressesOf
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Output.ResumeWait
 import TcpLayer.Effect.Tcp.SeatSynIss
 import TcpLayer.Effect.Tcp.TsOffset
 import TcpLayer.Effect.Output.RestartAfterIdle
@@ -333,11 +334,12 @@ the same builder as normal output. -/
 theorem plan_row_denied_shape {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (initial seated row checked : conn.Conn B E) (key : Array U8 32#usize)
+    (initial seated row : conn.Conn B E) (key : Array U8 32#usize)
     (built : output.Built) (now : U64) (seats : Bool) (plan : output.Plan)
     (atTime : initial.now = now)
     (syn : user.Conn.syn_unsent bR bM eR eM initial = ok seats)
     (selected : (if seats then seat_syn_iss bR bM eR eM initial key now else ok initial) = ok seated)
+    (settled : output.Conn.resume_wait bR bM eR eM seated = ok seated)
     (planned : output.Conn.plan bR bM eR eM seated = ok (.Segment plan))
     (continued :
       (¬plan.text > 0#u64 ∧ seated = row) ∨
@@ -348,14 +350,13 @@ theorem plan_row_denied_shape {B E : Type}
             (idle > rto ∧ output.Conn.restart_after_idle bR bM eR eM seated now = ok (false, row)))))
     (earlier : plan.seq < row.incarnation.send.max)
     (occupies : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
-    (denied : arrive.Conn.retransmission_allowed bR bM eR eM row plan.flags now = ok (false, checked)) :
+    (denied : arrive.Conn.retransmission_allowed bR bM eR eM row plan.flags now = ok false) :
     let reached : Prop := row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val
     ∃ wake : U64,
       (reached → wake.val = min row.incarnation.timers.retransmit.val
         (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val (min seq.FAR.val row.incarnation.timers.idle.val)))) ∧
       (¬ reached → wake = row.incarnation.timers.wake) ∧
       let current := { row with
-        incarnation.resend := conn.Resend.No
         incarnation.timers := { row.incarnation.timers with
           persist := if reached then seq.FAR else row.incarnation.timers.persist
           wake := wake } }
@@ -368,17 +369,12 @@ theorem plan_row_denied_shape {B E : Type}
           match out with
           | none => ok (0#u8, current, built)
           | some out => ok (1#u8, current, out)) := by
-  obtain ⟨allow, after, run, whenDenied, _⟩ :=
-    TcpLayerRetransAllowed.retransmission_allowed_spec bR bM eR eM row plan.flags now
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (run.symm.trans denied))
-  have checkedShape := (whenDenied rfl).2
-  cases checkedShape
   dsimp only
   have operational : plan_row bR bM eR eM initial key built now = (do
       let hit ← seq.reached row.incarnation.timers.persist now
       let timers ← if hit then conn.Timers.settle { row.incarnation.timers with persist := seq.FAR }
         else ok row.incarnation.timers
-      let current := { row with incarnation.resend := conn.Resend.No, incarnation.timers := timers }
+      let current := { row with incarnation.timers := timers }
       let ack ← output.Conn.plan_ack bR bM eR eM current
       match ack with
       | none => ok (0#u8, { current with owes := false }, built)
@@ -388,7 +384,7 @@ theorem plan_row_denied_shape {B E : Type}
         | none => ok (0#u8, current, built)
         | some out => ok (1#u8, current, out)) := by
     simp only [TcpEffect.plan_row_eq]
-    rw [TcpEffect.plan_row_clock atTime, bind_ok, syn, bind_ok, selected, bind_ok, planned, bind_ok]
+    rw [TcpEffect.plan_row_clock atTime, bind_ok, syn, bind_ok, selected, bind_ok, settled, bind_ok, planned, bind_ok]
     dsimp only
     rcases continued with ⟨noText, rfl⟩ | ⟨hasText, idle, rto, idleRun, rtoRun, continued⟩
     case' inl => rw [ite_eq_right noText]
@@ -486,6 +482,12 @@ theorem plan_row_result_with_iss {B E : Type}
       obtain ⟨formula, chosenAt⟩ := freshIssSelected_of_seat bR bM eR eM
         (row := { row with now := clock }) fresh selection
       exact ⟨formula, by rwa [chosenAt]⟩
+  obtain ⟨waited, waitRun, run⟩ := bind_ok_inv run
+  have ⟨selectedTimer, selectedClock, selectedIss⟩ :
+      waited.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
+      now.val ≤ waited.now.val ∧ preserves waited := by
+    obtain ⟨_, _, rfl⟩ := TcpEffect.resume_wait_shape waitRun
+    exact ⟨selectedTimer, selectedClock, preserveFrame selectedIss rfl rfl rfl rfl rfl rfl⟩
   obtain ⟨plan, _, run⟩ := bind_ok_inv run
   cases plan with
   | Nothing =>
@@ -501,8 +503,8 @@ theorem plan_row_result_with_iss {B E : Type}
     by_cases hasText : plan.text > 0#u64
     case' neg =>
       rw [ite_eq_right hasText] at run
-      let restarted := selected
-      have unchanged : restarted = selected := rfl
+      let restarted := waited
+      have unchanged : restarted = waited := rfl
       rw [← unchanged] at run
       have restartedTimer : restarted.incarnation.timers.retransmit = row.incarnation.timers.retransmit :=
         selectedTimer
@@ -515,8 +517,8 @@ theorem plan_row_result_with_iss {B E : Type}
       by_cases idleDue : idle > rto
       case' neg =>
         rw [ite_eq_right idleDue] at run
-        let restarted := selected
-        have unchanged : restarted = selected := rfl
+        let restarted := waited
+        have unchanged : restarted = waited := rfl
         rw [← unchanged] at run
         have restartedTimer : restarted.incarnation.timers.retransmit = row.incarnation.timers.retransmit :=
           selectedTimer
@@ -564,28 +566,16 @@ theorem plan_row_result_with_iss {B E : Type}
       split at run
       · simp only [lift, bind_ok] at run
         split at run
-        · obtain ⟨⟨allow, checked⟩, checkedRun, run⟩ := bind_ok_inv run
-          simp only [uncurry_apply_pair] at run
-          obtain ⟨actualAllow, actual, actualRun, denied, allowed⟩ :=
-            TcpLayerRetransAllowed.retransmission_allowed_spec bR bM eR eM restarted plan.flags now
-          obtain ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (actualRun.symm.trans checkedRun))
-          subst actualAllow
-          subst actual
-          have ⟨checkedTimer, checkedClock, checkedIss⟩ :
-              checked.incarnation.timers.retransmit = restarted.incarnation.timers.retransmit ∧
-              now.val ≤ checked.now.val ∧ preserves checked := by
-            cases allow with
-            | false => rw [(denied rfl).2]; exact ⟨rfl, restartedClock, restartedIss⟩
-            | true => rw [(allowed rfl).1]; exact ⟨rfl, restartedClock, restartedIss⟩
+        · obtain ⟨allow, _, run⟩ := bind_ok_inv run
           cases allow with
           | true =>
             simp only [↓reduceIte] at run
-            exact builtFacts checked (checkedTimer.trans restartedTimer) checkedIss checkedClock plan run
+            exact builtFacts restarted (restartedTimer) restartedIss restartedClock plan run
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at run
             obtain ⟨hit, _, finished⟩ := bind_ok_inv run
             obtain ⟨timers, selectedTimers, finished⟩ := bind_ok_inv finished
-            have timerEq : timers.retransmit = checked.incarnation.timers.retransmit := by
+            have timerEq : timers.retransmit = restarted.incarnation.timers.retransmit := by
               cases hit with
               | false =>
                 simp only [Bool.false_eq_true, ↓reduceIte] at selectedTimers
@@ -593,18 +583,18 @@ theorem plan_row_result_with_iss {B E : Type}
                 rfl
               | true =>
                 simp only [↓reduceIte] at selectedTimers
-                obtain ⟨wake, settled, _⟩ := TcpEffect.settle_exists { checked.incarnation.timers with persist := seq.FAR }
+                obtain ⟨wake, settled, _⟩ := TcpEffect.settle_exists { restarted.incarnation.timers with persist := seq.FAR }
                 obtain rfl := ok_inj (settled.symm.trans selectedTimers)
                 rfl
             obtain ⟨ack, _, finished⟩ := bind_ok_inv finished
             cases ack with
             | none =>
               obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
-              exact ⟨timerEq.trans (checkedTimer.trans restartedTimer), Or.inl rfl,
-                checkedIss⟩
+              exact ⟨timerEq.trans (restartedTimer), Or.inl rfl,
+                restartedIss⟩
             | some ack =>
-              exact builtFacts { checked with incarnation.timers := timers }
-                (timerEq.trans (checkedTimer.trans restartedTimer)) checkedIss checkedClock ack finished
+              exact builtFacts { restarted with incarnation.timers := timers }
+                (timerEq.trans (restartedTimer)) restartedIss restartedClock ack finished
         · exact builtFacts restarted restartedTimer restartedIss restartedClock plan run
       · exact builtFacts restarted restartedTimer restartedIss restartedClock plan run
 

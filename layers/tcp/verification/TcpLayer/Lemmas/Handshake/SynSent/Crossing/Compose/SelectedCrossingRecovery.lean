@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Row.Recovery.Base.HoldAgreed
+import TcpLayer.Lemmas.Row.Recovery.Base.TimerAgreed
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Compose.SelectedCrossingRecovery.RowOk
 
 open Aeneas Aeneas.Std Result
@@ -181,17 +183,14 @@ theorem selected_crossing_row_reads {B E : Type}
     exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
   case timer_resend_cursor =>
-    intro _ t
-    have resendKept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_resend bR bM eR eM row
-      clock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg
-      bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound after run
-    have oldT : row.congestion.recovery = .Timeout := by
-      rw [opened.2.1] at t
-      cases hr : row.incarnation.congestion.recovery <;> simp [hr] at t ⊢
-    refine ⟨by rw [resendKept]; exact (old.timer_resend_cursor four oldT).1, fun _ => ?_⟩
-    change after.incarnation.send.next.val ≤ max after.incarnation.send.una.val _
-    rw [nextRead, una]
-    exact Nat.le_trans (Nat.le_of_eq (congrArg UScalar.val unaIss.symm)) (Nat.le_max_left _ _)
+    exact TcpLayerTopRowReads.timeoutResendCursor_of_unacked old.timer_resend_cursor four unaIss
+      (una.trans (unaIss.trans iss.symm))
+      (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_resend bR bM eR eM row
+        clock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg
+        bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound after run)
+      (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
+      (fun _ => (Nat.le_of_eq (congrArg UScalar.val (nextRead.trans (unaIss.symm.trans una.symm)))).trans
+        (Nat.le_succ _))
   case fast_una_le =>
     exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
@@ -358,7 +357,7 @@ theorem selected_crossing_row_reads {B E : Type}
   case syn_recv_unheld =>
     -- the crossing keeps SYN-SENT's clear ECN hold
     exact fun _ => by
-      have ecnKept : after.ecn.timer_hold = row.ecn.timer_hold := (kept .ecnState (by decide)).2.2.2
+      have ecnKept : after.ecn.timer_hold = row.ecn.timer_hold := (kept .ecnState (by decide)).2.2.2.1
       rw [ecnKept]; exact fresh.hold_clear
   case syn_timers_quiet =>
     -- the crossing keeps SYN-SENT's delayed-ACK and persist deadlines; `heard` keeps or
@@ -394,14 +393,15 @@ theorem selected_crossing_row_reads {B E : Type}
       have ecnKept : after.ecn.ece_owed = row.ecn.ece_owed ∧
           after.ecn.cwr_owed = row.ecn.cwr_owed ∧
           after.ecn.reduced_until = row.ecn.reduced_until ∧
-          after.ecn.timer_hold = row.ecn.timer_hold := kept .ecnState (by decide)
+          after.ecn.timer_hold = row.ecn.timer_hold ∧
+          after.ecn.hold_end = row.ecn.hold_end := kept .ecnState (by decide)
       have unaKept : after.send.una = row.send.una := kept .sendUna (by decide)
       have maxKept : after.send.max = row.send.max := kept .sendMax (by decide)
       have rtKept : after.timers.retransmit = row.timers.retransmit :=
         kept .timersRetransmit (by decide)
       have rttKept : after.rtt = row.rtt := kept .rtt (by decide)
       have nowKept : row.now.val ≤ after.now.val := kept .now (by decide)
-      rw [ecnKept.2.2.2] at hold
+      rw [ecnKept.2.2.2.1] at hold
       rw [unaKept, maxKept] at lt
       exact TcpLayerTopRowReads.rtoDisj_of_same rtKept (congrArg (·.rto) rttKept) nowKept
         (old.rto_armed four hold lt)
@@ -443,6 +443,7 @@ theorem selected_crossing_recovery {B E : Type}
     (run : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack
       seg bytes shift = ok (.None, after))
     (retransmitKept : after.timers.retransmit = row.timers.retransmit)
+    (holdKept : after.ecn.timer_hold = row.ecn.timer_hold)
     (oursInit : ∀ s ∈ ourSyns inc.proto, s.isInitialSyn = true)
     (notFast : row.congestion.recovery ≠ .Fast) :
     TcpLayerTopRowRecovery.RowRecovery after (crossingInc inc a x more) := by
@@ -704,6 +705,12 @@ theorem selected_crossing_recovery {B E : Type}
         change after.incarnation.resend = _ at l
         rw [resendAfter] at l
         exact absurd (old.lost_owed four (by rw [unaIss]; exact sent) l) notFast
+      timer_start := .of_append (TcpLayerTopRowRecovery.TimerStart.agreed_noProc (a' := a) old.timer_start noProc) rfl
+        (crossingInc_entries inc a x more) (fun _ member => nomatch member)
+        (fun _ => ⟨four, by rw [state]; nofun⟩) una maximum (by rw [retrans]) (by rw [retrans]) retransmitKept
+        (by rw [rtt])
+      hold_start := old.hold_start.first_processed noProc (crossingInc_entries inc a x more)
+        ⟨four, by rw [state]; nofun⟩ una maximum (by rw [retrans]) retransmitKept holdKept (by rw [rtt])
       una_since_far := old.una_since_far.of_same (fun _ => four) (by rw [una])
         (by rw [maximum]) (by rw [retrans]) (by rw [retrans]) retransmitKept
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_syn_only

@@ -59,6 +59,7 @@ theorem LoopbackTcpEchoFourthFifth.firstTwoClose
     sendWindow := ack.window
     sendShift := by rw [ack.agreed]; exact original.sendShift
     sendEmpty := echo.serverSentEmpty
+    finSent := .of_none (ack.fin.trans original.sendFin)
     stamps := by rw [ack.agreed]; exact original.stampsOff
     ecn := by rw [ack.agreed]; exact frame.ecnOff
     idle := ack.idle.trans original.idle

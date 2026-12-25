@@ -117,15 +117,20 @@ theorem IpAdmissionReads.takes4_run {mem : Mem}
       | none => rfl
       | some gateway => simp [reads.holds4_run]
 
+/-- `v4::broadcast4` answers whether the address is a broadcast address of the reading. -/
+theorem IpAdmissionReads.broadcast4_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
+    (reads : IpAdmissionReads mem host view) (address : U32) :
+    v4.broadcast4 mem host address = ok (bcast4 view.addresses4 address) := by
+  obtain ⟨addresses, readAddresses, fits, sameAddresses⟩ := reads.addresses4
+  obtain ⟨_, run, meaning⟩ := ok_of_spec (broadcast4_spec mem host addresses readAddresses fits address)
+  rw [run, meaning, sameAddresses]
+
 /-- `Host::sends_from4` answers what the reading says. -/
 theorem IpAdmissionReads.sends4_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) (source : U32) :
     Host.sends_from4 mem host source = ok (view.sends4 source) := by
-  obtain ⟨addresses, readAddresses, fits, sameAddresses⟩ := reads.addresses4
-  obtain ⟨broadcast, broadcastRun, meaning⟩ :=
-    ok_of_spec (broadcast4_spec mem host addresses readAddresses fits source)
   unfold Host.sends_from4 IpAdmissionView.sends4
-  simp only [reads.holds4_run, reads.takes4_run, broadcastRun, bind_ok, meaning, sameAddresses]
+  simp only [reads.holds4_run, reads.takes4_run, reads.broadcast4_run, bind_ok]
   cases view.holds4 source <;> cases view.takes4 source <;> simp
 
 /-- `Host::sends_from6` answers what the reading says. -/

@@ -1,6 +1,6 @@
 import TcpLayer.Lemmas.NoHangs.PullNothing
 import TcpLayer.Lemmas.NoHangs.WakeBound
-import TcpLayer.Lemmas.Timers.Quiet.ProgressClause4Quiet
+import TcpLayer.Lemmas.Late.UserTimeoutAhead
 import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
 import CoreProofs.Lemmas.NoHangs
 
@@ -63,6 +63,9 @@ theorem rest_wake_facts {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
   -- The rest keeps the invariant, so the rows it leaves have plans.
   have hm := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu)
     mem laws.buf laws.runs laws.rows laws.owed config key
+  obtain ⟨_, _, _, hprep', rel1, _⟩ := hm.prepare now rel
+  rw [hprep] at hprep'
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hprep')
   obtain ⟨l', h', rel'⟩ := keepsRest_of_meetsRfc hm ⟨l, h, rel⟩ ⟨s1, hprep, hpull⟩
   obtain ⟨_, _, hRows', _, _⟩ := rel'.witness
   obtain ⟨hc1, hc2, ho, hol, hdm, hda, hcnt', hrows⟩ :=
@@ -70,7 +73,7 @@ theorem rest_wake_facts {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
   rw [hct] at hc2
   refine ⟨by omega, by omega, fun w hw => ?_⟩
   change Tcp.earliest mem s' = ok w at hw
-  refine wake_bound mem (laws := laws) s' count (max s.clock.val now.val) hcnt' (by omega) ?_ ?_ ?_ ?_ hw
+  refine wake_bound mem (laws := laws) s' count (max s.clock.val now.val) hcnt' (by omega) ?_ ?_ ?_ ?_ ?_ hw
   · rw [hol, hdm]
     rcases howed1 with h0 | ⟨hpos, hm, _⟩
     · exact Or.inl h0
@@ -98,6 +101,14 @@ theorem rest_wake_facts {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
       · exact Or.inr ⟨hcl, hm, hfull⟩
     · rw [hinc]
       exact hwk (by omega)
+  · intro _ j row hj hr
+    obtain ⟨row0, hr0, _, _, hinc⟩ := hrows j row hj hr
+    have ahead := TcpLayerLetGo.user_timeout_ahead rel.toRel hprep rel1.toRel ⟨count, hcnt1, hj, hr0⟩
+    rw [hct] at ahead
+    rw [hinc]
+    by_contra late
+    have := ahead (by omega)
+    omega
 
 #print axioms rest_wake_facts
 

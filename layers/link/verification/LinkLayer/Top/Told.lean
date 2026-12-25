@@ -72,6 +72,34 @@ inductive LinkTold : List (Nat × List U8) → ArrayLink → Prop
       LinkTold ((claim frame.bytes.val).toList ++ told) s_
   | other {told s s_} (before : LinkTold told s) (call : OtherCall s s_) : LinkTold told s_
 
+/-- Every link that calls lead to has its list. -/
+theorem LinkCalled.told {places : Usize} {defers : Prop} {s : ArrayLink}
+    (h : LinkCalled places defers s) : ∃ told, LinkTold told s := by
+  induction h with
+  | new ran _ => exact ⟨_, .new ran⟩
+  | learn _ ran ih => exact ⟨_, ih.choose_spec.learn ran⟩
+  | arrive _ ran ih => exact ⟨_, ih.choose_spec.arrive ran⟩
+  | advance _ ran ih => exact ⟨_, ih.choose_spec.other (.advance ran)⟩
+  | @refused _ now why _ _ ran ih => exact ⟨_, ih.choose_spec.other (.refused (now := now) (why := why) ran)⟩
+  | pull _ ran ih => exact ⟨_, ih.choose_spec.other (.pull ran)⟩
+  | prepare _ ran ih => exact ⟨_, ih.choose_spec.other (.prepare ran)⟩
+  | emit _ ran ih => exact ⟨_, ih.choose_spec.other (.emit ran)⟩
+  | @unsent _ now why _ _ ran ih => exact ⟨_, ih.choose_spec.other (.unsent (now := now) (why := why) ran)⟩
+  | deferred _ _ ran ih => exact ⟨_, ih.choose_spec.other (.deferred ran)⟩
+  | unblocked _ ran ih => exact ⟨_, ih.choose_spec.other (.unblocked ran)⟩
+  | want _ ran ih => exact ⟨_, ih.choose_spec.other (.want ran)⟩
+  | want_retry _ ran ih => exact ⟨_, ih.choose_spec.other (.want_retry ran)⟩
+  | header _ ran ih => exact ⟨_, ih.choose_spec.other (.header ran)⟩
+  | wrap _ ran ih => exact ⟨_, ih.choose_spec.other (.wrap ran)⟩
+  | send_to _ ran ih => exact ⟨_, ih.choose_spec.other (.send_to ran)⟩
+  | wrap_resolved _ ran ih => exact ⟨_, ih.choose_spec.other (.wrap_resolved ran)⟩
+  | call _ ran ih => exact ⟨_, ih.choose_spec.other (.call ran)⟩
+  | address4 _ ran ih => exact ⟨_, ih.choose_spec.other (.address4 ran)⟩
+  | request _ ran ih => exact ⟨_, ih.choose_spec.other (.request ran)⟩
+  | set_ipv4_broadcasts _ ran ih => exact ⟨_, ih.choose_spec.other (.set_ipv4_broadcasts ran)⟩
+  | set_hardware_addr _ ran ih => exact ⟨_, ih.choose_spec.other (.set_hardware_addr ran)⟩
+  | set_receive_limit _ ran ih => exact ⟨_, ih.choose_spec.other (.set_receive_limit ran)⟩
+
 /-- `address` is a broadcast address of the interface: 255.255.255.255, a directed broadcast set for it
 whose host number, of two bits or more, is all ones (RFC 1122 section 3.2.1.3), or 169.254.255.255, "the
 broadcast address for the Link-Local prefix" (RFC 3927 section 2.6.2). -/

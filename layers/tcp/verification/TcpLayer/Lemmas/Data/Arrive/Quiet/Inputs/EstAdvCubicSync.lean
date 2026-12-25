@@ -196,7 +196,7 @@ theorem tcpTopInvPlus_of_obsEq
   obtain ⟨relA, rowsA, nbA, dueA⟩ :=
     tcpTopRel_of_obsEq_with_records hobs hRel.toRel hR hRows hNb hDue
   exact ⟨relA.kept, relA.clock_inv, relA.host_queue,
-    ⟨cs, hR, ⟨rowsA, recordsInv_of_obsEq hobs hRec⟩, nbA, dueA⟩, relA.only_logged, relA.open_first⟩
+    ⟨cs, hR, ⟨rowsA, recordsInv_of_obsEq hobs hRec⟩, nbA, dueA⟩, relA.only_logged, relA.opened⟩
 
 section OpenGoUniversal
 
@@ -553,7 +553,7 @@ theorem adv_open_fields {P : Fld → Prop} (haor : P .ack_owed_read)
     (h5 : P .tw_retransmit_clear) (h6 : P .settings_reads) (h7 : P .crossing_offers)
     (h8 : P .kept_fin_backed) (h9 : P .syn_recv_crossing_offer) (cubic : P .cubic_sync)
     (h10 : P .early_fin_below_edge) (hsc : P .stream_closed) (hsato : P .syn_ack_ts_offer) (orphan : P .orphan_release) :
-    ∀ f : Fld, f ≠ .snd_sync → f ≠ .written_eq → f ≠ .send_buf_bytes →
+    ∀ f : Fld, f ≠ .snd_sync → f ≠ .edge_sync → f ≠ .written_eq → f ≠ .send_buf_bytes →
       f ≠ .karn_sync → f ≠ .in_names → f ≠ .pair_eq → f ≠ .early_above_next →
       f ≠ .receive_mss_ok → f ≠ .device_mss_sync → f ≠ .v6_device → f ≠ .smss_le_send_mss → f ≠ .listen_sync → f ≠ .syn_sent_syns → f ≠ .syn_recv_passive →
       f ≠ .syn_recv_reopened → f ≠ .syn_recv_reopen_log → f ≠ .syn_recv_not_resumed → f ≠ .syn_recv_listen_carried →

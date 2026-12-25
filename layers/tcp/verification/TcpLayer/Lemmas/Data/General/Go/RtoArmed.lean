@@ -56,6 +56,18 @@ theorem rto_deadline_near_max {Bf Rn : Type} {row : conn.Conn Bf Rn}
     seq.FAR.val / 2 ≤ row.now.val :=
   rto_clock_near_max rtoBound ((rto_deadline_armed row).resolve_left (fun finite => finite saturated))
 
+/-- A saturated hold needs a clock near its limit, whatever saturated it. -/
+theorem ecn_hold_source_clock {Bf Rn : Type} {before : conn.Conn Bf Rn} {oldClock newClock : U64}
+    (source : TcpLayerTopCloseArriveAckSpec.EcnHoldSource before)
+    (prior : EcnHoldClock before oldClock)
+    (four : HasFourTuple before.state) (live : before.state ≠ .TimeWait)
+    (rtoBound : before.rtt.rto.val ≤ 60000) (clockMono : oldClock.val ≤ newClock.val)
+    (beforeClock : before.now.val ≤ newClock.val) : seq.FAR.val / 2 ≤ newClock.val := by
+  rcases source with ⟨held, timer | holdEnd⟩ | allocation
+  · exact ((prior four live held).1 timer).trans clockMono
+  · exact ((prior four live held).2.far holdEnd).trans beforeClock
+  · exact (rto_deadline_near_max rtoBound allocation).trans beforeClock
+
 theorem ack_rto_armed_at_host {Bf Rn : Type} {before after : conn.Conn Bf Rn}
     {oldClock newClock : U64} (armed : TcpLayerTopCloseArriveAckSpec.AckRtoArmed before after)
     (prior : EcnHoldClock before oldClock)
@@ -68,24 +80,28 @@ theorem ack_rto_armed_at_host {Bf Rn : Type} {before after : conn.Conn Bf Rn}
   · exact Or.inl finite
   · exact Or.inr (Or.inl (allocated.trans (Nat.add_le_add_right afterClock _)))
   · refine Or.inr (Or.inr ⟨held, ?_⟩)
-    rcases source with ⟨oldHeld, oldFar⟩ | oldAllocation
-    · exact (prior four live oldHeld oldFar).trans clockMono
-    · exact (rto_deadline_near_max rtoBound oldAllocation).trans beforeClock
+    exact ecn_hold_source_clock source prior four live rtoBound clockMono beforeClock
 
 theorem ack_hold_source_at_host {Bf Rn : Type} {before after : conn.Conn Bf Rn}
     {oldClock newClock : U64} (source : TcpLayerTopCloseArriveAckSpec.AckHoldSource before after)
     (prior : EcnHoldClock before oldClock)
     (four : HasFourTuple before.state) (live : before.state ≠ .TimeWait)
     (beforeRto : before.rtt.rto.val ≤ 60000) (afterRto : after.rtt.rto.val ≤ 60000)
+    (beforeLeast : 1000 ≤ before.rtt.rto.val) (afterLeast : 1000 ≤ after.rtt.rto.val)
     (clockMono : oldClock.val ≤ newClock.val)
-    (beforeClock : before.now.val ≤ newClock.val) (afterClock : after.now.val ≤ newClock.val) :
+    (beforeClock : before.now.val ≤ newClock.val) (rowClock : after.now = before.now) :
     EcnHoldClock after newClock := by
-  intro _ _ held far
-  rcases source held far with original | allocated
-  · rcases original with ⟨oldHeld, oldFar⟩ | oldAllocation
-    · exact (prior four live oldHeld oldFar).trans clockMono
-    · exact (rto_deadline_near_max beforeRto oldAllocation).trans beforeClock
-  · exact (rto_clock_near_max afterRto allocated).trans afterClock
+  have afterClock : after.now.val ≤ newClock.val := by rw [rowClock]; exact beforeClock
+  have ordered : before.now.val ≤ after.now.val := by rw [rowClock]
+  intro _ _ held
+  refine ⟨fun far => ?_, ?_⟩
+  · rcases source.1 held far with original | allocated
+    · exact ecn_hold_source_clock original prior four live beforeRto clockMono beforeClock
+    · exact (rto_clock_near_max afterRto allocated).trans afterClock
+  · rcases source.2 held with ⟨oldHeld, kept⟩ | allocated | allocated
+    · rw [kept]; exact (prior four live oldHeld).2.clock_mono ordered
+    · rw [allocated]; exact HoldSpan.of_now beforeLeast beforeRto ordered
+    · rw [allocated]; exact HoldSpan.of_now afterLeast afterRto (Nat.le_refl _)
 
 #print axioms rto_deadline_armed
 open TcpLayerSackInv (boardOf)

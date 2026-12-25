@@ -32,7 +32,10 @@ def conn.EcnState.Insts.CoreCmpPartialEqEcnState.eq
       if self.reduced_until = other.reduced_until
       then
         if self.timer_hold = other.timer_hold
-        then conn.Ecn.Insts.CoreCmpPartialEqEcn.eq self.enabled other.enabled
+        then
+          if self.hold_end = other.hold_end
+          then conn.Ecn.Insts.CoreCmpPartialEqEcn.eq self.enabled other.enabled
+          else ok false
         else ok false
       else ok false
     else ok false

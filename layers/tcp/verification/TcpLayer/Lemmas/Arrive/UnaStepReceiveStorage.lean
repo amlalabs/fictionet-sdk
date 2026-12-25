@@ -153,11 +153,9 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
       subst full
       exact pre
     match timer with
-    | .disarm (self3 := set) (set_ok := step) ..
-    | .hold_rearm (self3 := set) (set_ok := step) .. =>
+    | .set (self3 := set) (set_ok := step) .. =>
       have timerFrame := set_retransmit_storage_frame iR iM eR eM full _ set _ step
       exact finish (afterAck.trans timerFrame) issNext startRun endRun acked buffer flightAck
-    | .hold_keep .. => exact finish afterAck issNext startRun endRun acked buffer flightAck
   | .in_flight (self2 := before) (self3 := rearmed) (acknowledged := tracked) (sendBuf := sendBuf)
       (edge_step := edge) (cong_step := cong)
       (timer_step := timer) (idle_step := idle)
@@ -167,9 +165,8 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
     have inFlight : AckStorageFrame full (base tracked sendBuf) (TcpEffect.advanceUnaInFlight before) := pre
     have kept : AckStorageFrame full (base tracked sendBuf) rearmed := by
       match timer with
-      | .rearm (set_ok := step) .. =>
+      | .set (set_ok := step) .. =>
         exact inFlight.trans (set_retransmit_storage_frame iR iM eR eM full _ _ _ step)
-      | .hold_keep .. => exact inFlight
     cases idle <;> exact finish kept issNext startRun endRun acked buffer flightAck
 
 theorem advance_una_inner_waiter (row next : conn.Conn B E) (ack : U64)
@@ -419,59 +416,6 @@ theorem una_step_frame (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 : Bo
     · obtain ⟨a, b, -⟩ := duplicate_frame iR iM eR eM _ _ _ _ _ h; exact ⟨a, b⟩
     · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
 
-/-- The tail every passed ACK check shares: the send window is updated,
-the keep-alive's idle timer rearmed when it runs, then the state's own
-steps. -/
-theorem ack_tail_go (x0 : conn.Conn B E) (sg : arrive.Seg) (p u w : U64) (st : arrive.Step)
-    (x1 : conn.Conn B E) (S1 : Result (conn.Conn B E))
-    (hS1 : ∀ y, S1 = ok y → y.incarnation.recv = x0.incarnation.recv ∧
-      (y.incarnation.state = .Established ∨ y.incarnation.state = .FinWait1 ∨ y.incarnation.state = .FinWait2))
-    (c : conn.Conn B E → Bool)
-    (h : (do
-      let self1 ← S1
-      let self2 ←
-        if c self1 = true then do
-          let i3 ← seq.lift_seq self1.incarnation.recv.next sg.seq
-          arrive.Conn.take_window iR iM eR eM
-            { self1 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := sg.window } i3 u p w
-        else ok { self1 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := sg.window }
-      let self3 ←
-        if (self1.incarnation.send.window = 0#u64) || (self2.incarnation.send.window = 0#u64) then
-          alive.Conn.zwp_acked iR iM eR eM self2
-        else ok self2
-      let b3 ← alive.Conn.idle_on iR iM eR eM self3
-      let self4 ← if b3 = true then alive.Conn.arm_idle iR iM eR eM self3 else ok self3
-      arrive.Conn.after_ack iR iM eR eM self4) = ok (st, x1)) :
-    st = .Go ∧ x1.incarnation.recv = x0.incarnation.recv ∧
-      (x1.incarnation.state = .Established ∨ x1.incarnation.state = .FinWait1 ∨ x1.incarnation.state = .FinWait2) := by
-  obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
-  have f1 := hS1 y1 hy1
-  obtain ⟨y2, hy2, h⟩ := bind_ok_inv h
-  have f2 : y2.incarnation.recv = x0.incarnation.recv ∧
-      (y2.incarnation.state = .Established ∨ y2.incarnation.state = .FinWait1 ∨ y2.incarnation.state = .FinWait2) := by
-    split at hy2
-    · obtain ⟨i3, -, hy2⟩ := bind_ok_inv hy2
-      obtain ⟨a, b, -⟩ := take_window_frame iR iM eR eM _ _ _ _ _ _ hy2
-      exact ⟨a.trans f1.1, by rw [b]; exact f1.2⟩
-    · rw [← ok_inj hy2]; exact f1
-  obtain ⟨y3, hy3, h⟩ := bind_ok_inv h
-  have f3 : y3.incarnation.recv = x0.incarnation.recv ∧
-      (y3.incarnation.state = .Established ∨ y3.incarnation.state = .FinWait1 ∨ y3.incarnation.state = .FinWait2) := by
-    split at hy3
-    · obtain ⟨a, b, -⟩ := zwp_acked_frame iR iM eR eM _ _ hy3
-      exact ⟨a.trans f2.1, by rw [b]; exact f2.2⟩
-    · rw [← ok_inj hy3]; exact f2
-  obtain ⟨b3, -, h⟩ := bind_ok_inv h
-  obtain ⟨y4, hy4, h⟩ := bind_ok_inv h
-  have f4 : y4.incarnation.recv = x0.incarnation.recv ∧
-      (y4.incarnation.state = .Established ∨ y4.incarnation.state = .FinWait1 ∨ y4.incarnation.state = .FinWait2) := by
-    split at hy4
-    · obtain ⟨a, b, -⟩ := arm_idle_frame iR iM eR eM _ _ hy4
-      exact ⟨a.trans f3.1, by rw [b]; exact f3.2⟩
-    · rw [← ok_inj hy4]; exact f3
-  obtain ⟨g1, g2, g3⟩ := after_ack_go iR iM eR eM _ _ _ f4.2 h
-  exact ⟨g1, g2.trans f4.1, g3⟩
-
 theorem una_step_ack_storage (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 : Bool) (c2 : Bool → Bool) (bece new_sack : Bool)
     (y : conn.Conn B E)
     (h : (if c1 = true then
@@ -501,54 +445,6 @@ theorem una_step_receive_storage (x : conn.Conn B E) (sg : arrive.Seg) (p : U64)
   have e := Prod.mk.inj (Prod.mk.inj (una_step_ack_storage iR iM eR eM true x sg p advancing duplicate ece newSack y run
     (fun h => Bool.noConfusion h))).2
   ⟨e.1, (Prod.mk.inj e.2).1⟩
-
-theorem ack_tail_ack_storage (x0 : conn.Conn B E) (sg : arrive.Seg) (p u w : U64) (st : arrive.Step)
-    (x1 : conn.Conn B E) (S1 : Result (conn.Conn B E))
-    (hS1 : ∀ y, S1 = ok y → ackReceiveStorage full y = ackReceiveStorage full x0 ∧
-      (y.incarnation.state = .Established ∨ y.incarnation.state = .FinWait1 ∨ y.incarnation.state = .FinWait2))
-    (c : conn.Conn B E → Bool)
-    (h : (do
-      let self1 ← S1
-      let self2 ←
-        if c self1 = true then do
-          let i3 ← seq.lift_seq self1.incarnation.recv.next sg.seq
-          arrive.Conn.take_window iR iM eR eM
-            { self1 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := sg.window } i3 u p w
-        else ok { self1 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := sg.window }
-      let self3 ←
-        if (self1.incarnation.send.window = 0#u64) || (self2.incarnation.send.window = 0#u64) then
-          alive.Conn.zwp_acked iR iM eR eM self2
-        else ok self2
-      let b3 ← alive.Conn.idle_on iR iM eR eM self3
-      let self4 ← if b3 = true then alive.Conn.arm_idle iR iM eR eM self3 else ok self3
-      arrive.Conn.after_ack iR iM eR eM self4) = ok (st, x1)) :
-    ackReceiveStorage full x1 = ackReceiveStorage full x0 := by
-  obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
-  have f1 := hS1 y1 hy1
-  obtain ⟨y2, hy2, h⟩ := bind_ok_inv h
-  have f2 : ackReceiveStorage full y2 = ackReceiveStorage full x0 ∧
-      (y2.incarnation.state = .Established ∨ y2.incarnation.state = .FinWait1 ∨ y2.incarnation.state = .FinWait2) := by
-    split at hy2
-    · obtain ⟨i3, -, hy2⟩ := bind_ok_inv hy2
-      obtain ⟨-, b, -⟩ := take_window_frame iR iM eR eM _ _ _ _ _ _ hy2
-      exact ⟨(take_window_ack_storage iR iM eR eM full _ _ _ _ _ _ hy2).trans f1.1, by rw [b]; exact f1.2⟩
-    · rw [← ok_inj hy2]; exact f1
-  obtain ⟨y3, hy3, h⟩ := bind_ok_inv h
-  have f3 : ackReceiveStorage full y3 = ackReceiveStorage full x0 ∧
-      (y3.incarnation.state = .Established ∨ y3.incarnation.state = .FinWait1 ∨ y3.incarnation.state = .FinWait2) := by
-    split at hy3
-    · obtain ⟨-, b, -⟩ := zwp_acked_frame iR iM eR eM _ _ hy3
-      exact ⟨(zwp_acked_ack_storage iR iM eR eM full _ _ hy3).trans f2.1, by rw [b]; exact f2.2⟩
-    · rw [← ok_inj hy3]; exact f2
-  obtain ⟨b3, -, h⟩ := bind_ok_inv h
-  obtain ⟨y4, hy4, h⟩ := bind_ok_inv h
-  have f4 : ackReceiveStorage full y4 = ackReceiveStorage full x0 ∧
-      (y4.incarnation.state = .Established ∨ y4.incarnation.state = .FinWait1 ∨ y4.incarnation.state = .FinWait2) := by
-    split at hy4
-    · obtain ⟨-, b, -⟩ := arm_idle_frame iR iM eR eM _ _ hy4
-      exact ⟨(arm_idle_ack_storage iR iM eR eM full _ _ hy4).trans f3.1, by rw [b]; exact f3.2⟩
-    · rw [← ok_inj hy4]; exact f3
-  exact (after_ack_ack_storage iR iM eR eM full _ _ _ f4.2 h).trans f4.1
 
 end ackcheck
 

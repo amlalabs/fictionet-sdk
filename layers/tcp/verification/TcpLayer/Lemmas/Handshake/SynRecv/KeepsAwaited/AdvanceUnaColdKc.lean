@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeWindow
 import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import TcpLayer.Effect.Arrive.EnterSackRecovery
@@ -35,7 +36,7 @@ import TcpLayer.Effect.Arrive.ObserveRtt
 import TcpLayer.Effect.Arrive.SampleFromAck
 import TcpLayer.Effect.Arrive.SampleKarn
 import TcpLayer.Effect.Arrive.Reset
-import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.Arrive.RecordWindow
 import TcpLayer.Effect.Arrive.CloseRow
 
 open Aeneas Aeneas.Std Result
@@ -224,8 +225,7 @@ theorem handle_ece_kc (x d : conn.Conn B E) (h : arrive.Conn.handle_ece iR iM eR
   · rw [← ok_inj h]
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
+    · simp only [TcpEffect.hold_for_rto_eq, bind_ok, uncurry_apply_pair] at h
       obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
       have h1 : Kc x1 = Kc x := by
         split at hx1
@@ -240,16 +240,6 @@ theorem arm_idle_kc (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x
     Kc d = Kc x := by
   rw [TcpEffect.arm_idle_eq] at h
   rw [← ok_inj h]
-
-theorem zwp_acked_kc (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
-    Kc d = Kc x := by
-  cases (TcpEffect.zwp_acked_effect iR iM eR eM x d).mp h with
-  | beforeSyn _ refresh =>
-    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d refresh
-    rfl
-  | afterSyn _ refresh =>
-    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d refresh
-    rfl
 
 theorem init_recovery_budget_kc (x d : conn.Conn B E) (flight una next : U64)
     (h : arrive.Conn.init_recovery_budget iR iM eR eM x flight una next = ok d) : Kc d = Kc x := by
@@ -273,25 +263,6 @@ theorem cap_successive_loss_kc (x d : conn.Conn B E) (una cwnd thresh : U64)
     simp only [uncurry_apply_pair] at h
     iterate 2 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
     rw [← ok_inj h]
-
-theorem update_window_scaled_kc (x d : conn.Conn B E) (p a w : U64)
-    (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) : Kc d = Kc x := by
-  rw [TcpEffect.update_window_scaled_eq] at h
-  unfold TcpEffect.updateWindowScaled at h
-  split at h <;> rw [← ok_inj h]
-
-theorem take_window_kc (x d : conn.Conn B E) (p u a w : U64)
-    (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) : Kc d = Kc x := by
-  unfold arrive.Conn.take_window at h
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have a1 := update_window_scaled_kc iR iM eR eM _ _ _ _ _ hy
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · exact (zwp_acked_kc iR iM eR eM _ _ h).trans a1
-    · rw [← ok_inj h]; exact a1
-  · rw [← ok_inj h]; exact a1
 
 theorem ingest_sack_kc (x d : conn.Conn B E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8) (inspect b : Bool) (newUna : U64)

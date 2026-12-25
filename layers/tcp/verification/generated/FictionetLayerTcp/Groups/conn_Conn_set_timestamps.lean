@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
-public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_Conn_syn_offer_unsettled
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

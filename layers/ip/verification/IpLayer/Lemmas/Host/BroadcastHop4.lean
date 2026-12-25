@@ -1,5 +1,5 @@
 import IpLayer.Effect.Constants
-import IpLayer.Lemmas.Host.IsDirect4Loop
+import IpLayer.Top.Form.Broadcast4
 import FictionetLayerIp.Groups.v4_broadcast_of
 import FictionetLayerIp.Groups.Host_gateway4_hop
 import FictionetLayerIp.Groups.v4_broadcast_hop4
@@ -21,12 +21,6 @@ set_option autoImplicit false
 namespace IpLayerHost
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-
-/-- Whether `g` is the limited broadcast or the directed broadcast of one of
-the prefixes `e4`. -/
-def bcast4 (e4 : List Cidr4) (g : U32) : Bool :=
-  decide (g.val = 4294967295) ||
-    e4.any (fun e => decide (e.«prefix».val < 31 ∧ (directed e).toNat = g.val))
 
 /-- Whether the link sends a datagram for the next hop `g` to its broadcast address:
 `g` is a broadcast address of the prefixes `e4`, or 169.254.255.255 (RFC 3927 2.6.2). -/

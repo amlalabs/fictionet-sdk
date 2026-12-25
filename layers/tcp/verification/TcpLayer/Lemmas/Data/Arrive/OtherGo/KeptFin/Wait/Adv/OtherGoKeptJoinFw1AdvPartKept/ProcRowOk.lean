@@ -309,7 +309,8 @@ theorem fw1_kept_adv_procRowOk
     hkaf, hus, hos, hlh, hps, hidle', had_eq, hch_eq, hsum_eq, hlen_eq, hnag', hop', htos',
     hhop', hkam', hutm', hkao', hon_pr, hpa_eq, hpr_off_eq, hout_since⟩ :=
     kept_join_timers_fw hRows hNB hslot hcs_nm hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes
-      hkf1 hrfin htext (fun h0 => by rw [hfw1] at h0; cases h0) hclk_le
+      hkf1 hrfin htext (fun h0 => by rw [hfw1] at h0; cases h0)
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le
   have hst3 : c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .TimeWait := Or.inr hst_or
   have hft' : HasFourTuple c'.state := by rcases hst_or with h0 | h0 <;> rw [h0] <;> trivial
   have hesE : ∀ e ∈ es, ReactEntry e :=
@@ -771,7 +772,7 @@ theorem fw1_kept_adv_procRowOk
           TcpLayerTopDataGeneralGoAdvCong.headEs x.t optRtt u ++ [Entry.congestion x.t cv] by
           simp [TcpLayerTopDataProcBurst.optCwnd]]
       exact hcong0 hent
-  have hmatch' := peerFin_rowMatchesInc_of_ackTimer
+  have hmatch' := peerFin_rowMatchesInc_of_ackTimer (hoff := hrec.2.1.shift_off)
       (hbare := TcpLayerGoReply.emptyOutside_accept hverd)
       (hsc := by
       -- `stream_closed`: the pinned reaction of an advancing ACK (`sc_pin_adv`)
@@ -861,10 +862,13 @@ theorem fw1_kept_adv_procRowOk
       KaOwedDue.of_no hkao'⟩ hwake_eq
     hftw hkam_wf hutm_wf hidle_iff hrlo hrhi hkaf hus hos hlh hps hmatch'
     (peerFin_ecn_hold_clock hRows hslot hopen env hgo htk
-      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le hnow_le hnow' hrhi
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le hnow_le hnow' hrhi hrlo
       (fun _ => by
         rw [htail]
         exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
+      (fun _ => by
+        rw [htail]
+        exact TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_hold_end c2 sg _)
       (fun hntw => (hntw_k hntw).1))
     (peerFin_retransmit_armed hRows hDue hslot hopen hcs_nm hmatch0 env hgo htk
       (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le hnow_le howes'

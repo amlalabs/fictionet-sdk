@@ -174,14 +174,11 @@ theorem opening_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     exact consistent h
   refine ⟨?_, ?_⟩
   · intro cs' post named present clean' listenClean postTime
-    refine ⟨terminal, ⟨net, network, ?_, ?_, fun _ => terminal, closedPending,
-      fun _ => Or.inr terminal, fun _ => terminal, ?_, ?_⟩, ?_⟩
+    refine TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended terminal network ?_ ?_ closedPending ?_
     · rw [proto]
       exact TcpLayerTopHandshakeReclaim.owedReplies_snoc_closed _ _ _ _
     · rw [proto]
       exact TcpLayerTopHandshakeReclaim.pendingAbort_snoc_closed _ _ _ _
-    · exact fun _ _ _ _ _ => Or.inr (Or.inr terminal)
-    · exact fun _ _ _ _ _ _ _ => Or.inr terminal
     · intro recoverable
       have ack := Uniq.ackDeadlinesOkCalls_of_recoverable post postTime recoverable named clean'
         listenClean present closedConsistent
@@ -277,12 +274,9 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     exact consistent h
   refine ⟨?_, ?_⟩
   · intro cs' post named present clean' listenClean postTime
-    refine ⟨terminal, ⟨net, network, ?_, ?_, fun _ => terminal, closedPending,
-      fun _ => Or.inr terminal, fun _ => terminal, ?_, ?_⟩, ?_⟩
+    refine TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended terminal network ?_ ?_ closedPending ?_
     · rw [proto]; exact TcpLayerTopHandshakeReclaim.owedReplies_snoc_closed _ _ _ _
     · rw [proto]; exact TcpLayerTopHandshakeReclaim.pendingAbort_snoc_closed _ _ _ _
-    · exact fun _ _ _ _ _ => Or.inr (Or.inr terminal)
-    · exact fun _ _ _ _ _ _ _ => Or.inr terminal
     · intro recoverable
       have ack := Uniq.ackDeadlinesOkCalls_of_recoverable post postTime recoverable named clean'
         listenClean present closedConsistent
@@ -501,6 +495,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
     exact listenProto
   have rel' := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_input_records
     (ie := cE) (cn := d)
+    (timer := .none (passiveHardIcmpEntries_noTimer _ _ _ _ _))
     (paws := have used := rows.paws_used.of_last matched.in_names prior; ⟨used, used⟩)
     (sends := ⟨TcpLayerTopTimersTickReads.sendsCover_extendMany
       (rows.sends_covered.of_last matched.in_names prior)

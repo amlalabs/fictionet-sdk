@@ -585,7 +585,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                 by
                   have cleared := TcpLayerTopHandshakeOpenMtu.open_active_mtu_flight _ _ _ _ hoa
                   exact (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq cleared.1,
-                fun _ => (TcpLayerTopHandshakeOpenMtu.open_active_mtu_flight _ _ _ _ hoa).2⟩
+                fun _ => (TcpLayerTopHandshakeOpenMtu.open_active_mtu_flight _ _ _ _ hoa).2,
+                fun h => by rw [hr'_st] at h; cases h⟩
               · refine ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
                   fun hpos => by rw [hr'_rbst]; exact hpos, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
               · refine ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,
@@ -728,6 +729,10 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · exact .of_ready (Or.inl hr'_owes)
             · exact hdue0.text_kept j rj c0 ha0
+          resend_kept := fun j rj c0 ha => by
+            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+            · exact .of_ready (Or.inl hr'_owes)
+            · exact (hdue0.resend_kept j rj c0 ha0).mono (by dsimp only [s']; rw [hi_clk]; exact hclk_le)
           ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hinc_proto] at hidx; cases hidx
@@ -798,9 +803,9 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
         only_logged := by
           rw [hthl]
           exact hRel.only_logged.append (OnlyLogged.entry rfl)
-        open_first := by
+        opened := by
           rw [hthl]
-          exact hRel.open_first.fresh hfresh
+          exact hRel.opened.fresh hfresh
         clock_inv := by
           refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
           · clock_same
@@ -827,7 +832,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
               intro j rj hsj
               dsimp only [s']; rw [hi_clk]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-              · exact fun _ _ hold _ => by
+              · exact fun _ _ hold => by
                   rw [hr'_ecn] at hold
                   simp [conn.EcnState.OFF_eq] at hold
               · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le

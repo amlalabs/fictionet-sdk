@@ -10,6 +10,7 @@ import Pool
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.TakeWindow
 import TcpLayer.Lemmas.AckStage.Gate.OfRecoveryAcked
 import TcpLayer.Effect.Arrive.EnterSackRecovery
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
@@ -25,6 +26,7 @@ import TcpLayer.Effect.Alive.ZwpAcked
 import TcpLayer.Effect.Arrive.AdvanceUnaInner
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Lemmas.Congestion.HyStartOnly
+import TcpLayer.Effect.Arrive.HoldEnd
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -356,19 +358,17 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
       ⟨rfl, by simp only [show row.send.max.val ≤ ack.val from reached, ↓reduceIte]; rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩
     match timer with
-    | .disarm (self3 := timed) (set_ok := run) .. | .hold_rearm (self3 := timed) (set_ok := run) .. =>
+    | .set (self3 := timed) (set_ok := run) .. =>
       have flipChanged : Keeps timed { timed with changed := true } := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
       exact before.keeps ((set_retransmit_keeps iR iM eR eM _ _ _ run).trans flipChanged)
-    | .hold_keep .. => exact before.keeps ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   | .in_flight (self2 := row) (self3 := timed) (iss_next_ok := edgeRun)
       (edge_step := edge) (cong_step := cong) (below_max := below) (timer_step := timer)
       (idle_step := idle) .. =>
     have before : Keeps row (TcpEffect.advanceUnaInFlight row) := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     have keepsTimer : Keeps row timed := by
       match timer with
-      | .rearm (set_ok := run) .. =>
+      | .set (set_ok := run) .. =>
         exact before.trans (set_retransmit_keeps iR iM eR eM _ _ _ run)
-      | .hold_keep .. => exact before
     have keepsAll : Keeps row d := by
       match idle with
       | .on .. => exact keepsTimer.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -465,24 +465,26 @@ theorem zwp_acked_gate (x d : conn.Conn B E)
 theorem take_window_gate (x d : conn.Conn B E) (position una ack window : U64)
     (h : arrive.Conn.take_window iR iM eR eM x position una ack window = ok d) :
     SideKeep x d := by
-  unfold arrive.Conn.take_window at h
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have k := update_window_scaled_gate iR iM eR eM x y _ _ _ hy
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · refine k.trans (SideKeep.trans ?_ (zwp_acked_gate iR iM eR eM _ d h))
-      exact {
+  obtain @⟨taken, window, rfl⟩ := (TcpEffect.take_window_effect _ _ _ _ _ _ _ _ _ _).mp h
+  have last : SideKeep taken (TcpEffect.waitedRow (TcpEffect.closedSince x taken)) := {
+      send_next := rfl, resend := rfl,
+      send_cold := rfl, limited_bit := rfl,
+      congestion := rfl, initial_window_bit := rfl }
+  refine SideKeep.trans ?_ last
+  cases window with
+  | matched update => exact record_window_gate iR iM eR eM x _ _ _ _ update
+  | shrunk_zero update _ _ _ zwp =>
+    refine (record_window_gate iR iM eR eM x _ _ _ _ update).trans
+      (SideKeep.trans ?_ (zwp_acked_gate iR iM eR eM _ _ zwp))
+    exact {
         send_next := rfl, resend := rfl,
         send_cold := rfl, limited_bit := rfl,
         congestion := rfl, initial_window_bit := rfl }
-    · rw [← ok_inj h]
-      exact k.trans {
+  | shrunk_nonzero update =>
+    exact (record_window_gate iR iM eR eM x _ _ _ _ update).trans {
         send_next := rfl, resend := rfl,
         send_cold := rfl, limited_bit := rfl,
         congestion := rfl, initial_window_bit := rfl }
-  · rw [← ok_inj h]; exact k
 
 theorem handle_ece_gate (x d : conn.Conn B E)
     (h : arrive.Conn.handle_ece iR iM eR eM x = ok d) :
@@ -494,8 +496,7 @@ theorem handle_ece_gate (x d : conn.Conn B E)
   · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
+    · simp only [TcpEffect.hold_for_rto_eq, bind_ok, uncurry_apply_pair] at h
       obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
       have k1 : x1.send.next = x.send.next ∧ x1.incarnation.resend = x.incarnation.resend ∧
           x1.send_cold = x.send_cold ∧ limBit x1 = limBit x ∧ iwBit x1 = iwBit x := by

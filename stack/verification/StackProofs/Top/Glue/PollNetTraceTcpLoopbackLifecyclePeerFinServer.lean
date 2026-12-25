@@ -19,8 +19,8 @@ variable (r : RowBetween row .Established localPort remotePort una recvNext 8186
 include r
 
 /-- What the arrival of the FIN asks of the row: `recvNext` is past the peer's first cycle. -/
-theorem RowBetween.fin_receive_ready (fresh : row.incarnation.recv.fin = false) (bound : una.val < 2 ^ 34)
-    (recvSpace : 2 ^ 32 ≤ recvNext.val) (recvBound : recvNext.val < 2 ^ 34) : LoopbackFinReceiveReady row 8180 where
+theorem RowBetween.fin_receive_ready (noFin : row.incarnation.send.fin = .None) (fresh : row.incarnation.recv.fin = false)
+    (bound : una.val < 2 ^ 34) (recvSpace : 2 ^ 32 ≤ recvNext.val) (recvBound : recvNext.val < 2 ^ 34) : LoopbackFinReceiveReady row 8180 where
   state := r.state
   recvFin := fresh
   recvEdge := by rw [r.received]; exact r.recvEdge
@@ -34,9 +34,10 @@ theorem RowBetween.fin_receive_ready (fresh : row.incarnation.recv.fin = false) 
     omega
   sendBound := by rw [r.sendUna]; omega
   sendDrained := r.sendMax.trans r.sendUna.symm
-  sendWindow := UScalar.eq_of_val_eq r.sendWindow
+  sendWindow := ⟨UScalar.eq_of_val_eq r.sendWindow.1, r.sendWindow.2⟩
   sendShift := r.sendShift
   sendEmpty := r.sendEmpty
+  finSent := .of_none noFin
   stamps := r.stamps
   ecn := r.ecn
   idle := r.idle
@@ -111,8 +112,9 @@ theorem RowBetween.close_wait (received : LoopbackFinReceived row after) (readba
     sendNext := received.sendNext.trans r.sendNext
     sendMax := received.sendMax.trans r.sendMax
     sendWindow := by
+      refine ⟨?_, received.window.2⟩
       change after.incarnation.send.window.val = 8186
-      rw [received.window]
+      rw [received.window.1]
       rfl
     sendEmpty := (congrArg (fun ring => ring.len) received.sendRing).trans r.sendEmpty
     sendRing := by change RingWf _ after.send_buffer; rw [received.sendRing]; exact r.sendRing

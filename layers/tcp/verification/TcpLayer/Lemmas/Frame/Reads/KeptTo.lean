@@ -54,7 +54,7 @@ part it reads. Lean checks each `rowReads` list: a part left out of it makes
 inductive Part where
   | state | orphaned | ended | ends | bound | now | opened | reopenFromTw | agreed | offerTs
   | ecnEnabled | ecnState
-  | sendIss | sendUna | sendNext | sendMax | sendWindow | sendWl | sendMaxWindow | sendFin
+  | sendIss | sendUna | sendNext | sendMax | sendWindow | sendTaken | sendEdge | sendWl | sendMaxWindow | sendFin
   | sendBuffer
   | recvNext | recvEdge | recvIrs | recvFin | recvBuffer | recvEarly | recvUrgent | recvUnack
   | recvColdUrgent | recvColdTs | recvColdFin
@@ -88,6 +88,8 @@ def Fld.rowReads : Fld → List Part
   | .fin_called_iff | .fin_in_closing | .fin_sent_iff => [.state, .sendFin]
   | .snd_sync =>
     [.state, .sendIss, .sendMax, .sendUna, .sendMaxWindow, .sendWl, .sendWindow, .recvIrs]
+  | .edge_sync =>
+    [.state, .sendIss, .sendUna, .sendWl, .sendWindow, .sendTaken, .sendEdge]
   | .unsent_syn_no_syns => [.state, .sendMax, .sendIss, .sendMaxWindow, .sendWl, .recvIrs]
   | .rcv_sync => [.state, .recvNext, .recvFin, .recvEdge, .recvEarly, .recvColdFin]
   | .rx_ack_window_sync => [.state, .rxAckWindow]
@@ -170,7 +172,7 @@ theorem cubicSync_of_same {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
 
 /-- The fields `Fld.row_frame` proves case by case; the rest go through their statement. -/
 def Fld.rowFrameExplicit : Fld → Bool
-  | .snd_sync | .unsent_syn_no_syns | .repair_sack_sync | .sent_le_now | .syn_ack_ts_offer
+  | .snd_sync | .edge_sync | .unsent_syn_no_syns | .repair_sack_sync | .sent_le_now | .syn_ack_ts_offer
   | .unacked_rx_le | .ts_sync | .ecn_sync | .probe_at_sync | .cubic_sync
   | .ack_allowance_sync | .ack_owed_read | .owed_sync | .early_last_newest | .orphan_release | .ka_owed_rxs_due => true
   | _ => false
@@ -218,7 +220,7 @@ under `inc'`'s Agreed after the step and `inc`'s before:
 * `bytesSent`, `phase`, `calls` (the user-call observers: LISTEN state,
   CLOSE, the per-connection settings), `syns` (the SYN observers and
   ESTABLISHED), `stateFlags` (TIME-WAIT, CLOSING, LAST-ACK, our FIN acked),
-  `snd` (send state, our FIN, the octets sent, the octets acknowledged),
+  `snd` (send state, our FIN, the octets sent, the octets acknowledged, the highest edge offered),
   `streams` (the send and receive streams, urgent end), `rcv` (receive
   state and the octets received), `rxProc` (processed arrivals),
   `alive` (keep-alive), `rto` (RTO and last send), `ackAllowance`: the
@@ -373,7 +375,8 @@ def keptOf (deviceMtu : Aeneas.Std.U32) (nm : Nat) (l : List (CallsEv Msg)) (inc
     sndState a' inc'.proto = sndState inc.agreed inc.proto ∧
     ourFinSeq inc'.proto = ourFinSeq inc.proto ∧
     (∀ y, sentBefore a' inc'.proto y = sentBefore inc.agreed inc.proto y) ∧
-    ackedStreamOffset a' inc'.proto = ackedStreamOffset inc.agreed inc.proto
+    ackedStreamOffset a' inc'.proto = ackedStreamOffset inc.agreed inc.proto ∧
+    maxOfferedEdge a' inc'.proto = maxOfferedEdge inc.agreed inc.proto
   | .streams =>
     sendStream (entries inc'.log) = sendStream (entries inc.log) ∧
     written (entries inc'.log) = written (entries inc.log) ∧
@@ -410,6 +413,8 @@ def keptOf (deviceMtu : Aeneas.Std.U32) (nm : Nat) (l : List (CallsEv Msg)) (inc
     probesAnswered a' inc'.proto = probesAnswered inc.agreed inc.proto
   | .rto =>
     rtoAfter tcpEndpointConfig.rto a' (entries inc'.log) = rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) ∧
+    TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto a' (entries inc'.log) =
+      TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto inc.agreed (entries inc.log) ∧
     ∀ y, lastSend tcpEndpointConfig.rto a' (entries inc'.log) y = lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log) y
   | .stall =>
     sndState a' (proj (entries inc'.log)) = sndState inc.agreed (proj (entries inc.log)) ∧
@@ -486,7 +491,7 @@ def Fld.logReads : Fld → List Obs
   | .syn_recv_listen_carried => [.listenCarried, .awaits]
   | .live_sync => [.live, .calls]
   | .state_sync => [.stateFlags]
-  | .fin_sent_iff | .sent_before => [.snd]
+  | .fin_sent_iff | .sent_before | .edge_sync => [.snd]
   | .snd_sync => [.snd, .syns]
   | .rcv_sync => [.rcv, .sentAcks]
   | .rx_ack_window_sync | .unacked_rx_le => [.rxProc]

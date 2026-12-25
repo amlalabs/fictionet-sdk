@@ -252,7 +252,7 @@ theorem ipNativeEmptyRoutesCapRel_acquireStep
       (IpNativeEmptyRoutesCapRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) := by
   intro link ip g h active rel
   obtain ⟨s', hSet, hSix, hRel'⟩ := rel.1.set_acquiring4_step (acquiringEnabled link.medium active)
-  exact ⟨s', hSet, hRel', rel.2.1.of_sameRouteLens (ip_set_acquiring4_keeps_route_lens hSet),
+  exact ⟨s', hSet, hRel', rel.2.1.of_sameRouteLens ((SameFitted.of (IpLayerTop.set_acquiring4_reads StackDriven.ipMem_laws hSet)).settled),
     fun hLt => by rw [hSix]; exact rel.2.2 hLt⟩
 
 /-- A configuration the native host accepts keeps the relation, whatever the IPv6 table.

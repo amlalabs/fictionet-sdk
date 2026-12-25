@@ -126,7 +126,7 @@ theorem open_row_may_send (rel : TcpRel mem laws config key cookieKey deviceMtu 
   obtain ⟨k, at_⟩ := List.mem_iff_getElem?.mp inside
   have none_ (t : Nat) : .user t .abort ∉ entries c.log ∧ .user t .release ∉ entries c.log := by
     refine ⟨fun member => ?_, fun member => ?_⟩ <;> obtain ⟨x, told, is'⟩ := user_told record k c at_ member
-    · exact no_abort_told own base.open_first active (is ▸ told) is'
+    · exact no_abort_told own base.opened active (is ▸ told) is'
     · exact nomatch owned.2.symm.trans (released.2 ⟨x, told, t, is'⟩)
   have closed : row.incarnation.send.fin = .None ↔ ∀ t, .user t .close ∉ entries c.log := by
     rw [← not_iff_not]

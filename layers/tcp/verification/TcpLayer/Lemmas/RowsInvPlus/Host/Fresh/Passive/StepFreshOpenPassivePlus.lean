@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.OurSynsWs
 import TcpLayer.Lemmas.Handshake.Open.Unended
 import RfcFormTcpCalls.PathAndReceive
 import FictionetLayerTcp
@@ -293,8 +294,7 @@ theorem step_fresh_open_passive_plus
             simp [aw, hr'_bnd, hr'_lp, hba_eq, la],
          by intro e he0; rw [hinc_log, List.mem_singleton] at he0; subst he0; rw [hr'_bnd, hba_eq],
          by intro x hx; rw [hsub_nm] at hx; simp [inc] at hx; subst hx; rfl⟩
-    case our_syns_ws =>
-      exact fun _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
+    case our_syns_ws => exact .none (by rw [hinc_proto]; rfl)
     case settings_sync =>
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       rw [hinc_log]
@@ -509,7 +509,7 @@ theorem step_fresh_open_passive_plus
               by simp [cs', show slotRecordId at_ row' = nm from rfl], hrm_new, by omega⟩),
             (fun hft => by rw [hr'_st] at hft; exact False.elim hft),
                 (by rw [hr'_flight]; exact FlightSlotWf.of_cleared _ _ _ _ _ _),
-            TcpLayerTopHandshakeOpen.open_passive_initial_none _ _ _ _ hcl hop hwf.initial_none⟩
+            TcpLayerTopHandshakeOpen.open_passive_initial_none _ _ _ _ hcl hop hwf.initial_none, fun _ => hr'_sbl⟩
           · refine ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
               fun hpos => by rw [hr'_rbst]; exact hpos, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
           · refine ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,
@@ -622,6 +622,10 @@ theorem step_fresh_open_passive_plus
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact .of_empty (by rw [hr'_sbl]; rfl)
         · exact hdue.text_kept j rj c0 ha0
+      resend_kept := fun j rj c0 ha => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · exact .of_state (by rw [hr'_st]; nofun)
+        · exact (hdue.resend_kept j rj c0 ha0).mono (by dsimp only [s']; rw [hi_clk]; exact hclk_le)
       ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hinc_proto] at hidx; cases hidx
@@ -689,9 +693,9 @@ theorem step_fresh_open_passive_plus
       only_logged := by
         rw [hthl]
         exact H.only_logged.append (OnlyLogged.entry rfl)
-      open_first := by
+      opened := by
         rw [hthl]
-        exact H.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))
+        exact H.opened.append (NoOpenOrTimer.conn (by intro _ _ _ _ equal; cases equal))
       clock_inv := by
         refine H.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
         · clock_same

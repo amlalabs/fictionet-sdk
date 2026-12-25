@@ -111,8 +111,7 @@ theorem advance_una_inner_hot_resend {row after : conn.Conn B E} {ack : U64}
       exact reached
     simp only [covered, ↓reduceIte]
     cases timer with
-    | disarm _ set | hold_rearm _ _ _ _ set => exact set_retransmit_resend iR iM eR eM set
-    | hold_keep => rfl
+    | set set => exact set_retransmit_resend iR iM eR eM set
   | in_flight _ _ _ _ _ _ edge cong below _ timer idle =>
     obtain ⟨r1, x1, m1, f1⟩ := entry edge
     obtain ⟨r2, x2⟩ := congestion_hot_resend iR iM eR eM cong m1 f1
@@ -122,9 +121,8 @@ theorem advance_una_inner_hot_resend {row after : conn.Conn B E} {ack : U64}
       exact Nat.not_le.mpr below
     simp only [short, ↓reduceIte]
     cases timer with
-    | rearm _ set =>
+    | set set =>
       have r3 := set_retransmit_resend iR iM eR eM set
       cases idle <;> exact r3.trans (r2.trans r1)
-    | hold_keep => cases idle <;> exact r2.trans r1
 
 end TcpLayerTop

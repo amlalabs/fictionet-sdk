@@ -16,7 +16,6 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.OfferRow.BuiltLengthTotal
-import TcpLayer.Lemmas.Timers.Plan.ZeroWindow.PlanZeroWindowProbe
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanFlagFacts
@@ -59,8 +58,6 @@ theorem plan_held_below {B E : Type}
       (by rcases occ with p | p <;> simp [p]),
     fun lw hiss hun hnm => TcpLayerTopTimersOfferRow.plan_segment_seq_ge bR bM eR eM lw c pl hiss hun hnm h,
     fun cold => plan_room_ok bR bM eR eM c pl cold h,
-    fun lw hlen hw hun hnm hpos =>
-      TcpLayerTopTimersPlanZeroWindow.plan_zero_window_una lw h hlen hw hun hnm hpos,
     plan_next_iss bR bM eR eM c pl h,
     fun hsr hmax huna hun hnm => by
       have hni : c.incarnation.send.next = c.incarnation.send.iss := by

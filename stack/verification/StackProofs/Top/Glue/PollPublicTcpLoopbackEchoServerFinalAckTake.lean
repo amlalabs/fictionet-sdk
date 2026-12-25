@@ -11,6 +11,7 @@ import StackProofs.Top.Glue.PollTcpUnsentEmpty
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Top.CallForm.AdvanceUnaInnerHotResend
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! # Native TCP take of the client's later advancing ACK on the server row
 
@@ -54,7 +55,8 @@ theorem loopback_echo_server_predict_final_ack_with_readback
           wire.checksumWord 5#usize 20#usize arrive.ACK offered 0#u64 =
         ok (some (.Row at_), { host with rows := put (some acked) }) ∧
       acked.incarnation.send.una = endSeq ∧ acked.incarnation.send.next = endSeq ∧
-      acked.incarnation.send.max = endSeq ∧ acked.incarnation.send.window = window ∧
+      acked.incarnation.send.max = endSeq ∧
+      (acked.incarnation.send.window = window ∧ LoopbackSendOpen acked.incarnation.send) ∧
       acked.send_buffer.len = 0#usize ∧
       acked.recv_buffer = pre.recv_buffer ∧ acked.incarnation.recv = pre.incarnation.recv ∧
       acked.owes = false ∧ 0#u64 < acked.incarnation.timers.wake ∧
@@ -131,7 +133,7 @@ theorem loopback_echo_server_predict_final_ack_with_readback
   have notLater : ¬ (0#u64 : U64) > pre.now := by rw [sf.now]; decide
   have gLen : (20#usize : Usize) ≤ pre.incarnation.tx_max_len := by rw [maxLen]; decide
   have gKeep : pre.incarnation.last_keep_alive = seq.FAR := sf.keepAliveFar
-  have gWin : pre.incarnation.send.window > 0#u64 := by rw [sf.sendWindow]; exact hadOpen
+  have gWin : pre.incarnation.send.window > 0#u64 := by rw [sf.sendWindow.1]; exact hadOpen
   rw [lenEq] at h20
   rw [TcpEffect.Tcp.take_predicted_eq, selected, Std.bind_ok]
   simp only [Std.uncurry_apply_pair, sf.state, sf.sendFin, sf.idle, Std.bind_ok, sf.recvNextEq,
@@ -208,7 +210,7 @@ theorem loopback_echo_server_predict_final_ack_with_readback
     (by scalar_tac)
   obtain ⟨adv, advInner, advState, advFlight, advAckOwed, _, _, advIdle, advKeepOwed, _, _, advCold, _, _,
       advNow, _, _, _, advEnds, advTxBase, advTxMax, advAgreed, advAckT, advTwT, advPersistT, advIdleT,
-      advWake, advIss, advUna, advNext, advMax, advWindow, _, _, _, advFin, advRing, _, advLen, _, advRecv,
+      advWake, advIss, advUna, advNext, advMax, advWindow, _, advLine, _, advFin, advRing, _, advLen, _, advRecv,
       advCongestion, advRtt, advConfig, _, _, _, _, _, advReset, _, _, _, _, _, _, _, advGeneration, advSettings, _, _, _, _, _, _, advReports, _, advEcn, _, _, _, _, advFar, _, advSacked, _⟩ :=
     TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec bRef bMut eRef eMut
       (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
@@ -220,9 +222,12 @@ theorem loopback_echo_server_predict_final_ack_with_readback
     rw [TcpEffect.advance_una_eq]; exact advInner
   have advAt : ∀ X : LoopbackTcpRow, X = loopbackClientAckInput pre offered window →
       arrive.Conn.advance_una bRef bMut eRef eMut X endSeq none = ok adv := fun X h => h ▸ advRun
-  have advWin : adv.incarnation.send.window = before := advWindow.trans sf.sendWindow
-  obtain ⟨wl1, wl2, tw⟩ := loopback_echo_take_window_less_six adv adv.incarnation.recv.next
-    pre.incarnation.send.una endSeq before window advWin less positive (by rw [sf.sendUna]; exact sf.endVal)
+  have advWin : adv.incarnation.send.window = before := advWindow.trans sf.sendWindow.1
+  have advSame : adv.incarnation.send.taken = pre.incarnation.send.taken ∧
+      adv.incarnation.send.edge = pre.incarnation.send.edge := advLine.2
+  have left : endSeq.val + window.val ≤ pre.incarnation.send.una.val + pre.incarnation.send.window.val := by
+    rw [sf.sendUna, sf.sendWindow.1, sf.endVal]
+    omega
   have advStamps : adv.incarnation.agreed.stamps = .Off := by rw [advAgreed]; exact sf.stampsOff
   have advResend : adv.incarnation.resend = .No := by
     rw [TcpLayerTop.advance_una_inner_hot_resend bRef bMut eRef eMut advInner sf.coldHot
@@ -249,6 +254,14 @@ theorem loopback_echo_server_predict_final_ack_with_readback
       max pre.incarnation.send.una.val (pre.incarnation.send.iss.val + 1)) = 6 at r
     rw [r, sf.sendBufLen] at l
     rw [l]; rfl
+  obtain ⟨wl1, wl2, taken, tw, takenSome⟩ := loopback_echo_take_window_less_six adv adv.incarnation.recv.next
+    pre.incarnation.send.una endSeq before window advWin less positive (by rw [sf.sendUna]; exact sf.endVal)
+    (by rw [advSame.1]; exact sf.sendWindow.2.1)
+    (by rw [advSame.2]; exact Nat.le_trans left sf.sendWindow.2.2)
+    advLenZero (advFin.trans sf.sendFin)
+  have stillOpen : ∀ line1 line2 : U64, LoopbackSendOpen { adv.incarnation.send with
+      una := endSeq, next := endSeq, window := window, wl1 := line1, wl2 := line2, taken := taken } :=
+    fun _ _ => sf.sendWindow.2.acked advSame.2 takenSome left
   have issNe : ¬ endSeq = adv.incarnation.send.iss := by
     intro h
     have := sf.issBelow; have := sf.endVal
@@ -337,7 +350,7 @@ theorem loopback_echo_server_predict_final_ack_with_readback
     by_contra nonzero
     obtain ⟨_, _, _⟩ := bounds.bounds 0 (Nat.pos_of_ne_zero nonzero)
     omega
-  refine ⟨_, rfl, rfl, rfl, advMax.trans sf.sendMax, rfl, advLenZero, storage.1, advRecv, control.1,
+  refine ⟨_, rfl, rfl, rfl, advMax.trans sf.sendMax, ⟨rfl, stillOpen wl1 wl2⟩, advLenZero, storage.1, advRecv, control.1,
     advWakeLater, ?_⟩
   · refine {
       state := advState
@@ -346,7 +359,7 @@ theorem loopback_echo_server_predict_final_ack_with_readback
       agreed := ?_
       iss := advIss
       fin := advFin
-      window := rfl
+      window := ⟨rfl, stillOpen wl1 wl2⟩
       idle := advIdle
       lastKeepAlive := keepAlive
       keepAlive := rfl
@@ -366,7 +379,7 @@ theorem loopback_echo_server_predict_final_ack_with_readback
       txBaseSum := advTxBase
       txMaxLen := advTxMax
       warm := ?_
-      cold := loopback_echo_ack_cold_mask adv endSeq wl1 wl2 advStamps advWin advCold had has
+      cold := loopback_echo_ack_cold_mask adv endSeq wl1 wl2 taken advStamps advWin advCold had has
       sendRing := advRing
       emptyFlight := by change ∀ iss una top text, FlightWf _ adv.flight iss una top text
                         rw [control.2]; exact sf.emptyFlight
@@ -594,7 +607,8 @@ theorem loopback_echo_server_predict_final_ack
           wire.checksumWord 5#usize 20#usize arrive.ACK 8186#u16 0#u64 =
         ok (some (.Row at_), { host with rows := put (some acked) }) ∧
       acked.incarnation.send.una = endSeq ∧ acked.incarnation.send.next = endSeq ∧
-      acked.incarnation.send.max = endSeq ∧ acked.incarnation.send.window = 8186#u64 ∧
+      acked.incarnation.send.max = endSeq ∧
+      (acked.incarnation.send.window = 8186#u64 ∧ LoopbackSendOpen acked.incarnation.send) ∧
       acked.send_buffer.len = 0#usize ∧
       acked.recv_buffer = pre.recv_buffer ∧ acked.incarnation.recv = pre.incarnation.recv ∧
       acked.owes = false ∧ 0#u64 < acked.incarnation.timers.wake := by

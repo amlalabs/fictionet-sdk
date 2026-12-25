@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
+import TcpLayer.Effect.Arrive.EceHoldStart
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 
@@ -243,6 +244,18 @@ def AckSackStageOutcome (lwE : PoolProofs.Lawful eR eM) (row next : conn.Conn B 
     (oldUna ack : U64) (hasSack : Bool) : Prop :=
   SackStageKept row next ∨ AckSackEntry eR eM lwE row next oldUna ack hasSack
 
+/-- The SACK check leaves the end of a hold alone. -/
+theorem AckSackStageOutcome.hold_end {lwE : PoolProofs.Lawful eR eM} {row next : conn.Conn B E}
+    {oldUna ack : U64} {hasSack : Bool}
+    (outcome : AckSackStageOutcome eR eM lwE row next oldUna ack hasSack) :
+    next.ecn.hold_end = row.ecn.hold_end := by
+  rcases outcome with same | entry
+  · rw [same.ecn]
+  · obtain ⟨pre, kept, entered⟩ := entry.recovery
+    rw [entered.ecn, ← kept.ecn]
+    unfold TcpLayerArrive.sackEntryEcn
+    split <;> rfl
+
 theorem ack_sack_stage_outcome (lwE : PoolProofs.Lawful eR eM) {row next : conn.Conn B E}
     (oldUna ack : U64) (hasSack ece ended newSack : Bool)
     (mask : ColdMaskSound row) (board : TcpLayerSackInv.SackBoardInv lwE row)
@@ -325,6 +338,28 @@ structure AckEceInput (beforeEcn : conn.EcnState) (beforeUna beforeMax : U64)
   fin : input.send.fin = beforeFin
   run : (if ece then arrive.Conn.handle_ece iR iM eR eM input else ok input) = ok prepared
 
+/-- The window closed after an expiry on `before` took SND.NXT back to SND.UNA, so `row` owes the first
+octet again (`resend_into_closed`). -/
+structure ResentIntoClosed (before row : conn.Conn B E) : Prop where
+  first_owed : row.incarnation.resend = .First
+  closed : row.send.window = 0#u64
+  expired : 0#u8 < before.retrans.retransmissions
+  back : row.send.next = row.send.una
+  flight : row.send.una < row.send.max
+  text : 0 < row.send_buffer.len.val
+
+theorem ResentIntoClosed.of_retrans {before other row : conn.Conn B E} (resent : ResentIntoClosed before row)
+    (same : before.retrans = other.retrans) : ResentIntoClosed other row :=
+  { resent with expired := same ▸ resent.expired }
+
+theorem ResentIntoClosed.not_lost {before row : conn.Conn B E} (resent : ResentIntoClosed before row) :
+    row.incarnation.resend ≠ .Lost := by
+  rw [resent.first_owed]; nofun
+
+theorem ResentIntoClosed.next_ne_max {before row : conn.Conn B E} (resent : ResentIntoClosed before row) :
+    row.send.next ≠ row.send.max :=
+  fun atMax => Nat.ne_of_lt resent.flight (congrArg UScalar.val (resent.back.symm.trans atMax))
+
 /-- The SACK check uses the sender state after the advancing or duplicate ACK
 step. The later window and timer updates keep the selected congestion state. -/
 structure AckSackStageFacts (lwE : PoolProofs.Lawful eR eM)
@@ -335,7 +370,8 @@ structure AckSackStageFacts (lwE : PoolProofs.Lawful eR eM)
   prepared_una : prepared.send.una = before.send.una
   prepared_max : prepared.send.max = before.send.max
   advancing : (before.send.una.val < ack.val →
-    arrive.Conn.advance_una_inner iR iM eR eM prepared ack seg.stamps ece = ok acked ∧
+    (∃ advanced, arrive.Conn.advance_una_inner iR iM eR eM prepared ack seg.stamps ece = ok advanced ∧
+      acked = TcpEffect.startEceHold before.ecn ece advanced) ∧
     acked.congestion.recover = before.congestion.recover ∧
     (ack.val < before.send.max.val →
       acked.retrans.retry_since = before.now ∧ acked.retrans.retransmissions = 0#u8))
@@ -359,7 +395,9 @@ structure AckSackStageFacts (lwE : PoolProofs.Lawful eR eM)
   same_duplicate_entry : (DuplicateAckEntry prepared seg ack ↔ DuplicateAckEntry before seg ack)
   ece_input : Nonempty (AckEceInput iR iM eR eM before.ecn before.send.una before.send.max
     before.send.fin prepared ece)
-  advancing_ecn : (before.send.una.val < ack.val → acked.ecn = prepared.ecn)
+  /-- An advance writes only the end of the hold. -/
+  advancing_ecn : (before.send.una.val < ack.val →
+    ∃ holdEnd : U64, acked.ecn = { prepared.ecn with hold_end := holdEnd })
   duplicate_run : (¬ before.send.una.val < ack.val →
     (duplicateAckTest prepared seg ack = true →
       ∃ ns : Bool, arrive.Conn.duplicate iR iM eR eM prepared seg.window ece ns = ok acked ∧
@@ -368,7 +406,7 @@ structure AckSackStageFacts (lwE : PoolProofs.Lawful eR eM)
   acked_agreed : acked.agreed = before.agreed
   row_ecn : row.ecn = selected.ecn
   row_recovery_exit : row.recovery_exit = selected.recovery_exit
-  row_resend : row.incarnation.resend = selected.incarnation.resend
+  row_resend : row.incarnation.resend = selected.incarnation.resend ∨ ResentIntoClosed selected row
   row_cold : row.send_cold = selected.send_cold
   row_next : row.send.next = selected.send.next
   row_limited_bit : TcpLayerTopAckStageGate.limBit row = TcpLayerTopAckStageGate.limBit selected
@@ -617,12 +655,19 @@ advancing ACK on an ESTABLISHED row: `AdvanceUnaTimers` carried through `take_wi
 `zwp_acked`, `arm_idle` and `after_ack`, the idle timer and its deadlines kept when idle is off,
 the reopen flag cleared, and with the send window zero the probe time cleared (`zwp_acked`,
 RFC 9293 section 3.8.6.1). -/
-def AckAdvancingTimers (before after : conn.Conn B E) (ack : U64) (ece : Bool) : Prop :=
-  AdvanceUnaTimers before after ack ece ∧
+def AckAdvancingTimers (before after : conn.Conn B E) (ack : U64) : Prop :=
+  AdvanceUnaTimers before after ack ∧
   (before.idle = .Off → after.timers.idle = before.timers.idle ∧
     after.keep_alive_at = before.keep_alive_at ∧ after.user_timeout_at = before.user_timeout_at) ∧
   after.reopen.from_tw = false ∧
   (after.send.window = 0#u64 → after.retrans.probe_since = seq.FAR)
+
+/-- Under the hold of RFC 3168 section 6.1.2, an ACK of all in flight sets the timer to the end of
+the hold, which is still on, or at least one RTO after now (a new reaction to an ECN-Echo). -/
+def FullAckHeldTimer (before after : conn.Conn B E) : Prop :=
+  (before.ecn.timer_hold = true ∧ after.ecn.timer_hold = true ∧
+    after.timers.retransmit = before.ecn.hold_end) ∨
+  (core.num.U64.saturating_add after.now (TcpEffect.rtoMs after)).val ≤ after.timers.retransmit.val
 
 /-- The zero-window probe answer across the ACK stage (RFC 9293 section 3.8.6.1): the row
 keeps `probe_answered`, or `zwp_acked` set it to `Yes` on a row that had seen a probe; and

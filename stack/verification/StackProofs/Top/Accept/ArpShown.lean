@@ -55,9 +55,9 @@ private theorem replies_shown (reached : PublicReached p before m) (saw : call.S
   rw [valid.follows.base, valid.follows.linkLog] at runs
   refine (linkConfigRuns_replies (P := (· ∈ shown4 step.addressing)) ether (fun a mem => ?_) first (fun x mem => ?_)
     (fun a mem => ?_) runs).2
-  · rw [shown4_eq] at mem
+  · rw [shown4] at mem
     obtain ⟨_, -, rfl⟩ := List.mem_map.mp mem
-    exact bytes4_length _
+    simp [FictionetSpec.Ip.natBytes]
   · rw [shown.addressing_eq, shown4, same]
     exact held_shown reached reads x mem
   · refine (link4_asked (items := []) (g := g) reached there valid.follows saw shown (.install a) ?_).2 a rfl

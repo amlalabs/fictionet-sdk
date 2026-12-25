@@ -143,6 +143,7 @@ theorem close_go_ecn_hold_clock (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
       ok (reply, c'))
     {clk clk' : U64}
     (hprior : EcnHoldClock c clk) (hrto : c.rtt.rto.val ≤ 60000) (hrto' : c'.rtt.rto.val ≤ 60000)
+    (hleast : 1000 ≤ c.rtt.rto.val) (hleast' : 1000 ≤ c'.rtt.rto.val)
     (hclk : clk.val ≤ clk'.val) (hnow : c.now.val ≤ clk'.val) :
     EcnHoldClock c' clk' := by
   obtain ⟨-, h2st, k_st, k_now, k_rtt, -, -, -, -, -, -, -, -, -, -, htm, -, -, -, k_ecn, -⟩ :=
@@ -185,17 +186,15 @@ theorem close_go_ecn_hold_clock (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   have hsource : TcpLayerTopCloseArriveAckSpec.AckHoldSource c c' := by
     have actual := hold2 h2nc htw
     have k_hold : c'.ecn.timer_hold = c2.ecn.timer_hold := by rw [k_ecn]
-    unfold TcpLayerTopCloseArriveAckSpec.AckHoldSource at actual ⊢
-    rw [k_rtt, k_now, k_rt, k_hold]
-    exact actual
+    exact actual.of_same k_rt k_now k_rtt k_hold (by rw [k_ecn])
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hntw : c.state ≠ .TimeWait := by
     rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hnow2 : c2.now = c.now := by
     have a_now := (hin2 hrangeInside).clock_kept
     exact a_now
-  exact TcpLayerTopDataGeneralGo.ack_hold_source_at_host hsource hprior hft hntw hrto hrto' hclk
-    hnow (by rw [k_now, hnow2]; exact hnow)
+  exact TcpLayerTopDataGeneralGo.ack_hold_source_at_host hsource hprior hft hntw hrto hrto' hleast hleast' hclk
+    hnow (k_now.trans hnow2)
 
 #print axioms close_go_ecn_hold_clock
 

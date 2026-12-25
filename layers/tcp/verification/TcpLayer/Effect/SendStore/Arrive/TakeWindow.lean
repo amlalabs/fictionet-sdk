@@ -1,7 +1,7 @@
 import TcpLayer.Effect.SendStore.Walk
 import TcpLayer.Effect.Arrive.TakeWindow
 import TcpLayer.Effect.SendStore.Alive.ZwpAcked
-import TcpLayer.Effect.SendStore.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.SendStore.Arrive.RecordWindow
 
 /-! # `arrive::Conn::take_window` keeps the send buffer's storage
 

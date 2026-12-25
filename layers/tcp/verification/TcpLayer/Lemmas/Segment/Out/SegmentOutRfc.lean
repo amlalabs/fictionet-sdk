@@ -14,6 +14,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedSpec
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
+import TcpLayer.Lemmas.Segment.Out.BuiltText
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Segment.Out.PlanOk
 import TcpLayer.Effect.Arrive.Constants
@@ -437,8 +438,8 @@ local notation "net⟦" n "⟧" => (match n with
 /-! ## The top theorem -/
 
 /-- RFC 9293 section 3.1: the segment written for a plan. For any planned
-segment `pl` at or below the highest position sent, of at most a window
-plus SYN and FIN of text, that `build` builds and `write` writes, the octets
+segment `pl` at or below the highest position sent, of no more text than a
+`usize` counts, that `build` builds and `write` writes, the octets
 written are ones `rfc/tcp`'s decoder (`TcpProtoSpec.decode`) decodes to a
 segment whose sequence number is the planned position's wire value, whose
 acknowledgment number is RCV.NXT's wire value when the ACK bit is set, and
@@ -450,7 +451,7 @@ theorem segment_written_rfc_with_flags {B E : Type} (iR : core.convert.AsRef B (
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (pl : output.Plan)
     (b : output.Built) (out out' : Slice U8)
     (hsq : pl.seq.val ≤ c.incarnation.send.max.val)
-    (htlt : pl.text.val ≤ 1073741826)
+    (htlt : pl.text.val < 2 ^ System.Platform.numBits)
     (hN2 : c.incarnation.send.max.val - c.incarnation.send.una.val ≤ 1073741826)
     (hsum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const c.ends.network = ok pc ∧
       c.tx_base_sum.val = pc.val + c.ends.local_port.val + c.ends.remote_port.val)
@@ -477,11 +478,11 @@ theorem segment_written_rfc_with_flags {B E : Type} (iR : core.convert.AsRef B (
   have hmax : 4294967295 ≤ Usize.max := by
     rw [Usize.max_def]; rcases System.Platform.numBits_eq with e | e <;> simp [Usize.numBits, e]
   obtain ⟨st, s0, hst, henc, hencs, h1, h2, h3, hsyn, hfin, hdl, h4⟩ := write_facts iR iM eR eM c b out out'
-    (by rw [hbp, Nat.mod_eq_of_lt (by omega)]; omega) hsum hml hbuf hw
+    (by simpa only [hbp, UScalar.cast_val_eq, UScalarTy.numBits] using built_text_room iR iM eR eM c pl b hbuild) hsum hml hbuf hw
   rw [hbp] at h1 h2 h3 h4 hsyn hfin
-  rw [Nat.mod_eq_of_lt (by omega : pl.text.val < 2 ^ System.Platform.numBits),
+  rw [Nat.mod_eq_of_lt htlt,
     Nat.mod_eq_of_lt (by omega : pl.seq.val - c.incarnation.send.una.val < 2 ^ System.Platform.numBits)] at h4
-  rw [hbp, Nat.mod_eq_of_lt (by omega : pl.text.val < 2 ^ System.Platform.numBits)] at hdl
+  rw [hbp, Nat.mod_eq_of_lt htlt] at hdl
   refine ⟨TcpProtoSpec.WireRoundTrip.sent net⟦c.ends.network⟧ s0, hencs.1, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame]
     exact h1
@@ -527,7 +528,8 @@ theorem segment_written_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           s.data.length⟫) ∧
       s.data.length = pl.text.val := by
   obtain ⟨s, decoded, seq, ack, data, length, _, _⟩ := segment_written_rfc_with_flags
-    iR iM eR eM c pl b out out' hsq htlt hN2 hsum hml hbuf hbuild hw
+    iR iM eR eM c pl b out out' hsq (htlt.trans_lt (by
+      rcases System.Platform.numBits_eq with e | e <;> rw [e] <;> norm_num)) hN2 hsum hml hbuf hbuild hw
   exact ⟨s, decoded, seq, ack, data, length⟩
 
 section
@@ -566,8 +568,8 @@ within cwnd) is `TcpLayerSackRecovery.plan_lost_rfc`.
 Hypotheses, each a layer invariant of every reachable row: SND.UNA ≤
 `send.next` ≤ `send.max` ≤ SND.UNA + 2^30 + 2 (the layer never
 has more than a window plus SYN and FIN outstanding, and a window is at
-most 2^30 octets, RFC 7323 section 2.3), the send window is at most 2^30
-(it is a 16-bit field shifted by at most 14), `tx_base_sum` and `tx_max_len`
+most 2^30 octets, RFC 7323 section 2.3), what is left of the last window taken is at most 2^30
+(a window is a 16-bit field shifted by at most 14), `tx_base_sum` and `tx_max_len`
 hold the cached pseudo-header/port sum and maximum segment length for `ends`,
 and the send buffer's `AsRef` succeeds. The steps are ones that complete
 (`= ok`); the theorem does not prove they never panic. -/
@@ -602,7 +604,10 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       ((pl.seq = c.incarnation.send.next ∧
         (pl.text.val = 0 ∨
           (c.incarnation.send.next.val + pl.text.val ≤
-              c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
+              c.incarnation.send.una.val + min (if c.incarnation.send.next = c.incarnation.send.max then
+                  max c.incarnation.send.window.val
+                    (min c.incarnation.send.taken.val (c.incarnation.send.edge.val - c.incarnation.send.una.val))
+                else c.incarnation.send.window.val) c.incarnation.congestion.cwnd.val ∧
             pl.text.val ≤ c.incarnation.agreed.send_mss.val) ∨
           (pl.text.val = 1 ∧ seq.reached c.incarnation.timers.persist c.now = ok true ∧
             c.incarnation.send.max = c.incarnation.send.una) ∨
@@ -624,12 +629,12 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         (pl.seq = c.incarnation.send.una ∨ pl.seq.val + pl.text.val ≤ c.incarnation.send.max.val)) ∨
       (pl.seq.val + 1 = c.incarnation.send.next.val ∧ pl.text.val = 0 ∧ c.incarnation.send.max = c.incarnation.send.una)) := by
   have hpo := plan_ok iR iM eR eM c pl hplan hlost
-  obtain ⟨hsq, htlt, _⟩ := PlanOk.native_bounds c pl hpo hN hX hN2 hW
-  obtain ⟨s, k1, k2, k3, k4, k5⟩ := segment_written_rfc iR iM eR eM c pl b out out' hsq htlt hN2
+  obtain ⟨hsq, htlt⟩ := PlanOk.native_bounds c pl hpo hN hX hN2 hW
+  obtain ⟨s, k1, k2, k3, k4, k5, _, _⟩ := segment_written_rfc_with_flags iR iM eR eM c pl b out out' hsq htlt hN2
     hsum hml hbuf hbuild hw
   refine ⟨s, k1, k2, k3, k4, k5, ?_⟩
   rcases hpo with fresh | ack | resent | ⟨sequence, empty, quiet, _⟩
-  · refine Or.inl ⟨fresh.1, fresh.2.imp_right (Or.imp_right (Or.imp
+  · refine Or.inl ⟨fresh.1, fresh.2.imp_right (Or.imp (fun text => ⟨text.1, text.2.1⟩) (Or.imp
       (fun probe => ⟨probe.1, probe.2.1, probe.2.2.1⟩)
       (fun lim => ?_)))⟩
     obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := lim

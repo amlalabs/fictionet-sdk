@@ -68,21 +68,6 @@ namespace TcpLayerTopTimersTickLogParts
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-theorem ClosedIncOk.of_ended {config : memory.Config} {key : Std.Array U8 32#usize}
-    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {net : Network}
-    (endedNow : ended inc.proto = true) (route : network inc.pair = some net)
-    (replies : owedReplies inc.agreed inc.proto = [])
-    (aborts : pendingAbort inc.agreed inc.proto = false)
-    (done : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt))
-    (resends : RetransmittedOnExpiry inc.agreed (entries inc.log))
-    (opened : ActiveOpenSentOk net inc.agreed (entries inc.log))
-    (timed : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
-      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) →
-      AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧ FinishedAckOkCalls l nm inc.agreed inc.proto) :
-    ClosedIncOk config key cookieKey deviceMtu l nm inc :=
-  ⟨endedNow, ⟨net, route, replies, aborts, fun _ => endedNow, done,
-    fun _ => Or.inr endedNow, fun _ => endedNow, resends, opened⟩, timed⟩
-
 theorem awaitsAt_append_conns (n nm : Nat) (L : List (HostEv Msg)) :
     ∀ (xs : List (Tagged Msg)), (∀ x ∈ xs, x.ev.isOpen = false) →
       awaitsAt n (L ++ xs.map (HostEv.conn nm)) = awaitsAt n L
@@ -228,6 +213,7 @@ theorem slotInv_append_other_mono {cs cs' : Nat → List (Inc Msg)} {l es : List
       fin_queued_progress := fun inc ha => h0.fin_queued_progress inc (hback inc ha)
       fin_queued_ready := fun inc ha => h0.fin_queued_ready inc (hback inc ha)
       text_kept := fun inc ha => (h0.text_kept inc (hback inc ha)).of_frame id
+      resend_kept := fun inc ha => (h0.resend_kept inc (hback inc ha)).of_frame id
       unsent_progress := fun inc ha => h0.unsent_progress inc (hback inc ha)
       pending_report_pullable := fun inc ha => h0.pending_report_pullable inc (hback inc ha) }
   have hli := h0.slot_wf.listener

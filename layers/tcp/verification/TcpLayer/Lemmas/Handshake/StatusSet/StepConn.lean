@@ -348,6 +348,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
         rcases (hslot_cases j rj).mp hjs with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact (hRel.clock_inv.row_ecn_hold_clock i row hslot).of_frame hpres.state
             (fun h => hpres.ecn_hold.symm.trans h) hpres.timer_retx hclk_le
+            (fun _ => hpres.ecn_hold_end) hnow_ge
         · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le
       case row_fresh_isn =>
         intro j rj hjs
@@ -522,7 +523,10 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
                   shape.send.max shape.send_buffer.len
                 rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight,
               hwf_i.initial_none.of_frame (by rw [hpres.send])
-                (by have same := congrArg conn.SendCold.iw_sent hpres.send_cold; exact same) (by rw [hpres.send])⟩
+                (by have same := congrArg conn.SendCold.iw_sent hpres.send_cold; exact same) (by rw [hpres.send]),
+              by
+                change ListenerEmpty shape.state shape.send_buffer.len
+                rw [hpres.state, hpres.send_buffer]; exact hwf_i.listener_empty⟩
             rcases hwf_i.connected (hst_eq ▸ hft) with
               ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
                a16, a17, a18, a19, a20, _, a22, _, _, a25, a26, a27, a28, a29, _⟩
@@ -646,9 +650,10 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
     · refine
         { rto_floor := fun j rj c0 ha hne => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · obtain ⟨t_arm, hle, hfl⟩ := hnb.rto_floor i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
-                (by rwa [← hpres.timer_retx])
-              exact ⟨t_arm, Nat.le_trans hle hnow_ge, by rw [hpres.timer_retx, hpres.rtt]; exact hfl⟩
+            · obtain ⟨t_arm, hle, hfl⟩ := rtoFloorOf_kept
+                (fun held => hpres.ecn_hold.trans held) hpres.rtt (hnb.rto_floor i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
+                  (by rwa [← hpres.timer_retx]))
+              exact ⟨t_arm, Nat.le_trans hle hnow_ge, by rw [hpres.timer_retx]; exact hfl⟩
             · exact hnb.rto_floor j rj c0 ha0 hne
           persist_floor := fun j rj c0 ha hne => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -766,11 +771,19 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · exact (hdue.text_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_frame
                 (fun d => d.imp hpres.owes_mono (fun d => by rw [hpres.cold_deferred]; exact d))
-                (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send])
+                (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send])
                 (by rw [hpres.send_buffer]) (by rw [hpres.agreed]) (by rw [hpres.agreed])
                 (by have same := congrArg conn.SendCold.ts_bytes hpres.send_cold; exact same)
                 (by have same := congrArg conn.SendCold.ts_bytes_at hpres.send_cold; exact same) (fun h => hpres.ecn_hold.trans h) (by rw [hpres.timer_persist]) (by rw [hpres.state]; exact id)
             · exact hdue.text_kept j rj c0 ha0
+          resend_kept := fun j rj c0 ha => by
+            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+            · exact (hdue.resend_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_frame
+                (fun d => d.imp hpres.owes_mono (fun d => by rw [hpres.cold_deferred]; exact d))
+                (by rw [hf_clk]; exact hclk_le) (by rw [hpres.state]; exact id)
+                (congrArg (·.iss) hpres.send) (congrArg (·.una) hpres.send) (congrArg (·.next) hpres.send)
+                (congrArg (·.max) hpres.send) hretry hpres.retrans_r2_syn hpres.retrans_count
+            · exact (hdue.resend_kept j rj c0 ha0).mono (by rw [hf_clk]; exact hclk_le)
           ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno_ack => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hinc'_proto] at hidx hna hno_ack
@@ -903,9 +916,9 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
         only_logged := by
           rw [hthl]
           exact hRel.only_logged.append (OnlyLogged.entry rfl)
-        open_first := by
+        opened := by
           rw [hthl]
-          exact hRel.open_first.append (NoActiveOpen.conn hnot_act)
+          exact hRel.opened.append (NoOpenOrTimer.conn hnot_act)
         clock_inv := hclock'
         host_queue :=
           { owed_match := by

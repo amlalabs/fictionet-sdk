@@ -64,7 +64,7 @@ theorem TcpRel.record_starts (rel' : TcpRel mem laws config key cookieKey device
     rw [project_append, subLog_hostLog_append, List.getElem?_append_right (Nat.le_add_right ..),
       Nat.add_sub_cancel_left, at_]
   have first := Uniq.open_index_zero (own.1 _ (mem_names_of_conn_mem (Uniq.mem_subLog (List.mem_of_getElem? whole))))
-    (base.open_first _) (Uniq.passiveFirst_of_hostRules own.2 _) whole opened
+    (base.opened.first _) (Uniq.passiveFirst_of_hostRules own.2 _) whole opened
   exact List.length_eq_zero_iff.mp (Nat.eq_zero_of_add_eq_zero_right first)
 
 theorem TcpRel.given_of_named (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)

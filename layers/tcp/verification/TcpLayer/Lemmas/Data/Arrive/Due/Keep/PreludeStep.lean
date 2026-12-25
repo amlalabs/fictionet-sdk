@@ -198,7 +198,7 @@ theorem rto_settles_open (X row2 : conn.Conn B E) (now : U64) (prem : TickPremis
             incarnation.karn := { R.karn with active := false },
             incarnation.ecn := { R.ecn with cwr_owed := cwr, reduced_until := red, timer_hold := false },
             incarnation.send_cold := { R.send_cold with
-              prev_loss_start := pls, prev_loss_end := ple,
+              rxt := X.send.una, prev_loss_start := pls, prev_loss_end := ple,
               sack_resent := 0#u64, ep_seg_budget := 0#u64,
               ep_seg_sent := 0#u64, sack_dups := 0#u8 },
             sacked := { R.sacked with len := 0#usize, dropped := 0#u64 },

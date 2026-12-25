@@ -134,9 +134,14 @@ theorem arrive_syn_sent_synAck_steps {B E : Type}
                 window := core.convert.num.FromU64U16.from seg.window,
                 wl1 := masked.incarnation.recv.irs,
                 wl2 := ack1,
-                max_window := core.convert.num.FromU64U16.from seg.window } } } seg = ok acked ∧
+                max_window := core.convert.num.FromU64U16.from seg.window,
+                taken := core.convert.num.FromU64U16.from seg.window,
+                edge := core.num.U64.saturating_add ack1 (core.convert.num.FromU64U16.from seg.window) } } } seg = ok acked ∧
       arrive.Conn.offer_window bR bM eR eM
-        { acked with incarnation := { acked.incarnation with ack_owed := true }, changed := true } =
+        { acked with
+            incarnation := { acked.incarnation with
+              ack_owed := true, timers := TcpEffect.waitTimers acked },
+            changed := true } =
         ok offered ∧
       (if (((seg.flags &&& arrive.URG) != 0#u8) || (seg.text > 0#usize)) ||
           ((seg.flags &&& arrive.FIN) != 0#u8)
@@ -181,8 +186,9 @@ theorem arrive_syn_sent_synAck_steps {B E : Type}
   | .zero_mss_keep (ack_status := ack_status) .. => cases ack_status.det hstatus
   | .syn_received (ack_status := ack_status) .. => cases ack_status.det hstatus
   | .established (self4 := masked) (ack1 := ack1) (self5 := acked)
-      (handshake := handshake) (ack1_ok := hack1) (syn_acked_ok := hacked)
+      (handshake := handshake) (ack1_ok := hack1) (syn_acked_ok := hacked) (wait := wait)
       (offer_window_ok := hoffered) (no_urg := no_urg) (no_text := no_text) (no_fin := no_fin) .. =>
+    obtain rfl := wait
     match handshake with
     | .intro (self1 := heardRow) (irs := irs) (rcv_next := nxt) (self2 := agreedRow)
         (heard_ok := hheard) (irs_ok := hirs) (next_ok := hnxt) (agree_ok := hagree)
@@ -201,8 +207,9 @@ theorem arrive_syn_sent_synAck_steps {B E : Type}
         hheard, hirs_val, hnxt_val, hagree, hmasked, hack1, rfl, hacked, hoffered, ?_⟩
       simp [hurg, hfin, hlen]
   | .established_text (self4 := masked) (ack1 := ack1) (self5 := acked) (self6 := offered)
-      (handshake := handshake) (ack1_ok := hack1) (syn_acked_ok := hacked)
+      (handshake := handshake) (ack1_ok := hack1) (syn_acked_ok := hacked) (wait := wait)
       (offer_window_ok := hoffered) (has_text_or_ctrl := has_ctrl) (arrive_text_ok := htext) .. =>
+    obtain rfl := wait
     match handshake with
     | .intro (self1 := heardRow) (irs := irs) (rcv_next := nxt) (self2 := agreedRow)
         (heard_ok := hheard) (irs_ok := hirs) (next_ok := hnxt) (agree_ok := hagree)
@@ -274,9 +281,14 @@ theorem synAck_offered_facts {B E : Type}
                 window := core.convert.num.FromU64U16.from seg.window,
                 wl1 := masked.incarnation.recv.irs,
                 wl2 := ack1,
-                max_window := core.convert.num.FromU64U16.from seg.window } } } seg = ok acked)
+                max_window := core.convert.num.FromU64U16.from seg.window,
+                taken := core.convert.num.FromU64U16.from seg.window,
+                edge := core.num.U64.saturating_add ack1 (core.convert.num.FromU64U16.from seg.window) } } } seg = ok acked)
     (hoffered : arrive.Conn.offer_window bR bM eR eM
-        { acked with incarnation := { acked.incarnation with ack_owed := true }, changed := true } =
+        { acked with
+            incarnation := { acked.incarnation with
+              ack_owed := true, timers := TcpEffect.waitTimers acked },
+            changed := true } =
         ok offered) :
     ack1 = ack ∧
     ∃ edge : U64,
@@ -287,7 +299,9 @@ theorem synAck_offered_facts {B E : Type}
         window := core.convert.num.FromU64U16.from seg.window,
         wl1 := irs,
         wl2 := ack,
-        max_window := core.convert.num.FromU64U16.from seg.window } ∧
+        max_window := core.convert.num.FromU64U16.from seg.window,
+        taken := core.convert.num.FromU64U16.from seg.window,
+        edge := core.num.U64.saturating_add ack (core.convert.num.FromU64U16.from seg.window) } ∧
       offered.incarnation.recv = { c.incarnation.recv with
         next := nxt, edge := edge, irs := irs, urgent := nxt } ∧
       offered.incarnation.ack_owed = true ∧
@@ -356,7 +370,9 @@ theorem synAck_offered_facts {B E : Type}
     show ({ agreedRow.incarnation.send with
       una := ack1, next := next, window := core.convert.num.FromU64U16.from seg.window,
       wl1 := agreedRow.incarnation.recv.irs, wl2 := ack1,
-      max_window := core.convert.num.FromU64U16.from seg.window } : conn.Sending) = _
+      max_window := core.convert.num.FromU64U16.from seg.window,
+      taken := core.convert.num.FromU64U16.from seg.window,
+      edge := core.num.U64.saturating_add ack1 (core.convert.num.FromU64U16.from seg.window) } : conn.Sending) = _
     rw [hnext, recvA]
     simp only [sendEq]
   · show ({ acked.incarnation.recv with edge := edge } : conn.Receiving) = _
@@ -457,7 +473,9 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
             window := core.convert.num.FromU64U16.from seg.window,
             wl1 := agreedRow.incarnation.recv.irs,
             wl2 := ack,
-            max_window := core.convert.num.FromU64U16.from seg.window } } }
+            max_window := core.convert.num.FromU64U16.from seg.window,
+            taken := core.convert.num.FromU64U16.from seg.window,
+            edge := core.num.U64.saturating_add ack (core.convert.num.FromU64U16.from seg.window) } } }
   have cfgEq : synRow.incarnation.rtt_config = c.incarnation.rtt_config := r1.2.trans r0.2
   have rttEq : synRow.incarnation.rtt = c.incarnation.rtt := r1.1.trans r0.1
   obtain ⟨acked, hacked, -⟩ := TcpLayerTopHandshakeSynSentSpecs.syn_acked_spec bR bM eR eM
@@ -487,7 +505,10 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
   have one : (1#u64 : U64).val = 1 := rfl
   have nxtBound : nxt.val < 2 ^ 34 := by rw [hnxtv, hirsv, hcast, hcyc, one]; omega
   obtain ⟨edge, hoffered, -⟩ := TcpLayerTopHandshakeConnOps.offer_window_spec bR bM eR eM lw
-    { acked with incarnation := { acked.incarnation with ack_owed := true }, changed := true }
+    { acked with
+        incarnation := { acked.incarnation with
+          ack_owed := true, timers := TcpEffect.waitTimers acked },
+        changed := true }
     (by
       show acked.recv_buffer.len.val ≤ (lw.view acked.recv_buffer.storage).length
       rw [k3.recv_buffer, a_rbuf, k0.recv_buffer]; exact bufLe)
@@ -510,7 +531,8 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
       omega)
   refine ⟨{ acked with
     incarnation := { acked.incarnation with
-      ack_owed := true, recv := { acked.incarnation.recv with edge := edge } },
+      ack_owed := true, timers := TcpEffect.waitTimers acked
+      recv := { acked.incarnation.recv with edge := edge } },
     changed := true }, ?_⟩
   have hbounds : c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max := by
     simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt] at good
@@ -537,7 +559,7 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
   have hhs : TcpEffect.SynSentHandshake bR bM eR eM c mss ws sack_perm seg shift true _ :=
     .intro hheard hirs hnxt hagree (by rw [hecn]; exact hmasked)
   exact TcpEffect.arrive_syn_sent_synAck_eq bR bM eR eM hstatus hnoRst0 (bne_iff_ne.mp synSet)
-    hmms' nonzero hhs hack1 hacked hoffered
+    hmms' nonzero hhs hack1 hacked rfl hoffered
 
 #print axioms arrive_syn_sent_synAck_run
 

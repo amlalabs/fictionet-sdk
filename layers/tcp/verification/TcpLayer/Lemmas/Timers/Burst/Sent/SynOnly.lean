@@ -103,7 +103,7 @@ private theorem sent_cold_syn_fields {B E : Type}
       exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨⟨r, b1⟩, _, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
-    obtain ⟨timed, timedRun, timedFrame, _⟩ := TcpLayerTopTimersEmitSent.timer_resent_end_spec
+    obtain ⟨timed, timedRun, timedFrame, _⟩ := TcpLayerTopTimersEmitSent.timer_resent_spec
       self2.incarnation.send_cold self2.incarnation.send.una self2.incarnation.send.iss pl.seq pm endSeq
       self2.incarnation.send.window (pl.flags &&& arrive.SYN) b1
     rw [timedRun, bind_ok] at run

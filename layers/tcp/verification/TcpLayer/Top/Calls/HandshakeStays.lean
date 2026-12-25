@@ -41,7 +41,7 @@ theorem handshake_stays (rel : TcpRel mem laws config key cookieKey deviceMtu s 
   have is : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [owned.1]
   have two := own.1 _ named'
   have stays := stays_of_logged own base.only_logged (tcpNameId nm)
-  have openFirst := base.open_first (tcpNameId nm)
+  have openFirst := base.open_first.first (tcpNameId nm)
   have passiveFirst := Uniq.passiveFirst_of_hostRules own.2 (tcpNameId nm)
   have clean := rows.rows.listen_start_clean _ named'
   -- What did it is in some log of the longer record.

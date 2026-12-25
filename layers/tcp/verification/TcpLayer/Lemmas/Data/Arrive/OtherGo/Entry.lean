@@ -376,7 +376,7 @@ theorem otherGoEstAdvEntryStep_holds : (OtherGoEstAdvEntryStep cookieKey deviceM
         have mark := (TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws)
           (fun _ => env.cold) env.send_buf env.flight.planning.bounds env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid
           env.rtt_bounded env.flight_le env.next_lim env.send_shift hntw env.iss_le_una hgo hlift
-          hadv hack_le).2.2.2.2.2.2 hent.1 hent.2 hon hside
+          hadv hack_le).2.2.2.2.2.2.1 hent.1 hent.2 hon hside
         unfold pinEntryRed
         simp [ecnOn, hon, mark.2.2.2.1, mark.2.2.2.2]
       refine TcpLayerTopStreamClosedRxCut.sc_rx_entry hmatch0 hft hntw _ hhd hsend hred ?_

@@ -156,7 +156,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
   subst hEq
   refine
     { row_now_le := Nat.le_refl _
-      row_ecn_hold_clock := h.row_ecn_hold_clock.clock_mono hClk
+      row_ecn_hold_clock := h.row_ecn_hold_clock.of_frame rfl id rfl hClk (now := hNow)
       row_fresh_isn := fun f _ _ => ⟨hFresh f, Nat.le_refl _⟩
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
@@ -207,6 +207,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
       fin_queued_progress := fun _ _ _ => Or.inl rd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl rd
       text_kept := fun _ _ => .of_ready rd
+      resend_kept := fun _ _ => .of_ready rd
       unsent_progress := fun _ _ _ _ _ _ => Or.inl rd
       pending_reset_tracked := fun _ => hOwes
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
@@ -287,7 +288,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## 5. Retransmission-denied no-ACK fallback (`slotInv_denied_no_ack`) -/
 
-/-- Clearing `owes`, `resend`, and any reached `persist` deadline after a denied
+/-- Clearing `owes` and any reached `persist` deadline after a denied
 retransmission with no owed ACK preserves `SlotInv`. Outside SYN-SENT a reply the
 log still owes is the <SYN,ACK> of a repeated passive SYN, alone in the queue
 (`TcpProtoSpec.Replies.owedSynAck_count_le_one`): the first one after a crossing
@@ -316,7 +317,6 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row)
         { row with
           owes := false,
-          incarnation.resend := .No,
           incarnation.timers := { row.timers with
             persist := if row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val
               then seq.FAR else row.timers.persist,
@@ -339,7 +339,6 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
     SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i
       { row with
         owes := false,
-        incarnation.resend := .No,
         incarnation.timers := { row.timers with
           persist := if reached then seq.FAR else row.timers.persist,
           wake := wake } } := by
@@ -348,7 +347,6 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
   let after : conn.Conn Bf Rn :=
     { row with
       owes := false,
-      incarnation.resend := .No,
       incarnation.timers := { row.timers with
         persist := if reached then seq.FAR else row.timers.persist,
         wake := wake } }
@@ -525,6 +523,7 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
       fin_queued_progress := fun _ _ _ => Or.inr (Or.inl unaLtMax)
       fin_queued_ready := fun _ _ _ hsame _ _ => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       text_kept := fun _ _ => .of_flight (fun hsame => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim)
+      resend_kept := fun _ _ => .of_blocked (blocked.frame rfl rfl rfl rfl)
       unsent_progress := fun _ _ _ _ _ hsame => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }

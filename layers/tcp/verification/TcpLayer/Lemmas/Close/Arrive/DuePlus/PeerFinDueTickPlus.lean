@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Close.NoWireCloseEntries
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -210,7 +211,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
       (due' : DueInv deviceMtu mem laws s' cs' (l ++ es)) :
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h :=
     ⟨kept.kept, kept.clock_inv, kept.host_queue,
-      ⟨cs', reads', rowsPlus', nb', due'⟩, kept.only_logged, kept.open_first⟩
+      ⟨cs', reads', rowsPlus', nb', due'⟩, kept.only_logged, kept.opened⟩
   have stateOrOf (cur : conn.Conn Bf Rn)
       (hs : cur.state = row.state ∨ cur.state = .Closed ∨
         (row.state = .SynReceived ∧ cur.state = .Listen)) :
@@ -237,7 +238,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
         (fun r hr => by rw [slot_row_eq hr currentSlot, hstClosed]; exact id) off
     exact ⟨closed, after, cur, events, cs', htick, out, frame, currentSlot, closedIff,
       stateOrOf cur stateOf, mkPlus after events cs' kept reads' ⟨rows', hrec'⟩ nb' due',
-      reads', ⟨rows', hrec'⟩, nb', due', off.off, own, atNow, onTime'⟩
+      reads', ⟨rows', hrec'⟩, nb', due', off.off, own_of_timerMade own, atNow, onTime'⟩
   · have noOrphan : TcpEffect.isFinWait2Due row s0.clock ≠ true := fun orphan => closes (Or.inl orphan)
     have hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row s0.clock :=
       TcpLayerTopTimersTickCalmIdle.IdleNoClose.of_not_due (fun idle => closes (Or.inr idle))
@@ -266,7 +267,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               (fun r hr => by rw [slot_row_eq hr currentSlot, hstCl]; exact id) off
           exact ⟨closed, after, cur, events, cs', htick, out, frame, currentSlot, closedIff,
             stateOrOf cur stateOf, mkPlus after events cs' kept reads' ⟨rows', hrec'⟩ nb' due',
-            reads', ⟨rows', hrec'⟩, nb', due', off.off, own, atNow, onTime'⟩
+            reads', ⟨rows', hrec'⟩, nb', due', off.off, own_of_timerMade own, atNow, onTime'⟩
         · -- Branch 3: ordinary RTO backoff (`closed = false`).
           have hbranch : TickRtoBackoff row s0.clock :=
             { time_wait_not_due := hnotTw, wake_due := hwake, idle_kept := hnoIdle,
@@ -398,6 +399,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
                 DueInv deviceMtu mem laws installed cs' (l ++ evs) ∧
                 (∀ n, n ≠ slotRecordId slot row → cs' n = cs n) ∧ cs' = records := by
             refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
+              (timer := TcpLayerTopTimersTickRtoRmiLog.backoff_timer hft)
               (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
               (receiveQuiet := fun e he => by
                 obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
@@ -414,7 +416,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
               fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))
               (Or.inl fields.reset_eq) hlive (Or.inl hstate)
-              (fun _ bit => ⟨hlive, fields.deferred_eq ▸ bit⟩)
+              (fun _ bit => ⟨hlive, fields.deferred_of bit⟩)
               (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
               (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged (by
                 intro e found
@@ -540,7 +542,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
                 exact hRec j r' holdSlot
             exact ⟨closed, after, row1, es, cs', htick, out, frame, currentSlot, closedIff,
               stateOrOf row1 stateOf, mkPlus after es cs' kept reads' ⟨rows', hrec'⟩ nb' due',
-              reads', ⟨rows', hrec'⟩, nb', due', off, own, atNow, onTime'⟩
+              reads', ⟨rows', hrec'⟩, nb', due', off, own_of_timerMade own, atNow, onTime'⟩
           | Deferred =>
             by_cases hdDue : DeferredDeadlineDue row s0.clock
             · -- Branch 6b: held-deferred expiry (`heldExpiry` via `TickDeferredPlusReceipt`).
@@ -565,7 +567,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
                 ⟨rows', recStep hRec⟩
               exact ⟨closed, after, row1, es, cs', htick, out, frame, currentSlot, closedIff,
                 stateOrOf row1 stateOf, mkPlus after es cs' kept reads' rowsPlus' nb' due',
-                reads', rowsPlus', nb', due', other, own, atNow, timed⟩
+                reads', rowsPlus', nb', due', other, own_of_timerMade own, atNow, timed⟩
         · -- Branch 6a: unheld deferred-RTO expiry (`unheld` via `TickDeferredPlusReceipt`).
           have hnoHold : row.ecn.timer_hold = false := Bool.eq_false_iff.mpr held
           obtain ⟨out, es, kept, atNow, own, cs', reads', rowsPlus', nb', due', off, onTime'⟩ :=

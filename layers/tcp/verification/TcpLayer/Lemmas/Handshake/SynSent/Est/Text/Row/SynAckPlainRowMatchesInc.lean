@@ -83,7 +83,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
     (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .SynSent)
     (hsent : c.send.iss.val < c.send.max.val) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
-    (huna0 : c.send.una = c.send.iss)
+    (huna0 : c.send.una = c.send.iss) (maxLim : c.send.max.val < seq.LIMIT.val)
     (hearly0 : c.early.len = 0#usize)
     (hrfin0 : c.recv.fin = false)
     (h : SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cgN rttN kact
@@ -227,7 +227,8 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -237,6 +238,9 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
   · exact synAck_live_sync hm hst hst' hact hest
   · exact fr _ (by decide) (synAck_snd_sync hs hnp hact hackf hmaxEq hackv hackw hseqw hw
       (by rw [hmw]; exact Nat.zero_le _) hsend)
+  · exact fr _ (by decide) (synAck_edge_sync hs hnp hact hackf hackv (by omega) hackw hw
+      (by rw [TcpLayerTopHandshakeConnOps.fromU64U16_val]
+          exact Nat.le_of_lt_succ (show seg.window.val < 65536 from seg.window.hBounds)) hsend)
   · exact synAck_text_rcv_sync hnp htaken hfinx hpos hk hest hq hsa0 (by rw [hirsA]; exact hseqw)
       hnextA hfinA hkf
   · exact fr _ (by decide) (synAck_rx_ack_window_sync hact hackf h.has_rx_ack_window
@@ -344,7 +348,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
     (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .SynSent)
     (hsent : c.send.iss.val < c.send.max.val) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
-    (huna0 : c.send.una = c.send.iss)
+    (huna0 : c.send.una = c.send.iss) (maxLim : c.send.max.val < seq.LIMIT.val)
     (hearly0 : c.early.len = 0#usize)
     (hrfin0 : c.recv.fin = false)
     (h : SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cgN rttN kact
@@ -491,7 +495,8 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -501,6 +506,9 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   · exact synAck_live_sync hm hst hst' hact hest
   · exact fr _ (by decide) (synAck_snd_sync hs hnp hact hackf hmaxEq hackv hackw hseqw hw
       (by rw [hmw]; exact Nat.zero_le _) hsend)
+  · exact fr _ (by decide) (synAck_edge_sync hs hnp hact hackf hackv (by omega) hackw hw
+      (by rw [TcpLayerTopHandshakeConnOps.fromU64U16_val]
+          exact Nat.le_of_lt_succ (show seg.window.val < 65536 from seg.window.hBounds)) hsend)
   · exact synAck_textOff_rcv_sync hnp htaken hfinx hpos hk hest hq hsa0 (by rw [hirsA]; exact hseqw)
       hnextA hfinA hkf
   · exact fr _ (by decide) (synAck_rx_ack_window_sync hact hackf h.has_rx_ack_window

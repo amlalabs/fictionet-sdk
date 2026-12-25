@@ -121,7 +121,7 @@ timer hold are the row's (`TcpLayerTopRowRecovery.TailKeep`). -/
 theorem tailKeep_of_tailFrame {c x : conn.Conn B E} (h : TailFrame c x) :
     TcpLayerTopRowRecovery.TailKeep c x := by
   unfold TailFrame at h
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [h]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [h]
 
 #print axioms tailKeep_of_tailFrame
 

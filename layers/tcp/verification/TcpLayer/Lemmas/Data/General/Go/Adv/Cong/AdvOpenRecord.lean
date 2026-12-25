@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Data.Proc.Tail
 import TcpLayer.Lemmas.Scoreboard
 
 import TcpLayer.Lemmas.Congestion.HyStartOnly
+import TcpLayer.Effect.Arrive.AdvanceUnaInner
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
@@ -131,35 +132,15 @@ theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
     exact ⟨timer.1.trans prior.1, prior.2.1.trans (ColdKeep.of_eq timer.2.1),
       timer.2.2.1.trans prior.2.2⟩
   have hfin : frame d := by
+    simp only [TcpEffect.allAckedDue_eq, TcpEffect.inFlightDue_eq, bind_ok, uncurry_apply_pair] at h
     split at h
-    · split at h
-      · obtain ⟨after, timer, done⟩ := bind_ok_inv h
-        rw [← ok_inj done]
-        exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-      · split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨after, timer, done⟩ := bind_ok_inv h
-            rw [← ok_inj done]
-            exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-          · rw [← ok_inj h]
-            exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-        · obtain ⟨after, timer, done⟩ := bind_ok_inv h
-          rw [← ok_inj done]
-          exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    · obtain ⟨after, timer, done⟩ := bind_ok_inv h
+      rw [← ok_inj done]
+      exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨after, timer, done⟩ := bind_ok_inv h
       have timed : frame after := by
-        split at timer
-        · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-        · split at timer
-          · split at timer
-            · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-            · split at timer
-              · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-              · rw [← ok_inj timer]
-                exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-          · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+        exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
       obtain ⟨_, _, done⟩ := bind_ok_inv done
       split at done <;> (rw [← ok_inj done]; exact timed)
   exact ⟨hfin.1.trans hc1, hk1.trans hfin.2.1, hfin.2.2.trans he1⟩

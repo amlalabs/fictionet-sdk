@@ -188,7 +188,7 @@ theorem synRecv_go_ts_sync {M Rw Ow : Type}
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2rc, h2recv, -, -, h2now, h2agr, h2rec, h2las,
-    h2tsat, h2tsb⟩ := synRecv_go_ack_send state wf hgo
+    h2tsat, h2tsb, -⟩ := synRecv_go_ack_send state wf hgo
   have wf0 := wf
   have recvRing := wf0.recv_ring
   have hConnected := wf0.connected

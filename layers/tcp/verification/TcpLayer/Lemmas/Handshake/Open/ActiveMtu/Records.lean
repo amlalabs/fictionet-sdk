@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Row.Recovery.Base.HoldAgreed
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Ring.Clear
@@ -182,6 +183,12 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
           · rw [List.prefix_nil.mp hp]; rfl
           · rfl)
         (TcpLayerTopRowRecovery.IdleProbeFar.of_far hr'_ps)
+      timer_start := .of_idle (Nat.le_of_eq (by
+          change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))
+        (by change row'.retrans.first_handoff = _; exact hr'_fh)
+      hold_start := .of_free (fun _ => .of_noProc (by change TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto; rw [hproto]; exact fun _ member => nomatch member))
+        (by change row'.ecn.timer_hold = false; rw [hr'_ecn]; simp [conn.EcnState.OFF_eq])
+        fun put => nomatch hr'_fh.symm.trans put
       una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed hret'
       fast_gate := TcpLayerTopRowRecovery.FastGate.of_not_fast
         (fun _ hne => absurd (by
@@ -198,7 +205,7 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
         cases fast
       resent_sync := TcpLayerTopRowRecovery.ResentSync.of_fresh (Nat.le_of_eq (by
           change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))
-        (by change row'.send_cold.timer_resent_end.val = 0; rw [hr'_tre]; rfl)
+        (by change row'.send_cold.timer_resent = assemble.Run.EMPTY; rw [hr'_tre])
         (by rw [hent]; rfl)
         (by change row'.congestion.recovery ≠ .Timeout; rw [hr'_recovery]; exact fun h0 => nomatch h0)
       iw_count := TcpLayerTopRowIwCount.IwCount.of_not_est (by
@@ -258,7 +265,7 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
           urgent_clear := hr'_urg
           no_kept_fin := TcpLayerTopRowReads.noKeptFin_of_far hr'_efin
           no_owed := by rw [hproto]; rfl
-          ts_bytes_small := by change row'.send_cold.ts_bytes.val < 2 ^ 31; rw [hr'_tsb]; decide
+          ts_bytes_zero := by change row'.send_cold.ts_bytes.val = 0; rw [hr'_tsb]; decide
           ts_bytes_at_le := by change row'.send_cold.ts_bytes_at.val ≤ row'.now.val; rw [hr'_tsba]; exact Nat.zero_le _
           prev_loss_zero := hr'_ple
           ece_clear := by change row'.ecn.ece_owed = false; rw [hr'_ecn]; simp [conn.EcnState.OFF_eq]

@@ -5,7 +5,7 @@ import StackProofs.Top.Accept.CountsFrom
 import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Accept.StandsAt
 import StackProofs.Top.Accept.TcpRulesOfCode
-import TcpLayer.Lemmas.Late.Clock
+import TcpLayer.Top.Wake.ByClock
 
 /-! # TCP's clock is not past the clock of the interface
 
@@ -60,10 +60,7 @@ theorem TcpInTime.host_clock (inTime : TcpInTime codeOffsets s g r) (program : P
     state.sockets.tcp.host.clock.val ≤ state.ifaceState.stack.last_now.val := by
   have record := inTime.record
   rw [tcpRules_code, holds.tcp, holds.mtu, holds.tcpKey, holds.cookieKey, records.tcpLog] at record
-  have clock := TcpTop.clock_of_rel reached.tcp.1 0#u64
-  have zero : Machines.callTime 0#u64 = 0 := rfl
-  unfold Machines.Rfc.clock at clock
-  rw [zero, Nat.zero_max, Nat.max_zero] at clock
+  have clock := TcpTop.latest_eq_host_clock reached.tcp.1
   obtain ⟨now, read, knew⟩ := program.now
   obtain rfl := Library.ok_inj ((StackEffect.impl_now_eq _).symm.trans read)
   have ms := StackAcceptJoin.last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead

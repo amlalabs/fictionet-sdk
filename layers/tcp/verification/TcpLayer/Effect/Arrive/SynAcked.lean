@@ -9,11 +9,12 @@ import Library
    `fictionet_core.rtt.Tcp.begin_data` and takes an ACK RTT sample via
    `arrive.Conn.sample_from_ack` from `seg.stamps` at `self.incarnation.send.una`.
 2. Sets `conn.COLD_IW` in `cold_mask`, sets `retrans.probe_since` to `seq.FAR`,
-   clears `retrans.retransmissions` and `retrans.r1_advised`, and refreshes the
-   cold mask via `conn.Conn.refresh_cold_mask`.
+   clears `retrans.retransmissions` and `retrans.r1_advised`, records
+   `una_since` as `now`, and refreshes the cold mask via
+   `conn.Conn.refresh_cold_mask`.
 3. Updates the retransmission timer:
    - `drained`: when `SND.MAX ≤ SND.UNA`, disarms retransmission at `seq.FAR`.
-   - `armed`: when `SND.UNA < SND.MAX`, records `una_since` and `retry_since`
+   - `armed`: when `SND.UNA < SND.MAX`, records `retry_since`
      as `now`, reads `conn.Conn.rto_ms`, and arms retransmission at
      `now.saturating_add rto`.
 4. Updates the idle timer (`SynAckedIdle`): runs `alive.Conn.arm_idle` when
@@ -35,8 +36,8 @@ variable {B E : Type}
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 /-- The row passed to `conn.Conn.refresh_cold_mask`: sets `conn.COLD_IW` in
-`cold_mask`, sets `probe_since` to `seq.FAR`, and clears `retransmissions` and
-`r1_advised`. -/
+`cold_mask`, sets `probe_since` to `seq.FAR`, clears `retransmissions` and
+`r1_advised`, and records `una_since` as `now`. -/
 def synAckedPreRefresh (self1 : conn.Conn B E) : conn.Conn B E :=
   { self1 with
     incarnation :=
@@ -45,18 +46,18 @@ def synAckedPreRefresh (self1 : conn.Conn B E) : conn.Conn B E :=
         retrans :=
           { self1.incarnation.retrans with
             probe_since := seq.FAR,
+            una_since := self1.now,
             retransmissions := 0#u8,
             r1_advised := false } } }
 
 /-- The row passed to `rto_ms` and `set_retransmit` when data remains
-outstanding past `SND.UNA`: records `una_since` and `retry_since` as `now`. -/
+outstanding past `SND.UNA`: records `retry_since` as `now`. -/
 def synAckedWithRetrySince (self2 : conn.Conn B E) : conn.Conn B E :=
   { self2 with
     incarnation :=
       { self2.incarnation with
         retrans :=
           { self2.incarnation.retrans with
-            una_since := self2.now,
             retry_since := self2.now } } }
 
 /-- Idle timer tail after `set_retransmit`: runs `arm_idle` when `idle_on`
@@ -103,7 +104,7 @@ inductive SynAckedRun (self : conn.Conn B E) (seg : arrive.Seg) :
       (idle : SynAckedIdle iR iM eR eM self3 out) :
       SynAckedRun self seg out
   /-- Data remains outstanding past `SND.UNA` (`SND.UNA < SND.MAX`): records
-  `una_since` and `retry_since` as `now`, arms the retransmission timer for
+  `retry_since` as `now`, arms the retransmission timer for
   `now.saturating_add rto`, and updates the idle timer. -/
   | armed {t : fictionet_core.rtt.Tcp} {self1 self2 self3 out : conn.Conn B E} {rto : U64}
       (begin_ok : fictionet_core.rtt.Tcp.begin_data self.incarnation.rtt = ok t)

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeAckTx
+import StackProofs.Top.Glue.PollPublicTcpLoopbackWaitKept
 
 /-! # Bare-IP loopback TCP third poll: SYN-ACK ingress and bare ACK egress
 
@@ -158,7 +159,8 @@ theorem bare_ip_loopback_tcp_ack_tx
     rw [TcpEffect.plan_row_eq, loopback_clock_kept hE.now, Std.bind_ok]
     have hUnsentF : user.Conn.syn_unsent bRef bMut eRef eMut clientEstab = ok false := by
       unfold user.Conn.syn_unsent; rw [hE.state]; cases clientEstab.incarnation.isn <;> simp
-    rw [hUnsentF, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok, hPlan, Std.bind_ok]
+    rw [hUnsentF, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
+      loopback_wait_kept hE.sendBufLen (.inr (TcpEffect.finUnsent_none _ hE.sendFin)), Std.bind_ok, hPlan, Std.bind_ok]
     simp only [show ¬ ((0#u64 : U64) > 0#u64) by decide,
       show ¬ (p1.synTx.next64 < clientEstab.incarnation.send.max) by rw [hE.sendMax]; exact lt_irrefl _,
       ↓reduceIte]

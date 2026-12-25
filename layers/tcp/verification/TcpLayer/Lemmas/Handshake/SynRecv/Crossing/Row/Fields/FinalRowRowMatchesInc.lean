@@ -180,7 +180,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · exact f_snd_sync L hm
   · exact f_unsent_syn_no_syns F
   · exact f_agreed_sync L hm F ha_mss ha_r ha_s ha_ts ha_paws hest
-  · exact f_our_syns_ws L hm
+  · exact f_our_syns_ws hm
   · exact f_ts_sync L hm F ha_paws hts_now hts_some hts_sync hinv
   · exact f_cong_sync L hest
   · intro _ _ active

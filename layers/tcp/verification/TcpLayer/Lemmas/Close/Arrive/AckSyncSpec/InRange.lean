@@ -10,6 +10,7 @@ import Pool
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.Edge.Taken
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -31,6 +32,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Timers.Waited
 
 /-! # In-range TCP acknowledgment facts and their producer -/
 
@@ -155,7 +157,7 @@ structure AckInRange (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
 
 variable {iR iM eR eM} in
 /-- The ACK check only sets `owes` on a row it leaves open (`Conn::advance_una_inner` and
-`update_window_scaled` set it; only `close_row`, on the LAST-ACK close, writes it otherwise). -/
+`record_window` set it; only `close_row`, on the LAST-ACK close, writes it otherwise). -/
 theorem AckInRange.owes_kept {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c c' : conn.Conn B E} {seg : arrive.Seg} {ack : U64} {step : arrive.Step}
     (facts : AckInRange iR iM eR eM lwB lwE c c' seg ack step) (open_ : c'.state ≠ .Closed)
@@ -163,6 +165,25 @@ theorem AckInRange.owes_kept {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.L
   obtain ⟨beforeFin, post, same⟩ := facts.flight_stage
   rw [(same open_).1]
   exact post.owed owed
+
+variable {iR iM eR eM} in
+/-- SND.NXT stays between SND.UNA and the highest number sent. -/
+theorem AckInRange.cursor {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {c c' : conn.Conn B E} {seg : arrive.Seg} {ack : U64} {step : arrive.Step}
+    (facts : AckInRange iR iM eR eM lwB lwE c c' seg ack step)
+    (low : c.send.una.val ≤ c.send.next.val) (high : c.send.next.val ≤ c.send.max.val)
+    (sent : ack.val ≤ c.send.max.val) :
+    c'.send.una.val ≤ c'.send.next.val ∧ c'.send.next.val ≤ c'.send.max.val := by
+  rw [facts.una_after, facts.next_after, facts.max_kept]
+  by_cases advances : c.send.una.val < ack.val
+  · simp only [advances, ↓reduceIte]
+    split
+    · exact ⟨Nat.le_refl _, sent⟩
+    · rename_i past
+      have past : ¬ c.send.next.val < ack.val := past
+      exact ⟨Nat.le_of_not_lt past, high⟩
+  · simp only [advances, ↓reduceIte]
+    exact ⟨low, high⟩
 
 /-- `accept_ack` on any non-`TimeWait` synchronized state (`Established`,
 `FinWait1`, `FinWait2`, `CloseWait`, `Closing`, `LastAck`) for an ACK inside
@@ -194,7 +215,7 @@ theorem accept_ack_sync_detail_spec
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckRtoArmed c c') ∧
-      (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
+      (PersistWaited c c' ∨ c'.timers.persist = seq.FAR) ∧
       -- The delayed-ACK timer: kept, except where CLOSING and LAST-ACK clear it above.
       (c.state ≠ .Closing → c.state ≠ .LastAck → c'.timers.ack = c.timers.ack) ∧
       -- The closing deadline is preserved unless this ACK moves the state and arms or clears it.
@@ -216,15 +237,18 @@ theorem accept_ack_sync_detail_spec
               (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
                TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true →
               c'.send.window.val = TcpEffect.offeredWindow c.agreed.send_shift seg ∧
-              c'.send.wl1 = pos ∧ c'.send.wl2 = ack) ∧
+              c'.send.wl1 = pos ∧ c'.send.wl2 = ack ∧
+              TcpLayerEdge.Took c.send c'.send ack (TcpEffect.offeredWindow c.agreed.send_shift seg)) ∧
             ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
               (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
                TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = false →
               c'.send.window.val = (if c.send.wl1 = pos ∧ c.send.wl2 = ack then c.send.window.val
                 else c.send.window.val - (ack.val - c.send.una.val)) ∧
-              c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2)) ∧
+              c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2 ∧
+              TcpLayerEdge.Left c.send c'.send ack (TcpEffect.offeredWindow c.agreed.send_shift seg))) ∧
         (ack.val < c.send.una.val →
-          c'.send.window = c.send.window ∧ c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2) ∧
+          c'.send.window = c.send.window ∧ c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2 ∧
+          TcpLayerEdge.Same c.send c'.send) ∧
         (c.send.una.val < ack.val →
           c'.send_buffer.len.val = c.send_buffer.len.val -
             (min ack.val (match c.send.fin with
@@ -251,7 +275,7 @@ theorem accept_ack_sync_detail_spec
            c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
           (c.timers.retransmit ≠ seq.FAR →
             c.timers.retransmit.val ≤ c'.timers.retransmit.val)) ∧
-        (ackClocks c'.retrans = ackClocks c.retrans ∨ ackClocks c'.retrans = (c.now, c.now)) ∧
+        StallClocks c.now c.retrans c'.retrans ∧
         (c'.retrans.probe_since = c.retrans.probe_since ∨ c'.retrans.probe_since = seq.FAR) ∧
         (c'.outstanding_since = c.outstanding_since ∨ c'.outstanding_since = c.now) ∧
         (c.idle = .Off → c'.timers.idle = c.timers.idle ∧ c'.keep_alive_at = c.keep_alive_at ∧
@@ -289,14 +313,11 @@ theorem accept_ack_sync_detail_spec
         c.send.una.val < ack.val → AckAdvancingKarn c c' ack ∧
           AckRttObservation iR iM eR eM c seg.stamps ack c'.rtt hvalid) ∧
       (c.state = .Established → c.send.una.val < ack.val → ack = c.send.max →
-        ((((match c.agreed.ecn with | .Off => false | .On => true) &&
-          ((seg.flags &&& arrive.ECE) != 0#u8)) = false ∧ c.ecn.timer_hold = true) ∨
-          c'.ecn.timer_hold = true) →
-        (core.num.U64.saturating_add c'.now (TcpEffect.rtoMs c')).val ≤ c'.timers.retransmit.val) ∧
+        (c.ecn.timer_hold = true ∨ c'.ecn.timer_hold = true) →
+        FullAckHeldTimer c c') ∧
       (c.state = .Established → c.send.una.val < ack.val →
-        AckAdvancingTimers c c' ack ((match c.agreed.ecn with | .Off => false | .On => true) &&
-          ((seg.flags &&& arrive.ECE) != 0#u8))) ∧
-      (c.state = .Established → c'.timers.persist = c.timers.persist) ∧
+        AckAdvancingTimers c c' ack) ∧
+      (c.state = .Established → PersistWaited c c') ∧
       AckProbeAnswer c c' ∧
       (c.send.una.val < ack.val → AckKarnKept c c' ack) ∧
       (c'.state ≠ .Closed → c'.state ≠ .TimeWait →
@@ -333,7 +354,7 @@ theorem accept_ack_sync_detail_spec
     have hfa_iff : (match r.send.fin with | .Sent at' => decide (r.send.una.val > at'.val) | _ => false) =
         (match c.send.fin with | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val) | _ => false) := by
       rw [h3_fin, h6_una_val]
-    have persists : c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR := by
+    have persists : PersistWaited c c' ∨ c'.timers.persist = seq.FAR := by
       by_cases fin : (match r.send.fin with
           | .Sent at' => r.send.una.val > at'.val | _ => false)
       · obtain ⟨wait, closing, last, other⟩ := hfa fin
@@ -426,49 +447,25 @@ theorem accept_ack_sync_detail_spec
     have karnSame : c'.karn = r.karn :=
       (after_ack_sender_frame iR iM eR eM r haa).1
     have establishedPersist (established : c.state = .Established) :
-        c'.timers.persist = c.timers.persist := by
+        PersistWaited c c' := by
       rw [ordinaryAfterAckRow (by simp [established]) (by simp [established])
         (by simp [established])]
       exact basePersist
     have establishedRow (established : c.state = .Established) : c' = r :=
       ordinaryAfterAckRow (by simp [established]) (by simp [established]) (by simp [established])
-    have sendAfter : c'.send.window = r.send.window ∧ c'.send.wl1 = r.send.wl1 ∧
-        c'.send.wl2 = r.send.wl2 ∧ c'.send_buffer = r.send_buffer ∧
-        c'.send.iss = r.send.iss ∧ c'.send.una = r.send.una := by
-      by_cases fin : (match r.send.fin with
-          | .Sent at' => r.send.una.val > at'.val | _ => false)
-      · obtain ⟨wait, closing, last, other⟩ := hfa fin
-        by_cases isWait : r.state = .FinWait1
-        · obtain ⟨_, idleOff, idleOn⟩ := wait isWait
-          cases idle : r.idle with
-          | Off => rw [idleOff idle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-          | On =>
-            obtain ⟨_, _, same, _, _⟩ := idleOn idle
-            rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-        · by_cases isClosing : r.state = .Closing
-          · obtain ⟨_, _, same, _⟩ := closing isClosing
-            rw [same]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-          · by_cases isLast : r.state = .LastAck
-            · obtain ⟨_, same⟩ := last isLast
-              rw [same]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-            · obtain ⟨_, same⟩ := other isWait isClosing isLast
-              rw [same]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · obtain ⟨_, same⟩ := hna fin
-        rw [same]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    have sendAfter := after_ack_send_frame iR iM eR eM r haa
     have armedFinal (adv : c.send.una.val < ack.val) (notFull : ack.val < c.send.max.val)
         (notClosed : c'.state ≠ .Closed) (notWait : c'.state ≠ .TimeWait) :
         AckRtoArmed c c' := by
-      obtain ⟨timer, clock, rtt, hold⟩ := after_ack_retransmit_frame iR iM eR eM r haa notClosed notWait
+      obtain ⟨timer, clock, rtt, hold, -⟩ := after_ack_retransmit_frame iR iM eR eM r haa notClosed notWait
       unfold AckRtoArmed
       rw [timer, clock, rtt, hold]
       exact stageArmed adv notFull
     have holdFinal
         (notClosed : c'.state ≠ .Closed) (notWait : c'.state ≠ .TimeWait) :
         AckHoldSource c c' := by
-      obtain ⟨timer, clock, rtt, hold⟩ := after_ack_retransmit_frame iR iM eR eM r haa notClosed notWait
-      unfold AckHoldSource
-      rw [timer, clock, rtt, hold]
-      exact stageHold
+      obtain ⟨timer, clock, rtt, hold, holdEnd⟩ := after_ack_retransmit_frame iR iM eR eM r haa notClosed notWait
+      exact stageHold.of_same timer clock rtt hold holdEnd
     have afterAckFields : c'.probe_answered = r.probe_answered ∧
         c'.congestion.repair = r.congestion.repair ∧ c'.congestion.mss = r.congestion.mss := by
       by_cases fin : (match r.send.fin with
@@ -494,13 +491,13 @@ theorem accept_ack_sync_detail_spec
     obtain ⟨probeAfter, repairAfter, mssAfter⟩ := afterAckFields
     have probeAnswer : AckProbeAnswer c c' := by
       obtain ⟨kept, zero⟩ := stageProbe
-      obtain ⟨window, _, _, _, iss, una⟩ := sendAfter
       refine ⟨?_, fun acked hw hs => ?_⟩
       · rw [probeAfter]; exact kept
-      · rw [iss, una] at acked
+      · obtain ⟨_, same⟩ := sendAfter.1
+        rw [same] at acked hw
         rw [probeAfter]
-        exact zero acked (window.symm.trans hw) hs
-    obtain ⟨hw', hl1', hl2', hb', _, _⟩ := sendAfter
+        exact zero acked hw hs
+    obtain ⟨⟨_, hs'⟩, hb'⟩ := sendAfter
     refine ⟨step, c', hrun_all, ?_, armedFinal, persists, ackKept, twKept,
       ⟨fun hle => ?winUp, fun hlt => ?winLow, fun hadv => ?bufAdv, fun hn => ?bufKeep⟩,
       (fun hn1 hnc hnl hnadv => by rw [ordinaryAfterAckRow hn1 hnc hnl]; exact stageSame hnadv),
@@ -515,14 +512,11 @@ theorem accept_ack_sync_detail_spec
       mssAfter.trans stageMss⟩
     case winUp =>
       obtain ⟨pos, hpos, hT, hF⟩ := h4_upd hle
-      refine ⟨pos, hpos, fun h => ?_, fun h => ?_⟩
-      · obtain ⟨a, b, d⟩ := hT h
-        exact ⟨by rw [hw']; exact a, hl1'.trans b, hl2'.trans d⟩
-      · obtain ⟨a, b, d⟩ := hF h
-        exact ⟨by rw [hw']; exact a, hl1'.trans b, hl2'.trans d⟩
+      rw [hs']
+      exact ⟨pos, hpos, hT, hF⟩
     case winLow =>
-      obtain ⟨a, b, d⟩ := h4_low hlt
-      exact ⟨hw'.trans a, hl1'.trans b, hl2'.trans d⟩
+      rw [hs']
+      exact h4_low hlt
     case bufAdv => rw [hb']; exact h3_buf_adv hadv
     case bufKeep => rw [hb']; exact h3_buf_keep hn
     set finAcked := (match c.send.fin with

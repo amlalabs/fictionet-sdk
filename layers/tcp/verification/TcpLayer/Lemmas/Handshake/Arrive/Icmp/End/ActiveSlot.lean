@@ -276,6 +276,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     (paws := have used := rows.paws_used.of_last matched.in_names oldRecord; ⟨used, used⟩)
     (sends := ⟨covers, covers⟩)
     (firsts := ⟨firsts, firsts⟩)
+    (timer := .none (openingHardIcmpEntries_timer _ _ _ _ _))
     (hdtw := fun _ live _ => (live closed).elim) rel reads rows timers due active.1 update reportFlag adviceFlag
     generation ends bound reset tuple (Or.inr (Or.inr closed))
     (fun live => (live closed).elim) host noWire noOpen tagTime atTime owed pend pending

@@ -32,14 +32,14 @@ variable {laws : TcpStorageLaws mem}
 theorem unread_of_open
     (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenFirstLog (toHostLog l))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenedLog (toHostLog l))
     (slot : SlotSome mem s i row) (open_ : row.incarnation.state ≠ .Closed) :
     ∃ inc, ActiveRowInc deviceMtu mem laws s cs l i row inc ∧ ended inc.proto = false ∧
       rest inc.agreed (entries inc.log) = (unreadOf laws row).map some ∧
       ∀ k, (cs (slotRecordId i row))[k + 1]? = some inc → inc.start ≠ .fresh := by
   obtain ⟨inc, active, -⟩ := active_of_open rows slot open_
   exact ⟨inc, active, active.2.2.2.not_ended, unread_octets own rows active,
-    begun_not_fresh (own.1 _ active.in_names) (openFirst _) (Uniq.passiveFirst_of_hostRules own.2 _)
+    begun_not_fresh (own.1 _ active.in_names) (openFirst.first _) (Uniq.passiveFirst_of_hostRules own.2 _)
       (begun_of_match active.2.2.2 open_)⟩
 
 /-- The last log of a CLOSED row's name ended. -/
@@ -58,7 +58,7 @@ theorem ended_of_closed (rows : RowsInvPlus mem laws config key cookieKey device
 theorem unread_of_closed
     (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
-    (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenFirstLog (toHostLog l))
+    (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenedLog (toHostLog l))
     (slot : SlotSome mem s i row) (closed : row.incarnation.state = .Closed) (numbered : row.generation ≠ 0#u64)
     (owned : row.orphaned = false) (named : slotRecordId i row ∈ names (toHostLog l))
     (kept : ¬ RecordGivenUp (subLog (slotRecordId i row) (toHostLog l))) :
@@ -71,7 +71,7 @@ theorem unread_of_closed
   have at_ : (cs (slotRecordId i row))[(cs (slotRecordId i row)).length - 1]? = some inc := by
     rwa [← List.getLast?_eq_getElem?]
   refine ⟨inc, last, over, (record.2.2.2.2.1 inc last over).resolve_right fun h => ?_, ?_,
-    begun_not_fresh record (openFirst _) (Uniq.passiveFirst_of_hostRules own.2 _)
+    begun_not_fresh record (openFirst.first _) (Uniq.passiveFirst_of_hostRules own.2 _)
       ((rows.2.ends i row slot).against closed numbered inc last).begun⟩
   · obtain ⟨_, next, -⟩ := Uniq.returnsToListen_of_hostReads own named _ inc at_ over h
     have := (List.getElem?_eq_some_iff.mp next).1

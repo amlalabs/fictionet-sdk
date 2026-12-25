@@ -2,11 +2,11 @@
 module
 public import FictionetLayerTcp.Groups.arrive_Conn_handle_ece
 import all FictionetLayerTcp.Groups.arrive_Conn_handle_ece
+public import FictionetLayerTcpCounted.arrive_Conn_hold_for_rto
 public import FictionetLayerTcpCounted.congestion_cubic_on_ece
 public import FictionetLayerTcpCounted.congestion_flight
 public import FictionetLayerTcpCounted.congestion_loss_threshold
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
-public import FictionetLayerTcpCounted.conn_Conn_rto_ms
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import FictionetLayerTcpCounted.conn_Conn_set_retransmit
 public import FictionetLayerTcpCounted.conn_Sending_data_end
 public import FictionetLayerTcpCounted.seq_max64
@@ -42,8 +42,8 @@ def arrive.Conn.handle_ece
       congestion.flight self.incarnation.send.una self.incarnation.send.max
     if self.incarnation.congestion.cwnd <= self.incarnation.congestion.mss
     then
-      let i ←
-        conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+      let («at», self1) ←
+        arrive.Conn.hold_for_rto coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {
@@ -63,82 +63,51 @@ def arrive.Conn.handle_ece
                       }
                 }
           }
-      let «at» ← _root_.Counted.lift (lift (core.num.U64.saturating_add self.now i))
-      let self1 ←
-        if ((self.incarnation.timers.retransmit = seq.FAR) && (¬
+          {
+            self.incarnation.ecn
+              with
+              cwr_owed := true, reduced_until := data_end
+          }
+      let self2 ←
+        if ((self1.incarnation.timers.retransmit = seq.FAR) && (¬
           self.incarnation.ecn.timer_hold)) || («at» >
-          self.incarnation.timers.retransmit)
+          self1.incarnation.timers.retransmit)
         then
           conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      ecn :=
-                        {
-                          self.incarnation.ecn
-                            with
-                            cwr_owed := true,
-                            reduced_until := data_end,
-                            timer_hold := true
-                        }
-                  }
-            } «at»
-        else
-          _root_.Counted.C.pure
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      ecn :=
-                        {
-                          self.incarnation.ecn
-                            with
-                            cwr_owed := true,
-                            reduced_until := data_end,
-                            timer_hold := true
-                        }
-                  }
-            }
-      let (i1, c) ←
+            coreconvertAsMutESliceRunInst self1 «at»
+        else _root_.Counted.C.pure self1
+      let (i, c) ←
         match self.settings.algorithm with
         | congestion.Algorithm.Reno =>
           counted_do
           let threshold ←
-            congestion.loss_threshold flight self1.incarnation.congestion.mss
-          let i2 ← seq.min64 self.incarnation.congestion.ssthresh threshold
-          let i3 ← seq.min64 i2 self1.incarnation.congestion.cwnd
-          _root_.Counted.C.pure (i3, self1.incarnation.cc)
+            congestion.loss_threshold flight self2.incarnation.congestion.mss
+          let i1 ← seq.min64 self.incarnation.congestion.ssthresh threshold
+          let i2 ← seq.min64 i1 self2.incarnation.congestion.cwnd
+          _root_.Counted.C.pure (i2, self2.incarnation.cc)
         | congestion.Algorithm.Cubic =>
           counted_do
           let (c1, _) ←
-            congestion.cubic_on_ece self1.incarnation.congestion
-              self1.incarnation.cc.cubic flight
-          let i2 ← seq.min64 self.incarnation.congestion.ssthresh c1.ssthresh
-          _root_.Counted.C.pure (i2, self1.incarnation.cc)
+            congestion.cubic_on_ece self2.incarnation.congestion
+              self2.incarnation.cc.cubic flight
+          let i1 ← seq.min64 self.incarnation.congestion.ssthresh c1.ssthresh
+          _root_.Counted.C.pure (i1, self2.incarnation.cc)
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         {
-          self1
+          self2
             with
             incarnation :=
               {
-                self1.incarnation
+                self2.incarnation
                   with
                   congestion :=
                     {
-                      self1.incarnation.congestion
+                      self2.incarnation.congestion
                         with
-                        ssthresh := i1, round_end := self1.incarnation.send.max
+                        ssthresh := i, round_end := self2.incarnation.send.max
                     },
                   cc := c
               }
@@ -210,7 +179,7 @@ theorem arrive.Conn.handle_ece.up
     Up (fictionet_layer_tcp.arrive.Conn.handle_ece coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (arrive.Conn.handle_ece coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.conn.Sending.data_end.up
   have := @fictionet_layer_tcp.Counted.congestion.flight.up
-  have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.hold_for_rto.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.set_retransmit.up
   have := @fictionet_layer_tcp.Counted.congestion.loss_threshold.up
   have := @fictionet_layer_tcp.Counted.seq.min64.up
@@ -229,7 +198,7 @@ theorem arrive.Conn.handle_ece.down
     Down (fictionet_layer_tcp.arrive.Conn.handle_ece coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (arrive.Conn.handle_ece coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.conn.Sending.data_end.down
   have := @fictionet_layer_tcp.Counted.congestion.flight.down
-  have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.hold_for_rto.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.set_retransmit.down
   have := @fictionet_layer_tcp.Counted.congestion.loss_threshold.down
   have := @fictionet_layer_tcp.Counted.seq.min64.down

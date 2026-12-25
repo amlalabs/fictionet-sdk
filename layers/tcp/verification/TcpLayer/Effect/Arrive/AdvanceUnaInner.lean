@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.congestion_icbrt_loop
 import Library
+import TcpLayer.Effect.Arrive.HoldEnd
 import FictionetLayerTcp.Groups.arrive_Conn_advance_una_cold
 import FictionetLayerTcp.Groups.arrive_Conn_advance_una_inner
 
@@ -21,14 +22,15 @@ import FictionetLayerTcp.Groups.arrive_Conn_advance_una_inner
    (`AdvanceUnaCongestion`).
 4. Updates retransmission and idle state:
    - `all_acked` (`SND.MAX ≤ ack`): clears `probe_since` to `seq.FAR` and
-     zeros `largest_flight_segment`, then disarms retransmission at `seq.FAR`
-     unless `COLD_RX` and `ecn.timer_hold` hold an equal or later deadline
-     (`AdvanceUnaAllAckedTimer`).
-   - `in_flight` (`ack < SND.MAX`): resets `una_since`, `retry_since`,
+     zeros `largest_flight_segment`, then disarms retransmission at `seq.FAR`,
+     or leaves the end of the hold under `COLD_RX` and `ecn.timer_hold`
+     (`allAckedDue`, `AdvanceUnaAllAckedTimer`).
+   - `in_flight` (`ack < SND.MAX`): resets `retry_since`,
      `retransmissions`, and `r1_advised`, reads `rto_ms`, rearms retransmission
-     at `now.saturating_add rto` unless held by `COLD_RX` and `ecn.timer_hold`
-     (`AdvanceUnaInFlightTimer`), and restarts `outstanding_since` to `now`
-     when `idle_on` answers `true` (`AdvanceUnaIdle`).
+     at `now.saturating_add rto`, or at the end of the hold when that is later
+     (`inFlightDue`, `AdvanceUnaInFlightTimer`), and restarts
+     `outstanding_since` to `now` when `idle_on` answers `true`
+     (`AdvanceUnaIdle`).
 
 `advance_una_inner_effect` states a run as `AdvanceUnaInnerRun`. This is the
 only file that unfolds `arrive.Conn.advance_una_inner`. -/
@@ -59,7 +61,7 @@ abbrev advanceUnaFlight (self : conn.Conn B E) : Bool × flight.Flight E → con
       flight := tracked,
       owes := if pending then true else self.owes }
 
-/-- Connection with `send.una`, `send.next`, and `send_buffer` updated for an
+/-- Connection with `send.una`, `send.next`, `una_since`, and `send_buffer` updated for an
 advancing `ack`, before `left_handshake_edge`. -/
 def advanceUnaBase (self : conn.Conn B E) (ack : U64) (sendBuf : ring.Ring B) :
     conn.Conn B E :=
@@ -70,7 +72,8 @@ def advanceUnaBase (self : conn.Conn B E) (ack : U64) (sendBuf : ring.Ring B) :
           { self.incarnation.send with
             una := ack,
             next :=
-              if self.incarnation.send.next < ack then ack else self.incarnation.send.next } },
+              if self.incarnation.send.next < ack then ack else self.incarnation.send.next },
+        retrans := { self.incarnation.retrans with una_since := self.now } },
     send_buffer := sendBuf }
 
 /-- Connection with `probe_since` cleared to `seq.FAR`, `largest_flight_segment`
@@ -91,7 +94,6 @@ def advanceUnaInFlight (self2 : conn.Conn B E) : conn.Conn B E :=
       { self2.incarnation with
         retrans :=
           { self2.incarnation.retrans with
-            una_since := self2.now,
             retry_since := self2.now,
             retransmissions := 0#u8,
             r1_advised := false } } }
@@ -161,56 +163,77 @@ inductive AdvanceUnaCongestion (self self1 : conn.Conn B E) (ack acked : U64)
       AdvanceUnaCongestion self self1 ack acked stamps eceBlock
         { self3 with incarnation := { self3.incarnation with congestion := c } }
 
+/-- When the retransmission timer is due after an ACK of everything sent. With nothing in flight no
+timer runs (RFC 6298 section 5.2); under the hold of an ECN-Echo what is left is the end of the hold
+(RFC 3168 section 6.1.2). -/
+def allAckedDue (self2 : conn.Conn B E) : U64 :=
+  if (self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8 then seq.FAR
+  else if self2.incarnation.ecn.timer_hold then self2.incarnation.ecn.hold_end
+  else seq.FAR
+
+/-- When the retransmission timer is due after an ACK that leaves data in flight: at `rearmAt`, one
+RTO after now (RFC 6298 section 5.3), and not before the hold of an ECN-Echo ends. -/
+def inFlightDue (self2 : conn.Conn B E) (rearmAt : U64) : U64 :=
+  if (self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8 then rearmAt
+  else holdEndFrom self2.incarnation.ecn rearmAt
+
+theorem allAckedDue_free {self2 : conn.Conn B E}
+    (free : self2.incarnation.ecn.timer_hold = false) : allAckedDue self2 = seq.FAR := by
+  unfold allAckedDue
+  rw [free]
+  split <;> rfl
+
+theorem allAckedDue_held {self2 : conn.Conn B E}
+    (cold : (self2.incarnation.cold_mask &&& conn.COLD_RX) ≠ 0#u8)
+    (held : self2.incarnation.ecn.timer_hold = true) :
+    allAckedDue self2 = self2.incarnation.ecn.hold_end := by
+  unfold allAckedDue
+  rw [ite_eq_right cold, ite_eq_left held]
+
+/-- The mask is set under a hold, so the timer follows the hold. -/
+theorem inFlightDue_masked {self2 : conn.Conn B E}
+    (cold : self2.incarnation.ecn.timer_hold = true →
+      (self2.incarnation.cold_mask &&& conn.COLD_RX) ≠ 0#u8) (rearmAt : U64) :
+    inFlightDue self2 rearmAt = holdEndFrom self2.incarnation.ecn rearmAt := by
+  unfold inFlightDue
+  split
+  · rename_i clear
+    exact (holdEndFrom_free (Bool.eq_false_iff.mpr fun held => cold held clear) _).symm
+  · rfl
+
+/-- With data in flight the timer runs at least one RTO from now. -/
+theorem le_inFlightDue (self2 : conn.Conn B E) (rearmAt : U64) :
+    rearmAt.val ≤ (inFlightDue self2 rearmAt).val := by
+  unfold inFlightDue
+  split
+  · exact Nat.le_refl _
+  · exact le_holdEndFrom _ _
+
+/-- The timer with data in flight: one RTO from now, or the end of the hold. -/
+theorem inFlightDue_cases (self2 : conn.Conn B E) (rearmAt : U64) :
+    inFlightDue self2 rearmAt = rearmAt ∨
+      (self2.incarnation.ecn.timer_hold = true ∧
+        inFlightDue self2 rearmAt = self2.incarnation.ecn.hold_end) := by
+  unfold inFlightDue
+  split
+  · exact Or.inl rfl
+  · exact holdEndFrom_cases _ _
+
 /-- Retransmission timer update when `ack` reaches `SND.MAX`, returning the
 final `changed := true` row. -/
 inductive AdvanceUnaAllAckedTimer (self2 : conn.Conn B E) : conn.Conn B E → Prop
-  /-- Without both `COLD_RX` and `ecn.timer_hold`: disarms the retransmission
-  timer at `seq.FAR`. -/
-  | disarm {self3 : conn.Conn B E}
-      (no_hold : (self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8 ∨
-        self2.incarnation.ecn.timer_hold = false)
-      (set_ok : conn.Conn.set_retransmit iR iM eR eM (advanceUnaAllAcked self2) seq.FAR =
-        ok self3) :
-      AdvanceUnaAllAckedTimer self2 { self3 with changed := true }
-  /-- With `COLD_RX` and `ecn.timer_hold`, when `now.saturating_add rto` is
-  strictly later than the held deadline: rearms at `now.saturating_add rto`. -/
-  | hold_rearm {rto : U64} {self3 : conn.Conn B E}
-      (cold_rx : (self2.incarnation.cold_mask &&& conn.COLD_RX) ≠ 0#u8)
-      (timer_hold : self2.incarnation.ecn.timer_hold = true)
-      (rto_ok : conn.Conn.rto_ms iR iM eR eM (advanceUnaAllAcked self2) = ok rto)
-      (later : self2.incarnation.timers.retransmit < core.num.U64.saturating_add self2.now rto)
+  | set {self3 : conn.Conn B E}
       (set_ok : conn.Conn.set_retransmit iR iM eR eM (advanceUnaAllAcked self2)
-        (core.num.U64.saturating_add self2.now rto) = ok self3) :
+        (allAckedDue self2) = ok self3) :
       AdvanceUnaAllAckedTimer self2 { self3 with changed := true }
-  /-- With `COLD_RX` and `ecn.timer_hold`, when `now.saturating_add rto` is
-  not later than the held deadline: keeps the existing timer. -/
-  | hold_keep {rto : U64}
-      (cold_rx : (self2.incarnation.cold_mask &&& conn.COLD_RX) ≠ 0#u8)
-      (timer_hold : self2.incarnation.ecn.timer_hold = true)
-      (rto_ok : conn.Conn.rto_ms iR iM eR eM (advanceUnaAllAcked self2) = ok rto)
-      (not_later :
-        core.num.U64.saturating_add self2.now rto ≤ self2.incarnation.timers.retransmit) :
-      AdvanceUnaAllAckedTimer self2 { advanceUnaAllAcked self2 with changed := true }
 
 /-- Retransmission timer update when data remains in flight past `ack`. -/
 inductive AdvanceUnaInFlightTimer (self2 : conn.Conn B E) (rearmAt : U64) :
     conn.Conn B E → Prop
-  /-- Rearms the retransmission timer at `rearmAt` unless held at a later or
-  equal deadline under `COLD_RX` and `ecn.timer_hold`. -/
-  | rearm {self3 : conn.Conn B E}
-      (rearm_needed : (self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8 ∨
-        self2.incarnation.ecn.timer_hold = false ∨
-        self2.incarnation.timers.retransmit < rearmAt)
-      (set_ok : conn.Conn.set_retransmit iR iM eR eM (advanceUnaInFlight self2) rearmAt =
-        ok self3) :
+  | set {self3 : conn.Conn B E}
+      (set_ok : conn.Conn.set_retransmit iR iM eR eM (advanceUnaInFlight self2)
+        (inFlightDue self2 rearmAt) = ok self3) :
       AdvanceUnaInFlightTimer self2 rearmAt self3
-  /-- With `COLD_RX` and `ecn.timer_hold`, when `rearmAt` is not later than
-  the held deadline: keeps the existing timer. -/
-  | hold_keep
-      (cold_rx : (self2.incarnation.cold_mask &&& conn.COLD_RX) ≠ 0#u8)
-      (timer_hold : self2.incarnation.ecn.timer_hold = true)
-      (not_later : rearmAt ≤ self2.incarnation.timers.retransmit) :
-      AdvanceUnaInFlightTimer self2 rearmAt (advanceUnaInFlight self2)
 
 /-- Idle-timer tail when data remains in flight past `ack`: restarts
 `outstanding_since` to `now` when `idle_on` answers `true`, and marks the row
@@ -305,67 +328,19 @@ theorem AdvanceUnaHandshake.det {self : conn.Conn B E} {issNext ack : U64}
 theorem AdvanceUnaAllAckedTimer.det {self2 r1 r2 : conn.Conn B E}
     (h1 : AdvanceUnaAllAckedTimer iR iM eR eM self2 r1)
     (h2 : AdvanceUnaAllAckedTimer iR iM eR eM self2 r2) : r1 = r2 := by
-  match h1 with
-  | .disarm (no_hold := hnh1) (set_ok := hs1) =>
-    match h2 with
-    | .disarm (set_ok := hs2) .. =>
-      cases ok_inj (hs1.symm.trans hs2)
-      rfl
-    | .hold_rearm (cold_rx := hcr2) (timer_hold := hth2) .. =>
-      rcases hnh1 with hrx | hth
-      · exact absurd hrx hcr2
-      · simp [hth] at hth2
-    | .hold_keep (cold_rx := hcr2) (timer_hold := hth2) .. =>
-      rcases hnh1 with hrx | hth
-      · exact absurd hrx hcr2
-      · simp [hth] at hth2
-  | .hold_rearm (cold_rx := hcr1) (timer_hold := hth1) (rto_ok := hr1) (later := hl1)
-      (set_ok := hs1) =>
-    match h2 with
-    | .disarm (no_hold := hnh2) .. =>
-      rcases hnh2 with hrx | hth
-      · exact absurd hrx hcr1
-      · simp [hth] at hth1
-    | .hold_rearm (rto_ok := hr2) (set_ok := hs2) .. =>
-      cases ok_inj (hr1.symm.trans hr2)
-      cases ok_inj (hs1.symm.trans hs2)
-      rfl
-    | .hold_keep (rto_ok := hr2) (not_later := hnl2) .. =>
-      cases ok_inj (hr1.symm.trans hr2)
-      exact absurd hl1 (Nat.not_lt_of_le hnl2)
-  | .hold_keep (cold_rx := hcr1) (timer_hold := hth1) (rto_ok := hr1) (not_later := hnl1) =>
-    match h2 with
-    | .disarm (no_hold := hnh2) .. =>
-      rcases hnh2 with hrx | hth
-      · exact absurd hrx hcr1
-      · simp [hth] at hth1
-    | .hold_rearm (rto_ok := hr2) (later := hl2) .. =>
-      cases ok_inj (hr1.symm.trans hr2)
-      exact absurd hl2 (Nat.not_lt_of_le hnl1)
-    | .hold_keep .. => rfl
+  obtain ⟨set1⟩ := h1
+  obtain ⟨set2⟩ := h2
+  cases ok_inj (set1.symm.trans set2)
+  rfl
 
 /-- Every run of `AdvanceUnaInFlightTimer` produces the same connection. -/
 theorem AdvanceUnaInFlightTimer.det {self2 : conn.Conn B E} {rearmAt : U64}
     {r1 r2 : conn.Conn B E}
     (h1 : AdvanceUnaInFlightTimer iR iM eR eM self2 rearmAt r1)
     (h2 : AdvanceUnaInFlightTimer iR iM eR eM self2 rearmAt r2) : r1 = r2 := by
-  match h1 with
-  | .rearm (rearm_needed := hrn1) (set_ok := hs1) =>
-    match h2 with
-    | .rearm (set_ok := hs2) .. => exact ok_inj (hs1.symm.trans hs2)
-    | .hold_keep (cold_rx := hcr2) (timer_hold := hth2) (not_later := hnl2) =>
-      rcases hrn1 with hrx | hth | hlat
-      · exact absurd hrx hcr2
-      · simp [hth] at hth2
-      · exact absurd hlat (Nat.not_lt_of_le hnl2)
-  | .hold_keep (cold_rx := hcr1) (timer_hold := hth1) (not_later := hnl1) =>
-    match h2 with
-    | .rearm (rearm_needed := hrn2) .. =>
-      rcases hrn2 with hrx | hth | hlat
-      · exact absurd hrx hcr1
-      · simp [hth] at hth1
-      · exact absurd hlat (Nat.not_lt_of_le hnl1)
-    | .hold_keep .. => rfl
+  obtain ⟨set1⟩ := h1
+  obtain ⟨set2⟩ := h2
+  exact ok_inj (set1.symm.trans set2)
 
 /-- Every run of `AdvanceUnaIdle` produces the same connection. -/
 theorem AdvanceUnaIdle.det {self3 r1 r2 : conn.Conn B E}
@@ -427,27 +402,41 @@ private def congBody (self self1 : conn.Conn B E) (ack acked : U64)
         self.incarnation.send.una self3.incarnation.send.max
       ok { self3 with incarnation := { self3.incarnation with congestion := c } }
 
-private def allAckedTimerBody (self2 : conn.Conn B E) : Result (conn.Conn B E) :=
-  if ((self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8) ||
-      (¬ self2.incarnation.ecn.timer_hold) then do
-    let self3 ← conn.Conn.set_retransmit iR iM eR eM (advanceUnaAllAcked self2) seq.FAR
-    ok { self3 with changed := true }
-  else do
-    let rto ← conn.Conn.rto_ms iR iM eR eM (advanceUnaAllAcked self2)
-    let «at» := core.num.U64.saturating_add self2.now rto
-    if «at» > self2.incarnation.timers.retransmit then do
-      let self3 ← conn.Conn.set_retransmit iR iM eR eM (advanceUnaAllAcked self2) «at»
-      ok { self3 with changed := true }
-    else
-      ok { advanceUnaAllAcked self2 with changed := true }
+private def allAckedTimerBody (self2 : conn.Conn B E) : Result (conn.Conn B E) := do
+  let self3 ← conn.Conn.set_retransmit iR iM eR eM (advanceUnaAllAcked self2) (allAckedDue self2)
+  ok { self3 with changed := true }
 
 private def inFlightTimerBody (self2 : conn.Conn B E) (rearmAt : U64) : Result (conn.Conn B E) :=
-  if (((self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8) ||
-      (¬ self2.incarnation.ecn.timer_hold)) ||
-      (rearmAt > self2.incarnation.timers.retransmit) then
-    conn.Conn.set_retransmit iR iM eR eM (advanceUnaInFlight self2) rearmAt
-  else
-    ok (advanceUnaInFlight self2)
+  conn.Conn.set_retransmit iR iM eR eM (advanceUnaInFlight self2) (inFlightDue self2 rearmAt)
+
+/-- The choice of the time in the translated code, all acknowledged. -/
+theorem allAckedDue_eq (self2 : conn.Conn B E) :
+    (if (self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8
+      then ok (self2.incarnation.ecn, seq.FAR)
+      else do
+        let due ← if self2.incarnation.ecn.timer_hold then ok self2.incarnation.ecn.hold_end
+          else ok seq.FAR
+        ok (self2.incarnation.ecn, due)) = ok (self2.incarnation.ecn, allAckedDue self2) := by
+  unfold allAckedDue
+  split
+  · rfl
+  · split <;> rw [bind_ok]
+
+/-- The choice of the time in the translated code, data in flight. -/
+theorem inFlightDue_eq (self2 : conn.Conn B E) (rearmAt : U64) :
+    (if (self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8
+      then ok (self2.incarnation.ecn, rearmAt)
+      else do
+        let due ← if self2.incarnation.ecn.timer_hold
+          then seq.max64 self2.incarnation.ecn.hold_end rearmAt
+          else ok rearmAt
+        ok (self2.incarnation.ecn, due)) = ok (self2.incarnation.ecn, inFlightDue self2 rearmAt) := by
+  unfold inFlightDue holdEndFrom
+  split
+  · rfl
+  · split
+    · rw [max64_eq, bind_ok]
+    · rw [bind_ok]
 
 private def idleBody (self3 : conn.Conn B E) : Result (conn.Conn B E) := do
   let b ← alive.Conn.idle_on iR iM eR eM self3
@@ -529,40 +518,14 @@ private theorem advance_una_inner_body (self : conn.Conn B E) (ack : U64)
     (funext fun self2 => ?_)
   by_cases hmax : ack >= self2.incarnation.send.max
   · simp only [hmax, ↓reduceIte]
-    unfold allAckedTimerBody
-    by_cases hrx : (self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8
-    · simp only [hrx, decide_true, Bool.true_or, ↓reduceIte]; rfl
-    · cases self2.incarnation.ecn.timer_hold
-      · simp only [hrx, Bool.false_eq_true, not_false_eq_true, decide_true,
-          Bool.or_true, ↓reduceIte]; rfl
-      · simp only [hrx, not_true_eq_false, decide_false, Bool.and_false, Bool.false_or,
-          Bool.false_eq_true, ↓reduceIte]
-        refine congrArg
-          (fun k => Std.bind (conn.Conn.rto_ms iR iM eR eM (advanceUnaAllAcked self2)) k)
-          (funext fun rto => ?_)
-        by_cases hlat : core.num.U64.saturating_add self2.now rto >
-            self2.incarnation.timers.retransmit
-        · simp only [decide_eq_true_eq, hlat, ↓reduceIte]; rfl
-        · simp only [decide_eq_true_eq, hlat, ↓reduceIte]; rfl
+    rw [allAckedDue_eq, bind_ok]
+    unfold allAckedTimerBody; rfl
   · simp only [hmax, ↓reduceIte]
     refine congrArg
       (fun k => Std.bind (conn.Conn.rto_ms iR iM eR eM (advanceUnaInFlight self2)) k)
       (funext fun rto => ?_)
-    refine (congrArg (fun m => Std.bind m _)
-      (?_ : _ = inFlightTimerBody iR iM eR eM self2
-        (core.num.U64.saturating_add self2.now rto))).trans ?_
-    · unfold inFlightTimerBody
-      by_cases hrx : (self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8
-      · simp only [hrx, decide_true, Bool.true_or, ↓reduceIte]; rfl
-      · cases self2.incarnation.ecn.timer_hold
-        · simp only [hrx, Bool.false_eq_true, not_false_eq_true, decide_true,
-            Bool.or_true, Bool.true_or, ↓reduceIte]; rfl
-        · by_cases hlat : core.num.U64.saturating_add self2.now rto >
-              self2.incarnation.timers.retransmit
-          · simp only [hrx, not_true_eq_false, decide_false, decide_true,
-              Bool.and_false, Bool.false_or, Bool.false_eq_true, hlat, ↓reduceIte]; rfl
-          · simp only [hrx, not_true_eq_false, decide_false,
-              Bool.and_false, Bool.false_or, Bool.false_eq_true, hlat, ↓reduceIte]; rfl
+    rw [inFlightDue_eq, bind_ok]
+    unfold inFlightTimerBody
     unfold idleBody; rfl
 
 private theorem bufBody_iff (self : conn.Conn B E) (acked : U64) (sendBuf : ring.Ring B) :
@@ -743,123 +706,17 @@ private theorem allAckedTimerBody_iff (self2 out : conn.Conn B E) :
   unfold allAckedTimerBody
   constructor
   · intro h
-    by_cases hnoHold :
-        (((self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8) ||
-          (¬ self2.incarnation.ecn.timer_hold)) = true
-    · simp only [hnoHold, ↓reduceIte] at h
-      obtain ⟨self3, hset, hok⟩ := bind_ok_inv h
-      cases ok_inj hok
-      simp only [Bool.or_eq_true, decide_eq_true_eq] at hnoHold
-      have hcond : (self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8 ∨
-          self2.incarnation.ecn.timer_hold = false := by
-        rcases hnoHold with hrx | hn
-        · exact Or.inl hrx
-        · exact Or.inr (Bool.eq_false_iff.mpr hn)
-      exact .disarm hcond hset
-    · have hholdFalse :
-          (((self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8) ||
-            (¬ self2.incarnation.ecn.timer_hold)) = false := Bool.eq_false_iff.mpr hnoHold
-      simp only [hholdFalse, Bool.false_eq_true, ↓reduceIte] at h
-      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hholdFalse
-      obtain ⟨hcoldRx, hnotFalse⟩ := hholdFalse
-      have htimerHold : self2.incarnation.ecn.timer_hold = true := by
-        cases hth : self2.incarnation.ecn.timer_hold
-        · simp [hth] at hnotFalse
-        · rfl
-      obtain ⟨rto, hrto, h⟩ := bind_ok_inv h
-      by_cases hlat : core.num.U64.saturating_add self2.now rto >
-          self2.incarnation.timers.retransmit
-      · simp only [hlat, ↓reduceIte] at h
-        obtain ⟨self3, hset, hok⟩ := bind_ok_inv h
-        cases ok_inj hok
-        exact .hold_rearm hcoldRx htimerHold hrto hlat hset
-      · simp only [hlat, ↓reduceIte] at h
-        cases ok_inj h
-        exact .hold_keep hcoldRx htimerHold hrto (Nat.le_of_not_lt hlat)
-  · intro h
-    cases h with
-    | disarm no_hold set_ok =>
-      have hnoHold :
-          (((self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8) ||
-            (¬ self2.incarnation.ecn.timer_hold)) = true := by
-        simp only [Bool.or_eq_true, decide_eq_true_eq]
-        rcases no_hold with hrx | hth
-        · exact Or.inl hrx
-        · exact Or.inr (by simp [hth])
-      simp only [hnoHold, ↓reduceIte, set_ok, bind_ok]
-    | @hold_rearm rto self3 cold_rx timer_hold rto_ok later set_ok =>
-      have hnoHold :
-          (((self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8) ||
-            (¬ self2.incarnation.ecn.timer_hold)) = false := by
-        simp [cold_rx, timer_hold]
-      have hlat : core.num.U64.saturating_add self2.now rto >
-          self2.incarnation.timers.retransmit := later
-      simp only [hnoHold, Bool.false_eq_true, ↓reduceIte, rto_ok, bind_ok, hlat, set_ok]
-    | @hold_keep rto cold_rx timer_hold rto_ok not_later =>
-      have hnoHold :
-          (((self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8) ||
-            (¬ self2.incarnation.ecn.timer_hold)) = false := by
-        simp [cold_rx, timer_hold]
-      have hnlat : ¬ (core.num.U64.saturating_add self2.now rto >
-          self2.incarnation.timers.retransmit) := Nat.not_lt_of_le not_later
-      simp only [hnoHold, Bool.false_eq_true, ↓reduceIte, rto_ok, bind_ok, hnlat]
+    obtain ⟨self3, set, done⟩ := bind_ok_inv h
+    cases ok_inj done
+    exact .set set
+  · rintro ⟨set⟩
+    rw [set, bind_ok]
 
 private theorem inFlightTimerBody_iff (self2 : conn.Conn B E) (rearmAt : U64)
     (self3 : conn.Conn B E) :
     inFlightTimerBody iR iM eR eM self2 rearmAt = ok self3 ↔
-      AdvanceUnaInFlightTimer iR iM eR eM self2 rearmAt self3 := by
-  unfold inFlightTimerBody
-  constructor
-  · intro h
-    by_cases hrearm :
-        ((((self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8) ||
-          (¬ self2.incarnation.ecn.timer_hold)) ||
-          (rearmAt > self2.incarnation.timers.retransmit)) = true
-    · simp only [hrearm, ↓reduceIte] at h
-      simp only [Bool.or_eq_true, decide_eq_true_eq, gt_iff_lt] at hrearm
-      have hcond : (self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8 ∨
-          self2.incarnation.ecn.timer_hold = false ∨
-          self2.incarnation.timers.retransmit < rearmAt := by
-        rcases hrearm with (hrx | hn) | hlat
-        · exact Or.inl hrx
-        · exact Or.inr (Or.inl (Bool.eq_false_iff.mpr hn))
-        · exact Or.inr (Or.inr hlat)
-      exact .rearm hcond h
-    · have hfalse :
-          ((((self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8) ||
-            (¬ self2.incarnation.ecn.timer_hold)) ||
-            (rearmAt > self2.incarnation.timers.retransmit)) = false :=
-        Bool.eq_false_iff.mpr hrearm
-      simp only [hfalse, Bool.false_eq_true, ↓reduceIte] at h
-      cases ok_inj h
-      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt] at hfalse
-      obtain ⟨⟨hcoldRx, hnotFalse⟩, hnlat⟩ := hfalse
-      have htimerHold : self2.incarnation.ecn.timer_hold = true := by
-        cases hth : self2.incarnation.ecn.timer_hold
-        · simp [hth] at hnotFalse
-        · rfl
-      exact .hold_keep hcoldRx htimerHold (Nat.le_of_not_lt hnlat)
-  · intro h
-    cases h with
-    | rearm rearm_needed set_ok =>
-      have hrearm :
-          ((((self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8) ||
-            (¬ self2.incarnation.ecn.timer_hold)) ||
-            (rearmAt > self2.incarnation.timers.retransmit)) = true := by
-        simp only [Bool.or_eq_true, decide_eq_true_eq, gt_iff_lt]
-        rcases rearm_needed with hrx | hth | hlat
-        · exact Or.inl (Or.inl hrx)
-        · exact Or.inl (Or.inr (by simp [hth]))
-        · exact Or.inr hlat
-      simp only [hrearm, ↓reduceIte, set_ok]
-    | hold_keep cold_rx timer_hold not_later =>
-      have hnlat : ¬ (rearmAt > self2.incarnation.timers.retransmit) := Nat.not_lt_of_le not_later
-      have hfalse :
-          ((((self2.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8) ||
-            (¬ self2.incarnation.ecn.timer_hold)) ||
-            (rearmAt > self2.incarnation.timers.retransmit)) = false := by
-        simp [cold_rx, timer_hold, hnlat]
-      simp only [hfalse, Bool.false_eq_true, ↓reduceIte]
+      AdvanceUnaInFlightTimer iR iM eR eM self2 rearmAt self3 :=
+  ⟨.set, fun ⟨set⟩ => set⟩
 
 private theorem idleBody_iff (self3 out : conn.Conn B E) :
     idleBody iR iM eR eM self3 = ok out ↔ AdvanceUnaIdle iR iM eR eM self3 out := by

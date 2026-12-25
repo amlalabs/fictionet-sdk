@@ -73,7 +73,7 @@ theorem closed_row_reads (rel : TcpRel mem laws config key cookieKey deviceMtu s
   · obtain ⟨-, rest⟩ := row_of_given_up rel' slot (owned.1 ▸ numbered) owned.2 (is ▸ gone)
     exact rest
   have inNames := names.named slot (owned.1 ▸ numbered)
-  have ended_ {ds} (reads) := ended_every_reading (ds := ds) own rows base.open_first reads slot closed
+  have ended_ {ds} (reads) := ended_every_reading (ds := ds) own rows base.opened reads slot closed
     (owned.1 ▸ numbered) owned.2 inNames (is ▸ kept)
   rw [is] at ended_ inNames
   have ownReads {inc : Inc Msg} (over : ended inc.proto = true) (held : ClosedRowHeld (bufLaw laws) row inc) :

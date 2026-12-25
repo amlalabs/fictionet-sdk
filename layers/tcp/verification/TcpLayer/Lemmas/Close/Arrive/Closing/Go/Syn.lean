@@ -207,6 +207,7 @@ theorem close_go_procRowOk_reads {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hes : ∀ e ∈ es, ReactEntry e)
+    (holdClock : EcnHoldClock c s.clock)
     (hclk : s.clock.val ≤ s'.clock.val)
     (hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
@@ -275,7 +276,7 @@ theorem close_go_procRowOk_reads {mem : memory.Memory M Bf Rn Rw Ow}
     (bufLaw laws) (runsLaw laws) env hmatch0 hst hrfin issued hshift hseg hrst hsyn hack hverd
       hxa hact hgo hrun hes single saved rest.cong_sync
   refine close_go_procRowOk (hawaits := hawaits) hR hRows hNB hDue hslot hcs_nm hmatch0 env hst hrfin hseg hrst hsyn
-    hack hverd hxa hact hacc hxt hnxt hq hgo hrun hes hclk hr_names hcw_rto hretx hreads
+    hack hverd hxa hact hacc hxt hnxt hq hgo hrun hes holdClock hclk hr_names hcw_rto hretx hreads
     { no_pending_obl := hnpo
       ts_sync := rest.ts_sync
       cong_sync := rest.cong_sync

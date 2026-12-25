@@ -26,9 +26,7 @@ def output.Conn.arm_persist
   C (conn.Conn B E)
   := counted_do
   _root_.Counted.tick.{0}
-  if (self.incarnation.send.max != self.incarnation.send.una) ||
-    (self.incarnation.ecn.timer_hold && (self.incarnation.send.window !=
-    0#u64))
+  if self.incarnation.send.max != self.incarnation.send.una
   then
     _root_.Counted.C.pure
       {

@@ -72,11 +72,7 @@ theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
       have hfl1v : fl = baseFl ||| arrive.FIN := by simpa [baseFl] using hfl
       rw [TcpEffect.fin_goes_eq] at hfg
       have hfgv := ok_inj hfg
-      have ⟨howed, htu⟩ : c.incarnation.send.fin ≠ conn.Fin.None ∧ t = u := by
-        cases hc : c.incarnation.send.fin with
-        | None => simp [TcpEffect.finGoesValue, hc] at hfgv
-        | Queued => simp [TcpEffect.finGoesValue, hc] at hfgv; exact ⟨by simp, hfgv.2.1⟩
-        | Sent at' => simp [TcpEffect.finGoesValue, hc] at hfgv; exact ⟨by simp, hfgv.2.1⟩
+      obtain ⟨howed, htu⟩ := TcpEffect.finGoesValue_owed hfgv
       subst t
       refine ⟨?_, ?_⟩
       · intro _

@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.Edge.Offer
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -396,7 +397,9 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       fun y => cw_list (fun q => sentBefore inc.agreed q y)
         (fun t p => sentBefore_cw true t p inc.agreed y) _ _ hws,
       cw_list (ackedStreamOffset inc.agreed)
-        (fun t p => ackedStreamOffset_cw true t p inc.agreed) _ _ hws⟩
+        (fun t p => ackedStreamOffset_cw true t p inc.agreed) _ _ hws,
+      cw_list (maxOfferedEdge inc.agreed)
+        (fun _ _ => TcpLayerEdge.maxOfferedEdge_not_received (fun _ h => nomatch h)) _ _ hws⟩
   case streams =>
     have hsend := sendStream_append_quiet (entries inc.log) es hes
     have hnew := sentNew_append_quiet inc.agreed (entries inc.log) es hes
@@ -428,9 +431,15 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       cw_list (probesAnswered inc.agreed)
         (fun t p => probesAnswered_cw true t p inc.agreed) _ _ hws⟩
   case rto =>
-    cases hE : established inc.agreed inc.proto
-    · exact rto_append_quiet_unest _ _ _ _ hE hes
-    · exact rto_append_quiet _ _ _ _ hE hes
+    obtain ⟨kept, sends⟩ : rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log ++ es) =
+          rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) ∧
+        ∀ y, lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log ++ es) y =
+          lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log) y := by
+      cases hE : established inc.agreed inc.proto
+      · exact rto_append_quiet_unest _ _ _ _ hE hes
+      · exact rto_append_quiet _ _ _ _ hE hes
+    refine ⟨kept, TcpLayerRtoWhole.wholeRto_same kept fun e member => ?_, sends⟩
+    rcases hes e member with (⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩) | ⟨_, _, rfl⟩ <;> rfl
   case pathRoom =>
     intro old e member time mtu kind
     rcases List.mem_append.mp member with previous | reduced

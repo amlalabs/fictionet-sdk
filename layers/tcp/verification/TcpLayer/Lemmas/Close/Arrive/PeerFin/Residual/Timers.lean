@@ -1,3 +1,5 @@
+import TcpLayer.Inv.TopInv.RtoFloor
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.HoldSack
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -54,6 +56,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Waited
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: the timer and clock clauses (NotBeforeInv, ColdMaskSound, slot_wf timers) after the ACK stage -/
 
@@ -99,21 +102,6 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-private theorem floor_of_deadline {B E : Type} (x : conn.Conn B E) (now rt : U64)
-    (lo : 1000 ≤ x.rtt.rto.val)
-    (h : (core.num.U64.saturating_add now (TcpEffect.rtoMs x)).val ≤ rt.val) :
-    min (now.val + max 1000 x.rtt.rto.val) seq.FAR.val ≤ rt.val := by
-  change 1000 ≤ x.incarnation.rtt.rto.val at lo
-  show min (now.val + max 1000 x.incarnation.rtt.rto.val) seq.FAR.val ≤ rt.val
-  rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val] at h
-  have far : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
-  have uintMax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
-    simp [U64.max, U64.numBits]
-  rw [uintMax, far] at h
-  rw [far, max_eq_right lo]
-  omega
-
 /-- Common timer/clock/idle/reopen readback directly from `arrive_ack_with` (`c2`) on any
 open-data state (`Established`, `FinWait1`, `FinWait2`, `CloseWait`). -/
 theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -130,6 +118,7 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hfw2_um : c.state = .FinWait2 → c.send.una = c.send.max)
     (hcw_fin : c.state = .CloseWait → ∀ at', c.send.fin ≠ .Sent at')
+    (holdClock : EcnHoldClock c s.clock)
     (hclk : s.clock.val ≤ s'.clock.val) :
     ColdMaskSound c2 ∧
     c2.now = c.now ∧ c2.idle = c.idle ∧
@@ -139,7 +128,7 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     c2.probes_unanswered = c.probes_unanswered ∧
     (c2.timers.retransmit ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c.now.val ∧
-        min (t_arm + max 1000 c2.rtt.rto.val) seq.FAR.val ≤ c2.timers.retransmit.val) ∧
+        min (t_arm + rtoFloorOf c2) seq.FAR.val ≤ c2.timers.retransmit.val) ∧
     (c2.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c2.timers.persist.val) ∧
     PersistWake s'.clock c2 ∧
@@ -158,6 +147,7 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     c2.reopen.from_tw = false ∧
     c2.send.iss.val ≤ c2.send.una.val := by
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
+  have holdFloor := fun held => (holdClock hft (fun h => by rw [h] at hst; exact hst) held).2.floor
   have hncl : c.state ≠ .Closed := (open_data_state_ne hst).1
   have hntw : c.state ≠ .TimeWait := (open_data_state_ne hst).2.1
   have hnsr : c.state ≠ .SynReceived := (open_data_state_ne hst).2.2.2.1
@@ -202,6 +192,16 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   have hlh2 := inRangeFacts.last_heard_kept
   have hkaf2 := inRangeFacts.keep_alive_from_kept
   have hfa_tot := inRangeFacts.fin_transition
+  have cursor := inRangeFacts.cursor (hwf.connected hft).una_le_next (hwf.connected hft).next_le_max
+    hrangeInside.high
+  have held2 : c.ecn.timer_hold = true → c2.ecn.timer_hold = true :=
+    (TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_hold_sack _ _ _ _
+      (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift hrangeInside env.state env.cold
+      env.send_buf env.flight.planning env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight hgo).1
   -- Handle `FinWait2` directly via `arrive_ack_with_sync_total_detail_spec` (`¬ c.send.una < ack`!).
   by_cases hfw2 : c.state = .FinWait2
   · have hns1 : c.state ≠ .FinWait1 := by rw [hfw2]; intro h; cases h
@@ -231,7 +231,7 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
         ⟨hntw, Or.inr (owner ▸ inactive.resolve_left (fun h => h state2))⟩
       exact ⟨htw2.trans oldInactive.1, htwf2.trans oldInactive.2⟩
     have hus2_le : c2.retrans.una_since.val ≤ c.now.val := by
-      rcases hus2 with h | h <;> rw [show c2.retrans.una_since = _ from congrArg Prod.fst h]
+      rcases hus2.1 with h | h <;> rw [h]
       exact o_us
     have hos2_le : c2.outstanding_since.val ≤ c.now.val := by
       rcases hos2 with h | h
@@ -248,24 +248,25 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
       ?fromTwFw2, by rw [hiss2, huna2]; simp [hnadv]; exact env.iss_le_una⟩
     case rtoFw2 =>
       intro finite
-      rw [hrtt2]
       rcases hrt_or with same | armed
-      · rw [same] at finite ⊢; exact hNB.rto_floor at_ c inc hact finite
-      · rw [armed]; exact ⟨c.now.val, le_rfl, floor_of_deadline c c.now _ o_rlo (le_of_eq rfl)⟩
+      · rw [same] at finite ⊢
+        exact rtoFloorOf_kept held2 hrtt2 (hNB.rto_floor at_ c inc hact finite)
+      · rw [armed]; exact ⟨c.now.val, le_rfl, rtoFloorOf_deadline hrtt2 o_rlo (le_of_eq rfl)⟩
     case persFw2 =>
       intro finite
-      rcases hpers_tot with hpers2 | hpers2
-      · rw [hpers2] at finite ⊢
-        exact hNB.persist_floor at_ c inc hact finite
+      rcases hpers_tot with waited | hpers2
+      · obtain ⟨armedAt, before, floor⟩ := waited.floor (by rw [hnow2]) (by rw [hrtt2]; omega)
+          (hNB.persist_floor at_ c inc hact) finite
+        exact ⟨armedAt, by rwa [hnow2] at before, floor⟩
       · exact absurd hpers2 finite
     case persWFw2 =>
-      intro finite
-      rcases hpers_tot with hpers2 | hpers2
-      · have oldFinite : c.timers.persist ≠ seq.FAR := by rw [hpers2] at finite; exact finite
+      rcases hpers_tot with waited | hpers2
+      · refine waited.wake cursor.1 cursor.2 fun hpers2 finite => ?_
+        have oldFinite : c.timers.persist ≠ seq.FAR := by rw [hpers2] at finite; exact finite
         rcases hNB.persist_at_una at_ c inc hact oldFinite with eq | ⟨stamps, bound⟩
         · left; rw [hnxt2, huna2]; simp only [hnadv, ↓reduceIte]; exact eq
         · right; exact ⟨by rw [hagr2]; exact stamps, by rw [hpers2]; exact bound.trans (Nat.add_le_add_right hclk 1)⟩
-      · exact absurd hpers2 finite
+      · exact fun finite => absurd hpers2 finite
     case idleOffFw2 =>
       intro hoff0
       obtain ⟨d_min, -, d_off, -⟩ := hNB.idle_deadlines_exact at_ c hslot
@@ -349,6 +350,14 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
       | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | simp only [armed, TcpEffect.armedFinWait2]; split <;>
           exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have waited : PersistWaited c c2 := by
+    have stage : c2.send = r.send ∧ c2.now = r.now := by
+      rcases hcase with h | ⟨_, ⟨_, h⟩ | ⟨_, _, _, h, _, _⟩⟩ <;> rw [h] <;>
+        first
+        | exact ⟨rfl, rfl⟩
+        | simp only [armed, TcpEffect.armedFinWait2]; split <;> exact ⟨rfl, rfl⟩
+    exact r_pers.frame rfl hcr.2.2.2.2.2.2.1 (by rw [hcr.1]) stage.2 (by rw [stage.1]) (by rw [stage.1])
+      (by rw [stage.1])
   obtain ⟨old_tw, old_far⟩ := hNB.time_wait_only at_ c hslot ⟨hntw, Or.inl hfw2⟩
   have inactiveTimer (inactive : c2.state ≠ .FinWait2 ∨ c2.orphaned = false) :
       c2.timers.time_wait = seq.FAR ∧ c2.incarnation.tw_at_far = false := by
@@ -395,8 +404,7 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     by_cases hadv : c.send.una.val < ack.val
     · obtain ⟨⟨us, ps, os, -, -, -⟩, -, -, -⟩ := r_adv hadv
       refine ⟨?_, ?_, ?_⟩
-      · rcases us with h | h <;> rw [show r.retrans.una_since = _ from congrArg Prod.fst h]
-        exact o_us
+      · exact Nat.le_of_eq (congrArg UScalar.val us.1)
       · rcases os with h | h
         · change r.incarnation.outstanding_since.val ≤ c.now.val; rw [h]; exact o_os
         · change r.incarnation.outstanding_since.val ≤ c.now.val; rw [h]
@@ -405,7 +413,7 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
         · exact Or.inl h
     · obtain ⟨-, -, -, -, us, ps, os, -, -⟩ := r_same hadv
       refine ⟨?_, ?_, ?_⟩
-      · rcases us with h | h <;> rw [show r.retrans.una_since = _ from congrArg Prod.fst h]
+      · rcases us.1 with h | h <;> rw [h]
         exact o_us
       · rcases os with h | h
         · rw [h]; exact o_os
@@ -423,32 +431,24 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   case rto =>
     intro finite
     rw [hcr.2.2.2.2.2.1] at finite ⊢
-    rw [hcr.1]
     by_cases hadv : c.send.una.val < ack.val
     · obtain ⟨⟨-, -, -, rt, -, -⟩, -, -, -⟩ := r_adv hadv
-      have deadline : (core.num.U64.saturating_add c.now
-          (TcpEffect.rtoMs r)).val ≤ r.timers.retransmit.val := by
-        rcases rt with far | running | ⟨full, noEcho, hold, _⟩
-        · exact absurd far finite
-        · exact running
-        · have := r_held hadv full (Or.inl ⟨noEcho, hold⟩)
-          rw [r_now] at this; exact this
-      exact ⟨c.now.val, le_rfl, floor_of_deadline r c.now _ rRange.1 deadline⟩
+      exact rtoFloorOf_ack holdFloor hcr.1 rRange.1
+        (fun on _ => held2 on) rt finite
     · obtain ⟨hrtt, -, -, ⟨hrt_or, -⟩, -⟩ := r_same hadv
-      rw [hrtt]
       rcases hrt_or with same | armed
       · rw [same] at finite ⊢
-        exact hNB.rto_floor at_ c inc hact finite
+        exact rtoFloorOf_kept held2 (hcr.1.trans hrtt) (hNB.rto_floor at_ c inc hact finite)
       · rw [armed]
-        exact ⟨c.now.val, le_rfl, floor_of_deadline c c.now _ o_rlo (le_of_eq rfl)⟩
+        exact ⟨c.now.val, le_rfl, rtoFloorOf_deadline (hcr.1.trans hrtt) o_rlo (le_of_eq rfl)⟩
   case persF =>
     intro finite
-    rw [hcr.2.2.2.2.2.2.1, r_pers] at finite ⊢
-    exact hNB.persist_floor at_ c inc hact finite
+    obtain ⟨armedAt, before, floor⟩ := waited.floor (by rw [hnow2])
+      (by rw [hcr.1]; have := rRange.1; omega) (hNB.persist_floor at_ c inc hact) finite
+    exact ⟨armedAt, by rwa [hnow2] at before, floor⟩
   case persW =>
-    intro finite
-    have oldFinite : c.timers.persist ≠ seq.FAR := by
-      rw [hcr.2.2.2.2.2.2.1, r_pers] at finite; exact finite
+    refine waited.wake cursor.1 cursor.2 fun kept finite => ?_
+    have oldFinite : c.timers.persist ≠ seq.FAR := fun far => finite (kept.trans far)
     rcases hNB.persist_at_una at_ c inc hact oldFinite with eq | ⟨stamps, bound⟩
     · left
       rw [hnxt2, huna2]
@@ -459,7 +459,7 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
       · simp only [hadv, ↓reduceIte]; exact eq
     · right
       refine ⟨by rw [hagr2]; exact stamps, ?_⟩
-      rw [hcr.2.2.2.2.2.2.1, r_pers]
+      rw [kept]
       exact bound.trans (Nat.add_le_add_right hclk 1)
   case wake =>
     rcases hcase with h | ⟨_, ⟨_, h⟩ | ⟨_, idl, w, h, _, hwv⟩⟩
@@ -524,6 +524,7 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sackLen ce =
         ok (arrive.Reply.None, c'))
+    (holdClock : EcnHoldClock c s.clock)
     (hclk : s.clock.val ≤ s'.clock.val) :
     ColdMaskSound c' ∧
     c'.timers.retransmit = c2.timers.retransmit ∧
@@ -532,7 +533,7 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
     c'.timers.time_wait = seq.FAR ∧ c'.incarnation.tw_at_far = false ∧
     (c'.timers.retransmit ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧
-        min (t_arm + max 1000 c'.rtt.rto.val) seq.FAR.val ≤ c'.timers.retransmit.val) ∧
+        min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val) ∧
     (c'.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
     PersistWake s'.clock c' ∧
@@ -608,13 +609,13 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
       hrto2, hpersF2, hpersW2, inactiveTimer, hack2, hwake2, hidleOff2,
       hrlo2, hrhi2, hus2, hos2, hps2, hftw2, hisu2⟩ :=
     peerFin_ack_stage_timers hRows hNB hslot hopen hcs_nm hmatch0 env hgo
-      (fun h => by rw [hcw] at h; cases h) hcw_fin hclk
+      (fun h => by rw [hcw] at h; cases h) hcw_fin holdClock hclk
   obtain ⟨htw2, htwf2⟩ := inactiveTimer (Or.inl (by rw [hcw2]; exact conn.State.noConfusion))
   -- Accepted or let through by the zero-window allowance: the tail is the same but for the
   -- timestamp and CE steps, which only an acceptable segment takes.
   obtain ⟨_, _, isAcc, c3, c4, c5, c6, -, -, -, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
     aogw_go_tail_shape _ _ _ _ c sg bytes sack sackLen ce _ c' c2 hrun hr' hpass hsyn' hack' hgo
-  obtain ⟨hc5shape, _, _, h5rt, h5ack, h5tw, h5pers, h5wake, h5cms, _, h5off, h5on, -⟩ :=
+  obtain ⟨hc5shape, _, h5ecn, h5rt, h5ack, h5tw, h5pers, h5wake, h5cms, _, h5off, h5on, -⟩ :=
     pre_text_shape_any (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b hc5a hc5b
   have hcw5 : c5.state = .CloseWait := by rw [hc5shape]; exact hcw2
   have hrecv5 : c5.recv = c.recv := by rw [hc5shape]; exact hrecv2
@@ -768,7 +769,9 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
         fun _ => ⟨hpr_eq.trans (hpr5_on hid0), hlh_eq.trans (e_lh.trans hnow2),
           hkaf_eq.trans (e_kaf.trans hnow2)⟩⟩
   refine ⟨hcms', hrt', hack', hpers', htw', htwf',
-    by rw [hrt', hnow', hrtt']; exact hrto2,
+    by rw [hrt', hnow']; exact fun finite =>
+        rtoFloorOf_kept (fun on => by rw [hc'eq]; change c5.ecn.timer_hold = true; rw [h5ecn]; exact on)
+          hrtt' (hrto2 finite),
     by rw [hpers', hnow']; exact hpersF2,
     by intro hf; rw [hpers'] at hf; rw [hsend', hagr', hpers']; exact hpersW2 hf,
     hidle_cl.1, hidle_cl.2.1, hidle_cl.2.2.1, ?wake,

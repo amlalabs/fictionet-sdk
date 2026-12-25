@@ -153,7 +153,7 @@ theorem plus_of_rowsWitness {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (witness : RowsWitnessAt mem laws config key cookieKey deviceMtu s l cs) :
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h :=
-  ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs, witness⟩, rel.only_logged, rel.open_first⟩
+  ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs, witness⟩, rel.only_logged, rel.opened⟩
 
 theorem rowsWitnessAt_of_same_rows_same_hostLog
     {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
@@ -243,6 +243,8 @@ theorem rowsWitnessAt_of_same_rows_same_hostLog
           hDue.fin_queued_ready i row inc (hact_back i row inc ha)
         text_kept := fun i row inc ha =>
           hDue.text_kept i row inc (hact_back i row inc ha)
+        resend_kept := fun i row inc ha =>
+          (hDue.resend_kept i row inc (hact_back i row inc ha)).mono hclk
         fin_queued_progress := fun i row inc ha hf => by
           rcases hDue.fin_queued_progress i row inc (hact_back i row inc ha) hf with
             d1 | d2 | d3 | d4

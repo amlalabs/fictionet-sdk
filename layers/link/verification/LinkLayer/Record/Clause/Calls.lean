@@ -26,7 +26,13 @@ structure StationEvent (c : Link.Calls.Config) (q : Link.Calls.State) (e : Stati
     (match (generalizing := false) e, m with
        | .arp _ _ t _ _, m | .request t _ _ _ _, m | .flush t _ _, m => missedAt c q.nd t m
        | _, m => m = q.nd.missedDeadline)
-  next : q' = { q with arp := arp', nd := { q.nd with missedDeadline := m } }
+  next : q' = { q with
+    arp := arp'
+    nd := { q.nd with missedDeadline := m }
+    failed4 := match (generalizing := false) e with
+      | .arp _ _ t _ p =>
+        if q.arp.learns p.spa t arp'.table then q.failed4.filter (fun row => row.1 != p.spa) else q.failed4
+      | _ => q.failed4 }
   ip_not_nd :
     (∀ b f out, e = .ip b f out →
         ¬ (c.station.recog.Recognizes f.dst ∧ ∃ ip icmp, CarriesNd b f ip icmp) ∧

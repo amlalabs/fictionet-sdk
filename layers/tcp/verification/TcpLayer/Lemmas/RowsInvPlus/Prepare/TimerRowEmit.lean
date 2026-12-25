@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
+import TcpLayer.Lemmas.Timers.Row.Emit.EcnHoldClock
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.EmitObsKeptBase
@@ -380,9 +381,9 @@ theorem timer_row_emit_plus
   have hevs_logged : OnlyLogged (toHostLog evs) := by
     rw [hevs_eq]
     exact OnlyLogged.entry rfl
-  have hevs_nao : NoActiveOpen (toHostLog evs) := by
+  have hevs_nao : NoOpenOrTimer (toHostLog evs) := by
     rw [hevs_eq]
-    exact NoActiveOpen.conn (fun _ _ _ _ hc => by cases hc)
+    exact NoOpenOrTimer.conn (fun _ _ _ _ hc => by cases hc)
   have hquiet : ∀ h0 ∈ toHostLog evs, TcpLayerTopDataGeneralProcEvs.QuietOf nm t h0 := by
     rw [htoHost_evs]
     intro h0 hh0
@@ -443,28 +444,9 @@ theorem timer_row_emit_plus
         rw [hs''_clk]
         rcases TcpLayerTopFrameHost.slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, previous⟩
         · subst j; subst r0
-          intro _ live held far
-          have liveBefore : row.state ≠ .TimeWait := by
-            intro tw
-            change row.incarnation.state = .TimeWait at tw
-            rcases hcore.state_step with same | ⟨oldState, _⟩ | ⟨oldState, _⟩ | ⟨oldState, _⟩
-            · exact live (same.trans tw)
-            · rw [tw] at oldState; cases oldState
-            · rw [tw] at oldState; cases oldState
-            · rw [tw] at oldState; cases oldState
-          have heldBefore : row.ecn.timer_hold = true := hcore.ecn_hold_eq.symm.trans held
-          obtain ⟨_, _, timer, _, _⟩ := TcpLayerTopTimersBurstSent.sent_retransmit_timer
-            _ _ _ _ s'.clock row row' s'.built ready0.rto_ge hsent
-          rcases timer with retained | allocated
-          · exact hci.row_ecn_hold_clock at_ row hslot ready0.live liveBefore heldBefore
-              (retained.symm.trans far)
-          · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _⟩ :=
-              (hRows.slot_wf at_ row hslot).connected ready0.live
-            change row'.timers.retransmit.val =
-              min (s'.clock.val + min row.rtt.rto.val seq.FAR.val) U64.max at allocated
-            rw [far] at allocated
-            apply rto_clock_near_max cap
-            omega
+          have bounds := (hRows.slot_wf at_ row hslot).connected ready0.live
+          exact hcore.ecnHoldClock hsent ready0.rto_ge bounds.rto_max
+            (hci.row_ecn_hold_clock at_ row hslot) (Nat.le_refl _) (Nat.le_refl _)
         · exact hci.row_ecn_hold_clock j r0 previous
       case row_fresh_isn =>
         intro j r0 hs0
@@ -667,7 +649,7 @@ theorem timer_row_emit_plus
   have hPlus'' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' ((l ++ es) ++ evs)
       (h ++ [.down (.unit hd.requested out'.val)]) :=
     ⟨hKept'', hClk'', hQ'', ⟨cs', hR', ⟨hRows'', hRec''⟩, hNB'', hDue''⟩,
-      rel'.only_logged.appendCalls hevs_logged, rel'.open_first.appendCalls hevs_nao⟩
+      rel'.only_logged.appendCalls hevs_logged, rel'.opened.appendCalls hevs_nao⟩
   have hclk_form : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now = t := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci, heff_eq]
   have hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At

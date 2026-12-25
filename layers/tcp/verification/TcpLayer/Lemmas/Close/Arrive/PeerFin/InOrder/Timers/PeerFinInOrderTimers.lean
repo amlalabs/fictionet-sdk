@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RtoFloor
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -138,6 +139,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
         ok (arrive.Reply.None, c'))
     (htaken : c'.recv.fin = true)
     (hfw2_um : c.state = .FinWait2 → c.send.una = c.send.max)
+    (holdClock : EcnHoldClock c s.clock)
     (hclk : s.clock.val ≤ s'.clock.val) :
     ColdMaskSound c' ∧
     (c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .TimeWait) ∧
@@ -149,7 +151,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
       c'.timers.time_wait = seq.FAR ∧ c'.incarnation.tw_at_far = false) ∧
     (c'.timers.retransmit ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧
-        min (t_arm + max 1000 c'.rtt.rto.val) seq.FAR.val ≤ c'.timers.retransmit.val) ∧
+        min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val) ∧
     (c'.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
     PersistWake s'.clock c' ∧
@@ -221,13 +223,13 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
       hrto2, hpersF2, hpersW2, inactiveTimer, hack2, hwake2, hidleOff2,
       hrlo2, hrhi2, hus2, hos2, hps2, hftw2, hisu2⟩ :=
     peerFin_ack_stage_timers hRows hNB hslot hopen hcs_nm hmatch0 env hgo hfw2_um
-      (fun h => by rcases hst with h0 | h0 | h0 <;> rw [h0] at h <;> cases h) hclk
+      (fun h => by rcases hst with h0 | h0 | h0 <;> rw [h0] at h <;> cases h) holdClock hclk
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hopen).2.2.2.2
   obtain ⟨c3, c4, c5, c0, y, c6, hc3, a2, a3, a4, a5, -, -, -, -, h5fin, -, -, -, -, -,
     hrun0, hpost0, -, hylt, -, hyfresh, -, hyT, hyK, -, hyU, hyfin, -, -, -, -, -, hc'eq, -⟩ :=
     TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_step hRows hslot hmatch0 env hst hfresh
       hnoKept hseg hrst hsyn hack hfin hverd hbytes hpass hgo hrun htaken
-  obtain ⟨hc5shape, _, _, h5rt, h5ack, h5tw, h5pers, h5wake, _, _, h5off, h5on, -⟩ :=
+  obtain ⟨hc5shape, _, h5ecn, h5rt, h5ack, h5tw, h5pers, h5wake, _, _, h5off, h5on, -⟩ :=
     pre_text_shape_any (isAcc := true) (by rw [hrecv2]; exact env.next_lim) hc3 (fun _ => a2)
       (fun h => a3 (h rfl)) (fun _ => a4) (fun h => a5 (fun hc => h rfl hc))
   have hst5 : c5.state = c2.state := by rw [hc5shape]
@@ -449,6 +451,14 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
     rw [hc'eq]; change c6.user_timeout_ms = _; rw [hkeep56.kept.user_timeout_ms, hc5shape]; exact hutm2
   have hrtt' : c'.rtt = c2.rtt := by
     rw [hc'eq]; change c6.rtt = _; rw [hkeep56.kept.rtt, hc5shape]
+  have holdKept : c2.ecn.timer_hold = true → c'.ecn.timer_hold = true := fun held => by
+    have hy : y.ecn = c5.ecn := by rw [hyT]
+    have h6 : c6.ecn = y.ecn := by
+      rcases h6case with ⟨_, ⟨_, e⟩ | ⟨_, _, _, e, _, _⟩⟩ | ⟨_, e, _⟩ <;> rw [e]
+    rw [hc'eq]
+    change c6.ecn.timer_hold = true
+    rw [h6, hy, h5ecn]
+    exact held
   have hretrans' : c'.retrans = c2.retrans := by
     rw [hc'eq]; change c6.retrans = _; rw [hkeep56.kept.retrans, hc5shape]
   have hos' : c'.outstanding_since = c2.outstanding_since := by
@@ -524,7 +534,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
         c'.timers.time_wait = seq.FAR ∧ c'.incarnation.tw_at_far = false) ∧
       (c'.timers.retransmit ≠ seq.FAR →
         ∃ t_arm, t_arm ≤ c'.now.val ∧
-          min (t_arm + max 1000 c'.rtt.rto.val) seq.FAR.val ≤ c'.timers.retransmit.val) ∧
+          min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val) ∧
       (c'.timers.persist ≠ seq.FAR →
         ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
       PersistWake s'.clock c' ∧
@@ -586,7 +596,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
           · exact hw2
           · rw [hw2]; exact hNB.timers_wake_eq at_ c hslot
       refine ⟨fun h => absurd h hntw', fun _ => ⟨hrt', hack', hpers', htw', htwf'⟩,
-        by rw [hrt', hnow', hrtt']; exact hrto2,
+        by rw [hrt', hnow']; exact fun finite => rtoFloorOf_kept holdKept hrtt' (hrto2 finite),
         by rw [hpers', hnow']; exact hpersF2,
         by intro hf; rw [hpers'] at hf; rw [hsend', hagr', hpers']; exact hpersW2 hf,
         fun h => absurd ut' h, fun h => absurd idl' h,
@@ -619,7 +629,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
         e_kao e_pr0 (e_kaf.trans hnow'.symm) (by rw [hos', hnow']; exact hos2)
         (by rw [hsend']; exact hisu2) hka_eq' hut_eq' hidl_eq'
       refine ⟨fun h => absurd h hntw', fun _ => ⟨hrt', hack', hpers', htw', htwf'⟩,
-        by rw [hrt', hnow', hrtt']; exact hrto2,
+        by rw [hrt', hnow']; exact fun finite => rtoFloorOf_kept holdKept hrtt' (hrto2 finite),
         by rw [hpers', hnow']; exact hpersF2,
         by intro hf; rw [hpers'] at hf; rw [hsend', hagr', hpers']; exact hpersW2 hf,
         hcl'.ut_valid, hcl'.idle_pos,

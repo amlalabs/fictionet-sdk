@@ -680,8 +680,8 @@ fn syn_ack_resent_after_our_fin_in_fin_wait_1() {
 /// `RowRecovery.resent_sync` witness. The peer's SYN offers a window of two, the places of our SYN
 /// and our FIN. CLOSE in SYN-RECEIVED sends our FIN (FIN-WAIT-1, SND.UNA = ISS, SND.MAX = ISS + 2).
 /// The retransmission timer expires: timeout recovery, SND.NXT back to ISS. The SYN,ACK goes again
-/// (`timer_resent_end` = ISS + 1), then the FIN at ISS + 1 goes again. The FIN is a timer
-/// retransmission in the spec (`timerResentPosition`), so `timer_resent_end` moves to SND.MAX. When
+/// (`timer_resent.end` = ISS + 1), then the FIN at ISS + 1 goes again. The FIN is a timer
+/// retransmission in the spec (`timerResentPosition`), so `timer_resent.end` moves to SND.MAX. When
 /// the peer closed the window in between, the FIN waits for the ACK of our SYN.
 #[test]
 fn a_fin_resent_after_a_timeout_with_our_syn_unacked_moves_timer_resent_end() {
@@ -759,10 +759,10 @@ fn check_fin_at_timeout_with_our_syn_unacked(closes_window: bool) {
     assert_eq!(row.send.una, iss);
     assert_eq!(row.send.max, iss + 2);
     println!(
-        "iss {iss} timer_resent_end {} next {} max {}",
-        row.send_cold.timer_resent_end, row.send.next, row.send.max
+        "iss {iss} timer_resent.end {} next {} max {}",
+        row.send_cold.timer_resent.end, row.send.next, row.send.max
     );
     // With ISS + 1 resent by the timer the frontier covers the FIN: SND.MAX.
     let covered = if closes_window { iss + 1 } else { iss + 2 };
-    assert_eq!(row.send_cold.timer_resent_end, covered);
+    assert_eq!(row.send_cold.timer_resent.end, covered);
 }

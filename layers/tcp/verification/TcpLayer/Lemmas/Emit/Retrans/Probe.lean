@@ -27,7 +27,7 @@ import TcpLayer.Lemmas.Stream.ProbeRto
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
-import TcpLayer.Lemmas.Timers.Plan.ZeroWindow.PlanZeroWindowProbe
+import TcpLayer.Lemmas.Timers.Burst.Host.BuildHeaderLen
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Karn
@@ -133,24 +133,24 @@ theorem probe_since_sent
   rw [hend, ← C.hnow] at h
   exact h
 
-/-- With a zero send window the planner sends text only as the one octet at SND.UNA
-(`plan_zero_window_probe`). -/
-theorem zero_window_text_at_una
-    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
-    (hw0 : row.send.window = 0#u64) :
-    0 < s'.built.plan.text.val → s'.built.plan.seq.val = row.send.una.val := by
-  intro ht
-  obtain ⟨source, hsend, hsack, hplan⟩ := C.ready.plan_origin ht
-  have hsrc : source.incarnation.send = row.incarnation.send := hsend
-  have hlen : source.sacked.len.val ≤ ((runsLaw laws).view source.sacked.rows).length := by
-    rw [hsack]
-    exact (C.hRows.slot_wf at_ row C.hslot).sack_board.len_le
-  have hunx := ((C.hRows.slot_wf at_ row C.hslot).connected C.hft).una_le_next
-  obtain ⟨_, hseqU⟩ := TcpLayerTopTimersPlanZeroWindow.plan_zero_window_probe
-    (runsLaw laws) hplan hlen (by rw [hsrc]; exact congrArg UScalar.val hw0)
-    (by rw [hsrc]; exact hunx) (by rw [hsrc]; exact C.ready.next_max) s'.built.plan rfl ht
-  rw [hsrc] at hseqU
-  rw [hseqU]
+/-- The planned text fits the 65535 octets of a segment. -/
+theorem text_le
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    s'.built.plan.text.val ≤ 65535 := by
+  obtain ⟨_, total, most, _, _⟩ :=
+    TcpLayerTopTimersBurstHost.build_header_and_len _ _ _ _ row s'.built.plan s'.built
+      C.ready.cold_tx_sound C.ready.tx_ok C.ready.built_ok
+  by_cases none_ : s'.built.plan.text.val = 0
+  · omega
+  · have some_ := Nat.pos_of_ne_zero none_
+    have same : (UScalar.cast .Usize s'.built.plan.text).val = s'.built.plan.text.val := by
+      rw [UScalar.cast_val_eq]
+      have low := (C.hspan some_).1
+      have high := (C.hspan some_).2.1
+      have small : row.send_buffer.len.val < 2 ^ UScalarTy.Usize.numBits := row.send_buffer.len.hBounds
+      exact Nat.mod_eq_of_lt (by omega)
+    rw [same] at total
+    omega
 
 /-- A segment that occupies sequence space starts at or past SND.UNA (`HeldBelow`). -/
 theorem una_le_seq
@@ -255,7 +255,7 @@ theorem probe_cond_iff
     have hat : s'.built.plan.seq.val = row.send.una.val := by
       by_contra hne
       have hgt : row.send.una.val < s'.built.plan.seq.val := by omega
-      have ht0 : ¬ 0 < s'.built.plan.text.val := fun ht => hne (zero_window_text_at_una C hw0 ht)
+      have textLe := text_le C
       have hfalse := occupies_before C.hseq hgt (by
         change s'.built.plan.seq.val ≤ row.incarnation.send.max.val at seqMax
         change row.incarnation.send.max.val - row.incarnation.send.una.val +

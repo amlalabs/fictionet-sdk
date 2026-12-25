@@ -3,7 +3,10 @@ import StackProofs.Top.Control.LeftOnly
 import StackProofs.Top.Control.Refused4
 import StackProofs.Top.Glue.PollNativeDefaultHops4
 import StackProofs.Top.Glue.PollNativeNoRedirectArrival
-import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixArrive
+import StackProofs.Top.Glue.IpSameReading
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
 /-! One native IPv4 arrival, described once at the local routed state, gives
@@ -319,7 +322,7 @@ theorem RoutedV4Arrival.arrives {s local_ s' : StackDriven.IpState R MB}
   have quiet {es : List IpNativeRoutedEv} {q' : Whole.State} {b u}
       (suffix : RoutedV4Suffix c₀ { st with q := q } local_.host.now.val t es s'.host.now.val q')
       (obs : RoutedV4Obs c₀ es b [] u) :=
-    suffix.counts_none obs le (ip_arrive_keeps_six_fit run).limit4_eq (fun _ _ _ no => by cases no)
+    suffix.counts_none obs le (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws run)).limit4_eq (fun _ _ _ no => by cases no)
   have control {es : List IpNativeRoutedEv} {q' : Whole.State} {b u}
       (suffix : RoutedV4Suffix c₀ { st with q := q } local_.host.now.val t es s'.host.now.val q')
       (obs : RoutedV4Obs c₀ es b [] u) (_ : ErrorsCounted local_.host.limit4 local_.host.now.val (errorTimes4 l))

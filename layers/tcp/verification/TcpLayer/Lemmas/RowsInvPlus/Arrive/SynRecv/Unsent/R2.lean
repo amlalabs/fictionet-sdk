@@ -412,7 +412,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have hPlus_after : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h := by
     simpa only [events, List.append_assoc] using
       (⟨kept.kept, kept.clock_inv, kept.host_queue,
-        ⟨cs', afterReads, afterPlus, afterNB, afterDue⟩, kept.only_logged, kept.open_first⟩ :
+        ⟨cs', afterReads, afterPlus, afterNB, afterDue⟩, kept.only_logged, kept.opened⟩ :
         TcpTopInvPlus mem laws config key cookieKey deviceMtu after ((l ++ clockEvents) ++ tickEvents) h)
   have hRel_after : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h := hPlus_after.toRel
   have hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At (effNow s now).val events := by

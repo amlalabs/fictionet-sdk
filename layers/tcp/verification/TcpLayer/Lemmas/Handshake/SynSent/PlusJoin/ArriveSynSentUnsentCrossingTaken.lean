@@ -579,8 +579,8 @@ theorem arrive_synSent_unsent_crossing_taken
     rw [sb.recv_eq]; exact fresh0.unacked_zero
   have ackFarSeat : rowSeat.timers.ack = seq.FAR := by
     rw [sb.timers_eq]; exact fresh0.ack_far
-  have tsSmallSeat : rowSeat.send_cold.ts_bytes.val < 2147483648 := by
-    rw [sb.ts_bytes_eq]; exact fresh0.ts_bytes_small
+  have tsSmallSeat : rowSeat.send_cold.ts_bytes.val = 0 := by
+    rw [sb.ts_bytes_eq]; exact fresh0.ts_bytes_zero
   have tsAtSeat : rowSeat.send_cold.ts_bytes_at.val ≤ rowSeat.now.val := by
     rw [sb.ts_bytes_at_eq, sb.now_eq]; exact fresh0.ts_bytes_at_le
   have hecn : after.agreed.ecn = .On → x.seg.isEcnSetupSyn = true := by
@@ -597,7 +597,7 @@ theorem arrive_synSent_unsent_crossing_taken
   have hTs := TcpLayerTopHandshakeSynSentCrossingSync.crossing_ts_sync (deviceMtu := deviceMtu) (lwB := bufLaw laws)
     (lwE := runsLaw laws) (l' := (l ++ prelude) ++ es) (nm := slotRecordId at_ rowSeat)
     (a' := a') (x := x) (m := m) noProc rfl specSyn fresh0.bytes_zero
-    (by show after.incarnation.send_cold.ts_bytes.val < _; rw [hsendCold.1]; exact tsSmallSeat)
+    (by show after.incarnation.send_cold.ts_bytes.val = 0; rw [hsendCold.1]; exact tsSmallSeat)
     (by
       show after.incarnation.send_cold.ts_bytes_at.val ≤ after.now.val
       rw [hsendCold.2, hnowv]
@@ -615,7 +615,7 @@ theorem arrive_synSent_unsent_crossing_taken
     hlasN hnextU edgeAfter
   have hEcn := crossing_ecn_sync_unsent (l' := (l ++ prelude) ++ es) (a' := a') (x := x) (m := m)
     matchedSeat sb.state_eq noProc noSyns rfl specAckOff specSyn rfl eceClearSeat holdClearSeat
-    hecnState.1 hecnState.2.1 hecnState.2.2.1 hecnState.2.2.2 hecnAN
+    hecnState.1 hecnState.2.1 hecnState.2.2.1 hecnState.2.2.2.1 hecnAN
     (fun he hset => by
       have hset' : spec.isEcnSetupSyn = true := hset
       unfold Segment.isEcnSetupSyn at hset'
@@ -677,7 +677,23 @@ theorem arrive_synSent_unsent_crossing_taken
     show (match after.incarnation.agreed.stamps with | .On => true | .Off => false) = _
     rw [h', ← tsOfferSeat, ← hsome]
     cases (TcpLayerUser.connSynTimestampOffer rowSeat && sg.stamps.isSome) <;> rfl
-  have hrest := crossing_hrest_unsent (hnoCong := hnoCong) (hcmss := opened.1)
+  obtain ⟨took, kept⟩ := TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_edge
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    { rowSeat with now := nativeClock } after decoded.options.mss decoded.options.window_scale
+    decoded.options.sack_permitted sg bytes rowSeat.agreed.receive_shift v noAck noRst synSet
+    roomSeat positive shiftBound arrival
+  -- The highest edge stays below ISS while our SYN is unsent.
+  have low : after.send.edge.val ≤ 4294967296 := by
+    have same : after.send.edge = rowSeat.send.edge :=
+      kept.trans (ite_eq_right (show ¬ rowSeat.send.iss < rowSeat.send.max by
+        rw [sb.max_iss]; exact lt_irrefl _))
+    rw [same]
+    exact ((matchedSeat.edge_sync fourSeat (by rw [sb.state_eq]; nofun)).unset
+      (TcpLayerEdge.maxOfferedEdge_no_syn noSyns)).2
+  have narrow : after.send.taken.val ≤ 65535 :=
+    took.trans_le (Nat.le_of_lt_succ sg.window.hBounds)
+  have hrest := crossing_hrest_unsent (hnoCong := hnoCong) (hcmss := opened.1) (low := low) (narrow := narrow)
     (answered := TcpLayerReplyWithheld.answered_of_accepted rfl)
     (hsendPos := TcpLayerTopHandshakeSynSentCrossingCompose.crossing_sendMssPos
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -763,7 +779,7 @@ theorem arrive_synSent_unsent_crossing_taken
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) :=
     crossing_procRowOk_unsent sb.rows sb.notBefore sb.slot listSeat matchedSeat sb.state_eq
       sb.max_iss noSyns oldClockSeat noAck noRst synSet roomSeat positive arrival
-      (fun hi => (honN hi).1) (hecnState.2.2.2.trans holdClearSeat) hmatch freshSeat openedSeat
+      (fun hi => (honN hi).1) holdClearSeat (hecnState.2.2.2.1.trans holdClearSeat) hmatch freshSeat openedSeat
   have hrecStep : RowRecords deviceMtu (runsLaw laws) rowSeat inc →
       RowRecords deviceMtu (runsLaw laws) after
         (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
@@ -790,7 +806,7 @@ theorem arrive_synSent_unsent_crossing_taken
       arrival nextSeat
   obtain ⟨related, atTime, onTime, recStep⟩ :=
     TcpLayerTopRowsInvPlusArriveSynSent.synSent_crossing_step_records
-      (values := TcpLayerTopHandshakeSynSentFirstValues.crossing_firstOf optionsRep.mss optionsRep.ws
+      (values := TcpLayerTopHandshakeSynSentFirstValues.crossing_firstOf optionsRep.mss optionsRep.ws (stamped := htsX)
         fun sh hw => by
           have shift := ((TcpLayerTopHandshakeSynSentCrossingArrive.agree_crossing_parts _ _ _ _ _ _ _ _ _ _ _
             hagree).2.2 sh hw).1

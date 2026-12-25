@@ -1279,7 +1279,7 @@ fn path_mtu_retry_in_timeout_recovery_stops_at_timer_resent_end() {
     let seg0 = out[..n].to_vec();
 
     // Tick until RTO resends the 200 bytes (advancing send.next == send.max
-    // and timer_resent_end == una + 200 while staying in Recovery::Timeout).
+    // and timer_resent.end == una + 200 while staying in Recovery::Timeout).
     let mut rto_t = 0;
     for t in (300..10_000).step_by(10) {
         a.fire_timers(t);
@@ -1309,7 +1309,7 @@ fn path_mtu_retry_in_timeout_recovery_stops_at_timer_resent_end() {
     let seq2 = seq_of(&seg2);
 
     // PTB(600) arrives (new send_mss = 560) while still in timeout recovery.
-    // Because seg2 starts strictly past timer_resent_end, retrying it during
+    // Because seg2 starts strictly past timer_resent.end, retrying it during
     // timeout recovery would create a non-contiguous timer-resent hole.
     assert_eq!(
         crate::common::icmp_error(&mut a, 0, too_big_v4(600), seq2),
@@ -1318,7 +1318,7 @@ fn path_mtu_retry_in_timeout_recovery_stops_at_timer_resent_end() {
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 560);
     assert!(
         crate::common::pull(&mut a, &mut out, rto_t + 2).is_none(),
-        "path retry during timeout recovery must not jump past timer_resent_end"
+        "path retry during timeout recovery must not jump past timer_resent.end"
     );
 
     // Deliver seg0 and seg1 so the peer ACKs through seg1, exiting timeout

@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RtoFloor
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -66,7 +67,7 @@ structure ChangedNotBefore (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M B
   rto_floor : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     row'.timers.retransmit ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row'.now.val ∧
-      min (t_arm + max 1000 row'.rtt.rto.val) seq.FAR.val ≤ row'.timers.retransmit.val
+      min (t_arm + rtoFloorOf row') seq.FAR.val ≤ row'.timers.retransmit.val
   persist_floor : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     row'.timers.persist ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row'.now.val ∧
@@ -169,8 +170,9 @@ structure ChangedDue (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn R
     row'.send.una = row'.send.max →
     row'.send_buffer.len = 0#usize →
     row'.ecn.timer_hold = false →
-    RowReadyOrDeferred row' ∨ row'.send.window = 0#u64
+    RowReadyOrDeferred row' ∨ WindowShut row'.send
   text_kept : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → TextKept row'
+  resend_kept : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → ResendKept row' s'.clock
   unsent_progress : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     HasFourTuple row'.state →
     row'.state ≠ .SynSent →
@@ -315,7 +317,7 @@ theorem due_after_slots {l' : List (CallsEv Msg)}
     { owed_conn_replies := ?_, active_open_syn_due := ?_, ack_deadline_armed := ?_,
       unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_,
       fin_queued_progress := ?_,
-      fin_queued_ready := ?_, text_kept := ?_, unsent_progress := ?_, pending_reset_tracked := ?_,
+      fin_queued_ready := ?_, text_kept := ?_, resend_kept := ?_, unsent_progress := ?_, pending_reset_tracked := ?_,
       pending_report_pullable := ?_ }
   · intro i r0 inc0 hact_i
     rcases active i r0 inc0 hact_i with C | hact1
@@ -380,6 +382,10 @@ theorem due_after_slots {l' : List (CallsEv Msg)}
     rcases active i r0 inc0 hact_i with C | hact1
     · exact C.text_kept hact_i
     · exact before.text_kept i r0 inc0 hact1
+  · intro i r0 inc0 hact_i
+    rcases active i r0 inc0 hact_i with C | hact1
+    · exact C.resend_kept hact_i
+    · exact (before.resend_kept i r0 inc0 hact1).mono clock
   · intro i r0 inc0 hact_i hft0 hnss hbuf heq
     rcases active i r0 inc0 hact_i with C | hact1
     · exact C.unsent_progress hact_i hft0 hnss hbuf heq
@@ -530,6 +536,8 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
       (ready_mono how)
   text_kept := fun hact =>
     (hDue.text_kept at_ row inc (active_before H hact.2.1)).of_frame (ready_mono how)
+  resend_kept := fun hact =>
+    (hDue.resend_kept at_ row inc (active_before H hact.2.1)).of_frame (ready_mono how) H.clk_le
   unsent_progress := fun hact hft0 hnss hbuf heq => by
     rcases hDue.unsent_progress at_ row inc (active_before H hact.2.1) hft0 hnss hbuf heq with
       hrd | hp | hsat

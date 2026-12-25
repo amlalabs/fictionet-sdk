@@ -190,7 +190,7 @@ structure SynSentFacts {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : 
   unacked_zero : row.recv.unacknowledged = 0#u8
   urgent_clear : row.recv_cold.urgent_signaled = false
   no_owed : owedReplies inc.agreed inc.proto = []
-  ts_bytes_small : row.send_cold.ts_bytes.val < 2147483648
+  ts_bytes_zero : row.send_cold.ts_bytes.val = 0
   ts_bytes_at_le : row.send_cold.ts_bytes_at.val ≤ row.now.val
   prev_loss_zero : row.send_cold.prev_loss_end = 0#u64
   ece_clear : row.ecn.ece_owed = false

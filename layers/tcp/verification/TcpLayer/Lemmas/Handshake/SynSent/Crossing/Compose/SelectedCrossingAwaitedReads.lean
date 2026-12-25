@@ -365,10 +365,10 @@ theorem selected_crossing_awaited_reads {B E : Type}
   have next : after.recv.next.val = after.recv.irs.val + 1 := by
     show after.incarnation.recv.next.val = after.incarnation.recv.irs.val + 1
     rw [irsRead, nextRead]
-  have small : after.send_cold.ts_bytes.val < 2147483648 := by
-    show after.incarnation.send_cold.ts_bytes.val < _
+  have small : after.send_cold.ts_bytes.val = 0 := by
+    show after.incarnation.send_cold.ts_bytes.val = 0
     rw [cold.1]
-    exact fresh.ts_bytes_small
+    exact fresh.ts_bytes_zero
   have stampClock : after.send_cold.ts_bytes_at.val ≤ after.now.val := by
     show after.incarnation.send_cold.ts_bytes_at.val ≤ after.now.val
     rw [cold.2, nowRead]

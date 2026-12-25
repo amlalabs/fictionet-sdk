@@ -545,6 +545,7 @@ private theorem early_release_frame
     (xs := tags) (recordsFit := fun result => result = records)
     (stillReopen := fun nonclosed => (nonclosed rfl).elim)
     (way := by cases report <;> exact Or.inl rfl)
+    (timer := .none (by cases report <;> rfl))
     (ordinary := by
       intro i tag t present impossible
       rw [hostLog] at present
@@ -625,10 +626,10 @@ private theorem early_release_frame
       · rw [afterEq]
         exact early_release_slot old window
       · intro _ timed
-        exact ⟨ended, ⟨net, netEq, by rw [protoSnoc]; exact owedReplies_snoc_closed _ _ _ _,
-          by rw [protoSnoc]; exact pendingAbort_snoc_closed _ _ _ _, fun _ => ended, (by exact_flag pending),
-          fun _ => Or.inr ended, fun _ => ended, fun _ _ _ _ _ => Or.inr (Or.inr ended),
-          fun _ _ _ _ _ _ _ => Or.inr ended⟩, timed ended⟩)
+        exact TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended ended netEq
+          (by rw [protoSnoc]; exact owedReplies_snoc_closed _ _ _ _)
+          (by rw [protoSnoc]; exact pendingAbort_snoc_closed _ _ _ _) (by exact_flag pending)
+          (timed ended))
     (hdtw := fun _ _ nonclosed _ => (nonclosed rfl).elim)
   obtain ⟨related, found, readAfter, rowsAfter, nbAfter, dueAfter, _, rfl⟩ := result
   have logAfter : toHostLog (L ++ es) = toHostLog L ++ tags.map (HostEv.conn n) := by

@@ -28,6 +28,7 @@ import TcpLayer.Effect.Seq.Constants
 import RfcAcceptance
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.OfferRow.ResumeSettled
 import TcpLayer.Acceptance.SliceFixtures
 import TcpSegmentCheck
 import LayerTcpAcceptance.Segments
@@ -134,6 +135,7 @@ theorem plan_row_reopen_wit :
   rw [hseat _ ?quiet, bind_ok]
   case quiet => decide +kernel
   simp only [bind_ok, TcpEffect.seated]
+  rw [TcpLayerTopTimersOfferRow.resume_wait_unacked rfl rfl, bind_ok]
   have hplan_syn : ∀ (c : conn.Conn (Slice U8) (Slice assemble.Run)),
       c.incarnation.state = .SynSent → c.incarnation.send.next = c.incarnation.send.iss →
       output.Conn.plan asRef asMut asRefRuns asMutRuns c =

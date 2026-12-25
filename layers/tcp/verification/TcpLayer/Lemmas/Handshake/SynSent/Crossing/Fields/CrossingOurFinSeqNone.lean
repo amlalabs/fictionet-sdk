@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Log
 import TcpLayer.Lemmas.PeerWsOffered
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Row.Edge.Handshake
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 
@@ -312,6 +313,30 @@ theorem crossing_snd_sync (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
     exact ⟨hwl1, hwl2, hwin⟩
   · intro _ _ _ hn
     cases hn
+
+/-- The first window is that of the crossing `<SYN>`, and its right edge from SND.UNA is the highest
+one offered (`edge_sync`). -/
+theorem crossing_edge_sync (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
+    (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = false)
+    (hinit : x.seg.isInitialSyn = true)
+    (huna0 : row.send.una = row.send.iss) (hiss : row'.send.iss = row.send.iss)
+    (huna : row'.send.una = row.send.una) (maxLim : row.send.iss.val < seq.LIMIT.val)
+    (taken : peerWindow x.seg 0 = row'.send.taken.val) (width : row'.send.taken.val ≤ 65535)
+    (edge : row'.send.edge = core.num.U64.saturating_add row.send.una row'.send.taken) :
+    Fld.edge_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
+  simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
+  intro _ _
+  have sameSnd := sndState_agreed_noProc a' inc.agreed _ hnp
+  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
+  have start : row'.send.una = row'.send.iss := by rw [huna, huna0, hiss]
+  have right : row'.send.edge.val = row'.send.una.val + row'.send.taken.val := by
+    rw [edge, core.num.U64.saturating_add_val_eq, huna, huna0]
+    scalar_tac
+  rw [sndState_crossingInc hs hnp hact hackf hinit,
+    TcpLayerEdge.maxOfferedEdge_crossing hnp hact hackf hinit (by rw [sameSnd, hs.iss]; rfl)
+      (wnd_noProc _ _ hnp),
+    sameSnd, hs.una, ← huna0, ← huna, taken]
+  exact .of_first right (by omega) (fun h => by rw [start] at h; exact absurd h (Nat.lt_irrefl _))
 
 /-- `sent_before`: no octet past SND.MAX = ISS + 1 has been sent. -/
 theorem crossing_sent_before {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}

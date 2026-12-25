@@ -380,7 +380,7 @@ def Fld.all : List Fld :=
     .syn_recv_not_resumed, .syn_recv_listen_carried, .agreed_scaling_sync, .agreed_sack_sync,
     .repair_sack_sync, .live_sync, .state_sync,
     .fin_called_iff,
-    .fin_in_closing, .fin_sent_iff, .snd_sync, .unsent_syn_no_syns, .rcv_sync,
+    .fin_in_closing, .fin_sent_iff, .snd_sync, .edge_sync, .unsent_syn_no_syns, .rcv_sync,
     .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .our_syns_ws, .ts_sync, .settings_sync,
     .cong_sync, .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .device_mss_sync, .v6_device, .smss_le_send_mss, .path_room, .syn_unacked_no_text,
     .syn_ack_peer_sync, .ecn_setup_syn_ack, .urgent_sync, .alive_sync, .ack_allowance_sync, .ack_owed_read,
@@ -430,7 +430,7 @@ def StateNeutral : conn.State → Bool
 /-- Field `f` reads the row's state only through `HasFourTuple`, `≠ TIME-WAIT`
 and the LISTEN, TIME-WAIT, CLOSING, LAST-ACK and FIN-WAIT-2 tests. -/
 def Fld.stateBlind : Fld → Bool
-  | .pair_eq | .listening_eq | .state_sync | .fin_called_iff | .fin_sent_iff | .snd_sync
+  | .pair_eq | .listening_eq | .state_sync | .fin_called_iff | .fin_sent_iff | .snd_sync | .edge_sync
   | .unsent_syn_no_syns | .rx_ack_window_sync | .cong_sync | .cubic_sync | .ecn_sync
   | .owed_sync | .repair_sack_sync
   | .receive_mss_ok | .device_mss_sync | .v6_device | .smss_le_send_mss | .urgent_sync | .retrans_sync | .probe_at_sync | .rto_sync

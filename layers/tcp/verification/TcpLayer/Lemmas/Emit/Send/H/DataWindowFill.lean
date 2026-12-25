@@ -87,7 +87,10 @@ theorem finWindow_of_ctx
     have offset := off_eq row.send.una.val (s'.built.plan.seq.val + s'.built.plan.text.val) 0 starts
     rw [show UInt32.ofNat 0 = 0 from rfl, UInt32.add_zero] at offset
     rw [position, huna, offset]
-    rcases place with inside | atUna
+    have sync := C.hrm0.edge_sync C.hft notTimeWait
+    have literal := sync.taken_eq w hw
+    rcases sync.fin_cases (by rw [hw]; exact Option.some_ne_none _) place with inside | inside | atUna
+    · left; omega
     · left; omega
     · by_cases zero : w.2.2 = 0
       · right; left; exact ⟨zero, by omega⟩
@@ -157,10 +160,12 @@ theorem dataWindow_of_ctx
     simp only [peerAckWindow, hw, Option.map_some]
     rw [hfirst, huna, off_eq _ _ _ una_le]
     have hit : i < s'.built.plan.text.val := by rw [← C.hdlen]; exact hi
-    simp only [conn.Conn.send] at heff una_le hpw
+    have literal := (C.hrm0.edge_sync hft hntw).taken_eq w hw
+    simp only [conn.Conn.send] at heff una_le hpw literal
     rcases hpw with h0 | hin | ⟨h1, hsu⟩
     · omega
-    · left; omega
+    · have inside := openWindow_cases (send := row.incarnation.send) hin
+      left; omega
     · by_cases hz : w.2.2 = 0
       · right; left; exact ⟨hz, by omega⟩
       · left; omega

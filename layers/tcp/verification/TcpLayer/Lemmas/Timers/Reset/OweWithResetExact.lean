@@ -425,16 +425,6 @@ theorem or_deferred_rows_and_owed_eq (m : U8) :
     simp
   exact congrArg BitVec.toNat hbv
 
-theorem deferRow_cold_bit (c : U8) :
-    ((c ||| conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) ≠ 0 := by
-  rw [← UScalar.val_and]
-  have hbv : ((c ||| conn.COLD_DEFERRED) &&& conn.COLD_DEFERRED).bv = conn.COLD_DEFERRED.bv := by
-    rw [UScalar.bv_and, UScalar.bv_or, bv8_or_self_and]
-  have hv : ((c ||| conn.COLD_DEFERRED) &&& conn.COLD_DEFERRED).val = conn.COLD_DEFERRED.val :=
-    congrArg BitVec.toNat hbv
-  rw [hv]
-  rewrite [conn.COLD_DEFERRED_eq]; decide
-
 end Deferred
 
 section OfferReset

@@ -32,6 +32,13 @@ theorem learn_same {s t s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {link 
     unfold Link.place_of; rw [rows, used, hint]
   have held : ∀ i, Link.held mem t i now = Link.held mem s i now := fun i => by
     unfold Link.held; rw [rows]
+  have preferred {i count home : Usize} (read : preferredPlace mem s now address i count = ok home) :
+      preferredPlace mem t now address i count = ok home := by
+    unfold preferredPlace at *
+    split <;> rename_i index
+    · rw [ite_eq_left index] at read
+      simpa only [Link.failed4_place, rows] using read
+    · simpa only [ite_eq_right index] using read
   have before {i count : Usize} {b : When × Origin} (h : LearnBefore mem s i count b) :
       LearnBefore mem t i count b := by
     cases h with
@@ -57,10 +64,10 @@ theorem learn_same {s t s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {link 
   | refused ordinary count at_ none refuse =>
     rw [← rows, ← used, ← hint]
     exact .refused (group.trans ordinary) (len.trans count) (place.trans at_) ((held _).trans none) refuse
-  | full ordinary count at_ none add kept noPlace =>
+  | full ordinary count at_ none add selected kept noPlace =>
     rw [← rows, ← used, ← hint]
     exact .full (group.trans ordinary) (len.trans count) (place.trans at_) ((held _).trans none) add
-      (before kept) (takes noPlace)
+      (preferred selected) (before kept) (takes noPlace)
   | locked ordinary count at_ live asMut write lock =>
     dsimp only
     rw [← used, ← hint]
@@ -75,14 +82,14 @@ theorem learn_same {s t s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {link 
     rw [← used, ← keep]
     exact .merged (group.trans ordinary) (len.trans count) (place.trans at_) ((held _).trans live)
       (by rw [rows]; exact asMut) write unlocked ran
-  | @added _ _ at1 used1 pair _ rows' back _ ordinary count at_ none add kept taken room nextUsed asMut write remember =>
+  | @added _ _ _ at1 used1 pair _ rows' back _ ordinary count at_ none add selected kept taken room nextUsed asMut write remember =>
     obtain ⟨sameRows, sameUsed, ran⟩ := remembers (b := { t with
       neighbours := back rows', neighbours_used := grownUsed t.neighbours_used used1 }) (by rfl) remember
     rw [sameRows, sameUsed]
     dsimp only
     rw [← used]
     exact .added (group.trans ordinary) (len.trans count) (place.trans at_) ((held _).trans none) add
-      (before kept) (takes taken) room nextUsed (by rw [rows]; exact asMut)
+      (preferred selected) (before kept) (takes taken) room nextUsed (by rw [rows]; exact asMut)
       (by rw [keep]; exact write) ran
 
 end LinkEffect

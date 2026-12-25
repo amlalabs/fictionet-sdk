@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.OurSynsWs
 import Endpoints
 import TcpProtoSpec.Replies
 import TcpProtoSpec.Progress
@@ -201,12 +202,14 @@ theorem fill_sack_preserves_header_opts {B E : Type}
         | add _ _ _ hp _ => exact htrans (hpush hp) hacc
     exact hrest rest_run h2
 
-/-- **`RowMatchesInc.our_syns_ws` discharge** across non-crossing sends:
+/-- **`RowMatchesInc.our_syns_ws` discharge** across a send:
 - on any non-SYN send, `ourSyns` is unchanged;
 - on any initial SYN (in `SynSent`), `wsValues = [receive_shift]` (non-empty) matching all
   prior `SynSent` SYNs;
 - on any non-crossing `SYN-ACK`, `wsValues.isEmpty = decide (row.agreed.scaling = .Off)`,
-  matching all prior `SYN-ACK`s (and when `max = iss`, `ourSyns = []` vacuously). -/
+  matching all prior `SYN-ACK`s (and when `max = iss`, `ourSyns = []` vacuously);
+- a SYN has Timestamps exactly when the SYNs before it have them;
+- a SYN without Window Scale answers an initial SYN without it. -/
 theorem our_syns_ws_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -215,33 +218,26 @@ theorem our_syns_ws_after_emit {Bf Rn : Type}
     {inc : Inc Msg} {tx : Tx} {more : SendMore}
     (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hsyn_match : crossingSyns (inc.proto ++ [.sent tx]) = false → tx.seg.isSyn = true →
-      ∀ s ∈ ourSyns inc.proto, s.wsValues.isEmpty = tx.seg.wsValues.isEmpty) :
-    let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
-    crossingSyns inc2.proto = false →
-      ∀ s1 ∈ ourSyns inc2.proto, ∀ s2 ∈ ourSyns inc2.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty := by
-  intro inc2 hnc
-  have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
-  rw [hproto2] at hnc ⊢
-  have hnc0 : crossingSyns inc.proto = false := by
-    unfold crossingSyns at hnc ⊢
-    rw [TcpLayerTopTimersSendRfc.rxs_snoc_sent, TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, List.any_append] at hnc
-    cases h1 : (ourSyns inc.proto).any (fun s => s.isInitialSyn) <;>
-      cases h2 : (rxs inc.proto).any (fun r => r.seg.isInitialSyn && r.d.action == .process) <;>
-      simp [h1, h2] at hnc ⊢
-  rw [TcpLayerTopTimersSendRfc.ourSyns_snoc_sent]
-  intro s1 hs1 s2 hs2
-  cases hisSyn : tx.seg.isSyn with
-  | false =>
-    simp only [hisSyn, Bool.false_eq_true, ↓reduceIte, List.append_nil] at hs1 hs2
-    exact hrm0.our_syns_ws hnc0 s1 hs1 s2 hs2
-  | true =>
-    simp only [hisSyn, ↓reduceIte, List.mem_append, List.mem_singleton] at hs1 hs2
-    rcases hs1 with h1 | rfl <;> rcases hs2 with h2 | rfl
-    · exact hrm0.our_syns_ws hnc0 s1 h1 s2 h2
-    · exact hsyn_match hnc hisSyn s1 h1
-    · exact (hsyn_match hnc hisSyn s2 h2).symm
-    · rfl
+      ∀ s ∈ ourSyns inc.proto, s.wsValues.isEmpty = tx.seg.wsValues.isEmpty ∧
+        s.tsValues.isEmpty = tx.seg.tsValues.isEmpty)
+    (answers : tx.seg.isSyn = true → tx.seg.wsValues.isEmpty = true →
+      ∃ syn, peerInitialSyn inc.proto = some syn ∧ syn.wsValues.isEmpty = true) :
+    OurSynsWs (Inc.appendOwn inc [.entry (.sent tx more)]).proto := by
+  have old := hrm0.our_syns_ws
+  rw [show (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] by
+    rw [appendOwn_proto]; rfl]
+  refine ⟨old.1.sent fun plain syn s inside => (hsyn_match plain syn s inside).1, fun s inside lacks => ?_,
+    old.2.2.sent fun plain syn s inside => (hsyn_match plain syn s inside).2⟩
+  suffices was : ∃ syn, peerInitialSyn inc.proto = some syn ∧ syn.wsValues.isEmpty = true by
+    obtain ⟨syn, first, lacked⟩ := was
+    exact ⟨syn, peerInitialSyn_append_of_some first, lacked⟩
+  rw [TcpLayerTopTimersSendRfc.ourSyns_snoc_sent] at inside
+  rcases List.mem_append.mp inside with earlier | new
+  · exact old.2.1 s earlier lacks
+  · cases isSyn : tx.seg.isSyn <;> simp only [isSyn, Bool.false_eq_true, ↓reduceIte, List.mem_singleton,
+      List.not_mem_nil] at new
+    subst new
+    exact answers isSyn lacks
 
 end WireAndSynActiveFields
 

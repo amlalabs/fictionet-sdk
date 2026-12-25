@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Arrive.RecordWindow
+import TcpLayer.Effect.Arrive.UpdateWindowScaled
 import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -45,7 +47,7 @@ open TcpLayerSackInv (RunsInv SliceRunsOk runsInv_to_sliceRunsOk sliceRunsOk_to_
 
 Total, invariant-independent per-function specifications for:
 * `assemble.Runs.reached` (totality + `RunsInv` preservation + `end ≤ hi`)
-* `arrive.Conn.update_window_scaled`, `arrive.Conn.update_window`
+* `arrive.Conn.record_window`, `arrive.Conn.update_window`
 * `arrive.Conn.text_taken`
 * `arrive.Conn.note_timestamp`, `arrive.Conn.note_urgent`
 
@@ -258,7 +260,7 @@ theorem assemble_runs_reached_spec {E : Type}
       have hidx : j + 1 + gone.val = j + gone.val + 1 := by omega
       simpa [hidx] using hok.apart (j + gone.val) (by omega)
 
-/-! ## `arrive.Conn.update_window_scaled` & `arrive.Conn.update_window` -/
+/-! ## `arrive.Conn.record_window` & `arrive.Conn.update_window` -/
 
 private theorem seq_wire_spec (x : U64) :
     ∃ w : U32, seq.wire x = ok w ∧ w.val = x.val % 4294967296 :=
@@ -284,52 +286,21 @@ private theorem seq_le32_spec (s t : U32) :
   simp only [UScalar.lt_equiv, hw]
   rfl
 
-theorem arrive_update_window_scaled_spec {B E : Type}
+theorem arrive_record_window_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pos ack win : U64) :
-    ∃ c', arrive.Conn.update_window_scaled bR bM eR eM c pos ack win = ok c' ∧
+    ∃ c', arrive.Conn.record_window bR bM eR eM c pos ack win = ok c' ∧
       c' = { c with
-        incarnation.send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 },
+        incarnation.send := { c.send with
+          window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2,
+          taken := c'.send.taken, edge := c'.send.edge },
         owes := c'.owes } ∧
       (c'.send.window = win ∨ c'.send.window = c.send.window) := by
-  unfold arrive.Conn.update_window_scaled
-  obtain ⟨i, hi, -⟩ := seq_wire_spec pos
-  obtain ⟨i1, hi1, -⟩ := seq_wire_spec c.send.wl1
-  rw [hi, bind_ok, hi1, bind_ok]
-  simp only [lift, bind_ok]
-  set d := core.num.U32.wrapping_sub i i1
-  by_cases hd : d = 0#u32
-  · simp only [hd, ↓reduceIte]
-    obtain ⟨i2, hi2, -⟩ := seq_wire_spec c.send.wl2
-    obtain ⟨i3, hi3, -⟩ := seq_wire_spec ack
-    obtain ⟨b, hb, -⟩ := seq_le32_spec i2 i3
-    rw [hi2, bind_ok, hi3, bind_ok, hb, bind_ok]
-    cases b with
-    | true =>
-      simp only [↓reduceIte]
-      split
-      · rw [TcpEffect.flight_has_retry_eq, bind_ok]
-        split
-        · exact ⟨_, rfl, rfl, Or.inl rfl⟩
-        · exact ⟨_, rfl, rfl, Or.inl rfl⟩
-      · exact ⟨_, rfl, rfl, Or.inl rfl⟩
-    | false =>
-      exact ⟨c, rfl, rfl, Or.inr rfl⟩
-  · simp only [hd, ↓reduceIte]
-    obtain ⟨b, hb, -⟩ := seq_le32_spec 0#u32 d
-    rw [hb, bind_ok]
-    cases b with
-    | true =>
-      simp only [↓reduceIte]
-      split
-      · rw [TcpEffect.flight_has_retry_eq, bind_ok]
-        split
-        · exact ⟨_, rfl, rfl, Or.inl rfl⟩
-        · exact ⟨_, rfl, rfl, Or.inl rfl⟩
-      · exact ⟨_, rfl, rfl, Or.inl rfl⟩
-    | false =>
-      exact ⟨c, rfl, rfl, Or.inr rfl⟩
+  refine ⟨_, TcpEffect.record_window_eq bR bM eR eM c pos ack win, ?_, ?_⟩
+  · unfold TcpEffect.recordWindow
+    cases TcpEffect.updateWindowNewer c pos ack <;> rfl
+  · exact TcpEffect.recordWindow_window c pos ack win
 
 theorem arrive_update_window_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -338,7 +309,10 @@ theorem arrive_update_window_spec {B E : Type}
     (hshift : c.agreed.send_shift.val ≤ 14) :
     ∃ c', arrive.Conn.update_window bR bM eR eM c pos ack field = ok c' ∧
       c' = { c with
-        incarnation.send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 },
+        incarnation.send := { c.send with
+          window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2,
+          taken := c'.send.taken, edge := c'.send.edge },
+        incarnation.timers := c'.incarnation.timers,
         owes := c'.owes } ∧
       (c'.send.window.val = field.val * 2 ^ c.agreed.send_shift.val ∨
         c'.send.window = c.send.window) ∧
@@ -364,16 +338,16 @@ theorem arrive_update_window_spec {B E : Type}
       have : 1073741824 < 2 ^ 64 := by decide
       omega
     rw [hwinv, hsz, hcast, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hlt64]
-  rw [hwin, bind_ok]
-  obtain ⟨c', hc', hce, hcase⟩ := arrive_update_window_scaled_spec bR bM eR eM c pos ack win
-  refine ⟨c', hc', hce, ?_, ?_⟩
-  · rcases hcase with h1 | h1
-    · left; rw [h1, hwin_eq]
-    · right; exact h1
+  rw [hwin, bind_ok, TcpEffect.update_window_scaled_eq]
+  have hcase := TcpEffect.recordWindow_window c pos ack win
+  refine ⟨_, rfl, ?_, ?_, ?_⟩
+  · unfold TcpEffect.recordWindow
+    cases TcpEffect.updateWindowNewer c pos ack <;> rfl
+  · exact hcase.imp_left fun h1 => (congrArg UScalar.val h1).trans hwin_eq
   · intro hle
     rcases hcase with h1 | h1
-    · rw [h1, hwin_eq]; exact hmul_le
-    · rw [h1]; exact hle
+    · exact ((congrArg UScalar.val h1).trans hwin_eq).trans_le hmul_le
+    · exact (congrArg UScalar.val h1).trans_le hle
 
 /-! ## `seq.arm`, `arrive.Conn.text_taken_delayed`, and `arrive.Conn.text_taken` -/
 
@@ -499,7 +473,7 @@ theorem arrive_note_urgent_spec {B E : Type}
       (TcpEffect.note_urgent_effect bR bM eR eM c seg base _).mpr (.within hheld hi2 hup hgt), rfl, rfl, fun h => h⟩
 
 #print axioms assemble_runs_reached_spec
-#print axioms arrive_update_window_scaled_spec
+#print axioms arrive_record_window_spec
 #print axioms arrive_update_window_spec
 #print axioms arrive_text_taken_spec
 #print axioms arrive_note_urgent_spec

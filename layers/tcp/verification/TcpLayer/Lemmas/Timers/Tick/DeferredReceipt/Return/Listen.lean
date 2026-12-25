@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -501,6 +502,7 @@ theorem deferred_return_listen_branch
         rw [endProto]
         exact (hRows.first_values.of_last hnm hcs).sends,
       by rw [hprotoN]; exact .nil⟩)
+    (timer := ⟨by cases fresh <;> cases passiveReturnAbandon row <;> rfl, fun _ => hft⟩)
     (hdtw := fun _ _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb)
     hRel hR hRows oldNotBefore oldDue
     hslot hup0 raiseFlags_ro raiseFlags_ao hR_gen hR_ends hR_bound hR_reset hst (Or.inl rfl)
@@ -626,7 +628,7 @@ theorem deferred_return_listen_branch
   have keep := keep_pair_of_gone (closed := false) hslot
     ⟨suffix, framed.1, hatNow, hownEs, hframe, fun hn _ => (hn hwake).elim,
       R, hslot', ⟨(fun h0 => by cases h0), (fun h0 => by cases h0)⟩, Or.inr (Or.inr ⟨hst, rfl⟩)⟩
-    ⟨suffix, framed.1, hatNow, hownEs, records, postReads, postRows,
+    ⟨suffix, framed.1, hatNow, timerMade_of_closeEvs hownEs, records, postReads, postRows,
       framed.2.2.2.1, framed.2.2.2.2.1,
       ⟨otherRecords, fun r hr => .of_listen (by rw [slot_eq hr hslot']; rfl)⟩, temporal⟩
     (fun r hr => by rw [slot_eq hr hslot', show R.state = .Listen from rfl]; exact id)

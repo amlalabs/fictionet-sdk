@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Step.ArriveNonProcessStepRelOfCursor
+import TcpLayer.Lemmas.Timers.RowTimersKept
 import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A non-processing arrival that keeps SND.NXT
@@ -130,6 +131,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (hecn_cwr : row'.ecn.cwr_owed = row.ecn.cwr_owed)
     (hecn_red : row'.ecn.reduced_until = row.ecn.reduced_until)
     (hecn_hold : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (hecn_end : row'.ecn.hold_end = row.ecn.hold_end := by first | rfl | assumption)
     (hchal : row'.challenge.count.val ≤ row'.settings.challenge_limit.val)
     (hnow' : row'.now.val ≤ s'.clock.val)
     (hnow_ge : row.now.val ≤ row'.now.val)
@@ -185,12 +187,16 @@ theorem arrive_nonProcess_step_rel_of_tcb
       hretRoute hdispatch hchallenge hrecv hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
       hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hstate hgen hends hbound
       (hsend.trans rfl) hrecv_f hsendBuf hrecvBuf hearly hsettings hrcold hscold hsacked hagreed
-      hnagle hcc hretrans hut_ms hka_ms hut_at hka_at hka_owed hidle hprobes hprobe_ans hreports
-      htos hhop hopened hcong hkarn htimers hreset htw_at_far hreopen hrtt hrtt_cfg hack_delay
+      hnagle hcc hretrans hut_ms hka_ms hka_owed hidle hprobes hprobe_ans hreports
+      htos hhop hopened hcong hkarn (by rw [htimers])
+      ((TcpLayerRowTimers.RowTimers.of_inv hNB hslot).kept hstate hsend hsettings hretrans hut_ms hka_ms
+        hut_at hka_at hka_owed hidle hprobes hprobe_ans hopened htimers hrtt hka_from hlast_ka hout_since
+        hlast_heard hnow_ge hdef' howes_mono)
+      hreset htw_at_far hreopen hrtt hrtt_cfg hack_delay
       htx_base htx_max hka_from hlast_ka hout_since hlast_heard hoffer_ts hecn_en hhas_rxw hlast_rxw
       hecn_cwr hecn_red hecn_hold hchal hnow' hnow_ge hdef' hcold' howes_mono hack_mono hreply_owes
       hts_sync' hece_sync' hinv_sync'
-      (hisn := hisn) (hchosen := hchosen) (hresend := hresend) (hs'_gen := hs'_gen) (hnext_rtt := hnext_rtt) (horphaned := horphaned) (hended := hended)
+      (hecn_end := hecn_end) (hisn := hisn) (hchosen := hchosen) (hresend := hresend) (hs'_gen := hs'_gen) (hnext_rtt := hnext_rtt) (horphaned := horphaned) (hended := hended)
       (hdrop_ack := hdrop_ack) (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) (hlport := hlport) (hflight := hflight)
   exact ⟨rel, atTime, onTime⟩
 

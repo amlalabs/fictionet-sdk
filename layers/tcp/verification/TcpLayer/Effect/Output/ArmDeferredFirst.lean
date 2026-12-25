@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
+import TcpLayer.Effect.Seq.Reached
 import Library
 
 /-! # `Conn::arm_deferred_first`, the one place proofs read it
@@ -6,7 +7,8 @@ import Library
 `arm_deferred_first` arms the retransmit timer and marks `first_handoff :=
 .Deferred` when a row with no data in flight, no retransmit timer armed, and
 `first_handoff = .None` defers its first sequence-occupying segment at `SND.UNA`
-in an active state; otherwise it leaves `self` unchanged.
+in an active state, and stops a persist timer that has not run out; otherwise it
+leaves `self` unchanged.
 
 `arm_deferred_first_effect` states both outcomes as `ArmDeferredFirstRun`. This
 is the only file that unfolds `output.Conn.arm_deferred_first`. -/
@@ -44,9 +46,17 @@ def armDeferredProbeSince (self : conn.Conn B E) (now : U64) : U64 :=
     now
   else self.incarnation.retrans.probe_since
 
-/-- Row with `retrans` updated before `rto_ms` and `set_retransmit`. -/
+/-- The persist timer when arming deferred first handoff: stopped, unless it
+has run out by `now`. -/
+def armDeferredPersist (self : conn.Conn B E) (now : U64) : U64 :=
+  if self.incarnation.timers.persist.val ≤ now.val ∧ self.incarnation.timers.persist.val < seq.FAR.val then
+    self.incarnation.timers.persist
+  else seq.FAR
+
+/-- Row with `retrans` and the persist timer updated before `rto_ms` and `set_retransmit`. -/
 abbrev armDeferredMarked (self : conn.Conn B E) (now : U64) : conn.Conn B E :=
   { self with incarnation := { self.incarnation with
+      timers := { self.incarnation.timers with persist := armDeferredPersist self now },
       retrans := { self.incarnation.retrans with
         retry_since := now,
         probe_since := armDeferredProbeSince self now,
@@ -97,16 +107,18 @@ private theorem with_st_fh_eq (c : conn.Conn B E) (s : conn.State) (fh : conn.Fi
   rw [← hs, ← hfh]
 
 private theorem marked_with_st_eq (c : conn.Conn B E) (s : conn.State) (now : U64)
-    (hs : c.incarnation.state = s) :
+    (hs : c.incarnation.state = s) (hr : c.incarnation.timers.retransmit = seq.FAR) :
     { c with incarnation := { c.incarnation with
       state := s,
+      timers := { c.incarnation.timers with
+        retransmit := seq.FAR, persist := armDeferredPersist c now },
       retrans := { c.incarnation.retrans with
         retry_since := now,
         probe_since := armDeferredProbeSince c now,
         retransmissions := 0#u8,
         first_handoff := .Deferred,
         r1_advised := false } } } = armDeferredMarked c now := by
-  rw [← hs]
+  rw [← hs, ← hr]
 
 private theorem probe_step_eq (c : conn.Conn B E) (now : U64) :
     (if c.incarnation.send.una != c.incarnation.send.iss then
@@ -116,6 +128,13 @@ private theorem probe_step_eq (c : conn.Conn B E) (now : U64) :
   by_cases h1 : c.incarnation.send.una != c.incarnation.send.iss
   · by_cases h2 : c.incarnation.send.window = 0#u64 <;> simp [h1, h2]
   · simp [h1]
+
+private theorem persist_step_eq (c : conn.Conn B E) (now : U64) :
+    (if decide (c.incarnation.timers.persist.val ≤ now.val ∧ c.incarnation.timers.persist.val < seq.FAR.val) then
+      ok c.incarnation.timers.persist else ok seq.FAR) = ok (armDeferredPersist c now) := by
+  unfold armDeferredPersist
+  simp only [decide_eq_true_eq]
+  split <;> rfl
 
 theorem arm_deferred_first_to_run {self : conn.Conn B E} {plan : output.Plan} {now : U64}
     {out : conn.Conn B E}
@@ -150,7 +169,8 @@ theorem arm_deferred_first_to_run {self : conn.Conn B E} {plan : output.Plan} {n
                  ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8) with
              | true =>
                simp only [hocc, ↓reduceIte] at h
-               rw [probe_step_eq self now, bind_ok, marked_with_st_eq self _ now hst] at h
+               rw [probe_step_eq self now, bind_ok, TcpLayerTier1.seq_reached_eq, bind_ok,
+                 persist_step_eq self now, bind_ok, marked_with_st_eq self _ now hst h2] at h
                obtain ⟨rto, hrto, hrest⟩ := Library.bind_ok_inv h
                have helig : armDeferredEligible self plan = true := by
                  simp [armDeferredEligible, armDeferredActiveState, h1, h2, hfh, h3, hst, hocc]
@@ -222,7 +242,8 @@ theorem arm_deferred_first_of_run {self : conn.Conn B E} {plan : output.Plan} {n
     cases hst : self.incarnation.state <;> simp [armDeferredActiveState, hst] at hst_ok
     all_goals
       (simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, lift, hocc]
-       rw [probe_step_eq self now, bind_ok, marked_with_st_eq self _ now hst, hrto, bind_ok]
+       rw [probe_step_eq self now, bind_ok, TcpLayerTier1.seq_reached_eq, bind_ok,
+         persist_step_eq self now, bind_ok, marked_with_st_eq self _ now hst h2, hrto, bind_ok]
        cases hecn : self.incarnation.ecn.timer_hold with
        | false =>
          simp only [Bool.false_eq_true, ↓reduceIte]

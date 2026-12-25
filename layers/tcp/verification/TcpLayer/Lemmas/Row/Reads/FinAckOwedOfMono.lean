@@ -45,7 +45,7 @@ def AwaitedFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :
     row.incarnation.send_cold.crossing = .Awaited →
     row.agreed.stamps = .Off → TcpLayerUser.connSynTimestampOffer row = true →
     row.last_ack_sent = row.recv.next ∧ row.recv.next.val = row.recv.irs.val + 1 ∧
-    (∀ t, bytesSent inc.proto t = 0) ∧ row.send_cold.ts_bytes.val < 2147483648 ∧
+    (∀ t, bytesSent inc.proto t = 0) ∧ row.send_cold.ts_bytes.val = 0 ∧
     row.send_cold.ts_bytes_at.val ≤ row.now.val ∧ tsState inc.agreed inc.proto = none ∧
     (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true
 
@@ -250,9 +250,9 @@ theorem synTimersQuiet_of_vals {row : conn.Conn Bf Rn} (ack : row.timers.ack = s
 /-- A step that keeps the state, the delayed-ACK and persist deadlines and the probes. -/
 theorem synTimersQuiet_of_same {row row' : conn.Conn Bf Rn} (old : SynTimersQuiet row)
     (state : row'.state = row.state) (ack : row'.timers.ack = row.timers.ack)
-    (persist : row'.timers.persist = row.timers.persist)
+    (persist : row.state = .SynSent ∨ row.state = .SynReceived → row'.timers.persist = row.timers.persist)
     (probes : row'.probes_unanswered = row.probes_unanswered) : SynTimersQuiet row' := fun st => by
-  rw [ack, persist, probes]; exact old (state ▸ st)
+  rw [ack, persist (state ▸ st), probes]; exact old (state ▸ st)
 
 /-! ## `isn_due_passive` -/
 

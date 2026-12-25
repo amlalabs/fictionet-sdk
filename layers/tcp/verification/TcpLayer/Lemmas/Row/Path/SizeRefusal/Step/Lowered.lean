@@ -332,7 +332,7 @@ theorem size_refusal_send_lowered_step
         · rw [hr0]
           exact (hci.row_ecn_hold_clock at_ row hslot).of_frame
             (by rw [rowShape]) (fun h => by rw [rowShape] at h; exact h)
-            (by rw [rowShape]) step.clk_le
+            (by rw [rowShape]) step.clk_le (fun _ => by rw [rowShape]) (by rw [rowShape])
         · exact hci.row_ecn_hold_clock j r0 hs_old
       case row_fresh_isn =>
         intro j r0 hs0
@@ -447,7 +447,7 @@ theorem size_refusal_send_lowered_step
     intro cs₀ hr₀
     exact size_lowersPath config.receive_bytes key hR hr₀ named hcs_nm
       (hRows.reopen_no_syn_data nm named) (hRows.listen_start_clean nm named)
-      (H'.open_first nm) hrm0.not_ended (opened_of_matched hR hlast_inc hrm0 hft)
+      (H'.opened.first nm) hrm0.not_ended (opened_of_matched hR hlast_inc hrm0 hft)
       (by rw [versionRead]; exact lowers)
   -- the calls kept
   have hKept'' : Kept r tcpReading ((l ++ es) ++ es')
@@ -503,7 +503,7 @@ theorem size_refusal_send_lowered_step
       (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) :=
     ⟨hKept'', hClk'', hQ'', ⟨cs', hR'', ⟨hRows'', hRec''⟩, hNB'', hDue''⟩,
       by rw [hostLogRead]; exact rel'.only_logged.append lifecycle.1,
-      by rw [hostLogRead]; exact rel'.open_first.append lifecycle.2⟩
+      by rw [hostLogRead]; exact rel'.opened.append lifecycle.2⟩
   -- the step's time
   have hclk_form : r.clock (l ++ es) now = t := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci, heff_eq]

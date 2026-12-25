@@ -1,5 +1,5 @@
 import StackProofs.Top.Accept.ArpShown
-import StackProofs.Top.Accept.FinalOpenSettings
+import StackProofs.Top.Accept.LearnsShown
 import StackProofs.Top.Accept.FinalOpenWakes
 import StackProofs.Top.Accept.FinalReads
 import StackProofs.Top.Accept.RefusedCause
@@ -32,8 +32,7 @@ import StackProofs.Top.Accept.StationsOwes
 
 What came on record in one call of a program is what the program, the device and the clock saw, from
 what stands before the call. Proved fields: `frames`, `carried`, `link`, `ip`, `tcp`, `asked`, `clock`,
-`tcpClock`, `cause`, `arp`, `sources`, `stale`, `messages`; of
-`settings` every field but `learns`; `inForce` (from
+`tcpClock`, `cause`, `arp`, `sources`, `stale`, `messages`, `settings`; `inForce` (from
 `RecordsHold` after the call); `polled` but for the fields `late` and `now` of `WakesFor`; and `reads`.
 Every other field is an open lemma of a FinalOpen file, so this
 is NOT a proved clause. -/
@@ -69,7 +68,7 @@ theorem settingsAsked (c : CallRan codeOffsets s n call m next seen entries call
   station := (onlyAsked c.low c.ran.shown items).station
   noStation := (refusedRight c.stood.with_.reached c.stood.with_.holds.medium call c.ran.shown).noStation
   learned := (onlyAsked c.low c.ran.shown items).learned
-  learns := FinalOpen.learns c
+  learns := c.learns
   link4 := link4_asked c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown
   link6 := link6_asked c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown
     (link_own6_in_record c.stood.with_.reached c.stood.with_.holds c.stood.starts c.stood.with_.records)

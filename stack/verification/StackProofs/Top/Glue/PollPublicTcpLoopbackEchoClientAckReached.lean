@@ -47,7 +47,7 @@ theorem loopback_echo_first_sent_client_ack_fields
     endVal := first.sentEnd
     endLimit := by rw [first.sentEnd]; exact opened.sendAckBound
     sendFin := fields.sendFin.trans opened.sendFin
-    sendWindow := fields.sendWindow.trans opened.sendWindow
+    sendWindow := LoopbackSendOpen.kept opened.sendWindow (first.sentUna.trans opened.sendUna.symm) fields.sendWindow
     recvNextEq := fields.receiveNext.trans opened.recvNext
     recvEdge := ?_
     recvBelowShift := opened.recvBound

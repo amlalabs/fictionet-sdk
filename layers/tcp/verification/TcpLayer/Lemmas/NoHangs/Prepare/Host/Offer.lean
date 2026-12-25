@@ -101,7 +101,7 @@ theorem offer_after_tick_silent_le
       have hclk : s0.clock.val ≤ eff.val := by
         rw [TcpLayerStepClock.effNow_val]; exact Nat.le_max_right _ _
       obtain ⟨w, seat⟩ := tick_weight _ _ _ _ eff row row1 hlive (le_trans hka_le hclk) hidle hcfg hbnd
-        hmin (hwf.1.burst.rto_cap hft) hto
+        hmin (hwf.1.burst.rto_cap hft) hnd hto
       refine ⟨fun m => ?_, seat hwf.2⟩
       rw [rowSilent_of_clear _ m hnd, heffAt]
       have := rowSilent_le_weight eff.val m row1

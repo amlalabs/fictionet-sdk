@@ -134,7 +134,9 @@ theorem dataUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) {e
   case ts => exact ⟨id, fun state hstate => ⟨state, hstate, rfl, rfl, rfl, rfl⟩⟩
   case rxProc => simp
   case alive => simp
-  case rto => exact ⟨hrr.2.2.2.1, hrr.2.2.2.2⟩
+  case rto => exact ⟨hrr.2.2.2.1, TcpLayerRtoWhole.wholeRto_same hrr.2.2.2.1 (by
+      rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+        simp [Entry.isRtt]), hrr.2.2.2.2⟩
   case stall =>
     refine ⟨by rw [hproj], fun y hout => ⟨hrr.1 y hout, hrr.2.1 y hout, fun k hk => ?_⟩⟩
     exact TcpLayerTopRowRecovery.sameR1Stall_append_quiet _ _ [_] _ _

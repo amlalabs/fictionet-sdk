@@ -86,7 +86,7 @@ theorem SizedRel.readable_says (given : SizedRel mem laws c s l h) (present : Sl
     obtain ⟨⟨_, _, split, -⟩, -⟩ := ruled
     exact ⟨_, List.getLast?_eq_some_getLast (by rw [split]; exact List.cons_ne_nil _ _)⟩
   have member := List.mem_of_getLast? isLast
-  have kept := Uniq.no_discards ruled (base.open_first _) (Uniq.passiveFirst_of_hostRules own.2 _) held.2.1 member
+  have kept := Uniq.no_discards ruled (base.opened.first _) (Uniq.passiveFirst_of_hostRules own.2 _) held.2.1 member
   obtain ⟨first, second, run, size, octets⟩ := readable_held rows present isLast own named numbered owned kept
   have own_ : ReadyOctets inc.agreed (entries inc.log) (first.val ++ second.val) := ⟨size, octets⟩
   obtain ⟨_, _, _, trace⟩ := ruled.2.2.2.2.2.2.2.2 inc member
@@ -99,7 +99,7 @@ theorem SizedRel.readable_says (given : SizedRel mem laws c s l h) (present : Sl
     exact Uniq.acceptedBytes_protoRel trace.valid_trace traceD.valid_trace proto
       (rows.rows.all_syns_ws _ named inc member)
   by_cases closed : other.state = .Closed
-  · obtain ⟨inc', last', -, keeps, d, inside, lastD, which⟩ := ended_every_reading own rows base.open_first reads.tags
+  · obtain ⟨inc', last', -, keeps, d, inside, lastD, which⟩ := ended_every_reading own rows base.opened reads.tags
       present closed numbered owned.2 named held.2.1
     obtain rfl := Option.some.inj (last'.symm.trans isLast)
     refine ⟨d, lastD, ?_⟩
@@ -214,7 +214,7 @@ theorem SizedRel.names (given : SizedRel mem laws c s l h) (who : TcpName) :
       obtain ⟨-, _, base, -⟩ := rel
       obtain ⟨cs, own, rows, -⟩ := base.witness
       have named := mem_names_of_nameGiven held.1
-      obtain ⟨inc, isEnd, over, -⟩ := ended_every_reading own rows base.open_first reads.tags present closed
+      obtain ⟨inc, isEnd, over, -⟩ := ended_every_reading own rows base.opened reads.tags present closed
         numbered orphaned named held.2.1
       rw [recordAt_same_reading base.toRel own rows.rows reads.tags named]
       exact stands_of_ended own rows.rows named isEnd over

@@ -33,6 +33,8 @@ import TcpLayer.Effect.Assemble.FirstHole
 import TcpLayer.Effect.Assemble.RunsFirstHole
 import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Arrive.SampleFromAck
+import TcpLayer.Effect.Arrive.HoldEnd
+import TcpLayer.Effect.Arrive.HoldForRto
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -738,18 +740,19 @@ theorem handle_ece_hold {iR : core.convert.AsRef B (Slice U8)}
   split at h
   · rename_i hle
     have hlev : x.congestion.cwnd.val ≤ x.congestion.mss.val := hle
-    obtain ⟨rto, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-    simp only [lift, bind_ok] at h
+    simp only [TcpEffect.hold_for_rto_eq, bind_ok, uncurry_apply_pair] at h
     obtain ⟨self1, hself1, h⟩ := TcpLayerArrive.bind_ok_inv h
     obtain ⟨⟨i1, cc1⟩, -, h⟩ := TcpLayerArrive.bind_ok_inv h
     obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
     have he : self1.ecn =
-        ({ x.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd x.send, timer_hold := true } :
+        ({ x.ecn with
+            cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd x.send, timer_hold := true,
+            hold_end := TcpEffect.holdEndFrom x.ecn (TcpEffect.rtoFromNow x) } :
           conn.EcnState) := by
       split at hself1
       · rewrite [conn.Conn.set_retransmit_eq] at hself1
-        rw [← TcpLayerArrive.ok_inj hself1]
-      · rw [← TcpLayerArrive.ok_inj hself1]
+        cases TcpLayerArrive.ok_inj hself1; rfl
+      · cases TcpLayerArrive.ok_inj hself1; rfl
     rw [hm]
     dsimp only
     rw [he]

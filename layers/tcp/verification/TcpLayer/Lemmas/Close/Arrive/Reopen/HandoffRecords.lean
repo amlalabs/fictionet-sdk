@@ -371,7 +371,6 @@ theorem handoff_donor_closed_inc
     rw [terminal]
     exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
   refine TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended endedNow route ?_ ?_ (by exact_flag done)
-    (fun _ _ _ _ _ => Or.inr (Or.inr endedNow)) (fun _ _ _ _ _ _ _ => Or.inr endedNow)
     (TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv clock reads
       (fun n seen c inRecord => (facts n seen c inRecord).1)
       (fun n seen c inRecord => (facts n seen c inRecord).2.1) named member endedNow)

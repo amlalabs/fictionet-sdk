@@ -541,6 +541,7 @@ theorem sent_post_spec {B E : Type}
         (congrArg conn.SendCold.ts_bytes hc1_sc) (congrArg conn.SendCold.ts_bytes_at hc1_sc)
       probe_sent := probeSent_congr hs6_pr
         (hs5_win.trans ((congrArg conn.Sending.window hs4_snd).trans hs3_win)).symm
+        (hs5_una.trans ((congrArg conn.Sending.una hs4_snd).trans hs3_una)).symm
         (by
           rw [hs5_st.trans (hs4_st.trans hs3_st)]
           by_cases hF : (syn_fin &&& arrive.FIN != 0#u8) = true
@@ -585,7 +586,11 @@ theorem sent_post_spec {B E : Type}
         rw [hs5_hold, hs4_ecn, hs3_ecn] at h1
         exact h1
       ecn_hold_kept := (congrArg conn.EcnState.timer_hold hc1_ecn).trans
-        (hs6_hold_kp.trans (hs5_hold.trans (congrArg conn.EcnState.timer_hold (hs4_ecn.trans hs3_ecn))))
+        ((congrArg Prod.fst hs6_hold_kp).trans
+          (hs5_hold.trans (congrArg conn.EcnState.timer_hold (hs4_ecn.trans hs3_ecn))))
+      ecn_hold_end_kept := (congrArg conn.EcnState.hold_end hc1_ecn).trans
+        ((congrArg Prod.snd hs6_hold_kp).trans
+          (by rw [hs5_ecn, hs4_ecn, hs3_ecn]))
       fin_eq := (congrArg conn.Sending.fin hc1_snd).trans ((congrArg conn.Sending.fin hs6_snd).trans (hs5_fin.trans ((congrArg conn.Sending.fin hs4_snd).trans hs3_fin)))
       state_eq := hc1_st.trans (hs6_st.trans (hs5_st.trans (hs4_st.trans hs3_st)))
       reopen_eq := hc1_reop.trans (hs6_reop.trans (hs5_reop.trans (hs4_reop.trans hs3_reop)))

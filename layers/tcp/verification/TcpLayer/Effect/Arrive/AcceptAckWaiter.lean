@@ -92,7 +92,9 @@ theorem accept_ack_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
       | plain => keeps_row
     have ackKept : Keeps ackRow eceRow := by
       cases ackStep with
-      | advance _ _ advance => exact advance_una_inner_keeps advance
+      | advance _ _ advance =>
+        have kept := advance_una_inner_keeps advance
+        exact kept
       | duplicate _ _ _ _ _ duplicate => exact duplicate_keeps duplicate
       | keep => keeps_row
     have recoveryKept : Keeps recoveryRow ackRow := by
@@ -107,7 +109,8 @@ theorem accept_ack_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
       | keep => keeps_row
     have zwpKept : Keeps zwpRow windowRow := by
       cases zwpStep with
-      | acked _ probe => exact zwp_acked_waiter probe
+      | acked _ probe =>
+        exact (zwp_acked_waiter probe).trans (show Keeps (resendIntoClosed windowRow) windowRow by keeps_row)
       | keep => keeps_row
     have idleKept : Keeps idleRow zwpRow := by
       cases idleStep with

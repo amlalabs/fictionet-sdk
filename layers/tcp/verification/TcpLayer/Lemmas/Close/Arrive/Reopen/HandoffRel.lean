@@ -79,7 +79,7 @@ theorem tcpTopRel_after_handoff (before : TcpTopRel mem laws config key cookieKe
       host_queue := queue
       witness := ⟨cs, reads, rows, notBefore, due⟩
       only_logged := before.only_logged.appendCalls ?_
-      open_first := before.open_first.appendCalls ?_ }
+      opened := before.opened.appendCalls ⟨?_, rfl⟩ }
   · intro n tag entry present shape
     simp only [handoffEvents_log, List.mem_cons, List.not_mem_nil, or_false, HostEv.conn.injEq] at present
     rcases present with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases shape

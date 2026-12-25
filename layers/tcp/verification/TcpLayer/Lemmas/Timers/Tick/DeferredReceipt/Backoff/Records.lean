@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.Recovery.Base.TimerTimeout
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -144,6 +145,9 @@ theorem deferred_backoff_rowRecords
     (probeAt : row1.retrans.probe_at = row.retrans.probe_at)
     (estimate : (RttProofs.tcp row1.rtt).estimate = (RttProofs.tcp row.rtt).estimate)
     (lastSend : row1.incarnation.last_send = row.incarnation.last_send)
+    (doubled : row1.rtt.rto.val = min 60000 (2 * row.rtt.rto.val))
+    (set_ : row1.timers.retransmit.val = min (now.val + row1.rtt.rto.val) seq.FAR.val)
+    (retryLe : row.retrans.retry_since.val ≤ now.val)
     (_isn : row1.isn = row.isn) (armed : row.timers.retransmit ≠ seq.FAR)
     (advised : row1.retrans.r1_advised = true ↔
       row.retrans.r1_advised = true ∨ TcpLayerTopTimersTickRtoShape.RtoR1Due row now)
@@ -303,6 +307,10 @@ theorem deferred_backoff_rowRecords
               exact (hrec0.deferred_origin hft).probe hft huna hdef armed o ho
             idle_probe_far := (hrec0.deferred_origin hft).idle_probe_far.of_send (fun _ => hft)
               hwf.send (by rw [handoff, hdef]) probeSince }
+        timer_start := .of_timeout hag hent0 (by rw [hpos0]; rfl) (hm.rto_sync hft).2.2 doubled set_
+          (fun _ => by rw [since]; exact retryLe)
+        hold_start := hrec0.hold_start.of_timeout hag hent0
+          (fun f => ⟨hft, fun t => f.2 (hwf.state.trans t)⟩) set_ g_hold
         una_since_far := hrec0.una_since_far.of_armed hft (Or.inr hdef) armed since
         fast_gate := TcpLayerTopRowRecovery.FastGate.of_not_fast
           (fun _ hn => absurd (by rw [hwf.send]; exact hnext) hn)
@@ -343,8 +351,7 @@ theorem deferred_backoff_rowRecords
           | exact g_ecn_ece
           | (show row1.incarnation.resend = row.incarnation.resend
              exact hwf.resend)
-          | (show row1.send_cold.timer_resent_end = row.send_cold.timer_resent_end
-             rw [hwf.send_cold])
+          | exact ⟨congrArg (·.rxt) hwf.send_cold, congrArg (·.timer_resent) hwf.send_cold⟩
           | (show row1.send_cold.active_ts_offer = row.send_cold.active_ts_offer
              rw [hwf.send_cold])
           | (show row1.send_cold.first_syn_ack = row.send_cold.first_syn_ack
@@ -370,7 +377,7 @@ theorem deferred_backoff_rowRecords
             urgent_clear := by rw [hwf.recv_cold]; exact sf0.urgent_clear
             no_kept_fin := by rw [hwf.recv, hwf.recv_cold]; exact sf0.no_kept_fin
             no_owed := by rw [hag, hproto]; exact sf0.no_owed
-            ts_bytes_small := by rw [g_tsb]; exact sf0.ts_bytes_small
+            ts_bytes_zero := by rw [g_tsb]; exact sf0.ts_bytes_zero
             ts_bytes_at_le := by rw [g_tsa]; exact le_trans sf0.ts_bytes_at_le hnow1
             prev_loss_zero := by rw [g_ple]; exact sf0.prev_loss_zero
             ece_clear := by rw [g_ecn_ece]; exact sf0.ece_clear
@@ -495,8 +502,7 @@ theorem deferred_backoff_rowRecords
     case timer_resend_cursor =>
       intro f ht
       rw [hwf.congestion] at ht
-      have resend : row1.incarnation.resend = row.incarnation.resend := hwf.resend
-      rw [resend, hwf.send, hwf.send_cold]
+      rw [show row1.resend = row.resend from hwf.resend, hwf.send, hwf.send_cold]
       exact hrd0.timer_resend_cursor (hwf.state ▸ f) ht
     case iss_guard =>
       -- the receipt clears the hold and puts the marker at SND.MAX or ISS + 1

@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Data.General.Proc.Row
 import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Row.Fields.FSndSync
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.UserTimeoutMask
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -199,8 +200,9 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       exact ⟨h1, t, show t ≤ eff.val by omega, h3⟩
     idle_deadlines_exact := by
       obtain ⟨e1, e2, e3, e4, e5⟩ := hNB.idle_deadlines_exact at_ row hslot
-      exact ⟨e1, e2, e3, e4, KaOwedDue.frame e5 rfl rfl rfl rfl rfl rfl rfl
-        (by show row.now.val ≤ eff.val; omega) (ready := fun _ _ => .inl rfl)⟩
+      exact ⟨e1, e2, e3, fun on => ⟨(e4 on).1, (e4 on).2.trans (userTimeoutDeadline_mask row F.deferred).symm⟩,
+        KaOwedDue.frame e5 rfl rfl rfl rfl rfl rfl rfl
+          (by show row.now.val ≤ eff.val; omega) (ready := fun _ _ => .inl rfl)⟩
     rtt_min_floor := hNB.rtt_min_floor at_ row hslot
     timers_wake_eq := hNB.timers_wake_eq at_ row hslot
     owed_conn_replies := fun _ => Or.inl (Or.inl rfl)
@@ -218,11 +220,13 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     fin_queued_progress := fun _ => Or.inl (Or.inl rfl)
     fin_queued_ready := fun _ _ _ _ => .inl (Or.inl rfl)
     text_kept := .of_ready (Or.inl rfl)
+    resend_kept := .of_ready (Or.inl rfl)
     unsent_progress := fun _ _ _ _ => Or.inl (Or.inl rfl)
     pending_reset_tracked := fun _ => rfl
     pending_report_pullable := fun h => absurd hmatch'.no_pending_obl h
     from_tw_clear := hfromtw
-    ecn_hold_clock := hHoldClock.of_frame rfl id rfl hclk
+    ecn_hold_clock := hHoldClock.of_frame rfl id rfl hclk (fun _ => rfl)
+      (by show row.now.val ≤ eff.val; omega)
     fresh_isn := FreshIsnClock.of_sent fun h => by
       have hv := congrArg UScalar.val h
       change row.send.max.val = row.send.iss.val at hv

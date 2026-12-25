@@ -103,7 +103,7 @@ theorem rto_sync_backoff {row : conn.Conn Bf Rn}
       (Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry)) := by
   have sameState : row.state = r.state := state
   simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry,
-    rtoAfter_backoff, sameState]
+    rtoAfter_backoff, wholeRto_backoff, sameState]
   intro four
   obtain ⟨issUna, _, _⟩ := bounds four
   obtain ⟨iss, _, _, acked, _⟩ := hrm.snd_sync four hasSent
@@ -142,7 +142,7 @@ theorem rto_sync_backoff {row : conn.Conn Bf Rn}
       simp [isSyn]
   exact TcpLayerTopTimersTickRto.rtt_expire_preserves_rto_sync inc.agreed (entries inc.log)
     t r.rtt row.rtt (decide (r.send.una = r.send.iss)) outstanding waiting
-    (hrm.rto_sync four).1 (hrm.rto_sync four).2 deadline syn short
+    (hrm.rto_sync four).1 (hrm.rto_sync four).2.1 deadline syn short (hrm.rto_sync four).2.2
 
 /-- The timeout clears pacing and records a congestion signal on an
 ECN-marked connection when the window is open. -/
@@ -373,15 +373,16 @@ theorem timer_resent_range_sent {row : conn.Conn Bf Rn} {after : Inc Msg}
     (unaMax : r.send.una.val ≤ r.send.max.val)
     (span : row.send.max.val - r.send.una.val ≤ 1073741826)
     (prior : TimerResentRange r inc)
-    (frontier : r.send_cold.timer_resent_end.val ≤ r.send.max.val)
+    (bounds : r.send_cold.timer_resent.start.val ≤ r.send.una.val + 1 ∧
+      r.send_cold.timer_resent.end.val ≤ r.send.max.val)
     (shape : ShapeOk (entries inc.log))
     (events : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe)
     (x : Tx) (more : SendMore) (seqNo endSeq : U64) (synFlags : U8) (inTimeout : Bool)
     (sameUna : row.send.una = r.send.una)
     (afterLog : entries after.log = entries inc.log ++ [.sent x more])
     (settings : after.agreed = inc.agreed)
-    (emitted : row.send_cold.timer_resent_end.val =
-      TcpLayerTopTimersEmitSent.timerResentEndAfter r.send_cold r.send.una r.send.iss
+    (emitted : row.send_cold.timer_resent =
+      TcpLayerTopTimersEmitSent.timerResentAfter r.send_cold r.send.una r.send.iss
         seqNo r.send.max endSeq r.send.window synFlags inTimeout)
     (active : (timerResentPosition inc.agreed (entries inc.log) 0).1 = inTimeout)
     (cover : ∀ pos, r.send.una.val ≤ pos → pos < r.send.max.val →
@@ -389,22 +390,21 @@ theorem timer_resent_range_sent {row : conn.Conn Bf Rn} {after : Inc Msg}
         decide (seqNo.val ≤ pos ∧ pos < endSeq.val))
     (permitted : (!zeroWindowRegime inc.agreed inc.proto ||
       x.seg.header.flags.syn) = decide (0 < r.send.window.val ∨ synFlags ≠ 0#u8 ∨ r.send.una = r.send.iss))
-    (adjacent : inTimeout = true → 0 < r.send.window.val ∨ synFlags ≠ 0#u8 ∨ r.send.una = r.send.iss →
-      seqNo.val < r.send.max.val → seqNo.val < endSeq.val →
-      seqNo.val ≤ max r.send.una.val r.send_cold.timer_resent_end.val) :
+    (adjacent : TcpLayerTopTimersEmitSent.ByTimer r.send.una r.send.iss seqNo r.send.max endSeq r.send.window
+        synFlags inTimeout → r.send.una.val ≤ seqNo.val ∧
+      seqNo.val ≤ max (r.send.una.val + 1) r.send_cold.timer_resent.end.val) :
     TimerResentRange row after := by
   intro pos start finish
   rw [sameUna] at start
-  rw [settings, afterLog]
+  rw [settings, afterLog, emitted]
   by_cases wasOutstanding : pos < r.send.max.val
   · exact timer_resent_position_sent inc.agreed (entries inc.log) x more r.send_cold
       r.send.una r.send.iss seqNo r.send.max endSeq r.send.window synFlags inTimeout pos
-      row.send_cold.timer_resent_end.val emitted start wasOutstanding
+      start wasOutstanding
       (prior pos start wasOutstanding)
       ((TcpLayerTopDataProcRetransObs.timerResentPosition_active_independent
         inc.agreed (entries inc.log) (UInt32.ofNat pos) 0).trans active)
-      (cover pos start wasOutstanding) permitted
-      (fun on permitted left right => adjacent on permitted (by omega) (by omega))
+      (cover pos start wasOutstanding) permitted bounds.1 adjacent
   · have notOutstanding : outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat pos) = false := by
       by_cases sentSyn : r.send.iss.val < r.send.max.val
       · obtain ⟨iss, una, sentMax, _⟩ := hrm.snd_sync four sentSyn
@@ -421,11 +421,8 @@ theorem timer_resent_range_sent {row : conn.Conn Bf Rn} {after : Inc Msg}
         simp [outstanding, none]
     rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_sent_unmarked_of_new_position
       inc.agreed (entries inc.log) shape events x more (UInt32.ofNat pos) notOutstanding]
-    have endBound : row.send_cold.timer_resent_end.val ≤ r.send.max.val := by
-      rw [emitted]
-      unfold TcpLayerTopTimersEmitSent.timerResentEndAfter
-      split <;> omega
-    exact (decide_eq_false (by omega)).symm
+    have after := TcpLayerTopTimersEmitSent.timerResentAfter_bounds bounds.1 bounds.2 adjacent
+    exact (decide_eq_false fun h => by have := h.2; omega).symm
 
 #print axioms timer_resent_range_sent
 
@@ -437,7 +434,7 @@ theorem rto_cong_cond {net : Network} {now : U64} (c' : congestion.Congestion)
     (hdiff : r.send.max.val - r.send.una.val ≤ 1073741826)
     (hest : established inc.agreed inc.proto = true)
     (hcw : c'.cwnd = r.congestion.mss) (hmss : c'.mss = r.congestion.mss)
-    (hss : c'.ssthresh.val = (if r.send.una < r.send_cold.timer_resent_end then r.congestion.ssthresh.val
+    (hss : c'.ssthresh.val = (if TcpLayerRetransmitTimeout.unaResent r then r.congestion.ssthresh.val
       else lossThresholdFor (cubicOn (entries inc.log)) (r.send.max.val - r.send.una.val)
         r.congestion.mss.val))
     (hresent : ResentByTimerSync r inc) :
@@ -464,7 +461,7 @@ theorem rto_cong_cond {net : Network} {now : U64} (c' : congestion.Congestion)
         else c'.ssthresh.val ≤ lossThresholdFor (cubicOn (entries inc.log))
           (flightSize inc.agreed inc.proto) c'.mss.val)
       rw [hresent hest, flightSize_of_row hrm hft hiss hlt hdiff, hmss]
-      by_cases resent : r.send.una < r.send_cold.timer_resent_end <;>
+      by_cases resent : TcpLayerRetransmitTimeout.unaResent r <;>
         simp [resent] at hss ⊢ <;> omega
   · show c'.mss.val ≤ sendMssNow net.version inc.agreed (proj (entries inc.log ++ [.timerExpired now.val]))
     rw [hproj]
@@ -490,7 +487,7 @@ theorem rto_cong_record {lcfg : LocalConfig} {net : Network} {now : U64}
     (hdiff : r.send.max.val - r.send.una.val ≤ 1073741826)
     (hest : established inc.agreed inc.proto = true)
     (hcw : c'.cwnd = r.congestion.mss) (hmss : c'.mss = r.congestion.mss)
-    (hss : c'.ssthresh.val = (if r.send.una < r.send_cold.timer_resent_end then r.congestion.ssthresh.val
+    (hss : c'.ssthresh.val = (if TcpLayerRetransmitTimeout.unaResent r then r.congestion.ssthresh.val
       else lossThresholdFor (cubicOn (entries inc.log)) (r.send.max.val - r.send.una.val)
         r.congestion.mss.val))
     (hresent : ResentByTimerSync r inc)

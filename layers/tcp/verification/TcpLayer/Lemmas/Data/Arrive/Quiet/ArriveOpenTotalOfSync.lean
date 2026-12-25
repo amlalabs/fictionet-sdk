@@ -445,7 +445,7 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
       TcpLayerTopDataGeneralPredictedRxw.advance_una_keeps iR iM eR eM c_au self1 ack seg.stamps hself1
     refine exists_bind_ok hself1 ?_
     obtain ⟨c1_w, hc1_w, -⟩ :=
-      TcpLayerTopDataArriveCore.arrive_update_window_scaled_spec iR iM eR eM
+      TcpLayerTopDataArriveCore.arrive_record_window_spec iR iM eR eM
         self1 self1.incarnation.recv.next ack offered
     have htw_cases :=
       TcpLayerTopCloseArriveAckSpec.take_window_spec (iR := iR) (iM := iM) (eR := eR) (eM := eM)
@@ -456,13 +456,13 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
           c.incarnation.send.una ack offered = ok self2 := by
       by_cases hwl : c1_w.incarnation.send.wl1 = self1.incarnation.recv.next ∧
           c1_w.incarnation.send.wl2 = ack
-      · exact ⟨c1_w, htw_cases.1 hwl⟩
+      · exact ⟨_, htw_cases.1 hwl⟩
       · obtain ⟨w, -, hwnz, hwz⟩ := htw_cases.2 hwl
         by_cases hw0 : w.val = 0
         · obtain ⟨d, hzwp, -⟩ :=
             TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec (iR := iR) (iM := iM) (eR := eR) (eM := eM)
               { c1_w with incarnation.send := { c1_w.incarnation.send with window := w } }
-          exact ⟨d, (hwz hw0).trans hzwp⟩
+          exact ⟨_, hwz hw0 _ hzwp⟩
         · exact ⟨_, hwnz hw0⟩
     obtain ⟨hself2_st0, -⟩ :=
       TcpLayerTopDataGeneralPredictedWindow.take_window_frame iR iM eR eM

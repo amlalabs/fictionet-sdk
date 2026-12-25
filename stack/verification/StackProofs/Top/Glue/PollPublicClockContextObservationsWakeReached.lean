@@ -273,7 +273,7 @@ theorem public_wake_observed_after_first_poll
   have atReady : TcpPollReady tcp ready := by
     have sized := tcp_poll_ready_of_live (s := ⟨ready.ifaceState, ready.dev, withTcpMtu ready.sockets deviceMtu⟩)
       tcpSound liveReady
-    exact ⟨sized.bound, sized.clock, ⟨sized.sound.counted, sized.sound.clock, sized.sound.ring, sized.sound.order⟩⟩
+    exact ⟨sized.bound, sized.clock, ⟨sized.sound.counted, sized.sound.clock, sized.sound.ring, sized.sound.row⟩⟩
   have firstTable := public_poll_keeps_tcp_table tcpRows tcpEntriesLaw atReady.bound atReady.clock atReady.sound
     readyTable first
   have adjusted := builder_cold_first_poll_reduces_to_device_mtu (sameGen.symm ▸ coldGen) markedReady first

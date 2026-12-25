@@ -53,6 +53,7 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
       let operation := lhs.getArg! (lhs.getAppNumArgs - 2)
       let frameName := match operation.consumeMData.getAppFn with
         | .const ``fictionet_layer_tcp.arrive.Conn.update_window _ => some ``update_window_waiter
+        | .const ``fictionet_layer_tcp.output.Conn.start_wait _ => some ``start_wait_run_waiter
         | .const ``fictionet_layer_tcp.arrive.Conn.text_taken _ => some ``text_taken_waiter
         | .const ``fictionet_layer_tcp.arrive.Conn.reset _ => some ``reset_waiter
         | .const ``fictionet_layer_tcp.arrive.Conn.advance_una _ => some ``advance_una_waiter

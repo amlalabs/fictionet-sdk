@@ -279,7 +279,7 @@ theorem ack_resent (k : TailKeep c2 c')
   have bitAfter : (timerResentPosition inc'.agreed (entries inc'.log) 0).1 =
       (timerResentPosition inc.agreed ((entries inc.log ++ [.received x m]) ++ es) 0).1 := by
     rw [hagreed, hlog']
-  refine ⟨fun pos start finish live => ?_, by rw [tre, smax]; exact bound,
+  refine ⟨fun pos start finish live => ?_, ⟨by rw [tre]; exact bound.1.trans (Nat.succ_le_succ mono), by rw [tre, smax]; exact bound.2⟩,
     by rw [tre, smax, iss]; exact unsent, ?_⟩
   · rw [snd] at live
     have finish0 : pos < c.send.max.val := by rw [smax] at finish; exact finish

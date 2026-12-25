@@ -141,8 +141,8 @@ theorem sent_walk {B E : Type}
   have hcur : SentCursor c built.plan c1 end1 := by as_aux_lemma =>
     have rec5 : self5.incarnation.congestion.recovery = c.incarnation.congestion.recovery := by
       rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq]; exact hs1_cur.1
-    have end5 : self5.incarnation.send_cold.timer_resent_end.val = c.incarnation.send_cold.timer_resent_end.val := by
-      rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq]; exact congrArg UScalar.val hs1_cur.2.1
+    have end5 : self5.incarnation.send_cold.timer_resent = c.incarnation.send_cold.timer_resent := by
+      rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq]; exact hs1_cur.2.1
     have cm5 : self5.incarnation.cold_mask = c.incarnation.cold_mask := by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
     obtain ⟨hc1_shape, hs7_shape, _⟩ :=
       tailShape
@@ -342,11 +342,11 @@ theorem sent_walk {B E : Type}
         (by
           obtain ⟨_, hrt_c1⟩ := sent_halfOpen_retrans iR iM eR eM c c1 built now hsent_run hno_fin
           obtain ⟨hc1_eq, hs7_e, _, _, _, _⟩ := sent_tail_shape self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
-          have hs6_rt : self6.incarnation.retrans.retransmissions = c_pre6.incarnation.retrans.retransmissions := by
+          have hs6_rt : self6.incarnation.retrans = c_pre6.incarnation.retrans := by
             cases idle
             · simp only [Bool.false_eq_true, ↓reduceIte] at hs6_op; obtain rfl := ok_inj hs6_op; rfl
             · simp only [↓reduceIte] at hs6_op; rw [TcpEffect.arm_idle_eq] at hs6_op; obtain rfl := ok_inj hs6_op; rfl
-          have hc1_rt : c1.incarnation.retrans.retransmissions = c_pre6.incarnation.retrans.retransmissions := by
+          have hc1_rt : c1.incarnation.retrans = c_pre6.incarnation.retrans := by
             rw [hc1_eq, hs7_e, hs6_rt]
           rwa [hc1_rt] at hrt_c1)
         (by
@@ -373,7 +373,13 @@ theorem sent_walk {B E : Type}
       rw [tupleFar, hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
     exact sent_final_progress now c self6 c1 built next1 max1 end1 syn_fin rfl
       hnext_lt hmax_lt hiss_next hnext_max hidle hpf htail_eq f_pa f_cm
-      (f_tw.trans s5_tw) (f_reo.trans s5_reo) finalFar (by rw [f_st, s5_st]; exact hs3_st) f_ret f_id
+      (f_tw.trans s5_tw) (f_reo.trans s5_reo) finalFar (by rw [f_st, s5_st]; exact hs3_st) f_ret
+      (fun before => by
+        rw [f_snd, s5_una, s5_nxt, hnext1_v]
+        split
+        · exact before
+        · exact before.trans_le (Nat.le_max_right _ _))
+      f_id
       (fun hne => ⟨f_ao.trans (hs5_ack_t hne).1, f_ack.trans (hs5_ack_t hne).2⟩)
       (fun h0 => ⟨f_ao.trans (hs5_ack_f h0).1, f_ack.trans (hs5_ack_f h0).2.1⟩)
       (f_rst.trans s5_rst) (f_isn.trans s5_isn) (by rw [f_snd, s5_iss])

@@ -3,6 +3,7 @@ import TcpLayer.Effect.Arrive.EchoesUnsent
 import TcpLayer.Effect.Arrive.Has
 import Library
 import FictionetLayerTcp.Groups.arrive_Conn_arrive_syn_sent
+import TcpLayer.Effect.Output.StartWait
 
 /-! # `Conn::arrive_syn_sent`, the one place proofs read it
 
@@ -29,7 +30,7 @@ handles an incoming segment in `SYN-SENT` (RFC 9293 section 3.10.7.3):
      recovery when a resent SYN arrives without an acceptable ACK, negotiates ECN,
      and refreshes the cold mask.
    - With an acceptable `ACK`, the row moves to `ESTABLISHED` via `syn_acked` and
-     `offer_window`, running `arrive_text` when `URG`, text, or `FIN` is present.
+     `offer_window`, with `start_wait` between them, running `arrive_text` when `URG`, text, or `FIN` is present.
    - Otherwise, the row moves to `SYN-RECEIVED` and sets `ack_owed`, `SND.NXT := SND.ISS`,
      and `SND.WL2 := CYCLE + u64::from(seg.ack)`.
 
@@ -127,7 +128,8 @@ def synSentSynAckedInput (self4 : conn.Conn B E) (seg : arrive.Seg) (ack1 : U64)
     state := conn.State.Established, has_rx_ack_window := true, last_rx_ack_window := seg.window,
     send := { self4.incarnation.send with
       una := ack1, next := send_next, window := win,
-      wl1 := self4.incarnation.recv.irs, wl2 := ack1, max_window := win } } }
+      wl1 := self4.incarnation.recv.irs, wl2 := ack1, max_window := win, taken := win,
+      edge := core.num.U64.saturating_add ack1 win } } }
 
 /-- Row passed to `refresh_cold_mask` when a `SYN` moves to `SYN-RECEIVED`. -/
 def synSentSynReceivedInput (self4 : conn.Conn B E) (window : U16) : conn.Conn B E :=
@@ -141,7 +143,10 @@ def synSentSynReceivedInput (self4 : conn.Conn B E) (window : U16) : conn.Conn B
   { self4 with incarnation := { self4.incarnation with
     state := conn.State.SynReceived,
     send := { self4.incarnation.send with
-      window := win, wl1 := self4.incarnation.recv.irs, max_window := win },
+      window := win, wl1 := self4.incarnation.recv.irs, max_window := win, taken := win,
+      edge := if self4.incarnation.send.iss < self4.incarnation.send.max then
+          core.num.U64.saturating_add self4.incarnation.send.una win
+        else self4.incarnation.send.edge },
     send_cold := { self4.incarnation.send_cold with
       crossing := crossing, first_syn_ack := first_syn_ack } } }
 
@@ -238,9 +243,9 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
       ArriveSynSentRun self mss window_scale sack_permitted seg bytes shift
         (reply, { self with owes := true })
   /-- `SYN,ACK` with acceptable `ACK` and nonzero MSS, and no `URG`, text, or `FIN`:
-  transitions to `ESTABLISHED` via `syn_acked` and `offer_window`. -/
+  transitions to `ESTABLISHED` via `syn_acked`, `start_wait` and `offer_window`. -/
   | established {mss_val : U64} {self4 : conn.Conn B E} {ack1 : U64}
-      {self5 self6 : conn.Conn B E}
+      {self5 waited self6 : conn.Conn B E}
       (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps true)
       (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
       (is_syn : (seg.flags &&& arrive.SYN) ≠ 0#u8)
@@ -252,8 +257,9 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
       (ack1_ok : seq.lift_seq self4.incarnation.send.una seg.ack = ok ack1)
       (syn_acked_ok : arrive.Conn.syn_acked iR iM eR eM (synSentSynAckedInput self4 seg ack1)
         seg = ok self5)
+      (wait : waited = waitedRow self5)
       (offer_window_ok : arrive.Conn.offer_window iR iM eR eM
-        { self5 with incarnation := { self5.incarnation with ack_owed := true }, changed := true } =
+        { waited with incarnation := { waited.incarnation with ack_owed := true }, changed := true } =
         ok self6)
       (no_urg : (seg.flags &&& arrive.URG) = 0#u8)
       (no_text : seg.text = 0#usize)
@@ -263,7 +269,7 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
   /-- `SYN,ACK` with acceptable `ACK` and nonzero MSS, with `URG`, text, or `FIN`:
   transitions to `ESTABLISHED` and processes the rest via `arrive_text`. -/
   | established_text {mss_val : U64} {self4 : conn.Conn B E} {ack1 : U64}
-      {self5 self6 self7 : conn.Conn B E}
+      {self5 waited self6 self7 : conn.Conn B E}
       (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps true)
       (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
       (is_syn : (seg.flags &&& arrive.SYN) ≠ 0#u8)
@@ -275,8 +281,9 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
       (ack1_ok : seq.lift_seq self4.incarnation.send.una seg.ack = ok ack1)
       (syn_acked_ok : arrive.Conn.syn_acked iR iM eR eM (synSentSynAckedInput self4 seg ack1)
         seg = ok self5)
+      (wait : waited = waitedRow self5)
       (offer_window_ok : arrive.Conn.offer_window iR iM eR eM
-        { self5 with incarnation := { self5.incarnation with ack_owed := true }, changed := true } =
+        { waited with incarnation := { waited.incarnation with ack_owed := true }, changed := true } =
         ok self6)
       (has_text_or_ctrl : (seg.flags &&& arrive.URG) ≠ 0#u8 ∨ 0#usize < seg.text ∨
         (seg.flags &&& arrive.FIN) ≠ 0#u8)
@@ -392,10 +399,11 @@ theorem ecnInput_eq (self3 : conn.Conn B E) (flags : U8) (ack_acceptable : Bool)
 theorem synSentSynReceivedInput_step {α : Type _} (self4 : conn.Conn B E) (window : U16)
     (k : conn.Conn B E → Result α) :
     (do
-      let (c, fsa) ←
+      let (e, c, fsa) ←
         if self4.incarnation.send.iss < self4.incarnation.send.max then
-          ok (conn.Crossing.Awaited, conn.FirstSynAck.Owed)
-        else ok (conn.Crossing.Settled, self4.incarnation.send_cold.first_syn_ack)
+          ok (core.num.U64.saturating_add self4.incarnation.send.una (core.convert.num.FromU64U16.from window),
+            conn.Crossing.Awaited, conn.FirstSynAck.Owed)
+        else ok (self4.incarnation.send.edge, conn.Crossing.Settled, self4.incarnation.send_cold.first_syn_ack)
       Std.bind
         (conn.Conn.refresh_cold_mask iR iM eR eM
           { self4 with
@@ -406,7 +414,9 @@ theorem synSentSynReceivedInput_step {α : Type _} (self4 : conn.Conn B E) (wind
                   { self4.incarnation.send with
                     window := core.convert.num.FromU64U16.from window,
                     wl1 := self4.incarnation.recv.irs,
-                    max_window := core.convert.num.FromU64U16.from window },
+                    max_window := core.convert.num.FromU64U16.from window,
+                    taken := core.convert.num.FromU64U16.from window,
+                    edge := e },
                 send_cold :=
                   { self4.incarnation.send_cold with crossing := c, first_syn_ack := fsa } } })
         k) =

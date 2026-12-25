@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Close.Frame
@@ -136,7 +137,8 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
     fun closed => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft live closed).elim,
     fun listening => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft live listening).elim, ?_,
     by rw [backoffRun.effects.flight, iss, una, maxSent, sendBuf]; exact slot.slot_wf.flight.cancelled,
-    slot.slot_wf.initial_none.of_frame iss fields.iw_sent_eq (by rw [maxSent])⟩
+    slot.slot_wf.initial_none.of_frame iss fields.iw_sent_eq (by rw [maxSent]),
+    .of_four live⟩
   · rw [fields.sacked_eq]; exact sackCap
   · rwa [early, recvNext, recvEdge, recvBuf]
   · exact (kept .keepAliveMs (by decide) : row.keep_alive_ms = r.keep_alive_ms).symm ▸ keepAlive
@@ -285,8 +287,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
   obtain ⟨timeout, eligible, idleDeadlines⟩ := idle_bounds_backoff slot branch run
   refine {
     row_now_le := by rw [fields.clock_eq]
-    row_ecn_hold_clock := fun _ _ _ far =>
-      rto_clock_near_max fields.rto_upper (retransmitArmed.resolve_left (fun ne => ne far))
+    row_ecn_hold_clock := EcnHoldClock.of_free backoffRun.effects.ecn.2.1
     row_fresh_isn := slot.row_fresh_isn.of_parts (congrArg conn.ReopenState.from_tw fields.reopen_eq)
       fields.isn_eq state maxSent iss (kept .ends (by decide)) fields.isn_chosen_at_eq (Nat.le_refl _)
     reports_owed_sound := ?_
@@ -336,6 +337,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     fin_queued_progress := fun _ _ _ => Or.inl owed
     fin_queued_ready := fun _ _ _ _ _ _ => .inl owed
     text_kept := fun _ _ => .of_ready owed
+    resend_kept := fun _ _ => .of_ready owed
     unsent_progress := fun _ _ _ _ _ _ => Or.inl owed
     pending_reset_tracked := fun _ => ready
     pending_report_pullable := fun c activeAfter pending => by

@@ -195,10 +195,14 @@ theorem deferred_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw O
       | some c =>
         try dsimp only at ht
         obtain ⟨_, harm, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
-        obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
+        obtain ⟨_, wait, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
+        obtain rfl := (TcpEffect.start_wait_effect _ _ _ _ _ _).mp wait
+        obtain ⟨_, put, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
+        rw [TcpEffect.put_off_eq] at put
+        obtain rfl := TcpLayerScoreboard.ok_inj put
         rw [ok.injEq, Prod.mk.injEq] at ht
         rw [← ht.1]
-        exact ⟨count_back laws hmut _ rfl, ticks_some laws hmut (by store_facts; store_close)⟩
+        exact ⟨count_back laws hmut _ rfl, ticks_some laws hmut (by store_facts; assumption)⟩
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'

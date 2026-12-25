@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Arrive.AcceptAckTail
+import TcpLayer.Effect.Arrive.EceHoldStart
 import TcpLayer.Effect.Arrive.TakeText
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -81,33 +83,15 @@ theorem advance_una_inner_kc (x d : conn.Conn B E) (ack : U64)
       · exact (recovery_ack_kc iR iM eR eM _ _ _ _ hx1).trans (r1.trans hy1)
       · obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
         rw [← ok_inj hx1]; exact r1.trans hy1
+  simp only [TcpEffect.allAckedDue_eq, TcpEffect.inFlightDue_eq, bind_ok, uncurry_apply_pair] at h
   split at h
-  · split at h
-    · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-      have r1 := set_retransmit_kc iR iM eR eM _ _ _ hx2
-      rw [← ok_inj h]; exact r1.trans h1
-    · split at h
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-          have r1 := set_retransmit_kc iR iM eR eM _ _ _ hx2
-          rw [← ok_inj h]; exact r1.trans h1
-        · rw [← ok_inj h]; exact h1
-      · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-        have r1 := set_retransmit_kc iR iM eR eM _ _ _ hx2
-        rw [← ok_inj h]; exact r1.trans h1
+  · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
+    have r1 := set_retransmit_kc iR iM eR eM _ _ _ hx2
+    rw [← ok_inj h]; exact r1.trans h1
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
     have h2 : Kc x2 = Kc x := by
-      split at hx2
-      · exact (set_retransmit_kc iR iM eR eM _ _ _ hx2).trans h1
-      · split at hx2
-        · split at hx2
-          · exact (set_retransmit_kc iR iM eR eM _ _ _ hx2).trans h1
-          · split at hx2
-            · exact (set_retransmit_kc iR iM eR eM _ _ _ hx2).trans h1
-            · rw [← ok_inj hx2]; exact h1
-        · exact (set_retransmit_kc iR iM eR eM _ _ _ hx2).trans h1
+      exact (set_retransmit_kc iR iM eR eM _ _ _ hx2).trans h1
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h <;> (rw [← ok_inj h]; exact h2)
 
@@ -222,7 +206,7 @@ theorem accept_ack_keeps (x d : conn.Conn B E) (seg : arrive.Seg)
     (st : arrive.Step)
     (h : arrive.Conn.accept_ack iR iM eR eM x seg sack len ack = ok (st, d)) : Keeps x d := by
   unfold arrive.Conn.accept_ack at h
-  simp only [lift, bind_ok] at h
+  simp only [TcpEffect.start_ece_hold_eq] at h
   iterate 2 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
   obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
   have hseq : s = x.incarnation.state := by
@@ -255,8 +239,11 @@ theorem accept_ack_keeps (x d : conn.Conn B E) (seg : arrive.Seg)
       · exact (handle_ece_kc iR iM eR eM _ _ eceRun).trans recordedStorage
       · rw [← ok_inj eceRun]; exact recordedStorage
     obtain ⟨advanced, advanceRun, h⟩ := bind_ok_inv h
-    have advanceStorage : Kc advanced = Kc x :=
-      (una_step_kc iR iM eR eM eceRow seg ack _ _ _ learned advanced advanceRun).trans eceStorage
+    obtain ⟨stepped, advanceRun, held⟩ := TcpEffect.start_ece_hold_choice_inv advanceRun
+    have steppedStorage : Kc stepped = Kc x :=
+      (una_step_kc iR iM eR eM eceRow seg ack _ _ _ learned stepped advanceRun).trans eceStorage
+    have advanceStorage : Kc advanced = Kc x := by
+      rcases held with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact steppedStorage
     obtain ⟨entered, enterRun, h⟩ := bind_ok_inv h
     have enterStorage : Kc entered = Kc x := by
       split at enterRun
@@ -266,24 +253,8 @@ theorem accept_ack_keeps (x d : conn.Conn B E) (seg : arrive.Seg)
           · rw [← ok_inj enterRun]; exact advanceStorage
         · rw [← ok_inj enterRun]; exact advanceStorage
       · rw [← ok_inj enterRun]; exact advanceStorage
-    obtain ⟨window, windowRun, h⟩ := bind_ok_inv h
-    have windowStorage : Kc window = Kc x := by
-      split at windowRun
-      · obtain ⟨_, _, windowRun⟩ := bind_ok_inv windowRun
-        exact (take_window_kc iR iM eR eM _ _ _ _ _ _ windowRun).trans enterStorage
-      · rw [← ok_inj windowRun]; exact enterStorage
-    obtain ⟨probe, probeRun, h⟩ := bind_ok_inv h
-    have probeStorage : Kc probe = Kc x := by
-      split at probeRun
-      · exact (zwp_acked_kc iR iM eR eM _ _ probeRun).trans windowStorage
-      · rw [← ok_inj probeRun]; exact windowStorage
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨idle, idleRun, h⟩ := bind_ok_inv h
-    have idleStorage : Kc idle = Kc x := by
-      split at idleRun
-      · exact (arm_idle_kc iR iM eR eM _ _ idleRun).trans probeStorage
-      · rw [← ok_inj idleRun]; exact probeStorage
-    exact (Keeps.of_kc idleStorage).trans (after_ack_keeps iR iM eR eM _ _ _ h)
+    obtain ⟨last, tail, h⟩ := TcpEffect.accept_ack_tail h
+    exact (Keeps.of_kc ((congrArg Kc tail.1).trans enterStorage)).trans (after_ack_keeps iR iM eR eM _ _ _ h)
 
 /-- **The ACK check keeps the marker**, and a `Go` leaves the row outside SYN-RECEIVED:
 there SEG.ACK at or below SND.UNA is answered with a reset, and one above it takes

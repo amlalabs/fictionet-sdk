@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Conn.Ops.StartSendingEdge
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Run
 import TcpLayer.Lemmas.Handshake.DeviceMss
 import TcpLayer.Lemmas.Frame.Outer.UserConnAcceptSynWithMtu
@@ -44,6 +45,8 @@ structure Accepted {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws me
   ackOwed : a.ack_owed = false
   iss : a.send.iss = seq.CYCLE
   next : a.send.next = seq.CYCLE
+  edge : a.send.edge.val ≤ 4294967296
+  taken : a.send.taken.val ≤ 65535
   window : a.send.window.val = sg.window.val
   fin : a.send.fin = .None
   sendStorage : a.send_buffer.storage = row.send_buffer.storage
@@ -182,6 +185,8 @@ theorem Run.acceptedFacts
     ackOwed := h1_ack_ow
     iss := h1_iss
     next := h1_nxt
+    edge := (TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_edge acc).le
+    taken := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_taken acc
     window := h1_win
     fin := h1_fin
     sendStorage := h1_sbs

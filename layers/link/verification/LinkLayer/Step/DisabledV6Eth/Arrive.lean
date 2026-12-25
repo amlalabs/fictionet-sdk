@@ -13,6 +13,105 @@ set_option autoImplicit false
 
 namespace LinkLayerDisabledV6Eth
 
+/-- Forgetting an ARP entry depends only on the station and its timed table. -/
+theorem copy_forget_runs {c c' : _root_.Link.Calls.Config} {q begin done : _root_.Link.Calls.State}
+    {events : List _root_.Link.Calls.Ev} (medium : c.bareIp = false)
+    (sameArp : q.arp = begin.arp)
+    (ran : Machines.Rfc.Runs (· = begin) (_root_.Link.Calls.Step c') events done)
+    (forgetOnly : ∀ e ∈ events, ∃ entry time, e = .station (.forget entry time)) :
+    ∃ table, done = { begin with arp := { begin.arp with table } } ∧
+      Machines.Rfc.Runs (· = q) (_root_.Link.Calls.Step c) events { q with arp := { q.arp with table } } := by
+  induction ran with
+  | nil same =>
+    subst same
+    exact ⟨q.arp.table, by rw [sameArp], .nil rfl⟩
+  | @snoc earlier before after ev previous step ih =>
+    obtain ⟨entry, time, rfl⟩ := forgetOnly ev (List.mem_append_right _ (List.mem_singleton_self _))
+    obtain ⟨table, rfl, real⟩ := ih (fun e member => forgetOnly e (List.mem_append_left _ member))
+    obtain ⟨arp, missed, shown⟩ := LinkStep.station_iff.mp step
+    obtain ⟨member, shape⟩ : (entry, time) ∈ table ∧
+        arp = { begin.arp with table := table.erase (entry, time) } := shown.station
+    have same : missed = begin.nd.missedDeadline := shown.missed
+    subst arp
+    subst missed
+    refine ⟨table.erase (entry, time), ?_, real.snoc (LinkStep.station_iff.mpr
+      ⟨{ q.arp with table := table.erase (entry, time) }, q.nd.missedDeadline, ?_⟩)⟩
+    · rw [shown.next]
+    · refine ⟨⟨member, rfl⟩, rfl, ?_, (fun _ _ _ h => by cases h), Or.inr medium⟩
+      cases q with
+      | mk _ _ _ nd _ => cases nd; rfl
+
+/-- Removing ARP entries is identical on the real and shadow states. -/
+theorem project_forget_runs {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
+    {events : List _root_.Link.Calls.Ev} (medium : c.bareIp = false)
+    (ran : Machines.Rfc.Runs (· = shadowState q) (_root_.Link.Calls.Step (shadowCfg c)) events q')
+    (forgetOnly : ∀ e ∈ events, ∃ entry time, e = .station (.forget entry time)) :
+    ∃ table, q' = { shadowState q with arp := { q.arp with table } } ∧
+      Machines.Rfc.Runs (· = q) (_root_.Link.Calls.Step c) events { q with arp := { q.arp with table } } :=
+  copy_forget_runs (q := q) (begin := shadowState q) medium rfl ran forgetOnly
+
+/-- Project the receive first, then replay its exact untimed forget events in their original order. -/
+theorem project_arp_runs_with_forget {c : _root_.Link.Calls.Config}
+    {q mid out : _root_.Link.Calls.State} {observed forgot : List _root_.Link.Calls.Ev}
+    (ethernet : c.bareIp = false) (disabled : q.nd.ipv6Disabled = true) (clock : q.nd.missedDeadline = false)
+    (above : observed.flatMap (_root_.Link.Calls.rfc (shadowCfg c)).above = [])
+    (up : observed.flatMap (_root_.Link.Calls.rfc (shadowCfg c)).up = [])
+    (below : ∀ e ∈ observed, (_root_.Link.Calls.rfc (shadowCfg c)).below e = [] ∨
+      ∃ b f, (_root_.Link.Calls.rfc (shadowCfg c)).below e = [.frame b] ∧
+        _root_.Link.Eth.Receives b (.ok f) ∧ (_root_.Link.Arp.ofFrame f).isSome)
+    (down : ∀ e ∈ observed, (_root_.Link.Calls.rfc (shadowCfg c)).down e = [] ∨
+      ∃ w, (_root_.Link.Calls.rfc (shadowCfg c)).down e = [.frame w] ∧ w.length = 60)
+    (notices : ∀ u ∈ mid.nd.owedUp.drop q.nd.owedUp.length,
+      ∃ nh, u = .unreachable nh ∧ nh.length = 4)
+    (received : Machines.Rfc.Runs (· = shadowState q) (_root_.Link.Calls.Step (shadowCfg c)) observed mid)
+    (suffix : Machines.Rfc.Runs (· = mid) (_root_.Link.Calls.Step (shadowCfg c)) forgot out)
+    (onlyForget : ∀ ev ∈ forgot, ∃ entry time, ev = .station (.forget entry time)) :
+    ∃ projected,
+      Machines.Rfc.Runs (· = q) (_root_.Link.Calls.Step c) (projected ++ forgot)
+        { out with nd := { q.nd with owedUp := out.nd.owedUp } } ∧
+      (projected ++ forgot).flatMap (_root_.Link.Calls.rfc c).below =
+        (observed ++ forgot).flatMap (_root_.Link.Calls.rfc (shadowCfg c)).below ∧
+      (projected ++ forgot).flatMap (_root_.Link.Calls.rfc c).above = [] ∧
+      (projected ++ forgot).flatMap (_root_.Link.Calls.rfc c).up = [] ∧
+      (projected ++ forgot).flatMap (_root_.Link.Calls.rfc c).down =
+        (observed ++ forgot).flatMap (_root_.Link.Calls.rfc (shadowCfg c)).down ∧
+      (∀ ev ∈ projected ++ forgot, ∃ e ∈ observed ++ forgot,
+        (_root_.Link.Calls.rfc c).time ev = (_root_.Link.Calls.rfc (shadowCfg c)).time e ∧
+          (ev = e ∨ ∃ t, ev = .tick t)) := by
+  obtain ⟨projected, projectedRun, seen, answered, handed, sent, stamped⟩ :=
+    project_arp_runs ethernet disabled clock above up below down notices received
+  obtain ⟨table, returned, forgotRun⟩ :=
+    copy_forget_runs (q := { mid with nd := { q.nd with owedUp := mid.nd.owedUp } })
+      (begin := mid) ethernet rfl suffix onlyForget
+  have silent : ∀ ev ∈ forgot, LinkSilentUntimed c ev := by
+    intro ev member
+    obtain ⟨entry, time, rfl⟩ := onlyForget ev member
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  have shadowSilent : ∀ ev ∈ forgot, LinkSilentUntimed (shadowCfg c) ev := by
+    intro ev member
+    obtain ⟨entry, time, rfl⟩ := onlyForget ev member
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨projected, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [returned]
+    exact runs_append projectedRun forgotRun
+  · rw [List.flatMap_append, List.flatMap_append, seen,
+      List.flatMap_eq_nil_iff.mpr (fun ev member => (silent ev member).below_nil),
+      List.flatMap_eq_nil_iff.mpr (fun ev member => (shadowSilent ev member).below_nil)]
+  · rw [List.flatMap_append, answered, List.flatMap_eq_nil_iff.mpr (fun ev member => (silent ev member).above_nil),
+      List.append_nil]
+  · rw [List.flatMap_append, handed, List.flatMap_eq_nil_iff.mpr (fun ev member => (silent ev member).up_nil),
+      List.append_nil]
+  · rw [List.flatMap_append, List.flatMap_append, sent,
+      List.flatMap_eq_nil_iff.mpr (fun ev member => (silent ev member).down_nil),
+      List.flatMap_eq_nil_iff.mpr (fun ev member => (shadowSilent ev member).down_nil)]
+  · intro ev member
+    rcases List.mem_append.mp member with initial | last
+    · obtain ⟨e, original, time, same⟩ := stamped ev initial
+      exact ⟨e, List.mem_append_left _ original, time, same⟩
+    · obtain ⟨entry, time, rfl⟩ := onlyForget ev last
+      exact ⟨_, List.mem_append_right _ last, rfl, .inl rfl⟩
+
+
 /-- `MeetsRfc.arrive` for `DisabledV6EthRel`. -/
 theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     (below : fictionet_interface_frames.Wire (Slice U8)) (hrel : DisabledV6EthRel c s l h)
@@ -417,8 +516,9 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                       disabled_onTime hrun1 inv1 _ _⟩⟩
                   · -- `s1.owed_len < 8`: run `arp_spec` on `inv1.shadow` and project back to `c`!
                     have howed_lt : s1.owed_len.val < 8 := by have hle8 : s1.owed_len.val ≤ 8 := inv1.shadow.owed_len_le; omega
-                    obtain ⟨s2_sh, es_arp, q2_sh, post_arp⟩ :=
-                      arp_spec inv1.shadow raw f sub hf_rec hrecog hftag0 hf_pay_arp howed_lt
+                    obtain ⟨s2_sh, observed, mid, forgot, q2_sh, beforeForget, post_arp,
+                        suffix, _, removed, _⟩ :=
+                      arp_spec_kept inv1.shadow raw f sub hf_rec hrecog hftag0 hf_pay_arp howed_lt
                     let s2 : ArrayLink := withMtu s.device_mtu s2_sh
                     obtain ⟨harp_real, hd2, hnd2, hdue2, hnow2, hou2, hous2, houl2, hserial2, hno_nd2⟩ :=
                       arp_withMtu s.device_mtu (shadowLink s1) s1.now sub s2_sh post_arp.run
@@ -427,22 +527,22 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                     have hsh_s2 : shadowLink s2 = s2_sh := by
                       dsimp only [s2]; rw [shadowLink_withMtu]; have hdm : s2_sh.device_mtu = 1500#u32 := hd2
                       dsimp only [shadowLink]; rw [← hdm]; exact withMtu_self (by rw [hdm, hnd2]; rfl)
-                    have hou_eq2 : q2_sh.nd.owedUp = q1.nd.owedUp := by
-                      change q2_sh.nd.owedUp = (shadowState q1).nd.owedUp
-                      rw [post_arp.inv.owed_up_eq, inv1.shadow.owed_up_eq]
+                    have midNotice : mid.nd.owedUp = q1.nd.owedUp := by
+                      change mid.nd.owedUp = (shadowState q1).nd.owedUp
+                      rw [beforeForget.inv.owed_up_eq, inv1.shadow.owed_up_eq]
                       rw [hou2, hous2, houl2]
-                    obtain ⟨es_arp', hrun_arp, hb_arp', ha_arp', hu_arp', hd_arp', ht_arp'⟩ :=
-                      project_arp_runs (c := c) inv1.shadow.bareIp_false inv1.q_ipv6_disabled inv1.q_missed_false
-                        post_arp.above_out post_arp.up_out
+                    obtain ⟨realObserved, hrun_arp, realBelow, realAbove, realUp, realDown, ht_arp'⟩ :=
+                      project_arp_runs_with_forget (c := c) inv1.shadow.bareIp_false inv1.q_ipv6_disabled inv1.q_missed_false
+                        beforeForget.above_out beforeForget.up_out
                         (fun e he => by
                           by_cases hbe : (_root_.Link.Calls.rfc (shadowCfg c)).below e = []
                           · exact Or.inl hbe
                           · right
                             have hmem_e : ∀ b0 ∈ (_root_.Link.Calls.rfc (shadowCfg c)).below e, b0 = .frame raw := by
                               intro b0 hb0
-                              have h1 : b0 ∈ es_arp.flatMap (_root_.Link.Calls.rfc (shadowCfg c)).below :=
+                              have h1 : b0 ∈ observed.flatMap (_root_.Link.Calls.rfc (shadowCfg c)).below :=
                                 List.mem_flatMap.mpr ⟨e, he, hb0⟩
-                              rw [post_arp.below_out, List.mem_singleton] at h1; exact h1
+                              rw [beforeForget.below_out, List.mem_singleton] at h1; exact h1
                             have hlen_le1 : ((_root_.Link.Calls.rfc (shadowCfg c)).below e).length ≤ 1 := by
                               cases e
                               case station se => cases se <;> exact Nat.le_of_ble_eq_true rfl
@@ -456,9 +556,19 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                               have hb0 := hmem_e b0 (by rw [hbl]; exact List.mem_cons_self)
                               subst hb0
                               exact ⟨raw, f, rfl, hf_rec, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hftag0, hf_pay_arp]⟩)
-                        (fun e he => Or.inl (List.flatMap_eq_nil_iff.mp post_arp.down_out e he))
-                        (by rw [hou_eq2, List.drop_length]; simp)
-                        post_arp.runs
+                        (fun e he => Or.inl (List.flatMap_eq_nil_iff.mp beforeForget.down_out e he))
+                        (by rw [midNotice, List.drop_length]; simp)
+                        beforeForget.runs suffix
+                        (fun e member => by
+                          obtain ⟨entry, _, _, same⟩ := removed e member
+                          exact ⟨entry.1, entry.2, same⟩)
+                    let es_arp' := realObserved ++ forgot
+                    have hb_arp' : es_arp'.flatMap (_root_.Link.Calls.rfc c).below =
+                        (observed ++ forgot).flatMap (_root_.Link.Calls.rfc (shadowCfg c)).below := realBelow
+                    have ha_arp' : es_arp'.flatMap (_root_.Link.Calls.rfc c).above = [] := realAbove
+                    have hu_arp' : es_arp'.flatMap (_root_.Link.Calls.rfc c).up = [] := realUp
+                    have hd_arp' : es_arp'.flatMap (_root_.Link.Calls.rfc c).down =
+                        (observed ++ forgot).flatMap (_root_.Link.Calls.rfc (shadowCfg c)).down := realDown
                     let q2 : _root_.Link.Calls.State := { q2_sh with nd := { q1.nd with owedUp := q2_sh.nd.owedUp } }
                     have hne2 : NdEmpty s2 q2 :=
                       { due_max := by dsimp only [s2, withMtu]; rw [hdue2]; exact inv1.nd_empty.due_max
@@ -535,7 +645,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                         have ht_b : es_t.flatMap (_root_.Link.Calls.rfc c).below = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).1
                         have hf_b : es_fl.flatMap (_root_.Link.Calls.rfc c).below = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_fl e he).below_nil
                         simp [Machines.Calls.answer, Machines.Calls.tookBelow, ht_b, hf_b, hb_arp', _root_.Link.Calls.linkReading]
-                        exact post_arp.below_out)
+                        simpa only [List.flatMap_append] using post_arp.below_out)
                       (by
                         have ht_a : es_t.flatMap (_root_.Link.Calls.rfc c).above = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.1
                         have hf_a : es_fl.flatMap (_root_.Link.Calls.rfc c).above = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_fl e he).above_nil

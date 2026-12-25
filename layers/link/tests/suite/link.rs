@@ -1250,6 +1250,42 @@ fn a_failed_arp_entry_honors_the_configured_hold_time() {
     assert_eq!(rows[0].until, expires);
 }
 
+fn failed_arp_link() -> (Link<Arrays>, usize, u64) {
+    let mut link = link();
+    let start = 10;
+    link.want(start, &hop(YOU));
+    let slot = link.place_of(YOU);
+    for step in 0..3 {
+        assert_eq!(drain(&mut link, start + step * RETRY_MS).len(), 1);
+    }
+    let failed = start + 3 * RETRY_MS;
+    assert!(drain(&mut link, failed).is_empty());
+    assert!(link.resolution_failed(Address::v4(YOU)));
+    (link, slot, failed)
+}
+
+#[test]
+fn teaching_a_neighbour_reuses_its_failed_arp_slot() {
+    let (mut link, slot, failed) = failed_arp_link();
+    let _ = link.learn(YOU, PEER, failed, Insert::Yes, Announced::No);
+    assert_eq!(link.place_of(YOU), slot);
+    assert!(!link.resolution_failed(Address::v4(YOU)));
+    assert_eq!(link.lookup(YOU, failed), Some(PEER));
+}
+
+#[test]
+fn an_arp_packet_reuses_its_failed_arp_slot() {
+    let (mut link, slot, failed) = failed_arp_link();
+    let request = padded(BROADCAST, PEER, 0x0806, &arp(1, PEER, YOU, [0; 6], ME));
+    assert!(matches!(
+        link.arrive(failed, Wire { bytes: &request }),
+        Arrival::Done
+    ));
+    assert_eq!(link.place_of(YOU), slot);
+    assert!(!link.resolution_failed(Address::v4(YOU)));
+    assert_eq!(link.lookup(YOU, failed), Some(PEER));
+}
+
 #[test]
 fn the_ipv6_destination_cache_uses_its_configured_capacity() {
     for capacity in [12, 0] {

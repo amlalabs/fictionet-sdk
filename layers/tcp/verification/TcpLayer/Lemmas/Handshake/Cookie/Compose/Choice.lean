@@ -145,7 +145,7 @@ theorem cookieRest_internal (nm t : Nat) (optUrg : Option Nat) (cv : CongestionV
       exact Or.inr (Or.inl ⟨_, he⟩)
   · rw [List.mem_singleton] at he
     subst he
-    exact Or.inl ⟨_, rfl, rfl, Or.inr (Or.inl ⟨t, cv, rfl⟩)⟩
+    exact Or.inl ⟨_, rfl, rfl, Or.inl ⟨t, cv, rfl⟩⟩
 
 theorem cookieRest_no_report (nm t : Nat) (cv : CongestionVars) :
     ∀ e ∈ cookieRest nm t none cv, ∀ r, e ≠ .queueReport nm t r := by

@@ -1,5 +1,5 @@
 import TcpWork.Explore.Tactic
-import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+import FictionetLayerTcpCounted.alive_Conn_half_open_user_timeout_deadline
 import TcpWork.Keeps.ConnConnRefreshColdMask
 import FictionetLayerTcpCounted.alive_Conn_zwp_acked
 

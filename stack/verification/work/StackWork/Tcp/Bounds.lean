@@ -37,16 +37,17 @@ and `R + 4`. Each term:
 * `303 * L` and `82 * E * L`: the segment's text written into the receive
   buffer, around each early run it overlaps (one copy of at most `L` octets
   for each run, and one more);
-* `55271`: the fixed steps, the sizes' growth (`E + 1`, `R + 4`) included,
+* `57419`: the fixed steps, the sizes' growth (`E + 1`, `R + 4`) included,
   the floor a peer's MSS option is raised to (`conn::floored_send_mss`), the
   pacing of the reply to an empty segment past a closed window, CUBIC's
-  one cut of a window of data and its application-limited time, and the ECN
-  setting of an old SYN,ACK.
+  one cut of a window of data and its application-limited time, the ECN
+  setting of an old SYN,ACK, the persist timer started for text that waits,
+  and the user timeout of a listener's half-open connection.
 
 The buffers' sizes (`S`, `V`) do not enter: the step copies only the
 segment's text. -/
 def arriveRowBound (R E F _S _V L : Nat) : Nat :=
-  55271 + 3112 * R + 1353 * E + 144 * F + 303 * L + 82 * E * L
+  57419 + 3112 * R + 1353 * E + 144 * F + 303 * L + 82 * E * L
 
 /-! ## Arrive-host lane -/
 
@@ -74,13 +75,13 @@ def answerBound : Nat := 1
 
 /-- `deferred`: the clock stepped and the chosen row marked deferred, a fixed
 number of steps. -/
-def deferredBound : Nat := 15
+def deferredBound : Nat := 41
 
 /-- `Tcp.single_row_idle_wake`: the count and the one row read. -/
 def singleRowIdleWakeBound : Nat := 3
 
 /-- `unblocked`: every row's deferral mark cleared, one walk over the `n` rows. -/
-def unblockedBound (n : Nat) : Nat := 2 * n + 4
+def unblockedBound (n : Nat) : Nat := 21 * n + 4
 
 /-- `pull`: the clock stepped and one walk over the `n` rows for a report. -/
 def pullBound (n : Nat) : Nat := 5 * n + 6
@@ -120,10 +121,10 @@ def readableBound : Nat := 8
 def statusBound : Nat := 11
 
 /-- `close_at`: a CLOSE on one row. -/
-def closeAtBound : Nat := 31
+def closeAtBound : Nat := 33
 
 /-- `abort_at`: an ABORT on one row. -/
-def abortAtBound : Nat := 147
+def abortAtBound : Nat := 153
 
 /-- `row_ready`: one row read, by `row_unread`. -/
 def rowReadyBound : Nat := 3
@@ -173,18 +174,18 @@ def tooLargeChosenBound (F R : Nat) : Nat := 10000 + 30 * F + 3 * R
 /-- One row's `plan_row`: a first SYN's ISS seated (its SipHash over the
 four-tuple at most `309` steps), one plan (`planBound`) and at most one
 build, whose header writes each of the `E` early runs (`8 * E`); the rest of
-its fixed steps, the build's included, at most `436`. -/
-def planRowBound (R E F S : Nat) : Nat := 436 + planBound R F S + 8 * E
+its fixed steps, the build's included, at most `450`. -/
+def planRowBound (R E F S : Nat) : Nat := 450 + planBound R F S + 8 * E
 
 /-- One `Tcp.offer`: the row read, ticked unless it was put off below and its
-user timeout is not reached (`129` steps), planned at most twice (a restart
+user timeout is not reached (`135` steps), planned at most twice (a restart
 after idle plans again) or its owed reset moved (`10`). -/
-def offerBound (R E F S : Nat) : Nat := 144 + 2 * planRowBound R E F S
+def offerBound (R E F S : Nat) : Nat := 150 + 2 * planRowBound R E F S
 
 /-- `Tcp.choose_len`: the clock and the deferred rows cleared (a walk over
 the `n` rows), then a walk over the `n` rows offering each at most twice (a
 row offered once to move its owed reset, then again for its own segment). -/
-def chooseLenBound (n R E F S : Nat) : Nat := 12 + 2 * n + n * (1 + 2 * offerBound R E F S)
+def chooseLenBound (n R E F S : Nat) : Nat := 12 + 21 * n + n * (1 + 2 * offerBound R E F S)
 
 /-- `prepare`: one step, `Tcp.choose_len`, and the request of the reset or
 the row chosen. -/

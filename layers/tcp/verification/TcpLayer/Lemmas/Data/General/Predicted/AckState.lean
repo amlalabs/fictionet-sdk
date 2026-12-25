@@ -346,7 +346,10 @@ theorem arrive_open_general_ack_state (c c1 z y w : conn.Conn B E) (seg : arrive
   have hlev : ack.val ≤ c.incarnation.send.max.val := (uscalar_le_iff _ _).mp hle
   -- the ACK check answers `after_ack`'s step and row
   have hzwp : TcpEffect.AcceptAckZwp iR iM eR eM
-      (rxw c1.incarnation.has_rx_ack_window c1.incarnation.last_rx_ack_window z) y y := by
+      (rxw c1.incarnation.has_rx_ack_window c1.incarnation.last_rx_ack_window z)
+      (TcpEffect.resendIntoClosed y) y := by
+    rw [TcpLayerTopDataGeneralPredictedWindow.take_window_resend iR iM eR eM hy
+      (advance_una_inner_answered iR iM eR eM hz)]
     by_cases hyz : y.incarnation.send.window = 0#u64
     · exact .acked (Or.inr hyz) (hy0 hyz)
     · exact .keep ⟨hzw0, hyz⟩

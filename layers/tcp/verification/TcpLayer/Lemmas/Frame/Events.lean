@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.Edge.Offer
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -296,7 +297,8 @@ theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
   case stateFlags => exact state_flags_snoc_nonProcess_gen _ _ _ hne hx.queued
   case snd =>
     exact ⟨sndState_snoc_nonProcess _ _ _ hne, ourFinSeq_snoc_rx _ _,
-      fun y => sentBefore_snoc_nonProcess _ _ _ y hne, ackedStreamOffset_snoc_nonProcess _ _ _ hne⟩
+      fun y => sentBefore_snoc_nonProcess _ _ _ y hne, ackedStreamOffset_snoc_nonProcess _ _ _ hne,
+      TcpLayerEdge.maxOfferedEdge_not_processed hne⟩
   case streams =>
     obtain ⟨a1, a2, a3, a4⟩ := stream_calls_snoc_rx inc.agreed (entries inc.log) x m
     exact ⟨a1, a2, a3, a4, urgentEndOffset_snoc_rx _ x m⟩
@@ -354,7 +356,7 @@ theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
   case rto =>
     obtain ⟨-, -, -, r4, r5⟩ :=
       retrans_rto_snoc_nonProcess tcpEndpointConfig.rto inc.agreed (entries inc.log) x m hne
-    exact ⟨r4, r5⟩
+    exact ⟨r4, TcpLayerRtoWhole.wholeRto_same r4 (by simp [Entry.isRtt]), r5⟩
   case stall =>
     obtain ⟨r1, r2, r3, -, -⟩ :=
       retrans_rto_snoc_nonProcess tcpEndpointConfig.rto inc.agreed (entries inc.log) x m hne
@@ -481,7 +483,8 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
     exact ⟨TcpLayerTopHandshakeSynRecvRstObs.sndState_snoc_quiet inc.agreed inc.proto x hq,
       TcpLayerTopHandshakeSynRecvRstObs.ourFinSeq_snoc_quiet inc.proto x hq,
       fun y => TcpLayerTopHandshakeSynRecvRstObs.sentBefore_snoc_quiet inc.agreed inc.proto x hq y,
-      TcpLayerTopHandshakeSynRecvRstObs.ackedStreamOffset_snoc_quiet inc.agreed inc.proto x hq⟩
+      TcpLayerTopHandshakeSynRecvRstObs.ackedStreamOffset_snoc_quiet inc.agreed inc.proto x hq,
+      TcpLayerEdge.maxOfferedEdge_not_received (fun _ h => nomatch h)⟩
   case streams =>
     obtain ⟨a1, a2, a3, a4⟩ := TcpLayerTopHandshakeSynRecvRstObsEnd.stream_calls_snoc_quiet
       (a := inc.agreed) (tr := entries inc.log) (x := x) (m := m) (hq := hq)
@@ -514,7 +517,7 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
     exact ⟨k1, k2, TcpLayerTopHandshakeSynRecvRstObs.probesAnswered_snoc_quiet _ _ _ hq⟩
   case rto =>
     obtain ⟨-, -, -, -, r5, r6⟩ := hrr
-    exact ⟨r5, r6⟩
+    exact ⟨r5, TcpLayerRtoWhole.wholeRto_same r5 (by simp [Entry.isRtt]), r6⟩
   case stall =>
     obtain ⟨r1, r2, -, r4, -, -⟩ := hrr
     have hsnd : sndState inc.agreed (proj (entries inc.log ++ [Entry.sent x m])) =

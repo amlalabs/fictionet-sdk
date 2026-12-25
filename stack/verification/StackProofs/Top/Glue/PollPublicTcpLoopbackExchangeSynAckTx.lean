@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckHelpers
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckFields
+import StackProofs.Top.Glue.PollPublicTcpLoopbackWaitKept
 
 /-! # Bare-IP loopback TCP SYN-ACK prepare, emit, and post-SYN-ACK quiet step
 
@@ -274,7 +275,8 @@ theorem bare_ip_loopback_native_syn_ack_tx
           unfold output.segment_or_nothing
           have hIssSeated : serverSeated.incarnation.send.iss = srvIss64 := by rw [hSeatedEq]
           rw [hIssSeated])
-    rw [hPlan, Std.bind_ok]
+    rw [loopback_wait_kept (by rw [hSeatedEq]; exact hR.sendBufLen)
+      (.inr (TcpEffect.finUnsent_none _ (by rw [hSeatedEq]; exact hR.sendFin))), Std.bind_ok, hPlan, Std.bind_ok]
     simp only [synAckPlan, show ¬ ((0#u64 : U64) > 0#u64) by decide,
       show ¬ (srvIss64 < serverSeated.incarnation.send.max) by rw [hSeatedEq]; exact lt_irrefl _,
       ↓reduceIte]

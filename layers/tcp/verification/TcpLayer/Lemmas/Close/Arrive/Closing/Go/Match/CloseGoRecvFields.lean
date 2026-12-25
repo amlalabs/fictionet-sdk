@@ -49,6 +49,7 @@ import TcpLayer.Lemmas.Data.Proc.Snd.ConnectionLiveSnocProcessOpen
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Row.Edge.PeerWindow
 import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
@@ -532,17 +533,6 @@ variable {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
 
-/-- The log's reading of the peer's window is the native one: the window of a segment with SYN is
-not scaled (RFC 7323 section 2.2). -/
-theorem peerWindow_offered {sg : arrive.Seg} {s : Segment} (rel : SegRel sg s) (shift : U8) :
-    peerWindow s shift.val = TcpEffect.offeredWindow shift sg := by
-  have field : s.header.window.toNat = sg.window.val := by
-    have small : sg.window.val < 65536 := by have := sg.window.hBounds; simpa using this
-    rw [rel.window, UInt16.toNat_ofNat']
-    exact Nat.mod_eq_of_lt small
-  rw [TcpLayerTopCloseArriveAckOfSynSpec.offeredWindow_flags, ← rel.flags, ← field]
-  rfl
-
 open TcpLayerAcceptable (lifted) in
 /-- **`snd_sync` after the ACK that acknowledges our SYN** (SND.UNA = ISS <
 SEG.ACK =< SND.NXT; RFC 9293 section 3.10.7.4, SYN-RECEIVED STATE: "If SND.UNA
@@ -705,7 +695,7 @@ theorem go_snd_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   obtain ⟨pos', hpos', hT, -⟩ := hupd0 (Nat.le_of_lt hadv')
   rw [hposr] at hpos'
   obtain rfl := TcpLayerArrive.ok_inj hpos'
-  obtain ⟨hw, hwl1, hwl2⟩ := hT (Or.inl ⟨hui, hadv'⟩)
+  obtain ⟨hw, hwl1, hwl2, -⟩ := hT (Or.inl ⟨hui, hadv'⟩)
   rw [offered] at hw
   have hpos32 : UInt32.ofNat pos.val = x.seg.header.seq := by
     rw [hxseg, hseg.seq, hposv]

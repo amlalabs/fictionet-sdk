@@ -140,6 +140,10 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
   have ntw : row'.state ≠ .TimeWait → row.state ≠ .TimeWait := fun _ => by
     rw [est]; intro e; cases e
   · exact rec.append_quiet
+      (timerStart := fun o => o.of_same (fun f => ⟨four, ntw f.2⟩) (by rw [send]) (by rw [send])
+        (by rw [retrans]) (by rw [retrans]) retransmit (by rw [rtt]))
+      (holdStart := fun o => o.of_same (fun f => ⟨four, ntw f.2⟩) (by rw [send]) (by rw [send])
+        (by rw [retrans]) retransmit ⟨by rw [ecn], by rw [ecn]⟩ (by rw [rtt]))
       (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_same h (fun _ => four)
         (by rw [send]) (by rw [send]) (by rw [send]) (by rw [send]) (by rw [sendBuf]) iwBit
         (by rw [sendCold]) (by rw [congestion]) (by rw [congestion]) (by rw [congestion])

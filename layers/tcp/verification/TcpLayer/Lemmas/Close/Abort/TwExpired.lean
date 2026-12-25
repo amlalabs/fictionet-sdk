@@ -456,7 +456,8 @@ theorem call_abort_tw_expired
       listener := fun h0 => by rw [hst1] at h0; cases h0
       connected := fun h0 => by rw [hst1] at h0; cases h0
       flight := by rw [hr1_eq]; exact FlightSlotWf.of_cleared _ _ _ _ _ _
-      initial_none := by rw [hr1_eq]; exact hwfI.initial_none }
+      initial_none := by rw [hr1_eq]; exact hwfI.initial_none
+      listener_empty := fun h0 => by rw [hst1] at h0; cases h0 }
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
       TcpProtoSpec.crossingSyns c.proto = false →
       ∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
@@ -670,8 +671,6 @@ theorem call_abort_tw_expired
           (by rw [hinc2_proto]; exact owedReplies_snoc_closed _ _ t .timeWaitDone)
           (by rw [hinc2_proto]; exact pendingAbort_snoc_closed _ _ t .timeWaitDone)
           (by rw [hinc2_ent]; exact (by exact_flag hno2))
-          (fun _ _ _ _ _ => Or.inr (Or.inr hend2))
-          (fun _ _ _ _ _ _ _ => Or.inr hend2)
           (fun hrec' =>
             closed_inc_ack_of_recoverable hR2 (hreop' nmId hnm_after) (hls' nmId hnm_after)
               (hall_syns' nmId hnm_after inc2 hinc2_mem)
@@ -736,6 +735,8 @@ theorem call_abort_tw_expired
           hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3 hfree
         text_kept := fun j r' c hact =>
           hdue.text_kept j r' c (hactBack j r' c hact).2
+        resend_kept := fun j r' c hact =>
+          (hdue.resend_kept j r' c (hactBack j r' c hact).2).mono hle
         ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
           obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed j r' c idx rx (hactBack j r' c hact).2 hrx hna hno
           refine ⟨h1, h2, h3, ?_⟩
@@ -801,10 +802,10 @@ theorem call_abort_tw_expired
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
           rcases member with rfl | rfl
           all_goals (intro equal; cases equal; rfl)
-        open_first := by
+        opened := by
           rw [hhost_eq]
-          apply hrel.open_first.append
-          apply NoActiveOpen.taggedList
+          apply hrel.opened.append
+          refine NoOpenOrTimer.taggedList ?_
           intro tag member _ _ _ _
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
           rcases member with rfl | rfl

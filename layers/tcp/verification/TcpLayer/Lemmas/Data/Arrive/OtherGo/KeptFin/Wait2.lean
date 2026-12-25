@@ -334,7 +334,8 @@ theorem fw2_kept_join_procRowOk
     hkaf, hus, hos, hlh, hps, hidle', had_eq, hch_eq, hsum_eq, hlen_eq, hnag', hop', htos',
     hhop', hkam', hutm', hkao', hon_pr, hpa_eq, hpr_off_eq, hout_since⟩ :=
     kept_join_timers_fw hRows hNB hslot hcs_nm hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes
-      hkf1 hrfin htext (fun _ => hum) hclk_le
+      hkf1 hrfin htext (fun _ => hum)
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le
   obtain ⟨htw_rt, -, -, htw_tw, -, -, htw_far⟩ := htw_t htw_st
   have hesE : ∀ e ∈ es, ReactEntry e :=
     TcpLayerTopDataGeneralGoAdvReact.burstEs_reactEntry x.t none u none false (fun e he =>
@@ -549,7 +550,7 @@ theorem fw2_kept_join_procRowOk
       htk.congestion (hrec.2.1.cwnd_le_largest hft).1
     rw [hes_u]
     exact ecn_sync_of_withRetransmit htw_st h0
-  have hmatch' := peerFin_rowMatchesInc_of_ackTimer
+  have hmatch' := peerFin_rowMatchesInc_of_ackTimer (hoff := hrec.2.1.shift_off)
       (hbare := TcpLayerGoReply.emptyOutside_accept hverd)
       (hsc := by
       -- `stream_closed`: the same-ACK quiet reaction (`sc_nonAdv_quiet`)

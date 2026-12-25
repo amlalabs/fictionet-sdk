@@ -91,7 +91,8 @@ structure SentSilent {B E : Type} (now : U64) (c c1 : conn.Conn B E) (plan : out
   probe : c1.incarnation.probe_answered = c.incarnation.probe_answered ∨
     (c.incarnation.probe_answered = .Yes ∧ c1.incarnation.probe_answered = .No)
   idle : c1.incarnation.probe_answered = c.incarnation.probe_answered →
-    timerReached c1.incarnation.timers.idle now ≤ timerReached c.incarnation.timers.idle now
+    timerReached c1.incarnation.timers.idle now ≤ timerReached c.incarnation.timers.idle now ∨
+      ResentHalfOpen c c1
   retransmit : timerReached c1.incarnation.timers.retransmit now ≤
     timerReached c.incarnation.timers.retransmit now
   time_wait : c1.incarnation.timers.time_wait = c.incarnation.timers.time_wait
@@ -319,7 +320,7 @@ theorem sent_silent {B E : Type}
   intro paSame
   have hpa_eq : c_pre6.incarnation.probe_answered = c.incarnation.probe_answered := by
     rw [← e_pa]; exact paSame
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, f_id⟩ :=
+  obtain ⟨_, _, _, _, f_snd, _, _, _, _, _, _, _, _, _, f_id⟩ :=
     sent_step6_idle iR iM eR eM now next1 max1 end1 idle c self2 self3 self5 c_pre6 self6 built
       huna_max hrto hka_ms hut_ms hidle hpf hidle_iff hs2_idle hs3_st hend1_ne hmax1_v hpa_eq
       cp_st cp_ao cp_res cp_kao cp_snd cp_rtt cp_isn cp_pr cp_rst cp_kms cp_ums cp_lh cp_kaf cp_os cp_reo
@@ -342,7 +343,7 @@ theorem sent_silent {B E : Type}
         exact hc1_ho.symm.trans hho_c1)
       (by
         obtain ⟨_, hrt_c1⟩ := sent_halfOpen_retrans iR iM eR eM c c1 built now hsent_run hno_fin
-        have e_rt : c1.incarnation.retrans.retransmissions = c_pre6.incarnation.retrans.retransmissions := by
+        have e_rt : c1.incarnation.retrans = c_pre6.incarnation.retrans := by
           rw [hc1_shape, hs7_shape, h6]
         rwa [e_rt] at hrt_c1)
       (by
@@ -358,7 +359,9 @@ theorem sent_silent {B E : Type}
     change self7.incarnation.timers.idle = _
     exact t7_id
   rw [e_id]
-  exact f_id
+  refine f_id.imp id fun ⟨syn, clear, back, again⟩ => ⟨syn, clear, back, ?_⟩
+  rw [e_snd]
+  rwa [f_snd, ← cp_snd] at again
 
 #print axioms sent_silent
 

@@ -73,7 +73,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
     rfl
   have planned (tx : ring.Ring (alloc.vec.Vec U8)) (length : tx.len = 6#usize) :=
     loopback_echo_six_bytes_plan_warm (sendSeq := e.clientSeq) e.client.state e.client.sendNext e.client.sendUna
-      (by rw [e.client.sendWindow]; decide) e.again.cwnd e.client.sendMss e.clientFin.1 (by
+      (by rw [e.client.sendWindow.1]; decide) e.again.cwnd e.client.sendMss e.clientFin.1 (by
         intro equal
         have past : e.clientRow.incarnation.send.iss.val < e.clientRow.incarnation.send.una.val := e.client.pastIss
         rw [e.client.sendUna, ← e.client.sendNext, equal] at past
@@ -89,7 +89,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
         e.client.sendMss e.client.receiveShift (by unfold arrive.ACK arrive.PSH arrive.SYN; decide) (by decide) (by decide))
   obtain ⟨first⟩ := bare_ip_loopback_tcp_echo_send_poll i ss client e.serverRow e.clientRow extra clientPort serverPort
     e.clientSeq e.serverSeq 8186#u16
-    (e.client.sends e.clientFin.1 e.clientEmpty.2 e.clientWake warm (by have := e.clientBound; omega))
+    (e.client.sends e.clientFin.1 e.clientEmpty.2 e.clientWake warm (by have := e.clientBound; omega) e.again.cwnd)
     e.client.owned planned
     (fun rare => absurd (UScalar.eq_of_val_eq (by
       rw [UScalar.val_and, show TcpEffect.sentColdPayloadMask.val = 25 by

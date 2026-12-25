@@ -288,18 +288,21 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   · -- the hold kept
     intro h
     rw [tc3]; exact w4 h
-  · -- the timer under the hold moved only later
-    intro _ h
-    rw [sameTimer]
-    exact (w6 (w4 h)).1 (Or.inr h)
+  · -- the hold does not end earlier
+    intro _
+    refine HoldLater.of_hold_end fun h => ?_
+    rw [sameTimer, tecn, TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_hold_end]
+    exact (w6 (w4 h)).1 h
   · -- an ECN-Echo at one segment of window sets the hold and resets the timer
     intro _ hece hon hng hcw
     have hh2 := w7 (hcut_of hece hon hng) hcw
     refine ⟨by rw [tc3]; exact hh2, ?_⟩
-    have hr := (w6 hh2).2
-    rw [hsat] at hr
-    rw [sameTimer]
-    exact_mod_cast hr
+    obtain ⟨-, hr, hrEnd⟩ := w6 hh2
+    have hr := hr (Or.inl (hcut_of hece hon hng))
+    have hrEnd := hrEnd (hcut_of hece hon hng)
+    rw [hsat] at hr hrEnd
+    rw [sameTimer, tecn, TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_hold_end]
+    exact ⟨by exact_mod_cast hr, by exact_mod_cast hrEnd⟩
 
 #print axioms adv_ecn_sync_slice_any
 

@@ -24,6 +24,8 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Tcp.DeferredChosen
+import TcpLayer.Effect.Alive.PutOff
+import TcpLayer.Effect.Output.StartWait
 import TcpLayer.Effect.Tcp.UnsentChosen
 import TcpLayer.Lemmas.Queue.TakeOwedRows
 import TcpLayer.Effect.Tcp.Earliest
@@ -82,8 +84,17 @@ theorem canArmDeferredFirst_origin
   refine ⟨empty.symm, ?_⟩
   cases marker : row.incarnation.retrans.first_handoff <;> simp [marker] at fresh ⊢
 
-/-- The selected first segment arms only the retransmission timer and
-starts its stall clocks. An ACKed or cancelled offer leaves the row alone. -/
+/-- Arming the put-off first segment keeps the persist timer or stops it. -/
+theorem armDeferredPersist_or (row : conn.Conn B E) (now : U64) :
+    TcpEffect.armDeferredPersist row now = row.incarnation.timers.persist ∨
+      TcpEffect.armDeferredPersist row now = seq.FAR := by
+  unfold TcpEffect.armDeferredPersist
+  split
+  · exact .inl rfl
+  · exact .inr rfl
+
+/-- The selected first segment arms the retransmission timer, stops the persist timer
+unless that has run out (`TcpEffect.armDeferredPersist`), and starts its stall clocks. An ACKed or cancelled offer leaves the row alone. -/
 theorem arm_deferred_first_spec
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -98,7 +109,8 @@ theorem arm_deferred_first_spec
             first_handoff := .Deferred
             probe_since := if row.incarnation.send.una != row.incarnation.send.iss then
               if row.incarnation.send.window = 0#u64 then now else row.incarnation.retrans.probe_since
-              else row.incarnation.retrans.probe_since } }
+              else row.incarnation.retrans.probe_since }
+          incarnation.timers := { row.incarnation.timers with persist := TcpEffect.armDeferredPersist row now } }
         let rto ← conn.Conn.rto_ms iR iM eR eM armed
         let deadline := if row.incarnation.ecn.timer_hold then row.incarnation.timers.retransmit
           else core.num.U64.saturating_add now rto
@@ -115,7 +127,8 @@ theorem arm_deferred_first_spec
         first_handoff := .Deferred
         probe_since := if row.incarnation.send.una != row.incarnation.send.iss then
           if row.incarnation.send.window = 0#u64 then now else row.incarnation.retrans.probe_since
-          else row.incarnation.retrans.probe_since } } : conn.Conn B E) =
+          else row.incarnation.retrans.probe_since }
+      incarnation.timers := { row.incarnation.timers with persist := TcpEffect.armDeferredPersist row now } } : conn.Conn B E) =
       TcpEffect.armDeferredMarked row now := by
     unfold TcpEffect.armDeferredMarked TcpEffect.armDeferredProbeSince
     by_cases h1 : row.incarnation.send.una != row.incarnation.send.iss
@@ -130,10 +143,12 @@ theorem arm_deferred_first_spec
     obtain ⟨rto, hrto, -⟩ := TcpEffect.rto_ms_exists iR iM eR eM (TcpEffect.armDeferredMarked row now)
     let dl := if row.incarnation.ecn.timer_hold then row.incarnation.timers.retransmit
       else core.num.U64.saturating_add now rto
-    let w := TcpEffect.wakeOf { row.incarnation.timers with retransmit := dl }
+    let w := TcpEffect.wakeOf
+      { row.incarnation.timers with persist := TcpEffect.armDeferredPersist row now, retransmit := dl }
     have hset : conn.Conn.set_retransmit iR iM eR eM (TcpEffect.armDeferredMarked row now) dl =
         ok { TcpEffect.armDeferredMarked row now with
-          incarnation.timers := { row.incarnation.timers with retransmit := dl, wake := w } } :=
+          incarnation.timers := { row.incarnation.timers with
+            persist := TcpEffect.armDeferredPersist row now, retransmit := dl, wake := w } } :=
       conn.Conn.set_retransmit_eq iR iM eR eM _ _
     have hrun := TcpEffect.arm_deferred_first_of_run iR iM eR eM
       (.armed (helig.symm.trans he) hrto hset)
@@ -238,12 +253,13 @@ theorem arm_deferred_first_fields {B E : Type}
               probe_since := if row.incarnation.send.una != row.incarnation.send.iss then
                 if row.incarnation.send.window = 0#u64 then now else row.incarnation.retrans.probe_since
                 else row.incarnation.retrans.probe_since }
-            incarnation.timers := { row.incarnation.timers with retransmit := deadline, wake := wake } } ∧
+            incarnation.timers := { row.incarnation.timers with
+              persist := TcpEffect.armDeferredPersist row now, retransmit := deadline, wake := wake } } ∧
           deadline.val = (if row.incarnation.ecn.timer_hold then row.incarnation.timers.retransmit.val
             else min (now.val + row.incarnation.rtt.rto.val) seq.FAR.val) ∧
           wake.val = min deadline.val
             (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val
-              (min row.incarnation.timers.persist.val row.incarnation.timers.idle.val)))) := by
+              (min (TcpEffect.armDeferredPersist row now).val row.incarnation.timers.idle.val)))) := by
   rw [arm_deferred_first_spec]
   by_cases ready : canArmDeferredFirst row plan = true
   · simp only [ready, ↓reduceIte]
@@ -259,12 +275,13 @@ theorem arm_deferred_first_fields {B E : Type}
       probe_since := if row.incarnation.send.una != row.incarnation.send.iss then
         if row.incarnation.send.window = 0#u64 then now else row.incarnation.retrans.probe_since
         else row.incarnation.retrans.probe_since }
-    let arming : conn.Conn B E := { row with incarnation.retrans := retrans }
+    let stopped : conn.Timers := { row.incarnation.timers with persist := TcpEffect.armDeferredPersist row now }
+    let arming : conn.Conn B E := { row with incarnation.retrans := retrans, incarnation.timers := stopped }
     obtain ⟨rto, call, val⟩ := TcpEffect.rto_ms_exists bR bM eR eM arming
     let deadline := if row.incarnation.ecn.timer_hold then row.incarnation.timers.retransmit
       else core.num.U64.saturating_add now rto
-    let wake := TcpEffect.wakeOf { row.incarnation.timers with retransmit := deadline }
-    have wakeEq := TcpEffect.wakeOf_val { row.incarnation.timers with retransmit := deadline }
+    let wake := TcpEffect.wakeOf { stopped with retransmit := deadline }
+    have wakeEq := TcpEffect.wakeOf_val { stopped with retransmit := deadline }
     have deadlineEq : deadline.val = (if row.incarnation.ecn.timer_hold then
         row.incarnation.timers.retransmit.val else min (now.val + row.incarnation.rtt.rto.val) seq.FAR.val) := by
       unfold deadline
@@ -275,7 +292,7 @@ theorem arm_deferred_first_fields {B E : Type}
         omega
       · simp only [held, ↓reduceIte]
     have done : conn.Conn.set_retransmit bR bM eR eM arming deadline =
-        ok { arming with incarnation.timers := { row.incarnation.timers with retransmit := deadline, wake := wake } } :=
+        ok { arming with incarnation.timers := { stopped with retransmit := deadline, wake := wake } } :=
       conn.Conn.set_retransmit_eq bR bM eR eM _ _
     refine ⟨_, ?_, Or.inr ⟨noFlight, noTimer, deadline, wake, rfl, deadlineEq, wakeEq⟩⟩
     change (Aeneas.Std.bind (conn.Conn.rto_ms bR bM eR eM arming) _) = _
@@ -285,9 +302,27 @@ theorem arm_deferred_first_fields {B E : Type}
     exact ⟨row, rfl, Or.inl rfl⟩
 
 #print axioms arm_deferred_first_fields
-/-- Mark a timer-armed row as deferred and owing nothing. -/
+/-- The row `deferred` leaves of the timer-armed row `c`: its wait started (`start_wait`), marked as put off, and
+owing nothing. -/
 def deferRow (c : conn.Conn Bf Rn) : conn.Conn Bf Rn :=
-  { c with owes := false, incarnation.cold_mask := c.incarnation.cold_mask ||| conn.COLD_DEFERRED }
+  { c with
+    owes := false
+    incarnation := { c.incarnation with
+      timers := { c.incarnation.timers with
+        persist := (TcpEffect.waitTimers c).persist
+        idle := (TcpEffect.putOffParts true c).idle
+        wake := (TcpEffect.putOffParts true (TcpEffect.waitedRow c)).wake }
+      keep_alive_at := (TcpEffect.putOffParts true c).keepAlive
+      user_timeout_at := (TcpEffect.putOffParts true c).userTimeout
+      cold_mask := c.incarnation.cold_mask ||| conn.COLD_DEFERRED } }
+
+/-- `deferRow` is `start_wait`, then `put_off`, with nothing owed. -/
+theorem deferRow_eq (c : conn.Conn Bf Rn) :
+    deferRow c = { TcpEffect.putOff true (TcpEffect.waitedRow c) with owes := false } := by
+  unfold deferRow TcpEffect.waitedRow
+  rcases TcpEffect.waitTimers_cases c with same | ⟨-, -, -, moved⟩
+  · rw [same]; rfl
+  · rw [moved]; rfl
 
 /-- Deferring a prepared segment preserves the clock that selected its ISS.
 The retry clock starts at the lower-layer callback instead. -/
@@ -472,16 +507,16 @@ theorem deferred_chosen_row
     ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
   have hnxv' : nx.val = at_.val + 1 := by simpa using hnxv
   have hc1' := hc1
-  simp only [deferRow] at hc1'
+  simp only [deferRow_eq] at hc1'
   simp only [TcpEffect.Tcp.deferred_chosen_eq]
   rw [step_clock_eq]
   by_cases hlt2 : nx.val < n.val
   · have hlt2' : nx < n := hlt2
     refine ⟨back0 (some (deferRow armed)), nx, ?_, hc1, hlt2, hread⟩
-    simp [hp', hrs, hm, hb, hmut0, arm, lift, hnx, hc1', hlt2', hlt2, deferRow]
+    simp [hp', hrs, hm, hb, hmut0, arm, lift, hnx, hc1', hlt2', hlt2, TcpEffect.start_wait_eq, TcpEffect.put_off_eq, deferRow_eq]
   · have hlt2' : ¬ nx < n := hlt2
     refine ⟨back0 (some (deferRow armed)), 0#usize, ?_, hc1, by simp; omega, hread⟩
-    simp [hp', hrs, hm, hb, hmut0, arm, lift, hnx, hc1', hlt2', hlt2, deferRow]
+    simp [hp', hrs, hm, hb, hmut0, arm, lift, hnx, hc1', hlt2', hlt2, TcpEffect.start_wait_eq, TcpEffect.put_off_eq, deferRow_eq]
 
 /-- Deferring the actual prepared output keeps the planning flight facts in every slot. -/
 theorem deferred_chosen_preserves_planning_flight

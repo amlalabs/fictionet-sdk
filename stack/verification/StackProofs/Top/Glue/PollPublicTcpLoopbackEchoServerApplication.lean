@@ -188,8 +188,9 @@ theorem loopback_echo_server_reply_fields
       rfl, edge, fields.sent.receiveShift, fields.sent.resend, fields.sent.idle, fields.sent.persistFar,
       fields.sent.retransFar, fields.sent.state, fields.sent.keepAliveOwed, fields.sent.reset, fields.sent.sendFin,
       fields.sent.noPathRetry⟩,
-    fields.now, fields.wake, fields.ends, fields.txBaseSum, fields.txMaxLen, cap, rfl, fields.stampsOff, fields.txWarm⟩,
-    fields.sendWindow, fields.sendMss, fields.cwnd, fields.issBound, fields.nextNeIss,
+    fields.now, fields.wake, fields.ends, fields.txBaseSum, fields.txMaxLen, cap, rfl, fields.stampsOff, fields.txWarm,
+    fields.sendMss, fields.windowRoom, fields.cwndRoom⟩,
+    ⟨fields.sendWindow.1, loopback_received_row_open_first (rx := rx) (next := next) fields.sendWindow.2⟩, fields.cwnd, fields.issBound, fields.nextNeIss,
     fields.initial, fields.countZero⟩
 
 /-- Start the actual server application sequence on the exact reached public ACK

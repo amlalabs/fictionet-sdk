@@ -161,10 +161,14 @@ theorem synRecv_go_ecn_native
     (c.ecn.timer_hold = true → c'.ecn.timer_hold = true) ∧
     (eceCut c sg → c.congestion.cwnd.val ≤ c.congestion.mss.val → c'.ecn.timer_hold = true) ∧
     (c'.ecn.timer_hold = true →
-      ((c.timers.retransmit ≠ seq.FAR ∨ c.ecn.timer_hold = true) →
-        c.timers.retransmit.val ≤ c'.timers.retransmit.val) ∧
-      (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c')).val ≤
-        c'.timers.retransmit.val) ∧
+      (c.ecn.timer_hold = true →
+        c.ecn.hold_end.val ≤ c'.timers.retransmit.val ∧
+          c.ecn.hold_end.val ≤ c'.ecn.hold_end.val) ∧
+      (eceCut c sg →
+        (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c')).val ≤
+            c'.timers.retransmit.val ∧
+          (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c')).val ≤
+            c'.ecn.hold_end.val)) ∧
     TcpLayerTopCloseArriveAckSpec.AckHoldSource c c' := by
   · have hst : c.state = .SynReceived := state
     have connected : HasFourTuple c.state := by rw [hst]; trivial
@@ -256,6 +260,7 @@ theorem synRecv_go_ecn_native
     have tc1 : c'.ecn.cwr_owed = c2.ecn.cwr_owed := by rw [e_ecn, h5ecn]
     have tc2 : c'.ecn.reduced_until = c2.ecn.reduced_until := by rw [e_ecn, h5ecn]
     have tc3 : c'.ecn.timer_hold = c2.ecn.timer_hold := by rw [e_ecn, h5ecn]
+    have tc5 : c'.ecn.hold_end = c2.ecn.hold_end := by rw [e_ecn, h5ecn]
     have e_rt : c'.timers.retransmit = c2.timers.retransmit := by
       have e : c'.timers.retransmit = c6.timers.retransmit := by rw [hc']
       rw [e, t_rt, h5rt]
@@ -269,8 +274,15 @@ theorem synRecv_go_ecn_native
       refine ⟨hm.2.2.1, ?_, ?_, by omega⟩
       · rw [tc1]; exact hm.2.2.2.1
       · rw [tc2]; exact hm.2.2.2.2
+    have h2nt : c2.state ≠ .TimeWait := by
+      rcases h2 with e | e | e <;> rw [e] <;> intro h <;> cases h
+    have h2nc : c2.state ≠ .Closed := by
+      rcases h2 with e | e | e <;> rw [e] <;> intro h <;> cases h
+    have e_now : c'.now = c2.now := by rw [hc', shape6, hc5s]
+    have hrto : TcpEffect.rtoMs c' = TcpEffect.rtoMs c2 := by
+      simp only [TcpEffect.rtoMs, conn.Conn.rtt] at e_rtt ⊢; rw [e_rtt]
     refine ⟨?_, fun hc => ?_, fun hc => ?_, fun h => ?_, fun hc hcw => ?_, fun hh => ?_,
-      fun hh hfar => ?_⟩
+      fun hh hfar => ?_, fun hh => ?_⟩
     · have tail : (TcpLayerTopDataGeneralGo.tailEcn c2 sg).ece_owed =
           (if (TcpLayerTopDataGeneralGo.ecnB c.agreed.ecn &&
             (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr) = true then false else c.ecn.ece_owed) := by
@@ -294,30 +306,23 @@ theorem synRecv_go_ecn_native
         exact entry_mark hm
     · exact tc3.trans (holds h)
     · exact tc3.trans (small hc hcw)
-    · have h2nt : c2.state ≠ .TimeWait := by
-        rcases h2 with e | e | e <;> rw [e] <;> intro h <;> cases h
-      have hh2 : c2.ecn.timer_hold = true := by
+    · have hh2 : c2.ecn.timer_hold = true := by
         rw [← tc3]
         exact hh
-      have hrto : TcpEffect.rtoMs c' = TcpEffect.rtoMs c2 := by
-        simp only [TcpEffect.rtoMs, conn.Conn.rtt] at e_rtt ⊢; rw [e_rtt]
-      obtain ⟨m1, m2⟩ := timer h2nt hh2
-      rw [e_rt, hrto]
-      exact ⟨m1, m2⟩
-    · have h2nt : c2.state ≠ .TimeWait := by
-        rcases h2 with e | e | e <;> rw [e] <;> intro h <;> cases h
-      have h2nc : c2.state ≠ .Closed := by
-        rcases h2 with e | e | e <;> rw [e] <;> intro h <;> cases h
-      have hh2 : c2.ecn.timer_hold = true := by
+      obtain ⟨m1, m2, m3⟩ := timer h2nt hh2
+      rw [e_rt, hrto, tc5]
+      exact ⟨m1, fun hc => ⟨m2 (Or.inl hc), m3 hc⟩⟩
+    · have hh2 : c2.ecn.timer_hold = true := by
         rw [← tc3]
         exact hh
-      have e_now : c'.now = c2.now := by rw [hc', shape6, hc5s]
       rw [e_rt] at hfar
-      rcases holdH h2nc h2nt hh2 hfar with src | alloc
+      rcases (holdH h2nc h2nt).1 hh2 hfar with src | alloc
       · exact Or.inl src
       · right
         rw [e_now, e_rtt]
         exact alloc
+    · rw [tc5, e_now, hrto]
+      exact (holdH h2nc h2nt).2 (tc3.symm.trans hh)
 
 #print axioms synRecv_go_ecn_native
 
@@ -381,6 +386,7 @@ theorem synRecv_go_ecn_hold_clock
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
     (prior : EcnHoldClock c clk)
     (hrto : c.rtt.rto.val ≤ 60000) (hrto' : c'.rtt.rto.val ≤ 60000)
+    (hleast : 1000 ≤ c.rtt.rto.val) (hleast' : 1000 ≤ c'.rtt.rto.val)
     (hclk : clk.val ≤ clk'.val) (hnow : c.now.val ≤ clk'.val) :
     EcnHoldClock c' clk' := by
   have hst : c.state = .SynReceived := state
@@ -389,7 +395,7 @@ theorem synRecv_go_ecn_hold_clock
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst past hack (fun _ => hfin0) hverd hrfin
     hnoKept hbytes hgo hrun
   exact TcpLayerTopDataGeneralGo.ack_hold_source_at_host src prior (by rw [hst]; trivial)
-    (by rw [hst]; intro h; cases h) hrto hrto' hclk hnow (by rw [k.now]; exact hnow)
+    (by rw [hst]; intro h; cases h) hrto hrto' hleast hleast' hclk hnow k.now
 
 #print axioms synRecv_go_ecn_hold_clock
 
@@ -578,16 +584,15 @@ theorem synRecv_go_ecn_sync
       exact ⟨decide_eq_false hc, a1, a2⟩
   · -- the hold kept
     exact n4
-  · -- the timer under the hold moved only later
-    intro _ h
-    exact (n6 (n4 h)).1 (Or.inr h)
+  · -- the hold does not end earlier
+    exact fun _ => HoldLater.of_hold_end fun h => (n6 (n4 h)).1 h
   · -- an ECN-Echo at one segment of window sets the hold and resets the timer
     intro _ hece hon hng hcw
     have hh2 := n5 (hcut_of hece hon hng) hcw
     refine ⟨hh2, ?_⟩
-    have hr := (n6 hh2).2
-    rw [hsat] at hr
-    exact_mod_cast hr
+    obtain ⟨hr, hrEnd⟩ := (n6 hh2).2 (hcut_of hece hon hng)
+    rw [hsat] at hr hrEnd
+    exact ⟨by exact_mod_cast hr, by exact_mod_cast hrEnd⟩
 
 #print axioms synRecv_go_ecn_sync
 

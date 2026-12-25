@@ -32,7 +32,7 @@ namespace TcpLayerNoHangs
 variable {B E : Type}
 
 /-- `tickingAt` of a row whose timers and state keep or fall, and whose idle
-timer is due at most `k` more. -/
+timer is due at most `k` more, or whose SYN,ACK goes again. -/
 theorem tickingAt_le_of {e : Nat} {cold : Bool} {c a : conn.Conn B E} (k : Nat)
     (tw : a.incarnation.timers.time_wait = c.incarnation.timers.time_wait)
     (far : a.incarnation.tw_at_far = c.incarnation.tw_at_far)
@@ -40,20 +40,37 @@ theorem tickingAt_le_of {e : Nat} {cold : Bool} {c a : conn.Conn B E} (k : Nat)
       (c.incarnation.state = .SynReceived ∧ a.incarnation.state = .FinWait1) ∨
       (c.incarnation.state = .Established ∧ a.incarnation.state = .FinWait1) ∨
       (c.incarnation.state = .CloseWait ∧ a.incarnation.state = .LastAck))
-    (idle : reachedAt a.incarnation.timers.idle e ≤ reachedAt c.incarnation.timers.idle e + k)
+    (sent : c.incarnation.send.una.val < c.incarnation.send.next.val →
+      a.incarnation.send.una.val < a.incarnation.send.next.val)
+    (idle : reachedAt a.incarnation.timers.idle e ≤ reachedAt c.incarnation.timers.idle e + k ∨
+      cold = false ∧ ResentHalfOpen c a)
     (rto : reachedAt a.incarnation.timers.retransmit e ≤ reachedAt c.incarnation.timers.retransmit e)
     (ack : reachedAt a.incarnation.timers.ack e ≤ reachedAt c.incarnation.timers.ack e) :
     tickingAt e cold a ≤ tickingAt e cold c + k := by
   unfold tickingAt
   cases cold
   · simp only [Bool.false_eq_true, ↓reduceIte]
+    have h1 := reachedAt_le a.incarnation.timers.idle e
+    have h2 := reachedAt_le c.incarnation.timers.idle e
+    have live := liveCount_sent (k := k) (b := 1 - reachedAt c.incarnation.timers.idle e)
+      (b' := 1 - reachedAt a.incarnation.timers.idle e) st sent rto
+      (idle.imp (fun h => ⟨h, by omega⟩) And.right) (by omega)
+    have farBit : (match a.incarnation.state with
+        | .TimeWait => if c.incarnation.timers.time_wait = seq.FAR ∧ c.incarnation.tw_at_far = true ∧
+            e = seq.FAR.val then 1 else 0
+        | _ => 0) ≤
+        (match c.incarnation.state with
+        | .TimeWait => if c.incarnation.timers.time_wait = seq.FAR ∧ c.incarnation.tw_at_far = true ∧
+            e = seq.FAR.val then 1 else 0
+        | _ => 0) := by
+      rcases st with h | ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩
+      · rw [h]
+      all_goals rw [h]; exact Nat.zero_le _
     rw [tw, far]
-    rcases st with h | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · rw [h]; omega
-    · rw [h1, h2]; dsimp only; omega
-    · rw [h1, h2]; dsimp only; omega
-    · rw [h1, h2]; dsimp only; omega
-  · simpa only [↓reduceIte] using idle
+    have sum : ∀ {w f f' i i' t t' a a' l l' : Nat}, f' ≤ f → t' ≤ t → a' ≤ a → i' + l' ≤ i + l + k →
+        w + f' + i' + t' + a' + l' ≤ w + f + i + t + a + l + k := by omega
+    exact sum farBit rto ack live
+  · simpa only [↓reduceIte] using idle.resolve_right fun h => Bool.noConfusion h.1
 
 theorem reachedAt_eq_timerReached (t clk : U64) : reachedAt t clk.val = timerReached t clk := rfl
 

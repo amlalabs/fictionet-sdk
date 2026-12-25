@@ -121,10 +121,6 @@ entries (`ReactEntry`: RTT samples, reports, congestion steps,
 
 What is not proved here is named, each as its own premise:
 
-* `w_rto_hold`: the one retransmission timer the ACK stage keeps as it was,
-  the RFC 3168 section 6.1.2 hold on a full ACK without ECN-Echo. Its floor
-  against the RTO after this ACK's sample does not follow from the old
-  row's floor: the sample can raise the RTO past the stored deadline;
 * `w_karn_covered`: the run clears an active Karn marker with timestamps
   off only when this ACK covers it (`sample_karn`). The NewReno partial-ACK
   branch of `recovery_acked` (arrive.rs, `karn.active = false` after
@@ -691,7 +687,7 @@ every part but the state, the ends, the clock, the Agreed, ISS, SND.MAX, the sen
 idle switch, the user settings and the repair flag. -/
 def advRowChanged : List TcpLayerTopFrame.Part :=
   [.bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext, .sendWindow,
-    .sendWl, .sendMaxWindow, .sendBuffer, .recvNext, .recvEdge, .recvIrs, .recvFin, .recvBuffer,
+    .sendTaken, .sendEdge, .sendWl, .sendMaxWindow, .sendBuffer, .recvNext, .recvEdge, .recvIrs, .recvFin, .recvBuffer,
     .recvEarly, .recvUrgent, .recvUnack, .recvColdUrgent, .recvColdTs, .recvColdFin, .sendColdTs,
     .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed,
     .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard,
@@ -712,6 +708,7 @@ structure IssAdvRow (deviceMtu : Aeneas.Std.U32) {B E : Type}
     Prop where
   est_after : established inc.agreed (inc.proto ++ [.received x]) = true
   rto_range : 1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000
+  shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val
   snd : Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c' inc'
   rto : Fld.rto_sync.holds deviceMtu lwB lwE l' nm' c' inc'
   retrans_timer : Fld.retrans_timer_ge_lastSend.holds deviceMtu lwB lwE l' nm' c' inc'

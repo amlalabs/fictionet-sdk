@@ -682,7 +682,7 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   refine ⟨fun _ => by rw [htc']; rfl, ?_, ?_, o4, ?_, ?_, ?_⟩
   · show c6.send_cold.ts_bytes.val < _; rw [hctsb]; exact o2
   · show c6.send_cold.ts_bytes_at.val ≤ c6.now.val; rw [hctsat, hcnow]; exact o3
-  · show _ ≤ c6.send_cold.ts_bytes.val
+  · show _ = c6.send_cold.ts_bytes.val
     rw [hctsat, hctsb]; exact o5
   · intro t ht
     show bytesSent _ t = _

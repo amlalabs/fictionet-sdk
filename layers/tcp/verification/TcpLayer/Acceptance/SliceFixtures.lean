@@ -62,7 +62,8 @@ def defAgreed : conn.Agreed :=
   { send_mss := 536#u64, receive_mss := 1460#u64, send_shift := 0#u8, receive_shift := 0#u8,
     stamps := .Off, scaling := .Off, sack := .Off, ecn := .Off }
 def defEcn : conn.EcnState :=
-  { enabled := .Off, ece_owed := false, cwr_owed := false, reduced_until := 0#u64, timer_hold := false }
+  { enabled := .Off, ece_owed := false, cwr_owed := false, reduced_until := 0#u64, timer_hold := false,
+    hold_end := 0#u64 }
 def defSendCold : conn.SendCold :=
   { conn.SendCold.EMPTY with urgent := 0#u64, path_mss := 536#u64 }
 def defCong : congestion.Congestion :=
@@ -139,7 +140,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
       send :=
         { iss := 4294967296#u64, una := 4294967296#u64, «next» := 4294967296#u64,
           «max» := 4294967296#u64, window := 0#u64, wl1 := 4294967296#u64, wl2 := 4294967296#u64,
-          max_window := 0#u64, fin := .None }
+          max_window := 0#u64, taken := 0#u64, edge := 4294967296#u64, fin := .None }
       recv :=
         { irs := 4294967296#u64, «next» := 4294967297#u64, edge := 4294967297#u64,
           urgent := 4294967297#u64, fin := false, unacknowledged := 0#u8 }
@@ -213,7 +214,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
       send :=
         { iss := 4294967296#u64, una := 4294967297#u64, «next» := 4294967297#u64,
           «max» := 4294967297#u64, window := 0#u64, wl1 := 4294967296#u64, wl2 := 4294967296#u64,
-          max_window := 0#u64, fin := .None }
+          max_window := 0#u64, taken := 0#u64, edge := 4294967297#u64, fin := .None }
       recv :=
         { irs := 4294967296#u64, «next» := 4294967297#u64, edge := 4294967297#u64,
           urgent := 4294967297#u64, fin := false, unacknowledged := 0#u8 }

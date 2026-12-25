@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Data.General.Go.Host.Rto.AdvancingAckSentBefore
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Flight
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckOpen
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaInnerTimerFrame
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_tcp TcpLayerTopInv
@@ -136,7 +137,9 @@ theorem loopback_server_advance_final_ack_with_readback
       advanced.send_buffer.len.val = row.send_buffer.len.val ∧
       advanced.incarnation.send.wl1 = row.incarnation.send.wl1 ∧
       advanced.incarnation.send.wl2 = row.incarnation.send.wl2 ∧
-      advanced.incarnation.send.window = row.incarnation.send.window ∧
+      (advanced.incarnation.send.window = row.incarnation.send.window ∧
+        advanced.incarnation.send.taken = row.incarnation.send.taken ∧
+        advanced.incarnation.send.edge = row.incarnation.send.edge) ∧
       advanced.incarnation.send.iss = row.incarnation.send.iss ∧
       advanced.incarnation.send.fin = .None ∧
       advanced.reports = row.reports ∧
@@ -217,7 +220,7 @@ theorem loopback_server_advance_final_ack_with_readback
     exact (congrArg (fun n : Nat => advanced.send_buffer.len.val = before.send_buffer.len.val - n)
       room).mp hLen
   refine ⟨advanced, ?_, sameState.trans state, hUna, hMax.trans top, hRecv, hLength,
-    hWl1, hWl2, hWindow, hIss, hFin.trans fin, hReports, ?_⟩
+    hWl1, hWl2.1, ⟨hWindow, hWl2.2⟩, hIss, hFin.trans fin, hReports, ?_⟩
   · rw [TcpEffect.advance_una_eq]
     exact run
   · obtain ⟨consumed, pending, amount, buffer, acknowledged, owes⟩ := flight.updates
@@ -272,7 +275,9 @@ theorem loopback_server_advance_final_ack_with_window
       advanced.send_buffer.len.val = row.send_buffer.len.val ∧
       advanced.incarnation.send.wl1 = row.incarnation.send.wl1 ∧
       advanced.incarnation.send.wl2 = row.incarnation.send.wl2 ∧
-      advanced.incarnation.send.window = row.incarnation.send.window ∧
+      (advanced.incarnation.send.window = row.incarnation.send.window ∧
+        advanced.incarnation.send.taken = row.incarnation.send.taken ∧
+        advanced.incarnation.send.edge = row.incarnation.send.edge) ∧
       advanced.incarnation.send.iss = row.incarnation.send.iss ∧
       advanced.incarnation.send.fin = .None ∧
       advanced.reports = row.reports := by

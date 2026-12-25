@@ -15,6 +15,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
+import TcpLayer.Lemmas.Timers.Rto.Whole
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 
 /-! # TcpLayerTopDataProcBurstObs: rtoAfter, ackAllowance and keepAlives snoc lemmas on established rows -/
@@ -76,7 +77,8 @@ theorem rtoAfter_snoc_rtt_observe (p : RtoProfile) (a : Agreed)
     (horizon : (rtoAfter p a (tr ++ [.rtt t r])).rto ≤ (RttSpec.clockLimit : Rat)) :
     RttSpec.Precision.ContainsEstimate after.estimate (rtoAfter p a (tr ++ [.rtt t r])).estimate ∧
       after.shortSynTimeout = (rtoAfter p a (tr ++ [.rtt t r])).shortSyn ∧
-      (rtoAfter p a (tr ++ [.rtt t r])).rto ≤ (after.rto : Rat) := by
+      (rtoAfter p a (tr ++ [.rtt t r])).rto ≤ (after.rto : Rat) ∧
+      (after.rto : Rat) ≤ TcpLayerRtoWhole.wholeRto p a (tr ++ [.rtt t r]) := by
   let exactBefore : RttSpec.Tcp.State := { estimate := (rtoAfter p a tr).estimate }
   let exactAfter := RttSpec.Tcp.measure cfg exactBefore r
   have history := rtoAfter_snoc_rtt_est p a tr t r established
@@ -112,10 +114,10 @@ theorem rtoAfter_snoc_rtt_observe (p : RtoProfile) (a : Agreed)
     change RttSpec.Precision.ContainsEstimate
       (some (RttSpec.Precision.update before.estimate r)) exactAfter.estimate at retained
     rw [pair] at retained
-    exact retained
+    exact retained.1
   have conservative := RttSpec.Precision.timeout_conservative cfg
     (RttSpec.Precision.update before.estimate r) mean variation contained
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · rw [estimates, native]
     exact retained
   · rw [native, history]
@@ -127,6 +129,11 @@ theorem rtoAfter_snoc_rtt_observe (p : RtoProfile) (a : Agreed)
         (RttSpec.Precision.update before.estimate r)) : Nat) : Rat)
     rw [RttSpec.Precision.cast_min]
     exact le_min horizon conservative
+  · rw [native]
+    refine le_trans (b := (RttSpec.Precision.timeout cfg (RttSpec.Precision.update before.estimate r) : Rat))
+      (Nat.cast_le.mpr (Nat.min_le_right _ _)) ?_
+    exact TcpLayerRtoWhole.below_of_sample cfg granularity floor cap (by rw [history])
+      (by rw [estimates]; exact retained)
 
 #print axioms rtoAfter_snoc_rtt_observe
 

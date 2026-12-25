@@ -75,10 +75,10 @@ theorem advance_una_inner_host_frame (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
     ∃ row : conn.Conn B E,
       arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok row ∧
       row.next_rtt_config = c.next_rtt_config ∧ row.orphaned = c.orphaned := by
-  obtain ⟨row, -, facts, _, _, _, _, _, _, _, _, _, _, hnrtt⟩ :=
+  obtain ⟨row, -, facts, _, _, _, _, _, _, _, _, _, _, rttConfig, orphaned, -⟩ :=
     advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf flightWf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
-  exact ⟨row, facts.1, hnrtt⟩
+  exact ⟨row, facts.1, rttConfig, orphaned⟩
 
 theorem advance_una_inner_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
@@ -119,7 +119,8 @@ theorem advance_una_inner_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
       c'.incarnation.send.iss = c.incarnation.send.iss ∧ c'.incarnation.send.una = ack ∧
       c'.incarnation.send.next = (if c.incarnation.send.next < ack then ack else c.incarnation.send.next) ∧
       c'.incarnation.send.max = c.incarnation.send.max ∧ c'.incarnation.send.window = c.incarnation.send.window ∧
-      c'.incarnation.send.wl1 = c.incarnation.send.wl1 ∧ c'.incarnation.send.wl2 = c.incarnation.send.wl2 ∧
+      c'.incarnation.send.wl1 = c.incarnation.send.wl1 ∧ (c'.incarnation.send.wl2 = c.incarnation.send.wl2 ∧
+        TcpLayerEdge.Same c.incarnation.send c'.incarnation.send) ∧
       c'.incarnation.send.max_window = c.incarnation.send.max_window ∧ c'.incarnation.send.fin = c.incarnation.send.fin ∧
       RingWf lwB c'.send_buffer ∧
       (lwB.view c'.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
@@ -179,7 +180,7 @@ theorem advance_una_inner_retransmit_armed (lwB : PoolProofs.Lawful iR iM) (lwE 
       (ack.val < c.incarnation.send.max.val → row.incarnation.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ row.now.val + max 1000 row.incarnation.rtt.rto.val ∨
         (row.incarnation.ecn.timer_hold = true ∧ c.incarnation.ecn.timer_hold = true ∧
-          row.incarnation.timers.retransmit = c.incarnation.timers.retransmit)) := by
+          row.incarnation.timers.retransmit = c.incarnation.ecn.hold_end)) := by
   obtain ⟨row, -, facts, armed, _⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf flightWf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
   have run := facts.1
@@ -191,7 +192,7 @@ theorem advance_una_inner_retransmit_armed (lwB : PoolProofs.Lawful iR iM) (lwE 
   exact ⟨row, run, fun partialAck => (armed partialAck).imp_right fun rest =>
     rest.imp_right fun ⟨state, timer⟩ => ⟨held.trans state, state, timer⟩⟩
 
-/-- Full advancing ACKs expose exact retention or their actual post-update timer allocation. -/
+/-- An ACK of all in flight leaves the end of a standing hold as the timer. -/
 theorem advance_una_inner_full_ack_timer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (hcms : ColdMaskSound c)
@@ -211,9 +212,7 @@ theorem advance_una_inner_full_ack_timer (lwB : PoolProofs.Lawful iR iM) (lwE : 
     ∃ row : conn.Conn B E,
       arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok row ∧
       (ack = c.incarnation.send.max → c.incarnation.ecn.timer_hold = true →
-        (row.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∧
-          (core.num.U64.saturating_add row.now (TcpEffect.rtoMs row)).val ≤ row.incarnation.timers.retransmit.val) ∨
-        row.incarnation.timers.retransmit = core.num.U64.saturating_add row.now (TcpEffect.rtoMs row)) := by
+        row.incarnation.timers.retransmit = c.incarnation.ecn.hold_end) := by
   obtain ⟨row, -, facts, _, tail, _⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf flightWf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
   refine ⟨row, facts.1, ?_⟩
@@ -223,37 +222,6 @@ theorem advance_una_inner_full_ack_timer (lwB : PoolProofs.Lawful iR iM) (lwE : 
     have hrx := hcms.2 (by simp only [coldRx, hold, Bool.or_true, Bool.true_or])
     exact hrx (congrArg UScalar.val zero)
   exact tail full cold hold
-
-/-- A full advancing ECE ACK with the hold active retains a timer at
-least as late as its actual post-sample timeout allocation. -/
-theorem advance_una_inner_full_ack_ece_deadline (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32))
-    (hcms : ColdMaskSound c)
-    (hsend_buf : RingWf lwB c.send_buffer)
-    (flightWf : RowFlightWf lwE c)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
-    (_hiss_lo : seq.CYCLE.val ≤ c.incarnation.send.iss.val) (hiss_hi : c.incarnation.send.iss.val < seq.LIMIT.val)
-    (huna_ge : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
-    (huna_lt : c.incarnation.send.una.val < ack.val) (hack_le : ack.val ≤ c.incarnation.send.max.val)
-    (hmax_lim : c.incarnation.send.max.val ≤ seq.LIMIT.val)
-    (hwf : CongestionWf c.incarnation.congestion c.incarnation.cc.cubic)
-    (hvalid : (RttProofs.config c.incarnation.rtt_config).Valid)
-    (hbound : (RttProofs.tcp c.incarnation.rtt).Bounded)
-    (hacked_usize :
-      min ack.val (match c.incarnation.send.fin with | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
-        max c.incarnation.send.una.val (c.incarnation.send.iss.val + 1) < 2 ^ UScalarTy.Usize.numBits) :
-    ∃ row : conn.Conn B E,
-      arrive.Conn.advance_una_inner iR iM eR eM c ack stamps true = ok row ∧
-      (ack = c.incarnation.send.max → c.incarnation.ecn.timer_hold = true →
-        (core.num.U64.saturating_add row.now (TcpEffect.rtoMs row)).val ≤ row.incarnation.timers.retransmit.val) := by
-  obtain ⟨row, run, timer⟩ := advance_una_inner_full_ack_timer iR iM eR eM lwB lwE c ack stamps true
-    hcms hsend_buf flightWf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
-  refine ⟨row, run, ?_⟩
-  intro full hold
-  have result := timer full hold
-  rcases result with ⟨_, bound⟩ | allocated
-  · exact bound
-  · rw [allocated]
 
 /-- An advancing ACK can keep only a previously active Karn marker beyond its edge. -/
 theorem advance_una_inner_retransmit_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -277,13 +245,13 @@ theorem advance_una_inner_retransmit_karn (lwB : PoolProofs.Lawful iR iM) (lwE :
       (ack.val < c.incarnation.send.max.val → row.incarnation.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ row.now.val + max 1000 row.incarnation.rtt.rto.val ∨
         (row.incarnation.ecn.timer_hold = true ∧ c.incarnation.ecn.timer_hold = true ∧
-          row.incarnation.timers.retransmit = c.incarnation.timers.retransmit)) ∧
+          row.incarnation.timers.retransmit = c.incarnation.ecn.hold_end)) ∧
       row.incarnation.karn.seq = c.incarnation.karn.seq ∧ row.incarnation.karn.sent_at = c.incarnation.karn.sent_at ∧
       (row.incarnation.karn.active = true → c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val) ∧
       (c.incarnation.send.iss.val < c.incarnation.send.una.val →
         AckRttObservation iR iM eR eM c stamps ack row.incarnation.rtt hvalid) ∧
       (row.ecn.timer_hold = true → row.timers.retransmit = seq.FAR →
-        (c.ecn.timer_hold = true ∧ c.timers.retransmit = seq.FAR) ∨
+        (c.ecn.timer_hold = true ∧ c.ecn.hold_end = seq.FAR) ∨
           seq.FAR.val ≤ row.now.val + max 1000 row.rtt.rto.val) := by
   obtain ⟨row, -, facts, armed, full, k1, k2, k3, k4, _⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf flightWf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
@@ -302,16 +270,7 @@ theorem advance_una_inner_retransmit_karn (lwB : PoolProofs.Lawful iR iM) (lwE :
       intro zero
       have hrx := hcms.2 (by simp only [coldRx, before, Bool.or_true, Bool.true_or])
       exact hrx (congrArg UScalar.val zero)
-    rcases full whole cold before with ⟨kept, _⟩ | allocated
-    · exact Or.inl ⟨before, kept.symm.trans far⟩
-    · right
-      have sat := congrArg UScalar.val (allocated.symm.trans far)
-      rw [core.num.U64.saturating_add_val_eq,
-        TcpEffect.rtoMs_val] at sat
-      have bound := Nat.min_le_right (UScalar.max .U64)
-        (row.now.val + min row.rtt.rto.val seq.FAR.val)
-      rw [sat] at bound
-      omega
+    exact Or.inl ⟨before, (full whole cold before).symm.trans far⟩
   · have partialAck : ack.val < c.send.max.val := by
       have different : ack.val ≠ c.send.max.val := fun equal => whole (UScalar.eq_of_val_eq equal)
       exact Nat.lt_of_le_of_ne (show ack.val ≤ c.send.max.val from hack_le) different
@@ -380,6 +339,33 @@ theorem advance_una_inner_syn_observation (lwB : PoolProofs.Lawful iR iM) (lwE :
       hcms hsend_buf flightWf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
   exact ⟨row, facts.1, syn⟩
 
+/-- With data still in flight the timer runs for the RTO from now (RFC 6298 section 5.3), and not to
+a time before the end of a hold (RFC 3168 section 6.1.2). -/
+theorem advance_una_inner_in_flight_timer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
+    (hcms : ColdMaskSound c)
+    (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : RowFlightWf lwE c)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
+    (hiss_lo : seq.CYCLE.val ≤ c.incarnation.send.iss.val) (hiss_hi : c.incarnation.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
+    (huna_lt : c.incarnation.send.una.val < ack.val) (hack_le : ack.val ≤ c.incarnation.send.max.val)
+    (hmax_lim : c.incarnation.send.max.val ≤ seq.LIMIT.val)
+    (hwf : CongestionWf c.incarnation.congestion c.incarnation.cc.cubic)
+    (hvalid : (RttProofs.config c.incarnation.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.incarnation.rtt).Bounded)
+    (hacked_usize :
+      min ack.val (match c.incarnation.send.fin with | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
+        max c.incarnation.send.una.val (c.incarnation.send.iss.val + 1) < 2 ^ UScalarTy.Usize.numBits) :
+    ∃ row : conn.Conn B E,
+      arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok row ∧
+      (ack.val < c.incarnation.send.max.val →
+        row.incarnation.timers.retransmit = TcpEffect.holdEndFrom c.incarnation.ecn
+          (core.num.U64.saturating_add c.now (TcpEffect.rtoMs row))) := by
+  obtain ⟨row, -, facts, _, _, _, _, _, _, _, _, _, _, _, _, late⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
+      hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
+  exact ⟨row, facts.1, late⟩
+
 /-- The retransmission clocks an advancing ACK leaves (`AdvanceUnaTimers`). -/
 theorem advance_una_inner_timer_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
@@ -399,7 +385,7 @@ theorem advance_una_inner_timer_frame (lwB : PoolProofs.Lawful iR iM) (lwE : Poo
         max c.incarnation.send.una.val (c.incarnation.send.iss.val + 1) < 2 ^ UScalarTy.Usize.numBits) :
     ∃ row : conn.Conn B E,
       arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok row ∧
-      AdvanceUnaTimers c row ack ece_block := by
+      AdvanceUnaTimers c row ack := by
   obtain ⟨row, -, facts, _, _, _, _, _, _, timers, _⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf flightWf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
   exact ⟨row, facts.1, timers⟩
@@ -415,7 +401,5 @@ end ConnUna
 #print axioms TcpLayerTopCloseArriveUnaSpec.advance_una_inner_karn_kept
 
 end TcpLayerTopCloseArriveUnaSpec
-
-#print axioms TcpLayerTopCloseArriveUnaSpec.advance_una_inner_full_ack_ece_deadline
 
 #print axioms TcpLayerTopCloseArriveUnaSpec.advance_una_inner_full_ack_timer

@@ -9,7 +9,7 @@ import StackProofs.Effect.Time.TotalMicros
 
 /-! # Deferred addressing staging, commit-point readback, and installed-route preservation
 
-Reuses `SameInstalledRoutes`, `effectiveRouteCount`, `InstalledContextRoutes`,
+Reuses `SameSettled`, `effectiveRouteCount`, `InstalledContextRoutes`,
 and the verified post-commit preservation theorems from
 `PollPublicRouteLifecyclePollRoutes` together with `set_addressing_routes_due_iff`
 and `stack_configure_native_readback`:
@@ -81,7 +81,7 @@ private theorem poll_before_egress_route_commit_and_keep
       timed.changed = start.ifaceState.changed ∧
       timed.stack.ip = start.ifaceState.stack.ip ∧
       cfg.changed = false ∧
-      SameInstalledRoutes cfg.stack.ip.host input.state.ifaceState.stack.ip.host ∧
+      SameSettled cfg.stack.ip input.state.ifaceState.stack.ip ∧
       input.state.ifaceState.cx = start.ifaceState.cx ∧
       input.state.ifaceState.changed = false := by
   have hRxPull : ∀ {isIp : Bool} {st0 : State} {now0 : time.Instant},
@@ -91,7 +91,7 @@ private theorem poll_before_egress_route_commit_and_keep
           driver tcp udp state now0 st0.dev sockets
         let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
         ok (PollEgressInput.mk ⟨state, dev, sockets⟩ now0 isIp received udpEmpty)) = ok input →
-      SameInstalledRoutes st0.ifaceState.stack.ip.host input.state.ifaceState.stack.ip.host ∧
+      SameSettled st0.ifaceState.stack.ip input.state.ifaceState.stack.ip ∧
         input.state.ifaceState.cx = st0.ifaceState.cx ∧
         input.state.ifaceState.changed = st0.ifaceState.changed := by
     intro isIp st0 now0 hrun
@@ -167,7 +167,7 @@ theorem public_poll_route_commit_and_keep {driver : device.Device D}
       timed.changed = before.ifaceState.changed ∧
       timed.stack.ip = before.ifaceState.stack.ip ∧
       cfg.changed = false ∧
-      SameInstalledRoutes cfg.stack.ip.host after.ifaceState.stack.ip.host := by
+      SameSettled cfg.stack.ip after.ifaceState.stack.ip := by
   obtain ⟨input, mid, _, _, entered, loop, _, _, ifaceEq, _⟩ :=
     (public_poll_run_iff driver tcp udp before after timestamp answer).mp run
   obtain ⟨eff, timed, cfg, hAdv, hRoutes, hCtxT, hChgT, hIpT, hCfgChg, hPreR, hPreCx, hPreC⟩ :=
@@ -189,10 +189,10 @@ theorem iface_set_addressing_exact {before after : iface.InterfaceOf R MB}
     after.changed = true ∧
     after.stack = before.stack ∧
     after.now = before.now ∧
-    SameInstalledRoutes before.stack.ip.host after.stack.ip.host := by
+    SameSettled before.stack.ip after.stack.ip := by
   unfold iface.InterfaceOf.set_addressing at h
   cases Library.ok_inj h
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, SameInstalledRoutes.refl _⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, SameSettled.refl _⟩
 
 /-- Commit-point and end-of-poll data for an accepted deferred `routes_due`
 update inside `InterfaceOf.poll`. Retains the commit-point state `cfg` with full
@@ -209,7 +209,7 @@ structure DeferredPollCommitAccepted
   cfgEq : cfg = { timed with changed := false, stack := cfg.stack }
   postCommit : IpNativePostCommit timed.stack before.cx.addressing.v6 before.cx.addressing.n6
     before.cx.addressing.routing cfg.stack
-  routesKept : SameInstalledRoutes cfg.stack.ip.host after.stack.ip.host
+  routesKept : SameSettled cfg.stack.ip after.stack.ip
   installedRoutes : InstalledContextRoutes after
   routes4LenEq : after.stack.ip.host.routes4_len.val =
     effectiveRouteCount before.cx.addressing.routing.routes4_len
@@ -238,7 +238,7 @@ structure DeferredPollCommitRefused
     before.cx.addressing.v6 before.cx.addressing.n6 before.cx.addressing.routing = ok (false, cfg.stack)
   cfgStackEq : cfg.stack = timed.stack
   cfgEq : cfg = { timed with changed := false, stack := cfg.stack }
-  routesUnchanged : SameInstalledRoutes before.stack.ip.host after.stack.ip.host
+  routesUnchanged : SameSettled before.stack.ip after.stack.ip
   afterCx : after.cx = before.cx
   afterChanged : after.changed = false
 
@@ -289,22 +289,22 @@ theorem public_poll_deferred_commit_outcome {driver : device.Device D}
     have h4Len : after.ifaceState.stack.ip.host.routes4_len.val =
         effectiveRouteCount before.ifaceState.cx.addressing.routing.routes4_len
           before.ifaceState.stack.ip.host.route_limits.1 := by
-      rw [hKeep.2.1, post.routes4LenEq, hIpT]; rfl
+      rw [hKeep.routeLens.1, post.routes4LenEq, hIpT]; rfl
     have h6Len : after.ifaceState.stack.ip.host.routes6_len.val =
         effectiveRouteCount before.ifaceState.cx.addressing.routing.routes6_len
           before.ifaceState.stack.ip.host.route_limits.2 := by
-      rw [hKeep.2.2.2.1, post.routes6LenEq, hIpT]; rfl
+      rw [hKeep.routeLens.2, post.routes6LenEq, hIpT]; rfl
     have h4Live : liveRoutes4 after.ifaceState.stack.ip =
         before.ifaceState.cx.addressing.routing.routes4.val.take
           after.ifaceState.stack.ip.host.routes4_len.val := by
-      rw [hKeep.liveRoutes4_eq, post.routes4Eq, hKeep.2.1]
+      rw [hKeep.liveRoutes4_eq, post.routes4Eq, hKeep.routeLens.1]
     have h6Live : liveRoutes6 after.ifaceState.stack.ip =
         before.ifaceState.cx.addressing.routing.routes6.val.take
           after.ifaceState.stack.ip.host.routes6_len.val := by
-      rw [hKeep.liveRoutes6_eq, post.routes6Eq, hKeep.2.2.2.1]
+      rw [hKeep.liveRoutes6_eq, post.routes6Eq, hKeep.routeLens.2]
     have hLim : after.ifaceState.stack.ip.host.route_limits =
         before.ifaceState.stack.ip.host.route_limits := by
-      rw [hKeep.2.2.2.2.1, post.aux.routeLimitsEq, hIpT]
+      rw [hKeep.routeLimits, post.aux.routeLimitsEq, hIpT]
     left
     exact
       { wasChanged := hChanged
@@ -326,7 +326,7 @@ theorem public_poll_deferred_commit_outcome {driver : device.Device D}
         afterChanged := hChg }
   | false =>
     have hStackSame : cfg.stack = timed.stack := hRefused rfl
-    have hKeepMatch : SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host := by
+    have hKeepMatch : SameSettled before.ifaceState.stack.ip after.ifaceState.stack.ip := by
       rw [hStackSame, hIpT] at hKeep
       exact hKeep
     right

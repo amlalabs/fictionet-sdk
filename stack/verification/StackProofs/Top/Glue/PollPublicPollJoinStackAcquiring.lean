@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceLinkHeld
 import StackProofs.Top.Glue.PollNativeUnifiedIpCallsInTime
 import StackProofs.Top.Glue.PollPublicPollJoinIpOwed
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
@@ -49,7 +50,8 @@ theorem public_acquiring_law (p : PublicProfile) : PublicAcquiringLaw p := by
     lower := ?_, ready, sources := { at_.lower.sources with }, anyIpCopied := at_.lower.anyIpCopied.trans (by rw [fields])
     installed := at_.lower.installed.of_same routes, owed := ⟨rfl⟩
     held := at_.lower.held.same_link rfl (by simp only [liveAddrs4, fields]) (by simp only [liveGateway4, fields])
-      (configured6 := by simp only [ipConfiguredCidrs6, fields]) }
+      (configured6 := by simp only [ipConfiguredCidrs6, fields])
+    arp := at_.lower.arp.frame rfl (List.append_nil _) rfl }
   simp only [PublicModel.lowerWent, List.append_nil]
   rcases at_.lower.lower with staged | aligned
   · exact .inl ⟨staged.link, staged.targetTime, reached, by change ip.host.now.val ≤ _; rw [clock]; exact staged.clock⟩

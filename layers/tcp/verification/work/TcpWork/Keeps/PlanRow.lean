@@ -2,15 +2,15 @@ import FictionetLayerTcpCounted.PLAN_AGAIN
 import TcpLayer.Effect.Tcp.PlanRow
 import TcpWork.Explore.ShrinkWalk
 import TcpWork.Keeps.SeatSynIss
+import TcpWork.Keeps.OutputConnResumeWait
 import TcpWork.Keeps.OutputConnRestartAfterIdle
-import TcpWork.Keeps.ArriveConnRetransmissionAllowed
 import TcpWork.Keeps.OutputConnHold
 
 /-! # What `plan_row` keeps of the row
 
-`plan_row` (`TcpEffect.plan_row_eq`) seats a first SYN's ISS, plans, and
-around the plan restarts after idle, checks R1/R2, holds or sets the persist
-timer: each step shrinks what a plan reads, so the row it answers does. -/
+`plan_row` (`TcpEffect.plan_row_eq`) seats a first SYN's ISS, resumes a wait for the
+window, plans, and around the plan restarts after idle, holds or sets the persist timer: each step shrinks what
+a plan reads, so the row it answers does. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -27,8 +27,8 @@ theorem shrinks_plan_row {row : conn.Conn B E} {key : Array Std.U8 32#usize}
     (h : _root_.fictionet_layer_tcp.plan_row i1 i2 i3 i4 row key built now = ok p) :
     Shrinks row p.2.1 := by
   rw [TcpEffect.plan_row_eq] at h
-  shrink_walk h [shrinks_seat_syn_iss, shrinks_restart_after_idle,
-    shrinks_retransmission_allowed, shrinks_hold]
+  shrink_walk h [shrinks_seat_syn_iss, shrinks_resume_wait, shrinks_restart_after_idle,
+    shrinks_hold]
   all_goals keep_unfold
   all_goals omega
 

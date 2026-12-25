@@ -34,7 +34,7 @@
 //! which is no earlier than the last segment heard or sent.
 
 use crate::assemble::Run;
-use crate::conn::{Answered, CloseReport, Conn, Idle, KeepAlive, State};
+use crate::conn::{Answered, COLD_DEFERRED, CloseReport, Conn, Idle, KeepAlive, State};
 use crate::output::Plan;
 use crate::seq::{FAR, max64, min64, reached};
 use crate::user::CallError;
@@ -223,20 +223,55 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// The user timeout of a listener's half-open connection. It does not
-    /// end the connection before its SYN,ACK has been resent, and gives the
-    /// resent SYN,ACK until the retransmission timer expires again to be
-    /// answered: Linux resends a request's SYN,ACK whatever
-    /// `TCP_USER_TIMEOUT` says.
+    /// end the connection before its SYN,ACK has been resent: Linux resends
+    /// a request's SYN,ACK whatever `TCP_USER_TIMEOUT` says. While the resend
+    /// has neither gone nor been put off by the layer below, the connection
+    /// keeps as long as it may still go ([`resend_until`](Self::resend_until)).
     const fn half_open_user_timeout_deadline(&self) -> u64 {
         if self.incarnation.retrans.retransmissions == 0 {
             return FAR;
         }
-        max64(
+        let over = self
+            .incarnation
+            .outstanding_since
+            .saturating_add(self.settings.user_timeout_ms);
+        if (self.incarnation.send.next > self.incarnation.send.una)
+            | ((self.incarnation.cold_mask & COLD_DEFERRED) != 0)
+        {
+            return over;
+        }
+        max64(over, self.resend_until())
+    }
+
+    /// When the wait for a half-open connection's resend is over at the
+    /// latest: at the next expiry of the retransmission timer, or at the R2
+    /// time once that alone keeps the SYN,ACK back
+    /// ([`check_retrans_r1_r2`](Self::check_retrans_r1_r2)).
+    const fn resend_until(&self) -> u64 {
+        let expiry = self.incarnation.timers.retransmit;
+        if self.incarnation.retrans.retransmissions <= crate::conn::R1_RETRANSMISSIONS {
+            return expiry;
+        }
+        min64(
+            expiry,
             self.incarnation
-                .outstanding_since
-                .saturating_add(self.settings.user_timeout_ms),
-            self.incarnation.timers.retransmit,
+                .retrans
+                .retry_since
+                .saturating_add(self.incarnation.retrans.r2_syn_ms),
         )
+    }
+
+    /// Marks the row's segment as put off by the layer below, or takes the
+    /// mark off. The user timeout of a half-open connection reads it.
+    pub(crate) const fn put_off(&mut self, waits: bool) {
+        if waits {
+            self.incarnation.cold_mask |= COLD_DEFERRED;
+        } else {
+            self.incarnation.cold_mask &= !COLD_DEFERRED;
+        }
+        if self.half_open_passive() & self.idle_on() {
+            self.arm_idle();
+        }
     }
 
     /// Starts keeping the idle state, when neither timer was on before.
@@ -329,7 +364,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// became zero (RFC 9293 section 3.8.6.1, MUST-37): restarts the stall
     /// (`retry_since`, with its R1 advice), resets the zero-window probe stall
     /// clock (`probe_since`) and, once a probe has been sent, marks
-    /// probes answered unconditionally regardless of `idle_on()`. Only once
+    /// probes answered unconditionally regardless of `idle_on()`. With nothing
+    /// outstanding `una_since` stays the time the window closed. Only once
     /// our SYN is acknowledged (SND.UNA > ISS): before that no zero-window
     /// regime exists, and an ACK that moves nothing leaves the stall as it
     /// was, so a peer repeating the same ACK cannot hold the row past R2.
@@ -346,7 +382,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.probe_answered = Answered::Yes;
         }
         self.incarnation.retrans.retry_since = self.now;
-        self.incarnation.retrans.una_since = self.now;
+        if self.incarnation.send.max != self.incarnation.send.una {
+            self.incarnation.retrans.una_since = self.now;
+        }
         self.incarnation.outstanding_since = self.now;
         // R1 is counted per stall (RFC 1122 4.2.3.5): the stall restarts.
         self.incarnation.retrans.r1_advised = false;

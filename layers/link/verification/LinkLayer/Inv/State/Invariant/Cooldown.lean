@@ -346,6 +346,37 @@ the time stored in the row. An observed previous cooldown predates that attempt.
 def ArpFailureAttemptHistory (q : _root_.Link.Calls.State) (row : Neighbour) : Prop :=
   ∃ last : U64, ArpFailureAttemptBody q.arp.unanswered q.failed4 row.address row.asked row.sent last
 
+theorem filter_find?_of_pred_true {α : Type} {p : _root_.Link.Bytes → Bool}
+    (xs : List (_root_.Link.Bytes × α)) (k : _root_.Link.Bytes) (hp : p k = true) :
+    (xs.filter (fun x => p x.1)).find? (fun e => e.1 == k) = xs.find? (fun e => e.1 == k) := by
+  induction xs with
+  | nil => rfl
+  | cons x rest ih =>
+    by_cases hpx : p x.1 = true
+    · simp only [List.filter_cons, hpx, ↓reduceIte, List.find?_cons]
+      cases hkx : (x.1 == k) <;> simp [ih]
+    · have hpf : p x.1 = false := Bool.eq_false_iff.mpr hpx
+      have hne : (x.1 == k) = false := by
+        cases hkx : (x.1 == k)
+        · rfl
+        · have heq : x.1 = k := beq_iff_eq.mp hkx
+          rw [heq, hp] at hpf; cases hpf
+      simp only [List.filter_cons, hpf, Bool.false_eq_true, ↓reduceIte, List.find?_cons, hne]
+      exact ih
+
+/-- Removing another address's cooldown preserves this row's current request round. -/
+theorem ArpFailureAttemptHistory.filter_failed4 {q : _root_.Link.Calls.State} {row : Neighbour}
+    (history : ArpFailureAttemptHistory q row) (sender : U32) (unrelated : row.address ≠ sender) :
+    ArpFailureAttemptHistory { q with failed4 := q.failed4.filter (fun e => e.1 != bytes4 sender) } row := by
+  obtain ⟨last, asked, latest, count, expiry⟩ := history
+  have kept : (bytes4 row.address != bytes4 sender) = true :=
+    bne_iff_ne.mpr (fun same => unrelated (bytes4_inj same))
+  have same := filter_find?_of_pred_true (p := fun address => address != bytes4 sender)
+    q.failed4 (bytes4 row.address) kept
+  refine ⟨last, asked, ?_, ?_, fun t member => expiry t (List.mem_filter.mp member).1⟩
+  · simpa only [same] using latest
+  · simpa only [same] using count
+
 /-- The model records each cache row's failure deadline while it is live.
 Elapsed deadlines need no physical row once the native timer removes it. -/
 def NdCooldownInv (cache : List nd.Neighbour6) (clock : Nat) (model : _root_.Link.Calls.NdState) : Prop :=

@@ -7539,7 +7539,7 @@ fn sws_override_timeout_is_at_most_a_second() {
 }
 
 #[test]
-fn full_ack_with_a_larger_rto_extends_the_ecn_hold() {
+fn full_ack_with_a_larger_rto_keeps_the_end_of_the_ecn_hold() {
     use fictionet_layer_tcp::{ECE, Ecn};
 
     let mut a = make_host(1, RESETS, 1);
@@ -7593,10 +7593,9 @@ fn full_ack_with_a_larger_rto_extends_the_ecn_hold() {
         row.rto_ms() > old_rto,
         "the full ACK took a larger RTT sample"
     );
-    assert_eq!(
-        row.incarnation.timers.retransmit,
-        old_deadline.max(now + row.rto_ms())
-    );
+    // With nothing outstanding no timer is started (RFC 6298 section 5.2), so
+    // the hold ends where the echo put it (RFC 3168 section 6.1.2).
+    assert_eq!(row.incarnation.timers.retransmit, old_deadline);
 }
 
 #[test]
@@ -8113,7 +8112,7 @@ fn reg_refused_timer_retransmission_keeps_resend_frontier() {
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Timeout);
     a.unsent_chosen(deadline);
     assert!(
-        a.rows[0].incarnation.send_cold.timer_resent_end > una,
+        a.rows[0].incarnation.send_cold.timer_resent.end > una,
         "the refused timer retransmission of SND.UNA left no resend mark"
     );
 }
@@ -8164,7 +8163,7 @@ fn reg_crossing_syn_after_syn_timeout_keeps_timeout_recovery() {
     let syn_ack = segment::decode(&net, &buffer[..len]).expect("decode SYN,ACK");
     assert_eq!(syn_ack.fields.flags & (SYN | ACK), SYN | ACK);
     assert!(
-        a.rows[0].incarnation.send_cold.timer_resent_end > iss,
+        a.rows[0].incarnation.send_cold.timer_resent.end > iss,
         "the SYN,ACK after the timeout left no resend mark at ISS"
     );
 }

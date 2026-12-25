@@ -9,7 +9,8 @@ use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Recovery, Repair, Resend};
 use crate::conn::{
     COLD_IW, COLD_LIMITED, COLD_RX, CloseReport, Conn, Crossing, DEFAULT_MSS_V4, DEFAULT_MSS_V6,
-    Ecn, Fin, FirstSynAck, Opened, PartialAck, Sack, Scaling, Stamps, State, floored_send_mss,
+    Ecn, EcnState, Fin, FirstSynAck, Opened, PartialAck, Sack, Scaling, Stamps, State,
+    floored_send_mss,
 };
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, le32, lift_seq, lt32, max64, min64, sub0, wire};
 use crate::user::CallError;
@@ -324,6 +325,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.refresh_cold_mask();
         // RFC 7323 §2.2: SYN and SYN,ACK window fields are never scaled.
         self.incarnation.send.window = u64::from(seg.window);
+        self.incarnation.send.taken = self.incarnation.send.window;
         self.incarnation.send.max_window = self.incarnation.send.window;
         self.incarnation.send.wl1 = self.incarnation.recv.irs;
         if acceptable_ack {
@@ -331,12 +333,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.last_rx_ack_window = seg.window;
             let ack = lift_seq(self.incarnation.send.una, seg.ack);
             self.incarnation.send.una = ack;
+            self.incarnation.send.edge = ack.saturating_add(self.incarnation.send.window);
             if self.incarnation.send.next < ack {
                 self.incarnation.send.next = ack;
             }
             self.incarnation.send.wl2 = ack;
             self.incarnation.state = State::Established;
             self.syn_acked(&seg);
+            self.start_wait();
             self.changed = true;
             self.incarnation.ack_owed = true;
             self.offer_window();
@@ -346,6 +350,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return Reply::None;
         }
         if self.incarnation.send.iss < self.incarnation.send.max {
+            self.incarnation.send.edge = self
+                .incarnation
+                .send
+                .una
+                .saturating_add(self.incarnation.send.window);
             self.incarnation.send_cold.crossing = Crossing::Awaited;
             self.incarnation.send_cold.first_syn_ack = FirstSynAck::Owed;
         } else {
@@ -387,13 +396,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.retrans.r1_advised = false;
         self.incarnation.retrans.retransmissions = 0;
         self.incarnation.retrans.probe_since = FAR;
+        self.incarnation.retrans.una_since = self.now;
         // SND.UNA = ISS + 1: the initial window (RFC 5681 section 3.1).
         self.incarnation.cold_mask |= COLD_IW;
         self.refresh_cold_mask();
         if self.incarnation.send.una >= self.incarnation.send.max {
             self.set_retransmit(FAR);
         } else {
-            self.incarnation.retrans.una_since = self.now;
             self.incarnation.retrans.retry_since = self.now;
             let at = self.now.saturating_add(self.rto_ms());
             self.set_retransmit(at);
@@ -1229,6 +1238,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if !unsent && !self.invalid_ack_paced(0) {
                 self.incarnation.send.next = self.incarnation.send.iss;
                 self.owes = true;
+                if self.idle_on() {
+                    // This answer is a resend too: the user timeout does not
+                    // end the connection before it goes.
+                    self.arm_idle();
+                }
                 // The SYN,ACK goes again: another transmission of the same
                 // segment, so past R1 negative advice is owed before it, as
                 // at a retransmission timeout (RFC 9293 section 3.8.3 (b)).
@@ -1551,12 +1565,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             false
         };
         let ece_block = matches!(self.incarnation.agreed.ecn, Ecn::On) & has(seg.flags, ECE);
+        let ecn = self.incarnation.ecn;
         if ece_block {
             self.handle_ece();
         }
         let una = self.incarnation.send.una;
         if (una < ack) & (ack <= self.incarnation.send.max) {
             self.advance_una_inner(ack, seg.stamps, ece_block);
+            if ece_block
+                & (self.incarnation.ecn.reduced_until != ecn.reduced_until)
+                & self.incarnation.ecn.timer_hold
+            {
+                // The hold this ECN-Echo starts runs for the current RTO (RFC
+                // 6298 section 5.3): the sample of the same ACK may have ended
+                // a back-off (section 5). An earlier hold is not cut short.
+                self.hold_for_rto(ecn);
+                self.set_retransmit(self.incarnation.ecn.hold_end);
+            }
         } else if (ack == una)
             & (seg.text == 0)
             & !has(seg.flags, FIN)
@@ -1578,6 +1603,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let position = lift_seq(self.incarnation.recv.next, seg.seq);
             self.take_window(position, una, ack, offered);
         }
+        if self.incarnation.send.window == 0 {
+            self.resend_into_closed();
+        }
         if (prev_window == 0) | (self.incarnation.send.window == 0) {
             self.zwp_acked();
         }
@@ -1585,6 +1613,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.arm_idle();
         }
         self.after_ack()
+    }
+
+    /// The retransmission timer expired, and the window closed before the
+    /// segment at SND.UNA went again: its first octet goes again, as after an
+    /// expiry in a closed window ("For any state if the retransmission timeout
+    /// expires on a segment in the retransmission queue, send the segment at
+    /// the front of the retransmission queue again", RFC 9293 section 3.10.8).
+    const fn resend_into_closed(&mut self) {
+        if (self.incarnation.retrans.retransmissions > 0)
+            & (self.incarnation.send.next == self.incarnation.send.una)
+            & (self.incarnation.send.una < self.incarnation.send.max)
+            & (self.unsent() > 0)
+        {
+            self.incarnation.resend = Resend::First;
+        }
     }
 
     /// The send window `seg` offers. RFC 7323 section 2.2: "The window field in
@@ -1613,6 +1656,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.changed = true;
         }
         self.incarnation.send.window = offered;
+        self.incarnation.send.taken = offered;
+        let edge = ack.saturating_add(offered);
+        if edge > self.incarnation.send.edge {
+            self.incarnation.send.edge = edge;
+        }
         if self.incarnation.send.window > self.incarnation.send.max_window {
             self.incarnation.send.max_window = self.incarnation.send.window;
         }
@@ -1663,6 +1711,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
+    /// The hold that an ECN-Echo starts ends one RTO after now, or with the
+    /// hold of `before`, the ECN state ahead of it, if that ends later (RFC
+    /// 3168 section 6.1.2). Returns the time one RTO after now.
+    const fn hold_for_rto(&mut self, before: EcnState) -> u64 {
+        let at = self.now.saturating_add(self.rto_ms());
+        self.incarnation.ecn.hold_end = if before.timer_hold {
+            max64(before.hold_end, at)
+        } else {
+            at
+        };
+        at
+    }
+
     /// RFC 3168 sections 5 and 6.1.2: handles an incoming ECN-Echo ACK.
     /// Reduces `cwnd` and `ssthresh` at most once per window of data; when
     /// `cwnd <= SMSS`, resets the retransmit timer and holds new data until
@@ -1690,10 +1751,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if self.incarnation.congestion.cwnd <= self.incarnation.congestion.mss {
             // Under an earlier hold a FAR deadline is the saturated one, not
             // a stopped timer: it is kept.
-            let held = self.incarnation.ecn.timer_hold;
+            let before = self.incarnation.ecn;
             self.incarnation.ecn.timer_hold = true;
-            let at = self.now.saturating_add(self.rto_ms());
-            if ((self.incarnation.timers.retransmit == FAR) & !held)
+            let at = self.hold_for_rto(before);
+            if ((self.incarnation.timers.retransmit == FAR) & !before.timer_hold)
                 | (at > self.incarnation.timers.retransmit)
             {
                 self.set_retransmit(at);
@@ -1906,6 +1967,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.owes = true;
         }
         self.incarnation.send.una = ack;
+        self.incarnation.retrans.una_since = self.now;
         if self.incarnation.send.next < ack {
             self.incarnation.send.next = ack;
         }
@@ -1930,31 +1992,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             // section 5.2), and no resend is due.
             self.incarnation.resend = Resend::No;
             self.incarnation.retrans.probe_since = FAR;
-            if ((self.incarnation.cold_mask & COLD_RX) == 0) || !self.incarnation.ecn.timer_hold {
-                self.set_retransmit(FAR);
+            // Only the hold of an ECN-Echo is left, until the end the echo set.
+            let at = if ((self.incarnation.cold_mask & COLD_RX) == 0)
+                || !self.incarnation.ecn.timer_hold
+            {
+                FAR
             } else {
-                // The full ACK may have raised the RTO while keeping the ECN hold.
-                // Under the hold a FAR deadline is the saturated one: kept.
-                let at = self.now.saturating_add(self.rto_ms());
-                if ((self.incarnation.timers.retransmit == FAR) & !self.incarnation.ecn.timer_hold)
-                    | (at > self.incarnation.timers.retransmit)
-                {
-                    self.set_retransmit(at);
-                }
-            }
+                self.incarnation.ecn.hold_end
+            };
+            self.set_retransmit(at);
         } else {
-            self.incarnation.retrans.una_since = self.now;
             self.incarnation.retrans.retry_since = self.now;
             self.incarnation.retrans.r1_advised = false;
             self.incarnation.retrans.retransmissions = 0;
             let at = self.now.saturating_add(self.rto_ms());
-            if ((self.incarnation.cold_mask & COLD_RX) == 0)
+            // The timer runs for the RTO from this ACK (RFC 6298 section 5.3), but
+            // not to a time before the end of an ECN-Echo's hold.
+            let due = if ((self.incarnation.cold_mask & COLD_RX) == 0)
                 || !self.incarnation.ecn.timer_hold
-                || ((self.incarnation.timers.retransmit == FAR) & !self.incarnation.ecn.timer_hold)
-                || (at > self.incarnation.timers.retransmit)
             {
-                self.set_retransmit(at);
-            }
+                at
+            } else {
+                max64(self.incarnation.ecn.hold_end, at)
+            };
+            self.set_retransmit(due);
             if self.idle_on() {
                 self.incarnation.outstanding_since = self.now;
             }
@@ -2006,7 +2067,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// section 3.10.7.3; R2 counts transmissions of the same segment,
     /// section 3.8.3 (c)), and R2 closes the row at the next timer expiry.
     /// Any other passes [`check_retrans_r1_r2`](Self::check_retrans_r1_r2).
-    pub(crate) const fn retransmission_allowed(&mut self, flags: u8, now: u64) -> bool {
+    pub(crate) const fn retransmission_allowed(&self, flags: u8, now: u64) -> bool {
         if self.first_syn_ack_owed() & has(flags, SYN) {
             return true;
         }
@@ -2015,10 +2076,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Suppresses a planned retransmission once R2 has been reached: its
     /// time has passed and more timeouts than R1 have occurred (RFC 9293
-    /// section 3.8.3 (c), "a threshold R2 greater than R1").
+    /// section 3.8.3 (c), "a threshold R2 greater than R1"). It stays owed:
+    /// it goes when R2 is not reached any more.
     #[cold]
     #[inline(never)]
-    pub(crate) const fn check_retrans_r1_r2(&mut self, now: u64) -> bool {
+    pub(crate) const fn check_retrans_r1_r2(&self, now: u64) -> bool {
         if self.incarnation.retrans.retransmissions <= crate::conn::R1_RETRANSMISSIONS {
             return true;
         }
@@ -2047,7 +2109,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.settings.r2_ms
         };
         if (r2 < FAR) & (elapsed >= r2) {
-            self.incarnation.resend = Resend::No;
             return false;
         }
         true
@@ -2234,32 +2295,51 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The scaled `window` of an ACK that moved SND.UNA from `una` to
     /// `ack` (or left it, `una == ack`), from a segment at `position`:
     /// taken when the segment is newer than the last update, as
-    /// [`update_window`](Self::update_window). Else SND.WND, an offset from
-    /// SND.UNA (section 3.10.7.4), shrinks by the octets acknowledged, so
-    /// the right edge stays the one the peer offered (section 3.8.6).
+    /// [`record_window`](Self::record_window). Else SND.WND, an offset from
+    /// SND.UNA (section 3.10.7.4), stays as it was taken, and `window`
+    /// shrinks by the octets acknowledged, so its right edge stays the one
+    /// the peer offered with it (section 3.8.6). Text or a FIN left
+    /// waiting starts the persist timer.
     #[inline]
     pub(crate) const fn take_window(&mut self, position: u64, una: u64, ack: u64, window: u64) {
         let before = self.incarnation.send.window;
-        self.update_window_scaled(position, ack, window);
+        self.record_window(position, ack, window);
         if (self.incarnation.send.wl1 != position) | (self.incarnation.send.wl2 != ack) {
             self.incarnation.send.window = sub0(before, ack - una);
             if self.incarnation.send.window == 0 {
                 self.zwp_acked();
             }
         }
+        if (before != 0)
+            & (self.incarnation.send.window == 0)
+            & (self.incarnation.send.max == self.incarnation.send.una)
+        {
+            self.incarnation.retrans.una_since = self.now;
+        }
+        self.start_wait();
     }
 
-    /// The send window's update (section 3.10.7.4): when the segment is
-    /// newer than the last update.
+    /// The window of a segment that acknowledges nothing new, unscaled:
+    /// [`update_window_scaled`](Self::update_window_scaled).
     pub(crate) const fn update_window(&mut self, position: u64, ack: u64, field: u16) {
         let window = (field as u64) << self.incarnation.agreed.send_shift;
         self.update_window_scaled(position, ack, window);
     }
 
-    /// As [`update_window`](Self::update_window), with the scaled window
-    /// already computed.
+    /// The scaled `window` of a segment that acknowledges nothing new: text
+    /// or a FIN it left waiting starts the persist timer, as in
+    /// [`take_window`](Self::take_window).
     #[inline]
     pub(crate) const fn update_window_scaled(&mut self, position: u64, ack: u64, window: u64) {
+        self.record_window(position, ack, window);
+        self.start_wait();
+    }
+
+    /// The send window's update (section 3.10.7.4): when the segment is
+    /// newer than the last update. The highest edge offered counts an older
+    /// segment too.
+    #[inline]
+    const fn record_window(&mut self, position: u64, ack: u64, window: u64) {
         let s = &mut self.incarnation.send;
         let d = wire(position).wrapping_sub(wire(s.wl1));
         let newer = if d == 0 {
@@ -2267,11 +2347,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             le32(0, d)
         };
+        let edge = ack.saturating_add(window);
+        if edge > s.edge {
+            s.edge = edge;
+        }
         if newer {
             if window > s.window && self.flight.has_retry() {
                 self.owes = true;
             }
             s.window = window;
+            s.taken = window;
             s.wl1 = position;
             s.wl2 = ack;
         }
@@ -2667,18 +2752,16 @@ mod clock_tests {
     /// section 3.8.3 (c)).
     #[test]
     fn retry_clock_at_far_is_a_time() {
-        let mut row = past_r1(FAR, 1000);
+        let row = past_r1(FAR, 1000);
         assert!(!row.check_retrans_r1_r2(FAR));
-        assert!(matches!(row.incarnation.resend, Resend::No));
     }
 
     /// The zero-window probe clock at `FAR` means no clock: nothing is
     /// suppressed.
     #[test]
     fn probe_clock_at_far_is_no_clock() {
-        let mut row = past_r1(FAR, 0);
+        let row = past_r1(FAR, 0);
         assert!(row.check_retrans_r1_r2(FAR));
-        assert!(matches!(row.incarnation.resend, Resend::First));
     }
     #[test]
     fn saturated_round_waits_for_ack_coverage() {

@@ -57,15 +57,9 @@ private theorem address_event_asked (there : PublicReached p after next)
       exact sets.elim
   case learnNeighbour4 =>
     obtain ⟨-, shown⟩ := low
-    unfold LearnShown at shown
-    split at shown
-    · rw [shown] at here; cases here
-    · obtain ⟨own, -, ⟨-, is⟩ | ⟨-, is⟩⟩ := shown <;> rw [is] at here
-      · exact (direct (linkEvNormal_map_normal own e here)).elim
-      · rcases List.mem_append.mp here with normal | last
-        · exact (direct (linkEvNormal_map_normal own e normal)).elim
-        · obtain rfl := List.mem_singleton.mp last
-          exact sets.elim
+    rcases shown.event here with ⟨ev, rfl⟩ | rfl
+    · exact (direct ⟨ev, rfl⟩).elim
+    · exact sets.elim
   case setIpAddrs cidrs answer next ran =>
     rcases saw.of_setting rfl with ⟨-, -, -, rfl⟩ | ⟨_, _, _, _, _, _, link, ip, listed, split, fits, routed, adds, -, rfl⟩
     · cases here

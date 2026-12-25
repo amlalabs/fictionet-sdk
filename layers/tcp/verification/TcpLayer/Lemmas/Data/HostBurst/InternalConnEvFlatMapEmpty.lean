@@ -14,6 +14,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OneWay
+import TcpLayer.Inv.TopInv.OpenedLog
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Cookie.NoRebuilt
@@ -63,7 +64,7 @@ theorem inc_ok_snoc_entry {Secret : Type}
 leaves `owedState` unchanged, does not add any new record name). -/
 def IsInternalConnEv (nm : Nat) (t : Nat) (e : CallsEv Msg) : Prop :=
   (∃ en, e = .host (.conn nm ⟨none, none, .entry en⟩) ∧ en.time = t ∧
-    ((∃ t0, en = .timerExpired t0) ∨ (∃ t0 c, en = .congestion t0 c) ∨
+    ((∃ t0 c, en = .congestion t0 c) ∨
      (∃ t0 r, en = .rtt t0 r) ∨ (∃ t0 y, en = .lossDetected t0 y) ∨
      (∃ t0, en = .wire (.cwndReduced t0)) ∨ (∃ t0, en = .wire (.closed t0 .timeout)))) ∨
   (∃ r, e = .queueReport nm t r) ∨
@@ -79,7 +80,7 @@ theorem internalConnEv_time {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnE
 theorem internalConnEv_only_logged {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnEv nm t e) :
     OnlyLogged (toHostLog [e]) := by
   rcases he with ⟨en, rfl, _, kind⟩ | ⟨r, rfl⟩ | ⟨p, rfl⟩
-  · rcases kind with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
+  · rcases kind with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
       exact OnlyLogged.entry rfl
   · exact OnlyLogged.entry rfl
   · exact OnlyLogged.entry rfl
@@ -103,7 +104,7 @@ theorem internalConnEvs_quiet {nm t : Nat} {es : List (CallsEv Msg)}
     rw [show event :: rest = [event] ++ rest from rfl, toHostLog_append, List.flatMap_append,
       List.any_append, ih (fun e member => events e (List.mem_cons_of_mem _ member)), Bool.or_false]
     rcases events event List.mem_cons_self with ⟨en, rfl, _, kind⟩ | ⟨report, rfl⟩ | ⟨advice, rfl⟩
-    · rcases kind with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
+    · rcases kind with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
     · rfl
     · rfl
 
@@ -121,7 +122,7 @@ theorem internalConnEvs_no_handoff {nm t : Nat} {es : List (CallsEv Msg)}
     · rcases events event List.mem_cons_self with ⟨en, rfl, _, kind⟩ | ⟨report, rfl⟩ | ⟨advice, rfl⟩
       · simp only [toHostLog, List.mem_singleton, HostEv.conn.injEq] at here
         rw [here.2] at closes
-        rcases kind with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ |
+        rcases kind with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ |
           ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases closes
       · simp only [toHostLog, List.mem_singleton, HostEv.conn.injEq] at here
         rw [here.2] at closes
@@ -132,17 +133,17 @@ theorem internalConnEvs_no_handoff {nm t : Nat} {es : List (CallsEv Msg)}
     · exact ih (fun e mem => events e (List.mem_cons_of_mem _ mem)) n tag time later closes
 
 theorem internalConnEv_no_active_open {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnEv nm t e) :
-    NoActiveOpen (toHostLog [e]) := by
+    NoOpenOrTimer (toHostLog [e]) := by
   rcases he with ⟨en, rfl, _, kind⟩ | ⟨r, rfl⟩ | ⟨p, rfl⟩
-  · rcases kind with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
-      exact NoActiveOpen.conn (fun _ _ _ _ equal => by cases equal)
-  · exact NoActiveOpen.conn (fun _ _ _ _ equal => by cases equal)
-  · exact NoActiveOpen.conn (fun _ _ _ _ equal => by cases equal)
+  · rcases kind with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
+      exact NoOpenOrTimer.conn (fun _ _ _ _ equal => by cases equal)
+  · exact NoOpenOrTimer.conn (fun _ _ _ _ equal => by cases equal)
+  · exact NoOpenOrTimer.conn (fun _ _ _ _ equal => by cases equal)
 
 theorem internalConnEvs_no_active_open {nm t : Nat} {es : List (CallsEv Msg)}
-    (events : ∀ e ∈ es, IsInternalConnEv nm t e) : NoActiveOpen (toHostLog es) := by
+    (events : ∀ e ∈ es, IsInternalConnEv nm t e) : NoOpenOrTimer (toHostLog es) := by
   induction es with
-  | nil => exact NoActiveOpen.nil
+  | nil => exact NoOpenOrTimer.nil
   | cons event rest ih =>
     rw [show event :: rest = [event] ++ rest from rfl, toHostLog_append]
     exact (internalConnEv_no_active_open (events event List.mem_cons_self)).append
@@ -155,7 +156,7 @@ theorem internalConnEv_iface_empty {receiveBytes : Usize} {key : Std.Array U8 32
     (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).up e = [] ∧
     (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).down e = [] := by
   rcases he with ⟨en, rfl, _, hkind⟩ | ⟨r, rfl⟩ | ⟨p, rfl⟩
-  · rcases hkind with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
+  · rcases hkind with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
       simp [tcpHostForm, HostCalls.form, CallsEv.below, CallsEv.above, CallsEv.up, CallsEv.down,
         HostEv.below, HostEv.above, HostEv.up, HostEv.down, Tagged.below, Tagged.above, Tagged.up,
         Tagged.down, TcpProtoSpec.Ev.below, TcpProtoSpec.Ev.above, TcpProtoSpec.Ev.up,

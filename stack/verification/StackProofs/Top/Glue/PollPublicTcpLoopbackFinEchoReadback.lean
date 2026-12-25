@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinFirstPoll
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! # Carry the fourth-poll receive and application readback into native close -/
 
@@ -20,7 +21,7 @@ advertised receive window and the original native send state intact. -/
 theorem loopback_echo_client_ready_for_fin
     (receiver : LoopbackTcpRow) (fields : LoopbackTcpEchoAckFields receiver)
     (drained : receiver.incarnation.send.max = receiver.incarnation.send.next)
-    (sendOpen : receiver.incarnation.send.window ≠ 0#u64)
+    (sendOpen : receiver.incarnation.send.window ≠ 0#u64 ∧ LoopbackSendOpen receiver.incarnation.send)
     (seqBound : receiver.incarnation.send.next.val + 1 ≤ U64.max)
     (pastIss : receiver.incarnation.send.iss < receiver.incarnation.send.next)
     (warm : receiver.incarnation.cold_mask &&& (~~~conn.COLD_IW) = 0#u8) :

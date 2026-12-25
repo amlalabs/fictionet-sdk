@@ -35,15 +35,16 @@ theorem fin_ack_bits {f : U8} (flags : f = 17#u8 ∨ f = 25#u8) :
     arrive.FIN_eq, arrive.CWR_eq]
   rcases flags with h | h <;> subst h <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- The row after `take_window`: the row with the window noted, with SND.WND, SND.WL1, SND.WL2
-and `owes` set; by the code's test of the segment's age, the segment's window scaled at
+/-- The row after `take_window`: the row with the window noted, with SND.WND, SND.WL1, SND.WL2,
+the edge offered and `owes` set; by the code's test of the segment's age, the segment's window scaled at
 RCV.NXT and SND.UNA, or the old ones. -/
 theorem windowed_shape {B E : Type} (c : conn.Conn B E) (offered : U64) (window : U16) :
-    ∃ (wnd wl1 wl2 : U64) (owes : Bool), windowed c offered window =
+    ∃ (wnd wl1 wl2 taken edge : U64) (owes : Bool) (timers : conn.Timers), windowed c offered window =
       { noted c offered window with
         owes := owes
         incarnation.send := { (noted c offered window).incarnation.send with
-          window := wnd, wl1 := wl1, wl2 := wl2 } } ∧
+          window := wnd, wl1 := wl1, wl2 := wl2, taken := taken, edge := edge }
+        incarnation.timers := timers } ∧
       (TcpEffect.updateWindowNewer c c.incarnation.recv.next c.incarnation.send.una = true →
         wnd = offered ∧ wl1 = c.incarnation.recv.next ∧ wl2 = c.incarnation.send.una) ∧
       (TcpEffect.updateWindowNewer c c.incarnation.recv.next c.incarnation.send.una = false →
@@ -52,12 +53,12 @@ theorem windowed_shape {B E : Type} (c : conn.Conn B E) (offered : U64) (window 
   have same : TcpEffect.updateWindowNewer (noted c offered window) c.incarnation.recv.next
       c.incarnation.send.una = TcpEffect.updateWindowNewer c c.incarnation.recv.next
       c.incarnation.send.una := rfl
-  unfold windowed TcpEffect.updateWindowScaled
+  unfold windowed TcpEffect.recordWindow
   cases newer : TcpEffect.updateWindowNewer c c.incarnation.recv.next c.incarnation.send.una
   · rw [same, newer]
-    exact ⟨_, _, _, _, rfl, (fun h => by cases h), (fun _ => ⟨rfl, rfl, rfl⟩)⟩
+    exact ⟨_, _, _, _, _, _, _, rfl, (fun h => by cases h), (fun _ => ⟨rfl, rfl, rfl⟩)⟩
   · rw [same, newer]
-    exact ⟨_, _, _, _, rfl, (fun _ => ⟨rfl, rfl, rfl⟩), (fun h => by cases h)⟩
+    exact ⟨_, _, _, _, _, _, _, rfl, (fun _ => ⟨rfl, rfl, rfl⟩), (fun h => by cases h)⟩
 
 /-- The row `arrive_row_with` answers for the FIN: `finTaken` of `windowed`, `owes` raised. -/
 theorem row_takes_fin (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
@@ -96,9 +97,9 @@ theorem row_takes_fin (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
     TcpLayerPureAck.RowStepsParts.lift_next (Nat.lt_of_le_of_lt sound.unaMax sound.maxLimit) atAck
   set w := windowed c offered window with hw
   have wState : w.incarnation.state = .FinWait2 := by
-    rw [hw]; unfold windowed TcpEffect.updateWindowScaled; split <;> exact state
+    rw [hw]; unfold windowed TcpEffect.recordWindow; split <;> exact state
   have wRecv : w.incarnation.recv = b.recv := by
-    rw [hw]; unfold windowed TcpEffect.updateWindowScaled; split <;> rfl
+    rw [hw]; unfold windowed TcpEffect.recordWindow; split <;> rfl
   have fresh : w.incarnation.recv.fin = false := by
     rw [wRecv]; exact sound.peerFinFresh (Or.inr (Or.inr (Or.inr state)))
   obtain ⟨a, finRun, taken⟩ := arrive_fin_fin_wait_two bR bM eR eM wState fresh

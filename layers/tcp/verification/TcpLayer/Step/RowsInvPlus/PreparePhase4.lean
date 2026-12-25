@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -40,7 +41,7 @@ import TcpLayer.Lemmas.Timers.Plan.PlanOfTotal
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Progress.PlanNothingExcludesQueuedFin
 import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
-import TcpLayer.Lemmas.Timers.Quiet.ProgressClause4Quiet
+import TcpLayer.Lemmas.Late.UserTimeoutAhead
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape.TickEcnShape
 import TcpLayer.Lemmas.Timers.Tick.HeldFuture.TickEcnDeferredNotDueStep
@@ -101,7 +102,7 @@ def PrepareStepPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws m
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let Rel := TcpTopInvPlus mem laws config key cookieKey deviceMtu
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
-      Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
+      Rel s' (l ++ es) h ∧ MadeAt r (r.clock l now) es ∧
       (∀ hd, o = some hd → hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧ True ∧
         OnTime r l es (r.clock l now) (r.clock l now) ∧
         (∀ out : Slice U8, out.length = hd.len.val →
@@ -185,6 +186,7 @@ theorem progress_step_of_prepare_step_plus
     fun _ _ hslot => TcpLayerTopTimersPlan.planOf_total mem laws config key hRowsP'.1 hslot
   obtain ⟨hlt_w, hadv⟩ :=
     TcpLayerTopTimersQuiet.progress_clause4_quiet now w H.toRel hprep hwake hw_ne hclk_lt hplan_s'
+      fun _ _ slot => TcpLayerLetGo.no_user_timeout_reached H.toRel hprep hPlus0.toRel slot
   obtain ⟨o'', s3, _, hprep3, _⟩ := hprep_plus w hPlus0
   refine ⟨hlt_w, o'', s3, hprep3, ?_⟩
   rcases hadv o'' s3 hprep3 with hsome | hrk
@@ -288,7 +290,7 @@ theorem prepareStepPlus_of_plus_inputs
           trivial, onTime,
           timer_row_emit_plus rowEmitResidual now hd at_ H run hrow kept,
           timerRowUnsent now hd at_ H run hrow kept,
-          timerRowDeferred_plus now hd at_ H run hrow kept⟩
+          (timerRowDeferred_plus now hd at_ H run hrow kept kept).imp fun _ after => ⟨_, after⟩⟩
     · intro eq
       subst o
       exact prepare_none_continuations_plus now H run kept onTime

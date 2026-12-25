@@ -92,7 +92,7 @@ theorem peer_fin_runs : PeerFinRuns := by
     exact s.ends
   obtain ⟨receiver, received, readback, ⟨second⟩⟩ :=
     bare_ip_loopback_tcp_second_close_poll_from_first first
-      (s.fin_receive_ready a.serverFin.2 a.serverBound clientCycle a.clientBound) (s.before_fin a.serverFin.1 a.holds)
+      (s.fin_receive_ready a.serverFin.1 a.serverFin.2 a.serverBound clientCycle a.clientBound) (s.before_fin a.serverFin.1 a.holds)
       first.clock (first.cookie.trans t.cookie) (congrArg conn.Ends.network c.ends) serverEnds
       ((congrArg seq.wire (s.received.trans c.sendNext.symm)).trans first.sequenceWire)
       ((congrArg seq.wire (s.sendUna.trans c.received.symm)).trans first.acknowledgmentWire)

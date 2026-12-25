@@ -36,7 +36,8 @@ theorem wake_before_late_ack (rel : TcpTopRel mem laws config key cookieKey devi
   left
   obtain ⟨timers, now⟩ := (wake_row rows rel.host_queue active.1 open_ run).1 putOff
   rcases where_ with ⟨ack, owes⟩ | ⟨_, bit, _⟩ | ⟨_, inTime⟩
-  · rw [now (.inl ⟨.inl ⟨open_, connected, sent, ack⟩, owes⟩)]; exact Nat.zero_le _
+  · rw [now (.inl ⟨fun p plan => TcpLayerTopTimersPlan.ack_owed_plan_not_nothing mem row p plan ack
+      open_ connected sent, owes⟩)]; exact Nat.zero_le _
   · rw [now (.inr bit)]; exact Nat.zero_le _
   · have wakes := notBefore.timers_wake_eq at_ row active.1
     omega
@@ -64,7 +65,7 @@ theorem wake_before_time_wait_over (rel : TcpTopRel mem laws config key cookieKe
   have row_ := wake_row rows rel.host_queue active.1 active.2.1 run
   by_cases putOff : RowPutOff s row
   · have after := (rel.host_queue.deferred_tw_live at_ row active.1 active.2.1 putOff.1).lt_anchor state exact_
-    have := row_.2 putOff
+    have := (row_.2 putOff).1
     omega
   · have := (row_.1 putOff).1
     omega

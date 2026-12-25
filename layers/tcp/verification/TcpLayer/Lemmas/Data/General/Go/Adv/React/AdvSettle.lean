@@ -83,7 +83,7 @@ report's `queueReport`, in the same order.
   gives `no_pending_obl` and `pending_report_pullable`; the receive's RTT
   sample is the run's own (`w_rtt_native`), which gives `karn_sync`,
   `rto_sync`, `retrans_timer_ge_lastSend` and the estimator containment
-  after the step. What stays open is named there: `w_rto_hold`,
+  after the step. What stays open is named there:
   `w_karn_covered`, `w_rtt_contained`, `hrs_rtt`, and the fields of the processed row's match
   that `goStep_adv_procRowOk` does not prove.
 -/

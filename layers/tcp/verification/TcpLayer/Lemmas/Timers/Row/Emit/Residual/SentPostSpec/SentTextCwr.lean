@@ -82,7 +82,7 @@ theorem sent_cold_preserves {B E : Type}
         split
         · exact ⟨hcmsa, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, id, rfl⟩
-        · by_cases htxt_z : 0 < pl.text.val
+        · by_cases htxt_z : TcpEffect.ProbeText a.incarnation.send pl
           · rw [ite_eq_left htxt_z]
             refine ⟨⟨fun h => hcmsa.1 h, fun h => hcmsa.2 h⟩,
               rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -109,7 +109,8 @@ theorem sent_cold_preserves {B E : Type}
         r2.incarnation.cc = r1.incarnation.cc ∧ r2.incarnation.rtt = r1.incarnation.rtt ∧
         r2.incarnation.ecn.ece_owed = r1.incarnation.ecn.ece_owed ∧
         r2.incarnation.ecn.reduced_until = r1.incarnation.ecn.reduced_until ∧
-        r2.incarnation.ecn.timer_hold = r1.incarnation.ecn.timer_hold ∧
+        (r2.incarnation.ecn.timer_hold, r2.incarnation.ecn.hold_end) =
+    (r1.incarnation.ecn.timer_hold, r1.incarnation.ecn.hold_end) ∧
         r2.incarnation.timers = r1.incarnation.timers ∧ r2.incarnation.retrans = r1.incarnation.retrans ∧
         r2.incarnation.idle = r1.incarnation.idle ∧ r2.incarnation.ack_owed = r1.incarnation.ack_owed ∧
         r2.incarnation.last_ack_sent = r1.incarnation.last_ack_sent ∧
@@ -147,7 +148,7 @@ theorem sent_cold_preserves {B E : Type}
         sc0.urgent_active = r2.incarnation.send_cold.urgent_active ∧
         sc0.prev_loss_end = r2.incarnation.send_cold.prev_loss_end ∧
         sc0.sack_dups = r2.incarnation.send_cold.sack_dups := by
-      obtain ⟨t0, ht0, htf, _⟩ := TcpLayerTopTimersEmitSent.timer_resent_end_spec
+      obtain ⟨t0, ht0, htf, _⟩ := TcpLayerTopTimersEmitSent.timer_resent_spec
         r2.incarnation.send_cold r2.incarnation.send.una r2.incarnation.send.iss pl.seq prev_max end1
         r2.incarnation.send.window (pl.flags &&& arrive.SYN) _
       obtain rfl := ok_inj (ht0.symm.trans hsc0)

@@ -12,6 +12,8 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.Recovery.Base.HoldAgreed
+import TcpLayer.Lemmas.Row.Recovery.Base.TimerAgreed
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -213,7 +215,8 @@ theorem crossing_recovery_unsent {B E : Type}
   have ecnKept : after.ecn.ece_owed = row.ecn.ece_owed ∧
       after.ecn.cwr_owed = row.ecn.cwr_owed ∧
       after.ecn.reduced_until = row.ecn.reduced_until ∧
-      after.ecn.timer_hold = row.ecn.timer_hold := kept .ecnState (by decide)
+      after.ecn.timer_hold = row.ecn.timer_hold ∧
+      after.ecn.hold_end = row.ecn.hold_end := kept .ecnState (by decide)
   have defOrig : TcpLayerTopRowRecovery.DeferredOriginRowInv after
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more) := by
     have oldDef := old.deferred_origin four
@@ -221,7 +224,7 @@ theorem crossing_recovery_unsent {B E : Type}
       { unheld_deferred := fun _ _ _ _ armed unheld => by
           rw [retrans]
           rw [retransmitKept] at armed
-          rw [ecnKept.2.2.2] at unheld
+          rw [ecnKept.2.2.2.1] at unheld
           exact oldDef.unheld_deferred (by rw [state]; exact conn.State.noConfusion)
             (by rw [state]; exact conn.State.noConfusion)
             (by rw [state]; exact conn.State.noConfusion)
@@ -451,6 +454,13 @@ theorem crossing_recovery_unsent {B E : Type}
           simp [txs, List.filterMap_append, Event.tx?]
         rw [sameTx])
       deferred_origin := fun _ => defOrig
+      timer_start := .of_append (TcpLayerTopRowRecovery.TimerStart.agreed_noProc (a' := a) old.timer_start noProc) rfl
+        (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries inc a x more) (fun _ member => nomatch member)
+        (fun _ => ⟨four, by rw [state]; nofun⟩) unaEq maxEq (by rw [retrans]) (by rw [retrans]) retransmitKept
+        (by rw [rtt])
+      hold_start := old.hold_start.first_processed noProc
+        (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries inc a x more)
+        ⟨four, by rw [state]; nofun⟩ unaEq maxEq (by rw [retrans]) retransmitKept ecnKept.2.2.2.1 (by rw [rtt])
       una_since_far := old.una_since_far.of_same (fun _ => four) (by rw [unaEq])
         (by rw [maxEq]) (by rw [retrans]) (by rw [retrans]) retransmitKept
       fast_gate := TcpLayerTopHandshakeSynSentCrossingCompose.crossing_fastGate bR bM eR eM row clock
@@ -477,10 +487,10 @@ theorem crossing_recovery_unsent {B E : Type}
         have resentEnd := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_resent_end bR bM eR eM
           row clock mss ws sack seg bytes shift shiftValue noAck noRst syn room positive shiftBound
           after run
-        have zero : row.send_cold.timer_resent_end.val = 0 := (old.resent_sync four).2.2.1 maxIss
+        have zero : row.send_cold.timer_resent = assemble.Run.EMPTY := (old.resent_sync four).2.2.1 maxIss
         refine TcpLayerTopRowRecovery.ResentSync.of_idle
           (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss]))
-          (by rw [resentEnd, zero]; exact Nat.zero_le _) (fun _ => by rw [resentEnd]; exact zero) ?_
+          (by rw [resentEnd, zero]; simp [assemble.Run.EMPTY]) (fun _ => by rw [resentEnd]; exact zero) ?_
           (fun t => old.resent_sync.not_timeout four idle0
             ((TcpLayerTopHandshakeSynSentCrossingCompose.crossing_recovery_timeout_iff bR bM eR eM
               { row with now := clock } mss ws sack seg bytes shift shiftValue noAck noRst syn room

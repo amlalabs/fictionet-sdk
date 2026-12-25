@@ -195,14 +195,14 @@ theorem LoopbackTcpEchoFourthFifth.first_fin_client_ack_fields
       early := by rw [frame.row]; exact native.earlyLen
       keepAlive := by rw [frame.row]; exact native.lastKeepAlive
       sendWindow := by rw [frame.row]; change 0#u64 < echo.receiver.incarnation.send.window
-                       rw [native.sendWindow]; decide
+                       rw [native.sendWindow.1]; decide
       wake := first.sentWake
       noFar := by rw [frame.row]; exact native.twAtFar
       stamps := by rw [frame.row]; exact fields.stamps
       shift := by rw [frame.row]; exact native.sendShift
       now := by rw [frame.row]; exact fields.now }
     quietInput := {
-      window := by rw [frame.row]; exact congrArg UScalar.val native.sendWindow
+      window := by rw [frame.row]; exact ⟨congrArg UScalar.val native.sendWindow.1, native.sendWindow.2⟩
       warm := nativeWarm
       hotRx
       nonFast := by rw [frame.row]; change echo.receiver.incarnation.congestion.recovery ≠ .Fast

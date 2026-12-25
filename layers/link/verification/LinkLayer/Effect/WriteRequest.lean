@@ -22,11 +22,20 @@ variable {M A N O N6 R6 D6 Ow OU : Type}
 /-- The row `write_request` writes back at the wanted place. -/
 structure WriteRequestRow (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (s s' : Link M A N O N6 R6 D6 Ow OU) (at' : Usize) : Prop where
-  rows : ∃ s1 back, mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
+  counted_rows : ∃ s1 back, mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
       ok (s1, back) ∧
     ∃ n1 put sent, Slice.index_mut_usize s1 at' = ok (n1, put) ∧
-      s'.neighbours = back (put { n1 with kept := .Unresolved, sent := sent, asked := .At s.now })
+      s'.neighbours = back (put { n1 with kept := .Unresolved, sent := sent, asked := .At s.now }) ∧
+      sent.val = n1.sent.val + 1
   keeps : LinkRecord.Keeps [.neighbours, .arpDue] s s'
+
+theorem WriteRequestRow.rows {mem : memory.Memory M A N O N6 R6 D6 Ow OU}
+    {s s' : Link M A N O N6 R6 D6 Ow OU} {at' : Usize} (written : WriteRequestRow mem s s' at') :
+    ∃ s1 back, mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours = ok (s1, back) ∧
+    ∃ n1 put sent, Slice.index_mut_usize s1 at' = ok (n1, put) ∧
+      s'.neighbours = back (put { n1 with kept := .Unresolved, sent := sent, asked := .At s.now }) := by
+  obtain ⟨s1, back, borrow, n1, put, sent, index, rows, _⟩ := written.counted_rows
+  exact ⟨s1, back, borrow, n1, put, sent, index, rows⟩
 
 /-- **What `write_request` does**: with the place `at'` `wanted` answers,
 nothing when it is the count of places, else `WriteRequestRow`. -/
@@ -48,14 +57,15 @@ theorem write_request_effect (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     simp only [Std.uncurry_apply_pair] at run
     obtain ⟨⟨n1, put⟩, index, run⟩ := Library.bind_ok_inv run
     simp only [Std.uncurry_apply_pair] at run
-    obtain ⟨sent, -, run⟩ := Library.bind_ok_inv run
+    obtain ⟨sent, countRun, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     have e := (Prod.mk.inj (Library.ok_inj run)).1
     subst e
-    exact { rows := Exists.intro s1 (Exists.intro back (And.intro asMut
-      (Exists.intro n1 (Exists.intro put (Exists.intro sent ⟨index, rfl⟩))))), keeps := by frame_same }
+    exact {
+      counted_rows := ⟨s1, back, asMut, n1, put, sent, index, rfl, Library.add_val countRun⟩
+      keeps := by frame_same }
 
 end LinkEffect

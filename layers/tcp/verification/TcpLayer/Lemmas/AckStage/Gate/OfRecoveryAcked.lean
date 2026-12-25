@@ -22,7 +22,7 @@ import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Arrive.ObserveRtt
 import TcpLayer.Effect.Arrive.SampleFromAck
 import TcpLayer.Lemmas.Congestion.HyStartOnly
-import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.Arrive.RecordWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -771,11 +771,11 @@ theorem SideKeep.trans {x y z : conn.Conn B E} (h1 : SideKeep x y) (h2 : SideKee
     congestion := h2.congestion.trans h1.congestion,
     initial_window_bit := h2.initial_window_bit.trans h1.initial_window_bit }
 
-theorem update_window_scaled_gate (x d : conn.Conn B E) (position ack window : U64)
-    (h : arrive.Conn.update_window_scaled iR iM eR eM x position ack window = ok d) :
+theorem record_window_gate (x d : conn.Conn B E) (position ack window : U64)
+    (h : arrive.Conn.record_window iR iM eR eM x position ack window = ok d) :
     SideKeep x d := by
-  rw [TcpEffect.update_window_scaled_eq] at h
-  unfold TcpEffect.updateWindowScaled at h
+  rw [TcpEffect.record_window_eq] at h
+  unfold TcpEffect.recordWindow at h
   split at h <;> rw [← ok_inj h] <;>
     exact {
       send_next := rfl, resend := rfl,

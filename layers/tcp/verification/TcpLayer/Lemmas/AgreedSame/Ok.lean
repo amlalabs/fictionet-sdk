@@ -52,9 +52,7 @@ theorem agreedOk_swap {v : IpVersion} {r : Nat} {p : List Event} {a a' : Agreed}
   · split
     · rename_i htt
       simp only [htt, ↓reduceIte] at ht
-      rcases hsame.ts with e | h0
-      · rw [← e]; exact ht
-      · rw [h0, Bool.false_and] at htt; cases htt
+      rw [← hsame.ts]; exact ht
     · trivial
 
 #print axioms agreedOk_swap

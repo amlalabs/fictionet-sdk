@@ -386,7 +386,7 @@ theorem arrive_synSent_synAck_bare_records_of
     matched
   have fxc : SynSentFacts c inc :=
     { ack_far := fx.ack_far, unacked_zero := fx.unacked_zero, urgent_clear := fx.urgent_clear,
-      no_owed := fx.no_owed, ts_bytes_small := fx.ts_bytes_small,
+      no_owed := fx.no_owed, ts_bytes_zero := fx.ts_bytes_zero,
       ts_bytes_at_le := fx.ts_bytes_at_le.trans oldClock, prev_loss_zero := fx.prev_loss_zero,
       ece_clear := fx.ece_clear, hold_clear := fx.hold_clear, early_far := fx.early_far,
       recovery :=
@@ -676,7 +676,7 @@ theorem arrive_synSent_synAck_bare_records_of
     TcpLayerTopHandshakeSynSentEstOut.synAckRest (slotRecordId at_ row) x.t rtt cg
   have hten := TcpLayerTopHandshakeSynSentEstTen.synAck_ten (l' := (l ++ prelude) ++ es)
     (rtt := rtt) (cg := cg) (urg := none) (m := m) matchedC state hs maxEq una
-    fxc.ts_bytes_small fxc.ts_bytes_at_le fx.prev_loss_zero fx.ece_clear fx.hold_clear hdata
+    fxc.ts_bytes_zero fxc.ts_bytes_at_le fx.prev_loss_zero fx.ece_clear fx.hold_clear hdata
     (notBefore.rtt_min_floor at_ row slot).2 hf ackVal hle hedge hnext hfinR hkf heq
     ⟨rfl, rfl, rfl⟩ hobs noProc fx.bytes_zero hsa0 hnoLoss hrp hcn fx.contains rfl noPendNew hest
     hacks rfl specAckOn specSynOn htaken hlen rfl rfl nativeAt.symm hws optionsRep.sp htsv hlas
@@ -694,7 +694,7 @@ theorem arrive_synSent_synAck_bare_records_of
         (((carry records0).records at_ row slot).last inc last).2.1.timer_resend_cursor (((carry records0).records at_ row slot).last inc last).2.2.2.first_owed (((carry records0).records at_ row slot).last inc last).1.lost_owed state una sent
         bound.una_le_next)
       (hnext0 := bound.next_le_max) (hnoCong := hnoCong) (es := es) matchedC state
-      sent maxBound una early0 rbuf0 rfin0 fx.early_far hwf rttValid rttBounded ackSet lifted good
+      sent maxBound una maxLimit early0 rbuf0 rfin0 fx.early_far hwf rttValid rttBounded ackSet lifted good
       echoOk accepts noRst synSet roomAll shiftBound hlt hfit arrival bare noProc phaseEq hfin0 hrs rfl
       specAckOn specUrgOff htaken hlen hackw specSeq hw specWindow.symm validNew hest fx.ack_far
       fx.unacked_zero fx.urgent_clear fx.no_owed hten
@@ -720,7 +720,7 @@ theorem arrive_synSent_synAck_bare_records_of
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
     exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
-  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (values := TcpLayerTopHandshakeSynSentFirstValues.synAck_firstOf optionsRep.mss wsHead) (complete := rows.handOffs_complete) (hsettle := by
+  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (values := TcpLayerTopHandshakeSynSentFirstValues.synAck_firstOf optionsRep.mss wsHead stampsSome) (complete := rows.handOffs_complete) (hsettle := by
       intro off _ act
       cases hr : rtt with
       | some r => exact ⟨r, rfl⟩
@@ -740,7 +740,7 @@ theorem arrive_synSent_synAck_bare_records_of
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     ports dispatch
-    traceAll clock.symm (fun hcr => matched.our_syns_ws hcr) hf.generation hf.ends (Or.inl hf.state)
+    traceAll clock.symm matched.our_syns_ws.1 hf.generation hf.ends (Or.inl hf.state)
     (by
       show after.now.val ≤ _
       rw [clock, hf.now]

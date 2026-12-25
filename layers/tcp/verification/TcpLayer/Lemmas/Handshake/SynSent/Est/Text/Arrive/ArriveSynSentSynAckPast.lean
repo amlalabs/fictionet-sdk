@@ -364,7 +364,7 @@ theorem arrive_synSent_synAck_past
   -- The SYN-SENT row facts and log facts.
   have fxc : SynSentFacts c inc :=
     { ack_far := fx.ack_far, unacked_zero := fx.unacked_zero, urgent_clear := fx.urgent_clear,
-      no_owed := fx.no_owed, ts_bytes_small := fx.ts_bytes_small,
+      no_owed := fx.no_owed, ts_bytes_zero := fx.ts_bytes_zero,
       ts_bytes_at_le := fx.ts_bytes_at_le.trans oldClock, prev_loss_zero := fx.prev_loss_zero,
       ece_clear := fx.ece_clear, hold_clear := fx.hold_clear, early_far := fx.early_far,
       recovery :=
@@ -656,7 +656,7 @@ theorem arrive_synSent_synAck_past
   rw [hrttA'] at hobsO
   have hnine := TcpLayerTopHandshakeSynSentEstTextRun.synAck_nine (l' := (l ++ prelude) ++ es)
     (rtt := rtt) (cg := cg) (urg := none) (m := m) matchedC state hs maxEq una
-    fxc.ts_bytes_small fxc.ts_bytes_at_le fx.prev_loss_zero fx.ece_clear fx.hold_clear hdata
+    fxc.ts_bytes_zero fxc.ts_bytes_at_le fx.prev_loss_zero fx.ece_clear fx.hold_clear hdata
     (notBefore.rtt_min_floor at_ row slot).2 hf ackVal hle hedge heq
     ⟨by show after.incarnation.congestion.cwnd.val = _; rw [hcongA],
       by show after.incarnation.congestion.ssthresh.val = _; rw [hcongA],
@@ -716,7 +716,7 @@ theorem arrive_synSent_synAck_past
         rowR.2.1.timer_resend_cursor rowR.2.2.2.first_owed rowR.1.lost_owed state una sent
         bound.una_le_next)
       (hnext0 := bound.next_le_max) (hnoCong := hnoCong)
-    (bytes := bytes) (es := es) matchedC state sent maxBound una early0 rfin0 hf good o_recv
+    (bytes := bytes) (es := es) matchedC state sent maxBound una maxLimit early0 rfin0 hf good o_recv
     o_early hnxtv hedge hA hrtA hnextA hlenA hbytesA hun1 hackt haoA hkf noProc phaseEq hfin0 hrs hsa0
     rfl specAckOn specUrgOff specSynOn htaken rfl hnofin hpos (by omega)
     (by rw [hdlen]; exact Nat.min_le_left _ _) (by rw [hdlen]; omega)
@@ -744,7 +744,7 @@ theorem arrive_synSent_synAck_past
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
     exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
-  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (values := TcpLayerTopHandshakeSynSentFirstValues.synAck_firstOf optionsRep.mss wsHead) (complete := rows.handOffs_complete) (hsettle := by
+  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (values := TcpLayerTopHandshakeSynSentFirstValues.synAck_firstOf optionsRep.mss wsHead stampsSome) (complete := rows.handOffs_complete) (hsettle := by
       intro off _ act
       cases hr : rtt with
       | some r => exact ⟨r, rfl⟩
@@ -766,7 +766,7 @@ theorem arrive_synSent_synAck_past
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     ports dispatch
-    traceAll clock.symm (fun hcr => matched.our_syns_ws hcr) (by rw [hA]; exact hf.generation)
+    traceAll clock.symm matched.our_syns_ws.1 (by rw [hA]; exact hf.generation)
     (by rw [hA]; exact hf.ends) (Or.inl (by rw [hA]; exact hf.state))
     (by
       rw [hA]

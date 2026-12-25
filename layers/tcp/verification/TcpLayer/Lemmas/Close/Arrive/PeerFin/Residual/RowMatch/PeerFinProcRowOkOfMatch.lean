@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RtoFloor
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Frame.Outer.AckWithKeepsBinding
 import RfcFormTcpReading
@@ -307,7 +308,7 @@ part but the clock (kept), the send FIN, ISS and SND.MAX, the Agreed, the ends a
 the user settings. -/
 def peerFinChanged : List TcpLayerTopFrame.Part :=
   [.state, .bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext,
-    .sendWindow, .sendWl, .sendMaxWindow, .sendBuffer, .recvNext, .recvEdge, .recvIrs,
+    .sendWindow, .sendTaken, .sendEdge, .sendWl, .sendMaxWindow, .sendBuffer, .recvNext, .recvEdge, .recvIrs,
     .recvFin, .recvBuffer, .recvEarly, .recvUrgent, .recvUnack, .recvColdUrgent, .recvColdTs,
     .recvColdFin, .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent,
     .lastAckSent, .ackOwed, .retransState, .congestion, .cubic, .repair, .timersAck,
@@ -341,8 +342,9 @@ theorem peerFin_ecn_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (htk : FinTailKeep c2 c')
     (hHoldClock : EcnHoldClock c s.clock)
     (hclk : s.clock.val ≤ s'.clock.val) (hnow_le : c.now.val ≤ s'.clock.val)
-    (hnow' : c'.now = c.now) (hrhi : c'.rtt.rto.val ≤ 60000)
+    (hnow' : c'.now = c.now) (hrhi : c'.rtt.rto.val ≤ 60000) (hrlo : 1000 ≤ c'.rtt.rto.val)
     (hecn_hold : c'.state ≠ .TimeWait → c'.ecn.timer_hold = c2.ecn.timer_hold)
+    (hecn_end : c'.state ≠ .TimeWait → c'.ecn.hold_end = c2.ecn.hold_end)
     (hrt_eq : c'.state ≠ .TimeWait → c'.timers.retransmit = c2.timers.retransmit) :
     EcnHoldClock c' s'.clock := by
   by_cases htw : c'.state = .TimeWait
@@ -391,11 +393,10 @@ theorem peerFin_ecn_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     rw [hgo] at hstep2; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep2)
     have hsource : TcpLayerTopCloseArriveAckSpec.AckHoldSource c c' := by
       have actual := hold2 hc2_ne.1 hc2_ne.2
-      unfold TcpLayerTopCloseArriveAckSpec.AckHoldSource
-      rw [htk.rtt, hnow'.trans hnow2.symm, hrt_eq htw, hecn_hold htw]
-      exact actual
+      exact actual.of_same (hrt_eq htw) (hnow'.trans hnow2.symm) htk.rtt (hecn_hold htw)
+        (hecn_end htw)
     exact TcpLayerTopDataGeneralGo.ack_hold_source_at_host hsource hHoldClock hft hntw0 o_rhi hrhi
-      hclk hnow_le (by rw [hnow']; exact hnow_le)
+      ((hRows.connected hslot hft)).rto_min hrlo hclk hnow_le hnow'
 
 /-- The four facts about the receive ring that `peerFin_procRowOk_of_match`
 reads (the window shift, the ring's well-formedness, its capacity, and the
@@ -476,7 +477,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         c'.state = .SynSent ∨ c'.state = .SynReceived ∨ c'.state = .FinWait1 ∨ c'.state = .Closing))
     (hrto_fl : c'.timers.retransmit ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧
-        min (t_arm + max 1000 c'.rtt.rto.val) seq.FAR.val ≤ c'.timers.retransmit.val)
+        min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val)
     (hpers_fl : c'.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val)
     (hpers_w : PersistWake s'.clock c')
@@ -642,6 +643,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           exact (hRows.slot_wf at_ c hslot).keep_alive_probes_ok,
         idle_off_iff := hidle_iff,
         closed := fun h => absurd h hncl', listener := fun h => absurd h hnl',
+        listener_empty := fun h => absurd h hnl',
         flight := hflight',
         initial_none := (hRows.slot_wf at_ c hslot).initial_none.of_run
           (by
@@ -688,6 +690,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       fin_queued_progress := fun _ => Or.inl hreadyR
       fin_queued_ready := fun _ _ _ _ => .inl hreadyR
       text_kept := .of_ready hreadyR
+      resend_kept := .of_ready hreadyR
       unsent_progress := fun _ _ _ _ => Or.inl hreadyR
       pending_reset_tracked := fun _ => howes'
       pending_report_pullable := fun h => absurd hmatch'.no_pending_obl h

@@ -51,7 +51,9 @@ def initializedSendRow (seated : conn.Conn B E) (sacked : assemble.Runs E) (send
             send_shift := 0#u8, receive_shift := shift, stamps := conn.Stamps.Off,
             scaling := conn.Scaling.Off, sack := conn.Sack.Off, ecn := conn.Ecn.Off },
         timers := conn.Timers.NONE,
-        send := { seated.incarnation.send with window := 0#u64, max_window := 0#u64, fin := conn.Fin.None },
+        send := { seated.incarnation.send with
+          window := 0#u64, max_window := 0#u64, taken := 0#u64, edge := seated.incarnation.send.una,
+          fin := conn.Fin.None },
         recv := { seated.incarnation.recv with unacknowledged := 0#u8, fin := false },
         congestion := cg,
         rtt := rtt,

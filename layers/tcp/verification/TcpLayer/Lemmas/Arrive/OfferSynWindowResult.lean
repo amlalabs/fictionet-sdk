@@ -20,7 +20,7 @@ import TcpLayer.Effect.Conn.EnterTimeWait
 import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Arrive.CrossingSynAck
 import TcpLayer.Effect.Arrive.PassiveBackToListen
-import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.Arrive.RecordWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -277,7 +277,7 @@ abbrev ackReceiveStorage {B E : Type} (full : Bool) (row : conn.Conn B E) :=
   (row.incarnation.recv_cold.early_fin, row.recv_buffer, row.early,
     (row.incarnation.retrans.first_handoff, row.incarnation.retrans.probe_at,
       row.incarnation.send_cold.first_syn_ack, row.incarnation.agreed.stamps),
-    row.incarnation.send_cold.timer_resent_end,
+    row.incarnation.send_cold.timer_resent,
     row.incarnation.send.fin, row.incarnation.send.max,
     bif full then 0#u64 else row.incarnation.send_cold.largest_flight_segment)
 /-- Storage and cursor fields read before and after ACK accounting. -/
@@ -286,7 +286,7 @@ structure AckStorageReadback (B E : Type) where
   state : conn.State
   send : conn.Sending
   receiveStorage : U64 × ring.Ring B × assemble.Runs E ×
-    (conn.FirstHandoff × U64 × conn.FirstSynAck × conn.Stamps) × U64 × conn.Fin × U64 × U64
+    (conn.FirstHandoff × U64 × conn.FirstSynAck × conn.Stamps) × assemble.Run × conn.Fin × U64 × U64
   sendBuffer : ring.Ring B
   flight : flight.Flight E
   owes : Bool
@@ -430,12 +430,12 @@ theorem init_recovery_budget_frame (x d : conn.Conn B E) (flight una next : U64)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
 
-theorem update_window_scaled_frame (x d : conn.Conn B E) (p a w : U64)
-    (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) :
+theorem record_window_frame (x d : conn.Conn B E) (p a w : U64)
+    (h : arrive.Conn.record_window iR iM eR eM x p a w = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send.una = x.incarnation.send.una ∧
       d.recv_buffer = x.recv_buffer := by
-  rw [TcpEffect.update_window_scaled_eq] at h
-  rw [← ok_inj h, TcpEffect.updateWindowScaled_frame x p a w]
+  rw [TcpEffect.record_window_eq] at h
+  rw [← ok_inj h, TcpEffect.recordWindow_frame x p a w]
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-! The ACK check leaves receive storage and the held FIN in place. -/
@@ -454,12 +454,6 @@ theorem arm_idle_ack_storage (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR i
     ackReceiveStorage full d = ackReceiveStorage full x := by
   rw [TcpEffect.arm_idle_eq] at h
   rw [← ok_inj h]
-
-theorem update_window_scaled_ack_storage (x d : conn.Conn B E) (p a w : U64)
-    (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) :
-    ackReceiveStorage full d = ackReceiveStorage full x := by
-  rw [TcpEffect.update_window_scaled_eq] at h
-  rw [← ok_inj h, TcpEffect.updateWindowScaled_frame x p a w]
 
 end frames
 

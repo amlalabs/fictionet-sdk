@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RtoFloor
 import RfcFormTcpCalls.ArrivalsDated
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -16,7 +17,9 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.SynAckHeld
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.RowDefs.TextKept
+import TcpLayer.Inv.TopInv.ResendKept
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.OpenedLog
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
@@ -399,7 +402,7 @@ structure NotBeforeInv (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn
   rto_floor : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     row.timers.retransmit ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row.now.val ∧
-      min (t_arm + max 1000 row.rtt.rto.val) seq.FAR.val ≤ row.timers.retransmit.val
+      min (t_arm + rtoFloorOf row) seq.FAR.val ≤ row.timers.retransmit.val
   persist_floor : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     row.timers.persist ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row.now.val ∧
@@ -503,16 +506,18 @@ structure DueInv (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw Ow
     RowReadyOrDeferred row ∨
     row.send.una.val < row.send.max.val ∨
     QueuedOutputTimer row s.clock
-  /-- A queued FIN with nothing before it is owed, unless the peer's window is zero:
+  /-- A queued FIN with nothing before it is owed, unless the peer's window takes none:
   there it waits for the persist timer (`fin_queued_progress`). -/
   fin_queued_ready : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     row.send.una = row.send.max →
     row.send_buffer.len = 0#usize →
     row.ecn.timer_hold = false →
-    RowReadyOrDeferred row ∨ row.send.window = 0#u64
+    RowReadyOrDeferred row ∨ WindowShut row.send
   /-- Text that may go is owed (`TextKept`). -/
   text_kept : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc → TextKept row
+  /-- A SYN,ACK due again goes, or R2 keeps it back (`ResendKept`). -/
+  resend_kept : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc → ResendKept row s.clock
   unsent_progress : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     HasFourTuple row.state →
     row.state ≠ .SynSent →
@@ -541,7 +546,7 @@ structure TcpTopInv (mem : memory.Memory M Bf Rn Rw Ow)
     NotBeforeInv deviceMtu mem laws s cs l ∧
     DueInv deviceMtu mem laws s cs l
   only_logged : OnlyLogged (toHostLog l)
-  open_first : OpenFirstLog (toHostLog l)
+  opened : OpenedLog (toHostLog l)
 
 /-- Relation alias passed to `MeetsRfc`. -/
 abbrev TcpTopRel (mem : memory.Memory M Bf Rn Rw Ow)

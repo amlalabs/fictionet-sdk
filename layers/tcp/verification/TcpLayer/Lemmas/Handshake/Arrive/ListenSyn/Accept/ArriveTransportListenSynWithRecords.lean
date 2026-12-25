@@ -438,7 +438,8 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       (firsts := hrows.first_values.last (inc' := inc') (fun n => (hnames' n).mp) hcs_nm
         (ite_eq_left rfl) priorRecord fun _ => by
           rw [hproto']
-          exact TakesFirst.of_arrival (p := []) rfl (listenSyn_firstOf (bufLaw laws) hlis hacc mssHead wsHead))
+          exact TakesFirst.of_arrival (p := []) rfl (listenSyn_firstOf (bufLaw laws) hlis hacc mssHead wsHead
+            hsg_stamps hts_oc))
       (fun _ hmem => (hnames' _).mp hmem)
     { count_ok := by obtain ⟨n0, h1, h2⟩ := hrows.count_ok; exact ⟨n0, finalCount.trans h1, h2⟩
       rows := fun j rj hsj => by
@@ -559,7 +560,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
   have hRel2 : TcpTopRel mem laws config key cookieKey deviceMtu s2 (l ++ [.host he]) (h ++ xs) :=
     ⟨hkept', hclk_inv', hqueue', ⟨cs', hreads', hrows', hnb', hdue'⟩,
       hRel.only_logged.appendCalls (OnlyLogged.arrival (by simp [rx])),
-      hRel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))⟩
+      hRel.opened.appendCalls (NoOpenOrTimer.conn (by intro _ _ _ _ equal; cases equal))⟩
   refine ⟨[.host he], cs', hRel2, hAt, hOnTime_of_rows hrows',
     ⟨hreads', hrows', hnb', hdue'⟩, ?_⟩
   refine ⟨row', sg, ends, eff, ts_off, init, inc, inc', rx, more, hacc, finalCount, finalOther,

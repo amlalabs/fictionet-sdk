@@ -692,12 +692,10 @@ theorem lastAck_close_step
               rw [hrmi0.not_ended] at hend0; cases hend0
             have hold := hRows.closed_inc_ended nmId hrmi.in_names c0 hc0_old hna0
             exact ⟨hold.1, hold.2.1, hack_of_end hold.1⟩
-          · refine ⟨hendF, ⟨net', hnet_pair,
-              by rw [hincF_proto]; exact TcpLayerTopHandshakeReclaim.owedReplies_snoc_closed _ _ _ _,
-              by rw [hincF_proto]; exact TcpLayerTopHandshakeReclaim.pendingAbort_snoc_closed _ _ _ _,
-              fun _ => hendF, by rw [hincF_ent]; exact (by exact_flag hnoF), fun _ => Or.inr hendF,
-              fun _ => hendF, fun _ _ _ _ _ => Or.inr (Or.inr hendF),
-              fun _ _ _ _ _ _ _ => Or.inr hendF⟩, hack_of_end hendF⟩
+          · exact TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended hendF hnet_pair
+              (by rw [hincF_proto]; exact TcpLayerTopHandshakeReclaim.owedReplies_snoc_closed _ _ _ _)
+              (by rw [hincF_proto]; exact TcpLayerTopHandshakeReclaim.pendingAbort_snoc_closed _ _ _ _)
+              (by rw [hincF_ent]; exact (by exact_flag hnoF)) (hack_of_end hendF)
         · have hc0_old : c0 ∈ cs nm := by rw [hcs'_ne nm hnn] at hc0; exact hc0
           have hna0 : ¬ ActiveRowOwns deviceMtu mem laws s l nm c0 := by
             rintro ⟨j, r, hsl0, hst0, hid0, hrmi0⟩
@@ -779,6 +777,8 @@ theorem lastAck_close_step
         hDue.fin_queued_ready j r' c0 (hact_back j r' c0 hact').2.2 h1 h2 h3 hfree
       text_kept := fun j r' c0 hact' =>
         hDue.text_kept j r' c0 (hact_back j r' c0 hact').2.2
+      resend_kept := fun j r' c0 hact' =>
+        (hDue.resend_kept j r' c0 (hact_back j r' c0 hact').2.2).mono hclk_le
       fin_queued_progress := fun j r' c0 hact' hfq =>
         (hDue.fin_queued_progress j r' c0 (hact_back j r' c0 hact').2.2 hfq).imp id
           (fun h' => h'.imp id (fun h'' => h''.imp id (fun h3 => by show seq.FAR.val ≤ now1.val + _; omega)))
@@ -883,10 +883,21 @@ theorem lastAck_close_step
               intro equal; cases equal; rfl
         · obtain rfl := List.mem_singleton.mp report
           intro equal; cases equal; rfl
-      open_first := by
+      opened := by
         rw [hhost_eq]
-        apply hrel.open_first.append
-        apply NoActiveOpen.taggedList
+        apply hrel.opened.append
+        refine NoOpenOrTimer.taggedList ?_ (List.any_eq_false.mpr fun tag member timed => ?timer)
+        case timer =>
+          rcases List.mem_append.mp member with earlier | report
+          · rcases List.mem_cons.mp earlier with rfl | reacted
+            · cases timed
+            · obtain ⟨entry, inQs, rfl⟩ := List.mem_map.mp reacted
+              rcases List.mem_append.mp inQs with reaction | close
+              · rcases (hrsE entry reaction).1 with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> cases timed
+              · obtain rfl := List.mem_singleton.mp close
+                cases timed
+          · obtain rfl := List.mem_singleton.mp report
+            cases timed
         intro tag member _ _ _ _
         rcases List.mem_append.mp member with earlier | report
         · rcases List.mem_cons.mp earlier with rfl | reacted

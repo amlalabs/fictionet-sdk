@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataInitial
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeAckTx
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePureAckSent
+import StackProofs.Top.Glue.PollPublicTcpLoopbackWaitKept
 
 /-! # The exact pure ACK with six octets unread at the native TCP host boundary
 
@@ -72,7 +73,7 @@ private theorem plan_ack_row {window : U16} (host : AppVecTcpHost) (row : Loopba
     rw [place]; exact lt_irrefl _
   have sameTime : ¬ (0#u64 : U64) > row.now := by rw [fields.now]; exact lt_irrefl _
   rw [plan_row_eq, ite_eq_right sameTime, Std.bind_ok, syn, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
-    plan, Std.bind_ok]
+    loopback_wait_kept fields.empty (.inr (TcpEffect.finUnsent_none _ fields.fin)), Std.bind_ok, plan, Std.bind_ok]
   dsimp only
   rw [ite_eq_right zero, ite_eq_right fresh, build, Std.bind_ok]
 

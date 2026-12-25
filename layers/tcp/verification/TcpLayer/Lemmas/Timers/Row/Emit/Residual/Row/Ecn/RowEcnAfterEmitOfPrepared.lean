@@ -278,7 +278,7 @@ theorem row_ecn_after_emit_of_prepared
     (TcpLayerTopTimersRowEmitActive.ect_clears_cwr _ _ _ _ tosRun actualEct synBit newCount probeZero)
     acknowledged (ecn_setup_agreed_after_write matched ready span flags synBit write encoded)
     (sent_cwr_matches_update post synBit newCount probeZero maxFar)
-    post.ecn_ece_eq post.ecn_hold_kept
+    post.ecn_ece_eq post.ecn_hold_kept post.ecn_hold_end_kept
     (TcpLayerTopTimersRowEmitActive.ecn_boundary_after_send rows slot four flags matched reads.first_syn_ack reads.fin_past_iss
       core cursor synBit ackBit events sendOk.2.1 newCount monotone post.ecn_reduced_eq)
     (fun _ => timer)

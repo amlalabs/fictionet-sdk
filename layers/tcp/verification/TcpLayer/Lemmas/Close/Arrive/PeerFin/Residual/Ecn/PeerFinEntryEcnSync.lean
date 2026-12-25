@@ -137,14 +137,15 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
         (TcpLayerTopDataGeneralGoAdvEcn.SackEntryMark c c2 ack ∧
           c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max)) ∧
     (c.ecn.timer_hold = true → c'.ecn.timer_hold = true) ∧
-    (c'.state ≠ .TimeWait → c.ecn.timer_hold = true →
-      c.timers.retransmit.val ≤ c'.timers.retransmit.val) ∧
+    (c'.state ≠ .TimeWait → HoldLater c c') ∧
     (c'.state ≠ .TimeWait → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       ¬ TcpLayerTopDataGeneralGoSameAckFields.eceGuard c →
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
         min ((c.now.val : Rat) + (c'.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
-          (c'.timers.retransmit.val : Rat)) ∧
+          (c'.timers.retransmit.val : Rat) ∧
+        min ((c.now.val : Rat) + (c'.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
+          (c'.ecn.hold_end.val : Rat)) ∧
     c'.send.iss = c.send.iss ∧
     (x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       ¬ TcpLayerTopDataGeneralGoSameAckFields.eceGuard c →
@@ -234,10 +235,11 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
   · -- the hold kept
     intro h
     rw [tc3]; exact w4 h
-  · -- the timer under the hold moved only later
-    intro hntw' h
-    rw [hrt' hntw']
-    exact (w6 (hc2tw hntw') (w4 h)).1 (Or.inr h)
+  · -- the hold does not end earlier
+    intro hntw'
+    refine HoldLater.of_hold_end fun h => ?_
+    rw [hrt' hntw', hecn', TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_hold_end]
+    exact (w6 (hc2tw hntw') (w4 h)).1 h
   · -- an ECN-Echo at one segment of window sets the hold and resets the timer
     intro hntw' hece hon hng hcw
     have hh2 := w7 (hcut_of hece hon hng) hcw
@@ -252,10 +254,12 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
           Nat.min_eq_right (Nat.le_add_left _ _),
           Nat.min_eq_right (Nat.le_trans (Nat.le_of_lt (Nat.lt_of_not_ge fits))
             (Nat.le_add_left _ _))]
-    have hr := (w6 (hc2tw hntw') hh2).2
-    rw [hsat] at hr
-    rw [hrt' hntw']
-    exact_mod_cast hr
+    obtain ⟨-, hr, hrEnd⟩ := w6 (hc2tw hntw') hh2
+    have hr := hr (Or.inl (hcut_of hece hon hng))
+    have hrEnd := hrEnd (hcut_of hece hon hng)
+    rw [hsat] at hr hrEnd
+    rw [hrt' hntw', hecn', TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_hold_end]
+    exact ⟨by exact_mod_cast hr, by exact_mod_cast hrEnd⟩
 
 /-- **`RowMatchesInc.ecn_sync` of the processed row on an advancing ACK past `SND.UNA = ISS`**
 outside a SACK entry, for any open-data row whose receive tail keeps the ACK check's send state,
@@ -422,7 +426,7 @@ theorem peerFin_entry_marker_max
     have hLv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     have : max c.send_cold.loss_flight.val 1 ≤ 1073741821 := by omega
     omega
-  obtain ⟨-, -, -, -, -, -, hmark⟩ :=
+  obtain ⟨-, -, -, -, -, -, hmark, -⟩ :=
     TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws) (fun _ => env.cold)
       env.send_buf env.flight.planning.bounds env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded
       env.flight_le env.next_lim env.send_shift hntw env.iss_le_una hgo hlift hadv range.2

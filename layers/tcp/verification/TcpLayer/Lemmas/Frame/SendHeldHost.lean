@@ -182,6 +182,9 @@ theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usiz
         text_kept := fun i r₁ inc ha => by
           obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
           exact (hdue.text_kept i r inc ha0).of_frame id
+        resend_kept := fun i r₁ inc ha => by
+          obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
+          exact (hdue.resend_kept i r inc ha0).of_frame id
         unsent_progress := fun i r₁ inc ha => by
           obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
           exact hdue.unsent_progress i r inc ha0

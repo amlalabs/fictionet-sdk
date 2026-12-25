@@ -295,6 +295,11 @@ theorem rmi_snoc_lowerDeferred     {mid : List (CallsEv Msg)} {nm : Nat} {marked
     rw [htr']
     exact TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral tcpEndpointConfig.rto inc.agreed
       (entries inc.log) entry rfl (fun _ _ => nofun) (fun _ => nofun) (fun _ => nofun)
+  have hwhole : TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto inc.agreed
+      (entries (Inc.appendOwn inc [.entry entry]).log) =
+      TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto inc.agreed (entries inc.log) := by
+    rw [htr'] at hrto ⊢
+    exact TcpLayerRtoWhole.wholeRto_same hrto (by simp [entry, Entry.isRtt])
   have hlSend : ∀ z, lastSend tcpEndpointConfig.rto inc.agreed (entries (Inc.appendOwn inc [.entry entry]).log) z =
       lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log) z := fun z => by
     unfold lastSend
@@ -346,7 +351,7 @@ theorem rmi_snoc_lowerDeferred     {mid : List (CallsEv Msg)} {nm : Nat} {marked
       simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, hlc_call]
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, rfl, rfl, rfl⟩
-    · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, rfl, fun _ => rfl, rfl⟩
+    · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, rfl, fun _ => rfl, rfl, rfl⟩
     · dsimp only [Obs.Kept, keptOf]
       exact ⟨hsendS, by unfold written; rw [hsendS], hsn, hrecvS, hurg⟩
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -354,7 +359,7 @@ theorem rmi_snoc_lowerDeferred     {mid : List (CallsEv Msg)} {nm : Nat} {marked
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨id, fun tc' htc => ⟨tc', htc, rfl, rfl, rfl, rfl⟩⟩
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, rfl⟩
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, rfl, rfl⟩
-    · dsimp only [Obs.Kept, keptOf]; exact ⟨hrto, hlSend⟩
+    · dsimp only [Obs.Kept, keptOf]; exact ⟨hrto, hwhole, hlSend⟩
     · exact ⟨[entry], htr'⟩
     · exact karn_kept_snoc (fun _ _ h => by dsimp only [entry] at h; cases h)
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact id

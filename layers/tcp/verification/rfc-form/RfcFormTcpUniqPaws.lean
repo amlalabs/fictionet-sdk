@@ -198,7 +198,8 @@ private theorem sent_syn_echo {t : Tx} (rules : SendRules net cfg a p t)
   · rw [reset] at on
     cases on
 
-private theorem split_at_own_stamped_syn : ∀ q : List Event,
+/-- A log with a <SYN> of this side with Timestamps, split at the first one. -/
+theorem split_at_own_stamped_syn : ∀ q : List Event,
     (ourSyns q).any (fun s => !s.tsValues.isEmpty) = true →
       ∃ pre t post, q = pre ++ .sent t :: post ∧
         (ourSyns pre).any (fun s => !s.tsValues.isEmpty) = false ∧
@@ -422,6 +423,27 @@ private theorem own_syns_alike_before {Secret Message : Type} {cfgOf : Secret �
   rw [longer] at noSynAck
   exact peerInitialSyn_of_no_synAck seen noSynAck
 
+/-- Timestamps are agreed once a <SYN> of this side had them, when the peer's initial <SYN> had them and the
+<SYN>s crossed, or when no <SYN> of either side lacks them. -/
+theorem tsOk_of_stamped_syns {v : IpVersion} {r : Nat} (agreed : AgreedOk v r p a) (shaken : handshakeSeen p = true)
+    (ours : (ourSyns p).any (fun o => !o.tsValues.isEmpty) = true)
+    (crossed : crossingSyns p = true → (peerSyns p).any (fun o => o.isInitialSyn && !o.tsValues.isEmpty) = true)
+    (plain : crossingSyns p = false → (peerSyns p).any (·.tsValues.isEmpty) = false ∧
+      (ourSyns p).any (·.tsValues.isEmpty) = false) : a.tsOk = true := by
+  have fixed := (agreed.2 shaken).2
+  cases crossing : crossingSyns p with
+  | true =>
+    have initial := crossed crossing
+    have theirs : (peerSyns p).any (fun o => !o.tsValues.isEmpty) = true := by
+      obtain ⟨o, member, both⟩ := List.any_eq_true.mp initial
+      exact List.any_eq_true.mpr ⟨o, member, ((Bool.and_eq_true _ _).mp both).2⟩
+    simp only [crossing, theirs, ours, Bool.and_self, ↓reduceIte] at fixed
+    exact fixed initial
+  | false =>
+    obtain ⟨theirs, mine⟩ := plain crossing
+    simp only [crossing, theirs, mine, Bool.false_eq_true, or_self, and_false, false_or, ↓reduceIte] at fixed
+    exact fixed.1
+
 /-- An arrival judged by a TSval, once timestamps are in use in one reading, is on a connection that uses
 them in every reading. -/
 private theorem agreed_tsOk {a₂ : Agreed} {x : Rx} {v : UInt32} (recv : RecvOk net cfg a p x)
@@ -464,38 +486,29 @@ private theorem agreed_tsOk {a₂ : Agreed} {x : Rx} {v : UInt32} (recv : RecvOk
       · exact none_
     obtain ⟨o, member, stamped⟩ := List.any_eq_true.mp theirs
     have first := peerSyns_of_no_synAck member noSynAck
-    have fixed := (agreed.2 shaken).2
-    cases crossing : crossingSyns p with
-    | true =>
-      have initialStamped : (peerSyns p).any (fun o => o.isInitialSyn && !o.tsValues.isEmpty) = true := by
-        refine List.any_eq_true.mpr ⟨o, member, ?_⟩
-        obtain ⟨r, found, rfl⟩ := Option.map_eq_some_iff.mp first
-        have initial := List.find?_some (p := fun r : Rx => r.seg.isInitialSyn && r.d.action == .process) found
-        rw [((Bool.and_eq_true _ _).mp initial).1, stamped]
-        rfl
-      simp only [crossing, theirs, ours, Bool.and_self, ↓reduceIte] at fixed
-      exact fixed initialStamped
-    | false =>
-      simp only [crossing, Bool.false_eq_true, ↓reduceIte] at fixed
-      rcases fixed with ⟨-, bare | bare⟩ | ⟨on, -⟩
-      · obtain ⟨o', member', empty⟩ := List.any_eq_true.mp bare
-        cases Option.some.inj ((peerSyns_of_no_synAck member' noSynAck).symm.trans first)
-        rw [empty] at stamped
-        cases stamped
-      · have passive : (ourSyns p).any (·.isInitialSyn) = false := by
-          have opened : (rxs p).any (fun r => r.seg.isInitialSyn && r.d.action == .process) = true := by
-            obtain ⟨r, found, -⟩ := Option.map_eq_some_iff.mp first
-            exact List.any_eq_true.mpr ⟨r, List.mem_of_find?_eq_some found,
-              List.find?_some (p := fun r : Rx => r.seg.isInitialSyn && r.d.action == .process) found⟩
-          unfold crossingSyns at crossing
-          rwa [opened, Bool.and_true] at crossing
-        obtain ⟨b, same⟩ := alike noSynAck passive
-        obtain ⟨o₁, member₁, with_⟩ := List.any_eq_true.mp ours
-        obtain ⟨o₂, member₂, without⟩ := List.any_eq_true.mp bare
-        have := (same o₁ member₁).trans (same o₂ member₂).symm
-        rw [with_, without] at this
-        cases this
-      · exact on
+    refine tsOk_of_stamped_syns agreed shaken ours (fun _ => List.any_eq_true.mpr ⟨o, member, ?_⟩)
+      fun crossing => ⟨?_, ?_⟩
+    · obtain ⟨r, found, rfl⟩ := Option.map_eq_some_iff.mp first
+      have initial := List.find?_some (p := fun r : Rx => r.seg.isInitialSyn && r.d.action == .process) found
+      rw [((Bool.and_eq_true _ _).mp initial).1, stamped]
+      rfl
+    · refine List.any_eq_false.mpr fun o' member' empty => ?_
+      cases Option.some.inj ((peerSyns_of_no_synAck member' noSynAck).symm.trans first)
+      rw [empty] at stamped
+      cases stamped
+    · have passive : (ourSyns p).any (·.isInitialSyn) = false := by
+        have opened : (rxs p).any (fun r => r.seg.isInitialSyn && r.d.action == .process) = true := by
+          obtain ⟨r, found, -⟩ := Option.map_eq_some_iff.mp first
+          exact List.any_eq_true.mpr ⟨r, List.mem_of_find?_eq_some found,
+            List.find?_some (p := fun r : Rx => r.seg.isInitialSyn && r.d.action == .process) found⟩
+        unfold crossingSyns at crossing
+        rwa [opened, Bool.and_true] at crossing
+      obtain ⟨b, same⟩ := alike noSynAck passive
+      obtain ⟨o₁, member₁, with_⟩ := List.any_eq_true.mp ours
+      refine List.any_eq_false.mpr fun o₂ member₂ without => ?_
+      have := (same o₁ member₁).trans (same o₂ member₂).symm
+      rw [with_, without] at this
+      cases this
 
 end Rules
 

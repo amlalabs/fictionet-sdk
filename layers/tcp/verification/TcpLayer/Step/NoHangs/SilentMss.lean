@@ -51,18 +51,19 @@ theorem unsent_silentMss_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsE
     unfold nhSilentMss at step ⊢
     omega
 
-theorem deferred_silentMss_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem deferred_silentMss_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64)
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     (early : now.val < U64.max / 2)
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
+    (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)
     (hdef : (tcpTakes mem).LayerInst.deferred s₁ now = ok s')
     (below : s₁.prepared = .Reset → (effNow s₁ now).val < seq.FAR.val - 1) :
     nhSilentMss mem now s' < nhSilentMss mem now s := by
   have kept := prepare_mssLeft_le now rel hprep
   have moved := deferred_mssLeft_le now rel hprep hdef
-  have lt := deferred_silent_lt_of_below now early rel hprep hdef below
+  have lt := deferred_silent_lt_of_below now early rel hprep nextRel hdef below
   unfold nhSilentMss
   omega
 

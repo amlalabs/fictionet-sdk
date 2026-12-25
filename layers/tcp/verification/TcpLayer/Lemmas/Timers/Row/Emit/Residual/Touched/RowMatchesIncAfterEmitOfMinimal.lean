@@ -1,3 +1,6 @@
+import TcpLayer.Lemmas.Row.Edge.Sent
+import TcpLayer.Lemmas.PeerWsOffered
+import TcpLayer.Lemmas.Row.EmitRecords.PeerInitialSyn
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Touched.RowMatchesIncAfterEmitOfMinimal.Part1
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Touched.RowMatchesIncAfterEmitOfMinimal.Part2
 import TcpProtoSpec.Progress
@@ -410,7 +413,24 @@ theorem rowMatchesInc_after_emit_of_minimal
           rwa [TcpLayerTopSackNewest.newestOctet_snoc_nonrx _ _ _ rfl] at h)
     case our_syns_ws =>
       dsimp only [Fld.holds]
-      refine TcpLayerTopTimersRowEmitActive.our_syns_ws_after_emit hrm0 ?_
+      refine TcpLayerTopTimersRowEmitActive.our_syns_ws_after_emit hrm0 ?_ ?_
+      swap
+      · intro hsyn lacks
+        by_cases hss : row.state = .SynSent
+        · have offered := (hsss (hss_iff.mpr hss) tx.seg (by
+            rw [hproto', TcpLayerTopTimersSendRfc.ourSyns_snoc_sent]
+            exact List.mem_append_right _ (by simp [hsyn]))).1
+          rw [offered] at lacks; cases lacks
+        · have hack := (emit_syn_ack_iff hff hsyn_bit hack_iff hsyn).mpr hss
+          have hsa : tx.seg.isSynAck = true := by
+            unfold Segment.isSynAck; unfold Segment.isSyn at hsyn; rw [hsyn, hack]; rfl
+          obtain ⟨syn, first⟩ := TcpLayerTopRowEmitRecords.peerInitialSyn_of_unacked hrm0 htr0.2.2.2.2.1 hft
+            (emit_syn_una_iss hff hsyn_bit hsyn hss f_iss_una f_una_nxt) hss
+          refine ⟨syn, first, ?_⟩
+          by_contra offered
+          have on := (hrm0.agreed_scaling_sync hft hss).1.mpr (by
+            rw [TcpLayerTopPeerWsOffered.peerWsOffered_of_peerInitialSyn first]; simpa using offered)
+          rw [(hsyn_ws hsa).mp lacks] at on; cases on
       intro hnc hsyn s hs
       have hnc0 : crossingSyns inc.proto = false := emit_crossing_false_of_snoc hnc
       cases hack : tx.seg.header.flags.ack with
@@ -420,16 +440,20 @@ theorem rowMatchesInc_after_emit_of_minimal
         have hss' : row'.state = .SynSent := hss_iff.mpr hss
         have hall := hsss hss'
         rw [hproto', TcpLayerTopTimersSendRfc.ourSyns_snoc_sent] at hall
-        have h1 := (hall s (List.mem_append_left _ hs)).1
-        have h2 := (hall tx.seg (List.mem_append_right _ (by simp [hsyn]))).1
-        rw [h1, h2]
+        have h1 := hall s (List.mem_append_left _ hs)
+        have h2 := hall tx.seg (List.mem_append_right _ (by simp [hsyn]))
+        exact ⟨by rw [h1.1, h2.1], Bool.not_inj (h1.2.1.trans h2.2.1.symm)⟩
       | true =>
         have hnss : row.state ≠ .SynSent := (emit_syn_ack_iff hff hsyn_bit hack_iff hsyn).mp hack
         have huna := emit_syn_una_iss hff hsyn_bit hsyn hnss f_iss_una f_una_nxt
         have hsa : tx.seg.isSynAck = true := by
           unfold Segment.isSynAck; unfold Segment.isSyn at hsyn; rw [hsyn, hack]; rfl
-        obtain ⟨_, hws0⟩ := hrm0.syn_unacked_syn_acks hft huna hnss hnc0 s hs
-        exact Bool.eq_iff_iff.mpr (hws0.trans (hsyn_ws hsa).symm)
+        obtain ⟨answers, hws0⟩ := hrm0.syn_unacked_syn_acks hft huna hnss hnc0 s hs
+        obtain ⟨first, found⟩ := Option.isSome_iff_exists.mp
+          (List.find?_isSome (p := (·.isSynAck)).mpr ⟨s, hs, answers⟩)
+        refine ⟨Bool.eq_iff_iff.mpr (hws0.trans (hsyn_ws hsa).symm),
+          (hrm0.our_syns_ws.2.2 hnc0 s hs first (List.mem_of_find?_eq_some found)).trans (Bool.not_inj ?_)⟩
+        exact (hrm0.syn_ack_ts_stamps hft first found).2.trans (hwire_ts hsa).symm
     case syn_unacked_syn_acks =>
       intro _ hui' hnss' hnc s hs
       have hnc0 : crossingSyns inc.proto = false := by
@@ -499,6 +523,12 @@ theorem rowMatchesInc_after_emit_of_minimal
       exact emit_touched_state_sync hRows hslot ready hfinOk hcur hpost hff hrm0 hloc hno_rst hseq hdlen
         hsyn_bit hfin_bit hbit0_iff hend_span htr0 f_iss_una f_una_nxt f_nxt_max hfin_cur2 hfw2 hrfs
     case snd_sync => exact hPart1_snd_sync
+    case edge_sync =>
+      intro _ notWait
+      dsimp only [conn.Conn.send] at *
+      rw [hproto', hcore.send_iss_eq, hcore.send_una_eq, hcore.send_wl2_eq, hcore.send_window_eq,
+        hcore.send_taken_eq, hcore.send_edge_eq]
+      exact (hrm0.edge_sync hft fun wait => notWait (hcore.closing_state.2.mpr wait)).snoc_sent
     case sent_before =>
       exact (emit_touched_stream ready hfinOk hspan hcore hcur hff hft hrm0 hno_rst hseq hdlen hsyn_bit hfin_bit
         hbit0_iff hbit1_iff hend_span f_iss_una (span_of_room f_max_span) htext_acked hfin_cur2).1

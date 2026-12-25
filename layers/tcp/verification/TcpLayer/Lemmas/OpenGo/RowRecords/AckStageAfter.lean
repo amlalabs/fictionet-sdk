@@ -741,6 +741,36 @@ theorem ack_stage_after : ∃ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack
   exact ⟨ack, lifted, hi, r, stage, after, una⟩
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hrun hout x hx es hlog hes in
+/-- SND.NXT across the ACK stage (`arrive_ack_with_sync_total_spec`): it never goes down, and it
+goes up only to an advancing ACK, which moves SND.UNA with it. -/
+theorem ack_next :
+    c.send.next.val ≤ c2.send.next.val ∧
+      (c2.send.next.val ≤ c.send.next.val ∨ c2.send.next.val ≤ c2.send.una.val) := by
+  have width : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := henv.flight_le
+    rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> omega
+  have unaLimit : c.send.una.val < seq.LIMIT.val :=
+    Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
+  have issLimit : c.send.iss.val < seq.LIMIT.val :=
+    Nat.lt_of_le_of_lt henv.iss_le_una unaLimit
+  obtain ⟨ack, lifted, -, -, -, -, -, una, -, -⟩ := ack_stage henv hack
+  obtain ⟨ack', step', c2', hstep', lifted', -, hin⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len henv.state henv.cold henv.send_buf henv.flight.planning
+      henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
+      (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
+      henv.rtt_valid henv.rtt_bounded width
+  have e1 : ack' = ack := TcpLayerArrive.ok_inj (lifted'.symm.trans lifted)
+  subst e1
+  rw [hack] at hstep'
+  obtain ⟨-, e2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst e2
+  have hnext := (hin (TcpEffect.inside_of_go _ _ _ _ hack lifted)).next_after
+  rw [hnext, una]
+  split_ifs with h1 h2 <;> simp only [UScalar.lt_equiv] at * <;> omega
+
+omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hrun hout x hx es hlog hes in
 /-- The ACK transaction keeps ownership, the release setting and the FIN. -/
 theorem ack_go_release_frame :
     c2.orphaned = c.orphaned ∧ c2.settings = c.settings ∧ c2.send.fin = c.send.fin := by

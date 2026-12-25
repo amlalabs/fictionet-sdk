@@ -367,7 +367,7 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         (Nat.le_of_lt hgtv) (le_refl (clockAt now).val) hKept'.allowed.2.2.2.2.1
     exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
     hsame.symm ▸ hRel.only_logged,
-    hsame.symm ▸ hRel.open_first⟩, hR', hRows', hnb', hdue', hAt, hOnTime⟩
+    hsame.symm ▸ hRel.opened⟩, hR', hRows', hnb', hdue', hAt, hOnTime⟩
   · have hstep : stepped s now = s := by unfold stepped; simp [hgt]
     simp only [hgt, ↓reduceIte, List.append_nil]
     rw [hstep]
@@ -431,7 +431,7 @@ theorem rowMatches_first_arm {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (old : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (empty : row.send.una = row.send.max)
-    (notTw : row.state ≠ .TimeWait) (now probe deadline wake : U64)
+    (notTw : row.state ≠ .TimeWait) (now probe persist deadline wake : U64)
     (kept : row.ecn.timer_hold = true → deadline.val = seq.FAR.val) :
     RowMatchesInc deviceMtu lwB lwE l nm { row with incarnation := { row.incarnation with
       retrans := { row.incarnation.retrans with
@@ -440,7 +440,8 @@ theorem rowMatches_first_arm {Bf Rn : Type}
         r1_advised := false
         retransmissions := 0#u8
         first_handoff := .Deferred }
-      timers := { row.incarnation.timers with retransmit := deadline, wake := wake } } } inc := by
+      timers := { row.incarnation.timers with
+        persist := persist, retransmit := deadline, wake := wake } } } inc := by
   have noFlight : ¬ row.send.una.val < row.send.max.val := by
     rw [empty]
     exact Nat.lt_irrefl _
@@ -455,8 +456,8 @@ theorem rowMatches_first_arm {Bf Rn : Type}
   intro live
   dsimp only
   intro i x m read process ece eligible window c current below noTimer
-  have held := (delayed live i x m read process ece eligible window c current below noTimer).1
-  refine ⟨held, ?_⟩
+  obtain ⟨held, _, holdEnd⟩ := delayed live i x m read process ece eligible window c current below noTimer
+  refine ⟨held, ?_, holdEnd⟩
   rw [kept held]
   exact min_le_right _ _
 
@@ -666,7 +667,7 @@ theorem pop_owed_rel_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h'
       (fun x hx => by rw [List.mem_singleton.mp hx]; exact quiet)
   exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
     hsame.symm ▸ hRel.only_logged,
-    hsame.symm ▸ hRel.open_first⟩, hAt, hOnTime⟩
+    hsame.symm ▸ hRel.opened⟩, hAt, hOnTime⟩
 
 #print axioms step_clock_rel_with_reads
 #print axioms step_clock_rel

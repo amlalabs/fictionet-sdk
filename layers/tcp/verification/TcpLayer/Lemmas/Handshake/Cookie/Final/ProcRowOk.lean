@@ -180,23 +180,23 @@ theorem seated_final_procRowOk
       Ev.isRebuilt = _
     rw [List.any_append, TcpLayerCookie.any_isRebuilt_map_entry, Bool.or_false]
   -- the ECN hold clause of the final row: the seated row holds no ECN timer
-  have prior : EcnHoldClock (TcpEffect.cookieSynAckSent seatedRow sent eff) s'.clock := by
-    intro _ _ hold _
-    rw [(run.seatedFacts).timerHold] at hold
-    cases hold
+  have prior : EcnHoldClock (TcpEffect.cookieSynAckSent seatedRow sent eff) s'.clock :=
+    EcnHoldClock.of_free (run.seatedFacts).timerHold
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrto0, -⟩ := wf.connected hft
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, hrto1, -⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hrtoL, hrto1, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (clk := s'.clock)
-      (clk' := s'.clock) st0 wf timers.old_persist_floor (timers.old_persist_wake _)
+      (clk' := s'.clock) st0 wf
+      (fun hold => by rw [(run.seatedFacts).timerHold] at hold; cases hold)
+      timers.old_persist_floor (timers.old_persist_wake _)
       timers.old_tw_only timers.old_idle timers.old_wake timers.old_kam timers.old_utm
-      timers.old_iff timers.old_kaf timers.old_us timers.old_os timers.old_lh timers.old_ps
+      timers.old_iff timers.old_kaf timers.old_os timers.old_lh timers.old_ps
       recv.hlo recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hack
       (fun _ => recv.hfin0) hverd recv.hrfin recv.hnoKept hbytes hgo hrun timers.old_cfg.2
       (Nat.le_refl _)
   have hecn : EcnHoldClock c' s'.clock :=
     TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_ecn_hold_clock st0 wf recv.hfin0 recv.hlo
       recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hack hverd recv.hrfin
-      recv.hnoKept hbytes hgo hrun prior hrto0 hrto1 (Nat.le_refl _) (by rw [now0]; exact hclk)
+      recv.hnoKept hbytes hgo hrun prior hrto0 hrto1 (wf.connected hft).rto_min hrtoL (Nat.le_refl _) (by rw [now0]; exact hclk)
   have hok := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_procRowOk (cookieKey := cookieKey) (deviceMtu := deviceMtu)
     (l := seatCalls l nm p r rm s sm) (rest := rest) (at_ := at_)
     (c := TcpEffect.cookieSynAckSent seatedRow sent eff) (c' := c') (inc := seatInc inc p a r rm s sm)
@@ -205,9 +205,11 @@ theorem seated_final_procRowOk
     (fun h => absurd (h.symm.trans run.karnOff) Bool.noConfusion) hgen
     (by rw [hproto]; exact env) (by rw [hproto]; exact logs.hph) recv.hui recv.hfin0
     (by rw [hproto]; exact logs.hshift) timers.old_smb (seated_goReads run op)
-    (seated_rowClauses run) timers.old_cfg timers.old_persist_floor (timers.old_persist_wake _)
+    (seated_rowClauses run) timers.old_cfg
+    (fun hold => by rw [(run.seatedFacts).timerHold] at hold; cases hold)
+    timers.old_persist_floor (timers.old_persist_wake _)
     timers.old_tw_only timers.old_idle timers.old_wake timers.old_kam timers.old_utm timers.old_iff
-    timers.old_kaf timers.old_us timers.old_os timers.old_lh timers.old_ps (logs.old_owed _)
+    timers.old_kaf timers.old_os timers.old_lh timers.old_ps (logs.old_owed _)
     (by rw [hid, hproto]; exact logs.old_armed _)
     recv.hlo recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst
     (TcpLayerOldSyn.past_of_no_syn hsyn) hack hverd recv.hrfin

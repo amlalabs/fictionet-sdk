@@ -258,8 +258,10 @@ theorem rto_sync_receive_react_no_sample {B E : Type}
   constructor
   · dsimp only [Fld.holds]
     intro _
-    rw [observation, native]
-    exact matched.rto_sync four
+    rw [procInc_entries] at observation ⊢
+    rw [native]
+    exact TcpLayerRtoWhole.stored_kept observation
+      (List.forall_mem_cons.mpr ⟨rfl, noSamples⟩) (matched.rto_sync four)
   · rw [observation, native]
     exact contained
 

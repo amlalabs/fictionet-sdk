@@ -470,7 +470,8 @@ def SentColdPres {B E : Type} (now : U64) (x y : conn.Conn B E) : Prop :=
   y.incarnation.cc = x.incarnation.cc ∧ y.incarnation.rtt = x.incarnation.rtt ∧
   y.incarnation.ecn.ece_owed = x.incarnation.ecn.ece_owed ∧
   y.incarnation.ecn.reduced_until = x.incarnation.ecn.reduced_until ∧
-  y.incarnation.ecn.timer_hold = x.incarnation.ecn.timer_hold ∧
+  (y.incarnation.ecn.timer_hold, y.incarnation.ecn.hold_end) =
+    (x.incarnation.ecn.timer_hold, x.incarnation.ecn.hold_end) ∧
   y.incarnation.timers = x.incarnation.timers ∧
   y.incarnation.retrans.r2_syn_ms = x.incarnation.retrans.r2_syn_ms ∧
   y.incarnation.retrans.una_since = x.incarnation.retrans.una_since ∧

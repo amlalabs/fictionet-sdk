@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.DeferredOriginRowInv
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Row.Recovery.Base.RetryOwedKept
 import TcpLayer.Lemmas.Row.Recovery.Base.RecoverCover
+import TcpLayer.Lemmas.Row.Recovery.Base.HoldStart
 import TcpLayer.Lemmas.Row.Recovery.FastGate
 import TcpLayer.Lemmas.Row.Recovery.R1
 import TcpLayer.Lemmas.Row.Recovery.Retx
@@ -233,7 +234,9 @@ theorem GoBackPending.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
 * `rxt_high`: `RxtHigh`.
 * `lost_owed`: `LostFast`.
 * `r1`: `R1Row`.
-* `recover_cover`: `RecoverCover`. -/
+* `recover_cover`: `RecoverCover`.
+* `timer_start`: `TimerStart`.
+* `hold_start`: `HoldStart`. -/
 structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   newreno_sync : HasFourTuple row.state → row.send.iss.val < row.send.max.val →
     (∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
@@ -290,6 +293,8 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   iw_count : TcpLayerTopRowIwCount.IwCount row inc
   lt_credit : TcpLayerTopRowIwCount.LtCredit row inc
   recover_cover : RecoverCover row inc
+  timer_start : TimerStart row inc
+  hold_start : HoldStart row inc
 
 /-! ## Consumer forms -/
 
@@ -373,7 +378,7 @@ theorem ResentSync.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (iss : row'.send.iss = row.send.iss)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
-    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (resentEnd : row'.send_cold.timer_resent = row.send_cold.timer_resent)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e) :
@@ -394,7 +399,7 @@ theorem ResentSync.timer {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' :
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (iss : row'.send.iss = row.send.iss)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
-    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (resentEnd : row'.send_cold.timer_resent = row.send_cold.timer_resent)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .timerExpired t :: es)
     (quiet : ∀ e ∈ es, Quiet e)
@@ -421,7 +426,7 @@ theorem ResentSync.timer {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' :
     rw [smax] at finish
     rw [snd] at live
     exact range pos start finish live
-  · rw [resentEnd, smax]; exact bound
+  · rw [resentEnd, una, smax]; exact bound
   · rw [resentEnd, smax, iss]; exact unsent
   · rw [hpos]; exact bit
 
@@ -433,7 +438,7 @@ theorem ResentSync.timer_idle {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (iss : row'.send.iss = row.send.iss)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
-    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (resentEnd : row'.send_cold.timer_resent = row.send_cold.timer_resent)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
     (idle : row.send.max.val ≤ row.send.una.val)
     (none : earliestOutstanding inc.agreed (proj (entries inc.log)) = none)
@@ -456,7 +461,7 @@ theorem ResentSync.received_idle {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (iss : row'.send.iss = row.send.iss)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
-    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (resentEnd : row'.send_cold.timer_resent = row.send_cold.timer_resent)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
     (idle : row.send.max.val ≤ row.send.una.val)
     (agreed : inc'.agreed = inc.agreed)
@@ -471,7 +476,7 @@ theorem ResentSync.received_idle {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
   have hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es := by
     rw [log]; simp
   refine ResentSync.of_idle (by rw [una, smax]; exact idle)
-    (by rw [resentEnd, smax]; exact (h four0).2.1)
+    (by rw [resentEnd, una, smax]; exact (h four0).2.1)
     (by rw [resentEnd, smax, iss]; exact (h four0).2.2.1) ?_ (by rw [recovery]; exact notT) hf
   rw [agreed, hlog, timerResentPosition_append_quiet _ _ _ quiet,
     timerResentPosition_snoc_received_bit _ _ _ _ _ noAck]

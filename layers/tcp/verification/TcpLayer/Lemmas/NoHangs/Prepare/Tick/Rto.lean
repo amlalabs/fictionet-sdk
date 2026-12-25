@@ -37,6 +37,7 @@ theorem retransmit_timeout_weight {B E : Type}
     (hmin : 1000 ≤ row.incarnation.rtt_config.minimum.val)
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
     (cached : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row))
+    (hnodef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hreach : reachedAt row.incarnation.timers.retransmit now.val = 1)
     (h : output.Conn.retransmit_timeout iR iM eR eM row now = ok row') :
     rowWeight now.val row' ≤ rowWeight now.val row ∧ (SeatReady row → SeatReady row') := by
@@ -66,7 +67,8 @@ theorem retransmit_timeout_weight {B E : Type}
     have hr := resetBit_le row1
     have syn : row.incarnation.state = .SynReceived := synRcvd
     have big : 16 + 8 * probeAnsBit row + 4 * resetBit row ≤ rowWeight now.val row := by
-      unfold rowWeight; rw [tickingAt_false, liveBit_of_ne (by rw [syn]; intro h; cases h)]; omega
+      have live := liveBit_of_ne now.val (row := row) (by rw [syn]; intro h; cases h)
+      unfold rowWeight; rw [tickingAt_false]; omega
     have hlisten : row1.incarnation.state = .Listen := by rw [hrow1]
     refine ⟨by omega, fun _ => SeatReady.of_state ⟨(by rw [hlisten]; intro h; cases h), (by rw [hlisten]; intro h; cases h)⟩⟩
   | close clear _ _ _ _ _ _ _ closeRow =>
@@ -87,10 +89,21 @@ theorem retransmit_timeout_weight {B E : Type}
     cases rearm with
     | keep _ => exact hbase
     | arm resumes arm =>
-      rw [TcpEffect.arm_idle_eq] at arm
+      obtain ⟨hm_eq, mark⟩ := refresh_cold_mask_spec iR iM eR eM _ _ refresh
+      have same : ((rtoC row).incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+          (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) :=
+        TcpLayerTopTimersTickRto.clearLimitedTransmit_deferred row
+      have kept : ((TcpLayerRetransmitTimeout.coldMask (rtoC row)).val &&& conn.COLD_DEFERRED.val) =
+          (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+        unfold TcpLayerRetransmitTimeout.coldMask
+        split
+        · exact (TcpLayerTopInv.or_cold_rx_deferred _).trans same
+        · exact same
+      have unmarked := TcpEffect.marked_clear (row := TcpLayerRetransmitTimeout.rearmed (rtoC row) x t un now rto)
+        (mark.trans (kept.trans hnodef))
+      rw [unmarked, TcpEffect.arm_idle_eq] at arm
       obtain rfl := ok_inj arm
       set r_re := TcpLayerRetransmitTimeout.rearmed (rtoC row) x t un now rto
-      obtain ⟨hm_eq, _⟩ := refresh_cold_mask_spec iR iM eR eM _ _ refresh
       have hst_sr : r_re.incarnation.state = .SynReceived := by
         simp only [Bool.and_eq_true] at resumes
         exact ((TcpEffect.halfOpenPassive_iff _).mp resumes.1).1
@@ -100,9 +113,15 @@ theorem retransmit_timeout_weight {B E : Type}
         rw [hm_eq]; rfl
       have hidle_le : reachedAt (TcpEffect.armed r_re).incarnation.timers.idle now.val ≤
           reachedAt r_re.incarnation.timers.idle now.val := by
+        have due : row.incarnation.timers.retransmit.val ≤ now.val ∧
+            row.incarnation.timers.retransmit.val < seq.FAR.val := by
+          unfold reachedAt at hreach
+          by_contra early
+          rw [ite_eq_right fun reached => early reached.symm] at hreach
+          cases hreach
         have htr : timerReached (TcpEffect.armed r_re).incarnation.timers.idle now ≤
             timerReached row.incarnation.timers.idle now := by
-          rcases retransmit_timeout_burst iR iM eR eM now row _ hcfg hbnd hmin hcap cached h with
+          rcases retransmit_timeout_burst iR iM eR eM now row _ hcfg hbnd hmin hcap cached hnodef due h with
             hlt | ⟨_, ⟨_, _, hcl, _⟩ | ⟨_, hls, _, _⟩⟩ | ⟨_, _, _, _, _, hid, _, _⟩
           · rw [hp_eq] at hlt; exact absurd hlt (Nat.lt_irrefl _)
           · change r_re.incarnation.state = .Closed at hcl
@@ -117,11 +136,15 @@ theorem retransmit_timeout_weight {B E : Type}
       unfold rowWeight
       rw [tickingAt_false, tickingAt_false]
       have hfp : flightPart now.val false (TcpEffect.armed r_re) = flightPart now.val false r_re := rfl
+      have live : reachedAt (TcpEffect.armed r_re).incarnation.timers.idle now.val +
+          liveBit now.val (TcpEffect.armed r_re) ≤
+          reachedAt r_re.incarnation.timers.idle now.val + liveBit now.val r_re :=
+        liveCount_idle_mono rfl id (le_refl _) hidle_le
       rw [hfp]
       change 8 * (reachedAt r_re.incarnation.timers.time_wait now.val + twFarBit now.val r_re +
           reachedAt (TcpEffect.armed r_re).incarnation.timers.idle now.val +
           reachedAt r_re.incarnation.timers.retransmit now.val +
-          reachedAt r_re.incarnation.timers.ack now.val + liveBit r_re) +
+          reachedAt r_re.incarnation.timers.ack now.val + liveBit now.val (TcpEffect.armed r_re)) +
           8 * probeAnsBit r_re + 4 * resetBit r_re + flightPart now.val false r_re ≤ _
       omega
 

@@ -14,13 +14,20 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+  {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-theorem emit_front {owed : List StackBoundary.Frame} (owes : Owes mem ip.host.icmp owed)
-    {head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
-    (front : icmp.Icmp.front mem ip.host.icmp = ok (some head)) {out out' : Slice U8} (size : out.length = head.len.val)
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
-    ∃ f rest, owed = f :: rest ∧ addrOf head.requested.next_hop = f.nextHop ∧ wire out'.val = f.bytes := by
+/-- The message that IP writes next is a frame of which `P` holds: `emit` writes its octets, to the next hop offered. -/
+def NextOwed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (P : StackBoundary.Frame → Prop) : Prop :=
+  ∀ ⦃head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)⦄ ⦃now : U64⦄ ⦃out out' : Slice U8⦄ ⦃ip'⦄,
+    icmp.Icmp.front mem ip.host.icmp = ok (some head) → out.length = head.len.val →
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out') →
+    ∃ f, P f ∧ addrOf head.requested.next_hop = f.nextHop ∧ wire out'.val = f.bytes
+
+/-- What holds of every message owed holds of the next. -/
+theorem _root_.IpLayerQueue.Owes.next {owed : List StackBoundary.Frame} (owes : Owes mem ip.host.icmp owed)
+    {P : StackBoundary.Frame → Prop} (all : ∀ f ∈ owed, P f) : NextOwed mem ip P := by
+  intro head now out out' ip' front size ran
   obtain ⟨_, read, none_, some_⟩ := front_spec mem _ owed owes
   cases Library.ok_inj (read.symm.trans front)
   cases owed with
@@ -34,6 +41,6 @@ theorem emit_front {owed : List StackBoundary.Frame} (owes : Owes mem ip.host.ic
     cases Library.ok_inj ((host_tick_spec mem ip.host now).symm.trans tick)
     obtain ⟨_, _, post⟩ := pop_into_spec mem _ f rest out owes (size.trans length)
     cases Library.ok_inj (pop.symm.trans post.run)
-    exact ⟨f, rest, rfl, hop, post.out_wire⟩
+    exact ⟨f, all f (.head _), hop, post.out_wire⟩
 
 end IpLayerTop

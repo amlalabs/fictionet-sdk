@@ -32,8 +32,8 @@ def output.Conn.plan_first
   _root_.Counted.tick.{0}
   let (r, b) ←
     match self.incarnation.congestion.recovery with
-    | congestion.Recovery.None => _root_.Counted.C.pure (congestion.Recovery.None, true)
-    | congestion.Recovery.Fast => _root_.Counted.C.pure (congestion.Recovery.Fast, false)
+    | congestion.Recovery.None => _root_.Counted.C.pure (congestion.Recovery.None, false)
+    | congestion.Recovery.Fast => _root_.Counted.C.pure (congestion.Recovery.Fast, true)
     | congestion.Recovery.Timeout => _root_.Counted.C.pure (congestion.Recovery.Timeout, false)
   let i ←
     conn.Conn.unsent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -66,7 +66,7 @@ def output.Conn.plan_first
       }
   if (((((self.incarnation.send.window = 0#u64) && (self.incarnation.send.next
     = self.incarnation.send.una)) && (self.incarnation.send.una <
-    self.incarnation.send.max)) && b) && (i > 0#u64)) && (i1 > 0#u64)
+    self.incarnation.send.max)) && (¬ b)) && (i > 0#u64)) && (i1 > 0#u64)
   then
     let i2 ← _root_.Counted.lift (lift (arrive.ACK ||| arrive.PSH))
     _root_.Counted.C.pure (some { seq := self.incarnation.send.una, text := 1#u64, flags := i2 })

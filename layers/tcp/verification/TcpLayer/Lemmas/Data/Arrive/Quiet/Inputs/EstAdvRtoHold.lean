@@ -136,7 +136,7 @@ theorem tcpTopInvPlus_clock_step
     dsimp only [sClk]
     split <;> exact hRec
   exact ⟨⟨relC'.kept, relC'.clock_inv, relC'.host_queue,
-    ⟨cs, hRC, ⟨hRowsC, hRecC⟩, hNbC, hDueC⟩, relC'.only_logged, relC'.open_first⟩, atC, onC⟩
+    ⟨cs, hRC, ⟨hRowsC, hRecC⟩, hNbC, hDueC⟩, relC'.only_logged, relC'.opened⟩, atC, onC⟩
 
 section EstablishedDischarges
 
@@ -145,7 +145,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-! ## Section 3: Unconditional `w_karn_covered`, `w_rto_hold`, and `Fld.alive_sync` -/
+/-! ## Section 3: Unconditional `w_karn_covered` and `Fld.alive_sync` -/
 
 /-- **`w_karn_covered` for `goStep_adv`**: an active Karn marker with Timestamps off
 that is cleared on the processed `Established` row was covered by `ack`. -/
@@ -226,237 +226,6 @@ theorem est_adv_karn_covered {c c2 c' : conn.Conn Bf Rn}
   have hc2 := hkept hoff0 hact0 hlt'
   rw [hkarn_eq, hc2] at hact'
   cases hact'
-
-/-- `arrive_ack_with` on an `Established` advancing ACK preserves `ecn.timer_hold = true`
-unconditionally (even without a clock-margin premise). -/
-private theorem est_arrive_ack_with_hold_kept {B E : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {c c2 : conn.Conn B E} {seg : arrive.Seg}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
-    (hcms : ColdMaskSound c) (hsend_buf : RingWf lwB c.send_buffer)
-    (hflightWf : RowFlightWf lwE c)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
-    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hmlim : c.send.max.val < seq.LIMIT.val)
-    (hwfc : CongestionWf c.congestion c.cc.cubic)
-    (hvalid : (RttProofs.config c.rtt_config).Valid) (hbound : (RttProofs.tcp c.rtt).Bounded)
-    (hflight : c.send.max.val - c.send.una.val ≤ 1073741826)
-    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c seg) (hiu : c.send.iss.val < c.send.una.val)
-    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
-    (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
-    (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val)
-    (hhold : c.ecn.timer_hold = true) :
-    c2.ecn.timer_hold = true := by
-  have hlim : c.send.una.val < seq.LIMIT.val := by omega
-  have inside : TcpEffect.AckInside c ack := by
-    have : TcpEffect.ackLow c ≤ c.send.una.val := TcpEffect.ackLow_le_una c
-    exact ⟨by omega, (by omega : ack.val ≤ c.send.max.val)⟩
-  have notSynReceived : c.state ≠ .SynReceived := by
-    rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h
-  have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
-    rintro ⟨same, _⟩; rw [same] at hiu; exact Nat.lt_irrefl _ hiu
-  obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sack_len ack hlift inside notSynReceived
-  rw [wrapper notInitial] at hgo
-  cases (TcpEffect.accept_ack_effect iR iM eR eM c seg sack sack_len ack (.Go, c2)).mp hgo with
-  | time_wait _ is_tw => exact False.elim (hest.takesText.ne_timeWait is_tw)
-  | @active offered newSack eceBlock self1 self2 self3 self4 self5 self6 self7 _ _ _
-      sack_step ece_step ack_step recovery_step window_step zwp_step idle_step after_ok =>
-    have hself1 : self1.flight = c.flight ∧ self1.ecn = c.ecn ∧ self1.congestion = c.congestion ∧
-        self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.send.iss = c.send.iss ∧
-        self1.rtt = c.rtt ∧ self1.rtt_config = c.rtt_config ∧ self1.cc = c.cc ∧
-        self1.state = c.state ∧ self1.send_buffer = c.send_buffer ∧ ColdMaskSound self1 ∧
-        TcpLayerSackInv.RunsInv lwE self1.sacked (self1.send.una.val + 1) self1.send.max.val := by
-      cases sack_step with
-      | ingest _ _ ingest_ok =>
-        obtain ⟨_, _, _, _, hrun, hinv, -, -, hsound⟩ :=
-          TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
-            (TcpEffect.acceptAckStart c offered) sack sack_len _ ack hsacked hlim
-        rw [hrun] at ingest_ok
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ingest_ok)
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsound, hinv⟩
-      | skip _ => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcms, hsacked⟩
-    obtain ⟨e1flight, e1ecn, e1cong, e1una, e1max, e1iss, e1rtt, e1cfg, e1cc, e1st, e1buf, e1cms, e1runs⟩ :=
-      hself1
-    have hwf1 : CongestionWf self1.congestion self1.cc.cubic := by rw [e1cong, e1cc]; exact hwfc
-    have hself2 : self2.flight = self1.flight ∧ self2.send = self1.send ∧ self2.sacked = self1.sacked ∧
-        self2.send_buffer = self1.send_buffer ∧ self2.rtt = self1.rtt ∧
-        self2.rtt_config = self1.rtt_config ∧ self2.state = self1.state ∧
-        ColdMaskSound self2 ∧ CongestionWf self2.congestion self2.cc.cubic ∧
-        self2.ecn.timer_hold = true := by
-      cases ece_step with
-      | ece _ _ ece_ok =>
-        obtain ⟨-, ho2, -⟩ := TcpLayerTopCloseArriveAckSpec.handle_ece_hold ece_ok
-        obtain ⟨_, _, _, _, _, hrun, hwf', -, hsnd, -⟩ :=
-          TcpLayerTopCloseArriveAckSpec.handle_ece_total_frame_spec iR iM eR eM self1 hwf1
-        rw [hrun] at ece_ok
-        obtain rfl := TcpLayerArrive.ok_inj ece_ok
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsnd e1cms, hwf', ho2 (by rw [e1ecn]; exact hhold)⟩
-      | plain _ =>
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, e1cms, hwf1, by rw [e1ecn]; exact hhold⟩
-    obtain ⟨f0, f1, f2, f3, f5, f6, f7, f8, f9, fhold⟩ := hself2
-    have h3 : arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps eceBlock = ok self3 := by
-      cases ack_step with
-      | advance _ _ adv_ok => exact adv_ok
-      | duplicate at_una _ _ _ _ _ =>
-        have huna2 : self2.send.una.val = c.send.una.val := (congrArg conn.Sending.una f1).trans e1una ▸ rfl
-        have : ack.val = c.send.una.val := (congrArg UScalar.val at_una).trans huna2
-        omega
-      | keep not_advancing _ =>
-        have huna2 : self2.send.una.val = c.send.una.val := (congrArg conn.Sending.una f1).trans e1una ▸ rfl
-        have hmax2 : self2.send.max.val = c.send.max.val := (congrArg conn.Sending.max f1).trans e1max ▸ rfl
-        rcases not_advancing with h | h
-        · change ack.val ≤ self2.send.una.val at h; rw [huna2] at h; omega
-        · change self2.send.max.val < ack.val at h; rw [hmax2] at h; omega
-    have hu2 : self2.incarnation.send.una.val = c.send.una.val :=
-      congrArg UScalar.val ((congrArg conn.Sending.una f1).trans e1una)
-    have hpow : 4294967296 ≤ 2 ^ UScalarTy.Usize.numBits := by
-      rw [UScalarTy.Usize_numBits_eq]
-      rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
-    obtain ⟨d1, -, -⟩ := TcpLayerTopDataGeneralGoAdvEcn.advance_una_inner_hold lwB lwE h3 f8
-      (by rw [f3, e1buf]; exact hsend_buf)
-      (RowFlightWf.of_frame hflightWf (f0.trans e1flight)
-        ((congrArg conn.Sending.iss f1).trans e1iss) ((congrArg conn.Sending.una f1).trans e1una)
-        ((congrArg conn.Sending.max f1).trans e1max) (by rw [f3, e1buf]))
-      (by rw [f2, f1]; exact e1runs)
-      (by rw [f1, e1iss]; exact hiss_lo) (by rw [f1, e1iss]; omega)
-      (by rw [f1, e1iss, e1una]; exact Nat.le_of_lt hiu) (by rw [f1, e1una]; exact hadv)
-      (by rw [f1, e1max]; exact hle) (by rw [f1, e1max]; omega) f9
-      (by rw [f6, e1cfg]; exact hvalid) (by rw [f5, e1rtt]; exact hbound)
-      (by omega)
-    have advanceFrame := TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3
-    have hst3 : self3.state = c.state := advanceFrame.2.1.trans (f7.trans e1st)
-    have e9 : self4.ecn.timer_hold = self3.ecn.timer_hold ∧ self4.state = self3.state := by
-      cases recovery_step with
-      | enter _ _ _ _ enter_ok =>
-        exact ⟨TcpLayerTopDataGeneralGoAdvEcn.enter_sack_recovery_hold enter_ok,
-          (TcpLayerTopDataGeneralGoAdvEcn.enter_sack_recovery_tk enter_ok).2⟩
-      | keep _ => exact ⟨rfl, rfl⟩
-    have hrest : TcpLayerTopDataGeneralGoAdvEcn.TailKeep self4 c2 := by
-      have enteredState : self4.state = c.state := e9.2.trans hst3
-      have s5 : self5.state = c.state := by
-        cases window_step with
-        | take _ _ _ take_ok =>
-          exact (TcpLayerArrive.take_window_frame iR iM eR eM _ _ _ _ _ _ take_ok).2.1.trans enteredState
-        | keep _ => exact enteredState
-      have e5 : TcpLayerTopDataGeneralGoAdvEcn.TailKeep self4 self5 := by
-        cases window_step with
-        | take _ _ _ take_ok =>
-          have k := TcpLayerTopDataGeneralGoAdvEcn.take_window_tk take_ok
-          exact ⟨k.1, k.2.1, k.2.2⟩
-        | keep _ => exact TcpLayerTopDataGeneralGoAdvEcn.TailKeep.refl _
-      have e6 : TcpLayerTopDataGeneralGoAdvEcn.TailKeep self5 self6 := by
-        cases zwp_step with
-        | acked _ zwp_ok => exact TcpLayerTopDataGeneralGoAdvEcn.zwp_acked_tk zwp_ok
-        | keep _ => exact TcpLayerTopDataGeneralGoAdvEcn.TailKeep.refl _
-      have e7 : TcpLayerTopDataGeneralGoAdvEcn.TailKeep self6 self7 ∧ self7.state = self6.state := by
-        cases idle_step with
-        | on _ arm_ok =>
-          obtain ⟨_, _, hrun, -⟩ :=
-            TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self6
-          rw [hrun] at arm_ok
-          rw [← TcpLayerArrive.ok_inj arm_ok]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-        | off _ => exact ⟨TcpLayerTopDataGeneralGoAdvEcn.TailKeep.refl _, rfl⟩
-      have s6 : self6.state = c.state := by
-        cases zwp_step with
-        | acked _ zwp_ok => exact (TcpLayerArrive.zwp_acked_frame iR iM eR eM _ _ zwp_ok).2.1.trans s5
-        | keep _ => exact s5
-      exact ((e5.trans e6).trans e7.1).trans
-        (TcpLayerTopDataGeneralGoAdvEcn.after_ack_tailKeep after_ok
-          (by rw [e7.2, s6]; exact hest.ne_closing) (by rw [e7.2, s6]; exact hest.ne_lastAck))
-    have hk1 : c2.ecn.timer_hold = self3.ecn.timer_hold := by rw [hrest.1]; exact e9.1
-    rw [hk1, d1]
-    exact fhold
-
-/-- **`w_rto_hold` for `goStep_adv`**, proved unconditionally (no clock-margin needed)
-from `arrive_ack_with_full_held_deadline`, `est_arrive_ack_with_hold_kept`, and
-`go_slice_rto_range`. -/
-theorem est_adv_rto_hold {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
-    {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
-    {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
-    {sack_len : U8} {ce : Bool} {ack : U64}
-    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
-    (hslot : SlotSome mem s at_ c)
-    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hseg : SegRel sg arv.segment)
-    (hrst : arv.segment.header.flags.rst = false)
-    (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true)
-    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
-    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
-        ok (arrive.Reply.None, c'))
-    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
-    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hiu : c.send.iss.val < c.send.una.val)
-    (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hadv : c.send.una.val < ack.val)
-    (hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val) :
-    ack = c.send.max → c.ecn.timer_hold = true →
-      c2.timers.retransmit = c.timers.retransmit → c2.timers.retransmit ≠ seq.FAR →
-      ∃ t_arm, t_arm ≤ c.now.val ∧
-        min (t_arm + max 1000 c2.rtt.rto.val) seq.FAR.val ≤ c2.timers.retransmit.val := by
-  intro full hold _ _
-  have hft : HasFourTuple c.state := hest.hasFourTuple
-  have hwf := hRows.slot_wf at_ c hslot
-  have hle := (hwf.connected hft).next_le_edge
-  have hedge := (hwf.connected hft).edge_lt_limit
-  have o_rlo := (hwf.connected hft).rto_min
-  have o_rhi := (hwf.connected hft).rto_max
-  have hroom := (hwf.connected hft).window_storage
-  have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
-  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
-    rw [UScalarTy.Usize_numBits_eq]
-    have := env.flight_le
-    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  have hold2 : c2.ecn.timer_hold = true :=
-    est_arrive_ack_with_hold_kept (bufLaw laws) (runsLaw laws) env.cold env.send_buf env.flight.planning.bounds env.sacked
-      env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded env.flight_le hest hiu hgo
-      hlift hadv hrange.2 hold
-  have hdl := (TcpLayerTopDataGeneralGoTakesText.advKept_ack_adv (bufLaw laws) (runsLaw laws) env
-    hgo ⟨hest.1, hest.kept⟩ hlift hrange (fun _ => hiu)).2.1 hadv full (Or.inr hold2)
-  obtain ⟨_, _, _, hstep', hlift', -, hin, -⟩ :=
-    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
-      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-      env.cong env.rtt_valid env.rtt_bounded hflight
-  rw [hgo] at hstep'
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
-  rw [hlift] at hlift'
-  obtain rfl := TcpLayerArrive.ok_inj hlift'
-  have a_now : c2.now = c.now :=
-    (hin (TcpEffect.AckInside.of_una_le hadv.le hrange.2)).clock_kept
-  obtain ⟨-, t_rtt, -⟩ :=
-    TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
-      env hm hwf.recv_ring hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin
-      hgeometry hfin hverd hbytes
-  have rtoRange := TcpLayerTopDataGeneralGoHost.go_slice_rto_range (bufLaw laws) (runsLaw laws)
-    env hm hwf.recv_ring hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin
-    hgeometry hfin hverd hbytes hiu (hNB.rtt_min_floor at_ c hslot).2 o_rlo o_rhi
-  have lo : 1000 ≤ c2.rtt.rto.val := by rw [← t_rtt]; exact rtoRange.1
-  refine ⟨c.now.val, Nat.le_refl _, ?_⟩
-  rw [a_now, core.num.U64.saturating_add_val_eq,
-    TcpEffect.rtoMs_val] at hdl
-  have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
-  have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
-    simp [U64.max, U64.numBits]
-  rw [hmax] at hdl
-  rw [hfar] at hdl ⊢
-  simp only [conn.Conn.rtt] at *
-  omega
 
 /-- Receive-tail keep-alive and zero-window probe readback on an `Established` pre-FIN
 `.accept` `.Go` slice (`heard` + `note_timestamp` + ECN + `arrive_text` + `owes`):
@@ -624,6 +393,5 @@ end EstablishedDischarges
 
 #print axioms tcpTopInvPlus_clock_step
 #print axioms est_adv_karn_covered
-#print axioms est_adv_rto_hold
 #print axioms est_tail_alive_fields
 end TcpLayerTopDataArriveQuietInputs

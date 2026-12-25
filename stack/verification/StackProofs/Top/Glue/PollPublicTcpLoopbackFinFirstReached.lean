@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinEchoReadback
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoOptionsPair
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpEffect
@@ -40,7 +41,7 @@ planner's remaining cold flags matter for the native output branch. -/
 theorem loopback_echo_client_operative_fin_ready
     (receiver : LoopbackTcpRow) (fields : LoopbackTcpEchoAckFields receiver)
     (drained : receiver.incarnation.send.max = receiver.incarnation.send.next)
-    (sendOpen : receiver.incarnation.send.window ≠ 0#u64)
+    (sendOpen : receiver.incarnation.send.window ≠ 0#u64 ∧ LoopbackSendOpen receiver.incarnation.send)
     (seqBound : receiver.incarnation.send.next.val + 1 ≤ U64.max)
     (pastIss : receiver.incarnation.send.iss < receiver.incarnation.send.next)
     (hot : receiver.incarnation.cold_mask.val &&& 17 = 0) :
@@ -87,7 +88,7 @@ theorem bare_ip_loopback_tcp_first_close_after_echo
     (fields : LoopbackTcpEchoAckFields receiver)
     (owned : receiver.orphaned = false) (noReports : receiver.reports.pending = false)
     (drained : receiver.incarnation.send.max = receiver.incarnation.send.next)
-    (sendOpen : receiver.incarnation.send.window ≠ 0#u64)
+    (sendOpen : receiver.incarnation.send.window ≠ 0#u64 ∧ LoopbackSendOpen receiver.incarnation.send)
     (seqBound : receiver.incarnation.send.next.val + 1 ≤ U64.max)
     (pastIss : receiver.incarnation.send.iss < receiver.incarnation.send.next)
     (hot : receiver.incarnation.cold_mask.val &&& 17 = 0)

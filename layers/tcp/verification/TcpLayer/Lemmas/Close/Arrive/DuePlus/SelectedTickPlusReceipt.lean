@@ -531,7 +531,12 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         (by rw [hretrans]; exact hnoHandoff)
         (by change earliestOutstanding afterInc.agreed afterInc.proto = none
             rw [hagreed, hproto]; exact heo)
-        (by rw [hagreed, hentries, deferredRtoOrigin_snoc_timer]; exact hdro)⟩
+        (by rw [hagreed, hentries, deferredRtoOrigin_snoc_timer]; exact hdro),
+      .of_idle (Nat.le_of_eq (by rw [hsend, huna])) (by rw [hretrans]; exact hnoHandoff),
+      .of_free (fun timed => by
+          rw [hagreed, hentries]
+          exact (old.1.hold_start.counted ⟨hco.four, hstate ▸ timed.2⟩).quiet (by simp))
+        (by rw [hrow1, hr2]; rfl) fun put => by rw [hretrans, hnoHandoff] at put; cases put⟩
     · intro hf hsyn
       rw [hagreed, hentries, TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_timer, heo]
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hdro]
@@ -792,6 +797,8 @@ theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row0 row row' : conn.Con
     (origin : TcpLayerTopRowRecovery.DeferredOriginRowInv row inc →
       TcpLayerTopRowRecovery.DeferredOriginRowInv row' inc')
     (sinceFar : TcpLayerTopRowRecovery.UnaSinceFar row → TcpLayerTopRowRecovery.UnaSinceFar row')
+    (timerStart : TcpLayerTopRowRecovery.TimerStart row inc → TcpLayerTopRowRecovery.TimerStart row' inc')
+    (holdStart : TcpLayerTopRowRecovery.HoldStart row inc → TcpLayerTopRowRecovery.HoldStart row' inc')
     (flightCover : TcpLayerTopRowRecovery.FlightCover row inc →
       TcpLayerTopRowRecovery.FlightCover row' inc')
     (resent : TcpLayerTopRowRecovery.ResentSync row inc →
@@ -803,7 +810,7 @@ theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row0 row row' : conn.Con
     RowRecovery row' inc' :=
   h.of_rto fields four' hout hnxt iss una smax flightLe recover since count
     agreed log quiet flight rewind (fun hss => absurd hss hne_ss)
-    rtoEst lastSend origin sinceFar flightCover resent fastGate r1 iwCount ltCredit
+    rtoEst lastSend origin sinceFar timerStart holdStart flightCover resent fastGate r1 iwCount ltCredit
 
 section UnifiedDueTick
 

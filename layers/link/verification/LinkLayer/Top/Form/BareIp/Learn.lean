@@ -47,7 +47,7 @@ theorem idle_after_learn {s out : ArrayLink} {address : U32} {mac : Std.Array U8
     · exact idle n old
     · have row := idle _ (List.mem_of_getElem? read)
       exact row
-  | @added _ _ at1 used1 before _ _ _ _ _ _ _ _ _ kept _ _ next asMut write remember =>
+  | @added _ _ _ at1 used1 before _ _ _ _ _ _ _ _ _ _ kept _ _ next asMut write remember =>
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
     obtain ⟨inside, put⟩ := LinkLayerResCap.slice_update_ok_bounds _ _ _ _ write

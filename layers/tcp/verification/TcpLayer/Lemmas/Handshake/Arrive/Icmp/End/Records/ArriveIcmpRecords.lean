@@ -302,7 +302,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
               (by rw [hqseq_val, hv4, hv5, hv6_, hv7]; rfl)
             cases o2 with
             | none =>
-              exact hnoop hrep_prefix (fun _ pair hq cs hr => by rw [hqpair] at hq; cases hq; exact TcpLayerTopHandshakeIcmpNoMatch.icmp_unmatched_of_no_connection hRel hRel.open_first (fun j r hs => hnone rfl j r hs) cs hr)
+              exact hnoop hrep_prefix (fun _ pair hq cs hr => by rw [hqpair] at hq; cases hq; exact TcpLayerTopHandshakeIcmpNoMatch.icmp_unmatched_of_no_connection hRel hRel.opened.first (fun j r hs => hnone rfl j r hs) cs hr)
             | some at_ =>
               dsimp only at hrep_prefix
               obtain ⟨row, hslot1, hft, hends_eq⟩ := hconn_some at_ rfl

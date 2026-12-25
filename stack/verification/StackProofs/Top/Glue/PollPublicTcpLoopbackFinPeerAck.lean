@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollTcpUnsentEmpty
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinIngress
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAckHost
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoSchedule
+import StackProofs.Top.Glue.PollPublicTcpLoopbackWaitKept
 import StackProofs.Top.Glue.PollPublicTcpLoopbackWindow
 
 /-! # Native pure ACK of the first peer FIN -/
@@ -110,6 +111,7 @@ def loopbackPeerFinAckPrepared (host : AppVecTcpHost) (row : LoopbackTcpRow) (sl
 
 private theorem plan_peer_fin_ack (host : AppVecTcpHost) (row : LoopbackTcpRow) (window : U16)
     (syn : user.Conn.syn_unsent bRef bMut eRef eMut row = ok false)
+    (waits : output.Conn.resume_wait bRef bMut eRef eMut row = ok row)
     (plan : output.Conn.plan bRef bMut eRef eMut row = ok (.Segment (ackPlan row)))
     (allAcked : row.incarnation.send.max = row.incarnation.send.una) (now : row.now = 0#u64)
     (build : output.Conn.build bRef bMut eRef eMut row (ackPlan row) = ok (some (peerFinAckBuilt row window))) :
@@ -120,7 +122,7 @@ private theorem plan_peer_fin_ack (host : AppVecTcpHost) (row : LoopbackTcpRow) 
     rw [place]; exact lt_irrefl _
   have sameTime : ¬ (0#u64 : U64) > row.now := by rw [now]; exact lt_irrefl _
   rw [plan_row_eq, ite_eq_right sameTime, Std.bind_ok, syn, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
-    plan, Std.bind_ok]
+    waits, Std.bind_ok, plan, Std.bind_ok]
   dsimp only
   rw [ite_eq_right zero, ite_eq_right fresh, build, Std.bind_ok]
 
@@ -180,7 +182,8 @@ theorem loopback_fin_ack_host_with_plan (host : AppVecTcpHost) (row : LoopbackTc
   have field := loopback_receive_window_field row arrive.ACK window unread fields.recvCap fields.recvLen
     fields.edge fields.sendMss fields.receiveShift (by unfold arrive.ACK arrive.SYN; decide) fits small
   have build := loopback_native_pure_ack_build row window field fields.coldClear fields.stamps
-  have selected := select_peer_fin_ack host row slot fields clock lookup (plan_peer_fin_ack host row window syn plan fields.allAcked fields.now build)
+  have selected := select_peer_fin_ack host row slot fields clock lookup (plan_peer_fin_ack host row window syn
+    (loopback_wait_kept fields.empty (.inr fields.fin)) plan fields.allAcked fields.now build)
   have request : send_of_with row.incarnation.ends.network 20#usize 0#u8 none = ok loopbackHdr20IpSend := by
     rw [fields.network]
     simpa [loopbackAckIpSend, loopbackSynIpSend, loopbackHdr20IpSend, PROTOCOL_eq] using loopback_send_of_with_ack

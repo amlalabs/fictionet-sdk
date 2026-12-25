@@ -129,7 +129,7 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
   refine
     { kept := hRel.kept
       only_logged := hRel.only_logged
-      open_first := hRel.open_first
+      opened := hRel.opened
       clock_inv := by
         refine hRel.clock_inv.frame [.owed, .rows, .cookieSentAt] ?_ ?_
         · clock_same
@@ -380,7 +380,7 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
   refine
     { kept := hR.kept
       only_logged := hR.only_logged
-      open_first := hR.open_first
+      opened := hR.opened
       clock_inv := by
         refine hR.clock_inv.frame [.clock, .rows, .cookieSentAt] ?_ ?_
         · clock_same
@@ -394,10 +394,10 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
             · subst j; subst r; rw [h_ca]
             · rw [h_ca, ← h_cb]; exact hR.clock_inv.row_now_le j r hsb
           case row_ecn_hold_clock =>
-            intro j r hs four notTw hold far
+            intro j r hs four notTw hold
             rcases hslot_cases j r hs with ⟨hja, hr2e, -⟩ | ⟨-, hsb⟩
             · subst j; subst r; exact False.elim (noPair four)
-            · rw [h_ca, ← h_cb]; exact hR.clock_inv.row_ecn_hold_clock j r hsb four notTw hold far
+            · rw [h_ca, ← h_cb]; exact hR.clock_inv.row_ecn_hold_clock j r hsb four notTw hold
           case row_fresh_isn =>
             intro j r hs
             rcases hslot_cases j r hs with ⟨hja, hr2e, -⟩ | ⟨-, hsb⟩
@@ -602,6 +602,9 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
         text_kept := fun j r inc ha => (hact_to_b j r inc ha).elim
           (fun ⟨hja, hr2e, hab⟩ => by subst j; subst r; exact (hdue.text_kept at_ row inc hab).of_frame id)
           (fun ⟨_, hab⟩ => hdue.text_kept j r inc hab)
+        resend_kept := fun j r inc ha => (hact_to_b j r inc ha).elim
+          (fun ⟨hja, hr2e, hab⟩ => by subst j; subst r; exact (hdue.resend_kept at_ row inc hab).of_frame id (Nat.le_of_eq (by rw [h_ca, h_cb])))
+          (fun ⟨_, hab⟩ => (hdue.resend_kept j r inc hab).mono (Nat.le_of_eq (by rw [h_ca, h_cb])))
         fin_queued_progress := fun j r inc ha => by
           rw [h_ca, ← h_cb]
           rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩

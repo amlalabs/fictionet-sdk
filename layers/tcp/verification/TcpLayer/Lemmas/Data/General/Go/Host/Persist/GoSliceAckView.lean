@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Waited
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -70,10 +71,11 @@ theorem go_ack_persist_wake {B E : Type}
     (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (state : c'.state = c2.state)
-    (view : ackView c' = ackView c2) (rowNow : c'.now = c2.now)
+    (view : ackView c' = ackView c2) (rtt : c'.rtt = c2.rtt) (rowNow : c'.now = c2.now)
     (stamps : c'.agreed.stamps = c2.agreed.stamps)
+    (low : c.send.una.val ≤ c.send.next.val) (high : c.send.next.val ≤ c.send.max.val)
     (clock : U64) (prior : PersistWake clock c) :
-    (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
+    (PersistWaited c c' ∨ c'.timers.persist = seq.FAR) ∧
     PersistWake clock c' ∧
     (ClosingTimerInactive c' → c'.timers.time_wait = c.timers.time_wait ∧
       c'.incarnation.tw_at_far = c.incarnation.tw_at_far) ∧
@@ -111,11 +113,30 @@ theorem go_ack_persist_wake {B E : Type}
     rw [state, ownerTail.1] at kept
     obtain ⟨timer, marker⟩ := (timeWait notClosing notLast).1 (Or.inr kept)
     exact ⟨timeWaitTail.trans timer, farTail.trans marker⟩
-  refine ⟨by rw [persistTail]; exact persist, ?_, closingFrame,
+  refine ⟨persist.imp (fun waited => waited.frame rfl persistTail (by rw [rtt]) rowNow (by rw [send])
+      (by rw [send]) (by rw [send])) persistTail.trans, ?_, closingFrame,
     state, rowNow.trans now, config.trans configAck⟩
   intro finite
-  have kept : c2.timers.persist = c.timers.persist :=
+  have waited : PersistWaited c c2 :=
     persist.resolve_right (fun far => finite (persistTail.trans far))
+  rcases waited with kept | ⟨-, -, settled, -⟩
+  case inr =>
+    -- The timer started on a row with nothing outstanding: SND.NXT stands at SND.UNA.
+    left
+    rw [send]
+    have settled : c2.send.max.val = c2.send.una.val := congrArg UScalar.val settled
+    rw [inRangeFacts.max_kept, una] at settled
+    apply UScalar.eq_of_val_eq
+    rw [next, una]
+    by_cases advances : c.send.una.val < ack.val
+    · simp only [advances, ↓reduceIte] at settled ⊢
+      split
+      · rfl
+      · rename_i past
+        have past : ¬ c.send.next.val < ack.val := past
+        omega
+    · simp only [advances, ↓reduceIte] at settled ⊢
+      omega
   have oldFinite : c.timers.persist ≠ seq.FAR := fun far => finite (persistTail.trans (kept.trans far))
   rcases prior oldFinite with seated | retry
   · left
@@ -163,18 +184,19 @@ theorem go_slice_persist_wake {B E : Type}
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (low : c.send.una.val ≤ c.send.next.val) (high : c.send.next.val ≤ c.send.max.val)
     (clock : U64) (prior : PersistWake clock c) :
-    (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
+    (PersistWaited c c' ∨ c'.timers.persist = seq.FAR) ∧
     PersistWake clock c' ∧
     (ClosingTimerInactive c' → c'.timers.time_wait = c.timers.time_wait ∧
       c'.incarnation.tw_at_far = c.incarnation.tw_at_far) ∧
     c'.state = c2.state ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config := by
-  obtain ⟨view, _, rowNow, _, -, _, stamps, -⟩ :=
+  obtain ⟨view, rtt, rowNow, _, -, _, stamps, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
   have state : c'.state = c2.state := congrArg (fun fields =>
     fields.2.2.2.2.2.2.2.2.2.2.2.2.2.1) view
-  exact go_ack_persist_wake lwB lwE env hgo hest state view rowNow stamps clock prior
+  exact go_ack_persist_wake lwB lwE env hgo hest state view rtt rowNow stamps low high clock prior
 
 #print axioms go_slice_persist_wake
 
@@ -234,7 +256,7 @@ theorem go_slice_advancing_retransmit_armed_geometry {B E : Type}
     ((established.takesText hest.takesText).ne_closed)
     ((established.takesText hest.takesText).ne_timeWait)
   simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold, _⟩ := view
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨sameHold, _⟩, _⟩ := view
   unfold TcpLayerTopCloseArriveAckSpec.AckRtoArmed
   rw [rtt, now, retransmit, sameHold]
   exact actual
@@ -303,10 +325,8 @@ theorem go_slice_hold_source {B E : Type}
     (by rcases established.takesText hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
     (by rcases established.takesText hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
   simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold, _⟩ := view
-  unfold TcpLayerTopCloseArriveAckSpec.AckHoldSource
-  rw [rtt, now, retransmit, sameHold]
-  exact actual
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨sameHold, sameEnd⟩, _⟩ := view
+  exact actual.of_same retransmit now rtt sameHold sameEnd
 
 #print axioms go_slice_hold_source
 

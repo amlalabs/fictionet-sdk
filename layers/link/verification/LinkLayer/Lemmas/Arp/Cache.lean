@@ -518,4 +518,21 @@ theorem address4_spec_with_frame {c : _root_.Link.Calls.Config} {s : ArrayLink} 
           exact inv.arp_due_bound (by rw [← count]; exact pos) n (by rw [← keep.neighbours]; exact member) kept want
         · exact (set.some pos).below n member kept want)
 
+/-- Receiving without a table change does not learn a pair. -/
+theorem station_learns_self (q : _root_.Link.Station.State)
+    (sender : _root_.Link.Bytes) (t : Nat) :
+    q.learns sender t q.table = false := by
+  cases learned : q.learns sender t q.table with
+  | false => rfl
+  | true =>
+    unfold _root_.Link.Station.State.learns at learned
+    obtain ⟨entry, member, changed⟩ := List.any_eq_true.mp learned
+    simp [member] at changed
+
+/-- A frame that learned no pair does not clear an unanswered request. -/
+theorem station_unanswered_after_self (q : _root_.Link.Station.State)
+    (sender : _root_.Link.Bytes) (t : Nat) :
+    q.unansweredAfter sender t q.table = q.unanswered := by
+  simp [_root_.Link.Station.State.unansweredAfter, station_learns_self]
+
 end LinkLayerArp

@@ -164,8 +164,8 @@ theorem wake_before_keep_alive (rel : TcpTopRel mem laws config key cookieKey de
   have lastD := TcpLayerTopTimersFinished.getLast?_of_not_ended given.2.1 member live
   have ownTcb : (recordAt own (toHostLog l) (slotRecordId i row)).tcbs ≠ [] := by
     rwa [← TcpLayerTopJoin.recordAt_same_reading rel reads₀ rows reads named, Uniq.recordAt_tcbs given lastD]
-  have settings := (Uniq.settingsNow_of_held reads₀ named (rel.open_first _) active.2.2.1 (.inl ownTcb)).trans
-    (Uniq.settingsNow_of_held reads named (rel.open_first _) lastD
+  have settings := (Uniq.settingsNow_of_held reads₀ named (rel.opened.first _) active.2.2.1 (.inl ownTcb)).trans
+    (Uniq.settingsNow_of_held reads named (rel.opened.first _) lastD
       (.inl (by rwa [Uniq.recordAt_tcbs given lastD]))).symm
   have interval : keepAliveNow tcpEndpointConfig (entries inc.log) =
       keepAliveNow tcpEndpointConfig (entries inc₀.log) := by unfold keepAliveNow; rw [settings]
@@ -181,7 +181,8 @@ theorem wake_before_keep_alive (rel : TcpTopRel mem laws config key cookieKey de
   cases owes : row.keep_alive_owed with
   | Owed =>
     rcases (owedDue owes rest).2.2 state with ready | bit
-    · rw [now (.inl ⟨.inr ⟨state, owes, rest⟩, ready⟩)]; exact Nat.zero_le _
+    · rw [now (.inl ⟨fun p plan => TcpLayerTopTimersPlan.keep_alive_owed_plan_not_nothing mem row p plan
+        state owes rest, ready⟩)]; exact Nat.zero_le _
     · rw [now (.inr bit)]; exact Nat.zero_le _
   | No =>
     have first₀ : keepAlivesUnanswered inc₀.agreed inc₀.proto = 0 :=

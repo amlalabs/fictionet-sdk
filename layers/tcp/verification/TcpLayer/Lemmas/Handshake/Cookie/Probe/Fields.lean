@@ -155,8 +155,9 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     intro pt hpt
     cases pt <;> first | exact absurd hpt (by decide) | simp [Part.Same, hrowEq, TcpLayerUser.connSynTimestampOffer]
   have hecn_kept : c'.ecn.cwr_owed = c.ecn.cwr_owed ∧
-      c'.ecn.reduced_until = c.ecn.reduced_until ∧ c'.ecn.timer_hold = c.ecn.timer_hold := by
-    rw [hrowEq]; exact ⟨rfl, rfl, rfl⟩
+      c'.ecn.reduced_until = c.ecn.reduced_until ∧ c'.ecn.timer_hold = c.ecn.timer_hold ∧
+      c'.ecn.hold_end = c.ecn.hold_end := by
+    rw [hrowEq]; exact ⟨rfl, rfl, rfl, rfl⟩
   have hts_sync' : c'.agreed.stamps = conn.Stamps.On →
       ∀ tc, tsState incB.agreed (incB.proto ++ [.received y]) = some tc →
         tc.st.tsRecent = UInt32.ofNat c'.ts_recent.val ∧
@@ -315,11 +316,14 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         refine ⟨eff.val, by rw [hrowEq, now0], ?_⟩
         have hre : c'.timers.retransmit = c.timers.retransmit := by rw [hrowEq]
         have hrto : c'.rtt.rto = c.rtt.rto := by rw [hrowEq]
-        rw [hre, hrto, f.timerRetransmit, core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val,
+        have floor : rtoFloorOf c' ≤ 1000 :=
+          (rtoFloorOf_le c').trans (by rw [hrto, f.rto, Nat.max_self])
+        refine (min_le_min_right _ (Nat.add_le_add_left floor _)).trans ?_
+        rw [hre, f.timerRetransmit, core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val,
           f.rto, seq.FAR_val, now0]
         have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
           simp [U64.max, U64.numBits]
-        rw [hmax64, Nat.min_comm (18446744073709551615), Nat.max_self,
+        rw [hmax64, Nat.min_comm (18446744073709551615),
           show min 1000 18446744073709551615 = 1000 from rfl]
       persist_floor := fun h => by rw [hrowEq] at h ⊢; exact timers.old_persist_floor h
       persist_at_una := by rw [hrowEq]; exact timers.old_persist_wake s'.clock
@@ -395,6 +399,7 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
           rw [hrowEq, hcdef, hc]; exact ctx.run.acceptedFacts.fin
         rw [h0] at hfin; cases hfin
       text_kept := .of_ready (Or.inl ctx.ack.owes)
+      resend_kept := .of_ready (Or.inl ctx.ack.owes)
       unsent_progress := fun _ _ hbuf => by
         have h0 : c'.send_buffer.len = 0#usize := by
           rw [hrowEq, hcdef, hc]; exact ctx.run.acceptedFacts.sendLen
@@ -403,7 +408,7 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
       pending_reset_tracked := fun _ => ctx.ack.owes
       pending_report_pullable := fun h => absurd hrm'.no_pending_obl h
       from_tw_clear := by rw [hrowEq]; exact f.fromTw
-      ecn_hold_clock := fun _ _ hold _ => by
+      ecn_hold_clock := fun _ _ hold => by
         rw [hrowEq, f.timerHold] at hold; cases hold
       fresh_isn := fun _ _ hpend => by
         have hmax : c.send.max ≠ c.send.iss := by

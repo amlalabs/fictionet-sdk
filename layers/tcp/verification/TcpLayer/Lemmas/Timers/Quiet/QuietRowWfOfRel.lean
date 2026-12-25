@@ -102,7 +102,7 @@ theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     hNb.time_wait_only i row hslot, hNb.timers_wake_eq i row hslot,
     ⟨hde.1, hde.2.2.1, fun hi => ⟨by rw [(hde.2.2.2.1 hi).1, kaDeadline_eq_keepAliveDeadline],
       by rw [(hde.2.2.2.1 hi).2, utDeadline_eq_userTimeoutDeadline row hiss_una]⟩⟩,
-    fun hft => ?_, fun htw => timeWait_sent_of_rel hRel hslot htw, ?_⟩
+    fun hft => ?_, fun htw => timeWait_sent_of_rel hRel hslot htw, ?_, ?_, fun syn => ?_⟩
   · -- `device_mss_sync`: the send MSS and the Timestamps option fit the device MSS, at most
     -- 65495 octets for a device MTU in the relation's range.
     obtain ⟨_, _, matched, _⟩ := (hwf.connected hft).matched
@@ -118,6 +118,22 @@ theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     have cap := facts.rto_max
     have congestion := facts.congestion_wf
     exact ⟨(span_of_room span), congestion.1, (hNb.rtt_min_floor i row hslot).2, cap⟩
+  · by_cases four : HasFourTuple row.incarnation.state
+    · refine .of_four four (hRows.syn_una_iss_sync i row hslot four).1 fun timeWait => ?_
+      obtain ⟨empty, _, sent, acked⟩ := timeWait_sent_of_rel hRel hslot timeWait
+      exact not_waits empty (TcpLayerTopTimersWaits.finUnsent_acked sent acked (hwf.connected four).una_le_next)
+    · cases state : row.incarnation.state with
+      | Closed =>
+        obtain ⟨same, -, unmarked⟩ := hwf.closed state
+        refine ⟨fun _ ready none => ?_, fun live => absurd state live⟩
+        rw [none] at same
+        exact ready.elim (fun owes => Bool.noConfusion (same.symm.trans owes)) (absurd unmarked)
+      | Listen =>
+        exact .of_idle (by rw [state]; nofun) (not_waits (hwf.listener_empty state)
+          (TcpEffect.finUnsent_none row ((hRows.pre_sync_clean i row hslot).2.1 state).1))
+      | _ => rw [state] at four; exact absurd trivial four
+  · exact (hRows.syn_una_iss_sync i row hslot
+      (by change HasFourTuple row.incarnation.state; rcases syn with state | state <;> rw [state] <;> trivial)).1 syn
 
 section QuietHost
 
@@ -143,7 +159,7 @@ theorem offerTail_none_quiet
             sl.length ≤ s.owed_len.val)) ∧
       (eff.val < seq.FAR.val → eff.val < row'.incarnation.timers.wake.val) ∧
       (row'.incarnation.timers.ack ≠ seq.FAR → eff.val < row'.incarnation.timers.ack.val) := by
-  have ⟨hack1, hwake1, _, _, hlnr1, hweq1⟩ := hq
+  have ⟨hack1, hwake1, _, _, hlnr1, hweq1, _⟩ := hq
   unfold offerTail at h
   obtain ⟨_, hread_fn⟩ := hRows.2.1 s.rows at_ row1 back0 hmut row1
   cases howes1 : row1.owes with
@@ -229,6 +245,10 @@ theorem offerTail_none_quiet
           exact le_trans heff_le (Nat.max_le.mpr ⟨le_refl _, by omega⟩)
       obtain ⟨⟨res, row3, b5_built⟩, hplan, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       rw [hrow1_id] at hplan
+      have unreset : row1.reset = .None := by
+        cases hr : row1.reset with
+        | None => rfl
+        | Owed => rw [hr] at hrst_eq; cases hrst_eq.2
       obtain ⟨⟨built4, row4, flags⟩, replanned, h⟩ := bind_ok_inv h
       change (if res = PLAN_AGAIN then do
         let (code, next, built) ←
@@ -267,8 +287,9 @@ theorem offerTail_none_quiet
           plan_row_retry_facts mem eff eff2 row1 row3 s.key s.built b5_built hplan
         rcases (TcpLayerTopTimersEmitRow.plan_row_result _ _ _ _ row3 row4 s.key b5_built
           built4 eff2 flags second).2 with zero | ⟨one, _⟩ | retry
-        · exact plan_row_zero_quiet mem eff eff2 row3 row4 s.key b5_built
-            built4 flags heff2_ge (quiet hq) zero second
+        · obtain ⟨quiet3, owes3, unreset3⟩ := quiet hq howes1 unreset
+          exact plan_row_zero_quiet mem eff eff2 row3 row4 s.key b5_built
+            built4 flags heff2_ge quiet3 owes3 unreset3 zero second
         · exact (noFrame one).elim
         · rw [retry] at second
           obtain ⟨limit', window', _, _, cap', reduced, _⟩ :=
@@ -285,7 +306,7 @@ theorem offerTail_none_quiet
         rcases (TcpLayerTopTimersEmitRow.plan_row_result _ _ _ _ row1 row4 s.key s.built
           built4 eff2 flags hplan).2 with zero | ⟨one, _⟩ | retry
         · exact plan_row_zero_quiet mem eff eff2 row1 row4 s.key s.built
-            built4 flags heff2_ge hq zero hplan
+            built4 flags heff2_ge hq howes1 unreset zero hplan
         · exact (noFrame one).elim
         · exact (again (flagsEq.trans retry)).elim
 

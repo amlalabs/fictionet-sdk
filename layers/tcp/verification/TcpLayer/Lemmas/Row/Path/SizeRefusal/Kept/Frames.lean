@@ -42,13 +42,24 @@ theorem R1Row.sendFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
     TcpLayerTopRowRecovery.R1Row (fields.row row) inc := by
   cases h; constructor <;> assumption
 
+theorem TimerStart.sendFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : TcpLayerTopRowRecovery.TimerStart row inc) (fields : SendFields) :
+    TcpLayerTopRowRecovery.TimerStart (fields.row row) inc := by
+  cases h; constructor <;> assumption
+
+theorem HoldStart.sendFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : TcpLayerTopRowRecovery.HoldStart row inc) (fields : SendFields) :
+    TcpLayerTopRowRecovery.HoldStart (fields.row row) inc := by
+  cases h; constructor <;> assumption
+
 theorem RowRecovery.sendFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : TcpLayerTopRowRecovery.RowRecovery row inc) (fields : SendFields) :
     TcpLayerTopRowRecovery.RowRecovery (fields.row row) inc := by
   cases h; constructor <;>
     first
     | assumption
-    | solve_by_elim [DeferredOriginRowInv.sendFields, R1Row.sendFields]
+    | solve_by_elim [DeferredOriginRowInv.sendFields, TimerStart.sendFields, HoldStart.sendFields,
+        R1Row.sendFields]
 
 theorem SynUnackedCong.sendFields {row : conn.Conn Bf Rn}
     (h : TcpLayerTopRowReads.SynUnackedCong row) (fields : SendFields) :

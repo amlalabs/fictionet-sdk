@@ -840,11 +840,11 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         exact hRel.only_logged.append
           ((OnlyLogged.entry rfl).append
             (OnlyLogged.entry rfl))
-      open_first := by
+      opened := by
         rw [hthl]
-        exact hRel.open_first.append
-          ((NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)).append
-            (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))) }
+        exact hRel.opened.append
+          ((NoOpenOrTimer.conn (by intro _ _ _ _ equal; cases equal)).append
+            (NoOpenOrTimer.conn (by intro _ _ _ _ equal; cases equal))) }
   have hAt : r.At t es := fun e0 he0 ta hta => by
     simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he0
     rcases he0 with rfl | rfl <;> (simp only [r, Rfc.time, tcpHostForm, HostCalls.form, ev1, ev2, x1,

@@ -22,7 +22,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.UpdateWindow
-import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.Arrive.RecordWindow
 import TcpLayer.Effect.Arrive.TakeWindow
 import Library
 import TcpLayer.Lemmas.Arrive.ArriveRfc
@@ -94,14 +94,14 @@ theorem update_window_eq_scaled (x : conn.Conn B E) (p a off : U64) (f : U16)
   rw [from_u16] at hoff
   exact TcpEffect.update_window_eq_scaled iR iM eR eM x p a f hoff
 
-/-- `update_window_scaled` reads and writes only the send side. -/
+/-- `update_window_scaled` does not read the receive ring. -/
 theorem update_window_scaled_recv_buffer (x y : conn.Conn B E) (buffer : ring.Ring B) (p a w : U64)
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok y) :
     arrive.Conn.update_window_scaled iR iM eR eM { x with recv_buffer := buffer } p a w =
       ok { y with recv_buffer := buffer } := by
   rw [TcpEffect.update_window_scaled_eq] at h ⊢
   rw [← ok_inj h]
-  unfold TcpEffect.updateWindowScaled
+  unfold TcpEffect.recordWindow
   have hnew : TcpEffect.updateWindowNewer { x with recv_buffer := buffer } p a =
       TcpEffect.updateWindowNewer x p a := rfl
   rw [hnew]
@@ -151,24 +151,25 @@ variable {B E : Type}
 
 /-! ## What the header-predicted branches leave of the reports -/
 
-theorem update_window_scaled_reports (x y : conn.Conn B E) (p a w : U64)
-    (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok y) : y.reports = x.reports := by
-  rcases TcpLayerTopDataGeneralPredictedWindow.update_window_scaled_cases iR iM eR eM x y p a w h with
+theorem record_window_reports (x y : conn.Conn B E) (p a w : U64)
+    (h : arrive.Conn.record_window iR iM eR eM x p a w = ok y) : y.reports = x.reports := by
+  rcases TcpLayerTopDataGeneralPredictedWindow.record_window_cases iR iM eR eM x y p a w h with
     ⟨_, e⟩ | e <;> subst e <;> rfl
 
 /-- `take_window` leaves the reports. -/
 theorem take_window_reports (x y : conn.Conn B E) (p u a w : U64)
     (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok y) : y.reports = x.reports := by
-  cases (TcpEffect.take_window_effect iR iM eR eM x p u a w y).mp h with
-  | matched hy1 _ _ => exact update_window_scaled_reports iR iM eR eM x y p a w hy1
+  obtain ⟨window, rfl⟩ := (TcpEffect.take_window_effect iR iM eR eM x p u a w y).mp h
+  cases window with
+  | matched hy1 _ _ => exact (record_window_reports iR iM eR eM x _ p a w hy1 :)
   | shrunk_zero hy1 _ _ _ hzwp =>
-    have h1 := update_window_scaled_reports iR iM eR eM x _ p a w hy1
+    have h1 := record_window_reports iR iM eR eM x _ p a w hy1
     obtain ⟨_, hcm, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM _
     rw [hcm] at hzwp
     rw [← ok_inj hzwp, fields]
     exact h1
   | shrunk_nonzero hy1 _ _ _ _ =>
-    have h1 := update_window_scaled_reports iR iM eR eM x _ p a w hy1
+    have h1 := record_window_reports iR iM eR eM x _ p a w hy1
     exact h1
 
 /-- `Owing` and `tsAfter` leave the reports. -/

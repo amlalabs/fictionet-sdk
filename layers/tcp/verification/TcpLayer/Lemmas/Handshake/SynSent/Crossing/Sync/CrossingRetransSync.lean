@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Rtt.Rules
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Timers
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Sync.NoProcEcn
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Fields.CrossingOurFinSeqNone
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Spec.ReducedThisWindowSnocNp
@@ -87,40 +88,6 @@ theorem foldl_inv {α β : Type} (P : β → Prop) (f : β → α → β) :
     rw [List.foldl_cons]
     exact foldl_inv P f ys (f b y) (h y List.mem_cons_self b hb)
       (fun z hz => h z (List.mem_cons_of_mem _ hz))
-
-/-- No processed segment: no received segment is a peer SYN. -/
-theorem peerSyns_noProc {p : List Event} (hp : NoProc p) : peerSyns p = [] := by
-  have h1 : (rxs p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process) = none := by
-    rw [List.find?_eq_none]
-    intro r hr h
-    simp only [Bool.and_eq_true, beq_iff_eq] at h
-    exact hp r hr h.2
-  have hnone : ∀ (f : List Event × Event → Option Segment),
-      (∀ pe ∈ withPrefix p, f pe = none) → (withPrefix p).findSome? f = none :=
-    fun f hf => List.findSome?_eq_none_iff.mpr hf
-  unfold peerSyns
-  dsimp only
-  rw [hnone _ ?side, h1]
-  try rfl
-  case side =>
-    intro pe hpe
-    have hnp := TcpLayerTopHandshakeSynSentAgreedEventCommon.noProc_of_mem_withPrefix hp hpe
-    have hnp1 := TcpLayerTopHandshakeSynSentAgreedEventCommon.noProc_fst_of_mem_withPrefix hp hpe
-    cases he : pe.2 with
-    | received r =>
-      have hr : r.d.action ≠ .process := by
-        rw [he] at hnp; exact noProc_snoc_received hnp
-      have hc := TcpLayerTopHandshakeSynSentDropSpec.crossingSynAck_false_of_peerSyn_none
-        (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp1) r
-      simp [hr, hc]
-    | _ => rfl
-
-/-- No processed segment: ECT may not be set yet (no ECN-setup SYN received,
-RFC 3168 section 6.1.1). -/
-theorem ecnMayMark_noProc {p : List Event} (hp : NoProc p) : ecnMayMark p = false := by
-  unfold ecnMayMark
-  rw [peerSyns_noProc hp]
-  simp
 
 private theorem probeTransmissions_snd_none_of_no_regime (a : Agreed) {tr : List (Entry Msg)}
     (noRegime : ∀ pe ∈ prefixes tr, zeroWindowRegime a (proj pe.1) = false) (y : UInt32) : (probeTransmissions a tr y).2 = none := by
@@ -300,7 +267,7 @@ and no data octet was sent in SYN-SENT. -/
 theorem crossing_ts_sync (hnp : NoProc inc.proto) (hact : x.d.action = .process)
     (hsyn : x.seg.isSyn = true)
     (hbytes : ∀ t, bytesSent inc.proto t = 0)
-    (htsb : row'.send_cold.ts_bytes.val < 2147483648)
+    (htsb : row'.send_cold.ts_bytes.val = 0)
     (htsat : row'.send_cold.ts_bytes_at.val ≤ row'.now.val)
     (hts : row'.agreed.stamps = conn.Stamps.On → ∃ v : U32,
       x.d.tsVal = some (UInt32.ofNat v.val) ∧ row'.ts_recent = v ∧
@@ -322,7 +289,7 @@ theorem crossing_ts_sync (hnp : NoProc inc.proto) (hact : x.d.action = .process)
     rfl
   have hb' : ∀ t, bytesSent (inc.proto ++ [.received x]) t = 0 := fun t => by
     rw [TcpLayerTopHandshakePreEstRxTrace.bytesSent_snoc_rx, hbytes]
-  refine ⟨fun _ => (by simp [hst]), htsb, htsat, fun t => (by simp [hb']), by simp [hb'],
+  refine ⟨fun _ => (by simp [hst]), htsb.trans_lt (by decide), htsat, fun t => (by simp [hb']), by simp [hb', htsb],
     fun t _ => (by simp [hb']), ?_⟩
   intro tc htc
   rw [hst] at htc
@@ -630,7 +597,6 @@ end TcpLayerTopHandshakeSynSentCrossingSync
 
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.foldl_inv
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.peerSyns_noProc
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.ecnMayMark_noProc
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.rtoProbeSince_none_noProc
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.stalledSince_snoc_crossing
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.probeTransmissions_snoc_crossing

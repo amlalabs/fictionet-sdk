@@ -28,7 +28,7 @@ theorem OpenResolutionRelWithSettle.of_rowsHeld
   have same := RowsKept.of_rowsHeld held
   exact ⟨kept, crossed,
     ⟨after.kept, after.clock_inv, after.host_queue,
-      ⟨cs, reads, ⟨inv1, recordsInv_of_rowsHeld held records⟩, notBefore1, due1⟩, top.only_logged, top.open_first⟩,
+      ⟨cs, reads, ⟨inv1, recordsInv_of_rowsHeld held records⟩, notBefore1, due1⟩, top.only_logged, top.opened⟩,
     names.of_same_log same.holders, waits, trace, history, waiting.of_rowsKept same, holds.of_same_log same⟩
 
 end TcpLayerTopJoin

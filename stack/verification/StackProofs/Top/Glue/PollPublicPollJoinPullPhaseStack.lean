@@ -87,7 +87,8 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : Stack p.R 
         medium := ?_, marked := stack_copied_config_gen_marked copy, maxTime := ?_, timeRead := ?_, installed := ?_
         owed := ?_, called := StackStep.keeps_linkCalled (.untouched link) at_.lower.called
         held := at_.lower.held.same_link link (congrArg liveAddrs4 ip) (congrArg liveGateway4 ip)
-          (configured6 := congrArg ipConfiguredCidrs6 ip) }
+          (configured6 := congrArg ipConfiguredCidrs6 ip)
+        arp := at_.lower.arp.frame rfl rfl (congrArg (·.neighbours) link) }
       · rcases at_.lower.lower with staged | aligned
         · refine .inl ⟨?_, ?_, ?_, ?_⟩
           · change m.base.linkClock.Stage { copied.link with receive_limit := _ } _ _ _
@@ -112,8 +113,8 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : Stack p.R 
       · change copied.last_now ≤ _; rw [clock]; exact at_.lower.maxTime
       · change _ = ok copied.last_now; rw [clock]; exact at_.lower.timeRead
       · refine at_.lower.installed.of_same ?_
-        change SameInstalledRoutes before.ifaceState.stack.ip.host copied.ip.host
-        rw [ip]; exact SameInstalledRoutes.refl _
+        change SameSettled before.ifaceState.stack.ip copied.ip
+        rw [ip]; exact SameSettled.refl _
       · change PublicOwedAt copied.ip _ _; rw [ip]; exact at_.lower.owed
     exact .of_same_model rfl (congrArg (·.receive_limit) link) rfl rfl
       (at_.of_same_link rfl rfl rfl lower at_.tcp at_.udp at_.crossed at_.synced) ⟨synced, rfl, rfl, rfl⟩ clock

@@ -25,6 +25,7 @@ theorem loopback_echo_six_bytes_plan_row_window
     (row : LoopbackTcpRow) (sendSeq : U64) (key : Array U8 32#usize) (previous : output.Built)
     (state : row.incarnation.state = .Established) (now : row.now = 0#u64)
     (sendMax : row.incarnation.send.max = sendSeq)
+    (waits : output.Conn.resume_wait bRef bMut eRef eMut row = ok row)
     (planRun : output.Conn.plan bRef bMut eRef eMut row =
       ok (.Segment { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }))
     (buildRun : let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
@@ -57,7 +58,7 @@ theorem loopback_echo_six_bytes_plan_row_window
   have planNative : output.Conn.plan bRef bMut eRef eMut row = ok (.Segment plan) := planRun
   have buildNative : output.Conn.build bRef bMut eRef eMut row plan = ok (some built) := buildRun
   rw [plan_row_eq, ite_eq_right sameTime, Std.bind_ok, syn, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
-    planNative, Std.bind_ok]
+    waits, Std.bind_ok, planNative, Std.bind_ok]
   dsimp only
   have positive : plan.text > 0#u64 := by change (6#u64 : U64) > 0#u64; decide
   rw [ite_eq_left positive, subZero, Std.bind_ok, rto_ms_eq, Std.bind_ok,
@@ -70,6 +71,7 @@ theorem loopback_echo_six_bytes_plan_row
     (row : LoopbackTcpRow) (sendSeq : U64) (key : Array U8 32#usize) (previous : output.Built)
     (state : row.incarnation.state = .Established) (now : row.now = 0#u64)
     (sendMax : row.incarnation.send.max = sendSeq)
+    (waits : output.Conn.resume_wait bRef bMut eRef eMut row = ok row)
     (planRun : output.Conn.plan bRef bMut eRef eMut row =
       ok (.Segment { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }))
     (buildRun : let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
@@ -78,7 +80,7 @@ theorem loopback_echo_six_bytes_plan_row
     let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
     let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
     plan_row bRef bMut eRef eMut row key previous 0#u64 = ok (1#u8, row, built) :=
-  loopback_echo_six_bytes_plan_row_window 8192#u16 row sendSeq key previous state now sendMax planRun buildRun
+  loopback_echo_six_bytes_plan_row_window 8192#u16 row sendSeq key previous state now sendMax waits planRun buildRun
 
 /-- The actual offer from the selected row picks the prepared six-byte
 segment; the native row writeback restores the exact rows of the reached host. -/

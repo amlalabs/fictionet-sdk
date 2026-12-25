@@ -402,7 +402,8 @@ theorem arrive_synSent_crossing
   obtain ⟨related, atTime, onTime⟩ :=
     TcpLayerTopHandshakeSynSentCrossingStep.synSent_crossing_step_rel (s' := afterHost)
       (values := TcpLayerTopHandshakeSynSentFirstValues.crossing_firstOf optionsRep.mss wsHead
-        fun sh hw => by rw [sendShiftAfter]; exact (wsParts.2.2 sh hw).1) (x := x) (m := m)
+        (fun sh hw => by rw [sendShiftAfter]; exact (wsParts.2.2 sh hw).1)
+        fun on => TcpLayerTopHandshakeSynSentFirstValues.stamped_of_agree hagree stampsEq tsHead (stampsAfter ▸ on)) (x := x) (m := m)
       baseRel reads rows notBefore due slot state list matched
       clock.symm reading readsAfter clockAtMax rfl rfl rfl rfl rfl rfl rfl rfl rfl count other
       atRow genAfter endsAfter stateAfter (by rw [nowAfter]) deferredAfter

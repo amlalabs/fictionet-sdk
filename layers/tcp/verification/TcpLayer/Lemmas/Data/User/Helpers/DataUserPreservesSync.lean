@@ -155,7 +155,9 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
             e'.ecnHoldExpiry? = none) →
           row'.ecn.timer_hold = true ∧
           min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto last'.agreed tr' i)
-            (seq.FAR.val : Rat) ≤ (row'.timers.retransmit.val : Rat)) ∧
+            (seq.FAR.val : Rat) ≤ (row'.timers.retransmit.val : Rat) ∧
+          min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto last'.agreed tr' i)
+            (seq.FAR.val : Rat) ≤ (row'.ecn.hold_end.val : Rat)) ∧
       ((row'.send.una.val < row'.ecn.reduced_until.val ∨
           (TcpLayerTier1.eceDataEnd row'.send).val ≤ row'.ecn.reduced_until.val) →
         ∃ off, lastReductionOffset last'.agreed tr' = some off ∧

@@ -87,7 +87,7 @@ theorem IpNativeEvolvedAt.arrives_took
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p group)) := by
   obtain ⟨q', rfl⟩ : ∃ q', st' = { st with q := q' } := ⟨_, took.same.1⟩
   obtain ⟨fs, st', here, at_, onTime, groups4, groups6⟩ := atSt.close_call admitted
-    (ip_arrive_keeps_six_fit actual).2.1 took.events
+    (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws actual)).settled.limits took.events
     (runs_step_mem took.run fun _ _ _ _ one => one.1) took.tells took.left took.same.2.2 took.timed
     (took.clock.imp_left fun ⟨_, same, still, untimed⟩ => ⟨same, congrArg (·.q) still, untimed⟩)
   rcases took.gives with rfl | ⟨above, rfl, handed⟩
@@ -110,7 +110,7 @@ theorem IpNativeEvolvedAt.arrives_unanswered
         (wire p.val))) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p group)) := by
   obtain ⟨fs, st', here, at_, onTime, groups4, groups6⟩ := atSt.close_call (es := []) (q' := st.q)
-    (xs := [.offered (.Packet (.Ipv6 p group))]) admitted (ip_arrive_keeps_six_fit actual).2.1
+    (xs := [.offered (.Packet (.Ipv6 p group))]) admitted (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws actual)).settled.limits
     (List.forall_mem_nil _) (.nil rfl) ⟨rfl, rfl, .nil, .nil⟩ waits.left rfl (List.forall_mem_nil _)
     (waits.clock.imp_left fun ⟨_, same⟩ => ⟨same, rfl, List.forall_mem_nil _⟩)
   exact ⟨.Done, s', actual, trivial, .inr ⟨rfl,

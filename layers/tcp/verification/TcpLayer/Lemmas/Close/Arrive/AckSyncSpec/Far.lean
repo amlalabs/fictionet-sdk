@@ -10,6 +10,7 @@ import Pool
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.AckOfSyn
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Acceptable
@@ -70,36 +71,38 @@ private theorem saturating_add_far (d : U64) :
 
 /-- The user timeout and retry origins and, at the clock's last value, the retransmission deadline from the ACK
 stage's row through `after_ack`: the stage keeps both origins or sets them to the clock, and arms
-only `now.saturating_add(rto)` (`seq.FAR` at `now = seq.FAR`) or keeps the old deadline, the
-latter on a partial ACK never; `after_ack` keeps both or stops the timer. -/
+only `now.saturating_add(rto)` (`seq.FAR` at `now = seq.FAR`), keeps the old deadline on an ACK of
+nothing new, or on an ACK of everything sets the end of the ECN hold; `after_ack` keeps both or stops the timer. -/
 private theorem ack_timers_of_stage {c r c' : conn.Conn B E} {step : arrive.Step}
-    {ack : U64} {ece : Bool}
+    {ack : U64}
     (nonadv : ¬ c.send.una.val < ack.val →
       (r.timers.retransmit = c.timers.retransmit ∨
         r.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
-      (ackClocks r.retrans = ackClocks c.retrans ∨ ackClocks r.retrans = (c.now, c.now)))
-    (adv : c.send.una.val < ack.val → AdvanceUnaTimers c r ack ece)
+      StallClocks c.now c.retrans r.retrans)
+    (adv : c.send.una.val < ack.val → AdvanceUnaTimers c r ack)
     (after : arrive.Conn.after_ack iR iM eR eM r = ok (step, c')) :
-    (ackClocks c'.retrans = ackClocks c.retrans ∨ ackClocks c'.retrans = (c.now, c.now)) ∧
+    StallClocks c.now c.retrans c'.retrans ∧
     (c.now = seq.FAR → c'.timers.retransmit = seq.FAR ∨
-      (c'.timers.retransmit = c.timers.retransmit ∧
-        (c.send.una.val < ack.val → ack = c.send.max))) := by
-  have since : ackClocks r.retrans = ackClocks c.retrans ∨ ackClocks r.retrans = (c.now, c.now) := by
+      (¬ c.send.una.val < ack.val ∧ c'.timers.retransmit = c.timers.retransmit) ∨
+      (c.send.una.val < ack.val ∧ ack = c.send.max ∧ c.ecn.timer_hold = true ∧
+        c'.timers.retransmit = c.ecn.hold_end)) := by
+  have since : StallClocks c.now c.retrans r.retrans := by
     by_cases a : c.send.una.val < ack.val
-    · exact (adv a).1
+    · exact ⟨Or.inr (adv a).1.1, (adv a).1.2⟩
     · exact (nonadv a).2
   have stage (far : c.now = seq.FAR) : r.timers.retransmit = seq.FAR ∨
-      (r.timers.retransmit = c.timers.retransmit ∧
-        (c.send.una.val < ack.val → ack = c.send.max)) := by
+      (¬ c.send.una.val < ack.val ∧ r.timers.retransmit = c.timers.retransmit) ∨
+      (c.send.una.val < ack.val ∧ ack = c.send.max ∧ c.ecn.timer_hold = true ∧
+        r.timers.retransmit = c.ecn.hold_end) := by
     by_cases a : c.send.una.val < ack.val
-    · rcases (adv a).2.2.2.1 with h | h | ⟨full, -, -, h⟩
+    · rcases (adv a).2.2.2.1 with h | h | ⟨full, held, -, h⟩
       · exact Or.inl h
       · left
         rw [far, saturating_add_far] at h
         exact eq_far_of_le h
-      · exact Or.inr ⟨h, fun _ => full⟩
+      · exact Or.inr (Or.inr ⟨a, full, held, h⟩)
     · rcases (nonadv a).1 with h | h
-      · exact Or.inr ⟨h, fun h' => absurd h' a⟩
+      · exact Or.inr (Or.inl ⟨a, h⟩)
       · left; rw [h, far, saturating_add_far]
   obtain ⟨actualStep, actual, eq, normal, finished⟩ := after_ack_spec iR iM eR eM r
   rw [after] at eq
@@ -128,9 +131,9 @@ private theorem ack_timers_of_stage {c r c' : conn.Conn B E} {step : arrive.Step
 last value** (RFC 6298 section 5.3; arrive.rs `advance_una_inner`, `zwp_acked`,
 `handle_ece`, `after_ack`). `arrive_ack_with` keeps both origins or sets them to the clock. At
 `now = seq.FAR` every deadline the ACK stage arms, `now.saturating_add(rto)`, is `seq.FAR`, so
-the deadline after it is `seq.FAR` or the old one, and the old one only when the ACK is not
-partial: it acknowledges nothing new, or everything (`SEG.ACK = SND.MAX`, the ECN timer hold
-keeping the deadline). A partial ACK leaves `seq.FAR`. -/
+the deadline after it is `seq.FAR`, the old one when the ACK acknowledges nothing new, or the end
+of the ECN hold when it acknowledges everything (`SEG.ACK = SND.MAX`) under that hold. A partial
+ACK leaves `seq.FAR`. -/
 theorem arrive_ack_with_retransmit_at_far
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg)
@@ -154,10 +157,11 @@ theorem arrive_ack_with_retransmit_at_far
     (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits)
     {step : arrive.Step} {c' : conn.Conn B E}
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c')) :
-    (ackClocks c'.retrans = ackClocks c.retrans ∨ ackClocks c'.retrans = (c.now, c.now)) ∧
+    StallClocks c.now c.retrans c'.retrans ∧
     (c.now = seq.FAR → c'.timers.retransmit = seq.FAR ∨
-      (c'.timers.retransmit = c.timers.retransmit ∧
-        (c.send.una.val < ack.val → ack = c.send.max))) := by
+      (¬ c.send.una.val < ack.val ∧ c'.timers.retransmit = c.timers.retransmit) ∨
+      (c.send.una.val < ack.val ∧ ack = c.send.max ∧ c.ecn.timer_hold = true ∧
+        c'.timers.retransmit = c.ecn.hold_end)) := by
   have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have inside := inRange
   have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
@@ -179,7 +183,7 @@ theorem arrive_ack_with_retransmit_at_far
       omega
     obtain ⟨step', c'', r, ⟨acc, -, -, -, -, -, -, -, -, -, -, nonadv, -, -, -, adv, -⟩, after, -⟩ :=
       accept_ack_stage_core iR iM eR eM lwB lwE
-        { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
+        { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans (hrun.trans acc)))

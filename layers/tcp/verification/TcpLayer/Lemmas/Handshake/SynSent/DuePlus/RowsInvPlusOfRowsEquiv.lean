@@ -172,7 +172,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
   obtain ⟨ha', hat'⟩ := hack_s
   subst hrow1; subst ha'; subst hat'
   rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-  · exact rowRecords_of_append (es := []) (persist := hptR) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
+  · exact rowRecords_of_append (es := []) (persist := fun _ => hptR) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
       rfl rfl rfl rfl rfl hle_now rfl
       (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl id
         rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
@@ -180,7 +180,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
       rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
       rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
   · rcases rearmed.row_change with rfl | ⟨_, _, run⟩
-    · exact rowRecords_of_append (es := []) (persist := hptR) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
+    · exact rowRecords_of_append (es := []) (persist := fun _ => hptR) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
         (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl id
           rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
@@ -190,7 +190,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
     · match run with
       | .owedAck (delayed_ack := hne) .. => exact absurd hack_far hne
       | .owed .. | .restart .. =>
-        exact rowRecords_of_append (es := []) (persist := hptR) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
+        exact rowRecords_of_append (es := []) (persist := fun _ => hptR) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
           rfl rfl rfl rfl rfl hle_now rfl
           (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl id
             rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)

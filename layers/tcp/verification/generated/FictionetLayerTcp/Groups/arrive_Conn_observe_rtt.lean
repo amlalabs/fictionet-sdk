@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_TcpSample
 public import FictionetCore.Groups.rtt_Tcp_observe
-public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.seq_min64
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

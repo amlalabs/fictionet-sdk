@@ -180,8 +180,9 @@ theorem same_ack_agreed_rto_fields
     · exact Bool.or_eq_true_iff.mpr (Or.inr h)
   · dsimp only [Fld.holds]
     intro _
-    rw [t_rtt, rtoEq]
-    exact hmatch0.rto_sync hft
+    rw [t_rtt]
+    rw [hentries, hagreed] at rtoEq ⊢
+    exact TcpLayerRtoWhole.stored_kept rtoEq (by simp [Entry.isRtt]) (hmatch0.rto_sync hft)
   · rw [t_rtt, rtoEq]
     exact fun h => h
 

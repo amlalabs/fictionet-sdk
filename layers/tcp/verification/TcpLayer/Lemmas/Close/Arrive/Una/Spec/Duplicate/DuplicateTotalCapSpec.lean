@@ -101,7 +101,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
       cg.mss = c.congestion.mss ∧
       (¬ DuplicateFirstGuard c window → c.congestion.recovery ≠ .Fast →
         rs = c.incarnation.resend ∧
-        sc.timer_resent_end = c.incarnation.send_cold.timer_resent_end) ∧
+        sc.timer_resent = c.incarnation.send_cold.timer_resent) ∧
       (c.congestion.mss.val ≤ c.congestion.ssthresh.val →
         cg.mss.val ≤ cg.ssthresh.val ∧
         (c.congestion.mss.val ≤ c.congestion.cwnd.val → cg.mss.val ≤ cg.cwnd.val)) := by
@@ -264,7 +264,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         cold.prev_loss_start = c.incarnation.send_cold.prev_loss_start ∧
         cold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧
         cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧ cold.ts_offset = c.incarnation.send_cold.ts_offset ∧
-        cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end ∧
+        cold.timer_resent = c.incarnation.send_cold.timer_resent ∧
         cold.sack_dups = c.incarnation.send_cold.sack_dups := by
       by_cases clear : 3#u64 ≤ cg2.duplicate_acks
       · exact ⟨c.incarnation.cold_mask, { counted.incarnation.send_cold with limited_credit := 0#u8 },
@@ -333,7 +333,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
           (PrevLossCap c = true → PreviousLossCapOutcome c cg3)) ∧
         (res1 ≠ conn.Resend.First → ka1 = c.incarnation.karn.active ∧ cg3 = cg2) ∧
         (res1 ≠ conn.Resend.First → rs1 = c.incarnation.resend ∧
-          sc1.timer_resent_end = c.incarnation.send_cold.timer_resent_end) ∧
+          sc1.timer_resent = c.incarnation.send_cold.timer_resent) ∧
         (c.congestion.mss.val ≤ c.congestion.ssthresh.val →
           c.congestion.mss.val ≤ cg3.ssthresh.val ∧
           (c.congestion.mss.val ≤ c.congestion.cwnd.val → c.congestion.mss.val ≤ cg3.cwnd.val)) := by
@@ -646,7 +646,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
       have kept := recoveryKept guard
       obtain ⟨e1, e2⟩ := hrsN (by rw [kept.2]; exact notFast)
       obtain ⟨e3, e4⟩ := hs1R (noFirst guard)
-      exact ⟨e1.trans e3, (congrArg conn.SendCold.timer_resent_end e2).trans e4⟩
+      exact ⟨e1.trans e3, (congrArg conn.SendCold.timer_resent e2).trans e4⟩
     case caps =>
       intro hg hcap
       have hres : res1 = conn.Resend.First := hiff1.mpr hg.2.2

@@ -391,7 +391,7 @@ theorem lost_unsent_step
       (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) :=
     ⟨keptB, clockB, queueB, ⟨cs2, hR_B, ⟨rowsB, P.records⟩, notBeforeB, dueB⟩,
       by rw [hostLogAll]; exact rel'.only_logged.append lifecycle.1,
-      by rw [hostLogAll]; exact rel'.open_first.append lifecycle.2⟩
+      by rw [hostLogAll]; exact rel'.opened.append lifecycle.2⟩
   -- the step's time
   have hclk_form : r.clock L now = t := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci, heff_eq]

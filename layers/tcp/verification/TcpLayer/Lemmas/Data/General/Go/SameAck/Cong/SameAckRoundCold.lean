@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.AcceptAckTail
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -202,7 +203,7 @@ variable {B E : Type}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
 open TcpLayerTopDataGeneralGoReactCong (ColdFrame ColdFrame.of_eq handle_ece_round_cold
-  take_window_cong_with_epoch zwp_acked_cong_with_epoch after_ack_cong_with_epoch SackEntryCong) in
+  after_ack_cong_with_epoch SackEntryCong) in
 /-- The ACK check on an ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2, CLOSE-WAIT, CLOSING or
 LAST-ACK row whose segment acknowledges SND.UNA, split at `duplicate` and the SACK entry check: `self2` is the row after the
 SACK and ECN-Echo steps (congestion only lowered, `round_end` kept or at
@@ -471,33 +472,10 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
   have hentryEpoch := hentry.2.2.imp_right And.right
   have hrest : c2.congestion = self4.congestion ∧ c2.sacked = self4.sacked ∧
       c2.send_cold = self4.send_cold ∧ c2.cc = self4.cc := by
-    obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
-    have e5 : self5.congestion = self4.congestion ∧ self5.sacked = self4.sacked ∧
-        self5.send_cold = self4.send_cold ∧ self5.cc = self4.cc := by
-      split at h5
-      · obtain ⟨_, _, h5⟩ := bind_ok_inv h5
-        have := take_window_cong_with_epoch h5
-        exact this
-      · rw [← ok_inj h5]; exact ⟨rfl, rfl, rfl, rfl⟩
-    obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
-    have e6 : self6.congestion = self5.congestion ∧ self6.sacked = self5.sacked ∧
-        self6.send_cold = self5.send_cold ∧ self6.cc = self5.cc := by
-      split at h6
-      · exact zwp_acked_cong_with_epoch h6
-      · rw [← ok_inj h6]; exact ⟨rfl, rfl, rfl, rfl⟩
-    obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
-    obtain ⟨self7, h7, hgo⟩ := bind_ok_inv hgo
-    have e7 : self7.congestion = self6.congestion ∧ self7.sacked = self6.sacked ∧
-        self7.send_cold = self6.send_cold ∧ self7.cc = self6.cc := by
-      split at h7
-      · obtain ⟨idl, w, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self6
-        rw [hrun] at h7
-        rw [← ok_inj h7]; exact ⟨rfl, rfl, rfl, rfl⟩
-      · rw [← ok_inj h7]; exact ⟨rfl, rfl, rfl, rfl⟩
-    obtain ⟨a1, a2, a3, a4⟩ := after_ack_cong_with_epoch hgo
-    exact ⟨a1.trans (e7.1.trans (e6.1.trans e5.1)), a2.trans (e7.2.1.trans (e6.2.1.trans e5.2.1)),
-      a3.trans (e7.2.2.1.trans (e6.2.2.1.trans e5.2.2.1)),
-      a4.trans (e7.2.2.2.trans (e6.2.2.2.trans e5.2.2.2))⟩
+    obtain ⟨last, tail, hgo⟩ := TcpEffect.accept_ack_tail hgo
+    obtain ⟨congestion, sacked, cold, control⟩ := after_ack_cong_with_epoch hgo
+    exact ⟨congestion.trans (congrArg (·.congestion) tail.1), sacked.trans (congrArg (·.sacked) tail.1),
+      cold.trans (congrArg (·.send_cold) tail.1), control.trans (congrArg (·.cc) tail.1)⟩
   have finish
       (duplicateStep : self3.cc.cubic.epoch_active = false ∨
         (self3.cc.cubic = self2.cc.cubic ∧ (self2.settings.algorithm = .Cubic →

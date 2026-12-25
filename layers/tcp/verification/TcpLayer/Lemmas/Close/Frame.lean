@@ -257,7 +257,8 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         intro i r' hsl
         obtain ⟨row, previous, stepped⟩ := slot_back hs hsl
         rw [stepped.1]
-        exact (hc.row_ecn_hold_clock i row previous).clock_mono hs.clock_le
+        exact (hc.row_ecn_hold_clock i row previous).of_frame rfl id rfl hs.clock_le
+          (now := stepped.2.1)
       case row_fresh_isn =>
         intro i r' hsl
         obtain ⟨row, previous, stepped⟩ := slot_back hs hsl
@@ -268,7 +269,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
   refine
     ⟨{ kept := hk, clock_inv := postClock, host_queue := ?_, witness := ⟨cs, postReads, ?w2, ?w3, ?w4⟩,
        only_logged := hl.host.symm ▸ hrel.only_logged
-       open_first := hl.host.symm ▸ hrel.open_first }, postReads, ?w2, ?w3, ?w4⟩
+       opened := hl.host.symm ▸ hrel.opened }, postReads, ?w2, ?w3, ?w4⟩
   · -- HostQueueInv
     obtain ⟨ost, ho, hlen, hk1, hnd, hab1, hab2⟩ := hq.owed_match
     obtain ⟨prs, hp, hpnd, hp1, hp2⟩ := hq.pending_reports_match
@@ -447,6 +448,9 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         text_kept := fun i r' inc ha => by
           obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
           exact (hdue.text_kept i r inc ha0).of_frame id
+        resend_kept := fun i r' inc ha => by
+          obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
+          exact (hdue.resend_kept i r inc ha0).of_frame id hcl
         fin_queued_progress := ?_
         unsent_progress := ?_
         pending_reset_tracked := ?_

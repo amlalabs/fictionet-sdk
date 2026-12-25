@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.OurSynsWs
 import TcpLayer.Lemmas.Handshake.Open.Unended
 import StackProofs.Top.Glue.PollEntryTcpEventMtuFresh
 import TcpLayer.Lemmas.Handshake.Open.Helpers
@@ -235,7 +236,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
             simp [aw, hr'_bnd, hr'_lp, hba_eq, la],
          by intro e he0; rw [hinc_log, List.mem_singleton] at he0; subst he0; rw [hr'_bnd, hba_eq],
          by intro x hx; rw [hsub_nm] at hx; simp [inc] at hx; subst hx; rfl⟩
-    case our_syns_ws => exact fun _ _ h1 => by cases h1
+    case our_syns_ws => exact .none rfl
     case settings_sync =>
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       rw [hinc_log]
@@ -300,7 +301,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
     rw [effectiveMtu_append, hdyn_proj]
     exact fresh_open_dynamicClockInv rel.clock_inv heff heq_fl rfl hcnt' hslot_cases hthl rfl rfl
       (by rw [hr'_now]; exact Nat.le_trans (rel.clock_inv.row_now_le at_ row hslot) (by rw [heff]; exact Nat.le_max_left _ _))
-      (fun _ _ hold _ => by rw [hr'_ecn] at hold; simp [conn.EcnState.OFF_eq] at hold)
+      (.of_free (by rw [hr'_ecn, conn.EcnState.OFF_eq]))
       (FreshIsnClock.of_no_four fun hft => by rw [hr'_st] at hft; exact hft)
   have hhq' : HostQueueInv mem laws s' (project (projectDynamicMtu (dynLog ++ [.settle (.base ev)]))) := by
     rw [hdyn_proj]
@@ -384,7 +385,6 @@ theorem TcpEventMtuOpenRel.step_open_passive
       slot_wf := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
         · have hwf := hrows0.slot_wf at_ row hslot
-          obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, counted⟩ := id hwf
           rw [show slotRecordId at_ row' = nm from rfl, hrmtu_nm]
           refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.recv_storage), (by rw [hr'_sbs]; exact hwf.send_storage),
             (by rw [hr'_er]; exact hwf.early_rows), (by rw [hr'_sck]; exact hwf.sacked_rows),
@@ -397,7 +397,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
             (fun _ => ⟨by simp [hr'_tm, conn.Timers.NONE_eq], inc, by simp [cs'], hrm_new, by omega⟩),
             (fun hft => by rw [hr'_st] at hft; exact False.elim hft),
             (by rw [hr'_flight]; exact FlightSlotWf.of_cleared _ _ _ _ _ _),
-            fun none_ => hr'_sent.2.trans (counted (by rw [← hr'_smax, ← hr'_iss]; exact none_))⟩
+            hwf.initial_none.of_frame hr'_iss hr'_sent.2 (by rw [hr'_smax]), fun _ => hr'_sbl⟩
           · exact ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
               fun hp => by rw [hr'_rbst]; exact hp, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
           · exact ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,
@@ -503,7 +503,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
     fun j rj hne => by rw [hslot_cases]; simp [Ne.symm hne, hne],
     { kept := hkept', clock_inv := hclk', host_queue := hhq',
       witness := by rw [hdyn_proj]; exact ⟨cs', incMtu', hreads', hrows', hrecs', hnb', hdue'⟩,
-      open_first := by rw [hdyn_proj, hthl]; exact rel.open_first.fresh hfresh,
+      opened := by rw [hdyn_proj, hthl]; exact rel.opened.fresh hfresh,
       resolution := by rw [hdyn_proj, hres_eq]; exact ⟨hBase, waits, trace, agrees, hwaiter⟩ }⟩
 
 end PassiveOpenStep

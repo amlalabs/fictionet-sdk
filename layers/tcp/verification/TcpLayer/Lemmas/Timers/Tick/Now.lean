@@ -100,7 +100,8 @@ theorem slotInv_now_bump {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     activeAt_back (row' := { row with now := n' }) h rfl rfl ha
   refine
     { row_now_le := hclk
-      row_ecn_hold_clock := h.row_ecn_hold_clock
+      row_ecn_hold_clock :=
+        h.row_ecn_hold_clock.of_frame rfl id rfl (Nat.le_refl _) (now := hle)
       row_fresh_isn := h.row_fresh_isn
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
@@ -148,6 +149,7 @@ theorem slotInv_now_bump {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       fin_queued_progress := fun inc ha => h.fin_queued_progress inc (hback inc ha)
       fin_queued_ready := fun inc ha => h.fin_queued_ready inc (hback inc ha)
       text_kept := fun inc ha => (h.text_kept inc (hback inc ha)).of_frame id
+      resend_kept := fun inc ha => (h.resend_kept inc (hback inc ha)).of_frame id
       unsent_progress := fun inc ha => h.unsent_progress inc (hback inc ha)
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }

@@ -1,9 +1,11 @@
+import TcpLayer.Top.Answers.NothingToSend
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckPredictedSteps
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckQuiet
 import TcpLayer.Top.CallForm.AdvanceUnaInnerHotResend
 import StackProofs.Top.Glue.PollPublicTcpLoopbackRtoPositive
 import StackProofs.Top.Glue.PollPublicTcpLoopbackWindow
 import TcpLayer.Lemmas.Arrive.AdvanceUnaHotFields
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! Native FIN ACK timing, control and window readbacks at FinWait2. -/
 
@@ -22,7 +24,7 @@ private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 /-- Retained native control fields before acknowledging the single sent FIN. The peer's ACK will
 advertise `window`, one less than before, as the FIN took one octet of it. -/
 structure LoopbackFinQuietAckInput (row : LoopbackTcpRow) (window : U16 := 8185#u16) : Prop where
-  window : row.incarnation.send.window.val = window.val + 1
+  window : row.incarnation.send.window.val = window.val + 1 ∧ LoopbackSendOpen row.incarnation.send
   warm : row.incarnation.cold_mask &&& planNewColdMask = 0#u8
   hotRx : row.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED) = 0#u8
   nonFast : row.incarnation.congestion.recovery ≠ .Fast
@@ -66,7 +68,7 @@ structure LoopbackFinWaitTwoAckReadback (before after : LoopbackTcpRow) (window 
   sendUna : after.incarnation.send.una = before.incarnation.send.max
   sendNext : after.incarnation.send.next = before.incarnation.send.max
   sendMax : after.incarnation.send.max = before.incarnation.send.max
-  sendWindow : after.incarnation.send.window = UScalar.cast .U64 window
+  sendWindow : after.incarnation.send.window = UScalar.cast .U64 window ∧ LoopbackSendOpen after.incarnation.send
   wl2 : after.incarnation.send.wl2 = before.incarnation.send.wl2 ∨
     after.incarnation.send.wl2 = before.incarnation.send.max
   fin : after.incarnation.send.fin = before.incarnation.send.fin
@@ -93,11 +95,13 @@ structure LoopbackFinWaitTwoAckReadback (before after : LoopbackTcpRow) (window 
 
 private theorem take_fin_ack_window (row : LoopbackTcpRow) (position una ack : U64) (window : U16)
     (before : row.incarnation.send.window.val = window.val + 1) (step : ack.val = una.val + 1)
-    (opened : 0 < window.val) :
-    ∃ wl1 wl2 : U64,
+    (opened : 0 < window.val) (some_ : row.incarnation.send.taken ≠ 0#u64)
+    (room : ack.val + window.val ≤ row.incarnation.send.edge.val)
+    (text : row.send_buffer.len = 0#usize) (fin : TcpLayerAnswers.FinSent row) :
+    ∃ wl1 wl2 taken : U64,
       arrive.Conn.take_window bRef bMut eRef eMut row position una ack (UScalar.cast .U64 window) =
-        ok { row with incarnation.send := { row.incarnation.send with window := (UScalar.cast .U64 window), wl1 := wl1, wl2 := wl2 } } ∧
-      (wl2 = row.incarnation.send.wl2 ∨ wl2 = ack) := by
+        ok { row with incarnation.send := { row.incarnation.send with window := (UScalar.cast .U64 window), wl1 := wl1, wl2 := wl2, taken := taken } } ∧
+      (wl2 = row.incarnation.send.wl2 ∨ wl2 = ack) ∧ taken ≠ 0#u64 := by
   have diff : ack - una = ok 1#u64 := by
     obtain ⟨n, run, value⟩ := Library.ok_of_spec (U64.sub_spec (x := ack) (y := una) (by omega))
     have exactValue : n = 1#u64 := UScalar.eq_of_val_eq (by
@@ -111,20 +115,28 @@ private theorem take_fin_ack_window (row : LoopbackTcpRow) (position una ack : U
     refine congrArg ok (UScalar.eq_of_val_eq ?_)
     rw [Library.u64_saturating_sub_val, before, wide]
     rfl
+  have opens : (UScalar.cast .U64 window : U64) ≠ 0#u64 := fun zero => by
+    have none := congrArg UScalar.val zero
+    rw [wide] at none
+    exact Nat.ne_of_gt opened none
+  have inside : ack.val + (UScalar.cast .U64 window : U64).val ≤ row.incarnation.send.edge.val := by
+    rw [wide]; exact room
   by_cases newer : updateWindowNewer row position ack = true
-  · refine ⟨position, ack, ?_, Or.inr rfl⟩
-    have update := update_window_scaled_eq bRef bMut eRef eMut row position ack (UScalar.cast .U64 window)
-    unfold updateWindowScaled at update
+  · refine ⟨position, ack, UScalar.cast .U64 window, ?_, Or.inr rfl, opens⟩
+    have update := loopback_update_window_inside bRef bMut eRef eMut row position ack
+      (UScalar.cast .U64 window) inside
     simp only [newer, ↓reduceIte] at update
     have noWiden : ¬ (UScalar.cast .U64 window : U64) > row.incarnation.send.window := by
       change ¬ row.incarnation.send.window.val < (UScalar.cast .U64 window : U64).val
       rw [before, wide]
       omega
     simp only [noWiden, ↓reduceIte] at update
-    exact (take_window_effect bRef bMut eRef eMut _ _ _ _ _ _).2 (.matched update rfl rfl)
-  · refine ⟨row.incarnation.send.wl1, row.incarnation.send.wl2, ?_, Or.inl rfl⟩
-    have update := update_window_scaled_eq bRef bMut eRef eMut row position ack (UScalar.cast .U64 window)
-    unfold updateWindowScaled at update
+    refine (take_window_effect bRef bMut eRef eMut _ _ _ _ _ _).2
+      ⟨.matched update rfl rfl, Eq.symm (TcpLayerAnswers.no_wait_taken ?_ ?_ ?_)⟩
+    exacts [fun _ => opens, text, fin]
+  · refine ⟨row.incarnation.send.wl1, row.incarnation.send.wl2, row.incarnation.send.taken, ?_, Or.inl rfl, some_⟩
+    have update := loopback_update_window_inside bRef bMut eRef eMut row position ack
+      (UScalar.cast .U64 window) inside
     simp only [newer, Bool.false_eq_true, ↓reduceIte] at update
     have stale : row.incarnation.send.wl1 ≠ position ∨ row.incarnation.send.wl2 ≠ ack := by
       by_contra both
@@ -133,11 +145,9 @@ private theorem take_fin_ack_window (row : LoopbackTcpRow) (position una ack : U
       rw [updateWindowNewer_iff, both.1, both.2]
       left
       exact ⟨rfl, by omega⟩
-    exact (take_window_effect bRef bMut eRef eMut _ _ _ _ _ _).2
-      (.shrunk_nonzero update stale diff shrink (fun zero => by
-        have none := congrArg UScalar.val zero
-        rw [wide] at none
-        exact Nat.ne_of_gt opened none))
+    refine (take_window_effect bRef bMut eRef eMut _ _ _ _ _ _).2
+      ⟨.shrunk_nonzero update stale diff shrink opens, Eq.symm (TcpLayerAnswers.no_wait_taken ?_ ?_ ?_)⟩
+    exacts [fun _ => opens, text, fin]
 
 private theorem fin_advance_retains_warm {row after : LoopbackTcpRow} {ack : U64}
     {stamps : Option (U32 × U32)}
@@ -170,13 +180,16 @@ private structure ClientFinAdvanceReadback (before out : LoopbackTcpRow) : Prop 
   sendUna : out.incarnation.send.una = before.incarnation.send.max
   sendNext : out.incarnation.send.next = before.incarnation.send.max
   sendMax : out.incarnation.send.max = before.incarnation.send.max
-  sendWindow : out.incarnation.send.window = before.incarnation.send.window
+  sendWindow : out.incarnation.send.window = before.incarnation.send.window ∧
+    out.incarnation.send.taken = before.incarnation.send.taken ∧
+    out.incarnation.send.edge = before.incarnation.send.edge
   wl2 : out.incarnation.send.wl2 = before.incarnation.send.wl2
   fin : out.incarnation.send.fin = before.incarnation.send.fin
   iss : out.incarnation.send.iss = before.incarnation.send.iss
   recv : out.incarnation.recv = before.incarnation.recv
   recvRing : out.recv_buffer = before.recv_buffer
   sendRing : RingWf (bufLaw vecTcpStorageLaws) out.send_buffer
+  sendLen : out.send_buffer.len.val ≤ before.send_buffer.len.val
   agreed : out.incarnation.agreed = before.incarnation.agreed
   ends : out.incarnation.ends = before.incarnation.ends
   txSum : out.incarnation.tx_base_sum = before.incarnation.tx_base_sum
@@ -234,7 +247,7 @@ private theorem client_fin_advance_readback (row out : LoopbackTcpRow) (seg : ar
   subst actual
   rcases facts with ⟨_, state, flightPost, ackOwed, _, _, idle, keepAlive, _, _, cold, _, _, now, _, _, _,
     ends, txSum, txMax, agreed, ackTimer, timeWait, persist, idleTimer, wake, iss, una, next, max, kept, _, wl2,
-    _, fin, sendRing, _, _, _, recv, congestion, rtt, rttConfig, _, _, _, _, _, reset, _, _, _, _, _, _, _, gen, settings, _, _, _, _, _, _,
+    _, fin, sendRing, _, len, _, recv, congestion, rtt, rttConfig, _, _, _, _, _, reset, _, _, _, _, _, _, _, gen, settings, _, _, _, _, _, _,
     reports, _, ecn, _, _, _, _, far, _, sackRuns, _⟩
   have ackClock := ackTimer.trans before.ackTimer
   have twClock := timeWait.trans before.timeWait
@@ -288,8 +301,9 @@ private theorem client_fin_advance_readback (row out : LoopbackTcpRow) (seg : ar
         out.incarnation.cold_mask.val &&& conn.COLD_TX.val := by
       rw [Nat.and_assoc, show planNewColdMask.val &&& conn.COLD_TX.val = conn.COLD_TX.val by rw [planNewColdMask_eq, conn.COLD_TX_val]; decide]
     rw [← keep, projected, show (0#u8 : U8).val = 0 by rfl, Nat.zero_and]
-  exact ⟨state, una, sendNext, max, kept, wl2, fin, iss, recv, rings.1, sendRing, agreed, ends, txSum, txMax, coldTxFalse,
-    now, idle.trans before.idle, last, reports, reset.trans before.reset, owner.trans before.owned, gen,
+  exact ⟨state, una, sendNext, max, ⟨kept, wl2.2⟩, wl2.1, fin, iss, recv, rings.1, sendRing,
+    len.trans_le (Nat.sub_le _ _), agreed, ends, txSum, txMax, coldTxFalse,
+    now, idle.trans before.idle, last, reports, reset.trans before.reset, owner.1.trans before.owned, gen,
     positive, ackOwed.trans before.ackOwed, ackClock, persistClock, twClock, idleClock,
     keepAlive.trans before.keepAlive, (by rw [resend]; split <;> first | rfl | exact before.resend), warm, retry,
     { iss, flight := sameFlight, sackedEmpty, congestion, rttConfig, rtt, retransmitTimer := disarm rfl before.noHold
@@ -317,11 +331,22 @@ theorem loopback_native_first_fin_ack_quiet (row : LoopbackTcpRow) (seg : arrive
   obtain ⟨go, afterState, afterUna, afterNext, afterFin, afterEmpty, _⟩ := finWait state
   subst result
   have actual := client_fin_advance_readback row z seg window ready before advance
-  obtain ⟨line1, line2, setWindow, line⟩ := take_fin_ack_window z z.incarnation.recv.next
+  have left : row.incarnation.send.max.val + window.val ≤
+      row.incarnation.send.una.val + row.incarnation.send.window.val := by
+    rw [ready.unitFlight, before.window.1]
+    omega
+  obtain ⟨line1, line2, taken2, setWindow, line, takenSome⟩ := take_fin_ack_window z z.incarnation.recv.next
     row.incarnation.send.una row.incarnation.send.max window
-    ((congrArg UScalar.val actual.sendWindow).trans before.window) ready.unitFlight opened
+    ((congrArg UScalar.val actual.sendWindow.1).trans before.window.1) ready.unitFlight opened
+    (by rw [actual.sendWindow.2.1]; exact before.window.2.1)
+    (by rw [actual.sendWindow.2.2]; exact Nat.le_trans left before.window.2.2)
+    (UScalar.eq_of_val_eq (Nat.le_zero.mp (actual.sendLen.trans_eq (congrArg UScalar.val empty)))) (.of_sent (actual.fin.trans ready.fin) (by
+      rw [actual.sendNext]
+      have high := ready.unitFlight
+      change row.incarnation.send.una.val < row.incarnation.send.max.val
+      omega))
   let adjusted : LoopbackTcpRow := { z with
-    incarnation.send := { z.incarnation.send with window := (UScalar.cast .U64 window), wl1 := line1, wl2 := line2 } }
+    incarnation.send := { z.incarnation.send with window := (UScalar.cast .U64 window), wl1 := line1, wl2 := line2, taken := taken2 } }
   have same : y = adjusted := Result.ok_injective (taken.symm.trans setWindow)
   subst y
   have acknowledged : (match adjusted.incarnation.send.fin with
@@ -365,7 +390,7 @@ theorem loopback_native_first_fin_ack_quiet (row : LoopbackTcpRow) (seg : arrive
     have open_ (offered : U64) (positive : 0 < offered.val) : (offered == 0#u64) = false :=
       beq_eq_false_iff_ne.mpr fun zero => Nat.ne_of_gt positive (congrArg UScalar.val zero)
     rw [wait, open_ (UScalar.cast .U64 window) (by rw [loopback_window_val]; exact opened),
-      open_ z.incarnation.send.window (by rw [actual.sendWindow, before.window]; exact Nat.succ_pos _)]
+      open_ z.incarnation.send.window (by rw [actual.sendWindow.1, before.window.1]; exact Nat.succ_pos _)]
   exact {
     quiet := {
       state := afterState
@@ -384,7 +409,12 @@ theorem loopback_native_first_fin_ack_quiet (row : LoopbackTcpRow) (seg : arrive
     sendUna := afterUna
     sendNext := afterNext
     sendMax := by rw [shape]; exact actual.sendMax
-    sendWindow := by rw [shape]
+    sendWindow := by
+      rw [shape]
+      refine ⟨rfl, before.window.2.acked actual.sendWindow.2.2 takenSome ?_⟩
+      change z.incarnation.send.una.val + (UScalar.cast .U64 window : U64).val ≤ _
+      rw [actual.sendUna, loopback_window_val]
+      exact left
     wl2 := by rw [shape]; exact line.imp (fun h => h.trans actual.wl2) id
     fin := afterFin
     recv := by rw [shape]; exact actual.recv

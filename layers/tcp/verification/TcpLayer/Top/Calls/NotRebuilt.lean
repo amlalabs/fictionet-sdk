@@ -41,7 +41,8 @@ theorem not_rebuilt (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
   have first {y : Tagged Msg} (member : .conn nm y ∈ toHostLog (project l)) (isOpen : y.ev.isOpen = true) :
       (subLog nm (toHostLog (project l)))[0]? = some y := by
     obtain ⟨i, place⟩ := List.mem_iff_getElem?.mp (TcpLayerCookie.mem_subLog_of_conn_mem' member)
-    obtain rfl := Uniq.open_index_zero record (base.open_first nm) (Uniq.passiveFirst_of_hostRules reads.2 nm) place isOpen
+    obtain rfl := Uniq.open_index_zero record (base.open_first.first nm)
+      (Uniq.passiveFirst_of_hostRules reads.2 nm) place isOpen
     exact place
   have none_ {i : Nat} {y : Tagged Msg} {r : Rx} {m : RecvMore}
       (place : (toHostLog (project l))[i]? = some (.conn nm y)) : y.ev ≠ .rebuilt (.received r m) := fun is => by

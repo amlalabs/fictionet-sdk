@@ -442,7 +442,15 @@ theorem peerFin_nonAdv_rto_last_karn_urgent_gen {s : Tcp M Bf Rn Rw Ow} {cs : Na
     unfold outstanding; rw [hiss_same, huna_same, hnxt_same]
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · -- `rto_sync`
-    intro _; rw [hrto_eq, hrtt']; exact hmatch0.rto_sync hft
+    intro _
+    have kept : rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc'.log) =
+        rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) := hrto_eq
+    rw [hrtt']
+    change (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc'.log)).rto ≤ _ ∧
+      _ = (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc'.log)).shortSyn ∧
+      _ ≤ TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto inc.agreed (entries inc'.log)
+    rw [hlog, List.append_assoc] at kept ⊢
+    exact TcpLayerRtoWhole.stored_kept kept (List.forall_mem_cons.mpr ⟨rfl, hnortt⟩) (hmatch0.rto_sync hft)
   · -- `last_send_rto`: vacuous while our SYN is unacknowledged (the log is not established)
     rcases hestC with ⟨hestL, hestAfter⟩ | hsynF
     swap

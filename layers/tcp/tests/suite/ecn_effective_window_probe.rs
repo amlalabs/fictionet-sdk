@@ -104,14 +104,15 @@ fn from_b(
     a.take(&BA, &out[..n + text.len()], Syns::Taken, now);
 }
 
-/// A full window of new
-/// data with ECT; the peer's segment ahead of RCV.NXT is adopted (SND.WL1
-/// moves past RCV.NXT); the peer's older data then acknowledges everything
-/// with ECN-Echo, but SEG.SEQ < SND.WL1, so SND.WND stays and the usable
-/// window is 0; the ECN-Echo reduces the window and owes a CWR; the persist
-/// timer sends one octet of new text into the zero window.
-#[test]
-fn probe_into_effective_zero_window_carries_no_ect_or_cwr() {
+/// The octets of the first window: three segments of the default 536-octet MSS (no MSS option).
+const W: u16 = 3 * 536;
+
+/// A full window of new data with ECT; the peer's segment ahead of RCV.NXT is adopted (SND.WL1
+/// moves past RCV.NXT); the peer's older data then acknowledges everything with ECN-Echo and
+/// offers `offered`, but SEG.SEQ < SND.WL1, so SND.WND stays and none of the last window taken
+/// is left; the ECN-Echo reduces the congestion window and owes a CWR. Answers the host, SND.UNA
+/// and RCV.NXT of the peer's data.
+fn after_older_ack(offered: u16) -> (Host, u64, u64) {
     let mut a = host(1 << 16, 21);
     let mut out = vec![0u8; 70000];
     a.connect(
@@ -129,15 +130,13 @@ fn probe_into_effective_zero_window_carries_no_ect_or_cwr() {
     crate::common::pull(&mut a, &mut out, 1).expect("SYN");
     let iss = a.rows[0].incarnation.send.iss;
     let peer_iss: u64 = 5_000_000;
-    // Three segments of the default 536-octet MSS (no MSS option).
-    let w: u16 = 3 * 536;
     from_b(
         &mut a,
         &mut out,
         peer_iss,
         iss + 1,
         SYN | ACK | ECE,
-        w,
+        W,
         &[],
         2,
     );
@@ -146,7 +145,7 @@ fn probe_into_effective_zero_window_carries_no_ect_or_cwr() {
     assert_eq!(a.rows[0].incarnation.agreed.ecn, Ecn::On);
 
     // 1. A full window of new data, with ECT.
-    let data = vec![b'd'; usize::from(w)];
+    let data = vec![b'd'; usize::from(W)];
     assert_eq!(
         crate::common::row_send(&mut a, 0, &data).unwrap(),
         data.len()
@@ -159,18 +158,18 @@ fn probe_into_effective_zero_window_carries_no_ect_or_cwr() {
     );
     while crate::common::pull(&mut a, &mut out, 3).is_some() {}
     let max = a.rows[0].incarnation.send.max;
-    assert_eq!(max, iss + 1 + u64::from(w));
+    assert_eq!(max, iss + 1 + u64::from(W));
 
     // 2. The peer's segment at RCV.NXT + 100 is adopted: SND.WL1 moves to it.
     let q = peer_iss + 1;
-    from_b(&mut a, &mut out, q + 100, iss + 1, ACK, w, &[b'p'; 10], 4);
+    from_b(&mut a, &mut out, q + 100, iss + 1, ACK, W, &[b'p'; 10], 4);
     while crate::common::pull(&mut a, &mut out, 4).is_some() {}
-    assert_eq!(a.rows[0].incarnation.send.window, u64::from(w));
+    assert_eq!(a.rows[0].incarnation.send.window, u64::from(W));
 
     // 3. The peer's data at RCV.NXT acknowledges SND.MAX with ECN-Echo.
     // SEG.SEQ < SND.WL1: no window update, the ACK takes W octets off the
     // usable window.
-    from_b(&mut a, &mut out, q, max, ACK | ECE, w, &[b'o'; 10], 5);
+    from_b(&mut a, &mut out, q, max, ACK | ECE, offered, &[b'o'; 10], 5);
     {
         let row = &a.rows[0].incarnation;
         assert_eq!(row.send.una, max);
@@ -178,6 +177,15 @@ fn probe_into_effective_zero_window_carries_no_ect_or_cwr() {
         assert!(row.ecn.cwr_owed, "the ECN-Echo reduced the window");
     }
     while crate::common::pull(&mut a, &mut out, 5).is_some() {}
+    (a, max, q)
+}
+
+/// The older segment offers nothing past what it acknowledges: the persist timer sends one octet
+/// of new text into the zero window.
+#[test]
+fn probe_into_effective_zero_window_carries_no_ect_or_cwr() {
+    let (mut a, max, q) = after_older_ack(0);
+    let mut out = vec![0u8; 70000];
 
     // 4. New text waits; the persist timer runs out and sends one octet.
     crate::common::row_send(&mut a, 0, b"more").unwrap();
@@ -207,8 +215,8 @@ fn probe_into_effective_zero_window_carries_no_ect_or_cwr() {
 
     // 5. The peer opens the window: the next new data carries the CWR.
     let probe_end = a.rows[0].incarnation.send.max;
-    from_b(&mut a, &mut out, q + 100, probe_end, ACK, w, &[], due + 1);
-    assert_eq!(a.rows[0].incarnation.send.window, u64::from(w));
+    from_b(&mut a, &mut out, q + 100, probe_end, ACK, W, &[], due + 1);
+    assert_eq!(a.rows[0].incarnation.send.window, u64::from(W));
     let mut cwr_seen = false;
     while let Some((len, net)) = crate::common::pull(&mut a, &mut out, due + 1) {
         let seg = segment::decode(&net, &out[..len]).unwrap();
@@ -220,4 +228,19 @@ fn probe_into_effective_zero_window_carries_no_ect_or_cwr() {
     }
     assert!(cwr_seen, "CWR on the first new data in the open window");
     assert!(!a.rows[0].incarnation.ecn.cwr_owed);
+}
+
+/// The older segment offers a window ahead of what it acknowledges: new text goes at once by
+/// SND.WND (RFC 9293 section 3.10.7.4), still with neither ECT nor CWR.
+#[test]
+fn text_before_the_edge_an_older_ack_offers_goes_at_once() {
+    let (mut a, max, _) = after_older_ack(W);
+    let mut out = vec![0u8; 70000];
+    crate::common::row_send(&mut a, 0, b"more").unwrap();
+    assert_eq!(a.rows[0].tx_tos(max, 4, ACK) & 3, 0, "no ECT");
+    let (len, net) = crate::common::pull(&mut a, &mut out, 6).expect("the text");
+    let sent = segment::decode(&net, &out[..len]).unwrap();
+    assert_eq!(len - usize::from(sent.fields.data_offset) * 4, 4);
+    assert_eq!(u64::from(sent.fields.sequence), max & 0xffff_ffff);
+    assert_eq!(sent.fields.flags & CWR, 0, "no CWR");
 }

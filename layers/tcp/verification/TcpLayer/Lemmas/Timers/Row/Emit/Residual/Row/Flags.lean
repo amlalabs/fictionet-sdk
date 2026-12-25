@@ -91,6 +91,7 @@ theorem plan_row_flag_facts {B E : Type}
   simp only [TcpEffect.plan_row_eq] at hrun
   obtain ⟨clock, readClock, hrun⟩ := bind_ok_inv hrun
   obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
+  obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
   obtain ⟨selected, _, hrun⟩ := bind_ok_inv hrun
   obtain ⟨plan, planned, hrun⟩ := bind_ok_inv hrun
   cases plan with
@@ -156,41 +157,11 @@ theorem plan_row_flag_facts {B E : Type}
       · simp only [lift, bind_ok] at hrun
         split at hrun
         · rename_i hseq_lt _
-          obtain ⟨⟨allow, checked⟩, hchk, hrun⟩ := bind_ok_inv hrun; simp only [uncurry_apply_pair] at hrun
-          obtain ⟨actualAllow, actual, actualRun, denied, allowed⟩ :=
-            TcpLayerRetransAllowed.retransmission_allowed_spec bR bM eR eM restarted pl.flags now
-          obtain ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (actualRun.symm.trans hchk))
-          subst actualAllow; subst actual
+          obtain ⟨allow, _, hrun⟩ := bind_ok_inv hrun
           cases allow with
           | true =>
             simp only [↓reduceIte] at hrun
-            have hsh := (allowed rfl).1
-            exact finishBuild checked pl
-              ⟨hrest_f.no_rst,
-                fun hb => by rw [show checked.incarnation.send = restarted.incarnation.send from congrArg (·.incarnation.send) hsh]; exact hrest_f.syn_at_iss hb,
-                fun htw => hrest_f.tw_ack_only ((congrArg (·.incarnation.state) hsh).symm.trans htw),
-                fun hss => hrest_f.synSent_only ((congrArg (·.incarnation.state) hsh).symm.trans hss),
-                fun h0 hq => by
-                  have hse : checked.incarnation.send = restarted.incarnation.send := congrArg (·.incarnation.send) hsh
-                  rw [hse] at hq ⊢; exact hrest_f.fin_queued_at_next h0 hq,
-                fun h0 at0 hs => by
-                  have hse : checked.incarnation.send = restarted.incarnation.send := congrArg (·.incarnation.send) hsh
-                  rw [hse] at hs ⊢; exact hrest_f.fin_sent_at_ge h0 at0 hs,
-                fun hsr h1 => hrest_f.syn_recv_syn_has_ack ((congrArg (·.incarnation.state) hsh).symm.trans hsr) h1,
-                fun h1 => by
-                  rw [show checked.incarnation.state = restarted.incarnation.state from congrArg (·.incarnation.state) hsh,
-                    show checked.incarnation.send = restarted.incarnation.send from congrArg (·.incarnation.send) hsh]
-                  exact hrest_f.syn_only_at_unacked h1,
-                fun hsr => hrest_f.synRecv_no_text ((congrArg (·.incarnation.state) hsh).symm.trans hsr),
-                fun h1 => by
-                  rw [show checked.incarnation.state = restarted.incarnation.state from congrArg (·.incarnation.state) hsh]
-                  exact hrest_f.syn_flags h1,
-                hrest_f.ack_unless_syn,
-                fun hsr h0 => by rw [hsh] at hsr ⊢; exact hrest_f.synRecv_fin_empty hsr h0,
-                fun h0 at0 hs => by rw [hsh] at hs ⊢; exact hrest_f.fin_sent_fresh h0 at0 hs,
-                fun hss => by rw [hsh] at hss ⊢; exact hrest_f.synSent_next_iss hss,
-                (by rw [hsh]; exact hrest_f.psh_of_text)⟩
-                (by rw [hsh]; exact hrest_h) hrun
+            exact finishBuild restarted pl hrest_f hrest_h hrun
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hrun
             obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
@@ -201,9 +172,7 @@ theorem plan_row_flag_facts {B E : Type}
             | some ack =>
               exact finishBuild _ ack (plan_ack_flag_facts bR bM eR eM _ ack hAck)
                 (plan_ack_held_below bR bM eR eM _ ack hAck (fun hsr hmax huna hun hnm => by
-                  have hden : checked = { restarted with incarnation.resend := conn.Resend.No } := (denied rfl).2
-                  rw [hden] at hsr hmax huna hun hnm
-                  have hb1 := hrest_h.2.2.2.2.2.2.1 hsr hmax huna hun hnm
+                  have hb1 := hrest_h.2.2.2.2.2.1 hsr hmax huna hun hnm
                   have hseq_iss := (hrest_f.syn_at_iss hb1).1
                   have hlt : pl.seq.val < restarted.incarnation.send.max.val := by
                     simpa [UScalar.lt_equiv] using hseq_lt

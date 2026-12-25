@@ -198,8 +198,9 @@ theorem tcp_no_hangs
         fun hr => by
           by_contra hn
           exact ceil ⟨hr, hn⟩
-      exact ⟨deferred_work_lt_of_below now rel e d below,
-        deferred_silentMss_lt_of_below now early rel e d below⟩
+      obtain ⟨es, rel₁⟩ := next rel e
+      exact ⟨deferred_work_lt_of_below now rel e rel₁ d below,
+        deferred_silentMss_lt_of_below now early rel e rel₁ d below⟩
   -- Silent moves lower `nhSilentMss now`.
   have silentLe : ∀ {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {k : Nat}, now.val < U64.max / 2 →
       Silent (tcpTakes mem) now s k s' →

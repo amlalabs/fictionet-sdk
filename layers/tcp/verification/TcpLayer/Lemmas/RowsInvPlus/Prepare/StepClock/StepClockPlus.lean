@@ -97,7 +97,7 @@ theorem step_clock_rel_with_reads_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
   have hRec' : RecordsInv deviceMtu laws (stepped s now) cs := recordsInv_of_rows_eq hRows.2 hrows_eq
   have hPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu (stepped s now) _ h :=
     ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
-      ⟨cs, hR', ⟨hRows', hRec'⟩, hnb', hdue'⟩, hRel'.only_logged, hRel'.open_first⟩
+      ⟨cs, hR', ⟨hRows', hRec'⟩, hnb', hdue'⟩, hRel'.only_logged, hRel'.opened⟩
   exact ⟨hstep, hrows_eq, hclk_eq, heff, hPlus, hR', ⟨hRows', hRec'⟩, hnb', hdue', hAt, hOn⟩
 
 /-- Unconditional `TcpTopInvPlus` preservation across `Tcp.step_clock`. -/

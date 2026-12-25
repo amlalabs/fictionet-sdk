@@ -14,6 +14,7 @@ public import FictionetLayerLink.Groups.Link_arp_group4
 public import FictionetLayerLink.Groups.Link_ours_loop
 public import FictionetLayerLink.Groups.Announced
 public import FictionetLayerLink.Groups.Insert
+public import FictionetLayerLink.Groups.Link_learn
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

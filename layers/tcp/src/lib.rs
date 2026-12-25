@@ -2389,7 +2389,7 @@ impl<M: Memory> Tcp<M> {
                 if let Some(row) = self.rows.row_mut(at)
                     && (row.incarnation.cold_mask & COLD_DEFERRED) != 0
                 {
-                    row.incarnation.cold_mask &= !COLD_DEFERRED;
+                    row.put_off(false);
                     row.owes = true;
                 }
                 at += 1;
@@ -2412,7 +2412,9 @@ impl<M: Memory> Tcp<M> {
             Prepared::Row(row) => {
                 if let Some(c) = self.rows.row_mut(row) {
                     c.arm_deferred_first(&self.built.plan, now);
-                    c.incarnation.cold_mask |= COLD_DEFERRED;
+                    // Text held back beside a put-off ACK waits from here.
+                    c.start_wait();
+                    c.put_off(true);
                     c.owes = false;
                 }
                 self.deferred_mask |= DEFERRED_ROWS;
@@ -2571,7 +2573,9 @@ impl<M: Memory> Tcp<M> {
         while at < count {
             if let Some(row) = self.rows.row(at) {
                 if has_deferred_rows && (row.incarnation.cold_mask & COLD_DEFERRED) != 0 {
-                    if time_advanced {
+                    // A user timeout reached at this clock ends the connection
+                    // at the next poll, put off or not (`tick_if_not_deferred`).
+                    if time_advanced || row.incarnation.user_timeout_at <= self.clock {
                         return 0;
                     }
                     let w = if row.incarnation.timers.wake < FAR {
@@ -3498,6 +3502,8 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     if row.syn_unsent() {
         seat_syn_iss(row, key, now);
     }
+    // What waits for the window may be due already.
+    row.resume_wait();
     let plan = match row.plan() {
         Planned::Segment(plan) => plan,
         Planned::Held => {

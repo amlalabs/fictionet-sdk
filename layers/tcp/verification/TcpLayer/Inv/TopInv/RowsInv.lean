@@ -58,6 +58,23 @@ def ClosedIncOk (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKe
     AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
     FinishedAckOkCalls l nm inc.agreed inc.proto)
 
+/-- Every closed log's facts are built here: the ones that only ask for the end follow from `endedNow`. -/
+theorem ClosedIncOk.of_ended {config : memory.Config} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {net : Network}
+    (endedNow : ended inc.proto = true) (route : network inc.pair = some net)
+    (replies : owedReplies inc.agreed inc.proto = [])
+    (aborts : pendingAbort inc.agreed inc.proto = false)
+    (done : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
+      (inc.own.any Ev.isRebuilt))
+    (timed : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) →
+      AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧ FinishedAckOkCalls l nm inc.agreed inc.proto)
+    (resends : RetransmittedOnExpiry inc.agreed (entries inc.log) := fun _ _ _ _ _ => Or.inr (Or.inr endedNow))
+    (opened : ActiveOpenSentOk net inc.agreed (entries inc.log) := fun _ _ _ _ _ _ _ => Or.inr endedNow) :
+    ClosedIncOk config key cookieKey deviceMtu l nm inc :=
+  ⟨endedNow, ⟨net, route, replies, aborts, fun _ => endedNow, done,
+    fun _ => Or.inr endedNow, fun _ => endedNow, resends, opened⟩, timed⟩
+
 end TcpLayerTopTimersTickLogParts
 
 namespace TcpLayerTopInv

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataHost
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataColdPlan
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataWrite
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataSent
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! # Native outbound initial-window TCP data on either established loopback row -/
 
@@ -34,13 +35,15 @@ structure LoopbackTcpEchoSendFields (row : LoopbackTcpRow)
   recvLen : row.recv_buffer.len = 0#usize
   stampsOff : row.incarnation.agreed.stamps = .Off
   txWarm : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
+  sendMss : row.incarnation.agreed.send_mss = 1460#u64
+  windowRoom : 6 ≤ row.incarnation.send.window.val
+  cwndRoom : 6 ≤ row.incarnation.congestion.cwnd.val
 
 /-- Additional fields consumed by the first six-byte data send on a live row. -/
 structure LoopbackTcpEchoInitialFields (row : LoopbackTcpRow)
     (localPort remotePort : U16) (sendSeq recvNext : U64) (window : U16 := 8192#u16) : Prop
     extends LoopbackTcpEchoSendFields row localPort remotePort sendSeq recvNext window where
-  sendWindow : row.incarnation.send.window = 8192#u64
-  sendMss : row.incarnation.agreed.send_mss = 1460#u64
+  sendWindow : row.incarnation.send.window = 8192#u64 ∧ LoopbackSendOpen row.incarnation.send
   cwnd : 1460 ≤ row.incarnation.congestion.cwnd.val
   issBound : row.incarnation.send.iss.val < U64.max
   nextNeIss : row.incarnation.send.next ≠ row.incarnation.send.iss
@@ -64,7 +67,7 @@ theorem LoopbackTcpEchoInitialFields.planned {row : LoopbackTcpRow} {localPort r
     output.Conn.plan bRef bMut eRef eMut { row with owes := true, send_buffer := tx } =
       ok (.Segment { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }) :=
   loopback_echo_six_bytes_plan_initial { row with owes := true, send_buffer := tx } sendSeq len fields.sent.state
-    fields.sent.sendNext fields.sent.sendUna fields.sent.sendMax fields.sendWindow fields.sent.sendFin
+    fields.sent.sendNext fields.sent.sendUna fields.sent.sendMax fields.sendWindow.1 fields.sent.sendFin
     fields.sendMss fields.cwnd fields.issBound fields.nextNeIss fields.sent.noPathRetry fields.sent.resend
     fields.txWarm fields.initial fields.countZero
 
@@ -130,7 +133,9 @@ theorem loopback_echo_data_host_readback
     prepared := .Row slot
     built := { plan := plan, header := 20#usize, window := window } }
   have selectedPlan := loopback_echo_six_bytes_plan_row_window window queued sendSeq host.key host.built
-    fields.sent.state fields.now fields.sent.sendMax planned build
+    fields.sent.state fields.now fields.sent.sendMax
+    (loopback_six_wait_kept (row := queued) len (fields.sent.sendNext.trans fields.sent.sendUna.symm)
+      fields.windowRoom fields.cwndRoom fields.sendMss fields.txWarm) planned build
   let put := fun nextRow => alloc.vec.Vec.mk (host.rows.slice.set_opt slot nextRow)
   have mutableRow : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut host.rows slot =
       ok (some queued, put) := (loopback_vec_row_mut host.rows slot).trans

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.OurSynsWs
 import TcpLayer.Lemmas.Frame.Outer.AckWithKeepsBinding
 import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.MssKept
@@ -592,9 +593,8 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     · obtain ⟨t', rfl⟩ := hws e hn
       rcases hmtu with hm' | hm' <;> cases hm'
   · dsimp only [Fld.holds]
-    rw [hproto, TcpLayerTopDataGeneralGoAdvRow.crossingSyns_cwnd _ _ hws,
-      TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hcrossing, hours]
-    exact hm.our_syns_ws
+    rw [hproto]
+    exact (hm.our_syns_ws.append hours).append (TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws)
   · change ended inc'.proto = false
     rw [hproto, TcpLayerTopDataGeneralGoAdvRow.ended_cwnd _ _ hws]
     exact hended1

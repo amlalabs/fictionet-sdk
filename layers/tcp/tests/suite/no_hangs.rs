@@ -18,7 +18,7 @@ use std::collections::VecDeque;
 
 use crate::common::{A_TO_B, B_TO_A, Heap, Opens, checksum, prepare};
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
-use fictionet_interface_streams::tcp::{TcpBound, TcpHostCall, TcpName};
+use fictionet_interface_streams::tcp::{TcpBound, TcpHostCall, TcpName, TcpSetting};
 use fictionet_layer_tcp::{
     Arenas, Bound, Config, Conn, Ends, FAR, NO_RESET, Run, Syns, Tcp, layout, runs_for,
 };
@@ -230,7 +230,20 @@ mod measure {
             + reached(i.timers.idle, clk)
             + reached(i.timers.retransmit, clk)
             + reached(i.timers.ack, clk)
-            + u128::from(!matches!(i.state, State::Closed))
+            + match i.state {
+                State::Closed => 0,
+                // The timeout sends SND.NXT back, and the SYN,ACK sent
+                // again can make the user timeout due.
+                State::SynReceived => {
+                    1 + reached(i.timers.retransmit, clk)
+                        + if i.send.next > i.send.una {
+                            0
+                        } else {
+                            1 - reached(i.timers.idle, clk)
+                        }
+                }
+                _ => 1,
+            }
     }
 
     pub fn reset_bit(c: &crate::Conn<Vec<u8>, Vec<crate::Run>>) -> u128 {
@@ -1168,7 +1181,12 @@ fn check(below: Below, seeds: u64) {
             run(seed, connections, bytes, resets, below, &mut seen);
         }
     }
-    report(&seen);
+    assert_ends(&seen);
+}
+
+/// The runs in `seen` ended, and every move lowered the measures.
+fn assert_ends(seen: &Seen) {
+    report(seen);
     assert!(seen.hangs.is_empty(), "moves at one time that never end");
     assert!(seen.over_ticks.is_empty(), "silent runs past ticks");
     assert!(
@@ -1355,6 +1373,46 @@ fn due_rest_at_far_clock_keeps_rank() {
         r < rank_before,
         "the rank falls: the wake FAR - 1 is not counted"
     );
+}
+
+/// A listener's half-open connection whose peer does not answer, with a user
+/// timeout before, at and after the first retransmission timeout: the SYN,ACK
+/// sent again lets a user timeout that ran out end the connection at the same
+/// time (`tickingCount`).
+#[test]
+fn no_hangs_half_open_user_timeout() {
+    let mut seen = Seen::default();
+    for below in [Below::Mixed, Below::Defers, Below::Refuses] {
+        for seed in 1..=60 {
+            for ms in [500, 1000, 1500, 4000] {
+                let mut rng = Rng(seed);
+                let mut a = made(1, 2048, 1, seed as u32);
+                let mut b = made(1, 2048, 1, seed as u32 + 100);
+                a.listen(0, 80, Bound::Any).expect("the row is closed");
+                let name = name_of(&a, 0).expect("the row listens");
+                let setting = TcpSetting::UserTimeoutMs(ms);
+                let _ = a.host_call(1, TcpHostCall::Set { name, setting });
+                let ends = Ends {
+                    network: B_TO_A,
+                    local_port: 1000,
+                    remote_port: 80,
+                };
+                b.connect(0, ends, 1).expect("the row is closed");
+                let mut syn = VecDeque::new();
+                drain_peer(&mut b, 1, &mut syn);
+                let _ = a.take(&B_TO_A, &syn[0], Syns::Taken, 1);
+                let ticks = ticks(&a);
+                let tag = format!("half-open, user timeout {ms}, seed {seed}, {below:?}");
+                let mut wire = VecDeque::new();
+                for now in [1, 501, 1001, 1002, 1501, 3001, 4001, 7001] {
+                    poll(
+                        &mut a, now, below, &mut rng, ticks, &mut wire, &mut seen, &tag,
+                    );
+                }
+            }
+        }
+    }
+    assert_ends(&seen);
 }
 
 /// A large flight refused one segment at a time: ESTABLISHED with the

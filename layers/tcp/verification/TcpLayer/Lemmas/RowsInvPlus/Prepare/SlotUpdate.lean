@@ -22,7 +22,6 @@ import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
-import TcpLayer.Lemmas.Frame.Resend
 import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
@@ -154,6 +153,7 @@ theorem slotInv_update_cc_local
       fin_queued_progress := fun inc ha => h.fin_queued_progress inc (hback inc ha)
       fin_queued_ready := fun inc ha => h.fin_queued_ready inc (hback inc ha)
       text_kept := fun inc ha => (h.text_kept inc (hback inc ha)).of_frame id
+      resend_kept := fun inc ha => (h.resend_kept inc (hback inc ha)).of_frame id
       unsent_progress := fun inc ha => h.unsent_progress inc (hback inc ha)
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
@@ -182,13 +182,12 @@ theorem rmi_denied_shape_update_local
     (persist wake : U64) (eff : U64) (hNow : row.now.val ≤ eff.val) :
     let current : conn.Conn Bf Rn :=
       { row with
-        incarnation.resend := .No,
         incarnation.timers := { row.timers with persist := persist, wake := wake } }
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm { current with owes := false } inc ∧
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm { current with now := eff } inc := by
   intro current
   have hcur : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm current inc :=
-    TcpLayerTopFrame.rowMatchesInc_row_step (TcpLayerTopFrame.rowMatchesInc_resend hm .No (.inr rfl)) []
+    TcpLayerTopFrame.rowMatchesInc_row_step hm []
       (fun p _ => by cases p <;> simp [current, TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer])
       (fun f hf => by cases f <;> exact absurd hf (by decide))
   refine ⟨?_, TcpLayerTopTimersTickRfc.rmi_now_bump hcur hNow⟩
@@ -441,6 +440,7 @@ theorem rel_of_slot_update_in_cs_plus
       fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
       fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2
       text_kept := fun j r inc ha => (hall j r ha.1).text_kept inc ha.2
+      resend_kept := fun j r inc ha => (hall j r ha.1).resend_kept inc ha.2
       unsent_progress := fun j r inc ha => (hall j r ha.1).unsent_progress inc ha.2
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha => (hall j r ha.1).pending_report_pullable inc ha.2 }
@@ -450,7 +450,7 @@ theorem rel_of_slot_update_in_cs_plus
     rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation hgen]
     exact old.of_kept (fun inc last => hrec_new inc last) arming retry
   exact ⟨hRel.kept, hClk', hQ', ⟨cs, hR, ⟨hRows', hRec'⟩, hnb', hdue'⟩,
-    hRel.only_logged, hRel.open_first⟩
+    hRel.only_logged, hRel.opened⟩
 
 theorem rel_row_now_bump_plus
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -484,7 +484,7 @@ theorem rel_row_now_bump_plus
         rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
         (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hNowLe))
   exact ⟨rel'.kept, rel'.clock_inv, rel'.host_queue, ⟨cs, hR, ⟨rows', hRec'⟩, nb', due'⟩,
-    rel'.only_logged, rel'.open_first⟩
+    rel'.only_logged, rel'.opened⟩
 
 end RowTickOfferAndPreparePlus
 

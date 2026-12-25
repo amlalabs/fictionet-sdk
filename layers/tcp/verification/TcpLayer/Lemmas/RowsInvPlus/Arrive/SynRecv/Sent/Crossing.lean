@@ -12,6 +12,8 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.Recovery.Base.HoldAgreed
+import TcpLayer.Lemmas.Row.Recovery.Base.TimerAgreed
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.AgreedSame.Base
@@ -179,6 +181,8 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
       rto_est_sync := by have o := old.rto_est_sync; unfold RtoEst at o ⊢; simpa only [hl, hp, e_rto] using o
       last_send_sync := old.last_send_sync
       deferred_origin := fun four => ?_
+      timer_start := old.timer_start.agreed_same hS'
+      hold_start := old.hold_start.agreed_same hS'
       una_since_far := old.una_since_far
       rxt_high := fun hf hep z lo hi hz => by
         change (lossEpisode a' (entries inc.log)).1.isSome = true at hep

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.alive_Conn_put_off
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.DEFERRED_ROWS
@@ -46,15 +47,13 @@ def Tcp.clear_deferred_loop
         let i ← lift (row.incarnation.cold_mask &&& conn.COLD_DEFERRED)
         if i != 0#u8
         then
-          let i1 ← lift (~~~ conn.COLD_DEFERRED)
-          let i2 ← lift (row.incarnation.cold_mask &&& i1)
-          ok (row_mut_back (some
-            {
-              row
-                with
-                incarnation := { row.incarnation with cold_mask := i2 },
-                owes := true
-            }))
+          let row1 ←
+            alive.Conn.put_off
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row false
+          ok (row_mut_back (some { row1 with owes := true }))
         else ok (row_mut_back o)
     let at1 ← «at» + 1#usize
     Tcp.clear_deferred_loop memoryMemoryInst t1 count at1

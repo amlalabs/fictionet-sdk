@@ -93,11 +93,15 @@ theorem entered_fast {row : conn.Conn B E} {m : U64} (ent : Entered row) (next :
 
 /-- The fast clauses of a row read through the fields the ACK stage copies from `selected`. -/
 theorem fast_of_selected {row selected : conn.Conn B E} {m : U64}
-    (rRes : row.incarnation.resend = selected.incarnation.resend)
+    (rRes : row.incarnation.resend = selected.incarnation.resend ∨
+      TcpLayerTopCloseArriveAckSyncSpec.ResentIntoClosed selected row)
     (rCold : row.send_cold = selected.send_cold) (rNext : row.send.next = selected.send.next)
     (rowCong : row.congestion = selected.congestion) (rowMax : row.send.max = m)
-    (h : FastRow selected m) : FastRow row row.send.max :=
-  { next_eq := by rw [rNext, rowMax]; exact h.next_eq,
+    (h : FastRow selected m) : FastRow row row.send.max := by
+  have atMax : row.send.next = row.send.max := by rw [rNext, rowMax]; exact h.next_eq
+  have rRes := rRes.resolve_right fun resent => resent.next_ne_max atMax
+  exact {
+    next_eq := atMax,
     credit_zero := by rw [rCold]; exact h.credit_zero,
     budget_positive := by rw [rCold]; exact h.budget_positive,
     lost_budget := by rw [rRes, rCold]; exact h.lost_budget,
@@ -181,10 +185,24 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   -- the sent count after the stage never exceeds the old one
   by_cases adv : before.send.una.val < ack.val
   · -- an ACK of new data
-    have run := (advSpec adv).1
+    obtain ⟨advanced, run, stepped⟩ := (advSpec adv).1
     have aRecover : acked.congestion.recover = before.congestion.recover := (advSpec adv).2.1
-    obtain ⟨aNext, cbA, faA, aZero, aIw⟩ := TcpLayerTopAckStageGate.advance_una_inner_gate iR iM eR eM
-      prepared acked ack _ _ run
+    obtain ⟨aNext, cbA, faA, aZero, aIw⟩ : acked.send.next = (if prepared.send.next < ack then ack else prepared.send.next) ∧
+        TcpLayerTopAckStageGate.CB prepared acked ∧
+        (prepared.congestion.recovery = .Fast →
+          prepared.congestion.recover.val + 1 ≤ prepared.send.max.val →
+          ¬ prepared.congestion.recover.val < ack.val → acked.congestion.recovery = .Fast →
+          TcpLayerTopAckStageGate.FastAcked prepared acked ∧
+            TcpLayerTopAckStageGate.RoundFeedback prepared acked ack) ∧
+        (LimitedMask prepared → acked.send_cold.limited_credit = 0#u8) ∧
+        (prepared.send.una.val < ack.val → ack.val = prepared.send.iss.val + 1 →
+          TcpLayerTopAckStageGate.iwBit acked = conn.COLD_IW.val) := by
+      have facts := TcpLayerTopAckStageGate.advance_una_inner_gate iR iM eR eM prepared advanced ack
+        _ _ run
+      rw [stepped]
+      refine ⟨facts.1, facts.2.1, fun fast recoverMax within stays => ?_, facts.2.2.2⟩
+      obtain ⟨fastAcked, feedback⟩ := facts.2.2.1 fast recoverMax within stays
+      exact ⟨fastAcked, ⟨feedback.timing.last, feedback.timing.until_⟩, feedback.count⟩
     have aL : LimitedMask acked := cbA.limited pL
     have aNextMax : before.send.next = before.send.max → acked.send.next = before.send.max := by
       intro e

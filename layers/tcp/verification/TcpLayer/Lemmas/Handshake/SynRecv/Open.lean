@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Arrive.AckOfSyn
 import TcpLayer.Effect.Ring.Clear
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -290,7 +291,7 @@ def synAckedRow (c : conn.Conn B E) (w mw wl1 wl2 : U64) (cm : U8) : conn.Conn B
     incarnation.state := if finNone c.incarnation.send.fin then .Established else .FinWait1,
     changed := true,
     incarnation.cold_mask := cm,
-    incarnation.send := { c.incarnation.send with window := w, wl1 := wl1, wl2 := wl2, max_window := mw } }
+    incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send w wl1 wl2 with max_window := mw } }
 
 theorem synAckedRow_state (c : conn.Conn B E) (w mw wl1 wl2 : U64) (cm : U8) :
     (synAckedRow c w mw wl1 wl2 cm).state = .Established ∨
@@ -305,6 +306,7 @@ theorem synAckedRow_established_fin_none (c : conn.Conn B E) (w mw wl1 wl2 : U64
     (established : (synAckedRow c w mw wl1 wl2 cm).state = .Established) :
     (synAckedRow c w mw wl1 wl2 cm).send.fin = .None := by
   cases fin : c.incarnation.send.fin <;> simp [synAckedRow, finNone, fin] at established ⊢
+  exact fin
 
 #print axioms synAckedRow_established_fin_none
 
@@ -350,7 +352,7 @@ theorem arrive_ack_syn_received_accept (c : conn.Conn B E) (sg : arrive.Seg)
         incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1
         changed := true
         incarnation.cold_mask := cm
-        incarnation.send := { c.incarnation.send with window := w, max_window := mw, wl1 := wl1, wl2 := ack } } := by
+        incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send w wl1 ack with max_window := mw } } := by
     unfold synAckedRow finNone
     cases c.incarnation.send.fin <;> rfl
   refine ⟨w, mw, wl1, cm,

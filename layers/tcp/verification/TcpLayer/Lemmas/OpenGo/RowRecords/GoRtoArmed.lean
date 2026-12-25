@@ -710,20 +710,11 @@ theorem ack_iw_count (k : TailKeep c2 c')
       rw [henv.peer_syn, sent, decide_eq_true acked]
       rfl
     exact same (history.mp live)
-  have closeRow : c.state = .FinWait1 ∨ c.state = .Closing := by
-    rcases (hRows.syn_una_iss_sync at_ c hslot hst.four).2 beforeSyn with e | e | e | e
-    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
-    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
-    · exact Or.inl e
-    · exact Or.inr e
+  obtain ⟨closeRow, length⟩ := syn_unacked hRows hslot hst hm hrec henv beforeSyn
   have fin : c.send.fin ≠ .None := hm.fin_in_closing (by
     rcases closeRow with e | e
     · exact Or.inl e
     · exact Or.inr (Or.inr (Or.inl e)))
-  have length : c.send_buffer.len = 0#usize := by
-    rcases closeRow with e | e
-    · exact hm.syn_unacked_no_text hst.four beforeSyn e
-    · exact hrec.2.1.closing_no_text e beforeSyn
   have lengthAfter := (TcpLayerTopOpenGoReads.ack_buffer_frame (bufLaw laws) (runsLaw laws) henv hack).1
   rw [length] at lengthAfter
   obtain ⟨_, _, _, _, _, _, iss, max, _⟩ :=

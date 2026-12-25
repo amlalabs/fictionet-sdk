@@ -140,10 +140,6 @@ def MtuRecordsInv (incMtu : Nat → Nat → U32) {mem : memory.Memory M Bf Rn Rw
 structure MtuNotBeforeInv (incMtu : Nat → Nat → U32) (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) : Prop where
-  rto_floor : ∀ i row inc, MtuActiveRowInc incMtu mem laws s cs l i row inc →
-    row.timers.retransmit ≠ seq.FAR →
-    ∃ t_arm, t_arm ≤ row.now.val ∧
-      min (t_arm + max 1000 row.rtt.rto.val) seq.FAR.val ≤ row.timers.retransmit.val
   persist_floor : ∀ i row inc, MtuActiveRowInc incMtu mem laws s cs l i row inc →
     row.timers.persist ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row.now.val ∧
@@ -243,7 +239,7 @@ structure MtuDueInv (incMtu : Nat → Nat → U32) (mem : memory.Memory M Bf Rn 
     row.send.una = row.send.max →
     row.send_buffer.len = 0#usize →
     row.ecn.timer_hold = false →
-    RowReadyOrDeferred row ∨ row.send.window = 0#u64
+    RowReadyOrDeferred row ∨ WindowShut row.send
   unsent_progress : ∀ i row inc, MtuActiveRowInc incMtu mem laws s cs l i row inc →
     HasFourTuple row.state →
     row.state ≠ .SynSent →
@@ -347,7 +343,7 @@ structure TcpEventMtuOpenRel (mem : memory.Memory M Bf Rn Rw Ow)
     MtuRecordsInv incMtu laws s cs ∧
     MtuNotBeforeInv incMtu mem laws s cs (project (projectDynamicMtu dynLog)) ∧
     MtuDueInv incMtu mem laws s cs (project (projectDynamicMtu dynLog))
-  open_first : OpenFirstLog (toHostLog (project (projectDynamicMtu dynLog)))
+  opened : OpenedLog (toHostLog (project (projectDynamicMtu dynLog)))
   resolution : ∃ hBase waits,
     ResolutionTrace (resolutions (project (projectDynamicMtu dynLog))) waits ∧
     ResolutionHistoryAgrees (resolutions (project (projectDynamicMtu dynLog))) hBase ∧
@@ -401,14 +397,14 @@ theorem TcpEventMtuOpenRel.of_fixed {initMtu : U32} {s : Tcp M Bf Rn Rw Ow}
             hrows.unique_tcb, hrows.reopen_saved_sync, hrows.gen_mono,
             hrows.handOffs_complete, hrows.handoff_recipient, hrows.handoff_isn_floor⟩,
           hrecs.records,
-          ⟨hnb.rto_floor, hnb.persist_floor, hnb.persist_at_una, hnb.time_wait_exact,
+          ⟨hnb.persist_floor, hnb.persist_at_una, hnb.time_wait_exact,
             hnb.time_wait_only, hnb.user_timeout_valid, hnb.idle_positive_and_eligible,
             hnb.idle_deadlines_exact, hnb.rtt_min_floor, hnb.timers_wake_eq⟩,
           ⟨hdue.owed_conn_replies, hdue.active_open_syn_due, hdue.ack_deadline_armed,
             hdue.unacked_rto_armed, hdue.unacked_retransmit_armed, hdue.zwp_armed,
             hdue.fin_queued_progress, hdue.fin_queued_ready, hdue.unsent_progress,
             hdue.pending_reset_tracked, hdue.pending_report_pullable⟩⟩
-      open_first := by rw [projectDynamicMtu_map_settle]; exact topInv.open_first
+      opened := by rw [projectDynamicMtu_map_settle]; exact topInv.opened
       resolution := by
         rw [projectDynamicMtu_map_settle]
         exact ⟨hBase, waits, trace, agrees, accounted⟩ }
@@ -447,8 +443,7 @@ theorem mtuWitness_of_same_fields {incMtu : Nat → Nat → U32}
       fun i row inc ha => hrows.handoff_recipient i row inc ((hact i row inc).mp ha),
       fun k twNm x t at_ row inc y ha => hrows.handoff_isn_floor k twNm x t at_ row inc y ((hact at_ row inc).mp ha)⟩,
     fun i row hs => hrecs i row ((hslot i row).mp hs),
-    ⟨fun i row inc ha => hnb.rto_floor i row inc ((hact i row inc).mp ha),
-      fun i row inc ha => hnb.persist_floor i row inc ((hact i row inc).mp ha),
+    ⟨fun i row inc ha => hnb.persist_floor i row inc ((hact i row inc).mp ha),
       fun i row inc ha => by rw [hC]; exact hnb.persist_at_una i row inc ((hact i row inc).mp ha),
       fun i row inc ha => hnb.time_wait_exact i row inc ((hact i row inc).mp ha),
       fun i row hs => hnb.time_wait_only i row ((hslot i row).mp hs),
@@ -532,7 +527,7 @@ theorem TcpEventMtuOpenRel.set_device_mtu {initMtu newMtu : U32}
         obtain ⟨hr', hrc', hnb', hd'⟩ :=
           mtuWitness_of_same_fields (s' := { s with device_mtu := newMtu }) hrows hrecs hnb hdue rfl rfl rfl rfl
         exact ⟨cs, incMtu, hReads', hr', hrc', hnb', hd'⟩
-      open_first := by rw [hProjLog]; exact rel.open_first
+      opened := by rw [hProjLog]; exact rel.opened
       resolution := by
         rw [hProjLog]
         obtain ⟨hBase, waits, trace, agrees, accounted⟩ := rel.resolution
@@ -556,7 +551,7 @@ theorem TcpEventMtuOpenRel.with_too_big {initMtu : U32}
         obtain ⟨hr', hrc', hnb', hd'⟩ :=
           mtuWitness_of_same_fields (s' := { s with too_big := next }) hrows hrecs hnb hdue rfl rfl rfl rfl
         exact ⟨cs, incMtu, hreads, hr', hrc', hnb', hd'⟩
-      open_first := of
+      opened := of
       resolution := ⟨hBase, waits, tr, ag, acc⟩ }
 
 /-- Existential evolving dynamic-MTU TCP layer invariant over `(s, h)` for

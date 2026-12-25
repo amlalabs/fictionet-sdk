@@ -70,7 +70,7 @@ theorem received_settings_field
 SND.MAX, the send FIN, the user settings and the repair flag. -/
 def goSliceChanged : List TcpLayerTopFrame.Part :=
   [.bound, .opened, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext,
-    .sendWindow, .sendWl, .sendMaxWindow, .sendBuffer, .recvNext, .recvEdge, .recvIrs, .recvFin,
+    .sendWindow, .sendTaken, .sendEdge, .sendWl, .sendMaxWindow, .sendBuffer, .recvNext, .recvEdge, .recvIrs, .recvFin,
     .recvBuffer, .recvEarly, .recvUrgent, .recvUnack, .recvColdUrgent, .recvColdTs, .recvColdFin,
     .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed,
     .nagle, .userTimeoutMs, .keepAliveMs, .tos, .hopLimit, .retransState, .congestion, .cubic,
@@ -126,6 +126,7 @@ open TcpLayerTopFrame (Fld) in
 theorem goSlice_fld_exhaust (f : Fld)
     (htouched : f.Touched goSliceChanged goSliceKept = true)
     (h0 : f ≠ .ts_sync) (h1 : f ≠ .ack_timer_unacked) (h2 : f ≠ .snd_sync)
+    (h2e : f ≠ .edge_sync)
     (h3 : f ≠ .no_pending_obl) (h4 : f ≠ .cong_sync) (h5 : f ≠ .ecn_sync) (h6 : f ≠ .owed_sync)
     (h7 : f ≠ .alive_sync) (h8 : f ≠ .ack_allowance_sync) (h9 : f ≠ .retrans_sync)
     (h10 : f ≠ .karn_sync) (h11 : f ≠ .retrans_timer_ge_lastSend)

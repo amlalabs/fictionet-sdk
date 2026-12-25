@@ -5,15 +5,16 @@ import TcpLayer.Effect.Tcp.Earliest
 /-! # The host's wake against one row
 
 `Tcp::wake` is no later than the timers of any row that is not put off at the host's clock, and it is
-0 for such a row that owes an ACK or a keep-alive, or that was put off earlier. For a row put off at the host's clock it
-is no later than the row's timers or the next millisecond, whichever is later. -/
+0 for such a row that owes a segment, or that was put off earlier. For a row put off at the host's clock it
+is no later than the row's timers or the next millisecond, whichever is later, and it is 0 once the row's user
+timeout is reached. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv
 open TcpLayerHostWalks (walk)
 open TcpLayerTopTimersWake (planOf walkEnd earliest_loop_spec near_max_loop_spec)
-open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing keep_alive_owed_plan_not_nothing)
+open TcpLayerTopTimersPlan (planOf_total)
 open TcpLayerTopTimersWakeStep (isDefRow earliest_deferred_with_bounds)
 open TcpLayerScoreboard (ok_inj)
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -32,20 +33,13 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 def RowPutOff (s : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) : Prop :=
   (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ s.clock = s.deferred_at
 
-/-- An ACK, or a keep-alive with nothing outstanding, in a state that sends it. -/
-def Owed (row : conn.Conn Bf Rn) : Prop :=
-  (row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧ row.ack_owed = true) ∨
-    (TcpEffect.KeepAliveEligible row.state ∧ row.keep_alive_owed = .Owed ∧ row.send.max = row.send.una)
+/-- The row plans a segment. -/
+def Plans (mem : memory.Memory M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) : Prop :=
+  ∀ p, planOf mem row = ok p → p ≠ .Nothing
 
-/-- The row owes one of them now, or the layer below put it off. -/
-def OwesNow (row : conn.Conn Bf Rn) : Prop :=
-  (Owed row ∧ row.owes = true) ∨ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
-
-private theorem Owed.plans {p : output.Planned} (owed : Owed row) (plan : planOf mem row = ok p) :
-    p ≠ .Nothing := by
-  rcases owed with ⟨open_, connected, sent, ack⟩ | ⟨state, owed, empty⟩
-  · exact ack_owed_plan_not_nothing mem row p plan ack open_ connected sent
-  · exact keep_alive_owed_plan_not_nothing mem row p plan state owed empty
+/-- The row owes a segment now, or the layer below put it off. -/
+def OwesNow (mem : memory.Memory M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) : Prop :=
+  (Plans mem row ∧ row.owes = true) ∨ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
 
 private theorem le_far (x : U64) : x.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
 
@@ -63,8 +57,9 @@ private theorem wake_le {m b : U64} (least : m.val ≤ b.val) (same : m ≠ seq.
 theorem wake_row (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (queue : HostQueueInv mem laws s l) (slot : SlotSome mem s i row) (live : row.state ≠ .Closed)
     (run : (tcpTakes mem).LayerInst.wake s = ok w) :
-    (¬ RowPutOff s row → w.val ≤ row.timers.wake.val ∧ (OwesNow row → w.val = 0)) ∧
-      (RowPutOff s row → w.val ≤ max (s.deferred_at.val + 1) row.timers.wake.val) := by
+    (¬ RowPutOff s row → w.val ≤ row.timers.wake.val ∧ (OwesNow mem row → w.val = 0)) ∧
+      (RowPutOff s row → w.val ≤ max (s.deferred_at.val + 1) row.timers.wake.val ∧
+        (row.user_timeout_at.val ≤ s.clock.val → w.val = 0)) := by
   change Tcp.earliest mem s = ok w at run
   obtain ⟨count, counted, _⟩ := rows.count_ok
   have plans : ∀ (j : Usize) (row : conn.Conn Bf Rn), j.val < count.val →
@@ -75,10 +70,11 @@ theorem wake_row (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
   rw [counted] at countedAgain
   obtain rfl := ok_inj countedAgain
   have atZero : w = 0#u64 →
-      (¬ RowPutOff s row → w.val ≤ row.timers.wake.val ∧ (OwesNow row → w.val = 0)) ∧
-        (RowPutOff s row → w.val ≤ max (s.deferred_at.val + 1) row.timers.wake.val) := by
+      (¬ RowPutOff s row → w.val ≤ row.timers.wake.val ∧ (OwesNow mem row → w.val = 0)) ∧
+        (RowPutOff s row → w.val ≤ max (s.deferred_at.val + 1) row.timers.wake.val ∧
+          (row.user_timeout_at.val ≤ s.clock.val → w.val = 0)) := by
     rintro rfl
-    exact ⟨fun _ => ⟨Nat.zero_le _, fun _ => rfl⟩, fun _ => Nat.zero_le _⟩
+    exact ⟨fun _ => ⟨Nat.zero_le _, fun _ => rfl⟩, fun _ => ⟨Nat.zero_le _, fun _ => rfl⟩⟩
   have masked (bit : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) :
       ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true :=
     bne_iff_ne.mpr (queue.deferred_rows_sync ⟨i, row, slot, live, bit⟩)
@@ -91,7 +87,11 @@ theorem wake_row (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
       plans _ ((owedLaw laws).as_ref s.owed)
     rw [run'] at run
     obtain rfl := ok_inj run
-    refine ⟨fun free => ?_, fun ⟨bit, _⟩ => (deferred i row inside read ⟨masked bit, bit⟩).2⟩
+    refine ⟨fun free => ?_, fun ⟨bit, _⟩ => ⟨(deferred i row inside read ⟨masked bit, bit⟩).2, fun late => ?_⟩⟩
+    swap
+    · rcases facts with zero | ⟨-, calm, -⟩
+      · rw [zero]; rfl
+      · exact (calm ⟨i, row, Nat.zero_le _, inside, read, .inr ⟨⟨masked bit, bit⟩, late⟩⟩).elim
     rcases facts with zero | ⟨sameClock, cold, m, least, same, _⟩
     · exact (atZero zero).1 free
     have notDeferred : ¬ isDefRow ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row :=
@@ -101,8 +101,8 @@ theorem wake_row (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     swap
     · exact absurd ⟨masked bit, bit⟩ notDeferred
     obtain ⟨p, plan⟩ := plans i row inside read
-    exact (cold ⟨i, row, p, Nat.zero_le _, inside, read, notDeferred, plan, owes.2,
-      Or.inr (owes.1.plans plan)⟩).elim
+    exact (cold ⟨i, row, Nat.zero_le _, inside, read, .inl ⟨notDeferred, p, plan, owes.2,
+      Or.inr (owes.1 p plan)⟩⟩).elim
   · have none_ : (s.deferred_mask != 0#u8) = false := Bool.eq_false_iff.mpr putOff
     simp only [none_, Bool.false_eq_true, ↓reduceIte, counted, bind_ok] at run
     change walk mem s count seq.FAR 0#usize = ok w at run
@@ -133,6 +133,6 @@ theorem wake_row (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     · exact absurd unmarked bit
     obtain ⟨p, plan⟩ := plans i row inside read
     exact (cold ⟨i, row, p, Nat.zero_le _, inside, read, plan, owes.2,
-      Or.inr (owes.1.plans plan)⟩).elim
+      Or.inr (owes.1 p plan)⟩).elim
 
 end TcpLayerLetGo

@@ -40,7 +40,7 @@ open TcpLayerTopTimersWake (Hot planOf MinIn NearWork earliest_loop_spec near_ma
 open TcpLayerTopTimersChosen (earliest_spec)
 open TcpLayerStepClock (effNow effNow_val)
 open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing pull_nothing_no_pending)
-open TcpLayerTopTimersWakeStep (isDefRow HotNonDefIn NonDefLeIn earliest_deferred_spec
+open TcpLayerTopTimersWakeStep (isDefRow DueIn NonDefLeIn earliest_deferred_spec
   earliest_deferred_loop_spec dwalkEnd)
 open TcpLayerHostWalks (walk dwalk)
 open TcpLayerTopTimersProgress (choose_len_facts prepare_none_inv)
@@ -276,7 +276,7 @@ theorem prepare_none_finished_of_rel
                     hRel'.clock_inv.row_ecn_hold_clock i row hslot
                   have hft' : HasFourTuple row.state := hft
                   have hrf : row.timers.retransmit = seq.FAR := hret_far
-                  exact hc hft' htw hheld hrf
+                  exact (hc hft' htw hheld).1 hrf
               have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
                 Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩
               exact hno_near hhalf hnw

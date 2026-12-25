@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Data.General.Go.Log
 import TcpLayer.Lemmas.Data.General.Go.RtoArmed
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Cong.RefreshColdMaskCold
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Cut
+import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.HoldEnd
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Observers
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Row
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Slice.SameAckEcnSyncLoss
@@ -499,24 +500,30 @@ theorem peerFin_nonAdv_ecn_sync_gen {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     rw [tc4, hcex, hon2, hb, hce2, hece2, ← hfl]
   have hhold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true := fun h => by
     rw [tc3, hho2]; exact hhold2 h
-  have hmono : c.ecn.timer_hold = true → c.timers.retransmit.val ≤ c'.timers.retransmit.val := by
-    intro h
+  have notClosing : c.state ≠ .Closing := by
+    rcases hst with h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no
+  obtain ⟨holdLater, holdStarted⟩ :=
+    TcpLayerTopDataGeneralGoSameAckFields.same_ack_hold_later (runsLaw laws) env.sacked hlim
+      env.cong hopen hgo hlift hle (Or.inl notClosing)
+  have hmono : HoldLater c c' := by
+    intro held
+    obtain ⟨timer, holdEnd⟩ := holdLater held
+    rw [hecn', TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_hold_end]
+    refine ⟨?_, holdEnd⟩
     by_cases htw : c'.state = .TimeWait
     · -- TIME-WAIT turns the retransmission timer off (`seq.FAR`)
       rw [htwFar htw]
-      have hfar : seq.FAR.val = 18446744073709551615 := by
-        simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
-      have hbd := c.timers.retransmit.hBounds
-      simp at hbd
-      omega
-    · rw [hrt' htw, hrt2]; exact hmono2 h
+      exact (Nat.min_le_left _ _).trans (TcpLayerTopInv.le_far _)
+    · rw [hrt' htw]; exact timer
   -- a cut at one segment holds the timer and arms it at now + RTO
   have hfloor : c'.state ≠ .TimeWait → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       ¬ TcpLayerTopDataGeneralGoSameAckFields.eceGuard c →
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
         min ((c.now.val : Rat) + (c.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
-          (c'.timers.retransmit.val : Rat) := by
+          (c'.timers.retransmit.val : Rat) ∧
+        min ((c.now.val : Rat) + (c.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
+          (c'.ecn.hold_end.val : Rat) := by
     intro hntw' hecex hon hng hcw
     have hbk : TcpLayerTopDataGeneralGoSameAckFields.eceBlock c sg = true := by
       unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock ecnOn
@@ -534,9 +541,10 @@ theorem peerFin_nonAdv_ecn_sync_gen {l l' : List (CallsEv Msg)} {nm nm' : Nat}
           Nat.min_eq_right (Nat.le_add_left _ _),
           Nat.min_eq_right (Nat.le_trans (Nat.le_of_not_ge fits) (Nat.le_add_left _ _))]
     refine ⟨by rw [tc3, hho2]; exact hh, ?_⟩
-    rw [hsat] at hr
-    rw [hrt' hntw', hrt2]
-    exact_mod_cast hr
+    have hrEnd := holdStarted hc hcw
+    rw [hsat] at hr hrEnd
+    rw [hrt' hntw', hrt2, hecn', TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_hold_end]
+    exact ⟨by exact_mod_cast hr, by exact_mod_cast hrEnd⟩
   by_cases hE : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
   · -- the SACK entry: the loss reaction, the ECN state through `adv_entry_ecn_sync_row`
     have hestL : established inc.agreed inc.proto = true :=
@@ -578,7 +586,7 @@ theorem peerFin_nonAdv_ecn_sync_gen {l l' : List (CallsEv Msg)} {nm nm' : Nat}
           rw [TcpLayerTopDataProcBurst.optEntry_some, List.mem_singleton] at he
           exact Or.inr (Or.inl ⟨_, n, he⟩))
       hagr hmax sent hece hoff
-      ?_ hhold (fun _ h => hmono h) hrto0 (fun hntw' hecex hon hng hcw => by rw [hrtt]; exact hfloor hntw' hecex hon hng hcw)
+      ?_ hhold (fun _ => hmono) hrto0 (fun hntw' hecex hon hng hcw => by rw [hrtt]; exact hfloor hntw' hecex hon hng hcw)
       hiss hsyn' (fun hon => by
         -- the entry's marker is SND.MAX (`hmarker`)
         rw [tc2, hmarker hE hon]

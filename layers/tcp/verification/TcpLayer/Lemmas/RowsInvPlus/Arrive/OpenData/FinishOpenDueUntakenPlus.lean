@@ -431,6 +431,12 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
   case deferred_origin =>
     exact fun four =>
       (old.deferred_origin four).snoc_received rfl rfl rfl rfl rfl rfl hag hlog hdef_eq
+  case timer_start =>
+    exact (old.timer_start.log_append hag hlog (by simp [List.takeWhile, Entry.isReaction])).of_same
+      id rfl rfl rfl rfl rfl rfl
+  case hold_start =>
+    exact (old.hold_start.arrival hag hlog (fun echo => hne echo.1) (by simp) (by simp)).of_same
+      id rfl rfl rfl rfl ⟨rfl, rfl⟩ rfl
   case una_since_far =>
     exact old.una_since_far
   case flight_cover =>
@@ -794,7 +800,7 @@ theorem finish_open_due_untaken_plus
       · simpa [tookAbove_append, tookAbove] using kept.kept.above
       · rw [ups_append]; change List.Forall₂ tcpReading.up (ups h ++ []) _; rw [List.append_nil]; exact kept.kept.up
       · rw [downs_append]; change List.Forall₂ tcpReading.down (downs h ++ []) _; rw [List.append_nil]; exact kept.kept.down
-    exact ⟨hKept, kept.clock_inv, kept.host_queue, kept.witness, kept.only_logged, kept.open_first⟩
+    exact ⟨hKept, kept.clock_inv, kept.host_queue, kept.witness, kept.only_logged, kept.opened⟩
   exact ⟨.Done, sf, arrived, trivial,
     Or.inr ⟨rfl, prepare positive, control, events,
       TcpLayerFlow.tcpTopInvPlus_with_flows (tcpTopInvPlus_of_obsEq obs offered) sf.flows, atTime, onTime⟩⟩

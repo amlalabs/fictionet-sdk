@@ -338,10 +338,10 @@ theorem synAck_urgProcOut
           (TcpLayerTopHandshakeSynSentEstHost.estTail_react x.t rtt cg none en hen).2, ?_⟩
         cases rtt <;> simp only [estTail, List.nil_append, List.append_nil, List.cons_append,
           List.mem_cons, List.not_mem_nil, or_false] at hen
-        · subst hen; exact Or.inr (Or.inl ⟨_, _, rfl⟩)
+        · subst hen; exact Or.inl ⟨_, _, rfl⟩
         · rcases hen with rfl | rfl
-          · exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))
           · exact Or.inr (Or.inl ⟨_, _, rfl⟩)
+          · exact Or.inl ⟨_, _, rfl⟩
       · cases urg with
         | none => cases he
         | some n =>

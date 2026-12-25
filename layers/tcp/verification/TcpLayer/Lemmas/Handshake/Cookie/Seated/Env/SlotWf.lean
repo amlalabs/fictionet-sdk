@@ -59,7 +59,7 @@ theorem seated_slotWfWith
     TcpLayerTopHandshakeArriveListenSyn.runsInv_zero (runsLaw laws) _ _ _ acc.sackedLen,
     TcpLayerTopHandshakeArriveListenSyn.runsInv_zero (runsLaw laws) _ _ _ acc.earlyLen,
     acc.facts.ackDelay, acc.facts.challengeBound, acc.facts.keepAliveBound,
-    acc.facts.userTimeoutBound, ?_, ?_, acc.facts.idlePolicy, ?_, ?_, ?_, ?_, ?_⟩, genPos'⟩
+    acc.facts.userTimeoutBound, ?_, ?_, acc.facts.idlePolicy, ?_, ?_, ?_, ?_, ?_, ?_⟩, genPos'⟩
   · rw [hset]; exact hwf.keep_alive_intvl_ms_ok
   · rw [hset]; exact hwf.keep_alive_probes_ok
   · intro h; rw [st] at h; cases h
@@ -69,6 +69,7 @@ theorem seated_slotWfWith
   · exact (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq acc.flight
   · have counted := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_none_counted run.accept
     exact fun _ => counted
+  · intro h; rw [st] at h; cases h
 
 /-- The seated row's slot well-formedness, for a record whose last log `inc'`
 it matches against the call log `l'`. -/

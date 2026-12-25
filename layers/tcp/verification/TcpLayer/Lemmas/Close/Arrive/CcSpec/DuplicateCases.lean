@@ -94,4 +94,19 @@ theorem duplicate_cases {row out : conn.Conn B E} {window : U16} {ece newSack : 
       exact ((capped _).trans (keep other)).symm.trans fast
     · exact .inl ⟨heard, same, asks.mp is, first.mpr rfl, (capped _).trans (enter is).1, rfl, rfl⟩
 
+/-- `duplicate` leaves the end of the hold alone. -/
+theorem duplicate_hold_end {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {x d : conn.Conn B E} {window : U16} {ece newSack : Bool}
+    (mss : x.congestion.mss.val ≤ 65535)
+    (run : arrive.Conn.duplicate iR iM eR eM x window ece newSack = ok d) :
+    d.ecn.hold_end = x.ecn.hold_end := by
+  rcases duplicate_cases mss run with ⟨-, -, starts⟩ | ⟨-, keeps⟩
+  · have ecn : d.ecn = TcpEffect.duplicateEcnState x := starts.ecn
+    rw [ecn]
+    unfold TcpEffect.duplicateEcnState
+    split <;> rfl
+  · have ecn : d.ecn = x.ecn := keeps.ecn
+    rw [ecn]
+
 end TcpLayerTopCloseArriveCcSpec

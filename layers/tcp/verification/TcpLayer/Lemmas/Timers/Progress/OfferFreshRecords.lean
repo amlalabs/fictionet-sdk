@@ -51,7 +51,7 @@ open TcpLayerTopTimersWake (Hot planOf MinIn earliest_loop_spec)
 open TcpLayerTopTimersChosen (earliest_spec)
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersPlan (pull_ne_taken pull_clock_le)
-open TcpLayerTopTimersWakeStep (isDefRow HotNonDefIn NonDefLeIn earliest_deferred_spec)
+open TcpLayerTopTimersWakeStep (isDefRow DueIn NonDefLeIn earliest_deferred_spec)
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerTopTimersTickSlot (ActiveAt SlotInv)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
@@ -116,7 +116,7 @@ theorem slotInv_planned_nothing
     · by_cases far : row.timers.retransmit = seq.FAR
       · have notTimeWait : row.state ≠ .TimeWait := fun tw =>
           (Nat.ne_of_lt outstanding) (congrArg UScalar.val (live.2.2.tw_una_max tw))
-        exact Or.inr (Or.inr (Or.inr ⟨held, h.row_ecn_hold_clock four notTimeWait held far⟩))
+        exact Or.inr (Or.inr (Or.inr ⟨held, (h.row_ecn_hold_clock four notTimeWait held).1 far⟩))
       · exact Or.inr (Or.inl far)
   have persistProgress (inc : Inc Msg) (live : ActiveAt deviceMtu laws cs l i row inc)
       (four : HasFourTuple row.state) (same : row.send.next = row.send.una)
@@ -228,6 +228,7 @@ theorem slotInv_planned_nothing
           · exact fun _ _ same buffered _ _ _ =>
               (plan_nothing_no_buffered mem h four tw nothing (nextUna four same) buffered).elim
         · exact .of_no_peer four
+      resend_kept := fun _ _ received _ back _ => (synQuiet (Or.inr received) back).elim
       unsent_progress := fun inc ha four _ buffered same =>
         (persistProgress inc (hback inc ha) four (nextUna four same) buffered).imp id
           QueuedOutputTimer.of_persist
@@ -285,6 +286,9 @@ theorem offer_tail_planned_nothing_records
     (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
+    (settled : output.Conn.resume_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row)
     (nothing : planOf mem row = ok .Nothing)
     (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
@@ -309,7 +313,7 @@ theorem offer_tail_planned_nothing_records
           reads rows notBefore ⟨slot, active⟩ tw).2.2.1))
   refine ⟨?_, relation', rows', notBefore', due', ?_, ?_⟩
   · have run := offer_tail_planned_nothing mem now (s := s) (at_ := i) (back := back)
-      owes noReset atTime seated nothing
+      owes noReset atTime seated settled nothing
     rw [clock] at run
     exact run
   · intro _ member
@@ -318,84 +322,6 @@ theorem offer_tail_planned_nothing_records
     simpa only [List.append_nil] using recoverable
 
 #print axioms offer_tail_planned_nothing_records
-
-/-- A non-due row preparing fresh output or an ACK updates its clock and
-keeps the current connection history until the selected segment goes. -/
-theorem offer_fresh_records
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
-    (now : U64) (relation : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (slot : SlotSome mem s i row)
-    (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
-    (notDue : TcpLayerTier1.offerWakeActive row = true →
-      effNow s now < row.timers.wake)
-    (owes : row.owes = true) (noReset : row.reset = .None)
-    (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := effNow s now } = ok false)
-    (plan : output.Plan) (planned : planOf mem { row with now := effNow s now } = ok (.Segment plan))
-    (noRestart : NoIdlePlanRestart mem { row with now := effNow s now } (effNow s now) plan)
-    (fresh : plan.seq < row.send.max →
-      ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false)
-    (built : output.Built) (len : Usize)
-    (encoded : output.Conn.build mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := effNow s now } plan = ok (some built))
-    (length : output.Built.length built = ok len) :
-    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
-    let nextRow : conn.Conn Bf Rn := { row with now := effNow s now }
-    let after : Tcp M Bf Rn Rw Ow := { s with
-      rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now }
-    Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (some len, after) ∧
-    TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ es) h ∧
-    SlotSome mem after i nextRow ∧
-    r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
-  intro r es nextRow after
-  have clock : row.now.val ≤ (effNow s now).val := by
-    have prior := relation.clock_inv.row_now_le i row slot
-    rw [effNow_val]
-    exact prior.trans (Nat.le_max_right _ _)
-  have planRun :=
-    (TcpEffect.plan_row_moved clock).trans
-      (plan_row_fresh mem nextRow s.key s.built (effNow s now) plan built rfl seated planned noRestart fresh encoded)
-  have run : Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (some len, after) :=
-    offer_fresh_native mem now mutable notDue owes noReset planRun length
-  obtain ⟨steppedRel, atClock, timely⟩ := TcpLayerTopTimersReset.step_clock_rel now relation
-  have sameRows : (stepped s now).rows = s.rows := by
-    unfold stepped
-    split <;> rfl
-  have slotAtClock : SlotSome mem (stepped s now) i row := by
-    unfold SlotSome
-    rw [sameRows]
-    exact slot
-  have mutableAtClock : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-      (stepped s now).rows i = ok (some row, back) := by rwa [sameRows]
-  obtain ⟨sameCount, readBack⟩ :=
-    laws.rows.2.1 (stepped s now).rows i row back mutableAtClock nextRow
-  have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
-    refine { clock := (stepped_clock s now).symm
-             owed := ?_, owed_start := ?_, owed_len := ?_, key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, device_mtu := ?_, turn := ?_
-             deferred_mask := ?_, deferred_at := ?_, count := sameCount
-             other := ?_, at_row := ?_ }
-    all_goals first
-      | intro j different
-        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) j = _
-        rw [readBack]
-        simp only [different, ↓reduceIte]
-      | change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some nextRow)) i = _
-        rw [readBack]
-        simp
-      | unfold after stepped
-        split <;> rfl
-  have kept := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump steppedRel slotAtClock update
-    (by unfold after stepped; split <;> rfl) (by unfold after stepped; split <;> rfl)
-    clock (by rw [stepped_clock])
-  obtain ⟨count, counted, inside, _⟩ := slotAtClock
-  exact ⟨run, kept, ⟨count, update.count.trans counted, inside, update.at_row⟩, atClock, timely⟩
-
-#print axioms offer_fresh_records
 
 end WalkFacts
 
@@ -417,6 +343,8 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     (hclk_lt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now < U64.max / 2)
     (hplan_s' : ∀ (j : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s' j row → ∃ p, planOf mem row = ok p)
+    (hcalm : ∀ (j : Usize) (row : conn.Conn Bf Rn), SlotSome mem s' j row →
+      s'.clock.val < row.incarnation.user_timeout_at.val)
     (hquiet : ∀ (j : Usize) (row : conn.Conn Bf Rn) (p : output.Planned),
       SlotSome mem s' j row →
       ¬ isDefRow ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row →
@@ -529,7 +457,9 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
           ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) floor (decide (s'.owed_len < Slice.len ((owedLaw laws).view s'.owed))) count.val count 0#usize seq.FAR
           (by simp) (fun j row _ hj hr => hplan_s' j row ⟨count, hcnt', hj, hr⟩)
         rcases hloop with ⟨hhot, _⟩ | ⟨_, m0, _, hm_fl, hend⟩
-        · obtain ⟨j, row, p, _, hj, hr, hnd, hp, hhot'⟩ := hhot
+        · obtain ⟨j, row, _, hj, hr, ⟨hnd, p, hp, hhot'⟩ | ⟨_, late⟩⟩ := hhot
+          swap
+          · exact absurd late (Nat.not_le.mpr (hcalm j row ⟨count, hcnt', hj, hr⟩))
           rcases (hquiet j row p ⟨count, hcnt', hj, hr⟩ hnd hp).1 with hn | ⟨_, _, hpn, _, sl, hsl, hle⟩
           · exact hn hhot'.hot
           · -- A CLOSED row whose reset waits on the full ring asks the deferred walk nothing.

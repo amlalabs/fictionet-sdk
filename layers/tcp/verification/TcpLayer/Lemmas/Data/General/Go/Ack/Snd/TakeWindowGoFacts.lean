@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.Edge.Taken
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -127,7 +128,7 @@ SND.UNA the ACK does not move (`hsa`), in a state other than TIME-WAIT. `aw` is 
 SND.UNA `U`; `wv` is SEG.WND as received. The Rust facts: SND.UNA moves to
 `A` when `U < A`; SND.WND, SND.WL1, SND.WL2 take SEG.WND (scaled), SEG.SEQ
 and `A` when `U ≤ A` and the segment is newer than the last update
-(`update_window_scaled`); otherwise SND.WL1 and SND.WL2 stay and the width
+(`record_window`); otherwise SND.WL1 and SND.WL2 stay and the width
 loses the octets acknowledged, saturating at 0 (`take_window`), which is
 `SndState.effWnd`'s step; MAX.SND.WND takes the larger of itself and the
 scaled SEG.WND. -/
@@ -402,15 +403,18 @@ theorem take_window_go_facts {c c' : conn.Conn Bf Rn} {x : Rx} {pos ack : U64} {
         (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
          TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true →
         c'.send.window.val = wv * 2 ^ c.agreed.send_shift.val ∧
-        c'.send.wl1 = pos ∧ c'.send.wl2 = ack) ∧
+        c'.send.wl1 = pos ∧ c'.send.wl2 = ack ∧
+              TcpLayerEdge.Took c.send c'.send ack (wv * 2 ^ c.agreed.send_shift.val)) ∧
       ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
         (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
          TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = false →
         c'.send.window.val = (if c.send.wl1 = pos ∧ c.send.wl2 = ack then c.send.window.val
           else c.send.window.val - (ack.val - c.send.una.val)) ∧
-        c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2))
+        c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2 ∧
+              TcpLayerEdge.Left c.send c'.send ack (wv * 2 ^ c.agreed.send_shift.val)))
     (hbelow : ack.val < c.send.una.val →
-      c'.send.window = c.send.window ∧ c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2) :
+      c'.send.window = c.send.window ∧ c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2 ∧
+          TcpLayerEdge.Same c.send c'.send) :
     let newer := lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
       (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
         le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack)
@@ -427,14 +431,14 @@ theorem take_window_go_facts {c c' : conn.Conn Bf Rn} {x : Rx} {pos ack : U64} {
     simp only [newer, hpos, hack]
     by_cases h : UInt32.ofNat c.send.wl1.val = x.seg.header.seq <;> simp [h]
   refine ⟨fun hle hn => ?_, fun hnot => ?_⟩
-  · obtain ⟨h1, h2, h3⟩ := (hin hle).1 (hnew ▸ hn)
+  · obtain ⟨h1, h2, h3, -⟩ := (hin hle).1 (hnew ▸ hn)
     exact ⟨h1, by rw [h2, hpos], by rw [h3]⟩
   · by_cases hle : c.send.una.val ≤ ack.val
     · have hf : newer = false := by
         cases h : newer
         · rfl
         · exact absurd ⟨hle, h⟩ hnot
-      obtain ⟨h1, h2, h3⟩ := (hin hle).2 (hnew ▸ hf)
+      obtain ⟨h1, h2, h3, -⟩ := (hin hle).2 (hnew ▸ hf)
       refine ⟨?_, h2, h3⟩
       rw [h1]
       split
@@ -449,7 +453,7 @@ theorem take_window_go_facts {c c' : conn.Conn Bf Rn} {x : Rx} {pos ack : U64} {
         rw [hf] at this
         cases this
       · rfl
-    · obtain ⟨h1, h2, h3⟩ := hbelow (by omega)
+    · obtain ⟨h1, h2, h3, -⟩ := hbelow (by omega)
       refine ⟨?_, h2, h3⟩
       rw [h1]
       omega

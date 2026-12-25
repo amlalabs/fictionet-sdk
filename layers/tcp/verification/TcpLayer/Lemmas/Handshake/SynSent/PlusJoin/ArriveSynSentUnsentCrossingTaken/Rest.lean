@@ -82,6 +82,7 @@ import TcpLayer.Lemmas.Recoverable.Tags
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
+import TcpLayer.Lemmas.Row.Edge.Unsent
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynSentSteps.SynSentCrossingStepRecords
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
@@ -162,6 +163,7 @@ theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     (hv : ValidTraceUntimed cfgOf secret net tolPpm a' (inc.proto ++ [.received x]))
     (hno : NoPendingEndpointObligations tcpEndpointConfig a' (entries inc.log ++ [.received x m])
       inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
+    (low : row'.send.edge.val ≤ 4294967296) (narrow : row'.send.taken.val ≤ 65535)
     (hiss : row'.send.iss = row.send.iss) (huna : row'.send.una = row.send.una)
     (hmx : row'.send.max = row.send.max) (hfinr : row'.send.fin = row.send.fin)
     (hbuf : row'.send_buffer = row.send_buffer) (hnext : row'.send.next = row'.send.iss)
@@ -240,7 +242,7 @@ theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_owed_rst hm hnp hact
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_pending_obl hno
   · simp only [TcpLayerTopFrame.Fld.holds,
@@ -279,6 +281,9 @@ theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     simp [hend0]
   · simp only [TcpLayerTopFrame.Fld.holds]
     intro _ hlt; rw [hmaxEqIss'] at hlt; exact (Nat.lt_irrefl _ hlt).elim
+  · simp only [TcpLayerTopFrame.Fld.holds, crossingInc_agreed,
+      TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto]
+    exact fun _ _ => .of_no_syn hnoSyns' low (narrow.trans (by decide)) (by rw [huna, huna0, hiss])
   · simp only [TcpLayerTopFrame.Fld.holds,
       TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto]
     intro _ _

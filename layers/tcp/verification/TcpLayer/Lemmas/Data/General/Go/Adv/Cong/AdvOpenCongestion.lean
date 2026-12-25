@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.EceHoldStart
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -12,6 +13,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.TakeWindow
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
@@ -62,44 +64,6 @@ variable {B E : Type}
 
 open TcpLayerTopDataGeneralGoSameAckCong (ColdKeep)
 
-theorem zwp_acked_cc {x d : conn.Conn B E}
-    (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) : CcKeep x d := by
-  obtain ⟨_, hrun, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM x
-  rw [hrun] at h
-  rw [← ok_inj h, fields]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-
-theorem take_window_cc {x d : conn.Conn B E} {p u a w : U64}
-    (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) : CcKeep x d := by
-  unfold arrive.Conn.take_window at h
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have a1 := update_window_scaled_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) hy
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · have k := zwp_acked_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h; exact a1.trans k
-    · rw [← ok_inj h]; exact a1
-  · rw [← ok_inj h]; exact a1
-
-theorem zwp_acked_cubic {x d : conn.Conn B E}
-    (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) : d.cc = x.cc := by
-  obtain ⟨_, hrun, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM x
-  rw [hrun] at h
-  rw [← ok_inj h, fields]
-
-theorem take_window_cubic {x d : conn.Conn B E} {p u a w : U64}
-    (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) : d.cc = x.cc := by
-  unfold arrive.Conn.take_window at h
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have a1 := update_window_scaled_cubic (iR := iR) (iM := iM) (eR := eR) (eM := eM) hy
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · exact (zwp_acked_cubic (iR := iR) (iM := iM) (eR := eR) (eM := eM) h).trans a1
-    · rw [← ok_inj h]; exact a1
-  · rw [← ok_inj h]; exact a1
-
 /-- The advancing Reno ACK first applies `open_ack` to the acknowledged
 octets. The subsequent SACK check either keeps that row or enters recovery
 from the scoreboard. Window and timer processing preserve the selected
@@ -139,6 +103,7 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
     iR iM eR eM c seg sack sack_len ack hlift inside notSynReceived
   rw [wrapper notInitial] at hgo
   unfold arrive.Conn.accept_ack at hgo
+  simp only [TcpEffect.start_ece_hold_eq] at hgo
   obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨mw, -, hgo⟩ := bind_ok_inv hgo
   rw [show c.incarnation.state = .Established from hest] at hgo
@@ -192,6 +157,10 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
     simp only [Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨hadv, hle⟩
   simp only [hadv3, ↓reduceIte, Bool.false_and] at h3
+  obtain ⟨_, ran, step⟩ := bind_ok_inv h3
+  rw [TcpEffect.startEceHold_no_ece] at step
+  rw [ok_inj step] at ran
+  replace h3 := ran
   obtain ⟨bytes, pass, sampled, cg, hcg, hc3, hk3, he3⟩ := advance_una_inner_open (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
     (by rw [s1Settings]; exact hreno) (by rw [s1Cong]; exact hnf)
     (s1Cold.2.2.2.2.2.trans hprev)
@@ -239,38 +208,9 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
     · exact keep (ok_inj entryRun).symm
   have enteredState : entered.state = .Established := entry.1.trans hst3
   have hrest : CcKeep entered c2 ∧ c2.sacked = entered.sacked := by
-    obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
-    have s4 : self4.state = .Established := by
-      split at h4
-      · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
-        exact (TcpLayerArrive.take_window_frame iR iM eR eM _ _ _ _ _ _ h4).2.1.trans enteredState
-      · rw [← ok_inj h4]; exact enteredState
-    have e4 : CcKeep entered self4 ∧ self4.sacked = entered.sacked := by
-      split at h4
-      · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
-        have frame := take_window_cc h4
-        exact ⟨⟨frame.1, frame.2.1, frame.2.2⟩,
-          (TcpLayerTopDataGeneralGoReactCong.take_window_cong h4).2.1⟩
-      · rw [← ok_inj h4]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-    obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
-    have e5 : CcKeep self4 self5 ∧ self5.sacked = self4.sacked := by
-      split at h5
-      · exact ⟨zwp_acked_cc h5, (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong h5).2.1⟩
-      · rw [← ok_inj h5]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-    obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
-    obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
-    have e6 : CcKeep self5 self6 ∧ self6.state = self5.state ∧ self6.sacked = self5.sacked := by
-      split at h6
-      · obtain ⟨idl, w, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self5
-        rw [hrun] at h6
-        rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-      · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-    have s5 : self5.state = .Established := by
-      split at h5
-      · exact (TcpLayerArrive.zwp_acked_frame iR iM eR eM _ _ h5).2.1.trans s4
-      · rw [← ok_inj h5]; exact s4
-    rw [after_ack_est hgo (by rw [e6.2.1]; exact s5)]
-    exact ⟨(e4.1.trans e5.1).trans e6.1, e6.2.2.trans (e5.2.trans e4.2)⟩
+    obtain ⟨last, tail, hgo⟩ := TcpEffect.accept_ack_tail hgo
+    rw [after_ack_est hgo ((congrArg (·.state) tail.1).trans enteredState)]
+    exact ⟨.of_tail tail, congrArg (·.sacked) tail.1⟩
   refine ⟨bytes, pass, sampled, cg, self3, entered, ?_, hc3, s1Cold.trans hk3, he3.trans s1Echo,
     advanceFrame.2.2, entry.2.1, hrest.2.trans entry.2.2.1, hrest.1, entry.2.2.2⟩
   rw [s1Cong, s1Una, s1Max] at hcg

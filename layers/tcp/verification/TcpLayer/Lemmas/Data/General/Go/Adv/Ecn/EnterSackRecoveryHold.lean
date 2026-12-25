@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeWindow
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Frames
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -36,7 +37,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Arrive.ObserveRtt
 import TcpLayer.Effect.Arrive.SampleFromAck
-import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.Arrive.RecordWindow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -73,8 +74,9 @@ leaves, for either congestion controller, with ECN on or off, the ECN-Echo
 taken or not, and in or outside fast recovery:
 
 * `advance_una_inner_hold`: `advance_una_inner` keeps the ECN state, and
-  under the RFC 3168 hold it moves the retransmission timer only later,
-  never below now plus the post-sample RTO, and keeps it set.
+  under the RFC 3168 hold it moves the retransmission timer only later; an
+  ACK that leaves data in flight sets it no earlier than now plus the
+  post-sample RTO.
 * `adv_ecn_walk`: the whole ACK check: `ece_owed` kept; `cwr_owed` and
   `reduced_until = SND.MAX` set by a `handle_ece` cut and kept otherwise
   (at most one reduction per window of data), or set by the SACK entry into
@@ -149,32 +151,6 @@ theorem init_recovery_budget_tk {x d : conn.Conn B E} {fl una nx : U64}
   iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
   rw [← ok_inj h]
   exact ⟨rfl, rfl, rfl⟩
-
-theorem update_window_scaled_tk {x d : conn.Conn B E} {p a w : U64}
-    (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) : TailKeep x d := by
-  rw [TcpEffect.update_window_scaled_eq] at h
-  unfold TcpEffect.updateWindowScaled at h
-  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩)
-
-theorem zwp_acked_tk {x d : conn.Conn B E}
-    (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) : TailKeep x d := by
-  obtain ⟨_, hrun, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM x
-  rw [hrun] at h
-  rw [← ok_inj h, fields]; exact ⟨rfl, rfl, rfl⟩
-
-theorem take_window_tk {x d : conn.Conn B E} {p u a w : U64}
-    (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) : TailKeep x d := by
-  unfold arrive.Conn.take_window at h
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have a1 := update_window_scaled_tk hy
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · have k := zwp_acked_tk h
-      exact ⟨k.1.trans a1.1, k.2.1.trans a1.2.1, k.2.2.trans a1.2.2⟩
-    · rw [← ok_inj h]; exact a1
-  · rw [← ok_inj h]; exact a1
 
 /-- The SACK entry into fast recovery keeps the retransmission timer, the RTT
 state and the state. -/
@@ -301,10 +277,10 @@ theorem recovery_ack_timer {x d : conn.Conn B E} {acked ack : U64}
 theorem set_retransmit_vals {x d : conn.Conn B E} {t : U64}
     (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) :
     d.ecn = x.ecn ∧ d.cold_mask = x.cold_mask ∧ d.now = x.now ∧ d.rtt = x.rtt ∧
-      d.timers.retransmit = t := by
+      d.send = x.send ∧ d.timers.retransmit = t := by
   obtain ⟨tm, hrun, hre, -⟩ := TcpLayerTopDataArriveAck.conn_set_retransmit_spec iR iM eR eM x t
   rw [hrun] at h
-  rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, hre⟩
+  rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, hre⟩
 
 theorem cold_rx_of_hold {d : conn.Conn B E} (hcms : ColdMaskSound d)
     (hh : d.ecn.timer_hold = true) : (d.cold_mask &&& conn.COLD_RX) ≠ 0#u8 := by

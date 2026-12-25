@@ -187,7 +187,11 @@ theorem HoldersKept.of_deferred (laws : TcpStorageLaws mem) {now : U64}
       exact (RowsKept.of_vacant laws select rows).holders
     | some row =>
       obtain ⟨_, armed, write⟩ := Library.bind_ok_inv write
-      obtain ⟨_, _, write⟩ := Library.bind_ok_inv write
+      obtain ⟨_, wait, write⟩ := Library.bind_ok_inv write
+      obtain rfl := (TcpEffect.start_wait_effect _ _ _ _ _ _).mp wait
+      obtain ⟨_, put, write⟩ := Library.bind_ok_inv write
+      rw [TcpEffect.put_off_eq] at put
+      obtain rfl := Library.ok_inj put
       obtain ⟨rfl, _⟩ := Library.ok_pair_inj write
       obtain ⟨_, again, shape⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields _ _ _ _ row _ _
       obtain rfl := Library.ok_inj (again.symm.trans armed)

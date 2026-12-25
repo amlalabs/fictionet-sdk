@@ -2,15 +2,14 @@ import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Effect.Arrive.AcceptAck
 import TcpLayer.Effect.Arrive.AfterAck
-import TcpLayer.Effect.Arrive.TakeWindow
-import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.Arrive.TakeWindowSame
+import TcpLayer.Effect.Arrive.RecordWindow
 import TcpLayer.Effect.Arrive.Acceptable
 import TcpLayer.Effect.Arrive.PawsRejects
 import TcpLayer.Effect.Arrive.PawsRejectsFields
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.User.SynAckUnsent
-import TcpLayer.Effect.Seq.Sub0
 
 /-! # The general path on a FIN-WAIT-2 row, up to the text
 
@@ -40,38 +39,8 @@ abbrev noted (c : conn.Conn B E) (offered : U64) (window : U16) : conn.Conn B E 
 
 /-- The row after `take_window` for an ACK of SND.UNA at RCV.NXT. -/
 abbrev windowed (c : conn.Conn B E) (offered : U64) (window : U16) : conn.Conn B E :=
-  TcpEffect.updateWindowScaled (noted c offered window) c.incarnation.recv.next
-    c.incarnation.send.una offered
-
-/-- `take_window` for an ACK that acknowledges nothing: the window update, nothing more. -/
-theorem take_window_same (x : conn.Conn B E) (position una window : U64)
-    (open_ : x.incarnation.send.window ≠ 0#u64) :
-    arrive.Conn.take_window iR iM eR eM x position una una window =
-      ok (TcpEffect.updateWindowScaled x position una window) := by
-  have update := TcpEffect.update_window_scaled_eq iR iM eR eM x position una window
-  apply (TcpEffect.take_window_effect iR iM eR eM x position una una window _).mpr
-  cases newer : TcpEffect.updateWindowNewer x position una with
-  | true =>
-    exact .matched update (by simp only [TcpEffect.updateWindowScaled, newer, ↓reduceIte])
-      (by simp only [TcpEffect.updateWindowScaled, newer, ↓reduceIte])
-  | false =>
-    have kept : TcpEffect.updateWindowScaled x position una window = x := by
-      simp only [TcpEffect.updateWindowScaled, newer, Bool.false_eq_true, ↓reduceIte]
-    rw [kept] at update ⊢
-    by_cases same : x.incarnation.send.wl1 = position ∧ x.incarnation.send.wl2 = una
-    · exact .matched update same.1 same.2
-    · have stale : x.incarnation.send.wl1 ≠ position ∨ x.incarnation.send.wl2 ≠ una := by
-        by_cases h : x.incarnation.send.wl1 = position
-        · exact Or.inr (fun h' => same ⟨h, h'⟩)
-        · exact Or.inl h
-      have diff : una - una = ok 0#u64 := by
-        obtain ⟨d, run, value, -⟩ := Library.ok_of_spec (UScalar.sub_spec (x := una) (y := una) (Nat.le_refl _))
-        rw [run]
-        exact congrArg ok (UScalar.eq_of_val_eq (by rw [value]; simp))
-      have sub0 : seq.sub0 x.incarnation.send.window 0#u64 = ok x.incarnation.send.window := by
-        rw [TcpEffect.sub0_eq]
-        exact congrArg ok (UScalar.eq_of_val_eq (by rw [Library.u64_saturating_sub_val]; simp))
-      exact .shrunk_nonzero update stale diff sub0 open_
+  TcpEffect.waitedRow (TcpEffect.recordWindow (noted c offered window) c.incarnation.recv.next
+    c.incarnation.send.una offered)
 
 /-- `arrive_open_general_with` on a FIN-WAIT-2 row for a FIN with ACK of SND.UNA at RCV.NXT and
 no text, up to `arrive_text`: the row it answers is what `arrive_text` makes of `windowed`, with
@@ -144,24 +113,24 @@ theorem general_takes_fin {c row5 : conn.Conn B E} {sg : arrive.Seg} {bytes : Sl
     intro zero
     rw [TcpLayerHas.has_eq, zero] at fin
     cases Library.ok_inj fin
+  have windowOpen : (windowed c offered sg.window).incarnation.send.window ≠ 0#u64 := by
+    unfold windowed TcpEffect.recordWindow
+    split
+    · exact opened
+    · exact sending
   have windowRun : arrive.Conn.take_window iR iM eR eM
       (TcpEffect.acceptAckRxWindow (TcpEffect.acceptAckStart c offered) sg.window)
       c.incarnation.recv.next c.incarnation.send.una c.incarnation.send.una offered =
       ok (windowed c offered sg.window) :=
-    take_window_same iR iM eR eM _ _ _ _ sending
-  have windowOpen : (windowed c offered sg.window).incarnation.send.window ≠ 0#u64 := by
-    unfold windowed TcpEffect.updateWindowScaled
-    split
-    · exact opened
-    · exact sending
+    TcpEffect.take_window_same iR iM eR eM _ _ _ _ sending windowOpen
   have idleOff : alive.Conn.idle_on iR iM eR eM (windowed c offered sg.window) = ok false :=
     TcpLayerIdleOn.idle_on_of_off iR iM eR eM (by
-      unfold windowed TcpEffect.updateWindowScaled; split <;> exact idle)
+      unfold windowed TcpEffect.recordWindow; split <;> exact idle)
   have afterAck : arrive.Conn.after_ack iR iM eR eM (windowed c offered sg.window) =
       ok (.Go, windowed c offered sg.window) :=
     TcpEffect.after_ack_of_run iR iM eR eM (.unchanged (Or.inr (by
       have s : (windowed c offered sg.window).incarnation.state = .FinWait2 := by
-        unfold windowed TcpEffect.updateWindowScaled; split <;> exact state
+        unfold windowed TcpEffect.recordWindow; split <;> exact state
       rw [s]
       exact ⟨conn.State.noConfusion, conn.State.noConfusion, conn.State.noConfusion⟩)))
   have acceptRun : arrive.Conn.accept_ack iR iM eR eM c sg
@@ -171,7 +140,7 @@ theorem general_takes_fin {c row5 : conn.Conn B E} {sg : arrive.Seg} {bytes : Sl
       (Library.ok_inj ((TcpLayerHas.has_eq _ _).symm.trans syn))).trans shifted) notTw (.skip (Or.inl rfl))
       (.plain (Or.inl ecn)) (.keep (Or.inl (Nat.le_refl _)) (Or.inr (Or.inr (Or.inl finBit))))
       (.keep (Or.inl rfl)) (.take (Nat.le_refl _) unaMax atSeq windowRun)
-      (.keep ⟨sending, windowOpen⟩) (.off idleOff) afterAck)
+      (.of_open _ _ _ _ sending windowOpen) (.off idleOff) afterAck)
   have ackRun : arrive.Conn.arrive_ack_with iR iM eR eM c sg
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 =
       ok (.Go, windowed c offered sg.window) :=
@@ -183,8 +152,8 @@ theorem general_takes_fin {c row5 : conn.Conn B E} {sg : arrive.Seg} {bytes : Sl
   have heard : alive.Conn.heard iR iM eR eM (windowed c offered sg.window)
       (windowed c offered sg.window).now = ok (windowed c offered sg.window) :=
     TcpLayerHeard.heard_off_far iR iM eR eM _ _
-      (by unfold windowed TcpEffect.updateWindowScaled; split <;> exact idle)
-      (by unfold windowed TcpEffect.updateWindowScaled; split <;> exact keepAlive)
+      (by unfold windowed TcpEffect.recordWindow; split <;> exact idle)
+      (by unfold windowed TcpEffect.recordWindow; split <;> exact keepAlive)
   have mark : TcpEffect.GoMark iR iM eR eM (windowed c offered sg.window) false true false
       (windowed c offered sg.window) := by
     have m := TcpEffect.GoMark.unmarked (iR := iR) (iM := iM) (eR := eR) (eM := eM)
@@ -193,7 +162,7 @@ theorem general_takes_fin {c row5 : conn.Conn B E} {sg : arrive.Seg} {bytes : Sl
   apply (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes _ _ false _ _).mpr
   exact .go checks rfl rfl rfl rfl ackRun
     (.run heard (.kept (Or.inr (by
-        unfold windowed TcpEffect.updateWindowScaled; split <;> exact stamps)))
+        unfold windowed TcpEffect.recordWindow; split <;> exact stamps)))
       cwr mark syn rfl text (.live live unsent))
 
 end TcpLayerFinArrives

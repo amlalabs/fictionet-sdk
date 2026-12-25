@@ -493,7 +493,7 @@ private theorem arrive_open_sync_total_est_ack
             mem.coreconvertAsMutSelf_RunsSliceRunInst cW ack seg.stamps = ok self1 := by
           rw [TcpLayerTopDataGeneralPredictedSpec.advance_una_eq]; exact hadv
         rw [hceW _ _ _ _ i10 hEst.symm hi.symm hst.symm hf.symm, hadv', bind_ok]
-        obtain ⟨c1, hc1, -⟩ := TcpLayerTopCloseArriveAckSpec.update_window_scaled_spec
+        obtain ⟨c1, hc1, -⟩ := TcpLayerTopCloseArriveAckSpec.record_window_spec
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           self1 self1.incarnation.recv.next ack offered
@@ -512,14 +512,14 @@ private theorem arrive_open_sync_total_est_ack
           by_cases hwl : c1.incarnation.send.wl1 = self1.incarnation.recv.next ∧
               c1.incarnation.send.wl2 = ack
           · have h1 := htw_spec.1 hwl
-            obtain ⟨c1', hc1', hc1_eq, -⟩ := TcpLayerTopDataArriveCore.arrive_update_window_scaled_spec
+            obtain ⟨c1', hc1', hc1_eq, -⟩ := TcpLayerTopDataArriveCore.arrive_record_window_spec
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
               self1 self1.incarnation.recv.next ack offered
             rw [hc1] at hc1'; obtain rfl := Result.ok_injective hc1'
-            exact ⟨c1, h1, by rw [hc1_eq]; exact hs1_recv, by rw [hc1_eq]; exact hs1_ag⟩
+            exact ⟨_, h1, by rw [hc1_eq]; exact hs1_recv, by rw [hc1_eq]; exact hs1_ag⟩
           · obtain ⟨w, -, hnz, hz⟩ := htw_spec.2 hwl
-            obtain ⟨c1', hc1', hc1_eq, -⟩ := TcpLayerTopDataArriveCore.arrive_update_window_scaled_spec
+            obtain ⟨c1', hc1', hc1_eq, -⟩ := TcpLayerTopDataArriveCore.arrive_record_window_spec
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
               self1 self1.incarnation.recv.next ack offered
@@ -530,11 +530,10 @@ private theorem arrive_open_sync_total_est_ack
                 mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                 mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                 { c1 with incarnation.send := { c1.incarnation.send with window := w } }
-              exact ⟨z, htw0.trans hz_run,
+              exact ⟨_, htw0 _ hz_run,
                 by rw [hz_eq]; show c1.incarnation.recv = _; rw [hc1_eq]; exact hs1_recv,
                 by rw [hz_eq]; show c1.incarnation.agreed = _; rw [hc1_eq]; exact hs1_ag⟩
-            · exact ⟨{ c1 with incarnation.send := { c1.incarnation.send with window := w } },
-                hnz hw0,
+            · exact ⟨_, hnz hw0,
                 by show c1.incarnation.recv = _; rw [hc1_eq]; exact hs1_recv,
                 by show c1.incarnation.agreed = _; rw [hc1_eq]; exact hs1_ag⟩
         rw [htw_run, bind_ok]
@@ -624,7 +623,7 @@ private theorem arrive_open_sync_total_est_ack
               mem.coreconvertAsMutSelf_RunsSliceRunInst cW ack (some (value, ecr)) = ok self1 := by
             rw [TcpLayerTopDataGeneralPredictedSpec.advance_una_eq]; exact hadv
           rw [hceW _ _ _ _ i10 hEst.symm hi.symm hst.symm hf.symm, hadv', bind_ok]
-          obtain ⟨c1, hc1, -⟩ := TcpLayerTopCloseArriveAckSpec.update_window_scaled_spec
+          obtain ⟨c1, hc1, -⟩ := TcpLayerTopCloseArriveAckSpec.record_window_spec
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
             self1 self1.incarnation.recv.next ack offered
@@ -643,14 +642,14 @@ private theorem arrive_open_sync_total_est_ack
             by_cases hwl : c1.incarnation.send.wl1 = self1.incarnation.recv.next ∧
                 c1.incarnation.send.wl2 = ack
             · have h1 := htw_spec.1 hwl
-              obtain ⟨c1', hc1', hc1_eq, -⟩ := TcpLayerTopDataArriveCore.arrive_update_window_scaled_spec
+              obtain ⟨c1', hc1', hc1_eq, -⟩ := TcpLayerTopDataArriveCore.arrive_record_window_spec
                 mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                 mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                 self1 self1.incarnation.recv.next ack offered
               rw [hc1] at hc1'; obtain rfl := Result.ok_injective hc1'
-              exact ⟨c1, h1, by rw [hc1_eq]; exact hs1_recv, by rw [hc1_eq]; exact hs1_ag⟩
+              exact ⟨_, h1, by rw [hc1_eq]; exact hs1_recv, by rw [hc1_eq]; exact hs1_ag⟩
             · obtain ⟨w, -, hnz, hz⟩ := htw_spec.2 hwl
-              obtain ⟨c1', hc1', hc1_eq, -⟩ := TcpLayerTopDataArriveCore.arrive_update_window_scaled_spec
+              obtain ⟨c1', hc1', hc1_eq, -⟩ := TcpLayerTopDataArriveCore.arrive_record_window_spec
                 mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                 mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                 self1 self1.incarnation.recv.next ack offered
@@ -661,11 +660,10 @@ private theorem arrive_open_sync_total_est_ack
                   mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                   mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                   { c1 with incarnation.send := { c1.incarnation.send with window := w } }
-                exact ⟨z, htw0.trans hz_run,
+                exact ⟨_, htw0 _ hz_run,
                   by rw [hz_eq]; show c1.incarnation.recv = _; rw [hc1_eq]; exact hs1_recv,
                   by rw [hz_eq]; show c1.incarnation.agreed = _; rw [hc1_eq]; exact hs1_ag⟩
-              · exact ⟨{ c1 with incarnation.send := { c1.incarnation.send with window := w } },
-                  hnz hw0,
+              · exact ⟨_, hnz hw0,
                   by show c1.incarnation.recv = _; rw [hc1_eq]; exact hs1_recv,
                   by show c1.incarnation.agreed = _; rw [hc1_eq]; exact hs1_ag⟩
           rw [htw_run, bind_ok]

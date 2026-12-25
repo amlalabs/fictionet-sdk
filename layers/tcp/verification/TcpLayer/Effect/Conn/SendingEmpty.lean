@@ -30,6 +30,8 @@ theorem conn.Sending.EMPTY_eq
     wl1 := seq.CYCLE,
     wl2 := seq.CYCLE,
     max_window := 0#u64,
+    taken := 0#u64,
+    edge := seq.CYCLE,
     fin := conn.Fin.None
   }) := by
   unfold conn.Sending.EMPTY; rfl

@@ -101,7 +101,7 @@ def rtoProbe {B E : Type} (row : conn.Conn B E) : Bool :=
 /-- A timeout saves the previous recovery window if it terminates fast recovery.
 The frontier of already emitted timer retransmissions stays where it was. -/
 def LossWindowBackoff {B E : Type} (row after : conn.Conn B E) : Prop :=
-  after.send_cold.timer_resent_end = row.send_cold.timer_resent_end ∧
+  after.send_cold.timer_resent = row.send_cold.timer_resent ∧
     (row.congestion.recovery = .Fast →
       after.send_cold.prev_loss_start.val = min (row.congestion.recover.val + 1) seq.FAR.val ∧
       after.send_cold.prev_loss_end.val =
@@ -115,8 +115,9 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   clock_eq : after.now = now
   generation_eq : after.generation = row.generation
   reset_eq : after.reset = row.reset
-  deferred_eq : (after.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-    (row.cold_mask.val &&& conn.COLD_DEFERRED.val)
+  /-- The mark is kept, or taken off. -/
+  deferred_of : (after.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+    (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
   cold_sound : ColdMaskSound after
   advice : RtoR1Due row now →
     after.reports = TcpLayerTopTimersTickReturnRows.r1Reports row ∧
@@ -147,6 +148,7 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   keep_alive_from_le : after.keep_alive_from.val ≤ now.val
   ts_offset_eq : after.send_cold.ts_offset = row.send_cold.ts_offset
   resend_none : after.resend = .No ∨ (after.resend = .First ∧ after.congestion.recovery = .None)
+  rxt_una : after.send_cold.rxt = row.send.una
   counted_expiry : after.retrans.retransmissions = rtoExpiryCount row
   handoff_eq : after.retrans.first_handoff = row.retrans.first_handoff
   isn_eq : after.isn = row.isn

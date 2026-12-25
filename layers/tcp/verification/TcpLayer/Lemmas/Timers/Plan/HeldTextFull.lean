@@ -49,16 +49,17 @@ structure TextGoes (row : conn.Conn B E) : Prop where
   una : row.incarnation.send.una = row.incarnation.send.max
   next : row.incarnation.send.next = row.incarnation.send.una
   text : 0 < row.send_buffer.len.val
-  window : 0 < row.incarnation.send.window.val
+  window : 0 < row.incarnation.send.taken.val
+  before : row.incarnation.send.una.val < row.incarnation.send.edge.val
   noHold : row.incarnation.ecn.timer_hold = false
   notFast : row.incarnation.congestion.recovery ≠ .Fast
   mssPos : 0 < row.incarnation.agreed.send_mss.val
   cwnd : row.incarnation.agreed.send_mss.val ≤ row.incarnation.congestion.cwnd.val
   initial : row.incarnation.send.max.val ≤ row.incarnation.send.iss.val + 1 →
     row.incarnation.send_cold.iw_sent = 0#u64
-  mayGo : row.incarnation.agreed.send_mss.val ≤ min row.send_buffer.len.val row.incarnation.send.window.val ∨
-    row.send_buffer.len.val ≤ row.incarnation.send.window.val ∨
-    row.incarnation.send.max_window.val ≤ 2 * min row.send_buffer.len.val row.incarnation.send.window.val
+  mayGo : row.incarnation.agreed.send_mss.val ≤ min row.send_buffer.len.val row.incarnation.send.taken.val ∨
+    row.send_buffer.len.val ≤ row.incarnation.send.taken.val ∨
+    row.incarnation.send.max_window.val ≤ 2 * min row.send_buffer.len.val row.incarnation.send.taken.val
 
 section
 variable {row : conn.Conn B E}
@@ -92,33 +93,38 @@ theorem TextGoes.sendable (goes : TextGoes row) {unsent mss text : U64}
   have window := goes.window
   have cwnd := goes.cwnd
   have next := congrArg UScalar.val goes.next
+  have before := goes.before
+  have opens : TcpEffect.sendOpen row = row.incarnation.send.taken := by
+    unfold TcpEffect.sendOpen
+    rw [ite_eq_left (goes.next.trans goes.una)]
   cases (TcpEffect.sendable_unsent_effect iR iM eR eM row unsent mss text).mp run with
   | fast _ c m =>
     have := TcpEffect.min64_val c
     have := TcpEffect.min64_val m
     omega
-  | allowed _ w edge usable both _ _ m =>
+  | allowed _ w edge usable both _ _ m left_ out =>
+    rw [opens] at w
     have := TcpEffect.min64_val w
     have edgeVal := TcpLayerCongestion.add_ok_val edge
     have := sub0_val usable
     have := TcpEffect.min64_val both
     have := TcpEffect.min64_val m
+    have := sub0_val left_
+    have := TcpEffect.min64_val out
     omega
-  | held slow w edge usable both double deny =>
+  | held _ w edge usable both double deny =>
     exfalso
+    rw [opens] at w
     have w := TcpEffect.min64_val w
     have edgeVal := TcpLayerCongestion.add_ok_val edge
     have u := sub0_val usable
     have b := TcpEffect.min64_val both
     have d := TcpLayerCongestion.mul_ok_val double
-    have beyond : row.incarnation.send.window.val < unsent.val := by
-      unfold TcpEffect.sendableFastGuard at slow
-      simp only [goes.next, decide_true, Bool.true_and, decide_eq_false_iff_not] at slow
-      exact Nat.lt_of_not_le slow
     unfold TcpEffect.sendableAllowGuard at deny
     simp only [goes.next, decide_true, Bool.or_true, Bool.true_and, Bool.or_eq_false_iff,
       decide_eq_false_iff_not] at deny
-    obtain ⟨⟨⟨small, _⟩, less⟩, _⟩ := deny
+    obtain ⟨⟨⟨small, over⟩, less⟩, _⟩ := deny
+    have over := Nat.lt_of_not_le over
     have small := Nat.lt_of_not_le small
     have less := Nat.lt_of_not_le less
     have two : (2#u64 : U64).val = 2 := rfl
@@ -235,7 +241,6 @@ theorem TextGoes.resend (goes : TextGoes row) (law : PoolProofs.Lawful eR eM)
     {plan : output.Plan} (run : output.Conn.plan_resend iR iM eR eM row = ok (some plan)) :
     plan.text.val = 0 := by
   have una := congrArg UScalar.val goes.una
-  have window := goes.window
   cases (TcpEffect.plan_resend_effect iR iM eR eM row _).mp run with
   | lost _ lost =>
     have go : ∀ out, TcpEffect.PlanLostRun iR iM eR eM row out → out = some plan → plan.text.val = 0 := by
@@ -262,8 +267,7 @@ theorem TextGoes.resend (goes : TextGoes row) (law : PoolProofs.Lawful eR eM)
         exfalso
         unfold TcpEffect.planFirstZeroWinProbe at probe
         simp only [Bool.and_eq_true, decide_eq_true_eq] at probe
-        have closed := congrArg UScalar.val probe.1.1.1.1.1
-        have zero : (0#u64 : U64).val = 0 := rfl
+        have sent : row.incarnation.send.una.val < row.incarnation.send.max.val := probe.1.1.1.2
         omega
       | .planned (from_ok := start) (hole_ok := hole) (span := span) (min1_ok := first) (min2_ok := second)
           (again_ok := again) .. =>

@@ -4,6 +4,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
+import TcpLayer.Lemmas.Row.Edge.Inside
 import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
 import TcpLayer.Lemmas.Segment.Out.PlanOk
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
@@ -372,9 +373,12 @@ theorem emit_ceil_after
   rcases hpo with ⟨hseqn, h0 | ⟨hw, -⟩ | ⟨h1, -, hmu, -⟩ | ⟨-, -, -, -, -, -, hw, -⟩⟩ | ⟨-, h0⟩ |
       ⟨-, hle, -, -⟩ | ⟨-, h0, -⟩
   · omega
-  · have hmin_le := Nat.min_le_left row.incarnation.send.window.val
-      source.incarnation.congestion.cwnd.val
-    have hsqv : s'.built.plan.seq.val = row.incarnation.send.next.val := by rw [hseqn]
+  · have hsqv : s'.built.plan.seq.val = row.incarnation.send.next.val := by rw [hseqn]
+    obtain ⟨_, -, matched, -⟩ := (hwf0.connected hft).matched
+    have taken := (matched.edge_sync hft (ready.occupied_not_time_wait (.inl htpos))).taken_le
+    have inside := openWindow_cases (send := row.incarnation.send)
+      (hw.trans (Nat.add_le_add_left (Nat.min_le_left _ _) _))
+    simp only [conn.Conn.send] at taken
     exact hnew (by omega)
   · have hmuv : row.incarnation.send.max.val = row.incarnation.send.una.val := by rw [hmu]
     have hsqv : s'.built.plan.seq.val = row.incarnation.send.next.val := by rw [hseqn]

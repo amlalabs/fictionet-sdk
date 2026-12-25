@@ -28,8 +28,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
-open TcpLayerTopRowsInvPlusPrepare (TickDeferredReceiptPlus Phase4TimersPlus
-  idleRestartReceiptPlus heldFuturePlus)
 open TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeArriveListenSyn (ListenSynMssUsable)
 open TcpLayerTopAssembly
@@ -123,22 +121,9 @@ theorem tcp_arrive_returns_off_device {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     ∃ a s', (tcpTakes mem).arrive s now b = ok (a, s') := by
   classical
   -- `prepare` returns under the invariant (as in `tcp_meets_rfc_plus`).
-  obtain ⟨unheld, heldExpiry⟩ :=
-    TcpLayerTopRowsInvPlusPrepare.selectedDeferredTickReceiptsPlus_of_native (cookieKey := cookieKey)
-      (deviceMtu := deviceMtu) (laws := laws) (config := config) (key := key)
-      (by
-        intro _ _ _ _ _ reads rows _ _ _ _ selected _ last
-        exact ⟨rows.recovery selected last,
-          TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rows selected last⟩)
-  have tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu :=
-    { unheld := unheld.toSelectedTickReceiptPlus
-      heldFuture := heldFuturePlus
-      heldExpiry := heldExpiry.toSelectedTickReceiptPlus }
-  have p4 : Phase4TimersPlus mem laws config key cookieKey deviceMtu :=
-    phaseFourTimersPlus_of_minimal tickDeferred idleRestartReceiptPlus
   have prepareTotal : ∀ (now : U64), ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
     intro now
-    obtain ⟨o, s', _, run, _⟩ := p4.prepare_step now H
+    obtain ⟨o, s', _, run, _⟩ := phaseFourTimersPlus.prepare_step now H
     exact ⟨o, s', run⟩
   cases b with
   | ProbeDue p pn =>

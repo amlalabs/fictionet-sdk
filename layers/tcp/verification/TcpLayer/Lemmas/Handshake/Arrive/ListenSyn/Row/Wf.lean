@@ -416,7 +416,8 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
       by
         have cleared := TcpLayerListenMtu.accept_syn_with_mtu_flight hacc
         exact (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq cleared.1,
-      fun _ => TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_none_counted (row' := row') hacc⟩
+      fun _ => TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_none_counted (row' := row') hacc,
+      fun hl => (noListen hl).elim⟩
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
         a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29⟩ := rowFacts.liveBounds
     exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,

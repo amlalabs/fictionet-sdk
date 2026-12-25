@@ -169,12 +169,12 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- `plan_first`'s segment: the one-octet resend at SND.UNA into a zero window outside recovery,
+/-- `plan_first`'s segment: the one-octet resend at SND.UNA into a zero window outside fast recovery,
 or a segment from SND.UNA or past it that ends by SND.UNA + SND.WND (RFC 9293 section 3.8.6.2.1). -/
 theorem plan_first_room (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_first iR iM eR eM c = ok (some pl)) (htext : 0 < pl.text.val) :
     (c.incarnation.send.window = 0#u64 ∧ c.incarnation.send.next = c.incarnation.send.una ∧
-      c.incarnation.congestion.recovery = .None ∧ pl.seq = c.incarnation.send.una ∧
+      c.incarnation.congestion.recovery ≠ .Fast ∧ pl.seq = c.incarnation.send.una ∧
       pl.text.val = 1 ∧ 0 < c.incarnation.agreed.send_mss.val) ∨
     (c.incarnation.send.una.val ≤ pl.seq.val ∧
       pl.seq.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.send.window.val ∧
@@ -184,7 +184,7 @@ theorem plan_first_room (c : conn.Conn B E) (pl : output.Plan)
           min (UScalar.max .U64) (c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val))) := by
   have go : ∀ o, TcpEffect.PlanFirstRun iR iM eR eM c o → o = some pl →
       (c.incarnation.send.window = 0#u64 ∧ c.incarnation.send.next = c.incarnation.send.una ∧
-        c.incarnation.congestion.recovery = .None ∧ pl.seq = c.incarnation.send.una ∧
+        c.incarnation.congestion.recovery ≠ .Fast ∧ pl.seq = c.incarnation.send.una ∧
         pl.text.val = 1 ∧ 0 < c.incarnation.agreed.send_mss.val) ∨
       (c.incarnation.send.una.val ≤ pl.seq.val ∧
         pl.seq.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.send.window.val ∧
@@ -200,9 +200,8 @@ theorem plan_first_room (c : conn.Conn B E) (pl : output.Plan)
       simp only [TcpEffect.planFirstZeroWinProbe, Bool.and_eq_true, decide_eq_true_eq] at hc
       obtain ⟨⟨⟨⟨⟨hw, hn⟩, _⟩, hnr⟩, _⟩, hdmpos⟩ := hc
       have hdmpos' : 0 < dm0.val := hdmpos
-      have hrec : c.incarnation.congestion.recovery = .None := by
-        cases hrc : c.incarnation.congestion.recovery <;>
-          simp [TcpEffect.planFirstNotRecovering, hrc] at hnr ⊢
+      have hrec : c.incarnation.congestion.recovery ≠ .Fast := fun fast => by
+        simp [fast, TcpEffect.planFirstNotFast] at hnr
       exact Or.inl ⟨hw, hn, hrec, rfl, rfl, by omega⟩
     | .dropped .. => cases heq
     | .planned (mss := dm) (fromSeq := frm) (hStart := hs) (start := start)

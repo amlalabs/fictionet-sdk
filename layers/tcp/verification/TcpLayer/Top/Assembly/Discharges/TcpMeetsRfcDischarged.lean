@@ -68,6 +68,7 @@ import TcpLayer.Step.Data.Arrive.OtherGoCloseWait
 import TcpLayer.Step.RowsInvPlus.Arrive.Closing.LastAckDueArrivePlus
 import TcpLayer.Step.RowsInvPlus.PreparePhase4
 import TcpLayer.Top.Assembly.Discharges.ArrivePhaseOnePlus
+import TcpLayer.Top.Assembly.Discharges.PhaseFourTimers
 import TcpLayer.Top.Assembly.Discharges.RowEmitPlusResidualOfMinimal
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Top.Join.NamesStart
@@ -217,60 +218,42 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## Section 4: The host meets its RFC spec -/
 
-/-- Every arrival a related host meets, by the kind of segment, and the steps of its timers. -/
-theorem arrivals_and_timers (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) :
-    ArriveMatchedLeaves mem laws config key cookieKey deviceMtu ∧
-      Phase4TimersPlus mem laws config key cookieKey deviceMtu := by
-  obtain ⟨unheld, heldExpiry⟩ :=
-    TcpLayerTopRowsInvPlusPrepare.selectedDeferredTickReceiptsPlus_of_native (cookieKey := cookieKey) (deviceMtu := deviceMtu)
-      (laws := laws) (config := config) (key := key)
-      (by
-        intro _ _ _ _ _ reads rows _ _ _ _ selected _ last
-        exact ⟨rows.recovery selected last, TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rows selected last⟩)
-  have hTickDefPlus : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu :=
-    { unheld := unheld.toSelectedTickReceiptPlus
-      heldFuture := heldFuturePlus
-      heldExpiry := heldExpiry.toSelectedTickReceiptPlus }
-  have hp4 : Phase4TimersPlus mem laws config key cookieKey deviceMtu :=
-    phaseFourTimersPlus_of_minimal
-      hTickDefPlus
-      idleRestartReceiptPlus
-  have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
-      ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
-    intro s l h now H
-    obtain ⟨o, s', _, run, _⟩ := hp4.prepare_step now H
-    exact ⟨o, s', run⟩
-  exact ⟨
-    (arriveMatchedLeaves_of_producers hprepTotalPlus unheld
-      (tickDeferredPlusReceipt_of_prepare hTickDefPlus)
-      (dataQuietGoPlusStep_of_arms
-        TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
-        TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
-        TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
-        TcpLayerTopDataArriveOtherGoZeroWindow.otherGoEstZeroWindowStep_holds
-        TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds
-        TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds
-        TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds
-        TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds
-        TcpLayerTopDataArriveOtherGoEntry.otherGoEstAdvEntryStep_holds
-        TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds
-        TcpLayerTopDataArriveOtherGoFw1IssQuiet.otherGoFw1IssQuietStep_holds
-        TcpLayerTopDataArriveOtherGoFw1IssAdv.otherGoFw1IssAdvStep_holds
-        TcpLayerTopDataArriveOtherGoFw1FinAcked.otherGoFw1FinAckedMarkStep_holds
-        TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet.otherGoKeptJoinFw1Quiet
-        TcpLayerTopDataArriveOtherGoKeptFinWait2.otherGoKeptJoinFw2
-        TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep.otherGoKeptJoinFw1Iss
-        TcpLayerTopDataArriveOtherGoKeptGeom.estJoinGeomCase_holds
-        TcpLayerTopDataArriveOtherGoKeptGeom.fw1JoinGeomCase_holds
-        TcpLayerTopDataArriveOtherGoKeptGeom.fw2JoinGeomCase_holds
-        TcpLayerTopDataArriveOtherGoKeptGeom.fw1IssJoinGeomCase_holds)
-      (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_steps
-        TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds
-          TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds)
-      heldExpiry hTickDefPlus),
-    hp4⟩
+/-- A related host always answers `prepare`. -/
+theorem prepare_total {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
+    ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
+  obtain ⟨o, s', _, run, _⟩ := phaseFourTimersPlus.prepare_step now rel
+  exact ⟨o, s', run⟩
+
+/-- Every arrival a related host meets, by the kind of segment. -/
+theorem arriveMatchedLeaves : ArriveMatchedLeaves mem laws config key cookieKey deviceMtu :=
+  arriveMatchedLeaves_of_producers prepare_total selectedDeferredTickReceiptsPlus.1
+    (tickDeferredPlusReceipt_of_prepare tickDeferredReceiptPlus)
+    (dataQuietGoPlusStep_of_arms
+      TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
+      TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
+      TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
+      TcpLayerTopDataArriveOtherGoZeroWindow.otherGoEstZeroWindowStep_holds
+      TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds
+      TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds
+      TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds
+      TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds
+      TcpLayerTopDataArriveOtherGoEntry.otherGoEstAdvEntryStep_holds
+      TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds
+      TcpLayerTopDataArriveOtherGoFw1IssQuiet.otherGoFw1IssQuietStep_holds
+      TcpLayerTopDataArriveOtherGoFw1IssAdv.otherGoFw1IssAdvStep_holds
+      TcpLayerTopDataArriveOtherGoFw1FinAcked.otherGoFw1FinAckedMarkStep_holds
+      TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet.otherGoKeptJoinFw1Quiet
+      TcpLayerTopDataArriveOtherGoKeptFinWait2.otherGoKeptJoinFw2
+      TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep.otherGoKeptJoinFw1Iss
+      TcpLayerTopDataArriveOtherGoKeptGeom.estJoinGeomCase_holds
+      TcpLayerTopDataArriveOtherGoKeptGeom.fw1JoinGeomCase_holds
+      TcpLayerTopDataArriveOtherGoKeptGeom.fw2JoinGeomCase_holds
+      TcpLayerTopDataArriveOtherGoKeptGeom.fw1IssJoinGeomCase_holds)
+    (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_steps
+      TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds
+        TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds)
+    selectedDeferredTickReceiptsPlus.2 tickDeferredReceiptPlus
 
 /-- **One arrival at a related host**: it is taken, or a control reply was queued before it and it is
 left alone (`OwesReply`). -/
@@ -278,12 +261,8 @@ theorem arrive_taken_or_owes_reply {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     {h : List LayerEv} (now : U64) (b : Bl)
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (evidence : tcpArrivalEvidence deviceMtu b) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
-  obtain ⟨arrivals, timers⟩ := arrivals_and_timers (cookieKey := cookieKey) (deviceMtu := deviceMtu)
-    laws config key
-  refine arriveOblPlus_of_matched_leaves (v6ev := evidence) (fun now rel => ?_) arrivals now b rel
-  obtain ⟨out, next, _, run, _⟩ := timers.prepare_step now rel
-  exact ⟨out, next, run⟩
+    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b :=
+  arriveOblPlus_of_matched_leaves (v6ev := evidence) prepare_total arriveMatchedLeaves now b rel
 
 /-- **The TCP host meets its RFC spec on `TcpTopInvPlus`**: the relation
 `tcp_meets_rfc_strict` keeps without the names the host gave, so facts about it (the
@@ -334,10 +313,9 @@ theorem tcp_meets_rfc_plus
       TcpProtoSpec.HostCalls.tcpBack
       (fun _ _ => True)
         (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
-        (arrivalEvidence := some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) := by
-  obtain ⟨arrivals, timers⟩ := arrivals_and_timers (cookieKey := cookieKey) (deviceMtu := deviceMtu)
-    ⟨hBuf, hRuns, hRows, hOwed⟩ config key
-  exact tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed config key arrivals timers
+        (arrivalEvidence := some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) :=
+  tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed config key
+    arriveMatchedLeaves phaseFourTimersPlus
 
 /-- **The TCP host meets its RFC spec, RECEIVE included, with no name settled but those `settled`
 says**: a RECEIVE on a name the host still holds is not answered with "connection does not exist".

@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.Edge.Offer
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
@@ -287,13 +288,16 @@ theorem crossingKept_keptTo (F : CrossingLogFacts inc a' x rs) :
     show sndState a' (crossingInc inc a' x m).proto = sndState inc.agreed inc.proto ∧
       ourFinSeq (crossingInc inc a' x m).proto = ourFinSeq inc.proto ∧
       (∀ y, sentBefore a' (crossingInc inc a' x m).proto y = sentBefore inc.agreed inc.proto y) ∧
-      ackedStreamOffset a' (crossingInc inc a' x m).proto = ackedStreamOffset inc.agreed inc.proto
+      ackedStreamOffset a' (crossingInc inc a' x m).proto = ackedStreamOffset inc.agreed inc.proto ∧
+      maxOfferedEdge a' (crossingInc inc a' x m).proto = maxOfferedEdge inc.agreed inc.proto
     rw [hpro]
-    refine ⟨F.snd', ourFinSeq_snoc_rx _ _, fun y => ?_, ?_⟩
+    refine ⟨F.snd', ourFinSeq_snoc_rx _ _, fun y => ?_, ?_, ?_⟩
     · rw [sentBefore_snoc_nonProcess a' _ x y hne,
         ← TcpLayerTopAgreedSameUserCommon.sentBefore_same _ _ hS]
     · rw [ackedStreamOffset_snoc_nonProcess a' _ x hne,
         ← TcpLayerTopAgreedSameUserCommon.ackedStreamOffset_same _ _ hS]
+    · rw [TcpLayerEdge.maxOfferedEdge_not_processed hne,
+        ← TcpLayerTopAgreedSameEventTrace.maxOfferedEdge_agreed _ _ hS]
   · -- streams
     simp only [Obs.KeptTo, keptOf]
     show sendStream (entries (crossingInc inc a' x m).log) = sendStream (entries inc.log) ∧ _
@@ -377,7 +381,10 @@ theorem crossingKept_keptTo (F : CrossingLogFacts inc a' x rs) :
     simp only [Obs.KeptTo, keptOf]
     show rtoAfter tcpEndpointConfig.rto a' (entries (crossingInc inc a' x m).log) = _ ∧ _
     rw [crossingInc_agreed, hent, hrr.2.2.2.1, ← TcpLayerTopAgreedSameRttFns.rtoAfter_same _ _ _ F.same_entries]
-    refine ⟨rfl, fun y => ?_⟩
+    refine ⟨rfl, ?_, fun y => ?_⟩
+    · rw [TcpLayerRtoWhole.wholeRto_same hrr.2.2.2.1 (by simp [Entry.isRtt])]
+      exact (TcpLayerRtoWhole.wholeRto_congr fun _ head => TcpLayerTopAgreedSameRttFns.rtoAfter_same _ _ _
+        (TcpLayerTopAgreedSameRttFns.same_proj_prefix head F.same_entries)).symm
     rw [hrr.2.2.2.2, ← TcpLayerTopAgreedSameRttFns.lastSend_same _ _ _ F.same_entries]
   · -- stall
     simp only [Obs.KeptTo, keptOf]

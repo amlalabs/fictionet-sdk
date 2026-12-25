@@ -112,7 +112,7 @@ theorem dialledRow_of_open (rel : TcpRel mem laws config key cookieKey deviceMtu
     (open_ : row.incarnation.state ≠ .Closed) :
     ∃ cs c net, DialledRow laws config key cookieKey deviceMtu s l nm row cs c net ∧
       c.pair = ⟨⟨here, port⟩, remote⟩ := by
-  have openFirst := let ⟨_, _, base, _⟩ := rel; base.open_first (tcpNameId nm)
+  have openFirst := let ⟨_, _, base, _⟩ := rel; base.open_first.first (tcpNameId nm)
   obtain ⟨cs, z, own, rows, last, now_⟩ := dial_last rel opened
   have named := mem_names_of_conn_mem opened
   obtain ⟨c, active, -⟩ := TcpLayerAcceptance.active_of_open rows slot open_

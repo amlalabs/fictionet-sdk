@@ -1,7 +1,10 @@
 import TcpLayer.Inv.TopInv.RowCongestionHistory
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Inv.TopInv.RowDefs.EdgeSync
 import TcpLayer.Inv.TopInv.RowDefs.EndsAndIss
+import TcpLayer.Inv.TopInv.OurSynsWs
 import TcpLayer.Inv.TopInv.RowDefs.KeepAliveRests
+import TcpLayer.Inv.TopInv.RowDefs.WholeRto
 import TcpLayer.Effect.Conn.InvalidAckPaced
 import TcpLayer.Effect.Conn.DeviceMss
 import TcpLayer.Effect.Conn.V6Device
@@ -155,6 +158,10 @@ structure RowMatchesInc {Bf Rn : Type}
         st.effWnd = row.send.window.val) ∧
     (row.state ≠ .TimeWait → WndUnsetSync row.send.wl1 row.recv.irs row.send.wl2 row.send.iss
       (peerSyn inc.proto) st.wnd)
+  /-- SND.WND and the highest edge offered (`EdgeSync`). -/
+  edge_sync         : HasFourTuple row.state → row.state ≠ .TimeWait →
+    EdgeSync row.send.iss row.send.una row.send.wl2 row.send.window row.send.taken row.send.edge
+      (sndState inc.agreed inc.proto).wnd (maxOfferedEdge inc.agreed inc.proto)
   unsent_syn_no_syns : HasFourTuple row.state → row.send.max.val = row.send.iss.val →
     TcpProtoSpec.ourSyns inc.proto = [] ∧
       row.send.max_window.val = (peerSyn inc.proto).elim 0 (fun r => peerWindow r.seg 0) ∧
@@ -197,16 +204,14 @@ structure RowMatchesInc {Bf Rn : Type}
     (TcpProtoSpec.established inc.agreed inc.proto = true →
       TcpProtoSpec.crossingSyns inc.proto = true →
       TcpProtoSpec.crossingOptionsSettled inc.proto = true)
-  our_syns_ws       : TcpProtoSpec.crossingSyns inc.proto = false →
-    ∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty
+  our_syns_ws       : OurSynsWs inc.proto
   ts_sync           : HasFourTuple row.state → row.agreed.stamps = conn.Stamps.On →
     (row.state ≠ .SynSent → (tsState inc.agreed inc.proto).isSome = true) ∧
     row.send_cold.ts_bytes.val < 2147483648 ∧
     row.send_cold.ts_bytes_at.val ≤ row.now.val ∧
     (∀ t, bytesSent inc.proto t - (if t = 0 then 0 else bytesSent inc.proto (t - 1)) < 2147483648) ∧
     (bytesSent inc.proto row.send_cold.ts_bytes_at.val -
-      (if row.send_cold.ts_bytes_at.val = 0 then 0 else bytesSent inc.proto (row.send_cold.ts_bytes_at.val - 1)) ≤
+      (if row.send_cold.ts_bytes_at.val = 0 then 0 else bytesSent inc.proto (row.send_cold.ts_bytes_at.val - 1)) =
       row.send_cold.ts_bytes.val) ∧
     (∀ t, row.send_cold.ts_bytes_at.val < t →
       bytesSent inc.proto t = (if t = 0 then 0 else bytesSent inc.proto (t - 1))) ∧
@@ -298,7 +303,9 @@ structure RowMatchesInc {Bf Rn : Type}
           e'.ecnHoldExpiry? = none) →
         row.ecn.timer_hold = true ∧
         min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i)
-          (seq.FAR.val : Rat) ≤ (row.timers.retransmit.val : Rat)) ∧
+          (seq.FAR.val : Rat) ≤ (row.timers.retransmit.val : Rat) ∧
+        min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i)
+          (seq.FAR.val : Rat) ≤ (row.ecn.hold_end.val : Rat)) ∧
     ((row.send.una.val < row.ecn.reduced_until.val ∨
         (TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val) →
       ∃ off, lastReductionOffset inc.agreed (entries inc.log) = some off ∧
@@ -441,10 +448,12 @@ structure RowMatchesInc {Bf Rn : Type}
   at SND.UNA with nothing else outstanding into a zero effective window, and SND.UNA has not
   moved since. Outside TIME-WAIT, which sends no data. -/
   probe_at_sync     : ProbeAtSync row inc.agreed inc.proto
+  /-- The stored timeout lies between the exact one and the one in whole milliseconds. -/
   rto_sync          : HasFourTuple row.state →
     let rt := rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)
     rt.rto ≤ (row.rtt.rto.val : Rat) ∧
-    row.rtt.short_syn_timeout = rt.shortSyn
+    row.rtt.short_syn_timeout = rt.shortSyn ∧
+    (row.rtt.rto.val : Rat) ≤ TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto inc.agreed (entries inc.log)
   retrans_timer_ge_lastSend : HasFourTuple row.state →
     row.timers.retransmit ≠ seq.FAR →
     row.send.una.val < row.send.max.val →

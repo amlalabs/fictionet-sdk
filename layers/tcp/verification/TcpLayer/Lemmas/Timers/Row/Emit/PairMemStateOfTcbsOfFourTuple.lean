@@ -474,15 +474,9 @@ theorem resend_waits_total {B E : Type}
       exact ⟨true, (TcpEffect.resend_waits_effect bR bM eR eM row pl true).mpr
         (.fast_first helig hff)⟩
     | false =>
-      cases hst : row.incarnation.agreed.stamps with
-      | Off =>
-        exact ⟨false, (TcpEffect.resend_waits_effect bR bM eR eM row pl false).mpr
-          (.stamps_off helig hff hst)⟩
-      | On =>
-        obtain ⟨planned, hplanned⟩ := planTotal
-        exact ⟨TcpEffect.resendWaitsPlanned planned,
-          (TcpEffect.resend_waits_effect bR bM eR eM row pl _).mpr
-            (.stamps_on helig hff hst hplanned)⟩
+      obtain ⟨planned, hplanned⟩ := planTotal
+      exact ⟨TcpEffect.resendWaitsPlanned planned,
+        (TcpEffect.resend_waits_effect bR bM eR eM row pl _).mpr (.planned helig hff hplanned)⟩
 
 theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
     (h1 : SentCorePreserved a b) (h2 : SentCorePreserved b c) : SentCorePreserved a c where
@@ -519,9 +513,12 @@ theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
   idle_eq := h2.idle_eq.trans h1.idle_eq
   ecn_enabled_eq := h2.ecn_enabled_eq.trans h1.ecn_enabled_eq
   ecn_hold_eq := h2.ecn_hold_eq.trans h1.ecn_hold_eq
+  ecn_hold_end_eq := h2.ecn_hold_end_eq.trans h1.ecn_hold_end_eq
   send_iss_eq := h2.send_iss_eq.trans h1.send_iss_eq
   send_una_eq := h2.send_una_eq.trans h1.send_una_eq
   send_window_eq := h2.send_window_eq.trans h1.send_window_eq
+  send_taken_eq := h2.send_taken_eq.trans h1.send_taken_eq
+  send_edge_eq := h2.send_edge_eq.trans h1.send_edge_eq
   send_wl1_eq := h2.send_wl1_eq.trans h1.send_wl1_eq
   send_wl2_eq := h2.send_wl2_eq.trans h1.send_wl2_eq
   send_max_window_eq := h2.send_max_window_eq.trans h1.send_max_window_eq
@@ -600,6 +597,8 @@ theorem SentCorePreserved.same_untouched {B E : Type} {c c1 : conn.Conn B E}
   | sendIss => exact h.send_iss_eq
   | sendUna => exact h.send_una_eq
   | sendWindow => exact h.send_window_eq
+  | sendTaken => exact h.send_taken_eq
+  | sendEdge => exact h.send_edge_eq
   | sendWl => exact ⟨h.send_wl1_eq, h.send_wl2_eq⟩
   | sendMaxWindow => exact h.send_max_window_eq
   | sendBuffer => exact h.send_buffer_eq

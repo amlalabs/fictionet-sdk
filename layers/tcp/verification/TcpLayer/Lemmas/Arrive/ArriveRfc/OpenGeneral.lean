@@ -116,13 +116,16 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       seq.lift_seq c.incarnation.recv.next sg.seq = ok c.incarnation.recv.irs
     let pastR1 : Bool :=
       decide (conn.R1_RETRANSMISSIONS.val ≤ c.incarnation.retrans.retransmissions.val)
+    let again : conn.Conn B E := { c with
+      owes := true
+      incarnation.recv_cold.invalid_ack_at := c.now
+      incarnation.send.next := c.incarnation.send.iss }
     let synAckAgain : Prop :=
       if pacedNow then reply = .None ∧ c' = c
       else reply = (if pastR1 then .Advise else .None) ∧
-        c' = { c with
-          owes := true
-          incarnation.recv_cold.invalid_ack_at := c.now
-          incarnation.send.next := c.incarnation.send.iss
+        ∃ timed, (c.incarnation.idle = .On → alive.Conn.arm_idle iR iM eR eM again = ok timed) ∧
+          (c.incarnation.idle = .Off → timed = again) ∧
+        c' = { timed with
           incarnation.retrans.negative_advice_owed :=
             pastR1 || c.incarnation.retrans.negative_advice_owed }
     TcpProtoSpec.PawsTsInput negotiated s tsVal ∧
@@ -192,7 +195,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
                 en.val < c.incarnation.recv.edge.val)) ∧ c.incarnation.recv.fin = false then 1 else 0)) := by
   intro rcvNxt rcvWnd negotiated tsVal ts verdict f una nxt synReceived skip cap
     pacedNow syncedNonTw oowPaceable oowPaced cPacedOow challenge ackPaceable ackPaced cPacedAck
-    rejected resetState restart zwAllow oldSyn firstSyn pastR1 synAckAgain
+    rejected resetState restart zwAllow oldSyn firstSyn pastR1 again synAckAgain
   -- What the octets are.
   obtain ⟨hseq, hack, hfl, hdl, hoff, hmax, hts⟩ := decode_facts net bytes s d hdec hd
   obtain ⟨gseq, gack, gfl, -, gat, gtext, goff, gst⟩ := seg_of_facts d _ sg hsg
@@ -602,8 +605,12 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       exact ⟨answer, row⟩
     · rename_i now
       rw [Bool.eq_false_iff.mpr now] at row answer
-      refine ⟨answer.trans ?_, row.trans ?_⟩
+      refine ⟨answer.trans ?_, TcpEffect.rearmed again, fun on => ?_, fun off => ?_, row.trans ?_⟩
       · simp only [Bool.false_eq_true, ↓reduceIte, TcpEffect.passiveSynRetryReply, late]
+      · rw [TcpEffect.rearmed_on (by unfold TcpLayerIdleOn.idleOn; rw [show again.incarnation.idle = .On from on])]
+        exact TcpEffect.arm_idle_eq iR iM eR eM again
+      · exact TcpEffect.rearmed_off
+          (by unfold TcpLayerIdleOn.idleOn; rw [show again.incarnation.idle = .Off from off])
       · simp only [Bool.false_eq_true, ↓reduceIte, TcpEffect.passiveSynRetryRow, late]
         cases pastR1 <;> rfl
   have not_first (hv : verdict = .accept) (hs : f.syn = true)

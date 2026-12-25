@@ -653,12 +653,12 @@ theorem sent_tup_cursor {B E : Type}
     let cp := tupToConn tup
     cp.incarnation.congestion.recovery = self5.incarnation.congestion.recovery ∧ cp.incarnation.send = self5.incarnation.send ∧
     cp.incarnation.resend = self5.incarnation.resend ∧ (plan.text = 0#u64 → cp.incarnation.cold_mask = self5.incarnation.cold_mask) ∧
-    cp.incarnation.send_cold.timer_resent_end.val =
+    cp.incarnation.send_cold.timer_resent =
       (if 0 < plan.text.val ∧ textColdTail self5.incarnation.cold_mask then
-        TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold self5.incarnation.send.una self5.incarnation.send.iss plan.seq prev_max
+        TcpLayerTopTimersEmitSent.timerResentAfter self5.incarnation.send_cold self5.incarnation.send.una self5.incarnation.send.iss plan.seq prev_max
           end1 self5.incarnation.send.window (plan.flags &&& arrive.SYN)
           (match self5.incarnation.congestion.recovery with | .Timeout => true | _ => false)
-      else self5.incarnation.send_cold.timer_resent_end.val) := by
+      else self5.incarnation.send_cold.timer_resent) := by
   unfold sentTupStep at htup
   split at htup
   · obtain ⟨_, _, htup⟩ := bind_ok_inv htup
@@ -667,12 +667,12 @@ theorem sent_tup_cursor {B E : Type}
         let c2 := tupToConn tup2
         c2.incarnation.congestion.recovery = self5.incarnation.congestion.recovery ∧ c2.incarnation.send = self5.incarnation.send ∧
         c2.incarnation.resend = self5.incarnation.resend ∧ (plan.text = 0#u64 → c2.incarnation.cold_mask = self5.incarnation.cold_mask) ∧
-        c2.incarnation.send_cold.timer_resent_end.val =
+        c2.incarnation.send_cold.timer_resent =
           (if 0 < plan.text.val ∧ textColdTail self5.incarnation.cold_mask then
-            TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold self5.incarnation.send.una self5.incarnation.send.iss plan.seq
+            TcpLayerTopTimersEmitSent.timerResentAfter self5.incarnation.send_cold self5.incarnation.send.una self5.incarnation.send.iss plan.seq
               prev_max end1 self5.incarnation.send.window (plan.flags &&& arrive.SYN)
               (match self5.incarnation.congestion.recovery with | .Timeout => true | _ => false)
-          else self5.incarnation.send_cold.timer_resent_end.val) := by
+          else self5.incarnation.send_cold.timer_resent) := by
       split at htup2
       · rename_i hpos
         have hpos' : 0 < plan.text.val := by simpa [TcpLayerTopTimersTickRow.uscalar_gt_iff] using hpos
@@ -682,25 +682,25 @@ theorem sent_tup_cursor {B E : Type}
         let before := { self5 with incarnation.send_cold.largest_flight_segment := largest }
         have hs6 : self6_t.incarnation.congestion = self5.incarnation.congestion ∧ self6_t.incarnation.send = self5.incarnation.send ∧
             self6_t.incarnation.resend = self5.incarnation.resend ∧
-            self6_t.incarnation.send_cold.timer_resent_end.val =
+            self6_t.incarnation.send_cold.timer_resent =
               (if textColdTail self5.incarnation.cold_mask then
-                TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold self5.incarnation.send.una self5.incarnation.send.iss plan.seq
+                TcpLayerTopTimersEmitSent.timerResentAfter self5.incarnation.send_cold self5.incarnation.send.una self5.incarnation.send.iss plan.seq
                   prev_max end1 self5.incarnation.send.window (plan.flags &&& arrive.SYN)
                   (match self5.incarnation.congestion.recovery with | .Timeout => true | _ => false)
-              else self5.incarnation.send_cold.timer_resent_end.val) := by
+              else self5.incarnation.send_cold.timer_resent) := by
           split at hs6_t
           · rename_i entered
             have frame := (sent_cold_fields iR iM eR eM before self6_t plan prev_max end1 now hs6_t).1
             refine ⟨by rw [frame], by rw [frame], by rw [frame], ?_⟩
             have tail := TcpLayerTopTimersEmitSent.sent_cold_timer_end_readback iR iM eR eM
               before self6_t plan prev_max end1 now hs6_t
-            have frontier : before.incarnation.send_cold.timer_resent_end.val =
-                self5.incarnation.send_cold.timer_resent_end.val := rfl
-            rw [TcpLayerTopTimersEmitSent.timerResentEndAfter_congr frontier] at tail
+            have frontier : before.incarnation.send_cold.timer_resent =
+                self5.incarnation.send_cold.timer_resent := rfl
+            rw [TcpLayerTopTimersEmitSent.timerResentAfter_congr frontier] at tail
             change _ = (if self5.incarnation.cold_mask &&& conn.COLD_IW ≠ 0#u8 ∧
                 self5.incarnation.cold_mask &&& conn.COLD_TX = 0#u8 then
-              self5.incarnation.send_cold.timer_resent_end.val
-            else TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold
+              self5.incarnation.send_cold.timer_resent
+            else TcpLayerTopTimersEmitSent.timerResentAfter self5.incarnation.send_cold
               self5.incarnation.send.una self5.incarnation.send.iss plan.seq prev_max end1 self5.incarnation.send.window
               (plan.flags &&& arrive.SYN)
               (match self5.incarnation.congestion.recovery with | .Timeout => true | _ => false)) at tail
