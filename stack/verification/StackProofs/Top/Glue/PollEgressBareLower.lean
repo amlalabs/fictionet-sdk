@@ -25,9 +25,10 @@ structure Icmp4Fits (mtu : Nat) (f : StackBoundary.Frame) : Prop where
   hop : f.nextHop.length = 4
   fits : f.bytes.length ≤ mtu
 
-/-- A stack on bare IP that owes the messages `rest`. -/
+/-- A stack on bare IP that owes the messages `rest`, and whose link has no notice for IP. -/
 structure BareOwes (rest : List StackBoundary.Frame) (s : Stack R MB) : Prop where
   link : BareQuiet s.link
+  silent : s.link.owed_up_len = 0#usize
   ip : IpOwesFirst rest s.ip
   fits : ∀ f ∈ rest, Icmp4Fits s.link.device_mtu.val f
 
@@ -41,11 +42,11 @@ private theorem BareOwes.prepareLink {next : Option tx.LinkPlan} (bare : BareOwe
   unfold tx.Stack.prepare_link at ran
   obtain ⟨⟨_, _⟩, prepared, ran⟩ := Library.bind_ok_inv ran
   simp only [uncurry_apply_pair] at ran
-  obtain ⟨rfl, quiet, mtu⟩ := bare.link.prepare prepared
+  obtain ⟨rfl, quiet, mtu, up⟩ := bare.link.prepare prepared
   obtain ⟨_, synced, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨link, ip, _⟩ := sync_link_due_frame synced
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-  exact ⟨rfl, link ▸ quiet, ip ▸ bare.ip, by rw [link, mtu]; exact bare.fits⟩
+  exact ⟨rfl, link ▸ quiet, by rw [link, up]; exact bare.silent, ip ▸ bare.ip, by rw [link, mtu]; exact bare.fits⟩
 
 private theorem BareOwes.prepareIp {step : Option tx.LowerStep} (bare : BareOwes rest s)
     (ran : tx.Stack.prepare_lower_ip s = ok (step, ready)) :
@@ -61,7 +62,7 @@ private theorem BareOwes.prepareIp {step : Option tx.LowerStep} (bare : BareOwes
   | none =>
     cases Library.ok_inj asked
     cases Library.ok_inj ran
-    exact ⟨⟨bare.link, first, bare.fits⟩, .inl ⟨rfl, first.nothing front⟩⟩
+    exact ⟨⟨bare.link, bare.silent, first, bare.fits⟩, .inl ⟨rfl, first.nothing front⟩⟩
   | some head =>
     obtain ⟨⟨sending, _⟩, header, asked⟩ := Library.bind_ok_inv asked
     obtain ⟨rfl, answer⟩ := bare.link.header header
@@ -86,7 +87,7 @@ private theorem BareOwes.prepareIp {step : Option tx.LowerStep} (bare : BareOwes
       obtain ⟨rfl, -, -⟩ | ⟨-, rfl, -⟩ := one'
       obtain ⟨⟨_, _⟩, drained, ran⟩ := Library.bind_ok_inv ran
       simp only [uncurry_apply_pair, bind_ok] at ran
-      obtain ⟨rfl, bare'⟩ := BareOwes.prepareLink (rest := []) ⟨link ▸ bare.link, sameIp ▸ kept, nofun⟩ drained
+      obtain ⟨rfl, bare'⟩ := BareOwes.prepareLink (rest := []) ⟨link ▸ bare.link, link ▸ bare.silent, sameIp ▸ kept, nofun⟩ drained
       cases Library.ok_inj ran
       exact ⟨bare', .inl ⟨rfl, rfl⟩⟩
     · obtain ⟨total, sum, answered⟩ := Library.bind_ok_inv answered
@@ -98,7 +99,7 @@ private theorem BareOwes.prepareIp {step : Option tx.LowerStep} (bare : BareOwes
       simp only [least, ↓reduceIte, bind_ok] at answered
       cases Library.ok_inj answered
       cases Library.ok_inj ran
-      exact ⟨⟨link ▸ bare.link, sameIp ▸ first, by rw [link]; exact bare.fits⟩,
+      exact ⟨⟨link ▸ bare.link, link ▸ bare.silent, sameIp ▸ first, by rw [link]; exact bare.fits⟩,
         .inr ⟨_, rfl, _, head, rfl, by rw [sameIp]; exact front, rfl, rfl, rfl⟩⟩
 
 /-- **The preparation of a lower step on bare IP.** -/
@@ -116,7 +117,7 @@ theorem BareOwes.prepareLower {step : Option tx.LowerStep} (bare : BareOwes rest
       simp only [Bool.false_eq_true, ↓reduceIte] at ran
       obtain ⟨_, clocked, ran⟩ := Library.bind_ok_inv ran
       cases Library.ok_inj ran
-      refine ⟨⟨bare.link, bare.ip.pathMtuClock clocked, bare.fits⟩, .inl ⟨rfl, bare.ip.empty ?_⟩⟩
+      refine ⟨⟨bare.link, bare.silent, bare.ip.pathMtuClock clocked, bare.fits⟩, .inl ⟨rfl, bare.ip.empty ?_⟩⟩
       rw [StackEffect.Tx.needs_ip_drain_eq] at asked
       obtain ⟨_, _, asked⟩ := Library.bind_ok_inv asked
       obtain ⟨_, _, asked⟩ := Library.bind_ok_inv asked
@@ -138,9 +139,9 @@ theorem BareOwes.prepareLower {step : Option tx.LowerStep} (bare : BareOwes rest
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at ran
     obtain ⟨link, advanced, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨quiet, mtu⟩ := bare.link.advance advanced
+    obtain ⟨quiet, mtu, up⟩ := bare.link.advance advanced
     obtain ⟨_, asked, ran⟩ := Library.bind_ok_inv ran
-    exact behind (s := { s with link }) ⟨quiet, bare.ip, by rw [mtu]; exact bare.fits⟩ asked ran
+    exact behind (s := { s with link }) ⟨quiet, up.trans bare.silent, bare.ip, by rw [mtu]; exact bare.fits⟩ asked ran
 
 #print axioms BareOwes.prepareLower
 

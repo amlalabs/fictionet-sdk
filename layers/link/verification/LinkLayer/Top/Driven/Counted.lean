@@ -2,6 +2,7 @@ import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Lemmas.BareIp.Def
 import LinkLayer.Step.DisabledV6Eth.ModelProjection
 import LinkLayer.Step.Driven.Plan.PullsEnd
+import LinkLayer.Top.Deps.TopDeps
 import LinkLayer.Top.WantRetry
 
 /-! # After its frames came, no call of a poll raises the notices a link has left
@@ -11,7 +12,7 @@ arrival of a frame keeps it, and a `pull` that hands a notice up leaves one less
 related link, on each medium. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
-open LinkEffect LinkLayerState LinkLayerReady LinkLayerArp
+open LinkEffect LinkLayerState LinkLayerReady LinkLayerArp LinkLayerTop
 
 set_option autoImplicit false
 
@@ -48,11 +49,12 @@ theorem pull {answer} (old : Counted now n a) (ran : linkTakes.pull a now = ok (
   | Up _ =>
     have ⟨cache, lower⟩ := old.cache.pull_lowers ran
     exact ⟨cache, lower.le.trans old.left⟩
-  | Taken => exact absurd ran (pull_never_taken a now)
+  | Taken => exact absurd ran (pull_ne_taken a now b)
   | Nothing =>
-    rcases pull_nothing_swept ran with rfl | ⟨_, passes⟩
+    rcases pull_nothing_read Mem a now ran with ⟨_, _, rfl⟩ | owed
     · exact old
-    · exact (swept_advanced (countKeeper now n) old passes).holds
+    · cases (pull_owed_effect Mem _ _ _ _).mp owed with
+      | nothing passes _ => exact (swept_advanced (countKeeper now n) old passes).holds
 
 theorem prepare {answer} (old : Counted now n a) (ran : linkLayer.prepare a now = ok (answer, b)) : Counted now n b :=
   prepare_preserves (countKeeper now n) old ran

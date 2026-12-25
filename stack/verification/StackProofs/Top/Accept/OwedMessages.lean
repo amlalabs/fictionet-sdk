@@ -24,7 +24,7 @@ theorem owed_messages_written {now : time.Instant} {udpEmpty before changed : Bo
     (ip : IpNativeUnifiedAt m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart c e4 e6 r4 r6 mid.ifaceState.stack.ip
       m.ipLog m.ipEvents st)
     (slots : ∀ i, ¬ IpLayerMoves.SlotOf (StackEffect.Tx.ipMem p.R p.MB) mid.ifaceState.stack.ip.reasm.slots i .V4)
-    (waits : IpNoWait mid.ifaceState.stack.ip)
+    (waits : IpNoWait mid.ifaceState.stack.ip) (silent : mid.ifaceState.stack.link.owed_up_len = 0#usize)
     (owes : IpLayerQueue.Owes (StackEffect.Tx.ipMem p.R p.MB) mid.ifaceState.stack.ip.host.icmp owed)
     (icmp : ∀ f ∈ owed, byteAt f.bytes 0 / 16 = 4 ∧ byteAt f.bytes 9 = 1 ∧ f.nextHop.length = 4) :
     ∃ entries calls, PublicDeviceOrder p.driver mid.dev entries calls out.dev ∧
@@ -38,7 +38,7 @@ theorem owed_messages_written {now : time.Instant} {udpEmpty before changed : Bo
   have mtu : c.mtu.val = mid.ifaceState.stack.link.device_mtu.val := by
     rw [ip.mtu_eq_base, m.base.ipMtu, ← m.base.linkMtu]; exact deviceMtu.symm
   have start : BareOwes owed mid.ifaceState.stack :=
-    { link := link.quiet
+    { link := link.quiet, silent
       ip :=
         { owes := .same owes
           gathers := fun j here _ phase => by

@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.OwedTurnStep
 import StackProofs.Top.Accept.RecordedOrder
 import StackProofs.Top.Glue.LowerDrain
+import StackProofs.Top.Glue.PollBareSilent
 import StackProofs.Top.Glue.PollEgressStepsKeep
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderLoop
 
@@ -88,6 +89,12 @@ private theorem silent_kept (dev₀ : D) :
     obtain ⟨owes, _, more, order, quiet⟩ := owed_udp_step owes ran
     exact ⟨owes, _, asked.append ⟨_, order⟩, none_.append quiet⟩
 
+private theorem silent_pulled {s s' : iface.InterfaceOf R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr}
+    {quiet : Bool} {dev₀ dev : D} (ran : iface.InterfaceOf.pull_phase tcp udp s set = ok (quiet, s', set')) :
+    Silent driver dev₀ s dev → Silent driver dev₀ s' dev := fun ⟨owes, asked⟩ =>
+  have ⟨ip, _, link, silent⟩ := pull_phase_silent owes.link owes.silent ran
+  ⟨⟨link, silent, ip ▸ owes.ip, nofun⟩, asked⟩
+
 private theorem owed_loop_on {start out : State}
     (run : EgressLoopRun driver now tcp udp true udpEmpty start out before changed)
     (owes : BareOwes rest start.ifaceState.stack) :
@@ -105,7 +112,7 @@ private theorem owed_loop_on {start out : State}
       have first := (silent_kept dev).rounds turns ⟨owes, [], ⟨_, .done _⟩, rfl⟩
       cases resume with
       | false => cases tail; exact first
-      | true => exact (silent_kept dev).resume tail first
+      | true => exact (silent_kept dev).resume silent_pulled tail first
     obtain ⟨-, more, asked', none_⟩ := silent
     exact ⟨_, [], asked.append asked', sends.append ⟨[], rfl, by rw [none_]; rfl⟩, .inl rfl⟩
 

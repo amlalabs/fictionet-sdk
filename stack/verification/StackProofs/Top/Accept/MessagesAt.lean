@@ -76,7 +76,7 @@ theorem AnsweringAt.pull {quiet : Bool} {next : p.Iface} {set : p.Sockets}
     (at_ : AnsweringAt g clock held most past owed state m)
     (ran : iface.InterfaceOf.pull_phase p.tcp p.udp state.ifaceState state.sockets = ok (quiet, next, set)) :
     ∃ m', AnsweringAt g clock held most past owed ⟨next, state.dev, set⟩ m' := by
-  obtain ⟨ip, now, silent⟩ := pull_phase_silent (PublicLowerReached.bare_link at_.reached.lower at_.medium).quiet at_.silent ran
+  obtain ⟨ip, now, -, silent⟩ := pull_phase_silent (PublicLowerReached.bare_link at_.reached.lower at_.medium).quiet at_.silent ran
   exact at_.still (public_pull_phase_ran (public_poll_step_laws p) ran at_.reached at_.synced)
     ⟨now, silent.trans at_.silent.symm, congrArg (fun ip => held4 ip.host) ip, congrArg (fun ip => ip.host.icmp) ip,
       congrArg (fun ip => ip.host.limit4) ip, udpPullPhase_aged p.storage.udpLayer p.storage.udpEntries ran⟩
