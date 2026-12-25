@@ -36,10 +36,8 @@ theorem ip_arrive_keeps_six {s s' : StackDriven.IpState R MB} {now : U64}
     obtain ⟨dropped, drop, run⟩ := Library.bind_ok_inv run
     obtain ⟨cleared, lower, run⟩ := Library.bind_ok_inv run
     cases (Library.ok_pair_inj run).2
-    obtain ⟨_, -, rfl⟩ := IpLayerDropTo.unreachable_ran drop
-    rcases IpEffect.ip_lower_progress_effect (ipMem R MB) dropped with kept | reset
-    · cases Library.ok_inj (kept.symm.trans lower); rfl
-    · cases Library.ok_inj (reset.symm.trans lower); rfl
+    exact (IpLayerMoves.ip_lower_progress_moves (now := now) lower).kept.2.trans
+      (IpLayerMoves.ip_unreachable_moves (now := now) drop).kept.2
 
 theorem ip_refused_keeps_six {s s' : StackDriven.IpState R MB} {now : U64} {why}
     (run : (ipTakes R MB).refused s now why = ok s') : s'.host.six = s.host.six := by

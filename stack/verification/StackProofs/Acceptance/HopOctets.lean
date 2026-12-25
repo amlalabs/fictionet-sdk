@@ -210,7 +210,7 @@ theorem step_names {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} 
     · rw [is.1]; exact named
   all_goals
     have same : q'.paths.routes = q.paths.routes := by
-      simp only [Whole.Step, Whole.State.owe, Whole.Aged] at step
+      simp only [Whole.Step, Whole.State.owe, Whole.Aged, Whole.Queued6] at step
       repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | (rcases step with step | step))
       all_goals first | rfl | (rename_i branch; rw [branch.2])
     exact same.symm ▸ named
