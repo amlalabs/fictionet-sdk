@@ -56,7 +56,7 @@ theorem owned_udp_layer_two_rows (u : AppVecUdpState) (a b : Row)
 /-- The loopback's IP sizes send any datagram of up to 1452 octets whole. -/
 theorem loopback_send_fits {R MB : Usize} {st : fictionet_stack.Stack R MB} (sizes : st.sizes = (1480#usize, 1460#usize))
     {length : Nat} (fits : length ≤ 1452) : length ≤ (udpLimits st).1.val := by
-  have most : LENGTH4_MAX.val = 65515 := UdpLayerSend.length4_val
+  have most : LENGTH4_MAX.val = 65515 := UdpLayerTop.length4_max_val
   rw [udpLimits, payloadMax_val, sizes, most]
   change length ≤ min 1480 65515 - 8
   omega
