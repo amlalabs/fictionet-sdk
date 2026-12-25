@@ -1,6 +1,6 @@
 import StackProofs.Effect.Sockets.ReportsTaken
 import StackProofs.Top.Glue.PollClosingSweepRows
-import StackProofs.Top.Glue.PollTcpHostRanRelated
+import StackProofs.Top.Glue.PollTcpHostRanNumbers
 import StackProofs.Top.Glue.PollTcpTableRanOpen
 import TcpLayer.Top.Calls.OpenRefused
 
@@ -13,6 +13,7 @@ resources" no report was left to be the cause of the last refusal (`open_asked_r
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpBound TcpError TcpHostAnswer TcpHostCall TcpName)
+open TcpLayerTopJoin (LayerEvSettle)
 
 set_option autoImplicit false
 
@@ -36,6 +37,16 @@ def OpenRuns (laws : TcpLayerTopInv.TcpStorageLaws TcpMem) (mtu : U32) (call : T
         TcpTableRanCalls tcp laws mtu (fun _ => True) one [(.inl (call, tcpNoOctets), .inl (answer, []))]
           { one with host }
 
+private theorem keeps_mtu (host : fictionet_layer_tcp.Tcp TM B G C O) (mtu : U32) :
+    TcpTop.OpenKeeps TcpMem host (tcpAtMtu host mtu) :=
+  ⟨.of_rows (fun _ row => ⟨row.reports, rfl⟩) rfl, rfl, rfl, rfl⟩
+
+/-- A host that differs from `host` in the clock alone, but for the device MTU, keeps what an open keeps. -/
+private theorem keeps_clock {host after : fictionet_layer_tcp.Tcp TM B G C O} {clock : U64}
+    (is : tcpAtMtu after mtu = { tcpAtMtu host mtu with clock }) : TcpTop.OpenKeeps TcpMem (tcpAtMtu host mtu) after :=
+  (is ▸ .of_clock _ _ : TcpTop.OpenKeeps TcpMem (tcpAtMtu host mtu) (tcpAtMtu after mtu)).trans
+    (keeps_mtu _ after.device_mtu)
+
 /-- The last refusal of an open, on a host `last` that has the names, the connections and the resets of the host before
 the call and of the one after it. -/
 theorem open_asked_refused {call : TcpHostCall} (opens : TcpLayerTopJoin.opensCall call = true)
@@ -52,38 +63,37 @@ theorem open_asked_refused {call : TcpHostCall} (opens : TcpLayerTopJoin.opensCa
       (unnamed : .Err e = StackEffect.openAnswer said) : said = .Refused e := by
     rcases TcpTop.open_refused_or_named opens called with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases unnamed
     rfl
-  obtain ⟨_, host, called, rest⟩ := asked
-  obtain ⟨_, rfl, rest⟩ := rest.resolve_right fun ⟨other, unnamed, _⟩ => other _ (refused called unnamed)
+  obtain ⟨_, host, called, asked⟩ := asked
+  obtain ⟨_, rfl, rest⟩ := asked.resolve_right fun ⟨other, unnamed, _⟩ => other _ (refused called unnamed)
   obtain ⟨first, made⟩ := runs ts (.inl rfl) called
   have clock := TcpTop.open_refused_clock rel opens first
-  have start : TcpTop.OpenKeeps TcpMem ts.host host := (clock ▸ .of_clock _ _ : TcpTop.OpenKeeps TcpMem
-    (tcpAtMtu ts.host mtu) (tcpAtMtu host mtu))
+  have start := keeps_clock (tcp := tcp) clock
   rcases StackEffect.tcpSockets_open_refused_ran rest with ⟨other, is, rfl⟩ | ⟨rfl, _, mid, pulled, rest⟩
   · cases is
-    exact ⟨tcpAtMtu ts.host mtu, _, _, _, _, rel, .refl _, start, first, fun is => absurd is other⟩
-  obtain ⟨_, -, pulls⟩ := tcp_pull_reports_calls (laws := laws) (mtu := mtu) (opens := fun _ => True)
-    (timed := true) pulled
+    exact ⟨tcpAtMtu ts.host mtu, _, _, _, _, rel, keeps_mtu .., start, first, fun is => absurd is other⟩
+  obtain ⟨_, -, pulls⟩ := tcp_pull_reports_calls (laws := laws) (mtu := mtu) (opens := fun _ => True) pulled
   have both := made.trans pulls
-  have counted {a : fictionet_layer_tcp.Tcp TM B G C O} (kept : TcpTop.OpenKeeps TcpMem ts.host a) :=
+  have counted {a : fictionet_layer_tcp.Tcp TM B G C O} (kept : TcpTop.OpenKeeps TcpMem (tcpAtMtu ts.host mtu) a) :=
     kept.rows.count.trans (related_counted rel).choose_spec
-  have later : TcpTop.OpenKeeps TcpMem ts.host mid.host :=
+  have later : TcpTop.OpenKeeps TcpMem (tcpAtMtu ts.host mtu) mid.host :=
     (StackEffect.reports_taken_keep (fun kept run => kept.trans (.of_pull laws ⟨_, counted kept⟩ run))
       (StackEffect.tcpSockets_pull_reports_taken pulled) start).1
   rcases rest with ⟨rfl, is, rfl⟩ | ⟨-, _, _, again, unnamed, rfl⟩
   · cases is
-    refine ⟨tcpAtMtu ts.host mtu, _, _, _, _, rel, .refl _, later, first, fun _ => ?_⟩
+    refine ⟨tcpAtMtu ts.host mtu, _, _, _, _, rel, keeps_mtu .., later, first, fun _ => ?_⟩
     obtain ⟨-, one⟩ := (StackEffect.tcpSockets_pull_reports_iff.mp pulled).resolve_right fun is => nomatch is.1
     obtain ⟨up, _, pull, told⟩ := StackEffect.tcpSockets_pull_one_iff.mp one
-    rcases up with (_ | _ | _) | _ | _ <;> obtain ⟨is, rfl⟩ := told <;> cases is
-    have pull := (tcp_pull_ignores_mtu _).at pull mtu
-    rw [show { host with device_mtu := mtu } = _ from clock] at pull
+    rcases up with (_ | _ | _) | _ | _ <;> obtain ⟨more, is⟩ := told <;> cases more
+    subst is
+    have pull : TcpTop.pull TcpMem (tcpAtMtu host mtu) _ = _ := (tcp_pull_ignores_mtu _).at pull mtu
+    rw [clock] at pull
     exact .of_pull rel pull
   · obtain ⟨_, rel'⟩ := both.1.related rel
     cases refused again unnamed
     have last := (runs mid both.2.1 again).1
     obtain ⟨_, _, -, -, quiet, -⟩ := tcp_pull_reports_rows laws.rows (Machines.Storage.RowsAgree.refl _ _) pulled
-    exact ⟨tcpAtMtu mid.host mtu, _, _, _, _, rel', later, (TcpTop.open_refused_clock rel' opens last ▸
-      .of_clock _ _ : TcpTop.OpenKeeps TcpMem (tcpAtMtu mid.host mtu) (tcpAtMtu _ mtu)), last, fun _ => .of_owed rel' quiet⟩
+    exact ⟨tcpAtMtu mid.host mtu, _, _, _, _, rel', ((keeps_mtu ..).trans later).trans (keeps_mtu ..),
+      keeps_clock (TcpTop.open_refused_clock rel' opens last), last, fun _ => .of_owed rel' quiet⟩
 
 private theorem passive_runs (one : sockets.tcp.TcpSockets TM TE B G C O) :
     OpenRuns laws mtu (.OpenPassive nm.row port bound) one := fun called =>

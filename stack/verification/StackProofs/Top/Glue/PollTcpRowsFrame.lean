@@ -74,7 +74,7 @@ private theorem finish_egress_poll_tcp (tcpEntries : SliceLawful tcp.coreconvert
       simp only [pending, ↓reduceIte] at run
       obtain ⟨⟨reported, _⟩, settle, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact .inr ⟨_, rfl, rooms, reported, settle⟩
+      refine .inr ⟨_, ?_, ?_, reported, settle⟩ <;> [rfl; exact rooms]
 
 section
 

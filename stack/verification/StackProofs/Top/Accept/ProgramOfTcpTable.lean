@@ -97,7 +97,8 @@ theorem TcpTableOf.same_table {o : Offsets} {s : Settings} {set set' : p.Sockets
       tcpPlaces := ⟨⟨n, by rw [tcpSockets_rows_of_host host]; exact rows, count⟩, ⟨es, entries es read, length⟩, small⟩
       tcp := fun h e ⟨minted, at_, tag⟩ => by
         have old := table.tcp h e ⟨minted, back _ _ at_, tag⟩
-        exact ⟨old.named, old.nm, old.listens, old.icmp, old.abandoned, old.options, by rw [epoch]; exact old.room⟩
+        exact ⟨old.named, old.nm, old.listens, old.icmp, old.abandoned, old.options, by rw [epoch]; exact old.room,
+          by rw [epoch]; exact old.dated⟩
       leaving := fun row e at_ => by simpa only [LeftRow, host] using table.leaving row e (back _ _ at_)
       tcpRows := fun row e at_ => table.tcpRows row e (back _ _ at_)
       over := table.over
