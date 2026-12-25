@@ -1,5 +1,6 @@
 import FictionetLayerIpCounted.multicast_NO_GROUP4
 import FictionetLayerIpCounted.memory_Layout
+import FictionetLayerIpCounted.reasm_init_slots_loop
 import IpWork.Loops.ReassemblyNew
 
 /-! # Initialization work
@@ -61,6 +62,31 @@ theorem Host.new.work
   unfold Host.new
   bound_done
 
+theorem reasm.init_slots_loop_rounds_le (slots : Slice reasm.Slot) (count j : Usize) :
+    Bounded (reasm.init_slots_loop slots count j) (count.val - j.val) := by
+  generalize hk : count.val - j.val = k
+  induction k using Nat.strong_induction_on generalizing slots j with
+  | _ k ih =>
+    subst hk
+    rw [reasm.init_slots_loop]
+    bound_ite
+    · rename_i h
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j count (by scalar_tac)
+      have IH : ∀ s, Bounded (reasm.init_slots_loop s count nxt) (count.val - nxt.val) :=
+        fun s => ih _ (by scalar_tac) s nxt rfl
+      clear ih
+      bound_done
+    · bound_done
+
+theorem reasm.init_slots.work (slots : Slice reasm.Slot) (count : Usize) :
+    Bounded (reasm.init_slots slots count) (2 + slots.length + count.val) := by
+  have hLoop := fun s => reasm.init_slots_loop_rounds_le s count 0#usize
+  unfold reasm.init_slots
+  bound_walk
+  all_goals
+    simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero] at *
+    scalar_tac
+
 theorem reasm.Reassembly.new.work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
@@ -74,11 +100,14 @@ theorem reasm.Reassembly.new.work
     (h0 : ∀ s back, memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut slots =
       ok (s, back) → (Slice.len s).val ≤ n) :
     Bounded (reasm.Reassembly.new memoryMemoryInst octets slots layout)
-      (3 + n + layout.slots.val * (4 + layout.data_max.val)) := by
+      (4 + n + layout.slots.val * (5 + layout.data_max.val)) := by
   unfold reasm.Reassembly.new
   bound_walk
   bound_prep
   all_goals
+    have hmul : layout.slots.val * (5 + layout.data_max.val) =
+        layout.slots.val * (4 + layout.data_max.val) + layout.slots.val := by
+      rw [show 5 + layout.data_max.val = (4 + layout.data_max.val) + 1 by omega, Nat.mul_add, Nat.mul_one]
     simp only [Slice.len_val, show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero] at *
     scalar_tac
 

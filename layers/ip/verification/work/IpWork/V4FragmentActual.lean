@@ -125,7 +125,7 @@ theorem v4.fragment_actual_work
                   obtain ⟨hc, hs, hl, hv4, hr4, hg4, hv6, hr6, hg6⟩ :=
                     Ip.expire_key_capacity_sizes memoryMemoryInst ip _ _ hExpired
                   apply Bounded.bind_sub (K₁ := 200 + 2 * N + 40 * ip.reasm.count.val)
-                  · apply Bounded.mono (v4.slot_for.work memoryMemoryInst ip1.reasm _ _ _)
+                  · apply Bounded.mono (v4.slot_for.work memoryMemoryInst ip1.reasm _ _ _ N hMut)
                     rw [hc]
                     scalar_tac
                   · intro slot _ hSlot

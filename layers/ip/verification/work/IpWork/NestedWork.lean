@@ -111,7 +111,7 @@ theorem v6.nested.work (now : U64) («at» : Usize) (cast : fictionet_interface_
   have count := (Ip.expire_key_capacity_sizes mem _ _ _ hExpired).1
   dsimp only at count
   rw [freed] at count
-  apply Bounded.bind_sub (v4.slot_for.work mem ip1.reasm key now v6.REASSEMBLY_MS) _ (by rw [count]; bound_le)
+  apply Bounded.bind_sub (v4.slot_for.work mem ip1.reasm key now v6.REASSEMBLY_MS N hMut) _ (by rw [count]; bound_le)
   rintro ⟨to_, r1⟩ _ hSlot
   have slot := v4.slot_for_count mem _ _ _ _ _ _ hSlot
   dsimp only at slot

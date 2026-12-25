@@ -23,7 +23,11 @@ theorem v4.slot_for_count
   run_walk run
   all_goals
     first
-    | rw [(Counted.run_pure_value_ok run).1]
-    | exact reasm.Reassembly.open_count mem self key now timeout _ _ run
+    | exact (Counted.run_pure_value_ok run).1 ▸ rfl
+    | (rw [(Counted.run_pure_value_ok run).1]; dsimp only
+       exact reasm.Reassembly.open_count mem self key now timeout _ _ (by assumption))
+    | (have h1 := reasm.Reassembly.open_oldest_count mem _ key now timeout _ _ run
+       have h2 := reasm.Reassembly.open_count mem self key now timeout _ _ (by assumption)
+       exact h1.trans h2)
 
 end fictionet_layer_ip.Counted

@@ -217,7 +217,8 @@ theorem Fld.frame (f : Fld) (ha : ∀ p ∈ f.reads, p.Same sl q bs sl' q' bs')
     have hbs : bs' = bs := ha .bytes (by simp [Fld.reads])
     subst hbs
     have hsl : sl' = { sl with phase := sl'.phase, deadline := sl'.deadline,
-                               «first» := sl'.«first», timeout_ms := sl'.timeout_ms,
+                               «first» := sl'.«first», turn := sl'.turn,
+                               timeout_ms := sl'.timeout_ms,
                                total := sl'.total, reach := sl'.reach, ecn := sl'.ecn } := by
       cases sl; cases sl'
       dsimp only at hh hc hk hzr hzq hn hfd ⊢

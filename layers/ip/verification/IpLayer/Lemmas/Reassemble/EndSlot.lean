@@ -67,7 +67,7 @@ theorem end_slot_frees {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cf
   · obtain ⟨r1', again⟩ := reasm_free_wf_spec mem s.reasm at_ table.wf.laws table.wf.dataMaxBound
       table.wf.dataMaxAligned table.wf.holdingBound below notHeld
       ⟨slots, octets, read, slices.memory_ref, slices.count_le, slices.memory_fit, slices.slot_wf,
-        fun i low _ => slices.held_iff i low, slices.keys_distinct⟩
+        fun i low _ => slices.held_iff i low, slices.keys_distinct, slices.turns_valid⟩
     obtain rfl := Library.ok_inj (freed.ok_eq.symm.trans again.ok_eq)
     obtain ⟨slots1', octets1, slices1⟩ := again.wf.memSlices
     obtain rfl := Library.ok_inj (read1.symm.trans slices1.slots_ref)

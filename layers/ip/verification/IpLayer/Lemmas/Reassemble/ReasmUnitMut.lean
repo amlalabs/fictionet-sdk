@@ -263,6 +263,8 @@ private theorem reasm_hold_unheld_spec
     (idx : Usize) (heldKey : FictionetSpec.Ip.Host.Key)
     (hwf : ReasmWf mem r) (hnotHold : r.holding = r.count) (hidx : idx.val < r.count.val)
     (hnotIn : ∀ q, (heldKey, q) ∉ qrRest) (hpw : qrRest.Pairwise (fun a b => a.1 ≠ b.1))
+    (hturn : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+      TurnsOrdered r.count.val ss qrRest)
     (hother : ∀ ss bs,
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
@@ -318,7 +320,14 @@ private theorem reasm_hold_unheld_spec
   have hwf' : ReasmWf mem r' := by
     refine ReasmWf.congr (r := r0) rfl rfl rfl rfl rfl
       (hwf.with_slots_holding hsl ss'
-        ?holdingBound ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct)
+        ?holdingBound ?slotsRef ?countLe ?slotWf ?heldIff ?keysDistinct ?turnsValid)
+    case turnsValid =>
+      exact hsl.turns_valid.of_same (by simp only [Slice.length] at hcnt; omega) fun i hi hl hl' => by
+        rw [show ss'.val[i]'hl' = (ss.val.set idx.val heldSl)[i]'(by rw [← hss'_val]; exact hl') by
+          simp only [hss'_val]]
+        by_cases heq : i = idx.val
+        · subst heq; rw [List.getElem_set_self]; exact congrArg reasm.Slot.turn hslv
+        · rw [List.getElem_set_ne (Ne.symm heq)]
     case holdingBound => exact Nat.le_of_lt hidx
     case slotsRef => exact hss'_ref
     case countLe => rw [hss'_len]; exact hcnt
@@ -383,7 +392,17 @@ private theorem reasm_hold_unheld_spec
         heldLt := hidx
         notInQr := hnotIn
         pairwise := hpw
-        matchSlices := fun ss1 bs1 hss1 hbs1 => ?_ }
+        matchSlices := fun ss1 bs1 hss1 hbs1 => ?_
+        turnOrder := fun ss1 hss1 => by
+          rw [hss'_ref, Result.ok.injEq] at hss1; subst hss1
+          exact (hturn ss hss).of_same (by simp only [Slice.length] at hcnt; omega) fun i hi hl hl' hact => by
+            have hget : ss'.val[i]'hl' = (ss.val.set idx.val heldSl)[i]'(by rw [← hss'_val]; exact hl') := by
+              simp only [hss'_val]
+            rw [hget] at hact ⊢
+            by_cases heq : i = idx.val
+            · subst heq; rw [List.getElem_set_self] at hact; cases hact
+            · rw [List.getElem_set_ne (Ne.symm heq)] at hact ⊢
+              exact ⟨hact, rfl, rfl⟩ }
     rw [hss'_ref, Result.ok.injEq] at hss1; subst hss1
     rw [hbs, Result.ok.injEq] at hbs1; subst hbs1
     refine ⟨he'v, ?_, ?_, ?_⟩
@@ -426,6 +445,8 @@ theorem reasm_hold_other_spec
     (idx : Usize) (heldKey : FictionetSpec.Ip.Host.Key)
     (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val) (hhold_ne : r.holding.val ≠ idx.val)
     (hnotIn : ∀ q, (heldKey, q) ∉ qrRest) (hpw : qrRest.Pairwise (fun a b => a.1 ≠ b.1))
+    (hturn : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+      TurnsOrdered r.count.val ss qrRest)
     (hother : ∀ ss bs,
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
@@ -456,7 +477,8 @@ theorem reasm_hold_other_spec
       { slots_ref := hss, memory_ref := hbs, count_le := hcnt, memory_fit := hblen, slot_wf := hswfs,
         held_iff_other := fun i hi hne =>
           ⟨fun hh => absurd ((hheld_iff i hi).mp hh) hne, fun heq => by dsimp only [r0] at hi heq; omega⟩,
-        keys_distinct := huniq }
+        keys_distinct := huniq,
+        turns_valid := hsl.turns_valid }
     obtain ⟨r1, hfree_post⟩ :=
       reasm_free_wf_spec mem r0 r.holding hwf.laws hwf.dataMaxBound hwf.dataMaxAligned
         (le_refl _) hltv (by dsimp only [r0]; omega) hwf_slices
@@ -537,7 +559,19 @@ theorem reasm_hold_other_spec
           exact slotMatches_of_mem_eq hwf.dataMaxAligned hblen_i hbs1_len (hother_mem1 i hih) hm
     obtain ⟨r', hhold_post⟩ :=
       reasm_hold_unheld_spec mem cfg r1 qrRest idx heldKey hwf1 hhold1_eq (by rw [hcnt1]; exact hidx)
-        hnotIn hpw hother1
+        hnotIn hpw
+        (fun ss' hss' => by
+          rw [hss1, Result.ok.injEq] at hss'; subst hss'
+          rw [hcnt1]
+          exact (hturn ss hss).of_same (by simp only [Slice.length] at hcnt; omega) fun i hi hl hl' hact => by
+            have hget : ss1.val[i]'hl' = (ss.val.set r.holding.val { ss.val[r.holding.val]'hhold_vl with phase := .Free })[i]'(by
+                rw [← hss1_val]; exact hl') := by simp only [hss1_val]
+            rw [hget] at hact ⊢
+            by_cases hih : i = r.holding.val
+            · subst hih; rw [List.getElem_set_self] at hact; cases hact
+            · rw [List.getElem_set_ne (Ne.symm hih)] at hact ⊢
+              exact ⟨hact, rfl, rfl⟩)
+        hother1
     have hhold1_run := hhold_post.ok_eq
     have hheldInv' := hhold_post.held_inv
     have hcnt' := hhold_post.count_eq
@@ -604,7 +638,7 @@ theorem reasm_hold_other_spec
       have hge : r.count.val ≤ r.holding.val := by
         have : ¬ (r.holding.val < r.count.val) := hlt; omega
       have hle := hwf.holdingBound; omega)
-    exact reasm_hold_unheld_spec mem cfg r qrRest idx heldKey hwf hnotHold hidx hnotIn hpw hother
+    exact reasm_hold_unheld_spec mem cfg r qrRest idx heldKey hwf hnotHold hidx hnotIn hpw hturn hother
 
 /-- What `reasm.Reassembly.hold` of active slot `idx` (key `k`) returns under `ReasmInv`: `r'` holding the
 slot, with `k`'s entry removed from `qr`, whose held unit is slot `idx`'s unit in `r`. -/
@@ -659,6 +693,7 @@ theorem reasm_hold_spec
     reasm_hold_other_spec mem cfg r (qr.filter (fun e => decide (e.1 ≠ k))) idx k
       hinv.wf hidx hhold_ne (fun q hm => by rw [List.mem_filter] at hm; simp at hm)
       (pairwise_filter hinv.pairwise k)
+      (fun ss1 h1 => (hinv.turnOrder ss1 h1).of_filter _)
       (fun ss1 bs1 h1 hb1 => by
         rw [hss, Result.ok.injEq] at h1; subst h1
         rw [hbs, Result.ok.injEq] at hb1; subst hb1
@@ -751,6 +786,7 @@ theorem reasm_release_spec
         held_iff_other := (fun i hi hne => ⟨fun hh => absurd ((hheld_iff i hi).mp hh) (by rw [hheld.holdingEq]; exact hne),
         fun heq => by dsimp only [r0] at hi heq; omega⟩),
         keys_distinct := huniq,
+        turns_valid := hsl.turns_valid,
         active_matches := (fun i hi hilen _ hact => hact_qr i hi hilen hact),
         entry_slot := (fun k q hmem => by
         obtain ⟨i, hslot⟩ := hqr_act k q hmem
@@ -764,7 +800,8 @@ theorem reasm_release_spec
             (hheld_iff heldAt.val hheld.heldLt).mpr (congrArg UScalar.val hheld.holdingEq.symm)
           rw [hh] at hact; cases hact
         exact OtherSlotFor.slot (i := i)
-            { lt_count := hicnt, lt_len := hilen, ne_idx := hine, active := hact, slot_matches := hm }) })
+            { lt_count := hicnt, lt_len := hilen, ne_idx := hine, active := hact, slot_matches := hm }),
+        turn_order := hheld.turnOrder ss hss })
   obtain ⟨r', hfree_post⟩ := hfree
   refine ⟨r', { ok_eq := ?_, inv := hfree_post.inv, count_eq := hfree_post.count_eq,
                 data_max_eq := hfree_post.data_max_eq,

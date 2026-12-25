@@ -62,7 +62,7 @@ def matchReads : List InvRead :=
 
 /-- One field of `ReasmInv`. -/
 inductive Fld where
-  | wf | pairwise | matchSlices
+  | wf | pairwise | matchSlices | turnOrder
   deriving DecidableEq, Repr
 
 /-- Each field's exact statement in `ReasmInv`. -/
@@ -79,12 +79,16 @@ def Fld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostC
         ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qr ∧
           SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
     (∀ k q, (k, q) ∈ qr → ∃ (i : Nat), ActiveSlotFor cfg r ss bs k q i)
+  | .turnOrder, r, qr => ∀ (ss : Slice reasm.Slot),
+    mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+    TurnsOrdered r.count.val ss qr
 
 /-- What each `ReasmInv` field reads. -/
 def Fld.reads : Fld → List InvRead
   | .wf => wfReads
   | .pairwise => [.table]
   | .matchSlices => matchReads
+  | .turnOrder => [.part .slots, .part .count, .table]
 
 /-- Whether `f` reads something in `changed`. -/
 def Fld.Touched (f : Fld) (changed : List InvRead) : Bool := touches f.reads changed
@@ -99,8 +103,9 @@ theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : Hos
     · exact h.wf
     · exact h.pairwise
     · exact h.matchSlices
+    · exact h.turnOrder
   · intro h
-    exact { wf := h .wf, pairwise := h .pairwise, matchSlices := h .matchSlices }
+    exact { wf := h .wf, pairwise := h .pairwise, matchSlices := h .matchSlices, turnOrder := h .turnOrder }
 
 section FieldFrame
 
@@ -136,6 +141,14 @@ theorem Fld.frame (f : Fld) (ha : ∀ p ∈ f.reads, p.Same r qr r' qr')
     · rw [h3]; exact hact i (by rw [← h2]; exact hi) hl hai
     · obtain ⟨i, hi⟩ := hqr k q hm
       exact ⟨i, hi.congr h2 h3⟩
+  | turnOrder =>
+    have h1 : r'.slots = r.slots := ha (.part .slots) (by simp [Fld.reads])
+    have h2 : r'.count = r.count := ha (.part .count) (by simp [Fld.reads])
+    have ht : qr' = qr := ha .table (by simp [Fld.reads])
+    subst ht
+    intro ss hss
+    rw [h2]
+    exact h ss (by rw [← h1]; exact hss)
 
 end FieldFrame
 
