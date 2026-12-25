@@ -2,7 +2,7 @@ import FictionetStack.Groups.sockets_tcp_TcpSockets_state_at
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveState
 import TcpLayer.Effect.Tcp.TcpStateOf
 
-/-! # The state a socket shows is that of its row -/
+/-! # The state a socket shows is that of its row, and so is the one the host tells -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 
@@ -21,6 +21,16 @@ theorem tcp_state_at
   simp only [read, Std.bind_ok, TcpEffect.tcp_state_of_eq]
   cases row.incarnation.state <;> simp only [Std.bind_ok, sockets.tcp.state_of, tcpSocketState]
 
+theorem tcp_row_state_time_wait
+    (read : layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+      ts.host.rows at_ = ok (some row)) {state : Option fictionet_interface_streams.tcp.TcpState}
+    (run : stream.Tcp.row_state tcp.fictionet_layer_tcpmemoryMemoryInst ts.host at_ = ok state) :
+    state = some .TimeWait ↔ row.incarnation.state = .TimeWait := by
+  unfold stream.Tcp.row_state at run
+  simp only [read, Std.bind_ok, TcpEffect.tcp_state_of_eq] at run
+  cases is : row.incarnation.state <;> rw [is] at run <;> cases Library.ok_inj run <;> simp
+
 #print axioms tcp_state_at
+#print axioms tcp_row_state_time_wait
 
 end StackGlue.Poll

@@ -27,7 +27,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {deviceMtu : U32} {before after : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
   {nm : TcpName}
 
-private theorem of_host_abort (laws : TcpStorageLaws mem)
+/-- ABORT, as the host runs it. -/
+theorem NameClosed.of_host_abort (laws : TcpStorageLaws mem)
     (owned : ∀ row, SlotSome mem before nm.row row → row.orphaned = false)
     {now : U64} {x : fictionet_interface_streams.tcp.TcpHostAnswer}
     (run : Tcp.host_abort mem before now nm = ok (x, after)) : NameClosed mem after nm := by
@@ -82,7 +83,7 @@ theorem NameClosed.of_abort (laws : TcpStorageLaws mem) {now : U64} {mtu : U32} 
     NameClosed mem after nm := by
   obtain ⟨⟨⟨_, _⟩, _⟩, inner, run⟩ := Library.bind_ok_inv run
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-  refine of_host_abort laws (fun other slot => ?_) (TcpLayerAnswers.in_place_call inner)
+  refine NameClosed.of_host_abort laws (fun other slot => ?_) (TcpLayerAnswers.in_place_call inner)
   have seen := slot.choose_spec.2.2
   rw [stepped_eq] at seen
   obtain rfl := Option.some.inj (Library.ok_inj (seen.symm.trans read))

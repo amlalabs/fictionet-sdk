@@ -220,21 +220,21 @@ theorem StandsWith.found (stands : StandsWith codeOffsets s n before m g r) {han
     rw [opened] at kept
     exact kept.generation
 
-/-- The row a handle was found at. It is held for the connection the program knows for the handle, or it is CLOSED and
-the handle has none. -/
+/-- The row a handle was found at. It is held for the connection the program knows for the handle, or no OPEN has named
+it and the handle has none. -/
 theorem StandsWith.row_at (stands : StandsWith codeOffsets s n before m g r) {handle : sockets.TcpHandle}
     (minted : handle.tag ≠ 0#u64) {slot : Usize}
     (at_ : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot)) :
     ∃ row, fictionet_core.layer.Rows.row
         p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
         before.sockets.tcp.host.rows slot = ok (some row) ∧
-      (g.nm handle = none ∧ row.incarnation.state = .Closed ∨
+      (g.nm handle = none ∧ TcpEffect.Unopened row ∨
         g.nm handle = some ⟨slot, row.generation⟩ ∧ row.generation ≠ 0#u64 ∧ row.orphaned = false) := by
   rcases stands.found minted at_ with ⟨none_, zero⟩ | ⟨nm, has, rfl, numbered, row, read, same, owned⟩
   · obtain ⟨es, e, read, here, -⟩ := stands.program.tcp_row minted at_
     obtain ⟨row, there⟩ := stands.table.seated es read slot e here
     have place := there.choose_spec.2.2
-    exact ⟨row, place, .inl ⟨none_, (stands.reached.tcpLive.unopened slot row there (zero row place)).closed⟩⟩
+    exact ⟨row, place, .inl ⟨none_, stands.reached.tcpLive.unopened slot row there (zero row place)⟩⟩
   · rw [← same] at numbered
     exact ⟨row, read, .inr ⟨by rw [has, same], numbered, owned⟩⟩
 

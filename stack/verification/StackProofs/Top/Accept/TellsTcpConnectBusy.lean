@@ -30,13 +30,14 @@ theorem tellsCall_connect_busy {handle : sockets.TcpHandle} {minted : handle.tag
     obtain rfl := Library.ok_inj (read.symm.trans (tcp_state_at seen))
     have open_ : held.incarnation.state ≠ .Closed := fun is => by rw [is] at past; cases past
     have notListen : held.incarnation.state ≠ .Listen := fun is => by rw [is] at past; cases past
-    obtain ⟨has, -, -⟩ := owner.resolve_left fun is => open_ is.2
+    obtain ⟨has, -, -⟩ := owner.resolve_left fun is => open_ is.2.closed
     refine ⟨g, fun _ none_ => (nomatch none_), rfl, ?_⟩
     rw [Records.and_silent _ silent rfl]
     refine .busy _ has ?_
     simp only [pastListen_log]
-    exact connectionNow_of_log (TcpTop.open_row_live
-      (tcpRel_of_reached stands.reached stands.records stands.holds) seen rfl open_ notListen)
+    exact connectionNow_of_log ((TcpTop.open_row_live
+      (tcpRel_of_reached stands.reached stands.records stands.holds) seen rfl open_).mono
+        fun _ _ is => ⟨is.1, is.2.1, is.2.2 notListen⟩)
 
 #print axioms tellsCall_connect_busy
 

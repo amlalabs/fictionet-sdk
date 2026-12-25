@@ -1,15 +1,19 @@
 import TcpLayer.Lemmas.Close.Reports
+import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Top.Answers.Open
-import TcpLayer.Top.Calls.Relation
+import TcpLayer.Top.Calls.AbortShuts
+import TcpLayer.Top.Join.NumbersKept
 import TcpLayer.Top.Join.RowsKeptHost
 
-/-! # A passive OPEN refused on a CLOSED row while a name is left
+/-! # A passive OPEN refused while a name is left
 
 "If there is no room to create a new connection, return "error: insufficient resources"" (RFC 9293 3.10.1). With a name
 left the host has two causes: the row has a report its user did not take yet, or it owes the reset of its last
 connection and the ring of resets is full. `ResetHeld` is the second. It is what is left when no report is pending
 (`open_passive_refused_quiet`), and when the pull after the refusal finds none (`open_passive_refused_nothing`).
-`ResetHeld.on_record`: the log says so too. -/
+`ResetHeld.on_record`: the log says so too.
+
+`NameLeft` is what the refusal, the pulls after it and an ABORT keep of the host and of the row. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -25,10 +29,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' next : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {h : List LayerEvSettle} {nm : TcpName}
 
-/-- The row of `nm` is CLOSED, and the host has a name left for its next connection. -/
-def ClosedWithName (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) : Prop :=
+/-- The host has a name left for its next connection, and the row of `nm`, which its user did not release, is in
+`state`. -/
+def NameLeft (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) (state : conn.State) : Prop :=
   s.generation ≠ core.num.U64.MAX ∧
-    ∃ row, SlotSome mem s nm.row row ∧ row.generation = nm.generation ∧ row.incarnation.state = .Closed
+    ∃ row, SlotSome mem s nm.row row ∧ row.generation = nm.generation ∧ row.orphaned = false ∧
+      row.incarnation.state = state
 
 /-- The row of `nm` owes the reset of its connection, and the ring of resets is full. -/
 def ResetHeld (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) : Prop :=
@@ -77,19 +83,73 @@ private theorem pull_keeps (laws : TcpStorageLaws mem) {now : U64} {up} {row : c
   obtain ⟨_, counted, -⟩ := slot
   rcases pull_ran laws counted run with ⟨-, rfl⟩ | ⟨_, _, _, rfl, -⟩ <;> exact ⟨rfl, rfl, rfl⟩
 
-theorem ClosedWithName.of_pull (laws : TcpStorageLaws mem) {now : U64} {up} (closed : ClosedWithName mem s nm)
-    (run : (tcpTakes mem).pull s now = ok (up, next)) : ClosedWithName mem next nm := by
-  obtain ⟨left, row, slot, named, state⟩ := closed
+theorem NameLeft.of_pull (laws : TcpStorageLaws mem) {now : U64} {up} {state : conn.State}
+    (left : NameLeft mem s nm state) (run : (tcpTakes mem).pull s now = ok (up, next)) :
+    NameLeft mem next nm state := by
+  obtain ⟨left, row, slot, named, owned, state⟩ := left
   obtain ⟨⟨_, late⟩, same, -⟩ := pull_keeps laws slot run
-  exact ⟨same ▸ left, _, late, named, state⟩
+  exact ⟨same ▸ left, _, late, named, owned, state⟩
+
+/-- A refusal steps the clock of the host alone. -/
+private theorem open_passive_refused_clock (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64}
+    {place : Usize} {port : U16} {bound : TcpBound} {e : TcpError}
+    (run : Tcp.host_call mem s now (.OpenPassive place port bound) = ok (.Refused e, s')) :
+    s' = { s with clock := effNow s now } := by
+  obtain ⟨-, _, base, -⟩ := rel
+  have clock := base.clock_inv
+  rw [TcpEffect.Tcp.host_call_eq, step_clock_eq, bind_ok, uncurry_apply_pair, stepped_eq] at run
+  dsimp only at run
+  have said := open_passive_says (s := { s with clock := effNow s now }) laws clock.owed_start_lt clock.owed_cap_ok run
+  obtain ⟨_, reuse, can⟩ := TcpLayerTopHandshakeSpecs.row_reusable_spec laws { s with clock := effNow s now } place
+  cases (TcpLayerHostOpenPassive.host_open_passive_effect mem _ place port bound _ _).mp run with
+  | vacant | refused | busy => rfl
+  | gone read free reusable | failed read free reusable =>
+    rw [TcpLayerHostOpenPassive.open_passive_refusal_eq] at free
+    cases said with
+    | vacant none_ => cases Library.ok_inj (none_.symm.trans read)
+    | listens read' state =>
+      cases Library.ok_inj (read'.symm.trans read)
+      rw [show _ = conn.State.Listen from state] at free
+      cases Library.ok_inj free
+    | @connected row read' four =>
+      cases Library.ok_inj (read'.symm.trans read)
+      change HasFourTuple row.incarnation.state at four
+      cases is : row.incarnation.state <;> simp_all [HasFourTuple]
+    | busy read' no =>
+      obtain ⟨_, read, can⟩ := can.mp (Library.ok_inj (reuse.symm.trans reusable))
+      cases Library.ok_inj (read'.symm.trans read)
+      exact absurd can no
+
+/-- A refused OPEN leaves the names and the rows. -/
+theorem NameLeft.of_refused {state : conn.State} (left : NameLeft mem s nm state)
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64} {place : Usize} {port : U16}
+    {bound : TcpBound} {e : TcpError}
+    (run : Tcp.host_call mem s now (.OpenPassive place port bound) = ok (.Refused e, s')) :
+    NameLeft mem s' nm state := by
+  obtain rfl := open_passive_refused_clock rel run
+  exact left
+
+/-- An ABORT leaves the names, and the row of its name CLOSED (RFC 9293 3.10.5). -/
+theorem NameLeft.of_abort (laws : TcpStorageLaws mem) {now : U64} {a} {state : conn.State}
+    (left : NameLeft mem s nm state)
+    (run : Tcp.host_call mem s now (.Abort nm) = ok (a, s')) : NameLeft mem s' nm .Closed := by
+  obtain ⟨left, row, slot, named, owned, -⟩ := left
+  rw [TcpEffect.Tcp.host_call_eq, step_clock_eq, bind_ok, uncurry_apply_pair, stepped_eq] at run
+  have abort : Tcp.host_abort mem { s with clock := effNow s now } (effNow s now) nm = ok (a, s') := run
+  have closed := NameClosed.of_host_abort laws (fun _ other => SlotSome.unique slot other ▸ owned) abort
+  obtain ⟨later, there, held⟩ := (rowsKept_host_abort laws abort).1.forth _ row slot
+  have same := held.generation.trans named
+  exact ⟨TcpLayerGeneration.host_abort_generation abort ▸ left, later, there, same, held.orphaned.trans owned,
+    closed later there same⟩
 
 /-- The refusal steps the clock of the host alone, and the row shows its cause. -/
 private theorem open_passive_refused (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64}
-    {port : U16} {bound : TcpBound} {e : TcpError} (closed : ClosedWithName mem s nm)
+    {port : U16} {bound : TcpBound} {e : TcpError} (closed : NameLeft mem s nm .Closed)
     (run : Tcp.host_call mem s now (.OpenPassive nm.row port bound) = ok (.Refused e, s')) :
     e = .InsufficientResources ∧ s' = { s with clock := effNow s now } ∧
       ((∃ row, SlotSome mem s nm.row row ∧ row.reports.pending = true) ∨ ResetHeld laws s nm) := by
-  obtain ⟨left, row, slot, named, state⟩ := closed
+  have stepped := open_passive_refused_clock rel run
+  obtain ⟨left, row, slot, named, -, state⟩ := closed
   obtain ⟨-, _, base, -⟩ := rel
   have clock := base.clock_inv
   obtain ⟨_, _, _, read⟩ := id slot
@@ -109,34 +169,23 @@ private theorem open_passive_refused (rel : TcpRel mem laws config key cookieKey
     | busy read' no =>
       cases Library.ok_inj (read'.symm.trans read)
       exact ⟨rfl, no⟩
-  refine ⟨why, ?_, ?_⟩
-  · obtain ⟨can, reuse, iff_⟩ :=
-      TcpLayerTopHandshakeSpecs.row_reusable_spec laws { s with clock := effNow s now } nm.row
-    have no : can ≠ true := fun is => by
-      obtain ⟨_, read', can⟩ := iff_.mp is
-      cases Library.ok_inj (read'.symm.trans read)
-      exact cannot can
-    cases (TcpLayerHostOpenPassive.host_open_passive_effect mem _ nm.row port bound _ _).mp run with
-    | vacant | refused | busy => rfl
-    | gone _ _ reusable | failed _ _ reusable => exact absurd (Library.ok_inj (reuse.symm.trans reusable)) no
-  · rcases Classical.em (row.reports.pending = true) with waits | quiet
-    · exact .inl ⟨row, slot, waits⟩
-    · refine .inr ⟨row, slot, named, ?_⟩
-      by_contra room
-      exact cannot ⟨left, Bool.eq_false_of_not_eq_true quiet,
-        fun owes => Nat.lt_of_not_le fun full => room ⟨owes, full⟩⟩
+  refine ⟨why, stepped, ?_⟩
+  rcases Classical.em (row.reports.pending = true) with waits | quiet
+  · exact .inl ⟨row, slot, waits⟩
+  · refine .inr ⟨row, slot, named, ?_⟩
+    by_contra room
+    exact cannot ⟨left, Bool.eq_false_of_not_eq_true quiet,
+      fun owes => Nat.lt_of_not_le fun full => room ⟨owes, full⟩⟩
 
-/-- An OPEN refused on a CLOSED row says "insufficient resources", and leaves the row. -/
-theorem ClosedWithName.of_refused (closed : ClosedWithName mem s nm)
-    (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64} {port : U16} {bound : TcpBound}
-    {e : TcpError} (run : Tcp.host_call mem s now (.OpenPassive nm.row port bound) = ok (.Refused e, s')) :
-    e = .InsufficientResources ∧ ClosedWithName mem s' nm := by
-  obtain ⟨why, rfl, -⟩ := open_passive_refused rel closed run
-  exact ⟨why, closed⟩
+/-- An OPEN refused on a CLOSED row says "insufficient resources" (RFC 9293 3.10.1). -/
+theorem open_passive_refused_why (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64} {port : U16}
+    {bound : TcpBound} {e : TcpError} (closed : NameLeft mem s nm .Closed)
+    (run : Tcp.host_call mem s now (.OpenPassive nm.row port bound) = ok (.Refused e, s')) :
+    e = .InsufficientResources := (open_passive_refused rel closed run).1
 
 /-- Refused with no report pending, the row holds its reset. -/
 theorem open_passive_refused_quiet (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64}
-    {port : U16} {bound : TcpBound} {e : TcpError} (closed : ClosedWithName mem s nm) (quiet : s.reports_owed = false)
+    {port : U16} {bound : TcpBound} {e : TcpError} (closed : NameLeft mem s nm .Closed) (quiet : s.reports_owed = false)
     (run : Tcp.host_call mem s now (.OpenPassive nm.row port bound) = ok (.Refused e, s')) :
     ResetHeld laws s' nm := by
   obtain ⟨-, rfl, ⟨row, slot, waits⟩ | held⟩ := open_passive_refused rel closed run
@@ -161,7 +210,7 @@ private theorem no_report_pending (rel : TcpRel mem laws config key cookieKey de
 
 /-- Refused, and the pull after it finds no report: the row holds its reset. -/
 theorem open_passive_refused_nothing (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now later : U64}
-    {port : U16} {bound : TcpBound} {e : TcpError} (closed : ClosedWithName mem s nm)
+    {port : U16} {bound : TcpBound} {e : TcpError} (closed : NameLeft mem s nm .Closed)
     (run : Tcp.host_call mem s now (.OpenPassive nm.row port bound) = ok (.Refused e, s'))
     (pulled : (tcpTakes mem).pull s' later = ok (.Nothing, next)) : ResetHeld laws next nm := by
   obtain ⟨-, rfl, ⟨row, slot, waits⟩ | ⟨row, slot, named, owes, full⟩⟩ := open_passive_refused rel closed run
@@ -170,8 +219,9 @@ theorem open_passive_refused_nothing (rel : TcpRel mem laws config key cookieKey
     exact ⟨_, late, named, owes, by rw [ring, length]; exact full⟩
 
 #print axioms ResetHeld.on_record
-#print axioms ClosedWithName.of_pull
-#print axioms ClosedWithName.of_refused
+#print axioms NameLeft.of_pull
+#print axioms NameLeft.of_refused
+#print axioms NameLeft.of_abort
 #print axioms open_passive_refused_quiet
 #print axioms open_passive_refused_nothing
 
