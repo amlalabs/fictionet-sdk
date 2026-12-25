@@ -105,8 +105,8 @@ for a datagram that arrives, is completed or is handed back, the path of an answ
 a transport names. (An owed message has its next hop already: `Leaves`; an IPv4 reassembly's end is `ReassemblyEnds4`.) -/
 def _root_.FictionetSpec.Ip.Host.Whole.Ev.path : Whole.Ev → Option PathKey
   | .recv4 p .. | .icmp4 _ p .. | .handBack4 _ p .. | .frag4 _ p .. | .discardOverlap4 _ p ..
-  | .dropFull4 _ p .. | .completeReasm4 _ p .. | .completeReasmIcmp4 _ _ p .. => some (answerPath4 p)
-  | .recv6 p .. | .reject6 _ p .. | .icmp6 _ p .. | .handBack6 _ p .. | .frag6 _ p .. | .dropFull6 _ p ..
+  | .completeReasm4 _ p .. | .completeReasmIcmp4 _ _ p .. => some (answerPath4 p)
+  | .recv6 p .. | .reject6 _ p .. | .icmp6 _ p .. | .handBack6 _ p .. | .frag6 _ p ..
   | .completeReasm6 _ p .. | .completeReasmIcmp6 _ _ p .. | .completeReasmFrag6 _ _ p .. | .completeReasmReject6 _ _ p .. =>
       some (answerPath6 p)
   | .expireReasm6 _ k _ | .dropReasm4 k | .dropReasm6 k => some (answerPathKey k)
@@ -198,7 +198,7 @@ def IpHost.FirstHopAt (c₀ : Config) (pick : RoutePick) (st : IpHost) (t : Nat)
 /-- The IPv4 datagram an event is about, one that came in or was handed back: those whose path is `answerPath4`. -/
 def _root_.FictionetSpec.Ip.Host.Whole.Ev.datagram4 : Whole.Ev → Option (List UInt8)
   | .recv4 p .. | .icmp4 _ p .. | .handBack4 _ p .. | .frag4 _ p .. | .discardOverlap4 _ p ..
-  | .dropFull4 _ p .. | .completeReasm4 _ p .. | .completeReasmIcmp4 _ _ p .. => some p
+  | .completeReasm4 _ p .. | .completeReasmIcmp4 _ _ p .. => some p
   | _ => none
 
 /-- The event is about an IPv4 datagram whose source is an address the host holds, and the host refuses those

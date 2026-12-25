@@ -3,15 +3,18 @@
 ## Reassembly uses fixed storage
 
 - **Does** The host uses a fixed number of reassembly slots and a fixed
-  amount of storage per slot. A fragment that needs a new slot is dropped
-  when every slot is in use. An incoming fragment cannot evict another
-  datagram from a live slot. A fragment of a datagram that already has a
-  slot is still taken; Linux at its memory limit drops that one too.
+  amount of storage per slot. When every slot is in use and none is past its
+  deadline, a new datagram takes the slot of the oldest incomplete one, the one
+  whose first fragment came first. No ICMP message goes about the datagram given
+  up. Linux gives none up: it drops new fragments, but only once its queues hold
+  4 MiB (`ipfrag_high_thresh`).
 - **RFC 1122 section 3.3.2** Specifies the minimum datagram size a host
-  must be able to reassemble and discusses memory used by reassembly.
+  must be able to reassemble and discusses memory used by reassembly. It does
+  not say what to do when that memory is used up.
 - **Kind** Adds a limit.
 - **Why** The configured storage bounds the memory used by incomplete
-  datagrams.
+  datagrams. A host has few slots, so a few lost fragments would stop all
+  fragmented traffic until a timeout if the new datagram were dropped.
 - **Goes away** No.
 
 ## Some IPv6 fragments are discarded in silence

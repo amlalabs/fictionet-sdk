@@ -139,9 +139,9 @@ def PathStep (asked : Clauses) (c₀ : Config) (pick : RoutePick) (st : IpHost) 
   ((EventStep c₀ pick st ev (st.routesAfter ev) st' ∧
       (asked.handedBack = true → ∃ errors4, HandedBack c₀ pick st ev errors4 ∧ st'.errors4 = errors4) ∧
       (asked.silence6 = true → ∀ k, ev.path = some k →
-        Told6 (st.hostFor c₀ pick st.clock ev k) st.q st.clock (st.HasHop c₀ pick { k with tos := 0 })
+        Told6 (st.hostFor c₀ pick st.clock ev k) st.q (st.HasHop c₀ pick { k with tos := 0 })
           (st.longest6 c₀ { k with tos := 0 }) ev)) ∨
-    (st.OnTime ev ∧ ∃ k q', ev.path = some k ∧ Mended6 (st.hostFor c₀ pick st.clock ev k) st.q st.clock ev q' ∧
+    (st.OnTime ev ∧ ∃ k q', ev.path = some k ∧ Mended6 (st.hostFor c₀ pick st.clock ev k) st.q ev q' ∧
       st' = { st with q := { q' with paths := { q'.paths with routes := st.q.paths.routes } } }))
 
 /-- The rule of each event. -/

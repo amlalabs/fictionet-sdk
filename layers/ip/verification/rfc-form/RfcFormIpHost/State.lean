@@ -41,8 +41,8 @@ IP takes or gives is an input or output of an event the RFC allows:
   longer than its path allows after a Packet Too Big lowered the path's PMTU, is dropped
   (`outTooBig`, RFC 8201 4, 5.4);
 * reassembly (`frag4`, `completeReasm4`, `expireReasm4`, `frag6`, `completeReasm6`, `expireReasm6`;
-  RFC 1122 3.3.2, RFC 8200 4.5, RFC 5722 4), and, when every reassembly resource is in use, a
-  fragment of a new datagram dropped (`dropFull4`, `dropFull6`);
+  RFC 1122 3.3.2, RFC 8200 4.5, RFC 5722 4); when every reassembly resource is in use, a new
+  datagram takes the place of the oldest one (`State.keep`);
 * a held reassembled packet let go without being handed up (`releaseHeld`): a Packet Too Big in it
   still lowers its path (`HeldReleased`, RFC 8201 4);
 * advice, a link failure and the host's own path changes as in `RfcFormIp`;
@@ -158,7 +158,8 @@ def Six.Source6 (v : Six) (dst : BitVec 128) (res : Option (BitVec 128)) : Prop 
   maximum datagram lifetime in force when it was sent (RFC 6864),
 * `sent6`: `(source, destination)` pairs of IPv6 packets sent (RFC 8201 4 PTB validation),
 * `sent6Frag`: recent fragmented IPv6 packets sent with timestamps and Identification (RFC 8200 4.5),
-* `reasm`: active reassembly buffers (RFC 1122 3.3.2, RFC 8200 4.5),
+* `reasm`: active reassembly buffers (RFC 1122 3.3.2, RFC 8200 4.5), in the order their first
+  fragments came,
 * `slots`: how many datagrams the host reassembles at once, its reassembly
   resources (RFC 791 3.2 "allocate reassembly resources"), fixed for the run,
 * `ring`: how many ICMP messages it keeps owed at once, its reply ring, fixed
@@ -785,16 +786,8 @@ inductive Ev where
   | completeReasmIcmp4 (now : Nat) (k : Key) (full : List UInt8) (link : StackBoundary.LinkCast)
       (out : Upward) (act : Icmp4Action) (owe : List StackBoundary.Frame)
   | dropReasm4 (k : Key)
-  /-- A fragment `p` would start a new datagram while every reassembly
-  resource is in use by another datagram's reassembly whose deadline is still
-  ahead: it is dropped, and all of them are kept. That it is a new datagram's is
-  ours, read from RFC 791 3.2 and RFC 1122 3.3.2; Linux drops such a fragment too. -/
-  | dropFull4 (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast)
   | expireReasm4 (now : Nat) (k : Key) (owe : List StackBoundary.Frame)
   | frag6 (now : Nat) (p : List UInt8) (group : Bool) (position field : Nat)
-  /-- `dropFull4` for an IPv6 fragment (RFC 8200 4.5), with the same mark: that it is a new
-  datagram's is ours; Linux drops such a fragment too. -/
-  | dropFull6 (now : Nat) (p : List UInt8) (group : Bool)
   | completeReasm6 (k : Key) (full : List UInt8) (group : Bool) (out : Upward)
   | completeReasmIcmp6 (now : Nat) (k : Key) (full : List UInt8) (group : Bool) (out : Upward)
       (act : Icmp6Action) (owe : List StackBoundary.Frame)
