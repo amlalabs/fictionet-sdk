@@ -109,6 +109,17 @@ impl Hosts {
         segment(&mut self.port_a)
     }
 
+    fn run_both(&mut self, seconds: u64) {
+        run_both(
+            &mut self.a,
+            &mut self.port_a,
+            &mut self.b,
+            &mut self.port_b,
+            &mut self.now,
+            seconds,
+        );
+    }
+
     /// Lets A forget B's link address, with no lookup free to ask for it.
     /// Every place of A's Neighbor Cache but B's goes to a host that tells A
     /// its link address, gets a datagram, and then is silent. A solicitation
@@ -208,14 +219,7 @@ fn run_both(
 fn end_of_a_connection_to_a_dead_peer(rows: usize) -> Option<i64> {
     let mut hosts = Hosts::new(rows, Some(Duration::from_secs(130)));
     let start = hosts.now;
-    run_both(
-        &mut hosts.a,
-        &mut hosts.port_a,
-        &mut hosts.b,
-        &mut hosts.port_b,
-        &mut hosts.now,
-        124,
-    );
+    hosts.run_both(124);
     let forgotten_at = hosts.now;
     hosts.forget_b();
     let mut first = None;
@@ -278,7 +282,7 @@ fn a_put_off_reset_goes_once_it_can() {
 fn asks_for_a_poll_after(call: fn(&mut Hosts)) -> Option<Instant> {
     let mut hosts = Hosts::new(1, None);
     hosts.b.tcp_mut(&hosts.server).send(b"text").unwrap();
-    hosts.b.poll(hosts.now, &mut hosts.port_b);
+    hosts.run_both(1);
     hosts.forget_b();
     hosts.a.tcp_mut(&hosts.client).send(b"put off").unwrap();
     hosts.a.poll(hosts.now, &mut hosts.port_a);
