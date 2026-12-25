@@ -554,10 +554,10 @@ private theorem until_blocked_trimmed_of_native {isIp udpEmpty tcpIdle : Bool}
   cases run with
   | full lower => exact .full (lower_drain_trimmed_of_native lower)
   | ready lower turns =>
-    have hTurns : ∀ {s0 : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {b0 mid ended},
-        UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s0 b0 mid changed ended →
-        UntilRun (egressRound isIp udpEmpty tcpIdle (trimmedDriver driver) now tcp udp) s0 b0 mid changed ended := by
-      intro s0 b0 mid ended t; clear turns; induction t with
+    have hTurns : ∀ {s0 : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {b0 mid ch ended},
+        UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s0 b0 mid ch ended →
+        UntilRun (egressRound isIp udpEmpty tcpIdle (trimmedDriver driver) now tcp udp) s0 b0 mid ch ended := by
+      intro s0 b0 mid ch ended t; induction t with
       | stop ran => exact .stop (egress_round_trimmed_of_native ran)
       | next ran _ ih => exact .next (egress_round_trimmed_of_native ran) ih
     exact .ready (lower_drain_trimmed_of_native lower) (hTurns turns)
