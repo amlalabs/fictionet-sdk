@@ -1,8 +1,8 @@
-import TcpLayer.Top.Answers.NothingToSend
+import TcpLayer.Top.Answers.WindowTaken
+import TcpLayer.Top.CallForm.AdvanceUnaInnerHotResend
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckQuiet
 import TcpLayer.Lemmas.Data.Take.Predicted.Row.AckStateTail
-import TcpLayer.Effect.Arrive.RecordWindow
-import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckSendCount
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckHotMask
 import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 import StackProofs.Top.Glue.PollPublicTcpLoopbackWindow
 
@@ -62,23 +62,6 @@ private theorem final_ack_open_data_frame (before opened : LoopbackTcpRow)
   | established _ _ _ refresh | finWait1 _ _ _ refresh | other _ _ refresh =>
     obtain ⟨_, rfl⟩ := TcpLayerArrive.refresh_cold_mask_only_mask bRef bMut eRef eMut _ _ refresh
     exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fin⟩, rfl, rfl⟩
-
-private theorem loopback_ack_window_kept (row : LoopbackTcpRow)
-    (position priorUna ack window : U64) (h1 : row.incarnation.send.wl1 = position)
-    (h2 : row.incarnation.send.wl2 = ack) (hw : row.incarnation.send.window = window)
-    (ht : row.incarnation.send.taken = window) (room : ack.val + window.val ≤ row.incarnation.send.edge.val)
-    (text : row.send_buffer.len = 0#usize) (fin : row.incarnation.send.fin = .None) :
-    arrive.Conn.take_window bRef bMut eRef eMut row position priorUna ack window = ok row := by
-  refine (TcpEffect.take_window_effect bRef bMut eRef eMut row position priorUna ack window row).mpr
-    ⟨.matched ?_ h1 h2, (TcpLayerAnswers.no_wait_taken id text (.of_none fin)).symm⟩
-  rw [loopback_update_window_inside _ _ _ _ _ _ _ _ room]
-  congr 1
-  split
-  · subst h1 h2 hw
-    rw [ite_eq_right (lt_irrefl _)]
-    exact congrArg (fun taken => ({ row with incarnation := { row.incarnation with
-      send := { row.incarnation.send with taken } } } : LoopbackTcpRow)) ht.symm
-  · rfl
 
 /-- Construct the native prediction tail on the reached server following
 checksum acceptance of the final ACK. The result is the row written by the
@@ -154,11 +137,10 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
     rw [seq.LIMIT_val] at limit
     rw [TcpLayerTopDataTakePredictedRow.from_u16, loopback_window_val, U64.max_eq]
     omega
-  have takeWindow := loopback_ack_window_kept advanced advanced.incarnation.recv.next
-    opening.incarnation.send.una pre.srvNext64 (core.convert.num.FromU64U16.from seg.window)
-    (advWl1.trans (wl1.trans advRecvNext.symm)) (advWl2.trans wl2) (advWin.1.trans sendWindow.1)
+  have takeWindow := TcpLayerAnswers.take_window_again bRef bMut eRef eMut (row := advanced)
+    (una := opening.incarnation.send.una) (advWl1.trans (wl1.trans advRecvNext.symm)) (advWl2.trans wl2) (advWin.1.trans sendWindow.1)
     taken (by rw [Library.u64_saturating_add_val, Nat.min_eq_right fits] at offered; exact offered)
-    (UScalar.eq_of_val_eq empty) advFin
+    (UScalar.eq_of_val_eq empty) (.of_none advFin)
   have afterAck : arrive.Conn.after_ack bRef bMut eRef eMut advanced = ok (.Go, advanced) :=
     TcpEffect.after_ack_not_acked_eq bRef bMut eRef eMut (by
       rintro ⟨finAt, e, _⟩
@@ -215,11 +197,11 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
     have bound : opening.incarnation.congestion.cwnd.val ≤ 1073725440 := by rw [cwndEq]; decide
     have cwnd := grows bound
     rw [cwndEq] at cwnd
-    have count := loopback_advance_una_inner_keeps_iw_sent advanceInner hot noFast
     have rxLimited : (input.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) = 0#u8 := by
       apply UScalar.eq_of_val_eq
       rw [UScalar.val_and, UScalar.val_or, conn.COLD_RX_val, conn.COLD_LIMITED_val]
       exact loopback_hot_mask_projection hot 18 (by decide)
+    have count := TcpLayerTop.advance_una_inner_hot_iw_sent bRef bMut eRef eMut advanceInner rxLimited noFast
     have finalRecovery := TcpEffect.advance_una_inner_hot_recovery_none bRef bMut eRef eMut
       advanceInner rxLimited noFast
     have timers := openedTimers.trans fields.timers

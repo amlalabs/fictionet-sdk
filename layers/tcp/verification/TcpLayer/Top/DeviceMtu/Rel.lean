@@ -1,8 +1,7 @@
-import StackProofs.Top.Glue.PollEntryTcpEventMtuHost
+import TcpLayer.Top.DeviceMtu.Host
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.EndpointTraceUntimedAndNoPendingSnocListenSyn
 import TcpLayer.Lemmas.Handshake.Trace.CopyIntoFreePreservesLive
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
-import TcpLayer.Top.Join.ResolutionSettleMeets
 
 /-! Per-row MTU-indexed TCP state invariants, evolving RFC form `dynamicMtuForm`,
 relation `TcpEventMtuOpenRel`, and LISTEN-row MTU transfer lemmas:
@@ -16,7 +15,7 @@ relation `TcpEventMtuOpenRel`, and LISTEN-row MTU transfer lemmas:
    `lastRecords_listen_change_mtu` transfer any `Listen` row opened before an
    MTU change to the live `device_mtu` at SYN accept time. -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin
@@ -24,7 +23,7 @@ open TcpLayerTopHandshakeListenSynTrace (ListenEntryOk)
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpDeviceMtu
 
 /-! ## Section 1: Per-row MTU-indexed state invariants -/
 
@@ -644,4 +643,4 @@ end ListenTransfer
 #print axioms inc_ok_listen_change_mtu
 #print axioms lastRecords_listen_change_mtu
 
-end StackGlue.Poll
+end TcpDeviceMtu

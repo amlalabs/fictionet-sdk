@@ -1,6 +1,5 @@
-import StackProofs.Top.Glue.PollEntrySocketSyncSpec
-import StackProofs.Top.Glue.PollCachedGuardsCore
-import StackProofs.Top.Glue.TcpSetDeviceMtu
+import TcpLayer.Top.DeviceMtu.Write
+import TcpLayer.Top.Join.ResolutionSettleMeets
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.HostOpenPassive
@@ -32,14 +31,14 @@ event after `curMtu ≠ lastLogMtu` still requires a per-incarnation / per-event
 MTU-indexed `HostReads` and `RowMatchesInc`; post-write active and passive
 OPEN MSS reads are therefore exposed separately from the write-frame theorem. -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpDeviceMtu
 
 /-! ## Section 1: Valid device MTU and exact `Tcp.set_device_mtu` field frame -/
 
@@ -118,19 +117,6 @@ theorem tcp_set_device_mtu_keeps_rowsPlanningFlightWf {laws : TcpStorageLaws mem
     {s s' : Tcp M Bf Rn Rw Ow} {newMtu : U32} (run : Tcp.set_device_mtu mem s newMtu = ok s')
     (hwf : RowsPlanningFlightWf laws s) : RowsPlanningFlightWf laws s' :=
   fun i row hs => hwf i row ((tcp_set_device_mtu_slotSome_iff run i row).mp hs)
-
-/-- `Tcp.set_device_mtu` preserves `TcpQuietReason` verbatim. -/
-theorem tcp_set_device_mtu_keeps_tcpQuietReason {s s' : Tcp M Bf Rn Rw Ow} {newMtu : U32} {now : U64}
-    (run : Tcp.set_device_mtu mem s newMtu = ok s') (quiet : TcpQuietReason mem s now) :
-    TcpQuietReason mem s' now := by
-  rw [tcp_set_device_mtu_eq] at run; subst run; exact quiet
-
-/-- `Tcp.set_device_mtu` preserves `TcpDueCacheOk` verbatim. -/
-theorem tcp_set_device_mtu_keeps_tcpDueCacheOk {TE : Type} {tcp : sockets.TcpMemory M TE Bf Rn Rw Ow}
-    {ts : sockets.tcp.TcpSockets M TE Bf Rn Rw Ow} {s' : Tcp M Bf Rn Rw Ow} {newMtu : U32} {now : U64}
-    (run : Tcp.set_device_mtu tcp.fictionet_layer_tcpmemoryMemoryInst ts.host newMtu = ok s')
-    (cache : TcpDueCacheOk tcp ts now) : TcpDueCacheOk tcp { ts with host := s' } now := by
-  rw [tcp_set_device_mtu_eq] at run; subst run; exact cache
 
 end FrameAndPreservation
 
@@ -566,8 +552,6 @@ end DynamicMtuInv
 #print axioms tcp_set_device_mtu_keeps_waitersAccounted
 #print axioms tcp_set_device_mtu_keeps_rowClauses
 #print axioms tcp_set_device_mtu_keeps_rowsPlanningFlightWf
-#print axioms tcp_set_device_mtu_keeps_tcpQuietReason
-#print axioms tcp_set_device_mtu_keeps_tcpDueCacheOk
 #print axioms fixed_mtu_receive_mss_mismatch
 #print axioms tcp_arrive_open_ignores_device_mtu
 #print axioms tcp_open_passive_ignores_device_mtu
@@ -584,4 +568,4 @@ end DynamicMtuInv
 #print axioms DynamicMtuOpenRelWithSettle.set_device_mtu
 #print axioms DynamicMtuOpenRelWithSettle.with_too_big
 
-end StackGlue.Poll
+end TcpDeviceMtu

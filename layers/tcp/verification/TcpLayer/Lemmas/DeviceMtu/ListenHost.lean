@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryTcpEventMtuHost
+import TcpLayer.Top.DeviceMtu.Host
 import RfcFormTcpHost.Facts3
 
 /-! Passive SYN accept extension of `MtuHostReads`: binds the accepted
@@ -6,7 +6,7 @@ listener incarnation's opening MTU to `acceptMtu` while preserving every
 earlier incarnation, every other record's `incMtu`, and every prior host
 event's `evMtu`. -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopJoin
@@ -16,7 +16,7 @@ open TcpLayerTopHandshakeListenSynTrace
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpDeviceMtu
 
 private theorem entries_append_local {M : Type} (l₁ l₂ : List (Ev M)) :
     entries (l₁ ++ l₂) = entries l₁ ++ entries l₂ := by
@@ -678,4 +678,4 @@ theorem mtuHostReads_snoc_listen_syn {receiveBytes : Usize} {key : Std.Array U8 
       have htb' : tb = rx.t := by simpa [HostEv.time, Ev.time, Entry.time, Event.time] using htb.symm
       subst htb'; exact htime a ha ta hta⟩
 
-end StackGlue.Poll
+end TcpDeviceMtu

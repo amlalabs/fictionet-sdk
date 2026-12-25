@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollInitialSockets
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollStackConfigGen
-import StackProofs.Top.Glue.PollEntryTcpEventMtuSpec
+import TcpLayer.Top.DeviceMtu.Rel
 import StackProofs.Top.Glue.PollConfiguredUdpBundle
 import StackProofs.Top.Glue.PollEntryUdpConfiguredAdmission
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
@@ -31,6 +31,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 open UdpLayerTop UdpLayerSim
+open TcpDeviceMtu
 
 set_option autoImplicit false
 

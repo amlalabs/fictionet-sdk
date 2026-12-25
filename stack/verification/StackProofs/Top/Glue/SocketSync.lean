@@ -5,7 +5,7 @@ import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Effect.Stack.Sizes
 import StackProofs.Effect.Stack.Sources
 import StackProofs.Top.Glue.SocketUdpSizes
-import StackProofs.Top.Glue.TcpSetDeviceMtu
+import TcpLayer.Top.DeviceMtu.Write
 
 /-! # One sync of the sockets
 
@@ -67,7 +67,7 @@ theorem sync_sockets_slow_iff {tcp : sockets.TcpMemory TM TE B G C O} {udp : soc
     obtain ⟨sized, resize, run⟩ := Library.bind_ok_inv run
     obtain ⟨checked, check, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, mtu, run⟩ := Library.bind_ok_inv run
-    obtain rfl := Poll.tcp_set_device_mtu_eq.mp mtu
+    obtain rfl := TcpDeviceMtu.tcp_set_device_mtu_eq.mp mtu
     obtain ⟨acquiring, flag, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, gen, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj ((StackEffect.config_gen_eq s.stack).symm.trans gen)
@@ -89,7 +89,7 @@ theorem sync_sockets_slow_iff {tcp : sockets.TcpMemory TM TE B G C O} {udp : soc
     rw [show s.stack.sources = (s.stack.sources.1, s.stack.sources.2) from rfl,
       show s.stack.sizes = (s.stack.sizes.1, s.stack.sizes.2) from rfl]
     simp only [Std.bind_ok, uncurry_apply_pair, sync.stored]
-    rw [resize, Std.bind_ok, udpEq, sync.checks, Std.bind_ok, Poll.tcp_set_device_mtu_eq.mpr rfl, Std.bind_ok,
+    rw [resize, Std.bind_ok, udpEq, sync.checks, Std.bind_ok, TcpDeviceMtu.tcp_set_device_mtu_eq.mpr rfl, Std.bind_ok,
       sync.flag, Std.bind_ok, sync.keeps, Std.bind_ok, sizedAt.eq, four, six]
     exact sync.unblocked
 
@@ -100,7 +100,7 @@ theorem sync_sockets_slow_reads_no_mtu (tcp : sockets.TcpMemory TM TE B G C O)
       iface.InterfaceOf.sync_sockets_slow tcp udp s
         { ss with tcp := { ss.tcp with host := { ss.tcp.host with device_mtu := mtu } } } := by
   have written := fun host : fictionet_layer_tcp.Tcp TM B G C O =>
-    Poll.tcp_set_device_mtu_eq (mem := tcp.fictionet_layer_tcpmemoryMemoryInst) (s := host)
+    TcpDeviceMtu.tcp_set_device_mtu_eq (mem := tcp.fictionet_layer_tcpmemoryMemoryInst) (s := host)
       (newMtu := s.cx.device_ip_mtu).mpr rfl
   unfold iface.InterfaceOf.sync_sockets_slow
   simp only [written]
