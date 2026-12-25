@@ -40,34 +40,34 @@ const CASES: [Left; 4] = [
     Left::StampLimit,
 ];
 
-struct Run {
-    a: Host,
-    name: TcpName,
-    now: u64,
-    draw: u64,
-    options: Summary,
+pub(super) struct Run {
+    pub(super) a: Host,
+    pub(super) name: TcpName,
+    pub(super) now: u64,
+    pub(super) draw: u64,
+    pub(super) options: Summary,
     /// The MSS option of the peer.
-    mss: u64,
-    shift: u8,
-    una: u32,
-    next: u32,
-    queued: u64,
+    pub(super) mss: u64,
+    pub(super) shift: u8,
+    pub(super) una: u32,
+    pub(super) next: u32,
+    pub(super) queued: u64,
     /// SND.WND of RFC 9293 section 3.10.7.4.
-    window: u64,
+    pub(super) window: u64,
     /// The octets from SND.UNA to the highest right edge the peer offered.
-    ahead: u64,
-    most: u64,
-    wl1: u32,
-    wl2: u32,
+    pub(super) ahead: u64,
+    pub(super) most: u64,
+    pub(super) wl1: u32,
+    pub(super) wl2: u32,
     /// An ECN-Echo came, and no new data went since.
-    echoed: bool,
+    pub(super) echoed: bool,
     /// The octets sent at `now`.
-    at_once: u64,
+    pub(super) at_once: u64,
 }
 
 impl Run {
     /// A number below `n` (xorshift64).
-    const fn below(&mut self, n: u64) -> u64 {
+    pub(super) const fn below(&mut self, n: u64) -> u64 {
         self.draw ^= self.draw << 13;
         self.draw ^= self.draw >> 7;
         self.draw ^= self.draw << 17;
@@ -98,7 +98,7 @@ impl Run {
     }
 
     /// The handshake, its options and its window by `seed`.
-    fn new(seed: u32, stamps: bool, shift: u8, window: Option<u16>) -> Self {
+    pub(super) fn new(seed: u32, stamps: bool, shift: u8, window: Option<u16>) -> Self {
         let mut a = made(BYTES, seed);
         let name = dial(&mut a, 1);
         let mut run = Self::idle(a, name);
@@ -163,7 +163,7 @@ impl Run {
 
     /// An ACK of the peer. One with `ahead` has a later sequence number, so the ones
     /// after it bring no newer window (RFC 9293 section 3.10.7.4).
-    fn acked(&mut self, ack: u32, ahead: bool, echo: bool, window: u16) {
+    pub(super) fn acked(&mut self, ack: u32, ahead: bool, echo: bool, window: u16) {
         let seq = PEER_ISS + 1 + if ahead { 50 } else { 0 };
         let flags = if echo { F_ECE } else { 0 };
         let out = Self::segment(seq, ack, flags, window, self.options);
@@ -182,7 +182,7 @@ impl Run {
         self.echoed |= echo;
     }
 
-    fn send(&mut self, count: u64) {
+    pub(super) fn send(&mut self, count: u64) {
         let count =
             count.min(BYTES as u64 - self.queued - u64::from(self.next.wrapping_sub(self.una)));
         let send = TcpHostCall::SendWritten {
@@ -195,14 +195,13 @@ impl Run {
     }
 
     /// The next segment the host sends.
-    fn pull(&mut self) -> Option<()> {
+    pub(super) fn pull(&mut self) -> Option<()> {
         let mut out = [0u8; 2048];
         let (len, _) = pull(&mut self.a, &mut out, self.now)?;
         let out = &out[..len];
         let text = text_len(out) as u32;
-        let end = seq_of(out)
-            .wrapping_add(text)
-            .wrapping_add(u32::from(flags_of(out) & (F_SYN | F_FIN) != 0));
+        let mark = u32::from(flags_of(out) & (F_SYN | F_FIN) != 0);
+        let end = seq_of(out).wrapping_add(text).wrapping_add(mark);
         self.at_once += u64::from(text);
         let new = end.wrapping_sub(self.next);
         if self.next == 0 || (0 < new && new < 1 << 31) {
@@ -213,7 +212,7 @@ impl Run {
                     "{sent} octets past SND.UNA, the highest edge is {} ahead",
                     self.ahead
                 );
-                self.queued -= u64::from(new);
+                self.queued -= u64::from(new.saturating_sub(mark));
                 self.echoed = false;
             }
             self.next = end;
@@ -235,7 +234,7 @@ impl Run {
         }
     }
 
-    fn later(&mut self, now: u64) {
+    pub(super) fn later(&mut self, now: u64) {
         self.now = now;
         self.at_once = 0;
     }
@@ -243,7 +242,7 @@ impl Run {
     /// The rules of RFC 9293 section 3.8.6.2.1 that let data go with the window
     /// `window`, when nothing is in flight. Into a window of zero nothing may go at once
     /// (section 3.8.6.1).
-    fn rules(&self, window: u64) -> [bool; 3] {
+    pub(super) fn rules(&self, window: u64) -> [bool; 3] {
         let least = self.queued.min(window);
         let waits = window > 0 && self.queued > 0 && self.una == self.next;
         [
@@ -278,7 +277,7 @@ impl Run {
         self.a.status(self.name).map(|s| s.state) == Some(TcpState::Established)
     }
 
-    fn step(&mut self) {
+    pub(super) fn step(&mut self) {
         match self.below(8) {
             0..=2 => {
                 let most = if self.below(3) == 0 { 6_000 } else { 120 };

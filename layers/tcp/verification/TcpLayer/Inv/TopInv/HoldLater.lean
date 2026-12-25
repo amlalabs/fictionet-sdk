@@ -40,11 +40,10 @@ theorem HoldLater.of_same {before after : conn.Conn Bf Rn}
 
 /-- An event that moves the timer and the end of the hold only later. -/
 theorem HoldLater.of_later {before after : conn.Conn Bf Rn}
-    (timer : before.ecn.timer_hold = true →
-      before.timers.retransmit.val ≤ after.timers.retransmit.val)
-    (holdEnd : before.ecn.timer_hold = true →
-      before.ecn.hold_end.val ≤ after.ecn.hold_end.val) : HoldLater before after := fun held =>
-  ⟨(Nat.min_le_left _ _).trans (timer held), holdEnd held⟩
+    (later : before.ecn.timer_hold = true →
+      before.timers.retransmit.val ≤ after.timers.retransmit.val ∧
+        before.ecn.hold_end.val ≤ after.ecn.hold_end.val) : HoldLater before after := fun held =>
+  ⟨(Nat.min_le_left _ _).trans (later held).1, (later held).2⟩
 
 /-- An ACK of new data: the timer is not earlier than the end of the hold. -/
 theorem HoldLater.of_hold_end {before after : conn.Conn Bf Rn}

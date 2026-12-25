@@ -329,7 +329,8 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     (c'.timers.retransmit = c.timers.retransmit ∨
       c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)) ∧
     (c.timers.retransmit ≠ seq.FAR → c.timers.retransmit.val ≤ c'.timers.retransmit.val) ∧
-    TcpLayerTopInv.HoldLater c c' ∧
+    (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ c'.timers.retransmit.val ∧
+      c.ecn.hold_end.val ≤ c'.ecn.hold_end.val) ∧
     (¬ TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg →
       c'.timers.retransmit = c.timers.retransmit) ∧
     (c2.congestion.recovery ≠ c.congestion.recovery →
@@ -394,7 +395,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
   -- the walk
   obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, ⟨-, e1iss⟩,
       hecev, hcall, hskip, hframe, s2una, s2max, s2has, s2last, s2agr, hdup0, hnodup0, hk30,
-      -, hentryE, -⟩ :=
+      timerLater, hentryE, -⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk lwE env.sacked hlim env.cong hopen hgo
       hlift hle
   have hk3 : TcpLayerTopDataGeneralGoSameAckFields.EcnKeep s3 c2 ∨
@@ -568,7 +569,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
   refine ⟨k.stays (by rw [k_st]; exact hntw2), k_agr.trans agr2, by rw [k_send, hu2],
     by rw [k_send, max2], ?_, fun hc => ?_, fun hnc hnf hrec => ?_, fun hf hon => ?_,
     fun hf hoff => ?_, fun h => ?_, fun h => ?_, fun hc hcw' => ?_, by rw [hrr]; exact rt1,
-    by rw [hrr]; exact rt2, fun hh => by rw [hret2, k_end]; exact holdLater hh,
+    by rw [hrr]; exact rt2, fun hh => ⟨by rw [hret]; exact timerLater hh, by rw [k_end]; exact (holdLater hh).2⟩,
     fun hnc => by rw [hret]; exact (c22 hnc).2, fun hrc hnf => ⟨fun hon => ?_, fun hoff => ?_⟩⟩
   · -- the ECN-Echo debt
     rw [k_ece]

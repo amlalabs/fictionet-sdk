@@ -527,7 +527,7 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
       (fun _ => TcpLayerTopCloseArriveClosingGoTiming.established_snoc_rx inc.agreed inc.proto X
         H.syn hestL)
       rfl H.syn hun rfl ?_ ragr runa rmax hfinS issMax ?_
-      (hreads.ecn_off_quiet hft) (Or.inr ⟨rs0, t0, hsplit, hcwr0, hle0, hsig⟩) rhold rmono ?_
+      (hreads.ecn_off_quiet hft) (Or.inr ⟨rs0, t0, hsplit, hcwr0, hle0, hsig⟩) rhold (.of_later rmono) ?_
       hissK hsynS ?_ ?_ (fun e => absurd e (by omega)) ?_
     · rw [hqr]
       intro e he

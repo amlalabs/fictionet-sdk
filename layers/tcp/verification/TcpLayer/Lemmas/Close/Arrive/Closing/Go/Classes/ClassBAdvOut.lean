@@ -514,7 +514,7 @@ theorem nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     rfl H.syn hun rfl (fun _ h => nomatch h) ragr runa rmax hfinS
     (Nat.lt_of_lt_of_le hiu H.env.una_le_max) ?_
     (hreads.ecn_off_quiet hft) (Or.inl ⟨rfl, kcwr, kru⟩) rhold
-    holdLater ?_ hissK hsynS
+    (.of_later holdLater) ?_ hissK hsynS
     (fun rs0 t h => by simp at h) ?_ (fun _ _ _ h => nomatch h)
     (fun _ _ => ⟨(fun _ _ h => nomatch h), (fun i _ _ _ h => by simp at h)⟩)
   · rw [rece, hb, hceq, ← hfl]
@@ -688,7 +688,7 @@ theorem classE3_loss_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       (lossSuffix c c2 c.now.val (ecnOn c))
       (TcpLayerTopDataGeneralGoSameAckReact.lossSuffix_quiet c c2 c.now.val (ecnOn c)))
     ragr runa rmax hfinS (Nat.lt_of_lt_of_le hiu H.env.una_le_max) ?_
-    (hreads.ecn_off_quiet hft) ?_ rhold holdLater ?_ hissK hsynS ?_
+    (hreads.ecn_off_quiet hft) ?_ rhold (.of_later holdLater) ?_ hissK hsynS ?_
     (fun hp _ hon _ => absurd hp (hprojOn hon)) (fun e => absurd e (by omega)) (fun hp hon => absurd hp (hprojOn hon))
   · rw [rece, hb, hceq, ← hfl']
     try rfl

@@ -100,7 +100,7 @@ theorem same_ack_hold_later (lwE : PoolProofs.Lawful eR eM)
       split <;> rfl
     · exact (live.elim (fun no => no closing) fun no => no wait).elim
   rw [last.1, third.1]
-  refine ⟨HoldLater.of_later (fun held => ?_) (fun held => ?_), started⟩
+  refine ⟨HoldLater.of_later fun held => ⟨?_, ?_⟩, started⟩
   · rw [last.2, third.2]; exact later held
   · rw [last.1, third.1]; exact kept held
 
