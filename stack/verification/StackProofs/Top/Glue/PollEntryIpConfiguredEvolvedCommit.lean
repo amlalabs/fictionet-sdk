@@ -47,7 +47,7 @@ theorem IpEvolvedInv.commit
     (by rw [inv.cfgEq]; exact config) inv.owed inv.paths inv.six.configured inv.six.router aged
   rw [routing4] at redirect owed
   have aux := post.aux
-  have now : out.ip.host.now = before.ip.host.now := aux.stable.2.2.2.2.1
+  have now : out.ip.host.now = before.ip.host.now := aux.stable.now
   have cfg : out.ip.host.config =
       { c with gateway4 := change.gateway4, gateway6 := change.gateway6 } := by
     show _ = { c with gateway4 := liveGateway4 out.ip, gateway6 := liveGateway6 out.ip }
@@ -101,7 +101,7 @@ theorem IpEvolvedInv.commit
     last4Redir := fun _ => post.last4Cleared
     redirGateway := post.redirectGateway
     routeCache := .of_cleared post.last4Cleared post.last6Cleared.1
-    reasm := by rw [aux.stable.1]; exact inv.reasm
+    reasm := by rw [aux.stable.reasm]; exact inv.reasm
     owed := owed
     icmpCountHalf := post.bounds.icmpCountHalf
     icmpSizeMtu := by rw [aux.icmpSizeEq]; exact inv.icmpSizeMtu
@@ -125,10 +125,10 @@ theorem IpEvolvedInv.commit
     routes6Len := post.bounds.routes6Len
     routes6Take := rfl
     agedLe := by rw [now]; exact inv.agedLe
-    slotsFrozen := by rw [aux.stable.1]; exact inv.slotsFrozen
+    slotsFrozen := by rw [aux.stable.reasm]; exact inv.slotsFrozen
     ringFrozen := by rw [aux.icmpCountEq]; exact inv.ringFrozen
-    dataRoom := by rw [aux.stable.1]; exact inv.dataRoom
-    reassemblyData4 := by rw [aux.stable.1]; exact inv.reassemblyData4
+    dataRoom := by rw [aux.stable.reasm]; exact inv.dataRoom
+    reassemblyData4 := by rw [aux.stable.reasm]; exact inv.reassemblyData4
     pmtu := by
       have kept := inv.pmtu
       simp only [Pmtu6Related, IpLayerPmtu.Pmtu6View] at kept ⊢
@@ -139,7 +139,7 @@ theorem IpEvolvedInv.commit
       simp only [Pmtu4Related, IpLayerPmtu.Pmtu4View] at kept ⊢
       rw [post.pmtu4Kept.1, post.pmtu4Kept.2, aux.pathMtuEntriesEq, aux.pmtuExpiryEq, aux.mtuEq]
       exact kept
-    acquiring4 := by rw [aux.stable.2.2.2.2.2]; exact inv.acquiring4
+    acquiring4 := by rw [aux.stable.acquiring4]; exact inv.acquiring4
     sixLen := post.bounds.sixLen
     six := {
       configured := rfl
@@ -151,7 +151,7 @@ theorem IpEvolvedInv.commit
         show liveGateway6 out.ip = _
         rw [post.gateway6Eq, IpLayerReconfig.gatewayOf_eq] }
     sixValid := post.sixValid
-    holdNone := by rw [aux.stable.1]; exact inv.holdNone }⟩
+    holdNone := by rw [aux.stable.reasm]; exact inv.holdNone }⟩
 
 #print axioms IpEvolvedInv.commit
 

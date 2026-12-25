@@ -83,7 +83,7 @@ theorem IpConfigRel.takeRedirect4_step {hosts : Whole.Hosts} {ctor : Whole.State
         (by simpa [Array.to_slice, Slice.length] using bounds.v4Len) rfl
         ip.host.redirect4_src ip.host.redirect4_dst ip.host.redirect4_tos now
       simp [hop]
-  exact ⟨_, run, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rel.keeps ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨_, run, rfl, ⟨rfl, rfl, rfl, rfl⟩, rel.keeps ⟨rfl, rfl, rfl, rfl⟩
     (fun b => ⟨b.memLaws, b.v4Len, b.v6Len, b.routes4Len, b.routes6Len, b.sixLen, b.mtuGe, b.mtuLe,
       b.mtu6Ge, b.mtu6Le, b.icmpCountHalf⟩) (fun frames owes => ⟨frames, owes⟩)⟩
 
@@ -150,7 +150,7 @@ theorem IpConfigRel.keepRedirect4_step {hosts : Whole.Hosts} {ctor : Whole.State
   refine ⟨{ ip with host := after }, by simp [applyIpRoutesCall, run], ?_⟩
   rcases same with rfl | ⟨r, rfl⟩
   · exact ⟨.refl ip, rel⟩
-  · exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rel.keeps ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · exact ⟨⟨rfl, rfl, rfl, rfl⟩, rel.keeps ⟨rfl, rfl, rfl, rfl⟩
       (fun b => ⟨b.memLaws, b.v4Len, b.v6Len, b.routes4Len, b.routes6Len, b.sixLen, b.mtuGe, b.mtuLe,
         b.mtu6Ge, b.mtu6Le, b.icmpCountHalf⟩) (fun frames owes => ⟨frames, owes⟩)⟩
 
@@ -175,7 +175,7 @@ theorem IpConfigRel.recheckOwedV4_step {hosts : Whole.Hosts} {ctor : Whole.State
   refine ⟨{ ip with host := after }, by simp [applyIpRoutesCall, run], ?_⟩
   generalize after.icmp = ring at same count owed
   subst same
-  exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rel.keeps ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨⟨rfl, rfl, rfl, rfl⟩, rel.keeps ⟨rfl, rfl, rfl, rfl⟩
     (fun b => ⟨b.memLaws, b.v4Len, b.v6Len, b.routes4Len, b.routes6Len, b.sixLen, b.mtuGe, b.mtuLe,
       b.mtu6Ge, b.mtu6Le, by rw [count]; exact b.icmpCountHalf⟩) owed⟩
 
@@ -339,10 +339,10 @@ theorem stack_configure_ip_before_six
       rw [same']
   have relT : IpConfigRel hosts ctor ipT g₂ h₂ := by
     rw [takenSame]
-    exact rel.keeps ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact rel.keeps ⟨rfl, rfl, rfl, rfl⟩
       (fun b => ⟨b.memLaws, b.v4Len, b.v6Len, b.routes4Len, b.routes6Len, b.sixLen, b.mtuGe, b.mtuLe,
         b.mtu6Ge, b.mtu6Le, b.icmpCountHalf⟩) (fun frames owes => ⟨frames, owes⟩)
-  have stT : IpConfigStable self.ip ipT := by rw [takenSame]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have stT : IpConfigStable self.ip ipT := by rw [takenSame]; exact ⟨rfl, rfl, rfl, rfl⟩
   have limitsT : ipT.host.route_limits = self.ip.host.route_limits := by rw [takenSame]
   -- the five recorded calls
   obtain ⟨ip0, h0, -, -, -, -, -, hst0, rel0⟩ := relT.clearAddrs4_step
@@ -408,7 +408,7 @@ theorem stack_configure_ip_before_six
         simp [redirOf, on]
   have relK : IpConfigRel hosts ctor ipK _ h₂ := relW.keeps
     (by obtain ⟨_, _, _, _, _, same⟩ := keptSame
-        exact ⟨rfl, rfl, rfl, rfl, (by have e := congrArg Host.now same; exact e),
+        exact ⟨rfl, rfl, (by have e := congrArg Host.now same; exact e),
           (by have e := congrArg Host.acquiring4 same; exact e)⟩)
     (fun b => by
       obtain ⟨_, _, _, _, _, same⟩ := keptSame
@@ -427,7 +427,7 @@ theorem stack_configure_ip_before_six
   have clock : gw.kept.now = self.ip.host.now := by
     obtain ⟨_, _, _, _, _, same⟩ := keptSame
     rw [same]
-    exact stC.2.2.2.2.1
+    exact stC.now
   have answers : ∀ frames, Owes (StackEffect.Tx.ipMem R MB) self.ip.host.icmp frames →
       stages.gatewaySet.host.icmp.count = self.ip.host.icmp.count ∧
       Owes (StackEffect.Tx.ipMem R MB) stages.gatewaySet.host.icmp
@@ -442,7 +442,7 @@ theorem stack_configure_ip_before_six
     exact run.2.2.2.2.2
   have relV4 : IpConfigRel hosts ctor { stages.configured with host := stages.gatewaySet.host } _ h₂ :=
     relK.keeps
-    ⟨rfl, rfl, rfl, rfl,
+    ⟨rfl, rfl,
       (by have e := congrArg Host.now rechecked; exact e),
       (by have e := congrArg Host.acquiring4 rechecked; exact e)⟩
     (fun b => by
@@ -470,7 +470,7 @@ theorem stack_configure_ip_before_six
   refine ⟨⟨_, by unfold beforeSix; simpa only [List.append_assoc] using relV4⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · show IpConfigStable self.ip stages.gatewaySet
     rw [whole]
-    exact stC.trans ⟨rfl, rfl, rfl, rfl, (by have e := congrArg Host.now frame; exact e), (by have e := congrArg Host.acquiring4 frame; exact e)⟩
+    exact stC.trans ⟨rfl, rfl, (by have e := congrArg Host.now frame; exact e), (by have e := congrArg Host.acquiring4 frame; exact e)⟩
   · show stages.gatewaySet.host.config.gateway4 = _
     have config := congrArg Host.config frame
     rw [config]
@@ -544,7 +544,7 @@ variable {R MB : Usize}
 
 /-- Across any `applyIpRoutesCall`, all recorded boundary answers in
 `h₂` (`ups`, `downs`, `came`, `aboves`) remain verbatim (`h₂' = h₂`), pending
-`failed_v6`/`retry`/`reasm` remain verbatim (`IpConfigStable`), `take_failed_v6`
+`failed_v6`/`reasm` remain verbatim (`IpConfigStable`), `take_failed_v6`
 replays any populated `failed_v6` token onto `h₂`, and `ipTakes.pull` returns
 `.Nothing` without erasing populated `host.icmp` (`Owes`). -/
 theorem ipConfigRel_preserves_pending_and_replays_reports
@@ -564,7 +564,7 @@ theorem ipConfigRel_preserves_pending_and_replays_reports
       ((StackDriven.Prepare.ipTakes R MB).pull ip' now = ok (.Nothing, ip') ∧
         ∃ liveOwed, Owes (StackEffect.Tx.ipMem R MB) ip'.host.icmp liveOwed) := by
   obtain ⟨ip', es₂, hrun, rel', hst⟩ := applyIpRoutesCall_step ic rel
-  have hfv6 : ip'.failed_v6 = ip.failed_v6 := hst.2.2.2.1
+  have hfv6 : ip'.failed_v6 = ip.failed_v6 := hst.failed_v6
   have hTake := rel'.take_failed_v6_step
   have hPull := rel'.pull_step now
   refine ⟨ip', es₂, hrun, rel', hst, ?_, hPull.1, hPull.2.2⟩
@@ -632,7 +632,7 @@ theorem ipConfigRel_replaced_v4_and_route_replay_witness
     simpa only [List.append_assoc, List.cons_append, List.nil_append] using rel5
   have hNoInv : ¬ ∃ c e4 e6 g4' g6' q, IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4' g6' ip₅ q :=
     routes4Empty_conflicts_installed_route4 (by rw [hr4Len5]; decide)
-  have hfv6 : ip₅.failed_v6 = ip₀.failed_v6 := hst.2.2.2.1
+  have hfv6 : ip₅.failed_v6 = ip₀.failed_v6 := hst.failed_v6
   refine ⟨ip₁, ip₂, ip₃, ip₄, ip₅, _, h1, h2, h3, h4, h5, hRel5, hst, hicmp, hLook5, hNoInv, ?_⟩
   simpa only [hfv6] using hRel5.take_failed_v6_step
 

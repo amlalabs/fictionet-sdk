@@ -71,9 +71,7 @@ theorem NativeStackConfigureStages.keeps_owed_before_recheck {before out : Stack
   have routeFrame : stages.routed.icmp = stages.hostV4.icmp := by
     rw [routeEq]
     rfl
-  obtain ⟨_, _, configured⟩ := native_configured_readback
-    (before := { before with ip := { before.ip with host := stages.routed } })
-    (after := { before with ip := stages.configured }) stages.configureIp
+  obtain ⟨_, _, configured⟩ := native_configured_readback stages.configureIp
   have configuredFrame : stages.configured.host.icmp = stages.routed.icmp :=
     congrArg (fun ip : StackEffect.StackIp R MB => ip.host.icmp) configured
   have keptFrame : gw.kept.icmp = stages.configured.host.icmp := by
@@ -111,9 +109,7 @@ theorem NativeStackConfigureStages.keeps_learned_mtu {before out : Stack R MB}
   have routeFrame : configurePathMtu stages.routed = configurePathMtu stages.hostV4 := by
     rw [routeEq]
     rfl
-  obtain ⟨_, _, configured⟩ := native_configured_readback
-    (before := { before with ip := { before.ip with host := stages.routed } })
-    (after := { before with ip := stages.configured }) stages.configureIp
+  obtain ⟨_, _, configured⟩ := native_configured_readback stages.configureIp
   have configuredFrame : configurePathMtu stages.configured.host = configurePathMtu stages.routed :=
     congrArg (fun ip : StackEffect.StackIp R MB => configurePathMtu ip.host) configured
   obtain ⟨gw⟩ := set_gateway4_stages stages.setGateway
@@ -158,9 +154,7 @@ theorem NativeStackConfigureStages.returned_static_routes {before out : Stack R 
   obtain ⟨route4, len4, route6, len6, installed, limits4, limits6, prefix4, prefix6⟩ :=
     StackEffect.install_routes_readback routeInput routing
   have routeEq := Library.ok_inj (stages.routes.symm.trans installed)
-  obtain ⟨_, _, configured⟩ := native_configured_readback
-    (before := { before with ip := { before.ip with host := stages.routed } })
-    (after := { before with ip := stages.configured }) stages.configureIp
+  obtain ⟨_, _, configured⟩ := native_configured_readback stages.configureIp
   have configureRoutes : nativeStaticRouteFields stages.configured.host =
       nativeStaticRouteFields stages.routed :=
     congrArg (fun ip : StackEffect.StackIp R MB => nativeStaticRouteFields ip.host) configured

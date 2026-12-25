@@ -61,19 +61,16 @@ theorem configure_no_wait : ConfigureKeepsIp R MB IpNoWait := by
   | true =>
     obtain ⟨stages⟩ := Stack_configure_native_stages ran
     rw [stages.returned_layers.2.1]
-    obtain ⟨_, _, same⟩ := native_configured_readback
-      (before := { before with ip := { before.ip with host := stages.routed } })
-      (after := { before with ip := stages.configured }) stages.configureIp
-    have configured : IpKept IpNoWait before.ip stages.configured := fun waits =>
-      ⟨(congrArg (·.retry) same).trans waits.retry, (congrArg (·.deferred_at) same).trans waits.deferred⟩
+    obtain ⟨_, _, same⟩ := native_configured_readback stages.configureIp
+    have configured : IpNoWait stages.configured := ⟨congrArg (·.retry) same, congrArg (·.deferred_at) same⟩
     obtain ⟨gw⟩ := set_gateway4_stages stages.setGateway
     have gateway : IpKept IpNoWait stages.configured stages.gatewaySet := by
       rw [gw.shape]; exact (host_deferral _).no_wait
     have six := stages.configure6
     unfold Ip.configure6 at six
     obtain ⟨⟨_, _⟩, _, six⟩ := Library.bind_ok_inv six
-    exact fun waits => (ip_apply6_moves six).moves.deferral.no_wait
-      ⟨(gateway (configured waits)).retry, (gateway (configured waits)).deferred⟩
+    exact fun _ => (ip_apply6_moves six).moves.deferral.no_wait
+      ⟨(gateway configured).retry, (gateway configured).deferred⟩
 
 #print axioms noWaitKeeper
 #print axioms configure_no_wait

@@ -155,7 +155,7 @@ theorem coldWildcardStagedLower.first_poll
         rw [clock, recentCall.2]
         simpa only [clock] using timeOk
       · change reached.ip.host.now.val ≤ callTime reached.last_now
-        rw [iFields.2.2.2.2.1, clock]
+        rw [iFields.now, clock]
         exact recentClock
 
 end Sockets

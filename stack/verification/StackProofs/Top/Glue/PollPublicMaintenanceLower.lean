@@ -82,7 +82,7 @@ private theorem maintenance_staged_configured
       refine ⟨newTarget, le, ie, ⟨stage, ?_, ip', ?_⟩, valid', link.1.trans oldMedium, kept⟩
       · rw [kept, recentCall.2]
         simpa only [kept] using timeOk
-      · rw [ip.2.2.2.2.1, kept]
+      · rw [ip.now, kept]
         exact recentClock
 
 /-- IP takes one record and then gives out its failed lookup; what it logs after `il₀` stays quiet and is on the

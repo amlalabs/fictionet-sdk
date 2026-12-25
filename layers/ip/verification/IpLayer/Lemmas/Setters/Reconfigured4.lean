@@ -22,7 +22,7 @@ theorem inv_reconfigured4
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {baseIp ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hBase : IpInv mem baseC baseE4 baseE6 g4 g6 baseIp q)
-    (hReasm : ip'.reasm = baseIp.reasm) (hDef : ip'.deferred_at = baseIp.deferred_at)
+    (hReasm : ip'.reasm = baseIp.reasm)
     (hNow : ip'.host.now = baseIp.host.now) (hAcq : ip'.host.acquiring4 = baseIp.host.acquiring4)
     (hCfg : ip'.host.config = baseC)
     (hAddr4 : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref ip'.host.v4 = ok s4 ∧
@@ -59,9 +59,9 @@ theorem inv_reconfigured4
   refine IpInvFrame.inv_frame_addrs hBase
     [.config, .v4, .v4Len, .last4, .last6, .payloadMax, .routes4Len, .routes6Len, .last4Until,
       .last6Until, .routes4, .routes6, .wantWake, .redirect4Src, .redirect4Dst, .redirect4Tos,
-      .redirect4Set, .redirect4Gw] [.paths]
+      .redirect4Set, .redirect4Gw, .deferredAt] [.paths]
     (by ip_frame_same [hV6, hV6l, hLim, hLim4, hIcmp, hG4, hG4l, hG6, hG6l, hPmtu6, hPmtuE, hHasP4,
-      hHasP6, hLinkMtu6, hAcq, hPmtu4, hReasm, hDef, hId4, hId4w, hSix, hAddrLim, hNow])
+      hHasP6, hLinkMtu6, hAcq, hPmtu4, hReasm, hId4, hId4w, hSix, hAddrLim, hNow])
     (by ip_frame_same) ?_
   ip_frame_rest
   case base.cfgOk =>

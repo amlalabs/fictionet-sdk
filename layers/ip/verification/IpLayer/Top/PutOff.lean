@@ -9,9 +9,7 @@ When the layer below cannot take the first message IP owes, IP keeps the message
 to offer it again (`deferred_for`). `PutOff ip t hop`: at the time `t` IP still waits with a message
 to `hop`. `wake_put_off`: IP owes a message and its wake is later than `t`, so it waits at `t` with
 that message. Every other law says what one call may do to a wait: only `deferred_for` starts one,
-for the message `prepare` offered, and `unblocked` ends it.
-
-Setting IP's addresses is not here. -/
+for the message `prepare` offered, and `unblocked` and a new configuration end it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerMoves IpLayerExpire
@@ -122,6 +120,11 @@ theorem unblocked_not_put_off
   rw [IpEffect.ip_unblocked_effect] at run
   cases Library.ok_inj run
   simp [PutOff, PutOffUnnamed]
+
+/-- After a new configuration IP waits with nothing. -/
+theorem configured_not_put_off (run : Ip.configured mem ip = ok ip') : ¬ PutOff ip' t hop ∧ ¬ PutOffUnnamed ip' := by
+  obtain ⟨_, run⟩ := IpEffect.configured_to_run mem ip ip' run
+  simp [run.outEq, PutOff, PutOffUnnamed]
 
 /-- A new IP waits with nothing. -/
 theorem new_not_put_off {config limits arenas} (run : Ip.new mem config limits arenas = ok (some ip)) :

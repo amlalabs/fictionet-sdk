@@ -239,7 +239,10 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
   let configuredIp : StackEffect.StackIp R0 MB0 :=
     { configuredIp0 with host := gatewayWritten configuredIp0.host routedDefault4 }
   have configEq : configuredIp =
-      { ip with host := { IpEffect.clearedHost hR with payload_max := (cw.p4, cw.p6) } } := by
+      { ip with
+        host := { IpEffect.clearedHost hR with payload_max := (cw.p4, cw.p6) }
+        deferred_at := core.num.U64.MAX
+        retry := none } := by
     change ({ configuredIp0 with host := gatewayWritten configuredIp0.host routedDefault4 } :
       StackEffect.StackIp R0 MB0) = _
     rw [applyConfig.outEq]

@@ -2402,11 +2402,14 @@ impl<M: Memory> Ip<M> {
     }
 
     /// Forgets the routes looked up and the Redirect learned, after a change
-    /// to the configuration. A learned path MTU stays (RFC 1191 section 3: no
-    /// larger datagram is tried less than five minutes after a Datagram Too
-    /// Big), still bounded by the link's MTU; so does the Redirect when it is
-    /// taken before the change and kept after ([`Host::keep_redirect4`]).
-    pub const fn configured(&mut self) {
+    /// to the configuration, and offers a message again that the layer below
+    /// put off: its next hop may be a broadcast address now. A learned path
+    /// MTU stays (RFC 1191 section 3: no larger datagram is tried less than
+    /// five minutes after a Datagram Too Big), still bounded by the link's
+    /// MTU; so does the Redirect when it is taken before the change and kept
+    /// after ([`Host::keep_redirect4`]).
+    pub fn configured(&mut self) {
+        self.unblocked();
         self.host.last4 = (0, None);
         self.host.last4_until = u64::MAX;
         self.host.last6 = (0, 0, None);

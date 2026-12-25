@@ -386,10 +386,7 @@ theorem stack_new_initial_parts {R MB : Usize}
         subst host1
         obtain ⟨ipCfg, hipConf, hconf⟩ := bindOk hconf
         change fictionet_layer_ip.Ip.configured (ipMem R MB) ip = ok ipCfg at hipConf
-        have ipCfgRead := hipConf
-        unfold fictionet_layer_ip.Ip.configured at ipCfgRead
-        iterate 3 obtain ⟨_, _, ipCfgRead⟩ := bindOk ipCfgRead
-        have configuredEq := (Library.ok_inj ipCfgRead).symm
+        obtain ⟨_, _, configuredEq⟩ := native_configured_readback hipConf
         have hicmpEmpty : ipCfg.host.icmp.len = 0#usize := by rw [configuredEq]; exact hipIcmp
         obtain ⟨ipGw, hipGw, hconf⟩ := bindOk hconf
         obtain ⟨gw⟩ := set_gateway4_stages hipGw

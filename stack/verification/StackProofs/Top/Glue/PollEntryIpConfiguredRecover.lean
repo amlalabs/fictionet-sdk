@@ -51,7 +51,7 @@ theorem configured_commit_recovers_ip_control
     inv := ipConfiguredInv_of_post_commit live.inv stages post owes
     entries := live.entries
     clock := ipConfigRel_clock rel'
-    aged := by show q.aged = out.ip.host.now.val; rw [post.aux.stable.2.2.2.2.1]; exact live.aged }⟩
+    aged := by show q.aged = out.ip.host.now.val; rw [post.aux.stable.now]; exact live.aged }⟩
 
 /-- Direct recovery entry from a `.stable` `IpConfigRelBody`. -/
 theorem configured_commit_recovers_ip_control_of_stable
@@ -132,7 +132,7 @@ theorem configured_commit_recovers_ip_control_of_staged
     clock := ipConfigRel_clock hRel'
     aged := by
       show q.aged = out.ip.host.now.val
-      rw [hAuxAll.stable.2.2.2.2.1]; exact baseAt.aged }⟩
+      rw [hAuxAll.stable.now]; exact baseAt.aged }⟩
 
 end CommitRecovery
 
