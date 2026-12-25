@@ -99,6 +99,13 @@ private theorem of_accepted (ran : Stack.configure before.stack requested.v4 req
     taken := taken_again ran
     fits := ⟨fits.four, fits.six, by rw [stack_configure_device_mtu ran ready.called]; exact fits.on⟩ }
 
+/-- Once the pending flag is clear, the interface shows the applied addressing, including routes. -/
+theorem AppliedHeld.addressing_of_clear (held : AppliedHeld before a) (clear : before.changed = false) :
+    before.cx.addressing = a := by
+  calc
+    before.cx.addressing = { a with routing := before.cx.addressing.routing } := held.addresses
+    _ = a := by rw [held.routing clear]; cases a; rfl
+
 /-- Link holds the addresses shown, and the tables have a place for each. -/
 theorem AppliedHeld.shown (held : AppliedHeld before a) : LinkGiven before.stack.link before.cx.addressing ∧
     FitsTables before.stack.link before.cx.addressing := by
