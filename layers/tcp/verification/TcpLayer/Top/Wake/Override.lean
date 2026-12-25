@@ -48,7 +48,7 @@ private theorem wake_or_put_off (rel : TcpRel mem laws config key cookieKey devi
     TcpLayerLate.row_of_wait host reads₀ rows.rows reads named member live first took waits
   obtain ⟨j, _, slot, called, counted⟩ := from_
   obtain rfl : j = i := UScalar.eq_of_val_eq (by rw [← slotRecordId_row j, called, slotRecordId_row])
-  obtain rfl := slot.unique active.1
+  obtain rfl := SlotSome.unique active.1 slot
   by_cases putOff : RowPutOff s row
   · exact .inr ⟨putOff.2, j, _, active.1, rfl, active.2.1, putOff.1⟩
   left
