@@ -324,7 +324,6 @@ public import FictionetLayerLink.Groups.Link_resolving
 public import FictionetLayerLink.Groups.Link_destination_slot
 public import FictionetLayerLink.Groups.Link_destination
 public import FictionetLayerLink.Groups.Link_destination_for_send
-public import FictionetLayerLink.Groups.Link_stale_would_fill_active
 public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
 public import FictionetLayerLink.Groups.Link_resolving6
 public import FictionetLayerLink.Groups.Link_unresolved

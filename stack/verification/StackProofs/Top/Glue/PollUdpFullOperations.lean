@@ -625,7 +625,7 @@ theorem udp_eth_step_full_bootstrap_broadcast_link_eq
   obtain ⟨ans, hHostHdr, hOk⟩ := Library.bind_ok_inv ipHeader
   cases (Library.ok_pair_inj hOk).1
   obtain ⟨hInit, hProto, hHop, hRound⟩ := header_for_bootstrap_broadcast_plan hBoot hHostHdr
-  obtain ⟨hMac, hLinkEq⟩ := link_send_to_broadcast_eq_self medium hHop hRound noCache sendTo
+  obtain ⟨hMac, hLinkEq⟩ := LinkNextHop.broadcast_sent medium hHop hRound noCache sendTo
   exact ⟨hInit, hProto, hMac, hLinkEq⟩
 
 /-- Concise both-media framing and device-denial corollary for any native

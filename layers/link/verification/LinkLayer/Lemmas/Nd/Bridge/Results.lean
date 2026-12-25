@@ -56,17 +56,12 @@ structure Resolve6TopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
   inv : StateInv c s' q'
   clean : (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val)
   now_eq : s'.now = s.now
-  stale_fill : ∀ (a : Std.Array U8 16#usize), addr = core.num.U128.from_be_bytes a →
-      ((Link.stale_would_fill_active Mem s (.V6 a) = ok true ∧ activeCount s.nd.cache.val = 7 ∧
-        addr ≠ 1#u128) ∨
-       (Link.destination Mem s (.V6 a) = ok none ∧
+  waiting : ∀ (a : Std.Array U8 16#usize), addr = core.num.U128.from_be_bytes a →
+      (Link.destination Mem s (.V6 a) = ok none ∧
         addr ≠ 0#u128 ∧ addr ≠ 1#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff ∧
         (s.resolution_serial ≠ core.num.U64.MAX ∨ HasActiveOrTentative s) ∧
         (∃ src, nd.Nd.assigned_source Mem s.nd = ok src ∧
-          (src ≠ 0#u128 ∨ nd.Nd.has_tentative Mem s.nd = ok true)))) →
-      ((∃ s₀, linkLayer.prepare s₀ s.now = ok (none, s)) ∨
-       (Link.stale_would_fill_active Mem s' (.V6 a) = ok true ∧ activeCount s'.nd.cache.val = 7) ∨
-       Link.destination Mem s' (.V6 a) = ok none) →
+          (src ≠ 0#u128 ∨ nd.Nd.has_tentative Mem s.nd = ok true))) →
       Machines.Calls.Busy linkTakes s' s'.now ∧
       ∀ s'', linkLayer.prepare s' s'.now = ok (none, s'') →
         ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max
