@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.StatusSet.ArmIdle
 import TcpLayer.Lemmas.Handshake.StatusSet.Setting
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.RowTimers
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
@@ -81,6 +82,7 @@ theorem apply_setting_wf {B E : Type}
       min c.timers.retransmit.val (min c.timers.ack.val
         (min c.timers.time_wait.val (min c.timers.persist.val c.timers.idle.val))))
     (hiss_le : HasFourTuple c.state → c.send.iss.val ≤ c.send.una.val)
+    (hrto : HasFourTuple c.state → 1000 ≤ c.rtt.rto.val)
     (huna_le : HasFourTuple c.state → c.retrans.una_since.val ≤ c.now.val)
     (htimes : HasFourTuple c.state →
       c.keep_alive_from.val ≤ c.now.val ∧ c.outstanding_since.val ≤ c.now.val ∧ c.last_heard.val ≤ c.now.val)
@@ -602,22 +604,26 @@ theorem apply_setting_wf {B E : Type}
           fun _ => ⟨rfl, rfl⟩,
         fun _ offered => offered, rfl⟩)
   | Tos v =>
-    rewrite [conn.Conn.apply_setting_eq] at hset
-    dsimp only at hset
-    rewrite [conn.Conn.set_tos_eq] at hset
-    simp only [lift, bind_ok] at hset
-    obtain ⟨m, hm, kept⟩ := refresh_cold_mask_spec bR bM eR eM { c with settings.tos := v &&& 252#u8 }
-    have hsound := refresh_cold_mask_sound bR bM eR eM { c with settings.tos := v &&& 252#u8 } m hm
-    rw [hm] at hset
-    obtain rfl := ok_inj hset
-    have hdl := hdl_of_eq_idle { c with settings.tos := v &&& 252#u8, incarnation.cold_mask := m }
+    obtain ⟨mask, run, kept, sound⟩ := apply_setting_tos_readback bR bM eR eM c v
+    obtain rfl := ok_inj (run.symm.trans hset)
+    have dl := hdl_of_eq_idle { c with settings.tos := v &&& 252#u8, incarnation.cold_mask := mask }
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (hmask_eq := kept)
+    have timers := (TcpLayerRowTimers.RowTimers.mk dl.2.1 dl.2.2 dl.1 hwake_eq).unblocked
+      ⟨hka_ms, hut_ms, fun four => ⟨hiss_le four, (htimes four).1, (htimes four).2.1, (htimes four).2.2, hrto four⟩⟩
+    have listen (at_ : c.state = .Listen) := (congrArg conn.Timers.wake (TcpLayerRowTimers.unblocked_timers
+      (row := { c with settings.tos := v &&& 252#u8, incarnation.cold_mask := mask })
+      fun syn => by cases at_.symm.trans syn)).trans (hlis_wake at_)
+    have sound := TcpLayerTopTimersDeferred.walkRow_cold_mask_sound true _ sound
+    change ColdMaskSound (TcpEffect.clearDeferredRow _) at sound
+    obtain ⟨_, _, frame⟩ := TcpEffect.clearDeferredRow_frame
+      { c with settings.tos := v &&& 252#u8, incarnation.cold_mask := mask }
+    rw [frame] at hpres timers listen sound ⊢
     exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id, (fun _ => rfl),
       (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
-      hout_sync, fun _ h => h, hsound, hack_le, hchal_le, hka_ms, hut_ms, hka_intvl, hka_probes, hidle_iff, hlis_wake, htimes,
-      hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-      (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
-        fun _ offered => offered, rfl⟩
+      hout_sync, fun _ h => h, sound, hack_le, hchal_le, hka_ms, hut_ms, hka_intvl, hka_probes, hidle_iff, listen, htimes,
+      timers.idle_deadlines_exact, timers.user_timeout_valid, timers.idle_positive_and_eligible, rfl, rfl, rfl,
+      (fun _ h => by cases h), (fun _ => rfl), (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl,
+      fun _ => ⟨rfl, rfl⟩, fun _ offered => offered, rfl⟩
   | HopLimit hl =>
     cases hl with
     | Default =>

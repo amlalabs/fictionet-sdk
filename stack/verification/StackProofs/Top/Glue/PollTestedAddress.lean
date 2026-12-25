@@ -1,3 +1,4 @@
+import IpLayer.Top.Given.Routing
 import IpLayer.Top.Given.Split
 import LinkLayer.Top.ReceiveLimit
 import StackProofs.Top.Glue.PollDeadlineLink
@@ -47,12 +48,13 @@ private theorem cidrs_val : testedCidrs.val = [⟨.V6 octets, 64#u8⟩] := by si
 variable {R MB : Usize}
 
 /-- What a run of `set_ip_addrs` with that address leaves, on a Link of 1280 bytes or more that holds
-no IPv6 address. -/
+no IPv6 address, when the interface has no addressing yet and no route was given. -/
 theorem tested_set_ip_addrs {s next : iface.InterfaceOf R MB} {answer : Bool} {c₀ : _root_.Link.Calls.Config}
     {l : List LinkConfigEv} {h : LinkCrossed} (run : iface.InterfaceOf.set_ip_addrs s testedCidrs = ok (answer, next))
     (six : 1280 ≤ s.stack.link.device_mtu.val) (rel : LinkConfigRel c₀ s.stack.link l h)
-    (clock : s.stack.last_now = s.stack.link.now) (empty : s.stack.link.nd.own_len = 0#usize)
-    (idle : IpLayerTop.Idle s.stack.ip) :
+    (none_ : s.cx.addressing = iface.Addressing.NONE) (clock : s.stack.last_now = s.stack.link.now)
+    (empty : s.stack.link.nd.own_len = 0#usize)
+    (given : s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE) (idle : IpLayerTop.Idle s.stack.ip) :
     answer = true ∧ TestsAddress next.stack.link ∧ IpLayerTop.Idle next.stack.ip ∧
       next.stack.last_now = s.stack.last_now ∧ next.stack.link.medium = s.stack.link.medium ∧
       next.cx.device_ip_mtu = s.cx.device_ip_mtu := by
@@ -65,10 +67,15 @@ theorem tested_set_ip_addrs {s next : iface.InterfaceOf R MB} {answer : Bool} {c
   subst none_ one
   rw [sixes] at take6
   have take6 : v6.val.take 1 = [held] := take6
-  rcases set_ip_addrs_made run with ⟨refused, _⟩ | ⟨_, _, _, _, _, _, mid, of', split', _, _, configured, same⟩
+  rcases set_ip_addrs_made run with ⟨refused, _⟩ | ⟨_, _, _, _, _, _, mid, of', split', _, routed, taken, same⟩
   · exact (refused.not_taken of split ⟨by decide, by decide, fun _ => six⟩).elim
   cases Library.ok_inj (of'.symm.trans of)
   cases Library.ok_inj (split'.symm.trans split)
+  rw [given, IpGiven.routing_none] at routed
+  cases Library.ok_inj routed
+  rcases taken with ⟨⟨-, holds⟩, -⟩ | ⟨-, configured⟩
+  · rw [none_] at holds
+    exact absurd (congrArg (·.n6) holds) (by simp [iface.Addressing.NONE])
   unfold iface.InterfaceOf.configure at configured
   obtain ⟨⟨taken, stack⟩, ran, configured⟩ := Library.bind_ok_inv configured
   cases taken with

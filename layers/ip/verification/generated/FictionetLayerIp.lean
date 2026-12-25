@@ -271,6 +271,9 @@ public import FictionetLayerIp.Groups.Host_next_hop6_v6
 public import FictionetLayerIp.Groups.Host_hop6
 public import FictionetLayerIp.Groups.Host_route6_for
 public import FictionetLayerIp.Groups.Host_hop6_for
+public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
+public import FictionetLayerIp.Groups.routes_earliest_expiry4_loop
+public import FictionetLayerIp.Groups.Host_route_end
 public import FictionetLayerIp.Groups.Host_identification_lifetime
 public import FictionetLayerIp.Groups.Host_identification_wake
 public import FictionetLayerIp.Groups.Host_identification_retry_due
@@ -299,6 +302,7 @@ public import FictionetLayerIp.Groups.Ip_new
 public import FictionetLayerIp.Groups.Ip_ready
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
 public import FictionetLayerIp.Groups.Ip_wake_deferred
+public import FictionetLayerIp.Groups.Ip_wake_timers
 public import FictionetLayerIp.Groups.Ip_reassembly_timeout_ms
 public import FictionetLayerIp.Groups.Ip_set_reassembly_timeout_ms
 public import FictionetLayerIp.Groups.Ip_loopback
@@ -355,7 +359,6 @@ public import FictionetLayerIp.Groups.v4_refused
 public import FictionetLayerIp.Groups.reasm_Reassembly_release
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerHoldsOptionRefused_release
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
-public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
 public import FictionetLayerIp.Groups.wrap6
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked

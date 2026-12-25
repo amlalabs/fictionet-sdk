@@ -37,26 +37,24 @@ private theorem WroteBy.lower_or_turn {now : time.Instant} {kind : IpStepKind p.
   | lower _ _ made => exact .inl ⟨_, _, rfl, made⟩
   | transport made => cases made <;> exact .inr ⟨_, rfl⟩
 
-/-- At each step that can write, the stack has the settings of the program. -/
-theorem CallRan.settings (c : CallRan o s n call m next seen entries calls items g r step) {turn : p.TransportTurn}
-    (starts : TurnStarts after.ifaceState turn) {dev : p.D} {at_ : PublicModel p}
+/-- At each step of a poll that can write, the stack has the settings of the program. -/
+theorem CallRan.settings (c : CallRan o s n call m next seen entries calls items g r step) (polls : call.isPoll = true)
+    {turn : p.TransportTurn} (starts : TurnStarts after.ifaceState turn) {dev : p.D} {at_ : PublicModel p}
     (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ at_) :
     HasSettings turn.iface.stack (heldBy step.addressing false) g.routes := by
   have given := (PublicCall.given_after call).2
-  have changed := PublicCall.changed_after call c.stood.with_.reached
-  rw [starts.settled] at changed
   have same : after.ifaceState.cx.given_routes.list = g.routes := by
     rw [given, ← c.stood.settings.held.given.routes]
-    split <;> simp_all
+    cases call <;> first | rfl | cases polls
   have context : turn.iface.cx = after.ifaceState.cx := congrArg (·.1) starts.apart
   have clear : turn.iface.changed = false := (congrArg (·.2.1) starts.apart).trans starts.settled
   have has := reached.lower.hasSettings clear
   rwa [context, same, ← c.ran.shown.addressing_eq] at has
 
-/-- **On Ethernet, with no Redirect, an IPv4 frame that a call writes from an address of the interface goes to the right
+/-- **On Ethernet, with no Redirect, an IPv4 frame that a poll writes from an address of the interface goes to the right
 station.** `owes`: at each step that can write, the message that IP writes next has the hop the routes gave. -/
 theorem CallRan.station (c : CallRan o s n call m next seen entries calls items g r step) (named : NamedHeld m g)
-    (ethernet : s.medium = .Ethernet)
+    (polls : call.isPoll = true) (ethernet : s.medium = .Ethernet)
     (plain : ∀ f ∈ g.got.map Prod.snd ++ step.read, ¬ Redirects f)
     (owes : ∀ {turn : p.TransportTurn} {dev : p.D} {part : List (PublicObservation p)} {at_ : PublicModel p},
       TurnStarts after.ifaceState turn → part <+: seen → m.Follows part at_ →
@@ -86,7 +84,7 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
     have starts := listed.turn_starts (List.mem_map_of_mem inside) states
     obtain ⟨_, at_⟩ := stands.starts turn states
     exact LowerProduced.station made (by simp [ipCallsWriting, by_.1]) at_.lower.called
-      (at_.lower.medium.trans medium) (c.settings starts at_)
+      (at_.lower.medium.trans medium) (c.settings polls starts at_)
       (fun _ member live => heard states (at_.row_named medium member live)) (owes starts first follows at_) ipv4 own
       c.stood.settings.held.given.single
   · have states := IpStepKind.states_of_turn kind
@@ -105,7 +103,7 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
     exact frame.station at_ (at_.lower.medium.trans medium)
       (PublicReached.no_redirect at_ medium fun _ there =>
         plain _ (named.came_inside c.ordered c.ran limit first follows there))
-      clock.1 (c.settings starts at_) ticks (by omega) called
+      clock.1 (c.settings polls starts at_) ticks (by omega) called
       (fun _ member live => heard states (row_named link member live)) ipv4 own c.stood.settings.held.given.single
 
 #print axioms CallRan.station

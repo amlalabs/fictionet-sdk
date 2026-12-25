@@ -383,6 +383,51 @@ fn an_any_ip_source_has_no_next_hop_past_the_expiry() {
     no_route6(&mut l);
 }
 
+/// A send that waits hears of the end of its route: `wake` names it. Every
+/// identification to the destination was used at 100, and the only route to it
+/// ends at 150.
+#[test]
+fn the_wake_names_the_end_of_a_waiting_sends_ipv4_route() {
+    let mut l = layer();
+    assert!(l.host.add_route4(Route4 {
+        prefix: 0x0b00_0000,
+        prefix_len: 8,
+        gateway: GATEWAY,
+        expires_at: 150,
+    }));
+    let mut request = send(Address::v4(ME), Address::v4(FAR4));
+    request.df_mode = DfMode::Dont;
+    for _ in 0..65_536 {
+        l.wrap(100, &request, &mut [0u8; 40]);
+    }
+    l.want(100, &request);
+    assert!(matches!(l.header(&request), Sending::Later));
+    assert_eq!(l.wake(), 150);
+    assert!(l.prepare(150).is_none());
+    assert!(matches!(
+        l.header(&request),
+        Sending::Never(SendRefusal::NoRoute)
+    ));
+    assert_ne!(l.wake(), 150);
+}
+
+/// The end of an IPv6 route is a wake too: a send can wait for the link to
+/// find its gateway.
+#[test]
+fn the_wake_names_the_end_of_an_ipv6_route() {
+    let mut l = layer();
+    let before = l.wake();
+    assert!(l.host.add_route6(Route6 {
+        prefix: 0x2001_0db8 << 96,
+        prefix_len: 32,
+        gateway: GATEWAY6,
+        expires_at: 150,
+    }));
+    assert_eq!(l.wake(), 150);
+    l.prepare(150);
+    assert_eq!(l.wake(), before);
+}
+
 /// A change of the addresses drops the cached next hop: nothing goes from
 /// an address given up, and one held again gets the route table's answer.
 #[test]

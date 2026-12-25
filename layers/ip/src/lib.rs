@@ -1805,6 +1805,17 @@ impl<M: Memory> Host<M> {
         Ok(self.next_hop6(destination))
     }
 
+    /// The first end of a static route after IP's clock, `u64::MAX` when none
+    /// ends. A send that waits, for IP or for the link, can have another next
+    /// hop from then on, or none.
+    #[cold]
+    #[inline(never)]
+    fn route_end(&self) -> u64 {
+        let end4 = routes::earliest_expiry4(self.routes4.as_ref(), self.routes4_len, self.now);
+        let end6 = routes::earliest_expiry6(self.routes6.as_ref(), self.routes6_len, self.now);
+        if end4 < end6 { end4 } else { end6 }
+    }
+
     /// The IPv4 maximum datagram lifetime in milliseconds.
     const fn identification_lifetime(&self) -> u64 {
         if self.config.reassembly_timeout_ms > 120_000 {
@@ -2147,6 +2158,34 @@ impl<M: Memory> Ip<M> {
             at = ident;
         }
         at
+    }
+
+    /// The earliest timer of IP's own: a message owed, a send put off, a
+    /// reassembly.
+    #[inline]
+    fn wake_timers(&self) -> u64 {
+        if self.host.icmp.len > 0 {
+            if let Some((hop, retry)) = self.retry {
+                if let Some(unit) = self.host.icmp.front()
+                    && icmp::same_hop(hop, unit.requested.next_hop)
+                {
+                    return self.wake_deferred(Some(retry));
+                }
+                return 0;
+            }
+            if (self.deferred_at == u64::MAX) | (self.deferred_at < self.host.now) {
+                return 0;
+            }
+            return self.wake_deferred(None);
+        }
+        let rw = self.reasm.wake();
+        let want = if self.host.want_wake < rw {
+            self.host.want_wake
+        } else {
+            rw
+        };
+        let ident = self.host.identification_wake();
+        if ident < want { ident } else { want }
     }
 
     /// Whether a host may hold the IPv4 and IPv6 address lists `addrs4` and
@@ -3007,28 +3046,12 @@ impl<M: Memory> Layer for Ip<M> {
 
     #[inline]
     fn wake(&self) -> u64 {
-        if self.host.icmp.len > 0 {
-            if let Some((hop, retry)) = self.retry {
-                if let Some(unit) = self.host.icmp.front()
-                    && icmp::same_hop(hop, unit.requested.next_hop)
-                {
-                    return self.wake_deferred(Some(retry));
-                }
-                return 0;
-            }
-            if (self.deferred_at == u64::MAX) | (self.deferred_at < self.host.now) {
-                return 0;
-            }
-            return self.wake_deferred(None);
+        let at = self.wake_timers();
+        if (self.host.routes4_len | self.host.routes6_len) == 0 {
+            return at;
         }
-        let rw = self.reasm.wake();
-        let want = if self.host.want_wake < rw {
-            self.host.want_wake
-        } else {
-            rw
-        };
-        let ident = self.host.identification_wake();
-        if ident < want { ident } else { want }
+        let end = self.host.route_end();
+        if end < at { end } else { at }
     }
 }
 

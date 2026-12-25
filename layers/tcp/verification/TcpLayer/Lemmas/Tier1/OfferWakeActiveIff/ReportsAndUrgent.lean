@@ -46,6 +46,7 @@ import TcpLayer.Effect.Conn.RefreshColdMask
 import TcpLayer.Effect.Conn.RefreshHasReport
 import TcpLayer.Effect.Conn.SetHopLimit
 import TcpLayer.Effect.Conn.SetTos
+import TcpLayer.Effect.Conn.Unblocked
 import TcpLayer.Effect.Conn.TakeReport
 import TcpLayer.Effect.Conn.TxTsval
 import TcpLayer.Effect.Conn.UrgentRemaining
@@ -500,10 +501,11 @@ theorem ip_fields_rfc {B E : Type} {Message : Type}
       have hp := Prod.mk.inj (ok_inj h_hl)
       exact ⟨hp.1.symm, by rw [← hp.2]⟩
   · rewrite [conn.Conn.set_tos_eq] at h_tos
-    simp only [lift, bind_ok] at h_tos
     obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM { c with settings.tos := tos &&& 252#u8 }
-    rw [hmask] at h_tos
-    rw [← ok_inj h_tos]
+    rw [hmask, bind_ok] at h_tos
+    obtain ⟨_, _, frame⟩ := TcpEffect.clearDeferredRow_frame
+      { c with settings.tos := tos &&& 252#u8, incarnation.cold_mask := mask }
+    rw [← ok_inj h_tos, frame]
   · simp only [TcpEffect.send_of_with_eq] at h_send
     obtain ⟨⟨src, dst⟩, _, h_send⟩ := bind_ok_inv h_send
     obtain ⟨plen, _, h_send⟩ := bind_ok_inv h_send

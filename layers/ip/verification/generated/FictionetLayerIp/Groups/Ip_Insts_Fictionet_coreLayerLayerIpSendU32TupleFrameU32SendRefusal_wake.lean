@@ -2,12 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.icmp_Icmp_front
-public import FictionetLayerIp.Groups.icmp_same_hop
-public import FictionetLayerIp.Groups.Host_identification_wake
+public import FictionetLayerIp.Groups.Host_route_end
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.reasm_Reassembly_wake
-public import FictionetLayerIp.Groups.Ip_wake_deferred
+public import FictionetLayerIp.Groups.Ip_wake_timers
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,33 +42,14 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
   Result Std.U64
   := do
-  if self.host.icmp.len > 0#usize
-  then
-    match self.retry with
-    | none =>
-      if (self.deferred_at = core.num.U64.MAX) || (self.deferred_at <
-        self.host.now)
-      then ok 0#u64
-      else Ip.wake_deferred memoryMemoryInst self none
-    | some p =>
-      let (hop, retry) := p
-      let o ← icmp.Icmp.front memoryMemoryInst self.host.icmp
-      match o with
-      | none => ok 0#u64
-      | some unit =>
-        let b ← icmp.same_hop hop unit.requested.next_hop
-        if b
-        then Ip.wake_deferred memoryMemoryInst self (some retry)
-        else ok 0#u64
+  let «at» ← Ip.wake_timers memoryMemoryInst self
+  let i ← lift (self.host.routes4_len ||| self.host.routes6_len)
+  if i = 0#usize
+  then ok «at»
   else
-    let rw ← reasm.Reassembly.wake memoryMemoryInst self.reasm
-    let want ←
-      if self.host.want_wake < rw
-      then ok self.host.want_wake
-      else ok rw
-    let ident ← Host.identification_wake memoryMemoryInst self.host
-    if ident < want
-    then ok ident
-    else ok want
+    let «end» ← Host.route_end memoryMemoryInst self.host
+    if «end» < «at»
+    then ok «end»
+    else ok «at»
 
 end fictionet_layer_ip

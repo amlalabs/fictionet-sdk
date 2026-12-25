@@ -1,11 +1,10 @@
-import TcpLayer.Effect.SendStore.Walk
 import TcpLayer.Effect.Conn.SetTos
 import TcpLayer.Effect.SendStore.Conn.RefreshColdMask
 
 /-! # `conn::Conn::set_tos` keeps the send buffer's storage
 
 A run of `conn.Conn.set_tos` on the row `self` answers a row whose send buffer has the
-storage of `self`'s, read through `conn.Conn.set_tos_eq` (`Walk.lean`). -/
+storage of `self`'s, read through `conn.Conn.set_tos_eq`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -26,6 +25,12 @@ theorem «fictionet_layer_tcp.conn.Conn.set_tos»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.set_tos coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self tos = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  store_read _root_.fictionet_layer_tcp.conn.Conn.set_tos_eq
+  rw [_root_.fictionet_layer_tcp.conn.Conn.set_tos_eq] at h
+  obtain ⟨_, refresh, cleared⟩ := Library.bind_ok_inv h
+  have kept := «fictionet_layer_tcp.conn.Conn.refresh_cold_mask» refresh
+  cases Result.ok_injective cleared
+  obtain ⟨_, _, frame⟩ := TcpEffect.clearDeferredRow_frame _
+  rw [frame]
+  exact kept
 
 end TcpSendStore

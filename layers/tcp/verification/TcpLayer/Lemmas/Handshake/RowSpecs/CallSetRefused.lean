@@ -46,6 +46,9 @@ import TcpLayer.Effect.Conn.SetEcn
 import TcpLayer.Effect.Conn.SetHopLimit
 import TcpLayer.Effect.Conn.SetReports
 import TcpLayer.Effect.Conn.SetTos
+import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
+import TcpLayer.Lemmas.Timers.RowTimers
+import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
@@ -415,6 +418,35 @@ theorem apply_setting_cubic_readback {B E : Type}
   cases on <;> cases old : row.settings.algorithm <;>
     simp [conn.Conn.apply_setting_eq, conn.Conn.set_congestion_control_eq, old, bind_ok]
 
+/-- A row let go again keeps what a setting keeps. -/
+theorem settingPreserves_unblocked {B E : Type} (c : conn.Conn B E) :
+    SettingPreserves c (TcpEffect.clearDeferredRow c) := by
+  unfold TcpEffect.clearDeferredRow
+  split
+  · exact { settingPreserves_refl c with
+      timers_settled := fun settled => by
+        have wake := TcpLayerRowTimers.putOff_wake false (row := c)
+          (settled.trans (by simp only [conn.Conn.timers]; omega))
+        exact wake.trans (by simp only [conn.Conn.timers]; omega)
+      owes_mono := fun _ => rfl
+      deferred_back := fun put => (put (TcpLayerTopTimersDeferred.cleared_bit_zero _)).elim
+      still_due := fun _ => .inl rfl }
+  · exact settingPreserves_refl c
+
+/-- Another TOS changes the octet and the mask, and lets the row go again. -/
+theorem apply_setting_tos_readback {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (v : U8) :
+    ∃ mask, conn.Conn.apply_setting bR bM eR eM c (.Tos v) =
+        ok (TcpEffect.clearDeferredRow { c with settings.tos := v &&& 252#u8, incarnation.cold_mask := mask }) ∧
+      (mask.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      ColdMaskSound { c with settings.tos := v &&& 252#u8, incarnation.cold_mask := mask } := by
+  obtain ⟨mask, run, kept⟩ :=
+    TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM { c with settings.tos := v &&& 252#u8 }
+  refine ⟨mask, ?_, kept, (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM _ _ run).2⟩
+  simp only [conn.Conn.apply_setting_eq, conn.Conn.set_tos_eq, bind_ok, run]
+
 theorem apply_setting_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -445,7 +477,9 @@ theorem apply_setting_spec {B E : Type}
         c'.settings.fin_timeout_ms = c.settings.fin_timeout_ms := by
     obtain ⟨mask, run, deferred⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM c1
     exact ⟨_, run, settingPreserves_trans frame
-      { settingPreserves_refl c1 with cold_deferred := deferred }, offer⟩
+      { settingPreserves_refl c1 with
+        deferred_back := by rw [deferred]; exact id
+        still_due := by rw [deferred]; exact id }, offer⟩
   have armAfterSettle {c1 : conn.Conn B E} (frame : SettingPreserves c c1)
       (offer : c1.settings.offer_timestamps = c.settings.offer_timestamps ∧
         c1.settings.challenge_limit = c.settings.challenge_limit ∧
@@ -473,7 +507,7 @@ theorem apply_setting_spec {B E : Type}
       all_goals try split
       all_goals
         refine ⟨_, rfl, ?_, rfl, rfl, rfl, rfl⟩
-        constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
+        constructor <;> first | rfl | exact id | exact fun _ => .inl rfl | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
     · simp only [conn.Conn.apply_setting_eq, TcpEffect.set_nagle_eq, ↓reduceIte, bind_ok]
       refine ⟨_, rfl, ?_, rfl, rfl, rfl, rfl⟩
       constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
@@ -558,10 +592,13 @@ theorem apply_setting_spec {B E : Type}
       refine ⟨_, rfl, ?_, rfl, rfl, rfl, rfl⟩ <;> constructor <;>
       first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩) | intro h; cases h
   | Tos v =>
-    simp only [conn.Conn.apply_setting_eq, conn.Conn.set_tos_eq]
-    simp only [lift, bind_ok]
-    refine refreshed ?_ ⟨rfl, rfl, rfl, rfl⟩
-    constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
+    obtain ⟨c1, run, kept, offers⟩ := refreshed (c1 := { c with settings.tos := v &&& 252#u8 })
+      (by constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)) ⟨rfl, rfl, rfl, rfl⟩
+    refine ⟨TcpEffect.clearDeferredRow c1, ?_, settingPreserves_trans kept (settingPreserves_unblocked c1), ?_⟩
+    · simp only [conn.Conn.apply_setting_eq, conn.Conn.set_tos_eq, bind_ok, run]
+    · obtain ⟨_, _, frame⟩ := TcpEffect.clearDeferredRow_frame c1
+      rw [frame]
+      exact offers
   | HopLimit limit =>
     simp only [conn.Conn.apply_setting_eq, conn.Conn.set_hop_limit_eq]
     cases limit with

@@ -721,7 +721,7 @@ theorem ip_meets_rfc_aux
         ip_prepare_spec_at mem c e4 e6 g4 g6 s' q now hinv_s' hinv6 (hinv_s'.unfinished hrun) hprep_none
       have hinv1_p := hp.inv
       obtain ⟨front, readable, _, _⟩ := front_spec mem s''.host.icmp q1_p.owed hinv1_p.owed
-      refine IpEffect.ip_wake_finite_when_armed mem s'' ⟨front, readable⟩ (eff := 0) ?_
+      refine IpEffect.ip_wake_finite_when_armed mem s'' (Or.inl ⟨hinv1_p.routes4Empty, hinv1_p.routes6Empty⟩) ⟨front, readable⟩ (eff := 0) ?_
       rcases hww_arm with timer | id
       · have finite := hp.want_arm (by rw [hs'_now]; exact timer)
         have positive : 0 < s''.host.want_wake.val := by

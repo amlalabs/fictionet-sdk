@@ -68,8 +68,16 @@ theorem AddressesHeld.new {D : Type} {driver : device.Device D} {address : Optio
 theorem AddressesHeld.set_ip_addrs (held : AddressesHeld before.cx) {cidrs : Slice given.GivenCidr} {answer : Bool}
     (ran : iface.InterfaceOf.set_ip_addrs before cidrs = ok (answer, after)) : AddressesHeld after.cx := by
   rcases set_ip_addrs_made ran with
-    ⟨-, -, same⟩ | ⟨addrs, _, _, _, _, routing, mid, -, split, -, routed, configured, same⟩
+    ⟨-, -, same⟩ | ⟨addrs, _, _, _, _, routing, mid, -, split, -, routed, taken, same⟩
   · exact same ▸ held
+  rcases taken with ⟨⟨-, holds⟩, rfl, kept⟩ | ⟨-, configured⟩
+  · rw [same, kept]
+    refine ⟨?_, ?_, held.valid, held.valid6⟩
+    · change given.GivenAddrs.split addrs = ok (before.cx.addressing.v4, before.cx.addressing.n4,
+        before.cx.addressing.v6, before.cx.addressing.n6)
+      rw [← holds]; exact split
+    · change given.GivenRoutes.routing before.cx.given_routes addrs = ok before.cx.addressing.routing
+      rw [← holds]; exact routed
   obtain ⟨_, installed, context⟩ := StackEffect.iface_configure_context configured
   cases answer with
   | false => rw [same]; exact (show mid.cx = _ from context) ▸ held
@@ -89,7 +97,7 @@ theorem AddressesHeld.set_ip_addrs (held : AddressesHeld before.cx) {cidrs : Sli
 
 theorem AddressesHeld.set_routes (held : AddressesHeld before.cx) {routes : Slice given.GivenRoute} {answer : Bool}
     (ran : iface.InterfaceOf.set_routes before routes = ok (answer, after)) : AddressesHeld after.cx := by
-  rcases StackEffect.iface_set_routes_made ran with ⟨-, rfl⟩ | ⟨-, _, _, _, _, _, routing, split, routed, rfl⟩
+  rcases StackEffect.iface_set_routes_made ran with ⟨-, -, rfl⟩ | ⟨-, _, _, _, _, _, _, _, -, split, routed, -, rfl⟩
   · exact held
   · cases Library.ok_inj (held.asGiven.symm.trans split)
     exact ⟨held.asGiven, routed, held.valid, held.valid6⟩

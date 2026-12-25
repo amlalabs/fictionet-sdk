@@ -56,7 +56,9 @@ theorem setting_clock_le {before after : p.State} {call : PublicCall p before af
     cases answer with
     | false => rw [(low.2.2.1 rfl).2] at here; cases here
     | true =>
-      rw [low.2.2.2 rfl] at here
+      rcases low.2.2.2 rfl with ⟨-, -, none_⟩ | ⟨-, one⟩
+      · rw [none_] at here; cases here
+      rw [one] at here
       cases List.mem_singleton.mp here
       cases clock
       exact (later_clock reached).trans grows

@@ -252,7 +252,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Runs bounded interface maintenance at `timestamp`: clamps time (the
     /// clock of `sockets` moves with it), applies pending route updates, and
-    /// pulls what the link owes IP.
+    /// pulls what the layers owe up.
     pub fn poll_maintenance<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
         timestamp: Instant,

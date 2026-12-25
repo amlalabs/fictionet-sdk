@@ -120,7 +120,7 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
   have quiet := (bare_ip_loopback_configured_interface_quiet sources ports ⟨0#i64⟩ fresh next make configured mtu medium
     source sizes head one loopback_zero_instant_ms).1
   have made := iface_new_initial_facts bareIpLoopbackDevice none sources ports _ _ _ fresh make
-  obtain ⟨idle, table⟩ := set_ip_addrs_ip_idle configured made.ip_idle
+  obtain ⟨idle, table⟩ := set_ip_addrs_ip_idle configured (iface_new_given_routes make) made.ip_idle
   have free : 0 < next.stack.ip.reasm.count.val := by rw [table, made.ip_slots]; decide
   refine ⟨fresh, next, loopback_new_any loopedDevice make, configured, fun m reached => ?_⟩
   -- the fragment is for this host, and is kept

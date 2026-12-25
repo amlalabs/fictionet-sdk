@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.conn_Conn_set_tos
 import all FictionetLayerTcp.Groups.conn_Conn_set_tos
 public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_Conn_unblocked
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,10 +26,13 @@ def conn.Conn.set_tos
   := counted_do
   _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (tos &&& 252#u8))
-  conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst
-    { self with settings := { self.settings with tos := i } }
+  let self1 ←
+    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      { self with settings := { self.settings with tos := i } }
+  conn.Conn.unblocked coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self1
 
 theorem conn.Conn.set_tos.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -38,6 +42,7 @@ theorem conn.Conn.set_tos.up
   assemble.Run)) (self : conn.Conn B E) (tos : Std.U8)  :
     Up (fictionet_layer_tcp.conn.Conn.set_tos coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self tos) (conn.Conn.set_tos coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self tos) := by
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
+  have := @fictionet_layer_tcp.Counted.conn.Conn.unblocked.up
   unfold fictionet_layer_tcp.conn.Conn.set_tos conn.Conn.set_tos
   count_walk
 
@@ -49,6 +54,7 @@ theorem conn.Conn.set_tos.down
   assemble.Run)) (self : conn.Conn B E) (tos : Std.U8)  :
     Down (fictionet_layer_tcp.conn.Conn.set_tos coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self tos) (conn.Conn.set_tos coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self tos) := by
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down
+  have := @fictionet_layer_tcp.Counted.conn.Conn.unblocked.down
   unfold fictionet_layer_tcp.conn.Conn.set_tos conn.Conn.set_tos
   count_walk
 

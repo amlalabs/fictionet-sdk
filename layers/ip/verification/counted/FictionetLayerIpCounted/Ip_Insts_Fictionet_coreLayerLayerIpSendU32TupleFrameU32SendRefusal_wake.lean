@@ -2,11 +2,8 @@
 module
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
 import all FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
-public import FictionetLayerIpCounted.Host_identification_wake
-public import FictionetLayerIpCounted.Ip_wake_deferred
-public import FictionetLayerIpCounted.icmp_Icmp_front
-public import FictionetLayerIpCounted.icmp_same_hop
-public import FictionetLayerIpCounted.reasm_Reassembly_wake
+public import FictionetLayerIpCounted.Host_route_end
+public import FictionetLayerIpCounted.Ip_wake_timers
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,34 +31,15 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
   C Std.U64
   := counted_do
   _root_.Counted.tick.{0}
-  if self.host.icmp.len > 0#usize
-  then
-    match self.retry with
-    | none =>
-      if (self.deferred_at = core.num.U64.MAX) || (self.deferred_at <
-        self.host.now)
-      then _root_.Counted.C.pure 0#u64
-      else Ip.wake_deferred memoryMemoryInst self none
-    | some p =>
-      let (hop, retry) := p
-      let o ← icmp.Icmp.front memoryMemoryInst self.host.icmp
-      match o with
-      | none => _root_.Counted.C.pure 0#u64
-      | some unit =>
-        let b ← icmp.same_hop hop unit.requested.next_hop
-        if b
-        then Ip.wake_deferred memoryMemoryInst self (some retry)
-        else _root_.Counted.C.pure 0#u64
+  let «at» ← Ip.wake_timers memoryMemoryInst self
+  let i ← _root_.Counted.lift (lift (self.host.routes4_len ||| self.host.routes6_len))
+  if i = 0#usize
+  then _root_.Counted.C.pure «at»
   else
-    let rw ← reasm.Reassembly.wake memoryMemoryInst self.reasm
-    let want ←
-      if self.host.want_wake < rw
-      then _root_.Counted.C.pure self.host.want_wake
-      else _root_.Counted.C.pure rw
-    let ident ← Host.identification_wake memoryMemoryInst self.host
-    if ident < want
-    then _root_.Counted.C.pure ident
-    else _root_.Counted.C.pure want
+    let «end» ← Host.route_end memoryMemoryInst self.host
+    if «end» < «at»
+    then _root_.Counted.C.pure «end»
+    else _root_.Counted.C.pure «at»
 
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -76,11 +54,8 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
     Up (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake memoryMemoryInst self) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake memoryMemoryInst self) := by
-  have := @fictionet_layer_ip.Counted.Ip.wake_deferred.up
-  have := @fictionet_layer_ip.Counted.icmp.Icmp.front.up
-  have := @fictionet_layer_ip.Counted.icmp.same_hop.up
-  have := @fictionet_layer_ip.Counted.reasm.Reassembly.wake.up
-  have := @fictionet_layer_ip.Counted.Host.identification_wake.up
+  have := @fictionet_layer_ip.Counted.Ip.wake_timers.up
+  have := @fictionet_layer_ip.Counted.Host.route_end.up
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
   count_walk
 
@@ -97,11 +72,8 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
     Down (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake memoryMemoryInst self) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake memoryMemoryInst self) := by
-  have := @fictionet_layer_ip.Counted.Ip.wake_deferred.down
-  have := @fictionet_layer_ip.Counted.icmp.Icmp.front.down
-  have := @fictionet_layer_ip.Counted.icmp.same_hop.down
-  have := @fictionet_layer_ip.Counted.reasm.Reassembly.wake.down
-  have := @fictionet_layer_ip.Counted.Host.identification_wake.down
+  have := @fictionet_layer_ip.Counted.Ip.wake_timers.down
+  have := @fictionet_layer_ip.Counted.Host.route_end.down
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
   count_walk
 
@@ -121,5 +93,3 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.
   Erases.of (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.up memoryMemoryInst self) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.down memoryMemoryInst self)
 
 end fictionet_layer_ip.Counted
-
-counted_cost fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake

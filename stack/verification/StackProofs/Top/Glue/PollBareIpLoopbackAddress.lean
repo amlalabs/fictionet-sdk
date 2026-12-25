@@ -141,22 +141,23 @@ theorem bare_ip_loopback_cidrs_split :
   rw [eq4, eq6] at split
   exact ⟨a, of, split⟩
 
-/-- An interface that has no routes given and accepts `bareIpLoopbackAddressing` accepts
+/-- An interface that has no addressing and no routes given, and accepts `bareIpLoopbackAddressing` accepts
 `bareIpLoopbackCidrs` from `set_ip_addrs`, as that `configure` with the list kept beside it. -/
 theorem bare_ip_loopback_set_ip_addrs {R MB : Usize} {s mid : iface.InterfaceOf R MB}
+    (none_ : s.cx.addressing = iface.Addressing.NONE)
     (given : s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE)
     (configured : iface.InterfaceOf.configure s bareIpLoopbackAddressing = ok (true, mid)) :
     ∃ a, iface.InterfaceOf.set_ip_addrs s bareIpLoopbackCidrs =
       ok (true, { mid with cx := { mid.cx with given_addrs := a } }) := by
   obtain ⟨a, of, split⟩ := bare_ip_loopback_cidrs_split
-  have routing : fictionet_layer_ip.given.GivenRoutes.routing s.cx.given_routes a =
-      ok fictionet_layer_ip.given.Routing.NONE := by
-    rw [IpGiven.given_routes_routing_spec _ a, given]
-    simp [fictionet_layer_ip.given.GivenRoutes.list, fictionet_layer_ip.given.GivenRoutes.NONE]
   have shape : iface.Addressing.mk bareIpLoopbackAddressing.v4 1#usize bareIpLoopbackAddressing.v6 0#usize
       fictionet_layer_ip.given.Routing.NONE = bareIpLoopbackAddressing := by
     unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
-  exact ⟨a, set_ip_addrs_of_configure of split ⟨by decide, by decide, by intro h; simp at h⟩ routing (shape.symm ▸ configured)⟩
+  refine ⟨a, set_ip_addrs_of_takes of split ⟨by decide, by decide, by intro h; simp at h⟩
+    (given ▸ IpGiven.routing_none a) (.inr ⟨fun holds => ?_, shape.symm ▸ configured⟩)⟩
+  have same := holds.2
+  rw [none_] at same
+  exact absurd (congrArg (·.n4) same) (by simp [iface.Addressing.NONE])
 
 /-- `InterfaceOf.new` gives no routes. -/
 theorem iface_new_given_routes {R MB : Usize} {D : Type} {driver : device.Device D}

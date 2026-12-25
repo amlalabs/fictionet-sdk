@@ -238,21 +238,13 @@ theorem bare_ip_loopback_configured_interface_quiet
   have capEq : caps = ⟨.Ip, 1500#usize, true⟩ := (Result.ok_injective capRead).symm
   subst caps
   have hMtu0 : before.cx.device_ip_mtu = 1500#u32 := by
-    obtain ⟨addressing, mid, hCfg, hMid⟩ : ∃ addressing mid,
-        iface.InterfaceOf.configure before addressing = ok (true, mid) ∧ after.cx.device_ip_mtu = mid.cx.device_ip_mtu := by
-      rcases set_ip_addrs_run setIpAddrsCall with ⟨h, -⟩ | ⟨h, -⟩ | ⟨-, addressing, mid, _, configured, -, rfl⟩
-      · cases h
-      · cases h
-      · exact ⟨addressing, mid, configured, rfl⟩
-    rw [hMid] at deviceMtu
-    unfold iface.InterfaceOf.configure at hCfg
-    obtain ⟨⟨b, sCfg⟩, _, hCfg⟩ := Library.bind_ok_inv hCfg
-    dsimp only at hCfg
-    cases b with
-    | false => cases (Prod.mk.inj (Result.ok_injective hCfg)).1
-    | true =>
-      have hEq := congrArg (fun x => x.2.cx.device_ip_mtu) (Result.ok_injective hCfg)
-      rw [← deviceMtu, ← hEq]
+    refine Eq.trans ?_ deviceMtu
+    rcases set_ip_addrs_run setIpAddrsCall with ⟨h, -⟩ | ⟨h, -⟩ | ⟨-, _, _, _, configured, -, rfl⟩ | ⟨-, -, _, rfl⟩
+    · cases h
+    · cases h
+    · obtain ⟨_, -, context⟩ := StackEffect.iface_configure_context configured
+      exact (congrArg (·.device_ip_mtu) context).symm
+    · rfl
   have nEq : n = 1500#usize := UScalar.eq_of_val_eq (mtuVal.symm.trans (congrArg UScalar.val hMtu0))
   subst n
   obtain ⟨_, linkCall⟩ := linkOf
@@ -432,7 +424,8 @@ theorem bare_ip_loopback_configured_interface_quiet
     have hCall : iface.InterfaceOf.configure before bareIpLoopbackAddressing =
         ok (true, { before with cx := cx1, changed := false, stack := next }) := by
       unfold iface.InterfaceOf.configure; exact thenOk hCfgRun rfl
-    obtain ⟨given, hSet⟩ := bare_ip_loopback_set_ip_addrs (iface_new_given_routes newCall) hCall
+    obtain ⟨given, hSet⟩ := bare_ip_loopback_set_ip_addrs (StackEffect.iface_new_addresses newCall).1
+      (iface_new_given_routes newCall) hCall
     exact ⟨given, congrArg Prod.snd (Result.ok_injective (setIpAddrsCall.symm.trans hSet))⟩
   have hDueMax : out.link.due = core.num.U64.MAX ∧ out.link.arp_due = core.num.U64.MAX := by
     rw [copyLink]; exact ⟨hLinkFields.2.2.2.2.2.2.2.2.2.2.1, rfl⟩

@@ -44,7 +44,7 @@ theorem ipNativeUnifiedRel_wake_by_reassembly
         ∀ k r, (k, r) ∈ st.q.reasm → w.val ≠ U64.max ∧ w.val ≤ r.deadline := by
   obtain ⟨due, asked, before⟩ := ipNativeUnifiedRel_reassembly_wake rel
   obtain ⟨c, e4, e6, r4, r6, own, atSt⟩ := rel
-  obtain ⟨w, run, wakes⟩ := IpEffect.ip_wake_effect (ipMem R MB) s
+  obtain ⟨w, run, wakes⟩ := IpEffect.ip_wake_effect (ipMem R MB) s (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩)
     (let ⟨o, read, _⟩ := front_spec (ipMem R MB) s.host.icmp own.q.owed atSt.inv.shadowRouted.owed
      ⟨o, read⟩)
   refine ⟨w, run, fun st runs k r inside => ?_⟩

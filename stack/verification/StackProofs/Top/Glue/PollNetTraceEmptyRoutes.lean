@@ -144,11 +144,12 @@ theorem ipAddrsSet {p : PublicProfile} {before : p.State} {m : PublicModel p} (r
     (fits : answer = true → EmptySixFitAddressing before.ifaceState.cx.device_ip_mtu next.cx.addressing) :
     EmptySixFitInterface next := by
   rcases set_ip_addrs_run ran with
-    ⟨rfl, rfl⟩ | ⟨rfl, _, refused⟩ | ⟨rfl, addressing, mid, addrs, configured, installed, rfl⟩
+    ⟨rfl, rfl⟩ | ⟨rfl, _, refused⟩ | ⟨rfl, addressing, mid, addrs, configured, installed, rfl⟩ | ⟨rfl, -, _, rfl⟩
   · exact at_
   · rw [iface_configure_false_eq refused]; exact at_
   · have kept := at_.configured reached configured (fun _ => installed ▸ fits rfl)
     exact ⟨kept.applied, kept.context, kept.routes, kept.six, kept.room⟩
+  · exact ⟨at_.applied, at_.context, at_.routes, at_.six, at_.room⟩
 
 theorem polled {p : PublicProfile} {before after : p.State} (at_ : EmptySixFitInterface before.ifaceState)
     {timestamp : time.Instant} {answer : iface.PollResult}

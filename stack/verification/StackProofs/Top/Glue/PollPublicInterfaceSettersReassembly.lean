@@ -42,8 +42,8 @@ theorem reassembly_timeout_keeps_wake (i : iface.InterfaceOf R MB) (ms : U64) :
   unfold Stack.lower_wake
   congr 1
   funext link
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-  simp only [wake_deferred_keeps, Host.identification_wake]
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake Ip.wake_timers
+  simp only [wake_deferred_keeps, Host.identification_wake, Host.route_end]
 
 /-- The IPv4 identification hold is the timeout or 120 seconds, whichever is longer. -/
 theorem reassembly_timeout_identification (i : iface.InterfaceOf R MB) (ms : U64) :

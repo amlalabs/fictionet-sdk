@@ -348,20 +348,20 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
             deferred_rows_sync := fun ⟨j, rj, hsj, hst, hcd⟩ => by
               rw [hf_dm]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-              · exact hRel.host_queue.deferred_rows_sync ⟨nm.row, row, hslot, by rwa [← hpres.state], by rwa [← hpres.cold_deferred]⟩
+              · exact hRel.host_queue.deferred_rows_sync ⟨nm.row, row, hslot, by rwa [← hpres.state], hpres.deferred_back hcd⟩
               · exact hRel.host_queue.deferred_rows_sync ⟨j, rj, hsj, hst, hcd⟩
             deferred_row_logged := fun j rj hsj hne hcd => by
               rw [hf_da]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · rw [hslot_id_eq]
                 exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged nm.row row hslot
-                  (by rwa [← hpres.state]) (by rwa [← hpres.cold_deferred]))
+                  (by rwa [← hpres.state]) (hpres.deferred_back hcd))
               · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged j rj hsj hne hcd)
             deferred_tw_live := fun j rj hsj hne hcd => by
               rw [hf_da]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact TcpLayerTopInv.DeferredTwLive.frame (hRel.host_queue.deferred_tw_live nm.row row hslot
-                  (by rwa [← hpres.state]) (by rwa [← hpres.cold_deferred])) hpres.state hpres.timer_tw hpres.tw_at_far
+                  (by rwa [← hpres.state]) (hpres.deferred_back hcd)) hpres.state hpres.timer_tw hpres.tw_at_far
               · deferred_tw (hRel.host_queue.deferred_tw_live j rj hsj hne hcd)
             deferred_owed_imp := fun hne => by
               rw [hf_ol]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hf_dm])
@@ -589,7 +589,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
             · rcases hdue.owed_conn_replies nm.row row c0 ha0 hne with (h1 | h2) | held
               · exact Or.inl (Or.inl (hpres.owes_mono h1))
-              · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact h2))
+              · exact Or.inl (hpres.still_due (.inr h2))
               · exact Or.inr (held.frame_reads (by rw [hf_clk]; exact hclk_le) rfl
                   hpres.state (congrArg (·.iss) hpres.send)
                   (congrArg (·.una) hpres.send) (congrArg (·.next) hpres.send)
@@ -603,7 +603,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
             · rw [hf_clk]
               rcases hdue.active_open_syn_due nm.row row c0 ha0 (hpres.state ▸ hss) (hpres.send ▸ hnx) with (h1 | h2) | ⟨hlt, hr | hfar⟩
               · exact Or.inl (Or.inl (hpres.owes_mono h1))
-              · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact h2))
+              · exact Or.inl (hpres.still_due (.inr h2))
               · exact Or.inr ⟨by rw [hpres.send]; exact hlt, Or.inl (by rw [hpres.timer_retx]; exact hr)⟩
               · exact Or.inr ⟨by rw [hpres.send]; exact hlt, Or.inr (by
                   have preserved : row'.rtt = row.rtt := hpres.rtt
@@ -618,13 +618,13 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                 (hpres.send ▸ hfq) (hpres.send ▸ hum) (hpres.send_buffer ▸ hbl)
                 (hpres.ecn_hold ▸ hfree) with (h1 | h2) | shut
               · exact .inl (Or.inl (hpres.owes_mono h1))
-              · exact .inl (Or.inr (by rw [hpres.cold_deferred]; exact h2))
+              · exact .inl (hpres.still_due (.inr h2))
               · exact .inr (by rw [hpres.send]; exact shut)
             · exact hdue.fin_queued_ready j rj c0 ha0 hfq hum hbl hfree
           text_kept := fun j rj c0 ha => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
             · exact (hdue.text_kept nm.row row c0 ha0).of_frame
-                (fun d => d.imp hpres.owes_mono (fun d => by rw [hpres.cold_deferred]; exact d))
+                hpres.still_due
                 (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send])
                 (by rw [hpres.send_buffer]) (by rw [hpres.agreed]) (by rw [hpres.agreed]) (by have same := congrArg conn.SendCold.ts_bytes hpres.send_cold; exact same)
                 (by have same := congrArg conn.SendCold.ts_bytes_at hpres.send_cold; exact same) (fun h => hpres.ecn_hold.trans h) (by rw [hpres.timer_persist]) (by rw [hpres.state]; exact id)
@@ -632,7 +632,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
           resend_kept := fun j rj c0 ha => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
             · exact (hdue.resend_kept nm.row row c0 ha0).of_frame
-                (fun d => d.imp hpres.owes_mono (fun d => by rw [hpres.cold_deferred]; exact d))
+                hpres.still_due
                 (by rw [hf_clk]; exact hclk_le) (by rw [hpres.state]; exact id)
                 (congrArg (·.iss) hpres.send) (congrArg (·.una) hpres.send) (congrArg (·.next) hpres.send)
                 (congrArg (·.max) hpres.send) hretry hpres.retrans_r2_syn hpres.retrans_count
@@ -644,10 +644,12 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                 by rw [hpres.state]; exact h3, ?_⟩
               rcases hdisj with ⟨ha1, ho1⟩ | ⟨ha1, hcd, hdef⟩ | ⟨hta, hlt⟩
               · exact Or.inl ⟨by rw [hpres.ack_owed]; exact ha1, hpres.owes_mono ho1⟩
-              · exact Or.inr (Or.inl ⟨by rw [hpres.ack_owed]; exact ha1,
-                  by rw [hpres.cold_deferred]; exact hcd,
-                  by rw [hslot_id_eq, hf_clk]
-                     exact hdef.imp ackDeferredBelow_append_left (fun hle => by omega)⟩)
+              · have owed := hpres.ack_owed.trans ha1
+                rcases hpres.still_due (.inr hcd) with owes | waits
+                · exact Or.inl ⟨owed, owes⟩
+                · exact Or.inr (Or.inl ⟨owed, waits, by
+                    rw [hslot_id_eq, hf_clk]
+                    exact hdef.imp ackDeferredBelow_append_left (fun hle => by omega)⟩)
               · exact Or.inr (Or.inr ⟨by rw [hpres.timer_ack]; exact hta, by rw [hpres.timer_ack]; exact hlt⟩)
             · obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed j rj c0 idx rx ha0 hidx hna hno_ack
               refine ⟨h1, h2, h3, ?_⟩
@@ -662,7 +664,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
               refine ⟨by rw [hpres.send]; exact hlt, ?_⟩
               rcases hdisj with (ho | hcd) | hr | hfar
               · exact Or.inl (Or.inl (hpres.owes_mono ho))
-              · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
+              · exact Or.inl (hpres.still_due (.inr hcd))
               · exact Or.inr (Or.inl (by rw [hpres.timer_retx]; exact hr))
               · exact Or.inr (Or.inr (hfar.of_frame
                   (Nat.le_of_eq (congrArg (fun r => r.rto.val) hpres.rtt.symm))
@@ -691,7 +693,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
               refine ⟨fun hu => ?_, fun hu => ?_⟩
               · rcases h1 (hpres.send ▸ hu) with (ho | hcd) | hp | ⟨hlt, hr⟩ | hfar
                 · exact Or.inl (Or.inl (hpres.owes_mono ho))
-                · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
+                · exact Or.inl (hpres.still_due (.inr hcd))
                 · exact Or.inr (Or.inl (by rw [hpres.timer_persist]; exact hp))
                 · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hlt, by rw [hpres.timer_retx]; exact hr⟩))
                 · exact Or.inr (Or.inr (Or.inr (hfar.of_frame
@@ -699,7 +701,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                     (fun h => hpres.ecn_hold.trans h) hclk_le)))
               · rcases h2 (hpres.send ▸ hu) with (ho | hcd) | hr | hfar
                 · exact Or.inl (Or.inl (hpres.owes_mono ho))
-                · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
+                · exact Or.inl (hpres.still_due (.inr hcd))
                 · exact Or.inr (Or.inl (by rw [hpres.timer_retx]; exact hr))
                 · exact Or.inr (Or.inr (hfar.of_frame
                     (Nat.le_of_eq (congrArg (fun r => r.rto.val) hpres.rtt.symm))
@@ -721,7 +723,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
             · rcases hdue.fin_queued_progress nm.row row c0 ha0 (hpres.send ▸ hq) with
                 (ho | hcd) | hne | hp | hfar
               · exact Or.inl (Or.inl (hpres.owes_mono ho))
-              · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
+              · exact Or.inl (hpres.still_due (.inr hcd))
               · exact Or.inr (Or.inl (by rw [hpres.send]; exact hne))
               · exact Or.inr (Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp hpres.timer_persist hpres.ecn_hold)))
               · exact Or.inr (Or.inr (Or.inr (by
@@ -740,7 +742,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                 (hpres.state ▸ hft) (hpres.state ▸ hns) (hpres.send_buffer ▸ hpos) (hpres.send ▸ hum) with
                 (ho | hcd) | hp | hfar
               · exact Or.inl (Or.inl (hpres.owes_mono ho))
-              · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
+              · exact Or.inl (hpres.still_due (.inr hcd))
               · exact Or.inr (Or.inl (TcpLayerTopInv.QueuedTimerArmed.of_eqs hp hpres.timer_persist hpres.ecn_hold))
               · exact Or.inr (Or.inr (by
                 have preserved : row'.rtt = row.rtt := hpres.rtt

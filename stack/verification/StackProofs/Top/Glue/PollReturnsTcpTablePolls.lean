@@ -2,11 +2,12 @@ import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicClockContextObservationsReached
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
+import StackProofs.Top.Glue.PollPublicPollEquations
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
 
 /-! # What the polls move of the TCP table
 
-`poll`, `poll_ingress_single` and `poll_egress` name no socket and let none go (`TcpTablePolled`), so
+`poll`, `poll_ingress_single`, `poll_egress` and `poll_maintenance` name no socket and let none go (`TcpTablePolled`), so
 the table still counts its named sockets, and rests when it has none (`TcpTablePolled.ready`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -127,15 +128,30 @@ theorem PublicReached.poll_ingress_single_polled (reached : PublicReached p befo
     exact ((polled.trans arrived).trans pulled).trans (.of_host rfl rfl rfl (fun _ => .refl _) (fun _ => final) id
       fun _ same => ⟨same, .refl _⟩)
 
-theorem sync_sockets_polled {next : p.Sockets}
-    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next) :
-    TcpTablePolled p.tcp p.udp before.sockets.tcp.now before.sockets.tcp next := by
+private theorem sync_sockets_tcp_polled {s : p.Iface} {set next : p.Sockets} {reads : U64}
+    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp s set = ok next) : TcpSocketsPolled p.tcp reads set.tcp next.tcp := by
   unfold iface.InterfaceOf.sync_sockets at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   split at ran
-  · exact .polled (sync_sockets_slow_tcp_polled p.storage.tcpLayer.rows ran)
-  · cases Library.ok_inj ran; exact .polled (.refl _)
+  · exact sync_sockets_slow_tcp_polled p.storage.tcpLayer.rows ran
+  · cases Library.ok_inj ran; exact .refl _
+
+theorem sync_sockets_polled {next : p.Sockets}
+    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next) :
+    TcpTablePolled p.tcp p.udp before.sockets.tcp.now before.sockets.tcp next :=
+  .polled (sync_sockets_tcp_polled ran)
+
+theorem PublicReached.poll_maintenance_polled (reached : PublicReached p before m) {next : p.Iface} {nextSockets : p.Sockets}
+    (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets = ok (next, nextSockets)) :
+    TcpTablePolled p.tcp p.udp next.stack.last_now (clockedSockets before.sockets next.stack.last_now).tcp nextSockets := by
+  obtain ⟨_, _, ready, _, _, advance, routes, told, pull⟩ := poll_maintenance_ran ran
+  obtain ⟨same, bound⟩ := reached.poll_clock advance routes
+  rw [same] at told
+  obtain ⟨pulled, clock⟩ := pull_phase_tcp_polled (reads := ready.stack.last_now) p.storage.tcpLayer.rows
+    p.storage.tcpEntries bound pull
+  rw [clock]
+  exact .polled ((sync_sockets_tcp_polled told).trans pulled)
 
 /-- The transports told that they may send: the neighbour call. -/
 theorem unblocked_polled {next : p.Sockets}

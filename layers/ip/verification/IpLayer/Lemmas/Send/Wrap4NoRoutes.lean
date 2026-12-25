@@ -474,6 +474,7 @@ theorem header_spec_later
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (routes : IpEffect.RoutesReadable mem s.host)
     (later : Host.header_for mem s.host rq = ok .Later)
     {frames : List StackBoundary.Frame} (owed : Owes mem s.host.icmp frames)
     (now : U64) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -483,7 +484,10 @@ theorem header_spec_later
         w.val ≠ U64.max := by
   obtain ⟨armed, sameQueue⟩ := IpEffect.want_later_armed_with_queue mem s s' now rq later ran
   obtain ⟨front, read, _⟩ := front_spec mem s.host.icmp frames owed
-  obtain ⟨w, run, finite⟩ := IpEffect.ip_wake_finite_when_armed mem s'
+  have kept : IpEffect.RoutesReadable mem s'.host := by
+    obtain ⟨_, _, rfl⟩ := IpEffect.want_only_updates_wakes mem ran
+    exact routes
+  obtain ⟨w, run, finite⟩ := IpEffect.ip_wake_finite_when_armed mem s' kept
     ⟨front, by rw [sameQueue]; exact read⟩ armed
   rw [Machines.callNow_val] at armed
   exact ⟨armed, w, run, finite⟩

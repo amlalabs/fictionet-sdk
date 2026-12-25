@@ -444,7 +444,8 @@ theorem ip_layer_wake_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
         (withSixLimIp s x lim) =
       (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal mem).wake s := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal
-    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake Ip.wake_deferred
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake Ip.wake_timers
+    Ip.wake_deferred Host.route_end
   frame_steps
 
 private theorem v4_held_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

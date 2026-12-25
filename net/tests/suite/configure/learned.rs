@@ -5,13 +5,14 @@
 //! sent it and its gateway is on a connected network.
 
 use fictionet_net::UdpSocket;
+use fictionet_net::time::Instant;
 use fictionet_net::wire::{IpCidr, IpEndpoint};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::held::{CHANGES, Change, apply, start};
 use super::{
-    Family, Host, ICMP, ICMP6, OWN, R1, R2, UDP, V4, V6, both, cidr, default_route, far, frame,
-    near, octets, route,
+    Family, Host, ICMP, ICMP6, OWN, R1, R2, TCP, UDP, V4, V6, both, cidr, default_route, far,
+    frame, near, octets, read, route,
 };
 
 /// Sends a datagram of `len` octets past the routers; the station the one
@@ -267,4 +268,30 @@ fn redirect_stays_when_another_station_is_silent<TM: TcpMemory, UM: UdpMemory>(
 #[test]
 fn a_redirect_stays_when_a_station_other_than_its_router_never_answers() {
     both!(redirect_stays_when_another_station_is_silent());
+}
+
+/// A SYN waits for the gateway a Redirect named, which answers no ARP. With
+/// another TOS it is on a path the Redirect says nothing of, and goes by R1.
+fn new_tos_frees_a_waiting_syn<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
+    const SILENT: u8 = 0xfc;
+    start(&mut h);
+    let _ = redirected(&mut h, near(V4, SILENT));
+    h.sent.clear();
+    let c = h.net.connect(IpEndpoint::new(far(V4), 80), 49152).unwrap();
+    h.run(2);
+    assert!(h.sent.iter().all(|s| s.protocol != TCP), "the SYN waits");
+    let mut options = h.net.tcp(&c).options().unwrap();
+    options.tos = 0x20;
+    h.net.tcp_mut(&c).set_options(&options).unwrap();
+    let now = Instant::from_millis(h.now);
+    assert_eq!(h.net.poll_at(now), Some(now));
+    h.net.poll(now, &mut h.wire);
+    let frame = h.wire.tx.borrow_mut().pop_front().expect("the SYN");
+    let syn = read(&frame).unwrap();
+    assert_eq!((syn.protocol, syn.station), (TCP, R1));
+}
+
+#[test]
+fn poll_at_says_now_when_another_tos_gives_a_waiting_syn_another_hop() {
+    both!(new_tos_frees_a_waiting_syn());
 }
