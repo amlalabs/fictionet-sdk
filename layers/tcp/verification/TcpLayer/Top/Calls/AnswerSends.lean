@@ -1,3 +1,4 @@
+import RfcFormTcpTimerFront
 import TcpLayer.Top.Calls.AnswerWindow
 import TcpLayer.Top.Calls.OpenNow
 import TcpLayer.Top.Calls.Relation
@@ -79,7 +80,7 @@ private theorem Answers.first_log (reads : HostReads cfgOf secret tolPpm tcpEndp
       simp only [start] at carried
       obtain ⟨_, y, m, -, -, carried⟩ := carried
       refine (starts y (proj (entries c.own)) ?_).elim
-      rw [Conn.proto, Conn.log, carried, entries_append, SendStream.proj_append, reopenCarried_proj]
+      rw [Conn.proto, Conn.log, carried, Uniq.entries_append, SendStream.proj_append, reopenCarried_proj]
       rfl
 
 end Record

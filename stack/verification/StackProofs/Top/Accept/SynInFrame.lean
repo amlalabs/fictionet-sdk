@@ -45,6 +45,11 @@ private theorem field_zeros {packet : List U8} {n at_ long : Nat} {a b : address
   rw [List.drop_append_of_le_length (by omega), List.take_append_of_le_length (by simp; omega), is] at reads
   exact octetsOf_inj reads
 
+/-- TCP's rules read the octets as the readers of the text do. -/
+theorem octet_reads (octets : List U8) (i : Nat) : TcpProtoSpec.byteAt (tcpOcts octets) i = octet octets i := by
+  simp only [TcpProtoSpec.byteAt, octet, tcpOcts, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases octets[i]? <;> simp
+
 /-- The header that TCP's rules read in the octets of a segment. -/
 theorem header_reads (octets : List U8) :
     (parseHeader (tcpOcts octets)).srcPort = .ofNat (word octets 0) ∧
@@ -52,11 +57,8 @@ theorem header_reads (octets : List U8) :
       (parseHeader (tcpOcts octets)).seq.toNat = long octets 4 ∧
       (parseHeader (tcpOcts octets)).flags = Flags.ofNat (octet octets 13) ∧
       (parseHeader (tcpOcts octets)).window.toNat = word octets 14 := by
-  have octet_ (i : Nat) : TcpProtoSpec.byteAt (tcpOcts octets) i = octet octets i := by
-    simp only [TcpProtoSpec.byteAt, octet, tcpOcts, List.getD_eq_getElem?_getD, List.getElem?_map]
-    cases octets[i]? <;> simp
   have small (i : Nat) : octet octets i < 256 := octet_lt octets i
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> simp only [parseHeader, be16At, be32At, octet_] <;> try rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> simp only [parseHeader, be16At, be32At, octet_reads] <;> try rfl
   · have := small 4; have := small 5; have := small 6; have := small 7
     simp only [long, word, UInt32.toNat_ofNat', Nat.reduceAdd]
     omega
