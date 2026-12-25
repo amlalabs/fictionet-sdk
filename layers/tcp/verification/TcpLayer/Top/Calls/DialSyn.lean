@@ -1,5 +1,6 @@
 import TcpLayer.Top.Answers.OpenCall
 import TcpLayer.Top.Calls.DialNow
+import TcpLayer.Top.Calls.IoAnswersCore
 import TcpLayer.Top.Calls.OpenedEntry
 import TcpLayer.Top.Join.SynOnRecord
 
@@ -57,28 +58,23 @@ theorem OpenQuiet.of_open {log es : List TcpSettleEv} {h : List LayerEvSettle} {
     rwa [show endsToPair ⟨net, lp, rp⟩ = askedPair la ra lp rp from congrArg₂ Lookup.Pair.mk here there] at this
 
 /-- **A SYN that goes down after an active OPEN between its sockets** is on the record of the OPEN, or its connection is
-over. For `option` a function that gives the first of the values. -/
+over. -/
 theorem dial_syn {past later : List TcpSettleEv} {h : List LayerEvSettle}
     (rel : TcpRel mem laws config key cookieKey deviceMtu s (past ++ later) h) {nm : TcpName}
-    {pair : Lookup.Pair Address} (dialled : OpenQuiet past nm pair) (option : List Nat → Nat)
-    (first : ∀ v vs, option (v :: vs) = v) {e : CallsEv Msg} (inside : e ∈ project later) (whole : ¬ IsPathLimited e)
-    {sent : Address × Address × Bytes} (down : sent ∈ segmentsOf e.down) (syn : SynBetween pair sent) :
+    {pair : Lookup.Pair Address} (dialled : OpenQuiet past nm pair) {e : CallsEv Msg} (inside : e ∈ project later)
+    (whole : ¬ IsPathLimited e) {sent : Address × Address × Bytes} (down : sent ∈ segmentsOf e.down)
+    (syn : SynBetween pair sent) :
     (∃ x tx more, .conn (tcpNameId nm) x ∈ toHostLog (project (past ++ later)) ∧ x.ev = .entry (.sent tx more) ∧
       tx.seg.header = parseHeader sent.2.2) ∨
-    ∃ cs c, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-        (toHostLog (project (past ++ later))) cs (tcpCookieTags cookieKey) ∧
-      current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project (past ++ later)))).length =
-        some (c, c.log) ∧
-      (∀ syn rest, peerSyns c.proto = syn :: rest →
-        (syn.mssValues ≠ [] → c.agreed.sendMss = flooredMss (option syn.mssValues)) ∧
-        (syn.wsValues ≠ [] → c.agreed.sndShift = effectiveShift (option syn.wsValues))) ∧ ended c.proto = true := by
+    ConnectionLog config key cookieKey deviceMtu (past ++ later) nm fun _ log => ended (proj (entries log)) = true := by
   obtain ⟨⟨_, _, _, _, opened⟩, _, before, quiet⟩ := dialled
   obtain ⟨i, at_⟩ := List.mem_iff_getElem?.mp opened
   have early := (List.getElem?_eq_some_iff.mp at_).1
-  obtain ⟨cs, c, reads, last, options, now⟩ := dial_now rel option first (i := i) (by
-    rw [project_append, toHostLog_append, List.getElem?_append_left early]; exact at_)
+  have at_ := (show (toHostLog (project (past ++ later)))[i]? = _ by
+    rw [project_append, toHostLog_append, List.getElem?_append_left early]).trans at_
+  obtain ⟨cs, c, reads, last, first, now⟩ := dial_now rel (·.headD 0) (fun _ _ => rfl) at_
   rcases now with over | ⟨-, -, held_⟩
-  · exact .inr ⟨cs, c, reads, last, options, over⟩
+  · exact .inr ⟨cs, c, c.log, mem_names_of_conn_mem (List.mem_of_getElem? at_), reads, last, first, over⟩
   · obtain ⟨-, _, base, -⟩ := rel
     obtain ⟨_, after, -⟩ := base.host_queue.owed_match
     rw [project_append] at reads after held_ ⊢
