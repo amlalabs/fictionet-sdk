@@ -405,7 +405,7 @@ impl UdpMemory for FixedMem {
     }
 }
 
-fn udp_row() -> Socket<[Meta; UDP_QUEUED], [u8; MIN_RECEIVE_BUFFER]> {
+const fn udp_row() -> Socket<[Meta; UDP_QUEUED], [u8; MIN_RECEIVE_BUFFER]> {
     Socket {
         port: 0,
         deferred: false,
