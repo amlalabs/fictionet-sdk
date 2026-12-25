@@ -298,6 +298,26 @@ theorem until_run_history
   | next ran _ ih =>
     exact ih (egress_round_history spec cur ran phaseReady) (spec.readyAfterRound phaseReady ran)
 
+/-- What a phase does last goes on with the history its rounds left. -/
+theorem EgressHistorySpec.settled
+    {phase : Option (State → Prop)}
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {isIp udpEmpty tcpIdle : Bool}
+    {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
+    {inv : Point → Prop} {dev0 : D} {mid out : State} {ended : EgressEnd}
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
+    (settled : ended.settle tcp mid = ok out)
+    (rounds : ∃ final ops, final.concrete = mid ∧ PollReach tcp udp api initial final.joined ∧
+      TxDeviceTrace driver now dev0 ops mid.dev ∧ inv final) :
+    ∃ final ops, final.concrete = out ∧ PollReach tcp udp api initial final.joined ∧
+      TxDeviceTrace driver now dev0 ops out.dev ∧ inv final := by
+  obtain ⟨final, ops, rfl, reach, trace, live⟩ := rounds
+  obtain rfl | ⟨due, host, called, rfl⟩ := EgressEnd.settle_cases settled
+  · exact ⟨final, ops, rfl, reach, trace, live⟩
+  · obtain ⟨_, _, waits, live⟩ := spec.textWaits final host live due called
+    exact ⟨_, ops, rfl, reach.append waits, trace, live⟩
+
 /-- Fold one blocking phase (`UntilBlockedRun`: initial `LowerDrain` followed on
 `continues = true` by `UntilRun (egressRound ...)`) into `PollReach` and ordered
 `TxDeviceTrace`. -/
@@ -320,7 +340,8 @@ theorem until_blocked_history
       PollReach tcp udp api initial final.joined ∧
       TxDeviceTrace driver now dev0 ops out.dev ∧
       inv final := by
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+  obtain ⟨mid, ended, run, settled, -⟩ := run
+  refine spec.settled settled ?_
   cases run with
   | @full stack dev _ _ lower =>
     have hDrain := lower_drain_reaches_and_tx inv spec.lowerStep lower startPt rfl rfl hReach hTx hInv

@@ -135,6 +135,7 @@ theorem guarded_to_open_addressed_config_api
     cases iReq with
     | tcp tick => exact ⟨.inr (.tcp tick), x, adm, ret⟩
     | udp tick => exact ⟨.inr (.udp tick), x, adm, ret⟩
+    | textWaits => exact ⟨.inr .textWaits, x, adm, ret⟩
 
 /-- Guarded one-way layer transition seam: the invariant only needs to be
 preserved on admitted configuration calls. -/

@@ -1,3 +1,4 @@
+import TcpLayer.Top.Calls.HeldTextWaits
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametric
 import StackProofs.Top.Glue.PollHeadline
 import StackProofs.Top.Glue.PollTcpEgressConcreteSteps
@@ -423,6 +424,7 @@ theorem openLayerLive_of_constructors
       p₂ := fun t pr rq hd _ h => IpLayerPads.pads_nothing (ipMem R MB) t pr rq hd trivial h
       p₃ := fun t pr rq hd _ h => TcpLayerTop.pads_nothing tcpMem t pr rq hd trivial h
       p₄ := UdpLayerTop.pads_nothing udpMem _
+      textWaits := TcpTop.held_text_waits_keeps_rel
       hb := iface_bounds_le_usize_max deviceMtu hmtu
       joini := link_ip_lessons (ipMem R MB)
       join := link_ip_lessons_below (ipMem R MB) (okT := fun _ => True) (valid := fun _ => True)

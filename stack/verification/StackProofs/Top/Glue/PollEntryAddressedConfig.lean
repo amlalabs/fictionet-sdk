@@ -721,7 +721,7 @@ theorem egress_history_of_addressed_config_with_network
       initial (UdpNetworkLiveEgressPoint tcp udp networkLive) := by
   refine egressHistorySpec_of_udp_network_ready
     (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-    udpRows (fun run => with_addressed_config_api run allowTcp) lower ?_
+    tcpRows udpRows (fun run => with_addressed_config_api run allowTcp) (tcp_text_waits_reaches .start) lower ?_
   intro _ _ _ _ _ _ _ _ cursor _ active returned
   refine egress_turn_of_native_turns ?_
     (fun cursor' udpRan => udp_turn_with_addressed_replay
