@@ -5,6 +5,7 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_settle_pending
+public import FictionetStack.Groups.sockets_tcp_forget_rooms_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,13 +47,23 @@ def sockets.upper.SocketSet.finish_egress_poll
   := do
   if self.tcp.touched
   then
-    let (i, b) ←
+    let (t, i, b) ←
       if self.tcp.room_given
       then
         do
         let i1 ← lift (core.num.U64.wrapping_add self.tcp.epoch 1#u64)
-        ok (i1, false)
-      else ok (self.tcp.epoch, self.tcp.room_given)
+        let t1 ←
+          if i1 = 0#u64
+          then
+            do
+            let (s, as_mut_back) ←
+              TcpMemoryInst.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut
+                self.tcp.entries
+            let s1 ← sockets.tcp.forget_rooms s
+            ok (as_mut_back s1)
+          else ok self.tcp.entries
+        ok (t1, i1, false)
+      else ok (self.tcp.entries, self.tcp.epoch, self.tcp.room_given)
     if self.tcp.pending
     then
       let (b1, ts) ←
@@ -60,6 +71,7 @@ def sockets.upper.SocketSet.finish_egress_poll
           {
             self.tcp
               with
+              entries := t,
               touched := false,
               called := false,
               reported := false,
@@ -77,6 +89,7 @@ def sockets.upper.SocketSet.finish_egress_poll
               {
                 self.tcp
                   with
+                  entries := t,
                   touched := false,
                   called := false,
                   reported := false,

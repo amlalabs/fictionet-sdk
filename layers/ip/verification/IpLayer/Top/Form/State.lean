@@ -68,7 +68,7 @@ def IpEvolvedState.hostConfig (c₀ : Config) (st : IpEvolvedState) : HostConfig
 /-- The host as it reads with the IPv6 addresses `addrs6` and the IPv6 router `gateway6`,
 all else as the state has it. The check of an IPv6 message reads no Redirect, so none is
 named. -/
-def IpEvolvedState.reconfigView (c₀ : Config) (st : IpEvolvedState) (addrs6 : List Cidr6)
+def IpEvolvedState.reconfigView (c₀ : Config) (st : IpEvolvedState) (addrs6 : Addresses6)
     (gateway6 : U128) : IpAdmissionView where
   config := { st.settings c₀ with gateway4 := st.gateway4, gateway6 := gateway6 }
   addresses4 := st.addrs4

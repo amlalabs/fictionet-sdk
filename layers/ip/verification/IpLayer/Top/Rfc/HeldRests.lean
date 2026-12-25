@@ -24,7 +24,7 @@ open scoped Classical
 def IpRestable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) (ct : Whole.State → Prop)
     (l : List Whole.Ev) : Prop :=
-  ∃ (c : Config) (e6 : List Cidr6) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State),
+  ∃ (c : Config) (e6 : Addresses6) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State),
     GatewayOf c₀ c ∧ DrawsRun H ct l q ∧ H.now q = hostOf c e4 e6 g4 g6 ∧ IpInv0 mem c e4 e6 g4 g6 s q
 
 /-- Events of the host's own at the call `now` lead from the log `l` to a restable one, on time. -/
@@ -48,7 +48,7 @@ theorem IpRelHosts.restable
 /-- One event of the host's own that lets the held datagram go is enough. -/
 theorem ipHeldRests_of_step
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} (hc : GatewayOf c₀ c)
     {sN : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q qN : Whole.State} {l : List Whole.Ev} {now : U64}
     {ev : Whole.Ev} (hrun : DrawsRun H ct l q) (hH : HostIs H q (hostOf c e4 e6 g4 g6))
@@ -74,7 +74,7 @@ theorem ipHeldRests_of_step
 
 theorem V4HeldData.rests
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} (hc : GatewayOf c₀ c)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {l : List Whole.Ev} (now : U64)
     (hrun : DrawsRun H ct l q) (hH : HostIs H q (hostOf c e4 e6 g4 g6))
@@ -87,7 +87,7 @@ theorem V4HeldData.rests
 /-- Passing up the held IPv6 datagram, by an event of the host's own at `t`. -/
 theorem V6HeldData.completed_step
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hd : V6HeldData mem c e4 e6 g4 g6 s q) (t : Nat) :
     ∃ (ev_comp : Whole.Ev) (sN : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qN : Whole.State),
@@ -114,7 +114,7 @@ theorem V6HeldData.completed_step
 
 theorem V6HeldData.rests
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} (hc : GatewayOf c₀ c)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {l : List Whole.Ev} (now : U64)
     (hrun : DrawsRun H ct l q) (hH : HostIs H q (hostOf c e4 e6 g4 g6))

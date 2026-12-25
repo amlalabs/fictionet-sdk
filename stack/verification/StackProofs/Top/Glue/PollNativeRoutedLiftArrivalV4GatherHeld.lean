@@ -34,7 +34,7 @@ theorem v4_refused_keeps_redirect {h h' : StackHost R MB} {now : U64}
 `IpNativeRoutedInv` across all `68..65535` device MTUs. `judged` names the host that accepted
 it: the configured one, or the one that holds the address the stack takes in. -/
 structure V4HeldRouted
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) where
   rCfg : HostConfig
@@ -90,7 +90,7 @@ structure V4HeldRouted
 
 /-- Native `Takes.held` on `V4HeldRouted` returns `ok (some hd.u)`. -/
 theorem v4_held_routed_held
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hd : V4HeldRouted c e4 e6 r4 r6 g4 g6 s q) :
@@ -111,7 +111,7 @@ theorem v4_held_routed_held
 /-- Native `Holds.release` on `V4HeldRouted`, with the actual native refusal of
 the held datagram when the transport layer hands it back. -/
 theorem v4_held_routed_release
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hd : V4HeldRouted c e4 e6 r4 r6 g4 g6 s q)

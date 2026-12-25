@@ -37,7 +37,7 @@ cookie key `cookieKey : Option TcpCookieKey`, all three link media):
 3. Live queued UDP sends in the final builder result:
    - `builder_owned_cold_live_udp_exchange_correspondence`: end-to-end concrete
      builder-order live UDP exchange from `StandardOwnedSocketStartBeforeSync`
-     (`device_mtu = 0#u32`, `source4 = 0`, `payload4_max = Usize.MAX`),
+     (`device_mtu = 0#u32`, `source4 = 0`),
      with the queue metadata (the host's address, the source of a send that names
      none, `.Held` after the sync) and the emitted IPv4/UDP wire bytes. -/
 
@@ -235,7 +235,7 @@ from a cold `ss` (`ss.config_gen` low bit `0`, marked `s.stack.config_gen`)
 executes `advance_time`, optional deferred `routes_due` (native
 `Stack.configure`), and `sync_sockets_slow` (installing
 `synced.tcp.host.device_mtu = s.cx.device_ip_mtu` and updating
-`synced.udp.payload4_max`, `synced.udp.payload6_max`, `synced.udp.udp.source4`,
+`synced.udp.udp.source4`,
 `synced.udp.udp.source6`, `synced.udp.udp.addresses`) BEFORE `receive_frames`,
 on BOTH the ordinary path and the bootstrap `acquisition_poll` path. -/
 theorem builder_first_poll_forces_sync_slow
@@ -435,7 +435,7 @@ theorem public_full_range_cold_builder_poll_sequence_native_tx
         GrantPollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ ((timestamp, answer) :: calls) out) := by
   have hInit := initial_sockets_of_builder_cold tcpLaws.rows udpLaws.rows entries cold
   have hMarked := hInit.2.2.2.2.2.1
-  have hColdGen := hInit.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hColdGen := hInit.2.2.2.2.2.2.2.2.2.2.2.1
   have adjusted := builder_cold_first_poll_reduces_to_device_mtu
     (by rw [hColdGen]; decide) hMarked returned
   have hOnDev : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu =
@@ -591,7 +591,7 @@ theorem builder_cold_first_poll_then_routed_mixed_sequence_at_reached_clock
         out.ifaceState out.sockets controlOut final := by
   have ctor := initial_sockets_of_builder_cold tcpRows udpLaws.rows entries cold
   have hMarked := ctor.2.2.2.2.2.1
-  have hColdGen := ctor.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hColdGen := ctor.2.2.2.2.2.2.2.2.2.2.2.1
   have adjusted := builder_cold_first_poll_reduces_to_device_mtu
     (by rw [hColdGen]; decide) hMarked returned
   let sized := withTcpMtu ss s.cx.device_ip_mtu
@@ -631,7 +631,7 @@ end ColdBuilderFirstPollAdmitted
 section LiveQueuedUdpSendBuilderResult
 
 /-- Concrete end-to-end builder-order live UDP send correspondence (owned
-storage, cold `device_mtu = 0#u32`, `source4 = 0`, `payload4_max = Usize.MAX`):
+storage, cold `device_mtu = 0#u32`, `source4 = 0`):
 1. Starts from `StandardOwnedSocketStartBeforeSync` (`Tcp.new` + `Udp.new`
    passed directly to `SocketSet.new` without any preceding setter).
 2. Pre-poll `add_udp` pair, wildcard `bind` pair, and live `ownedUdpSend`
@@ -639,7 +639,7 @@ storage, cold `device_mtu = 0#u32`, `source4 = 0`, `payload4_max = Usize.MAX`):
    names no source, while `Udp.call .Send` refuses every send with `DoesNotFit`.
 3. The first completed public `InterfaceOf.poll` runs `sync_sockets_slow`
    (installing `final.tcp.host.device_mtu = 1500#u32 = s.cx.device_ip_mtu`,
-   `source4 = 127.0.0.1`, `size4_max = 1480`, `payload4_max = 1472`), updates
+   `source4 = 127.0.0.1`, `size4_max = 1480`), updates
    the queued check to `.Held`, and emits the exact
    IPv4/UDP wire frame with exact `Udp.Encodes` and exact payload bytes
    `data.val`. -/
@@ -659,13 +659,12 @@ theorem builder_owned_cold_live_udp_exchange_correspondence
       StandardOwnedSocketStartBeforeSync id tcpKey udpKey ss ∧
       ss.tcp.host.device_mtu = 0#u32 ∧
       ss.udp.udp.source4 = 0#u32 ∧ ss.udp.udp.source6 = 0#u128 ∧
-      ss.udp.payload4_max = core.num.Usize.MAX ∧ ss.udp.payload6_max = core.num.Usize.MAX ∧
       ss.config_gen = 0#u64 ∧
       StandardOwnedUdpPair ss s₁ s₂ a b ∧
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
-        UdpSourceFor st (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) →
+        UdpSourceFor st (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) → data.length ≤ (udpLimits st).1.val →
         ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
       s.stack.ip.host.v4_len.val ≤ 4 ∧
       UdpSourceFor s.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) ∧
@@ -697,15 +696,13 @@ theorem builder_owned_cold_live_udp_exchange_correspondence
   have hResolved := (congrArg (resolved · synced.udp.udp.source4 synced.udp.udp.source6) hMLocal).trans
     (bare_ip_loopback_own_resolved _ _)
   refine ⟨fresh, s, ss, s₁, s₂, s₃, s₄, queued, synced, a, b, m, next, final, frame, packet,
-    hIfaceNew, hCfg, hBefore, ?_, ?_, ?_, ?_, ?_, ?_, hPair, hBindA, hBindB, hSend, hAddresses,
+    hIfaceNew, hCfg, hBefore, ?_, ?_, ?_, ?_, hPair, hBindA, hBindB, hSend, hAddresses,
     hPicked, hSync, hMLocal, hEntry, hResolved, hPoll, hFinalMtu, hIpEnc, hSrcIp, hDstIp,
     hPayEq, hDropEq, hUdpEnc⟩
   · obtain ⟨_, _, _, _, _, _, hT, _, hM, _⟩ := hBefore; rw [hT]; exact hM
   · obtain ⟨_, _, _, _, _, _, _, hU, _, hS4, _⟩ := hBefore; rw [hU]; exact hS4
   · obtain ⟨_, _, _, _, _, _, _, hU, _, _, hS6, _⟩ := hBefore; rw [hU]; exact hS6
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hP4, _⟩ := hBefore; exact hP4
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hP6, _⟩ := hBefore; exact hP6
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hIdle⟩ := hBefore; exact hIdle.generation
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hIdle⟩ := hBefore; exact hIdle.generation
 
 end LiveQueuedUdpSendBuilderResult
 

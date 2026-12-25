@@ -19,7 +19,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {s s' after : StackDriven.IpState R MB} {st : IpEvolvedState}
   {es : List IpNativeRoutedEv} {q q' : Whole.State}
 

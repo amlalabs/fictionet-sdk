@@ -18,7 +18,7 @@ namespace IpLayerHost
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 export Machines (callNow call_time_eq callNow_val callNow_of_lt)
 
-theorem hostOf_masks4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem hostOf_masks4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (a : List UInt8) :
     (hostOf c e4 e6 g4 g6).masks4 a =
       (e4.filter fun e => a == natBytes 4 e.address.val).map fun e => maskOf e.«prefix».val := by
@@ -37,7 +37,7 @@ private theorem any_or_split {α : Type} (l : List α) (p q : α → Bool) :
 `takenDirect4` for one it only takes in. -/
 theorem is_direct4_taken_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (hle : h.v4_len.val ≤ s4.length) (src dst : U32) {taken : Bool}
@@ -192,7 +192,7 @@ theorem is_direct4_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 is RFC 1122's rule. -/
 theorem is_direct4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (hle : h.v4_len.val ≤ s4.length) (src dst : U32) (own : OwnSource4 mem h src) :
@@ -308,7 +308,7 @@ theorem pathsInv_reconfigure6 (c : Config) (gateway : U128)
 /-- Pure model of `Host.next_hop4_for_at` (with `routes4_len = 0`). -/
 def hop4For (c : Config) (e4 : List Cidr4) (redir : Option (U32 × U32 × U8 × U32))
     (src dst : U32) (tos : U8) : Option U32 :=
-  if direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then some dst
+  if direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then some dst
   else
     match redir with
     | some (rs, rd, rt, rg) =>
@@ -316,15 +316,15 @@ def hop4For (c : Config) (e4 : List Cidr4) (redir : Option (U32 × U32 × U8 × 
       else if c.gateway4 = 0#u32 then none else gatewayHop4 e4 c.gateway4
     | none => if c.gateway4 = 0#u32 then none else gatewayHop4 e4 c.gateway4
 
-theorem direct4_indep (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem direct4_indep (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (src dst : List UInt8) :
-    direct4 (hostOf c e4 e6 g4 g6) src dst = direct4 (hostOf c e4 [] [] []) src dst := by
+    direct4 (hostOf c e4 e6 g4 g6) src dst = direct4 (hostOf c e4 ⟨[], []⟩ [] []) src dst := by
   unfold direct4 connected4 sameNet4 broadcastTo4
   simp only [hostOf_local4, hostOf_broadcast4, hostOf_masks4]
 
 /-- **Unconditional IPv4 `FirstHop` + `CacheAfterSend`** for ALL `src`, `dst`, `tos`
 and any `PathsInv` state (including active 1-entry Redirect cache)! -/
-theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
     (hp : PathsInv c redir st) (src dst : U32) (tos : U8) :
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
@@ -338,11 +338,11 @@ theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   intro k
   unfold hop4For
   have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
-      direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
+      direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
     simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
   have hrep : ∀ g, ¬ Replaceable (hostOf c e4 e6 g4 g6) st false g := by
     intro g hr; unfold Replaceable at hr; rw [hf] at hr; exact List.not_mem_nil hr.2.1
-  by_cases hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true
+  by_cases hdir : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true
   · have hdt : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = true :=
       hd_eq.trans hdir
     simp only [hdir, ↓reduceIte]
@@ -351,7 +351,7 @@ theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
                                   routes_from := fun _ h => Or.inl h,
                                   route_cached := fun h => by rw [hdt] at h; exact Bool.noConfusion h },
       (⟨hf, hpa, hrt, hred⟩ : PathsInv c redir st)⟩
-  · have hdf_b : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
+  · have hdf_b : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
       Bool.eq_false_iff.mpr hdir
     have hdf : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
       hd_eq.trans hdf_b
@@ -485,7 +485,7 @@ theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 gateway that is no broadcast address. -/
 theorem gw4_usable_of_hop4For_some (c : Config) (e4 : List Cidr4)
     (redir : Option (U32 × U32 × U8 × U32)) (src dst : U32) (tos : U8) (y : U32)
-    (hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
+    (hdir : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
     (hy : hop4For c e4 redir src dst tos = some y)
     (hru : ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) → bcastHop4 e4 c.gateway4 = false) :
     bcastHop4 e4 c.gateway4 = false := by
@@ -511,7 +511,7 @@ def RedirUsable (e4 : List Cidr4) (c : Config) (redir : Option (U32 × U32 × U8
 while neither the default gateway nor the one it names is a broadcast address, then no
 Redirect is held and the default gateway is unset or a broadcast address (RFC 1122 3.3.6),
 so NO `FirstHop` exists for `(src, dst)` at ANY `tos : Nat`! -/
-theorem no_firstHop4_any_tos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem no_firstHop4_any_tos (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32))
     (st : HostPaths) (hp : PathsInv c redir st)
     (hredir : RedirUsable e4 c redir)
@@ -520,10 +520,10 @@ theorem no_firstHop4_any_tos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     ¬ ∃ hop, FirstHop (hostOf c e4 e6 g4 g6) st ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos⟩ hop := by
   obtain ⟨hf, _, hrt, hred⟩ := hp
   have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
-      direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
+      direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
     simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
-  have hdf_b : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false := by
-    cases h : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
+  have hdf_b : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false := by
+    cases h : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
     | false => rfl
     | true => unfold hop4For at hnone; simp [h] at hnone
   have hdf : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
@@ -577,17 +577,17 @@ theorem no_firstHop4_any_tos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       exact illegal_of_bcastHop4 c e4 e6 g4 g6 _ hk hdf c.gateway4 hb legal
 
 /-- Pure model of `Host.next_hop6`. -/
-def hop6Of (gw : U128) (e6 : List Cidr6) (dst : U128) : Option U128 :=
+def hop6Of (gw : U128) (e6 : Addresses6) (dst : U128) : Option U128 :=
   if dst.val / 2 ^ 120 = 255 ∨ dst.val / 2 ^ 118 = 1018 ∨
-      e6.any (fun c => (c.address.bv &&& mask6Of c.«prefix».val) == (dst.bv &&& mask6Of c.«prefix».val))
+      e6.networks.any (fun c => (c.address.bv &&& mask6Of c.«prefix».val) == (dst.bv &&& mask6Of c.«prefix».val))
   then some dst
   else if gw = 0#u128 then none else some gw
 
-theorem direct6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem direct6_iff (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (dst : U128) :
     direct6 (hostOf c e4 e6 g4 g6) (natBytes 16 dst.val) = true ↔
       (dst.val / 2 ^ 120 = 255 ∨ dst.val / 2 ^ 118 = 1018 ∨
-        e6.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
+        e6.networks.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
           (dst.bv &&& mask6Of cidr.«prefix».val)) = true) := by
   have hlt := u128_lt dst
   have hb0 : byteAt (natBytes 16 dst.val) 0 = dst.val / 2 ^ 120 := byte0_natBytes16 _ hlt
@@ -607,7 +607,7 @@ theorem direct6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       omega
     omega
   have hon : (hostOf c e4 e6 g4 g6).onLink6 (natBytes 16 dst.val) = true ↔
-      e6.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
+      e6.networks.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
         (dst.bv &&& mask6Of cidr.«prefix».val)) = true := by
     rw [hostOf_onLink6]
     simp only [List.any_eq_true, beq_iff_eq]
@@ -627,7 +627,7 @@ theorem direct6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   rw [hmc, hll, hon]
   tauto
 
-theorem firstHop6_of_hop6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem firstHop6_of_hop6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
     (hp : PathsInv c redir st) (src : List UInt8) (dst : U128) (tos : Nat) :
     match hop6Of c.gateway6 e6 dst with
@@ -640,7 +640,7 @@ theorem firstHop6_of_hop6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   have hd := direct6_iff c e4 e6 g4 g6 dst
   unfold hop6Of
   by_cases hdir : dst.val / 2 ^ 120 = 255 ∨ dst.val / 2 ^ 118 = 1018 ∨
-      e6.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
+      e6.networks.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
         (dst.bv &&& mask6Of cidr.«prefix».val)) = true
   · have hdt : direct (hostOf c e4 e6 g4 g6) true src (natBytes 16 dst.val) = true := by
       simpa [direct] using hd.mpr hdir

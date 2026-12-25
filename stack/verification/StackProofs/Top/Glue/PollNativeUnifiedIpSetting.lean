@@ -20,7 +20,7 @@ variable {R MB : Usize}
 
 /-- The native invariant after a call that changes the groups and the ring, and nothing else
 of IP: the new groups are reportable, and what the ring owes fits on the wire. -/
-theorem IpNativeEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 g4' : List U32} {g6 g6' : List U128}
     {s out : StackDriven.IpState R MB} {q : Whole.State} {owed : List StackBoundary.Frame}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -88,10 +88,10 @@ theorem IpNativeUnifiedAt.kept_setting
   rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
 
 /-- The addresses the relation names are the live ones. -/
-theorem IpNativeEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) : liveAddrs4 s = e4 ∧ liveAddrs6 s = e6 := by
+    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) : liveAddrs4 s = e4 ∧ liveAddresses6 s = e6 := by
   obtain ⟨s4, read4, _, taken4⟩ := inv.addr4
   obtain ⟨s6, read6, _, taken6⟩ := inv.addr6
   have : s4 = s.host.v4.to_slice := Result.ok_injective read4.symm
@@ -99,7 +99,7 @@ theorem IpNativeEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
   have : s6 = s.host.v6.to_slice := Result.ok_injective read6.symm
   subst this
   exact ⟨by rw [← taken4]; simp only [Array.val_to_slice, liveAddrs4],
-    by rw [← taken6]; simp only [Array.val_to_slice, liveAddrs6]⟩
+    congrArg₂ Addresses6.mk (by rw [← taken6]; simp only [Array.val_to_slice, liveAddrs6]) inv.six.networks.symm⟩
 
 /-- A native group call is the one event `.group`, whatever it answers, over the whole range
 of link MTUs. -/
@@ -111,7 +111,7 @@ theorem IpNativeUnifiedAt.group_step
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 out.ip
       (l ++ [.evolved (.setting (.group change))]) h (change.state st) := by
   intro change
-  have whole := atSt.inv.toRoutedInv
+  have whole := atSt.inv
   obtain ⟨live4, live6⟩ := whole.live
   obtain ⟨tables, kept, count, size, ready⟩ := stack_group_call_native run atSt.multicastReady
     (live4.trans atSt.addrs4Eq.symm) whole.groups4Take whole.groups6Take whole.ringFrozen
@@ -150,9 +150,8 @@ theorem IpNativeUnifiedAt.group_step
     groupCallOf_born atSt.multicastReady (live4.trans atSt.addrs4Eq.symm) whole.ringFrozen, rfl⟩
   obtain ⟨runs, history, latest, control⟩ := atSt.kept_setting step (fun _ _ same => by cases same)
   exact { atSt with
-    places := atSt.places.kept (by rw [kept]; rfl), runs := runs, inv := IpNativeRoutedInv.toUnified inv
+    places := atSt.places.kept (by rw [kept]; rfl), runs := runs, inv := inv
     noStale4 := by rw [redirect]; exact atSt.noStale4
-    lt1280NoV6 := by rw [six]; exact atSt.lt1280NoV6
     kept := history, control := control, left := atSt.left.append_log
     noRedirect := atSt.noRedirect_after redirect.trans
     hops := fun plain => OwedHops4.group (atSt.hops (List.forall_mem_append.mp plain).1) step

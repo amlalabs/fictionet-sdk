@@ -5,8 +5,9 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.addresses_Address_v6
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.mask6
+public import FictionetLayerIp.Groups.Configured6_on_link_loop
+public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.routes_lookup6_loop
 public section
@@ -109,10 +110,16 @@ def Host.next_hop6_at
     then let a ← fictionet_core.addresses.Address.v6 destination
          ok (some a)
     else
-      let addresses ←
-        memoryMemoryInst.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
-          self.v6
-      Host.next_hop6_at_loop memoryMemoryInst self.config self.v6_len
-        self.routes6_len self.routes6 destination now addresses 0#usize
+      let b ← Configured6.on_link self.six destination
+      if b
+      then
+        let a ← fictionet_core.addresses.Address.v6 destination
+        ok (some a)
+      else
+        let addresses ←
+          memoryMemoryInst.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
+            self.v6
+        Host.next_hop6_at_loop memoryMemoryInst self.config self.v6_len
+          self.routes6_len self.routes6 destination now addresses 0#usize
 
 end fictionet_layer_ip

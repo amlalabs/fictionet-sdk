@@ -12,11 +12,11 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 
-variable (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+variable (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
 
 /-- A packet whose Hop-by-Hop header should carry its Payload Length and does not: the RFC walk ends in
 an error or a discard. -/
-theorem walk_of_missing_jumbo (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (b : Bytes)
+theorem walk_of_missing_jumbo (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (b : Bytes)
     (hmj : v6PayloadLength b = 0 ∧ v6NextHeader b = nhHopByHop ∧ v6ValidJumboField b = none) :
     let wk := walkFrom (hostOf c e4 e6 g4 g6) b (limit6 b) (byteAt b 6) 40 6 true
     (∀ pr pos, wk ≠ .upper pr pos) ∧ ∀ pos field, wk ≠ .fragment pos field := by
@@ -94,7 +94,7 @@ theorem reasm_not_acc_of_decode_err (b : Bytes) (refusal : fictionet_proto_ip.ip
   fun taken => refused_not_walked c e4 e6 g4 g6 b taken.1 refusal has pr pos taken.2.2
 
 /-- The errors of a packet whose walk ends at a Fragment header. -/
-theorem fragment_error_of_decode (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem fragment_error_of_decode (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (b : Bytes) (e : Ipv6Error) (herr : Ipv6HasError Ipv6Walk.C b e) (well : WellFormed6 b) {pos field : Nat}
     (hw : walkFrom (hostOf c e4 e6 g4 g6) b (limit6 b) (byteAt b 6) 40 6 true = .fragment pos field) : FragmentError e := by
   have within := within_of_reached c e4 e6 g4 g6 well (by rw [hw]; trivial)

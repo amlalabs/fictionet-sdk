@@ -80,7 +80,7 @@ theorem TransportFrame.station (made : TransportFrame turn request head room pac
   obtain ⟨live, -⟩ := reached.ipRel
   obtain ⟨c, e4, e6, r4, r6, _, _, _, selected, _, at_, chosen, -⟩ :=
     live.transport_wrap_v4 to_ made.header made.size made.ran
-  have inv := at_.inv.shadowRouted
+  have inv := at_.inv
   obtain rfl : liveAddrs4 turn.iface.stack.ip = e4 := inv.live.1
   obtain rfl : liveRoutes4 turn.iface.stack.ip = r4 := inv.routes4Take
   obtain rfl : turn.iface.stack.ip.host.config = c := inv.cfgEq
@@ -108,7 +108,8 @@ theorem TransportFrame.station (made : TransportFrame turn request head room pac
       rw [AddressOctets.u32_from_to] at station
       rwa [Machines.Calls.pad, List.append_assoc, List.append_assoc, List.append_assoc, List.take_left' (by simp)]
   refine rightStation_of_hop (made := step.now) settings.held settings.valid settings.broadcasts heard station
-    (destination ▸ IpLayerTop.header_for_destination4 made.header to_) ?_ (.inl rfl) single
+    (destination ▸ fun zero => (IpLayerTop.header_for_destination4 made.header to_).1 (by simp [zero])) ?_ (.inl rfl)
+    single
   split_ifs at right ⊢ with near
   · rw [right, destination]
   · exact right

@@ -8,12 +8,9 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.Stack_impl_last_now
 public import FictionetStack.Groups.iface_InterfaceOf_prepare_sockets_bootstrap
-public import FictionetStack.Groups.Upper
-public import FictionetStack.Groups.iface_InterfaceOf_pull_phase
-public import FictionetStack.Groups.Stack_deliver_frame
+public import FictionetStack.Groups.iface_ingress_InterfaceOf_receive_frame
 public import FictionetStack.Groups.sockets_upper_SocketSet_finish_poll
 public import FictionetStack.Groups.sockets_udp_UdpSockets_rx_total_loop
-public import FictionetStack.Groups.Stack_set_acquiring4
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -75,42 +72,29 @@ def iface.ingress.InterfaceOf.socket_ingress
           socketsUdpMemoryInst self socket_set
       ok (socket_set2, acquiring1)
     else ok (socket_set, false)
-  let (o, device1) ← deviceDeviceInst.receive device timestamp
-  match o with
-  | none => ok (iface.PollIngressSingleResult.None, self, device1, socket_set1)
-  | some frame =>
-    let udp_before ←
-      sockets.udp.UdpSockets.rx_total socketsUdpMemoryInst socket_set1.udp
-    let (s, socket_set2) ←
-      if ACQUIRING
-      then
-        do
-        let s1 ← Stack.set_acquiring4 self.stack acquiring
-        let (s2, socket_set3) ←
-          Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper
-            socketsTcpMemoryInst socketsUdpMemoryInst) s1 socket_set1 frame
-        let s3 ← Stack.set_acquiring4 s2 false
-        ok (s3, socket_set3)
-      else
-        Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper
-          socketsTcpMemoryInst socketsUdpMemoryInst) self.stack socket_set1
-          frame
-    let device2 ← deviceDeviceInst.release device1
-    let (_, self1, socket_set3) ←
-      iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-        { self with stack := s } socket_set2
-    let i ← Stack.impl.last_now self1.stack
-    let (b, socket_set4) ←
-      sockets.upper.SocketSet.finish_poll socketsTcpMemoryInst
-        socketsUdpMemoryInst socket_set3 i
-    let i1 ←
-      sockets.udp.UdpSockets.rx_total socketsUdpMemoryInst socket_set4.udp
+  let udp_before ←
+    sockets.udp.UdpSockets.rx_total socketsUdpMemoryInst socket_set1.udp
+  let (received, self1, device1, socket_set2) ←
+    iface.ingress.InterfaceOf.receive_frame ACQUIRING deviceDeviceInst
+      socketsTcpMemoryInst socketsUdpMemoryInst self timestamp device
+      socket_set1 acquiring
+  let i ← Stack.impl.last_now self1.stack
+  let (b, socket_set3) ←
+    sockets.upper.SocketSet.finish_poll socketsTcpMemoryInst
+      socketsUdpMemoryInst socket_set2 i
+  let i1 ←
+    sockets.udp.UdpSockets.rx_total socketsUdpMemoryInst socket_set3.udp
+  if received
+  then
     if b || (i1 != udp_before)
     then
-      ok (iface.PollIngressSingleResult.SocketStateChanged, self1, device2,
-        socket_set4)
+      ok (iface.PollIngressSingleResult.SocketStateChanged, self1, device1,
+        socket_set3)
     else
-      ok (iface.PollIngressSingleResult.PacketProcessed, self1, device2,
-        socket_set4)
+      ok (iface.PollIngressSingleResult.PacketProcessed, self1, device1,
+        socket_set3)
+  else
+    ok (iface.PollIngressSingleResult.None, self1, device1,
+      { socket_set3 with arrived_changed := (b || (i1 != udp_before)) })
 
 end fictionet_stack

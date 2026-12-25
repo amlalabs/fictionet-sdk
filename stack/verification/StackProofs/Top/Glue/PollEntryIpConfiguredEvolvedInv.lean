@@ -30,11 +30,11 @@ variable {R MB : Usize}
   clock lets clock-advancing calls (`Host.tick` in `path_too_big`, `emit`, IPv4 `wrap`)
   preserve `IpConfiguredRouteCache` unconditionally without clearing `last6`. -/
 structure IpConfiguredRouteCache
-    (c : Config) (e6 : List Cidr6) (r4 : List routes.Route4) (r6 : List routes.Route6)
+    (c : Config) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) : Prop where
   last4_empty : r4 ≠ [] → s.host.last4.2 = none
   last6_valid : ∀ src dst nh, s.host.last6 = (src, dst, some nh) →
-    e6.any (fun e => decide (e.address = src)) = true ∧
+    e6.held.any (fun e => decide (e.address = src)) = true ∧
     ∃ t₀ : U64, t₀.val ≤ s.host.now.val ∧
       hop6Of ((selectRoute6 r6 dst t₀).getD c.gateway6) e6 dst = some nh ∧
       (r6 ≠ [] → t₀.val < s.host.last6_until.val ∧
@@ -46,7 +46,7 @@ def Last6Fresh (r6 : List routes.Route6) (s : StackDriven.IpState R MB) : Prop :
   r6 ≠ [] → s.host.last6.2.2 ≠ none → s.host.now.val < s.host.last6_until.val
 
 theorem IpConfiguredRouteCache.of_cleared
-    {c : Config} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {c : Config} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB}
     (h4 : s.host.last4 = (0#u32, none)) (h6 : s.host.last6 = (0#u128, 0#u128, none)) :
     IpConfiguredRouteCache c e6 r4 r6 s where
@@ -54,7 +54,7 @@ theorem IpConfiguredRouteCache.of_cleared
   last6_valid _ _ _ heq := by rw [h6] at heq; cases heq
 
 theorem IpConfiguredRouteCache.advance_now
-    {c : Config} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {c : Config} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB}
     (h : IpConfiguredRouteCache c e6 r4 r6 s) {now' : U64}
     (hle : s.host.now.val ≤ now'.val) :
@@ -69,7 +69,7 @@ theorem IpConfiguredRouteCache.advance_now
 and retains wire/MTU/TOS bounds (`owedWire`) for both legacy IPv4 and static-route
 IPv6 owed ICMP frames. -/
 structure IpEvolvedInv
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) : Prop where
@@ -90,7 +90,7 @@ structure IpEvolvedInv
   addr4 : ∃ s4, (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
     s.host.v4_len.val ≤ s4.length ∧ s4.val.take s.host.v4_len.val = e4
   addr6 : ∃ s6, (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
-    s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6
+    s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6.held
   groups4Len : s.host.groups4_len.val ≤ 8
   groups4Take : s.host.groups4.val.take s.host.groups4_len.val = g4
   groups6Len : s.host.groups6_len.val ≤ 8
@@ -156,7 +156,7 @@ theorem IpEvolvedInv.expiryEq {c e4 e6 r4 r6 g4 g6 s q}
     s.host.config.path_mtu_expiry_ms = c.path_mtu_expiry_ms := by rw [h.cfgEq]
 
 theorem IpEvolvedInv.bounds
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) : IpLiveBounds s := by
@@ -179,7 +179,7 @@ theorem IpEvolvedInv.bounds
     hMtuLo, hMtuHi, hMtu6Lo, hMtu6Hi, h.icmpCountHalf⟩
 
 theorem IpEvolvedInv.with_deferred
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (d : U64) :
@@ -188,7 +188,7 @@ theorem IpEvolvedInv.with_deferred
            routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }
 
 theorem IpEvolvedInv.with_retry
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -198,7 +198,7 @@ theorem IpEvolvedInv.with_retry
            routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }
 
 theorem IpEvolvedInv.with_failed_v6
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (tok : U64) :
@@ -207,7 +207,7 @@ theorem IpEvolvedInv.with_failed_v6
            routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }
 
 theorem IpEvolvedInv.with_now
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {now' : U64}
@@ -222,7 +222,7 @@ theorem IpEvolvedInv.with_now
     agedLe := le_trans h.agedLe hle }
 
 theorem IpEvolvedInv.lower_progress
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -235,7 +235,7 @@ theorem IpEvolvedInv.lower_progress
 
 /-- Generalization of `IpLayerAge.ip_age` to `IpEvolvedInv` (zero empty-route assumption). -/
 theorem IpEvolvedInv.age_step
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (t : Nat)

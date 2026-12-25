@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Close.Call.Lists
 import TcpLayer.Lemmas.Close.Call.Observers
 import TcpLayer.Lemmas.Close.Call.Sync.CallCloseSync
+import TcpLayer.Lemmas.Close.FinNeedsClose
 import TcpLayer.Lemmas.Close.Frame
 import TcpLayer.Lemmas.Close.Helpers.OnTimeOfCloseAbortStep
 import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
@@ -294,38 +295,10 @@ theorem call_close_records
           · rw [hst]; dsimp only; split <;> [exact Or.inr rfl; exact Or.inl rfl]
         have hnl_early : lastAck inc.agreed inc.proto = false ∧ timeWait inc.agreed inc.proto = false := by
           rcases hearly with hst | hst
-          · -- Prove `ourFinSeq inc.proto = none` directly from `FinAfterCloseOk` + `hnoclose`!
-            have hof : ourFinSeq inc.proto = none := by
-              unfold ourFinSeq
-              cases hf : (txs inc.proto).find? (fun tx => tx.seg.header.flags.fin && !tx.seg.header.flags.rst) with
-              | none => rfl
-              | some tx =>
-                have hmem := List.mem_of_find?_eq_some hf
-                have hpr := List.find?_some hf
-                simp only [Bool.and_eq_true, Bool.not_eq_true'] at hpr
-                have htx_ev : Event.sent tx ∈ inc.proto := by
-                  obtain ⟨ev, hev, heq⟩ := List.mem_filterMap.mp hmem
-                  cases ev with
-                  | sent t0 => cases heq; exact hev
-                  | _ => cases heq
-                obtain ⟨en, hen_mem, hen_ev⟩ := List.mem_filterMap.mp htx_ev
-                cases en with
-                | sent tx0 m0 =>
-                  simp [Entry.event?] at hen_ev; subst hen_ev
-                  obtain ⟨i, hi_at⟩ := List.mem_iff_getElem?.mp hen_mem
-                  have hfac : FinAfterCloseOk inc.agreed (entries inc.log) :=
-                    htr_inc.fin_after_close
-                  have hcl_pre := (hfac _ (mem_prefixes_of_getElem? hi_at) hpr.1 hpr.2).1
-                  have hcl_all : (entries inc.log).any Entry.closeCall = true := by
-                    have hsp : entries inc.log = (entries inc.log).take i ++ (entries inc.log).drop i :=
-                      (List.take_append_drop i (entries inc.log)).symm
-                    rw [hsp, List.any_append, hcl_pre]; rfl
-                  rw [hnoclose] at hcl_all; cases hcl_all
-                | wire w =>
-                  simp [Entry.event?] at hen_ev; subst hen_ev
-                  exact absurd hen_mem (fun hm0 => htr_inc.1 (.wire (.sent tx)) hm0)
-                | user t0 uc => cases uc <;> simp [Entry.event?] at hen_ev
-                | _ => simp [Entry.event?] at hen_ev
+          · have hof : ourFinSeq inc.proto = none := by
+              by_contra fin
+              rw [TcpLayerTopCloseFin.closeCall_of_fin htr_inc (Option.isSome_iff_ne_none.mpr fin)] at hnoclose
+              cases hnoclose
             exact ⟨by unfold lastAck; simp [hof], by unfold timeWait ourFinAcked; simp [hof]⟩
           · have hft : HasFourTuple r.state := by simp [HasFourTuple, hst]
             obtain ⟨htw, -, hla, -⟩ := hm.state_sync hft

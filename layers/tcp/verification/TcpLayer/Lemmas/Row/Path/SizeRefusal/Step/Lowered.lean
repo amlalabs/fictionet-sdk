@@ -300,7 +300,7 @@ theorem size_refusal_send_lowered_step
       (TcpLayerTopTimersReset.calls_time_le_clock hci) hev_time
   have hlat' : r.latest ((l ++ es) ++ es') = t :=
     TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm hev_time
-  have hClk'' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' ((l ++ es) ++ es') := by
+  have hClk'' : ClockInv mem laws config key cookieKey deviceMtu s'' ((l ++ es) ++ es') := by
     refine hci.frame [.log, .clock, .turn, .count, .rows] ?_ ?_
     · clock_same
       case resets => exact fun before => before.append (.of_none (by cases current <;> rfl))

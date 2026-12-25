@@ -51,19 +51,13 @@ private theorem next_ephemeral_returns (port : U16) : ∃ next, sockets.tcp.next
     obtain ⟨next, adds, _⟩ := Library.ok_of_spec (U16.add_spec (x := port) (y := 1#u16) (by scalar_tac))
     exact ⟨next, adds⟩
 
-private theorem ephemeral_count : ∃ count, sockets.tcp.EPHEMERAL_COUNT = ok count ∧ count.val = 16384 := by
-  unfold sockets.tcp.EPHEMERAL_COUNT fictionet_layer_tcp.user.EPHEMERAL_FIRST
-  obtain ⟨count, subtracts, value, _⟩ := Library.ok_of_spec (U32.sub_spec (x := 65536#u32)
-    (y := UScalar.cast .U32 49152#u16) (by simp))
-  exact ⟨count, by simpa only [lift, Std.bind_ok] using subtracts, by simpa using value⟩
-
 private theorem retry_ephemeral_returns (at_ : Usize) : ∀ (left : Nat) {one : p.TcpTable} (_ : TcpTableLive p m one)
     (_ : one.host.device_mtu = m.base.mtu) (ends : sockets.tcp_calls.Active)
     (_ : ∀ a, ends.remote.address = .V6 a → TcpProtoSpec.HostCalls.tcpV6Device m.base.mtu) (tries : U32),
     16384 - tries.val ≤ left →
     ∃ answer next, sockets.tcp_calls.TcpSockets.retry_ephemeral_loop p.tcp one at_ ends tries = ok (answer, next) ∧
       TcpTableLive p m next := by
-  obtain ⟨count, counted, value⟩ := ephemeral_count
+  obtain ⟨count, counted, value⟩ := tcp_ephemeral_count
   intro left
   induction left with
   | zero =>

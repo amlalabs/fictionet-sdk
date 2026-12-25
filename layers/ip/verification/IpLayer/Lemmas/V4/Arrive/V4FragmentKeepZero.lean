@@ -57,7 +57,7 @@ theorem foldl_or_append_singleton (codes : List Nat) (c : Nat) :
 and `q1` keeps `q`'s send and error logs. -/
 structure FinishHeld4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (q : Whole.State) (t : Nat) (k : FictionetSpec.Ip.Host.Key) (q1 : Whole.State)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   now_eq : s'.host.now.val = t
@@ -69,7 +69,7 @@ structure FinishHeld4
 `r_cur` (`q1` the reassemblies with it): the reassembly completes or not, ending in `a` and `s'`. -/
 structure FragmentFinish4Post
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (eff : U64) (t : Nat)
     (k : FictionetSpec.Ip.Host.Key) (r_new : FictionetSpec.Ip.Host.Reassembly)
     (atIdx : Usize) (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State)
@@ -97,7 +97,7 @@ structure FragmentFinish4Post
 (when complete) `v4.reassembled`. -/
 theorem v4_fragment_finish_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (eff : U64) (t : Nat) (heff_val : eff.val = t) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
@@ -245,7 +245,7 @@ theorem v4_fragment_finish_spec
 does: the reassembly `r5` after it, with slots `ss5` and memory `bs4`. -/
 structure KeepZero4Post
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (data : Slice U8) (key : reasm.Key)
     (k : FictionetSpec.Ip.Host.Key) (r_new : FictionetSpec.Ip.Host.Reassembly)
@@ -317,7 +317,7 @@ structure KeepZero4Post
 records `zero`, `cast`, and `zero_quote` in slot `atIdx`, preserving `ReasmWf` and `SlotMatches`. -/
 theorem v4_fragment_keep_zero_spec_at
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
    
 
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -677,7 +677,7 @@ theorem v4_fragment_keep_zero_spec_at
 /-- `v4_fragment_keep_zero_spec_at`, under the name callers use. -/
 theorem v4_fragment_keep_zero_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
 
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header)
@@ -754,7 +754,7 @@ theorem v4_fragment_keep_zero_spec
 completed, after the drops that make room for its reply (`RoomMade`). -/
 structure FragTaken4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (q : Whole.State) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) : Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1
@@ -766,7 +766,7 @@ structure FragTaken4
 /-- The fragment `p` is taken (`frag4` from `q` to `q1`) and `s'` holds the datagram it completed. -/
 structure FragHeld4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (q : Whole.State) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) : Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1
@@ -777,7 +777,7 @@ structure FragHeld4
 /-- A partial overlap discards the stored fragments and leaves nothing to hand up. -/
 structure FragDiscardedOverlap4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (q : Whole.State) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.discardOverlap4 t (wire p.val) (castOf link)) q'
@@ -790,7 +790,7 @@ past its deadline has ended: it drops the fragment (`recv4` with no output, or `
 or takes it (`frag4`) with the datagram it may complete, or holds the completed datagram. -/
 abbrev FragBody
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (a : fictionet_core.layer.Arrival
@@ -810,7 +810,7 @@ abbrev FragBody
   (a = .Done ∧ s'.host.now.val = t ∧ IpInv mem c e4 e6 g4 g6 s' q ∧
     Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropFull4 t (wire p.val) (castOf link)) q)
 
-theorem hostOf_limit4_ge {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+theorem hostOf_limit4_ge {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
     {g6 : List U128} (hok : ConfigOk c e4 e6 g4 g6) : 576 ≤ limit4 (hostOf c e4 e6 g4 g6) := by
   have := hostOf_mtu4_ge_576 hok
   unfold limit4 hostOf RfcFormIpReading.ipHostOf; dsimp only [ipv4MinReassembly]; omega

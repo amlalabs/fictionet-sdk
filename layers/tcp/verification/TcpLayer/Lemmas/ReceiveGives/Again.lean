@@ -1,11 +1,11 @@
 import TcpLayer.Lemmas.ReceiveGives.BeforeOpen
-import TcpLayer.Lemmas.ReceiveGives.NoReopen
+import TcpLayer.Lemmas.ReceiveGives.Told
 
 /-! # Where a record goes on with another connection log
 
 * `locate`: an event of the record is in the own events of one of its logs.
 * `octets_of_again`: a log followed by one that does not start afresh went back to LISTEN, so it has no octet
-  for RECEIVE (`peerOctets_of_listens`); no arrival reopens a connection of its own record (`Stays`). -/
+  for RECEIVE (`unsynchronized_of_listens`); no arrival reopens a connection of its own record (`Stays`). -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.HostCalls.Uniq
 open TcpLayerRowAsLog
@@ -41,26 +41,10 @@ variable {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {t
   {s : Inc M → Nat → List (Option Bool)} {h₀ : Inc M → Bool}
 
 theorem octets_of_again (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) (stays : Stays tl) {k : Nat}
-    {z w : Inc M} (atZ : zs[k]? = some z) (atW : zs[k + 1]? = some w) (some_ : pevs z ≠ [])
-    (again : w.start ≠ .fresh) : peerOctets z.agreed z.proto = [] := by
-  obtain ⟨b, ⟨-, how, -⟩, -, -⟩ := follows_at none _ _ z w reads.2.1 atZ atW
-  have insideZ := List.mem_of_getElem? atZ
-  obtain ⟨_, _, _, trace⟩ := reads.2.2.2.2.2.2.2.2 z insideZ
-  cases next : nextStart z.toConn b with
-  | fresh => exact (again (how.elim (·.trans next) And.right)).elim
-  | listen => exact peerOctets_of_listens trace.valid_trace next
-  | reopened =>
-    obtain ⟨x, last, reopens⟩ := nextStart_reopened _ _ next
-    change z.proto.getLast? = _ at last
-    obtain ⟨e, he⟩ := Option.ne_none_iff_exists'.mp (mt List.getLast?_eq_none_iff.mp some_)
-    rw [proto_eq_carried_append_pevs, List.getLast?_append, he] at last
-    obtain rfl := Option.some.inj last
-    refine (stays x ?_ reopens).elim
-    rw [reads.2.2.2.2.2.1, proj_entries_flatten]
-    exact List.mem_flatten.mpr ⟨pevs z, List.mem_map_of_mem insideZ, List.mem_of_getLast? he⟩
-  | resumed r =>
-    unfold nextStart at next
-    repeat' split at next
-    all_goals cases next
+    {z w : Inc M} (atZ : zs[k]? = some z) (atW : zs[k + 1]? = some w) (again : w.start ≠ .fresh) :
+    peerOctets z.agreed z.proto = [] := by
+  obtain ⟨_, _, _, trace⟩ := reads.2.2.2.2.2.2.2.2 z (List.mem_of_getElem? atZ)
+  exact peerOctets_of_unsynchronized
+    (unsynchronized_of_listens trace.valid_trace ((next_start reads stays atZ atW).resolve_left again))
 
 end TcpLayerReceiveGives

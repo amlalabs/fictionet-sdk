@@ -97,11 +97,8 @@ theorem UdpEndCall.table {udp : sockets.UdpMemory UM UE U P Rows Addr} (laws : R
     BootstrapUdpTable (memOf udp) n after.udp.udp entries ∧
       UdpRowsRechecked (memOf udp) id before.udp.udp.rows after.udp.udp.rows := by
   cases call with
-  | invalidHandle _ => exact ⟨table, .of_same rfl fun _ => rfl⟩
-  | noRow _ _ _ frame =>
-    have same_ : after.udp.udp = before.udp.udp := by rw [frame]
-    rw [same_]; exact ⟨table, .of_same rfl fun _ => rfl⟩
-  | @ended _ slot _ row _ rows _ frame =>
+  | invalidHandle | noRow => exact ⟨table, .of_same rfl fun _ => rfl⟩
+  | @ended _ slot _ row _ rows frame =>
     have kept : UdpRowsRechecked (memOf udp) id before.udp.udp.rows after.udp.udp.rows := by
       refine ⟨rows.count, fun i h => ?_, fun i old h => ?_⟩
       · exact (rows.other i fun e => by subst e; cases Library.ok_inj (h.symm.trans rows.read)).trans h

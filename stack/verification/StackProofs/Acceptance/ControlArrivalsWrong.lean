@@ -210,7 +210,7 @@ theorem fragment_keeps_live_reassemblies {ev : Whole.Ev} {now : Nat} {k : Key} (
       cases ev <;> first | exact arrives.elim | exact (step_keeps_others arrives step there apart :)
     case routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; exact arrives.elim
     case routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; exact arrives.elim
-    case configuredReconfig6 => obtain ⟨_, _, _, ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩⟩ := step <;> exact arrives.elim
+    case configuredReconfig6 => obtain ⟨_, _, _, _, ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩⟩ := step <;> exact arrives.elim
   | _ => cases known
 
 /-! ## The packets -/

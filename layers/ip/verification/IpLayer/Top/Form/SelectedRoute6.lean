@@ -235,7 +235,7 @@ theorem next_hop6_at_static_exact
     Host.next_hop6_at mem host dst now =
       ok ((hop6Of
         ((selectRoute6 (table.val.take host.routes6_len.val) dst now).getD host.config.gateway6)
-        (addresses.val.take host.v6_len.val) dst).map
+        ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩ dst).map
           (fun gateway => .V6 (core.num.U128.to_be_bytes gateway))) := by
   let gw := (selectRoute6 (table.val.take host.routes6_len.val) dst now).getD host.config.gateway6
   let model := { host with config := { host.config with gateway6 := gw }, routes6_len := 0#usize }
@@ -245,10 +245,12 @@ theorem next_hop6_at_static_exact
     · rfl
     · congr 1; funext linkLocal; split
       · rfl
-      · exact next_hop6_loop_static_eq mem host.config host.v6_len host.routes6_len host.routes6
-          addresses table addressBound readTable dst now _ (lookup6_eq_selectRoute6 table host.routes6_len dst now)
-          (fun none => by rw [none, List.take_zero, selectRoute6_nil])
-          (fun _ chosen => selectRoute6_nonzero _ _ _ chosen) 0#usize
+      · congr 1; funext near; split
+        · rfl
+        · exact next_hop6_loop_static_eq mem host.config host.v6_len host.routes6_len host.routes6
+            addresses table addressBound readTable dst now _ (lookup6_eq_selectRoute6 table host.routes6_len dst now)
+            (fun none => by rw [none, List.take_zero, selectRoute6_nil])
+            (fun _ chosen => selectRoute6_nonzero _ _ _ chosen) 0#usize
   rw [same]
   obtain ⟨res, hrun, heq⟩ :=
     ok_of_spec (next_hop6_at_spec mem model addresses readAddresses addressBound rfl dst now)

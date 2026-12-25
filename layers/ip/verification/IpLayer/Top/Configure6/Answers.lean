@@ -171,6 +171,14 @@ theorem configure6_answers (mem : Mem) (laws : MemLaws mem) (before : IpState) (
   obtain ⟨run, frame, addresses, room, ringCount, ringSize, ringStart, owes⟩ := post
   have run : Ip.configure6 mem before now addrs gateway = ok after :=
     (configure6_stages mem).mpr ⟨six, count, loop, run⟩
+  have sixIs := congrArg (fun state : IpState => state.host.six) frame
+  have same : SameRouting { after.host with icmp := before.host.icmp }
+      { after.host with icmp := before.host.icmp, six := { six with len := count, gateway } } := by
+    constructor <;> first | rfl | exact (congrArg configuredCidrs sixIs).trans rfl
+  have owes : Owes mem after.host.icmp (nativeRechecked mem { after.host with icmp := before.host.icmp } .V6
+      (core.cmp.impls.OrdU64.max now before.host.now) frames) := by
+    rw [nativeRechecked, nativeObservedHop6_reads mem same]
+    exact owes
   obtain ⟨held, read, -, value⟩ := addresses
   refine ⟨after, ?_⟩
   generalize v6Is : after.host.v6 = v6, lenIs : after.host.v6_len = len, ringIs : after.host.icmp = ring at *

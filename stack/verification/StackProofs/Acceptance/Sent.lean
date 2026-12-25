@@ -200,6 +200,25 @@ def OnNetworkFrom (addressing : iface.Addressing) (source remote : addresses.Add
   ∃ c ∈ heldBy addressing (isV6 remote), (isV6 remote = false → c.1 = valueOf source) ∧
     Shares (isV6 remote) c (valueOf remote)
 
+/-- `x` went, and the time to send it again has not come: "When the retransmission timer expires, do the following: (5.4)
+Retransmit the earliest segment that has not been acknowledged by the TCP receiver" (RFC 6298 5). -/
+def WaitsForTimer (a : Agreed) (log : List (Entry fictionet_interface_datagrams.IcmpMessage)) (x : Tx) (more : SendMore)
+    (now : Nat) : Prop :=
+  ∃ before after, log = before ++ .sent x more :: after ∧ 0 < x.seg.segLen ∧ (∀ t, .timerExpired t ∉ after) ∧
+    (now : Rat) < x.t + wholeRto tcpEndpointConfig.rto a log + 1
+
+/-- IP refused the segment `x` of `d` because `hop`, the next hop of its path, did not answer: a SEND on that path is on IP's
+record as refused for that hop. TCP has the segment as sent and lost. -/
+def RefusedFor (d : Dial) (hop : List UInt8) (x : Tx) : Prop :=
+  (∃ e ∈ r.ipLog, ∃ req bytes tos, .request req ∈ (ipRules s).above e ∧ req.source = (d.path r).source ∧
+    req.destination = (d.path r).destination ∧ .request hop bytes tos ∈ (ipRules s).down e ∧
+    .refused .localNetwork ∈ (ipRules s).up e) ∧
+  ∃ pair more, .unsentSeg (tcpNameId d.nm) pair x more (.refused .localNetwork) true ∈ TcpLayerTopJoin.project r.tcpLog
+
+/-- A segment lost for `hop` waits for its timer. -/
+def LostBelow (now : Nat) (d : Dial) (hop : List UInt8) : Prop :=
+  ConnectionNow o s r d.nm fun c log => ∃ x more, WaitsForTimer c.agreed (entries log) x more now ∧ RefusedFor s r d hop x
+
 /-- Why a segment of `d` is not among the frames that went out, by what the program knows of its addresses
 and of the frames. -/
 inductive Unsent (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop where
@@ -213,6 +232,9 @@ inductive Unsent (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop
       (went : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop) (no : LinkWaits s r hop ∨ Unanswered s r d.link hop)
   /-- Link may not ask for the next hop yet. -/
   | spaced (hop : List UInt8) (goes : GoesTo s r (msOf clock) (d.path r) hop) (no : NoRequestYet s r (msOf clock) hop)
+  /-- The host asked for the link address of a next hop, on the device, and had no answer, and a segment is lost for it. -/
+  | lost (hop : List UInt8) (went : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop) (no : Unanswered s r 0 hop)
+      (waits : LostBelow o s r (msOf clock) d hop)
   | refused (no : noRoom)
 
 /-- What ends the connection of `d` without a frame of the peer: nobody answered for the hop its packets went to, or three
@@ -222,16 +244,40 @@ def EndedAlone (clock : Int) (d : Dial) : Prop :=
   (∃ hop seen at_, GoesTo s { r with ipLog := r.ipLog.take seen } at_ (d.path r) hop ∧ msOf d.now ≤ at_ ∧ at_ ≤ msOf clock ∧
     Unanswered s r d.link hop) ∨ d.now + 180000000 ≤ clock
 
+abbrev TcpEntries := List (Entry fictionet_interface_datagrams.IcmpMessage)
+
+/-- At `now` R2 is reached for the segment at `y`, and no answer came to a window probe. Then `R2Ok` of `rfc/tcp` lets nothing
+with `y` go again, and the connection closes when the timer next expires: "When the number of transmissions of the same segment
+reaches a threshold R2 greater than R1, close the connection" (RFC 9293 3.8.3 (c)). An expiry that should have closed it is no
+such reason. Nor is R2 one for the first SYN,ACK after a SYN that crossed ours, which `R2Ok` always lets go. -/
+def StoppedByR2 (a : Agreed) (log : TcpEntries) (y : UInt32) (now : Nat) : Prop :=
+  outstanding (sndState a (proj log)) y = true ∧ probesAnswered a (proj log) = false ∧
+    ¬ (phase a (proj log) = .synReceived ∧ (sndState a (proj log)).iss = some y ∧ (ourSyns (proj log)).any (·.isSynAck) = false) ∧
+    (∃ r2, (thresholds tcpEndpointConfig a log y).2 = some r2 ∧ reached a log y now r2 = true) ∧
+    NoPendingR2Timeout tcpEndpointConfig a log
+
+/-- Three minutes passed and R2 has stopped the oldest segment of `d`. The connection closes when its timer next expires. -/
+def Stopped (clock : Int) (d : Dial) : Prop :=
+  d.now + 180000000 ≤ clock ∧ ConnectionNow o s r d.nm fun c log =>
+    ∃ y, earliestRtoPosition c.agreed (entries log) = some y ∧ StoppedByR2 c.agreed (entries log) y (msOf clock)
+
 /-- Why the SYN of `d` is not among the frames that went out, or did not go again. -/
 inductive NoSyn (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop where
   /-- TCP's record ends the connection, and there is a cause: a frame came since the dial, nobody
   answered for a hop since, three minutes passed (RFC 9293 3.8.3: "R2 for a SYN segment MUST be set
   large enough to provide retransmission of the segment for at least 3 minutes"), or the time the
-  program itself set for the connection. -/
+  program itself had set for the connection when it ended. -/
   | over (over : Over o s r d.nm) (cause : g.got.length ≠ d.got ∨ (∃ hop, Unanswered s r d.link hop) ∨
-      d.now + 180000000 ≤ clock ∨ ∃ wait, (g.options d.handle).timeout = some wait ∧ d.now + wait.micros.val ≤ clock) :
+      d.now + 180000000 ≤ clock ∨ ∃ wait, g.timeout d.handle = some wait ∧ d.now + wait.micros.val ≤ clock) :
       NoSyn addressing clock d
-  | unsent (why : Unsent s r g noRoom addressing clock d) : NoSyn addressing clock d
+  | stopped (no : Stopped o s r clock d) : NoSyn addressing clock d
+  /-- The SYN was lost for a hop that did not answer, and an answer came that acknowledges it: "If SND.UNA > ISS (our SYN has
+  been ACKed), change the connection state to ESTABLISHED" (RFC 9293 3.10.7.3). It does not go again. -/
+  | acknowledged (hop : List UInt8) (went : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop) (no : Unanswered s r 0 hop) (syn : Tx)
+      (is : syn.seg.header.flags.syn = true) (lost : RefusedFor s r d hop syn) (came : g.got.length ≠ d.got)
+      (acked : ConnectionNow o s r d.nm fun c log => established c.agreed (proj (entries log)) = true) :
+      NoSyn addressing clock d
+  | unsent (why : Unsent o s r g noRoom addressing clock d) : NoSyn addressing clock d
 
 /-- The SYN of this very connection went, after the dial: it has the connection's own ISS. -/
 def SynGone (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop :=
@@ -243,13 +289,22 @@ open Classical in
 def synTimes (medium : fictionet_layer_link.Medium) (d : Dial) : List Int :=
   ((g.sent.drop d.sent).filter fun sent => ∃ seq, CarriesSyn medium sent.2 d.toFlow seq).map Prod.fst
 
+/-- The timer of the SYN that went at `last` runs longer, since it expired while a SYN could not go: "The host MUST set RTO <-
+RTO * 2" at each expiry (RFC 6298 5.5). A timeout is a second longer than all before it together, so this one is no longer than
+the time from the dial to `last` and a second. -/
+def BackedOff (clock last : Int) (d : Dial) : Prop :=
+  clock < last + (last - max d.now 0) + 1000 * (1000 + 1) ∧
+    ConnectionNow o s r d.nm fun c log => ∃ x more, x.seg.header.flags.syn = true ∧
+      WaitsForTimer c.agreed (entries log) x more (msOf clock)
+
 /-- The SYN goes again while nothing comes back: a second after the first, then after twice the time
 each round ("Until a round-trip time (RTT) measurement has been made ... the sender SHOULD set RTO <-
 1 second", "The host MUST set RTO <- RTO * 2 ("back off the timer")", RFC 6298 2.1, 5.5). On bare IP,
 where no hop is asked for. A time before 0 is 0 in TCP's record (`msOf`), so the second counts from there. -/
 def SynAgain (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop :=
   s.medium = .Ip → g.got.length = d.got → ∀ last, (synTimes g s.medium d).getLast? = some last →
-    clock < max last 0 + 1000 * (1000 * 2 ^ ((synTimes g s.medium d).length - 1) + 1) ∨ NoSyn o s r g noRoom addressing clock d
+    clock < max last 0 + 1000 * (1000 * 2 ^ ((synTimes g s.medium d).length - 1) + 1) ∨ BackedOff o s r clock (max last 0) d ∨
+      NoSyn o s r g noRoom addressing clock d
 
 /-- Once the answer to the SYN of `d` came with an open window, and no frame after it, the first octets that
 the program sent on the connection are among the frames that went out after the dial. With nothing in flight
@@ -259,7 +314,7 @@ def StreamGone (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop :
   ∀ window, g.answered d.handle = some window → 0 < window → g.gave d.handle ≠ [] → (g.got.drop d.got).length = 1 →
     (∃ syn ∈ g.sent.drop d.sent, ∃ data ∈ g.sent.drop d.sent, ∃ seq, CarriesSyn s.medium syn.2 d.toFlow seq ∧
       CarriesFirst s.medium data.2 d.toFlow ((seq + 1) % 2 ^ 32) (g.gave d.handle)) ∨
-    (Over o s r d.nm ∧ EndedAlone s r clock d) ∨ Unsent s r g noRoom addressing clock d
+    (Over o s r d.nm ∧ EndedAlone s r clock d) ∨ Stopped o s r clock d ∨ Unsent o s r g noRoom addressing clock d
 
 /-- The user closed the connection. -/
 def closed (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : Bool :=

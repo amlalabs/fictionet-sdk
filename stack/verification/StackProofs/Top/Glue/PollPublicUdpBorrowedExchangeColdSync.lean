@@ -17,7 +17,7 @@ configured bare-IP loopback interface (`192.0.2.1/32`, MTU `1500`):
 1. `Tcp.set_device_mtu` writes `device_mtu = 1500#u32 = iface1.cx.device_ip_mtu`;
 2. `Udp.set_sources` and `Udp.set_sizes` install `source4 = 192.0.2.1`,
    `source6 = 0`, `addresses = iface1.stack.addresses`, `size4_max = 1480`,
-   `size6_max = 1460`, `payload4_max = 1472`, `payload6_max = 1452`, and
+   `size6_max = 1460`, and
    `config_gen = iface1.stack.config_gen`;
 3. `Udp.check_sources` promotes both rows' `checked4` from `.Unchecked` to
    `.Held` and rewrites row 0's queued outbound entry from `.Unchecked` to
@@ -156,8 +156,7 @@ borrowed socket set (`device_mtu = 0#u32`, `checked4 = .Unchecked`,
 `mPre.entry = .Outbound portA .Unchecked ...`) on the configured bare-IP
 loopback interface: installs `device_mtu = 1500#u32 = iface1.cx.device_ip_mtu`,
 `source4 = 192.0.2.1`, `source6 = 0`, `addresses = iface1.stack.addresses`,
-`size4_max = 1480`, `size6_max = 1460`, `payload4_max = 1472`,
-`payload6_max = 1452`, promotes both rows and row 0's queued outbound entry
+`size4_max = 1480`, `size6_max = 1460`, promotes both rows and row 0's queued outbound entry
 from `.Unchecked` to `.Held`, and preserves its source and
 exact queued payload bytes. -/
 theorem borrow_cold_sync_sockets_slow
@@ -192,8 +191,6 @@ theorem borrow_cold_sync_sockets_slow
       sSync.udp.set = s₅.udp.set ∧
       sSync.udp.entries = s₅.udp.entries ∧
       sSync.udp.count = s₅.udp.count ∧
-      sSync.udp.payload4_max = 1472#usize ∧
-      sSync.udp.payload6_max = 1452#usize ∧
       sSync.udp.udp = { s₅.udp.udp with
         rows := mkSlice [{ concreteEmptySocket with port := portA, checked4 := .Held, tx := qTx' },
                          { concreteEmptySocket with port := portB, checked4 := .Held }] (by simp)
@@ -283,7 +280,7 @@ theorem borrow_cold_sync_sockets_slow
   let tcpHostSynced : AppBorrowTcpHost := { s₅.tcp.host with device_mtu := iface1.cx.device_ip_mtu }
   let sSync : AppBorrowSockets := { s₅ with
     tcp := { s₅.tcp with host := tcpHostSynced, due_at := 0#u64, input := true, touched := true }
-    udp := { s₅.udp with udp := u3, payload4_max := 1472#usize, payload6_max := 1452#usize }
+    udp := { s₅.udp with udp := u3 }
     config_gen := iface1.stack.config_gen }
   have hSyncRun : iface.InterfaceOf.sync_sockets_slow borrowTcpSocketsMemory borrowUdpSockMem iface1 s₅ =
       ok sSync := by
@@ -293,28 +290,26 @@ theorem borrow_cold_sync_sockets_slow
       have hDefT : tcpHostSynced.deferred_mask = 0#u8 := hTcpDef
       simp [hDefT]
     have hUdpUnblk : sockets.udp.UdpSockets.unblock borrowUdpSockMem
-        { s₅.udp with udp := u3, payload4_max := 1472#usize, payload6_max := 1452#usize } =
-        ok { s₅.udp with udp := u3, payload4_max := 1472#usize, payload6_max := 1452#usize } := by
+        { s₅.udp with udp := u3 } =
+        ok { s₅.udp with udp := u3 } := by
       unfold sockets.udp.UdpSockets.unblock
       have hDef3 : u3.deferred_at = core.num.U64.MAX := hDefAt
       simp [hDef3]
     have hUnblkCold : sockets.upper.SocketSet.unblocked_cold borrowTcpSocketsMemory borrowUdpSockMem
         { s₅ with tcp := { s₅.tcp with host := tcpHostSynced },
-                  udp := { s₅.udp with udp := u3, payload4_max := 1472#usize, payload6_max := 1452#usize },
+                  udp := { s₅.udp with udp := u3 },
                   config_gen := iface1.stack.config_gen } = ok sSync := by
       unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input
       simp only [Std.bind_ok, hTcpUnblk, hUdpUnblk]
       rfl
-    exact sync_sockets_slow_iff.2 ⟨iface1.stack.addresses, u3, _, _, false, _,
+    exact sync_sockets_slow_iff.2 ⟨iface1.stack.addresses, u3, false, _,
       { stored := rfl
-        longest4 := by rw [cfg.sizesEq]; exact loopback_payload_limits.1
-        longest6 := by rw [cfg.sizesEq]; exact loopback_payload_limits.2
         checks := by unfold syncedUdp; rw [cfg.sourcesEq, cfg.sizesEq]; exact hChkSources
         flag := by rw [hConfigGen0]; exact borrowed_has_aux_flag_zero
         keeps := cfg.configGenNoAux
         unblocked := hUnblkCold }⟩
   exact ⟨qTx', met', sSync, hSyncRun, rfl, rfl, rfl, rfl, cfg.deviceMtu, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, hView', hLoc, hRem, rfl, rfl, hOct'⟩
+    rfl, rfl, rfl, rfl, hView', hLoc, hRem, rfl, rfl, hOct'⟩
 
 /-- After the sync, native `Udp.prepare` asks for a datagram from `192.0.2.1` to itself, and
 `Udp.emit` writes one with exact `Udp.Encodes` and the exact queued bytes, whatever the queued

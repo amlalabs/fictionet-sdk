@@ -24,7 +24,7 @@ variable {R MB : Usize}
 
 /-- Replace `s.reasm` with `r_cur` and `q.reasm` with `rest ++ [(k, r_new)]` in `IpNativeRoutedInv`. -/
 theorem ipNativeRoutedInv_with_reasm_update
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -53,7 +53,7 @@ theorem ipNativeRoutedInv_with_reasm_update
 /-- Freeing slot `atIdx` from any intermediate `r_x` (whose memory and slots
 other than `atIdx` match `r0`) restores `IpNativeRoutedInv` on `qrRest`. -/
 theorem reasm_free_drop_routed
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -131,7 +131,7 @@ is, taken in, with its datagram complete, with its reassembly given up for an ov
 full table. `hostOf cM e4M ..` is the host that judged the fragment at the
 clock of its arrival. What it completes is judged again, at the call's clock `t`. -/
 def V4FragBodyRouted
-    (c₀ c cM : Config) (e4 e4M : List Cidr4) (e6 : List Cidr6)
+    (c₀ c cM : Config) (e4 e4M : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s s' : StackDriven.IpState R MB) (q : Whole.State) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -165,7 +165,7 @@ def V4FragBodyRouted
 
 /-- Run `reasm.Reassembly.complete` and (when complete) `v4_reassembled_routed`. -/
 theorem v4_frag_finish_routed
-    {c₀ c cM : Config} {e4 e4M : List Cidr4} {e6 : List Cidr6}
+    {c₀ c cM : Config} {e4 e4M : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -268,7 +268,7 @@ theorem v4_frag_finish_routed
 slot is freed and the reassembly is dropped via `.discardOverlap4` or
 `.frag4` + `.dropReasm4 k`. -/
 theorem v4_frag_past_last_routed
-    {c₀ c cM : Config} {e4 e4M : List Cidr4} {e6 : List Cidr6}
+    {c₀ c cM : Config} {e4 e4M : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)

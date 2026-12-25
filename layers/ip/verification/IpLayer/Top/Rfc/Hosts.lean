@@ -3,6 +3,7 @@ import IpLayer.Inv.Six
 import IpLayer.Lemmas.Runs
 import RfcFormIpReading
 import IpLayer.Top.Rfc.IpRelCore
+import IpLayer.Lemmas.Host.OnLink6
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerSend
@@ -52,7 +53,7 @@ theorem ipHostAt_eq (gw4 : U32) (gw6 : U128) (hl : U8) (mtu : Usize) (rm : U64) 
   · split <;> rfl
 
 /-- The default router of the RFC state's addresses is the native gateway. -/
-theorem _root_.IpLayerSend.SixRel.defaultRouter {six : Configured6} {e6 : List Cidr6} {gw : U128} {v : Whole.Six}
+theorem _root_.IpLayerSend.SixRel.defaultRouter {six : Configured6} {e6 : Addresses6} {gw : U128} {v : Whole.Six}
     (h : SixRel six e6 gw v) : v.defaultRouter = routerOf gw := by
   unfold Whole.Six.defaultRouter
   rw [h.gateway, h.router, h.default]
@@ -61,17 +62,44 @@ theorem _root_.IpLayerSend.SixRel.defaultRouter {six : Configured6} {e6 : List C
 
 /-- The configuration of the RFC state's addresses, for hosts of `c₀`, is `hostOf` of the
 configuration that differs from `c₀` only in its IPv6 gateway, with the addresses IP holds. -/
-theorem hostsOf_now {H : Whole.Hosts} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem hostsOf_now_of {H : Whole.Hosts} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
+    {g4 : List U32} {g6 : List U128} {six : Configured6} {q : Whole.State}
+    (hH : HostsOf H c₀ e4 g4 g6) (hc : GatewayOf c₀ c)
+    (held : q.six.held = e6.held.map cidr6Of) (networks : e6.configured = configuredCidrs six)
+    (configured : q.six.configured = configuredOf six)
+    (router : q.six.defaultRouter = routerOf c.gateway6)
+    (hg : q.gateway4 = RfcFormIpReading.ipGateway4 c.gateway4) (hl : q.loopback = c.loopback)
+    (ht : q.timeout4 = c.reassembly_timeout_ms.val) : H.now q = hostOf c e4 e6 g4 g6 := by
+  unfold Whole.Hosts.now
+  unfold GatewayOf at hc
+  rw [hH, held, router, hg, hl, ht, hc]
+  have near (a : List UInt8) : (q.six.configured.any fun e => Whole.onPrefix6 a e.cidr) =
+      e6.configured.any fun e => (BitVec.ofNat 128 (beNat a 0 16) &&& mask6Of e.«prefix».val) ==
+        (e.address.bv &&& mask6Of e.«prefix».val) := by
+    have listed : (q.six.configured.any fun e => Whole.onPrefix6 a e.cidr) =
+        (q.six.configured.map (·.cidr)).any (Whole.onPrefix6 a) := by rw [List.any_map]; rfl
+    rw [listed, configured, configuredOf_cidrs, List.any_map, networks]
+    exact congrArg (List.any _) (funext fun e => onPrefix6_eq a e)
+  have there (a : List UInt8) := congrArg (·.onLink6 a)
+    (ipHostAt_eq c.gateway4 c.gateway6 c.hop_limit c.mtu c.reassembly_timeout_ms c.loopback
+      (e4.map fun e => (e.address, e.«prefix»)) (e6.held.map fun e => (e.address, e.«prefix»)) g4 g6)
+  have swap (a b : HostConfig) (f g : List UInt8 → Bool) (hosts : a = b) (links : f = g) :
+      ({ a with onLink6 := f } : HostConfig) = { b with onLink6 := g } := by subst hosts links; rfl
+  unfold hostOf
+  rw [← ipHostAt_eq, List.map_map]
+  refine swap _ _ _ _ rfl (funext fun a => ?_)
+  rw [Addresses6.networks, List.any_append, ← near a]
+  refine congrArg (· || _) (Eq.trans ?_ ((there a).trans ?_))
+  · rw [List.map_map]; rfl
+  · exact List.any_map ..
+
+/-- `hostsOf_now_of` for a table related by `SixRel`. -/
+theorem hostsOf_now {H : Whole.Hosts} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {six : Configured6} {q : Whole.State}
     (hH : HostsOf H c₀ e4 g4 g6) (hc : GatewayOf c₀ c)
     (h : SixRel six e6 c.gateway6 q.six) (hg : q.gateway4 = RfcFormIpReading.ipGateway4 c.gateway4)
     (hl : q.loopback = c.loopback)
-    (ht : q.timeout4 = c.reassembly_timeout_ms.val) : H.now q = hostOf c e4 e6 g4 g6 := by
-  unfold Whole.Hosts.now
-  unfold GatewayOf at hc
-  rw [hH, h.held, h.defaultRouter, hg, hl, ht, hc]
-  unfold hostOf
-  rw [← ipHostAt_eq, List.map_map]
-  rfl
+    (ht : q.timeout4 = c.reassembly_timeout_ms.val) : H.now q = hostOf c e4 e6 g4 g6 :=
+  hostsOf_now_of hH hc h.held h.networks h.configured h.defaultRouter hg hl ht
 
 end IpLayerTop

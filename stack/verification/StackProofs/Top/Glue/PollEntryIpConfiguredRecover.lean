@@ -30,7 +30,7 @@ theorem configured_commit_recovers_ip_control
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {g₂ : List IpConfigEv} {h₂ : List IpControlEv} {q : Whole.State}
     (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
@@ -39,7 +39,7 @@ theorem configured_commit_recovers_ip_control
       { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
     ∃ (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out) (es₂ : List IpConfigEv),
       IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
-      IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) (liveAddrs6 out.ip)
+      IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) (liveAddresses6 out.ip)
         (liveRoutes4 out.ip) (liveRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂
         (configuredState q out.ip (stages.rechecked q.owed)) := by
   intro c'
@@ -58,7 +58,7 @@ theorem configured_commit_recovers_ip_control_of_stable
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
     {q : Whole.State} {liveOwed : List StackBoundary.Frame}
     {atIp : IpControlAt hosts c e4 e6 g4 g6 ctor before.ip (ipConfigHostLog g₂) h₂ q}
@@ -70,7 +70,7 @@ theorem configured_commit_recovers_ip_control_of_stable
       { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
     ∃ (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out) (es₂ : List IpConfigEv),
       IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
-      IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) (liveAddrs6 out.ip)
+      IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) (liveAddresses6 out.ip)
         (liveRoutes4 out.ip) (liveRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂
         (configuredState q out.ip (stages.rechecked q.owed)) :=
   configured_commit_recovers_ip_control hcfg
@@ -84,7 +84,7 @@ theorem configured_commit_recovers_ip_control_of_staged
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    {baseC : Config} {baseE4 : List Cidr4} {baseE6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {baseC : Config} {baseE4 : List Cidr4} {baseE6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {baseIp : StackDriven.IpState R MB}
     {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
     {q : Whole.State} {liveOwed : List StackBoundary.Frame}
@@ -103,7 +103,7 @@ theorem configured_commit_recovers_ip_control_of_staged
       { baseC with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
     ∃ (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out) (es₂ : List IpConfigEv),
       IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
-      IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) (liveAddrs6 out.ip)
+      IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) (liveAddresses6 out.ip)
         (liveRoutes4 out.ip) (liveRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂
         (configuredState q out.ip (stages.rechecked liveOwed)) := by
   intro c'
@@ -143,7 +143,7 @@ variable {R MB : Usize}
 namespace IpConfiguredControlAt
 
 variable {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
-  {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+  {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
   {ip : StackDriven.IpState R MB} {g₂ : List IpConfigEv} {h₂ : List IpControlEv} {q : Whole.State}
 
@@ -181,10 +181,11 @@ theorem next_hop6_lookup
         ok ((hop6Of (staticGateway.getD c.gateway6) e6 dst).map
           (fun gateway => .V6 (core.num.U128.to_be_bytes gateway))) := by
   obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop6_live_lookup live.inv.bounds dst now
-  have he6 : liveAddrs6 ip = e6 := by
+  have he6 : liveAddresses6 ip = e6 := by
     obtain ⟨s6, hs6, _, ht6⟩ := live.inv.addr6
     have : s6 = ip.host.v6.to_slice := Result.ok_injective hs6.symm
-    subst this; simpa only [Array.val_to_slice, liveAddrs6] using ht6
+    subst this
+    exact congrArg₂ Addresses6.mk (by simpa only [Array.val_to_slice, liveAddrs6] using ht6) live.inv.six.networks.symm
   rw [live.inv.routes6Take] at hlpm
   rw [show liveGateway6 ip = c.gateway6 from congrArg Config.gateway6 live.inv.cfgEq, he6] at hrun
   exact ⟨sg, hlpm, hrun⟩
@@ -253,7 +254,7 @@ of `q.owed = f :: rest` (both live IPv6 owed frames and legacy IPv4 owed frames)
 writes exact `f.bytes` into `out'`, advances `host.now`, and preserves
 `IpConfiguredInv` at `{ q with owed := rest }`. -/
 theorem IpConfiguredInv.emit_owed_native
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {f : StackBoundary.Frame} {rest : List StackBoundary.Frame} {out : Slice U8}

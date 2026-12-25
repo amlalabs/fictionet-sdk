@@ -28,7 +28,7 @@ variable {R MB : Usize}
 witnesses directly from a native IPv6 `Now` header (`Host.header_for = ok (.Now hd)`),
 covering initialization as well as held and cached sources. -/
 theorem ipNative_header6_now_route_and_arguments
-    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     {hd : layer.Header (fictionet_interface_packets.Frame U32)}
@@ -81,7 +81,7 @@ evidence, and poll-clock route for provisional singleton send replay with exact
 wrapped bytes, max native clock, `Last6Fresh`, persistent `sent6` history, and
 preserved IPv4 route-clean evidence. -/
 theorem ipNative_route6_wrap_of_header
-    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     {hd : layer.Header (fictionet_interface_packets.Frame U32)}

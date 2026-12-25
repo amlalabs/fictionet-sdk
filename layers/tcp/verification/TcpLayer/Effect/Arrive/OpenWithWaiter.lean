@@ -4,8 +4,8 @@ import TcpLayer.Effect.Arrive.ArriveOpen
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 import TcpLayer.Effect.Arrive.UpdateWindow
 import TcpLayer.Effect.Arrive.CrossingSynAck
+import TcpLayer.Effect.Arrive.FastPathStep
 import TcpLayer.Effect.Ring.StartKept
-import TcpLayer.Lemmas.Walk
 
 /-! Both open-row receive paths preserve the row's resolution waiter. -/
 
@@ -44,13 +44,13 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
   let some (_, lhs, _) := decl.type.eq? | throwError "expected a successful receive equation"
   let .const head _ := lhs.consumeMData.getAppFn | throwError "expected a receive operation"
   let text ← `(tactic| (apply Keeps.of_text $(mkIdent `live) (front := ?_); assumption; rfl; rfl; rfl; rfl
-                        exact (write_start (by assumption)).le))
+                        receive_moved; exact (write_start (by assumption)).le))
   discard <| do
     if head == ``Aeneas.Std.Result.ok then
       evalTactic (← `(tactic| (
         have same := (Library.ok_pair_inj $arg).2
         rw [← same]
-        first | keeps_row | assumption | $text:tactic)))
+        first | assumption | ($text:tactic) | keeps_row)))
     else if head == ``Bind.bind || head == ``Aeneas.Std.bind then
       let operation := lhs.getArg! (lhs.getAppNumArgs - 2)
       let frameName := match operation.consumeMData.getAppFn with
@@ -65,7 +65,12 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
         evalTactic (← `(tactic| (
           obtain ⟨next, operated, $h:ident⟩ := Library.bind_ok_inv $arg
           have kept := $(mkIdent frame) operated
-          have waiterKept : Keeps next $sourceTerm := kept.trans (by first | assumption | keeps_row | $text:tactic))))
+          have waiterKept : Keeps next $sourceTerm := kept.trans (by first | assumption | ($text:tactic) | keeps_row))))
+      else if operation.isAppOf ``ite &&
+          ((← inferType operation).find? (·.isConstOf ``fictionet_layer_tcp.conn.Receiving)).isSome then
+        evalTactic (← `(tactic| stamps_step $h:ident at $(← rowRead operation)))
+      else if ((← inferType operation).find? (·.isConstOf ``fictionet_layer_tcp.conn.Stamps)).isSome then
+        evalTactic (← `(tactic| stamps_read $h:ident at $(← rowRead operation)))
       else
         evalTactic (← `(tactic| (
           obtain ⟨_, _, $h:ident⟩ := Library.bind_ok_inv $arg
@@ -77,7 +82,7 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
     else if head == ``fictionet_layer_tcp.arrive.Conn.arrive_open_general then
       evalTactic (← `(tactic| (
         have kept := arrive_open_general_waiter $arg
-        exact kept.trans (by first | assumption | keeps_row | $text:tactic))))
+        exact kept.trans (by first | assumption | ($text:tactic) | keeps_row))))
     else if ← isMatcher head then
       evalTactic (← `(tactic| split at $h:ident))
     else
@@ -107,9 +112,10 @@ private theorem arrive_open_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
       exact (Library.ok_pair_inj finChosen).1
   subst fin
   simp only [uncurry_apply_pair] at run
-  iterate 2
-    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
+  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  stamps_read run at row
+  simp only [uncurry_apply_pair] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   rcases TcpLayerWalk.ite_cases run with ⟨fast, run⟩ | ⟨_, run⟩
   -- Only an ESTABLISHED row takes the fast path.
@@ -140,7 +146,9 @@ theorem arrive_open_with_waiter {row next : conn.Conn B E}
     | kept => exact kept
     | settled _ _ _ _ refresh =>
       have crossed := refresh_cold_mask_waiter refresh
-      exact crossed.trans kept
+      refine crossed.trans (HolderKept.trans ?_ kept)
+      exact Keeps.of_same rfl rfl rfl id (fun _ => id)
+        (received_of_recv rfl (by dsimp only [crossingSettled]; split <;> rfl))
 
 #print axioms arrive_open_with_waiter
 

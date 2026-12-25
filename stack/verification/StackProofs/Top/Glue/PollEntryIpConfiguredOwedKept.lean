@@ -124,7 +124,7 @@ theorem native_recheck6_route {ip : StackDriven.IpState R MB} (ring)
         LongestPrefixRoute6
           ((liveRoutes6 ip).map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
           destination.bv clock.val (staticGateway.map UScalar.bv) ∧
-        hop6Of (staticGateway.getD (liveGateway6 ip)) (liveAddrs6 ip) destination = some next ∧
+        hop6Of (staticGateway.getD (liveGateway6 ip)) (liveAddresses6 ip) destination = some next ∧
         addrOf hop = natBytes 16 next.val := by
   rcases native_recheck6_kept (owed6_answers ring bounds clock) kept with ⟨four, _⟩ | ⟨_, packet, octets, run⟩
   · exact absurd four six
@@ -153,7 +153,7 @@ theorem native_recheck6_owed_ok {ip : StackDriven.IpState R MB} (ring)
     (kept : nativeObservedHop (StackEffect.Tx.ipMem R MB) { ip.host with icmp := ring } .V6 clock frame = some hop)
     (six : frame.nextHop.length ≠ 4)
     (onWire : frame.bytes.length ≤ c.mtu.val ∧ frame.tos = 0) :
-    OwedFrameOk c e4 (liveAddrs6 ip) g4 g6 redirect { frame with nextHop := addrOf hop } := by
+    OwedFrameOk c e4 (liveAddresses6 ip) g4 g6 redirect { frame with nextHop := addrOf hop } := by
   obtain ⟨long, version, destination, static, next, names, longest, chosen, packed⟩ :=
     native_recheck6_route ring bounds kept six
   have none_ : static = none := by
@@ -161,7 +161,7 @@ theorem native_recheck6_owed_ok {ip : StackDriven.IpState R MB} (ring)
     | none => rfl
     | some gateway => simp [noRoutes, LongestPrefixRoute6] at longest
   subst none_
-  have chosen : hop6Of c.gateway6 (liveAddrs6 ip) destination = some next := by
+  have chosen : hop6Of c.gateway6 (liveAddresses6 ip) destination = some next := by
     rw [← router]; exact chosen
   have isSix : decide (frame.bytes.length ≥ 40 ∧ byteAt frame.bytes 0 / 16 = 6) = true :=
     decide_eq_true ⟨long, version⟩
@@ -169,7 +169,7 @@ theorem native_recheck6_owed_ok {ip : StackDriven.IpState R MB} (ring)
       ⟨true, source6 frame.bytes, natBytes 16 destination.val, trafficClass6 frame.bytes⟩ := by
     unfold Whole.key6; rw [IpLayerV6.destination6_eq _ long, names]
   refine ⟨onWire.1, onWire.2, (fun other => by rw [isSix] at other; cases other), fun st paths => ?_⟩
-  have route := firstHop6_of_hop6 c e4 (liveAddrs6 ip) g4 g6 redirect st paths
+  have route := firstHop6_of_hop6 c e4 (liveAddresses6 ip) g4 g6 redirect st paths
     (source6 frame.bytes) destination (trafficClass6 frame.bytes)
   rw [chosen] at route
   simpa only [isSix, ↓reduceIte, key, packed] using route
@@ -229,7 +229,7 @@ theorem NativeStackConfigureStages.rechecked_owed_ok
     {frames : List StackBoundary.Frame}
     (onWire : ∀ old ∈ frames, old.bytes.length ≤ c.mtu.val ∧ old.tos = 0) :
     ∀ frame ∈ stages.rechecked frames, frame.nextHop.length ≠ 4 →
-      OwedFrameOk c e4 (liveAddrs6 out.ip) g4 g6 redirect frame := by
+      OwedFrameOk c e4 (liveAddresses6 out.ip) g4 g6 redirect frame := by
   intro frame owed six
   obtain ⟨old, inside, first, last, _, chosen, rfl⟩ := rechecked_origin stages owed
   rcases native_recheck6_kept (owed6_answers (ip := out.ip) _ bounds _) chosen with ⟨_, four⟩ | ⟨family, _⟩

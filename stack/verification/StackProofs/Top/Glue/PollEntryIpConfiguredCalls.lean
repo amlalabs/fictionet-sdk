@@ -99,7 +99,7 @@ theorem ipEvolvedRel_lower_progress
 /-- Every active reassembly slot's deadline is at least `s.reasm.earliest` (below `U64.max`),
 directly on `IpEvolvedInv` (zero empty-route or legacy-address assumption). -/
 theorem ipEvolvedInv_earliest_le_first_timeout
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -137,7 +137,7 @@ theorem ipEvolvedInv_earliest_le_first_timeout
 
 /-- Native `Ip.wake` on `IpEvolvedInv` returns `w` bounded above by `s.reasm.earliest`. -/
 theorem ipEvolvedInv_wake_spec
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -193,7 +193,7 @@ theorem ipEvolvedRel_wake_spec
 /-- Native `Ip.want` on `IpEvolvedInv` from `Host.header_for` totality, preserving
 `IpEvolvedInv` and `host.now`. -/
 theorem ipEvolvedInv_want_of_header
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (now : U64) (rq : fictionet_interface_datagrams.IpSend U32 Unit)

@@ -38,7 +38,7 @@ def senderHop4 (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
   if takenSender4 c e4 r4 clock src && takenDirect4 e4 src dst then some dst
   else hop4WithStatic c e4 redir selected src dst tos
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {g4 : List U32} {g6 : List U128} {redir : Option (U32 × U32 × U8 × U32)} {clock : U64}
   {selected : Option U32} {src dst : U32} {tos : U8}
 

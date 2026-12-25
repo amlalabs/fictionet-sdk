@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.stream_Tcp_write_send_at
+import Library
 import TcpLayer.Effect.Output.TextUntimed
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TcpErrorOf
@@ -83,5 +84,47 @@ theorem write_send_at_taken
   · have : count.val = 0 := Nat.eq_zero_of_not_pos some_
     simp only [some_, ↓reduceIte, plainRow, sendOwes, decide_false, Bool.or_false, owned, this,
       effNow_of_le s 0#u64 (Nat.zero_le _)]
+
+/-- The device MTU is not read: at another one the call answers the same, and leaves that MTU as it was. -/
+theorem write_send_at_any_mtu {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {place : Usize} {data : Slice U8}
+    {answer : core.result.Result Usize fictionet_interface_streams.tcp.TcpError}
+    (ran : stream.Tcp.write_send_at mem s now place data = ok (answer, s')) (mtu : U32) :
+    stream.Tcp.write_send_at mem { s with device_mtu := mtu } now place data =
+      ok (answer, { s' with device_mtu := mtu }) := by
+  unfold stream.Tcp.write_send_at at ran ⊢
+  obtain ⟨⟨found, back⟩, place, ran⟩ := Library.bind_ok_inv ran
+  simp only [place, bind_ok, uncurry_apply_pair] at ran ⊢
+  cases found with
+  | none => obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; rfl
+  | some row =>
+    dsimp only at ran ⊢
+    split at ran
+    · next gone => rw [ite_eq_left gone]; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; rfl
+    · next held =>
+      rw [ite_eq_right held]
+      obtain ⟨refusal, read, ran⟩ := Library.bind_ok_inv ran
+      rw [read, bind_ok]
+      cases refusal with
+      | some e =>
+        dsimp only at ran ⊢
+        obtain ⟨told, said, ran⟩ := Library.bind_ok_inv ran
+        rw [said, bind_ok]
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; rfl
+      | none =>
+        dsimp only at ran ⊢
+        obtain ⟨past, limit, ran⟩ := Library.bind_ok_inv ran
+        rw [limit, bind_ok]
+        split at ran
+        · next over => rw [ite_eq_left over]; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; rfl
+        · next within =>
+          rw [ite_eq_right within]
+          obtain ⟨⟨count, ring⟩, wrote, ran⟩ := Library.bind_ok_inv ran
+          simp only [wrote, bind_ok, uncurry_apply_pair] at ran ⊢
+          split at ran
+          · next more =>
+            rw [ite_eq_left more]
+            simp only [step_clock_eq, stepped_eq, bind_ok, uncurry_apply_pair] at ran ⊢
+            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; rfl
+          · next none_ => rw [ite_eq_right none_]; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; rfl
 
 end TcpEffect

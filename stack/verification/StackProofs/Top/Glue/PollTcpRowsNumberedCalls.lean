@@ -292,28 +292,15 @@ theorem TcpTableLive.numbered_listen_fresh (live : TcpTableLive p m ss.tcp) (rea
   have entries := p.storage.tcpEntries
   have rows := p.storage.tcpLayer.rows
   cases arm with
-  | full add => exact live.numbered_add_tcp numbered add
-  | listening add set listen =>
+  | noName => exact numbered
+  | full _ add => exact live.numbered_add_tcp numbered add
+  | listening _ add set listen =>
     have tag := StackEffect.add_tcp_tagged entries add
     have added := live.numbered_add_tcp numbered add
     have live := live.ran (public_tcp_add_calls add).ran
     exact (live.ran (public_tcp_set_options_ran set)).numbered_listen
       ((ready.add_tcp entries add).call tag (tcp_set_options_kept entries set)).entries
       (live.numbered_set_options added set) tag listen
-  | listenRefused add set listen _ remove =>
-    have tag := StackEffect.add_tcp_tagged entries add
-    have added := live.numbered_add_tcp numbered add
-    have live := live.ran (public_tcp_add_calls add).ran
-    have numbered := live.numbered_set_options added set
-    have live := live.ran (public_tcp_set_options_ran set)
-    have numbered := live.numbered_listen
-      ((ready.add_tcp entries add).call tag (tcp_set_options_kept entries set)).entries numbered tag listen
-    exact (live.ran (public_tcp_listen_ran rows (fun _ _ => trivial) listen)).numbered_remove_tcp numbered remove
-  | optionsRefused add set _ remove =>
-    have added := live.numbered_add_tcp numbered add
-    have live := live.ran (public_tcp_add_calls add).ran
-    exact (live.ran (public_tcp_set_options_ran set)).numbered_remove_tcp
-      (live.numbered_set_options added set) remove
 
 theorem TcpTableLive.numbered_accept (live : TcpTableLive p m ss.tcp) (ready : TcpTableReady p.tcp ss.tcp)
     (numbered : TcpRowsNumbered p.tcp ss.tcp) {listener : sockets.listener.Listening} {answer kept}
@@ -321,8 +308,8 @@ theorem TcpTableLive.numbered_accept (live : TcpTableLive p m ss.tcp) (ready : T
     (run : sockets.listener.SocketSet.accept p.tcp p.udp ss listener = ok (answer, after, kept)) :
     TcpRowsNumbered p.tcp after.tcp := by
   cases accept_run run with
-  | unarmed _ arm | unarmedRefused _ arm | handover _ _ _ _ arm => exact live.numbered_listen_fresh ready numbered arm
-  | stale | pending => exact numbered
+  | unarmed _ arm | handover _ _ _ _ arm => exact live.numbered_listen_fresh ready numbered arm
+  | port | hopLimit | stale | pending => exact numbered
   | relisten row _ _ _ listen | relistenRefused row _ _ _ listen _ =>
     exact live.numbered_listen ready.entries numbered (minted _ row) listen
 

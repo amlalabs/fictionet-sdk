@@ -566,8 +566,9 @@ theorem port_overlaps_spec (s : Udp X M P R AD)
   simp only [count, bind_ok, loop]
 
 theorem select_ephemeral_loop_spec
-    {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
-    (hs : Sim mem c s q ups n)
+    {s : Udp X M P R AD} {q : Udp.Host.Run} {n : Usize}
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n)
+    (ports : ∀ p, p ∈ q.host.ports ↔ ∃ i s', BoundAt mem s.rows n i s' ∧ p = portOfSock s')
     (hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o)
     (addr : Option fictionet_core.addresses.Address)
     (rem : Option (fictionet_core.addresses.Address × U16))
@@ -600,7 +601,7 @@ theorem select_ephemeral_loop_spec
     have hgt : remaining > 0#u32 := by
       show (0#u32).val < remaining.val; rw [hrem]; simp
     obtain ⟨b, hpov, hbv⟩ := port_overlaps_spec mem s
-      (UdpBuild.bindRequest port (address := addr) (remote := rem)) n hs.count hR
+      (UdpBuild.bindRequest port (address := addr) (remote := rem)) n count hR
     have hclash_iff : (b = true) ↔ ¬ Udp.Host.ReceivePort.Unique q.host.ports
         ({ address := addr.map toAddress, port := 0, remote := remoteOf rem : Udp.Host.BindRequest }.withPort port.val) := by
       rw [hbv]
@@ -608,9 +609,9 @@ theorem select_ephemeral_loop_spec
       constructor
       · rintro ⟨j, hj, hcl⟩
         obtain ⟨sj, hsj, hpj, hov⟩ := hcl
-        exact ⟨portOfSock sj, (hs.ports _).2 ⟨j, sj, { lt := hj, row := hsj, bound := hpj }, rfl⟩, hov⟩
+        exact ⟨portOfSock sj, (ports _).2 ⟨j, sj, { lt := hj, row := hsj, bound := hpj }, rfl⟩, hov⟩
       · rintro ⟨p, hpm, hov⟩
-        obtain ⟨j, sj, hb_j, rfl⟩ := (hs.ports p).1 hpm
+        obtain ⟨j, sj, hb_j, rfl⟩ := (ports p).1 hpm
         have hj := hb_j.lt
         have hsj := hb_j.row
         have hpj := hb_j.bound
@@ -688,8 +689,9 @@ theorem select_ephemeral_loop_spec
 /-- The search is `select_ephemeral_loop` from the port drawn: it answers the first port of the range, in the
 drawn order, that overlaps no receive port. -/
 private theorem select_ephemeral_finds
-    {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
-    (hs : Sim mem c s q ups n)
+    {s : Udp X M P R AD} {q : Udp.Host.Run} {n : Usize}
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n)
+    (ports : ∀ p, p ∈ q.host.ports ↔ ∃ i s', BoundAt mem s.rows n i s' ∧ p = portOfSock s')
     (hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o)
     (req : fictionet_interface_datagrams_with_ports.BindRequest) (rand : U32) :
     ∃ r : Option U16,
@@ -714,7 +716,7 @@ private theorem select_ephemeral_finds
       show 1024 + rand.val % 64512 ≤ U16.max; scalar_tac))
   have hport0' : port0.val = 1024 + (rand.val % 64512 + (64512 - 64512)) % 64512 := by
     rw [hport0v, hminv, hcastv, Nat.sub_self, Nat.add_zero, Nat.mod_mod]
-  obtain ⟨r, hr, hfind, hres⟩ := select_ephemeral_loop_spec (X := X) mem hs hR
+  obtain ⟨r, hr, hfind, hres⟩ := select_ephemeral_loop_spec (X := X) mem count ports hR
     req.address req.remote (rand.val % 64512) 64512 port0 EPHEMERAL_COUNT hcntv (le_refl _) hport0'
   refine ⟨r, ?_, hfind, hres⟩
   unfold Udp.select_ephemeral
@@ -722,13 +724,14 @@ private theorem select_ephemeral_finds
 
 /-- The search answers no port only when each of the range overlaps a bound socket's. -/
 theorem select_ephemeral_none
-    {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
-    (hs : Sim mem c s q ups n)
+    {s : Udp X M P R AD} {q : Udp.Host.Run} {n : Usize}
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n)
+    (ports : ∀ p, p ∈ q.host.ports ↔ ∃ i s', BoundAt mem s.rows n i s' ∧ p = portOfSock s')
     (hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o)
     {req : fictionet_interface_datagrams_with_ports.BindRequest} {rand : U32}
     (none_ : Udp.select_ephemeral mem s req.address req.remote rand = ok none) (port : U16) (range : 1024 ≤ port.val) :
     ∃ j, Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows { req with port := port } j := by
-  obtain ⟨r, ran, find, -⟩ := select_ephemeral_finds mem hs hR req rand
+  obtain ⟨r, ran, find, -⟩ := select_ephemeral_finds mem count ports hR req rand
   obtain rfl : r = none := Library.ok_inj (ran.symm.trans none_)
   have all := List.find?_eq_none.mp find.symm port.val (List.mem_map.mpr
     ⟨(port.val - 1024 + 64512 - rand.val % 64512) % 64512, List.mem_range.mpr (Nat.mod_lt _ (by decide)), by
@@ -738,12 +741,13 @@ theorem select_ephemeral_none
     fun unique => all (@decide_eq_true _ (Classical.propDecidable _) unique)
   simp only [Udp.Host.ReceivePort.Unique, not_forall, not_not] at shared
   obtain ⟨_, held, overlap⟩ := shared
-  obtain ⟨j, sock, bound, rfl⟩ := (hs.ports _).1 held
+  obtain ⟨j, sock, bound, rfl⟩ := (ports _).1 held
   exact ⟨j, sock, bound.row, bound.bound, overlap⟩
 
 theorem select_ephemeral_spec
-    {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
-    (hs : Sim mem c s q ups n)
+    {s : Udp X M P R AD} {q : Udp.Host.Run} {n : Usize}
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n)
+    (ports : ∀ p, p ∈ q.host.ports ↔ ∃ i s', BoundAt mem s.rows n i s' ∧ p = portOfSock s')
     (hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o)
     (req : fictionet_interface_datagrams_with_ports.BindRequest) (rand : U32) :
     ∃ r : Option U16,
@@ -754,7 +758,7 @@ theorem select_ephemeral_spec
       (∀ p, r = some p → 1024 ≤ p.val ∧ p ≠ 0#u16 ∧
         ∀ j : Usize, j.val < n.val → ¬ Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows { req with port := p } j) := by
   classical
-  obtain ⟨r, hr, hfind, hres⟩ := select_ephemeral_finds mem hs hR req rand
+  obtain ⟨r, hr, hfind, hres⟩ := select_ephemeral_finds mem count ports hR req rand
   refine ⟨r, hr, ?_, fun p hp => ?_⟩
   · refine ⟨fun _ => ⟨by decide, by decide⟩, ?_, ?_, ?_⟩
     · intro h _

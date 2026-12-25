@@ -110,7 +110,7 @@ theorem half_unfinished :
 
 /-- Wrong: that the host may wait for a call that sets addresses, routes or a setting, or for a report
 of the link that changes its IPv6 addresses. -/
-theorem no_change_finishes (change : IpCommit) (setting : IpSettingEv) (ev : Whole.Ev) (addrs6 : List Cidr6)
+theorem no_change_finishes (change : IpCommit) (setting : IpSettingEv) (ev : Whole.Ev) (addrs6 : Addresses6)
     (router : U128) (now : U64) (six : Whole.Six) :
     (IpNativeRoutedEv.evolved (.commit change)).finishes = false ∧
       (IpNativeRoutedEv.evolved (.setting setting)).finishes = false ∧

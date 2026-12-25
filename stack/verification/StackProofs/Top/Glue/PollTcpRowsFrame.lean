@@ -2,6 +2,7 @@ import StackProofs.Effect.Sockets.TcpGiveUp
 import StackProofs.Effect.Sockets.TcpRows
 import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
+import StackProofs.Top.Glue.PollTcpRoomsEnded
 import TcpLayer.Top.Join.SettleOthers
 
 /-! # The frame of a poll over the rows and the entries of the TCP table
@@ -44,33 +45,36 @@ theorem TcpEntriesMetaEq.of_entries (entries : two.entries = one.entries) : TcpE
   rw [entries]
   exact TcpEntriesMetaEq.refl tcp one
 
-/-- What the end of a poll does to the TCP table: it leaves the host and the entries, or it runs
-`settle_pending` on a table with both as they were. -/
-private theorem finish_egress_poll_tcp {ss after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {swept : Bool}
+/-- What the end of a poll does to the TCP table: it leaves the host and what names an entry, or it
+runs `settle_pending` on a table with both as they were. -/
+private theorem finish_egress_poll_tcp (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+    tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    {ss after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {swept : Bool}
     (run : sockets.upper.SocketSet.finish_egress_poll tcp udp ss = ok (swept, after)) :
-    (after.tcp.host = ss.tcp.host ∧ after.tcp.entries = ss.tcp.entries) ∨
-      ∃ from_ : sockets.tcp.TcpSockets TM TE B G C O, from_.host = ss.tcp.host ∧ from_.entries = ss.tcp.entries ∧
+    (after.tcp.host = ss.tcp.host ∧ TcpEntriesMetaEq tcp ss.tcp after.tcp) ∨
+      ∃ from_ : sockets.tcp.TcpSockets TM TE B G C O, from_.host = ss.tcp.host ∧ TcpEntriesMetaEq tcp ss.tcp from_ ∧
         ∃ reported, sockets.tcp.TcpSockets.settle_pending tcp from_ = ok (reported, after.tcp) := by
   unfold sockets.upper.SocketSet.finish_egress_poll at run
   cases touched : ss.tcp.touched with
   | false =>
     simp only [touched, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at run
     obtain ⟨_, rfl⟩ := run
-    exact .inl ⟨rfl, rfl⟩
+    exact .inl ⟨rfl, .refl tcp _⟩
   | true =>
     simp only [touched, ↓reduceIte] at run
-    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨_, _, _⟩, marks, run⟩ := Library.bind_ok_inv run
+    have rooms := roomsEnded_metaEq tcpEntries (StackEffect.rooms_ended marks)
     simp only [uncurry_apply_pair] at run
     cases pending : ss.tcp.pending with
     | false =>
       simp only [pending, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at run
       obtain ⟨_, rfl⟩ := run
-      exact .inl ⟨rfl, rfl⟩
+      exact .inl ⟨rfl, rooms⟩
     | true =>
       simp only [pending, ↓reduceIte] at run
       obtain ⟨⟨reported, _⟩, settle, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      refine .inr ⟨_, ?_, ?_, reported, settle⟩ <;> rfl
+      refine .inr ⟨_, ?_, ?_, reported, settle⟩ <;> [rfl; exact rooms]
 
 section
 
@@ -110,13 +114,15 @@ theorem TcpRowsFrame.polled {after : sockets.SocketSet TM UM TE B G C O UE U P R
     (moved : TcpTablePolled tcp udp reads one after) (holds : Q one) : Q after.tcp := by
   cases moved with
   | polled kept => exact frame.phase (kept.numbers laws).holders kept.entries holds
-  | swept kept sweep =>
+  | swept kept sweep same_ =>
+    rw [same_]
     have holds := frame.phase (kept.numbers laws).holders kept.entries holds
-    rcases finish_egress_poll_tcp sweep with ⟨host, entries⟩ | ⟨_, host, entries, _, settle⟩
-    · exact frame.same host entries holds
+    rcases finish_egress_poll_tcp tcpEntries sweep with ⟨host, entries⟩ | ⟨_, host, entries, _, settle⟩
+    · exact frame.phase (.of_rows (congrArg _ host)) entries holds
     · obtain ⟨_, _, sweep, _, last⟩ := StackEffect.tcpSockets_settle_pending_iff.mp settle
       obtain ⟨_, _, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep
-      have holds := frame.walk walk (frame.pull_reports laws tcpEntries pull (frame.same host entries holds))
+      have holds := frame.walk walk (frame.pull_reports laws tcpEntries pull
+        (frame.phase (.of_rows (congrArg _ host)) entries holds))
       rcases last with ⟨_, is⟩ | ⟨_, _, _, _, is⟩ | ⟨_, _, is⟩ <;> exact frame.same (by rw [is]) (by rw [is]) holds
 
 end

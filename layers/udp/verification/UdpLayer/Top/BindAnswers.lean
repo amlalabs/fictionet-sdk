@@ -121,10 +121,13 @@ private theorem written {s next : Udp X M P R AD} {at_ : Usize} {req : BindReque
   | wrote _ bind _ =>
     exact (Library.ok_pair_inj (bind.symm.trans (socket_bind_bound _ _ _ _ _ req nonzero))).1
 
-/-- What a run of `bind_at` answers has its condition. -/
-private theorem answered {c : Cfg} {n : Usize} {s next : Udp X M P R AD} {q : Run} {ups : List Up'}
-    (sim : Sim mem c s q ups n) (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (cfg : CfgOk c)
-    {at_ : Usize} {req : BindRequest} {outcome : BindOutcome} (run : BindAtRun mem s at_ req outcome next) :
+/-- What `bind_at` answers has its condition, on a table whose bound sockets are the receive ports of a host. -/
+theorem bind_at_answers {c : Cfg} {n : Usize} {s next : Udp X M P R AD} {q : Run}
+    (config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses)
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n)
+    (ports : ∀ p, p ∈ q.host.ports ↔ ∃ i s', BoundAt mem s.rows n i s' ∧ p = portOfSock s')
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (cfg : CfgOk c) {at_ : Usize} {req : BindRequest}
+    {outcome : BindOutcome} (ran : Udp.bind_at mem s at_ req = ok (outcome, next)) :
     match outcome with
     | .Refused why => BindRefusedFor mem c s.rows at_ req why
     | .Bound port => BindTaken mem c s.rows at_ req port := by
@@ -134,10 +137,10 @@ private theorem answered {c : Cfg} {n : Usize} {s next : Udp X M P R AD} {q : Ru
       Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows ask j → j.val < n.val := by
     rintro ask j ⟨_, read, _⟩
     by_contra past
-    cases Library.ok_inj (read.symm.trans (rows.past s.rows n j sim.count (Nat.le_of_not_lt past)))
+    cases Library.ok_inj (read.symm.trans (rows.past s.rows n j count (Nat.le_of_not_lt past)))
   obtain ⟨told, invalid, checked⟩ :=
-    bind_invalid_spec mem cfg sim.config.source4 sim.config.source6 sim.config.addresses req
-  cases run with
+    bind_invalid_spec mem cfg config.source4 config.source6 config.addresses req
+  cases (bind_at_effect mem _ _ _ _ _).mp ran with
   | invalid refused =>
     cases Library.ok_inj (invalid.symm.trans refused)
     exact refused_of_checked checked
@@ -155,10 +158,10 @@ private theorem answered {c : Cfg} {n : Usize} {s next : Udp X M P R AD} {q : Ru
   | noPort valid row free zero draw select =>
     cases Library.ok_inj (invalid.symm.trans valid)
     exact .noEphemeralPort (suits_of_checked checked) ⟨_, row, free⟩ zero
-      (select_ephemeral_none mem (drew_port_sim mem sim) reads select)
+      (select_ephemeral_none mem (s := drewPort s) count ports reads select)
   | drawn valid row free zero draw select write =>
     cases Library.ok_inj (invalid.symm.trans valid)
-    obtain ⟨_, again, _, chosen⟩ := select_ephemeral_spec mem (drew_port_sim mem sim) reads req _
+    obtain ⟨_, again, _, chosen⟩ := select_ephemeral_spec mem (s := drewPort s) count ports reads req _
     cases Library.ok_inj (again.symm.trans select)
     obtain ⟨range, nonzero, apart⟩ := chosen _ rfl
     obtain rfl := written (s := drewPort s) (req := { req with port := _ }) rows nonzero row write
@@ -167,13 +170,13 @@ private theorem answered {c : Cfg} {n : Usize} {s next : Udp X M P R AD} {q : Ru
             apart := fun ⟨j, clash⟩ => apart j (inside clash) clash }
   | inUse valid row free named overlap =>
     cases Library.ok_inj (invalid.symm.trans valid)
-    obtain ⟨_, again, clash⟩ := port_overlaps_spec mem s req n sim.count reads
+    obtain ⟨_, again, clash⟩ := port_overlaps_spec mem s req n count reads
     cases Library.ok_inj (again.symm.trans overlap)
     obtain ⟨j, _, clash⟩ := clash.1 rfl
     exact .inUse (suits_of_checked checked) ⟨_, row, free⟩ named ⟨j, clash⟩
   | named valid row free named apart write =>
     cases Library.ok_inj (invalid.symm.trans valid)
-    obtain ⟨_, again, clash⟩ := port_overlaps_spec mem s req n sim.count reads
+    obtain ⟨_, again, clash⟩ := port_overlaps_spec mem s req n count reads
     cases Library.ok_inj (again.symm.trans apart)
     obtain rfl := written rows named row write
     exact { suits := suits_of_checked checked, free := ⟨_, row, free⟩, nonzero := named, named := fun _ => rfl
@@ -188,7 +191,7 @@ theorem udp_bind_answers {c : Cfg} {facts : Facts} {n : Usize} {s next : Udp X M
     {at_ : Usize} {req : BindRequest} {outcome : BindOutcome} (ran : Udp.bind_at mem s at_ req = ok (outcome, next)) :
     (∀ why, outcome = .Refused why ↔ BindRefusedFor mem c s.rows at_ req why) ∧
       ∀ port, outcome = .Bound port → BindTaken mem c s.rows at_ req port := by
-  have answer := answered related.sim rows cfg ((bind_at_effect mem _ _ _ _ _).mp ran)
+  have answer := bind_at_answers related.sim.config related.sim.count related.sim.ports rows cfg ran
   cases outcome with
   | Refused _ =>
     refine ⟨fun why => ⟨fun told => ?_, fun holds => ?_⟩, fun _ told => by cases told⟩
@@ -198,6 +201,7 @@ theorem udp_bind_answers {c : Cfg} {facts : Facts} {n : Usize} {s next : Udp X M
     refine ⟨fun why => ⟨fun told => (by cases told), fun holds => absurd holds answer.not_refused⟩, fun _ told => ?_⟩
     cases told; exact answer
 
+#print axioms bind_at_answers
 #print axioms udp_bind_answers
 
 end UdpLayerTop

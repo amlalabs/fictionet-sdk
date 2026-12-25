@@ -50,7 +50,7 @@ theorem ipEvQuiet_of_normal (ev : FictionetSpec.Ip.Host.Whole.Ev) :
   ⟨(fun _ h => nomatch h), (fun _ h => nomatch h)⟩
 
 theorem ipEvQuiet_of_configuredReconfig6 (ev : FictionetSpec.Ip.Host.Whole.Ev)
-    (e6 : List fictionet_layer_ip.Cidr6) (gw6 : Aeneas.Std.U128) (t : Aeneas.Std.U64)
+    (e6 : IpLayerHost.Addresses6) (gw6 : Aeneas.Std.U128) (t : Aeneas.Std.U64)
     (six' : FictionetSpec.Ip.Host.Whole.Six) :
     IpEvQuiet (.evolved (.configuredReconfig6 ev e6 gw6 t six')) :=
   ⟨(fun _ h => nomatch h), (fun _ h => nomatch h)⟩

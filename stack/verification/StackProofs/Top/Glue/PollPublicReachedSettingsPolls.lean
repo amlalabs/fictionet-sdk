@@ -107,7 +107,9 @@ theorem poll_ingress_single (frame : TcpPhaseFrame tcp I)
   have asked := frame.ingress_entry entry
     (frame.same (b := (clockedSockets start.sockets timed.stack.last_now).tcp) held ⟨rfl, rfl, rfl⟩ rfl rfl)
   cases receive with
-  | empty _ => exact asked
+  | empty _ _ finish _ =>
+    unfold sockets.upper.SocketSet.finish_poll at finish
+    exact frame.same (sweep finish (frame.same asked ⟨rfl, rfl, rfl⟩ rfl rfl)) ⟨rfl, rfl, rfl⟩ rfl rfl
   | frame _ _ _ deliver _ _ pull finish _ =>
     have pulled := frame.pull_phase pull (frame.deliver_frame deliver asked)
     unfold sockets.upper.SocketSet.finish_poll at finish

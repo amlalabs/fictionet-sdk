@@ -60,7 +60,7 @@ theorem owed_places {state : p.State} {m : PublicModel p} (reached : PublicReach
     (starts : ∀ q, m.base.ipStart q → q.ring = 4) : state.ifaceState.stack.ip.host.icmp.count.val = 4 := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached.lower.lower.ip
   obtain ⟨_, start, same⟩ := routedRuns_ring at_.runs
-  exact at_.inv.shadowRouted.ringFrozen.symm.trans (same.trans (starts _ start.2.2.2.2.2.2))
+  exact at_.inv.ringFrozen.symm.trans (same.trans (starts _ start.2.2.2.2.2.2))
 
 theorem Answering.frame {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
     (bare : state.ifaceState.stack.link.medium = .Ip) (ring : ∀ q, m.base.ipStart q → q.ring = 4)
@@ -73,7 +73,7 @@ theorem Answering.frame {state : p.State} {m : PublicModel p} (reached : PublicR
     ∃ owed', Answering g clock held most (past ++ [frame.val]) owed' stack set ∧ Adds g held clock frame.val owed owed' := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := reached.lower.lower.ip
   have packet := plain.packet
-  obtain rfl : netsOf e4 = held := atSt.inv.toRoutedInv.reading.2.2.1 ▸ at_.nets
+  obtain rfl : netsOf e4 = held := atSt.inv.reading.2.2.1 ▸ at_.nets
   obtain ⟨-, -, time⟩ := callTime_eq_val_of_le_max_instant reached.lower.maxTime
   obtain ⟨owed', left⟩ := frame_left (s := state.ifaceState.stack) atSt ⟨_, _, _, _, PublicPollAt.udpSince reached⟩ bare (packet.2.2.2.2.1.trans at_.limit) at_.owes
     (by rw [owed_places reached ring, ← at_.owes.frames_len]; exact few)

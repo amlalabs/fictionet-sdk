@@ -33,7 +33,7 @@ structure V6SentPacket (c : Config) (to_ from_ : U128) (x : Icmp6Message) (f : S
 
 /-- The frame `f` that `v6.send` owes for an ICMPv6 message `x` in the pieces `d0`, `d1`, `d2`,
 by name. -/
-structure V6SentFrame (c : Config) (e6 : List Cidr6) (gw : U128) (to_ from_ : U128) (x : Icmp6Message)
+structure V6SentFrame (c : Config) (e6 : Addresses6) (gw : U128) (to_ from_ : U128) (x : Icmp6Message)
     (d0 d1 d2 : Slice U8) (room : Usize) (f : StackBoundary.Frame) : Prop where
   length_eq : f.bytes.length = 48 + d0.length + d1.length + d2.length
   length_le : f.bytes.length ≤ room.val + 48
@@ -45,7 +45,7 @@ structure V6SentFrame (c : Config) (e6 : List Cidr6) (gw : U128) (to_ from_ : U1
 `h'` and the frame owed, if any. -/
 structure V6SendPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e6 : List Cidr6) (gw : U128)
+    (c : Config) (e6 : Addresses6) (gw : U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (to_ from_ : U128) (msg : fictionet_proto_ip.icmp.Message) (x : Icmp6Message)
     (d0 d1 d2 : Slice U8) (room : Usize)
@@ -68,7 +68,7 @@ structure V6SendPost
 /-- Full 3-piece specification of `v6.send` with universal MTU. -/
 theorem v6_send_spec_3
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e6 : List Cidr6) (gw : U128)
+    (c : Config) (e6 : Addresses6) (gw : U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hml : MemLaws mem) (hcfg : host.config = c) (hmtu_hi : c.mtu.val ≤ 65535)
     (howes : Owes mem host.icmp q.owed)

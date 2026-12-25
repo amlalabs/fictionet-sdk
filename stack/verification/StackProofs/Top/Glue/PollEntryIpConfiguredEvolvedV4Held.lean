@@ -26,7 +26,7 @@ private abbrev IpTakesEv4 (R MB : Usize) :=
 /-- Held-datagram invariant for a completed IPv4 reassembly directly on
 `IpEvolvedInv` with live `r4`/`r6` and retained legacy reassemblies/owed frames. -/
 structure V4HeldEvolved
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) where
   rCfg : HostConfig
@@ -79,7 +79,7 @@ structure V4HeldEvolved
 
 /-- Native `Takes.held` on `V4HeldEvolved` returns `ok (some hd.u)`. -/
 theorem v4_held_evolved_held
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hd : V4HeldEvolved c e4 e6 r4 r6 g4 g6 s q) :
@@ -102,7 +102,7 @@ other slots and owed frames, and when `refused = some (some which)` ticks
 monotonically and runs `v4_refused_evolved` (producing an exact `.handBack4`
 step unconditionally). -/
 theorem v4_held_evolved_release
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hd : V4HeldEvolved c e4 e6 r4 r6 g4 g6 s q)

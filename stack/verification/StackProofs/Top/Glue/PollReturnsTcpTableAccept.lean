@@ -20,29 +20,19 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 
 variable (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-variable (tcpRows : RowsLawful
-  tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-include tcpEntries tcpRows
+include tcpEntries
 
 /-- A fresh row keeps the TCP table ready. -/
 theorem TcpTableReady.listen_fresh {ss after : Socks} {endpoint options result}
     (ready : TcpTableReady tcp ss.tcp) (arm : ListenFreshRun tcp udp ss endpoint options result after) :
     TcpTableReady tcp after.tcp := by
   cases arm with
-  | full add => exact ready.add_tcp tcpEntries add
-  | listening add set listen =>
+  | noName => exact ready
+  | full _ add => exact ready.add_tcp tcpEntries add
+  | listening _ add set listen =>
     have tag := StackEffect.add_tcp_tagged tcpEntries add
     exact ((ready.add_tcp tcpEntries add).call tag (tcp_set_options_kept tcpEntries set)).call tag
       (tcp_listen_kept tcpEntries listen)
-  | listenRefused add set listen _ remove =>
-    have tag := StackEffect.add_tcp_tagged tcpEntries add
-    exact TcpTableReady.remove_tcp tcpEntries tcpRows
-      (((ready.add_tcp tcpEntries add).call tag (tcp_set_options_kept tcpEntries set)).call tag
-        (tcp_listen_kept tcpEntries listen)) tag remove
-  | optionsRefused add set _ remove =>
-    have tag := StackEffect.add_tcp_tagged tcpEntries add
-    exact TcpTableReady.remove_tcp tcpEntries tcpRows
-      ((ready.add_tcp tcpEntries add).call tag (tcp_set_options_kept tcpEntries set)) tag remove
 
 /-- `accept` with a listener whose row, if any, has a tag other than 0 keeps the TCP table ready. -/
 theorem TcpTableReady.accept {ss after : Socks} {listener : sockets.listener.Listening} {answer kept}
@@ -50,13 +40,13 @@ theorem TcpTableReady.accept {ss after : Socks} {listener : sockets.listener.Lis
     (run : sockets.listener.SocketSet.accept tcp udp ss listener = ok (answer, after, kept)) :
     TcpTableReady tcp after.tcp := by
   cases accept_run run with
-  | unarmed _ arm => exact ready.listen_fresh tcpEntries tcpRows arm
-  | unarmedRefused _ arm => exact ready.listen_fresh tcpEntries tcpRows arm
+  | unarmed _ arm => exact ready.listen_fresh tcpEntries arm
+  | port | hopLimit => exact ready
   | stale => exact ready
   | pending => exact ready
   | relisten row _ _ _ listen => exact ready.call (minted _ row) (tcp_listen_kept tcpEntries listen)
   | relistenRefused row _ _ _ listen _ => exact ready.call (minted _ row) (tcp_listen_kept tcpEntries listen)
-  | handover _ _ _ _ arm => exact ready.listen_fresh tcpEntries tcpRows arm
+  | handover _ _ _ _ arm => exact ready.listen_fresh tcpEntries arm
 
 #print axioms TcpTableReady.accept
 

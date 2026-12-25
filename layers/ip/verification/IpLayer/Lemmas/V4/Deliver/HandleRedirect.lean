@@ -30,7 +30,7 @@ open scoped Classical
 paths `st'` and owed frames `owed'` after it, and the host `h'` that implements it. -/
 structure RedirectReply
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (t : Nat) (w : List UInt8)
     (link : StackBoundary.LinkCast) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (act : Icmp4Action)
     (st' : HostPaths) (owed' : List StackBoundary.Frame) : Prop where
@@ -43,7 +43,7 @@ structure RedirectReply
 /-- What `v4.handle_redirect` does with a received ICMPv4 Redirect `w`. -/
 structure HandleRedirectPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (t : Nat) (w : List UInt8)
     (link : StackBoundary.LinkCast) (sender : U32) (msg : Slice U8)
     (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
@@ -56,7 +56,7 @@ rerouted (`RedirectApplyPost`). The gateway is no broadcast address, on a connec
 address of the host, the default gateway is no broadcast address, and the path is not direct. -/
 theorem redirect_held_inv
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (qsrc qdst : U32) (qtos : U8) (gw : U32)
     (i21 i22 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (back : Option (PathKey × U32))
@@ -64,7 +64,7 @@ theorem redirect_held_inv
     (hgw4 : bcastHop4 e4 c.gateway4 = false) (hgw_nb : bcastHop4 e4 gw = false)
     (connected : (hostOf c e4 e6 g4 g6).onNet4 (natBytes 4 gw.val) = true)
     (another : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 gw.val) = false)
-    (hndir_f : direct4 (hostOf c e4 [] [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false)
+    (hndir_f : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false)
     (routes : List RouteEntry)
     (hp' : PathsInv c (some (qsrc, qdst, qtos, gw)) { q.paths with routes := routes }) :
     IpInv mem c e4 e6 g4 g6
@@ -97,7 +97,7 @@ theorem redirect_held_inv
 
 theorem handle_redirect_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (w : List UInt8) (hw : WellFormed4 w) (hwh : Whole4 w) (hclean : Clean4 w) (hp1 : v4Protocol w = 1)
@@ -550,7 +550,7 @@ theorem handle_redirect_spec
                 outcome := ⟨rfl, rfl⟩ },
             fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩)
         · -- Matching sender: update the Redirect cache!
-          have hndir_f : direct4 (hostOf c e4 [] [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false := by
+          have hndir_f : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false := by
             rw [← direct4_indep c e4 e6 g4 g6]; exact hbdir_eq.symm
           obtain ⟨i21, i22, back, hredirPost⟩ :=
             redirect_apply mem c e4 e6 g4 g6 s q hinv qsrc qdst qtos gw hndir_f hgw_nb
@@ -583,7 +583,7 @@ theorem handle_redirect_spec
               subst hrs; subst hrd; subst hrt; subst hrg
               have hgw4_ne0 : c.gateway4 ≠ 0#u32 := by
                 intro hgw0
-                have hdir_f : direct4 (hostOf c e4 [] [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false := hndir_f
+                have hdir_f : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false := hndir_f
                 unfold hop4For at hohop_eq
                 rw [hdir_f] at hohop_eq
                 cases hro0 : redirOf s.host with

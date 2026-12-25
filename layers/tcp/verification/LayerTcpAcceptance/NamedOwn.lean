@@ -36,7 +36,7 @@ private theorem row_mut_of_present (laws : TcpStorageLaws mem) (present : SlotSo
 
 /-- A call on a connection that is not CLOSED. -/
 theorem named_open {log : List TcpSettleEv} (base : project log = l)
-    (clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (clock : ClockInv mem laws config key cookieKey deviceMtu s l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)

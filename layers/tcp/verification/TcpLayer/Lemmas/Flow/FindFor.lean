@@ -52,15 +52,14 @@ theorem find_filed_none_of_answers {s : Tcp M Bf Rn Rw Ow}
       (.none (fun way _ below => skips way below))
   exact (TcpEffect.find_filed_effect mem s net sp dp).mpr (.table count none counted other lookup)
 
-/-- With one connection per segment, the place `find_filed` answers is the
-place `find_for` answers. -/
-theorem find_filed_find_for {s : Tcp M Bf Rn Rw Ow}
-    {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {at_ : Usize}
+/-- With one connection per segment, `find_for` answers the place of the connection. -/
+theorem find_for_connection {s : Tcp M Bf Rn Rw Ow}
+    {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {at_ count : Usize}
     (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (one : OneConnection mem s.rows net sp dp)
-    (found : Tcp.find_filed mem s net sp dp = ok (some at_)) :
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
+    (below : at_.val < count.val) (answer : Answers mem s.rows net sp dp at_ .Connection) :
     Tcp.find_for mem s net sp dp = ok (some at_) := by
-  obtain ⟨count, counted, below, answer⟩ := find_filed_connection found
   obtain ⟨res, run⟩ := find_for_ok laws s net sp dp counted
   obtain ⟨count', counted', picks⟩ := (find_for_effect s net sp dp res).mp run
   rw [counted] at counted'
@@ -72,6 +71,17 @@ theorem find_filed_find_for {s : Tcp M Bf Rn Rw Ow}
   | listener _ _ others _ =>
     rcases others at_ below with other | other <;> cases answers_unique answer other
   | none all => cases answers_unique answer (all at_ below)
+
+/-- With one connection per segment, the place `find_filed` answers is the
+place `find_for` answers. -/
+theorem find_filed_find_for {s : Tcp M Bf Rn Rw Ow}
+    {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {at_ : Usize}
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (one : OneConnection mem s.rows net sp dp)
+    (found : Tcp.find_filed mem s net sp dp = ok (some at_)) :
+    Tcp.find_for mem s net sp dp = ok (some at_) := by
+  obtain ⟨_, counted, below, answer⟩ := find_filed_connection found
+  exact find_for_connection laws one counted below answer
 
 /-- When `find_for` answers no row, or a listener, `find_filed` answers none. -/
 theorem find_filed_none_of_find_for {s : Tcp M Bf Rn Rw Ow}

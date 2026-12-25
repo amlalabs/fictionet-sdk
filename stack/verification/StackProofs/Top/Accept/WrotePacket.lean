@@ -3,6 +3,7 @@ import StackProofs.Top.Accept.PacketOf
 import StackProofs.Top.Glue.PollDeadlineIp
 import StackProofs.Top.Glue.PollNetTraceWriteProducerIndex
 import StackProofs.Top.Glue.PollReturnsUnitSends
+import UdpLayer.Top.SentUnit
 
 /-! # What the frame of a transport's unit says
 
@@ -39,8 +40,9 @@ private theorem TurnProduced.frame {turn : p.TransportTurn} {m : PublicModel p} 
     (made : TurnProduced (isIpMediumBool turn.iface.stack.link.medium) turn.iface.stack turn.nextIface.stack now [call]
       prepared writer went [.wrote now write]) (writes : call.op.writes = true)
     (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ m)
-    (sizes : ∀ unit, prepared unit → unit.len.val = unit.requested.payload.val) :
-    ∃ request head room packet, ipCallUnit call = some (request, room.val.drop head.len.val) ∧
+    {Asked : IpSend U32 Unit → Prop}
+    (gives : ∀ unit, prepared unit → unit.len.val = unit.requested.payload.val ∧ Asked unit.requested) :
+    ∃ request head room packet, ipCallUnit call = some (request, room.val.drop head.len.val) ∧ Asked request ∧
       TransportFrame turn request head room packet write.operation.emitted.val := by
   have alone : ipCallsWriting [call] = [call] := by simp [ipCallsWriting, writes]
   cases made with
@@ -50,17 +52,18 @@ private theorem TurnProduced.frame {turn : p.TransportTurn} {m : PublicModel p} 
     have ready := ((IpEffect.header_effect _ _ _ _ _).mp header).1
     obtain ⟨live, clock⟩ := reached.ipRel
     have size : room.length = head.requested.bytes.val := by
-      rw [sized, sizes unit asked]
+      rw [sized, (gives unit asked).1]
       exact (IpLayerPads.header_shape (ipMem p.R p.MB) _ _ _ ready).2.2.symm
     obtain ⟨_, _, _, _, step, event, _⟩ := live.transport_wrap_route ready (fun _ _ => clock) size ran
-    exact ⟨_, head, room, packet, ipCallUnit_wrap header, ready, size, ran,
+    exact ⟨_, head, room, packet, ipCallUnit_wrap header, (gives unit asked).2, ready, size, ran,
       by rw [publicWriteOf_operation]; exact frame, event.packetOf step⟩
 
-/-- **What a transport's step wrote is the frame of the unit it gave IP.** -/
+/-- **What a transport's step wrote is the frame of the unit it gave IP**, and UDP's unit has UDP's protocol number. -/
 theorem _root_.StackGlue.Poll.PublicStepRow.Stands.frame {row : PublicStepRow p} (stands : row.Stands)
     {turn : p.TransportTurn} (kind : row.step.kind.turn = some turn) {now : time.Instant} {call : IpCallAt p.R p.MB}
     {write : DeviceTransmitFrame p.D} (wrote : WroteBy p now (row.step.kind, call) write) :
     ∃ request head room packet, ipCallUnit call = some (request, room.val.drop head.len.val) ∧
+      (∀ turn, row.step.kind = .udp turn → request.protocol = 17#u8) ∧
       TransportFrame turn request head room packet write.operation.emitted.val := by
   obtain ⟨_, reached⟩ := stands.starts turn (IpStepKind.states_of_turn kind)
   obtain ⟨synced, -⟩ := stands.transport turn kind
@@ -79,13 +82,13 @@ theorem _root_.StackGlue.Poll.PublicStepRow.Stands.frame {row : PublicStepRow p}
       refine TurnProduced.frame made writes reached fun unit asked => ?_
       obtain ⟨_, _, ran, sends⟩ := tcp
       cases Library.ok_inj (ran.symm.trans asked)
-      exact (sends unit rfl).size
+      exact ⟨(sends unit rfl).size, fun _ is => by cases is⟩
     | udp medium _ _ made =>
       cases kind
       subst medium
       refine TurnProduced.frame made writes reached fun unit asked => ?_
       obtain ⟨_, _, ran, sends⟩ := udp
       cases Library.ok_inj (ran.symm.trans asked)
-      exact (sends unit rfl).size
+      exact ⟨(sends unit rfl).size, fun _ _ => (UdpLayerTop.udp_prepare_receiver_limit_none _ _ _ _ _ asked).2⟩
 
 end StackAccept

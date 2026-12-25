@@ -54,7 +54,7 @@ theorem release_tcp_leaves {x1} (kept : TableKept tcp N ss.tcp) :
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine release_tcp_leaves ?_); table_same)
 
-/-- `listen_fresh` adds a socket and listens on it, and removes it when it is refused. -/
+/-- `listen_fresh` adds a socket and listens on it, where a name is left. -/
 theorem listen_fresh_leaves {x1 x2} (kept : TableKept tcp N ss.tcp) :
     Answers (sockets.listener.SocketSet.listen_fresh tcp udp ss x1 x2) (fun r => TableKept tcp N r.2.tcp) := by
   unfold sockets.listener.SocketSet.listen_fresh

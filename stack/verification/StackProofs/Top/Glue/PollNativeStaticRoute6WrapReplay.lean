@@ -20,7 +20,7 @@ variable {R MB : Usize}
 /-- The actual IPv6 header and write give a provisional singleton send with
 exact wrapped bytes, the native max clock and persistent send history. -/
 theorem ipNative_route6_wrap_replay
-    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Array U8 16#usize}
     {hop : U128} {address : TakenAddress} {out out' : Slice U8}
@@ -115,7 +115,7 @@ theorem ipNative_route6_wrap_replay
 /-- The actual IPv6 header and write on the off-link static branch give a
 provisional singleton send with exact wrapped bytes and persistent history. -/
 theorem ipNative_static_route6_wrap_replay
-    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Array U8 16#usize}
     {gateway : U128} {address : TakenAddress} {out out' : Slice U8}

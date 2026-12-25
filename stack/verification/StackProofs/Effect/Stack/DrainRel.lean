@@ -61,7 +61,7 @@ def NoticeLog (H : Whole.Hosts) (now : U64) :
 /-- IP's table update after an address report: with the IPv6 table
 changed, `Ip.apply6` rebuilds IP's addresses and gateway; either way IP's
 clock stays. -/
-private theorem apply6_or_keep_now (ip : StackIp R MB) {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+private theorem apply6_or_keep_now (ip : StackIp R MB) {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {q : Whole.State}
     (hinv : IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip q) (now : U64)
     (six' : Configured6) (haddr : six'.addresses = ip.host.six.addresses) (hlen : six'.len = ip.host.six.len)
@@ -86,7 +86,7 @@ private theorem apply6_or_keep_now (ip : StackIp R MB) {c : Config} {e4 : List C
 
 /-- IP takes every queued link notice and keeps its clock. -/
 theorem deliver_notice_now (ip : StackIp R MB) (now : U64) (item : fictionet_layer_link.OwedUp)
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} (hinv : IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip q) :
     ∃ ip', deliver_link_up_notice ip now (LinkLayerState.queuedNotice item) = ok (true, ip') ∧
       ip'.host.now = ip.host.now := by

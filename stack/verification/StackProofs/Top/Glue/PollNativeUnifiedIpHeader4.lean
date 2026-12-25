@@ -31,7 +31,7 @@ theorem IpNativeUnifiedAt.header_never_v4_quiet
         (h ++ [.above (.request rq), .up (.never why)]) ∧
       r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   obtain ⟨ev, step, six, below, above, up, down, untimed⟩ :=
-    ipNativeRoutedInv_header_never4_event atSt.inv.toRoutedInv atSt.aged atSt.hostConfig_eq (by rw [atSt.cfgBase])
+    ipNativeRoutedInv_header_never4_event atSt.inv atSt.aged atSt.hostConfig_eq (by rw [atSt.cfgBase])
       (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination header
   exact atSt.record_header_never_quiet htail rq why now ev (ipEvQuiet_of_evolved_preservesSix six)
     step below above up down untimed
@@ -50,7 +50,7 @@ theorem IpNativeUnifiedAt.header_never_v4
   exact ⟨es, hrel.1, hAt, hOn⟩
 
 theorem IpNativeUnifiedAt.headerRefusal_v4_quiet
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -67,29 +67,19 @@ theorem IpNativeUnifiedAt.headerRefusal_v4_quiet
         IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
           (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
         r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
-  let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
-  have shadowConfig : shadow.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-    unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    change (hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 shadow.q.six).now shadow.q = _
-    rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six (atSt.inv.shadowRouted.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
-  let sSh := withShadowSix s e6
-  have headerSh : Host.header_for (ipMem R MB) sSh.host rq = ok (.Now hd) :=
-    IpLayerTop.header_now_any_table (ipMem R MB) s.host _ _ header
   obtain ⟨g, refused, reason⟩ := configured_headerRefusal_ok s hd.len f selectedLink
   refine ⟨g, refused, reason, fun now => ?_⟩
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   obtain ⟨_, _, reasonSh, e, step, six, below, above, up, down, untimed⟩ :=
-    ipNativeRoutedInv_header_refusal4_event (st := shadow) atSt.inv.shadowRouted atSt.aged
-      shadowConfig (by rw [atSt.cfgBase]) (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination headerSh f selectedLink (r.clock l now)
+    ipNativeRoutedInv_header_refusal4_event atSt.inv atSt.aged
+      atSt.hostConfig_eq (by rw [atSt.cfgBase]) (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination header f selectedLink (r.clock l now)
   let ev : IpNativeRoutedEv := .evolved e
-  have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [ev] shadow := by
-    have initial : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [] shadow := .nil rfl
+  have localRun : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [ev] st := by
+    have initial : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [] st := .nil rfl
     exact .snoc initial ⟨step, IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above above)⟩
   let xs : List IpEv := [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]
-  have reached := atSt.of_routed_shadow_suffix (xs := xs) localRun
-    (fun _ member => by obtain rfl := List.mem_singleton.mp member; exact six)
-    atSt.inv.shadowRouted rfl rfl rfl rfl rfl atSt.v6_entries
+  have reached := atSt.of_routed_suffix (xs := xs) localRun (atSt.hops_after localRun (touchesHops4_of_request above))
+    atSt.inv rfl rfl rfl rfl atSt.v6_entries
     (by rw [IpLayerTop.latest_append, latest_singleton_none r ev untimed, Nat.max_zero]; exact atSt.now_eq)
     atSt.aged
     (by rw [List.flatMap_singleton, show ipNativeRoutedBelow c₀ ev = _ from below]
@@ -101,19 +91,19 @@ theorem IpNativeUnifiedAt.headerRefusal_v4_quiet
         exact .cons (by simp [RfcFormIpReading.ipReading, ipAddrOf_eq]) .nil)
     (errorTimes4_request (rq := RfcFormIpReading.ipRequestOf rq)
       ⟨step, IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above above)⟩ above)
-    (.inl (unjudged_of_request above)) (by simp [xs]) (touchesHops4_of_request above)
+    (.inl (unjudged_of_request above)) (by simp [xs])
   have timed : r.At (r.clock l now) [ev] := by
     intro event member t time
     rw [List.mem_singleton.mp member, show r.time ev = none from untimed] at time
     cases time
   exact ⟨[ev], ⟨⟨c, e4, e6, r4, r6, _, reached⟩, htail.snoc (ipEvQuiet_of_evolved_preservesSix six)⟩, timed,
     fun _ later => ipNativeRouted_onTime_from_of_runs atSt.runsInit
-      (fun k a member _ => atSt.inv.shadowRouted.sound k a member) reached.runsInit atSt.inv.shadowRouted.heldNone
-      (atSt.inv.shadowRouted.owedFits atSt.mtu_eq_base) timed
+      (fun k a member _ => atSt.inv.sound k a member) reached.runsInit atSt.inv.heldNone
+      (atSt.inv.owedFits atSt.mtu_eq_base) timed
       rfl later⟩
 
 theorem IpNativeUnifiedAt.headerRefusal_v4
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -150,7 +140,7 @@ theorem IpNativeUnifiedAt.header_v4_quiet
     · intro now _ out fits payload
       obtain ⟨_, _, bytes⟩ := IpLayerPads.header_shape (ipMem R MB) s rq hd header
       have length : out.length = hd.requested.bytes.val := by omega
-      obtain ⟨s', out', es, _, actual, _, same, _, _, _, _, _, reached, timed, onTime⟩ :=
+      obtain ⟨s', out', es, _, actual, _, same, _, _, _, reached, timed, onTime⟩ :=
         atSt.wrap_v4_quiet htail destination header now out length
       exact ⟨s', out', es, actual, same, reached, timed, onTime⟩
     · intro f selected

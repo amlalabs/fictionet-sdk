@@ -95,7 +95,7 @@ theorem GroupsHeld.start {initial : p.State} {start : PublicNetStart p initial} 
     GroupsHeld initial.ifaceState.stack.ip [] := by
   obtain ⟨_, _, _, _, _, st, held⟩ := reached.lower.lower.ip
   have ready := held.multicastReady
-  have whole := held.inv.toRoutedInv
+  have whole := held.inv
   have runs := held.runs
   have empty := made.ipLog
   have fresh : ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart st := by
@@ -117,7 +117,7 @@ theorem group_call_tables {before : p.State} {m : PublicModel p} (reached : Publ
         (liveGroups6 before.ifaceState.stack.ip) answer (liveGroups4 out.ip) (liveGroups6 out.ip) ∧
       out.ip.host.groups4_len.val ≤ 8 ∧ out.ip.host.groups6_len.val ≤ 8 := by
   obtain ⟨_, _, _, _, _, st, held⟩ := reached.lower.lower.ip
-  have whole := held.inv.toRoutedInv
+  have whole := held.inv
   have native := stack_group_call_native ran held.multicastReady (whole.live.1.trans held.addrs4Eq.symm)
     whole.groups4Take whole.groups6Take whole.ringFrozen
   have before4 : liveGroups4 before.ifaceState.stack.ip = st.groups4 := whole.groups4Take

@@ -51,7 +51,6 @@ private theorem IpNativeUnifiedAt.address_unchanged_quiet
       runs := runs
       inv := inv'
       noStale4 := by rw [hhost]; exact atSt.noStale4
-      lt1280NoV6 := by rw [hhost]; exact atSt.lt1280NoV6
       kept := kept_native_routed_append (runs_start_imp (fun _ hi =>
           ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs) atSt.kept
         rfl rfl .nil .nil
@@ -78,10 +77,10 @@ private theorem IpNativeUnifiedAt.address_changed_quiet
       Ip.address6 (ipMem R MB) s (callNow now) r_ = ok s2) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Address r_) := by
   obtain ⟨s2, post⟩ := apply6_static_trunc_spec { s with host := { s.host with six := six1 } } (callNow now) r6
-    atSt.inv.shadowRouted.memLaws (by rw [hlen]; exact atSt.inv.sixLen)
+    atSt.inv.memLaws (by rw [hlen]; exact atSt.inv.sixLen)
     (by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact atSt.inv.sixValid)
-    atSt.inv.shadowRouted.routes6Take
-    st.q.owed atSt.inv.shadowRouted.owed atSt.inv.shadowRouted.icmpCountHalf
+    atSt.inv.routes6Take
+    st.q.owed atSt.inv.owed atSt.inv.icmpCountHalf
   let rep := RfcFormIpReading.ipAddressReportOf r_
   exact atSt.reconfig6_arrives_quiet htail s st.q atSt.inv rfl rfl rfl rfl rfl six1 haddr hlen
     (fun _ => by rw [atSt.mtu_eq_base]; exact h1280) (fun low => by omega)

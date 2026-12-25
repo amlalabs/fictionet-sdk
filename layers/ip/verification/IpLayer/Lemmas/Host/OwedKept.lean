@@ -24,7 +24,7 @@ namespace IpLayerOwedKept
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- An IPv6 path has one first hop. -/
-theorem hop6_of_firstHop (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+theorem hop6_of_firstHop (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
     (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
     (hp : PathsInv c redir st) (src : List UInt8) (dst : U128) (tos : Nat) (hop : List UInt8)
     (first : FirstHop (hostOf c e4 e6 g4 g6) st ⟨true, src, natBytes 16 dst.val, tos⟩ hop) :
@@ -37,7 +37,7 @@ theorem hop6_of_firstHop (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : 
       ∃ y, hop6Of c.gateway6 e6 dst = some y ∧ g = natBytes 16 y.val := by
     intro g remote some_ eq
     have no : ¬ (dst.val / 2 ^ 120 = 255 ∨ dst.val / 2 ^ 118 = 1018 ∨
-        e6.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
+        e6.networks.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
           (dst.bv &&& mask6Of cidr.«prefix».val)) = true) := fun yes => by
       have : direct (hostOf c e4 e6 g4 g6) true src (natBytes 16 dst.val) = true := by
         simpa [direct] using hd.mpr yes
@@ -61,7 +61,7 @@ theorem hop6_of_firstHop (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : 
       exact remoteGateway _ remote hg this
 
 /-- The IPv6 recheck keeps an owed frame whose source is held, with its hop. -/
-theorem revalidate_frame6_kept (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+theorem revalidate_frame6_kept (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
     (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
     (hp : PathsInv c redir st) (f : StackBoundary.Frame)
     (ok : OwedFrameOk c e4 e6 g4 g6 redir f) (held : OwedSourceHeld (hostOf c e4 e6 g4 g6) f) :
@@ -100,7 +100,7 @@ theorem revalidate_frame6_kept (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) 
       exact family (by rw [eq]; simp [natBytes])
 
 /-- The hop an owed IPv4 frame has is the one the host's route gives its path now. -/
-theorem owed4_hop (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+theorem owed4_hop (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
     (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
     (hp : PathsInv c redir st) (f : StackBoundary.Frame) (ok : OwedFrameOk c e4 e6 g4 g6 redir f)
     (ipv4 : ¬ (40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6)) :
@@ -118,7 +118,7 @@ theorem owed4_hop (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U3
   exact ⟨s, d, t, y, key, hop, eq⟩
 
 /-- The IPv6 pass of the recheck leaves the owed queue as it was. -/
-theorem recheck6_same (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+theorem recheck6_same (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
     (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
     (hp : PathsInv c redir st) (fs : List StackBoundary.Frame)
     (ok : ∀ f ∈ fs, OwedFrameOk c e4 e6 g4 g6 redir f)
@@ -133,7 +133,7 @@ theorem recheck6_same (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : Lis
 
 /-- The native IPv4 decision for an owed message whose source is held is the hop it has. -/
 theorem owed_hop4_kept (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e4 : List Cidr4) (e6 : List Cidr6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (st : HostPaths) (hp : PathsInv h.config (redirOf h) st)
     {s4 : Slice Cidr4} (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (fits : h.v4_len.val ≤ s4.length) (same : s4.val.take h.v4_len.val = e4)
@@ -196,7 +196,7 @@ theorem owed_hop4_kept (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (la
     simp only [↓reduceIte, run, routedEq, bind_ok, (addrOf_v4 y).1]
 
 /-- An owed message for a 4-octet next hop is an IPv4 one. -/
-theorem owed_ipv4_of_hop (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+theorem owed_ipv4_of_hop (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
     (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
     (hp : PathsInv c redir st) (f : StackBoundary.Frame) (ok : OwedFrameOk c e4 e6 g4 g6 redir f)
     (family : f.nextHop.length = 4) : ¬ (40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6) := by
@@ -211,7 +211,7 @@ theorem owed_ipv4_of_hop (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : 
 
 /-- When the IPv6 addresses or router change, the owed messages kept go from addresses held. -/
 theorem revalidated_held {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c c' : Config}
-    {e4 : List Cidr4} {e6 e6' : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {e4 : List Cidr4} {e6 e6' : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {st : HostPaths}
     {owed' : List StackBoundary.Frame} (inv : IpInv mem c e4 e6 g4 g6 s q)
     (held : ∀ f ∈ q.owed, OwedSourceHeld (hostOf c e4 e6 g4 g6) f)
@@ -222,7 +222,7 @@ theorem revalidated_held {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
 
 /-- The IPv4 pass of the native recheck leaves the owed queue as it was. -/
 theorem recheck4_same (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e4 : List Cidr4) (e6 : List Cidr6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (st : HostPaths) (hp : PathsInv h.config (redirOf h) st)
     {s4 : Slice Cidr4} (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (fits : h.v4_len.val ≤ s4.length) (same : s4.val.take h.v4_len.val = e4)

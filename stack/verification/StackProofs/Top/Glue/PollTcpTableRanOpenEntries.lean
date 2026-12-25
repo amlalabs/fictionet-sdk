@@ -67,17 +67,18 @@ theorem tcp_finish_open_entries
 
 /-- `abort_before_open` leaves the entries and table metadata unchanged, and makes an ABORT of the row. -/
 theorem tcp_abort_before_open_entries {ts ts' : TcpSocks} {slot : Usize} {calls : HostCalls}
-    {es : Slice sockets.TcpEntry} {asks : fictionet_interface_streams.tcp.TcpHostCall → Prop}
+    {es : Slice sockets.TcpEntry} {asks : fictionet_interface_streams.tcp.TcpHostCall → Prop} {aborts : Prop}
+    (may : aborts)
     (run : sockets.tcp_calls.TcpSockets.abort_before_open tcp ts slot = ok ts')
     (named : tcpAbortBeforeOpenCalls tcp ts slot = ok calls)
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
-    TcpTableAfter tcp ts es calls ts' es ∧ ∀ c ∈ calls, TcpUnopened asks slot c := by
+    TcpTableAfter tcp ts es calls ts' es ∧ ∀ c ∈ calls, TcpUnopened asks slot aborts c := by
   obtain ⟨_, _, -, rfl⟩ := StackEffect.tcpSockets_abort_before_open_ran run
   obtain ⟨_, asked, named⟩ := Library.bind_ok_inv named
   obtain rfl := Library.ok_inj named
   obtain ⟨number, ans, rfl, answered⟩ := tcpAbortAtCall_answered asked
   exact ⟨by split <;> exact .of_same read (List.forall_mem_singleton.mpr ⟨_, rfl⟩),
-    List.forall_mem_singleton.mpr (.abort number answered)⟩
+    List.forall_mem_singleton.mpr (.abort may number answered)⟩
 
 section
 
@@ -96,7 +97,7 @@ theorem tcp_open_refused_entries {error : fictionet_interface_streams.tcp.TcpErr
     (run : sockets.tcp_calls.TcpSockets.open_refused tcp ts call error = ok (result, ts'))
     (named : tcpOpenRefusedCalls tcp ts call error = ok calls)
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
-    ∃ es', TcpTableAfter tcp ts es calls ts' es' ∧ TcpOpenCalls (· = call) slot calls result := by
+    ∃ es', TcpTableAfter tcp ts es calls ts' es' ∧ TcpOpenCalls (· = call) slot False calls result := by
   rcases StackEffect.tcpSockets_open_refused_ran run with ⟨other, rfl, rfl⟩ | ⟨rfl, _, mid, pulled, rest⟩
   · obtain rfl : [] = calls := by cases error <;> first | exact absurd rfl other | exact Library.ok_inj named
     exact ⟨es, .refl read, List.forall_mem_nil _⟩
@@ -105,7 +106,7 @@ theorem tcp_open_refused_entries {error : fictionet_interface_streams.tcp.TcpErr
   obtain ⟨set, count, now, epoch, took, es1, read1, length, entry⟩ :=
     tcp_pull_reports_entries entriesLaw pulled pullNamed read
   have left : TcpTableAfter tcp ts es pulls mid es1 := ⟨set, count, now, epoch, read1, length, entry⟩
-  have took : ∀ c ∈ pulls, TcpUnopened (· = call) slot c := fun c mem => by
+  have took : ∀ c ∈ pulls, TcpUnopened (· = call) slot False c := fun c mem => by
     obtain ⟨_, rfl⟩ := took c mem
     exact .pull _
   rcases rest with ⟨rfl, rfl, rfl⟩ | ⟨rfl, said, host, called, rfl, rfl⟩
@@ -120,11 +121,11 @@ theorem tcp_open_refused_entries {error : fictionet_interface_streams.tcp.TcpErr
 theorem tcp_ask_open_entries (ran : StackEffect.OpenAsked tcp ts call result ts')
     (named : tcpAskOpenCalls tcp ts call = ok calls)
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
-    ∃ es', TcpTableAfter tcp ts es calls ts' es' ∧ TcpOpenCalls (· = call) slot calls result := by
+    ∃ es', TcpTableAfter tcp ts es calls ts' es' ∧ TcpOpenCalls (· = call) slot False calls result := by
   obtain ⟨said, host, called, rest⟩ := ran
   have left : TcpTableAfter tcp ts es [(.inl (call, tcpNoOctets), .inl (said, []))] { ts with host } es :=
     .of_same read (List.forall_mem_singleton.mpr ⟨_, rfl⟩)
-  have first := TcpOpenCalls.of_answer (asks := (· = call)) rfl (answers called)
+  have first := TcpOpenCalls.of_answer (asks := (· = call)) (aborts := False) rfl (answers called)
   unfold tcpAskOpenCalls at named
   rw [called, Std.bind_ok] at named
   rcases rest with ⟨e, rfl, refused⟩ | ⟨other, rfl, rfl⟩
@@ -149,7 +150,9 @@ theorem tcp_listen_after_time_wait_entries
     (named : tcpListenAfterTimeWaitCalls tcp ts at_ port bound = ok calls)
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
     ∃ es', TcpTableAfter tcp ts es calls ts' es' ∧
-      TcpOpenCalls (· = .OpenPassive at_ port bound) at_ calls result := by
+      TcpOpenCalls (· = .OpenPassive at_ port bound) at_
+        (stream.Tcp.row_state tcp.fictionet_layer_tcpmemoryMemoryInst ts.host at_ = ok (some .TimeWait))
+        calls result := by
   obtain ⟨state, state_, rest⟩ := StackEffect.tcpSockets_listen_after_time_wait_ran run
   unfold tcpListenAfterTimeWaitCalls at named
   rw [state_, Std.bind_ok] at named
@@ -163,10 +166,10 @@ theorem tcp_listen_after_time_wait_entries
   rw [aborted, Std.bind_ok] at named
   obtain ⟨_, restNamed, named⟩ := Library.bind_ok_inv named
   obtain rfl := Library.ok_inj named
-  obtain ⟨left, before⟩ := tcp_abort_before_open_entries aborted firstNamed read
+  obtain ⟨left, before⟩ := tcp_abort_before_open_entries state_ aborted firstNamed read
   obtain ⟨es', more, made⟩ := tcp_ask_open_entries entriesLaw TcpTop.host_call_open_passive_answer
     (StackEffect.tcpSockets_open_passive_ran open_) restNamed left.read
-  exact ⟨es', left.trans more, .after before (by cases opened <;> exact made)⟩
+  exact ⟨es', left.trans more, .after before (by cases opened <;> exact made.mono (fun _ => id) False.elim)⟩
 
 /-- A `listen` that is taken up to its `finish_open`. -/
 private theorem tcp_listen_opening
@@ -180,7 +183,7 @@ private theorem tcp_listen_opening
     ∃ slot nm bound mid es1 first post,
       sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok slot) ∧ endpoint.port ≠ 0#u16 ∧
       sockets.tcp.bound_of endpoint.address = ok bound ∧ TcpTableAfter tcp ts es first mid es1 ∧
-      TcpOpenCalls (· = .OpenPassive slot endpoint.port bound) slot first (.Ok nm : OpenAnswer) ∧
+      TcpOpenCalls (· = .OpenPassive slot endpoint.port bound) slot True first (.Ok nm : OpenAnswer) ∧
       calls = first ++ post ∧ sockets.tcp.TcpSockets.finish_open tcp mid slot nm endpoint = ok ts' ∧
       tcpFinishOpenCalls tcp mid slot nm endpoint = ok post := by
   obtain ⟨slot, bound, opened, one, row, port, bound_, open_, rest⟩ := StackEffect.tcpSockets_listen_taken run
@@ -191,13 +194,15 @@ private theorem tcp_listen_opening
     (StackEffect.tcpSockets_open_passive_ran open_) firstNamed read
   rcases rest with ⟨nm, rfl, finished⟩ | ⟨_, nm, two, rfl, waited, finished⟩
   · obtain ⟨post, postNamed, named⟩ := Library.bind_ok_inv named
-    exact ⟨slot, nm, bound, one, es1, first, post, row, port, bound_, left, made, (Library.ok_inj named).symm, finished,
+    exact ⟨slot, nm, bound, one, es1, first, post, row, port, bound_, left, made.mono (fun _ => id) False.elim,
+      (Library.ok_inj named).symm, finished,
       postNamed⟩
   · obtain ⟨second, secondNamed, named⟩ := Library.bind_ok_inv named
     simp only [waited, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at named
     obtain ⟨post, postNamed, named⟩ := Library.bind_ok_inv named
     obtain ⟨es2, more, last⟩ := tcp_listen_after_time_wait_entries entriesLaw waited secondNamed left.read
-    exact ⟨slot, nm, bound, two, es2, first ++ second, post, row, port, bound_, left.trans more, .after made last,
+    exact ⟨slot, nm, bound, two, es2, first ++ second, post, row, port, bound_, left.trans more,
+      .after (made.mono (fun _ => id) False.elim) (last.mono (fun _ => id) fun _ => trivial),
       (Library.ok_inj named).symm, finished, postNamed⟩
 
 /-- What `listen` leaves in the table when it answers `Ok ()`: at the handle's row, the entry has

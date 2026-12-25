@@ -14,7 +14,8 @@ Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpLayerTopJoin (LayerEvSettle TcpSettleCall TcpSettleAnswer)
-open TcpTop (CallsAnswered)
+open TcpProtoSpec.HostCalls (tcpNameId tcpNameId_inj tcpOcts)
+open fictionet_interface_streams.tcp (TcpName)
 
 set_option autoImplicit false
 
@@ -49,28 +50,39 @@ theorem Tells.no_userCalls (tells : Tells o s r' more g told step) (other : onTc
   unfold TellsTcp at tells
   split at tells <;> first | exact tells | cases other
 
-/-- A call on TCP's sockets adds host calls to TCP's record, each with its answer. -/
-theorem _root_.StackGlue.Poll.PublicCall.Saw.tcp_calls (saw : call.Saw m next seen) :
-    (∃ calls, PublicObservation.tcps seen = tcpHostEvents calls) ∨ onTcp (shownBy call) = false := by
+/-- A call on TCP's sockets adds host calls to TCP's record, each with its answer, and TCP's log has their SENDs. -/
+private theorem _root_.StackGlue.Poll.PublicCall.Saw.tcp_calls (saw : call.Saw m next seen) :
+    (∃ calls, PublicObservation.tcps seen = tcpHostEvents calls ∧ ∀ nm, sentLogged (PublicObservation.tcpSteps seen) nm =
+      (calls.flatMap (TcpTop.sentBy (tcpNameId nm))).flatten) ∨ onTcp (shownBy call) = false := by
   cases saw with
-  | nothing | receiveLimit => exact .inl ⟨[], rfl⟩
-  | tcp _ calls _ steps => exact .inl ⟨calls, tcpRanSeen_tcps steps calls⟩
+  | nothing | receiveLimit => exact .inl ⟨[], rfl, fun _ => rfl⟩
+  | tcp _ calls _ steps _ _ onRecord =>
+    exact .inl ⟨calls, tcpRanSeen_tcps steps calls, fun nm => by
+      rw [sentLogged, tcpRanSeen_tcpSteps, onRecord.sent]⟩
   | poll _ polls => cases call <;> first | exact .inr rfl | cases polls
   | udp _ _ _ named | made _ _ _ _ named | setting _ _ _ _ named =>
     cases call <;> first | exact .inr rfl | exact (named : False).elim
 
-/-- The host calls whose answers the user has are answered one by one. -/
-theorem callsAnswered (calls : List (TcpSettleCall × TcpSettleAnswer))
+/-- Of host calls that all have an answer, the SENDs that TCP took are those the user has on record. -/
+private theorem sentBy_calls {calls : List (TcpSettleCall × TcpSettleAnswer)} (nm : TcpName)
     (answered : ∀ q, UserCall.unanswered q ∉ userCalls (tcpHostEvents calls)) :
-    CallsAnswered (tcpHostEvents calls) := by
+    (calls.flatMap (TcpTop.sentBy (tcpNameId nm))).flatten = tcpOcts (sentIn nm (userCalls (tcpHostEvents calls))) := by
   induction calls with
-  | nil => exact .nil
+  | nil => rfl
   | cons head rest ih =>
+    rw [List.flatMap_cons, List.flatten_append]
     obtain ⟨⟨call, data⟩ | q, answer⟩ := head
     · obtain ⟨said, out⟩ | q := answer
-      · exact .call (ih fun q here => answered q (List.mem_cons_of_mem _ here))
+      · rw [ih fun q here => answered q (List.mem_cons_of_mem _ here)]
+        change _ = tcpOcts (sentIn nm (userCallOf call data said out :: userCalls (tcpHostEvents rest)))
+        cases call <;> cases said <;> try rfl
+        rename_i who _ _
+        by_cases same : who = nm
+        · simp [TcpTop.sentBy, userCallOf, sentIn, same, tcpOcts]
+        · have other : tcpNameId who ≠ tcpNameId nm := fun is => same (tcpNameId_inj is)
+          simp [TcpTop.sentBy, userCallOf, sentIn, same, other]
       · exact (answered call List.mem_cons_self).elim
-    · exact .other nofun nofun (.other nofun nofun (ih answered))
+    · exact ih answered
 
 /-- **`SentTold` goes on over every public call.** -/
 theorem SentTold.of_call (sent : SentTold r.tcpLog r.tcpEvents) (stands : StandsWith o s n before m g r)
@@ -83,11 +95,14 @@ theorem SentTold.of_call (sent : SentTold r.tcpLog r.tcpEvents) (stands : Stands
   rw [valid.follows.base, valid.follows.tcpLog, valid.follows.tcpEvents] at rel'
   rw [← stands.records.tcpLog, ← stands.records.tcpEvents] at rel rel'
   obtain ⟨moves, -⟩ := tells.toldGave (by rw [shown.said]; exact stands.program.accept_known call)
-  refine sent.step moves answered (fun nm sent => ?_) fun nm out named => TcpTop.TcpRel.unsent_of_named rel rel' named
-  rcases saw.tcp_calls with ⟨calls, is⟩ | other
-  · exact TcpTop.TcpRel.sent_of_step rel rel' (is ▸ callsAnswered calls (is ▸ moves.answered)) sent
-  · exact .inl (TcpTop.TcpRel.sent_of_no_send rel rel'
-      (fun _ _ _ _ here => userCalls_ne_nil here (tells.no_userCalls (by rw [shown.said]; exact other))) sent)
+  refine sent.step moves answered (fun nm => ?_) fun nm out named => TcpTop.TcpRel.unsent_of_named rel rel' named
+  change sentLogged (PublicObservation.tcpSteps seen) nm = tcpOcts (sentIn nm (userCalls (PublicObservation.tcps seen)))
+  rcases saw.tcp_calls with ⟨calls, is, entries⟩ | other
+  · rw [entries, is, sentBy_calls nm (is ▸ moves.answered)]
+  · have none_ := tells.no_userCalls (by rw [shown.said]; exact other)
+    rw [sentLogged, TcpTop.no_send_entry rel rel' (fun _ here => userCalls_ne_nil here none_),
+      show userCalls (PublicObservation.tcps seen) = [] from none_]
+    rfl
 
 #print axioms SentTold.of_call
 

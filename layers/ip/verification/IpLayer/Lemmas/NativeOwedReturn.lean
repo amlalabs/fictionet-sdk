@@ -33,6 +33,12 @@ def nativeObservedHop (mem : Mem) (host : HostState) (family : reasm.Version)
   | some answer => returnedHop answer
   | none => none
 
+/-- The hop the IPv6 recheck gives a frame reads only what the choice of a route reads. -/
+theorem nativeObservedHop6_reads (mem : Mem) {a b : HostState} (same : IpLayerHost.SameRouting a b)
+    (now : U64) : nativeObservedHop mem a .V6 now = nativeObservedHop mem b .V6 now := by
+  funext frame
+  rw [nativeObservedHop, nativeOwedFrameDecision6_reads mem same, nativeObservedHop]
+
 /-- A decision that is made is the hop observed. -/
 theorem nativeObservedHop_eq {mem : Mem} {host : HostState} {family : reasm.Version} {now : U64}
     {frame : StackBoundary.Frame} {hop : Option Address}

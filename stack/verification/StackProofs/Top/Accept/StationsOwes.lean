@@ -41,7 +41,7 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
     (prepared : tx.Stack.prepare_lower turn.iface.stack = ok (some (.Ip plan), ready)) :
     NextOwed (StackEffect.Tx.ipMem p.R p.MB) ready.ip (HopRight g step (liveAddrs4 turn.iface.stack.ip)) := by
   have stand := c.stood.stations
-  have limit := c.stood.settings.held.limit
+  have limit := c.stood.with_.settings.limit
   have clock := StackAcceptJoin.clocked_of_stands c.stood.with_.standsAt call c.ran.shown
   have settings := c.settings polls starts reached
   obtain ⟨soon, ms⟩ := c.ran.shown.ms
@@ -52,7 +52,7 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
   obtain ⟨_, _, es, st, ran', atEnd, quiet, -, -, accounted, times, -⟩ :=
     ipNativeUnifiedAt_prepare_spec_quiet _ atSt hostClock
   cases Library.ok_inj (ran'.symm.trans ran)
-  refine IpLayerQueue.Owes.next (ip := ready.ip) atEnd.inv.shadowRouted.owed fun f owed => ?_
+  refine IpLayerQueue.Owes.next (ip := ready.ip) atEnd.inv.owed fun f owed => ?_
   intro hop
   have run := accounted.extends (atSt.control reached.covered)
   have four := (run.hops6 (c₀ := at_.base.ipCfg) fun start => .start start fun _ no => by cases no).owed4 owed hop
@@ -73,11 +73,11 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
   rcases atEnd.hops (PublicReached.takes_no_redirect reached (model ▸ ethernet) here atEnd.kept.below) f owed four with
     ⟨group, goes⟩ | ⟨t, chosen, goes⟩
   · exact ⟨_, .group group goes⟩
-  have addrs : st.addrs4 = liveAddrs4 turn.iface.stack.ip := atEnd.addrs4Eq.trans atSt.inv.toRoutedInv.live.1.symm
+  have addrs : st.addrs4 = liveAddrs4 turn.iface.stack.ip := atEnd.addrs4Eq.trans atSt.inv.live.1.symm
   have gateway : turn.iface.stack.ip.host.config.gateway4 = st.gateway4 :=
-    (congrArg (·.gateway4) atSt.inv.toRoutedInv.cfgEq).trans (congrArg (·.gateway4) atEnd.cfgBase)
+    (congrArg (·.gateway4) atSt.inv.cfgEq).trans (congrArg (·.gateway4) atEnd.cfgBase)
   have routes : st.routes4 = liveRoutes4 turn.iface.stack.ip :=
-    atEnd.routes4Eq.trans atSt.inv.shadowRouted.routes4Take.symm
+    atEnd.routes4Eq.trans atSt.inv.routes4Take.symm
   have by_ : t.val ≤ msOf step.now := by
     refine chosen.le (fun e inside t time => ?_) fun e inside t is => ?_ <;> rcases List.mem_append.mp inside with old | new
     · exact now ▸ reached.ip_times old time
@@ -108,7 +108,7 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
     rw [ite_eq_left (.inr (.inr (.inr group)))] at straight
     exact ⟨_, .group group (by rw [is, straight])⟩
   have mtu : 34 ≤ at_.base.ipCfg.mtu.val := by
-    have least := atEnd.inv.toRoutedInv.cfgOk.mtu_ge
+    have least := atEnd.inv.cfgOk.mtu_ge
     rw [show _ = at_.base.ipCfg.mtu from congrArg (·.mtu) atEnd.cfgBase] at least
     split at least <;> omega
   have held := stand.came_inside clock limit c.ordered c.ran c.ipTimes first follows reached ethernet (model ▸ more)
@@ -120,7 +120,7 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
     · obtain ⟨_, -, rfl⟩ := List.mem_map.mp new
       exact le_rfl
   exact ⟨min step.now (max came.1 (t.val * 1000)), answers.1.2.1, ⟨hop, is, right _ (by omega)⟩,
-    .inr ⟨((atEnd.inv.toRoutedInv.owedWire f owed).2.2 four.version answers.1.1).2, came, there, typed, answers, by omega, by omega⟩⟩
+    .inr ⟨((atEnd.inv.owedWire f owed).2.2 four.version answers.1.1).2, came, there, typed, answers, by omega, by omega⟩⟩
 
 /-- **`CallShows.stations`** -/
 theorem CallRan.stationsRight (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :

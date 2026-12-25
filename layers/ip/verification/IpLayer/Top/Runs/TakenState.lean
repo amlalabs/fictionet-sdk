@@ -45,7 +45,7 @@ theorem IpEvolvedState.takes4_view {st : IpEvolvedState} {view : IpAdmissionView
 open IpEvolvedState in
 theorem IpEvolvedState.takes6_view {st : IpEvolvedState} {view : IpAdmissionView}
     (anyIp : view.config.any_ip = st.anyIp)
-    (addresses : st.q.six.held = view.addresses6.map cidr6Of)
+    (addresses : st.q.six.held = view.addresses6.held.map cidr6Of)
     (routes : view.routes6 = st.routes6) (address : U128) :
     (view.holds6 address || st.takes6 view.stored address) = view.sends6 address := by
   have fits (a : U128) : a.val < 256 ^ 16 := by have := u128_lt a; norm_num at *; omega

@@ -184,7 +184,7 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         rmi_reports (r := { r with reports := rs }) (rs := r.reports) hen.symm hm hhost.symm
       exact Or.inl ⟨rfl, rfl, hslI, hst, hlast, hm0⟩
     · exact Or.inr ⟨hne, hsl0, hst, hlast, rmi_now hm hhost.symm r'.now (Nat.le_refl _)⟩
-  suffices assembled : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' l' ∧
+  suffices assembled : ClockInv mem laws config key cookieKey deviceMtu s' l' ∧
       HostQueueInv mem laws s' l' ∧ RowsInv mem laws config key cookieKey deviceMtu s' cs l' ∧
       NotBeforeInv deviceMtu mem laws s' cs l' ∧ DueInv deviceMtu mem laws s' cs l' by
     obtain ⟨clock, queue, rows, notBefore, due⟩ := assembled

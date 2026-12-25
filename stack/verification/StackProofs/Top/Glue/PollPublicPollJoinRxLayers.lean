@@ -106,7 +106,7 @@ theorem publicIp_mtu {s : StackDriven.IpState p.R p.MB} {h : List PollIpEv}
     (at_ : LayerTimed (PublicIpKept m) m.ipRules T m.ipLog m.ipEvents s h) :
     m.base.mtu.val ≤ 65535 := by
   obtain ⟨l, ⟨⟨⟨c, _, _, _, _, _, rel⟩, _⟩, _⟩, _⟩ := at_
-  have small := rel.inv.shadowRouted.cfgOk.mtu_le
+  have small := rel.inv.cfgOk.mtu_le
   rw [rel.cfgBase] at small
   rw [← m.base.ipMtu]
   exact small

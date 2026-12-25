@@ -133,7 +133,7 @@ theorem tcpTopRel_of_obsEq_with_records
     rw [hS]
   have hclk := hrel.clock_inv
   have hq := hrel.host_queue
-  have nextClock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu a l := by
+  have nextClock : ClockInv mem laws config key cookieKey deviceMtu a l := by
     refine hclk.frame [.rows] ?_ ?_
     · clock_same
     · clock_rest

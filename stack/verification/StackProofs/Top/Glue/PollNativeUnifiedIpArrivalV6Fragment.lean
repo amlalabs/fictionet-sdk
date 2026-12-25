@@ -38,7 +38,6 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
   obtain ⟨a, s', es, _, actual, post, keeps, routes, table, redirect, clock⟩ :=
     arrive_fragment6 atSt.routedAt now (nowT ▸ admitted) p mc decode fragment
   obtain ⟨q', rfl⟩ : ∃ q', _ = { st with q := q' } := ⟨_, keeps⟩
-  have six := (IpLayerTop.arrive_packet StackDriven.ipMem_laws actual).2
   have fit := (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws actual))
   have shown := post.shows
   have run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' } :=
@@ -49,14 +48,14 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
   have timed : r.At (callTime now) es := at_callTime shown.timed
   refine ⟨a, s', actual, by rcases post.arrival with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> trivial, .inl ?_⟩
   rcases post.arrival with ⟨rfl, left⟩ | ⟨rfl, held, e, inside, stamped⟩
-  · obtain ⟨extra, q, here, _, tail, at_, onTime⟩ := atSt.close_v6_fragment htail run shows left table six fit.settled.limits
+  · obtain ⟨extra, q, here, _, tail, at_, onTime⟩ := atSt.close_v6_fragment htail run shows left table fit.settled.limits
       fit.limit4_eq redirect routes admitted timed
       (atSt.in_time (clock.imp_left fun ⟨same, untimed⟩ => ⟨same, congrArg (·.q) (post.still untimed), untimed⟩))
     exact ⟨es ++ extra, fun _ => ⟨⟨_, _, _, _, _, _, here⟩, tail⟩, by rw [clocked]; exact at_,
       by rw [clocked]; exact onTime, (fun no => by cases no), (fun _ no => by cases no)⟩
   · have atNow : s'.host.now = callNow now := clock.resolve_left fun ⟨_, untimed⟩ => by
       cases (untimed e inside).symm.trans stamped
-    obtain ⟨onTime, holds⟩ := atSt.held_v6_fragment htail now run shows held table six fit.settled.limits fit.limit4_eq
+    obtain ⟨onTime, holds⟩ := atSt.held_v6_fragment htail now run shows held table fit.settled.limits fit.limit4_eq
       redirect routes admitted atNow timed
     exact ⟨es, fun no => absurd rfl no, by rw [clocked]; exact timed, by rw [clocked]; exact onTime, fun _ => holds,
       (fun _ no => by cases no)⟩

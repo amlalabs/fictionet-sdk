@@ -21,7 +21,7 @@ variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 private theorem ColdWildcardManySyncRead.udp_done {s : iface.InterfaceOf R MB}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {oldAddrs : UdpEffect.AddressLists}
     (read : ColdWildcardManySyncRead tcp udp s ss ss' oldAddrs) : PublicSyncUdp udp s ss.udp ss'.udp :=
-  ⟨congrArg (·.udp) read.ret.fields, read.table.fields, read.table.addresses, read.ret.payload4, read.ret.payload6⟩
+  ⟨congrArg (·.udp) read.ret.fields, read.table.fields, read.table.addresses⟩
 
 /-- The call while wildcards may wait for lookups, with no premise on what the
 sockets owe or wait for. -/

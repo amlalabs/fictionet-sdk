@@ -20,7 +20,7 @@ variable {R MB : Usize}
 /-- The IP state relation at the interface boundary. Its history includes
 the acquisition input, which has no matching transport answer. -/
 structure IpControlAt (hosts : Whole.Hosts) (cfg : Config)
-    (v4 : List Cidr4) (v6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (v4 : List Cidr4) (v6 : IpLayerHost.Addresses6) (g4 : List U32) (g6 : List U128)
     (ctor : Whole.State → Prop) (ip : StackDriven.IpState R MB)
     (log : List Whole.Ev) (calls : List IpControlEv) (q : Whole.State) : Prop where
   runs : DrawsRun hosts ctor log q
@@ -35,7 +35,7 @@ structure IpControlAt (hosts : Whole.Hosts) (cfg : Config)
 namespace IpControlAt
 
 variable {hosts : Whole.Hosts} {cfg : Config}
-  {v4 : List Cidr4} {v6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+  {v4 : List Cidr4} {v6 : IpLayerHost.Addresses6} {g4 : List U32} {g6 : List U128}
   {ctor : Whole.State → Prop} {ip : StackDriven.IpState R MB}
   {log : List Whole.Ev} {calls : List IpControlEv} {q : Whole.State}
 
@@ -144,7 +144,7 @@ local notation "Layers" => Joined R MB TM UM B G C O U P D A
 /-- Thread the acquisition input through the IP relation while retaining
 the typed socket caches. The Link state and the transport pair stay put. -/
 theorem acquisition
-    {hosts : Whole.Hosts} {cfg : Config} {v4 : List Cidr4} {v6 : List Cidr6}
+    {hosts : Whole.Hosts} {cfg : Config} {v4 : List Cidr4} {v6 : IpLayerHost.Addresses6}
     {g4 : List U32} {g6 : List U128} {ctor : Whole.State → Prop}
     {log : List Whole.Ev} {calls : List IpControlEv} {q : Whole.State}
     (live : PrefixLive tcp udp

@@ -68,7 +68,7 @@ directly from `TcpTopRel` + `Recoverable l t` via `RfcFormTcpUniq`! -/
 theorem ackDeadlines_and_live_of_rel_recoverable {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
-    (hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (ht : s.clock.val ≤ t)
@@ -104,8 +104,8 @@ theorem ackDeadlines_and_live_of_rel_recoverable {mem : memory.Memory M Bf Rn Rw
 theorem onTime_of_rel_same_host_path {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
-    (hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
-    (hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ es))
+    (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
+    (hClk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es))
     (hQ' : HostQueueInv mem laws s' (l ++ es))
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
@@ -168,8 +168,8 @@ theorem onTime_of_rel_same_host_path {mem : memory.Memory M Bf Rn Rw Ow}
 theorem onTime_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
-    (hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
-    (hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ es))
+    (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
+    (hClk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es))
     (hQ' : HostQueueInv mem laws s' (l ++ es))
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)

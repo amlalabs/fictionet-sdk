@@ -34,20 +34,21 @@ structure RoutedPaths (c : Config) (redirect : Option (U32 × U32 × U8 × U32))
 
 /-- The IPv6 addresses and the router of the rules are those of IP's table, and the ones in use are those IP
 holds. -/
-structure RoutedSix (six : Configured6) (e6 : List Cidr6) (gateway6 : U128) (v : Whole.Six) : Prop where
+structure RoutedSix (six : Configured6) (e6 : Addresses6) (gateway6 : U128) (v : Whole.Six) : Prop where
   configured : v.configured = configuredOf six
-  held : v.held = e6.map cidr6Of
+  networks : e6.configured = configuredCidrs six
+  held : v.held = e6.held.map cidr6Of
   gateway : v.gateway = routerOf six.gateway
   router : v.router = routerOf six.router
   default : gateway6 = if six.gateway = 0#u128 then six.router else six.gateway
 
 /-- The next hops IP remembers: none over IPv4 with IPv4 routes, and over IPv6 the one its routes gave at an
 earlier time, before which no route it had then expires. -/
-structure RoutedCache (c : Config) (e6 : List Cidr6) (r4 : List routes.Route4) (r6 : List routes.Route6)
+structure RoutedCache (c : Config) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   last4_empty : r4 ≠ [] → h.last4.2 = none
   last6_valid : ∀ src dst nh, h.last6 = (src, dst, some nh) →
-    e6.any (fun e => decide (e.address = src)) = true ∧
+    e6.held.any (fun e => decide (e.address = src)) = true ∧
     ∃ t₀ : U64, t₀.val ≤ h.now.val ∧
       hop6Of ((selectRoute6 r6 dst t₀).getD c.gateway6) e6 dst = some nh ∧
       (r6 ≠ [] → t₀.val < h.last6_until.val ∧
@@ -56,7 +57,7 @@ structure RoutedCache (c : Config) (e6 : List Cidr6) (r4 : List routes.Route4) (
 /-- The state `s` of IP on the memory `mem` and the state `q` of the rules, for the settings `c`, the addresses
 `e4` and `e6`, the routes `r4` and `r6` and the groups `g4` and `g6`. No finished datagram is held. -/
 structure RoutedInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r4 : List routes.Route4) (r6 : List routes.Route6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) : Prop where
   memLaws : MemLaws mem
   cfgEq : s.host.config = c
@@ -69,7 +70,7 @@ structure RoutedInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   addr4 : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
     s.host.v4_len.val ≤ s4.length ∧ s4.val.take s.host.v4_len.val = e4
   addr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
-    s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6
+    s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6.held
   groups4Len : s.host.groups4_len.val ≤ 8
   groups4Take : s.host.groups4.val.take s.host.groups4_len.val = g4
   groups6Len : s.host.groups6_len.val ≤ 8
@@ -121,7 +122,7 @@ structure RoutedInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 /-- `IpInv` gives every field, for a host without routes. -/
 theorem RoutedInv.of_ipInv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (inv : IpInv mem c e4 e6 g4 g6 s q) :
     RoutedInv mem c e4 e6 [] [] g4 g6 s q := by
   obtain ⟨rows4, _, table4, _⟩ := inv.memLaws.lawR4 s.host.routes4

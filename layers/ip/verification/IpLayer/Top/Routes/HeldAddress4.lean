@@ -18,7 +18,7 @@ theorem holds4_local (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {e4 : List Cidr4} {s4 : Slice Cidr4}
     (readAddresses : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (fits : host.v4_len.val ≤ s4.length) (same : s4.val.take host.v4_len.val = e4)
-    (c : Config) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (address : U32) :
+    (c : Config) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (address : U32) :
     Host.holds4 mem host address = ok ((hostOf c e4 e6 g4 g6).local4 (natBytes 4 address.val)) := by
   obtain ⟨held, run, meaning⟩ := ok_of_spec (holds4_spec mem host s4 readAddresses fits address)
   rw [run]

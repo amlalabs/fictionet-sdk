@@ -3,6 +3,7 @@ import TcpLayer.Effect.Output.TextUntimed
 import TcpLayer.Effect.User.SendRefusal
 import TcpLayer.Lemmas.Data.Ring.FreeRunsWriteSpec
 import TcpLayer.Lemmas.Data.Ring.RingCopyIntoFreeSpec
+import TcpLayer.Top.Calls.RowTakesSend
 
 /-! # `send_slice` and `send_room` of a TCP socket return -/
 
@@ -125,11 +126,12 @@ theorem PublicReached.tcpSendRoom_returns (reached : PublicReached p before m) (
     cases said with
     | Err _ => exact ⟨_, rfl⟩
     | Ok nm =>
-      obtain ⟨may, mays⟩ := tcp_row_may_send_returns before.sockets.tcp slot
+      obtain ⟨_, held⟩ := tcp_row_read before.sockets.tcp slot
+      obtain ⟨takes, asked, -⟩ := TcpTop.row_takes_send_iff p.storage.tcpLayer held
       obtain ⟨room, back, rooms⟩ := reached.tcpLive.layer_send_room nm
       obtain ⟨entries, put, _, borrow, _⟩ := p.storage.tcpEntries before.sockets.tcp.entries
-      simp only [mays, rooms, borrow, Std.bind_ok, uncurry_apply_pair, core.slice.Slice.get_mut]
-      cases may with
+      simp only [asked, rooms, borrow, Std.bind_ok, uncurry_apply_pair, core.slice.Slice.get_mut]
+      cases takes with
       | false => exact ⟨_, rfl⟩
       | true =>
         rcases room with _ | ⟨first, second⟩

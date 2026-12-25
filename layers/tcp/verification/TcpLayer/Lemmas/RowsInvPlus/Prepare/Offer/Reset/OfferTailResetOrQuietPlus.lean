@@ -266,7 +266,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     by_cases hj : j = at_
     · subst hj; simp only [↓reduceIte]; exact (hslot_iff j r2).2 (Or.inl ⟨rfl, rfl⟩)
     · simp only [hj, ↓reduceIte]; exact (hslot_iff j r0).2 (Or.inr ⟨hj, hs0⟩)
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev]) := by
+  have hClk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) := by
     refine hci.frame [.log, .clock, .owed, .owedLen, .turn, .count, .rows] ?_ ?_
     · clock_same
       case key => change s2.key = s.key; rw [h2_key, hs1_key]
@@ -287,6 +287,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     · clock_rest
       case owed_cap_pos => change 0 < ((owedLaw laws).view s2.owed).length; rw [h2_cap]; exact hci.owed_cap_pos
       case owed_cap_ok => change ((owedLaw laws).view s2.owed).length ≤ _; rw [h2_cap]; exact hci.owed_cap_ok
+      case owed_room => change config.resets.val ≤ ((owedLaw laws).view s2.owed).length; rw [h2_cap]; exact hci.owed_room
       case owed_start_lt =>
         change s2.owed_start.val < ((owedLaw laws).view s2.owed).length
         rw [h2_os, hs1_os, h2_cap]; exact hci.owed_start_lt

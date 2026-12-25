@@ -233,7 +233,7 @@ theorem RetainedUdpBundleState.bind {mem : memory.Memory UM U P Rows Addr}
                             let row := shadowRows i sk hi read
                             ⟨row.handle, row.rx, row.tx⟩,
                           shadowRead, shadowOrder⟩ }
-          obtain ⟨po', hpo', _, hPortOk⟩ := select_ephemeral_spec mem simEphemeral hR0 req rand
+          obtain ⟨po', hpo', _, hPortOk⟩ := select_ephemeral_spec mem simEphemeral.count simEphemeral.ports hR0 req rand
           have hpoEq : po' = some port := Library.ok_inj (hpo'.symm.trans hpo)
           have hpne0 : port ≠ 0#u16 := (hPortOk port hpoEq).2.1
           have hsb2' := socket_bind_bound mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst

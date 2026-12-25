@@ -23,7 +23,7 @@ variable {R MB : Usize}
 event. The route is the one the header chose at its own clock, the Redirect and the
 route table stay, and every other native field is read back. -/
 theorem ipNativeRoutedInv_wrap4_of_header
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}

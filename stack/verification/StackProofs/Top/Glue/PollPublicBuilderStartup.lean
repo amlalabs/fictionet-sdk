@@ -360,7 +360,7 @@ theorem builder_cold_tcp_startup_then_recorded_calls_at_reached_clock
       AdmittedLayerStatesLive bundle final := by
   have ctor := initial_sockets_of_builder_cold tcpRows udpLaws.rows entries cold
   have marked := ctor.2.2.2.2.2.1
-  have actualColdGen := ctor.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have actualColdGen := ctor.2.2.2.2.2.2.2.2.2.2.2.1
   have onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu =
       ok { tcp₁ with device_mtu := s.cx.device_ip_mtu } := rfl
   have sockSized := socketSet_new_with_tcp_mtu s.cx.device_ip_mtu cold.sockNew

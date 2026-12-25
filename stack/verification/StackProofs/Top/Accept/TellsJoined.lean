@@ -1,0 +1,81 @@
+import StackProofs.Top.Accept.EndTcpCalls
+import StackProofs.Top.Accept.TellsTcpAccept
+import StackProofs.Top.Accept.TellsTcpConnect
+import StackProofs.Top.Accept.TellsTcpListen
+import StackProofs.Top.Accept.TellsTcpRead
+import StackProofs.Top.Accept.TellsTcpRecvConsume
+import StackProofs.Top.Accept.TellsTcpSend
+import StackProofs.Top.Accept.TellsUdpAddRefused
+import StackProofs.Top.Accept.TellsUdpBindRefused
+import StackProofs.Top.Accept.TellsUdpShown
+import StackProofs.Top.Accept.TellsUdpTaken
+
+/-! # `Tells` after a call, for the calls that are joined
+
+`tellsJoined` names them, by what the program sees of the call. `tellsCall_joined` is `TellsCall` for each.
+
+NOT PROVED, so `false` in `tellsJoined`: `send_room`, `send_written` and `consume` of TCP; `bind` of a UDP
+socket refused for its address; what is sent at UDP. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll
+
+/-- The calls whose answer is proved to be true of the records. -/
+def tellsJoined : ProgramCall → Bool
+  | .tcpRoom .. | .tcpWritten .. | .tcpConsume ..
+  | .udpBind _ _ (.Err .NotLocal) | .udpSend .. | .udpRoom .. | .udpWritten .. => false
+  | _ => true
+
+theorem tellsCall_joined {p : PublicProfile} {before after : p.State} {s : Settings} (call : PublicCall p before after)
+    (addresses : AddressesHeld before.ifaceState.cx) (joined : tellsJoined (shownBy call) = true) :
+    TellsCall codeOffsets s call := by
+  cases call with
+  | addTcp => exact tellsCall_addTcp ..
+  | removeTcp => exact tellsCall_removeTcp ..
+  | releaseTcp => exact tellsCall_releaseTcp ..
+  | abortTcp => exact tellsCall_abortTcp ..
+  | closeTcp => exact tellsCall_closeTcp ..
+  | setTcpOptions => exact tellsCall_setTcpOptions ..
+  | takeTcpIcmpError => exact tellsCall_takeTcpIcmpError ..
+  | takeAbandoned => exact tellsCall_takeAbandoned ..
+  | listen => exact tellsCall_listen ..
+  | connect => exact tellsCall_connect addresses ..
+  | accept => exact tellsCall_accept ..
+  | tcpSendSlice => exact tellsCall_tcpSendSlice ..
+  | tcpRecvSlice => exact tellsCall_tcpRecvSlice ..
+  | tcpReadable => exact tellsCall_tcpReadable ..
+  | tcpPeek => exact tellsCall_tcpPeek ..
+  | tcpPeekSlice => exact tellsCall_tcpPeekSlice ..
+  | addUdp answer =>
+    match answer with
+    | .Ok _ => exact tellsCall_addUdp_given ..
+    | .Err _ => exact tellsCall_addUdp_refused ..
+  | bindUdp _ _ _ answer =>
+    match answer with
+    | .Ok () => exact tellsCall_bindUdp_taken ..
+    | .Err .NotLocal => cases joined
+    | .Err e => exact tellsCall_bindUdp_refused _ _ (by rintro rfl; cases joined)
+  | removeUdp => exact tellsCall_removeUdp ..
+  | closeUdp => exact tellsCall_closeUdp ..
+  | setUdpOptions => exact tellsCall_setUdpOptions ..
+  | takeUdpError => exact tellsCall_takeUdpError ..
+  | udpPeek => exact tellsCall_udpPeek ..
+  | udpPeekSlice => exact tellsCall_udpPeekSlice ..
+  | udpRecv => exact tellsCall_udpRecv ..
+  | udpRecvSlice => exact tellsCall_udpRecvSlice ..
+  | permitBootstrap => exact tellsCall_permitBootstrap ..
+  | endBootstrap => exact tellsCall_endBootstrap ..
+  | _ => first
+    | exact tellsCall_poll _ rfl
+    | exact tellsCall_interface _ rfl rfl
+    | exact tellsCall_setting _ rfl
+    | cases joined
+
+#print axioms tellsCall_joined
+
+end StackAccept

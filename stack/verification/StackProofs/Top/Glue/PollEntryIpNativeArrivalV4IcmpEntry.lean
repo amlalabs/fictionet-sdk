@@ -21,7 +21,7 @@ variable {R MB : Usize}
 or takes a silent receive step. `full` is the handler's check on the arriving
 host: it settles pending responses exactly when the check holds. -/
 def NativeSilentIcmp4Delivery
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (full : StackHost R MB → Prop)
@@ -90,7 +90,7 @@ that entered layer. -/
 theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {full : StackHost R MB → Prop}

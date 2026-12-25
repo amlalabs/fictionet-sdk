@@ -6,7 +6,7 @@ import IpLayer.Effect.Ip.Unblocked
 clearing the deferral makes the next wake immediate. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerQueue IpLayerExpire IpLayerSend
+open fictionet_layer_ip IpLayerHost IpLayerQueue IpLayerExpire IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
 
@@ -16,7 +16,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 theorem max_wake_reasm_empty
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (w : U64)
     (inv : IpInv mem c e4 e6 g4 g6 s q)
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w)

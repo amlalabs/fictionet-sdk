@@ -153,9 +153,8 @@ inductive NativeTcpRoomCall.Ends (handle : sockets.TcpHandle) :
   /-- `poll_egress` ends with `finish_egress_poll` too. -/
   | egressPolled {before after : State} {timestamp} {answer} {ran} :
       Ends handle (.pollEgress (before := before) (after := after) timestamp answer ran)
-  /-- `poll_ingress_single` that had a frame ends with `finish_poll`. With none it does
-  not, and is not here. -/
-  | ingressPolled {before after : State} {timestamp} {answer} {ran} (frame : answer ≠ .None) :
+  /-- `poll_ingress_single` ends with `finish_poll`. -/
+  | ingressPolled {before after : State} {timestamp} {answer} {ran} :
       Ends handle (.pollIngress (before := before) (after := after) timestamp answer ran)
 
 /-- One handle's room through a history, in order. The two options are the room given

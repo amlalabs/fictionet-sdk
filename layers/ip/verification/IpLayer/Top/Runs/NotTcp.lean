@@ -1,0 +1,163 @@
+import IpLayer.Top.Runs.Hops6
+
+/-! # No message of IP's own is one of TCP
+
+What IP owes is ICMP, IGMP or a report of MLD, or a fragment of one. So its header does not name TCP: neither IPv4's
+Protocol field nor IPv6's Next Header field (`ipNativeRoutedRuns_notTcp`). -/
+
+open Aeneas.Std
+open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
+open fictionet_layer_ip IpLayerHost IpLayerMulticast
+
+set_option autoImplicit false
+
+namespace IpLayerTop
+
+/-- The header of the packet does not name TCP. -/
+def NotTcp (b : List UInt8) : Prop := if byteAt b 0 / 16 = 6 then v6NextHeader b ≠ 6 else v4Protocol b ≠ 6
+
+variable {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} {f : StackBoundary.Frame}
+
+/-- Each frame of an answer over IPv4 has the protocol of the answer. -/
+private theorem carries4Reply_protocol {limit : Nat} {out : Ipv4Datagram} {owe : List StackBoundary.Frame}
+    (carries : Carries4Reply limit out owe) (member : f ∈ owe) : v4Protocol f.bytes = out.header.protocol.toNat := by
+  rcases carries with ⟨g, rfl, ⟨encodes, _⟩, _⟩ | ⟨_, dgs, fragments, same, each⟩
+  · rw [List.mem_singleton.mp member, (meaning4_kind encodes.2.2.2.2).1]
+  · obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
+    have insideD : i < dgs.length := by omega
+    have encodes := (each (dgs[i], owe[i]) (List.mem_iff_getElem.mpr ⟨i, by simp; omega, by simp⟩)).1.1
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, protocol, _⟩ :=
+      fragments.2.2.2.2.2 i dgs[i] (List.getElem?_eq_getElem insideD)
+    rw [← protocol, (meaning4_kind encodes.2.2.2.2).1]
+
+private theorem error4_icmp {ctx : Icmp4ErrorContext} {a : Ipv4Arrival} {cause : Icmp4Cause} {full out : Ipv4Datagram}
+    {x : Icmp4Message} {limit cap : Nat} {orig : List UInt8} {owe : List StackBoundary.Frame}
+    (error : Icmp4ErrorResponse ctx a cause full x) (cut : out = full ∨ QuoteCut cap orig full out)
+    (carries : Carries4Reply limit out owe) (member : f ∈ owe) : v4Protocol f.bytes = 1 := by
+  obtain ⟨_, _, _, _, _, _, _, _, icmp, _⟩ := error
+  rw [carries4Reply_protocol carries member, ← icmp]
+  rcases cut with rfl | ⟨_, _, _, header⟩
+  · rfl
+  · rw [header]
+
+private theorem answer4_icmp {ch : Choices} {now : Nat} {paths paths' : HostPaths} {p : List UInt8}
+    {link : StackBoundary.LinkCast} {act : Icmp4Action} {owe : List StackBoundary.Frame}
+    (answer : Answer4 cfg ch now paths p link act owe paths') (member : f ∈ owe) : v4Protocol f.bytes = 1 := by
+  have some_ : owe ≠ [] := List.ne_nil_of_mem member
+  obtain ⟨d, _, sound, bad⟩ := answer.1 (answer.accepted some_)
+  by_cases wrong : ∃ e, Icmp4HasError d.payload e
+  · exact absurd (bad wrong).2.1 some_
+  obtain ⟨x, _, _, _, _, _, _, _, _, ⟨_, _, _, action⟩, owes⟩ := sound (not_exists.mp wrong)
+  cases act with
+  | reply out =>
+    obtain ⟨carries, _⟩ := owes.1.resolve_right fun silent => some_ silent.1
+    rw [carries4Reply_protocol carries member]
+    cases x <;> dsimp only at action
+    case echo =>
+      obtain ⟨_, same, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, icmp, _⟩ := action.resolve_right nofun
+      cases same; exact icmp
+    case timestamp =>
+      obtain ⟨_, _, same, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, icmp, _⟩ :=
+        action.resolve_right nofun
+      cases same; exact icmp
+    case informationRequest =>
+      obtain ⟨_, _, same, _, _, icmp, _⟩ := action.resolve_left nofun
+      cases same; exact icmp
+    all_goals grind
+  | updateRoute _ _ _ => exact absurd owes.1 some_
+  | toTransport _ y => cases y <;> exact absurd owes.1 some_
+  | _ => exact absurd owes.1 some_
+
+/-- What an event about an IPv4 datagram makes is ICMP. -/
+private theorem takenStep_icmp4 (four : touchesHops4 ev ≠ false) (step : TakenStep wide cfg ipChoices q ev q')
+    (member : f ∈ owedMadeBy ev) : v4Protocol f.bytes = 1 := by
+  cases ev with
+  | icmp4 => obtain ⟨-, -, -, _, _, answer, -⟩ := step; exact answer4_icmp answer member
+  | completeReasmIcmp4 =>
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, _, _, answer, -⟩ := step
+    exact answer4_icmp answer member
+  | handBack4 =>
+    obtain ⟨rfl | ⟨_, _, _, cut, carries, error⟩, _⟩ := step
+    · cases member
+    · exact error4_icmp error cut carries member
+  | expireReasm4 =>
+    obtain ⟨_, _, _, _, _, ⟨rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, cut, carries, error⟩, _⟩ := step
+    · cases member
+    · exact error4_icmp error cut carries member
+  | setGateway4 => cases member
+  | _ => exact absurd rfl four
+
+private theorem NotTcp.icmp4 (version : byteAt f.bytes 0 / 16 = 4) (icmp : v4Protocol f.bytes = 1) :
+    NotTcp f.bytes := by
+  rw [NotTcp, ite_eq_right (by omega), icmp]; decide
+
+private theorem takenStep_notTcp (step : TakenStep wide cfg ipChoices q ev q') (member : f ∈ owedMadeBy ev) :
+    NotTcp f.bytes := by
+  by_cases six : touchesHops4 ev = false
+  · have packet := takenStep_makes6 six step member
+    rw [NotTcp, ite_eq_left packet.version]; exact packet.next
+  · exact .icmp4 (takenStep_makes4 six step member).2 (takenStep_icmp4 six step member)
+
+private theorem frameFrom_notTcp (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6) :
+    NotTcp (call.frameFrom addrs4 addrs6).bytes := by
+  cases call with
+  | join4 | leave4 =>
+    simp only [MulticastCall.frameFrom, MulticastCall.octetsFrom, NotTcp, igmpPacket_protocol]
+    split
+    · rename_i six; rw [igmpPacket_eq] at six; exact absurd six (by simp [byteAt, igmpHeader, igmpHdr]; decide)
+    · decide
+  | join6 | leave6 => simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, NotTcp, mldPacket, byteAt, v6NextHeader]
+
+variable {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
+
+/-- No message that an event makes is one of TCP. -/
+theorem ipNativeRoutedStep_notTcp (step : IpNativeRoutedStep c₀ st e st') (member : f ∈ owedMade e) :
+    NotTcp f.bytes := by
+  cases e with
+  | orderedExpire4 =>
+    obtain ⟨_, _, _, _, _, ⟨rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, error, cut, carries, _⟩, _⟩ := step
+    · cases member
+    · exact .icmp4 (carries4Reply_packet carries f member).2 (error4_icmp error cut carries member)
+  | routedRedirect4 => cases member
+  | evolved ev =>
+    replace step := step.1
+    cases ev with
+    | normal ev =>
+      obtain ⟨⟨_, _, host, rfl⟩, -⟩ := step
+      by_cases settings : ev.Reconfig
+      · cases ev <;> first | exact False.elim settings | cases member
+      · exact takenStep_notTcp (takenStep_self.2 ((hostStep_iff settings).1 host)) member
+    | routed => obtain ⟨_, _, _, _, _, _, whole, rfl⟩ := step; exact takenStep_notTcp (takenStep_self.2 whole) member
+    | taken => obtain ⟨_, _, _, _, _, _, _, taken, rfl⟩ := step; exact takenStep_notTcp taken member
+    | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; cases member
+    | routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; cases member
+    | configuredExpire4 =>
+      obtain ⟨_, _, _, _, _, ⟨rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, error, cut, carries, _⟩, _⟩ := step
+      · cases member
+      · exact .icmp4 (carries4Reply_packet carries f member).2 (error4_icmp error cut carries member)
+    | setting ev =>
+      cases ev with
+      | group change =>
+        obtain ⟨_, _, born, _⟩ := step
+        replace member := Option.mem_toList.mp member
+        rw [born, IpGroupCall.bornIn] at member
+        split at member <;> cases member
+        exact frameFrom_notTcp ..
+      | _ => cases member
+    | _ => cases member
+
+/-- **No message that IP owes is one of TCP.** -/
+theorem ipNativeRoutedRuns_notTcp {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
+    {log : List IpNativeRoutedEv} (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st) :
+    ∀ f ∈ st.q.owed, NotTcp f.bytes := by
+  induction runs with
+  | nil start => rw [start.2.2.2.2.1.2.1]; nofun
+  | snoc _ step ih =>
+    intro f member
+    have among := ((List.sublist_append_right ..).map _ |>.trans (ipNativeRoutedStep_owed step)).subset
+      (List.mem_map_of_mem (f := owedWire) member)
+    obtain ⟨g, old, same⟩ := List.mem_map.mp among
+    rw [← show g.bytes = f.bytes from congrArg Prod.fst same]
+    exact (List.mem_append.mp old).elim (ih g) (ipNativeRoutedStep_notTcp step)
+
+end IpLayerTop

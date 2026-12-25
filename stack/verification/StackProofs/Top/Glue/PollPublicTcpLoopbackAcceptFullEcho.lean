@@ -17,7 +17,7 @@ theorem bare_ip_loopback_tcp_accept_full_then_first_echo
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
-    (options : sockets.tcp.TcpOptions) :
+    (options : sockets.tcp.TcpOptions) (hopLimit : options.hop_limit ≠ some 0#u8) :
     ∃ fixture : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey,
       ∃ opened : BareIpLoopbackTcpOpenedState fixture serverPort clientPort,
         ∃ first : BareIpLoopbackPoll1SynOutcome opened,
@@ -48,7 +48,7 @@ theorem bare_ip_loopback_tcp_accept_full_then_first_echo
                     second.synAckTx.srvNext64) := by
   obtain ⟨fixture, opened, first, second, third, established, accepted, same, full⟩ :=
     bare_ip_loopback_tcp_accept_full_with_allocation sources ports ipv4Ids id tcpKey udpKey
-      serverPort clientPort serverNonzero clientNonzero distinct options
+      serverPort clientPort serverNonzero clientNonzero distinct options hopLimit
   exact ⟨fixture, opened, first, second, third, established, accepted, same, full,
     bare_ip_loopback_tcp_echo_first_after_established third established⟩
 

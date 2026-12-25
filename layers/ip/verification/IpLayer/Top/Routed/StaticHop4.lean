@@ -63,7 +63,7 @@ private def fallbackHop4Routed (c : Config) (e4 : List Cidr4) (sg : Option U32) 
 private theorem hop4WithStatic_eq_fallback_routed (c : Config) (e4 : List Cidr4)
     (redir : Option (U32 × U32 × U8 × U32)) (sg : Option U32) (src dst : U32) (tos : U8) :
     hop4WithStatic c e4 redir sg src dst tos =
-      if direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then some dst
+      if direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then some dst
       else match redir with
         | some (rs, rd, rt, rg) =>
           if rs = src ∧ rd = dst ∧ rt = tos then gatewayHop4 e4 rg else fallbackHop4Routed c e4 sg
@@ -73,7 +73,7 @@ private theorem hop4WithStatic_split_some_routed
     {c : Config} {e4 : List Cidr4}
     {redir : Option (U32 × U32 × U8 × U32)} (usable : RedirUnicast e4 redir)
     {sg : Option U32} {src dst y : U32} {tos : U8}
-    (hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
+    (hdir : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
     (hhop : hop4WithStatic c e4 redir sg src dst tos = some y) :
     (∃ rg, redir = some (src, dst, tos, rg) ∧ y = rg) ∨
     ((∀ rs rd rt rg, redir = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos)) ∧
@@ -98,7 +98,7 @@ private theorem hop4WithStatic_split_some_routed
 /-- Exact equivalence between RFC `FirstHop` under `hostConfigWithStatic ... sg none`
 and native `hop4WithStatic`, directly on `RoutedPaths` + `RedirUnicast`. -/
 theorem firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
     (consistent : RoutedPaths c redir paths) (usable : RedirUnicast e4 redir)
@@ -113,7 +113,7 @@ theorem firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
   · let cfg' := hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
     have hdir_cfg' : direct cfg' false (natBytes 4 src.val) (natBytes 4 dst.val) =
-        direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
+        direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
       unfold direct cfg' hostConfigWithStatic; simp only [Bool.false_eq_true, ↓reduceIte]
       exact direct4_indep c e4 e6 g4 g6 _ _
     have hnot_rep : ∀ g, ¬ Replaceable cfg' paths false g := fun g hr => by
@@ -162,7 +162,7 @@ theorem firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
             exact ⟨c.gateway4, hred_fall c.gateway4 (by simp [fallbackHop4Routed, hgw0, gatewayHop4,
               not_bcastHop4_of_legal c e4 e6 g4 g6 k rfl hrem_h c.gateway4 legal]), rfl⟩
     · rintro ⟨y, hhop, rfl⟩
-      cases hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
+      cases hdir : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
       | true =>
         rw [hop4WithStatic_eq_fallback_routed, hdir] at hhop
         simp only [↓reduceIte, Option.some.injEq] at hhop; subst hhop

@@ -73,7 +73,7 @@ theorem owing_row
     exact absurd none_ some_
 
 /-- What was due now is answered, or its ACK is one that `owing_row` finds a row for. -/
-theorem answered_or_owed (clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+theorem answered_or_owed (clock : ClockInv mem laws config key cookieKey deviceMtu s l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
@@ -117,7 +117,7 @@ private theorem seen_before (reads : HostReads (tcpLocalConfigOf config.receive_
   rfl
 
 /-- With no ACK due before `t`, the answers are still in time at `t`. -/
-theorem refusalsDue_of_quiet (clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+theorem refusalsDue_of_quiet (clock : ClockInv mem laws config key cookieKey deviceMtu s l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (due : DueInv deviceMtu mem laws s cs l)
@@ -140,7 +140,7 @@ theorem refusalsDue_of_quiet (clock : ClockInv mem laws config.receive_bytes key
   · exact absurd ⟨marked, ready⟩ (idle active.2.1 notListen notSent)
 
 /-- Where no row has an ACK to send or a deferred one, every answer went. -/
-theorem refusalsAnswered_of_idle (clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+theorem refusalsAnswered_of_idle (clock : ClockInv mem laws config key cookieKey deviceMtu s l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (due : DueInv deviceMtu mem laws s cs l)
