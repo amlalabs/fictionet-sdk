@@ -33,21 +33,27 @@ is, why, and whether it is meant to go away. Kinds are as in
   resolved is never taken by a peer's packet and gives way only to another
   lookup of this host's, least recently updated first. When the cache lacks a
   target, an ARP request goes as soon as the one-per-second per-target spacing
-  allows, with no global hold-back.
+  allows and a place is free for it. But for the case below, a lookup of this
+  host's keeps its place until it has an answer, or until a second after its
+  third request; then the failure is told to IP and the place is free at once. A
+  place remembers one failure, for as long as its hold lasts ("Hold after a
+  failed IPv4 lookup"), so with a hold of more than three seconds the next
+  failure there is told only when that hold ends. A place also keeps the time of
+  the last request for its target for a second. While every place is kept so,
+  the request for one more target waits.
 
   A pair the program names (`learn_neighbour4`) is merged as one from a peer's
   ARP packet that is not gratuitous (next section); one for a group or broadcast
   address is not taken. If its address has a place already (its pair in date or
-  not, its lookup under way, or its failed lookup still held), the pair goes
-  there, and a place that was this host's stays this host's. Otherwise it takes
-  a free place. With none free it takes the place of a lookup of this host's
-  whose first request is not written yet, unless a request for that address went
-  within the last second; a peer's packet never does this. That lookup starts
-  again when its datagram is next tried. With no such lookup the pair takes the
-  place of a peer's pair, least recently updated first. In a place it took from
-  the free ones, a lookup or a peer, it counts as a peer's pair and gives way as
-  one. With none of these places it is not kept. The call does not say whether
-  the pair was kept.
+  not, or its lookup under way), the pair goes there, and a place that was this
+  host's stays this host's. Otherwise it takes a free place. With none free it
+  takes the place of a lookup of this host's whose first request is not written
+  yet, unless a request for that address went within the last second; a peer's
+  packet never does this. That lookup starts again when its datagram is next
+  tried. With no such lookup the pair takes the place of a peer's pair, least
+  recently updated first. In a place it took from the free ones, a lookup or a
+  peer, it counts as a peer's pair and gives way as one. With none of these
+  places it is not kept. The call does not say whether the pair was kept.
 - **RFC 826 (Packet Reception, Packet Generation):** assumes an unbounded
   translation table and states no rule against dropping an entry early (its
   "Related issue" section notes aging as optional). RFC 1122 section 2.3.2.1
