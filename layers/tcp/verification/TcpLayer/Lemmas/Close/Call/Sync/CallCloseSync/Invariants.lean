@@ -594,7 +594,7 @@ theorem close_sync_invariants
               exact read.le.trans (max_le (Nat.le_max_right _ _) le_rfl)
             have clocked : X.val ≤ now1.val := by have := hclk'.row_now_le nm.row r' hslotI'; rwa [hr1_eq'] at this
             rw [hinc1_ent, hr1_eq']
-            exact (hdue.window_waits nm.row r inc ha0).owing (.inl rfl) (by simp)
+            exact (hdue.window_waits nm.row r inc ha0).owing (.inl rfl) (by simp [NoSegment])
               (fun e added => by
                 rw [List.mem_singleton.mp added]
                 exact ((((hwfI.connected hft_r).una_since.trans hX.1).trans clocked).trans called))

@@ -45,7 +45,7 @@ theorem deferRow_windowWaits {a : Agreed} {log : List (Entry M)}
       (deferRow c).timers.persist = c.timers.persist :=
     show (TcpEffect.waitTimers c).persist = _ from
       congrArg conn.Timers.persist (TcpEffect.waitTimers_deferred first)
-  refine ⟨waits.shut, fun _ => .inl marked, fun k x m stood at_ => ?_⟩
+  refine ⟨waits.since, waits.counted, fun _ => .inl marked, fun k x m stood at_ => ?_⟩
   unfold TextWaitsFrom PersistHeld
   rw [persist rfl]
   change (TcpEffect.armDeferredPersist row now).val ≤ max row.now.val _ ∨

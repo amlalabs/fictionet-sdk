@@ -27,10 +27,11 @@ namespace TcpLayerTopTimersRowEmitResidual
 variable {deviceMtu : U32} {M B E Rw Ow : Type} {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-  {l : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn B E} {inc : Inc Msg} {tx : Tx} {more : SendMore}
+  {l₀ l : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn B E} {inc : Inc Msg} {tx : Tx} {more : SendMore}
   {built : output.Built} {len : Usize} {now end_ : U64} {matched : Prop}
 
 theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.log))
+    (matched₀ : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l₀ nm row inc)
     (same : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm after (Inc.appendOwn inc [.entry (.sent tx more)]))
     (four : HasFourTuple after.state) (wf : ConnectedRowWfWith laws matched after)
     (ready : PreparedRowReady iR iM eR eM row built len)
@@ -54,7 +55,7 @@ theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.l
     have := cursor.max_val
     simp only [conn.Conn.send] at *
     omega
-  obtain ⟨retrans, persist⟩ := TcpLayerTopTimersWaits.sent_empty run
+  obtain ⟨retrans, counted, persist⟩ := TcpLayerTopTimersWaits.sent_empty run
     (UScalar.eq_of_val_eq (by have := fun some_ => empty (.inl some_); simp at this ⊢; omega))
     (Classical.not_not.mp fun some_ => empty (.inr some_))
   have waits (due : DataWaits (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
@@ -64,14 +65,30 @@ theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.l
     refine .inl ((post.owes_kept ?_).trans owes)
     exact due.elim (fun text => .inr (.inr (.inr (.inr (.inr (.inr ⟨text, UScalar.eq_of_val_eq (by
       have := congrArg UScalar.val idle; simp only [conn.Conn.send] at *; omega)⟩)))))) fun fin => .inr (.inl fin)
-  rw [appendOwn_agreed, appendOwn_entries] at waits ⊢
-  refine kept.append (fun _ _ => by simp only [conn.Conn.retrans]; rw [retrans]) (fun due => .inl (owing (waits due.1)))
+  have rested (grown : Rested (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
+      (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log)) : Rested inc.agreed (entries inc.log) := by
+    obtain ⟨past, -⟩ := TcpLayerNothingLeft.row_acked same four wf (Bool.and_eq_true_iff.mp grown.1).2 grown.2
+    have := congrArg UScalar.val cursor.una
+    have := congrArg UScalar.val core.send_iss_eq
+    have := cursor.max_val
+    have := ready.una_max
+    have all : row.send.una = row.send.max := UScalar.eq_of_val_eq (by simp only [conn.Conn.send] at *; omega)
+    have past : row.send.iss.val < row.send.una.val := by simp only [conn.Conn.send] at *; omega
+    obtain ⟨-, una, nxt, acked, -⟩ := matched₀.snd_sync ready.live (all ▸ past)
+    have syn := (Bool.and_eq_true_iff.mp grown.1).1
+    rw [appendOwn_entries] at syn
+    refine ⟨Bool.and_eq_true_iff.mpr ⟨?_, acked.trans (decide_eq_true past)⟩, una.trans ((congrArg (UInt32.ofNat ·.val) all).trans nxt.symm)⟩
+    simpa [peerSyn, rxs, proj, Entry.event?, Event.rx?] using syn
+  rw [appendOwn_agreed, appendOwn_entries] at waits rested ⊢
+  refine kept.append (fun _ _ _ => by simp only [conn.Conn.retrans]; rw [retrans])
+    (fun grown => by simp only [conn.Conn.send_cold, conn.Conn.retrans]; rw [counted, retrans]; exact kept.counted (rested grown))
+    (fun due => .inl (owing (waits due.1)))
     (fun _ due _ from_ => from_.of_frame (fun _ => owing (waits due.1)) (congrArg UScalar.val core.now_eq).ge
       post.ecn_hold_kept (congrArg UScalar.val (post.retransmit_kept_empty
         (Classical.not_not.mp fun moved => empty (cursor.end_ne.mp moved)))).ge
       (persist (waits due.1) idle) (by simp only [conn.Conn.retrans]; rw [retrans])
       (by simp only [conn.Conn.retrans]; rw [retrans]))
-    (fun i e at_ _ => ?_) fun i x m at_ _ => ?_
+    (fun _ i e at_ _ => ?_) fun i x m at_ _ => ?_
   · obtain rfl := List.mem_singleton.mp (List.mem_of_getElem? at_)
     simp only [conn.Conn.retrans]
     rw [retrans]

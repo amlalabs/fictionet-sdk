@@ -22,7 +22,16 @@ def WaitQuiet : Entry M → Prop
   | .user _ (.send text ..) => text = []
   | _ => True
 
-/-- The two logs agree in all that `DataWaits`, `IdleShut` and `TextWaits` read. -/
+/-- The entry is no segment. -/
+def NoSegment : Entry M → Prop
+  | .sent .. | .received .. | .wire (.sent _) | .wire (.received _) => False
+  | _ => True
+
+theorem WaitQuiet.noSegment {e : Entry M} (quiet : WaitQuiet e) : NoSegment e := by
+  unfold WaitQuiet at quiet
+  split at quiet <;> first | exact quiet.elim | trivial | (unfold NoSegment; split <;> simp_all)
+
+/-- The two logs agree in all that `DataWaits`, `RestedWith` and `TextWaits` read. -/
 structure SameWait (a : Agreed) (log grown : List (Entry M)) : Prop where
   stands : established a (proj grown) = established a (proj log)
   snd : sndState a (proj grown) = sndState a (proj log)
@@ -36,30 +45,45 @@ theorem SameWait.waitsClosed {a : Agreed} {log grown : List (Entry M)} (same : S
   rw [same.stands, same.snd, same.text, same.close, same.fin]
 
 /-- The entry's event, if it has one, is no segment. -/
-private theorem no_segment {e : Entry M} (quiet : WaitQuiet e) {ev : Event} (event : e.event? = some ev) :
+private theorem no_segment {e : Entry M} (quiet : NoSegment e) {ev : Event} (event : e.event? = some ev) :
     ev.tx? = none ∧ ev.rx? = none := by
   unfold Entry.event? at event
   split at event <;> cases event <;> try exact quiet.elim
   cases ev <;> first | exact quiet.elim | exact ⟨rfl, rfl⟩
 
+private theorem segments_snoc (a : Agreed) (log : List (Entry M)) {e : Entry M} (none_ : NoSegment e) :
+    txs (proj (log ++ [e])) = txs (proj log) ∧ rxs (proj (log ++ [e])) = rxs (proj log) ∧
+      sndState a (proj (log ++ [e])) = sndState a (proj log) := by
+  unfold proj
+  rw [List.filterMap_append]
+  cases event : e.event? with
+  | none => simp [event]
+  | some ev =>
+    obtain ⟨no_tx, no_rx⟩ := no_segment none_ event
+    refine ⟨by simp [txs, event, no_tx], by simp [rxs, event, no_rx], ?_⟩
+    simp only [List.filterMap_cons, event, List.filterMap_nil]
+    unfold sndState
+    rw [Progress.withPrefix_append, List.foldl_append]
+    cases ev with
+    | sent => cases no_tx
+    | received => cases no_rx
+    | _ => rfl
+
+/-- Only a segment starts or ends a rest. -/
+theorem Rested.of_append {a : Agreed} {log es : List (Entry M)} (rested : Rested a (log ++ es))
+    (none_ : ∀ e ∈ es, NoSegment e) : Rested a log := by
+  induction es using List.reverseRecOn with
+  | nil => rwa [List.append_nil] at rested
+  | append_singleton before e ih =>
+    refine ih ?_ fun e inside => none_ e (List.mem_append_left _ inside)
+    have read := segments_snoc a (log ++ before) (none_ e (List.mem_append_right _ List.mem_cons_self))
+    rw [← List.append_assoc] at rested
+    unfold Rested established peerSyn at rested ⊢
+    rwa [read.2.1, read.2.2] at rested
+
 private theorem sameWait_snoc (a : Agreed) (log : List (Entry M)) {e : Entry M} (quiet : WaitQuiet e) :
     SameWait a log (log ++ [e]) := by
-  have read : txs (proj (log ++ [e])) = txs (proj log) ∧ rxs (proj (log ++ [e])) = rxs (proj log) ∧
-      sndState a (proj (log ++ [e])) = sndState a (proj log) := by
-    unfold proj
-    rw [List.filterMap_append]
-    cases event : e.event? with
-    | none => simp [event]
-    | some ev =>
-      obtain ⟨no_tx, no_rx⟩ := no_segment quiet event
-      refine ⟨by simp [txs, event, no_tx], by simp [rxs, event, no_rx], ?_⟩
-      simp only [List.filterMap_cons, event, List.filterMap_nil]
-      unfold sndState
-      rw [Progress.withPrefix_append, List.foldl_append]
-      cases ev with
-      | sent => cases no_tx
-      | received => cases no_rx
-      | _ => rfl
+  have read := segments_snoc a log quiet.noSegment
   have no_sent : ∀ s m, e ≠ .sent s m := by rintro s m rfl; exact quiet
   refine ⟨by unfold established peerSyn; rw [read.2.1, read.2.2], read.2.2, ?_, ?_, by unfold ourFinSeq; rw [read.1]⟩
   · have sent : sentNew a (log ++ [e]) = sentNew a log := by
@@ -82,6 +106,11 @@ private theorem sameWait_snoc (a : Agreed) (log : List (Entry M)) {e : Entry M} 
     | user t c => cases c <;> first | exact quiet.elim | simp [Entry.closeCall]
     | _ => simp [Entry.closeCall]
 
+theorem SameWait.rested {a : Agreed} {log grown : List (Entry M)} (same : SameWait a log grown) :
+    Rested a grown ↔ Rested a log := by
+  unfold Rested
+  rw [same.stands, same.snd]
+
 theorem SameWait.of_quiet (a : Agreed) (log : List (Entry M)) {es : List (Entry M)} (quiet : ∀ e ∈ es, WaitQuiet e) :
     SameWait a log (log ++ es) := by
   induction es using List.reverseRecOn with
@@ -97,29 +126,32 @@ theorem SameWait.of_quiet (a : Agreed) (log : List (Entry M)) {es : List (Entry 
 theorem WindowWaits.quiet {row : conn.Conn Bf Rn} {a : Agreed} {log es : List (Entry M)}
     (kept : WindowWaits row a log) (quiet : ∀ e ∈ es, WaitQuiet e)
     (dated : ∀ e ∈ es, row.retrans.una_since.val ≤ e.time) : WindowWaits row a (log ++ es) :=
-  kept.append (fun _ _ => le_rfl) (fun waits => kept.closed ((SameWait.of_quiet a log quiet).waitsClosed.mp waits))
-    (fun _ _ _ => id) (fun _ e at_ _ => dated e (List.mem_of_getElem? at_))
+  kept.append (fun _ _ _ => le_rfl) (fun rested => kept.counted ((SameWait.of_quiet a log quiet).rested.mp rested))
+    (fun waits => kept.closed ((SameWait.of_quiet a log quiet).waitsClosed.mp waits))
+    (fun _ _ _ => id) (fun _ _ e at_ _ => dated e (List.mem_of_getElem? at_))
     (fun _ _ _ at_ _ => (quiet _ (List.mem_of_getElem? at_)).elim)
 
-/-- A step without an arrival that leaves the row owing a segment, as a SEND, a CLOSE or a timer does, takes the
+/-- A step without a segment that leaves the row owing a segment, as a SEND, a CLOSE or a timer does, takes the
 clause with it. A hold stays, or it is over. -/
 theorem WindowWaits.owing {before after : conn.Conn Bf Rn} {a : Agreed} {log es : List (Entry M)}
     (kept : WindowWaits before a log) (owes : RowReadyOrDeferred after)
-    (no_arrival : ∀ x m, .received x m ∉ es) (dated : ∀ e ∈ es, before.retrans.una_since.val ≤ e.time)
+    (none_ : ∀ e ∈ es, NoSegment e) (dated : ∀ e ∈ es, before.retrans.una_since.val ≤ e.time)
     (now : before.now.val ≤ after.now.val := by exact le_rfl)
     (una_since : after.retrans.una_since = before.retrans.una_since := by rfl)
     (held : PersistHeld before → PersistHeld after ∨ after.timers.persist.val ≤ after.now.val := by exact .inl)
     (persist : after.timers.persist.val ≤ before.timers.persist.val := by exact le_rfl)
     (first : after.retrans.first_handoff = before.retrans.first_handoff := by rfl)
-    (retry : after.retrans.retry_since = before.retrans.retry_since := by rfl) :
+    (retry : after.retrans.retry_since = before.retrans.retry_since := by rfl)
+    (counted : after.send_cold.ts_bytes_at = before.send_cold.ts_bytes_at := by rfl) :
     WindowWaits after a (log ++ es) :=
-  kept.append (fun _ _ => by rw [una_since]) (fun _ => .inl owes)
+  kept.append (fun _ _ _ => by rw [una_since])
+    (fun rested => by rw [counted, una_since]; exact kept.counted (rested.of_append none_)) (fun _ => .inl owes)
     (fun _ _ since waits => by
       rcases waits with due | still | put_off
       · exact .inl (persist.trans (due.trans (max_le_max_right _ now)))
       · exact (held still).elim (.inr ∘ .inl) fun over => .inl (over.trans (le_max_left _ _))
       · exact .inr (.inr (by rw [first, retry]; exact ⟨put_off.1, put_off.2.1, .inl owes⟩)))
-    (fun _ e at_ _ => una_since ▸ dated e (List.mem_of_getElem? at_))
-    (fun _ x m at_ _ => absurd (List.mem_of_getElem? at_) (no_arrival x m))
+    (fun _ _ e at_ _ => una_since ▸ dated e (List.mem_of_getElem? at_))
+    (fun _ _ _ at_ _ => (none_ _ (List.mem_of_getElem? at_)).elim)
 
 end TcpLayerTopInv

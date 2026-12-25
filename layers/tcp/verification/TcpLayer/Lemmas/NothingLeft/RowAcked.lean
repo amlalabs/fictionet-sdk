@@ -93,14 +93,16 @@ theorem _root_.TcpLayerTopInv.WindowWaits.of_flight
     (same : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc) (four : HasFourTuple row.state)
     (wf : ConnectedRowWfWith laws matched row) (flight : row.send.una.val < row.send.max.val) {after : conn.Conn Bf Rn} :
     WindowWaits after inc.agreed (entries inc.log) :=
-  .of_idle fun idle => Nat.ne_of_lt flight
-    (congrArg UScalar.val (row_acked same four wf (Bool.and_eq_true_iff.mp idle.1).2 idle.2).2.1)
+  .of_idle fun rested => Nat.ne_of_lt flight
+    (congrArg UScalar.val (row_acked same four wf (Bool.and_eq_true_iff.mp rested.1).2 rested.2).2.1)
 
 /-- With nothing that waits the row keeps the clause, whatever happens to its persist timer. -/
 theorem _root_.TcpLayerTopInv.WindowWaits.unwaited {before after : conn.Conn Bf Rn} {a : Agreed} {log : List (Entry Msg)}
     (kept : WindowWaits before a log) (none_ : ¬ DataWaits a log)
-    (una_since : after.retrans.una_since = before.retrans.una_since := by rfl) : WindowWaits after a log where
-  shut k e stood at_ := una_since ▸ kept.shut k e stood at_
+    (una_since : after.retrans.una_since = before.retrans.una_since := by rfl)
+    (counted : after.send_cold.ts_bytes_at = before.send_cold.ts_bytes_at := by rfl) : WindowWaits after a log where
+  since shut k e stood at_ := una_since ▸ kept.since shut k e stood at_
+  counted rested := by rw [counted, una_since]; exact kept.counted rested
   closed waits := absurd waits.1 none_
   text _ _ _ stood _ := absurd stood.now.1 none_
 

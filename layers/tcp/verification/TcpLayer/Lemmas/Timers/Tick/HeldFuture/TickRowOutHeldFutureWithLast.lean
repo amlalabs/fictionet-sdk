@@ -367,7 +367,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         obtain ⟨w, _, hw⟩ := TcpEffect.settle_exists r2.timers
         have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := [e0]) (cs' := newCs)
           (inc := inc) (inc' := inc') bR bM eR eM hB hftI hunaI keptIdleFields.owes (Or.inr hdeadI) hr2 hw
-          (by rw [hid]; exact hcs) (by rw [hid]; exact newLast) rfl hpr hlog nofun
+          (by rw [hid]; exact hcs) (by rw [hid]; exact newLast) rfl hpr hlog trivial
           rowClock.le (hretI.1.trans rowClock.ge) (by exact_flag hno')
           (fun mask' heq => by rw [hid]; exact hrm2 mask' heq w)).1
         have hT := slotInv_tick_tail hC (show HasFourTuple r2.state by rw [k1]; exact hft) k9

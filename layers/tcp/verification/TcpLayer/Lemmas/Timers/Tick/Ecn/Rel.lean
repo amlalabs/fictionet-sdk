@@ -385,7 +385,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         (cs' := csSnoc cs nm pre inc (.entry (.timerExpired now.val))) (inc := inc) (inc' := inc')
         bR bM eR eM hB hftI hunaI keptIdleFields.owes (Or.inl rfl) hr2 hw (by rw [hid]; exact hcs)
         (by rw [hid]; simp [csSnoc, hinc']) rfl hpr
-        (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired now.val)) nofun rowClock.le
+        (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired now.val)) trivial rowClock.le
         (hretI.1.trans rowClock.ge) (by exact_flag hno')
         (fun mask' heq => by rw [hid]; exact hrm2 mask' heq w)).1
       have hT := slotInv_tick_tail hC (show HasFourTuple r2.state by rw [k1]; exact hft) k9

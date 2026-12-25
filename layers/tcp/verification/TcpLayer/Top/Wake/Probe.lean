@@ -62,7 +62,7 @@ private theorem wake_or_put_off (rel : TcpRel mem laws config key cookieKey devi
     have := wf.una_since
     have := wf.rto_max
     refine .inr ⟨row.retrans.una_since.val + row.rtt.rto.val, by omega, by omega, .inr ?_⟩
-    have since : (row.retrans.una_since.val : Rat) ≤ e.time := by exact_mod_cast clause.shut j e shut there
+    have since : (row.retrans.una_since.val : Rat) ≤ e.time := by exact_mod_cast clause.since true j e shut there
     push_cast
     linarith
 
