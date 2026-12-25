@@ -884,7 +884,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       | .beforeSynAck (checks := checks) (unsent := unsent) .. => rw [readUnsent checks] at unsent; cases unsent
     obtain ⟨g1, g2, g3, gBuf, gEarly⟩ := arrive_ack_go iR iM eR eM c sg st0 c1 hU2 hst hsr hsy hc1
     subst g1
-    obtain ⟨c2, c3, hc3, hc'recv, recv2, state2, ring2, early2, fin2⟩ :=
+    obtain ⟨c2, c3, hc3, hc'recv, -, recv2, state2, ring2, early2, fin2⟩ :=
       go_tail_text iR iM eR eM tail
     have hr2 : c2.incarnation.recv = c.incarnation.recv := recv2.trans g2
     have hs2 : c2.incarnation.state = .Established ∨ c2.incarnation.state = .FinWait1 ∨

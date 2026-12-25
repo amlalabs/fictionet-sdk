@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Arrive.ArriveRfc.OldSyn
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.GoRow.Walk
 import TcpLayer.Lemmas.Data.General.Predicted
 import TcpLayer.Lemmas.Data.General.Predicted.Fall
 import TcpLayer.Lemmas.Data.General.Predicted.LiftAt
@@ -20,6 +21,7 @@ open TcpLayerAcceptable (acceptable_spec lifted nativeOk ok_of_spec)
 open TcpProtoSpec (Flags)
 open TcpLayerRowTimers TcpLayerTopDataGeneralOpenBranch TcpLayerTopDataGeneralPredicted
 open TcpLayerTopDataGeneralPredictedFall
+open TcpLayerTopCloseArrivePeerFinGoRow (Synced synced_ne arrive_text_host)
 
 set_option autoImplicit false
 
@@ -106,10 +108,15 @@ private theorem ack_at_una {step : arrive.Step} (takes : Takes lawful c)
       rw [lifted_self c.incarnation.send.una _ (by omega) atAck]
       exact ⟨TcpEffect.ackLow_le_una c, sent⟩) run
 
-/-- **RCV.NXT moves by the whole text of a segment at RCV.NXT that the window and the buffer hold.** -/
+/-- The row took all of the text: RCV.NXT moved by it, and the row is open while RCV.NXT is below its limit. -/
+structure TookText (c next : conn.Conn B E) (count : Nat) : Prop where
+  moved : next.incarnation.recv.next.val = c.incarnation.recv.next.val + count
+  opened : next.incarnation.recv.next.val < seq.LIMIT.val → next.incarnation.state ≠ .Closed
+
+/-- **A row takes the whole text of a segment at RCV.NXT that the window and the buffer hold.** -/
 theorem general_takes_text (takes : Takes lawful c) (text : NextText c sg)
     (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack 0#u8 ce = ok (reply, next)) :
-    next.incarnation.recv.next.val = c.incarnation.recv.next.val + sg.text.val := by
+    TookText c next sg.text.val := by
   obtain ⟨flags, atSeq, atAck, some_, short, fits⟩ := text
   have room := takes.room
   have early := takes.early
@@ -127,13 +134,21 @@ theorem general_takes_text (takes : Takes lawful c) (text : NextText c sg)
   obtain ⟨rfl, recv, open_, ring, sorted⟩ := ack_at_una takes atAck ackRun
   obtain ⟨_, _, _, tail⟩ := aogw_go_run iR iM eR eM c sg bytes sack 0#u8 ce reply next acked run noRst passes noSyn
     ack ackRun
-  obtain ⟨entered, taken, textRun, received, recvIn, stateIn, ringIn, earlyIn, _⟩ :=
+  obtain ⟨entered, taken, textRun, received, ends, recvIn, stateIn, ringIn, earlyIn, _⟩ :=
     TcpLayerArrive.ArriveRfcInternal.go_tail_text iR iM eR eM tail
   rw [recv] at recvIn
   rw [ring] at ringIn
   rw [sorted] at earlyIn
+  have inOpen : entered.incarnation.state = .Established ∨ entered.incarnation.state = .FinWait1 ∨
+      entered.incarnation.state = .FinWait2 := stateIn.symm ▸ open_
+  refine ⟨?_, fun below => ?_⟩
+  swap
+  · rw [ends]
+    rw [received] at below
+    exact (synced_ne (arrive_text_host iR iM eR eM textRun
+      (by rcases inOpen with is | is | is <;> simp [is, Synced]) below).2.1).1
   obtain ⟨storage, view, took⟩ := TcpLayerArrive.arrive_text_inorder iR iM eR eM entered taken sg bytes
-    (stateIn.symm ▸ (open_ : acked.incarnation.state = _ ∨ _)) noSyn (by rw [recvIn]; exact limit)
+    inOpen noSyn (by rw [recvIn]; exact limit)
     (by rw [recvIn, here]) (by rw [recvIn, here]; omega) short (by rw [recvIn]; omega) textRun
   obtain rfl := Library.ok_inj ((lawful.as_ref _).symm.trans view)
   have all : TcpLayerArrive.takenCount entered (sg.text.val - (entered.incarnation.recv.next.val -
@@ -152,7 +167,7 @@ theorem general_takes_text (takes : Takes lawful c) (text : NextText c sg)
 /-- The same on the path without SACK blocks and CE mark, header prediction included. -/
 private theorem open_takes_text (takes : Takes lawful c) (text : NextText c sg)
     (run : arrive.Conn.arrive_open iR iM eR eM c sg bytes = ok (reply, next)) :
-    next.incarnation.recv.next.val = c.incarnation.recv.next.val + sg.text.val := by
+    TookText c next sg.text.val := by
   have general {reply} (run : arrive.Conn.arrive_open_general iR iM eR eM c sg bytes = ok (reply, next)) :=
     general_takes_text takes text
       ((TcpEffect.arrive_open_general_eq iR iM eR eM c sg bytes).symm.trans run)
@@ -165,14 +180,13 @@ private theorem open_takes_text (takes : Takes lawful c) (text : NextText c sg)
   · exact general (arrive_open_fall iR iM eR eM c next reply sg bytes (fun w rm d => predicted ⟨w, rm, d⟩)
       (fun _ d => d.no_text text.some_) run)
 
-/-- **A row that takes a segment at RCV.NXT moves RCV.NXT by the segment's text, unless its timers close it.** -/
+/-- **A row that takes a segment at RCV.NXT takes the segment's text, unless its timers close it.** -/
 theorem row_takes_text (lwE : PoolProofs.Lawful eR eM) {key : Std.Array U8 32#usize}
     {decoded : fictionet_proto_tcp.segment.Decoded} {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
     {offers : Bool} {now : U64} {mtu : U32} (takes : Takes lawful c) (timed : Timed lawful c) (text : NextText c sg)
     (sackless : decoded.options.sack_len = 0#u8)
     (run : arrive_row_with_mtu iR iM eR eM c key decoded sg bytes net sp dp ce offers now mtu = ok (reply, next)) :
-    next.incarnation.state = .Closed ∧ TcpEffect.StaysEmpty c next ∨
-      next.incarnation.recv.next.val = c.incarnation.recv.next.val + sg.text.val := by
+    next.incarnation.state = .Closed ∧ TcpEffect.StaysEmpty c next ∨ TookText c next sg.text.val := by
   obtain ⟨ticked, tick, ended, _⟩ := ticks_first run
   rcases row_ticked lwE timed tick with closed | ⟨_, kept⟩
   · exact .inl (ended closed ▸ ⟨closed, row_ticked_empty tick⟩)
@@ -184,8 +198,7 @@ theorem row_takes_text (lwE : PoolProofs.Lawful eR eM) {key : Std.Array U8 32#us
     TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec iR iM eR eM ticked decoded sg bytes ce offers
       (by rcases takes.state with s | s | s <;> rw [s] <;> nofun)
       (.inl (by rcases takes.state with s | s | s <;> rw [s] <;> nofun)), sackless] at run
-  rw [← kept.recv]
-  refine .inr ?_
+  suffices TookText ticked next sg.text.val from .inr ⟨this.moved.trans (by rw [kept.recv]), this.opened⟩
   rcases TcpLayerWalk.ite_cases run with ⟨_, run⟩ | ⟨_, run⟩
   · exact general_takes_text takes text run
   · exact open_takes_text takes text run

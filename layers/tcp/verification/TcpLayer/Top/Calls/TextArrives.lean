@@ -4,7 +4,7 @@ import TcpLayer.Top.Calls.WaitsStay
 /-! # The call that takes the first text after the answer to a SYN
 
 `text_arrives`: TCP is given the first text for a connection whose row took the answer to its SYN alone. The text can be
-read after the call, or the connection is over. -/
+read after the call, or the connection is over and nothing waits. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -125,15 +125,13 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
     (acks : (parseHeader x.bytes).ack = tx.seg.header.seq + 1)
     (some_ : 20 < x.bytes.length) (fits : irs + 1 + (x.bytes.length - 20) ≤ edge)
     {next : conn.Conn Bf Rn} (slot : SlotSome mem s' nm.row next) (same : next.generation = nm.generation) :
-    next.incarnation.state = .Closed ∨
+    Spent next ∨
       tcpOcts (TcpLayerTopDataRing.ringBytes (bufLaw laws) next.recv_buffer) = x.bytes.drop 20 := by
-  by_cases closed : next.incarnation.state = .Closed
-  · exact .inl closed
   -- The row that took the answer.
   obtain ⟨old, prior, named, onward⟩ := NameKept.of_holders (.of_arrive laws run) next slot same
-  have open_ := fun is => closed (onward.closed is)
-  have was := (answered old prior named).resolve_left open_
-  obtain ⟨cs, c, _, dialled, paired⟩ := dialledRow_of_open rel opened (.of_one one) prior named open_
+  rcases answered old prior named with spent | was
+  · exact .inl (onward.spent spent)
+  obtain ⟨cs, c, _, dialled, paired⟩ := dialledRow_of_open rel opened (.of_one one) prior named was.past.1
   obtain ⟨y, iss, answer, selected, una⟩ := was.log dialled one
   obtain ⟨four, begun⟩ := four_of_synchronized was.past
   have wf := (dialled.active.2.2.1 ▸ dialled.rows.slot_wf _ _ prior).connected four
@@ -181,8 +179,12 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
     · have next := was.next
       have room : edge ≤ old.incarnation.recv.edge.val := was.least.2.2
       omega
-  have moved := (arrival.taken.text_taken timed takes wf.tx_checksum_mtu arrival.matched arrival.dec arrival.made
-    arrival.read text).resolve_left closed
+  obtain ⟨nothing, -⟩ := matched.recv_buf_bytes four begun
+  rw [dialled.ran, (answer.reads _).1] at nothing
+  rcases arrival.taken.text_taken timed takes wf.tx_checksum_mtu arrival.matched arrival.dec arrival.made arrival.read
+    text with ⟨gone, keeps⟩ | ⟨moved, opened_⟩
+  · exact .inl ⟨gone, fun _ => keeps (UScalar.eq_of_val_eq (by change _ = 0; omega))⟩
+  have closed := opened_ (by have := was.next; have := wf.edge_lt_limit; have : edge ≤ old.recv.edge.val := was.least.2.2; omega)
   -- The log after it.
   obtain ⟨past, least_⟩ := (onward.forward was.past).resolve_left closed
   obtain ⟨four', begun'⟩ := four_of_synchronized past
@@ -211,8 +213,6 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
     rw [headerIs]; rcases flags with is | is <;> rw [is] <;> exact ⟨rfl, rfl⟩
   have given_ : receivedStream (entries c'.log) = [] := by
     have before_ : receivedStream (entries c.log) = [] := by
-      have all := (matched.recv_buf_bytes four begun).1
-      rw [dialled.ran, (answer.reads _).1] at all
       exact List.eq_nil_of_length_eq_zero (by omega)
     rw [dialled.log] at before_
     rw [dialled'.log, project_append, toHostLog_append, TcpLayerTopRecoverable.subLog_append, List.map_append,

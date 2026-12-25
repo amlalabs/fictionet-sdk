@@ -83,16 +83,22 @@ theorem NameClosed.of_reading (rel : TcpRel mem laws config key cookieKey device
 
 /-! ## What a call of the host keeps -/
 
+/-- The row is CLOSED, and while the application holds it nothing waits on it. -/
+def Spent (row : conn.Conn Bf Rn) : Prop :=
+  row.incarnation.state = .Closed ∧ (row.orphaned = false → row.recv_buffer.len = 0#usize)
+
 /-- What a step keeps of a row that keeps its name, whoever holds the row after it: a send side that was over stays
-over, a CLOSED row stays CLOSED, and past the handshake RCV.NXT and the right edge of the window do not move back. -/
+over, a CLOSED row stays CLOSED and gets nothing to read, and past the handshake RCV.NXT and the right edge of the window do not move back. -/
 structure Onward (old row : conn.Conn Bf Rn) : Prop where
   shut : TcpEffect.SendShut old → TcpEffect.SendShut row
   closed : old.incarnation.state = .Closed → row.incarnation.state = .Closed
+  spent : Spent old → Spent row
   forward : TcpEffect.Synchronized old.incarnation.state → row.incarnation.state = .Closed ∨
     TcpEffect.Synchronized row.incarnation.state ∧ TcpEffect.received old ≤ TcpEffect.received row
 
 theorem Onward.of_held {old row : conn.Conn Bf Rn} (held : HeldAs old row) : Onward old row :=
-  ⟨held.shut, held.closed, held.forward⟩
+  ⟨held.shut, held.closed, fun ⟨over, empty⟩ =>
+    ⟨held.closed over, fun owned => held.drained over (empty (held.orphaned ▸ owned))⟩, held.forward⟩
 
 /-- Each row that has the name after a step had it before, and the step only took it onward. -/
 def NameKept (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf Rn Rw Ow) (nm : TcpName) : Prop :=
@@ -128,7 +134,7 @@ theorem NameKept.trans {mid : Tcp M Bf Rn Rw Ow} (first : NameKept mem before mi
     (second : NameKept mem mid after nm) : NameKept mem before after nm := fun row slot same =>
   let ⟨_, slot₁, same₁, late⟩ := second row slot same
   let ⟨old, slot₀, same₀, early⟩ := first _ slot₁ same₁
-  ⟨old, slot₀, same₀, late.shut ∘ early.shut, late.closed ∘ early.closed, fun past =>
+  ⟨old, slot₀, same₀, late.shut ∘ early.shut, late.closed ∘ early.closed, late.spent ∘ early.spent, fun past =>
     (early.forward past).elim (.inl ∘ late.closed) fun ⟨mid, low⟩ =>
       (late.forward mid).imp_right (.imp_right low.trans)⟩
 
@@ -160,7 +166,8 @@ theorem NameKept.of_call (below : nm.generation.val ≤ before.generation.val) {
     by_cases here : nm.row = who.row
     · obtain rfl := SlotSome.unique (here ▸ slot) left
       exact ⟨old, here ▸ prior, (UScalar.eq_of_val_eq holder.2.generation).symm.trans same, holder.2.shut,
-        holder.2.closed, holder.2.forward⟩
+        holder.2.closed, fun over => ⟨holder.2.closed over.1, fun owned => nomatch holder.1.symm.trans owned⟩,
+        holder.2.forward⟩
     · obtain ⟨_, prior, held⟩ := others.back _ row here slot
       exact had_before held.toHeldAs prior same
 

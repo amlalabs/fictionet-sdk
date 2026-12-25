@@ -147,6 +147,9 @@ private theorem reads_still (quiet : rxs q = []) : rcvdData a (p ++ q) = rcvdDat
   simp only [TcpLayerTopDataRecv.reads, Prod.mk.injEq] at reads
   exact ⟨reads.1, reads.2.2.1, reads.2.2.2⟩
 
+/-- A connection that received no segment took no octet. -/
+theorem nothing_of_unheard (unheard : rxs p = []) : rcvdData a p = 0 := (reads_still (p := []) unheard).1
+
 /-- **After the answer alone** the connection took no octet and no FIN. -/
 theorem AnswerIn.reads (answer : AnswerIn p x) (a : Agreed) :
     rcvdData a p = 0 ∧ acceptedBytes a p = [] ∧ peerFinSeq a p = none := by

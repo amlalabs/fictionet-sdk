@@ -9,7 +9,7 @@ import TcpLayer.Top.Join.RowArrival
 /-! # The call that takes the answer to a SYN
 
 `answer_arrives`: TCP is given the `<SYN,ACK>` for the SYN of an active OPEN that heard nothing so far. Each row that
-has the name of the OPEN is CLOSED after the call, or it took this answer and offers the window of its SYN. -/
+has the name of the OPEN is CLOSED with nothing to read after the call, or it took this answer and offers the window of its SYN. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -137,12 +137,12 @@ theorem answer_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l
     NameAnswered mem s' nm (2 ^ 32 + (parseHeader x.bytes).seq.toNat)
       (2 ^ 32 + (parseHeader x.bytes).seq.toNat + 1 + tx.seg.header.window.toNat) := by
   intro next slot same
-  by_cases closed : next.incarnation.state = .Closed
-  · exact .inl closed
   -- The row that waited.
   obtain ⟨old, prior, named, onward⟩ := NameKept.of_holders (.of_arrive laws run) next slot same
-  have open_ := fun is => closed (onward.closed is)
   have one : (rxs (ranIn (toHostLog (project l)) (tcpNameId nm))).length ≤ 1 := by rw [unheard]; exact Nat.zero_le _
+  by_cases open_ : old.incarnation.state = .Closed
+  · exact .inl (onward.spent (spent_of_nothing rel opened (.of_one one) (fun _ => nothing_of_unheard unheard) prior
+      named open_))
   obtain ⟨cs, c, _, was, paired⟩ := dialledRow_of_open rel opened (.of_one one) prior named open_
   obtain ⟨state, began, iss, window⟩ := was.waits unheard sent syn
   have four : HasFourTuple old.incarnation.state := by rw [state]; trivial
@@ -185,13 +185,14 @@ theorem answer_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l
         simp only [una, show old.incarnation.send = old.send from rfl, UScalar.lt_equiv, UScalar.le_equiv] <;> omega
     · rw [was.active.2.2.2.receive_mss_ok four]
       exact TcpLayerCookieAdvertised.deviceMss_pos _ _ base.toRel.clock_inv.device_mtu_range
-  obtain ⟨past, irs, edge⟩ := (arrival.taken.answered timed answer arrival.made arrival.read.unscaled
-    arrival.enters).resolve_left closed
+  rcases arrival.taken.answered timed answer arrival.made arrival.read.unscaled arrival.enters with
+    ⟨gone, keeps⟩ | ⟨past, irs, edge⟩
+  · exact .inl ⟨gone, fun _ => keeps empty⟩
   have seqIs : (parseHeader x.bytes).seq.toNat = sg.seq.val := by
     rw [← header, arrival.read.seq]; exact UInt32.toNat_ofNat_of_lt' sg.seq.hBounds
   -- The log after it.
   obtain ⟨es, _, ran, rel', -, split_, heard, cs', c', _, dialled, -⟩ := dial_took rel evidence run opened one reads
-    pairIs over accept plain enters (by rw [flags]; rfl) slot same closed
+    pairIs over accept plain enters (by rw [flags]; rfl) slot same past.1
   have joined := dialled.ran.trans split_
   obtain quiet | ⟨r, m, before, later, rfl, early, quiet, rfl, headerIs⟩ := heard
   · have := (received_of_unheard (a := c'.agreed) (p := c'.proto) (by

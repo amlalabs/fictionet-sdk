@@ -2,6 +2,7 @@ import RfcFormTcpHeldListen
 import TcpLayer.Lemmas.Data.Align.RecReadsPrefixProtoAlign
 import TcpLayer.Top.Calls.NameOver
 import TcpLayer.Top.Calls.SegmentRan
+import TcpLayer.Top.Calls.SpentRow
 
 /-! # The row that took the answer to its SYN, and nothing since
 
@@ -147,10 +148,10 @@ theorem Answered.of_log (dialled : DialledRow laws config key cookieKey deviceMt
   refine ⟨past, ⟨by simp only [TcpEffect.received, opened, stamps], next.ge, window⟩, next, ?_⟩
   · rw [← sent.2.1, acks, Option.some_inj.mp (selected.symm.trans sent.1)]
 
-/-- Each row that has the name is CLOSED, or it took the answer alone. -/
+/-- Each row that has the name is CLOSED with nothing to read, or it took the answer alone. -/
 def NameAnswered (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) (irs edge : Nat) : Prop :=
   ∀ row, SlotSome mem s nm.row row → row.generation = nm.generation →
-    row.incarnation.state = .Closed ∨ Answered row irs edge
+    Spent row ∨ Answered row irs edge
 
 /-- **Without a further segment** a row that took the answer alone still has taken nothing more. -/
 theorem NameAnswered.still {es : List TcpSettleEv} {more : List LayerEvSettle}
@@ -164,21 +165,22 @@ theorem NameAnswered.still {es : List TcpSettleEv} {more : List LayerEvSettle}
     (one : (rxs (ranIn (toHostLog (project l)) (tcpNameId nm))).length ≤ 1)
     (quiet : rxs (ranIn (toHostLog (project es)) (tcpNameId nm)) = []) : NameAnswered mem s' nm irs edge := by
   intro row slot same
-  by_cases closed : row.incarnation.state = .Closed
-  · exact .inl closed
   obtain ⟨old, prior, named, onward⟩ := kept row slot same
-  have open_ := fun is => closed (onward.closed is)
-  have was := (answered old prior named).resolve_left open_
-  obtain ⟨past, least⟩ := (onward.forward was.past).resolve_left closed
-  obtain ⟨_, before, _, dialled, -⟩ := dialledRow_of_open rel opened (.of_one one) prior named open_
+  rcases answered old prior named with spent | was
+  · exact .inl (onward.spent spent)
+  obtain ⟨_, before, _, dialled, -⟩ := dialledRow_of_open rel opened (.of_one one) prior named was.past.1
   obtain ⟨x, iss, answer, selected, acks⟩ := was.log dialled one
   have joined : ranIn (toHostLog (project (l ++ es))) (tcpNameId nm) =
       ranIn (toHostLog (project l)) (tcpNameId nm) ++ ranIn (toHostLog (project es)) (tcpNameId nm) := by
     rw [project_append, toHostLog_append, ranIn_append]
-  obtain ⟨_, c, _, dialled, -⟩ := dialledRow_of_open rel'
-    (by rw [project_append, toHostLog_append]; exact List.mem_append_left _ opened)
-    (.of_one (by rw [joined, rxs, List.filterMap_append, ← rxs, ← rxs, quiet, List.append_nil]; exact one))
-    slot same closed
+  have opened' := List.mem_append_left (toHostLog (project es)) opened
+  rw [← toHostLog_append, ← project_append] at opened'
+  have sole : Acked (ranIn (toHostLog (project (l ++ es))) (tcpNameId nm)) :=
+    .of_one (by rw [joined, rxs, List.filterMap_append, ← rxs, ← rxs, quiet, List.append_nil]; exact one)
+  by_cases closed : row.incarnation.state = .Closed
+  · exact .inl (spent_of_nothing rel' opened' sole (fun a => joined ▸ ((answer.still quiet).reads a).1) slot same closed)
+  obtain ⟨past, least⟩ := (onward.forward was.past).resolve_left closed
+  obtain ⟨_, c, _, dialled, -⟩ := dialledRow_of_open rel' opened' sole slot same closed
   have reads := una_agreed before.agreed c.agreed (ranIn (toHostLog (project l)) (tcpNameId nm))
   simp only [Prod.mk.injEq, selected, acks] at reads
   obtain ⟨selected, acks⟩ := una_still reads.1.symm reads.2.2.1.symm quiet

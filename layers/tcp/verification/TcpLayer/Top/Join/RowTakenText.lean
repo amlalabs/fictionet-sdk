@@ -9,7 +9,7 @@ import TcpLayer.Top.Join.RowTaken
 
 `RowTaken.answered`: the answer `<SYN,ACK>` to a SYN, with no options and no text, leaves the row that waits for it
 CLOSED or with the window of the SYN open. `RowTaken.text_taken`: text at RCV.NXT inside the
-window moves RCV.NXT past it, or the timers closed the row before it. -/
+window is taken, or the timers closed the row before it. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerAnswerWindow TcpLayerDataArrives TcpLayerRowTimers TcpLayerSegmentRead TcpLayerTopInv
@@ -100,21 +100,22 @@ private theorem answer_wanted {s : Tcp M Bf Rn Rw Ow} {i : Usize} {mss : Option 
 theorem RowTaken.answered (taken : RowTaken mem net bytes syns decoded row next) (timed : Timed (bufLaw laws) row)
     (answer : NextAnswer row sg) (made : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (unscaled : decoded.options.window_scale = none) (enters : syn_ignored sg.flags syns net = ok false) :
-    next.incarnation.state = .Closed ∨
+    next.incarnation.state = .Closed ∧ TcpEffect.StaysEmpty row next ∨
       Offered next (2 ^ 32 + sg.seq.val) (min ((bufLaw laws).view row.recv_buffer.storage).length 65535) := by
   cases taken with
-  | closed gone => exact .inl gone
+  | closed gone empty => exact .inl ⟨gone, empty⟩
   | ignored seg ignore =>
     cases Library.ok_inj (made.symm.trans seg)
     cases Library.ok_inj (ignore.symm.trans enters)
   | refused seg tick slot owes =>
     cases Library.ok_inj (made.symm.trans seg)
-    exact (ticked (runsLaw laws) timed tick).imp_right fun ⟨_, kept⟩ => (answer_wanted (answer.kept kept) slot owes).elim
+    exact (ticked (runsLaw laws) timed tick).imp (⟨·, ticked_empty tick⟩) fun ⟨_, kept⟩ => (answer_wanted (answer.kept kept) slot owes).elim
   | taken seg tick live take =>
     cases Library.ok_inj (made.symm.trans seg)
     obtain ⟨timed, kept⟩ := (ticked (runsLaw laws) timed tick).resolve_left live
     rw [← kept.recv_buffer]
-    exact row_answer_opens (runsLaw laws) timed (answer.kept kept) unscaled take
+    exact (row_answer_opens (runsLaw laws) timed (answer.kept kept) unscaled take).imp_left
+      (.imp_right fun empty none_ => empty (ticked_empty tick none_))
   | predicted slot _ run =>
     obtain ⟨_, _, read, edit⟩ := laws.rows.1 _ _
     obtain ⟨_, _, _, there⟩ := slot
@@ -128,8 +129,7 @@ theorem RowTaken.text_taken (taken : RowTaken mem net bytes syns decoded row nex
     (dec : TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = .ok seg)
     (made : arrive.seg_of decoded (Slice.len bytes) = ok sg) (read : ReadBare decoded sg seg bytes)
     (text : NextText row sg) :
-    next.incarnation.state = .Closed ∧ TcpEffect.StaysEmpty row next ∨
-      next.incarnation.recv.next.val = row.incarnation.recv.next.val + sg.text.val := by
+    next.incarnation.state = .Closed ∧ TcpEffect.StaysEmpty row next ∨ TookText row next sg.text.val := by
   have noSyn : arrive.has sg.flags arrive.SYN = ok false := by
     rw [TcpLayerHas.has_eq]; rcases text.flags with is_ | is_ <;> rw [is_, arrive.SYN_eq] <;> rfl
   cases taken with
@@ -149,9 +149,9 @@ theorem RowTaken.text_taken (taken : RowTaken mem net bytes syns decoded row nex
   | taken seg tick live take =>
     cases Library.ok_inj (made.symm.trans seg)
     obtain ⟨timed, kept⟩ := (ticked (runsLaw laws) timed tick).resolve_left live
-    have := row_takes_text (runsLaw laws) (takes.kept kept) timed (text.kept kept) read.sackless take
-    rw [kept.recv] at this
-    exact this.imp_left (.imp_right fun empty none_ => empty (ticked_empty tick none_))
+    exact (row_takes_text (runsLaw laws) (takes.kept kept) timed (text.kept kept) read.sackless take).imp
+      (.imp_right fun empty none_ => empty (ticked_empty tick none_))
+      fun took => ⟨took.moved.trans (by rw [kept.recv]), took.opened⟩
   | @predicted _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ slot words run left =>
     obtain ⟨_, _, there, edit⟩ := laws.rows.1 _ _
     obtain ⟨_, _, _, same⟩ := id slot
@@ -186,7 +186,8 @@ theorem RowTaken.text_taken (taken : RowTaken mem net bytes syns decoded row nex
     obtain ⟨a, made, data⟩ := predicted_text laws edit matched tx words' fits sum takes.shift timed.recv_ring
       (by have := text.some_; have := read.text; omega) run
     obtain rfl := SlotSome.unique left ((slot_write laws edit (congrArg Tcp.rows made)).2.2 row slot).2
-    refine .inr (data.next.trans (congrArg _ ?_))
-    rw [read.text, List.length_drop]
+    refine .inr ⟨data.next.trans (congrArg _ (by rw [read.text, List.length_drop])), fun _ => ?_⟩
+    rw [data.frame]
+    rcases takes.state with is | is | is <;> exact fun closed => nomatch is.symm.trans closed
 
 end TcpLayerTopJoin
