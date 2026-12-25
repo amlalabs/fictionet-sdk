@@ -79,7 +79,6 @@ theorem SentTold.of_call (sent : SentTold r.tcpLog r.tcpEvents) (stands : Stands
     SentTold (r.and (recordsSeen seen items)).tcpLog (r.and (recordsSeen seen items)).tcpEvents := by
   have rel := stands.reached.tcp.1
   have rel' := reached.tcp.1
-  unfold PublicTcpReached at rel rel'
   rw [valid.follows.base, valid.follows.tcpLog, valid.follows.tcpEvents] at rel'
   rw [← stands.records.tcpLog, ← stands.records.tcpEvents] at rel rel'
   obtain ⟨moves, -⟩ := tells.toldGave (by rw [shown.said]; exact stands.program.accept_known call)
