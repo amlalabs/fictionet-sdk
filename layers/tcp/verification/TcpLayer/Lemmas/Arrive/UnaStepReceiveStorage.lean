@@ -380,7 +380,7 @@ theorem duplicate_frame (x d : conn.Conn B E) (window : U16) (ece_block new_sack
   obtain ⟨hr, hs, hu, _⟩ := duplicate_receive_frame iR iM eR eM true x d window ece_block new_sack h
   exact ⟨hr, hs, hu⟩
 
-private theorem advance_una_inner_ack_storage (x d : conn.Conn B E) (ack : U64)
+theorem advance_una_inner_ack_storage (x d : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (ece_block : Bool)
     (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece_block = ok d)
     (hfull : full = false → ack.val < x.incarnation.send.max.val) :

@@ -486,7 +486,7 @@ theorem take_general_go_slice_react
       (fun _ _ he hlen _ _ _ => .inl (Or.inl (t_len (by
         have e : c'.send.una.val = c'.send.max.val := by rw [he]
         omega))))
-      (.of_state (by rw [t_st, hest]; nofun))
+      (fun back buffered => .inl (t_len (by rw [back]; omega))) (fun waits => .inl (t_fin waits))
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by
         have e : c'.send.una.val = c'.send.max.val := by rw [he]
         omega))))

@@ -711,7 +711,10 @@ theorem replace_listener_after_zero_mss_with
     unfold rowPendingReports; rw [newReports]
   have noTuple : ¬ HasFourTuple listener.state := by rw [state]; exact id
   refine TcpLayerTopTimersTickFrame.rel_of_slot_update_observed_unreopened
-    (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [state]; intro h0; cases h0))
+    (hdtw := fun _ _ _ put => by
+      change (listener.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 at put
+      rw [shape] at put
+      exact (put clear).elim)
     rel reads rows notBefore due selected update (fun h => reports.trans h) (fun h => advice.trans h)
     newGen (fun h => (noTuple h).elim) (fun _ => newPort) newBound
     (state.trans listening.symm) newReset (congrArg conn.Reports.pending newReports)

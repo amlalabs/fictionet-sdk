@@ -128,7 +128,7 @@ theorem rowEmitStep_of_minimal
     (hreads : RowReads deviceMtu row inc)
     (hrecRow : RowRecovery row inc)
     (hsackRow : RowSackCong (runsLaw laws) row inc)
-    (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c)
+    (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.TimersPast s'.clock c)
     (hpathRow : RowPathCong deviceMtu row inc)
     (hpathRetry : TcpLayerPathRetry.RowPathRetry (runsLaw laws) row inc.agreed (entries inc.log))
     (hflightWf : RowFlightWf (runsLaw laws) row) :

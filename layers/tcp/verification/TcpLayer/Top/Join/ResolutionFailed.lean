@@ -551,7 +551,7 @@ theorem failed_host_queue
     owed_match := ?_
     deferred_rows_sync := ?_
     deferred_row_logged := ?_
-    deferred_tw_live := ?_
+    deferred_timers := ?_
     deferred_owed_imp := ?_
     deferred_mask_bits := ?_
     deferred_at_far := ?_
@@ -590,8 +590,8 @@ theorem failed_host_queue
     obtain ⟨old, slot, rfl⟩ := (slots i row).mp present
     obtain ⟨_, state, cold, _, timers, _, far⟩ := unchanged (i := i) old
     rw [frame]
-    have fact := before.deferred_tw_live i old slot (state ▸ live) (cold ▸ deferred)
-    simpa only [DeferredTwLive, state, timers, far] using fact
+    have fact := before.deferred_timers i old slot (state ▸ live) (cold ▸ deferred)
+    simpa only [TimersPast, state, timers, far] using fact
   · rw [frame]; exact before.deferred_owed_imp
   · rw [frame]; exact before.deferred_mask_bits
   · rw [frame]; exact before.deferred_at_far

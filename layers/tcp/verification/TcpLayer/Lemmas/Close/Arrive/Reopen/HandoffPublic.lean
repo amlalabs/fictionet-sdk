@@ -137,6 +137,9 @@ theorem handoff_final_witness
   have preparedFlight : prepared.send.una = prepared.send.max := by
     rw [preparedShape]
     exact receiptFacts.una_max
+  have preparedStamped : prepared.send_cold.ts_bytes_at = 0#u64 := by
+    rw [preparedShape]
+    exact receiptFacts.stamped
   have four : HasFourTuple previous.state := by rw [timeWait]; trivial
   have wirePair : priorDonor.pair = endsToPair accepted.ends := by
     rw [endpoints]
@@ -211,7 +214,7 @@ theorem handoff_final_witness
       (deviceMtu := deviceMtu) (laws := laws) (s := final) (cs := after) (l := lf) (slot := listener)
       run.prepared_state preparedTimers preparedOwes preparedReset openedProto
       (TcpLayerTopHandshakeListenSynTrace.needsAck_listen_syn opened.agreed rx logged.1 verdict)
-      preparedFlight run.listener_refresh
+      preparedFlight preparedStamped run.listener_refresh
   obtain ⟨notBeforeFinal, dueFinal⟩ :=
     AcceptedHandoff.timing_after run timing due closedSlot rfl alignedFrame last changed
   have timeBefore : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l = rx.t :=

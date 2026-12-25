@@ -138,6 +138,18 @@ open TcpLayerTopTimersBurstHost (PreparedRowReady)
 open TcpLayerTopTimersBurstSent (SentCursor)
 open TcpLayerTopTimersRowEmitResidual (HeldBelow PlanFlagFacts)
 
+/-- The segment on the wire ends where the sent plan ends. -/
+theorem segLen_of_cursor {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {plan : output.Plan} {end1 : U64}
+    {x : Segment} (cursor : SentCursor row plan row' end1) (wireText : x.data.length = plan.text.val)
+    (wireSyn : x.header.flags.syn = plan.flags.val.testBit 1)
+    (wireFin : x.header.flags.fin = plan.flags.val.testBit 0) : x.segLen + plan.seq.val = end1.val := by
+  have e := cursor.end_val
+  rw [TcpLayerTopTimersRowEmitActive.synMask_testBit, TcpLayerTopRowEmitRecords.finMask_testBit'] at e
+  rw [e]
+  unfold Segment.segLen
+  rw [wireText, wireSyn, wireFin]
+  split_ifs <;> omega
+
 /-- R1 after a planned row emit, from the row's advice and report facts. -/
 theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -171,14 +183,7 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   have nextMax := ((rows.slot_wf at_ row slot).connected four).next_le_max
   have unaMax := unaNext.trans nextMax
   have issNext := issUna.trans unaNext
-  have segLen : x.seg.segLen + built.plan.seq.val = end1.val := by
-    have e := cursor.end_val
-    rw [TcpLayerTopTimersRowEmitActive.synMask_testBit,
-      TcpLayerTopRowEmitRecords.finMask_testBit'] at e
-    rw [e]
-    unfold Segment.segLen
-    rw [wireText, wireSyn, wireFin]
-    split_ifs <;> omega
+  have segLen := segLen_of_cursor cursor wireText wireSyn wireFin
   have geometry (occupied : occupies x.seg (r1Pos row) = true) :
       built.plan.seq.val = row.send.una.val ∧ built.plan.seq ≠ end1 ∧
       (0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) := by

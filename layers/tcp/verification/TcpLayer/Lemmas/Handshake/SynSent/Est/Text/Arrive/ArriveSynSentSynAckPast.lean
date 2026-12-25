@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.SynSentTimerStep
 import TcpLayer.Lemmas.Handshake.SynSent.FirstValues
 import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
@@ -770,9 +771,10 @@ theorem arrive_synSent_synAck_past
     (by rw [hA]; exact hf.ends) (Or.inl (by rw [hA]; exact hf.state))
     (by
       rw [hA]
-      show offered.now.val ≤ _
+      show offered.now.val = _
       rw [clock, hf.now]
-      exact nativeAt.le)
+      exact nativeAt)
+    (TcpEffect.arrive_syn_sent_timer arrival una).at_now
     (by rw [hA]; exact hf.cold_deferred) (by rw [hA]; exact hf.reports)
     (by
       rw [hA]

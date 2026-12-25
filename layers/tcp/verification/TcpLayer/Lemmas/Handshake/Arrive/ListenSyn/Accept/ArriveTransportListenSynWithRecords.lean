@@ -544,19 +544,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     dueInv_after_listen_syn hdue hact_cases hslot2_cases rowFacts.owes rowFacts.reset
       matchedFinalRow.no_pending_obl hproto' (needsAck_listen_syn agreed' rx rfl rfl)
       finalClock hclk_le finalReports
-      (by
-        obtain ⟨actual, accepted, -, -, -, -, -, -, -, -, -, -, -, -, -, una, -, maxEq, -⟩ :=
-          accept_syn_with_mtu_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-            mem.coreconvertAsMutSelf_BufferSliceU8Inst
-            mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst
-            (bufLaw laws) { row with now := eff } decoded.options.mss
-            decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu
-        rw [hacc] at accepted
-        have same : row' = actual := ok_inj accepted
-        change row'.send.una = row'.send.max
-        rw [same]
-        exact una.trans maxEq.symm)
+      rowFacts.una_max rowFacts.stamped
   have hRel2 : TcpTopRel mem laws config key cookieKey deviceMtu s2 (l ++ [.host he]) (h ++ xs) :=
     ⟨hkept', hclk_inv', hqueue', ⟨cs', hreads', hrows', hnb', hdue'⟩,
       hRel.only_logged.appendCalls (OnlyLogged.arrival (by simp [rx])),

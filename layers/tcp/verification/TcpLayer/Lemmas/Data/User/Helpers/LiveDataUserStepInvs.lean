@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -154,6 +155,11 @@ theorem live_dataUser_step_invs
     (hr_max_window : row'.send.max_window = row.send.max_window)
     (hr_ts_bytes : row'.send_cold.ts_bytes = row.send_cold.ts_bytes)
     (hr_ts_bytes_at : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at)
+    (hr_window : row'.send.window = row.send.window)
+    (hr_answered : row'.probe_answered = row.probe_answered)
+    (hr_rxt : row'.send_cold.rxt = row.send_cold.rxt)
+    (hr_resend : row'.resend = row.resend)
+    (hr_room : row'.send_buffer.len = row.send_buffer.len ∨ (HasFourTuple row.state ∧ row.send.fin = .None))
     (hr_zwp : 0 < row'.send_buffer.len.val → 0 < row.send_buffer.len.val ∨ row'.owes = true)
     (hr_cold : ColdMaskSound row')
     (hr_rxsh : tcpShiftFor ((bufLaw laws).view row'.recv_buffer.storage).length =
@@ -371,9 +377,10 @@ theorem live_dataUser_step_invs
       rw [hda]
       rcases hslot_rel i r0 hs' with ⟨hieq, hreq⟩ | ⟨_, hs⟩
       · subst hieq; subst hreq
-        exact (hqueue.deferred_tw_live nm.row row hslot (hr_state ▸ hne) (hr_def ▸ hdef)).frame
-          hr_state (by rw [hr_timers]) hr_tw_at_far
-      · exact hqueue.deferred_tw_live i r0 hs hne hdef
+        exact (hqueue.deferred_timers nm.row row hslot (hr_state ▸ hne) (hr_def ▸ hdef)).frame
+          hr_state (by rw [hr_timers]) hr_tw_at_far (by rw [hr_timers])
+          (by rw [hr_una, hr_max, hr_retrans]; exact id)
+      · exact hqueue.deferred_timers i r0 hs hne hdef
     · intro hrf i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hieq, hreq⟩ | ⟨_, hs⟩
       · subst hieq; subst hreq
@@ -885,9 +892,36 @@ theorem live_dataUser_step_invs
       · exact hdue.text_kept i r0 inc' hact0
     · intro i r0 inc' hact
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
-      · exact (hdue.resend_kept nm.row row last hact0).of_frame hr_rod clockLe (by rw [hr_state]; exact id)
-          hr_iss hr_una hr_next hr_max (congrArg (·.retry_since) hr_retrans)
-          (congrArg (·.r2_syn_ms) hr_retrans) (congrArg (·.retransmissions) hr_retrans)
+      · refine (hdue.resend_kept nm.row row last hact0).of_frame hr_rod clockLe
+          (state := by rw [hr_state]; exact id) (iss := hr_iss) (una := hr_una) (next := hr_next) (max := hr_max)
+          (blocked := fun held => .inr (held.frame_fields hr_una hr_iss hr_window hr_answered
+            (congrArg (·.probe_since) hr_retrans) (congrArg (·.retry_since) hr_retrans)
+            (congrArg (·.r2_syn_ms) hr_retrans) (congrArg (·.retransmissions) hr_retrans)
+            (congrArg (·.r2_ms) hr_settings)))
+          (answered := TcpLayerLetGo.answered_kept (es := [e]) ?_
+            (fun _ => by rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> simp)
+            (by rw [hproto_last']; exact fun _ => id))
+          (over := fun early => by rw [hr_ts_bytes_at]; exact early.trans_le hr_now)
+          (probe := fun back start shut => ?_) (rxt := by rw [hr_rxt, hr_una]; exact id)
+          (stamps := fun behind => ⟨fun four => by rw [hr_ts_bytes_at]; exact (behind.come (hr_state ▸ four)).trans hr_now,
+            by rw [hr_ts_bytes_at, hr_una, hr_max, hr_timers]; exact behind.over⟩)
+        · show entries (last.carried ++ (last.own ++ [.entry e])) = _
+          rw [← List.append_assoc, entries_snoc_entry]
+          rfl
+        · rw [hr_una, hr_iss] at start
+          rw [hr_window, hr_retrans] at shut
+          rw [hr_resend]
+          refine (back.probe start shut).imp_right fun empty => ?_
+          rcases hr_room with same | ⟨four, noFin⟩
+          · exact same.trans empty
+          have most := hrows.send_max_le_buf nm.row row hslot four
+          have order : row.send.iss.val ≤ row.send.una.val := ((hrows.slot_wf nm.row row hslot).connected four).iss_le_una
+          have past : row.send.una.val ≠ row.send.iss.val := fun same => start (UScalar.eq_of_val_eq same)
+          have out := back.out
+          rw [noFin, congrArg UScalar.val empty] at most
+          simp only [textStart] at most
+          have : (0#usize).val = 0 := rfl
+          omega
       · exact (hdue.resend_kept i r0 inc' hact0).mono clockLe
     · intro i r0 inc' hact hft hne hpos heq
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩

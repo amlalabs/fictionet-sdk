@@ -462,7 +462,7 @@ theorem slotInv_denied_ack_selected
       fin_queued_progress := fun _ _ _ => Or.inl rd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl rd
       text_kept := fun _ _ => .of_ready rd
-      resend_kept := fun _ _ => .of_ready rd
+      resend_kept := fun inc ha => (h.resend_kept inc (hback inc ha)).of_frame (fun _ => rd)
       unsent_progress := fun _ _ _ _ _ _ => Or.inl rd
       pending_reset_tracked := fun _ => ready
       pending_report_pullable := fun inc active => h.pending_report_pullable inc (hback inc active) }

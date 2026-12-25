@@ -476,7 +476,8 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
       (takesFirst := fun none_ => by
         have seen := TcpLayerTopDataGeneralGo.peerSyn_of_row hft (by rw [hsr]; nofun) hm
         rw [none_] at seen; cases seen)
-      (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst'']; intro h0; cases h0))
+      (step := by unfold finalRow; timer_row) (burst := ⟨[], crossingInc_entries _ _ _ _, fun _ h0 => nomatch h0⟩)
+      (closing := fun _ => TcpLayerTopInv.TwLive.of_ne (by rw [hst'']; intro h0; cases h0))
       (cs' := Function.update cs (slotRecordId at_ row)
         (init ++ [crossingInc inc (TcpLayerTopHandshakeSynRecvCrossingAgreed.crossingAgreed inc.agreed (finalRow row eff k))
           (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
@@ -503,7 +504,7 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
       F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
       hgen' hends' (by rw [hst'']; intro h0; cases h0) (by rw [hst'']; intro h0; cases h0)
       (by
-        show (finalRow row eff k).now.val ≤ s2.clock.val
+        show (finalRow row eff k).now.val = s2.clock.val
         rw [hnow', F.clock2])
       hdef'
       (fun _ => ⟨hrepEq, by unfold rowPendingReports; rw [hrep']⟩)

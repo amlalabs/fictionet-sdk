@@ -463,7 +463,7 @@ theorem lastAck_close_step
       · exact hne_nm_other j rj hji hidj
     refine
       { owed_match := ⟨ost, howed_l', hlen, hk1, hnd, ?_, ?_⟩
-        deferred_rows_sync := ?_, deferred_row_logged := ?_, deferred_tw_live := ?_,
+        deferred_rows_sync := ?_, deferred_row_logged := ?_, deferred_timers := ?_,
         deferred_owed_imp := hQ.deferred_owed_imp, deferred_mask_bits := hQ.deferred_mask_bits,
         deferred_at_far := hQ.deferred_at_far,
         reports_owed_sound := (fun h0 => by cases h0),
@@ -494,7 +494,7 @@ theorem lastAck_close_step
     · intro j r' hsl' hst' hdef'
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
       · exact absurd hclose.state hst'
-      · deferred_tw (hQ.deferred_tw_live j r' hsl0 hst' hdef')
+      · deferred_tw (hQ.deferred_timers j r' hsl0 hst' hdef')
     · intro hadv j r' hsl'
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
       · exact hclose.advice (hQ.advice_owed_sound hadv j row hslot)

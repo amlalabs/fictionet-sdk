@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Late.Unsent
 import TcpLayer.Lemmas.Stream.HeldNotPrepared
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -132,7 +133,12 @@ theorem changedDue_after_emit
         (∀ k t, idx < k → k < inc.proto.length → inc.proto[k]? = some (.sent t) →
           TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
         le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true)
-    (gate : TcpLayerTopStreamResendGate.ResendGate row s'.clock s'.built.plan) (owes : row.owes = true) :
+    (gate : TcpLayerTopStreamResendGate.ResendGate row s'.clock s'.built.plan) (owes : row.owes = true)
+    (answered : RetransmittedOnExpiry (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
+      (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) ∨ Rewound row')
+    (stamps : StampsBehind row')
+    (buffered : row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
+      (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
@@ -534,8 +540,17 @@ theorem changedDue_after_emit
     have same' : row'.incarnation.send.una.val = row'.incarnation.send.max.val := congrArg UScalar.val same
     exact ⟨by omega, UScalar.eq_of_val_eq (by omega)⟩
   · -- `resend_kept`: a segment sent with SND.NXT still at ISS leaves the row owing the SYN,ACK
-    exact fun _ _ back _ => .inl (Or.inl ((hpost.owes_kept
-      (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl back))))))).trans owes))
+    -- and so does an acknowledgment alone sent while an expiry waits for its answer
+    refine .of_owed ⟨fun _ _ back _ => .inl (Or.inl ((hpost.owes_kept
+      (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl back))))))).trans owes)), fun back _ => .inl (Or.inl ?_)⟩
+      answered stamps
+    have issUna : row'.incarnation.send.iss.val ≤ row'.incarnation.send.una.val := by
+      rw [hcore.send_iss_eq, hcore.send_una_eq]; exact ready.iss_una
+    refine (hpost.owes_kept ?_).trans owes
+    rcases TcpLayerLetGo.unsent_at_una buffered issUna back.next back.out with fin | syn | text
+    · exact .inr (.inl fin)
+    · exact .inr (.inr (.inr (.inr (.inr (.inl syn)))))
+    · exact .inr (.inr (.inr (.inr (.inr (.inr text)))))
   · -- `unsent_progress`
     rcases hpersist_or_sat hbuf' hum'.symm with h1 | h2
     · exact Or.inr (Or.inl (Or.inl h1))

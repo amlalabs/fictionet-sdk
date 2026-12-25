@@ -200,7 +200,8 @@ structure ProcOut (mem : memory.Memory M Bf Rn Rw Ow)
   ends : row'.ends = row.ends
   not_closed : row'.state ≠ .Closed
   not_listen : row'.state ≠ .Listen
-  now_le : row'.now.val ≤ t
+  now_eq : row'.now.val = t
+  timer : TcpEffect.TimerStep row' { row with now := row'.now }
   deferred : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val)
   reports_none : urg = none →
@@ -348,11 +349,11 @@ theorem peerSyn_of_row {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
     rcases hph with hph | hph <;> (split at hph <;> cases hph)
   · rfl
 
-/-- A `.process` arrival keeps `DeferredTwLive` of its row: a row in TIME-WAIT after it has its
+/-- A `.process` arrival keeps `TwLive` of its row: a row in TIME-WAIT after it has its
 2 MSL anchor at the arrival (whose time is at least the clock, so at least `deferred_at`) or
-was in TIME-WAIT before with the same anchor (the old row's `deferred_tw_live`). The SYN-SENT
+was in TIME-WAIT before with the same anchor (the old row's `deferred_timers`). The SYN-SENT
 row, whose log may change `Agreed`, is excluded by `hss`. -/
-theorem procOut_deferredTwLive
+theorem procOut_twLive
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -370,7 +371,7 @@ theorem procOut_deferredTwLive
     (hclk : s.clock.val ≤ t)
     (hss : row.state ≠ .SynSent ∨ (row'.state ≠ .TimeWait ∧ row'.state ≠ .SynSent)) :
     (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by
+      TcpLayerTopInv.TwLive s.deferred_at row' := by
   intro hbit htw'
   have hnss : row.state ≠ .SynSent := by
     rcases hss with h0 | h0
@@ -380,13 +381,9 @@ theorem procOut_deferredTwLive
     rw [← hout.deferred]; exact hbit
   have hne_cl : row.state ≠ .Closed := by
     intro hc; rw [hc] at hft; exact hft
-  have hdm : s.deferred_mask ≠ 0#u8 := fun h0 => by
-    apply hrel.host_queue.deferred_rows_sync ⟨at_, row, hslot, hne_cl, hbit0⟩
-    rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
   have hda : s.deferred_at.val ≤ x.t := by
     rw [hout.time]
-    have h1 := hrel.clock_inv.deferred_clock hdm
-    omega
+    exact (hrel.host_queue.put_off_le hrel.clock_inv hslot hne_cl hbit0).trans hclk
   have hft' : HasFourTuple row'.state := by rw [htw']; trivial
   have hm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) (slotRecordId at_ row') row' inc' :=
@@ -400,7 +397,7 @@ theorem procOut_deferredTwLive
     rfl
   rw [hproto] at htwSpec
   have hex := hout.ok.time_wait_exact htw'
-  refine TcpLayerTopInv.DeferredTwLive.of_exact hex ?_ htw'
+  refine TcpLayerTopInv.TwLive.of_exact hex ?_ htw'
   have hmsl : 0 < 2 * TcpProtoSpec.mslMs := by decide
   rw [hproto]
   rcases twAnchor_arrival_react inc'.agreed inc.proto x (proj es)
@@ -420,8 +417,8 @@ theorem procOut_deferredTwLive
       · cases hs
     have hact : ActiveRowInc deviceMtu mem laws s cs l at_ row inc :=
       ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hmatch0⟩
-    exact TcpLayerTopInv.DeferredTwLive.lt_anchor
-      (hrel.host_queue.deferred_tw_live at_ row hslot hne_cl hbit0) hrowTw
+    exact TcpLayerTopInv.TwLive.lt_anchor
+      (hrel.host_queue.deferred_timers at_ row hslot hne_cl hbit0).closing hrowTw
       (hNB.time_wait_exact at_ row inc hact hrowTw)
 
 /-- A `.process` arrival leaves PAWS on in its record: the row it leaves is past SYN-SENT and
@@ -537,13 +534,13 @@ theorem arrive_process_step_rel_of_out
     (by simp) (fun n hn => by simp [Function.update, hn]) hout.reads hout.carried hout.syns
     hout.acks hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da
     hs'_cnt hs'_other hs'_at hout.gen hout.ends hout.not_closed hout.not_listen
-    (by rw [hs'_clk, ← hclk_t]; exact hout.now_le) hout.deferred hout.reports_none hout.reports_some
-    hout.advice (procOut_deferredTwLive hrel hNB hslot hft hcs_nm hmatch0 hout
+    (by rw [hs'_clk, ← hclk_t]; exact hout.now_eq) hout.deferred hout.reports_none hout.reports_some
+    hout.advice hout.timer (procOut_twLive hrel hNB hslot hft hcs_nm hmatch0 hout
       (by
         have h2 := TcpLayerTopDataKept.latest_le_clock (cookieKey := cookieKey) (deviceMtu := deviceMtu) (receiveBytes := config.receive_bytes)
           (key := key) l now
         rw [← hrel.clock_inv.clock_eq] at h2
-        exact h2) hss) hout.ok issued
+        exact h2) hss) hout.burst hout.ok issued
   intro hnone e he r hr
   obtain ⟨n, hn, -⟩ := hout.rest_reports e he r hr
   rw [hnone] at hn

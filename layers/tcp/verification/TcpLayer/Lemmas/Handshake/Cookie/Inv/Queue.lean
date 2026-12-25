@@ -126,7 +126,7 @@ theorem seated_hostQueueInv
     rcases hback i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
     · subst i; subst r0
       exact absurd hdef0 hdef
-    · exact hq.deferred_tw_live i r0 hsi0 hne0 hdef
+    · exact hq.deferred_timers i r0 hsi0 hne0 hdef
   · intro hdo; rw [hs'_len]; exact hq.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)
   · rw [hs'_dm]; exact hq.deferred_mask_bits
   · intro hdm0; rw [hs'_da]; exact hq.deferred_at_far (by rw [← hs'_dm]; exact hdm0)

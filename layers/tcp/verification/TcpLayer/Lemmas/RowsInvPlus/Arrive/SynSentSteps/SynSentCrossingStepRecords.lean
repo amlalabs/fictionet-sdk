@@ -318,14 +318,9 @@ theorem connRst_step_records_rstTx
     (TcpLayerTopFrameHostDue.changedDue_now_owes Hstep hDue how
       (by rw [hproto2']; exact howed2) (by rw [hproto2']; exact hsnd2.trans hsnd1)
       (TcpLayerTopFrameHostDue.noNewAck_snoc_unprocessed (x := x) (tx := tx) rfl
-        (by rw [hproto2']; simp) hne))
-  have hent2 : entries inc2.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more] := by
-    show entries (TcpLayerTopRecoverable.extendLast
-      { inc with own := inc.own ++ [.entry (.received x m)] } (.entry (.sent tx more))).log = _
-    rw [TcpLayerTopCloseHelpers.entries_extendLast_entry]
-    show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) ++ [.sent tx more] = _
-    rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
-    rfl
+        (by rw [hproto2']; simp) hne) hn (rstInc_entries ..) (by simp))
+  have hent2 : entries inc2.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more] :=
+    (rstInc_entries ..).trans (by simp)
   refine ⟨cs', hR', hRows', hNB', hDue', fun holdRec => ?_⟩
   exact recordsInv_synSent_connRst n' ow holdRec hRows hs'_cnt hs'_other hslot hst hpeer hs'_at
     hcs_nm (ite_eq_left rfl) (fun n hn => ite_eq_right hn) hn hact hquiet_tx howed2 rfl hent2
@@ -571,7 +566,8 @@ theorem synSent_crossing_step_records
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (hgen : row'.generation = row.generation) (hends : row'.ends = row.ends)
-    (hst' : row'.state = .SynReceived) (hnow' : row'.now.val ≤ s'.clock.val)
+    (hst' : row'.state = .SynReceived) (hnow' : row'.now.val = s'.clock.val)
+    (step : TcpEffect.TimerStep row' { row with now := row'.now })
     (hdef' : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hrep_row : row'.reports = row.reports)
@@ -616,7 +612,8 @@ theorem synSent_crossing_step_records
     (pawsKept := hok.paws (by rw [hst']; trivial) (by rw [hst']; nofun))
     (agreedKept := fun seen => by rw [hps] at seen; cases seen)
     (takesFirst := fun none_ => by rw [hproto]; exact .of_arrival none_ values)
-    (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst']; intro h0; cases h0))
+    (step := step) (burst := ⟨[], crossingInc_entries _ _ _ _, fun _ h0 => nomatch h0⟩)
+    (closing := fun _ => TcpLayerTopInv.TwLive.of_ne (by rw [hst']; intro h0; cases h0))
     (cs' := Function.update cs (slotRecordId at_ row) (init ++ [crossingInc inc a' x m]))
     (inc' := crossingInc inc a' x m)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb

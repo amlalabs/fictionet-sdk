@@ -472,7 +472,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
   -- 4. `HostQueueInv`:
   have hq' : HostQueueInv mem laws s' (l ++ [ev]) :=
     hostQueueInv_snoc_received_slot hq_inv hslot hs'_owed hs'_start hs'_len hs'_rep hs'_adv hs'_dm
-      hs'_da hs'_cnt hs'_other hs'_at hstate hgen hreset hreports hretrans htw htw_at_far hdef'
+      hs'_da hs'_cnt hs'_other hs'_at hstate hgen hreset hreports hretrans htw htw_at_far hret hs_una hs_max hdef'
   -- 5. `RowMatchesInc` for `row'` and unchanged other rows:
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 := by
@@ -607,7 +607,8 @@ theorem arrive_nonProcess_step_rel_of_cursor
         fun hlis => absurd (hstate ▸ hlis) hnot_lis,
         fun _ => ?_, by rw [hflight, hs_iss, hs_una, hs_max, hsendBuf]; exact hwf0.flight,
         hwf0.initial_none.of_frame hs_iss (by rw [hscold]) (by rw [hs_max]),
-        fun h => absurd (hstate ▸ h) hnot_lis⟩
+        fun h => absurd (hstate ▸ h) hnot_lis,
+        by rw [hretrans, hs_una, hs_max]; exact hwf0.deferred_first⟩
       have hfw := hwf0.connected hft
       have clocks := (hRows.connected hslot hft)
       have receiveBounds := (hRows.connected hslot hft)
@@ -733,8 +734,8 @@ theorem arrive_nonProcess_step_rel_of_cursor
   -- 8. `DueInv`:
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ [ev]) :=
     arrive_nonProcess_step_due (inc' := inc') hDue hslot hft hact hne cursor hs'_clk hs'_rep
-      hstate hsend hsendBuf hagreed hsettings hscold hretrans hprobe_ans htimers persisted hreset hrtt hecn_hold
-      hdef' howes_mono hack_mono hreply_owes hdrop_ack hslot_rel hrec_id' rfl hproto_inc' hmatch'
+      hstate hsend hsendBuf hagreed hsettings hscold hretrans hresend hnow_ge hprobe_ans htimers persisted hreset hrtt hecn_hold
+      hdef' howes_mono hack_mono hreply_owes hdrop_ack hslot_rel hrec_id' rfl hproto_inc' hent_inc' hmatch'
       hact_to_old hact0_at
   -- 9. `Allowed` & `Kept`:
   have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig

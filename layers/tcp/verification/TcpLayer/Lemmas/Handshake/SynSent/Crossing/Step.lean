@@ -204,7 +204,8 @@ theorem synSent_crossing_step_rel
     (hgen : row'.generation = row.generation)
     (hends : row'.ends = row.ends)
     (hst' : row'.state = .SynReceived)
-    (hnow' : row'.now.val ≤ s'.clock.val)
+    (hnow' : row'.now.val = s'.clock.val)
+    (step : TcpEffect.TimerStep row' { row with now := row'.now })
     (hdef' : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hrep_row : row'.reports = row.reports)
@@ -256,7 +257,8 @@ theorem synSent_crossing_step_rel
     (pawsKept := hok.paws (by rw [hst']; trivial) (by rw [hst']; nofun))
     (agreedKept := fun seen => by rw [hps] at seen; cases seen)
     (takesFirst := fun none_ => by rw [hproto]; exact .of_arrival none_ values)
-    (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst']; intro h0; cases h0))
+    (step := step) (burst := ⟨[], crossingInc_entries _ _ _ _, fun _ h0 => nomatch h0⟩)
+    (closing := fun _ => TcpLayerTopInv.TwLive.of_ne (by rw [hst']; intro h0; cases h0))
     (cs' := Function.update cs (slotRecordId at_ row) (init ++ [crossingInc inc a' x m]))
     (inc' := crossingInc inc a' x m)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb

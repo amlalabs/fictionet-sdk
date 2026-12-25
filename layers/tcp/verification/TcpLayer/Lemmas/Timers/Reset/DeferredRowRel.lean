@@ -73,7 +73,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     (hlive : row.state ≠ .Closed)
     (preparedClock : (effNow s now).val ≤ row.now.val)
     (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now)
-    (hdtw : TcpLayerTopInv.DeferredTwLive (effNow s now) row) :
+    (hdtw : TcpLayerTopInv.TimersPast (effNow s now) row) :
     ∃ s'' es, (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
       TcpTopRel mem laws config key cookieKey deviceMtu s'' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
@@ -339,17 +339,14 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           have hlog := hq.deferred_row_logged j r' hs0 hst hbit
           rw [hdef_at hdm_ne] at hlog
           exact List.mem_append_left _ hlog
-      deferred_tw_live := fun j r' hs' hst hbit => by
+      deferred_timers := fun j r' hs' hst hbit => by
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-        · have hk : (deferRow armed).state = row.state ∧
-              (deferRow armed).timers.time_wait = row.timers.time_wait ∧
-              (deferRow armed).tw_at_far = row.tw_at_far := by
-            rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩ <;> exact ⟨rfl, rfl, rfl⟩
-          exact TcpLayerTopInv.DeferredTwLive.frame hdtw hk.1 hk.2.1 hk.2.2
+        · exact TcpLayerTopTimersChosen.deferRow_timersPast hRows slot arm hdtw
+            (TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far)
         · have h1 := hq.deferred_rows_sync ⟨j, r', hs0, hst, hbit⟩
           have hdm_ne : s.deferred_mask ≠ 0#u8 := fun h0 => by
             apply h1; rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
-          have hlog := hq.deferred_tw_live j r' hs0 hst hbit
+          have hlog := hq.deferred_timers j r' hs0 hst hbit
           rw [hdef_at hdm_ne] at hlog
           exact hlog
       deferred_owed_imp := fun hne => by
@@ -479,6 +476,10 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
               a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, rmi_same_host _ _ hsame hm, c⟩
         · simp only [frame, conn.Conn.retrans, conn.Conn.timers, slotRecordId]
           refine { (hRows.slot_wf j r0 hs0) with
+              deferred_first := by
+                rcases armFields with rfl | ⟨empty, _, _, _, rfl, _, _⟩
+                · exact (hRows.slot_wf j _ hs0).deferred_first
+                · exact fun _ => empty
               closed := fun hc => absurd hc hlive
               listener := fun hl => ?_
               connected := fun hf => ?_ }
@@ -743,7 +744,8 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact (hdue.resend_kept j r0 inc ha0).mono (by change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le)
-        · exact .of_ready (hready_defer armed)
+        · exact TcpLayerTopTimersChosen.deferRow_resendKept arm (hdue.resend_kept _ _ inc ha0) (hready_defer armed)
+            (by change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le)
       unsent_progress := fun j r' inc ha hft hns hbuf huna => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩

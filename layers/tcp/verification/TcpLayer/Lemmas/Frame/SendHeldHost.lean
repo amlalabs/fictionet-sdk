@@ -237,9 +237,9 @@ theorem tcpTopRel_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#us
         deferred_row_logged := fun i r₁ hs => by
           obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
           exact hRel.host_queue.deferred_row_logged i r hs0
-        deferred_tw_live := fun i r₁ hs => by
+        deferred_timers := fun i r₁ hs => by
           obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact hRel.host_queue.deferred_tw_live i r hs0
+          exact fun live bit => (hRel.host_queue.deferred_timers i r hs0 live bit).frame rfl rfl rfl
         deferred_owed_imp := hRel.host_queue.deferred_owed_imp
         deferred_mask_bits := hRel.host_queue.deferred_mask_bits
         deferred_at_far := hRel.host_queue.deferred_at_far

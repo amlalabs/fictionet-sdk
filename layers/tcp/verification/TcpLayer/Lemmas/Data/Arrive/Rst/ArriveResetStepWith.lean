@@ -165,7 +165,8 @@ theorem arrive_reset_step_with
     (hfin_none : row'.send.fin = conn.Fin.None := by first | rfl | assumption)
     (hiss_kept : row'.send.iss = row.send.iss := by first | rfl | assumption)
     (hmax_kept : row'.send.max = row.send.max := by first | rfl | assumption)
-    (hinitial_kept : row'.send_cold.iw_sent = row.send_cold.iw_sent := by first | rfl | assumption) :
+    (hinitial_kept : row'.send_cold.iw_sent = row.send_cold.iw_sent := by first | rfl | assumption)
+    (hfirst : row'.retrans.first_handoff = .None := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -585,7 +586,7 @@ theorem arrive_reset_step_with
       rw [hs'_da]
       rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
       · subst i; subst r0; exact absurd hstate hne0
-      · exact hq_inv.deferred_tw_live i r0 hsi0 hne0 hdef_ne
+      · exact hq_inv.deferred_timers i r0 hsi0 hne0 hdef_ne
     · intro hdo; rw [hs'_len]; exact hq_inv.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)
     · rw [hs'_dm]; exact hq_inv.deferred_mask_bits
     · intro hdm0; rw [hs'_da]; exact hq_inv.deferred_at_far (by rw [← hs'_dm]; exact hdm0)
@@ -742,7 +743,8 @@ theorem arrive_reset_step_with
         (fun hft' => by rw [hstate] at hft'; exact False.elim hft'),
         by rw [hflight]; exact FlightSlotWf.of_cleared _ _ _ _ _ _,
         hwf0.initial_none.of_frame hiss_kept hinitial_kept (by rw [hmax_kept]),
-        fun h => by rw [hstate] at h; cases h⟩
+        (fun h => by rw [hstate] at h; cases h),
+        fun put => nomatch hfirst.symm.trans put⟩
     · intro _
       have named : slotRecordId at_ row' ∈ names (toHostLog (l ++ [ev1, ev2])) := by
         rw [hrec_id']

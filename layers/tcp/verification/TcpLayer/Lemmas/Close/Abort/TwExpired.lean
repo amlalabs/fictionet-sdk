@@ -457,6 +457,7 @@ theorem call_abort_tw_expired
       connected := fun h0 => by rw [hst1] at h0; cases h0
       flight := by rw [hr1_eq]; exact FlightSlotWf.of_cleared _ _ _ _ _ _
       initial_none := by rw [hr1_eq]; exact hwfI.initial_none
+      deferred_first := by rw [hr1_eq]; exact fun put => nomatch put
       listener_empty := fun h0 => by rw [hst1] at h0; cases h0 }
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
       TcpProtoSpec.crossingSyns c.proto = false →
@@ -549,10 +550,10 @@ theorem call_abort_tw_expired
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · exact absurd hst1 hst'
       · exact List.mem_append_left _ (hq.deferred_row_logged j r' hsl0 hst' hcd')
-    deferred_tw_live := fun j r' hsl hst' hcd' => by
+    deferred_timers := fun j r' hsl hst' hcd' => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · exact absurd hst1 hst'
-      · deferred_tw (hq.deferred_tw_live j r' hsl0 hst' hcd')
+      · deferred_tw (hq.deferred_timers j r' hsl0 hst' hcd')
     deferred_owed_imp := hq.deferred_owed_imp
     deferred_mask_bits := hq.deferred_mask_bits
     deferred_at_far := hq.deferred_at_far

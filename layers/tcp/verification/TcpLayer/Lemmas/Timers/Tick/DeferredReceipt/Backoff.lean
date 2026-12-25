@@ -790,7 +790,14 @@ theorem deferred_backoff_branch
         fin_queued_progress := fun _ _ _ => Or.inl howed
         fin_queued_ready := fun _ _ _ _ _ _ => .inl howed
         text_kept := fun _ _ => .of_ready howed
-        resend_kept := fun _ _ => .of_ready howed
+        resend_kept := fun inc0 ha => by
+          obtain rfl := hcur inc0 ha
+          exact .of_idle (by rw [hwf.send]; exact huna)
+            (TcpLayerLetGo.answered_of_idle (by
+              rw [hproto']; exact TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna))
+            fun _ => by
+              rw [hwf.send_cold, hwf.now]
+              exact ((hS.resend_kept inc hact0).stamps.come hft).trans hle
         unsent_progress := fun _ _ _ _ _ _ => Or.inl howed
         pending_reset_tracked := fun _ => hwf.owes
         pending_report_pullable := fun inc0 ha hnot => by
@@ -903,8 +910,10 @@ theorem deferred_backoff_branch
       (way := TcpLayerTopTimersTickCloseLog.closeEvs_oneWay (by
         rw [hentriesB]
         exact TcpLayerTopTimersTickRtoRmiLog.backoff_oneWay))
-      (hdtw := fun _ h _ _ => TcpLayerTopInv.DeferredTwLive.frame h hwf.state hwf.timers_time_wait
-        hwf.tw_at_far)
+      (hdtw := fun _ _ _ _ le => ⟨fun _ => by
+        have time := hRel.clock_inv.clock_lt_far
+        rw [hwf.timers_retransmit, hdeadVal]
+        omega, .of_ne (by rw [hwf.state]; exact hntw)⟩)
       (recordsFit := fun records =>
         (TcpTopRel mem laws config key cookieKey deviceMtu installed (l ++ es) h →
         HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) records (tcpCookieTags cookieKey) →

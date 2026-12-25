@@ -95,7 +95,7 @@ theorem tcp_set_device_mtu_keeps_hostQueueInv {laws : TcpStorageLaws mem} {s s' 
     (run : Tcp.set_device_mtu mem s newMtu = ok s') (hq : HostQueueInv mem laws s l) :
     HostQueueInv mem laws s' l := by
   rw [tcp_set_device_mtu_eq] at run; subst run
-  exact ⟨hq.owed_match, hq.deferred_rows_sync, hq.deferred_row_logged, hq.deferred_tw_live,
+  exact ⟨hq.owed_match, hq.deferred_rows_sync, hq.deferred_row_logged, hq.deferred_timers,
     hq.deferred_owed_imp, hq.deferred_mask_bits, hq.deferred_at_far, hq.reports_owed_sound,
     hq.advice_owed_sound, hq.pending_reports_match⟩
 

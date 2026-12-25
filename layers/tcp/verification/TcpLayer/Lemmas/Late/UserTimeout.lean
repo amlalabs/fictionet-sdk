@@ -109,7 +109,7 @@ theorem user_timeout_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
       rw [← una]
       exact UScalar.eq_of_val_eq (by change row.incarnation.send.next.val = row.incarnation.send.una.val; omega)
     have out : row.send.iss.val < row.send.max.val := by rw [← una]; exact sent
-    rcases due.resend_kept at_ row inc active state una next out with (owes | deferred) | blocked
+    rcases (due.resend_kept at_ row inc active).synAck state una next out with (owes | deferred) | blocked
     · exact (goes state next owes stays).elim
     · exact absurd stays deferred
     · obtain ⟨-, -, -, elapsed, past⟩ := blocked

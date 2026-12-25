@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.AckTimerStep
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -192,7 +193,7 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
       send_iss := inRangeFacts.iss_kept
       send_empty := empty
       slot_wf := fun cs l => by
-        refine ⟨?_, h6, ?_, ?_, ?_, ?_, h8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try dsimp only
+        refine ⟨?_, h6, ?_, ?_, ?_, ?_, h8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try dsimp only
         · rw [hrecvBuf]; exact a1
         · rw [hrecvBuf]; exact a3
         · rw [h7]; exact a4
@@ -218,7 +219,13 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
         · have count := TcpLayerOuter.Out.initial
             (TcpLayerOuter.arrive_Conn_arrive_ack_with_out _ _ _ _ c sg sack sack_len) hrun
           exact hwf.initial_none.of_run count inRangeFacts.iss_kept (by rw [inRangeFacts.max_kept])
-        · intro hl; rw [hcl] at hl; cases hl }
+        · intro hl; rw [hcl] at hl; cases hl
+        · have step := TcpEffect.arrive_ack_with_timer hrun
+          refine hwf.deferred_first.of_frame step.handoff step.una step.max ?_
+          rw [huna, inRangeFacts.max_kept]
+          split
+          · exact hin.high
+          · exact env.una_le_max }
 
 theorem lastAck_close_row {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (config : memory.Config)

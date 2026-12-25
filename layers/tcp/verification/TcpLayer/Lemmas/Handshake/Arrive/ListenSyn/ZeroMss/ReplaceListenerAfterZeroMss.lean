@@ -577,7 +577,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [shape, layout]; exact keepSettings)
     (by rw [shape, layout]; exact opened)
     (by rw [shape, layout]; exact accept_syn_with_mtu_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu listening accepts (TcpLayerTopFrame.probeAt_listen_far oldMatches.probe_at_sync listening))
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear acceptedFacts.recvRing
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear acceptedFacts.sendRing
   · rw [shape, layout]; exact acceptedFacts.receiveCapacity
@@ -604,6 +604,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     have counted := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_none_counted accepts
     exact fun _ => counted
   · rw [shape, layout]; exact fun _ => rfl
+  · rw [shape, layout]; exact fun put => nomatch put
 
 /-- Every row-local obligation still holds after the rejected SYN
 returns the selected slot to LISTEN. -/
@@ -769,7 +770,8 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       fin_queued_progress := ?_
       fin_queued_ready := ?_
       text_kept := fun _ _ => .of_empty (by rw [shape, layout]; rfl)
-      resend_kept := fun _ _ => .of_state (by rw [state]; nofun)
+      resend_kept := fun inc h => .of_listen state (by rw [shape, layout]; simp [conn.Timers.NONE_eq])
+        (TcpLayerLetGo.answered_of_idle (by rw [noProto inc h]; rfl))
       unsent_progress := fun _ _ h => (noTuple h).elim
       pending_reset_tracked := fun h => by rw [shape, layout] at h; exact (h reset).elim
       pending_report_pullable := fun inc h pending => by
@@ -865,7 +867,10 @@ theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     rw [newReports]
   have noTuple : ¬ HasFourTuple listener.state := by rw [state]; exact id
   refine (TcpLayerTopTimersTickFrame.rel_of_slot_update_observed_unreopened
-    (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [state]; intro h0; cases h0))
+    (hdtw := fun _ _ _ put => by
+      change (listener.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 at put
+      rw [shape] at put
+      exact (put clear).elim)
     rel reads rows notBefore due selected update (fun h => reports.trans h) (fun h => advice.trans h)
     newGen (fun h => (noTuple h).elim) (fun _ => newPort) newBound
     (state.trans listening.symm) newReset (congrArg conn.Reports.pending newReports)

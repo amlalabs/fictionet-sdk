@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.StatusSet.ResendKept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -357,12 +358,13 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                 exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged nm.row row hslot
                   (by rwa [← hpres.state]) (by rwa [← hpres.cold_deferred]))
               · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged j rj hsj hne hcd)
-            deferred_tw_live := fun j rj hsj hne hcd => by
+            deferred_timers := fun j rj hsj hne hcd => by
               rw [hf_da]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-              · exact TcpLayerTopInv.DeferredTwLive.frame (hRel.host_queue.deferred_tw_live nm.row row hslot
-                  (by rwa [← hpres.state]) (by rwa [← hpres.cold_deferred])) hpres.state hpres.timer_tw hpres.tw_at_far
-              · deferred_tw (hRel.host_queue.deferred_tw_live j rj hsj hne hcd)
+              · exact TcpLayerTopInv.TimersPast.frame (hRel.host_queue.deferred_timers nm.row row hslot
+                  (by rwa [← hpres.state]) (by rwa [← hpres.cold_deferred])) hpres.state hpres.timer_tw hpres.tw_at_far hpres.timer_retx
+                  (by rw [hpres.send, hpres.retrans_first]; exact id)
+              · deferred_tw (hRel.host_queue.deferred_timers j rj hsj hne hcd)
             deferred_owed_imp := fun hne => by
               rw [hf_ol]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hf_dm])
             deferred_mask_bits := by rw [hf_dm]; exact hRel.host_queue.deferred_mask_bits
@@ -478,7 +480,8 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                 by rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight,
                 hwf_i.initial_none.of_frame (by rw [hpres.send]) (by have same := congrArg conn.SendCold.iw_sent hpres.send_cold; exact same)
                   (by rw [hpres.send]),
-                by rw [hpres.state, hpres.send_buffer]; exact hwf_i.listener_empty⟩
+                by rw [hpres.state, hpres.send_buffer]; exact hwf_i.listener_empty,
+                by rw [hpres.retrans_first, hpres.send]; exact hwf_i.deferred_first⟩
             · have hwf_j := hrows.slot_wf j rj hsj
               exact { hwf_j with
                   listener := fun hlis => by
@@ -631,11 +634,11 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
             · exact hdue.text_kept j rj c0 ha0
           resend_kept := fun j rj c0 ha => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
-            · exact (hdue.resend_kept nm.row row c0 ha0).of_frame
-                (fun d => d.imp hpres.owes_mono (fun d => by rw [hpres.cold_deferred]; exact d))
-                (by rw [hf_clk]; exact hclk_le) (by rw [hpres.state]; exact id)
-                (congrArg (·.iss) hpres.send) (congrArg (·.una) hpres.send) (congrArg (·.next) hpres.send)
-                (congrArg (·.max) hpres.send) hretry hpres.retrans_r2_syn hpres.retrans_count
+            · rw [hf_clk]
+              exact (hdue.resend_kept nm.row row c0 ha0).of_setting hpres hclk_le hnow_ge
+                (fun held => .inr (held.frame_fields (congrArg (·.una) hpres.send) (congrArg (·.iss) hpres.send)
+                  (congrArg (·.window) hpres.send) hwf.probe_ans_eq hwf.retrans_probe hretry
+                  hpres.retrans_r2_syn hpres.retrans_count hr2)) id
             · exact (hdue.resend_kept j rj c0 ha0).mono (by rw [hf_clk]; exact hclk_le)
           ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno_ack => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩

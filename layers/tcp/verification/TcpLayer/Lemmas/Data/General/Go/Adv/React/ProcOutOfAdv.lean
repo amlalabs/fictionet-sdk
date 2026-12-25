@@ -731,7 +731,7 @@ theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
         (init ++ [procInc inc (Entry.received x m :: (burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs))])) (tcpCookieTags cookieKey))
     (gen : c'.generation = c.generation) (ends : c'.ends = c.ends)
     (not_closed : c'.state ≠ .Closed) (not_listen : c'.state ≠ .Listen)
-    (clk : c'.now = c.now)
+    (clk : c'.now = c.now) (step : TcpEffect.TimerStep c' c)
     (defbit : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (adv : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed)
@@ -814,7 +814,8 @@ theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
       ends := ends
       not_closed := not_closed
       not_listen := not_listen
-      now_le := by rw [clk]; exact Nat.le_of_eq hnow
+      now_eq := by rw [clk]; exact hnow
+      timer := step.at_now
       deferred := defbit
       reports_none := hnone
       reports_some := hsome

@@ -135,7 +135,9 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
     (hfin_none : row1.send.fin = conn.Fin.None := by first | rfl | assumption)
     (hiss_kept : row1.send.iss = row0.send.iss := by first | rfl | assumption)
     (hinitial : InitialNone row1.send.iss row1.send.max row1.send_cold.iw_sent := by
-      first | initial_kept | assumption) :
+      first | initial_kept | assumption)
+    (hdeferred : DeferredFirst row1.retrans.first_handoff row1.send.una row1.send.max := by
+      first | deferred_first_kept | assumption) :
     SlotInv laws config key cookieKey deviceMtu cs' l' clk ro' ao' i row1 := by
   obtain ⟨hN1, hN2, hN3, hN4, hN5, hN6⟩ := timers_none
   have hnot4 : ¬ HasFourTuple row1.state := by rw [hst]; simp [HasFourTuple]
@@ -181,7 +183,7 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
         fun _ => ⟨howes, by rw [htimers, hN6], hdef⟩,
         fun h => absurd h hnotL, fun h => absurd h hnot4,
         (FlightSlotWf.of_cleared _ _ _ _ _ _).of_eq hflight, hinitial,
-        fun h => absurd h hnotL⟩
+        fun h => absurd h hnotL, hdeferred⟩
       reopen_saved_sync := fun _ ha => absurd ha hnotA
       rto_floor := fun _ ha => absurd ha hnotA
       persist_floor := fun _ ha => absurd ha hnotA
@@ -259,9 +261,11 @@ theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
     (hfin_none : row1.send.fin = conn.Fin.None := by first | rfl | assumption)
     (hiss_kept : row1.send.iss = row0.send.iss := by first | rfl | assumption)
     (hinitial : InitialNone row1.send.iss row1.send.max row1.send_cold.iw_sent := by
-      first | initial_kept | assumption) :
+      first | initial_kept | assumption)
+    (hdeferred : DeferredFirst row1.retrans.first_handoff row1.send.una row1.send.max := by
+      first | deferred_first_kept | assumption) :
     SlotInv laws config key cookieKey deviceMtu cs' l' clk ro' ao' i row1 := by
-  apply slotInv_closed_of_challenge_count (hfin_none := hfin_none) (hiss_kept := hiss_kept) (hinitial := hinitial)
+  apply slotInv_closed_of_challenge_count (hfin_none := hfin_none) (hiss_kept := hiss_kept) (hinitial := hinitial) (hdeferred := hdeferred)
     h0 (h0.slot_wf.connected hft).window_limit hst hnow hro hao hcold hrecv_st hsend_st
     hearly_rows hsacked_rows hrecv_wf hsend_wf hsack hruns hedge hnext hack_delay ?_
     hka_ms hut_ms hidle hr2s hrtt_cfg hnext_rtt howes htimers hdef htwf hka_at hut_at hkao hka_intvl hka_probes

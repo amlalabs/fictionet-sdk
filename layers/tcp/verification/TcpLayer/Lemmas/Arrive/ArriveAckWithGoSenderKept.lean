@@ -186,7 +186,7 @@ theorem arrive_ack_with_go_first_syn_ack (x d : conn.Conn B E) (seg : arrive.Seg
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
     (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack len = ok (.Go, d)) :
     d.incarnation.send_cold.first_syn_ack = x.incarnation.send_cold.first_syn_ack :=
-  congrArg (fun t => t.2.2.2.1.2.2) (arrive_ack_with_go_storage iR iM eR eM true x d seg sack len h
+  congrArg (fun t => t.2.2.2.1.2.2.1) (arrive_ack_with_go_storage iR iM eR eM true x d seg sack len h
     (fun h => Bool.noConfusion h))
 
 #print axioms arrive_ack_with_go_first_syn_ack

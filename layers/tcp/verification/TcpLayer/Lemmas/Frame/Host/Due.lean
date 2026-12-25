@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 /-! # `NotBeforeInv` and `DueInv` across a host step that changes one row slot
 
@@ -172,7 +173,7 @@ structure ChangedDue (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn R
     row'.ecn.timer_hold = false →
     RowReadyOrDeferred row' ∨ WindowShut row'.send
   text_kept : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → TextKept row'
-  resend_kept : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → ResendKept row' s'.clock
+  resend_kept : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → ResendKept row' inc2 s'.clock
   unsent_progress : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     HasFourTuple row'.state →
     row'.state ≠ .SynSent →
@@ -467,8 +468,8 @@ theorem changedNotBefore_now {n' : U64} {ow : Bool}
   timers_wake_eq := hNB.timers_wake_eq at_ row H.slot
 
 /-- `ChangedDue` for a row that changes only its clock `now` and `owes`, with `owes`
-only growing, when the record's owed replies and send state are unchanged and the
-new log adds no ACK obligation. -/
+only growing, when the record's owed replies and send state are unchanged, the
+new log adds no ACK obligation and no expiry. -/
 theorem changedDue_now_owes {n' : U64} {ow : Bool}
     (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row { row with now := n', owes := ow }
       init inc inc2)
@@ -476,7 +477,8 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     (how : row.owes = true → ow = true)
     (howed : owedReplies inc2.agreed inc2.proto = owedReplies inc.agreed inc.proto)
     (hsnd : sndState inc2.agreed inc2.proto = sndState inc.agreed inc.proto)
-    (hack : NoNewAck inc inc2) :
+    (hack : NoNewAck inc inc2) (hnow : row.now.val ≤ n'.val) {es : List (Entry Msg)}
+    (log : entries inc2.log = entries inc.log ++ es) (quiet : ∀ t, .timerExpired t ∉ es) :
     ChangedDue deviceMtu mem laws s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 where
   owed_conn_replies := fun hact how_ne => by
     rw [howed] at how_ne
@@ -538,6 +540,7 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     (hDue.text_kept at_ row inc (active_before H hact.2.1)).of_frame (ready_mono how)
   resend_kept := fun hact =>
     (hDue.resend_kept at_ row inc (active_before H hact.2.1)).of_frame (ready_mono how) H.clk_le
+      (answered := TcpLayerLetGo.answered_kept log quiet fun _ out => hsnd ▸ out)
   unsent_progress := fun hact hft0 hnss hbuf heq => by
     rcases hDue.unsent_progress at_ row inc (active_before H hact.2.1) hft0 hnss hbuf heq with
       hrd | hp | hsat

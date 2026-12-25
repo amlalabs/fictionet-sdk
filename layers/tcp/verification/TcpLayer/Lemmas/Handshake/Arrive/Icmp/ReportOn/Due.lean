@@ -32,6 +32,8 @@ theorem arrive_icmp_report_on_due
     (hclk_le : s.clock.val ≤ eff.val)
     (hinc'_agreed : inc'.agreed = inc.agreed)
     (hinc'_proto : inc'.proto = inc.proto)
+    (answered : RetransmittedOnExpiry inc.agreed (entries inc.log) →
+      RetransmittedOnExpiry inc'.agreed (entries inc'.log))
     (hslot_cases : ∀ j rj, SlotSome mem s' j rj ↔
       (at_ = j ∧
         ({ row with
@@ -141,6 +143,7 @@ theorem arrive_icmp_report_on_due
       resend_kept := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact (hdue.resend_kept at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_frame id (by rw [hf_clk]; exact hclk_le)
+            (answered := answered)
         · exact (hdue.resend_kept j rj c0 ha0).mono (by rw [hf_clk]; exact hclk_le)
       unsent_progress := fun j rj c0 ha hft0 hns hlen huna => by
         rw [hf_clk]

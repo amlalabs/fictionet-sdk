@@ -295,8 +295,7 @@ closed the row: the cause from `open_tick_closes` gives `controlOnly` for a
 full reset ring (an idle close by `idle_close_control_guard`, an outstanding R2
 abort by `SND.UNA < SND.MAX`, a deferred first send's R2 abort by
 `deferredControl`), and `finish_open_after_closing_tick` dispatches the second
-lookup. The tick's records are the caller's (for example
-`TcpLayerTopTimersTickRtoOk.arrival_due_tick_records`). -/
+lookup. The tick's records are the caller's. -/
 theorem arrive_open_tick_closed
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}

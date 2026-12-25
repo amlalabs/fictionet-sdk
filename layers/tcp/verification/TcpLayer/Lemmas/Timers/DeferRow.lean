@@ -76,6 +76,39 @@ theorem deferRow_listen (rows : RowsInv mem laws config key cookieKey deviceMtu 
     (TcpEffect.finUnsent_none row ((rows.pre_sync_clean i row slot).2.1 listen).1)]
   exact putOff_timers true fun syn => nomatch syn.symm.trans listen
 
+/-- The timers run out after the time the row is put off: the timer of a first segment starts there for one RTO, and
+under an ECN-Echo's hold it stays stopped. -/
+theorem deferRow_timersPast (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s i row)
+    (arm : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) (past : TimersPast now row)
+    (runs : now.val < seq.FAR.val) : TimersPast now (deferRow armed) := by
+  by_cases ready : canArmDeferredFirst row plan = true
+  · have live : row.state ≠ .Closed ∧ row.state ≠ .Listen := by
+      constructor <;> intro state <;>
+        simp only [canArmDeferredFirst, state, Bool.and_false, Bool.false_and, Bool.false_eq_true] at ready
+    have rto := ((rows.slot_wf i row slot).connected (four_of_live live.1 live.2)).rto_min
+    obtain ⟨_, run, shape⟩ := arm_deferred_first_fields iR iM eR eM row plan now
+    obtain rfl := Library.ok_inj (run.symm.trans arm)
+    obtain rfl | ⟨_, stopped, deadline, _, rfl, due, _⟩ := shape
+    · exact past.frame rfl rfl rfl
+    · refine ⟨fun _ => show now.val < deadline.val from ?_, past.closing⟩
+      rw [due, stopped]
+      have : 1000 ≤ row.incarnation.rtt.rto.val := rto
+      split <;> omega
+  · rw [arm_deferred_first_spec, ite_eq_right ready] at arm
+    obtain rfl := Library.ok_inj arm
+    exact past.frame rfl rfl rfl
+
+/-- A row put off owes its segment again; with a first segment put off nothing is in flight. -/
+theorem deferRow_resendKept {inc : TcpProtoSpec.HostForm.Inc Msg} {clock later : U64}
+    (arm : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) (kept : ResendKept row inc clock)
+    (ready : RowReadyOrDeferred (deferRow armed)) (le : clock.val ≤ later.val) :
+    ResendKept (deferRow armed) inc later := by
+  obtain ⟨_, run, shape⟩ := arm_deferred_first_fields iR iM eR eM row plan now
+  obtain rfl := Library.ok_inj (run.symm.trans arm)
+  obtain rfl | ⟨empty, _, _, _, rfl, _, _⟩ := shape
+  · exact kept.of_frame (fun _ => ready)
+  · exact .of_idle empty (kept.answered empty) kept.stamps.come
+
 /-- The floor of the persist timer (`NotBeforeInv.persist_floor`). -/
 theorem deferRow_floor (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s i row)
     (live : row.state ≠ .Closed) (arm : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed)

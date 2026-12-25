@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.ResendKept
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.RowDefs.TextKept
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -175,7 +176,7 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
   /-- A deferred row after the step is live at the deferral time. -/
   tw_live : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-    TcpLayerTopInv.DeferredTwLive s.deferred_at row'
+    TcpLayerTopInv.TimersPast s.deferred_at row'
   rx_storage : row'.recv_buffer.storage = row.recv_buffer.storage
   rtt_config : row'.rtt_config = row.rtt_config
   from_tw : row'.reopen.from_tw = false
@@ -222,6 +223,7 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
   fin_ready : row'.send.fin = conn.Fin.Queued → row'.send.una = row'.send.max →
     row'.send_buffer.len = 0#usize → RowReadyOrDeferred row'
   text_ready : TextKept row'
+  resend_ready : ResendKept row' d s'.clock
   time_wait_exact : row'.state = .TimeWait →
     row'.timers.time_wait.val =
       min (TcpProtoSpec.twAnchor d.agreed d.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧

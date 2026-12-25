@@ -89,6 +89,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Armed
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Retry
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.PathMtu.SmssLeSendMss
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: arrive_icmp_too_big_records -/
 
@@ -687,6 +688,8 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     have dueChecks :=
       path_reduction_due_checks step pathDue oldActive selectedPath
         rowShape keepsOwes lowered repliesRead sndRead dueAck
+        (TcpLayerLetGo.answered_kept entriesRead (by cases current <;> simp [suffix, congestionTail])
+          (by rw [sndRead]; exact fun _ => id))
     have postDue : DueInv deviceMtu mem laws final csNext (l ++ reductionTailCalls reported current) := by
       rw [logSplit]
       exact TcpLayerTopFrameHostDue.due_after step pathRows.1 pathDue dueChecks

@@ -340,7 +340,7 @@ theorem changedDue_unsent_of_emit {occ : Bool}
     (hCDue : ChangedDue deviceMtu mem laws s_emit cs'
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2)
-    (cursor : occ = true → after.state ≠ .TimeWait → after.send.next ≠ after.send.iss) :
+    (moved : occ = true → after.send.una.val < after.send.next.val) :
     let row' : conn.Conn Bf Rn :=
       (unsentWithWaitCleared occ after)
     ChangedDue deviceMtu mem laws s'' cs'
@@ -371,7 +371,7 @@ theorem changedDue_unsent_of_emit {occ : Bool}
             rw [hclk_eq]
             exact Or.inr held
           | true =>
-            exact absurd held.2.2.2.1 (cursor occupied (by rw [held.state_eq]; nofun))
+            exact absurd (congrArg UScalar.val held.2.2.2.1) (issUna.trans_lt (moved occupied)).ne'
       active_open_syn_due := fun _ syn nextIss => by
         rw [hclk_eq]
         apply hCDue.active_open_syn_due hact_emit syn
@@ -428,11 +428,16 @@ theorem changedDue_unsent_of_emit {occ : Bool}
             Nat.ne_of_lt (advanced.trans_le nextBounds.2) (congrArg UScalar.val same)
       resend_kept := fun _ => by
         rw [hclk_eq]
-        intro received syn back sent
-        refine hCDue.resend_kept hact_emit received syn (UScalar.eq_of_val_eq ?_) sent
-        have newEq : (unsentWithWaitCleared occ after).send.next.val = after.send.iss.val :=
-          congrArg UScalar.val back
-        exact Nat.le_antisymm (nextBounds.1.trans_eq newEq) (issUna.trans unaNext)
+        have kept := hCDue.resend_kept hact_emit
+        by_cases occupied : occ = true
+        · have answered := kept.back.resolve_right fun back =>
+            (moved occupied).ne' (congrArg UScalar.val back.next)
+          exact
+            { synAck := fun _ same back _ =>
+                absurd (congrArg UScalar.val (back.trans same.symm)) ((moved occupied).trans_le nextBounds.1).ne'
+              back := .inl answered, expiry := (absurd answered ·), stamps := ⟨kept.stamps.come, kept.stamps.over⟩ }
+        · obtain rfl := Bool.eq_false_iff.mpr occupied
+          exact kept.of_frame id
       unsent_progress := fun _ connected notSyn queued allAcked => by
         simp only [TcpLayerTopInv.QueuedOutputTimer, TcpLayerTopInv.QueuedTimerArmed]
         rw [hclk_eq, persist_of_no_progress (nextBounds.2.trans_eq (congrArg UScalar.val allAcked).symm)]

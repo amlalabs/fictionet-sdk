@@ -344,11 +344,11 @@ theorem fresh_open_hostQueueInv {mem : memory.Memory M Bf Rn Rw Ow}
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact False.elim (hcd hr'_cd)
         · exact List.mem_append_left _ (hq.deferred_row_logged j rj hsj hne hcd)
-      deferred_tw_live := fun j rj hsj hne hcd => by
+      deferred_timers := fun j rj hsj hne hcd => by
         dsimp only; rw [hi_da]
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact False.elim (hcd hr'_cd)
-        · deferred_tw (hq.deferred_tw_live j rj hsj hne hcd)
+        · deferred_tw (hq.deferred_timers j rj hsj hne hcd)
       deferred_owed_imp := fun hne => by
         dsimp only at hne ⊢; rw [hi_ol]; exact hq.deferred_owed_imp (by rwa [← hi_dm])
       deferred_mask_bits := by dsimp only; rw [hi_dm]; exact hq.deferred_mask_bits

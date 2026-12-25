@@ -402,6 +402,7 @@ theorem deferred_r2_abort_branch
         rw [hrowF]
         exact hS.slot_wf.initial_none.of_frame (congrArg (·.iss) rr.send) (congrArg (·.iw_sent) rr.send_cold)
           (congrArg (·.max.val) rr.send).ge)
+      (hdeferred := by rw [hrowF]; exact fun put => nomatch put)
   have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
     (timer := ⟨by cases fresh <;> rfl, fun _ => hft⟩)
     (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)

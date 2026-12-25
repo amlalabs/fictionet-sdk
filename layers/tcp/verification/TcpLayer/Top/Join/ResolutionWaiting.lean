@@ -66,7 +66,7 @@ theorem timerRowWaiting_plus
     prepared selected slot
   obtain ⟨clockRead, closing⟩ :=
     TcpLayerTopTimersRowTwLive.prepare_row_tw_live before.toRel prepared selected
-  have closing' : DeferredTwLive (effNow s' now) row := by
+  have closing' : TimersPast (effNow s' now) row := by
     rw [clockRead]
     exact closing row slot
   have slotFields := slot

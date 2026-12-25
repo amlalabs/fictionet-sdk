@@ -300,7 +300,7 @@ theorem synRecv_connRst_step_plus
       (by rw [hproto2', htx_eq]; exact howed2)
       (by rw [hproto2', htx_eq]; exact hsnd2.trans hsnd1)
       (TcpLayerTopFrameHostDue.noNewAck_snoc_unprocessed (x := x) (tx := tx) rfl
-        (by rw [hproto2']; simp) hne))
+        (by rw [hproto2']; simp) hne) hn (TcpLayerTopHandshakeConnRstStep.rstInc_entries ..) (by simp))
   have hRec' : RecordsInv deviceMtu laws s' cs' :=
     recordsInv_step hRowsPlus.2 hs'_cnt hs'_other (fun n hn0 => ite_eq_right hn0) hslot hs'_at
       (fun old => by
@@ -411,7 +411,8 @@ theorem synRecv_reset_step_plus
     (hfin_none : row'.send.fin = conn.Fin.None := by first | rfl | assumption)
     (hiss_kept : row'.send.iss = row.send.iss := by first | rfl | assumption)
     (hmax_kept : row'.send.max = row.send.max := by first | rfl | assumption)
-    (hinitial_kept : row'.send_cold.iw_sent = row.send_cold.iw_sent := by first | rfl | assumption) :
+    (hinitial_kept : row'.send_cold.iw_sent = row.send_cold.iw_sent := by first | rfl | assumption)
+    (hfirst : row'.retrans.first_handoff = .None := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row

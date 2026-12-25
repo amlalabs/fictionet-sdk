@@ -314,7 +314,7 @@ theorem offer_tail_single_pass_plus_syn_unsent
       (arming := fun read => by
         rw [hSeatNowEq]
         exact read.of_frame rfl rfl rfl rfl)
-      (hdtw := fun _ h _ _ => by rw [hSeatNowEq]; exact h)
+      (hdtw := fun _ h _ _ _ => by rw [hSeatNowEq]; exact h)
       nextRel nextReads nextRows
       nextNotBefore nextDue nextSlot update hro hao
       (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq])
@@ -380,7 +380,7 @@ theorem offer_tail_single_pass_plus_syn_unsent
       (arming := fun read => by
         rw [hSeatNowEq]
         exact read.of_frame rfl rfl rfl rfl)
-      (hdtw := fun _ h _ _ => by rw [hSeatNowEq]; exact h)
+      (hdtw := fun _ h _ _ _ => by rw [hSeatNowEq]; exact h)
       nextRel nextReads nextRows
       nextNotBefore nextDue nextSlot update hro hao
       (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq])

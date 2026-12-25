@@ -638,7 +638,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       (fun _ _ he hlen _ _ _ => .inl (Or.inl (t_len (by
         have e : c'.send.una.val = c'.send.max.val := by rw [he]
         omega))))
-      (.of_state (by rw [t_st]; intro h; rcases hest with e | e | e <;> rw [e] at h <;> cases h))
+      (fun back buffered => .inl (t_len (by rw [back]; omega))) (fun waits => .inl (t_fin waits))
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by
         have e : c'.send.una.val = c'.send.max.val := by rw [he]
         omega))))

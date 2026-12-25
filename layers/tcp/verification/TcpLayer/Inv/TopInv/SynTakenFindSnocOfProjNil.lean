@@ -31,16 +31,16 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopInv
 
 /-- The `hdtw` premise of the one-slot frames (`rel_of_slot_update_log` and the
-others): `DeferredTwLive` carried from the old row to the new one, from a premise
+others): `TimersPast` carried from the old row to the new one, from a premise
 in scope or by `deferred_tw`. -/
 macro "dtw_step" : tactic => `(tactic| first
   | assumption
-  | (intro _ h _ _; deferred_tw h))
+  | (intro _ h _ _ _; deferred_tw h))
 
 /-- `dtw_step` for a frame whose premise names the host's `deferred_at`. -/
 macro "dtw_step_at" : tactic => `(tactic| first
   | assumption
-  | (intro h _ _; deferred_tw h))
+  | (intro h _ _ _; deferred_tw h))
 
 /-! ## Group 1 (`RowsInv`): Per-slot state, SACK scoreboard, FIN, and `HostReads` link -/
 

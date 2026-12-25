@@ -304,7 +304,7 @@ theorem path_reduction_queue_to
   refine
     { owed_match := ?_
       deferred_rows_sync := ?_
-      deferred_row_logged := ?_, deferred_tw_live := ?_
+      deferred_row_logged := ?_, deferred_timers := ?_
       deferred_owed_imp := by rw [deferredMask, owedLen]; exact oldQueue.deferred_owed_imp
       deferred_mask_bits := by rw [deferredMask]; exact oldQueue.deferred_mask_bits
       deferred_at_far := by rw [deferredMask, deferredAt]; exact oldQueue.deferred_at_far
@@ -360,8 +360,8 @@ theorem path_reduction_queue_to
     rcases TcpLayerTopFrameHost.slot_after step j c slot with
       ⟨_, cRead⟩ | ⟨_, old⟩
     · rw [cRead, rowShape] at live deferred ⊢
-      exact oldQueue.deferred_tw_live at_ row hslot live deferred
-    · exact oldQueue.deferred_tw_live j c ((clockSlot j c).mp old) live deferred
+      exact (oldQueue.deferred_timers at_ row hslot live deferred).frame rfl rfl rfl
+    · exact oldQueue.deferred_timers j c ((clockSlot j c).mp old) live deferred
   · intro off j c slot
     have older := oldQueue.reports_owed_sound (finalReportsOff off)
     rcases TcpLayerTopFrameHost.slot_after step j c slot with
@@ -483,6 +483,8 @@ theorem path_reduction_due_checks
     (repliesRead : owedReplies next.agreed next.proto = owedReplies incPath.agreed incPath.proto)
     (sndRead : sndState next.agreed next.proto = sndState incPath.agreed incPath.proto)
     (dueAck : TcpLayerTopFrameHostDue.NoNewAck incPath next)
+    (answered : RetransmittedOnExpiry incPath.agreed (entries incPath.log) →
+      RetransmittedOnExpiry next.agreed (entries next.log))
     (L' : List (CallsEv Msg) := clockLog ++ batch)
     (deferredLog : ∀ time n, CallsEv.deferred time n ∈ clockLog → CallsEv.deferred time n ∈ L' := by
       exact fun _ _ found => List.mem_append_left _ found) :
@@ -594,7 +596,7 @@ theorem path_reduction_due_checks
       exact before.of_frame readyAfter (mss := Nat.le_of_not_lt less)
   · have before := pathDue.resend_kept at_ row incPath oldActive
     subst rowShape
-    exact before.of_frame readyAfter step.clk_le
+    exact before.of_frame readyAfter step.clk_le (answered := answered)
   · rw [rowShape] at four notSyn hasData matched
     rcases pathDue.unsent_progress at_ row incPath oldActive four notSyn hasData matched with
       ready | timer | saturated

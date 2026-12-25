@@ -113,7 +113,7 @@ theorem time_wait_not_over (rel : TcpTopRel mem laws config key cookieKey device
   rw [same.anchor] at exact_
   by_cases putOff : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
   · rw [← (put_off_now rel run after.host_queue active.1 active.2.1 putOff).1]
-    exact (after.host_queue.deferred_tw_live at_ row active.1 active.2.1 putOff).lt_anchor state exact_
+    exact (after.host_queue.deferred_timers at_ row active.1 active.2.1 putOff).lt_anchor state exact_
   · obtain ⟨-, wake, -⟩ := TcpLayerTopTimersQuiet.prepare_none_quiet mem now rel run at_ row active.1
       (fun deferred => putOff deferred.2)
     have far : max s.clock.val (callTime now) < seq.FAR.val := by

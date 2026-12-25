@@ -162,7 +162,7 @@ structure RowEmitPlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpSto
       (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey deviceMtu s' l h) →
       TcpLayerTopTimersRowEmitResidual.PreparedRowPlan mem s' hd row →
       s'.prepared = .Row at_ →
-      (∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) →
+      (∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.TimersPast s'.clock c) →
       RowEmitPlusStepResidual mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out' seg
 
 private theorem activeOpen_of_open_not_listens_emit_local (l : List (Ev Msg))

@@ -638,8 +638,16 @@ theorem close_sync_invariants
           · exact .of_ready (Or.inl (by rw [hr1_eq']))
           · exact (hdue.text_kept j r' c ha0).of_frame id
         resend_kept := fun j r' c hact => by
-          rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
-          · exact .of_ready (Or.inl (by rw [hr1_eq']))
+          rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, ha0⟩ | ⟨_, ha0⟩
+          · have kept := hdue.resend_kept nm.row r inc ha0
+            have answered := TcpLayerLetGo.answered_kept (inc := inc) hinc1_ent (by simp) fun y out => by
+              rwa [hinc1_proto, sndState_snoc_closeRequested] at out
+            rw [hr1_eq']
+            exact kept.of_frame (fun _ => .inl rfl) hle (state := fun _ => by assumption) (answered := answered)
+              (stamps := fun behind => ⟨fun _ => (behind.come hft_r).trans hX.1, fun flight runs => by
+                dsimp only [conn.Conn.timers] at runs ⊢
+                rw [htm_rto] at runs ⊢
+                exact behind.over flight runs⟩)
           · exact (hdue.resend_kept j r' c ha0).of_frame id hle
         fin_queued_progress := fun j r' c hact hfq => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
