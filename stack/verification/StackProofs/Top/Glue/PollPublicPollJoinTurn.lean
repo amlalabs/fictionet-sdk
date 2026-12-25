@@ -32,7 +32,7 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
   obtain ⟨_, _, ⟨_, ⟨_, _, ⟨_, link, _⟩, _⟩, _⟩, _⟩ := joined
   obtain ⟨_, limit, generation⟩ := PublicTurnStep.unlimited step
   have medium : after.ifaceState.stack.link.medium = before.ifaceState.stack.link.medium := by
-    have link₁ := link.1.1
+    have link₁ := link.1.1.1
     rw [m.base.linkRel] at link₁
     exact (configuredLinkRelForMedium_media link₁).1.trans at_.lower.medium.symm
   have marked : StackConfigGenMarked after.ifaceState.stack.config_gen := by
