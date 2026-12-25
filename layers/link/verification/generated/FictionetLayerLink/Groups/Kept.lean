@@ -58,6 +58,7 @@ structure memory.Memory (Self : Type _) (Self_Addresses : Type _)
   (Self_Neighbours : Type _) (Self_Own : Type _) (Self_Neighbours6 : Type _)
   (Self_Routers6 : Type _) (Self_Destinations6 : Type _) (Self_Owed : Type _)
   (Self_OwedUp : Type _) where
+  IS_ROUTER : Result Bool
   coreconvertAsRefSelf_AddressesSliceU32Inst : core.convert.AsRef
     Self_Addresses (Slice Std.U32)
   coreconvertAsMutSelf_AddressesSliceU32Inst : core.convert.AsMut

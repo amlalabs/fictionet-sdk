@@ -116,6 +116,26 @@ instance : Inhabited OwedUp := ⟨NOTHING_UP⟩
     Mem.coreconvertAsMutSelf_OwedUpSliceOwedUpInst.as_mut a =
       Array.Insts.CoreConvertAsMutSlice.as_mut a := rfl
 
+/-- A memory that does not say so is no router's. -/
+@[simp] theorem is_router_default (M A N O N6 R6 D6 Ow OU : Type _) :
+    memory.Memory.IS_ROUTER.default M A N O N6 R6 D6 Ow OU = false := by
+  unfold memory.Memory.IS_ROUTER.default
+  rfl
+
+/-- The arrays are a host's memory. -/
+theorem mem_is_router : Mem.IS_ROUTER = ok false :=
+  congrArg ok (is_router_default ..)
+
+/-- What a host's link does with whether it is a router's. -/
+theorem host_bind {α : Type} (next : Bool → Result α) :
+    (do let isRouter ← Mem.IS_ROUTER; next isRouter) = next false := by
+  rw [mem_is_router, Std.bind_ok]
+
+/-- What only a host's link does, it does. -/
+theorem host_does {α : Type} (router host : Result α) :
+    (do let isRouter ← Mem.IS_ROUTER; if isRouter then router else host) = host := by
+  rw [host_bind]; rfl
+
 @[simp] theorem to_slice_mut_val {α : Type} {n : Usize} (a : Std.Array α n) (s : Slice α)
     (hs : s.val.length = n.val) :
     ((Array.to_slice_mut a).2 s).val = s.val := by

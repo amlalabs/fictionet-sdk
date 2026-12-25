@@ -38,7 +38,7 @@ local macro "new_link_record" : tactic => `(tactic| (
          routersSlice := arenas.routers6.to_slice, routersFilled := r1
          routersBack := arrayMutBack arenas.routers6
          destsSlice := arenas.destinations6.to_slice, destsFilled := ds1
-         destsBack := arrayMutBack arenas.destinations6 },
+         destsBack := arrayMutBack arenas.destinations6, isRouter := false },
        { intoStream := hinto, sampleCall := hsam, dadIntoStream := hdad, ownMut := rfl, ownFill := ho1, cacheMut := rfl
          cacheFill := hc1, routersMut := rfl, routersFill := hr1, destsMut := rfl,
          destsFill := hds1, ownEq := rfl, ownLenEq := rfl
@@ -46,7 +46,8 @@ local macro "new_link_record" : tactic => `(tactic| (
          retransEq := rfl, curHopLimitEq := rfl, linkMtuEq := rfl, routerToldEq := rfl, routerNextEq := rfl, dadTransmitsEq := rfl
          solicitationsEq := rfl, solicitAtEq := rfl, randomEq := rfl, noncesEq := rfl
          generationEq := rfl, destsEq := rfl, enabledEq := rfl, enabledAtEq := rfl
-         rsDelayEq := rfl, lastRsEq := rfl, nsUnheldEq := rfl, destNextEq := rfl }⟩
+         rsDelayEq := rfl, lastRsEq := rfl, nsUnheldEq := rfl, destNextEq := rfl
+         isRouterEq := mem_is_router }⟩
   have hnd_eq := Result.ok_injective (hnd_run.symm.trans hnd)
   simp only [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at hnb_mut
   obtain ⟨hnb_slice, hnb_back⟩ := hnb_mut

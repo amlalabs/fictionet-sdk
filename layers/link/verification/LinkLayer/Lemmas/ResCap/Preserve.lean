@@ -100,6 +100,7 @@ private theorem redirected_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     (hr : ResCapInv s) (h : discovery.Link.redirected Mem s now target dst tlla = ok s') :
     ResCapInv s' := by
   unfold discovery.Link.redirected at h
+  rw [LinkLayerState.host_does] at h
   obtain ⟨bef, hbef, h⟩ := result_bind_eq_ok h
   obtain ⟨aft, haft, h⟩ := result_bind_eq_ok h
   have hred : ∀ en, aft = some en → en.reach = .Incomplete → ∃ b, bef = some b ∧ b.reach = .Incomplete := by

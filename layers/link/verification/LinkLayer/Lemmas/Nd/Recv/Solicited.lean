@@ -114,6 +114,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     apply unchanged
     · simp only [_root_.Link.Calls.Accepts, hnone_both.1, hnone_both.2, Bool.false_eq_true, ↓reduceIte]
     · unfold discovery.Link.solicited
+      simp -zeta only [↓LinkLayerState.host_bind]
       rw [hidx_ok, Std.bind_ok]
       simp only [heq_len, ↓reduceIte]
   · have hlt_val : idx.val < s.nd.own_len.val := by
@@ -176,6 +177,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
             down_nil := rfl, time_ok := ?_, clean := ?_,
             preserved := by rw [hs'_eq]; exact rsFieldsPreserved_refl s, inv := inv' }⟩
         · unfold discovery.Link.solicited
+          simp -zeta only [↓LinkLayerState.host_bind]
           rw [hidx_ok, Std.bind_ok]
           simp only [heq_len, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
           rw [hidx_get, Std.bind_ok]
@@ -191,6 +193,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         apply unchanged
         · simp only [_root_.Link.Calls.Accepts, hta.1, inv.enhancedDad_c, Bool.false_eq_true, ↓reduceIte, hdad_pend]
         · unfold discovery.Link.solicited
+          simp -zeta only [↓LinkLayerState.host_bind]
           rw [hidx_ok, Std.bind_ok]
           simp only [heq_len, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
           rw [hidx_get, Std.bind_ok]
@@ -226,6 +229,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       refine ⟨s', es, q', solicitedSpecPost_of_branch branch_post ?_⟩
       simp only [hbefore, hafter1, assignedReply, Std.bind_ok] at hrun
       unfold discovery.Link.solicited
+      simp -zeta only [↓LinkLayerState.host_bind]
       rw [hidx_ok, Std.bind_ok]
       simp only [heq_len, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
       rw [hidx_get, Std.bind_ok]
@@ -240,6 +244,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       apply unchanged
       · simp only [_root_.Link.Calls.Accepts, hta.1, hta.2, Bool.false_eq_true, ↓reduceIte]
       · unfold discovery.Link.solicited
+        simp -zeta only [↓LinkLayerState.host_bind]
         rw [hidx_ok, Std.bind_ok]
         simp only [heq_len, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
         rw [hidx_get, Std.bind_ok]

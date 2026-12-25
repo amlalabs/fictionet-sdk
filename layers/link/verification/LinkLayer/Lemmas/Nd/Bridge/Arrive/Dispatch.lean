@@ -600,6 +600,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                 have admission := admit_solicited_after_prune hse_full prune_post.run
                 rw [hsp_lt8_u] at admission
                 unfold discovery.Link.solicited
+                simp -zeta only [↓LinkLayerState.host_bind]
                 simp only [hidx_ok, Std.bind_ok, hidx_ne_len, ↓reduceIte, array_as_ref_eq,
                   hidx_get, host, uncurry_apply_pair, Bool.false_eq_true, admission]
                 rw [← prune_post.now_eq]; exact hbr_ok

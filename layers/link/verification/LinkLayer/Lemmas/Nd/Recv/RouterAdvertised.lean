@@ -791,7 +791,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       inv := inv_fin }⟩
   rw [hs1_now] at hrl2_ok
   exact (LinkEffect.router_advertised_effect Mem s s.now env rd s_fin).mpr (.advertised
-    { header := hrd_hdr, entry := hbefore_ok, learn := hra_ok, apply6 := happ_ok,
+    { host := mem_is_router, header := hrd_hdr, entry := hbefore_ok, learn := hra_ok, apply6 := happ_ok,
       reachable := LinkEffect.clamp_ms_eq _ _,
       draw := hreach_run, retrans := hretrans_run, report := hs_report,
       lifetime := hrl2_ok, deadlines := hs_fin_run })

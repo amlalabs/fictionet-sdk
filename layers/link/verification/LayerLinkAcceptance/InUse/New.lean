@@ -60,7 +60,7 @@ private theorem nd_new_returns (arenas : ArrayArenas) (sources : Sources) (mtu :
     (core.slice.Slice.fill.spec nd.Dest6.Insts.CoreCloneClone arenas.destinations6.to_slice nd.NO_DEST6
       (dest6_clone_eq _))
   unfold nd.Nd.new
-  simp only [stream, Std.bind_ok, sample, dad, array_as_mut_eq, one, two, three, four, Std.uncurry_apply_pair]
+  simp only [stream, Std.bind_ok, sample, dad, is_router_default, Bool.false_eq_true, ↓reduceIte, array_as_mut_eq, one, two, three, four, Std.uncurry_apply_pair]
   exact ⟨_, rfl⟩
 
 /-- The default configuration is taken on every medium, for every MTU of 68 to 65535 octets. -/

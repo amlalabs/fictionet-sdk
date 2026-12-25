@@ -870,6 +870,7 @@ theorem solicited_preserves_resCapInv {s s' : ArrayLink} {now : U64}
           · rw [ok.injEq] at hlrn; rw [← hlrn] at heq; cases heq; exact ⟨en, rfl, hinc⟩
           · rw [ok.injEq] at hlrn; rw [← hlrn] at heq; cases heq; cases hinc
   unfold discovery.Link.solicited at h
+  simp -zeta only [↓LinkLayerState.host_bind] at h
   obtain ⟨at', -, h⟩ := result_bind_eq_ok h
   by_cases heq : at' = s.nd.own_len
   · rw [ite_eq_left heq, ok.injEq] at h; subst h; exact hr
