@@ -43,7 +43,8 @@ theorem deferRow_windowWaits {a : Agreed} {log : List (Entry M)}
   · exact same kept
   have persist {c : conn.Conn B E} (first : c.retrans.first_handoff = .Deferred) :
       (deferRow c).timers.persist = c.timers.persist :=
-    congrArg conn.Timers.persist (TcpEffect.waitTimers_deferred first)
+    show (TcpEffect.waitTimers c).persist = _ from
+      congrArg conn.Timers.persist (TcpEffect.waitTimers_deferred first)
   refine ⟨waits.shut, fun _ => .inl marked, fun k x m stood at_ => ?_⟩
   unfold TextWaitsFrom PersistHeld
   rw [persist rfl]
