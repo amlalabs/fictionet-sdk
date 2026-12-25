@@ -28,7 +28,7 @@ theorem ipNativeRoutedInv_header_refusal4_selected
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
-    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (idKey : c.ipv4_id_key = c₀.ipv4_id_key)
     (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
@@ -44,7 +44,7 @@ theorem ipNativeRoutedInv_header_refusal4_selected
     post.now hd (Library.ok_inj (post.header_eq.symm.trans header))
   simp only [destination] at offered
   obtain ⟨sa, _, source, len, _, _⟩ := offered
-  obtain ⟨ttl, sourceOk, defined, notLoopback, _, ⟨most, limit, within⟩, selected, choice⟩ :=
+  obtain ⟨ttl, sourceOk, defined, notLoopback, ⟨most, limit, within⟩, selected, choice⟩ :=
     ipNativeRouted_header4_now inv source destination header
   refine ⟨selected, choice, ?_⟩
   obtain ⟨sa', da', hop, source', destination', ordered, native, nextHop⟩ := choice
@@ -58,8 +58,8 @@ theorem ipNativeRoutedInv_header_refusal4_selected
     have top := (nativeConfigOk_mtu4_ge_68 inv.cfgOk).2
     omega
   have size : hd.requested.bytes.val = 20 + rq.payload.val := by rw [bytes, len]; rfl
-  refine ipEvolvedStep_routed4_of_selected host anyIp addressed rows source destination
-    (by simp [Whole.Ev.Reconfig]) rfl rfl aged.symm ordered (Whole.StepSend4UnsentFacts.step ⟨fun pay length => ?_, rfl⟩)
+  refine ipEvolvedStep_routed4_of_selected host idKey anyIp addressed rows source destination
+    (by simp [Whole.Ev.Reconfig]) rfl rfl aged.symm ordered (.quiet (Whole.StepSend4UnsentFacts.step ⟨fun pay length => ?_, rfl⟩))
   have length : pay.length = rq.payload.val := length
   obtain ⟨dg, built, total⟩ := ipNativeRouted_datagram4 inv source destination ttl sourceOk defined
     notLoopback false pay (by omega)
@@ -74,7 +74,7 @@ theorem ipNativeRoutedInv_header_refusal4_event
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
-    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (idKey : c.ipv4_id_key = c₀.ipv4_id_key)
     (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
@@ -90,7 +90,7 @@ theorem ipNativeRoutedInv_header_refusal4_event
           [.request (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val] ∧
         ipEvolvedTime c₀ e = none := by
   obtain ⟨g, refused, reason⟩ := configured_headerRefusal_ok s hd.len f selected
-  obtain ⟨_, _, step⟩ := ipNativeRoutedInv_header_refusal4_selected (c₀ := c₀) inv aged host anyIp addressed rows
+  obtain ⟨_, _, step⟩ := ipNativeRoutedInv_header_refusal4_selected (c₀ := c₀) inv aged host idKey anyIp addressed rows
     noStale destination header f t
   obtain ⟨below, above, up, down, time⟩ := sendEv_reads (c₀ := c₀)
     (ev := .send4Unsent t 0 (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf f)

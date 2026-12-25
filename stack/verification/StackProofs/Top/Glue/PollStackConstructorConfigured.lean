@@ -28,9 +28,9 @@ theorem stack_configure_empty_taken {before out : Stack R MB} {addrs4 : Std.Arra
 
 /-- A new interface's stack is one a configuration of no address gave, with IP's setting for a loopback device. -/
 theorem iface_new_configured {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {dev dev' : D}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
     {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (made : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (made : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ (before out : Stack R MB) (addrs4 : Std.Array Cidr4 8#usize) (addrs6 : Std.Array Cidr6 8#usize) (loopback : Bool),
       Stack.configure before addrs4 0#usize addrs6 0#usize given.Routing.NONE = ok (true, out) ∧
       s.stack = { out with ip := IpLayerBuild.withLoopback out.ip loopback } := by

@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.V6.Reasm.V6Held
 import IpLayer.Lemmas.V6.Send.V6Parameter
 import IpLayer.Lemmas.SpecFields.HostStep
@@ -115,12 +116,12 @@ structure SilentStep6
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 ev q2
   silent : IpLayerFrontFitting.SilentForPath (hostOf c e4 e6 g4 g6) q1 ev := by exact trivial
   not_kept : ∀ t k p group position field, ev ≠ .completeReasmFrag6 t k p group position field := by nofun
-  below : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
-  above : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = []
-  up : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = []
-  down : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = []
-  time : ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∨
-    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t)
+  below : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
+  above : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = []
+  up : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = []
+  down : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = []
+  time : ((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∨
+    (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t)
   inv : IpInv mem c e4 e6 g4 g6 s' q2
   table : tableOk q2.reasm
   sent4_eq : q2.sent4 = q.sent4

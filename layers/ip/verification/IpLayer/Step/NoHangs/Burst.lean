@@ -49,7 +49,7 @@ theorem emit_burst_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {H :
       hp.front f rest hq1 (fun hdn => by cases hp.deferred_none hdn)
     rw [Option.some.injEq] at hsome; subst hsome
     obtain ⟨s2, out2, q2, hem⟩ :=
-      emit_spec mem c e4 e6 g4 g6 s' q1 now 0 f rest out hinv1 hq1 (by omega) hfit_f
+      emit_spec mem c e4 e6 g4 g6 s' q1 now _ f rest out hinv1 hq1 rfl (by omega) hfit_f
     have hemit0 := hem.emit_eq
     have hreasm2 := hem.reasm_eq
     have howed2 := hem.owed_eq
@@ -102,16 +102,16 @@ theorem unsent_burst_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {H
       have := hinv2.owed.frames_len; rw [howed2] at this; simpa using this.symm
     unfold ipBurst; omega
 
-/-- `unsent` keeps both retry deadlines. -/
+/-- `unsent` keeps the retry deadline. -/
 theorem unsent_want_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal}
     (h : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s now why = ok s') :
-    s'.host.want_wake = s.host.want_wake ∧ s'.host.ident4_wake = s.host.ident4_wake := by
+    s'.host.want_wake = s.host.want_wake := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at h
   obtain ⟨i, -, h⟩ := Library.bind_ok_inv h
   rw [ok.injEq] at h
   subst h
-  exact ⟨rfl, rfl⟩
+  rfl
 
 end IpLayerNoHangs

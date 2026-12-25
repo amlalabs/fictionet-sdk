@@ -38,7 +38,7 @@ theorem inv_reconfigured4
     (hG6 : ip'.host.groups6 = baseIp.host.groups6) (hG6l : ip'.host.groups6_len = baseIp.host.groups6_len)
     (hIcmp : ip'.host.icmp = baseIp.host.icmp)
     (hLim : ip'.host.limit = baseIp.host.limit) (hLim4 : ip'.host.limit4 = baseIp.host.limit4)
-    (hId4 : ip'.host.ident4 = baseIp.host.ident4) (hId4w : ip'.host.ident4_wake = baseIp.host.ident4_wake)
+    (hId4 : ip'.host.ident4 = baseIp.host.ident4)
     (hPmtu6 : ip'.host.pmtu6 = baseIp.host.pmtu6) (hPmtuE : ip'.host.path_mtu_entries = baseIp.host.path_mtu_entries)
     (hHasP6 : ip'.host.has_pmtu6 = baseIp.host.has_pmtu6) (hLinkMtu6 : ip'.host.link_mtu6 = baseIp.host.link_mtu6)
     (hSix : ip'.host.six = baseIp.host.six) (hAddrLim : ip'.host.address_limits = baseIp.host.address_limits)
@@ -61,7 +61,7 @@ theorem inv_reconfigured4
       .last6Until, .routes4, .routes6, .wantWake, .redirect4Src, .redirect4Dst, .redirect4Tos,
       .redirect4Set, .redirect4Gw] [.paths]
     (by ip_frame_same [hV6, hV6l, hLim, hLim4, hIcmp, hG4, hG4l, hG6, hG6l, hPmtu6, hPmtuE, hHasP4,
-      hHasP6, hLinkMtu6, hAcq, hPmtu4, hReasm, hDef, hId4, hId4w, hSix, hAddrLim, hNow])
+      hHasP6, hLinkMtu6, hAcq, hPmtu4, hReasm, hDef, hId4, hSix, hAddrLim, hNow])
     (by ip_frame_same) ?_
   ip_frame_rest
   case base.cfgOk =>
@@ -72,6 +72,7 @@ theorem inv_reconfigured4
       addrs4_ok := hV4Ok, addrs6_ok := hBase.cfgOk.addrs6_ok
       groups4_ok := hBase.cfgOk.groups4_ok
       groups6_ok := by rw [hMtu]; exact hBase.cfgOk.groups6_ok }
+  case base.ident4Key => rw [hId4, hCfg]; exact hBase.ident4Key
   case base.pmax =>
     exact {
       payload4 := by rw [hMtu]; exact hPay4, payload6 := by rw [hCfg6Eq, hBase.pmax.mtu6_eq]; exact hPay6
@@ -99,8 +100,6 @@ theorem inv_reconfigured4
   case base.paths =>
     exact ⟨hBase.paths.1, by rw [hMtu]; exact hBase.paths.2.1,
       fun _ hm => by simp [q'] at hm, fun _ _ _ _ hr => by simp [redirOf, hRed] at hr⟩
-  case base.ident4Clock => rw [hId4, hNow]; exact hBase.ident4Clock
-  case base.ident4Deadline => rw [hId4w, hNow]; exact hBase.ident4Deadline
   case base.sent4Ids => rw [hId4, hNow]; exact hBase.sent4Ids
   case base.anyIp => rw [hCfg]; exact hBase.anyIp
   case base.routes4Empty => exact hR4

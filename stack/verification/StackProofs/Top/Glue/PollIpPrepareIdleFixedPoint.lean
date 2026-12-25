@@ -62,7 +62,7 @@ theorem ip_prepare_idle_fixed_point_no_reasm_due
   have hPost := prepare_none_post hWantBound hNowLt hPrep
   obtain ⟨hReasmFut, hOwed⟩ := hPost.owedNoReasm hNoReasm
   have hQuiet : IpPrepareQuietAt ip' tick :=
-    ⟨hPost.wantFuture, hPost.routeClock, hPost.identFuture, hPost.pathClock,
+    ⟨hPost.wantFuture, hPost.routeClock, hPost.pathClock,
       hOwed, hReasmFut, hPost.head⟩
   exact ⟨hQuiet, hQuiet.prepare_none⟩
 
@@ -78,7 +78,7 @@ theorem ip_prepare_idle_fixed_point_empty_icmp
     (hEmpty : ip'.host.icmp.len = 0#usize) :
     (ipLayer R MB).prepare ip' tick = ok (none, ip') := by
   have hPost := prepare_none_post hWantBound hNowLt hPrep
-  exact ip_prepare_fixed_of_stages hPost.wantFuture hPost.routeClock hPost.identFuture
+  exact ip_prepare_fixed_of_stages hPost.wantFuture hPost.routeClock
     hPost.pathClock (fun h => (h hEmpty).elim) hPost.reasmFixed hPost.head
 
 end WeakestNative
@@ -105,7 +105,7 @@ theorem ip_prepare_idle_fixed_point_native
       IpPrepareQuietHead ip' (core.cmp.impls.OrdU64.max (Machines.callNow tick) ip'.host.now) ∧
       ip'.host.now.val ≤ max (Machines.callNow tick).val ip.host.now.val := by
   have hPost := prepare_none_post hWantBound hNowLt hPrep
-  exact ⟨ip_prepare_fixed_of_stages hPost.wantFuture hPost.routeClock hPost.identFuture
+  exact ⟨ip_prepare_fixed_of_stages hPost.wantFuture hPost.routeClock
     hPost.pathClock (hPost.owedOfFloor hRing hFloor) hPost.reasmFixed hPost.head,
     hPost.head, hPost.nowLe⟩
 
@@ -123,7 +123,7 @@ theorem ipPrepareQuietAt_of_prepare_none_native
   have hNowLt : ip.host.now.val < U64.max := by rw [U64.max_eq] at hEffLt ⊢; omega
   have hPost := prepare_none_post (fun _ => hEffLt) hNowLt hPrep
   have hQuiet : IpPrepareQuietAt ip' tick :=
-    ⟨hPost.wantFuture, hPost.routeClock, hPost.identFuture, hPost.pathClock,
+    ⟨hPost.wantFuture, hPost.routeClock, hPost.pathClock,
       hPost.owedOfFloor hRing hFloor, hPost.reasmFutureOfCons hCons hEffLt, hPost.head⟩
   exact ⟨hQuiet, hQuiet.prepare_none⟩
 
@@ -215,7 +215,7 @@ theorem ipPrepareQuietAt_of_preparePost_none
     exact Or.inr ⟨show (Machines.callNow tick).val < s'.reasm.earliest.val by omega,
       show s'.host.now.val < s'.reasm.earliest.val by omega⟩
   have hQuiet : IpPrepareQuietAt s' tick :=
-    ⟨hPost.wantFuture, hPost.routeClock, hPost.identFuture, hPost.pathClock,
+    ⟨hPost.wantFuture, hPost.routeClock, hPost.pathClock,
       hPost.owedOfFloor hRing hFloorBefore, hReasmFut, hPost.head⟩
   exact ⟨hQuiet, hQuiet.prepare_none⟩
 
@@ -249,7 +249,6 @@ theorem ip_prepare_idle_not_fixed_point_at_clock_end
     {ip : StackIp R MB}
     (hWant : ip.host.want_wake = 0#u64)
     (hRoutes : (ip.host.routes4_len ||| ip.host.routes6_len) = 0#usize)
-    (hIdent : ip.host.ident4_wake = 0#u64)
     (hPmtu4 : ip.host.has_pmtu4 = false)
     (hPmtu6 : ip.host.has_pmtu6 = false)
     (hIcmpLen : ip.host.icmp.len = 0#usize)
@@ -288,10 +287,10 @@ theorem ip_prepare_idle_not_fixed_point_at_clock_end
     have hEffOk : (if lim > ip.host.now then ok lim else ok ip.host.now : Result U64) =
         ok (if lim > ip.host.now then lim else ip.host.now) := by split_ifs <;> rfl
     simp only [hWant, hNe, ↓reduceIte, hEffOk, bind_ok, hLim, hEffGe,
-      lift, hRoutes, bne_self_eq_false, Bool.false_eq_true, hIdent, uncurry_apply_pair]
+      lift, hRoutes, bne_self_eq_false, Bool.false_eq_true]
     rw [IpLayerPmtu.path_mtu_clock_eq]
     simp only [hPmtu4, hPmtu6, Bool.or_false, Bool.false_eq_true, ↓reduceIte, bind_ok,
-      hIcmpLen, bne_self_eq_false, hReasm, hFront, ip', hIdent]
+      hIcmpLen, bne_self_eq_false, hReasm, hFront, ip']
   have hRun2 : (ipLayer R MB).prepare ip' core.num.U64.MAX = ok (none, ip'') := by
     change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
       (ipMem R MB) ip' core.num.U64.MAX = ok (none, ip'')
@@ -306,10 +305,10 @@ theorem ip_prepare_idle_not_fixed_point_at_clock_end
     have hEffOk : (if lim > ip.host.now then ok lim else ok ip.host.now : Result U64) =
         ok (if lim > ip.host.now then lim else ip.host.now) := by split_ifs <;> rfl
     simp only [ip', hLimNeMax, ↓reduceIte, hEffOk, bind_ok, hLimNeZero, hEffLe, lift, hRoutes,
-      bne_self_eq_false, Bool.false_eq_true, hIdent, uncurry_apply_pair]
+      bne_self_eq_false, Bool.false_eq_true]
     rw [IpLayerPmtu.path_mtu_clock_eq]
     simp only [hPmtu4, hPmtu6, Bool.or_false, Bool.false_eq_true, ↓reduceIte, bind_ok,
-      hIcmpLen, bne_self_eq_false, hReasm, hFront, ip'', hIdent]
+      hIcmpLen, bne_self_eq_false, hReasm, hFront, ip'']
   refine ⟨ip', ip'', hRun1, hRun2, hLimVal, rfl, fun hEq => ?_⟩
   have hW : ip''.host.want_wake.val = ip'.host.want_wake.val :=
     congrArg (fun x => x.host.want_wake.val) hEq

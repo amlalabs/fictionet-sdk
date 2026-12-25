@@ -144,6 +144,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         address: Option<[u8; 6]>,
         link_sources: LinkSources,
         ports: fictionet_core::PortSource,
+        ipv4_ids: fictionet_core::Ipv4IdKey,
         device: &mut D,
         now: Instant,
     ) -> Option<Self> {
@@ -154,9 +155,14 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         } else {
             arena_mtu(R, MB)
         };
-        let Some(mut stack) =
-            Stack::<R, MB>::new(medium, address, mtu, link_sources, instant_to_ms(now))
-        else {
+        let Some(mut stack) = Stack::<R, MB>::new(
+            medium,
+            address,
+            mtu,
+            link_sources,
+            ipv4_ids,
+            instant_to_ms(now),
+        ) else {
             return None;
         };
         stack.set_loopback(caps.loopback);

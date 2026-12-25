@@ -16,6 +16,6 @@ theorem resolve6_now_applied {M A N O N6 R6 D6 Ow OU : Type} {mem : memory.Memor
     s' = s ∨ ∃ after actions, discovery.Link.apply6 mem s now address after actions .No = ok s' := by
   cases (LinkEffect.resolve6_now_effect mem s now address s').mp ran with
   | stays _ => exact .inl rfl
-  | asks _ _ _ _ _ _ _ run => exact .inr ⟨_, _, run⟩
+  | asks _ _ _ _ _ run => exact .inr ⟨_, _, run⟩
 
 end LinkLayerTop

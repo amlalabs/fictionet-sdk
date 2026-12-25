@@ -87,6 +87,7 @@ theorem ipv4_built_of_write_ge_68
     total_length := hwb.total_length
     tos_eq := hwb.tos_eq
     identification_eq := hwb.identification_eq
+    df_eq := hwb.df_eq
     key_eq := hwb.key_eq
     atomic := hwb.atomic
     built := Ipv4BuiltFields.spec {
@@ -274,8 +275,6 @@ theorem IpNativeEvolvedInv.set_now_monotone
           exact ⟨hHeld, t₀, ht₀.trans hle, hhop, hlim⟩ }
     limitLeNow := h.limitLeNow.trans hle
     nowBelowMax := hcall_lt
-    ident4Clock := h.ident4Clock.advance hle
-    ident4Deadline := h.ident4Deadline.trans (Nat.add_le_add_right hle _)
     sent4Ids := h.sent4Ids.advance hle
     agedLe := h.agedLe.trans hle }⟩
 
@@ -304,113 +303,32 @@ theorem ipNative_prepare_none_wake_finite_of_armed
   cases Library.ok_inj (hWWPost.run.symm.trans hStage1)
   simp only [lift, bind_ok] at hPrep
   obtain ⟨h0, hStage2, hPrep⟩ := Library.bind_ok_inv hPrep
-  have h0Fields : h0.want_wake = ww1 ∧ h0.ident4_wake = s.host.ident4_wake ∧
-      h0.now.val ≤ max (Machines.callNow now).val s.host.now.val ∧ h0.now.val < U64.max := by
+  have h0Fields : h0.want_wake = ww1 ∧ h0.now.val < U64.max := by
     by_cases hRoutes : ((s.host.routes4_len ||| s.host.routes6_len) != 0#usize) = true
     · simp only [hRoutes, ↓reduceIte] at hStage2
-      obtain ⟨hNow0, -, -, hWW0, hId0, -⟩ := host_set_now_fixed hStage2
-      exact ⟨hWW0, hId0, by rw [hNow0, Nat.max_comm], by rw [hNow0]; exact max_lt hNowLt hCallLt⟩
+      obtain ⟨hNow0, -, -, hWW0, -⟩ := host_set_now_fixed hStage2
+      exact ⟨hWW0, by rw [hNow0]; exact max_lt hNowLt hCallLt⟩
     · simp only [hRoutes, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hStage2
       subst hStage2
-      exact ⟨rfl, rfl, Nat.le_max_right _ _, hNowLt⟩
-  obtain ⟨h0WW, h0Id, h0NowLe, h0NowLt⟩ := h0Fields
-  obtain ⟨h0pTuple, hStage3, hPrep⟩ := Library.bind_ok_inv hPrep
-  let h0p : Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
-      (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-      (Array reasm.Slot 4#usize) (Array U8 R)
-      (Array icmp.Message 4#usize) (Array U8 MB)
-      (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) :=
-    { config := h0pTuple.1, v4 := h0pTuple.2.1, v4_len := h0pTuple.2.2.1,
-      v6 := h0pTuple.2.2.2.1, v6_len := h0pTuple.2.2.2.2.1,
-      last4 := h0pTuple.2.2.2.2.2.1, last6 := h0pTuple.2.2.2.2.2.2.1,
-      limit := h0pTuple.2.2.2.2.2.2.2.1, limit4 := h0pTuple.2.2.2.2.2.2.2.2.1,
-      icmp := h0pTuple.2.2.2.2.2.2.2.2.2.1, payload_max := h0pTuple.2.2.2.2.2.2.2.2.2.2.1,
-      routes4_len := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.1,
-      routes6_len := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      now := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      last4_until := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      last6_until := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      routes4 := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      routes6 := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      want_wake := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      redirect4_src := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      redirect4_dst := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      redirect4_tos := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      redirect4_set := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      redirect4_gw := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      groups4_len := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      groups6_len := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      groups4 := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      groups6 := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      pmtu6 := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      path_mtu_entries := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      has_pmtu4 := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      has_pmtu6 := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      ident4 := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      ident4_wake := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      link_mtu6 := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      six := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      acquiring4 := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      pmtu4 := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      address_limits := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      route_limits := h0pTuple.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
-  have h0pFields : h0p.want_wake = ww1 ∧ h0p.now.val < U64.max ∧
-      (max (Machines.callNow now).val s.host.now.val < s.host.ident4_wake.val →
-        h0p.ident4_wake = s.host.ident4_wake) := by
-    have hTickFields : ∀ {t1 h1}, Host.tick (ipMem R MB) h0 (Machines.callNow now) = ok (t1, h1) →
-        h1.want_wake = ww1 ∧ h1.now.val < U64.max := by
-      intro t1 h1 hTick
-      unfold Host.tick at hTick
-      rw [Machines.call_time_eq, hCallIdemp, bind_ok] at hTick
-      by_cases hGt : Machines.callNow now > h0.now
-      · simp only [hGt, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hTick
-        cases hTick.2; exact ⟨h0WW, hCallLt⟩
-      · simp only [hGt, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hTick
-        cases hTick.2; exact ⟨h0WW, h0NowLt⟩
-    by_cases hNz : (h0.ident4_wake != 0#u64) = true
-    · simp only [hNz, ↓reduceIte] at hStage3
-      by_cases hLe1 : h0.ident4_wake ≤ Machines.callNow now
-      · simp only [hLe1, ↓reduceIte] at hStage3
-        obtain ⟨⟨t1, h1⟩, hTick, hOk⟩ := Library.bind_ok_inv hStage3
-        cases Library.ok_inj hOk
-        obtain ⟨h1WW, h1NowLt⟩ := hTickFields hTick
-        exact ⟨h1WW, h1NowLt, fun hGt => by
-          have : h0.ident4_wake.val ≤ (Machines.callNow now).val := hLe1
-          rw [h0Id] at this; omega⟩
-      · simp only [hLe1, ↓reduceIte] at hStage3
-        by_cases hLe2 : h0.ident4_wake ≤ h0.now
-        · simp only [hLe2, ↓reduceIte] at hStage3
-          obtain ⟨⟨t1, h1⟩, hTick, hOk⟩ := Library.bind_ok_inv hStage3
-          cases Library.ok_inj hOk
-          obtain ⟨h1WW, h1NowLt⟩ := hTickFields hTick
-          exact ⟨h1WW, h1NowLt, fun hGt => by
-            have : h0.ident4_wake.val ≤ h0.now.val := hLe2
-            rw [h0Id] at this; omega⟩
-        · simp only [hLe2, ↓reduceIte, ok.injEq] at hStage3
-          cases hStage3
-          exact ⟨h0WW, h0NowLt, fun _ => h0Id⟩
-    · simp only [hNz, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hStage3
-      cases hStage3
-      exact ⟨h0WW, h0NowLt, fun _ => h0Id⟩
-  obtain ⟨h0pWW, h0pNowLt, h0pId⟩ := h0pFields
+      exact ⟨rfl, hNowLt⟩
+  obtain ⟨h0WW, h0NowLt⟩ := h0Fields
   obtain ⟨h1, hStage4, hPrep⟩ := Library.bind_ok_inv hPrep
-  have h1Post := path_mtu_clock_fixed (h := h0p) hStage4
-  have h1WW : h1.want_wake = ww1 := by rw [h1Post.1]; exact h0pWW
-  have h1Id : h1.ident4_wake = h0p.ident4_wake := by rw [h1Post.1]
+  have h1Post := path_mtu_clock_fixed (h := h0) hStage4
+  have h1WW : h1.want_wake = ww1 := by rw [h1Post.1]; exact h0WW
   have h1NowLt : h1.now.val < U64.max := by
     have := h1Post.2.2.1; omega
   obtain ⟨h2, hStage5, hPrep⟩ := Library.bind_ok_inv hPrep
-  have h2Fields : h2.want_wake = ww1 ∧ h2.ident4_wake = h0p.ident4_wake ∧ h2.now.val < U64.max := by
+  have h2Fields : h2.want_wake = ww1 ∧ h2.now.val < U64.max := by
     by_cases hIcmp : (h1.icmp.len != 0#usize) = true
     · simp only [hIcmp, ↓reduceIte] at hStage5
       obtain ⟨h2Eq, -, -, h2Lt, -⟩ := host_settle_owed_post h1NowLt hStage5
-      exact ⟨by rw [h2Eq]; exact h1WW, by rw [h2Eq]; exact h1Id, h2Lt⟩
+      exact ⟨by rw [h2Eq]; exact h1WW, h2Lt⟩
     · simp only [hIcmp, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hStage5
       subst hStage5
-      exact ⟨h1WW, h1Id, h1NowLt⟩
-  obtain ⟨h2WW, h2Id, h2NowLt⟩ := h2Fields
+      exact ⟨h1WW, h1NowLt⟩
+  obtain ⟨h2WW, h2NowLt⟩ := h2Fields
   obtain ⟨self1, hStage6, hPrep⟩ := Library.bind_ok_inv hPrep
-  have hSelf1Fields : self1.host.want_wake = ww1 ∧ self1.host.ident4_wake = h0p.ident4_wake := by
+  have hSelf1Fields : self1.host.want_wake = ww1 := by
     by_cases hEar : (s.reasm.earliest != core.num.U64.MAX) = true
     · simp only [hEar, ↓reduceIte] at hStage6
       obtain ⟨eff, hEff, hStage6⟩ := Library.bind_ok_inv hStage6
@@ -422,11 +340,11 @@ theorem ipNative_prepare_none_wake_finite_of_armed
       by_cases hDue : i20 ≤ eff
       · simp only [hDue, ↓reduceIte] at hStage6
         have hExpFrame := (ip_expire_post (entries := s.host.pmtu6.to_slice) hEffLt hStage6).1
-        exact ⟨hExpFrame.want_wake.trans h2WW, hExpFrame.ident4_wake.trans h2Id⟩
+        exact hExpFrame.want_wake.trans h2WW
       · simp only [hDue, ↓reduceIte, ok.injEq] at hStage6
-        subst hStage6; exact ⟨h2WW, h2Id⟩
+        subst hStage6; exact h2WW
     · simp only [hEar, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hStage6
-      subst hStage6; exact ⟨h2WW, h2Id⟩
+      subst hStage6; exact h2WW
   have hTail : s3 = self1 ∧ ∃ front, icmp.Icmp.front (ipMem R MB) s3.host.icmp = ok front := by
     obtain ⟨o, hFront, hPrep⟩ := Library.bind_ok_inv hPrep
     cases o with
@@ -464,17 +382,13 @@ theorem ipNative_prepare_none_wake_finite_of_armed
               cases hPrep.2; exact ⟨rfl, some unit, hFront⟩
   obtain ⟨rfl, hFront⟩ := hTail
   refine IpEffect.ip_wake_finite_when_armed (ipMem R MB) s3 (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) hFront (eff := 0) ?_
-  rcases hArmed with hTimer | hIdArm
-  · have hNeMax : ww1 ≠ core.num.U64.MAX := by
-      apply hWWPost.ne_max
-      rw [hCallVal]; exact hTimer
-    have hPos : 0 < ww1.val := by
-      by_contra hLe
-      exact hWWPost.ne_zero (UScalar.eq_of_val_eq (by change ww1.val = 0; omega))
-    exact Or.inl (Or.inr ⟨by rw [hSelf1Fields.1]; exact hNeMax, by rw [hSelf1Fields.1]; exact hPos⟩)
-  · have hIdEq : s3.host.ident4_wake = s.host.ident4_wake := by
-      rw [hSelf1Fields.2]; exact h0pId (by rw [hCallVal]; exact hIdArm)
-    exact Or.inr (by rw [hIdEq]; exact Nat.lt_of_le_of_lt (Nat.zero_le _) hIdArm)
+  have hNeMax : ww1 ≠ core.num.U64.MAX := by
+    apply hWWPost.ne_max
+    rw [hCallVal]; exact hArmed
+  exact Or.inr ⟨by rw [hSelf1Fields]; exact hNeMax, by
+    rw [hSelf1Fields]
+    by_contra hLe
+    exact hWWPost.ne_zero (UScalar.eq_of_val_eq (by change ww1.val = 0; omega))⟩
 
 /-- Exact `Sending.Later` clause of `IpNativeAdmittedOperations.header` on
 `IpNativeEvolvedInv`, unconditional across the entire `68..65535` range and
@@ -495,12 +409,9 @@ theorem ipNativeEvolvedInv_header_later_clause
   have hWantLayer : (ipLayer R MB).want s now rq = ok s'' := hWant
   obtain ⟨hArmed, w0, hWake0, hw0Ne⟩ :=
     header_spec_later (ipMem R MB) s rq (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) hLater hinv.owed now s'' hWantLayer
-  obtain ⟨s'', hWantSpec, hShape⟩ :=
-    ip_want_of_header_within now rq hinv.nowBelowMax hinv.ident4Clock hinv.ident4Deadline
-      hinv.pmtu4 ⟨.Later, hLater⟩
-  cases Library.ok_inj (hWantSpec.symm.trans hWant)
   have hNowEq : s''.host.now = s.host.now := by
-    rcases hShape with rfl | ⟨_, _, _, rfl⟩ <;> rfl
+    obtain ⟨_, rfl⟩ := IpEffect.want_only_updates_wake (ipMem R MB) hWantLayer
+    rfl
   refine ⟨Or.inl ⟨w0, hWake0, hw0Ne⟩, fun s3 hPrep => ?_⟩
   exact ipNative_prepare_none_wake_finite_of_armed (by rw [hNowEq]; exact hinv.nowBelowMax)
     (by rw [hNowEq]; simpa [Machines.callTime] using hArmed) hPrep

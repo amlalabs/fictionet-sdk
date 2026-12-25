@@ -26,7 +26,7 @@ local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 /-- Successful public poll sequences with native transmit across the full native MTU range. -/
 theorem public_full_range_empty_routes_poll_sequence_native_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -41,7 +41,7 @@ theorem public_full_range_empty_routes_poll_sequence_native_tx
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -59,7 +59,7 @@ theorem public_full_range_empty_routes_poll_sequence_native_tx
 /-- The first successful public poll after construction with native transmit across the full native MTU range. -/
 theorem public_full_range_empty_routes_poll_first_native_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now timestamp : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -73,7 +73,7 @@ theorem public_full_range_empty_routes_poll_first_native_tx
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -91,7 +91,7 @@ theorem public_full_range_empty_routes_poll_first_native_tx
 /-- A successful public poll after an interleaved configure and poll sequence with native transmit across the full native MTU range. -/
 theorem public_full_range_empty_routes_interleaved_then_poll_native_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now timestamp : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -105,7 +105,7 @@ theorem public_full_range_empty_routes_interleaved_then_poll_native_tx
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -125,7 +125,7 @@ theorem public_full_range_empty_routes_interleaved_then_poll_native_tx
 /-- Successful public poll sequences with exact transmit across the full native MTU range. -/
 theorem public_full_range_empty_routes_poll_sequence_exact_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -141,7 +141,7 @@ theorem public_full_range_empty_routes_poll_sequence_exact_tx
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
     (exactTx : ∀ t, ExactTxGrant driver t)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -159,7 +159,7 @@ theorem public_full_range_empty_routes_poll_sequence_exact_tx
 /-- The first successful public poll after construction with exact transmit across the full native MTU range. -/
 theorem public_full_range_empty_routes_poll_first_exact_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now timestamp : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -174,7 +174,7 @@ theorem public_full_range_empty_routes_poll_first_exact_tx
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
     (exactTx : ∀ t, ExactTxGrant driver t)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -192,7 +192,7 @@ theorem public_full_range_empty_routes_poll_first_exact_tx
 /-- A successful public poll after an interleaved configure and poll sequence with exact transmit across the full native MTU range. -/
 theorem public_full_range_empty_routes_interleaved_then_poll_exact_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now timestamp : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -207,7 +207,7 @@ theorem public_full_range_empty_routes_interleaved_then_poll_exact_tx
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
     (exactTx : ∀ t, ExactTxGrant driver t)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)

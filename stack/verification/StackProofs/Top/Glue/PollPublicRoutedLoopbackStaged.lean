@@ -33,9 +33,9 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
 routed addressing yields the configured interface, and the staged interface's
 poll is the configured interface's poll. -/
 theorem routed_loopback_set_addressing_poll (r0 r1 : routes.Route4)
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant) :
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) :
     ∃ (fresh staged configured : iface.InterfaceOf R0 MB0),
-      iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
+      iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
       iface.InterfaceOf.set_addressing fresh (routedLoopbackAddressing r0 r1) = ok staged ∧
       staged.changed = true ∧ staged.stack = fresh.stack ∧
@@ -49,7 +49,7 @@ theorem routed_loopback_set_addressing_poll (r0 r1 : routes.Route4)
           iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
             configured stamp dev sockets := by
   obtain ⟨fresh, configured, make, configure, _, mtu, now, unchanged, ready⟩ :=
-    routed_loopback_interface_configure r0 r1 sources ports stamp
+    routed_loopback_interface_configure r0 r1 sources ports ipv4Ids stamp
   let a := routedLoopbackAddressing r0 r1
   have run := configure
   unfold iface.InterfaceOf.configure at run
@@ -73,7 +73,7 @@ theorem routed_loopback_set_addressing_poll (r0 r1 : routes.Route4)
   have freshMtu : fresh.cx.device_ip_mtu = 1500#u32 := by
     rw [configuredEq] at mtu
     exact mtu
-  have freshMedium := (routed_loopback_fresh fresh sources ports stamp make freshMtu).medium
+  have freshMedium := (routed_loopback_fresh fresh sources ports ipv4Ids stamp make freshMtu).medium
   have freshNow : fresh.now = stamp := by
     rw [configuredEq] at now
     exact now

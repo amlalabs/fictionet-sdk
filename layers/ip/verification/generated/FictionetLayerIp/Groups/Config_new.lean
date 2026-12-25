@@ -27,6 +27,7 @@ namespace fictionet_layer_ip
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Config.new (mtu : Std.Usize) : Result Config := do
+  let a := Array.repeat 32#usize 0#u8
   ok
     {
       gateway4 := 0#u32,
@@ -36,7 +37,8 @@ def Config.new (mtu : Std.Usize) : Result Config := do
       path_mtu_expiry_ms := (PATH_MTU_EXPIRY_MS, PATH_MTU_EXPIRY_MS),
       reassembly_timeout_ms := 60000#u64,
       any_ip := false,
-      loopback := false
+      loopback := false,
+      ipv4_id_key := a
     }
 
 end fictionet_layer_ip

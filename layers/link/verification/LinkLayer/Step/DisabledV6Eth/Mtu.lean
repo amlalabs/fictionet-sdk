@@ -312,7 +312,7 @@ theorem learn_withMtu (mtu : U32) (s : ArrayLink) (addr : U32) (link : Std.Array
       s'.owed_up = s.owed_up ∧ s'.owed_up_start = s.owed_up_start ∧ s'.owed_up_len = s.owed_up_len := by
   intro b s' h
   have frame := ((LinkEffect.learn_effect Mem s addr link now ins ann b s').mp h).frame
-  have ran := LinkEffect.learn_same Mem (s := s) (t := withMtu mtu s) rfl rfl rfl rfl (arp_group4_withMtu mtu s addr) h
+  have ran := LinkEffect.learn_same (s := s) (t := withMtu mtu s) rfl rfl rfl rfl rfl rfl (arp_group4_withMtu mtu s addr) h
   exact ⟨ran.trans (congrArg (fun l => ok (b, withMtu mtu l)) frame).symm,
     congrArg (·.device_mtu) frame, congrArg (·.nd) frame, congrArg (·.due) frame, congrArg (·.now) frame,
     congrArg (·.owed) frame, congrArg (·.owed_start) frame, congrArg (·.owed_len) frame,

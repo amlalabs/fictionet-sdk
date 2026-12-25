@@ -7,7 +7,7 @@ use std::vec::Vec;
 use fictionet_core::{Address, DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
 use fictionet_stack::sockets::ListenEndpoint;
 
-use crate::iface::{InvalidHandle, LinkSources};
+use crate::iface::{InvalidHandle, Ipv4IdKey, LinkSources};
 use crate::phy::{Device, DeviceCapabilities, Medium};
 use crate::socket::tcp::State;
 use crate::socket::udp::BindError;
@@ -56,6 +56,7 @@ pub(super) fn net(port: &mut Port, last: u8, isn: [u8; 32], tcp: usize, udp: usi
             nd: NdSource::new([last ^ 2; 32]),
             dad: DadSource::new([last ^ 3; 32]),
         },
+        Ipv4IdKey::new([last ^ 5; 32]),
     )
     .udp_ports(UdpPortSource::new([last ^ 4; 32]));
     let mut net = Net::builder(config)

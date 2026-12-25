@@ -5,7 +5,6 @@ import all FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLinkCounted.Link_neighbours_len
 public import FictionetLayerLinkCounted.Link_ready_at
 public import FictionetLayerLinkCounted.pending
-public import FictionetLayerLinkCounted.spaced_from
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -53,47 +52,48 @@ def Link.next_arp_loop
       then
         counted_do
         let ready ←
-          if n1.sent = ARP_ATTEMPTS
-          then spaced_from n1.asked
-          else
-            Link.ready_at memoryMemoryInst
-              {
-                medium := m,
-                receive_limit := i,
-                device_mtu := i1,
-                address := a,
-                addresses := t,
-                addresses_len := i2,
-                ipv4_broadcasts := t1,
-                broadcasts_capacity := i3,
-                broadcasts_len := i4,
-                neighbours := t2,
-                neighbours_used := i5,
-                neighbour_hint := nh,
-                keep_ms := i6,
-                unreachable_ms := i7,
-                resolution_serial := i8,
-                nd := n,
-                owed := t3,
-                owed_start := i9,
-                owed_len := i10,
-                owed_up := t4,
-                owed_up_start := i11,
-                owed_up_len := i12,
-                upward_notices := i13,
-                now := i14,
-                due := i15,
-                arp_due := i16,
-                deferred := w,
-                last_deferral := w1,
-                prior_deferral := w2
-              } «at»
+          Link.ready_at memoryMemoryInst
+            {
+              medium := m,
+              receive_limit := i,
+              device_mtu := i1,
+              address := a,
+              addresses := t,
+              addresses_len := i2,
+              ipv4_broadcasts := t1,
+              broadcasts_capacity := i3,
+              broadcasts_len := i4,
+              neighbours := t2,
+              neighbours_used := i5,
+              neighbour_hint := nh,
+              keep_ms := i6,
+              unreachable_ms := i7,
+              resolution_serial := i8,
+              nd := n,
+              owed := t3,
+              owed_start := i9,
+              owed_len := i10,
+              owed_up := t4,
+              owed_up_start := i11,
+              owed_up_len := i12,
+              upward_notices := i13,
+              now := i14,
+              due := i15,
+              arp_due := i16,
+              deferred := w,
+              last_deferral := w1,
+              prior_deferral := w2
+            } «at»
         let ready1 ←
-          if ready = core.num.U64.MAX
-          then core.num.U64.MAX - 1#u64
+          if (n1.sent = ARP_ATTEMPTS) && (n1.failed.until > ready)
+          then _root_.Counted.C.pure n1.failed.until
           else _root_.Counted.C.pure ready
-        if ready1 < due
-        then _root_.Counted.C.pure ready1
+        let ready2 ←
+          if ready1 = core.num.U64.MAX
+          then core.num.U64.MAX - 1#u64
+          else _root_.Counted.C.pure ready1
+        if ready2 < due
+        then _root_.Counted.C.pure ready2
         else _root_.Counted.C.pure due
       else _root_.Counted.C.pure due
     let at1 ← _root_.Counted.lift («at» + 1#usize)
@@ -148,7 +148,6 @@ theorem Link.next_arp_loop.up
   (w2 : When) (count : Std.Usize) (due : Std.U64) («at» : Std.Usize)  :
     Up (fictionet_layer_link.Link.next_arp_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 count due «at») (Link.next_arp_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 count due «at») := by
   have := @fictionet_layer_link.Counted.pending.up
-  have := @fictionet_layer_link.Counted.spaced_from.up
   have := @fictionet_layer_link.Counted.Link.ready_at.up
   apply (up_iff_okThen _ _).mpr
   revert due «at»
@@ -183,7 +182,6 @@ theorem Link.next_arp_loop.down
   (w2 : When) (count : Std.Usize) (due : Std.U64) («at» : Std.Usize)  :
     Down (fictionet_layer_link.Link.next_arp_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 count due «at») (Link.next_arp_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 count due «at») := by
   have := @fictionet_layer_link.Counted.pending.down
-  have := @fictionet_layer_link.Counted.spaced_from.down
   have := @fictionet_layer_link.Counted.Link.ready_at.down
   apply (down_iff_okThen _ _).mpr
   revert due «at»

@@ -15,7 +15,7 @@ against `Link.Calls.Step` and `StateInv`:
 
 1. `nd.Nd` query and mutation specs (`owned`, `own_place`, `listens`,
    `assigned_source`, `has_tentative`, `place`, `entry`, `resolved`,
-   `active_count`, `first_empty`, `first_stale`, `earliest_inactive`, `victim`,
+   `first_empty`, `first_stale`, `earliest_inactive`, `victim`,
    `is_router`, `dest_place`, `set_dest`, `drop_router`).
 2. Owed and owed-up queue helpers (`schedule`, `owe_up`, `drop_owed_na`,
    `drop_owed_na_to`, `drop_oldest_unresolved`,
@@ -629,13 +629,14 @@ structure ArpFieldsAgree (c : _root_.Link.Calls.Config) (s' : ArrayLink)
   unresolved_wanted : ∀ row ∈ s'.neighbours.val, LinkEffect.isPending row.kept → row.want = .Yes
   attempts : ∀ row ∈ s'.neighbours.val, LinkEffect.isPending row.kept →
     row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q' row)
+  unfailed : ∀ row ∈ s'.neighbours.val, row.kept ≠ .Empty →
+    ∀ expiry, (bytes4 row.address, expiry) ∈ q'.failed4 → expiry ≤ s'.now.val
   waiting : ∀ row ∈ s'.neighbours.val, LinkEffect.isPending row.kept →
-    (∀ expiry, (bytes4 row.address, expiry) ∈ q'.failed4 → expiry ≤ s'.now.val) ∧
-    (0 < row.sent.val → ∀ entry ∈ q'.arp.table, entry.1.spa = bytes4 row.address →
-      entry.2 + s'.keep_ms.val ≤ s'.now.val)
+    0 < row.sent.val → ∀ entry ∈ q'.arp.table, entry.1.spa = bytes4 row.address →
+      entry.2 + s'.keep_ms.val ≤ s'.now.val
   cooldown : ∀ (address : U32) (expiry : Nat), s'.now.val < expiry →
     ((bytes4 address, expiry) ∈ q'.failed4 ↔
-      ∃ row ∈ s'.neighbours.val, row.kept = .Empty ∧ row.address = address ∧ row.until.val = expiry)
+      ∃ row ∈ s'.neighbours.val, row.failed.address = address ∧ row.failed.until.val = expiry)
 
 /-- The ARP fields of `StateInv` read only the neighbour table, clock and
 broadcast list of the link and the ARP side of the model. -/
@@ -653,13 +654,14 @@ theorem arp_fields_congr {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       last_attempt := by simpa only [hf, harp] using hb'.last_attempt
       sent_le := by simpa only [hf, harp] using hb'.sent_le
       expiry_le := by simpa only [hf] using hb'.expiry_le }⟩
-  refine { broadcasts := ?_, unresolved_wanted := ?_, attempts := ?_, waiting := ?_, cooldown := ?_ }
+  refine { broadcasts := ?_, unresolved_wanted := ?_, attempts := ?_, unfailed := ?_, waiting := ?_, cooldown := ?_ }
   · unfold ArpBroadcastsAgree readArpBroadcasts; rw [hb, hbl]; exact inv.station_broadcasts
   · rw [hn]; exact inv.nb_arp_unresolved_wanted
   · rw [hn]; intro row hr hk'
     obtain ⟨h1, h2⟩ := inv.nb_arp_attempts row hr hk'
     exact ⟨h1, fun h => ⟨(h2 h).1, (hhist row).mpr (h2 h).2⟩⟩
-  · rw [hn, hf, harp, hnow, hk]; exact inv.nb_arp_waiting
+  · rw [hn, hf, hnow]; exact inv.nb_unfailed
+  · rw [hn, harp, hnow, hk]; exact inv.nb_arp_waiting
   · rw [hn, hf, hnow]; exact inv.nb_arp_cooldown
 
 /-- A row that is not INCOMPLETE, or owes a solicitation, is live. -/
@@ -776,89 +778,5 @@ theorem resolved_iff_cache {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
         cases hrc : nb.entry.reach <;> simp [hrc] at hrv
         simp [readEntry, readReach, hrc]
       · simp [hfl] at hen
-
-theorem active_count_loop_spec (n : ArrayNd) :
-    ∀ (k : Nat) (cnt at' : Usize), 8 - at'.val = k → at'.val ≤ 8 → cnt.val ≤ at'.val →
-      ∃ r, nd.Nd.active_count_loop n.cache.to_slice cnt at' = ok r ∧
-        r.val = cnt.val + activeCount (n.cache.val.drop at'.val) := by
-  intro k
-  induction k with
-  | zero =>
-    intro cnt at' hk hle hcnt
-    rw [nd.Nd.active_count_loop.eq_1]
-    have hlen8 : n.cache.to_slice.len = 8#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
-    rw [hlen8]
-    have hnot : ¬ (at' < 8#usize) := by scalar_tac
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
-    have hdrop : n.cache.val.drop at'.val = [] := List.drop_eq_nil_of_le (by rw [cache_len_8]; omega)
-    exact ⟨cnt, rfl, by simp [hdrop, activeCount]⟩
-  | succ k ih =>
-    intro cnt at' hk hle hcnt
-    rw [nd.Nd.active_count_loop.eq_1]
-    have hlen8 : n.cache.to_slice.len = 8#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
-    rw [hlen8]
-    have hlt : at' < 8#usize := by scalar_tac
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-    have hat8 : at'.val < n.cache.val.length := by rw [cache_len_8]; omega
-    obtain ⟨nb, hnb, hnbv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec n.cache.to_slice at' (by simp [Slice.length, Array.val_to_slice]; omega))
-    rw [hnb, Std.bind_ok]
-    have hdrop : n.cache.val.drop at'.val = nb :: n.cache.val.drop (at'.val + 1) := by
-      rw [List.drop_eq_getElem_cons hat8]
-      simp only [Array.val_to_slice] at hnbv; rw [hnbv]
-    let isAct : Bool := nb.address != 0#u128 && !nb.failed && match nb.entry.reach with
-      | .Incomplete | .Delay | .Probe => true | _ => false
-    have hshape :
-        (do let b ← match nb.entry.reach with
-              | .Incomplete => ok true | .Reachable => ok false | .Stale => ok false
-              | .Delay => ok true | .Probe => ok true
-            if ((nb.address != 0#u128) && (¬ nb.failed)) && b then cnt + 1#usize else ok cnt) =
-        (if isAct = true then cnt + 1#usize else ok cnt) := by
-      cases hrc : nb.entry.reach <;> cases hfl : nb.failed <;> simp [isAct, hrc, hfl]
-    have hstep_cnt : ∃ cnt1 : Usize,
-        (do let b ← match nb.entry.reach with
-              | .Incomplete => ok true | .Reachable => ok false | .Stale => ok false
-              | .Delay => ok true | .Probe => ok true
-            if ((nb.address != 0#u128) && (¬ nb.failed)) && b then cnt + 1#usize else ok cnt) = ok cnt1 ∧
-        cnt1.val = cnt.val + if isAct then 1 else 0 := by
-      rw [hshape]
-      by_cases hA : isAct = true
-      · obtain ⟨c1, hc1, hc1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := cnt) (y := 1#usize) (by scalar_tac))
-        exact ⟨c1, by rw [ite_eq_left_of_eq_true _ _ (eq_true hA)]; exact hc1,
-          by rw [ite_eq_left_of_eq_true _ _ (eq_true hA)]; scalar_tac⟩
-      · have hA' : isAct = false := by simpa using hA
-        exact ⟨cnt, by rw [ite_eq_right_of_eq_false _ _ (eq_false hA)],
-          by rw [hA']; rfl⟩
-    obtain ⟨cnt1, hcnt1, hcnt1v⟩ := hstep_cnt
-    obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-    have hcnt1_le : cnt1.val ≤ at1.val := by
-      have : (if isAct then 1 else 0) ≤ 1 := by split <;> omega
-      scalar_tac
-    obtain ⟨r, hr, hrv⟩ := ih cnt1 at1 (by scalar_tac) (by scalar_tac) hcnt1_le
-    refine ⟨r, ?_, ?_⟩
-    · have hrun : (do
-        let b ← match nb.entry.reach with
-          | .Incomplete => ok true | .Reachable => ok false | .Stale => ok false
-          | .Delay => ok true | .Probe => ok true
-        let count1 ← if ((nb.address != 0#u128) && (¬ nb.failed)) && b then cnt + 1#usize else ok cnt
-        let at1 ← at' + 1#usize
-        nd.Nd.active_count_loop n.cache.to_slice count1 at1) = ok r := by
-        have hbind : (do
-          let b ← match nb.entry.reach with
-            | .Incomplete => ok true | .Reachable => ok false | .Stale => ok false
-            | .Delay => ok true | .Probe => ok true
-          if ((nb.address != 0#u128) && (¬ nb.failed)) && b then cnt + 1#usize else ok cnt) = ok cnt1 := hcnt1
-        cases hrc : nb.entry.reach <;> simp only [hrc, Std.bind_ok] at hbind ⊢ <;>
-          (rw [hbind, Std.bind_ok, hat1, Std.bind_ok]; exact hr)
-      exact hrun
-    · rw [hrv, hcnt1v, hdrop]
-      have ha1 : at1.val = at'.val + 1 := by scalar_tac
-      rw [ha1]; unfold activeCount; rw [List.countP_cons]
-      change cnt.val + (if isAct = true then 1 else 0) + activeCount (n.cache.val.drop (at'.val + 1)) =
-        cnt.val + (activeCount (n.cache.val.drop (at'.val + 1)) + if isAct = true then 1 else 0)
-      omega
 
 end LinkLayerNdCore

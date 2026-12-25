@@ -184,6 +184,22 @@ structure LearnNoSpecPost (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#us
       ∀ n ∈ s.neighbours.val, n.address = addr → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val))
   merge_true : (merged = true → ∃ idx n, LearnHeldRow s addr link announced s' idx n)
 
+/-- A merge writes no failure. -/
+theorem LearnNoSpecPost.failures_kept {s s' : ArrayLink} {addr : U32} {link : Std.Array U8 6#usize}
+    {announced : Announced} {merged : Bool} (post : LearnNoSpecPost s addr link announced merged s') (n : Neighbour)
+    (member : n ∈ s'.neighbours.val) : ∃ old ∈ s.neighbours.val, old.failed = n.failed := by
+  cases merged with
+  | false => exact ⟨n, (post.merge_false rfl).1 ▸ member, rfl⟩
+  | true =>
+    obtain ⟨_, old, held⟩ := post.merge_true rfl
+    cases lock : learnLocks announced old link s.now with
+    | true => exact ⟨n, held.locked lock ▸ member, rfl⟩
+    | false =>
+      rw [held.updated lock] at member
+      rcases List.mem_or_eq_of_mem_set member with there | rfl
+      · exact ⟨n, there, rfl⟩
+      · exact ⟨old, List.mem_of_getElem? held.read, rfl⟩
+
 theorem learn_no_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
     (announced : Announced) (ordinary : fictionet_layer_link.Link.arp_group4 Mem s addr = ok false)
     (hnodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
@@ -191,7 +207,7 @@ theorem learn_no_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
         n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address)
     (hused : s.neighbours_used.val ≤ 8 ∧
       ∀ j, s.neighbours_used.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
-        n.kept = .Empty ∧ n.until = 0#u64)
+        n.kept = .Empty ∧ n.failed.until = 0#u64)
     (hhint : s.neighbour_hint.until ≠ 0#u64 →
       s.neighbour_hint.at.val < s.neighbours_used.val ∧
       ∃ n, s.neighbours.val[s.neighbour_hint.at.val]? = some n ∧

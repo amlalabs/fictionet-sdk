@@ -1,3 +1,4 @@
+import UdpLayer.Top.SendErrorKept
 import StackProofs.Top.Glue.PollEntryUdpSizeReplay
 import StackProofs.Top.Glue.PollUdpColdWildcardManyCheckRows
 
@@ -80,19 +81,6 @@ theorem udp_check_sources_preserves_bootstrap_and_revoked
   rw [source]
   exact ⟨es', met', view', each.imp fun _ _ h => h.sameBut⟩
 
-private theorem unblocked_keeps_bootstrap
-    (mem : memory.Memory UM U P Rows Addr) {u u' : Udp UM U P Rows Addr}
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem u = ok u') :
-    u'.bootstrap = u.bootstrap := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at run
-  split at run
-  · unfold Udp.clear_deferred at run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    rfl
-  · cases Library.ok_inj run; rfl
-
 /-- `InterfaceOf.sync_sockets_slow` always preserves the UDP layer's
 `BootstrapMode` (whether bootstrap acquisition is active or ended). -/
 theorem sync_sockets_slow_preserves_bootstrap_mode
@@ -119,7 +107,8 @@ theorem sync_sockets_slow_preserves_bootstrap_mode
   have hFinEq : uFin = ss'.udp.udp :=
     congrArg (fun p : TransportPair TM UM B G C O U P Rows Addr => p.second) (Library.ok_inj hPair)
   rw [hFinEq] at hUnb
-  exact (unblocked_keeps_bootstrap (uMemOf' udp) hUnb).trans hChk
+  have kept := congrArg Udp.bootstrap (UdpLayerTop.unblocked_shape (uMemOf' udp) hUnb)
+  exact kept.trans hChk
 
 end BootstrapAndRevokedPreservation
 

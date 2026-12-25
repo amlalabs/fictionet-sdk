@@ -298,8 +298,6 @@ theorem with_now (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
       hinv.pmax.mtu6_floor, hinv.pmax.mtu6_le⟩
     limitLeNow := Nat.le_trans hinv.limitLeNow hge
     nowBelowMax := hlt
-    ident4Clock := hinv.ident4Clock.advance hge
-    ident4Deadline := hinv.ident4Deadline.trans (Nat.add_le_add_right hge _)
     sent4Ids := hinv.sent4Ids.advance hge
     agedLe := Nat.le_trans hinv.agedLe hge }
 

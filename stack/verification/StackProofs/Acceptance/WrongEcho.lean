@@ -108,14 +108,14 @@ theorem echo_length {p f : List U8} (echo : octet p 9 = 1) (right : Answers4 p f
   exact right.2.2.1
 
 theorem one_refuted {wrong : List (List U8)} (no : ¬ List.Forall₂ Answers4 [asks₁] (wrong.filter isIcmp4))
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) : ¬ MeetsRfc (changed (answersWith wrong)) :=
-  fun meets => no ((messages_run 40 rfl meets sources ports oneRequest (by decide)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) : ¬ MeetsRfc (changed (answersWith wrong)) :=
+  fun meets => no ((messages_run 40 rfl meets sources ports ipv4Ids oneRequest (by decide)
     (List.forall_mem_singleton.mpr (.inl (asks_plain _ (by simp))))).each (List.forall_mem_singleton.mpr fun f right => by
       rw [echo_length (by decide) right]; decide))
 
 theorem two_refuted {wrong : List (List U8)} (no : ¬ List.Forall₂ Answers4 [asks₁, asks₂] (wrong.filter isIcmp4))
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) : ¬ MeetsRfc (changed (answersWith wrong)) :=
-  fun meets => no ((messages_run 40 rfl meets sources ports twoRequests (by decide)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) : ¬ MeetsRfc (changed (answersWith wrong)) :=
+  fun meets => no ((messages_run 40 rfl meets sources ports ipv4Ids twoRequests (by decide)
     (List.forall_mem_cons.mpr ⟨.inl (asks_plain _ (by simp)), List.forall_mem_singleton.mpr (.inl (asks_plain _ (by simp)))⟩)).each
     (List.forall_mem_cons.mpr ⟨fun f right => by rw [echo_length (by decide) right]; decide,
       List.forall_mem_singleton.mpr fun f right => by rw [echo_length (by decide) right]; decide⟩))
@@ -130,10 +130,10 @@ theorem blames_answers : Replies (40 < ·) false [asks₁, asks₂] ((blames [as
   exact right_answers
 
 /-- The short reply stands before the one that the device refuses. -/
-theorem blames_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem blames_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (reframed blames)) := fun meets => by
   have replies : Replies (40 < ·) false [asks₂, asksLong] ((blames [asks₂, asksLong]).filter isIcmp4) :=
-    messages_run 40 rfl meets sources ports longRequest (by decide)
+    messages_run 40 rfl meets sources ports ipv4Ids longRequest (by decide)
       (List.forall_mem_cons.mpr ⟨.inl (asks_plain _ (by simp)), List.forall_mem_singleton.mpr (.inl (asks_plain _ (by simp)))⟩)
   rw [show (blames [asks₂, asksLong]).filter isIcmp4 = [] from by decide] at replies
   cases replies with
@@ -142,32 +142,32 @@ theorem blames_refuted (sources : fictionet_layer_link.Sources) (ports : entropy
     rw [echo_length (by decide) right] at no
     revert no; decide
 
-theorem drops_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [])) := one_refuted (by decide) sources ports
+theorem drops_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [])) := one_refuted (by decide) sources ports ipv4Ids
 
-theorem losesOne_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [reply₁])) := two_refuted (by decide) sources ports
+theorem losesOne_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [reply₁])) := two_refuted (by decide) sources ports ipv4Ids
 
-theorem answersTwice_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [reply₁, reply₁])) := one_refuted (by decide) sources ports
+theorem answersTwice_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [reply₁, reply₁])) := one_refuted (by decide) sources ports ipv4Ids
 
-theorem swaps_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [reply₂, reply₁])) := two_refuted (by decide) sources ports
+theorem swaps_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [reply₂, reply₁])) := two_refuted (by decide) sources ports ipv4Ids
 
-theorem invents_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [reply₁, reply₂])) := one_refuted (by decide) sources ports
+theorem invents_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [reply₁, reply₂])) := one_refuted (by decide) sources ports ipv4Ids
 
-theorem fromNinth_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [reply₉])) := one_refuted (by decide) sources ports
+theorem fromNinth_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [reply₉])) := one_refuted (by decide) sources ports ipv4Ids
 
-theorem answersEight_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [replyTo₈])) := one_refuted (by decide) sources ports
+theorem answersEight_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [replyTo₈])) := one_refuted (by decide) sources ports ipv4Ids
 
-theorem garbles_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [garbled₁])) := one_refuted (by decide) sources ports
+theorem garbles_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [garbled₁])) := one_refuted (by decide) sources ports ipv4Ids
 
-theorem givesTos_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed (answersWith [tos₁])) := one_refuted (by decide) sources ports
+theorem givesTos_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (changed (answersWith [tos₁])) := one_refuted (by decide) sources ports ipv4Ids
 
 end
 

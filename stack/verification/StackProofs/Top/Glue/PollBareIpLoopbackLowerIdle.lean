@@ -15,7 +15,6 @@ structure BareIpLoopbackLowerIdle {R MB : Usize} (s : Stack R MB) : Prop where
   linkOwed : s.link.owed_len = 0#usize
   linkLater : s.last_now < s.link_due
   linkClock : Machines.callNow s.last_now ≤ s.link.now
-  noIdentificationRetry : s.ip.host.ident4_wake = 0#u64
   icmpEmpty : s.ip.host.icmp.len = 0#usize
   routes4Empty : s.ip.host.routes4_len = 0#usize
   routes6Empty : s.ip.host.routes6_len = 0#usize
@@ -37,14 +36,11 @@ theorem BareIpLoopbackLowerIdle.prepare {R MB : Usize} {s : Stack R MB}
       unfold LinkEffect.advancedLink
       rw [clock]
     rw [unchanged]
-  have retry : Host.identification_retry_due (ipMem R MB) s.ip.host s.last_now = ok false := by
-    unfold Host.identification_retry_due
-    simp [idle.noIdentificationRetry]
   have wake : reasm.Reassembly.wake (ipMem R MB) s.ip.reasm = ok s.ip.reasm.earliest := rfl
   have ipRead : tx.Stack.needs_ip_drain s = ok false := by
     unfold tx.Stack.needs_ip_drain
     have combine : ((0#usize : Usize) ||| 0#usize) = 0#usize := by decide
-    simpa [retry, wake, idle.icmpEmpty, idle.routes4Empty, idle.routes6Empty, combine, lift,
+    simpa [wake, idle.icmpEmpty, idle.routes4Empty, idle.routes6Empty, combine, lift,
       not_le_of_gt idle.resolutionLater] using idle.reassemblyLater
   have mtuClock := IpLayerPmtu.path_mtu_clock_idle (ipMem R MB) s.ip.host s.last_now idle.noPmtu4 idle.noPmtu6
   unfold tx.Stack.prepare_lower

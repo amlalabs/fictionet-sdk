@@ -74,11 +74,11 @@ theorem bare_ip_loopback_transmit (now : time.Instant) (len : Usize) :
 /-- The standard bare-IP interface can be constructed with the same empty
 loopback device used for the exact round trip. -/
 theorem bare_ip_loopback_interface (sources : fictionet_layer_link.Sources)
-    (ports : entropy.PortSource) (now : time.Instant) :
+    (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant) :
     ∃ (s : iface.InterfaceOf 7172#usize 6000#usize),
-      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports
+      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids
         ⟨[], none⟩ now = ok (some s, ⟨[], none⟩) ∧ s.cx.device_ip_mtu = 1500#u32 :=
-  standard_bare_ip_interface_constructor bareIpLoopbackDevice ⟨[], none⟩ true sources ports now rfl
+  standard_bare_ip_interface_constructor bareIpLoopbackDevice ⟨[], none⟩ true sources ports ipv4Ids now rfl
 
 #print axioms BareIpLoopbackState
 #print axioms bareIpLoopbackDevice

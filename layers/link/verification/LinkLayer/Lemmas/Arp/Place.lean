@@ -146,16 +146,16 @@ structure PlaceForPost (s : ArrayLink) (now : U64) (origin : Origin) (r : Usize)
   run : fictionet_layer_link.Link.place_for Mem s now origin = ok r
   le : r.val ≤ 8
   found : r.val < 8 → ∃ n, s.neighbours.val[r.val]? = some n ∧
-    ((n.kept = .Empty ∧ n.until = 0#u64 ∨ ArpSlotReusable n now) ∨
+    (ArpSlotReusable n now ∨
       givesWay n .Peer now = true ∨ (origin = .Ours ∧ givesWay n .Ours now = true))
   /-- A peer's packet takes a place in use only when none is free, and then the one that runs out first. -/
   first : origin = .Peer → r.val < 8 → ∀ n, s.neighbours.val[r.val]? = some n →
-    (n.kept = .Empty ∧ n.until = 0#u64 ∨ ArpSlotReusable n now) ∨
+    ArpSlotReusable n now ∨
       givesWay n .Peer now = true ∧ ∀ m ∈ s.neighbours.val,
-        ¬ (m.kept = .Empty ∧ m.until = 0#u64) ∧ ¬ ArpSlotReusable m now ∧
+        ¬ ArpSlotReusable m now ∧
           (givesWay m .Peer now = true → n.until.val ≤ m.until.val)
   none : r.val = 8 → ∀ n ∈ s.neighbours.val,
-    ¬ (n.kept = .Empty ∧ n.until = 0#u64) ∧ ¬ ArpSlotReusable n now ∧
+    ¬ ArpSlotReusable n now ∧
       givesWay n .Peer now = false ∧ (origin = .Ours → givesWay n .Ours now = false)
 
 theorem place_for_spec (s : ArrayLink) (now : U64) (origin : Origin) :
@@ -183,11 +183,8 @@ theorem place_for_spec (s : ArrayLink) (now : U64) (origin : Origin) :
         exact ⟨n, hn, Or.inr (Or.inl gives)⟩
       · obtain ⟨n', hn', gives, sooner⟩ := oldest.found lt
         obtain rfl : n' = n := Option.some.inj (hn'.symm.trans hn)
-        exact Or.inr ⟨gives, fun m mem =>
-          have ⟨notFresh, notReusable⟩ := free.full full m mem
-          ⟨notFresh, notReusable, sooner m mem⟩⟩
-      · obtain ⟨notFresh, notReusable⟩ := free.full full n mem
-        refine ⟨notFresh, notReusable, oldest.none eq n mem, fun ours => ?_⟩
+        exact Or.inr ⟨gives, fun m mem => ⟨free.full full m mem, sooner m mem⟩⟩
+      · refine ⟨free.full full n mem, oldest.none eq n mem, fun ours => ?_⟩
         rcases taken with lt | peerOrigin
         · exact absurd eq (by scalar_tac)
         · rw [peerOrigin] at ours
@@ -205,7 +202,6 @@ theorem place_for_spec (s : ArrayLink) (now : U64) (origin : Origin) :
                      none := fun eq n mem => ?_ }⟩
       · obtain ⟨n, hn, gives, -⟩ := owned.found lt
         exact ⟨n, hn, Or.inr (Or.inr ⟨lookup, gives⟩)⟩
-      · obtain ⟨notFresh, notReusable⟩ := free.full full n mem
-        exact ⟨notFresh, notReusable, oldest.none peerNone n mem, fun _ => owned.none eq n mem⟩
+      · exact ⟨free.full full n mem, oldest.none peerNone n mem, fun _ => owned.none eq n mem⟩
 
 end LinkLayerArp

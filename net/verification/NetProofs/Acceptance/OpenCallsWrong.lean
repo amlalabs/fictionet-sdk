@@ -80,7 +80,7 @@ private def port (n : U16) : LocalEnd := { addr := none, port := n }
 /-- A network the constructors make, and the row its first `add_tcp` gives. -/
 private theorem some_net : ∃ (n : NetOf Lo) (h : sockets.TcpHandle) (added : Lo.Sockets), Reached n ∧
     sockets.SocketSet.add_tcp Lo.tcp Lo.udp n.sockets = ok (.Ok h, added) := by
-  obtain ⟨i, ss, start, run, _⟩ := tcp_loopback_rearmed_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ 1#u32 zeros 80#u16 1024#u16
+  obtain ⟨i, ss, start, run, _⟩ := tcp_loopback_rearmed_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨zeros⟩ 1#u32 zeros 80#u16 1024#u16
     (by decide) (by decide) (by decide) six six (by decide) (by decide)
   exact ⟨{ iface := { core := i }, sockets := ss }, run.server, run.added₁, ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩, run.addServer⟩
 
@@ -235,7 +235,7 @@ theorem open_calls_real_use : ∃ (n : NetOf Lo) (server client : sockets.TcpHan
       sockets.tcp_calls.TcpSockets.listen Lo.tcp both.tcp server (stackListenEndpoint (port 80#u16)) = ok (.Ok (), listening) ∧
       sockets.tcp_calls.TcpSockets.connect Lo.tcp listening client cx ⟨.V4 home, 80#u16⟩ ⟨some (.V4 home), 1024#u16⟩ =
         ok (.Ok (), connecting, cx) := by
-  obtain ⟨i, ss, start, run, _⟩ := tcp_loopback_rearmed_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ 1#u32 zeros 80#u16 1024#u16
+  obtain ⟨i, ss, start, run, _⟩ := tcp_loopback_rearmed_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨zeros⟩ 1#u32 zeros 80#u16 1024#u16
     (by decide) (by decide) (by decide) six six (by decide) (by decide)
   exact ⟨{ iface := { core := i }, sockets := ss }, _, _, _, _, _, _, _, ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩, room run.addServer, rfl,
     run.addServer, run.addClient, run.listen, run.connect⟩

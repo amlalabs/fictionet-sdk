@@ -105,7 +105,7 @@ theorem bare_ip_loopback_ipv4_wrap (ip : StackEffect.StackIp R0 MB0)
     simp only [Machines.call_time_eq, Std.bind_ok, Std.uncurry_apply_pair, timestamp,
       bareIpLoopbackUdpHeader, lift, readAddr, ready.lastRoute, bne_iff_ne, defaultTtl]
     rw [ite_eq_left differs, ← ready.lastRoute]
-    exact thenOk cache (thenOk df (thenOk written rfl))
+    exact thenOk cache (thenOk df (thenOk rfl (thenOk rfl (thenOk written rfl))))
   · simpa only [List.map_drop] using payload
 
 #print axioms bare_ip_loopback_ipv4_wrap

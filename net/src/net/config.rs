@@ -1,6 +1,6 @@
 //! A net's settings and entropy sources.
 
-use fictionet_core::{CookieKey, IsnKey, PortSource, UdpPortSource};
+use fictionet_core::{CookieKey, Ipv4IdKey, IsnKey, PortSource, UdpPortSource};
 use fictionet_layer_link::Sources;
 
 use crate::wire::HardwareAddress;
@@ -12,7 +12,7 @@ use crate::wire::HardwareAddress;
 ///
 /// ```
 /// use fictionet_net::Config;
-/// use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+/// use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
 /// use fictionet_net::wire::HardwareAddress;
 ///
 /// // Fixed here, so the example repeats; draw each from real randomness.
@@ -21,6 +21,7 @@ use crate::wire::HardwareAddress;
 ///     IsnKey::new([1; 32]),
 ///     PortSource::new([2; 32]),
 ///     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+///     Ipv4IdKey::new([6; 32]),
 /// )
 /// .udp_ports(UdpPortSource::new([5; 32]));
 /// # let _ = config;
@@ -31,6 +32,7 @@ pub struct Config {
     pub(crate) isn_key: IsnKey,
     pub(crate) ports: PortSource,
     pub(crate) link: Sources,
+    pub(crate) ipv4_ids: Ipv4IdKey,
     pub(crate) udp_ports: Option<UdpPortSource>,
     pub(crate) cookie_key: Option<CookieKey>,
     pub(crate) receive_limit: usize,
@@ -38,20 +40,23 @@ pub struct Config {
 
 impl Config {
     /// Settings on `hardware`, with the key of TCP's initial sequence
-    /// numbers (RFC 6528), the source of TCP's ephemeral ports (RFC 6056)
-    /// and the link's sources (RFC 4861 and RFC 7527).
+    /// numbers (RFC 6528), the source of TCP's ephemeral ports (RFC 6056),
+    /// the link's sources (RFC 4861 and RFC 7527) and the key of IPv4's
+    /// Identifications (RFC 6864).
     #[must_use]
     pub const fn new(
         hardware: HardwareAddress,
         isn_key: IsnKey,
         ports: PortSource,
         link: Sources,
+        ipv4_ids: Ipv4IdKey,
     ) -> Self {
         Self {
             hardware,
             isn_key,
             ports,
             link,
+            ipv4_ids,
             udp_ports: None,
             cookie_key: None,
             receive_limit: usize::MAX,

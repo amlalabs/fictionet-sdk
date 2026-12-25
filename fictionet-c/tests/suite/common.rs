@@ -127,6 +127,7 @@ pub const fn config(seed: u8) -> Config {
         udp_ports: [seed ^ 2; 32],
         nd: [seed ^ 3; 32],
         dad: [seed ^ 4; 32],
+        ipv4_ids: [seed ^ 5; 32],
         cookie_key: [0; 32],
         mac: [2, 0, 0, 0, 0, seed],
         has_udp_ports: 1,

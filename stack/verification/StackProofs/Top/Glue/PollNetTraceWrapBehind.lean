@@ -21,14 +21,6 @@ private theorem drop_more {α : Type} {x y : List α} {a n : Nat} (same : x.drop
   obtain ⟨more, rfl⟩ := Nat.exists_eq_add_of_le le
   rw [← List.drop_drop, same, List.drop_drop]
 
-private theorem update_behind {s s' : Slice U8} {v : U8} (run : Slice.update s 0#usize v = ok s') :
-    s'.val.drop 1 = s.val.drop 1 := by
-  unfold Slice.update at run
-  split at run
-  · simp at run
-  · cases Library.ok_inj run
-    simp [List.drop_set]
-
 private theorem ipv4_write_behind {out out' : Slice U8} {hdr : fictionet_proto_ip.ipv4.Outgoing} {flag : Bool}
     (run : fictionet_proto_ip.ipv4.write out hdr = ok (flag, out')) : out'.val.drop 20 = out.val.drop 20 := by
   by_cases fits : 20 ≤ out.length ∧ out.length ≤ 65535
@@ -95,31 +87,12 @@ theorem ip_wrap_behind {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Me
       simp only [hSrc, hDst] at h
       iterate 3 obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       obtain ⟨df, _, h⟩ := Library.bind_ok_inv h
-      cases df with
-      | Set =>
-        obtain ⟨⟨_, _⟩, hw, h⟩ := Library.bind_ok_inv h
-        cases (Library.ok_pair_inj h).2
-        exact drop_more (ipv4_write_behind hw) least
-      | Clear =>
-        obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨⟨o, _⟩, _, h⟩ := Library.bind_ok_inv h
-        simp only [uncurry_apply_pair] at h
-        cases o with
-        | none =>
-          obtain ⟨b, _, h⟩ := Library.bind_ok_inv h
-          cases b with
-          | true =>
-            simp only [↓reduceIte] at h
-            rw [(Library.ok_pair_inj h).2]
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at h
-            obtain ⟨_, hu, h⟩ := Library.bind_ok_inv h
-            cases (Library.ok_pair_inj h).2
-            exact drop_more (update_behind hu) (by omega)
-        | some _ =>
-          obtain ⟨⟨_, _⟩, hw, h⟩ := Library.bind_ok_inv h
-          cases (Library.ok_pair_inj h).2
-          exact drop_more (ipv4_write_behind hw) least
+      obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+      obtain ⟨⟨_, _⟩, hw, h⟩ := Library.bind_ok_inv h
+      cases (Library.ok_pair_inj h).2
+      exact drop_more (ipv4_write_behind hw) least
     | V6 _ =>
       simp only [hSrc, hDst] at h
       rw [(Library.ok_pair_inj h).2]

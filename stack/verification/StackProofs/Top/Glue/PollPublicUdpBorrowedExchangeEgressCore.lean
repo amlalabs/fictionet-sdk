@@ -149,7 +149,7 @@ theorem borrow_lower_drain_idle {R MB : Usize} (st : Stack R MB) (now : time.Ins
     (dev : BareIpLoopbackState) (changed : Bool)
     (hOwed : st.link.owed_len = 0#usize) (hLinkDue : st.link_due = core.num.U64.MAX)
     (hLastLe : st.last_now ≤ facade.MAX_INSTANT_MS)
-    (hIdWake : st.ip.host.ident4_wake = 0#u64) (hIcmp : st.ip.host.icmp.len = 0#usize)
+    (hIcmp : st.ip.host.icmp.len = 0#usize)
     (hR4 : st.ip.host.routes4_len = 0#usize) (hR6 : st.ip.host.routes6_len = 0#usize)
     (hReasm : st.ip.reasm.earliest = core.num.U64.MAX)
     (hWant : st.ip.host.want_wake = core.num.U64.MAX)
@@ -182,12 +182,12 @@ theorem borrow_lower_drain_idle {R MB : Usize} (st : Stack R MB) (now : time.Ins
     · right; exact ⟨t, by simp [link', hGt]⟩
     · left; simp [link', hGt]
   have hNoIp : tx.Stack.needs_ip_drain { st with link := link' } = ok false := by
-    unfold tx.Stack.needs_ip_drain fictionet_layer_ip.Host.identification_retry_due
+    unfold tx.Stack.needs_ip_drain
       fictionet_layer_ip.reasm.Reassembly.wake
     have hNotMax : ¬ core.num.U64.MAX ≤ st.last_now := not_le_of_gt hLastLtMax
     have hOr0 : ((0#usize : Usize) ||| 0#usize) = 0#usize := by
       apply UScalar.eq_of_val_eq; simp [UScalar.val_or]
-    simp only [hIdWake, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok,
+    simp only [bne_self_eq_false, Std.bind_ok,
       hIcmp, hR4, hR6, hReasm, hWant, hOr0, lift, hNotMax]
     rfl
   have hPmtu : fictionet_layer_ip.Host.path_mtu_clock (ipMem R MB) st.ip.host st.last_now =
@@ -319,23 +319,15 @@ theorem borrow_tx_ip_header_loopback {R MB : Usize} (st : Stack R MB) (payLen : 
       omega
     unfold fictionet_layer_ip.header_to
     rw [hV4Hdr]; simp only [req, hNotGt, ↓reduceIte, hLen20, Std.bind_ok, hBytes]
-  have hSendDf : fictionet_layer_ip.Host.send_df4 (ipMem R MB) st.ip.host .Want
-      bareIpLoopbackCidr.address = ok .Set := by
-    unfold fictionet_layer_ip.Host.send_df4; rw [hPmtu4]; simp
   have hHeader4 : fictionet_layer_ip.Host.header4 (ipMem R MB) st.ip.host req
-      bareIpLoopbackCidr.address bareIpLoopbackCidr.address (some (.V4 borrowedBareIpLoopbackOctets)) =
+      bareIpLoopbackCidr.address (some (.V4 borrowedBareIpLoopbackOctets)) =
       ok (.Now {
         len := 20#usize,
         requested := { next_hop := .V4 borrowedBareIpLoopbackOctets, bytes, tos := 0#u8 },
         least := 0#usize }) := by
     unfold fictionet_layer_ip.Host.header4
     apply thenOk hPay4
-    apply thenOk hHdrTo
-    apply thenOk (a := true) rfl
-    rw [ite_eq_left rfl]
-    apply thenOk hSendDf
-    apply thenOk (a := false) rfl
-    rw [ite_eq_right (by decide)]
+    exact hHdrTo
   have hHeaderFor : fictionet_layer_ip.Host.header_for (ipMem R MB) st.ip.host req =
       ok (.Now {
         len := 20#usize,
@@ -656,6 +648,8 @@ theorem borrow_emit_udp_ip_loopback
       exact hCacheHop
     apply thenOk hCacheStep
     apply thenOk hSendDf
+    apply thenOk (a := (hCached, 0#u16)) rfl
+    apply thenOk (a := true) rfl
     apply thenOk hWriteRun
     rfl
   have hEmitRun : tx.Stack.emit_udp_ip borrowUdpMem { st with turn := .Second } u plan buf =

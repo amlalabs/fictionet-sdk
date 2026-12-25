@@ -15,10 +15,11 @@ local notation "MB0" => (6000#usize)
 and construct the actual native IP layer at that MTU. -/
 theorem compile_time_applications_standard_arenas :
     arena_mtu R0 MB0 = ok 1500#usize ∧
-    ∃ ip, ip_layer R0 MB0 1500#usize = ok (some ip) := by
+    ∀ ipv4Key, ∃ ip, ip_layer R0 MB0 1500#usize ipv4Key = ok (some ip) := by
   obtain ⟨most, mtuRun, mtuVal⟩ := StackDifftest.arena_mtu_val R0 MB0
-  obtain ⟨made, ipRun, suits⟩ := StackDifftest.ip_layer_answers R0 MB0 1500#usize
+  refine ⟨mtuRun.trans (congrArg ok (UScalar.eq_of_val_eq (mtuVal.trans (by decide)))), fun ipv4Key => ?_⟩
+  obtain ⟨made, ipRun, suits⟩ := StackDifftest.ip_layer_answers R0 MB0 1500#usize ipv4Key
   obtain ⟨ip, rfl⟩ := Option.isSome_iff_exists.mp (suits.mpr ⟨by decide, by constructor <;> decide⟩)
-  exact ⟨mtuRun.trans (congrArg ok (UScalar.eq_of_val_eq (mtuVal.trans (by decide)))), ip, ipRun⟩
+  exact ⟨ip, ipRun⟩
 
 end StackGlue.Poll

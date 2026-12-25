@@ -148,7 +148,7 @@ end LoopbackExchange
 /-- A network is constructed and runs the whole exchange, for any keys, any two ports and any data that
 fits. The frame between the polls is one IPv4 datagram with the UDP datagram in it, the reader gets the
 octets sent, and its count is their number. -/
-theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Std.Array U8 32#usize) (portA portB : U16)
     (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16) (distinctPorts : portA ≠ portB)
     (data out : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452)
@@ -168,11 +168,11 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
     udpOut, buf, count, d, made, configured, start, _, _, _, _, _, _, _, _, addA, addB, distinct, boundA, boundB, _,
     queued, _, _, earlyA, earlyB, _, _, _, _, _, _, _, _, _, _, _, _, _, poll1, _, encodes, src, dst, proto, payload, _,
     _, udpEncodes, poll2, lateA, _, got, total, octets, _, againB⟩ :=
-    standard_borrowed_cold_udp_bare_ip_loopback_exchange sources ports stamp id tcpKey udpKey portA portB nonzeroA
+    standard_borrowed_cold_udp_bare_ip_loopback_exchange sources ports ipv4Ids stamp id tcpKey udpKey portA portB nonzeroA
       nonzeroB distinctPorts data out nonempty fits outFits
   obtain ⟨hSrc1, short, told, unchanged⟩ : iface1.stack.sources.1 ≠ 0#u32 ∧
       data.length ≤ (udpLimits iface1.stack).1.val ∧ iface1.stack.config_gen ≠ 0#u64 ∧ iface1.changed = false := by
-    obtain ⟨f0, f1, cfg⟩ := bare_ip_loopback_configured sources ports stamp
+    obtain ⟨f0, f1, cfg⟩ := bare_ip_loopback_configured sources ports ipv4Ids stamp
     obtain rfl := Option.some.inj (Prod.mk.inj (Library.ok_inj (cfg.ifaceNew.symm.trans made))).1
     obtain rfl := (Prod.mk.inj (Library.ok_inj (cfg.ifaceSetIpAddrs.symm.trans configured))).2
     exact ⟨by rw [cfg.sourcesEq]; decide, loopback_send_fits cfg.sizesEq fits, cfg.configGenNz, cfg.changedFalse⟩
@@ -202,7 +202,7 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
   obtain ⟨u₅, send, rfl⟩ := send_run (queued _ _ iface1.stack hSrc1 short)
   obtain ⟨u₈, recvB, rfl⟩ := recv_run got
   refine ⟨iface0, ss,
-    { address := none, linkSources := sources, ports, device := ⟨[], none⟩, now := stamp, fresh := iface0
+    { address := none, linkSources := sources, ports, ipv4Ids, device := ⟨[], none⟩, now := stamp, fresh := iface0
       receiveLimit := iface0.stack.link.receive_limit, id, tcpCfg := concreteTcpCfg, tcpArenas := concreteTcpArenas
       tcpKey, cookieKey := none, tcpFresh := tcpHost, tcpHost, tcpEntries := Slice.new _, udpCfg := concreteUdpCfg
       udpHost := coldBorrowedUdpHost udpKey, udpArenas := coldBorrowedUdpArenas, udp := udpState

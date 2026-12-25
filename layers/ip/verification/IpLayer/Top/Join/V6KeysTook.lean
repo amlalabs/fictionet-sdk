@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.Runs
 import IpLayer.Lemmas.SpecFields.HostState
 import IpLayer.Lemmas.SpecFields.StepArrive
@@ -11,7 +12,7 @@ import IpLayer.Lemmas.SpecFields.HostStep
 
 Only `frag6` and `completeReasmFrag6` put an IPv6 key in the reassembly table. The first takes an IPv6 packet from
 below (`TakesV6`), the second needs an IPv6 reassembly that is there. Every other event keeps the table's
-entries, drops some, or (`frag4`) adds an IPv4 key. So in every state a run of `Whole.whole` reaches, each IPv6
+entries, drops some, or (`frag4`) adds an IPv4 key. So in every state a run of `Whole.wholeAnyIds4` reaches, each IPv6
 reassembly is there because the run took an IPv6 packet from below
 (`runs_v6_key_took`). -/
 
@@ -22,19 +23,21 @@ namespace IpLayerTop
 
 /-- The event takes an IPv6 packet from below. -/
 def TakesV6 (H : Whole.Hosts) (ch : Whole.Choices) (e : Whole.Ev) : Prop :=
-  ∃ p g, (Whole.whole H ch).below e = [.input (.ipv6 p g)]
+  ∃ p g, (Whole.wholeAnyIds4 H ch).below e = [.input (.ipv6 p g)]
 
 /-- Each entry of the reassembly table after a step was there before, or
 has an IPv4 key, or the step took an IPv6 packet from below, or it kept a packet put together from an IPv6
 reassembly that was there. -/
 theorem hostStep_reasm_entry {H : Whole.Hosts} {ch : Whole.Choices} {q0 q1 : Whole.State}
-    {e : Whole.Ev} (hstep : Whole.HostStep H ch q0 e q1) :
+    {e : Whole.Ev} (hstep : Whole.HostStepAnyIds4 H ch q0 e q1) :
     ∀ kr ∈ q1.reasm, kr ∈ q0.reasm ∨ (∃ s d pr i, kr.1 = .v4 s d pr i) ∨ TakesV6 H ch e ∨
       ∃ from_ ∈ q0.reasm, ∃ s d i, from_.1 = .v6 s d i := by
   by_cases hre : e.Reconfig
   · intro kr hm
     rw [(hstep.reconfig_frame hre).1] at hm
     exact Or.inl hm
+  obtain ⟨q2, hstep, rfl⟩ := hstep
+  change ∀ kr ∈ q2.reasm, _
   replace hstep := (Whole.hostStep_iff hre).1 hstep
   cases e with
   | frag4 now p link =>
@@ -149,7 +152,7 @@ theorem hostStep_reasm_entry {H : Whole.Hosts} {ch : Whole.Choices} {q0 q1 : Who
   | out _ f =>
     obtain ⟨_, _, hf⟩ := step_out_facts hstep
     have hq1 : if _ then _ else _ := hf.next_state
-    have hqr : q1.reasm = q0.reasm := by
+    have hqr : q2.reasm = q0.reasm := by
       split_ifs at hq1 <;> [rw [hq1]; (obtain ⟨_, _, _, hq1'⟩ := hq1; rw [hq1'])]
     intro kr hm; rw [hqr] at hm; exact Or.inl hm
   | outUnsent _ _ =>
@@ -171,7 +174,7 @@ theorem hostStep_reasm_entry {H : Whole.Hosts} {ch : Whole.Choices} {q0 q1 : Who
     intro kr hm; rw [hq1] at hm; exact Or.inl hm
 
 /-- **Every IPv6 reassembly of a run came from an IPv6 packet from below**:
-in every state a run of `Whole.whole` reaches, an entry of the reassembly
+in every state a run of `Whole.wholeAnyIds4` reaches, an entry of the reassembly
 table with an IPv6 key has an event of the run before it that took an IPv6
 packet from below. -/
 theorem runs_v6_key_took (H : Whole.Hosts) (ch : Whole.Choices) :

@@ -43,11 +43,11 @@ configured interface, the socket calls, the actual poll from both, the native
 hop readback, IP's header answer through that hop, the sockets after the
 send, and the exact IPv4 frame the device received. -/
 def RoutedOwnedSend (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U32)
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant) (id : U32)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) (id : U32)
     (tcpKey udpKey : Array U8 32#usize) (initialTcpMtu : U32) (portA portB : U16) (data : Slice U8)
     (fresh staged configured : iface.InterfaceOf R0 MB0) (ss s₁ s₂ s₃ s₄ queued final : AppVecSockets)
     (a b : sockets.UdpHandle) (frame : Slice U8) (packet : Ipv4Datagram) : Prop :=
-  iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
+  iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
     ok (some fresh, ⟨[], none⟩) ∧
   iface.InterfaceOf.set_addressing fresh (routedLoopbackAddressing r0 r1) = ok staged ∧
   iface.InterfaceOf.routes_due staged = ok configured ∧
@@ -89,17 +89,17 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
       OrderedRoute4Match [r0, r1] routedPeer4.bv now (some hop))
     (chosen : hop4WithStatic routedHopConfig [bareIpLoopbackCidr] none (some hop) bareIpLoopbackCidr.address
       routedPeer4 0#u8 = some hop)
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize) (initialTcpMtu : U32)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
     (differentPorts : portA ≠ portB)
     (data : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452) :
     ∃ (fresh staged configured : iface.InterfaceOf R0 MB0) (ss s₁ s₂ s₃ s₄ queued final : AppVecSockets)
       (a b : sockets.UdpHandle) (frame : Slice U8) (packet : Ipv4Datagram),
-      RoutedOwnedSend r0 r1 hop sources ports stamp id tcpKey udpKey initialTcpMtu portA portB data
+      RoutedOwnedSend r0 r1 hop sources ports ipv4Ids stamp id tcpKey udpKey initialTcpMtu portA portB data
         fresh staged configured ss s₁ s₂ s₃ s₄ queued final a b frame packet := by
   obtain ⟨fresh, staged, configured, make, staging, _, _, _, committed, configure, ready, now,
-    unchanged, samePoll⟩ := routed_loopback_set_addressing_poll r0 r1 sources ports stamp
+    unchanged, samePoll⟩ := routed_loopback_set_addressing_poll r0 r1 sources ports ipv4Ids stamp
   -- the native hop readback on the polled host
   have early := routed_loopback_now_lt configured
   obtain ⟨peerLookup, peerNext⟩ := routed_loopback_next_hop r0 r1 configured ready routedPeer4 _ (order _ early)
@@ -253,49 +253,49 @@ end Hops
 203.0.113.2]`: the poll's header answer for the datagram to `198.51.100.7`
 goes through `203.0.113.2`, and the device receives the exact frame. -/
 theorem routed_loopback_overlap_send
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize) (initialTcpMtu : U32)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
     (differentPorts : portA ≠ portB)
     (data : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452) :
     ∃ (fresh staged configured : iface.InterfaceOf R0 MB0) (ss s₁ s₂ s₃ s₄ queued final : AppVecSockets)
       (a b : sockets.UdpHandle) (frame : Slice U8) (packet : Ipv4Datagram),
-      RoutedOwnedSend routedRowWide routedRowNarrow routedHopNarrow sources ports stamp id tcpKey udpKey
+      RoutedOwnedSend routedRowWide routedRowNarrow routedHopNarrow sources ports ipv4Ids stamp id tcpKey udpKey
         initialTcpMtu portA portB data fresh staged configured ss s₁ s₂ s₃ s₄ queued final a b frame packet :=
   routed_send _ _ _ (by decide) (Or.inl rfl) (Or.inr (Or.inl rfl)) routed_overlap_order
-    (routed_static_hop _ (Or.inr (Or.inl rfl))) sources ports stamp id tcpKey udpKey initialTcpMtu
+    (routed_static_hop _ (Or.inr (Or.inl rfl))) sources ports ipv4Ids stamp id tcpKey udpKey initialTcpMtu
     portA portB nonzeroA nonzeroB differentPorts data nonempty fits
 
 /-- Equal-prefix rows `[198.51.100.0/24 via 203.0.113.1, 198.51.100.0/24 via
 203.0.113.3]`: the datagram goes through the earlier row's `203.0.113.1`. -/
 theorem routed_loopback_tie_send
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize) (initialTcpMtu : U32)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
     (differentPorts : portA ≠ portB)
     (data : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452) :
     ∃ (fresh staged configured : iface.InterfaceOf R0 MB0) (ss s₁ s₂ s₃ s₄ queued final : AppVecSockets)
       (a b : sockets.UdpHandle) (frame : Slice U8) (packet : Ipv4Datagram),
-      RoutedOwnedSend routedRowWide routedRowTwin routedHopWide sources ports stamp id tcpKey udpKey
+      RoutedOwnedSend routedRowWide routedRowTwin routedHopWide sources ports ipv4Ids stamp id tcpKey udpKey
         initialTcpMtu portA portB data fresh staged configured ss s₁ s₂ s₃ s₄ queued final a b frame packet :=
   routed_send _ _ _ (by decide) (Or.inl rfl) (Or.inr (Or.inr rfl)) routed_tie_order
-    (routed_static_hop _ (Or.inl rfl)) sources ports stamp id tcpKey udpKey initialTcpMtu
+    (routed_static_hop _ (Or.inl rfl)) sources ports ipv4Ids stamp id tcpKey udpKey initialTcpMtu
     portA portB nonzeroA nonzeroB differentPorts data nonempty fits
 
 /-- The same equal-prefix rows in the reverse order: the datagram goes through
 the earlier row's `203.0.113.3`. -/
 theorem routed_loopback_tie_reversed_send
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize) (initialTcpMtu : U32)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
     (differentPorts : portA ≠ portB)
     (data : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452) :
     ∃ (fresh staged configured : iface.InterfaceOf R0 MB0) (ss s₁ s₂ s₃ s₄ queued final : AppVecSockets)
       (a b : sockets.UdpHandle) (frame : Slice U8) (packet : Ipv4Datagram),
-      RoutedOwnedSend routedRowTwin routedRowWide routedHopTwin sources ports stamp id tcpKey udpKey
+      RoutedOwnedSend routedRowTwin routedRowWide routedHopTwin sources ports ipv4Ids stamp id tcpKey udpKey
         initialTcpMtu portA portB data fresh staged configured ss s₁ s₂ s₃ s₄ queued final a b frame packet :=
   routed_send _ _ _ (by decide) (Or.inr (Or.inr rfl)) (Or.inl rfl) routed_tie_reversed_order
-    (routed_static_hop _ (Or.inr (Or.inr rfl))) sources ports stamp id tcpKey udpKey initialTcpMtu
+    (routed_static_hop _ (Or.inr (Or.inr rfl))) sources ports ipv4Ids stamp id tcpKey udpKey initialTcpMtu
     portA portB nonzeroA nonzeroB differentPorts data nonempty fits
 
 #print axioms routed_loopback_overlap_send

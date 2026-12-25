@@ -31,7 +31,7 @@ theorem nothing_left_at_rest {state : p.State} {m : PublicModel p} {g : Program}
   connections := connections_at_rest stood rest
   resets := resets_at_rest stood rest
   datagrams := FinalOpen.datagrams stood rest
-  messages := by simpa only [or_false] using messages_at_rest stood rest
+  messages := by simpa only [or_false, or_assoc] using messages_at_rest stood rest
   answers := by simpa only [or_false] using answers_at_rest stood rest
 
 variable {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}

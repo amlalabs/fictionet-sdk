@@ -361,16 +361,16 @@ private theorem header4_length :
     rw [UScalar.cast_val_eq, headerSize]
     rfl
 
-/-- Under `Do`, IP's IPv4 header for a payload within the destination's path limit is never `TooLarge`. -/
+/-- IP's IPv4 header for a payload within the destination's path limit is never `TooLarge`. -/
 private theorem header4_not_too_large (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {send : fictionet_interface_datagrams.IpSend U32 Unit}
-    (mode : send.df_mode = .Do) {source destination pm most : U32} {address : Option addresses.Address}
+    {destination pm most : U32} {address : Option addresses.Address}
     (limit : Host.payload_max4 mem host destination = ok pm) (small : pm.val ≤ 65515)
     (within : ¬ send.payload > pm)
-    (header : Host.header4 mem host send source destination address = ok (.Never (.TooLarge most))) : False := by
+    (header : Host.header4 mem host send destination address = ok (.Never (.TooLarge most))) : False := by
   cases address with
   | none =>
-    have refused := IpEffect.header4_refused mem (send := send) (source := source) limit
+    have refused := IpEffect.header4_refused mem (send := send) limit
       ((IpEffect.header_to_effect send _ _ _ _).mpr .noRoute)
     cases Library.ok_inj (refused.symm.trans header)
   | some a =>
@@ -379,15 +379,13 @@ private theorem header4_not_too_large (mem : memory.Memory M A4 A6 R4 R6 Sl Re M
     obtain ⟨bytes, sum, _⟩ := Library.ok_of_spec (UScalar.add_spec (x := hb) (y := send.payload) (by scalar_tac))
     have made := (IpEffect.header_to_effect _ _ _ _ _).mpr
       (IpEffect.HeaderToRun.now (nextHop := a) within length sum)
-    have ready : IpEffect.Ready4 mem host send source destination :=
-      Or.inl (by rw [IpEffect.send_df4_eq, mode])
-    cases Library.ok_inj ((IpEffect.header4_now mem limit made ready).symm.trans header)
+    cases Library.ok_inj ((IpEffect.header4_now mem limit made).symm.trans header)
 
-/-- Under `Do`, IP's `header_for` answers `TooLarge` to an IPv4 request only over the destination's
+/-- IP's `header_for` answers `TooLarge` to an IPv4 request only over the destination's
 path limit. -/
 private theorem header_for_too_large4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {send : fictionet_interface_datagrams.IpSend U32 Unit}
-    {d : Std.Array U8 4#usize} (destination : send.destination = .V4 d) (mode : send.df_mode = .Do) {pm : U32}
+    {d : Std.Array U8 4#usize} (destination : send.destination = .V4 d) {pm : U32}
     (limit : Host.payload_max4 mem host (core.num.U32.from_be_bytes d) = ok pm) (small : pm.val ≤ 65515)
     {most : U32} (run : Host.header_for mem host send = ok (.Never (.TooLarge most))) : send.payload > pm := by
   by_contra within
@@ -396,12 +394,12 @@ private theorem header_for_too_large4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re M
     rw [destination, addresses.Address.V4.injEq] at destination'
     subst destination'
     cases route with
-    | routed _ _ _ _ _ header => exact header4_not_too_large mem mode limit small within header
+    | routed _ _ _ _ _ header => exact header4_not_too_large mem limit small within header
   | anyIp destination' _ _ _ _ _ _ header =>
     rw [destination, addresses.Address.V4.injEq] at destination'
     subst destination'
     cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp header with
-    | routed _ _ _ _ _ header => exact header4_not_too_large mem mode limit small within header
+    | routed _ _ _ _ _ header => exact header4_not_too_large mem limit small within header
   | v6 destination' _ _ => cases destination'.symm.trans destination
   | v6Refused destination' found =>
     cases destination'.symm.trans destination
@@ -409,14 +407,14 @@ private theorem header_for_too_large4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re M
 /-- IP's IPv4 header for a request whose probe got a header refuses a payload over the path limit. -/
 private theorem header4_oversize (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {send : fictionet_interface_datagrams.IpSend U32 Unit}
-    {source destination probe most : U32} {address : Option addresses.Address}
+    {destination probe most : U32} {address : Option addresses.Address}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
-    (header : Host.header4 mem host { send with payload := probe } source destination address = ok (.Now hd))
+    (header : Host.header4 mem host { send with payload := probe } destination address = ok (.Now hd))
     (limit : Host.payload_max4 mem host destination = ok most) (over : send.payload > most) :
-    Host.header4 mem host send source destination address = ok (.Never (.TooLarge most)) := by
+    Host.header4 mem host send destination address = ok (.Never (.TooLarge most)) := by
   cases address with
   | none =>
-    have refused := IpEffect.header4_refused mem (send := { send with payload := probe }) (source := source) limit
+    have refused := IpEffect.header4_refused mem (send := { send with payload := probe }) limit
       ((IpEffect.header_to_effect _ _ _ _ _).mpr .noRoute)
     cases Library.ok_inj (refused.symm.trans header)
   | some a =>
@@ -584,7 +582,7 @@ private theorem path_part6 {R MB : Usize} {st : Stack R MB} {d : Std.Array U8 16
   dsimp only
   split <;> scalar_tac
 
-/-- **The check and IP agree.** In a state IP's invariant holds of, for a request under DF Do of `8 + len`
+/-- **The check and IP agree.** In a state IP's invariant holds of, for a request of `8 + len`
 octets to `remote`, from a source IP has and on a route it has (`IpRouted`), IP's `header_for` answers
 `TooLarge` exactly when `len` is over the remote family's part of `path_limits` with no table limit: the
 path's own limit. -/
@@ -593,7 +591,7 @@ theorem ip_header_for_too_large_iff {R MB : Usize} {st : Stack R MB} {c e4 e6 g4
     {remote : addresses.Address} {limits : Usize × Usize}
     (found : sockets.udp_calls.path_limits st remote (core.num.Usize.MAX, core.num.Usize.MAX) = ok limits)
     {send : fictionet_interface_datagrams.IpSend U32 Unit} (destination : send.destination = remote)
-    (mode : send.df_mode = .Do) {len : Usize} (size : send.payload.val = 8 + len.val)
+    {len : Usize} (size : send.payload.val = 8 + len.val)
     (routed : IpRouted (StackEffect.stackMem R MB) st.ip.host send)
     {r : layer.Sending (fictionet_interface_packets.Frame U32) fictionet_interface_datagrams.SendRefusal}
     (run : Host.header_for (StackEffect.stackMem R MB) st.ip.host send = ok r) :
@@ -609,7 +607,7 @@ theorem ip_header_for_too_large_iff {R MB : Usize} {st : Stack R MB} {c e4 e6 g4
     dsimp only [familyPart]
     constructor
     · rintro ⟨most, rfl⟩
-      have over : pm.val < send.payload.val := header_for_too_large4 _ dst mode limit high run
+      have over : pm.val < send.payload.val := header_for_too_large4 _ dst limit high run
       omega
     · intro big
       have over : send.payload > pm := by show pm.val < send.payload.val; omega

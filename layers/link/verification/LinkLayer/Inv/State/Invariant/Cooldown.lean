@@ -40,6 +40,22 @@ def readSolicit : nd.Solicit → Option _root_.Link.Nd.Host.Action
 /-- Active deadline saturating below `U64.max`. -/
 def activeAt (n : Nat) : Nat := min n (U64.max - 1)
 
+theorem activeAt_mono {a b : Nat} (le : a ≤ b) : activeAt a ≤ activeAt b := by
+  unfold activeAt
+  omega
+
+/-- When the lookup of the row `n` next has something to do: a second after its last request, and once
+its three requests are sent not before the failure its place remembers is over. -/
+def arpRetryAt (n : Neighbour) : Nat :=
+  if n.sent.val = 3 then max (whenReady n.asked 1000) n.failed.until.val else whenReady n.asked 1000
+
+theorem whenReady_le_arpRetryAt (n : Neighbour) : whenReady n.asked 1000 ≤ arpRetryAt n := by
+  unfold arpRetryAt
+  split <;> omega
+
+theorem arpRetryAt_of_unspent {n : Neighbour} (unspent : n.sent.val ≠ 3) : arpRetryAt n = whenReady n.asked 1000 :=
+  ite_eq_right unspent
+
 /-- Whether an `Owed` entry is an ARP reply matching `o : Station.Owed`. -/
 structure ArpOwedRel (mac : _root_.Link.Bytes) (a : ArpOut) (o : _root_.Link.Station.Owed) : Prop where
   operation : a.operation = 2#u16
@@ -364,15 +380,19 @@ theorem filter_find?_of_pred_true {α : Type} {p : _root_.Link.Bytes → Bool}
       simp only [List.filter_cons, hpf, Bool.false_eq_true, ↓reduceIte, List.find?_cons, hne]
       exact ih
 
-/-- Removing another address's cooldown preserves this row's current request round. -/
-theorem ArpFailureAttemptHistory.filter_failed4 {q : _root_.Link.Calls.State} {row : Neighbour}
-    (history : ArpFailureAttemptHistory q row) (sender : U32) (unrelated : row.address ≠ sender) :
-    ArpFailureAttemptHistory { q with failed4 := q.failed4.filter (fun e => e.1 != bytes4 sender) } row := by
+/-- Taking away failures, none of them of this row's address, preserves its current request round. -/
+theorem ArpFailureAttemptHistory.filter {q : _root_.Link.Calls.State} {row : Neighbour}
+    (history : ArpFailureAttemptHistory q row) (p : _root_.Link.Bytes × Nat → Bool)
+    (keeps : ∀ e ∈ q.failed4, e.1 = bytes4 row.address → p e = true) :
+    ArpFailureAttemptHistory { q with failed4 := q.failed4.filter p } row := by
   obtain ⟨last, asked, latest, count, expiry⟩ := history
-  have kept : (bytes4 row.address != bytes4 sender) = true :=
-    bne_iff_ne.mpr (fun same => unrelated (bytes4_inj same))
-  have same := filter_find?_of_pred_true (p := fun address => address != bytes4 sender)
-    q.failed4 (bytes4 row.address) kept
+  have same : (q.failed4.filter p).find? (fun e => e.1 == bytes4 row.address) =
+      q.failed4.find? (fun e => e.1 == bytes4 row.address) := by
+    rw [List.find?_filter]
+    refine List.find?_congr fun e member => ?_
+    by_cases named : e.1 = bytes4 row.address
+    · simp [keeps e member named, beq_eq_decide]
+    · simp [named]
   refine ⟨last, asked, ?_, ?_, fun t member => expiry t (List.mem_filter.mp member).1⟩
   · simpa only [same] using latest
   · simpa only [same] using count

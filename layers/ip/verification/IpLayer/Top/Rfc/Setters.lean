@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.Hosts
 import IpLayer.Step.AnyIp
 import IpLayer.Step.Setters
@@ -35,9 +36,9 @@ theorem IpRelPre.snoc_sets_host
     (r : IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q)
     (st : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q') (hr : ¬ e.Reconfig)
     (inv' : IpInv mem c' e4 e6 g4 g6 s' q') :
-    Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices) (l ++ [e]) q' ∧
+    DrawsRun H ct (l ++ [e]) q' ∧
       HostIs H q' (hostOf c' e4 e6 g4 g6) :=
-  ⟨.snoc r.runs ((Whole.hostStep_iff hr).2 (by rw [r.host.now]; exact st)),
+  ⟨r.runs.snoc (Whole.StepAnyIds4.host (.of_step (by rw [r.host.now]; exact st)) hr) (by owed_atomic),
     hostsOf_now hH hc' inv'.six inv'.gateway4 inv'.loopback inv'.timeout4,
     (IpLayerOwedSource.step_owedSource st r.host.owed : ∀ f ∈ q'.owed,
       IpLayerOwedSource.OwedSourceHeld (hostOf c e4 e6 g4 g6) f)⟩
@@ -76,11 +77,11 @@ theorem ipRelHosts_set_any_ip
     (by simp [Whole.Ev.Reconfig]) post.inv
   have kept := kept_step
     (xs := [.above (.call (.anyIp on))])
-    (runs_start_imp (fun _ h => h.1) runs) live.kept
-    (by simp [tookBelow, Whole.whole, Machines.Rfc.ofSteps])
-    (by simp [tookAbove, ipReading, Whole.whole, Machines.Rfc.ofSteps])
-    (by simp [ups, Ev.asUp, Whole.whole, Machines.Rfc.ofSteps])
-    (by simp [downs, Ev.asDown, Whole.whole, Machines.Rfc.ofSteps])
+    (runs.runs) live.kept
+    (by simp [tookBelow, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+    (by simp [tookAbove, ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+    (by simp [ups, Ev.asUp, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+    (by simp [downs, Ev.asDown, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
   refine ⟨written, post.set_eq, { c with any_ip := on }, e6, gw', q',
     ⟨⟨runs, host, post.inv, ?_, kept, ?_⟩, ?_⟩⟩
   · rw [next]
@@ -124,11 +125,11 @@ theorem ipRelHosts_set_loopback
     (by simp [Whole.Ev.Reconfig]) post.inv
   have kept := kept_step
     (xs := [.above (.call (.loopback on))])
-    (runs_start_imp (fun _ h => h.1) runs) live.kept
-    (by simp [tookBelow, Whole.whole, Machines.Rfc.ofSteps])
-    (by simp [tookAbove, ipReading, Whole.whole, Machines.Rfc.ofSteps])
-    (by simp [ups, Ev.asUp, Whole.whole, Machines.Rfc.ofSteps])
-    (by simp [downs, Ev.asDown, Whole.whole, Machines.Rfc.ofSteps])
+    (runs.runs) live.kept
+    (by simp [tookBelow, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+    (by simp [tookAbove, ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+    (by simp [ups, Ev.asUp, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+    (by simp [downs, Ev.asDown, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
   refine ⟨written, post.set_eq, { c with loopback := on }, e6, gw', q',
     ⟨⟨runs, host, post.inv, ?_, kept, ?_⟩, ?_⟩⟩
   · rw [next]
@@ -176,11 +177,11 @@ theorem ipRelHosts_set_reassembly_timeout
         (by simp [Whole.Ev.Reconfig]) inv
       have kept := kept_step
         (xs := [.above (.call (.reassemblyTimeout ms))])
-        (runs_start_imp (fun _ h => h.1) runs) live.kept
-        (by simp [tookBelow, Whole.whole, Machines.Rfc.ofSteps])
-        (by simp [tookAbove, ipReading, Whole.whole, Machines.Rfc.ofSteps])
-        (by simp [ups, Ev.asUp, Whole.whole, Machines.Rfc.ofSteps])
-        (by simp [downs, Ev.asDown, Whole.whole, Machines.Rfc.ofSteps])
+        (runs.runs) live.kept
+        (by simp [tookBelow, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+        (by simp [tookAbove, ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+        (by simp [ups, Ev.asUp, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+        (by simp [downs, Ev.asDown, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
       refine ⟨{ c with reassembly_timeout_ms := ms }, e6, gw', q',
         ⟨⟨runs, host, inv, ?_, by simpa using kept, ?_⟩, ?_⟩⟩
       · rw [next]
@@ -201,11 +202,11 @@ theorem ipRelHosts_set_reassembly_timeout
         (by simp [Whole.Ev.Reconfig]) inv
       have kept := kept_step
         (xs := [.above (.call (.reassemblyTimeout ms)), .up (.answer .refused)])
-        (runs_start_imp (fun _ h => h.1) runs) live.kept
-        (by simp [tookBelow, Whole.whole, Machines.Rfc.ofSteps])
-        (by simp [tookAbove, ipReading, Whole.whole, Machines.Rfc.ofSteps])
+        (runs.runs) live.kept
+        (by simp [tookBelow, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+        (by simp [tookAbove, ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
         (.cons trivial .nil)
-        (by simp [downs, Ev.asDown, Whole.whole, Machines.Rfc.ofSteps])
+        (by simp [downs, Ev.asDown, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
       refine ⟨c, e6, gw, q', ⟨⟨runs, host, inv, ?_, by simpa using kept, ?_⟩, ?_⟩⟩
       · rw [next]
         exact live.v6_entries

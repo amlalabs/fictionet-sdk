@@ -276,6 +276,14 @@ structure WakesFor (o : Offsets) (s : Settings) (r : Records) (g : Program) (ste
   send it. -/
   late : ∀ t, msOf from_ ≤ t → Late o s r (g.polledAt ++ [(msOf from_, r)]) False t → Before from_ due (t + 1)
   now : due = some from_ ∨ NothingLeft o s r g False step.addressing from_
+  /-- A packet that waits because no request for its hop may go yet is asked for as soon as one may. -/
+  spaced : ∀ hop, Wants o s r g step.addressing (msOf from_) hop → NoRequestYet s r (msOf from_) hop → ¬ LinkWaits s r hop →
+    ∀ t, msOf from_ < t → ¬ NoRequestYet s r t hop → Before from_ due (t + 1)
+  /-- The same for the first message of IP, in one run of its rules, as in `NothingLeft.messages`: they leave open whether a
+  Redirect moves a message that is owed (`RedirectRerouted4`). -/
+  spacedMessage : IpNow s r fun st => ∀ f rest, st.q.owed = f :: rest →
+    NoRequestYet s r (msOf from_) f.nextHop → ¬ LinkWaits s r f.nextHop →
+      ∀ t, msOf from_ < t → ¬ NoRequestYet s r t f.nextHop → Before from_ due (t + 1)
   later : ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 63 - 1) →
     ∀ at_, due = some at_ → msOf from_ < msOf at_
 
@@ -522,6 +530,9 @@ structure CallShows (o : Offsets) (s : Settings) (g : Program) (r more : Records
   out in that poll. -/
   messages : sends step.call = true → MessagesAnswered s g step
   stations : StationsRight s g step
+  /-- Link's record has a frame of its own as refused only when the device refused one in this call. So every address
+  that Link asked for on record it asked for on the device, or tried to. -/
+  refusedOwn : step.refused = [] → ∀ why frame, .rule (.deviceRefusedOwn why frame) ∉ more.linkLog
   clock : Clocked g step
   tcpClock : TcpClock g step tcpNow
   settings : SettingsAsked s g r step more
@@ -568,7 +579,7 @@ structure MadeAsAsked {p : PublicProfile} {state : p.State} (o : Offsets) (start
     s.ip = {
       gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu := s.ip.mtu
       path_mtu_expiry_ms := s.ip.path_mtu_expiry_ms, reassembly_timeout_ms := 60000#u64
-      any_ip := false, loopback := caps.loopback }
+      any_ip := false, loopback := caps.loopback, ipv4_id_key := start.ipv4Ids.seed }
   ipMtu : s.ip.mtu.val = s.mtu.val
   /-- An estimate of a path's MTU is tried again after ten minutes (RFC 1191 6.3, RFC 8201 5.3). -/
   expiry : s.ip.path_mtu_expiry_ms = (600000#u64, 600000#u64)

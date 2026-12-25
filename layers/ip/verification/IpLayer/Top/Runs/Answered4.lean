@@ -144,13 +144,14 @@ theorem ipNativeRoutedRuns_answers4 {c₀ : fictionet_layer_ip.Config} {e4₀ : 
       obtain ⟨⟨_, q', host, rfl⟩, -⟩ := step
       by_cases settings : ev.Reconfig
       · cases ev <;> first | exact False.elim settings | cases member
-      · exact takenStep_answers4 rfl (takenStep_self.2 ((Whole.hostStep_iff settings).1 host)) (block _ _ rfl) mtu rfl
+      · obtain ⟨⟨_, one, rfl⟩, -⟩ := host
+        exact takenStep_answers4 rfl (takenStep_self.2 ((Whole.hostStep_iff settings).1 one)) (block _ _ rfl) mtu rfl
           began member version
     | routed ev =>
-      obtain ⟨_, _, _, _, _, _, whole, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩ := step
       exact takenStep_answers4 rfl (takenStep_self.2 whole) (block _ _ rfl) mtu rfl began member version
     | taken ev =>
-      obtain ⟨_, _, _, _, _, _, _, taken, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, taken, rfl⟩, -⟩, rfl⟩ := step
       exact takenStep_answers4 rfl taken (block _ _ rfl) mtu rfl began member version
     | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; cases member
     | routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; cases member

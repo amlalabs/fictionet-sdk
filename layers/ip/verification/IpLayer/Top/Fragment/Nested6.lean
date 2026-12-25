@@ -27,7 +27,8 @@ private theorem HeldAt.instead (held : HeldAt k r stx sty) {ev ev' : Whole.Ev} (
     (time : ipNativeRoutedTime c₀ (.evolved (.normal ev')) = ipNativeRoutedTime c₀ (.evolved (.normal ev)))
     (instead : ∀ cfg q', Whole.Step cfg ipChoices sty.q ev q' → Whole.Step cfg ipChoices stx.q ev' q')
     (reason : Reasoned6 c₀ stx (routedEv ev' now address none))
-    (step : ReasonedStep c₀ sty (routedEv ev now address none) st') :
+    (step : ReasonedStep c₀ sty (routedEv ev now address none) st')
+    (reads : ev.readsIds4 = false ∧ ev'.readsIds4 = false := by exact ⟨rfl, rfl⟩) :
     ReasonedStep c₀ stx (routedEv ev' now address none) st' := by
   obtain ⟨moved, -, goes⟩ := step
   have state := held.held.state_eq
@@ -41,16 +42,16 @@ private theorem HeldAt.instead (held : HeldAt k r stx sty) {ev ev' : Whole.Ev} (
       refine ⟨⟨silent, ordinary.2, ?_, ?_, nofun, nofun, q', ?_, ?_⟩, IpEvolvedEv.noEnd4 untimed⟩
       · rw [state]; exact clock.imp_right time.trans
       · rw [same, state, datagram]; exact { takes with }
-      · have went := instead _ _ (takenStep_plain plain.1 went)
+      · have went := instead _ _ ((went.plain plain.1).silentStep ordinary.1 reads.1)
         rw [same, state] at went ⊢
-        exact takenStep_of_plain plain.2 went
+        exact .quietTaken (takenStep_of_plain plain.2 went) reads.2
       · rw [same]
     · rename_i free
       rw [ite_eq_right free]
       obtain ⟨⟨⟨_, q', went, rfl⟩, -⟩, -⟩ := moved
-      have went := instead _ _ ((Whole.hostStep_iff ordinary.1).1 went)
+      have went := instead _ _ ((Whole.hostStep_iff ordinary.1).1 (went.silentHost reads.1))
       have moved := IpEvolvedStep.normal (c₀ := c₀) (st := stx) silent q' ordinary.2 (by
-        rw [same, state] at went ⊢; exact went)
+        rw [same, state] at went ⊢; exact went) reads.2
       rw [same] at moved ⊢
       exact ⟨moved, IpEvolvedEv.noEnd4 untimed⟩
   · intro ev₁ address₁ rule more owed f inside

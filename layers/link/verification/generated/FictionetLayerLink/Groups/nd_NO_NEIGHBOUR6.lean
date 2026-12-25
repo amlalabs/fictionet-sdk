@@ -38,7 +38,8 @@ def nd.NO_NEIGHBOUR6 : nd.Neighbour6 :=
     sent := 0#u8,
     failed := false,
     want_ns := nd.Solicit.Nothing,
-    ns_spaced_from := When.Never
+    ns_spaced_from := When.Never,
+    confirmed := When.Never
   }
 
 end fictionet_layer_link

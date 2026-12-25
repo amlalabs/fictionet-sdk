@@ -39,7 +39,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         due := s'.due } ∧
       Apply6Post s address (some en) actions s' ∧
       Machines.Rfc.Runs (fun x => x = q_base) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es, Apply6SilentEvent c s q address e) ∧
+      (∀ e ∈ es, Apply6SilentEvent c s q address actions.solicit e) ∧
       ((en.reach = .Incomplete → ∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨
         (∃ cl a, e = .evict s.now.val cl a) ∨
         ((∃ act, e = .nsUnsendable s.now.val (ip6Of address) act) ∧ ¬ ∃ a, q.nd.assigned a = true)) ∧
@@ -51,7 +51,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       at0, _, _, _, _, _, _, _, _, hqb_places⟩ := h12
     obtain ⟨at1, s3, place, serial, es_col, q_col, hpre_run, hat1_lt8, hs3_eq, hs3_ulen, hs3_up_le,
       hs3_up_step, hs3_upeq, hpl_addr, hpl_entry,
-      hruns_col, hsil_col, hes_col_le, hqcol_f, hact_le', hother_ne, hcache_eq', hfields', hns_perm',
+      hruns_col, hsil_col, hes_col_le, hqcol_f, hother_ne, hcache_eq', hfields', hns_perm',
       hns_t, hnu_b, hpl_spaced, hpl_since, hpl_want, hpl_live, serialMatches, serialNonzero, tokenNonzero, hcooldown_col⟩ := hpre
     have hs3_eq' : s3 = { s2 with owed_up := s3.owed_up, owed_up_len := s3.owed_up_len, nd := { s2.nd with ns_unheld := s3.nd.ns_unheld } } := hs3_eq
     have hs3_nd_f : Apply6PlacementFields s s1 s3 s3 := by
@@ -353,8 +353,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         obtain ⟨⟨act, rfl⟩, -⟩ := hsil_ns e he
         replace hs := LinkStep.nsUnsendable_iff.mp hs; obtain ⟨_, hs⟩ := hs; obtain rfl := hs.next; rfl)).trans
       ((runs_preserve_field (fun q => q.nd.deferrals) hruns_col (fun e he _ _ hs => by
-        obtain ⟨cl, a, _, rfl⟩ := hsil_col e he
-        obtain ⟨_, read⟩ := LinkStep.evict_iff.mp hs; exact read.frame.2.2.2)).trans
+        exact ((hsil_col e he).keeps hs).deferrals)).trans
         (by simp [_root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act]))
     have hs5_l : s5.last_deferral = s2.last_deferral := by
       rw [hs5_eq]; show s3.last_deferral = s2.last_deferral; rw [hs3_eq']
@@ -420,11 +419,10 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     have hs'_keep3 : LinkRecord.Keeps [.resolutionSerial, .owed, .owedStart, .owedLen, .due, .ndCache] s3 s' := by
       rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; frame_same
     have hs'_keep5 : LinkRecord.Keeps [.owed, .owedStart, .owedLen] s5 s' := by frame_same [hs'_eq]
-    have hsil_all : ∀ e ∈ es_col ++ (es_ns ++ es_ret), Apply6SilentEvent c s q address e := by
+    have hsil_all : ∀ e ∈ es_col ++ (es_ns ++ es_ret), Apply6SilentEvent c s q address actions.solicit e := by
       intro e he
       rcases List.mem_append.mp he with h1 | h23
-      · obtain ⟨cl, a, hne, rfl⟩ := hsil_col e h1
-        exact ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, Or.inl ⟨cl, a, hne, rfl⟩⟩
+      · exact ⟨(hsil_col e h1).silentAt, Or.inl (hsil_col e h1)⟩
       · rcases List.mem_append.mp h23 with h2 | h3
         · obtain ⟨⟨act, rfl⟩, hna⟩ := hsil_ns e h2
           exact ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, Or.inr (Or.inr ⟨⟨act, rfl⟩, hna⟩)⟩
@@ -439,8 +437,9 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       have hret_nil : es_ret = [] := hinc_ret (by rw [hpl1_entry]; exact hinc)
       rw [hret_nil, List.append_nil] at he
       rcases List.mem_append.mp he with h1 | h2
-      · obtain ⟨cl, a, _, h⟩ := hsil_col e h1
-        exact Or.inr (Or.inl ⟨cl, a, h⟩)
+      · obtain ⟨a, _, ⟨cl, h⟩ | ⟨_, h⟩⟩ := hsil_col e h1
+        · exact Or.inr (Or.inl ⟨cl, a, h⟩)
+        · exact Or.inl ⟨a, h⟩
       · exact Or.inr (Or.inr (hsil_ns e h2))
     have htail_no_ev : ∀ e ∈ (es_col ++ (es_ns ++ es_ret)).tail, ¬ ∃ cl a, e = .evict s.now.val cl a := by
       intro e he
@@ -545,9 +544,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         have hmem := List.getElem_mem (l := s.nd.cache.val.set at1.val place1) (n := at1.val)
           (by rw [List.length_set, cache_len_8]; exact hat1_lt8)
         rw [hms] at hmem; exact hmem
-    · have hact_le1 : activeCount s'.nd.cache.val ≤ 8 :=
-        activeCount_le_eight _ (cache_len_8 _)
-      have hcnodup1 : ∀ i j, i < 8 → j < 8 → i ≠ j → ∀ n1 n2,
+    · have hcnodup1 : ∀ i j, i < 8 → j < 8 → i ≠ j → ∀ n1 n2,
           s'.nd.cache.val[i]? = some n1 → s'.nd.cache.val[j]? = some n2 →
           n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address := by
         intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
@@ -588,8 +585,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           (runs_preserve_failed4 hruns_ns (fun e he _ _ hs => by
             obtain ⟨⟨act, rfl⟩, -⟩ := hsil_ns e he; exact step_nsUnsendable_failed4 hs)).trans
           ((runs_preserve_failed4 hruns_col (fun e he _ _ hs => by
-            obtain ⟨cl, a, _, rfl⟩ := hsil_col e he
-            exact step_evict_failed4 hs)).trans rfl)
+            exact ((hsil_col e he).keeps hs).failed4)).trans rfl)
       have hqfin_arp : q_fin.arp = q.arp := by rw [hqfin_eq]; exact hqns_f.arp
       have hqfin_rt : q_fin.nd.routerTold = q.nd.routerTold := by rw [hqfin_eq]; exact hqns_f.router_told
       have hqfin_addrs4 : q_fin.addrs4 = q.addrs4 := by rw [hqfin_eq]; exact hqns_f.addrs4
@@ -617,8 +613,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           obtain ⟨⟨act, rfl⟩, -⟩ := hsil_ns e he
           replace hs := LinkStep.nsUnsendable_iff.mp hs; obtain ⟨_, hs⟩ := hs; obtain rfl := hs.next; rfl)).trans
           ((runs_preserve_field (fun q => q.nd.dadNonce) hruns_col (fun e he _ _ hs => by
-          obtain ⟨cl, a, _, rfl⟩ := hsil_col e he
-          obtain ⟨_, read⟩ := LinkStep.evict_iff.mp hs; exact read.frame.2.2.1)).trans
+          exact ((hsil_col e he).keeps hs).dadNonce)).trans
           (by simp [_root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act]))
       have hq_def : q_fin.nd.deferrals = q.nd.deferrals := by
         rw [hqfin_eq]; exact hqns_def
@@ -630,9 +625,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       have modelSerial : q_fin.nd.resolutionSerial = serial.val := by
         have collect := runs_preserve_field (fun state => state.nd.resolutionSerial) hruns_col
           (fun e he _ _ step => by
-            obtain ⟨_, _, _, rfl⟩ := hsil_col e he
-            obtain ⟨_, facts⟩ := LinkStep.evict_iff.mp step
-            exact facts.keeps_resolution_serial)
+            exact ((hsil_col e he).keeps step).resolutionSerial)
         have unsendable := runs_preserve_field (fun state => state.nd.resolutionSerial) hruns_ns
           (fun e he _ _ step => by
             obtain ⟨⟨_, rfl⟩, _⟩ := hsil_ns e he
@@ -682,8 +675,8 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               rw [hqfin_addrs4, hs'_keep.addresses, hs'_keep.addresses_len]; exact inv.addrs4_perm
             case nbNodup =>
               rw [hs'_keep.neighbours]; exact inv.nb_nodup
-            case nbClaimsDistinct =>
-              rw [hs'_keep.neighbours, hs'_keep.now]; exact inv.nb_claims_distinct
+            case nbUnfailed =>
+              exact harpf.unfailed
             case nbResolvedInTable =>
               rw [hqfin_arp, hs'_keep.neighbours, hs'_keep.keep_ms, hs'_keep.now]; exact inv.nb_resolved_in_table
             case tablePro =>
@@ -692,8 +685,8 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               rw [hqfin_arp, hs'_keep.neighbours, hs'_keep.now]; exact inv.asked_bound
             case nbAskedLe =>
               rw [hs'_keep.neighbours, hs'_keep.now]; exact inv.nb_asked_le
-            case nbEmptySpaced =>
-              rw [hs'_keep.neighbours, hs'_keep.now]; exact inv.nb_empty_spaced
+            case nbEmptyCleared =>
+              rw [hs'_keep.neighbours]; exact inv.nb_empty_cleared
             case arpDueBound =>
               rw [hs'_keep.addresses_len, hs'_keep.neighbours, hs'_keep.arp_due]; exact inv.arp_due_bound
             case nbWantUnicast =>
@@ -749,12 +742,9 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                   (runs_preserve_dadRefused hruns_ns (fun e he _ _ hs => by
                     obtain ⟨⟨act, rfl⟩, -⟩ := hsil_ns e he; exact step_nsUnsendable_dadRefused hs)).trans
                   ((runs_preserve_dadRefused hruns_col (fun e he _ _ hs => by
-                    obtain ⟨cl, a, _, rfl⟩ := hsil_col e he
-                    exact step_evict_dadRefused hs)).trans rfl)
+                    exact ((hsil_col e he).keeps hs).dadRefused)).trans rfl)
               rw [hdr, hqfin_started]; (try rw [hs'_nd]); (try rw [hs'_keep.now])
               exact inv.own_refused_inv
-            case activeCountLt =>
-              exact hact_le1
             case cacheNodup =>
               exact hcnodup1
             case cacheNonmcast =>

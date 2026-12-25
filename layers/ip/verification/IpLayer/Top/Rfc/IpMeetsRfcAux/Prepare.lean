@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.PreparedRefusal
 import IpLayer.Top.Rfc.IpProgressAux
 import IpLayer.Top.Rfc.IpRelDeferred
@@ -6,6 +7,7 @@ import IpLayer.Effect.Ip.Unblocked
 import LayerDeferred
 import IpLayer.Lemmas.FitAfterAge
 import IpLayer.Top.Rfc.Hosts
+import IpLayer.Top.Rfc.QuietEnd
 
 /-! # IP layer `prepare` obligation and owed-message helpers for `ip_meets_rfc_aux` -/
 
@@ -73,7 +75,7 @@ theorem ip_meets_rfc_prepare
     {ct : Whole.State → Prop}
     {s l h} (now : U64) (hrel : IpRelHosts mem H c₀ e4 g4 g6 ct s l h) :
     let m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
-    let r := Whole.whole H ipChoices
+    let r := Whole.wholeAnyIds4 H ipChoices
     let Rel := IpRelHosts mem H c₀ e4 g4 g6 ct
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
       Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
@@ -99,7 +101,7 @@ theorem ip_meets_rfc_prepare
           ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
             r.Recoverable (l ++ es) (r.latest (l ++ es)) →
               Machines.Calls.QuietEnd true m s' (r.Finished (l ++ es)))) := by
-  set r := Whole.whole H ipChoices
+  set r := Whole.wholeAnyIds4 H ipChoices
   set m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
@@ -136,7 +138,8 @@ theorem ip_meets_rfc_prepare
   obtain ⟨hrun1C, hrun1CH⟩ := runs_append_steps hrunC hHq hruns1
     (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (hio1 e he).1 (hio1 e he).2.1)
     (fun e he => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (hio1 e he).2.1)
-  have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
+    (fun e he => Whole.keepsOwed4_of_silent (H := H) (ch := ipChoices) (hio1 e he).1 (hio1 e he).2.1 (hio1 e he).2.2.2.1)
+  have hrun1 := hrun1C.runs
   have hkept1 := kept_step (xs := []) hrun1 hkept
     (by simp [Whole.below_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookBelow, List.flatMap_eq_nil_iff.mpr (fun e he => (hio1 e he).1)])
     (by simp [Whole.above_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookAbove, List.flatMap_eq_nil_iff.mpr (fun e he => (hio1 e he).2.1)])
@@ -227,7 +230,7 @@ theorem ip_meets_rfc_prepare
         have ht2 : t2 = max (min now.val (U64.max - 1)) P.s'.host.now.val := by
           simp only [t2, Machines.Rfc.clock, Machines.callTime, r, ← hnow1]
         obtain ⟨s2, out', q2, hem⟩ :=
-          emit_spec mem c e4 e6 g4 g6 P.s' q1 now t2 f rest out hinv1 hq1A (by omega) hfitA
+          emit_spec mem c e4 e6 g4 g6 P.s' q1 now t2 f rest out hinv1 hq1A ht2 (by omega) hfitA
         have hemit_ok := hem.emit_eq
         have hout'_len := hem.length_eq
         have hout'_w := hem.wire_eq
@@ -235,21 +238,21 @@ theorem ip_meets_rfc_prepare
         have hqr2 := hem.q_reasm_eq
         have hstep2 := hem.step
         have hinv2 := hem.inv
-        obtain ⟨hrun2C, hrun2CH⟩ := runs_snoc_nr hrun1C hHq1 hstep2 (by not_reconfig) (by not_sets_host)
-        have hrun2 := runs_start_imp (fun _ h => h.1) hrun2C
+        obtain ⟨hrun2C, hrun2CH⟩ := runs_snocAny hrun1C hHq1 hstep2 (by not_reconfig) (by not_sets_host)
+        have hrun2 := hrun2C.runs
         have hkept2 := kept_step (xs := [.down (.unit hd.requested out'.val)]) hrun2 (by simpa using hkept1)
-          (by simp [Machines.Calls.tookBelow, Whole.whole, Machines.Rfc.ofSteps])
-          (by simp [Machines.Calls.tookAbove, Whole.whole, Machines.Rfc.ofSteps])
-          (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.tookBelow, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.tookAbove, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
           (by
             simp only [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil,
-              List.flatMap_singleton, Whole.whole, Machines.Rfc.ofSteps, List.forall₂_cons,
+              List.flatMap_singleton, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, List.forall₂_cons,
               RfcFormIpReading.ipReading, ipAddrOf_eq, ipWire_eq_wire, hnh_f, hout'_w, htos_f]
             exact ⟨by cases f; trivial, List.Forall₂.nil⟩)
         have hat_ev : r.At t2 [.out t2 f] := by
           intro x hx t' ht'
           simp only [List.mem_singleton] at hx; subst hx
-          simp only [r, Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; exact ht'.symm
+          simp only [r, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; exact ht'.symm
         have hnow_c : s2.host.now.val = r.latest (l ++ E1 ++ [.out t2 f]) := by
           rw [latest_append, latest_singleton_some _ _ t2 rfl, ← hnow1, hnow2, ht2]; omega
         obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s2) hrun1
@@ -269,14 +272,14 @@ theorem ip_meets_rfc_prepare
         have hstep2 := hun.step
         have hinv2 := hun.inv
         obtain ⟨hrun2C, hrun2CH⟩ := runs_snoc_nr hrun1C hHq1 hstep2 (by not_reconfig) (by not_sets_host)
-        have hrun2 := runs_start_imp (fun _ h => h.1) hrun2C
+        have hrun2 := hrun2C.runs
         have hkept2 := kept_step (xs := [.down (.request hd.requested), .unsent why]) hrun2 (by simpa using hkept1)
-          (by simp [Machines.Calls.tookBelow, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, ipSendRefusalOf_eq])
-          (by simp [Machines.Calls.tookAbove, Whole.whole, Machines.Rfc.ofSteps])
-          (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.tookBelow, RfcFormIpReading.ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, ipSendRefusalOf_eq])
+          (by simp [Machines.Calls.tookAbove, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
           (by
             simp only [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil,
-              List.flatMap_singleton, Whole.whole, Machines.Rfc.ofSteps, List.forall₂_cons,
+              List.flatMap_singleton, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, List.forall₂_cons,
               RfcFormIpReading.ipReading, ipAddrOf_eq, hnh_f, hby_f, htos_f]
             exact ⟨⟨trivial, trivial, trivial⟩, List.Forall₂.nil⟩)
         have hagedU : q2.aged = s2.host.now.val := by
@@ -310,30 +313,8 @@ theorem ip_meets_rfc_prepare
       rw [← hclk] at this
       dsimp only at this hlt
       omega
-    dsimp only [m] at hw_ok
-    obtain ⟨w0, hwk⟩ := wake_spec mem c e4 e6 g4 g6 P.s' q1 hinv1
-    have hw0_ok := hwk.wake_eq
-    have hw0_max := hwk.max_idle
-    rw [hw_ok, Result.ok.injEq] at hw0_ok; subst hw0_ok
-    show Machines.Calls.QuietEnd true m P.s' _
-    by_cases hq1_nil : q1.owed = []
-    · exact Or.inl (finished_of_nil (l ++ E1) q1 hrun1
-        (not_overdue_of_recoverable mem H c e4 e6 g4 g6 P.s' (l ++ E1) q1 hrun1 hinv1 _ hrec).1 hq1_nil
-        (hw0_max hq1_nil hw_max).1 hinv1.heldNone)
-    · -- Owed after a `none`: the layer below deferred it. With no retry the wake
-      -- is then not never; with a retry kept for the layer below, the release
-      -- of the deferral (`unblocked`) leaves the message due at once.
-      have hpos : 0 < U64.max := by simp [U64.max, U64.numBits]
-      cases hretry : P.s'.retry with
-      | none =>
-        exfalso
-        by_cases hl : IpEffect.DeferredLive P.s'
-        · have := (hwk.owed_deferred hq1_nil hretry hl).2; omega
-        · have := hwk.owed_zero hq1_nil hretry hl; omega
-      | some _ =>
-        obtain ⟨w1, hwk1⟩ := wake_spec mem c e4 e6 g4 g6 _ q1
-          (ipInv_with_retry hinv1 core.num.U64.MAX none)
-        have hz := hwk1.owed_zero hq1_nil rfl (fun hl => hl.1 hmax64)
-        exact Or.inr ⟨_, w1, IpEffect.ip_unblocked_effect mem P.s', hwk1.wake_eq, by omega⟩
+    exact ip_quiet_end mem hinv1 hw_ok hw_max fun owed reasm => finished_of_nil (l ++ E1) q1 hrun1
+      (not_overdue_of_recoverable mem H c e4 e6 g4 g6 P.s' (l ++ E1) q1 hrun1 hinv1 _ hrec).1 owed reasm
+      hinv1.heldNone
 
 end IpLayerTop

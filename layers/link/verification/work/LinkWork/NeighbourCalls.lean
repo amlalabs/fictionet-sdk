@@ -53,7 +53,7 @@ theorem discovery.Link.claim_of_configured_work (self : ArrayLink) (address : U1
 
 theorem nd.Nd.victim_configured_work (self : ArrayNd) (claim : nd.Claim) :
     Bounded (nd.Nd.victim Mem self claim)
-      (1 + (2 + (10 + (nd.claim_most.cost + (1 + 8 * (3 + nd.place_rank.cost + 2)))))) := by
+      (1 + (2 + (10 + (1 + 8 * (3 + nd.place_rank.cost + nd.place_age.cost + nd.may_take.cost + 2))))) := by
   unfold nd.Nd.victim
   apply Bounded.bind_tick
   apply Bounded.bind_dep (nd.Nd.cache_len_configured_work self)
@@ -66,16 +66,14 @@ theorem nd.Nd.victim_configured_work (self : ArrayNd) (claim : nd.Claim) :
   intro empty
   bound_ite
   · exact Bounded.pure_le _ _
-  · apply Bounded.bind (nd.claim_most.bounded claim)
-    intro most
-    apply Bounded.bind_storage
+  · apply Bounded.bind_storage
     intro cache _
     have work := nd.Nd.victim_loop_rounds_le Mem self.own self.own_len self.cache
       self.routers self.base_reachable_ms self.reachable_ms self.retrans_ms
       self.cur_hop_limit self.link_mtu self.dad_transmits self.solicitations
       self.solicit_at self.random self.nonces self.generation self.router_told self.router_next self.dests
       self.enabled self.enabled_at self.rs_delay self.last_rs self.ns_unheld
-      self.dest_next 8#usize most cache 8#usize nd.PLACE_RANKS core.num.U64.MAX
+      self.dest_next claim 8#usize cache 8#usize nd.PLACE_RANKS core.num.U64.MAX
       0#usize (R := 2) (routerCapacity self)
     have h : (8#usize).val - (0#usize).val = 8 := by scalar_tac
     rw [h] at work

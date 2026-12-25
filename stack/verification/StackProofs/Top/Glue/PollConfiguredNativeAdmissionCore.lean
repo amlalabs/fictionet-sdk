@@ -241,29 +241,28 @@ def linkStagedClockLaws_of_direct (R MB : Usize)
 chronology and first-crossing recovery lemmas. -/
 def linkStagedClockLaws_of_ethernetClock (R MB : Usize) (c₀ : _root_.Link.Calls.Config) :
     LinkStagedClockLaws R MB (LinkConfigRel c₀) where
-  Stage link t l h := LinkClockRel c₀ link t l h ∧ LinkLayerArp.EmptySpaced link
+  Stage link t l h := LinkClockRel c₀ link t l h
   atTarget link t := { link with now := t }
-  of_rel rel := ⟨.of_linkConfigRel rel, rel.emptySpaced⟩
-  to_rel stage := stage.1.to_linkConfigRel
-  at_target := fun ⟨⟨cs, body⟩, _⟩ => ⟨cs, body.at_target⟩
-  clock_le := fun ⟨⟨_, body⟩, _⟩ => body.clock_le
+  of_rel rel := .of_linkConfigRel rel
+  to_rel stage := stage.to_linkConfigRel
+  at_target := fun ⟨cs, body⟩ => ⟨cs, body.at_target⟩
+  clock_le := fun ⟨_, body⟩ => body.clock_le
   atTarget_clock _ := rfl
   atTarget_fields _ := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   atTarget_rows _ := rfl
   configure_batch := by
-    intro before out addrs4 addrs4Len addrs6 addrs6Len routing t₀ g h ⟨hrel, spaced⟩ ht₀ _ run
+    intro before out addrs4 addrs4Len addrs6 addrs6Len routing t₀ g h hrel ht₀ _ run
     obtain ⟨es₁, hrel', _, _⟩ :=
-      stack_configure_link_preserves_linkClockRel_from_lag run (Or.inr ht₀) hrel fun _ => spaced
+      stack_configure_link_preserves_linkClockRel_from_lag run (Or.inr ht₀) hrel
     have hLast := (stack_configure_factor run).2.2.2.2
-    refine ⟨if addrs6Len = 0#usize then t₀ else before.last_now, es₁, ?_, hrel',
-      stack_configure_emptySpaced run spaced⟩
+    refine ⟨if addrs6Len = 0#usize then t₀ else before.last_now, es₁, ?_, hrel'⟩
     rw [hLast]
     split
     · exact ht₀
     · exact Nat.le_refl _
   arrive_bridge := by
     intro link t now g h below hrel hreach
-    obtain ⟨⟨_, body⟩, _⟩ := hrel
+    obtain ⟨_, body⟩ := hrel
     have hle := body.clock_le
     have hmed := body.at_target.inv.medium
     have hreach_call : t.val ≤ (Machines.callNow (Machines.callNow now)).val := by
@@ -288,7 +287,7 @@ def linkStagedClockLaws_of_ethernetClock (R MB : Usize) (c₀ : _root_.Link.Call
     rw [hmed_t, hadvEq]
   pull_bridge := by
     intro link t now g h hrel hreach
-    obtain ⟨⟨_, body⟩, _⟩ := hrel
+    obtain ⟨_, body⟩ := hrel
     have hle := body.clock_le
     by_cases hfast : link.owed_up_len = 0#usize ∧ now < link.due ∧ now < link.arp_due
     · left
@@ -325,7 +324,7 @@ def linkStagedClockLaws_of_ethernetClock (R MB : Usize) (c₀ : _root_.Link.Call
       rw [hadvEq]
   prepare_bridge := by
     intro link t now g h hrel hreach
-    obtain ⟨⟨_, body⟩, _⟩ := hrel
+    obtain ⟨_, body⟩ := hrel
     have hle := body.clock_le
     have hadv1 : LinkEffect.advancedNow link.now now = Machines.callNow now := by
       apply UScalar.eq_of_val_eq; rw [LinkEffect.advancedNow_val, ← Machines.callNow_val]; omega
@@ -337,7 +336,7 @@ def linkStagedClockLaws_of_ethernetClock (R MB : Usize) (c₀ : _root_.Link.Call
     dsimp only [linkLayer, Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal]
     unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
     rw [hadvEq]
-  prepare_lower_bridge := fun ⟨⟨_, body⟩, _⟩ hreach =>
+  prepare_lower_bridge := fun ⟨_, body⟩ hreach =>
     stack_prepare_lower_eq_at_link_target _ body.clock_le hreach
 
 /-- Complete bundle of minimal native batch/staged laws replacing unrestricted

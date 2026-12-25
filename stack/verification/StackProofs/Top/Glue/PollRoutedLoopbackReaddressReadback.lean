@@ -29,9 +29,9 @@ structure RoutedUnusedUdp (ss : AppVecSockets) : Prop where
 /-- The socket set the routed loopback's first poll returns still has the
 constructor's unused UDP storage. -/
 theorem routed_first_poll_unused_udp {r0 r1 : routes.Route4} {sources : fictionet_layer_link.Sources}
-    {ports : entropy.PortSource} {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     {initialTcpMtu : U32} {fresh configured : iface.InterfaceOf R0 MB0} {ss out : AppVecSockets}
-    (first : RoutedFirstPoll r0 r1 sources ports stamp id tcpKey udpKey initialTcpMtu fresh configured ss out)
+    (first : RoutedFirstPoll r0 r1 sources ports ipv4Ids stamp id tcpKey udpKey initialTcpMtu fresh configured ss out)
     (ready : RoutedLoopbackReady r0 r1 configured.stack) : RoutedUnusedUdp out := by
   obtain ⟨_, _, start, _, _, now, unchanged, _, _, _, _, _, _, _, _, _, _, _, _, polled, _, _, _, noUdp, _⟩ := first
   obtain ⟨x, rowsNow, free, emptyRx, emptyTx, txStart, txTail, metaSize, paySize, _⟩ :=

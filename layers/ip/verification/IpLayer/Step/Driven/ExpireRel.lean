@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Step.Driven.Expire
 import IpLayer.Top.Rfc.ArrivalPre
 import IpLayer.Top.Rfc.IpRelClose
@@ -27,14 +28,14 @@ theorem ip_expire_keeps
     (hle : s.host.now.val ≤ now.val) :
     ∃ s' es, Ip.expire mem s now = ok s' ∧
       IpRelCore mem H c e4 e6 g4 g6 ct s' (l ++ es) h ∧
-      (Whole.whole H ipChoices).clock (l ++ es) now =
-        (Whole.whole H ipChoices).clock l now ∧
-      (Whole.whole H ipChoices).At
-        ((Whole.whole H ipChoices).clock l now) es ∧
-      Machines.Calls.OnTime (Whole.whole H ipChoices) l es
-        ((Whole.whole H ipChoices).clock l now)
-        ((Whole.whole H ipChoices).clock l now) ∧
-      ∀ e ∈ es, QuietAt c e4 e6 g4 g6 e ((Whole.whole H ipChoices).clock l now) := by
+      (Whole.wholeAnyIds4 H ipChoices).clock (l ++ es) now =
+        (Whole.wholeAnyIds4 H ipChoices).clock l now ∧
+      (Whole.wholeAnyIds4 H ipChoices).At
+        ((Whole.wholeAnyIds4 H ipChoices).clock l now) es ∧
+      Machines.Calls.OnTime (Whole.wholeAnyIds4 H ipChoices) l es
+        ((Whole.wholeAnyIds4 H ipChoices).clock l now)
+        ((Whole.wholeAnyIds4 H ipChoices).clock l now) ∧
+      ∀ e ∈ es, QuietAt c e4 e6 g4 g6 e ((Whole.wholeAnyIds4 H ipChoices).clock l now) := by
   obtain ⟨q, hrq⟩ := hrel
   have hrunC := hrq.runs
   have hrun := hrq.runsInit
@@ -48,7 +49,9 @@ theorem ip_expire_keeps
   obtain ⟨hrun1C, hH1⟩ := runs_append_steps hrunC hrq.host P.runs
     (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (P.io e he).below (P.io e he).above)
     (fun e he => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (P.io e he).above)
-  have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
+    (fun e he => Whole.keepsOwed4_of_silent (H := H) (ch := ipChoices) (P.io e he).below (P.io e he).above (P.io e he).down)
+    (owedAtomic_of_ok P.inv.owedOk)
+  have hrun1 := hrun1C.runs
   have hnow1 : (es = [] ∧ s1.host.now.val = s.host.now.val) ∨ (es ≠ [] ∧ s1.host.now.val = eff.val) := by
     by_cases hes : es = []
     · exact Or.inl ⟨hes, by rw [P.none_expired hes]⟩
@@ -56,7 +59,7 @@ theorem ip_expire_keeps
   have hF := pre_facts mem H c e4 e6 g4 g6 now eff.val hrun hinv hkept hnow ht hrun1 hH1 P.inv
     (fun e he => ⟨(P.io e he).below, (P.io e he).above, (P.io e he).up, (P.io e he).down,
       (P.io e he).time⟩) hnow1
-  have hclk : (Whole.whole H ipChoices).clock l now = eff.val := by
+  have hclk : (Whole.wholeAnyIds4 H ipChoices).clock l now = eff.val := by
     unfold Machines.Rfc.clock Machines.callTime
     rw [← hnow]
     change _ = (callNow now).val
@@ -69,11 +72,11 @@ theorem ip_expire_keeps
       (hnow1.imp And.right And.right)
   obtain ⟨es', qa, closed, atTime, onTime, _, quiet⟩ :=
     IpRelPre.close_with_quiet hrun (fun k r hm _ => hinv.sound k r hm) pre (hclk ▸ hF.at_clock) hmove
-  have latest : (Whole.whole H ipChoices).latest (l ++ es') =
-      (Whole.whole H ipChoices).latest (l ++ es) :=
+  have latest : (Whole.wholeAnyIds4 H ipChoices).latest (l ++ es') =
+      (Whole.wholeAnyIds4 H ipChoices).latest (l ++ es) :=
     closed.now_eq.symm.trans hF.now_eq
-  have clockEq : (Whole.whole H ipChoices).clock (l ++ es') now =
-      (Whole.whole H ipChoices).clock l now := by
+  have clockEq : (Whole.wholeAnyIds4 H ipChoices).clock (l ++ es') now =
+      (Whole.wholeAnyIds4 H ipChoices).clock l now := by
     have old := hF.clock_eq
     unfold Machines.Rfc.clock at old ⊢
     rw [latest]

@@ -46,38 +46,27 @@ private theorem header_to_shape {send : fictionet_interface_datagrams.IpSend U32
 
 /-- A ready IPv4 header is the header produced for its chosen hop. -/
 private theorem header4_to_now {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {src dst : U32}
+    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {dst : U32}
     {hop : Option fictionet_core.addresses.Address}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
-    (run : Host.header4 mem h rq src dst hop = ok (.Now hd)) : ∃ most, header_to rq v4.HEADER most hop = ok (.Now hd) := by
-  have ready := IpEffect.header4_ready mem run
-  unfold Host.header4 at run
-  obtain ⟨_, cap, run⟩ := CodecMeaning.bind_eq_ok run
-  obtain ⟨header, read, run⟩ := CodecMeaning.bind_eq_ok run
-  cases header with
-  | Now candidate =>
-    have same := IpEffect.header4_now mem cap read ready
-    unfold Host.header4 at same
-    rw [cap, bind_ok, read, bind_ok] at same
-    rw [run, ok.injEq] at same
-    cases same
-    exact ⟨_, read⟩
-  | Later | Never _ => simp [bind_ok] at run
+    (run : Host.header4 mem h rq dst hop = ok (.Now hd)) : ∃ most, header_to rq v4.HEADER most hop = ok (.Now hd) := by
+  obtain ⟨most, _, made⟩ := IpEffect.header4_run mem run
+  exact ⟨most, made⟩
 
 private theorem header4_shape {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {src dst : U32}
+    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {dst : U32}
     {hop : Option fictionet_core.addresses.Address}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
-    (run : Host.header4 mem h rq src dst hop = ok (.Now hd)) :
+    (run : Host.header4 mem h rq dst hop = ok (.Now hd)) :
     hd.len.val ≤ 40 ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val := by
   obtain ⟨_, made⟩ := header4_to_now mem run
   exact header_to_shape (by rw [IpEffect.v4_HEADER_eq]; scalar_tac) made
 
 private theorem header4_hop {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {src dst : U32}
+    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {dst : U32}
     {hop : Option fictionet_core.addresses.Address} {located : Option U32}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
-    (run : Host.header4 mem h rq src dst hop = ok (.Now hd))
+    (run : Host.header4 mem h rq dst hop = ok (.Now hd))
     (address : IpEffect.Address4 located hop) : ∃ a, hd.requested.next_hop = .V4 a := by
   obtain ⟨_, made⟩ := header4_to_now mem run
   cases (IpEffect.header_to_effect _ _ _ _ _).mp made with

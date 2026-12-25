@@ -59,7 +59,7 @@ private def witnessNd :
     last_rs := .Never, ns_unheld := .Never, dest_next := 0#usize }
 
 private def witnessFailedNeighbour : fictionet_layer_link.Neighbour :=
-  { fictionet_layer_link.NO_NEIGHBOUR with kept := .Empty, address := witnessFailedIp, «until» := 1000#u64 }
+  { fictionet_layer_link.NO_NEIGHBOUR with failed := { address := witnessFailedIp, «until» := 1000#u64 } }
 
 private def witnessResolvedNeighbour : fictionet_layer_link.Neighbour :=
   { fictionet_layer_link.NO_NEIGHBOUR with
@@ -110,7 +110,7 @@ private def witnessHost (start len : Usize) :
       (Array reasm.Slot 4#usize) (Array U8 7172#usize)
       (Array icmp.Message 4#usize) (Array U8 6000#usize)
       (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) :=
-  { config := initStackIpConfig 1500#usize false,
+  { config := initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8),
     v4 := Array.make 4#usize [{ address := witnessLocalIp, «prefix» := 24#u8 }, NO_CIDR4, NO_CIDR4, NO_CIDR4],
     v4_len := 1#usize, v6 := Array.repeat 4#usize NO_CIDR6, v6_len := 0#usize,
     last4 := (0#u32, none), last6 := (0#u128, 0#u128, none),
@@ -126,8 +126,7 @@ private def witnessHost (start len : Usize) :
     groups4 := Array.repeat 8#usize 0#u32, groups6 := Array.repeat 8#usize 0#u128,
     pmtu6 := Array.repeat 61#usize NO_PMTU6, path_mtu_entries := (0#usize, 0#usize),
     has_pmtu4 := false, has_pmtu6 := false,
-    ident4 := { entries := Array.repeat 64#usize id4.EMPTY }, ident4_wake := 0#u64,
-    link_mtu6 := 1500#u32, six := NO_CONFIGURED6, acquiring4 := .No,
+    ident4 := { key := (0#u64, 0#u64), next := Array.repeat 64#usize 0#u16, «until» := Array.repeat 64#usize 0#u64 }, link_mtu6 := 1500#u32, six := NO_CONFIGURED6, acquiring4 := .No,
     pmtu4 := Array.repeat 61#usize NO_PMTU4,
     address_limits := (4#usize, 4#usize), route_limits := (8#usize, 8#usize) }
 
@@ -296,14 +295,13 @@ private theorem witness_ip_prepare_slot
   have hWantMax : (witnessIp start len).host.want_wake = core.num.U64.MAX := rfl
   have hR40 : (witnessIp start len).host.routes4_len = 0#usize := rfl
   have hR60 : (witnessIp start len).host.routes6_len = 0#usize := rfl
-  have hId0 : (witnessIp start len).host.ident4_wake = 0#u64 := rfl
   have hReasmMax : (witnessIp start len).reasm.earliest = core.num.U64.MAX := rfl
   have hRetryNone : (witnessIp start len).retry = none := rfl
   have hHostIcmp : (witnessHost start len).icmp = witnessIcmp start len := rfl
   have hHostNow : (witnessHost start len).now = witnessTick := rfl
   have hIpDef : (witnessIp start len).deferred_at = core.num.U64.MAX := rfl
   simp only [Std.bind_ok, hWantMax, hR40, hR60, hOr0, bne_self_eq_false, Bool.false_eq_true,
-    ↓reduceIte, lift, hId0, uncurry_apply_pair]
+    ↓reduceIte, lift]
   have hPmtuConv :
       (do
         let h1 ← Host.path_mtu_clock (ipMem 7172#usize 6000#usize) (witnessHost start len) witnessTick
@@ -426,7 +424,7 @@ private theorem witness_link_header_refused_slot0 :
     have hAdd01 := usize_add_ok 0#usize 1#usize 1#usize (by decide) (by scalar_tac)
     have hAdd11 := usize_add_ok 1#usize 1#usize 2#usize (by decide) (by scalar_tac)
     have hMiss0 : fictionet_layer_link.neighbour_matches witnessFailedNeighbour witnessFailedIp = ok false := by
-      simp [fictionet_layer_link.neighbour_matches, witnessFailedNeighbour]
+      simp [fictionet_layer_link.neighbour_matches, witnessFailedNeighbour, fictionet_layer_link.NO_NEIGHBOUR]
     have hMiss1 : fictionet_layer_link.neighbour_matches witnessResolvedNeighbour witnessFailedIp = ok false := by
       simp [fictionet_layer_link.neighbour_matches, witnessResolvedNeighbour, hNeHint]
     have hLoop : fictionet_layer_link.Link.place_of_loop0 2#usize witnessFailedIp witnessNeighbours.to_slice 0#usize =
@@ -476,7 +474,7 @@ private theorem witness_link_header_refused_slot0 :
   have hFailed : fictionet_layer_link.Link.resolution_failed linkMem witnessLink (.V4 witnessFailedIpBytes) = ok true := by
     apply LinkNextHop.cooling4
     exact ⟨witnessFailedNeighbour, by simp [witnessLink, witnessNeighbours, Array.make],
-      rfl, rfl, by decide⟩
+      rfl, by decide⟩
   have hUnres : fictionet_layer_link.Link.unresolved linkMem witnessLink (.V4 witnessFailedIpBytes) =
       ok (.Never .LocalNetwork) := by
     unfold fictionet_layer_link.Link.unresolved

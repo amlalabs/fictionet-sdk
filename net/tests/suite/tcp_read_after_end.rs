@@ -7,7 +7,7 @@
 use std::collections::VecDeque;
 
 use fictionet_core::{DadSource, IsnKey, NdSource, PortSource};
-use fictionet_net::iface::LinkSources;
+use fictionet_net::iface::{Ipv4IdKey, LinkSources};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::{Duration, Instant};
@@ -58,6 +58,7 @@ pub(super) fn config(last: u8) -> Config {
             nd: NdSource::new([last ^ 2; 32]),
             dad: DadSource::new([last ^ 3; 32]),
         },
+        Ipv4IdKey::new([6; 32]),
     )
 }
 

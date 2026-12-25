@@ -71,10 +71,10 @@ theorem IpEvolvedMove.keeps_table {st st' : IpEvolvedState} {ev : IpEvolvedEv}
   | normal e => exact absurd rfl (plain e)
   | commit change => exact absurd rfl (commit change)
   | configuredReconfig6 e e6 gw now six => exact absurd rfl (report e e6 gw now six)
-  | routed => obtain ⟨_, _, _, _, _, _, step, rfl⟩ := move; exact ⟨Whole.step_six step, rfl⟩
-  | taken => obtain ⟨_, _, _, _, _, _, _, step, rfl⟩ := move; exact ⟨takenStep_six step, rfl⟩
+  | routed => obtain ⟨_, _, _, _, _, _, ⟨⟨_, step, rfl⟩, _⟩, rfl⟩ := move; exact ⟨(Whole.step_six step :), rfl⟩
+  | taken => obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, step, rfl⟩, _⟩, rfl⟩ := move; exact ⟨(takenStep_six step :), rfl⟩
   | routedWrap4 =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := move
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, ⟨⟨_, step, rfl⟩, _⟩, rfl⟩, rfl⟩ := move
     exact ⟨(Whole.step_six step :), rfl⟩
   | routedWrap6 =>
     obtain ⟨_, _, _, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := move
@@ -96,10 +96,10 @@ theorem IpEvolvedStep.beside {a b a' b' : IpEvolvedState} {ev : IpEvolvedEv} (al
     IpEvolvedStep c₀ b ev b' ∧ TableAlike a' b' := by
   cases ev with
   | normal ev =>
-    obtain ⟨⟨quiet, _, one, rfl⟩, kept⟩ := first
-    obtain ⟨quiet', _, two, rfl⟩ := second
-    have kept' := hostStep_six_alike quiet alike.1 one kept two
-    exact ⟨⟨⟨quiet', _, two, rfl⟩, kept'⟩, alike.of_kept ⟨kept, rfl⟩ ⟨kept', rfl⟩⟩
+    obtain ⟨⟨quiet, _, ⟨⟨_, one, rfl⟩, _⟩, rfl⟩, kept⟩ := first
+    obtain ⟨quiet', _, ⟨⟨_, two, rfl⟩, counted⟩, rfl⟩ := second
+    have kept' := hostStep_six_alike quiet (by exact alike.1) one (by exact kept) two
+    exact ⟨⟨⟨quiet', _, ⟨⟨_, two, rfl⟩, counted⟩, rfl⟩, kept'⟩, alike.of_kept ⟨kept, rfl⟩ ⟨kept', rfl⟩⟩
   | commit =>
     obtain ⟨_, rfl⟩ := first
     exact ⟨second, by obtain ⟨_, rfl⟩ := second; exact ⟨rfl, alike.2⟩⟩

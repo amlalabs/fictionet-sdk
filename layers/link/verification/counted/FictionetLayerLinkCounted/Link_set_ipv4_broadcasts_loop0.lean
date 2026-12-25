@@ -6,6 +6,7 @@ public import FictionetLayerLinkCounted.Link_broadcast_hop4
 public import FictionetLayerLinkCounted.Link_forget_neighbour_hint
 public import FictionetLayerLinkCounted.Link_next_arp_loop
 public import FictionetLayerLinkCounted.Link_trim_neighbours_loop
+public import FictionetLayerLinkCounted.emptied
 public import FictionetLayerLinkCounted.spaced
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -102,11 +103,128 @@ def Link.set_ipv4_broadcasts_loop1
           deferred := w,
           last_deferral := w1,
           prior_deferral := w2
-        } n1.address
+        } n1.failed.address
     if b
     then
-      let self ←
-        Link.forget_neighbour_hint memoryMemoryInst
+      let (s1, as_mut_back) ←
+        _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
+          t2)
+      let (n2, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 at1)
+      let s2 := index_mut_back { n2 with failed := NO_NEIGHBOUR.failed }
+      let t5 := as_mut_back s2
+      let s3 ←
+        _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
+          t5)
+      let n3 ← _root_.Counted.lift (Slice.index_usize s3 at1)
+      let b1 ←
+        Link.broadcast_hop4 memoryMemoryInst
+          {
+            medium := m,
+            receive_limit := i,
+            device_mtu := i1,
+            address := a,
+            addresses := t,
+            addresses_len := i2,
+            ipv4_broadcasts := t1,
+            broadcasts_capacity := i3,
+            broadcasts_len := «at»,
+            neighbours := t5,
+            neighbours_used := i4,
+            neighbour_hint := nh,
+            keep_ms := i5,
+            unreachable_ms := i6,
+            resolution_serial := i7,
+            nd := n,
+            owed := t3,
+            owed_start := i8,
+            owed_len := i9,
+            owed_up := t4,
+            owed_up_start := i10,
+            owed_up_len := i11,
+            upward_notices := i12,
+            now := i13,
+            due := i14,
+            arp_due := i15,
+            deferred := w,
+            last_deferral := w1,
+            prior_deferral := w2
+          } n3.address
+      if b1
+      then
+        let self ←
+          Link.forget_neighbour_hint memoryMemoryInst
+            {
+              medium := m,
+              receive_limit := i,
+              device_mtu := i1,
+              address := a,
+              addresses := t,
+              addresses_len := i2,
+              ipv4_broadcasts := t1,
+              broadcasts_capacity := i3,
+              broadcasts_len := «at»,
+              neighbours := t5,
+              neighbours_used := i4,
+              neighbour_hint := nh,
+              keep_ms := i5,
+              unreachable_ms := i6,
+              resolution_serial := i7,
+              nd := n,
+              owed := t3,
+              owed_start := i8,
+              owed_len := i9,
+              owed_up := t4,
+              owed_up_start := i10,
+              owed_up_len := i11,
+              upward_notices := i12,
+              now := i13,
+              due := i14,
+              arp_due := i15,
+              deferred := w,
+              last_deferral := w1,
+              prior_deferral := w2
+            } at1
+        let (s4, as_mut_back1) ←
+          _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
+            self.neighbours)
+        let (n4, index_mut_back1) ← _root_.Counted.lift (Slice.index_mut_usize s4 at1)
+        let b2 ← spaced n4.asked self.now
+        let (n5, back) ←
+          if b2
+          then counted_do
+               let n6 ← emptied n4
+               _root_.Counted.C.pure (n6, fun s5 => s5)
+          else
+            _root_.Counted.C.pure
+              ({
+                 n4
+                   with
+                   kept := Kept.Resolved,
+                   «until» := self.now,
+                   want := Want.No
+               }, fun s5 => s5)
+        let at2 ← _root_.Counted.lift (at1 + 1#usize)
+        let s5 := index_mut_back1 n5
+        let s6 := back s5
+        let t6 := as_mut_back1 s6
+        Link.set_ipv4_broadcasts_loop1 memoryMemoryInst self.medium
+          self.receive_limit self.device_mtu self.address self.addresses
+          self.addresses_len self.ipv4_broadcasts self.broadcasts_capacity
+          self.broadcasts_len t6 self.neighbours_used self.neighbour_hint
+          self.keep_ms self.unreachable_ms self.resolution_serial self.nd
+          self.owed self.owed_start self.owed_len self.owed_up
+          self.owed_up_start self.owed_up_len self.upward_notices self.now
+          self.due self.arp_due self.deferred self.last_deferral
+          self.prior_deferral at2
+      else
+        let at2 ← _root_.Counted.lift (at1 + 1#usize)
+        Link.set_ipv4_broadcasts_loop1 memoryMemoryInst m i i1 a t i2 t1 i3
+          «at» t5 i4 nh i5 i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1
+          w2 at2
+    else
+      let n2 ← _root_.Counted.lift (Slice.index_usize s at1)
+      let b1 ←
+        Link.broadcast_hop4 memoryMemoryInst
           {
             medium := m,
             receive_limit := i,
@@ -137,39 +255,79 @@ def Link.set_ipv4_broadcasts_loop1
             deferred := w,
             last_deferral := w1,
             prior_deferral := w2
-          } at1
-      let (s1, as_mut_back) ←
-        _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
-          self.neighbours)
-      let (n2, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 at1)
-      let b1 ← spaced n2.asked self.now
-      let (n3, back) ←
-        if b1
-        then _root_.Counted.C.pure (NO_NEIGHBOUR, fun s2 => s2)
-        else
-          _root_.Counted.C.pure
-            ({
-               n2
-                 with
-                 kept := Kept.Resolved, «until» := self.now, want := Want.No
-             }, fun s2 => s2)
-      let at2 ← _root_.Counted.lift (at1 + 1#usize)
-      let s2 := index_mut_back n3
-      let s3 := back s2
-      let t5 := as_mut_back s3
-      Link.set_ipv4_broadcasts_loop1 memoryMemoryInst self.medium
-        self.receive_limit self.device_mtu self.address self.addresses
-        self.addresses_len self.ipv4_broadcasts self.broadcasts_capacity
-        self.broadcasts_len t5 self.neighbours_used self.neighbour_hint
-        self.keep_ms self.unreachable_ms self.resolution_serial self.nd
-        self.owed self.owed_start self.owed_len self.owed_up self.owed_up_start
-        self.owed_up_len self.upward_notices self.now self.due self.arp_due
-        self.deferred self.last_deferral self.prior_deferral at2
-    else
-      let at2 ← _root_.Counted.lift (at1 + 1#usize)
-      Link.set_ipv4_broadcasts_loop1 memoryMemoryInst m i i1 a t i2 t1 i3
-        «at» t2 i4 nh i5 i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2
-        at2
+          } n2.address
+      if b1
+      then
+        let self ←
+          Link.forget_neighbour_hint memoryMemoryInst
+            {
+              medium := m,
+              receive_limit := i,
+              device_mtu := i1,
+              address := a,
+              addresses := t,
+              addresses_len := i2,
+              ipv4_broadcasts := t1,
+              broadcasts_capacity := i3,
+              broadcasts_len := «at»,
+              neighbours := t2,
+              neighbours_used := i4,
+              neighbour_hint := nh,
+              keep_ms := i5,
+              unreachable_ms := i6,
+              resolution_serial := i7,
+              nd := n,
+              owed := t3,
+              owed_start := i8,
+              owed_len := i9,
+              owed_up := t4,
+              owed_up_start := i10,
+              owed_up_len := i11,
+              upward_notices := i12,
+              now := i13,
+              due := i14,
+              arp_due := i15,
+              deferred := w,
+              last_deferral := w1,
+              prior_deferral := w2
+            } at1
+        let (s1, as_mut_back) ←
+          _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
+            self.neighbours)
+        let (n3, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 at1)
+        let b2 ← spaced n3.asked self.now
+        let (n4, back) ←
+          if b2
+          then counted_do
+               let n5 ← emptied n3
+               _root_.Counted.C.pure (n5, fun s2 => s2)
+          else
+            _root_.Counted.C.pure
+              ({
+                 n3
+                   with
+                   kept := Kept.Resolved,
+                   «until» := self.now,
+                   want := Want.No
+               }, fun s2 => s2)
+        let at2 ← _root_.Counted.lift (at1 + 1#usize)
+        let s2 := index_mut_back n4
+        let s3 := back s2
+        let t5 := as_mut_back s3
+        Link.set_ipv4_broadcasts_loop1 memoryMemoryInst self.medium
+          self.receive_limit self.device_mtu self.address self.addresses
+          self.addresses_len self.ipv4_broadcasts self.broadcasts_capacity
+          self.broadcasts_len t5 self.neighbours_used self.neighbour_hint
+          self.keep_ms self.unreachable_ms self.resolution_serial self.nd
+          self.owed self.owed_start self.owed_len self.owed_up
+          self.owed_up_start self.owed_up_len self.upward_notices self.now
+          self.due self.arp_due self.deferred self.last_deferral
+          self.prior_deferral at2
+      else
+        let at2 ← _root_.Counted.lift (at1 + 1#usize)
+        Link.set_ipv4_broadcasts_loop1 memoryMemoryInst m i i1 a t i2 t1 i3
+          «at» t2 i4 nh i5 i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1
+          w2 at2
   else
     _root_.Counted.C.pure (m, i, i1, a, t, i2, t1, i3, «at», t2, i4, nh, i5, i6, i7, n, t3, i8,
       i9, t4, i10, i11, i12, i13, i14, i15, w, w1, w2)
@@ -307,6 +465,7 @@ theorem Link.set_ipv4_broadcasts_loop1.up
   have := @fictionet_layer_link.Counted.Link.broadcast_hop4.up
   have := @fictionet_layer_link.Counted.Link.forget_neighbour_hint.up
   have := @fictionet_layer_link.Counted.spaced.up
+  have := @fictionet_layer_link.Counted.emptied.up
   apply (up_iff_okThen _ _).mpr
   revert m i i1 a t i2 t1 i3 «at» t2 i4 nh i5 i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 at1
   apply fictionet_layer_link.Link.set_ipv4_broadcasts_loop1.fixpoint_induct (motive := fun countedF => ∀ m i i1 a t i2 t1 i3 «at» t2 i4 nh i5 i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 at1,
@@ -343,6 +502,7 @@ theorem Link.set_ipv4_broadcasts_loop1.down
   have := @fictionet_layer_link.Counted.Link.broadcast_hop4.down
   have := @fictionet_layer_link.Counted.Link.forget_neighbour_hint.down
   have := @fictionet_layer_link.Counted.spaced.down
+  have := @fictionet_layer_link.Counted.emptied.down
   apply (down_iff_okThen _ _).mpr
   revert m i i1 a t i2 t1 i3 «at» t2 i4 nh i5 i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 at1
   apply Link.set_ipv4_broadcasts_loop1.fixpoint_induct (motive := fun countedG => ∀ m i i1 a t i2 t1 i3 «at» t2 i4 nh i5 i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 at1,

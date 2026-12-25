@@ -94,6 +94,18 @@ theorem takenStep_lift_six {wide cfg : HostConfig} {q q' : Whole.State} {ev : Wh
     cases owe <;> exact ⟨r, n, z, body, code, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, rfl⟩
   | _ => exact (wholeStep_lift_six (takenStep_plain rfl hStep) realSix).2
 
+/-- A counted step whose own step neither reads nor writes the IPv6 table but for what it holds is one
+under any other table that holds the same. -/
+private theorem countedIds4_lift_six {c₀ : Config} {step : Whole.State → Whole.Ev → Whole.State → Prop}
+    {q q' : Whole.State} {ev : Whole.Ev} {realSix : Whole.Six}
+    (lift : ∀ {a b : Whole.State}, step a ev b →
+      b.six = a.six ∧ step { a with six := realSix } ev { b with six := realSix })
+    (h : CountedIds4 c₀ step q ev q') :
+    q'.six = q.six ∧ CountedIds4 c₀ step { q with six := realSix } ev { q' with six := realSix } := by
+  obtain ⟨⟨q₁, one, rfl⟩, counted⟩ := h
+  obtain ⟨same, moved⟩ := lift one
+  exact ⟨same, ⟨_, moved, rfl⟩, counted⟩
+
 /-- Lift a single `q.six`-preserving `IpEvolvedStep` across any `realSix`
 sharing `held` and `defaultRouter`. -/
 theorem ipEvolvedStep_lift_six
@@ -119,25 +131,26 @@ theorem ipEvolvedStep_lift_six
     rw [hHeld]; exact takes
   cases ev with
   | normal e =>
-    obtain ⟨⟨quiet, q', hhs, rfl⟩, -⟩ := hStep
-    have hw := (Whole.hostStep_iff hPres).1 hhs
-    obtain ⟨hq'Six, hw'⟩ := wholeStep_lift_six hw realSix
-    refine ⟨hq'Six, IpEvolvedStep.normal quiet { q' with six := realSix } hPres ?_⟩
-    change Whole.Step (({ st with q := { st.q with six := realSix } } : IpEvolvedState).hostConfig c₀)
-      ipChoices { st.q with six := realSix } e { q' with six := realSix }
+    obtain ⟨⟨quiet, q', ⟨⟨q₁, hhs, same⟩, counted⟩, rfl⟩, -⟩ := hStep
+    have hw : CountedIds4 c₀ (Whole.Step (st.hostConfig c₀) ipChoices) st.q e q' :=
+      ⟨⟨q₁, (Whole.hostStep_iff hPres).1 hhs, same⟩, counted⟩
+    obtain ⟨hq'Six, hw'⟩ := countedIds4_lift_six (realSix := realSix) (wholeStep_lift_six · realSix) hw
+    refine ⟨hq'Six, IpEvolvedStep.counted quiet { q' with six := realSix } hPres ?_⟩
+    change CountedIds4 c₀ (Whole.Step (({ st with q := { st.q with six := realSix } } : IpEvolvedState).hostConfig c₀)
+      ipChoices) { st.q with six := realSix } e { q' with six := realSix }
     rw [hHc]; exact hw'
   | routed e lookupNow sg4 sg6 =>
     obtain ⟨quiet, hnr, htime, h4, h6, q', hw, rfl⟩ := hStep
-    obtain ⟨hq'Six, hw'⟩ := wholeStep_lift_six hw realSix
+    obtain ⟨hq'Six, hw'⟩ := countedIds4_lift_six (realSix := realSix) (wholeStep_lift_six · realSix) hw
     refine ⟨hq'Six, quiet, hnr, htime, h4, h6, { q' with six := realSix }, ?_, rfl⟩
     rw [hHc]; exact hw'
   | taken e lookup address sg4 sg6 =>
     obtain ⟨quiet, hnr, htime, htaking, h4, h6, q', hw, rfl⟩ := hStep
-    obtain ⟨hq'Six, hw'⟩ := takenStep_lift_six hw realSix
+    obtain ⟨hq'Six, hw'⟩ := countedIds4_lift_six (realSix := realSix) (takenStep_lift_six · realSix) hw
     exact ⟨hq'Six, quiet, hnr, htime, hTaking htaking, h4, h6, { q' with six := realSix }, by rw [hHc]; exact hw', rfl⟩
   | routedWrap4 e lookupNow address sg4 redir =>
     obtain ⟨now, clock, req, hop, dg, fr, q', rfl, hln, ⟨at_, hat, htk⟩, h4, hrb, ⟨tr, hst, rfl⟩, rfl⟩ := hStep
-    obtain ⟨htrSix, hst'⟩ := wholeStep_lift_six hst realSix
+    obtain ⟨htrSix, hst'⟩ := countedIds4_lift_six (realSix := realSix) (wholeStep_lift_six · realSix) hst
     refine ⟨htrSix, now, clock, req, hop, dg, fr, { { tr with paths := { tr.paths with routes := st.q.paths.routes } } with six := realSix },
       rfl, hln, ⟨at_, hat, hTaking htk⟩, h4, hrb, ⟨{ tr with six := realSix }, ?_, rfl⟩, rfl⟩
     rw [hHc]; exact hst'

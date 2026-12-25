@@ -14,27 +14,32 @@ set_option linter.unreachableTactic false
 
 namespace fictionet_layer_ip.Counted
 
-def id4.Identifications.new :
+def id4.Identifications.new
+  (key : (Std.U64 × Std.U64)) :
   C id4.Identifications
   := counted_do
   _root_.Counted.tick.{0}
   let countedLength64 : Std.Usize := 64#usize
-  let a := Array.repeat countedLength64 id4.EMPTY
-  _root_.Counted.C.pure { entries := a }
+  let a := Array.repeat countedLength64 0#u16
+  let a1 := Array.repeat countedLength64 0#u64
+  _root_.Counted.C.pure { key, next := a, «until» := a1 }
 
-theorem id4.Identifications.new.up  :
-    Up (fictionet_layer_ip.id4.Identifications.new ) (id4.Identifications.new ) := by
+theorem id4.Identifications.new.up
+  (key : (Std.U64 × Std.U64))  :
+    Up (fictionet_layer_ip.id4.Identifications.new key) (id4.Identifications.new key) := by
   unfold fictionet_layer_ip.id4.Identifications.new id4.Identifications.new
   count_walk
 
-theorem id4.Identifications.new.down  :
-    Down (fictionet_layer_ip.id4.Identifications.new ) (id4.Identifications.new ) := by
+theorem id4.Identifications.new.down
+  (key : (Std.U64 × Std.U64))  :
+    Down (fictionet_layer_ip.id4.Identifications.new key) (id4.Identifications.new key) := by
   unfold fictionet_layer_ip.id4.Identifications.new id4.Identifications.new
   count_walk
 
-theorem id4.Identifications.new.erase  :
-    Erases (fictionet_layer_ip.id4.Identifications.new ) (id4.Identifications.new ) :=
-  Erases.of (id4.Identifications.new.up ) (id4.Identifications.new.down )
+theorem id4.Identifications.new.erase
+  (key : (Std.U64 × Std.U64))  :
+    Erases (fictionet_layer_ip.id4.Identifications.new key) (id4.Identifications.new key) :=
+  Erases.of (id4.Identifications.new.up key) (id4.Identifications.new.down key)
 
 end fictionet_layer_ip.Counted
 

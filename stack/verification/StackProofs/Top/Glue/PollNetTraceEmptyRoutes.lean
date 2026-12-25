@@ -95,12 +95,12 @@ namespace EmptySixFitInterface
 
 /-- A fresh interface. -/
 theorem made {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {dev dev' : D}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
     {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (ran : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (ran : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     EmptySixFitInterface s := by
   obtain ⟨_, room, six⟩ := sixFit_initial_of_iface_new ran
-  have made_ := iface_new_initial_facts driver address linkSources ports dev dev' now s ran
+  have made_ := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ran
   have context := emptySixFitContext_of_iface_new ran
   obtain ⟨len4, len6, _, _⟩ := installedContextRoutes_of_iface_new ran
   rw [context.1.1] at len4
@@ -217,7 +217,7 @@ theorem public_trace_empty_routes
     · rw [start.iface]; exact fresh.context
   have last := calls.keeps_empty_six_fit laws fits reached first
   exact ⟨last.context, last.routes, last.six, (iface_new_initial_facts p.driver start.address start.linkSources
-    start.ports start.device initial.dev start.now start.fresh start.ifaceNew).devEq⟩
+    start.ports start.ipv4Ids start.device initial.dev start.now start.fresh start.ifaceNew).devEq⟩
 
 #print axioms PublicTrace.keeps_empty_six_fit
 #print axioms public_trace_empty_routes

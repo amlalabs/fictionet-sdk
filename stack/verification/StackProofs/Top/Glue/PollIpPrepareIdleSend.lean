@@ -70,13 +70,13 @@ private theorem v4_send_keeps_frame_and_head
       cases o1 with
       | none =>
         cases Library.ok_inj hRun
-        exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
+        exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
           fun hFl hEnt hWf hHd =>
             icmp_slot_push_keeps_head (h := h) (q1 := h.icmp) hFl hEnt hWf hHd hSlot (Or.inl ⟨rfl, rfl⟩)⟩
       | some place =>
         by_cases hBig : len > Slice.len place
         · simp only [hBig, ↓reduceIte, ok.injEq] at hRun; subst hRun
-          exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
+          exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
             fun hFl hEnt hWf hHd =>
               icmp_slot_push_keeps_head (h := h) hFl hEnt hWf hHd hSlot
                 (Or.inr ⟨place, place, rfl, rfl, rfl, Or.inl rfl⟩)⟩
@@ -97,7 +97,7 @@ private theorem v4_send_keeps_frame_and_head
           cases b with
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hRun; subst hRun
-            exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
+            exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
               fun hFl hEnt hWf hHd =>
                 icmp_slot_push_keeps_head (h := h) hFl hEnt hWf hHd hSlot
                   (Or.inr ⟨place, idxBack _, rfl, hBackLen _, rfl, Or.inl rfl⟩)⟩
@@ -112,7 +112,7 @@ private theorem v4_send_keeps_frame_and_head
             cases b1 with
             | false =>
               simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hRun; subst hRun
-              exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
+              exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
                 fun hFl hEnt hWf hHd =>
                   icmp_slot_push_keeps_head (h := h) hFl hEnt hWf hHd hSlot
                     (Or.inr ⟨place, idxBack out4, rfl, hBackLen out4, rfl, Or.inl rfl⟩)⟩
@@ -120,7 +120,7 @@ private theorem v4_send_keeps_frame_and_head
               simp only [↓reduceIte] at hRun
               obtain ⟨i4, hPush, hOk⟩ := Library.bind_ok_inv hRun
               cases Library.ok_inj hOk
-              exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
+              exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
                 fun hFl hEnt hWf hHd =>
                   icmp_slot_push_keeps_head (h := h) hFl hEnt hWf hHd hSlot
                     (Or.inr ⟨place, idxBack out4, rfl, hBackLen out4, rfl,
@@ -207,13 +207,13 @@ private theorem v6_send_keeps_frame_and_head
           cases o1 with
           | none =>
             cases Library.ok_inj hRun
-            exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
+            exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
               fun hFl hEnt hWf hHd =>
                 icmp_slot_push_keeps_head (h := h) (q1 := h.icmp) hFl hEnt hWf hHd hSlot (Or.inl ⟨rfl, rfl⟩)⟩
           | some place =>
             by_cases hBig : len > Slice.len place
             · simp only [hBig, ↓reduceIte, ok.injEq] at hRun; subst hRun
-              exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
+              exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
                 fun hFl hEnt hWf hHd =>
                   icmp_slot_push_keeps_head (h := h) hFl hEnt hWf hHd hSlot
                     (Or.inr ⟨place, place, rfl, rfl, rfl, Or.inl rfl⟩)⟩
@@ -242,7 +242,7 @@ private theorem v6_send_keeps_frame_and_head
               cases r with
               | Err _ =>
                 cases Library.ok_inj hRun
-                exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
+                exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
                   fun hFl hEnt hWf hHd =>
                     icmp_slot_push_keeps_head (h := h) hFl hEnt hWf hHd hSlot
                       (Or.inr ⟨place, idxBack _, rfl, hBackLen _, rfl, Or.inl rfl⟩)⟩
@@ -258,7 +258,7 @@ private theorem v6_send_keeps_frame_and_head
                   cases b with
                   | false =>
                     simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hRun; subst hRun
-                    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
+                    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
                       fun hFl hEnt hWf hHd =>
                         icmp_slot_push_keeps_head (h := h) hFl hEnt hWf hHd hSlot
                           (Or.inr ⟨place, idxBack out6, rfl, hBackLen out6, rfl, Or.inl rfl⟩)⟩
@@ -266,13 +266,13 @@ private theorem v6_send_keeps_frame_and_head
                     simp only [↓reduceIte] at hRun
                     obtain ⟨i24, hPush, hOk⟩ := Library.bind_ok_inv hRun
                     cases Library.ok_inj hOk
-                    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
+                    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
                       fun hFl hEnt hWf hHd =>
                         icmp_slot_push_keeps_head (h := h) hFl hEnt hWf hHd hSlot
                           (Or.inr ⟨place, idxBack out6, rfl, hBackLen out6, rfl,
                             Or.inr ⟨len, hop, hLenPlace, hLen1280, hPush⟩⟩)⟩
                 · cases Library.ok_inj hRun
-                  exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
+                  exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
                     fun hFl hEnt hWf hHd =>
                       icmp_slot_push_keeps_head (h := h) hFl hEnt hWf hHd hSlot
                         (Or.inr ⟨place, idxBack _, rfl, hBackLen _, rfl, Or.inl rfl⟩)⟩
@@ -411,7 +411,7 @@ private theorem v6_report_send_tail
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hRun
     cases hRun
-    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
       fun _ _ hw hf => ⟨hw, hf⟩⟩
   | true =>
     simp only [↓reduceIte] at hRun
@@ -441,7 +441,7 @@ private theorem v6_report_send_tail
     obtain ⟨hFr, hNow, hRest⟩ := v6_send_keeps_frame_and_head (h := { h with limit := l }) hRmVal hSend
     exact ⟨⟨hFr.config, hFr.last4, hFr.last6, hFr.payload_max, hFr.routes4_len, hFr.routes6_len,
         hFr.last4_until, hFr.last6_until, hFr.want_wake, hFr.pmtu6, hFr.path_mtu_entries,
-        hFr.has_pmtu4, hFr.has_pmtu6, hFr.ident4_wake⟩,
+        hFr.has_pmtu4, hFr.has_pmtu6⟩,
       hNow, fun hFl hEnt hWf hHd =>
         hRest ⟨hFl.payloadFloor, hFl.payloadAdd, hFl.pmtu6Entries⟩ hEnt hWf hHd⟩
 

@@ -201,13 +201,13 @@ theorem fragment_keeps_live_reassemblies {ev : Whole.Ev} {now : Nat} {k : Key} (
     obtain ⟨step, -, -⟩ := step
     cases e <;> simp only [wholeEvent, Option.some.injEq, reduceCtorEq] at known <;> subst known
     case normal ev =>
-      obtain ⟨⟨_, q', step, rfl⟩, _⟩ := step
+      obtain ⟨⟨_, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩, _⟩ := step
       have ordinary : ¬ ev.Reconfig := by cases ev <;> first | exact arrives.elim | exact id
-      exact step_keeps_others arrives ((Whole.hostStep_iff ordinary).1 step) there apart
-    case routed => obtain ⟨_, _, _, _, _, _, step, rfl⟩ := step; exact step_keeps_others arrives step there apart
+      exact (step_keeps_others arrives ((Whole.hostStep_iff ordinary).1 step) there apart :)
+    case routed => obtain ⟨_, _, _, _, _, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩ := step; exact (step_keeps_others arrives step there apart :)
     case taken ev _ _ _ _ =>
-      obtain ⟨_, _, _, _, _, _, _, step, rfl⟩ := step
-      cases ev <;> first | exact arrives.elim | exact step_keeps_others arrives step there apart
+      obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩ := step
+      cases ev <;> first | exact arrives.elim | exact (step_keeps_others arrives step there apart :)
     case routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; exact arrives.elim
     case routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; exact arrives.elim
     case configuredReconfig6 => obtain ⟨_, _, _, ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩⟩ := step <;> exact arrives.elim

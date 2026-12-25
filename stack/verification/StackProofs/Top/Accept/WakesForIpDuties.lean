@@ -89,11 +89,7 @@ theorem ip_duties_wake_before (reached : PublicReached p before m) :
 theorem ip_duty_of_model (logs : r.ipLog = m.ipLog) (settings : s.ip = m.base.ipCfg) {t : Nat}
     (deadline : Deadline (ipDuties s) r.ipLog t) :
     Deadline (withAsked (IpLayerTop.ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) ipAsked) m.ipLog t := by
-  rw [logs] at deadline
-  change Deadline (withAsked (IpLayerTop.ipNativeRoutedRfc s.ip [] [] [] publicInitialSix) ipAsked) m.ipLog t
-    at deadline
-  rw [settings] at deadline
-  exact deadline
+  rwa [logs, ipDuties, ipRules_code, settings] at deadline
 
 /-- The duties arm of `WakesFor.ip` for `poll_at`. -/
 theorem wakeAt_ip_duties (reached : PublicReached p before m) (logs : r.ipLog = m.ipLog)

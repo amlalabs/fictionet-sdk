@@ -151,9 +151,7 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     case limitLeNow => exact hinv.limitLeNow
     case nowBelowMax => exact hinv.nowBelowMax
     case paths => exact pathsInv_strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl hinv.paths
-    case ident4Valid => exact hinv.ident4Valid
-    case ident4Clock => exact hinv.ident4Clock
-    case ident4Deadline => exact hinv.ident4Deadline
+    case ident4Key => exact hinv.ident4Key
     case sent4Ids => exact hinv.sent4Ids
     case heldNone => exact hinv.heldNone
     case anyIp => exact hinv.anyIp

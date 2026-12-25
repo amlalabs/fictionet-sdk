@@ -10,7 +10,6 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Core.Apply6Repair
 import LinkLayer.Lemmas.U64
 import IpLayer.Effect.Ip.Wake
-import IpLayer.Step.DropTo
 import IpLayer.Step.Send
 import StackProofs.Lemmas.EffectSupport
 import StackProofs.Effect.Ingress.DeliverLinkUpNotice
@@ -218,18 +217,17 @@ private theorem drain_link_up_loop_spec {U : Type} (UpperInst : Upper U)
         l'.owed_start = l.owed_start ∧ l'.due = l.due ∧ l'.arp_due = l.arp_due ∧
         l'.nd = { l.nd with router_told := l'.nd.router_told } ∧
         ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
-        ip'.host.ident4_wake = ip.host.ident4_wake ∧ l'.now.val < l'.due.val := by
+        l'.now.val < l'.due.val := by
   intro n l ip upper now empty count hstart hlnow hnow six _ notices next
-  obtain ⟨l', ip', upper', run, noUp, lo, frames, start, due, arp, nd, reasm, icmp, wake, ident, clock, -, -⟩ :=
+  obtain ⟨l', ip', upper', run, noUp, lo, frames, start, due, arp, nd, reasm, icmp, wake, clock, -, -⟩ :=
     drain_link_up_loop_quiet UpperInst hupper hfailed n l ip upper now empty count hstart hlnow hnow six notices next
-  exact ⟨l', ip', upper', run, noUp, lo, frames, start, due, arp, nd, reasm, icmp, wake, ident, clock⟩
+  exact ⟨l', ip', upper', run, noUp, lo, frames, start, due, arp, nd, reasm, icmp, wake, clock⟩
 
 /-- Draining `Link`'s `owed_up` queue empties `owed_up_len`, refreshes
     `link_due = min(link.due, link.arp_due)`, preserves the host's RFC 4861
     §6.3.2 link parameters (`Link.Nd.Host.Variables.parameters`), and leaves
-    `Stack.next_poll_ms` after `last_now` exactly when the independent IPv4
-    identification wake and each end of a static route that IP's clock has not
-    reached are after `last_now`, if a poll is scheduled. The
+    `Stack.next_poll_ms` after `last_now` exactly when each end of a static
+    route that IP's clock has not reached is after `last_now`, if a poll is scheduled. The
     upper layer is told after each notice, and its `unblocked` answers. 
 `six.len ≤ 8` is stated over the translated state, as the acceptance check
 requires; IP's relation proves it of every related state
@@ -238,8 +236,7 @@ this theorem without it. IP walks its eight IPv6 slots up to `six.len` on an
 address report.
 The ARP premise is needed: with the ARP timer due and nothing else owed,
 the drain leaves the timer due and the stack polls at once (native run
-2026-12-13 on the current code: all other premises held, IP's
-identification wake idle, `arp_due = 0`, `last_now = 5`; `next_poll_ms`
+2026-12-13: all other premises held, `arp_due = 0`, `last_now = 5`; `next_poll_ms`
 answered 5); due ARP work is covered by `drain_link_up_due_arp`.
 The premise `upward_notices ≤ 32` (the ordinary notice limit fits the link's
 32-place ring, as `Link::new` requires) is new: a pull from a ring at the
@@ -274,13 +271,11 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
          s.link.nd.retrans_ms.val⟩ ∧
       (∀ w, Stack.next_poll_ms s' s'.last_now core.num.U64.MAX = ok (some w) →
         (s'.last_now.val < w.val ↔
-          s'.last_now.val < (if s.ip.host.ident4_wake.val = 0 then U64.max
-            else min s.ip.host.ident4_wake.val (U64.max - 1)) ∧
           (∀ route ∈ s'.ip.host.routes4.val.take s'.ip.host.routes4_len.val,
             s'.ip.host.now.val < route.expires_at.val → s'.last_now.val < route.expires_at.val) ∧
           ∀ route ∈ s'.ip.host.routes6.val.take s'.ip.host.routes6_len.val,
             s'.ip.host.now.val < route.expires_at.val → s'.last_now.val < route.expires_at.val)) := by
-  obtain ⟨l', ip', upper', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want, ident, lnow⟩ :=
+  obtain ⟨l', ip', upper', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want, lnow⟩ :=
     drain_link_up_loop_spec UpperInst hupper hfailed (pendingLinkDrain s.link) s.link s.ip upper s.last_now
       hicmp rfl (by omega) hlnow hnow hsix harp hnotices hnext
   let ld := if l'.due < l'.arp_due then l'.due else l'.arp_due
@@ -342,10 +337,10 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
         omega
       · simp only [hle, ↓reduceIte]
         exact ⟨_, rfl, hlast_due⟩
-  -- With no ICMP message owed, a time is before IP's wake when it is before the identification and the routes' ends.
+  -- With no ICMP message owed, a time is before IP's wake when it is before the routes' ends.
   obtain ⟨iw, iwRun, ends⟩ := IpLayerTop.before_wake_iff (StackEffect.stackMem R MB) (s := s'.ip) rfl rfl ipQuiet
     (want.trans hwant) ((congrArg (·.earliest) reasm).trans hreasm)
-  simp only [show s'.ip.host.ident4_wake = s.ip.host.ident4_wake from ident, Slice.from_val] at ends
+  simp only [Slice.from_val] at ends
   let lower : U64 := if lw < iw then lw else iw
   have lowerVal : lower.val = min lw.val iw.val := by
     dsimp only [lower]
@@ -376,11 +371,12 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
     rw [hnd_eq]
   refine ⟨s', upper', hdrain, hup0, hld_val, hparams, ?_⟩
   intro w hnext
+  have lwMax : lw.val ≤ U64.max := by scalar_tac
   rw [StackEffect.next_poll_ms_eq, StackEffect.clamped_now_eq, StackEffect.clampedNow, ite_self] at hnext
   simp only [Std.bind_ok, hlower] at hnext
   rw [lowerMinMax] at hnext
   simp only [Std.bind_ok] at hnext
-  refine Iff.trans ?_ (ends s'.last_now.val)
+  refine Iff.trans ?_ ((ends s'.last_now.val).trans (and_iff_right (by omega)))
   by_cases hmax : lower = core.num.U64.MAX
   · simp [hmax] at hnext
   · by_cases elapsed : lower < s'.last_now
@@ -426,8 +422,6 @@ theorem drain_link_up_quiescent_of_rel {U : Type} (UpperInst : Upper U) (upper :
          s.link.nd.retrans_ms.val⟩ ∧
       (∀ w, Stack.next_poll_ms s' s'.last_now core.num.U64.MAX = ok (some w) →
         (s'.last_now.val < w.val ↔
-          s'.last_now.val < (if s.ip.host.ident4_wake.val = 0 then U64.max
-            else min s.ip.host.ident4_wake.val (U64.max - 1)) ∧
           (∀ route ∈ s'.ip.host.routes4.val.take s'.ip.host.routes4_len.val,
             s'.ip.host.now.val < route.expires_at.val → s'.last_now.val < route.expires_at.val) ∧
           ∀ route ∈ s'.ip.host.routes6.val.take s'.ip.host.routes6_len.val,

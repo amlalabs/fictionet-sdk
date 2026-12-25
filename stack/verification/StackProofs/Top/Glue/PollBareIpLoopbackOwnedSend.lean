@@ -46,7 +46,7 @@ private theorem sync_link_due_after_ip {R MB : Usize} (s : Stack R MB) (ip : Sta
 sockets bind and enqueue a datagram. Two actual polls send and receive the
 exact frame, and the destination handle reads the original payload. -/
 theorem bare_ip_loopback_owned_send_and_sync
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
     (differentPorts : portA ≠ portB)
@@ -54,7 +54,7 @@ theorem bare_ip_loopback_owned_send_and_sync
     (initialTcpMtu : U32 := 1500#u32) :
     ∃ (fresh s : iface.InterfaceOf 7172#usize 6000#usize) (ss s₁ s₂ s₃ s₄ queued synced : AppVecSockets)
       (a b : sockets.UdpHandle) (rowA rowB : Row) (m : Meta) (met : Slice Meta) (pay read : Slice U8),
-      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
+      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
       iface.InterfaceOf.set_ip_addrs fresh bareIpLoopbackCidrs = ok (true, s) ∧
       s.cx.addressing = bareIpLoopbackAddressing ∧ s.cx.device_ip_mtu = 1500#u32 ∧
@@ -154,7 +154,7 @@ theorem bare_ip_loopback_owned_send_and_sync
           udpWire.val = frame.val.drop 20) := by
   obtain ⟨fresh, s, makeIface, configure, addressing, mtu, source, medium, _, _, _, limits,
     now, unchanged, generation, noNotices, linkLater, sixCurrent, ipReady, turn, lower, receiveLimit, linkDueCurrent⟩ :=
-    bare_ip_loopback_interface_configure sources ports stamp
+    bare_ip_loopback_interface_configure sources ports ipv4Ids stamp
   obtain ⟨ss, start⟩ := standard_owned_socket_constructor_at_mtu id tcpKey udpKey initialTcpMtu
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair start
   have destination : core.num.U32.from_be_bytes bareIpLoopbackOctets ≠ 0#u32 := by
@@ -333,7 +333,7 @@ theorem bare_ip_loopback_owned_send_and_sync
     exact sync_link_due_after_ip s.stack _ .First linkDueCurrent
   have afterLower : BareIpLoopbackLowerIdle afterSend.stack := by
     rw [nextFrame]
-    exact ⟨lower.linkOwed, lower.linkLater, lower.linkClock, lower.noIdentificationRetry,
+    exact ⟨lower.linkOwed, lower.linkLater, lower.linkClock,
       lower.icmpEmpty, lower.routes4Empty, lower.routes6Empty, lower.reassemblyLater,
       lower.resolutionLater, lower.noPmtu4, lower.noPmtu6⟩
   have afterNotices : afterSend.stack.link.owed_up_len = 0#usize := by rw [nextFrame]; exact noNotices
@@ -445,7 +445,7 @@ theorem bare_ip_loopback_owned_send_and_sync
 interface calls at the standard 1500-byte device MTU. An unset TCP host MTU
 follows the builder order and is synchronized by the first poll. -/
 theorem bare_ip_loopback_owned_udp_exchange
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
     (differentPorts : portA ≠ portB)
@@ -454,7 +454,7 @@ theorem bare_ip_loopback_owned_udp_exchange
     ∃ (fresh configured polled : iface.InterfaceOf 7172#usize 6000#usize)
       (ss one two firstBound bothBound queued sent received : AppVecSockets)
       (a b : sockets.UdpHandle) (frame : Slice U8),
-      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
+      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
       iface.InterfaceOf.set_ip_addrs fresh bareIpLoopbackCidrs = ok (true, configured) ∧
       StandardOwnedSocketStart id tcpKey udpKey initialTcpMtu ss ∧
@@ -481,7 +481,7 @@ theorem bare_ip_loopback_owned_udp_exchange
     make, configure, _, _, _, _, _, start, pair, bindA, bindB, send, missing,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wireRun⟩ :=
-    bare_ip_loopback_owned_send_and_sync sources ports stamp id tcpKey udpKey portA portB nonzeroA nonzeroB
+    bare_ip_loopback_owned_send_and_sync sources ports ipv4Ids stamp id tcpKey udpKey portA portB nonzeroA nonzeroB
       differentPorts data nonempty fits initialTcpMtu
   obtain ⟨polled, _, sent, _, frame, _,
     _, _, _, _, _, _, _, sentMtu, _, pollSend,

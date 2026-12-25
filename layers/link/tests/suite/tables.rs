@@ -111,7 +111,7 @@ fn arp_from(a: u32, mac: Mac, op: u8) -> Vec<u8> {
 
 #[test]
 fn a_taught_pair_is_merged_as_rfc_826_says() {
-    let mut seen = [0; 10];
+    let mut seen = [0; 9];
     for seed in 1..400 {
         let mut d = Draw(seed);
         let mut l = made(Medium::Ethernet, 1500, seed);
@@ -196,26 +196,9 @@ fn a_taught_pair_is_merged_as_rfc_826_says() {
                     assert!(new.iter().all(|x| want.contains(x)));
                     let lost = want.iter().filter(|&x| !new.contains(x));
                     let lost: Vec<_> = lost.collect();
-                    let failed_slot = before
-                        .neighbours()
-                        .iter()
-                        .position(|n| n.address == a && n.kept == Kept::Empty && t < n.until);
                     let room = has_room(&before, a, t);
                     let give = give_way(&before, t);
-                    if let Some(slot) = failed_slot {
-                        let row = &l.neighbours()[slot];
-                        assert_eq!(row.kept, Kept::Resolved);
-                        assert_eq!((row.address, row.link, row.updated), (a, mac, t));
-                        assert!(lost.is_empty(), "lost {lost:?} recovering {a:#010x} at {t}");
-                        let position = before.neighbours()[..slot]
-                            .iter()
-                            .filter(|n| n.kept == Kept::Resolved && t < n.until)
-                            .count();
-                        let mut expected = old.clone();
-                        expected.insert(position, (a, mac, t));
-                        assert_eq!(new, expected);
-                        seen[9] += 1;
-                    } else if room {
+                    if room {
                         assert!(lost.is_empty(), "lost {lost:?} at {t}");
                     } else if let Some(oldest) = give.iter().map(|x| x.2).min() {
                         assert!(lost.len() == 1 && give.contains(lost[0]));
@@ -241,7 +224,7 @@ fn a_taught_pair_is_merged_as_rfc_826_says() {
         }
     }
     println!(
-        "group, added, locked, merged, another lost, not taken, asked within 1 s, full, an older one of ours stayed, recovered own failed row: {seen:?}"
+        "group, added, locked, merged, another lost, not taken, asked within 1 s, full, an older one of ours stayed: {seen:?}"
     );
     assert!(seen.iter().all(|&n| n > 20));
 }

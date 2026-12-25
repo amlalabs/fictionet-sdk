@@ -40,10 +40,9 @@ theorem configuredLinkStage_set_address
       (l ++ [setAddressEv address individual]) h := by
   by_cases ipv6 : 1280 ≤ mtu.val
   · rw [configuredLinkStage_ethernet ipv6] at staged ⊢
-    exact ⟨⟨LinkClockRel.set_address_step staged.1.1 address individual, staged.1.2⟩, staged.2⟩
+    exact ⟨LinkClockRel.set_address_step staged.1 address individual, staged.2⟩
   · rw [configuredLinkStage_disabledV6 ipv6] at staged ⊢
-    exact ⟨⟨⟨staged.1.1.clock_le, DisabledV6EthConfigRel.set_address_step staged.1.1.at_target address individual⟩,
-      staged.1.2⟩, staged.2⟩
+    exact ⟨⟨staged.1.clock_le, DisabledV6EthConfigRel.set_address_step staged.1.at_target address individual⟩, staged.2⟩
 
 theorem configuredLinkRel_address_at (rel : configuredLinkRelForMedium cfg mtu .Ethernet link l h) :
     LinkAddressAt cfg l link := by
@@ -58,9 +57,9 @@ theorem configuredLinkStage_address_at
     LinkAddressAt cfg l link := by
   by_cases ipv6 : 1280 ≤ mtu.val
   · rw [configuredLinkStage_ethernet ipv6] at staged
-    exact LinkClockRel.address_at staged.1.1
+    exact LinkClockRel.address_at staged.1
   · rw [configuredLinkStage_disabledV6 ipv6] at staged
-    have at_ := DisabledV6EthConfigRel.address_at staged.1.1.at_target
+    have at_ := DisabledV6EthConfigRel.address_at staged.1.at_target
     exact at_
 
 #print axioms configuredLinkRel_set_address

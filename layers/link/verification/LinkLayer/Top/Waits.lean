@@ -1,5 +1,6 @@
 import LinkLayer.Effect.ArrivePasses
 import LinkLayer.Lemmas.Arp.Clock
+import LinkLayer.Lemmas.Arp.EmptyClearedCalls
 import LinkLayer.Lemmas.Arp.Table
 
 /-! # How long a lookup is certain to wait
@@ -19,57 +20,65 @@ namespace LinkLayerTop
 
 variable {a b : ArrayLink} {address : U32} {now t : U64} {old row : Neighbour}
 
-/-- At `t` the last request of the row is less than a second old, or its lookup failed and it is held. -/
-def RowStays (t : U64) (row : Neighbour) : Prop :=
-  t.val < whenReady row.asked 1000 ∨ row.kept = .Empty ∧ t.val < row.until.val
+/-- Until when a row stays as it is: an open one is not asked for again and does not fail, another gives its place
+to no lookup. -/
+def restsUntil (n : Neighbour) : Nat := if isPending n.kept then arpRetryAt n else whenReady n.asked 1000
 
 /-- Until after `t` the open row of `address` asks no more, or `address` has no row and gets none. -/
 def Waits4 (link : ArrayLink) (address : U32) (t : U64) : Prop :=
-  (∃ row ∈ link.neighbours.val, isPending row.kept ∧ row.address = address ∧ t.val < whenReady row.asked 1000) ∨
-    ∀ row ∈ link.neighbours.val, (row.kept ≠ .Empty → row.address ≠ address) ∧ RowStays t row
+  (∃ row ∈ link.neighbours.val, isPending row.kept ∧ row.address = address ∧ t.val < restsUntil row) ∨
+    ∀ row ∈ link.neighbours.val, (row.kept ≠ .Empty → row.address ≠ address) ∧ t.val < restsUntil row
 
 theorem Waits4.of_rows (waits : Waits4 a address t) (rows : b.neighbours = a.neighbours) : Waits4 b address t := by
   unfold Waits4
   rwa [rows]
 
-/-- A row that may ask again by `t` does not stay, unless it is empty. -/
-private theorem not_stays (used : old.kept ≠ .Empty) (spaced : spacedNow old.asked now = true)
-    (le : now.val ≤ t.val) : ¬ RowStays t old := by
-  have ready := (spacedNow_iff old.asked now).mp spaced
-  rintro (young | ⟨empty, -⟩)
-  · cases asked : old.asked <;> simp only [asked, whenReady] at ready young <;> omega
-  · exact used empty
+/-- A row whose last request is a second old at `now`, and which has no failure to wait for once its requests are
+sent, no longer rests at `t`. -/
+private theorem not_resting (spaced : spacedNow old.asked now = true)
+    (over : isPending old.kept → old.sent.val = 3 → old.failed.until.val ≤ now.val) (le : now.val ≤ t.val) :
+    ¬ t.val < restsUntil old := by
+  have ready : whenReady old.asked 1000 ≤ now.val := by
+    have := (spacedNow_iff old.asked now).mp spaced
+    cases asked : old.asked <;> simp only [asked, whenReady] at this ⊢ <;> omega
+  unfold restsUntil arpRetryAt
+  split
+  · split
+    · have := over ‹_› ‹_›
+      omega
+    · omega
+  · omega
 
-/-- One row written: a wait lasts if a row that stays is written only as an open one, for the same address and
-with the same last request. -/
+/-- One row written: a wait lasts if a row that rests is written only as an open one, for the same address, that
+rests as long. -/
 private theorem Waits4.written {i : Nat} (waits : Waits4 a address t) (here : a.neighbours.val[i]? = some old)
     (wrote : b.neighbours.val = a.neighbours.val.set i row)
-    (same : RowStays t old → old.kept ≠ .Empty ∧ isPending row.kept ∧ row.address = old.address ∧
-      row.asked = old.asked) : Waits4 b address t := by
+    (same : t.val < restsUntil old → old.kept ≠ .Empty ∧ isPending row.kept ∧ row.address = old.address ∧
+      restsUntil row = restsUntil old) : Waits4 b address t := by
   rcases waits with ⟨n, member, open_, named, young⟩ | all
   · obtain ⟨j, inside, at_⟩ := List.getElem_of_mem member
     have there : a.neighbours.val[j]? = some n := List.getElem?_eq_some_iff.mpr ⟨inside, at_⟩
     by_cases this : i = j
     · subst this
       obtain rfl := Option.some.inj (there.symm.trans here)
-      obtain ⟨-, opened, address_, asked⟩ := same (.inl young)
+      obtain ⟨-, opened, address_, asked⟩ := same young
       exact .inl ⟨row, wrote ▸ List.mem_set inside row, opened, address_.trans named, asked ▸ young⟩
     · exact .inl ⟨n, List.mem_of_getElem? (wrote ▸ (List.getElem?_set_ne this).trans there), open_, named, young⟩
   · refine .inr fun n member => ?_
     rw [wrote] at member
     rcases List.mem_or_eq_of_mem_set member with before | rfl
     · exact all n before
-    · obtain ⟨other, stays⟩ := all old (List.mem_of_getElem? here)
-      obtain ⟨used, -, address_, asked⟩ := same stays
-      exact ⟨fun _ => address_ ▸ other used, .inl (asked ▸ stays.resolve_right fun held => used held.1)⟩
+    · obtain ⟨other, young⟩ := all old (List.mem_of_getElem? here)
+      obtain ⟨used, -, address_, asked⟩ := same young
+      exact ⟨fun _ => address_ ▸ other used, asked ▸ young⟩
 
 private theorem Waits4.failDueArp (waits : Waits4 a address t) (le : now.val ≤ t.val)
     (ran : Link.fail_due_arp Mem a now = ok b) : Waits4 b address t := by
   refine fail_due_arp_preserves (P := fun s => Waits4 s address t)
     (fun before queue => before.of_rows (queue_up_keeps_parts Mem queue).neighbours)
-    (fun {a at_ n put _ late} before here open_ write => ?_) waits ran
+    (fun {a at_ n put _ late} before here _ write => ?_) waits ran
   exact before.written here ((LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours at_ n put write).2.2 _)
-    fun stays => absurd stays (not_stays (isPending_ne_empty open_) late le)
+    fun young => absurd young (not_resting late.1 (fun _ _ => late.2) le)
 
 private theorem Waits4.writeRequest {out out' : Slice U8} (waits : Waits4 a address t) (le : a.now.val ≤ t.val)
     (ran : Link.write_request Mem a out = ok (b, out')) : Waits4 b address t := by
@@ -84,38 +93,30 @@ private theorem Waits4.writeRequest {out out' : Slice U8} (waits : Waits4 a addr
     rw [nb_len_8] at inside
     obtain ⟨_, found⟩ := wanted_spec a a.now
     obtain rfl := Library.ok_inj (found.run.symm.trans wanted)
-    obtain ⟨-, m, there, open_, -, -, spaced⟩ := found.found inside
+    obtain ⟨-, m, there, -, -, unspent, spaced⟩ := found.found inside
     obtain rfl := Option.some.inj (there.symm.trans here)
     exact waits.written here (by rw [rows]; exact wrote _)
-      fun stays => absurd stays (not_stays (isPending_ne_empty open_) ((spacedNow_iff m.asked a.now).mpr spaced) le)
+      fun young => absurd young (not_resting ((spacedNow_iff m.asked a.now).mpr spaced) (fun _ all => by omega) le)
 
-/-- No place that a lookup gets at `now` stays until `t`. -/
-private theorem place_not_stays (spaced : EmptySpacedAt a.neighbours a.now) (clock : a.now.val ≤ t.val)
-    (le : now.val ≤ t.val) {p : Usize} (place : Link.place_for Mem a now .Ours = ok p) (inside : p.val < 8)
-    (here : a.neighbours.val[p.val]? = some old) : ¬ RowStays t old := by
+/-- A place that a lookup gets at `now` no longer rests at `t`. -/
+private theorem place_not_resting (cleared : EmptyCleared a.neighbours) (le : now.val ≤ t.val) {p : Usize}
+    (place : Link.place_for Mem a now .Ours = ok p) (inside : p.val < 8)
+    (here : a.neighbours.val[p.val]? = some old) : ¬ t.val < restsUntil old := by
   obtain ⟨_, post⟩ := place_for_spec a now .Ours
   obtain rfl := Library.ok_inj (post.run.symm.trans place)
   obtain ⟨m, there, free⟩ := post.found inside
   obtain rfl := Option.some.inj (there.symm.trans here)
-  have resolved {origin : Origin} (way : givesWay m origin now = true) : ¬ RowStays t m := by
-    simp only [givesWay, Bool.and_eq_true] at way
-    exact not_stays (fun empty => by simp [empty] at way) way.2 le
-  rcases free with (⟨empty, unheld⟩ | ⟨-, ended, ready⟩) | way | ⟨-, way⟩
-  · have young := spaced m (List.mem_of_getElem? there) empty
-    rintro (last | ⟨-, held⟩)
-    · cases asked : m.asked with
-      | Never => simp [asked, whenReady] at last
-      | At last_ => have := young last_ asked; simp only [asked, whenReady] at last; omega
-    · simp [unheld] at held
-  · rintro (last | ⟨-, held⟩)
-    · cases asked : m.asked <;> simp only [asked, whenReady, retry_ms_eq] at ready last <;> scalar_tac
-    · omega
-  · exact resolved way
-  · exact resolved way
+  have idle {kept : Kept} (is : m.kept = kept) (shut : isPending kept = false) : isPending m.kept → m.sent.val = 3 →
+      m.failed.until.val ≤ now.val := fun open_ => absurd (is ▸ open_) (by simp [shut])
+  rcases free with (empty | ⟨resolved, -, ready⟩) | way | ⟨-, way⟩
+  · exact not_resting (by rw [(cleared m (List.mem_of_getElem? there) empty).1]; rfl) (idle empty rfl) le
+  · refine not_resting ((spacedNow_iff _ _).mpr ?_) (idle resolved rfl) le
+    cases asked : m.asked <;> simp only [asked, retry_ms_eq] at ready ⊢; scalar_tac
+  · exact not_resting (givesWay_true way).spaced (idle (givesWay_true way).resolved rfl) le
+  · exact not_resting (givesWay_true way).spaced (idle (givesWay_true way).resolved rfl) le
 
 private theorem Waits4.resolve4 {other : U32} (waits : Waits4 a address t)
-    (table : LinkCoherent a ∧ Distinct a) (spaced : EmptySpacedAt a.neighbours a.now) (clock : a.now.val ≤ t.val)
-    (le : now.val ≤ t.val) (ran : Link.resolve4 Mem a now other = ok b) : Waits4 b address t := by
+    (table : LinkCoherent a ∧ Distinct a) (cleared : EmptyCleared a.neighbours) (le : now.val ≤ t.val) (ran : Link.resolve4 Mem a now other = ok b) : Waits4 b address t := by
   cases (resolve4_effect Mem a now other b).mp ran with
   | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => exact waits
   | full _ _ _ _ _ _ _ _ _ ask => exact waits.of_rows (ask_at_keeps_parts Mem ask).neighbours
@@ -134,22 +135,23 @@ private theorem Waits4.resolve4 {other : U32} (waits : Waits4 a address t)
       obtain ⟨inside, here, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours p n put write
       obtain rfl := Option.some.inj ((LinkLayerResCap.slice_index_ok_bounds a.neighbours p before read).2.symm.trans here)
       rw [nb_len_8] at inside
-      refine waits.written here (by rw [(ask_at_keeps_parts Mem ask).neighbours]; exact wrote _) fun stays => ?_
+      refine waits.written here (by rw [(ask_at_keeps_parts Mem ask).neighbours]; exact wrote _) fun young => ?_
       cases spot with
-      | fresh _ offered _ => exact absurd stays (place_not_stays spaced clock le offered inside here)
+      | fresh _ offered _ => exact absurd young (place_not_resting cleared le offered inside here)
       | own has _ =>
         obtain ⟨idx, post⟩ := neighbour_place table other
         obtain rfl := Library.ok_inj (post.run.symm.trans place)
         obtain ⟨m, there, used, -⟩ := post.found inside
         obtain rfl := Option.some.inj (there.symm.trans here)
         have started : startRow idx 8#usize other m = m := ite_eq_right has
-        exact ⟨used, lookupRow_pending .., (roundRow_address _ _).trans (congrArg (·.address) started),
-          (roundRow_asked _ _).trans (congrArg (·.asked) started)⟩
+        refine ⟨used, lookupRow_pending .., (roundRow_address _ _).trans (congrArg (·.address) started), ?_⟩
+        rw [lookupRow, started, pendingAt, ite_eq_right has]
+        cases kept : m.kept <;> simp [restsUntil, arpRetryAt, roundRow, kept]
 
 /-- What the wait is kept with: the table in order, and the wait itself while the clock has not passed `t`. -/
 structure WaitsUntil (link : ArrayLink) (address : U32) (t : U64) : Prop where
   table : LinkCoherent link ∧ Distinct link
-  spaced : EmptySpacedAt link.neighbours link.now
+  cleared : EmptyCleared link.neighbours
   waits : link.now.val ≤ t.val → Waits4 link address t
 
 /-- Every step of a call keeps the wait, but an ARP packet. -/
@@ -157,33 +159,33 @@ theorem waitsKeeper : Keeper (WaitsUntil · address t) fun _ => False := by
   have clock (start : U64) : Keeper fun s => start.val ≤ s.now.val :=
     clockKeeper (R := fun now => start.val ≤ now.val) fun on le => Nat.le_trans le on.not_back
   exact {
-    unch := fun h same step => ⟨neighbourReadyKeeper.unch h.table same step, emptySpacedKeeper.unch h.spaced same step,
+    unch := fun h same step => ⟨neighbourReadyKeeper.unch h.table same step, emptyClearedKeeper.unch h.cleared same step,
       fun le => (h.waits (step.clock.not_back.trans le)).of_rows same.1⟩
-    dfs := fun {a b _ _} h ran => ⟨neighbourReadyKeeper.dfs h.table ran, emptySpacedKeeper.dfs h.spaced ran, fun le =>
+    dfs := fun {a b _ _} h ran => ⟨neighbourReadyKeeper.dfs h.table ran, emptyClearedKeeper.dfs h.cleared ran, fun le =>
       (h.waits (((clock a.now).dfs (Nat.le_refl _) ran).trans le)).of_rows (by
         cases (destination_for_send_effect Mem _ _ _).mp ran with
         | kept => rfl
         | remembered _ _ remember => cases (remember_neighbour_effect Mem _ _ _).mp remember; rfl)⟩
-    resolve4 := fun {a _ _ _} h at_ ran => ⟨neighbourReadyKeeper.resolve4 h.table at_ ran, emptySpacedKeeper.resolve4 h.spaced at_ ran,
+    resolve4 := fun {a _ _ _} h at_ ran => ⟨neighbourReadyKeeper.resolve4 h.table at_ ran, emptyClearedKeeper.resolve4 h.cleared at_ ran,
       fun le =>
         have before := ((clock a.now).resolve4 (Nat.le_refl _) at_ ran).trans le
-        (h.waits before).resolve4 h.table h.spaced before (at_.trans before) ran⟩
-    requestHeader := fun {a b o} h ran => ⟨neighbourReadyKeeper.requestHeader h.table ran, emptySpacedKeeper.requestHeader h.spaced ran,
+        (h.waits before).resolve4 h.table h.cleared (at_.trans before) ran⟩
+    requestHeader := fun {a b o} h ran => ⟨neighbourReadyKeeper.requestHeader h.table ran, emptyClearedKeeper.requestHeader h.cleared ran,
       fun le => by
         have before := ((clock a.now).requestHeader (Nat.le_refl _) ran).trans le
         cases (request_header_effect Mem a o b).mp ran with
         | early _ => exact h.waits before
         | scanned _ failed scan => exact ((h.waits before).failDueArp before failed).of_rows (by rw [scan.frame])⟩
-    writeRequest := fun {a _ _ _} h ran => ⟨neighbourReadyKeeper.writeRequest h.table ran, emptySpacedKeeper.writeRequest h.spaced ran,
+    writeRequest := fun {a _ _ _} h ran => ⟨neighbourReadyKeeper.writeRequest h.table ran, emptyClearedKeeper.writeRequest h.cleared ran,
       fun le =>
         have before := ((clock a.now).writeRequest (Nat.le_refl _) ran).trans le
         (h.waits before).writeRequest before ran⟩
-    failDueArp := fun {a _ _} h at_ ran => ⟨neighbourReadyKeeper.failDueArp h.table at_ ran, emptySpacedKeeper.failDueArp h.spaced at_ ran,
+    failDueArp := fun {a _ _} h at_ ran => ⟨neighbourReadyKeeper.failDueArp h.table at_ ran, emptyClearedKeeper.failDueArp h.cleared at_ ran,
       fun le =>
         have before := ((clock a.now).failDueArp (Nat.le_refl _) at_ ran).trans le
         (h.waits before).failDueArp (at_.trans before) ran⟩
     arp := fun heard _ _ => heard.elim
-    notice := fun took fewer h => ⟨neighbourReadyKeeper.notice took fewer h.table, h.spaced, h.waits⟩ }
+    notice := fun took fewer h => ⟨neighbourReadyKeeper.notice took fewer h.table, h.cleared, h.waits⟩ }
 
 /-- A frame that Link does not take itself keeps the wait. -/
 theorem WaitsUntil.arrive {below : fictionet_interface_frames.Wire (Slice U8)}

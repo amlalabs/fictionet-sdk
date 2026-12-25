@@ -2,9 +2,8 @@
 module
 public import FictionetLayerIp.Groups.id4_Identifications_take
 import all FictionetLayerIp.Groups.id4_Identifications_take
-public import FictionetLayerIpCounted.id4_Entry_deadline
-public import FictionetLayerIpCounted.id4_Identifications_slot_loop
-public import FictionetLayerIpCounted.id4_Tuple_matches
+public import FictionetCoreCounted.endpoints_ipv4_id_start
+public import FictionetLayerIpCounted.id4_Identifications_bucket
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -20,47 +19,35 @@ namespace fictionet_layer_ip.Counted
 def id4.Identifications.take
   (self : id4.Identifications) (tuple : id4.Tuple) (now : Std.U64)
   (lifetime : Std.U64) :
-  C ((Option Std.U16) × id4.Identifications)
+  C (Std.U16 × id4.Identifications)
   := counted_do
   _root_.Counted.tick.{0}
-  let r ← id4.Identifications.slot self tuple now
-  match r with
-  | core.result.Result.Ok «at» =>
-    let prior ← _root_.Counted.lift (Array.index_usize self.entries «at»)
-    let i ← id4.Entry.deadline prior
-    let remaining ← _root_.Counted.lift (lift (core.num.U64.saturating_sub i now))
-    let (issued, hold_for) ←
-      if prior.issued != 0#u32
-      then
-        counted_do
-        let b ← id4.Tuple.matches prior.tuple tuple
-        if b
-        then
-          if remaining != 0#u64
-          then
-            let hold_for1 ←
-              if lifetime > remaining
-              then _root_.Counted.C.pure lifetime
-              else _root_.Counted.C.pure remaining
-            let i1 ← _root_.Counted.lift (prior.issued + 1#u32)
-            _root_.Counted.C.pure (i1, hold_for1)
-          else _root_.Counted.C.pure (1#u32, lifetime)
-        else _root_.Counted.C.pure (1#u32, lifetime)
-      else _root_.Counted.C.pure (1#u32, lifetime)
-    let a ←
-      _root_.Counted.lift (Array.update self.entries «at»
-        ({ last_at := now, hold_for, tuple, issued } : id4.Entry))
-    let i1 ← _root_.Counted.lift (lift (UScalar.cast .U16 issued))
-    _root_.Counted.C.pure (some i1, { entries := a })
-  | core.result.Result.Err _ => _root_.Counted.C.pure (none, self)
+  let «at» ← id4.Identifications.bucket self tuple
+  let i ← _root_.Counted.lift (Array.index_usize self.until «at»)
+  let id ←
+    if now >= i
+    then
+      counted_do
+      let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 «at»))
+      fictionet_core.Counted.endpoints.ipv4_id_start self.key i1 now
+    else Array.index_usize self.next «at»
+  let i1 ← _root_.Counted.lift (lift (core.num.U16.wrapping_add id 1#u16))
+  let (_, index_mut_back) ← _root_.Counted.lift (Array.index_mut_usize self.next «at»)
+  let «end» ← _root_.Counted.lift (lift (core.num.U64.saturating_add now lifetime))
+  if «end» > i
+  then
+    let a ← _root_.Counted.lift (Array.update self.until «at» «end»)
+    let a1 := index_mut_back i1
+    _root_.Counted.C.pure (id, { self with next := a1, «until» := a })
+  else let a := index_mut_back i1
+       _root_.Counted.C.pure (id, { self with next := a })
 
 theorem id4.Identifications.take.up
   (self : id4.Identifications) (tuple : id4.Tuple) (now : Std.U64)
   (lifetime : Std.U64)  :
     Up (fictionet_layer_ip.id4.Identifications.take self tuple now lifetime) (id4.Identifications.take self tuple now lifetime) := by
-  have := @fictionet_layer_ip.Counted.id4.Identifications.slot.up
-  have := @fictionet_layer_ip.Counted.id4.Entry.deadline.up
-  have := @fictionet_layer_ip.Counted.id4.Tuple.matches.up
+  have := @fictionet_layer_ip.Counted.id4.Identifications.bucket.up
+  have := @fictionet_core.Counted.endpoints.ipv4_id_start.up
   unfold fictionet_layer_ip.id4.Identifications.take id4.Identifications.take
   count_walk
 
@@ -68,9 +55,8 @@ theorem id4.Identifications.take.down
   (self : id4.Identifications) (tuple : id4.Tuple) (now : Std.U64)
   (lifetime : Std.U64)  :
     Down (fictionet_layer_ip.id4.Identifications.take self tuple now lifetime) (id4.Identifications.take self tuple now lifetime) := by
-  have := @fictionet_layer_ip.Counted.id4.Identifications.slot.down
-  have := @fictionet_layer_ip.Counted.id4.Entry.deadline.down
-  have := @fictionet_layer_ip.Counted.id4.Tuple.matches.down
+  have := @fictionet_layer_ip.Counted.id4.Identifications.bucket.down
+  have := @fictionet_core.Counted.endpoints.ipv4_id_start.down
   unfold fictionet_layer_ip.id4.Identifications.take id4.Identifications.take
   count_walk
 
@@ -81,3 +67,5 @@ theorem id4.Identifications.take.erase
   Erases.of (id4.Identifications.take.up self tuple now lifetime) (id4.Identifications.take.down self tuple now lifetime)
 
 end fictionet_layer_ip.Counted
+
+counted_cost fictionet_layer_ip.Counted.id4.Identifications.take

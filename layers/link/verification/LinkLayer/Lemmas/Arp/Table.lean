@@ -1,5 +1,4 @@
-import LinkLayer.Inv.State.NewTick.Step
-import LinkLayer.Lemmas.Arp.EmptySpacedCalls
+import LinkLayer.Lemmas.Arp.EmptyClearedCalls
 import LinkLayer.Lemmas.Arp.Hint.Calls
 import LinkLayer.Lemmas.Arp.Hint.Entry
 import LinkLayer.Lemmas.Arp.Place
@@ -113,12 +112,21 @@ private theorem remember_rows {l out : ArrayLink} {i : Usize} (ran : Link.rememb
   cases (remember_neighbour_effect Mem l out i).mp ran
   rfl
 
+/-- A place that forgets a failure keeps its address. -/
+theorem Distinct.forgotten {l out : ArrayLink} {address : U32} (apart : Distinct l)
+    (forgotten : FailureForgotten l address out) : Distinct out := by
+  refine apart.traced fun i m at_ kept => ?_
+  rw [forgotten.read] at at_
+  obtain ⟨n, there, rfl⟩ := Option.map_eq_some_iff.mp at_
+  exact ⟨n, there, kept, rfl⟩
+
 private theorem learn_distinct {l out : ArrayLink} {address : U32} {mac : Std.Array U8 6#usize} {now : U64}
     {insert : Insert} {announced : Announced} {merged : Bool} (ready : LinkCoherent l ∧ Distinct l)
     (ran : Link.learn Mem l address mac now insert announced = ok (merged, out)) : Distinct out := by
   have apart : Distinct l := ready.2
   cases (learn_effect Mem l address mac now insert announced merged out).mp ran with
-  | group _ | refused _ _ _ _ _ | full _ _ _ _ _ _ _ _ => exact apart
+  | group _ | refused _ _ _ _ _ => exact apart
+  | full _ _ _ _ _ forget _ _ => exact apart.forgotten (.of_run forget)
   | @locked count i rows back n put _ _ _ _ asMut write _ =>
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
@@ -130,15 +138,18 @@ private theorem learn_distinct {l out : ArrayLink} {address : U32} {mac : Std.Ar
     obtain ⟨_, here, written⟩ := LinkLayerResCap.slice_index_mut_ok_bounds l.neighbours i n put write
     exact apart.renamed (row := { n with link := mac, «until» := learnUntil now l.keep_ms, updated := now }) here
       (by rw [remember_rows remember]; exact written _) rfl id
-  | @added count i home at1 used1 before rows rows' back _ _ len place _ _ preferred _ taken _ _ asMut write remember =>
+  | @added count i at1 used1 before rows back n put s₁ _ _ len place _ _ forget _ taken _ _ asMut write remember =>
     obtain rfl := Library.ok_inj (len.symm.trans (neighbours_len_eq l))
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
-    obtain ⟨inside, written⟩ := LinkLayerResCap.slice_update_ok_bounds l.neighbours at1 _ rows' write
+    obtain ⟨inside, _, written⟩ := LinkLayerResCap.slice_index_mut_ok_bounds s₁.neighbours at1 n put write
     rw [nb_len_8] at inside
-    refine apart.written inside (by rw [remember_rows remember]; exact written) fun _ => ?_
-    refine others_differ ready place fun has => ?_
-    obtain rfl : i = home := Library.ok_inj (by simpa only [preferredPlace, ite_eq_right has] using preferred)
+    have forgotten := FailureForgotten.of_run forget
+    refine (apart.forgotten forgotten).written inside (by rw [remember_rows remember]; exact written _) fun _ j low differ => ?_
+    intro m atJ kept
+    rw [forgotten.read] at atJ
+    obtain ⟨old, there, rfl⟩ := Option.map_eq_some_iff.mp atJ
+    refine others_differ ready place (fun has => ?_) j low differ old there kept
     cases taken with
     | own _ => rfl
     | peer lacks _ _ | taught lacks _ _ => exact absurd lacks has
@@ -202,13 +213,14 @@ private theorem arp_distinct {l out : ArrayLink} {now : U64} {p : Slice U8} (rea
     | other _ _ => exact second.2
     | request _ owe => exact second.2 |> fun d => Distinct.same d (owe_step_kept owe).unchanged.1
 
-/-- A failed lookup leaves its row empty, under its address. -/
+/-- A failed lookup leaves its row empty. -/
 private theorem fail_due_arp_distinct {l out : ArrayLink} {now : U64} (apart : Distinct l)
     (ran : Link.fail_due_arp Mem l now = ok out) : Distinct out :=
   fail_due_arp_preserves (P := Distinct) (fun old queue => old.same (queue_up_arp_unchanged queue).1)
     (fun {a at_ n put _ _} old here _ write =>
-      old.renamed here ((LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours at_ n put write).2.2 _) rfl
-        fun some_ => absurd rfl some_)
+      have low := (List.getElem?_eq_some_iff.mp here).1
+      old.written (by rwa [nb_len_8] at low)
+        ((LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours at_ n put write).2.2 _) fun some_ => absurd rfl some_)
     apart ran
 
 /-- Every step a call is made of keeps the ARP table ready. -/
@@ -263,11 +275,19 @@ private theorem UnresolvedRequestsSent.written {link next : ArrayLink} {i : Nat}
   · exact sent n old state
   · exact made state
 
+theorem UnresolvedRequestsSent.forgotten {link next : ArrayLink} {address : U32} (sent : UnresolvedRequestsSent link)
+    (forgotten : FailureForgotten link address next) : UnresolvedRequestsSent next := by
+  intro m member state
+  rw [forgotten.rows] at member
+  obtain ⟨n, there, rfl⟩ := List.mem_map.mp member
+  exact sent n there state
+
 theorem UnresolvedRequestsSent.learn {l out : ArrayLink} {address mac now insert announced merged}
     (sent : UnresolvedRequestsSent l)
     (ran : Link.learn Mem l address mac now insert announced = ok (merged, out)) : UnresolvedRequestsSent out := by
   cases (learn_effect Mem l address mac now insert announced merged out).mp ran with
-  | group _ | refused _ _ _ _ _ | full _ _ _ _ _ _ _ _ => exact sent
+  | group _ | refused _ _ _ _ _ => exact sent
+  | full _ _ _ _ _ forget _ _ => exact sent.forgotten (.of_run forget)
   | @locked count i rows back n put _ _ _ _ asMut write _ =>
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
@@ -279,11 +299,11 @@ theorem UnresolvedRequestsSent.learn {l out : ArrayLink} {address mac now insert
     obtain ⟨_, here, rows⟩ := LinkLayerResCap.slice_index_mut_ok_bounds l.neighbours i n put write
     refine sent.written (row := { n with link := mac, «until» := learnUntil now l.keep_ms, updated := now })
       (by rw [remember_rows remember]; exact rows _) (sent n (List.mem_of_getElem? here))
-  | @added count i _ at1 used1 before rows rows' back _ _ len place _ _ _ _ taken _ _ asMut write remember =>
+  | @added count i at1 used1 before rows back n put s₁ _ _ _ _ _ _ forget _ _ _ _ asMut write remember =>
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
-    obtain ⟨_, written⟩ := LinkLayerResCap.slice_update_ok_bounds l.neighbours at1 _ rows' write
-    exact sent.written (by rw [remember_rows remember]; exact written) (fun h => by cases h)
+    obtain ⟨_, _, written⟩ := LinkLayerResCap.slice_index_mut_ok_bounds s₁.neighbours at1 n put write
+    exact (sent.forgotten (.of_run forget)).written (by rw [remember_rows remember]; exact written _) (fun h => by cases h)
 
 private theorem UnresolvedRequestsSent.resolve4 {l out : ArrayLink} {now : U64} {address : U32}
     (sent : UnresolvedRequestsSent l) (ran : Link.resolve4 Mem l now address = ok out) :

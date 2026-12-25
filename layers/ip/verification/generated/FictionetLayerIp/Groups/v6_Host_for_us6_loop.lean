@@ -47,8 +47,8 @@ def v6.Host.for_us6_loop
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
   Clause0_PathMtu6) (i : Std.U32) (i1 : Std.U128) (i2 : Std.U8)
   (i3 : Std.Usize) (p : (Std.U64 × Std.U64)) (i4 : Std.U64) (b : Bool)
-  (b1 : Bool) (t : Clause0_Addresses4) (i5 : Std.Usize)
-  (t1 : Clause0_Addresses6) (i6 : Std.Usize)
+  (b1 : Bool) (a : Array Std.U8 32#usize) (t : Clause0_Addresses4)
+  (i5 : Std.Usize) (t1 : Clause0_Addresses6) (i6 : Std.Usize)
   (p1 : (Std.U32 × (Option Std.U32)))
   (t2 : (Std.U128 × Std.U128 × (Option Std.U128))) (l : icmp.Limit)
   (l1 : icmp.Limit)
@@ -59,28 +59,28 @@ def v6.Host.for_us6_loop
   (i11 : Std.U64) (i12 : Std.U64) (t3 : Clause0_Routes4) (t4 : Clause0_Routes6)
   (i13 : Std.U64) (i14 : Std.U32) (i15 : Std.U32) (i16 : Std.U8) (b2 : Bool)
   (i17 : Std.U32) (i18 : Std.Usize) (i19 : Std.Usize)
-  (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
+  (a1 : Array Std.U32 8#usize) (a2 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p3 : (Std.Usize × Std.Usize)) (b3 : Bool)
-  (b4 : Bool) (i20 : id4.Identifications) (i21 : Std.U64) (i22 : Std.U32)
-  (c : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
-  (p4 : (Std.Usize × Std.Usize)) (p5 : (Std.Usize × Std.Usize))
-  (destination : Std.U128) (addresses : Slice Cidr6) («at» : Std.Usize) :
+  (b4 : Bool) (i20 : id4.Identifications) (i21 : Std.U32) (c : Configured6)
+  (a3 : Acquiring) (t6 : Clause0_PathMtu4) (p4 : (Std.Usize × Std.Usize))
+  (p5 : (Std.Usize × Std.Usize)) (destination : Std.U128)
+  (addresses : Slice Cidr6) («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < i6
   then
     let c1 ← Slice.index_usize addresses «at»
-    let i23 ← v6.solicited_node c1.address
-    if (c1.address = destination) || (i23 = destination)
+    let i22 ← v6.solicited_node c1.address
+    if (c1.address = destination) || (i22 = destination)
     then ok true
     else
       let at1 ← «at» + 1#usize
-      v6.Host.for_us6_loop memoryMemoryInst i i1 i2 i3 p i4 b b1 t i5 t1 i6 p1
-        t2 l l1 i7 p2 i8 i9 i10 i11 i12 t3 t4 i13 i14 i15 i16 b2 i17 i18 i19 a
-        a1 t5 p3 b3 b4 i20 i21 i22 c a2 t6 p4 p5 destination addresses at1
+      v6.Host.for_us6_loop memoryMemoryInst i i1 i2 i3 p i4 b b1 a t i5 t1 i6
+        p1 t2 l l1 i7 p2 i8 i9 i10 i11 i12 t3 t4 i13 i14 i15 i16 b2 i17 i18 i19
+        a1 a2 t5 p3 b3 b4 i20 i21 c a3 t6 p4 p5 destination addresses at1
   else
-    let i23 ← destination >>> 120#i32
-    if i23 = 255#u128
+    let i22 ← destination >>> 120#i32
+    if i22 = 255#u128
     then
       let b5 ←
         Host.has_group6 memoryMemoryInst
@@ -94,7 +94,8 @@ def v6.Host.for_us6_loop
                 path_mtu_expiry_ms := p,
                 reassembly_timeout_ms := i4,
                 any_ip := b,
-                loopback := b1
+                loopback := b1,
+                ipv4_id_key := a
               },
             v4 := t,
             v4_len := i5,
@@ -121,17 +122,16 @@ def v6.Host.for_us6_loop
             redirect4_gw := i17,
             groups4_len := i18,
             groups6_len := i19,
-            groups4 := a,
-            groups6 := a1,
+            groups4 := a1,
+            groups6 := a2,
             pmtu6 := t5,
             path_mtu_entries := p3,
             has_pmtu4 := b3,
             has_pmtu6 := b4,
             ident4 := i20,
-            ident4_wake := i21,
-            link_mtu6 := i22,
+            link_mtu6 := i21,
             six := c,
-            acquiring4 := a2,
+            acquiring4 := a3,
             pmtu4 := t6,
             address_limits := p4,
             route_limits := p5
@@ -152,7 +152,8 @@ def v6.Host.for_us6_loop
                   path_mtu_expiry_ms := p,
                   reassembly_timeout_ms := i4,
                   any_ip := b,
-                  loopback := b1
+                  loopback := b1,
+                  ipv4_id_key := a
                 },
               v4 := t,
               v4_len := i5,
@@ -179,17 +180,16 @@ def v6.Host.for_us6_loop
               redirect4_gw := i17,
               groups4_len := i18,
               groups6_len := i19,
-              groups4 := a,
-              groups6 := a1,
+              groups4 := a1,
+              groups6 := a2,
               pmtu6 := t5,
               path_mtu_entries := p3,
               has_pmtu4 := b3,
               has_pmtu6 := b4,
               ident4 := i20,
-              ident4_wake := i21,
-              link_mtu6 := i22,
+              link_mtu6 := i21,
               six := c,
-              acquiring4 := a2,
+              acquiring4 := a3,
               pmtu4 := t6,
               address_limits := p4,
               route_limits := p5
@@ -209,7 +209,8 @@ def v6.Host.for_us6_loop
                 path_mtu_expiry_ms := p,
                 reassembly_timeout_ms := i4,
                 any_ip := b,
-                loopback := b1
+                loopback := b1,
+                ipv4_id_key := a
               },
             v4 := t,
             v4_len := i5,
@@ -236,17 +237,16 @@ def v6.Host.for_us6_loop
             redirect4_gw := i17,
             groups4_len := i18,
             groups6_len := i19,
-            groups4 := a,
-            groups6 := a1,
+            groups4 := a1,
+            groups6 := a2,
             pmtu6 := t5,
             path_mtu_entries := p3,
             has_pmtu4 := b3,
             has_pmtu6 := b4,
             ident4 := i20,
-            ident4_wake := i21,
-            link_mtu6 := i22,
+            link_mtu6 := i21,
             six := c,
-            acquiring4 := a2,
+            acquiring4 := a3,
             pmtu4 := t6,
             address_limits := p4,
             route_limits := p5
@@ -286,15 +286,16 @@ def v6.Host.for_us6
       v6.Host.for_us6_loop memoryMemoryInst self.config.gateway4
         self.config.gateway6 self.config.hop_limit self.config.mtu
         self.config.path_mtu_expiry_ms self.config.reassembly_timeout_ms
-        self.config.any_ip self.config.loopback self.v4 self.v4_len self.v6
-        self.v6_len self.last4 self.last6 self.limit self.limit4 self.icmp
-        self.payload_max self.routes4_len self.routes6_len self.now
-        self.last4_until self.last6_until self.routes4 self.routes6
-        self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
-        self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
-        self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries
-        self.has_pmtu4 self.has_pmtu6 self.ident4 self.ident4_wake
-        self.link_mtu6 self.six self.acquiring4 self.pmtu4 self.address_limits
-        self.route_limits destination addresses 0#usize
+        self.config.any_ip self.config.loopback self.config.ipv4_id_key 
+        self.v4 self.v4_len self.v6 self.v6_len self.last4 self.last6
+        self.limit self.limit4 self.icmp self.payload_max self.routes4_len
+        self.routes6_len self.now self.last4_until self.last6_until
+        self.routes4 self.routes6 self.want_wake self.redirect4_src
+        self.redirect4_dst self.redirect4_tos self.redirect4_set
+        self.redirect4_gw self.groups4_len self.groups6_len self.groups4
+        self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
+        self.has_pmtu6 self.ident4 self.link_mtu6 self.six self.acquiring4
+        self.pmtu4 self.address_limits self.route_limits destination addresses
+        0#usize
 
 end fictionet_layer_ip

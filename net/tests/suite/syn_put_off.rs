@@ -1,0 +1,93 @@
+//! A dial on bare IP to a peer whose path is so narrow that IPv4 sends without
+//! DF, right after the host sent such datagrams to 64 other destinations: the
+//! SYN goes at once, and again a second after it first went (RFC 6298 rule
+//! (2.1)).
+
+use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::udp::DfMode;
+use fictionet_net::time::{Duration, Instant};
+use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::{
+    Limits, Net,
+    phy::{Device, DeviceCapabilities, Medium},
+};
+
+use super::pair::unreachable;
+
+/// A link of bare IP that keeps what the host sends.
+#[derive(Default)]
+struct Wire {
+    rx: Vec<Vec<u8>>,
+    sent: Vec<Vec<u8>>,
+    frame: Vec<u8>,
+}
+
+impl Device for Wire {
+    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        self.frame = self.rx.pop()?;
+        Some(&self.frame)
+    }
+    fn release(&mut self) {}
+    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+        self.frame = vec![0; len];
+        Some(&mut self.frame)
+    }
+    fn send(&mut self) {
+        self.sent.push(core::mem::take(&mut self.frame));
+    }
+    fn capabilities(&self) -> DeviceCapabilities {
+        DeviceCapabilities {
+            medium: Medium::Ip,
+            max_transmission_unit: 1500,
+            ..DeviceCapabilities::default()
+        }
+    }
+}
+
+#[test]
+fn a_syn_without_df_goes_at_once_and_again_in_time() {
+    let mut wire = Wire::default();
+    let mut now = Instant::ZERO;
+    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
+        .limits(Limits::new().tcp(1, 4096, 4096).udp(2, 16, 8192))
+        .build(&mut wire, now)
+        .unwrap();
+    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+        .unwrap();
+    // A router reports a narrow path to 10.0.0.2, so IPv4 sends there without DF.
+    let peer = IpAddress::v4(10, 0, 0, 2);
+    let udp = net.bind_udp(8).unwrap();
+    net.udp_mut(&udp)
+        .send_to(&[7; 1000], IpEndpoint::new(peer, 9000))
+        .unwrap();
+    net.poll(now, &mut wire);
+    let quote = wire.sent.pop().expect("the datagram");
+    wire.rx.push(unreachable(4, 68, &quote[..28]));
+    net.poll(now, &mut wire);
+    // Datagrams without DF to 64 other destinations.
+    let udp = net.bind_udp_with(9, |o| o.df_mode = DfMode::Dont).unwrap();
+    for group in 1..=64 {
+        let to = IpEndpoint::new(IpAddress::v4(239, 0, 0, group), 9000);
+        net.udp_mut(&udp).send_to(b"a", to).unwrap();
+        net.poll(now, &mut wire);
+    }
+    wire.sent.clear();
+
+    let client = net.connect(IpEndpoint::new(peer, 80), 0).unwrap();
+    let dialed = now.total_millis();
+    let mut times = Vec::new();
+    while net.tcp(&client).status().unwrap().state != State::Closed {
+        net.poll(now, &mut wire);
+        let syns = wire.sent.drain(..).filter(|p| p[9] == 6);
+        times.extend(syns.map(|_| now.total_millis()));
+        now += net
+            .poll_delay(now)
+            .unwrap_or(Duration::from_secs(1))
+            .max(Duration::from_millis(1));
+    }
+    assert!(
+        times.len() > 1 && times[0] == dialed && times[1] <= dialed + 1_001,
+        "the SYNs went at {times:?} ms, and the connection ended by {} ms",
+        now.total_millis()
+    );
+}

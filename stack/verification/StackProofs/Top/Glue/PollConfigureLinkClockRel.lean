@@ -140,8 +140,7 @@ def CombinedLinkMonotonicGuard {R MB : Usize} (self : Stack R MB) (addrs6Len : U
 
 /-- The whole Link half of one accepted configuration, with its IPv6 calls,
 from a Link already at a later clock `t₀`: the withdrawals at `t₀`, the
-installs at the stack's clock. With nothing installed the clock stays `t₀`. Without `spaced` it is false
-(`PollConfigureLinkUnspaced`). -/
+installs at the stack's clock. With nothing installed the clock stays `t₀`. -/
 theorem NativeStackConfigureStages.LinkCalls.linkClockRel_from_lag {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
@@ -150,24 +149,22 @@ theorem NativeStackConfigureStages.LinkCalls.linkClockRel_from_lag {R MB : Usize
     {gone added : List U128} {t₀ : U64} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : stages.LinkCalls gone added)
     (hMono : added = [] ∨ t₀.val ≤ self.last_now.val)
-    (hrel : LinkClockRel c₀ self.link t₀ g₁ h₁)
-    (spaced : self.link.now.val < t₀.val → EmptySpaced self.link) :
+    (hrel : LinkClockRel c₀ self.link t₀ g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ out.link (if added = [] then t₀ else self.last_now) (g₁ ++ es₁) h₁ ∧
       linkRequests6 es₁ = withdrawals6 t₀.val gone ++ installs6 self.last_now.val added ∧
       out.link.now = self.link.now ∧ out.link.medium = self.link.medium := by
-  obtain ⟨one, ⟨rel, clock, _⟩, withdrawn⟩ := calls.replay_withdrawn (time := t₀.val)
-    (Rel := fun s l => LinkClockRel c₀ s t₀ l h₁ ∧ s.now = self.link.now ∧
-      (self.link.now.val < t₀.val → EmptySpaced s))
-    (fun request ⟨rel, clock, spaced⟩ => by
+  obtain ⟨one, ⟨rel, _⟩, withdrawn⟩ := calls.replay_withdrawn (time := t₀.val)
+    (Rel := fun s l => LinkClockRel c₀ s t₀ l h₁ ∧ s.now = self.link.now)
+    (fun request ⟨rel, clock⟩ => by
       obtain ⟨next, run, same, after⟩ := rel.address4_step request
-      exact ⟨next, _, run, ⟨after, same.trans clock, fun behind => (spaced behind).address4 run⟩, rfl⟩)
-    (fun addresses ⟨rel, clock, spaced⟩ => by
-      obtain ⟨next, run, same, after⟩ := rel.set_ipv4_broadcasts_step (by rwa [clock]) addresses
-      exact ⟨next, _, run, ⟨after, same.trans clock, fun behind => (spaced behind).set_ipv4_broadcasts run⟩, rfl⟩)
-    (fun address ⟨rel, clock, spaced⟩ => by
+      exact ⟨next, _, run, ⟨after, same.trans clock⟩, rfl⟩)
+    (fun addresses ⟨rel, clock⟩ => by
+      obtain ⟨next, run, same, after⟩ := rel.set_ipv4_broadcasts_step addresses
+      exact ⟨next, _, run, ⟨after, same.trans clock⟩, rfl⟩)
+    (fun address ⟨rel, clock⟩ => by
       obtain ⟨next, _, _, run, same, after⟩ := rel.request6_withdraw_step (reqNow := self.last_now) address
-      exact ⟨next, _, run, ⟨after, same.trans clock, fun behind => (spaced behind).request run⟩, rfl⟩)
-    ⟨hrel, rfl, spaced⟩
+      exact ⟨next, _, run, ⟨after, same.trans clock⟩, rfl⟩)
+    ⟨hrel, rfl⟩
   obtain ⟨two, rel, _, installed, _⟩ := calls.installs.linkClockRel hMono rel
   rw [← stages.returned_layers.1, List.append_assoc] at rel
   exact ⟨one ++ two, rel, by rw [linkRequests6_append, withdrawn, installed],
@@ -191,7 +188,6 @@ theorem NativeStackConfigureStages.LinkCalls.linkClockRel {R MB : Usize}
       (added = [] → LinkConfigRel c₀ out.link (g₁ ++ es₁) h₁) := by
   obtain ⟨es₁, rel, requests, clock, medium⟩ :=
     calls.linkClockRel_from_lag hMono (LinkClockRel.of_linkConfigRel hrel)
-      fun behind => absurd behind (Nat.lt_irrefl _)
   refine ⟨es₁, rel, requests, clock, medium, fun skipped => ?_⟩
   rw [ite_eq_left skipped] at rel
   exact rel.to_linkConfigRel clock
@@ -231,8 +227,7 @@ theorem stack_configure_link_preserves_linkClockRel {R MB : Usize}
 
 /-- Native `Stack.configure = ok (true, out)` also composes directly from an
 already-lagging `LinkClockRel c₀ self.link t₀ g₁ h₁` whenever
-`addrs6Len = 0#usize ∨ t₀.val ≤ self.last_now.val`. Without `spaced` it is false
-(`PollConfigureLinkUnspaced`). -/
+`addrs6Len = 0#usize ∨ t₀.val ≤ self.last_now.val`. -/
 theorem stack_configure_link_preserves_linkClockRel_from_lag {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
@@ -240,8 +235,7 @@ theorem stack_configure_link_preserves_linkClockRel_from_lag {R MB : Usize}
     {t₀ : U64} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (hMono : addrs6Len = 0#usize ∨ t₀.val ≤ self.last_now.val)
-    (hrel : LinkClockRel c₀ self.link t₀ g₁ h₁)
-    (spaced : self.link.now.val < t₀.val → EmptySpaced self.link) :
+    (hrel : LinkClockRel c₀ self.link t₀ g₁ h₁) :
     let nextTarget : U64 := if addrs6Len = 0#usize then t₀ else self.last_now
     ∃ es₁,
       LinkClockRel c₀ out.link nextTarget (g₁ ++ es₁) h₁ ∧
@@ -249,7 +243,7 @@ theorem stack_configure_link_preserves_linkClockRel_from_lag {R MB : Usize}
   intro nextTarget
   obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
   obtain ⟨gone, added, calls⟩ := stages.linkCalls
-  obtain ⟨es₁, rel, _, clock, medium⟩ := calls.linkClockRel_from_lag (hMono.imp_left calls.none_asked) hrel spaced
+  obtain ⟨es₁, rel, _, clock, medium⟩ := calls.linkClockRel_from_lag (hMono.imp_left calls.none_asked) hrel
   by_cases nothing : addrs6Len = 0#usize
   · simp only [nextTarget, nothing, ↓reduceIte]
     rw [ite_eq_left (calls.none_asked nothing)] at rel

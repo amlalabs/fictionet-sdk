@@ -3,7 +3,6 @@ module
 public import FictionetLayerIp.Groups.Ip_wake_deferred
 import all FictionetLayerIp.Groups.Ip_wake_deferred
 public import FictionetCoreCounted.layer_call_time
-public import FictionetLayerIpCounted.Host_identification_wake
 public import FictionetLayerIpCounted.reasm_Reassembly_wake
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -51,14 +50,9 @@ def Ip.wake_deferred
   let at1 ← if rw < «at»
               then _root_.Counted.C.pure rw
               else _root_.Counted.C.pure «at»
-  let at2 ←
-    if self1.host.want_wake < at1
-    then _root_.Counted.C.pure self1.host.want_wake
-    else _root_.Counted.C.pure at1
-  let ident ← Host.identification_wake memoryMemoryInst self1.host
-  if ident < at2
-  then _root_.Counted.C.pure ident
-  else _root_.Counted.C.pure at2
+  if self1.host.want_wake < at1
+  then _root_.Counted.C.pure self1.host.want_wake
+  else _root_.Counted.C.pure at1
 
 theorem Ip.wake_deferred.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -76,7 +70,6 @@ theorem Ip.wake_deferred.up
     Up (fictionet_layer_ip.Ip.wake_deferred memoryMemoryInst self retry) (Ip.wake_deferred memoryMemoryInst self retry) := by
   have := @fictionet_core.Counted.layer.call_time.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.wake.up
-  have := @fictionet_layer_ip.Counted.Host.identification_wake.up
   unfold fictionet_layer_ip.Ip.wake_deferred Ip.wake_deferred
   count_walk
 
@@ -96,7 +89,6 @@ theorem Ip.wake_deferred.down
     Down (fictionet_layer_ip.Ip.wake_deferred memoryMemoryInst self retry) (Ip.wake_deferred memoryMemoryInst self retry) := by
   have := @fictionet_core.Counted.layer.call_time.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.wake.down
-  have := @fictionet_layer_ip.Counted.Host.identification_wake.down
   unfold fictionet_layer_ip.Ip.wake_deferred Ip.wake_deferred
   count_walk
 

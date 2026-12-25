@@ -162,7 +162,7 @@ def nsAtCount (eff : U64) (l : ArrayLink) : Nat :=
 
 def arpSlotCanAsk (eff : U64) (n : Neighbour) : Bool :=
   match n.kept with
-  | .Empty => decide (n.until = 0#u64) || whenSpaced eff 1000 n.asked
+  | .Empty => true
   | _ => whenSpaced eff 1000 n.asked
 
 def arpAtCount (eff : U64) (l : ArrayLink) : Nat :=

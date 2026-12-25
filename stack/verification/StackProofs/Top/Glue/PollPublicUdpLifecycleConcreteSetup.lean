@@ -306,7 +306,7 @@ theorem concrete_tcp_new (key : Std.Array U8 32#usize) :
 `UdpSocketTableInv` on the resulting 2-row socket set. -/
 theorem concrete_standard_arenas_and_socketSet_new_witness :
     arena_mtu R0 MB0 = ok 1500#usize ∧
-    (∃ ip, ip_layer R0 MB0 1500#usize = ok (some ip)) ∧
+    (∀ ipv4Key, ∃ ip, ip_layer R0 MB0 1500#usize ipv4Key = ok (some ip)) ∧
     ∃ tcp₀ tcpHost udpState ss,
       fictionet_layer_tcp.Tcp.new borrowTcpMemory concreteTcpCfg concreteTcpArenas concreteKey = ok (some tcp₀) ∧
       fictionet_layer_tcp.Tcp.set_device_mtu borrowTcpMemory tcp₀ 1500#u32 = ok tcpHost ∧

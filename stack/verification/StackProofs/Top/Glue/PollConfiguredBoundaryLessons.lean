@@ -6,6 +6,7 @@ import StackProofs.Lemmas.HeadlineResolution
 import StackProofs.Lemmas.IpLessons
 import StackProofs.Lemmas.TcpQuiet
 import IpLayer.Top.Join.Retries
+import IpLayer.Top.Rfc.NoticeDone
 import TcpLayer.Top.Join.ResolutionSettleMeets
 import UdpLayer.Top.Join.ReportPullResolution
 import LinkLayer.Top.Form.Ethernet.Meets
@@ -269,10 +270,12 @@ theorem IpBoundaryWitness.of_ringWf_and_fields {R MB : Usize} {E₂ : Type}
   deferredFor retry hDef rel := by
     obtain ⟨rOpt, hRun, _⟩ := ip_deferred_for_of_ringWf hDef (ringWf rel) retry
     exact ⟨_, hRun, keepsRetry _ rOpt rel⟩
-  lowerProgress rel := by
-    rcases IpEffect.ip_lower_progress_effect (ipMem R MB) _ with hSame | hClear
-    · exact ⟨_, hSame, rel⟩
-    · exact ⟨_, hClear, keepsRetry core.num.U64.MAX none rel⟩
+  lowerProgress := by
+    intro u _ _ rel
+    obtain ⟨v, run⟩ := IpLayerTop.lower_progress_returns (ipMem R MB) u
+    refine ⟨v, run, ?_⟩
+    rw [IpLayerTop.lower_progress_shape (ipMem R MB) run]
+    exact keepsRetry _ _ rel
   takeFailedV6 rel :=
     ⟨_, _, IpEffect.ip_take_failed_v6_effect (ipMem R MB) _, keepsClearFailedV6 rel⟩
   recordFailed := recordFailed

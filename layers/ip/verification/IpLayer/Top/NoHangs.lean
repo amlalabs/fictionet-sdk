@@ -1,6 +1,7 @@
 import IpLayer.Step.Build
 import IpLayer.Top.Rfc.BuildRel
 import IpLayer.Top.NoHangs.Rel
+import IpLayer.Top.Rfc.ExceptIds4
 
 /-! # IP does not hang
 
@@ -67,7 +68,9 @@ theorem ip_no_hangs
         (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
           mem)
         (IpLayerTop.ipTransportApi mem)
-        (FictionetSpec.Ip.Host.Whole.whole
+        (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
           (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
             config.reassembly_timeout_ms config.loopback
             (addrs4.val.map fun e => (e.address, e.«prefix»))
@@ -98,7 +101,7 @@ theorem ip_no_hangs
   refine ⟨IpRelHosts mem H config addrs4.val g4' g6'
       (fun q => q.slots = s₀.reasm.count.val ∧ q.ring = s₀.host.icmp.count.val),
     ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun q₀ hs hr => ⟨hs, hr⟩) hH rfl rfl rfl rfl⟩, ?_⟩
-  exact ⟨ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH,
+  exact ⟨ip_meets_rfc_exceptIds4 mem H config addrs4.val g4' g6' hH,
     IpLayerNoHangs.ip_rel_no_hangs mem H config addrs4.val g4' g6'
       s₀.reasm.count.val s₀.host.icmp.count.val hH⟩
 

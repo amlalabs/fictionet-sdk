@@ -70,19 +70,19 @@ successful public UDP additions from the returned socket set. -/
 theorem standard_owned_interface_and_udp_pair
     {D : Type} (driver : device.Device D) (dev : D)
     (address : Option (Array U8 6#usize)) (sources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource) (now : time.Instant)
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     {caps : device.DeviceCapabilities} {medium : fictionet_layer_link.Medium} {mac : Array U8 6#usize}
     (capabilities : driver.capabilities dev = ok caps)
     (linkConfig : iface.link_of caps address = ok (medium, mac, 1500#usize))
     (valid : LinkEffect.isInvalidEthAddress medium mac = false) :
     ∃ (s : iface.InterfaceOf 7172#usize 6000#usize) (ss s₁ s₂ : AppVecSockets) (a b : sockets.UdpHandle),
-      iface.InterfaceOf.new 7172#usize 6000#usize driver address sources ports dev now =
+      iface.InterfaceOf.new 7172#usize 6000#usize driver address sources ports ipv4Ids dev now =
         ok (some s, dev) ∧ s.cx.device_ip_mtu = 1500#u32 ∧
       StandardOwnedSocketStart id tcpKey udpKey s.cx.device_ip_mtu ss ∧
       StandardOwnedUdpPair ss s₁ s₂ a b := by
   obtain ⟨s, ss, makesInterface, mtu, start⟩ := standard_owned_interface_and_sockets
-    driver dev address sources ports now id tcpKey udpKey capabilities linkConfig valid
+    driver dev address sources ports ipv4Ids now id tcpKey udpKey capabilities linkConfig valid
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair start
   exact ⟨s, ss, s₁, s₂, a, b, makesInterface, mtu, start, pair⟩
 

@@ -10,14 +10,14 @@ namespace StackGlue.Poll
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
 variable {id : U32} {tcpKey udpKey : Array U8 32#usize}
 variable {serverPort clientPort : U16}
 
 /-- Apply native listener rearm and send the first echo request on the same
 established pair, with the fresh native listener remaining in slot 2. -/
 theorem bare_ip_loopback_tcp_first_echo_after_rearm_with_server_name
-    (handshake : BareIpLoopbackThreeHandshake sources ports id tcpKey udpKey serverPort clientPort)
+    (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) :
     ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
@@ -173,7 +173,7 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm_with_server_name
   exact ⟨after, fresh, listening, serverEntry, clientEntry, accepted, continuity, listenState, serverRun, clientRun, serverName, next⟩
 
 theorem bare_ip_loopback_tcp_first_echo_after_rearm
-    (handshake : BareIpLoopbackThreeHandshake sources ports id tcpKey udpKey serverPort clientPort)
+    (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) :
     ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
@@ -203,7 +203,7 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm
 
 /-- Native receipt of the first six bytes on the rearmed server. -/
 theorem bare_ip_loopback_tcp_first_echo_receive_after_rearm_with_server_name
-    (handshake : BareIpLoopbackThreeHandshake sources ports id tcpKey udpKey serverPort clientPort)
+    (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) :
     ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
@@ -245,7 +245,7 @@ theorem bare_ip_loopback_tcp_first_echo_receive_after_rearm_with_server_name
       continuity.hostCookieSentAt⟩
 
 theorem bare_ip_loopback_tcp_first_echo_receive_after_rearm
-    (handshake : BareIpLoopbackThreeHandshake sources ports id tcpKey udpKey serverPort clientPort)
+    (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) :
     ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),

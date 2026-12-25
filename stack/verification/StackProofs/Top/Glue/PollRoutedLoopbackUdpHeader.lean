@@ -64,7 +64,7 @@ route, no redirect, no path MTU, and the native next hop `hop` for the peer. -/
 structure RoutedHostReady (h : StackHost R0 MB0) (hop : U32) : Prop where
   addressCount : h.v4_len = 1#usize
   address : h.v4.val[0]? = some bareIpLoopbackCidr
-  config : h.config = { initStackIpConfig 1500#usize true with gateway4 := routedDefault4 }
+  config : h.config = { initStackIpConfig 1500#usize true h.config.ipv4_id_key with gateway4 := routedDefault4 }
   lastRoute : h.last4 = (0#u32, none)
   noRedirect : h.redirect4_set = false
   routesOn : h.routes4_len = 2#usize
@@ -207,18 +207,13 @@ theorem routed_loopback_ipv4_header (ip : StackEffect.StackIp R0 MB0) (hop : U32
     simp only [ready.noPmtu, Bool.false_eq_true, ↓reduceIte]
     change ok ip.host.payload_max.1 = _
     exact congrArg ok ready.payloadLimit
-  have df : Host.send_df4 ipm ip.host req.df_mode routedPeer4 = ok .Set := by
-    rw [IpEffect.send_df4_eq]
-    change (if ip.host.has_pmtu4 then _ else _) = _
-    rw [ready.noPmtu]
-    rfl
-  have header4 : Host.header4 ipm ip.host req bareIpLoopbackCidr.address routedPeer4
+  have header4 : Host.header4 ipm ip.host req routedPeer4
       (some hopAddress) = ok (.Now header) :=
-    IpEffect.header4_now ipm limit fromRoute (.inl df)
+    IpEffect.header4_now ipm limit fromRoute
   have ttl : IpEffect.ttl4 ip.host req ≠ 0#u8 := by
     change ip.host.config.hop_limit ≠ _
     rw [ready.config]
-    decide
+    exact (by decide : (64#u8 : U8) ≠ 0#u8)
   have cacheEmpty : IpEffect.cachedHop4 ip.host.last4 routedPeer4 = none := by
     rw [ready.lastRoute]
     rfl

@@ -659,6 +659,11 @@ def apply6ClaimVal (s : ArrayLink) (address : U128) (solicit : nd.Solicit) : nd.
     | .Nothing => .Peer
     | .Multicast | .Unicast => .Send
 
+theorem apply6ClaimVal_multicast (s : ArrayLink) (address : U128) :
+    apply6ClaimVal s address .Multicast ≠ .Peer := by
+  unfold apply6ClaimVal
+  split <;> simp
+
 /-- Mapping from native `nd.Claim` to model `Link.Calls.EvictClaim`. -/
 def readEvictClaim (requester : _root_.Link.Nd.Ip6) : nd.Claim → _root_.Link.Calls.EvictClaim
   | .Peer => .peer requester

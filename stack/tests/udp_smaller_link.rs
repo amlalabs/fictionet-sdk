@@ -6,7 +6,7 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, DadSource, NdSource, PortSource};
+use fictionet_core::{Address, DadSource, Ipv4IdKey, NdSource, PortSource};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_layer_tcp::{Conn, Run, Tcp};
 use fictionet_layer_udp::{
@@ -180,6 +180,7 @@ fn on_link(mtu: usize) -> (Interface, Wire) {
         None,
         sources,
         PortSource::new([5; 32]),
+        Ipv4IdKey::new([6; 32]),
         &mut wire,
         Instant::ZERO,
     )

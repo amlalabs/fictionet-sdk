@@ -42,7 +42,7 @@ def iface.InterfaceOf.new
     | wire.HardwareAddress.Ethernet a => ok (some a)
   let (o, device1) ←
     fictionet_stack.iface.InterfaceOf.new R MB fictionet_stackdeviceDeviceInst
-      address config.link_sources config.ports device now
+      address config.link_sources config.ports config.ipv4_ids device now
   match o with
   | none => ok (core.result.Result.Err (), device1)
   | some below =>

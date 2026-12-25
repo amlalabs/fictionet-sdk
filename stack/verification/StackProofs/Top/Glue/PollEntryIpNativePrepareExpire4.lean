@@ -65,7 +65,6 @@ structure NativeEndSlot4Post
   now_eq : h1.now = eff
   limit_last : h1.limit.last = s.host.limit.last
   want_wake : h1.want_wake = s.host.want_wake
-  ident4_wake : h1.ident4_wake = s.host.ident4_wake
   last6_eq : h1.last6 = s.host.last6
   last6_until_eq : h1.last6_until = s.host.last6_until
   pmtu6_eq : h1.pmtu6 = s.host.pmtu6
@@ -226,7 +225,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
             simp only [List.append_nil]
           rw [hqeq]; exact hmk_inv { s.host with now := eff } q hinv_eff rfl
         count := hfree_post.count_eq, data_max := hfree_post.data_max_eq, holding := hfree_post.holding_eq
-        now_eq := rfl, limit_last := rfl, want_wake := rfl, ident4_wake := rfl
+        now_eq := rfl, limit_last := rfl, want_wake := rfl
         last6_eq := rfl, last6_until_eq := rfl, pmtu6_eq := rfl, has_pmtu6_eq := rfl
         path_mtu_entries_eq := rfl, payload_max_eq := rfl, config_eq := rfl, redir_eq := rfl
         icmp_count := rfl, icmp_len := by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega
@@ -568,7 +567,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
             inv := hmk_inv h1 { q with owed := q.owed ++ owe } hsp.inv rfl
             count := hfree_post.count_eq, data_max := hfree_post.data_max_eq, holding := hfree_post.holding_eq
             now_eq := hsp.now_eq, limit_last := congrArg icmp.Limit.last hsp.limit_eq
-            want_wake := hsp.want_wake_eq, ident4_wake := hsp.ident4_wake_eq
+            want_wake := hsp.want_wake_eq
             last6_eq := hsp.last6_eq, last6_until_eq := hsp.last6_until_eq
             pmtu6_eq := hsp.pmtu6_eq, has_pmtu6_eq := hsp.has_pmtu6_eq
             path_mtu_entries_eq := hsp.path_mtu_entries_eq, payload_max_eq := hsp.payload_max_eq
@@ -632,7 +631,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
           simp only [List.append_nil]
         rw [hqeq]; exact hmk_inv { s.host with now := eff } q hinv_eff rfl
       count := hfree_post.count_eq, data_max := hfree_post.data_max_eq, holding := hfree_post.holding_eq
-      now_eq := rfl, limit_last := rfl, want_wake := rfl, ident4_wake := rfl
+      now_eq := rfl, limit_last := rfl, want_wake := rfl
       last6_eq := rfl, last6_until_eq := rfl, pmtu6_eq := rfl, has_pmtu6_eq := rfl
       path_mtu_entries_eq := rfl, payload_max_eq := rfl, config_eq := rfl, redir_eq := rfl
       icmp_count := rfl, icmp_len := by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega

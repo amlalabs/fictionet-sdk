@@ -74,13 +74,13 @@ def AdmittedNativePollLive (bundle : Bundle) (deviceMtu : U32)
 once the matching socket constructor has supplied socket readiness. -/
 theorem admittedNativePollReady_of_new
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB} {ss : Sockets}
-    (created : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (created : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (socketsReady : PrefixUdp.socketReady udp ss) :
     AdmittedNativePollReady udp s ss :=
-  ⟨socketsReady, iface_new_lowerStackReady driver address linkSources ports created,
-    (iface_new_initial_facts driver address linkSources ports dev dev' now s created).ifaceInvariants.lastNowLeMax,
+  ⟨socketsReady, iface_new_lowerStackReady driver address linkSources ports ipv4Ids created,
+    (iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s created).ifaceInvariants.lastNowLeMax,
     iface_new_udpSourcesValid created⟩
 
 /-- Closing updates TCP rows and their histories while preserving all native
@@ -196,7 +196,7 @@ headline's socket constructor proof. -/
 def AdmittedClockPublicPollAssembly.of_native_live
     {s : iface.InterfaceOf R MB} {ss : Sockets}
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant}
     {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
     {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpSettleCall TcpSettleAnswer} {b₃ : Nat}
@@ -213,7 +213,7 @@ def AdmittedClockPublicPollAssembly.of_native_live
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (seed : AdmittedLayerStatesLive bundle (joinedView s ss initControl))
     (receipts : AdmittedPollStepReceipts driver tcp udp
       (openPollAddressedConfigApi tcp udp s.cx.device_ip_mtu false)

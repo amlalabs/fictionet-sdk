@@ -33,7 +33,7 @@ structure NetStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (address : Std.Array U8 6#usize)
     (mtu : Usize)
     (loopback : Bool)
-    (sources : fictionet_layer_link.Sources)
+    (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (st : Stack R MB)
     (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow)
@@ -43,7 +43,7 @@ structure NetStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (uhost : fictionet_layer_udp.memory.HostConfig)
     (uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD)
     (udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD) : Prop where
-  stack_new : netStackNew R MB medium address mtu loopback sources = ok (some st)
+  stack_new : netStackNew R MB medium address mtu loopback sources ipv4Ids = ok (some st)
   mtu_lo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val
   tcp_owed_lawful : Machines.Storage.SliceLawful
     tmem.coreconvertAsRefSelf_OwedSliceOwedInst
@@ -77,14 +77,14 @@ structure NetStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 /-- The rows are cleared by construction before the stack starts polling. -/
 theorem NetStackInit.tcp_waiters_cleared {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize} {mtu : Usize}
-    {loopback : Bool} {sources : fictionet_layer_link.Sources} {st : Stack R MB}
+    {loopback : Bool} {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {st : Stack R MB}
     {tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow}
     {tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {tn : Usize}
     {umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD}
     {ucfg : fictionet_layer_udp.memory.Config} {uhost : fictionet_layer_udp.memory.HostConfig}
     {uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD}
     {udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD}
-    (init : NetStackInit medium address mtu loopback sources st tmem tcp₀ tn umem ucfg uhost uarenas udp₀) :
+    (init : NetStackInit medium address mtu loopback sources ipv4Ids st tmem tcp₀ tn umem ucfg uhost uarenas udp₀) :
     TcpLayerTop.RowsUntagged tmem tcp₀.rows := by
   obtain ⟨config, arenas, key, initial, start, device⟩ := init.tcp_started
   exact (TcpLayerTop.RowsUntagged.of_new init.tcp_rows_lawful start).on_device device
@@ -109,20 +109,20 @@ lessons recorded as its `pathTooBig` calls and what IP took from below handed
 up by the link (`StackTcpHandOff.linkV6Ok`). -/
 theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
     (hlink : LinkMeetsRfcProducer)
-    {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize} {mtu : Usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {st : Stack R MB}
+    {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize} {mtu : Usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {st : Stack R MB}
     {tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow} (cfgOf : Secret → TcpProtoSpec.LocalConfig)
     (secret : Secret) (tolPpm : Nat) (tcfg : TcpProtoSpec.EndpointConfig)
     {tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {tn : Usize}
     {umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD} {ucfg : fictionet_layer_udp.memory.Config}
     {uhost : fictionet_layer_udp.memory.HostConfig} {uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD}
     {udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD}
-    (hinit : NetStackInit medium address mtu loopback sources st tmem tcp₀ tn umem ucfg uhost uarenas udp₀) :
+    (hinit : NetStackInit medium address mtu loopback sources ipv4Ids st tmem tcp₀ tn umem ucfg uhost uarenas udp₀) :
     ∃ Rel, Rel (netStackOf st tcp₀ udp₀) [] [] ∧ Machines.Calls.StackMeetsRfcBelow netRouted netLinkTakes
         (netIpTakes R MB) (netTcpTakes tmem) (netUdpTakes umem)
         (netTell₂ R MB) (netRead₂ tmem umem) netTell₁ (netRead₁ R MB tmem umem)
         netLinkApi (netIpApi R MB) (Machines.Calls.Api.none _) (netUdpApi umem)
         (netLinkRfc medium address sources mtu) _root_.Link.Calls.linkReading
-        (netIpRfc mtu loopback) RfcFormIpReading.ipReading
+        (netIpRfc mtu loopback ipv4Ids.seed) RfcFormIpReading.ipReading
         (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcfg)
         tcpReadingN
         (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpResolutionReading
@@ -136,7 +136,7 @@ theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
         (fun rq n => n = rq.payload.val) (fun _ _ => True) (fun _ _ => True)
         none (some Udp.Host.udpArrivalEvidence) true := by
   obtain ⟨⟨larenas, _, hlink_new⟩, limits, ip_built, _, hip_build, hip_eq⟩ :=
-    net_stack_new_parts medium address mtu loopback sources st hinit.mtu_lo hinit.stack_new
+    net_stack_new_parts medium address mtu loopback sources ipv4Ids st hinit.mtu_lo hinit.stack_new
   obtain ⟨Rel₁, start₁, m₁, shape₁⟩ :=
     hlink fictionet_layer_link.memory.Config.DEFAULT larenas medium address sources
       (UScalar.cast .U32 mtu) st.link hlink_new
@@ -155,12 +155,12 @@ theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
       (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
       (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
       (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
-      (stackIpConfig mtu loopback) limits (stackIpArenas R MB)
+      (stackIpConfig mtu loopback ipv4Ids.seed) limits (stackIpArenas R MB)
       (emptySlice _) (emptySlice _) (emptySlice _) (emptySlice _)
       ip_built hip_build 1#u64
   rw [← hip_eq] at start₂
   have m₂' : Machines.Calls.MeetsRfc (netIpTakes R MB) (netIpApi R MB)
-      (netIpRfc mtu loopback) RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen
+      (netIpRfc mtu loopback ipv4Ids.seed) RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen
       (fun _ _ => True) (Machines.Calls.pairBack Udp.Host.udpBack) Rel₂
       (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true := by
     rw [← ipBackUp_eq_pairBack]
@@ -202,7 +202,7 @@ theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
     (fun _ _ _ _ _ _ _ _ => trivial)
   exact Machines.Calls.stack_meets_rfc_below
     (fun g T => StackIpLessons.ip_lessons (IpMem R MB) (okT := fun now => now = T) (valid := fun _ => True)
-      (I := Machines.Calls.Within Rel₂ (netIpRfc mtu loopback) (Machines.Calls.middles g) T)
+      (I := Machines.Calls.Within Rel₂ (netIpRfc mtu loopback ipv4Ids.seed) (Machines.Calls.middles g) T)
       (Machines.Calls.LearnsQuiet.pair
         (StackJoinParts.LearnsQuiet.within q₃ (fun r => keeps₃ _ _ _ r) _ _ T)
         (StackJoinParts.LearnsQuiet.within q₄ (fun ⟨q, tagged, related, stable⟩ =>
@@ -222,7 +222,7 @@ theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
     (StackTcpHandOff.link_hands_v6_ok (Rel := Rel₁) _ _ _ _ _ _ _ _ _ (UScalar.cast .U32 mtu)
       (fun _ _ _ r => m₁.kept r))
     (fun s h x i mem => StackHeadlineJoin.ip_hands_udp_evidence (Rel := Rel₂)
-      (fun _ _ _ r => m₂'.kept r) s h x i.1 mem)
+      (fun _ _ _ r => IpLayerTop.kept_anyIds4 (m₂'.kept r)) s h x i.1 mem)
     (fun s pr rq hd _ heq => IpLayerPads.pads_nothing (IpMem R MB) s pr rq hd trivial heq)
     (fun s pr rq hd _ heq => TcpLayerTop.pads_nothing tmem s pr rq hd trivial heq)
     (UdpLayerTop.pads_nothing umem _)
@@ -237,14 +237,14 @@ theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
 /-- Parameterized driven-run timeliness theorem (`net_on_time_of_link`). -/
 theorem net_on_time_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
     (hlink : LinkMeetsRfcProducer)
-    {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize} {mtu : Usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {st : Stack R MB}
+    {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize} {mtu : Usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {st : Stack R MB}
     {tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow} (cfgOf : Secret → TcpProtoSpec.LocalConfig)
     (secret : Secret) (tolPpm : Nat) (tcfg : TcpProtoSpec.EndpointConfig)
     {tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {tn : Usize}
     {umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD} {ucfg : fictionet_layer_udp.memory.Config}
     {uhost : fictionet_layer_udp.memory.HostConfig} {uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD}
     {udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD}
-    (hinit : NetStackInit medium address mtu loopback sources st tmem tcp₀ tn umem ucfg uhost uarenas udp₀)
+    (hinit : NetStackInit medium address mtu loopback sources ipv4Ids st tmem tcp₀ tn umem ucfg uhost uarenas udp₀)
     {T : Nat} {s} {D : List Nat}
     (run : Machines.Calls.DrivenReach (netStackT R MB tmem umem)
       (Machines.Calls.stackApi (Machines.Calls.Api.none _) (netUdpApi umem))
@@ -254,7 +254,7 @@ theorem net_on_time_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
       (netStackOf st tcp₀ udp₀) T s D) :
     StackOnTime StackIpTold.ipLessonCall StackIpTold.ipLessonAnswer netRouted
       (netLinkRfc medium address sources mtu) _root_.Link.Calls.linkReading
-      (netIpRfc mtu loopback) RfcFormIpReading.ipReading
+      (netIpRfc mtu loopback ipv4Ids.seed) RfcFormIpReading.ipReading
       (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcfg)
       tcpReadingN
       (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpResolutionReading

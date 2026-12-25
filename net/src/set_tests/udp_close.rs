@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use std::vec;
 use std::vec::Vec;
 
-use crate::iface::{InvalidHandle, LinkSources};
+use crate::iface::{InvalidHandle, Ipv4IdKey, LinkSources};
 use crate::phy::{Device, DeviceCapabilities, Medium};
 use crate::socket::udp::{BindError, UdpRecvError, UdpSendError};
 use crate::time::Instant;
@@ -79,6 +79,7 @@ pub(super) fn config(last: u8) -> Config {
             nd: NdSource::new([last ^ 2; 32]),
             dad: DadSource::new([last ^ 3; 32]),
         },
+        Ipv4IdKey::new([last ^ 5; 32]),
     )
     .udp_ports(UdpPortSource::new([last ^ 4; 32]))
 }

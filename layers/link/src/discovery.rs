@@ -518,17 +518,18 @@ impl<M: Memory> Link<M> {
             entry: en,
             since: before.since,
             deadline: before.deadline,
-            sent: before.sent,
+            sent: if moved { 0 } else { before.sent },
             failed: false,
             want_ns,
             ns_spaced_from,
+            confirmed: if fresh { When::Never } else { before.confirmed },
         };
         let confirms = matches!(confirmed, Confirmed::Yes) & matches!(en.reach, Reach::Reachable);
         let re_solicit = !moved & !matches!(actions.solicit, Solicit::Nothing);
         if moved | confirms | re_solicit {
             place.since = now;
-            if moved {
-                place.sent = 0;
+            if matches!(en.reach, Reach::Reachable) {
+                place.confirmed = When::At(now);
             }
             place.deadline = match en.reach {
                 Reach::Reachable => active_at(now.saturating_add(self.nd.reachable_ms)),
@@ -743,17 +744,15 @@ impl<M: Memory> Link<M> {
         {
             return;
         }
-        // A router's resolution always finds a place (its places are kept
-        // for it); another's leaves one place inactive.
-        let listed = self.nd.is_router(address);
-        if !listed & (self.nd.active_count() + 1 >= self.nd.cache_len()) {
-            return;
-        }
         let claim = self.claim_of(address, Solicit::Multicast);
         if self.nd.victim(claim) == self.nd.cache_len() {
             return;
         }
-        let router = if listed { IsRouter::Yes } else { IsRouter::No };
+        let router = if self.nd.is_router(address) {
+            IsRouter::Yes
+        } else {
+            IsRouter::No
+        };
         let (after, actions) = nd::nud_step(None, Event::Send(router));
         self.apply6(now, address, after, actions, Confirmed::No);
     }

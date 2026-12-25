@@ -21,7 +21,6 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- Nothing owed, and no timer runs. -/
 structure Idle (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   icmp : s.host.icmp.len = 0#usize
-  identification : s.host.ident4_wake = 0#u64
   resolution : s.host.want_wake = core.num.U64.MAX
   reassembly : s.reasm.earliest = core.num.U64.MAX
   routes : IpEffect.NoRoutes s.host
@@ -33,9 +32,8 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {s out : Ip M A4 
 theorem wake (idle : Idle s) :
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok core.num.U64.MAX := by
   obtain ⟨w, run, value⟩ := IpEffect.ip_wake_quiet mem s idle.routes (congrArg UScalar.val idle.icmp)
-  have none_ : IpEffect.identificationWake s.host.ident4_wake = U64.max := by rw [idle.identification]; rfl
   have top : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-  rw [none_, idle.resolution, idle.reassembly, top, Nat.min_self, Nat.min_self] at value
+  rw [idle.resolution, idle.reassembly, top, Nat.min_self] at value
   rw [run, UScalar.eq_of_val_eq (value.trans top.symm)]
 
 theorem of_new {config : Config} {limits : memory.Limits} {arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -51,7 +49,7 @@ theorem of_new {config : Config} {limits : memory.Limits} {arenas : memory.Arena
       obtain ⟨_, _, reasmNew⟩ := Library.bind_ok_inv reasmNew
       obtain ⟨_, _, reasmNew⟩ := Library.bind_ok_inv reasmNew
       rw [← Result.ok_injective reasmNew]
-    refine ⟨?_, ?_, ?_, off, ?_⟩ <;> rw [hostEq, host.outEq] <;>
+    refine ⟨?_, ?_, off, ?_⟩ <;> rw [hostEq, host.outEq] <;>
       simp [IpEffect.hostNewState, owed.lenEq, IpEffect.NoRoutes]
 
 theorem configured (idle : Idle s) (run : Ip.configured mem s = ok out) : Idle out := by

@@ -185,6 +185,7 @@ impl Node {
                 nd: fictionet_core::NdSource::new([last; 32]),
                 dad: fictionet_core::DadSource::new([last ^ 0x80; 32]),
             },
+            fictionet_core::Ipv4IdKey::new([3; 32]),
             0,
         )
         .unwrap();
@@ -512,6 +513,9 @@ fn exercise(medium: LinkMedium, mtu: usize) {
         udp_send(&mut w.a, w.now, Address::v6(v6(2)), 64);
         w.settle();
     }
+    w.a.stack
+        .learn_neighbour4(&mut w.a.up, v4(2), [2, 0, 0, 0, 0, 2]);
+    w.a.own();
     let ethernet = matches!(medium, LinkMedium::Ethernet);
     w.b.deliver(&[
         router_advertisement(1280, ethernet),

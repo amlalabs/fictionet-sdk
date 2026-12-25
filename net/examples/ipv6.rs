@@ -6,7 +6,7 @@
 //! cargo run -p fictionet-net --example ipv6
 //! ```
 
-use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
@@ -24,6 +24,7 @@ fn main() -> Result<(), Error> {
             nd: NdSource::new([3; 32]),
             dad: DadSource::new([4; 32]),
         },
+        Ipv4IdKey::new([6; 32]),
     );
     let mut net = Net::builder(config)
         .tcp(3, 4096, 4096)

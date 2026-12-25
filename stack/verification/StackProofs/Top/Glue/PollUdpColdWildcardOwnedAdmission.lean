@@ -168,7 +168,8 @@ theorem owned_cold_wildcard_admission
   have hRow40 := owned_udp_layer_row_at s₄.udp.udp 0#usize rowA (by rw [rows4]; rfl)
   -- The send is the same for every stack; any stack serves, here a bare IP loopback interface's.
   obtain ⟨anyIface, _, _⟩ := bare_ip_loopback_interface
-    ⟨⟨Array.repeat 32#usize 0#u8⟩, ⟨Array.repeat 32#usize 0#u8⟩⟩ ⟨Array.repeat 32#usize 0#u8⟩ ⟨0#i64⟩
+    ⟨⟨Array.repeat 32#usize 0#u8⟩, ⟨Array.repeat 32#usize 0#u8⟩⟩ ⟨Array.repeat 32#usize 0#u8⟩
+    ⟨Array.repeat 32#usize 0#u8⟩ ⟨0#i64⟩
   obtain ⟨occ, pos, hSlot, hSrc, hDst, hRem, hPay, hRel, _⟩ :=
     coldWildcardAdmission_of_send_slice storage (vecUdpEntriesLawful .Off) hRet4 hLookupA4
       (by decide) hRow40 hAddrA ⟨rfl, hOrdinaryA⟩ ⟨fun _ _ => hCheckedA, fun _ impossible => by cases impossible⟩

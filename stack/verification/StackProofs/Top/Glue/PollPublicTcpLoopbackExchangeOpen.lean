@@ -44,9 +44,9 @@ private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 public `connect` on the client handle (`row = 1`) on `192.0.2.1`, together with
 pre-poll negative checks. -/
 structure BareIpLoopbackTcpOpenedState
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey)
+    (f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey)
     (serverPort clientPort : U16) where
   ssListen : AppVecSockets
   ssConnect : AppVecSockets
@@ -198,9 +198,9 @@ private theorem loopback_rows_val_1 (r0 r1 : LoopbackTcpRow) :
 `f.client` (`row = 1`) over `192.0.2.1` succeeds constructively with exact row
 states and explicit pre-poll negative checks. -/
 theorem bare_ip_loopback_tcp_open_pair
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey)
+    (f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey)
     (serverPort clientPort : U16) (hS : serverPort ≠ 0#u16) (hC : clientPort ≠ 0#u16) :
     Nonempty (BareIpLoopbackTcpOpenedState f serverPort clientPort) := by
   have hMem : vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst = vecTcpMemory := rfl

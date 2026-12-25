@@ -96,15 +96,15 @@ def refusesGroups : ProgramCall → ProgramCall
 
 private def someKey : Std.Array U8 32#usize := Std.Array.repeat 32#usize 0#u8
 
-private theorem loopback_run (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    Runs 3#usize true sources ports 1#u32 someKey 80#u16 1024#u16 hello hello :=
-  tcp_loopback_rearmed_runs sources ports 1#u32 someKey 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello
+private theorem loopback_run (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    Runs 3#usize true sources ports ipv4Ids 1#u32 someKey 80#u16 1024#u16 hello hello :=
+  tcp_loopback_rearmed_runs sources ports ipv4Ids 1#u32 someKey 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello
     (by decide) (by decide)
 
 /-- A constructed network over the loopback. -/
-private theorem some_start (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+private theorem some_start (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ∃ state : Net.State, Nonempty (PublicNetStart Net state) := by
-  obtain ⟨_, _, start, _⟩ := loopback_run sources ports
+  obtain ⟨_, _, start, _⟩ := loopback_run sources ports ipv4Ids
   exact ⟨_, ⟨start⟩⟩
 
 /-- What the only call of a run told the program, when it knew nothing before. -/
@@ -139,10 +139,10 @@ private theorem first_call {say : ProgramCall → ProgramCall} (meets : MeetsRfc
 /-! ## Wrong answers on a new network -/
 
 /-- The network has three places for a TCP socket and gave out none. -/
-theorem refusesEvery_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem refusesEvery_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (saying refusesEvery) := by
   intro meets
-  obtain ⟨_, _, start, _, _, _, _, _, began, _⟩ := loopback_run sources ports
+  obtain ⟨_, _, start, _, _, _, _, _, began, _⟩ := loopback_run sources ports ipv4Ids
   obtain ⟨answer, next, ran⟩ := public_net_calls_return start (.nil _) .addTcp trivial
   obtain ⟨_, _, _, _, _, _, made, tcp, _⟩ := first_call meets start (.addTcp answer next ran)
     (told_ := .tcpAdd (.Err ())) rfl
@@ -156,10 +156,10 @@ theorem refusesEvery_refuted (sources : fictionet_layer_link.Sources) (ports : e
 theorem hello_fits : hello.val.length ≤ Usize.max := by scalar_tac
 
 /-- 224.1.1.1 is a group like any other, and the host is in none. -/
-theorem refusesGroups_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem refusesGroups_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (saying refusesGroups) := by
   intro meets
-  obtain ⟨_, ⟨start⟩⟩ := some_start sources ports
+  obtain ⟨_, ⟨start⟩⟩ := some_start sources ports ipv4Ids
   obtain ⟨answer, next, ran⟩ := public_net_calls_return start (.nil _) (.joinGroup4 3758162177#u32) trivial
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, _, all, _, _, replay⟩ := meets Net start (.cons (.joinGroup4 _ answer next ran) (.nil _))
@@ -196,10 +196,10 @@ private theorem took_all {h : sockets.TcpHandle} {answer} : ∃ n,
   ⟨(Slice.from hello.val hello_fits).len, by simp only [tookEverything, hello_fits, ↓reduceDIte]⟩
 
 /-- The program dialled and aborted the connection, so no send can take anything. -/
-theorem tookEverything_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem tookEverything_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (answering tookEverything)) := by
   intro meets
-  obtain ⟨_, _, start, h, minted, dial, _, reads⟩ := dial_run sources ports silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, _, start, h, minted, dial, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨gone, next₁, ran₁⟩ := public_net_calls_return start dial (.abortTcp h minted) trivial
   obtain ⟨sent, next₂, ran₂⟩ :=
     public_net_calls_return start (join dial (.cons (.abortTcp h minted gone next₁ ran₁) (.nil _))) (.tcpSendSlice h minted hello) trivial
@@ -233,10 +233,10 @@ theorem tookEverything_refuted (sources : fictionet_layer_link.Sources) (ports :
       (((congrFun (after_over (step := answering tookEverything a) device.1) h).trans aborted).symm.trans tcpB.1)
 
 /-- The program dialled and aborted the connection, so there is none to close. -/
-theorem closesEvery_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem closesEvery_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (answering closesEvery)) := by
   intro meets
-  obtain ⟨_, _, start, h, minted, dial, _, reads⟩ := dial_run sources ports silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, _, start, h, minted, dial, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨gone, next₁, ran₁⟩ := public_net_calls_return start dial (.abortTcp h minted) trivial
   obtain ⟨closed_, next₂, ran₂⟩ :=
     public_net_calls_return start (join dial (.cons (.abortTcp h minted gone next₁ ran₁) (.nil _))) (.closeTcp h minted) trivial
@@ -268,10 +268,10 @@ theorem closesEvery_refuted (sources : fictionet_layer_link.Sources) (ports : en
     exact notAborted ((congrFun (after_over (step := answering closesEvery a) device.1) h).trans aborted)
 
 /-- No datagram goes to port 0. -/
-theorem queuedEvery_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem queuedEvery_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (saying queuedEvery) := by
   intro meets
-  obtain ⟨i, ss, start, e, _⟩ := owned_loopback_exchange_runs sources ports ⟨0#i64⟩ 1#u32 someKey someKey 7#u16 9#u16 (by decide)
+  obtain ⟨i, ss, start, e, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids ⟨0#i64⟩ 1#u32 someKey someKey 7#u16 9#u16 (by decide)
     (by decide) (by decide) hello hello (by decide) (by decide) (by decide)
   let bound := e.setUp (.nil _)
   obtain ⟨answer, next, ran⟩ := public_net_calls_return start bound (.udpSendSlice e.handleA e.mintedA hello ⟨ended 0#u16, none⟩) trivial
@@ -292,10 +292,10 @@ theorem queuedEvery_refuted (sources : fictionet_layer_link.Sources) (ports : en
 hears a time in the same millisecond. -/
 private theorem soon_refuted {say : ProgramCall → ProgramCall} {soon : time.Instant} (same : msOf soon.micros.val = 0)
     (wakes : ∀ due, say (.wakeAt ⟨0#i64⟩ due) = .wakeAt ⟨0#i64⟩ (some soon)) (poll : ∀ t said, say (.poll t said) = .poll t said)
-    (obliges : Obliges (answering say)) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+    (obliges : Obliges (answering say)) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (answering say)) := by
   intro meets
-  obtain ⟨_, _, start, h, minted, dial, _, reads⟩ := dial_run sources ports silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, _, start, h, minted, dial, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨said, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#i64⟩
   obtain ⟨due, next₂, ran₂⟩ :=
     public_net_calls_return start (join dial (.cons (.poll ⟨0#i64⟩ said next₁ ran₁) (.nil _))) (.pollAt ⟨0#i64⟩) trivial
@@ -330,23 +330,23 @@ private theorem soon_refuted {say : ProgramCall → ProgramCall} {soon : time.In
   rw [same] at later
   exact Nat.not_lt_zero _ later
 
-theorem alwaysNow_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem alwaysNow_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (answering alwaysNow)) :=
   soon_refuted (soon := ⟨0#i64⟩) (by decide) (fun _ => rfl) (fun _ _ => rfl)
-    (answering_obliges (fun _ => rfl) (fun _ => rfl) fun _ _ _ => rfl) sources ports
+    (answering_obliges (fun _ => rfl) (fun _ => rfl) fun _ _ _ => rfl) sources ports ipv4Ids
 
-theorem aMicroLater_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem aMicroLater_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (answering aMicroLater)) :=
   soon_refuted (soon := ⟨core.num.I64.wrapping_add 0#i64 1#i64⟩) (by decide) (fun _ => rfl) (fun _ _ => rfl)
-    (answering_obliges (fun _ => rfl) (fun _ => rfl) fun _ _ _ => rfl) sources ports
+    (answering_obliges (fun _ => rfl) (fun _ => rfl) fun _ _ _ => rfl) sources ports ipv4Ids
 
 /-! ## A stack that lies on an open connection -/
 
 /-- The server has the client's six octets before it and takes them: it gets six zeros. -/
-theorem readsZeros_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem readsZeros_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (saying readsZeros) := by
   intro meets
-  obtain ⟨_, _, start, run, _, _, rearm, e, _, _, _, facts, _⟩ := loopback_run sources ports
+  obtain ⟨_, _, start, run, _, _, rearm, e, _, _, _, facts, _⟩ := loopback_run sources ports ipv4Ids
   let opened : PublicTrace Net _ ⟨e.iface2, ⟨[e.seen], none⟩, e.s₂⟩ := join run.calls <| join (rearm.calls _) <|
     .cons (.setTcpOptions run.server e.mintedServer ackAtOnce (.Ok ()) e.setServer e.serverOptions) <|
     .cons (.setTcpOptions run.client e.mintedClient ackAtOnce (.Ok ()) e.setClient e.clientOptions) <|
@@ -415,7 +415,7 @@ theorem shownIn_join {p : PublicProfile} {a b c : p.State} (first : PublicTrace 
 
 /-- The premises are met by a real use: on a constructed network a program listens and
 connects over the loopback, sends six octets, and reads the same six at the far end. -/
-theorem real_use (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem real_use (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ∃ (initial final : Net.State) (_ : PublicNetStart Net initial) (calls : PublicTrace Net initial final)
       (server client : sockets.TcpHandle) (six : Usize), six.val = 6 ∧
       .tcpListen server ⟨none, 80#u16⟩ (.Ok ()) ∈ shownIn calls ∧
@@ -424,7 +424,7 @@ theorem real_use (sources : fictionet_layer_link.Sources) (ports : entropy.PortS
       .tcpShown server 6 (.Ok hello.val) ∈ shownIn calls ∧
       .tcpConsume server six (.Ok ()) ∈ shownIn calls ∧
       .tcpTaken client 6 (.Ok hello.val) ∈ shownIn calls := by
-  obtain ⟨_, _, start, o, _, _, rearm, e, _, _, _, facts, _⟩ := loopback_run sources ports
+  obtain ⟨_, _, start, o, _, _, rearm, e, _, _, _, facts, _⟩ := loopback_run sources ports ipv4Ids
   have shown : e.peeked.val.take e.count.val = hello.val := by rw [facts.peeked, facts.count]; exact List.take_left' rfl
   have taken : e.filled.val.take e.count.val = hello.val := by rw [facts.filled, facts.count]; exact List.take_left' rfl
   have long : hello.length = 6 := by simp [hello, Slice.length]

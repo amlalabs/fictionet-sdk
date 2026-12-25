@@ -74,9 +74,9 @@ theorem loopback_native_tcp_new_cookie_sent_at
   exact (congrArg (fun h : AppVecTcpHost => h.cookie_sent_at) (Result.ok_injective mtu)).symm.trans initial
 
 theorem BareIpLoopbackTcpPairFixture.cookie_sent_at_none
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (fixture : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey) :
+    (fixture : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey) :
     fixture.ss2.tcp.host.cookie_sent_at = none := by
   rw [fixture.tcpHostEq]
   obtain ⟨row, created⟩ := fixture.tcpNew
@@ -84,9 +84,9 @@ theorem BareIpLoopbackTcpPairFixture.cookie_sent_at_none
     { rows := loopbackTwoTcpRows row row, owed := loopbackTcpOwed } tcpKey created fixture.tcpMtu
 
 theorem BareIpLoopbackTcpThreeFixture.cookie_sent_at_none
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (fixture : BareIpLoopbackTcpThreeFixture sources ports stamp id tcpKey udpKey) :
+    (fixture : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids stamp id tcpKey udpKey) :
     fixture.ss2.tcp.host.cookie_sent_at = none := by
   rw [fixture.tcpHostEq]
   obtain ⟨row, created⟩ := fixture.tcpNew

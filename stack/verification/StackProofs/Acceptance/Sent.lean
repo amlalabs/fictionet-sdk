@@ -126,8 +126,53 @@ def pathOf (from_ to_ : List UInt8) (tos : Nat) : PathKey := ⟨to_.length = 16,
 def GoesTo (now : Nat) (path : PathKey) (hop : List UInt8) : Prop :=
   IpNow s r fun st => OrderedFirstHopWithStatic (st.hostConfig s.ip) st.routes4 st.routes6 st.q.paths now path hop
 
+/-- How many ARP requests went for `hop` in the lookup that is open or ended last without an answer. Those before Link said
+that nobody answers, and till that ran out, are not counted, as in `ArpRetriesExhausted` of Link's rules. -/
+def tries (q : _root_.Link.Calls.State) (hop : List UInt8) : Nat :=
+  let since := ((q.failed4.find? (·.1 == hop)).map Prod.snd).getD 0
+  (q.arp.unanswered.filter fun x => decide (x.1 = hop ∧ since ≤ x.2)).length
+
+/-- The lookup of `b` before failed less than three seconds ago, as long as Link remembers a failure (`failedUntil`), and
+less than the time of one lookup ago, three solicitations RetransTimer apart (RFC 4861 10, MAX_MULTICAST_SOLICIT), with no
+change of RetransTimer since. In that time one place sees no second failure, so a link that keeps the last failure of each
+place knows of all these. With a RetransTimer of a second or more it is the three seconds. -/
+def FailedBefore (n : _root_.Link.Calls.NdState) (b : _root_.Link.Nd.Ip6) (now : Nat) : Prop :=
+  ∃ til, n.failedUntil b = some til ∧ now < til ∧ now + 3000 < til + 3 * n.vars.retransTimer ∧ n.retransChangedAt + 3000 ≤ til
+
+/-- Every place of the Neighbor Cache is kept from a send to `hop` at the time `now`: by a neighbor that Link solicited
+no more than three times, the last time less than RetransTimer ago, or by a router of the Default Router List. A neighbor
+whose lookup before failed (`FailedBefore`) keeps a place by its next one only from a neighbor that failed too, for as long
+as Link remembers that (`CoolingDown`): else hosts that are silent, looked up again and again, keep a live one out for ever. Such a
+neighbor also waits for one that answers (REACHABLE, DELAY or PROBE) and has no failure that Link remembers: else it takes
+that place before the packets that waited for the answer go: "care must be taken to ensure that sufficient space is always
+present to hold the working set of active entries" (RFC 4861 5.3). For a listed router there is always a place. -/
+def Full6 (n : _root_.Link.Calls.NdState) (now : Nat) (hop : List UInt8) : Prop :=
+  ∃ a : _root_.Link.Nd.Ip6, a.toList = hop ∧ n.cache a = none ∧ n.routers a = none ∧
+    ∃ others : List _root_.Link.Nd.Ip6, others.Nodup ∧ 8 ≤ others.length ∧ ∀ b ∈ others, ∃ e, n.cache b = some e ∧
+      ((n.routers b).isSome = true ∨ e.reach = .incomplete ∧ 0 < n.sent b ∧ n.sent b ≤ 3 ∧ now < n.since b + n.vars.retransTimer ∧
+        (FailedBefore n b now → n.CoolingDown a now) ∨
+        (e.reach = .reachable ∨ e.reach = .delay ∨ e.reach = .probe) ∧ n.CoolingDown a now ∧ ¬ n.CoolingDown b now)
+
+/-- No request for the link address of `hop` may go at the time `now`, and Link has no pair for it. Of IPv4: "A mechanism to
+prevent ARP flooding (repeatedly sending an ARP Request for the same IP address, at a high rate) MUST be included. The
+recommended maximum rate is 1 per second per destination" (RFC 1122 2.3.2.1). Link asked for `hop` less than a second ago. Or
+every one of the eight places of its table (`rfc/link/DEVIATIONS.md`, "Bounded ARP table") is kept by another address that
+it asked for less than a second ago, in a lookup of no more than three requests. RFC 1122 has no number; three is that of
+RFC 4861 10, MAX_MULTICAST_SOLICIT, and of Linux (`NEIGH_VAR_MCAST_PROBES`, net/ipv4/arp.c, v6.12).
+
+Of IPv6 (`Full6`): each of the eight places of the Neighbor Cache is kept by the lookup of another neighbor, or by a listed router,
+and no send ends a lookup for its own: "If no Neighbor Advertisement is received after MAX_MULTICAST_SOLICIT
+solicitations, address resolution has failed" (RFC 4861 7.2.2), and not before. -/
+def NoRequestYet (now : Nat) (hop : List UInt8) : Prop :=
+  (hop.length = 4 ∧ LinkNow s r fun q =>
+    let asked := (q.state.arp.asked.filter fun x => now < x.2 + 1000).map Prod.fst
+    (∀ entry ∈ q.state.arp.table, entry.1.spa = hop → entry.2 + s.link.station.timeout ≤ now) ∧
+      (hop ∈ asked ∨ 8 ≤ (asked.filter fun a => a ≠ hop ∧ tries q.state a ≤ 3 ∧ ¬ q.state.failed4.any fun x => x.1 = a ∧ now < x.2).eraseDups.length)) ∨
+  s.medium = .Ethernet ∧ LinkNow s r fun q => Full6 q.state.nd now hop
+
 /-- The path's own next hop has no link address yet. -/
-def WaitsForHop (now : Nat) (path : PathKey) : Prop := ∃ hop, GoesTo s r now path hop ∧ LinkWaits s r hop
+def WaitsForHop (now : Nat) (path : PathKey) : Prop :=
+  ∃ hop, GoesTo s r now path hop ∧ (LinkWaits s r hop ∨ NoRequestYet s r now hop)
 
 /-- Why a packet of this path is not sent now. -/
 inductive Held (now : Nat) (path : PathKey) : Prop where
@@ -166,6 +211,8 @@ inductive Unsent (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop
   or had none since the dial. -/
   | asked (hop : List UInt8) (goes : GoesTo s r (msOf clock) (d.path r) hop)
       (went : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop) (no : LinkWaits s r hop ∨ Unanswered s r d.link hop)
+  /-- Link may not ask for the next hop yet. -/
+  | spaced (hop : List UInt8) (goes : GoesTo s r (msOf clock) (d.path r) hop) (no : NoRequestYet s r (msOf clock) hop)
   | refused (no : noRoom)
 
 /-- What ends the connection of `d` without a frame of the peer: nobody answered for the hop its packets went to, or three
@@ -278,6 +325,28 @@ def GoesFrom (addressing : iface.Addressing) (d : Datagram) (from_ : addresses.A
   if Unspecified d.source ∧ d.permitted = false then SourceFor s r addressing d.to_.remote.address (some from_)
   else from_ = d.source
 
+/-- The host has the source `source`, or one to choose when that was left to it. -/
+def HasSource (source : List UInt8) : Prop :=
+  ¬ NotHeld s r source ∨ (∀ octet ∈ source, octet = 0) ∧
+    (source.length = 16 → IpNow s r fun st => ∃ a : List UInt8, a.length = 16 ∧ (st.hostConfig s.ip).own6 a = true)
+
+/-- A packet that could go now, had it the link address of its next hop, goes first to `hop`. -/
+inductive Wants (addressing : iface.Addressing) (now : Nat) (hop : List UInt8) : Prop where
+  | syn (d : Dial) (dialled : d ∈ g.dials) (from_ : HasSource s r (d.path r).source) (goes : GoesTo s r now (d.path r) hop)
+      (none_ : ConnectionNow o s r d.nm fun _ log =>
+        ended (proj (entries log)) = false ∧ ourSyns (proj (entries log)) = [])
+  | segment (nm : TcpName) (may : ConnectionNow o s r nm fun c log => MayGo c log ∧
+      ¬ (0 < queued c.agreed (entries log) ∧ AwaitsTick c.agreed (entries log) now) ∧ ¬ EcnHeld c.agreed (entries log) now ∧
+      HasSource s r (connectionPath r nm c).source ∧ GoesTo s r now (connectionPath r nm c) hop)
+  | reset (st : _) (q : QueuedReply) (rest : List QueuedReply) (owed : owedState (TcpLayerTopJoin.project r.tcpLog) = some st)
+      (first : st.replies ++ st.aborts.map Prod.snd = q :: rest) (from_ : HasSource s r (endsOf q).1)
+      (goes : GoesTo s r now (pathOf (endsOf q).1 (endsOf q).2 (serviceOf q)) hop)
+  /-- Its source is the one it goes from (`GoesFrom`). Where the host may choose among several, `hop` is the first hop from each. -/
+  | datagram (slot : _) (x : _) (rest : _) (first : waiting r slot = x :: rest)
+      (from_ : ∃ a, GoesFrom s r addressing x.2 a ∧ HasSource s r (RfcFormIpReading.ipAddrOf a))
+      (goes : ∀ a, GoesFrom s r addressing x.2 a → HasSource s r (RfcFormIpReading.ipAddrOf a) → GoesTo s r now
+        (pathOf (RfcFormIpReading.ipAddrOf a) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0) hop)
+
 /-- Nothing that may go is left, at the time `clock`; with `noRoom`, the device refused a frame. -/
 structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where
   syns : ∀ d ∈ g.dials, SynGone o s r g noRoom addressing clock d ∧ SynAgain o s r g noRoom addressing clock d
@@ -301,7 +370,7 @@ structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where
         ∀ c ∈ heldBy addressing true, NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1))
   /-- And the messages of IP. -/
   messages : IpNow s r fun st => ∀ f rest, st.q.owed = f :: rest →
-    LinkWaits s r f.nextHop ∨ noRoom
+    LinkWaits s r f.nextHop ∨ NoRequestYet s r (msOf clock) f.nextHop ∨ noRoom
   /-- No ARP reply and no Neighbor Advertisement is owed. -/
   answers : LinkNow s r fun q => (q.state.arp.owed = [] ∨ noRoom) ∧ (q.state.nd.owedNa = [] ∨ noRoom)
 

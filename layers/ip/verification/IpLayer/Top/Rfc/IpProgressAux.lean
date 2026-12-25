@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.IpRelClose
 import IpLayer.Top.Rfc.IpReadingBridge
 import IpLayer.Top.Rfc.IpRelDeferred
@@ -15,7 +16,7 @@ import IpLayer.Step.NoHangs.Burst
 import IpLayer.Step.NoHangs.Prepare
 import IpLayer.Lemmas.SpecFields.HostStep
 
-/-! # Progress of the IP layer against `rfc/ip` (`Whole.whole`)
+/-! # Progress of the IP layer against `rfc/ip` (`Whole.wholeAnyIds4`)
 
 This file: `ip_progress_aux`, the progress half of the `IpRelCore` refinement proof. -/
 
@@ -31,24 +32,6 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-! ## Universal `IpRelCore` refinement proof -/
-
-private def earlier (a b : U64) : U64 := if a.val < b.val then a else b
-
-private theorem earlier_val (a b : U64) : (earlier a b).val = min a.val b.val := by
-  unfold earlier
-  split <;> omega
-
-private theorem waiting_wake_value (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (deadline w : U64)
-    (run : IpEffect.WakeAt mem s deadline = ok w) :
-    w.val = min (IpEffect.identificationWake s.host.ident4_wake)
-      (min s.host.want_wake.val (min s.reasm.earliest.val deadline.val)) := by
-  obtain ⟨ident, gotIdent, value⟩ := IpEffect.identification_wake_effect mem s.host
-  change (do
-    let ident ← Host.identification_wake mem s.host
-    ok (earlier ident (earlier s.host.want_wake (earlier s.reasm.earliest deadline)))) = ok w at run
-  rw [gotIdent, Std.bind_ok] at run
-  rw [← Library.ok_inj run, earlier_val, earlier_val, earlier_val, value]
 
 theorem wake_after_deferral_val (clock : U64) (live : clock.val < U64.max - 1) :
     (IpEffect.wakeRetryAt clock none).val = clock.val + 1 := by
@@ -73,27 +56,23 @@ theorem wake_after_prepare
       icmp.Icmp.front mem s.host.icmp = ok (some hd) → s.retry = some (hop, retry) →
         addrOf hop = addrOf hd.requested.next_hop ∧ RetryPending s now retry)
     (run : IpEffect.ipWake mem s = ok w) :
-    w.val = min (IpEffect.identificationWake s.host.ident4_wake)
-      (min s.host.want_wake.val (min s.reasm.earliest.val (frontDeadline s).val)) ∧
+    w.val = min s.host.want_wake.val (min s.reasm.earliest.val (frontDeadline s).val) ∧
     max (Machines.callNow now).val s.host.now.val < (frontDeadline s).val := by
   have maxVal : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]
     rfl
-  unfold IpEffect.ipWake at run
   by_cases empty : s.host.icmp.len = 0#usize
-  · obtain ⟨ident, gotIdent, value⟩ := IpEffect.identification_wake_effect mem s.host
-    simp only [empty, ↓reduceIte] at run
-    change (do
-      let ident ← Host.identification_wake mem s.host
-      ok (earlier ident (earlier s.host.want_wake s.reasm.earliest))) = ok w at run
-    rw [gotIdent, Std.bind_ok] at run
+  · obtain ⟨w', run', value⟩ := IpEffect.timers_quiet mem s (by simp [empty])
+    rw [run, Result.ok.injEq] at run'
+    subst w'
     have limit : s.reasm.earliest.val ≤ U64.max := by scalar_tac
     constructor
-    · rw [← Library.ok_inj run, earlier_val, earlier_val, value]
+    · rw [value]
       simp only [frontDeadline, empty, ↓reduceIte, maxVal, Nat.min_eq_left limit]
     · simp only [frontDeadline, empty, ↓reduceIte, maxVal]
       omega
-  · simp only [empty, ↓reduceIte, frontDeadline] at run ⊢
+  · unfold IpEffect.ipWake at run
+    simp only [empty, ↓reduceIte, frontDeadline] at run ⊢
     have nonempty : q.owed ≠ [] := by
       intro nil
       have size := owed.frames_len
@@ -110,7 +89,7 @@ theorem wake_after_prepare
         rw [eq, maxVal] at blocked
         omega
       simp only [retryNow, valid, ↓reduceIte, Option.map_none] at run ⊢
-      refine ⟨waiting_wake_value mem s _ w run, ?_⟩
+      refine ⟨IpEffect.wake_at_value s _ w run, ?_⟩
       rw [wake_after_deferral_val _ (by omega), blocked]
       omega
     | some current =>
@@ -125,7 +104,7 @@ theorem wake_after_prepare
         have hopRead : icmp.same_hop hop hd.requested.next_hop = ok true := by
           simp [IpLayerDropTo.same_hop_spec, same]
         simp only [retryNow, frontRun, Std.bind_ok, hopRead, ↓reduceIte, Option.map_some] at run ⊢
-        refine ⟨waiting_wake_value mem s _ w run, ?_⟩
+        refine ⟨IpEffect.wake_at_value s _ w run, ?_⟩
         cases retry with
         | At target => exact pending
         | OnLowerProgress =>
@@ -215,7 +194,7 @@ theorem ip_progress_aux
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)
     {ct : Whole.State → Prop} :
     let m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
-    let r := Whole.whole H ipChoices
+    let r := Whole.wholeAnyIds4 H ipChoices
     let Rel := IpRelHosts mem H c₀ e4 g4 g6 ct
     ∃ (rank burst : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Nat),
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
@@ -321,8 +300,6 @@ theorem ip_progress_aux
       hinv1.owed hdef_clock (by rw [nudgeClock, hclk]; exact hclk_lt_m1) hp.retry_wait
       ((IpEffect.ip_wake_exact mem s' ⟨hinv1.routes4Empty, hinv1.routes6Empty⟩).symm.trans hwake)
     rw [nudgeClock] at deadlineFuture
-    have hid_gt := hp.id_wake_gt hclk_lt_m1 le_rfl
-    rw [← hclk] at hid_gt
     have hw_gt : r.clock l now < w.val := by rw [wakeMin]; omega
     have hmax_w : max (min w.val (U64.max - 1)) s'.host.now.val = w.val := by
       have h1 : w.val ≤ U64.max := by scalar_tac
@@ -333,7 +310,8 @@ theorem ip_progress_aux
     obtain ⟨hrun1C, -⟩ := runs_append_steps hrunC hrq.host hruns1
       (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (hio1 e he).1 (hio1 e he).2.1)
       (fun e he => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (hio1 e he).2.1)
-    have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
+      (fun e he => Whole.keepsOwed4_of_silent (H := H) (ch := ipChoices) (hio1 e he).1 (hio1 e he).2.1 (hio1 e he).2.2.2.1)
+    have hrun1 := hrun1C.runs
     have hlat1_le : r.latest (l ++ (ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es)) ≤
         r.clock l now := by
       rw [latest_append]
@@ -354,7 +332,6 @@ theorem ip_progress_aux
       have hto_le := hslot.slot_matches.timeoutHalf
       omega
     obtain ⟨P⟩ := ip_prepare_out mem c e4 e6 g4 g6 s' q1 w hinv1 hinv6_1 (hinv1.unfinished hrun1)
-    have hid3 := P.post.id_weight_le
     have hww3_wt := P.post.want_weight
     have hww3_clr := P.post.want_clear
     have hact3 := P.post.active_eq
@@ -365,17 +342,6 @@ theorem ip_progress_aux
       exact ⟨hw_gt, P.o, P.s', P.post.prepare_eq, Or.inl (by rw [ho]; rfl)⟩
     | none =>
     refine ⟨hw_gt, P.o, P.s', P.post.prepare_eq, Or.inr (Or.inr (Or.inr ?_))⟩
-    by_cases due : IpEffect.identificationWake s'.host.ident4_wake ≤ w.val
-    · have bound := hinv1.ident4Deadline
-      have raw : s'.host.ident4_wake.val < U64.max := by omega
-      have real : identificationDue s'.host (callNow w) := by
-        unfold identificationDue
-        rw [callNow_val, hmax_w]
-        unfold IpEffect.identificationWake at due
-        split_ifs at due <;> omega
-      have := P.post.id_weight_lt real
-      unfold ipRank
-      omega
     by_cases hearl_le : s'.reasm.earliest.val ≤ w.val
     · have hact_lt : activeSlots mem P.s' < activeSlots mem s' :=
         hprog3 (by rw [hmax_w]; exact hearl_le) (by rw [hmax_w]; exact hw_lt_max)

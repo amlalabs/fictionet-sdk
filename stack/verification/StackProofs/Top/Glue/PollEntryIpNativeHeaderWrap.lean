@@ -42,11 +42,11 @@ theorem ipNativeEvolvedInv_wrap4_exact
       let eff := if callNow now > s.host.now then callNow now else s.host.now
       let tuple : id4.Tuple := ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
       if (sendOf rq []).df4 floorHeld then id = 0#u16 ∧ after = s.host.ident4
-      else ∃ (lifetime : U64) (issued : Nat),
+      else ∃ lifetime : U64,
         Host.identification_lifetime (ipMem R MB) s.host = ok lifetime ∧
         lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
-        id4.Identifications.take s.host.ident4 tuple eff lifetime = ok (some id, after) ∧
-        IpLayerId4.Issue s.host.ident4 after tuple eff lifetime id issued)
+        id4.Identifications.take s.host.ident4 tuple eff lifetime = ok (id, after) ∧
+        IpLayerId4.Issue s.host.ident4 after tuple eff lifetime id)
     (hw : fictionet_proto_ip.ipv4.write out
         { tos := rq.tos, identification := id,
           dont_fragment := (sendOf rq []).df4 floorHeld, ttl := rq.hop_limit.getD c.hop_limit,
@@ -67,14 +67,14 @@ theorem ipNativeEvolvedInv_wrap4_exact
       host_new.pmtu6 = s.host.pmtu6 ∧ host_new.path_mtu_entries = s.host.path_mtu_entries ∧
       host_new.has_pmtu4 = s.host.has_pmtu4 ∧ host_new.has_pmtu6 = s.host.has_pmtu6 ∧
       host_new.link_mtu6 = s.host.link_mtu6 ∧ host_new.pmtu4 = s.host.pmtu4 ∧
-      host_new.ident4_wake = s.host.ident4_wake ∧ host_new.six = s.host.six ∧
+      host_new.six = s.host.six ∧
       host_new.acquiring4 = s.host.acquiring4 ∧ host_new.address_limits = s.host.address_limits ∧
       ((sendOf rq []).df4 floorHeld = true ∧ host_new.ident4 = s.host.ident4 ∨
-        ∃ (lifetime : U64) (issued : Nat),
+        (sendOf rq []).df4 floorHeld = false ∧ ∃ lifetime : U64,
           lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
           IpLayerId4.Issue s.host.ident4 host_new.ident4
             ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
-            host_new.now lifetime id issued) ∧
+            host_new.now lifetime id) ∧
       (∀ d nh, host_new.last4 = (d, some nh) →
         host_new.redirect4_set = false ∧
         ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
@@ -90,7 +90,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
   have clock := ipEff_val now s.host.now
   refine ⟨_, run, clock,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     identification, fun d nh same => ?_, ⟨fun routed => ?_, fun src dst nh same => ?_⟩, fun redirect => ?_, rfl⟩
   · rcases hops with rfl | rfl | ⟨_, _, rfl, noRedirect, _, hop⟩
     · exact hinv.last4 d nh same

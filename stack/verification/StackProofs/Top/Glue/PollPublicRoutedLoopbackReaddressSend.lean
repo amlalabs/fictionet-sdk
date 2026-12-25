@@ -304,7 +304,7 @@ the next actual poll, as one exact IPv4 frame through `203.0.113.3`. The
 replacement's own readbacks (`RoutedReaddressTie`) give the earlier next hop
 `203.0.113.1` and the changed configuration generation. -/
 theorem routed_loopback_readdress_tie_send
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize) (initialTcpMtu : U32)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
     (differentPorts : portA ≠ portB)
@@ -312,13 +312,13 @@ theorem routed_loopback_readdress_tie_send
     ∃ (fresh configured restaged reconfigured : iface.InterfaceOf R0 MB0)
       (ss out out' s₁ s₂ s₃ s₄ queued final : AppVecSockets)
       (a b : sockets.UdpHandle) (frame : Slice U8) (packet : Ipv4Datagram),
-      RoutedReaddressTie sources ports stamp id tcpKey udpKey initialTcpMtu
+      RoutedReaddressTie sources ports ipv4Ids stamp id tcpKey udpKey initialTcpMtu
         fresh configured restaged reconfigured ss out out' ∧
       RoutedReaddressedSend routedHopTwin stamp portA portB data reconfigured out'
         s₁ s₂ s₃ s₄ queued final a b frame packet := by
   obtain ⟨fresh, configured, restaged, reconfigured, ss, out, out', tie, ready, polled, settled, synced,
     unused, current⟩ :=
-    routed_loopback_readdress_tie_settled sources ports stamp id tcpKey udpKey initialTcpMtu
+    routed_loopback_readdress_tie_settled sources ports ipv4Ids stamp id tcpKey udpKey initialTcpMtu
   have facts := tie
   obtain ⟨_, _, _, _, _, _, _, _, _, hops, _, unchanged, clock, _⟩ := facts
   obtain ⟨s₁, s₂, s₃, s₄, queued, final, a, b, frame, packet, sent⟩ :=

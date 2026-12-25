@@ -17,10 +17,10 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-private theorem header_ignores_wake_clocks (s : StackDriven.IpState R MB)
-    (request : IpSend U32 Unit) (wantWake identWake : U64) :
+private theorem header_ignores_want_wake (s : StackDriven.IpState R MB)
+    (request : IpSend U32 Unit) (wantWake : U64) :
     fictionet_layer_ip.Host.header_for (ipMem R MB)
-      { s.host with want_wake := wantWake, ident4_wake := identWake } request =
+      { s.host with want_wake := wantWake } request =
     fictionet_layer_ip.Host.header_for (ipMem R MB) s.host request := by
   cases dest : request.destination <;> cases src : request.source <;>
     cases hop : request.hop_limit <;>
@@ -28,87 +28,12 @@ private theorem header_ignores_wake_clocks (s : StackDriven.IpState R MB)
       Host.header4, Host.header_any_ip4, Host.hop6_for, Host.route6_for]
   all_goals rfl
 
-private theorem ip_want_later_frame {s next : StackDriven.IpState R MB}
-    {tick : U64} {request : IpSend U32 Unit}
-    (later : fictionet_layer_ip.Host.header_for (ipMem R MB) s.host request = ok .Later)
-    (run : (ipLayer R MB).want s tick request = ok next) :
-    ∃ wantWake identWake,
-      next = { s with host := { s.host with want_wake := wantWake, ident4_wake := identWake } } := by
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-    (ipMem R MB) s tick request = _ at run
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want at run
-  rw [Machines.call_time_eq, bind_ok, later, bind_ok] at run
-  simp only [bind_ok, ↓reduceIte] at run
-  obtain ⟨effective, _, run⟩ := Library.bind_ok_inv run
-  have afterWake (ownWake : U64)
-      (recorded : (do
-        let cut ← core.num.U64.MAX - 1000#u64
-        if effective < cut then do
-          let wake ← effective + 1000#u64
-          ok { s with host := { s.host with want_wake := wake, ident4_wake := ownWake } }
-        else ok { s with host := { s.host with want_wake := 0#u64, ident4_wake := ownWake } }) = ok next) :
-      ∃ wantWake identWake,
-        next = { s with host := { s.host with want_wake := wantWake, ident4_wake := identWake } } := by
-    obtain ⟨_, _, recorded⟩ := Library.bind_ok_inv recorded
-    split at recorded
-    · obtain ⟨wake, _, recorded⟩ := Library.bind_ok_inv recorded
-      exact ⟨wake, ownWake, (Library.ok_inj recorded).symm⟩
-    · exact ⟨0#u64, ownWake, (Library.ok_inj recorded).symm⟩
-  cases source : request.source <;> rw [source] at run
-  · cases destination : request.destination <;> rw [destination] at run
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨wait, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨cfg, counts, identWake⟩, read, run⟩ := Library.bind_ok_inv run
-      have same : cfg = s.host.config ∧ counts = s.host.path_mtu_entries := by
-        cases wait with
-        | none =>
-          obtain ⟨cfgEq, pairEq⟩ := Library.ok_pair_inj read
-          exact ⟨cfgEq.symm, (Prod.mk.inj pairEq).1.symm⟩
-        | some _ =>
-          obtain ⟨_, _, read⟩ := Library.bind_ok_inv read
-          obtain ⟨⟨cfg', _⟩, cfgRead, read⟩ := Library.bind_ok_inv read
-          have cfgEq : cfg' = s.host.config := by
-            split at cfgRead
-            · split at cfgRead
-              · obtain ⟨_, _, cfgRead⟩ := Library.bind_ok_inv cfgRead
-                obtain ⟨_, _, cfgRead⟩ := Library.bind_ok_inv cfgRead
-                obtain ⟨_, _, cfgRead⟩ := Library.bind_ok_inv cfgRead
-                obtain ⟨_, _, cfgRead⟩ := Library.bind_ok_inv cfgRead
-                obtain ⟨_, _, cfgRead⟩ := Library.bind_ok_inv cfgRead
-                obtain ⟨_, _, cfgRead⟩ := Library.bind_ok_inv cfgRead
-                exact (Library.ok_pair_inj cfgRead).1.symm
-              · exact (Library.ok_pair_inj cfgRead).1.symm
-            · exact (Library.ok_pair_inj cfgRead).1.symm
-          obtain ⟨_, _, read⟩ := Library.bind_ok_inv read
-          obtain ⟨sameCfg, pairEq⟩ := Library.ok_pair_inj read
-          exact ⟨sameCfg.symm.trans cfgEq, (Prod.mk.inj pairEq).1.symm⟩
-      obtain ⟨rfl, rfl⟩ := same
-      change (if effective < identWake then _ else _) = ok next at run
-      split at run
-      · exact ⟨s.host.want_wake, identWake, (Library.ok_inj run).symm⟩
-      · exact afterWake identWake run
-    · exact afterWake s.host.ident4_wake run
-  · exact afterWake s.host.ident4_wake run
-
-/-- A native IP want can change only the general and IPv4 ID wake clocks,
-independently of which header decision triggered it. -/
+/-- A native IP want changes only the time to ask again. -/
 theorem ip_want_wake_fields {s next : StackDriven.IpState R MB}
     {tick : U64} {request : IpSend U32 Unit}
     (wanted : (ipLayer R MB).want s tick request = ok next) :
-    ∃ wantWake identWake,
-      next = { s with host := { s.host with want_wake := wantWake, ident4_wake := identWake } } := by
-  have run := wanted
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-    (ipMem R MB) s tick request = _ at run
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want at run
-  rw [Machines.call_time_eq, bind_ok] at run
-  obtain ⟨answer, header, run⟩ := Library.bind_ok_inv run
-  cases answer with
-  | Later => exact ip_want_later_frame header wanted
-  | Now _ | Never _ =>
-      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at run
-      exact ⟨s.host.want_wake, s.host.ident4_wake, (Library.ok_inj run).symm⟩
+    ∃ wantWake, next = { s with host := { s.host with want_wake := wantWake } } :=
+  IpEffect.want_only_updates_wake (ipMem R MB) wanted
 
 /-- The second header read after IP's native wait is still Later. -/
 theorem ip_want_later_header {s next : StackDriven.IpState R MB} {tick : U64}
@@ -121,11 +46,11 @@ theorem ip_want_later_header {s next : StackDriven.IpState R MB} {tick : U64}
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at later
   obtain ⟨answer, first, later⟩ := Library.bind_ok_inv later
   cases (Library.ok_pair_inj later).1
-  obtain ⟨wantWake, identWake, rfl⟩ := ip_want_later_frame first wanted
+  obtain ⟨wantWake, rfl⟩ := ip_want_wake_fields wanted
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
     (ipMem R MB) _ request = _
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-  rw [header_ignores_wake_clocks s request wantWake identWake, first, bind_ok]
+  rw [header_ignores_want_wake s request wantWake, first, bind_ok]
 
 /-- An IP-only retry returns no link resolution token before the next
 lower step consumes its shared prepare. -/

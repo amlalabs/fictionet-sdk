@@ -58,7 +58,7 @@ theorem bare_ip_loopback_ipv4_route (h : StackHost R0 MB0) (ready : BareIpLoopba
       (.of_off mem (by rw [ready.config]; rfl) _))
   have localRoute : b = true := by
     rw [direct, entry_prefix h ready, ready.config]
-    decide
+    rfl
   unfold Host.next_hop4_for_at
   simp only [run, localRoute, Std.bind_ok, ↓reduceIte]
 
@@ -115,18 +115,13 @@ theorem bare_ip_loopback_ipv4_header (ip : StackEffect.StackIp R0 MB0)
     simp only [ready.noPmtu, Bool.false_eq_true, ↓reduceIte]
     change ok ip.host.payload_max.1 = _
     exact congrArg ok ready.payloadLimit
-  have df : Host.send_df4 mem ip.host req.df_mode bareIpLoopbackCidr.address = ok .Set := by
-    rw [IpEffect.send_df4_eq]
-    change (if ip.host.has_pmtu4 then _ else _) = _
-    rw [ready.noPmtu]
-    rfl
-  have header4 : Host.header4 mem ip.host req bareIpLoopbackCidr.address bareIpLoopbackCidr.address
+  have header4 : Host.header4 mem ip.host req bareIpLoopbackCidr.address
       (some loopAddress) = ok (.Now header) :=
-    IpEffect.header4_now mem limit fromRoute (.inl df)
+    IpEffect.header4_now mem limit fromRoute
   have ttl : IpEffect.ttl4 ip.host req ≠ 0#u8 := by
     change ip.host.config.hop_limit ≠ _
     rw [ready.config]
-    decide
+    exact (by decide : (64#u8 : U8) ≠ 0#u8)
   have cacheEmpty : IpEffect.cachedHop4 ip.host.last4 bareIpLoopbackCidr.address = none := by
     rw [ready.lastRoute]
     rfl

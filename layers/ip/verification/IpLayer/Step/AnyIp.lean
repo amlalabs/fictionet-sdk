@@ -55,6 +55,7 @@ theorem ipInv_anyIp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (by ip_frame_same [count, size]) (by ip_frame_same) ?_
   ip_frame_rest
   case base.cfgOk => exact ok1
+  case base.ident4Key => exact hinv.ident4Key
   case base.owed => exact owes
   case base.reasm => exact reasm1
   case base.reasmV4Ok => exact v4Expirable_of_reasmInv mem _ e4 e6 g4 g6 ok1 reasm1
@@ -84,8 +85,6 @@ theorem ipInv_anyIp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   case base.last6 => exact hinv.last6
   case base.icmpSizeMtu => dsimp only; rw [size]; exact hinv.icmpSizeMtu
   case base.paths => exact hinv.paths
-  case base.ident4Clock => exact hinv.ident4Clock
-  case base.ident4Deadline => exact hinv.ident4Deadline
   case base.sent4Ids => exact hinv.sent4Ids
   case base.expiry6Min => exact hinv.expiry6Min
   case base.expiry4Min => exact hinv.expiry4Min

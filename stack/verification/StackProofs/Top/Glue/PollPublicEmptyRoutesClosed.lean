@@ -44,14 +44,14 @@ local notation "initialSix" => publicInitialSix
 and construct the actual native IP layer at 1500 bytes (non-vacuous). -/
 theorem closed_applications_standard_arenas :
     arena_mtu R0 MB0 = ok 1500#usize ∧
-    ∃ ip, ip_layer R0 MB0 1500#usize = ok (some ip) :=
+    ∀ ipv4Key, ∃ ip, ip_layer R0 MB0 1500#usize ipv4Key = ok (some ip) :=
   compile_time_applications_standard_arenas
 
 /-- Concrete standard-arena (`7172#usize`, `6000#usize`) borrowed `&mut [T]`
 constructor bundle (`Bootstrap.Off`). -/
 private abbrev ClosedBorrowPremises (driver : device.Device D)
     (address : Option (Std.Array U8 6#usize)) (linkSources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource) (dev dev' : D) (now : time.Instant)
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (dev dev' : D) (now : time.Instant)
     (s : iface.InterfaceOf R0 MB0) (id : U32) (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : AppBorrowTcpArenas) (tcpKey : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (tcp₀ tcp₁ tcpHost : AppBorrowTcpHost)
@@ -59,7 +59,7 @@ private abbrev ClosedBorrowPremises (driver : device.Device D)
     (udpHost : fictionet_layer_udp.memory.HostConfig) (udpArenas : AppBorrowUdpArenas)
     (udpState : AppBorrowUdpState) (udpEntries : Slice sockets.UdpEntry)
     (caps : sockets.Capacities) (ss : AppBorrowSockets) : Prop :=
-  iface.InterfaceOf.new R0 MB0 driver address linkSources ports dev now = ok (some s, dev') ∧
+  iface.InterfaceOf.new R0 MB0 driver address linkSources ports ipv4Ids dev now = ok (some s, dev') ∧
   fictionet_layer_tcp.Tcp.new borrowTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀) ∧
   TcpLayerTopStart.InstallsCookieKey borrowTcpMemory tcp₀ tcp₁ cookieKey ∧
   fictionet_layer_tcp.Tcp.set_device_mtu borrowTcpMemory tcp₁ s.cx.device_ip_mtu = ok tcpHost ∧
@@ -71,7 +71,7 @@ private abbrev ClosedBorrowPremises (driver : device.Device D)
 constructor bundle (`Bootstrap.Off`). -/
 private abbrev ClosedVecPremises (driver : device.Device D)
     (address : Option (Std.Array U8 6#usize)) (linkSources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource) (dev dev' : D) (now : time.Instant)
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (dev dev' : D) (now : time.Instant)
     (s : iface.InterfaceOf R0 MB0) (id : U32) (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : AppVecTcpArenas) (tcpKey : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (tcp₀ tcp₁ tcpHost : AppVecTcpHost)
@@ -79,7 +79,7 @@ private abbrev ClosedVecPremises (driver : device.Device D)
     (udpHost : fictionet_layer_udp.memory.HostConfig) (udpArenas : AppVecUdpArenas)
     (udpState : AppVecUdpState) (udpEntries : alloc.vec.Vec sockets.UdpEntry)
     (caps : sockets.Capacities) (ss : AppVecSockets) : Prop :=
-  iface.InterfaceOf.new R0 MB0 driver address linkSources ports dev now = ok (some s, dev') ∧
+  iface.InterfaceOf.new R0 MB0 driver address linkSources ports ipv4Ids dev now = ok (some s, dev') ∧
   fictionet_layer_tcp.Tcp.new vecTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀) ∧
   TcpLayerTopStart.InstallsCookieKey vecTcpMemory tcp₀ tcp₁ cookieKey ∧
   fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp₁ s.cx.device_ip_mtu = ok tcpHost ∧
@@ -92,7 +92,7 @@ media and all 3 driver contracts (`native_tx`, `LoopbackStorageSpec`,
 `FixedLoopbackStorageSpec`). -/
 theorem concrete_std_closed_ge_576_borrowed_matrix
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R0 MB0} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : AppBorrowTcpArenas} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : AppBorrowTcpHost}
@@ -101,7 +101,7 @@ theorem concrete_std_closed_ge_576_borrowed_matrix
     {udpState : AppBorrowUdpState} {udpEntries : Slice sockets.UdpEntry}
     {caps : sockets.Capacities} {ss : AppBorrowSockets} {out : AppBorrowState R0 MB0 D}
     {calls : List (time.Instant × iface.PollResult)}
-    (p : ClosedBorrowPremises driver address linkSources ports dev dev' now s id
+    (p : ClosedBorrowPremises driver address linkSources ports ipv4Ids dev dev' now s id
       tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpHost tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps ss)
     (seq : PollSequence driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
@@ -192,7 +192,7 @@ and all 3 driver contracts (`native_tx`, `LoopbackStorageSpec`,
 `FixedLoopbackStorageSpec`). -/
 theorem concrete_std_closed_ge_576_vec_matrix
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R0 MB0} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : AppVecTcpArenas} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : AppVecTcpHost}
@@ -201,7 +201,7 @@ theorem concrete_std_closed_ge_576_vec_matrix
     {udpState : AppVecUdpState} {udpEntries : alloc.vec.Vec sockets.UdpEntry}
     {caps : sockets.Capacities} {ss : AppVecSockets} {out : AppVecState R0 MB0 D}
     {calls : List (time.Instant × iface.PollResult)}
-    (p : ClosedVecPremises driver address linkSources ports dev dev' now s id
+    (p : ClosedVecPremises driver address linkSources ports ipv4Ids dev dev' now s id
       tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpHost tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps ss)
     (seq : PollSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
@@ -293,7 +293,7 @@ borrowed `&mut [T]` storage and all 3 driver contracts, parameterized ONLY by
 `IpNativeLowMtuPacketObligation`. -/
 theorem concrete_std_closed_full_range_borrowed_matrix
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R0 MB0} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : AppBorrowTcpArenas} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : AppBorrowTcpHost}
@@ -302,7 +302,7 @@ theorem concrete_std_closed_full_range_borrowed_matrix
     {udpState : AppBorrowUdpState} {udpEntries : Slice sockets.UdpEntry}
     {caps : sockets.Capacities} {ss : AppBorrowSockets} {out : AppBorrowState R0 MB0 D}
     {calls : List (time.Instant × iface.PollResult)}
-    (p : ClosedBorrowPremises driver address linkSources ports dev dev' now s id
+    (p : ClosedBorrowPremises driver address linkSources ports ipv4Ids dev dev' now s id
       tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpHost tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps ss)
     (lowOb : ∀ (cfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop),
@@ -368,7 +368,7 @@ for IPv6-capable Ethernet on borrowed `&mut [T]` storage (ZERO extra `576 ≤ mt
 premise, ZERO protocol premises). -/
 theorem concrete_std_closed_eth_v6_interleaved_borrowed
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now timestamp : time.Instant}
     {s : iface.InterfaceOf R0 MB0} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : AppBorrowTcpArenas} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : AppBorrowTcpHost}
@@ -377,7 +377,7 @@ theorem concrete_std_closed_eth_v6_interleaved_borrowed
     {udpState : AppBorrowUdpState} {udpEntries : Slice sockets.UdpEntry}
     {caps : sockets.Capacities} {ss : AppBorrowSockets} {mid out : AppBorrowState R0 MB0 D}
     {answer : iface.PollResult}
-    (p : ClosedBorrowPremises driver address linkSources ports dev dev' now s id
+    (p : ClosedBorrowPremises driver address linkSources ports ipv4Ids dev dev' now s id
       tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpHost tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps ss)
     (hEth : s.stack.link.medium = .Ethernet) (h1280 : 1280 ≤ s.cx.device_ip_mtu.val)

@@ -10,6 +10,7 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_first_empty_loop
+public import FictionetLayerLink.Groups.nd_place_age
 public import FictionetLayerLink.Groups.nd_Claim
 public import FictionetLayerLink.Groups.nd_place_rank
 public import FictionetLayerLink.Groups.nd_PLACE_RANKS
@@ -48,9 +49,9 @@ def nd.Nd.victim_loop
   (s1 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (i9 : Std.U64) (i10 : Std.U128) (i11 : Std.Usize)
   (t3 : Clause0_Destinations6) (e : nd.Enabled) (i12 : Std.U64) (i13 : Std.U64)
-  (w : When) (w1 : When) (i14 : Std.Usize) (count : Std.Usize) (most : Std.U8)
-  (cache : Slice nd.Neighbour6) (best : Std.Usize) (best_rank : Std.U8)
-  (best_since : Std.U64) («at» : Std.Usize) :
+  (w : When) (w1 : When) (i14 : Std.Usize) (claim : nd.Claim)
+  (count : Std.Usize) (cache : Slice nd.Neighbour6) (best : Std.Usize)
+  (best_rank : Std.U8) (best_age : Std.U64) («at» : Std.Usize) :
   Result Std.Usize
   := do
   if «at» < count
@@ -85,15 +86,17 @@ def nd.Nd.victim_loop
           ns_unheld := w1,
           dest_next := i14
         } n.address
-    let (best1, best_rank1, best_since1) ←
-      if ((¬ listed) && (rank <= most)) && ((rank < best_rank) || ((rank =
-        best_rank) && (n.since < best_since)))
-      then ok («at», rank, n.since)
-      else ok (best, best_rank, best_since)
+    let age ← nd.place_age n
+    let b ← nd.may_take claim rank
+    let (best1, best_rank1, best_age1) ←
+      if ((¬ listed) && b) && ((rank < best_rank) || ((rank = best_rank) &&
+        (age < best_age)))
+      then ok («at», rank, age)
+      else ok (best, best_rank, best_age)
     let at1 ← «at» + 1#usize
     nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1
-      i9 i10 i11 t3 e i12 i13 w w1 i14 count most cache best1 best_rank1
-      best_since1 at1
+      i9 i10 i11 t3 e i12 i13 w w1 i14 claim count cache best1 best_rank1
+      best_age1 at1
   else ok best
 partial_fixpoint
 
@@ -117,7 +120,6 @@ def nd.Nd.victim
   if empty < count
   then ok empty
   else
-    let most ← nd.claim_most claim
     let cache ←
       memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
         self.cache
@@ -126,7 +128,7 @@ def nd.Nd.victim
       self.cur_hop_limit self.link_mtu self.dad_transmits self.solicitations
       self.solicit_at self.random self.nonces self.generation self.router_told
       self.router_next self.dests self.enabled self.enabled_at self.rs_delay
-      self.last_rs self.ns_unheld self.dest_next count most cache count
+      self.last_rs self.ns_unheld self.dest_next claim count cache count
       nd.PLACE_RANKS core.num.U64.MAX 0#usize
 
 end fictionet_layer_link

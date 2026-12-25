@@ -68,9 +68,9 @@ theorem InterfaceStep.keeps_linkCalled {before after : iface.InterfaceOf R MB} (
   | poll_maintenance ran => exact poll_maintenance_linkCalled ran ready
 
 /-- Any sequence of public calls on a new interface is a sequence of calls on its link. -/
-theorem interface_history_linkCalled {D : Type} {driver : device.Device D} {address sources ports}
+theorem interface_history_linkCalled {D : Type} {driver : device.Device D} {address sources ports ipv4Ids}
     {dev dev' : D} {now : time.Instant} {start reached : iface.InterfaceOf R MB}
-    (constructed : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some start, dev'))
+    (constructed : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some start, dev'))
     (history : Relation.ReflTransGen InterfaceStep start reached) : LinkCalled 4#usize False reached.stack.link := by
   induction history with
   | refl => exact iface_new_linkCalled constructed
@@ -78,15 +78,16 @@ theorem interface_history_linkCalled {D : Type} {driver : device.Device D} {addr
 
 /-- The public neighbour call then returns where the transports' `unblocked` does, and does what `Learned` says at
 the stack's clock. IP's deferral is cleared, and the transports are told that they may send. -/
-theorem interface_history_learn_neighbour4 {D : Type} {driver : device.Device D} {address sources ports}
+theorem interface_history_learn_neighbour4 {D : Type} {driver : device.Device D} {address sources ports ipv4Ids}
     {dev dev' : D} {now : time.Instant} {start reached : iface.InterfaceOf R MB}
-    (constructed : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some start, dev'))
+    (constructed : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some start, dev'))
     (history : Relation.ReflTransGen InterfaceStep start reached) (neighbour : U32) (mac : Std.Array U8 6#usize)
     {U : Type} {above : Upper U} {u u' : U} (heard : above.unblocked u = ok u') :
     ∃ link, (do let (stack, back) ← iface.InterfaceOf.stack_mut reached
                 let (stack', told) ← Stack.learn_neighbour4 above stack u neighbour mac
                 ok (back stack', told)) = ok ({ reached with stack := { reached.stack with
-                  link := link, ip := { reached.stack.ip with deferred_at := core.num.U64.MAX, retry := none } } },
+                  link := link, link_due := if link.due < link.arp_due then link.due else link.arp_due
+                  ip := { reached.stack.ip with deferred_at := core.num.U64.MAX, retry := none } } },
                   u') ∧
       LinkLearn.Learned reached.stack.link reached.stack.last_now neighbour mac link := by
   obtain ⟨_, link, ran, learned⟩ :=

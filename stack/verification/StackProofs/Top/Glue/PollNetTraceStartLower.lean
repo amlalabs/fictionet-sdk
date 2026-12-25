@@ -43,14 +43,14 @@ structure PublicUdpStart {state : p.State} (start : PublicNetStart p state) wher
 /-- IP at its start, on the MTU the interface has and the device's own answer to whether it is a loopback. -/
 theorem made_ip_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {sources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (made : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev')) :
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
+    (made : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ caps mtu ipStart, driver.capabilities dev = ok caps ∧ s.cx.device_ip_mtu.val = mtu.val ∧
-      IpNativeUnifiedRel (initStackIpConfig mtu caps.loopback) [] [] [] publicInitialSix ipStart s.stack.ip [] [] ∧
+      IpNativeUnifiedRel (initStackIpConfig mtu caps.loopback ipv4Ids.seed) [] [] [] publicInitialSix ipStart s.stack.ip [] [] ∧
       ∀ q, ipStart q → q.ring = 4 := by
   obtain ⟨mtu, loopback, mtuEq, _, _, _, _, _, live⟩ :=
-    ipNativeUnifiedRel_start_of_iface_new driver address sources ports dev dev' now s made
-  have facts := iface_new_initial_facts driver address sources ports dev dev' now s made
+    ipNativeUnifiedRel_start_of_iface_new driver address sources ports ipv4Ids dev dev' now s made
+  have facts := iface_new_initial_facts driver address sources ports ipv4Ids dev dev' now s made
   obtain ⟨caps, _, _, _, _, _, _, _, _, capable, _, _, _, _, _, _, _, _, _, _, _, _, given, _⟩ :=
     facts.readback
   obtain rfl : loopback = caps.loopback := by
@@ -83,7 +83,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
   let base : PublicBase p :=
     { mtu := start.fresh.cx.device_ip_mtu, medium := start.fresh.stack.link.medium, freshLink := link
       linkCfg, linkMtu, link := pack, linkRfc := form, linkRel := related
-      ipCfg := initStackIpConfig mtu caps.loopback, ipMtu := mtuEq.symm, ipStart
+      ipCfg := initStackIpConfig mtu caps.loopback start.ipv4Ids.seed, ipMtu := mtuEq.symm, ipStart
       tcpCfg := start.tcpCfg, tcpKey := start.tcpKey, cookieKey := start.cookieKey
       udpCfg := udp.udpCfg, udpFacts := udp.udpFacts, udpLayer := udp.udpLayer, udpRows := udp.udpRows }
   let m : PublicModel p :=

@@ -174,8 +174,8 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
           rw [hhop] at hop'; cases hop'
           obtain ⟨failure, readFailure, reflects⟩ := resolution_failed4_read s a
           have ⟨refusal, er, reason⟩ : f = .LocalNetwork ∧ Link.destination Mem s (.V4 a) = ok none ∧
-              ((∃ row ∈ s.neighbours.val, row.kept = .Empty ∧
-                row.address = core.num.U32.from_be_bytes a ∧ s.now.val < row.until.val) ∨
+              ((∃ row ∈ s.neighbours.val,
+                row.failed.address = core.num.U32.from_be_bytes a ∧ s.now.val < row.failed.until.val) ∨
                 s.addresses_len = 0#usize) := by
             cases send with
             | failed dest failed =>

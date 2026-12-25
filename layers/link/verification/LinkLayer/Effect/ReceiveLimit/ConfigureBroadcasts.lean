@@ -13,6 +13,14 @@ set_option autoImplicit false
 namespace LinkReceiveLimit
 variable {M A N O N6 R6 D6 Ow OU : Type} {mem : memory.Memory M A N O N6 R6 D6 Ow OU}
 
+private theorem forgotten_withLimit (limit : Usize) {cur start : Link M A N O N6 R6 D6 Ow OU} {at_ : Usize}
+    (forgot : FailureForgotten mem cur at_ start) :
+    FailureForgotten mem (withLimit limit cur) at_ (withLimit limit start) ∧
+      start.receive_limit = cur.receive_limit := by
+  cases forgot with
+  | kept asRef read other => exact ⟨.kept asRef read other, rfl⟩
+  | cleared asRef read named asMut write => exact ⟨.cleared asRef read named asMut write, rfl⟩
+
 /-- The pass over the neighbours reads no receive limit. -/
 private theorem loop_withLimit (limit : Usize) {cur final : Link M A N O N6 R6 D6 Ow OU} {at_ : Usize}
     (run : SetIpv4BroadcastsLoopRun mem cur at_ final) :
@@ -20,12 +28,14 @@ private theorem loop_withLimit (limit : Usize) {cur final : Link M A N O N6 R6 D
       final.receive_limit = cur.receive_limit := by
   induction run with
   | done past => exact ⟨.done past, rfl⟩
-  | @clear cur mid final at_ _ _ _ _ _ _ _ low asRef read broadcast forget asMut write next _ ih =>
+  | @clear cur start mid final at_ _ _ _ _ _ _ _ low forgot asRef read broadcast forget asMut write next _ ih =>
     rw [forget_neighbour_hint_eq, ok.injEq] at forget
     subst forget
-    exact ⟨.clear (mid := withLimit limit (forgottenHintLink cur at_)) low asRef read broadcast
-      (forget_neighbour_hint_eq ..) asMut write next ih.1, ih.2⟩
-  | keep low asRef read other next _ ih => exact ⟨.keep low asRef read other next ih.1, ih.2⟩
+    exact ⟨.clear (mid := withLimit limit (forgottenHintLink start at_)) low (forgotten_withLimit limit forgot).1 asRef read broadcast
+      (forget_neighbour_hint_eq ..) asMut write next ih.1, ih.2.trans (forgotten_withLimit limit forgot).2⟩
+  | keep low forgot asRef read other next _ ih =>
+    exact ⟨.keep low (forgotten_withLimit limit forgot).1 asRef read other next ih.1,
+      ih.2.trans (forgotten_withLimit limit forgot).2⟩
 
 /-- `Link.set_ipv4_broadcasts` does not read the receive limit and returns the one it got. -/
 theorem set_ipv4_broadcasts_kept (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (broadcasts : Slice U32) :
