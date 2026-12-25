@@ -90,6 +90,16 @@ theorem dial_shaped (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
   obtain ⟨_, -, -, trace⟩ := record.2.2.2.2.2.2.2.2 d member
   exact trace.1 (.wire (.received r)) (mem_entries (.inl is) (List.mem_append_right _ logged))
 
+/-- The record of a dial ran no more segments in a call than it heard there. -/
+theorem dial_ran_heard (rel : TcpRel mem laws config key cookieKey deviceMtu s (l ++ es) h)
+    (opened : .conn (tcpNameId nm) ⟨pair, some (.active port remote),
+      .entry (.user t (.openActive (some here) c route))⟩ ∈ toHostLog (project (l ++ es))) :
+    (rxs (ranIn (toHostLog (project es)) (tcpNameId nm))).length ≤
+      (subLog (tcpNameId nm) (toHostLog (project es))).countP (Heard ·.ev) :=
+  heard_ran fun x inside => dial_shaped rel opened x (by
+    rw [project_append, toHostLog_append, TcpLayerTopRecoverable.subLog_append]
+    exact List.mem_append_right _ inside)
+
 /-- The segments that a dial heard in a call are no more than TCP took. -/
 theorem dial_ran_le (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ more))
@@ -97,7 +107,7 @@ theorem dial_ran_le (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
       .entry (.user t (.openActive (some here) c route))⟩ ∈ toHostLog (project (l ++ es))) :
     (rxs (ranIn (toHostLog (project es)) (tcpNameId nm))).length ≤
       (tookBelow tcpReadingWithSettle h more).countP (FromPeer ·) := by
-  have shaped := dial_shaped rel' opened
+  have ran := dial_ran_heard rel' opened
   have took := rel'.1.below
   rw [List.flatMap_append, rel.1.below, tookBelow_append] at took
   have took := List.append_cancel_left took
@@ -105,11 +115,9 @@ theorem dial_ran_le (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
   rw [← took]
   obtain ⟨-, _, base, -⟩ := rel'
   obtain ⟨_, reads, -, -⟩ := base.witness
-  rw [project_append, toHostLog_append] at shaped reads
-  refine (heard_ran fun x inside => shaped x ?_).trans (heard_le_took fun x inside =>
+  rw [project_append, toHostLog_append] at reads
+  exact ran.trans (heard_le_took fun x inside =>
     named_of_heard reads (List.mem_append_right _ (mem_of_mem_subLog inside)))
-  rw [TcpLayerTopRecoverable.subLog_append]
-  exact List.mem_append_right _ inside
 
 /-- **A segment for a dial whose row stays open.** -/
 theorem dial_took (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {now : U64} {b a}

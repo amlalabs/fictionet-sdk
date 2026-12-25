@@ -183,15 +183,22 @@ theorem NameKept.of_settle (laws : TcpStorageLaws mem) (numbered : nm.generation
   · obtain ⟨_, prior, held⟩ := cleared.others.back _ row here slot
     exact had_before held.toHeldAs prior same
 
+/-- A name of the log has a number, no greater than the last the host gave. The rows have a count. -/
+theorem named_number (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (named : tcpNameId nm ∈ HostForm.names (toHostLog (project l))) :
+    nm.generation ≠ 0#u64 ∧ nm.generation.val ≤ s.generation.val ∧
+      ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n := by
+  obtain ⟨-, _, base, -⟩ := rel
+  obtain ⟨_, -, rows, -⟩ := base.witness
+  obtain ⟨positive, below⟩ := rows.rows.gen_mono nm.row nm.generation named
+  exact ⟨fun zero => absurd (zero ▸ positive) (by decide), below, rows.rows.count_ok.imp fun _ found => found.1⟩
+
 /-- Any call the host's table makes. -/
 theorem NameKept.of_api (rel : TcpRel mem laws config key cookieKey deviceMtu before l h)
     (named : tcpNameId nm ∈ HostForm.names (toHostLog (project l)))
     {now : U64} {q : TcpSettleCall} {a : TcpSettleAnswer} {mtu : U32}
     (run : (tcpHostApiWithSettleOn mem mtu).call before now q = ok (a, after)) : NameKept mem before after nm := by
-  obtain ⟨-, _, base, -⟩ := rel
-  obtain ⟨_, -, rows, -⟩ := base.witness
-  obtain ⟨positive, below⟩ := rows.rows.gen_mono nm.row nm.generation named
-  have counted := rows.rows.count_ok.imp fun _ found => found.1
+  obtain ⟨numbered, below, counted⟩ := named_number rel named
   match q with
   | .inl q =>
     obtain ⟨⟨_, _⟩, made, run⟩ := Library.bind_ok_inv run
@@ -200,7 +207,7 @@ theorem NameKept.of_api (rel : TcpRel mem laws config key cookieKey deviceMtu be
   | .inr (.inl at_) =>
     obtain ⟨⟨_, _⟩, made, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact .of_settle laws (fun zero => by rw [zero] at positive; exact absurd positive (by decide)) counted made
+    exact .of_settle laws numbered counted made
   | .inr (.inr ()) =>
     obtain ⟨⟨_, _⟩, made, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
