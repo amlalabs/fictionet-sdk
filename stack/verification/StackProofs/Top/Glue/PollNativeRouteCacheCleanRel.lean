@@ -454,16 +454,16 @@ theorem ipNativeCleanRel_lift_of_no_unit_delta
 the empty log `l = []` and empty history `h = []`. -/
 theorem ipNativeCleanRel_start_of_iface_new {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
-    (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource)
+    (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (dev dev' : D) (now : time.Instant) (s : iface.InterfaceOf R MB)
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ (mtu : Usize) (loopback : Bool),
       s.cx.device_ip_mtu.val = mtu.val ∧
       68 ≤ mtu.val ∧ mtu.val ≤ 65535 ∧
       max 576 mtu.val ≤ s.stack.ip.reasm.data_max.val + 20 ∧
       IpPayloadFitsMtu s.stack.ip ∧
       IpEgressMtu mtu s.stack.ip ∧
-      let cfg := initStackIpConfig mtu loopback
+      let cfg := initStackIpConfig mtu loopback ipv4Ids.seed
       let six₀ := publicInitialSix
       let q₀ := { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
@@ -473,7 +473,7 @@ theorem ipNativeCleanRel_start_of_iface_new {D : Type}
       (576 ≤ s.cx.device_ip_mtu.val →
         IpEvolvedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] []) := by
   obtain ⟨mtu, loopback, hMtuVal, h68, hHi, hRoom, hPay, hEgress, hStart, hEvolved⟩ :=
-    ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports dev dev' now s hNew
+    ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s hNew
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := hStart
   exact ⟨mtu, loopback, hMtuVal, h68, hHi, hRoom, hPay, hEgress,
     ⟨c, e4, e6, r4, r6, st, ⟨atSt, trivial⟩⟩, hEvolved⟩

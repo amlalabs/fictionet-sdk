@@ -171,9 +171,7 @@ theorem ipNativeEvolvedInv_end_slot6
       limitLeNow := by rw [hnow1]; exact hlim_le
       nowBelowMax := by rw [hnow1]; exact heff_lt
       paths := by rw [hred1]; simpa [Whole.State.owe] using hinv.paths
-      ident4Valid := by rw [hcore.ident4]; exact hinv.ident4Valid
-      ident4Clock := by rw [hcore.ident4, hnow1]; exact hinv_eff.ident4Clock
-      ident4Deadline := by rw [hcore.ident4_wake, hnow1]; exact hinv_eff.ident4Deadline
+      ident4Key := by rw [hcore.ident4]; exact hinv.ident4Key
       sent4Ids := by rw [hcore.ident4, hnow1]; simpa [Whole.State.owe] using hinv_eff.sent4Ids
       heldNone := by exact hinv.heldNone
       routes4Len := by rw [hcore.routes4_len]; exact hinv.routes4Len

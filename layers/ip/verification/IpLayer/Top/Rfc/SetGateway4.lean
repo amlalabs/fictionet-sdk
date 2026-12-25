@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.AcquisitionCompletion
 import IpLayer.Top.Rfc.Hosts
 import IpLayer.Step.SetGateway4
@@ -65,20 +66,19 @@ theorem ipRelHosts_set_gateway4
     live.inv live.host.owed now g learned
   have gw' := gatewayOf_gateway4 gw g
   obtain ⟨routes, owed', _, revalidated, next⟩ := post.step
-  have runs : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start hosts q₀ ∧ ct q₀)
-      (Whole.HostStep hosts ipChoices)
+  have runs : DrawsRun hosts ct
       (log ++ [.setGateway4 (ipGateway4 g) ((learned.map redirect4Fields).map ipTakenRedirect)]) q' :=
-    .snoc live.runs post.step
+    live.runs.snoc (Whole.hostStepAnyIds4_of_hostStep post.step) (owedAtomic_of_ok post.inv.owedOk)
   have host : HostIs hosts q' (hostOf { c with gateway4 := g } e4 e6 g4 g6) :=
     ⟨hostsOf_now configured gw' post.inv.six post.inv.gateway4 post.inv.loopback post.inv.timeout4,
       by rw [next]; exact revalidated4_owedSource revalidated live.host.owed⟩
   have kept := kept_step
     (xs := [.above (.call (.gateway4 g (learned.map redirect4Fields)))])
-    (runs_start_imp (fun _ h => h.1) runs) live.kept
-    (by simp [tookBelow, Whole.whole, Machines.Rfc.ofSteps])
-    (by simp [tookAbove, ipReading, Whole.whole, Machines.Rfc.ofSteps])
-    (by simp [ups, Ev.asUp, Whole.whole, Machines.Rfc.ofSteps])
-    (by simp [downs, Ev.asDown, Whole.whole, Machines.Rfc.ofSteps])
+    (runs.runs) live.kept
+    (by simp [tookBelow, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+    (by simp [tookAbove, ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+    (by simp [ups, Ev.asUp, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+    (by simp [downs, Ev.asDown, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
   refine ⟨written, post.set_eq, { c with gateway4 := g }, e6, gw', q',
     ⟨⟨runs, host, post.inv, ?_, kept, ?_⟩, ?_⟩⟩
   · rw [next]
@@ -100,10 +100,10 @@ theorem ipRelWithCompletion_set_gateway4
       IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct written
         (log ++ [.setGateway4 (ipGateway4 g) (learned.map ipTakenRedirect)])
         (calls ++ [.above (.call (.gateway4 g learned)), .up (.answer (.inr ()))]) ∧
-      let clock := (ipRfcWithCompletion hosts ipChoices).clock log now
-      (ipRfcWithCompletion hosts ipChoices).At clock
+      let clock := (ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)).clock log now
+      (ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)).At clock
           [.setGateway4 (ipGateway4 g) (learned.map ipTakenRedirect)] ∧
-        OnTime (ipRfcWithCompletion hosts ipChoices) log
+        OnTime (ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)) log
           [.setGateway4 (ipGateway4 g) (learned.map ipTakenRedirect)] clock clock := by
   have roundTrip : (learned.map redirect4OfFields).map redirect4Fields = learned := by
     cases learned with
@@ -120,13 +120,13 @@ theorem ipRelWithCompletion_set_gateway4
       forgetIpUnitEvent, forgetIpUnitCompletion, Option.map_none] using projected
   obtain ⟨_, _, _, oldState, prior⟩ := live.1
   obtain ⟨c, e6, _, newState, readback⟩ := projected
-  have atTime : (Whole.whole hosts ipChoices).At ((Whole.whole hosts ipChoices).clock log now)
+  have atTime : (Whole.wholeAnyIds4 hosts ipChoices).At ((Whole.wholeAnyIds4 hosts ipChoices).clock log now)
       [.setGateway4 (ipGateway4 g) (learned.map ipTakenRedirect)] := by
     intro event member _ time
     obtain rfl := List.mem_singleton.mp member
     cases time
-  have clockEq : (ipRfcWithCompletion hosts ipChoices).clock log now =
-      (Whole.whole hosts ipChoices).clock log now := by
+  have clockEq : (ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)).clock log now =
+      (Whole.wholeAnyIds4 hosts ipChoices).clock log now := by
     simp only [Rfc.clock, ipRfcWithCompletion_latest]
   have fields : (learned.map fun (s, d, t, g, r) => (⟨s, d, t, g, r⟩ : Redirect4)) =
       learned.map redirect4OfFields := by
@@ -135,9 +135,9 @@ theorem ipRelWithCompletion_set_gateway4
   · have retained := live.2
     refine ⟨readback.kept.allowed, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, retained.below, tookBelow_append, List.nil_append]
-      simp [ipRfcWithCompletion, ipReadingWithCompletion, Whole.whole, Rfc.ofSteps, tookBelow]
+      simp [ipRfcWithCompletion, ipReadingWithCompletion, Whole.wholeAnyIds4, Whole.whole, Rfc.ofSteps, tookBelow]
     · rw [List.flatMap_append, retained.above, tookAbove_append, List.nil_append]
-      simp [ipRfcWithCompletion, ipReadingWithCompletion, ipReading, Whole.whole, Rfc.ofSteps,
+      simp [ipRfcWithCompletion, ipReadingWithCompletion, ipReading, Whole.wholeAnyIds4, Whole.whole, Rfc.ofSteps,
         tookAbove]
     · rw [ups_append, Rfc.madeUp, List.flatMap_append]
       exact forall₂_append retained.up (.cons trivial .nil)

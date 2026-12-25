@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.V4.Arrive.V4Fragment
 import IpLayer.Lemmas.V4.Deliver.V4Deliver
 import IpLayer.Lemmas.SpecFields.HostStep
@@ -46,32 +47,32 @@ structure V4ArriveAfterPre
      IpLayerFrontFitting.LeftOwed mem s.host now) ∨
    ∃ ev q',
    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧
-   (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = [.input (.ipv4 (wire p.val) (castOf link))] ∧
-   (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = [] ∧
-   (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = [] ∧
-   (((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∧ s'.host.now = s1.host.now) ∨
-    ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ s'.host.now.val = t)) ∧
-   ((a = .Done ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
+   (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = [.input (.ipv4 (wire p.val) (castOf link))] ∧
+   (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = [] ∧
+   (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = [] ∧
+   (((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∧ s'.host.now = s1.host.now) ∨
+    ((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ s'.host.now.val = t)) ∧
+   ((a = .Done ∧ (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
      ((IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q0.errors6) ∨
       (∃ drops left ev2 q2,
         s'.host.now.val = t ∧
         IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) t c.path_mtu_expiry_ms.2 q' drops left
           (IpLayerFrontFitting.RingRefuses (hostOf c e4 e6 g4 g6) { q' with owed := left } ev2) ∧
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q' with owed := left } ev2 q2 ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev2 = [] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev2 = [] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev2 = [] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev2 = [] ∧
-        ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = none ∨
-         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = some t) ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev2 = [] ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev2 = [] ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev2 = [] ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev2 = [] ∧
+        ((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = none ∨
+         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = some t) ∧
         IpInv mem c e4 e6 g4 g6 s' q2 ∧ q2.sent4 = q.sent4 ∧ q2.errors6 = q0.errors6 ∧
         IpLayerFrontFitting.SilentForPath (hostOf c e4 e6 g4 g6) { q' with owed := left } ev2 ∧
         ∀ at_ k full group position field, ev2 ≠ .completeReasmFrag6 at_ k full group position field))) ∨
-    (∃ u u', a = .Up u ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [u'] ∧
+    (∃ u u', a = .Up u ∧ (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [u'] ∧
       ReadUp4 u u' ∧
       (∀ pr d, u = .Upward (.Transport pr d) → 0 < d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 4) ∧
       IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q0.errors6) ∨
-    (a = .Held ∧ s'.host.now.val = t ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
+    (a = .Held ∧ s'.host.now.val = t ∧ (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
       Nonempty (V4HeldData mem c e4 e6 g4 g6 s' q') ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q0.errors6))
 
 /-- What `v4.arrive` does with the IPv4 packet `p`: its run to the arrival `a` and state `s'`,

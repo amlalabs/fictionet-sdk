@@ -3,9 +3,7 @@ module
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 import all FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 public import FictionetCoreCounted.layer_call_time
-public import FictionetInterfaceDatagramsCounted.DfMode_Insts_CoreCmpPartialEqDfMode_eq
 public import FictionetLayerIpCounted.Host_header_for
-public import FictionetLayerIpCounted.id4_Identifications_wait
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -48,118 +46,12 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
     let eff ← if now1 > self.host.now
                 then _root_.Counted.C.pure now1
                 else _root_.Counted.C.pure self.host.now
-    match request.source with
-    | fictionet_core.addresses.Address.V4 source =>
-      match request.destination with
-      | fictionet_core.addresses.Address.V4 destination =>
-        let i ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes source))
-        let i1 ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes destination))
-        let o ←
-          id4.Identifications.wait self.host.ident4
-            { source := i, destination := i1, protocol := request.protocol }
-            self.host.now
-        let (c, p, i2) ←
-          match o with
-          | none =>
-            _root_.Counted.C.pure (self.host.config, self.host.path_mtu_entries,
-              self.host.ident4_wake)
-          | some wake =>
-            counted_do
-            let (count, _) := self.host.path_mtu_entries
-            let b1 ←
-              fictionet_interface_datagrams.Counted.DfMode.Insts.CoreCmpPartialEqDfMode.eq
-                request.df_mode fictionet_interface_datagrams.DfMode.Want
-            let (c1, wake1) ←
-              if b1
-              then
-                if count != 0#usize
-                then
-                  counted_do
-                  let s1 ←
-                    _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref
-                      self.host.pmtu4)
-                  let i3 ← _root_.Counted.lift (lift (UScalar.cast .Usize i1))
-                  let i4 ← _root_.Counted.lift (i3 % count)
-                  let path ← _root_.Counted.lift (Slice.index_usize s1 i4)
-                  let (i5, _) := self.host.config.path_mtu_expiry_ms
-                  let floor_expires ←
-                    _root_.Counted.lift (lift (core.num.U64.saturating_add path.set_at i5))
-                  let i6 ←
-                    if floor_expires < wake
-                    then _root_.Counted.C.pure floor_expires
-                    else _root_.Counted.C.pure wake
-                  _root_.Counted.C.pure (self.host.config, i6)
-                else _root_.Counted.C.pure (self.host.config, wake)
-              else _root_.Counted.C.pure (self.host.config, wake)
-            let i3 ←
-              if self.host.ident4_wake = 0#u64
-              then _root_.Counted.C.pure wake1
-              else
-                if wake1 < self.host.ident4_wake
-                then _root_.Counted.C.pure wake1
-                else _root_.Counted.C.pure self.host.ident4_wake
-            _root_.Counted.C.pure (c1, self.host.path_mtu_entries, i3)
-        if eff < i2
-        then
-          _root_.Counted.C.pure
-            {
-              self
-                with
-                host :=
-                  {
-                    self.host
-                      with
-                      config := c, path_mtu_entries := p, ident4_wake := i2
-                  }
-            }
-        else
-          let i3 ← _root_.Counted.lift (core.num.U64.MAX - 1000#u64)
-          if eff < i3
-          then
-            let i4 ← _root_.Counted.lift (eff + 1000#u64)
-            _root_.Counted.C.pure
-              {
-                self
-                  with
-                  host :=
-                    {
-                      self.host
-                        with
-                        config := c,
-                        want_wake := i4,
-                        path_mtu_entries := p,
-                        ident4_wake := i2
-                    }
-              }
-          else
-            _root_.Counted.C.pure
-              {
-                self
-                  with
-                  host :=
-                    {
-                      self.host
-                        with
-                        config := c,
-                        want_wake := 0#u64,
-                        path_mtu_entries := p,
-                        ident4_wake := i2
-                    }
-              }
-      | fictionet_core.addresses.Address.V6 _ =>
-        let i ← _root_.Counted.lift (core.num.U64.MAX - 1000#u64)
-        if eff < i
-        then
-          let i1 ← _root_.Counted.lift (eff + 1000#u64)
-          _root_.Counted.C.pure { self with host := { self.host with want_wake := i1 } }
-        else _root_.Counted.C.pure { self with host := { self.host with want_wake := 0#u64 } }
-    | fictionet_core.addresses.Address.V6 _ =>
-      let i ← _root_.Counted.lift (core.num.U64.MAX - 1000#u64)
-      if eff < i
-      then
-        let i1 ← _root_.Counted.lift (eff + 1000#u64)
-        _root_.Counted.C.pure { self with host := { self.host with want_wake := i1 } }
-      else _root_.Counted.C.pure { self with host := { self.host with want_wake := 0#u64 } }
+    let i ← _root_.Counted.lift (core.num.U64.MAX - 1000#u64)
+    if eff < i
+    then
+      let i1 ← _root_.Counted.lift (eff + 1000#u64)
+      _root_.Counted.C.pure { self with host := { self.host with want_wake := i1 } }
+    else _root_.Counted.C.pure { self with host := { self.host with want_wake := 0#u64 } }
   else _root_.Counted.C.pure self
 
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want.up
@@ -178,8 +70,6 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want.
     Up (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want memoryMemoryInst self now request) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want memoryMemoryInst self now request) := by
   have := @fictionet_core.Counted.layer.call_time.up
   have := @fictionet_layer_ip.Counted.Host.header_for.up
-  have := @fictionet_layer_ip.Counted.id4.Identifications.wait.up
-  have := @fictionet_interface_datagrams.Counted.DfMode.Insts.CoreCmpPartialEqDfMode.eq.up
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
   count_walk
 
@@ -199,8 +89,6 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want.
     Down (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want memoryMemoryInst self now request) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want memoryMemoryInst self now request) := by
   have := @fictionet_core.Counted.layer.call_time.down
   have := @fictionet_layer_ip.Counted.Host.header_for.down
-  have := @fictionet_layer_ip.Counted.id4.Identifications.wait.down
-  have := @fictionet_interface_datagrams.Counted.DfMode.Insts.CoreCmpPartialEqDfMode.eq.down
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
   count_walk
 

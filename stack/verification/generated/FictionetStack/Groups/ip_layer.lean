@@ -44,7 +44,8 @@ namespace fictionet_stack
 /-- [fictionet_stack::ip_layer]:
     Source: 'stack/src/lib.rs' -/
 def ip_layer
-  (R : Std.Usize) (MB : Std.Usize) (mtu : Std.Usize) :
+  (R : Std.Usize) (MB : Std.Usize) (mtu : Std.Usize)
+  (ipv4_ids : Array Std.U8 32#usize) :
   Result (Option (fictionet_layer_ip.Ip (IpArena R MB) (Array
     fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
     (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
@@ -67,10 +68,10 @@ def ip_layer
   let a7 := Array.repeat MB 0#u8
   let a8 := Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
   let a9 := Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6
-  let c ← fictionet_layer_ip.Config.new mtu
+  let config ← fictionet_layer_ip.Config.new mtu
   fictionet_layer_ip.Ip.new
     (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-    R MB) c limits
+    R MB) { config with ipv4_id_key := ipv4_ids } limits
     {
       addresses4 := a,
       addresses6 := a1,

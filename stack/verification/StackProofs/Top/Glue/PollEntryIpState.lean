@@ -23,13 +23,12 @@ structure IpControlAt (hosts : Whole.Hosts) (cfg : Config)
     (v4 : List Cidr4) (v6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (ctor : Whole.State → Prop) (ip : StackDriven.IpState R MB)
     (log : List Whole.Ev) (calls : List IpControlEv) (q : Whole.State) : Prop where
-  runs : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start hosts q₀ ∧ ctor q₀)
-    (Whole.HostStep hosts ipChoices) log q
+  runs : DrawsRun hosts ctor log q
   host : IpLayerTop.HostIs hosts q (hostOf cfg v4 v6 g4 g6)
   inv : IpInv (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 ip q
   entries : ReasmV6Inv (hostOf cfg v4 v6 g4 g6) q.reasm
-  kept : Kept (Whole.whole hosts ipChoices) ipControlReading log calls
-  clock : ip.host.now.val = (Whole.whole hosts ipChoices).latest log
+  kept : Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading log calls
+  clock : ip.host.now.val = (Whole.wholeAnyIds4 hosts ipChoices).latest log
   aged : q.aged = ip.host.now.val
   anyIpOff : cfg.any_ip = false
 
@@ -41,7 +40,7 @@ variable {hosts : Whole.Hosts} {cfg : Config}
   {log : List Whole.Ev} {calls : List IpControlEv} {q : Whole.State}
 
 local notation "AtIp" => IpControlAt hosts cfg v4 v6 g4 g6 ctor
-local notation "hostRfc" => Whole.whole hosts ipChoices
+local notation "hostRfc" => Whole.wholeAnyIds4 hosts ipChoices
 local notation "ipMem" => StackEffect.stackMem R MB
 local notation "takes" => StackDriven.Prepare.ipTakes R MB
 local notation "arriveFn" =>
@@ -58,7 +57,7 @@ theorem of_hosts {base : Config} {original : List IpLayerTop.IpEv}
     old.inv.cfgEq ▸ off⟩
 
 theorem runs_init (live : AtIp ip log calls q) : IpLayerRuns.Runs hosts ipChoices log q :=
-  runs_start_imp (fun _ h => h.1) live.runs
+  live.runs.runs
 
 /-- A setter keeps the full relation, including the constructor's
 restriction on the starting host. The control input leaves time unchanged. -/
@@ -76,6 +75,7 @@ theorem set {s after : Stack R MB} {active : Bool}
     cases m : s.link.medium <;> cases active <;> simp only [m, Bool.false_eq_true, ↓reduceIte] at h <;>
       rw [← Library.ok_inj h]
   obtain ⟨runs, host⟩ := runs_snoc_nr live.runs live.host post.step (by simp [Whole.Ev.Reconfig]) (by simp [Whole.Ev.SetsHost])
+    (owedAtomic_of_ok post.inv.owedOk)
   rw [← next]
   refine ⟨runs, host, post.inv, ?_, kept, ?_, ?_, live.anyIpOff⟩
   · rw [next]

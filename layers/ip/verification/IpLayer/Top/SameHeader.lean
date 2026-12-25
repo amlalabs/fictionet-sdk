@@ -22,16 +22,16 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 
 local notation "Send" => fictionet_interface_datagrams.IpSend U32 Unit
 
-/-- `h` with another table of configured IPv6 addresses, other limits on it and other wakeups. -/
-private abbrev other (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (x : Configured6) (lim : Usize × Usize) (w i : U64) :
+/-- `h` with another table of configured IPv6 addresses, other limits on it and another wakeup. -/
+private abbrev other (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (x : Configured6) (lim : Usize × Usize) (w : U64) :
     Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
-  { h with six := x, address_limits := lim, want_wake := w, ident4_wake := i }
+  { h with six := x, address_limits := lim, want_wake := w }
 
 variable {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {send : Send} {x : Configured6}
-  (lim : Usize × Usize) (w i : U64)
+  (lim : Usize × Usize) (w : U64)
 
 private theorem route4_other {top s d : U32} {answer : _} (route : IpEffect.Route4 mem h send top s d answer) :
-    IpEffect.Route4 mem (other h x lim w i) send top s d answer := by
+    IpEffect.Route4 mem (other h x lim w) send top s d answer := by
   cases route with
   | badDestination first refused => exact .badDestination first refused
   | routed first zero loopback found made header =>
@@ -41,7 +41,7 @@ private theorem route4_other {top s d : U32} {answer : _} (route : IpEffect.Rout
     | cached assigned cache => exact .cached assigned cache
 
 private theorem any_ip4_other {s d : U32} {answer : _} (header : Host.header_any_ip4 mem h send s d = ok answer) :
-    Host.header_any_ip4 mem (other h x lim w i) send s d = ok answer := by
+    Host.header_any_ip4 mem (other h x lim w) send s d = ok answer := by
   refine IpEffect.header_any_ip4_of_run mem ?_
   cases IpEffect.header_any_ip4_to_run mem header with
   | refused first refused => exact .refused first refused
@@ -51,7 +51,7 @@ private theorem any_ip4_other {s d : U32} {answer : _} (header : Host.header_any
 private theorem route6_other {d : U128} {answer : _}
     (same : x = h.six ∨ ∀ source, answer ≠ .Err (notOwnAnswer6 h.six source))
     (route : Host.route6_for mem h send d = ok answer) :
-    Host.route6_for mem (other h x lim w i) send d = ok answer := by
+    Host.route6_for mem (other h x lim w) send d = ok answer := by
   refine IpEffect.route6_for_of_run mem ?_
   cases IpEffect.route6_for_to_run mem route with
   | v4Source source => exact .v4Source source
@@ -76,32 +76,32 @@ private theorem route6_other {d : U128} {answer : _}
 private theorem hop6_other {d : U128} {answer : _}
     (same : x = h.six ∨ ∀ source, answer ≠ .Err (notOwnAnswer6 h.six source))
     (hop : Host.hop6_for mem h send d = ok answer) :
-    Host.hop6_for mem (other h x lim w i) send d = ok answer := by
+    Host.hop6_for mem (other h x lim w) send d = ok answer := by
   refine IpEffect.hop6_for_of_run mem ?_
   cases IpEffect.hop6_for_to_run mem hop with
-  | refused route => exact .refused (route6_other lim w i same route)
-  | noHop route most => exact .noHop (route6_other lim w i (.inr fun _ => nofun) route) most
-  | tooLarge route most over => exact .tooLarge (route6_other lim w i (.inr fun _ => nofun) route) most over
-  | fits route most within => exact .fits (route6_other lim w i (.inr fun _ => nofun) route) most within
+  | refused route => exact .refused (route6_other lim w same route)
+  | noHop route most => exact .noHop (route6_other lim w (.inr fun _ => nofun) route) most
+  | tooLarge route most over => exact .tooLarge (route6_other lim w (.inr fun _ => nofun) route) most over
+  | fits route most within => exact .fits (route6_other lim w (.inr fun _ => nofun) route) most within
 
 private theorem header_for_other {answer : _} (same : x = h.six ∨ ∃ header, answer = .Now header)
     (header : Host.header_for mem h send = ok answer) :
-    Host.header_for mem (other h x lim w i) send = ok answer := by
+    Host.header_for mem (other h x lim w) send = ok answer := by
   refine IpEffect.header_for_of_run mem ?_
   cases IpEffect.header_for_to_run mem header with
   | mixed aim source => exact .mixed aim source
   | zeroTtl aim source zero => exact .zeroTtl aim source zero
   | unspecifiedRefused aim source ttl top zero refused => exact .unspecifiedRefused aim source ttl top zero refused
   | unspecified aim source ttl top zero initialization route =>
-    exact .unspecified aim source ttl top zero initialization (route4_other lim w i route)
+    exact .unspecified aim source ttl top zero initialization (route4_other lim w route)
   | held aim source ttl top assigned holds route =>
-    exact .held aim source ttl top assigned holds (route4_other lim w i route)
+    exact .held aim source ttl top assigned holds (route4_other lim w route)
   | anyIp aim source ttl top assigned holds ours routed =>
-    exact .anyIp aim source ttl top assigned holds ours (any_ip4_other lim w i routed)
+    exact .anyIp aim source ttl top assigned holds ours (any_ip4_other lim w routed)
   | unowned aim source ttl top assigned holds ours => exact .unowned aim source ttl top assigned holds ours
-  | v6 aim found headed => exact .v6 aim (hop6_other lim w i (.inr fun _ => nofun) found) headed
+  | v6 aim found headed => exact .v6 aim (hop6_other lim w (.inr fun _ => nofun) found) headed
   | v6Refused aim found =>
-    refine .v6Refused aim (hop6_other lim w i (same.imp_right ?_) found)
+    refine .v6Refused aim (hop6_other lim w (same.imp_right ?_) found)
     rintro ⟨_, rfl⟩ _ turned
     exact notOwnAnswer6_ne_now (core.result.Result.Err.inj turned).symm
 
@@ -111,9 +111,9 @@ theorem want_keeps_header {ip asked : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now :
     (want : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem ip now wanted = ok asked)
     (header : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem ip send = ok (answer, ip)) :
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem asked send = ok (answer, asked) := by
-  obtain ⟨w, i, rfl⟩ := IpEffect.want_only_updates_wakes mem want
+  obtain ⟨w, rfl⟩ := IpEffect.want_only_updates_wake mem want
   have found := ((IpEffect.header_effect mem _ _ _ _).mp header).1
-  exact (IpEffect.header_effect mem _ _ _ _).mpr ⟨header_for_other _ w i (.inl rfl) found, rfl⟩
+  exact (IpEffect.header_effect mem _ _ _ _).mpr ⟨header_for_other _ w (.inl rfl) found, rfl⟩
 
 /-- A send that gets a header gets the same one whatever the table of configured IPv6 addresses. -/
 theorem header_now_any_table (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -121,7 +121,7 @@ theorem header_now_any_table (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)} (x : Configured6) (lim : Usize × Usize)
     (header : Host.header_for mem h send = ok (.Now hd)) :
     Host.header_for mem { h with six := x, address_limits := lim } send = ok (.Now hd) :=
-  header_for_other lim h.want_wake h.ident4_wake (.inr ⟨_, rfl⟩) header
+  header_for_other lim h.want_wake (.inr ⟨_, rfl⟩) header
 
 #print axioms want_keeps_header
 #print axioms header_now_any_table

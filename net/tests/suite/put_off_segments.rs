@@ -1,36 +1,60 @@
 //! A TCP segment that the layers below cannot send yet goes once they can,
 //! whatever number of TCP rows the host has, when the caller sleeps for
-//! `poll_delay` alone. Here IPv4 has no identification free for it (RFC 6864
-//! section 4.1).
+//! `poll_delay` alone. Here A has lost its next hop B from its Neighbor
+//! Cache, and looks up as many silent hosts as it can at once, so it cannot
+//! look up B until it has given one of them up.
 
+use fictionet_layer_link::nd::NEIGHBOURS6;
 use fictionet_net::socket::tcp::State;
-use fictionet_net::socket::udp::DfMode;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, IpEndpoint};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
 
-use super::no_neighbour_place_free::{frames, put};
-use super::pair::unreachable;
+use super::no_neighbour_place_free::{frames, on_link, put};
 use super::support::fixed_pipe::FixedPipe;
+use super::v6::eth_icmpv6;
 
-/// The host at 10.0.0.`last`, of `rows` TCP rows.
+/// The host at `fd00::<last>`, of `rows` TCP rows.
 fn host(last: u8, rows: usize, device: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
     let mut net = Net::builder(super::net_config_of(hardware, u64::from(last), last))
-        .limits(Limits::new().tcp(rows, 4096, 4096).udp(1, 16, 8192))
+        .limits(
+            Limits::new()
+                .tcp(rows, 4096, 4096)
+                .udp(NEIGHBOURS6, 4, 2048),
+        )
         .build(device, Instant::ZERO)
         .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(on_link(true, last), 64).unwrap()])
         .unwrap();
     net
 }
 
+/// A silent host is given up 3 s after its lookup starts: three
+/// solicitations 1 s apart (RFC 4861 section 10, `MAX_MULTICAST_SOLICIT`,
+/// `RETRANS_TIMER`).
+const PLACE_FREE_AT: i64 = 3;
+
 fn is_tcp(frame: &[u8]) -> bool {
-    frame[12..14] == [0x08, 0x00] && frame[23] == 6
+    frame[12..14] == [0x86, 0xdd] && frame[20] == 6
 }
 
-fn is_arp(frame: &[u8]) -> bool {
-    frame[12..14] == [0x08, 0x06]
+/// A Neighbor Solicitation or Advertisement.
+fn is_lookup(frame: &[u8]) -> bool {
+    frame[12..14] == [0x86, 0xdd] && frame[20] == 58 && matches!(frame[54], 135 | 136)
+}
+
+/// The Neighbor Solicitation with which the host at `fd00::<last>` asks for
+/// A's link address and gives its own, sent to A.
+fn solicitation_from(last: u8) -> Vec<u8> {
+    let a: u128 = (0xfd00 << 112) | 1;
+    let mac = [2, 0, 0, 0, 1, last];
+    let mut icmp = vec![135, 0, 0, 0, 0, 0, 0, 0];
+    icmp.extend_from_slice(&a.to_be_bytes());
+    icmp.extend_from_slice(&[1, 1]);
+    icmp.extend_from_slice(&mac);
+    let from = (0xfd00 << 112) | u128::from(last);
+    eth_icmpv6([2, 0, 0, 0, 0, 1], mac, from, a, icmp)
 }
 
 /// The one TCP segment that waits at `port`.
@@ -41,8 +65,8 @@ fn segment(port: &mut FixedPipe) -> Vec<u8> {
     segments.remove(0)
 }
 
-/// Two hosts joined by a connection that A opened to B. A's path to B is so
-/// narrow that IPv4 sends without DF, so each segment needs an identification.
+/// Two hosts at `fd00::1` and `fd00::2`, joined by a connection that A
+/// opened to B.
 struct Hosts {
     a: OwnedNet,
     b: OwnedNet,
@@ -62,25 +86,12 @@ impl Hosts {
         // Duplicate address detection ends before the connect.
         run_both(&mut a, &mut port_a, &mut b, &mut port_b, &mut now, 5);
         let mut listener = b.listen(80).unwrap();
-        let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+        let remote = IpEndpoint::new(on_link(true, 2), 80);
         let client = a
             .connect_with(remote, 0, |o| o.keep_alive = keep_alive)
             .unwrap();
         run_both(&mut a, &mut port_a, &mut b, &mut port_b, &mut now, 1);
         let server = b.accept(&mut listener).unwrap().expect("the connection");
-        // A router reports a narrow path for the first segment, which A sends
-        // again without DF.
-        a.tcp_mut(&client).send(&[7; 1000]).unwrap();
-        a.poll(now, &mut port_a);
-        let sent = segment(&mut port_b);
-        let report = [
-            &[2, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 2, 8, 0],
-            &unreachable(4, 68, &sent[14..42])[..],
-        ]
-        .concat();
-        put(&mut port_b, &report);
-        run_both(&mut a, &mut port_a, &mut b, &mut port_b, &mut now, 2);
-        assert_eq!(b.tcp(&server).status().unwrap().recv_queue, 1000);
         Self {
             a,
             b,
@@ -98,43 +109,44 @@ impl Hosts {
         segment(&mut self.port_a)
     }
 
-    /// Lets the connection's own identifications end, 120 s after its last
-    /// segment, and gives every one of the 64 places to another destination.
-    fn take_every_identification(&mut self) {
-        let end = self.now + Duration::from_secs(122);
-        while self.now < end {
-            self.a.poll(self.now, &mut self.port_a);
-            frames(&mut self.port_b);
-            self.now += Duration::from_millis(10);
-        }
-        let udp = self
-            .a
-            .bind_udp_with(9, |o| o.df_mode = DfMode::Dont)
-            .unwrap();
-        for group in 1..=64 {
-            let to = IpEndpoint::new(IpAddress::v4(239, 0, 0, group), 9000);
+    /// Lets A forget B's link address, with no lookup free to ask for it: A
+    /// looks up silent hosts in every place of its Neighbor Cache but B's. A
+    /// solicitation from B with another link address then makes B's entry
+    /// STALE (RFC 4861 section 7.2.3), and one from a third host takes its
+    /// place.
+    fn forget_b(&mut self) {
+        for last in (100..).take(NEIGHBOURS6 - 1) {
+            let udp = self.a.bind_udp(u16::from(last)).unwrap();
+            let to = IpEndpoint::new(on_link(true, last), 9000);
             self.a.udp_mut(&udp).send_to(b"a", to).unwrap();
+        }
+        self.a.poll(self.now, &mut self.port_a);
+        let lookups = frames(&mut self.port_b);
+        assert_eq!(lookups.len(), NEIGHBOURS6 - 1);
+        assert!(lookups.iter().all(|f| is_lookup(f)));
+        for last in [2, 99] {
+            put(&mut self.port_b, &solicitation_from(last));
             self.a.poll(self.now, &mut self.port_a);
-            assert_eq!(frames(&mut self.port_b).len(), 1, "datagram {group}");
+            assert_eq!(frames(&mut self.port_b).len(), 1, "the answer to {last}");
         }
     }
 
-    /// Polls A once, answers its lookups of B if `answers`, and sleeps until A
-    /// asks for the next poll; a delay of zero costs the caller 10 ms. The TCP
-    /// segments A sent.
-    fn poll_and_sleep(&mut self, answers: bool) -> usize {
+    /// Polls A once, answers its lookups of B, and sleeps until A asks for the
+    /// next poll; a delay of zero costs the caller 10 ms. The TCP segments A
+    /// sent, which B does not get.
+    fn poll_and_sleep(&mut self) -> usize {
         self.a.poll(self.now, &mut self.port_a);
         let sent = frames(&mut self.port_b);
         let segments = sent.iter().filter(|f| is_tcp(f)).count();
-        if answers && sent.iter().any(|f| is_arp(f)) {
-            for lookup in sent.iter().filter(|f| is_arp(f)) {
+        if sent.iter().any(|f| is_lookup(f)) {
+            for lookup in sent.iter().filter(|f| is_lookup(f)) {
                 put(&mut self.port_a, lookup);
             }
             self.b.poll(self.now, &mut self.port_b);
-            for reply in frames(&mut self.port_a).iter().filter(|f| is_arp(f)) {
+            for reply in frames(&mut self.port_a).iter().filter(|f| is_lookup(f)) {
                 put(&mut self.port_b, reply);
             }
-            return segments + self.poll_and_sleep(answers);
+            return segments + self.poll_and_sleep();
         }
         // Without a time, nothing but a frame would wake the caller.
         let delay = self
@@ -153,7 +165,7 @@ impl Hosts {
         let mut at = Vec::new();
         while self.now < start + Duration::from_secs(400) {
             let polled = self.now;
-            for _ in 0..self.poll_and_sleep(true) {
+            for _ in 0..self.poll_and_sleep() {
                 at.push(polled.secs() - start.secs());
             }
             let other = (1..=others)
@@ -183,13 +195,31 @@ fn run_both(
 }
 
 /// The seconds after which a connection with a keep-alive ends once its peer
-/// is gone, its first keep-alive put off; none when it is still open after an hour.
+/// gets no more segments, its first keep-alive put off; none when it is still
+/// open after an hour. The first keep-alive is due 130 s after the
+/// connection's last segment, which went 1 s before the start, so the silent
+/// hosts are looked up from 1 s before it is due to 2 s after. It goes only
+/// then.
 fn end_of_a_connection_to_a_dead_peer(rows: usize) -> Option<i64> {
     let mut hosts = Hosts::new(rows, Some(Duration::from_secs(130)));
-    hosts.take_every_identification();
     let start = hosts.now;
+    run_both(
+        &mut hosts.a,
+        &mut hosts.port_a,
+        &mut hosts.b,
+        &mut hosts.port_b,
+        &mut hosts.now,
+        128,
+    );
+    let forgotten_at = hosts.now;
+    hosts.forget_b();
+    let mut first = None;
     while hosts.now < start + Duration::from_secs(3600) {
-        hosts.poll_and_sleep(false);
+        let polled = hosts.now;
+        if hosts.poll_and_sleep() != 0 && first.is_none() {
+            first = Some(polled.secs() - forgotten_at.secs());
+            assert_eq!(first, Some(PLACE_FREE_AT), "the first keep-alive");
+        }
         if hosts.a.tcp(&hosts.client).status().unwrap().state == State::Closed {
             return Some(hosts.now.secs() - start.secs());
         }
@@ -212,31 +242,30 @@ fn answered_at(rows: usize, send: fn(&mut Hosts)) -> [Vec<i64>; 2] {
         let mut hosts = Hosts::new(rows, None);
         send(&mut hosts);
         let segment = hosts.segment_of_b();
-        hosts.take_every_identification();
+        hosts.forget_b();
         hosts.answers_to(&segment, others)
     })
 }
 
-/// The first identification is free again after 120 s.
-const FREE_AGAIN: [[i64; 1]; 2] = [[120], [120]];
+const PLACE_FREE: [[i64; 1]; 2] = [[PLACE_FREE_AT], [PLACE_FREE_AT]];
 
 #[test]
 fn a_put_off_ack_goes_once_it_can() {
     let send = |hosts: &mut Hosts| {
         hosts.b.tcp_mut(&hosts.server).send(b"text").unwrap();
     };
-    assert_eq!(answered_at(2, send), FREE_AGAIN, "two rows");
-    assert_eq!(answered_at(1, send), FREE_AGAIN, "one row");
+    assert_eq!(answered_at(2, send), PLACE_FREE, "two rows");
+    assert_eq!(answered_at(1, send), PLACE_FREE, "one row");
 }
 
 #[test]
 fn a_put_off_reset_goes_once_it_can() {
     let send = |hosts: &mut Hosts| {
-        let closed = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 81);
+        let closed = IpEndpoint::new(on_link(true, 1), 81);
         let _refused = hosts.b.connect(closed, 0).unwrap();
     };
-    assert_eq!(answered_at(2, send), FREE_AGAIN, "two rows");
-    assert_eq!(answered_at(1, send), FREE_AGAIN, "one row");
+    assert_eq!(answered_at(2, send), PLACE_FREE, "two rows");
+    assert_eq!(answered_at(1, send), PLACE_FREE, "one row");
 }
 
 /// When A asks to be polled after `call`, made 30 ms after a segment was put
@@ -245,7 +274,7 @@ fn asks_for_a_poll_after(call: fn(&mut Hosts)) -> Option<Instant> {
     let mut hosts = Hosts::new(1, None);
     hosts.b.tcp_mut(&hosts.server).send(b"text").unwrap();
     hosts.b.poll(hosts.now, &mut hosts.port_b);
-    hosts.take_every_identification();
+    hosts.forget_b();
     hosts.a.tcp_mut(&hosts.client).send(b"put off").unwrap();
     hosts.a.poll(hosts.now, &mut hosts.port_a);
     assert_eq!(frames(&mut hosts.port_b).len(), 0);

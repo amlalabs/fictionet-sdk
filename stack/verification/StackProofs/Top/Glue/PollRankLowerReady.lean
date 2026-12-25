@@ -85,10 +85,9 @@ private theorem not_asked_owes_nothing {s mid : Stack R MB} (no : tx.Stack.needs
   refine IpEffect.ipReady_empty ?_
   rw [StackEffect.Tx.needs_ip_drain_eq] at no
   obtain ⟨_, _, no⟩ := Library.bind_ok_inv no
-  obtain ⟨_, _, no⟩ := Library.bind_ok_inv no
   have none_ := Library.ok_inj no
   simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq] at none_
-  have bits := congrArg UScalar.val none_.1.1.1
+  have bits := congrArg UScalar.val none_.1.1
   simp only [UScalar.val_or] at bits
   rw [icmp]
   exact (Nat.or_eq_zero_iff.mp (Nat.or_eq_zero_iff.mp bits).1).1

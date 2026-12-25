@@ -14,12 +14,12 @@ private abbrev udpSockMem := vecUdpSocketsMemory .Off
 The accepting listener loses its original socket while the same live
 established handle is returned, and the entire reached stack remains intact. -/
 theorem bare_ip_loopback_tcp_accept_full_with_allocation
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (options : sockets.tcp.TcpOptions) :
-    ∃ fixture : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey,
+    ∃ fixture : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey,
       ∃ opened : BareIpLoopbackTcpOpenedState fixture serverPort clientPort,
         ∃ first : BareIpLoopbackPoll1SynOutcome opened,
           ∃ second : BareIpLoopbackPoll2SynAckOutcome distinct first,
@@ -34,7 +34,7 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation
                 (before.ifaceState = before.ifaceState ∧ before.dev = before.dev) ∧
                 sockets.SocketSet.add_tcp vecTcpSocketsMemory udpSockMem before.sockets =
                   ok (.Err (), before.sockets) := by
-  obtain ⟨fixture⟩ := bare_ip_loopback_tcp_pair_fixture sources ports loopbackZeroInstant id tcpKey udpKey
+  obtain ⟨fixture⟩ := bare_ip_loopback_tcp_pair_fixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey
   obtain ⟨opened⟩ := bare_ip_loopback_tcp_open_pair fixture serverPort clientPort serverNonzero clientNonzero
   obtain ⟨first, second, third, ⟨established⟩⟩ := bare_ip_loopback_tcp_established opened distinct
   obtain ⟨serverEntry, clientEntry, entries, tag, serverNamed, clientNamed⟩ := opened.tcpEntries
@@ -55,12 +55,12 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation
 The accepting listener loses its original socket while the same live
 established handle is returned, and the entire reached stack remains intact. -/
 theorem bare_ip_loopback_tcp_accept_full
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (options : sockets.tcp.TcpOptions) :
-    ∃ fixture : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey,
+    ∃ fixture : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey,
       ∃ opened : BareIpLoopbackTcpOpenedState fixture serverPort clientPort,
         ∃ first : BareIpLoopbackPoll1SynOutcome opened,
           ∃ second : BareIpLoopbackPoll2SynAckOutcome distinct first,
@@ -74,7 +74,7 @@ theorem bare_ip_loopback_tcp_accept_full
                   ok (.Ok (some fixture.server), before.sockets, { listener with row := none }) ∧
                 (before.ifaceState = before.ifaceState ∧ before.dev = before.dev) := by
   obtain ⟨fixture, opened, first, second, third, established, accept, same, _⟩ :=
-    bare_ip_loopback_tcp_accept_full_with_allocation sources ports id tcpKey udpKey
+    bare_ip_loopback_tcp_accept_full_with_allocation sources ports ipv4Ids id tcpKey udpKey
       serverPort clientPort serverNonzero clientNonzero distinct options
   exact ⟨fixture, opened, first, second, third, established, accept, same⟩
 

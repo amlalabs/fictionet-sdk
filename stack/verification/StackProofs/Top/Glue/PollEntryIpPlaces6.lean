@@ -83,7 +83,7 @@ theorem ipEvolvedStep_places6 {c₀ : Config} {st st' : IpEvolvedState} {ev : Ip
     | anyIp => obtain ⟨_, rfl⟩ := step; rfl
     | group => obtain ⟨_, _, _, rfl⟩ := step; rfl
     | timeout => obtain ⟨_, _, rfl⟩ := step; rfl
-  | _ => simp only [IpEvolvedStep, IpEvolvedMove] at step; grind
+  | _ => simp only [IpEvolvedStep, TableByReport, IpEvolvedMove, IpEvolvedMoveIds4] at step; grind
 
 theorem ipNativeRoutedStep_places6 {c₀ : Config} {st st' : IpEvolvedState} {ev : IpNativeRoutedEv}
     (step : IpNativeRoutedStep c₀ st ev st') : st'.places6 = st.places6 := by

@@ -76,7 +76,6 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     (hPmtu6 : iface1.stack.ip.host.has_pmtu6 = false)
     (hPayMax4 : iface1.stack.ip.host.payload_max.1 = 1480#u32)
     (hWant : iface1.stack.ip.host.want_wake = core.num.U64.MAX)
-    (hIdWake : iface1.stack.ip.host.ident4_wake = 0#u64)
     (hReasm : iface1.stack.ip.reasm.earliest = core.num.U64.MAX)
     (hTcpRows : sPull.tcp.host.rows = Slice.new _)
     (hTcpOwed : sPull.tcp.host.owed_len = 0#usize)
@@ -152,7 +151,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
   have hTxPos : 0 < rowA'.tx.len.val := by
     change 0 < qTx'.len.val; rw [hView'.len]; simp
   obtain ⟨link', _, hLinkShape, hLowerDrain⟩ := borrow_lower_drain_idle iface1.stack iface1.now
-    ⟨[], none⟩ false hLinkOwed hLinkDue hLastLe hIdWake hIcmp hR4 hR6 hReasm hWant hPmtu4 hPmtu6
+    ⟨[], none⟩ false hLinkOwed hLinkDue hLastLe hIcmp hR4 hR6 hReasm hWant hPmtu4 hPmtu6
   let st1 : Stack R MB := { iface1.stack with link := link' }
   let iface1' : iface.InterfaceOf R MB := { iface1 with stack := st1 }
   have hDue : sockets.tcp.TcpSockets.egress_due borrowTcpSocketsMemory sPull.tcp iface1.stack.last_now =
@@ -499,7 +498,7 @@ structure Poll1EgressOut (iface1 iface2 : iface.InterfaceOf R0 MB0)
   configGenEq : s₆.config_gen = iface2.stack.config_gen
   generationEq : iface2.stack.generation = iface2.stack.ip.host.six.changes
   turnFirst : iface2.stack.turn = .First
-  ipConfig : iface2.stack.ip.host.config = initStackIpConfig 1500#usize true
+  ipConfig : iface2.stack.ip.host.config = initStackIpConfig 1500#usize true iface2.stack.ip.host.config.ipv4_id_key
   ipV4Len : iface2.stack.ip.host.v4_len = 1#usize
   ipV4Head : iface2.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr
   ipV6Len : iface2.stack.ip.host.v6_len = 0#usize
@@ -509,7 +508,6 @@ structure Poll1EgressOut (iface1 iface2 : iface.InterfaceOf R0 MB0)
   ipHasPmtu4 : iface2.stack.ip.host.has_pmtu4 = false
   ipHasPmtu6 : iface2.stack.ip.host.has_pmtu6 = false
   ipWantWake : iface2.stack.ip.host.want_wake = core.num.U64.MAX
-  ipIdent4Wake : iface2.stack.ip.host.ident4_wake = 0#u64
   ipGroups4Len : iface2.stack.ip.host.groups4_len = 0#usize
   ipAcquiring4 : iface2.stack.ip.host.acquiring4 = .No
   ipReasmEarliest : iface2.stack.ip.reasm.earliest = core.num.U64.MAX
@@ -558,8 +556,8 @@ structure Poll1EgressOut (iface1 iface2 : iface.InterfaceOf R0 MB0)
 and 2-row borrowed socket set with one queued outbound datagram on row 0. -/
 theorem borrowed_udp_loopback_poll1_egress
     {s0 iface1 : iface.InterfaceOf R0 MB0}
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {stamp : time.Instant}
-    (cfg : BareIpLoopbackConfigured s0 iface1 sources ports stamp)
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {stamp : time.Instant}
+    (cfg : BareIpLoopbackConfigured s0 iface1 sources ports ipv4Ids stamp)
     {tcpHost : AppBorrowTcpHost} {udpState : AppBorrowUdpState} {ss s₅ : AppBorrowSockets}
     (start : StandardBorrowedSocketStart tcpHost udpState ss)
     {qTx : Queue (Slice Meta) (Slice U8)} {m : Meta} {met : Slice Meta} {pay data : Slice U8}
@@ -647,7 +645,7 @@ theorem borrowed_udp_loopback_poll1_egress
       cfg.linkOwedLen cfg.stackLinkDue cfg.lastNowLeMax cfg.turnEq cfg.ipV4Len cfg.ipV4Head
       (by rw [cfg.ipConfig]; rfl) cfg.ipLast4 cfg.ipRedirect4 cfg.ipRoutes4Len cfg.ipRoutes6Len
       cfg.ipIcmpLen cfg.ipHasPmtu4 cfg.ipHasPmtu6 cfg.ipPayloadMax4 cfg.ipWantWake
-      cfg.ipIdent4Wake cfg.ipReasmEarliest
+      cfg.ipReasmEarliest
       (by change sSync.tcp.host.rows = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpRows)
       (by change sSync.tcp.host.owed_len = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpOwedLen)
       (by change sSync.tcp.host.deferred_mask = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpDeferredMask)
@@ -707,7 +705,7 @@ theorem borrowed_udp_loopback_poll1_egress
     cfg.stackLinkDue, rfl, cfg.lastNowLeMax,
     hGen6.trans hSyncGen, cfg.generationEq, rfl, cfg.ipConfig, cfg.ipV4Len, cfg.ipV4Head, cfg.ipV6Len,
     cfg.ipIcmpLen, cfg.ipRoutes4Len, cfg.ipRoutes6Len, cfg.ipHasPmtu4, cfg.ipHasPmtu6,
-    cfg.ipWantWake, cfg.ipIdent4Wake, cfg.ipGroups4Len, cfg.ipAcquiring4, cfg.ipReasmEarliest,
+    cfg.ipWantWake, cfg.ipGroups4Len, cfg.ipAcquiring4, cfg.ipReasmEarliest,
     by rw [hTcpHost6]; change sSync.tcp.host.rows = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpRows,
     by rw [hTcpHost6]; change sSync.tcp.host.owed_len = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpOwedLen,
     by rw [hTcpHost6]; change sSync.tcp.host.deferred_mask = _; rw [hSyncTcp, hTcpEqC]; exact start.tcpDeferredMask,

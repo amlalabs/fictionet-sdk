@@ -152,8 +152,6 @@ structure IpPrepareQuietAt (ip : StackDriven.IpState R MB) (tick : U64) : Prop w
     (Machines.callNow tick < ip.host.want_wake ∧ ip.host.now < ip.host.want_wake)
   routeClock : (ip.host.routes4_len ||| ip.host.routes6_len) ≠ 0#usize →
     Host.set_now (ipMem R MB) ip.host (Machines.callNow tick) = ok ip.host
-  identFuture : ip.host.ident4_wake = 0#u64 ∨
-    (Machines.callNow tick < ip.host.ident4_wake ∧ ip.host.now < ip.host.ident4_wake)
   pathClock : Host.path_mtu_clock (ipMem R MB) ip.host (Machines.callNow tick) = ok ip.host
   owedSettled : ip.host.icmp.len ≠ 0#usize →
     Host.settle_owed (ipMem R MB) ip.host (Machines.callNow tick) = ok ip.host
@@ -167,7 +165,6 @@ theorem IpPrepareQuietAt.of_settled_clock {ip : StackDriven.IpState R MB} {tick 
     (clock : ip.host.now = Machines.callNow tick)
     (cached4 : ip.host.now < ip.host.last4_until) (cached6 : ip.host.now < ip.host.last6_until)
     (want : ip.host.want_wake = core.num.U64.MAX ∨ ip.host.now < ip.host.want_wake)
-    (ident : ip.host.ident4_wake = 0#u64 ∨ ip.host.now < ip.host.ident4_wake)
     (owed : ip.host.icmp.len ≠ 0#usize →
       Host.settle_owed (ipMem R MB) ip.host (Machines.callNow tick) = ok ip.host)
     (reasm : ip.reasm.earliest = core.num.U64.MAX ∨ ip.host.now < ip.reasm.earliest)
@@ -187,11 +184,9 @@ theorem IpPrepareQuietAt.of_settled_clock {ip : StackDriven.IpState R MB} {tick 
       rw [Machines.call_time_eq, clamped, Std.bind_ok]
       simp
     · rfl
-  refine ⟨?_, fun _ => clock ▸ routeClock, ?_, clock ▸ pathClock, owed, ?_, ?_⟩
+  refine ⟨?_, fun _ => clock ▸ routeClock, clock ▸ pathClock, owed, ?_, ?_⟩
   · rw [← clock]
     exact want.imp_right fun future => ⟨future, future⟩
-  · rw [← clock]
-    exact ident.imp_right fun future => ⟨future, future⟩
   · rw [← clock]
     exact reasm.imp_right fun future => ⟨future, future⟩
   · rw [← clock]
@@ -263,34 +258,19 @@ theorem IpPrepareQuietAt.prepare_none {ip : StackDriven.IpState R MB} {tick : U6
   rw [Machines.call_time_eq, Std.bind_ok, want, Std.bind_ok]
   simp only [lift, bind_ok]
   rw [routes, Std.bind_ok]
-  rcases quiet.identFuture with zero | ⟨afterTick, afterHost⟩
-  case' inl =>
-    simp only [zero, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
-    rw [← zero]
-  case' inr =>
-    have nonzero : (ip.host.ident4_wake != 0#u64) = true := by
-      have ne : ip.host.ident4_wake ≠ 0#u64 := by
-        intro zero
-        change now.val < ip.host.ident4_wake.val at afterTick
-        rw [zero] at afterTick
-        simp at afterTick
-      simp [ne]
-    simp only [nonzero, ↓reduceIte, not_le_of_gt afterTick, not_le_of_gt afterHost,
-      bind_ok, uncurry_apply_pair]
-  all_goals
-    change (do
-      let h ← Host.path_mtu_clock (ipMem R MB) ip.host now
-      _) = ok (none, ip)
-    rw [quiet.pathClock, Std.bind_ok, owed, Std.bind_ok, reassembly, Std.bind_ok]
-    cases quiet.head with
-    | empty read => rw [read, Std.bind_ok]
-    | deferred read retry nowEq => simp [read, retry, nowEq, bind_ok]
-    | retry read pending same waiting =>
-      rcases waiting with rfl | ⟨due, rfl, future⟩
-      · simp [read, bind_ok, pending, same]
-      · have notDue := not_le_of_gt future
-        simp at notDue
-        simp [read, bind_ok, pending, same, notDue]
+  change (do
+    let h ← Host.path_mtu_clock (ipMem R MB) ip.host now
+    _) = ok (none, ip)
+  rw [quiet.pathClock, Std.bind_ok, owed, Std.bind_ok, reassembly, Std.bind_ok]
+  cases quiet.head with
+  | empty read => rw [read, Std.bind_ok]
+  | deferred read retry nowEq => simp [read, retry, nowEq, bind_ok]
+  | retry read pending same waiting =>
+    rcases waiting with rfl | ⟨due, rfl, future⟩
+    · simp [read, bind_ok, pending, same]
+    · have notDue := not_le_of_gt future
+      simp at notDue
+      simp [read, bind_ok, pending, same, notDue]
 
 /-- An exact quiet lower receipt for a transport cursor whose Link and IP
 are settled, including the case with static routes or deferred ICMP. -/

@@ -86,7 +86,7 @@ theorem RoutedAt.settles (at_ : RoutedAt mem c₀ h s st) (now : U64) (t : Nat) 
       left <:+ st.q.owed ∧ RoutedAt mem c₀ h { s with host } { st with q := { st.q with owed := left } } ∧
       redirOf host = redirOf s.host ∧ host.icmp.count = s.host.icmp.count ∧
       (0 < host.icmp.len.val → LeftOwed mem s.host now) ∧
-      host.want_wake = s.host.want_wake ∧ host.ident4_wake = s.host.ident4_wake ∧
+      host.want_wake = s.host.want_wake ∧
       (host.now = s.host.now ∨ host.now.val = max (callNow now).val s.host.now.val) := by
   obtain ⟨entries, view, _⟩ := at_.inv.pmtu
   obtain ⟨active, cut, _⟩ := IpLayerPmtu.owed_cache6_spec mem s.host entries view
@@ -144,18 +144,18 @@ theorem RoutedAt.settles (at_ : RoutedAt mem c₀ h s st) (now : U64) (t : Nat) 
     obtain ⟨at_, same, value⟩ := dropped.ticked post.run
     dsimp only at same value
     subst same
-    exact ⟨_, left, _, by rw [post.run, bind_ok]; rfl, run, between, suffix, at_, rfl, fitted.count, still, rfl, rfl,
+    exact ⟨_, left, _, by rw [post.run, bind_ok]; rfl, run, between, suffix, at_, rfl, fitted.count, still, rfl,
       .inr value⟩
-  · exact ⟨_, left, _, rfl, run, between, suffix, dropped, rfl, fitted.count, still, rfl, rfl, .inl rfl⟩
+  · exact ⟨_, left, _, rfl, run, between, suffix, dropped, rfl, fitted.count, still, rfl, .inl rfl⟩
 
 /-- The state that leaves. -/
 theorem RoutedAt.settle_owed (at_ : RoutedAt mem c₀ h s st) (run : Host.settle_owed mem s.host now = ok host) :
     ∃ left, RoutedAt mem c₀ h { s with host } { st with q := { st.q with owed := left } } ∧
-      host.want_wake = s.host.want_wake ∧ host.ident4_wake = s.host.ident4_wake ∧
+      host.want_wake = s.host.want_wake ∧
       s.host.now.val ≤ host.now.val ∧ host.now.val ≤ max (callNow now).val s.host.now.val := by
-  obtain ⟨_, left, _, ran, _, _, _, left_, _, _, _, wake, ident, clock⟩ := at_.settles now 0
+  obtain ⟨_, left, _, ran, _, _, _, left_, _, _, _, wake, clock⟩ := at_.settles now 0
   cases Library.ok_inj (ran.symm.trans run)
   replace clock := clock.imp_left (congrArg UScalar.val)
-  exact ⟨left, left_, wake, ident, by omega, by omega⟩
+  exact ⟨left, left_, wake, by omega, by omega⟩
 
 end IpLayerTop

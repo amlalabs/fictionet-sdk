@@ -31,13 +31,16 @@ theorem ipEvolvedStep_routedWrap4_of_replay
     (redirBound : ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) →
       st.q.paths.route (redirectPathKey rs rd rt) =
         some ⟨redirectPathKey rs rd rt, natBytes 4 rg.val⟩)
-    (replay : StaticRouteSendReplay
+    (replay : StaticRouteSendReplay4
       (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 none) address)
-      st.q redir false (.send4 now clock req (.sent hop [dg]) [fr] .sent) q') :
+      st.q redir (.send4 now clock req (.sent hop [dg]) [fr] .sent) q')
+    (counted : SentCounted4 (EndpointsProofs.foldKey c₀.ipv4_id_key) q'.sent4) :
     IpEvolvedStep c₀ st
       (.routedWrap4 (.send4 now clock req (.sent hop [dg]) [fr] .sent) st.q.aged address sg4 redir)
       { st with q := q' } :=
-  ⟨now, clock, req, hop, dg, fr, q', rfl, rfl, taking, longest, redirBound, replay, rfl⟩
+  ⟨now, clock, req, hop, dg, fr, q', rfl, rfl, taking, longest, redirBound, by
+    obtain ⟨transient, step, rfl⟩ := replay
+    exact ⟨transient, .of_any step fun _ => counted, rfl⟩, rfl⟩
 
 #print axioms routedWrap4PathView_eq_staticRoutePathView
 #print axioms ipEvolvedStep_routedWrap4_of_replay

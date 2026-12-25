@@ -95,7 +95,7 @@ def groupStack {R MB : Usize} (stack : Stack R MB) : MulticastCall → Result (B
 
 /-- Every function of IP the stack calls, over IP with `R` octets for reassembly and `MB` for messages. -/
 structure Calls (R MB : Usize) where
-  new : Usize → Result (Option (IpState R MB))
+  new : Usize → Array U8 32#usize → Result (Option (IpState R MB))
   takes : IpTakes R MB
   /-- What the user sets. -/
   configure : IpState R MB → U64 → Array Cidr4 8#usize → Usize → Array Cidr6 8#usize → Usize → given.Routing →

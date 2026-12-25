@@ -75,9 +75,10 @@ theorem RoutedV4Base.normal
     (loopback : q.loopback = c.loopback) (timeout : q.timeout4 = c.reassembly_timeout_ms.val)
     (ordinary : ¬ ev.Reconfig) (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q ev q')
     (other : endsReasm4 ev = false := by rfl)
-    (quiet : ¬ ev.SetsHost := by not_sets_host) :
+    (quiet : ¬ ev.SetsHost := by not_sets_host)
+    (silent : ev.readsIds4 = false := by reads_no_ids4) :
     IpNativeRoutedStep c₀ { st with q := q } (.evolved (.normal ev)) { st with q := q' } := by
-  refine ⟨(IpEvolvedStep.normal quiet q' ordinary ?_), IpEvolvedEv.noEnd4 other⟩
+  refine ⟨(IpEvolvedStep.normal quiet q' ordinary ?_ silent), IpEvolvedEv.noEnd4 other⟩
   change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
   rw [base.config six gateway4 loopback timeout]
   exact step
@@ -165,7 +166,7 @@ theorem RoutedV4Suffix.drops {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {d
     obtain ⟨f, _, rfl⟩ := List.mem_map.mp dropped
     exact ⟨f, rfl⟩
   refine ⟨_, {
-    answered := runs_step_mem (runs_native_normal_to_routed host (room.run t) ?_ ?_ ?_) fun e inside _ _ one =>
+    answered := runs_step_mem (runs_native_normal_to_routed host (room.run t) ?_ ?_ ?_ ?_) fun e inside _ _ one =>
       ⟨one, .inr <| by obtain ⟨f, rfl⟩ := shape e inside; exact answerRule4_normal trivial rfl⟩
     keepsSix := fun e inside => by obtain ⟨f, rfl⟩ := shape e inside; intro no; cases no
     timed := fun e inside => by obtain ⟨f, rfl⟩ := shape e inside; exact Or.inr rfl
@@ -176,9 +177,10 @@ theorem RoutedV4Suffix.drops {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {d
   · intro e inside no
     obtain ⟨f, _, rfl⟩ := List.mem_map.mp inside
     cases no
-  · intro e inside
-    obtain ⟨f, _, rfl⟩ := List.mem_map.mp inside
-    rfl
+  iterate 2
+    · intro e inside
+      obtain ⟨f, _, rfl⟩ := List.mem_map.mp inside
+      rfl
   · cases drops with
     | nil => exact Or.inl ⟨rfl, fun _ no => absurd no List.not_mem_nil⟩
     | cons f _ => exact Or.inr ⟨rfl, _, List.mem_cons_self, rfl⟩

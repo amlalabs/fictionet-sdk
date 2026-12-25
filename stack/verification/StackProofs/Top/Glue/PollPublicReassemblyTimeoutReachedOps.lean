@@ -68,44 +68,10 @@ theorem ip_want_timed {R MB : Usize}
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want at h
   pop h; pop h; pop h
   split at h
-  · pop h
-    cases hsrc : rq.source with
-    | V4 _ =>
-      rw [hsrc] at h
-      cases hdst : rq.destination with
-      | V4 _ =>
-        rw [hdst] at h; pop h; pop h; pop h
-        obtain ⟨⟨c, _, _⟩, pick, h⟩ := Library.bind_ok_inv h
-        simp only [Std.uncurry_apply_pair] at h
-        obtain rfl : c = s.host.config := by
-          split at pick
-          · cases Library.ok_inj pick; rfl
-          · pop pick
-            obtain ⟨⟨_, _⟩, inner, pick⟩ := Library.bind_ok_inv pick
-            simp only [Std.uncurry_apply_pair] at pick
-            pop pick
-            cases Library.ok_inj pick
-            split at inner
-            · split at inner
-              · iterate 6 pop inner
-                cases (Library.ok_pair_inj inner).1; rfl
-              · cases (Library.ok_pair_inj inner).1; rfl
-            · cases (Library.ok_pair_inj inner).1; rfl
-        split at h
-        · cases Library.ok_inj h; exact .of_host (HostTimed.refl _) rfl
-        · pop h; split at h
-          · pop h; cases Library.ok_inj h; exact .of_host (HostTimed.refl _) rfl
-          · cases Library.ok_inj h; exact .of_host (HostTimed.refl _) rfl
-      | V6 _ =>
-        rw [hdst] at h; pop h
-        split at h
-        · pop h; cases Library.ok_inj h; exact .of_host (HostTimed.refl _) rfl
-        · cases Library.ok_inj h; exact .of_host (HostTimed.refl _) rfl
-    | V6 _ =>
-      rw [hsrc] at h; pop h
-      split at h
-      · pop h; cases Library.ok_inj h; exact .of_host (HostTimed.refl _) rfl
-      · cases Library.ok_inj h; exact .of_host (HostTimed.refl _) rfl
+  · pop h; pop h
+    split at h
+    · pop h; cases Library.ok_inj h; exact .of_host (HostTimed.refl _) rfl
+    · cases Library.ok_inj h; exact .of_host (HostTimed.refl _) rfl
   · cases Library.ok_inj h; exact .of_host (HostTimed.refl _) rfl
 
 theorem ip_path_too_big_timed {R MB : Usize}

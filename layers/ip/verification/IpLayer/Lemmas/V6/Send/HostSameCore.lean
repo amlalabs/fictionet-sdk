@@ -50,7 +50,6 @@ structure HostSameCore
   now : h2.now = h1.now
   limit4 : h2.limit4 = h1.limit4
   want_wake : h2.want_wake = h1.want_wake
-  ident4_wake : h2.ident4_wake = h1.ident4_wake
   six : h2.six = h1.six := by rfl
   address_limits : h2.address_limits = h1.address_limits := by rfl
   pmtu6 : h2.pmtu6 = h1.pmtu6
@@ -91,7 +90,6 @@ theorem hostSameCore_refl
     now := rfl
     limit4 := rfl
     want_wake := rfl
-    ident4_wake := rfl
     pmtu6 := rfl
     link_mtu6_acquiring4 := ⟨rfl, rfl⟩
     icmp_count := rfl }
@@ -151,7 +149,7 @@ theorem ipInv_of_hostSameCore
               hcore.routes4_len, hcore.routes6_len, hcore.now, hcore.want_wake, hcore.redirect4_src,
               hcore.redirect4_dst, hcore.redirect4_tos, hcore.redirect4_set, hcore.redirect4_gw,
               hcore.groups4_len, hcore.groups6_len, hcore.groups4, hcore.groups6, hcore.pmtu6,
-              hlinkMtu, hacquiring4, hcore.ident4, hcore.ident4_wake, hcore.pmtu4, hcore.path_mtu_entries, hcore.has_pmtu4, hcore.has_pmtu6, hcore.six, hcore.address_limits])
+              hlinkMtu, hacquiring4, hcore.ident4, hcore.pmtu4, hcore.path_mtu_entries, hcore.has_pmtu4, hcore.has_pmtu6, hcore.six, hcore.address_limits])
         (by ip_frame_same [hq_paths, hq_sent4, hq_reasm, hq_slots, hq_ring, hq_held, hq_acquiring4,
               hq_pmtu4, hq_linkMtu6, hq_pmtu6Slots, hq_data4, hq_aged, hq_six, hq_loopback, hq_gateway4,
               hq_timeout4, hq_anyIp])

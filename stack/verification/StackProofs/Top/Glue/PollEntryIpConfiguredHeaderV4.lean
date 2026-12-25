@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredSendInv
 import IpLayer.Top.Rfc.PreparedRefusal
-import StackProofs.Top.Glue.PollEntryIpHeader4Ids
+import IpLayer.Lemmas.Send.HeaderSpecV4
+import IpLayer.Lemmas.Id4.SentCounted
 
 /-! What IP's `header` and `headerRefusal` answer is what its host answers. -/
 

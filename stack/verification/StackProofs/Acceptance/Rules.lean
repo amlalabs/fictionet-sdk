@@ -1,3 +1,4 @@
+import IpLayer.Top.Form.ExceptIds4
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Acceptance.LinkRules
 import StackProofs.Acceptance.Datagrams
@@ -137,8 +138,19 @@ abbrev linkRules (s : Settings) := linkForm s.link
 /-- No IPv6 address and no router, and places for four addresses. -/
 def noSix : StartSix := { table := RfcFormIpReading.ipSixOf 0#u128 [], places := 4 }
 
-/-- IP's rules, from a host with no address, no route and no group. -/
-abbrev ipRules (s : Settings) := ipNativeRoutedRfc s.ip [] [] [] noSix
+/-- IP's rules, from a host with no address, no route and no group. They are the host rules of
+`rfc/ip`, with one of them replaced. Both rules are named here (`rfc/ip/DEVIATIONS.md`, "IPv4 Identification repeats once a
+counter wraps"):
+
+* the rule the stack breaks, `Ipv4IdentificationUniqueEach`: "Sources emitting non-atomic datagrams MUST NOT repeat IPv4 ID
+  values within one MDL for a given source address/destination address/protocol tuple" (RFC 6864 4.3);
+* what it keeps of it, `Ipv4IdentificationCounted`: an Identification repeats only after 65,536 draws from one of 64
+  counters. The key the network was given picks the counter by source, destination and protocol. -/
+noncomputable abbrev ipRules (s : Settings) :=
+  ipRoutedExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+    (FictionetSpec.Ip.Ipv4IdentificationCounted
+      (EndpointsProofs.ipv4IdCounter (EndpointsProofs.foldKey s.ip.ipv4_id_key) 64))
+    s.ip [] [] [] noSix
 
 abbrev ipStart (s : Settings) : IpEvolvedState → Prop :=
   ipEvolvedStart s.ip [] [] [] noSix fun _ => True

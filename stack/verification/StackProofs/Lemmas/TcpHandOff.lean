@@ -59,7 +59,7 @@ theorem ip_hands_tcp_evidence {S : Type} {H : FictionetSpec.Ip.Host.Whole.Hosts}
     {ch : FictionetSpec.Ip.Host.Whole.Choices}
     {Rel : S → List FictionetSpec.Ip.Host.Whole.Ev → List IpLayerTop.IpHistory → Prop}
     (kept : ∀ ⦃s l h⦄, Rel s l h →
-      Kept (FictionetSpec.Ip.Host.Whole.whole H ch) RfcFormIpReading.ipReading l h) (D : U32) :
+      Kept (FictionetSpec.Ip.Host.Whole.wholeAnyIds4 H ch) RfcFormIpReading.ipReading l h) (D : U32) :
     HandsOff (fun s h => (∃ l, Rel s l h) ∧ FromBelow (linkV6Ok D) h)
       (TcpProtoSpec.HostCalls.tcpArrivalEvidence D) := by
   rintro s h x ⟨⟨l, rel⟩, fb⟩ mem
@@ -81,7 +81,7 @@ theorem ip_hands_transport_evidence {S : Type} {H : FictionetSpec.Ip.Host.Whole.
     {ch : FictionetSpec.Ip.Host.Whole.Choices}
     {Rel : S → List FictionetSpec.Ip.Host.Whole.Ev → List IpLayerTop.IpHistory → Prop}
     (kept : ∀ ⦃s l h⦄, Rel s l h →
-      Kept (FictionetSpec.Ip.Host.Whole.whole H ch) RfcFormIpReading.ipReading l h) (D : U32) :
+      Kept (FictionetSpec.Ip.Host.Whole.wholeAnyIds4 H ch) RfcFormIpReading.ipReading l h) (D : U32) :
     HandsOff (fun s h => (∃ l, Rel s l h) ∧ FromBelow (linkV6Ok D) h)
       (fun x => evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence D)) x ∧
         evidenceOk (some Udp.Host.udpArrivalEvidence) x) :=

@@ -122,23 +122,27 @@ theorem wholeStep_owed {cfg : HostConfig} {ch : Choices} {q q' : Whole.State} {e
     grind [owedSentBy, owedMadeBy, Whole.State.owe]
 
 theorem hostStep_owed {H : Whole.Hosts} {ch : Choices} {q q' : Whole.State} {ev : Whole.Ev}
-    (step : Whole.HostStep H ch q ev q') :
+    (step : Whole.HostStepAnyIds4 H ch q ev q') :
     ((owedSentBy ev ++ q'.owed).map owedWire).Sublist ((q.owed ++ owedMadeBy ev).map owedWire) := by
-  by_cases settings : ev.Reconfig
-  · cases ev with
-    | linkMtu =>
-      rcases step with ⟨_, rfl⟩ | ⟨_, owed', kept, rfl⟩
-      · simp [owedSentBy, owedMadeBy]
-      · simpa [owedSentBy, owedMadeBy] using revalidated6_owedWire kept
-    | linkAddress =>
-      rcases step with ⟨_, rfl⟩ | ⟨_, owed', kept, rfl⟩
-      · simp [owedSentBy, owedMadeBy]
-      · simpa [owedSentBy, owedMadeBy] using revalidated6_owedWire kept
-    | setGateway4 =>
-      obtain ⟨_, owed', _, kept, rfl⟩ := step
-      simpa [owedSentBy, owedMadeBy] using revalidated4_owedWire kept
-    | _ => simp [Whole.Ev.Reconfig] at settings
-  · exact wholeStep_owed ((Whole.hostStep_iff settings).1 step)
+  obtain ⟨q₁, step, rfl⟩ := step
+  have kept : ((owedSentBy ev ++ q₁.owed).map owedWire).Sublist
+      ((({ q with sent4 := [] } : Whole.State).owed ++ owedMadeBy ev).map owedWire) := by
+    by_cases settings : ev.Reconfig
+    · cases ev with
+      | linkMtu =>
+        rcases step with ⟨_, rfl⟩ | ⟨_, owed', kept, rfl⟩
+        · simp [owedSentBy, owedMadeBy]
+        · simpa [owedSentBy, owedMadeBy] using revalidated6_owedWire kept
+      | linkAddress =>
+        rcases step with ⟨_, rfl⟩ | ⟨_, owed', kept, rfl⟩
+        · simp [owedSentBy, owedMadeBy]
+        · simpa [owedSentBy, owedMadeBy] using revalidated6_owedWire kept
+      | setGateway4 =>
+        obtain ⟨_, owed', _, kept, rfl⟩ := step
+        simpa [owedSentBy, owedMadeBy] using revalidated4_owedWire kept
+      | _ => simp [Whole.Ev.Reconfig] at settings
+    · exact wholeStep_owed ((Whole.hostStep_iff settings).1 step)
+  exact kept
 
 /-- The check of a configuration keeps the octets and the service type of an owed message. -/
 theorem recheckBoth_owedWire {view : IpAdmissionView} {clock : U64} {f f' : StackBoundary.Frame}
@@ -170,13 +174,13 @@ theorem ipEvolvedStep_owed {c₀ : Config}
   cases ev with
   | normal ev =>
     obtain ⟨⟨_, _, host, rfl⟩, -⟩ := step
-    exact hostStep_owed host
+    exact hostStep_owed host.1
   | routed ev =>
-    obtain ⟨_, _, _, _, _, _, whole, rfl⟩ := step
-    exact wholeStep_owed whole
+    obtain ⟨_, _, _, _, _, _, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩ := step
+    have kept := wholeStep_owed whole; exact kept
   | taken ev =>
-    obtain ⟨_, _, _, _, _, _, _, taken, rfl⟩ := step
-    exact takenStep_owed taken
+    obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, taken, rfl⟩, -⟩, rfl⟩ := step
+    have kept := takenStep_owed taken; exact kept
   | setting ev =>
     cases ev with
     | anyIp on reading =>
@@ -191,7 +195,7 @@ theorem ipEvolvedStep_owed {c₀ : Config}
       obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.1 step
       cases ok <;> simp [owedSent, owedMade]
   | routedWrap4 ev =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩, rfl⟩ := step
     have kept := wholeStep_owed whole; exact kept
   | routedWrap6 ev =>
     obtain ⟨_, _, _, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step

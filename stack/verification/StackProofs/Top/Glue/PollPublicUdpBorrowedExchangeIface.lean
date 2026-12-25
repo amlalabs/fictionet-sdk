@@ -72,8 +72,8 @@ private theorem copied_stack_extra {R MB : Usize} (s next : Stack R MB)
 /-- Complete state readback of the bare-IP loopback interface after public
 `InterfaceOf.new` and `InterfaceOf.set_ip_addrs` installing `192.0.2.1/32`. -/
 structure BareIpLoopbackConfigured (s0 next : iface.InterfaceOf R0 MB0)
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant) : Prop where
-  ifaceNew : iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) : Prop where
+  ifaceNew : iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
     ok (some s0, ⟨[], none⟩)
   ifaceSetIpAddrs : iface.InterfaceOf.set_ip_addrs s0 bareIpLoopbackCidrs = ok (true, next)
   nowEq : next.now = stamp
@@ -98,7 +98,7 @@ structure BareIpLoopbackConfigured (s0 next : iface.InterfaceOf R0 MB0)
   configGenNoAux : facade.aux_gen_set next.stack.config_gen false = ok next.stack.config_gen
   generationEq : next.stack.generation = next.stack.ip.host.six.changes
   turnEq : next.stack.turn = .First
-  ipConfig : next.stack.ip.host.config = initStackIpConfig 1500#usize true
+  ipConfig : next.stack.ip.host.config = initStackIpConfig 1500#usize true next.stack.ip.host.config.ipv4_id_key
   ipV4Len : next.stack.ip.host.v4_len = 1#usize
   ipV4Head : next.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr
   ipV6Len : next.stack.ip.host.v6_len = 0#usize
@@ -110,7 +110,6 @@ structure BareIpLoopbackConfigured (s0 next : iface.InterfaceOf R0 MB0)
   ipHasPmtu4 : next.stack.ip.host.has_pmtu4 = false
   ipHasPmtu6 : next.stack.ip.host.has_pmtu6 = false
   ipWantWake : next.stack.ip.host.want_wake = core.num.U64.MAX
-  ipIdent4Wake : next.stack.ip.host.ident4_wake = 0#u64
   ipGroups4Len : next.stack.ip.host.groups4_len = 0#usize
   ipAcquiring4 : next.stack.ip.host.acquiring4 = .No
   ipPayloadMax4 : next.stack.ip.host.payload_max.1 = 1480#u32
@@ -139,10 +138,10 @@ private theorem empty_prefix_arr {α : Type} {n : Usize} (a : Array α n) :
 /-- Constructive witness of `BareIpLoopbackConfigured` from actual public
 `InterfaceOf.new` and `InterfaceOf.set_ip_addrs`. -/
 theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
-    (ports : entropy.PortSource) (stamp : time.Instant) :
-    ∃ s0 next, BareIpLoopbackConfigured s0 next sources ports stamp := by
-  obtain ⟨s0, make, mtu⟩ := bare_ip_loopback_interface sources ports stamp
-  have f := iface_new_initial_facts bareIpLoopbackDevice none sources ports _ _ stamp s0 make
+    (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) :
+    ∃ s0 next, BareIpLoopbackConfigured s0 next sources ports ipv4Ids stamp := by
+  obtain ⟨s0, make, mtu⟩ := bare_ip_loopback_interface sources ports ipv4Ids stamp
+  have f := iface_new_initial_facts bareIpLoopbackDevice none sources ports ipv4Ids _ _ stamp s0 make
   obtain ⟨caps, medium, mac, n, arenas, link, limits, ip0, ipCfg, capRead, linkOf, _,
     linkNew, linkEq, _, _, mtuVal, limitsRead, _, ipNew, cfgRun, ipEq, cfgEq, _⟩ := f.readback
   have capEq : caps = ⟨.Ip, 1500#usize, true⟩ := (Result.ok_injective capRead).symm
@@ -170,7 +169,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
       s0.stack.ip.host.last6_until = core.num.U64.MAX ∧
       s0.stack.ip.host.has_pmtu4 = false ∧ s0.stack.ip.host.redirect4_set = false ∧
       s0.stack.ip.host.has_pmtu6 = false ∧ s0.stack.ip.host.want_wake = core.num.U64.MAX ∧
-      s0.stack.ip.host.ident4_wake = 0#u64 ∧ s0.stack.ip.host.groups4_len = 0#usize ∧
+      s0.stack.ip.host.groups4_len = 0#usize ∧
       s0.stack.ip.host.acquiring4 = .No ∧ s0.stack.ip.reasm.earliest = core.num.U64.MAX := by
     obtain ⟨_, _, limitsCall⟩ := Library.bind_ok_inv limitsRead
     obtain ⟨_, _, limitsCall⟩ := Library.bind_ok_inv limitsCall
@@ -194,7 +193,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
         initStackIpConfig, layout.addresses4Eq, limit4]
       exact hReasmEarliest
   obtain ⟨has4, has6, cap4, mtu6, quietIcmp, r4, r6, sixLen, sixGw, sixRouter,
-    l4, l4u, l6, l6u, hPmtu4, hRedirect4, hPmtu6, hWantWake, hIdWake, hGrp4, hAcq4, hReasmE⟩ := ipFields
+    l4, l4u, l6, l6u, hPmtu4, hRedirect4, hPmtu6, hWantWake, hGrp4, hAcq4, hReasmE⟩ := ipFields
   have hLinkAdv : s0.stack.link.medium = .Ip ∧ s0.stack.link.receive_limit = core.num.Usize.MAX ∧
       s0.stack.link.device_mtu = 1500#u32 ∧ s0.stack.link.owed_len = 0#usize ∧
       s0.stack.link.owed_up_len = 0#usize ∧ s0.stack.link.due = core.num.U64.MAX ∧
@@ -259,7 +258,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
   obtain ⟨outStack, copied, source4, copiedV4, copiedV6, copiedAny, copyIp, copyLink, copyTurn,
     copyNow, _, _, _⟩ :=
     bare_ip_loopback_copy_address beforeCopy one sixEmpty head
-  have hCfgIp : beforeCopy.ip.host.config = initStackIpConfig 1500#usize true := by
+  have hCfgIp : beforeCopy.ip.host.config = initStackIpConfig 1500#usize true ipv4Ids.seed := by
     change configuredIp.host.config = _; rw [applyConfig.outEq]; exact cfgEq
   have hLinkDev : beforeCopy.link.device_mtu = 1500#u32 := hLinkAdv.2.2.1
   obtain ⟨hSizes, hGenNz, hGenNoAux, hGenEq⟩ := copied_stack_extra beforeCopy outStack copied
@@ -341,7 +340,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     source4, copiedV4, copiedV6, by rw [copiedAny, hCfgIp]; rfl,
     hSizes, hGenNz, hGenNoAux, hGenEq,
     by change outStack.turn = _; rw [copyTurn]; exact f.turnFirst,
-    by change outStack.ip.host.config = _; rw [copyIp]; exact hCfgIp,
+    by change outStack.ip.host.config = _; rw [copyIp]; exact initStackIpConfig_own hCfgIp,
     by change outStack.ip.host.v4_len = _; rw [copyIp]; exact one,
     by change outStack.ip.host.v4.val[0]? = _; rw [copyIp]; exact head,
     by change outStack.ip.host.v6_len = _; rw [copyIp]; exact sixEmpty,
@@ -353,7 +352,6 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     by change outStack.ip.host.has_pmtu4 = _; rw [copyIp]; change configuredIp.host.has_pmtu4 = _; rw [applyConfig.outEq]; exact hPmtu4,
     by change outStack.ip.host.has_pmtu6 = _; rw [copyIp]; change configuredIp.host.has_pmtu6 = _; rw [applyConfig.outEq]; exact hPmtu6,
     by change outStack.ip.host.want_wake = _; rw [copyIp]; change configuredIp.host.want_wake = _; rw [applyConfig.outEq]; exact hWantWake,
-    by change outStack.ip.host.ident4_wake = _; rw [copyIp]; change configuredIp.host.ident4_wake = _; rw [applyConfig.outEq]; exact hIdWake,
     by change outStack.ip.host.groups4_len = _; rw [copyIp]; change configuredIp.host.groups4_len = _; rw [applyConfig.outEq]; exact hGrp4,
     by change outStack.ip.host.acquiring4 = _; rw [copyIp]; change configuredIp.host.acquiring4 = _; rw [applyConfig.outEq]; exact hAcq4,
     by change outStack.ip.host.payload_max.1 = _; rw [copyIp]; exact hPayMax4,

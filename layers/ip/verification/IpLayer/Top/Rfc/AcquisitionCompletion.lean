@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.Acquire4
 import IpLayer.Top.Rfc.IpMeetsRfcAux
 import RfcFormIpAcquisitionCompletion
@@ -85,7 +86,7 @@ def IpRelWithCompletion
     (ct : Whole.State → Prop) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (log : List Whole.Ev) (calls : List IpEvWithCompletion) : Prop :=
   IpRelHosts mem hosts c₀ e4 g4 g6 ct ip log (calls.filterMap forgetIpUnitEvent) ∧
-  Kept (ipRfcWithCompletion hosts ipChoices) ipReadingWithCompletion log calls
+  Kept (ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)) ipReadingWithCompletion log calls
 
 theorem forall₂_append {α β : Type} {R : α → β → Prop}
     {a₁ a₂ : List α} {b₁ b₂ : List β}
@@ -108,9 +109,9 @@ theorem ipRelWithCompletion_set_acquiring4
       IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct written
         (log ++ [.setAcquiring4 enabled])
         (calls ++ [.above (.call (.acquiring enabled)), .up (.answer (.inr ()))]) ∧
-      let clock := (ipRfcWithCompletion hosts ipChoices).clock log now
-      (ipRfcWithCompletion hosts ipChoices).At clock [.setAcquiring4 enabled] ∧
-        OnTime (ipRfcWithCompletion hosts ipChoices) log [.setAcquiring4 enabled] clock clock := by
+      let clock := (ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)).clock log now
+      (ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)).At clock [.setAcquiring4 enabled] ∧
+        OnTime (ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)) log [.setAcquiring4 enabled] clock clock := by
   obtain ⟨written, run, projected⟩ := ipRelHosts_set_acquiring4 live.1 enabled
   have outer : IpRelHosts mem hosts c₀ e4 g4 g6 ct written
       (log ++ [.setAcquiring4 enabled])
@@ -120,21 +121,21 @@ theorem ipRelWithCompletion_set_acquiring4
       forgetIpUnitEvent, forgetIpUnitCompletion, Option.map_none] using projected
   obtain ⟨_, _, _, oldState, prior⟩ := live.1
   obtain ⟨c, e6, _, newState, readback⟩ := projected
-  have atTime : (Whole.whole hosts ipChoices).At ((Whole.whole hosts ipChoices).clock log now)
+  have atTime : (Whole.wholeAnyIds4 hosts ipChoices).At ((Whole.wholeAnyIds4 hosts ipChoices).clock log now)
       [.setAcquiring4 enabled] := by
     intro event member _ time
     obtain rfl := List.mem_singleton.mp member
     cases time
-  have clockEq : (ipRfcWithCompletion hosts ipChoices).clock log now =
-      (Whole.whole hosts ipChoices).clock log now := by
+  have clockEq : (ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)).clock log now =
+      (Whole.wholeAnyIds4 hosts ipChoices).clock log now := by
     simp only [Rfc.clock, ipRfcWithCompletion_latest]
   refine ⟨written, by simp [ipTotalApi, run], ⟨outer, ?_⟩, ?_, ?_⟩
   · have retained := live.2
     refine ⟨readback.kept.allowed, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, retained.below, tookBelow_append, List.nil_append]
-      simp [ipRfcWithCompletion, ipReadingWithCompletion, Whole.whole, Rfc.ofSteps, tookBelow]
+      simp [ipRfcWithCompletion, ipReadingWithCompletion, Whole.wholeAnyIds4, Whole.whole, Rfc.ofSteps, tookBelow]
     · rw [List.flatMap_append, retained.above, tookAbove_append, List.nil_append]
-      simp [ipRfcWithCompletion, ipReadingWithCompletion, ipReading, Whole.whole, Rfc.ofSteps, tookAbove]
+      simp [ipRfcWithCompletion, ipReadingWithCompletion, ipReading, Whole.wholeAnyIds4, Whole.whole, Rfc.ofSteps, tookAbove]
     · rw [ups_append, Rfc.madeUp, List.flatMap_append]
       refine forall₂_append retained.up ?_
       exact .cons trivial .nil

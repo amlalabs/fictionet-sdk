@@ -160,11 +160,12 @@ abbrev atNet {D : Type} {driver : device.Device D} (i : (OnNet driver).Iface) (d
 frames of 1514 octets. -/
 def onNet {D : Type} {driver : device.Device D} {i : Net.Iface} {ss : Net.Sockets} (start : PublicNetStart Net (rest i ss)) (dev : D)
     (address : Option (Std.Array U8 6#usize)) {fresh : (OnNet driver).Iface}
-    (made : iface.InterfaceOf.new 7172#usize 6000#usize driver address start.linkSources start.ports dev start.now =
+    (made : iface.InterfaceOf.new 7172#usize 6000#usize driver address start.linkSources start.ports start.ipv4Ids dev start.now =
       ok (some fresh, dev)) : PublicNetStart (OnNet driver) (atNet (withReceiveLimit fresh 1514#usize) dev ss) where
   address := address
   linkSources := start.linkSources
   ports := start.ports
+  ipv4Ids := start.ipv4Ids
   device := dev
   now := start.now
   fresh := fresh

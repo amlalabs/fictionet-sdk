@@ -5,7 +5,7 @@
 //! cargo run -p fictionet --example fork
 //! ```
 
-use fictionet::net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+use fictionet::net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::time::Instant;
 use fictionet::net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
@@ -36,6 +36,7 @@ fn main() -> Result<(), Error> {
             nd: NdSource::new([3; 32]),
             dad: DadSource::new([4; 32]),
         },
+        Ipv4IdKey::new([6; 32]),
     );
     let mut wire = Loopback::new(Medium::Ip);
     let mut net = Net::builder(config)

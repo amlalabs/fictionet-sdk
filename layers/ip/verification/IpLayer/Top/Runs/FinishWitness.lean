@@ -25,6 +25,7 @@ def settings : Config where
   reassembly_timeout_ms := 60000#u64
   any_ip := false
   loopback := false
+  ipv4_id_key := Array.repeat 32#usize 0#u8
 
 /-- 192.0.2.2/24. -/
 def addresses : List Cidr4 := [⟨0xc0000202#u32, 24#u8⟩]

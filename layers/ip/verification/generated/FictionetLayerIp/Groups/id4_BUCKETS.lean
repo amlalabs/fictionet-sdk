@@ -21,8 +21,9 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::id4::IDS]
-    Source: 'layers/ip/src/id4.rs' -/
-@[global_simps, irreducible] def id4.IDS : Std.U32 := 65536#u32
+/-- [fictionet_layer_ip::id4::BUCKETS]
+    Source: 'layers/ip/src/id4.rs'
+    Visibility: public -/
+@[global_simps, irreducible] def id4.BUCKETS : Std.Usize := 64#usize
 
 end fictionet_layer_ip

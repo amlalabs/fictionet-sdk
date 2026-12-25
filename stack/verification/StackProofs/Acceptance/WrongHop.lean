@@ -177,14 +177,14 @@ theorem wrong_station {g : Program} {step : Step} (k : Set g) (held : heldBy ste
 
 /-! ## The run -/
 
-theorem wrongHop_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem wrongHop_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed wrongHop) := by
   intro meets
-  obtain ⟨i, ss, old, run, _⟩ := owned_loopback_exchange_runs sources ports ⟨0#i64⟩ 1#u32 (Std.Array.repeat 32#usize 0#u8)
+  obtain ⟨i, ss, old, run, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids ⟨0#i64⟩ 1#u32 (Std.Array.repeat 32#usize 0#u8)
     (Std.Array.repeat 32#usize 0#u8) 1024#u16 80#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide) (by decide)
   let dev : PeerState := ⟨[], false, none⟩
   obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor (peer ethernet silent) dev false station old.linkSources
-    old.ports old.now rfl (by decide)
+    old.ports old.ipv4Ids old.now rfl (by decide)
   let start := onNet old dev (some station) made
   obtain ⟨taken, set, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) trivial
   let calls₁ : PublicTrace (PeerNet ethernet silent) _ _ := .cons (.setIpAddrs hereCidrs taken set ranSet) (.nil _)

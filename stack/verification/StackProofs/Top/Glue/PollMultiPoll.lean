@@ -44,7 +44,7 @@ theorem pollLiveState_of_new
     {live : iface.InterfaceOf R MB → Sockets → Control → Layers → Prop}
     {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
@@ -56,7 +56,7 @@ theorem pollLiveState_of_new
     {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
     {caps : sockets.Capacities} {ss : Sockets}
     (hTRows : RowsLawful rowOps) (hURows : RowsLawful udpRowOps)
-    (hIfaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (hIfaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ deviceMtu = ok tcpHost)
@@ -69,10 +69,10 @@ theorem pollLiveState_of_new
     PollLiveState tcp udp api live initial s ss initControl initial ∧
     PollLiveStateByRows tcp udp api live initial s ss initControl initial ∧
     PollSocketEntryInvariants tcp udp ss ∧
-    InitialIfaceFacts driver address linkSources dev now s dev' ∧
+    InitialIfaceFacts driver address linkSources ipv4Ids dev now s dev' ∧
     InitialSocketsFacts tcp udp tcpHost udpLayer ss := by
   intro initial
-  have hI := iface_new_initial_facts driver address linkSources ports dev dev' now s hIfaceNew
+  have hI := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hIfaceNew
   have hS := initial_sockets_of_new hTRows hURows startTcp installed onDevice startUdp hSockNew
   have hEntry := hS.toPollSocketEntryInvariants
   have hRelReach := initial_related_and_reach (tcp := tcp) (udp := udp) api s ss initControl
@@ -87,7 +87,7 @@ theorem pollLiveState_prefixLive_of_new
     {Q A : Type} {api : Api Layers Q A} {layers : Layers → Prop}
     {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
@@ -99,7 +99,7 @@ theorem pollLiveState_prefixLive_of_new
     {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
     {caps : sockets.Capacities} {ss : Sockets}
     (hTRows : RowsLawful rowOps) (hURows : RowsLawful udpRowOps)
-    (hIfaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (hIfaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ deviceMtu = ok tcpHost)
@@ -214,13 +214,12 @@ theorem pollLiveState_first_step
         (_root_.Link.Calls.linkRouterPlaces
           arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
         deviceMtu)
-    let r₂ := FictionetSpec.Ip.Host.Whole.whole
+    let r₂ := IpLayerTop.ipRfcIds4 ipCfg
       (RfcFormIpReading.ipHostsOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
-      RfcFormIpReading.ipHostChoices
     let r₃ := TcpLayerTopJoin.openResolutionFormWithSettle tcpCfg deviceMtu tcpKey cookieKey
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> (Udp).AddressListInst.ipv4 udpArenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> (Udp).AddressListInst.ipv6 udpArenas.addresses) []
@@ -730,7 +729,7 @@ theorem poll_sequence_addressed_config
 constructed native and joined state. UDP readiness follows from construction. -/
 theorem poll_sequence_addressed_config_of_new_with_live
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
@@ -744,7 +743,7 @@ theorem poll_sequence_addressed_config_of_new_with_live
     {calls : List (time.Instant × iface.PollResult)} {rfc : Layers → Prop}
     {live : iface.InterfaceOf R MB → Sockets → Control → Layers → Prop}
     (tcpRows : RowsLawful rowOps) (udpRows : RowsLawful udpRowOps)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ deviceMtu = ok tcpHost)
@@ -776,7 +775,7 @@ theorem poll_sequence_addressed_config_of_new_with_live
 constructors. UDP readiness and empty path notices follow from construction. -/
 theorem poll_sequence_addressed_config_of_new
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
@@ -789,7 +788,7 @@ theorem poll_sequence_addressed_config_of_new
     {caps : sockets.Capacities} {ss : Sockets} {out : State}
     {calls : List (time.Instant × iface.PollResult)} {rfc : Layers → Prop}
     (tcpRows : RowsLawful rowOps) (udpRows : RowsLawful udpRowOps)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ deviceMtu = ok tcpHost)
@@ -820,7 +819,7 @@ theorem (`iface_reach_joined_with_settle`). -/
 theorem poll_sequence_reaches_and_rfc
     {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev0 : D} {initNow : time.Instant} {s0 : iface.InterfaceOf R MB}
     {id : U32} {tcpEntries : TE} {udpEntries : UE} {caps : sockets.Capacities}
     {ss0 : Sockets} {out : State} {calls : List (time.Instant × iface.PollResult)}
@@ -854,7 +853,7 @@ theorem poll_sequence_reaches_and_rfc
     (udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr)
     {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
     {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr}
-    (hIfaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev initNow = ok (some s0, dev0))
+    (hIfaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev initNow = ok (some s0, dev0))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ deviceMtu = ok tcpHost)
@@ -880,13 +879,12 @@ theorem poll_sequence_reaches_and_rfc
         (_root_.Link.Calls.linkRouterPlaces
           arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
         deviceMtu)
-    let r₂ := FictionetSpec.Ip.Host.Whole.whole
+    let r₂ := IpLayerTop.ipRfcIds4 ipCfg
       (RfcFormIpReading.ipHostsOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
-      RfcFormIpReading.ipHostChoices
     let r₃ := TcpLayerTopJoin.openResolutionFormWithSettle tcpCfg deviceMtu tcpKey cookieKey
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> (Udp).AddressListInst.ipv4 udpArenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> (Udp).AddressListInst.ipv6 udpArenas.addresses) []

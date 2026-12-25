@@ -413,6 +413,33 @@ const DOMAIN_TS_OFFSET: u8 = 0x02;
 /// Domain separator for RFC 6056 ephemeral port selection ([`port_hash`]).
 const DOMAIN_PORT: u8 = 0x03;
 
+/// Domain separator for the IPv4 Identification counters ([`ipv4_id_bucket`]).
+const DOMAIN_IPV4_ID_BUCKET: u8 = 0x04;
+
+/// Domain separator for the start of an IPv4 Identification counter
+/// ([`ipv4_id_start`]).
+const DOMAIN_IPV4_ID_START: u8 = 0x05;
+
+/// The IPv4 Identification counter of `(source, destination, protocol)`.
+///
+/// Domain-separated SipHash-2-4 under the folded key `key`, as Linux
+/// `__ip_select_ident` hashes with
+/// `siphash_3u32(daddr, saddr, protocol, &net->ipv4.ip_id_key)`.
+#[must_use]
+pub const fn ipv4_id_bucket(key: (u64, u64), source: u32, destination: u32, protocol: u8) -> u32 {
+    let m0 = (DOMAIN_IPV4_ID_BUCKET as u64) | ((protocol as u64) << 8) | ((source as u64) << 32);
+    siphash24_2blocks(key.0, key.1, m0, destination as u64) as u32
+}
+
+/// The first Identification of counter `bucket` started at `now` under the
+/// folded key `key`, via domain-separated SipHash-2-4: secret, so the
+/// Identifications do not tell how many datagrams were sent before.
+#[must_use]
+pub const fn ipv4_id_start(key: (u64, u64), bucket: u32, now: u64) -> u16 {
+    let m0 = (DOMAIN_IPV4_ID_START as u64) | ((bucket as u64) << 8);
+    siphash24_2blocks(key.0, key.1, m0, now) as u16
+}
+
 /// Domain-separated SipHash-2-4 over a 4-tuple `(local, local_port, remote, remote_port)`.
 ///
 /// The same-family IPv4 (`15` octets, 2 blocks) and IPv6 (`39` octets, 5 blocks)

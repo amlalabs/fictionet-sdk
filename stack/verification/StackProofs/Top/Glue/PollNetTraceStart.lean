@@ -41,7 +41,7 @@ structure PublicProfile.InitialModel (p : PublicProfile) {state : p.State} (star
   /-- Link, IP and UDP as the constructors were asked for them. -/
   linkCfg : LinkMadeWith p.driver start.address start.linkSources start.device m.base.medium m.base.mtu m.base.linkCfg
   ipCfg : ∃ caps mtu, p.driver.capabilities start.device = ok caps ∧ mtu.val = m.base.mtu.val ∧
-    m.base.ipCfg = initStackIpConfig mtu caps.loopback
+    m.base.ipCfg = initStackIpConfig mtu caps.loopback start.ipv4Ids.seed
   udpMade : UdpLayerTop.UdpNewMade p.udp.fictionet_layer_udpmemoryMemoryInst start.udpCfg start.udpHost
     start.udpArenas state.sockets.udp.udp m.base.udpCfg m.base.udpFacts
   linkStart : LinkStart m state.ifaceState.stack.last_now

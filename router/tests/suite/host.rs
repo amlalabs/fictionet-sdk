@@ -1,6 +1,6 @@
 //! The router as a host: echo replies, and a `Net` of its own.
 
-use fictionet_net::iface::{IsnKey, PortSource};
+use fictionet_net::iface::{Ipv4IdKey, IsnKey, PortSource};
 use fictionet_net::{Config, Net};
 
 use super::*;
@@ -114,6 +114,7 @@ pub const fn config(n: u8) -> Config {
         IsnKey::new([n; 32]),
         PortSource::new([n; 32]),
         random(n),
+        Ipv4IdKey::new([n; 32]),
     )
 }
 

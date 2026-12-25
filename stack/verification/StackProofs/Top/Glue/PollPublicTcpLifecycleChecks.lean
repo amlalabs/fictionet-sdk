@@ -49,22 +49,22 @@ theorem standard_arena_mtu_eq :
 
 /-- At standard arenas (`7172 / 6000`) and MTU `1500`, `ip_layer` succeeds and
 matches `payload_limits 1500`. -/
-theorem standard_arena_ip_layer_some :
+theorem standard_arena_ip_layer_some (ipv4Key : Std.Array U8 32#usize) :
     ∃ (ip : StackEffect.StackIp 7172#usize 6000#usize) (p : U32 × U32),
-      ip_layer 7172#usize 6000#usize 1500#usize = ok (some ip) ∧
+      ip_layer 7172#usize 6000#usize 1500#usize ipv4Key = ok (some ip) ∧
       fictionet_layer_ip.payload_limits 1500#usize = ok p ∧
       ip.host.payload_max = p := by
   obtain ⟨limits, hLim, hValid⟩ := StackDifftest.standard_limits_valid
   exact StackDifftest.ip_layer_some_of_limits_valid 7172#usize 6000#usize 1500#usize
     1500#usize 1480#usize limits StackDifftest.standard_message StackDifftest.standard_data
-    hLim hValid (by decide)
+    hLim hValid (by decide) ipv4Key
 
 /-- Any `InterfaceOf.new 7172#usize 6000#usize` caps `device_ip_mtu` at `1500`. -/
 theorem standard_arena_interface_new_mtu_le {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf 7172#usize 6000#usize}
-    (ifaceNew : iface.InterfaceOf.new 7172#usize 6000#usize driver address linkSources ports dev now =
+    (ifaceNew : iface.InterfaceOf.new 7172#usize 6000#usize driver address linkSources ports ipv4Ids dev now =
       ok (some s, dev')) :
     s.cx.device_ip_mtu.val ≤ 1500 := by
   obtain ⟨_, _, _, _, _, mtu⟩ := interface_new_some ifaceNew
@@ -80,9 +80,9 @@ theorem small_arena_1024_mtu_eq :
 /-- Negative check: `ip_layer 1024#usize 1024#usize 132#usize` returns `ok none`
 because `data_max = 112` cannot reassemble RFC 791's 576-byte minimum IPv4
 datagram (`112 + 20 = 132 < 576`). -/
-theorem small_arena_1024_ip_layer_none :
-    ip_layer 1024#usize 1024#usize 132#usize = ok none := by
-  obtain ⟨made, run, suits⟩ := StackDifftest.ip_layer_answers 1024#usize 1024#usize 132#usize
+theorem small_arena_1024_ip_layer_none (ipv4Key : Std.Array U8 32#usize) :
+    ip_layer 1024#usize 1024#usize 132#usize ipv4Key = ok none := by
+  obtain ⟨made, run, suits⟩ := StackDifftest.ip_layer_answers 1024#usize 1024#usize 132#usize ipv4Key
   cases made with
   | none => exact run
   | some _ =>

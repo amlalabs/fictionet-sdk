@@ -173,27 +173,9 @@ theorem native_owed_prepare_expiry_fields {before after : IpState} {now : U64}
       exact ⟨same.ring, same.len4, same.len6, same.config, same.payload, same.clock⟩
     · cases Library.ok_inj setNow
       exact ⟨rfl, rfl, rfl, rfl, rfl, id⟩
-  obtain ⟨_, tickStage, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨aged, agedRun, ran⟩ := Library.bind_ok_inv ran
   have frameAged : NativePrepareHostFrame before.host aged := by
-    refine NativePrepareHostFrame.trans ?_ (mtu_clock_preserves_frame agedRun)
-    split at tickStage
-    · split at tickStage
-      · obtain ⟨⟨_, _⟩, tick, packed⟩ := Library.bind_ok_inv tickStage
-        simp only [uncurry_apply_pair] at packed
-        cases Library.ok_inj packed
-        have fields := tick_preserves_frame tick
-        exact frame0.trans ⟨fields.ring, fields.len4, fields.len6, fields.config, fields.payload, fields.clock⟩
-      · split at tickStage
-        · obtain ⟨⟨_, _⟩, tick, packed⟩ := Library.bind_ok_inv tickStage
-          simp only [uncurry_apply_pair] at packed
-          cases Library.ok_inj packed
-          have fields := tick_preserves_frame tick
-          exact frame0.trans ⟨fields.ring, fields.len4, fields.len6, fields.config, fields.payload, fields.clock⟩
-        · cases Library.ok_inj tickStage
-          exact ⟨frame0.ring, frame0.len4, frame0.len6, frame0.config, frame0.payload, frame0.clock⟩
-    · cases Library.ok_inj tickStage
-      exact ⟨frame0.ring, frame0.len4, frame0.len6, frame0.config, frame0.payload, frame0.clock⟩
+    exact NativePrepareHostFrame.trans frame0 (mtu_clock_preserves_frame agedRun)
   obtain ⟨settled, settle, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨afterExpiry, expiry, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨front, read, ran⟩ := Library.bind_ok_inv ran

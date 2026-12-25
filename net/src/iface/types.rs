@@ -13,7 +13,7 @@
     clippy::string_slice
 )]
 
-use fictionet_core::PortSource;
+use fictionet_core::{Ipv4IdKey, PortSource};
 use fictionet_layer_link::Sources;
 
 use crate::time::Instant;
@@ -35,6 +35,8 @@ pub struct Config {
     /// The sources of Neighbor Discovery's random times (RFC 4861) and of
     /// duplicate address detection's nonces (RFC 7527).
     pub link_sources: Sources,
+    /// The key of IPv4's Identifications (RFC 6864).
+    pub ipv4_ids: Ipv4IdKey,
 }
 
 /// The interface's addresses: a fixed list, as smoltcp's `heapless::Vec`.

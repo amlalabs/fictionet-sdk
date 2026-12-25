@@ -381,28 +381,8 @@ theorem ip_layer_prepare_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
     · simp only [hi1, Bool.false_eq_true, ↓reduceIte, bind_ok]
   rw [Std.bind_assoc, hSet, Std.bind_assoc]
   apply IpLayerTop.bind_congr_fun; intro h
-  rw [bind_ok, Std.bind_assoc]
-  by_cases h1 : (h.ident4_wake != 0#u64) = true
-  · simp only [h1, ↓reduceIte]
-    by_cases h2 : h.ident4_wake <= now1
-    · simp only [h2, ↓reduceIte, host_tick_sixLim, Std.bind_assoc]
-      apply IpLayerTop.bind_congr_fun; rintro ⟨_, h1⟩
-      rw [bind_ok]
-      change Std.bind (ok _) _ = Std.bind (ok _) _
-      rw [bind_ok, bind_ok]
-      exact ip_prepare_tail_sixLim mem s { h1 with ident4_wake := 0#u64 } now1 x lim
-    · simp only [h2, ↓reduceIte]
-      by_cases h3 : h.ident4_wake <= h.now
-      · simp only [h3, ↓reduceIte, host_tick_sixLim, Std.bind_assoc]
-        apply IpLayerTop.bind_congr_fun; rintro ⟨_, h1⟩
-        rw [bind_ok]
-        change Std.bind (ok _) _ = Std.bind (ok _) _
-        rw [bind_ok, bind_ok]
-        exact ip_prepare_tail_sixLim mem s { h1 with ident4_wake := 0#u64 } now1 x lim
-      · simp only [h3, ↓reduceIte, bind_ok]
-        exact ip_prepare_tail_sixLim mem s h now1 x lim
-  · simp only [h1, Bool.false_eq_true, ↓reduceIte, bind_ok]
-    exact ip_prepare_tail_sixLim mem s h now1 x lim
+  rw [bind_ok]
+  exact ip_prepare_tail_sixLim mem s h now1 x lim
 
 theorem ip_layer_emit_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (out : Slice U8)

@@ -54,7 +54,7 @@ private theorem source_for_error4_loop_sends (reads : IpAdmissionReads mem host 
         host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos
         host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
         host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4
-        host.has_pmtu6 host.ident4 host.ident4_wake host.link_mtu6 host.six
+        host.has_pmtu6 host.ident4 host.link_mtu6 host.six
         host.acquiring4 host.pmtu4 host.address_limits host.route_limits destination source
         slice cursor = ok picked →
       picks picked := by
@@ -116,7 +116,7 @@ theorem IpAdmissionReads.source_for_error4_run (reads : IpAdmissionReads mem hos
         host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos
         host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
         host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4
-        host.has_pmtu6 host.ident4 host.ident4_wake host.link_mtu6 host.six
+        host.has_pmtu6 host.ident4 host.link_mtu6 host.six
         host.acquiring4 host.pmtu4 host.address_limits host.route_limits destination source
         slice cursor = ok picked := by
     intro fuel
@@ -161,7 +161,7 @@ private theorem source_for_error4_loop_silent (reads : IpAdmissionReads mem host
         host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos
         host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
         host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4
-        host.has_pmtu6 host.ident4 host.ident4_wake host.link_mtu6 host.six
+        host.has_pmtu6 host.ident4 host.link_mtu6 host.six
         host.acquiring4 host.pmtu4 host.address_limits host.route_limits destination source
         slice cursor = ok picked →
       ∀ i (inside : i < slice.val.length), cursor.val ≤ i → i < host.v4_len.val →

@@ -138,13 +138,14 @@ theorem iface_reach_joined_real
         (_root_.Link.Calls.linkRouterPlaces
           arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
         deviceMtu)
-    let r₂ := FictionetSpec.Ip.Host.Whole.whole
+    let r₂ := FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+      (FictionetSpec.Ip.Ipv4IdentificationCounted (IpLayerTop.ipIdCounter ipCfg))
       (RfcFormIpReading.ipHostsOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
-      RfcFormIpReading.ipHostChoices
+      IpLayerHost.ipChoices
     let r₃ := TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage
       cfgOf secret tolPpm tcpCfg
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
@@ -187,7 +188,7 @@ theorem iface_reach_joined_real
   have hand₂ : HandsOff (fun s h => (∃ l, Rel₂ s l h) ∧ FromBelow (StackTcpHandOff.linkV6Ok deviceMtu) h)
       (fun x => evidenceOk (none : Option (StackUdpHandOff.IpUp → Prop)) x ∧
         evidenceOk (some Udp.Host.udpArrivalEvidence) x) :=
-    fun s h x i mem => ip_hands_udp_evidence (Rel := Rel₂) (fun _ _ _ r => m₂.kept r) s h x i.1 mem
+    fun s h x i mem => ip_hands_udp_evidence (Rel := Rel₂) (fun _ _ _ r => IpLayerTop.kept_anyIds4 (m₂.kept r)) s h x i.1 mem
   obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
     udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.second startUdp
   subst hfacts
@@ -339,13 +340,14 @@ theorem stack_reach_joined_real
         (_root_.Link.Calls.linkRouterPlaces
           arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
         deviceMtu)
-    let r₂ := FictionetSpec.Ip.Host.Whole.whole
+    let r₂ := FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+      (FictionetSpec.Ip.Ipv4IdentificationCounted (IpLayerTop.ipIdCounter ipCfg))
       (RfcFormIpReading.ipHostsOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
-      RfcFormIpReading.ipHostChoices
+      IpLayerHost.ipChoices
     let r₃ := TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage
       cfgOf secret tolPpm tcpCfg
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
@@ -388,7 +390,7 @@ theorem stack_reach_joined_real
   have hand₂ : HandsOff (fun s h => (∃ l, Rel₂ s l h) ∧ FromBelow (StackTcpHandOff.linkV6Ok deviceMtu) h)
       (fun x => evidenceOk (none : Option (StackUdpHandOff.IpUp → Prop)) x ∧
         evidenceOk (some Udp.Host.udpArrivalEvidence) x) :=
-    fun s h x i mem => ip_hands_udp_evidence (Rel := Rel₂) (fun _ _ _ r => m₂.kept r) s h x i.1 mem
+    fun s h x i mem => ip_hands_udp_evidence (Rel := Rel₂) (fun _ _ _ r => IpLayerTop.kept_anyIds4 (m₂.kept r)) s h x i.1 mem
   obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
     udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.upper.second startUdp
   subst hfacts
@@ -547,13 +549,14 @@ theorem iface_reach_joined_open_api
         (_root_.Link.Calls.linkRouterPlaces
           arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
         deviceMtu)
-    let r₂ := FictionetSpec.Ip.Host.Whole.whole
+    let r₂ := FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+      (FictionetSpec.Ip.Ipv4IdentificationCounted (IpLayerTop.ipIdCounter ipCfg))
       (RfcFormIpReading.ipHostsOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
-      RfcFormIpReading.ipHostChoices
+      IpLayerHost.ipChoices
     let r₃ := TcpLayerTopJoin.openResolutionForm tcpCfg deviceMtu tcpKey cookieKey
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
@@ -597,7 +600,7 @@ theorem iface_reach_joined_open_api
   have q₃ := StackTcpQuiet.tcp_learns_quiet_of (mem := tcpMem)
     (I := fun state history => ∃ log, Rel₃ state log history) (valid := fun _ => True)
     (fun ⟨log, r⟩ => ⟨log, r.with_too_big none⟩) (fun _ _ _ => trivial)
-  have hand₂ := StackTcpHandOff.ip_hands_transport_evidence (Rel := Rel₂) (fun _ _ _ r => m₂.kept r) deviceMtu
+  have hand₂ := StackTcpHandOff.ip_hands_transport_evidence (Rel := Rel₂) (fun _ _ _ r => IpLayerTop.kept_anyIds4 (m₂.kept r)) deviceMtu
   obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
     udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.second startUdp
   subst hfacts
@@ -741,13 +744,14 @@ theorem stack_reach_joined_open_api
         (_root_.Link.Calls.linkRouterPlaces
           arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
         deviceMtu)
-    let r₂ := FictionetSpec.Ip.Host.Whole.whole
+    let r₂ := FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+      (FictionetSpec.Ip.Ipv4IdentificationCounted (IpLayerTop.ipIdCounter ipCfg))
       (RfcFormIpReading.ipHostsOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
         (addrs4.val.map fun e => (e.address, e.«prefix»))
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
-      RfcFormIpReading.ipHostChoices
+      IpLayerHost.ipChoices
     let r₃ := TcpLayerTopJoin.openResolutionForm tcpCfg deviceMtu tcpKey cookieKey
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
@@ -791,7 +795,7 @@ theorem stack_reach_joined_open_api
   have q₃ := StackTcpQuiet.tcp_learns_quiet_of (mem := tcpMem)
     (I := fun state history => ∃ log, Rel₃ state log history) (valid := fun _ => True)
     (fun ⟨log, r⟩ => ⟨log, r.with_too_big none⟩) (fun _ _ _ => trivial)
-  have hand₂ := StackTcpHandOff.ip_hands_transport_evidence (Rel := Rel₂) (fun _ _ _ r => m₂.kept r) deviceMtu
+  have hand₂ := StackTcpHandOff.ip_hands_transport_evidence (Rel := Rel₂) (fun _ _ _ r => IpLayerTop.kept_anyIds4 (m₂.kept r)) deviceMtu
   obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
     udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.upper.second startUdp
   subst hfacts

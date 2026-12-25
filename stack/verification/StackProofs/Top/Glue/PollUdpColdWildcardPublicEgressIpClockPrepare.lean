@@ -65,23 +65,6 @@ private theorem ip_prepare_route6Part {s next : StackDriven.IpState R MB} {tick 
   cases Library.ok_inj mask
   obtain ⟨base, start, run⟩ := Library.bind_ok_inv run
   refine ⟨_, base, start, ?_⟩
-  obtain ⟨fields, waited, run⟩ := Library.bind_ok_inv run
-  have afterWait : (fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      fields.2.2.2.2.2.2.2.2.2.2.2.2.1, fields.2.2.2.2.2.2.1,
-      fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) = route6Part base := by
-    split at waited
-    · split at waited
-      · obtain ⟨⟨_, h1⟩, ticked, waited⟩ := Library.bind_ok_inv waited
-        simp only [Std.uncurry_apply_pair] at waited
-        cases Library.ok_inj waited
-        exact tick_route6Part ticked
-      · split at waited
-        · obtain ⟨⟨_, h1⟩, ticked, waited⟩ := Library.bind_ok_inv waited
-          simp only [Std.uncurry_apply_pair] at waited
-          cases Library.ok_inj waited
-          exact tick_route6Part ticked
-        · cases Library.ok_inj waited; rfl
-    · cases Library.ok_inj waited; rfl
   obtain ⟨h1, clocked, run⟩ := Library.bind_ok_inv run
   have same1 : route6Part h1 = route6Part base := by
     rw [IpLayerPmtu.path_mtu_clock_eq] at clocked
@@ -89,8 +72,8 @@ private theorem ip_prepare_route6Part {s next : StackDriven.IpState R MB} {tick 
     · obtain ⟨⟨_, _⟩, ticked, clocked⟩ := Library.bind_ok_inv clocked
       simp only [Std.uncurry_apply_pair] at clocked
       cases Library.ok_inj clocked
-      exact (tick_route6Part ticked).trans afterWait
-    · cases Library.ok_inj clocked; exact afterWait
+      exact tick_route6Part ticked
+    · cases Library.ok_inj clocked; rfl
   obtain ⟨h2, settled, run⟩ := Library.bind_ok_inv run
   have same2 : route6Part h2 = route6Part base := by
     split at settled

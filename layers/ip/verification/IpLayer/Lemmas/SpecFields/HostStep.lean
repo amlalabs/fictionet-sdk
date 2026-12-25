@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.HostSettings
 
 /-! # Facts of `HostStep`, the rules under the configuration the host has now
@@ -76,47 +77,47 @@ theorem hostStep_six_det {H : Hosts} {ch : Choices} {q1 q2 q1' q2' : State} {e :
 
 /-- The reconfiguring events have no time. -/
 theorem time_reconfig {H : Hosts} {ch : Choices} {e : Ev} (he : e.Reconfig) :
-    (whole H ch).time e = none := by
+    (wholeAnyIds4 H ch).time e = none := by
   cases e <;> first | rfl | exact absurd he id
 
 /-! What `whole` reads of an event is the same under every `Hosts`: a fact
 about one reads under any other. -/
 
 theorem io_below {H H' : Hosts} {ch : Choices} {e : Ev} {x : List Below}
-    (h : (whole H ch).below e = x) : (whole H' ch).below e = x := h
+    (h : (wholeAnyIds4 H ch).below e = x) : (wholeAnyIds4 H' ch).below e = x := h
 theorem io_above {H H' : Hosts} {ch : Choices} {e : Ev} {x : List FromTransport}
-    (h : (whole H ch).above e = x) : (whole H' ch).above e = x := h
+    (h : (wholeAnyIds4 H ch).above e = x) : (wholeAnyIds4 H' ch).above e = x := h
 theorem io_up {H H' : Hosts} {ch : Choices} {e : Ev} {x : List Up}
-    (h : (whole H ch).up e = x) : (whole H' ch).up e = x := h
+    (h : (wholeAnyIds4 H ch).up e = x) : (wholeAnyIds4 H' ch).up e = x := h
 theorem io_down {H H' : Hosts} {ch : Choices} {e : Ev} {x : List Down}
-    (h : (whole H ch).down e = x) : (whole H' ch).down e = x := h
+    (h : (wholeAnyIds4 H ch).down e = x) : (wholeAnyIds4 H' ch).down e = x := h
 theorem io_time {H H' : Hosts} {ch : Choices} {e : Ev} {x : Option Nat}
-    (h : (whole H ch).time e = x) : (whole H' ch).time e = x := h
+    (h : (wholeAnyIds4 H ch).time e = x) : (wholeAnyIds4 H' ch).time e = x := h
 theorem io_at {H H' : Hosts} {ch : Choices} {t : Nat} {es : List Ev}
-    (h : (whole H ch).At t es) : (whole H' ch).At t es := h
+    (h : (wholeAnyIds4 H ch).At t es) : (wholeAnyIds4 H' ch).At t es := h
 theorem io_latest (H H' : Hosts) (ch : Choices) (l : List Ev) :
-    (whole H ch).latest l = (whole H' ch).latest l := by
+    (wholeAnyIds4 H ch).latest l = (wholeAnyIds4 H' ch).latest l := by
   induction l with
   | nil => rfl
   | cons e l ih => simp only [Machines.Rfc.latest, ih]; rfl
 theorem io_clock (H H' : Hosts) (ch : Choices) (l : List Ev) (now : Aeneas.Std.U64) :
-    (whole H ch).clock l now = (whole H' ch).clock l now := by
+    (wholeAnyIds4 H ch).clock l now = (wholeAnyIds4 H' ch).clock l now := by
   simp only [Machines.Rfc.clock, io_latest H H' ch l]
 
 theorem below_fixed (H : Hosts) (cfg : HostConfig) (ch : Choices) :
-    (whole H ch).below = (whole (.fixed cfg) ch).below := rfl
+    (wholeAnyIds4 H ch).below = (wholeAnyIds4 (.fixed cfg) ch).below := rfl
 theorem above_fixed (H : Hosts) (cfg : HostConfig) (ch : Choices) :
-    (whole H ch).above = (whole (.fixed cfg) ch).above := rfl
+    (wholeAnyIds4 H ch).above = (wholeAnyIds4 (.fixed cfg) ch).above := rfl
 theorem up_fixed (H : Hosts) (cfg : HostConfig) (ch : Choices) :
-    (whole H ch).up = (whole (.fixed cfg) ch).up := rfl
+    (wholeAnyIds4 H ch).up = (wholeAnyIds4 (.fixed cfg) ch).up := rfl
 theorem down_fixed (H : Hosts) (cfg : HostConfig) (ch : Choices) :
-    (whole H ch).down = (whole (.fixed cfg) ch).down := rfl
+    (wholeAnyIds4 H ch).down = (wholeAnyIds4 (.fixed cfg) ch).down := rfl
 theorem time_fixed (H : Hosts) (cfg : HostConfig) (ch : Choices) :
-    (whole H ch).time = (whole (.fixed cfg) ch).time := rfl
+    (wholeAnyIds4 H ch).time = (wholeAnyIds4 (.fixed cfg) ch).time := rfl
 
 /-- An event that takes nothing from below or above does not reconfigure the host. -/
 theorem not_reconfig_of_below_nil {H : Hosts} {ch : Choices} {e : Ev}
-    (h : (whole H ch).below e = []) (ha : (whole H ch).above e = []) : ¬ e.Reconfig := by
+    (h : (wholeAnyIds4 H ch).below e = []) (ha : (wholeAnyIds4 H ch).above e = []) : ¬ e.Reconfig := by
   cases e with
   | linkMtu l => exact fun _ => List.cons_ne_nil _ _ h
   | linkAddress r => exact fun _ => List.cons_ne_nil _ _ h
@@ -125,7 +126,7 @@ theorem not_reconfig_of_below_nil {H : Hosts} {ch : Choices} {e : Ev}
 
 /-- An event that takes an input from below does not reconfigure the host. -/
 theorem not_reconfig_of_below_input {H : Hosts} {ch : Choices} {e : Ev}
-    {x : StackBoundary.IpInput (List UInt8)} (h : (whole H ch).below e = [.input x]) : ¬ e.Reconfig := by
+    {x : StackBoundary.IpInput (List UInt8)} (h : (wholeAnyIds4 H ch).below e = [.input x]) : ¬ e.Reconfig := by
   cases e with
   | linkMtu l => exact fun _ => by cases h
   | linkAddress r => exact fun _ => by cases h
@@ -134,7 +135,7 @@ theorem not_reconfig_of_below_input {H : Hosts} {ch : Choices} {e : Ev}
 
 /-- An event that takes a SEND refusal from below does not reconfigure the host. -/
 theorem not_reconfig_of_below_unsent {H : Hosts} {ch : Choices} {e : Ev}
-    {w : StackBoundary.SendRefusal} (h : (whole H ch).below e = [.unsent w]) : ¬ e.Reconfig := by
+    {w : StackBoundary.SendRefusal} (h : (wholeAnyIds4 H ch).below e = [.unsent w]) : ¬ e.Reconfig := by
   cases e with
   | linkMtu l => exact fun _ => by cases h
   | linkAddress r => exact fun _ => by cases h

@@ -1,12 +1,14 @@
+import IpLayer.Top.Rfc.ExceptIds4
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Step.Build
 import IpLayer.Step.V6.Reasm
 import IpLayer.Top.Rfc.IpMeetsRfcAux
 import IpLayer.Top.Rfc.BuildRel
 import IpLayer.Lemmas.SpecFields.HostStep
 
-/-! # IP layer top theorem against `rfc/ip` (`Whole.whole`)
+/-! # IP layer top theorem against `rfc/ip` (`Whole.wholeAnyIds4`)
 
-This file: `ip_recoverable_empty`, `ip_meets_rfc`, `reasm4_delivers_rfc`, `reasm6_delivers_rfc`. -/
+This file: `ip_meets_rfc`, `reasm4_delivers_rfc`, `reasm6_delivers_rfc`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
@@ -19,17 +21,11 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
-/-! ## Top theorem (`ip_meets_rfc`) and initial recoverability -/
-
-/-- The empty log is recoverable from time `0` under `Whole.whole` for any host
-configuration and choices. -/
-theorem ip_recoverable_empty (H : Whole.Hosts) (ch : Whole.Choices) :
-    (Whole.whole H ch).Recoverable [] 0 :=
-  IpLayerBuild.ip_recoverable_empty H ch
+/-! ## Top theorem (`ip_meets_rfc`) -/
 
 /-- **IP layer top theorem**: for every lawful storage instance and every
 configuration accepted by `Ip.build`, the translated IP layer (`fictionet_layer_ip.Ip`)
-meets `rfc/ip` (`Whole.whole`) in the Form 2 call form (`Machines.Calls.MeetsRfc`).
+meets `rfc/ip` (`Whole.wholeAnyIds4`) in the Form 2 call form (`Machines.Calls.MeetsRfc`).
 The layer built has no static route and its calls add none, so the theorem covers
 hosts without static routes. -/
 theorem ip_meets_rfc
@@ -66,7 +62,9 @@ theorem ip_meets_rfc
         (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
           mem)
         (IpLayerTop.ipTransportApi mem)
-        (FictionetSpec.Ip.Host.Whole.whole
+        (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
           (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
             config.reassembly_timeout_ms config.loopback
             (addrs4.val.map fun e => (e.address, e.«prefix»))
@@ -92,7 +90,7 @@ theorem ip_meets_rfc
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
   refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
     ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl⟩, ?_⟩
-  exact ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH
+  exact ip_meets_rfc_exceptIds4 mem H config addrs4.val g4' g6' hH
 
 theorem ipInv_with_changes
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -147,7 +145,9 @@ theorem ip_meets_rfc_with_changes
         (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
           mem)
         (IpLayerTop.ipTransportApi mem)
-        (FictionetSpec.Ip.Host.Whole.whole
+        (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
           (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
             config.reassembly_timeout_ms config.loopback
             (addrs4.val.map fun e => (e.address, e.«prefix»))
@@ -182,7 +182,7 @@ theorem ip_meets_rfc_with_changes
   refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
     ⟨config, addrs6.val, by unfold GatewayOf; rfl,
       ⟨q₀, { hrel with inv := ipInv_with_changes hrel.inv changes }⟩⟩, ?_⟩
-  exact ⟨ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH, g4', g6', rfl⟩
+  exact ⟨ip_meets_rfc_exceptIds4 mem H config addrs4.val g4' g6' hH, g4', g6', rfl⟩
 
 
 /-! ## Direct RFC 791 / RFC 8200 / RFC 3168 reassembly delivery theorems

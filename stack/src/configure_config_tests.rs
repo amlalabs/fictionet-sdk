@@ -109,6 +109,7 @@ pub fn make(m: Making) -> Stack {
             nd: fictionet_core::NdSource::new([1; 32]),
             dad: fictionet_core::DadSource::new([2; 32]),
         },
+        fictionet_core::Ipv4IdKey::new([3; 32]),
         0,
     )
     .expect("a stack")
@@ -198,7 +199,7 @@ fn config_before_gateway(stack: &mut Stack, c: &Call) -> IpConfig {
     stack.ip.host.config
 }
 
-const FIELDS: [&str; 8] = [
+const FIELDS: [&str; 9] = [
     "gateway4",
     "gateway6",
     "hop_limit",
@@ -207,10 +208,11 @@ const FIELDS: [&str; 8] = [
     "reassembly_timeout_ms",
     "any_ip",
     "loopback",
+    "ipv4_id_key",
 ];
 
 /// Which fields of `a` and `b` differ, by name; every field is named.
-fn differing(a: &IpConfig, b: &IpConfig) -> [bool; 8] {
+fn differing(a: &IpConfig, b: &IpConfig) -> [bool; 9] {
     let IpConfig {
         gateway4,
         gateway6,
@@ -220,6 +222,7 @@ fn differing(a: &IpConfig, b: &IpConfig) -> [bool; 8] {
         reassembly_timeout_ms,
         any_ip,
         loopback,
+        ipv4_id_key,
     } = *a;
     [
         gateway4 != b.gateway4,
@@ -230,6 +233,7 @@ fn differing(a: &IpConfig, b: &IpConfig) -> [bool; 8] {
         reassembly_timeout_ms != b.reassembly_timeout_ms,
         any_ip != b.any_ip,
         loopback != b.loopback,
+        ipv4_id_key != b.ipv4_id_key,
     ]
 }
 
@@ -397,7 +401,7 @@ struct Counts {
     refused: u64,
     configured_equal: u64,
     configured_differs: u64,
-    field_differs: [u64; 8],
+    field_differs: [u64; 9],
     end_gateway4_equal: u64,
     end_gateway4_differs: u64,
     replay_mismatch: u64,

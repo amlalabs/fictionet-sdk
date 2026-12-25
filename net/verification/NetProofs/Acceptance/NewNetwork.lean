@@ -64,8 +64,8 @@ namespace NetAccept
 
 /-- Each call on the settings changes its own and no other. -/
 structure SettingsKept (make : Makers) : Prop where
-  config : ∀ hardware isn ports link,
-    make.config hardware isn ports link = ok ⟨hardware, isn, ports, link, none, none, core.num.Usize.MAX⟩
+  config : ∀ hardware isn ports link ipv4Ids,
+    make.config hardware isn ports link ipv4Ids = ok ⟨hardware, isn, ports, link, ipv4Ids, none, none, core.num.Usize.MAX⟩
   udpPorts : ∀ config source, make.udpPorts config source = ok { config with udp_ports := some source }
   cookieKey : ∀ config key, make.cookieKey config key = ok { config with cookie_key := some key }
   receiveLimit : ∀ config limit, make.receiveLimit config limit = ok { config with receive_limit := limit }
@@ -158,6 +158,7 @@ structure OnSettings {p : PublicProfile} (config : NetConfig) (cfg : sockets.lay
   /-- Each secret is the one given for its use. -/
   linkSources : start.linkSources = config.link
   ports : start.ports = config.ports
+  ipv4Ids : start.ipv4Ids = config.ipv4_ids
   isnKey : start.tcpKey = config.isn_key.seed
   cookieKey : start.cookieKey = config.cookie_key.map (·.seed)
   /-- A new network has no address, and no room for a datagram before it has one. -/
