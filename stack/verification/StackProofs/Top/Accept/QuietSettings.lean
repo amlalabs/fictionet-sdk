@@ -52,7 +52,8 @@ private theorem quiet_of_setting (sets : setsInterface (shownBy call) = true) (n
   cases call with
   | setHardwareAddr => rcases named with ⟨_, _, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact .of_nothing rfl rfl rfl
   | setIpAddrs =>
-    rcases named with ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+    rcases named with ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩⟩
+    · exact .nil
     · exact .nil
     · exact quiet_configuration _ _
   | learnNeighbour4 =>
