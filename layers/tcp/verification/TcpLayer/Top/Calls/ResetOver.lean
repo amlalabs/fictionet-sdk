@@ -8,10 +8,10 @@ import TcpLayer.Top.Join.RecordUnheard
 
 /-! # The reset that answers the SYN of an active OPEN leaves its connection over
 
-`reset_over`: the first segment that comes for the two sockets of an active OPEN acknowledges its SYN and is a reset. The
-record held the pair (`held_since_open`), so the segment is on it (`segment_on_record`), in SYN-SENT (`first_log`), and
-the connection enters CLOSED (`reset_ends`). A record in CLOSED takes up no connection by itself, so the last one is
-over. -/
+`reset_over`: the first segment that comes for the two sockets of an active OPEN acknowledges its SYN and is a reset.
+The record held the pair (`held_since_open`), so the segment is on it (`segment_on_record`), in SYN-SENT (`first_log`),
+and the connection enters CLOSED (`reset_ends`). A record in CLOSED takes up no connection by itself, so the last one
+is over. -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.HostCalls.Uniq
 open TcpProtoSpec.Lookup TcpLayerTopJoin
@@ -25,8 +25,9 @@ variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secr
 
 /-- With its SYN sent and no segment of the peer in the log, a connection is in SYN-SENT. -/
 theorem synSent_of_unheard {net : Network} {cfg : LocalConfig} {a : Agreed} {p : List Event}
-    (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe) (unheard : ∀ r, .received r ∉ p) {tx : Tx} (sent : .sent tx ∈ p)
-    (syn : tx.seg.header.flags.syn = true) : phase a p = .synSent ∧ (sndState a p).iss = some tx.seg.header.seq := by
+    (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe) (unheard : ∀ r, .received r ∉ p) {tx : Tx}
+    (sent : .sent tx ∈ p) (syn : tx.seg.header.flags.syn = true) :
+    phase a p = .synSent ∧ (sndState a p).iss = some tx.seg.header.seq := by
   have inside : tx ∈ txs p := List.mem_filterMap.mpr ⟨_, sent, rfl⟩
   have none_ : peerSyn p = none := by
     have : rxs p = [] := List.filterMap_eq_nil_iff.mpr fun e member => by

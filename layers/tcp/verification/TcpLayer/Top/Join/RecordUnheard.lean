@@ -39,7 +39,8 @@ theorem first_log (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log c
     | nil => simpa [count] using inside
     | cons e more =>
       by_contra over
-      obtain ⟨x, m, _, _, ends, -⟩ := reopened_of_going reads openFirst clean opened last loud at0 (e := e) (by rw [logs]; rfl)
+      obtain ⟨x, m, _, _, ends, -⟩ :=
+        reopened_of_going reads openFirst clean opened last loud at0 (e := e) (by rw [logs]; rfl)
       rw [Conn.log, carried, List.nil_append] at ends
       obtain ⟨k, at_⟩ := List.mem_iff_getElem?.mp (List.mem_of_getLast? ends)
       have small := (List.getElem?_eq_some_iff.mp at_).1
