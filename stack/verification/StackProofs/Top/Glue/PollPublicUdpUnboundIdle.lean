@@ -203,7 +203,6 @@ theorem UdpUnboundIdle.add (idle : UdpUnboundIdle udp before) (rows : RowsLawful
 #print axioms UdpUnboundIdle.sendSlice
 #print axioms UdpUnboundIdle.sendRoom
 #print axioms UdpUnboundIdle.sendWritten
-#print axioms UdpUnboundIdle.endPermit
 #print axioms UdpUnboundIdle.close
 #print axioms UdpUnboundIdle.add
 

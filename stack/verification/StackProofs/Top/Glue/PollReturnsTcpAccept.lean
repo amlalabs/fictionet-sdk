@@ -43,7 +43,7 @@ theorem PublicReached.listenFresh_returns (reached : PublicReached p before m)
     have minted := StackEffect.add_tcp_tagged p.storage.tcpEntries add
     obtain ⟨m1, _, _, reached1⟩ := (PublicCall.addTcp_steps reached add).steps
     obtain ⟨_, ts, set⟩ := reached1.setTcpOptions_returns h minted options
-    obtain ⟨m2, _, _, reached2⟩ := PublicCall.setTcpOptions_steps (minted := minted) reached1 set
+    obtain ⟨m2, _, _, reached2⟩ := (PublicCall.setTcpOptions_steps (minted := minted) reached1 set).steps
     obtain ⟨_, ts1, listen⟩ := reached2.listen_returns h minted endpoint
     exact ⟨_, _, (ListenFreshRun.listening left add set listen).run⟩
 
