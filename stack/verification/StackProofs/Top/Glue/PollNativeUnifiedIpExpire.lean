@@ -36,7 +36,8 @@ theorem ipNativeUnifiedAt_expire
   have hSpec := ipNativeRoutedRuns_specInv atSt.runsInit
   have open_ : ∀ kr ∈ stSh.q.reasm, ¬ ∃ n z, Finished kr.2 n z := fun kr member ⟨n, z, finished⟩ => by
     have held := hSpec.2 kr.1 kr.2 n z member finished
-    rw [atSt.inv.shadowRouted.heldNone] at held; simp at held
+    have none_ : st.q.held = none := atSt.inv.shadowRouted.heldNone
+    rw [none_] at held; simp at held
   obtain ⟨postSh, events, lastSh, ranSh, ended⟩ := expire_routed
     (atSt.inv.shadowRouted.at_ (st := stSh) atSt.v6_entries open_ hConfig (by rw [atSt.cfgBase]) atSt.addrs4Eq
       atSt.routes4Eq atSt.routes6Eq atSt.noStale4 atSt.clean6) now (by rw [callNow_val]; exact hClk)
@@ -51,19 +52,15 @@ theorem ipNativeUnifiedAt_expire
   obtain ⟨hSixLast, suffixReal⟩ := ipNativeRoutedRuns_lift_six timed hHeld hRouter ended.runs
   let last : IpEvolvedState := { lastSh with q := { lastSh.q with six := st.q.six } }
   have samePost : post'.host.now = postSh.host.now := congrArg (·.host.now) hShadow
-  have rest : ∀ {α} (read : IpEvolvedState → α),
-      read { stSh with q := { stSh.q with reasm := lastSh.q.reasm, owed := lastSh.q.owed,
-        errors6 := lastSh.q.errors6 } } = read stSh → read lastSh = read stSh :=
-    fun read same => (congrArg read ended.rest).trans same
+  have rest {α : Type} (read : IpEvolvedState → α) := congrArg read ended.rest
   obtain ⟨es, final, reached, quiet, _⟩ := atSt.timed_tail hClk (s3 := post') (st2 := last) (E := events) {
     fitted := SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)
     six_eq := hSix
     runs_E := ipNativeRouted_runs_append atSt.runs suffixReal
     between := ended.between
-    meta_eq := ⟨rest (·.gateway4) rfl, rest (·.addrs4) rfl, rest (·.routes4) rfl, rest (·.routes6) rfl, rfl,
-      rest (·.q.paths.routes) rfl⟩
+    meta_eq := ⟨rest (·.gateway4), rest (·.addrs4), rest (·.routes4), rest (·.routes6), rfl, rest (·.q.paths.routes)⟩
     same := ipNativeRoutedRuns_same suffixReal fun ev member => ⟨_, (ended.between ev member).timed⟩
-    aged_nil := fun _ => rest (·.q.aged) rfl
+    aged_nil := fun _ => rest (·.q.aged)
     hostConfig2 := (IpEvolvedState.hostConfig_withSix c₀ lastSh st.q.six
       (hHeld.trans (congrArg Whole.Six.held hSixLast.symm))
       (hRouter.trans (congrArg Whole.Six.defaultRouter hSixLast.symm))).trans ended.at_.host
