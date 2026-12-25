@@ -37,6 +37,8 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Inv.TopInv.HoldLater
+import TcpLayer.Lemmas.Timers.Retransmit.RtoReads
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -287,6 +289,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
   obtain ⟨rtoFloor, persistFloor, persistNext⟩ :=
     backoff_timer_bounds slot active branch fields deadline next una
   obtain ⟨timeout, eligible, idleDeadlines⟩ := idle_bounds_backoff slot branch run
+  have nextUna : row.send.next = row.send.una := by rw [next, una]; split <;> simp_all
   have probe : ProbeOwed row := fun past closed => by
     rw [una, iss] at past
     rw [show row.send.window = r.send.window from kept .sendWindow (by decide), fields.counted_expiry] at closed
@@ -295,7 +298,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     · exact fields.probe_first past shut
     · refine absurd (closed.resolve_left shut) fun none_ => ?_
       have runs := lt_of_le_of_ne (le_far r.retrans.retry_since) fun same => counted past (UScalar.eq_of_val_eq same)
-      rw [rtoExpiryCount_of_eligible r (by simpa [shut] using runs) fun zero => shut zero.2.1] at none_
+      rw [TcpLayerTopTimersTickRto.rtoExpiryCount_of_eligible r (by simpa [shut] using runs) fun zero => shut zero.2.1] at none_
       have := congrArg UScalar.val none_
       rw [core.num.U8.saturating_add_val_eq, UScalar.max_UScalarTy_U8_eq.trans U8.max_eq] at this
       change min 255 (_ + 1) = 0 at this

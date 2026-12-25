@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Inv.TopInv.RowDefs.SlotWfEnded
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -88,35 +89,10 @@ theorem call_abort_r1_cold_and_slot_wf
     exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (htx_imp htx))),
       (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
   · intro cs' l'
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      by rw [hr1_eq]; exact fun put => nomatch put⟩
-    · rw [hr1_eq]; exact ringWf_clear hwfI.recv_ring
-    · rw [hr1_eq]; exact ringWf_clear hwfI.send_ring
-    · rw [hr1_eq]; exact hwfI.recv_storage
-    · rw [hr1_eq]; exact hwfI.send_storage
-    · rw [hr1_eq]; exact hwfI.early_rows
-    · rw [hr1_eq]; exact hwfI.sacked_rows
-    · rw [hr1_eq]; exact hwfI.sack_board
-    · rw [hr1_eq]
-      exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) r.early _ _ _ rfl
-    · rw [hr1_eq]; exact hwfI.ack_delay_le
-    · rw [hr1_eq]; exact hwfI.challenge_le
-    · rw [hr1_eq]; exact hwfI.keep_alive_ms_ok
-    · rw [hr1_eq]; exact hwfI.user_timeout_ms_ok
-    · rw [hr1_eq]; exact hwfI.keep_alive_intvl_ms_ok
-    · rw [hr1_eq]; exact hwfI.keep_alive_probes_ok
-    · rw [hr1_eq]; exact hwfI.idle_off_iff
-    · intro _
-      refine ⟨?_, ?_, ?_⟩
-      · have : r1.owes = TcpLayerTopCloseSpec.resetOwes r1.reset := by rw [hr1_eq]
-        rw [this]; cases r1.reset <;> rfl
-      · rw [htim1]; simp [conn.Timers.NONE_eq]
-      · rw [hcm1]; exact (coldMask_clear_deferred_iw r.cold_mask).1
-    · intro h; rw [hst1] at h; cases h
-    · intro h; rw [hst1] at h; cases h
-    · rw [hr1_eq]; exact FlightSlotWf.of_cleared _ _ _ _ _ _
-    · rw [hr1_eq]; exact hwfI.initial_none
-    · intro hlis; rw [hst1] at hlis; cases hlis
+    rw [hr1_eq]
+    exact hwfI.ended (ringWf_clear hwfI.recv_ring) (ringWf_clear hwfI.send_ring) rfl hwfI.sack_board
+      (TcpLayerSackInv.runs_clear_inv (runsLaw laws) r.early _ _ _ rfl) (by cases r1.reset <;> rfl)
+      (coldMask_clear_deferred_iw r.cold_mask).1
 
 theorem call_abort_sends_host_queue
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

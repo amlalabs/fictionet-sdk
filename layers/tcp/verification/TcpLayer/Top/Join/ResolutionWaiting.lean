@@ -97,7 +97,7 @@ theorem timerRowWaiting_plus
       host_queue := queue }
   obtain ⟨deferred, deferredCall, kept, atTime, onTime⟩ :=
     TcpLayerTopRowsInvPlusPrepare.deferred_row_plus now at_ row' markedRel selected newSlot
-      live rowClock sameTime closing' seated { flags with } span
+      live rowClock sameTime (closing'.frame rfl rfl rfl) seated { flags with } span
   obtain ⟨armed, arm, armedShape⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

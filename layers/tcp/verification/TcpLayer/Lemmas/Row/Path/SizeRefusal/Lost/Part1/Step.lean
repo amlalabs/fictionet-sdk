@@ -143,7 +143,7 @@ theorem lost_part1
       rfl
     have active : ActiveRowInc deviceMtu mem laws s' cs (l ++ es) at_ row inc :=
       ⟨hslot, (by rw [timeWaitRow]; exact fun closed => by cases closed), hlast_inc, hrm0⟩
-    exact ((TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).2 row hslot).lt_anchor
+    exact ((TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).2 row hslot).closing.lt_anchor
       timeWaitRow (hNB.time_wait_exact at_ row inc active timeWaitRow)
   -- the native write: the path MSS alone
   have pathCong : RowPathCong deviceMtu row inc := hRowsP.path hslot hlast_inc
