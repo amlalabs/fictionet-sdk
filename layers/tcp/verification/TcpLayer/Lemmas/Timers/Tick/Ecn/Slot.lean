@@ -14,6 +14,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsQuiet
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList

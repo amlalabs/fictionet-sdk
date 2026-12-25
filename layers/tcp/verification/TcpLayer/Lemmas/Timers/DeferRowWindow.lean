@@ -41,20 +41,26 @@ theorem deferRow_windowWaits {a : Agreed} {log : List (Entry M)}
   obtain rfl := Library.ok_inj (run.symm.trans arm)
   rcases shape with kept | ⟨_, stopped, deadline, _, rfl, ends, _⟩
   · exact same kept
+  have persist {c : conn.Conn B E} (first : c.retrans.first_handoff = .Deferred) :
+      (deferRow c).timers.persist = c.timers.persist :=
+    congrArg conn.Timers.persist (TcpEffect.waitTimers_deferred first)
   refine ⟨waits.shut, fun _ => .inl marked, fun k x m stood at_ => ?_⟩
-  have persist : (deferRow _).timers.persist = TcpEffect.armDeferredPersist row now :=
-    congrArg conn.Timers.persist (TcpEffect.waitTimers_deferred rfl)
+  unfold TextWaitsFrom PersistHeld
+  rw [persist rfl]
+  change (TcpEffect.armDeferredPersist row now).val ≤ max row.now.val _ ∨
+    (_ ∧ (TcpEffect.armDeferredPersist row now).val ≤ deadline.val) ∨ _
   rcases waits.text k x m stood at_ with due | held | put_off
-  · unfold TcpEffect.armDeferredPersist at persist
-    split at persist
-    · exact .inl (persist ▸ due)
-    · have := le_far row.timers.persist
-      by_cases far : row.timers.persist = seq.FAR
-      · exact .inl (by rw [persist, ← far]; exact due)
+  · unfold TcpEffect.armDeferredPersist
+    split
+    · exact .inl due
+    · rename_i running
+      have most := le_far row.timers.persist
+      by_cases far : row.timers.persist.val = seq.FAR.val
+      · exact .inl (far ▸ due)
       · refine .inr (.inr ⟨rfl, ?_, .inl marked⟩)
-        have : row.timers.persist.val ≠ seq.FAR.val := fun e => far (UScalar.eq_of_val_eq e)
         change now.val ≤ _
-        simp only [conn.Conn.timers] at *
+        change row.timers.persist.val ≤ max row.now.val _ at due
+        change ¬ (row.timers.persist.val ≤ _ ∧ row.timers.persist.val < _) at running
         omega
   · refine .inr (.inl ⟨held.1, (le_far _).trans ?_⟩)
     rw [ite_eq_left held.1, stopped] at ends
