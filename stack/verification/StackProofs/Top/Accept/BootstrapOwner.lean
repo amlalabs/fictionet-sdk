@@ -63,10 +63,10 @@ theorem UdpHolderOwns.sent (owns : UdpHolderOwns mem before entries) (table : Bo
     rw [at_]
     by_cases old : t.pos < waited.length
     · rw [List.getElem?_append_left old] at found
-      have same := congrArg (·[t.pos]?) pushed.keeps
-      simp only [List.getElem?_map, found, Option.map_some] at same
-      obtain ⟨_, was_, same⟩ := Option.map_eq_some_iff.mp same.symm
-      exact owns.queued table wrote.read pushed.before was_ ((congrArg (·.entry) same).trans was) back
+      have same_ := congrArg (·[t.pos]?) pushed.keeps
+      simp only [List.getElem?_map, found, Option.map_some] at same_
+      obtain ⟨_, was_, same_⟩ := Option.map_eq_some_iff.mp same_.symm
+      exact owns.queued table wrote.read pushed.before was_ ((congrArg (·.entry) same_).trans was) back
     · rw [List.getElem?_append_right (Nat.le_of_not_lt old)] at found
       obtain rfl := List.mem_singleton.mp (List.mem_of_getElem? found)
       have port := (Entry.Outbound.inj (was.symm.trans is_)).1
