@@ -8,7 +8,7 @@ import StackProofs.Top.Glue.PollWakeLinkBehind
 After a settings call the stack's Link is behind the clock its log has come to. Moving that clock gives a link that
 stands at the log, no later than the stack's clock. -/
 
-open Aeneas Aeneas.Std Result fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_stack LinkLayerForm
 
 set_option autoImplicit false
 
