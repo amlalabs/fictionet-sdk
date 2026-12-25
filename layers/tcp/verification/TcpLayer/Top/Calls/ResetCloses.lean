@@ -76,7 +76,7 @@ theorem reset_closes (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
       rw [joined, List.take_length_add_append]
     obtain ⟨cs, z, own, rows, last, now_⟩ := dial_last rel' (List.mem_of_getElem? at_)
     have named := mem_names_of_conn_mem (List.mem_of_getElem? at_)
-    have openFirst := let ⟨_, _, base, _⟩ := rel'; base.open_first.first (tcpNameId nm)
+    have openFirst := let ⟨_, _, base, _⟩ := rel'; base.opened.first (tcpNameId nm)
     have current_ : current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project (l ++ es)))).length =
         some (z, z.log) := by
       rw [← Uniq.current_last _ _ last, ← (own.1 _ named).ownEvents, List.length_map]
@@ -111,7 +111,7 @@ theorem reset_closes (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
     rw [reads] at control
     obtain ⟨ds, others, free⟩ := control_of_reset control rst
     obtain ⟨-, _, base, -⟩ := rel
-    have holds := (held_since_open own (base.open_first.first _) (rows.listen_start_clean _ named) at_ last
+    have holds := (held_since_open own (base.opened.first _) (rows.listen_start_clean _ named) at_ last
       (Bool.eq_false_iff.mpr going) (fun quiet => quiet_log quiet.1 quiet.2 opens) early).2
     rw [List.take_length, ← recordAt_same_reading base.toRel own rows others named] at holds
     exact free (List.mem_flatMap.mpr ⟨_, named, by rw [holds, pairIs]; exact List.mem_singleton_self _⟩)

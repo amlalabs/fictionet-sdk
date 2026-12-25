@@ -26,7 +26,7 @@ theorem named_new (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
   obtain ⟨x, member, opened⟩ := nameGiven_of_answer rel rel' named
   obtain ⟨-, _, base, -⟩ := rel'
   obtain ⟨cs, reads, -⟩ := base.witness
-  have openFirst := base.open_first.first (tcpNameId nm)
+  have openFirst := base.opened.first (tcpNameId nm)
   have joined := subLog_hostLog_append (tcpNameId nm) (project l) (project es)
   rw [← project_append] at joined
   obtain ⟨j, at_⟩ := List.mem_iff_getElem?.mp member

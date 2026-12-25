@@ -160,7 +160,7 @@ theorem dial_took (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
       rw [joined, List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left, place]
     obtain ⟨cs, z, own, rows, last, now_⟩ := dial_last rel' opened'
     have named := mem_names_of_conn_mem opened'
-    have openFirst := let ⟨_, _, base, _⟩ := rel'; base.open_first.first (tcpNameId nm)
+    have openFirst := let ⟨_, _, base, _⟩ := rel'; base.opened.first (tcpNameId nm)
     have going : ended z.proto = false := by
       obtain ⟨d, active, -⟩ := TcpLayerAcceptance.active_of_open rows slot open_
       have is : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [same]
