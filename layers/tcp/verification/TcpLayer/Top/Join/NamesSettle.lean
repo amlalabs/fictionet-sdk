@@ -21,44 +21,51 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {before after : Tcp M Bf Rn Rw Ow} {at_ : Usize}
 
 /-- The place `at_` was cleared: every other place keeps its row, a row at `at_` has no generation, is not
-released and is CLOSED, and there is one if there was. -/
+released, is CLOSED and has a clear receive ring, and there is one if there was. -/
 structure Cleared (mem : memory.Memory M Bf Rn Rw Ow) (at_ : Usize) (before after : Tcp M Bf Rn Rw Ow) :
     Prop where
   others : RowsKeptBut mem at_ before after
   fresh : ∀ row, SlotSome mem after at_ row → row.generation = 0#u64 ∧ row.orphaned = false
   closed : ∀ row, SlotSome mem after at_ row → row.incarnation.state = .Closed
+  front : ∀ row, SlotSome mem after at_ row → row.recv_buffer.start = 0#usize
   seat : ∀ old, SlotSome mem before at_ old → ∃ row, SlotSome mem after at_ row
 
 theorem Cleared.after_rowsKept {mid : Tcp M Bf Rn Rw Ow} (first : RowsKept mem before mid)
     (step : Cleared mem at_ mid after) : Cleared mem at_ before after :=
-  ⟨(first.but at_).trans step.others, step.fresh, step.closed,
+  ⟨(first.but at_).trans step.others, step.fresh, step.closed, step.front,
     fun old slot => (first.forth at_ old slot).elim fun mid found => step.seat mid found.1⟩
 
 private theorem reset_closed {row fresh : conn.Conn Bf Rn}
     (run : conn.Conn.reset_closed_in_place mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok fresh) :
-    (fresh.generation = 0#u64 ∧ fresh.orphaned = false) ∧ fresh.incarnation.state = .Closed := by
+    (fresh.generation = 0#u64 ∧ fresh.orphaned = false) ∧ fresh.incarnation.state = .Closed ∧
+      fresh.recv_buffer.start = 0#usize := by
   rw [conn.Conn.reset_closed_in_place_eq] at run
   obtain ⟨_, empty, run⟩ := Library.bind_ok_inv run
-  iterate 5 (obtain ⟨_, _, run⟩ := Library.bind_ok_inv run)
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, clear, run⟩ := Library.bind_ok_inv run
+  rw [TcpEffect.ring_clear_eq] at clear
+  obtain rfl := Library.ok_inj clear
+  iterate 3 (obtain ⟨_, _, run⟩ := Library.bind_ok_inv run)
   obtain rfl := Library.ok_inj run
   rw [conn.Incarnation.EMPTY_eq] at empty
   iterate 2 (obtain ⟨_, _, empty⟩ := Library.bind_ok_inv empty)
   obtain rfl := Library.ok_inj empty
-  exact ⟨⟨rfl, rfl⟩, rfl⟩
+  exact ⟨⟨rfl, rfl⟩, rfl, rfl⟩
 
 private theorem Cleared.of_write (laws : TcpStorageLaws mem) {old row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ =
       ok (some old, back))
     (written : after.rows = back (some row))
-    (fresh : (row.generation = 0#u64 ∧ row.orphaned = false) ∧ row.incarnation.state = .Closed) :
+    (fresh : (row.generation = 0#u64 ∧ row.orphaned = false) ∧ row.incarnation.state = .Closed ∧
+      row.recv_buffer.start = 0#usize) :
     Cleared mem at_ before after :=
   have same {found} (slot : SlotSome mem after at_ found) : found = row :=
     ((slot_write laws select written).2.1 found slot).1
-  ⟨.of_write laws select written, fun _ slot => same slot ▸ fresh.1, fun _ slot => same slot ▸ fresh.2,
-    fun found slot => ⟨row, ((slot_write laws select written).2.2 found slot).2⟩⟩
+  ⟨.of_write laws select written, fun _ slot => same slot ▸ fresh.1, fun _ slot => same slot ▸ fresh.2.1,
+    fun _ slot => same slot ▸ fresh.2.2, fun found slot => ⟨row, ((slot_write laws select written).2.2 found slot).2⟩⟩
 
 /-- The place `at_` is over: its row is CLOSED, has no report to pull, and owes no reset or has room
 in the host's ring for it. -/

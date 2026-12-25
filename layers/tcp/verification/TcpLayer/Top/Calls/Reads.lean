@@ -145,25 +145,8 @@ theorem ready_runs {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.As
   obtain ⟨first, second, front, octets⟩ := TcpLayerTopDataRing.ring_front_spec law row.recv_buffer wf
   have total := congrArg List.length octets
   rw [List.length_append, TcpLayerTopDataRing.ringBytes, TcpLayerTopDataRing.ringSlice_length _ _ _ cap] at total
-  refine ⟨first, second, front, total, ?_⟩
-  change 0 < first.val.length
-  cases (TcpEffect.front_effect _ _ _ _ _).mp front with
-  | empty _ none_ =>
-    have : row.recv_buffer.len.val = 0 := by rw [none_]; rfl
-    omega
-  | whole _ _ _ _ _ =>
-    have : TcpEffect.emptyRun.val.length = 0 := rfl
-    omega
-  | split view _ _ _ toEnd _ _ =>
-    obtain rfl := Library.ok_inj ((law.as_ref row.recv_buffer.storage).symm.trans view)
-    have start := wf.2.2.1 cap
-    obtain ⟨tail, cut, _, size⟩ := Library.ok_of_spec
-      (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec
-        ({ start := row.recv_buffer.start } : core.ops.range.RangeFrom Usize) (law.view row.recv_buffer.storage)
-        (Nat.le_of_lt start))
-    rw [Library.ok_inj ((show _ = ok _ from toEnd).symm.trans cut)]
-    have : tail.val.length = (law.view row.recv_buffer.storage).length - row.recv_buffer.start.val := size
-    omega
+  have start := wf.2.2.1 cap
+  exact ⟨first, second, front, total, by rw [TcpLayerTopDataRing.ring_front_first law _ wf front]; omega⟩
 
 /-- Octets are ready and there is room: the next ones, as many as fit, go to the front of `out` and are consumed
 at `now`. -/

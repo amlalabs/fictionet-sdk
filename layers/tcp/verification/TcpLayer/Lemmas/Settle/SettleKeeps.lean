@@ -114,7 +114,7 @@ theorem reset_in_place_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
   have hrxShift := hRows.rx_shift_eq at_ row hslot
   have hlay : memory.layout config = ok (TcpEffect.layoutOf config) := TcpEffect.layout_eq config
   have hfits :
-      (TcpEffect.layoutOf config).receive_bytes.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length ∧
+      ((bufLaw laws).view row.recv_buffer.storage).length = (TcpEffect.layoutOf config).receive_bytes.val ∧
       ((bufLaw laws).view row.recv_buffer.storage).length ≤ Usize.max / 2 ∧
       ((bufLaw laws).view row.send_buffer.storage).length = (TcpEffect.layoutOf config).send_bytes.val ∧
       ((bufLaw laws).view row.send_buffer.storage).length ≤ Usize.max / 2 ∧

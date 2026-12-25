@@ -1,6 +1,6 @@
 import TcpLayer.Top.Join.InPlace.Step
 import TcpLayer.Lemmas.Data.Recv.ReceiveInPlace
-import TcpLayer.Top.Join.ResolutionHost.ConnWaiter
+import TcpLayer.Top.Join.ResolutionHost.Consumed
 
 /-! # A RECEIVE on a row of the table keeps the open relation -/
 
@@ -35,11 +35,11 @@ theorem receive_in_place_open
       OnTime (openResolutionFormWithSettle config deviceMtu key cookieKey) log es
         ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log now)
         ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log now) := by
-  have same : SameHolder row row' := by
+  have kept : RowsTaken mem (takenAt (.ReceiveRead nm asked) x.1) s
+      { s with clock := effNow s now, rows := back (some row') } := by
     cases ran with
-    | given _ _ consumed => exact .of_waiter (TcpEffect.consume_keeps_waiter consumed)
-    | nothing | refused => exact .refl row
-  have kept : RowsKept mem s { s with clock := effNow s now, rows := back (some row') } := .of_write laws place rfl same
+    | given _ _ consumed => exact .of_write laws place rfl (HeldStill.of_consume consumed)
+    | nothing | refused => exact (RowsKept.of_same_back laws place rfl).taken
   refine related.of_in_place now kept fun lasting base names => ?_
   obtain ⟨_, _, rows, _⟩ := base.witness
   have slot : SlotSome mem s nm.row row :=

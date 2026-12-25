@@ -370,7 +370,7 @@ theorem peerFin_in_order_ring
     (tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
         tcpShiftFor config.receive_bytes.val ∧
       RingWf (bufLaw laws) c'.recv_buffer ∧
-      config.receive_bytes.val ≤ ((bufLaw laws).view c'.recv_buffer.storage).length ∧
+      ((bufLaw laws).view c'.recv_buffer.storage).length = config.receive_bytes.val ∧
       c'.recv.edge.val - c'.recv.next.val ≤
         ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val) ∧
     config.early_runs.val ≤ ((runsLaw laws).view c'.early.rows).length ∧

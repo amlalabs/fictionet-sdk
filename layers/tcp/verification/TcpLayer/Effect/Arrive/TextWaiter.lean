@@ -5,6 +5,7 @@ import TcpLayer.Effect.Arrive.ArriveFin
 import TcpLayer.Effect.Arrive.TakeText
 import TcpLayer.Effect.Arrive.NoteUrgent
 import TcpLayer.Effect.Arrive.WriteUncovered
+import TcpLayer.Effect.Ring.StartKept
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 
 /-! Receiving text, urgent data and FIN preserves the row's resolution waiter. -/
@@ -46,15 +47,16 @@ theorem arrive_fin_waiter {row next : conn.Conn B E}
     have moved (live : refreshed.incarnation.state ≠ .Closed) {next : conn.Conn B E}
         (waiter : waiter next = waiter refreshed) (opened : next.incarnation.state ≠ .Closed)
         (past : next.incarnation.state ≠ .Listen)
-        (fin : next.incarnation.send.fin = refreshed.incarnation.send.fin) : Keeps next row :=
-      (Keeps.of_live waiter live opened past fin).trans kept
+        (fin : next.incarnation.send.fin = refreshed.incarnation.send.fin)
+        (front : next.recv_buffer.start = refreshed.recv_buffer.start) : Keeps next row :=
+      (Keeps.of_live waiter live opened past fin (congrArg UScalar.val front).le).trans kept
     cases state : refreshed.incarnation.state <;> rw [state] at run
     case SynReceived | Established =>
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run
-      · exact (arm_idle_waiter run).trans (moved (by rw [state]; nofun) rfl nofun nofun rfl)
+      · exact (arm_idle_waiter run).trans (moved (by rw [state]; nofun) rfl nofun nofun rfl rfl)
       · obtain rfl := Library.ok_inj run
-        exact moved (by rw [state]; nofun) rfl nofun nofun rfl
+        exact moved (by rw [state]; nofun) rfl nofun nofun rfl rfl
     case FinWait1 =>
       obtain ⟨⟨fin, acked⟩, chosen, run⟩ := Library.bind_ok_inv run
       have sameFin : refreshed.incarnation.send.fin = fin := by
@@ -64,9 +66,9 @@ theorem arrive_fin_waiter {row next : conn.Conn B E}
       cases acked
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         split at run
-        · exact (arm_idle_waiter run).trans (moved (by rw [state]; nofun) rfl nofun nofun rfl)
+        · exact (arm_idle_waiter run).trans (moved (by rw [state]; nofun) rfl nofun nofun rfl rfl)
         · obtain rfl := Library.ok_inj run
-          exact moved (by rw [state]; nofun) rfl nofun nofun rfl
+          exact moved (by rw [state]; nofun) rfl nofun nofun rfl rfl
       · exact (enter_time_wait_waiter (iR := iR) (iM := iM) (eR := eR) (eM := eM) run
         (by change refreshed.incarnation.state ≠ _; rw [state]; nofun)).trans kept
     case FinWait2 => exact (enter_time_wait_waiter (iR := iR) (iM := iM) (eR := eR) (eM := eM) run
@@ -75,12 +77,30 @@ theorem arrive_fin_waiter {row next : conn.Conn B E}
       obtain rfl := Library.ok_inj run
       exact kept
 
+private theorem write_uncovered_start {row next : conn.Conn B E} {start : U64} {data : Slice U8}
+    (run : arrive.Conn.write_uncovered iR iM eR eM row start data = ok next) :
+    next.recv_buffer.start.val = row.recv_buffer.start.val := by
+  have loop {rows : E} {base stop : U64} {count : Usize} {st : WriteUncoveredState B} {out : ring.Ring B × U64}
+      (walk : WriteUncoveredLoopRun iR iM eR rows start data base stop count st out) :
+      out.1.start.val = st.r.start.val := by
+    induction walk with
+    | done stopped => cases stopped <;> rfl
+    | step one _ ih =>
+      refine ih.trans ?_
+      cases one with
+      | write _ _ _ _ _ _ _ _ _ _ _ wrote => exact write_at_start wrote
+      | _ => rfl
+  cases (write_uncovered_effect iR iM eR eM row start data next).mp run with
+  | tail _ walk _ _ _ _ wrote => exact (write_at_start wrote).trans (loop walk)
+  | covered _ walk => exact loop walk
+
 private theorem write_uncovered_waiter {row next : conn.Conn B E} {start : U64} {data : Slice U8}
     (run : arrive.Conn.write_uncovered iR iM eR eM row start data = ok next)
     (live : row.incarnation.state ≠ .Closed) :
     Keeps next row ∧ next.incarnation.state = row.incarnation.state := by
+  have front := (write_uncovered_start run).le
   cases (write_uncovered_effect iR iM eR eM row start data next).mp run <;>
-    exact ⟨.of_text live (.refl _) rfl rfl rfl rfl, rfl⟩
+    exact ⟨.of_text live (.refl _) rfl rfl rfl rfl front, rfl⟩
 
 private theorem record_sack_recent_waiter {row next : conn.Conn B E} {start finish : U64}
     (run : arrive.Conn.record_sack_recent iR iM eR eM row start finish = ok next) : Keeps next row := by
@@ -94,9 +114,9 @@ theorem hold_early_waiter {row next : conn.Conn B E} {at_ count : Usize} {data :
     (live : row.incarnation.state ≠ .Closed) : Keeps next row := by
   match (hold_early_effect iR iM eR eM row at_ count data pos next).mp run with
   | .past .. | .firstUnplaced .. | .refused .. => keeps_row
-  | .first (record := record) (refresh := refresh) .. =>
+  | .first (record := record) (write := write) (refresh := refresh) .. =>
     have kept := record_sack_recent_waiter record
-    exact (refresh_cold_mask_waiter refresh).trans (Keeps.of_text live kept rfl rfl rfl rfl)
+    exact (refresh_cold_mask_waiter refresh).trans (Keeps.of_text live kept rfl rfl rfl rfl (write_at_start write).le)
   | .joinUnplaced (write := write) .. =>
     have kept := (write_uncovered_waiter write live).1
     exact kept
@@ -114,9 +134,9 @@ theorem join_early_held_waiter {row next : conn.Conn B E}
     | arrived _ _ take => exact arrive_fin_waiter take
     | kept => keeps_row
   cases (join_early_held_effect iR iM eR eM row next).mp run with
-  | advanced _ _ _ _ refresh fin =>
-    exact (finish fin).trans
-      ((refresh_cold_mask_waiter refresh).trans (Keeps.of_text (mid := row) live (.refl _) rfl rfl rfl rfl))
+  | advanced _ _ _ extend refresh fin =>
+    exact (finish fin).trans ((refresh_cold_mask_waiter refresh).trans
+      (Keeps.of_text (mid := row) live (.refl _) rfl rfl rfl rfl (extend_start extend).le))
   | unchanged _ _ fin =>
     have kept := finish fin
     exact kept
@@ -131,14 +151,14 @@ theorem take_text_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
   | @new _ _ _ _ _ received _ _ receive acked =>
     have reached : Keeps received row := by
       cases receive with
-      | plain => exact .of_text live (.refl _) rfl rfl rfl rfl
-      | around _ _ _ _ wrote _ _ joins =>
+      | plain _ _ wrote => exact .of_text live (.refl _) rfl rfl rfl rfl (write_start wrote).le
+      | around _ _ _ _ wrote extend _ joins =>
         obtain ⟨placed, same⟩ := write_uncovered_waiter wrote live
         split at joins
         · obtain rfl := Library.ok_inj joins
-          exact .of_text live placed rfl rfl rfl rfl
+          exact .of_text live placed rfl rfl rfl rfl (extend_start extend).le
         · exact (join_early_held_waiter joins fun closed => live (same.symm.trans closed)).trans
-            (Keeps.of_text live placed rfl rfl rfl rfl)
+            (Keeps.of_text live placed rfl rfl rfl rfl (extend_start extend).le)
     exact (text_taken_waiter acked).trans reached
 
 theorem arrive_text_waiter {row next : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
