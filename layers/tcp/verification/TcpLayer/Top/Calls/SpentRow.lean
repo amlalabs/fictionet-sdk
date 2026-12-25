@@ -42,7 +42,7 @@ theorem spent_of_nothing (rel : TcpRel mem laws config key cookieKey deviceMtu s
   by_cases gone : RecordGivenUp (subLog (tcpNameId nm) (toHostLog (project l)))
   · exact (TcpLayerAcceptance.row_of_given_up rel slot numbered owned (is ▸ gone)).2.1
   obtain ⟨inc, last, -, -, unread, -⟩ :=
-    unread_of_closed own rows base.open_first slot closed numbered owned (is ▸ named) (is ▸ gone)
+    unread_of_closed own rows base.opened slot closed numbered owned (is ▸ named) (is ▸ gone)
   rw [is] at last
   have none_ : rcvdData inc.agreed inc.proto = 0 := by
     by_cases quiet : NoSegments inc.proto ∧ (entries inc.log).any Entry.openCall = false
@@ -50,7 +50,7 @@ theorem spent_of_nothing (rel : TcpRel mem laws config key cookieKey deviceMtu s
         cases e with
         | received => exact (quiet.1 _ inside (.inr ⟨_, rfl⟩)).elim
         | _ => rfl)
-    · rw [Conn.proto, sole_log own (base.open_first.first _) (rows.rows.listen_start_clean _ named)
+    · rw [Conn.proto, sole_log own (base.opened.first _) (rows.rows.listen_start_clean _ named)
         (TcpLayerCookie.mem_subLog_of_conn_mem' opened) last quiet acked]
       exact nothing _
   have empty : peerOctets inc.agreed inc.proto = [] :=

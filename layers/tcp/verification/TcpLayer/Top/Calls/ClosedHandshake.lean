@@ -91,7 +91,7 @@ theorem closed_row_handshake (rel : TcpRel mem laws config key cookieKey deviceM
     · rw [empty] at octets; exact absurd octets (by decide)
     · exact nomatch noFin.symm.trans fin
     · exact nomatch noEnd.symm.trans ended_
-  obtain ⟨inc, last, -, held, -⟩ := ended_every_reading own rows base.open_first own slot closed (owned.1 ▸ numbered)
+  obtain ⟨inc, last, -, held, -⟩ := ended_every_reading own rows base.opened own slot closed (owned.1 ▸ numbered)
     owned.2 (is ▸ named) held
   rw [is] at last
   obtain ⟨_, _, _, trace⟩ := (own.1 _ named).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? last)
