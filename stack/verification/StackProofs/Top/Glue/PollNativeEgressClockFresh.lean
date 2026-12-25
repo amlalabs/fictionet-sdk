@@ -339,7 +339,7 @@ theorem until_run_header_sites_and_fresh
       out.ifaceState.stack.last_now = s.ifaceState.stack.last_now ∧
       LowerStackReady out.ifaceState.stack ∧
       out.ifaceState.stack.last_now.val < U64.max ∧
-      (ended = true → IpPollClockReady out.ifaceState.stack) := by
+      (ended.resumes = true → IpPollClockReady out.ifaceState.stack) := by
   induction run with
   | stop done =>
     exact egress_round_header_sites_and_fresh done ready

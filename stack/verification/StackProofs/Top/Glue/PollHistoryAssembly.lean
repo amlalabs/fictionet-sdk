@@ -376,7 +376,7 @@ theorem resume_run_history
     obtain ⟨readyPt, hReadyConc, hReadyReach, hReadyInv⟩ :=
       udp_pulled_history spec hReach hInv pulled
     have hPhase := egress_phase_to_run (start := { startPt.concrete with sockets := ready }) nativePhase
-    have hPhase' : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle
+    have hPhase' : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle
         readyPt.concrete true finish changed false := by
       simpa only [hReadyConc] using hPhase
     have hReadyTx : TxDeviceTrace driver now dev0 ops0 readyPt.concrete.dev := by
@@ -389,7 +389,7 @@ theorem resume_run_history
     obtain ⟨readyPt, hReadyConc, hReadyReach, hReadyInv⟩ :=
       udp_pulled_history spec hReach hInv pulled
     have hPhase := egress_phase_to_run (start := { startPt.concrete with sockets := ready }) nativePhase
-    have hPhase' : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle
+    have hPhase' : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle
         readyPt.concrete true mid changed true := by
       simpa only [hReadyConc] using hPhase
     have hReadyTx : TxDeviceTrace driver now dev0 ops0 readyPt.concrete.dev := by

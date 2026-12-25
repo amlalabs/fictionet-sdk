@@ -199,7 +199,7 @@ private theorem round_told {isIp udpEmpty tcpIdle : Bool} {s : State} {changed :
     (told : s.sockets.udp.udp.send_error = none) :
     match result with
     | .next out _ => out.sockets.udp.udp.send_error = none
-    | .stop out _ resume => out.sockets.udp.udp.send_error = none ∨ resume = true := by
+    | .stop out _ ended => out.sockets.udp.udp.send_error = none ∨ ended.resumes = true := by
   unfold egressRound egressRoundBody at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨due, _, run⟩ := Library.bind_ok_inv run

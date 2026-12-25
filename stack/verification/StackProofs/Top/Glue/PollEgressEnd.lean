@@ -44,4 +44,12 @@ theorem EgressEnd.settle_cases {ended : EgressEnd} (run : ended.settle tcp s = o
     obtain rfl := Library.ok_inj run
     exact (StackEffect.heldTextWaits_cases waits).imp (· ▸ rfl) fun ⟨host, called, same⟩ => ⟨host, called, same ▸ rfl⟩
 
+/-- The device is the one the rounds left. -/
+theorem EgressEnd.settle_dev {ended : EgressEnd} (run : ended.settle tcp s = ok out) : out.dev = s.dev := by
+  obtain rfl | ⟨_, _, rfl⟩ := settle_cases run <;> rfl
+
+/-- So is the interface. -/
+theorem EgressEnd.settle_iface {ended : EgressEnd} (run : ended.settle tcp s = ok out) : out.ifaceState = s.ifaceState := by
+  obtain rfl | ⟨_, _, rfl⟩ := settle_cases run <;> rfl
+
 end StackGlue.Poll
