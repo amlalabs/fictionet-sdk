@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.seat_syn_iss
 import FictionetLayerTcp.Groups.arrive_row_with_mtu
 import TcpLayer.Effect.Output.StartWait
+import TcpLayer.Effect.Result.BindCongrOk
 
 /-! # `arrive_row_with_mtu`, the one place proofs read it
 
@@ -127,7 +128,13 @@ theorem arrive_row_with_mtu_eq
         else
           arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
-      ) : Result (arrive.Reply × (conn.Conn B E))) := rfl
+            coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers) := by
+  unfold fictionet_layer_tcp.arrive_row_with_mtu thenWaits
+  simp only [Std.bind_assoc]
+  refine bind_congr_of_ok _ _ _ fun _ _ => bind_congr_of_ok _ _ _ fun _ _ => bind_congr_of_ok _ _ _ fun row1 _ => ?_
+  cases row1.incarnation.state <;>
+    first
+    | simp only [Std.bind_assoc, bind_ok, uncurry_apply_pair, start_wait_eq]
+    | split <;> simp only [Std.bind_assoc, bind_ok, uncurry_apply_pair, start_wait_eq]
 
 end TcpEffect

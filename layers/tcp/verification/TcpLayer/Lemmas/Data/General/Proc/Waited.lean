@@ -35,7 +35,8 @@ theorem ProcRowOk.waited (ok : ProcRowOk mem laws config key cookieKey deviceMtu
   obtain ⟨persist, wake, moved⟩ : ∃ persist wake, TcpEffect.waitTimers row =
       { row.incarnation.timers with persist, wake } := ⟨_, _, TcpEffect.waitTimers_eq row⟩
   rw [TcpEffect.waitedRow, moved] at wait ⊢
-  have timer : QueuedOutputTimer row s.clock → QueuedOutputTimer { row with incarnation.timers := { row.incarnation.timers with persist, wake } } s.clock :=
+  have timer : QueuedOutputTimer row s.clock → QueuedOutputTimer
+      { row with incarnation.timers := { row.incarnation.timers with persist, wake } } s.clock :=
     .imp_left (.imp_left wait.persist.armed)
   exact { ok with
     slot_wf := ok.slot_wf.frame rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
