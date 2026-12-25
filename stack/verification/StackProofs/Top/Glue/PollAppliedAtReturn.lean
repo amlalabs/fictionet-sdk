@@ -36,7 +36,7 @@ theorem PublicCall.poll_clears_routes {before after : p.State} (call : PublicCal
   cases call with
   | poll timestamp answer next ran =>
     obtain ⟨input, mid, _, _, prepared, egress, _, _, returned, _⟩ :=
-      (public_poll_run_iff p.driver p.tcp p.udp before next timestamp answer).mp ran
+      (public_poll_run_iff p.driver p.tcp p.udp _ _ _ _).mp ran
     rw [← returned]
     refine (egress_loop_keeps_installed_routes egress).2.2.trans ?_
     obtain ⟨_, _, _, _, _, routes, _, rest⟩ :=
