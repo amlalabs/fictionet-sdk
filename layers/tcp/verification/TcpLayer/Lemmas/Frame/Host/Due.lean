@@ -316,7 +316,7 @@ theorem changedDue_of_frame {l' : List (CallsEv Msg)} (due : DueInv deviceMtu me
     (owes : row.owes = true → row'.owes = true := by exact id)
     (deferred : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       row'.owes = true ∨ (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by exact .inr)
-    (name : slotRecordId at_ row' = slotRecordId at_ row := by rfl)
+    (record : slotRecordId at_ row' = slotRecordId at_ row := by rfl)
     (state : row'.state = row.state := by rfl) (send : row'.send = row.send := by rfl)
     (buffer : row'.send_buffer.len = row.send_buffer.len := by rfl) (agreed : row'.agreed = row.agreed := by rfl)
     (ackOwed : row'.ack_owed = row.ack_owed := by rfl) (reset : row'.reset = row.reset := by rfl)
@@ -350,7 +350,7 @@ theorem changedDue_of_frame {l' : List (CallsEv Msg)} (due : DueInv deviceMtu me
       ack_deadline_armed := fun idx rx active arrived needs unanswered => by
         obtain ⟨arrived, needs, unanswered⟩ := acks idx rx arrived needs unanswered
         obtain ⟨open_, noListen, noSyn, armed⟩ := due.ack_deadline_armed at_ row inc idx rx (was active) arrived needs unanswered
-        rw [state, ackOwed, ack, name]
+        rw [state, ackOwed, ack, record]
         refine ⟨open_, noListen, noSyn, ?_⟩
         rcases armed with ⟨owed, now⟩ | ⟨owed, put, below⟩ | timer
         · exact .inl ⟨owed, owes now⟩
