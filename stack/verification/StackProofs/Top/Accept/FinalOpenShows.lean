@@ -2,9 +2,7 @@ import StackProofs.Top.Accept.FinalStands
 
 /-! # OPEN: the fields of `CallShows` that no theorem gives for one call
 
-NOT PROVED. Each lemma is one field of `CallShows` for one call of a program, from what stands before it;
-`pollSays` is the field `polled` for every call but the
-two questions for the next poll.
+NOT PROVED. Each lemma is one field of `CallShows` for one call of a program, from what stands before it.
 The fields of `SettingsAsked` and of `WakesFor` are in files of their own. Nothing else is in this file. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -32,9 +30,5 @@ theorem messages (c : CallRan codeOffsets s n call m next seen entries calls ite
 
 theorem stations (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     StationsRight s g step := sorry
-
-theorem pollSays (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    (notAt : ∀ asked due, step.call ≠ .wakeAt asked due) (notIn : ∀ asked wait, step.call ≠ .wakeIn asked wait) :
-    PollSays codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g step := sorry
 
 end StackAccept.FinalOpen
