@@ -791,16 +791,9 @@ theorem synSent_reset_step_records
         slot_wf := ?_
         closed_inc_ended := fun _ => ?_
         reopen_saved_sync := fun _ hftw => by cases hftw }
-    · refine { hwf0 with
-        unconnected_empty := fun _ => rfl
-        send_ring := TcpLayerTopCloseHelpers.ringWf_clear hwf0.send_ring
-        sack_board := TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _
-        early_runs := TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _
-        closed := (fun _ => ⟨by change TcpLayerTopCloseSpec.resetOwes row.reset = _; rw [hnr]; rfl,
-            by simp only [rowReset, resetRow, conn.Timers.NONE_eq], hdef0⟩)
-        listener := (fun hl => by cases hl)
-        connected := (fun hf => hf.elim)
-        flight := FlightSlotWf.of_cleared _ _ _ _ _ _ }
+    · exact hwf0.ended hwf0.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf0.send_ring) rfl
+        (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _) (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _)
+        (by change TcpLayerTopCloseSpec.resetOwes row.reset = _; rw [hnr]; rfl) hdef0
     · have ent : entries inc2.log = entries inc.log ++ [.received x m, .report t .aborted] := by
         rw [hent2]; simp
       exact TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended hend2 hnet

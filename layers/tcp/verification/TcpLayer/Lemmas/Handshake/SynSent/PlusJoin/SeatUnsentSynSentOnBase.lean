@@ -454,6 +454,7 @@ theorem seat_unsent_synSent_on_base
             obtain ⟨selected, before⟩ := freshIss fresh
             rw [baseRel.clock_inv.key_eq] at selected
             exact ⟨selected, Nat.le_trans before clockAt⟩))
+        (fun _ past _ _ _ => past.frame rfl rfl rfl rfl (Or.imp_left fun flies => (Nat.lt_irrefl _ flies).elim))
     have slotS : SlotSome mem baseSeated at_ rowSeat :=
       ⟨cnt, ecount.trans hcnt, hlt, hup.at_row⟩
     have records : (row.isn = .Due → row.retrans.first_handoff = .None) →
