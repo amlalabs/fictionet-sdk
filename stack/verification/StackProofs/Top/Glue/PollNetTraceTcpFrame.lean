@@ -101,7 +101,8 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
   refine ⟨steps, quiet, onRecord, fun all => timed all _ (.refl _ _), .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
     List.prefix_rfl ?_ ?_ ?_ ?_, ⟨?_, live, ?_, ?_, ?_⟩⟩
   · obtain ⟨tcpSteps, tcps⟩ := seen_tcp (p := p) steps calls
-    constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil]
+    constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil,
+      UdpBootstrapsKept.refl]
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [tcpRanSeen] at here
   · intro _ here; rw [read] at here; cases here

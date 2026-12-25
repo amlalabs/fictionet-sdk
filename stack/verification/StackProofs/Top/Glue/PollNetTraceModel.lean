@@ -166,7 +166,7 @@ structure PublicModel.Follows {p : PublicProfile} (before : PublicModel p) (seen
 theorem PublicModel.Follows.refl {p : PublicProfile} (m : PublicModel p) : m.Follows [] m := by
   constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
     PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
-    PublicObservation.udps, PublicObservation.udpEnds]
+    PublicObservation.udps, PublicObservation.udpEnds, UdpBootstrapsKept.refl]
 
 theorem PublicModel.Follows.trans {p : PublicProfile} {a b c : PublicModel p}
     {first next : List (PublicObservation p)} (ab : a.Follows first b) (bc : b.Follows next c) :
