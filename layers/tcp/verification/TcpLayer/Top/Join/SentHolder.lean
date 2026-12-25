@@ -10,15 +10,15 @@ set_option autoImplicit false
 
 namespace TcpLayerTopJoin
 
-theorem HeldAs.of_sent {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+theorem HeldFront.of_sent {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row next : conn.Conn B E} {built : output.Built} {now : U64}
-    (sent : output.Conn.sent iR iM eR eM row built now = ok next) : HeldAs row next := by
+    (sent : output.Conn.sent iR iM eR eM row built now = ok next) : HeldFront row next := by
   obtain ⟨same, step, forward⟩ := TcpLayerSentFrame.sent_keeps_holder sent
   simp only [Prod.mk.injEq] at same
   obtain ⟨generation, orphaned, sends, receives⟩ := same
-  refine ⟨generation, orphaned, TcpEffect.sent_shut step sent, fun closed => ?_, fun _ empty => receives ▸ empty,
-    fun empty listening => ?_, fun past => .inr ⟨?_, forward⟩⟩
+  refine ⟨⟨generation, orphaned, TcpEffect.sent_shut step sent, fun closed => ?_, fun _ empty => receives ▸ empty,
+    fun empty listening => ?_, fun past => .inr ⟨?_, forward⟩⟩, by rw [receives]⟩
   · rcases step with same | ⟨was, _⟩ | ⟨was, _⟩ | ⟨was, _⟩
     · exact same.trans closed
     all_goals exact nomatch was.symm.trans closed

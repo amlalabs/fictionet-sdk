@@ -273,12 +273,7 @@ theorem queuedEvery_refuted (sources : fictionet_layer_link.Sources) (ports : en
   intro meets
   obtain ⟨i, ss, start, e, _⟩ := owned_loopback_exchange_runs sources ports ⟨0#i64⟩ 1#u32 someKey someKey 7#u16 9#u16 (by decide)
     (by decide) (by decide) hello hello (by decide) (by decide) (by decide)
-  let bound : PublicTrace OwnedLoopbackNet (OwnedLoopbackExchange.initial i ss)
-      ⟨e.iface1, ⟨[], none⟩, { e.added₂ with udp := e.bound₁ }⟩ :=
-    .cons (.setIpAddrs bareIpLoopbackCidrs true e.iface1 e.setIpAddrs) <|
-    .cons (.addUdp (.Ok e.handleA) e.added₁ e.addA) <|
-    .cons (.addUdp (.Ok e.handleB) e.added₂ e.addB) <|
-    .cons (.bindUdp e.handleA e.mintedA { address := none, port := 7#u16 } (.Ok ()) e.bound₁ e.bindA) <| .nil _
+  let bound := e.setUp (.nil _)
   obtain ⟨answer, next, ran⟩ := public_net_calls_return start bound (.udpSendSlice e.handleA e.mintedA hello ⟨ended 0#u16, none⟩) trivial
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, _, all, _, _, replay⟩ := meets _ start
@@ -359,10 +354,12 @@ theorem readsZeros_refuted (sources : fictionet_layer_link.Sources) (ports : ent
     .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface1, ⟨[e.sent], none⟩, e.s₁⟩ e.poll₁) <|
     .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface2, ⟨[e.seen], none⟩, e.s₂⟩ e.poll₂) <| .nil _
   obtain ⟨answer, next, filled, ran⟩ :=
-    public_net_calls_return start opened (.tcpRecvSlice run.server run.mintedServer hello) trivial
+    public_net_calls_return start (join opened <|
+      .cons (.tcpPeekSlice run.server e.mintedServer hello (.Ok e.count) e.shown e.peeked e.peek) <| .nil _)
+      (.tcpRecvSlice run.server run.mintedServer hello) trivial
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, _, all, g, r, replay⟩ := meets Net start (join opened <|
-    .cons (.tcpPeekSlice run.server e.mintedServer hello (.Ok e.count) e.peeked e.peek) <|
+    .cons (.tcpPeekSlice run.server e.mintedServer hello (.Ok e.count) e.shown e.peeked e.peek) <|
     .cons (.tcpRecvSlice run.server run.mintedServer hello answer next filled ran) <| .nil _)
   obtain ⟨early, _, rfl, _, all₁⟩ := steps_join opened _ all
   obtain ⟨_, _, rfl, ⟨a, isA, rfl⟩, all₂⟩ := steps_cons all₁

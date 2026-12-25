@@ -165,7 +165,7 @@ theorem PublicSourceBody.settled {mem : memory.Memory UM U P Rows Addr} {c : Cfg
     fifo := fun i sock hi hR => by
       obtain ⟨handle, rx, es, met, pay, tx⟩ := b.fifo i sock hi hR
       refine ⟨handle, rx, es, met, pay, tx.view, tx.cap, fun e' he' slot => ?_, ?_,
-        by rw [publicOrdinaryFrom_congr fun j _ _ => at_ i j]; exact tx.plain⟩
+        by rw [publicOrdinaryFrom_congr fun j _ _ => at_ i j]; exact tx.plain, tx.packed⟩
       · obtain ⟨e, he, rfl⟩ := List.mem_map.mp he'
         rw [e.settled_slot] at slot
         obtain ⟨m, get, entry⟩ := tx.tracked e he slot
@@ -290,7 +290,7 @@ theorem PublicSourceBody.row_rechecked {mem : memory.Memory UM U P Rows Addr} {c
       queuedPhase := fun e he at_ => ?_
       lookupsOther := fun _ _ => rfl
       lookupHead := fun some_ => ?_
-      queue := ⟨es', met', pay, whole.view, whole.cap, fun e he at_ => whole.tracked e (onRow e he at_) at_, ?_, ?_⟩
+      queue := ⟨es', met', pay, whole.view, whole.cap, fun e he at_ => whole.tracked e (onRow e he at_) at_, ?_, ?_, whole.packed⟩
       head := fun live => by rw [same_, wait]; exact b.heads i row inside w.read (length ▸ live)
       emptyReady := fun empty => by rw [wait]; exact b.emptyReady i row inside w.read (length ▸ empty)
       tails := fun x hx => b.tailsReady i x (by rwa [same_] at hx) }
@@ -350,7 +350,7 @@ theorem PublicSourceBody.entry_left {mem : memory.Memory UM U P Rows Addr} {c : 
       queuedPhase := fun e he at_ => ?_
       lookupsOther := fun j other => Function.update_of_ne other _ _
       lookupHead := fun some_ => (some_ (Function.update_self ..)).elim
-      queue := ⟨rest, met', pay, view', queue.cap, fun e he at_ => ?_, sends, plain⟩
+      queue := ⟨rest, met', pay, view', queue.cap, fun e he at_ => ?_, sends, plain, queue.packed.tail⟩
       head := fun live => ?_
       emptyReady := fun _ => wait
       tails := fun x hx => ready x (List.mem_of_mem_drop hx) }

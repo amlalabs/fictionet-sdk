@@ -61,10 +61,10 @@ inductive UdpAddScan (udp : sockets.UdpMemory UM UE U P Rows Addr) (capacity : U
 
 private def scan (udp : sockets.UdpMemory UM UE U P Rows Addr) (capacity : Usize) (id : U32)
     (before : UdpSocks) (at_ : Usize) : Result (core.result.Result sockets.UdpHandle sockets.Full × UdpSocks) := do
-  let (answer, set, native, entries, count, queueEntries, queueBytes, limit4, limit6) ←
+  let (answer, set, native, entries, count, queueEntries, queueBytes) ←
     sockets.udp.UdpSockets.add_loop udp before.set before.udp before.entries before.count
-      before.queue_entries before.queue_bytes before.payload4_max before.payload6_max id capacity at_
-  ok (answer, ⟨set, native, entries, count, queueEntries, queueBytes, limit4, limit6⟩)
+      before.queue_entries before.queue_bytes id capacity at_
+  ok (answer, ⟨set, native, entries, count, queueEntries, queueBytes⟩)
 
 private theorem add_val_of_ok {ty : UScalarTy} {x y z : UScalar ty} (run : x + y = ok z) :
     z.val = x.val + y.val := by

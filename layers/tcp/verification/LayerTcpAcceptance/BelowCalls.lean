@@ -63,7 +63,7 @@ theorem GivesRel.failed (given : GivesRel mem laws config key cookieKey deviceMt
   obtain ⟨next, told, run, from_, after⟩ := base.failed (lasting_settledBefore l) now token nonzero
   obtain ⟨_, counted⟩ := counted_of_rel given.1
   exact ⟨next, told, run, from_, given.of_quiet (step_base kept base after)
-    ((RowsRel.of_failed laws counted run).mono fun _ _ _ => And.left)
+    ((RowsRel.of_failed laws counted run).mono fun _ _ _ same => same.1.toHeldAs)
     fun a member => (List.not_mem_nil (show a ∈ [] from member)).elim⟩
 
 end steps

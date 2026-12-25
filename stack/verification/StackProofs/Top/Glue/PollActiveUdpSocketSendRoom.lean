@@ -227,7 +227,7 @@ theorem udpSockets_send_written_retained_outcome
     obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
     obtain rfl := Option.some.inj (here.symm.trans at_)
     obtain rfl := Option.some.inj (Library.ok_inj (rows.read.symm.trans rec.rowAfter))
-    obtain ⟨waited, met', pay', view, _, kept, bytes_⟩ := appended.view rec.viewAfter
+    obtain ⟨waited, met', pay', view, _, kept, bytes_, _⟩ := appended.view rec.viewAfter
     refine ⟨tx, waited, met', pay', udpSplitMeta rec.row e loc check, check, rows.wrote, rows.count, rows.other, ?_, udpSource_held goes, ?_,
       ?_, ?_, ?_, view,
       kept.trans (waiting_same rec.keepsLive), bytes_.trans ?_⟩

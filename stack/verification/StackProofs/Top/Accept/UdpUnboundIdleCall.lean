@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollNetTraceStart
@@ -68,7 +69,7 @@ theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.Stat
     exact idle.close storage.rows entries table minted
       (udpRoomCall_of_remove (before := before) (after := before.withSockets next) ran).1
   | closeUdp _ minted _ _ ran => exact idle.close storage.rows entries table minted ran
-  | bindUdp _ _ _ _ _ ran => exact idle.steady storage.rows entries (udpSockets_bind_steady storage ran)
+  | bindUdp _ _ _ _ _ ran => exact idle.steady storage.rows entries (public_bind_steady ran)
   | setUdpOptions _ minted _ _ _ ran =>
     exact idle.steady storage.rows entries (udpSockets_set_options_steady entries table minted ran)
   | takeUdpError _ minted _ _ ran =>

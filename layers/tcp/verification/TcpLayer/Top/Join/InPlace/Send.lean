@@ -43,10 +43,10 @@ theorem send_in_place_open
         ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log now) :=
   have kept : RowsKept mem s { s with clock := effNow s now, rows := back (some row') } :=
     .of_write laws place rfl (.of_waiter (TcpEffect.send_written_urgent_keeps_waiter ran))
-  related.of_in_place now kept fun lasting base names =>
+  related.of_in_place now (kept.taken (taken := 0)) fun lasting base names =>
     let ⟨es, _, after, timed, onTime⟩ := TcpLayerTopDataSend.send_in_place_plus now base place owned ran written
-    ⟨es, after, timed, onTime, names.of_row_step lasting base.toRel (.inl ⟨_, _, _, rfl⟩) after.toRel kept timed
-      fun _ _ is => nomatch is⟩
+    ⟨es, after, timed, onTime, names.of_row_step lasting base.toRel (.inl ⟨_, _, _, rfl⟩) after.toRel kept.taken
+      timed fun _ _ is => nomatch is⟩
 
 /-- The SEND that a live row refuses, on the row itself, at the host's clock. -/
 theorem send_refused_in_place_open
@@ -72,9 +72,9 @@ theorem send_refused_in_place_open
         ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log 0#u64) :=
   have kept : RowsKept mem s { s with rows := back (some row') } :=
     .of_write laws place rfl (.of_waiter (TcpEffect.send_written_urgent_keeps_waiter ran))
-  related.of_in_place 0#u64 kept fun lasting base names =>
+  related.of_in_place 0#u64 (kept.taken (taken := 0)) fun lasting base names =>
     let ⟨es, _, after, timed, onTime⟩ := TcpLayerTopDataSend.send_refused_in_place_plus base place owned live told ran
-    ⟨es, after, timed, onTime, names.of_row_step lasting base.toRel (.inl ⟨_, _, _, rfl⟩) after.toRel kept timed
-      fun _ _ is => nomatch is⟩
+    ⟨es, after, timed, onTime, names.of_row_step lasting base.toRel (.inl ⟨_, _, _, rfl⟩) after.toRel kept.taken
+      timed fun _ _ is => nomatch is⟩
 
 end TcpLayerTopJoin

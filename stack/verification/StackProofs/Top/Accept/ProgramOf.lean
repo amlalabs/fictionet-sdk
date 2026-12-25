@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.Refused
 import TcpLayer.Top.Join.NumbersKept
+import StackProofs.Top.Accept.RunAhead
 import StackProofs.Top.Accept.ShownReceivable
 import StackProofs.Top.Accept.UdpHeadIs
 import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
@@ -21,7 +22,8 @@ Against the receive queues of the UDP layer's rows: `next` (the datagram shown a
 Against the interface: `limit`, `anyIp`, `now`, `addrs`, and `tcpNow` (the clock of the TCP table).
 
 Against TCP's record: `over` (a connection said over takes no more data) and `shown` (what was shown is
-what a RECEIVE may give, or the connection is over and nothing waits).
+what a RECEIVE may give, or the connection is over and nothing waits). `ahead` holds what was shown against the receive
+ring and the count of shown octets in the entry.
 
 Against UDP's record, because the UDP layer holds them in its rows and its Top speaks of them through
 its record alone: `port` and `bound` (the last bind since the last close of the slot), `permitted` (the
@@ -188,6 +190,9 @@ structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program)
   over : ∀ {how} h nm, g.over h = some how → g.nm h = some nm → ConnectionNow o s r nm fun _ log => OverAs how log
   /-- What was shown and not taken is what a RECEIVE may give, or the connection is over and nothing waits. -/
   shown : ShownReceivable o s g r
+  /-- What was shown lies in one run of the receive ring, or its count is written in the entry. -/
+  ahead : ∀ h e nm, TcpNamed state.sockets h e → g.nm h = some nm →
+    RunAhead p.tcp.fictionet_layer_tcpmemoryMemoryInst s.tcp r.tcpLog state.sockets.tcp.host nm (g.shown h).length e.shown.val
   /-- A connection runs with the options of its socket, by the settings its user gave it on record. -/
   runs : ∀ h nm, g.nm h = some nm → RunsWith (userCalls r.tcpEvents) nm (g.options h)
   udps : ∀ h, h ∈ g.udps ↔ ∃ e, UdpNamed state.sockets h e

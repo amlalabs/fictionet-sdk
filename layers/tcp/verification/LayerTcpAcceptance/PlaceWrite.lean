@@ -38,7 +38,7 @@ theorem stepped_zero : stepped s 0#u64 = s := by rw [stepped_eq, effNow_zero]
 theorem SizedRel.made_in_place (given : SizedRel mem laws c s l h) {who : TcpName} {row : conn.Conn Bf Rn}
     (present : SlotSome mem s who.row row) (owned : TcpEffect.ownsName row who.generation) {now : U64}
     {q : HostQ} {x : HostA}
-    (called : calledName q.1 = some who) (kept : RowsKept mem s s')
+    (called : calledName q.1 = some who) (kept : HoldersKept mem s s')
     (fixed : ∀ start, Fixed mem start s → Fixed mem start s')
     (step : let r := tcpForm c.config c.key c.cookieKey c.deviceMtu.val
       ∃ es, TcpRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s' (l ++ es)
@@ -47,8 +47,8 @@ theorem SizedRel.made_in_place (given : SizedRel mem laws c s l h) {who : TcpNam
     Made c (SizedRel mem laws c) l h now q x s' := by
   obtain ⟨es, rel, at_, onTime⟩ := step
   obtain ⟨start, made, arenas⟩ := given.2
-  refine ⟨es, ⟨given.1.of_answered rel (given.1.2.unheld.of_holders kept.holders) kept.holders.seats
-      (given.1.2.listens.of_holders kept.holders)
+  refine ⟨es, ⟨given.1.of_answered rel (given.1.2.unheld.of_holders kept) kept.seats
+      (given.1.2.listens.of_holders kept)
       (fun opens => ?_) fun other named free => ?_,
     start, made, fixed start arenas⟩, ?_, ?_⟩
   · obtain ⟨call, _⟩ := q
@@ -142,7 +142,7 @@ theorem SizedRel.write_made (given : SizedRel mem laws c s l h) (now : U64) {pla
       (after := { s with clock := effNow s now, rows := back' (some next) }) select' rfl
       (.of_waiter (TcpEffect.send_written_urgent_keeps_waiter sent)))).trans
       (RowsKept.of_rowsHeld (s := { s with clock := effNow s now, rows := back' (some next) }) last)
-  refine given.made_in_place present ⟨rfl, owned⟩ rfl kept (fun start arenas => ?_)
+  refine given.made_in_place present ⟨rfl, owned⟩ rfl kept.holders (fun start arenas => ?_)
     ⟨es, OpenResolutionRelWithSettle.of_rowsHeld
       (s := { s with clock := effNow s now, rows := back' (some next) }) rel last, at_, onTime⟩
   exact ((arenas.of_frame (s' := { s with rows := back (some copied) }) wrote.count rfl
@@ -194,7 +194,7 @@ theorem SizedRel.writeAt (given : SizedRel mem laws c s l h) (now : U64) (place 
         { s with rows := back (some row) } := by
     subst at_
     have owned := given.owns present held
-    exact given.made_in_place present owned rfl (RowsKept.of_rowsHeld wrote)
+    exact given.made_in_place present owned rfl (RowsKept.of_rowsHeld wrote).holders
       (fun _ arenas => arenas.of_frame wrote.count rfl (placeTicks_of_rowsHeld laws wrote))
       (send_refused_in_place_open given.1.1 select owned live told ran)
   cases refusal : TcpEffect.sendRefusal row with

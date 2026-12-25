@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackShown
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeOpenHelpers
 import TcpLayer.Effect.Tcp.HostOpenPassive
 import TcpLayer.Effect.Tcp.HostOpenActive
@@ -105,6 +106,8 @@ structure BareIpLoopbackTcpOpenedState
   tcpEntryGenerations : ∀ first second : sockets.TcpEntry,
     ssConnect.tcp.entries.slice.val = [first, second] →
     first.generation = 1#u32 ∧ second.generation = 1#u32
+  /-- No octet was shown to any socket. -/
+  noneShown : LoopbackNoneShown ssConnect.tcp
   tcpEntrySettings : ∀ first second : sockets.TcpEntry,
     ssConnect.tcp.entries.slice.val = [first, second] →
     first.opened = some 1#u64 ∧ second.opened = some 2#u64 ∧
@@ -259,7 +262,7 @@ theorem bare_ip_loopback_tcp_open_pair
   let eL0 : sockets.TcpEntry :=
     { loopbackNamedTcpEntry f.tag with
       opened := some 1#u64, listen := ⟨none, serverPort⟩,
-      icmp := none, abandoned := 0#u64, room := 0#usize }
+      icmp := none, abandoned := 0#u64, room := 0#usize, shown := 0#usize }
   let entriesL : alloc.vec.Vec sockets.TcpEntry :=
     alloc.vec.Vec.mk (f.ss2.tcp.entries.slice.set_opt 0#usize (some eL0))
   have hEntriesLVal : entriesL.slice.val = [eL0, loopbackNamedTcpEntry f.tag] := by
@@ -506,7 +509,7 @@ theorem bare_ip_loopback_tcp_open_pair
   let eC1 : sockets.TcpEntry :=
     { loopbackNamedTcpEntry f.tag with
       opened := some 2#u64, listen := ⟨none, 0#u16⟩,
-      icmp := none, abandoned := 0#u64, room := 0#usize }
+      icmp := none, abandoned := 0#u64, room := 0#usize, shown := 0#usize }
   let entriesC : alloc.vec.Vec sockets.TcpEntry :=
     alloc.vec.Vec.mk (entriesL.slice.set_opt 1#usize (some eC1))
   have hEntriesCVal : entriesC.slice.val = [eL0, eC1] := by
@@ -668,6 +671,11 @@ theorem bare_ip_loopback_tcp_open_pair
       have same := entries.symm.trans hEntriesCVal
       rw [(List.cons.inj same).1, (List.cons.inj (List.cons.inj same).2).1]
       exact ⟨rfl, rfl⟩,
+    noneShown := by
+      intro entry inside
+      rw [show ssConnect.tcp.entries.val = [eL0, eC1] from hEntriesCVal] at inside
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at inside
+      rcases inside with rfl | rfl <;> rfl,
     tcpEntrySettings := by
       intro first second entries
       have same := entries.symm.trans hEntriesCVal

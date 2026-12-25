@@ -571,7 +571,8 @@ def loopbackRearmedListenerEntry (tag : U64) (port : U16) : sockets.TcpEntry :=
     listen := ⟨none, port⟩
     icmp := none
     abandoned := 0#u64
-    room := 0#usize }
+    room := 0#usize
+    shown := 0#usize }
 
 private theorem listen_on_allocated_third (ts : LoopbackTcpSockets)
     (server client spare : LoopbackTcpRow) (first second : sockets.TcpEntry) (tag : U64)

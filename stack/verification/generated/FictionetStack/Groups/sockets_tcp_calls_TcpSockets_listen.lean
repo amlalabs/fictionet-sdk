@@ -8,7 +8,7 @@ public import FictionetStack.Groups.sockets_tcp_ListenError
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_passive
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_listen_after_time_wait
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_finish_open
-public import FictionetStack.Groups.sockets_InvalidHandle
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_bound_of
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

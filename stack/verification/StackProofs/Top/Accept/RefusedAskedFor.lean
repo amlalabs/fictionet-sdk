@@ -56,8 +56,8 @@ theorem refused_asked_for (reached : PublicReached p before m) {call : PublicCal
           obtain ⟨_, inside, same⟩ := List.mem_map.mp here
           cases same; exact given frame inside
         quiet := saw.quiet.tells fun _ => trivial }⟩,
-        (poll_before_egress_tcp_polled p.storage.tcpLayer.rows p.storage.tcpEntries start.lower.maxTime
-          start.lower.timeRead prepared').1.numbers p.storage.tcpLayer⟩
+        ((poll_before_egress_tcp_polled p.storage.tcpLayer.rows p.storage.tcpEntries start.lower.maxTime
+          start.lower.timeRead prepared').1.numbers p.storage.tcpLayer).holders⟩
     have done := point.loop (fun ask here => ?_) (by
       obtain ⟨kept, selected, _⟩ := pollBeforeEgress_medium_and_isIp prepared
       exact selected.trans (congrArg _ kept.symm)) loop
@@ -73,7 +73,7 @@ theorem refused_asked_for (reached : PublicReached p before m) {call : PublicCal
       ⟨synced, ⟨_, _, { saw with
         device := fun frame here => by rw [saw.device.1] at here; cases here
         quiet := saw.quiet.tells fun _ => trivial }⟩,
-        (start.egress_entered_polled run).1.numbers p.storage.tcpLayer⟩
+        ((start.egress_entered_polled run).1.numbers p.storage.tcpLayer).holders⟩
     have done := point.loop (fun ask here => by rw [run.device] at here; cases here)
       (public_is_ip_medium run.medium) run.loop
     have last := congrArg (·.dev) run.final

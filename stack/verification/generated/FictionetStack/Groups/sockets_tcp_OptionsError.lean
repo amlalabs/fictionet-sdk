@@ -7,7 +7,7 @@ public import FictionetStack.Groups.sockets_tcp_TcpOptions
 public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_give_changed
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_settings_at
-public import FictionetStack.Groups.sockets_InvalidHandle
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 public import FictionetStack.Groups.sockets_tcp_ack_delay_ms
 public import FictionetStack.Groups.sockets_tcp_millis_or_far

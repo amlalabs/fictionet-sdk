@@ -101,9 +101,10 @@ theorem arrive_syn_sent_waiter_of_text
       (handshake : SynSentHandshake iR iM eR eM row mss scaling sack seg shift ack shaken)
       (waiter : waiter input = waiter shaken) (opened : input.incarnation.state ≠ .Closed)
       (past : input.incarnation.state ≠ .Listen)
-      (fin : input.incarnation.send.fin = shaken.incarnation.send.fin) : Keeps input row :=
-    (Keeps.of_live waiter (by rw [syn_handshake_state handshake, opening]; nofun) opened past fin fun over =>
-      (over.2.2.1 ((syn_handshake_state handshake).trans opening)).elim).trans
+      (fin : input.incarnation.send.fin = shaken.incarnation.send.fin)
+      (front : input.recv_buffer.start = shaken.recv_buffer.start) : Keeps input row :=
+    (Keeps.of_live waiter (by rw [syn_handshake_state handshake, opening]; nofun) opened past fin (fun over =>
+      (over.2.2.1 ((syn_handshake_state handshake).trans opening)).elim) (congrArg UScalar.val front).le).trans
       (syn_handshake_waiter handshake opening)
   cases (arrive_syn_sent_effect iR iM eR eM row mss scaling sack seg bytes shift _).mp run with
   | unacceptable_ack | unsent_echo | rst_ignored | no_syn | zero_mss_keep => keeps_row
@@ -115,17 +116,17 @@ theorem arrive_syn_sent_waiter_of_text
     have second := syn_acked_waiter syn
     have third := offer_window_waiter offer
     have settled := start_wait_waiter wait
-    exact third.trans (HolderKept.trans (by keeps_row) (settled.trans (second.trans (first rfl nofun nofun rfl))))
+    exact third.trans (HolderKept.trans (by keeps_row) (settled.trans (second.trans (first rfl nofun nofun rfl rfl))))
   | established_text _ _ _ _ _ handshake _ syn wait offer _ text =>
     have first := fun {input} => moved (input := input) handshake
     have second := syn_acked_waiter syn
     have third := offer_window_waiter offer
     have settled := start_wait_waiter wait
-    exact (textKeeps text).trans (third.trans (HolderKept.trans (by keeps_row) (settled.trans (second.trans (first rfl nofun nofun rfl)))))
+    exact (textKeeps text).trans (third.trans (HolderKept.trans (by keeps_row) (settled.trans (second.trans (first rfl nofun nofun rfl rfl)))))
   | syn_received _ _ _ _ _ handshake refresh _ =>
     have first := fun {input} => moved (input := input) handshake
     have second := refresh_cold_mask_waiter refresh
-    exact second.trans (first rfl nofun nofun rfl)
+    exact second.trans (first rfl nofun nofun rfl rfl)
 
 #print axioms arrive_syn_sent_waiter_of_text
 

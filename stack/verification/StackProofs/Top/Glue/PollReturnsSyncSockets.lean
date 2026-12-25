@@ -145,22 +145,29 @@ theorem PollTables.unblocked {ss : p.Sockets} (tables : PollTables p m ss) :
   simp only [Std.bind_ok, clears, unblocks]
   exact ⟨_, rfl, live.of_host rfl, table⟩
 
+/-- UDP takes the settings of an interface. -/
+theorem copy_to_udp_returns {us : p.UdpTable} (table : UdpTableReads UdpMem m.base.udpRows us.udp) (set : AddressesSet p)
+    (s : p.Iface) : ∃ next, iface.InterfaceOf.copy_to_udp p.udp s us s.stack.sources s.stack.addresses = ok next ∧
+      UdpTableReads UdpMem m.base.udpRows next.udp := by
+  obtain ⟨kept, keeps⟩ := set us.udp.addresses s.stack.addresses
+  obtain ⟨checked, checks, after⟩ := udp_check_sources_returns (.of_chain p.storage.udpLayer.metas) (udp_rows_ok p)
+    (n := m.base.udpRows) (u := syncedUdp s us.udp kept)
+    ⟨table.count, table.views, ⟨_, p.storage.setAddresses _ _ _ keeps⟩, table.bootstrap⟩
+  exact ⟨_, copy_to_udp_iff.2 ⟨kept, checked, keeps, checks, rfl⟩, after⟩
+
 /-- The sync of a changed interface. The poll that does it starts from the tables it leaves. -/
 theorem PollTables.sync_sockets_slow {ss : p.Sockets} (tables : PollTables p m ss) (set : AddressesSet p) (s : p.Iface) :
     ∃ next, iface.InterfaceOf.sync_sockets_slow p.tcp p.udp s ss = ok next ∧ PollTables p m next := by
-  obtain ⟨kept, keeps⟩ := set ss.udp.udp.addresses s.stack.addresses
-  obtain ⟨checked, checks, table⟩ := udp_check_sources_returns (.of_chain p.storage.udpLayer.metas) (udp_rows_ok p) (n := m.base.udpRows)
-    (u := syncedUdp s ss.udp.udp kept)
-    ⟨tables.udp.count, tables.udp.views, ⟨_, p.storage.setAddresses _ _ _ keeps⟩, tables.udp.bootstrap⟩
-  obtain ⟨sized, _, sizes⟩ := set_sizes_returns p.udp ss.udp s.stack.sizes.1 s.stack.sizes.2
+  obtain ⟨_, copy, table⟩ := copy_to_udp_returns tables.udp set s
+  obtain ⟨kept, checked, keeps, checks, rfl⟩ := copy_to_udp_iff.1 copy
   obtain ⟨flag, flags⟩ := has_ipv4_bootstrap_returns ss
   obtain ⟨generation, generations⟩ := aux_gen_set_returns s.stack.config_gen flag
   obtain ⟨next, unblocks, after⟩ := PollTables.unblocked (p := p) (m := m) (ss := { ss with
     tcp := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } }
-    udp := { ss.udp with udp := checked, payload4_max := sized.payload4_max, payload6_max := sized.payload6_max }
+    udp := { ss.udp with udp := checked }
     config_gen := generation }) ⟨tables.tcp, table⟩
-  exact ⟨next, sync_sockets_slow_iff.2 ⟨kept, checked, _, _, flag, generation,
-    { stored := keeps, longest4 := sizes.payload4, longest6 := sizes.payload6, checks
+  exact ⟨next, sync_sockets_slow_iff.2 ⟨kept, checked, flag, generation,
+    { stored := keeps, checks
       flag := flags, keeps := generations, unblocked := unblocks }⟩, after⟩
 
 theorem PublicReached.syncSockets_returns (reached : PublicReached p before m) (set : AddressesSet p) :

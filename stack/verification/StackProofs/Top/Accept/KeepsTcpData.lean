@@ -31,12 +31,12 @@ variable {p : PublicProfile} {before : p.State} {s : Settings} {n : Nat} {m nx :
 private theorem gave_of_receives {nm : TcpName} {octets : List U8}
     (one : calls = [] ∨ ∃ who count data answer, calls = [(.inl (.ReceiveRead who count, data), .inl answer)])
     (receives : ReceivesOf (userCalls (tcpHostEvents calls)) nm octets) :
-    TcpTop.Gave nm (tcpHostEvents calls) octets ∧
+    (TcpTop.Gave nm (tcpHostEvents calls) octets ∧ takenOf calls nm.row ≤ octets.length) ∧
       ∀ c ∈ calls, ∀ who count data, c.1 = .inl (.ReceiveRead who count, data) → who = nm := by
   obtain ⟨parts, is, rfl⟩ := receives
   rcases one with rfl | ⟨who, count, data, ⟨answer, out⟩, rfl⟩
   · cases parts with
-    | nil => exact ⟨gave_nothing (calls := []) (by rintro _ _ _ _ ⟨⟩), List.forall_mem_nil _⟩
+    | nil => exact ⟨⟨gave_nothing (calls := []) (by rintro _ _ _ _ ⟨⟩), Nat.zero_le _⟩, List.forall_mem_nil _⟩
     | cons => cases is
   · change [userCallOf (.ReceiveRead who count) data answer out] = _ at is
     cases parts with
@@ -45,7 +45,8 @@ private theorem gave_of_receives {nm : TcpName} {octets : List U8}
       obtain ⟨first, none_⟩ := List.cons.inj is
       obtain rfl := List.map_eq_nil_iff.mp none_.symm
       cases answer <;> cases first
-      refine ⟨by simpa [tcpHostEvents] using TcpTop.Gave.octets (nm := nm) count _ data out, fun c mem _ _ _ is => ?_⟩
+      refine ⟨⟨by simpa [tcpHostEvents] using TcpTop.Gave.octets (nm := nm) count _ data out, by simp [takenOf, TcpTop.takenBy]⟩,
+        fun c mem _ _ _ is => ?_⟩
       cases List.mem_singleton.mp mem
       cases is
       rfl
@@ -61,18 +62,21 @@ variable (stands : StandsWith codeOffsets s n before m g r) (saw : call.Saw m nx
   (epoch : next.epoch = before.sockets.tcp.epoch)
 include stands saw reached shown read tells clock made ran minted row epoch
 
-/-- After a call on the row of `handle` with one host call at most, no SET, that wrote the room of the entry alone.
+/-- After a call on the row of `handle` with one host call at most, no SET, that wrote the room and
+the count of shown octets of the entry alone.
 `taken` is what a RECEIVE of the call gave. -/
 private theorem keeps_data {rooms shown' gave' : sockets.TcpHandle → List U8} {room : sockets.TcpEntry → Usize}
     {taken : List U8}
     (left : ∀ es, p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.sockets.tcp.entries = ok es →
       ∃ es', p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref next.entries = ok es' ∧
         es'.length = es.length ∧ (∀ j, j ≠ slot → es'[j]? = es[j]?) ∧
-        ∀ e, es[slot]? = some e → es'[slot]? = some { e with room := room e })
+        ∀ e, es[slot]? = some e → ∃ count, es'[slot]? = some { e with room := room e, shown := count } ∧
+          e.shown.val ≤ count.val + taken.length)
     (one : calls = [] ∨ ∃ ask data answer, calls = [(.inl (ask, data), .inl answer)] ∧ ∀ nm setting, ask ≠ .Set nm setting)
     (receives : ∀ c ∈ calls, ∀ nm count data, c.1 = .inl (.ReceiveRead nm count, data) →
       nm.row = UScalar.cast .Usize handle.row)
-    (gave : ∀ nm, g.nm handle = some nm → TcpTop.Gave nm (tcpHostEvents calls) taken)
+    (gave : ∀ nm, g.nm handle = some nm →
+      TcpTop.Gave nm (tcpHostEvents calls) taken ∧ takenOf calls nm.row ≤ taken.length)
     (is : told = { g with room := rooms, shown := shown', gave := gave' })
     (apart : ∀ k, k ≠ handle → rooms k = g.room k ∧ shown' k = g.shown k)
     (left_ : ∀ e, room e = e.room ∨ room e = 0#usize)
@@ -97,7 +101,8 @@ private theorem keeps_data {rooms shown' gave' : sockets.TcpHandle → List U8} 
     entries' length (fun j e ne at_ => by
       rw [others j ne, tcpEntryAfterCalls_of_no_reports j e fun c mem => (quiet c mem).1]
       exact at_) epoch
-  have written := written _ (wrote old was) rfl
+  obtain ⟨_, wrote, marks⟩ := wrote old was
+  have written := written _ wrote rfl
   have within : ∀ (nm : TcpName), ∀ c ∈ calls, TcpLayerTopJoin.NumbersWithin (· ≠ nm.row) c.1 c.2 := fun _ c mem =>
     (ran.1.within c mem).mono fun _ => False.elim
   subst is
@@ -121,10 +126,14 @@ private theorem keeps_data {rooms shown' gave' : sockets.TcpHandle → List U8} 
       unreported := fun _ _ => reportsOn_nil fun _ report mem => ((quiet _ mem).1 report rfl).elim
       over := stands.over_after reached ran rfl rfl
       shown := ?_
+      ahead := fun nm has => ?_
       runs := fun nm has => ?_ }
   · change ShownWaits codeOffsets s _ (g.nm handle) (shown' handle)
     rw [here]
-    exact stands.shown_after reached ran rfl rfl (fun nm _ => within nm) gave
+    exact stands.shown_after reached ran rfl rfl (fun nm _ => within nm) fun nm has => (gave nm has).1
+  · change RunAhead _ _ _ _ _ (shown' handle).length _
+    rw [here]
+    exact stands.ahead_received reached ran rfl rfl written.was has (gave nm has).1 (gave nm has).2 marks
   · change RunsWith (userCalls (r.tcpEvents ++ tcpHostEvents calls)) nm (g.options handle)
     rw [userCalls_append_tcpHostEvents]
     exact (stands.program.runs handle nm has).and_calls
@@ -150,34 +159,41 @@ private theorem keeps_send {gave' : sockets.TcpHandle → List U8} {room : socke
     · intro c mem
       cases List.mem_singleton.mp mem
       exact nofun
-  exact keeps_data stands saw reached shown read tells clock made ran minted row epoch left
+  exact keeps_data stands saw reached shown read tells clock made ran minted row epoch
+    (fun es read => let ⟨es', read', length, others, wrote⟩ := left es read
+      ⟨es', read', length, others, fun e here => ⟨e.shown, wrote e here, le_rfl⟩⟩)
     (one.imp_right fun ⟨_, _, _, _, is⟩ => ⟨_, _, _, is, fun _ _ => nofun⟩)
     (fun c mem who count data is => (asked c mem who count data is).elim) (taken := [])
-    (fun _ _ => gave_nothing fun who count data _ mem => (asked _ mem who count data rfl).elim) is
+    (fun _ _ => ⟨gave_nothing fun who count data _ mem => (asked _ mem who count data rfl).elim,
+      (takenOf_eq_zero fun who count data _ mem => (asked _ mem who count data rfl).elim).le⟩) is
     (fun _ ne => ⟨by simp [put, ne], rfl⟩) left_ (fun e named => by simpa [put] using (held e named).symm) rfl
 
 /-- After a call that gave octets of the socket, or made no host call. -/
-private theorem keeps_receive (entries : next.entries = before.sockets.tcp.entries)
+private theorem keeps_receive {taken : Nat}
+    (left : StackEffect.TcpShownLess p.tcp slot taken before.sockets.tcp { before.sockets.tcp with entries := next.entries })
     (one : calls = [] ∨ ∃ who count data answer, calls = [(.inl (.ReceiveRead who count, data), .inl answer)])
-    (took : calls = [] ∧ told = g ∨ ∃ nm octets, g.nm handle = some nm ∧
+    (took : calls = [] ∧ told = g ∧ taken = 0 ∨ ∃ nm octets, g.nm handle = some nm ∧
       ReceivesOf (userCalls (recordsSeen seen items).tcpEvents) nm octets ∧
-      told = { g with shown := put g.shown handle ((g.shown handle).drop octets.length) }) :
+      told = { g with shown := put g.shown handle ((g.shown handle).drop octets.length) } ∧ taken = octets.length) :
     ProgramOf codeOffsets s (before.withTcp next)
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
-  have keeps (shown' : sockets.TcpHandle → List U8) (taken : List U8) :=
+  have keeps (shown' : sockets.TcpHandle → List U8) (octets : List U8) (all : taken = octets.length) :=
     keeps_data stands saw reached shown read tells clock made ran minted row epoch
-      (room := (·.room)) (rooms := g.room) (shown' := shown') (gave' := g.gave) (taken := taken)
-    (fun es read => ⟨es, entries ▸ read, rfl, fun _ _ => rfl, fun _ at_ => at_⟩)
+      (room := (·.room)) (rooms := g.room) (shown' := shown') (gave' := g.gave) (taken := octets)
+    (fun _ read =>
+      tcp_shown_left (ts' := { before.sockets.tcp with entries := next.entries }) p.storage.tcpEntries
+        (all ▸ left) read)
     (one.imp_right fun ⟨_, _, _, _, is⟩ => ⟨_, _, _, is, fun _ _ => nofun⟩)
   have held e named := (stands.program.tcp handle e named).room
-  rcases took with ⟨rfl, is⟩ | ⟨nm, octets, has, receives, is⟩
-  · exact keeps g.shown [] (List.forall_mem_nil _) (fun _ _ => gave_nothing (calls := []) (by rintro _ _ _ _ ⟨⟩)) is
+  rcases took with ⟨rfl, is, none_⟩ | ⟨nm, octets, has, receives, is, all⟩
+  · exact keeps g.shown [] none_ (List.forall_mem_nil _)
+      (fun _ _ => ⟨gave_nothing (calls := []) (by rintro _ _ _ _ ⟨⟩), le_rfl⟩) is
       (fun _ _ => ⟨rfl, rfl⟩) (fun _ => .inl rfl) held rfl
   obtain ⟨_, -, records⟩ := saw_tcp_records saw made read
   rw [records] at receives
   obtain ⟨gave, asked⟩ := gave_of_receives one receives
-  refine keeps (put g.shown handle ((g.shown handle).drop octets.length)) octets
+  refine keeps (put g.shown handle ((g.shown handle).drop octets.length)) octets all
     (fun c mem who count data at_ => asked c mem who count data at_ ▸ (stands.program.tcpTable.name_row has).2)
     (fun _ has' => Option.some.inj (has.symm.trans has') ▸ gave) is (fun _ ne => ⟨rfl, by simp [put, ne]⟩)
     (fun _ => .inl rfl) held
@@ -279,16 +295,22 @@ theorem keepsProgram_tcpRecvSlice (handle : sockets.TcpHandle) (minted : handle.
   obtain rfl := Library.ok_inj (made.symm.trans made')
   have told_ := tells.1
   rw [shown.said] at told_
-  obtain ⟨entries, epoch⟩ := tcp_recv_slice_left ran
-  refine keeps_receive stands saw reached shown read tells clock made went minted selected.selected epoch entries ?_ ?_
-  · cases case_ with
+  obtain ⟨left, epoch⟩ := tcp_recv_slice_left selected.selected ran
+  have keeps := fun taken => keeps_receive (taken := taken) stands saw reached shown read tells clock made went minted
+    selected.selected epoch
+  have one : calls = [] ∨ ∃ who count data answer, calls = [(.inl (.ReceiveRead who count, data), .inl answer)] := by
+    cases case_ with
     | given _ _ named => exact tcpReadIntoCalls_one named
     | _ => exact .inl rfl
-  · cases answer with
-    | Err _ => exact .inl ⟨by cases case_ <;> rfl, told_.2.1⟩
-    | Ok _ =>
-      obtain ⟨-, nm, has, -, receives, -, is⟩ := told_
-      exact .inr ⟨nm, _, has, receives, is⟩
+  cases answer with
+  | Err _ => exact keeps 0 (left 0 nofun) one (.inl ⟨by cases case_ <;> rfl, told_.2.1, rfl⟩)
+  | Ok count =>
+    obtain ⟨-, nm, has, -, receives, -, is⟩ := told_
+    refine keeps _ (left _ fun _ said => ?_) one (.inr ⟨nm, _, has, receives, is, rfl⟩)
+    cases said
+    cases case_ with
+    | waits => exact Nat.zero_le _
+    | given row read => exact (stands.read_size minted row read).ge
 
 theorem keepsProgram_tcpConsume (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (count : Usize)
     (answer : core.result.Result Unit sockets.tcp.RecvError) (next : p.TcpTable)
@@ -309,16 +331,18 @@ theorem keepsProgram_tcpConsume (handle : sockets.TcpHandle) (minted : handle.ta
   obtain rfl := Library.ok_inj (made.symm.trans made')
   have told_ := tells.1
   rw [shown.said] at told_
-  obtain ⟨entries, epoch⟩ := tcp_consume_left ran
-  refine keeps_receive stands saw reached shown read tells clock made went minted selected.selected epoch entries ?_ ?_
-  · cases case_ with
+  obtain ⟨left, epoch⟩ := tcp_consume_left selected.selected ran
+  have keeps := fun taken => keeps_receive (taken := taken) stands saw reached shown read tells clock made went minted
+    selected.selected epoch
+  have one : calls = [] ∨ ∃ who count data answer, calls = [(.inl (.ReceiveRead who count, data), .inl answer)] := by
+    cases case_ with
     | took => exact .inr ⟨_, _, _, _, rfl⟩
     | _ => exact .inl rfl
-  · cases answer with
-    | Err _ => exact .inl ⟨by cases case_ <;> rfl, told_.2.1⟩
-    | Ok _ =>
-      obtain ⟨nm, octets, has, length, -, receives, is⟩ := told_
-      exact .inr ⟨nm, octets, has, receives, length ▸ is⟩
+  cases answer with
+  | Err _ => exact keeps 0 (left 0 nofun) one (.inl ⟨by cases case_ <;> rfl, told_.2.1, rfl⟩)
+  | Ok _ =>
+    obtain ⟨nm, octets, has, length, -, receives, is⟩ := told_
+    exact keeps count.val (left _ fun _ => le_rfl) one (.inr ⟨nm, octets, has, receives, length ▸ is, length.symm⟩)
 
 #print axioms keepsProgram_tcpSendSlice
 #print axioms keepsProgram_tcpSendWritten

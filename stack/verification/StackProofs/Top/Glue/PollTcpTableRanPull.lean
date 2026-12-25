@@ -116,7 +116,8 @@ theorem tcpEntryAfterCalls_keeps (slot : Usize) (entry : sockets.TcpEntry)
     (calls : List (TcpSettleCall × TcpSettleAnswer)) :
     let e' := tcpEntryAfterCalls slot entry calls
     e'.state = entry.state ∧ e'.tag = entry.tag ∧ e'.generation = entry.generation ∧ e'.opened = entry.opened ∧
-      e'.listen = entry.listen ∧ e'.settings = entry.settings ∧ e'.room = entry.room ∧ e'.room_epoch = entry.room_epoch := by
+      e'.listen = entry.listen ∧ e'.settings = entry.settings ∧ e'.room = entry.room ∧ e'.room_epoch = entry.room_epoch ∧
+      e'.shown = entry.shown := by
   obtain ⟨_, _, is⟩ := tcpEntryTold_keeps slot (tcpHostEvents calls) entry
   simp only [tcpEntryAfterCalls, is, and_self]
 

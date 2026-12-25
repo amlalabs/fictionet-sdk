@@ -1,5 +1,6 @@
 import TcpLayer.Top.Join.RowsKeptHost
 import TcpLayer.Effect.Arrive.AckWaiter
+import TcpLayer.Effect.Ring.StartKept
 import TcpLayer.Effect.Arrive.FastPathStep
 import TcpLayer.Effect.Tcp.TakePredicted
 import TcpLayer.Effect.Tcp.TakePredictedStateAck
@@ -18,6 +19,10 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {origin : Tcp M Bf Rn Rw Ow}
+
+/-- The ring that text was copied into starts where it did: `predict_step` has the fact in the context. -/
+local macro_rules
+  | `(tactic| keeps_front) => `(tactic| assumption)
 
 open Lean Elab Tactic Meta in
 /-- Follow the already successful operation at the head of the equation.
@@ -43,7 +48,7 @@ local elab "predict_step " h:ident " from " source:ident " using " mark:ident
            rw [← result.2]
            refine RowsKept.of_row_write $saveTerm $markTerm $readTerm rfl (.of_waiter ?_)
            first | assumption |
-             (apply Keeps.of_text $(mkIdent `live); assumption; rfl; rfl; rfl; rfl; receive_moved) |
+             (apply Keeps.of_text $(mkIdent `live) (front := ?_); assumption; rfl; rfl; rfl; rfl; receive_moved; exact le_rfl) |
              (exact Keeps.of_text $(mkIdent `live) (.refl _) rfl rfl rfl rfl (by receive_moved)) |
              (refine HolderKept.trans ?_ (by assumption)
               exact Keeps.of_same rfl rfl (by assumption) id (fun _ => id) (by receive_moved)) | keeps_row)))
@@ -64,7 +69,7 @@ local elab "predict_step " h:ident " from " source:ident " using " mark:ident
           split_pairs
           have kept := $(mkIdent frameName) step
           have frame : Keeps _ $sourceTerm := kept.trans (by first | assumption |
-            (apply Keeps.of_text $(mkIdent `live); assumption; rfl; rfl; rfl; rfl; receive_moved) |
+            (apply Keeps.of_text $(mkIdent `live) (front := ?_); assumption; rfl; rfl; rfl; rfl; receive_moved; exact le_rfl) |
             (exact Keeps.of_text $(mkIdent `live) (.refl _) rfl rfl rfl rfl (by receive_moved)) | keeps_row))))
       else
         let opType ← inferType operation
@@ -117,6 +122,11 @@ local elab "predict_step " h:ident " from " source:ident " using " mark:ident
                 exact kept
               · rw [← Library.ok_inj opened]
                 keeps_row)))
+        else if operation.isAppOf ``fictionet_layer_tcp.ring.Ring.copy_into_free then
+          evalTactic (← `(tactic| (
+            obtain ⟨_, copied, $h:ident⟩ := Library.bind_ok_inv $arg
+            split_pairs
+            have front := (copy_into_free_start copied).le)))
         else
           evalTactic (← `(tactic| (
             obtain ⟨_, _, $h:ident⟩ := Library.bind_ok_inv $arg

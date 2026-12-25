@@ -1,5 +1,4 @@
 import NetProofs.Lemmas.Calls.Base
-import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePolls
 
 /-! # A UDP row that a call turned
 
@@ -50,48 +49,5 @@ structure UdpNames {p : PublicProfile} (table : p.UdpTable) (h : sockets.UdpHand
   found : sockets.udp.UdpSockets.row_of p.udp table h = ok (.Ok (UScalar.cast .Usize h.row))
   used : ∃ entries e, p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref table.entries = ok entries ∧
     entries[UScalar.cast .Usize h.row]? = some e ∧ e.state = .Named
-
-/-- Telling the sockets the interface's addresses leaves every row its use and generation. -/
-theorem sync_sockets_use {p : PublicProfile} {s : p.Iface} {ss after : p.Sockets} {entries}
-    (run : iface.InterfaceOf.sync_sockets p.tcp p.udp s ss = ok after)
-    (read : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref ss.udp.entries = ok entries) :
-    ∃ final : Slice sockets.UdpEntry,
-      p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref after.udp.entries = ok final ∧
-      ∀ i : Usize, final[i]?.map udpUse = entries[i]?.map udpUse := by
-  obtain ⟨final, left, length, each⟩ :=
-    (public_sync_udp_aged p.storage.udpLayer run).entries entries read
-  refine ⟨final, left, fun i => ?_⟩
-  rw [slice_getElem?_eq_val, slice_getElem?_eq_val]
-  cases here : entries.val[i.val]? with
-  | none =>
-    have short : final.val.length ≤ i.val := by
-      have : final.val.length = entries.val.length := length
-      have := List.getElem?_eq_none_iff.mp here
-      omega
-    rw [List.getElem?_eq_none_iff.mpr short]
-  | some e =>
-    obtain ⟨e', now, aged⟩ := each i.val e here
-    rw [now]
-    rcases aged with rfl | ⟨_, _, rfl⟩ <;> rfl
-
-/-- A call before that left every row its use and generation is not seen. -/
-theorem UdpRowTurned.earlier {p : PublicProfile} {use : sockets.Use} {before synced after : p.UdpTable}
-    {h : sockets.UdpHandle} {first entries final : Slice sockets.UdpEntry} {old new : sockets.UdpEntry}
-    (turned : UdpRowTurned use synced after h entries final old new)
-    (read : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.entries = ok first)
-    (same : ∀ i : Usize, entries[i]?.map udpUse = first[i]?.map udpUse) :
-    ∃ was, UdpRowTurned use before after h first final was new := by
-  have at_ := same (UScalar.cast .Usize h.row)
-  rw [turned.was, Option.map_some, eq_comm, Option.map_eq_some_iff] at at_
-  obtain ⟨was, here, eq⟩ := at_
-  obtain ⟨state, more⟩ := Prod.mk.inj eq
-  obtain ⟨generation, _⟩ := Prod.mk.inj more
-  exact ⟨was,
-    { turned with
-      read
-      was := here
-      unnamed := fun named => turned.unnamed (state.symm.trans named)
-      grown := by rw [turned.grown, ← generation]
-      others := fun i other => UdpRowBeside.trans (.inl (same i)) (turned.others i other) }⟩
 
 end NetCalls

@@ -1,5 +1,6 @@
 import StackProofs.Effect.AddUdp
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
+import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollReturnsTcpTablePolls
 import StackProofs.Top.Glue.PollPublicClockContextObservationsSequence
 import StackProofs.Top.Glue.PollPublicClockContextObservationsReached
@@ -71,6 +72,7 @@ theorem PublicCall.socket_step (call : PublicCall p before after) :
   | tcpSendWritten _ _ _ _ _ ran => exact .tcp (.send_written ran)
   | tcpRecvSlice _ _ _ _ _ _ ran => exact .tcp (.recv_slice ran)
   | tcpConsume _ _ _ _ _ ran => exact .tcp (.consume ran)
+  | tcpPeekSlice _ _ _ _ _ _ ran => exact .tcp (.peek_slice ran)
   | addUdp _ _ ran =>
     unfold sockets.SocketSet.add_udp at ran
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
@@ -79,6 +81,7 @@ theorem PublicCall.socket_step (call : PublicCall p before after) :
     unfold sockets.SocketSet.remove_udp at ran
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     exact .untouched (by rw [← (Library.ok_pair_inj ran).2])
+  | bindUdp _ _ _ _ _ ran => exact .untouched (public_bind_tcp ran)
   | permitBootstrap _ _ _ _ ran => exact .untouched (permit_ipv4_bootstrap_tcp ran)
   | endBootstrap _ _ _ _ ran => exact .untouched (end_ipv4_bootstrap_tcp ran)
   | pollMaintenance _ _ _ ran => exact .poll_maintenance ran
@@ -190,8 +193,9 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
   | tcpSendSlice _ minted _ _ _ ran => exact ready.call minted (tcp_send_slice_kept entries ran)
   | tcpSendRoom _ minted _ _ _ ran _ => exact ready.call minted (tcp_send_room_answer_kept ran _)
   | tcpSendWritten _ minted _ _ _ ran => exact ready.call minted (tcp_send_written_kept entries ran)
-  | tcpRecvSlice _ minted _ _ _ _ ran => exact ready.call minted (tcp_recv_slice_kept ran)
-  | tcpConsume _ minted _ _ _ ran => exact ready.call minted (tcp_consume_kept ran)
+  | tcpRecvSlice _ minted _ _ _ _ ran => exact ready.call minted (tcp_recv_slice_kept entries ran)
+  | tcpConsume _ minted _ _ _ ran => exact ready.call minted (tcp_consume_kept entries ran)
+  | tcpPeekSlice _ minted _ _ _ _ ran => exact ready.call minted (tcp_peek_slice_kept entries ran)
   | addUdp _ _ ran =>
     unfold sockets.SocketSet.add_udp at ran
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
@@ -200,6 +204,7 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
     unfold sockets.SocketSet.remove_udp at ran
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     rw [← (Library.ok_pair_inj ran).2]; exact ready
+  | bindUdp _ _ _ _ _ ran => rw [public_bind_tcp ran]; exact ready
   | permitBootstrap _ _ _ _ ran => rw [permit_ipv4_bootstrap_tcp ran]; exact ready
   | endBootstrap _ _ _ _ ran => rw [end_ipv4_bootstrap_tcp ran]; exact ready
   | pollMaintenance _ _ _ ran =>
@@ -291,13 +296,18 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
         (tcp_send_written_kept entries ran).kept (frame.send_written ran start)
   | tcpRecvSlice _ _ _ _ _ _ ran =>
     exact live.numbered_kept numbered (public_tcp_recv_slice_ran (fun _ _ place =>
-      (open_resolution_rows_ringWf reached.tcp.1 place).2) ran) (tcp_recv_slice_kept ran).kept
+      (open_resolution_rows_ringWf reached.tcp.1 place).2) ran) (tcp_recv_slice_kept entries ran).kept
       (frame.recv_slice ran start)
   | tcpConsume _ _ _ _ _ ran =>
     exact (public_tcp_consume_calls ran).elim fun _ made =>
-      live.numbered_kept numbered made.2.ran (tcp_consume_kept ran).kept (frame.consume ran start)
+      live.numbered_kept numbered made.2.ran (tcp_consume_kept entries ran).kept (frame.consume ran start)
+  | tcpPeekSlice _ _ _ _ _ _ ran =>
+    have same := (StackEffect.tcpSockets_peek_slice_effect.mp ran).frame
+    exact live.numbered_kept numbered (.of_host (congrArg (·.host) same) (congrArg (·.now) same))
+      (tcp_peek_slice_kept entries ran).kept (frame.peek_slice ran start)
   | addUdp _ _ ran => rw [StackEffect.add_udp_tcp ran]; exact numbered
   | removeUdp _ _ _ _ ran => rw [remove_udp_tcp ran]; exact numbered
+  | bindUdp _ _ _ _ _ ran => rw [public_bind_tcp ran]; exact numbered
   | permitBootstrap _ _ _ _ ran => rw [permit_ipv4_bootstrap_tcp ran]; exact numbered
   | endBootstrap _ _ _ _ ran => rw [end_ipv4_bootstrap_tcp ran]; exact numbered
   | pollMaintenance _ _ _ ran =>

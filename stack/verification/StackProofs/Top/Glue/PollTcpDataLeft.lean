@@ -1,4 +1,6 @@
 import StackProofs.Effect.Sockets.TcpAbort
+import StackProofs.Effect.Sockets.TcpConsume
+import StackProofs.Effect.Sockets.TcpReadInto
 import StackProofs.Top.Glue.PollPublicTcpReportReadsState
 import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import StackProofs.Top.Glue.PollTcpRecvNone
@@ -8,7 +10,8 @@ import StackProofs.Top.Glue.PollTcpTableRanSendWritten
 
 /-! # What the calls on the data of a socket leave in the table, and the one host call they make
 
-`recv_slice` and `consume` leave the entries and the poll count. `send_slice` leaves the poll count and takes back
+`recv_slice` and `consume` leave the poll count and, of the entries, all but one count of shown octets, which gets less by
+no more than they give. `send_slice` leaves the poll count and takes back
 the room its socket was given, when the table has given one. `send_written` does so always. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
@@ -32,85 +35,84 @@ private theorem mark_input_left (run : sockets.tcp.TcpSockets.mark_input tcp ts 
   cases Library.ok_inj ((StackEffect.tcpSockets_mark_input_eq ts).symm.trans run)
   exact ⟨rfl, rfl⟩
 
+/-- The other entries stand, and the entry at the place changes no more than its count of shown octets. -/
+theorem tcp_shown_left
+    (law : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    {es : Slice sockets.TcpEntry} {taken : Nat} (less : StackEffect.TcpShownLess tcp at_ taken ts ts')
+    (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
+    ∃ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
+      es'.length = es.length ∧ (∀ j, j ≠ at_ → es'[j]? = es[j]?) ∧
+      ∀ e, es[at_]? = some e → ∃ count, es'[at_]? = some { e with shown := count } ∧
+        e.shown.val ≤ count.val + taken := by
+  obtain rfl | ⟨shown, count, showed, le, _, back, write, rfl⟩ := less
+  · exact ⟨es, read, rfl, fun _ _ => rfl, fun e here => ⟨e.shown, here, Nat.le_add_right _ _⟩⟩
+  obtain ⟨_, _, read', write', kept⟩ := law ts.entries
+  obtain rfl := Library.ok_inj (read.symm.trans read')
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (write'.symm.trans write)
+  refine ⟨_, kept _ (by simp [Slice.length]), by simp [Slice.length], fun j ne => ?_, fun e here => ⟨count, ?_, ?_⟩⟩
+  · cases es[at_]? with
+    | none => exact slice_set_opt_none_getElem? es at_ j
+    | some _ => exact slice_set_opt_some_getElem?_ne es at_ j _ ne.symm
+  · rw [here]
+    exact slice_set_opt_some_getElem?_self es at_ _
+      (List.getElem?_eq_some_iff.mp ((slice_getElem?_eq_val es at_).symm.trans here)).1
+  · rw [StackEffect.tcpSockets_shown_at_eq read, here] at showed
+    obtain rfl := Library.ok_inj showed
+    exact le
+
 private theorem read_into_left {out written : Slice U8} {answer : core.result.Result Usize sockets.tcp.RecvError}
     (run : sockets.tcp_data.TcpSockets.read_into tcp ts at_ out = ok (answer, ts', written)) :
-    ts'.entries = ts.entries ∧ ts'.epoch = ts.epoch := by
-  unfold sockets.tcp_data.TcpSockets.read_into at run
-  obtain ⟨⟨said, host, _⟩, _, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  cases said with
-  | Err _ =>
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_pair_inj run).2
-    exact ⟨rfl, rfl⟩
-  | Ok given =>
-    obtain ⟨_, owes⟩ := given
-    change (if owes = true then _ else _) = _ at run
-    split at run
-    · obtain ⟨_, mark, run⟩ := Library.bind_ok_inv run
-      obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_pair_inj run).2
-      exact (mark_input_left mark :)
-    · obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_pair_inj run).2
-      exact ⟨rfl, rfl⟩
+    (∀ taken, (∀ count, answer = .Ok count → count.val ≤ taken) →
+      StackEffect.TcpShownLess tcp at_ taken ts { ts with entries := ts'.entries }) ∧ ts'.epoch = ts.epoch := by
+  cases StackEffect.tcpSockets_read_into_effect.mp run with
+  | refused => exact ⟨fun _ _ => .inl rfl, rfl⟩
+  | @given count _ owes _ _ mid _ showed lowered =>
+    have less {taken : Nat} (le : count.val ≤ taken) : StackEffect.TcpShownLess tcp at_ taken ts mid := by
+      split at lowered
+      · refine .inr ⟨_, _, showed, ?_, lowered⟩
+        rw [Library.usize_saturating_sub_val]
+        omega
+      · exact .inl lowered
+    have frame := (less le_rfl).moved.frame
+    have epoch : mid.epoch = ts.epoch := congrArg (·.epoch) frame
+    cases owes <;> exact ⟨fun _ said => frame ▸ less (said _ rfl), epoch⟩
 
+/-- `taken` is no less than what the answer says. -/
 theorem tcp_recv_slice_left {out written : Slice U8} {answer : core.result.Result Usize sockets.tcp.RecvError}
+    (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp ts h out = ok (answer, ts', written)) :
-    ts'.entries = ts.entries ∧ ts'.epoch = ts.epoch := by
+    (∀ taken, (∀ count, answer = .Ok count → count.val ≤ taken) →
+      StackEffect.TcpShownLess tcp at_ taken ts { ts with entries := ts'.entries }) ∧ ts'.epoch = ts.epoch := by
   unfold sockets.tcp_data.TcpSockets.recv_slice at run
-  obtain ⟨found, _, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | Err _ =>
-    obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_pair_inj run).2
-    exact ⟨rfl, rfl⟩
-  | Ok at_ =>
-    obtain ⟨ready, _, run⟩ := Library.bind_ok_inv run
-    cases ready with
-    | true => exact read_into_left run
+  rw [row, Std.bind_ok] at run
+  obtain ⟨ready, _, run⟩ := Library.bind_ok_inv run
+  cases ready with
+  | true => exact read_into_left run
+  | false =>
+    obtain ⟨more, _, run⟩ := Library.bind_ok_inv run
+    cases more with
+    | true =>
+      obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_pair_inj run).2
+      exact ⟨fun _ _ => .inl rfl, rfl⟩
     | false =>
-      obtain ⟨more, _, run⟩ := Library.bind_ok_inv run
-      cases more with
-      | true =>
-        obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_pair_inj run).2
-        exact ⟨rfl, rfl⟩
-      | false =>
-        rcases tcp_recv_none_cases run with ⟨-, -, rfl, -⟩ | ⟨-, into⟩
-        · exact ⟨rfl, rfl⟩
-        · exact read_into_left into
+      rcases tcp_recv_none_cases run with ⟨-, -, rfl, -⟩ | ⟨-, into⟩
+      · exact ⟨fun _ _ => .inl rfl, rfl⟩
+      · exact read_into_left into
 
 theorem tcp_consume_left {count : Usize} {answer : core.result.Result Unit sockets.tcp.RecvError}
+    (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
     (run : sockets.tcp_data.TcpSockets.consume tcp ts h count = ok (answer, ts')) :
-    ts'.entries = ts.entries ∧ ts'.epoch = ts.epoch := by
-  unfold sockets.tcp_data.TcpSockets.consume at run
-  obtain ⟨found, _, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | Err _ =>
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-    exact ⟨rfl, rfl⟩
-  | Ok at_ =>
-    obtain ⟨looked, _, run⟩ := Library.bind_ok_inv run
-    cases looked with
-    | Err _ =>
-      obtain ⟨_, stop, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj stop
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact ⟨rfl, rfl⟩
-    | Ok _ =>
-      obtain ⟨_, goes, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj goes
-      dsimp only at run
-      split at run
-      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-        exact ⟨rfl, rfl⟩
-      obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-      simp only [Std.uncurry_apply_pair] at run
-      split at run
-      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-        exact ⟨rfl, rfl⟩
-      obtain ⟨_, mark, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact (mark_input_left mark :)
+    (∀ taken, (answer = .Ok () → count.val ≤ taken) →
+      StackEffect.TcpShownLess tcp at_ taken ts { ts with entries := ts'.entries }) ∧ ts'.epoch = ts.epoch := by
+  cases StackEffect.tcpSockets_consume_effect.mp run with
+  | badHandle | noConnection | zero | tooMany => exact ⟨fun _ _ => .inl rfl, rfl⟩
+  | taken other _ _ _ _ showed _ written =>
+    obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (row.symm.trans other))
+    refine ⟨fun taken said => written.frame ▸ .inr ⟨_, _, showed, ?_, written⟩, congrArg (·.epoch) written.frame⟩
+    have := said rfl
+    rw [Library.usize_saturating_sub_val]
+    omega
 
 /-- The other entries stand, and the entry of the socket loses its room when the table has given one. -/
 theorem tcp_send_slice_left

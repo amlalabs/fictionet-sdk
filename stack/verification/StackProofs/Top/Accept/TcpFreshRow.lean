@@ -27,6 +27,7 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {n 
 /-- The table and its ledger after `accept` added the row `fresh` and gave it the options of the listener. The row has
 no connection, so no SET was made. -/
 theorem fresh_row (program : ProgramOf o s before g r) (live : TcpTableLive p m before.sockets.tcp)
+    (holds : StackAcceptJoin.HoldsSettings s m)
     (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (.Ok fresh, added))
     (set : sockets.tcp.TcpSockets.set_options p.tcp added.tcp fresh options = ok (.Ok (), table)) :
     fresh.tag ≠ 0#u64 ∧ fresh ∉ g.tcps ∧ (∀ k ∈ g.tcps, k.row ≠ fresh.row) ∧ g.nm fresh = none ∧
@@ -58,20 +59,23 @@ theorem fresh_row (program : ProgramOf o s before g r) (live : TcpTableLive p m 
       unreported := fun _ _ => rfl
       over := of_.over fresh _
       shown := of_.shown fresh
+      ahead := fun _ has => nomatch unnamed.symm.trans has
       runs := fun _ has => nomatch unnamed.symm.trans has }
-    (List.append_nil _).symm (List.forall_mem_nil _) (fun k nm _ => of_.over k nm) fun k _ => of_.shown k
+    (List.append_nil _).symm (List.forall_mem_nil _) (fun k nm _ => of_.over k nm)
+    (fun k _ => of_.shown k) fun k e nm _ named has =>
+      (of_.ahead k e nm named has).ran live holds made List.prefix_rfl (by rintro _ _ _ _ ⟨⟩)
   constructor <;> intro k ne <;> simp_all [put]
 
 theorem fresh_row_calls {endpoint : sockets.ListenEndpoint}
     {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)} (program : ProgramOf o s before g r)
-    (live : TcpTableLive p m before.sockets.tcp)
+    (live : TcpTableLive p m before.sockets.tcp) (holds : StackAcceptJoin.HoldsSettings s m)
     (left : fictionet_layer_tcp.stream.Tcp.names_left p.tcp.fictionet_layer_tcpmemoryMemoryInst
       before.sockets.tcp.host = ok true)
     (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (.Ok fresh, added))
     (set : sockets.tcp.TcpSockets.set_options p.tcp added.tcp fresh options = ok (.Ok (), table))
     (named : tcpListenFreshCalls p.tcp p.udp before.sockets endpoint options = ok calls) :
     tcpListenCalls p.tcp table fresh endpoint = ok calls := by
-  obtain ⟨-, -, -, -, -, -, noSets, -⟩ := fresh_row program live add set
+  obtain ⟨-, -, -, -, -, -, noSets, -⟩ := fresh_row program live holds add set
   simp only [tcpListenFreshCalls, left, add, noSets, set, Std.bind_ok, ↓reduceIte] at named
   obtain ⟨_, listened, is⟩ := Library.bind_ok_inv named
   cases Library.ok_inj is
@@ -117,11 +121,11 @@ theorem StandsWith.fresh_row_apart {listener : sockets.listener.Listening} {row 
   · cases Library.ok_inj (none_.symm.trans named)
     exact List.forall_mem_nil _
   · have live := stands.reached.tcpLive
-    obtain ⟨-, -, apart, -⟩ := fresh_row stands.program live add set
+    obtain ⟨-, -, apart, -⟩ := fresh_row stands.program live stands.holds add set
     obtain ⟨_, again, listened⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
       (opens := (· = UScalar.cast .Usize fresh.row)) p.storage.tcpLayer.rows (fun _ => tcp_row_of_slot)
       listen
-    cases Library.ok_inj ((fresh_row_calls stands.program live left add set named).symm.trans again)
+    cases Library.ok_inj ((fresh_row_calls stands.program live stands.holds left add set named).symm.trans again)
     refine fun c mem => (listened.1.within c mem).mono (more := (· ≠ UScalar.cast .Usize h.row)) fun _ is same =>
       apart h held (UScalar.eq_of_val_eq ?_)
     rw [← u32_cast_usize_val, ← u32_cast_usize_val fresh.row, ← same, is]

@@ -43,15 +43,13 @@ theorem call_items {p : PublicProfile} {before after : p.State} {call : PublicCa
     exact ⟨items, read⟩
   | udp _ _ record => cases record <;> exact ⟨_, .of_ran _ _⟩
   | made _ _ _ _ named =>
-    rcases named.udps with ⟨items, logged⟩ | ⟨_, events⟩
-    · rw [logged]
-      exact ⟨_, by simpa [Function.comp_def] using UdpItemsOf.of_items (items.map PublicUdpHistoryItem.layerEvent)⟩
-    · obtain ⟨items, read, _⟩ :=
-        UdpItemsOf.of_crossing (events.crossed (PublicUdpCrossing.nil (old := [])))
-      exact ⟨items, by simpa using read⟩
-  | setting _ _ _ _ named =>
-    obtain ⟨items, read, _⟩ := UdpItemsOf.of_crossing (named.udpSilent.crossed [])
-    exact ⟨items, read⟩
+    rcases named.step with ⟨_, _, _, _, _, _, _, settings, step, rfl⟩ | ⟨_, run, added, _, _, events, _, _, rfl⟩
+    · obtain ⟨-, run, items, rfl⟩ := step.udpRan
+      rw [PublicObservation.udps_append]
+      exact ⟨_, settings.2.2.2.2.2.2.items.append (.of_ran run items)⟩
+    · obtain ⟨items, read, _⟩ := UdpItemsOf.of_crossing (events.crossed (PublicUdpCrossing.nil (old := [])))
+      exact ⟨items, by rw [(udpSendSeen_udp run added).2]; simpa using read⟩
+  | setting _ _ _ _ named => exact ⟨[], named.udpSilent.items⟩
 
 #print axioms call_items
 

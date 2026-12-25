@@ -7,6 +7,8 @@ Covers `TcpSockets.close`, `TcpSockets.abort`, `SocketSet.remove_tcp`,
 `TcpSockets.send_room` + `writtenOver` + `TcpSockets.send_written`.
 -/
 
+import StackProofs.Effect.Sockets.TcpConsume
+import StackProofs.Effect.Sockets.TcpPeekSlice
 import StackProofs.Top.Glue.PollPublicTcpLifecycleOpenOps
 import FictionetStack.Groups.sockets_tcp_TcpSockets_free_if_settled
 import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
@@ -254,46 +256,32 @@ theorem public_tcp_consume_preserves_live (law : RowsLawful TcpRows)
     (live : IoLive bundle linkLaws initial deviceMtu allowTcp s ss control joined)
     (run : sockets.tcp_data.TcpSockets.consume tcp ss.tcp h n = ok (res, ts')) :
     ∃ final, IoLive bundle linkLaws initial deviceMtu allowTcp s ({ ss with tcp := ts' }) control final := by
-  unfold sockets.tcp_data.TcpSockets.consume at run
-  obtain ⟨r, _, run⟩ := Library.bind_ok_inv run
-  cases r with
-  | Err _ => dsimp only at run; obtain ⟨_, hts⟩ := Library.ok_pair_inj run; rw [← hts]; exact ⟨joined, live⟩
-  | Ok _ =>
-    dsimp only at run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨cf, _, run⟩ := Library.bind_ok_inv run
-    cases cf with
-    | Break _ =>
-      dsimp only at run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, hts⟩ := Library.ok_pair_inj run; rw [← hts]; exact ⟨joined, live⟩
-    | Continue nm =>
-      dsimp only at run
-      split at run
-      · obtain ⟨_, hts⟩ := Library.ok_pair_inj run; rw [← hts]; exact ⟨joined, live⟩
-      · obtain ⟨⟨first, second⟩, hread, run⟩ := Library.bind_ok_inv run
-        simp only [Std.uncurry_apply_pair] at run
-        split at run
-        · obtain ⟨_, hts⟩ := Library.ok_pair_inj run; rw [← hts]; exact ⟨joined, live⟩
-        · obtain ⟨ts1, hmk, run⟩ := Library.bind_ok_inv run
-          obtain ⟨⟨ans, t⟩, hc, run⟩ := Library.bind_ok_inv run
-          simp only [Std.uncurry_apply_pair] at run
-          obtain ⟨_, hts⟩ := Library.ok_pair_inj run
-          rw [← hts]
-          have hHostEq := io_related_first_host_eq live.related
-          have hts1Host := tcp_mark_input_host hmk
-          have hreadR := (tcp_readable_rows live.related.1).trans hread
-          obtain ⟨outRows, hc', hagree, htb⟩ :=
-            tcp_host_call_rows law (hts1Host.symm ▸ live.related.1) hc
-          have hInPlace : (tcpHostApiWithSettleOn Tcp deviceMtu).call joined.upper.first ts1.now
-              (.inl (.ReceiveRead nm n, emptyByteSlice)) =
-              ok (.inl (ans, first.val ++ second.val), { t with rows := outRows }) := by
-            rw [hHostEq]
-            dsimp only [tcpHostApiWithSettleOn, TcpProtoSpec.HostCalls.inPlaceCall]
-            rw [hreadR, Std.bind_ok, Std.uncurry_apply_pair]
-            rw [hts1Host] at hc'
-            rw [hc', Std.bind_ok, Std.uncurry_apply_pair, Std.bind_ok, Std.uncurry_apply_pair]
-          exact tcp_settle_call_preserves_live live rfl (hts1Host ▸ htb) trivial hInPlace hagree
+  cases StackEffect.tcpSockets_consume_effect.mp run with
+  | @taken _ _ nm first second ans t mid _ _ _ hread _ _ _ _ hc =>
+    have hHostEq := io_related_first_host_eq live.related
+    have hreadR := (tcp_readable_rows live.related.1).trans hread
+    obtain ⟨outRows, hc', hagree, htb⟩ := tcp_host_call_rows law live.related.1 hc
+    have hInPlace : (tcpHostApiWithSettleOn Tcp deviceMtu).call joined.upper.first ss.tcp.now
+        (.inl (.ReceiveRead nm n, emptyByteSlice)) =
+        ok (.inl (ans, first.val ++ second.val), { t with rows := outRows }) := by
+      rw [hHostEq]
+      dsimp only [tcpHostApiWithSettleOn, TcpProtoSpec.HostCalls.inPlaceCall]
+      rw [hreadR, Std.bind_ok, Std.uncurry_apply_pair, hc', Std.bind_ok, Std.uncurry_apply_pair, Std.bind_ok,
+        Std.uncurry_apply_pair]
+    exact tcp_settle_call_preserves_live live rfl htb trivial hInPlace hagree
+  | _ => exact ⟨joined, live⟩
+
+/-- `TcpSockets.peek_slice` leaves the host, so it preserves `PollLiveStateByRows`. -/
+theorem public_tcp_peek_slice_preserves_live
+    {bundleInitial initial : Layers} {deviceMtu : U32} {allowTcp : Bool}
+    {bundle : TcpBundleAt deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {s : iface.InterfaceOf R MB} {ss : Socks} {ts' : TcpSocks} {control : Control}
+    {joined : Layers} {h : sockets.TcpHandle} {out out' : Slice U8}
+    {res : core.result.Result Usize sockets.tcp.RecvError}
+    (live : IoLive bundle linkLaws initial deviceMtu allowTcp s ss control joined)
+    (run : sockets.tcp_data.TcpSockets.peek_slice tcp ss.tcp h out = ok (res, ts', out')) :
+    IoLive bundle linkLaws initial deviceMtu allowTcp s ({ ss with tcp := ts' }) control joined :=
+  tcp_meta_update_preserves_live live (StackEffect.tcpSockets_peek_slice_effect.mp run).host rfl
 
 /-- In-place send (`TcpSockets.send_room` -> write `payload` into returned slice
 via `writtenOver` -> `TcpSockets.send_written`) preserves `PollLiveStateByRows`,

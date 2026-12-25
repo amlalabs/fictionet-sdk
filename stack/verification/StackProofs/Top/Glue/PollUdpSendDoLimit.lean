@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpSendLimits
+import StackProofs.Top.Glue.UdpEndsRefused
 import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollPublicUdpSplitSendRoom
 import StackProofs.Top.Glue.PollPublicUdpSplitSendWritten
@@ -15,7 +16,7 @@ import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_slice
 `send_slice` and `send_room` answer `TooLarge` exactly when the length is over the remote family's
 part of the limits `path_limits` finds. So does `send_written`, under the limits of its own moment,
 while the queue still puts its reservation where it lies.
-And that part is IP's own: with the table's limits left out, a request of `8 + len` octets to that
+And that part is IP's own: with the interface's limits left out, a request of `8 + len` octets to that
 remote, from a source IP has and on a route it has, is one IP's `header_for` refuses with
 `TooLarge` exactly when `len` is over the path's part. -/
 
@@ -25,25 +26,6 @@ open Machines.Storage StackEffect.StorageSliceVec
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-/-- The part of `limits` a send to `remote` is held to: the first for IPv4, the second for IPv6. -/
-def familyPart (remote : addresses.Address) (limits : Usize × Usize) : Usize :=
-  match remote with
-  | .V4 _ => limits.1
-  | .V6 _ => limits.2
-
-/-- Whether `remote`'s family is enabled under `limits`: IPv4 always is; IPv6 is while its limit is
-not zero (a link MTU under 1280 sets it to zero, RFC 8200 section 5). -/
-def familyEnabled (remote : addresses.Address) (limits : Usize × Usize) : Prop :=
-  match remote with
-  | .V4 _ => True
-  | .V6 _ => limits.2 ≠ 0#usize
-
-/-- `remote` is not the unspecified address of its family: the check `ends_of` makes before the size. -/
-def remoteGiven (remote : addresses.Address) : Prop :=
-  match remote with
-  | .V4 r => core.num.U32.from_be_bytes r ≠ 0#u32
-  | .V6 r => core.num.U128.from_be_bytes r ≠ 0#u128
 
 section Ends
 
@@ -115,13 +97,13 @@ local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsR
 
 /-- Under DF Do, what native code finds for a datagram is `TooLarge` exactly when the remote family is
 enabled and the length is over its part of the limits `path_limits` finds. -/
-private theorem sendEnds_too_large {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks} {row : Socket U P}
+private theorem sendEnds_too_large {udp : sockets.UdpMemory UM UE U P Rows Addr} {row : Socket U P}
     (port : row.port ≠ 0#u16) {to_ : sockets.udp.UdpTo} (remotePort : to_.remote.port ≠ 0#u16)
     (given : remoteGiven to_.remote.address) {RS MS : Usize} {st : Stack RS MS} {limits : Usize × Usize}
-    (found : sockets.udp_calls.path_limits st to_.remote.address (us.payload4_max, us.payload6_max) = ok limits)
+    (found : sockets.udp_calls.path_limits st to_.remote.address (udpLimits st) = ok limits)
     {len : Usize}
     {answer : core.result.Result (addresses.Address × addresses.Address × SourceCheck) sockets.udp.UdpSendError}
-    (run : udpSendEnds udp us st .Do row to_ len = ok answer) :
+    (run : udpSendEnds udp st .Do row to_ len = ok answer) :
     answer = .Err .TooLarge ↔
       familyEnabled to_.remote.address limits ∧ len.val > (familyPart to_.remote.address limits).val := by
   obtain ⟨limits', lim, ends⟩ := Library.bind_ok_inv run
@@ -136,7 +118,7 @@ private theorem endsNow_too_large {udp : sockets.UdpMemory UM UE U P Rows Addr} 
     {slot : Usize} (rowAt : (rowsOf udp).row us.udp.rows slot = ok (some row))
     (port : row.port ≠ 0#u16) {to_ : sockets.udp.UdpTo} (remotePort : to_.remote.port ≠ 0#u16)
     (given : remoteGiven to_.remote.address) {RS MS : Usize} {st : Stack RS MS} {limits : Usize × Usize}
-    (found : sockets.udp_calls.path_limits st to_.remote.address (us.payload4_max, us.payload6_max) = ok limits)
+    (found : sockets.udp_calls.path_limits st to_.remote.address (udpLimits st) = ok limits)
     {len : Usize} {why : sockets.udp.UdpSendError} (now : UdpEndsNow udp us st slot .Do to_ len (.Err why)) :
     why = .TooLarge ↔
       familyEnabled to_.remote.address limits ∧ len.val > (familyPart to_.remote.address limits).val := by
@@ -151,7 +133,7 @@ private theorem endsNow_too_large {udp : sockets.UdpMemory UM UE U P Rows Addr} 
     cases (sendEnds_too_large port remotePort given found taken).2 over
 
 /-- **Under DF Do, `send_slice` answers `TooLarge` exactly when the datagram is over the remote family's
-part of the limits `path_limits` finds** from the table's own, for a handle that names a socket whose
+part of the limits `path_limits` finds** from the interface's own, for a handle that names a socket whose
 entry asks for `Do`, whose row is there with a port, to a remote given with a port. -/
 theorem udpSockets_send_slice_too_large {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {us : UdpSocks}
@@ -159,7 +141,7 @@ theorem udpSockets_send_slice_too_large {udp : sockets.UdpMemory UM UE U P Rows 
     (mode : entry.df_mode = .Do) {row : Socket U P} (rowAt : (rowsOf udp).row us.udp.rows slot = ok (some row))
     (port : row.port ≠ 0#u16) {to_ : sockets.udp.UdpTo} (remotePort : to_.remote.port ≠ 0#u16)
     (given : remoteGiven to_.remote.address) {RS MS : Usize} {st : Stack RS MS} {limits : Usize × Usize}
-    (found : sockets.udp_calls.path_limits st to_.remote.address (us.payload4_max, us.payload6_max) = ok limits)
+    (found : sockets.udp_calls.path_limits st to_.remote.address (udpLimits st) = ok limits)
     {data : Slice U8} {answer : core.result.Result Unit sockets.udp.UdpSendError} {us' : UdpSocks}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp us st h data to_ = ok (answer, us')) :
     answer = .Err .TooLarge ↔
@@ -192,7 +174,7 @@ theorem udpSockets_send_room_too_large {udp : sockets.UdpMemory UM UE U P Rows A
     (mode : entry.df_mode = .Do) {row : Socket U P} (rowAt : (rowsOf udp).row us.udp.rows slot = ok (some row))
     (port : row.port ≠ 0#u16) {to_ : sockets.udp.UdpTo} (remotePort : to_.remote.port ≠ 0#u16)
     (given : remoteGiven to_.remote.address) {RS MS : Usize} {st : Stack RS MS} {limits : Usize × Usize}
-    (found : sockets.udp_calls.path_limits st to_.remote.address (us.payload4_max, us.payload6_max) = ok limits)
+    (found : sockets.udp_calls.path_limits st to_.remote.address (udpLimits st) = ok limits)
     {len : Usize} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
     (ran : sockets.udp_calls.UdpSockets.send_room udp us st h len to_ = ok (answer, back)) :
@@ -238,7 +220,7 @@ theorem udpSockets_send_written_too_large {udp : sockets.UdpMemory UM UE U P Row
     (placed : udpSplitPlace udp row entry.pending.len = ok (some entry.pending.place))
     (port : row.port ≠ 0#u16) (remotePort : entry.pending.to.remote.port ≠ 0#u16)
     (given : remoteGiven entry.pending.to.remote.address) {RS MS : Usize} {st : Stack RS MS} {limits : Usize × Usize}
-    (found : sockets.udp_calls.path_limits st entry.pending.to.remote.address (us.payload4_max, us.payload6_max) =
+    (found : sockets.udp_calls.path_limits st entry.pending.to.remote.address (udpLimits st) =
       ok limits)
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
     (ran : sockets.udp_calls.UdpSockets.send_written udp us st h = ok (answer, us')) :
@@ -269,30 +251,29 @@ theorem udpSockets_send_written_too_large {udp : sockets.UdpMemory UM UE U P Row
     cases (sendEnds_too_large port remotePort given found taken).2 over
 
 /-- When IPv6 is disabled, what native code finds for a datagram to an IPv6 destination is `Unaddressable`. -/
-private theorem sendEnds_v6_disabled {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks} {row : Socket U P}
+private theorem sendEnds_v6_disabled {udp : sockets.UdpMemory UM UE U P Rows Addr} {row : Socket U P}
     {to_ : sockets.udp.UdpTo} {r : Std.Array U8 16#usize} (v6 : to_.remote.address = .V6 r)
-    (disabled : us.payload6_max = 0#usize) {RS MS : Usize} {st : Stack RS MS}
+    {RS MS : Usize} {st : Stack RS MS} (disabled : (udpLimits st).2 = 0#usize)
     {mode : fictionet_interface_datagrams.DfMode} {len : Usize}
     {answer : core.result.Result (addresses.Address × addresses.Address × SourceCheck) sockets.udp.UdpSendError}
-    (run : udpSendEnds udp us st mode row to_ len = ok answer) : answer = .Err .Unaddressable := by
+    (run : udpSendEnds udp st mode row to_ len = ok answer) : answer = .Err .Unaddressable := by
   obtain ⟨limits, lim, ends⟩ := Library.bind_ok_inv run
   have off : limits.2 = 0#usize := by
-    have small : limits.2.val ≤ us.payload6_max.val := (limits_to_le lim).2
+    have small : limits.2.val ≤ (udpLimits st).2.val := (limits_to_le lim).2
     rw [disabled] at small
     exact UScalar.eq_of_val_eq (by scalar_tac)
   obtain ⟨asked, sourced, ends⟩ := udpEndsFrom_inv ends
   rw [← sourced.remote] at v6
   exact (Library.ok_inj ((ends_of_v6_disabled v6 off).symm.trans ends)).symm
 
-/-- When IPv6 is disabled (`us.payload6_max = 0#usize`), `send_slice` to any IPv6 destination
+/-- When IPv6 is disabled (`(udpLimits st).2 = 0#usize`), `send_slice` to any IPv6 destination
 answers `Err Unaddressable` regardless of DF mode or payload length (RFC 8200 section 5). -/
 theorem udpSockets_send_slice_v6_disabled {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {us : UdpSocks}
     {h : sockets.UdpHandle} {slot : Usize} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp us h slot entry)
     {row : Socket U P} (rowAt : (rowsOf udp).row us.udp.rows slot = ok (some row))
     {to_ : sockets.udp.UdpTo} {r : Std.Array U8 16#usize} (v6 : to_.remote.address = .V6 r)
-    (disabled : us.payload6_max = 0#usize)
-    {RS MS : Usize} {st : Stack RS MS} {data : Slice U8}
+    {RS MS : Usize} {st : Stack RS MS} (disabled : (udpLimits st).2 = 0#usize) {data : Slice U8}
     {answer : core.result.Result Unit sockets.udp.UdpSendError} {us' : UdpSocks}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp us st h data to_ = ok (answer, us')) :
     answer = .Err .Unaddressable := by
@@ -307,15 +288,14 @@ theorem udpSockets_send_slice_v6_disabled {udp : sockets.UdpMemory UM UE U P Row
   | full _ _ taken => cases sendEnds_v6_disabled v6 disabled taken
   | queued _ taken => cases sendEnds_v6_disabled v6 disabled taken
 
-/-- When IPv6 is disabled (`us.payload6_max = 0#usize`), `send_room` to any IPv6 destination
+/-- When IPv6 is disabled (`(udpLimits st).2 = 0#usize`), `send_room` to any IPv6 destination
 answers `Err Unaddressable` regardless of DF mode or requested length (RFC 8200 section 5). -/
 theorem udpSockets_send_room_v6_disabled {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {us : UdpSocks}
     {h : sockets.UdpHandle} {slot : Usize} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp us h slot entry)
     {row : Socket U P} (rowAt : (rowsOf udp).row us.udp.rows slot = ok (some row))
     {to_ : sockets.udp.UdpTo} {r : Std.Array U8 16#usize} (v6 : to_.remote.address = .V6 r)
-    (disabled : us.payload6_max = 0#usize)
-    {RS MS : Usize} {st : Stack RS MS} {len : Usize}
+    {RS MS : Usize} {st : Stack RS MS} (disabled : (udpLimits st).2 = 0#usize) {len : Usize}
     {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
     (ran : sockets.udp_calls.UdpSockets.send_room udp us st h len to_ = ok (answer, back)) :

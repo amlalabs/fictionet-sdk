@@ -40,6 +40,8 @@ theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : 
   syns := .start s
   heard := .start s
   answered := .start s state
+  drafts := nofun
+  permits := nofun
 
 #print axioms standsWith_start
 

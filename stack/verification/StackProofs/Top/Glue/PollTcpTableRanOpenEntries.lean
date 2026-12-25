@@ -223,7 +223,8 @@ theorem public_tcp_listen_ok_entries
       es'.length = es.length ∧
       (∀ e, es[slot]? = some e →
         es'[slot]? = some { e with
-          opened := some nm.generation, listen := endpoint, icmp := none, abandoned := 0#u64, room := 0#usize }) ∧
+          opened := some nm.generation, listen := endpoint, icmp := none, abandoned := 0#u64, room := 0#usize,
+          shown := 0#usize }) ∧
       (∀ (j : Usize) (e₀ : sockets.TcpEntry), j ≠ slot → es[j]? = some e₀ →
         es'[j]? = some (tcpEntryAfterCalls j e₀ calls)) ∧
       calls = pre ++ [(.inl (.OpenPassive slot endpoint.port bound, tcpNoOctets), .inl (.Named nm, []))] ++ post ∧

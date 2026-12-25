@@ -94,9 +94,9 @@ theorem UdpRoomsMade.added {before after : UdpSocks} (rooms : UdpRoomsMade udp b
   exact ⟨_, now, rfl, rfl⟩
 
 /-- The place `send_room` takes says it. -/
-theorem udpSplitEnds_made {table : UdpSocks} {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {row : Socket U P} {to_ : sockets.udp.UdpTo} {len place : Usize}
+theorem udpSplitEnds_made {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {row : Socket U P} {to_ : sockets.udp.UdpTo} {len place : Usize}
     {loc rem : addresses.Address} {check : SourceCheck}
-    (found : udpSplitEnds udp table st row to_ len = ok (.Ok (loc, rem, check))) :
+    (found : udpSplitEnds udp st row to_ len = ok (.Ok (loc, rem, check))) :
     UdpRoomMade row ⟨to_, place, len⟩ := by
   obtain ⟨srcPort, dstPort, rfl, family, _, given, sourced, source⟩ := udpSplitEnds_source found
   refine ⟨srcPort, dstPort, fun a named => ?_, ?_⟩
@@ -115,6 +115,8 @@ theorem udpSplitEnds_made {table : UdpSocks} {RS MS : Std.Usize} {st : fictionet
   · obtain ⟨given, sourced, found⟩ := udpEndsFrom_inv found
     change udpNonzero to_.remote.address
     rw [← sourced.remote]
+    generalize udpLimits st = limits at found
+    obtain ⟨_, _⟩ := limits
     unfold sockets.udp_calls.ends_of at found
     split at found
     · cases Library.ok_inj found

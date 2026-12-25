@@ -126,16 +126,14 @@ private theorem bind_runs (p : PublicProfile) {T : Type} (into : core.convert.In
     nativeOpens.bindUdp p into n at_ = (do
       let named ← into.into at_
       onNewUdp n fun n h => do
-        let (answer, udp) ← sockets.udp_calls.UdpSockets.bind p.udp n.sockets.udp h (stackListenEndpoint named)
-        ok (told bindRefused (fun _ => { h }) answer, withUdp n udp)) := by
+        let (answer, ss) ← iface.InterfaceOf.bind_udp p.tcp p.udp n.iface.core n.sockets h (stackListenEndpoint named)
+        ok (told bindRefused (fun _ => { h }) answer, withSockets n ss)) := by
   refine (bind_udp_eq into n at_).trans ?_
   congr 1
   funext named
   rw [new_udp_eq]
   unfold onNewUdp
   simp only [Std.bind_assoc]
-  congr 1
-  funext synced
   congr 1
   funext ⟨added, next⟩
   cases added with

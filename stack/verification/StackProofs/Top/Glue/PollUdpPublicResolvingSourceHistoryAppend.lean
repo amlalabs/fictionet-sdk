@@ -30,6 +30,7 @@ structure UdpSendPushed (mem : memory.Memory UM U P Rows Addr) (tx tx' : Queue U
     tx' (waited ++ [m]) met' pay'
   length : pay'.length = pay.length
   keeps : waited.map (waitingOf pay'.val) = es.map (waitingOf pay.val)
+  packed : UdpRing.Packed pay.length (es.map run) → UdpRing.Packed pay.length ((waited ++ [m]).map run)
 
 theorem UdpSendPushed.nonempty {mem : memory.Memory UM U P Rows Addr} {tx tx' : Queue U P} {es : List Meta}
     {met met' : Slice Meta} {pay pay' : Slice U8} {waited : List Meta} {m : Meta}
@@ -135,7 +136,8 @@ theorem PublicSourceBody.append_entry {mem : memory.Memory UM U P Rows Addr} {c 
       queuedPhase := fun o ho _ => ?_
       lookupsOther := fun _ _ => rfl
       lookupHead := fun some_ => ?_
-      queue := ⟨waited ++ [m], met', pay', p.after, p.length ▸ queue.cap, fun o ho at_ => ?_, ?_, ?_⟩
+      queue := ⟨waited ++ [m], met', pay', p.after, p.length ▸ queue.cap, fun o ho at_ => ?_, ?_, ?_,
+        p.length ▸ p.packed queue.packed⟩
       head := fun _ => ?_
       emptyReady := fun empty => (p.nonempty empty).elim
       tails := fun packet hp => ?_ }
@@ -210,7 +212,8 @@ theorem PublicSourceBody.append_ready {mem : memory.Memory UM U P Rows Addr} {c 
       queuedPhase := fun o ho _ => b.queuedPhase o ho
       lookupsOther := fun _ _ => rfl
       lookupHead := b.lookupHead slot
-      queue := ⟨waited ++ [m], met', pay', p.after, p.length ▸ queue.cap, older_tracked queue p, ?_, ?_⟩
+      queue := ⟨waited ++ [m], met', pay', p.after, p.length ▸ queue.cap, older_tracked queue p, ?_, ?_,
+        p.length ▸ p.packed queue.packed⟩
       head := fun _ => ?_
       emptyReady := fun empty => (p.nonempty empty).elim
       tails := fun x hx => ?_ }

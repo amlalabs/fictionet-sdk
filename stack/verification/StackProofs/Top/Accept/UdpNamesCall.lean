@@ -2,6 +2,7 @@ import StackProofs.Acceptance.ProgramCall
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
+import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindQueue
 import StackProofs.Top.Glue.PollPublicUdpRowNames
 import StackProofs.Top.Glue.PollTcpTableRanAccept
@@ -32,8 +33,9 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
     (call : PublicCall p before after) :
     match shownBy call with
     | .udpBind h at_ (.Ok _) => ∃ (slot : Usize) (port : ReceivePort), slot.val = h.row.val ∧
-        (∃ next, fictionet_layer_udp.Udp.bind_at (udpMemOf p.udp) before.sockets.udp.udp slot
-          { address := at_.address, port := at_.port, remote := none } = ok (.Bound port, next)) ∧
+        (∃ iface copied next, UdpBindTable before iface copied ∧
+          fictionet_layer_udp.Udp.bind_at (udpMemOf p.udp) copied.udp slot
+            { address := at_.address, port := at_.port, remote := none } = ok (.Bound port, next)) ∧
         udpNames after = Function.update (udpNames before) slot (ok (at_.address, port.port))
     | .udpClose h (.Ok _) => ∃ slot : Usize, slot.val = h.row.val ∧
         udpNames after = Function.update (udpNames before) slot (ok (none, 0#u16))
@@ -72,14 +74,16 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
   | closeUdp handle minted answer next ran =>
     have closed := udpSockets_close_names rows entries table minted ran
     cases answer <;> exact closed
-  | bindUdp handle _ endpoint answer next ran =>
+  | bindUdp _ _ _ answer _ ran =>
+    obtain ⟨_, copied, _, table, bind, rfl⟩ := public_bind_of_run ran
+    have kept := table.aged.rows.names rows
     cases answer with
     | Ok _ =>
-      obtain ⟨slot, _, port, lookup, _, _, run⟩ := (udpSockets_checked_bind_of_run ran).bound_at
-      obtain ⟨_, _, read, _⟩ := entries before.sockets.udp.entries
+      obtain ⟨slot, _, port, lookup, _, _, run⟩ := (udpSockets_checked_bind_of_run bind).bound_at
+      obtain ⟨_, _, read, _⟩ := entries copied.entries
       obtain ⟨_, selected⟩ := udpSplitEntryAt_of_row_of read lookup
-      exact ⟨slot, port, selected.row, ⟨_, run⟩, udp_bind_at_names rows run⟩
-    | Err _ => exact udpSockets_bind_refused_names rows ran
+      exact ⟨slot, port, selected.row, ⟨_, _, _, table, run⟩, (udp_bind_at_names rows run).trans (by rw [kept])⟩
+    | Err _ => exact (udpSockets_bind_refused_names rows bind).trans kept
   | setUdpOptions _ _ _ _ _ ran => exact same (congrArg (·.udp) (udp_set_options_of_run entries ran).2)
   | takeUdpError _ _ _ _ ran => exact same (congrArg (·.udp) (udp_take_error_of_run entries ran).2)
   | permitBootstrap _ _ _ _ ran =>

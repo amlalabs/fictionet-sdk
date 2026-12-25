@@ -25,24 +25,24 @@ inductive UdpEndsNow (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpS
     core.result.Result (addresses.Address × addresses.Address × SourceCheck) sockets.udp.UdpSendError → Prop
   /-- The layer has no row there. -/
   | noRow {limits : Usize × Usize}
-      (found : sockets.udp_calls.UdpSockets.limits_to udp table st mode to_.remote.address = ok limits)
+      (found : sockets.udp_calls.limits_to st mode to_.remote.address = ok limits)
       (missing : (rowsOf udp).row table.udp.rows slot = ok none) :
       UdpEndsNow udp table st slot mode to_ len (.Err .InvalidHandle)
   /-- The addresses, the ports or the size are refused. -/
   | ends {row : Socket U P} {why : sockets.udp.UdpSendError}
       (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
-      (refused : udpSendEnds udp table st mode row to_ len = ok (.Err why)) :
+      (refused : udpSendEnds udp st mode row to_ len = ok (.Err why)) :
       UdpEndsNow udp table st slot mode to_ len (.Err why)
   /-- The source may not go. -/
   | source {row : Socket U P} {ends : addresses.Address × addresses.Address × SourceCheck}
       (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
-      (found : udpSendEnds udp table st mode row to_ len = ok (.Ok ends))
+      (found : udpSendEnds udp st mode row to_ len = ok (.Ok ends))
       (refused : udpSourceRefused st row.bootstrap ends = ok true) :
       UdpEndsNow udp table st slot mode to_ len (.Err .Unaddressable)
   /-- The datagram may go. -/
   | taken {row : Socket U P} {ends : addresses.Address × addresses.Address × SourceCheck}
       (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
-      (found : udpSendEnds udp table st mode row to_ len = ok (.Ok ends))
+      (found : udpSendEnds udp st mode row to_ len = ok (.Ok ends))
       (goes : udpSourceRefused st row.bootstrap ends = ok false) :
       UdpEndsNow udp table st slot mode to_ len (.Ok ends)
 
@@ -50,18 +50,18 @@ variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : sockets.udp.UdpS
   {R MB : Usize} {st : Stack R MB} {slot : Usize} {mode : fictionet_interface_datagrams.DfMode} {to_ : sockets.udp.UdpTo} {len : Usize}
   {answer : core.result.Result (addresses.Address × addresses.Address × SourceCheck) sockets.udp.UdpSendError}
 
-/-- A socket that does not ask for `Do` is judged under the table's own sizes. -/
+/-- A socket that does not ask for `Do` is judged under the interface's own sizes. -/
 theorem UdpEndsNow.of_not_do {row : Socket U P} {ends : addresses.Address × addresses.Address × SourceCheck}
     (other : mode ≠ .Do) (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
     (found : udpEndsFrom
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst st row to_ len
-      (table.payload4_max, table.payload6_max) = ok (.Ok ends))
+      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst st row to_ len (udpLimits st) =
+        ok (.Ok ends))
     (named : ends.2.2 ≠ .Unspecified) (holds : udpStackHolds st ends.1 = true) :
     UdpEndsNow udp table st slot mode to_ len (.Ok ends) :=
-  .taken read (udpSendEnds_of (entries := table.entries) (limits_to_of_not_do _ st other _) found)
+  .taken read (by rw [udpSendEnds, limits_to_of_not_do st other, Std.bind_ok]; exact found)
     (udpSource_goes named holds)
 
 theorem UdpEndsNow.refusal {why : sockets.udp.UdpSendError}
@@ -117,7 +117,10 @@ theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp table st slot m
       dsimp only at ran
       obtain ⟨to', sourced, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨r, run, ran⟩ := Library.bind_ok_inv ran
-      have found := udpSendEnds_of (entries := table.entries) limitsAt (by unfold udpEndsFrom; rw [sourced, Std.bind_ok]; exact run)
+      have found : udpSendEnds udp st mode row to_ len = ok r := by
+        unfold udpSendEnds udpEndsFrom
+        rw [limitsAt, Std.bind_ok, sourced, Std.bind_ok]
+        exact run
       clear run
       cases r with
       | Err why =>

@@ -220,14 +220,16 @@ theorem NativeTcpRoomCall.keeps_or_ends (laws : TcpStorageLaws TcpMem)
         have middle := stands.of_frame one
         exact keep (by rw [sockEq]; exact one.trans (second.other laws (middle.other own)))
     | consume _ _ _ _ ran _ _ sockEq =>
-      exact keep (by rw [sockEq]; exact tcpSockets_consume_frame laws loan.slot ran)
+      exact keep (by rw [sockEq]; exact tcpSockets_consume_frame laws entries loan.slot ran)
+    | peek_slice _ _ _ _ _ ran _ _ sockEq =>
+      exact keep (by rw [sockEq]; exact tcpSockets_peek_slice_frame entries loan.slot ran)
     | send_slice h _ _ _ _ ran _ _ sockEq =>
       by_cases own : h = loan.handle
       · subst own
         exact .inr ⟨.copied, by rw [sockEq]; exact tcpSockets_send_slice_over entries stands.given ran⟩
       · exact keep (by rw [sockEq]; exact tcpSockets_send_slice_other laws entries (stands.other own) ran)
     | recv_slice _ _ _ _ _ _ ran _ _ sockEq =>
-      exact keep (by rw [sockEq]; exact tcpSockets_recv_slice_frame laws loan.slot ran)
+      exact keep (by rw [sockEq]; exact tcpSockets_recv_slice_frame laws entries loan.slot ran)
     | close h res _ ran _ _ sockEq =>
       by_cases own : h = loan.handle
       · subst own

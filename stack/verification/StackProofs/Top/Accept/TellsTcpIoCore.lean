@@ -238,6 +238,25 @@ theorem StandsWith.row_at (stands : StandsWith codeOffsets s n before m g r) {ha
   · rw [← same] at numbered
     exact ⟨row, read, .inr ⟨by rw [has, same], numbered, owned⟩⟩
 
+/-- `recv_slice` wrote as many octets as it says. -/
+theorem StandsWith.read_size (stands : StandsWith codeOffsets s n before m g r) {handle : sockets.TcpHandle}
+    (minted : handle.tag ≠ 0#u64) {out filled : Slice U8} {at_ count : Usize} {owes : Bool}
+    {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
+    (read : fictionet_layer_tcp.stream.Tcp.read_recv_at p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host
+      before.sockets.tcp.now at_ out = ok (.Ok (count, owes), host, filled)) :
+    (filled.val.take count.val).length = count.val := by
+  have rel := tcpRel_of_reached stands.reached stands.records stands.holds
+  rcases stands.found minted row with ⟨-, unnamed⟩ | ⟨nm, -, rfl, owns⟩
+  · exact nomatch TcpTop.read_recv_at_unnamed (mtu := before.sockets.tcp.host.device_mtu) rel unnamed read
+  obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records stands.holds nm
+  obtain ⟨-, -, octets⟩ := TcpTop.read_recv_at_outcome_top (mtu := before.sockets.tcp.host.device_mtu) rel owns read
+  rcases Nat.eq_zero_or_pos count.val with zero | some_
+  · simp [zero]
+  obtain ⟨is, held⟩ := (octets count owes rfl some_).2 _ _ runs
+  rw [is, List.length_take]
+  omega
+
 /-- `userCalls` of a single in-place TCP host call. -/
 theorem userCalls_single_inl (call : fictionet_interface_streams.tcp.TcpHostCall) (data : Slice U8)
     (answer : fictionet_interface_streams.tcp.TcpHostAnswer) (out : List U8) :

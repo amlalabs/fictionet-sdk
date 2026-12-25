@@ -228,6 +228,12 @@ theorem admitted_routed_mixed_step_with_poll
     have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
       hMid hInv.startLive.2.2.1
     exact ⟨ctrl, jMid, ifaceEq ▸ sockEq ▸ hMid', socketObs ifaceEq devEq hTblMid⟩
+  | peek_slice h out out' res ts' ran ifaceEq devEq sockEq =>
+    have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
+    have hMid' := routedMixed_live_of_empty_aid (socketPred := fun sk => UdpSocketTableInv udp sk.udp)
+      (public_tcp_peek_slice_preserves_live (bundle := bundle) (routedMixed_live_to_empty_aid hInv) ran)
+      hInv.startLive.2.2.1
+    exact ⟨ctrl, j, ifaceEq ▸ sockEq ▸ hMid', socketObs ifaceEq devEq hTblMid⟩
   | send_slice h data res ts' hRowPos ran ifaceEq devEq sockEq =>
     have hTblMid : UdpSocketTableInv udp s₂.sockets.udp := by rw [sockEq]; exact hInv.startLive.2.2.1
     obtain ⟨g₃, h₃, hTcpLive⟩ := routedMixed_staged_outer_tcp_live hInv.startLive.2.2.2

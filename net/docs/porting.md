@@ -78,7 +78,7 @@ what prints with `{}`, and what dropping the network does.
 | setting options before `listen` or `connect` | `net.listen_with(80, \|o\| o.ack_delay = None)?`, `connect_with`, `bind_udp_with` |
 | `sockets.get::<tcp::Socket>(h)` / `get_mut` | `net.tcp(&stream)` (reads) / `net.tcp_mut(&stream)` |
 | `send_slice` / `recv_slice` | `net.tcp_mut(&stream).send(..)` / `recv(..)` |
-| `peek` / `peek_slice` | the same, on `net.tcp(&stream)` |
+| `peek` / `peek_slice` | `peek` on `net.tcp(&stream)`, `peek_slice` on `net.tcp_mut(&stream)` |
 | `send(\|buf\| (n, r))` / `recv(\|buf\| (n, r))` | `net.tcp_mut(&stream).send_with(..)` / `recv_with(..)` |
 | `state()`, `may_send()`, `can_recv()` and the other questions | `net.tcp(&stream).status()?`: one copy with every answer |
 | `set_nagle_enabled`, `set_keep_alive`, `set_timeout`, `set_ack_delay`, `set_hop_limit` | on `net.tcp_mut(&stream)` or `net.listener_mut(&mut listener)`: `options()?`, change the field, `set_options(&o)?` |

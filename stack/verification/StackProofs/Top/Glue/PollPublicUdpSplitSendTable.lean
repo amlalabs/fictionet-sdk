@@ -151,17 +151,15 @@ theorem udpSplitRowWritten_of_back {udp : sockets.UdpMemory UM UE U P Rows Addr}
   exact ⟨read, (each slot).trans (ite_eq_left rfl), count, fun j h => (each j).trans (ite_eq_right h)⟩
 
 /-- The addresses and the check do not depend on the row's send queue. -/
-theorem udpSplitEnds_tx {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {row : Socket U P}
+theorem udpSplitEnds_tx {udp : sockets.UdpMemory UM UE U P Rows Addr} {row : Socket U P}
     {RS MS : Usize} {st : fictionet_stack.Stack RS MS} {to_ : sockets.udp.UdpTo} {len : Usize} (tx : Queue U P) :
-    udpSplitEnds udp table st { row with tx := tx } to_ len = udpSplitEnds udp table st row to_ len := rfl
+    udpSplitEnds udp st { row with tx := tx } to_ len = udpSplitEnds udp st row to_ len := rfl
 
-/-- What native code finds for a send depends on the table's sizes and on the row without its
-send queue. -/
-theorem udpSendEnds_tx {udp : sockets.UdpMemory UM UE U P Rows Addr} (table : UdpSocks) (rows : Rows) (entries : UE)
+/-- What native code finds for a send does not depend on the row's send queue. -/
+theorem udpSendEnds_tx {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {R MB : Usize} (st : Stack R MB) (mode : fictionet_interface_datagrams.DfMode) (row : Socket U P) (tx : Queue U P)
     (to_ : sockets.udp.UdpTo) (len : Usize) :
-    udpSendEnds udp { table with udp := { table.udp with rows := rows }, entries := entries } st mode
-      { row with tx := tx } to_ len = udpSendEnds udp table st mode row to_ len := by
+    udpSendEnds udp st mode { row with tx := tx } to_ len = udpSendEnds udp st mode row to_ len := by
   cases mode <;> rfl
 
 end StackGlue.Poll

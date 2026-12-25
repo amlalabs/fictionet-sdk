@@ -40,7 +40,7 @@ theorem RowsKept.of_clear_deferred (laws : TcpStorageLaws mem) {count : Usize}
     intro b row
     obtain ⟨_, _, shaped⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
     rw [shaped]
-    exact ⟨.of_eq rfl, .inr rfl⟩
+    exact ⟨⟨.of_eq rfl, .inr rfl⟩, le_rfl⟩
   refine held.trans ⟨fun i row present => ?_, fun i old present => ?_, sameCount⟩
   · obtain ⟨prior, slot, rfl⟩ := (slots i row).mp present
     exact ⟨prior, slot, walked _ prior⟩
@@ -127,7 +127,7 @@ theorem RowsRel.of_pull (laws : TcpStorageLaws mem) {now : U64} {up}
 theorem RowsKept.of_pull (laws : TcpStorageLaws mem) {now : U64} {up} (held : RowsKept mem origin before)
     (run : (tcpTakes mem).pull before now = ok (up, after)) : RowsKept mem origin after :=
   held.trans ((RowsRel.of_pull laws run).mono fun _ _ _ ⟨_, same⟩ => by
-    subst same; exact ⟨.of_eq rfl, .inr rfl⟩)
+    subst same; exact ⟨⟨.of_eq rfl, .inr rfl⟩, le_rfl⟩)
 
 #print axioms RowsKept.of_pull
 #print axioms RowsKept.of_unblocked

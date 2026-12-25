@@ -97,7 +97,7 @@ private theorem ends_now_returns (storage : UdpStorageLaws udp.fictionet_layer_u
     (source : ∀ loc, ∃ u, sockets.udp_calls.unheld st loc = ok u)
     (configured : st.ip.host.six.len.val ≤ 8) :
     ∃ answer, UdpEndsNow udp table st slot mode to_ len answer := by
-  obtain ⟨limits, limitsAt⟩ := limits_to_returns (udp := udp) table mode path
+  obtain ⟨limits, limitsAt⟩ := limits_to_returns mode path
   obtain ⟨found, _, read, _⟩ := storage.rows.1 table.udp.rows slot
   cases found with
   | none => exact ⟨_, .noRow limitsAt read⟩
@@ -108,8 +108,10 @@ private theorem ends_now_returns (storage : UdpStorageLaws udp.fictionet_layer_u
       (mutM := udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
       (refP := udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst)
       (mutP := udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst) row given len limits
-    have found := udpSendEnds_of (entries := table.entries) limitsAt
-      (by unfold udpEndsFrom; rw [sourced, Std.bind_ok]; exact run)
+    have found : udpSendEnds udp st mode row to_ len = ok ends := by
+      unfold udpSendEnds udpEndsFrom
+      rw [limitsAt, Std.bind_ok, sourced, Std.bind_ok]
+      exact run
     cases ends with
     | Err _ => exact ⟨_, .ends read found⟩
     | Ok ends =>

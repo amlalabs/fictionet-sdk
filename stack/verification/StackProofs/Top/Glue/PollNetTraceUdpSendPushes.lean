@@ -55,7 +55,7 @@ theorem udpQueue_push_pushed {mem : memory.Memory UM U P Rows Addr} (storage : U
     view loc rem port entry data
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (outRan.symm.trans push))
   obtain ⟨at', waited, met', pay', queued⟩ := out.joined rfl
-  exact ⟨at', waited, met', pay', ⟨view, queued.view, queued.pay_len, queued.older⟩, queued.newest⟩
+  exact ⟨at', waited, met', pay', ⟨view, queued.view, queued.pay_len, queued.older, queued.packed⟩, queued.newest⟩
 
 end Native
 
@@ -103,7 +103,7 @@ inductive UdpPushReceipt.Sends {p : PublicProfile} (before : p.State) :
       (view : View (udpMemOf p.udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf p.udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay)
       (placed : udpSplitPlace p.udp row entry.pending.len = ok (some entry.pending.place))
-      (found : udpSendEnds p.udp before.sockets.udp before.ifaceState.stack entry.df_mode row
+      (found : udpSendEnds p.udp before.ifaceState.stack entry.df_mode row
         entry.pending.to entry.pending.len = ok (.Ok (loc, entry.pending.to.remote.address, check)))
       (goes : udpSourceRefused before.ifaceState.stack row.bootstrap
         (loc, entry.pending.to.remote.address, check) = ok false) :
@@ -163,14 +163,14 @@ theorem PublicReached.pushExact {p : PublicProfile} {before : p.State} {model : 
     | @queued _ slot entry row tx loc check selected _ placed _ appended rows _ frame found goes =>
     have inside := within rows.read
     obtain ⟨es, met, pay, queue⟩ := (st₀.body.fifo slot row inside rows.read).tx
-    obtain ⟨waited, met', pay', view, length, keeps, bytes_⟩ := appended.view queue.view
+    obtain ⟨waited, met', pay', view, length, keeps, bytes_, _, packed⟩ := appended.view queue.view
     have fits := (udpPlace_placement queue.view placed).fits
     have ends := udpSendEnds_of_run (st₀.checks slot row rows.read) (udpSendEnds_taken found)
     refine ⟨udpWrittenSend slot row entry loc check (octetsOf pay.val (udpSplitMeta row entry loc check)),
       .written (ran := ran) selected rows.read queue.view placed found goes, inside,
       ⟨row, tx, es, waited, met, met', pay, pay', _,
         ⟨by rw [frame], rows.count, rows.read, rows.wrote, rows.other, rfl, rfl, rfl, rfl, rfl⟩,
-        ⟨queue.view, view, length, keeps⟩, rfl, rfl, rfl, rfl, bytes_, ?_⟩,
+        ⟨queue.view, view, length, keeps, packed⟩, rfl, rfl, rfl, rfl, bytes_, ?_⟩,
       ⟨ends.srcPort, ends.dstPort, ends.family, ends.nonzero⟩, fun q tagged st =>
         check_of_ends (udpSendEnds_of_run (st.checks slot row rows.read) (udpSendEnds_taken found))
           (st.checks slot row rows.read).1⟩

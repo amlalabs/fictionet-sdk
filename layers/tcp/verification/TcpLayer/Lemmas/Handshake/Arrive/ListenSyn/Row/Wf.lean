@@ -134,7 +134,7 @@ structure AcceptedSynRowFacts {mem : memory.Memory M Bf Rn Rw Ow}
       (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
   recvRing : RingWf (bufLaw laws) row'.recv_buffer
   sendRing : RingWf (bufLaw laws) row'.send_buffer
-  receiveCapacity : config.receive_bytes.val ≤ ((bufLaw laws).view row'.recv_buffer.storage).length
+  receiveCapacity : ((bufLaw laws).view row'.recv_buffer.storage).length = config.receive_bytes.val
   sendCapacity : ((bufLaw laws).view row'.send_buffer.storage).length = config.send_bytes.val
   earlyCapacity : config.early_runs.val ≤ ((runsLaw laws).view row'.early.rows).length
   sackedCapacity : config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length

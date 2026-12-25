@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.TcpConsume
 import StackProofs.Top.Glue.PollPublicTcpLifecycleChecks
 
 /-! # Negative handle/state/count/output checks for public TCP calls
@@ -168,15 +169,9 @@ theorem tcp_wrong_state_rejected
     dsimp only
     rw [hUnopened]
   refine ⟨?_, ?_⟩
-  · unfold sockets.tcp_data.TcpSockets.consume sockets.tcp_data.TcpSockets.recv_name
-    rw [hRowOf, Std.bind_ok]
-    dsimp only
+  · refine StackEffect.tcpSockets_consume_effect.mpr (.noConnection hRowOf ?_)
+    unfold sockets.tcp_data.TcpSockets.recv_name
     rw [hNameNone, Std.bind_ok]
-    dsimp only
-    rw [Std.bind_ok]
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok]
-    simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from, bind_tc_ok, Std.bind_ok]
   · unfold sockets.tcp_data.TcpSockets.send_room sockets.tcp_calls.TcpSockets.send_name
     rw [hRowOf, Std.bind_ok]
     dsimp only

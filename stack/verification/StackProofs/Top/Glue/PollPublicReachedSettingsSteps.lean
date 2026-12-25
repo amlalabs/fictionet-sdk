@@ -50,6 +50,9 @@ inductive TcpSocketsStep (tcp : sockets.TcpMemory TM TE B G C O) (before : TcpSo
   | consume {after handle n answer}
       (ran : sockets.tcp_data.TcpSockets.consume tcp before handle n = ok (answer, after)) :
       TcpSocketsStep tcp before after
+  | peek_slice {after handle out written answer}
+      (ran : sockets.tcp_data.TcpSockets.peek_slice tcp before handle out = ok (answer, after, written)) :
+      TcpSocketsStep tcp before after
   | close {after handle answer}
       (ran : sockets.tcp_calls.TcpSockets.close tcp before handle = ok (answer, after)) :
       TcpSocketsStep tcp before after
@@ -125,6 +128,7 @@ theorem tcp_step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {
   | send_slice ran => exact frame.entry.send_slice ran start
   | recv_slice ran => exact frame.entry.recv_slice ran start
   | consume ran => exact frame.entry.consume ran start
+  | peek_slice ran => exact frame.entry.peek_slice ran start
   | close ran => exact frame.entry.close ran start
   | abort ran => exact frame.entry.abort ran start
   | take_icmp_error ran => exact frame.entry.take_icmp_error ran start

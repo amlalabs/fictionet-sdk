@@ -159,7 +159,7 @@ theorem publicSource_send_on_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
   have w : UdpSendRowWritten (udpMemOf udp) set.udp.udp us'.udp slot row { row with tx := tx₁ } :=
     ⟨wrote.udpFrame, wrote.rowCount, input.rowAt, wrote.rowAt, wrote.rowOther, rfl, rfl, rfl, rfl, rfl⟩
   have p : UdpSendPushed (udpMemOf udp) row.tx tx₁ es waited met met' pay pay'
-      (udpReadySendMeta row to_ entry loc sc data at') := ⟨queue.view, queued.view, queued.pay_len, queued.older⟩
+      (udpReadySendMeta row to_ entry loc sc data at') := ⟨queue.view, queued.view, queued.pay_len, queued.older, queued.packed⟩
   obtain ⟨ahead, earlier⟩ := st.body.kept_ahead w p
   have ends := udpSendEnds_of_run (st.checks slot row input.rowAt) input.source
   refine ⟨slot, row, entry, loc, sc, tx₁, es, met, at', waited, met', pay, pay', input, wrote, queue.view, queued.view,

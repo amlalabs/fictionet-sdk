@@ -165,24 +165,28 @@ theorem udpPullAll_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : Ent
   let ⟨aged, silent⟩ := udpPulls_aged storage pulls
   .noted entriesLaw noted aged fun i was => silent i was _
 
-/-- The slow sync: new sources, sizes and checks. -/
+/-- The copy of the interface's settings: new sources, sizes and checks. -/
+theorem udpCopy_aged (storage : UdpStorageLaws (memOf udp)) {cfg : iface.InterfaceOf R MB} {before after : UdpSocks}
+    (run : iface.InterfaceOf.copy_to_udp udp cfg before cfg.stack.sources cfg.stack.addresses = ok after) :
+    UdpTableAged udp before after := by
+  obtain ⟨addresses, _, _, checks, rfl⟩ := copy_to_udp_iff.1 run
+  exact .of_rows rfl rfl rfl
+    ((UdpAged.of_rows (u := before.udp) (next := syncedUdp cfg before.udp addresses) (.refl _)).trans
+      (udpCheckSources_aged storage checks))
+
+/-- The slow sync: the copy, and the waits it ends. -/
 theorem udpSyncSlow_aged (storage : UdpStorageLaws (memOf udp))
     {cfg : iface.InterfaceOf R MB} {before after : Socks}
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp cfg before = ok after) :
     UdpTableAged udp before.udp after.udp := by
-  obtain ⟨addresses, checked, max4, max6, _, _, sync⟩ := sync_sockets_slow_iff.1 run
+  obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   have run := sync.unblocked
   unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input at run
   rw [Std.bind_ok] at run
   pop run
   obtain ⟨open_, unblocked, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
-  have told : UdpTableAged udp before.udp
-      { before.udp with udp := checked, payload4_max := max4, payload6_max := max6 } :=
-    .of_rows rfl rfl rfl
-      ((UdpAged.of_rows (u := before.udp.udp) (next := syncedUdp cfg before.udp.udp addresses) (.refl _)).trans
-        (udpCheckSources_aged storage sync.checks))
-  refine told.trans ?_
+  refine (udpCopy_aged storage sync.copied).trans ?_
   unfold sockets.udp.UdpSockets.unblock at unblocked
   split at unblocked
   · unfold sockets.udp.UdpSockets.unblock_cold at unblocked

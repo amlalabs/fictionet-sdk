@@ -132,7 +132,7 @@ theorem bare_ip_loopback_three_tcp_poll1
       f.ifaceNew f.ifaceSetIpAddrs f.deviceMtu f.mediumIp f.sources4 f.stackSizes f.v4Head f.v4Len
       loopback_zero_instant_ms
   have hGenNe0 : f.iface1.stack.config_gen ≠ 0#u64 := hQuiet0.configGenNz
-  obtain ⟨udpSynced, hSyncCall, hSyncedUdpCnt, hSyncedUdpErr, hSyncedUdpDef, _, _⟩ :=
+  obtain ⟨udpSynced, hSyncCall, hSyncedUdpCnt, hSyncedUdpErr, hSyncedUdpDef⟩ :=
     bare_ip_loopback_sync_sockets_slow_empty_udp f.iface1 opened.ssConnect hQuiet0
       f.deviceMtu opened.hostDeviceMtu opened.hostDeferredMask
       (by rw [opened.configGenEq]; decide)

@@ -5,11 +5,11 @@ public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_UdpSockets_rows
+public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_tag_of
 public import FictionetStack.Groups.sockets_row_u32
 public import FictionetStack.Groups.sockets_Full
 public import FictionetStack.Groups.sockets_UdpEntry_EMPTY
-public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_udp_UdpSockets_free_if_settled
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -39,12 +39,12 @@ def sockets.udp.UdpSockets.add_loop
   Clause0_Clause0_Rows Clause0_Clause0_Addresses) (set : Std.U32)
   (u : fictionet_layer_udp.Udp UM Clause0_Clause0_Meta Clause0_Clause0_Payload
   Clause0_Clause0_Rows Clause0_Clause0_Addresses) (t : Clause0_Entries)
-  (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize) (i3 : Std.Usize)
-  (i4 : Std.Usize) (set1 : Std.U32) (rows : Std.Usize) («at» : Std.Usize) :
+  (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize) (set1 : Std.U32)
+  (rows : Std.Usize) («at» : Std.Usize) :
   Result ((core.result.Result sockets.UdpHandle sockets.Full) × Std.U32 ×
     (fictionet_layer_udp.Udp UM Clause0_Clause0_Meta Clause0_Clause0_Payload
     Clause0_Clause0_Rows Clause0_Clause0_Addresses) × Clause0_Entries ×
-    Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.Usize)
+    Std.Usize × Std.Usize × Std.Usize)
   := do
   if «at» < rows
   then
@@ -56,9 +56,7 @@ def sockets.udp.UdpSockets.add_loop
           entries := t,
           count := i,
           queue_entries := i1,
-          queue_bytes := i2,
-          payload4_max := i3,
-          payload6_max := i4
+          queue_bytes := i2
         } «at»
     let (s, as_mut_back) ←
       UdpMemoryInst.coreconvertAsMutSelf_EntriesSliceUdpEntryInst.as_mut
@@ -72,8 +70,7 @@ def sockets.udp.UdpSockets.add_loop
       let s1 := get_mut_back none
       let t1 := as_mut_back s1
       sockets.udp.UdpSockets.add_loop UdpMemoryInst self.set self.udp t1
-        self.count self.queue_entries self.queue_bytes self.payload4_max
-        self.payload6_max set1 rows at1
+        self.count self.queue_entries self.queue_bytes set1 rows at1
     | some e =>
       let b ←
         match e.state with
@@ -86,7 +83,7 @@ def sockets.udp.UdpSockets.add_loop
         then
           let generation ← e.generation + 1#u32
           let tag ← sockets.tag_of set1 generation
-          let i5 ← self.count + 1#usize
+          let i3 ← self.count + 1#usize
           let o1 ← sockets.row_u32 «at»
           match o1 with
           | none =>
@@ -100,8 +97,7 @@ def sockets.udp.UdpSockets.add_loop
                 })
             let t1 := as_mut_back s1
             sockets.udp.UdpSockets.add_loop UdpMemoryInst self.set self.udp t1
-              i5 self.queue_entries self.queue_bytes self.payload4_max
-              self.payload6_max set1 rows at1
+              i3 self.queue_entries self.queue_bytes set1 rows at1
           | some row =>
             let s1 :=
               get_mut_back (some
@@ -111,24 +107,21 @@ def sockets.udp.UdpSockets.add_loop
                     tag, generation, state := sockets.Use.Named
                 })
             let t1 := as_mut_back s1
-            ok (core.result.Result.Ok { tag, row }, self.set, self.udp, t1, i5,
-              self.queue_entries, self.queue_bytes, self.payload4_max,
-              self.payload6_max)
+            ok (core.result.Result.Ok { tag, row }, self.set, self.udp, t1, i3,
+              self.queue_entries, self.queue_bytes)
         else
           let at1 ← «at» + 1#usize
           let s1 := get_mut_back o
           let t1 := as_mut_back s1
           sockets.udp.UdpSockets.add_loop UdpMemoryInst self.set self.udp t1
-            self.count self.queue_entries self.queue_bytes self.payload4_max
-            self.payload6_max set1 rows at1
+            self.count self.queue_entries self.queue_bytes set1 rows at1
       else
         let at1 ← «at» + 1#usize
         let s1 := get_mut_back o
         let t1 := as_mut_back s1
         sockets.udp.UdpSockets.add_loop UdpMemoryInst self.set self.udp t1
-          self.count self.queue_entries self.queue_bytes self.payload4_max
-          self.payload6_max set1 rows at1
-  else ok (core.result.Result.Err (), set, u, t, i, i1, i2, i3, i4)
+          self.count self.queue_entries self.queue_bytes set1 rows at1
+  else ok (core.result.Result.Err (), set, u, t, i, i1, i2)
 partial_fixpoint
 
 /-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::add]:
@@ -146,10 +139,10 @@ def sockets.udp.UdpSockets.add
     Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses))
   := do
   let rows ← sockets.udp.UdpSockets.rows UdpMemoryInst self
-  let (r, i, u, t, i1, i2, i3, i4, i5) ←
+  let (r, i, u, t, i1, i2, i3) ←
     sockets.udp.UdpSockets.add_loop UdpMemoryInst self.set self.udp
-      self.entries self.count self.queue_entries self.queue_bytes
-      self.payload4_max self.payload6_max self.set rows 0#usize
+      self.entries self.count self.queue_entries self.queue_bytes self.set rows
+      0#usize
   ok (r,
     {
       set := i,
@@ -157,9 +150,7 @@ def sockets.udp.UdpSockets.add
       entries := t,
       count := i1,
       queue_entries := i2,
-      queue_bytes := i3,
-      payload4_max := i4,
-      payload6_max := i5
+      queue_bytes := i3
     })
 
 end fictionet_stack

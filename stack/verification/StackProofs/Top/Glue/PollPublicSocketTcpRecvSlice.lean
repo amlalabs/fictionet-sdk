@@ -3,8 +3,8 @@ import StackProofs.Top.Glue.PollTcpReadInPlace
 import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollTcpConsumeBuffer
 import StackProofs.Top.Glue.PollTcpTableHostKept
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
+import StackProofs.Effect.Sockets.TcpReadInto
 
 /-! # What `recv_slice` answers, and what it leaves
 
@@ -45,15 +45,8 @@ private theorem read_into_live (laws : TcpStorageLaws tcp.fictionet_layer_tcpmem
     (run : sockets.tcp_data.TcpSockets.read_into tcp table slot out = ok (answer, next, written)) :
     TcpLivePeekSlice (bufLaw laws) row out answer written ∧ TcpRestUnread tcp laws next slot row answer := by
   have law : RowsLawful TcpRows := laws.rows
-  unfold sockets.tcp_data.TcpSockets.read_into at run
-  obtain ⟨⟨said, host, out1⟩, read, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  have keeps : ∀ {table' : TcpSocks} {answer' out'}, ok (answer', table', out') = ok (answer, next, written) →
-      answer = answer' ∧ next = table' ∧ written = out' := by
-    intro _ _ _ same
-    obtain ⟨rfl, rest⟩ := Library.ok_pair_inj same
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj rest
-    exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨said, read, told⟩ := (StackEffect.tcpSockets_read_into_effect.mp run).answered
+  generalize hosted : next.host = host at read
   cases tcp_read_recv_at_outcome law (bufLaw laws) (fun found there => by
     obtain rfl := Option.some.inj (Library.ok_inj (there.symm.trans at_.rowAt)); exact received) read with
   | took found row1 back first second _ count place owned ready counted some_ bytes consumed =>
@@ -67,31 +60,19 @@ private theorem read_into_live (laws : TcpStorageLaws tcp.fictionet_layer_tcpmem
     obtain ⟨_, writes⟩ := law.2.1 table.host.rows slot found back place row1
     obtain ⟨wf, _, rest⟩ := consume_recv_buffer (bufLaw laws) received consumed
     have kept : layer.Rows.row TcpRows (back (some row1)) slot = ok (some row1) := by simpa using writes slot
-    have after : ∀ host', next.host = host' → host'.rows = back (some row1) →
-        TcpRestUnread tcp laws next slot found (.Ok count) := by
-      intro host' same rows
-      refine ⟨row1, by rw [same, rows]; exact kept, wf, ?_⟩
-      rw [rest, show tcpTaken (.Ok count) = count.val from rfl]
-      congr 1; omega
-    change (if row1.owes = true then _ else _) = _ at run
-    split at run
-    · obtain ⟨marked, mark, run⟩ := Library.bind_ok_inv run
-      obtain ⟨rfl, rfl, rfl⟩ := keeps run
-      exact ⟨.copied count written unread counted (by rw [bytes, octets]), after _ (tcp_mark_input_host mark) rfl⟩
-    · obtain ⟨rfl, rfl, rfl⟩ := keeps run
-      exact ⟨.copied count written unread counted (by rw [bytes, octets]), after _ rfl rfl⟩
+    obtain rfl := told
+    refine ⟨.copied count written unread counted (by rw [bytes, octets]), row1, by rw [hosted]; exact kept, wf, ?_⟩
+    rw [rest, show tcpTaken (.Ok count) = count.val from rfl]
+    congr 1; omega
   | kept rows _ same nothing =>
-    have after : ∀ {answer'}, tcpTaken answer' = 0 → next.host = { table.host with rows } →
-        TcpRestUnread tcp laws next slot row answer' := by
-      intro answer' none_ host
-      exact ⟨row, by rw [host]; exact (same.row slot).trans at_.rowAt, received, by rw [none_, List.drop_zero]⟩
+    have after : ∀ {answer'}, tcpTaken answer' = 0 → TcpRestUnread tcp laws next slot row answer' :=
+      fun none_ => ⟨row, by rw [hosted]; exact (same.row slot).trans at_.rowAt, received, by rw [none_, List.drop_zero]⟩
     cases nothing with
     | absent gone => exact absurd (gone row at_.rowAt) (by rw [at_.owned]; decide)
     | noRoom found there unread room =>
       obtain rfl := Option.some.inj (Library.ok_inj (there.symm.trans at_.rowAt))
-      dsimp only at run
-      obtain ⟨rfl, rfl, rfl⟩ := keeps run
-      refine ⟨.copied 0#usize _ ?_ ?_ ?_, after rfl rfl⟩
+      obtain rfl := told
+      refine ⟨.copied 0#usize _ ?_ ?_ ?_, after rfl⟩
       · intro none_; rw [none_] at unread; exact absurd unread (lt_irrefl 0)
       · rw [room]; exact (Nat.zero_min _).symm
       · simp
@@ -102,19 +83,17 @@ private theorem read_into_live (laws : TcpStorageLaws tcp.fictionet_layer_tcpmem
         (TcpTop.read_refusal_nothing (who := ⟨slot, found.generation⟩) at_.rowAt rfl at_.owned none_), ite_eq_right (by decide)] at emptyRun
       cases ends : TcpTop.readEnd found with
       | none =>
-        rw [ends] at emptyRun run
+        rw [ends] at emptyRun told
         obtain rfl := Library.ok_inj emptyRun
-        dsimp only [Option.elim] at run
-        obtain ⟨rfl, rfl, rfl⟩ := keeps run
-        exact ⟨.nothing none_ why, after rfl rfl⟩
+        obtain rfl := told
+        exact ⟨.nothing none_ why, after rfl⟩
       | some error =>
-        rw [ends] at emptyRun run
+        rw [ends] at emptyRun told
         obtain ⟨mine, reads, emptyRun⟩ := Library.bind_ok_inv emptyRun
         obtain rfl := Library.ok_inj emptyRun
-        dsimp only [Option.elim] at run
-        rw [reads, Std.bind_ok] at run
-        obtain ⟨rfl, rfl, rfl⟩ := keeps run
-        exact ⟨.refused mine none_ why, after rfl rfl⟩
+        obtain ⟨_, reads', rfl⟩ := told
+        obtain rfl := Library.ok_inj (reads.symm.trans reads')
+        exact ⟨.refused mine none_ why, after rfl⟩
 
 /-- `shut`: a row that took the peer's FIN is in no state open to receive, as every row of a
 reached host is. -/

@@ -4,7 +4,7 @@ import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Stream.Readable
 import TcpLayer.Effect.Stream.ReadyOf
 import TcpLayer.Effect.User.Receive
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
+import StackProofs.Effect.Sockets.TcpReadInto
 
 /-! # Octets read and consumed in one lookup are one RECEIVE of the host -/
 
@@ -86,27 +86,9 @@ theorem tcp_read_into_outcome {tcp : sockets.TcpMemory M TE B G C O} {ts ts' : s
     (run : sockets.tcp_data.TcpSockets.read_into tcp ts at_ out = ok (answer, ts', written)) :
     ∃ said host, stream.Tcp.read_recv_at tcp.fictionet_layer_tcpmemoryMemoryInst ts.host ts.now at_ out =
         ok (said, host, written) ∧ ts'.host = host ∧ ∀ count owes, said = .Ok (count, owes) → answer = .Ok count := by
-  unfold sockets.tcp_data.TcpSockets.read_into at run
-  obtain ⟨⟨said, host, out1⟩, read, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  cases said with
-  | Err _ =>
-    dsimp only at run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, rest⟩ := Library.ok_pair_inj run
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj rest
-    exact ⟨_, _, read, rfl, fun _ _ h => by cases h⟩
-  | Ok given =>
-    obtain ⟨count, owes⟩ := given
-    change (if owes = true then _ else _) = _ at run
-    split at run
-    · obtain ⟨_, mark, run⟩ := Library.bind_ok_inv run
-      obtain ⟨rfl, rest⟩ := Library.ok_pair_inj run
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj rest
-      exact ⟨_, _, read, tcp_mark_input_host mark, fun _ _ h => by cases h; rfl⟩
-    · obtain ⟨rfl, rest⟩ := Library.ok_pair_inj run
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj rest
-      exact ⟨_, _, read, rfl, fun _ _ h => by cases h; rfl⟩
+  cases StackEffect.tcpSockets_read_into_effect.mp run with
+  | refused read _ => exact ⟨_, _, read, rfl, fun _ _ h => by cases h⟩
+  | @given _ _ owes _ _ _ read _ _ => exact ⟨_, _, read, by cases owes <;> rfl, fun _ _ h => by cases h; rfl⟩
 
 #print axioms tcp_receive_of_read
 #print axioms tcp_read_into_outcome

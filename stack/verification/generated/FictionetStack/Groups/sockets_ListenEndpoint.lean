@@ -49,6 +49,7 @@ structure sockets.TcpEntry where
   settings : sockets.tcp.Settings
   room : Std.Usize
   room_epoch : Std.U64
+  shown : Std.Usize
 
 /-- Trait declaration: [fictionet_stack::sockets::TcpMemory]
     Source: 'stack/src/sockets/mod.rs'

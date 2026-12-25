@@ -27,12 +27,12 @@ structure UdpRowNew (udp : sockets.UdpMemory UM UE U P Rows Addr) (after : UE) (
 
 private theorem walk (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) (id : U32) (rows : Usize) :
-    ∀ set u t count held octets limit4 limit6 index res,
-      sockets.udp.UdpSockets.add_loop udp set u t count held octets limit4 limit6 id rows index = ok res →
+    ∀ set u t count held octets index res,
+      sockets.udp.UdpSockets.add_loop udp set u t count held octets id rows index = ok res →
       ∀ h, res.1 = .Ok h → ∃ final generation, UdpRowNew udp res.2.2.2.1 h final generation := by
-  intro set u t count held octets limit4 limit6 index
+  intro set u t count held octets index
   generalize distance : rows.val - index.val = n
-  induction n using Nat.strong_induction_on generalizing set u t count held octets limit4 limit6 index with
+  induction n using Nat.strong_induction_on generalizing set u t count held octets index with
   | _ n ih =>
   subst n
   intro res run h named
@@ -48,7 +48,7 @@ private theorem walk (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesS
     rw [borrowed, Std.bind_ok] at run
     simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok, added] at run
     split at run
-    · exact ih _ less _ _ _ _ _ _ _ _ next rfl res run h named
+    · exact ih _ less _ _ _ _ _ _ next rfl res run h named
     · rename_i e found
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run
@@ -58,7 +58,7 @@ private theorem walk (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesS
           obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
           obtain ⟨row, width, run⟩ := Library.bind_ok_inv run
           cases row with
-          | none => exact ih _ less _ _ _ _ _ _ _ _ next rfl res run h named
+          | none => exact ih _ less _ _ _ _ _ _ next rfl res run h named
           | some row =>
             cases Library.ok_inj run
             cases named
@@ -70,8 +70,8 @@ private theorem walk (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesS
               exact absurd sum (Nat.succ_ne_zero _).symm
             · rw [← row_u32_cast_back width]
               exact slice_set_opt_some_getElem?_self entries index _ bound
-        · exact ih _ less _ _ _ _ _ _ _ _ next rfl res run h named
-      · exact ih _ less _ _ _ _ _ _ _ _ next rfl res run h named
+        · exact ih _ less _ _ _ _ _ _ next rfl res run h named
+      · exact ih _ less _ _ _ _ _ _ next rfl res run h named
   · rw [ite_eq_right inRange] at run
     cases Library.ok_inj run
     cases named
@@ -99,9 +99,9 @@ theorem add_udp_new (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSl
   cases Library.ok_inj ran
   unfold sockets.udp.UdpSockets.add at add
   obtain ⟨_, _, add⟩ := Library.bind_ok_inv add
-  obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, loop, add⟩ := Library.bind_ok_inv add
+  obtain ⟨⟨_, _, _, _, _, _, _⟩, loop, add⟩ := Library.bind_ok_inv add
   cases Library.ok_inj add
-  exact walk entriesLaw _ _ _ _ _ _ _ _ _ _ _ _ loop h rfl
+  exact walk entriesLaw _ _ _ _ _ _ _ _ _ _ loop h rfl
 
 /-- The call leaves the TCP table. -/
 theorem add_udp_tcp {ss after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {answer}

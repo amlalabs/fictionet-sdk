@@ -14,7 +14,7 @@ gives back. `TcpTablePolled.rows` is one use: a poll keeps the number of rows. -
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
 open TcpLayerTopInv (TcpStorageLaws)
-open TcpLayerTopJoin (HoldersKept)
+open TcpLayerTopJoin (RunsKept)
 
 set_option autoImplicit false
 
@@ -35,8 +35,9 @@ def TcpEntrySettled (tcp : sockets.TcpMemory TM TE B G C O) (at_ : Usize) (one t
         two.entries = back (es.set_opt at_ (es[at_]?.map fun e => { e with state := .Free })))
 
 structure TcpRowsFrame (tcp : sockets.TcpMemory TM TE B G C O) (Q : TcpSocks → Prop) : Prop where
-  /-- A phase of a poll: each row is held as it was, and each entry has the state, the tag and the count it had. -/
-  phase : ∀ {a b : TcpSocks}, HoldersKept tcp.fictionet_layer_tcpmemoryMemoryInst a.host b.host →
+  /-- A phase of a poll: each row is held as it was, no receive ring starts later, and each entry has the state, the tag
+  and the count it had. -/
+  phase : ∀ {a b : TcpSocks}, RunsKept tcp.fictionet_layer_tcpmemoryMemoryInst a.host b.host →
     TcpEntriesMetaEq tcp a b → Q a → Q b
   settled : ∀ {a b : TcpSocks} {at_ : Usize}, TcpEntrySettled tcp at_ a b → Q a → Q b
 

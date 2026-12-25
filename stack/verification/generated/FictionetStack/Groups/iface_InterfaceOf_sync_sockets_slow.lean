@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.Tcp_set_device_mtu
-public import FictionetLayerUdp.Groups.Udp_check_sources_loop
 public import FictionetStack.Groups.facade_aux_gen_set
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
@@ -11,10 +10,9 @@ public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.Stack_impl_config_gen
 public import FictionetStack.Groups.sockets_upper_SocketSet_unblocked_cold
 public import FictionetStack.Groups.sockets_upper_SocketSet_has_ipv4_bootstrap
-public import FictionetStack.Groups.sockets_udp_UdpSockets_set_sizes
-public import FictionetStack.Groups.Stack_impl_sizes
 public import FictionetStack.Groups.Stack_impl_addresses
 public import FictionetStack.Groups.Stack_impl_sources
+public import FictionetStack.Groups.iface_InterfaceOf_copy_to_udp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -56,38 +54,19 @@ def iface.InterfaceOf.sync_sockets_slow
     Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
     Clause1_Clause0_Rows Clause1_Clause0_Addresses)
   := do
-  let (v4, v6) ← Stack.impl.sources self.stack
-  let (s4, s6) ← Stack.impl.sizes self.stack
-  let a ← Stack.impl.addresses self.stack
-  let t ← socketsUdpMemoryInst.set_addresses socket_set.udp.udp.addresses a
-  let udp ←
-    sockets.udp.UdpSockets.set_sizes socketsUdpMemoryInst
-      {
-        socket_set.udp
-          with
-          udp :=
-            {
-              socket_set.udp.udp
-                with
-                source4 := v4, source6 := v6, addresses := t
-            }
-      } s4 s6
-  let u ←
-    fictionet_layer_udp.Udp.check_sources
-      socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst udp.udp
-  let t1 ←
+  let sources ← Stack.impl.sources self.stack
+  let addresses ← Stack.impl.addresses self.stack
+  let us ←
+    iface.InterfaceOf.copy_to_udp socketsUdpMemoryInst self socket_set.udp
+      sources addresses
+  let t ←
     fictionet_layer_tcp.Tcp.set_device_mtu
       socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst
       socket_set.tcp.host self.cx.device_ip_mtu
   let acquiring ←
     sockets.upper.SocketSet.has_ipv4_bootstrap socketsTcpMemoryInst
       socketsUdpMemoryInst
-      {
-        socket_set
-          with
-          tcp := { socket_set.tcp with host := t1 },
-          udp := { udp with udp := u }
-      }
+      { socket_set with tcp := { socket_set.tcp with host := t }, udp := us }
   let i ← Stack.impl.config_gen self.stack
   let i1 ← facade.aux_gen_set i acquiring
   sockets.upper.SocketSet.unblocked_cold socketsTcpMemoryInst
@@ -95,9 +74,7 @@ def iface.InterfaceOf.sync_sockets_slow
     {
       socket_set
         with
-        tcp := { socket_set.tcp with host := t1 },
-        udp := { udp with udp := u },
-        config_gen := i1
+        tcp := { socket_set.tcp with host := t }, udp := us, config_gen := i1
     }
 
 end fictionet_stack

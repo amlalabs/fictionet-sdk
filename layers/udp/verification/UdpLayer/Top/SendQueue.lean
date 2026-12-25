@@ -59,6 +59,9 @@ structure Joined (q' : Queue M P) (es : List Meta) (pay : Slice U8)
   older : old.map (waitingOf pay'.val) = es.map (waitingOf pay.val)
   /-- The new entry has the octets. -/
   newest : octetsOf pay'.val (UdpBuild.queueMeta loc rem port at' len entry) = data
+  /-- The runs are packed if they were. -/
+  packed : UdpRing.Packed pay.length (es.map run) →
+    UdpRing.Packed pay.length ((old ++ [UdpBuild.queueMeta loc rem port at' len entry]).map run)
 
 /-- What a call that may add a datagram leaves: `joined`, or a refusal and the
 queue it was. A queue with nothing waiting refuses only what is longer than it. -/
@@ -66,6 +69,8 @@ structure SendOut (q : Queue M P) (es : List Meta) (pay : Slice U8)
     (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) (len : Usize) (data : List U8)
     (taken : Bool) (q' : Queue M P) : Prop where
   refused : taken = false → q' = q ∧ (es ≠ [] ∨ pay.length < len.val)
+  /-- The places for entries are as many. -/
+  places : ∀ met, refM.as_ref q.meta = ok met → ∃ met', refM.as_ref q'.meta = ok met' ∧ met'.length = met.length
   joined : taken = true → ∃ at' old met' pay', Joined refM refP q' es pay loc rem port entry len data at' old met' pay'
 
 private theorem older_of_keeps {es : List Meta} {pay pay' : List U8} {gap : Nat}
@@ -85,10 +90,10 @@ theorem push_joins (hM : Lawful refM mutM) (hP : Lawful refP mutP) {q : Queue M 
     ∃ taken q', Queue.push refM mutM refP mutP q loc rem port entry data = ok (taken, q') ∧
       SendOut refM refP q es pay loc rem port entry (Slice.len data) data.val taken q' := by
   obtain ⟨taken, q', out⟩ := push_tx_view refM mutM refP mutP hM hP v loc rem port entry data
-  refine ⟨taken, q', out.call, fun no => ?_, fun yes => ?_⟩
+  refine ⟨taken, q', out.call, fun no => ?_, out.places, fun yes => ?_⟩
   · rw [slice_len_val]; exact out.full no
   · obtain ⟨at', gap, met', pay', queued⟩ := out.queued yes
-    exact ⟨at', _, met', pay', queued.pay_len, queued.view, older_of_keeps queued.keeps, queued.reads⟩
+    exact ⟨at', _, met', pay', queued.pay_len, queued.view, older_of_keeps queued.keeps, queued.reads, queued.packed⟩
 
 /-- **A place taken adds a datagram behind those that wait**, with the octets
 that lay in the place, or none is found and nothing changes. -/
@@ -97,12 +102,13 @@ theorem reserve_joins (hM : Lawful refM mutM) (hP : Lawful refP mutP) {q : Queue
     (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) (len : Usize) :
     ∃ place q', Queue.reserve refM mutM refP mutP q loc rem port entry len = ok (place, q') ∧
       (place = none → q' = q ∧ (es ≠ [] ∨ pay.length < len.val)) ∧
+      (∀ met, refM.as_ref q.meta = ok met → ∃ met', refM.as_ref q'.meta = ok met' ∧ met'.length = met.length) ∧
       ∀ at', place = some at' → ∃ old met' pay', Joined refM refP q' es pay loc rem port entry len
         ((pay.val.drop at'.val).take len.val) at' old met' pay' := by
   obtain ⟨place, q', out⟩ := reserve_view refM mutM refP mutP hM hP v loc rem port entry len
-  refine ⟨place, q', out.call, out.full, fun at' is_ => ?_⟩
+  refine ⟨place, q', out.call, out.full, out.places, fun at' is_ => ?_⟩
   obtain ⟨gap, met', pay', queued⟩ := out.queued at' is_
-  exact ⟨_, met', pay', queued.pay_len, queued.view, older_of_keeps queued.keeps, queued.untouched⟩
+  exact ⟨_, met', pay', queued.pay_len, queued.view, older_of_keeps queued.keeps, queued.untouched, queued.packed⟩
 
 /-- `reserve` answers the place `Queue::place` finds. -/
 theorem reserve_place {q q' : Queue M P} {loc rem : fictionet_core.addresses.Address} {port : U16} {entry : Entry}

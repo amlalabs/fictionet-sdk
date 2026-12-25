@@ -88,6 +88,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
       serverSeq third.endSeq clientSeq)
     (clientHandle : sockets.TcpHandle) (out : Slice U8) (outFits : 6 ≤ out.length)
     (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp clientHandle = ok (.Ok 1#usize))
+    (fresh : LoopbackNoneShown ss.tcp)
     (portsNe : serverPort ≠ clientPort)
     (listen : ∀ r, extra = some r → r.incarnation.state = .Listen)
     (cookie : previousRx.cookie_sent_at = none)
@@ -159,7 +160,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     flows segment segmentVal take now changed synced udpErr udpCount tcpCount pending spareQuiet
   have clientLookup := row_of_of_same_entries third.readback.tcpEntries lookup
   obtain ⟨app⟩ := bare_ip_loopback_tcp_echo_client_application_after_ack fourth clientHandle out outFits
-    clientLookup receiverFields clientReady.owned rxStart rxCap rxWf rxBytes
+    clientLookup (fresh.of_same third.readback.tcpEntries) receiverFields clientReady.owned rxStart rxCap rxWf rxBytes
     clientReceive.earlyLen clientReady.coldRxClear
   let cleared := loopbackEchoClearedReceive (loopbackPureAckSentRow receiver)
   have appRows : app.read.tcp.host.rows = loopbackTcpRowsOf third.sent cleared extra := by
@@ -278,6 +279,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_reached_application
     {serverPort clientPort : U16} {serverSeq clientSeq : U64} {host : AppVecTcpHost}
     (first : LoopbackTcpEchoFirstPoll ifc ss clientHandle server client extra
       clientPort serverPort clientSeq serverSeq)
+    (fresh : LoopbackNoneShown ss.tcp)
     (received : LoopbackTcpEchoServerReceive first)
     (second : LoopbackTcpEchoAckPoll first.ifcAfter first.socketsAfter first.frame false
       (loopbackEchoReceivedRow server received.rx received.next received.line) first.sent extra)
@@ -312,7 +314,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_reached_application
     exact second.readback.socketConfig.trans (first.readback.socketConfig.trans
       (synced.trans (second.readback.stackConfig.trans first.readback.stackConfig).symm))
   exact bare_ip_loopback_tcp_echo_fourth_fifth_after_third third clientReceive clientReady serverReady
-    clientHandle out outFits lookup portsNe listen cookie
+    clientHandle out outFits lookup (fresh.of_same entries) portsNe listen cookie
     (second.readback.now.trans (first.readback.now.trans now))
     (second.readback.changed.trans (first.readback.changed.trans changed)) config
     (by rw [app.consumedState]; change second.socketsAfter.udp.udp.send_error = none

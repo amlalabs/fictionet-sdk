@@ -216,69 +216,42 @@ inductive TcpConsumeCase (ts : TcpSocks) (h : sockets.TcpHandle) (count : Usize)
   | nothing {at_ : Usize} {nm : TcpName} (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
       (held : sockets.tcp_data.TcpSockets.recv_name tcp ts at_ = ok (.Ok nm)) (zero : count = 0#usize) :
       TcpConsumeCase ts h count (.Ok ()) ts []
-  /-- More than the first run holds. -/
-  | past {at_ : Usize} {nm : TcpName} {first second : Slice U8}
+  /-- More than was given. -/
+  | past {at_ shown : Usize} {nm : TcpName} {first second : Slice U8}
       (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
       (held : sockets.tcp_data.TcpSockets.recv_name tcp ts at_ = ok (.Ok nm))
-      (runs : stream.Tcp.readable TcpMem ts.host nm = ok (first, second)) :
+      (runs : stream.Tcp.readable TcpMem ts.host nm = ok (first, second))
+      (showed : sockets.tcp_data.TcpSockets.shown_at tcp ts at_ = ok shown)
+      (over : ¬ StackEffect.TcpGiven first second shown count) :
       TcpConsumeCase ts h count (.Err .InvalidCount) ts []
-  | took {at_ : Usize} {nm : TcpName} {first second : Slice U8} {now : U64} {answer : TcpHostAnswer} {ts' : TcpSocks}
+  | took {at_ : Usize} {nm : TcpName} {first second : Slice U8} {answer : TcpHostAnswer} {ts' : TcpSocks}
       (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
       (held : sockets.tcp_data.TcpSockets.recv_name tcp ts at_ = ok (.Ok nm)) (some_ : 0 < count.val)
-      (runs : stream.Tcp.readable TcpMem ts.host nm = ok (first, second)) (fits : count.val ≤ first.val.length)
-      (called : Tcp.host_call TcpMem ts.host now (.ReceiveRead nm count) = ok (answer, ts'.host)) :
+      (runs : stream.Tcp.readable TcpMem ts.host nm = ok (first, second))
+      (fits : count.val ≤ first.val.length + second.val.length)
+      (called : Tcp.host_call TcpMem ts.host ts.now (.ReceiveRead nm count) = ok (answer, ts'.host)) :
       TcpConsumeCase ts h count (.Ok ()) ts'
         [(.inl (.ReceiveRead nm count, tcpNoOctets), .inl (answer, first.val ++ second.val))]
 
 theorem tcp_consume_cases {count : Usize} {answer : core.result.Result Unit sockets.tcp.RecvError}
     (run : sockets.tcp_data.TcpSockets.consume tcp ts h count = ok (answer, ts')) :
     ∃ calls, tcpConsumeCalls tcp ts h count = ok calls ∧ TcpConsumeCase tcp ts h count answer ts' calls := by
-  unfold sockets.tcp_data.TcpSockets.consume at run
-  obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | Err _ =>
-    dsimp only at run
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    exact ⟨[], by simp only [tcpConsumeCalls, row, Std.bind_ok], .unknown row⟩
-  | Ok at_ =>
-    dsimp only at run
-    obtain ⟨looked, held, run⟩ := Library.bind_ok_inv run
-    cases looked with
-    | Err e =>
-      obtain rfl := tcp_recv_name_refused held
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-        Std.bind_tc_ok] at run
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-      exact ⟨[], by simp only [tcpConsumeCalls, row, held, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok],
-        .unnamed row held⟩
-    | Ok nm =>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
-      split at run
-      next zero =>
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-        exact ⟨[], by simp only [tcpConsumeCalls, row, held, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok,
-          eq_true zero, ↓reduceIte], .nothing row held zero⟩
-      next some_ =>
-        obtain ⟨⟨first, second⟩, runs, run⟩ := Library.bind_ok_inv run
-        simp only [Std.uncurry_apply_pair] at run
-        split at run
-        next over =>
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-          exact ⟨[], by simp only [tcpConsumeCalls, row, held, core.result.Result.Insts.CoreOpsTry.branch,
-            Std.bind_ok, eq_false some_, ↓reduceIte, runs, eq_true over], .past row held runs⟩
-        next fits =>
-          obtain ⟨marked, mark, run⟩ := Library.bind_ok_inv run
-          obtain ⟨⟨said, host⟩, called, run⟩ := Library.bind_ok_inv run
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-          have size : ¬ (Slice.len first).val < count.val := fits
-          rw [Slice.len_val] at size
-          refine ⟨_, by simp only [tcpConsumeCalls, row, held, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok,
-              eq_false some_, ↓reduceIte, runs, eq_false fits, mark, called],
-            .took (now := marked.now) (answer := said) row held
-              (Nat.pos_of_ne_zero fun zero => some_ (UScalar.eq_of_val_eq zero)) runs (Nat.le_of_not_lt size) ?_⟩
-          rw [← tcp_mark_input_host mark]
-          exact called
+  cases StackEffect.tcpSockets_consume_effect.mp run with
+  | badHandle row => exact ⟨[], by simp only [tcpConsumeCalls, row, Std.bind_ok], .unknown row⟩
+  | noConnection row held =>
+    obtain rfl := tcp_recv_name_refused held
+    exact ⟨[], by simp only [tcpConsumeCalls, row, held, Std.bind_ok], .unnamed row held⟩
+  | zero row held zero =>
+    exact ⟨[], by simp only [tcpConsumeCalls, row, held, Std.bind_ok, eq_true zero, ↓reduceIte], .nothing row held zero⟩
+  | tooMany row held runs _ showed over =>
+    have some_ : count ≠ 0#usize := by rintro rfl; exact over (.inl (Nat.zero_le _))
+    exact ⟨[], by simp only [tcpConsumeCalls, row, held, Std.bind_ok, eq_false some_, ↓reduceIte, runs, showed,
+      eq_false over], .past row held runs showed over⟩
+  | taken row held some_ runs _ showed fits _ called =>
+    exact ⟨_, by simp only [tcpConsumeCalls, row, held, Std.bind_ok, eq_false some_, ↓reduceIte, runs, showed,
+        eq_true fits, called],
+      .took row held (Nat.pos_of_ne_zero fun zero => some_ (UScalar.eq_of_val_eq zero)) runs
+        (fits.elim (Nat.le_add_right_of_le ·) (·.2)) called⟩
 
 #print axioms tcp_send_slice_cases
 #print axioms tcp_recv_slice_cases
