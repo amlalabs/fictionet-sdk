@@ -218,7 +218,7 @@ theorem udpSockets_send_written_retained_outcome
     rw [frame]; exact .refl _ _
   | moved _ _ _ _ _ rows _ frame | refused _ _ _ _ _ rows _ frame =>
     exact ⟨by rw [frame], rows.count, rows.rows⟩
-  | @queued _ slot entry row tx loc check selected reserved placed _ appended rows _ frame found held =>
+  | @queued _ slot entry row tx loc check selected reserved placed _ appended rows _ frame found goes =>
     intro usBefore len to_ written rec
     obtain rfl : rec.slot = slot :=
       core.result.Result.Ok.inj (Library.ok_inj (rec.rowOfAfter.symm.trans selected.selected))
@@ -228,7 +228,7 @@ theorem udpSockets_send_written_retained_outcome
     obtain rfl := Option.some.inj (here.symm.trans at_)
     obtain rfl := Option.some.inj (Library.ok_inj (rows.read.symm.trans rec.rowAfter))
     obtain ⟨waited, met', pay', view, _, kept, bytes_⟩ := appended.view rec.viewAfter
-    refine ⟨tx, waited, met', pay', udpSplitMeta rec.row e loc check, check, rows.wrote, rows.count, rows.other, ?_, held, ?_,
+    refine ⟨tx, waited, met', pay', udpSplitMeta rec.row e loc check, check, rows.wrote, rows.count, rows.other, ?_, udpSource_held goes, ?_,
       ?_, ?_, ?_, view,
       kept.trans (waiting_same rec.keepsLive), bytes_.trans ?_⟩
     · rw [pending] at found

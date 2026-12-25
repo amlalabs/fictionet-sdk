@@ -94,7 +94,7 @@ theorem keepsProgram_udpSendRoom (handle : sockets.UdpHandle) (minted : handle.t
   generalize back (loanReturned answer written) = now at done placed ⊢
   cases done with
   | invalidHandle | noRow => exact table.entries_kept rfl (.of_same fun _ => rfl) told_.2.2.1 placed
-  | ends _ _ _ kept | unheld _ _ _ _ _ kept | full _ _ _ _ kept =>
+  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept =>
     have entries : now.entries = before.sockets.udp.entries := by rw [kept.frame]
     exact table.entries_kept entries (.of_same kept.rows.rows) told_.2.2.1 placed
   | room selected _ _ _ shown_ filled rows entries =>

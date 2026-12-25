@@ -145,7 +145,7 @@ private theorem endsNow_too_large {udp : sockets.UdpMemory UM UE U P Rows Addr} 
   | ends read refused =>
     obtain rfl := Option.some.inj (Library.ok_inj (rowAt.symm.trans read))
     simpa only [core.result.Result.Err.injEq] using sendEnds_too_large port remotePort given found refused
-  | unheld read taken =>
+  | source read taken =>
     obtain rfl := Option.some.inj (Library.ok_inj (rowAt.symm.trans read))
     refine iff_of_false (by simp) fun over => ?_
     cases (sendEnds_too_large port remotePort given found taken).2 over
@@ -214,7 +214,7 @@ theorem udpSockets_send_room_too_large {udp : sockets.UdpMemory UM UE U P Rows A
     obtain rfl := Option.some.inj (Library.ok_inj (rowAt.symm.trans read))
     rw [mode] at refused
     simpa only [core.result.Result.Err.injEq] using sendEnds_too_large port remotePort given found refused
-  | unheld sel read taken | full sel read taken =>
+  | source sel read taken | full sel read taken =>
     obtain ⟨rfl, rfl⟩ := selected.unique sel
     obtain rfl := Option.some.inj (Library.ok_inj (rowAt.symm.trans read))
     rw [mode] at taken
@@ -303,7 +303,7 @@ theorem udpSockets_send_slice_v6_disabled {udp : sockets.UdpMemory UM UE U P Row
     cases now with
     | noRow _ missing => rw [rowAt] at missing; cases Library.ok_inj missing
     | ends _ refused => cases sendEnds_v6_disabled v6 disabled refused; rfl
-    | unheld => rfl
+    | source => rfl
   | full _ _ taken => cases sendEnds_v6_disabled v6 disabled taken
   | queued _ taken => cases sendEnds_v6_disabled v6 disabled taken
 
@@ -332,7 +332,7 @@ theorem udpSockets_send_room_v6_disabled {udp : sockets.UdpMemory UM UE U P Rows
     obtain ⟨rfl, rfl⟩ := selected.unique sel
     rw [rowAt] at missing; cases Library.ok_inj missing
   | ends _ _ refused => cases sendEnds_v6_disabled v6 disabled refused; rfl
-  | unheld => rfl
+  | source => rfl
   | full _ _ taken => cases sendEnds_v6_disabled v6 disabled taken
   | room _ taken => cases sendEnds_v6_disabled v6 disabled taken
 

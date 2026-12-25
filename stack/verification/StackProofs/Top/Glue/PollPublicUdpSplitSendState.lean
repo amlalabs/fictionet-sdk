@@ -119,14 +119,13 @@ inductive UdpSendRoomCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before 
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
       (refused : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Err why)) (kept : UdpRoomRefused udp before after) :
       UdpSendRoomCall udp before st handle len to_ written (.Err why) after
-  /-- The source is named and not held by the stack, or a wildcard with no source of its family. -/
-  | unheld {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P}
+  /-- The source may not go. -/
+  | source {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P}
       {ends : addresses.Address × addresses.Address × SourceCheck}
       (selected : UdpSplitEntryAt udp before handle slot entry)
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
       (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok ends))
-      (named : ends.2.2 ≠ .Unspecified)
-      (unheld : UdpSourceUnheld st ends.1)
+      (refused : udpSourceRefused st row.bootstrap ends = ok true)
       (kept : UdpRoomRefused udp before after) :
       UdpSendRoomCall udp before st handle len to_ written (.Err .Unaddressable) after
   /-- The send queue has no run of `len` octets, or no entry, free. -/
@@ -152,7 +151,7 @@ inductive UdpSendRoomCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before 
       (entries : UdpSplitEntryWritten udp before.entries after.entries slot entry
         (udpEntryReserved entry ⟨to_, place, len, udpFromZero check⟩))
       (frame : after = { before with udp := { before.udp with rows := after.udp.rows }, entries := after.entries })
-      (held : check = .Unspecified ∨ udpStackHolds st loc = true) :
+      (goes : udpSourceRefused st row.bootstrap (loc, to_.remote.address, check) = ok false) :
       UdpSendRoomCall udp before st handle len to_ written (.Ok first) after
 
 /-- The entry `send_written` queues from `row` for the reservation in `entry`, once it
@@ -200,7 +199,7 @@ inductive UdpSendWrittenCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (befo
       (frame : after = { before with udp := { before.udp with rows := after.udp.rows }, entries := after.entries }) :
       UdpSendWrittenCall udp before st handle (.Err .InvalidCount) after
   /-- The place is free, and native code refuses the datagram now, as `send_slice` would:
-  the addresses, the ports or the size are refused, or the stack does not hold the source.
+  the addresses, the ports or the size are refused, or the source may not go.
   The reservation is lost and no row changes. -/
   | refused {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P}
       {why : sockets.udp.UdpSendError}
@@ -236,7 +235,7 @@ inductive UdpSendWrittenCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (befo
       (frame : after = { before with udp := { before.udp with rows := after.udp.rows }, entries := after.entries })
       (found : udpSendEnds udp before st entry.df_mode row entry.pending.to entry.pending.len =
         ok (.Ok (loc, entry.pending.to.remote.address, check)))
-      (held : check = .Unspecified ∨ udpStackHolds st loc = true) :
+      (goes : udpSourceRefused st row.bootstrap (loc, entry.pending.to.remote.address, check) = ok false) :
       UdpSendWrittenCall udp before st handle (.Ok ()) after
 
 end StackGlue.Poll
