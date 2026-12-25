@@ -55,9 +55,9 @@ theorem AccountedLog.answers {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U12
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) earlier.runs
   refine ⟨owedMade_timed made called, ?_⟩
   rcases ipNativeRoutedRuns_answers4 runs step answered.block mtu made called (by omega) with
-    came | ⟨_, p, _, _, _, _, rule, -, reports⟩
+    came | ⟨now, p, link, why, owe, _, rule, -, reports⟩
   · exact came
-  · have whole : wholeEvent e = some _ := by
+  · have whole : wholeEvent e = some (.handBack4 now p link why owe) := by
       cases e with
       | evolved e => cases e <;> cases rule <;> rfl
       | _ => cases rule

@@ -404,7 +404,8 @@ theorem routed_v4_icmp_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
   · cases out with
     | none => obtain ⟨_, _, rfl⟩ := error; exact False.elim readUp
     | transport => obtain ⟨_, _, rfl⟩ := error; exact False.elim readUp
-    | error => exact .up closed (RoutedV4Obs.quiet seen quiet) done readUp (Or.inl error)
+    | error =>
+      exact .up closed (RoutedV4Obs.quiet seen quiet) done readUp (.inl error) (by obtain ⟨_, _, rfl⟩ := error; exact nofun)
 
 #print axioms routed_v4_echo_arrival
 #print axioms routed_v4_redirect_arrival
