@@ -33,12 +33,4 @@ theorem TextSince.of_arrive (from_ : TextSince mem s nm since)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
     (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since := sorry
 
-/-- A call of the application. -/
-theorem TextSince.of_host_call (from_ : TextSince mem s nm since)
-    (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {q : TcpSettleCall} {a : TcpSettleAnswer}
-    (admitted : (tcpHostApiWithSettleOn mem deviceMtu).admits s q)
-    (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now q = ok (a, s'))
-    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
-    (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since := sorry
-
 end TcpTop
