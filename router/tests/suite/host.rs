@@ -154,6 +154,17 @@ fn a_net_on_the_router_takes_connections_through_every_port() {
 }
 
 #[test]
+fn the_net_hears_a_routers_own_address_when_it_asks_an_anycast_one() {
+    let mut r = rig(&[IP, IP], vec![]);
+    assert_eq!(r.router.receive(at_ms(0)), None);
+    let request = echo_request(packet6(ula(0, 1), ula(1, 0), 100, 64));
+    sends(&mut r, &request);
+    let reply = r.router.receive(at_ms(0)).unwrap().to_vec();
+    assert_eq!(reply[40..42], [129, 0]);
+    assert_eq!(reply[8..24], ula(0, 1).to_be_bytes());
+}
+
+#[test]
 fn errors_about_what_the_net_sends_come_back_to_it() {
     // The Net's link takes 1500 octets and port 1 only 576.
     let mut r = rig(&[IP, (Medium::Ip, 576)], vec![]);

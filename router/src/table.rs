@@ -413,21 +413,18 @@ where
     /// one it was sent to, or for one sent to a group or an anycast address
     /// the one of its port nearest to the sender (RFC 4443 section 4.2).
     fn answerer(&self, from: Origin, seen: &Seen<'_>) -> Option<Address> {
+        let ports = self.ports.all();
         let to = seen.destination;
-        let Origin::Port(port) = from else {
-            return if owns(self.ports.all(), from, to) {
-                Some(to)
-            } else {
-                None
-            };
-        };
-        if interface::has_unicast(self.ports.all(), to) {
+        if interface::has_unicast(ports, to) {
             return Some(to);
         }
-        if owns(self.ports.all(), from, to) || is_group_of_routers(to) {
-            return interface::source_for(self.ports.all(), port, seen.source);
+        if !owns(ports, from, to) && !is_group_of_routers(to) {
+            return None;
         }
-        None
+        match from {
+            Origin::Port(port) => interface::source_for(ports, port, seen.source),
+            Origin::Host => self.source_towards(Hop::Host, seen.source),
+        }
     }
 
     /// What else becomes of a packet for `address` on the link of `port` than
