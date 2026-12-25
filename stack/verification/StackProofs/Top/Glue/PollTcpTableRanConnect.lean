@@ -36,6 +36,13 @@ theorem tcp_open_active_once_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks
   tcp_ask_open_calls law (fun _ kept called => .of_open_active (kept.trans set) v6 asked called)
     (StackEffect.tcpSockets_open_active_once_ran run)
 
+/-- `retry_ephemeral` makes a try for each ephemeral port. -/
+theorem tcp_ephemeral_count : ∃ count, sockets.tcp.EPHEMERAL_COUNT = ok count ∧ count.val = 16384 := by
+  unfold sockets.tcp.EPHEMERAL_COUNT fictionet_layer_tcp.user.EPHEMERAL_FIRST
+  obtain ⟨count, subtracts, value, _⟩ := Library.ok_of_spec (U32.sub_spec (x := 65536#u32)
+    (y := UScalar.cast .U32 49152#u16) (by simp))
+  exact ⟨count, by simpa only [lift, Std.bind_ok] using subtracts, by simpa using value⟩
+
 variable (tcp) in
 /-- The host calls of the loop of `retry_ephemeral`, read off its own end test: while tries are left,
 those of the OPEN from the next port, and again while the host says the ends are taken. -/

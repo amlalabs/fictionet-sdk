@@ -3,6 +3,7 @@ import StackProofs.Top.Accept.PolledLeaving
 import StackProofs.Top.Accept.PolledRoom
 import StackProofs.Top.Accept.PolledTables
 import StackProofs.Top.Accept.SettledKept
+import StackProofs.Top.Accept.TcpOnClock
 
 /-! # The ledger after a finished poll
 
@@ -44,7 +45,7 @@ theorem StandsWith.program_finished (stands : StandsWith codeOffsets s n before 
     interface_polled stands.reached stands.settings isPoll shown tells clock
   have ends : FinishesPoll step.call := shown.said ▸ finished
   obtain rfl : told = g := tells.2.2 (by rw [shown.said]; revert finished; cases shownBy call <;> simp [FinishesPoll, onInterface])
-  have kept := (saw.poll_kept isPoll).1
+  have kept := (saw.poll_kept (StackAcceptJoin.polls_shownBy call ▸ isPoll)).1
   have onTcp := stands.tcpTable_polled (step := step) (tcpNow := tcpNow) isPoll valid reached read kept
     (fun h e named => stands.program.tcp_room_polled stands.lent (tcp_aged call isPoll)
       (tcp_slot_polled call _ finished) named (by

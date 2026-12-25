@@ -32,13 +32,14 @@ theorem keepsProgram_pollMaintenance {p : PublicProfile} {before : p.State} {s :
   have same := Program.after_tcp codeOffsets s told step (r.and (recordsSeen seen items)) (recordsSeen seen items)
     tcpNow noPoll noFrame
   have kept := (saw.poll_kept rfl).1
+  have isPoll : polls (shownBy (.pollMaintenance (p := p) (before := before) timestamp next nextSockets ran)) = true := rfl
   obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.mp ran
   have onTcp := stands.tcpTable_polled (step := step) (tcpNow := tcpNow) rfl valid reached read kept
     (fun h e named => let is := stands.program.tcp h e named; ⟨by rw [same.room]; exact is.room, is.dated⟩)
     (fun row e at_ leaves => by rw [same.leaving]; exact stands.program.leaving row e at_ leaves)
     (fun _ ⟨_, _, _, _, _, _, _, _, _, _, _, _, came, _⟩ => by rw [noFrame] at came; cases came)
     (fun _ ⟨_, _, _, _, some_, _⟩ => (some_ noFrame).elim)
-  have onUdp := stands.udpTable_polled (step := step) (tcpNow := tcpNow) rfl read kept
+  have onUdp := stands.udpTable_polled (step := step) (tcpNow := tcpNow) isPoll read kept
   exact { onTcp, onUdp with
     limit, anyIp, now, addrs, given, tcpNow := clocked
     settled := settledOf_after_non_poll_of_tells _ rfl stands.program.settled shown tells }

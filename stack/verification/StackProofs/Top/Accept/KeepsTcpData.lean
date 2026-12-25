@@ -200,7 +200,7 @@ theorem keepsProgram_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, made, went⟩ := public_tcp_send_slice_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) p.storage.tcpBuffers
-    (fun _ _ place => ⟨(open_resolution_rows_ringWf stands.reached.tcp place).1, stands.reached.tcp.owned_of_send place⟩)
+    (fun _ _ place => ⟨(open_resolution_rows_ringWf stands.reached.tcp.1 place).1, stands.reached.tcp.1.owned_of_send place⟩)
     ran
   obtain ⟨_, made', case_⟩ := tcp_send_slice_cases p.storage.tcpLayer ran
   obtain rfl := Library.ok_inj (made.symm.trans made')
@@ -242,7 +242,7 @@ theorem keepsProgram_tcpSendWritten (handle : sockets.TcpHandle) (minted : handl
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, made, went⟩ := public_tcp_send_written_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) p.storage.tcpEntries p.storage.tcpBuffers
-    (fun _ _ place => (open_resolution_rows_ringWf stands.reached.tcp place).1) ran
+    (fun _ _ place => (open_resolution_rows_ringWf stands.reached.tcp.1 place).1) ran
   obtain ⟨_, made', case_⟩ := tcp_send_written_cases (laws := p.storage.tcpLayer) p.storage.tcpEntries ran
   obtain rfl := Library.ok_inj (made.symm.trans made')
   have told_ := tells.1
@@ -274,7 +274,7 @@ theorem keepsProgram_tcpRecvSlice (handle : sockets.TcpHandle) (minted : handle.
     · exact fun program tells => tells.2.1 ▸ program
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, made, went⟩ := public_tcp_recv_slice_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (opens := fun _ => False) (fun _ _ place => (open_resolution_rows_ringWf stands.reached.tcp place).2) ran
+    (opens := fun _ => False) (fun _ _ place => (open_resolution_rows_ringWf stands.reached.tcp.1 place).2) ran
   obtain ⟨_, made', case_⟩ := tcp_recv_slice_cases p.storage.tcpLayer ran
   obtain rfl := Library.ok_inj (made.symm.trans made')
   have told_ := tells.1

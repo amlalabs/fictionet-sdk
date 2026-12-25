@@ -33,7 +33,7 @@ private theorem keeps_ending {next : p.TcpTable} {call : PublicCall p before (be
     (one : calls = [(.inl (asked, tcpNoOctets), .inl (answer, []))]) (ends : ∃ who, asked = .Abort who ∨ asked = .Close who)
     (stands : StandsWith codeOffsets s n before m g r)
     (reached : PublicReached p (before.withTcp next) (m.tcpRan steps calls)) (named : call.TcpCallsOf calls)
-    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu (fun _ => False) true before.sockets.tcp calls next)
+    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu (fun _ => False) before.sockets.tcp calls next)
     (shown : StepOf call step)
     (tells : Tells codeOffsets s (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
       { tcpLog := steps, tcpEvents := tcpHostEvents calls } g told step)

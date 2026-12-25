@@ -27,12 +27,8 @@ theorem ProgramOf.with_shown {state : p.State} {g : Program} {r : Records} (prog
     (holds : ShownReceivable o s { g with shown := shown' } r) :
     ProgramOf o s state { g with shown := shown' } r :=
   { program with
-    tcp := fun h e named =>
-      let old := program.tcp h e named
-      ⟨old.named, old.nm, old.listens, old.icmp, old.abandoned, old.options, old.room⟩
-    udp := fun h e named =>
-      let old := program.udp h e named
-      ⟨old.named, old.options, old.error, old.slot, old.placed, old.draft⟩
+    tcp := fun h e named => { program.tcp h e named with }
+    udp := fun h e named => { program.udp h e named with }
     shown := holds
     given := program.given.frame rfl rfl rfl }
 
@@ -42,12 +38,8 @@ theorem ProgramOf.with_next {state : p.State} {g : Program} {r : Records} (progr
     (holds : ∀ h d, next' h = some d → h ∈ g.udps ∧ UdpHeadIs state.sockets.udp h d) :
     ProgramOf o s state { g with next := next' } r :=
   { program with
-    tcp := fun h e named =>
-      let old := program.tcp h e named
-      ⟨old.named, old.nm, old.listens, old.icmp, old.abandoned, old.options, old.room⟩
-    udp := fun h e named =>
-      let old := program.udp h e named
-      ⟨old.named, old.options, old.error, old.slot, old.placed, old.draft⟩
+    tcp := fun h e named => { program.tcp h e named with }
+    udp := fun h e named => { program.udp h e named with }
     next := holds
     given := program.given.frame rfl rfl rfl }
 

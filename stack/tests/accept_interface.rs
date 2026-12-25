@@ -221,7 +221,7 @@ fn fresh_interface_holds_initial_ledger_state() {
         assert_eq!(iface.now().total_micros(), 7000);
         assert_eq!(iface.addressing().n4, 0);
         assert_eq!(iface.addressing().n6, 0);
-        assert!(iface.ip_addrs().is_empty());
+        assert_eq!(iface.ip_addrs(), []);
         assert!(iface.routes().is_empty());
         for g4 in [0_u32, 0x0A00_0001, 0xE000_0001, 0xE000_00FB, 0xEF01_0203] {
             assert!(!iface.stack().has_group4(g4));
@@ -237,42 +237,14 @@ fn fresh_interface_holds_initial_ledger_state() {
     }
 }
 
-/// Every remaining setter on the interface keeps the parts of `GivenOf` it does not change, and
-/// updates only the part it sets when accepted.
+/// A group is held from when it is joined until it is left, and no address that cannot be joined is.
 #[test]
-fn remaining_interface_setters_keep_and_update_given_state() {
+fn multicast_groups_are_held_until_they_are_left() {
     for (medium, address) in [
         (Medium::Ethernet, Some([2, 0, 0, 0, 0, 1])),
         (Medium::Ip, None),
     ] {
         let mut iface = iface(medium, address);
-        let cidr1 = GivenCidr {
-            address: Address::V4([10, 0, 0, 1]),
-            prefix_len: 24,
-        };
-        let cidr2 = GivenCidr {
-            address: Address::V4([10, 0, 0, 2]),
-            prefix_len: 24,
-        };
-        let bad_cidr = GivenCidr {
-            address: Address::V4([224, 0, 0, 1]),
-            prefix_len: 24,
-        };
-        let route = GivenRoute {
-            cidr: GivenCidr {
-                address: Address::V4([0, 0, 0, 0]),
-                prefix_len: 0,
-            },
-            via_router: Address::V4([10, 0, 0, 254]),
-            preferred_until: None,
-            expires_at: None,
-        };
-
-        assert!(iface.set_routes(&[route]));
-        assert!(iface.set_ip_addrs(&[cidr1]));
-        assert_eq!(iface.ip_addrs(), [cidr1]);
-        assert!(one_route(iface.routes(), &route));
-
         // Join and leave IPv4 multicast groups.
         let g4a = 0xE000_00FB_u32;
         let g4b = 0xEF01_0203_u32;
@@ -315,33 +287,70 @@ fn remaining_interface_setters_keep_and_update_given_state() {
         assert!(iface.stack().has_group6(g6b));
         assert!(!iface.stack_mut().leave_group6(g6a));
         assert!(iface.stack().has_group6(g6b));
+    }
+}
+
+/// Every remaining setter on the interface keeps the parts of `GivenOf` it does not change, and
+/// updates only the part it sets when accepted.
+#[test]
+fn remaining_interface_setters_keep_and_update_given_state() {
+    for (medium, address) in [
+        (Medium::Ethernet, Some([2, 0, 0, 0, 0, 1])),
+        (Medium::Ip, None),
+    ] {
+        let mut iface = iface(medium, address);
+        let cidr1 = GivenCidr {
+            address: Address::V4([10, 0, 0, 1]),
+            prefix_len: 24,
+        };
+        let cidr2 = GivenCidr {
+            address: Address::V4([10, 0, 0, 2]),
+            prefix_len: 24,
+        };
+        let bad_cidr = GivenCidr {
+            address: Address::V4([224, 0, 0, 1]),
+            prefix_len: 24,
+        };
+        let route = GivenRoute {
+            cidr: GivenCidr {
+                address: Address::V4([0, 0, 0, 0]),
+                prefix_len: 0,
+            },
+            via_router: Address::V4([10, 0, 0, 254]),
+            preferred_until: None,
+            expires_at: None,
+        };
+
+        assert!(iface.set_routes(&[route]));
+        assert!(iface.set_ip_addrs(&[cidr1]));
+        assert_eq!(iface.ip_addrs(), [cidr1]);
+        assert!(one_route(iface.routes(), &route));
+
+        let g4 = 0xEF01_0203_u32;
+        let g6 = 0xFF02_0000_0000_0000_0000_0000_0000_00FC_u128;
+        assert!(iface.stack_mut().join_group4(g4));
+        assert!(iface.stack_mut().join_group6(g6));
+        let keeps = |iface: &Interface, cidr: GivenCidr| {
+            assert_eq!(iface.ip_addrs(), [cidr]);
+            assert!(one_route(iface.routes(), &route));
+            assert!(iface.stack().has_group4(g4));
+            assert!(iface.stack().has_group6(g6));
+        };
 
         // set_ip_addrs keeps routes and joined groups, updates ip_addrs only when accepted.
         assert!(!iface.set_ip_addrs(&[bad_cidr]));
-        assert_eq!(iface.ip_addrs(), [cidr1]);
-        assert!(one_route(iface.routes(), &route));
-        assert!(iface.stack().has_group4(g4b));
-        assert!(iface.stack().has_group6(g6b));
+        keeps(&iface, cidr1);
 
         assert!(!iface.set_ip_addrs(&[cidr1; 9]));
-        assert_eq!(iface.ip_addrs(), [cidr1]);
-        assert!(one_route(iface.routes(), &route));
-        assert!(iface.stack().has_group4(g4b));
-        assert!(iface.stack().has_group6(g6b));
+        keeps(&iface, cidr1);
 
         assert!(iface.set_ip_addrs(&[cidr2]));
-        assert_eq!(iface.ip_addrs(), [cidr2]);
-        assert!(one_route(iface.routes(), &route));
-        assert!(iface.stack().has_group4(g4b));
-        assert!(iface.stack().has_group6(g6b));
+        keeps(&iface, cidr2);
 
         // set_any_ip, set_reassembly_timeout, set_hardware_addr keep given lists and groups.
         iface.stack_mut().set_any_ip(true);
         assert!(iface.stack().any_ip());
-        assert_eq!(iface.ip_addrs(), [cidr2]);
-        assert!(one_route(iface.routes(), &route));
-        assert!(iface.stack().has_group4(g4b));
-        assert!(iface.stack().has_group6(g6b));
+        keeps(&iface, cidr2);
 
         assert!(
             iface
@@ -353,19 +362,13 @@ fn remaining_interface_setters_keep_and_update_given_state() {
                 .stack_mut()
                 .set_reassembly_timeout(Duration::from_micros(0))
         );
-        assert_eq!(iface.ip_addrs(), [cidr2]);
-        assert!(one_route(iface.routes(), &route));
-        assert!(iface.stack().has_group4(g4b));
-        assert!(iface.stack().has_group6(g6b));
+        keeps(&iface, cidr2);
 
         let _ = iface
             .stack_mut()
             .set_hardware_addr(Some([2, 0, 0, 0, 0, 9]));
         let _ = iface.stack_mut().set_hardware_addr(None);
-        assert_eq!(iface.ip_addrs(), [cidr2]);
-        assert!(one_route(iface.routes(), &route));
-        assert!(iface.stack().has_group4(g4b));
-        assert!(iface.stack().has_group6(g6b));
+        keeps(&iface, cidr2);
     }
 }
 
@@ -399,6 +402,21 @@ impl UdpMemory for FixedMem {
     type Entries = [UdpEntry; SOCKET_ROWS];
     fn set_addresses(held: &mut Addresses, addresses: Addresses) {
         *held = addresses;
+    }
+}
+
+fn udp_row() -> Socket<[Meta; UDP_QUEUED], [u8; MIN_RECEIVE_BUFFER]> {
+    Socket {
+        port: 0,
+        deferred: false,
+        wait_v6: WaitV6::None,
+        address: None,
+        checked4: SourceCheck::Unchecked,
+        checked6: SourceCheck::Unchecked,
+        remote: None,
+        bootstrap: Bootstrap::Off,
+        rx: Queue::new([Meta::EMPTY; UDP_QUEUED], [0; MIN_RECEIVE_BUFFER]),
+        tx: Queue::new([Meta::EMPTY; UDP_QUEUED], [0; MIN_RECEIVE_BUFFER]),
     }
 }
 
@@ -441,23 +459,11 @@ fn fresh_sockets() -> SocketSet<FixedMem, FixedMem> {
         size6_max: usize::MAX,
         ephemeral_key: [4; 32],
     };
-    let make_socket = || Socket {
-        port: 0,
-        deferred: false,
-        wait_v6: WaitV6::None,
-        address: None,
-        checked4: SourceCheck::Unchecked,
-        checked6: SourceCheck::Unchecked,
-        remote: None,
-        bootstrap: Bootstrap::Off,
-        rx: Queue::new([Meta::EMPTY; UDP_QUEUED], [0; MIN_RECEIVE_BUFFER]),
-        tx: Queue::new([Meta::EMPTY; UDP_QUEUED], [0; MIN_RECEIVE_BUFFER]),
-    };
     let udp = Udp::new(
         &udp_cfg,
         &udp_host,
         UdpArenas {
-            rows: [make_socket(), make_socket()],
+            rows: [udp_row(), udp_row()],
             addresses: Addresses::NONE,
         },
     )

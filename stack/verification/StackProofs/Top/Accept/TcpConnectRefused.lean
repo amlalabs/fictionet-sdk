@@ -14,6 +14,7 @@ set_option autoImplicit false
 namespace StackAccept
 
 open StackGlue.Poll
+open TcpLayerTopJoin (LayerEvSettle)
 
 variable {cx cx' : iface.context.Context} {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint}
   {source : addresses.Address} {drawn : Bool} {mtu : U32}
@@ -34,11 +35,13 @@ theorem mayConnect_of_active_ends (device : cx.device_ip_mtu = mtu)
   have family := (active_ends_chosen run).2.1
   have wide a (there : remote.address = .V6 a) : TcpProtoSpec.HostCalls.tcpV6Device mtu :=
     .inr (device ▸ tcp_active_ends_v6 run a there)
-  unfold sockets.tcp_calls.bad_remote at good
-  cases there : remote.address <;> cases source <;> simp only [there, isV6, reduceCtorEq] at family <;>
-  · simp only [there, lift, Std.bind_ok, Result.ok.injEq, Bool.or_eq_false_iff] at good
-    exact ⟨_, by rw [there]; exact TcpEffect.network_of_eq _ _, port, by simp [TcpEffect.unspecifiedRemote, good],
-      by simp [TcpEffect.invalidRemote, good], wide⟩
+  obtain ⟨there | there, _⟩ := remote <;> rcases source with here | here <;> simp only [isV6, reduceCtorEq] at family <;>
+    simp only [sockets.tcp_calls.bad_remote, lift, Std.bind_ok, Result.ok.injEq, Bool.or_eq_false_iff] at good
+  · refine ⟨.V4 (core.num.U32.from_be_bytes here) (core.num.U32.from_be_bytes there), ?_, port, ?_, ?_, wide⟩ <;>
+      simp only [TcpEffect.network_of_eq, lift, Std.bind_ok, TcpEffect.unspecifiedRemote, TcpEffect.invalidRemote, good,
+        Bool.or_false]
+  · refine ⟨.V6 (core.num.U128.from_be_bytes here) (core.num.U128.from_be_bytes there), ?_, port, ?_, ?_, wide⟩ <;>
+      simp only [TcpEffect.network_of_eq, lift, Std.bind_ok, TcpEffect.unspecifiedRemote, TcpEffect.invalidRemote, good]
 
 variable {p : PublicProfile} {ts next : p.TcpTable} {config : fictionet_layer_tcp.memory.Config}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {log : List TcpLayerTopJoin.TcpSettleEv}
@@ -67,15 +70,15 @@ theorem tcp_connect_refused (device : cx.device_ip_mtu = mtu)
     cases Library.ok_inj (read'.symm.trans read)
     cases past.symm.trans opens
   | ends _ _ _ none_ => cases Library.ok_inj (none_.symm.trans chosen)
-  | @asked _ _ _ _ context port mid host opened _ _ _ row' read' _ chosen' port_ aborted wide open_ ended =>
+  | @asked _ _ _ _ _ port mid host opened _ _ _ row' read' _ chosen' port_ aborted wide open_ ended =>
     cases Library.ok_inj (row'.symm.trans row)
     cases Library.ok_inj (read'.symm.trans read)
     cases Library.ok_inj (chosen'.symm.trans chosen)
     cases Library.ok_inj wide
     obtain ⟨net, may⟩ := mayConnect_of_active_ends device chosen
-    have set : context.device_ip_mtu = mtu := (tcp_connect_keeps_device_mtu run).trans device
+    have set : cx'.device_ip_mtu = mtu := (tcp_connect_keeps_device_mtu run).trans device
     have asks : Asks p.storage.tcpLayer config key cookieKey mtu given nm
-        { mid with host := { mid.host with device_mtu := context.device_ip_mtu } } := by
+        { mid with host := { mid.host with device_mtu := cx'.device_ip_mtu } } := by
       obtain ⟨_, held, slot, -, -, is⟩ := id stands
       obtain rfl := Library.ok_inj (read.symm.trans (tcp_state_at slot.choose_spec.2.2))
       rw [is] at aborted opens
@@ -83,11 +86,13 @@ theorem tcp_connect_refused (device : cx.device_ip_mtu = mtu)
       next aborts =>
         obtain ⟨_, -, ran⟩ := tcp_abort_before_open_calls (laws := p.storage.tcpLayer) (mtu := mtu)
           (opens := fun _ => True) p.storage.tcpLayer.rows aborted
-        exact ⟨⟨_, ran.1.related rel⟩, set, tcp_abort_before_open_left p.storage.tcpLayer stands
-          (fun closed => by rw [closed] at aborts; cases aborts) aborted⟩
+        obtain ⟨_, there⟩ := ran.1.related rel
+        have closed := tcp_abort_before_open_left p.storage.tcpLayer stands
+          (fun closed => by rw [closed] at aborts; cases aborts) aborted
+        exact ⟨⟨_, _, there⟩, set, closed⟩
       next quiet =>
         cases Library.ok_inj aborted
-        obtain rfl : state = .Closed := by cases state <;> first | rfl | cases opens | exact absurd rfl quiet
+        obtain rfl : state = .Closed := by cases state <;> first | rfl | exact absurd rfl quiet | cases opens
         exact ⟨⟨_, _, rel⟩, set, stands⟩
     have drew : drawn = decide (from_.port = 0#u16) ∧ (drawn = true → Ephemeral port) ∧
         (drawn = false → port = from_.port) := by
@@ -101,7 +106,7 @@ theorem tcp_connect_refused (device : cx.device_ip_mtu = mtu)
       obtain ⟨is, rfl⟩ := ended
       cases said.trans is
       have cause := asks.open_active_refused may drew.2.1 open_
-      refine ⟨?_, drew.1, cause.imp (fun ⟨_, taken⟩ => ⟨net, may.net, fun other asked => taken other ?_⟩) (·.2)⟩
+      refine ⟨?_, drew.1, cause.imp (fun ⟨_, taken⟩ => ⟨net, may.addresses, fun other asked => taken other ?_⟩) (·.2)⟩
       · rcases cause with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
       · cases drawn with
         | true => exact asked

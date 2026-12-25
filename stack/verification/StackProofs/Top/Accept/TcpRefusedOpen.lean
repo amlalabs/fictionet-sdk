@@ -65,7 +65,7 @@ theorem StandsWith.listen_refused {endpoint : sockets.ListenEndpoint} {next : p.
     · exact absurd (rel.unopened slot late there (same.trans unopened.generation)).reset owes
     · exact absurd unopened.closed open_
   · rcases found with held | ⟨open_, -, late, there, same, -, is⟩
-    · obtain ⟨st, state, aborts, full⟩ := held.on_record rel
+    · obtain ⟨st, state, aborts, full⟩ := TcpTop.ResetHeld.on_record (s := tcpAtMtu next.host s.mtu) held rel
       exact .inl ⟨_, st, has, state, aborts, full⟩
     · refine .inr ⟨⟨_, has, connectionNow_of_log ((TcpTop.open_row_live rel there.choose_spec.2.2 same
         (is ▸ open_)).mono fun _ _ is => ⟨is.1, is.2.1, trivial⟩)⟩, fun _ _ has' read' => ?_⟩

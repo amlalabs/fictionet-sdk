@@ -167,7 +167,7 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
   have moved {reads : U64} (moved : TcpTablePolled p.tcp p.udp reads before.sockets.tcp after.sockets) :
       TcpLeavingKept p.tcp after.sockets.tcp :=
     moved.leaving_kept entries laws (reached.tcpTableKept table call).seated
-      (fun off _ _ slot => TcpTop.reports_none later.tcp off slot) kept
+      (fun off _ _ slot => TcpTop.reports_none later.tcp.1 off slot) kept
   cases isPoll : polls (shownBy call) with
   | true => exact moved (reached.tcp_polled call isPoll).choose_spec
   | false =>
