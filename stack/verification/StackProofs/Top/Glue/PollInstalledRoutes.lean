@@ -36,4 +36,21 @@ theorem InstalledRoutesFrom.of_context {s : iface.InterfaceOf R MB}
     (h : InstalledContextRoutes s) : InstalledRoutesFrom s s.cx.addressing := by
   simpa [InstalledRoutesFrom] using h
 
+/-- At full capacity, the installed rows are the requested prefixes. -/
+theorem InstalledContextRoutes.requested {s : iface.InterfaceOf R MB}
+    (installed : InstalledContextRoutes s) (limits : s.stack.ip.host.route_limits = (8#usize, 8#usize)) :
+    s.stack.ip.host.routes4.val.take s.stack.ip.host.routes4_len.val =
+      s.cx.addressing.routing.routes4.val.take s.cx.addressing.routing.routes4_len.val ∧
+    s.stack.ip.host.routes6.val.take s.stack.ip.host.routes6_len.val =
+      s.cx.addressing.routing.routes6.val.take s.cx.addressing.routing.routes6_len.val := by
+  obtain ⟨len4, len6, rows4, rows6⟩ := installed
+  have full_prefix {α : Type} (rows : Array α 8#usize) (n : Usize) :
+      rows.val.take (effectiveRouteCount n 8#usize) = rows.val.take n.val := by
+    have size : rows.val.length = 8 := rows.property
+    exact List.take_eq_take_iff.mpr (by simp [effectiveRouteCount, size])
+  rw [limits] at len4 len6
+  exact ⟨rows4.trans (by rw [len4]; exact full_prefix _ _), rows6.trans (by rw [len6]; exact full_prefix _ _)⟩
+
+#print axioms InstalledContextRoutes.requested
+
 end StackGlue.Poll
