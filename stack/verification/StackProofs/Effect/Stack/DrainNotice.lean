@@ -406,6 +406,7 @@ theorem unreachable_empty (ip : StackIp R MB) (hop : fictionet_core.addresses.Ad
   unfold icmp.Icmp.drop_to
   rw [icmp.Icmp.drop_to_loop]
   simp [hicmp]
+  rw [← hicmp]
 
 /-- Dropping the messages owed to a hop keeps IP's IPv6 configuration. -/
 theorem unreachable_six (ip ip' : StackIp R MB) (hop : fictionet_core.addresses.Address)
