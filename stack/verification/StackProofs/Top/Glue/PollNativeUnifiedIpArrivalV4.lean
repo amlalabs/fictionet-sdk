@@ -1,11 +1,7 @@
-import IpLayer.Top.Arrive.Settings
-import IpLayer.Top.Arrive.Packet
 import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Fragment
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4ControlLocal
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalControl
-import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixEmit
-import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixArrive
 
 /-! Every native IPv4 packet arrival on the unified relation: whole,
 malformed, unaddressed, acquiring and fragmented packets, with the delivery,
@@ -105,10 +101,10 @@ variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
   {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
 
-/-- A local state one or more calls reached is the state of the relation, with the IPv6 table it has. -/
+/-- A local state one or more calls reached is the state of the relation, with the table limits it has. -/
 theorem IpNativeUnifiedAt.of_v4_reached (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     {a : StackDriven.IpState R MB} {q : Whole.State} {l' : List IpNativeRoutedEv} {h' : List IpEv}
-    (six : a.host.six = s.host.six) (limits : tableLimits a.host = tableLimits s.host)
+    (limits : tableLimits a.host = tableLimits s.host)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 a q)
     (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l' { st with q := q })
     (kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l' h')
@@ -116,7 +112,7 @@ theorem IpNativeUnifiedAt.of_v4_reached (atSt : IpNativeUnifiedAt c₀ e4₀ g4 
     (errors : ErrorsCounted a.host.limit4 a.host.now.val (errorTimes4 l'))
     (control : Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l' { st with q := q })
     (left : IpLeftOnly c₀ e4₀ g4 g6 six₀ ctor l' h')
-    (plain : (∀ ev ∈ l', TakesNoRedirect c₀ ev) → redirOf b.host = none ∧ DefaultHops4 c₀ l' { st with q := q }) :
+    (plain : (∀ ev ∈ l', TakesNoRedirect c₀ ev) → redirOf a.host = none ∧ DefaultHops4 c₀ l' { st with q := q }) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 a l' h' { st with q := q } :=
   { atSt with
     places := atSt.places.kept limits
@@ -129,99 +125,28 @@ theorem IpNativeUnifiedAt.of_v4_reached (atSt : IpNativeUnifiedAt c₀ e4₀ g4 
     v6_entries := ready.v6_entries
     kept := kept, now_eq := latest, errors := latest ▸ errors, aged := ready.aged, control := control, left := left }
 
-/-- The unified relation with its quiet tail reads its own state, with the IPv6 table and the table limits the
-call found. -/
+/-- The unified relation with its quiet tail reads its own state, with the table limits the call found. -/
 theorem IpNativeUnifiedAt.routedV4View_quiet {l₀ : List IpNativeRoutedEv}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st True l₀
       (IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀)
-<<<<<<< HEAD
-      (ReadsShadowSix s e6) where
-  sixHeld := atSt.inv.six.held
-  sixDefault := by
-    unfold Whole.Six.defaultRouter
-    rw [atSt.inv.six.gateway, atSt.inv.six.router]
-    rfl
-  arrive := fun {a b now p link a' b'} ⟨six, limits, shadow⟩ run => by
-    subst shadow
-    obtain ⟨s', actual, six', -, shadow'⟩ := sixLim_transport
-      (f := fun ip => (ipTakes R MB).arrive ip now (.Packet (.Ipv4 p link)))
-      (fun ip configured limit => ip_takes_packet_arrive_sixLim ip now p link configured limit) run
-    exact ⟨s', actual, six'.trans six, (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws actual)).settled.limits.trans limits, shadow'⟩
-  refused := fun {a b now why b'} ⟨six, limits, shadow⟩ run => by
-    subst shadow
-    obtain ⟨s', actual, six', -, shadow'⟩ := sixLim_transport_state
-      (f := fun ip => (ipTakes R MB).refused ip now why)
-      (fun ip configured limits => ip_takes_refused_sixLim (ipMem R MB) ip now why configured limits) run
-    exact ⟨s', actual, six'.trans six, (SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws actual)).limits.trans limits, shadow'⟩
-  held := fun {a b o} ⟨_, _, shadow⟩ run => by
-    subst shadow
-    exact sixLim_transport_read (f := fun ip => (ipTakes R MB).held ip)
-      (fun ip configured limits => ip_takes_held_sixLim (ipMem R MB) ip configured limits) run
-  heldRefused := fun _ run => run
-  release := fun {a b now o b'} ⟨six, limits, shadow⟩ run => by
-    subst shadow
-    obtain ⟨s', actual, six', -, shadow'⟩ := sixLim_transport_state
-      (f := fun ip => (ipTakes R MB).HoldsInst.release ip now o)
-      (fun ip configured limits => ip_release_sixLim (ipMem R MB) ip now o configured limits) run
-    exact ⟨s', actual, six'.trans six, (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws actual)).limits.trans limits, shadow'⟩
-  close := fun reads ready local6 runs kept latest errors control left redirect tail =>
-    ⟨⟨c, e4, e6, r4, r6, _, atSt.of_v4_reached reads ready local6 runs kept latest (errors trivial) (control trivial)
+      (fun a => tableLimits a.host = tableLimits s.host) where
+  arrive := fun limits run =>
+    (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws run)).settled.limits.trans limits
+  refused := fun limits run =>
+    (SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws run)).limits.trans limits
+  release := fun limits run =>
+    (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws run)).limits.trans limits
+  close := fun limits ready runs kept latest errors control left redirect tail =>
+    ⟨⟨c, e4, e6, r4, r6, _, atSt.of_v4_reached limits ready runs kept latest (errors trivial) (control trivial)
       (left trivial) (redirect trivial)⟩, tail⟩
-||||||| parent of 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
-      (ReadsShadowSix s e6) where
-  sixHeld := atSt.inv.six.held
-  sixDefault := by
-    unfold Whole.Six.defaultRouter
-    rw [atSt.inv.six.gateway, atSt.inv.six.router]
-    rfl
-  arrive := fun {a b now p link a' b'} ⟨six, limits, shadow⟩ run => by
-    subst shadow
-    obtain ⟨s', actual, six', -, shadow'⟩ := sixLim_transport
-      (f := fun ip => (ipTakes R MB).arrive ip now (.Packet (.Ipv4 p link)))
-      (fun ip configured limit => ip_takes_packet_arrive_sixLim ip now p link configured limit) run
-    exact ⟨s', actual, six'.trans six, (ip_arrive_keeps_six_fit actual).2.1.trans limits, shadow'⟩
-  refused := fun {a b now why b'} ⟨six, limits, shadow⟩ run => by
-    subst shadow
-    obtain ⟨s', actual, six', -, shadow'⟩ := sixLim_transport_state
-      (f := fun ip => (ipTakes R MB).refused ip now why)
-      (fun ip configured limits => ip_takes_refused_sixLim (ipMem R MB) ip now why configured limits) run
-    exact ⟨s', actual, six'.trans six, (ip_refused_keeps_six_room actual).2.1.trans limits, shadow'⟩
-  held := fun {a b o} ⟨_, _, shadow⟩ run => by
-    subst shadow
-    exact sixLim_transport_read (f := fun ip => (ipTakes R MB).held ip)
-      (fun ip configured limits => ip_takes_held_sixLim (ipMem R MB) ip configured limits) run
-  heldRefused := fun _ run => run
-  release := fun {a b now o b'} ⟨six, limits, shadow⟩ run => by
-    subst shadow
-    obtain ⟨s', actual, six', -, shadow'⟩ := sixLim_transport_state
-      (f := fun ip => (ipTakes R MB).HoldsInst.release ip now o)
-      (fun ip configured limits => ip_release_sixLim (ipMem R MB) ip now o configured limits) run
-    exact ⟨s', actual, six'.trans six, (ip_release_keeps_six_room actual).2.1.trans limits, shadow'⟩
-  close := fun reads ready local6 runs kept latest errors control left tail =>
-    ⟨⟨c, e4, e6, r4, r6, _, atSt.of_v4_reached reads ready local6 runs kept latest (errors trivial) (control trivial)
-      (left trivial)⟩, tail⟩
-=======
-      (fun a => a.host.six = s.host.six ∧ tableLimits a.host = tableLimits s.host) where
-  arrive := fun ⟨six, limits⟩ run =>
-    ⟨(IpLayerTop.arrive_packet StackDriven.ipMem_laws run).2.trans six, (ip_arrive_keeps_six_room run).2.1.trans limits⟩
-  refused := fun ⟨six, limits⟩ run =>
-    have kept := ip_refused_keeps_six run
-    ⟨kept.1.trans six, kept.2.2.1.trans limits⟩
-  release := fun ⟨six, limits⟩ run =>
-    have kept := ip_release_keeps_six run
-    ⟨kept.1.trans six, kept.2.2.1.trans limits⟩
-  close := fun ⟨six, limits⟩ ready runs kept latest errors control left tail =>
-    ⟨⟨c, e4, e6, r4, r6, _, atSt.of_v4_reached six limits ready runs kept latest (errors trivial) (control trivial)
-      (left trivial)⟩, tail⟩
->>>>>>> 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
 
-/-- The unified relation reads its own state, with the IPv6 table and the table limits the call found. -/
+/-- The unified relation reads its own state, with the table limits the call found. -/
 theorem IpNativeUnifiedAt.routedV4View {l₀ : List IpNativeRoutedEv}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st True l₀
       (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor)
-      (fun a => a.host.six = s.host.six ∧ tableLimits a.host = tableLimits s.host) :=
+      (fun a => tableLimits a.host = tableLimits s.host) :=
   let v := atSt.routedV4View_quiet (l₀ := l₀)
   { v with close := fun reads ready runs kept latest errors control left redirect tail =>
     (v.close reads ready runs kept latest errors control left redirect tail).1 }
@@ -240,22 +165,22 @@ private theorem unified_local
   rw [heldNone] at held
   cases held
 
-/-- The relative receipt of any native IPv4 packet: the actual call, the unchanged IPv6 table and
+/-- The relative receipt of any native IPv4 packet: the actual call, the unchanged
 address limits, and the exact suffix of routed events. -/
 theorem ipNativeUnifiedAt_v4_receipt
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
-      s'.host.six = s.host.six ∧ s'.host.address_limits = s.host.address_limits ∧
+      s'.host.address_limits = s.host.address_limits ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st
         ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) now p link a s' := by
   obtain ⟨base, ready, unfinished⟩ := unified_local atSt
   have clock : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = max (callTime now) s.host.now.val := by
     simp only [Machines.Rfc.clock, atSt.now_eq]
   obtain ⟨a, s', run, arrival⟩ := routed_v4_arrival base ready unfinished now p link
-  obtain ⟨six, limits⟩ := (atSt.routedV4View (l₀ := l)).arrive ⟨rfl, rfl⟩ run
+  have limits := (atSt.routedV4View (l₀ := l)).arrive rfl run
   rw [clock]
-  exact ⟨a, s', run, six, address_limits_eq limits, arrival⟩
+  exact ⟨a, s', run, address_limits_eq limits, arrival⟩
 
 /-- Quiet-tail IPv4 packet arrival on the unified relation. -/
 theorem ipNativeUnifiedAt_arrive_v4_quiet {l₀ : List IpNativeRoutedEv}
@@ -265,26 +190,10 @@ theorem ipNativeUnifiedAt_arrive_v4_quiet {l₀ : List IpNativeRoutedEv}
     (clock : s.host.now.val ≤ callTime now) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv4 p link)) := by
   obtain ⟨base, ready, unfinished⟩ := unified_local atSt
-<<<<<<< HEAD
-  obtain ⟨a, shadow', run, arrival⟩ := routed_v4_arrival (st := { st with q := withShadowQSix st.q s.host.six e6 })
-    (base.at_state _) ready unfinished now p link
-  exact RoutedV4Arrival.arrives (atSt.routedV4View_quiet (l₀ := l₀)) base ready (s := s) (local_ := withShadowSix s e6)
-    (q := withShadowQSix st.q s.host.six e6) ⟨rfl, rfl, rfl⟩
-    { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq, six := rfl
-      sound := fun k r member _ => atSt.inv.shadowRouted.sound k r member
-||||||| parent of 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
-  obtain ⟨a, shadow', run, arrival⟩ := routed_v4_arrival (st := { st with q := withShadowQSix st.q s.host.six e6 })
-    (base.at_state _) ready unfinished now p link
-  exact RoutedV4Arrival.arrives (atSt.routedV4View_quiet (l₀ := l₀)) base (s := s) (local_ := withShadowSix s e6)
-    (q := withShadowQSix st.q s.host.six e6) ⟨rfl, rfl, rfl⟩
-    { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq, six := rfl
-      sound := fun k r member _ => atSt.inv.shadowRouted.sound k r member
-=======
   obtain ⟨a, s', run, arrival⟩ := routed_v4_arrival base ready unfinished now p link
-  exact RoutedV4Arrival.arrives (atSt.routedV4View_quiet (l₀ := l₀)) base ⟨rfl, rfl⟩
+  exact RoutedV4Arrival.arrives (atSt.routedV4View_quiet (l₀ := l₀)) base ready rfl
     { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq
       sound := fun k r member _ => atSt.inv.sound k r member
->>>>>>> 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
       errors := fun _ => atSt.now_eq.symm ▸ atSt.errors, control := fun _ => atSt.control, left := fun _ => atSt.left
       plain := fun _ taken => have ⟨stored, routes, hops⟩ := atSt.defaultHops taken; ⟨atSt.noRedirect taken, stored, ⟨routes.gateway, routes.learned⟩, hops⟩
       tail := htail }

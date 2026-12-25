@@ -112,32 +112,15 @@ theorem RoutedV4Returned.control
           exact quietPre x inside p link why reads), List.append_nil]
     have accounted := refused4_explained (why := why) answer
     subst is_
-<<<<<<< HEAD
     obtain ⟨p₀, ⟨link₀, input⟩, same₀⟩ := came p link why shown
-    have run2 := run1.next stepReal ⟨by rw [past]; exact accounted.1, accounted.2.1, accounted.2.2.1, accounted.2.2.2,
+    have run2 := run1.next step ⟨by rw [past]; exact accounted.1, accounted.2.1, accounted.2.2.1, accounted.2.2.2,
       fun _ _ _ _ _ is_ => by
         cases wholeEvent_arrivalEv4.symm.trans is_
         exact ⟨p₀, ⟨link₀, by rw [List.flatMap_append]; exact List.mem_append_left _ input⟩, same₀⟩⟩
-    obtain ⟨_, run3⟩ := RunsAnswered4.control (st := { st with q := { q1 with owed := q1.owed ++ owe } }) rest
-      keepsTail.2 quietTail real held1 router1 run2
+    have run3 := rest.control quietTail run2
     rw [List.append_assoc, List.append_assoc] at run3
     exact run3
-  · refine (RunsAnswered4.control (st := { st with q := q }) returned.suffix.answered returned.suffix.keepsSix
-      (fun e inside p link why shown => refused ⟨p, link, why, ?_⟩) real held router run).2
-||||||| parent of 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
-    have run2 := run1.next stepReal (by rw [past]; exact explained) routed arrived
-    obtain ⟨_, run3⟩ := RunsAnswered4.control (st := { st with q := { q1 with owed := q1.owed ++ owe } }) rest
-      keepsTail.2 quietTail real held1 router1 run2
-    rw [List.append_assoc, List.append_assoc] at run3
-    exact run3
-  · refine (RunsAnswered4.control (st := { st with q := q }) returned.suffix.answered returned.suffix.keepsSix
-      (fun e inside p link why shown => refused ⟨p, link, why, ?_⟩) real held router run).2
-=======
-    have run2 := rest.control quietTail (run1.next step (by rw [past]; exact explained) routed arrived)
-    rw [List.append_assoc, List.append_assoc] at run2
-    exact run2
   · refine returned.suffix.answered.control (fun e inside p link why shown => refused ⟨p, link, why, ?_⟩) run
->>>>>>> 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
     rw [← returned.obs.above]
     exact List.mem_flatMap.mpr ⟨e, inside, shown⟩
 

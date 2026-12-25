@@ -123,7 +123,7 @@ structure RoutedV4View (c₀ c : Config) (e4₀ e4 : List Cidr4) (e6 : Addresses
     (counts → ErrorsCounted a.host.limit4 a.host.now.val (errorTimes4 l)) →
     (counts → Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l { st with q := q }) →
     (counts → IpLeftOnly c₀ e4₀ g4 g6 six₀ ctor l h) →
-    (counts → (∀ ev ∈ l, TakesNoRedirect c₀ ev) → redirOf b.host = none ∧ DefaultHops4 c₀ l { st with q := q }) →
+    (counts → (∀ ev ∈ l, TakesNoRedirect c₀ ev) → redirOf a.host = none ∧ DefaultHops4 c₀ l { st with q := q }) →
     EventTailFrom IpEvQuiet l₀ l → Rel a l h
 
 /-- A reached log whose local state is `q`. -/
@@ -168,22 +168,10 @@ theorem RoutedV4Log.append
     (sound : ∀ k r, (k, r) ∈ q'.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
     (counted : ∀ past, ErrorsCounted limit n past → ErrorsCounted limit' n' (past ++ errorTimes4 es))
     (control : ErrorsCounted limit n (errorTimes4 l) →
-<<<<<<< HEAD
-      real.held = q.six.held → real.defaultRouter = q.six.defaultRouter →
-      AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l { st with q := { q with six := real } } →
-      AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ es)
-        { st with q := { q' with six := real } })
+      AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l { st with q := q } →
+      AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ es) { st with q := q' })
     (plain : ErrorsCounted limit n (errorTimes4 l) → (∀ ev ∈ es, TakesNoRedirect c₀ ev) → redirect = none →
       DefaultHops4 c₀ l { st with q := q } → redirect' = none ∧ DefaultHops4 c₀ (l ++ es) { st with q := q' })
-||||||| parent of 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
-      real.held = q.six.held → real.defaultRouter = q.six.defaultRouter →
-      StackAccept.ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l { st with q := { q with six := real } } →
-      StackAccept.ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ es)
-        { st with q := { q' with six := real } })
-=======
-      StackAccept.ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l { st with q := q } →
-      StackAccept.ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ es) { st with q := q' })
->>>>>>> 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
     (taken : ∀ b, .offered b ∉ xs := by simp) :
     RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ (l ++ es) (h ++ xs) limit' redirect' n' q' := by
   have runs := runs_append_list log.runs suffix.runs
@@ -284,43 +272,21 @@ theorem RoutedV4Returned.reached {b : StackDriven.IpState R MB}
   have inv := returned.ready.inv
   have next := log.append returned.suffix le returned.obs belowEq aboveEq upEq downEq
     (fun k r member _ => inv.sound k r member) returned.counted
-<<<<<<< HEAD
-    (fun counted held router run => returned.control (by rw [errors4_eq]; exact counted) came real held router run)
+    (fun counted run => returned.control (by rw [errors4_eq]; exact counted) came run)
     (fun counted _ unset before => ⟨same.trans unset, returned.hops4 counted (returned.suffix.fits small) before⟩) taken
-  exact ⟨view.close reads returned.ready next.six next.runs next.kept next.latest next.errors next.control next.left next.plain next.tail, returned.suffix.at_call,
+  exact ⟨view.close reads returned.ready next.runs next.kept next.latest next.errors next.control next.left next.plain next.tail, returned.suffix.at_call,
     log.onTime next inv.heldNone (inv.owedFits base.mtu)
-||||||| parent of 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
-    (fun counted held router run => returned.control (by rw [errors4_eq]; exact counted) real held router run) taken
-  exact ⟨view.close reads returned.ready next.six next.runs next.kept next.latest next.errors next.control next.left next.tail, returned.suffix.at_call,
-    log.onTime next inv.heldNone (fun f member => by rw [← base.mtu]; exact inv.owedWire f member)
-=======
-    (fun counted run => returned.control (by rw [errors4_eq]; exact counted) run) taken
-  exact ⟨view.close reads returned.ready next.runs next.kept next.latest next.errors next.control next.left next.tail, returned.suffix.at_call,
-    log.onTime next inv.heldNone (fun f member => by rw [← base.mtu]; exact inv.owedWire f member)
->>>>>>> 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
       returned.suffix.at_call⟩
 
 /-- A local native arrival is the full arrival clause on the relation. -/
 theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
     {now : U64} {p : Slice U8} {link : fictionet_interface_packets.LinkCast}
     {a : layer.Arrival V4Up fictionet_interface_packets.Taken}
-<<<<<<< HEAD
-    (view : RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st real local6 counts l₀ Rel Reads)
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (before : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 local_ q)
-    (reads : Reads s local_)
-    (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st real local6 counts l₀ l h local_.host.limit4 (redirOf local_.host) local_.host.now.val q)
-    (waits : LeftOwed (ipMem R MB) local_.host (callNow now) →
-||||||| parent of 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
-    (view : RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st real local6 counts l₀ Rel Reads)
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (reads : Reads s local_)
-    (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st real local6 counts l₀ l h local_.host.limit4 local_.host.now.val q)
-    (waits : LeftOwed (ipMem R MB) local_.host (callNow now) →
-=======
     (view : RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st counts l₀ Rel Reads)
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (reads : Reads s)
-    (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h s.host.limit4 s.host.now.val q)
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (before : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s q)
+    (reads : Reads s)
+    (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h s.host.limit4 (redirOf s.host) s.host.now.val q)
     (waits : LeftOwed (ipMem R MB) s.host (callNow now) →
->>>>>>> 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
       OwesPrepare (ipTakes R MB) s now ∨ HeldBack (ipTakes R MB) s now)
     (run : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s'))
     (arrival : RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s { st with q := q }
@@ -329,58 +295,26 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let t := max (callTime now) s.host.now.val
   have clock : r.clock l now = t := by simp only [r, t, Machines.Rfc.clock, log.latest]
-<<<<<<< HEAD
-  have le : local_.host.now.val ≤ t := Nat.le_max_right _ _
-  have small : t < 2 ^ 64 := Nat.max_lt.mpr ⟨(callNow_val now).symm.trans_lt (callNow now).hBounds, local_.host.now.hBounds⟩
-  obtain ⟨real', ran, reads'⟩ := view.arrive reads run
-||||||| parent of 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
-  have le : local_.host.now.val ≤ t := Nat.le_max_right _ _
-  obtain ⟨real', ran, reads'⟩ := view.arrive reads run
-=======
   have le : s.host.now.val ≤ t := Nat.le_max_right _ _
+  have small : t < 2 ^ 64 := Nat.max_lt.mpr ⟨(callNow_val now).symm.trans_lt (callNow now).hBounds, s.host.now.hBounds⟩
   have reads' := view.arrive reads run
->>>>>>> 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
   have quiet {es : List IpNativeRoutedEv} {q' : Whole.State} {b u}
       (suffix : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t es s'.host.now.val q')
       (obs : RoutedV4Obs c₀ es b [] u) :=
-<<<<<<< HEAD
     suffix.counts_none obs le (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws run)).limit4_eq (fun _ _ _ no => by cases no)
-||||||| parent of 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
-    suffix.counts_none obs le (ip_arrive_keeps_six_fit run).limit4_eq (fun _ _ _ no => by cases no)
-=======
-    suffix.counts_none obs le (IpLayerTop.arrive_limit4 StackDriven.ipMem_laws run) (fun _ _ _ no => by cases no)
->>>>>>> 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
   have control {es : List IpNativeRoutedEv} {q' : Whole.State} {b u}
-<<<<<<< HEAD
-      (suffix : RoutedV4Suffix c₀ { st with q := q } local_.host.now.val t es s'.host.now.val q')
-      (obs : RoutedV4Obs c₀ es b [] u) (_ : ErrorsCounted local_.host.limit4 local_.host.now.val (errorTimes4 l))
-      (held : real.held = q.six.held) (router : real.defaultRouter = q.six.defaultRouter)
-      (before : AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l
-        { st with q := { q with six := real } }) :=
-    (RunsAnswered4.control (st := { st with q := q }) suffix.answered suffix.keepsSix obs.none_back real held router
-      before).2
+      (suffix : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t es s'.host.now.val q')
+      (obs : RoutedV4Obs c₀ es b [] u) (_ : ErrorsCounted s.host.limit4 s.host.now.val (errorTimes4 l))
+      (before : AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l { st with q := q }) :=
+    suffix.answered.control obs.none_back before
   have routes {es : List IpNativeRoutedEv} {q' : Whole.State} {b u}
-      (suffix : RoutedV4Suffix c₀ { st with q := q } local_.host.now.val t es s'.host.now.val q')
+      (suffix : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t es s'.host.now.val q')
       (obs : RoutedV4Obs c₀ es b [] u) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
-      (_ : ErrorsCounted local_.host.limit4 local_.host.now.val (errorTimes4 l))
-      (plain : ∀ ev ∈ es, TakesNoRedirect c₀ ev) (unset : redirOf local_.host = none)
+      (_ : ErrorsCounted s.host.limit4 s.host.now.val (errorTimes4 l))
+      (plain : ∀ ev ∈ es, TakesNoRedirect c₀ ev) (unset : redirOf s.host = none)
       (hops : DefaultHops4 c₀ l { st with q := q }) :=
     And.intro (before.no_redirect run hops.stored suffix.runs (obs.sends_nothing (by simp) suffix.keepsSix) plain ready rfl unset)
       (suffix.answered.hops4 obs.none_back plain (suffix.fits small) hops)
-||||||| parent of 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
-      (suffix : RoutedV4Suffix c₀ { st with q := q } local_.host.now.val t es s'.host.now.val q')
-      (obs : RoutedV4Obs c₀ es b [] u) (_ : ErrorsCounted local_.host.limit4 local_.host.now.val (errorTimes4 l))
-      (held : real.held = q.six.held) (router : real.defaultRouter = q.six.defaultRouter)
-      (before : StackAccept.ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l
-        { st with q := { q with six := real } }) :=
-    (RunsAnswered4.control (st := { st with q := q }) suffix.answered suffix.keepsSix obs.none_back real held router
-      before).2
-=======
-      (suffix : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t es s'.host.now.val q')
-      (obs : RoutedV4Obs c₀ es b [] u) (_ : ErrorsCounted s.host.limit4 s.host.now.val (errorTimes4 l))
-      (before : StackAccept.ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l { st with q := q }) :=
-    suffix.answered.control obs.none_back before
->>>>>>> 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
   have owedWire {b : StackDriven.IpState R MB} {q' : Whole.State}
       (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 b q') :
       ∀ f ∈ q'.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 :=
@@ -440,22 +374,13 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
         ∃ s'' es', (ipTakes R MB).refused s' now why = ok s'' ∧
           Rel s'' (l ++ es ++ es') (h ++ .below (.Packet (.Ipv4 p link)) :: answer (.Up u) ++ [.above (.refusal why)]) ∧
           r.At t es' ∧ OnTime r (l ++ es) es' t t := by
-<<<<<<< HEAD
-      obtain ⟨s'', ranWhy, reads''⟩ := view.refused reads' call
-      exact ⟨s'', es', ranWhy, returned.reached view base next (suffix.after_le le) small reads'' (congrArg Prod.snd (refused_held4 call))
+      exact ⟨b', es', call, returned.reached view base next (suffix.after_le le) small (view.refused reads' call)
+        (congrArg Prod.snd (refused_held4 call))
         (xs := [.above (.refusal why)]) (by simp [tookBelow]) (readWhy _).symm .nil rfl (came := fun _ _ _ shown => by
           obtain ⟨pr, dg, unit, rfl⟩ := readWhy.handed back shown
           refine ⟨wire p.val, ⟨castOf link, ?_⟩, sender pr dg unit⟩
           rw [List.flatMap_append, obs.below]
           exact List.mem_append_right _ (List.mem_singleton_self _))⟩
-||||||| parent of 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
-      obtain ⟨s'', ranWhy, reads''⟩ := view.refused reads' call
-      exact ⟨s'', es', ranWhy, returned.reached view base next (suffix.after_le le) reads''
-        (xs := [.above (.refusal why)]) (by simp [tookBelow]) (readWhy _).symm .nil rfl⟩
-=======
-      exact ⟨b', es', call, returned.reached view base next (suffix.after_le le) (view.refused reads' call)
-        (xs := [.above (.refusal why)]) (by simp [tookBelow]) (readWhy _).symm .nil rfl⟩
->>>>>>> 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
     rcases returnable with ⟨pr, err, rfl⟩ | ⟨pr, dg, rfl, nonempty, version, handed⟩
     · rcases back with rfl | ⟨_, _, no, _⟩
       · obtain ⟨call, returned⟩ := routed_v4_refused_error base ready now t pr err
@@ -492,24 +417,12 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
       obtain ⟨evC, qC, step, below, above, time, six, heldNone, owed, rule, hands⟩ := read.completes
       have one : RoutedV4Suffix c₀ { st with q := q1 } s'.host.now.val t [evC] t qC := by
         rw [atClock]; exact .one (st := { st with q := q1 }) step six time rule
-<<<<<<< HEAD
-      obtain ⟨_, lifted⟩ := ipNativeRoutedRuns_lift_six (realSix := real) one.keepsSix
-        (by rw [view.sixHeld]; exact congrArg _ next.six.symm)
-        (by rw [view.sixDefault]; exact congrArg _ next.six.symm) one.runs
-      have runs := runs_append_list next.runsInit lifted
+      have runs := runs_append_list next.runsInit one.runs
       refine ⟨?_, fun pr dg unit => ?_⟩
       swap
       · obtain ⟨ev, address, is_, up⟩ := hands pr dg unit
         have came := ipNativeRoutedRuns_handsUp4 runs (List.mem_append_right _ (List.mem_singleton_self _)) is_ up
         rwa [List.flatMap_append, List.flatMap_singleton, below, List.append_nil] at came
-||||||| parent of 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
-      obtain ⟨_, lifted⟩ := ipNativeRoutedRuns_lift_six (realSix := real) one.keepsSix
-        (by rw [view.sixHeld]; exact congrArg _ next.six.symm)
-        (by rw [view.sixDefault]; exact congrArg _ next.six.symm) one.runs
-      have runs := runs_append_list next.runsInit lifted
-=======
-      have runs := runs_append_list next.runsInit one.runs
->>>>>>> 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
       rw [List.append_assoc] at runs
       exact routed_onTime_of_own below above time
         (ipNativeRouted_onTime_of_runs log.runsInit log.sound runs heldNone owed (by
@@ -522,39 +435,20 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
     refine ⟨?_, some u, read.held, fun x same => ?_⟩
     · obtain ⟨b', es', q'', call, returned⟩ := read.drop
       rw [clock']
-<<<<<<< HEAD
-      exact ⟨s'', es', ranWhy, returned.rebase.reached view base next leAfter small reads'' (congrArg Prod.snd (release_held4 (now := now) (why := none) call))
-||||||| parent of 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
-      exact ⟨s'', es', ranWhy, returned.rebase.reached view base next leAfter reads''
-=======
-      exact ⟨b', es', call, returned.rebase.reached view base next leAfter (view.release reads' call)
->>>>>>> 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
+      exact ⟨b', es', call, returned.rebase.reached view base next leAfter small (view.release reads' call)
+        (congrArg Prod.snd (release_held4 (now := now) (why := none) call))
         (xs := [.released]) rfl rfl .nil rfl⟩
     · obtain rfl : u = x := Option.some.inj same
       rw [clock']
       refine ⟨?_, fun why back => ?_⟩
       · obtain ⟨b', es', q'', call, returned⟩ := read.accept
-<<<<<<< HEAD
-        obtain ⟨s'', ranWhy, reads''⟩ := view.release reads' call
-        exact ⟨s'', es', ranWhy, returned.rebase.reached view base next leAfter small reads'' (congrArg Prod.snd (release_held4 (now := now) (why := none) call))
-||||||| parent of 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
-        obtain ⟨s'', ranWhy, reads''⟩ := view.release reads' call
-        exact ⟨s'', es', ranWhy, returned.rebase.reached view base next leAfter reads''
-=======
-        exact ⟨b', es', call, returned.rebase.reached view base next leAfter (view.release reads' call)
->>>>>>> 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
+        exact ⟨b', es', call, returned.rebase.reached view base next leAfter small (view.release reads' call)
+          (congrArg Prod.snd (release_held4 (now := now) (why := none) call))
           (xs := [.up (.record u)]) (by simp [tookBelow]) (by simp [tookAbove])
           (.cons (readUp4_to_reading _ _ read.reads) .nil) rfl⟩
       · obtain ⟨k, above, refusedCall, readWhy, b', es', q'', call, returned⟩ := read.refuse why back
-<<<<<<< HEAD
-        obtain ⟨s'', ranWhy, reads''⟩ := view.release reads' call
-        exact ⟨k, view.heldRefused reads' refusedCall, s'', es', ranWhy, returned.rebase.reached view base next leAfter small reads'' (congrArg Prod.snd (release_held4 (now := now) (why := some k) call))
-||||||| parent of 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
-        obtain ⟨s'', ranWhy, reads''⟩ := view.release reads' call
-        exact ⟨k, view.heldRefused reads' refusedCall, s'', es', ranWhy, returned.rebase.reached view base next leAfter reads''
-=======
-        exact ⟨k, refusedCall, b', es', call, returned.rebase.reached view base next leAfter (view.release reads' call)
->>>>>>> 8b682e04a77 (ip: a neighbour on the network of a configured IPv6 address gets its first hop (#1397))
+        exact ⟨k, refusedCall, b', es', call, returned.rebase.reached view base next leAfter small (view.release reads' call)
+          (congrArg Prod.snd (release_held4 (now := now) (why := some k) call))
           (xs := [.up (.record u), .above (.refusal why)]) (by simp [tookBelow])
           (by
             rw [← readWhy (h ++ [.below (.Packet (.Ipv4 p link))] ++ [.up (.record u)])]
@@ -646,7 +540,7 @@ theorem routed_v4_enter
       fun left => native_leftOwed_of_set_now set limit left,
       .inr (by rw [clock, tick]; exact Nat.le_max_left _ _)⟩
     rw [clock]
-    exact .at_clock native rfl
+    exact .at_clock native (fun reconfig => by cases reconfig) rfl
 
 /-- A held read does not look at the model state stored with the settings. -/
 theorem RoutedV4HeldRead.any_q
