@@ -37,8 +37,8 @@ theorem answer4_answers_fragment {cfg : HostConfig} {now : Nat} {paths paths' : 
     rw [payload4_byte List.prefix_rfl (by omega), payload4_byte List.prefix_rfl (by omega), byteAt, byteAt,
       ← List.getElem?_take_of_lt small, block, List.getElem?_take_of_lt small]
   have answers := answer4_answers answer clean allowed rfl rfl plain member
-  refine ⟨answers.1.trans source, fun first => ?_⟩
-  have same := answers.2 first
+  refine ⟨answers.1, answers.2.1.trans source, fun first => ?_⟩
+  have same := answers.2.2 first
   split at same <;> rename_i kind
   · rw [ite_eq_left kind, same]
     unfold be32 beNat

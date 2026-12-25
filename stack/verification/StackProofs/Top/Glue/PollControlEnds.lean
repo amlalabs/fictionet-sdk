@@ -106,7 +106,8 @@ theorem accountedStep_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedE
     | evolved e => cases e <;> (try cases ‹Whole.Ev›) <;> cases ends <;> exact ⟨rfl, trivial⟩
     | orderedExpire4 => exact ⟨rfl, trivial⟩
     | routedRedirect4 => cases ends
-  exact ⟨one.1, fun past =>
-    ⟨(explained_of_reasoned past one rest.1).1, (explained_of_reasoned past one rest.1).2, rest.2, answered4_of_reasoned one⟩⟩
+  exact ⟨one.1, fun log =>
+    have told := explained_of_reasoned (errors4 log) one rest.1
+    ⟨told.1, told.2, rest.2, answered4_of_reasoned one, .none one.1 (by simp [rest.1])⟩⟩
 
 end StackGlue.Poll

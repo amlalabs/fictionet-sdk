@@ -27,7 +27,8 @@ theorem judged_handBack6
     JudgedStep c₀ st (routedEv (.handBack6 t.val p link why owe) t address none) st' := by
   have is_ : wholeEvent (routedEv (.handBack6 t.val p link why owe) t address none) =
       some (.handBack6 t.val p link why owe) := by unfold routedEv; split <;> rfl
-  refine ⟨one.1, fun _ _ => ⟨?_, fun _ more is f inside => ?_, ?_, .other fun ev known => ?_⟩⟩
+  refine ⟨one.1, fun _ _ => ⟨?_, fun _ more is f inside => ?_, ?_, .other fun ev known => ?_,
+    fun _ _ _ _ _ known => nomatch is_.symm.trans known⟩⟩
   · unfold Explained
     rw [is_]
     exact ⟨six, fun none_ => quietError6_reasons (quiet none_)⟩

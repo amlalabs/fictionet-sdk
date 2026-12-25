@@ -41,6 +41,7 @@ structure AcquiredPost
         ∃ up, a = .Up up ∧ ReadUp4 up (.upward u) ∧
           ∀ pr dg, up = .Upward (.Transport pr dg) →
             0 < dg.packet.length ∧ byteAt (wire dg.packet.val) 0 / 16 = 4
+  packet : ∀ pr dg, a = .Up (.Upward (.Transport pr dg)) → wire dg.packet.val = datagram4 (wire p.val) := by nofun
 
 /-- An unaddressed IPv4 datagram reaches only the acquisition receiver. The
 fallback leaves the host untouched and reports the formal receive result. -/
@@ -151,7 +152,8 @@ theorem acquired_spec
       recv := Recv4AcquisitionFields.spec {
         acquisition := ⟨takes, upper⟩, protocol_udp := rfl, interfaces := interfaces,
         interface_addresses := ifaceOk, received := rfl },
-      outcome := Or.inr ⟨_, rfl, ⟨udp, dgRead⟩, ?_⟩ }⟩
+      outcome := Or.inr ⟨_, rfl, ⟨udp, dgRead⟩, ?_⟩
+      packet := fun _ _ same => by cases same; rw [dgPkt, pktWire] }⟩
     · unfold v4.acquired
       simp only [taken, bind_ok, ran, ↓reduceIte]
       rw [pktRun, bind_ok, dgRun, bind_ok]
@@ -187,6 +189,7 @@ structure UnaddressedArrivePost
         ∃ up, a = .Up up ∧ ReadUp4 up (.upward u) ∧
           ∀ pr dg, up = .Upward (.Transport pr dg) →
             0 < dg.packet.length ∧ byteAt (wire dg.packet.val) 0 / 16 = 4
+  packet : ∀ pr dg, a = .Up (.Upward (.Transport pr dg)) → wire dg.packet.val = datagram4 (wire p.val) := by nofun
 
 /-- IPv4 arrival leaves the state in place on the acquisition fallback and
 logs its ordinary receive event. -/
@@ -230,7 +233,7 @@ theorem unaddressed4_arrive_spec
     obtain ⟨a, u, acquired⟩ := acquired_spec mem s.host h c e4 e6 g4 g6
       addresses read fits list loopback q.acquiring4 mode link p taken ordinary
     have run := acquired.run
-    refine ⟨a, u, { run := ?_, step := receiveStep u acquired.recv, outcome := acquired.outcome }⟩
+    refine ⟨a, u, { run := ?_, step := receiveStep u acquired.recv, outcome := acquired.outcome, packet := acquired.packet }⟩
     have unchanged : { s.host with acquiring4 := .OnLink } = s.host := by rw [← flag]
     unfold v4.arrive
     simp only [taken, addressed, flag, bind_ok, ↓reduceIte]

@@ -12,10 +12,10 @@ namespace StackAccept
 
 /-- The rows in date at the clock of Link hold pairs that the log names. -/
 theorem row_named {R MB : Usize} {cfg : _root_.Link.Calls.Config} {mtu : U32} {link : StackDriven.LinkState}
-    {l : List LinkConfigEv} {h : List PollLinkEv} (rel : configuredLinkRelForMedium cfg mtu .Ethernet link l h)
+    {l : List LinkConfigEv} {h : List PollLinkEv} (rel : configuredLinkLogRelForMedium cfg mtu .Ethernet True link l h)
     {row : fictionet_layer_link.Neighbour} (member : row ∈ LinkLearn.rows link) (live : LinkLearn.Live row link.now) :
     LinkLayerForm.Named l h (row.address.val, row.link.val) := by
-  unfold configuredLinkRelForMedium at rel
+  unfold configuredLinkLogRelForMedium at rel
   dsimp only at rel
   split at rel
   · exact LinkLayerForm.LinkConfigRel.row_named rel.1 member live

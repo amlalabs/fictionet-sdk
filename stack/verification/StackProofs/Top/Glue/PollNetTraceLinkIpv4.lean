@@ -22,7 +22,7 @@ theorem PublicReached.ipv4_came {p : PublicProfile} {state : p.State} {m : Publi
   obtain ⟨link, rel⟩ : ∃ link, m.base.link.Rel₁ link m.linkLog m.linkEvents :=
     reached.lower.lower.elim (fun staged => ⟨_, m.base.linkClock.at_target staged.link⟩) fun ingress => ⟨_, ingress.link⟩
   rw [m.base.linkRel, ethernet] at rel
-  unfold configuredLinkRelForMedium at rel
+  unfold configuredLinkLogRelForMedium at rel
   split at rel
   · exact rel.1.ipv4_up rel.1.bareIp_false up
   · exact rel.1.ipv4_up rel.1.bareIp_false up

@@ -48,15 +48,19 @@ private theorem takenFor4_none {at_ : U64} {p : List UInt8} (none_ : (st.takenFo
   unfold IpEvolvedState.takenFor4 at none_ ⊢
   split_ifs at none_ ⊢ <;> rfl
 
-/-- The event that takes a refused datagram back is accounted for by the answer the host gives. -/
+private theorem wholeEvent_arrivalEv4 {ev : Whole.Ev} {at_ : U64} {address : TakenAddress} {sg4 : Option U32} :
+    wholeEvent (arrivalEv4 ev at_ address sg4) = some ev := by
+  unfold arrivalEv4
+  split <;> rfl
+
+/-- The event that takes a refused datagram back is explained by the answer the host gives. -/
 theorem refused4_explained {past : List Nat} {at_ : U64} {p : List UInt8} {link : StackBoundary.LinkCast}
     {why : HandBack} {owe : List StackBoundary.Frame} (answer : RefusalAnswer4 c₀ st past at_ p link owe) :
     let e := arrivalEv4 (.handBack4 at_.val p link why owe) at_ (st.takenFor4 at_ p) none
-    Accounted c₀ past st e { st with q := { st.q with owed := st.q.owed ++ owe } } := by
-  intro e
-  have is_ : wholeEvent e = some (.handBack4 at_.val p link why owe) := by
-    unfold e arrivalEv4
-    split <;> rfl
+    let st' := { st with q := { st.q with owed := st.q.owed ++ owe } }
+    Explained c₀ past st e ∧ RoutedOwn c₀ st st' e ∧ Arrived c₀ st e ∧ Answered4 c₀ st e st' := by
+  intro e st'
+  have is_ : wholeEvent e = some (.handBack4 at_.val p link why owe) := wholeEvent_arrivalEv4
   have address : takenIn e = st.takenFor4 at_ p := by
     unfold e arrivalEv4
     split
@@ -101,7 +105,9 @@ variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Rout
 /-- So the call that takes a delivery back, or lets a held one go, keeps every event explained. -/
 theorem RoutedV4Returned.control
     (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st limit before t q above up s' es q')
-    (counted : ErrorsCounted limit before (errors4 l)) (real : Whole.Six) (held : real.held = q.six.held)
+    (counted : ErrorsCounted limit before (errors4 l))
+    (came : ∀ p link why, .handBack p link why ∈ above → SenderCame4 (l.flatMap (ipNativeRoutedBelow c₀)) p)
+    (real : Whole.Six) (held : real.held = q.six.held)
     (router : real.defaultRouter = q.six.defaultRouter)
     (run : AccountedLog c₀ start l { st with q := { q with six := real } }) :
     AccountedLog c₀ start (l ++ es) { st with q := { q' with six := real } } := by
@@ -124,7 +130,11 @@ theorem RoutedV4Returned.control
     have accounted := refused4_explained (why := why)
       (answer.with_six (st := { st with q := q1 }) real held1 router1)
     subst is_
-    have run2 := run1.next stepReal (by rw [past]; exact accounted)
+    obtain ⟨p₀, ⟨link₀, input⟩, same₀⟩ := came p link why shown
+    have run2 := run1.next stepReal ⟨by rw [past]; exact accounted.1, accounted.2.1, accounted.2.2.1, accounted.2.2.2,
+      fun _ _ _ _ _ is_ => by
+        cases wholeEvent_arrivalEv4.symm.trans is_
+        exact ⟨p₀, ⟨link₀, by rw [List.flatMap_append]; exact List.mem_append_left _ input⟩, same₀⟩⟩
     obtain ⟨_, run3⟩ := RunsAnswered4.control (st := { st with q := { q1 with owed := q1.owed ++ owe } }) rest
       keepsTail.2 quietTail real held1 router1 run2
     rw [List.append_assoc, List.append_assoc] at run3

@@ -96,13 +96,13 @@ theorem _root_.IpLayerTop.DefaultHops4.run (before : DefaultHops4 c₀ log st)
 theorem AccountedRun.hops4 (run : AccountedRun c₀ st es st') (ruled : ∀ e ∈ es, HostRuled e)
     (plain : ∀ e ∈ es, TakesNoRedirect c₀ e) (fits : ∀ e ∈ es, FitsClock c₀ e) (before : DefaultHops4 c₀ log st) :
     DefaultHops4 c₀ (log ++ es) st' :=
-  before.run (runs_step_mem run fun e inside _ _ one => ⟨one.1, fun _ => ruled e inside, (one.2 []).2.2.2⟩) plain fits
+  before.run (runs_step_mem run fun e inside _ _ one => ⟨one.1, fun _ => ruled e inside, (one.2 []).2.2.2.1⟩) plain fits
 
 /-- What makes an IPv4 message is about no IPv6 packet. -/
 private theorem JudgedStep.answered4 (step : JudgedStep c₀ st e st') : Answered4 c₀ st e st' := by
   by_cases asks : ∃ ev, wholeEvent e = some ev ∧ Asks4 ev
   · obtain ⟨ev, is_, asks⟩ := asks
-    refine (step.2 (fun ev' p known judged => ?_) []).2.2.2
+    refine (step.2 (fun ev' p known judged => ?_) []).2.2.2.1
     cases Option.some.inj (is_.symm.trans known)
     cases ev <;> first | exact asks.elim | cases judged
   · exact .other fun ev is_ here => asks ⟨ev, is_, here⟩
@@ -138,7 +138,7 @@ theorem RunsAnswered4.hops4 (run : RunsAnswered4 c₀ st es st') (none_ : ∀ e 
     (plain : ∀ e ∈ es, TakesNoRedirect c₀ e) (fits : ∀ e ∈ es, FitsClock c₀ e) (before : DefaultHops4 c₀ log st) :
     DefaultHops4 c₀ (log ++ es) st' :=
   before.run (runs_step_mem run fun e inside _ _ one => ⟨one.1, one.ruled (plain e inside),
-    one.2.elim (fun ends => (ends.2 []).2.2.2) fun rule => (answerRule4_explained [] one.1 rule (none_ e inside)).2.2.2⟩)
+    one.2.elim (fun ends => (ends.2 []).2.2.2.1) fun rule => (answerRule4_explained [] one.1 rule (none_ e inside)).2.2.2.1⟩)
     plain fits
 
 /-- The time of an event is no later than the last of the log, which IP's clock shows. -/

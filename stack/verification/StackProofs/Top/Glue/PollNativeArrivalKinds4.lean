@@ -90,7 +90,7 @@ theorem answerRule4_answered {ev : Whole.Ev} {t : U64} {address : TakenAddress} 
 packet makes, with `AnswerRule4`. -/
 def AnsweredStep4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
   IpNativeRoutedStep c₀ st e st' ∧
-    ((∃ ended, e.reasmEnd = some ended) ∧ (∀ past, Accounted c₀ past st e st') ∨ AnswerRule4 c₀ st e st')
+    ((∃ ended, e.reasmEnd = some ended) ∧ (∀ log, Accounted c₀ log st e st') ∨ AnswerRule4 c₀ st e st')
 
 theorem AnsweredStep4.first {e : IpNativeRoutedEv} {st' : IpEvolvedState} (step : AnsweredStep4 c₀ st e st') :
     e.PlainAnswer4 st :=

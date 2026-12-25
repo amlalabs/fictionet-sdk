@@ -44,12 +44,12 @@ def CoveredEvent (c₀ : Config) (e : IpNativeRoutedEv) : Prop :=
 
 /-- A step of the rules, accounted for when its packet is covered. -/
 def JudgedStep (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
-  IpNativeRoutedStep c₀ st e st' ∧ (CoveredEvent c₀ e → ∀ past, Accounted c₀ past st e st')
+  IpNativeRoutedStep c₀ st e st' ∧ (CoveredEvent c₀ e → ∀ log, Accounted c₀ log st e st')
 
 /-- What is asked of an event does not read the parts of the IPv6 table that a step leaves alone. -/
-theorem Accounted.withSix {past : List Nat} (accounted : Accounted c₀ past st e st') (real : Whole.Six)
+theorem Accounted.withSix {log : List IpNativeRoutedEv} (accounted : Accounted c₀ log st e st') (real : Whole.Six)
     (held : real.held = st.q.six.held) (router : real.defaultRouter = st.q.six.defaultRouter) :
-    Accounted c₀ past { st with q := { st.q with six := real } } e { st' with q := { st'.q with six := real } } := by
+    Accounted c₀ log { st with q := { st.q with six := real } } e { st' with q := { st'.q with six := real } } := by
   have cfg := IpEvolvedState.hostConfig_withSix c₀ st real held router
   have refusal {now : Nat} {p : List UInt8} {group : Bool} (quiet : StackAccept.QuietError6 c₀ st now p group) :
       StackAccept.QuietError6 c₀ { st with q := { st.q with six := real } } now p group := by
@@ -59,8 +59,9 @@ theorem Accounted.withSix {past : List Nat} (accounted : Accounted c₀ past st 
     · exact .ring h
     · exact .noHop (by rw [cfg]; exact h)
     · exact .noAddress (by rw [cfg]; exact h)
-  obtain ⟨explained, routed, arrived, answered⟩ := accounted
-  refine ⟨?_, fun known more added f inside => ?_, ?_, answered.block, answered.kept, by rw [cfg]; exact answered.routed⟩
+  obtain ⟨explained, routed, arrived, answered, returned⟩ := accounted
+  refine ⟨?_, fun known more added f inside => ?_, ?_,
+    ⟨answered.block, answered.kept, by rw [cfg]; exact answered.routed⟩, returned⟩
   · unfold Explained at explained ⊢
     split at explained
     · refine ⟨explained.1, fun none_ => ?_⟩

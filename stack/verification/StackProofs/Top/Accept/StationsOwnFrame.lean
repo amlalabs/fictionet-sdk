@@ -31,9 +31,7 @@ namespace StackAccept
 
 open Classical in
 /-- An IPv4 message that IP owes goes to the hop that the routes gave at `made`. This is now, or for an ICMP message a
-time since the packet it answers came. A message of IGMP goes to its group, whatever the routes.
-Not proved of the ring yet. It must come from what one call adds to the ring or checks again there: the hop is the one
-of the routes at the clock of that call, and an ICMP message answers a packet that came (`IpLayerTop.Answers4`). -/
+time since the packet it answers came. A message of IGMP goes to its group, whatever the routes. -/
 structure OwedRight (g : Program) (step : Step) (e4 : List Cidr4) (f : StackBoundary.Frame) (made : Int) : Prop where
   header : 20 ≤ f.bytes.length
   somewhere : v4Dst f.bytes ≠ 0
@@ -41,11 +39,8 @@ structure OwedRight (g : Program) (step : Step) (e4 : List Cidr4) (f : StackBoun
     if Straight (netsOf e4) (v4Src f.bytes) (v4Dst f.bytes) ∨ v4Dst f.bytes = 0 ∨ ToAll (netsOf e4) (v4Dst f.bytes) ∨
         v4Dst f.bytes / 2 ^ 28 = 14 then hop.val = v4Dst f.bytes
     else NextHop (netsOf e4) g.routes made (v4Src f.bytes) (v4Dst f.bytes) hop.val ∧ bcastHop4 e4 hop = false
-  timely : made = step.now ∨ byteAt f.bytes 9 = 1 ∧
-    (v4FragmentOffset f.bytes = 0 →
-      (if byteAt f.bytes (v4HeaderLen f.bytes) = 0 then 8 else 14) ≤ (payload4 f.bytes).length) ∧
-    ∃ came ∈ g.got ++ step.read.map (step.now, ·), word came.2 12 = 0x0800 ∧
-      IpLayerTop.Answers4 (ipWire (came.2.drop 14)) f.bytes ∧ came.1 ≤ made ∧ made ≤ step.now
+  timely : made = step.now ∨ v4DF f.bytes = true ∧ ∃ came ∈ g.got ++ step.read.map (step.now, ·),
+    word came.2 12 = 0x0800 ∧ IpLayerTop.Answers4 (ipWire (came.2.drop 14)) f.bytes ∧ came.1 ≤ made ∧ made ≤ step.now
 
 variable {R MB : Usize} {s : Stack R MB}
 
@@ -124,9 +119,9 @@ theorem LowerProduced.station {D : Type} {s' : Stack R MB} {now at_ : time.Insta
     rw [← source, ← destination] at goes
     refine rightStation_of_hop (link := entry.link) settings.held settings.valid ?_ (fun row member live => ?_)
       (by rwa [is, List.take_append_of_le_length (by omega)]) (destination ▸ right.somewhere) goes
-      (right.timely.imp_right fun ⟨icmp, whole, came, there, typed, replies, since, before⟩ =>
-        ⟨(octet_carried (i := 9) carried (by omega)).trans icmp, came, there,
-          repliesTo_of_answers typed carried header whole replies, since, before⟩) single
+      (right.timely.imp_right fun ⟨uncut, came, there, typed, replies, since, before⟩ =>
+        ⟨(octet_carried (i := 9) carried (by omega)).trans replies.1.1, came, there,
+          repliesTo_of_answers typed carried header uncut replies, since, before⟩) single
     · obtain ⟨same, count⟩ := Prod.mk.inj broadcasts
       rw [BroadcastsOf, same, count]; exact settings.broadcasts
     · obtain ⟨old, member, live, address, link⟩ := rows row member live

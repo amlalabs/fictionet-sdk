@@ -67,13 +67,15 @@ structure PublicPollQuiet {p : PublicProfile} (before after : p.State)
   addressing : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing
   noIpSetting : ∀ e ∈ PublicObservation.ipSteps seen, ∀ ev, e ≠ .evolved (.setting ev)
   linkNormal : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e
-  /-- A commit is that of the deferred configuration, which ran at a reached state with the addressing owed. -/
+  /-- A commit is that of the deferred configuration, which ran at a reached state with the addressing owed, on the
+  clock the poll leaves. -/
   commitOfRoutes : ∀ ch, .evolved (.commit ch) ∈ PublicObservation.ipSteps seen →
     before.ifaceState.changed = true ∧
     ∃ (timed : p.State) (m : PublicModel p) (configured : p.Iface),
       PublicReached p timed m ∧
       iface.InterfaceOf.routes_due timed.ifaceState = ok configured ∧
       timed.ifaceState.cx.addressing = before.ifaceState.cx.addressing ∧
+      timed.ifaceState.stack.last_now = after.ifaceState.stack.last_now ∧
       ch = commitOf timed.ifaceState.stack configured.stack
   noUserCall : ∀ e ∈ PublicObservation.tcps seen, ¬ TcpUserEvent e
   noSend : (PublicObservation.udps seen).sends = []
@@ -139,7 +141,9 @@ theorem PublicPollQuiet.trans {p : PublicProfile} {a b c : p.State}
     {seen₁ seen₂ : List (PublicObservation p)} {prior : List PublicUdpSend} {told₁ told₂ : Prop}
     (h₁ : PublicPollQuiet a b seen₁ prior told₁)
     (h₂ : PublicPollQuiet b c seen₂ (prior ++ (PublicObservation.udps seen₁).sends) told₂)
-    (carry : told₁ → SocketsMarked b.sockets ∨ told₂) : PublicPollQuiet a c (seen₁ ++ seen₂) prior told₂ where
+    (carry : told₁ → SocketsMarked b.sockets ∨ told₂)
+    (clock : c.ifaceState.stack.last_now = b.ifaceState.stack.last_now) :
+    PublicPollQuiet a c (seen₁ ++ seen₂) prior told₂ where
   changed hc := h₁.changed (h₂.changed hc)
   addressing := h₂.addressing.trans h₁.addressing
   noIpSetting e he := by
@@ -160,9 +164,10 @@ theorem PublicPollQuiet.trans {p : PublicProfile} {a b c : p.State}
   commitOfRoutes ch he := by
     rw [PublicObservation.ipSteps, List.filterMap_append] at he
     rcases List.mem_append.mp he with h | h
-    · exact h₁.commitOfRoutes ch h
-    · obtain ⟨hb, timed, m, configured, reached, hdue, haddr, hch⟩ := h₂.commitOfRoutes ch h
-      exact ⟨h₁.changed hb, timed, m, configured, reached, hdue, haddr.trans h₁.addressing, hch⟩
+    · obtain ⟨hb, timed, m, configured, reached, hdue, haddr, hnow, hch⟩ := h₁.commitOfRoutes ch h
+      exact ⟨hb, timed, m, configured, reached, hdue, haddr, hnow.trans clock.symm, hch⟩
+    · obtain ⟨hb, timed, m, configured, reached, hdue, haddr, rest⟩ := h₂.commitOfRoutes ch h
+      exact ⟨h₁.changed hb, timed, m, configured, reached, hdue, haddr.trans h₁.addressing, rest⟩
   noUserCall e he := by
     rw [PublicObservation.tcps, List.filterMap_append] at he
     exact (List.mem_append.mp he).elim (h₁.noUserCall e) (h₂.noUserCall e)

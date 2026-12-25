@@ -42,7 +42,7 @@ theorem PublicCall.commits_held {before after : p.State} (call : PublicCall p be
   have polled (quiet : ∃ prior, PublicPollQuiet before after seen prior call.Tells) :
       RulesHeldIn (heldBy after.ifaceState.cx.addressing) change.addrs4 change.six := by
     obtain ⟨_, quiet⟩ := quiet
-    obtain ⟨_, _, _, _, timed, due, same, rfl⟩ := quiet.commitOfRoutes change here
+    obtain ⟨_, _, _, _, timed, due, same, -, rfl⟩ := quiet.commitOfRoutes change here
     have held := HeldIn.installed (timed.routes_due_installed due)
     rw [same, ← quiet.addressing] at held
     exact held.commit

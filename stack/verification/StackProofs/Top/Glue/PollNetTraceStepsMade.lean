@@ -155,8 +155,8 @@ theorem PublicStepRows.plain {steps : List (IpStepMade p.R p.MB p.TransportTurn)
   | nil => exact .done follows
   | cons step rest ih =>
     exact .step (until_ := []) (during := []) (row := ⟨step, m, m⟩) (.refl m) (.refl m)
-      ⟨fun _ is_ => nomatch (others step (List.mem_cons_self ..)).symm.trans is_,
-        fun _ is_ => nomatch (others step (List.mem_cons_self ..)).symm.trans (IpStepKind.states_of_turn is_)⟩
+      ⟨fun _ is_ => (nomatch (others step (List.mem_cons_self ..)).symm.trans is_),
+        fun _ is_ => (nomatch (others step (List.mem_cons_self ..)).symm.trans (IpStepKind.states_of_turn is_))⟩
       (ih fun one here => others one (List.mem_cons_of_mem _ here))
 
 /-- No datagram was sent in steps that are not UDP's. -/

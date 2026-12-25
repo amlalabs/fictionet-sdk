@@ -13,11 +13,17 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
+/-- An ICMP message to a host. One that nobody may cut (DF) has its header: 8 octets of an Echo Reply, and of an error
+14, up to the Identification it quotes. -/
+def Message4 (f : List UInt8) : Prop :=
+  v4Protocol f = 1 ∧ v4Dst f ≠ 0 ∧
+    (v4DF f = true → (if byteAt f (v4HeaderLen f) = 0 then 8 else 14) ≤ (payload4 f).length)
+
 /-- The ICMP message `f` answers the IPv4 packet `p`. It goes to the sender of `p`; an Echo Reply has the
 identifier and the sequence number of the request, and an error quotes the header of `p`, of which the
 Identification is read, unless `f` is a fragment too short to hold it (RFC 792; RFC 1122 3.2.2). -/
 def Answers4 (p f : List UInt8) : Prop :=
-  destination4 f = source4 p ∧
+  Message4 f ∧ destination4 f = source4 p ∧
     (v4FragmentOffset f = 0 →
       if byteAt f (v4HeaderLen f) = 0 then be32 f (v4HeaderLen f + 4) = be32 p (v4HeaderLen p + 4)
       else 14 ≤ (payload4 f).length → be16 f (v4HeaderLen f + 12) = v4Identification p)
@@ -61,6 +67,20 @@ theorem meaning4_reads {b : List UInt8} {sending stamps : Bool} {d : Ipv4Datagra
       · simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt dst]
         exact IpLayerWireFacts.slice_natBytes b 16 4 (by omega)
       · simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt part]
+    · cases h
+  · cases h
+
+/-- What such a datagram says of its protocol, its destination and its flag DF. -/
+theorem meaning4_kind {b : List UInt8} {sending stamps : Bool} {d : Ipv4Datagram}
+    (h : ipv4Meaning b sending stamps = some d) :
+    d.header.protocol.toNat = v4Protocol b ∧ d.header.dst = BitVec.ofNat 32 (v4Dst b) ∧ d.header.df = v4DF b := by
+  unfold ipv4Meaning at h
+  dsimp only at h
+  split at h
+  · split at h
+    · cases h
+      have protocol : v4Protocol b < 2 ^ 8 := Witness.byteAt_lt b 9
+      exact ⟨by simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt protocol], rfl, rfl⟩
     · cases h
   · cases h
 
@@ -112,6 +132,35 @@ theorem carries4Reply_reads {limit : Nat} {out : Ipv4Datagram} {owe : List Stack
       have eighths : d.payload.length % 8 = 0 := (more (by simp)).2
       exact ⟨List.prefix_append _ _, by simp only [List.getElem_cons_zero]; omega⟩
 
+/-- Each frame of an ICMP message to a host is one. -/
+theorem carries4Reply_message {limit : Nat} {out : Ipv4Datagram} {owe : List StackBoundary.Frame}
+    (carries : Carries4Reply limit out owe) (icmp : out.header.protocol.toNat = 1)
+    (host : ¬ v4IsThisNetwork out.header.dst)
+    (whole : (if byteAt out.payload 0 = 0 then 8 else 14) ≤ out.payload.length) {f : StackBoundary.Frame}
+    (member : f ∈ owe) : Message4 f.bytes := by
+  have reads {d : Ipv4Datagram} (encodes : Ipv4Encodes d f.bytes) (protocol : d.header.protocol = out.header.protocol)
+      (dst : d.header.dst = out.header.dst) (same : v4DF f.bytes = true → d.payload = out.payload) :
+      Message4 f.bytes := by
+    obtain ⟨kind, to_, uncut⟩ := meaning4_kind encodes.2.2.2.2
+    refine ⟨by rw [← kind, protocol, icmp], fun zero => host ?_, fun set_ => ?_⟩
+    · rw [← dst, to_, zero]; rfl
+    · have all : payload4 f.bytes = out.payload := by
+        rw [← (meaning4_reads encodes.2.2.2.2).2.2.2.2.2, same set_]
+      rw [← Nat.add_zero (v4HeaderLen _), payload4_byte List.prefix_rfl (by rw [all]; split at whole <;> omega), all]
+      exact whole
+  rcases carries with ⟨g, rfl, ⟨encodes, _⟩, _⟩ | ⟨_, dgs, fragments, same, each⟩
+  · rw [List.mem_singleton.mp member] at reads ⊢
+    exact reads encodes rfl rfl fun _ => rfl
+  · obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
+    have insideD : i < dgs.length := by omega
+    have encodes := (each (dgs[i], owe[i]) (List.mem_iff_getElem.mpr ⟨i, by simp; omega, by simp⟩)).1.1
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, df, _, _, protocol, _, dst, _⟩ :=
+      fragments.2.2.2.2.2 i dgs[i] (List.getElem?_eq_getElem insideD)
+    refine reads encodes protocol dst fun set_ => ?_
+    have off := (meaning4_kind encodes.2.2.2.2).2.2
+    rw [set_, df, fragments.1] at off
+    cases off
+
 /-- An answer of 8 octets of data or less is not cut. -/
 theorem carries4Reply_whole {limit : Nat} {out : Ipv4Datagram} {owe : List StackBoundary.Frame}
     (carries : Carries4Reply limit out owe) (whole : Ipv4Whole out) (short : out.payload.length ≤ 8)
@@ -147,14 +196,14 @@ theorem carries4Reply_whole {limit : Nat} {out : Ipv4Datagram} {owe : List Stack
 
 /-- The message `f` is an error that quotes the packet `o`, and goes to its sender. -/
 def Reports4 (o f : List UInt8) : Prop :=
-  destination4 f = source4 o ∧
+  Message4 f ∧ destination4 f = source4 o ∧
     (v4FragmentOffset f = 0 → byteAt f (v4HeaderLen f) ≠ 0 ∧
       (14 ≤ (payload4 f).length → be16 f (v4HeaderLen f + 12) = v4Identification o))
 
 theorem Reports4.answers {o p f : List UInt8} (h : Reports4 o f) (source : source4 o = source4 p)
     (identification : v4Identification o = v4Identification p) : Answers4 p f :=
-  ⟨h.1.trans source, fun first => by
-    rw [ite_eq_right (h.2 first).1, ← identification]; exact (h.2 first).2⟩
+  ⟨h.1, h.2.1.trans source, fun first => by
+    rw [ite_eq_right (h.2.2 first).1, ← identification]; exact (h.2.2 first).2⟩
 
 /-- A checksum changes only its own two octets. -/
 theorem byteAt_withChecksum {m : List UInt8} (at_ i : Nat) (long : at_ + 2 ≤ m.length)
@@ -178,58 +227,59 @@ theorem error4_reports {ctx : Icmp4ErrorContext} {a : Ipv4Arrival} {cause : Icmp
     (error : Icmp4ErrorResponse ctx a cause full x) (sound : ∀ e, cause ≠ .headerError e)
     (cut : out = full ∨ QuoteCut limit a.octets full out) (floor : 34 ≤ limit)
     (carries : Carries4Reply limit out owe) (member : f ∈ owe) : Reports4 a.octets f.bytes := by
-  obtain ⟨trusted, _, _, _, _, _, _, _, _, dst, encodes, _, quote⟩ := error
+  obtain ⟨trusted, _, _, _, _, may, _, _, icmp, dst, encodes, _, quote⟩ := error
   have trusted : V4HeaderTrusted a.octets := trusted.resolve_right fun bad => sound _ bad.1
   have long : 20 ≤ a.octets.length := trusted.1
   have header : 20 ≤ v4HeaderLen a.octets := by have := trusted.2.2.1; unfold v4HeaderLen; omega
-  have to_ : out.header.dst = full.header.dst := by
+  have to_ : out.header.dst = full.header.dst ∧ out.header.protocol = full.header.protocol := by
     rcases cut with rfl | ⟨_, _, _, header⟩
-    · rfl
-    · rw [header]
+    · exact ⟨rfl, rfl⟩
+    · rw [header]; exact ⟨rfl, rfl⟩
+  obtain ⟨_, message⟩ := IpLayerV4.icmp4Meaning_cases _ _ encodes.2.1
+  have quoted : ∀ q, q = full.payload.drop 8 → Icmp4Quote a.octets q → 8 ≤ full.payload.length →
+      byteAt full.payload 0 ≠ 0 →
+      28 ≤ full.payload.length ∧ byteAt full.payload 0 ≠ 0 ∧ be16 full.payload 12 = v4Identification a.octets := by
+    rintro q rfl ⟨start, enough⟩ eight type
+    rw [List.length_drop] at enough
+    have more : 28 ≤ full.payload.length := by omega
+    refine ⟨more, type, ?_⟩
+    obtain ⟨rest, same⟩ := start
+    unfold v4Identification be16 beNat
+    apply List.foldl_ext
+    intro acc k inside
+    have small : k < 2 := List.mem_range.mp inside
+    unfold byteAt
+    rw [← same, List.getElem?_append_left (by simp; omega), List.getElem?_drop,
+      show 8 + (4 + k) = 12 + k by omega]
+  have about : 28 ≤ full.payload.length ∧ byteAt full.payload 0 ≠ 0 ∧
+      be16 full.payload 12 = v4Identification a.octets := by
+    cases x with
+    | destinationUnreachable => exact quoted _ message.2.2.2 quote message.1 (by omega)
+    | timeExceeded => exact quoted _ message.2.2.2 quote message.1 (by omega)
+    | parameterProblem => exact quoted _ message.2.2.2 quote message.1 (by omega)
+    | redirect => exact quoted _ message.quote_eq quote message.len_ge_8 (by have := message.type_eq; omega)
+    | _ => cases quote
+  have kept : 14 ≤ out.payload.length ∧
+      ∀ i, i < 14 → (i < 2 ∨ 4 ≤ i) → byteAt out.payload i = byteAt full.payload i := by
+    rcases cut with rfl | ⟨_, _, payload, _⟩
+    · exact ⟨by omega, fun _ _ _ => rfl⟩
+    · have size : (full.payload.take (limit - 20)).length ≥ 14 := by simp; omega
+      rw [payload]
+      refine ⟨by
+        simp only [withChecksum, overwrite, List.length_append, List.length_take, List.length_drop, natBytes,
+          List.length_map, List.length_range, List.length_cons, List.length_nil] at size ⊢
+        omega, fun i small other => ?_⟩
+      rw [byteAt_withChecksum 2 i (by omega) other]
+      unfold byteAt
+      rw [List.getElem?_take_of_lt (by omega)]
   obtain ⟨goes, all⟩ := carries4Reply_reads carries member
-  refine ⟨?_, fun first => ?_⟩
+  refine ⟨carries4Reply_message carries (by rw [to_.2, icmp]) (by rw [to_.1]; exact may.2.2.1)
+    (by split <;> omega) member, ?_, fun first => ?_⟩
   · have src : v4Src a.octets < 2 ^ 32 := IpLayerWire.beNat_lt a.octets 12 4
-    rw [goes, to_, dst]
+    rw [goes, to_.1, dst]
     simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt src]
     exact (IpLayerWireFacts.slice_natBytes a.octets 12 4 (by omega)).symm
-  · obtain ⟨_, message⟩ := IpLayerV4.icmp4Meaning_cases _ _ encodes.2.1
-    have quoted : ∀ q, q = full.payload.drop 8 → Icmp4Quote a.octets q → 8 ≤ full.payload.length →
-        byteAt full.payload 0 ≠ 0 →
-        28 ≤ full.payload.length ∧ byteAt full.payload 0 ≠ 0 ∧ be16 full.payload 12 = v4Identification a.octets := by
-      rintro q rfl ⟨start, enough⟩ eight type
-      rw [List.length_drop] at enough
-      have more : 28 ≤ full.payload.length := by omega
-      refine ⟨more, type, ?_⟩
-      obtain ⟨rest, same⟩ := start
-      unfold v4Identification be16 beNat
-      apply List.foldl_ext
-      intro acc k inside
-      have small : k < 2 := List.mem_range.mp inside
-      unfold byteAt
-      rw [← same, List.getElem?_append_left (by simp; omega), List.getElem?_drop,
-        show 8 + (4 + k) = 12 + k by omega]
-    have about : 28 ≤ full.payload.length ∧ byteAt full.payload 0 ≠ 0 ∧
-        be16 full.payload 12 = v4Identification a.octets := by
-      cases x with
-      | destinationUnreachable => exact quoted _ message.2.2.2 quote message.1 (by omega)
-      | timeExceeded => exact quoted _ message.2.2.2 quote message.1 (by omega)
-      | parameterProblem => exact quoted _ message.2.2.2 quote message.1 (by omega)
-      | redirect => exact quoted _ message.quote_eq quote message.len_ge_8 (by have := message.type_eq; omega)
-      | _ => cases quote
-    have kept : 14 ≤ out.payload.length ∧
-        ∀ i, i < 14 → (i < 2 ∨ 4 ≤ i) → byteAt out.payload i = byteAt full.payload i := by
-      rcases cut with rfl | ⟨_, _, payload, _⟩
-      · exact ⟨by omega, fun _ _ _ => rfl⟩
-      · have size : (full.payload.take (limit - 20)).length ≥ 14 := by simp; omega
-        rw [payload]
-        refine ⟨by
-          simp only [withChecksum, overwrite, List.length_append, List.length_take, List.length_drop, natBytes,
-            List.length_map, List.length_range, List.length_cons, List.length_nil] at size ⊢
-          omega, fun i small other => ?_⟩
-        rw [byteAt_withChecksum 2 i (by omega) other]
-        unfold byteAt
-        rw [List.getElem?_take_of_lt (by omega)]
-    obtain ⟨starts, enough⟩ := all first
+  · obtain ⟨starts, enough⟩ := all first
     refine ⟨?_, fun holds => ?_⟩
     · rw [← Nat.add_zero (v4HeaderLen _), payload4_byte starts (by omega), kept.2 0 (by omega) (by omega)]
       exact about.2.1
@@ -264,16 +314,17 @@ theorem echo4_answers {specific : BitVec 32} {room : Option Nat} {request out : 
     (reply : EchoReplyFor specific room request out) (meaning : ipv4Meaning p false stamps = some request)
     (straight : request.header.options.find? Ipv4Option.isSourceRoute = none)
     (carries : Carries4Reply limit out owe) (member : f ∈ owe) : Answers4 p f.bytes := by
-  obtain ⟨_, _, _, _, _, _, _, _, c, id, sq, data, data', asked, _, _, encodes, _, route⟩ := reply
+  obtain ⟨_, _, _, _, host, _, _, _, c, id, sq, data, data', asked, _, icmp, encodes, _, route⟩ := reply
   unfold ReturnRouteRule at route
   rw [straight] at route
   obtain ⟨goes, all⟩ := carries4Reply_reads carries member
   obtain ⟨_, source, _, _, _, payload⟩ := meaning4_reads meaning
-  refine ⟨by rw [goes, route, source], fun first => ?_⟩
-  obtain ⟨starts, enough⟩ := all first
   obtain ⟨longA, idA, sqA⟩ := echo4_numbers (.inl asked)
   obtain ⟨longB, idB, sqB⟩ := echo4_numbers (.inr encodes.2.1)
   have type : byteAt out.payload 0 = 0 := (IpLayerV4.icmp4Meaning_cases _ _ encodes.2.1).2.2.1
+  refine ⟨carries4Reply_message carries icmp host (by rwa [ite_eq_left type]) member, by rw [goes, route, source],
+    fun first => ?_⟩
+  obtain ⟨starts, enough⟩ := all first
   rw [payload] at longA idA sqA
   rw [← Nat.add_zero (v4HeaderLen f.bytes), payload4_byte starts (by omega), ite_eq_left type, Nat.add_zero,
     be32, be32, payload4_reads starts (by omega), payload4_reads List.prefix_rfl (by omega)]
@@ -331,6 +382,17 @@ theorem answer4_answers {cfg : HostConfig} {ch : Choices} {now : Nat} {paths pat
     | toTransport _ y => cases y <;> exact absurd owes.1 nothing
     | _ => exact absurd owes.1 nothing
 
+/-- The datagram of a packet, without what is behind its Total Length, has the packet's Identification. -/
+theorem datagram4_identification {p : List UInt8} (long : 20 ≤ (datagram4 p).length) :
+    v4Identification (datagram4 p) = v4Identification p := by
+  have total : 20 ≤ v4TotalLength p := by simp only [datagram4, List.length_take] at long; omega
+  unfold v4Identification be16 beNat
+  apply List.foldl_ext
+  intro acc k inside
+  have small : k < 2 := List.mem_range.mp inside
+  unfold byteAt datagram4
+  rw [List.getElem?_take_of_lt (by omega)]
+
 /-- An error quotes a packet up to its Total Length, and so has its sender and its Identification. -/
 theorem Reports4.of_datagram {p f : List UInt8} (h : Reports4 (datagram4 p) f)
     (long : 20 ≤ (datagram4 p).length) : Reports4 p f := by
@@ -338,14 +400,7 @@ theorem Reports4.of_datagram {p f : List UInt8} (h : Reports4 (datagram4 p) f)
   have source : source4 (datagram4 p) = source4 p := by
     simp only [source4, slice, datagram4, List.drop_take, List.take_take]
     congr 1; omega
-  have identification : v4Identification (datagram4 p) = v4Identification p := by
-    unfold v4Identification be16 beNat
-    apply List.foldl_ext
-    intro acc k inside
-    have small : k < 2 := List.mem_range.mp inside
-    unfold byteAt datagram4
-    rw [List.getElem?_take_of_lt (by omega)]
-  rwa [Reports4, source, identification] at h
+  rwa [Reports4, source, datagram4_identification long] at h
 
 theorem error4_reports_packet {ctx : Icmp4ErrorContext} {p : List UInt8} {link : StackBoundary.LinkCast} {b : Bool}
     {cause : Icmp4Cause} {full out : Ipv4Datagram} {x : Icmp4Message} {limit : Nat} {owe : List StackBoundary.Frame}

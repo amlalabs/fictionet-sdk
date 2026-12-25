@@ -44,7 +44,7 @@ theorem refused4_group_holds : Explained built [] host (silence .multicast) ∧
     ⟨by decide +kernel, fun _ => .inr (.inr (.inl rfl)), .nil, fun _ none_ => by cases none_⟩
   have made := refused4_explained (why := .noPort) answer
   rw [nothing_taken] at made
-  exact made.text
+  exact ⟨made.1, made.2.1, made.2.2.1⟩
 
 /-- About a datagram in a frame to the host itself it is refused. -/
 theorem refused4_refuses_silence : ¬ Explained built [] host (silence .unicast) := by

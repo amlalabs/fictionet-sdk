@@ -28,6 +28,8 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
   obtain ⟨link, ip, -, adds, after⟩ := reached.configured run rfl rfl rfl held
   obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
   obtain ⟨linkRead, ipRead, _, _, _, tcpRead, _, udpRead, _⟩ := configurationSeen_reads (p := p) link ip
+  have clock := (routes_due_clock (timed := before.ifaceState) (cfg := next)
+    (by simp only [pending, ↓reduceIte]; exact ran)).1
   have quiet : PublicPollQuiet before (before.withIface next) (configurationSeen link ip) m.udp.log.sends := {
     changed := fun _ => pending
     addressing := congrArg (·.cx.addressing) run.returned
@@ -37,14 +39,12 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
       intro ch he
       rw [ipRead, adds.1] at he
       obtain rfl := IpEvolvedEv.commit.inj (IpNativeRoutedEv.evolved.inj (List.mem_singleton.mp he))
-      exact ⟨pending, before, m, next, reached, ran, rfl, rfl⟩
+      exact ⟨pending, before, m, next, reached, ran, rfl, clock.symm, rfl⟩
     noUserCall := by rw [tcpRead]; exact fun _ h => nomatch h
     noSend := by rw [udpRead]; rfl
     udpCrossed := ⟨[], by rw [udpRead]; exact .nil⟩
     noUdpCall := by rw [udpRead]; exact fun _ h => nomatch h
     heard := (PublicUnheard.of_none tcpRead udpRead).marked (.refl _) }
-  have clock := (routes_due_clock (timed := before.ifaceState) (cfg := next)
-    (by simp only [pending, ↓reduceIte]; exact ran)).1
   have stamps := reached.lower.settings_stamped after.lower rfl rfl rfl adds.settingAt adds.ipUntimed
   refine ⟨_, configurationSeen link ip, m.configured_follows _ _ link ip (owed := ⟨next.stack.ip⟩), ⟨device, rfl⟩, frames,
     (fun _ here => by simp [configurationSeen] at here), (fun _ here => by rw [read] at here; cases here),

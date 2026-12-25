@@ -1,5 +1,6 @@
 import IpLayer.Top.Form.RunsBeside
 import IpLayer.Top.Routed.Reasons6
+import IpLayer.Top.Runs.HandedUp4
 import IpLayer.Top.Runs.PlainAnswer4
 import StackProofs.Top.Glue.PollNativeEventOwesNothing
 import StackProofs.Acceptance.ControlOwed
@@ -7,7 +8,8 @@ import StackProofs.Acceptance.ControlOwed
 /-! # A run in which every event is explained grows by steps that are explained
 
 `ControlRun` asks three things of each event: `Explained`, `RoutedOwn` and `Arrived`. The record of IP has more to
-say of an answer over IPv4 (`Answered4`). `AccountedLog` is a run with all four, and so a `ControlRun`. A run of more
+say of an answer over IPv4 (`Answered4`) and of a refused datagram (`Returned4`). `AccountedLog` is a run with all
+five, and so a `ControlRun`. A run of more
 such steps extends it. A step whose event makes no message has `RoutedOwn`. -/
 
 open Aeneas Aeneas.Std Result
@@ -50,24 +52,52 @@ theorem Answered4.other {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
   kept ev is_ asks := absurd asks (none_ ev is_)
   routed ev is_ asks := absurd asks (none_ ev is_)
 
-/-- What `Explained`, `RoutedOwn`, `Arrived` and `Answered4` ask of a step to `st'`, `past` being when the errors
-before it were owed. -/
-def Accounted (c₀ : Config) (past : List Nat) (st : IpEvolvedState) (e : IpNativeRoutedEv)
+/-- A refused IPv4 datagram that the event takes back has the sender and the Identification of a packet that came
+before, in `log`. -/
+def Returned4 (c₀ : Config) (log : List IpNativeRoutedEv) (e : IpNativeRoutedEv) : Prop :=
+  ∀ now p link why owe, wholeEvent e = some (.handBack4 now p link why owe) →
+    SenderCame4 (log.flatMap (ipNativeRoutedBelow c₀)) p
+
+/-- An event that takes back a refused IPv4 datagram shows it. -/
+theorem hand_back_shown {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {t : Nat} {p : List UInt8}
+    {link : StackBoundary.LinkCast} {why : HandBack} {owe : List StackBoundary.Frame}
+    (step : IpNativeRoutedStep c₀ st e st') (is_ : wholeEvent e = some (.handBack4 t p link why owe)) :
+    .handBack p link why ∈ ipNativeRoutedAbove c₀ e := by
+  cases e with
+  | evolved e =>
+    cases e with
+    | normal | routed | taken => cases is_; exact List.mem_singleton.mpr rfl
+    | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, same, _⟩ := step.1; subst same; cases is_
+    | routedWrap6 => obtain ⟨_, _, _, _, same, _⟩ := step.1; subst same; cases is_
+    | configuredReconfig6 =>
+      obtain ⟨-, -, -, reports⟩ := step.1
+      rcases reports with ⟨_, report, -⟩ | ⟨_, report, -⟩ <;> (subst report; cases is_)
+    | _ => cases is_
+  | _ => cases is_
+
+/-- Of an event that takes none back it says nothing. -/
+theorem Returned4.none {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
+    (step : IpNativeRoutedStep c₀ st e st') (none_ : ∀ p link why, .handBack p link why ∉ ipNativeRoutedAbove c₀ e) :
+    Returned4 c₀ log e :=
+  fun _ p link why _ is_ => (none_ p link why (hand_back_shown step is_)).elim
+
+/-- What `Explained`, `RoutedOwn`, `Arrived`, `Answered4` and `Returned4` ask of a step to `st'` behind `log`. -/
+def Accounted (c₀ : Config) (log : List IpNativeRoutedEv) (st : IpEvolvedState) (e : IpNativeRoutedEv)
     (st' : IpEvolvedState) : Prop :=
-  StackAccept.Explained c₀ past st e ∧ StackAccept.RoutedOwn c₀ st st' e ∧ StackAccept.Arrived c₀ st e ∧
-    Answered4 c₀ st e st'
+  StackAccept.Explained c₀ (errors4 log) st e ∧ StackAccept.RoutedOwn c₀ st st' e ∧ StackAccept.Arrived c₀ st e ∧
+    Answered4 c₀ st e st' ∧ Returned4 c₀ log e
 
 /-- What the text asks of the step. -/
-theorem Accounted.text {past : List Nat} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
-    (accounted : Accounted c₀ past st e st') :
-    StackAccept.Explained c₀ past st e ∧ StackAccept.RoutedOwn c₀ st st' e ∧ StackAccept.Arrived c₀ st e :=
+theorem Accounted.text {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
+    (accounted : Accounted c₀ log st e st') :
+    StackAccept.Explained c₀ (errors4 log) st e ∧ StackAccept.RoutedOwn c₀ st st' e ∧ StackAccept.Arrived c₀ st e :=
   ⟨accounted.1, accounted.2.1, accounted.2.2.1⟩
 
 /-- The log is a run of IP's rules to `st` in which every step is accounted for. -/
 inductive AccountedLog (c₀ : Config) (start : IpEvolvedState → Prop) : List IpNativeRoutedEv → IpEvolvedState → Prop where
   | nil {st : IpEvolvedState} (made : start st) : AccountedLog c₀ start [] st
   | next {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (run : AccountedLog c₀ start log st)
-      (step : IpNativeRoutedStep c₀ st e st') (accounted : Accounted c₀ (errors4 log) st e st') :
+      (step : IpNativeRoutedStep c₀ st e st') (accounted : Accounted c₀ log st e st') :
       AccountedLog c₀ start (log ++ [e]) st'
 
 /-- Such a run is what the text asks for. -/
@@ -77,9 +107,9 @@ theorem AccountedLog.control {start : IpEvolvedState → Prop} {log : List IpNat
   | nil made => exact .nil made
   | next _ step accounted before => exact .next before step accounted.1 accounted.2.1 accounted.2.2.1
 
-/-- A step of the rules with all four. -/
+/-- A step of the rules with all five, whatever came before. -/
 def AccountedStep (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
-  IpNativeRoutedStep c₀ st e st' ∧ ∀ past, Accounted c₀ past st e st'
+  IpNativeRoutedStep c₀ st e st' ∧ ∀ log, Accounted c₀ log st e st'
 
 /-- A run of such steps. -/
 abbrev AccountedRun (c₀ : Config) (st : IpEvolvedState) (es : List IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
@@ -111,7 +141,7 @@ theorem controlRun_append {start : IpEvolvedState → Prop} {log es : List IpNat
     (more : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')
     (each : ∀ done e later a b, es = done ++ e :: later →
       Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) done a → IpNativeRoutedStep c₀ a e b →
-      Accounted c₀ (errors4 (log ++ done)) a e b) :
+      Accounted c₀ (log ++ done) a e b) :
     AccountedLog c₀ start (log ++ es) st' := by
   induction more with
   | nil here => subst here; simpa using before
@@ -129,9 +159,9 @@ theorem routedOwn_of_none {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
   cases member
 
 /-- The clock's own event is explained. -/
-theorem controlled_age {past : List Nat} {st st' : IpEvolvedState} {now : Nat} {k4 k6}
+theorem controlled_age {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {now : Nat} {k4 k6}
     (step : IpNativeRoutedStep c₀ st (.evolved (.normal (.age now k4 k6))) st') :
-    Accounted c₀ past st (.evolved (.normal (.age now k4 k6))) st' :=
-  ⟨trivial, routedOwn_of_none step rfl, trivial, .other fun _ is_ => by cases is_; exact id⟩
+    Accounted c₀ log st (.evolved (.normal (.age now k4 k6))) st' :=
+  ⟨trivial, routedOwn_of_none step rfl, trivial, .other fun _ is_ => by cases is_; exact id, fun _ _ _ _ _ is_ => nomatch is_⟩
 
 end StackGlue.Poll
