@@ -28,8 +28,8 @@ theorem listener_row_reads_with_mtu {B E : Type}
     arrive_row_with_mtu bR bM eR eM row key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg)
       clock mtu =
-      listen_with_mtu bR bM eR eM { row with now := clock } key decoded.options.mss
-        decoded.options.window_scale decoded.options.sack_permitted seg ends clock mtu := by
+      TcpEffect.thenWaits (listen_with_mtu bR bM eR eM { row with now := clock } key decoded.options.mss
+        decoded.options.window_scale decoded.options.sack_permitted seg ends clock mtu) := by
   simp only [TcpEffect.arrive_row_with_mtu_eq]
   have bump : (if clock > row.now then (ok clock : Result U64) else ok row.now) = ok clock := by
     split

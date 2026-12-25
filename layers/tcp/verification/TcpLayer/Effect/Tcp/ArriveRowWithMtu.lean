@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.seat_syn_iss
 import FictionetLayerTcp.Groups.arrive_row_with_mtu
+import TcpLayer.Effect.Output.StartWait
 
 /-! # `arrive_row_with_mtu`, the one place proofs read it
 
@@ -7,9 +8,10 @@ import FictionetLayerTcp.Groups.arrive_row_with_mtu
 row's due timers run: CLOSED answers a reset, LISTEN `listen` (or
 `listen_with_mtu` with a device MTU), SYN-SENT `arrive_syn_sent` (after
 seating the ISS of a simultaneous open), TIME-WAIT at the far end of time
-ticks and resets, every other state `arrive_open_with`.
+ticks and resets, every other state `arrive_open_with`. Then what waits on the
+row starts to wait (`start_wait`), in every state: `thenWaits`.
 
-`arrive_row_with_mtu_eq` states the call as the translation writes it. It is the only
+`arrive_row_with_mtu_eq` states the call as these two steps. It is the only
 proof that unfolds `fictionet_layer_tcp.arrive_row_with_mtu`. -/
 
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -19,11 +21,25 @@ set_option autoImplicit false
 
 namespace TcpEffect
 
-/-- `arrive_row_with_mtu` as the translation writes it. -/
+/-- The answer of a segment's handling, and its row once what waits there has started to wait. -/
+def thenWaits {A B E : Type _} (handled : Result (A × conn.Conn B E)) : Result (A × conn.Conn B E) :=
+  handled >>= fun (answer, row) => ok (answer, waitedRow row)
+
+@[simp] theorem thenWaits_ok {A B E : Type _} (answer : A) (row : conn.Conn B E) :
+    thenWaits (ok (answer, row)) = ok (answer, waitedRow row) := rfl
+
+theorem thenWaits_inv {A B E : Type _} {handled : Result (A × conn.Conn B E)} {answer : A}
+    {next : conn.Conn B E} (run : thenWaits handled = ok (answer, next)) :
+    ∃ row, handled = ok (answer, row) ∧ next = waitedRow row := by
+  obtain ⟨⟨_, row⟩, handled_, run⟩ := Library.bind_ok_inv run
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+  exact ⟨row, handled_, rfl⟩
+
+/-- `arrive_row_with_mtu` handles the segment by the row's state; then what waits starts to wait. -/
 theorem arrive_row_with_mtu_eq
     {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16) (destination_port : Std.U16) (ce : Bool) (tw_offers : Bool) (now : Std.U64) (mtu : Std.U32) :
     fictionet_layer_tcp.arrive_row_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded seg bytes network source_port destination_port ce tw_offers now mtu =
-      ((do
+      thenWaits (do
       let i ← if now > row.now
                 then ok now
                 else ok row.now
