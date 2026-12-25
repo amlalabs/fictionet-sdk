@@ -1,6 +1,6 @@
-import TcpLayer.Lemmas.Late.Clock
 import TcpLayer.Lemmas.Late.Connection
 import TcpLayer.Lemmas.Late.UserTimeoutWake
+import TcpLayer.Top.Wake.ByClock
 
 /-! # TCP's wake comes no later than a user timeout
 
@@ -31,7 +31,7 @@ theorem wake_by_user_timeout (rel : TcpRel mem laws config key cookieKey deviceM
     (took : TookScale option c.agreed (proj (entries log))) {t : Nat}
     (over : userTimeoutExpiredAt c.agreed (entries log) t = true) :
     w.val ≤ max ((tcpForm config key cookieKey deviceMtu).clock l 0#u64) t := by
-  rw [clock_of_rel rel, show callTime 0#u64 = 0 from rfl, Nat.max_zero]
+  rw [Rfc.clock, show callTime 0#u64 = 0 from rfl, Nat.zero_max, latest_eq_host_clock rel]
   obtain ⟨-, _, inv, -⟩ := rel
   obtain ⟨member, rfl⟩ := open_now reads named now_
   exact wake_before_user_timeout_over inv run reads named member live first took over
@@ -46,7 +46,7 @@ theorem wake_set_by_user_timeout (rel : TcpRel mem laws config key cookieKey dev
     (live : ended (proj (entries log)) = false) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
     (took : TookScale option c.agreed (proj (entries log))) {t : Nat}
     (over : userTimeoutExpiredAt c.agreed (entries log) t = true) : w.val ≠ U64.max := by
-  rw [clock_of_rel rel, show callTime 0#u64 = 0 from rfl, Nat.max_zero] at early
+  rw [Rfc.clock, show callTime 0#u64 = 0 from rfl, Nat.zero_max, latest_eq_host_clock rel] at early
   obtain ⟨-, _, inv, -⟩ := rel
   obtain ⟨member, rfl⟩ := open_now reads named now_
   exact TcpLayerLetGo.wake_set_by_user_timeout inv run early reads named member live first took over
