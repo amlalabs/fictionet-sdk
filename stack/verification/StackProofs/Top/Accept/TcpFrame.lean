@@ -77,7 +77,7 @@ theorem frame_to_tcp {state : p.State} {m : PublicModel p} (reached : PublicReac
       (∀ done, tcpReadingWithSettle.below done (.record b) =
         .host (.segment (.v4 (wordAt packet.val 12).bv) (.v4 (wordAt packet.val 16).bv) x)) := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := reached.lower.lower.ip
-  rw [atSt.inv.toRoutedInv.reading.2.2.1] at plain
+  rw [atSt.inv.reading.2.2.1] at plain
   obtain ⟨_, linkUp⟩ := up
   obtain ⟨proto, dg, _, ipUp, carries, hands, -⟩ := upper_left atSt plain (by omega) state.ifaceState.stack.last_now
   obtain rfl : proto = fictionet_layer_tcp.PROTOCOL := UScalar.eq_of_val_eq
