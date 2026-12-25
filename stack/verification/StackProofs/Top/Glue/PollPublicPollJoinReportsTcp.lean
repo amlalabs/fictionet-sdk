@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.RoomsEnded
 import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Top.Glue.PollPublicPollJoinReports
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsSettled
@@ -21,15 +22,15 @@ theorem TcpReportsKept.written {entries : Slice sockets.TcpEntry} {back : Slice 
     {f : sockets.TcpEntry → sockets.TcpEntry}
     (lent : p.tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut before.entries = ok (entries, back))
     (wrote : after.entries = back (entries.set_opt row (entries[row]?.map f)))
-    (told : ∀ slot e, ∃ state, (if row = slot then f e else e) = { tcpEntryTold slot events e with state }) :
+    (told : ∀ slot e, ∃ state room, (if row = slot then f e else e) = { tcpEntryTold slot events e with state, room }) :
     TcpReportsKept before after events := by
   intro old read
   obtain ⟨_, _, read', lent', keep⟩ := p.storage.tcpEntries before.entries
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (lent.symm.trans lent')
   obtain rfl := Library.ok_inj (read'.symm.trans read)
   refine ⟨_, by rw [wrote]; exact keep _ (by simp [Slice.length, Slice.set_opt_val_eq]), fun slot e here => ?_⟩
-  obtain ⟨state, told⟩ := told slot e
-  exact ⟨state, by rw [slice_set_opt_map, here, Option.map_some, told]⟩
+  obtain ⟨state, room, told⟩ := told slot e
+  exact ⟨state, room, by rw [slice_set_opt_map, here, Option.map_some, told]⟩
 
 /-- One pull that handed `notice` up. -/
 theorem TcpReportsKept.pulled {now : U64} {notice : TcpNotice}
@@ -41,7 +42,7 @@ theorem TcpReportsKept.pulled {now : U64} {notice : TcpNotice}
   cases notice with
   | Report told' =>
     obtain ⟨_, _, lent, wrote⟩ := StackEffect.tcpSockets_keep_report_iff.mp told.2
-    exact .written lent (congrArg (·.entries) wrote) fun _ _ => ⟨_, rfl⟩
+    exact .written lent (congrArg (·.entries) wrote) fun _ _ => ⟨_, _, rfl⟩
   | _ => exact (TcpReportsKept.of_entries (congrArg (·.entries) told.2)).silent fun _ _ => rfl
 
 /-- All the pulls of a poll. -/
@@ -58,7 +59,23 @@ theorem tcpSwept_reports {rows i : Usize} (walk : StackEffect.Swept p.tcp rows i
   | over _ => exact .of_entries rfl
   | stays _ _ _ _ ih | owes _ _ _ _ _ ih => exact ih
   | frees _ _ _ _ lent _ ih =>
-    exact TcpReportsKept.trans (one := []) (.written lent rfl fun _ _ => by split <;> exact ⟨_, rfl⟩) ih
+    exact TcpReportsKept.trans (one := []) (.written lent rfl fun _ _ => by split <;> exact ⟨_, _, rfl⟩) ih
+
+/-- Rooms that a poll ends say nothing of a report. -/
+theorem TcpReportsKept.roomsEnded {entries : p.TE} {epoch : U64} {mark : Bool}
+    (ended : StackEffect.RoomsEnded p.tcp before entries epoch mark) :
+    TcpReportsKept before { before with entries } [] := by
+  have left := ended.left
+  split at left
+  · intro old read
+    obtain ⟨_, new, read', readNew, length, same⟩ := left.read p.storage.tcpEntries
+    obtain rfl := Library.ok_inj (read'.symm.trans read)
+    refine ⟨new, readNew, fun slot e here => ?_⟩
+    have there := List.getElem?_eq_getElem (l := new.val) (Nat.lt_of_lt_of_eq (List.getElem?_eq_some_iff.mp here).1 length.symm)
+    obtain ⟨_, was, now⟩ := same _ _ there
+    obtain rfl := Option.some.inj (here.symm.trans was)
+    exact ⟨_, _, there.trans (congrArg some now)⟩
+  · exact .of_entries left
 
 /-- A settlement hands nothing up. -/
 theorem settleCalls_silent (settled : List Usize) (slot : Usize) (e : sockets.TcpEntry) :
@@ -85,13 +102,14 @@ theorem finish_egress_poll_ran (mtu : U32) {opens : Usize → Prop} {timed : Boo
     exact ⟨rfl, [], .nil _, List.forall_mem_nil _, by simp [SocketsMarked, touched], .of_entries rfl⟩
   | true =>
     rw [touched, ite_eq_left rfl] at run
-    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨_, _, _⟩, marks, run⟩ := Library.bind_ok_inv run
+    have rooms := TcpReportsKept.roomsEnded (StackEffect.rooms_ended marks)
     simp only [Std.uncurry_apply_pair] at run
     cases pending : ss.tcp.pending with
     | false =>
       rw [pending, ite_eq_right Bool.false_ne_true] at run
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-      exact ⟨rfl, [], .nil _, List.forall_mem_nil _, by simp +contextual [SocketsMarked, or_imp], .of_entries rfl⟩
+      exact ⟨rfl, [], .nil _, List.forall_mem_nil _, by simp +contextual [SocketsMarked, or_imp], rooms⟩
     | true =>
       rw [pending, ite_eq_left rfl] at run
       obtain ⟨⟨told, ts⟩, settle, run⟩ := Library.bind_ok_inv run
@@ -115,7 +133,7 @@ theorem finish_egress_poll_ran (mtu : U32) {opens : Usize → Prop} {timed : Boo
         · obtain ⟨_, _, rfl⟩ := List.mem_map.mp here
           cases report
       · rw [tcpHostEvents, List.flatMap_append, List.flatMap_append]
-        exact (read.reported.trans ((tcpSwept_reports walk).silent (settleCalls_silent _))).trans (.of_entries entries)
+        exact rooms.trans ((read.reported.trans ((tcpSwept_reports walk).silent (settleCalls_silent _))).trans (.of_entries entries))
 
 #print axioms finish_egress_poll_ran
 

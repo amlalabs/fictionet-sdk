@@ -138,7 +138,8 @@ theorem TcpTableOf.added (program : ProgramOf o s before g r) {h : sockets.TcpHa
                 rw [show put g.options k newTcpOptions k = newTcpOptions from by simp [put]]
                 exact ⟨by rw [ack]; rfl, stamps, nagle, hop, tos, algorithm, by rw [timeout]; rfl,
                   by rw [alive]; rfl⟩
-              room := by show (put g.room k [] k).length = _; rw [room]; simp [put] }
+              room := by show (put g.room k [] k).length = _; rw [room]; simp [put]
+              dated := fun some_ => (some_ room).elim }
         · have was := program.tcp k e ⟨minted', at1, tag0⟩
           have ne' : k ≠ h := fun eq => ne (by rw [eq])
           have putNe : ∀ {B : Type} (f : sockets.TcpHandle → B) (v : B), put f h v k = f k :=
@@ -150,7 +151,8 @@ theorem TcpTableOf.added (program : ProgramOf o s before g r) {h : sockets.TcpHa
               icmp := by have old := was.icmp; rw [← putNe g.icmp none] at old; exact old
               abandoned := by have old := was.abandoned; rw [← putNe g.abandoned 0] at old; exact old
               options := by have old := was.options; rw [← putNe g.options newTcpOptions] at old; exact old
-              room := by have old := was.room; rw [← putNe g.room [], ← epoch] at old; exact old }
+              room := by have old := was.room; rw [← putNe g.room [], ← epoch] at old; exact old
+              dated := fun some_ => (was.dated some_).trans_eq (congrArg (·.val) epoch.symm) }
       leaving := by
         intro row e at0
         show _ → ∃ x ∈ g.leaving ++ ((g.nm h).map (h.row, ·)).toList, x.1 = row ∧ LeftRow next.tcp x

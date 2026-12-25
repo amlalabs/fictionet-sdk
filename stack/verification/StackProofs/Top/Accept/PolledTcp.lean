@@ -15,7 +15,9 @@ with the ledger as it was: `tcps`, `tcpRows`, `tcpPlaces`, and of a socket (`Tcp
 
 For `leaving` see `PolledLeaving`.
 
-NOT PROVED here: `runs`, and of a socket `icmp`, `abandoned` and `room`.
+For `room` and `dated` see `PolledRoom`.
+
+NOT PROVED here: `runs`, and of a socket `icmp` and `abandoned`.
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -72,7 +74,7 @@ private theorem tcp_forth (rel : TcpEntriesRel p.tcp R set.tcp set'.tcp) {e : so
   exact ⟨_, ⟨es', read', here'⟩, entry at_ _ _ (by rw [slice_getElem?_eq_val, same, here])
     (by rw [slice_getElem?_eq_val, same, here'])⟩
 
-private theorem tcp_back (rel : TcpEntriesRel p.tcp R set.tcp set'.tcp) {e' : sockets.TcpEntry}
+theorem tcp_back (rel : TcpEntriesRel p.tcp R set.tcp set'.tcp) {e' : sockets.TcpEntry}
     (at' : TcpEntryAt set' row e') : ∃ e, TcpEntryAt set row e ∧ R e e' := by
   obtain ⟨es', read', here'⟩ := at'
   obtain ⟨es, _, read, _⟩ := p.storage.tcpEntries set.tcp.entries
@@ -127,7 +129,7 @@ theorem ProgramOf.tcp_polled (before : ProgramOf o s state g r)
   obtain ⟨minted, at', tag⟩ := named
   obtain ⟨e, at_, aged⟩ := tcp_back aged at'
   have old := before.tcp h e ⟨minted, at_, aged.tag.symm.trans tag⟩
-  obtain ⟨_, _, rfl⟩ := aged.of_named old.named
+  obtain ⟨_, _, _, rfl⟩ := aged.of_named old.named
   exact ⟨old.named, old.nm, old.listens, old.options⟩
 
 #print axioms tcp_aged

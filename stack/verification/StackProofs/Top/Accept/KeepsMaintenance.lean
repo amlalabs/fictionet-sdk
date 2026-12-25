@@ -34,7 +34,7 @@ theorem keepsProgram_pollMaintenance {p : PublicProfile} {before : p.State} {s :
   have kept := (saw.poll_kept rfl).1
   obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.mp ran
   have onTcp := stands.tcpTable_polled (step := step) (tcpNow := tcpNow) rfl valid reached read kept
-    (fun h e named => by rw [same.room]; exact (stands.program.tcp h e named).room)
+    (fun h e named => let is := stands.program.tcp h e named; ⟨by rw [same.room]; exact is.room, is.dated⟩)
     (fun row e at_ leaves => by rw [same.leaving]; exact stands.program.leaving row e at_ leaves)
     (fun _ ⟨_, _, _, _, _, _, _, _, _, _, _, _, came, _⟩ => by rw [noFrame] at came; cases came)
     (fun _ ⟨_, _, _, _, some_, _⟩ => (some_ noFrame).elim)

@@ -54,7 +54,8 @@ theorem TcpTableOf.same {o : Offsets} {s : Settings} {set : p.Sockets} {g g' : P
         icmp := by rw [same.icmp]; exact old.icmp
         abandoned := by rw [same.abandoned]; exact old.abandoned
         options := by rw [same.options]; exact old.options
-        room := by rw [same.room]; exact old.room }
+        room := by rw [same.room]; exact old.room
+        dated := old.dated }
   leaving := by rw [same.leaving]; exact table.leaving
   tcpRows := by rw [same.tcpRows]; exact table.tcpRows
   over := by rw [same.over, same.nm]; exact table.over
@@ -153,6 +154,7 @@ theorem TcpSocketOf.others {set : p.Sockets} {g g' : Program} {h k : sockets.Tcp
   abandoned := by rw [same.abandoned k ne]; exact is.abandoned
   options := by rw [same.options k ne]; exact is.options
   room := by rw [same.room k ne]; exact is.room
+  dated := is.dated
 
 /-- The frame of a call that leaves UDP's table and UDP's records as they were. -/
 theorem ProgramOf.frame_tcp_records {o : Offsets} {s : Settings} {state state' : p.State}

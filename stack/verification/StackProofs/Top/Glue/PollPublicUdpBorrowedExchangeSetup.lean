@@ -97,6 +97,7 @@ structure StandardBorrowedSocketStart (tcpHost : AppBorrowTcpHost)
   tcpTouched : ss.tcp.touched = false
   tcpCalled : ss.tcp.called = false
   tcpReported : ss.tcp.reported = false
+  tcpRoomGiven : ss.tcp.room_given = false
   udpSet : ss.udp.set = 7#u32
   udpCount : ss.udp.count = 0#usize
   udpEntries : ss.udp.entries = concreteUdpEntries
@@ -310,7 +311,7 @@ theorem standard_borrowed_socket_start :
     by rw [hSockFields.tcpHostEq, hTcpHostEq]; exact hTcp0Fields.2.2.2.2.2.1,
     by rw [hSockFields.tcpHostEq, hTcpHostEq]; exact hTcp0Fields.2.2.2.2.2.2,
     hSockFields.tcpDueAt, hSockFields.tcpPending, hSockFields.tcpInput, hSockFields.tcpTouched,
-    hSockFields.tcpCalled, hSockFields.tcpReported,
+    hSockFields.tcpCalled, hSockFields.tcpReported, hSockFields.tcpRoomGiven,
     hSockExtra.2.1, hSockFields.udpCount, hSockExtra.2.2,
     by rw [hSockFields.udpLayerEq]; exact hUdpFields.1,
     by rw [hSockFields.udpLayerEq]; exact hUdpFields.2.1,

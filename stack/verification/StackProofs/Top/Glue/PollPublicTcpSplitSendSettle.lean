@@ -20,13 +20,18 @@ local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 local notation "EntriesRef" => tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
 local notation "EntriesMut" => tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst
 
-/-- The room of every entry is the same in both tables, and so is the tag. -/
-def TcpEntriesRoomEq (tcp : sockets.TcpMemory TM TE B G C O) (before after : TcpSocks) : Prop :=
+/-- The room of every entry is what `left` makes of it, its poll count and the tag are the same. -/
+def TcpEntriesRooms (tcp : sockets.TcpMemory TM TE B G C O) (left : Usize → Usize) (before after : TcpSocks) :
+    Prop :=
   ∀ entries, (tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst).as_ref before.entries = ok entries →
     ∃ entries', (tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst).as_ref after.entries = ok entries' ∧
       entries'.length = entries.length ∧
       ∀ (i : Usize) (entry entry' : sockets.TcpEntry), entries[i]? = some entry → entries'[i]? = some entry' →
-        entry'.room = entry.room ∧ entry'.room_epoch = entry.room_epoch ∧ entry'.tag = entry.tag
+        entry'.room = left entry.room ∧ entry'.room_epoch = entry.room_epoch ∧ entry'.tag = entry.tag
+
+/-- The room of every entry is the same in both tables, and so is the tag. -/
+abbrev TcpEntriesRoomEq (tcp : sockets.TcpMemory TM TE B G C O) : TcpSocks → TcpSocks → Prop :=
+  TcpEntriesRooms tcp id
 
 /-- The entries' rooms, the poll count and the mark of a room given. -/
 structure TcpRoomsKept (tcp : sockets.TcpMemory TM TE B G C O) (before after : TcpSocks) : Prop where
@@ -34,18 +39,19 @@ structure TcpRoomsKept (tcp : sockets.TcpMemory TM TE B G C O) (before after : T
   given : after.room_given = before.room_given
   entries : TcpEntriesRoomEq tcp before after
 
-theorem TcpEntriesRoomEq.of_same {before after : TcpSocks} (same : after.entries = before.entries) :
+theorem TcpEntriesRooms.of_same {before after : TcpSocks} (same : after.entries = before.entries) :
     TcpEntriesRoomEq tcp before after := by
   intro entries read
   refine ⟨entries, same ▸ read, rfl, fun _ _ _ was now => ?_⟩
   obtain rfl := Option.some.inj (was.symm.trans now)
   exact ⟨rfl, rfl, rfl⟩
 
-theorem TcpRoomsKept.trans {first second third : TcpSocks} (one : TcpRoomsKept tcp first second)
-    (two : TcpRoomsKept tcp second third) : TcpRoomsKept tcp first third := by
-  refine ⟨two.epoch.trans one.epoch, two.given.trans one.given, fun entries read => ?_⟩
-  obtain ⟨middle, readMiddle, length, same⟩ := one.entries entries read
-  obtain ⟨last, readLast, length', same'⟩ := two.entries middle readMiddle
+theorem TcpEntriesRooms.trans {left : Usize → Usize} {first second third : TcpSocks}
+    (one : TcpEntriesRooms tcp left first second) (two : TcpEntriesRoomEq tcp second third) :
+    TcpEntriesRooms tcp left first third := by
+  intro entries read
+  obtain ⟨middle, readMiddle, length, same⟩ := one entries read
+  obtain ⟨last, readLast, length', same'⟩ := two middle readMiddle
   refine ⟨last, readLast, length'.trans length, fun i entry entry' was now => ?_⟩
   have inside : i.val < middle.val.length := by
     have := (List.getElem?_eq_some_iff.mp ((slice_getElem?_eq_val entries i).symm.trans was)).1
@@ -56,6 +62,10 @@ theorem TcpRoomsKept.trans {first second third : TcpSocks} (one : TcpRoomsKept t
   obtain ⟨a, b, c⟩ := same i entry _ was at_
   obtain ⟨a', b', c'⟩ := same' i _ entry' at_ now
   exact ⟨a'.trans a, b'.trans b, c'.trans c⟩
+
+theorem TcpRoomsKept.trans {first second third : TcpSocks} (one : TcpRoomsKept tcp first second)
+    (two : TcpRoomsKept tcp second third) : TcpRoomsKept tcp first third :=
+  ⟨two.epoch.trans one.epoch, two.given.trans one.given, one.entries.trans two.entries⟩
 
 /-- The slice an entry update writes back. -/
 def entriesUpdated (entries : Slice sockets.TcpEntry) (slot : Usize)

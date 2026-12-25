@@ -1,15 +1,16 @@
 import TcpLayer.Effect.Stream.WriteSendAt
 import TcpLayer.Effect.User.SendRefusal
+import TcpLayer.Lemmas.Calls.PastListen
 import TcpLayer.Lemmas.Data.Send.FreeRunsLeft
 import TcpLayer.Lemmas.Data.Send.WriteTaken
 import TcpLayer.Top.Answers.Send
 import TcpLayer.Top.Calls.NameOver
-import TcpLayer.Top.Calls.RowReads
+import TcpLayer.Top.Calls.RowTakesSend
 import TcpLayer.Top.Calls.Status
 
 /-! # What TCP's send reads and calls say against its RFC log
 
-Boundary facts for `row_may_send`, `send_room`, `status`, and `write_send_at`, stated purely over
+Boundary facts for `row_takes_send`, `send_room`, `status`, and `write_send_at`, stated purely over
 `TcpRel` and RFC log predicates so stack proofs never inspect internal row or ring fields. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -38,16 +39,18 @@ private theorem open_of_accepts (accepts : TcpEffect.sendRefusal row = none) :
     row.incarnation.state ≠ .Closed ∧ row.incarnation.state ≠ .Listen := by
   rcases (fin_of_accepts accepts).2 with at_ | at_ | at_ | at_ <;> rw [at_] <;> exact ⟨nofun, nofun⟩
 
-/-- A row `row_may_send` says yes of takes a SEND. -/
-private theorem accepts_of_may
-    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
-    (may : stream.Tcp.row_may_send mem s nm.row = ok true) :
-    TcpEffect.sendRefusal row = none ∧ row.incarnation.state ≠ .SynSent := by
-  rw [row_may_send_some read] at may
-  have sends := Library.ok_inj may
+private theorem TakesSend.accepts (takes : TakesSend (bufLaw laws) row) : TcpEffect.sendRefusal row = none := by
   unfold TcpEffect.sendRefusal
-  cases state : row.incarnation.state <;> cases fin : row.incarnation.send.fin <;>
-    simp [state, fin, sendsIn] at sends ⊢
+  rw [takes.fin]
+  rcases takes.state with at_ | at_ | at_ | at_ <;> rw [at_]
+
+/-- What `row_takes_send` answers of the row it reads. -/
+private theorem takes_of_asked {takes : Bool}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
+    (asked : stream.Tcp.row_takes_send mem s nm.row = ok takes) : takes = true ↔ TakesSend (bufLaw laws) row := by
+  obtain ⟨_, asked', yes⟩ := row_takes_send_iff laws read
+  obtain rfl := Library.ok_inj (asked.symm.trans asked')
+  simpa using yes
 
 /-- The connection of a row that takes a SEND is not over in any reading, and its user did not end it. -/
 private theorem going_of_accepts (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
@@ -105,34 +108,55 @@ private theorem no_data_of_refusal (rel : TcpRel mem laws config key cookieKey d
     cases at_ : row.incarnation.state <;> trivial
   exact ((TcpLayerAnswers.send_connected own rows.rows active four).2 none_).1
 
-/-- On an owned row where `row_may_send = true`, the connection takes data in every RFC reading. -/
-theorem row_may_send_takes_data (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+/-- A row that would run past the last sequence number: the octets acknowledged and its buffer reach it. -/
+private theorem positions_log (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
+    (named : row.generation = nm.generation) (accepts : TcpEffect.sendRefusal row = none)
+    (past : seq.LIMIT.val ≤ row.send.una.val + TcpLayerAnswers.sendSize laws row + 4 + seq.CYCLE.val) :
+    ConnectionLog config key cookieKey deviceMtu l nm fun c log =>
+      2 ^ 62 - 3 * 2 ^ 32 - 4 ≤ ackedStreamOffset c.agreed (proj (entries log)) + config.send_bytes.val := by
+  refine open_connectionLog rel read named (open_of_accepts accepts).1 fun _ _ _ _ _ _ _ _ _ queued _ => ?_
+  have start := (queued (fin_of_accepts accepts).1 (open_of_accepts accepts).2).2
+  have size := (row_wf_of_rel rel read).2.2
+  obtain ⟨-, _, base, -⟩ := rel
+  obtain ⟨_, -, rows, -⟩ := base.witness
+  exact size ▸ TcpLayerAnswers.positions_used start (rows.rows.iss_lt nm.row row
+    (slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read)) past
+
+/-- On an owned row where `row_takes_send = true`, the connection takes data in every RFC reading. -/
+theorem row_takes_send_takes_data (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (owns : RowOwnsName mem s nm)
-    (may : stream.Tcp.row_may_send mem s nm.row = ok true) :
+    (asked : stream.Tcp.row_takes_send mem s nm.row = ok true) :
     ConnectionLog config key cookieKey deviceMtu l nm (fun _ log => takesDataLog log) ∧
     ∀ ds, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (project l)) ds (tcpCookieTags cookieKey) →
       ∀ c log, current (ds (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log) →
         ended (proj (entries log)) = false ∧ userEndedLog log = false := by
   obtain ⟨-, row, read, owned⟩ := owns
-  obtain ⟨accepts, notSynSent⟩ := accepts_of_may read may
-  refine ⟨open_connectionLog rel read owned.1 (open_of_accepts accepts).1 fun _ _ _ _ _ going state _ closed _ noEnd =>
-    ⟨?_, going, ?_⟩, going_of_accepts rel read owned accepts⟩
-  · exact pastListen_of_state state (fun at_ => absurd at_ notSynSent) (fin_of_accepts accepts).2
-  · exact userEnded_false_of_open (fin_of_accepts accepts).1 closed (noEnd owned.2)
+  have accepts := ((takes_of_asked (laws := laws) read asked).mp rfl).accepts
+  have inNames := (open_row_core rel read owned.1 (open_of_accepts accepts).1).1
+  refine ⟨open_connectionLog rel read owned.1 (open_of_accepts accepts).1
+    fun _ _ _ reads now going state _ closed _ noEnd =>
+      ⟨pastListen_of_state state (fun begun => ?_) (fin_of_accepts accepts).2, going,
+        userEnded_false_of_open (fin_of_accepts accepts).1 closed (noEnd owned.2)⟩,
+    going_of_accepts rel read owned accepts⟩
+  obtain ⟨inside, rfl⟩ := current_is_last (reads.1 _ inNames) now
+  obtain ⟨_, -, -, trace⟩ := (reads.1 _ inNames).2.2.2.2.2.2.2.2 _ inside
+  refine Bool.or_eq_true _ _ |>.mpr ((TcpLayerCalls.past_listen_of_phase trace begun).imp id ?_)
+  exact fun ⟨_, _, _, _, asked⟩ => List.any_eq_true.mpr ⟨_, asked, rfl⟩
 
-/-- On an owned row where `row_may_send = true` and `send_room` gives no room, the send buffer is
+/-- On an owned row where `row_takes_send = true` and `send_room` gives no room, the send buffer is
 full in the RFC log (`config.send_bytes + ackedStreamOffset ≤ written`). -/
 theorem send_room_full_log (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (owns : RowOwnsName mem s nm)
-    (may : stream.Tcp.row_may_send mem s nm.row = ok true)
+    (asked : stream.Tcp.row_takes_send mem s nm.row = ok true)
     {runs : Option (Slice U8 × Slice U8)} {back : Option (Slice U8 × Slice U8) → Tcp M Bf Rn Rw Ow}
     (room : stream.Tcp.send_room mem s nm = ok (runs, back))
     (empty : runs = none ∨ ∃ a b, runs = some (a, b) ∧ a.length = 0) :
     ConnectionLog config key cookieKey deviceMtu l nm fun c log =>
       config.send_bytes.val + ackedStreamOffset c.agreed (proj (entries log)) ≤ written (entries log) := by
   obtain ⟨-, row, read, owned⟩ := owns
-  have accepts := (accepts_of_may read may).1
+  have accepts := ((takes_of_asked (laws := laws) read asked).mp rfl).accepts
   obtain ⟨wf, -, size⟩ := row_wf_of_rel rel read
   obtain ⟨_, _, named, -, holds, -⟩ := TcpLayerTopDataSendRoom.named_mut_spec mem laws s nm
   obtain rfl := holds row read (open_of_accepts accepts).1 owned
@@ -228,30 +252,21 @@ theorem write_send_at_err_refused (rel : TcpRel mem laws config key cookieKey de
   obtain ⟨numbered, row, read, owned⟩ := owns
   rcases write_send_at_cases rel read owned.2 ran with ⟨-, refuses | ⟨accepts, past⟩⟩ | ⟨-, _, _, ok_, -⟩
   · exact .inl (no_data_of_refusal rel read owned.1 numbered refuses)
-  · refine .inr (open_connectionLog rel read owned.1 (open_of_accepts accepts).1 fun _ _ _ _ _ _ _ _ _ queued _ => ?_)
-    have start := (queued (fin_of_accepts accepts).1 (open_of_accepts accepts).2).2
-    have size := (row_wf_of_rel rel read).2.2
-    obtain ⟨-, _, base, -⟩ := rel
-    obtain ⟨_, -, rows, -⟩ := base.witness
-    exact size ▸ TcpLayerAnswers.positions_used start (rows.rows.iss_lt nm.row row
-      (slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read)) past
+  · exact .inr (positions_log rel read owned.1 accepts past)
   · cases ok_
 
-/-- When `row_may_send = false` on an owned row outside `SynSent`/`SynReceived`, the connection
-does not take data in the RFC log (`TakesNoData`). -/
-theorem row_may_send_false_takes_no_data (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (owns : RowOwnsName mem s nm)
-    (notMay : stream.Tcp.row_may_send mem s nm.row = ok false)
-    (notOpening : stream.Tcp.row_state mem s nm.row ≠ ok (some .SynSent) ∧
-      stream.Tcp.row_state mem s nm.row ≠ ok (some .SynReceived)) :
-    ConnectionLog config key cookieKey deviceMtu l nm fun _ log => ¬ takesDataLog log := by
+/-- When `row_takes_send = false` on an owned row, the connection takes no data in the RFC log
+(`TakesNoData`), or it has reached the sequence-position limit (`PositionsUsed`). -/
+theorem row_takes_send_false_refused (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (owns : RowOwnsName mem s nm) (asked : stream.Tcp.row_takes_send mem s nm.row = ok false) :
+    (ConnectionLog config key cookieKey deviceMtu l nm fun _ log => ¬ takesDataLog log) ∨
+    (ConnectionLog config key cookieKey deviceMtu l nm fun c log =>
+      2 ^ 62 - 3 * 2 ^ 32 - 4 ≤ ackedStreamOffset c.agreed (proj (entries log)) + config.send_bytes.val) := by
   obtain ⟨numbered, row, read, owned⟩ := owns
-  rw [row_may_send_some read] at notMay
-  rw [row_state_some read] at notOpening
-  refine no_data_of_refusal rel read owned.1 numbered fun accepts => ?_
-  obtain ⟨fin, at_ | at_ | at_ | at_⟩ := fin_of_accepts accepts <;> rw [at_] at notOpening notMay
-  · exact notOpening.1 rfl
-  · exact notOpening.2 rfl
-  all_goals rw [fin] at notMay; cases Library.ok_inj notMay
+  by_cases accepts : TcpEffect.sendRefusal row = none
+  · refine .inr (positions_log rel read owned.1 accepts (Nat.not_lt.mp fun below => ?_))
+    obtain ⟨fin, state⟩ := fin_of_accepts accepts
+    exact nomatch (takes_of_asked (laws := laws) read asked).mpr ⟨state, fin, below⟩
+  · exact .inl (no_data_of_refusal rel read owned.1 numbered accepts)
 
 end TcpTop

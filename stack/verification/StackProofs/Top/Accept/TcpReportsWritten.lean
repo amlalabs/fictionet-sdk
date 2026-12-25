@@ -105,7 +105,8 @@ theorem ProgramOf.tcp_reports {g'' : Program} (program : ProgramOf o s before g 
           options := by rw [same.options]; exact was.options
           room := by
             show (g''.room h).length = if entry.room_epoch = next.epoch then entry.room.val else 0
-            rw [same.room, epoch]; exact was.room }
+            rw [same.room, epoch]; exact was.room
+          dated := fun some_ => (was.dated some_).trans_eq (congrArg (·.val) epoch.symm) }
     · cases here
   · rw [ite_eq_right row] at here
     have ne : h ≠ handle := by rintro rfl; exact row selected.row
@@ -119,7 +120,8 @@ theorem ProgramOf.tcp_reports {g'' : Program} (program : ProgramOf o s before g 
         options := by rw [same.options]; exact was.options
         room := by
           show (g''.room h).length = if e'.room_epoch = next.epoch then e'.room.val else 0
-          rw [same.room, epoch]; exact was.room }
+          rw [same.room, epoch]; exact was.room
+        dated := fun some_ => (was.dated some_).trans_eq (congrArg (·.val) epoch.symm) }
 
 #print axioms ProgramOf.tcp_reports
 

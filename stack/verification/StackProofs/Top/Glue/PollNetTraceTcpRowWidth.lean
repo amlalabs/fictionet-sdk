@@ -32,6 +32,10 @@ include entriesLaw
 
 theorem tcpEntriesSized_frame (size : Nat) : TcpSettingsFrame tcp (TcpEntriesSized tcp size) where
   same sized kept := by unfold TcpEntriesSized; rw [kept.entries]; exact sized
+  forgot rooms sized final read := by
+    obtain ⟨_, _, was, now, length, _⟩ := rooms.read entriesLaw
+    cases Library.ok_inj (now.symm.trans read)
+    exact length.trans (sized _ was)
   written {before entries back slot next} sized lent _ := by
     intro final read
     obtain ⟨actual, restore, readBefore, native, readBack⟩ := entriesLaw before.entries

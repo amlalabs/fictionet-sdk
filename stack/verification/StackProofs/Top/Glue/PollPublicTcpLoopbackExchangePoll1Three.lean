@@ -162,7 +162,7 @@ theorem bare_ip_loopback_three_tcp_poll1
       ok (true, ss1) := by
     unfold sockets.upper.SocketSet.finish_egress_poll
     rw [show ssSent.tcp.touched = true from rfl, ite_eq_left rfl]
-    apply thenOk2 (a := ssSent.tcp.epoch) (b := false)
+    apply thenOk2 (a := ssSent.tcp.entries) (b := (ssSent.tcp.epoch, false))
       (by rw [show ssSent.tcp.room_given = false from opened.tcpRoomGiven,
         ite_eq_right (by decide : ¬ false = true)])
     rw [show ssSent.tcp.pending = false from opened.tcpPending,

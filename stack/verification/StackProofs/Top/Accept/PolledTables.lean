@@ -25,21 +25,22 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
   {m next : PublicModel p} {seen : List (PublicObservation p)} {items : List UdpItem} {g : Program} {r : Records}
   {step : Step} {tcpNow : Nat} {told : Prop}
 
-/-- The entry of a socket after a poll is the one before it with TCP's reports kept in it. -/
+/-- The entry of a socket after a poll is the one before it with TCP's reports kept in it, but for its room. -/
 theorem ProgramOf.tcp_told {o : Offsets} (program : ProgramOf o s before g r) (isPoll : polls (shownBy call) = true)
     {events : List TcpLayerTopJoin.LayerEvSettle}
     (reports : TcpReportsKept before.sockets.tcp after.sockets.tcp events) {h : sockets.TcpHandle} {e : sockets.TcpEntry}
     (named : TcpNamed after.sockets h e) :
-    ∃ old, TcpNamed before.sockets h old ∧ e = tcpEntryTold (UScalar.cast .Usize h.row) events old := by
+    ∃ old, TcpNamed before.sockets h old ∧
+      ∃ room, e = { tcpEntryTold (UScalar.cast .Usize h.row) events old with room } := by
   have aged := tcp_aged call isPoll
   obtain ⟨old, was⟩ := (program.tcps h).mp ((program.tcps_polled aged h).mpr ⟨e, named⟩)
   obtain ⟨es, read, here⟩ := was.2.1
   obtain ⟨es', read', entries⟩ := reports es read
-  obtain ⟨state, now⟩ := entries (UScalar.cast .Usize h.row) old (by rw [handleRow_val]; exact here)
+  obtain ⟨state, room, now⟩ := entries (UScalar.cast .Usize h.row) old (by rw [handleRow_val]; exact here)
   obtain rfl := named.2.1.unique ⟨es', read', by rw [handleRow_val] at now; exact now⟩
   obtain rfl : state = .Named := (program.tcp_polled aged named).1
   obtain ⟨_, _, kept⟩ := tcpEntryTold_keeps (UScalar.cast .Usize h.row) events old
-  refine ⟨old, was, ?_⟩
+  refine ⟨old, was, room, ?_⟩
   rw [kept, ← (program.tcp h old was).named]
 
 theorem StandsWith.tcpTable_polled (stands : StandsWith codeOffsets s n before m g r)
@@ -47,7 +48,8 @@ theorem StandsWith.tcpTable_polled (stands : StandsWith codeOffsets s n before m
     (read : UdpItemsOf (PublicObservation.udps seen) items) (kept : PublicPollKept before after seen m told) :
     let g' := g.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow
     (∀ h e, TcpNamed after.sockets h e →
-      (g'.room h).length = if e.room_epoch = after.sockets.tcp.epoch then e.room.val else 0) →
+      (g'.room h).length = (if e.room_epoch = after.sockets.tcp.epoch then e.room.val else 0) ∧
+        (e.room ≠ 0#usize → e.room_epoch.val ≤ after.sockets.tcp.epoch.val)) →
     (∀ row e, TcpEntryAt after.sockets row e → e.state = .Leaving →
       ∃ x ∈ g'.leaving, x.1 = row ∧ LeftRow after.sockets.tcp x) →
     (∀ h, (∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g step d) → ∀ nm, g.nm h = some nm →
@@ -70,9 +72,10 @@ theorem StandsWith.tcpTable_polled (stands : StandsWith codeOffsets s n before m
       over := fun {how} h nm over has => ?_
       shown := fun h => ?_
       runs := fun h nm has => ?_ }
-  · obtain ⟨old, was, rfl⟩ := stands.program.tcp_told isPoll kept.tcpReports named
+  · obtain ⟨old, was, _, rfl⟩ := stands.program.tcp_told isPoll kept.tcpReports named
     have is := (stands.program.tcp h old was).reported (set' := before.sockets) rfl (PublicObservation.tcps seen)
-    exact ⟨is.named, is.nm, is.listens, is.icmp, is.abandoned, is.options, room h _ named⟩
+    exact ⟨is.named, is.nm, is.listens, is.icmp, is.abandoned, is.options, (room h _ named).1,
+      (room h _ named).2⟩
   · by_cases came : ∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g step d
     · obtain rfl : .reset = how := Option.some.inj ((ite_eq_left came).symm.trans over)
       exact reset h came nm has

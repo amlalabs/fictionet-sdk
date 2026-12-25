@@ -233,7 +233,8 @@ theorem StandsWith.keeps_opened {mid : p.Sockets} {old : sockets.TcpEntry} {befo
           icmp := by simp [Program.opened, put]
           abandoned := by simp [Program.opened, put]
           options := was.options
-          room := by simp [Program.opened, put] }⟩
+          room := by simp [Program.opened, put]
+          dated := fun some_ => (some_ rfl).elim }⟩
       gone := fun not_ => (not_ held).elim
       unreported := fun nm has => ?_
       over := fun over _ => by simp [Program.opened, put] at over
