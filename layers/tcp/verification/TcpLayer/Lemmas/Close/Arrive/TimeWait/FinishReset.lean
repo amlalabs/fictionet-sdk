@@ -84,6 +84,7 @@ import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Inv.TopInv.RowDefs.SlotWfEnded
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -556,51 +557,21 @@ theorem finish_tw_reset
           · exact Or.inl ⟨j, row, hslot, hid_c'.symm.trans hid', hin0⟩
         · exact Or.inl ⟨j, r', hsl0, hid', hin⟩
   -- `SlotWf` for closed `c'`
-  have hwf0 := hRows.slot_wf i row hslot
-  have hslotWf_cl : SlotWf laws config deviceMtu cs' l' i c' := by
-    have h1 := hwf0.recv_ring
-    have h2 := hwf0.send_ring
-    have h3 := hwf0.recv_storage
-    have h4 := hwf0.send_storage
-    have h5 := hwf0.early_rows
-    have h6 := hwf0.sacked_rows
-    have h9 := hwf0.ack_delay_le
-    have h10 := hwf0.challenge_le
-    have h11 := hwf0.keep_alive_ms_ok
-    have h12 := hwf0.user_timeout_ms_ok
-    have h13 := hwf0.idle_off_iff
-    exact {
-      recv_ring := by rw [hrst.recv_buf]; exact h1,
-      send_ring := by rw [hrst.send_buf]; exact ringWf_clear h2,
-      recv_storage := by rw [hrst.recv_buf]; exact h3,
-      send_storage := by rw [hrst.send_buf]; exact h4,
-      early_rows := by rw [hrst.recv_early]; exact h5,
-      sacked_rows := by rw [hrst.sacked]; exact h6,
-      sack_board := by
+  have hslotWf_cl : SlotWf laws config deviceMtu cs' l' i c' :=
+    have wf := hRows.slot_wf i row hslot
+    wf.ended (by rw [hrst.recv_buf]; exact wf.recv_ring) (by rw [hrst.send_buf]; exact ringWf_clear wf.send_ring)
+      (by rw [hrst.send_buf])
+      (by
         unfold TcpLayerSackInv.SackBoardInv
         rw [hrst.sacked]
-        exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.sacked _ _ _ rfl,
-      early_runs := by
+        exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.sacked _ _ _ rfl)
+      (by
         rw [hrst.recv_early]
-        exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl,
-      ack_delay_le := by rw [hrst.ack_delay_ms]; exact h9,
-      challenge_le := by rw [hrst.challenge, hrst.settings]; exact h10,
-      keep_alive_ms_ok := by rw [hrst.keep_alive_ms]; exact h11,
-      user_timeout_ms_ok := by rw [hrst.user_timeout_ms]; exact h12,
-      keep_alive_intvl_ms_ok := by rw [hrst.settings]; exact hwf0.keep_alive_intvl_ms_ok,
-      keep_alive_probes_ok := by rw [hrst.settings]; exact hwf0.keep_alive_probes_ok,
-      idle_off_iff := by rw [hrst.idle, hrst.keep_alive_ms, hrst.user_timeout_ms]; exact h13,
-      closed := fun _ => ⟨by rw [hrst.owes, hrst.reset],
-        by rw [hrst.timers]; rewrite [conn.Timers.NONE_eq]; rfl, hrst.cold_def0⟩,
-      listener := (fun h0 => by rw [hrst.state] at h0; cases h0),
-      connected := (fun h0 => by rw [hrst.state] at h0; cases h0),
-      flight := by
-        obtain ⟨_, cleared⟩ := hrst.flight_cleared
-        rw [cleared]
-        exact FlightSlotWf.of_cleared _ _ _ _ _ _,
-      initial_none := hwf0.initial_none.of_frame hrst.send_iss (by rw [hrst.send_cold]) (by rw [hrst.send_max]),
-      deferred_first := by rw [hrst.retrans]; exact fun put => nomatch put,
-      unconnected_empty := fun _ => by rw [hrst.send_buf] }
+        exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl)
+      (by rw [hrst.owes, hrst.reset]) hrst.cold_def0 hrst.state hrst.timers (by rw [hrst.recv_buf])
+      (by rw [hrst.send_buf]) (by rw [hrst.recv_early]) (by rw [hrst.sacked]) hrst.ack_delay_ms hrst.settings
+      hrst.challenge hrst.keep_alive_ms hrst.user_timeout_ms hrst.idle hrst.flight hrst.send_iss hrst.send_max
+      (congrArg (·.iw_sent) hrst.send_cold) (by rw [hrst.retrans])
   -- `RowsInv`
   have hreop_no_data' : ∀ nm ∈ names (toHostLog l'), ∀ inc0 ∈ cs' nm,
       ∀ y0 m0, (inc0.start = .reopened ∧
@@ -684,7 +655,7 @@ theorem finish_tw_reset
       pre_sync_clean := by
         refine ⟨fun _ => ?_, (fun h0 => by rw [hrst.state] at h0; cases h0), (fun h0 => by rw [hrst.state] at h0; cases h0)⟩
         rw [hrst.recv_edge, hrst.recv_next]
-        exact (hwf0.connected h4t).window_limit
+        exact ((hRows.slot_wf i row hslot).connected h4t).window_limit
       send_max_le_buf := fun hft => by rw [hrst.state] at hft; cases hft
       reopen_no_syn_data := hreop_no_data' nmId hnm_after inc2 hinc2_mem
       listen_start_clean := hlisten' nmId hnm_after inc2 hinc2_mem

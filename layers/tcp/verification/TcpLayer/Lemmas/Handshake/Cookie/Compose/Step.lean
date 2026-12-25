@@ -11,6 +11,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Confirms
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Trace.OfListen
 import TcpLayer.Lemmas.Handshake.Cookie.Host.ValidNil
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.BurstLists
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Admitted
 import TcpLayer.Effect.Conn.V6Arrival
@@ -338,14 +339,12 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
         obtain ⟨⟩ | ⟨_, ⟨⟩ | ⟨_, ⟨⟩ | ⟨_, again⟩⟩⟩ := member
         rcases cookieEs_ackObs y.t optUrg cv _ again with h | h | h | h | h <;> simp at h)
       ((TcpEffect.arrive_open_general_with_timer hrun fun _ => by
-          rw [hc, hseat]; exact rowFacts.una_iss).stamps.trans (by
-        rw [hc, hseat]; exact rowFacts.stamped))
+          rw [hseat]; rfl).stamps.trans (by
+        rw [hseat]; exact rowFacts.stamped))
       (TcpLayerCookieFinal.seated_window_waits run op localPort hrun hok hest hostF.deferred
         (cookieEs_ackObs y.t optUrg cv) fun e member => by
           rcases List.mem_append.mp member with urgent | same
-          · cases optUrg with
-            | none => cases urgent
-            | some _ => cases List.mem_singleton.mp urgent; rfl
+          · obtain ⟨_, rfl⟩ := TcpLayerTopCloseArrivePeerFinResidual.mem_optEntry_urgent urgent; rfl
           · cases List.mem_singleton.mp same; rfl)
   -- The host half.
   obtain ⟨hkept, hR', hAt, hOnTime⟩ :=

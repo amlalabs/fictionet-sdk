@@ -289,7 +289,7 @@ theorem unsent_arm_reset_taken {mem : memory.Memory M Bf Rn Rw Ow}
     rfl
     (fun h0 => hRel.host_queue.advice_owed_sound h0 at_ row hslot)
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    uenv.challenge_le rfl (Or.inr ⟨rfl, rfl⟩)
+    rfl rfl (Or.inr ⟨rfl, rfl⟩)
     (by unfold resetReport; rw [uenv.phase]; rfl) rfl rfl rfl
     hwf.recv_ring
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)

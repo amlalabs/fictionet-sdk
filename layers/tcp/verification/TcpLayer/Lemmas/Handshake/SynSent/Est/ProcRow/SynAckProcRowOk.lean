@@ -562,7 +562,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           exact (hRows.slot_wf at_ row hslot).flight.una_grows (by rw [hA_una]; omega)
             (Nat.le_refl _),
         (hRows.slot_wf at_ row hslot).initial_none.of_frame hA_iss (congrArg (·.iw_sent) hf.send_cold) (by rw [hA_max]),
-        fun h => by rw [hA_st] at h; cases h,
+        .of_four (by rw [hA_st]; trivial),
         (hRows.slot_wf at_ row hslot).deferred_first.of_frame
           (fun put => by rw [show after.retrans = _ from hf.retrans] at put; exact put)
           (by rw [hA_una]; omega) hA_max (by rw [hA_una, hA_max]; omega)⟩

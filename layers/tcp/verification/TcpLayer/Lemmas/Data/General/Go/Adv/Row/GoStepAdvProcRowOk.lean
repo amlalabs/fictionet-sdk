@@ -866,7 +866,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         TcpLayerTopDataGeneralClassify.go_slice_flight env (hest.1.imp_right Or.inl) hwf.recv_ring
           hwf.early_runs hle hedge' hbytes hrun,
         TcpLayerOuter.open_general_initial_none hwf.initial_none hrun k_iss k_max,
-        fun h => by rcases ht' with e | e | e <;> rw [e] at h <;> cases h,
+        .of_four ht'.hasFourTuple,
         TcpLayerOuter.open_general_deferred_first hwf.deferred_first hrun env.syn_una
           (by rw [k_una, k_max]; exact hrange.2)⟩
       obtain ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,

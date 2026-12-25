@@ -674,7 +674,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
             (Nat.le_refl _),
         (hRows.slot_wf at_ row hslot).initial_none.of_frame hA_iss
           (congrArg conn.SendCold.iw_sent (e_send_cold.trans hf.send_cold)) (by rw [hA_max]),
-        fun h => absurd h hA_ne.2.1,
+        .of_four hftA,
         (hRows.slot_wf at_ row hslot).deferred_first.of_frame
           (fun put => by rw [e_retrans, show offered.retrans = _ from hf.retrans] at put; exact put)
           (by rw [hA_una]; omega) hA_max (by rw [hA_una, hA_max]; omega)⟩

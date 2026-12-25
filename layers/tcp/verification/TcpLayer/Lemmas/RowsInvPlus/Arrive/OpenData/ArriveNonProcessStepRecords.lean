@@ -665,7 +665,7 @@ theorem arrive_reset_step_records
     (hka_ms : row'.keep_alive_ms = row.keep_alive_ms)
     (hidle : row'.idle = row.idle)
     (hack_delay : row'.ack_delay_ms = row.ack_delay_ms)
-    (hchal : row'.challenge.count.val ≤ row'.settings.challenge_limit.val)
+    (hchal : row'.challenge = row.challenge)
     (htw_far : row'.tw_at_far = false)
     (hreports : row'.reports = { row.reports with close := .Aborted, pending := true })
     (hrecv_edge : row'.recv = row.recv)
@@ -684,8 +684,8 @@ theorem arrive_reset_step_records
     (queued : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
-    (hka_intvl : row'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by first | rfl | assumption)
-    (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
+    (hsettings : row'.settings = row.settings := by first | rfl | assumption)
+    (htx_empty : row'.send_buffer.len = 0#usize := by first | rfl | assumption)
     (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
@@ -722,7 +722,7 @@ theorem arrive_reset_step_records
     (Or.inl ⟨rfl, rfl⟩) (by unfold resetReport; rw [hph_sync]; rfl) hreports
     (congrArg (·.edge) hrecv_edge) (congrArg (·.next) hrecv_edge)
     hring_recv hring_send hrx_st htx_st hearly_rows hsacked_rows hearly_len hsacked_len
-    hdef0 hcold' hnow' hs'_gen hnext_rtt hka_intvl hka_probes (hflight := hflight)
+    hdef0 hcold' hnow' hs'_gen hnext_rtt hsettings (hflight := hflight)
   exact ⟨hRel', hAt', hOT', arrive_reset_recordsStep hs'_cnt hs'_other hslot hs'_at hstate hgen hStepWit
     (TcpLayerTopCloseRowEnd.rowEnd_of_accepted_reset hR hRows hslot hft hcs_nm hmatch0 hrst queued
       keeps hgen)⟩

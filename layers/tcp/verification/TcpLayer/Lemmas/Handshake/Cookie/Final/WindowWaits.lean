@@ -1,5 +1,6 @@
 import TcpLayer.Effect.Arrive.OpenTimerStep
 import TcpLayer.Lemmas.Handshake.Cookie.Final.ProcRowOk
+import TcpLayer.Lemmas.Handshake.Cookie.Host.IncOk
 import TcpLayer.Lemmas.Late.Window.Arrival
 
 /-! # Nothing waits for the window on a row that a cookie confirmation opened
@@ -8,7 +9,7 @@ The log of the seated row holds no SEND and no CLOSE, so its first <ACK> leaves 
 (`seated_window_waits`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
-open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv TcpLayerCookieSeatedPremises TcpLayerCookieShape
 open TcpLayerTopDataGeneralProcRow (ProcRowOk)
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry)
@@ -20,8 +21,8 @@ namespace TcpLayerCookieFinal
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s0 s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {at_ : Usize}
-  {row accepted seatedRow c' : conn.Conn Bf Rn} {eff sent : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16}
-  {peerIsn : U32} {ackOwed : Bool} {nm : Nat} {inc : Inc Msg} {net : Network} {tag : Cookie.Tag} {localMss : Nat}
+  {row accepted seatedRow c' : conn.Conn Bf Rn} {eff free sent : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16}
+  {peerIsn : U32} {nm : Nat} {inc : Inc Msg} {net : Network} {tag : Cookie.Tag} {localMss : Nat}
   {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore} {y : Rx} {ym : RecvMore}
   {es : List (Entry Msg)}
 
@@ -47,12 +48,11 @@ theorem openInc_nothing_asked (op : Opening deviceMtu laws config key l nm row i
       | user _ call => cases call <;> simp_all [TcpLayerCookieTrace.ListenEntry, Entry.closeCall, UserCall.isSetting]
       | _ => simp [Entry.closeCall]
     · obtain ⟨⟩ | ⟨_, ⟨⟩ | ⟨_, ⟨⟩ | ⟨_, inside⟩⟩⟩ := inside <;> try simp [Entry.closeCall]
-      rcases react e inside with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
-        simp [Entry.closeCall]
+      rcases react e inside with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> simp
 
 theorem seated_window_waits
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
-      seatedRow sent)
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted
+      (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
     (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
     (localPort : ends.local_port = row.ends.local_port) {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool} {reply : arrive.Reply}
@@ -66,10 +66,11 @@ theorem seated_window_waits
       (TcpEffect.cookieSynAckSent seatedRow sent eff).cold_mask.val &&& conn.COLD_DEFERRED.val)
     (react : ∀ e ∈ es, ReactEntry e) (dated : ∀ e ∈ es, e.time = y.t) :
     WindowWaits c' (openInc inc p a r rm s sm y ym es).agreed (entries (openInc inc p a r rm s sm y ym es).log) := by
-  obtain ⟨state, -, -, -, -, clock, -⟩ :=
+  obtain ⟨seated, -, -, -, -, clock, -⟩ :=
     TcpLayerCookieSeated.seated_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) run.listening run.accept run.seatIss run.synAckEnd
+  have state : (TcpEffect.cookieSynAckSent seatedRow sent eff).state = .SynReceived := seated
   obtain ⟨wf, -⟩ := seated_slotWfWith run (matched := True) fun _ => trivial
   obtain ⟨start, first, last, closed⟩ := run.closed
   have matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm

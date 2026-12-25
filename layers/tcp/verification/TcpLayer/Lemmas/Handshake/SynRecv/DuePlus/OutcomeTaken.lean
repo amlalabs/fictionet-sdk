@@ -318,7 +318,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       rfl rfl (by show (match row.reset with | .None => false | .Owed _ _ _ _ _ _ _ => true) = false; rw [hlive])
       rfl (fun h0 => hRel.host_queue.advice_owed_sound h0 at_ row hslot)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      env.challenge_le rfl (Or.inr ⟨rfl, rfl⟩)
+      rfl rfl (Or.inr ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
       hwf.recv_ring
       (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
