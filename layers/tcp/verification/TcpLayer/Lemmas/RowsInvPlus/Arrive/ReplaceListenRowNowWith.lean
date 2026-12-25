@@ -412,7 +412,7 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
       zwp_armed := fun inc b ha => by
         have h := hinv.zwp_armed inc b ((hact_iff inc).mp ha)
         rwa [h_cb] at h
-      window_waits := fun inc ha => (hinv.window_waits inc ((hact_iff inc).mp ha)).of_frame id
+      window_waits := fun inc ha => (hinv.window_waits inc ((hact_iff inc).mp ha)).of_frame id hnow_le
       fin_queued_progress := fun inc ha => by
         have h := hinv.fin_queued_progress inc ((hact_iff inc).mp ha)
         rwa [h_cb] at h

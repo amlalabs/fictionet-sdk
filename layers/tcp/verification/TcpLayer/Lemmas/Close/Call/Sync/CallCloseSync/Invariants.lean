@@ -221,13 +221,9 @@ theorem close_sync_invariants
     (htm_idle : tm1.idle ≠ seq.FAR →
       IdleEligibleOrUserTimeoutActive r1 ∧
       ∃ t_arm, t_arm ≤ X.val ∧ t_arm < tm1.idle.val)
-    (hb_eq : reports = s.reports_owed)
     (hfin_none : r.send.fin = conn.Fin.None)
     (hsync_st : r.state = conn.State.SynReceived ∨ r.state = conn.State.Established ∨
       r.state = conn.State.CloseWait)
-    (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close])
-      inc.start.isReopened (inc.own.any Ev.isRebuilt))
     (hslotBack : ∀ j r', SlotSome mem ({ s with clock := now1, rows := t_rows, reports_owed := reports } : Tcp M Bf Rn Rw Ow) j r' →
       (j = nm.row ∧ r' = r1) ∨ (j ≠ nm.row ∧ SlotSome mem s j r'))
     (hslotI' : SlotSome mem ({ s with clock := now1, rows := t_rows, reports_owed := reports } : Tcp M Bf Rn Rw Ow) nm.row r1)

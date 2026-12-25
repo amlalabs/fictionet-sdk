@@ -800,7 +800,7 @@ theorem tick_ecn_deferred_not_due_step
       (if ready.timers.ack.val ≤ now.val ∧ ready.timers.ack.val < seq.FAR.val
        then ack = true ∧ ackAt = seq.FAR
        else ack = ready.ack_owed ∧ ackAt = ready.timers.ack) ∧
-      (persist = seq.FAR ∨ persist = ready.timers.persist) ∧
+      (persist = seq.FAR ∧ TcpLayerNothingLeft.Stopped ready ∨ persist = ready.timers.persist) ∧
       wake.val = min ready.timers.retransmit.val
         (min ackAt.val (min ready.timers.time_wait.val (min persist.val ready.timers.idle.val))) ∧
       after = { ready with

@@ -675,7 +675,7 @@ theorem close_sync_transition
         show reports = true
         rw [hb_eq]; exact owed }
   obtain ⟨hrows', hnb', hdue'⟩ := close_sync_invariants now nm hreads hrows hnb hdue r r1 now1 X t_rows reports tm1 ka1 ut1
-    hslI hlast hm hle closed hX hr1_eq' htm_rto htm_ack htm_tw htm_per htm_wake htm_idle hb_eq hfin_none hsync_st hno1
+    hslI hlast hm hle closed hX hr1_eq' htm_rto htm_ack htm_tw htm_per htm_wake htm_idle hfin_none hsync_st
     hslotBack hslotI' hR1 hrmi_r1 hwf_r1 hall_syns' hactBack hreop' hls' hclk' hstep
   have hnbdue : NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es) := ⟨hnb', hdue'⟩
   have hrel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es)
