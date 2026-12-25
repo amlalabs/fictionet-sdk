@@ -82,7 +82,7 @@ theorem TcpHostRan.heldBut (ran : TcpHostRan mem laws deviceMtu opens now host c
       (ih (openResolutionRelWithSettle_of_rowsAgree same live) within)
   | room held _ ih => exact (RowsKept.of_rowsHeld held).holders.heldBut.trans (ih (live.of_rowsHeld held) within)
   | sent place owned ran written _ ih =>
-    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open _ live place owned ran written
+    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open _ _ live place owned ran written
     exact (RowsKept.of_write laws place rfl (.of_waiter
       (TcpEffect.send_written_urgent_keeps_waiter ran))).holders.heldBut.trans
       (ih after fun c more => within c (List.mem_cons_of_mem _ more))
@@ -105,7 +105,7 @@ theorem TcpHostRan.seats (ran : TcpHostRan mem laws deviceMtu opens now host cal
       (ih (openResolutionRelWithSettle_of_rowsAgree same live))
   | room held _ ih => exact (RowsKept.of_rowsHeld held).seats.trans (ih (live.of_rowsHeld held))
   | sent place owned ran written _ ih =>
-    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open _ live place owned ran written
+    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open _ _ live place owned ran written
     exact (HoldersKept.of_send_written laws place ran rfl).seats.trans (ih after)
   | @received _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open _ live data place owned some_ held consumed
@@ -124,7 +124,7 @@ theorem TcpHostRan.listens (ran : TcpHostRan mem laws deviceMtu opens now host c
       (empty.of_holders (RowsKept.of_reads same.count fun i => .inl (same.row i)).holders)
   | room held _ ih => exact ih (live.of_rowsHeld held) (empty.of_holders (RowsKept.of_rowsHeld held).holders)
   | sent place owned ran written _ ih =>
-    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open _ live place owned ran written
+    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open _ _ live place owned ran written
     exact ih after (empty.of_holders (.of_send_written laws place ran rfl))
   | @received _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open _ live data place owned some_ held consumed

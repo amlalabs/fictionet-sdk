@@ -913,7 +913,8 @@ theorem rowEmitStepResidual_of_minimal
               fun sent => by rw [List.mem_singleton.mp sent]; trivial)
             hvalid_sent.2.2.2.2.2.2.2.2.2.2
             (fun sent => ⟨(hrm0.snd_sync hft sent).2.1, (hrm0.snd_sync hft sent).2.2.1⟩)
-            (fun sent => (hrm_in.snd_sync (hcore.hasFourTuple_iff.mpr hft) sent).2.1) hcore.send_iss_eq hseq
+            (fun sent => ((hrm_in.snd_sync (hcore.hasFourTuple_iff.mpr hft) sent).2.1.symm.trans
+              (congrArg (fun es => (sndState inc.agreed (proj es)).una) (TcpLayerTopFrame.appendOwn_entries inc _))).symm) hcore.send_iss_eq hseq
             (TcpLayerTopStreamR1.segLen_of_cursor hcur hdlen hsyn hfin) hno_rst
             (by have := span_of_room f_max_span; omega)
             kept.back

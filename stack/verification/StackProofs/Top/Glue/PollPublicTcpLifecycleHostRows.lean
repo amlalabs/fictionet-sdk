@@ -74,6 +74,8 @@ theorem tcp_host_call_rows (law : RowsLawful rowOps)
         cases r with
         | Ok _ =>
           dsimp only at run ⊢
+          obtain ⟨_, marked, run⟩ := Library.bind_ok_inv run
+          rw [marked, Std.bind_ok]
           obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
           exact ⟨putR (some c), rfl, hbk c, htb1⟩
         | Err e =>

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollRefusedRound
+import StackProofs.Top.Glue.PollRefusedRun
 import StackProofs.Top.Glue.PollEgressPhase
 
 /-! # The egress loop, by what its steps answered
