@@ -12,7 +12,8 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-private theorem wholeRto_eq (p : RtoProfile) (a : Agreed)
+/-- The timeout in whole milliseconds is the same term in the text and in TCP's Top. -/
+theorem wholeRto_eq (p : RtoProfile) (a : Agreed)
     (tr : List (Entry fictionet_interface_datagrams.IcmpMessage)) :
     wholeRto p a tr = TcpLayerRtoWhole.wholeRto p a tr := by
   unfold wholeRto TcpLayerRtoWhole.wholeRto
@@ -23,10 +24,11 @@ private theorem wholeRto_eq (p : RtoProfile) (a : Agreed)
   | _ => rfl
 
 theorem ecnHeld_of_hold {a : Agreed} {log : List (Entry fictionet_interface_datagrams.IcmpMessage)} {now : Nat}
-    (held : TcpLayerEcnEcho.EchoHoldsUntil tcpEndpointConfig.rto a log ((now + 1 : Nat) : Rat)) : EcnHeld a log now := by
+    {ends : Rat} (held : TcpLayerEcnEcho.EchoHoldsUntil tcpEndpointConfig.rto a log ends) (soon : now < ends + 2) :
+    EcnHeld a log now := by
   obtain ⟨i, x, m, at_, echo, bound, none_⟩ := held
   refine ⟨i, x, m, at_, echo, ?_, fun k t after is => ?_⟩
-  · push_cast at bound; rw [wholeRto_eq]; linarith
+  · rw [wholeRto_eq]; linarith
   · rw [none_ k after] at is; cases is
 
 end StackAccept
