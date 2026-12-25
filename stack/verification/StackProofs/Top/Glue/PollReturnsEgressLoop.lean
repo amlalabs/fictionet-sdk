@@ -245,7 +245,7 @@ private theorem InEgress.again (steps : TransportSteps p) (sends : DeviceSends p
       have := wants.1
       dsimp only at this
       rw [same, waits] at this
-      cases this
+      exact Bool.noConfusion (Library.ok_inj this)
     · obtain ⟨le, settles⟩ := steps.udpPull (EgressStands.tick_small ⟨base, reached, synced, holds, rfl⟩)
         reached.pollTables.udp run
       have settled := settles reached'.firsts_outbound
@@ -256,6 +256,7 @@ private theorem InEgress.again (steps : TransportSteps p) (sends : DeviceSends p
   · rcases Nat.lt_or_eq_of_le (Nat.le_trans most work.1) with fewer | equal
     · exact .left _ _ fewer
     · refine Prod.lex_def.mpr (.inr ⟨equal, ?_⟩)
+      show ipLeft out.ifaceState.stack < ipLeft s.ifaceState.stack
       unfold ipLeft at fell ⊢
       rwa [quiet.ip] at fell
   · exact absurd notice (by rw [owed]; exact lt_irrefl _)
@@ -303,9 +304,8 @@ theorem InEgress.looped (steps : TransportSteps p) (sends : DeviceSends p.driver
       public_poll_step_laws p |>.pullPhase pulled m reached synced
     exact ⟨after, follows.base.trans base, there, synced, holds, (pull_phase_keeps_ready p.tcp p.udp pulled reached.lower.ready).2.1.trans clock⟩
   · obtain ⟨_, _, _, again, live, _⟩ := live.phase steps sends now _ _ _
-    have same := Library.ok_inj ((egress_phase_of_run again).symm.trans (egress_phase_of_run phase))
-    simp only [EgressState.toTuple, Prod.mk.injEq] at same
-    obtain ⟨_, iface, dev, sockets⟩ := same
-    rwa [EgressState.mk.injEq _ _ _ _ _ _ |>.mpr ⟨iface, dev, sockets⟩] at live
+    obtain rfl := EgressState.toTuple_inj
+      (Library.ok_pair_inj ((egress_phase_of_run again).symm.trans (egress_phase_of_run phase))).2
+    exact live
 
 end StackGlue.Poll
