@@ -101,8 +101,8 @@ theorem EgressPhaseAnswered.tcp_end {start out : State} {before changed resume n
   | ready _ turns => exact turns.tcp_end once none
 
 theorem EgressResumeAnswered.tcp_end {start out : State} {noFull : Bool}
-    (run : EgressResumeAnswered driver now tcp udp isIp udpEmpty tcpIdle start out noFull) (none : noFull = true) :
-    EgressTcpEnd isIp udpEmpty tcpIdle driver now tcp udp out := by
+    (run : EgressResumeAnswered driver now tcp udp isIp start out noFull) (none : noFull = true) :
+    EgressTcpEnd isIp false false driver now tcp udp out := by
   induction run with
   | stop _ phase => exact phase.tcp_end rfl none
   | again _ _ _ ih => exact ih (noFull_and.mpr none).2
@@ -110,11 +110,11 @@ theorem EgressResumeAnswered.tcp_end {start out : State} {noFull : Bool}
 /-- The whole loop, when no step of it answered Full. -/
 theorem EgressLoopAnswered.tcp_end {start out : State} {before changed noFull : Bool}
     (run : EgressLoopAnswered driver now tcp udp isIp udpEmpty start out before changed noFull) (none : noFull = true) :
-    ∃ tcpIdle, EgressQueueChoice tcp start udpEmpty tcpIdle ∧
+    EgressTcpEnd isIp false false driver now tcp udp out ∨ ∃ tcpIdle, EgressQueueChoice tcp start udpEmpty tcpIdle ∧
       EgressTcpEnd isIp udpEmpty tcpIdle driver now tcp udp out := by
   cases run with
-  | once choice phase => exact ⟨_, choice, phase.tcp_end rfl none⟩
-  | resumed choice _ tail => exact ⟨_, choice, tail.tcp_end (noFull_and.mpr none).2⟩
+  | once choice phase => exact .inr ⟨_, choice, phase.tcp_end rfl none⟩
+  | resumed _ _ tail => exact .inl (tail.tcp_end (noFull_and.mpr none).2)
 
 /-- **How the egress loop ended for TCP.** With the entries its recorded run leaves: when none of
 its device calls is `.noRoom`, the loop ended for TCP in one of the ways of `EgressTcpEnd`. -/
@@ -124,8 +124,9 @@ theorem egress_loop_tcp_end {start out : State} {before changed : Bool}
       PublicAnsweredRun driver now start.dev out.dev (noFull = true) (fun a b =>
         EgressLoopRun (recordingDevice driver) now tcp udp isIp udpEmpty (start.recorded a) (out.recorded b) before
           changed) ∧
-      (noFull = true → ∃ tcpIdle, EgressQueueChoice tcp start udpEmpty tcpIdle ∧
-        EgressTcpEnd isIp udpEmpty tcpIdle driver now tcp udp out) := by
+      (noFull = true → EgressTcpEnd isIp false false driver now tcp udp out ∨
+        ∃ tcpIdle, EgressQueueChoice tcp start udpEmpty tcpIdle ∧
+          EgressTcpEnd isIp udpEmpty tcpIdle driver now tcp udp out) := by
   obtain ⟨noFull, answered, calls⟩ := egress_loop_answered run
   exact ⟨noFull, calls, answered.tcp_end⟩
 

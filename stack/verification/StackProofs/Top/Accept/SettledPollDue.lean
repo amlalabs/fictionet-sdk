@@ -49,23 +49,6 @@ theorem TcpDueKept.start (start : PublicNetStart p after) (reached : PublicReach
       exact ⟨owes, by rw [far, TcpLayerTop.far_eq, made.tcpDueAt]⟩
   exact idle.frame (rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩)
 
-/-- What a poll writes to the table outside its loop keeps the deadline: it marks the table due, or gives the
-host no work. -/
-private theorem tcp_due_covers_frame (clock : U64) : TcpPhaseFrame p.tcp fun table => TcpDueCovers p table clock where
-  same covers _ host due := by unfold TcpDueCovers at *; rw [host, due]; exact covers
-  marked _ _ due := .inl (by rw [due]; exact Nat.zero_le _)
-  learned covers run := by
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact covers.imp_right fun idle => idle.frame (rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩)
-  failed covers run := covers.imp_right fun idle => idle.failed_v6 p.storage.tcpLayer run
-  reports {a _ _ _} run covers := by
-    have taken := StackEffect.tcpSockets_pull_reports_taken run
-    have due := (StackEffect.reports_taken_keep (I := fun _ => True) (fun _ _ => trivial) taken trivial).2.1
-    unfold TcpDueCovers at *
-    rw [due]
-    exact covers.imp_right fun idle => (StackEffect.reports_taken_keep (I := (TcpTop.IdleUntil _ · a.due_at))
-      (fun idle pull => idle.pull p.storage.tcpLayer pull) taken idle).1
-
 private theorem sweep_covers {ss next : p.Sockets} {swept : Bool} {clock : U64}
     (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, next))
     (covers : TcpDueCovers p ss.tcp clock) : TcpDueCovers p next.tcp clock := by

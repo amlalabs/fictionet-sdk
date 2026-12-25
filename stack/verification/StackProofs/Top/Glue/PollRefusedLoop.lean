@@ -51,37 +51,20 @@ theorem until_blocked_answered {start out : State} {before changed resume : Bool
     exact ⟨noFull, .ready lower rounds, (lower_drain_answered lower).then calls ⟨fun h => h.2, fun h => ⟨rfl, h⟩⟩
       fun a _ _ again rest => .ready (start := start.recorded a) again rest⟩
 
-private theorem pulled_on_recording {start : State}
-    {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (pulled : udpPulled udp start = ok ready) (l : List (PublicDeviceEntry D)) :
-    udpPulled udp (start.recorded l) = ok ready := pulled
-
-theorem resume_answered {start out : State} (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
-    ∃ noFull, EgressResumeAnswered driver now tcp udp isIp udpEmpty tcpIdle start out noFull ∧
+theorem resume_answered {start out : State} (run : ResumeRun driver now tcp udp isIp start out) :
+    ∃ noFull, EgressResumeAnswered driver now tcp udp isIp start out noFull ∧
       PublicAnsweredRun driver now start.dev out.dev (noFull = true) fun a b =>
-        ResumeRun (recordingDevice driver) now tcp udp isIp udpEmpty tcpIdle (start.recorded a) (out.recorded b) := by
-  have phased {start finish : State} {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-      {changed resume : Bool}
-      (phase : iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle driver tcp udp
-        start.ifaceState now start.dev ready true = ok ((changed, resume), finish.toTuple)) :
-      ∃ noFull, EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle { start with sockets := ready } true
-          finish changed resume noFull ∧
-        PublicAnsweredRun driver now start.dev finish.dev (noFull = true) fun a b =>
-          iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle (recordingDevice driver) tcp udp
-            start.ifaceState now (start.dev, a) ready true = ok ((changed, resume), (finish.recorded b).toTuple) := by
-    obtain ⟨noFull, answered, calls⟩ :=
-      until_blocked_answered (egress_phase_to_run (start := { start with sockets := ready }) phase)
-    exact ⟨noFull, answered, calls.imp Iff.rfl fun _ _ again => egress_phase_of_run again⟩
+        ResumeRun (recordingDevice driver) now tcp udp isIp (start.recorded a) (out.recorded b) := by
   induction run with
-  | stop pulled phase =>
-    obtain ⟨noFull, answered, calls⟩ := phased phase
+  | @stop start _ _ _ _ _ pulled phase =>
+    obtain ⟨noFull, answered, calls⟩ := until_blocked_answered phase
     exact ⟨noFull, .stop pulled answered, calls.imp Iff.rfl
-      fun a _ again => .stop (pulled_on_recording pulled a) again⟩
-  | again pulled phase _ ih =>
-    obtain ⟨noFull, answered, calls⟩ := phased phase
+      fun a _ again => .stop (start := start.recorded a) pulled again⟩
+  | @again start _ _ _ _ _ _ pulled phase _ ih =>
+    obtain ⟨noFull, answered, calls⟩ := until_blocked_answered phase
     obtain ⟨later, more, rest⟩ := ih
     exact ⟨noFull && later, .again pulled answered more, calls.then rest noFull_and
-      fun a _ _ again rest => .again (pulled_on_recording pulled a) again rest⟩
+      fun a _ _ again rest => .again (start := start.recorded a) pulled again rest⟩
 
 /-- The whole egress loop. With the entries its recorded run leaves: none of the calls is
 `.noRoom` exactly when no lower step, no drain and no turn of the loop answered Full. -/

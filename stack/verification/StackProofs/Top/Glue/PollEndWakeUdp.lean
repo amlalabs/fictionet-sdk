@@ -110,7 +110,7 @@ theorem egress_loop_udp_later (laws : PublicPollStepLaws p) {start out : p.State
       UdpSocketsPollFrame p.udp us start.sockets.udp)
     (told : out.sockets.udp.udp.send_error = none) {wake : U64} (read : udpLayerWake p.udp out.sockets = ok wake) :
     out.ifaceState.stack.last_now.val < wake.val := by
-  obtain ⟨⟨_, at_, _⟩, _, ended⟩ := answered.last_round laws rfl here (fun _ => .nothing) fun _ _ => trivial
+  obtain ⟨⟨_, at_, _⟩, _, _, started, ended⟩ := answered.last_round laws rfl here .nothing fun _ _ => trivial
   have table := at_.udp.carrier.table
   obtain ⟨_, again, answer⟩ := udp_wake_answer _ p.storage.udpLayer.rows table.rowCount
   obtain rfl := Library.ok_inj (again.symm.trans read)
@@ -133,7 +133,7 @@ theorem egress_loop_udp_later (laws : PublicPollStepLaws p) {start out : p.State
     rw [answer.max_iff.mpr ?_]
     · decide
     obtain empty | quiet := none_ (kept ▸ told)
-    · obtain ⟨_, quiet, frame⟩ := leftOut empty
+    · obtain ⟨_, quiet, frame⟩ := leftOut (started empty)
       obtain ⟨_, start_, _⟩ := here
       exact none_queued table quiet (frame.trans (egressLoopRun_pollFrame p.storage.udpLayer.rows p.storage.udpEntries
         ⟨_, start_.udp.carrier.table.rowCount⟩ run))
