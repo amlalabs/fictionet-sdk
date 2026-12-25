@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.AtRestAnswers
+import StackProofs.Top.Accept.AtRestConnections
 import StackProofs.Top.Accept.AtRestMessages
 import StackProofs.Top.Accept.FinalOpenRest
 import StackProofs.Top.Accept.FinalWakeArm
@@ -9,7 +10,7 @@ import StackProofs.Top.Accept.FinalWakeArm
 leaves the stack at rest (`Stood.left`: `PollDoes.left`), and a question for the next poll is answered with the time it
 counts from, or the stack is at rest at that time (`CallRan.wakeNow`: `WakesFor.now`).
 
-It is NOT proved: it reads the lemmas of `FinalOpenRest` and `AtRestMessagesOpen`. -/
+It is NOT proved: it reads the lemmas of `FinalOpenRest`, `AtRestMessagesOpen` and `PutOffHeld`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -26,7 +27,7 @@ theorem nothing_left_at_rest {state : p.State} {m : PublicModel p} {g : Program}
     NothingLeft codeOffsets s r g False state.ifaceState.cx.addressing clock where
   syns := FinalOpen.syns stood rest
   stream := FinalOpen.stream stood rest
-  connections := FinalOpen.connections stood rest
+  connections := connections_at_rest stood rest
   resets := FinalOpen.resets stood rest
   datagrams := FinalOpen.datagrams stood rest
   messages := by simpa only [or_false] using messages_at_rest stood rest
