@@ -6,7 +6,7 @@ import TcpLayer.Top.Calls.NamesLeft
 /-! # `Tcp::names_left` answers as `NamesLeft` says -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
-open TcpLayerTopInv TcpLayerTopJoin
+open TcpLayerTopInv TcpLayerTopJoin TcpTop
 
 set_option autoImplicit false
 
