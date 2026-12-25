@@ -32,7 +32,7 @@ noncomputable def tcpLeft (s : p.State) : Nat :=
   tcpEgressWork p.tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host
 
 noncomputable def udpLeft (b : PublicBase p) (tick : U64) (s : p.State) : Nat :=
-  udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst b.udpRows tick s.sockets.udp.udp
+  UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst b.udpRows tick s.sockets.udp.udp
 
 /-- What the transports have to do yet. -/
 noncomputable def egressLeft (b : PublicBase p) (tick : U64) (s : p.State) : Nat := tcpLeft s + udpLeft b tick s

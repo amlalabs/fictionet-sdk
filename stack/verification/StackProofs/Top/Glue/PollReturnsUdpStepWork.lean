@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollReturnsUdpUnitWork
+import UdpLayer.Top.PullWork
 import StackProofs.Top.Glue.PollReturnsSteps
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.PrepareUdpIp
@@ -15,7 +15,7 @@ configuration; here it only reads back, which every reached state gives, whateve
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_udp
-open UdpLayerSim UdpLayerRfc UdpLayerNoHangs UdpQueue
+open UdpLayerTop UdpLayerSim
 
 set_option autoImplicit false
 
@@ -81,21 +81,20 @@ private theorem slice_range_length (buf s : Slice U8) (a b : Usize)
 
 private theorem emit_udp_ip_work_lt
     (mem : memory.Memory UM Meta Payload UdpRows Addresses)
-    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {n : Usize}
     {st st' : Stack R MB}
     {u u₁ u₂ : Udp UM Meta Payload UdpRows Addresses}
     {hd : layer.Header Rd} {plan : tx.IpPlan} {buf out' : Slice U8}
-    (live : UdpTableReads mem n u)
-    (hnow : st.last_now.val < U64.max)
+    (live : TableReads mem n u)
     (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       mem u st.last_now = ok (some hd, u₁))
     (hord : plan.hdr_len ≤ plan.total)
     (hlen : plan.total.val - plan.hdr_len.val = hd.len.val)
     (hbuf : plan.total ≤ Slice.len buf)
     (hemit : tx.Stack.emit_udp_ip mem st u₁ plan buf = ok (st', u₂, out')) :
-    UdpTableReads mem n u₂ ∧
-    udpEgressWork mem n st.last_now u₂ < udpEgressWork mem n st.last_now u ∧
+    TableReads mem n u₂ ∧
+    pullWork mem n st.last_now u₂ < pullWork mem n st.last_now u ∧
     st'.last_now = st.last_now := by
   unfold tx.Stack.emit_udp_ip at hemit
   dsimp only [] at hemit
@@ -115,18 +114,17 @@ private theorem emit_udp_ip_work_lt
   have hslen : s.length = hd.len.val :=
     (slice_range_length buf s plan.hdr_len plan.total back1 hord hbuf hslice).trans hlen
   obtain ⟨live₂, workLt⟩ :=
-    udp_emit_work_lt hRows live hnow hprep hslen hudpEmit
+    udp_emit_work_lt hRows live hprep hslen hudpEmit
   exact ⟨live₂, workLt, rfl⟩
 
 private theorem emit_udp_eth_work_lt
     (mem : memory.Memory UM Meta Payload UdpRows Addresses)
-    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {n : Usize}
     {st st' : Stack R MB}
     {u u₁ u₂ : Udp UM Meta Payload UdpRows Addresses}
     {hd : layer.Header Rd} {plan : tx.EthPlan} {buf out' : Slice U8}
-    (live : UdpTableReads mem n u)
-    (hnow : st.last_now.val < U64.max)
+    (live : TableReads mem n u)
     (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       mem u st.last_now = ok (some hd, u₁))
     (hlink : fictionet_layer_link.HEADER ≤ plan.hdr_len)
@@ -135,8 +133,8 @@ private theorem emit_udp_eth_work_lt
     (hlen : plan.total.val - plan.hdr_len.val = hd.len.val)
     (hbuf : plan.frame_len ≤ Slice.len buf)
     (hemit : tx.Stack.emit_udp_eth mem st u₁ plan buf = ok (st', u₂, out')) :
-    UdpTableReads mem n u₂ ∧
-    udpEgressWork mem n st.last_now u₂ < udpEgressWork mem n st.last_now u ∧
+    TableReads mem n u₂ ∧
+    pullWork mem n st.last_now u₂ < pullWork mem n st.last_now u ∧
     st'.last_now = st.last_now := by
   unfold tx.Stack.emit_udp_eth at hemit
   dsimp only [] at hemit
@@ -185,23 +183,23 @@ private theorem emit_udp_eth_work_lt
   have hslen : s.length = hd.len.val :=
     (slice_range_length buf s plan.hdr_len plan.total back1 hord htotalBuf hslice).trans hlen
   obtain ⟨live₂, workLt⟩ :=
-    udp_emit_work_lt hRows live hnow hprep hslen hudpEmit
+    udp_emit_work_lt hRows live hprep hslen hudpEmit
   exact ⟨live₂, workLt, hst1Now⟩
 
 private theorem prepare_udp_unresolved_eth_work_le
     (mem : memory.Memory UM Meta Payload UdpRows Addresses)
-    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {n : Usize}
     {st st' : Stack R MB}
     {u u₁ u₂ : Udp UM Meta Payload UdpRows Addresses}
     {hd : layer.Header Rd} {req : fictionet_interface_packets.Frame U32}
-    (live : UdpTableReads mem n u)
+    (live : TableReads mem n u)
     (hnow : st.last_now.val < U64.max)
     (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       mem u st.last_now = ok (some hd, u₁))
     (hunres : tx.Stack.prepare_udp_unresolved_eth mem st u₁ st.last_now req = ok (st', u₂)) :
-    UdpTableReads mem n u₂ ∧
-    udpEgressWork mem n st.last_now u₂ < udpEgressWork mem n st.last_now u ∧
+    TableReads mem n u₂ ∧
+    pullWork mem n st.last_now u₂ < pullWork mem n st.last_now u ∧
     st'.last_now = st.last_now := by
   cases StackEffect.Tx.DeferUdpEth.of_run hunres with
   | @waits _ _ o _ st1 _ _ _ hwait hsync hdef =>
@@ -223,28 +221,28 @@ end Helpers
 section UdpSteps
 
 /-- Every returned `InterfaceOf.udp_step` preserves the table, `set.tcp`, and
-`stack.last_now`, never raises `udpEgressWork`, and strictly lowers it on
+`stack.last_now`, never raises `pullWork`, and strictly lowers it on
 `Went.Sent` and `Went.Retry`. -/
 theorem udp_step_work_le
     (IS_IP : Bool)
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (hRows : RowsOk udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (hRows : Machines.Storage.RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     {n : Usize}
     {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses}
     {went : iface.Went}
-    (live : UdpTableReads udp.fictionet_layer_udpmemoryMemoryInst n set.udp.udp)
+    (live : TableReads udp.fictionet_layer_udpmemoryMemoryInst n set.udp.udp)
     (hnow : s.stack.last_now.val < U64.max)
     (step : iface.egress.InterfaceOf.udp_step IS_IP driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
-    UdpTableReads udp.fictionet_layer_udpmemoryMemoryInst n set'.udp.udp ∧
-    udpEgressWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set'.udp.udp ≤
-      udpEgressWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set.udp.udp ∧
+    TableReads udp.fictionet_layer_udpmemoryMemoryInst n set'.udp.udp ∧
+    pullWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set'.udp.udp ≤
+      pullWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set.udp.udp ∧
     ((went = .Sent ∨ went = .Retry) →
-      udpEgressWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set'.udp.udp <
-        udpEgressWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set.udp.udp) ∧
+      pullWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set'.udp.udp <
+        pullWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set.udp.udp) ∧
     set'.tcp = set.tcp ∧
     s'.stack.last_now = s.stack.last_now := by
   let mem := udp.fictionet_layer_udpmemoryMemoryInst
@@ -278,7 +276,7 @@ theorem udp_step_work_le
         have hlen : total.val - ip_hdr.len.val = unit.len.val := by omega
         have hbuf : total ≤ Slice.len buf := lent_some_ge hlent
         obtain ⟨live₃, workLt, hstNow⟩ :=
-          emit_udp_ip_work_lt mem hRows live hnow hprep hord hlen hbuf hemit
+          emit_udp_ip_work_lt mem hRows live hprep hord hlen hbuf hemit
         exact ⟨live₃, Nat.le_of_lt workLt, fun _ => workLt, rfl, hstNow⟩
     | later hprep _ _ hdef =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
@@ -288,7 +286,7 @@ theorem udp_step_work_le
     | never hprep _ huns =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
-      obtain ⟨live₂, workLt⟩ := udp_unsent_work_lt hRows live hnow hprep huns
+      obtain ⟨live₂, workLt⟩ := udp_unsent_work_lt hRows live hprep huns
       exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
@@ -322,7 +320,7 @@ theorem udp_step_work_le
         obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
         obtain ⟨live₃, workLt, hstNow⟩ :=
           emit_udp_eth_work_lt mem hRows
-            (st := { s.stack with link := link1, ip := ip1, turn := .Second }) live hnow hprep
+            (st := { s.stack with link := link1, ip := ip1, turn := .Second }) live hprep
             hlink hord (StackEffect.Tx.le_padded ..) hlen (lent_some_ge hlent) hemit
         exact ⟨live₃, Nat.le_of_lt workLt, fun _ => workLt, rfl, hstNow⟩
     | @unresolved _ _ _ _ ip1 link1 _ hprep _ _ hunres =>
@@ -335,7 +333,7 @@ theorem udp_step_work_le
     | refused hprep _ _ _ huns | never hprep _ huns =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
-      obtain ⟨live₂, workLt⟩ := udp_unsent_work_lt hRows live hnow hprep huns
+      obtain ⟨live₂, workLt⟩ := udp_unsent_work_lt hRows live hprep huns
       exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
     | later hprep _ _ hdef =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
@@ -345,7 +343,7 @@ theorem udp_step_work_le
 
 /-- A step of UDP leaves it no more to do at the clock of the stack, and less when the egress goes on after it. -/
 theorem udp_step_work_falls (p : PublicProfile) : UdpStepWorkFalls p := fun early table run =>
-  (udp_step_work_le _ p.driver p.tcp p.udp (udpRowsOkOfLawful p.storage.udpLayer.rows) table early run).2
+  (udp_step_work_le _ p.driver p.tcp p.udp p.storage.udpLayer.rows table early run).2
 
 end UdpSteps
 

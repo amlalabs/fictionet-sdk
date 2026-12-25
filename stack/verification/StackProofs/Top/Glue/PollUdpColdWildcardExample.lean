@@ -444,9 +444,9 @@ theorem borrowed_cold_wildcard_admission_continuation_example
       sSync.udp.udp.size4_max sSync.udp.udp.size6_max = ok true := by
     rw [hOccRem, hSyncZ4, hSyncZ6]
     change fictionet_layer_udp.fits payloadLen LENGTH4_MAX 1480#usize = ok true
-    obtain ⟨b, run, hSpec⟩ := UdpLayerSend.fits_spec payloadLen LENGTH4_MAX 1480#usize (by rw [UdpLayerSend.length4_val]; decide)
+    obtain ⟨b, run, hSpec⟩ := UdpLayerSend.fits_spec payloadLen LENGTH4_MAX 1480#usize (by rw [UdpLayerTop.length4_max_val]; decide)
     have yes : b = true := hSpec.2 (by
-      rw [hDataLen, UdpLayerSend.length4_val]
+      rw [hDataLen, UdpLayerTop.length4_max_val]
       change data.length + 8 ≤ 65515 ∧ data.length + 8 ≤ 1480
       omega)
     rwa [yes] at run

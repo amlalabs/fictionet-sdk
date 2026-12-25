@@ -2,6 +2,7 @@ import StackProofs.Effect.Sockets.TcpReadInto
 import StackProofs.Top.Glue.PollTcpClosedRead
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall
 import StackProofs.Top.Glue.PollPublicSocketTcpRecvSlice
+import TcpLayer.Top.Calls.RowReads
 
 /-! # `recv_slice` on a CLOSED row
 
@@ -71,14 +72,13 @@ theorem tcpSockets_recv_slice_finished {table : TcpSocks} {handle : sockets.TcpH
     sockets.tcp_data.TcpSockets.recv_slice tcp table handle out = ok (.Err .Finished, table, out) := by
   have native : stream.Tcp.read_recv_at tcp.fictionet_layer_tcpmemoryMemoryInst table.host table.now slot out =
       ok (.Err .ConnectionClosing, table.host, out) := by
-    rw [TcpTop.read_recv_at_nothing place at_.owned zero]
-    simp [TcpTop.readEnd, TcpEffect.receiveEnd, TcpTop.toldAs, finished, same]
+    rw [TcpTop.read_recv_at_nothing place at_.owned zero, TcpTop.readEnd_of_fin finished]
+    simp [same]
   have ready : stream.Tcp.row_ready tcp.fictionet_layer_tcpmemoryMemoryInst table.host slot = ok false := by
     rw [tcp_row_ready_eq at_.rowAt, zero]; rfl
   have may : stream.Tcp.row_may_recv tcp.fictionet_layer_tcpmemoryMemoryInst table.host slot = ok false := by
-    unfold stream.Tcp.row_may_recv
-    rw [at_.rowAt, Std.bind_ok]
-    simp [closed, zero]
+    rw [TcpTop.row_may_recv_some at_.rowAt, closed, zero]
+    rfl
   unfold sockets.tcp_data.TcpSockets.recv_slice
   rw [at_.selected, Std.bind_ok]
   dsimp only

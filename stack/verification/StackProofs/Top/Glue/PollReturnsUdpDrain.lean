@@ -51,10 +51,10 @@ private theorem sum_lt_of_one {l : List Nat} {f g : Nat → Nat} {at_ : Nat} (me
   List.sum_lt_sum g f le ⟨at_, mem_, lt⟩
 
 /-- A datagram taken off the head of a send queue. -/
-theorem udp_refuse_returns (rows : RowsOk (rowsDr mem)) {n i : Usize} {u : UdpState} (table : UdpTableReads mem n u)
+theorem udp_refuse_returns (rows : RowsOk (rowsDr mem)) {n i : Usize} {u : UdpState} (table : TableReads mem n u)
     {sock : Socket U P} (inside : i.val < n.val) (read : (rowsDr mem).row u.rows i = ok (some sock))
     (queued : sock.tx.len ≠ 0#usize) :
-    ∃ next, Udp.refuse mem u i = ok { u with rows := next } ∧ UdpTableReads mem n { u with rows := next } ∧
+    ∃ next, Udp.refuse mem u i = ok { u with rows := next } ∧ TableReads mem n { u with rows := next } ∧
       burst mem n { u with rows := next } < burst mem n u := by
   obtain ⟨o, back, acc⟩ := rows.law.agree u.rows i
   obtain rfl := Library.ok_inj (acc.row.symm.trans read)
@@ -89,7 +89,7 @@ theorem udp_refuse_returns (rows : RowsOk (rowsDr mem)) {n i : Usize} {u : UdpSt
 
 /-- What a scan for a datagram to refuse leaves: nothing new, or a refusal and one datagram fewer. -/
 structure UdpScanned (mem : memory.Memory UM U P Rows Addr) (n : Usize) (u next : UdpState) : Prop where
-  table : UdpTableReads mem n next
+  table : TableReads mem n next
   fewer : next.send_error = none ∧ burst mem n next = burst mem n u ∨ burst mem n next < burst mem n u
 
 /-- The state read by the two scans: rows, limits and queues, never the refusal slot. -/
@@ -99,7 +99,7 @@ private theorem burst_rows {n : Usize} {u v : UdpState} (alike : v.rows = u.rows
   refine List.map_congr_left fun j _ => rowTxLen_same fun _ => by rw [alike]
 
 theorem udp_queue_failed_scanned (rows : RowsOk (rowsDr mem)) {n : Usize} {u : UdpState}
-    (table : UdpTableReads mem n u) (free : u.send_error = none) :
+    (table : TableReads mem n u) (free : u.send_error = none) :
     ∃ next, Udp.queue_failed_v6 mem u = ok next ∧ UdpScanned mem n u next := by
   obtain ⟨next, run⟩ := udp_queue_failed_returns rows table
   refine ⟨next, run, ?_⟩
@@ -112,9 +112,9 @@ theorem udp_queue_failed_scanned (rows : RowsOk (rowsDr mem)) {n : Usize} {u : U
 
 /-- One pull of an owed refusal, by UDP itself. -/
 theorem pull_owed_returns (rows : RowsOk (rowsDr mem)) {n : Usize} {u : UdpState}
-    (table : UdpTableReads mem n u) {why : fictionet_interface_datagrams.SendRefusal} (owed : u.send_error = some why)
+    (table : TableReads mem n u) {why : fictionet_interface_datagrams.SendRefusal} (owed : u.send_error = some why)
     (now : U64) : ∃ p next, (UdpTakes mem).pull u now = ok (p, next) ∧ UdpScanned mem n u next := by
-  have cleared : UdpTableReads mem n { u with send_error := none } :=
+  have cleared : TableReads mem n { u with send_error := none } :=
     ⟨table.count, table.views, table.addresses, table.bootstrap⟩
   have alike : burst mem n { u with send_error := none } = burst mem n u := burst_rows rfl
   obtain ⟨next, fails, scanned⟩ := udp_queue_failed_scanned rows cleared rfl
@@ -122,8 +122,8 @@ theorem pull_owed_returns (rows : RowsOk (rowsDr mem)) {n : Usize} {u : UdpState
 
 /-- From any table, the drain reaches a state that owes nothing. -/
 theorem udp_send_error_drain_returns (rows : RowsOk (rowsDr mem)) {n : Usize} (now : U64) {u : UdpState}
-    (table : UdpTableReads mem n u) :
-    ∃ reports last, UdpRefusalPulls mem now u reports last ∧ UdpTableReads mem n last ∧ last.send_error = none := by
+    (table : TableReads mem n u) :
+    ∃ reports last, UdpRefusalPulls mem now u reports last ∧ TableReads mem n last ∧ last.send_error = none := by
   generalize size : burst mem n u = k
   induction k using Nat.strong_induction_on generalizing u with
   | _ k ih =>

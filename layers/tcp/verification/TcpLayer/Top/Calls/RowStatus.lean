@@ -67,7 +67,7 @@ theorem asked_of_active (active : activeOpen log = true) : (entries log).any act
   | _ => cases is
 
 /-- The state of an open row, in every reading of the log. -/
-theorem open_row_state (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (empty : TcpEffect.ListenEmpty row)
+theorem open_row_state (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (empty : ListensEmpty mem s)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (named : row.generation = nm.generation) (open_ : row.incarnation.state ≠ .Closed)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -103,7 +103,7 @@ theorem open_row_state (rel : TcpRel mem laws config key cookieKey deviceMtu s l
 
 /-- A row that is open and not released may send exactly while its user has not ended the connection. -/
 theorem open_row_may_send (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (empty : TcpEffect.ListenEmpty row)
+    (empty : ListensEmpty mem s)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (owned : TcpEffect.ownsName row nm.generation) (open_ : row.incarnation.state ≠ .Closed)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -145,7 +145,7 @@ theorem open_row_may_send (rel : TcpRel mem laws config key cookieKey deviceMtu 
 
 /-- The free octets of an open row's send buffer, while it may send: none exactly when the octets given to SEND and
 not acknowledged fill the buffer. -/
-theorem open_row_room (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (empty : TcpEffect.ListenEmpty row)
+theorem open_row_room (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (empty : ListensEmpty mem s)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (named : row.generation = nm.generation)
     (may : stream.Tcp.row_may_send mem s nm.row = ok true)

@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollEntryUdpConfig
 import StackProofs.Top.Glue.PollPublicUdpSplitSendStorage
 import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Top.Glue.SliceEntryWritten
-import UdpLayer.Effect.ArriveAnswer
+import UdpLayer.Top.ArriveAnswer
 
 /-! # The socket set's own calls during a poll keep every UDP reservation
 
@@ -228,7 +228,7 @@ theorem udpSocketArrive_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw 
     cases a with
     | Done | Held | Refused => cases (Library.ok_pair_inj run).2; exact first
     | Up report =>
-      obtain ⟨_, _, _, _, rfl, read, bound⟩ := UdpEffect.takes_arrive_up_icmp _ (udpRowsOk storage) (now := tick) arrived
+      obtain ⟨_, _, _, _, rfl, read, bound⟩ := UdpLayerTop.takes_arrive_up_icmp _ (udpRowsOk storage) (now := tick) arrived
       obtain ⟨_, noted, run⟩ := Library.bind_ok_inv run
       cases (Library.ok_pair_inj run).2
       exact first.trans (.note entriesLaw noted fun ⟨⟨_, read', quiet⟩, _⟩ => by

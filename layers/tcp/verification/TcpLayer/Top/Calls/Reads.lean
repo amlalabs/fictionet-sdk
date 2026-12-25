@@ -48,6 +48,11 @@ theorem readEnd_before_open {row : conn.Conn Bf Rn}
   unfold readEnd TcpEffect.receiveEnd
   rcases before with at_ | at_ | at_ <;> simp [more, at_]
 
+/-- After the peer's FIN, the read end is connection closing. -/
+theorem readEnd_of_fin {row : conn.Conn Bf Rn} (fin : row.incarnation.recv.fin = true) :
+    readEnd row = some .ConnectionClosing := by
+  simp [readEnd, TcpEffect.receiveEnd, toldAs, fin]
+
 private theorem empty_eq {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     (row : conn.Conn Bf Rn) : stream.read_empty_at iR iM eR eM row = ok (readEnd row) := by

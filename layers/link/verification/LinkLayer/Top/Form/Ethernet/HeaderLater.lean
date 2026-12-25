@@ -222,16 +222,13 @@ theorem linkConfig_header_v6_later {c : _root_.Link.Calls.Config} (deps : TopDep
     (hhop : rq.next_hop = .V6 a)
     (ho : LinkEffect.headerAnswer Mem s rq = ok .Later)
     (hcond6 :
-      (Link.stale_would_fill_active Mem s (.V6 a) = ok true ∧ activeCount s.nd.cache.val = 7) ∨
       (Link.destination Mem s (.V6 a) = ok none ∧
         let addr := core.num.U128.from_be_bytes a
         addr ≠ 0#u128 ∧ addr ≠ 1#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff ∧
         (∃ src, nd.Nd.assigned_source Mem s.nd = ok src ∧
           (src ≠ 0#u128 ∨ nd.Nd.has_tentative Mem s.nd = ok true))))
     (now : U64) {s' : ArrayLink}
-    (hwant : linkLayer.want s now rq = ok s')
-    (hguard : (∃ s₀, linkLayer.prepare s₀ now = ok (none, s)) ∨
-      LinkEffect.headerAnswer Mem s' rq = ok .Later) :
+    (hwant : linkLayer.want s now rq = ok s') :
     Machines.Calls.Busy linkTakes s' now ∧
     ∀ s'', linkLayer.prepare s' now = ok (none, s'') →
       ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max := by
@@ -254,35 +251,20 @@ theorem linkConfig_header_v6_later {c : _root_.Link.Calls.Config} (deps : TopDep
   obtain ⟨s2, _, _, resolve6_post⟩ := deps.resolve6_spec inv1 (core.num.U128.from_be_bytes a)
   have hres6' := resolve6_post.run
   rw [hres6, ok.injEq] at hres6'; subst hres6'
-  have haddr_ne1 : core.num.U128.from_be_bytes a ≠ 1#u128 := by
-    intro h1
-    cases (LinkEffect.header_effect Mem s rq _).mp ho with
-    | v4 _ _ hop' _ => rw [hhop] at hop'; cases hop'
-    | v6 _ _ _ hop' send =>
-      rw [hhop] at hop'; cases hop'
-      cases send with
-      | stale usable _ _ => exact usable (Or.inr h1)
-      | waiting usable _ _ _ _ _ => exact usable (Or.inr h1)
   have hcond6_1 :
-      (Link.stale_would_fill_active Mem s1 (.V6 a) = ok true ∧ activeCount s1.nd.cache.val = 7 ∧
-        core.num.U128.from_be_bytes a ≠ 1#u128) ∨
       (Link.destination Mem s1 (.V6 a) = ok none ∧
         let addr := core.num.U128.from_be_bytes a
         addr ≠ 0#u128 ∧ addr ≠ 1#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff ∧
         (s1.resolution_serial ≠ core.num.U64.MAX ∨ HasActiveOrTentative s1) ∧
         (∃ src, nd.Nd.assigned_source Mem s1.nd = ok src ∧
-          (src ≠ 0#u128 ∨ nd.Nd.has_tentative Mem s1.nd = ok true))) :=
-    hcond6.imp (fun h => ⟨h.1, h.2, haddr_ne1⟩) (fun h => by
-      obtain ⟨dest, nonzero, nonloop, multicast, sources⟩ := h
+          (src ≠ 0#u128 ∨ nd.Nd.has_tentative Mem s1.nd = ok true))) := by
+      obtain ⟨dest, nonzero, nonloop, multicast, sources⟩ := hcond6
       refine ⟨dest, nonzero, nonloop, multicast, ?_, sources⟩
       cases (LinkEffect.header_effect Mem s rq _).mp ho with
       | v4 _ _ hop _ => rw [hhop] at hop; cases hop
       | v6 _ _ _ hop send =>
         rw [hhop] at hop; cases hop
         cases send with
-        | stale _ resolved _ =>
-          change Link.destination Mem s (.V6 a) = ok none at dest
-          rw [dest] at resolved; cases Library.ok_inj resolved
         | waiting _ _ _ room _ _ _ =>
           rcases room with space | ⟨token, tokenRead⟩
           · exact Or.inl space
@@ -296,27 +278,8 @@ theorem linkConfig_header_v6_later {c : _root_.Link.Calls.Config} (deps : TopDep
             have addrEq : address = a := by rw [hhop] at hopRead; cases hopRead; rfl
             subst address
             exact Or.inr (Or.inr (Or.inl
-              ⟨index.val, within, socket, slot, socketAddr ▸ nonzero, Or.inr ⟨live, Or.inl incomplete⟩⟩)))
-  have hguard6 :
-      (∃ s₀, linkLayer.prepare s₀ s1.now = ok (none, s1)) ∨
-      (Link.stale_would_fill_active Mem s' (.V6 a) = ok true ∧ activeCount s'.nd.cache.val = 7) ∨
-      Link.destination Mem s' (.V6 a) = ok none := by
-    rcases hguard with ⟨s₀, hprep₀⟩ | hlat'
-    · left
-      have hnow_le : min now.val (U64.max - 1) ≤ s.now.val := prepare_now_ge hprep₀
-      have hnow1_eq : now1 = s.now := UScalar.eq_of_val_eq (by rw [hnow1_val]; omega)
-      have hs1_eq : s1 = s := by dsimp only [s1]; rw [hnow1_eq]
-      rw [hs1_eq]
-      exact ⟨s₀, prepare_at_output_now hprep₀⟩
-    · obtain ⟨o', header_v6_post⟩ := LinkLayerNdWire.header_v6_spec resolve6_post.inv rq a hhop
-      have ho' := header_v6_post.run
-      change LinkEffect.headerAnswer Mem s' rq = ok o' at ho'
-      rw [hlat', ok.injEq] at ho'; subst ho'
-      obtain ⟨-, hcond'⟩ := header_v6_post.later rfl
-      rcases hcond' with hsf | hdst
-      · exact Or.inr (Or.inl hsf)
-      · exact Or.inr (Or.inr hdst.1)
-  obtain ⟨hbusy_s', hprep_s'⟩ := resolve6_post.stale_fill a rfl hcond6_1 hguard6
+              ⟨index.val, within, socket, slot, socketAddr ▸ nonzero, Or.inr ⟨live, Or.inl incomplete⟩⟩))
+  obtain ⟨hbusy_s', hprep_s'⟩ := resolve6_post.waiting a rfl hcond6_1
   have hnow_le_s' : min now.val (U64.max - 1) ≤ s'.now.val := by rw [resolve6_post.now_eq, hnow1_val]; exact le_max_right _ _
   have hprep_eq := prepare_eq_at_now s' now hnow_le_s'
   refine ⟨?_, fun s'' hp => hprep_s' s'' (by rwa [← hprep_eq])⟩

@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollReceiveLoopFrame
-import LinkLayer.Effect.ArriveOutcomes
+import LinkLayer.Top.LimitKept
 
 /-! # What the native stack did with one received frame
 
@@ -84,7 +84,7 @@ theorem deliver_frame_fate_iff {upper : Upper S} {start final : Stack R MB} {bef
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     refine ⟨settled, ?_, due⟩
     cases arrival with
-    | Held => exact (LinkEffect.arrive_ne_held _ _ _ _ _ arrived).elim
+    | Held => exact (LinkLayerTop.arrive_ne_held _ arrived).elim
     | Done => exact .linkConsumed arrived branch
     | Refused why =>
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj branch
