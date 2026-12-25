@@ -408,7 +408,7 @@ theorem udpPrepare_aged (storage : UdpStorageLaws mem) {u next : Udp} {now : U64
     UdpAged mem u next ∧ (o.isSome → UdpRowWaits mem next next.chosen) := by
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at run
   cases owed : u.send_error with
-  | some _ => simp only [owed] at run; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run; exact ⟨.of_rows (.refl _), nofun⟩
+  | some _ => simp only [owed] at run; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run; exact ⟨.of_rows (.refl _) owed.symm, nofun⟩
   | none =>
     simp only [owed] at run
     obtain ⟨⟨u1, slot⟩, select, run⟩ := Library.bind_ok_inv run
