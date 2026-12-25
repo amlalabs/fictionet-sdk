@@ -112,10 +112,9 @@ theorem _root_.StackGlue.Poll.PublicCall.addresses_after {before after : p.State
             exact sixes_asked cidrs.val
   | setRoutes routes answer next ran =>
     change SplitAsGiven next.cx ∧ ∀ v6, heldBy next.cx.addressing v6 = heldBy before.ifaceState.cx.addressing v6
-    rcases StackEffect.iface_set_routes_context ran with same | ⟨_, _, _, _, _, routing, split, same⟩
-    · exact held.of_same (congrArg (·.addressing) same) (congrArg (·.given_addrs) same)
+    rcases StackEffect.iface_set_routes_made ran with rfl | ⟨_, _, _, _, _, routing, split, -, rfl⟩
+    · exact held.of_same rfl rfl
     · obtain ⟨four, six⟩ := split_takes split
-      rw [same]
       have before4 : before.ifaceState.cx.addressing.v4.val.take before.ifaceState.cx.addressing.n4.val =
           IpGiven.fours before.ifaceState.cx.given_addrs.list := fours.asGiven
       exact ⟨⟨six⟩, fun _ => congrFun (heldBy_same (four.trans before4.symm) (six.trans held.sixes.symm)) _⟩

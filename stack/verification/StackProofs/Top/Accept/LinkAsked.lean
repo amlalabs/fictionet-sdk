@@ -31,7 +31,7 @@ def SetsAddress : LinkEvent → Prop
   | _ => False
 
 /-- An address event is logged by the configuration of an accepted `set_ip_addrs`, as a direct call of the stack. -/
-private theorem address_event_asked (reached : PublicReached p before m) (there : PublicReached p after next)
+private theorem address_event_asked (there : PublicReached p after next)
     (follows : m.Follows seen next) (saw : call.Saw m next seen) (shown : StepOf call step) {event : LinkEvent}
     (is : event ∈ (recordsSeen seen items).linkLog) (sets : SetsAddress event) :
     (∃ asked, step.call = .addresses asked true) ∧ ∃ e time link ip, event = linkEventOf e ∧ ¬ LinkEvNormal e ∧ e ∈ link ∧
@@ -87,7 +87,7 @@ theorem link4_asked (reached : PublicReached p before m) (there : PublicReached 
     ∀ asked, .address4 asked ∈ (recordsSeen seen items).linkLog → Resets g step.call ∧
       ∀ a, asked = .install a → a ∈ shown4 step.addressing := by
   intro asked here
-  obtain ⟨accepted, e, _, _, _, is, direct, logged, adds, -⟩ := address_event_asked reached there follows saw shown here trivial
+  obtain ⟨accepted, e, _, _, _, is, direct, logged, adds, -⟩ := address_event_asked there follows saw shown here trivial
   refine ⟨.inl accepted, ?_⟩
   rintro a rfl
   cases e with
@@ -114,7 +114,7 @@ theorem broadcasts_asked (reached : PublicReached p before m) (there : PublicRea
       Resets g step.call ∧ ∀ a, a ∈ all ↔ a ∈ broadcasts4 step.addressing := by
   intro all here
   obtain ⟨accepted, e, _, _, _, is, direct, logged, adds, fits⟩ :=
-    address_event_asked reached there follows saw shown here trivial
+    address_event_asked there follows saw shown here trivial
   refine ⟨.inl accepted, fun a => ?_⟩
   cases e with
   | normal own => exact (direct ⟨own, rfl⟩).elim
@@ -142,7 +142,7 @@ theorem link6_asked {s : Settings} {r : Records} (reached : PublicReached p befo
             LinkNow s r fun q => ∀ own ∈ q.state.nd.own, own.address.toList ≠ a
         | .withdraw a => a ∉ shown6 step.addressing) := by
   intro t asked own reports here
-  obtain ⟨accepted, e, _, _, _, is, direct, logged, adds, -⟩ := address_event_asked reached there follows saw shown here trivial
+  obtain ⟨accepted, e, _, _, _, is, direct, logged, adds, -⟩ := address_event_asked there follows saw shown here trivial
   refine ⟨.inl accepted, ?_⟩
   rw [shown6_octets]
   cases e with
