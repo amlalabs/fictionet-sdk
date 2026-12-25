@@ -422,9 +422,8 @@ theorem offer_tw_live
     · exact Or.inl hres
     refine Or.inr ⟨hp, hcl1.trans heff, c, hc, hk.live ⟨fun _ => ?_, fun htw => Or.inr ?_⟩⟩
     · simp only [TcpLayerTier1.offerWakeActive, Bool.or_eq_true, decide_eq_true_eq, not_or] at hwf
-      have : ¬ r.incarnation.timers.wake.val < seq.FAR.val := hwf.1
-      have := hwt.2
-      omega
+      have never : ¬ r.incarnation.timers.wake.val < seq.FAR.val := hwf.1
+      exact before.trans_le ((Nat.not_lt.mp never).trans hwt.2)
     have hwf' := hwf
     simp only [TcpLayerTier1.offerWakeActive, htw, Bool.or_eq_true, decide_eq_true_eq,
       Bool.and_true, not_or] at hwf'
@@ -432,12 +431,9 @@ theorem offer_tw_live
     have hwv : seq.FAR.val ≤ r.incarnation.timers.wake.val := by
       have : ¬ r.incarnation.timers.wake.val < seq.FAR.val := hw1
       omega
-    have htwv := hwt.1
     have htwle : r.incarnation.timers.time_wait.val ≤ 18446744073709551615 := by scalar_tac
-    refine ⟨UScalar.eq_of_val_eq (by omega), ?_⟩
-    cases hf : r.incarnation.tw_at_far
-    · rfl
-    · exact absurd hf hw2
+    refine ⟨UScalar.eq_of_val_eq (Nat.le_antisymm (hfar ▸ htwle) (hwv.trans hwt.1)), ?_⟩
+    exact Bool.eq_false_iff.mpr hw2
 
 /-- The rows not yet visited (cyclic distance from `at_` below `count - seen`)
 satisfy `RowTw eff`. -/

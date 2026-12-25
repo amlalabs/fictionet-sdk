@@ -99,8 +99,9 @@ theorem resumed_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
   rw [(placed _).choose_spec.2.2] at read
   obtain rfl := Library.ok_inj read
   refine ⟨_, settled, owes, noReset, atClock, rfl, plans, ?_, placed _, back', mutable'⟩
-  exact persist_moved (now := row.now) H.toRel reads rows notBefore due slot up le_rfl
-    (sooner.imp (congrArg (·.timers.persist)) (·.2.1))
+  exact persist_moved (s := { s with rows := back (some row) }) (now := row.now) H.toRel reads rows
+    notBefore due slot up le_rfl
+    (sooner.imp (congrArg fun kept : conn.Conn Bf Rn => kept.timers.persist) fun ⟨_, acked, _⟩ => acked)
     (TcpLayerTopTimersOfferRow.slotInv_resume_wait
       (TcpLayerTopTimersTickSlot.slotInv_of_invs H.clock_inv H.host_queue rows.1 notBefore due slot)
       owes noReset retry wait)

@@ -610,7 +610,8 @@ theorem step_fresh_open_passive_plus
       active_open_syn_due := fun ha hss hnx => by rw [hr'_st] at hss; cases hss
       fin_queued_ready := fun ha hq => by rw [hr'_sfin] at hq; cases hq
       text_kept := fun ha => .of_empty (by rw [hr'_sbl]; rfl)
-      resend_kept := fun ha => .of_state (by rw [hr'_st]; nofun)
+      resend_kept := fun _ => .of_listen hr'_st (by simp [hr'_tm, conn.Timers.NONE_eq])
+        (TcpLayerLetGo.answered_of_idle (by rw [hinc_proto]; rfl))
       ack_deadline_armed := fun idx rx ha hidx hna hno => by rw [hinc_proto] at hidx; cases hidx
       unacked_rto_armed := fun t0 ha heo => by rw [hinc_proto] at heo; cases heo
       unacked_retransmit_armed := fun ha hlt => Or.inr (Or.inr hr'_st)
