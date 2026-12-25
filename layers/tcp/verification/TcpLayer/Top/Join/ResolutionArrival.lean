@@ -80,17 +80,19 @@ theorem RowsKept.of_arrive_with_row_frame (takeRow : ArriveRowKeepsWaiter mem)
           obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
           exact held.of_step_clock step
 
+/-- The code of a row keeps the row waiters. -/
+theorem arriveRowKeepsWaiter : ArriveRowKeepsWaiter mem := fun rowRun =>
+  TcpEffect.arrive_row_with_mtu_waiter_of_states
+    (TcpEffect.arrive_syn_sent_waiter_of_text TcpEffect.arrive_text_waiter)
+    TcpEffect.arrive_open_with_waiter rowRun
+
 include laws in
 theorem RowsKept.of_arrive
     {before after : Tcp M Bf Rn Rw Ow} {now : U64} {b answer}
     (held : RowsKept mem origin before)
     (run : (tcpTakes mem).arrive before now b = ok (answer, after)) :
-    RowsKept mem origin after := by
-  apply held.of_arrive_with_row_frame (laws := laws) _ run
-  intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ rowRun
-  exact TcpEffect.arrive_row_with_mtu_waiter_of_states
-    (TcpEffect.arrive_syn_sent_waiter_of_text TcpEffect.arrive_text_waiter)
-    TcpEffect.arrive_open_with_waiter rowRun
+    RowsKept mem origin after :=
+  held.of_arrive_with_row_frame (laws := laws) arriveRowKeepsWaiter run
 
 #print axioms RowsKept.of_arrive
 
