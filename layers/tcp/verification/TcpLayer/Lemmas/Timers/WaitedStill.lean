@@ -95,4 +95,13 @@ theorem update_window_waited {row out : conn.Conn B E} {position ack : U64} {fie
 
 end
 
+/-- Nothing waits on a row without text whose FIN is sent. -/
+theorem waitedRow_sent {row : conn.Conn B E} {at_ : U64} (text : row.send_buffer.len = 0#usize)
+    (sent : row.incarnation.send.fin = .Sent at_) (past : at_.val < row.incarnation.send.next.val) :
+    TcpEffect.waitedRow row = row :=
+  TcpEffect.waitedRow_idle text (by
+    unfold TcpEffect.finUnsent
+    rw [sent]
+    exact decide_eq_false (Nat.not_le_of_lt past))
+
 end TcpLayerTopInv

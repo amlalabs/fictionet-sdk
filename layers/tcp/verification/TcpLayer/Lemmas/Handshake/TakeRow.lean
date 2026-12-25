@@ -393,7 +393,7 @@ theorem take_general_after_tick_listen_ignore
       · exact spec.1 (bne_iff_ne.mpr reset)
       · exact spec.2.2.2 notReset notAck (hdrop.imp id (fun hfin => bne_iff_ne.mpr hfin))
     have answered := TcpLayerListenMtu.listener_row_reads bR bM eR eM row ticked.key decoded seg bytes net ce clock ends
-      readEnds listens wakeFar rowClock still silent
+      (next := ready) readEnds listens wakeFar rowClock still silent
     have first : Tcp.row_would_owe_reset mem ticked index seg = ok false := by
       rcases ignore with reset | ⟨notReset, notAck, _⟩
       · exact TcpLayerRowWouldOweReset.reset_eq mem readRow reset
