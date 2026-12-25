@@ -2,10 +2,13 @@ import StackProofs.Acceptance.Program
 import StackProofs.Effect.Sockets.TcpPullReports
 import StackProofs.Top.Glue.PollNetTraceModel
 
-/-! # Socket reports read back after a public poll -/
+/-! # What a poll writes in the entries of the sockets
+
+The reports that TCP and UDP hand up in a poll are kept in the entry of their row, in order. A program reads them there
+later (`take_icmp_error`, `take_abandoned`, `take_error`). Both facts say what a step wrote for what it logged, so two
+steps that follow each other join (`trans`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open fictionet_interface_streams.tcp (TcpName)
 
 set_option autoImplicit false
 
@@ -13,40 +16,61 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- Each TCP row still in use has its preceding connection and the result of applying its reports
-in the order in which the poll handed them up. -/
-def PublicPollTcpReports (before after : p.State) (seen : List (PublicObservation p)) : Prop :=
-  ∀ (slot : Usize) entries (entry : sockets.TcpEntry),
-    p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref after.sockets.tcp.entries = ok entries →
-    entries.val[slot.val]? = some entry → entry.state ≠ .Free →
-    ∃ oldEntries old,
-      p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.sockets.tcp.entries = ok oldEntries ∧
-      oldEntries.val[slot.val]? = some old ∧ old.opened = entry.opened ∧
-      let reported := match old.opened with
-        | none => old
-        | some generation =>
-          let name : TcpName := ⟨slot, generation⟩
-          (StackAccept.reportsOn name (PublicObservation.tcps seen)).foldl
-            (fun current report => StackEffect.entryReported current name report) old
-      entry.icmp = reported.icmp ∧ entry.abandoned = reported.abandoned
+/-- The entry of the row `slot` after TCP handed up `events`: each report on the connection it opened is kept in it. -/
+def tcpEntryTold (slot : Usize) (events : List TcpLayerTopJoin.LayerEvSettle) (entry : sockets.TcpEntry) :
+    sockets.TcpEntry :=
+  events.foldl (fun e event => match event with
+    | .up (.record (.Report told)) | .up (.answer (.inr (.inr (.Up (.Report told))))) =>
+      if told.name.row = slot then StackEffect.entryReported e told.name told.report else e
+    | _ => e) entry
 
-/-- Each bound UDP row still named by its handle has its last logged error, or the error it had
-before the poll if the log has none. Its sizes are those of the interface MTU. -/
-def PublicPollUdpErrors (before after : p.State) (seen : List (PublicObservation p)) : Prop :=
-  let mtu := after.ifaceState.cx.device_ip_mtu.val
-  let rows := p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-  ∀ (slot : Usize) entries (entry : sockets.UdpEntry) bound,
-    p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref after.sockets.udp.entries = ok entries →
-    entries.val[slot.val]? = some entry → entry.state = .Named →
-    rows.row after.sockets.udp.udp.rows slot = ok (some bound) → bound.port ≠ 0#u16 →
-    ∃ oldEntries old oldBound,
-      p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.sockets.udp.entries = ok oldEntries ∧
-      oldEntries.val[slot.val]? = some old ∧ old.tag = entry.tag ∧
-      rows.row before.sockets.udp.udp.rows slot = ok (some oldBound) ∧
-      oldBound.port = bound.port ∧ oldBound.address = bound.address ∧
-      after.sockets.udp.udp.size4_max.val = mtu - 20 ∧
-      after.sockets.udp.udp.size6_max.val = (if mtu < 1280 then 0 else mtu - 40) ∧
-      entry.error =
-        (StackAccept.errorsOn mtu slot (PublicObservation.udps seen).model).getLast?.orElse fun _ => old.error
+/-- Each TCP entry holds the reports of `events` for it. Else only its use may change: the row of a socket that left is
+free once it owes nothing. -/
+def TcpReportsKept (before after : p.TcpTable) (events : List TcpLayerTopJoin.LayerEvSettle) : Prop :=
+  ∀ old, p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.entries = ok old →
+    ∃ new, p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref after.entries = ok new ∧
+      ∀ (slot : Usize) (e : sockets.TcpEntry), old.val[slot.val]? = some e →
+        ∃ state, new.val[slot.val]? = some { tcpEntryTold slot events e with state }
+
+/-- Each UDP entry that a handle names holds the last error of `items` for its row, on a device with packets of `mtu`
+octets, or the one it held. -/
+def UdpErrorsKept (mtu : Nat) (before after : p.UdpTable) (items : List PublicUdpHistoryItem) : Prop :=
+  ∀ old, p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.entries = ok old →
+    ∃ new, p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref after.entries = ok new ∧
+      ∀ (slot : Usize) (e : sockets.UdpEntry), old.val[slot.val]? = some e → e.state = .Named →
+        new.val[slot.val]? =
+          some { e with error := (StackAccept.errorsOn mtu slot items).getLast?.orElse fun _ => e.error }
+
+theorem tcpEntryTold_state (slot : Usize) (events : List TcpLayerTopJoin.LayerEvSettle) (entry : sockets.TcpEntry)
+    (state : sockets.Use) :
+    tcpEntryTold slot events { entry with state } = { tcpEntryTold slot events entry with state } := by
+  induction events generalizing entry with
+  | nil => rfl
+  | cons event rest ih =>
+    refine Eq.trans ?_ (ih _)
+    refine congrArg (tcpEntryTold slot rest) ?_
+    dsimp only
+    split <;> first | rfl | (unfold StackEffect.entryReported; split <;> split <;> first | rfl | (split <;> rfl))
+
+theorem TcpReportsKept.trans {a b c : p.TcpTable} {one two : List TcpLayerTopJoin.LayerEvSettle}
+    (first : TcpReportsKept a b one) (second : TcpReportsKept b c two) : TcpReportsKept a c (one ++ two) := by
+  intro old read
+  obtain ⟨mid, readMid, each⟩ := first old read
+  obtain ⟨new, readNew, next⟩ := second mid readMid
+  refine ⟨new, readNew, fun slot e here => ?_⟩
+  obtain ⟨state, here⟩ := each slot e here
+  obtain ⟨last, here⟩ := next slot _ here
+  exact ⟨last, by rw [here, tcpEntryTold_state, tcpEntryTold, List.foldl_append]; rfl⟩
+
+theorem UdpErrorsKept.trans {mtu : Nat} {a b c : p.UdpTable} {one two : List PublicUdpHistoryItem}
+    (first : UdpErrorsKept mtu a b one) (second : UdpErrorsKept mtu b c two) :
+    UdpErrorsKept mtu a c (one ++ two) := by
+  intro old read
+  obtain ⟨mid, readMid, each⟩ := first old read
+  obtain ⟨new, readNew, next⟩ := second mid readMid
+  refine ⟨new, readNew, fun slot e here named => (next slot _ (each slot e here named) named).trans ?_⟩
+  rw [StackAccept.errorsOn, List.filterMap_append, List.getLast?_append]
+  simp only [StackAccept.errorsOn]
+  cases (List.filterMap _ two).getLast? <;> rfl
 
 end StackGlue.Poll
