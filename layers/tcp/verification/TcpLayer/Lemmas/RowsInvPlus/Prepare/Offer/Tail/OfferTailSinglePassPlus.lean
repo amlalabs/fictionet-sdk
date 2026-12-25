@@ -324,7 +324,7 @@ theorem offer_tail_single_pass_plus
                 hSettled hFloor hArmed hWake
                 (fun _ matched => hRmi (bufLaw laws) (runsLaw laws) matched)
                 (by rw [nextClock]; exact inputs.rto)
-                (atTime.trans nextClock.symm) records hSpent)
+                (atTime.trans nextClock.symm) records hSpent settled hHold)
               update.clock hro hao)
       obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same
         H_held nextRows.2 nextSlot update rfl

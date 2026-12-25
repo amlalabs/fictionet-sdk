@@ -49,6 +49,29 @@ theorem established_of_open {inc : Inc Msg} (four : HasFourTuple row.state)
   rw [TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ sync, ours]
   simp [acked]
 
+/-- With nothing in flight a held row stands established, outside fast recovery. -/
+theorem rest_of_held {inc : Inc Msg}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+      (tcpCookieTags cookieKey))
+    (slot : SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
+    (active : ActiveAt deviceMtu laws cs l i row inc) (held : TcpLayerTopTimersWake.planOf mem row = ok .Held)
+    (acked : row.send.iss.val < row.send.una.val) (una : row.send.una = row.send.max) :
+    established inc.agreed inc.proto = true ∧ row.congestion.recovery ≠ .Fast := by
+  obtain ⟨_, _, notSyn, notTimeWait, four⟩ := plan_held_four_tuple mem row held
+  obtain ⟨_, last, matched⟩ := active
+  have wf := slot.slot_wf.connected four
+  have stands := established_of_open four matched acked (congrArg UScalar.val una).le notSyn
+    (plan_held_not_synReceived mem row held) notTimeWait
+  have member : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? last
+  obtain ⟨net, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc member
+  have clean := TcpLayerTopTimersTickEcnShape.cong_clean_of_row matched wf.iss_le_una una wf.max_window_limit
+    trace four stands
+  obtain ⟨_, _, _, _, _, fastRel, _⟩ := matched.cong_sync four stands
+  refine ⟨stands, fun fast => ?_⟩
+  rcases fastRel.mp fast with recovery | episode
+  · rw [clean.2.1] at recovery; cases recovery
+  · rw [clean.2.2] at episode; cases episode
+
 /-- A held row whose text may go has used up this millisecond's octets for Timestamps. -/
 theorem stampSpent_of_held {inc : Inc Msg}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
@@ -61,24 +84,14 @@ theorem stampSpent_of_held {inc : Inc Msg}
     (text : 0 < row.send_buffer.len.val) (window : ¬ WindowShut row.send)
     (noHold : row.ecn.timer_hold = false) (mayGo : TextMayGo row) :
     TcpLayerTopTimersPlan.StampSpent row := by
-  obtain ⟨_, _, notSyn, notTimeWait, four⟩ := plan_held_four_tuple mem row held
-  have notReceived := plan_held_not_synReceived mem row held
-  obtain ⟨_, last, matched⟩ := active
+  have four := (plan_held_four_tuple mem row held).2.2.2.2
+  obtain ⟨stands, notFast⟩ := rest_of_held reads slot active held acked una
+  have matched := active.2.2
   have wf := slot.slot_wf.connected four
   have unaMax := congrArg UScalar.val una
   have low := wf.una_le_next
   have high := wf.next_le_max
-  have establishedHere := established_of_open four matched acked (by omega) notSyn notReceived notTimeWait
-  have member : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? last
-  obtain ⟨net, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc member
-  have clean := TcpLayerTopTimersTickEcnShape.cong_clean_of_row matched wf.iss_le_una una wf.max_window_limit
-    trace four establishedHere
-  obtain ⟨_, sendLe, _, _, _, fastRel, _⟩ := matched.cong_sync four establishedHere
-  have notFast : row.congestion.recovery ≠ .Fast := by
-    intro fast
-    rcases fastRel.mp fast with recovery | episode
-    · rw [clean.2.1] at recovery; cases recovery
-    · rw [clean.2.2] at episode; cases episode
+  have sendLe := (matched.cong_sync four stands).2.1
   have cwnd := (floor four).2.1 (.inl notFast)
   have retry : row.flight.retry_end.val ≤ row.send.max.val := slot.slot_wf.flight.bounds.retry_end_le
   exact TcpLayerTopTimersPlan.held_text_full

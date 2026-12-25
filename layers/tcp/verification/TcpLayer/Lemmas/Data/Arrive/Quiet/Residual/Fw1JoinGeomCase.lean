@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Data.Proc.Burst.DuplicateLossObservations
 import TcpLayer.Lemmas.Data.Proc.RetransObs.RetransObsSnocReceived
 import TcpLayer.Lemmas.Data.Proc.Tail
 import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Row.Reads.ZeroWindow
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.IdleRestart.PlanOpenZeroOfEmpty
@@ -626,35 +627,6 @@ theorem after_ack_go_rk {B E : Type}
   · rw [(noFin acked).2]
     exact ⟨rfl, rfl, rfl⟩
 
-/-- For any non-`TimeWait` row satisfying `Fld.snd_sync` with SYN acknowledged (`ISS < SND.UNA ≤ SND.MAX`),
-`zeroWindowRegime inc.agreed inc.proto` agrees with `decide (c.send.window = 0#u64)`. -/
-theorem zeroWindowRegime_of_row_snd_sync {B E : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
-    {c : conn.Conn B E} {l : List (CallsEv Msg)} {nm : Nat}
-    {inc : Inc Msg}
-    (hsnd : Fld.snd_sync.holds deviceMtu lwB lwE l nm c inc)
-    (hft : HasFourTuple c.state) (hnot_tw : c.state ≠ .TimeWait)
-    (hiu : c.send.iss.val < c.send.una.val)
-    (hum : c.send.una.val ≤ c.send.max.val) :
-    zeroWindowRegime inc.agreed inc.proto = decide (c.send.window = 0#u64) := by
-  have hss := hsnd hft (Nat.lt_of_lt_of_le hiu hum)
-  have hsa : (sndState inc.agreed inc.proto).synAcked = true := by
-    rw [hss.2.2.2.1]; exact decide_eq_true hiu
-  have hwnd_some :=
-    TcpLayerTopTimersRtoRfc.sndState_wnd_isSome_of_synAcked inc.agreed inc.proto hsa
-  cases hw : (sndState inc.agreed inc.proto).wnd with
-  | none => rw [hw] at hwnd_some; cases hwnd_some
-  | some w =>
-    obtain ⟨_, _, hw_eq⟩ := hss.2.2.2.2.2.1 hnot_tw w.1 w.2.1 w.2.2 hw
-    unfold zeroWindowRegime adoptedZero effectiveWindow
-    dsimp only
-    rw [hsa, hw]
-    simp only [Bool.true_and, Option.map_some, Option.any_some, hw_eq]
-    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
-    exact ⟨fun hv => UScalar.eq_of_val_eq hv, fun hv => congrArg UScalar.val hv⟩
-
 end DischargedSubObligations
 
 /-- ESTABLISHED accepted SYN-free text outside `TailGeometry`, on a row that keeps no FIN of its
@@ -725,5 +697,4 @@ def Fw1JoinGeomCase (deviceMtu : Aeneas.Std.U32) : Prop :=
 #print axioms adv_record_ca_cubic
 #print axioms adv_cubic_record
 #print axioms retrans_obs_append_quiet
-#print axioms zeroWindowRegime_of_row_snd_sync
 end TcpLayerTopDataArriveQuietResidual
