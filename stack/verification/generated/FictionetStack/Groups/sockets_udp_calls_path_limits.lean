@@ -7,8 +7,8 @@ public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerUdp.Groups.LENGTH4_MAX
 public import FictionetLayerUdp.Groups.LENGTH6_MAX
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.sockets_udp_payload_max
 public import FictionetStack.Groups.Stack_path_mtu
+public import FictionetStack.Groups.sockets_udp_payload_max
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
