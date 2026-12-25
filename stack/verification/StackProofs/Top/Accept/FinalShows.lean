@@ -18,6 +18,8 @@ import StackProofs.Top.Accept.TcpRulesOfCode
 import StackProofs.Top.Accept.WakesForLaterCall
 import StackProofs.Top.Accept.WakesForLink
 import StackProofs.Top.Accept.FinalClock
+import StackProofs.Top.Accept.CommitsAsked
+import StackProofs.Top.Accept.LinkAsked
 
 /-! # The last join: `CallShows` for one call
 
@@ -50,7 +52,7 @@ theorem settingsAsked (c : CallRan codeOffsets s n call m next seen entries call
     joined c.stood.with_.reached
       (by rw [native_ip_mtu c.stood.with_.reached, ← c.stood.settings.model.ip]; exact c.stood.settings.ipMtu)
       c.stood.settings.held.groups c.stood.settings.groups c.low c.ran.shown items
-  commits := FinalOpen.commits c
+  commits := commits_asked c.stood.with_.reached c.saw c.ran.shown
   anyIp := (onlyAsked c.low c.ran.shown items).anyIp
   timeout := (onlyAsked c.low c.ran.shown items).timeout
   noTimeout := (refusedRight c.stood.with_.reached c.stood.settings.model.medium call c.ran.shown).noTimeout
@@ -61,9 +63,9 @@ theorem settingsAsked (c : CallRan codeOffsets s n call m next seen entries call
   noStation := (refusedRight c.stood.with_.reached c.stood.settings.model.medium call c.ran.shown).noStation
   learned := (onlyAsked c.low c.ran.shown items).learned
   learns := FinalOpen.learns c
-  link4 := FinalOpen.link4 c
+  link4 := link4_asked c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown
   link6 := FinalOpen.link6 c
-  broadcasts := FinalOpen.broadcasts c
+  broadcasts := broadcasts_asked c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown
 
 theorem inForce (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (hold : RecordsHold codeOffsets s (r.and (recordsSeen seen items))) : InForce s (r.and (recordsSeen seen items)) step := by
