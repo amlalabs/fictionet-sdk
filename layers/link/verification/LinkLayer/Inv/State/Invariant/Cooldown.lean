@@ -267,12 +267,6 @@ def dadDeadlineVal (o : nd.Own) (retrans_ms : U64) : Nat :=
   | .At t => activeAt (t.val + retrans_ms.val)
   | .Never => if o.dad.sent.val = 0 then o.deadline.val else activeAt (o.last.val + retrans_ms.val)
 
-/-- The later of two `When`s. -/
-def whenMax : When → When → When
-  | .Never, y => y
-  | x, .Never => x
-  | .At x, .At y => if x.val ≥ y.val then .At x else .At y
-
 /-- A neighbor no cache place holds stays so after one place is set to an
 entry that is not for it. -/
 theorem uncached_set {c : List nd.Neighbour6} {a : _root_.Link.Nd.Ip6} {i : Nat}

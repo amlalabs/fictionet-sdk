@@ -194,7 +194,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               enabled_at := 0#u64
               rs_delay := 0#u64
               last_rs := .Never
-              ns_unheld := .Never
+              ns_unheld := unheld.Unheld.NONE
               dest_next := 0#usize }
           new_link_record
           refine ⟨individual, hrok', rfl, fun rm' st'' hsam' => by
@@ -392,7 +392,12 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 change [].Perm ((arrayMutBack arenas.neighbours6 c1).val.filterMap _)
                 simp [hcv, hno_nb6_addr]
               nsTimes_bound := by intro a t ht; simp [_root_.Link.Calls.State.initial] at ht
-              ns_unheld_le := by intro u hu; cases hu
+              ns_unheld_le := .none _
+              ns_sourced := by
+                refine ⟨.none _, fun n hn hnz => ?_⟩
+                change n ∈ (arrayMutBack arenas.neighbours6 c1).val at hn
+                rw [hcv] at hn
+                exact absurd ((List.mem_replicate.mp hn).2 ▸ hno_nb6_addr) hnz
               cache_spaced_le_since := by
                 intro n hn hnz
                 change n ∈ (arrayMutBack arenas.neighbours6 c1).val at hn
@@ -533,7 +538,7 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
             dad_transmits := nd.DUP_ADDR_DETECT_TRANSMITS,
             solicitations := 0#u8, solicit_at := core.num.U64.MAX, random := st', nonces := ns0,
             generation := 0#u64, dests := arrayMutBack arenas.destinations6 ds1, enabled := .No, enabled_at := 0#u64,
-            rs_delay := 0#u64, last_rs := .Never, ns_unheld := .Never, dest_next := 0#usize }
+            rs_delay := 0#u64, last_rs := .Never, ns_unheld := unheld.Unheld.NONE, dest_next := 0#usize }
         new_link_record
         have hnbv : (arrayMutBack arenas.neighbours nb1).val = List.replicate 8 NO_NEIGHBOUR := by
           rw [arrayMutBack_val _ _ (by rw [hnb1v]; simp)]; simpa using hnb1v

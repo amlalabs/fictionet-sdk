@@ -22,7 +22,7 @@ namespace LinkStateFrame
 /-- One field of `StateInv` in this group. -/
 inductive CacheFld where
   | resolutionSerialEq | resolutionSerialNonzero | cacheTokens | cacheNodup | cacheNonmcast | cacheEq | cacheFields | cacheFailed
-  | ndCooldown | owedNsPerm | nsTimesBound | nsUnheldLe | cacheSpacedLeSince
+  | ndCooldown | owedNsPerm | nsTimesBound | nsUnheldLe | nsSourced | cacheSpacedLeSince
   | retransChangedAtLe
   deriving DecidableEq, Repr
 
@@ -37,7 +37,7 @@ def CacheFld.reads : CacheFld → List Part
   | .cacheFailed => [.ndCache]
   | .ndCooldown => [.ndCache, .now]
   | .owedNsPerm => [.ndCache]
-  | .nsTimesBound => [.ndCache, .ndNsUnheld]
+  | .nsTimesBound | .nsSourced => [.ndCache, .ndNsUnheld]
   | .nsUnheldLe => [.ndNsUnheld, .now]
   | .cacheSpacedLeSince => [.ndCache]
   | .retransChangedAtLe => [.now]
@@ -53,7 +53,7 @@ def CacheFld.specReads : CacheFld → List SpecPart
   | .cacheFailed => []
   | .ndCooldown => [.ndFailedUntil]
   | .owedNsPerm => [.ndOwedNs]
-  | .nsTimesBound => [.ndNsTimes]
+  | .nsTimesBound | .nsSourced => [.ndNsTimes]
   | .nsUnheldLe => []
   | .cacheSpacedLeSince => []
   | .retransChangedAtLe => [.ndRetransChangedAt]
@@ -90,8 +90,9 @@ def CacheFld.holds (f : CacheFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink
         (∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ ip6Of n.address = a ∧
           ∃ l : U64, n.ns_spaced_from = .At l ∧ t ≤ l.val) ∨
         ((∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → ip6Of n.address ≠ a) ∧
-          ∃ u : U64, s.nd.ns_unheld = .At u ∧ t ≤ u.val)
-  | .nsUnheldLe => ∀ u : U64, s.nd.ns_unheld = .At u → u.val ≤ s.now.val
+          ∃ u : U64, lastAsked s.nd.ns_unheld a = .At u ∧ t ≤ u.val)
+  | .nsUnheldLe => NotAfter s.nd.ns_unheld s.now.val
+  | .nsSourced => NsSourced s.nd.ns_unheld s.nd.cache.val q.nd.nsTimes
   | .cacheSpacedLeSince => ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
         ∀ l : U64, n.ns_spaced_from = .At l → l.val ≤ n.since.val
   | .retransChangedAtLe => q.nd.retransChangedAt ≤ s.now.val
@@ -113,6 +114,7 @@ theorem CacheFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | ndCooldown => exact h.nd_cooldown
   | owedNsPerm => exact h.owedNs_perm
   | nsTimesBound => exact h.nsTimes_bound
+  | nsSourced => exact h.ns_sourced
   | nsUnheldLe => exact h.ns_unheld_le
   | cacheSpacedLeSince => exact h.cache_spaced_le_since
   | retransChangedAtLe => exact h.retransChangedAt_le
@@ -180,6 +182,13 @@ theorem CacheFld.frame (f : CacheFld) {c : _root_.Link.Calls.Config} {s s' : Arr
     simp only [e0, g0]
     exact h
   | nsTimesBound =>
+    have e0 : s'.nd.cache = s.nd.cache := ha .ndCache (by decide)
+    have e1 : s'.nd.ns_unheld = s.nd.ns_unheld := ha .ndNsUnheld (by decide)
+    have g0 : q'.nd.nsTimes = q.nd.nsTimes := hq .ndNsTimes (by decide)
+    simp only [CacheFld.holds] at h ⊢
+    simp only [e0, e1, g0]
+    exact h
+  | nsSourced =>
     have e0 : s'.nd.cache = s.nd.cache := ha .ndCache (by decide)
     have e1 : s'.nd.ns_unheld = s.nd.ns_unheld := ha .ndNsUnheld (by decide)
     have g0 : q'.nd.nsTimes = q.nd.nsTimes := hq .ndNsTimes (by decide)

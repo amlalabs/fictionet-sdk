@@ -496,43 +496,6 @@ theorem list_forall2_filter {α β : Type} {R : α → β → Prop} {p : α → 
     | true => exact .cons hab ih
     | false => exact ih
 
-theorem whenMax_ge_left (a b : When) :
-    ∀ u1 : U64, a = .At u1 → ∃ u2 : U64, whenMax a b = .At u2 ∧ u1.val ≤ u2.val := by
-  intro u1 ha; subst ha
-  cases b with
-  | Never => exact ⟨u1, rfl, le_refl _⟩
-  | At ub =>
-    dsimp only [whenMax]
-    split_ifs with h
-    · exact ⟨u1, rfl, le_refl _⟩
-    · exact ⟨ub, rfl, by omega⟩
-
-theorem whenMax_ge_right (a b : When) :
-    ∀ u1 : U64, b = .At u1 → ∃ u2 : U64, whenMax a b = .At u2 ∧ u1.val ≤ u2.val := by
-  intro u1 hb; subst hb
-  cases a with
-  | Never => exact ⟨u1, rfl, le_refl _⟩
-  | At ua =>
-    dsimp only [whenMax]
-    split_ifs with h
-    · exact ⟨ua, rfl, by omega⟩
-    · exact ⟨u1, rfl, le_refl _⟩
-
-theorem whenMax_le_bound (a b : When) (B : Nat)
-    (ha : ∀ u : U64, a = .At u → u.val ≤ B) (hb : ∀ u : U64, b = .At u → u.val ≤ B) :
-    ∀ u : U64, whenMax a b = .At u → u.val ≤ B := by
-  intro u h
-  cases a with
-  | Never => exact hb u h
-  | At ua =>
-    cases b with
-    | Never => exact ha u h
-    | At ub =>
-      dsimp only [whenMax] at h
-      split_ifs at h with hge
-      · cases h; exact ha u rfl
-      · cases h; exact hb u rfl
-
 theorem cache_find?_set_other (l : List nd.Neighbour6) (i : Nat) (x : nd.Neighbour6) (hi : i < l.length)
     (hnodup : ∀ j k, j < l.length → k < l.length → j ≠ k →
       ∀ n1 n2, l[j]? = some n1 → l[k]? = some n2 → n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address)

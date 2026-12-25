@@ -240,6 +240,11 @@ public import FictionetLayerLinkCounted.shift_owed_loop
 public import FictionetLayerLinkCounted.six
 public import FictionetLayerLinkCounted.spaced
 public import FictionetLayerLinkCounted.spaced_from
+public import FictionetLayerLinkCounted.unheld_PLACES
+public import FictionetLayerLinkCounted.unheld_Unheld_asked
+public import FictionetLayerLinkCounted.unheld_Unheld_note
+public import FictionetLayerLinkCounted.unheld_Unheld_oldest_loop
+public import FictionetLayerLinkCounted.unheld_before
 public import FictionetLayerLinkCounted.when_elapsed
 public import FictionetLayerLinkCounted.when_latest
 public import FictionetLayerLinkCounted.when_ready_at

@@ -20,6 +20,7 @@ mod discovery;
 mod memory;
 pub mod nd;
 pub mod ndwire;
+pub mod unheld;
 
 use fictionet_core::Address;
 use fictionet_core::layer::{
