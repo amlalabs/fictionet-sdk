@@ -1,4 +1,4 @@
-import TcpLayer.Top.Answers.NothingToSend
+import TcpLayer.Top.Answers.WindowTaken
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckPredictedSteps
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckQuiet
 import TcpLayer.Top.CallForm.AdvanceUnaInnerHotResend
@@ -102,52 +102,17 @@ private theorem take_fin_ack_window (row : LoopbackTcpRow) (position una ack : U
       arrive.Conn.take_window bRef bMut eRef eMut row position una ack (UScalar.cast .U64 window) =
         ok { row with incarnation.send := { row.incarnation.send with window := (UScalar.cast .U64 window), wl1 := wl1, wl2 := wl2, taken := taken } } ∧
       (wl2 = row.incarnation.send.wl2 ∨ wl2 = ack) ∧ taken ≠ 0#u64 := by
-  have diff : ack - una = ok 1#u64 := by
-    obtain ⟨n, run, value⟩ := Library.ok_of_spec (U64.sub_spec (x := ack) (y := una) (by omega))
-    have exactValue : n = 1#u64 := UScalar.eq_of_val_eq (by
-      change n.val = 1
-      rw [value.1, step]
-      omega)
-    rwa [exactValue] at run
   have wide := loopback_window_val window
-  have shrink : seq.sub0 row.incarnation.send.window 1#u64 = ok (UScalar.cast .U64 window) := by
-    rw [TcpEffect.sub0_eq]
-    refine congrArg ok (UScalar.eq_of_val_eq ?_)
-    rw [Library.u64_saturating_sub_val, before, wide]
-    rfl
   have opens : (UScalar.cast .U64 window : U64) ≠ 0#u64 := fun zero => by
     have none := congrArg UScalar.val zero
     rw [wide] at none
     exact Nat.ne_of_gt opened none
-  have inside : ack.val + (UScalar.cast .U64 window : U64).val ≤ row.incarnation.send.edge.val := by
-    rw [wide]; exact room
-  by_cases newer : updateWindowNewer row position ack = true
-  · refine ⟨position, ack, UScalar.cast .U64 window, ?_, Or.inr rfl, opens⟩
-    have update := loopback_update_window_inside bRef bMut eRef eMut row position ack
-      (UScalar.cast .U64 window) inside
-    simp only [newer, ↓reduceIte] at update
-    have noWiden : ¬ (UScalar.cast .U64 window : U64) > row.incarnation.send.window := by
-      change ¬ row.incarnation.send.window.val < (UScalar.cast .U64 window : U64).val
-      rw [before, wide]
-      omega
-    simp only [noWiden, ↓reduceIte] at update
-    refine (take_window_effect bRef bMut eRef eMut _ _ _ _ _ _).2
-      ⟨.matched update rfl rfl, Eq.symm (TcpLayerAnswers.no_wait_taken ?_ ?_ ?_)⟩
-    exacts [fun _ => opens, text, fin]
-  · refine ⟨row.incarnation.send.wl1, row.incarnation.send.wl2, row.incarnation.send.taken, ?_, Or.inl rfl, some_⟩
-    have update := loopback_update_window_inside bRef bMut eRef eMut row position ack
-      (UScalar.cast .U64 window) inside
-    simp only [newer, Bool.false_eq_true, ↓reduceIte] at update
-    have stale : row.incarnation.send.wl1 ≠ position ∨ row.incarnation.send.wl2 ≠ ack := by
-      by_contra both
-      simp only [not_or, not_not, ne_eq] at both
-      apply newer
-      rw [updateWindowNewer_iff, both.1, both.2]
-      left
-      exact ⟨rfl, by omega⟩
-    refine (take_window_effect bRef bMut eRef eMut _ _ _ _ _ _).2
-      ⟨.shrunk_nonzero update stale diff shrink opens, Eq.symm (TcpLayerAnswers.no_wait_taken ?_ ?_ ?_)⟩
-    exacts [fun _ => opens, text, fin]
+  rw [TcpLayerAnswers.take_window_rest bRef bMut eRef eMut (by rw [wide]; omega) (by omega) opens (by rw [wide]; exact room)
+    text fin]
+  unfold TcpLayerAnswers.windowTaken
+  split
+  · exact ⟨_, _, _, rfl, .inr rfl, opens⟩
+  · exact ⟨_, _, _, rfl, .inl rfl, some_⟩
 
 private theorem fin_advance_retains_warm {row after : LoopbackTcpRow} {ack : U64}
     {stamps : Option (U32 × U32)}

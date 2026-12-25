@@ -1,4 +1,4 @@
-import TcpLayer.Top.Answers.NothingToSend
+import TcpLayer.Top.Answers.WindowTaken
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReceiveTable
 import TcpLayer.Lemmas.Flow.TakeByFindFor
 import TcpLayer.Effect.Tcp.TakeWithCe
@@ -126,45 +126,31 @@ private theorem loopback_window_line_of_newer {x : LoopbackTcpRow} {position ack
       exact (Result.ok_injective line).symm.trans (congrArg (fun answer : Bool =>
         if answer = true then (position, ack) else (x.incarnation.send.wl1, x.incarnation.send.wl2)) newer)
 
-/-- `record_window` on a row whose send window already is the advertised
-8192 octets moves only the window line, as `loopbackEchoWindowLine` says, and SND.WND with it. -/
-theorem loopback_echo_update_window_at (x : LoopbackTcpRow) (position ack offered : U64)
+/-- A segment that offers the window there is moves only the window line, as `loopbackEchoWindowLine` says, and
+SND.WND with it. -/
+theorem loopback_echo_window_taken (x : LoopbackTcpRow) (position ack offered : U64)
     (wl : U64 × U64) (window : x.incarnation.send.window = offered)
-    (line : loopbackEchoWindowLine x.incarnation.send.wl1 x.incarnation.send.wl2 position ack =
-      ok wl) (room : ack.val + offered.val ≤ x.incarnation.send.edge.val) :
-    arrive.Conn.record_window bRef bMut eRef eMut x position ack offered =
-      ok { x with incarnation := { x.incarnation with
+    (line : loopbackEchoWindowLine x.incarnation.send.wl1 x.incarnation.send.wl2 position ack = ok wl) :
+    TcpLayerAnswers.windowTaken x position ack offered =
+      { x with incarnation := { x.incarnation with
         send := { x.incarnation.send with
           wl1 := wl.1, wl2 := wl.2
           taken := loopbackTakenAfter x.incarnation.send.taken position ack offered wl } } } := by
   have chosen := loopback_window_line_of_newer line
   subst window
-  rw [loopback_update_window_inside _ _ _ _ _ _ _ _ room]
-  unfold loopbackTakenAfter
+  unfold TcpLayerAnswers.windowTaken loopbackTakenAfter
   by_cases newer : TcpEffect.updateWindowNewer x position ack = true
   · rw [ite_eq_left newer] at chosen
     subst chosen
-    rw [ite_eq_left newer, ite_eq_right (lt_irrefl _), ite_eq_left rfl]
+    rw [ite_eq_left newer, ite_eq_left rfl]
   · rw [ite_eq_right newer] at chosen
     subst chosen
     have differ : (x.incarnation.send.wl1, x.incarnation.send.wl2) ≠ (position, ack) := by
       intro same
       apply newer
       rw [TcpEffect.updateWindowNewer_iff, (Prod.mk.inj same).1, (Prod.mk.inj same).2]
-      left
-      exact ⟨rfl, by omega⟩
+      exact .inl ⟨rfl, by omega⟩
     rw [ite_eq_right newer, ite_eq_right differ]
-
-theorem loopback_echo_update_window (x : LoopbackTcpRow) (position ack : U64) (wl : U64 × U64)
-    (window : x.incarnation.send.window = 8192#u64)
-    (line : loopbackEchoWindowLine x.incarnation.send.wl1 x.incarnation.send.wl2 position ack =
-      ok wl) (room : ack.val + (8192#u64 : U64).val ≤ x.incarnation.send.edge.val) :
-    arrive.Conn.record_window bRef bMut eRef eMut x position ack 8192#u64 =
-      ok { x with incarnation := { x.incarnation with
-        send := { x.incarnation.send with
-          wl1 := wl.1, wl2 := wl.2
-          taken := loopbackTakenAfter x.incarnation.send.taken position ack 8192#u64 wl } } } :=
-  loopback_echo_update_window_at x position ack 8192#u64 wl window line room
 
 /-- The storage view of an owned ring is its vector. -/
 theorem loopback_ring_view_length (rb : ring.Ring (alloc.vec.Vec U8)) :
@@ -416,17 +402,18 @@ theorem loopback_echo_predict_data_at
     notLater, advertised, TcpLayerTopDataTakePredictedRow.ite_ok, line,
     len', lenSix, est.recvBufLen, est.recvNextEq, nextRun, arrive.Conn.text_taken, est.ackDelayZero,
     lift]
-  rw [TcpEffect.update_window_scaled_of_record _ _ _ _ (loopback_echo_update_window_at (wl := wl) _ _ _ _ ?_ ?_ ?_)]
+  rw [TcpLayerAnswers.update_window_scaled_same _ _ _ _ ?_ ?_ ?_ ?_]
   rotate_left
   · exact sendWin
-  · exact line
   · have room := est.sendWindow.2.2
     rw [est.sendUna, sendWin] at room
     exact room
-  rw [TcpLayerAnswers.no_wait_row ?_ ?_]
-  rotate_left
   · exact est.sendBufLen
   · exact .of_none rfl
+  rw [loopback_echo_window_taken (wl := wl) _ _ _ _ ?_ ?_]
+  rotate_left
+  · exact sendWin
+  · exact line
   simp only [Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte, est.ackDelayZero, decide_true,
     Bool.true_or, est.recvNextEq, nextRun, len', lenSix, est.recvBufLen]
   have add06 : ((0#usize : Usize) + 6#usize : Result Usize) = ok 6#usize := by
