@@ -79,12 +79,13 @@ theorem WindowWaits.of_untaken {nx : U64} (kept : WindowWaits row inc.agreed (en
     (matched' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' nm' next inc')
     (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
     (wf : RowSlotWfWith laws config P row) (wf' : ConnectedRowWfWith laws P' next) (started : Started next)
+    (wake : PersistWake next.now next)
     (cold : next.cold_mask.val &&& conn.COLD_DEFERRED.val = row.cold_mask.val &&& conn.COLD_DEFERRED.val)
     (opening : row.state = .SynSent ∨ row.state = .SynReceived → row.send.una = row.send.iss)
     (stamps : row.send_cold.ts_bytes_at.val ≤ row.now.val) (later : row.now.val ≤ next.now.val)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [.received x m])
     (time : next.now.val ≤ x.t) : WindowWaits next inc'.agreed (entries inc'.log) :=
-  kept.of_arrival matched matched' four (same.state ▸ four) (wf.connected four) wf' same.step started cold opening
+  kept.of_arrival matched matched' four (same.state ▸ four) (wf.connected four) wf' same.step started wake cold opening
     wf.deferred_first stamps later (fun over => absurd (same.state.symm.trans over) live) log (by simp) time (by simp)
     fun _ => agreed ▸ TcpLayerTopAgreedSameBase.same_refl _ _
 

@@ -235,8 +235,9 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl hrd, fun _ => Or.inl hrd⟩
       window_waits := fun inc ha => by
         have live := activeAt_back' h ha rfl rfl
-        rcases hpers with ⟨_, stopped⟩ | rfl
+        rcases hpers with ⟨far, stopped⟩ | rfl
         · exact (h.window_waits inc live).unwaited (TcpLayerNothingLeft.not_dataWaits live.2.2 hft (hfr hft) stopped)
+            (persist := .inl far)
         · exact (h.window_waits inc live).of_frame id
       fin_queued_progress := fun _ _ _ => Or.inl hrd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl hrd

@@ -107,9 +107,10 @@ theorem _root_.TcpLayerTopInv.WindowWaits.of_timeWait
     closed := fun waits => absurd waits.1 none_
     text := fun _ _ _ stood _ => absurd stood.now.1 none_
     retried := fun live => absurd over live
-    put_off := fun live => absurd over live }
+    put_off := fun live => absurd over live
+    timed := fun live => absurd over live }
 
-/-- With nothing that waits the row keeps the clause, whatever happens to its persist timer. -/
+/-- With nothing that waits the row keeps the clause, if it keeps its persist timer or stops it. -/
 theorem _root_.TcpLayerTopInv.WindowWaits.unwaited {before after : conn.Conn Bf Rn} {a : Agreed} {log : List (Entry Msg)}
     (kept : WindowWaits before a log) (none_ : ¬ DataWaits a log)
     (una_since : after.retrans.una_since = before.retrans.una_since := by rfl)
@@ -117,12 +118,24 @@ theorem _root_.TcpLayerTopInv.WindowWaits.unwaited {before after : conn.Conn Bf 
     (now : before.now.val ≤ after.now.val := by exact le_rfl)
     (first : after.retrans.first_handoff = before.retrans.first_handoff := by rfl)
     (retry : after.retrans.retry_since = before.retrans.retry_since := by rfl)
-    (over : before.state = .TimeWait → after.state = .TimeWait := by exact id) : WindowWaits after a log where
+    (over : before.state = .TimeWait → after.state = .TimeWait := by exact id)
+    (persist : after.timers.persist = seq.FAR ∨ (after.timers.persist = before.timers.persist ∧
+      after.ecn.timer_hold = before.ecn.timer_hold ∧ before.timers.retransmit.val ≤ after.timers.retransmit.val) := by
+        exact .inr ⟨rfl, rfl, le_rfl⟩) : WindowWaits after a log where
   since live shut k e stood at_ := una_since ▸ kept.since (live ∘ over) shut k e stood at_
   counted live rested := by rw [counted, una_since]; exact kept.counted (live ∘ over) rested
   closed waits := absurd waits.1 none_
   text _ _ _ stood _ := absurd stood.now.1 none_
   retried live rested put := by rw [retry]; exact (kept.retried (live ∘ over) rested (first.symm.trans put)).trans now
   put_off _ waits := absurd waits.1 none_
+  timed live rested new := by
+    rcases persist with far | ⟨same, hold, retransmit⟩
+    · exact .inl ⟨far, fun waits => absurd waits.1 none_⟩
+    refine (kept.timed (live ∘ over) rested (first.symm.trans new)).of_frame (fun _ waits => absurd waits.1 none_)
+      (fun waits => ?_) same
+    rcases waits with due | held | put_off
+    · exact .inl (same ▸ due.trans (max_le_max now (Nat.add_le_add_right now _)))
+    · exact .inr (.inl (held.of_frame hold retransmit same.le))
+    · exact nomatch (first.symm.trans new).symm.trans put_off.1
 
 end TcpLayerNothingLeft

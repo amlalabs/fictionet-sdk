@@ -648,8 +648,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
         rw [htm_wk, htm_rt, htm_ack, htm_p, htm_i]
         simp only [Nat.min_self, Nat.min_eq_left hle_far, Nat.min_eq_right hle_far]
       refine ⟨fun _ => htw_ent, fun h => absurd hst_tw h,
-        fun h => absurd htw_ent.retransmit h, fun h => absurd htw_ent.persist h,
-        fun h => absurd htw_ent.persist h, fun h => absurd htw_ent.user_timeout h,
+        fun h => absurd htw_ent.retransmit h, fun h => absurd htw_ent.persist h, fun h => absurd htw_ent.user_timeout h,
         fun h => absurd htw_ent.idle h,
         ⟨by rw [htw_ent.idle, htw_ent.keep_alive, htw_ent.user_timeout, Nat.min_self],
           fun _ => hkao_tw, fun _ => ⟨htw_ent.keep_alive, htw_ent.user_timeout, hkao_tw⟩,

@@ -134,7 +134,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (hecn_hold : row'.ecn.timer_hold = row.ecn.timer_hold)
     (hecn_end : row'.ecn.hold_end = row.ecn.hold_end := by first | rfl | assumption)
     (hchal : row'.challenge.count.val ≤ row'.settings.challenge_limit.val)
-    (hnow' : row'.now.val ≤ s'.clock.val)
+    (hnow' : row'.now.val = s'.clock.val)
     (hnow_ge : row.now.val ≤ row'.now.val)
     (hdef' : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hcold' : ColdMaskSound row')

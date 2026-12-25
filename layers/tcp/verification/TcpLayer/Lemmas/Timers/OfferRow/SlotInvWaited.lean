@@ -94,7 +94,10 @@ private theorem slotInv_waitedFrom {since : U64}
     unacked_rto_armed := fun inc t0 active => h.unacked_rto_armed inc t0 (back inc active)
     unacked_retransmit_armed := fun inc active => h.unacked_retransmit_armed inc (back inc active)
     zwp_armed := fun _ _ _ _ _ => ⟨fun _ => .inl (.inl owes), fun _ => .inl (.inl owes)⟩
-    window_waits := fun inc active => (h.window_waits inc (back inc active)).of_frame id (persist := Nat.le_of_lt sooner)
+    window_waits := fun inc active => (h.window_waits inc (back inc active)).of_frame id (persist := .inr
+      ⟨Nat.le_of_lt sooner, fun live rested => .inl ((TcpEffect.persistFrom_open
+        (rested.window (back inc active).2.2 four wf live) since).trans
+          ((Nat.add_le_add_right (past four settled.symm) _).trans (le_max_right _ _)))⟩)
     fin_queued_progress := fun _ _ _ => .inl (.inl owes)
     fin_queued_ready := fun _ _ _ _ _ _ => .inl (.inl owes)
     text_kept := fun _ _ => .of_ready (.inl owes)

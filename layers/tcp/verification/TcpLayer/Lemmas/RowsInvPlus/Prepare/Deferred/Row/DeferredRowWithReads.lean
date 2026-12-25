@@ -627,7 +627,9 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
             · exact absurd outstanding (by simp only [conn.Conn.send, noFlight, lt_irrefl, not_false_eq_true])
           · rw [← frame]
             exact TcpLayerTopTimersChosen.deferRow_windowWaits arm
-              ((hci.row_now_le j r0 ha0.1).trans hclk_le) preparedClock (hdue.window_waits j r0 inc ha0)
+              ((hci.row_now_le j r0 ha0.1).trans hclk_le) preparedClock
+              (fun live rested => rested.window ha0.2.2.2 four (hRows.connected ha0.1 four) live)
+              (hdue.window_waits j r0 inc ha0)
           · rw [← frame, hs1_clk']
             exact TcpLayerTopTimersChosen.deferRow_resendKept arm (hdue.resend_kept _ _ inc ha0) hclk_le)
       (fun j r' hs' hne => by

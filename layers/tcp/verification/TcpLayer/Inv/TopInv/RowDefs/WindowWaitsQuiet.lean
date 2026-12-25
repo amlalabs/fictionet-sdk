@@ -74,17 +74,21 @@ private theorem segments_snoc (a : Agreed) (log : List (Entry M)) {e : Entry M} 
     | received => cases no_rx
     | _ => rfl
 
-/-- Only a segment starts or ends a rest. -/
-theorem Rested.of_append {a : Agreed} {log es : List (Entry M)} (rested : Rested a (log ++ es))
-    (none_ : ∀ e ∈ es, NoSegment e) : Rested a log := by
+/-- Only a segment starts or ends a rest, and closes or opens the window. -/
+theorem RestedWith.of_append {shut : Bool} {a : Agreed} {log es : List (Entry M)} (rested : RestedWith shut a (log ++ es))
+    (none_ : ∀ e ∈ es, NoSegment e) : RestedWith shut a log := by
   induction es using List.reverseRecOn with
   | nil => rwa [List.append_nil] at rested
   | append_singleton before e ih =>
     refine ih ?_ fun e inside => none_ e (List.mem_append_left _ inside)
     have read := segments_snoc a (log ++ before) (none_ e (List.mem_append_right _ List.mem_cons_self))
     rw [← List.append_assoc] at rested
-    unfold Rested established peerSyn at rested ⊢
+    unfold RestedWith Rested established peerSyn zeroWindowRegime adoptedZero effectiveWindow at rested ⊢
     rwa [read.2.1, read.2.2] at rested
+
+theorem Rested.of_append {a : Agreed} {log es : List (Entry M)} (rested : Rested a (log ++ es))
+    (none_ : ∀ e ∈ es, NoSegment e) : Rested a log :=
+  (RestedWith.of_append ⟨rested, rfl⟩ none_).1
 
 private theorem sameWait_snoc (a : Agreed) (log : List (Entry M)) {e : Entry M} (quiet : WaitQuiet e) :
     SameWait a log (log ++ [e]) := by
@@ -116,6 +120,11 @@ theorem SameWait.rested {a : Agreed} {log grown : List (Entry M)} (same : SameWa
   unfold Rested
   rw [same.stands, same.snd]
 
+theorem SameWait.restedWith {shut : Bool} {a : Agreed} {log grown : List (Entry M)} (same : SameWait a log grown) :
+    RestedWith shut a grown ↔ RestedWith shut a log := by
+  unfold RestedWith zeroWindowRegime adoptedZero effectiveWindow
+  rw [same.rested, same.snd]
+
 theorem SameWait.of_quiet (a : Agreed) (log : List (Entry M)) {es : List (Entry M)} (quiet : ∀ e ∈ es, WaitQuiet e) :
     SameWait a log (log ++ es) := by
   induction es using List.reverseRecOn with
@@ -136,17 +145,19 @@ theorem WindowWaits.quiet {row : conn.Conn Bf Rn} {a : Agreed} {log es : List (E
     (fun _ _ _ => id) (fun _ _ e at_ _ => dated e (List.mem_of_getElem? at_))
     (fun _ _ _ at_ _ => (quiet _ (List.mem_of_getElem? at_)).elim)
     (fun live rested => kept.retried live ((SameWait.of_quiet a log quiet).rested.mp rested))
-    fun live waits => kept.put_off live ((SameWait.of_quiet a log quiet).textWaits.mp waits)
+    (fun live waits => kept.put_off live ((SameWait.of_quiet a log quiet).textWaits.mp waits))
+    fun live rested none_ => (kept.timed live ((SameWait.of_quiet a log quiet).restedWith.mp rested) none_).of_frame
+      (· ∘ (SameWait.of_quiet a log quiet).textWaits.mp) id
 
 /-- A step without a segment that leaves the row owing a segment, as a SEND, a CLOSE or a timer does, takes the
 clause with it. A hold stays, or it is over. -/
 theorem WindowWaits.owing {before after : conn.Conn Bf Rn} {a : Agreed} {log es : List (Entry M)}
     (kept : WindowWaits before a log) (owes : RowReadyOrDeferred after)
-    (none_ : ∀ e ∈ es, NoSegment e) (dated : ∀ e ∈ es, before.retrans.una_since.val ≤ e.time)
+    (segments : ∀ e ∈ es, NoSegment e) (dated : ∀ e ∈ es, before.retrans.una_since.val ≤ e.time)
     (now : before.now.val ≤ after.now.val := by exact le_rfl)
     (una_since : after.retrans.una_since = before.retrans.una_since := by rfl)
     (held : PersistHeld before → PersistHeld after ∨ after.timers.persist.val ≤ after.now.val := by exact .inl)
-    (persist : after.timers.persist.val ≤ before.timers.persist.val := by exact le_rfl)
+    (persist : after.timers.persist = before.timers.persist := by rfl)
     (first : after.retrans.first_handoff = before.retrans.first_handoff := by rfl)
     (retry : after.retrans.retry_since = before.retrans.retry_since := by rfl)
     (counted : after.send_cold.ts_bytes_at = before.send_cold.ts_bytes_at := by rfl)
@@ -154,16 +165,19 @@ theorem WindowWaits.owing {before after : conn.Conn Bf Rn} {a : Agreed} {log es 
   have retried (live : after.state ≠ .TimeWait) (rested : Rested a (log ++ es)) (put : after.retrans.first_handoff = .Deferred) :
       after.retrans.retry_since.val ≤ after.now.val := by
     rw [retry]
-    exact (kept.retried (live ∘ over) (rested.of_append none_) (first.symm.trans put)).trans now
+    exact (kept.retried (live ∘ over) (rested.of_append segments) (first.symm.trans put)).trans now
+  have from_ {since : Nat} (waits : TextWaitsFrom before since) : TextWaitsFrom after since := by
+    rcases waits with due | still | put_off
+    · exact .inl (persist ▸ due.trans (max_le_max_right _ now))
+    · exact (held still).elim (.inr ∘ .inl) fun over => .inl (over.trans (le_max_left _ _))
+    · exact .inr (.inr (by rw [first, retry]; exact ⟨put_off.1, put_off.2.1, .inl owes⟩))
   kept.append (fun live _ _ _ => ⟨live ∘ over, by rw [una_since]⟩)
-    (fun live rested => by rw [counted, una_since]; exact kept.counted (live ∘ over) (rested.of_append none_)) (fun _ => .inl owes)
-    (fun _ _ since waits => by
-      rcases waits with due | still | put_off
-      · exact .inl (persist.trans (due.trans (max_le_max_right _ now)))
-      · exact (held still).elim (.inr ∘ .inl) fun over => .inl (over.trans (le_max_left _ _))
-      · exact .inr (.inr (by rw [first, retry]; exact ⟨put_off.1, put_off.2.1, .inl owes⟩)))
+    (fun live rested => by rw [counted, una_since]; exact kept.counted (live ∘ over) (rested.of_append segments)) (fun _ => .inl owes)
+    (fun _ _ _ => from_)
     (fun _ _ e at_ _ => una_since ▸ dated e (List.mem_of_getElem? at_))
-    (fun _ _ _ at_ _ => (none_ _ (List.mem_of_getElem? at_)).elim) retried
-    fun live waits put => .of_ready owes put (retried live ⟨waits.1.1, waits.1.2.1⟩ put)
+    (fun _ _ _ at_ _ => (segments _ (List.mem_of_getElem? at_)).elim) retried
+    (fun live waits put => .of_ready owes put (retried live ⟨waits.1.1, waits.1.2.1⟩ put))
+    fun live rested none_ => (kept.timed (live ∘ over) (rested.of_append segments) (first.symm.trans none_)).of_frame
+      (fun _ _ => owes) (fun waits => (from_ waits).later now) persist
 
 end TcpLayerTopInv

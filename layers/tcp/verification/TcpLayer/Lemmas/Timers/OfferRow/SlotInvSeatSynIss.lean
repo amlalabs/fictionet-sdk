@@ -497,9 +497,7 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
             (fun armed => Or.inr (armed.imp (fun r => ⟨unaLtMax, r⟩) id)),
           fun _ => retransmitProgress (hback inc ha)⟩
       window_waits := fun inc ha =>
-        have live := hback inc ha
-        (h.window_waits inc live).unwaited (TcpLayerNothingLeft.not_dataWaits live.2.2 four (h.slot_wf.connected four)
-          (.inr (.inl fun same => Nat.ne_of_gt unaLtMax (congrArg UScalar.val same))))
+        .of_flight (hback inc ha).2.2 four (h.slot_wf.connected four) unaLtMax
       fin_queued_progress := fun _ _ _ => Or.inr (Or.inl unaLtMax)
       fin_queued_ready := fun _ _ _ hsame _ _ => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       text_kept := fun _ _ => .of_flight (fun hsame => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim)

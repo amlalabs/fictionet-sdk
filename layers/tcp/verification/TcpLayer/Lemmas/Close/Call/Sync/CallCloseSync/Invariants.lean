@@ -599,7 +599,7 @@ theorem close_sync_invariants
               (fun e added => by
                 rw [List.mem_singleton.mp added]
                 exact ((((hwfI.connected hft_r).una_since.trans hX.1).trans clocked).trans called))
-              (now := hX.1) (persist := (congrArg UScalar.val htm_per).le)
+              (now := hX.1) (persist := htm_per)
               (held := fun held => .inl (held.of_frame rfl (congrArg UScalar.val htm_rto).ge (congrArg UScalar.val htm_per).le))
               (over := fun over => by rcases hsync_st with state | state | state <;> cases state.symm.trans over)
           · have kept := hdue.resend_kept nm.row r inc ha0

@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
-import TcpLayer.Lemmas.NothingLeft.RowAcked
+import TcpLayer.Lemmas.Late.Window.Open
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
@@ -87,7 +87,7 @@ theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.l
     (ready : PreparedRowReady iR iM eR eM row built len)
     (run : output.Conn.sent iR iM eR eM row built now = ok after) (core : SentCorePreserved row after)
     (cursor : SentCursor row built.plan after end_) (post : SentPost (bufLaw laws) row after built now end_)
-    (dated : row.retrans.una_since.val ≤ now.val) (time : tx.t = now.val) (owes : row.owes = true)
+    (clock : row.now = now) (dated : row.retrans.una_since.val ≤ now.val) (time : tx.t = now.val) (owes : row.owes = true)
     (start : (0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
       row.send.una.val ≤ built.plan.seq.val) :
     WindowWaits after (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
@@ -136,11 +136,38 @@ theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.l
     (fun _ due _ from_ => textWaitsFrom_after_emit from_ run core cursor post owes start wf.una_le_next wf.next_le_max
       idle (waits due.1))
     (fun _ i e at_ _ => ?_) (fun i x m at_ _ => ?_) retried
-    fun live due put => .of_ready (owing (waits due.1)) put (retried live ⟨due.1.1, due.1.2.1⟩ put)
+    (fun live due put => .of_ready (owing (waits due.1)) put (retried live ⟨due.1.1, due.1.2.1⟩ put))
+    fun live grown none_ => ?_
   · obtain rfl := List.mem_singleton.mp (List.mem_of_getElem? at_)
     simp only [conn.Conn.retrans]
     rw [retrans]
     exact dated.trans_eq time.symm
   · cases List.mem_singleton.mp (List.mem_of_getElem? at_)
+  · by_cases due : TcpLayerTopTimersWaits.Waits after
+    case neg => exact .inl ⟨post.persist_eq.1 (.inl due), fun text => absurd (waits text.1) due⟩
+    have window : after.send.window ≠ 0#u64 := RestedWith.window
+      (by rw [appendOwn_agreed, appendOwn_entries]; exact grown) same four wf live
+    rcases post.persist_eq.2 ⟨due, idle⟩ with ⟨kept_, -, -⟩ | armed
+    · have old : RestedWith false inc.agreed (entries inc.log) := by
+        have := congrArg UScalar.val cursor.una
+        have past := (TcpLayerNothingLeft.row_acked same four wf (by
+          rw [appendOwn_agreed, appendOwn_proto]; exact (Bool.and_eq_true_iff.mp grown.1.1).2) (by
+          rw [appendOwn_agreed, appendOwn_proto]; exact grown.1.2)).1
+        have := congrArg UScalar.val core.send_iss_eq
+        refine ⟨rested grown.1, (TcpLayerTopDataArriveQuietResidual.zeroWindowRegime_of_row_snd_sync matched₀.snd_sync
+          ready.live (open_ live) (by simp only [conn.Conn.send] at *; omega) ready.una_max).trans (decide_eq_false ?_)⟩
+        rwa [conn.Conn.send, core.send_window_eq] at window
+      exact (kept.timed (open_ live) old (by simpa only [conn.Conn.retrans, retrans] using none_)).of_frame
+        (fun _ _ => owing due)
+        (fun from_ => (congrArg UScalar.val core.now_eq) ▸ textWaitsFrom_after_emit from_ run core cursor post owes start
+          wf.una_le_next wf.next_le_max idle due) kept_
+    · refine .inr (.inl ?_)
+      have most : TcpLayerTopTimersEmitRow.persistDelay after ≤ output.SWS_OVERRIDE_MS.val := by
+        unfold TcpLayerTopTimersEmitRow.persistDelay
+        rw [ite_eq_right window]
+        exact Nat.min_le_right _ _
+      have at_ : after.now.val = now.val := congrArg UScalar.val (core.now_eq.trans clock)
+      simp only [conn.Conn.timers]
+      omega
 
 end TcpLayerTopTimersRowEmitResidual

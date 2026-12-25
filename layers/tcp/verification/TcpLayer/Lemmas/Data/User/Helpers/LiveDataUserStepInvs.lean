@@ -875,7 +875,7 @@ theorem live_dataUser_step_invs
         · rw [added]
           exact (kept.host hrows (hclock.row_now_le nm.row row hslot) hact0 (by simpa using quiet) dated).of_frame hr_rod
             hr_now (by rw [hr_retrans]) (by simp only [TcpEffect.rtoMs_val]; rw [hr_rto]) hr_hold (by rw [hr_timers])
-            (by rw [hr_timers]) (by rw [hr_retrans]) (by rw [hr_retrans]) hr_ts_bytes_at (hr_state.trans ·)
+            (.inl (by rw [hr_timers])) (by rw [hr_retrans]) (by rw [hr_retrans]) hr_ts_bytes_at (hr_state.trans ·)
         · by_cases four : HasFourTuple row.state
           · rw [added]
             exact kept.owing (.inl owes)

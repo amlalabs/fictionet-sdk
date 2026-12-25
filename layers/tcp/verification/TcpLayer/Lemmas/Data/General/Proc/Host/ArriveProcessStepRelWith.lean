@@ -835,7 +835,7 @@ theorem arrive_process_step_rel_with
           have own := hRows.slot_wf at_ row hslot
           have now := hclk.row_now_le at_ row hslot
           refine (hDue.window_waits at_ row inc was).of_arrival hmatch0 hmatch' hft hst'_ft (own.connected hft) hwf' step
-            started hdef' ((hRows.syn_una_iss_sync at_ row hslot hft).1) own.deferred_first
+            started (wake.clock_mono hnow'.ge) hdef' ((hRows.syn_una_iss_sync at_ row hslot hft).1) own.deferred_first
             ((hDue.resend_kept at_ row inc was).stamps.come hft) (now.trans (by rw [hnow', hs'_clk]; omega))
             (fun over => (TcpLayerTopCloseArriveCommon.timeWait_send_clean hR' hRows' hNB' active over).2.2.1) log reacts
             (by rw [hnow', hs'_clk_t, hxt']) (fun e inside => ?_) agreedKept

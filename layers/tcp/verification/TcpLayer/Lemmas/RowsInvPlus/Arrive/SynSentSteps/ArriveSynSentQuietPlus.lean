@@ -422,7 +422,7 @@ theorem arrive_synSent_quiet_taken_plus
         baseRel reads rows notBefore due slot state list matched openTcb (x := x) (m := m)
         rfl receivedInput echo rfl rfl rfl rfl rfl readAction rfl outside
         clock.symm reading ports returnRoute dispatch challenge
-        clockAtMax rfl rfl rfl rfl rfl rfl rfl rfl rfl count other atRow (Nat.le_refl _) oldClock
+        clockAtMax rfl rfl rfl rfl rfl rfl rfl rfl rfl count other atRow rfl oldClock
     rw [clock] at atTime onTime
     exact ⟨at_, afterHost, _, take, related, atTime, onTime, recStep⟩
   case reset =>

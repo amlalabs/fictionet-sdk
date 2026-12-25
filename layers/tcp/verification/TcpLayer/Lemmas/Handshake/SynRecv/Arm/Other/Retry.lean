@@ -212,7 +212,7 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl timers
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    env.challenge_le (by show eff.val ≤ s2.clock.val; rw [F.clock2]) hle rfl env.cold
+    env.challenge_le (by show eff.val = s2.clock.val; rw [F.clock2]) hle rfl env.cold
     (fun _ => rfl) id (fun _ => Or.inl rfl)
     (by
       -- Timestamps: the row's timestamp fields are unchanged and its clock did not go back.

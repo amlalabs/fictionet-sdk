@@ -119,7 +119,7 @@ theorem synRecv_nonProcess_step_plus
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some (TcpEffect.waitedRow (owing { row with now := eff } ak ow ch ece cm invAt))))
     (hchal_le : ch.count.val ≤ row.settings.challenge_limit.val)
-    (hnow' : eff.val ≤ s'.clock.val)
+    (hnow' : eff.val = s'.clock.val)
     (hle : row.now.val ≤ eff.val)
     (hdef' : (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hcold' : ColdMaskSound (owing { row with now := eff } ak ow ch ece cm invAt))

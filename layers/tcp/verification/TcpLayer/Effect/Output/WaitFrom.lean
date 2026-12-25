@@ -32,6 +32,14 @@ abbrev unsentOf (self : conn.Conn B E) : U64 :=
 abbrev persistFrom (self : conn.Conn B E) (since : U64) : U64 :=
   core.num.U64.saturating_add since (persistMsOf self (rtoMs self))
 
+theorem persistFrom_le (self : conn.Conn B E) (since : U64) :
+    (persistFrom self since).val ≤ since.val + (persistMsOf self (rtoMs self)).val :=
+  (Library.u64_saturating_add_val _ _).trans_le (Nat.min_le_right _ _)
+
+theorem persistFrom_open {self : conn.Conn B E} (window : self.incarnation.send.window ≠ 0#u64) (since : U64) :
+    (persistFrom self since).val ≤ since.val + output.SWS_OVERRIDE_MS.val :=
+  (persistFrom_le self since).trans (Nat.add_le_add_left (persistMsOf_open window _) _)
+
 /-- `timers` with the persist timer at `at_` and the wake time settled. -/
 abbrev persistAt (timers : conn.Timers) (at_ : U64) : conn.Timers :=
   { timers with persist := at_, wake := wakeOf { timers with persist := at_ } }

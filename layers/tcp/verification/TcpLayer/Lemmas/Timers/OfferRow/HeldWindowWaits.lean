@@ -1,5 +1,4 @@
-import TcpLayer.Lemmas.NothingLeft.RowAcked
-import TcpLayer.Lemmas.Row.Reads.ZeroWindow
+import TcpLayer.Lemmas.Late.Window.Open
 import TcpLayer.Lemmas.Timers.OfferRow.HeldTextKept
 import TcpLayer.Lemmas.Timers.OfferRow.HeldWaits
 
@@ -65,7 +64,8 @@ theorem windowWaits_held {persist wake : U64} {inc : Inc Msg}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } clock =
         ok { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } })
-    (spent : TcpLayerTopTimersPlan.StampSpent row → persist.val ≤ clock.val + 1) :
+    (spent : TcpLayerTopTimersPlan.StampSpent row → persist.val ≤ clock.val + 1)
+    (wakes : persist ≠ seq.FAR → (row.send.max = row.send.una ∧ TcpLayerTopTimersWaits.Waits row) ∨ persist.val ≤ clock.val + 1) :
     WindowWaits { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
       inc.agreed (entries inc.log) := by
   subst atTime
@@ -73,10 +73,7 @@ theorem windowWaits_held {persist wake : U64} {inc : Inc Msg}
   have wf := slot.slot_wf.connected four
   have kept := slot.window_waits inc active
   have rests := idleWaits_of_held reads slot active mssPos held
-  have shut (idle : IdleWaits row) : zeroWindowRegime inc.agreed inc.proto = decide (row.send.window = 0#u64) :=
-    TcpLayerTopDataArriveQuietResidual.zeroWindowRegime_of_row_snd_sync (deviceMtu := deviceMtu)
-      (lwB := bufLaw laws) (lwE := runsLaw laws) (l := l) (nm := slotRecordId i row) active.2.2.snd_sync four notTimeWait
-      idle.acked (congrArg UScalar.val idle.una).le
+  have shut (idle : IdleWaits row) := regime active.2.2 four wf notTimeWait idle.acked
   have run (idle : IdleWaits row) : HeldRun _ _ _ _ row persist :=
     { resumed := resumed
       left_ := TcpLayerTopTimersEmitRow.persistLeft_of_hold holding idle.una.symm idle.toWaits
@@ -104,6 +101,21 @@ theorem windowWaits_held {persist wake : U64} {inc : Inc Msg}
             ⟨⟨before.1.1, before.1.2.1⟩, before.2.2⟩⟩ at_)
           (kept.text k x m stood at_)
       retried := kept.retried
-      put_off := fun _ waits put => text waits wf.una_since (kept.put_off notTimeWait waits put) }
+      put_off := fun _ waits put => text waits wf.una_since (kept.put_off notTimeWait waits put)
+      timed := fun _ rested none_ => by
+        by_cases waits : TcpLayerTopTimersWaits.Waits row
+        · have idle := (TcpLayerNothingLeft.row_acked active.2.2 four wf (Bool.and_eq_true_iff.mp rested.1.1).2 rested.1.2).2.1
+          rcases TcpLayerTopTimersEmitRow.runs_of_hold holding idle.symm waits with new | held | ⟨runs, sooner⟩
+          · exact .inr (.inl ((new.trans (Nat.add_le_add_left
+              (TcpEffect.persistMsOf_open (rested.window active.2.2 four wf notTimeWait) _) _)).trans (le_max_right _ _)))
+          · exact .inr (.inr (.inl held))
+          · rcases (kept.timed notTimeWait rested none_).resolve_left fun still => runs still.1 with due | held | put_off
+            · exact .inr (.inl (sooner.trans due))
+            · exact .inr (.inr (.inl ⟨held.1, sooner.trans held.2⟩))
+            · exact nomatch none_.symm.trans put_off.1
+        · by_cases far : persist = seq.FAR
+          · exact .inl ⟨far, fun text => absurd (rests text.1).1.toWaits waits⟩
+          · have := (wakes far).resolve_left fun rest => waits rest.2
+            exact .inr (.inl (show persist.val ≤ _ by omega)) }
 
 end TcpLayerTopTimersOfferRow

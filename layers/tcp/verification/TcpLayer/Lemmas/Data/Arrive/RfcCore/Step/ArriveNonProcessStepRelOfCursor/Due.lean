@@ -40,7 +40,7 @@ theorem arrive_nonProcess_step_due
     {init : List (Inc Msg)} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore} {nx : U64}
     (H : SlotStep deviceMtu mem laws s s' cs cs' l [ev] x.t at_ row row' init inc inc')
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (hDue : DueInv deviceMtu mem laws s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l) (hDue : DueInv deviceMtu mem laws s cs l)
     (hft : HasFourTuple row.state) (hnot_tw : row.state ≠ .TimeWait)
     (hact : IsNonProcessReply x.d.action)
     (cursor : (nx = row.send.next ∧ (x.d.action = .replyAck →
@@ -72,7 +72,8 @@ theorem arrive_nonProcess_step_due
     (hproto_inc' : inc'.proto = inc.proto ++ [.received x])
     (log : entries inc'.log = entries inc.log ++ [.received x m])
     (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) (slotRecordId at_ row) row' inc')
-    {matched : Prop} (wf' : ConnectedRowWfWith laws matched row') (started : Started row') (time : row'.now.val ≤ x.t) :
+    {matched : Prop} (wf' : ConnectedRowWfWith laws matched row') (started : Started row')
+    (hnow' : row'.now.val = s'.clock.val) (time : s'.clock.val = x.t) :
     DueInv deviceMtu mem laws s' cs' (l ++ [ev]) := by
   have hs_next : row'.send.next = nx := by rw [hsend]
   have hs_una : row'.send.una = row.send.una := by rw [hsend]
@@ -159,9 +160,10 @@ theorem arrive_nonProcess_step_due
             buffer := hsendBuf, sendCold := hscold, retrans := hretrans, resend := hresend, retransmit := hret
             persist := persisted.le, wakes := wakes, rtt := hrtt, hold := hecn_hold, owes := howes_mono }
         have wf := hRows.slot_wf at_ row H.slot
-        exact (hDue.window_waits at_ row inc was).of_untaken untaken H.match0 hmatch' hft hnot_tw wf wf' started hdef'
+        exact (hDue.window_waits at_ row inc was).of_untaken untaken H.match0 hmatch' hft hnot_tw wf wf' started
+          ((wakes (hNB.persist_at_una at_ row inc was)).clock_mono (H.clk_le.trans hnow'.ge)) hdef'
           (hRows.syn_una_iss_sync at_ row H.slot hft).1 ((hDue.resend_kept at_ row inc was).stamps.come hft) hnow_ge
-          H.agreed_eq log time
+          H.agreed_eq log (hnow'.trans time).le
       fin_queued_progress := fun _ fin => by
         rw [hs_fin] at fin
         rw [hs_una, hs_max]

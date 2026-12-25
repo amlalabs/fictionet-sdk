@@ -441,9 +441,7 @@ theorem slotInv_denied_ack_selected
           (fun armed => armed.imp (fun progress => progress.of_frame le_rfl id clock) id)
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl rd, fun _ => Or.inl rd⟩
       window_waits := fun inc active =>
-        have live := hback inc active
-        (h.window_waits inc live).unwaited (TcpLayerNothingLeft.not_dataWaits live.2.2 four (h.slot_wf.connected four)
-          (.inr (.inl fun same => Nat.ne_of_gt unaLtMax (congrArg UScalar.val same)))) (now := nowLe)
+        .of_flight (hback inc active).2.2 four (h.slot_wf.connected four) unaLtMax
       fin_queued_progress := fun _ _ _ => Or.inl rd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl rd
       text_kept := fun _ _ => .of_ready rd

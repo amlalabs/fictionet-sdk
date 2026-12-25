@@ -343,6 +343,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
       (timed.stamps.trans (by
         rw [hc, hseat]; exact rowFacts.stamped))
       (TcpLayerCookieFinal.seated_window_waits run op localPort hrun hok hest hostF.deferred
+        (TcpEffect.settled_iff.mp (timed.settled fun finite => absurd run.seatedFacts.timerPersist finite))
         (cookieEs_ackObs y.t optUrg cv) fun e member => by
           rcases List.mem_append.mp member with urgent | same
           · cases optUrg with
