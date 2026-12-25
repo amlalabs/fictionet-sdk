@@ -119,14 +119,14 @@ theorem egress_loop_keeps_installed_routes {isIp udpEmpty : Bool}
           obtain ⟨_, _, _, hRun, _, _, -⟩ := tcp_turn_to_run ht
           obtain ⟨hr2, hcx2, hch2⟩ := hTcpRun hRun
           exact ⟨h1.1.trans hr2, hcx2.trans h1.2.1, hch2.trans h1.2.2⟩
-  have hRound : ∀ {tcpIdle : Bool} {s : State} {b : Bool} {adv},
+  have hRound : ∀ {udpEmpty tcpIdle : Bool} {s : State} {b : Bool} {adv},
       egressRound isIp udpEmpty tcpIdle driver now tcp udp s b = ok adv →
       match adv with
       | .next s' _ => SameSettled s.ifaceState.stack.ip s'.ifaceState.stack.ip ∧
           s'.ifaceState.cx = s.ifaceState.cx ∧ s'.ifaceState.changed = s.ifaceState.changed
       | .stop s' _ _ => SameSettled s.ifaceState.stack.ip s'.ifaceState.stack.ip ∧
           s'.ifaceState.cx = s.ifaceState.cx ∧ s'.ifaceState.changed = s.ifaceState.changed := by
-    intro tcpIdle s b adv hr
+    intro udpEmpty tcpIdle s b adv hr
     unfold egressRound egressRoundBody at hr
     pop hr; pop hr; pop2 hr
     split at hr
@@ -155,21 +155,21 @@ theorem egress_loop_keeps_installed_routes {isIp udpEmpty : Bool}
           rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
             cases cont <;> (cases Library.ok_inj hr; exact ⟨hr3, by rw [hDrEq]; exact hcx1, by rw [hDrEq]; exact hch1⟩)
     · cases Library.ok_inj hr; exact ⟨SameSettled.refl _, rfl, rfl⟩
-  have hUntil : ∀ {tcpIdle : Bool} {s0 out0 : State} {b0 ch0 res0 : Bool},
+  have hUntil : ∀ {udpEmpty tcpIdle : Bool} {s0 out0 : State} {b0 ch0 res0 : Bool},
       UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s0 b0 out0 ch0 res0 →
       SameSettled s0.ifaceState.stack.ip out0.ifaceState.stack.ip ∧
         out0.ifaceState.cx = s0.ifaceState.cx ∧ out0.ifaceState.changed = s0.ifaceState.changed := by
-    intro tcpIdle s0 out0 b0 ch0 res0 hu
+    intro udpEmpty tcpIdle s0 out0 b0 ch0 res0 hu
     induction hu with
     | stop h => exact hRound h
     | next h _ ih =>
       obtain ⟨hr1, hcx1, hch1⟩ := hRound h
       exact ⟨hr1.trans ih.1, ih.2.1.trans hcx1, ih.2.2.trans hch1⟩
-  have hPhase : ∀ {tcpIdle : Bool} {s0 out0 : State} {b0 ch0 res0 : Bool},
+  have hPhase : ∀ {udpEmpty tcpIdle : Bool} {s0 out0 : State} {b0 ch0 res0 : Bool},
       UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s0 b0 out0 ch0 res0 →
       SameSettled s0.ifaceState.stack.ip out0.ifaceState.stack.ip ∧
         out0.ifaceState.cx = s0.ifaceState.cx ∧ out0.ifaceState.changed = s0.ifaceState.changed := by
-    intro tcpIdle s0 out0 b0 ch0 res0 hp
+    intro udpEmpty tcpIdle s0 out0 b0 ch0 res0 hp
     cases hp with
     | full lower => exact ⟨lower_drain_keeps_installed_routes lower, rfl, rfl⟩
     | ready lower turns =>

@@ -293,10 +293,12 @@ private theorem until_blocked_polled {isIp udpEmpty tcpIdle : Bool} {start out :
 
 /-- The whole egress loop keeps the TCP sockets as a poll does, and the stack's clock. -/
 theorem egress_loop_tcp_polled {isIp udpEmpty : Bool} {start out : State} {before changed : Bool}
+    (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     EgressTcpPolled tcp start.ifaceState start.sockets out.ifaceState out.sockets :=
   run.keeps (Rel := fun a b => EgressTcpPolled tcp a.ifaceState a.sockets b.ifaceState b.sockets) .trans
-    (fun pulled => ⟨(pull_phase_keeps_due pulled).2.1, fun bound => (pull_phase_tcp_polled tcpRows bound pulled).1⟩)
+    (fun pulled => ⟨(pull_phase_keeps_due pulled).2.1, fun bound => (pull_phase_tcp_polled tcpRows tcpEntries bound pulled).1⟩)
     (until_blocked_polled tcpRows)
 
 end

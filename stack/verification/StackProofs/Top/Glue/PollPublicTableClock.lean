@@ -55,7 +55,7 @@ theorem egress_loop_table_clock {start mid : p.State} {now : time.Instant} {isIp
     (bound : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (clocked : start.sockets.tcp.now = start.ifaceState.stack.last_now) :
     mid.sockets.tcp.now = mid.ifaceState.stack.last_now := by
-  have polled := egress_loop_tcp_polled p.storage.tcpLayer.rows loop
+  have polled := egress_loop_tcp_polled p.storage.tcpLayer.rows p.storage.tcpEntries loop
   rw [polled.clock]
   exact (polled.tcp bound).clock clocked
 

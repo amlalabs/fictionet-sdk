@@ -36,7 +36,7 @@ private theorem drain_left {V : Type} {upper : Upper V} {now : U64} {link : Stac
   | stop pull =>
     obtain ⟨none_, left⟩ := counted.pull_nothing pull
     exact .inr ⟨none_, left, rfl, (counted.counted now).pull pull⟩
-  | taken pull _ _ _ => exact absurd pull (LinkLayerTop.pull_ne_taken ..)
+  | taken pull _ _ _ => exact (LinkLayerTop.pull_ne_taken _ _ _ pull).elim
   | up pull _ _ _ _ _ ih =>
     obtain ⟨counted, fewer⟩ := counted.pull_lowers pull
     rcases ih counted with ⟨_, less, left⟩ | ⟨_, _, _, left⟩

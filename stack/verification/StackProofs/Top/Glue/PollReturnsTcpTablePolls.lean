@@ -75,7 +75,7 @@ theorem PublicReached.poll_egress_polled (reached : PublicReached p before m) {a
       (clockedSockets before.sockets after.ifaceState.stack.last_now).tcp after.sockets := by
   obtain ⟨_, _, _, _, _, entry, _, _, _, run⟩ := (standalone_egress_run_iff p.driver p.tcp p.udp).1 ran
   obtain ⟨polled, clock, bound⟩ := reached.egress_entered_polled run
-  have loop := egress_loop_tcp_polled p.storage.tcpLayer.rows run.loop
+  have loop := egress_loop_tcp_polled p.storage.tcpLayer.rows p.storage.tcpEntries run.loop
   have last : after.ifaceState.stack.last_now = entry.ifaceState.stack.last_now := by rw [run.final]; exact loop.clock
   rw [last]
   exact .swept ((clock.symm ▸ polled).trans (loop.tcp (by rw [clock]; exact bound))) run.sweep
