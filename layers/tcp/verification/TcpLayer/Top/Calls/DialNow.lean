@@ -31,6 +31,34 @@ theorem quiet_log {Message : Type} {c : Inc Message} (quiet : NoSegments c.proto
     rw [lastCall_of_unopened unopened fun c b read => by cases c <;> first | rfl | cases read] at active
     cases active
 
+/-- The last connection of the name of an active OPEN is over, or it is past `Phase.start`, or its last OPEN is
+active. -/
+theorem dial_last (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm t : Nat}
+    {pair : Option (Lookup.Pair Address)} {here : Address} {port : UInt16} {remote : Lookup.Socket Address}
+    {b : Bool} {route : Option (List Nat)}
+    (opened : .conn nm ⟨pair, some (.active port remote), .entry (.user t (.openActive (some here) b route))⟩ ∈
+      toHostLog (project l)) :
+    ∃ cs c, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        (toHostLog (project l)) cs (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey deviceMtu s cs (project l) ∧ (cs nm).getLast? = some c ∧
+      (ended c.proto = true ∨ phase c.agreed c.proto ≠ .start ∨ activeOpen c.log = true) := by
+  obtain ⟨-, _, base, -⟩ := rel
+  obtain ⟨cs, reads, rows, -⟩ := base.witness
+  have named := mem_names_of_conn_mem opened
+  obtain ⟨c, last⟩ : ∃ c, (cs nm).getLast? = some c := by
+    obtain ⟨⟨_, _, is, -⟩, -⟩ := reads.1 nm named
+    exact ⟨_, List.getLast?_eq_some_getLast (by rw [is]; exact List.cons_ne_nil _ _)⟩
+  refine ⟨cs, c, reads, rows.rows, last, ?_⟩
+  rcases TcpLayerTopHandshakeIcmpNoMatch.canonical_last reads rows.rows named last with over | ⟨-, listens⟩ | holds
+  · exact .inl over
+  · obtain ⟨_, call, inLog, passive⟩ := Uniq.lastCall_some (by simpa [HostForm.listens] using listens)
+    cases call <;> first
+      | exact (no_passive reads (base.open_first nm) (TcpLayerCookie.mem_subLog_of_conn_mem' opened)
+          (List.mem_of_getLast? last) _ _ inLog).elim
+      | cases passive
+  · unfold Uniq.tcbsOf at holds
+    grind
+
 /-- For `option` a function that gives the first of the values. -/
 theorem dial_now (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (option : List Nat → Nat)
     (first : ∀ v vs, option (v :: vs) = v) {i nm t : Nat} {pair : Option (Lookup.Pair Address)} {here : Address}
@@ -47,33 +75,22 @@ theorem dial_now (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (o
         (phase c.agreed c.proto ≠ .start ∨ activeOpen c.log = true) ∧
         ∀ j, i < j → nm ∈ names ((toHostLog (project l)).take j) ∧
           (recordAt cs ((toHostLog (project l)).take j) nm).tcbs = [⟨⟨here, port⟩, remote⟩])) := by
-  obtain ⟨-, _, base, -⟩ := rel
-  obtain ⟨cs, reads, rows, -⟩ := base.witness
+  have openFirst := let ⟨_, _, base, _⟩ := rel; base.open_first nm
+  obtain ⟨cs, c, reads, rows, last, now⟩ := dial_last rel (List.mem_of_getElem? opened)
   have named := mem_names_of_conn_mem (List.mem_of_getElem? opened)
-  have record := reads.1 nm named
   have dialled := TcpLayerCookie.mem_subLog_of_conn_mem' (List.mem_of_getElem? opened)
-  have openFirst := base.open_first nm
-  have clean := rows.rows.listen_start_clean nm named
-  obtain ⟨c, last⟩ : ∃ c, (cs nm).getLast? = some c := by
-    obtain ⟨⟨_, _, is, -⟩, -⟩ := record
-    exact ⟨_, List.getLast?_eq_some_getLast (by rw [is]; exact List.cons_ne_nil _ _)⟩
+  have clean := rows.listen_start_clean nm named
   have inside := List.mem_of_getLast? last
   have length : (subLog nm (toHostLog (project l))).length = ((cs nm).map fun c => c.own).flatten.length := by
-    rw [← record.ownEvents, List.length_map]
+    rw [← (reads.1 nm named).ownEvents, List.length_map]
   refine ⟨cs, c, reads, by rw [length, Uniq.current_last _ _ last],
-    fun _ _ => agreed_takes_first reads rows.rows.first_values named inside first, ?_⟩
+    fun _ _ => agreed_takes_first reads rows.first_values named inside first, ?_⟩
   by_cases over : ended c.proto = true
   · exact .inl over
-  rcases TcpLayerTopHandshakeIcmpNoMatch.canonical_last reads rows.rows named last with yes | ⟨-, listens⟩ | holds
-  · exact (over yes).elim
-  · obtain ⟨_, call, inLog, passive⟩ := Uniq.lastCall_some (by simpa [HostForm.listens] using listens)
-    cases call <;> first | exact (no_passive reads openFirst dialled inside _ _ inLog).elim | cases passive
-  · have opens : phase c.agreed c.proto ≠ .start ∨ activeOpen c.log = true := by
-      unfold Uniq.tcbsOf at holds
-      grind
-    have loud := fun quiet : _ ∧ _ => quiet_log quiet.1 quiet.2 opens
-    exact .inr ⟨(log_of_active reads openFirst clean dialled c inside).resolve_right loud, opens,
-      fun _ => held_since_open reads openFirst clean opened last (Bool.eq_false_iff.mpr over) loud⟩
+  have opens := now.resolve_left over
+  have loud := fun quiet : _ ∧ _ => quiet_log quiet.1 quiet.2 opens
+  exact .inr ⟨(log_of_active reads openFirst clean dialled c inside).resolve_right loud, opens,
+    fun _ => held_since_open reads openFirst clean opened last (Bool.eq_false_iff.mpr over) loud⟩
 
 #print axioms dial_now
 
