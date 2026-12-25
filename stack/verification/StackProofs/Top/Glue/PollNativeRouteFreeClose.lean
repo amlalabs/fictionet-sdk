@@ -54,8 +54,8 @@ theorem IpNativeEvolvedAt.record (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six�
 /-- The two states as IP's own theorems read them. -/
 theorem IpNativeEvolvedAt.routedAt (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 [] [] s l h st) :
     RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, [], [], st.groups4, st.groups6⟩ s st := by
-  refine atSt.inv.at_ atSt.v6_entries ?_ atSt.hostConfig_eq (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq
-    atSt.routes6Eq (.inl rfl) (.of_empty _)
+  refine atSt.inv.toRoutedInv.at_ atSt.v6_entries ?_ atSt.hostConfig_eq (by rw [atSt.cfgBase]) atSt.addrs4Eq
+    atSt.routes4Eq atSt.routes6Eq (.inl rfl) (.of_empty _)
   rintro ⟨k, r⟩ member ⟨n, z, finished⟩
   have held := (ipNativeEvolvedRuns_specInv atSt.runsInit).2 k r n z member finished
   rw [atSt.inv.heldNone] at held
