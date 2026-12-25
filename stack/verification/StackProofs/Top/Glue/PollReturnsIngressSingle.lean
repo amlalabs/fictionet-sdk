@@ -27,7 +27,7 @@ private theorem PollLive.receive_frame {Holds : p.D → Prop} {waiting : p.D →
   cases frame with
   | none =>
     obtain ⟨m, base, at_, synced⟩ := live
-    exact ⟨_, { s with dev := lent }, rfl, m, base, ⟨at_.lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩, synced⟩
+    exact ⟨_, { s with dev := lent }, rfl, m, base, { at_ with }, synced⟩
   | some frame =>
     obtain ⟨released, release, _⟩ := more (by exact nofun)
     obtain ⟨stack, set, delivers, live⟩ : ∃ stack set, (if acquiring then do
