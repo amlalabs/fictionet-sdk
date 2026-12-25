@@ -131,7 +131,7 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
   cause := refused_cause c.stood.with_ c.stood.sizes c.stood.cause c.ran
   arp := arp_shown c.stood.with_.reached c.saw c.ordered c.there c.stood.medium c.stood.settings.held.limit c.ran items
   sources := FinalOpen.sources c
-  stale := FinalOpen.stale c
+  stale := c.stood.stale.not_sent c.stood.with_.reached c.ordered.valid c.saw
   messages := FinalOpen.messages c
   stations := FinalOpen.stations c
   clock := clocked_of_stands c.stood.with_.standsAt call c.ran.shown

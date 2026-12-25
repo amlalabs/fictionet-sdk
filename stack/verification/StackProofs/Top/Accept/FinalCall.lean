@@ -58,7 +58,8 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     tcp := c.stood.tcp.step shows tells
     tcpDue := c.stood.tcpDue.step c.stood.with_.reached c.there call
     cause := c.stood.cause.step c.stood.with_ c.saw c.ordered.valid c.there c.ran.shown shows.frames tells
-      with_.program }
+      with_.program
+    stale := c.stood.stale.step c.stood.with_ c.ordered.valid c.saw c.there c.ran.shown c.items tells }
 
 /-- **The law of one call.** NOT proved: see the FinalOpen files. -/
 theorem callReplays (s : Settings) (n : Nat) :

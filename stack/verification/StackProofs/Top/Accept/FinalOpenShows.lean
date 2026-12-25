@@ -24,9 +24,6 @@ theorem sources (c : CallRan codeOffsets s n call m next seen entries calls item
     ∀ request wire, .down (.unit request wire) ∈ passedIn (recordsSeen seen items).udpLog → request.initializing = false →
       g.anyIp = true ∨ HoldsNow step.addressing request.source := sorry
 
-theorem stale (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ n wire, (n, .sent wire) ∈ (recordsSeen seen items).ended → n ∉ g.stale := sorry
-
 theorem messages (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     sends step.call = true → MessagesAnswered s g step := sorry
 
