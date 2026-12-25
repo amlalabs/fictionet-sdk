@@ -155,6 +155,7 @@ private theorem ends_of_again {udp : sockets.UdpMemory UM UE U P Rows Addr} {lim
       (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
       (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
       later to_ len now = ok (.Err .Unaddressable)) := by
+  obtain ⟨_, _⟩ := limits
   obtain ⟨now4, now6⟩ := now
   obtain ⟨p1, p2, rfl, family, _, source⟩ := ends_of_source found
   have ports : ¬ ((decide (later.port = 0#u16) || decide (to_.remote.port = 0#u16)) = true) := by

@@ -237,7 +237,7 @@ theorem socket_failed_v6_tcp_polled {ss after : Socks} {now hop : U64}
   pop run
   obtain ⟨out, _, run⟩ := Library.bind_ok_inv run
   have shape : after.tcp = { ss.tcp with host } := by
-    rcases out with ⟨i, t1, i1, i2, i3, i4, t2, i5, i6, o, i7, a, i8, i9, bm, o1, t3, i10, i11, i12, i13, i14, b⟩
+    rcases out with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     exact congrArg sockets.SocketSet.tcp (Library.ok_inj run).symm
   rw [shape]
   exact .of_host rfl rfl rfl (fun laws => .of_failed laws (now := now) failed) id

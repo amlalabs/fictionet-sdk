@@ -118,7 +118,7 @@ theorem socket_set_new_fields
     exact hRowsU
   refine ⟨by rw [hTcp2], by rw [hUdp2], by rw [hTcp2], by rw [hTcp2], by rw [hTcp2],
     by rw [hTcp2], by rw [hTcp2], by rw [hTcp2], by rw [hTcp2], by rw [hTcp2],
-    by rw [hTcp2], by rw [hTcp2], by rw [hUdp2], by rw [hUdp2], by rw [hUdp2],
+    by rw [hTcp2], by rw [hTcp2], by rw [hUdp2],
     rfl, rfl, by rw [hTcp2] at tcpTold ⊢; exact tcpTold,
     ⟨queues, by rw [hUdp2] at udpTold; exact udpTold, by rw [hUdp2], by rw [hUdp2]⟩, rfl, ⟨nT, hCntT⟩, ⟨nU, hCntU⟩⟩
 
