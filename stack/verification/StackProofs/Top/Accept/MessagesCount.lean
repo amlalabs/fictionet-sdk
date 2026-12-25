@@ -1,6 +1,6 @@
 import IpLayer.Top.Arrive.Answers
 import IpLayer.Top.RefusedCounts
-import LinkLayer.Effect.ArriveIp
+import LinkLayer.Top.BareArrive
 import StackProofs.Top.Accept.MessagesWire
 import StackProofs.Top.Glue.PollNetTraceIpReceiveRan
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpKeeper
@@ -189,7 +189,22 @@ theorem frame_counts {s s' : Stack R MB} {set set' : sockets.SocketSet TM UM TE 
   obtain ⟨⟨answer, _⟩, arrives, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
   cases answer with
-  | Up packet => exact packet_counts (LinkEffect.arrive_bare_up bare arrives) whole made ran within
+  | Up packet =>
+    have up := (Library.ok_pair_inj ((LinkLayerTop.bare_arrive_eq _ bare _ _).symm.trans arrives)).1
+    dsimp only at up
+    refine packet_counts ?_ whole made ran within
+    split at up
+    · cases hhead : frame.val.head? with
+      | none => rw [hhead] at up; cases up
+      | some first =>
+        rw [hhead] at up
+        dsimp only at up
+        split at up
+        · cases up; exact .inl ⟨_, rfl⟩
+        · split at up
+          · cases up; exact .inr ⟨_, rfl⟩
+          · cases up
+    · cases up
   | Done =>
     obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
     cases Library.ok_inj made
