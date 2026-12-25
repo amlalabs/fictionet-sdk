@@ -118,7 +118,7 @@ theorem _root_.StackAccept.CallRan.inForce_poll_settings {o : Offsets} {s : Sett
   have settings := inForce_poll_ip c.there c.holds.ip sameRun (call.poll_clears_routes polled) routes
   rw [asked] at settings
   rw [shown.said]
-  cases call <;> first | exact settings | trivial | cases polled
+  cases call <;> first | exact settings | trivial
 
 /-- `InForce` after a call that is no poll, when the records hold. -/
 theorem inForce_call {o : Offsets} {s : Settings} {before after : p.State} {past m : PublicModel p} {n : Nat}
