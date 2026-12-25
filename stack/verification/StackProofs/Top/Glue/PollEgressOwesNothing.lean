@@ -217,7 +217,7 @@ private theorem until_ended {start out : State} {before changed : Bool} {ended :
 private theorem phase_ended {start out : State} {before changed : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed false) :
     Ended driver now out := by
-  refine run.keeps_end (P := fun out resume => resume = false → Ended driver now out) (fun run ends => ?_)
+  refine run.keeps_end (Holds := fun out resume => resume = false → Ended driver now out) (fun run ends => ?_)
     (fun _ kept => kept) rfl
   cases run with
   | full lower => exact .inl (lower_drain_full lower)

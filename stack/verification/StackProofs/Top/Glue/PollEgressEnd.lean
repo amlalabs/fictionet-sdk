@@ -42,8 +42,9 @@ theorem EgressEnd.settle_cases {ended : EgressEnd} (run : ended.settle tcp s = o
   | full =>
     obtain ⟨sockets, waits, run⟩ := Library.bind_ok_inv run
     obtain rfl := Library.ok_inj run
-    exact (StackEffect.heldTextWaits_cases waits).imp (· ▸ rfl) fun ⟨over, host, called, same⟩ =>
-      ⟨over, host, called, same ▸ rfl⟩
+    obtain rfl | ⟨over, host, called, rfl⟩ := StackEffect.heldTextWaits_cases waits
+    · exact .inl rfl
+    · exact .inr ⟨over, host, called, rfl⟩
 
 /-- The device is the one the rounds left. -/
 theorem EgressEnd.settle_dev {ended : EgressEnd} (run : ended.settle tcp s = ok out) : out.dev = s.dev := by
