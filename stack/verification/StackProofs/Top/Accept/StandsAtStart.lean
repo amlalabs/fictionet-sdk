@@ -36,6 +36,9 @@ theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : 
   counted := Nat.le_refl _
   names := .start start rfl fun _ => rfl
   idle := start.udp_unbound_idle
+  dials := .start s
+  syns := .start s
+  heard := .start s
 
 #print axioms standsWith_start
 

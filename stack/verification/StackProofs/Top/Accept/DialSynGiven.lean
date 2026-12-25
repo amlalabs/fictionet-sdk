@@ -139,6 +139,4 @@ theorem gave_syn {before after : p.State} {call : PublicCall p before after} {m 
   · obtain ⟨gave, leaves⟩ := gave_of_transport stands follows kind by_ among syn
     exact ⟨gave.mono (((List.sublist_append_right ..).trans within.sublist).filterMap _).subset, leaves⟩
 
-#print axioms gave_syn
-
 end StackAccept

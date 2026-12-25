@@ -13,8 +13,8 @@ that TCP gave IP (`GaveSyn`), and when the OPEN was answered no SYN of the flow 
 (`DialSyns.start`) and every call keeps it (`DialSyns.step`), since the SYNs in its own frames are TCP's (`gave_syn`).
 
 So the SYN is a segment on the record of the dial, or the connection of the dial is over (`DialSyns.on_record`): after
-an ABORT the program may dial the same two sockets again under another name. And no such dial goes to a loopback address
-(`DialSyns.leaves_host`). -/
+an ABORT the program may dial the same two sockets again under another name. And no such dial goes to a loopback address or to a
+group (`DialSyns.to_host`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -128,14 +128,17 @@ theorem DialSyns.on_record {set : p.TcpTable} (syns : DialSyns s.medium g r)
   · exact .inl ⟨y, tx, more, split ▸ entry, ev, header ▸ syn.syn, by rw [header]⟩
   · exact .inr (connectionNow_of_log (split ▸ over))
 
-/-- **A dial with a SYN in a frame leaves the host.** -/
-theorem DialSyns.leaves_host (syns : DialSyns s.medium g r) {d : Dial} (dialled : d ∈ g.dials) {x : Int × List U8}
-    (inside : x ∈ g.sent.drop d.sent) {seq : Nat} (carries : CarriesSyn s.medium x.2 d.toFlow seq) :
-    d.toFlow.LeavesHost := by
-  obtain ⟨_, _, -, -, syns⟩ := syns d dialled
-  exact (syns x inside seq carries).2
-
-#print axioms DialSyns.step
-#print axioms DialSyns.on_record
+/-- **A dial over IPv4 with a SYN in a frame** went to one host, and not to a loopback address. -/
+theorem DialSyns.to_host (syns : DialSyns s.medium g r) {d : Dial} (dialled : d ∈ g.dials) {x : Int × List U8}
+    (inside : x ∈ g.sent.drop d.sent) {seq : Nat} (carries : CarriesSyn s.medium x.2 d.toFlow seq)
+    (ipv4 : isV6 d.remote.address = false) :
+    valueOf d.remote.address / 2 ^ 24 ≠ 127 ∧ valueOf d.remote.address / 2 ^ 28 ≠ 14 ∧
+      valueOf d.remote.address ≠ 2 ^ 32 - 1 := by
+  obtain ⟨_, _, -, quiet, syns⟩ := syns d dialled
+  have leaves := (syns x inside seq carries).2
+  have single := quiet.unicast
+  cases there : d.remote.address with
+  | V6 a => rw [there] at ipv4; cases ipv4
+  | V4 a => exact ⟨leaves a there, single _ (congrArg tcpToAddr there)⟩
 
 end StackAccept

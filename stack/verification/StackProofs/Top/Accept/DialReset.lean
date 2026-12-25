@@ -1,5 +1,4 @@
 import StackProofs.Top.Accept.AddressesShown
-import StackProofs.Top.Accept.DialsHeard
 import StackProofs.Top.Accept.FirstFrame
 import StackProofs.Top.Accept.PolledRecords
 import StackProofs.Top.Accept.ResetFrame
@@ -72,19 +71,14 @@ private theorem polled_context (call : PublicCall p before after) (finished : Fi
   cases call <;> first | exact kept | cases finished
 
 /-- **After a poll whose first frame resets a dial**, for which none came before, the connection of the dial is over. -/
-theorem StandsWith.reset_polled (stands : StandsWith codeOffsets s n before m g r) (dials : DialsKept s g r)
-    (syns : DialSyns s.medium g r) (heard : DialsHeard g r) (finished : FinishesPoll (shownBy call))
+theorem StandsWith.reset_polled (stands : StandsWith codeOffsets s n before m g r) (finished : FinishesPoll (shownBy call))
     (valid : call.Valid p m next seen) (reached : PublicReached p after next) (ran : RunStepOf call step)
     (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (single : ∀ d ∈ g.dials, ∀ x ∈ g.sent.drop d.sent, ∀ seq, CarriesSyn s.medium x.2 d.toFlow seq →
-      isV6 d.remote.address = false →
-      valueOf d.remote.address / 2 ^ 24 ≠ 127 ∧ valueOf d.remote.address / 2 ^ 28 ≠ 14 ∧
-        valueOf d.remote.address ≠ 2 ^ 32 - 1)
     {d : Dial} (dialled : d ∈ g.dials) (came : ResetCame s g step d) :
     ConnectionNow codeOffsets s (r.and (recordsSeen seen items)) d.nm fun _ log => OverAs .reset log := by
   have isPoll := finished.polls
-  have has := (dials.each d dialled).nm
-  obtain ⟨past, later, split, quiet, -⟩ := syns d dialled
+  have has := (stands.dials.each d dialled).nm
+  obtain ⟨past, later, split, quiet, -⟩ := stands.syns d dialled
   have named : tcpNameId d.nm ∈ TcpProtoSpec.HostForm.names (toHostLog (project r.tcpLog)) := by
     obtain ⟨_, _, _, _, opened⟩ := quiet.opened
     rw [split, TcpLayerTopJoin.project_append, toHostLog_append]
@@ -98,7 +92,7 @@ theorem StandsWith.reset_polled (stands : StandsWith codeOffsets s n before m g 
       ((stands.name_since isPoll has moved).closed closed)).mono
       fun _ _ => Or.inl)
   obtain ⟨ip, takes, none_, _, seq, _, frame, more, ⟨_, inside, carries, -⟩, brought, fits, resets⟩ := came
-  rcases syns.on_record rel d dialled _ inside seq carries with ⟨y, tx, _, entry, sent, syn, rfl⟩ | over
+  rcases stands.syns.on_record rel d dialled _ inside seq carries with ⟨y, tx, _, entry, sent, syn, rfl⟩ | over
   · obtain ⟨frame, rfl, mid, next, stack, set, first⟩ := first_frame_read stands.reached ran finished brought
     obtain ⟨unread, synced, delivered, reads, moved⟩ := first
     obtain ⟨others, follows, silent⟩ := unread.follows
@@ -108,9 +102,9 @@ theorem StandsWith.reset_polled (stands : StandsWith codeOffsets s n before m g 
     · rw [unread.limit, ← stands.settings.limit]
       exact fits.trans (Nat.min_le_left ..)
     · rw [unread.nets, ← polled_context call finished, ← ran.shown.addressing_eq]
-      exact intact_taken resets.1 takes (single d dialled _ inside _ carries resets.1.2.1)
+      exact intact_taken resets.1 takes (stands.syns.to_host dialled inside carries resets.1.2.1)
     · rw [follows.tcpLog, ← stands.records.tcpLog, split, List.append_assoc]
-    · have before := heard d dialled
+    · have before := stands.heard d dialled
       have during := heard_le_frames stands.reached unread.reached follows (tcpNameId d.nm)
       have since := congrArg List.length none_
       rw [List.length_drop, List.length_nil] at since
