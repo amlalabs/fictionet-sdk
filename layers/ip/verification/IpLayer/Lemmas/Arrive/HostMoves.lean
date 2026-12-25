@@ -31,8 +31,7 @@ abbrev hostSettings (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
 
 /-- What a call at `now` that is no setting and no report of the link may do to a host: its settings stay, its clock goes on
 to `now` at most, the last IPv6 route stays or is cleared, and no error counts in the limit on the rate of
-IPv4 errors. The Redirect in force stays, unless the call `learns` one: on a host with none before and no
-static route, that one names another gateway than the default one. -/
+IPv4 errors. The Redirect in force stays, unless the call `learns` a new one, or that its router is gone. -/
 structure HostMoves (now : U64) (h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (learns : Prop := False) : Prop where
   settings : hostSettings h' = hostSettings h
@@ -41,9 +40,7 @@ structure HostMoves (now : U64) (h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   last6 : (h'.last6 = h.last6 ∧ h'.last6_until = h.last6_until) ∨
     (h'.last6 = (0#u128, 0#u128, none) ∧ h'.last6_until = core.num.U64.MAX)
   limit4 : h'.limit4 = h.limit4
-  redirect : redirOf h' = redirOf h ∨
-    learns ∧ (redirOf h = none → h.routes4_len = 0#usize →
-      ∀ redirect, redirOf h' = some redirect → redirect.2.2.2 ≠ h.config.gateway4)
+  redirect : redirOf h' = redirOf h ∨ learns
 
 namespace HostMoves
 variable {now : U64} {a b c h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {learns : Prop}
@@ -58,7 +55,7 @@ theorem refl (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : HostMoves now h h lear
   same rfl rfl ⟨rfl, rfl⟩
 
 theorem learning (moves : HostMoves now h h') : HostMoves now h h' learns :=
-  { moves with redirect := .inl (moves.redirect.resolve_right (·.1)) }
+  { moves with redirect := .inl (moves.redirect.resolve_right id) }
 
 /-- Only the last step may learn a Redirect. -/
 theorem trans (first : HostMoves now a b) (next : HostMoves now b c learns) :
@@ -73,11 +70,7 @@ theorem trans (first : HostMoves now a b) (next : HostMoves now b c learns) :
       · exact .inr ⟨l.trans l', u.trans u'⟩
     · exact .inr cleared
   limit4 := next.limit4.trans first.limit4
-  redirect := by
-    have same := first.settings
-    simp only [hostSettings, Prod.mk.injEq] at same
-    rw [← first.redirect.resolve_right (·.1), ← same.1, ← same.2.2.1.2]
-    exact next.redirect
+  redirect := first.redirect.resolve_right id ▸ next.redirect
 
 theorem at_time {t : U64} (moves : HostMoves t h h' learns) (le : t.val ≤ max h.now.val now.val) :
     HostMoves now h h' learns :=

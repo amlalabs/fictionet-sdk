@@ -7,7 +7,7 @@ import IpLayer.Step.DropTo
 /-! # What a report of the link may do to IP -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire
+open fictionet_layer_ip IpLayerHost IpLayerWire
 set_option autoImplicit false
 
 namespace IpLayerMoves
@@ -30,16 +30,28 @@ theorem ip_router6_moves {router : U128} (ran : Ip.router6 mem ip now router = o
   · rw [IpLayerSix.router6_new same] at ran
     exact .marked (six := { ip.host.six with router }) ⟨rfl, rfl⟩ (ip_apply6_moves ran)
 
+/-- A next hop that the link gave up ends the Redirect through it. -/
 theorem ip_unreachable_moves {hop : fictionet_core.addresses.Address} {resolution : U64}
-    (ran : Ip.unreachable mem ip hop resolution = ok ip') : IpMoves mem now ip ip' := by
+    (ran : Ip.unreachable mem ip hop resolution = ok ip') :
+    IpMoves mem now ip ip' (redirOf ip'.host = none) := by
   obtain ⟨_, -, rfl⟩ := IpLayerDropTo.unreachable_ran ran
-  exact .of_host (.same rfl rfl ⟨rfl, rfl⟩) rfl
+  refine .of_host ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inl ⟨rfl, rfl⟩, rfl, ?_⟩ rfl
+  rw [IpLayerDropTo.redirOf_past]
+  unfold IpLayerDropTo.redirectPast
+  cases redirOf ip.host <;> simp [Option.filter]
+
+/-- Progress of the link leaves the host as the moves before it did. -/
+theorem IpMoves.progressed {before : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {learns : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Prop}
+    (moves : IpMoves mem now before ip (learns ip.host))
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem ip = ok ip') :
+    IpMoves mem now before ip' (learns ip'.host) := by
+  rcases IpEffect.ip_lower_progress_effect mem ip with same | cleared
+  · rw [same] at ran; cases Library.ok_inj ran; exact moves
+  · rw [cleared] at ran; cases Library.ok_inj ran
+    exact ⟨moves.host, moves.slots, moves.deferral.trans (.inr ⟨rfl, rfl⟩)⟩
 
 theorem ip_lower_progress_moves
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem ip = ok ip') :
-    IpMoves mem now ip ip' := by
-  rcases IpEffect.ip_lower_progress_effect mem ip with same | cleared
-  · rw [same] at ran; cases Library.ok_inj ran; exact .refl _
-  · rw [cleared] at ran; cases Library.ok_inj ran; exact .of_host (.refl _) rfl (.inr ⟨rfl, rfl⟩)
+    IpMoves mem now ip ip' := IpMoves.progressed (learns := fun _ => False) (.refl _) ran
 
 end IpLayerMoves

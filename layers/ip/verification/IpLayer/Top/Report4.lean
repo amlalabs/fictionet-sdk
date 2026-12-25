@@ -1,5 +1,7 @@
 import IpLayer.Top.ErrorRate
+import IpLayer.Lemmas.Arrive.Answers
 import IpLayer.Top.Join.HostParts
+import IpLayer.Top.Join.OwedSameLimit4
 import IpLayer.Top.Error4.Cut
 import IpLayer.Lemmas.V4.Deliver.PathReport4Facts
 import IpLayer.Lemmas.V4.Base.Taken
@@ -22,7 +24,7 @@ This is IP's one file that opens `v4.report`: `v4_report_runs` runs it,
 `v4::refused` calls it, and with what. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerQueue IpLayerTop
+open fictionet_layer_ip IpLayerWire IpLayerQueue IpLayerTop IpLayerMoves
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
 
@@ -298,5 +300,47 @@ theorem v4_report_keeps {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   unfold v4.report
   simp only [Std.uncurry, Std.bind_assoc, bind_ok, IpLayerTop.ite_bind, untouched, limits]
   frame_steps closing (sends _ _ _)
+
+/-- `v4.report` leaves the count of errors alone, or counts one more. -/
+private theorem v4_report_counts {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {cast : fictionet_interface_packets.LinkCast}
+    {h : fictionet_proto_ip.ipv4.Header} {d : Slice U8} {error : fictionet_proto_ip.icmp.Message}
+    {host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {n : Nat}
+    (run : v4.report mem host now cast h d error = ok host') (within : ErrorsWithin host.limit4 n) :
+    ErrorsWithin host'.limit4 n ∨ ErrorsWithin host'.limit4 (n + 1) := by
+  have took : ∀ {allowed limit}, icmp.Limit.take host.limit4 now = ok (allowed, limit) → ErrorsWithin limit (n + 1) := by
+    intro _ _ taken
+    obtain ⟨_, _, ran, tokens, spent, _⟩ := limit_take_spends host.limit4 now within.1
+    cases Library.ok_inj (ran.symm.trans taken)
+    exact ⟨tokens, by have := within.2; omega⟩
+  revert run
+  revert host'
+  show ∀ r, _ = Result.ok r → _
+  unfold v4.report
+  answer_steps
+  all_goals first
+    | exact .inl within
+    | exact .inr (took (by assumption))
+    | (intro _ ran
+       have same := v4_send_same_limit4 mem _ _ _ _ |>.symm.trans ran
+       rw [ran, Std.bind_ok] at same
+       rw [← Library.ok_inj same]
+       exact .inr (took (by assumption)))
+
+/-- `v4.refused` leaves the count of errors alone, or counts one more for an IPv4 packet that carries no ICMP message. -/
+theorem v4_refused_counts {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {cast : fictionet_interface_packets.LinkCast}
+    {p : Slice U8} {why : Refused} {host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {n : Nat}
+    (run : v4.refused mem host now cast p why = ok host') (within : ErrorsWithin host.limit4 n) :
+    ErrorsWithin host'.limit4 n ∨
+      (ErrorsWithin host'.limit4 (n + 1) ∧ WellFormed4 (wire p.val) ∧ v4Protocol (wire p.val) ≠ 1) := by
+  have answer := v4_refused_runs mem host now cast p why
+  generalize v4.refused mem host now cast p why = out at run answer
+  cases answer with
+  | unread | icmp => cases Library.ok_inj run; exact .inl within
+  | reported read other =>
+    refine (v4_report_counts run within).imp_right fun more => ⟨more, read.well_formed, ?_⟩
+    rw [← read.protocol_eq]
+    exact fun same => other (UScalar.eq_of_val_eq (by rw [IpEffect.v4_ICMP_eq]; exact same))
 
 end IpLayerV4

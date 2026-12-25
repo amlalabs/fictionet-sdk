@@ -477,11 +477,13 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
-/-- The arrival `below` may have brought the Redirect in force on `h`: only an IPv4 packet does. -/
+/-- What the arrival `below` may have done to the Redirect in force on `h`: an IPv4 packet brought one, or a report of
+the link ended it. -/
 abbrev bringsRedirect (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     fictionet_interface_packets.ToIp (Slice U8) → Prop
   | .Packet (.Ipv4 p _) => IpLayerTop.BringsRedirect4 (wire p.val) h
-  | _ => False
+  | .Packet _ => False
+  | _ => IpLayerHost.redirOf h = none
 
 /-- The arrival `below` may have opened an IPv4 reassembly: only an IPv4 fragment does. -/
 abbrev bringsFragment4 : fictionet_interface_packets.ToIp (Slice U8) → Prop
@@ -521,7 +523,7 @@ theorem ip_arrive_moves (laws : MemLaws mem) {below : fictionet_interface_packet
   · obtain ⟨_, first, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, next, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    exact ⟨((ip_unreachable_moves first).trans (ip_lower_progress_moves next)).link, IpEffect.ip_lower_progress_timed next⟩
+    exact ⟨((ip_unreachable_moves first).progressed (learns := (IpLayerHost.redirOf · = none)) next).link, IpEffect.ip_lower_progress_timed next⟩
   · obtain ⟨h, link, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, first, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, next, ran⟩ := Library.bind_ok_inv ran

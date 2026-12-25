@@ -49,7 +49,7 @@ private theorem arrive_still {nets : List (Nat × Nat)} {answer} (plain : PlainP
     held4 s'.host = held4 s.host := by
   refine Prod.ext (arrive_given4 StackDriven.ipMem_laws ran)
     ((arrive_redirect4 StackDriven.ipMem_laws ran).resolve_right fun learned => ?_)
-  obtain ⟨icmp, type⟩ := BringsRedirect4.isRedirect learned.1
+  obtain ⟨icmp, type⟩ := BringsRedirect4.isRedirect learned
     (whole_ipWire (by rcases plain.2.2.2.2.2.1 with zero | zero <;> rw [zero]))
   rw [show wire p.val = RfcFormIpReading.ipWire p.val from rfl] at icmp type
   rw [v4Protocol, byteAt_ipWire] at icmp

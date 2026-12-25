@@ -52,7 +52,7 @@ theorem brought_quiet (read : List (List U8)) : IpAnswerKeeper (R := R) (MB := M
     cases below with
     | Packet => exact up.elim
     | _ =>
-      exact .step (.inl ((arrive_redirect4 StackDriven.ipMem_laws ran).resolve_right (·.1)))
+      exact .step (arrive_redirect4 StackDriven.ipMem_laws ran)
         fun _ here => (arrive_slots4 StackDriven.ipMem_laws ran here).resolve_right id
   unblocked ran := by cases Library.ok_inj ((IpEffect.ip_unblocked_effect (ipMem R MB) _).symm.trans ran); exact .still rfl rfl
   lower_progress ran := by
@@ -101,14 +101,14 @@ private theorem frame_brought {s s' : Stack R MB} {set set' : sockets.SocketSet 
   have slots := fun i => arrive_slots4 StackDriven.ipMem_laws arrives (i := i)
   rcases LinkEffect.arrive_bare_up bare up with ⟨_, rfl⟩ | ⟨_, rfl⟩
   · refine fun there => ⟨fun r is => ?_, fun i here => there.slots i ((slots i here).resolve_right (not_not_intro (whole_ipWire whole)))⟩
-    rcases redirect with same | ⟨brings, -⟩
+    rcases redirect with same | brings
     · exact there.redirect r (same ▸ is)
     · have quotes := BringsRedirect4.quotes brings (whole_ipWire whole) is
       obtain ⟨icmp, type⟩ := BringsRedirect4.isRedirect brings (whole_ipWire whole)
       simp only [FictionetSpec.Ip.v4Protocol, FictionetSpec.Ip.v4HeaderLen, FictionetSpec.Ip.v4Ihl, show wire frame.val = RfcFormIpReading.ipWire frame.val from rfl,
         byteAt_ipWire, be32_ipWire] at quotes icmp type
       exact ⟨_, List.mem_append_right _ (List.mem_singleton.mpr rfl), icmp, type, quotes.symm⟩
-  · exact .step (.inl (redirect.resolve_right (·.1))) fun i here => (slots i here).resolve_right id
+  · exact .step (.inl (redirect.resolve_right id)) fun i here => (slots i here).resolve_right id
 
 /-- What the packets `read` tell of IP, if none of them is a fragment. -/
 def FramesTell (read : List (List U8)) (ip : StackEffect.StackIp R MB) : Prop :=

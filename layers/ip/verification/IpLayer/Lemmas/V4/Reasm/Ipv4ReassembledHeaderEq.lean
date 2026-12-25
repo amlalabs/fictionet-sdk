@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.V4.Reasm.ReassembledHeader
+import IpLayer.Lemmas.V4.Reasm.Ipv4RejoinEqReassembledEcn4
 import IpLayer.Lemmas.SpecFields.Storage
 import IpLayer.Lemmas.WireMut
 import IpLayer.Effect.Constants
@@ -271,14 +271,38 @@ theorem ipv4_reassembled_header_eq (hdr body : Bytes) (code : Nat)
   let raw := (((hdr.set 2 (UInt8.ofNat ((hdr.length + body.length) / 256))).set 3
       (UInt8.ofNat (hdr.length + body.length))).set 6 (UInt8.ofNat (byteAt hdr 6 / 64 * 64))).set 7 0
   let raw1 := raw.set 1 (UInt8.ofNat (byteAt hdr 1 / 4 * 4 + code))
-  have hre_eq : reassembledEcn4 hdr body.length code = withChecksum raw1 10 := reassembledEcn4_eq (by omega) _ _
+  have hre_eq : reassembledEcn4 hdr body.length code = withChecksum raw1 10 := by
+    unfold reassembledEcn4 reassembled4
+    change withChecksum ((withChecksum raw 10).set 1 (UInt8.ofNat (byteAt hdr 1 / 4 * 4 + code))) 10 = _
+    exact withChecksum_set1 raw _ (by simp [raw]; omega)
   have hraw1_len : raw1.length = hdr.length := by simp [raw1, raw]
-  have hre_len := reassembledEcn4_length (hdr := hdr) (by omega) body.length code
+  have hwc_len : (withChecksum raw1 10).length = hdr.length := by
+    unfold withChecksum overwrite
+    have hnl : (natBytes 2 (Wire.internetChecksum (toWire (overwrite raw1 10 [0, 0])))).length = 2 := rfl
+    simp [hraw1_len]; omega
+  have hre_len : (reassembledEcn4 hdr body.length code).length = hdr.length := by rw [hre_eq, hwc_len]
+  have hov_get : ∀ (l x : Bytes) (off i : Nat), off + x.length ≤ l.length →
+      (i < off ∨ off + x.length ≤ i) → (overwrite l off x)[i]? = l[i]? := by
+    intro l x off i hfit hor
+    unfold overwrite
+    rcases hor with hlt | hge
+    · rw [List.getElem?_append_left (by simp; omega),
+          List.getElem?_append_left (by simp; omega),
+          List.getElem?_take_of_lt hlt]
+    · have hplen : (l.take off ++ x).length = off + x.length := by simp; omega
+      rw [List.getElem?_append_right (by omega), hplen, List.getElem?_drop,
+          Nat.add_sub_cancel' hge]
   have hwc_get : ∀ i, i < hdr.length → i ≠ 10 → i ≠ 11 →
       byteAt (withChecksum raw1 10) i = byteAt raw1 i := by
-    intro i _ h10 h11
-    unfold byteAt
-    rw [withChecksum_getElem? (by omega) ⟨h10, h11⟩]
+    intro i hi h10 h11
+    have hor : i < 10 ∨ 10 + 2 ≤ i := by omega
+    have hnl : (natBytes 2 (Wire.internetChecksum (toWire (overwrite raw1 10 [0, 0])))).length = 2 := rfl
+    have hov0_len : (overwrite raw1 10 [0, 0]).length = hdr.length := by
+      unfold overwrite; simp [hraw1_len]; omega
+    unfold withChecksum byteAt
+    dsimp only
+    rw [hov_get _ _ 10 i (by rw [hnl, hov0_len]; omega) (by rw [hnl]; exact hor),
+        hov_get _ _ 10 i (by simp [hraw1_len]; omega) (by simpa using hor)]
   have hba_lt256 : ∀ (l : Bytes) (i : Nat), byteAt l i < 256 := by
     intro l i; unfold byteAt
     cases h : l[i]? with
@@ -288,7 +312,14 @@ theorem ipv4_reassembled_header_eq (hdr body : Bytes) (code : Nat)
       i ≠ 1 → i ≠ 2 → i ≠ 3 → i ≠ 6 → i ≠ 7 → i ≠ 10 → i ≠ 11 →
       byteAt (reassembledEcn4 hdr body.length code ++ body) i = byteAt (hdr ++ first.payload) i := by
     intro i hi h1 h2 h3 h6 h7 h10 h11
-    rw [byteAt_reassembledEcn4 (by omega) _ _ hi (by simp [*]), IpLayerWire.byteAt_append_left _ _ _ hi]
+    unfold byteAt
+    rw [List.getElem?_append_left (by rw [hre_len]; exact hi),
+        List.getElem?_append_left hi]
+    change byteAt (reassembledEcn4 hdr body.length code) i = byteAt hdr i
+    rw [hre_eq, hwc_get i hi h10 h11]
+    unfold byteAt raw1 raw
+    rw [List.getElem?_set_ne h1.symm, List.getElem?_set_ne h7.symm, List.getElem?_set_ne h6.symm,
+        List.getElem?_set_ne h3.symm, List.getElem?_set_ne h2.symm]
   have hba_re1 : byteAt (reassembledEcn4 hdr body.length code ++ body) 1 =
       byteAt hdr 1 / 4 * 4 + code := by
     unfold byteAt
