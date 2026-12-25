@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Frame.SendHeld
 import TcpLayer.Inv.TopInv.RowsInvKeep
@@ -155,48 +156,14 @@ theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usiz
           obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
           exact hnb.timers_wake_eq i r hs0 }
   · exact
-      { owed_conn_replies := fun i r₁ inc ha => by
+      TcpLayerTopFrameHostDue.due_after_rows le_rfl (fun _ _ => id) hdue
+        (fun i r₁ inc ha => by
           obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
-          exact hdue.owed_conn_replies i r inc ha0
-        active_open_syn_due := fun i r₁ inc ha => by
-          obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
-          exact hdue.active_open_syn_due i r inc ha0
-        ack_deadline_armed := fun i r₁ inc idx rx ha => by
-          obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
-          exact hdue.ack_deadline_armed i r inc idx rx ha0
-        unacked_rto_armed := fun i r₁ inc t0 ha => by
-          obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
-          exact hdue.unacked_rto_armed i r inc t0 ha0
-        unacked_retransmit_armed := fun i r₁ inc ha => by
-          obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
-          exact hdue.unacked_retransmit_armed i r inc ha0
-        zwp_armed := fun i r₁ inc b ha => by
-          obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
-          exact hdue.zwp_armed i r inc b ha0
-        window_waits := fun i r₁ inc ha => by
-          obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
-          exact (hdue.window_waits i r inc ha0).of_frame id
-        fin_queued_progress := fun i r₁ inc ha => by
-          obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
-          exact hdue.fin_queued_progress i r inc ha0
-        fin_queued_ready := fun i r₁ inc ha => by
-          obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
-          exact hdue.fin_queued_ready i r inc ha0
-        text_kept := fun i r₁ inc ha => by
-          obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
-          exact (hdue.text_kept i r inc ha0).of_frame id
-        resend_kept := fun i r₁ inc ha => by
-          obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
-          exact (hdue.resend_kept i r inc ha0).of_frame id
-        unsent_progress := fun i r₁ inc ha => by
-          obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
-          exact hdue.unsent_progress i r inc ha0
-        pending_reset_tracked := fun i r₁ hs => by
+          exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hdue ha0.1 (fun _ => ha0) le_rfl (fun _ _ => id)
+            ((hdue.window_waits i r inc ha0).of_frame id)))
+        (fun i r₁ hs => by
           obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact hdue.pending_reset_tracked i r hs0
-        pending_report_pullable := fun i r₁ inc ha => by
-          obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
-          exact hdue.pending_report_pullable i r inc ha0 }
+          exact hdue.pending_reset_tracked i r hs0)
 
 /-- `TcpTopRel` after a write in a send room, with `RowsInv`, `NotBeforeInv` and
 `DueInv` at the witness `cs`. -/

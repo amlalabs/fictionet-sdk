@@ -13,6 +13,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -483,64 +484,13 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · exact hnb.timers_wake_eq at_ row hslot
             · exact hnb.timers_wake_eq j rj hsj }
-    · refine
-        { owed_conn_replies := fun j rj c0 ha hne =>
-            owedHeld_mono (hdue.owed_conn_replies j rj c0 (hact_cases j rj c0 ha).2 hne)
-              (by rw [hfl_clk]; exact hclk_le)
-          active_open_syn_due := fun j rj c0 ha hss hnx =>
-            (hdue.active_open_syn_due j rj c0 (hact_cases j rj c0 ha).2 hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hfl_clk]; omega)⟩)
-          fin_queued_ready := fun j rj c0 ha => hdue.fin_queued_ready j rj c0 (hact_cases j rj c0 ha).2
-          text_kept := fun j rj c0 ha => hdue.text_kept j rj c0 (hact_cases j rj c0 ha).2
-          resend_kept := fun j rj c0 ha => (hdue.resend_kept j rj c0 (hact_cases j rj c0 ha).2).mono (by rw [hfl_clk]; exact hclk_le)
-          ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno => by
-            obtain ⟨a1, a2, a3, hdisj⟩ := hdue.ack_deadline_armed j rj c0 idx rx (hact_cases j rj c0 ha).2 hidx hna hno
-            refine ⟨a1, a2, a3, ?_⟩
-            rcases hdisj with d1 | ⟨d2a, d2b, hdef⟩ | d3
-            · exact Or.inl d1
-            · exact Or.inr (Or.inl ⟨d2a, d2b, by rw [hfl_clk]; exact hdef.imp ackDeferredBelow_append_left (fun hle => by omega)⟩)
-            · exact Or.inr (Or.inr d3)
-          unacked_rto_armed := fun j rj c0 t0 ha heo => by
-            obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed j rj c0 t0 (hact_cases j rj c0 ha).2 heo
-            refine ⟨hlt, ?_⟩
-            rcases hdisj with d1 | d2 | d3
-            · exact Or.inl d1
-            · exact Or.inr (Or.inl d2)
-            · exact Or.inr (Or.inr (by rw [hfl_clk]; exact d3.clock_mono (by omega)))
-          unacked_retransmit_armed := fun j rj c0 ha hlt => by
-            rcases hdue.unacked_retransmit_armed j rj c0 (hact_cases j rj c0 ha).2 hlt with d1 | d2 | d3
-            · exact Or.inl d1
-            · exact Or.inr (Or.inl (by rw [hfl_clk]; exact d2.clock_mono (by omega)))
-            · exact Or.inr (Or.inr d3)
-          zwp_armed := fun j rj c0 b ha hpw hlen => by
-            obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b (hact_cases j rj c0 ha).2 hpw hlen
-            refine ⟨fun heq => ?_, fun hlt => ?_⟩
-            · rcases h1 heq with d1 | d2 | hrt_zwp | d3
-              · exact Or.inl d1
-              · exact Or.inr (Or.inl d2)
-              · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-              · exact Or.inr (Or.inr (Or.inr (by rw [hfl_clk]; exact d3.clock_mono (by omega))))
-            · rcases h2 hlt with d1 | d2 | d3
-              · exact Or.inl d1
-              · exact Or.inr (Or.inl d2)
-              · exact Or.inr (Or.inr (by rw [hfl_clk]; exact d3.clock_mono (by omega)))
-          window_waits := fun j rj c0 ha => hdue.window_waits j rj c0 (hact_cases j rj c0 ha).2
-          fin_queued_progress := fun j rj c0 ha hq => by
-            rcases hdue.fin_queued_progress j rj c0 (hact_cases j rj c0 ha).2 hq with d1 | d2 | d3 | d4
-            · exact Or.inl d1
-            · exact Or.inr (Or.inl d2)
-            · exact Or.inr (Or.inr (Or.inl d3))
-            · exact Or.inr (Or.inr (Or.inr (by rw [hfl_clk]; omega)))
-          unsent_progress := fun j rj c0 ha hft hns hpos hum => by
-            rcases hdue.unsent_progress j rj c0 (hact_cases j rj c0 ha).2 hft hns hpos hum with d1 | d2 | d3
-            · exact Or.inl d1
-            · exact Or.inr (Or.inl d2)
-            · exact Or.inr (Or.inr (by rw [hfl_clk]; omega))
-          pending_reset_tracked := fun j rj hsj hnr => by
+    · exact
+        TcpLayerTopFrameHostDue.due_after_rows (by rw [hfl_clk]; exact hclk_le) (fun _ _ => List.mem_append_left _) hdue
+          (fun j rj c0 ha => .inr (hact_cases j rj c0 ha).2)
+          (fun j rj hsj hnr => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · exact False.elim (hnr rfl)
-            · exact hdue.pending_reset_tracked j rj hsj hnr
-          pending_report_pullable := fun j rj c0 ha hnp => by
-            rw [hf_rep]; exact hdue.pending_report_pullable j rj c0 (hact_cases j rj c0 ha).2 hnp }
+            · exact hdue.pending_reset_tracked j rj hsj hnr)
   have hOT : OnTime r l [ev_fl] t t :=
     TcpLayerTopRecoverable.onTime_of_rel_same_host hRel.clock_inv hRel'.clock_inv hRel'.host_queue
       hreads hrows hrows' hthl

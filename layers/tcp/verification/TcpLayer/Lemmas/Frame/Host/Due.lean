@@ -197,6 +197,13 @@ def NoNewAck (inc inc2 : Inc Msg) : Prop :=
     (∀ k tx, idx < k → inc.proto[k]? = some (.sent tx) →
       TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx tx = false)
 
+/-- The same record adds no ACK obligation. -/
+theorem NoNewAck.of_same {inc inc2 : Inc Msg} (agreed : inc2.agreed = inc.agreed) (proto : inc2.proto = inc.proto) :
+    NoNewAck inc inc2 := by
+  intro idx rx
+  rw [agreed, proto]
+  exact fun arrived needs unanswered => ⟨arrived, needs, unanswered⟩
+
 /-- An arrival not processed and a sent segment add no ACK obligation. -/
 theorem noNewAck_snoc_unprocessed {inc inc2 : Inc Msg} {x : Rx} {tx : Tx}
     (hag : inc2.agreed = inc.agreed) (hp : inc2.proto = inc.proto ++ [.received x, .sent tx])
@@ -309,10 +316,11 @@ come to owe a segment, and lose its deferral when it then owes; the record adds 
 theorem changedDue_of_frame {l' : List (CallsEv Msg)} (due : DueInv deviceMtu mem laws s cs l)
     (slot : SlotSome mem s at_ row)
     (was : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → ActiveRowInc deviceMtu mem laws s cs l at_ row inc)
-    (clock : s.clock.val ≤ s'.clock.val) (calls : ∀ e, e ∈ l → e ∈ l')
+    (clock : s.clock.val ≤ s'.clock.val) (calls : ∀ t nm, CallsEv.deferred t nm ∈ l → CallsEv.deferred t nm ∈ l')
     (waits : WindowWaits row' inc2.agreed (entries inc2.log))
-    (replies : owedReplies inc2.agreed inc2.proto = owedReplies inc.agreed inc.proto)
-    (sent : sndState inc2.agreed inc2.proto = sndState inc.agreed inc.proto) (acks : NoNewAck inc inc2)
+    (replies : owedReplies inc2.agreed inc2.proto = owedReplies inc.agreed inc.proto := by rfl)
+    (sent : sndState inc2.agreed inc2.proto = sndState inc.agreed inc.proto := by rfl)
+    (acks : NoNewAck inc inc2 := by exact .of_same rfl rfl)
     (owes : row.owes = true → row'.owes = true := by exact id)
     (deferred : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       row'.owes = true ∨ (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by exact .inr)
@@ -355,7 +363,7 @@ theorem changedDue_of_frame {l' : List (CallsEv Msg)} (due : DueInv deviceMtu me
         rcases armed with ⟨owed, now⟩ | ⟨owed, put, below⟩ | timer
         · exact .inl ⟨owed, owes now⟩
         · exact (deferred put).imp (⟨owed, ·⟩) fun mark =>
-            .inl ⟨owed, mark, below.imp (ackDeferredBelow_mono calls) (·.trans clock)⟩
+            .inl ⟨owed, mark, below.imp (fun ⟨t, put, late⟩ => ⟨t, calls _ _ put, late⟩) (·.trans clock)⟩
         · exact .inr (.inr timer)
       unacked_rto_armed := fun t0 active outstanding => by
         rw [earliestOutstanding_congr sent] at outstanding
@@ -433,15 +441,14 @@ theorem due_of_changed {l' : List (CallsEv Msg)}
   pending_report_pullable := fun _ _ _ here pending => absurd here.2.2.2.no_pending_obl pending
 
 /-- `DueInv` after a step, from the clauses of the active rows that changed; a pending reset is asked of every slot. -/
-theorem due_after_rows {l' : List (CallsEv Msg)} (clock : s.clock.val ≤ s'.clock.val) (calls : ∀ e, e ∈ l → e ∈ l')
+theorem due_after_rows {l' : List (CallsEv Msg)} (clock : s.clock.val ≤ s'.clock.val) (calls : ∀ t nm, CallsEv.deferred t nm ∈ l → CallsEv.deferred t nm ∈ l')
     (before : DueInv deviceMtu mem laws s cs l)
     (active : ∀ i row inc, ActiveRowInc deviceMtu mem laws s' cs' l' i row inc →
       ChangedDue deviceMtu mem laws s' cs' l' i row inc ∨ ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (reset : ∀ i row, SlotSome mem s' i row → row.reset ≠ .None → row.owes = true) :
     DueInv deviceMtu mem laws s' cs' l' :=
   due_of_changed (fun i row inc here => (active i row inc here).elim id fun was =>
-    changedDue_of_frame before was.1 (fun _ => was) clock calls (before.window_waits i row inc was) rfl rfl
-      fun _ _ arrived needs unanswered => ⟨arrived, needs, unanswered⟩) reset
+    changedDue_of_frame before was.1 (fun _ => was) clock calls (before.window_waits i row inc was)) reset
 
 /-- `DueInv` after a step, from the clauses of the slots that changed. -/
 theorem due_after_slots {l' : List (CallsEv Msg)}
@@ -453,7 +460,7 @@ theorem due_after_slots {l' : List (CallsEv Msg)}
     (slot : ∀ i row, SlotSome mem s' i row →
       (∃ inc, ChangedDue deviceMtu mem laws s' cs' l' i row inc) ∨ SlotSome mem s i row) :
     DueInv deviceMtu mem laws s' cs' l' :=
-  due_after_rows clock logSubset before active fun i row here =>
+  due_after_rows clock (fun _ _ => logSubset _) before active fun i row here =>
     (slot i row here).elim (fun ⟨_, changed⟩ => changed.pending_reset_tracked) (before.pending_reset_tracked i row)
 
 theorem notBefore_after {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -536,7 +543,8 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     (hack : NoNewAck inc inc2)
     (waits : WindowWaits { row with now := n', owes := ow } inc2.agreed (entries inc2.log)) :
     ChangedDue deviceMtu mem laws s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 :=
-  changedDue_of_frame hDue H.slot (fun here => active_before H here.2.1) H.clk_le (fun _ => List.mem_append_left _) waits howed hsnd hack how
+  changedDue_of_frame hDue H.slot (fun here => active_before H here.2.1) H.clk_le (fun _ _ => List.mem_append_left _) waits
+    howed hsnd hack how
 
 end
 

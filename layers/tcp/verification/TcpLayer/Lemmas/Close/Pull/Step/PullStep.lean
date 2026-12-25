@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -391,124 +392,17 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hnb.timers_wake_eq i r hslI
           · exact hnb.timers_wake_eq j r' hsl0 }
-  · refine
-      { owed_conn_replies := fun j r' inc ha => by
-          rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-          · subst j; subst r'
-            intro hne
-            exact owedHeld_frame (hdue.owed_conn_replies i r inc ha0 hne) id hnow
-              rfl rfl rfl rfl rfl rfl rfl rfl rfl
-          · intro hne
-            exact owedHeld_mono (hdue.owed_conn_replies j r' inc ha0 hne) hnow
-        active_open_syn_due := fun j r' inc ha hss hnx => by
-          have h0 : RowReadyOrDeferred r' ∨ (r'.send.una.val < r'.send.max.val ∧
-              (r'.timers.retransmit ≠ seq.FAR ∨
-                seq.FAR.val ≤ s.clock.val + max 1000 r'.rtt.rto.val)) := by
-            rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-            · subst j; subst r'; exact hdue.active_open_syn_due i r inc ha0 hss hnx
-            · exact hdue.active_open_syn_due j r' inc ha0 hss hnx
-          exact (h0).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hnow _))⟩)
-        ack_deadline_armed := fun j r' inc idx rx ha hrx hneed hnot => by
-          have h4' : r'.state ≠ .Closed ∧ r'.state ≠ .Listen ∧ r'.state ≠ .SynSent ∧
-              ((r'.ack_owed = true ∧ r'.owes = true) ∨
-               (r'.ack_owed = true ∧ (r'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
-                 (AckDeferredBelow l (slotRecordId j r') rx ∨ rx.t + TcpProtoSpec.ackDelayMs ≤ s.clock.val)) ∨
-               (r'.timers.ack ≠ seq.FAR ∧ r'.timers.ack.val < rx.t + TcpProtoSpec.ackDelayMs)) := by
-            rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-            · subst j; subst r'; exact hdue.ack_deadline_armed i r inc idx rx ha0 hrx hneed hnot
-            · exact hdue.ack_deadline_armed j r' inc idx rx ha0 hrx hneed hnot
-          obtain ⟨h1, h2, h3, h4⟩ := h4'
-          refine ⟨h1, h2, h3, ?_⟩
-          rcases h4 with h4 | ⟨h4a, h4b, h4c⟩ | h4
-          · exact Or.inl h4
-          · exact Or.inr (Or.inl ⟨h4a, h4b, h4c.imp (ackDeferredBelow_mono hsub) (fun h => Nat.le_trans h hnow)⟩)
-          · exact Or.inr (Or.inr h4)
-        unacked_rto_armed := fun j r' inc t0 ha ht0 => by
-          have h0 : r'.send.una.val < r'.send.max.val ∧
-              (RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
-                RtoProgressClock r' s.clock) := by
-            rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-            · subst j; subst r'; exact hdue.unacked_rto_armed i r inc t0 ha0 ht0
-            · exact hdue.unacked_rto_armed j r' inc t0 ha0 ht0
-          refine ⟨h0.1, ?_⟩
-          rcases h0.2 with h2 | h2 | h2
-          · exact Or.inl h2
-          · exact Or.inr (Or.inl h2)
-          · exact Or.inr (Or.inr (h2.clock_mono hnow))
-        unacked_retransmit_armed := fun j r' inc ha hlt => by
-          have h0 : r'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock r' s.clock ∨
-              r'.state = .Listen := by
-            rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-            · subst j; subst r'; exact hdue.unacked_retransmit_armed i r inc ha0 hlt
-            · exact hdue.unacked_retransmit_armed j r' inc ha0 hlt
-          rcases h0 with h2 | h2 | h2
-          · exact Or.inl h2
-          · exact Or.inr (Or.inl (h2.clock_mono hnow))
-          · exact Or.inr (Or.inr h2)
-        zwp_armed := fun j r' inc b ha hpw hbuf => by
-          have h0 :
-              (r'.send.una = r'.send.next →
-                RowReadyOrDeferred r' ∨ r'.timers.persist ≠ seq.FAR ∨
-                  (r'.send.una.val < r'.send.max.val ∧ r'.timers.retransmit ≠ seq.FAR) ∨
-                  RtoProgressClock r' s.clock) ∧
-              (r'.send.una.val < r'.send.next.val →
-                RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
-                  RtoProgressClock r' s.clock) := by
-            rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-            · subst j; subst r'; exact hdue.zwp_armed i r inc b ha0 hpw hbuf
-            · exact hdue.zwp_armed j r' inc b ha0 hpw hbuf
-          refine ⟨fun he => ?_, fun he => ?_⟩
-          · rcases h0.1 he with h | h | h | h
-            · exact Or.inl h
-            · exact Or.inr (Or.inl h)
-            · exact Or.inr (Or.inr (Or.inl h))
-            · exact Or.inr (Or.inr (Or.inr (h.clock_mono hnow)))
-          · rcases h0.2 he with h | h | h
-            · exact Or.inl h
-            · exact Or.inr (Or.inl h)
-            · exact Or.inr (Or.inr (h.clock_mono hnow))
-        window_waits := fun j r' inc ha => by
-          rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-          · subst j; subst r'; exact (hdue.window_waits i r inc ha0).of_frame id
-          · exact hdue.window_waits j r' inc ha0
-        fin_queued_ready := fun j r' inc ha h1 h2 h3 hfree => by
-          rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-          · subst j; subst r'; exact hdue.fin_queued_ready i r inc ha0 h1 h2 h3 hfree
-          · exact hdue.fin_queued_ready j r' inc ha0 h1 h2 h3 hfree
-        text_kept := fun j r' inc ha => by
-          rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-          · subst j; subst r'; exact (hdue.text_kept i r inc ha0).of_frame id
-          · exact hdue.text_kept j r' inc ha0
-        resend_kept := fun j r' inc ha => by
-          rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-          · subst j; subst r'; exact (hdue.resend_kept i r inc ha0).of_frame id hnow
-          · exact (hdue.resend_kept j r' inc ha0).mono hnow
-        fin_queued_progress := fun j r' inc ha hf => by
-          have h0 : RowReadyOrDeferred r' ∨ r'.send.una.val < r'.send.max.val ∨
-              TcpLayerTopInv.QueuedOutputTimer r' s.clock := by
-            rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-            · subst j; subst r'; exact hdue.fin_queued_progress i r inc ha0 hf
-            · exact hdue.fin_queued_progress j r' inc ha0 hf
-          rcases h0 with h | h | h | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl h)
-          · exact Or.inr (Or.inr (Or.inl h))
-          · exact Or.inr (Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _))))
-        unsent_progress := fun j r' inc ha hft hne hbuf huna => by
-          have h0 : RowReadyOrDeferred r' ∨ TcpLayerTopInv.QueuedOutputTimer r' s.clock := by
-            rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-            · subst j; subst r'; exact hdue.unsent_progress i r inc ha0 hft hne hbuf huna
-            · exact hdue.unsent_progress j r' inc ha0 hft hne hbuf huna
-          rcases h0 with h | h | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl h)
-          · exact Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _)))
-        pending_reset_tracked := fun j r' hsl => by
+  · exact
+      TcpLayerTopFrameHostDue.due_after_rows hnow hsub hdue
+        (fun j r' inc ha => by
+          rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
+          · exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hdue hslI (fun _ => ha0) hnow hsub
+              ((hdue.window_waits j r inc ha0).of_frame id))
+          · exact .inr ha0)
+        (fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hdue.pending_reset_tracked i r hslI
-          · exact hdue.pending_reset_tracked j r' hsl0
-        pending_report_pullable := fun j r' inc ha hno =>
-          absurd ha.2.2.2.no_pending_obl hno }
+          · exact hdue.pending_reset_tracked j r' hsl0)
 
 theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)

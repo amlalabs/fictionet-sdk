@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Close.Abort.Steps
 import RfcFormTcpCalls.PathAndReceive
 import FictionetLayerTcp
@@ -726,68 +727,13 @@ theorem call_abort_tw_expired
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · rw [htim1]; exact timers_none_wake_eq
           · exact hnb.timers_wake_eq j r' hsl0 }
-    · exact {
-        owed_conn_replies := fun j r' c hact ho =>
-          owedHeld_mono (hdue.owed_conn_replies j r' c (hactBack j r' c hact).2 ho) hle
-        active_open_syn_due := fun j r' c hact hst hni =>
-          (hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by change seq.FAR.val ≤ now1.val + _; omega)⟩)
-        fin_queued_ready := fun j r' c hact h1 h2 h3 hfree =>
-          hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3 hfree
-        text_kept := fun j r' c hact =>
-          hdue.text_kept j r' c (hactBack j r' c hact).2
-        resend_kept := fun j r' c hact =>
-          (hdue.resend_kept j r' c (hactBack j r' c hact).2).mono hle
-        ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
-          obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed j r' c idx rx (hactBack j r' c hact).2 hrx hna hno
-          refine ⟨h1, h2, h3, ?_⟩
-          rcases hdisj with h0 | ⟨a, b0, hd⟩ | h0
-          · exact Or.inl h0
-          · exact Or.inr (Or.inl ⟨a, b0, hd.imp (ackDeferredBelow_mono (fun _ _ hx => List.mem_append_left _ hx)) (fun h1 => Nat.le_trans h1 hle)⟩)
-          · exact Or.inr (Or.inr h0)
-        unacked_rto_armed := fun j r' c t0 hact heo => by
-          obtain ⟨h1, hdisj⟩ := hdue.unacked_rto_armed j r' c t0 (hactBack j r' c hact).2 heo
-          refine ⟨h1, ?_⟩
-          rcases hdisj with h0 | h0 | h0
-          · exact Or.inl h0
-          · exact Or.inr (Or.inl h0)
-          · exact Or.inr (Or.inr (h0.clock_mono (by show s.clock.val ≤ now1.val; omega)))
-        unacked_retransmit_armed := fun j r' c hact hlt => by
-          rcases hdue.unacked_retransmit_armed j r' c (hactBack j r' c hact).2 hlt with h0 | h0 | h0
-          · exact Or.inl h0
-          · exact Or.inr (Or.inl (h0.clock_mono (by show s.clock.val ≤ now1.val; omega)))
-          · exact Or.inr (Or.inr h0)
-        zwp_armed := fun j r' c b0 hact hpw hlen0 => by
-          obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 (hactBack j r' c hact).2 hpw hlen0
-          refine ⟨fun h0 => ?_, fun h0 => ?_⟩
-          · rcases h1 h0 with h' | h' | hrt_zwp | h'
-            · exact Or.inl h'
-            · exact Or.inr (Or.inl h')
-            · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-            · exact Or.inr (Or.inr (Or.inr (h'.clock_mono (by show s.clock.val ≤ now1.val; omega))))
-          · rcases h2 h0 with h' | h' | h'
-            · exact Or.inl h'
-            · exact Or.inr (Or.inl h')
-            · exact Or.inr (Or.inr (h'.clock_mono (by show s.clock.val ≤ now1.val; omega)))
-        window_waits := fun j r' c hact =>
-          hdue.window_waits j r' c (hactBack j r' c hact).2
-        fin_queued_progress := fun j r' c hact hfq => by
-          rcases hdue.fin_queued_progress j r' c (hactBack j r' c hact).2 hfq with h | h | h | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl h)
-          · exact Or.inr (Or.inr (Or.inl h))
-          · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega)))
-        unsent_progress := fun j r' c hact hft hne hbuf huna => by
-          rcases hdue.unsent_progress j r' c (hactBack j r' c hact).2 hft hne hbuf huna with h | h | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl h)
-          · exact Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega))
-        pending_reset_tracked := fun j r' hsl hrst' => by
-          rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-          · rw [hr1_eq] at hrst'; exact absurd hlive_nr hrst'
-          · exact hdue.pending_reset_tracked j r' hsl0 hrst'
-        pending_report_pullable := fun j r' c hact hnp => by
-          obtain ⟨h1, _⟩ := hdue.pending_report_pullable j r' c (hactBack j r' c hact).2 hnp
-          exact ⟨h1, rfl⟩ }
+    · exact
+        TcpLayerTopFrameHostDue.due_after_rows hle (fun _ _ => List.mem_append_left _) hdue
+          (fun j r' c hact => .inr (hactBack j r' c hact).2)
+          (fun j r' hsl hrst' => by
+            rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+            · rw [hr1_eq] at hrst'; exact absurd hlive_nr hrst'
+            · exact hdue.pending_reset_tracked j r' hsl0 hrst')
   have hrel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es)
       (h ++ [.above (.call (.Abort nm, data)),
              .up (.answer (.Refused .ConnectionDoesNotExist, []))]) := by

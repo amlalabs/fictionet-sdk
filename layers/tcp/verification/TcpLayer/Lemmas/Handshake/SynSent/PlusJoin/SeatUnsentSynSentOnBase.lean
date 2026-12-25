@@ -291,22 +291,7 @@ private theorem rel_invs_of_slot_update_in_cs
       rtt_min_floor := fun j r hs => (hall j r hs).rtt_min_floor
       timers_wake_eq := fun j r hs => (hall j r hs).timers_wake_eq }
   have hdue' : DueInv deviceMtu mem laws s' cs l :=
-    { owed_conn_replies := fun j r inc ha => (hall j r ha.1).owed_conn_replies inc ha.2
-      active_open_syn_due := fun j r inc ha => (hall j r ha.1).active_open_syn_due inc ha.2
-      ack_deadline_armed := fun j r inc idx rx ha =>
-        (hall j r ha.1).ack_deadline_armed inc idx rx ha.2
-      unacked_rto_armed := fun j r inc t0 ha => (hall j r ha.1).unacked_rto_armed inc t0 ha.2
-      unacked_retransmit_armed := fun j r inc ha => (hall j r ha.1).unacked_retransmit_armed inc ha.2
-      zwp_armed := fun j r inc b ha => (hall j r ha.1).zwp_armed inc b ha.2
-      window_waits := fun j r inc ha => (hall j r ha.1).window_waits inc ha.2
-      fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
-      fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2
-      text_kept := fun j r inc ha => (hall j r ha.1).text_kept inc ha.2
-      resend_kept := fun j r inc ha => (hall j r ha.1).resend_kept inc ha.2
-      unsent_progress := fun j r inc ha => (hall j r ha.1).unsent_progress inc ha.2
-      pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
-      pending_report_pullable := fun j r inc ha =>
-        (hall j r ha.1).pending_report_pullable inc ha.2 }
+    TcpLayerTopTimersTickSlot.dueInv_of_slots hall
   exact ⟨⟨hRel.kept, hClk', hQ', ⟨cs, hR, hRows', hnb', hdue'⟩, hRel.only_logged,
     hRel.opened⟩, hRows', hnb', hdue'⟩
 
