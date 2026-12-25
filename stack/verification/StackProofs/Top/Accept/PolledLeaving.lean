@@ -1,14 +1,13 @@
 import StackProofs.Top.Accept.PolledTcp
 import StackProofs.Top.Accept.TcpRecordAfter
+import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsPolls
 import StackProofs.Top.Glue.PollTcpLeavingRows
 
 /-! # The rows that sockets left, after a poll
 
 The ledger drops the connection of such a row at a poll when it is over on record and TCP owes no reset. The sweep that
 ends a poll lets the row go then, so the clause `leaving` of `ProgramOf` holds after a poll that ends with its sweep
-(`StandsWith.leaving_polled`). `poll` and `poll_egress` end so
-(`poll_untouched`, `poll_egress_untouched`), and so does a `poll_ingress_single` that took a frame
-(`poll_ingress_single_untouched`).
+(`StandsWith.leaving_polled`). Every finished poll ends so (`TcpSlotPolled.untouched`).
 
 NOT PROVED here: `leaving` after a `poll_ingress_single` that found no frame. It ends without the sweep, and the ledger
 drops the connection all the same. It waits for #1495.
@@ -23,29 +22,14 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-variable {p : PublicProfile} {before after : p.State} {timestamp : time.Instant}
+variable {p : PublicProfile} {before after : p.State}
 
-theorem poll_untouched {answer : iface.PollResult}
-    (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
-      ok (answer, after.toTuple)) : after.sockets.tcp.touched = false := by
-  obtain ⟨_, _, _, _, _, _, sweep, _⟩ := (public_poll_run_iff p.driver p.tcp p.udp before after timestamp answer).1 ran
-  exact (finish_egress_poll_bookkeeping p.storage.tcpLayer.rows sweep).touchedFalse
-
-theorem poll_egress_untouched {answer : iface.PollResult}
-    (ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
-      before.sockets = ok (answer, after.toTuple)) : after.sockets.tcp.touched = false := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, run⟩ := (standalone_egress_run_iff p.driver p.tcp p.udp).1 ran
-  exact (finish_egress_poll_bookkeeping p.storage.tcpLayer.rows run.sweep).touchedFalse
-
-theorem poll_ingress_single_untouched {answer : iface.PollIngressSingleResult}
-    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp before.dev
-      before.sockets = ok (answer, after.toTuple)) (found : answer ≠ .None) : after.sockets.tcp.touched = false := by
-  obtain ⟨_, _, _, _, _, _, _, run⟩ := ingress_single_run_iff.1 ran
-  cases run.receive with
-  | empty _ => cases found rfl
-  | frame _ _ _ _ _ _ _ finish _ =>
-    unfold sockets.upper.SocketSet.finish_poll at finish
-    exact (finish_egress_poll_bookkeeping p.storage.tcpLayer.rows finish).touchedFalse
+/-- A finished poll leaves no mark of a touched table. -/
+theorem _root_.StackGlue.Poll.TcpSlotPolled.untouched {slot : Usize} {before : p.TcpTable} {after : p.Sockets}
+    (polled : TcpSlotPolled p.tcp p.udp slot before after) : after.tcp.touched = false := by
+  obtain ⟨_, _, _, -, finish⟩ := polled
+  unfold sockets.upper.SocketSet.finish_poll at finish
+  exact (finish_egress_poll_bookkeeping p.storage.tcpLayer.rows finish).touchedFalse
 
 variable {call : PublicCall p before after} {s : Settings} {n : Nat} {m next : PublicModel p}
   {seen : List (PublicObservation p)} {items : List UdpItem} {g : Program} {r : Records}
@@ -80,9 +64,7 @@ theorem StandsWith.leaving_polled (stands : StandsWith codeOffsets s n before m 
   exact (stands.reached.leaving_kept reached stands.table stands.leaving call).left untouched _ now_ leaving slot
     (TcpTop.row_over rel nothing reads now over (place ▸ slot) (number now_ (place ▸ slot)))
 
-#print axioms poll_untouched
-#print axioms poll_egress_untouched
-#print axioms poll_ingress_single_untouched
+#print axioms TcpSlotPolled.untouched
 #print axioms StandsWith.leaving_polled
 
 end StackAccept

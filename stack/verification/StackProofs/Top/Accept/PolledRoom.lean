@@ -23,11 +23,15 @@ open StackGlue.Poll
 variable {p : PublicProfile} {o : Offsets} {s : Settings} {state after : p.State} {g told : Program} {r : Records}
 
 /-- `poll`, `poll_egress`, and a `poll_ingress_single` that found a frame, finish a poll. -/
-theorem tcp_slot_polled (call : PublicCall p state after) (slot : Usize)
-    (finished : match shownBy call with
-      | .poll .. | .pollEgress .. => True
-      | .pollOne _ answer => answer ≠ .None
-      | _ => False) : TcpSlotPolled p.tcp p.udp slot state.sockets.tcp after.sockets := by
+def FinishesPoll : ProgramCall → Prop
+  | .poll .. | .pollEgress .. => True
+  | .pollOne _ answer => answer ≠ .None
+  | _ => False
+
+theorem FinishesPoll.polls {call : ProgramCall} (finished : FinishesPoll call) : polls call = true := by
+  cases call <;> first | rfl | exact finished.elim
+
+theorem tcp_slot_polled (call : PublicCall p state after) (slot : Usize) (finished : FinishesPoll (shownBy call)) : TcpSlotPolled p.tcp p.udp slot state.sockets.tcp after.sockets := by
   have laws := p.storage.tcpLayer
   have entries := p.storage.tcpEntries
   cases call with
