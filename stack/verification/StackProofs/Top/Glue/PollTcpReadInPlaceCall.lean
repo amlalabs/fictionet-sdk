@@ -10,6 +10,7 @@ import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open Machines.Storage
+open TcpLayerStepClock (effNow stepped_eq step_clock_eq)
 
 set_option autoImplicit false
 
@@ -28,10 +29,14 @@ theorem tcp_step_clock_zero {mem : memory.Memory M B G C O} (host : Tcp M B G C 
     omega
   rw [ite_eq_right none_]
 
-/-- What `read_recv_at` took, as `readable` and RECEIVE at the host's clock. The row's own
-clock is at the host's, so the call leaves it as it was. -/
+/-- The clock of the table's host once a call of the table moved octets. -/
+abbrev tcpCallClock (table : sockets.tcp.TcpSockets M TE B G C O) : U64 := effNow table.host table.now
+
+/-- What `read_recv_at` took, as `readable` and RECEIVE at `now`. The row's own
+clock is there already, so the call leaves it as it was. -/
 theorem tcp_receive_of_read {mem : memory.Memory M B G C O}
-    (law : RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) {host : Tcp M B G C O} {at_ : Usize}
+    (law : RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) {host : Tcp M B G C O}
+    {now : U64} {at_ : Usize}
     {row row1 : conn.Conn B G} {back : Option (conn.Conn B G) → C} {first second : Slice U8} {count : Usize}
     (place : layer.Rows.row_mut mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst host.rows at_ = ok (some row, back))
     (owned : row.orphaned = false)
@@ -40,14 +45,15 @@ theorem tcp_receive_of_read {mem : memory.Memory M B G C O}
     (some_ : 0 < count.val) (held : count.val ≤ row.recv_buffer.len.val)
     (consumed : user.Conn.consume mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row count = ok row1)
-    (clock : host.clock.val ≤ row.now.val) :
+    (clock : (effNow host now).val ≤ row.now.val) :
     stream.Tcp.readable mem host ⟨at_, row.generation⟩ = ok (first, second) ∧
-      Tcp.host_call mem host 0#u64 (.ReceiveRead ⟨at_, row.generation⟩ count) =
-        ok (.Received count, { host with rows := back (some row1) }) := by
+      Tcp.host_call mem host now (.ReceiveRead ⟨at_, row.generation⟩ count) =
+        ok (.Received count, { host with clock := effNow host now, rows := back (some row1) }) := by
   constructor
   · exact (TcpEffect.readable_effect _ _ _ _).mpr (.live ((TcpEffect.named_effect _ _ _ _).mpr
       (.live (rowsLawful_row_of_row_mut law place) ⟨rfl, owned⟩)) ready)
-  · have later : ¬ host.clock > row.now := fun less => absurd (show row.now.val < host.clock.val from less) (by omega)
+  · have later : ¬ effNow host now > row.now := fun less =>
+      absurd (show row.now.val < (effNow host now).val from less) (by omega)
     have takes : (if count < row.recv_buffer.len then ok count else ok row.recv_buffer.len) = ok count := by
       by_cases less : count < row.recv_buffer.len
       · rw [ite_eq_left less]
@@ -55,7 +61,7 @@ theorem tcp_receive_of_read {mem : memory.Memory M B G C O}
           have : ¬ count.val < row.recv_buffer.len.val := less
           omega)]
     have unread : row.recv_buffer.len > 0#usize := show 0 < row.recv_buffer.len.val by omega
-    rw [TcpEffect.Tcp.host_call_eq, tcp_step_clock_zero, Std.bind_ok, Std.uncurry_apply_pair]
+    rw [TcpEffect.Tcp.host_call_eq, step_clock_eq, stepped_eq, Std.bind_ok, Std.uncurry_apply_pair]
     dsimp only
     unfold Tcp.host_receive
     rw [place, Std.bind_ok, Std.uncurry_apply_pair]
@@ -78,7 +84,7 @@ theorem tcp_receive_of_read {mem : memory.Memory M B G C O}
 theorem tcp_read_into_outcome {tcp : sockets.TcpMemory M TE B G C O} {ts ts' : sockets.tcp.TcpSockets M TE B G C O}
     {at_ : Usize} {out written : Slice U8} {answer : core.result.Result Usize sockets.tcp.RecvError}
     (run : sockets.tcp_data.TcpSockets.read_into tcp ts at_ out = ok (answer, ts', written)) :
-    ∃ said host, stream.Tcp.read_recv_at tcp.fictionet_layer_tcpmemoryMemoryInst ts.host at_ out =
+    ∃ said host, stream.Tcp.read_recv_at tcp.fictionet_layer_tcpmemoryMemoryInst ts.host ts.now at_ out =
         ok (said, host, written) ∧ ts'.host = host ∧ ∀ count owes, said = .Ok (count, owes) → answer = .Ok count := by
   unfold sockets.tcp_data.TcpSockets.read_into at run
   obtain ⟨⟨said, host, out1⟩, read, run⟩ := Library.bind_ok_inv run

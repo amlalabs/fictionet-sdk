@@ -31,7 +31,7 @@ theorem keepsProgram_setTcpOptions_ok (handle : sockets.TcpHandle) (minted : han
       (PublicCall.setTcpOptions (p := p) (before := before) handle minted asked (.Ok ()) next ran) := by
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (opens := fun _ => False) (timed := true) ran
+    (opens := fun _ => False) ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢
   obtain ⟨old, settings, written, taken, sets⟩ := tcp_options_written minted ran named
@@ -86,8 +86,8 @@ row has the generation it had. -/
 private theorem StandsWith.left_by_settlement {o : Offsets} {n : Nat} {m : PublicModel p} {g : Program} {r : Records}
     (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64) {slot : Usize}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot)) {opens : Usize → Prop}
-    {timed : Bool} {next : p.TcpTable} {pre : List (TcpSettleCall × TcpSettleAnswer)}
-    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp
+    {next : p.TcpTable} {pre : List (TcpSettleCall × TcpSettleAnswer)}
+    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp
       (pre ++ [(.inr (.inl slot), .inr (.inl false))]) next)
     (quiet : ∀ c ∈ pre, NumbersWithin (fun _ => False) c.1 c.2) :
     g.nm handle ≠ none ∧ ∀ i row, SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst next.host i row →
@@ -146,7 +146,7 @@ theorem keepsProgram_removeTcp_ok (handle : sockets.TcpHandle) (minted : handle.
       (PublicCall.removeTcp (p := p) (before := before) handle minted (.Ok ()) next ran) := by
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_remove_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (timed := true) p.storage.tcpLayer.rows ran
+    p.storage.tcpLayer.rows ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢
   obtain ⟨-, ⟨es, entries, -⟩, -⟩ := stands.program.tcpPlaces
@@ -172,7 +172,7 @@ theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle
       (PublicCall.releaseTcp (p := p) (before := before) handle minted (.Ok ()) next ran) := by
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_release_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (timed := true) p.storage.tcpLayer.rows ran
+    p.storage.tcpLayer.rows ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢
   obtain ⟨-, ⟨es, entries, -⟩, -⟩ := stands.program.tcpPlaces

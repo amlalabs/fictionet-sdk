@@ -34,7 +34,7 @@ fn close(h: &mut Host, now: u64) {
 /// A pair with `TEXT` from A received, acknowledged and unread at B.
 fn unread() -> (Host, Host) {
     let (mut a, mut b) = pair(Opts::PLAIN, 1);
-    assert_eq!(a.write_send_at(0, TEXT), Ok(TEXT.len()));
+    assert_eq!(a.write_send_at(2, 0, TEXT), Ok(TEXT.len()));
     settle(&mut a, &mut b, 2);
     assert_eq!(a.rows[0].send_buffer.len, 0, "acknowledged");
     (a, b)
@@ -55,7 +55,7 @@ fn gives_text_then(h: &mut Host, now: u64, end: TcpError) {
     assert_eq!(receive(h, 0), TcpHostAnswer::Received(0));
     assert_eq!(receive(h, 2), TcpHostAnswer::Received(2));
     let mut out = [0; 2];
-    assert_eq!(h.read_recv_at(0, &mut out).map(|r| r.0), Ok(2));
+    assert_eq!(h.read_recv_at(now, 0, &mut out).map(|r| r.0), Ok(2));
     assert_eq!(out, TEXT[2..4]);
     assert_eq!(h.readable(name).0, &TEXT[4..]);
     assert_eq!(receive(h, 64), TcpHostAnswer::Received(TEXT.len() - 4));
@@ -69,7 +69,7 @@ fn ends(h: &mut Host, now: u64, end: TcpError) {
         assert!(!h.row_ready(0) & !h.row_may_recv(0));
         assert_eq!(h.readable(name), (&[][..], &[][..]));
         assert_eq!(h.read_refusal(name), Some(end));
-        assert_eq!(h.read_recv_at(0, &mut [0; 4]), Err(end));
+        assert_eq!(h.read_recv_at(now, 0, &mut [0; 4]), Err(end));
         for count in [0, 1] {
             assert_eq!(
                 h.host_call(now, TcpHostCall::ReceiveRead { name, count }),
@@ -141,7 +141,7 @@ fn user_timeout_and_retransmission_limit() {
         if user_timeout {
             b.rows[0].set_user_timeout(5_000);
         }
-        assert_eq!(b.write_send_at(0, b"lost"), Ok(4));
+        assert_eq!(b.write_send_at(2, 0, b"lost"), Ok(4));
         let mut now = 3;
         while b.rows[0].incarnation.state != State::Closed {
             assert!(now < 1_000_000, "the connection never gave up");
@@ -274,7 +274,7 @@ fn time_wait_with_text_unread_is_not_handed_to_a_listener() {
         };
         let _ = a.connect(0, ends_of_a, 1).unwrap();
         settle(&mut a, &mut b, 1);
-        assert_eq!(a.write_send_at(0, TEXT), Ok(TEXT.len()));
+        assert_eq!(a.write_send_at(2, 0, TEXT), Ok(TEXT.len()));
         settle(&mut a, &mut b, 2);
         close(&mut b, 3);
         settle(&mut a, &mut b, 3);

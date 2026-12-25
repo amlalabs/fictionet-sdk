@@ -14,12 +14,12 @@ namespace StackGlue.Poll
 
 /-- `send_room` calls no host; the octets the caller wrote lie in free room. -/
 theorem PublicReached.tcp_send_room_calls {p : PublicProfile} {before : p.State} {model : PublicModel p}
-    (reached : PublicReached p before model) {opens : Usize → Prop} {timed : Bool} {handle : sockets.TcpHandle}
+    (reached : PublicReached p before model) {opens : Usize → Prop} {handle : sockets.TcpHandle}
     {answer : core.result.Result (Slice U8) sockets.tcp.SendError}
     {back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable} {written : Slice U8}
     (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (answer, back))
     (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
-    TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens timed before.sockets.tcp []
+    TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens before.sockets.tcp []
       (back (loanReturned answer written)) := by
   have clock := (((StackEffect.Kept.send_room_leaves (tcp := p.tcp) (StackEffect.Kept.TableKept.refl _)).of_run ran)
       (loanReturned answer written)).clock

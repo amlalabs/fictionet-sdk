@@ -181,7 +181,7 @@ theorem tellsCall_setTcpOptions (handle : sockets.TcpHandle) (minted : handle.ta
     (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (answer, next)) :
     TellsCall o s (PublicCall.setTcpOptions (p := p) (before := before) handle minted options answer next ran) := by
   obtain ⟨calls, named, -⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
-    (opens := fun _ => True) (timed := true) ran
+    (opens := fun _ => True) ran
   refine tellsCall_tcp named fun steps step stands _ _ _ _ => ?_
   cases answer with
   | Ok done => exact ⟨_, tellsTcp_options_ok stands.program minted ran named _ rfl step⟩

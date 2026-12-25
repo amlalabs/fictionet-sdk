@@ -36,7 +36,7 @@ theorem fresh_row (program : ProgramOf o s before g r) (live : TcpTableLive p m 
   have held : fresh ∈ fresh :: g.tcps := List.mem_cons_self ..
   obtain ⟨_, minted, -⟩ := (of_.tcps fresh).mp held
   obtain ⟨calls, named, made⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (opens := fun _ => False) (timed := true) set
+    (opens := fun _ => False) set
   obtain ⟨old, settings, written, taken, sets⟩ := tcp_options_written minted set named
   have was := of_.tcp fresh old written.was
   have unnamed : (g.withoutTcp fresh).nm fresh = none := by simp [Program.withoutTcp, put]
@@ -88,7 +88,7 @@ theorem fresh_row_apart {endpoint : sockets.ListenEndpoint} {row : Option socket
   | @listening fresh _ _ _ add set listen =>
     obtain ⟨-, -, apart, -⟩ := fresh_row program live add set
     obtain ⟨_, again, listened⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-      (opens := (· = UScalar.cast .Usize fresh.row)) (timed := true) p.storage.tcpLayer.rows (fun _ => tcp_row_of_slot)
+      (opens := (· = UScalar.cast .Usize fresh.row)) p.storage.tcpLayer.rows (fun _ => tcp_row_of_slot)
       listen
     cases Library.ok_inj ((fresh_row_calls program live add set listen named).symm.trans again)
     refine fun c mem => (listened.1.within c mem).mono (more := (· ≠ UScalar.cast .Usize h.row)) fun _ is same =>

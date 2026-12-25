@@ -17,9 +17,9 @@ variable {p : PublicProfile} {before : p.State} {m : PublicModel p} {one : p.Tcp
 
 local notation "TcpMem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
-theorem TcpTableLive.write_send_at (live : TcpTableLive p m one) (at_ : Usize) (data : Slice U8) :
-    ∃ answer next, stream.Tcp.write_send_at TcpMem one.host at_ data = ok (answer, next) := by
-  suffices returns : ∃ r, stream.Tcp.write_send_at TcpMem one.host at_ data = ok r by
+theorem TcpTableLive.write_send_at (live : TcpTableLive p m one) (now : U64) (at_ : Usize) (data : Slice U8) :
+    ∃ answer next, stream.Tcp.write_send_at TcpMem one.host now at_ data = ok (answer, next) := by
+  suffices returns : ∃ r, stream.Tcp.write_send_at TcpMem one.host now at_ data = ok r by
     obtain ⟨⟨answer, next⟩, run⟩ := returns
     exact ⟨answer, next, run⟩
   unfold stream.Tcp.write_send_at
@@ -49,7 +49,10 @@ theorem TcpTableLive.write_send_at (live : TcpTableLive p m one) (at_ : Usize) (
       simp only [limits, writes, Std.bind_ok, uncurry_apply_pair]
       split
       · exact ⟨_, rfl⟩
-      · split <;> exact ⟨_, rfl⟩
+      · split
+        · simp only [TcpLayerStepClock.step_clock_eq, Std.bind_ok, uncurry_apply_pair]
+          exact ⟨_, rfl⟩
+        · exact ⟨_, rfl⟩
 
 theorem PublicReached.tcpSendSlice_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) (data : Slice U8) :
@@ -70,7 +73,7 @@ theorem PublicReached.tcpSendSlice_returns (reached : PublicReached p before m) 
       · obtain ⟨dropped, drops⟩ := tcp_drop_room_returns before.sockets.tcp slot
         exact ⟨dropped, drops, reached.tcpLive.of_host (tcp_drop_room_host drops)⟩
       · exact ⟨_, rfl, reached.tcpLive⟩
-    obtain ⟨answer, next, writes⟩ := live.write_send_at slot data
+    obtain ⟨answer, next, writes⟩ := live.write_send_at dropped.now slot data
     simp only [drops, writes, Std.bind_ok, uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input]
     cases answer with
     | Err _ => exact ⟨_, rfl⟩

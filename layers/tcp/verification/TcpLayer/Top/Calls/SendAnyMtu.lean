@@ -15,10 +15,10 @@ namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s s' : Tcp M Bf Rn Rw Ow}
 
-theorem write_send_at_any_mtu {place : Usize} {data : Slice U8}
+theorem write_send_at_any_mtu {now : U64} {place : Usize} {data : Slice U8}
     {answer : core.result.Result Usize fictionet_interface_streams.tcp.TcpError}
-    (ran : stream.Tcp.write_send_at mem s place data = ok (answer, s')) (mtu : U32) :
-    stream.Tcp.write_send_at mem { s with device_mtu := mtu } place data =
+    (ran : stream.Tcp.write_send_at mem s now place data = ok (answer, s')) (mtu : U32) :
+    stream.Tcp.write_send_at mem { s with device_mtu := mtu } now place data =
       ok (answer, { s' with device_mtu := mtu }) :=
   TcpEffect.write_send_at_any_mtu mem ran mtu
 

@@ -30,7 +30,7 @@ theorem tellsCall_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag �
     (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (.Ok (), next)) :
     TellsCall o s (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Ok ()) next ran) := by
   have calls_ mtu := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := mtu) (opens := fun _ => True)
-    (timed := true) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
+    p.storage.tcpLayer.rows (fun _ _ => trivial) ran
   obtain ⟨calls, named, -⟩ := calls_ 0#u32
   refine tellsCall_tcp named @fun _ m _ _ _ _ stands _ _ _ _ => ?_
   obtain ⟨_, again, made⟩ := calls_ m.base.mtu
@@ -45,7 +45,7 @@ theorem tellsCall_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag �
       remote from_ = ok (.Ok (), next, cx')) :
     TellsCall o s (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran) := by
   have calls_ mtu device := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := mtu) (opens := fun _ => True)
-    (timed := true) p.storage.tcpLayer.rows device (fun _ _ => trivial) ran
+    p.storage.tcpLayer.rows device (fun _ _ => trivial) ran
   obtain ⟨calls, named, -⟩ := calls_ _ rfl
   refine tellsCall_tcp named @fun _ m _ _ _ step stands shown _ _ _ => ?_
   obtain ⟨_, again, made⟩ := calls_ m.base.mtu stands.reached.lower.deviceMtu
@@ -66,11 +66,11 @@ theorem tellsCall_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag �
 
 /-- The row `accept` took for the listener, or that it has none. -/
 theorem StandsWith.next_row {listener : sockets.listener.Listening} {fresh : Option sockets.TcpHandle} {last : p.Sockets}
-    {calls : List (TcpSettleCall × TcpSettleAnswer)} {opens : Usize → Prop} {timed : Bool}
+    {calls : List (TcpSettleCall × TcpSettleAnswer)} {opens : Usize → Prop}
     (stands : StandsWith o s n before m g r)
     (arm : ListenFreshRun p.tcp p.udp before.sockets listener.«local» listener.options (.Ok fresh) last)
     (named : tcpListenFreshCalls p.tcp p.udp before.sockets listener.«local» listener.options = ok calls)
-    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls last.tcp)
+    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls last.tcp)
     (steps : List TcpLayerTopJoin.TcpSettleEv) (step : Step) :
     ∃ told, NextRow (userCalls (tcpHostEvents calls)) g told s (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
       listener { listener with row := fresh } := by
@@ -97,7 +97,7 @@ theorem tellsCall_accept_none (listener kept : sockets.listener.Listening)
     (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener = ok (.Ok none, next, kept)) :
     TellsCall codeOffsets s
       (PublicCall.accept (p := p) (before := before) listener minted (.Ok none) next kept ran) := by
-  have calls_ mtu := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := mtu) (timed := true)
+  have calls_ mtu := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := mtu)
     p.storage.tcpLayer.rows ran
   obtain ⟨calls, named, -⟩ := calls_ 0#u32
   refine tellsCall_tcp named @fun _ m g _ steps step stands _ silent _ _ => ?_

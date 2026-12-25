@@ -31,9 +31,9 @@ private theorem tellsTcp_sendSlice_taken (stands : StandsWith codeOffsets s n be
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {data : Slice U8} {count at_ : Usize}
     {next : p.TcpTable} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
-    (wrote : fictionet_layer_tcp.stream.Tcp.write_send_at TcpMem before.sockets.tcp.host at_ data =
+    (wrote : fictionet_layer_tcp.stream.Tcp.write_send_at TcpMem before.sockets.tcp.host before.sockets.tcp.now at_ data =
       ok (.Ok count, next.host))
-    (named : tcpWriteCalls TcpMem before.sockets.tcp.host at_ data = ok calls)
+    (named : tcpWriteCalls TcpMem before.sockets.tcp.host before.sockets.tcp.now at_ data = ok calls)
     (reached' : PublicReached p (before.withTcp next) m') (records' : RecordsOf n m' r') (holds' : HoldsSettings s m')
     (step : Step) :
     ∃ told, TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents calls)) g told
@@ -63,7 +63,7 @@ private theorem tellsTcp_sendSlice_refused (stands : StandsWith codeOffsets s n 
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {data : Slice U8} {at_ : Usize} {why : TcpError}
     {next : p.TcpTable}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
-    (wrote : fictionet_layer_tcp.stream.Tcp.write_send_at TcpMem before.sockets.tcp.host at_ data =
+    (wrote : fictionet_layer_tcp.stream.Tcp.write_send_at TcpMem before.sockets.tcp.host before.sockets.tcp.now at_ data =
       ok (.Err why, next.host)) (step : Step) :
     ∃ told, TellsTcp codeOffsets s r step [] g told (.tcpSend handle data.val (.Err .InvalidState)) := by
   refine ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, ?_⟩

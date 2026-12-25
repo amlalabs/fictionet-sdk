@@ -32,9 +32,7 @@ exactly those calls and their answers. TCP's own log (`tcpLog`) goes on by `step
 `steps` is empty. With a host call `steps` is STILL FREE here, NOT FIXED: it is whatever TCP's relation holds
 with after the calls, since no fact of the TCP layer names the step of a host call from the run. Of the
 entries among them, the OPEN of each name answered, and each CLOSE, RELEASE, ABORT and new R2, are tied to
-the calls (`onRecord`). They are on the clock of
-the TCP table (`timed`), but for `tcpSendSlice` and `tcpRecvSlice` (`tcpByPlace`): TCP makes their SEND and
-RECEIVE by the row's place, at no time, and no fact of the TCP layer has these steps at the table's clock.
+the calls (`onRecord`). They are on the clock of the TCP table (`timed`).
 Stated so far for: `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom`, `setTcpOptions`, `tcpRecvSlice`,
 `tcpSendSlice`, `removeTcp`, `releaseTcp`, `listen`, `connect`, `accept`, `tcpSendWritten`.
 
@@ -80,11 +78,6 @@ def PublicCall.layerFree {before after : p.State} : PublicCall p before after �
   | .udpStatus .. | .udpOptions .. | .udpPeek .. | .udpPeekSlice .. => true
   | _ => false
 
-/-- The two calls that make a SEND or a RECEIVE on a row by its place, which take no time. -/
-def PublicCall.tcpByPlace {before after : p.State} : PublicCall p before after → Bool
-  | .tcpSendSlice .. | .tcpRecvSlice .. => true
-  | _ => false
-
 /-- What the answer of a poll tells: a socket changed, or no frame was read. `poll_maintenance` has none. -/
 def PublicCall.Tells {before after : p.State} : PublicCall p before after → Prop
   | .poll _ answer .. | .pollEgress _ answer .. => answer ≠ .None
@@ -106,8 +99,7 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
       (calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)) (named : call.TcpCallsOf calls)
       (steps : List TcpLayerTopJoin.TcpSettleEv) (quiet : calls = [] → steps = [])
       (onRecord : CallsOnRecord calls steps) (model : PublicModel p)
-      (timed : call.tcpByPlace = false →
-        Machines.Calls.Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps))
+      (timed : Machines.Calls.Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps))
       (opened : NamedByOpens calls) :
       PublicCall.Saw call model (model.tcpRan steps calls) (tcpRanSeen steps calls)
   /-- A poll is quiet for Link and IP, its answer tells of what the transports heard, and TCP's events are on
@@ -161,20 +153,19 @@ theorem PublicCall.StepsSaw.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     {opens : Usize → Prop} {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)}
     (named : call.TcpCallsOf calls)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens (!call.tcpByPlace) before.sockets.tcp calls
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens before.sockets.tcp calls
       next)
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=
   let ⟨steps, quiet, onRecord, timed, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran.1 ran.2.1 ip
-  ⟨_, _, .tcp call calls named steps quiet onRecord model (fun at_ => timed (by rw [at_]; rfl))
-    ran.1.named_by_opens, valid, after⟩
+  ⟨_, _, .tcp call calls named steps quiet onRecord model timed ran.1.named_by_opens, valid, after⟩
 
 /-- A call on the TCP table whose host calls are the ones its code made. -/
 theorem PublicCall.StepsSaw.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     {opens : Usize → Prop} {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)}
     (named : call.TcpCallsOf calls)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens (!call.tcpByPlace) before.sockets.tcp calls
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens before.sockets.tcp calls
       next)
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=

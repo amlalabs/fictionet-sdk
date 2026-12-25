@@ -25,22 +25,22 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem write_given_up_refused (rel : TcpRel mem laws config key cookieKey deviceMtu s log h)
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (toHostLog (project log)) cs (tcpCookieTags cookieKey)) (place : Usize) (data : Slice U8)
+      (toHostLog (project log)) cs (tcpCookieTags cookieKey)) (now : U64) (place : Usize) (data : Slice U8)
     (free : ∀ nm ∈ names (toHostLog (project log)), nameRow nm = place.val →
       recordAt cs (toHostLog (project log)) nm ≠ ⟨[], []⟩ → NameReleased (project log) nm) :
-    ∃ s', stream.Tcp.write_send_at mem s place data = ok (.Err .ConnectionDoesNotExist, s') := by
+    ∃ s', stream.Tcp.write_send_at mem s now place data = ok (.Err .ConnectionDoesNotExist, s') := by
   obtain ⟨seat, back, read, select⟩ := laws.rows.1 s.rows place
   obtain ⟨-, _, base, named, -⟩ := rel
   have base := base.toRel
   obtain ⟨own, ownReads, rows, -, -⟩ := base.witness
   cases seat with
-  | none => exact ⟨_, TcpEffect.write_send_at_vacant mem s place data select⟩
+  | none => exact ⟨_, TcpEffect.write_send_at_vacant mem s now place data select⟩
   | some row =>
   have slot : SlotSome mem s place row :=
     slotSome_of_read laws (rows.count_ok.imp fun _ found => found.1) read
   have ours := (named.rows place row slot).released
   cases orphan : row.orphaned with
-  | true => exact ⟨_, TcpEffect.write_send_at_released mem s place data select orphan⟩
+  | true => exact ⟨_, TcpEffect.write_send_at_released mem s now place data select orphan⟩
   | false =>
   -- A row the application holds here has no connection, for each one left open was released.
   have closed : row.state = .Closed := by
@@ -63,6 +63,6 @@ theorem write_given_up_refused (rel : TcpRel mem laws config key cookieKey devic
     change row.incarnation.state = _ at closed
     unfold TcpEffect.sendRefusal
     rw [fin, closed]
-  exact ⟨_, TcpEffect.write_send_at_refused mem s place data select orphan refusal (TcpEffect.tcp_error_of_eq _)⟩
+  exact ⟨_, TcpEffect.write_send_at_refused mem s now place data select orphan refusal (TcpEffect.tcp_error_of_eq _)⟩
 
 end TcpTop

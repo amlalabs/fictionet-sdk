@@ -182,8 +182,8 @@ theorem status_none_closed_log (rel : TcpRel mem laws config key cookieKey devic
 /-- What `write_send_at` does on a row the user holds: it refuses, the positions are used up, or it takes what fits. -/
 private theorem write_send_at_cases (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
-    (held : row.orphaned = false) {data : Slice U8} {answer : core.result.Result Usize TcpError}
-    {s' : Tcp M Bf Rn Rw Ow} (ran : stream.Tcp.write_send_at mem s nm.row data = ok (answer, s')) :
+    (held : row.orphaned = false) {now : U64} {data : Slice U8} {answer : core.result.Result Usize TcpError}
+    {s' : Tcp M Bf Rn Rw Ow} (ran : stream.Tcp.write_send_at mem s now nm.row data = ok (answer, s')) :
     ((∃ e, answer = .Err e) ∧ (TcpEffect.sendRefusal row ≠ none ∨ TcpEffect.sendRefusal row = none ∧
       seq.LIMIT.val ≤ row.send.una.val + TcpLayerAnswers.sendSize laws row + 4 + seq.CYCLE.val)) ∨
     TcpEffect.sendRefusal row = none ∧ ∃ count ring, answer = .Ok count ∧
@@ -199,20 +199,20 @@ private theorem write_send_at_cases (rel : TcpRel mem laws config key cookieKey 
     obtain ⟨told, says_⟩ : ∃ told, tcp_error_of why = ok told := by
       rw [TcpEffect.tcp_error_of_eq]; cases why <;> exact ⟨_, rfl⟩
     exact .inl ⟨⟨_, (Library.ok_pair_inj (ran.symm.trans
-      (TcpEffect.write_send_at_refused mem s _ data place held refusal says_))).1⟩, .inl nofun⟩
+      (TcpEffect.write_send_at_refused mem s _ _ data place held refusal says_))).1⟩, .inl nofun⟩
   | none =>
     obtain ⟨past, limit, within⟩ := TcpLayerTopDataUser.user_send_past_limit_spec
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) row
     cases past with
     | true =>
       exact .inl ⟨⟨_, (Library.ok_pair_inj (ran.symm.trans
-        (TcpEffect.write_send_at_past mem s _ data place held refusal limit))).1⟩,
+        (TcpEffect.write_send_at_past mem s _ _ data place held refusal limit))).1⟩,
         .inr ⟨rfl, Nat.not_lt.mp fun below => nomatch within.mpr below⟩⟩
     | false =>
       obtain ⟨count, ring, wrote, -, -, took, -, len, -⟩ :=
         TcpLayerTopDataRing.ring_write_spec (bufLaw laws) row.send_buffer data wf
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans
-        (TcpEffect.write_send_at_taken mem s _ data place held refusal limit wrote))
+        (TcpEffect.write_send_at_taken mem s _ _ data place held refusal limit wrote))
       exact .inr ⟨rfl, count, ring, rfl, size ▸ took, len,
         ((laws.rows.2.1 _ _ _ _ place _).2 nm.row).trans (ite_eq_left rfl)⟩
 
@@ -220,9 +220,9 @@ private theorem write_send_at_cases (rel : TcpRel mem laws config key cookieKey 
 before the call the connection was not ended in any reading, and after the step if
 `count < data.length` the send buffer is full in the RFC log (`BufferFull`). -/
 theorem write_send_at_ok_log (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (owns : RowOwnsName mem s nm) {data : Slice U8} {count : Usize}
+    (owns : RowOwnsName mem s nm) {now : U64} {data : Slice U8} {count : Usize}
     {s' : Tcp M Bf Rn Rw Ow}
-    (ran : stream.Tcp.write_send_at mem s nm.row data = ok (.Ok count, s')) :
+    (ran : stream.Tcp.write_send_at mem s now nm.row data = ok (.Ok count, s')) :
     count.val ≤ data.length ∧
     (∀ ds, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (project l)) ds (tcpCookieTags cookieKey) →
@@ -244,8 +244,8 @@ data in the RFC log (`TakesNoData`), or it has reached the sequence-position lim
 (`PositionsUsed`). -/
 theorem write_send_at_err_refused (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (owns : RowOwnsName mem s nm)
-    {data : Slice U8} {e : TcpError} {s' : Tcp M Bf Rn Rw Ow}
-    (ran : stream.Tcp.write_send_at mem s nm.row data = ok (.Err e, s')) :
+    {now : U64} {data : Slice U8} {e : TcpError} {s' : Tcp M Bf Rn Rw Ow}
+    (ran : stream.Tcp.write_send_at mem s now nm.row data = ok (.Err e, s')) :
     (ConnectionLog config key cookieKey deviceMtu l nm fun _ log => ¬ takesDataLog log) ∨
     (ConnectionLog config key cookieKey deviceMtu l nm fun c log =>
       2 ^ 62 - 3 * 2 ^ 32 - 4 ≤ ackedStreamOffset c.agreed (proj (entries log)) + config.send_bytes.val) := by

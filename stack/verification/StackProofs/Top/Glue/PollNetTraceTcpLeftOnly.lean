@@ -47,13 +47,13 @@ theorem tcp_left_meets_rfc :
         fun left => (left.leave rel.1 control unfinished).append_log, at_, on⟩⟩
 
 /-- `TcpHostRan.stepped` with that clause: the host's calls offer TCP no packet. -/
-theorem TcpHostRan.stepped_left {opens : Usize → Prop} {timed : Bool} {now : U64}
+theorem TcpHostRan.stepped_left {opens : Usize → Prop} {now : U64}
     {host last : fictionet_layer_tcp.Tcp TM B G C O} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
+    (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
     (live : TcpLeftRel mem laws config key cookieKey deviceMtu host log events) :
     ∃ steps, TcpLeftRel mem laws config key cookieKey deviceMtu last (log ++ steps) (events ++ tcpHostEvents calls) ∧
       (calls = [] → steps = []) ∧ CallsOnRecord calls steps ∧
-      (timed = true → ∀ from_,
+      (∀ from_,
         Stamped (TcpTop.tcpForm config key cookieKey deviceMtu) from_ now log →
         Stamped (TcpTop.tcpForm config key cookieKey deviceMtu) from_ now (log ++ steps)) := by
   obtain ⟨steps, after, rest⟩ := ran.stepped live.1

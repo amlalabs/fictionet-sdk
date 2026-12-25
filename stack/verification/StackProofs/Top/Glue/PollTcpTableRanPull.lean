@@ -13,7 +13,6 @@ namespace StackGlue.Poll
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
-    {timed : Bool}
 
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpRows" =>
@@ -37,7 +36,7 @@ partial_fixpoint
 /-- The loop makes the host calls `tcpPullCalls` names. -/
 theorem tcp_reports_taken_calls {now : U64} {ts ts' : TcpSocks} (taken : StackEffect.ReportsTaken tcp now ts ts') :
     ∃ calls, tcpPullCalls tcp now ts = ok calls ∧
-      TcpHostRan TcpMem laws mtu opens timed now (tcpAtMtu ts.host mtu) calls (tcpAtMtu ts'.host mtu) ∧
+      TcpHostRan TcpMem laws mtu opens now (tcpAtMtu ts.host mtu) calls (tcpAtMtu ts'.host mtu) ∧
       ts'.host.device_mtu = ts.host.device_mtu := by
   have ignores := tcp_pull_ignores_mtu (mem := TcpMem) now
   induction taken with
@@ -82,7 +81,7 @@ theorem tcp_reports_taken_calls {now : U64} {ts ts' : TcpSocks} (taken : StackEf
 /-- `pull_reports` makes the host calls `tcpPullCalls` names. -/
 theorem tcp_pull_reports_calls {ts ts' : TcpSocks} {pulled : Bool}
     (run : sockets.tcp.TcpSockets.pull_reports tcp ts ts.now = ok (pulled, ts')) :
-    ∃ calls, tcpPullCalls tcp ts.now ts = ok calls ∧ TcpTableRanCalls tcp laws mtu opens timed ts calls ts' :=
+    ∃ calls, tcpPullCalls tcp ts.now ts = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' :=
   let ⟨calls, named, ran, kept⟩ :=
     tcp_reports_taken_calls (laws := laws) (mtu := mtu) (StackEffect.tcpSockets_pull_reports_taken run)
   ⟨calls, named, ran, .inl kept, ((StackEffect.Kept.pull_reports_leaves (StackEffect.Kept.TableKept.refl _)).of_run run).clock⟩
@@ -246,7 +245,7 @@ theorem tcp_pull_reports_entries
 /-- The same at any time `now`, not only the clock of the table: the calls alone. -/
 theorem tcp_pull_reports_host_ran {ts ts' : TcpSocks} {now : U64} {pulled : Bool}
     (run : sockets.tcp.TcpSockets.pull_reports tcp ts now = ok (pulled, ts')) :
-    ∃ calls, TcpHostRan TcpMem laws mtu opens timed now (tcpAtMtu ts.host mtu) calls (tcpAtMtu ts'.host mtu) :=
+    ∃ calls, TcpHostRan TcpMem laws mtu opens now (tcpAtMtu ts.host mtu) calls (tcpAtMtu ts'.host mtu) :=
   let ⟨calls, _, ran, _⟩ := tcp_reports_taken_calls (StackEffect.tcpSockets_pull_reports_taken run)
   ⟨calls, ran⟩
 

@@ -108,11 +108,11 @@ private theorem answered_of_listen {m next : PublicModel p} {seen : List (Public
     cases call with
     | listen _ _ _ _ _ ran =>
       obtain ⟨calls, has, made⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
-        (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
+        (opens := fun _ => True) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
       exact ⟨calls, has, made.1.answered⟩
     | accept _ _ _ _ _ ran =>
       obtain ⟨calls, has, made, -⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
-        (timed := true) p.storage.tcpLayer.rows ran
+        p.storage.tcpLayer.rows ran
       exact ⟨calls, has, made.1.answered⟩
     | _ => rcases which with ⟨_, _, _, is⟩ | ⟨_, _, _, is⟩ <;> cases is
   obtain ⟨steps, -, -, rfl⟩ := saw.of_tcp has

@@ -51,7 +51,7 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
   | removeTcp _ _ _ _ ran => exact unwritten (tcp_remove_only ran)
   | releaseTcp _ _ _ _ ran => exact unwritten (tcp_release_only ran)
   | accept _ _ _ _ _ ran =>
-    obtain ⟨_, _, _, rest⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := 0#u32) (timed := true)
+    obtain ⟨_, _, _, rest⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
       p.storage.tcpLayer.rows ran
     exact unwritten rest
   | addUdp _ _ ran =>

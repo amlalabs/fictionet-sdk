@@ -101,7 +101,7 @@ theorem tcp_send_written_cases {laws : TcpLayerTopInv.TcpStorageLaws TcpMem}
 
 /-- `send_written` makes the host calls `tcpSendWrittenCalls` names. -/
 theorem public_tcp_send_written_calls {laws : TcpLayerTopInv.TcpStorageLaws TcpMem} {mtu : U32} {opens : Usize → Prop}
-    {timed : Bool} (entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+ (entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     (buffers : BufferAsRefInjective tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
     {ts ts' : TcpSocks}
@@ -109,7 +109,7 @@ theorem public_tcp_send_written_calls {laws : TcpLayerTopInv.TcpStorageLaws TcpM
     {h : sockets.TcpHandle} {count : Usize} {answer : core.result.Result Unit sockets.tcp.SendError}
     (run : sockets.tcp_data.TcpSockets.send_written tcp ts h count = ok (answer, ts')) :
     ∃ calls, tcpSendWrittenCalls tcp laws ts h count = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
+      TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
   have clock := ((StackEffect.Kept.send_written_leaves (StackEffect.Kept.TableKept.refl _)).of_run run).clock
   obtain ⟨calls, made, case_⟩ := tcp_send_written_cases (laws := laws) entries run
   refine ⟨calls, made, ?_⟩

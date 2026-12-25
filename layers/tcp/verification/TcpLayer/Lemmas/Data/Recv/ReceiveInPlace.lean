@@ -8,17 +8,17 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 
 /-! # A RECEIVE on a row of the table
 
-The table copies unread octets out of a row and consumes them there (`read_recv_at`). It moves
-no clock, neither the host's nor the row's. For the record it is the RECEIVE of those octets at
-the host's clock, on a row in any state: a CLOSED one still gives what arrived in order. A read that
-gives no octet, or that the row refuses, leaves the row as it was. -/
+The table copies unread octets out of a row and consumes them there (`read_recv_at`). It steps
+the host's clock to the time of the call when it takes an octet, and leaves the row's. For the record it
+is the RECEIVE of those octets at that time, on a row in any state: a CLOSED one still gives what arrived
+in order. A read that gives no octet, or that the row refuses, leaves the row as it was. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopDataRing TcpLayerTopDataUserHelpers
-open TcpLayerTopRowsInvPlus
+open TcpLayerTopRowsInvPlus TcpLayerStepClock
 
 set_option autoImplicit false
 
@@ -50,7 +50,7 @@ theorem receive_in_place_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} (passed : callTime now ≤ s.clock.val)
+    (now : U64)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {nm : fictionet_interface_streams.tcp.TcpName} {asked : Usize} (data : Slice U8)
     {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -60,7 +60,8 @@ theorem receive_in_place_plus
     {x : fictionet_interface_streams.tcp.TcpHostAnswer × List U8} (ran : ReadInPlace laws row asked x row') :
     ∃ es, es = TcpLayerTopRowsInvPlus.receiveSteps mem s nm (.ReceiveRead nm asked, data)
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) x ∧
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := back (some row') } (l ++ es)
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu
+        { s with clock := effNow s now, rows := back (some row') } (l ++ es)
       (h ++ [.above (.call (.ReceiveRead nm asked, data)), .up (.answer x)]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
@@ -76,10 +77,11 @@ theorem receive_in_place_plus
   obtain ⟨counted, other, there⟩ := wrote row'
   have slot : SlotSome mem s nm.row row :=
     slotSome_of_row_some laws (let ⟨n, is, _⟩ := rows.count_ok; ⟨n, is⟩) read
-  have inClock := related.clock_inv.row_now_le nm.row row slot
-  have clock : s.clock.val = max (callTime now) s.clock.val := (max_eq_right passed).symm
+  have inClock := (related.clock_inv.row_now_le nm.row row slot).trans
+    (effNow_val s now ▸ Nat.le_max_right _ _)
+  have clock := effNow_val s now
   have step : ReceiveStep mem laws config key cookieKey deviceMtu s cs l h now nm (.ReceiveRead nm asked, data)
-      x { s with rows := back (some row') } := by
+      x { s with clock := effNow s now, rows := back (some row') } := by
     by_cases closed : row.state = .Closed
     · have ends : RowEnd (bufLaw laws) row (cs (tcpNameId nm)) := by
         have id_ : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId tcpNameId; rw [owned.1]
@@ -92,8 +94,8 @@ theorem receive_in_place_plus
           have none_ : row.recv_buffer.len.val = 0 := by rw [(ends.fresh closed zero).1]; rfl
           omega)
       have answer {ans out} := closed_receive (count := asked) (data := data) (ans := ans) (out := out)
-        (s2 := { s with rows := back (some row') }) (now1 := s.clock) (rowNow := row.now) related reads rows notBefore
-        due clock slot owned closed named ends
+        (s2 := { s with clock := effNow s now, rows := back (some row') }) (now1 := effNow s now)
+        (rowNow := row.now) related reads rows notBefore due clock slot owned closed named ends
         { clock := rfl, owed := rfl, start := rfl, len := rfl, key := rfl, turn := rfl, reports := rfl, advice := rfl
           mask := rfl, deferred := rfl, count := counted, other := other, generation := rfl, cookies := rfl
           cookieMtu := rfl, deviceMtu := rfl }
@@ -119,8 +121,8 @@ theorem receive_in_place_plus
           (by rw [ringBytes_of_refusal (by rw [refusal]; nofun)]) fun _ => rfl
     · obtain ⟨init, last, split, matched, positive, trace, time⟩ :=
         live_last now related reads rows slot owned closed
-      have live : LiveReceive mem laws config key cookieKey deviceMtu s l h now nm cs s.clock row.now
-          { s with rows := back (some row') } row init last :=
+      have live : LiveReceive mem laws config key cookieKey deviceMtu s l h now nm cs (effNow s now) row.now
+          { s with clock := effNow s now, rows := back (some row') } row init last :=
         ⟨related, reads, rows, notBefore, due, clock, slot, owned, closed, split, matched, positive, trace, time,
           Nat.le_refl _, inClock, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, counted, other, rfl, rfl, rfl, rfl⟩
       cases ran with

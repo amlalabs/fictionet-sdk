@@ -60,9 +60,9 @@ theorem TcpTableOf.reported {set set' : p.Sockets} (table : TcpTableOf o s set g
 /-- **The step of the ledger for a call that opened nothing.** -/
 theorem StandsWith.keeps_unopened {before after : p.State} {call : PublicCall p before after} {n : Nat}
     {m : PublicModel p} {step : Step} {tcpNow : Nat} {steps : List TcpLayerTopJoin.TcpSettleEv} {opens : Usize → Prop}
-    {timed : Bool} (stands : StandsWith codeOffsets s n before m g r)
+    (stands : StandsWith codeOffsets s n before m g r)
     (reached : PublicReached p after (m.tcpRan steps calls)) (has : call.TcpCallsOf calls)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (shown : StepOf call step)
     (tells : Tells codeOffsets s (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
       { tcpLog := steps, tcpEvents := tcpHostEvents calls } g told step)

@@ -30,7 +30,7 @@ theorem tellsCall_accept_handover {listener : sockets.listener.Listening}
       ok (.Ok (some h), next, { listener with row := fresh })) :
     TellsCall codeOffsets s (PublicCall.accept (p := p) (before := before) listener minted (.Ok (some h)) next
       { listener with row := fresh } ran) := by
-  have calls_ mtu := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := mtu) (timed := true)
+  have calls_ mtu := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := mtu)
     p.storage.tcpLayer.rows ran
   obtain ⟨calls, named, -⟩ := calls_ 0#u32
   refine tellsCall_tcp named @fun _ m _ _ steps step stands _ _ reached _ => ?_

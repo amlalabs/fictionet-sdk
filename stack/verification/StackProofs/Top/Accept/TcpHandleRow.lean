@@ -23,7 +23,7 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g : Program} {r : Records}
   {m : PublicModel p} {handle : sockets.TcpHandle} {slot : Usize} {next : p.TcpTable}
-  {opens : Usize → Prop} {timed : Bool} {pre post : List (TcpSettleCall × TcpSettleAnswer)}
+  {opens : Usize → Prop} {pre post : List (TcpSettleCall × TcpSettleAnswer)}
 
 /-- `row_of` answers with the row of the handle. -/
 theorem tcp_row_of_slot {table : p.TcpTable}
@@ -90,7 +90,7 @@ theorem TcpTableOf.abort_taken {set : p.Sockets} (table : TcpTableOf o s set g r
     (numbered : TcpNamedNumbered p.tcp set.tcp) (minted : handle.tag ≠ 0#u64)
     (row : sockets.tcp.TcpSockets.row_of p.tcp set.tcp handle = ok (.Ok slot))
     {who : fictionet_interface_streams.tcp.TcpName} (at_ : who.row = slot) {data : Slice U8} {octets : List U8}
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed set.tcp (pre ++ post) next)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens set.tcp (pre ++ post) next)
     (quiet : ∀ c ∈ pre, NumbersWithin (fun _ => False) c.1 c.2)
     (taken : (.inl (.Abort who, data), .inl (.Taken, octets)) ∈ pre) : g.nm handle = some who := by
   subst at_
@@ -103,7 +103,7 @@ theorem TcpTableOf.abort_taken {set : p.Sockets} (table : TcpTableOf o s set g r
 theorem ProgramOf.settled_unopened (program : ProgramOf o s before g r) (live : TcpTableLive p m before.sockets.tcp)
     (table : PublicTcpTableKept p before.sockets.tcp) (minted : handle.tag ≠ 0#u64)
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot)) {settled : Bool}
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp
       (pre ++ [(.inr (.inl slot), .inr (.inl settled))]) next)
     (quiet : ∀ c ∈ pre, NumbersWithin (fun _ => False) c.1 c.2) (unopened : g.nm handle = none) : settled = true := by
   obtain ⟨_, _, read, here, -, inUse, nm⟩ := program.tcp_row minted row

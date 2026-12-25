@@ -57,7 +57,7 @@ private theorem keeps_accept_fresh {answer : core.result.Result (Option sockets.
     rwa [Program.reported_nothing, Records.and_nothing]
   | @listening fresh added table _ add set listen =>
     obtain ⟨calls, named, made, -⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-      (timed := true) p.storage.tcpLayer.rows ran
+      p.storage.tcpLayer.rows ran
     obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
     rw [seen_] at tells told_ ⊢
     obtain ⟨mintedRow, -, -, unnamed, udp, live, -, of_⟩ := fresh_row stands.program stands.reached.tcpLive add set
@@ -90,7 +90,7 @@ theorem keepsProgram_accept_none (listener kept : sockets.listener.Listening)
   | @relisten h _ _ row status closed nothing listen =>
     intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
     obtain ⟨calls, named, made, -⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-      (timed := true) p.storage.tcpLayer.rows ran
+      p.storage.tcpLayer.rows ran
     obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
     rw [seen_] at tells ⊢
     have listened := (tcpAcceptCalls_relisten row status closed nothing).symm.trans named
@@ -136,7 +136,7 @@ theorem keepsProgram_accept_relisten_refused {h : sockets.TcpHandle} {st : socke
       (PublicCall.accept (p := p) (before := before) listener minted (.Err refusal) _ _ ran) := by
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made, -⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (timed := true) p.storage.tcpLayer.rows ran
+    p.storage.tcpLayer.rows ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢
   obtain ⟨_, _, entries, left, unopened⟩ := public_tcp_listen_err_calls p.storage.tcpEntries listen

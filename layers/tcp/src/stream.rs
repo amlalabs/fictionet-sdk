@@ -205,7 +205,7 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Writes as much of `data` as fits into row `at`'s send buffer and
-    /// commits it (SEND, `SendWritten`) in one row lookup.
+    /// commits it (SEND, `SendWritten`) at `now` in one row lookup.
     ///
     /// # Errors
     ///
@@ -217,7 +217,7 @@ impl<M: Memory> Tcp<M> {
         reason = "keeps send fast path inline in caller loops without call overhead"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn write_send_at(&mut self, at: usize, data: &[u8]) -> Result<usize, TcpError> {
+    pub fn write_send_at(&mut self, now: u64, at: usize, data: &[u8]) -> Result<usize, TcpError> {
         let Some(row) = self.rows.row_mut(at) else {
             return Err(TcpError::ConnectionDoesNotExist);
         };
@@ -233,12 +233,13 @@ impl<M: Memory> Tcp<M> {
         let count = row.send_buffer.write(data);
         if count > 0 {
             row.owes = true;
+            self.step_clock(now);
         }
         Ok(count)
     }
 
     /// Reads ready octets from row `at` into `out` and consumes them (RECEIVE,
-    /// `ReceiveRead`) in one row lookup, returning `(count, row.owes)`; zero
+    /// `ReceiveRead`) at `now` in one row lookup, returning `(count, row.owes)`; zero
     /// octets while none is ready and more may come, also before the
     /// connection is open (section 3.10.3).
     ///
@@ -253,7 +254,12 @@ impl<M: Memory> Tcp<M> {
         reason = "keeps receive fast path inline in caller loops without call overhead"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn read_recv_at(&mut self, at: usize, out: &mut [u8]) -> Result<(usize, bool), TcpError> {
+    pub fn read_recv_at(
+        &mut self,
+        now: u64,
+        at: usize,
+        out: &mut [u8],
+    ) -> Result<(usize, bool), TcpError> {
         let Some(row) = self.rows.row_mut(at) else {
             return Err(TcpError::ConnectionDoesNotExist);
         };
@@ -268,7 +274,9 @@ impl<M: Memory> Tcp<M> {
                 count += copy_prefix(&mut out[taken..], second);
             }
             row.consume_nonempty(count);
-            return Ok((count, row.owes));
+            let owes = row.owes;
+            self.step_clock(now);
+            return Ok((count, owes));
         }
         if row.recv_buffer.len > 0 {
             return Ok((0, false));

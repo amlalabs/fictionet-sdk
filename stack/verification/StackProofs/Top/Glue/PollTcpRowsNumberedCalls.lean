@@ -90,7 +90,7 @@ variable {p : PublicProfile} {m : PublicModel p} {one two : p.TcpTable}
 
 /-- A call that opens no row and keeps the entries in use. -/
 theorem TcpTableLive.numbered_kept (live : TcpTableLive p m one) (numbered : TcpRowsNumbered p.tcp one)
-    (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => False) false one two)
+    (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => False) one two)
     (kept : TcpTableKept p.tcp one two) (entries : TcpOpenedKept p.tcp (fun _ => False) one two) :
     TcpRowsNumbered p.tcp two :=
   ⟨numbered.free.keep p.storage.tcpEntries (live.heldBut ran).kept kept.entries fun _ no => no.elim,
@@ -107,7 +107,7 @@ private theorem TcpTableLive.named_opened (live : TcpTableLive p m one) (named :
     (row : sockets.tcp.TcpSockets.row_of p.tcp one handle = ok (.Ok who.row))
     (opening : TcpLayerTopJoin.opensCall call = true)
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu
-      (fun i => sockets.tcp.TcpSockets.row_of p.tcp one handle = ok (.Ok i)) false one
+      (fun i => sockets.tcp.TcpSockets.row_of p.tcp one handle = ok (.Ok i)) one
       (pre ++ [(.inl (call, data), .inl (.Named who, octets))] ++ post) two)
     (later : ∀ c ∈ post, NumbersWithin (· ≠ who.row) c.1 c.2)
     (entries : TcpOpenedKept p.tcp (fun i => sockets.tcp.TcpSockets.row_of p.tcp one handle = ok (.Ok i)) one two)
@@ -221,7 +221,7 @@ theorem TcpTableLive.release_rows (live : TcpTableLive p m one) (free : TcpFreeU
   have entries := p.storage.tcpEntries
   rcases StackEffect.tcpSockets_release_iff.mp run with ⟨_, removed⟩ | ⟨who, answer, host, name_, call, last⟩
   · exact live.remove_rows free removed
-  have ran {called : Bool} : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) false one
+  have ran {called : Bool} : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) one
       [(.inl (.Release who, tcpNoOctets), .inl (answer, []))] { one with host, called } :=
     .of_host_call (call := .Release who) ⟨nofun, nofun⟩ nofun (fun _ _ => trivial) call
   rcases last with ⟨rfl, left⟩ | ⟨refused, removed⟩
@@ -249,7 +249,7 @@ theorem TcpTableLive.numbered_add_tcp (live : TcpTableLive p m ss.tcp) (numbered
     TcpRowsNumbered p.tcp after.tcp := by
   have entries := p.storage.tcpEntries
   have ran := (public_tcp_add_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (opens := fun _ => True)
-    (timed := false) run).ran
+    run).ran
   have seated := numbered.seated.step (live.seats ran)
     ((tcpPlacesKept_frame entries ss.tcp).add_tcp run (.of_entries rfl))
   obtain ⟨_, _, rfl, names⟩ := StackEffect.socketSet_add_tcp_names run
@@ -260,7 +260,7 @@ theorem TcpTableLive.numbered_remove_tcp (live : TcpTableLive p m ss.tcp) (numbe
     {handle answer} (run : sockets.SocketSet.remove_tcp p.tcp p.udp ss handle = ok (answer, after)) :
     TcpRowsNumbered p.tcp after.tcp := by
   have entries := (tcpOpenedKept_frame p.storage.tcpEntries ss.tcp fun _ => False).remove_tcp run (.refl _)
-  have ran := public_tcp_remove_ran (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (timed := false)
+  have ran := public_tcp_remove_ran (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     p.storage.tcpLayer.rows run
   have seated := numbered.seated.step (live.seats ran)
     ((tcpPlacesKept_frame p.storage.tcpEntries ss.tcp).entry.remove_tcp run (.of_entries rfl))
@@ -274,7 +274,7 @@ theorem TcpTableLive.numbered_release_tcp (live : TcpTableLive p m ss.tcp) (coun
     (run : sockets.SocketSet.release_tcp p.tcp p.udp ss handle = ok (answer, after)) :
     TcpRowsNumbered p.tcp after.tcp := by
   have entries := (tcpOpenedKept_frame p.storage.tcpEntries ss.tcp fun _ => False).release_tcp run (.refl _)
-  have ran := public_tcp_release_ran (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (timed := false)
+  have ran := public_tcp_release_ran (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     p.storage.tcpLayer.rows run
   have seated := numbered.seated.step (live.seats ran)
     ((tcpPlacesKept_frame p.storage.tcpEntries ss.tcp).entry.release_tcp run (.of_entries rfl))

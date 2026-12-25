@@ -22,13 +22,13 @@ private theorem TcpTableLive.open_active_once (live : TcpTableLive p m one) (set
     ∃ answer next, sockets.tcp_calls.TcpSockets.open_active_once p.tcp one at_ ends = ok (answer, next) ∧
       TcpTableLive p m next ∧ next.host.device_mtu = m.base.mtu := by
   suffices returns : ∃ answer next, sockets.tcp_calls.TcpSockets.open_active_once p.tcp one at_ ends =
-      ok (answer, next) ∧ TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) false one next by
+      ok (answer, next) ∧ TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) one next by
     obtain ⟨answer, next, run, ran⟩ := returns
     exact ⟨answer, next, run, live.ran ran, ran.mtu_set set⟩
   unfold sockets.tcp_calls.TcpSockets.open_active_once
   obtain ⟨answer, host, ran⟩ := live.open_active set one.now at_ ends.local.address ends.remote.address
     ends.local.port ends.remote.port v6
-  have step : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) false one { one with host } :=
+  have step : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) one { one with host } :=
     .of_open_active set v6 trivial ran
   simp only [ran, Std.bind_ok, uncurry_apply_pair]
   cases answer with

@@ -37,18 +37,18 @@ inductive TcpSendSliceCase (ts : TcpSocks) (h : sockets.TcpHandle) (data : Slice
       TcpSendSliceCase ts h data (.Err .InvalidHandle) ts []
   | taken {at_ count : Usize} {ts' : TcpSocks} {calls : List (TcpSettleCall × TcpSettleAnswer)}
       (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
-      (wrote : stream.Tcp.write_send_at TcpMem ts.host at_ data = ok (.Ok count, ts'.host))
-      (named : tcpWriteCalls TcpMem ts.host at_ data = ok calls) : TcpSendSliceCase ts h data (.Ok count) ts' calls
+      (wrote : stream.Tcp.write_send_at TcpMem ts.host ts.now at_ data = ok (.Ok count, ts'.host))
+      (named : tcpWriteCalls TcpMem ts.host ts.now at_ data = ok calls) : TcpSendSliceCase ts h data (.Ok count) ts' calls
   | refused {at_ : Usize} {why : TcpError} {ts' : TcpSocks}
       (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
-      (wrote : stream.Tcp.write_send_at TcpMem ts.host at_ data = ok (.Err why, ts'.host)) :
+      (wrote : stream.Tcp.write_send_at TcpMem ts.host ts.now at_ data = ok (.Err why, ts'.host)) :
       TcpSendSliceCase ts h data (.Err .InvalidState) ts' []
 
 /-- The host call of a SEND that took octets of the row `row`. -/
-theorem tcpWriteCalls_taken {host host' : Tcp TM B G C O} {at_ count : Usize} {data : Slice U8} {row : conn.Conn B G}
-    (wrote : stream.Tcp.write_send_at TcpMem host at_ data = ok (.Ok count, host'))
+theorem tcpWriteCalls_taken {host host' : Tcp TM B G C O} {now : U64} {at_ count : Usize} {data : Slice U8} {row : conn.Conn B G}
+    (wrote : stream.Tcp.write_send_at TcpMem host now at_ data = ok (.Ok count, host'))
     (there : TcpRow host.rows at_ = ok (some row)) :
-    tcpWriteCalls TcpMem host at_ data = ok (if count = 0#usize then [] else
+    tcpWriteCalls TcpMem host now at_ data = ok (if count = 0#usize then [] else
       [(.inl (.SendWritten ⟨at_, row.generation⟩ (Slice.len (tcpTakenOctets data count)) false,
         tcpTakenOctets data count), .inl (.Taken, []))]) := by
   by_cases none_ : count = 0#usize
@@ -69,15 +69,16 @@ theorem tcp_send_slice_cases {data : Slice U8} {answer : core.result.Result Usiz
   | Ok at_ =>
     dsimp only at run
     obtain ⟨ts1, dropped, run⟩ := Library.bind_ok_inv run
-    have same : ts1.host = ts.host := by
+    obtain ⟨same, still⟩ : ts1.host = ts.host ∧ ts1.now = ts.now := by
       split at dropped
-      · exact tcp_drop_room_host dropped
-      · cases Library.ok_inj dropped; rfl
-    have made : tcpSendSliceCalls tcp ts h data = tcpWriteCalls TcpMem ts.host at_ data := by
-      simp only [tcpSendSliceCalls, row, Std.bind_ok, dropped, same]
+      · exact ⟨tcp_drop_room_host dropped,
+          (StackEffect.Kept.drop_room_leaves (StackEffect.Kept.TableKept.refl _) _ dropped).clock⟩
+      · cases Library.ok_inj dropped; exact ⟨rfl, rfl⟩
+    have made : tcpSendSliceCalls tcp ts h data = tcpWriteCalls TcpMem ts.host ts.now at_ data := by
+      simp only [tcpSendSliceCalls, row, Std.bind_ok, dropped, same, still]
     obtain ⟨⟨said, t⟩, wrote, run⟩ := Library.bind_ok_inv run
     simp only [Std.uncurry_apply_pair] at run
-    rw [same] at wrote
+    rw [same, still] at wrote
     obtain ⟨there, _, read, _⟩ := laws.rows.1 ts.host.rows at_
     cases said with
     | Err _ =>
@@ -93,7 +94,7 @@ theorem tcp_send_slice_cases {data : Slice U8} {answer : core.result.Result Usiz
           exact ⟨rfl, by simpa using tcp_mark_input_host mark⟩
         · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
           exact ⟨rfl, rfl⟩
-      obtain ⟨calls, named⟩ : ∃ calls, tcpWriteCalls TcpMem ts.host at_ data = ok calls := by
+      obtain ⟨calls, named⟩ : ∃ calls, tcpWriteCalls TcpMem ts.host ts.now at_ data = ok calls := by
         cases there with
         | none => exact ⟨[], by simp only [tcpWriteCalls, wrote, read, Std.bind_ok, ite_self]⟩
         | some row => exact ⟨_, tcpWriteCalls_taken wrote read⟩
@@ -116,17 +117,17 @@ inductive TcpRecvSliceCase (ts : TcpSocks) (h : sockets.TcpHandle) (out : Slice 
   | given {at_ count : Usize} {owes : Bool} {host : Tcp TM B G C O} {written : Slice U8}
       {calls : List (TcpSettleCall × TcpSettleAnswer)}
       (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
-      (read : stream.Tcp.read_recv_at TcpMem ts.host at_ out = ok (.Ok (count, owes), host, written))
+      (read : stream.Tcp.read_recv_at TcpMem ts.host ts.now at_ out = ok (.Ok (count, owes), host, written))
       (named : tcpReadIntoCalls tcp laws ts at_ out = ok calls) : TcpRecvSliceCase ts h out (.Ok count) written calls
   | refused {at_ : Usize} {why : TcpError} {e : sockets.tcp.RecvError} {host : Tcp TM B G C O} {written : Slice U8}
       (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
-      (read : stream.Tcp.read_recv_at TcpMem ts.host at_ out = ok (.Err why, host, written))
+      (read : stream.Tcp.read_recv_at TcpMem ts.host ts.now at_ out = ok (.Err why, host, written))
       (mapped : sockets.tcp_data.recv_error why = ok e) : TcpRecvSliceCase ts h out (.Err e) written []
 
 /-- The host call of a RECEIVE that gave octets of the row `row`. -/
 theorem tcpReadIntoCalls_given {at_ count : Usize} {owes : Bool} {host : Tcp TM B G C O} {out written : Slice U8}
     {row : conn.Conn B G}
-    (read : stream.Tcp.read_recv_at TcpMem ts.host at_ out = ok (.Ok (count, owes), host, written))
+    (read : stream.Tcp.read_recv_at TcpMem ts.host ts.now at_ out = ok (.Ok (count, owes), host, written))
     (there : TcpRow ts.host.rows at_ = ok (some row)) :
     tcpReadIntoCalls tcp laws ts at_ out = ok (if count = 0#usize then [] else
       [(.inl (.ReceiveRead ⟨at_, row.generation⟩ count, tcpNoOctets),

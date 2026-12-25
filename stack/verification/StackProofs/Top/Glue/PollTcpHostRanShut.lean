@@ -25,7 +25,7 @@ namespace StackGlue.Poll
 variable {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
   {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : fictionet_layer_tcp.memory.Config}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {opens : Usize → Prop}
-  {timed : Bool} {now : U64} {host last : fictionet_layer_tcp.Tcp TM B G C O}
+  {now : U64} {host last : fictionet_layer_tcp.Tcp TM B G C O}
   {calls : List (TcpSettleCall × TcpSettleAnswer)} {log : List TcpLayerTopJoin.TcpSettleEv}
   {events : List LayerEvSettle} {nm : TcpName}
 
@@ -48,7 +48,7 @@ private theorem related_call {next : fictionet_layer_tcp.Tcp TM B G C O} {questi
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans native)
   exact ⟨es, _, after⟩
 
-theorem TcpHostRan.nameKept (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
+theorem TcpHostRan.nameKept (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
     (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events)
     (named : tcpNameId nm ∈ names (toHostLog (project log))) : TcpTop.NameKept mem host last nm := by
   induction ran generalizing log events with
@@ -76,7 +76,7 @@ variable {data : Slice U8} {answer : TcpSettleAnswer} {rest : List (TcpSettleCal
 
 /-- A run that begins with an ABORT, taken or refused, of the connection a row not released holds. -/
 theorem TcpHostRan.closed_after_abort
-    (ran : TcpHostRan mem laws deviceMtu opens timed now host ((.inl (.Abort nm, data), answer) :: rest) last)
+    (ran : TcpHostRan mem laws deviceMtu opens now host ((.inl (.Abort nm, data), answer) :: rest) last)
     (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events)
     (named : tcpNameId nm ∈ names (toHostLog (project log))) {row : fictionet_layer_tcp.conn.Conn B G}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows nm.row = ok (some row))
@@ -90,7 +90,7 @@ theorem TcpHostRan.closed_after_abort
 
 /-- A run that begins with a RELEASE, taken or refused, of a name of the log. -/
 theorem TcpHostRan.shut_after_release
-    (ran : TcpHostRan mem laws deviceMtu opens timed now host ((.inl (.Release nm, data), answer) :: rest) last)
+    (ran : TcpHostRan mem laws deviceMtu opens now host ((.inl (.Release nm, data), answer) :: rest) last)
     (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events)
     (named : tcpNameId nm ∈ names (toHostLog (project log))) : TcpTop.NameShut mem last nm := by
   obtain ⟨_, _, start, admitted, release, more⟩ := ran.at_call (pre := []) ⟨by simp, by simp⟩
@@ -99,7 +99,7 @@ theorem TcpHostRan.shut_after_release
   exact (more.nameKept after (named_append (named_append named))).shut (.of_release there after release)
 
 /-- The name an OPEN of the run gave is above the names of the log before the run. -/
-theorem TcpHostRan.opened_above (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
+theorem TcpHostRan.opened_above (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
     {pre post : List (TcpSettleCall × TcpSettleAnswer)} {call : TcpHostCall} {data : Slice U8} {out : List U8}
     (split : calls = pre ++ (.inl (call, data), .inl (.Named nm, out)) :: post) (opening : opensCall call = true)
     (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events) :
@@ -133,7 +133,7 @@ theorem TcpHostRan.opened_above (ran : TcpHostRan mem laws deviceMtu opens timed
       exact (ih rfl after).imp_right fun above was named => above was (named_append named)
 
 /-- No report before an OPEN of the run is on the name the OPEN gave. -/
-theorem TcpHostRan.not_reported (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
+theorem TcpHostRan.not_reported (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
     {pre post : List (TcpSettleCall × TcpSettleAnswer)} {call : TcpHostCall} {data : Slice U8} {out : List U8}
     (split : calls = pre ++ (.inl (call, data), .inl (.Named nm, out)) :: post) (opening : opensCall call = true)
     (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events) :

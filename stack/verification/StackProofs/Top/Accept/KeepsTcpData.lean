@@ -24,7 +24,7 @@ open StackGlue.Poll
 variable {p : PublicProfile} {before : p.State} {s : Settings} {n : Nat} {m nx : PublicModel p}
   {seen : List (PublicObservation p)} {g told : Program} {r : Records} {step : Step} {items : List UdpItem}
   {tcpNow : Nat} {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}
-  {calls : List (TcpSettleCall × TcpSettleAnswer)} {timed : Bool} {handle : sockets.TcpHandle}
+  {calls : List (TcpSettleCall × TcpSettleAnswer)} {handle : sockets.TcpHandle}
   {slot : Usize}
 
 /-- What the user calls say was received on a name is what TCP gave on it, and nothing was asked for on another. -/
@@ -56,7 +56,7 @@ variable (stands : StandsWith codeOffsets s n before m g r) (saw : call.Saw m nx
   (read : UdpItemsOf (PublicObservation.udps seen) items)
   (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
   (clock : TcpClock g step tcpNow) (made : call.TcpCallsOf calls)
-  (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu (fun _ => False) timed before.sockets.tcp calls next)
+  (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu (fun _ => False) before.sockets.tcp calls next)
   (minted : handle.tag ≠ 0#u64) (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot))
   (epoch : next.epoch = before.sockets.tcp.epoch)
 include stands saw reached shown read tells clock made ran minted row epoch
@@ -241,7 +241,7 @@ theorem keepsProgram_tcpSendWritten (handle : sockets.TcpHandle) (minted : handl
     · exact fun program tells => tells.2.1 ▸ program.no_room fun held => (program.tcp_not_refused held refused).elim
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, made, went⟩ := public_tcp_send_written_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (opens := fun _ => False) (timed := false) p.storage.tcpEntries p.storage.tcpBuffers
+    (opens := fun _ => False) p.storage.tcpEntries p.storage.tcpBuffers
     (fun _ _ place => (open_resolution_rows_ringWf stands.reached.tcp place).1) ran
   obtain ⟨_, made', case_⟩ := tcp_send_written_cases (laws := p.storage.tcpLayer) p.storage.tcpEntries ran
   obtain rfl := Library.ok_inj (made.symm.trans made')
@@ -304,7 +304,7 @@ theorem keepsProgram_tcpConsume (handle : sockets.TcpHandle) (minted : handle.ta
     · exact fun program tells => tells.2.1 ▸ program
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, made, went⟩ := public_tcp_consume_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (opens := fun _ => False) (timed := false) ran
+    (opens := fun _ => False) ran
   obtain ⟨_, made', case_⟩ := tcp_consume_cases ran
   obtain rfl := Library.ok_inj (made.symm.trans made')
   have told_ := tells.1

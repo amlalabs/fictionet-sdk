@@ -28,7 +28,7 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
   {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)} {g base told : Program} {r : Records}
   {step : Step} {items : List UdpItem} {tcpNow : Nat} {steps : List TcpLayerTopJoin.TcpSettleEv}
   {calls : List (TcpSettleCall × TcpSettleAnswer)} {opens opens' : Usize → Prop}
-  {timed timed' : Bool} {handle : sockets.TcpHandle}
+  {handle : sockets.TcpHandle}
 
 /-! ## What the call showed -/
 
@@ -56,7 +56,7 @@ private theorem tcp_step_quiet (has : call.TcpCallsOf calls) (shown : StepOf cal
 /-- Host calls leave the number of TCP's rows. -/
 theorem tcpHostRan_keeps_count {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     {laws : TcpLayerTopInv.TcpStorageLaws mem} {mtu : U32} {now : U64} {host last : fictionet_layer_tcp.Tcp TM B G C O}
-    (ran : TcpHostRan mem laws mtu opens timed now host calls last) :
+    (ran : TcpHostRan mem laws mtu opens now host calls last) :
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count last.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows := by
   induction ran with
@@ -69,7 +69,7 @@ theorem tcpHostRan_keeps_count {TM B G C O : Type} {mem : fictionet_layer_tcp.me
 
 /-- The table has its places after host calls. -/
 theorem TcpPlaces.ran {one two : p.TcpTable} {mtu : U32} (places : TcpPlaces s one)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer mtu opens timed one calls two)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer mtu opens one calls two)
     (length : ∃ es, p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref two.entries = ok es ∧
       es.length = s.tcpPlaces) : TcpPlaces s two := by
   obtain ⟨⟨n, rows, count⟩, -, small⟩ := places
@@ -153,9 +153,9 @@ the call shows: that what it told of the handle is true. -/
 theorem StandsWith.keeps_written {mid : p.Sockets} {old new : sockets.TcpEntry}
     (stands : StandsWith codeOffsets s n before m g r) (reached : PublicReached p after (m.tcpRan steps calls))
     (has : call.TcpCallsOf calls)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (live : TcpTableLive p m mid.tcp)
-    (wrote : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens' timed' mid.tcp calls after.sockets.tcp)
+    (wrote : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens' mid.tcp calls after.sockets.tcp)
     (onRow : ∀ c ∈ calls, OnRow (UScalar.cast .Usize handle.row) c) (shown : StepOf call step)
     (tells : Tells codeOffsets s (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
       { tcpLog := steps, tcpEvents := tcpHostEvents calls } g told step)
@@ -197,9 +197,9 @@ theorem StandsWith.keeps_opened {mid : p.Sockets} {old : sockets.TcpEntry} {befo
     {pre post : List (TcpSettleCall × TcpSettleAnswer)}
     (stands : StandsWith codeOffsets s n before m g r) (reached : PublicReached p after (m.tcpRan steps calls))
     (has : call.TcpCallsOf calls)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (live : TcpTableLive p m mid.tcp)
-    (wrote : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens' timed' mid.tcp calls after.sockets.tcp)
+    (wrote : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens' mid.tcp calls after.sockets.tcp)
     (within : ∀ c ∈ calls, NumbersWithin (· = UScalar.cast .Usize handle.row) c.1 c.2) (shown : StepOf call step)
     (tells : Tells codeOffsets s (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
       { tcpLog := steps, tcpEvents := tcpHostEvents calls } g told step)
@@ -249,7 +249,7 @@ theorem StandsWith.keeps_listening {mid : p.Sockets} {before_ : Option TcpName} 
     {endpoint : sockets.ListenEndpoint} {asked : TcpHostCall}
     (stands : StandsWith codeOffsets s n before m g r) (reached : PublicReached p after (m.tcpRan steps calls))
     (has : call.TcpCallsOf calls)
-    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
+    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (shown : StepOf call step)
     (tells : Tells codeOffsets s (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
       { tcpLog := steps, tcpEvents := tcpHostEvents calls } g told step)
@@ -272,7 +272,7 @@ theorem StandsWith.keeps_listening {mid : p.Sockets} {before_ : Option TcpName} 
   obtain rfl := tcp_row_of_slot row
   obtain ⟨old, was, written⟩ := TcpRowWritten.of_entries minted row entries entries' length others epoch
   obtain ⟨_, again, listened⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (opens := (· = UScalar.cast .Usize handle.row)) (timed := true) p.storage.tcpLayer.rows (fun _ => tcp_row_of_slot) ran
+    (opens := (· = UScalar.cast .Usize handle.row)) p.storage.tcpLayer.rows (fun _ => tcp_row_of_slot) ran
   cases Library.ok_inj (named.symm.trans again)
   exact stands.keeps_opened (listens := some endpoint) reached has made live listened listened.1.within shown tells
     clock udp sameUdp table alike split rfl onRow

@@ -21,11 +21,11 @@ namespace StackAccept
 open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {s : Settings} {n : Nat} {m : PublicModel p} {g : Program} {r : Records}
-  {calls : List (TcpSettleCall × TcpSettleAnswer)} {opens : Usize → Prop} {timed : Bool} {handle : sockets.TcpHandle}
+  {calls : List (TcpSettleCall × TcpSettleAnswer)} {opens : Usize → Prop} {handle : sockets.TcpHandle}
   {at_ : Usize} {answer : core.result.Result Unit sockets.tcp.CloseError} {next : p.TcpTable}
 
 theorem StandsWith.close_asked (stands : StandsWith codeOffsets s n before m g r) (minted : handle.tag ≠ 0#u64)
-    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls next)
+    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls next)
     (ran : sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next))
     (named : tcpCloseCalls p.tcp before.sockets.tcp handle = ok calls)
     (slot : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_)) :

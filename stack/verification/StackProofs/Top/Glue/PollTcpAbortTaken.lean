@@ -17,12 +17,12 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {m : PublicModel p} {one two : p.TcpTable} {opens : Usize → Prop} {timed : Bool}
+variable {p : PublicProfile} {m : PublicModel p} {one two : p.TcpTable} {opens : Usize → Prop}
   {pre post : List (TcpSettleCall × TcpSettleAnswer)} {es : Slice sockets.TcpEntry} {e : sockets.TcpEntry}
 
 theorem TcpTableLive.abort_taken (live : TcpTableLive p m one) (named : TcpNamedNumbered p.tcp one)
     {who : fictionet_interface_streams.tcp.TcpName} {data : Slice U8} {octets : List U8}
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed one (pre ++ post) two)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens one (pre ++ post) two)
     (quiet : ∀ c ∈ pre, NumbersWithin (fun _ => False) c.1 c.2)
     (taken : (.inl (.Abort who, data), .inl (.Taken, octets)) ∈ pre)
     (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref one.entries = ok es)
@@ -49,7 +49,7 @@ theorem TcpTableLive.abort_taken (live : TcpTableLive p m one) (named : TcpNamed
 
 theorem TcpTableLive.settled_unopened (live : TcpTableLive p m one) (named : TcpNamedNumbered p.tcp one)
     (seated : TcpSeated p.tcp one) {slot : Usize} {settled : Bool}
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed one
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens one
       (pre ++ [(.inr (.inl slot), .inr (.inl settled))]) two)
     (quiet : ∀ c ∈ pre, NumbersWithin (fun _ => False) c.1 c.2)
     (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref one.entries = ok es)

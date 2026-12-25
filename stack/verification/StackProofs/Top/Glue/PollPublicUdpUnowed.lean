@@ -79,7 +79,7 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
     rw [socketSet_release_tcp_keeps_udp ran]; exact unowed
   | accept _ _ _ next _ ran =>
     obtain ⟨_, _, _, alone⟩ :=
-      public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (timed := false)
+      public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
         p.storage.tcpLayer.rows ran
     change next.udp.udp.send_error = none
     rw [alone]; exact unowed

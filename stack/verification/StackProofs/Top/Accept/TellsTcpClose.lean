@@ -86,7 +86,7 @@ theorem tellsTcp_abort_ok (stands : StandsWith codeOffsets s n before m g r)
       (.tcpAbort handle (.Ok ())) := by
   obtain ⟨-, ⟨es, read, -⟩, -⟩ := stands.program.tcpPlaces
   obtain ⟨_, named', made⟩ := public_tcp_abort_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (opens := fun _ => True) (timed := false) p.storage.tcpLayer.rows ran
+    (opens := fun _ => True) p.storage.tcpLayer.rows ran
   obtain rfl := Library.ok_inj (named'.symm.trans named)
   obtain ⟨_, _, _, _, slot, _, number, ans, hRow, _, _, _, _, rfl, said⟩ :=
     public_tcp_abort_ok_entries p.storage.tcpEntries ran named read
@@ -109,7 +109,7 @@ theorem tellsTcp_remove_ok (stands : StandsWith codeOffsets s n before m g r)
       (.tcpRemove handle (.Ok ())) := by
   obtain ⟨-, ⟨es, read, -⟩, -⟩ := stands.program.tcpPlaces
   obtain ⟨_, named', made⟩ := public_tcp_remove_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (timed := false) p.storage.tcpLayer.rows ran
+    p.storage.tcpLayer.rows ran
   obtain rfl := Library.ok_inj (named'.symm.trans named)
   obtain ⟨_, _, _, _, slot, _, number, ans, pulls, settled, hRow, rfl, said, hPulls, _⟩ :=
     public_tcp_remove_ok_entries p.storage.tcpEntries ran named read
@@ -134,7 +134,7 @@ theorem tellsTcp_release_ok (stands : StandsWith codeOffsets s n before m g r)
       (.tcpRelease handle (.Ok ())) := by
   obtain ⟨-, ⟨es, read, -⟩, -⟩ := stands.program.tcpPlaces
   obtain ⟨_, named', made⟩ := public_tcp_release_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (timed := false) p.storage.tcpLayer.rows ran
+    p.storage.tcpLayer.rows ran
   obtain rfl := Library.ok_inj (named'.symm.trans named)
   obtain ⟨_, _, _, _, slot, _, hRow, _, _, _, _, hKind⟩ :=
     public_tcp_release_ok_entries p.storage.tcpEntries ran named read

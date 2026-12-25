@@ -229,7 +229,7 @@ fn write_send_at_writes_the_data() {
     let run = |len: usize| {
         let mut h = established(0, &tally);
         let data = vec![0x33; len];
-        let (c, r) = counted(&tally, || h.write_send_at(0, &data));
+        let (c, r) = counted(&tally, || h.write_send_at(2, 0, &data));
         assert_eq!(r, Ok(len));
         (c, write_send_at_bound(len))
     };
@@ -242,7 +242,7 @@ fn read_recv_at_copies_into_the_buffer() {
     let run = |len: usize| {
         let mut h = established(2000, &tally);
         let mut out = vec![0; len];
-        let (c, r) = counted(&tally, || h.read_recv_at(0, &mut out));
+        let (c, r) = counted(&tally, || h.read_recv_at(2, 0, &mut out));
         assert_eq!(r.map(|(n, _)| n), Ok(len));
         (c, read_recv_at_bound(len))
     };

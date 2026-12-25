@@ -167,7 +167,7 @@ theorem keepsProgram_tcpSendRoom_refused (handle : sockets.TcpHandle) (minted : 
     obtain ⟨-, _, rfl, -, lent⟩ := stands.lent handle some_
     exact lent.room_not_refused call
   obtain ⟨entries, epoch, now⟩ := room_refused call
-  have made := stands.reached.tcp_send_room_calls (opens := fun _ => False) (timed := false) ran length
+  have made := stands.reached.tcp_send_room_calls (opens := fun _ => False) ran length
   refine keeps_room stands shown said shown.device.choose_spec.2.2.1
     ⟨fun _ e ⟨es, found, here⟩ => ⟨e, ⟨es, entries ▸ found, here⟩, rfl, rfl, rfl⟩,
       fun _ e ⟨es, found, here⟩ => ⟨e, ⟨es, entries.symm ▸ found, here⟩, rfl, rfl, rfl⟩⟩

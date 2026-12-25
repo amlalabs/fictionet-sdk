@@ -311,7 +311,7 @@ theorem builder_pre_poll_tcp_send_slice_after_connect_receipt (law : RowsLawful 
       layer.Rows.row TcpRows ss.tcp.host.rows at_ = ok (some row) →
       TcpLayerTopInv.RingWf bufLw row.send_buffer ∧
       (∀ n, res = .Ok n → 0 < n.val →
-        row.orphaned = false ∧ ss.tcp.host.clock.val ≤ row.now.val))
+        row.orphaned = false ∧ (tcpCallClock ss.tcp).val ≤ row.now.val))
     (run : sockets.tcp_data.TcpSockets.send_slice tcp ss.tcp h data = ok (res, ts')) :
     ∃ final,
       Live bundle linkLaws initial deviceMtu allowTcp s ({ ss with tcp := ts' }) control final :=

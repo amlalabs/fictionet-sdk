@@ -24,7 +24,7 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {n : Nat} {m : PublicModel p}
   {g base : Program} {r : Records} {mid : p.Sockets} {next : p.TcpTable} {handle : sockets.TcpHandle} {slot : Usize}
-  {calls pre post : List (TcpSettleCall × TcpSettleAnswer)} {opens opens' : Usize → Prop} {timed timed' : Bool}
+  {calls pre post : List (TcpSettleCall × TcpSettleAnswer)} {opens opens' : Usize → Prop}
 
 /-- Host calls that opened nothing are, for the user, OPENs refused and an ABORT of the connection the handle had. -/
 theorem around_of_unopened {old new : Option TcpName} (unopened : ∀ c ∈ calls, TcpUnopened (opensCall · = true) slot c)
@@ -44,9 +44,9 @@ theorem around_of_unopened {old new : Option TcpName} (unopened : ∀ c ∈ call
 
 theorem StandsWith.opens_once {nm : TcpName} {asked : TcpHostCall} {es : Slice sockets.TcpEntry} {last : p.TcpTable}
     (stands : StandsWith o s n before m g r)
-    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls last)
+    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls last)
     (table : TcpTableOf o s mid base r) (live : TcpTableLive p m mid.tcp) (numbered : TcpNamedNumbered p.tcp mid.tcp)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens' timed' mid.tcp calls next)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens' mid.tcp calls next)
     (minted : handle.tag ≠ 0#u64) (row : sockets.tcp.TcpSockets.row_of p.tcp mid.tcp handle = ok (.Ok slot))
     (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref mid.tcp.entries = ok es)
     (split : calls = pre ++ [(.inl (asked, tcpNoOctets), .inl (.Named nm, []))] ++ post)
@@ -83,7 +83,7 @@ theorem StandsWith.opens_once {nm : TcpName} {asked : TcpHostCall} {es : Slice s
 
 theorem StandsWith.opens_listening {endpoint : sockets.ListenEndpoint} {last : p.TcpTable}
     (stands : StandsWith o s n before m g r)
-    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls last)
+    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls last)
     (table : TcpTableOf o s mid base r) (live : TcpTableLive p m mid.tcp) (numbered : TcpNamedNumbered p.tcp mid.tcp)
     (minted : handle.tag ≠ 0#u64)
     (ran : sockets.tcp_calls.TcpSockets.listen p.tcp mid.tcp handle endpoint = ok (.Ok (), next))
@@ -94,7 +94,7 @@ theorem StandsWith.opens_listening {endpoint : sockets.ListenEndpoint} {last : p
   obtain ⟨-, -, -, -, slot, nm, bound, _, pre, post, row, -, port, bound_, -, -, -, -, split, first, -, gave⟩ :=
     public_tcp_listen_ok_entries p.storage.tcpEntries ran named read
   obtain ⟨_, again, listened⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
+    (opens := fun _ => True) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
   cases Library.ok_inj (named.symm.trans again)
   obtain ⟨held, once, runs⟩ := stands.opens_once made table live numbered listened minted row read split rfl
     (fun c mem => tcpUnopened_iff.mpr ((first c mem).imp_right (.imp_left fun ⟨e, is⟩ => ⟨_, e, rfl, is⟩))) gave

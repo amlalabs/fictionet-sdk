@@ -37,7 +37,7 @@ open StackAcceptJoin (HoldsSettings)
 
 variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Settings} {n : Nat} {m : PublicModel p}
   {g : Program} {r r' : Records} {steps : List TcpLayerTopJoin.TcpSettleEv}
-  {calls : List (TcpSettleCall × TcpSettleAnswer)} {opens : Usize → Prop} {timed : Bool} {nm : TcpName}
+  {calls : List (TcpSettleCall × TcpSettleAnswer)} {opens : Usize → Prop} {nm : TcpName}
 
 theorem rel_after (records : RecordsOf n m r) (holds : HoldsSettings s m)
     (reached : PublicReached p after (m.tcpRan steps calls)) (log : r'.tcpLog = r.tcpLog ++ steps)
@@ -48,9 +48,9 @@ theorem rel_after (records : RecordsOf n m r) (holds : HoldsSettings s m)
   exact reached.tcp
 
 theorem ran_at (holds : HoldsSettings s m)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls
       after.sockets.tcp) :
-    TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.mtu opens timed before.sockets.tcp.now
+    TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.mtu opens before.sockets.tcp.now
       (tcpAtMtu before.sockets.tcp.host s.mtu) calls (tcpAtMtu after.sockets.tcp.host s.mtu) := by
   rw [holds.mtu]; exact ran.1
 
@@ -80,7 +80,7 @@ theorem StandsWith.over_kept (stands : StandsWith codeOffsets s n before m g r)
 
 theorem StandsWith.over_after (stands : StandsWith codeOffsets s n before m g r)
     (reached : PublicReached p after (m.tcpRan steps calls))
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
     {h : sockets.TcpHandle} {how : Ending} (over : g.over h = some how) (has : g.nm h = some nm) :
     ConnectionNow codeOffsets s r' nm fun _ log => OverAs how log := by
@@ -91,7 +91,7 @@ theorem StandsWith.over_after (stands : StandsWith codeOffsets s n before m g r)
 /-- A connection whose row is CLOSED before the calls is over after them. -/
 theorem StandsWith.over_of_closed (stands : StandsWith codeOffsets s n before m g r)
     (reached : PublicReached p after (m.tcpRan steps calls))
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
     {h : sockets.TcpHandle} (has : g.nm h = some nm) {row}
     (read : p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
@@ -109,7 +109,7 @@ theorem StandsWith.over_of_closed (stands : StandsWith codeOffsets s n before m 
 refuses the ABORT without a name, and there it was over before (RFC 9293 3.10.5). -/
 theorem StandsWith.over_abort_at (stands : StandsWith codeOffsets s n before m g r)
     (reached : PublicReached p after (m.tcpRan steps calls))
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
     {h : sockets.TcpHandle} (has : g.nm h = some nm)
     {call : TcpSettleCall × TcpSettleAnswer} {rest : List (TcpSettleCall × TcpSettleAnswer)}
@@ -130,7 +130,7 @@ theorem StandsWith.over_abort_at (stands : StandsWith codeOffsets s n before m g
 /-- After a RELEASE, taken or refused, the connection is over on record, or ended by its user. -/
 theorem StandsWith.over_release_asked (stands : StandsWith codeOffsets s n before m g r)
     (reached : PublicReached p after (m.tcpRan steps calls))
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
     {h : sockets.TcpHandle} (has : g.nm h = some nm)
     {data : Slice U8} {answer : TcpSettleAnswer} {rest : List (TcpSettleCall × TcpSettleAnswer)}
@@ -196,7 +196,7 @@ theorem gave_nothing (none_ : ∀ who count data answer, (.inl (.ReceiveRead who
 /-- The same over host calls that hold the row and make no RECEIVE of it. -/
 theorem StandsWith.shown_after (stands : StandsWith codeOffsets s n before m g r)
     (reached : PublicReached p after (m.tcpRan steps calls))
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
     {k : sockets.TcpHandle} {taken : List U8}
     (within : ∀ nm, g.nm k = some nm → ∀ c ∈ calls, NumbersWithin (· ≠ nm.row) c.1 c.2)
@@ -228,7 +228,7 @@ theorem reportsOn_nil {calls : List (TcpSettleCall × TcpSettleAnswer)}
 /-- No report of the calls is on the connection they opened: each report was handed up before the OPEN, for a
 connection the log had. -/
 theorem StandsWith.not_reported (stands : StandsWith o s n before m g r) {table : p.TcpTable}
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls table)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls table)
     {pre post : List (TcpSettleCall × TcpSettleAnswer)} {call : TcpHostCall} {data : Slice U8} {out : List U8}
     (split : calls = pre ++ [(.inl (call, data), .inl (.Named nm, out))] ++ post) (opening : opensCall call = true)
     (quiet : ∀ c ∈ post, ∃ setting answer, c = (.inl (.Set nm setting, tcpNoOctets), .inl (answer, []))) :
@@ -245,7 +245,7 @@ theorem StandsWith.not_reported (stands : StandsWith o s n before m g r) {table 
 
 /-- Nothing was set before the calls on the connection they opened: its name is above every name of the log. -/
 theorem StandsWith.opened_unset (stands : StandsWith o s n before m g r) {table : p.TcpTable}
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls table)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls table)
     {pre post : List (TcpSettleCall × TcpSettleAnswer)} {call : TcpHostCall} {data : Slice U8} {out : List U8}
     (split : calls = pre ++ [(.inl (call, data), .inl (.Named nm, out))] ++ post) (opening : opensCall call = true) :
     NoSetOn nm (userCalls r.tcpEvents) := by

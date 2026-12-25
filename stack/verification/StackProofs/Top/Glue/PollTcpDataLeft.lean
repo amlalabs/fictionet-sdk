@@ -192,7 +192,7 @@ theorem tcp_send_written_left
 
 /-! ## The host call -/
 
-theorem tcpWriteCalls_one {host : Tcp TM B G C O} {data : Slice U8} (made : tcpWriteCalls TcpMem host at_ data = ok calls) :
+theorem tcpWriteCalls_one {host : Tcp TM B G C O} {now : U64} {data : Slice U8} (made : tcpWriteCalls TcpMem host now at_ data = ok calls) :
     calls = [] ∨ ∃ who len taken, calls = [(.inl (.SendWritten who len false, taken), .inl (.Taken, []))] := by
   unfold tcpWriteCalls at made
   obtain ⟨⟨said, _⟩, _, made⟩ := Library.bind_ok_inv made

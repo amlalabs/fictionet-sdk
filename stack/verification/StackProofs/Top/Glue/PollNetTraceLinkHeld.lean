@@ -100,8 +100,8 @@ theorem PublicReached.link_reads {p : PublicProfile} {state : p.State} {m : Publ
     exact ⟨cs, runs, now, reads⟩
 
 #print axioms PublicReached.link_log_held
+#print axioms PublicBase.device_mtus
 #print axioms PublicReached.link_device_mtu
 #print axioms PublicReached.link_reads
-#print axioms PublicBase.device_mtus
 
 end StackGlue.Poll

@@ -8,7 +8,7 @@ import StackProofs.Top.Glue.PollNetTraceStepLowerStamped
 /-! # The last join: what one call put on record is on the clock
 
 `lowerStamped`: what the call added to the model's logs of Link and IP is on the clock of the call.
-`linkOnClock` and `ipOnClock`: the fields `link` and `ip` of `CallShows`, for one call. -/
+`linkOnClock`, `ipOnClock` and `tcpOnClock`: the fields `link`, `ip` and `tcp` of `CallShows`, for one call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
@@ -28,6 +28,12 @@ theorem ipRules_eq (c : CallRan codeOffsets s n call m next seen entries calls i
     ipRules s = m.ipRules := by
   show IpLayerTop.ipNativeRoutedRfc s.ip [] [] [] publicInitialSix = _
   rw [c.stood.with_.holds.ip]
+
+/-- The text's rules of TCP are the model's. -/
+theorem tcpRules_eq (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    tcpRules codeOffsets s = m.tcpRules := by
+  rw [tcpRules_code, c.stood.with_.holds.tcp, c.stood.with_.holds.tcpKey,
+    c.stood.with_.holds.cookieKey, c.stood.with_.holds.mtu]
 
 /-- What the call added to the model's logs of Link and IP is on their clock at the time of the step. -/
 theorem lowerStamped (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
@@ -64,8 +70,19 @@ theorem ipOnClock (c : CallRan codeOffsets s n call m next seen entries calls it
   · exact on.at
   · exact ip_onTime_duties rel on.onTime
 
+/-- `CallShows.tcp`: the time of the step after a poll, and TCP's own time after any other call. -/
+theorem tcpOnClock (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    OnClock (tcpRules codeOffsets s) r.tcpLog (recordsSeen seen items).tcpLog
+      (if polls step.call then msOf step.now else g.tcpNow) := by
+  have clock : callTime before.sockets.tcp.now = g.tcpNow := by
+    rw [callTime, ← c.stood.with_.program.tcpNow]
+    exact Nat.min_eq_left (c.stood.tcp.inTime.clock.trans (Nat.min_le_right _ _))
+  exact tcp_onClock codeOffsets c.tcpRules_eq c.saw c.ordered.valid c.there c.stood.with_.records.tcpLog items
+    c.ran.shown clock
+
 #print axioms lowerStamped
 #print axioms linkOnClock
 #print axioms ipOnClock
+#print axioms tcpOnClock
 
 end StackAccept.CallRan

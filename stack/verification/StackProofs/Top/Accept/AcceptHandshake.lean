@@ -98,8 +98,8 @@ theorem StandsWith.handshake_of_handover (stands : StandsWith codeOffsets s n be
     (closed : st.state = .Closed →
       sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets h = ok false)
     {steps : List TcpLayerTopJoin.TcpSettleEv} {calls : List (TcpSettleCall × TcpSettleAnswer)} {opens : Usize → Prop}
-    {timed : Bool} (reached : PublicReached p after (m.tcpRan steps calls))
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
+    (reached : PublicReached p after (m.tcpRan steps calls))
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
     (within : ∀ c ∈ calls, NumbersWithin (· ≠ nm.row) c.1 c.2) :
     ConnectionNow codeOffsets s r' nm fun c log => handshakeDone c.agreed log = true ∨ userEnded log = true := by

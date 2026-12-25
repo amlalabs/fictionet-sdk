@@ -19,7 +19,7 @@ private theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : ha
       (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Ok ()) next ran) := by
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (opens := (· = UScalar.cast .Usize handle.row)) (timed := true) p.storage.tcpLayer.rows (fun _ => tcp_row_of_slot) ran
+    (opens := (· = UScalar.cast .Usize handle.row)) p.storage.tcpLayer.rows (fun _ => tcp_row_of_slot) ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢
   have told_ := tells.1
@@ -37,7 +37,7 @@ private theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : h
       (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran) := by
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (opens := (· = UScalar.cast .Usize handle.row)) (timed := true) p.storage.tcpLayer.rows
+    (opens := (· = UScalar.cast .Usize handle.row)) p.storage.tcpLayer.rows
     stands.reached.lower.deviceMtu (fun _ => tcp_row_of_slot) ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢
@@ -62,7 +62,7 @@ private theorem keepsProgram_listen_refused (handle : sockets.TcpHandle) (minted
       (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Err e) next ran) := by
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
+    (opens := fun _ => True) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢
   obtain ⟨_, _, entries, left, unopened⟩ := public_tcp_listen_err_calls p.storage.tcpEntries ran named
@@ -80,7 +80,7 @@ private theorem keepsProgram_connect_refused (handle : sockets.TcpHandle) (minte
       (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Err e) next cx' ran) := by
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows stands.reached.lower.deviceMtu
+    (opens := fun _ => True) p.storage.tcpLayer.rows stands.reached.lower.deviceMtu
     (fun _ _ => trivial) ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢

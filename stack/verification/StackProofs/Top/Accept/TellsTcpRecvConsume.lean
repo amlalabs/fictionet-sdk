@@ -32,7 +32,7 @@ private theorem tellsTcp_recvSlice_given (stands : StandsWith codeOffsets s n be
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {out filled : Slice U8} {at_ count : Usize} {owes : Bool}
     {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
-    (read : fictionet_layer_tcp.stream.Tcp.read_recv_at TcpMem before.sockets.tcp.host at_ out =
+    (read : fictionet_layer_tcp.stream.Tcp.read_recv_at TcpMem before.sockets.tcp.host before.sockets.tcp.now at_ out =
       ok (.Ok (count, owes), host, filled))
     (named : tcpReadIntoCalls p.tcp p.storage.tcpLayer before.sockets.tcp at_ out = ok calls)
     (same : calls = [] → r' = r) (step : Step) :
@@ -92,7 +92,7 @@ private theorem receiveRefused_of_read (stands : StandsWith codeOffsets s n befo
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {out filled : Slice U8} {at_ : Usize} {why : TcpError}
     {e : sockets.tcp.RecvError} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
-    (read : fictionet_layer_tcp.stream.Tcp.read_recv_at TcpMem before.sockets.tcp.host at_ out =
+    (read : fictionet_layer_tcp.stream.Tcp.read_recv_at TcpMem before.sockets.tcp.host before.sockets.tcp.now at_ out =
       ok (.Err why, host, filled)) (mapped : sockets.tcp_data.recv_error why = ok e) :
     ReceiveRefused codeOffsets s r g handle none e := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
