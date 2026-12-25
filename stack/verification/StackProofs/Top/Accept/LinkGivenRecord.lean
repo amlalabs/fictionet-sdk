@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollConfigureGiven
 import LinkLayer.Top.Given6
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Accept.RecordsOf
@@ -42,6 +43,33 @@ theorem given6_public_record {log : List LinkConfigEv} {n : Nat} {address : _roo
   unfold LinkLayerForm.Given6 at given ⊢
   rw [← List.take_append_drop n log, List.filterMap_append, empty, List.nil_append] at given
   exact given
+
+/-- The state reached by the native Link log reads each IPv6 address from an actual row. -/
+theorem link_own6_from_rows {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : fictionet_layer_link.Medium}
+    {link : StackDriven.LinkState} {log : List LinkConfigEv}
+    {events : List PollLinkEv}
+    (rel : configuredLinkLogRelForMedium cfg mtu medium True link log events) :
+    ∃ cs, Machines.Rfc.Runs (· = linkConfigInit cfg) (LinkConfigStep cfg) log cs ∧
+      ∀ own ∈ cs.state.nd.own, ∃ a ∈ heldAddrs6 link, own.address.toList = LinkLayerState.bytes16 a := by
+  cases medium with
+  | Ip =>
+    obtain ⟨cs, state⟩ := rel.1
+    refine ⟨cs, state.runs, ?_⟩
+    intro own here
+    rw [state.inv.own_eq] at here
+    obtain ⟨row, member, rfl⟩ := List.mem_map.mp here
+    exact ⟨row.address, List.mem_map_of_mem member, LinkLayerState.ip6Of_toList _⟩
+  | Ethernet =>
+    by_cases six : 1280 ≤ mtu.val <;> simp only [configuredLinkLogRelForMedium, six, ↓reduceIte] at rel
+    · obtain ⟨cs, state⟩ := rel.1
+      refine ⟨cs, state.runs, ?_⟩
+      intro own here
+      rw [state.inv.own_eq] at here
+      obtain ⟨row, member, read⟩ := List.mem_filterMap.mp here
+      refine ⟨row.address, List.mem_map_of_mem member, ?_⟩
+      cases kept : row.state <;> rw [kept] at read <;> cases read <;> exact LinkLayerState.ip6Of_toList _
+    · obtain ⟨cs, run, _, _, empty, _, _⟩ := rel.1.reads
+      exact ⟨cs, run, fun own member => by rw [empty] at member; cases member⟩
 
 /-- A native IPv6 row on Ethernet was installed in the actual Link record.
 The disabled IPv6 configuration has no row. -/
