@@ -93,10 +93,10 @@ StackProofs.Acceptance.ProgramTrace 10531846457450495624
 StackProofs.Acceptance.PublicCall 9406165378083631712
 StackProofs.Acceptance.PublicNetStart 1744938079304218580
 StackProofs.Acceptance.PublicProfile 1228187411273769825
-StackProofs.Acceptance.Reads 3469694250797682626
-StackProofs.Acceptance.Refused 16492936496151968224
+StackProofs.Acceptance.Reads 3331066327590947671
+StackProofs.Acceptance.Refused 8119166445103437689
 StackProofs.Acceptance.Rules 16410274650420877386
-StackProofs.Acceptance.Sent 671396534114807742
+StackProofs.Acceptance.Sent 711801512446368240
 StackProofs.Acceptance.Tells 8058673462830228239
 StackProofs.Acceptance.WholeStack 4267419012799459689
 StackProofs.Acceptance.Wire 18249570537258575610
