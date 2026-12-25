@@ -1,7 +1,6 @@
-import AddressOctets
 import StackProofs.Top.Accept.ReadsTcpStatusRow
-import TcpLayer.Effect.Tcp.AddressesOf
 import TcpLayer.Top.Calls.RowStatus
+import TcpLayer.Top.Calls.Status
 
 /-! # The status of a TCP socket: the two ends of its connection
 
@@ -30,21 +29,8 @@ private theorem isEnd_of_ends {ends : fictionet_layer_tcp.conn.Ends} {here there
       IsEnd (endsToPair ends).remoteSocket (some ⟨there, ends.remote_port⟩) := by
   have port (x : U16) : x.val = (UInt16.ofNat x.val).toNat := by
     rw [UInt16.toNat_ofNat']; exact (Nat.mod_eq_of_lt x.hBounds).symm
-  have four (a : U32) : a.bv.toNat = (core.num.U32.from_be_bytes (core.num.U32.to_be_bytes a)).val := by
-    rw [AddressOctets.u32_from_to]; rfl
-  have six (a : U128) : a.bv.toNat = (core.num.U128.from_be_bytes (core.num.U128.to_be_bytes a)).val := by
-    rw [AddressOctets.u128_from_to]; rfl
-  cases net : ends.network with
-  | V4 a b =>
-    rw [net, TcpEffect.addresses_of_v4] at made
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj made
-    simp only [endsToPair, net]
-    exact ⟨⟨_, rfl, port _, four a⟩, ⟨_, rfl, port _, four b⟩⟩
-  | V6 a b =>
-    rw [net, TcpEffect.addresses_of_v6] at made
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj made
-    simp only [endsToPair, net]
-    exact ⟨⟨_, rfl, port _, six a⟩, ⟨_, rfl, port _, six b⟩⟩
+  rw [TcpTop.addresses_of_pair made]
+  exact ⟨⟨_, rfl, port _, by cases here <;> rfl⟩, ⟨_, rfl, port _, by cases there <;> rfl⟩⟩
 
 /-- "The local end of the connection, once it has one", and the remote one. -/
 theorem tcpStatus_ends (stands : StandsWith codeOffsets s n before m g r)
