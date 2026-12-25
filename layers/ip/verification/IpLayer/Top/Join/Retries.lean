@@ -26,6 +26,16 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
+/-- Deferring IP changes only the deferral time and the retry. -/
+theorem deferred_shape {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {s next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred mem s now =
+      ok next) :
+    next = { s with deferred_at := next.deferred_at, retry := next.retry } := by
+  obtain ⟨_, put, -⟩ := IpEffect.ip_deferred_effect mem s now
+  cases Library.ok_inj (run.symm.trans put)
+  rfl
+
 /-- `deferred_for` leaves the state `deferred` leaves, but for the retry. -/
 theorem deferred_for_state {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {u done : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {retry : fictionet_core.layer.Retry}
@@ -35,6 +45,18 @@ theorem deferred_for_state {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       done = { u' with retry := held } := by
   obtain ⟨u', _, put, -, held⟩ := IpEffect.ip_deferred_for_effect run
   exact ⟨u', _, put, held⟩
+
+/-- Deferring IP for a retry changes only the deferral time and the retry. -/
+theorem deferred_for_shape {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {s next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {retry : fictionet_core.layer.Retry}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem s now
+      retry = ok next) :
+    next = { s with deferred_at := next.deferred_at, retry := next.retry } := by
+  obtain ⟨u, held, put, same⟩ := deferred_for_state run
+  rw [same]
+  have shape := congrArg (fun state : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 =>
+    { state with retry := held }) (deferred_shape put)
+  exact shape
 
 /-- **`deferred_for` keeps IP's relation.** After `deferred` at `now` took
 `u` to `u'`, and `u'` is related to `l` and `h`, `deferred_for` at `now`

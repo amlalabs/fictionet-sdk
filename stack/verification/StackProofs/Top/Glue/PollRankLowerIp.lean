@@ -1,4 +1,4 @@
-import IpLayer.Effect.Ip.Deferred
+import IpLayer.Top.Join.Retries
 import IpLayer.Top.Rfc.NoticeDone
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.Memory
@@ -40,22 +40,8 @@ theorem ip_deferred_for_burst_eq {R MB : Usize}
       (StackEffect.Tx.ipMem R MB) ip now retry = ok ip') :
     IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) ip' =
       IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) ip := by
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for at h
-  obtain ⟨ip1, hdef, h⟩ := Library.bind_ok_inv h
-  have hdefEq : ip1.host = ip.host ∧ ip1.reasm = ip.reasm := by
-    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred at hdef
-    obtain ⟨_, -, hdef⟩ := Library.bind_ok_inv hdef
-    split_ifs at hdef <;> (cases Library.ok_inj hdef; exact ⟨rfl, rfl⟩)
-  obtain ⟨o, -, h⟩ := Library.bind_ok_inv h
-  cases o with
-  | none =>
-    cases Library.ok_inj h
-    unfold IpLayerExpire.ipBurst IpLayerExpire.activeSlots
-    rw [hdefEq.1, hdefEq.2]
-  | some _ =>
-    cases Library.ok_inj h
-    unfold IpLayerExpire.ipBurst IpLayerExpire.activeSlots
-    rw [hdefEq.1, hdefEq.2]
+  rw [IpLayerTop.deferred_for_shape h]
+  rfl
 
 theorem ip_lower_progress_burst_eq {R MB : Usize}
     {ip ip' : StackDriven.IpState R MB}

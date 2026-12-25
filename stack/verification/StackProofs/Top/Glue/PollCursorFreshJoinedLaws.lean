@@ -1,3 +1,4 @@
+import IpLayer.Top.Join.Retries
 import StackProofs.Top.Glue.PollCursorFreshBundle
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
@@ -45,11 +46,8 @@ local notation "Bundle" =>
 
 private theorem ip_deferred_preserves_host {s next : StackDriven.IpState R MB} {tick : U64}
     (ran : (ipLayer R MB).deferred s tick = ok next) : next.host = s.host := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
-    (ipMem R MB) s tick = ok next at ran
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred at ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  split at ran <;> (cases Library.ok_inj ran; rfl)
+  have same := congrArg Ip.host (IpLayerTop.deferred_shape (mem := ipMem R MB) ran)
+  exact same
 
 private theorem chainInv_ipFresh_to_base {T : U64} {s : Network R MB} {H}
     (inv : ChainInv linkTakes (ipTakes R MB)
