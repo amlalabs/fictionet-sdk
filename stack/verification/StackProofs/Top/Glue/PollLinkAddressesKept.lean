@@ -12,7 +12,7 @@ namespace StackGlue.Poll
 
 /-- The list, in its order, is a fact the calls of a poll keep. -/
 theorem held4_keeps (rows : List Aeneas.Std.U32) : LinkKeeps fun s => held4 s = rows :=
-  have kept {a b} (before : held4 a = rows) (same : LinkEffect.addressParts b = LinkEffect.addressParts a) :
+  have kept {a b} (before : held4 a = rows) (same : LinkLayerArp.addressParts b = LinkLayerArp.addressParts a) :
       held4 b = rows :=
     (congrArg (fun parts => parts.1.val.take parts.2.val) same).trans before
   { advance := fun before ran => kept before (advance ran)
