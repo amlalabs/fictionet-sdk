@@ -87,7 +87,7 @@ theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.l
     split <;> rfl)
   have retried (live : after.state ≠ .TimeWait) (grown : Rested inc.agreed (entries inc.log ++ [.sent tx more]))
       (put : after.retrans.first_handoff = .Deferred) : after.retrans.retry_since.val ≤ after.now.val := by
-    simp only [conn.Conn.retrans, conn.Conn.now] at put ⊢
+    simp only [conn.Conn.retrans] at put ⊢
     rw [retrans] at put ⊢
     rw [core.now_eq]
     exact kept.retried (open_ live) (rested grown) put
