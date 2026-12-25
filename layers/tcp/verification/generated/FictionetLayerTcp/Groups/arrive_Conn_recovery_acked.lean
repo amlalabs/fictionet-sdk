@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_PartialAck
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_Conn_sack_recovery
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

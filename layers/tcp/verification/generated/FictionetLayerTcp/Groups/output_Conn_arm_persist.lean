@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.seq_reached
-public import FictionetLayerTcp.Groups.output_Conn_waits
 public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
+public import FictionetLayerTcp.Groups.output_Conn_waits
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,9 +34,7 @@ def output.Conn.arm_persist
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
   Result (conn.Conn B E)
   := do
-  if (self.incarnation.send.max != self.incarnation.send.una) ||
-    (self.incarnation.ecn.timer_hold && (self.incarnation.send.window !=
-    0#u64))
+  if self.incarnation.send.max != self.incarnation.send.una
   then
     ok
       {

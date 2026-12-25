@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_TcpConfig_DEFAULT
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.flight_Flight_clear

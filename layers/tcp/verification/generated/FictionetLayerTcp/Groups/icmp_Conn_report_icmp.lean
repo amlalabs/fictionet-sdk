@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_ReportSwitch
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

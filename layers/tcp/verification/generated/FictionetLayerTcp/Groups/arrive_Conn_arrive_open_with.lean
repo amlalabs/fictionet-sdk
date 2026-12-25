@@ -5,9 +5,9 @@ public import FictionetProtoTcp.Groups.segment_Decoded
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg

@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.conn_COLD_IW
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -54,6 +54,10 @@ def alive.Conn.zwp_acked
       if self.incarnation.retrans.probe_seen
       then ok conn.Answered.Yes
       else ok self.incarnation.probe_answered
+    let i ←
+      if self.incarnation.send.max != self.incarnation.send.una
+      then ok self.now
+      else ok self.incarnation.retrans.una_since
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
@@ -70,7 +74,7 @@ def alive.Conn.zwp_acked
                   {
                     self.incarnation.retrans
                       with
-                      una_since := self.now,
+                      una_since := i,
                       retry_since := self.now,
                       probe_since := seq.FAR,
                       retransmissions := 0#u8,

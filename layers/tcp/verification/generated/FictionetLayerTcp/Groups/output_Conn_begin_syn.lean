@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
 public import FictionetProtoTcp.Groups.segment_begin
-public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.output_Conn_outgoing
 public section

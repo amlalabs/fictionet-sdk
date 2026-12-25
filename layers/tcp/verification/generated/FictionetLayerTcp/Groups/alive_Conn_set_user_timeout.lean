@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.alive_clamp_idle_ms
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_settle_idle
 public import FictionetLayerTcp.Groups.alive_Conn_arm_idle
 public import FictionetLayerTcp.Groups.alive_Conn_start_keeping

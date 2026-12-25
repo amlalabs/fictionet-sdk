@@ -5,6 +5,8 @@ public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetLayerTcp.Groups.ring_Ring
 public import FictionetLayerTcp.Groups.flight_PacketRun
 public import FictionetLayerTcp.Groups.conn_RecoveryExit
+public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.conn_Idle
 public import FictionetLayerTcp.Groups.congestion_HyStart
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_ReopenState
@@ -59,5 +61,19 @@ structure conn.Conn (B : Type _) (E : Type _) where
   send_buffer : ring.Ring B
   recv_buffer : ring.Ring B
   early : assemble.Runs E
+
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::idle_on]:
+    Source: 'layers/tcp/src/alive.rs' -/
+def alive.Conn.idle_on
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result Bool
+  := do
+  match self.incarnation.idle with
+  | conn.Idle.Off => ok false
+  | conn.Idle.On => ok true
 
 end fictionet_layer_tcp

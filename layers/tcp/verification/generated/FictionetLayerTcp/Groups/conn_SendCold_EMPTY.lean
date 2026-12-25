@@ -6,7 +6,9 @@ public import FictionetLayerTcp.Groups.conn_PartialAck
 public import FictionetLayerTcp.Groups.conn_FirstSynAck
 public import FictionetLayerTcp.Groups.conn_Crossing
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_CYCLE
+public import FictionetLayerTcp.Groups.assemble_Run_EMPTY
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,7 +48,7 @@ def conn.SendCold.EMPTY : conn.SendCold :=
     ep_last_seq := 0#u64,
     ep_min_until := 0#u64,
     ep_round_until := 0#u64,
-    timer_resent_end := 0#u64,
+    timer_resent := assemble.Run.EMPTY,
     ep_partial := conn.PartialAck.NotYet,
     path_mss := seq.FAR,
     largest_flight_segment := 0#u64,

@@ -3,19 +3,18 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Stamps
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.conn_COLD_IW
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.output_Conn_initial_segments_sent
 public import FictionetLayerTcp.Groups.output_round_sent
+public import FictionetLayerTcp.Groups.output_timer_resent
 public import FictionetLayerTcp.Groups.output_Conn_sent_zwp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -187,17 +186,11 @@ def output.Conn.sent_cold
           (self2.incarnation.send.una = self2.incarnation.send.iss))
         then
           do
-          let i9 ←
-            seq.max64 self2.incarnation.send.una
-              self2.incarnation.send_cold.timer_resent_end
-          let i10 ←
-            if plan.seq <= i9
-            then
-              do
-              let i11 ← seq.min64 «end» prev_max
-              seq.max64 self2.incarnation.send_cold.timer_resent_end i11
-            else ok self2.incarnation.send_cold.timer_resent_end
-          ok { self2.incarnation.send_cold with timer_resent_end := i10 }
+          let i9 ← seq.min64 «end» prev_max
+          let r1 ←
+            output.timer_resent self2.incarnation.send_cold.timer_resent
+              self2.incarnation.send.una plan.seq i9
+          ok { self2.incarnation.send_cold with timer_resent := r1 }
         else ok self2.incarnation.send_cold
       let b2 ←
         match r with
@@ -371,17 +364,11 @@ def output.Conn.sent_cold
         (self2.incarnation.send.una = self2.incarnation.send.iss))
       then
         do
-        let i7 ←
-          seq.max64 self2.incarnation.send.una
-            self2.incarnation.send_cold.timer_resent_end
-        let i8 ←
-          if plan.seq <= i7
-          then
-            do
-            let i9 ← seq.min64 «end» prev_max
-            seq.max64 self2.incarnation.send_cold.timer_resent_end i9
-          else ok self2.incarnation.send_cold.timer_resent_end
-        ok { self2.incarnation.send_cold with timer_resent_end := i8 }
+        let i7 ← seq.min64 «end» prev_max
+        let r1 ←
+          output.timer_resent self2.incarnation.send_cold.timer_resent
+            self2.incarnation.send.una plan.seq i7
+        ok { self2.incarnation.send_cold with timer_resent := r1 }
       else ok self2.incarnation.send_cold
     let b2 ←
       match r with

@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Decoded
 public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_row_with_mtu

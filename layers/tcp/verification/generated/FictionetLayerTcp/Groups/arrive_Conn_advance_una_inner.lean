@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
@@ -98,7 +98,9 @@ def arrive.Conn.advance_una_inner
                       self.incarnation.send
                         with
                         una := ack, next := i2, fin := f
-                    }
+                    },
+                  retrans :=
+                    { self.incarnation.retrans with una_since := self.now }
               },
             owes := b1,
             flight := f1,
@@ -118,7 +120,9 @@ def arrive.Conn.advance_una_inner
                       self.incarnation.send
                         with
                         una := ack, next := i2, fin := f
-                    }
+                    },
+                  retrans :=
+                    { self.incarnation.retrans with una_since := self.now }
               },
             owes := b1,
             flight := f1,
@@ -175,136 +179,40 @@ def arrive.Conn.advance_una_inner
   if ack >= self2.incarnation.send.max
   then
     let i5 ← lift (self2.incarnation.cold_mask &&& conn.COLD_RX)
-    if i5 = 0#u8
-    then
-      let self3 ←
-        conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self2
-              with
-              incarnation :=
-                {
-                  self2.incarnation
-                    with
-                    resend := conn.Resend.No,
-                    retrans :=
-                      { self2.incarnation.retrans with probe_since := seq.FAR },
-                    send_cold :=
-                      {
-                        self2.incarnation.send_cold
-                          with
-                          largest_flight_segment := 0#u64
-                      }
-                }
-          } seq.FAR
-      ok { self3 with changed := true }
-    else
-      if self2.incarnation.ecn.timer_hold
-      then
-        let i6 ←
-          conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self2
-                with
-                incarnation :=
-                  {
-                    self2.incarnation
-                      with
-                      resend := conn.Resend.No,
-                      retrans :=
-                        { self2.incarnation.retrans with probe_since := seq.FAR
-                        },
-                      send_cold :=
-                        {
-                          self2.incarnation.send_cold
-                            with
-                            largest_flight_segment := 0#u64
-                        }
-                  }
-            }
-        let «at» ← lift (core.num.U64.saturating_add self2.now i6)
-        if ((self2.incarnation.timers.retransmit = seq.FAR) && (¬
-          self2.incarnation.ecn.timer_hold)) || («at» >
-          self2.incarnation.timers.retransmit)
-        then
-          let self3 ←
-            conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self2
-                  with
-                  incarnation :=
-                    {
-                      self2.incarnation
-                        with
-                        resend := conn.Resend.No,
-                        retrans :=
-                          {
-                            self2.incarnation.retrans
-                              with
-                              probe_since := seq.FAR
-                          },
-                        send_cold :=
-                          {
-                            self2.incarnation.send_cold
-                              with
-                              largest_flight_segment := 0#u64
-                          }
-                    }
-              } «at»
-          ok { self3 with changed := true }
-        else
-          ok
-            {
-              self2
-                with
-                incarnation :=
-                  {
-                    self2.incarnation
-                      with
-                      resend := conn.Resend.No,
-                      retrans :=
-                        { self2.incarnation.retrans with probe_since := seq.FAR
-                        },
-                      send_cold :=
-                        {
-                          self2.incarnation.send_cold
-                            with
-                            largest_flight_segment := 0#u64
-                        }
-                  },
-                changed := true
-            }
+    let (es, «at») ←
+      if i5 = 0#u8
+      then ok (self2.incarnation.ecn, seq.FAR)
       else
-        let self3 ←
-          conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self2
-                with
-                incarnation :=
-                  {
-                    self2.incarnation
-                      with
-                      resend := conn.Resend.No,
-                      retrans :=
-                        { self2.incarnation.retrans with probe_since := seq.FAR
-                        },
-                      send_cold :=
-                        {
-                          self2.incarnation.send_cold
-                            with
-                            largest_flight_segment := 0#u64
-                        }
-                  }
-            } seq.FAR
-        ok { self3 with changed := true }
+        do
+        let i6 ←
+          if self2.incarnation.ecn.timer_hold
+          then ok self2.incarnation.ecn.hold_end
+          else ok seq.FAR
+        ok (self2.incarnation.ecn, i6)
+    let self3 ←
+      conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self2
+            with
+            incarnation :=
+              {
+                self2.incarnation
+                  with
+                  resend := conn.Resend.No,
+                  retrans :=
+                    { self2.incarnation.retrans with probe_since := seq.FAR },
+                  ecn := es,
+                  send_cold :=
+                    {
+                      self2.incarnation.send_cold
+                        with
+                        largest_flight_segment := 0#u64
+                    }
+              }
+        } «at»
+    ok { self3 with changed := true }
   else
     let i5 ←
       conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
@@ -321,7 +229,6 @@ def arrive.Conn.advance_una_inner
                     {
                       self2.incarnation.retrans
                         with
-                        una_since := self2.now,
                         retry_since := self2.now,
                         retransmissions := 0#u8,
                         r1_advised := false
@@ -330,123 +237,38 @@ def arrive.Conn.advance_una_inner
         }
     let «at» ← lift (core.num.U64.saturating_add self2.now i5)
     let i6 ← lift (self2.incarnation.cold_mask &&& conn.COLD_RX)
-    let self3 ←
+    let (es, due) ←
       if i6 = 0#u8
-      then
-        conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self2
-              with
-              incarnation :=
-                {
-                  self2.incarnation
-                    with
-                    retrans :=
-                      {
-                        self2.incarnation.retrans
-                          with
-                          una_since := self2.now,
-                          retry_since := self2.now,
-                          retransmissions := 0#u8,
-                          r1_advised := false
-                      }
-                }
-          } «at»
+      then ok (self2.incarnation.ecn, «at»)
       else
-        if self2.incarnation.ecn.timer_hold
-        then
-          if (self2.incarnation.timers.retransmit = seq.FAR) && (¬
-            self2.incarnation.ecn.timer_hold)
-          then
-            conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
+        do
+        let i7 ←
+          if self2.incarnation.ecn.timer_hold
+          then seq.max64 self2.incarnation.ecn.hold_end «at»
+          else ok «at»
+        ok (self2.incarnation.ecn, i7)
+    let self3 ←
+      conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self2
+            with
+            incarnation :=
               {
-                self2
+                self2.incarnation
                   with
-                  incarnation :=
+                  retrans :=
                     {
-                      self2.incarnation
+                      self2.incarnation.retrans
                         with
-                        retrans :=
-                          {
-                            self2.incarnation.retrans
-                              with
-                              una_since := self2.now,
-                              retry_since := self2.now,
-                              retransmissions := 0#u8,
-                              r1_advised := false
-                          }
-                    }
-              } «at»
-          else
-            if «at» > self2.incarnation.timers.retransmit
-            then
-              conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst
-                {
-                  self2
-                    with
-                    incarnation :=
-                      {
-                        self2.incarnation
-                          with
-                          retrans :=
-                            {
-                              self2.incarnation.retrans
-                                with
-                                una_since := self2.now,
-                                retry_since := self2.now,
-                                retransmissions := 0#u8,
-                                r1_advised := false
-                            }
-                      }
-                } «at»
-            else
-              ok
-                {
-                  self2
-                    with
-                    incarnation :=
-                      {
-                        self2.incarnation
-                          with
-                          retrans :=
-                            {
-                              self2.incarnation.retrans
-                                with
-                                una_since := self2.now,
-                                retry_since := self2.now,
-                                retransmissions := 0#u8,
-                                r1_advised := false
-                            }
-                      }
-                }
-        else
-          conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self2
-                with
-                incarnation :=
-                  {
-                    self2.incarnation
-                      with
-                      retrans :=
-                        {
-                          self2.incarnation.retrans
-                            with
-                            una_since := self2.now,
-                            retry_since := self2.now,
-                            retransmissions := 0#u8,
-                            r1_advised := false
-                        }
-                  }
-            } «at»
+                        retry_since := self2.now,
+                        retransmissions := 0#u8,
+                        r1_advised := false
+                    },
+                  ecn := es
+              }
+        } due
     let b2 ←
       alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

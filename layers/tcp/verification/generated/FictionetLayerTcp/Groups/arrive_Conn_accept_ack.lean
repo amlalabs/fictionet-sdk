@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_SackBlock
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Sack
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_arm_idle
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.alive_Conn_zwp_acked
@@ -15,12 +15,15 @@ public import FictionetLayerTcp.Groups.arrive_ECE
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_HALF
+public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.arrive_Conn_offered_by
 public import FictionetLayerTcp.Groups.arrive_Conn_take_window
 public import FictionetLayerTcp.Groups.arrive_Conn_duplicate
 public import FictionetLayerTcp.Groups.arrive_Conn_advance_una_inner
+public import FictionetLayerTcp.Groups.arrive_Conn_hold_for_rto
 public import FictionetLayerTcp.Groups.arrive_Conn_handle_ece
 public import FictionetLayerTcp.Groups.arrive_Step
+public import FictionetLayerTcp.Groups.arrive_Conn_resend_into_closed
 public import FictionetLayerTcp.Groups.arrive_Conn_enter_sack_recovery
 public import FictionetLayerTcp.Groups.arrive_Conn_ingest_sack_blocks_loop
 public section
@@ -179,9 +182,23 @@ def arrive.Conn.accept_ack
       if (self2.incarnation.send.una < ack) && (ack <=
         self2.incarnation.send.max)
       then
-        arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self2 ack seg.stamps (b2 && b3)
+        do
+        let self4 ←
+          arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self2 ack seg.stamps (b2 && b3)
+        if ((b2 && b3) && (self4.incarnation.ecn.reduced_until !=
+          self1.incarnation.ecn.reduced_until)) &&
+          self4.incarnation.ecn.timer_hold
+        then
+          let (_, self5) ←
+            arrive.Conn.hold_for_rto coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self4 self1.incarnation.ecn
+          conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self5 self5.incarnation.ecn.hold_end
+        else ok self4
       else
         do
         let b4 ← arrive.has seg.flags arrive.FIN
@@ -240,26 +257,33 @@ def arrive.Conn.accept_ack
                 }
           }
     let self6 ←
-      if (self4.incarnation.send.window = 0#u64) ||
-        (self5.incarnation.send.window = 0#u64)
+      if self5.incarnation.send.window = 0#u64
       then
-        alive.Conn.zwp_acked coreconvertAsRefBSliceU8Inst
+        arrive.Conn.resend_into_closed coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self5
       else ok self5
+    let self7 ←
+      if (self4.incarnation.send.window = 0#u64) ||
+        (self6.incarnation.send.window = 0#u64)
+      then
+        alive.Conn.zwp_acked coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self6
+      else ok self6
     let b4 ←
       alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self6
-    let self7 ←
+        coreconvertAsMutESliceRunInst self7
+    let self8 ←
       if b4
       then
         alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self6
-      else ok self6
+          coreconvertAsMutESliceRunInst self7
+      else ok self7
     arrive.Conn.after_ack coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self7
+      coreconvertAsMutESliceRunInst self8
 
 end fictionet_layer_tcp

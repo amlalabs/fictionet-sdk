@@ -28,7 +28,8 @@ def conn.EcnState.OFF : conn.EcnState :=
     ece_owed := false,
     cwr_owed := false,
     reduced_until := 0#u64,
-    timer_hold := false
+    timer_hold := false,
+    hold_end := 0#u64
   }
 
 end fictionet_layer_tcp

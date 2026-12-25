@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Stamps
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.output_Conn_empty_seq
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval

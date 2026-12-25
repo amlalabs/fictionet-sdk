@@ -3,18 +3,18 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.congestion_Cubic
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
-public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_loss_threshold
 public import FictionetLayerTcp.Groups.conn_Sending_data_end
 public import FictionetLayerTcp.Groups.congestion_cubic_on_ece
+public import FictionetLayerTcp.Groups.arrive_Conn_hold_for_rto
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -52,8 +52,8 @@ def arrive.Conn.handle_ece
       congestion.flight self.incarnation.send.una self.incarnation.send.max
     if self.incarnation.congestion.cwnd <= self.incarnation.congestion.mss
     then
-      let i ←
-        conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+      let («at», self1) ←
+        arrive.Conn.hold_for_rto coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {
@@ -73,82 +73,51 @@ def arrive.Conn.handle_ece
                       }
                 }
           }
-      let «at» ← lift (core.num.U64.saturating_add self.now i)
-      let self1 ←
-        if ((self.incarnation.timers.retransmit = seq.FAR) && (¬
+          {
+            self.incarnation.ecn
+              with
+              cwr_owed := true, reduced_until := data_end
+          }
+      let self2 ←
+        if ((self1.incarnation.timers.retransmit = seq.FAR) && (¬
           self.incarnation.ecn.timer_hold)) || («at» >
-          self.incarnation.timers.retransmit)
+          self1.incarnation.timers.retransmit)
         then
           conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      ecn :=
-                        {
-                          self.incarnation.ecn
-                            with
-                            cwr_owed := true,
-                            reduced_until := data_end,
-                            timer_hold := true
-                        }
-                  }
-            } «at»
-        else
-          ok
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      ecn :=
-                        {
-                          self.incarnation.ecn
-                            with
-                            cwr_owed := true,
-                            reduced_until := data_end,
-                            timer_hold := true
-                        }
-                  }
-            }
-      let (i1, c) ←
+            coreconvertAsMutESliceRunInst self1 «at»
+        else ok self1
+      let (i, c) ←
         match self.settings.algorithm with
         | congestion.Algorithm.Reno =>
           do
           let threshold ←
-            congestion.loss_threshold flight self1.incarnation.congestion.mss
-          let i2 ← seq.min64 self.incarnation.congestion.ssthresh threshold
-          let i3 ← seq.min64 i2 self1.incarnation.congestion.cwnd
-          ok (i3, self1.incarnation.cc)
+            congestion.loss_threshold flight self2.incarnation.congestion.mss
+          let i1 ← seq.min64 self.incarnation.congestion.ssthresh threshold
+          let i2 ← seq.min64 i1 self2.incarnation.congestion.cwnd
+          ok (i2, self2.incarnation.cc)
         | congestion.Algorithm.Cubic =>
           do
           let (c1, _) ←
-            congestion.cubic_on_ece self1.incarnation.congestion
-              self1.incarnation.cc.cubic flight
-          let i2 ← seq.min64 self.incarnation.congestion.ssthresh c1.ssthresh
-          ok (i2, self1.incarnation.cc)
+            congestion.cubic_on_ece self2.incarnation.congestion
+              self2.incarnation.cc.cubic flight
+          let i1 ← seq.min64 self.incarnation.congestion.ssthresh c1.ssthresh
+          ok (i1, self2.incarnation.cc)
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         {
-          self1
+          self2
             with
             incarnation :=
               {
-                self1.incarnation
+                self2.incarnation
                   with
                   congestion :=
                     {
-                      self1.incarnation.congestion
+                      self2.incarnation.congestion
                         with
-                        ssthresh := i1, round_end := self1.incarnation.send.max
+                        ssthresh := i, round_end := self2.incarnation.send.max
                     },
                   cc := c
               }

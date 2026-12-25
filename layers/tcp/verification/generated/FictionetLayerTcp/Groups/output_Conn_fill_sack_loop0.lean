@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_SackBlock
-public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.output_find_run_covering_loop
 public import FictionetLayerTcp.Groups.output_used_contains

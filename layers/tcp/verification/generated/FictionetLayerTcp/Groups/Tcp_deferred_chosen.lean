@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.alive_Conn_put_off
+public import FictionetLayerTcp.Groups.output_Conn_start_wait
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.DEFERRED_ROWS
@@ -73,15 +74,19 @@ def Tcp.deferred_chosen
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c
             self1.built.plan now1
-        let i ← lift (c1.incarnation.cold_mask ||| conn.COLD_DEFERRED)
-        let t1 :=
-          row_mut_back (some
-            {
-              c1
-                with
-                incarnation := { c1.incarnation with cold_mask := i },
-                owes := false
-            })
+        let c2 ←
+          output.Conn.start_wait
+            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c1
+        let c3 ←
+          alive.Conn.put_off
+            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c2 true
+        let t1 := row_mut_back (some { c3 with owes := false })
         ok (t1, self1.built)
     let i ← lift (self1.deferred_mask ||| DEFERRED_ROWS)
     let next ← row + 1#usize

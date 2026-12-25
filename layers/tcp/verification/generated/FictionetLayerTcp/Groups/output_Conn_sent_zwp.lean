@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
@@ -47,7 +47,7 @@ def output.Conn.sent_zwp
       then ok now
       else ok self.incarnation.retrans.probe_since
     let (a, b) ←
-      if plan.text > 0#u64
+      if (plan.text = 1#u64) && (plan.seq = self.incarnation.send.una)
       then ok (conn.Answered.No, true)
       else
         ok (self.incarnation.probe_answered,

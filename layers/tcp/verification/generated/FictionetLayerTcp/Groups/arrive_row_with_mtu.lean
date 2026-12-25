@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Decoded
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_RST
