@@ -40,6 +40,36 @@ private theorem log_at {cfg : EndpointConfig} {tl : List (Tagged Message)} {zs :
   obtain ⟨k, place⟩ := List.mem_iff_getElem?.mp (incAt_mem _ _ _ inc)
   exact ⟨k, c, place, own_of_incAt (by rw [← record.ownEvents, List.getElem?_map, at_]; rfl) inc, tag⟩
 
+/-- A connection log on the record of an active OPEN that starts afresh after another has no segment and no OPEN. -/
+theorem quiet_of_restart (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies)
+    (openFirst : OpenFirst (subLog nm log)) (clean : AllListenStartClean (cs nm))
+    {pair : Option (Lookup.Pair Address)} {t : Nat} {here : Address} {port : UInt16} {remote : Lookup.Socket Address}
+    {b : Bool} {route : Option (List Nat)}
+    (opened : ⟨pair, some (.active port remote), .entry (.user t (.openActive (some here) b route))⟩ ∈ subLog nm log)
+    {k : Nat} {c : Inc Message} (place : (cs nm)[k + 1]? = some c) (start : c.start = .fresh ∨ c.start = .listen) :
+    NoSegments c.proto ∧ (entries c.log).any Entry.openCall = false := by
+  have inside := mem_names_of_conn_mem (mem_subLog opened)
+  have record := reads.1 nm inside
+  have passiveFirst := passiveFirst_of_hostRules reads.2 nm
+  obtain ⟨i, at_⟩ := List.mem_iff_getElem?.mp opened
+  obtain rfl := open_index_zero record openFirst passiveFirst at_ rfl
+  have unopened : (entries c.log).any Entry.openCall = false := List.any_eq_false.mpr fun e inLog opens => by
+    cases e with
+    | user t' call =>
+      have isOpen : (Ev.entry (Entry.user (Message := Message) t' call)).isOpen = true := by
+        cases call <;> first | rfl | cases opens
+      obtain ⟨_, first, is⟩ := open_events_first record openFirst passiveFirst _ c place _
+        (user_entry_mem (rebuilt_call_not_mem record place) inLog) isOpen
+      cases at_.symm.trans first
+      cases is
+      exact no_openActive_in_later record openFirst passiveFirst at_ rfl
+        (activeNoPassiveIcmp_of_hostReads reads inside openFirst _ _ _ _ _ at_ rfl) _ c place (Nat.le_add_left 1 k) _ _ _ _ inLog
+    | _ => cases opens
+  have none_ := noSegments_of_unopened reads inside (List.mem_of_getElem? place)
+    (by rw [carried_proj_nil record clean place start]; exact fun _ no => nomatch no) unopened c.own.length
+  rw [List.take_length] at none_
+  exact ⟨none_, unopened⟩
+
 /-- A connection log on the record of an active OPEN is between the two sockets of the OPEN, or it has no segment and
 no OPEN. -/
 theorem log_of_active (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies)
@@ -54,25 +84,6 @@ theorem log_of_active (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig l
   have passiveFirst := passiveFirst_of_hostRules reads.2 nm
   obtain ⟨i, at_⟩ := List.mem_iff_getElem?.mp opened
   obtain rfl := open_index_zero record openFirst passiveFirst at_ rfl
-  have later {k : Nat} {c : Inc Message} (place : (cs nm)[k + 1]? = some c)
-      (start : c.start = .fresh ∨ c.start = .listen) :
-      NoSegments c.proto ∧ (entries c.log).any Entry.openCall = false := by
-    have unopened : (entries c.log).any Entry.openCall = false := List.any_eq_false.mpr fun e inLog opens => by
-      cases e with
-      | user t' call =>
-        have isOpen : (Ev.entry (Entry.user (Message := Message) t' call)).isOpen = true := by
-          cases call <;> first | rfl | cases opens
-        obtain ⟨_, first, is⟩ := open_events_first record openFirst passiveFirst _ c place _
-          (user_entry_mem (rebuilt_call_not_mem record place) inLog) isOpen
-        cases at_.symm.trans first
-        cases is
-        exact no_openActive_in_later record openFirst passiveFirst at_ rfl
-          (activeNoPassiveIcmp_of_hostReads reads inside openFirst _ _ _ _ _ at_ rfl) _ c place (Nat.le_add_left 1 k) _ _ _ _ inLog
-      | _ => cases opens
-    have none_ := noSegments_of_unopened reads inside (List.mem_of_getElem? place)
-      (by rw [carried_proj_nil record clean place start]; exact fun _ no => nomatch no) unopened c.own.length
-    rw [List.take_length] at none_
-    exact ⟨none_, unopened⟩
   suffices paired : ∀ (k : Nat) (c : Inc Message), (cs nm)[k]? = some c → c.pair = ⟨⟨here, port⟩, remote⟩ ∨
       (NoSegments c.proto ∧ (entries c.log).any Entry.openCall = false) by
     intro c member
@@ -95,8 +106,8 @@ theorem log_of_active (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig l
     have before := List.getElem?_eq_getElem (Nat.lt_of_succ_lt (List.getElem?_eq_some_iff.mp place).1)
     obtain ⟨b, ⟨-, next, carried⟩, -⟩ := follows_at none _ k _ d record.2.1 before place
     cases start : d.start with
-    | fresh => exact .inr (later place (.inl start))
-    | listen => exact .inr (later place (.inr start))
+    | fresh => exact .inr (quiet_of_restart reads openFirst clean opened place (.inl start))
+    | listen => exact .inr (quiet_of_restart reads openFirst clean opened place (.inr start))
     | resumed => simp only [start] at carried
     | reopened =>
       rw [start] at next
