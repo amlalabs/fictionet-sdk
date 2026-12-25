@@ -32,7 +32,7 @@ structure TcpSeen (p : PublicProfile) (before : p.State) (g : Program) (handle :
   generation : row.generation = nm.generation
   numbered : nm.generation ≠ 0#u64
   /-- In LISTEN it has nothing to send. -/
-  empty : TcpEffect.ListenEmpty row
+  empty : row.incarnation.state = .Listen → row.send_buffer.len = 0#usize
   socket : TcpSocketOf before.sockets g handle entry
   said : TcpLiveStatus (bufLaw p.storage.tcpLayer) before.sockets.tcp entry row status
 
