@@ -17,7 +17,7 @@ theorem keepsProgram_pollIngressSingle {s : Settings} (asked : time.Instant) (an
       before.sockets = ok (answer, next.toTuple)) :
     KeepsProgram codeOffsets s (PublicCall.pollIngressSingle (p := p) (before := before) asked answer next ran) :=
   fun stands saw valid reached ofRun read tells _ clock =>
-    stands.program_finished trivial saw valid reached ofRun read tells clock
-      (settledOf_after_non_poll_of_tells _ rfl stands.program.settled ofRun.shown tells)
+    stands.program_finished (call := .pollIngressSingle asked answer next ran) trivial saw valid reached ofRun read tells
+      clock (settledOf_after_non_poll_of_tells _ rfl stands.program.settled ofRun.shown tells)
 
 end StackAccept
