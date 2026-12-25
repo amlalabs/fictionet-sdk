@@ -138,7 +138,7 @@ theorem accepts {c : Config} {n n' : NdState} {t : Nat} {ip : IpFields} {icmp : 
       · split at is
         · rw [is]; exact same _
         · split at is
-          · have told := changed is
+          · have told := changed (clock := clock) is
             exact .trans (acted rfl) told
           · rw [is]; exact acted rfl
   | ra hop _ _ lifetime reachable retrans =>
