@@ -12,6 +12,7 @@ namespace StackGlue.Poll
 /-- Native link and IP readbacks that allow the egress drain to proceed without
 writing a frame or changing the stack. -/
 structure BareIpLoopbackLowerIdle {R MB : Usize} (s : Stack R MB) : Prop where
+  noNotices : s.link.owed_up_len = 0#usize
   linkOwed : s.link.owed_len = 0#usize
   linkLater : s.last_now < s.link_due
   linkClock : Machines.callNow s.last_now ≤ s.link.now

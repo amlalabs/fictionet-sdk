@@ -102,11 +102,6 @@ theorem acquiringStep_clocked (on : Bool) (before after : Stack p.R p.MB) {rest 
     IpCallsAt tick (ipCallsOf (acquiringStep p on before after :: rest)) :=
   IpCallsAt.step (kind := .acquiring on) (.cons same (.none _)) then_
 
-theorem PullSteps.clocked {s : Stack p.R p.MB} {set : p.Sockets} {steps : Steps} (made : PullSteps p s set steps) :
-    IpCallsAt s.last_now (ipCallsOf steps) := by
-  obtain ⟨_, calls, rfl⟩ := made
-  exact .step calls.clocked .noSteps
-
 /-- A frame taken in, on either medium and while an address is being acquired or not, leaves the stack
 ready and its clock where it was. -/
 theorem delivered_keeps_clock (isIp acquiring : Bool) {st st' : Stack p.R p.MB} {ss ss' : p.Sockets} {frame : Slice U8}

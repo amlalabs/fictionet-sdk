@@ -10,6 +10,7 @@ import StackProofs.Effect.Tx.SendUdpEth
 import StackProofs.Effect.Tx.SendUdpIp
 import StackProofs.Top.Glue.BareNetwork
 import StackProofs.Top.Glue.PollEgressKept
+import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollPull
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderCall
 import StackProofs.Top.Glue.PollPublicPollJoinLaws
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
@@ -350,6 +351,12 @@ theorem LoopPoint.loop {out : p.recording.State} {now : time.Instant} {isIp udpE
       pull := fun ⟨m, cur, asks⟩ pulled =>
         have ⟨next, cur', _⟩ := cur.ran ((public_poll_step_laws p.recording).udpPull pulled m cur.reached cur.synced)
           (fun _ none_ _ here => by rw [none_.1] at here; cases here) (fun _ _ more => more.1) (.refl _)
+        ⟨next, cur', asks⟩
+      pullPhase := fun ⟨m, cur, asks⟩ pulled =>
+        have ⟨next, cur', _⟩ := cur.ran ((public_poll_step_laws p.recording).pullPhase pulled m cur.reached cur.synced)
+          (fun _ none_ _ here => by rw [none_.1] at here; cases here) (fun _ _ more => more.1)
+          ((pull_phase_tcp_polled (reads := 0#u64) p.storage.tcpLayer.rows p.storage.tcpEntries
+            cur.reached.lower.maxTime pulled).1.numbers p.storage.tcpLayer)
         ⟨next, cur', asks⟩ }
   exact (kept.loop ⟨m, cur, asks⟩ run).choose_spec.2
 

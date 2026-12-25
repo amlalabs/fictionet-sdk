@@ -148,31 +148,13 @@ private theorem until_blocked_marks {isIp udpEmpty tcpIdle : Bool} {now : time.I
     have last := rounds turns
     exact last
 
-private theorem resume_marks {isIp udpEmpty tcpIdle : Bool} {now : time.Instant} {s out : State}
-    (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle s out) :
-    TcpRoomMarksSame s.sockets.tcp out.sockets.tcp := by
-  have pulled : ∀ {s : State} {ready : Socks}, udpPulled udp s = ok ready → ready.tcp = s.sockets.tcp := by
-    intro s ready pull
-    obtain ⟨_, _, _, _, _, rfl⟩ := udpPulled_ran pull
-    exact rfl
-  induction run with
-  | @stop start finish ready changed pull phase =>
-    have one := until_blocked_marks (egress_phase_to_run (start := { start with sockets := ready }) phase)
-    rw [← pulled pull]
-    exact one
-  | @again start mid finish ready changed pull phase _ ih =>
-    have one := until_blocked_marks (egress_phase_to_run (start := { start with sockets := ready }) phase)
-    rw [← pulled pull]
-    exact one.trans ih
-
-theorem egress_loop_marks {isIp udpEmpty : Bool} {now : time.Instant} {s out : State} {before changed : Bool}
+theorem egress_loop_marks (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut) (slot : Usize)
+    {isIp udpEmpty : Bool} {now : time.Instant} {s out : State} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty s out before changed) :
-    TcpRoomMarksSame s.sockets.tcp out.sockets.tcp := by
-  obtain ⟨_, _, resume, _, phase, rest⟩ := run
-  have one := until_blocked_marks phase
-  cases resume with
-  | false => rw [rest]; exact one
-  | true => exact one.trans (resume_marks rest)
+    TcpSlotMarks tcp slot s.sockets.tcp out.sockets.tcp :=
+  run.keeps (Rel := fun a b => TcpSlotMarks tcp slot a.sockets.tcp b.sockets.tcp) .trans
+    (fun pulled => (pull_phase_frame laws law slot pulled).toTcpSlotMarks)
+    fun phase => (until_blocked_marks phase).marks
 
 /-! ### The three calls -/
 
@@ -207,7 +189,7 @@ theorem tcpSlotPolled_poll (laws : TcpStorageLaws TcpMem) (law : SliceLawful Ent
       rw [refreshed] at pulled
       exact (((pulled.trans (prepare_sockets_bootstrap_frame laws slot prepare).toTcpSlotMarks).trans
         (receive_frames_marks rx).marks).trans (pull_phase_frame laws law slot lastPull).toTcpSlotMarks)
-  exact ⟨_, mid.sockets.tcp.now, _, _, (one.trans two).trans (egress_loop_marks loop).marks, sweep, rfl⟩
+  exact ⟨_, mid.sockets.tcp.now, _, _, (one.trans two).trans (egress_loop_marks laws law slot loop), sweep, rfl⟩
 
 /-- A whole poll ends the room. -/
 theorem TcpRoomStands.over_by_poll {laws : TcpStorageLaws TcpMem} (law : SliceLawful EntriesRef EntriesMut)
@@ -244,7 +226,7 @@ theorem tcpSlotPolled_poll_egress (laws : TcpStorageLaws TcpMem) (law : SliceLaw
       have pulled := pull_phase_frame laws law slot pull
       rw [refresh_ipv4_bootstrap_tcp refresh] at pulled
       exact ((one.trans pulled).trans (prepare_sockets_bootstrap_frame laws slot prepare)).toTcpSlotMarks
-  exact ⟨_, mid.sockets.tcp.now, _, _, entered.trans (egress_loop_marks run.loop).marks, run.sweep, rfl⟩
+  exact ⟨_, mid.sockets.tcp.now, _, _, entered.trans (egress_loop_marks laws law slot run.loop), run.sweep, rfl⟩
 
 /-- `poll_egress` ends the room. -/
 theorem TcpRoomStands.over_by_poll_egress {laws : TcpStorageLaws TcpMem}

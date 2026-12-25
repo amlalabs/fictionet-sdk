@@ -386,7 +386,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     split <;> exact first
   · have lowers (deadline : U64) (later : out.last_now < deadline) :
         BareIpLoopbackLowerIdle { out with link_due := deadline } := by
-      refine ⟨?_, later, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨noneOwed, ?_, later, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · rw [copyLink]; exact fresh.linkOwed
       · rw [copyLink, copyNow]; exact fresh.linkClock
       · rw [copyIp]; change configuredIp.host.ident4_wake = _

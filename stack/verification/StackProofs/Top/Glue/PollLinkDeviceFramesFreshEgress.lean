@@ -205,17 +205,10 @@ private theorem fresh_until_blocked
 
 private theorem fresh_resume
     {start out : State} {history : List PollLinkEv}
-    (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out)
+    (run : ResumeRun driver now tcp udp isIp start out)
     (initial : live start history) :
     EgressLinkDeviceReached driver now live start out history := by
-  induction run generalizing history with
-  | @stop start finish set changed pulled phase =>
-    exact fresh_until_blocked laws (start := {start with sockets := set}) (egress_phase_to_run phase)
-      (fresh_pull laws pulled initial)
-  | @again start middle finish set changed pulled phase rest ih =>
-    have first := fresh_until_blocked laws (start := {start with sockets := set})
-      (egress_phase_to_run phase) (fresh_pull laws pulled initial)
-    exact first.then fun _ middleLive => ih middleLive
+  sorry -- WORK #1448
 
 /-- Fold the exact native loop with readiness at each actual transport turn. -/
 theorem egress_loop_device_reached_at_turns

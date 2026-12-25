@@ -61,6 +61,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     (qTx' : Queue (Slice Meta) (Slice U8)) (m : Meta) (met' : Slice Meta) (pay data : Slice U8)
     (portA portB : U16)
     (hLinkOwed : iface1.stack.link.owed_len = 0#usize)
+    (hLinkUp : iface1.stack.link.owed_up_len = 0#usize)
     (hLinkDue : iface1.stack.link_due = core.num.U64.MAX)
     (hLastLe : iface1.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (hTurnFirst : iface1.stack.turn = .First)
@@ -411,7 +412,9 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       apply thenOk (a := true) (by rw [ite_eq_left hSE]; exact hWaiting)
       rfl)
     rw [ite_eq_left (by decide)]
-    have owes : StackEffect.owesNow iface2.stack = false := udp_step_sent_owes_nothing hUdpStep1 hIcmp
+    have up : link'.owed_up_len = 0#usize := by
+      rcases hLinkShape with rfl | ⟨_, rfl⟩ <;> exact hLinkUp
+    have owes : StackEffect.owesNow iface2.stack = false := udp_step_sent_owes_nothing hUdpStep1 hIcmp up
     have noWake : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
         borrowUdpMem sAfterUdp.udp.udp = ok core.num.U64.MAX := by
       have hNextNone : Udp.next_sender borrowUdpMem uAfter = ok none :=
@@ -640,7 +643,7 @@ theorem borrowed_udp_loopback_poll1_egress
     hPktLen, hUdpOutLen, hDrop20, hIpEnc, hIhl, hTot, hDf, hMf, hFrag, hTtl, hProto,
     hSrc, hDst, hOpts, hPay, hUdpEnc, _⟩ :=
     borrow_poll1_finish_cycle iface1 sPull qTx' m met' pay data portA portB
-      cfg.linkOwedLen cfg.stackLinkDue cfg.lastNowLeMax cfg.turnEq cfg.ipV4Len cfg.ipV4Head
+      cfg.linkOwedLen cfg.linkOwedUpLen cfg.stackLinkDue cfg.lastNowLeMax cfg.turnEq cfg.ipV4Len cfg.ipV4Head
       (by rw [cfg.ipConfig]; rfl) cfg.ipLast4 cfg.ipRedirect4 cfg.ipRoutes4Len cfg.ipRoutes6Len
       cfg.ipIcmpLen cfg.ipHasPmtu4 cfg.ipHasPmtu6 cfg.ipPayloadMax4 cfg.ipWantWake
       cfg.ipIdent4Wake cfg.ipReasmEarliest

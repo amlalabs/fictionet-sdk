@@ -108,15 +108,22 @@ theorem PhaseSteps.clocked {s : p.State} {before : Bool} {steps : Steps}
     have rounds := then_.clocked (s := ⟨{ s.ifaceState with stack }, _, s.sockets⟩) ready'
     exact .steps (made.clocked ready) (by rw [← same]; exact rounds)
 
-theorem ResumeSteps.clocked {s : p.State} {steps : Steps} (made : ResumeSteps p isIp udpEmpty tcpIdle now s steps)
+theorem PullSteps.clocked {s : Stack p.R p.MB} {set : p.Sockets} {steps : Steps} (made : PullSteps p s set steps) :
+    IpCallsAt s.last_now (ipCallsOf steps) := by
+  obtain ⟨_, calls, rfl⟩ := made
+  exact .step calls.clocked .noSteps
+
+theorem ResumeSteps.clocked {s : p.State} {steps : Steps} (made : ResumeSteps p isIp now s steps)
     (ready : LowerStackReady s.ifaceState.stack) : IpCallsAt s.ifaceState.stack.last_now (ipCallsOf steps) := by
   induction made with
-  | stop _ _ made => exact made.clocked ready
-  | @again start mid set _ _ _ _ phase made _ ih =>
-    have kept := until_blocked_keeps_ready (egress_phase_to_run (start := start.withSockets set) phase) ready
-    obtain ⟨ready', _, same⟩ : LowerStackReady mid.ifaceState.stack ∧ mid.ifaceState.now = start.ifaceState.now ∧
-        mid.ifaceState.stack.last_now = start.ifaceState.stack.last_now := kept
-    exact .steps (made.clocked ready) (by rw [← same]; exact ih ready')
+  | stop pulled listed _ made =>
+    obtain ⟨ready', same, _⟩ := pull_phase_keeps_ready p.tcp p.udp pulled ready
+    exact .steps listed.clocked (by rw [← same]; exact made.clocked ready')
+  | again pulled listed phase made _ ih =>
+    obtain ⟨ready₁, same₁, _⟩ := pull_phase_keeps_ready p.tcp p.udp pulled ready
+    obtain ⟨ready₂, _, same₂⟩ := until_blocked_keeps_ready phase ready₁
+    exact .steps (.steps listed.clocked (by rw [← same₁]; exact made.clocked ready₁))
+      (by rw [← same₁, ← same₂]; exact ih ready₂)
 
 /-- **Every call of IP in the egress loop is given the clock the loop began with.** -/
 theorem EgressSteps.clocked {s : p.State} {before : Bool} {steps : Steps}

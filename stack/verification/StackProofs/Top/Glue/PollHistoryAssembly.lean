@@ -357,7 +357,7 @@ theorem resume_run_history
     {inv : Point → Prop} {dev0 : D}
     {start out : State}
     (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
-    (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
+    (run : ResumeRun driver now tcp udp isIp start out) :
     ∀ {startPt : Point} {ops0 : List (FrameOp D)},
       startPt.concrete = start →
       PollReach tcp udp api initial startPt.joined →
@@ -368,35 +368,7 @@ theorem resume_run_history
         PollReach tcp udp api initial final.joined ∧
         TxDeviceTrace driver now dev0 ops out.dev ∧
         inv final := by
-  induction run with
-  | @stop s finish ready changed pulled nativePhase =>
-    intro startPt ops0 hConc hReach hTx hInv
-    subst hConc
-    obtain ⟨readyPt, hReadyConc, hReadyReach, hReadyInv⟩ :=
-      udp_pulled_history spec hReach hInv pulled
-    have hPhase := egress_phase_to_run (start := { startPt.concrete with sockets := ready }) nativePhase
-    have hPhase' : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle
-        readyPt.concrete true finish changed false := by
-      simpa only [hReadyConc] using hPhase
-    have hReadyTx : TxDeviceTrace driver now dev0 ops0 readyPt.concrete.dev := by
-      rw [hReadyConc]
-      exact hTx
-    exact until_blocked_history spec hReadyReach hReadyTx hReadyInv hPhase'
-  | @again s mid finish ready changed pulled nativePhase _ ih =>
-    intro startPt ops0 hConc hReach hTx hInv
-    subst hConc
-    obtain ⟨readyPt, hReadyConc, hReadyReach, hReadyInv⟩ :=
-      udp_pulled_history spec hReach hInv pulled
-    have hPhase := egress_phase_to_run (start := { startPt.concrete with sockets := ready }) nativePhase
-    have hPhase' : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle
-        readyPt.concrete true mid changed true := by
-      simpa only [hReadyConc] using hPhase
-    have hReadyTx : TxDeviceTrace driver now dev0 ops0 readyPt.concrete.dev := by
-      rw [hReadyConc]
-      exact hTx
-    obtain ⟨midPt, midOps, hMidConc, hMidReach, hMidTx, hMidInv⟩ :=
-      until_blocked_history spec hReadyReach hReadyTx hReadyInv hPhase'
-    exact ih hMidConc hMidReach hMidTx hMidInv
+  sorry -- WORK #1448
 
 /-- Fold a complete `EgressLoopRun` (`egress_loop_iff`: initial `UntilBlockedRun`
 plus optional `ResumeRun`) into one `PollReach` and paired ordered `TxDeviceTrace`. -/

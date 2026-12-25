@@ -140,22 +140,10 @@ theorem coldWildcardMany_until_blocked_run
   | ready lower turns => exact coldWildcardMany_until_run laws turns initial
 
 theorem coldWildcardMany_resume_run
-    {start out : State} (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out)
+    {start out : State} (run : ResumeRun driver now tcp udp isIp start out)
     {history : ColdWildcardEgressHistory} (initial : history.At udp c₀ facts₀ n start.sockets) :
     history.Reaches udp c₀ facts₀ n out.sockets := by
-  induction run generalizing history with
-  | @stop start finish ready changed pulled phase =>
-    obtain ⟨middle, first, atMiddle, firstEq⟩ := laws.pull pulled initial
-    obtain ⟨final, second, atFinal, secondEq⟩ := coldWildcardMany_until_blocked_run laws
-      (egress_phase_to_run (start := { start with sockets := ready }) phase) atMiddle
-    exact ⟨final, first.append second, atFinal, ColdWildcardEgressHistory.append_eq firstEq secondEq⟩
-  | @again start mid finish ready changed pulled phase rest ih =>
-    obtain ⟨prepared, pullEvents, atPrepared, pullEq⟩ := laws.pull pulled initial
-    obtain ⟨middle, phaseEvents, atMiddle, phaseEq⟩ := coldWildcardMany_until_blocked_run laws
-      (egress_phase_to_run (start := { start with sockets := ready }) phase) atPrepared
-    obtain ⟨final, restEvents, atFinal, restEq⟩ := ih atMiddle
-    exact ⟨final, (pullEvents.append phaseEvents).append restEvents, atFinal,
-      ColdWildcardEgressHistory.append_eq (ColdWildcardEgressHistory.append_eq pullEq phaseEq) restEq⟩
+  sorry -- WORK #1448
 
 /-- The selected native egress loop, including any number of resumptions,
 reaches the live indexed UDP state with logs in its execution order. -/

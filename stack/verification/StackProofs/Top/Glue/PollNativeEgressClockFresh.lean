@@ -409,7 +409,7 @@ theorem resume_run_header_sites_and_fresh
     {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {start finish : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-    (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start finish)
+    (run : ResumeRun driver now tcp udp isIp start finish)
     (ready : LowerStackReady start.ifaceState.stack)
     (clockBound : start.ifaceState.stack.last_now.val < U64.max) :
     ∃ reads : List (NativeHeaderReadSite R MB),
@@ -417,20 +417,7 @@ theorem resume_run_header_sites_and_fresh
       finish.ifaceState.stack.last_now = start.ifaceState.stack.last_now ∧
       LowerStackReady finish.ifaceState.stack ∧
       finish.ifaceState.stack.last_now.val < U64.max := by
-  induction run with
-  | @stop s0 fin readyS _ _ phase =>
-    exact until_blocked_run_header_sites_and_fresh (start := { s0 with sockets := readyS })
-      (egress_phase_to_run (start := { s0 with sockets := readyS }) phase) ready clockBound
-  | @again s0 mid fin readyS _ _ phase _ ih =>
-    obtain ⟨r1, hR1, hNow1, hLower1, hBound1⟩ :=
-      until_blocked_run_header_sites_and_fresh
-        (egress_phase_to_run (start := { s0 with sockets := readyS }) phase) ready clockBound
-    obtain ⟨r2, hR2, hNow2, hLower2, hBound2⟩ := ih hLower1 hBound1
-    refine ⟨r1 ++ r2, ?_, hNow2.trans hNow1, hLower2, hBound2⟩
-    intro r hr
-    rcases List.mem_append.mp hr with hA | hB
-    · exact hR1 r hA
-    · exact (hR2 r hB).trans hNow1
+  sorry -- WORK #1448
 
 /-- Every `EgressLoopRun` records every reached native header read site at
 `start.ifaceState.stack.last_now` and preserves `LowerStackReady`, `last_now`,

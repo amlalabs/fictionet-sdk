@@ -57,25 +57,25 @@ inductive PhaseSteps (start : p.State) (before : Bool) : Steps → Prop
       (then_ : RoundsSteps p isIp udpEmpty tcpIdle now ⟨{ start.ifaceState with stack }, dev, start.sockets⟩ changed
         rounds) : PhaseSteps start before (lower ++ rounds)
 
-/-- `resume_egress`: a phase again, for as long as one ended in a retry. -/
+/-- `resume_egress`: a pull phase and a phase over all queues, for as long as one ends with something to do. -/
 inductive ResumeSteps : p.State → Steps → Prop
-  | stop {start finish : p.State} {set : p.Sockets} {changed : Bool} {steps : Steps}
-      (pulled : udpPulled p.udp start = ok set)
-      (phase : iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle p.driver p.tcp p.udp
-        start.ifaceState now start.dev set true = ok ((changed, false), finish.toTuple))
-      (made : PhaseSteps p isIp udpEmpty tcpIdle now (start.withSockets set) true steps) : ResumeSteps start steps
-  | again {start mid : p.State} {set : p.Sockets} {changed : Bool} {steps rest : Steps}
-      (pulled : udpPulled p.udp start = ok set)
-      (phase : iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle p.driver p.tcp p.udp
-        start.ifaceState now start.dev set true = ok ((changed, true), mid.toTuple))
-      (made : PhaseSteps p isIp udpEmpty tcpIdle now (start.withSockets set) true steps)
-      (then_ : ResumeSteps mid rest) : ResumeSteps start (steps ++ rest)
+  | stop {start finish : p.State} {face : p.Iface} {set : p.Sockets} {quiet changed : Bool} {pull steps : Steps}
+      (pulled : iface.InterfaceOf.pull_phase p.tcp p.udp start.ifaceState start.sockets = ok (quiet, face, set))
+      (listed : PullSteps p start.ifaceState.stack start.sockets pull)
+      (phase : UntilBlockedRun p.driver now p.tcp p.udp isIp false false ⟨face, start.dev, set⟩ true finish changed false)
+      (made : PhaseSteps p isIp false false now ⟨face, start.dev, set⟩ true steps) : ResumeSteps start (pull ++ steps)
+  | again {start mid : p.State} {face : p.Iface} {set : p.Sockets} {quiet changed : Bool} {pull steps rest : Steps}
+      (pulled : iface.InterfaceOf.pull_phase p.tcp p.udp start.ifaceState start.sockets = ok (quiet, face, set))
+      (listed : PullSteps p start.ifaceState.stack start.sockets pull)
+      (phase : UntilBlockedRun p.driver now p.tcp p.udp isIp false false ⟨face, start.dev, set⟩ true mid changed true)
+      (made : PhaseSteps p isIp false false now ⟨face, start.dev, set⟩ true steps)
+      (then_ : ResumeSteps mid rest) : ResumeSteps start (pull ++ steps ++ rest)
 
 /-- `egress_loop`. -/
 def EgressSteps (start : p.State) (before : Bool) (steps : Steps) : Prop :=
   ∃ idle mid changed resume first rest, EgressQueueChoice p.tcp start udpEmpty idle ∧
     UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty idle start before mid changed resume ∧
     PhaseSteps p isIp udpEmpty idle now start before first ∧
-    StepsWhen (resume = true) (ResumeSteps p isIp udpEmpty idle now mid) rest ∧ steps = first ++ rest
+    StepsWhen (resume = true) (ResumeSteps p isIp now mid) rest ∧ steps = first ++ rest
 
 end StackGlue.Poll

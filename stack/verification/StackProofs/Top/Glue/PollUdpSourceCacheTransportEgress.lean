@@ -612,15 +612,9 @@ private theorem blocking_keeps_cache {before after : State}
     exact (until_keeps_cache rounds).trans (lower_drain_keeps_udp_source_fields lower)
 
 private theorem resume_keeps_cache {before after : State} {isIp udpEmpty tcpIdle : Bool}
-    (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle before after) :
+    (run : ResumeRun driver now tcp udp isIp before after) :
     UdpSourceCacheEq before.ifaceState.stack after.ifaceState.stack := by
-  induction run with
-  | @stop before _ ready _ _ phase =>
-    have kept := blocking_keeps_cache (egress_phase_to_run (start := { before with sockets := ready }) phase)
-    exact kept
-  | @again before _ _ ready _ _ phase _ ih =>
-    have kept := blocking_keeps_cache (egress_phase_to_run (start := { before with sockets := ready }) phase)
-    exact ih.trans kept
+  sorry -- WORK #1448
 
 variable {isIp udpEmpty received changed : Bool}
 

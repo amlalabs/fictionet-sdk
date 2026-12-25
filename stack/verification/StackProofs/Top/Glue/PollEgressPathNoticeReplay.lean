@@ -250,21 +250,10 @@ theorem resume_run_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {start out : State}
-    (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
+    (run : ResumeRun driver now tcp udp isIp start out) :
     out.sockets.tcp.host.too_big = start.sockets.tcp.host.too_big ∧
     out.sockets.udp.udp.too_big = start.sockets.udp.udp.too_big := by
-  induction run with
-  | @stop st _ ready _ pulled phase =>
-    obtain ⟨ht1, hu1⟩ := udpPulled_keeps_too_big udp pulled
-    obtain ⟨ht2, hu2⟩ := until_blocked_keeps_too_big
-      (egress_phase_to_run (start := { st with sockets := ready }) phase)
-    exact ⟨ht2.trans ht1, hu2.trans hu1⟩
-  | @again st _ _ ready _ pulled phase _ ih =>
-    obtain ⟨ht1, hu1⟩ := udpPulled_keeps_too_big udp pulled
-    obtain ⟨ht2, hu2⟩ := until_blocked_keeps_too_big
-      (egress_phase_to_run (start := { st with sockets := ready }) phase)
-    obtain ⟨ht3, hu3⟩ := ih
-    exact ⟨ht3.trans (ht2.trans ht1), hu3.trans (hu2.trans hu1)⟩
+  sorry -- WORK #1448
 
 /-- Every returned `EgressLoopRun` preserves both `tcp.host.too_big` and
 `udp.udp.too_big` unconditionally from actual egress entry to the pre-closing

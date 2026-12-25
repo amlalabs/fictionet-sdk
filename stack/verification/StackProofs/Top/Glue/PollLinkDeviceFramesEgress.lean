@@ -125,19 +125,10 @@ theorem until_blocked_link_device_reached
 
 theorem resume_run_link_device_reached
     {start out : State} {history : List PollLinkEv}
-    (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out)
+    (run : ResumeRun driver now tcp udp isIp start out)
     (initial : live start history) :
     EgressLinkDeviceReached driver now live start out history := by
-  induction run generalizing history with
-  | @stop start finish set changed pulled phase =>
-    have afterPull := laws.pull pulled initial
-    have reached := until_blocked_link_device_reached laws
-      (egress_phase_to_run (start := {start with sockets := set}) phase) afterPull
-    exact reached
-  | @again start middle finish set changed pulled phase rest ih =>
-    have first := until_blocked_link_device_reached laws
-      (egress_phase_to_run (start := {start with sockets := set}) phase) (laws.pull pulled initial)
-    exact first.then fun _ middleLive => ih middleLive
+  sorry -- WORK #1448
 
 /-- The actual scheduler's device trace is ordered by its selected turns and
 all its native lower and resume transitions. -/

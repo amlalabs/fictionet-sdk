@@ -56,6 +56,7 @@ private theorem thenOk4 {α β γ δ ε : Type} {run : Result (α × β × γ ×
 private theorem borrow_poll2_finish_cycle {R MB : Usize}
     (iface2 : iface.InterfaceOf R MB) (sPull : AppBorrowSockets)
     (hLinkOwed : iface2.stack.link.owed_len = 0#usize)
+    (hLinkUp : iface2.stack.link.owed_up_len = 0#usize)
     (hLinkDue : iface2.stack.link_due = core.num.U64.MAX)
     (hLastLe : iface2.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (hTurnFirst : iface2.stack.turn = .First)
@@ -82,7 +83,7 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
         borrowUdpSockMem iface2 iface2.now ⟨[], none⟩ sPull true true =
         ok (.SocketStateChanged, iface3, ⟨[], none⟩, s₇) ∧
       s₇.udp = sPull.udp := by
-  obtain ⟨link', _, _, hLowerDrain⟩ := borrow_lower_drain_idle iface2.stack iface2.now
+  obtain ⟨link', _, hLinkShape, hLowerDrain⟩ := borrow_lower_drain_idle iface2.stack iface2.now
     ⟨[], none⟩ true hLinkOwed hLinkDue hLastLe hIdWake hIcmp hR4 hR6 hReasm hWant hPmtu4 hPmtu6
   let iface3 : iface.InterfaceOf R MB := { iface2 with stack := { iface2.stack with link := link' } }
   let sReady : AppBorrowSockets := { sPull with tcp := { sPull.tcp with now := iface2.stack.last_now } }
@@ -164,7 +165,7 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
     apply thenOk2 (a := sPull.udp) (b := false) rfl
     rw [ite_eq_left (by decide)]
     have owes : StackEffect.owesNow iface3.stack = false :=
-      StackEffect.owesNow_empty hIcmp
+      StackEffect.owesNow_empty hIcmp (by rcases hLinkShape with rfl | ⟨_, rfl⟩ <;> exact hLinkUp)
     exact thenOk hTurn (by simp [StackEffect.goesOn, owes])
   have hEgressUntil := egress_phase_of_run (driver := bareIpLoopbackDevice) (now := iface2.now)
     (tcp := borrowTcpSocketsMemory) (udp := borrowUdpSockMem)
@@ -382,7 +383,7 @@ theorem borrowed_udp_loopback_poll2_ingress
     borrow_pull_phase_empty p1.linkOwedUpLen p1.stackLinkDue p1.lastNowLeMax
       p1.generationEq p1.tcpRepOwed rfl p1.udpSendErr hQEmptyLen rfl
   obtain ⟨iface3, s₇, hFinishCycle, hUdpEq7⟩ :=
-    borrow_poll2_finish_cycle iface2 sPull p1.linkOwedLen p1.stackLinkDue p1.lastNowLeMax
+    borrow_poll2_finish_cycle iface2 sPull p1.linkOwedLen p1.linkOwedUpLen p1.stackLinkDue p1.lastNowLeMax
       p1.turnFirst p1.ipIcmpLen p1.ipRoutes4Len p1.ipRoutes6Len p1.ipHasPmtu4 p1.ipHasPmtu6
       p1.ipWantWake p1.ipIdent4Wake p1.ipReasmEarliest p1.tcpRows p1.tcpOwedLen p1.tcpDefMask
       p1.tcpPrep p1.tcpDueAt p1.tcpInput p1.tcpPending p1.tcpCalled p1.tcpReported p1.tcpRoomGiven

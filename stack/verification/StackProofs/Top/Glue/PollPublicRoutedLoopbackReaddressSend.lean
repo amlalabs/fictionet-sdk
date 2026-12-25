@@ -154,7 +154,8 @@ private theorem finish_sent (s next : iface.InterfaceOf R0 MB0) (r0 r1 : fiction
         ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := turnRun
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
     simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn, StackEffect.quiet_eq,
-      StackEffect.goesOn_later (udp := udpMemory) (udp_step_sent_owes_nothing send ready.icmpEmpty) rests (by decide)]
+      StackEffect.goesOn_later (udp := udpMemory) (udp_step_sent_owes_nothing send ready.icmpEmpty ready.noNotices)
+        rests (by decide)]
   have readTimeBefore : Stack.impl.last_now s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
   have drain := routed_loopback_lower_drain s r0 r1 ready stamp ⟨[], none⟩ false
   simp [iface.InterfaceOf.finish_frame_cycle, iface.egress.InterfaceOf.egress_loop,

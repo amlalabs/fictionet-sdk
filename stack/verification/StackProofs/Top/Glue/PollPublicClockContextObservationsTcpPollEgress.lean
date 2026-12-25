@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollPull
 import StackProofs.Top.Glue.PollEgressFrame
+import StackProofs.Top.Glue.PollPullDue
 import StackProofs.Top.Glue.PollUdpRetryClock
 import StackProofs.Top.Glue.PollRankLower
 import StackProofs.Top.Glue.PollRankTcp
@@ -295,7 +296,7 @@ theorem egress_loop_tcp_polled {isIp udpEmpty : Bool} {start out : State} {befor
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     EgressTcpPolled tcp start.ifaceState start.sockets out.ifaceState out.sockets :=
   run.keeps (Rel := fun a b => EgressTcpPolled tcp a.ifaceState a.sockets b.ifaceState b.sockets) .trans
-    (fun pulled => ⟨PULLCLOCK, fun bound => (pull_phase_tcp_polled tcpRows bound pulled).1⟩)
+    (fun pulled => ⟨(pull_phase_keeps_due pulled).2.1, fun bound => (pull_phase_tcp_polled tcpRows bound pulled).1⟩)
     (until_blocked_polled tcpRows)
 
 end

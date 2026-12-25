@@ -373,7 +373,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
     apply thenOk hDueOk
     apply thenOk2 (a := ss.udp) (b := false) (by rw [ite_eq_left rfl])
     have owes : StackEffect.owesNow ifcSent.stack = false :=
-      StackEffect.owesNow_empty hQuiet'.ipIcmpLen
+      StackEffect.owesNow_empty hQuiet'.ipIcmpLen hQuiet'.linkOwedUpLen
     rw [ite_eq_left rfl]
     exact thenOk5 hTurn (by simp only [StackEffect.quiet_unasked, owes, Bool.or_false, Std.bind_ok])
   have hLower := bare_ip_loopback_lower_drain_idle ifc loopbackZeroInstant
