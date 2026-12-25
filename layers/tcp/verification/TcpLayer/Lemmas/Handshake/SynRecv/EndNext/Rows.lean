@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Host
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
+import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts

@@ -1,7 +1,6 @@
 import RfcFormTcpCalls.PathAndReceive
 import TcpProtoSpec.Progress
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Step.ArriveNonProcessStepRelOfCursor.Due
-import TcpLayer.Lemmas.Late.Window.Refused
 import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Lemmas.Timers.RowTimers
 import TcpLayer.Inv.TopInv.RowClauses.Frame
@@ -286,12 +285,6 @@ theorem arrive_nonProcess_step_rel_of_cursor
     by_cases hi : i = at_
     · subst hi; rw [hs'_at] at hr; exact Or.inl ⟨rfl, (Option.some.inj (ok_inj hr)).symm⟩
     · rw [hs'_other i hi] at hr; exact Or.inr ⟨hi, n, by rw [← hs'_cnt]; exact hn, hlt, hr⟩
-  have hslot_fwd : ∀ i r0, SlotSome mem s i r0 → (i = at_ ∧ r0 = row) ∨ (i ≠ at_ ∧ SlotSome mem s' i r0) := by
-    intro i r0 ⟨n, hn, hlt, hr⟩
-    by_cases hi : i = at_
-    · subst hi; obtain ⟨_, _, _, hr0⟩ := hslot; rw [hr0] at hr
-      exact Or.inl ⟨rfl, (Option.some.inj (ok_inj hr)).symm⟩
-    · exact Or.inr ⟨hi, n, by rw [hs'_cnt]; exact hn, hlt, by rw [hs'_other i hi]; exact hr⟩
   have hrec_id' : slotRecordId at_ row' = nm := by
     simp only [nm, slotRecordId, hgen]
   have hflt_at : (sndState inc.agreed inc.proto).iss.isSome = true →
@@ -661,91 +654,44 @@ theorem arrive_nonProcess_step_rel_of_cursor
         simp only [ev, toHostLog, List.mem_singleton, HostEv.conn.injEq] at member
         obtain ⟨_, rfl⟩ := member
         cases impossible)
-  -- Helper: active row in `(s', cs', l ++ [ev])` came from `(s, cs, l)`:
-  have hact_to_old : ∀ i r0 inc0, ActiveRowInc deviceMtu mem laws s' cs' (l ++ [ev]) i r0 inc0 →
-      (i = at_ ∧ r0 = row' ∧ inc0 = inc') ∨ (i ≠ at_ ∧ ActiveRowInc deviceMtu mem laws s cs l i r0 inc0) := by
-    exact active_after H hRows
   have hact0_at : ActiveRowInc deviceMtu mem laws s cs l at_ row inc :=
     ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hmatch0⟩
   have wf := (hRows.slot_wf at_ row hslot).connected hft
   -- 7. `NotBeforeInv`:
-  have hNB' : NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · intro i r0 inc0 hact_i hrt_ne
-      rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
-      · subst i; subst r0; subst inc0
-        rw [hret] at hrt_ne ⊢
-        obtain ⟨ta, hta1, hta2⟩ := hNB.rto_floor at_ row inc hact0_at hrt_ne
-        exact ⟨ta, Nat.le_trans hta1 hnow_ge, (min_le_min_right _ (Nat.add_le_add_left (rtoFloorOf_mono
-          (fun on => hecn_hold.trans on) (by rw [hrtt])) _)).trans hta2⟩
-      · exact hNB.rto_floor i r0 inc0 hact0 hrt_ne
-    · intro i r0 inc0 hact_i hper_ne
-      rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
-      · subst i; subst r0; subst inc0
-        exact persisted.floor hnow_ge (by rw [hrtt]; exact Nat.le_trans (by decide) wf.rto_min)
-          (hNB.persist_floor at_ row inc hact0_at) hper_ne
-      · exact hNB.persist_floor i r0 inc0 hact0 hper_ne
-    · intro i r0 inc0 hact_i
-      have clock : s.clock.val ≤ s'.clock.val := by rw [hs'_clk]; exact Nat.le_max_right _ _
-      rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
-      · subst i; subst r0; subst inc0
-        rcases cursor with kept | rewound
-        · refine persisted.wake (by rw [hs_una, hs_next, kept.1]; exact wf.una_le_next)
-            (by rw [hs_max, hs_next, kept.1]; exact wf.next_le_max) fun same => ?_
-          unfold PersistWake
-          rw [same, hs_next, hs_una, hagreed, kept.1]
-          exact (hNB.persist_at_una at_ row inc hact0_at).clock_mono clock
-        · unfold PersistWake
-          rw [hs_next, hs_una]
-          exact fun _ => Or.inl (rewound.1.trans rewound.2.1.symm)
-      · exact (hNB.persist_at_una i r0 inc0 hact0).clock_mono clock
-    · intro i r0 inc0 hact_i htw
-      rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
-      · subst i; subst r0; subst inc0; exact absurd (hstate ▸ htw) hnot_tw
-      · exact hNB.time_wait_exact i r0 inc0 hact0 htw
-    · intro i r0 hs' hne_tw
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0
-        rw [htw, htw_at_far]
-        exact hNB.time_wait_only at_ row hslot (by simpa only [ClosingTimerInactive, hstate, horphaned] using hne_tw)
-      · exact hNB.time_wait_only i r0 hs hne_tw
-    · intro i r0 hs' hut_ne
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0
-        exact idleTimers.user_timeout_valid hut_ne
-      · exact hNB.user_timeout_valid i r0 hs hut_ne
-    · intro i r0 hs' hid_ne
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0
-        exact idleTimers.idle_positive_and_eligible hid_ne
-      · exact hNB.idle_positive_and_eligible i r0 hs hid_ne
-    · intro i r0 hs'
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0
-        exact idleTimers.idle_deadlines_exact
-      · exact hNB.idle_deadlines_exact i r0 hs
-    · intro i r0 hs'
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [hrtt_cfg]; exact hNB.rtt_min_floor at_ row hslot
-      · exact hNB.rtt_min_floor i r0 hs
-    · intro i r0 hs'
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; exact idleTimers.timers_wake_eq
-      · exact hNB.timers_wake_eq i r0 hs
+  have hNB' : NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) :=
+    TcpLayerTopFrameHostDue.notBefore_after H hRows hNB
+      { rto_floor := fun _ armed => by
+          rw [hret] at armed ⊢
+          obtain ⟨arm, before, floor⟩ := hNB.rto_floor at_ row inc hact0_at armed
+          exact ⟨arm, before.trans hnow_ge, (min_le_min_right _ (Nat.add_le_add_left (rtoFloorOf_mono
+            (fun on => hecn_hold.trans on) (by rw [hrtt])) _)).trans floor⟩
+        persist_floor := fun _ => persisted.floor hnow_ge (by rw [hrtt]; exact Nat.le_trans (by decide) wf.rto_min)
+          (hNB.persist_floor at_ row inc hact0_at)
+        persist_at_una := fun _ => by
+          rcases cursor with kept | rewound
+          · refine persisted.wake (by rw [hs_una, hs_next, kept.1]; exact wf.una_le_next)
+              (by rw [hs_max, hs_next, kept.1]; exact wf.next_le_max) fun same => ?_
+            unfold PersistWake
+            rw [same, hs_next, hs_una, hagreed, kept.1]
+            exact (hNB.persist_at_una at_ row inc hact0_at).clock_mono H.clk_le
+          · unfold PersistWake
+            rw [hs_next, hs_una]
+            exact fun _ => .inl (rewound.1.trans rewound.2.1.symm)
+        time_wait_exact := fun _ over => absurd (hstate ▸ over) hnot_tw
+        time_wait_only := fun live => by
+          rw [htw, htw_at_far]
+          exact hNB.time_wait_only at_ row hslot (by simpa only [ClosingTimerInactive, hstate, horphaned] using live)
+        user_timeout_valid := idleTimers.user_timeout_valid
+        idle_positive_and_eligible := idleTimers.idle_positive_and_eligible
+        idle_deadlines_exact := idleTimers.idle_deadlines_exact
+        rtt_min_floor := by rw [hrtt_cfg]; exact hNB.rtt_min_floor at_ row hslot
+        timers_wake_eq := idleTimers.timers_wake_eq }
   -- 8. `DueInv`:
-  have untaken : Untaken row row' nx :=
-    { state := hstate, send := hsend, cursor := cursor.imp (·.1) fun rewound => ⟨rewound.1, rewound.2.1⟩, buffer := hsendBuf
-      sendCold := hscold, retrans := hretrans, resend := hresend, retransmit := hret, persist := persisted.le
-      rtt := hrtt, hold := hecn_hold, owes := howes_mono }
-  have waits : WindowWaits row' inc'.agreed (entries inc'.log) :=
-    (hDue.window_waits at_ row inc hact0_at).of_untaken untaken hmatch0 hmatch' hft hnot_tw (hRows.slot_wf at_ row hslot)
-      (hRows'.connected (slot_at H) (hstate ▸ hft)) started hdef' (hRows.syn_una_iss_sync at_ row hslot hft).1
-      ((hDue.resend_kept at_ row inc hact0_at).stamps.come hft) hnow_ge rfl hent_inc' (hnow'.trans (hs'_clk_t.trans hxt.symm).le)
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ [ev]) :=
-    arrive_nonProcess_step_due (inc' := inc') hDue hslot hft hact hne cursor hs'_clk hs'_rep
+    arrive_nonProcess_step_due H hRows hDue hft hnot_tw hact cursor
       hstate hsend hsendBuf hagreed hsettings hscold hretrans hresend hnow_ge hprobe_ans htimers persisted hreset hrtt hecn_hold
-      hdef' howes_mono hack_mono hreply_owes hdrop_ack hslot_rel hrec_id' rfl hproto_inc' hent_inc' hmatch'
-      hact_to_old hact0_at waits
+      hdef' howes_mono hack_mono hreply_owes hdrop_ack hproto_inc' hent_inc' hmatch' (hRows'.connected (slot_at H) (hstate ▸ hft))
+      started (hnow'.trans (hs'_clk.trans (ht_val.symm.trans hxt.symm)).le)
   -- 9. `Allowed` & `Kept`:
   have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ [ev]) (tcpCookieTags cookieKey) := by
