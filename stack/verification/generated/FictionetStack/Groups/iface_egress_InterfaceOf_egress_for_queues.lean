@@ -58,9 +58,9 @@ def iface.egress.InterfaceOf.egress_for_queues
   if resume
   then
     let (self2, device2, socket_set2) ←
-      iface.egress.InterfaceOf.resume_egress IS_IP UDP_EMPTY TCP_IDLE
-        deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst self1
-        timestamp device1 socket_set1
+      iface.egress.InterfaceOf.resume_egress IS_IP deviceDeviceInst
+        socketsTcpMemoryInst socketsUdpMemoryInst self1 timestamp device1
+        socket_set1
     ok (changed, self2, device2, socket_set2)
   else ok (changed, self1, device1, socket_set1)
 
