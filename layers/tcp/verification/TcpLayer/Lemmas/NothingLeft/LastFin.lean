@@ -31,12 +31,14 @@ theorem fin_owed (rows : RowsInv mem laws config key cookieKey deviceMtu s own l
     {base : UInt32} {window : Nat} (seen : peerAckWindow inc.agreed inc.proto = some (base, window))
     (room : 0 < window)
     (ahead : (maxOfferedEdge inc.agreed inc.proto).all (lt32 (sndState inc.agreed inc.proto).una) = true)
-    (noHold : row.ecn.timer_hold = false) : RowReadyOrDeferred row := by
+    (noHold : row.ecn.timer_hold = false) :
+    RowReadyOrDeferred row ∧ row.send.fin = .Queued ∧ row.send.una = row.send.max := by
   have same := active.2.2.2
   obtain ⟨past, all, held⟩ := all_acked rows active four acked idle
   obtain ⟨-, una, -⟩ := same.snd_sync four (all ▸ past)
   have empty : row.send_buffer.len = 0#usize := UScalar.eq_of_val_eq (held.symm.trans noText)
-  refine (due.fin_queued_ready i row inc active (fin_queued active four asked noFin) all empty noHold).resolve_right fun shut => ?_
+  have fin := fin_queued active four asked noFin
+  refine ⟨(due.fin_queued_ready i row inc active fin all empty noHold).resolve_right fun shut => ?_, fin, all⟩
   unfold peerAckWindow at seen
   obtain ⟨last, set_, is⟩ := Option.map_eq_some_iff.mp seen
   have wide : last.2.2 = window := congrArg Prod.snd is

@@ -1608,9 +1608,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Sets the R2 retransmission threshold in milliseconds (`FAR` for
-    /// infinity; RFC 9293 section 3.8.3, MUST-21).
+    /// infinity; RFC 9293 section 3.8.3, MUST-21). A resend that the old
+    /// threshold stopped is owed again.
     pub(crate) const fn set_r2(&mut self, ms: u64) {
+        let stopped = !self.check_retrans_r1_r2(self.now);
         self.settings.r2_ms = ms;
+        if stopped && self.check_retrans_r1_r2(self.now) {
+            self.owes = true;
+        }
     }
 
     /// Sets the per-connection Diffserv / TOS octet (RFC 9293 section

@@ -98,6 +98,7 @@ def Tcp.new
               device_mtu := 0#u32,
               deferred_mask := 0#u8,
               deferred_at := seq.FAR,
+              text_untimed := false,
               clock := 0#u64,
               flows := a1,
               sizes :=

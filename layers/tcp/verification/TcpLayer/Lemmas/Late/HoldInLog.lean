@@ -6,8 +6,8 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 
 RFC 3168 6.1.2: after an ECN-Echo at a congestion window of one segment new data waits for the retransmission
 timer. A row that holds has that echo in its log (`HoldStart`), and with nothing in flight the timer runs out when
-the hold ends. So once `prepare` gives no segment, the timeout after the echo is still ahead, under every reading of
-the log. -/
+the hold ends. So at a time before the wake of the host the timeout after the echo is still ahead, under every reading
+of the log. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -40,41 +40,38 @@ theorem held_alike {Message : Type} {a₁ a₂ : Agreed} {front₁ front₂ tail
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
-  {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {own cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
-  {h h' : List LayerEv} {now : U64}
+  {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {own cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+  {h : List LayerEv} {w : U64} {t : Nat}
 
-/-- A connection with nothing in flight whose row holds after a `prepare` with no segment was put off by the layer
-below at this time, or its log has the echo, and the timeout after it is not over. -/
+/-- At `t`, before the wake, a connection with nothing in flight whose row holds is one the layer below put off, or its
+log has the echo, and the timeout after it is not over. -/
 theorem put_off_or_held (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
-    (rel' : TcpTopRel mem laws config key cookieKey deviceMtu s' l' h')
+    (run : (tcpTakes mem).LayerInst.wake s = ok w) (later : t < w.val)
     (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (toHostLog l') own (tcpCookieTags cookieKey))
-    (rows : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s' own l')
-    (notBefore : NotBeforeInv deviceMtu mem laws s' own l')
+      (toHostLog l) own (tcpCookieTags cookieKey))
+    (rows : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s own l)
+    (notBefore : NotBeforeInv deviceMtu mem laws s own l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (toHostLog l') cs (tcpCookieTags cookieKey))
+      (toHostLog l) cs (tcpCookieTags cookieKey))
     {i : Usize} {row : conn.Conn Bf Rn} {inc₀ inc : Inc Msg}
-    (active : ActiveRowInc deviceMtu mem laws s' own l' i row inc₀)
-    (named : slotRecordId i row ∈ names (toHostLog l')) (member : inc ∈ cs (slotRecordId i row))
+    (active : ActiveRowInc deviceMtu mem laws s own l i row inc₀)
+    (named : slotRecordId i row ∈ names (toHostLog l)) (member : inc ∈ cs (slotRecordId i row))
     (live : ended inc.proto = false) (tcb : Uniq.tcbsOf inc ≠ []) (tcb₀ : Uniq.tcbsOf inc₀ ≠ [])
     (same : inc₀.proto = inc.proto)
     (scale : windowScaleSeen inc₀.proto = true → inc₀.agreed.sndShift = inc.agreed.sndShift)
     (four : HasFourTuple row.state) (timed : row.state ≠ .TimeWait) (idle : row.send.una = row.send.max)
     (hold : row.ecn.timer_hold = true) :
-    (Tcp.waits_below mem s' = ok true ∧
-      CallsEv.deferred (max s.clock.val (callTime now)) (slotRecordId i row) ∈ l') ∨
-      EchoHoldsUntil tcpEndpointConfig.rto inc.agreed (entries inc.log)
-        ((max s.clock.val (callTime now) + 1 : Nat) : Rat) := by
-  refine (put_off_or_ahead rel run rel'.host_queue active.1 active.2.1).imp_right fun ahead => ?_
+    TcpTop.PutOff mem s (slotRecordId i row) ∨
+      EchoHoldsUntil tcpEndpointConfig.rto inc.agreed (entries inc.log) ((t + 1 : Nat) : Rat) := by
+  refine (put_off_or_ahead rows.rows rel.host_queue run later active.1 active.2.1).imp_right fun ahead => ?_
   have start := (rows.recovery active.1 active.2.2.1).hold_start
   have wake := notBefore.timers_wake_eq i row active.1
   rw [start.timer ⟨four, timed⟩ hold idle] at wake
   obtain ⟨front₁, front₂, tail, log₁, log₂, one, along⟩ :=
-    log_alike_of_row rel' reads₀ rows.rows reads named member live tcb active rfl tcb₀ same scale
+    log_alike_of_row rel reads₀ rows.rows reads named member live tcb active rfl tcb₀ same scale
   obtain ⟨k, x, m, at_, echo, bound, none_⟩ := start.held ⟨four, timed⟩ hold
-  have ends : ((max s.clock.val (callTime now) + 1 : Nat) : Rat) ≤ row.ecn.hold_end.val := by
-    exact_mod_cast (by omega : max s.clock.val (callTime now) + 1 ≤ row.ecn.hold_end.val)
+  have ends : ((t + 1 : Nat) : Rat) ≤ row.ecn.hold_end.val := by
+    exact_mod_cast (by omega : t + 1 ≤ row.ecn.hold_end.val)
   rw [log₂]
   exact held_alike one along (log₁ ▸ ⟨k, x, m, at_, echo, ends.trans bound, none_⟩)
 

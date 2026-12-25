@@ -26,7 +26,6 @@ public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.arrive_reset_for
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.arrive_Conn_agree
-public import FictionetLayerTcp.Groups.output_Conn_start_wait
 public import FictionetLayerTcp.Groups.arrive_Conn_reset
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_text
 public import FictionetLayerTcp.Groups.arrive_Conn_offer_window
@@ -247,31 +246,27 @@ def arrive.Conn.arrive_syn_sent
                           }
                     } seg
                 let self6 ←
-                  output.Conn.start_wait coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                    coreconvertAsMutESliceRunInst self5
-                let self7 ←
                   arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                     coreconvertAsMutESliceRunInst
                     {
-                      self6
+                      self5
                         with
                         incarnation :=
-                          { self6.incarnation with ack_owed := true },
+                          { self5.incarnation with ack_owed := true },
                         changed := true
                     }
                 let b7 ← arrive.has seg.flags arrive.URG
                 let b8 ← arrive.has seg.flags arrive.FIN
                 if (b7 || (seg.text > 0#usize)) || b8
                 then
-                  let self8 ←
+                  let self7 ←
                     arrive.Conn.arrive_text coreconvertAsRefBSliceU8Inst
                       coreconvertAsMutBSliceU8Inst
                       coreconvertAsRefESliceRunInst
-                      coreconvertAsMutESliceRunInst self7 seg bytes
-                  ok (arrive.Reply.None, self8)
-                else ok (arrive.Reply.None, self7)
+                      coreconvertAsMutESliceRunInst self6 seg bytes
+                  ok (arrive.Reply.None, self7)
+                else ok (arrive.Reply.None, self6)
               else
                 let (i5, c, fsa) ←
                   if self4.incarnation.send.iss < self4.incarnation.send.max

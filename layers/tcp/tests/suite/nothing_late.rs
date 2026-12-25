@@ -338,6 +338,21 @@ fn an_answer_after_r2_lets_the_probe_go_again() {
     }
 }
 
+/// R2 stopped the resend of a probe, and then the user raises R2: the resend the last expiry asked for goes at once
+/// (RFC 6298 5.4; RFC 9293 3.8.3, MUST-21).
+#[test]
+fn a_raised_r2_lets_the_resend_go_again() {
+    for ms in [100_000, u64::MAX] {
+        let mut r = stopped_by_r2();
+        r.set(TcpSetting::R2Ms(ms));
+        let sent = r.all();
+        r.quiet();
+        assert_eq!(sent.len(), 1, "R2 is not reached any more: {ms}");
+        assert_eq!(seq_of(&sent[0]), r.ack);
+        assert_eq!(text_len(&sent[0]), 1);
+    }
+}
+
 /// The user timeout of a connection nothing waits below for.
 #[test]
 fn a_user_timeout_ends_a_connection() {

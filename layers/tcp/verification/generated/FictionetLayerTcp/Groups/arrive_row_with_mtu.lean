@@ -16,6 +16,7 @@ public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.arrive_reset_for
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_syn_sent
+public import FictionetLayerTcp.Groups.output_Conn_start_wait
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open_with
 public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
@@ -65,82 +66,124 @@ def arrive_row_with_mtu
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst { row with now := i } now
     else ok { row with now := i }
-  match row1.incarnation.state with
-  | conn.State.Closed => let r ← arrive.reset_for seg
-                         ok (r, row1)
-  | conn.State.Listen =>
-    let ends ← ends_of network source_port destination_port
-    if mtu = 0#u32
-    then
-      listen coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row1 key
-        decoded.options.mss decoded.options.window_scale
-        decoded.options.sack_permitted seg ends now
-    else
-      listen_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row1 key
-        decoded.options.mss decoded.options.window_scale
-        decoded.options.sack_permitted seg ends now mtu
-  | conn.State.SynSent =>
-    let b1 ←
-      user.Conn.syn_unsent coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst row1
-    let b2 ← arrive.has seg.flags arrive.ACK
-    let b3 ← arrive.has seg.flags arrive.RST
-    let b4 ← arrive.has seg.flags arrive.SYN
-    let row2 ←
-      if ((b1 && (¬ b2)) && (¬ b3)) && b4
+  let (row2, reply) ←
+    match row1.incarnation.state with
+    | conn.State.Closed =>
+      do
+      let reply1 ← arrive.reset_for seg
+      ok (row1, reply1)
+    | conn.State.Listen =>
+      do
+      let ends ← ends_of network source_port destination_port
+      if mtu = 0#u32
       then
-        seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row1 key
-          now
-      else ok row1
-    arrive.Conn.arrive_syn_sent coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row2 decoded.options.mss
-      decoded.options.window_scale decoded.options.sack_permitted seg bytes
-      row2.incarnation.agreed.receive_shift
-  | conn.State.SynReceived =>
-    arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
-  | conn.State.Established =>
-    arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
-  | conn.State.FinWait1 =>
-    arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
-  | conn.State.FinWait2 =>
-    arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
-  | conn.State.CloseWait =>
-    arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
-  | conn.State.Closing =>
-    arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
-  | conn.State.LastAck =>
-    arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
-  | conn.State.TimeWait =>
-    if (now = seq.FAR) && row1.incarnation.tw_at_far
-    then
-      let row2 ←
-        output.Conn.tick coreconvertAsRefBSliceU8Inst
+        let (reply1, row3) ←
+          listen coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row1
+            key decoded.options.mss decoded.options.window_scale
+            decoded.options.sack_permitted seg ends now
+        ok (row3, reply1)
+      else
+        let (reply1, row3) ←
+          listen_with_mtu coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst row1 key decoded.options.mss
+            decoded.options.window_scale decoded.options.sack_permitted seg
+            ends now mtu
+        ok (row3, reply1)
+    | conn.State.SynSent =>
+      do
+      let b1 ←
+        user.Conn.syn_unsent coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst row1 now
-      let r ← arrive.reset_for seg
-      ok (r, row2)
-    else
-      arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
+          coreconvertAsMutESliceRunInst row1
+      let b2 ← arrive.has seg.flags arrive.ACK
+      let b3 ← arrive.has seg.flags arrive.RST
+      let b4 ← arrive.has seg.flags arrive.SYN
+      let row3 ←
+        if ((b1 && (¬ b2)) && (¬ b3)) && b4
+        then
+          seat_syn_iss coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst row1 key now
+        else ok row1
+      let (reply1, row4) ←
+        arrive.Conn.arrive_syn_sent coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst row3 decoded.options.mss
+          decoded.options.window_scale decoded.options.sack_permitted seg bytes
+          row3.incarnation.agreed.receive_shift
+      ok (row4, reply1)
+    | conn.State.SynReceived =>
+      do
+      let (reply1, row3) ←
+        arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
+      ok (row3, reply1)
+    | conn.State.Established =>
+      do
+      let (reply1, row3) ←
+        arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
+      ok (row3, reply1)
+    | conn.State.FinWait1 =>
+      do
+      let (reply1, row3) ←
+        arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
+      ok (row3, reply1)
+    | conn.State.FinWait2 =>
+      do
+      let (reply1, row3) ←
+        arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
+      ok (row3, reply1)
+    | conn.State.CloseWait =>
+      do
+      let (reply1, row3) ←
+        arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
+      ok (row3, reply1)
+    | conn.State.Closing =>
+      do
+      let (reply1, row3) ←
+        arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
+      ok (row3, reply1)
+    | conn.State.LastAck =>
+      do
+      let (reply1, row3) ←
+        arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
+      ok (row3, reply1)
+    | conn.State.TimeWait =>
+      if (now = seq.FAR) && row1.incarnation.tw_at_far
+      then
+        do
+        let row3 ←
+          output.Conn.tick coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst row1 now
+        let reply1 ← arrive.reset_for seg
+        ok (row3, reply1)
+      else
+        do
+        let (reply1, row3) ←
+          arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
+        ok (row3, reply1)
+  let row3 ←
+    output.Conn.start_wait coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row2
+  ok (reply, row3)
 
 end fictionet_layer_tcp

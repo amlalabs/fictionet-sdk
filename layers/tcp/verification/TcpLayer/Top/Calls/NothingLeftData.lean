@@ -1,19 +1,21 @@
 import TcpLayer.Lemmas.Data.Reclaim.Core.ValidTraceUntimedSnocClosed
-import TcpLayer.Lemmas.Late.Clock
 import TcpLayer.Lemmas.Late.HoldInLog
 import TcpLayer.Lemmas.Late.RowReading
 import TcpLayer.Lemmas.Late.SameStamps
+import TcpLayer.Lemmas.NothingLeft.Plans
 import TcpLayer.Lemmas.NothingLeft.PutOff
 import TcpLayer.Lemmas.NothingLeft.SameScale
 import TcpLayer.Lemmas.NothingLeft.SameTerms
 import TcpLayer.Lemmas.NothingLeft.Text
 import TcpLayer.Lemmas.NothingLeft.TickSpent
+import TcpLayer.Top.Calls.OpenNow
+import TcpLayer.Top.Calls.Relation
 
-/-! # Once the host has no segment left, text that may go was put off, or has a named reason to stay -/
+/-! # Before the host wakes, text that may go was put off, or has a named reason to stay -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopJoin TcpLayerNothingLeft TcpLayerEcnEcho TcpLayerLetGo
+open TcpLayerTopInv TcpLayerTopJoin TcpLayerNothingLeft TcpLayerEcnEcho TcpLayerTopTimersTickSlot
 
 set_option autoImplicit false
 
@@ -21,7 +23,7 @@ namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
-  {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h h' : List LayerEvSettle}
+  {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {w : U64} {t : Nat}
 
 /-- One of the three rules of RFC 9293 3.8.6.2.1 lets queued text of a connection with nothing in flight go
 with the window `window`: (1) a full segment fits, (2) all the text fits, (3) half the largest window fits. -/
@@ -49,56 +51,54 @@ inductive TextLeft (now : Nat) (d : Inc Msg) : Prop where
       (full : 2 ^ 31 ≤ (((txs d.proto).filter (·.t = now)).map (·.seg.data.length)).sum + 1) :
       TextLeft now d
 
-/-- After a quiet `prepare`, a connection that may send text at once, with every condition of the clause
+/-- At a time `t` before the wake, a connection that may send text at once, with every condition of the clause
 `NothingLeft.connections` (nothing in flight, sending not held off by `sendHeld`, one of the three rules),
-waits for the layer below, or keeps the text for a reason of `TextLeft`. Of an option that the peer's SYN has
-twice the reading takes the first value, as the host does (`took`; `option` gives the first).
+was put off by the layer below at the host's clock, or keeps the text for a reason of `TextLeft`. Of an option that
+the peer's SYN has twice the reading takes the first value, as the host does (`took`; `option` gives the first).
 `NothingLeft.connections` excuses text by the log alone: `stampLimit` is its `AwaitsTick`, and `ecnHold` gives its
-`EcnHeld`: `EchoHoldsUntil` has the same echo and the same timeout, and no expiry after the echo. The runs of
-`nothing_left_data.rs` reach every reason of `TextLeft`. -/
-theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {now : U64}
-    (none_ : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
-    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') {cs : Nat → List (Inc Msg)}
+`EcnHeld`: `EchoHoldsUntil` has the same echo and the same timeout, and no expiry after the echo. The run of
+`left_at_rest.rs` reaches every reason of `TextLeft`, with no `prepare` between the last call and the wake. -/
+theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (run : (tcpTakes mem).LayerInst.wake s = ok w) (clock : s.clock.val ≤ t) (later : t < w.val)
+    {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (toHostLog (project (l ++ es))) cs (tcpCookieTags cookieKey))
-    {nm : Nat} (named : nm ∈ names (toHostLog (project (l ++ es)))) {inc : Inc Msg} (member : inc ∈ cs nm)
-    (live : ended inc.proto = false) (open_ : established inc.agreed inc.proto = true)
-    (idle : (sndState inc.agreed inc.proto).una = (sndState inc.agreed inc.proto).nxt)
-    {net : Network} (_on : network inc.pair = some net) (free : ¬ sendHeld net inc.agreed inc.proto)
+      (toHostLog (project l)) cs (tcpCookieTags cookieKey))
+    {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
+    (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))
+    (live : ended (proj (entries log)) = false) (open_ : established c.agreed (proj (entries log)) = true)
+    (idle : (sndState c.agreed (proj (entries log))).una = (sndState c.agreed (proj (entries log))).nxt)
+    {net : Network} (_on : network c.pair = some net) (free : ¬ sendHeld net c.agreed (proj (entries log)))
     {base : UInt32} {window : Nat}
-    (offered : peerAckWindow inc.agreed inc.proto = some (base, window))
-    (text : 0 < queued inc.agreed (entries inc.log))
+    (offered : peerAckWindow c.agreed (proj (entries log)) = some (base, window))
+    (text : 0 < queued c.agreed (entries log))
     (option : List Nat → Nat) (first : ∀ v vs, option (v :: vs) = v)
-    (took : ∀ syn rest, peerSyns inc.proto = syn :: rest →
-      (syn.mssValues ≠ [] → inc.agreed.sendMss = flooredMss (option syn.mssValues)) ∧
-      (syn.wsValues ≠ [] → inc.agreed.sndShift = effectiveShift (option syn.wsValues) ∨
-        (inc.agreed.sndShift = 0 ∧ (ourSyns inc.proto).any (·.wsValues.isEmpty) = true)))
-    (rule : RuleLets net.version inc window) :
-    (Tcp.waits_below mem s' = ok true ∧
-      CallsEv.deferred ((tcpForm config key cookieKey deviceMtu).clock l now) nm ∈ project (l ++ es)) ∨
-    TextLeft ((tcpForm config key cookieKey deviceMtu).clock l now) inc := by
-  rw [clock_of_rel rel]
+    (took : ∀ syn rest, peerSyns (proj (entries log)) = syn :: rest →
+      (syn.mssValues ≠ [] → c.agreed.sendMss = flooredMss (option syn.mssValues)) ∧
+      (syn.wsValues ≠ [] → c.agreed.sndShift = effectiveShift (option syn.wsValues) ∨
+        (c.agreed.sndShift = 0 ∧ (ourSyns (proj (entries log))).any (·.wsValues.isEmpty) = true)))
+    (rule : RuleLets net.version c window) : PutOff mem s nm ∨ TextLeft t c := by
   have opened : 0 < window := Nat.pos_of_ne_zero fun zero => free (.inl ⟨base, by rw [offered, zero]⟩)
   obtain ⟨-, _, inv, -⟩ := rel
-  obtain ⟨-, _, inv', -⟩ := rel'
-  obtain ⟨own, reads₀, plus, notBefore, due⟩ := inv'.witness
+  obtain ⟨member, rfl⟩ := open_now reads named now_
+  rw [show proj (entries c.log) = c.proto from rfl] at live open_ idle free offered took
+  obtain ⟨own, reads₀, plus, notBefore, due⟩ := inv.witness
   have rows := plus.rows
-  have past : phase inc.agreed inc.proto ≠ .start := by
+  have past : phase c.agreed c.proto ≠ .start := by
     rw [phase_synchronized_of_established open_]; exact nofun
   have tcb := holds_tcb live (.inl past)
   obtain ⟨i, row, inc₀, active, rfl, four, tcb₀, same, scale, sends, -⟩ :=
-    TcpLayerLate.row_same_events inv'.toRel reads₀ rows reads named member live tcb first
+    TcpLayerLate.row_same_events inv.toRel reads₀ rows reads named member live tcb first
       fun syn rest is => (took syn rest is).2
   have state := sndState_same_shift scale
-  have acked : (sndState inc.agreed inc.proto).synAcked = true := ((Bool.and_eq_true _ _).mp open_).2
+  have acked : (sndState c.agreed c.proto).synAcked = true := ((Bool.and_eq_true _ _).mp open_).2
   obtain ⟨net₀, on₀, _, trace₀⟩ := (reads₀.1 _ named).2.2.2.2.2.2.2.2 inc₀ (List.mem_of_getLast? active.2.2.1)
-  obtain ⟨net₁, on₁, _, trace⟩ := (reads.1 _ named).2.2.2.2.2.2.2.2 inc member
+  obtain ⟨net₁, on₁, _, trace⟩ := (reads.1 _ named).2.2.2.2.2.2.2.2 c member
   have count := queued_same trace₀.1 trace.1 trace₀.events_ok trace.events_ok same scale sends acked idle
   have open₀ : established inc₀.agreed inc₀.proto = true := by
     unfold established at open_ ⊢; rwa [state, same]
   -- The host's own reading has the same ends and the same send MSS.
   obtain rfl : net₀ = net₁ := by
-    have pair := same_pair inv'.toRel reads₀ rows reads named active.2.2.1
+    have pair := same_pair inv.toRel reads₀ rows reads named active.2.2.1
       (TcpLayerTopTimersFinished.getLast?_of_not_ended (reads.1 _ named).2.1 member live) active.2.2.2.not_ended live
       (by rw [phase_synchronized_of_established open₀]; exact nofun) past
     rw [pair, on₁] at on₀
@@ -106,9 +106,9 @@ theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookie
   obtain ⟨syn, found⟩ := Option.isSome_iff_exists.mp ((Bool.and_eq_true _ _).mp open₀).1
   obtain ⟨rest, syns⟩ := List.head?_eq_some_iff.mp (TcpLayerPeerFirstSyn.peerSyns_head trace₀.events_ok found)
   have ok₀ := TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed trace₀.valid_trace
-  have ok : AgreedOk _ _ inc.proto inc.agreed := TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed trace.valid_trace
+  have ok : AgreedOk _ _ c.proto c.agreed := TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed trace.valid_trace
   have values := rows.first_values _ named inc₀ (List.mem_of_getLast? active.2.2.1)
-  have events : ∀ pe ∈ withPrefix inc.proto, EventOk _ _ inc.agreed pe := trace.events_ok
+  have events : ∀ pe ∈ withPrefix c.proto, EventOk _ _ c.agreed pe := trace.events_ok
   rw [← same] at ok idle offered took acked events open_
   have mss := same_sendMss ok₀ ok found (values syn found).1 fun m is => by
       obtain ⟨ms, all⟩ := List.head?_eq_some_iff.mp is
@@ -131,8 +131,8 @@ theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookie
   cases hold : row.ecn.timer_hold with
   | true =>
     obtain ⟨-, all, len⟩ := all_acked rows active four acked idle
-    exact (TcpLayerLate.put_off_or_held inv.toRel none_ inv'.toRel reads₀ plus notBefore reads active named member live
-      tcb tcb₀ same scale four (not_timeWait_of_text reads₀ rows notBefore active (len ▸ some₀)) all
+    exact (TcpLayerLate.put_off_or_held inv.toRel run later reads₀ plus notBefore reads active named member live tcb
+      tcb₀ same scale four (not_timeWait_of_text reads₀ rows notBefore active (len ▸ some₀)) all
       hold).imp_right .ecnHold
   | false =>
     obtain ⟨past, all, some_, may, edge⟩ := text_of_log reads₀ rows notBefore active four notSyn acked idle some₀
@@ -144,12 +144,14 @@ theorem nothing_left_data_but_text_left (rel : TcpRel mem laws config key cookie
       rw [same] at highest reached
       exact .inr (.olderAck highest reached)
     rcases due.text_kept i row inc₀ active four past all some_ shut hold may with ready | full
-    · exact .inl (owing_row_put_off inv.toRel none_ inv'.toRel.host_queue active.1 active.2.1 ready)
-    · refine (put_off_or_ahead inv.toRel none_ inv'.toRel.host_queue active.1 active.2.1).imp_right fun later => ?_
+    · exact .inl (owing_put_off rows inv.toRel.host_queue run later active.1 active.2.1 ready
+        (plans_text (slotInv_of_invs inv.toRel.clock_inv inv.toRel.host_queue rows notBefore due active.1) four
+          (not_timeWait_of_text reads₀ rows notBefore active some_) all some_))
+    · refine (put_off_or_ahead rows inv.toRel.host_queue run later active.1 active.2.1).imp_right fun ahead => ?_
       have wake := notBefore.timers_wake_eq i row active.1
       have := full.wakes
       have spent := tick_spent active.2.2.2 four notSyn full
-        ((inv'.toRel.clock_inv.row_now_le i row active.1).trans (clock_le_of_none inv.toRel none_)) (by omega)
+        ((inv.toRel.clock_inv.row_now_le i row active.1).trans clock) (by omega)
       exact .stampLimit (TcpLayerLate.stamps_in_every_reading events ok₀ ok active.2.2.2.our_syns_ws values
         open_ spent.1) (same ▸ spent.2)
 
