@@ -198,7 +198,7 @@ theorem ip_prepare_lastRoute6 {s next : StackDriven.IpState R MB} {tick : U64}
     routes := routes.trans kept.1
     count := count.trans kept.2.1
     admitted := later.trans (callNow_val tick).le
-    clock := fun installed => clocked.2.1 (sameLive ▸ installed)
+    clock := fun installed => clocked.2.1 (.inr (mt (liveRoutes6_eq_nil_iff next).mpr (sameLive ▸ installed)))
     entry := fun installed => entryEq.trans (kept.2.2.1 fun zero => installed (live.mpr zero))
     idle := fun _ => entryEq ▸ kept.2.2.2 }
 

@@ -62,7 +62,8 @@ theorem stack_learn_neighbour4_waits {before after : Stack R MB} {address : U32}
       exact why rfl
   cases table with
   | group | locked | full => exact read
-  | merged _ at_ named | renewed _ at_ named => exact elsewhere at_ fun same => other (same ▸ named)
+  | merged _ at_ named | renewed _ at_ named | recovered _ at_ named =>
+    exact elsewhere at_ fun same => other (same ▸ named)
   | added _ _ at_ first =>
     refine elsewhere at_ fun same => ?_
     rw [same] at first

@@ -332,7 +332,7 @@ theorem takesNoRoute_refuted : ¬ NetworkCallsMeet takesNoRoute := by
   rcases meets.2.1.routesFit Lo n n (Slice.from [route] (by scalar_tac)) .RouteTableFull rfl with long | ⟨r, mem, router, by_, group⟩
   · simp at long
   · obtain rfl : r = route := by simpa using mem
-    obtain rfl := IpAddress.Ipv4.inj by_
+    cases by_
     revert group
     decide
 

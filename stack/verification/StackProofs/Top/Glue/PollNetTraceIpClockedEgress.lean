@@ -17,8 +17,8 @@ variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
 
 local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
 
-theorem LowerSteps.clocked {s : Stack p.R p.MB} {dev : p.D} {steps : Steps} (made : LowerSteps p now s dev steps)
-    (ready : LowerStackReady s) : IpCallsAt s.last_now (ipCallsOf steps) := by
+theorem LowerSteps.clocked {s : p.State} {steps : Steps} (made : LowerSteps p now s steps)
+    (ready : LowerStackReady s.ifaceState.stack) : IpCallsAt s.ifaceState.stack.last_now (ipCallsOf steps) := by
   induction made with
   | last _ _ made => exact .step (lowerStepCalls_clocked made) .noSteps
   | sent ran made _ ih =>
