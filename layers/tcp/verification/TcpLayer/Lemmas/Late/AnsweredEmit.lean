@@ -8,6 +8,7 @@ import TcpLayer.Inv.TopInv.ResendKept
 import TcpLayer.Lemmas.Timers.OfferRow.BuiltLengthTotal
 import TcpLayer.Lemmas.Timers.Plan.FirstAgain
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentAckStep
+import TcpLayer.Lemmas.TsSynAckPrefix
 
 /-! # A segment sent answers the expiry that waits, or leaves SND.NXT at SND.UNA
 
@@ -52,11 +53,12 @@ theorem starts_at_una (ready : PreparedRowReady bR bM eR eM row built len) (reco
     next | ⟨-, planned⟩ | ⟨lost, -⟩ | ⟨-, -, retry⟩
   · rw [next, send]; exact back.next
   · have rxt := back.rxt
-    rw [← same] at board rxt ⊢
-    exact TcpLayerSackRecovery.plan_first_at_una planned board (by rw [send]; exact ready.una_max) rxt
+    rw [← same] at board rxt
+    exact (TcpLayerSackRecovery.plan_first_at_una (row := source) planned board (by rw [send]; exact ready.una_max)
+      rxt).trans (congrArg (·.una) send)
   · exact absurd ((recovery.fast_gate ready.live).2.2.2
       (recovery.lost_owed ready.live back.out (resend.symm.trans lost))).1 behind
-  · obtain ⟨_, _, _, _, _, atMax, _⟩ := TcpLayerFlight.plan_path_retry_some_pure retry
+  · have atMax := (TcpLayerFlight.plan_path_retry_some_pure retry).1
     rw [send] at atMax
     exact absurd atMax behind
 
@@ -145,7 +147,7 @@ theorem answered_or_back_of_sent {net : Network} {cfg : LocalConfig} {x : Tx} {m
   intro after
   have log : entries (Inc.appendOwn inc [.entry (.sent x m)]).log = entries inc.log ++ [.sent x m] :=
     appendOwn_entries _ _
-  rw [log]
+  rw [log, show after.agreed = inc.agreed from TcpLayerTopFrame.appendOwn_agreed _ _]
   rcases before with answered | rewound
   · refine .inl (answered_append answered (by simp) fun y out => ?_)
     cases old : outstanding (sndState inc.agreed (proj (entries inc.log))) y with
@@ -155,7 +157,7 @@ theorem answered_or_back_of_sent {net : Network} {cfg : LocalConfig} {x : Tx} {m
       have events' : ∀ pe ∈ withPrefix (proj (entries inc.log)), EventOk net cfg inc.agreed pe := fun pe member =>
         events pe (SendStream.withPrefix_append_mem member)
       obtain ⟨_, same, stream, again⟩ := new_outstanding inc.agreed net cfg _ (.sent x) y
-        (events _ (mem_withPrefix_mid _ _ _)) (peerFree inc.agreed net cfg _ events') old out
+        (events _ (TcpLayerTopTsSynAckPrefix.mem_withPrefix_mid _ _ _)) (peerFree inc.agreed net cfg _ events') old out
       cases same
       exact .inr ⟨_, x, m, le_rfl, List.getElem?_concat_length, by rwa [List.take_left], again⟩
   have flight := rewound.out
@@ -175,8 +177,7 @@ theorem answered_or_back_of_sent {net : Network} {cfg : LocalConfig} {x : Tx} {m
       change _ ≤ row'.incarnation.send.max.val; rw [cursor.max_val]; exact Nat.le_max_right _ _))]
     unfold occupies
     rw [wireSeq, front, TcpLayerAcceptable.inRange32_eq, decide_eq_true_eq]
-    change ((UInt32.ofNat row'.incarnation.send.una.val) - _).toNat < _
-    rw [cursor.una]
+    rw [show row'.send.una = row.send.una from cursor.una]
     simpa using long
   · intro i t expired
     have inside := (List.getElem?_eq_some_iff.mp expired).1
