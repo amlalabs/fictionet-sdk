@@ -47,22 +47,22 @@ inductive EgressPhaseAnswered (driver : device.Device D) (now : time.Instant)
         { start with ifaceState := { start.ifaceState with stack }, dev } after out changed resume noFull) :
       EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume noFull
 
-/-- The phases run again after a retry: each after its UDP pull, up to the first that does
-not ask for another. -/
+/-- The phases that are taken again: each after a whole pull phase and over all queues, up to the first that
+does not ask for another. -/
 inductive EgressResumeAnswered (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (isIp udpEmpty tcpIdle : Bool) : State → State → Bool → Prop
-  | stop {start finish : State} {ready : Socks} {changed noFull : Bool}
-      (pulled : udpPulled udp start = ok ready)
-      (phase : EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle { start with sockets := ready } true
-        finish changed false noFull) :
-      EgressResumeAnswered driver now tcp udp isIp udpEmpty tcpIdle start finish noFull
-  | again {start mid finish : State} {ready : Socks} {changed noFull later : Bool}
-      (pulled : udpPulled udp start = ok ready)
-      (phase : EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle { start with sockets := ready } true
-        mid changed true noFull)
-      (rest : EgressResumeAnswered driver now tcp udp isIp udpEmpty tcpIdle mid finish later) :
-      EgressResumeAnswered driver now tcp udp isIp udpEmpty tcpIdle start finish (noFull && later)
+    (isIp : Bool) : State → State → Bool → Prop
+  | stop {start finish : State} {face : iface.InterfaceOf R MB} {set : Socks} {quiet changed noFull : Bool}
+      (pulled : iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets = ok (quiet, face, set))
+      (phase : EgressPhaseAnswered driver now tcp udp isIp false false ⟨face, start.dev, set⟩ true finish changed false
+        noFull) :
+      EgressResumeAnswered driver now tcp udp isIp start finish noFull
+  | again {start mid finish : State} {face : iface.InterfaceOf R MB} {set : Socks} {quiet changed noFull later : Bool}
+      (pulled : iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets = ok (quiet, face, set))
+      (phase : EgressPhaseAnswered driver now tcp udp isIp false false ⟨face, start.dev, set⟩ true mid changed true
+        noFull)
+      (rest : EgressResumeAnswered driver now tcp udp isIp mid finish later) :
+      EgressResumeAnswered driver now tcp udp isIp start finish (noFull && later)
 
 /-- The whole egress loop of a poll: its first phase, and the phases it runs again. The
 last index is true exactly when no lower step, no drain and no turn of it answered Full. -/
@@ -76,7 +76,7 @@ inductive EgressLoopAnswered (driver : device.Device D) (now : time.Instant)
   | resumed {start mid out : State} {tcpIdle before changed noFull later : Bool}
       (choice : EgressQueueChoice tcp start udpEmpty tcpIdle)
       (phase : EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start before mid changed true noFull)
-      (tail : EgressResumeAnswered driver now tcp udp isIp udpEmpty tcpIdle mid out later) :
+      (tail : EgressResumeAnswered driver now tcp udp isIp mid out later) :
       EgressLoopAnswered driver now tcp udp isIp udpEmpty start out before changed (noFull && later)
 
 end StackGlue.Poll

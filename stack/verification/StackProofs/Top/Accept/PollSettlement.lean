@@ -65,7 +65,7 @@ private theorem loop_tcp_wakes_later {start mid : p.State} {next : p.Sockets} {n
     mid.ifaceState.stack.last_now.val < wake.val := by
   have laws := public_poll_step_laws p
   obtain ⟨here, covers⟩ := start_
-  obtain ⟨_, at_, synced, _⟩ := (loop.last_round laws rfl here (fun _ => .nothing) fun _ _ => trivial).1
+  obtain ⟨_, at_, synced, _⟩ := (loop.last_round laws rfl here .nothing fun _ _ => trivial).1
   have midRests := egress_loop_tcp_rests laws loop rfl here covers
   have rests := sweep_tcp_rests at_ synced midRests sweep
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, swept_, synced_, _⟩ := laws.sweep sweep midRests.1 _ at_ synced

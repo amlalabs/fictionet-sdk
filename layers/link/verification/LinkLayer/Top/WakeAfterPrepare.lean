@@ -30,24 +30,20 @@ theorem prepared_wake_later (rel : LinkConfigRel c s l h) (early : now.val < U64
 theorem disabled_prepared_wake_later (rel : DisabledV6EthConfigRel c s l h) (early : now.val < U64.max / 2)
     (run : linkLayer.prepare s now = ok (none, s')) (up : s'.owed_up_len = 0#usize)
     (read : linkLayer.wake s' = ok w) : now.val < w.val := by
-  obtain ⟨_, _, _, inv⟩ := rel
-  exact LinkNoHangs.prepared_wake_later ⟨_, _, inv.shadow, inv.solicit_inv, inv.cap⟩ early
-    (prepare_shadow_comm inv now _ _ run).1 up read
+  obtain ⟨_, body⟩ := rel
+  exact LinkNoHangs.prepared_wake_later ⟨_, _, body.inv.shadow, body.inv.solicit_inv, body.inv.cap⟩ early
+    (prepare_shadow_comm body.inv now _ _ run).1 up read
 
 /-- Bare IP. -/
 theorem bare_prepared_wake_later (rel : BareIpConfigRel c s l h) (early : now.val < U64.max / 2)
     (run : linkLayer.prepare s now = ok (none, s')) (up : s'.owed_up_len = 0#usize)
     (read : linkLayer.wake s' = ok w) : now.val < w.val := by
-  obtain ⟨_, _, _, inv, _⟩ := rel
-  obtain ⟨-, rfl⟩ := Library.ok_pair_inj ((bare_prepare_none inv now).symm.trans run)
-  obtain ⟨-, -, -, after⟩ := bare_tick inv now
+  obtain ⟨_, body⟩ := rel
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj ((bare_prepare_none body.inv now).symm.trans run)
+  obtain ⟨-, -, -, after⟩ := bare_tick body.inv now
   rw [bare_wake_eq after, up, ok.injEq] at read
   subst read
   simp [core.num.U64.MAX, U64.max_eq, U64.rMax] at early ⊢
   omega
-
-#print axioms prepared_wake_later
-#print axioms disabled_prepared_wake_later
-#print axioms bare_prepared_wake_later
 
 end LinkLayerForm
