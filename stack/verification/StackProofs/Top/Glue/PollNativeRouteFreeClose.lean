@@ -54,7 +54,7 @@ theorem IpNativeEvolvedAt.record (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six�
 /-- The two states as IP's own theorems read them. -/
 theorem IpNativeEvolvedAt.routedAt (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 [] [] s l h st) :
     RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, [], [], st.groups4, st.groups6⟩ s st := by
-  refine atSt.inv.toRoutedInv.at_ atSt.v6_entries ?_ atSt.hostConfig_eq (by rw [atSt.cfgBase]) atSt.addrs4Eq
+  refine IpNativeRoutedInv.at_ atSt.inv atSt.v6_entries ?_ atSt.hostConfig_eq (by rw [atSt.cfgBase]) atSt.addrs4Eq
     atSt.routes4Eq atSt.routes6Eq (.inl rfl) (.of_empty _)
   rintro ⟨k, r⟩ member ⟨n, z, finished⟩
   have held := (ipNativeEvolvedRuns_specInv atSt.runsInit).2 k r n z member finished
@@ -114,8 +114,8 @@ theorem OnRecord.close (record : OnRecord c₀ e4₀ g4 g6 six₀ ctor c e4 l h 
       rw [none_, Nat.max_zero, ← same] at latest
       exact ⟨latest.le, .inl ⟨aged, latest.symm⟩⟩
     · exact ⟨by rw [latest, moved]; exact Nat.max_le.mpr ⟨before, IpLayerTop.latest_le_of_at r t fs at_⟩, .inr moved⟩
-  exact ipNativeEvolved_close_le record.runsInit record.sound record.settings record.addresses4 record.routes4
-    record.routes6 grown.runs inv left.stored grown.kept late at_ sync places
+  exact ipNativeEvolved_close_le (st' := { st with q := q' }) record.runsInit record.sound record.settings
+    record.addresses4 record.routes4 record.routes6 grown.runs inv left.stored grown.kept late at_ sync places
 
 #print axioms IpNativeEvolvedAt.routedAt
 #print axioms OnRecord.grow

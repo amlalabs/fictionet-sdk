@@ -56,6 +56,10 @@ theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNa
       | none => exact reason.elim id ((known _ p is_ rfl).silent ⟨group, .inr ⟨k, rfl⟩⟩)
       | _ => exact reason
     | expireReasm6 => trivial
+    | reject6 _ _ _ _ owe | completeReasmReject6 _ _ _ _ _ owe =>
+      cases owe with
+      | none => exact reason.1
+      | some _ => exact reason
     | _ => exact reason
 
 #print axioms Covered6.silent

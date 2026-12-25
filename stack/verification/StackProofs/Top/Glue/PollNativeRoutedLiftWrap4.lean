@@ -53,8 +53,6 @@ theorem ipNativeRoutedInv_wrap4_static_replay_rebuild
       (staticRoutePathView q.paths (redirOf s.host) false)
       ⟨false, natBytes 4 (core.num.U32.from_be_bytes sa).val,
         natBytes 4 (core.num.U32.from_be_bytes da).val, rq.tos.val⟩ hop) :
-    let src32 := core.num.U32.from_be_bytes sa
-    let dst32 := core.num.U32.from_be_bytes da
     let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) (senderOf c e4 e6 r4 r6 s.host.now rq)
     ∃ host_new out' dg q',
       let fr : StackBoundary.Frame := ⟨hop, wire out'.val, rq.tos.val⟩

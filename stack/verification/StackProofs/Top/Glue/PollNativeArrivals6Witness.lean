@@ -131,7 +131,7 @@ theorem told6_free_slot_refused (now most : Nat) (hop : Prop) :
   · exact not_dropped6 (by unfold WellFormed6; decide +kernel) (by unfold Addressed6; decide +kernel) (.inr ⟨_, _, walk⟩) (by decide +kernel) (by decide +kernel) dropped
   · exact no_stop (tail := .fragmentData 48) (by decide +kernel) (by decide +kernel) (by decide +kernel) e stops
   · rw [walk] at other; cases other
-    exact kept6_fragment.no_reason now drop
+    rcases drop with drop | drop | drop | ⟨_, drop, _⟩ <;> exact absurd drop (by decide +kernel)
 
 /-- ff02::1, all nodes on the link. -/
 private def allNodes : U128 := 0xff020000000000000000000000000001#u128
