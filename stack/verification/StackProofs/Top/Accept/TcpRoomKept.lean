@@ -1,6 +1,5 @@
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Effect.AddUdp
-import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 import StackProofs.Top.Glue.PollPublicNetAcceptCases
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsLedger
@@ -81,9 +80,7 @@ theorem TcpRoomStands.kept_or_over (stands : TcpRoomStands p.tcp p.storage.tcpLa
   | poll _ _ _ ran => exact .inr (stands.over_by_poll entries ran)
   | pollEgress _ _ _ ran => exact .inr (stands.over_by_poll_egress entries ran)
   | pollIngressSingle _ _ _ ran => exact .inr (stands.over_by_poll_ingress_single entries ran)
-  | pollMaintenance _ _ _ ran =>
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
-    exact keep (.clocked loan.slot before.sockets _)
+  | pollMaintenance _ _ _ ran => exact keep (poll_maintenance_frame laws entries loan.slot ran)
   | syncSockets _ ran =>
     obtain ⟨needs, _, synced⟩ := public_sync_sockets_of_run ran
     cases needs with

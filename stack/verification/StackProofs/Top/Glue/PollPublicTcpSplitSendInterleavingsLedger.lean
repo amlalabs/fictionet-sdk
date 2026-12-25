@@ -163,10 +163,7 @@ theorem NativeTcpRoomCall.keeps_or_ends (laws : TcpStorageLaws TcpMem)
     | icmpError handle answer ran _ => exact keep (TcpIcmpErrorRead.of_run entries ran).frame
     | abandoned handle answer ran _ => exact keep (TcpAbandonedRead.of_run entries ran).frame
   | bind _ _ _ _ tcpEq _ _ => exact still tcpEq
-  | maintenance _ ran _ =>
-    obtain ⟨_, _, _, _, _, -, -, told, pull⟩ := poll_maintenance_ran ran
-    exact keep (((TcpSlotFrame.clocked loan.slot before.sockets _).trans (sync_sockets_frame laws loan.slot told)).trans
-      (pull_phase_frame laws entries loan.slot pull))
+  | maintenance _ ran _ => exact keep (poll_maintenance_frame laws entries loan.slot ran)
   | pollEgress _ _ ran => exact .inr ⟨.egressPolled, stands.over_by_poll_egress entries ran⟩
   | pollIngress _ _ ran => exact .inr ⟨.ingressPolled, stands.over_by_poll_ingress_single entries ran⟩
   | splitSend call =>
