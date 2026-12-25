@@ -1,3 +1,4 @@
+import TcpLayer.Top.Answers.NothingToSend
 import StackProofs.Top.Glue.PollPublicTcpLoopbackInitialReports
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeHotMask
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeDecode
@@ -617,6 +618,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
         rw [hAgreedEq]; change (1460#u64 : U64) ≠ 0#u64; decide
       rw [ite_eq_right hMssNe0]
     rw [TcpEffect.arrive_row_with_mtu_eq]
+    refine TcpLayerAnswers.no_wait_answer ?_ (row := serverSynRcvd) rfl (.of_none rfl)
     have hStep0 : (if (0#u64 : U64) > listenRow.now then ok 0#u64 else ok listenRow.now) =
         ok 0#u64 := by
       rw [hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.1, ite_eq_right (by decide : ¬ ((0#u64 : U64) > 0#u64))]

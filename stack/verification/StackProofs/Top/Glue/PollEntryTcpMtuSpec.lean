@@ -191,6 +191,7 @@ theorem tcp_arrive_open_ignores_device_mtu {B E : Type}
   have hi : (if now > row.now then (ok now : Result U64) else ok row.now) = ok i := by
     by_cases h : now > row.now <;> simp [i, h]
   rw [hi, bind_ok, bind_ok]
+  apply congrArg TcpEffect.thenWaits
   apply result_bind_congr; intro b hb
   cases b with
   | false =>

@@ -434,6 +434,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
       (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) serverPort clientPort
       false twFlag 0#u64 1500#u32 = ok (.None, clientEstab) := by
     rw [TcpEffect.arrive_row_with_mtu_eq]
+    refine TcpLayerAnswers.no_wait_answer ?_ (row := clientEstab) hC.sendBufLen (.of_none hC.sendFin)
     have hStep0 : (if (0#u64 : U64) > clientRow.now then ok 0#u64 else ok clientRow.now) = ok 0#u64 := by
       rw [hC.now, ite_eq_right (by decide : ¬ ((0#u64 : U64) > 0#u64))]
     have hNotR : seq.reached clientRow.incarnation.timers.wake 0#u64 = ok false := by

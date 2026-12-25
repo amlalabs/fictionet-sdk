@@ -239,7 +239,9 @@ theorem loopback_native_take_reverse_fin_with_frame
       wire.decoded wire.seg bytes loopbackFinalAckNet _ _ false (TcpEffect.rowSynOffer client wire.seg)
       client.now tick (Or.inr (Or.inr (Or.inr (Or.inl ready.state)))),
       open_reverse_fin_general client ready finPosition localFin wire.decoded wire.seg bytes wire.decodedSack
-        wire.segFlags, nativeRow]
+        wire.segFlags]
+    exact TcpLayerAnswers.no_wait_answer nativeRow ((congrArg ring.Ring.len actual.sendRing).trans ready.sendEmpty)
+      (by unfold TcpLayerAnswers.FinSent; rw [fin, actual.sendNext]; exact ready.finSent)
   obtain ⟨rowsAfter, general, count, at1, other⟩ :=
     loopback_take_general_write_closing_row vecTcpMemory vecTcpStorageLaws host loopbackFinalAckNet
       bytes .Taken false 0#u64 wire.decode wire.segment keep select atOne (Or.inr (Or.inl ready.state))

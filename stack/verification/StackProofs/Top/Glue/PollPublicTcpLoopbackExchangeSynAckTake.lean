@@ -1,3 +1,4 @@
+import TcpLayer.Top.Answers.NothingToSend
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckDecode
 import TcpLayer.Lemmas.Handshake.Arrive.Base.SynRoute
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
@@ -300,6 +301,7 @@ theorem bare_ip_loopback_take_syn_ack_with_output_fields
   have maximum : offered.incarnation.send.max = p1.synTx.next64 := by
     rw [send]
     exact p1.synTx.afterMax
+  rw [TcpLayerAnswers.no_wait_row (afterOffered ▸ sendEmpty) (.of_none (afterOffered ▸ fin))] at clientAt
   exact ⟨host3, after, received, clientAt, serverAt, afterOffered ▸ state, afterOffered ▸ owesAck,
     afterOffered ▸ una, afterOffered ▸ snext, afterOffered ▸ rnext, afterOffered ▸ fin,
     afterOffered ▸ sendEmpty, afterOffered ▸ iss, afterOffered ▸ maximum,
