@@ -93,8 +93,9 @@ structure Program where
   /-- Every frame that went out and every one that came, each with the clock of its call. -/
   sent : List (Int × List U8) := []
   got : List (Int × List U8) := []
-  /-- For every frame that came, the longest one the program took then and the addresses of the interface. -/
-  under : List (Usize × iface.Addressing) := []
+  /-- For every frame that came, the longest one the program took then, the addresses of the interface, and how many
+  frames had gone out before the call it came in. -/
+  under : List (Usize × iface.Addressing × Nat) := []
   /-- How many frames had gone out when it last set the hardware address. -/
   moved : Nat := 0
   /-- The end of the connection of a handle. -/
@@ -350,12 +351,15 @@ def ResetCame (s : Settings) (g : Program) (step : Step) (d : Dial) : Prop :=
     frame.length ≤ min g.limit.val s.mtu.val ∧ ResetsSyn d.toFlow seq frame
 
 /-- The frames since the dial, on bare IPv4, are the answer to its SYN and the first octets of the
-stream, and the last came in this call. The octets are what follows the 40 of the two headers. -/
+stream, and the last came in this call. The SYN went out before the call in which its answer came: one that
+comes sooner is refused ("If SEG.ACK =< ISS or SEG.ACK > SND.NXT, send a reset", RFC 9293 3.10.7.3). The octets
+are what follows the 40 of the two headers. -/
 def OctetsCame (s : Settings) (g : Program) (step : Step) (d : Dial) : Prop :=
   s.medium = .Ip ∧ step.read ≠ [] ∧
-  ∃ at_ seq window theirs answer data, SynOf s.medium g d at_ seq window ∧ (g.got.drop d.got).map Prod.snd ++ step.read = [answer, data] ∧
-    (∀ x ∈ [answer, data].zip (g.under.drop d.got ++ step.read.map fun _ => (g.limit, step.addressing)),
-      x.1.length ≤ min x.2.1.val s.mtu.val ∧ TakesFrom x.2.2 d) ∧
+  ∃ at_ seq window theirs answer data, (g.got.drop d.got).map Prod.snd ++ step.read = [answer, data] ∧
+    let under := g.under.drop d.got ++ step.read.map fun _ => (g.limit, step.addressing, g.sent.length)
+    (∃ first ∈ under.head?, SynOf s.medium { g with sent := g.sent.take first.2.2 } d at_ seq window) ∧
+    (∀ x ∈ [answer, data].zip under, x.1.length ≤ min x.2.1.val s.mtu.val ∧ TakesFrom x.2.2.1 d) ∧
     AnswersSyn d.toFlow seq theirs answer ∧ FirstOctets d.toFlow seq theirs window data
 
 /-- The one frame since the dial came in this call, and it is the peer's answer to the SYN over IPv4: a
@@ -387,7 +391,7 @@ def Program.after (o : Offsets) (s : Settings) (g : Program) (step : Step) (r mo
     | _ => false
   { g with
     sent := g.sent ++ step.wrote.map (step.now, ·), got := g.got ++ step.read.map (step.now, ·)
-    under := g.under ++ step.read.map fun _ => (g.limit, step.addressing)
+    under := g.under ++ step.read.map fun _ => (g.limit, step.addressing, g.sent.length)
     over := fun h => if ∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g step d then some .reset else g.over h
     shown := fun h => if ∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step d then (step.read.getLast?.getD []).drop 40
       else g.shown h
