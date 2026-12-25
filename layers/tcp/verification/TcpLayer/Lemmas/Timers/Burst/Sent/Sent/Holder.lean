@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.IdleSent
+import TcpLayer.Effect.Conn.SendShut
 import TcpLayer.Effect.Output.Resent
 import TcpLayer.Effect.Output.Sent
 
