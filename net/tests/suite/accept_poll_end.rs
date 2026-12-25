@@ -155,8 +155,7 @@ fn life(seed: u64, medium: Medium, rows: usize, arms: &mut Arms) {
             }
         }
         let mut sent = Vec::new();
-        for who in 0..2 {
-            let h = &mut hosts[who];
+        for (who, h) in hosts.iter_mut().enumerate() {
             // Mostly `poll`; now and then `poll_egress`, which reads no frame.
             let egress_only = program.below(8) == 0;
             if egress_only {
