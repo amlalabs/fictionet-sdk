@@ -99,16 +99,9 @@ theorem text_since_now (rel : TcpRel mem laws config key cookieKey deviceMtu s l
     text_row host reads₀ rows.rows reads named member live first took waits
   by_cases putOff : RowPutOff s row
   · exact .inr (.inr ⟨putOff.2, i, row, active.1, rfl, active.2.1, putOff.1⟩)
-  have window := due.window_waits i row inc active
-  have live : row.state ≠ .TimeWait := by
-    rcases (TcpLayerLate.waits_open host rows.rows active four waits.1).2 with h | h | h | h | h | h <;> rw [h] <;> nofun
-  have timed : WaitTimed row inc.agreed (entries inc.log) := by
-    cases handoff : row.retrans.first_handoff with
-    | None => exact window.timed live ⟨⟨waits.1.1, waits.1.2.1⟩, waits.2.2⟩ handoff
-    | Deferred => exact .inr (window.put_off live waits handoff)
-  rcases timed with ⟨-, owes⟩ | timed
+  rcases (due.window_waits i row inc active).timed waits with ⟨owes, -⟩ | timed
   · have zero := ((wake_row rows.rows host.host_queue active.1 active.2.1 run).1 putOff).2
-      (TcpLayerLate.owes_now host rows.rows active four waits.1 (owes waits))
+      (TcpLayerLate.owes_now host rows.rows active four waits.1 (.inl owes))
     exact .inr (.inl (zero ▸ Nat.zero_le _))
   · exact .inl ⟨i, row, active.1, rfl, timed.later (host.clock_inv.row_now_le i row active.1)⟩
 
