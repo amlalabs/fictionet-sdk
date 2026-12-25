@@ -9,13 +9,16 @@
 
 use fictionet_layer_ip::{ADDRESSES, Cidr4, Cidr6, NO_CIDR4, NO_CIDR6};
 use fictionet_layer_link::{Medium as LinkMedium, Sources as LinkSources};
+use fictionet_layer_udp::Addresses;
 
 use crate::device::{Device, Medium};
 use crate::facade::{
     aux_gen_set, clamp_micros, effective_micros, micros_to_ms, needs_config_sync, poll_at_micros,
     poll_delay_micros,
 };
-use crate::sockets::{SocketSet, TcpMemory, UdpMemory};
+use crate::sockets::{
+    BindError, ListenEndpoint, SocketSet, TcpMemory, UdpHandle, UdpMemory, UdpSockets,
+};
 use crate::time::{Duration, Instant};
 use crate::{
     GivenAddrs, GivenCidr, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, Routing, Stack, arena_mtu,
@@ -371,12 +374,54 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     }
 
     /// Copies the interface's configuration to the sockets when they have
-    /// not taken its latest, so that a UDP bind outside a poll checks the
-    /// addresses the interface holds now. A poll does this itself.
+    /// not taken its latest. A poll does this itself, and [`Self::bind_udp`]
+    /// copies what UDP takes of it.
     pub fn sync_sockets<TM: TcpMemory, UM: UdpMemory>(&self, socket_set: &mut SocketSet<TM, UM>) {
         if needs_config_sync(socket_set.config_gen, self.stack.config_gen()) {
             self.sync_sockets_slow(socket_set);
         }
+    }
+
+    /// Binds the UDP socket to `local`: it takes the datagrams for that port
+    /// and address, or every address of the interface. Port zero takes an
+    /// ephemeral port (RFC 6056). The addresses are those the interface
+    /// holds now.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` when `h` names no live socket, `InvalidState` when
+    /// bound, `InUse` when another socket holds the port for the address,
+    /// `NotLocal` for an address the interface does not hold,
+    /// `Unaddressable` when no ephemeral port is free.
+    pub fn bind_udp<TM: TcpMemory, UM: UdpMemory>(
+        &self,
+        socket_set: &mut SocketSet<TM, UM>,
+        h: UdpHandle,
+        local: ListenEndpoint,
+    ) -> Result<(), BindError> {
+        let sources = self.stack.first_addresses();
+        let addresses = self.stack.all_addresses();
+        self.copy_to_udp(&mut socket_set.udp, sources, addresses);
+        socket_set.udp.bind(h, local)
+    }
+
+    /// Copies the interface's sources, addresses and sizes to the UDP
+    /// sockets, and checks the source of every datagram queued.
+    fn copy_to_udp<UM: UdpMemory>(
+        &self,
+        udp: &mut UdpSockets<UM>,
+        sources: (u32, u128),
+        addresses: Addresses,
+    ) {
+        let (v4, v6) = sources;
+        let (s4, s6) = self.stack.sizes();
+        udp.udp.source4 = v4;
+        udp.udp.source6 = v6;
+        UM::set_addresses(&mut udp.udp.addresses, addresses);
+        // A queued datagram that no longer fits is refused at its socket's
+        // turn (`pull_once`).
+        udp.udp.set_sizes(s4, s6);
+        udp.udp.check_sources();
     }
 
     /// Copies the interface's sources, addresses, sizes and device MTU to
@@ -387,16 +432,9 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &self,
         socket_set: &mut SocketSet<TM, UM>,
     ) {
-        let (v4, v6) = self.stack.sources();
-        let (s4, s6) = self.stack.sizes();
-        let udp = &mut socket_set.udp;
-        udp.udp.source4 = v4;
-        udp.udp.source6 = v6;
-        UM::set_addresses(&mut udp.udp.addresses, self.stack.addresses());
-        // A queued datagram that no longer fits is refused at its socket's
-        // turn (`pull_once`).
-        udp.udp.set_sizes(s4, s6);
-        udp.udp.check_sources();
+        let sources = self.stack.sources();
+        let addresses = self.stack.addresses();
+        self.copy_to_udp(&mut socket_set.udp, sources, addresses);
         socket_set.tcp.host.set_device_mtu(self.cx.device_ip_mtu);
         let acquiring = socket_set.has_ipv4_bootstrap();
         socket_set.config_gen = aux_gen_set(self.stack.config_gen(), acquiring);
