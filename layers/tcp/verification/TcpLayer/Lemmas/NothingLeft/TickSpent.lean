@@ -1,6 +1,5 @@
 import TcpLayer.Inv.TopInv.RowDefs.RowMatchesIncDef
 import TcpLayer.Inv.TopInv.RowDefs.TextKept
-import TcpLayer.Lemmas.Timers.Quiet.ProgressClause4Quiet
 
 /-! # A row that has sent all that one millisecond allows, read in its log
 
@@ -49,18 +48,7 @@ theorem octets_at (tr : List Event) (t : Nat) :
       exact ih
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
-  {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-
-/-- A `prepare` with no segment sets the clock no later than the time of the call. -/
-theorem clock_le_of_none (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, s')) :
-    s'.clock.val ≤ max s.clock.val (callTime now) := by
-  obtain ⟨_, -, rows, -⟩ := rel.witness
-  obtain ⟨count, counted, -⟩ := rows.count_ok
-  have far := rel.clock_inv.clock_lt_far
-  exact ((TcpLayerTopTimersProgress.choose_len_facts mem laws.rows s s' now none count counted far
-    (TcpLayerTopTimersProgress.prepare_none_inv mem laws.rows s s' now count counted far run)).2.2.2 rfl).1
+  {deviceMtu : U32} {l : List (CallsEv Msg)}
 
 /-- One octet more at `t` would make 2^31 with one value of the timestamp clock. -/
 theorem tick_spent {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {t : Nat}
