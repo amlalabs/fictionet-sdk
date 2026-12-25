@@ -443,7 +443,7 @@ theorem step_status_or_setting_conn_plus
                   (by simpa using TcpLayerTopHandshakeRowSpecs.waitQuiet_user (.inl huc))
                   (by simpa [Entry.time, ht_eq_eff] using hclk_le)).of_frame id (now := hnow_ge)))
               (by rw [hf_clk]; exact (hDue.resend_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_setting hpres hclk_le hnow_ge hr2
-                (TcpLayerLetGo.answered_kept hinc'_entries (by simp) (by rw [hinc'_proto]; exact fun _ => id))))
+                    (TcpLayerLetGo.answered_kept hinc'_entries (by simp) (by rw [hinc'_proto]; exact fun _ => id))))
         · exact .inr ha0)
       (fun j rj hsj hne => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩

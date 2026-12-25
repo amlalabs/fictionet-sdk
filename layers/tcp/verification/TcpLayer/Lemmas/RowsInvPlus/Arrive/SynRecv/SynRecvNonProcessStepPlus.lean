@@ -55,6 +55,7 @@ import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Timers.Waited
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -485,6 +486,7 @@ theorem synRecv_nonProcess_step_plus
           (hDue.fin_queued_ready at_ row inc hact0 hfin huna hlen hfree).imp_left hrdy_mono
         text_kept := fun _ => (hDue.text_kept at_ row inc hact0).of_frame hrdy_mono
         resend_kept := fun _ => (hDue.resend_kept at_ row inc hact0).of_frame hrdy_mono H.clk_le
+          (answered := TcpLayerLetGo.answered_kept hent_inc' (by simp) (by rw [hsnd_eq]; exact fun _ => id))
         unsent_progress := fun _ hft0 hnss hbuf heq =>
           (hDue.unsent_progress at_ row inc hact0 hft0 hnss hbuf heq).imp hrdy_mono (fun h2 => h2.imp id
             (fun hsat => Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _)))
