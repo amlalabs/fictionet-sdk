@@ -127,7 +127,12 @@ theorem needs_ip_drain_complete_rfc (s : Stack R MB) :
         have bits := congrArg UScalar.val queued
         simp only [UScalar.val_or] at bits
         exact (Nat.or_eq_zero_iff.mp (Nat.or_eq_zero_iff.mp bits).1).1
-      obtain ⟨w', wakeRun, atWake⟩ := IpEffect.ip_wake_quiet mem s.ip noIcmp
+      have noRoutes : s.ip.host.routes4_len = 0#usize ∧ s.ip.host.routes6_len = 0#usize := by
+        have bits := congrArg UScalar.val queued
+        simp only [UScalar.val_or] at bits
+        obtain ⟨some4, none6⟩ := Nat.or_eq_zero_iff.mp bits
+        exact ⟨UScalar.eq_of_val_eq (Nat.or_eq_zero_iff.mp some4).2, UScalar.eq_of_val_eq none6⟩
+      obtain ⟨w', wakeRun, atWake⟩ := IpEffect.ip_wake_quiet mem s.ip noRoutes noIcmp
       rw [← identVal] at atWake
       rw [hwake, Result.ok.injEq] at wakeRun
       subst w'
@@ -269,7 +274,11 @@ theorem needs_ip_drain_complete_rfc (s : Stack R MB) :
     have identBound : IpEffect.identificationWake s'.ip.host.ident4_wake ≤ U64.max := by
       simp only [IpEffect.identificationWake]
       split <;> omega
-    obtain ⟨deadline, run, hw⟩ := IpEffect.ip_wake_quiet mem s'.ip empty
+    have noRoutes : s'.ip.host.routes4_len = 0#usize ∧ s'.ip.host.routes6_len = 0#usize := by
+      change h1.routes4_len = _ ∧ h1.routes6_len = _
+      rw [hclk_frame, idFrame]
+      exact ⟨hr4, hr6⟩
+    obtain ⟨deadline, run, hw⟩ := IpEffect.ip_wake_quiet mem s'.ip noRoutes empty
     refine ⟨deadline, run, ?_⟩
     change deadline.val = min (IpEffect.identificationWake s'.ip.host.ident4_wake)
       (min h1.want_wake.val s.ip.reasm.earliest.val) at hw

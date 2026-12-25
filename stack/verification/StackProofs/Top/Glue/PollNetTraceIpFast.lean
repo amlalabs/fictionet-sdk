@@ -1,3 +1,4 @@
+import StackProofs.Lemmas.OctetReads
 import StackProofs.Top.Glue.PollNetTraceIpParts
 
 /-! # The fast deliveries make the calls of IP that the general one makes
@@ -127,41 +128,22 @@ theorem bareFrameCalls_eq (s : Stack R MB) (u : U) (frame : Slice U8) (medium : 
     simp only [↓reduceIte]
     exact (frameCalls_up up arrives).symm
 
-private theorem octet_at (s : Slice U8) (i : Usize) (within : i.val < s.length) :
-    Slice.index_usize s i = ok s.val[i.val]! := by
-  obtain ⟨byte, read, rfl⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s i within)
-  simpa only [getElem!_pos s.val i.val within] using read
-
-private theorem address_at (a : Std.Array U8 6#usize) (i : Usize) (within : i.val < 6) :
-    Array.index_usize a i = ok a.val[i.val]! := by
-  have bound : i.val < a.val.length := by rw [a.property]; exact within
-  obtain ⟨byte, read, rfl⟩ := LinkStationSend.ok_of_spec
-    (Array.index_usize_spec a i (by simpa [Array.length] using within))
-  simpa only [getElem!_pos a.val i.val bound] using read
-
-private theorem u16_bytes_inj {a b : Std.Array U8 2#usize}
-    (equal : core.num.U16.from_be_bytes a = core.num.U16.from_be_bytes b) : a = b := by
-  apply AddressOctets.bytes_eq
-  have numbers := congrArg (fun x : U16 => x.bv.toNat) equal
-  unfold core.num.U16.from_be_bytes at numbers
-  exact numbers
-
 /-- What the fast test finds, Link's own test finds. -/
 private theorem here_recognized {link : StackEffect.DrainLink} {frame : Slice U8} (long : 60 ≤ frame.length)
     (minimum : frame.len ≥ MIN_FRAME) (envelope : frame.len ≤ ENVELOPE)
     (here : etherHere link.address frame = ok true) : Link.unicast4_here linkMem link frame = ok true := by
-  have index (i : Usize) (small : i.val < 14) := octet_at frame i (by omega)
+  have index (i : Usize) (small : i.val < 14) := OctetReads.slice_index_eq frame i (by omega)
   have least : MIN_FRAME ≤ frame.len := minimum
   unfold etherHere at here
-  simp (disch := decide) only [index, address_at, lift, bind_ok, ok.injEq] at here
+  simp (disch := decide) only [index, OctetReads.array_index_eq, lift, bind_ok, ok.injEq] at here
   unfold Link.unicast4_here
-  simp (disch := decide) only [least, envelope, ↓reduceIte, index, address_at, lift, bind_ok]
+  simp (disch := decide) only [least, envelope, ↓reduceIte, index, OctetReads.array_index_eq, lift, bind_ok]
   simp only [Bool.and_eq_true, decide_eq_true_eq] at here
   obtain ⟨⟨⟨kind, unicast⟩, first⟩, last⟩ := here
   have kindEq : core.num.U16.from_be_bytes (Array.make 2#usize [8#u8, 0#u8] (by decide)) = 2048#u16 := by decide
-  have kindBytes := congrArg Array.val (u16_bytes_inj (kind.trans kindEq.symm))
+  have kindBytes := congrArg Array.val (OctetReads.u16_from_be_bytes_inj (kind.trans kindEq.symm))
   have firstBytes := congrArg Array.val (AddressOctets.u32_from_be_bytes_inj _ _ first)
-  have lastBytes := congrArg Array.val (u16_bytes_inj last)
+  have lastBytes := congrArg Array.val (OctetReads.u16_from_be_bytes_inj last)
   simp only [Array.make_val, List.cons.injEq, and_true] at kindBytes firstBytes lastBytes
   rw [kindBytes.1, kindBytes.2, unicast, firstBytes.1, firstBytes.2.1, firstBytes.2.2.1, firstBytes.2.2.2,
     lastBytes.1, lastBytes.2]
@@ -183,9 +165,9 @@ theorem etherFrameCalls_eq (s : Stack R MB) (u : U) (frame : Slice U8) (medium :
   have long : 60 ≤ frame.length := by simpa [MIN_FRAME] using minimum
   simp only [minimum, envelope, limit, fits, bind_ok, ↓reduceIte]
   obtain ⟨here, test⟩ : ∃ here, etherHere s.link.address frame = ok here := by
-    have index (i : Usize) (small : i.val < 14) := octet_at frame i (by omega)
+    have index (i : Usize) (small : i.val < 14) := OctetReads.slice_index_eq frame i (by omega)
     unfold etherHere
-    simp (disch := decide) only [index, address_at, lift, bind_ok]
+    simp (disch := decide) only [index, OctetReads.array_index_eq, lift, bind_ok]
     exact ⟨_, rfl⟩
   rw [test, bind_ok]
   cases here with

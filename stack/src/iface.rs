@@ -52,7 +52,7 @@ pub enum PollIngressSingleResult {
 }
 
 /// The interface's addresses and routes, as the stack takes them.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Addressing {
     /// The IPv4 addresses, the first `n4`.
     pub v4: [Cidr4; IFACE_MAX_ADDR_COUNT],
@@ -249,7 +249,9 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             n6,
             routing: self.cx.given_routes.routing(&addrs),
         };
-        if !self.configure(&addressing) {
+        // What the stack holds already is no change.
+        let held = !self.changed & (addressing == self.cx.addressing);
+        if !held && !self.configure(&addressing) {
             return false;
         }
         self.cx.given_addrs = addrs;
@@ -267,13 +269,17 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         self.cx.given_routes = list;
         let (v4, n4, v6, n6) = self.cx.given_addrs.split();
         let routing = list.routing(&self.cx.given_addrs);
-        self.set_addressing(Addressing {
+        let addressing = Addressing {
             v4,
             n4,
             v6,
             n6,
             routing,
-        });
+        };
+        // What the stack holds or takes already is no change.
+        if addressing != self.cx.addressing {
+            self.set_addressing(addressing);
+        }
         true
     }
 
@@ -443,8 +449,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Runs bounded interface maintenance at `timestamp`: clamps time (the
     /// socket table's clock moves with it), applies pending route updates,
-    /// and pulls what the link owes IP. The transports' own records wait for
-    /// the next poll that drains the sockets.
+    /// tells the sockets of a new configuration, and pulls what the layers
+    /// owe up, as a poll does before its frames.
     pub fn poll_maintenance<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
         timestamp: Instant,
@@ -454,7 +460,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         if self.changed {
             self.routes_due();
         }
-        let _ = self.stack.poll_maintenance_now(&mut crate::NoTransports);
+        self.sync_sockets(socket_set);
+        let _ = self.pull_phase(socket_set);
     }
 
     /// Brings the interface and `sockets` to `timestamp`: runs maintenance,

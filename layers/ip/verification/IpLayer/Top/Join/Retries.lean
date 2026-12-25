@@ -58,6 +58,12 @@ theorem ipRelHosts_deferred_for
       (show IpRelHosts mem H c₀ e4 g4 g6 ct u' l h from ⟨c, e6, hc, q, rq⟩).with_retry
         u'.deferred_at (some (unit.requested.next_hop, retry))⟩
 
+/-- Notifying IP of lower-layer progress always returns a state. -/
+theorem lower_progress_returns (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
+    ∃ next, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s = ok next := by
+  rcases IpEffect.ip_lower_progress_effect mem s with ran | ran <;> exact ⟨_, ran⟩
+
 /-- **`lower_progress` keeps IP's relation**, to the same log and history. -/
 theorem ipRelHosts_lower_progress
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}

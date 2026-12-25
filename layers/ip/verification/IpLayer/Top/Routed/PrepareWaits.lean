@@ -27,6 +27,31 @@ private structure Inside (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (
   clock : max (callNow now).val host.now.val = max (callNow now).val s.host.now.val
   want : host.want_wake = want
   draw : host.ident4_wake = draw
+  /-- A host with static routes brings its clock to the call first. -/
+  clocked : (h.routes4 = [] ∧ h.routes6 = []) ∨ (callNow now).val ≤ host.now.val
+
+private theorem RoutedAt.no_routes_iff {st : IpEvolvedState} (at_ : RoutedAt mem c₀ h s st) :
+    IpEffect.NoRoutes s.host ↔ h.routes4 = [] ∧ h.routes6 = [] := by
+  obtain ⟨rows4, _, most4, take4⟩ := at_.inv.routes4Take
+  obtain ⟨rows6, _, most6, take6⟩ := at_.inv.routes6Take
+  have length4 := congrArg List.length take4
+  have length6 := congrArg List.length take6
+  rw [List.length_take] at length4 length6
+  unfold IpEffect.NoRoutes
+  rw [← List.length_eq_zero_iff, ← List.length_eq_zero_iff]
+  constructor <;> rintro ⟨_, _⟩ <;> constructor <;> scalar_tac
+
+/-- No static route ends between the host's clock and the call's. -/
+private theorem RoutedAt.routes_later {st : IpEvolvedState} (at_ : RoutedAt mem c₀ h s st)
+    (ticked : (h.routes4 = [] ∧ h.routes6 = []) ∨ (callNow now).val ≤ s.host.now.val)
+    (early : max (callNow now).val s.host.now.val < U64.max - 1) :
+    IpEffect.RoutesReadable mem s.host ∧ max (callNow now).val s.host.now.val < IpEffect.routeEnd mem s.host := by
+  obtain ⟨_, read4, _⟩ := at_.inv.routes4Take
+  obtain ⟨_, read6, _⟩ := at_.inv.routes6Take
+  refine ⟨.inr ⟨⟨_, read4⟩, _, read6⟩, ?_⟩
+  rcases ticked with none_ | ticked
+  · rw [IpEffect.routeEnd_none mem (at_.no_routes_iff.mpr none_)]; omega
+  · have := IpEffect.routeEnd_later mem s.host; omega
 
 private theorem callNow_callNow : (callNow (callNow now)).val = (callNow now).val := by
   rw [callNow_val, callNow_val]; omega
@@ -34,20 +59,21 @@ private theorem callNow_callNow : (callNow (callNow now)).val = (callNow now).va
 private theorem Inside.ticked {want draw eff : U64} {host next : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (inside : Inside mem c₀ h s now want draw host) (run : Host.tick mem host (callNow now) = ok (eff, next)) :
     Inside mem c₀ h s now want draw next := by
-  obtain ⟨⟨_, at_⟩, clock, rfl, rfl⟩ := inside
+  obtain ⟨⟨_, at_⟩, clock, rfl, rfl, ticked⟩ := inside
   obtain ⟨at_, rfl, value⟩ := at_.ticked run
   rw [callNow_callNow] at value
-  exact ⟨⟨_, at_⟩, by dsimp only at value ⊢; omega, rfl, rfl⟩
+  exact ⟨⟨_, at_⟩, by dsimp only at value ⊢; omega, rfl, rfl,
+    ticked.imp id fun _ => by dsimp only; omega⟩
 
 /-- The deadline for the identifications, cleared when it has come. -/
 private theorem Inside.redrawn {want draw : U64} {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (inside : Inside mem c₀ h s now want draw host) :
     Inside mem c₀ h s now want 0#u64 { host with ident4_wake := 0#u64 } := by
-  obtain ⟨⟨st, at_⟩, clock, want, _⟩ := inside
+  obtain ⟨⟨st, at_⟩, clock, want, _, ticked⟩ := inside
   exact ⟨⟨_, at_.with_host (left := st.q.owed) (routedInv_frame at_.inv [.ident4Wake] [] (by ip_frame_same)
     (by ip_frame_same) (by
       routed_frame_rest
-      case ident4Deadline => exact Nat.zero_le _)) rfl⟩, clock, want, rfl⟩
+      case ident4Deadline => exact Nat.zero_le _)) rfl⟩, clock, want, rfl, ticked⟩
 
 /-- **After `prepare`**, whatever it answered, each time IP waits for is after the clock, and an answer is a
 message owed that no retry holds. -/
@@ -60,7 +86,7 @@ theorem RoutedAt.prepare_waits {st : IpEvolvedState} (at_ : RoutedAt mem c₀ h 
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at run
   rw [call_time_eq, bind_ok] at run
   obtain ⟨want, woken, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, both, run⟩ := Library.bind_ok_inv run
   obtain ⟨h0, timed, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, drawn, run⟩ := Library.bind_ok_inv run
   obtain ⟨h2, aged, run⟩ := Library.bind_ok_inv run
@@ -72,20 +98,23 @@ theorem RoutedAt.prepare_waits {st : IpEvolvedState} (at_ : RoutedAt mem c₀ h 
     obtain ⟨_, post⟩ := prepare_want_wake_spec s.host.want_wake (callNow now) s.host.now
     cases Library.ok_inj (post.run.symm.trans woken)
     exact post.after_now early
-  have asked : Inside mem c₀ h s now want s.host.ident4_wake { s.host with want_wake := want } :=
-    ⟨⟨_, at_.with_host (left := st.q.owed) (routedInv_frame at_.inv [.wantWake] [] (by ip_frame_same)
-      (by ip_frame_same) (by routed_frame_rest)) rfl⟩, rfl, rfl, rfl⟩
+  have asked : RoutedAt mem c₀ h { s with host := { s.host with want_wake := want } } st :=
+    at_.with_host (left := st.q.owed) (routedInv_frame at_.inv [.wantWake] [] (by ip_frame_same)
+      (by ip_frame_same) (by routed_frame_rest)) rfl
   -- The clock, with static routes.
   have in0 : Inside mem c₀ h s now want s.host.ident4_wake h0 := by
     split at timed
-    · obtain ⟨⟨_, at_⟩, clock, _, _⟩ := asked
-      have value := set_now_now_val mem _ _ _ timed
+    · have value := set_now_now_val mem _ _ _ timed
       rw [callNow_callNow] at value
-      have at_ := at_.set_now timed
+      have at_ := asked.set_now timed
       rw [set_now_route_cache_eq] at timed
       cases Library.ok_inj timed
-      exact ⟨⟨_, at_⟩, by dsimp only at value ⊢; omega, rfl, rfl⟩
-    · cases Library.ok_inj timed; exact asked
+      exact ⟨⟨_, at_⟩, by dsimp only at value ⊢; omega, rfl, rfl, .inr (by dsimp only at value ⊢; omega)⟩
+    · rename_i none_
+      cases Library.ok_inj timed
+      cases Library.ok_inj both
+      exact ⟨⟨_, asked⟩, rfl, rfl, rfl,
+        .inl (asked.no_routes_iff.mp ((IpEffect.no_routes_iff _).mp (by simpa only [bne_iff_ne, ne_eq, not_not] using none_)))⟩
   -- The deadline for the identifications.
   obtain ⟨draw, h1, drawLater, in1, aged⟩ : ∃ draw h1,
       max (callNow now).val s.host.now.val < IpEffect.identificationWake draw ∧
@@ -123,17 +152,19 @@ theorem RoutedAt.prepare_waits {st : IpEvolvedState} (at_ : RoutedAt mem c₀ h 
       exact in1.ticked tick
     · cases Library.ok_inj aged; exact in1
   -- The messages that no longer fit their paths.
-  obtain ⟨⟨st3, at3⟩, clock3, want3, draw3⟩ : Inside mem c₀ h s now want draw h3 := by
+  obtain ⟨⟨st3, at3⟩, clock3, want3, draw3, ticked3⟩ : Inside mem c₀ h s now want draw h3 := by
     split at settled
-    · obtain ⟨⟨_, at_⟩, clock, want, draw⟩ := in2
+    · obtain ⟨⟨_, at_⟩, clock, want, draw, ticked⟩ := in2
       obtain ⟨_, at_, wantSame, drawSame, from_, upTo⟩ := at_.settle_owed settled
       rw [callNow_callNow] at upTo
-      exact ⟨⟨_, at_⟩, by dsimp only at from_ upTo; omega, wantSame.trans want, drawSame.trans draw⟩
+      exact ⟨⟨_, at_⟩, by dsimp only at from_ upTo; omega, wantSame.trans want, drawSame.trans draw,
+        ticked.imp id (·.trans from_)⟩
     · cases Library.ok_inj settled; exact in2
   -- The reassemblies whose time has come.
-  obtain ⟨q, owes, clock1, want1, draw1, earliest, held⟩ : ∃ q : Whole.State, Owes mem s1.host.icmp q.owed ∧
+  obtain ⟨q, owes, clock1, want1, draw1, earliest, ⟨readable, routes⟩, held⟩ : ∃ q : Whole.State, Owes mem s1.host.icmp q.owed ∧
       max (callNow now).val s1.host.now.val = max (callNow now).val s.host.now.val ∧ s1.host.want_wake = want ∧
       s1.host.ident4_wake = draw ∧ max (callNow now).val s.host.now.val < s1.reasm.earliest.val ∧
+      (IpEffect.RoutesReadable mem s1.host ∧ max (callNow now).val s1.host.now.val < IpEffect.routeEnd mem s1.host) ∧
       s1.retry = s.retry := by
     split at expired
     · obtain ⟨eff, picked, expired⟩ := Library.bind_ok_inv expired
@@ -145,18 +176,21 @@ theorem RoutedAt.prepare_waits {st : IpEvolvedState} (at_ : RoutedAt mem c₀ h 
         obtain ⟨_, _, st', ran, post⟩ := expire_routed at3 eff (by rw [same]; dsimp only; omega)
         cases Library.ok_inj (ran.symm.trans expired)
         rw [same] at post
-        refine ⟨st'.q, post.at_.inv.owed, ?_, by rw [post.host]; exact want3, by rw [post.host]; exact draw3,
-          by have := post.earliest (by omega); omega, post.deferral.2⟩
-        obtain ⟨_, rfl⟩ | ⟨_, clock⟩ := post.idle
-        · exact clock3
-        · rw [clock]; omega
+        obtain ⟨clock1, clocked⟩ : max (callNow now).val s1.host.now.val = max (callNow now).val s.host.now.val ∧
+            ((h.routes4 = [] ∧ h.routes6 = []) ∨ (callNow now).val ≤ s1.host.now.val) := by
+          obtain ⟨_, rfl⟩ | ⟨_, clock⟩ := post.idle
+          · exact ⟨clock3, ticked3⟩
+          · rw [clock]; omega
+        refine ⟨st'.q, post.at_.inv.owed, clock1, by rw [post.host]; exact want3, by rw [post.host]; exact draw3,
+          by have := post.earliest (by omega); omega,
+          post.at_.routes_later clocked (by omega), post.deferral.2⟩
       · rename_i due
         have due : ¬ s.reasm.earliest.val ≤ eff.val := due
         cases Library.ok_inj expired
-        exact ⟨st3.q, at3.inv.owed, clock3, want3, draw3, by dsimp only; omega, rfl⟩
+        exact ⟨st3.q, at3.inv.owed, clock3, want3, draw3, by dsimp only; omega, at3.routes_later ticked3 (by dsimp only; omega), rfl⟩
     · rename_i none_
       cases Library.ok_inj expired
-      refine ⟨st3.q, at3.inv.owed, clock3, want3, draw3, ?_, rfl⟩
+      refine ⟨st3.q, at3.inv.owed, clock3, want3, draw3, ?_, at3.routes_later ticked3 (by dsimp only; omega), rfl⟩
       have none_ : s.reasm.earliest = core.num.U64.MAX := by simpa only [bne_iff_ne, ne_eq, not_not] using none_
       have most : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
       dsimp only
@@ -170,6 +204,8 @@ theorem RoutedAt.prepare_waits {st : IpEvolvedState} (at_ : RoutedAt mem c₀ h 
     want := by rw [host, clock1, want1]; exact later
     reassembly := by rw [host, reasm, clock1]; exact earliest
     identification := by rw [host, clock1, draw1]; exact drawLater
+    readable := host ▸ readable
+    routes := host ▸ routes
     retry := fun unit hop retry_ first => retry unit hop retry_ (Library.ok_inj (read.symm.trans (host ▸ first))) }
   cases front with
   | none => cases Library.ok_inj run; exact ⟨q, waits rfl rfl nofun, fun some_ => (some_ rfl).elim⟩

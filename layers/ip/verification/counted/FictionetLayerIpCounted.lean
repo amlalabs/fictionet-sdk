@@ -50,6 +50,7 @@ public import FictionetLayerIpCounted.Host_pmtu6_entries
 public import FictionetLayerIpCounted.Host_revalidate_owed_loop
 public import FictionetLayerIpCounted.Host_revalidated_owed_hop
 public import FictionetLayerIpCounted.Host_route6_for
+public import FictionetLayerIpCounted.Host_route_end
 public import FictionetLayerIpCounted.Host_send_df4
 public import FictionetLayerIpCounted.Host_sends_from4
 public import FictionetLayerIpCounted.Host_sends_from6
@@ -98,6 +99,7 @@ public import FictionetLayerIpCounted.Ip_set_acquiring4
 public import FictionetLayerIpCounted.Ip_set_gateway4
 public import FictionetLayerIpCounted.Ip_unreachable
 public import FictionetLayerIpCounted.Ip_wake_deferred
+public import FictionetLayerIpCounted.Ip_wake_timers
 public import FictionetLayerIpCounted.cast6
 public import FictionetLayerIpCounted.config_valid
 public import FictionetLayerIpCounted.configured6_of
@@ -189,6 +191,7 @@ public import FictionetLayerIpCounted.reasm_shift_loop
 public import FictionetLayerIpCounted.reassembly_timeout_valid
 public import FictionetLayerIpCounted.refusal_of
 public import FictionetLayerIpCounted.routes_common_prefix_len6_loop
+public import FictionetLayerIpCounted.routes_earliest_expiry4_loop
 public import FictionetLayerIpCounted.routes_earliest_expiry6_loop
 public import FictionetLayerIpCounted.routes_is_unicast4
 public import FictionetLayerIpCounted.routes_is_unicast6

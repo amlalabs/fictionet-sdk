@@ -130,6 +130,7 @@ theorem layerStatesLive_of_reach_configured_transport_from_seed
     fun ran outer => poll_transport_choice_invariant (Invariant := OuterChainInv bundle) ran outer
       hRoutes (fun _ turn live =>
         (layerStatesLive_choose_transport (layerStatesLive_of_outerChainInv live) turn).outerInv)
+      (fun clock ended live => OuterChainInv.expire clock ended live)
   obtain ⟨H₀, hSeed⟩ := seed
   obtain ⟨H, hInv⟩ := chain_transport_idle_reach_of bundle.m₃.lawful bundle.m₄.lawful
     (fun one inv => hChoice one ⟨_, inv⟩) run hSeed
@@ -212,6 +213,7 @@ theorem configured_joined_bundle_of_boundary
       retries := boundary.retries
       resi := boundary.resi
       res := boundary.res
+      expires₂ := ipPack.expires₂
       start₁ := linkPack.start₁
       start₂ := ipPack.start₂
       start₃ := by simpa only [preAdvanceView, joinedView, fSock.tcpHostEq] using hStart₃

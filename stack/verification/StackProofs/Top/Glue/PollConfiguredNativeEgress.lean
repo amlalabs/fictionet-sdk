@@ -264,7 +264,7 @@ theorem stable_egress_history_of_local_outer
     intro _ _ _ _ ready step
     obtain ⟨kept, _, clk⟩ := udp_step_keeps_ready isIp driver tcp udp step ready.1
     exact ⟨kept, clk.symm ▸ ready.2⟩
-  refine { lowerStep := ?_, setTcpNow := ?_, udpPullAll := ?_, udpPullAfterIdle := ?_, quietRound := ?_, turn := ?_ }
+  refine { lowerStep := ?_, lowerExpire := ?_, setTcpNow := ?_, udpPullAll := ?_, udpPullAfterIdle := ?_, quietRound := ?_, turn := ?_ }
   · intro point answer stack dev ⟨live, outer⟩ step
     obtain ⟨⟨history, network⟩, ready⟩ := live.2
     have frameBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max :=
@@ -281,6 +281,12 @@ theorem stable_egress_history_of_local_outer
       · exact lower_transmit_reaches .start call idle
     have nextLive := layerStatesLive_of_schedule_from (layerStatesLive_of_outerChainInv outer) hReach
     exact ⟨control, joined, frame, call, ⟨⟨kept, live.1.2⟩, ⟨written, keepsLower ready step⟩⟩, nextLive.outerInv⟩
+  · intro point ip ⟨live, outer⟩ ended
+    obtain ⟨clock, network⟩ := networkExpires_of_ready bundle.expires₂ boundedReady_expires live ended
+    have same := live.1.1.ip_eq
+    exact ⟨_, _, lower_expire_history (addressed_transport_replays_expire _) live.1.1 clock ended,
+      ⟨⟨live.1.1.withIp ip, live.1.2⟩, network⟩,
+      OuterChainInv.expire (by rw [same]; exact clock) (by rw [same]; exact ended) outer⟩
   · intro _ ⟨live, outer⟩; exact ⟨live, outer⟩
   · intro point _ ⟨live, outer⟩ _ pull
     obtain ⟨reached, related⟩ := egress_udp_pull_all_reaches_addressed
@@ -453,10 +459,22 @@ private theorem egress_api_to_addressed_config
           pollTransportChoiceApi] at adm ret
         obtain ⟨⟨_, _⟩, h1, h2⟩ := Library.bind_ok_inv ret
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h2
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h1
-        exact reached.append ((choose_transport_reaches
-          (api := chainRoutesApi (chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu) allowTcp))
-          .start tick q2).withTransportIdleCalls)
+        cases q2 with
+        | turn turn =>
+          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h1
+          exact reached.append ((choose_transport_reaches
+            (api := chainRoutesApi (chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu) allowTcp))
+            .start tick turn).withTransportIdleCalls)
+        | expire tick' =>
+          dsimp only at h1
+          split at h1
+          · obtain ⟨ip, ended, h1⟩ := Library.bind_ok_inv h1
+            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h1
+            exact reached.append (addressed_transport_replays_expire
+              (chainRoutesApi (chainSocketSyncApi tcp udp (openPollAcquireApi tcp udp deviceMtu) allowTcp))
+              adm ended)
+          · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h1
+            exact reached
     | inr q1 =>
       dsimp only [pollAddressedTransportApi, chainTransportIdleApi, chainTransportIdleApiOf] at adm ret
       cases hq : q1 with

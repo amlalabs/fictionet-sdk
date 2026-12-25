@@ -134,6 +134,8 @@ structure RouterAdvertisedSteps (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (e
     (reachableTime retransTimer : U32) (before after : Option nd.Entry)
     (s1 : Link M A N O N6 R6 D6 Ow OU) (base : U64) (n1 : nd.Nd M A N O N6 R6 D6 Ow OU) (retransMs : U64)
     (s2 s3 s' : Link M A N O N6 R6 D6 Ow OU) : Prop where
+  /-- The link is a host's. -/
+  host : mem.IS_ROUTER = ok false
   /-- The message is a Router Advertisement. -/
   header : rd.header = .RouterAdvertisement hop managed other seconds reachableTime retransTimer
   /-- The source's entry. -/
@@ -162,9 +164,10 @@ structure RouterAdvertisedSteps (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (e
 /-- The effect relation of `discovery::Link::router_advertised`. -/
 inductive RouterAdvertisedRun (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (env : ndwire.Envelope)
     (rd : ndwire.Read) : Link M A N O N6 R6 D6 Ow OU → Prop
-  /-- Not a Router Advertisement: nothing changes. -/
-  | other (header : ∀ hop managed other lifetime reachableTime retransTimer,
-        rd.header ≠ .RouterAdvertisement hop managed other lifetime reachableTime retransTimer) :
+  /-- A router's link, or not a Router Advertisement: nothing changes. -/
+  | other (ignored : mem.IS_ROUTER = ok true ∨ mem.IS_ROUTER = ok false ∧
+        ∀ hop managed other lifetime reachableTime retransTimer,
+          rd.header ≠ .RouterAdvertisement hop managed other lifetime reachableTime retransTimer) :
       RouterAdvertisedRun s now env rd s
   /-- A Router Advertisement: the steps. -/
   | advertised {hop : U8} {managed other : Bool} {seconds : U16} {reachableTime retransTimer : U32}
@@ -307,6 +310,14 @@ theorem router_advertised_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (
     (h : discovery.Link.router_advertised mem s now env rd = ok s') :
     RouterAdvertisedRun mem s now env rd s' := by
   unfold discovery.Link.router_advertised at h
+  obtain ⟨isRouter, role, h⟩ := Library.bind_ok_inv h
+  cases isRouter with
+  | true =>
+    simp only [↓reduceIte, ok.injEq] at h
+    subst h
+    exact .other (.inl role)
+  | false =>
+  simp only [Bool.false_eq_true, ↓reduceIte] at h
   cases header : rd.header with
   | RouterAdvertisement hop managed other lifetime reachableTime retransTimer =>
     rw [header] at h
@@ -336,12 +347,12 @@ theorem router_advertised_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (
     have deadlines := (deadlines_iff mem (raSolicited lifetime s3)
       (raTimingChanged reachable s1.nd.base_reachable_ms retransTimer) s').mp h
     exact .advertised
-      { header, entry, learn, apply6, reachable := hreachable, draw, retrans := retrans_run,
+      { host := role, header, entry, learn, apply6, reachable := hreachable, draw, retrans := retrans_run,
         report, lifetime := lifetime_run, deadlines }
   | RouterSolicitation | NeighborSolicitation _ | NeighborAdvertisement _ _ _ _ | Redirect _ _ =>
     simp only [header, ok.injEq] at h
     subst h
-    exact .other (fun _ _ _ _ _ _ => by rw [header]; simp)
+    exact .other (.inr ⟨role, fun _ _ _ _ _ _ => by rw [header]; simp⟩)
 
 /-- A `RouterAdvertisedRun` is a run of `router_advertised`. -/
 theorem router_advertised_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (env : ndwire.Envelope)
@@ -349,7 +360,10 @@ theorem router_advertised_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (
     discovery.Link.router_advertised mem s now env rd = ok s' := by
   unfold discovery.Link.router_advertised
   cases run with
-  | other header =>
+  | other ignored =>
+    obtain role | ⟨role, header⟩ := ignored
+    · rw [role, Std.bind_ok, ite_eq_left rfl]
+    rw [role, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     cases h : rd.header with
     | RouterAdvertisement hop managed other lifetime reachableTime retransTimer =>
       exact absurd h (header hop managed other lifetime reachableTime retransTimer)
@@ -357,7 +371,7 @@ theorem router_advertised_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (
       rfl
   | @advertised hop managed other seconds reachableTime retransTimer before after s1 base n1
       retransMs s2 s3 _ steps =>
-    rw [steps.header]
+    rw [steps.host, Std.bind_ok, ite_eq_right Bool.false_ne_true, steps.header]
     dsimp only
     rw [steps.entry, Std.bind_ok, steps.learn, Std.bind_ok, steps.apply6, Std.bind_ok, hop_ite,
       Std.bind_ok]

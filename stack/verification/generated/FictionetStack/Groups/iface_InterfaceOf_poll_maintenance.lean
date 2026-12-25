@@ -6,10 +6,10 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
-public import FictionetStack.Groups.Stack_poll_maintenance_now
+public import FictionetStack.Groups.iface_InterfaceOf_pull_phase
 public import FictionetStack.Groups.iface_InterfaceOf_routes_due
 public import FictionetStack.Groups.iface_InterfaceOf_advance_clocks
-public import FictionetStack.Groups.Upper_unblocked_default
+public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -59,9 +59,12 @@ def iface.InterfaceOf.poll_maintenance
     if self1.changed
     then iface.InterfaceOf.routes_due self1
     else ok self1
-  let (_, s, _) ←
-    Stack.poll_maintenance_now NoTransports.Insts.Fictionet_stackUpper
-      self2.stack ()
-  ok ({ self2 with stack := s }, socket_set1)
+  let socket_set2 ←
+    iface.InterfaceOf.sync_sockets socketsTcpMemoryInst socketsUdpMemoryInst
+      self2 socket_set1
+  let (_, self3, socket_set3) ←
+    iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
+      self2 socket_set2
+  ok (self3, socket_set3)
 
 end fictionet_stack

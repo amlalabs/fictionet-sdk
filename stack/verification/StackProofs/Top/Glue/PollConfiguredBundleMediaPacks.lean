@@ -1,4 +1,5 @@
 import LinkLayer.Top.Form.StartTick
+import StackProofs.Top.Glue.PollIpStaticExpire
 import StackProofs.Top.Glue.PollConfiguredBundlePacks
 import StackProofs.Top.Glue.PollInitialIface
 import IpLayer.Top.Join.Retries
@@ -289,6 +290,7 @@ theorem staticIpBundlePack_of_new {R MB : Usize} {D : Type}
         (initStackIpConfig mtu caps.loopback) [] g4 g6 (fun _ => True)
       start₂ := hStart
       m₂ := hMeets
+      expires₂ := ipRelHosts_expireStep
       deferredFor := fun retry d hrel => IpLayerTop.ipRelHosts_deferred_for d hrel retry
       lowerProgress := fun hrel => IpLayerTop.ipRelHosts_lower_progress hrel
       takeFailedV6 := fun hrel => hrel.take_failed_v6

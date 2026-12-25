@@ -5,6 +5,7 @@ import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollPublicPollEquations
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
+import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 
 /-! # The polling calls
 
@@ -249,14 +250,8 @@ theorem poll_maintenance_timed {before after : iface.InterfaceOf R MB} {timestam
     {ss ss' : Socks} (start : StackClockOk before.stack)
     (ran : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss')) :
     PublicTimed before.stack after.stack := by
-  rw [poll_maintenance_eq] at ran
-  obtain ⟨⟨_, _⟩, advance, ran⟩ := Library.bind_ok_inv ran
-  simp only [Std.uncurry_apply_pair] at ran
-  obtain ⟨s2, routes, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨⟨_, _, _⟩, stages, ran⟩ := Library.bind_ok_inv ran
-  simp only [Std.uncurry_apply_pair] at ran
-  cases Library.ok_inj ran
-  exact public_prefix_timed start advance routes (stack_poll_maintenance_now_timed _ stages)
+  obtain ⟨_, _, _, _, _, advance, routes, -, pull⟩ := poll_maintenance_ran ran
+  exact public_prefix_timed start advance routes (pull_phase_timed tcp udp pull).1
 
 end Calls
 

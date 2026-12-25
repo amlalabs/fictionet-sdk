@@ -1,11 +1,12 @@
 import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Accept.KeepsJoined
 
 /-! # OPEN: `PollDoes` and the ledger after one call
 
 NOT PROVED. `late` is the field of `PollDoes` for a poll in which the device refused a frame: false of the code, which then
 runs neither IP's timers nor TCP's behind that frame. `keepsProgram` is the ledger after the call (`KeepsProgram`, the part
-of what stands that is not proved for every call) for the calls the text does not show as a read. Nothing else is in this
-file.
+of what stands that is not proved for every call) for `poll` and `poll_egress`; the other calls have it
+(`keepsProgram_joined`). Nothing else is in this file.
 
 The other fields of `PollDoes` are not here. `link`, `ip` and `tcp` are proved (`CallRan.allDoneLink`, `allDoneIp`,
 `allDoneTcp`). When the device took every frame, `late` rests on `not_late_at_rest` (`Stood.late`) and `left` on the lemmas of
@@ -30,6 +31,6 @@ theorem late (c : CallRan codeOffsets s n call m next seen entries calls items g
     ¬ Late codeOffsets s (r.and (recordsSeen seen items)) (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step)).polledAt step.noRoom (msOf step.now) := sorry
 
 theorem keepsProgram (s : Settings) {before after : p.State} (call : PublicCall p before after)
-    (notRead : ∀ what, shownBy call ≠ .reads what) : KeepsProgram codeOffsets s call := sorry
+    (polls : ledgerJoined (shownBy call) = false) : KeepsProgram codeOffsets s call := sorry
 
 end StackAccept.FinalOpen

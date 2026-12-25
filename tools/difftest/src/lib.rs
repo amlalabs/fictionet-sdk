@@ -44,6 +44,7 @@ pub mod nohangs;
 pub mod packetdrill;
 pub mod probe;
 pub mod reassemble;
+pub mod router;
 pub mod run;
 pub mod scenarios;
 pub mod sendcases;

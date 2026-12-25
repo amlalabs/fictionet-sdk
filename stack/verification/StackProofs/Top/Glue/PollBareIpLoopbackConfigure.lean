@@ -447,7 +447,8 @@ theorem bare_ip_loopback_interface_configure (sources : fictionet_layer_link.Sou
       ok (true, { s with cx := { s.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack }) := by
     unfold iface.InterfaceOf.configure
     exact thenOk setup rfl
-  obtain ⟨kept, setRun⟩ := bare_ip_loopback_set_ip_addrs (iface_new_given_routes make) configured
+  obtain ⟨kept, setRun⟩ := bare_ip_loopback_set_ip_addrs (StackEffect.iface_new_addresses make).1
+    (iface_new_given_routes make) configured
   let installed : iface.InterfaceOf R0 MB0 :=
     { s with cx := { s.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack := stack }
   refine ⟨s, { installed with cx := { installed.cx with given_addrs := kept } }, make, setRun, rfl, mtu, localSource, medium, one, head, copiedHead, limits,

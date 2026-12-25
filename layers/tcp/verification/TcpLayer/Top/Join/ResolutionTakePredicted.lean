@@ -1,7 +1,7 @@
 import TcpLayer.Top.Join.RowsKeptHost
 import TcpLayer.Effect.Arrive.AckWaiter
-import TcpLayer.Effect.Ring.StartKept
 import TcpLayer.Effect.Arrive.FastPathStep
+import TcpLayer.Effect.Ring.StartKept
 import TcpLayer.Effect.Tcp.TakePredicted
 import TcpLayer.Effect.Tcp.TakePredictedStateAck
 import TcpLayer.Effect.Tcp.TakePredictedStateAckDeclined

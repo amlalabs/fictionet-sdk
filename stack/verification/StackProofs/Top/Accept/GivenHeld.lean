@@ -64,9 +64,12 @@ theorem PublicCall.given_after {before after : p.State} (call : PublicCall p bef
   have kept := call.context_kept
   cases call with
   | setIpAddrs cidrs answer next ran =>
-    rcases set_ip_addrs_made ran with ⟨-, rfl, same⟩ | ⟨addrs, _, _, _, _, _, mid, listed, -, -, -, configured, same⟩
+    rcases set_ip_addrs_made ran with ⟨-, rfl, same⟩ | ⟨addrs, _, _, _, _, _, mid, listed, -, -, -, taken, same⟩
     · exact ⟨congrArg (fun i : p.Iface => i.cx.given_addrs.list) same,
         congrArg (fun i : p.Iface => i.cx.given_routes.list) same⟩
+    rcases taken with ⟨-, rfl, rfl⟩ | ⟨-, configured⟩
+    · exact ⟨(congrArg (fun i : p.Iface => i.cx.given_addrs.list) same).trans (given_addrs_of_taken listed),
+        (congrArg (fun i : p.Iface => i.cx.given_routes.list) same).trans rfl⟩
     · obtain ⟨_, -, context⟩ := StackEffect.iface_configure_context configured
       cases answer with
       | false =>

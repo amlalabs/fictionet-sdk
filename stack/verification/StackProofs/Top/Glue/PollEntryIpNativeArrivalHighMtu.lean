@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpNativeExpire
 import StackProofs.Top.Glue.PollEntryIpConfiguredArrival
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuAdmitted
 import StackProofs.Top.Glue.PollEntryIpNativeHeader

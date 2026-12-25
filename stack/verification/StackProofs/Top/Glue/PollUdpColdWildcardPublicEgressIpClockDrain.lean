@@ -368,7 +368,7 @@ theorem lower_drain_lastRoute6 {driver : device.Device D} {now : time.Instant}
     rw [clock] at settled
     exact ⟨clock'.trans clock, kept.settled settled, fresh⟩
 
-/-- One egress phase: the device took no frame and no transport was asked, or
+/-- One egress phase: the device took no frame, the overdue reassemblies ended and no transport was asked, or
 the transports start from a stack whose entry is settled and fresh. -/
 theorem until_blocked_run_first_turn {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -377,9 +377,10 @@ theorem until_blocked_run_first_turn {driver : device.Device D} {now : time.Inst
     {before changed resume : Bool}
     (admitted : start.ifaceState.stack.ip.host.now.val ≤ callTime start.ifaceState.stack.last_now)
     (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
-    (resume = false ∧ ∃ stack dev,
+    (resume = false ∧ ∃ stack ip dev,
         LowerDrain driver now start.ifaceState.stack start.dev before stack dev false changed ∧
-        out = { start with ifaceState := { start.ifaceState with stack }, dev }) ∨
+        fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) stack.ip stack.last_now = ok ip ∧
+        out = { start with ifaceState := { start.ifaceState with stack := { stack with ip } }, dev }) ∨
       ∃ stack dev after,
         LowerDrain driver now start.ifaceState.stack start.dev before stack dev true after ∧
         UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
@@ -388,7 +389,7 @@ theorem until_blocked_run_first_turn {driver : device.Device D} {now : time.Inst
         LastRoute6Settled stack.last_now start.ifaceState.stack.ip stack.ip ∧
         IpLast6FreshAtPollClock stack := by
   cases run with
-  | full lower => exact .inl ⟨rfl, _, _, lower, rfl⟩
+  | full lower ended => exact .inl ⟨rfl, _, _, _, lower, ended, rfl⟩
   | ready lower turns =>
     obtain ⟨clock, settled, fresh⟩ := lower_drain_lastRoute6 admitted lower
     exact .inr ⟨_, _, _, lower, turns, clock, clock ▸ settled, fresh⟩

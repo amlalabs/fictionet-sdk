@@ -1,3 +1,4 @@
+import StackProofs.Lemmas.SliceParts
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressTcpLowerLength
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressEthernetFrame
 import LinkLayer.Lemmas.StationSend
@@ -44,55 +45,6 @@ structure EthernetTcpWritten (mem : fictionet_layer_tcp.memory.Memory T B G C O)
     link := s'.link, ip := s'.ip, turn := .Second
     link_due := linkDueAfter plan.link_request.next_hop s.link_due s'.link }
 
-private theorem split_at {a : List U8} {i j k l : Nat} (h₁ : i ≤ j) (h₂ : j ≤ k) (h₃ : k ≤ l)
-    (h₄ : l ≤ a.length) : ∃ p q r z t : List U8, a = p ++ q ++ r ++ z ++ t ∧ p.length = i ∧
-      q.length = j - i ∧ r.length = k - j ∧ z.length = l - k := by
-  refine ⟨a.take i, (a.take j).drop i, (a.take k).drop j, (a.take l).drop k, a.drop l, ?_, ?_, ?_, ?_, ?_⟩
-  · have glue {m n : Nat} (le : m ≤ n) : a.take m ++ (a.take n).drop m = a.take n := by
-      have : a.take m = (a.take n).take m := by rw [List.take_take, Nat.min_eq_left le]
-      rw [this, List.take_append_drop]
-    rw [glue h₁, glue h₂, glue h₃, List.take_append_drop]
-  all_goals simp only [List.length_take, List.length_drop]; omega
-
-/-- Opening the middle `m` of `p ++ m ++ t`, and writing `v` of its length back. -/
-private theorem open_range {out : Slice U8} {p m t : List U8} {start stop : Usize}
-    (parts : out.val = p ++ m ++ t) (head : p.length = start.val) (len : p.length + m.length = stop.val) :
-    ∃ (sub : Slice U8) (back : Slice U8 → Slice U8),
-      core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) out
-        { start, «end» := stop } = ok (sub, back) ∧ sub.val = m ∧
-      ∀ v : Slice U8, v.length = m.length → (back v).val = p ++ v.val ++ t := by
-  have total : out.length = p.length + m.length + t.length := by
-    rw [Slice.length, parts, List.length_append, List.length_append]
-  obtain ⟨sub, back, run, read, write⟩ := Machines.Calls.index_range_mut out start stop ⟨by omega, by omega⟩
-  refine ⟨sub, back, by rwa [Slice.index_mut_SliceIndexRangeUsizeSliceInst], ?_, fun v same => ?_⟩
-  · rw [read, parts, List.slice, List.append_assoc, List.drop_left' head]
-    exact List.take_left' (by omega)
-  · change v.val.length = _ at same
-    change out.val.length = _ at total
-    rw [write, Machines.Calls.setSlice_eq (by omega), parts]
-    congr 1
-    · rw [List.append_assoc, List.take_left' head]
-    · exact List.drop_left' (by rw [List.length_append]; omega)
-
-/-- The same for a prefix. -/
-private theorem open_prefix {out : Slice U8} {m t : List U8} {stop : Usize}
-    (parts : out.val = m ++ t) (len : m.length = stop.val) :
-    ∃ (sub : Slice U8) (back : Slice U8 → Slice U8),
-      core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8) out
-        { «end» := stop } = ok (sub, back) ∧ sub.val = m ∧
-      ∀ v : Slice U8, v.length = m.length → (back v).val = v.val ++ t := by
-  have total : out.length = m.length + t.length := by
-    rw [Slice.length, parts, List.length_append]
-  obtain ⟨sub, back, run, read, write⟩ := Machines.Calls.index_to_mut out stop (by omega)
-  refine ⟨sub, back, by rwa [Slice.index_mut_SliceIndexRangeToUsizeSliceInst], ?_, fun v same => ?_⟩
-  · rw [read, parts, List.slice, List.drop_zero]
-    exact List.take_left' (by omega)
-  · change v.val.length = _ at same
-    change out.val.length = _ at total
-    rw [write, Machines.Calls.setSlice_eq (by omega), parts, List.take_zero, List.nil_append]
-    congr 1
-    exact List.drop_left' (by omega)
-
 theorem emit_tcp_eth_written {mem : fictionet_layer_tcp.memory.Memory T B G C O}
     {s s' : Stack R MB} {host host' : fictionet_layer_tcp.Tcp T B G C O}
     {plan : tx.EthPlan} {buf out : Slice U8} (medium : s.link.medium = .Ethernet)
@@ -100,7 +52,7 @@ theorem emit_tcp_eth_written {mem : fictionet_layer_tcp.memory.Memory T B G C O}
     (fits : plan.total.val ≤ plan.frame_len.val) (room : plan.frame_len.val ≤ buf.length)
     (run : tx.Stack.emit_tcp_eth mem s host plan buf = ok (s', host', out)) :
     ∃ w, EthernetTcpWritten mem s s' host host' plan buf out w := by
-  obtain ⟨p, q, r, z, t, parts, lenP, lenQ, lenR, lenZ⟩ := split_at linkRoom ordered fits room
+  obtain ⟨p, q, r, z, t, parts, lenP, lenQ, lenR, lenZ⟩ := SliceParts.split_at linkRoom ordered fits room
   have headerVal : HEADER.val = 14 := by simp [HEADER]
   have g₁ : HEADER ≤ plan.hdr_len := by change HEADER.val ≤ _; omega
   have g₂ : plan.hdr_len ≤ plan.total := ordered
@@ -108,10 +60,10 @@ theorem emit_tcp_eth_written {mem : fictionet_layer_tcp.memory.Memory T B G C O}
   have g₄ : plan.frame_len ≤ buf.len := room
   unfold tx.Stack.emit_tcp_eth at run
   simp only [g₁, g₂, g₃, g₄, decide_true, Bool.and_self, ↓reduceIte] at run
-  obtain ⟨used, put₀, open₀, usedVal, back₀⟩ := open_prefix (out := buf) (m := p ++ q ++ r ++ z) (t := t)
+  obtain ⟨used, put₀, open₀, usedVal, back₀⟩ := SliceParts.open_prefix (out := buf) (m := p ++ q ++ r ++ z) (t := t)
     (stop := plan.frame_len) parts (by simp only [List.length_append]; omega)
   rw [open₀, bind_ok, uncurry_apply_pair] at run
-  obtain ⟨body, put₁, open₁, bodyVal, back₁⟩ := open_range (out := used) (p := p ++ q) (m := r) (t := z)
+  obtain ⟨body, put₁, open₁, bodyVal, back₁⟩ := SliceParts.open_range (out := used) (p := p ++ q) (m := r) (t := z)
     (start := plan.hdr_len) (stop := plan.total) usedVal
     (by rw [List.length_append]; omega) (by rw [List.length_append]; omega)
   rw [open₁, bind_ok, uncurry_apply_pair] at run
@@ -119,7 +71,7 @@ theorem emit_tcp_eth_written {mem : fictionet_layer_tcp.memory.Memory T B G C O}
   simp only [uncurry_apply_pair] at afterTcp
   have wireLen : wire.length = body.length := tcp_emit_length tcpRun
   have wireLenR : wire.val.length = r.length := by rw [← bodyVal]; exact wireLen
-  obtain ⟨packet, put₂, open₂, packetVal, back₂⟩ := open_range (out := put₁ wire) (p := p) (m := q ++ wire.val)
+  obtain ⟨packet, put₂, open₂, packetVal, back₂⟩ := SliceParts.open_range (out := put₁ wire) (p := p) (m := q ++ wire.val)
     (t := z) (start := HEADER) (stop := plan.total)
     (by rw [back₁ wire wireLenR]; simp only [List.append_assoc]) (by omega)
     (by rw [List.length_append]; omega)
@@ -131,7 +83,7 @@ theorem emit_tcp_eth_written {mem : fictionet_layer_tcp.memory.Memory T B G C O}
   have packetLen : packet.val.length = plan.total.val - 14 := by
     rw [packetVal, List.length_append]; omega
   have wrapped := back₂ ipWire ipLenQ
-  obtain ⟨framed, put₃, open₃, framedVal, back₃⟩ := open_prefix (out := put₂ ipWire) (m := p ++ ipWire.val)
+  obtain ⟨framed, put₃, open₃, framedVal, back₃⟩ := SliceParts.open_prefix (out := put₂ ipWire) (m := p ++ ipWire.val)
     (t := z) (stop := plan.total) wrapped
     (by rw [List.length_append] at ipLenQ ⊢; omega)
   have framedLen : framed.val.length = plan.total.val := by

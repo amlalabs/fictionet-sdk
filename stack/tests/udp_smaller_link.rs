@@ -201,6 +201,8 @@ fn on_link_with(mtu: usize, addresses: &[[u8; 4]], before: &[&Interface]) -> (In
             .iter()
             .any(|b| b.stack().config_gen() == iface.stack().config_gen())
     {
+        // The addresses it has already would be no change.
+        assert!(iface.set_ip_addrs(&[]));
         assert!(iface.set_ip_addrs(&addresses));
     }
     (iface, wire)

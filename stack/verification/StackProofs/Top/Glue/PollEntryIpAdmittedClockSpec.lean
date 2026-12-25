@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.IpWrapReading
+import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollEntryIpConfiguredCalls
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
@@ -109,6 +110,8 @@ structure IpAdmittedClockSpec (R MB : Usize) {E B U W D : Type}
     (allowLowerWait : Bool := true)
     (arrivalEvidence : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop) := none) : Prop where
   kept : ∀ {s l h}, Rel s l h → Kept r rd l h
+  /-- Poll ends the overdue reassemblies itself when the device refuses the link's frame. -/
+  expireAt : IpExpireStep Rel
   arriveAt : ∀ {s l h} (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)),
     Rel s l h → s.host.now.val ≤ callTime now →
     withArrivalEvidence arrivalEvidence b
@@ -303,6 +306,7 @@ theorem ipEvolvedRel_admittedClockSpec
     (headerTotal : ∀ {c e4 e6 r4 r6 now4 now6 s q} (rq : IpSend U32 Unit),
       IpEvolvedInv c e4 e6 r4 r6 now4 now6 s q →
       ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o)
+    (expireHook : IpExpireStep (IpEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor))
     (prepareHook : ∀ {s l h} (now : U64),
       IpEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       s.host.now.val ≤ callTime now →
@@ -348,6 +352,7 @@ theorem ipEvolvedRel_admittedClockSpec
     exact ⟨o, prepared, ran, reached, stable, fun hd isNow => ⟨(onNow hd isNow).1, (onNow hd isNow).2.1⟩⟩
   header := fun rq rel => headerHook rq rel
   want := fun now rq rel => ipEvolvedRel_want_spec headerTotal now rq rel
+  expireAt := expireHook
   prepareAt := fun now rel hclk => prepareHook now rel hclk
   unblocked := fun rel => ipEvolvedRel_unblocked_spec rel
   wake := fun rel => ipEvolvedRel_wake_spec rel

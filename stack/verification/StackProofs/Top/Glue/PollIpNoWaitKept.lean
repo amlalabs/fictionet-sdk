@@ -27,6 +27,7 @@ theorem noWaitKeeper : IpKeeper (R := R) (MB := MB) NoWait where
   want ran := want_no_wait ran
   wrap ran := wrap_no_wait ran
   prepare ran := prepare_no_wait StackDriven.ipMem_laws ran
+  expire ran := expire_no_wait StackDriven.ipMem_laws ran
   path_too_big ran := path_too_big_no_wait ran
   refused ran := refused_no_wait ran
   release ran := release_no_wait ran

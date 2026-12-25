@@ -1281,10 +1281,11 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     }
 }
 
-/// The transports of a stack with no socket set: none takes a record, and
-/// what the layers owe them waits.
+/// The transports of a test's stack with no socket set: none takes a record.
+#[cfg(test)]
 pub(crate) struct NoTransports;
 
+#[cfg(test)]
 impl Upper for NoTransports {
     fn arrive<'a>(&mut self, _now: u64, above: IpAbove<'a>) -> Option<IpRefusal<'a>> {
         Some(fictionet_core::layer::PairRefusal::Neither(above))

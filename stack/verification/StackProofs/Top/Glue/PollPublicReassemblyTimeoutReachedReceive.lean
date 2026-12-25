@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedOps
-import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 import StackProofs.Top.Glue.PollEntryPrefixPull
 import StackProofs.Top.Glue.PollLinkPullBranch
 import StackProofs.Top.Glue.PollReceiveLoop
@@ -302,18 +301,6 @@ theorem stack_poll_maintenance_now_timed {U : Type} (upper : Upper U)
   · obtain ⟨_, hcop, hsync6⟩ := Library.bind_ok_inv hsync6
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj hsync6
     exact hLow.to ⟨(copied_preserves_layers hcop).2.1, (copied_preserves_layers hcop).2.2.2.1⟩
-
-theorem PublicMaintenanceRun.timed
-    {before timed configured after : iface.InterfaceOf R MB} {timestamp : time.Instant}
-    {records : List MaintenanceRecord} {lower : Stack R MB} {changed : Bool}
-    (stages : PublicMaintenanceRun before timestamp timed configured records lower changed after) :
-    StackTimed configured.stack after.stack := by
-  obtain ⟨_, pull⟩ := maintenancePull_iff.mpr ⟨records, stages.pull⟩
-  have native : Stack.poll_maintenance_now NoTransports.Insts.Fictionet_stackUpper configured.stack () =
-      ok (changed, after.stack, ()) := by
-    unfold Stack.poll_maintenance_now
-    simp only [pull, stages.sync, Std.bind_ok, Std.uncurry_apply_pair]
-  exact stack_poll_maintenance_now_timed _ native
 
 theorem pull_phase_timed
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)

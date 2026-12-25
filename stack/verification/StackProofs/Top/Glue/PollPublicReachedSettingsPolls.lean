@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicReachedSettingsEgress
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
 import StackProofs.Top.Glue.ClockedSockets
+import StackProofs.Top.Glue.PollPublicPollEquations
 
 /-! # A fact about the TCP entries through every public poll
 
@@ -114,6 +115,12 @@ theorem poll_ingress_single (frame : TcpPhaseFrame tcp I)
     unfold sockets.upper.SocketSet.finish_poll at finish
     exact sweep finish (frame.same pulled ⟨rfl, rfl, rfl⟩ rfl rfl)
 
+theorem poll_maintenance (frame : TcpPhaseFrame tcp I) {s s' : iface.InterfaceOf R MB} {ss after : Socks}
+    {timestamp : time.Instant} (run : iface.InterfaceOf.poll_maintenance tcp udp s timestamp ss = ok (s', after))
+    (held : I ss.tcp) : I after.tcp := by
+  obtain ⟨_, _, _, _, _, -, -, told, pull⟩ := poll_maintenance_ran run
+  exact frame.pull_phase pull (frame.sync_sockets told (frame.same held ⟨rfl, rfl, rfl⟩ rfl rfl))
+
 end TcpPhaseFrame
 
 namespace TcpPollFrame
@@ -141,5 +148,6 @@ end TcpPollFrame
 #print axioms TcpPollFrame.poll
 #print axioms TcpPollFrame.poll_egress
 #print axioms TcpPhaseFrame.poll_ingress_single
+#print axioms TcpPhaseFrame.poll_maintenance
 
 end StackGlue.Poll

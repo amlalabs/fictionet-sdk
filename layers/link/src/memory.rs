@@ -41,6 +41,12 @@ pub trait Memory: Sized {
     /// Upward address, parameter, and resolution-failure notices: a table
     /// arena, a ring.
     type OwedUp: AsRef<[OwedUp]> + AsMut<[OwedUp]>;
+    /// Whether the link is a router's. It then says so in its Neighbor
+    /// Advertisements (RFC 4861 section 7.2.4), solicits no routers (section
+    /// 6.3.7), and learns from no Router Advertisement (section 6.3.4) and no
+    /// Redirect (section 8.2). It sends no Router Advertisements, and so
+    /// answers no Router Solicitation (section 6.2.6).
+    const IS_ROUTER: bool = false;
 }
 
 /// The limits the user sets.

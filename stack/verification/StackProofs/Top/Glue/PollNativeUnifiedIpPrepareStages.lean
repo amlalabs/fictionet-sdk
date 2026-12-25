@@ -1,4 +1,5 @@
 import StackProofs.Top.Control.Judged6
+import StackProofs.Top.Glue.PollNativeUnifiedIpTimed
 import StackProofs.Top.Glue.PollNativeRoutedStepSettings
 import StackProofs.Top.Glue.PollNativeRoutedLiftPrepareStages
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepared
@@ -19,6 +20,26 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
+/-- The state with the held IPv6 addresses of `Ip` itself has the configuration of `Ip`. -/
+theorem IpNativeUnifiedAt.shadow_config
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+    let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
+    st.q.six.held = shadow.q.six.held ∧ st.q.six.defaultRouter = shadow.q.six.defaultRouter ∧
+      shadow.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
+  intro shadow
+  have held : st.q.six.held = shadow.q.six.held := atSt.inv.six.held
+  have router : st.q.six.defaultRouter = shadow.q.six.defaultRouter := by
+    change st.q.six.defaultRouter = (shadowQSixOf e6 s.host.six).defaultRouter
+    unfold Whole.Six.defaultRouter shadowQSixOf
+    rw [atSt.inv.six.gateway, atSt.inv.six.router]
+  exact ⟨held, router,
+    (IpEvolvedState.hostConfig_withSix c₀ shadow st.q.six held router).symm.trans atSt.hostConfig_eq⟩
+
 structure UnifiedPrepareStagesPost
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
@@ -26,22 +47,9 @@ structure UnifiedPrepareStagesPost
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (st : IpEvolvedState) (now : U64)
     (o : Option (layer.Header (Frame U32))) (s3 : StackDriven.IpState R MB)
-    (st1 st2 : IpEvolvedState) (E : List IpNativeRoutedEv) : Prop where
+    (st1 st2 : IpEvolvedState) (E : List IpNativeRoutedEv) : Prop extends
+    UnifiedTimedSteps c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l st now s3 st2 E where
   prep_ok : (ipTakes R MB).LayerInst.prepare s now = ok (o, s3)
-  six_eq : s3.host.six = s.host.six
-  runs_E : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ E) st2
-  between : ∀ e ∈ E, Between (callNow now).val e
-  meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.routes4 = st.routes4 ∧
-    st2.routes6 = st.routes6 ∧ st2.q.six = st.q.six ∧ st2.q.paths.routes = st.q.paths.routes
-  same : st2.SameSettings st
-  aged_nil : E = [] → st2.q.aged = st.q.aged
-  hostConfig2 : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6
-  inv3 : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s3 st2.q
-  inv6_2 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st2.q.reasm
-  redir_eq : redirOf s3.host = redirOf s.host
-  now_or : s3.host.now = s.host.now ∨ s3.host.now = callNow now
-  moves_now : E ≠ [] → s3.host.now = callNow now
-  not_due : ∀ kr ∈ st2.q.reasm, (callNow now).val < kr.2.deadline
   o_nil_if_owed_nil : st2.q.owed = [] → o = none
   owed_of_left : LeftOwed (ipMem R MB) s.host (callNow now) → st1.q.owed ≠ []
   some_of_owed : s.deferred_at = core.num.U64.MAX → s.retry = none → st2.q.owed ≠ [] → o.isSome
@@ -58,8 +66,7 @@ structure UnifiedPrepareStagesPost
         entries { «end» := owedCount s3.host } = ok active ∧
       IpHeadFitsAt (ipMem R MB) q1 active s3.host.payload_max.2 (callNow now) s3.host.config.path_mtu_expiry_ms.2 ∧
       (callNow now = s3.host.now ∨ active.length = 0)
-  /-- Each end of a reassembly has its reason, or its route. -/
-  explained : AccountedRun c₀ st E st2
+  not_due : ∀ kr ∈ st2.q.reasm, (callNow now).val < kr.2.deadline
 
 /-- Such a run is one over any IPv6 record with the same addresses and the same router. -/
 theorem AccountedRun.lift_six {c₀ : Config} {st st' : IpEvolvedState} {es : List IpNativeRoutedEv}
@@ -91,13 +98,7 @@ theorem ipNativeUnifiedAt_prepare_stages
     ∃ o s3 st1 st2 E,
       UnifiedPrepareStagesPost c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l st now o s3 st1 st2 E := by
   let stSh : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
-  have hHeld : st.q.six.held = stSh.q.six.held := atSt.inv.six.held
-  have hRouter : st.q.six.defaultRouter = stSh.q.six.defaultRouter := by
-    change st.q.six.defaultRouter = (shadowQSixOf e6 s.host.six).defaultRouter
-    unfold Whole.Six.defaultRouter shadowQSixOf
-    rw [atSt.inv.six.gateway, atSt.inv.six.router]
-  have hConfig : stSh.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
-    (IpEvolvedState.hostConfig_withSix c₀ stSh st.q.six hHeld hRouter).symm.trans atSt.hostConfig_eq
+  obtain ⟨hHeld, hRouter, hConfig⟩ := atSt.shadow_config
   have hSpecReal : IpLayerRuns.SpecInv st.q := ipNativeRoutedRuns_specInv atSt.runsInit
   have hSpec : IpLayerRuns.SpecInv stSh.q := hSpecReal
   obtain ⟨choice, postSh, firstSh, lastSh, events, sp⟩ :=
@@ -132,6 +133,7 @@ theorem ipNativeUnifiedAt_prepare_stages
     congrArg (fun ip => redirOf ip.host) hShadow
   refine ⟨choice, post, first, last, events, {
     prep_ok := run
+    fitted := SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws run)
     six_eq := hSix
     runs_E := runReal
     between := sp.between

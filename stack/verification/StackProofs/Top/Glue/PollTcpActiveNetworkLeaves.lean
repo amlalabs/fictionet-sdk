@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollAddressedTransportReplay
 import StackProofs.Top.Glue.PollTcpEgressConcreteSteps
 import StackProofs.Top.Glue.PollTcpRetryLive
@@ -57,6 +58,18 @@ def NetworkChainHistory {E₁ E₂ : Type}
     (network : Network R MB) : Prop :=
   ∃ history, ChainInv linkTakes (ipTakes R MB)
     (fun s h => ∃ log, Rel₁ s log h) (fun s h => ∃ log, Rel₂ s log h) network history
+
+/-- The end of the overdue reassemblies keeps the connected Link/IP history. -/
+theorem NetworkChainHistory.expire {E₁ E₂ : Type}
+    {Rel₁ : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop}
+    {Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
+    {network : Network R MB} {ip : StackDriven.IpState R MB} {tick : U64}
+    (history : NetworkChainHistory Rel₁ Rel₂ network) (step : IpExpireStep Rel₂)
+    (clock : network.upper.host.now.val ≤ callTime tick)
+    (ended : fictionet_layer_ip.Ip.expire (ipMem R MB) network.upper tick = ok ip) :
+    NetworkChainHistory Rel₁ Rel₂ { network with upper := ip } := by
+  obtain ⟨H, live⟩ := history
+  exact ⟨H, chainInv_replace_upper live fun _ rel => step.ended clock ended rel⟩
 
 /-- Connected Link/IP history paired with a native stack readiness predicate
 (e.g. `LowerStackReady` or `LowerStackReadyUnderMax`). -/

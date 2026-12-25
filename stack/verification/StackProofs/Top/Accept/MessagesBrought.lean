@@ -65,6 +65,8 @@ theorem brought_quiet (read : List (List U8)) : IpAnswerKeeper (R := R) (MB := M
   wrap ran := .still (wrap_held4 ran) (wrap_reasm ran)
   prepare ran := .step (.inl (congrArg Prod.snd (prepare_held4 StackDriven.ipMem_laws ran)))
     fun _ => prepare_slots4 StackDriven.ipMem_laws ran
+  expire ran := .step (.inl (congrArg Prod.snd (expire_held4 StackDriven.ipMem_laws ran)))
+    fun _ => expire_slots4 StackDriven.ipMem_laws ran
   path_too_big ran := .still (path_too_big_held4 ran) (path_too_big_reasm ran)
   take_failed_v6 ran := by cases Library.ok_inj ((IpEffect.ip_take_failed_v6_effect (ipMem R MB) _).symm.trans ran); exact .still rfl rfl
   path_mtu_clock ran := .still (path_mtu_clock_held4 ran) rfl

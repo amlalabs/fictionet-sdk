@@ -234,8 +234,8 @@ theorem Program.SameTcp.then {a b c : Program} (first : Program.SameTcp a b) (th
 
 variable {p : PublicProfile}
 
-/-- The two sets have the same entries, TCP rows held by the same connections with no start of a receive ring moved up, and the same epoch and clock of the TCP
-table, and their UDP receive queues only grew. -/
+/-- The two sets have the same entries, TCP rows held by the same connections with no start of a receive ring moved up,
+and the same epoch and clock of the TCP table, and their UDP receive queues only grew. -/
 structure SameEntries (set set' : p.Sockets) : Prop where
   tcp : set'.tcp.entries = set.tcp.entries
   rows : TcpLayerTopJoin.RunsKept p.tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host set'.tcp.host

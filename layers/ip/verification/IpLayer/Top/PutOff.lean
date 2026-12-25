@@ -1,5 +1,6 @@
 import IpLayer.Effect.New
 import IpLayer.Lemmas.DeferralKept
+import IpLayer.Lemmas.Expire
 import IpLayer.Top.Join.Retries
 import IpLayer.Top.Rfc.NoticeAddress
 
@@ -46,16 +47,17 @@ theorem wake_put_off {f : StackBoundary.Frame} {more : List StackBoundary.Frame}
     (owes : IpLayerQueue.Owes mem ip.host.icmp (f :: more))
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem ip = ok wake)
     (later : t < wake) : PutOff ip t f.nextHop ∨ PutOffUnnamed ip := by
+  obtain ⟨timers, run, upTo, -⟩ := IpEffect.ip_wake_timers run
   obtain ⟨_, read, -, first⟩ := IpLayerQueue.front_spec mem ip.host.icmp _ owes
   obtain ⟨unit, rfl, -, -, named, -⟩ := first f more rfl
   have some_ : ip.host.icmp.len ≠ 0#usize := by
     intro none_
     have size := owes.frames_len
     simp [none_] at size
-  have never (zero : (ok 0#u64 : Result U64) = ok wake) : False := by
+  have never (zero : (ok 0#u64 : Result U64) = ok timers) : False := by
     cases Library.ok_inj zero
     scalar_tac
-  rw [IpEffect.ip_wake_exact, IpEffect.ipWake, ite_eq_right some_] at run
+  rw [IpEffect.ipWake, ite_eq_right some_] at run
   cases waits : ip.retry with
   | none =>
     refine .inr ⟨waits, fun cleared => never ?_⟩
@@ -222,6 +224,10 @@ theorem prepare_no_wait (laws : MemLaws mem) {next}
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (next, ip'))
     (waits : NoWait ip) : NoWait ip' :=
   keep_no_wait (prepare_deferral laws run).1 waits
+
+theorem expire_no_wait (laws : MemLaws mem) (run : Ip.expire mem ip now = ok ip') (waits : NoWait ip) :
+    NoWait ip' :=
+  keep_no_wait (ip_expire_moves laws run).deferral waits
 
 theorem path_too_big_no_wait {told : fictionet_interface_datagrams.TooBig}
     (run : Ip.path_too_big mem ip now told = ok ip') (waits : NoWait ip) : NoWait ip' :=

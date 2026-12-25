@@ -8,9 +8,9 @@ functions that clear the FIN close the row, or return to LISTEN a row with no FI
 SYN in LISTEN. `Keeps next row` says that a step keeps the first, except that a step that closes
 the row ends its wait for an IPv6 address, never undoes the second, leaves a CLOSED row
 CLOSED, with nothing unread if it had nothing unread, leaves nothing to send on a row in LISTEN
-(`ListenEmpty`), does not move the start of the receive ring up (only a RECEIVE does), and moves neither RCV.NXT
-nor the right edge of the receive window back once the row is past the handshake (`Synchronized`), unless it closes
-the row. -/
+(`ListenEmpty`), moves neither RCV.NXT nor the right edge of the receive window back once the row is past
+the handshake (`Synchronized`), unless it closes the row, and does not move the start of the receive ring up: only a
+RECEIVE does. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -87,14 +87,14 @@ theorem received_widened {row : conn.Conn B E} {candidate edge : U64}
     received row ≤ received { row with incarnation.recv.edge := edge } :=
   ⟨rfl, le_refl _, (Nat.le_max_left _ _).trans_eq (max64_val run).symm⟩
 
-/-- The fields `Keeps` reads: `waiter`, the state, the FIN, the lengths of the receive and send rings, the
-receive side, and the start of the receive ring. -/
+/-- The fields `Keeps` reads: `waiter`, the state, the FIN, the lengths of the receive and send rings, the receive
+side, and the start of the receive ring. -/
 abbrev Holder : Type := (Nat × U64 × Bool) × conn.State × conn.Fin × Usize × Usize × Received × Usize
 
 /-- What `Keeps` reads of a row. -/
 def holder (row : conn.Conn B E) : Holder :=
-  (waiter row, row.incarnation.state, row.incarnation.send.fin, row.recv_buffer.len, row.send_buffer.len, received row,
-    row.recv_buffer.start)
+  (waiter row, row.incarnation.state, row.incarnation.send.fin, row.recv_buffer.len, row.send_buffer.len,
+    received row, row.recv_buffer.start)
 
 /-- `next` is held as `row` is, its send side is over if it was over on `row`, and it is CLOSED
 if `row` was, with nothing unread if `row` had nothing unread. In LISTEN it has nothing to send if
@@ -231,8 +231,8 @@ theorem Keeps.of_opening {next row : conn.Conn B E} (waiter : waiter next = wait
     (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row := by
   have live : row.incarnation.state ≠ .Closed ∧ row.incarnation.state ≠ .Listen := by
     rcases opening with now | now <;> rw [now] <;> exact ⟨nofun, nofun⟩
-  exact .of_live waiter live.1 (state ▸ live.1) (state ▸ live.2) fin (fun past =>
-    (opening.elim past.2.2.1 past.2.2.2).elim) front
+  exact .of_live waiter live.1 (state ▸ live.1) (state ▸ live.2) fin
+    (fun past => (opening.elim past.2.2.1 past.2.2.2).elim) front
 
 /-- Text for a row that was not CLOSED: what the receive buffer of `next` holds is free. -/
 theorem Keeps.of_text {next mid row : conn.Conn B E} (live : row.incarnation.state ≠ .Closed)

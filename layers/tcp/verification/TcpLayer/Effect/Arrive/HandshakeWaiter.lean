@@ -63,13 +63,15 @@ theorem agree_same_waiter {row next : conn.Conn B E} {mss : Option U16}
     have kept := refresh_cold_mask_same_waiter refresh
     exact kept
 
-theorem agree_start {row next : conn.Conn B E} {mss : Option U16}
-    {scaling : Option U8} {stamps : Option (U32 × U32)}
+theorem agree_front {row next : conn.Conn B E} {mss : Option U16} {scaling : Option U8} {stamps : Option (U32 × U32)}
     {sack : fictionet_proto_tcp.segment.Permitted} {shift : U8}
     (run : arrive.Conn.agree iR iM eR eM row mss scaling stamps sack shift = ok next) :
-    next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by
+    next.recv_buffer.start = row.recv_buffer.start := by
   match agree_to_run iR iM eR eM run with
-  | .agreed (refresh_ok := refresh) .. => exact (refresh_cold_mask_waiter refresh).front
+  | .agreed (refresh_ok := refresh) .. =>
+    obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
+    obtain rfl := Library.ok_inj (refresh.symm.trans shaped)
+    rfl
 
 theorem agree_waiter {row next : conn.Conn B E} {mss : Option U16}
     {scaling : Option U8} {stamps : Option (U32 × U32)}
@@ -85,11 +87,6 @@ theorem offer_syn_window_same_waiter {row next : conn.Conn B E}
   cases (offer_syn_window_effect iR iM eR eM row next).mp run
   rfl
 
-theorem offer_syn_window_start {row next : conn.Conn B E}
-    (run : arrive.Conn.offer_syn_window iR iM eR eM row = ok next) : next.recv_buffer.start = row.recv_buffer.start := by
-  cases (offer_syn_window_effect iR iM eR eM row next).mp run
-  rfl
-
 /-- A SYN taken by any row leaves its generation and its token, the row in SYN-RECEIVED and the receive ring clear. -/
 theorem accept_syn_with_mtu_same_waiter {row next : conn.Conn B E} {mss : Option U16}
     {scaling : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
@@ -102,13 +99,12 @@ theorem accept_syn_with_mtu_same_waiter {row next : conn.Conn B E} {mss : Option
     have agreed := agree_same_waiter agree
     have refreshed := refresh_cold_mask_same_waiter refresh
     have offered := offer_syn_window_same_waiter offer
-    refine ⟨offered.trans (refreshed.trans (agreed.trans started)), ?_,
-      (congrArg UScalar.val (offer_syn_window_start offer)).le.trans ((refresh_cold_mask_waiter refresh).front.trans
-        ((agree_start agree).trans (congrArg UScalar.val (start_sending_front start)).le))⟩
+    have begun := start_sending_front start
+    have front := (agree_front agree).trans begun
     cases (offer_syn_window_effect iR iM eR eM _ _).mp offer
     obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
     obtain rfl := Library.ok_inj (refresh.symm.trans shaped)
-    rfl
+    exact ⟨offered.trans (refreshed.trans (agreed.trans started)), rfl, (congrArg UScalar.val front).le⟩
 
 theorem accept_syn_with_mtu_waiter {row next : conn.Conn B E} {mss : Option U16}
     {scaling : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerDrain
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedSchedule
 import StackProofs.Top.Glue.PollUdpSourceCacheEgress
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressExpire
 
 /-! # The lower calls of the guarded egress scheduler
 
@@ -83,6 +84,17 @@ theorem ColdWildcardEgressLowerReady.lowerDrain {state : State} {stack : Stack R
   refine ⟨⟨⟨_, _, _, _, by simpa only [List.append_assoc] using next.lower⟩, next.ready, ?_,
     valid.of_cache_eq sources addresses⟩, fresh⟩
   exact (congrArg (·.last_now) next.stack).trans clock
+
+/-- The `expire` field of `ColdWildcardEgressGuardedNativeLaws`. -/
+theorem ColdWildcardEgressLowerReady.expire {state : State} {ip : StackEffect.StackIp R MB}
+    (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) state.ifaceState.stack.ip
+      state.ifaceState.stack.last_now = ok ip)
+    (reached : ColdWildcardEgressLowerReady pack cfg e4 g4 g6 six ctor start ll lh il ih state) :
+    ColdWildcardEgressLowerReady pack cfg e4 g4 g6 six ctor start ll lh il ih (state.withIp ip) := by
+  obtain ⟨⟨le, lhe, ie, ihe, lower⟩, ready, clock, valid⟩ := reached
+  obtain ⟨more, next, _⟩ := lower.expire ended
+  exact ⟨⟨le, lhe, ie ++ more, ihe, by rw [← List.append_assoc]; exact next⟩, ready.expire ended, clock,
+    valid.of_cache_eq rfl rfl⟩
 
 #print axioms ColdWildcardEgressLowerReady.of_same_stack
 #print axioms ColdWildcardEgressLowerReady.lowerStep

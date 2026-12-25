@@ -1,5 +1,7 @@
 import FictionetStack.Groups.iface_InterfaceOf_finish_frame_cycle
 import Library
+import StackProofs.Effect.Tx.Memory
+import StackProofs.Lemmas.StackMemory
 import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Top.Glue.PollEgressRun
 import StackProofs.Top.Glue.PollEgressResume
@@ -21,6 +23,11 @@ variable {tcp : sockets.TcpMemory TM TE B G C O}
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {isIp udpEmpty tcpIdle : Bool}
 
+/-- The state with IP's part replaced. -/
+abbrev EgressState.withIp (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr)
+    (ip : StackEffect.StackIp R MB) : EgressState R MB D TM UM TE UE B G C O U P Rows Addr :=
+  { s with ifaceState := { s.ifaceState with stack := { s.ifaceState.stack with ip } } }
+
 /-- The initial lower drain either ends the phase or feeds the scheduler.
 The lower phase does not touch the typed socket set. -/
 inductive UntilBlockedRun
@@ -29,11 +36,14 @@ inductive UntilBlockedRun
     (isIp udpEmpty tcpIdle : Bool) :
     EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool →
       EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → Bool → Prop
+  /-- The device was full. IP is not asked when it refused the link's own frame, so the
+  reassemblies past their deadline end here. -/
   | full {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-      {stack : Stack R MB} {dev : D} {before changed : Bool}
-      (lower : LowerDrain driver now start.ifaceState.stack start.dev before stack dev false changed) :
+      {stack : Stack R MB} {ip : StackEffect.StackIp R MB} {dev : D} {before changed : Bool}
+      (lower : LowerDrain driver now start.ifaceState.stack start.dev before stack dev false changed)
+      (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) stack.ip stack.last_now = ok ip) :
       UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before
-        { start with ifaceState := { start.ifaceState with stack }, dev } changed false
+        { start with ifaceState := { start.ifaceState with stack := { stack with ip } }, dev } changed false
   | ready {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
       {stack : Stack R MB} {dev : D} {before after changed resume : Bool}
       (lower : LowerDrain driver now start.ifaceState.stack start.dev before stack dev true after)
@@ -49,9 +59,10 @@ theorem egress_phase_of_run
       start.ifaceState now start.dev start.sockets before = ok ((changed, resume), out.toTuple) := by
   unfold iface.egress.InterfaceOf.egress_until_blocked
   cases run with
-  | full lower =>
+  | full lower ended =>
     simp only [lower_drain_of_run lower, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true,
       ↓reduceIte, EgressState.toTuple]
+    exact (congrArg (· >>= _) ended).trans (Std.bind_ok ..)
   | ready lower turns =>
     simp only [lower_drain_of_run lower, Std.bind_ok, uncurry_apply_pair, ↓reduceIte,
       egress_until_blocked_of_run turns, EgressState.toTuple]
@@ -70,19 +81,21 @@ theorem egress_phase_to_run
     exact congrArg (fun result => result.2.1) same
   cases continues with
   | false =>
-    change ok ((marked, false), state, dev, start.sockets) = _ at rest
+    obtain ⟨ip, ended, rest⟩ := Library.bind_ok_inv rest
     have same := Library.ok_inj rest
     have bits := congrArg Prod.fst same
     have tail := congrArg Prod.snd same
-    have stateEq : { start with ifaceState := { start.ifaceState with stack := state.stack }, dev } = out := by
-      rw [frame]
+    have stateEq : { start with ifaceState := { start.ifaceState with stack := { state.stack with ip } }, dev } = out := by
+      rw [show ({ start.ifaceState with stack := { state.stack with ip } } : iface.InterfaceOf R MB) =
+        { state with stack := { state.stack with ip } } from
+          congrArg (fun s : iface.InterfaceOf R MB => { s with stack := { state.stack with ip } }) frame]
       cases out
       simp only [EgressState.toTuple, Prod.mk.injEq] at tail
       obtain ⟨rfl, rfl, rfl⟩ := tail
       rfl
     have ⟨rfl, rfl⟩ := Prod.mk.inj bits
     rw [← stateEq]
-    exact .full lower
+    exact .full lower ended
   | true =>
     change iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle driver tcp udp
       state now dev start.sockets marked = _ at rest

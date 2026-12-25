@@ -35,6 +35,7 @@ theorem quiet_errors (n : Nat) :
     dsimp only at held ⊢; rw [same.limit4_eq]; exact held
   exact {
     notice := fun _ ran => kept (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws ran))
+    expire := fun ran => kept (SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran))
     unblocked := fun ran => kept (SameFitted.of_reads fun _ => IpLayerTop.unblocked_reads ran)
     lower_progress := fun ran => kept (SameFitted.of (IpLayerTop.lower_progress_reads StackDriven.ipMem_laws ran))
     set_acquiring4 := fun ran => kept (SameFitted.of (IpLayerTop.set_acquiring4_reads StackDriven.ipMem_laws ran))

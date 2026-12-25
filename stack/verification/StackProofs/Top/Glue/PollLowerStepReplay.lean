@@ -457,20 +457,22 @@ theorem egressHistorySpec_of_lower_replay
       (∃ logs history, ipRel point.concrete.ifaceState.stack.ip logs history) ∧
       LowerStackReady point.concrete.ifaceState.stack ∧
       DeviceTransmitExact driver point.concrete.dev now)
+    (clock : ∀ point : Point, LiveEgressPoint tcp (fun state => PrefixSockets tcp udp state.ifaceState.stack.last_now state.sockets) point →
+      point.concrete.ifaceState.stack.ip.host.now.val ≤ Machines.callTime point.concrete.ifaceState.stack.last_now)
     (turn : ∀ {dev0 : D} {ready after : State} {due waits changed marked : Bool} {went : iface.Went},
-      EgressCursor driver now tcp udp (pollSocketReplayApi tcp udp tcpApi) initial
+      EgressCursor driver now tcp udp (pollTransportChoiceApi (pollSocketReplayApi tcp udp tcpApi)) initial
         (LiveEgressPoint tcp (fun state => PrefixSockets tcp udp state.ifaceState.stack.last_now state.sockets))
         dev0 ready →
       EgressEligibility tcp udp ready udpEmpty tcpIdle due waits →
       (due || waits) = true →
       iface.egress.InterfaceOf.turn isIp driver tcp udp ready.ifaceState now ready.dev ready.sockets
         (due, waits) changed = ok (went, after.ifaceState, after.dev, after.sockets, marked) →
-      TurnHistoryOutcome driver now tcp udp (pollSocketReplayApi tcp udp tcpApi) initial
+      TurnHistoryOutcome driver now tcp udp (pollTransportChoiceApi (pollSocketReplayApi tcp udp tcpApi)) initial
         (LiveEgressPoint tcp (fun state => PrefixSockets tcp udp state.ifaceState.stack.last_now state.sockets))
         dev0 went after) :
-    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (pollSocketReplayApi tcp udp tcpApi) initial
+    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (pollTransportChoiceApi (pollSocketReplayApi tcp udp tcpApi)) initial
       (LiveEgressPoint tcp (fun state => PrefixSockets tcp udp state.ifaceState.stack.last_now state.sockets)) :=
-  egressHistorySpec_of_socket_replay udpRows
+  egressHistorySpec_of_socket_replay udpRows clock
     (lower_step_replay_for_socket_replay linkSpec ipSpec retryCalls ipSizeBound liveReady) turn
 
 #print axioms deviceTransmitExact_of_exactTxGrant

@@ -8,11 +8,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::PollResult;
+use fictionet_net::iface::{PollResult, Route};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::{tcp, udp};
-use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::time::{Duration, Instant};
+use fictionet_net::wire::{
+    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
+};
 
 use fictionet_net::{Net, OwnedNet};
 
@@ -596,9 +598,8 @@ fn arp_request_names_the_first_address_given() {
         net.set_ip_addrs(&cidrs).unwrap();
         for routes in [false, true] {
             if routes {
-                let gateway = fictionet_net::wire::Ipv4Address::new(10, 0, 0, 254);
-                net.set_routes(&[fictionet_net::iface::Route::new_ipv4_gateway(gateway)])
-                    .unwrap();
+                let gateway = Ipv4Address::new(10, 0, 0, 254);
+                net.set_routes(&[Route::new_ipv4_gateway(gateway)]).unwrap();
                 net.poll_maintenance(Instant::from_millis(ms));
             }
             let to = IpAddress::v4(10, 0, 0, peer + if routes { 50 } else { 0 });
@@ -687,10 +688,9 @@ fn poll_at_names_the_time_a_syn_waiting_for_a_redirects_router_can_go() {
     let mac = [2, 0, 0, 0, 0, 1];
     let router = [2, 0, 0, 0, 0, 2];
     let mut net = host(&mut device, EthernetAddress(mac), 9, 1, 1);
-    let by = fictionet_net::wire::Ipv4Address::new(10, 0, 0, 2);
+    let by = Ipv4Address::new(10, 0, 0, 2);
     net.learn_neighbour4(by, EthernetAddress(router));
-    net.set_routes(&[fictionet_net::iface::Route::new_ipv4_gateway(by)])
-        .unwrap();
+    net.set_routes(&[Route::new_ipv4_gateway(by)]).unwrap();
     let far = IpAddress::v4(172, 16, 0, 1);
     let udp = net.bind_udp(700).unwrap();
     net.udp_mut(&udp)
@@ -722,4 +722,69 @@ fn poll_at_names_the_time_a_syn_waiting_for_a_redirects_router_can_go() {
     assert!(named > Instant::from_millis(6), "{named:?}");
     net.poll(Instant::from_millis(6), &mut device);
     assert!(peer.rx.borrow().is_empty(), "sent before {named:?}");
+}
+
+/// A way to `to` by the gateway 10.0.0.`gateway`.
+fn by(to: IpAddress, prefix: u8, gateway: u8) -> Route {
+    Route {
+        cidr: IpCidr::new(to, prefix).unwrap(),
+        via_router: IpAddress::v4(10, 0, 0, gateway),
+        preferred_until: None,
+        expires_at: None,
+    }
+}
+
+/// The IPv4 packets the host sent.
+fn packets(sent: &Shared) -> usize {
+    let mut sent = sent.borrow_mut();
+    let count = sent.iter().filter(|frame| frame[12..14] == [8, 0]).count();
+    sent.clear();
+    count
+}
+
+/// A SYN and a datagram wait for the link address of their hop, and `change`
+/// gives them another, by 10.0.0.3, whose link address is known. They can go
+/// now, so `poll_at` says now, and the poll sends them.
+fn goes_after(routes: &[Route], remote: IpAddress, change: impl FnOnce(&mut OwnedNet)) {
+    let (mut device, peer) = pair_pipes(Medium::Ethernet);
+    let mac = EthernetAddress([2, 0, 0, 0, 0, 1]);
+    let mut net = host(&mut device, mac, 9, 1, 1);
+    let known = Ipv4Address::new(10, 0, 0, 3);
+    net.learn_neighbour4(known, EthernetAddress([2, 0, 0, 0, 0, 3]));
+    net.set_routes(routes).unwrap();
+    let _stream = net.connect(IpEndpoint::new(remote, 80), 49152).unwrap();
+    let socket = net.bind_udp(700).unwrap();
+    net.udp_mut(&socket)
+        .send_to(b"waits", IpEndpoint::new(remote, 9))
+        .unwrap();
+    let now = Instant::from_millis(5);
+    net.poll(now, &mut device);
+    assert_eq!(packets(&peer.rx), 0, "both wait");
+    assert!(net.poll_at(now).is_some_and(|due| due > now));
+    change(&mut net);
+    assert_eq!(net.poll_at(now), Some(now));
+    assert_eq!(net.poll_delay(now), Some(Duration::ZERO));
+    net.poll(now, &mut device);
+    assert_eq!(packets(&peer.rx), 2, "both go");
+    assert!(net.poll_at(now).is_some_and(|due| due > now));
+}
+
+/// With the prefix one bit longer the remote is no longer on the link.
+#[test]
+fn poll_at_says_now_when_new_addresses_give_a_waiting_send_another_hop() {
+    let every = by(IpAddress::v4(0, 0, 0, 0), 0, 3);
+    goes_after(&[every], IpAddress::v4(10, 0, 0, 200), |net| {
+        let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 25).unwrap();
+        net.set_ip_addrs(&[address]).unwrap();
+    });
+}
+
+/// New routes are in force once a maintenance has run.
+#[test]
+fn poll_at_says_now_when_new_routes_give_a_waiting_send_another_hop() {
+    let far = IpAddress::v4(172, 16, 0, 0);
+    goes_after(&[by(far, 16, 9)], IpAddress::v4(172, 16, 0, 1), |net| {
+        net.set_routes(&[by(far, 16, 3)]).unwrap();
+        net.poll_maintenance(Instant::from_millis(5));
+    });
 }

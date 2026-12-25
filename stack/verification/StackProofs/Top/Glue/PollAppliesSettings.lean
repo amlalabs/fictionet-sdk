@@ -52,9 +52,9 @@ theorem public_poll_ingress_single_applies {start out : State} {timestamp : time
 
 theorem public_poll_maintenance_applies {before after : iface.InterfaceOf R MB} {timestamp : time.Instant}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (run : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss')) : after.changed = false :=
-  have ⟨_, _, _, _, _, native, _⟩ := public_maintenance_iff.mp run
-  native.fields.2.2.1
+    (run : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss')) : after.changed = false := by
+  obtain ⟨_, _, _, _, _, -, routes, -, pull⟩ := poll_maintenance_ran run
+  exact (pull_phase_keeps_installed_routes tcp udp pull).2.2.trans (begun_applied routes)
 
 #print axioms public_poll_egress_applies
 #print axioms public_poll_ingress_single_applies

@@ -5,8 +5,8 @@ import TcpLayer.Top.Join.ResolutionHost.Frame
 
 `CallRows mem before after call answer`: the call keeps the rows, moves the start of a receive ring up by no
 more than it took (`takenAt`) and names no connection, and if it gives a record up and was taken it is an ABORT of
-the name a row had, which left the row CLOSED with nothing unread; or it is an OPEN that took a place and gave its row
-the host's next generation, with the name it answers; or it is a RELEASE that was
+the name a row had, which left the row CLOSED with nothing unread; or it is an OPEN that took a place and gave its
+row the host's next generation, with the name it answers; or it is a RELEASE that was
 taken and left its row released, with its send side over. Every other place keeps its row in each case. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -41,8 +41,8 @@ inductive CallRows (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf 
   | kept (rows : RowsTaken mem (takenAt call answer) before after)
       (unnamed : opensCall call = true → ∀ who, answer ≠ .Named who)
       (over : ∀ who, givesUpCall call = some who → answer = .Taken →
-        call = .Abort who ∧ (∃ old, SlotSome mem before who.row old ∧ old.generation = who.generation) ∧
-          ∀ row, SlotSome mem after who.row row → row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize)
+        call = .Abort who ∧ (∃ old, SlotSome mem before who.row old ∧ old.generation = who.generation) ∧ ∀ row, SlotSome mem after who.row row →
+          row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize)
   | opened {at_ : Usize} {next : U64} {row : conn.Conn Bf Rn}
       (answered : answer = .Named { row := at_, generation := next })
       (later : next.val = before.generation.val + 1)
@@ -65,7 +65,8 @@ theorem CallRows.of_rowsKept {before after : Tcp M Bf Rn Rw Ow} {call answer} (r
     (unnamed : opensCall call = true → ∀ who, answer ≠ .Named who)
     (over : ∀ who, givesUpCall call = some who → answer = .Taken →
       call = .Abort who ∧ (∃ old, SlotSome mem before who.row old ∧ old.generation = who.generation) ∧
-        ∀ row, SlotSome mem after who.row row → row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize) : CallRows mem before after call answer :=
+        ∀ row, SlotSome mem after who.row row → row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize) :
+    CallRows mem before after call answer :=
   .kept rows.taken unnamed over
 
 /-- A step that keeps the rows before a call. -/

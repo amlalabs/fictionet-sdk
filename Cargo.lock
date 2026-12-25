@@ -984,6 +984,7 @@ dependencies = [
  "fictionet-net",
  "fictionet-proto-dhcp",
  "fictionet-proto-dns",
+ "fictionet-router",
  "fictionet-stack",
  "libc",
  "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -1583,6 +1584,31 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "fictionet-router"
+version = "0.1.0"
+dependencies = [
+ "fictionet-codec",
+ "fictionet-core",
+ "fictionet-interface-frames",
+ "fictionet-interface-packets",
+ "fictionet-layer-ip",
+ "fictionet-layer-link",
+ "fictionet-net",
+ "fictionet-proto-ip",
+ "fictionet-proto-link",
+ "fictionet-router-examples",
+ "fictionet-stack",
+]
+
+[[package]]
+name = "fictionet-router-examples"
+version = "0.1.0"
+dependencies = [
+ "fictionet-net",
+ "fictionet-router",
 ]
 
 [[package]]

@@ -38,8 +38,9 @@ theorem testing : ∃ (initial : Eth.State) (n : NetOf Eth) (dev : Eth.D) (_ : P
   rw [same] at rel
   obtain ⟨answer, next, ran⟩ : ∃ answer next, iface.InterfaceOf.set_ip_addrs fresh testedCidrs = ok (answer, next) :=
     reached.setIpAddrs_returns testedCidrs
+  obtain ⟨none_, -, given⟩ := StackEffect.iface_new_addresses make
   obtain ⟨rfl, tested, idle, last, medium, kept⟩ := tested_set_ip_addrs ran (by rw [linkMtu]; decide) rel
-    (zero.trans low.symm) noOwn idle
+    none_ (zero.trans low.symm) noOwn given idle
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, count, idle_⟩ := set.before_sync
   have calls : PublicTrace Eth ⟨fresh, (), ss⟩ ⟨next, (), ss⟩ := .cons (.setIpAddrs testedCidrs true next (by exact ran)) (.nil _)
   obtain ⟨_, m', _, _, _, _, _, _, there, _⟩ := public_net_trace_correspondence Eth start calls

@@ -7,6 +7,8 @@
 
 /// The guest's Ethernet address on the test link.
 pub const GUEST_MAC: [u8; 6] = [0x52, 0x54, 0x00, 0x12, 0x34, 0x02];
+/// The Ethernet address of the guest's second card, if it has one.
+pub const GUEST_MAC1: [u8; 6] = [0x52, 0x54, 0x00, 0x12, 0x34, 0x03];
 /// The guest's IPv4 address on the test link (a /24).
 pub const GUEST_V4: [u8; 4] = [10, 0, 0, 2];
 /// The guest's IPv6 address on the test link (a /64, no duplicate test).

@@ -138,8 +138,9 @@ theorem join_early_held_waiter {row next : conn.Conn B E}
     | kept => keeps_row
   cases (join_early_held_effect iR iM eR eM row next).mp run with
   | advanced _ more _ extend refresh fin =>
-    exact (finish fin).trans ((refresh_cold_mask_waiter refresh).trans (Keeps.of_text (mid := row) live (.refl _)
-      rfl rfl rfl rfl ⟨rfl, Nat.le_of_lt more, le_refl _⟩ (extend_start extend).le))
+    exact (finish fin).trans ((refresh_cold_mask_waiter refresh).trans
+      (Keeps.of_text (mid := row) live (.refl _) rfl rfl rfl rfl ⟨rfl, Nat.le_of_lt more, le_refl _⟩
+        (extend_start extend).le))
   | unchanged _ _ fin =>
     have kept := finish fin
     exact kept

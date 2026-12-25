@@ -412,7 +412,7 @@ private theorem header_spec_v6
                 (answer := IpLayerTop.notOwnAnswer6 s.host.six src128) (by rw [hb, hb_false]) (hinv.none_taken6 src128) rfl)))
               rcases IpLayerTop.notOwnAnswer6_cases s.host.six src128 with ⟨answer, _⟩ | answer <;> rw [answer] at hhf
               · refine ⟨.Later, { header_eq := hhf, now := (fun _ h => by cases h), later := ?_, never := fun _ h => by cases h }⟩
-                exact fun _ => header_spec_later mem s rq hhf hinv.owed
+                exact fun _ => header_spec_later mem s rq (Or.inl ⟨hinv.routes4Empty, hinv.routes6Empty⟩) hhf hinv.owed
               · refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
                 intro f hf; injection hf with hf; subst hf
                 exact mkNever6Arg hv6_send

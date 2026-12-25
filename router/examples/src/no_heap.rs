@@ -1,0 +1,136 @@
+//! Without a heap: a machine behind a TAP, a tunnel that carries bare IP
+//! packets, two rules, and a server on the router. The two devices have
+//! different types, so the ports hold an enum of them.
+
+use fictionet_net::iface::{LinkSources, Route};
+use fictionet_net::phy::{Device, DeviceCapabilities};
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{
+    HardwareAddress, IpAddress, IpCidr, IpProtocol, Ipv4Address, PrefixTooLong,
+};
+use fictionet_net::{Config, Limits, Net, net_storage};
+use fictionet_router::{Hop, Origin, Packet, Port, Refusal, Router, Slot};
+
+const TAP: usize = 0;
+const TUNNEL: usize = 1;
+
+const SOCKETS: Limits = Limits::new().tcp(2, 2048, 2048);
+net_storage!(ram, SOCKETS);
+
+enum Side<T, U> {
+    Tap(T),
+    Tunnel(U),
+}
+
+impl<T: Device, U: Device> Side<T, U> {
+    fn device(&mut self) -> &mut dyn Device {
+        match self {
+            Self::Tap(tap) => tap,
+            Self::Tunnel(tunnel) => tunnel,
+        }
+    }
+}
+
+impl<T: Device, U: Device> Device for Side<T, U> {
+    fn capabilities(&self) -> DeviceCapabilities {
+        match self {
+            Self::Tap(tap) => tap.capabilities(),
+            Self::Tunnel(tunnel) => tunnel.capabilities(),
+        }
+    }
+
+    fn receive(&mut self, now: Instant) -> Option<&[u8]> {
+        self.device().receive(now)
+    }
+
+    fn release(&mut self) {
+        self.device().release();
+    }
+
+    fn transmit(&mut self, now: Instant, len: usize) -> Option<&mut [u8]> {
+        self.device().transmit(now, len)
+    }
+
+    fn send(&mut self) {
+        self.device().send();
+    }
+}
+
+fn only_tcp_from_the_tunnel(packet: &mut Packet<'_>, hop: &mut Hop) -> Result<(), Refusal> {
+    match (packet.origin(), hop) {
+        (Origin::Port(TUNNEL), Hop::Port { port: TAP, .. })
+            if packet.protocol()? != IpProtocol::Tcp =>
+        {
+            Err(Refusal::Reject)
+        }
+        _ => Ok(()),
+    }
+}
+
+fn no_mail(packet: &mut Packet<'_>, _: &mut Hop) -> Result<(), Refusal> {
+    if packet.protocol()? != IpProtocol::Tcp {
+        return Ok(());
+    }
+    match packet.flow()? {
+        Some(flow) if flow.destination.port == 25 => Err(Refusal::Reject),
+        _ => Ok(()),
+    }
+}
+
+/// `config` is the `Net`'s, on `HardwareAddress::Ip`. `wait` sleeps until a
+/// device has a frame or the time given has come.
+pub fn no_heap<T: Device, U: Device, E>(
+    (tap, tap_mac, tap_random): (T, HardwareAddress, LinkSources),
+    (tunnel, tunnel_random): (U, LinkSources),
+    slots: &mut [Slot<1500>],
+    config: Config,
+    mut wait: impl FnMut(Option<Instant>) -> Result<Instant, E>,
+) -> Result<(), E>
+where
+    E: From<fictionet_router::Error> + From<fictionet_net::Error> + From<PrefixTooLong>,
+{
+    let machines = IpCidr::new(IpAddress::v4(198, 51, 100, 1), 24)?;
+    let near_end = IpCidr::new(IpAddress::v4(192, 0, 2, 2), 24)?;
+    let far_end = Ipv4Address::new(192, 0, 2, 1);
+    let mut now = Instant::ZERO;
+
+    let mut router = Router::new(
+        [
+            Port::new(Side::Tap(tap), tap_mac, tap_random, &[machines])?,
+            Port::new(
+                Side::Tunnel(tunnel),
+                HardwareAddress::Ip,
+                tunnel_random,
+                &[near_end],
+            )?,
+        ],
+        [(TUNNEL, Route::new_ipv4_gateway(far_end))],
+        (only_tcp_from_the_tunnel, no_mail),
+        slots,
+    )?;
+
+    let (mut rows, mut buffers) = (ram::Rows::new(), ram::Buffers::new());
+    let mut net = Net::builder(config).limits(SOCKETS).build_in(
+        rows.storage(&mut buffers),
+        &mut router,
+        now,
+    )?;
+    router.attach(&mut net)?;
+    let mut listener = net.listen(80)?;
+
+    loop {
+        router.poll(now);
+        net.poll(now, &mut router);
+        if let Some(stream) = net.accept(&mut listener)? {
+            net.tcp_mut(&stream).send(b"hello")?;
+            net.close(stream).map_err(fictionet_net::Error::from)?;
+        }
+        net.poll(now, &mut router);
+        now = wait(
+            [router.poll_at(now), net.poll_at(now)]
+                .into_iter()
+                .flatten()
+                .min(),
+        )?;
+    }
+}

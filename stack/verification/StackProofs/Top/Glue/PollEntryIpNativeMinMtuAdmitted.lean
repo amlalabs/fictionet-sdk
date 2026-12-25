@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollEntryIpNativePreparedUnsent
 import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
@@ -423,7 +424,7 @@ theorem ipNativeEvolvedRel_wake_spec
       (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
   intro r
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (ipMem R MB) s
+  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (ipMem R MB) s (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩)
     (let ⟨o, read, _⟩ := front_spec (ipMem R MB) s.host.icmp st.q.owed atSt.inv.owed; ⟨o, read⟩)
   refine ⟨w, hw_ok, fun hrec t hnot => ?_⟩
   obtain ⟨hlog, _⟩ := ipNativeEvolved_not_overdue_of_recoverable atSt.runsInit
@@ -471,10 +472,11 @@ theorem ipNativeEvolvedRel_want_of_header
   exact ⟨s', [], wanted, by simpa using next, (fun _ member => by cases member),
     (fun recoverable => by simpa using recoverable)⟩
 
-/-- The arrival, header and prepare continuations needed by native IP at the poll clock. -/
+/-- The expiry, arrival, header and prepare continuations needed by native IP at the poll clock. -/
 structure IpNativeAdmittedOperations (R MB : Usize)
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop) : Prop where
+  expire : IpExpireStep (IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor)
   arrive : ∀ {s l h} (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)),
       IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       s.host.now.val ≤ callTime now →
@@ -552,6 +554,7 @@ theorem ipNativeEvolvedRel_admittedClockSpec
       (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor)
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none where
   kept := fun rel => rel.kept
+  expireAt := operations.expire
   arriveAt := fun now b rel hclk => operations.arrive now b rel hclk
   call := fun now q adm rel => ipNativeEvolvedRel_call_spec now q rel adm
   pull := fun now rel => ipNativeEvolvedRel_pull_spec now rel

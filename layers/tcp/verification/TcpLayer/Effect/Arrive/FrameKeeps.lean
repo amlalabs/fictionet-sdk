@@ -27,16 +27,16 @@ theorem unread_of_ackReceiveStorage {row next : conn.Conn B E}
     row.recv_buffer.len = 0#usize → next.recv_buffer.len = 0#usize :=
   (congrArg (·.2.1.len) kept).trans
 
-theorem front_of_ackReceiveStorage {row next : conn.Conn B E}
-    (kept : ackReceiveStorage full next = ackReceiveStorage full row) :
-    next.recv_buffer.start.val ≤ row.recv_buffer.start.val :=
-  (congrArg (·.2.1.start.val) kept).le
-
 /-- The ACK leaves the timestamps on or off. -/
 private theorem stamps_of_ackReceiveStorage {row next : conn.Conn B E}
     (kept : ackReceiveStorage full next = ackReceiveStorage full row) :
     next.incarnation.agreed.stamps = row.incarnation.agreed.stamps :=
   congrArg (·.2.2.2.1.2.2.2) kept
+
+theorem front_of_ackReceiveStorage {row next : conn.Conn B E}
+    (kept : ackReceiveStorage full next = ackReceiveStorage full row) :
+    next.recv_buffer.start.val ≤ row.recv_buffer.start.val :=
+  (congrArg (·.2.1.start.val) kept).le
 
 theorem Keeps.of_frame {row next : conn.Conn B E} (frame : AckStorageFrame full row next) :
     Keeps next row :=

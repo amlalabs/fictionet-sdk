@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.ClockedAdvance
 import StackProofs.Top.Accept.DeviceClock
 import StackProofs.Top.Glue.PollNetTraceIpBeforeRan
+import StackProofs.Top.Glue.PollPublicPollJoinPullPhaseNative
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
 
@@ -77,16 +78,10 @@ theorem poll_maintenance_now {tcp : sockets.TcpMemory TM TE B G C O} {udp : sock
     (timeRead : fictionet_core.clock.micros_to_ms before.now.micros = ok before.stack.last_now)
     (run : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss')) :
     after.now.micros.val = max before.now.micros.val timestamp.micros.val := by
-  obtain ⟨timed, configured, _, _, _, native, -⟩ := public_maintenance_iff.mp run
-  obtain ⟨eff, advance⟩ := maintenanceClock_iff.mpr native.clock
-  have value := advance_time_now most timeRead advance
-  have routed : configured.now = timed.now := by
-    cases native.routes with
-    | none _ => rfl
-    | configured _ _ => rfl
-  rw [native.returned]
-  show configured.now.micros.val = _
-  rw [routed]
-  exact value
+  obtain ⟨_, timed, ready, _, _, advance, routes, -, pull⟩ := poll_maintenance_ran run
+  obtain ⟨_, _, _, _, _, calls⟩ := pull_phase_calls pull
+  have routed : ready.now = timed.now := by cases maintenanceRoutes_iff.mp routes <;> rfl
+  rw [calls.returned]
+  exact (congrArg (·.micros.val) routed).trans (advance_time_now most timeRead advance)
 
 end StackAcceptJoin

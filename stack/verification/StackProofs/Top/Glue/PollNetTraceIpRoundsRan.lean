@@ -105,9 +105,9 @@ theorem phase_steps {start out : p.State} {before changed resume : Bool}
     ∃ steps, PhaseSteps p isIp udpEmpty tcpIdle now start before steps ∧
       IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip out.ifaceState.stack.ip := by
   cases run with
-  | full drain =>
+  | full drain ended =>
     obtain ⟨_, made, ran⟩ := lower_drain_steps start.ifaceState start.sockets drain
-    exact ⟨_, .full drain made, ran⟩
+    exact ⟨_, .full drain made ended, ran.steps (.step (.one (.expire ended)))⟩
   | ready drain turns =>
     obtain ⟨_, made, ran⟩ := lower_drain_steps start.ifaceState start.sockets drain
     obtain ⟨_, then_, after⟩ := rounds_steps turns

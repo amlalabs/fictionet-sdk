@@ -69,7 +69,28 @@ private theorem take_set_of_lt {α : Type} (l : List α) (n i : Nat) (x : α) (h
         simp only [List.set_cons_succ, List.take_succ_cons, List.cons.injEq, true_and]
         exact ih n i (Nat.lt_of_succ_lt_succ h)
 
-private theorem minWake_exists_le (slots : List reasm.Slot) (t : Nat)
+private theorem minWake_gt_of_all (slots : List reasm.Slot) (t : Nat)
+    (ht : t < U64.max)
+    (hall : ∀ sl ∈ slots, sl.phase.isActive = true → t < slotWake sl.deadline) :
+    t < minWake slots U64.max := by
+  have haux : ∀ (l : List reasm.Slot) (acc : Nat),
+      t < acc → (∀ sl ∈ l, sl.phase.isActive = true → t < slotWake sl.deadline) →
+      t < minWake l acc := by
+    intro l
+    induction l with
+    | nil => intro acc hacc _; exact hacc
+    | cons sl rest ih =>
+      intro acc hacc hmem
+      unfold minWake; simp only [List.foldl_cons]
+      apply ih
+      · split_ifs with hc
+        · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+          exact hmem sl List.mem_cons_self hc.1
+        · exact hacc
+      · intro s hs; exact hmem s (List.mem_cons_of_mem _ hs)
+  exact haux slots U64.max ht hall
+
+theorem minWake_exists_le (slots : List reasm.Slot) (t : Nat)
     (ht : t < U64.max) (hle : minWake slots U64.max ≤ t) :
     ∃ sl ∈ slots, sl.phase.isActive = true ∧ slotWake sl.deadline ≤ t := by
   by_contra hnone

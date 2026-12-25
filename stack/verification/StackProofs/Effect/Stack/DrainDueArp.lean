@@ -1,3 +1,4 @@
+import IpLayer.Top.Wake
 import StackProofs.Effect.Stack.DrainPull
 
 open Aeneas Aeneas.Std Result
@@ -474,7 +475,8 @@ it), and advances the link's clock to `max(link.now, last_now)`. The ARP
 work left due is not slept on: unless the layer below deferred a frame at
 the link's clock, the next poll is at once (`last_now`); after such a
 deferral the link waits for its next time, so the next poll is the later
-of `last_now` and the earlier of that time and IP's identification wake.
+of `last_now` and the earliest of that time, IP's identification wake and
+the ends of the static routes that IP's clock has not reached.
 The premise `upward_notices ≤ 32` is new, as for `drain_link_up_quiescent_rfc`: a pull from a
 ring at the ordinary limit with an untold router retries the router report, and past the
 32-place ring that write fails, so without it the drain fails (Lean check: link owed_up_len =
@@ -509,8 +511,14 @@ theorem drain_link_up_due_arp {U : Type} (UpperInst : Upper U) (upper : U)
         Stack.next_poll_ms s' s'.last_now core.num.U64.MAX = ok (some s'.last_now)) ∧
       (LinkEffect.deferredAt s'.link.deferred s'.link.now = true →
         ∃ w, Stack.next_poll_ms s' s'.last_now core.num.U64.MAX = ok (some w) ∧
-          w.val = max s'.last_now.val (min (min (s'.link.now.val + 1) (U64.max - 1))
-            (IpEffect.identificationWake s.ip.host.ident4_wake))) := by
+          s'.last_now.val ≤ w.val ∧ ∀ t, s'.last_now.val ≤ t → (t < w.val ↔
+            t < min (s'.link.now.val + 1) (U64.max - 1) ∧
+            t < (if s.ip.host.ident4_wake.val = 0 then U64.max
+              else min s.ip.host.ident4_wake.val (U64.max - 1)) ∧
+            (∀ route ∈ s'.ip.host.routes4.val.take s'.ip.host.routes4_len.val,
+              s'.ip.host.now.val < route.expires_at.val → t < route.expires_at.val) ∧
+            ∀ route ∈ s'.ip.host.routes6.val.take s'.ip.host.routes6_len.val,
+              s'.ip.host.now.val < route.expires_at.val → t < route.expires_at.val)) := by
   obtain ⟨l', ip', upper', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want, ident,
       lnow, _, moved⟩ :=
     drain_link_up_loop_quiet UpperInst hupper hfailed (pendingLinkDrain s.link) s.link s.ip upper s.last_now
@@ -576,18 +584,10 @@ theorem drain_link_up_due_arp {U : Type} (UpperInst : Upper U) (upper : U)
       | timer _ hno => exact absurd (Or.inr (Or.inl hle)) hno
     · simp only [hle, hd, Bool.false_eq_true, ↓reduceIte]
       exact ⟨_, rfl, rfl⟩
-  -- With no ICMP message owed, IP's wake is its three clocks.
-  have empty : s'.ip.host.icmp.len.val = 0 := congrArg UScalar.val ipQuiet
-  obtain ⟨iw, iwRun, heq⟩ := IpEffect.ip_wake_quiet (StackEffect.stackMem R MB) s'.ip empty
-  have iwVal : iw.val = IpEffect.identificationWake s.ip.host.ident4_wake := by
-    have iwBound : IpEffect.identificationWake s.ip.host.ident4_wake ≤ U64.max := by
-      simp only [IpEffect.identificationWake]
-      split <;> omega
-    have hmax := LinkLayerState.u64_max_val
-    change iw.val = min (IpEffect.identificationWake ip'.host.ident4_wake)
-      (min ip'.host.want_wake.val ip'.reasm.earliest.val) at heq
-    rw [ident, want, reasm, hwant, hreasm, hmax, Nat.min_self, Nat.min_eq_left iwBound] at heq
-    exact heq
+  -- With no ICMP message owed, a time is before IP's wake when it is before the identification and the routes' ends.
+  obtain ⟨iw, iwRun, ends⟩ := IpLayerTop.before_wake_iff (StackEffect.stackMem R MB) (s := s'.ip) rfl rfl ipQuiet
+    (want.trans hwant) ((congrArg (·.earliest) reasm).trans hreasm)
+  simp only [show s'.ip.host.ident4_wake = s.ip.host.ident4_wake from ident, Slice.from_val] at ends
   let lower : U64 := if lw < iw then lw else iw
   have lowerVal : lower.val = min lw.val iw.val := by
     dsimp only [lower]
@@ -642,15 +642,14 @@ theorem drain_link_up_due_arp {U : Type} (UpperInst : Upper U) (upper : U)
       have same : lower = s'.last_now := UScalar.eq_of_val_eq (by omega)
       simp [same]
   · intro hd
-    refine ⟨_, poll, ?_⟩
     rw [hd] at hlwv
     simp only [↓reduceIte] at hlwv
-    by_cases elapsed : lower < s'.last_now
-    · have early : lower.val < s'.last_now.val := elapsed
-      simp only [elapsed, ↓reduceIte]
+    refine ⟨_, poll, by split <;> scalar_tac, fun t after => ?_⟩
+    rw [← ends t, ← hlwv, ← Nat.lt_min, ← lowerVal]
+    split
+    · next elapsed =>
+      have elapsed : lower.val < s'.last_now.val := elapsed
       omega
-    · have late : ¬ lower.val < s'.last_now.val := elapsed
-      simp only [elapsed, ↓reduceIte]
-      omega
+    · rfl
 
 end StackDifftest

@@ -4,7 +4,6 @@ import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceStartUdp
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
-import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 import StackProofs.Top.Glue.PollPublicUdpUnboundIdle
 import StackProofs.Top.Glue.PollTcpTableRanAccept
 import StackProofs.Top.Glue.PollTcpTableRanClose
@@ -51,9 +50,7 @@ theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.Stat
   | pollIngressSingle _ _ _ ran => exact aged (public_poll_ingress_single_udp_aged storage entries ran)
   | pollEgress _ _ _ ran => exact aged (public_poll_egress_udp_aged storage entries ran)
   | syncSockets _ ran => exact aged (public_sync_udp_aged storage ran)
-  | pollMaintenance _ _ _ ran =>
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
-    exact idle
+  | pollMaintenance _ _ _ ran => exact aged (public_poll_maintenance_udp_aged storage entries ran)
   | learnNeighbour4 _ _ _ _ ran => exact aged (udpSocketUnblocked_aged storage (stack_learn_neighbour4_told ran).2)
   | addTcp _ _ ran => exact same (congrArg (·.udp) (tcp_add_only ran))
   | removeTcp _ _ _ _ ran => exact same (congrArg (·.udp) (tcp_remove_only ran))

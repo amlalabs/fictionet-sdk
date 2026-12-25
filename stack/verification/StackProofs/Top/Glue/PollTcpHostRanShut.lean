@@ -55,8 +55,7 @@ theorem TcpHostRan.nameKept (ran : TcpHostRan mem laws deviceMtu opens now host 
       (ih after (named_append named))
   | @received _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open now live data place owned some_ held consumed
-    exact (TcpTop.NameKept.of_holders (HoldersKept.of_consume laws place consumed rfl)).trans
-      (ih after (named_append named))
+    exact (TcpTop.NameKept.of_holders (.of_consume laws place consumed rfl)).trans (ih after (named_append named))
 
 variable {data : Slice U8} {answer : TcpSettleAnswer} {rest : List (TcpSettleCall × TcpSettleAnswer)}
 

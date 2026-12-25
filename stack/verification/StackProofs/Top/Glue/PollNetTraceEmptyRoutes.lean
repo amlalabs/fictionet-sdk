@@ -58,6 +58,7 @@ private theorem sixKeeper (start : StackEffect.StackIp R MB) : IpKeeper (SixAs s
   release ran := fun held => held.trans (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws ran))
   take_failed_v6 ran := fun held => held.trans (SameFitted.of_host (ip_take_failed_v6_keeps_now ran)).settled
   path_mtu_clock ran := fun held => held.trans ((SameFitted.of (IpLayerTop.path_mtu_clock_reads StackDriven.ipMem_laws ran)).settled)
+  expire ran := fun held => held.trans ((SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)).settled)
 
 /-- A poll with no addressing left to apply keeps the count, the limit and the MTU. -/
 private theorem poll_keeps_six {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D}
@@ -143,11 +144,12 @@ theorem ipAddrsSet {p : PublicProfile} {before : p.State} {m : PublicModel p} (r
     (fits : answer = true → EmptySixFitAddressing before.ifaceState.cx.device_ip_mtu next.cx.addressing) :
     EmptySixFitInterface next := by
   rcases set_ip_addrs_run ran with
-    ⟨rfl, rfl⟩ | ⟨rfl, _, refused⟩ | ⟨rfl, addressing, mid, addrs, configured, installed, rfl⟩
+    ⟨rfl, rfl⟩ | ⟨rfl, _, refused⟩ | ⟨rfl, addressing, mid, addrs, configured, installed, rfl⟩ | ⟨rfl, -, _, rfl⟩
   · exact at_
   · rw [iface_configure_false_eq refused]; exact at_
   · have kept := at_.configured reached configured (fun _ => installed ▸ fits rfl)
     exact ⟨kept.applied, kept.context, kept.routes, kept.six, kept.room⟩
+  · exact ⟨at_.applied, at_.context, at_.routes, at_.six, at_.room⟩
 
 theorem polled {p : PublicProfile} {before after : p.State} (at_ : EmptySixFitInterface before.ifaceState)
     {timestamp : time.Instant} {answer : iface.PollResult}

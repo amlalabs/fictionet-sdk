@@ -112,7 +112,7 @@ theorem NameShut.of_release (rel : TcpRel mem laws config key cookieKey deviceMt
     cases asked
     exact names'.released _ row slot (SlotSome.unique left slot ▸ holder.1)
   | kept held _ over =>
-    obtain ⟨old, prior, as_⟩ := held.back _ row slot
+    obtain ⟨old, prior, as_, -⟩ := held.back _ row slot
     cases owner : old.orphaned with
     | true => exact as_.1.shut (names.released _ old prior owner)
     | false =>

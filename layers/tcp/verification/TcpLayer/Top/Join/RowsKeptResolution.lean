@@ -39,7 +39,7 @@ theorem RowsRel.of_failed (laws : TcpStorageLaws mem) {count : Usize} {now token
         if row.incarnation.wait_v6 = token then 0#u64 else row.incarnation.wait_v6 := by
     intro row
     unfold TcpEffect.failIfWaiting
-    split <;> exact ⟨.of_eq rfl, rfl⟩
+    split <;> exact ⟨⟨.of_eq rfl, le_rfl⟩, rfl⟩
   refine ⟨fun i row slot => ?_, fun i old slot => ⟨_, (slots i _).mpr ⟨old, slot, rfl⟩, same old⟩,
     counted.trans countRead.symm⟩
   obtain ⟨old, prior, rfl⟩ := (slots i row).mp slot

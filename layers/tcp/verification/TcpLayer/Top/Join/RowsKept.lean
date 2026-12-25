@@ -59,14 +59,10 @@ variable {B E : Type} {a b c : conn.Conn B E}
 theorem HeldAs.of_eq (same : (b.generation, b.orphaned, (TcpEffect.holder b).2) =
     (a.generation, a.orphaned, (TcpEffect.holder a).2)) : HeldAs a b := by
   simp only [TcpEffect.holder, Prod.mk.injEq] at same
-  obtain ⟨generation, orphaned, state, fin, unread, unsent, received⟩ := same
+  obtain ⟨generation, orphaned, state, fin, unread, unsent, received, -⟩ := same
   exact ⟨generation, orphaned, by unfold TcpEffect.SendShut; rw [state, fin]; exact id, state.trans,
     fun _ => unread.trans, fun empty now => unsent.trans (empty (state.symm.trans now)),
-    fun past => .inr ⟨state ▸ past, received.1.ge⟩⟩
-
-theorem HeldFront.of_eq (same : (b.generation, b.orphaned, (TcpEffect.holder b).2) =
-    (a.generation, a.orphaned, (TcpEffect.holder a).2)) : HeldFront a b :=
-  ⟨.of_eq same, (congrArg (·.2.2.2.2.2.2.2.val) same).le⟩
+    fun past => .inr ⟨state ▸ past, received.ge⟩⟩
 
 theorem HeldAs.refl (row : conn.Conn B E) : HeldAs row row := .of_eq rfl
 

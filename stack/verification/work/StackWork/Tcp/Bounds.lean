@@ -81,7 +81,7 @@ def deferredBound : Nat := 41
 def singleRowIdleWakeBound : Nat := 3
 
 /-- `unblocked`: every row's deferral mark cleared, one walk over the `n` rows. -/
-def unblockedBound (n : Nat) : Nat := 21 * n + 4
+def unblockedBound (n : Nat) : Nat := 22 * n + 4
 
 /-- `pull`: the clock stepped and one walk over the `n` rows for a report. -/
 def pullBound (n : Nat) : Nat := 5 * n + 6
@@ -185,7 +185,7 @@ def offerBound (R E F S : Nat) : Nat := 150 + 2 * planRowBound R E F S
 /-- `Tcp.choose_len`: the clock and the deferred rows cleared (a walk over
 the `n` rows), then a walk over the `n` rows offering each at most twice (a
 row offered once to move its owed reset, then again for its own segment). -/
-def chooseLenBound (n R E F S : Nat) : Nat := 12 + 21 * n + n * (1 + 2 * offerBound R E F S)
+def chooseLenBound (n R E F S : Nat) : Nat := 12 + 22 * n + n * (1 + 2 * offerBound R E F S)
 
 /-- `prepare`: one step, `Tcp.choose_len`, and the request of the reset or
 the row chosen. -/

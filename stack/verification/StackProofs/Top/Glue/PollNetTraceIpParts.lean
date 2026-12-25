@@ -44,6 +44,8 @@ inductive IpStepKind (T : Type) where
   | pull
   /-- A lower step, a step of TCP or one of UDP, with the native state it started from and the one it returned. -/
   | lower (turn : T)
+  /-- The end of the reassemblies past their deadline, when the device has no room for a frame. -/
+  | expire
   | tcp (turn : T)
   | udp (turn : T)
 

@@ -52,108 +52,116 @@ def discovery.Link.router_advertised
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp)
   := do
-  match read.header with
-  | fictionet_proto_link.ndp.Header.RouterSolicitation => ok self
-  | fictionet_proto_link.ndp.Header.RouterAdvertisement cur_hop_limit _ _
-    router_lifetime reachable_time retrans_timer =>
-    let before ← nd.Nd.entry memoryMemoryInst self.nd envelope.source
-    let after1 ← nd.ra_learn read.slla before
-    let self1 ←
-      discovery.Link.apply6 memoryMemoryInst self now envelope.source after1
-        nd.NO_ACTIONS discovery.Confirmed.No
-    let i ←
-      if cur_hop_limit != 0#u8
-      then ok cur_hop_limit
-      else ok self1.nd.cur_hop_limit
-    let reachable ←
-      discovery.clamp_ms reachable_time nd.MAX_REACHABLE_TIME_MS
-    let (t, i1, t1, t2, i2, i3, i4, i5, i6, i7, i8, i9, s, s1, i10, told, i11,
-      t3, e, i12, i13, w, w1, i14) ←
-      if (reachable != 0#u64) && (reachable != self1.nd.base_reachable_ms)
-      then
-        do
-        let (i15, n) ←
-          nd.Nd.sample_reachable memoryMemoryInst
-            { self1.nd with base_reachable_ms := reachable, cur_hop_limit := i
-            } reachable
-        ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, i15,
-          n.retrans_ms, n.cur_hop_limit, n.link_mtu, n.dad_transmits,
-          n.solicitations, n.solicit_at, n.random, n.nonces, n.generation,
-          n.router_told, n.router_next, n.dests, n.enabled, n.enabled_at,
-          n.rs_delay, n.last_rs, n.ns_unheld, n.dest_next)
-      else
-        ok (self1.nd.own, self1.nd.own_len, self1.nd.cache, self1.nd.routers,
-          self1.nd.base_reachable_ms, self1.nd.reachable_ms,
-          self1.nd.retrans_ms, i, self1.nd.link_mtu, self1.nd.dad_transmits,
-          self1.nd.solicitations, self1.nd.solicit_at, self1.nd.random,
-          self1.nd.nonces, self1.nd.generation, self1.nd.router_told,
-          self1.nd.router_next, self1.nd.dests, self1.nd.enabled,
-          self1.nd.enabled_at, self1.nd.rs_delay, self1.nd.last_rs,
-          self1.nd.ns_unheld, self1.nd.dest_next)
-    let i15 ←
-      if retrans_timer != 0#u32
-      then
-        do
-        let i16 ← lift (core.convert.num.FromU64U32.from core.num.U32.MAX)
-        discovery.clamp_ms retrans_timer i16
-      else ok i4
-    let i16 ← if read.mtu != 0#u32
-                then ok read.mtu
-                else ok i6
-    let self2 ←
-      discovery.Link.router_lifetime memoryMemoryInst
-        {
-          self1
-            with
-            nd :=
+  let b ← memoryMemoryInst.IS_ROUTER
+  if b
+  then ok self
+  else
+    match read.header with
+    | fictionet_proto_link.ndp.Header.RouterSolicitation => ok self
+    | fictionet_proto_link.ndp.Header.RouterAdvertisement cur_hop_limit _ _
+      router_lifetime reachable_time retrans_timer =>
+      let before ← nd.Nd.entry memoryMemoryInst self.nd envelope.source
+      let after1 ← nd.ra_learn read.slla before
+      let self1 ←
+        discovery.Link.apply6 memoryMemoryInst self now envelope.source after1
+          nd.NO_ACTIONS discovery.Confirmed.No
+      let i ←
+        if cur_hop_limit != 0#u8
+        then ok cur_hop_limit
+        else ok self1.nd.cur_hop_limit
+      let reachable ←
+        discovery.clamp_ms reachable_time nd.MAX_REACHABLE_TIME_MS
+      let (t, i1, t1, t2, i2, i3, i4, i5, i6, i7, i8, i9, s, s1, i10, told,
+        i11, t3, e, i12, i13, w, w1, i14) ←
+        if (reachable != 0#u64) && (reachable != self1.nd.base_reachable_ms)
+        then
+          do
+          let (i15, n) ←
+            nd.Nd.sample_reachable memoryMemoryInst
               {
-                own := t,
-                own_len := i1,
-                cache := t1,
-                routers := t2,
-                base_reachable_ms := i2,
-                reachable_ms := i3,
-                retrans_ms := i15,
-                cur_hop_limit := i5,
-                link_mtu := i16,
-                dad_transmits := i7,
-                solicitations := i8,
-                solicit_at := i9,
-                random := s,
-                nonces := s1,
-                generation := i10,
-                router_told := told,
-                router_next := i11,
-                dests := t3,
-                enabled := e,
-                enabled_at := i12,
-                rs_delay := i13,
-                last_rs := w,
-                ns_unheld := w1,
-                dest_next := i14
-              }
-        } now envelope.source router_lifetime
-    let self3 ←
-      if ((self2.nd.cur_hop_limit != self1.nd.cur_hop_limit) ||
-        (self2.nd.link_mtu != self1.nd.link_mtu)) && (self2.nd.router_told =
-        told)
-      then discovery.Link.owe_parameters memoryMemoryInst self2
-      else ok self2
-    let self4 ←
-      if router_lifetime != 0#u16
+                self1.nd
+                  with
+                  base_reachable_ms := reachable, cur_hop_limit := i
+              } reachable
+          ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, i15,
+            n.retrans_ms, n.cur_hop_limit, n.link_mtu, n.dad_transmits,
+            n.solicitations, n.solicit_at, n.random, n.nonces, n.generation,
+            n.router_told, n.router_next, n.dests, n.enabled, n.enabled_at,
+            n.rs_delay, n.last_rs, n.ns_unheld, n.dest_next)
+        else
+          ok (self1.nd.own, self1.nd.own_len, self1.nd.cache, self1.nd.routers,
+            self1.nd.base_reachable_ms, self1.nd.reachable_ms,
+            self1.nd.retrans_ms, i, self1.nd.link_mtu, self1.nd.dad_transmits,
+            self1.nd.solicitations, self1.nd.solicit_at, self1.nd.random,
+            self1.nd.nonces, self1.nd.generation, self1.nd.router_told,
+            self1.nd.router_next, self1.nd.dests, self1.nd.enabled,
+            self1.nd.enabled_at, self1.nd.rs_delay, self1.nd.last_rs,
+            self1.nd.ns_unheld, self1.nd.dest_next)
+      let i15 ←
+        if retrans_timer != 0#u32
+        then
+          do
+          let i16 ← lift (core.convert.num.FromU64U32.from core.num.U32.MAX)
+          discovery.clamp_ms retrans_timer i16
+        else ok i4
+      let i16 ← if read.mtu != 0#u32
+                  then ok read.mtu
+                  else ok i6
+      let self2 ←
+        discovery.Link.router_lifetime memoryMemoryInst
+          {
+            self1
+              with
+              nd :=
+                {
+                  own := t,
+                  own_len := i1,
+                  cache := t1,
+                  routers := t2,
+                  base_reachable_ms := i2,
+                  reachable_ms := i3,
+                  retrans_ms := i15,
+                  cur_hop_limit := i5,
+                  link_mtu := i16,
+                  dad_transmits := i7,
+                  solicitations := i8,
+                  solicit_at := i9,
+                  random := s,
+                  nonces := s1,
+                  generation := i10,
+                  router_told := told,
+                  router_next := i11,
+                  dests := t3,
+                  enabled := e,
+                  enabled_at := i12,
+                  rs_delay := i13,
+                  last_rs := w,
+                  ns_unheld := w1,
+                  dest_next := i14
+                }
+          } now envelope.source router_lifetime
+      let self3 ←
+        if ((self2.nd.cur_hop_limit != self1.nd.cur_hop_limit) ||
+          (self2.nd.link_mtu != self1.nd.link_mtu)) && (self2.nd.router_told =
+          told)
+        then discovery.Link.owe_parameters memoryMemoryInst self2
+        else ok self2
+      let self4 ←
+        if router_lifetime != 0#u16
+        then
+          ok
+            { self3 with nd := { self3.nd with solicit_at := core.num.U64.MAX }
+            }
+        else ok self3
+      if ((reachable != 0#u64) && (reachable != self1.nd.base_reachable_ms)) ||
+        (retrans_timer != 0#u32)
       then
-        ok
-          { self3 with nd := { self3.nd with solicit_at := core.num.U64.MAX } }
-      else ok self3
-    if ((reachable != 0#u64) && (reachable != self1.nd.base_reachable_ms)) ||
-      (retrans_timer != 0#u32)
-    then
-      let self5 ← discovery.Link.refresh_deadlines memoryMemoryInst self4
-      let i17 ← discovery.Link.next_due memoryMemoryInst self5
-      ok { self5 with due := i17 }
-    else ok self4
-  | fictionet_proto_link.ndp.Header.NeighborSolicitation _ => ok self
-  | fictionet_proto_link.ndp.Header.NeighborAdvertisement _ _ _ _ => ok self
-  | fictionet_proto_link.ndp.Header.Redirect _ _ => ok self
+        let self5 ← discovery.Link.refresh_deadlines memoryMemoryInst self4
+        let i17 ← discovery.Link.next_due memoryMemoryInst self5
+        ok { self5 with due := i17 }
+      else ok self4
+    | fictionet_proto_link.ndp.Header.NeighborSolicitation _ => ok self
+    | fictionet_proto_link.ndp.Header.NeighborAdvertisement _ _ _ _ => ok self
+    | fictionet_proto_link.ndp.Header.Redirect _ _ => ok self
 
 end fictionet_layer_link

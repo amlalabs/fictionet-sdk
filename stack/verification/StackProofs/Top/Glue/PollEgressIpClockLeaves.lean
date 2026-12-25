@@ -327,7 +327,7 @@ theorem ip_expire_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s s' : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {bound : Nat}
     (h : fictionet_layer_ip.Ip.expire mem s now = ok s')
-    (hs : s.host.now.val ≤ bound) (hn : now.val ≤ bound) :
+    (hs : s.host.now.val ≤ bound) (hn : Machines.callTime now ≤ bound) :
     s'.host.now.val ≤ bound ∧ v4SlotOf s'.host = v4SlotOf s.host := by
   have hLoop : ∀ (n1 : U64), n1.val ≤ bound →
       ∀ (ip : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (at_ : Usize) res,
@@ -367,7 +367,9 @@ theorem ip_expire_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
       · cases Library.ok_inj hrun; exact ⟨hip, rfl⟩
   unfold fictionet_layer_ip.Ip.expire at h
   obtain ⟨n1, hct, h⟩ := Library.bind_ok_inv h
-  have hn1 : n1.val ≤ bound := (call_time_val_le hct).trans hn
+  have hn1 : n1.val ≤ bound := by
+    rw [Machines.call_time_eq] at hct
+    rw [← Library.ok_inj hct, Machines.callNow_val]; exact hn
   obtain ⟨⟨h0, t, t1, i, i1, i2, i3, i4, o, i5⟩, hrun, h⟩ := Library.bind_ok_inv h
   simp only [Std.uncurry_apply_pair] at h
   cases Library.ok_inj h
@@ -490,7 +492,7 @@ theorem ip_prepare_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
       have heff_le : eff.val ≤ bound := by
         split at heff <;> (cases Library.ok_inj heff; first | exact hn1 | exact hh2_le)
       pop hexp; split at hexp
-      · exact (ip_expire_keeps hexp hh2_le heff_le).1
+      · exact (ip_expire_keeps hexp hh2_le ((Nat.min_le_left ..).trans heff_le)).1
       · cases Library.ok_inj hexp; exact hh2_le
     · cases Library.ok_inj hexp; exact hh2_le
   obtain ⟨front, _, h⟩ := Library.bind_ok_inv h

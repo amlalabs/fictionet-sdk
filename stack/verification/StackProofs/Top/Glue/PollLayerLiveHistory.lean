@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollIpStaticExpire
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametric
 import StackProofs.Top.Glue.PollHeadline
 import StackProofs.Top.Glue.PollTcpEgressConcreteSteps
@@ -435,6 +436,7 @@ theorem openLayerLive_of_constructors
       retries := linkIp_transports_calls (ipMem R MB) tcpMem udpMem
       resi := networkResolution
       res := transportResolution
+      expires₂ := ipRelHosts_expireStep
       start₁ := start₁
       start₂ := start₂
       start₃ := openStart
