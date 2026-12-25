@@ -21,14 +21,21 @@ theorem slice4_word {bytes : List UInt8} {at_ : Nat} (long : at_ + 4 ≤ bytes.l
   rw [← value]
   exact Nat.mod_eq_of_lt (by simpa using u32_lt word)
 
+private theorem be32_small (bytes : List UInt8) (at_ : Nat) : be32 bytes at_ < 2 ^ 32 := by
+  rw [← beNat_slice4]; exact beNat_lt _ _ _
+
+theorem wireSource4_val (bytes : List UInt8) : (wireSource4 bytes).val = v4Src bytes :=
+  Nat.mod_eq_of_lt (be32_small bytes 12)
+
+theorem wireDestination4_val (bytes : List UInt8) : (wireDestination4 bytes).val = v4Dst bytes :=
+  Nat.mod_eq_of_lt (be32_small bytes 16)
+
 /-- The path of a datagram, by the words of its header. -/
 theorem key4_words {bytes : List UInt8} (long : 20 ≤ bytes.length) : Whole.key4 bytes =
     ⟨false, natBytes 4 (wireSource4 bytes).val, natBytes 4 (wireDestination4 bytes).val, (wireTos4 bytes).val⟩ := by
-  have small (at_ : Nat) : be32 bytes at_ < 2 ^ 32 := by
-    rw [← beNat_slice4]; exact beNat_lt _ _ _
   rw [Whole.key4, source4, destination4,
-    slice4_word (word := wireSource4 bytes) (by omega) (Nat.mod_eq_of_lt (small 12)),
-    slice4_word (word := wireDestination4 bytes) (by omega) (Nat.mod_eq_of_lt (small 16))]
+    slice4_word (word := wireSource4 bytes) (by omega) (wireSource4_val bytes),
+    slice4_word (word := wireDestination4 bytes) (by omega) (wireDestination4_val bytes)]
   exact congrArg (PathKey.mk _ _ _) (Nat.mod_eq_of_lt (Ipv4Encode.byteAt_lt bytes 1)).symm
 
 end IpLayerTop
