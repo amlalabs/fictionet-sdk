@@ -1,6 +1,7 @@
 import IpLayer.Top.FrontWritten
 import IpLayer.Top.HeaderDestination4
 import IpLayer.Top.Runs.NotTcp
+import LinkLayer.Top.Mtu.Ipv6Up
 import LinkLayer.Top.PreparedFrame
 import StackProofs.Top.Accept.StepsWrote
 import StackProofs.Top.Accept.SynInFrame
@@ -109,7 +110,8 @@ private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicMo
       cases turn.iface.stack.link.medium <;> simp [linkHeader, linkRoom, isIpMediumBool, fictionet_layer_link.HEADER]
     have reads (i : Nat) : octet (packetIn turn.iface.stack.link.medium
         (DeviceTransmitFrame.throughLink write).operation.emitted.val) i = FictionetSpec.Ip.byteAt f.bytes i := by
-      rw [show (DeviceTransmitFrame.throughLink write).operation.emitted = write.emitted from rfl, packetIn, octet_drop, is, octet_zeros, room_, ← octet_drop, carries, ← bytes]
+      rw [show (DeviceTransmitFrame.throughLink write).operation.emitted = write.emitted from rfl,
+        packetIn, octet_drop, is, octet_zeros, room_, ← octet_drop, carries, ← bytes]
       exact (byteAt_ipWire ..).symm
     simp only [reads] at names
     unfold IpLayerTop.NotTcp at plain
