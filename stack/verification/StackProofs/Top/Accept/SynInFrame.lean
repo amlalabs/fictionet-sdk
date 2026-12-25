@@ -9,7 +9,7 @@ peer's (`CarriesUnit.syn`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_datagrams (IpSend)
-open TcpProtoSpec
+open TcpProtoSpec TcpProtoSpec.HostCalls
 open TcpLayerTopJoin (SynBetween)
 
 set_option autoImplicit false
@@ -28,8 +28,11 @@ theorem octet_zeros (l : List U8) (n i : Nat) : octet (l ++ List.replicate n 0#u
     split <;> rfl
 
 private theorem octetsOf_inj {a b : addresses.Address} (same : octetsOf a = octetsOf b) : a = b := by
-  cases a <;> cases b <;>
-    first | exact congrArg _ (Subtype.ext same) | exact absurd (congrArg List.length same) (by simp [octetsOf])
+  cases a <;> cases b
+  · exact congrArg addresses.Address.V4 (Std.Array.ext _ _ same)
+  · exact absurd (congrArg List.length same) (by simp [octetsOf])
+  · exact absurd (congrArg List.length same) (by simp [octetsOf])
+  · exact congrArg addresses.Address.V6 (Std.Array.ext _ _ same)
 
 /-- An address field of a packet is the same with zeros behind the packet. -/
 private theorem field_zeros {packet : List U8} {n at_ long : Nat} {a b : addresses.Address}
@@ -50,7 +53,7 @@ private theorem header_reads (octets : List U8) :
   refine ⟨?_, ?_, ?_, ?_⟩ <;> simp only [parseHeader, be16At, be32At, octet_] <;> try rfl
   have small (i : Nat) : octet octets i < 256 := octet_lt octets i
   have := small 4; have := small 5; have := small 6; have := small 7
-  simp only [long, word, UInt32.toNat_ofNat']
+  simp only [long, word, UInt32.toNat_ofNat', Nat.reduceAdd]
   omega
 
 /-- **A SYN of a flow in the frame of a unit** is the unit's segment, and the unit is TCP's from the flow's address to
