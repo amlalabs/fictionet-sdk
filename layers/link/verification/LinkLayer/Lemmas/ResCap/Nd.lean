@@ -36,10 +36,13 @@ local macro "read_finish_state" state:ident : tactic => `(tactic| (
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨⟨stamped, _, _, _⟩, stamp, h⟩ := result_bind_eq_ok h
   have state_eq : ∃ serial, stamped = { $state with resolution_serial := serial } := by
     split at stamp
     · obtain ⟨_, -, stamp⟩ := result_bind_eq_ok stamp
+      obtain ⟨_, -, stamp⟩ := result_bind_eq_ok stamp
       obtain ⟨⟨next, deadline⟩, timer, stamp⟩ := result_bind_eq_ok stamp
       have same := congrArg Prod.fst (Library.ok_inj stamp)
       dsimp only at same

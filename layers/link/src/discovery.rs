@@ -515,17 +515,18 @@ impl<M: Memory> Link<M> {
             entry: en,
             since: before.since,
             deadline: before.deadline,
-            sent: before.sent,
+            sent: if moved { 0 } else { before.sent },
             failed: false,
             want_ns,
             ns_spaced_from,
+            confirmed: if fresh { When::Never } else { before.confirmed },
         };
         let confirms = matches!(confirmed, Confirmed::Yes) & matches!(en.reach, Reach::Reachable);
         let re_solicit = !moved & !matches!(actions.solicit, Solicit::Nothing);
         if moved | confirms | re_solicit {
             place.since = now;
-            if moved {
-                place.sent = 0;
+            if matches!(en.reach, Reach::Reachable) {
+                place.confirmed = When::At(now);
             }
             place.deadline = match en.reach {
                 Reach::Reachable => active_at(now.saturating_add(self.nd.reachable_ms)),

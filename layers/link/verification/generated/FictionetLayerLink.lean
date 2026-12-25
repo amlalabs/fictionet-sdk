@@ -84,6 +84,7 @@ public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_DELAY_FIRST_PROBE_TIME_MS
 public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_first_empty_loop
+public import FictionetLayerLink.Groups.nd_place_age
 public import FictionetLayerLink.Groups.nd_Claim
 public import FictionetLayerLink.Groups.nd_place_rank
 public import FictionetLayerLink.Groups.nd_PLACE_RANKS

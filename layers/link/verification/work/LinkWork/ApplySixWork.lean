@@ -11,7 +11,7 @@ set_option autoImplicit false
 namespace fictionet_layer_link.Counted
 
 private noncomputable def victimWork : Nat :=
-  1 + (2 + (10 + (nd.claim_most.cost + (1 + 8 * (3 + nd.place_rank.cost + 2)))))
+  1 + (2 + (10 + (1 + 8 * (3 + nd.place_rank.cost + nd.place_age.cost + nd.may_take.cost + 2))))
 
 /-- Sum of the charged calls in the counted update body. The two remaining
     nonconstant subcalls are supplied separately. -/

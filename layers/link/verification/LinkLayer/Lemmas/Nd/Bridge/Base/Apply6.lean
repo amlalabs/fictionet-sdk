@@ -416,7 +416,7 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
         fun hq_s ha_r => apply6_preserves_quiescent inv addr after hs'_eq hpost hq_s ha_r⟩
     · intro e he
       rcases (hsil e he).2 with hevict | hretarget | ⟨hunsendable, _⟩
-      · exact Or.inl hevict
+      · exact Or.inl (hevict.evicts hsol_none)
       · exact Or.inr (Or.inr hretarget)
       · exact Or.inr (Or.inl hunsendable)
   · -- `addr = 0#u128 ∨ addr.val / 2 ^ 120 = 0xff`: then `after = none`!

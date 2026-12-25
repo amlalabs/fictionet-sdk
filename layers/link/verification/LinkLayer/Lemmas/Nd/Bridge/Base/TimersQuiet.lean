@@ -354,7 +354,8 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
               have inv1 := clear_due_failed_slot_stateInv inv place.val hpl8 n hn_get hnz hfl hdl hs1_eq hc_val
               refine ⟨s1, ?_, by rw [hs1_eq], hoth1, inv1, Or.inr ⟨n, hn_get, hfl, hdl, hslot0⟩⟩
               have hd_nT : decide (¬ True) = false := by decide
-              have hn_eq' : nd.Neighbour6.mk n.address n.resolution n.entry n.since n.deadline n.sent true nd.Solicit.Nothing n.ns_spaced_from = n := by
+              have hn_eq' : nd.Neighbour6.mk n.address n.resolution n.entry n.since n.deadline n.sent true nd.Solicit.Nothing n.ns_spaced_from
+                  n.confirmed = n := by
                 cases n; simp only at hwn hfl; subst hwn; subst hfl; rfl
               simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc,
                 hd_nT, Bool.false_and, Bool.false_eq_true, decide_eq_true hdl, Bool.true_and, hn_eq']
@@ -366,7 +367,8 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
                 fun _ _ _ => rfl, inv, Or.inl ⟨rfl, fun n' hn' _ hf => by
                   rw [hn_get, Option.some.injEq] at hn'; subst hn'; rw [hfl] at hf; cases hf⟩⟩
               have hd_nT : decide (¬ True) = false := by decide
-              have hn_eq' : nd.Neighbour6.mk n.address n.resolution n.entry n.since n.deadline n.sent false nd.Solicit.Nothing n.ns_spaced_from = n := by
+              have hn_eq' : nd.Neighbour6.mk n.address n.resolution n.entry n.since n.deadline n.sent false nd.Solicit.Nothing n.ns_spaced_from
+                  n.confirmed = n := by
                 cases n; simp only at hwn hfl; subst hwn; subst hfl; rfl
               simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc,
                 hd_nT, Bool.false_and, Bool.false_eq_true, decide_eq_true hdl, Bool.true_and, hn_eq']
