@@ -83,20 +83,21 @@ theorem mem_tookBelow {B U W D Bl Ab Rq Ur Rd Rf Q A N : Type}
       | _ => cases hy
     · exact mem_tookBelow y nr nf nw es (done ++ [e]) hy
 
-/-- Every input from above of a run is the reading of one input, or the
+/-- Every input from above of a run is the reading of one that crossed, or the
 reading's release. -/
 theorem mem_tookAbove {B U W D Bl Ab Rq Ur Rd Rf Q A N : Type}
     {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)} :
     ∀ (h done : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (y : W), y ∈ tookAbove rd done h →
-      (∃ d w, y = rd.above d w) ∨ y ∈ rd.released.toList
+      (∃ d w, .above w ∈ h ∧ y = rd.above d w) ∨ y ∈ rd.released.toList
   | [], _, _, hy => by simp [tookAbove] at hy
   | e :: es, done, y, hy => by
     simp only [tookAbove, List.mem_append] at hy
     rcases hy with hy | hy
     · cases e <;> simp at hy
-      · exact Or.inl ⟨_, _, hy⟩
+      · exact Or.inl ⟨_, _, List.mem_cons_self .., hy⟩
       · exact Or.inr (by simpa using hy)
-    · exact mem_tookAbove es (done ++ [e]) y hy
+    · exact (mem_tookAbove es (done ++ [e]) y hy).imp_left fun ⟨d, w, crossed, reads⟩ =>
+        ⟨d, w, List.mem_cons_of_mem _ crossed, reads⟩
 
 /-- The reading's OPEN calls give an active OPEN a local address and no route. -/
 theorem tcpReading_above_openActive {d : List (Told (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
@@ -223,11 +224,11 @@ theorem tagged_routeFree {l : List (CallsEv Msg)} {h : List LayerEv}
       subst he; subst hu
       rcases openActive_above hmem hev with ⟨o, ho⟩ | ⟨n, hn⟩
       · rw [above] at ho
-        rcases mem_tookAbove h [] _ ho with ⟨d, w, hread⟩ | hrel
+        rcases mem_tookAbove h [] _ ho with ⟨d, w, -, hread⟩ | hrel
         · exact tcpReading_above_openActive (Or.inl ⟨o, hread.symm⟩)
         · simp [tcpReading] at hrel
       · rw [above] at hn
-        rcases mem_tookAbove h [] _ hn with ⟨d, w, hread⟩ | hrel
+        rcases mem_tookAbove h [] _ hn with ⟨d, w, -, hread⟩ | hrel
         · exact tcpReading_above_openActive (Or.inr ⟨n, hread.symm⟩)
         · simp [tcpReading] at hrel
     | dropped => rw [hev] at he; simp [entries] at he

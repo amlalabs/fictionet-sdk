@@ -9,7 +9,7 @@ import StackProofs.Top.Glue.PollNativeGivenSetters
 an IPv6 address on a link under 1280 octets, or an address no host may hold.
 
 `addressesRefused` says the clause for one public call of a state where Link's device MTU is the one of
-the settings. No theorem here says that of every state of a run, so there is no run theorem. -/
+the settings; `CallRan.noAddresses` says it for each call of a program. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 

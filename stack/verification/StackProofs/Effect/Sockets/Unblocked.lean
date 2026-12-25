@@ -33,15 +33,14 @@ theorem socket_unblocked_ran (run : sockets.SocketSet.Insts.Fictionet_stackUpper
   obtain rfl := Library.ok_inj run
   exact ⟨host, us, clears, unblocks, rfl⟩
 
-/-- `UdpSockets::unblock` leaves the entries. -/
-theorem udp_unblock_entries {us us' : sockets.udp.UdpSockets UM UE U P D A}
-    (run : sockets.udp.UdpSockets.unblock udp us = ok us') : us'.entries = us.entries := by
-  unfold sockets.udp.UdpSockets.unblock sockets.udp.UdpSockets.unblock_cold at run
+/-- The UDP sockets' `unblock` leaves their entries. -/
+theorem udp_unblock_entries {u u' : sockets.udp.UdpSockets UM UE U P D A}
+    (run : sockets.udp.UdpSockets.unblock udp u = ok u') : u'.entries = u.entries := by
+  unfold sockets.udp.UdpSockets.unblock at run
   split at run
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    rfl
-  · cases Library.ok_inj run
-    rfl
+  · unfold sockets.udp.UdpSockets.unblock_cold at run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run; rfl
+  · cases Library.ok_inj run; rfl
 
 end StackEffect

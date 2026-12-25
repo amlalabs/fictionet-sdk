@@ -1,3 +1,5 @@
+import StackProofs.Top.Glue.PollAppliedHeldQuiet
+import StackProofs.Top.Glue.PollLinkAddressesKept
 import StackProofs.Top.Glue.PollNetTraceSettings
 import StackProofs.Top.Glue.PollPublicPollJoinStackClock
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
@@ -7,6 +9,7 @@ import StackProofs.Top.Glue.PollPublicMaintenanceLower
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollPullRoutes
 import StackProofs.Top.Glue.PollEntryLinkNoticeReachability
 import StackProofs.Top.Glue.PollUdpAnyIpCopied
+import StackProofs.Top.Glue.PollNetTraceLinkHeld
 import StackProofs.Top.Glue.PollNetTraceStepQuietLink
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
 
@@ -154,6 +157,8 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
     PublicQuietStep p PublicNoneSent before (before.withStack after) := by
   intro m at_
   have routes := stack_poll_maintenance_now_keeps_installed_routes _ run
+  have called := maintenance_now_keeps_link linkCalled_keeps run at_.lower.called
+  have addrs4 := maintenance_now_keeps_link (held4_keeps _) run rfl
   unfold Stack.poll_maintenance_now at run
   obtain ⟨⟨linked, lower, _⟩, pull, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨moved, _⟩, sync, run⟩ := Library.bind_ok_inv run
@@ -228,13 +233,25 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
       have addresses : lower.addresses = before.ifaceState.stack.addresses := by cases pulled <;> rfl
       refine (congrArg (fun s : Stack p.R p.MB => (addressListsOf s.addresses).any_ip) (kept rfl)).trans ?_
       rw [addresses]; exact at_.lower.anyIpCopied.trans routes.anyIp.symm
+  have sizesCopied : PayloadsAt m.base.mtu.val after.sizes := by
+    obtain ⟨_, _, _, _, kept, copied⟩ := maintenance_sync_generation sync
+    cases moved with
+    | true =>
+      obtain ⟨sameLink, sameIp, _⟩ := copied_preserves_layers (copied rfl)
+      obtain ⟨ip, link⟩ := m.base.device_mtus reached
+      exact stack_copied_sizes (copied rfl) (sameIp ▸ ip) (sameLink ▸ link)
+    | false =>
+      have sizes : lower.sizes = before.ifaceState.stack.sizes := by cases pulled <;> rfl
+      rw [kept rfl, sizes]; exact at_.lower.sizesCopied
   have lower' : PublicLowerReached p { before.ifaceState with stack := after }
       (m.lowerWent m.applied target le (maintenanceLinkEvents records) ie ihe ⟨after.ip⟩) :=
-    ⟨reached, ready, sources', anyIpCopied,
-      medium.trans at_.lower.medium, marked, at_.lower.deviceMtu, maxTime,
-      timeRead, at_.lower.installed.of_same routes, ⟨rfl⟩⟩
+    { at_.lower with
+      lower := reached, ready, sources := sources', anyIpCopied, sizesCopied, medium := medium.trans at_.lower.medium, marked
+      maxTime, timeRead, installed := at_.lower.installed.of_same routes, owed := ⟨rfl⟩, called
+      held := .quiet (m := m) at_.lower reached addrs4 linkNormal events.alone.linked ipQuiet }
   exact .lower_alone at_ lower' events.alone frames (syncLimit.trans pullLimit) rfl rfl ipQuiet linkNormal
     linkStamped ipStamped
+    (fun b mem => by obtain ⟨_, _, h⟩ := List.mem_flatMap.mp mem; simp [Machines.Calls.pulled] at h)
     ⟨(ipOwedOutputs_append _ _).trans (by rw [silent, List.append_nil]), events.alone.units rfl⟩
 
 #print axioms MaintenanceIpEvents.alone

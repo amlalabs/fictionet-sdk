@@ -49,7 +49,7 @@ theorem broadcast_hop4_iff_station_isIpv4Broadcast {s : ArrayLink}
   constructor
   · rintro (h | ⟨h3, hmem⟩ | h)
     · exact Or.inl (hmax.mpr h)
-    · exact Or.inr (Or.inr ⟨_, _, _, _, hbytes, hlow.mpr h3, (hagree address h3).mpr hmem⟩)
+    · exact Or.inr (Or.inr ⟨_, _, _, _, hbytes, hlow.mpr h3, (hagree.mem address).mpr hmem⟩)
     · exact Or.inr (Or.inl (hlocal.mpr h))
   · rintro (hlim | hloc | ⟨a, b, d, last, heq, hmod, hmem⟩)
     · exact Or.inl (hmax.mp hlim)
@@ -57,6 +57,6 @@ theorem broadcast_hop4_iff_station_isIpv4Broadcast {s : ArrayLink}
     · have hlast : last = _root_.Link.ofWire (Wire.byte address.val) := by
         rw [hbytes] at heq; cases heq; rfl
       have h3 : (address &&& 3#u32) = 3#u32 := hlow.mp (hlast ▸ hmod)
-      exact Or.inr (Or.inl ⟨h3, (hagree address h3).mp hmem⟩)
+      exact Or.inr (Or.inl ⟨h3, (hagree.mem address).mp hmem⟩)
 
 end LinkLayerForm

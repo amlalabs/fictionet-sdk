@@ -130,8 +130,9 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     intro p hp; simp [hq_not_ns p hp]
   -- The owed rings.
   obtain ⟨dropped0, live0, hperm0, hdrop0, hlive0⟩ := inv.owed_nd_rel
-  have hdrop0_m : ∀ x ∈ dropped0, m = true :=
-    fun x hx => missedAt_of_dropped_mem inv hm hperm0 hdrop0 hx
+  have hdrop0_m : ∀ x ∈ dropped0, (q.nd.assigned x.target = true ∧
+        (q.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧ m = true :=
+    fun x hx => ⟨(hdrop0 x hx).1, missedAt_of_dropped_mem inv hm hperm0 hdrop0 hx⟩
   have harps' : owedArps (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) =
       owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
     rw [hring', owedArps_filter_nd_only]
@@ -263,7 +264,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
             rw [hnds'] at ho'; exact List.mem_of_mem_filter ho')
         case owedNdRel =>
           refine ⟨dropped0.filter p_sol, live0.filter p_sol, hperm',
-            fun x hx => Or.inl (hdrop0_m x (List.mem_of_mem_filter hx)), ?_⟩
+            fun x hx => (hdrop0_m x (List.mem_of_mem_filter hx)).imp_right .inl, ?_⟩
           have hcongr : ∀ out sol, NdNaRel c q s.address out sol →
               NdNaRel c (apply6FailureQBase s q n.address m) s.address out sol :=
             fun out sol hrel => ndNaRel_congr hrel rfl rfl (fun a => by

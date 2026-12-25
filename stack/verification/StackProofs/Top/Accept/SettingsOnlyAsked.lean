@@ -89,7 +89,7 @@ theorem link_setting_asked (low : call.LowerShown seen) (e : LinkConfigEv)
     unfold LearnShown at shown
     split at shown
     · rw [shown] at here; cases here
-    · obtain ⟨own, ⟨-, is⟩ | ⟨-, is⟩⟩ := shown <;> rw [is] at here
+    · obtain ⟨own, -, ⟨-, is⟩ | ⟨-, is⟩⟩ := shown <;> rw [is] at here
       · obtain ⟨_, -, rfl⟩ := List.mem_map.mp here
         exact ⟨fun _ => nofun, fun _ _ _ => nofun⟩
       · rcases List.mem_append.mp here with normal | last
@@ -100,10 +100,10 @@ theorem link_setting_asked (low : call.LowerShown seen) (e : LinkConfigEv)
   all_goals first
     | (rw [low.1] at here; cases here)
     | obtain ⟨_, quiet⟩ := low
-      exact ⟨fun a same => absurd same ((quiet.linkQuiet e here).1 a),
-        fun a m clock same => absurd same ((quiet.linkQuiet e here).2 a m clock)⟩
+      exact ⟨fun a same => absurd same ((quiet.linkNormal e here).quiet.1 a),
+        fun a m clock same => absurd same ((quiet.linkNormal e here).quiet.2.1 a m clock)⟩
     | exact ⟨fun a same => absurd same ((low.2.1 e here).1 a),
-        fun a m clock same => absurd same ((low.2.1 e here).2 a m clock)⟩
+        fun a m clock same => absurd same ((low.2.1 e here).2.1 a m clock)⟩
 
 /-- **The five clauses for one public call**, of what a step that shows the call's law added to the
 records. -/

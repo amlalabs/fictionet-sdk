@@ -397,7 +397,7 @@ theorem emptyRoutes_staged_outer_receive_frames
       next.stack.link.medium = s.stack.link.medium ∧ AdmittedNativePollReady udp next after ∧
       AdmittedStagedOuter bundle linkLaws next.stack final := by
   have lowerReady := (receive_frames_keeps_ready isIp acquiring driver tcp udp run ready.lowerReady).1
-  obtain ⟨primary, addresses⟩ := receive_frames_keeps_udp_source_fields isIp acquiring driver tcp udp run
+  obtain ⟨primary, addresses, _⟩ := receive_frames_keeps_udp_source_fields isIp acquiring driver tcp udp run
   have native := (receive_frames_loop_iff isIp acquiring driver tcp udp tick s d before false _).mp run
   obtain ⟨frames, control', final, trace, flag, joinedRun, kept, quietTcp, quietUdp,
     networkPending, transportPending, nowEq, contextEq, changedEq, clockEq, turnEq,

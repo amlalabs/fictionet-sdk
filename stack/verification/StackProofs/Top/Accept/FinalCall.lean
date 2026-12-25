@@ -1,10 +1,12 @@
 import StackProofs.Top.Accept.AtRestRefused
-import StackProofs.Top.Accept.FinalOpenSaw
+import StackProofs.Top.Accept.CallItems
 import StackProofs.Top.Accept.FinalOpenTells
 import StackProofs.Top.Accept.FinalRecords
 import StackProofs.Top.Accept.FinalShows
 import StackProofs.Top.Accept.Replays
 import StackProofs.Top.Accept.RunStepsShown
+import StackProofs.Top.Glue.PollNetTraceCallSaw
+import StackProofs.Top.Glue.PollNetTraceStepLowerShown
 
 /-! # The last join: the law of one call
 
@@ -56,11 +58,11 @@ theorem callReplays (s : Settings) (n : Nat) :
   intro iface iface' sockets sockets' D driver device left call g r stands
   obtain ⟨dev, m, stood⟩ := stands
   have stood' := stood.on driver device
-  obtain ⟨next, seen, entries, calls, saw, ordered, low, there⟩ := FinalOpen.call_saw stood'.with_.reached call
+  obtain ⟨next, seen, entries, calls, saw, ordered, there⟩ := public_call_saw stood'.with_.reached call
   obtain ⟨⟨step, ran⟩, -⟩ := run_step call stood'.with_.reached
-  obtain ⟨items, read⟩ := FinalOpen.call_items stood'.with_.reached saw ordered.valid there
+  obtain ⟨items, read⟩ := call_items saw
   have c : CallRan codeOffsets s n call (modelOn m driver) next seen entries calls items g r step :=
-    ⟨stood', saw, ordered, low, there, ran, read⟩
+    ⟨stood', saw, ordered, saw.lowerShown, there, ran, read⟩
   obtain ⟨told, tells, placed⟩ := FinalOpen.tells c
   have hold := c.recordsHold
   exact ⟨step, recordsSeen seen items, told, CallRan.tcpNow g step, ran, hold, c.callShows hold, tells,

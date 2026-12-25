@@ -77,20 +77,6 @@ private theorem count_within (count : Usize) (small : count < 8#usize) :
   unfold address_count
   simp only [maximum, Std.bind_ok, small, ↓reduceIte]
 
-private theorem empty_prefix {α : Type} {n : Usize} (a : Array α n) :
-    core.array.Array.index (core.ops.index.IndexSlice
-      (core.slice.index.SliceIndexRangeToUsizeSlice α)) a { «end» := 0#usize } =
-      ok (initEmptySlice α) := by
-  obtain ⟨part, run, value⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := 0#usize }
-      a.to_slice (by simp [Slice.length, Array.val_to_slice]))
-  change core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := 0#usize } a.to_slice = _
-  rw [run]
-  congr 1
-  apply Slice.ext
-  rw [value.1]
-  simp [initEmptySlice, List.slice]
-
 /-- The configured routed loopback stack: the readbacks the first poll and the
 next-hop selection use. -/
 structure RoutedLoopbackReady (r0 r1 : routes.Route4) (s : Stack R0 MB0) : Prop where
@@ -219,7 +205,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
     unfold routedLoopbackAddressing bareIpLoopbackAddressing iface.Addressing.NONE; rfl
   have routing : (routedLoopbackAddressing r0 r1).routing = routedLoopbackRouting r0 r1 := rfl
   let broadcasts := Array.repeat 4#usize 0#u32
-  obtain ⟨hostPlaces, linkPlaces, installed, hostHead, linkHead⟩ :=
+  obtain ⟨kept, hostPlaces, linkPlaces, keeps, installed, hostHead, linkHead⟩ :=
     bare_ip_loopback_install_address { s.ip.host with v4_len := 0#usize } link0 broadcasts rfl
       (by change 0#usize < s.ip.host.address_limits.1; rw [input.addressLimit]; decide)
       input.linkFits input.neighbours
@@ -414,7 +400,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
     simp only [↓reduceIte]
     refine thenOk (take_redirect4_unset s.ip s.last_now input.noRedirect) ?_
     refine thenOk input.loop0 ?_
-    refine thenOk installed ?_
+    refine thenOk keeps (thenOk installed ?_)
     refine thenOk (empty_prefix broadcasts) (thenOk (LinkLayerTop.has_no_ipv4_broadcasts link input.noBroadcasts _ rfl)
       (thenOk (a := link) rfl (thenOk hc2 (thenOk hc3 ?_))))
     exact thenOk installRun (thenOk configuredRun

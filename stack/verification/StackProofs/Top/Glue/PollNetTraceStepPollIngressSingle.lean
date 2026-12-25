@@ -16,8 +16,8 @@ theorem PublicCall.pollIngressSingle_steps {p : PublicProfile} {before : p.State
         before.dev before.sockets = ok (answer, next.toTuple)) :
     (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran : PublicCall p before
       next).StepsSaw model :=
-  let ⟨after, seen, valid, there, quiet, timed⟩ := PublicCall.pollIngressSingle_shows reached ran
-  ⟨after, seen, .poll _ rfl model after seen quiet timed, valid, there⟩
+  let ⟨after, seen, valid, there, kept, timed⟩ := PublicCall.pollIngressSingle_shows reached ran
+  ⟨after, seen, .poll _ rfl model after seen kept.toPublicPollQuiet kept.tcpReports kept.udpErrors timed, valid, there⟩
 
 #print axioms PublicCall.pollIngressSingle_steps
 

@@ -26,14 +26,6 @@ def readJoined : Reading → Bool
   | .hardware _ | .reassemblyTimeout _ | .source _ (some _) => true
   | _ => false
 
-theorem link (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    OnClock (linkRules s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) ∧
-      OnClock (linkDuties s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) := sorry
-
-theorem ip (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    OnClock (ipRules s) r.ipLog (recordsSeen seen items).ipLog (msOf step.now) ∧
-      OnClock (ipDuties s) r.ipLog (recordsSeen seen items).ipLog (msOf step.now) := sorry
-
 theorem tcp (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     OnClock (tcpRules codeOffsets s) r.tcpLog (recordsSeen seen items).tcpLog (if polls step.call then msOf step.now else g.tcpNow) := sorry
 

@@ -156,13 +156,13 @@ private theorem installed {s s' : LinkOfArrays} {t : U64} {address : U128} {anyc
 theorem request_meets_rfc (s : LinkOfArrays) (t : U64) (asked : fictionet_interface_packets.AddressRequest)
     (reached : Reached s) :
     ∃ s', discovery.Link.request ArraysMemory s t asked = ok s' ∧ Requested s t asked s' := by
-  obtain ⟨s', ran, left⟩ := reached.called.requested t asked
+  obtain ⟨s', ran, left⟩ := reached.called.choose_spec.requested t asked
   refine ⟨s', ran, ?_⟩
   cases asked with
   | Withdraw address => exact withdrawn left
   | Install address anycast preferred valid =>
     cases preferred <;> cases valid
-    case none.none => exact installed reached.called.ready.1.dad_transmits left
+    case none.none => exact installed reached.called.choose_spec.ready.1.dad_transmits left
     all_goals
       obtain rfl : s' = s := left
       exact ⟨fun carried => by simp [Carries] at carried, fun _ => ⟨rfl, rfl⟩⟩

@@ -35,8 +35,9 @@ theorem linkConfig_dropped_not_recoverable {c₀ : _root_.Link.Calls.Config}
     (hrun : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
     {dropped live : List _root_.Link.Calls.Solicited}
     (hperm : cs.state.nd.owedNa.Perm (dropped ++ live))
-    (hdrop : ∀ x ∈ dropped, cs.state.nd.missedDeadline = true ∨
-      ((cs.state.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+    (hdrop : ∀ x ∈ dropped, (cs.state.nd.assigned x.target = true ∧
+        (cs.state.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+      (cs.state.nd.missedDeadline = true ∨
         (isUnspecified x.ip.src = true ∨
           (cs.state.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
         x.received + 1000 < s.now.val ∧
@@ -44,7 +45,7 @@ theorem linkConfig_dropped_not_recoverable {c₀ : _root_.Link.Calls.Config}
     {x : _root_.Link.Calls.Solicited} (hx : x ∈ dropped) :
     ∀ t, s.now.val ≤ t → ¬ (linkConfigRfc c₀).Recoverable l t := by
   intro t ht
-  rcases hdrop x hx with hm | ⟨hany, hready, hlt, hnod⟩
+  rcases hdrop x hx with ⟨⟨-, hany⟩, hm | ⟨hready, hlt, hnod⟩⟩
   · exact linkConfig_missedDeadline_not_recoverable hrun hm t
   · have hod : cs.state.nd.Overdue (effectiveConfig c₀ cs) t := by
       refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hany, hready, ?_, ?_⟩)))⟩
@@ -183,7 +184,9 @@ theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
       LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' q' (max s.now.val (min now.val (U64.max - 1))))
     (hxs : ∀ t, Machines.Calls.Ev.deferred t ∉ xs := by
       intro t hmem
-      simp [deferred_not_mem_pulled, deferred_not_mem_answer] at hmem) :
+      simp [deferred_not_mem_pulled, deferred_not_mem_answer] at hmem)
+    (heard : (∀ b, .below b ∉ xs) ∨ ∀ e ∈ es, LinkLayerArp.TypedFrame e := by
+      exact .inl fun b there => by simp [below_not_mem_pulled] at there) :
     ∃ es_all q_fin, FinishLinkConfigPost c₀ s s' l cs now h xs q' es_all q_fin := by
   have hN : s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by
     rw [← inv'.clock_eq, hclk_eq]
@@ -245,6 +248,8 @@ theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
       { cs with state := qf } :=
     { runs := linkConfigRuns_append_normal body.runs hrun_all
       kept := hkept_all
+      typed := body.typed.extend fun e there => (List.mem_append.mp there).elim (LinkLayerArp.typedFrame_of_heard hb heard e)
+        fun last => LinkLayerArp.typedFrame_of_silent (flPost.silent e last).below_nil
       inv := flPost.inv
       solicit_at := hsol'
       cap_fresh := ⟨hcap', flPost.fresh⟩

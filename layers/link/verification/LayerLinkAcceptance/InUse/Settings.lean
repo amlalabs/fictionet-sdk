@@ -2,6 +2,7 @@ import LayerLinkAcceptance.InUse.Related
 import LinkLayer.Effect.ReceiveLimit.ConfigureAddress4
 import LinkLayer.Effect.ReceiveLimit.ConfigureBroadcasts
 import LinkLayer.Effect.ReceiveLimit.ConfigureRequest
+import LinkLayer.Top.CalledTables
 import LinkLayer.Top.Form.Setters.StationAddress
 import LinkLayer.Top.Learn
 
@@ -21,7 +22,7 @@ variable {medium : Medium} {mtu : U32} {c₀ : _root_.Link.Calls.Config}
 
 /-- With its limit taken away the link is one that calls lead to as well. -/
 private theorem Settled.unlimited {mtu : U32} {room : Usize} {s : ArrayLink} (settled : Settled mtu room s) :
-    LinkCalled (unboundedReceive s) :=
+    LinkCalled room True (unboundedReceive s) :=
   settled.called.set_receive_limit (limit := core.num.Usize.MAX) rfl
 
 /-- `arrive` returns for every frame, longer than the limit or not. -/
@@ -55,25 +56,25 @@ theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory
   set_receive_limit := by
     intro limit s t l h limit' rel
     have ran : Link.set_receive_limit Mem s limit' = ok { s with receive_limit := limit' } := rfl
-    exact ⟨_, ran, rfl, rel.1, rfl, .set_receive_limit rel.2.2.called ran, rel.2.2.settings⟩
+    exact ⟨_, ran, rfl, rel.1, rfl, .set_receive_limit rel.2.2.called ran, rel.2.2.device_mtu⟩
   address4 := by
     intro limit s t l h request rel
     obtain ⟨x, ran, clock, after⟩ := kind.address4 request rel.1
     obtain ⟨s', own, rfl, keeps⟩ := lift_link (call := (Link.address4 Mem · request)) (address4_kept Mem request) ran
     exact ⟨s', own, clock, after, keeps.trans rel.2.1,
-      rel.2.2.after (.address4 · own) fun K old => K.step old (address4_step_kept own)⟩
+      rel.2.2.after (.address4 · own) fun K old => K.step old (address4_step_kept own) id⟩
   set_ipv4_broadcasts := by
     intro limit s t l h broadcasts rel
     obtain ⟨x, ran, clock, after⟩ := kind.broadcasts broadcasts rel.1 rel.2.2.unlimited
     obtain ⟨s', own, rfl, keeps⟩ := lift_link (call := (Link.set_ipv4_broadcasts Mem · broadcasts))
       (set_ipv4_broadcasts_kept Mem broadcasts) ran
     have room : min (unboundedReceive s).broadcasts_capacity.val 4 = config.addresses.val := by
-      rw [show (unboundedReceive s).broadcasts_capacity = config.addresses from rel.2.2.broadcasts_capacity]
+      rw [show (unboundedReceive s).broadcasts_capacity = config.addresses from rel.2.2.called.places.1]
       exact Nat.min_eq_left four
     rw [room] at after
     exact ⟨s', own, clock, after, keeps.trans rel.2.1,
       .set_ipv4_broadcasts rel.2.2.called own,
-      (set_ipv4_broadcasts_settings own).2.trans rel.2.2.settings⟩
+      (congrArg (·.1) (set_ipv4_broadcasts_settings own).2).trans rel.2.2.device_mtu⟩
   request := by
     intro limit s t l h request rel
     obtain ⟨x, time, addresses, reports, ticks, ran, clock, one_time, early, on, after⟩ := kind.request request rel.1
@@ -99,14 +100,14 @@ theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory
         | false =>
           have ran := LinkHardware.set_hardware_addr_ethernet_valid Mem s mac is bad
           exact .inr ⟨station_individual bad, bad, ran, kind.station mac _ rfl rel.1, rel.2.1,
-            .set_hardware_addr rel.2.2.called ran, rel.2.2.settings⟩
+            .set_hardware_addr rel.2.2.called ran, rel.2.2.device_mtu⟩
   learn := by
     intro limit s t l h address mac rel
     obtain ⟨merged, s', ran, learned⟩ := rel.2.2.called.learned t address mac
     obtain ⟨open_, keeps⟩ := unbounded_receive_learn_neighbour core.num.Usize.MAX ran
     have after := kind.learn rel.1 (s' := unboundedReceive s') open_
     have settled : Settled mtu config.addresses s' :=
-      ⟨.learn rel.2.2.called ran, (settings_of_clockParts (learn_clockParts ran)).trans rel.2.2.settings⟩
+      ⟨.learn rel.2.2.called ran, (congrArg (·.1.1) (held_of_clockParts (learn_clockParts ran))).trans rel.2.2.device_mtu⟩
     refine ⟨merged, s', ran, learned, ?_⟩
     cases medium with
     | Ip => exact ⟨after, keeps.trans rel.2.1, settled⟩

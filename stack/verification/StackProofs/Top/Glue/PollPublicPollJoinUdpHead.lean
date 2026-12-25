@@ -162,7 +162,7 @@ theorem ordinary_holds (holds : UdpLedgerHolds accepted) {id : Nat} {entry : Pub
   | none => cases at_
   | some place =>
     cases place with
-    | source | bootstrap => cases at_
+    | source => cases at_
     | ordinary i k p =>
       unfold PublicUdpOrdinalEntry.ordinaryAt at at_
       change (if i = slot then some p else none) = some packet at at_
@@ -193,7 +193,7 @@ theorem source_holds (holds : UdpLedgerHolds accepted) {id : Nat} {entry : Publi
   | none => cases at_
   | some place =>
     cases place with
-    | ordinary | bootstrap => cases at_
+    | ordinary => cases at_
     | source e' =>
       obtain rfl := Option.some.inj at_
       have sends := held _ rfl

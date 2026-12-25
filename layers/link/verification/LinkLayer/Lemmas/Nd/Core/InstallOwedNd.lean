@@ -77,8 +77,9 @@ theorem install_owed_nd
     (LinkRecord.Keeps ([.owedUp, .owedUpLen, .due] ++ LinkRecord.ndParts) s1_a s') →
     (∀ a : _root_.Link.Nd.Ip6, a.toList = bytes16 address ↔ a = ip6Of address) →
     ∃ dropped live, q'.nd.owedNa.Perm (dropped ++ live) ∧
-          (∀ x ∈ dropped, q'.nd.missedDeadline = true ∨
-            ((q'.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+          (∀ x ∈ dropped, (q'.nd.assigned x.target = true ∧
+              (q'.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+            (q'.nd.missedDeadline = true ∨
               (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
                 (q'.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
               x.received + 1000 < s'.now.val ∧
@@ -100,8 +101,9 @@ theorem install_owed_nd
       funext a; exact Bool.and_comm _ _
     rw [← hcomm]
     exact h1
-  have hdrop_f : ∀ x ∈ dr.filter p_comb, q'.nd.missedDeadline = true ∨
-      ((q'.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+  have hdrop_f : ∀ x ∈ dr.filter p_comb, (q'.nd.assigned x.target = true ∧
+        (q'.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+      (q'.nd.missedDeadline = true ∨
         (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
           (q'.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
         x.received + 1000 < s'.now.val ∧
@@ -109,10 +111,10 @@ theorem install_owed_nd
     intro x hx
     obtain ⟨hx_dr, hx_pc⟩ := List.mem_filter.mp hx
     have hx_p : p_new x = true := (Bool.and_eq_true _ _).mp hx_pc |>.2
-    rcases hd x hx_dr with hmd | ⟨hany, hsrc, hexp⟩
-    · exact Or.inl (hm.mpr (Or.inl hmd))
-    · right; refine ⟨?_, hsrc, by rw [hs'_keep.now]; exact hexp⟩
-      by_cases hxa : x.target = ip6Of address
+    obtain ⟨⟨-, hany⟩, late⟩ := hd x hx_dr
+    refine ⟨⟨hx_p, ?_⟩,
+      late.imp (fun hmd => hm.mpr (Or.inl hmd)) fun ⟨hsrc, hexp⟩ => ⟨hsrc, by rw [hs'_keep.now]; exact hexp⟩⟩
+    · by_cases hxa : x.target = ip6Of address
       · have hnd_f : _root_.Link.Nd.Host.NeedsDad c.transmits anycast = false := by
           by_contra hnd_t
           have ht : _root_.Link.Nd.Host.NeedsDad c.transmits anycast = true := by

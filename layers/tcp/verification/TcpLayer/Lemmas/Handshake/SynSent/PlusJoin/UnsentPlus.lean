@@ -102,7 +102,7 @@ private theorem arrive_synSent_unsent_quiet_plus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
@@ -199,10 +199,10 @@ private theorem arrive_synSent_unsent_due_plus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after l' h →
-      0 < after.owed_len.val → (OwesPrepare (tcpTakes mem) after (effNow s now) ∨ HeldBack (tcpTakes mem) after (effNow s now)))
+      0 < after.owed_len.val → OwesReply mem after (effNow s now))
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey deviceMtu
       TcpLayerTopTimersTickRtoOk.TickDeferredDue)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -724,10 +724,10 @@ theorem arrive_synSent_unsent_plus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after l' h →
-      0 < after.owed_len.val → (OwesPrepare (tcpTakes mem) after (effNow s now) ∨ HeldBack (tcpTakes mem) after (effNow s now)))
+      0 < after.owed_len.val → OwesReply mem after (effNow s now))
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey deviceMtu
       TcpLayerTopTimersTickRtoOk.TickDeferredDue) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))

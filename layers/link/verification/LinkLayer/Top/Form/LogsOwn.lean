@@ -1,5 +1,6 @@
 import LinkLayer.Effect.ArriveOutcomes
 import LinkLayer.Top.AtLimit
+import LinkLayer.Top.Form.AnswersHeader
 import LinkLayer.Top.Form.EventSetting
 
 /-! # The link's calls log events of its own form
@@ -69,35 +70,7 @@ structure LogsOwn (c₀ : _root_.Link.Calls.Config) (rd : LinkReading)
           ((linkConfigRfc c₀).clock (l ++ es) now) ∧
         ∀ e ∈ es', ¬ e.IsSetting) ∧
       ∀ e ∈ es, ¬ e.IsSetting
-  header : ∀ {s l h} (rq : fictionet_interface_packets.Frame U32), Rel s l h → ∃ o prepared,
-    linkLayer.header s rq = ok (o, prepared) ∧ Rel prepared l h ∧ linkLayer.header prepared rq = ok (o, prepared) ∧
-    (∀ hd, o = .Now hd →
-      hd.len.val ≤ max 60 (14 + c₀.station.deviceMtu) ∧ hd.least.val ≤ max 60 (14 + c₀.station.deviceMtu) ∧
-      (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length → out.length - hd.len.val = rq.bytes.val →
-        ∃ s' out' es, linkLayer.wrap prepared now rq out = ok (s', out') ∧ out'.length = out.length ∧
-          out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-          (pad hd.least.val out'.val).length ≤ max 60 (14 + c₀.station.deviceMtu) ∧
-          Rel s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
-            .down (.unit hd.requested (pad hd.least.val out'.val))]) ∧
-          (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
-          OnTime (linkConfigRfc c₀) l es ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-          ∀ e ∈ es, ¬ e.IsSetting) ∧
-      ∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool), ∃ g,
-        headerRefusal linkLayer prepared hd.len selected f = ok g ∧ ∀ now : U64, ∃ es,
-          Rel prepared (l ++ es)
-            (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
-          (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
-          OnTime (linkConfigRfc c₀) l es ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-          ∀ e ∈ es, ¬ e.IsSetting) ∧
-    (o = .Later → ∀ (now : U64) s', linkLayer.want prepared now rq = ok s' →
-      ((∃ s₀, linkLayer.prepare s₀ now = ok (none, s)) ∨ ∃ waiting, linkLayer.header s' rq = ok (.Later, waiting)) →
-      Busy linkTakes s' now ∧ ∀ s'', linkLayer.prepare s' now = ok (none, s'') →
-        ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
-    (∀ f, o = .Never f → ∀ now : U64, ∃ es,
-      Rel prepared (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
-      (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
-      OnTime (linkConfigRfc c₀) l es ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-      ∀ e ∈ es, ¬ e.IsSetting)
+  header : ∀ {s l h} (rq : fictionet_interface_packets.Frame U32), Rel s l h → AnswersHeader c₀ Rel s l h rq
   want : ∀ {s l h} (now : U64) (rq : fictionet_interface_packets.Frame U32), Rel s l h →
     ∃ s' es, linkLayer.want s now rq = ok s' ∧ Rel s' (l ++ es) h ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
@@ -197,13 +170,14 @@ theorem LogsOwn.meets_with (logs : LogsOwn c₀ rd Rel) {P : List LinkConfigEv �
     · obtain ⟨len, least, wrap, refusal⟩ := answered hd given
       refine ⟨len, least, fun now out fits sized => ?_, fun f selected => ?_⟩
       · obtain ⟨s', out', es, wrapped, same, kept, padded, after, at_, on, plain⟩ := wrap now out fits sized
-        exact ⟨s', out', es, wrapped, same, kept, padded, ⟨after, own is plain⟩, at_, on⟩
+        exact ⟨s', out', es, wrapped, same, kept, padded, ⟨after, own is plain⟩, at_,
+          on _ le_rfl (Nat.le_succ _)⟩
       · obtain ⟨g, refused, each⟩ := refusal f selected
         refine ⟨g, refused, fun now => ?_⟩
         obtain ⟨es, after, at_, on, plain⟩ := each now
-        exact ⟨es, ⟨after, own is plain⟩, at_, on⟩
+        exact ⟨es, ⟨after, own is plain⟩, at_, on _ le_rfl⟩
     · obtain ⟨es, after, at_, on, plain⟩ := never f given now
-      exact ⟨es, ⟨after, own is plain⟩, at_, on⟩
+      exact ⟨es, ⟨after, own is plain⟩, at_, on _ le_rfl⟩
   case want =>
     obtain ⟨s', es, ran, after, at_, on, plain⟩ := logs.want now rq rel
     exact ⟨s', es, ran, ⟨after, own is plain⟩, at_, on⟩

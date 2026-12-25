@@ -637,7 +637,7 @@ theorem stationBroadcast4 {s : ArrayLink} {cfg : _root_.Link.Station.Config}
     have hwire : wire = bytes4 address := octets.trans (bytes4_from_be_bytes array).symm
     have listed : wire ∈ cfg.ipv4Broadcasts := by
       rw [hwire]
-      exact (agree address mask).mpr (by simpa only [Array.val_to_slice] using configured)
+      exact (agree.mem address).mpr (by simpa only [Array.val_to_slice] using configured)
     have last : (_root_.Link.ofWire (Wire.byte address.val)).toNat % 4 = 3 := by
       rw [LinkStationSend.ofWire_toNat, Wire.byte_val]
       have value := congrArg UScalar.val mask

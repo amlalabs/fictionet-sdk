@@ -15,9 +15,9 @@ set_option autoImplicit false
 namespace LinkLayerForm
 
 /-- A bare IP link relation fixes `c₀.bareIp = true`. -/
-theorem BareIpConfigRel.bareIp_true {c₀ : _root_.Link.Calls.Config}
+theorem BareIpLogRel.bareIp_true {ahead : Prop} {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : BareIpConfigRel c₀ s l h) : c₀.bareIp = true := by
+    (rel : BareIpLogRel ahead c₀ s l h) : c₀.bareIp = true := by
   obtain ⟨_, body⟩ := rel
   exact body.inv.bareIp_true
 
@@ -48,7 +48,7 @@ theorem DisabledV6EthClockRel.bareIp_false {c₀ : _root_.Link.Calls.Config}
     (rel : DisabledV6EthClockRel c₀ s t l h) : c₀.bareIp = false :=
   rel.at_target.bareIp_false
 
-#print axioms BareIpConfigRel.bareIp_true
+#print axioms BareIpLogRel.bareIp_true
 #print axioms LinkConfigRel.bareIp_false
 #print axioms DisabledV6EthConfigRel.bareIp_false
 #print axioms LinkClockRel.bareIp_false

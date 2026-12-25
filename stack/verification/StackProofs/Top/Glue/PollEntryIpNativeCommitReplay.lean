@@ -59,7 +59,7 @@ theorem IpNativeEvolvedAt.commit_step
     cfgBase := by
       show { c with gateway4 := change.gateway4, gateway6 := change.gateway6 } = _
       rw [atSt.cfgBase]
-    addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := atSt.places.kept (stack_configure_keeps_address_limits hcfg)
+    addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := atSt.places.kept (stack_configure_keeps_table_limits hcfg)
     runs := runs, inv := inv
     v6_entries := atSt.v6_entries
     kept := ⟨⟨_, init⟩,

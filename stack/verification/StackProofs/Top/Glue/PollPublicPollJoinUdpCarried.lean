@@ -30,7 +30,7 @@ theorem PublicUdpOrdinalEntry.Stays.mapSource (entry : PublicUdpOrdinalEntry) {f
     | some at_ =>
       cases at_ with
       | source e => obtain rfl := Option.some.inj new; exact holds_of_occ (keeps e) (old _ rfl)
-      | ordinary | bootstrap => obtain rfl := Option.some.inj new; exact old _ rfl
+      | ordinary => obtain rfl := Option.some.inj new; exact old _ rfl
 
 theorem PublicUdpOrdinalEntry.Stays.waitOrdinary (entry : PublicUdpOrdinalEntry) (hop : U64) :
     PublicUdpOrdinalEntry.Stays entry (entry.waitOrdinary hop) := by
@@ -53,9 +53,6 @@ theorem PublicUdpOrdinalEntry.Stays.headLeft {entry : PublicUdpOrdinalEntry} {sl
     | ordinary i k packet =>
       refine ⟨rfl, rfl, rfl, fun old place new => ?_⟩
       obtain rfl := Option.some.inj new; exact (old (.ordinary i k packet) rfl :)
-    | bootstrap i k =>
-      refine ⟨rfl, rfl, rfl, fun old place new => ?_⟩
-      obtain rfl := Option.some.inj new; exact (old (.bootstrap i k) rfl :)
     | source e =>
       have here : ¬ (e.settled.slot = slot ∧ e.settled.pos = 0) := by simpa using behind e rfl
       have moved : (PublicUdpOrdinalEntry.sourceHeadLeft slot ⟨accepted, pos, some (.source e), owed⟩).queued =
@@ -255,14 +252,16 @@ structure UdpCarried (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg)
 
 /-- From the history `next` UDP went on to the host `u`, and `items` passed, from any log that ends there. -/
 def UdpGoesOn (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts)
-    (n : Usize) (next : PublicSourceHistory) (ended : List (Nat × UdpOutcome)) (u : UdpState)
+    (n : Usize) (next : PublicSourceHistory) (accepted₀ : List PublicUdpOrdinalEntry)
+    (ended : List (Nat × UdpOutcome)) (u : UdpState)
     (items : List PublicUdpHistoryItem) : Prop :=
   ∃ (after : PublicSourceHistory) (ordinary : List RetainedUdpEvent) (log : PublicUdpLog)
     (accepted : List PublicUdpOrdinalEntry) (ends : List (Nat × UdpOutcome)) (owing : Option Nat),
-    after.ordinary = next.ordinary ++ ordinary ∧ after.log = next.log ++ log ∧
+    after.ordinary = next.ordinary ++ ordinary ∧ ordinary.filterMap writtenSettings = [] ∧ after.log = next.log ++ log ∧ log.sends = [] ∧
     (∀ {old l crossed}, old ++ l.sends = next.log.sends → PublicUdpCrossing old l crossed →
       PublicUdpCrossing old (l ++ log) (crossed ++ items)) ∧
-    UdpEndsRead accepted ends items ∧ UdpCarried mem c₀ facts₀ n u after accepted (ended ++ ends) owing
+    UdpEndsRead accepted ends items ∧ UdpCarried mem c₀ facts₀ n u after accepted (ended ++ ends) owing ∧
+    UdpBootstrapsKept accepted₀ accepted ∧ ∀ item ∈ log.model, ¬ UdpUserEvent item
 
 end Carried
 
@@ -283,42 +282,52 @@ variable {p : PublicProfile} {m : PublicModel p}
 theorem PublicUdpOn.carried {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHistoryItem}
     (on : PublicUdpOn m u h) : ∃ (next : PublicSourceHistory) (log : PublicUdpLog)
       (accepted : List PublicUdpOrdinalEntry) (ends : List (Nat × UdpOutcome)) (owing : Option Nat),
-      (∃ ordinary, next.ordinary = m.udp.ordinary ++ ordinary) ∧ next.log = m.udp.log ++ log ∧
+      UdpRunOn m next ∧ (next.log = m.udp.log ++ log ∧ log.sends = []) ∧
       PublicUdpCrossing m.udp.log.sends log h ∧ UdpSentRead next ends h ∧
+      UdpBootstrapsKept m.accepted accepted ∧ (∀ item ∈ log.model, ¬ UdpUserEvent item) ∧
       UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows u next
         accepted (m.ended ++ ends) owing :=
   let ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
-  ⟨next, log, accepted, ends, owing, at_.run, at_.logged, at_.crossing, ⟨accepted, at_.aligned.sends, at_.read⟩,
+  ⟨next, log, accepted, ends, owing, at_.run, ⟨at_.logged, at_.quiet⟩, at_.crossing, ⟨accepted, at_.aligned.sends, at_.read⟩,
+    at_.bootstraps, at_.noUdpCall,
     ⟨at_.ledger, at_.owing, at_.lookups, q, tagged, at_.state, at_.aligned⟩⟩
 
 theorem UdpCarried.on {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHistoryItem}
     {next : PublicSourceHistory} {log : PublicUdpLog} {accepted : List PublicUdpOrdinalEntry}
     {ends : List (Nat × UdpOutcome)} {owing : Option Nat}
     (carried : UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows u
-      next accepted (m.ended ++ ends) owing) (run : ∃ ordinary, next.ordinary = m.udp.ordinary ++ ordinary)
-    (logged : next.log = m.udp.log ++ log) (crossing : PublicUdpCrossing m.udp.log.sends log h)
-    (written : UdpSentRead next ends h) :
+      next accepted (m.ended ++ ends) owing) (run : UdpRunOn m next)
+    (logged : next.log = m.udp.log ++ log ∧ log.sends = []) (crossing : PublicUdpCrossing m.udp.log.sends log h)
+    (written : UdpSentRead next ends h) (bootstraps : UdpBootstrapsKept m.accepted accepted)
+    (noUdpCall : ∀ item ∈ log.model, ¬ UdpUserEvent item) :
     PublicUdpOn m u h :=
   let ⟨q, tagged, state, aligned⟩ := carried.state
   let ⟨_, sends, reads⟩ := written
   ⟨next, log, accepted, ends, owing, q, tagged,
-    ⟨run, logged, crossing, carried.ledger, carried.owes,
-      reads.kept (more := []) (by rw [aligned.sends, sends, List.append_nil]), carried.logged, state, aligned⟩⟩
+    ⟨run, logged.1, logged.2, crossing, carried.ledger, carried.owes,
+      reads.kept (more := []) (by rw [aligned.sends, sends, List.append_nil]), carried.logged, state, aligned,
+      bootstraps, noUdpCall⟩⟩
 
 theorem UdpGoesOn.on {u' : Udp p.UM p.U p.P p.Rows p.Addr} {h items : List PublicUdpHistoryItem}
-    {next : PublicSourceHistory} {log : PublicUdpLog} {ends : List (Nat × UdpOutcome)}
+    {next : PublicSourceHistory} {log : PublicUdpLog} {accepted₀ : List PublicUdpOrdinalEntry}
+    {ends : List (Nat × UdpOutcome)}
     (step : UdpGoesOn p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows next
-      (m.ended ++ ends) u' items) (run : ∃ ordinary, next.ordinary = m.udp.ordinary ++ ordinary)
-    (logged : next.log = m.udp.log ++ log) (crossing : PublicUdpCrossing m.udp.log.sends log h)
-    (written : UdpSentRead next ends h) :
+      accepted₀ (m.ended ++ ends) u' items) (run : UdpRunOn m next)
+    (logged : next.log = m.udp.log ++ log ∧ log.sends = []) (crossing : PublicUdpCrossing m.udp.log.sends log h)
+    (written : UdpSentRead next ends h) (bootstraps : UdpBootstrapsKept m.accepted accepted₀)
+    (noUdpCall : ∀ item ∈ log.model, ¬ UdpUserEvent item) :
     PublicUdpOn m u' (h ++ items) := by
-  obtain ⟨after, ordinary', log', accepted, ends', owing, run', logged', crosses, written', carried⟩ := step
-  obtain ⟨ordinary, run⟩ := run
+  obtain ⟨after, ordinary', log', accepted, ends', owing, run', unset, logged', quiet, crosses, written', carried,
+    boot', noUdpCall'⟩ := step
   obtain ⟨_, sends, reads⟩ := written
   refine UdpCarried.on (ends := ends ++ ends') (List.append_assoc .. ▸ carried)
-    ⟨ordinary ++ ordinary', by rw [run', run, List.append_assoc]⟩ (by rw [logged', logged, List.append_assoc])
-    (crosses (by rw [logged, PublicUdpLog.sends_append]) crossing)
+    (run.more run' (.none unset)) ⟨by rw [logged', logged.1, List.append_assoc], by
+      rw [PublicUdpLog.sends_append, logged.2, quiet]; rfl⟩
+    (crosses (by rw [logged.1, PublicUdpLog.sends_append]) crossing)
     ⟨accepted, UdpCarried.sends carried, (reads.kept (more := log'.sends) (by
       rw [UdpCarried.sends carried, sends, logged', PublicUdpLog.sends_append])).append written'⟩
+    (bootstraps.trans boot') (by
+      rw [PublicUdpLog.model_append]
+      exact List.forall_mem_append.mpr ⟨noUdpCall, noUdpCall'⟩)
 
 end StackGlue.Poll

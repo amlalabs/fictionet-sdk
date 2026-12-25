@@ -1,5 +1,5 @@
 import StackProofs.Top.Accept.FinalCall
-import StackProofs.Top.Accept.FinalOpenStart
+import StackProofs.Top.Accept.ProgramOfStart
 import StackProofs.Top.Accept.RecordsOfRun
 import StackProofs.Top.Glue.PollNetTraceStartReached
 
@@ -15,8 +15,14 @@ Why over the steps the code made: the text's `StepOf` holds the frames a step wr
 refused only by what the device says it kept, so on a device that keeps nothing a proof could choose
 them. `RunStepOf` fixes them to the device calls of the run, and no reader has to wonder.
 
-It is NOT PROVED: `callReplays` and `stands_start` rest on the open lemmas of the FinalOpen files, each
-of which is a `sorry`. The list of them is what the final theorem still lacks. -/
+It is NOT PROVED: `callReplays` rests on the open lemmas of the FinalOpen files, each of which is a
+`sorry`. The list of them is what the final theorem still lacks.
+
+COUNTED OPEN beside them: `public_call_saw`. It is proved as typed, but for a poll `Saw` does not say which
+events Link, IP and TCP logged, nor that no call of the user is among them; for a call on TCP it does not
+say that TCP named an OPEN alone; for `sync_sockets` it does not say that nothing passed UDP's sides. The
+open lemmas `tells` and `keepsProgram` need these. They go into `Saw` and are proved there; until then the
+count of what is open is the `sorry` lemmas and this one. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -28,8 +34,7 @@ open StackGlue.Poll StackAcceptJoin
 
 variable {p : PublicProfile}
 
-/-- A made network stands at the ledger and the records of `Replay.nil`. NOT proved: the ledger
-(`FinalOpen.programOf_start`). -/
+/-- A made network stands at the ledger and the records of `Replay.nil`. -/
 theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s : Settings}
     (run : MadeAsRun codeOffsets start s) {m : PublicModel p} (made : p.InitialModel start m)
     (reached : PublicReached p initial m) :
@@ -39,10 +44,10 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
     { with_ :=
         { reached := reached
           records := RecordsOf.start made made.tcpLog made.udpOrdinary
-          program := FinalOpen.programOf_start run made reached
+          program := programOf_start run made reached
           table := start.tcpTableKept reached }
       settings := .start start run made reached
-      starts := starts_at_station start made reached
+      starts := .of_start start made reached
       tcp := .start }⟩
 
 /-- **The whole stack, for the steps the code made.** NOT PROVED: it rests on the open lemmas of the

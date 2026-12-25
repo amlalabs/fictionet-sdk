@@ -347,9 +347,7 @@ theorem owed_na_emit_spec
             exact inv.owed_arp_rel
           case owedNdRel =>
             refine ⟨dropped, live1 ++ live2, hperm_post, fun x hx => ?_, ?_⟩
-            · rcases hdropped x hx with hmd | hrest
-              · exact Or.inl (hm.mpr (Or.inl hmd))
-              · exact Or.inr hrest
+            · exact (hdropped x hx).imp_right (.imp_left fun hmd => hm.mpr (Or.inl hmd))
             · rw [hring'', owedNds, List.filterMap_append]
               exact hlive'.imp fun {o1 o2} h => by
                 simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h))

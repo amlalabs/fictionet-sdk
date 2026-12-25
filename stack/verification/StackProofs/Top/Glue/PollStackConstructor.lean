@@ -1,4 +1,5 @@
 import LinkLayer.Top.HasIpv4Broadcasts
+import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Effect.Stack.FreshIp
 import StackProofs.Top.Glue.PollInitialIfaceReadback
 import StackProofs.Top.Glue.PollNativeSetGateway4Stages
@@ -29,7 +30,7 @@ private theorem runThen {α β : Type} {run : Result α} {a : α} {f : α → Re
     (first : run = ok a) (rest : f a = target) : (do let x ← run; f x) = target := by
   rw [first, Std.bind_ok, rest]
 
-private theorem initial_address_count :
+theorem initial_address_count :
     address_count 0#usize = ok 0#usize := by
   have maximum : fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT = ok 8#usize := by
     unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
@@ -40,7 +41,7 @@ private theorem initial_address_count :
   rw [maximum, Std.bind_ok]
   simp only [show (0#usize < 8#usize) = true by decide, ↓reduceIte]
 
-private theorem empty_prefix {α : Type} {n : Usize} (a : Array α n) :
+theorem empty_prefix {α : Type} {n : Usize} (a : Array α n) :
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeToUsizeSlice α)) a { «end» := 0#usize } =
       ok (initEmptySlice α) := by
@@ -54,7 +55,7 @@ private theorem empty_prefix {α : Type} {n : Usize} (a : Array α n) :
   rw [value.1]
   simp [initEmptySlice, List.slice]
 
-private theorem empty_addresses_valid :
+theorem empty_addresses_valid :
     fictionet_layer_ip.Ip.addrs_valid (ipMem R0 MB0)
       (initEmptySlice fictionet_layer_ip.Cidr4) (initEmptySlice fictionet_layer_ip.Cidr6) = ok true :=
   IpLayerTop.no_addresses_valid _ (by simp [initEmptySlice]) (by simp [initEmptySlice])
@@ -185,7 +186,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
        active.due, active.arp_due, active.deferred, active.last_deferral, active.prior_deferral) := by
     rw [StackEffect.configure_loop2_eq]; simp [active, LinkEffect.advancedLink, noOwn]
   have hc1 : Stack.configure_loop1 (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4)
-      0#usize ip.host active (Array.repeat 4#usize 0#u32) 0#usize 0#usize =
+      0#usize ip.host active 0#usize (Array.repeat 4#usize 0#u32) 0#usize 0#usize =
       ok (ip.host, active, Array.repeat 4#usize 0#u32, 0#usize) := by
     rw [StackEffect.configure_loop1_eq]
     simp
@@ -208,7 +209,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
       (runThen (empty_prefix _) (runThen (empty_prefix _) (runThen empty_addresses_valid ?_))))
     simp only [↓reduceIte]
     refine runThen (take_redirect4_unset ip now (ip_new_redirect_unset ipNew)) ?_
-    refine runThen (hc0 _ _) ?_
+    refine runThen (hc0 _ _) (runThen (StackEffect.kept_addrs4_none (link := active) noAddrs _ _) ?_)
     rw [host]
     refine runThen hc1 ?_
     refine runThen (empty_prefix _) (runThen (LinkLayerTop.has_no_ipv4_broadcasts active noBroadcasts _ rfl)

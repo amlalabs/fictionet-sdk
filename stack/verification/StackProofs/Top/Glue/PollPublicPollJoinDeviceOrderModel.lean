@@ -29,6 +29,7 @@ theorem PublicReached.recording {state : p.State} {m : PublicModel p} (reached :
   udp := { reached.udp with }
   crossed := { reached.crossed with }
   synced := reached.synced
+  linkLeft := reached.linkLeft
 
 theorem PublicReached.plain {state : p.State} {entries : List (PublicDeviceEntry p.D)} {m : PublicModel p.recording}
     (reached : PublicReached p.recording (PublicProfile.withEntries state entries) m) :
@@ -38,6 +39,7 @@ theorem PublicReached.plain {state : p.State} {entries : List (PublicDeviceEntry
   udp := { reached.udp with }
   crossed := { reached.crossed with }
   synced := reached.synced
+  linkLeft := reached.linkLeft
 
 /-- A write as the device of `p` sees it. -/
 def DeviceTransmitFrame.plain {D L : Type} : DeviceTransmitFrame (D × L) → DeviceTransmitFrame D
@@ -115,6 +117,7 @@ theorem PublicModel.Follows.plain {start : PublicModel p} {next : PublicModel p.
   udpRun := by rw [plain_udpSteps]; exact follows.udpRun
   udpLog := by rw [plain_udps]; exact follows.udpLog
   ended := by rw [plain_udpEnds]; exact follows.ended
+  bootstraps := follows.bootstraps
 
 #print axioms PublicReached.recording
 #print axioms PublicReached.plain

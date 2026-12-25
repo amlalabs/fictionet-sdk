@@ -641,7 +641,7 @@ theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
     | cons x rest =>
       exfalso
       have hx : x ∈ dropped := by rw [hd]; exact List.mem_cons_self
-      rcases hdrop x hx with hmd | ⟨hany, hready, hlt, hnd⟩
+      rcases hdrop x hx with ⟨⟨-, hany⟩, hmd | ⟨hready, hlt, hnd⟩⟩
       · rw [hnm'] at hmd; cases hmd
       · apply hnod'
         refine ⟨inv'.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hany, hready, ?_, ?_⟩)))⟩

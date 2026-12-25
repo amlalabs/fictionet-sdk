@@ -24,18 +24,17 @@ variable {p : PublicProfile} {m : PublicModel p} {before after : p.State} {turn 
 /-- What a transport step leaves of the interface and the socket tables. -/
 theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
     (step : PublicTurnStep turn isIp p.driver now before after went) (at_ : PublicPollAt p before m)
-    {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop} {control : Control} {H} {T : U64}
-    (joined : PublicJoinedSince m T clock (publicView after control) H) :
+    (was : PublicSynced p before m)
+    {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop} {control : Control} {H} {T : U64} {heard : Prop}
+    (joined : PublicJoinedSince m T clock heard (publicView after control) H) :
     PublicStepFrame before after m ∧ after.ifaceState.stack.last_now = before.ifaceState.stack.last_now := by
-  obtain ⟨_, _, ⟨_, ⟨_, _, ⟨_, link, _⟩, ⟨⟨_, ip, _⟩, _⟩, _⟩, _⟩, ⟨_, _, ⟨_, tcp, _⟩, _⟩, _⟩ := joined
+  have synced := joined.synced at_ was
+  obtain ⟨_, _, ⟨_, ⟨_, _, ⟨_, link, _⟩, _⟩, _⟩, _⟩ := joined
   obtain ⟨_, limit, generation⟩ := PublicTurnStep.unlimited step
   have medium : after.ifaceState.stack.link.medium = before.ifaceState.stack.link.medium := by
-    have link₁ := link.1
+    have link₁ := link.1.1
     rw [m.base.linkRel] at link₁
     exact (configuredLinkRelForMedium_media link₁).1.trans at_.lower.medium.symm
-  have synced : PublicSynced p after m := by
-    obtain ⟨_, _, top, _⟩ := id tcp
-    exact top.clock_inv.device_mtu_eq
   have marked : StackConfigGenMarked after.ifaceState.stack.config_gen := by
     rw [generation]; exact at_.lower.marked
   have table : UdpSocketOccupiedTable p.udp after.sockets.udp m.base.udpRows := by
@@ -49,25 +48,27 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
     cases turn with
     | First => exact at_.udp.rooms.tcpStep step
     | Second => exact at_.udp.rooms.udpStep p.storage.udpLayer p.storage.udpEntries step
-  obtain ⟨ready, sameNow, sameClock, ⟨sources, addresses⟩, routes, context, changed⟩ :
+  obtain ⟨ready, sameNow, sameClock, ⟨sources, addresses, sizes⟩, link, routes, context, changed⟩ :
       LowerStackReady after.ifaceState.stack ∧ after.ifaceState.now = before.ifaceState.now ∧
       after.ifaceState.stack.last_now = before.ifaceState.stack.last_now ∧
       UdpSourceCacheEq before.ifaceState.stack after.ifaceState.stack ∧
+      (∀ {P}, LinkKeeps P → P before.ifaceState.stack.link → P after.ifaceState.stack.link) ∧
       SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host ∧
       after.ifaceState.cx = before.ifaceState.cx ∧ after.ifaceState.changed = before.ifaceState.changed := by
     cases turn with
     | First =>
       obtain ⟨ready, sameNow, sameClock⟩ := tcp_step_keeps_ready isIp p.driver p.tcp p.udp step at_.lower.ready
-      exact ⟨ready, sameNow, sameClock, tcp_step_keeps_cache step, tcp_step_keeps_installed_routes isIp p.driver p.tcp p.udp step⟩
+      exact ⟨ready, sameNow, sameClock, tcp_step_keeps_cache step, (tcp_step_keeps_link · step),
+        tcp_step_keeps_installed_routes isIp p.driver p.tcp p.udp step⟩
     | Second =>
       obtain ⟨ready, sameNow, sameClock⟩ := udp_step_keeps_ready isIp p.driver p.tcp p.udp step at_.lower.ready
-      exact ⟨ready, sameNow, sameClock, udp_step_keeps_cache step, udp_step_keeps_installed_routes isIp p.driver p.tcp p.udp step⟩
-  exact ⟨{ ready, medium, marked, limit, changed, table, synced
-           addressing := by rw [context]
+      exact ⟨ready, sameNow, sameClock, udp_step_keeps_cache step, (udp_step_keeps_link · step),
+        udp_step_keeps_installed_routes isIp p.driver p.tcp p.udp step⟩
+  exact ⟨{ ready, medium, marked, limit, changed, table, synced, link, context
            sources := at_.lower.sources.of_cache_eq sources addresses
            anyIpCopied := by rw [addresses, at_.lower.anyIpCopied, routes.anyIp]
+           sizesCopied := by rw [sizes]; exact at_.lower.sizesCopied
            rooms
-           deviceMtu := by rw [context]
            maxTime := by rw [sameClock]; exact at_.lower.maxTime
            timeRead := by rw [sameNow, sameClock]; exact at_.lower.timeRead
            installed := at_.lower.installed.of_same routes }, sameClock⟩

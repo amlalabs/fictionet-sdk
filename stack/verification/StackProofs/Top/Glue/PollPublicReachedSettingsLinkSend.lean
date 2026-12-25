@@ -1,4 +1,4 @@
-import LinkLayer.Top.Called
+import StackProofs.Top.Glue.PollLinkKeeps
 import StackProofs.Top.Glue.PollRankLowerIp
 import StackProofs.Top.Glue.PollEgressFrameLower
 import FictionetStack
@@ -26,14 +26,10 @@ local macro "pop" h:ident : tactic =>
 local macro "pop2" h:ident : tactic =>
   `(tactic| (obtain ⟨⟨_, _⟩, _, $h⟩ := Library.bind_ok_inv $h; simp only [Std.uncurry_apply_pair] at $h:ident))
 
-variable {R MB : Usize}
+variable {R MB : Usize} {Kept : ArrayLink → Prop}
 
-/-- Calls lead to the stack's link. -/
-abbrev StackLinkCalled (s : Stack R MB) : Prop := LinkCalled s.link
-
-private theorem sync {a b : Stack R MB} (ran : Stack.sync_link_due a = ok b) (ready : StackLinkCalled a) :
-    StackLinkCalled b := by
-  unfold StackLinkCalled
+private theorem sync {a b : Stack R MB} (ran : Stack.sync_link_due a = ok b) (ready : Kept a.link) :
+    Kept b.link := by
   rw [(sync_link_due_frame ran).1]
   exact ready
 
@@ -45,19 +41,20 @@ private theorem resolving {a b : ArrayLink} {request answer}
   · exact (Library.ok_pair_inj ran).2.symm
   · pop ran; pop ran; exact (Library.ok_pair_inj ran).2.symm
 
-private theorem prepare_link {a b : Stack R MB} {plan} (ran : tx.Stack.prepare_link a = ok (plan, b))
-    (ready : StackLinkCalled a) : StackLinkCalled b := by
+private theorem prepare_link (K : LinkKeeps Kept)
+    {a b : Stack R MB} {plan} (ran : tx.Stack.prepare_link a = ok (plan, b))
+    (ready : Kept a.link) : Kept b.link := by
   unfold tx.Stack.prepare_link at ran
   obtain ⟨⟨next, _⟩, prepared, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨mid, due, ran⟩ := Library.bind_ok_inv ran
-  have kept : StackLinkCalled mid := sync due (LinkCalled.prepare ready prepared)
+  have kept : Kept mid.link := sync due (K.prepare ready prepared)
   cases next with
   | none => cases (Library.ok_pair_inj ran).2; exact kept
   | some _ => dsimp only at ran; split at ran <;> (cases (Library.ok_pair_inj ran).2; exact kept)
 
-private theorem prepare_ip {a b : Stack R MB} {step} (ran : tx.Stack.prepare_ip a = ok (step, b))
-    (ready : StackLinkCalled a) : StackLinkCalled b := by
+private theorem prepare_ip (K : LinkKeeps Kept) {a b : Stack R MB} {step} (ran : tx.Stack.prepare_ip a = ok (step, b))
+    (ready : Kept a.link) : Kept b.link := by
   unfold tx.Stack.prepare_ip at ran
   obtain ⟨⟨unit, _⟩, _, ran⟩ := Library.bind_ok_inv ran
   cases unit with
@@ -65,30 +62,31 @@ private theorem prepare_ip {a b : Stack R MB} {step} (ran : tx.Stack.prepare_ip 
   | some unit =>
     simp only [Std.uncurry_apply_pair] at ran
     obtain ⟨⟨s, l⟩, headed, ran⟩ := Library.bind_ok_inv ran
-    have first := LinkCalled.header ready headed
+    have first := K.header ready headed
     simp only [Std.uncurry_apply_pair] at ran
     obtain ⟨⟨l1, _, _⟩, decided, ran⟩ := Library.bind_ok_inv ran
     simp only [Std.uncurry_apply_pair] at ran
     obtain ⟨_, due, ran⟩ := Library.bind_ok_inv ran
     cases (Library.ok_pair_inj ran).2
     refine sync due ?_
-    change LinkCalled l1
+    change Kept l1
     cases s with
     | Now _ =>
       pop decided; pop decided
       cases (Prod.mk.inj (Library.ok_inj decided)).1; exact first
     | Later =>
       obtain ⟨⟨_, _⟩, want, decided⟩ := Library.bind_ok_inv decided
-      cases (Prod.mk.inj (Library.ok_inj decided)).1; exact first.want_retry want
+      cases (Prod.mk.inj (Library.ok_inj decided)).1; exact K.want_retry first want
     | Never _ =>
       pop decided
       cases (Prod.mk.inj (Library.ok_inj decided)).1; exact first
 
-private theorem prepare_lower_ip {a b : Stack R MB} {step} (ran : tx.Stack.prepare_lower_ip a = ok (step, b))
-    (ready : StackLinkCalled a) : StackLinkCalled b := by
+private theorem prepare_lower_ip (K : LinkKeeps Kept)
+    {a b : Stack R MB} {step} (ran : tx.Stack.prepare_lower_ip a = ok (step, b))
+    (ready : Kept a.link) : Kept b.link := by
   unfold tx.Stack.prepare_lower_ip at ran
   obtain ⟨⟨o, s1⟩, ip, ran⟩ := Library.bind_ok_inv ran
-  have first := prepare_ip ip ready
+  have first := prepare_ip K ip ready
   simp only [Std.uncurry_apply_pair] at ran
   cases o with
   | none => cases (Library.ok_pair_inj ran).2; exact first
@@ -97,10 +95,10 @@ private theorem prepare_lower_ip {a b : Stack R MB} {step} (ran : tx.Stack.prepa
     | Emit _ => cases (Library.ok_pair_inj ran).2; exact first
     | DrainLink retry =>
       obtain ⟨⟨next, s2⟩, link, ran⟩ := Library.bind_ok_inv ran
-      have second := prepare_link link first
+      have second := prepare_link K link first
       simp only [Std.uncurry_apply_pair] at ran
       obtain ⟨s3, waits, ran⟩ := Library.bind_ok_inv ran
-      have third : StackLinkCalled s3 := by
+      have third : Kept s3.link := by
         cases retry with
         | none => cases Library.ok_inj waits; exact second
         | some retry1 =>
@@ -115,13 +113,14 @@ private theorem prepare_lower_ip {a b : Stack R MB} {step} (ran : tx.Stack.prepa
             · exact (Library.ok_pair_inj woke).1.symm
           pop waits
           cases Library.ok_inj waits
-          change LinkCalled s4.link
+          change Kept s4.link
           rw [same]
           exact second
       cases next <;> (cases (Library.ok_pair_inj ran).2; exact third)
 
-theorem prepare_lower_linkCalled {a b : Stack R MB} {step} (ran : tx.Stack.prepare_lower a = ok (step, b))
-    (ready : StackLinkCalled a) : StackLinkCalled b := by
+theorem prepare_lower_keeps_link (K : LinkKeeps Kept)
+    {a b : Stack R MB} {step} (ran : tx.Stack.prepare_lower a = ok (step, b))
+    (ready : Kept a.link) : Kept b.link := by
   unfold tx.Stack.prepare_lower at ran
   obtain ⟨drain, _, ran⟩ := Library.bind_ok_inv ran
   cases drain with
@@ -129,26 +128,27 @@ theorem prepare_lower_linkCalled {a b : Stack R MB} {step} (ran : tx.Stack.prepa
     simp only [↓reduceIte] at ran
     unfold tx.Stack.prepare_lower_link at ran
     obtain ⟨⟨o, _⟩, link, ran⟩ := Library.bind_ok_inv ran
-    have first := prepare_link link ready
+    have first := prepare_link K link ready
     cases o with
     | none =>
       simp only [Std.uncurry_apply_pair] at ran
       pop ran
       split at ran
-      · exact prepare_lower_ip ran first
+      · exact prepare_lower_ip K ran first
       · pop ran; cases (Library.ok_pair_inj ran).2; exact first
     | some _ => cases (Library.ok_pair_inj ran).2; exact first
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at ran
     obtain ⟨l, advance, ran⟩ := Library.bind_ok_inv ran
-    have first : LinkCalled l := LinkCalled.advance ready advance
+    have first : Kept l := K.advance ready advance
     pop ran
     split at ran
-    · exact prepare_lower_ip ran first
+    · exact prepare_lower_ip K ran first
     · pop ran; cases (Library.ok_pair_inj ran).2; exact first
 
-theorem emit_lower_linkCalled {a b : Stack R MB} {step out out'} (ran : tx.Stack.emit_lower a step out = ok (b, out'))
-    (ready : StackLinkCalled a) : StackLinkCalled b := by
+theorem emit_lower_keeps_link (K : LinkKeeps Kept)
+    {a b : Stack R MB} {step out out'} (ran : tx.Stack.emit_lower a step out = ok (b, out'))
+    (ready : Kept a.link) : Kept b.link := by
   unfold tx.Stack.emit_lower at ran
   cases step with
   | Link plan =>
@@ -161,7 +161,7 @@ theorem emit_lower_linkCalled {a b : Stack R MB} {step out out'} (ran : tx.Stack
       pop ran; pop ran
       obtain ⟨_, due, ran⟩ := Library.bind_ok_inv ran
       cases (Library.ok_pair_inj ran).1
-      exact sync due (LinkCalled.emit ready emitted)
+      exact sync due (K.emit ready emitted)
     · cases (Library.ok_pair_inj ran).1; exact ready
   | Ip plan =>
     unfold tx.Stack.emit_ip at ran
@@ -173,41 +173,41 @@ theorem emit_lower_linkCalled {a b : Stack R MB} {step out out'} (ran : tx.Stack
       pop ran
       obtain ⟨_, due, ran⟩ := Library.bind_ok_inv ran
       cases (Library.ok_pair_inj ran).1
-      exact sync due (LinkCalled.wrap ready wrapped)
+      exact sync due (K.wrap ready wrapped)
     · cases (Library.ok_pair_inj ran).1; exact ready
 
 section Tcp
 
 variable {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
 
-theorem prepare_tcp_ip_linkCalled {a b : Stack R MB} {host host' step}
-    (ran : tx.Stack.prepare_tcp_ip mem a host = ok (step, b, host')) (ready : StackLinkCalled a) :
-    StackLinkCalled b := by
+theorem prepare_tcp_ip_keeps_link {a b : Stack R MB} {host host' step}
+    (ran : tx.Stack.prepare_tcp_ip mem a host = ok (step, b, host')) (ready : Kept a.link) :
+    Kept b.link := by
   cases StackEffect.Tx.PrepareTcpIp.of_run ran <;> exact ready
 
-theorem prepare_tcp_eth_linkCalled {a b : Stack R MB} {host host' step}
-    (ran : tx.Stack.prepare_tcp_eth mem a host = ok (step, b, host')) (ready : StackLinkCalled a) :
-    StackLinkCalled b := by
+theorem prepare_tcp_eth_keeps_link (K : LinkKeeps Kept) {a b : Stack R MB} {host host' step}
+    (ran : tx.Stack.prepare_tcp_eth mem a host = ok (step, b, host')) (ready : Kept a.link) :
+    Kept b.link := by
   cases StackEffect.Tx.PrepareTcpEth.of_run ran with
   | idle _ | later _ _ _ _ | never _ _ _ => exact ready
   | @emit _ _ _ _ l _ _ _ _ sent _ _ =>
-    have first : LinkCalled l := LinkCalled.send_to ready sent
+    have first : Kept l := K.send_to ready sent
     exact first
   | @unresolved _ _ _ _ l _ _ _ sent waits =>
-    have first : LinkCalled l := LinkCalled.send_to ready sent
+    have first : Kept l := K.send_to ready sent
     cases waits with
     | waits want asked _ due _ =>
-      have second := LinkCalled.want first want
+      have second := K.want first want
       rw [← resolving asked] at second
-      have kept := sync due
-      exact kept second
+      rw [(sync_link_due_frame due).1]
+      exact second
   | @refused _ _ _ _ l _ _ _ _ sent _ _ =>
-    have first : LinkCalled l := LinkCalled.send_to ready sent
+    have first : Kept l := K.send_to ready sent
     exact first
 
-theorem emit_tcp_ip_linkCalled {a b : Stack R MB} {host host' plan out out'}
-    (ran : tx.Stack.emit_tcp_ip mem a host plan out = ok (b, host', out')) (ready : StackLinkCalled a) :
-    StackLinkCalled b := by
+theorem emit_tcp_ip_keeps_link {a b : Stack R MB} {host host' plan out out'}
+    (ran : tx.Stack.emit_tcp_ip mem a host plan out = ok (b, host', out')) (ready : Kept a.link) :
+    Kept b.link := by
   unfold tx.Stack.emit_tcp_ip at ran
   dsimp only at ran
   split at ran
@@ -218,16 +218,16 @@ theorem emit_tcp_ip_linkCalled {a b : Stack R MB} {host host' plan out out'}
     · cases (Library.ok_pair_inj ran).1; exact ready
   · cases (Library.ok_pair_inj ran).1; exact ready
 
-theorem emit_tcp_eth_linkCalled {a b : Stack R MB} {host host' plan out out'}
-    (ran : tx.Stack.emit_tcp_eth mem a host plan out = ok (b, host', out')) (ready : StackLinkCalled a) :
-    StackLinkCalled b := by
+theorem emit_tcp_eth_keeps_link (K : LinkKeeps Kept) {a b : Stack R MB} {host host' plan out out'}
+    (ran : tx.Stack.emit_tcp_eth mem a host plan out = ok (b, host', out')) (ready : Kept a.link) :
+    Kept b.link := by
   unfold tx.Stack.emit_tcp_eth at ran
   dsimp only at ran
   split at ran
   · pop2 ran; pop2 ran; pop2 ran; pop2 ran; pop2 ran
     obtain ⟨⟨s1, _⟩, wrote, ran⟩ := Library.bind_ok_inv ran
     simp only [Std.uncurry_apply_pair] at ran
-    have first : StackLinkCalled s1 := by
+    have first : Kept s1.link := by
       split at wrote
       · pop2 wrote; pop wrote; pop wrote; pop2 wrote; pop wrote; pop wrote; pop2 wrote; pop wrote; pop wrote
         cases (Library.ok_pair_inj wrote).1; exact ready
@@ -236,7 +236,7 @@ theorem emit_tcp_eth_linkCalled {a b : Stack R MB} {host host' plan out out'}
         simp only [Std.uncurry_apply_pair] at wrote
         obtain ⟨_, due, wrote⟩ := Library.bind_ok_inv wrote
         cases (Library.ok_pair_inj wrote).1
-        exact sync due (LinkCalled.wrap_resolved ready wrapped)
+        exact sync due (K.wrap_resolved ready wrapped)
     split at ran
     · pop2 ran; pop ran; cases (Library.ok_pair_inj ran).1; exact first
     · cases (Library.ok_pair_inj ran).1; exact first
@@ -248,34 +248,34 @@ section Udp
 
 variable {UM U P Rows Addr : Type} {mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
 
-theorem prepare_udp_ip_linkCalled {a b : Stack R MB} {layer layer' step}
-    (ran : tx.Stack.prepare_udp_ip mem a layer = ok (step, b, layer')) (ready : StackLinkCalled a) :
-    StackLinkCalled b := by
+theorem prepare_udp_ip_keeps_link {a b : Stack R MB} {layer layer' step}
+    (ran : tx.Stack.prepare_udp_ip mem a layer = ok (step, b, layer')) (ready : Kept a.link) :
+    Kept b.link := by
   cases StackEffect.Tx.PrepareUdpIp.of_run ran <;> exact ready
 
-theorem prepare_udp_eth_linkCalled {a b : Stack R MB} {layer layer' step}
-    (ran : tx.Stack.prepare_udp_eth mem a layer = ok (step, b, layer')) (ready : StackLinkCalled a) :
-    StackLinkCalled b := by
+theorem prepare_udp_eth_keeps_link (K : LinkKeeps Kept) {a b : Stack R MB} {layer layer' step}
+    (ran : tx.Stack.prepare_udp_eth mem a layer = ok (step, b, layer')) (ready : Kept a.link) :
+    Kept b.link := by
   cases StackEffect.Tx.PrepareUdpEth.of_run ran with
   | idle _ | later _ _ _ _ | never _ _ _ => exact ready
   | @emit _ _ _ _ _ l _ _ _ _ sent _ _ =>
-    have first : LinkCalled l := LinkCalled.send_to ready sent
+    have first : Kept l := K.send_to ready sent
     exact first
   | @unresolved _ _ _ _ _ l _ _ _ sent waits =>
-    have first : LinkCalled l := LinkCalled.send_to ready sent
+    have first : Kept l := K.send_to ready sent
     cases waits with
     | waits want asked _ due _ =>
-      have second := LinkCalled.want first want
+      have second := K.want first want
       rw [← resolving asked] at second
-      have kept := sync due
-      exact kept second
+      rw [(sync_link_due_frame due).1]
+      exact second
   | @refused _ _ _ _ _ l _ _ _ _ sent _ _ =>
-    have first : LinkCalled l := LinkCalled.send_to ready sent
+    have first : Kept l := K.send_to ready sent
     exact first
 
-theorem emit_udp_ip_linkCalled {a b : Stack R MB} {layer layer' plan out out'}
-    (ran : tx.Stack.emit_udp_ip mem a layer plan out = ok (b, layer', out')) (ready : StackLinkCalled a) :
-    StackLinkCalled b := by
+theorem emit_udp_ip_keeps_link {a b : Stack R MB} {layer layer' plan out out'}
+    (ran : tx.Stack.emit_udp_ip mem a layer plan out = ok (b, layer', out')) (ready : Kept a.link) :
+    Kept b.link := by
   unfold tx.Stack.emit_udp_ip at ran
   dsimp only at ran
   split at ran
@@ -283,19 +283,19 @@ theorem emit_udp_ip_linkCalled {a b : Stack R MB} {layer layer' plan out out'}
     cases (Library.ok_pair_inj ran).1; exact ready
   · cases (Library.ok_pair_inj ran).1; exact ready
 
-theorem emit_udp_eth_linkCalled {a b : Stack R MB} {layer layer' plan out out'}
-    (ran : tx.Stack.emit_udp_eth mem a layer plan out = ok (b, layer', out')) (ready : StackLinkCalled a) :
-    StackLinkCalled b := by
+theorem emit_udp_eth_keeps_link (K : LinkKeeps Kept) {a b : Stack R MB} {layer layer' plan out out'}
+    (ran : tx.Stack.emit_udp_eth mem a layer plan out = ok (b, layer', out')) (ready : Kept a.link) :
+    Kept b.link := by
   unfold tx.Stack.emit_udp_eth at ran
   dsimp only at ran
   split at ran
   · pop2 ran; pop2 ran; pop2 ran; pop2 ran; pop2 ran
     obtain ⟨⟨l, _⟩, wrapped, ran⟩ := Library.bind_ok_inv ran
-    have first : LinkCalled l := LinkCalled.wrap_resolved ready wrapped
+    have first : Kept l := K.wrap_resolved ready wrapped
     simp only [Std.uncurry_apply_pair] at ran
     pop2 ran
     obtain ⟨s1, due, ran⟩ := Library.bind_ok_inv ran
-    have second : StackLinkCalled s1 := by
+    have second : Kept s1.link := by
       split at due
       · exact sync due first
       · cases Library.ok_inj due; exact first
@@ -306,11 +306,11 @@ theorem emit_udp_eth_linkCalled {a b : Stack R MB} {layer layer' plan out out'}
 
 end Udp
 
-#print axioms prepare_lower_linkCalled
-#print axioms emit_lower_linkCalled
-#print axioms prepare_tcp_eth_linkCalled
-#print axioms emit_tcp_eth_linkCalled
-#print axioms prepare_udp_eth_linkCalled
-#print axioms emit_udp_eth_linkCalled
+#print axioms prepare_lower_keeps_link
+#print axioms emit_lower_keeps_link
+#print axioms prepare_tcp_eth_keeps_link
+#print axioms emit_tcp_eth_keeps_link
+#print axioms prepare_udp_eth_keeps_link
+#print axioms emit_udp_eth_keeps_link
 
 end StackGlue.Poll

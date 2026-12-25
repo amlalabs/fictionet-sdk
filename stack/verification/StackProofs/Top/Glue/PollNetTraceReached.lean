@@ -1,4 +1,9 @@
+import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
+import StackProofs.Top.Glue.PollAppliedHeld
 import StackProofs.Top.Glue.PollTcpHostRan
+import StackProofs.Top.Glue.PollNetTraceLeftOnly
+import StackProofs.Top.Glue.PollNetTraceTcpLeftOnly
+import StackProofs.Top.Glue.PollUdpSizesWritten
 import StackProofs.Top.Glue.PollNetTraceModel
 import StackProofs.Top.Glue.PollNetTraceCrossing
 import StackProofs.Top.Glue.PollNetTraceUdpEndsKept
@@ -49,6 +54,8 @@ structure PublicLowerReached (p : PublicProfile) (s : p.Iface) (m : PublicModel 
   sources : StackUdpAddressValidity s.stack
   /-- The stack's own copy of `any_ip`. The one in the UDP layer is renewed by a sync. -/
   anyIpCopied : (addressListsOf s.stack.addresses).any_ip = s.stack.ip.host.config.any_ip
+  /-- The stack's own copy of the payload sizes. The one in the UDP layer is renewed by a sync. -/
+  sizesCopied : PayloadsAt m.base.mtu.val s.stack.sizes
   medium : s.stack.link.medium = m.base.medium
   /-- The interface's generation is never one a fresh socket set has. -/
   marked : StackConfigGenMarked s.stack.config_gen
@@ -57,11 +64,20 @@ structure PublicLowerReached (p : PublicProfile) (s : p.Iface) (m : PublicModel 
   timeRead : fictionet_core.clock.micros_to_ms s.now.micros = ok s.stack.last_now
   installed : InstalledRoutesFrom s m.applied
   owed : PublicOwedAt s.stack.ip m.ipLog m.owed
+  /-- Calls lead to the interface's link. -/
+  called : IfaceLinkCalled s
+  /-- The layers hold the addressing last applied, and only the routes the interface shows may be newer. -/
+  held : AppliedHeld s m.applied
 
-/-- TCP at its history. No call before the first sync reads the device MTU, so the
+/-- **At every reached state** IP has places for four addresses and eight routes of each family. -/
+theorem PublicLowerReached.table_limits {s : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p s m) :
+    tableLimits s.stack.ip.host = ((4#usize, 4#usize), (8#usize, 8#usize)) :=
+  at_.lower.ip.table_limits
+
+/-- TCP at its history, with what it left alone. No call before the first sync reads the device MTU, so the
 history is that of a host with the interface's from the start. -/
 def PublicTcpReached (p : PublicProfile) (t : p.TcpTable) (m : PublicModel p) : Prop :=
-  TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
+  TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
     m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu (tcpAtMtu t.host m.base.mtu) m.tcpLog m.tcpEvents
 
 structure PublicUdpReached (p : PublicProfile) (sockets : p.Sockets) (m : PublicModel p) : Prop where
@@ -91,13 +107,83 @@ structure PublicCrossed (p : PublicProfile) (m : PublicModel p) : Prop where
     LinkedRecords (unlesson ipLessonCall ipLessonAnswer m.ipEvents) H ∧
     Merge (Bl := PollIpUp) ipUpRouted fictionet_layer_tcp.PROTOCOL fictionet_layer_udp.PROTOCOL H m.tcpEvents crossed
 
+/-- The transports hold what the interface's MTU gives: TCP the device MTU, and UDP the payload sizes. The first sync
+gives both, and nothing takes them away. -/
+def PublicSynced (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop :=
+  state.sockets.tcp.host.device_mtu = m.base.mtu ∧ PayloadsAt m.base.mtu.val (udpSizes state.sockets.udp.udp)
+
+theorem PublicSynced.withTcp {state : p.State} {m : PublicModel p} (synced : PublicSynced p state m) {next : p.TcpTable}
+    (kept : next.host.device_mtu = state.sockets.tcp.host.device_mtu) : PublicSynced p (state.withTcp next) m :=
+  ⟨kept.trans synced.1, synced.2⟩
+
+theorem PublicSynced.withUdp {state : p.State} {m : PublicModel p} (synced : PublicSynced p state m) {next : p.UdpTable}
+    (kept : udpSizes next.udp = udpSizes state.sockets.udp.udp) : PublicSynced p (state.withUdp next) m := by
+  refine ⟨synced.1, ?_⟩
+  change PayloadsAt _ (udpSizes next.udp)
+  rw [kept]; exact synced.2
+
 structure PublicReached (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop where
   lower : PublicLowerReached p state.ifaceState m
   tcp : PublicTcpReached p state.sockets.tcp m
   udp : PublicUdpReached p state.sockets m
   crossed : PublicCrossed p m
-  /-- TCP has the interface's device MTU, or the sockets have never synced with the
+  /-- The transports hold what the interface's MTU gives, or the sockets have never synced with the
   interface. Then the next poll syncs them first. -/
-  synced : state.sockets.tcp.host.device_mtu = m.base.mtu ∨ state.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64
+  synced : PublicSynced p state m ∨ state.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64
+  /-- Every frame Link was given and left alone is a control frame left while Link's rules were not finished. -/
+  linkLeft : LinkLeftOnly m.base.link.r₁ m.linkLog m.linkEvents
+
+/-- Frame lemma: any reached state whose Link log and events are unchanged keeps `linkLeft`. -/
+theorem PublicReached.of_same_link {before after : p.State} {m next : PublicModel p}
+    (reached : PublicReached p before m) (base : next.base = m.base) (log : next.linkLog = m.linkLog)
+    (events : next.linkEvents = m.linkEvents)
+    (lower : PublicLowerReached p after.ifaceState next) (tcp : PublicTcpReached p after.sockets.tcp next)
+    (udp : PublicUdpReached p after.sockets next) (crossed : PublicCrossed p next)
+    (synced : PublicSynced p after next ∨
+      after.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64) :
+    PublicReached p after next where
+  lower := lower
+  tcp := tcp
+  udp := udp
+  crossed := crossed
+  synced := synced
+  linkLeft := by rw [base, log, events]; exact reached.linkLeft
+
+/-- Frame lemma: any reached state whose Link log grows while Link's boundary events stay the same
+keeps `linkLeft`. -/
+theorem PublicReached.of_link_log_append {before after : p.State} {m next : PublicModel p}
+    (reached : PublicReached p before m) (base : next.base = m.base)
+    {more : List LinkLayerForm.LinkConfigEv} (log : next.linkLog = m.linkLog ++ more)
+    (events : next.linkEvents = m.linkEvents)
+    (lower : PublicLowerReached p after.ifaceState next) (tcp : PublicTcpReached p after.sockets.tcp next)
+    (udp : PublicUdpReached p after.sockets next) (crossed : PublicCrossed p next)
+    (synced : PublicSynced p after next ∨
+      after.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64) :
+    PublicReached p after next where
+  lower := lower
+  tcp := tcp
+  udp := udp
+  crossed := crossed
+  synced := synced
+  linkLeft := by rw [base, log, events]; exact reached.linkLeft.append_log
+
+/-- Frame lemma: any reached state whose Link log grows and whose new Link boundary events leave no
+frame alone keeps `linkLeft`. -/
+theorem PublicReached.of_link_quiet {before after : p.State} {m next : PublicModel p}
+    (reached : PublicReached p before m) (base : next.base = m.base)
+    {more : List LinkLayerForm.LinkConfigEv} {added : List PollLinkEv}
+    (log : next.linkLog = m.linkLog ++ more) (events : next.linkEvents = m.linkEvents ++ added)
+    (taken : ∀ b, .offered b ∉ added)
+    (lower : PublicLowerReached p after.ifaceState next) (tcp : PublicTcpReached p after.sockets.tcp next)
+    (udp : PublicUdpReached p after.sockets next) (crossed : PublicCrossed p next)
+    (synced : PublicSynced p after next ∨
+      after.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64) :
+    PublicReached p after next where
+  lower := lower
+  tcp := tcp
+  udp := udp
+  crossed := crossed
+  synced := synced
+  linkLeft := by rw [base, log, events]; exact reached.linkLeft.append taken
 
 end StackGlue.Poll

@@ -22,7 +22,7 @@ theorem LinkTold.station {told : List (Nat × List U8)} {s s_ : ArrayLink} (h : 
     (ran : Link.destination_for_send Mem s (.V4 hop) = ok (some mac, s_)) :
     Station told s (core.num.U32.from_be_bytes hop) mac.val := by
   have rows := h.rows
-  have coherent := h.called.ready.2.1.1
+  have coherent := h.called.choose_spec.ready.2.1.1
   have hint := coherent.hint_ok
   obtain ⟨slot, slotted⟩ : ∃ slot, Link.destination_slot Mem s (.V4 hop) = ok (some mac, slot) := by
     cases (destination_for_send_effect Mem _ _ _).mp ran with

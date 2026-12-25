@@ -17,7 +17,6 @@ theorem udpCloseCalls_finish {U P : Type} (slot : Usize) (row : Option (fictione
     intro item here
     rcases List.mem_pair.mp here with rfl | rfl <;> rfl
 
-/-- `closeUdp` moves a reached state to a reached state. -/
 /-- A native close of a UDP row, for any call that made it: the step is the record of the close. -/
 theorem PublicCall.StepsSaw.udpClosed {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
@@ -39,7 +38,7 @@ theorem PublicCall.StepsSaw.udpClosed {p : PublicProfile} {before : p.State} {mo
     exact .udpRan (passes := udpCloseCalls_finish slot row) (ip := ip) device reached
       (named _ ⟨slot, row, closed.lookup, closed.priorRow, rfl⟩) (udpCloseCalls_host slot row) table
       (closed.rooms_made reached.udp.rooms)
-      (by rw [closed.fields]; exact ⟨rfl, rfl⟩) fun _ _ st => closed.source_state rows st
+      (by rw [closed.fields]; exact ⟨rfl, rfl, rfl⟩) fun _ _ st => closed.source_state rows st
 
 /-- `closeUdp` moves a reached state to a reached state. -/
 theorem PublicCall.closeUdp_stepsSaw {p : PublicProfile} {before : p.State} {model : PublicModel p}

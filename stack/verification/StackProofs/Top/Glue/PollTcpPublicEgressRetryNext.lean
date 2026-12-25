@@ -56,7 +56,7 @@ theorem tcp_step_retry_then_lower_step {isIp : Bool} {driver : device.Device D}
     · exact staged.clock
     · exact aligned.clock
   obtain ⟨le', lhe, ie, ihe, frames, ops, crossed, after', device, octets⟩ := extract
-  obtain ⟨sources, addresses⟩ := lower_step_keeps_udp_source_fields next
+  obtain ⟨sources, addresses, _⟩ := lower_step_keeps_udp_source_fields next
   refine ⟨unit.requested, le, le', lhe, ie, ihe, frames, ops, returned, reached, crossed, after', device, octets,
     returned.sources.of_cache_eq sources addresses, ?_⟩
   rintro rfl
@@ -95,7 +95,7 @@ theorem tcp_step_retry_then_lower_drain {isIp : Bool} {driver : device.Device D}
     · exact coldWildcardStaged_lower_drain_device_transmit staged returned.ready drain
     · exact coldWildcardMany_lower_drain_device_transmit aligned returned.ready drain
   obtain ⟨le', lhe, ie, ihe, frames, ops, steps, after', flag, fresh, device, octets⟩ := extract
-  obtain ⟨sources, addresses⟩ := lower_drain_keeps_udp_source_fields drain
+  obtain ⟨sources, addresses, _⟩ := lower_drain_keeps_udp_source_fields drain
   exact ⟨unit.requested, le, le', lhe, ie, ihe, frames, ops, returned, steps, after', flag, device, octets,
     returned.sources.of_cache_eq sources addresses, fresh⟩
 

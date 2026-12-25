@@ -50,9 +50,9 @@ def WorkAfter (went : iface.Went) (before after : Nat) (kept : Prop) : Prop :=
 theorem EgressStands.tcp_live {s : p.State} {m : PublicModel p} (stands : EgressStands b Holds tick s m) :
     TcpLive p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey
       m.base.mtu s.sockets.tcp.host := by
-  obtain ⟨_, _, top, _⟩ := stands.reached.tcp
+  obtain ⟨_, _, top, _⟩ := stands.reached.tcp.1
   have same : tcpAtMtu s.sockets.tcp.host m.base.mtu = s.sockets.tcp.host := by
-    have mtu : s.sockets.tcp.host.device_mtu = m.base.mtu := stands.synced
+    have mtu : s.sockets.tcp.host.device_mtu = m.base.mtu := stands.synced.1
     rw [← mtu]
   rw [same] at top
   exact ⟨_, _, top⟩
@@ -67,9 +67,7 @@ theorem EgressStands.tick_small {s : p.State} {m : PublicModel p} (stands : Egre
 theorem AtTurn.facade {s : p.State} (at_ : AtTurn b Holds tick s) {next : p.TcpTable} (host : next.host = s.sockets.tcp.host) :
     AtTurn b Holds tick (s.withTcp next) := by
   obtain ⟨m, ⟨base, reached, synced, holds, clock⟩, ready⟩ := at_
-  refine ⟨m, ⟨base, PublicPollAt.tcpFacade reached host, ?_, holds, clock⟩, ready⟩
-  unfold PublicSynced at synced ⊢
-  rw [← synced]; exact congrArg (·.device_mtu) host
+  refine ⟨m, ⟨base, PublicPollAt.tcpFacade reached host, synced.withTcp (congrArg (·.device_mtu) host), holds, clock⟩, ready⟩
 
 theorem AtTurn.tcp_step (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
     {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ went next,
@@ -184,7 +182,7 @@ theorem AtTurn.tcp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver
       obtain ⟨n, count⟩ := stands.reached.pollTables.tcp.count
       rw [StackEffect.tcp_quiet_wake_eq, count, Std.bind_ok, quiet]
       split <;> (rw [Std.bind_ok]; exact ⟨_, rfl⟩)
-  have host := public_egress_done_host done
+  have host := (public_egress_done done).1
   refine ⟨went, next.withTcp table, _, tcp_turn_of_run run done, live.facade host, ?_, udp⟩
   have same : egressLeft b tick (next.withTcp table) = tcpLeft next + udpLeft b tick s := by
     unfold egressLeft tcpLeft udpLeft

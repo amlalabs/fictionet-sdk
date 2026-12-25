@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinUdpLawful
 import StackProofs.Top.Glue.PollPublicPollJoinStackLimit
 import StackProofs.Top.Glue.PollPublicPollJoinRun
 import StackProofs.Top.Glue.PollPublicPollJoinSent
+import StackProofs.Top.Glue.PollReportMarks
 import StackProofs.Top.Glue.PollNetTraceUdpSendRoomsKept
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeUpper
@@ -118,7 +119,8 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
   have ipClock : (unlimitedStack before.ifaceState.stack).ip.host.now.val ≤ Machines.callTime before.ifaceState.stack.last_now := by
     rw [callTime]; exact at_.lower.ready.ipClock
   obtain ⟨link, from_, _, joined⟩ := at_.joined synced (clock := PublicAtMost p before.ifaceState.stack.last_now) ⟨ipClock, .nil⟩ initControl
-  obtain ⟨sources, addresses⟩ := drain_link_up_keeps_udp_source_fields (socketUpper p.tcp p.udp) native
+    (heard := False)
+  obtain ⟨sources, addresses, sizes⟩ := drain_link_up_keeps_udp_source_fields (socketUpper p.tcp p.udp) native
   let start : p.Iface := { before.ifaceState with stack := { unlimitedStack before.ifaceState.stack with link } }
   have routes := drain_link_up_keeps_installed_routes (socketUpper p.tcp p.udp) native
   have frame (synced : PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ m) :
@@ -128,15 +130,16 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
       anyIpCopied := by
         change (addressListsOf drained.addresses).any_ip = drained.ip.host.config.any_ip
         rw [addresses, routes.anyIp]; exact at_.lower.anyIpCopied
+      sizesCopied := by change PayloadsAt _ drained.sizes; rw [sizes]; exact at_.lower.sizesCopied
       medium := drain_link_up_keeps_medium native
       marked := by change StackConfigGenMarked drained.config_gen; rw [writes]; exact at_.lower.marked
-      deviceMtu := rfl
+      link := (drain_link_up_keeps_link · native)
       maxTime := by change drained.last_now ≤ _; rw [clock]; exact at_.lower.maxTime
       timeRead := by change _ = ok drained.last_now; rw [clock]; exact at_.lower.timeRead
       installed := at_.lower.installed.of_same routes
       limit := limit
       changed := rfl
-      addressing := rfl
+      context := rfl
       table := table.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
       rooms := at_.udp.rooms.aged p.storage.udpEntries table
       synced := synced }
@@ -146,13 +149,10 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
         (PublicNoDevice before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩)
         (fun next => PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ next ∧
           PublicNoneSent m next) := by
-    obtain ⟨H, after, quiet⟩ := publicJoined_drain spec m.base.linkMtu cap (public_udp_lawful_since p) at_.crossed.lower.linked
+    obtain ⟨H, after, quiet, up, written⟩ := publicJoined_drain spec m.base.linkMtu cap (public_udp_lawful_since p) at_ synced
       (s := start) (control := initControl) rfl joined native'
-    have kept : PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ m := by
-      obtain ⟨_, _, _, ⟨_, _, ⟨_, ⟨_, _, top, _⟩, _⟩, _⟩, _⟩ := after
-      exact top.clock_inv.device_mtu_eq
     exact (PublicJoinedSince.ran (before := before) (control := initControl) (H := H) (shown := []) at_ after
-      (frame kept)
+      (frame (after.synced at_ synced)) (·.elim (drain_link_up_marks native).marked (·.elim False.elim up)) written
       (fun _ no => nomatch no) (device := PublicNoDevice before _) ⟨rfl, rfl⟩ quiet.frames.symm (fun _ no => nomatch no)
       (.inl quiet.came)
       (fun _ no => nomatch no) fun _ no => nomatch no).weaken (fun _ h => h) fun _ _ _ ⟨same, sent, ⟨_, events, _, none_⟩, _⟩ => ⟨same, sent, PublicModel.units_of_none events none_⟩

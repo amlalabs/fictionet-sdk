@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.PublicProfile
+import StackProofs.Top.Glue.PollNetTraceBootstrapKept
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedPull
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
 import StackProofs.Top.Glue.PollUdpPublicSourceAcceptanceOrdinals
@@ -48,6 +49,10 @@ structure PublicBase (p : PublicProfile) where
 the medium. -/
 def PublicBase.linkClock {p : PublicProfile} (b : PublicBase p) : LinkStagedClockLaws p.R p.MB b.link.Rel₁ :=
   b.linkRel.symm ▸ configuredLinkStagedClockLaws p.R p.MB b.linkCfg b.mtu b.medium True
+
+theorem PublicBase.linkClock_stage {p : PublicProfile} (b : PublicBase p) :
+    b.linkClock.Stage = (configuredLinkStagedClockLaws p.R p.MB b.linkCfg b.mtu b.medium True).Stage :=
+  LinkStagedClockLaws.cast_stage _ b.linkRel.symm
 
 /-- How an accepted datagram ended. -/
 inductive UdpOutcome where
@@ -160,11 +165,12 @@ structure PublicModel.Follows {p : PublicProfile} (before : PublicModel p) (seen
   udpRun : after.udp.ordinary = before.udp.ordinary ++ udpSteps seen
   udpLog : after.udp.log = before.udp.log ++ udps seen
   ended : after.ended = before.ended ++ udpEnds seen
+  bootstraps : UdpBootstrapsKept before.accepted after.accepted
 
 theorem PublicModel.Follows.refl {p : PublicProfile} (m : PublicModel p) : m.Follows [] m := by
   constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
     PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
-    PublicObservation.udps, PublicObservation.udpEnds]
+    PublicObservation.udps, PublicObservation.udpEnds, UdpBootstrapsKept.refl]
 
 theorem PublicModel.Follows.trans {p : PublicProfile} {a b c : PublicModel p}
     {first next : List (PublicObservation p)} (ab : a.Follows first b) (bc : b.Follows next c) :
@@ -179,5 +185,6 @@ theorem PublicModel.Follows.trans {p : PublicProfile} {a b c : PublicModel p}
   udpRun := by rw [bc.udpRun, ab.udpRun]; simp
   udpLog := by rw [bc.udpLog, ab.udpLog]; simp
   ended := by rw [bc.ended, ab.ended]; simp
+  bootstraps := ab.bootstraps.trans bc.bootstraps
 
 end StackGlue.Poll

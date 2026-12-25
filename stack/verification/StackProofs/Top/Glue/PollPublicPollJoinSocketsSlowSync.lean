@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollReportMarks
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsSync
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsBootstrapRead
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsUdpRan
@@ -22,7 +23,7 @@ variable {p : PublicProfile}
 theorem PublicTcpReached.synced {s : p.Iface} {ss ss' : p.Sockets} {m : PublicModel p}
     (tcp : PublicTcpReached p ss.tcp m) (mtu : s.cx.device_ip_mtu = m.base.mtu) {addrs' uChecked tMtu}
     (steps : SyncSocketsSlowSteps p.tcp p.udp s ss ss' addrs' uChecked tMtu) :
-    TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
+    TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
       m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu ss'.tcp.host (m.tcpLog ++ []) (m.tcpEvents ++ []) := by
   unfold PublicTcpReached at tcp
   have set_ := steps.setDeviceMtu
@@ -39,7 +40,7 @@ theorem PublicTcpReached.synced {s : p.Iface} {ss ss' : p.Sockets} {m : PublicMo
   obtain ⟨_, _, pair⟩ := Library.bind_ok_inv pair
   obtain rfl : t = ss'.tcp.host :=
     congrArg (fun x : TransportPair p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr => x.first) (Library.ok_inj pair)
-  obtain ⟨host, again, after⟩ := (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle
+  obtain ⟨host, again, after⟩ := (tcp_left_meets_rfc
     (laws := p.storage.tcpLayer) (config := m.base.tcpCfg) (key := m.base.tcpKey) (cookieKey := m.base.cookieKey)
     (deviceMtu := s.cx.device_ip_mtu)).unblocked tcp
   obtain rfl : host = ss'.tcp.host := Library.ok_inj (again.symm.trans ran)
@@ -52,22 +53,29 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
   have nothing {a b c : p.State} (first : b.dev = a.dev) (second : c.dev = b.dev) (x y : List (PublicDeviceEvent p.D))
       (left : PublicNoDevice a b x) (right : PublicNoDevice b c y) : PublicNoDevice a c (x ++ y) :=
     ⟨by rw [left.1, right.1]; rfl, second.trans first⟩
+  have kept := sync_sockets_slow_kept run
   have mtu : next.tcp.host.device_mtu = m.base.mtu := by
-    obtain ⟨_, _, top, _⟩ := id live; exact top.clock_inv.device_mtu_eq
+    obtain ⟨⟨_, _, top, _⟩, _⟩ := id live; exact top.clock_inv.device_mtu_eq
   -- TCP first, then UDP, then the generation of the set.
-  have tcp := at_.tcpStep (next := next.tcp) mtu (items := []) (fun _ no => nomatch no) live
+  have tcp := at_.tcpStep (next := next.tcp) mtu (items := []) (fun _ no => nomatch no) (fun _ no => nomatch no) live
     (by rw [List.append_nil]; exact Stamped.refl _ _)
-  refine tcp.then (fun m₁ at₁ ⟨synced₁, same₁, alone₁⟩ => ?_) (nothing (b := before.withTcp next.tcp) rfl rfl)
+    (told := SocketsMarked (before.withTcp next.tcp).sockets)
+    (Or.rec (SocketMarksKept.marked ⟨id, kept.touched, kept.reported⟩) nofun) (.of_entries kept.tcpEntries)
+  refine tcp.then (fun m₁ at₁ ⟨base₁, same₁, alone₁⟩ => ?_) (nothing (b := before.withTcp next.tcp) rfl rfl)
   obtain ⟨_, _, _, on⟩ := at₁.udpSince
-  obtain ⟨_, _, _, _, _, _, _, _, done, logged, shown⟩ := on.synced (ss := before.sockets) at₁.lower.sourcesValid run
-  refine (at₁.udpStep (next := next.udp) synced₁ (items := []) (fun _ no => nomatch no) done logged ?_ ?_).then
+  obtain ⟨_, _, _, _, _, _, _, _, done, logged, shown, sizes⟩ :=
+    on.synced (ss := before.sockets) at₁.lower.sourcesValid at₁.lower.sizesCopied run
+  have synced₁ : PublicSynced p ((before.withTcp next.tcp).withUdp next.udp) m₁ :=
+    ⟨by rw [base₁]; exact mtu, by change PayloadsAt _ (udpSizes next.udp.udp); rw [sizes]; exact at₁.lower.sizesCopied⟩
+  refine (at₁.udpStep (next := next.udp) synced₁ (items := []) (fun _ no => nomatch no) done logged ?_ ?_
+      (told := SocketsMarked ((before.withTcp next.tcp).withUdp next.udp).sockets) (Or.rec id nofun) (.of_entries kept.udpEntries fun _ => rfl)).then
       (fun m₂ at₂ ⟨synced₂, same₂, alone₂⟩ => ?_)
     (nothing (b := (before.withTcp next.tcp).withUdp next.udp) rfl rfl)
   · exact (udpSyncSlow_aged p.storage.udpLayer run).steady.occupied at₁.udp.carrier.table p.storage.udpLayer.rows
   · exact (udpSyncSlow_aged p.storage.udpLayer run).rooms p.storage.udpEntries at₁.udp.rooms
   · refine ⟨m₂, [], .refl m₂, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
-      .of_empty rfl rfl rfl rfl, .same rfl rfl rfl rfl, at₂.sameTables synced₂ rfl rfl, synced₂, same₁.trans same₂, _,
-      alone₁.trans alone₂, shown⟩
+      .of_none rfl rfl ⟨⟨kept.arrived, id, id⟩, rfl, rfl⟩, .same rfl rfl rfl rfl,
+      at₂.sameTables synced₂ rfl rfl, synced₂, same₁.trans same₂, _, alone₁.trans alone₂, shown⟩
 
 #print axioms public_slow_sync_law
 

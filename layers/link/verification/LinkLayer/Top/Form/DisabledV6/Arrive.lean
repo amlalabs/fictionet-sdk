@@ -62,6 +62,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
       List.Forall₂ _root_.Link.Calls.linkReading.up (match a with | .Up x => [Machines.Calls.Told.record x] | _ => []) ((_root_.Link.Calls.rfc c).up ev) →
       (_root_.Link.Calls.rfc c).down ev = [] →
       ((_root_.Link.Calls.rfc c).time ev = none ∨ (_root_.Link.Calls.rfc c).time ev = some now1.val) →
+      TypedFrame ev →
       ∃ a' s', linkTakes.arrive s now below = ok (a', s') ∧
         Machines.Calls.Hands (fun _ _ => True) below a' ∧
         ((∃ es, (a' ≠ .Held → DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a')) ∧
@@ -85,7 +86,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
           Machines.Calls.OnTime (linkConfigRfc c₀) l es
             ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
           ∀ e ∈ es, ¬ e.IsSetting)) := by
-    intro a ev harr ha_cases hst hbe hae hue hde hte
+    intro a ev harr ha_cases hst hbe hae hue hde hte typed
     have ht_b : es_t.flatMap (_root_.Link.Calls.rfc c).below = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).1
     have ht_a : es_t.flatMap (_root_.Link.Calls.rfc c).above = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.1
     have ht_u : es_t.flatMap (_root_.Link.Calls.rfc c).up = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.2.1
@@ -100,6 +101,8 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
           rcases ha_cases with rfl | ⟨x, rfl⟩ <;> exact hue)
       (by rw [List.flatMap_append, ht_d, List.nil_append, List.flatMap_cons, List.flatMap_nil, List.append_nil, hde]
           rcases ha_cases with rfl | ⟨x, rfl⟩ <;> exact .nil) inv1
+      (.inr fun e there => (List.mem_append.mp there).elim (fun first => typedFrame_of_silent (hsil_t e first).1)
+        fun last => List.mem_singleton.mp last ▸ typed)
     refine ⟨a, s1, harr, by cases a <;> trivial, Or.inl ⟨(es_t ++ [ev]).map LinkConfigEv.normal,
       (fun _ => ⟨{ cs with state := q1 }, body2⟩),
       (disabledV6EthConfig_at_map_normal fun e he t' ht' => by
@@ -142,7 +145,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
       LinkStep.station_iff.mpr ⟨q1.arp, q1.nd.missedDeadline,
         { station := ⟨hrec_err, rfl⟩, missed := rfl, next := by cases q1; rfl,
           ip_not_nd := (fun _ _ _ hc => by cases hc), medium := Or.inr inv1.shadow.bareIp_false }⟩
-    exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl)
+    exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl) trivial
   | Ok frame =>
     let f : _root_.Link.Eth.Frame :=
       { dst := macOf frame.destination, src := macOf frame.source
@@ -184,7 +187,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
       by_cases hv6 : ∃ data, f.payload = .typed etherTypeIPv6 data
       · have hst : _root_.Link.Calls.Step c q1 (.ipv6DisabledDrop raw f) q1 :=
           ⟨inv1.shadow.bareIp_false, inv1.q_ipv6_disabled, hf_rec, hv6, rfl⟩
-        exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl)
+        exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl) trivial
       · cases hof : _root_.Link.Arp.ofFrame f with
         | some x =>
           have hst : _root_.Link.Calls.Step c q1 (.station (.arpIgnored raw f)) q1 :=
@@ -192,7 +195,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
               { station := ⟨hf_rec, ⟨x, hof⟩, Or.inl (harp_not_rec x hof), rfl⟩,
                 missed := rfl, next := by cases q1; rfl,
                 ip_not_nd := (fun _ _ _ hc => by cases hc), medium := Or.inr inv1.shadow.bareIp_false }⟩
-          exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl)
+          exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl) trivial
         | none =>
           have hst : _root_.Link.Calls.Step c q1 (.station (.ip raw f none)) q1 :=
             LinkStep.station_iff.mpr ⟨q1.arp, q1.nd.missedDeadline,
@@ -201,7 +204,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
                 ip_not_nd := (fun _ _ _ heq => by
                   cases heq; exact ⟨fun ⟨_, _, _, _, _, d, hfd, _⟩ => hv6 ⟨d, hfd⟩, Or.inr hv6⟩),
                 medium := Or.inr inv1.shadow.bareIp_false }⟩
-          exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl)
+          exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl) trivial
     by_cases htag_some : frame.tag.isSome = true
     · have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
         cases hdisp with
@@ -268,14 +271,14 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
                     cases heq; exact ⟨fun ⟨_, hnd⟩ => LinkLayerEthArrive.not_carriesNd_of_llc hf_llc hnd,
                       Or.inr (fun ⟨_, hd⟩ => by rw [hf_llc] at hd; cases hd)⟩),
                   medium := Or.inr inv1.shadow.bareIp_false }⟩
-            exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl)
+            exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl) trivial
           | some x =>
             have hst : _root_.Link.Calls.Step c q1 (.station (.arpIgnored raw f)) q1 :=
               LinkStep.station_iff.mpr ⟨q1.arp, q1.nd.missedDeadline,
                 { station := ⟨hf_rec, ⟨x, harpf⟩, Or.inr (Or.inl ⟨_, hf_llc⟩), rfl⟩,
                   missed := rfl, next := by cases q1; rfl,
                   ip_not_nd := (fun _ _ _ hc => by cases hc), medium := Or.inr inv1.shadow.bareIp_false }⟩
-            exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl)
+            exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl) trivial
         | Typed kind span =>
           obtain ⟨hb1_le, hb2_le⟩ := hbounds frame kind span rfl hpl
           obtain ⟨sub, hsub_ok, hsub_val⟩ := LinkLayerEthArrive.eth_slice_range_spec below.bytes span.start span.end hb1_le hb2_le
@@ -309,7 +312,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
                     cases heq; exact ⟨fun ⟨_, hnd⟩ => LinkLayerEthArrive.not_carriesNd_of_typed_ne_ipv6 hf_v4 (by decide) hnd,
                       Or.inr (fun ⟨_, hd⟩ => by rw [hf_v4] at hd; cases hd)⟩),
                   medium := Or.inr inv1.shadow.bareIp_false }⟩
-            exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl)
+            exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl) trivial
           · have hown_f : own = false := Bool.eq_false_iff.mpr hown_t
             have hnot_own : ¬ _root_.Link.Eth.OwnMulticast c.station.recog f := fun ho =>
               hown_t (hown_iff.mpr ((LinkLayerEthArrive.ownMulticast_iff inv1.shadow rfl rfl hcast_eq hf_pay').mp ho))
@@ -335,7 +338,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
                         Or.inr (fun ⟨_, hd⟩ => by rw [hf_v4] at hd; cases hd)⟩),
                     medium := Or.inr inv1.shadow.bareIp_false }⟩
               exact hfinish_same (.Up (.Packet (.Ipv4 sub cast))) _ harr (Or.inr ⟨_, rfl⟩) hst rfl rfl
-                (.cons (by cases cast <;> rfl) .nil) rfl (Or.inl rfl)
+                (.cons (by cases cast <;> rfl) .nil) rfl (Or.inl rfl) hf_v4
             · by_cases hk6 : kind = IPV6
               · have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
                   rw [harr_client]; unfold Link.client
@@ -346,7 +349,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
                   ⟨sub.val.map _root_.Link.ofWire, by rw [hf_pay', hk6, LinkLayerEthArrive.ipv6_val]⟩
                 have hst : _root_.Link.Calls.Step c q1 (.ipv6DisabledDrop raw f) q1 :=
                   ⟨inv1.shadow.bareIp_false, inv1.q_ipv6_disabled, hf_rec, hv6, rfl⟩
-                exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl)
+                exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl) trivial
               · by_cases hka : kind = ARP
                 · have hf_pay_arp : f.payload = .typed etherTypeArp (sub.val.map _root_.Link.ofWire) := by
                     rw [hf_pay', hka, LinkLayerEthArrive.arp_val]
@@ -517,6 +520,11 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
                         change List.Forall₂ _ _ (((es_t ++ es_arp') ++ es_fl).flatMap (_root_.Link.Calls.rfc c).down)
                         simp only [List.flatMap_append, ht_d, hd_arp', hf_d, post_arp.down_out, List.append_nil]
                         exact .nil) inv2
+                      (.inr (typedFrame_of_frame hf_rec hf_pay_arp hrun_es fun x took => by
+                        have silent_t : es_t.flatMap (_root_.Link.Calls.rfc c).below = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).1
+                        have silent_fl : es_fl.flatMap (_root_.Link.Calls.rfc c).below = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_fl e he).below_nil
+                        rw [List.flatMap_append, List.flatMap_append, silent_t, hb_arp', silent_fl, post_arp.below_out] at took
+                        simpa using took))
                     refine ⟨.Done, s2, harr, trivial, Or.inl ⟨(es_t ++ es_arp' ++ es_fl).map LinkConfigEv.normal,
                       (fun _ => ⟨{ cs with state := q2_fl }, body2⟩),
                       (disabledV6EthConfig_at_map_normal fun e he t' ht' => by
@@ -555,7 +563,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
                           cases heq; exact ⟨fun ⟨_, hnd⟩ => LinkLayerEthArrive.not_carriesNd_of_typed_ne_ipv6 hf_pay' hne6_v hnd,
                             Or.inr (fun ⟨_, hd⟩ => hne6_v (by rw [hf_pay'] at hd; exact (Payload.typed.inj hd).1))⟩),
                         medium := Or.inr inv1.shadow.bareIp_false }⟩
-                  exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl)
+                  exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl) trivial
 
 /-- `deferred` transition for `DisabledV6EthConfigRel c₀` (`DeferredThen`, second branch). -/
 theorem disabledV6EthConfigRel_deferred {c₀ : _root_.Link.Calls.Config}

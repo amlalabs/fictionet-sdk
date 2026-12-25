@@ -144,8 +144,8 @@ theorem StateInv.markDeferred {c : _root_.Link.Calls.Config} {s : ArrayLink}
           hlive.imp fun _ _ h => by
             simpa [NdNaRel, _root_.Link.Calls.NdState.assigned, _root_.Link.Calls.NdState.withDeferral,
               LinkEffect.markDeferred] using h⟩
-        left
-        rcases hdrop x hx with hmd | ⟨hany, hsrc, hlate, hnone⟩
+        refine ⟨(hdrop x hx).1, .inl ?_⟩
+        rcases hdrop x hx with ⟨⟨-, hany⟩, hmd | ⟨hsrc, hlate, hnone⟩⟩
         · exact hm (Or.inl hmd)
         · refine hm (Or.inr ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ?_)))⟩)
           refine ⟨x, heq.mem_iff.mpr (List.mem_append_left _ hx), hany, hsrc, hlate, ?_⟩

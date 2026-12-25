@@ -57,7 +57,7 @@ structure SynRecvDueInputs
   /-- `Layer.prepare` totality for `0 < owed_len` on the ticked host. -/
   prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
     TcpTopRel mem laws config key cookieKey deviceMtu after l' h →
-    0 < after.owed_len.val → (OwesPrepare (tcpTakes mem) after (effNow s now) ∨ HeldBack (tcpTakes mem) after (effNow s now))
+    0 < after.owed_len.val → OwesReply mem after (effNow s now)
   /-- `awaited` arm (`crossing = .Awaited`, taken) on a ticked `SYN-RECEIVED` row. -/
   awaitedTaken : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
     TcpTopRel mem laws config key cookieKey deviceMtu after l' h →

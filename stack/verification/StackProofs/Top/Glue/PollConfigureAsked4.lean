@@ -75,17 +75,20 @@ theorem contains_addr4_answers (addrs4 : Array Cidr4 8#usize) (len4 : Usize) (ad
       rw [asked4, asked4, List.take_of_length_le (by omega), List.take_of_length_le (by rw [size]; decide)]
     exact ⟨found, by rw [ite_eq_right less, Std.bind_ok, run], by rw [all]; simpa using answer⟩
 
+/-- What the list gives from place `i` on is what it has there, then what it gives from the next place on. -/
+theorem cidrs4_next {addrs4 : Array Cidr4 8#usize} {len4 i next : Usize} {cidr : Cidr4} (more : i < len4)
+    (read : Array.index_usize addrs4 i = ok cidr) (after : next.val = i.val + 1) :
+    (addrs4.val.take len4.val).drop i.val = cidr :: (addrs4.val.take len4.val).drop next.val := by
+  have at_ : (addrs4.val.take len4.val)[i.val]? = some cidr := by
+    rw [List.getElem?_take_of_lt more]; exact index_usize_read read
+  obtain ⟨below, same⟩ := List.getElem?_eq_some_iff.mp at_
+  rw [List.drop_eq_getElem_cons below, same, after]
+
 /-- The address at place `i` is the next one asked for. -/
 theorem asked4_next {addrs4 : Array Cidr4 8#usize} {len4 i next : Usize} {cidr : Cidr4} (more : i < len4)
     (read : Array.index_usize addrs4 i = ok cidr) (after : next.val = i.val + 1) :
     asked4 addrs4 len4 i = cidr.address :: asked4 addrs4 len4 next := by
-  have more : i.val < len4.val := more
-  have here := index_usize_read read
-  have at_ : (addrs4.val.take len4.val)[i.val]? = some cidr := by
-    rw [List.getElem?_take_of_lt more]; exact here
-  obtain ⟨below, same⟩ := List.getElem?_eq_some_iff.mp at_
-  unfold asked4
-  rw [List.drop_eq_getElem_cons below, List.map_cons, same, after]
+  rw [asked4, cidrs4_next more read after, List.map_cons, asked4]
 
 /-- The addresses asked for before the place after `i`: those before `i`, and the one there. -/
 private theorem asked4_before {addrs4 : Array Cidr4 8#usize} {i next : Usize} {cidr : Cidr4}

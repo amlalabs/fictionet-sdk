@@ -40,9 +40,9 @@ theorem linkConfig_not_due_without_ipv6 {c : _root_.Link.Calls.Config} {s : Arra
     rw [inv.q_ipv6_disabled] at on; cases on
 
 /-- A bare IP link never has it due. -/
-theorem linkConfig_not_due_bareIp {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem linkConfig_not_due_bareIp {ahead : Prop} {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
-    (inv : LinkLayerBareIp.BareIpInv c s cs.state) : ¬ (linkConfigRfc c₀).Due l t :=
+    (inv : LinkLayerBareIp.BareIpInv (ahead := ahead) c s cs.state) : ¬ (linkConfigRfc c₀).Due l t :=
   linkConfig_not_due runs fun ⟨_, ⟨_, on, _⟩, _⟩ => by
     rw [inv.nd_enabled_none] at on; cases on
 

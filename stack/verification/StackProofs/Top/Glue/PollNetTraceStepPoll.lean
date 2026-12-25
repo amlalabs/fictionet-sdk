@@ -15,8 +15,8 @@ theorem PublicCall.poll_steps {p : PublicProfile} {before : p.State} {model : Pu
       (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
         ok (answer, next.toTuple)) :
     (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).StepsSaw model :=
-  let ⟨after, seen, valid, there, quiet, timed⟩ := PublicCall.poll_shows reached ran
-  ⟨after, seen, .poll _ rfl model after seen quiet timed, valid, there⟩
+  let ⟨after, seen, valid, there, kept, timed⟩ := PublicCall.poll_shows reached ran
+  ⟨after, seen, .poll _ rfl model after seen kept.toPublicPollQuiet kept.tcpReports kept.udpErrors timed, valid, there⟩
 
 #print axioms PublicCall.poll_steps
 

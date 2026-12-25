@@ -1,5 +1,6 @@
 import LinkLayer.Step.DisabledV6Eth.Tick
 import LinkLayer.Top.Form.DisabledV6.Rel
+import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Form.Setters.Clock
 import LinkLayer.Top.Form.Setters.Keeps
 
@@ -23,7 +24,7 @@ namespace LinkLayerForm
 theorem DisabledV6EthConfigRel.tick_to {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
     {later : U64} {l : List LinkConfigEv} {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s l h)
     (le : s.now.val ≤ later.val) (cap : later.val < U64.max) :
-    ∃ ticks : List _root_.Link.Calls.Ev, OnlyTime later.val ticks ∧
+    ∃ ticks : List _root_.Link.Calls.Ev, (OnlyTime later.val ticks ∧ .tick later.val ∈ ticks) ∧
       DisabledV6EthConfigRel c₀ { s with now := later } (l ++ ticks.map LinkConfigEv.normal) h := by
   obtain ⟨cs, body⟩ := rel
   obtain ⟨ticks, q, _, value, _, _, runs, silent, _, _, _, inv, just⟩ := disabled_tick body.inv later
@@ -41,14 +42,19 @@ theorem DisabledV6EthConfigRel.tick_to {c₀ : _root_.Link.Calls.Config} {s : Ar
   rw [List.append_nil] at after
   exact ⟨ticks, just, _, after⟩
 
+theorem DisabledV6EthConfigRel.now_lt_max {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {l : List LinkConfigEv}
+    {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s l h) : s.now.val < U64.max := by
+  obtain ⟨_, body⟩ := rel
+  exact body.inv.now_lt_max
+
 /-- A later time is a step of the link's log, by events of its own form. -/
-theorem DisabledV6EthConfigRel.clock_step {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem DisabledV6EthConfigRel.clock_step_normal {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
     {l : List LinkConfigEv} {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s l h) (now : U64) :
-    ∃ ticks : List _root_.Link.Calls.Ev, OnlyTime (advancedNow s.now now).val ticks ∧
-      DisabledV6EthConfigRel c₀ (advancedLink s now) (l ++ ticks.map .normal) h := by
-  have below : s.now.val < U64.max := by obtain ⟨_, body⟩ := rel; exact body.inv.now_lt_max
+    ∃ es, DisabledV6EthConfigRel c₀ (advancedLink s now) (l ++ es) h ∧ ∀ e ∈ es, ∃ ev, e = LinkConfigEv.normal ev := by
+  have below := rel.now_lt_max
   have value := advancedNow_val s.now now
-  exact rel.tick_to (later := advancedNow s.now now) (by omega) (by omega)
+  obtain ⟨_, _, after⟩ := rel.tick_to (later := advancedNow s.now now) (by omega) (by omega)
+  exact ⟨_, after, linkEvents_map_normal _⟩
 
 /-- The Link at its own clock, and the relation of the same Link at `targetClock`. -/
 structure DisabledV6EthClockRel (c₀ : _root_.Link.Calls.Config) (s : ArrayLink) (targetClock : U64)
@@ -119,7 +125,7 @@ theorem request6_step (rel : DisabledV6EthClockRel c₀ s t l h) (now : U64)
 /-- Time passes with no call. -/
 theorem later {later : U64} (rel : DisabledV6EthClockRel c₀ s t l h)
     (le : t.val ≤ later.val) (cap : later.val < U64.max) :
-    ∃ ticks : List _root_.Link.Calls.Ev, OnlyTime later.val ticks ∧
+    ∃ ticks : List _root_.Link.Calls.Ev, (OnlyTime later.val ticks ∧ .tick later.val ∈ ticks) ∧
       DisabledV6EthClockRel c₀ s later (l ++ ticks.map LinkConfigEv.normal) h := by
   obtain ⟨ticks, just, after⟩ := rel.at_target.tick_to le cap
   exact ⟨ticks, just, rel.clock_le.trans le, after⟩

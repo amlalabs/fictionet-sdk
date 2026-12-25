@@ -158,7 +158,7 @@ theorem TcpRel.active_open_crossed (rel : TcpRel mem laws config key cookieKey d
     rw [rel'.record_starts first isOpen] at before
     cases before
   obtain ⟨_, inside, at_⟩ := mem_subLog_hostLog added
-  obtain rfl := conn_of_opened at_ rfl
+  obtain rfl := List.mem_singleton.mp (host_of_open at_ rfl)
   obtain ⟨above, up⟩ := crossed rel rel'
   obtain ⟨ask, asks, isActive⟩ : ∃ ask, CallsEv.above (.host (.conn (tcpNameId nm) ⟨pair, opens, .entry (.user t
       (.openActive la b r))⟩) : CallsEv Msg) = [ask] ∧

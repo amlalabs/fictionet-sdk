@@ -16,6 +16,10 @@ namespace LinkAddress6
 /-- The rows of the link's IPv6 addresses, in the order they were installed. -/
 abbrev held6 (s : ArrayLink) : List nd.Own := s.nd.own.val.take s.nd.own_len.val
 
+/-- An address is known by its octets. -/
+theorem octets_inj {a b : U128} (same : bytes16 a = bytes16 b) : a = b :=
+  bytes16_inj same
+
 /-- `Nd::own_place` answers the count of rows exactly for an address the link does not hold. -/
 theorem own_place_missing_iff {s : ArrayLink} {address : U128} (small : s.nd.own_len.val ≤ 4) :
     nd.Nd.own_place Mem s.nd address = ok s.nd.own_len ↔ ∀ row ∈ held6 s, row.address ≠ address := by
@@ -71,6 +75,7 @@ theorem install_missing_held {s s' : ArrayLink} {now : U64} {address : U128} {an
   · have same : held6 s' = held6 s := rows
     exact ⟨by rw [same, ite_eq_right refused], by rw [same], by omega, by rw [same]; exact distinct, mtu⟩
 
+#print axioms octets_inj
 #print axioms own_place_missing_iff
 #print axioms install_missing_held
 

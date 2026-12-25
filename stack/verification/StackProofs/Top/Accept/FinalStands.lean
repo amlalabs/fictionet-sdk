@@ -1,7 +1,8 @@
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.ProgramTrace
 import StackProofs.Top.Accept.RunSteps
-import StackProofs.Top.Accept.StartsAtStation
+import StackProofs.Top.Accept.LastNow
+import StackProofs.Top.Accept.StartsWithTicks
 import StackProofs.Top.Accept.SettingsStand
 import StackProofs.Top.Accept.TcpStand
 
@@ -9,7 +10,7 @@ import StackProofs.Top.Accept.TcpStand
 
 `Stood o s n state m g r` is all that the clauses proved for one call read of the state before it, one
 field a group: the state is reached at the model `m`, with the records `r` and the ledger `g` true of it
-(`StandsWith`); the settings (`SettingsStand`); where the record of Link started (`StartsAtStation`); the
+(`StandsWith`); the settings (`SettingsStand`); where the record of Link started (`StartsWithTicks`); the
 clock and the dials of TCP (`TcpStand`).
 
 `Stands` is the same with the device and the model under an exists: it has the type `CallReplays` asks,
@@ -37,7 +38,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
     (r : Records) : Prop where
   with_ : StandsWith o s n state m g r
   settings : SettingsStand s state m g
-  starts : StartsAtStation n m
+  starts : StartsWithTicks n state.ifaceState.stack.last_now m
   tcp : TcpStand o s g r
 
 /-- The medium of the native Link is the one of the settings. -/
@@ -105,8 +106,9 @@ theorem records (c : CallRan o s n call m next seen entries calls items g r step
 theorem holds (c : CallRan o s n call m next seen entries calls items g r step) : HoldsSettings s next :=
   c.stood.settings.model.follows c.ordered.valid.follows
 
-theorem starts (c : CallRan o s n call m next seen entries calls items g r step) : StartsAtStation n next :=
-  c.stood.starts.step c.ordered.valid.follows
+theorem starts (c : CallRan o s n call m next seen entries calls items g r step) :
+    StartsWithTicks n after.ifaceState.stack.last_now next :=
+  c.stood.starts.step (last_now_grows c.stood.with_.reached call) c.ordered.valid.follows (taught_late_of_shown c.low _)
 
 /-- The time TCP has after the call, as `TcpClock` fixes it. -/
 def tcpNow (g : Program) (step : Step) : Nat := if polls step.call then msOf step.now else g.tcpNow

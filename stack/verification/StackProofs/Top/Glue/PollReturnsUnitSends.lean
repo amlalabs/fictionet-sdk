@@ -57,8 +57,7 @@ theorem PublicReached.tcp_prepares (reached : PublicReached p before m) (synced 
   have live : PublicTcpSince m now before.sockets.tcp.host [] := by
     have tcp := reached.tcp
     unfold PublicTcpReached at tcp
-    unfold PublicSynced at synced
-    rw [show tcpAtMtu before.sockets.tcp.host m.base.mtu = before.sockets.tcp.host by rw [← synced]] at tcp
+    rw [show tcpAtMtu before.sockets.tcp.host m.base.mtu = before.sockets.tcp.host by rw [← synced.1]] at tcp
     exact LayerTimed.start tcp
   obtain ⟨unit, next, _, run, _, after, outputs⟩ := publicTcp_lawful.prepare now rfl live
   refine ⟨unit, next, run, fun some_ is => ?_⟩

@@ -78,6 +78,7 @@ private theorem PublicReached.answers {state : p.State} {m : PublicModel p} (rea
   udp := { reached.udp with }
   crossed := { reached.crossed with }
   synced := reached.synced
+  linkLeft := reached.linkLeft
 
 /-- **The asks of an egress loop**, from any reached state TCP has the device MTU in. -/
 theorem PublicReached.loop_asks {entry mid : p.State} {m : PublicModel p} (reached : PublicReached p entry m)

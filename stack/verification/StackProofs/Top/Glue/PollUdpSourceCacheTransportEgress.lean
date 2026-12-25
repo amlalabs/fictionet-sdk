@@ -38,7 +38,7 @@ private theorem prepare_tcp_ip_keeps_cache (mem : fictionet_layer_tcp.memory.Mem
   | none =>
     simp only [ok.injEq, Prod.mk.injEq] at returned
     obtain ⟨_, rfl, _⟩ := returned
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
   | some _ =>
     obtain ⟨sending, _, returned⟩ := Library.bind_ok_inv returned
     cases sending with
@@ -46,12 +46,12 @@ private theorem prepare_tcp_ip_keeps_cache (mem : fictionet_layer_tcp.memory.Mem
       popResult returned
       simp only [ok.injEq, Prod.mk.injEq] at returned
       obtain ⟨_, rfl, _⟩ := returned
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl⟩
     | Later =>
       iterate 2 popResult returned
       simp only [ok.injEq, Prod.mk.injEq] at returned
       obtain ⟨_, rfl, _⟩ := returned
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl⟩
 
 private theorem defer_tcp_eth_keeps_cache (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
     {before out : Stack R MB} {transport updated : fictionet_layer_tcp.Tcp TM B G C O}
@@ -80,7 +80,7 @@ private theorem prepare_tcp_eth_keeps_cache (mem : fictionet_layer_tcp.memory.Me
   | none =>
     simp only [ok.injEq, Prod.mk.injEq] at returned
     obtain ⟨_, rfl, _⟩ := returned
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
   | some _ =>
     obtain ⟨sending, _, returned⟩ := Library.bind_ok_inv returned
     cases sending with
@@ -93,7 +93,7 @@ private theorem prepare_tcp_eth_keeps_cache (mem : fictionet_layer_tcp.memory.Me
         split at returned <;>
           (simp only [ok.injEq, Prod.mk.injEq] at returned
            obtain ⟨_, rfl, _⟩ := returned
-           exact ⟨rfl, rfl⟩)
+           exact ⟨rfl, rfl, rfl⟩)
       | Later =>
         obtain ⟨⟨_, _⟩, deferred, returned⟩ := Library.bind_ok_inv returned
         simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at returned
@@ -104,17 +104,17 @@ private theorem prepare_tcp_eth_keeps_cache (mem : fictionet_layer_tcp.memory.Me
         iterate 2 popResult returned
         simp only [ok.injEq, Prod.mk.injEq] at returned
         obtain ⟨_, rfl, _⟩ := returned
-        exact ⟨rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl⟩
     | Later =>
       iterate 2 popResult returned
       simp only [ok.injEq, Prod.mk.injEq] at returned
       obtain ⟨_, rfl, _⟩ := returned
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl⟩
     | Never _ =>
       popResult returned
       simp only [ok.injEq, Prod.mk.injEq] at returned
       obtain ⟨_, rfl, _⟩ := returned
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl⟩
 
 private theorem emit_tcp_ip_keeps_cache (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
     {before out : Stack R MB} {transport updated : fictionet_layer_tcp.Tcp TM B G C O}
@@ -129,13 +129,13 @@ private theorem emit_tcp_ip_keeps_cache (mem : fictionet_layer_tcp.memory.Memory
     · iterate 4 popPairResult returned
       simp only [ok.injEq, Prod.mk.injEq] at returned
       obtain ⟨rfl, _⟩ := returned
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl⟩
     · simp only [ok.injEq, Prod.mk.injEq] at returned
       obtain ⟨rfl, _⟩ := returned
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl⟩
   · simp only [ok.injEq, Prod.mk.injEq] at returned
     obtain ⟨rfl, _⟩ := returned
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
 
 private theorem emit_tcp_eth_keeps_cache (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
     {before out : Stack R MB} {transport updated : fictionet_layer_tcp.Tcp TM B G C O}
@@ -156,7 +156,7 @@ private theorem emit_tcp_eth_keeps_cache (mem : fictionet_layer_tcp.memory.Memor
         popPairResult address; popResult address; popResult address
         popPairResult address; popResult address; popResult address
         cases (Library.ok_pair_inj address).1
-        exact ⟨rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl⟩
       | V6 _ =>
         rw [hop] at address
         iterate 2 popPairResult address
@@ -172,7 +172,7 @@ private theorem emit_tcp_eth_keeps_cache (mem : fictionet_layer_tcp.memory.Memor
     · cases (Library.ok_pair_inj returned).1
       exact kept
   · cases (Library.ok_pair_inj returned).1
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
 
 theorem tcp_step_keeps_cache {isIp : Bool} {now : time.Instant}
     {before out : iface.InterfaceOf R MB} {dev dev' : D} {ss ss' : Sockets} {went : iface.Went}
@@ -263,7 +263,7 @@ private theorem prepare_udp_ip_keeps_cache (mem : fictionet_layer_udp.memory.Mem
   | none =>
     simp only [ok.injEq, Prod.mk.injEq] at returned
     obtain ⟨_, rfl, _⟩ := returned
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
   | some _ =>
     obtain ⟨sending, _, returned⟩ := Library.bind_ok_inv returned
     cases sending with
@@ -271,12 +271,12 @@ private theorem prepare_udp_ip_keeps_cache (mem : fictionet_layer_udp.memory.Mem
       popResult returned
       simp only [ok.injEq, Prod.mk.injEq] at returned
       obtain ⟨_, rfl, _⟩ := returned
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl⟩
     | Later =>
       iterate 2 popResult returned
       simp only [ok.injEq, Prod.mk.injEq] at returned
       obtain ⟨_, rfl, _⟩ := returned
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl⟩
 
 private theorem prepare_udp_unresolved_eth_keeps_cache (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
     {before out : Stack R MB} {transport updated : fictionet_layer_udp.Udp UM U P Rows Addr}
@@ -305,7 +305,7 @@ private theorem prepare_udp_eth_keeps_cache (mem : fictionet_layer_udp.memory.Me
   | none =>
     simp only [ok.injEq, Prod.mk.injEq] at returned
     obtain ⟨_, rfl, _⟩ := returned
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
   | some _ =>
     unfold tx.Stack.prepare_udp_eth_unit at returned
     obtain ⟨⟨sending, _⟩, _, returned⟩ := Library.bind_ok_inv returned
@@ -320,7 +320,7 @@ private theorem prepare_udp_eth_keeps_cache (mem : fictionet_layer_udp.memory.Me
         split at returned <;>
           (simp only [ok.injEq, Prod.mk.injEq] at returned
            obtain ⟨_, rfl, _⟩ := returned
-           exact ⟨rfl, rfl⟩)
+           exact ⟨rfl, rfl, rfl⟩)
       | Later =>
         obtain ⟨⟨_, _⟩, deferred, returned⟩ := Library.bind_ok_inv returned
         simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at returned
@@ -331,17 +331,17 @@ private theorem prepare_udp_eth_keeps_cache (mem : fictionet_layer_udp.memory.Me
         iterate 2 popResult returned
         simp only [ok.injEq, Prod.mk.injEq] at returned
         obtain ⟨_, rfl, _⟩ := returned
-        exact ⟨rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl⟩
     | Later =>
       iterate 2 popResult returned
       simp only [ok.injEq, Prod.mk.injEq] at returned
       obtain ⟨_, rfl, _⟩ := returned
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl⟩
     | Never _ =>
       popResult returned
       simp only [ok.injEq, Prod.mk.injEq] at returned
       obtain ⟨_, rfl, _⟩ := returned
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl⟩
 
 private theorem emit_udp_ip_keeps_cache (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
     {before out : Stack R MB} {transport updated : fictionet_layer_udp.Udp UM U P Rows Addr}
@@ -354,10 +354,10 @@ private theorem emit_udp_ip_keeps_cache (mem : fictionet_layer_udp.memory.Memory
   · iterate 4 popPairResult returned
     simp only [ok.injEq, Prod.mk.injEq] at returned
     obtain ⟨rfl, _⟩ := returned
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
   · simp only [ok.injEq, Prod.mk.injEq] at returned
     obtain ⟨rfl, _⟩ := returned
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
 
 private theorem emit_udp_eth_keeps_cache (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
     {before out : Stack R MB} {transport updated : fictionet_layer_udp.Udp UM U P Rows Addr}
@@ -378,7 +378,7 @@ private theorem emit_udp_eth_keeps_cache (mem : fictionet_layer_udp.memory.Memor
         cases (Library.ok_pair_inj hopResult).2
         simp only [Bool.false_eq_true, ↓reduceIte] at sync
         cases Library.ok_inj sync
-        exact ⟨rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl⟩
       | V6 _ =>
         rw [hop] at hopResult
         cases (Library.ok_pair_inj hopResult).2
@@ -393,7 +393,7 @@ private theorem emit_udp_eth_keeps_cache (mem : fictionet_layer_udp.memory.Memor
     · cases (Library.ok_pair_inj returned).1
       exact kept
   · cases (Library.ok_pair_inj returned).1
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
 
 theorem udp_step_keeps_cache {isIp : Bool} {now : time.Instant}
     {before out : iface.InterfaceOf R MB} {dev dev' : D} {ss ss' : Sockets} {went : iface.Went}
@@ -498,7 +498,7 @@ private theorem tcp_leg_keeps_cache {before after : iface.InterfaceOf R MB}
   cases due with
   | false =>
     cases (Prod.mk.inj (Library.ok_pair_inj run).2).1
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
   | true =>
     obtain ⟨_, _, _, steps, _, _, _⟩ := tcp_turn_to_run run
     exact tcp_turn_run_keeps_cache steps
@@ -511,7 +511,7 @@ private theorem udp_leg_keeps_cache {before after : iface.InterfaceOf R MB}
   cases waits with
   | false =>
     cases (Prod.mk.inj (Library.ok_pair_inj run).2).1
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
   | true =>
     obtain ⟨_, steps, _⟩ := udp_turn_to_run run
     exact udp_turn_run_keeps_cache steps
@@ -592,7 +592,7 @@ private theorem round_keeps_cache {before : State} {advance : EgressAdvance Stat
           cases continues <;> (cases Library.ok_inj run; exact drained)
   · simp only [enabled] at run
     cases Library.ok_inj run
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
 
 private theorem until_keeps_cache {before after : State}
     {isIp udpEmpty tcpIdle prior marked resume : Bool}
@@ -649,7 +649,7 @@ theorem public_poll_preserves_prefix_udp_sources {before out : State}
     (public_poll_run_iff driver tcp udp before out timestamp answer).1 returned
   have same := Library.ok_inj (prepared.symm.trans entered)
   subst actual
-  obtain ⟨primary, addresses⟩ := egress_loop_keeps_udp_source_fields loop
+  obtain ⟨primary, addresses, _⟩ := egress_loop_keeps_udp_source_fields loop
   rw [← final]
   exact valid.of_cache_eq primary addresses
 

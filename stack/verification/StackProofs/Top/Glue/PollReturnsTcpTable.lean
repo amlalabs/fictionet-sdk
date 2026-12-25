@@ -272,18 +272,18 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
       exact live.numbered_kept numbered (.of_host (by rw [wrote.frame]) (by rw [wrote.frame])) (written_kept at_ wrote rfl rfl rfl).kept opened
   | tcpSendSlice _ _ _ _ _ ran =>
     exact live.numbered_kept numbered (public_tcp_send_slice_ran p.storage.tcpBuffers (fun _ _ place =>
-      ⟨(open_resolution_rows_ringWf reached.tcp place).1, reached.tcp.owned_of_send place⟩) ran)
+      ⟨(open_resolution_rows_ringWf reached.tcp.1 place).1, reached.tcp.1.owned_of_send place⟩) ran)
       (tcp_send_slice_kept entries ran).kept (frame.send_slice ran start)
   | tcpSendRoom _ _ _ _ _ ran length =>
     exact live.numbered_kept numbered (reached.tcp_send_room_calls ran length).ran (tcp_send_room_answer_kept ran _).kept
       (frame.send_room ran _ start)
   | tcpSendWritten _ _ _ _ _ ran =>
     exact live.numbered_kept numbered (public_tcp_send_written_calls entries p.storage.tcpBuffers
-      (fun _ _ place => (open_resolution_rows_ringWf reached.tcp place).1) ran).choose_spec.2.ran
+      (fun _ _ place => (open_resolution_rows_ringWf reached.tcp.1 place).1) ran).choose_spec.2.ran
         (tcp_send_written_kept entries ran).kept (frame.send_written ran start)
   | tcpRecvSlice _ _ _ _ _ _ ran =>
     exact live.numbered_kept numbered (public_tcp_recv_slice_ran (fun _ _ place =>
-      (open_resolution_rows_ringWf reached.tcp place).2) ran) (tcp_recv_slice_kept ran).kept (frame.recv_slice ran start)
+      (open_resolution_rows_ringWf reached.tcp.1 place).2) ran) (tcp_recv_slice_kept ran).kept (frame.recv_slice ran start)
   | tcpConsume _ _ _ _ _ ran =>
     exact (public_tcp_consume_calls ran).elim fun _ made =>
       live.numbered_kept numbered made.2.ran (tcp_consume_kept ran).kept (frame.consume ran start)

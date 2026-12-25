@@ -63,7 +63,7 @@ theorem SixFitBounds.of_sameSixFit {R MB : Usize}
     {s s' : StackDriven.IpState R MB}
     (hFit : SixFitBounds s) (hSame : SameSixFit s.host s'.host) :
     SixFitBounds s' where
-  limit := by rw [hSame.1, hSame.2.1]; exact hFit.limit
+  limit := by rw [hSame.1, address_limits_eq hSame.2.1]; exact hFit.limit
   arena := by rw [hSame.1]; exact hFit.arena
   mtu := fun hne => by
     rw [hSame.2.2.1]

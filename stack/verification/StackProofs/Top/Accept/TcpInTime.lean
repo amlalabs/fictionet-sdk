@@ -60,7 +60,7 @@ theorem TcpInTime.host_clock (inTime : TcpInTime codeOffsets s g r) (program : P
     state.sockets.tcp.host.clock.val ≤ state.ifaceState.stack.last_now.val := by
   have record := inTime.record
   rw [tcpRules_code, holds.tcp, holds.mtu, holds.tcpKey, holds.cookieKey, records.tcpLog] at record
-  have clock := TcpTop.clock_of_rel reached.tcp 0#u64
+  have clock := TcpTop.clock_of_rel reached.tcp.1 0#u64
   have zero : Machines.callTime 0#u64 = 0 := rfl
   unfold Machines.Rfc.clock at clock
   rw [zero, Nat.zero_max, Nat.max_zero] at clock
@@ -69,9 +69,5 @@ theorem TcpInTime.host_clock (inTime : TcpInTime codeOffsets s g r) (program : P
   have ms := StackAcceptJoin.last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead
   rw [ms, ← knew]
   exact (clock ▸ record).trans inTime.clock
-
-#print axioms TcpInTime.start
-#print axioms TcpInTime.step
-#print axioms TcpInTime.host_clock
 
 end StackAccept
