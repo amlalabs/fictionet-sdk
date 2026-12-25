@@ -114,7 +114,7 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
-    (hr2s : row.retrans.r2_syn_ms = 180000#u64)
+    (hr2s : row.retrans.r2_syn_ms = conn.r2SynMs)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
     (hretry_le : row.retrans.retry_since.val ≤ now.val)
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)

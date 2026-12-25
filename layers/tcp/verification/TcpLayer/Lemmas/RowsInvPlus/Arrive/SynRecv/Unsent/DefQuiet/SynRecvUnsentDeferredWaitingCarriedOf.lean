@@ -930,7 +930,7 @@ theorem synRecv_unsent_deferred_waiting_carried_of
         ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
           (row.retrans.first_handoff = .Deferred ∧ ¬ DeferredDeadlineDue row (effNow s now)))) ∧
         ¬ (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) →
+          row.retrans.retry_since.val + conn.r2SynMs.val ≤ max (callTime now) s.clock.val)) →
       TcpEffect.V6Device net deviceMtu →
       ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have clock : (effNow s now).val = max (callTime now) s.clock.val :=

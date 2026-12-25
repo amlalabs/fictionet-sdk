@@ -413,7 +413,7 @@ theorem take_general_go_slice_react
     fun _ => t_reset.trans hreset0
   have h_pending_reset_tracked : c'.reset ≠ conn.Reset.None → c'.owes = true :=
     fun hne => absurd (t_reset.trans hreset0) hne
-  have h_retrans_limits_wf : c'.retrans.r2_syn_ms = 180000#u64 ∧
+  have h_retrans_limits_wf : c'.retrans.r2_syn_ms = conn.r2SynMs ∧
       c'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT :=
     ⟨by rw [t_r2s.1]; exact hRows.retrans_limits_wf at_ c hslot,
      by rw [t_r2s.2]; exact hRows.next_rtt_default at_ c hslot⟩

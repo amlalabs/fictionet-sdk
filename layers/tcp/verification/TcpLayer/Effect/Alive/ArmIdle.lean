@@ -4,6 +4,7 @@ import TcpLayer.Effect.Alive.UserTimeoutDeadline
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.FullLimit
 import TcpLayer.Effect.Seq.Max64
 
 /-! # `Conn::arm_idle`, the one place proofs read it
@@ -14,10 +15,10 @@ ESTABLISHED, CLOSE-WAIT and FIN-WAIT-2 (`eligibleFlag`, the test of
 `KeepAliveEligible`), or with anything outstanding; else the interval after
 `keep_alive_from`, never sooner than an RTO after it while keep-alives are
 unanswered, nor sooner than an RTO after the last keep-alive sent. A
-keep-alive already owed leaves no deadline (`keepAliveAt`). The user timeout
-deadline is `userTimeoutAt`; the idle timer is the earlier of the two
-(`idleAt`) and the wake time is settled again. Nothing else changes
-(`armed`).
+keep-alive already owed leaves no deadline (`keepAliveAt`). Each wait is a
+`fullLimit`. The user timeout deadline is `userTimeoutAt`; the idle timer is
+the earlier of the two (`idleAt`) and the wake time is settled again. Nothing
+else changes (`armed`).
 
 `arm_idle_eq` is the only proof that unfolds `alive.Conn.arm_idle`. Proofs
 rewrite with it and read the fields of `armed`.
@@ -39,15 +40,15 @@ def keepAliveDue (row : conn.Conn B E) : U64 :=
   if ((row.settings.keep_alive_ms = seq.FAR) || (¬ eligibleFlag row.incarnation.state)) ||
       (row.incarnation.send.max != row.incarnation.send.una) then seq.FAR
   else
-    let byIdle := core.num.U64.saturating_add row.incarnation.keep_alive_from row.settings.keep_alive_ms
+    let byIdle := core.num.U64.saturating_add row.incarnation.keep_alive_from (fullLimit row.settings.keep_alive_ms)
     let byProbe :=
       if row.incarnation.probes_unanswered > 0#u8 then
-        let byHeard := core.num.U64.saturating_add row.incarnation.last_heard row.settings.keep_alive_ms
-        let interval := greater row.settings.keep_alive_intvl_ms (rtoMs row)
+        let byHeard := core.num.U64.saturating_add row.incarnation.last_heard (fullLimit row.settings.keep_alive_ms)
+        let interval := fullLimit (greater row.settings.keep_alive_intvl_ms (rtoMs row))
         greater byHeard (core.num.U64.saturating_add row.incarnation.keep_alive_from interval)
       else byIdle
     if row.incarnation.last_keep_alive = seq.FAR then byProbe
-    else greater byProbe (core.num.U64.saturating_add row.incarnation.last_keep_alive (rtoMs row))
+    else greater byProbe (core.num.U64.saturating_add row.incarnation.last_keep_alive (fullLimit (rtoMs row)))
 
 /-- The keep-alive deadline: none while a keep-alive is owed. -/
 def keepAliveAt (row : conn.Conn B E) : U64 :=
@@ -73,7 +74,7 @@ theorem arm_idle_eq (row : conn.Conn B E) : alive.Conn.arm_idle iR iM eR eM row 
   unfold alive.Conn.arm_idle armed idleAt keepAliveAt keepAliveDue
   rw [keep_alive_eligible_eq, bind_ok]
   simp only [decide_not, Bool.decide_coe, Bool.not_and, Bool.or_assoc, bne, Bool.beq_eq_decide_eq]
-  simp only [lift, bind_ok, rto_ms_eq, max64_eq]
+  simp only [lift, bind_ok, rto_ms_eq, full_limit_eq, max64_eq]
   split_ifs <;>
     simp only [bind_ok, uncurry_apply_pair, user_timeout_deadline_eq, min64_eq, settle_eq] <;>
     cases row.incarnation.keep_alive_owed <;>

@@ -147,7 +147,7 @@ theorem arrive_synRecv_unsent_deferred_waiting_plus
         ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
           (row.retrans.first_handoff = .Deferred ∧ ¬ DeferredDeadlineDue row (effNow s now)))) ∧
         ¬ (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) := by
+          row.retrans.retry_since.val + conn.r2SynMs.val ≤ max (callTime now) s.clock.val)) := by
   have clock : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   refine arrive_synRecv_unsent_quiet_tick_plus H prepare prepareTotal _ ?_
@@ -199,7 +199,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus
         ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
           (row.retrans.first_handoff = .Deferred ∧ ¬ DeferredDeadlineDue row (effNow s now)))) ∧
         3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val) := by
+          row.retrans.retry_since.val + conn.r2SynMs.val ≤ max (callTime now) s.clock.val) := by
   have effVal : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   have prepareAfter {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
@@ -214,7 +214,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus
       ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
         (row.retrans.first_handoff = .Deferred ∧ ¬ DeferredDeadlineDue row (effNow s now)))) ∧
       3 ≤ row.retrans.retransmissions.val ∧
-        row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)
+        row.retrans.retry_since.val + conn.r2SynMs.val ≤ max (callTime now) s.clock.val)
   refine fun proto dg src dst net bytes decoded sy slot row addresses network datagram decode
     unicast syns ignore find selected state ⟨unsent, wake, reached, notPacingOnly, threshold⟩ =>
     driver ?_ proto dg src dst net bytes decoded sy slot row addresses network datagram decode

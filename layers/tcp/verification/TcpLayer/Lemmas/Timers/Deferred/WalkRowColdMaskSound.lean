@@ -517,7 +517,7 @@ noncomputable def utDeadline {B E : Type} (row : conn.Conn B E) : Nat :=
       else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
     else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
       max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-        (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
+        (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
     else seq.FAR.val
 
 /-- Idle-timer deadline consistency invariant matching `alive.Conn.arm_idle`. -/
@@ -538,15 +538,15 @@ theorem idleDeadlines_mono_rto {B E : Type} (row : conn.Conn B E)
   dsimp only
   have rto : min row.incarnation.rtt.rto.val seq.FAR.val ≤ min rtt.rto.val seq.FAR.val :=
     min_le_min grows (le_refl _)
-  have wait2 : min (row.incarnation.last_keep_alive.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val ≤
-      min (row.incarnation.last_keep_alive.val + min rtt.rto.val seq.FAR.val) seq.FAR.val :=
-    min_le_min (Nat.add_le_add_left rto _) (le_refl _)
+  have wait2 : min (row.incarnation.last_keep_alive.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val ≤
+      min (row.incarnation.last_keep_alive.val + TcpEffect.fullMs (min rtt.rto.val seq.FAR.val)) seq.FAR.val :=
+    min_le_min (Nat.add_le_add_left (Nat.succ_le_succ rto) _) (le_refl _)
   have probeWait :
-      min (row.keep_alive_from.val + max row.settings.keep_alive_intvl_ms.val
-        (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val ≤
-      min (row.keep_alive_from.val + max row.settings.keep_alive_intvl_ms.val
-        (min rtt.rto.val seq.FAR.val)) seq.FAR.val :=
-    min_le_min (Nat.add_le_add_left (max_le_max (le_refl _) rto) _) (le_refl _)
+      min (row.keep_alive_from.val + TcpEffect.fullMs (max row.settings.keep_alive_intvl_ms.val
+        (min row.incarnation.rtt.rto.val seq.FAR.val))) seq.FAR.val ≤
+      min (row.keep_alive_from.val + TcpEffect.fullMs (max row.settings.keep_alive_intvl_ms.val
+        (min rtt.rto.val seq.FAR.val))) seq.FAR.val :=
+    min_le_min (Nat.add_le_add_left (Nat.succ_le_succ (max_le_max (le_refl _) rto)) _) (le_refl _)
   constructor
   · unfold kaDeadline keepAliveDeadline
     dsimp only [conn.Conn.state, conn.Conn.keep_alive_ms, conn.Conn.send, conn.Conn.keep_alive_owed,

@@ -288,7 +288,7 @@ theorem retrans_sync_backoff {row : conn.Conn Bf Rn} {now : U64}
     (bounds : HasFourTuple r.state → RowBounds r)
     (unchanged : ∀ p, p ∉ TcpLayerTopTimersTickRtoShape.backoffChangedParts → p.Same r row)
     (notTimeWait : r.state ≠ .TimeWait)
-    (r2Syn : r.retrans.r2_syn_ms = 180000#u64)
+    (r2Syn : r.retrans.r2_syn_ms = conn.r2SynMs)
     (count : (rtoExpiryCount r).val =
       min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
         (UInt32.ofNat r.send.una.val)) U8.max)
@@ -527,7 +527,7 @@ theorem rto_r1_record {now : U64}
     (hntw : r.state ≠ .TimeWait)
     (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val)
     (hdiff : r.send.max.val - r.send.una.val ≤ 1073741826)
-    (hr2s : r.retrans.r2_syn_ms = 180000#u64)
+    (hr2s : r.retrans.r2_syn_ms = conn.r2SynMs)
     (hcount : (rtoExpiryCount r).val =
       min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
         (UInt32.ofNat r.send.una.val)) U8.max)

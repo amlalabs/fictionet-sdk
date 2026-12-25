@@ -87,7 +87,7 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
-    (hr2s : row.retrans.r2_syn_ms = 180000#u64)
+    (hr2s : row.retrans.r2_syn_ms = conn.r2SynMs)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
@@ -112,8 +112,6 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
   have hpaIff : (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
       probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2.1 hntw
   have hr1Val : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
-  have h180Lt : (180000#u64).val < seq.FAR.val := by
-    rw [seq.FAR_val]; decide
   by_cases hsyn : row.send.una = row.send.iss
   · have hnoAck : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := hsynIff.mpr hsyn
     have hoEq : o = ⟨row.retrans.retry_since.val, UInt32.ofNat row.send.una.val, true, none⟩ := by
@@ -130,22 +128,20 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
     · rintro ⟨r2, hr2Eq, hreach, _⟩
       obtain rfl := Option.some.inj hr2Eq
       rw [hread.2, decide_eq_true_eq] at hreach
-      change 4 ≤ (rtoExpiryCount row).val ∧ row.retrans.retry_since.val + 180000 ≤ now.val at hreach
+      change 4 ≤ (rtoExpiryCount row).val ∧ row.retrans.retry_since.val + conn.r2SynMs.val ≤ now.val at hreach
       unfold RtoR2Hit
       simp only [hsyn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
         hr2s, hr1Val]
-      have h180 : (180000#u64).val = 180000 := rfl
-      exact ⟨hunaFin, by omega, h180Lt, by rw [h180]; omega, fun h => h.1 rfl⟩
+      exact ⟨hunaFin, by omega, conn.r2SynMs_lt_far, by omega, fun h => h.1 rfl⟩
     · intro hr2
       unfold RtoR2Hit at hr2
       simp only [hsyn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
         hr2s, hr1Val] at hr2
-      refine ⟨.timeoutsAndElapsed 4 180000, rfl, ?_, hnoPa⟩
+      refine ⟨_, rfl, ?_, hnoPa⟩
       rw [hread.2, decide_eq_true_eq]
-      change 4 ≤ (rtoExpiryCount row).val ∧ row.retrans.retry_since.val + 180000 ≤ now.val
-      have h180 : (180000#u64).val = 180000 := rfl
+      change 4 ≤ (rtoExpiryCount row).val ∧ row.retrans.retry_since.val + conn.r2SynMs.val ≤ now.val
       have hcnt4 : 4 ≤ (rtoExpiryCount row).val := by have := hr2.2.1; omega
-      have hel : 180000 ≤ now.val - row.retrans.retry_since.val := by rw [← h180]; exact hr2.2.2.2.1
+      have hel : conn.r2SynMs.val ≤ now.val - row.retrans.retry_since.val := hr2.2.2.2.1
       exact ⟨hcnt4, by omega⟩
   · have hzwIff := zeroWindowRegime_iff_window_zero hrm hft hntw hiss huna hsyn
     by_cases hr2Far : row.settings.r2_ms = seq.FAR
@@ -522,7 +518,7 @@ private theorem deferred_r2_core_cond {Secret : Type} {cfgOf : Secret → LocalC
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
-    (hr2s : row.retrans.r2_syn_ms = 180000#u64)
+    (hr2s : row.retrans.r2_syn_ms = conn.r2SynMs)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
@@ -585,7 +581,7 @@ theorem deferred_r2_close_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
-    (hr2s : row.retrans.r2_syn_ms = 180000#u64)
+    (hr2s : row.retrans.r2_syn_ms = conn.r2SynMs)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
@@ -609,7 +605,7 @@ theorem deferred_r2ToListen_cond {Secret : Type} {cfgOf : Secret → LocalConfig
     (hst : row.state = .SynReceived) (hrel : relistens inc.agreed inc.proto = true)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
-    (hr2s : row.retrans.r2_syn_ms = 180000#u64)
+    (hr2s : row.retrans.r2_syn_ms = conn.r2SynMs)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
@@ -715,7 +711,7 @@ theorem deferred_r2_meta_helpers {Secret : Type} {cfgOf : Secret → LocalConfig
     rw [hoseq, hth2] at hr2Th
     by_cases hsyn : row.send.una = row.send.iss
     · simp only [hsyn, ↓reduceIte, Option.some.injEq] at hr2Th
-      exact ⟨4, 180000, hr2Th.symm⟩
+      exact ⟨4, _, hr2Th.symm⟩
     · simp only [hsyn, ↓reduceIte] at hr2Th
       by_cases hf : row.settings.r2_ms = seq.FAR
       · simp [hf] at hr2Th

@@ -331,13 +331,13 @@ theorem keepAliveDeadline_of_eligible {B E : Type} (row : conn.Conn B E)
     (howed : row.incarnation.keep_alive_owed = conn.KeepAlive.No) :
     keepAliveDeadline row =
       let byProbe := if 0 < row.incarnation.probes_unanswered.val then
-        max (min (row.incarnation.last_heard.val + row.settings.keep_alive_ms.val) seq.FAR.val)
+        max (min (row.incarnation.last_heard.val + TcpEffect.fullMs row.settings.keep_alive_ms.val) seq.FAR.val)
             (min (row.incarnation.keep_alive_from.val +
-              max row.settings.keep_alive_intvl_ms.val (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
-      else min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val
+              TcpEffect.fullMs (max row.settings.keep_alive_intvl_ms.val (min row.incarnation.rtt.rto.val seq.FAR.val))) seq.FAR.val)
+      else min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs row.settings.keep_alive_ms.val) seq.FAR.val
       if row.incarnation.last_keep_alive = seq.FAR then byProbe
       else max byProbe
-        (min (row.incarnation.last_keep_alive.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val) := by
+        (min (row.incarnation.last_keep_alive.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val) := by
   unfold keepAliveDeadline
   simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
     conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt,

@@ -1,3 +1,4 @@
+import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Top.Glue.PollBuilderOrderInit
 import StackProofs.Top.Glue.PollPublicTcpLifecycleOpenOps
 import TcpLayer.Top.DeviceMtu.AfterWrite
@@ -518,6 +519,8 @@ theorem tcp_finish_open_commutes_device_mtu
   · split
     · contradiction
     · unfold sockets.tcp.TcpSockets.give_each at h ⊢
+      obtain ⟨_, counted⟩ := StackEffect.counted_user_timeout_returns settings.user_timeout_us
+      simp only [counted, Std.bind_ok] at h ⊢
       obtain ⟨t1, g1, h⟩ := Library.bind_ok_inv h; obtain ⟨m1, g1M⟩ := hOpt g1; rw [g1M, Std.bind_ok]
       obtain ⟨t2, g2, h⟩ := Library.bind_ok_inv h; obtain ⟨m2, g2M⟩ := hOpt g2; rw [g2M, Std.bind_ok]
       obtain ⟨t3, g3, h⟩ := Library.bind_ok_inv h; obtain ⟨m3, g3M⟩ := hOpt g3; rw [g3M, Std.bind_ok]

@@ -770,7 +770,7 @@ structure SavedRestoreWf (sv : conn.Incarnation) (nowv : Nat) : Prop where
   rtt_config : sv.rtt_config =
     { granularity := 1#u64, initial_rto := 1000#u64,
       minimum := 1000#u64, maximum := some 60000#u64 }
-  r2_syn_ms : sv.retrans.r2_syn_ms = 180000#u64
+  r2_syn_ms : sv.retrans.r2_syn_ms = conn.r2SynMs
   tx_checksum_mtu :
     (∃ pc, fictionet_proto_tcp.segment.pseudo_const sv.ends.network = ok pc ∧
       sv.tx_base_sum.val = pc.val + sv.ends.local_port.val + sv.ends.remote_port.val) ∧

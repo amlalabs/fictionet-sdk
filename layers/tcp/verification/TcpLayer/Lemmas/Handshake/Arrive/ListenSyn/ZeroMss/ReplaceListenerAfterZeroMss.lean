@@ -643,7 +643,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       tcpShiftFor ((bufLaw laws).view accepted.recv_buffer.storage).length =
         tcpShiftFor config.receive_bytes.val ∧
       accepted.recv.edge.val - accepted.recv.next.val ≤ 1073741824 ∧
-      AcceptedSynTimers accepted ∧ accepted.retrans.r2_syn_ms = 180000#u64 := by
+      AcceptedSynTimers accepted ∧ accepted.retrans.r2_syn_ms = conn.r2SynMs := by
     have facts := accept_syn_row_wf rows notBefore selected listening accepts
     exact ⟨facts.state, facts.generation, facts.reset, facts.noAdvice,
       facts.receiveStorageShift, facts.receiveWindow, facts.timers, facts.synR2⟩

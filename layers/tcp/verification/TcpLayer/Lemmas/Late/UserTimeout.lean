@@ -114,12 +114,12 @@ theorem user_timeout_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
     · exact absurd stays deferred
     · obtain ⟨-, -, -, elapsed, past⟩ := blocked
       have until_ := TcpEffect.resendUntil_le_r2 past
-      have r2 : row.incarnation.retrans.r2_syn_ms = 180000#u64 := rows.1.retrans_limits_wf at_ row active.1
+      have r2 : row.incarnation.retrans.r2_syn_ms = conn.r2SynMs := rows.1.retrans_limits_wf at_ row active.1
       have same : row.incarnation.send.una = row.incarnation.send.iss := una
       simp only [same, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true, ite_false, ite_true, r2]
         at elapsed until_
-      change 180000 ≤ _ at elapsed
-      change _ ≤ _ + 180000 at until_
+      change conn.r2SynMs.val ≤ _ at elapsed
+      change _ ≤ _ + conn.r2SynMs.val at until_
       omega
 
 /-- What holds of the user timeout of every row in the invariant's own reading holds in every reading of the

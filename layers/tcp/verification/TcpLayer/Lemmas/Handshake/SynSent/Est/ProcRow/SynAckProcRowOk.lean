@@ -443,7 +443,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
             dsimp only
             rw [ite_eq_left_of_eq_true _ _ (eq_true (Or.inl hk))]
           omega
-        have hkd : min (after.keep_alive_from.val + after.keep_alive_ms.val) seq.FAR.val ≤
+        have hkd : min (after.keep_alive_from.val + TcpEffect.fullMs after.keep_alive_ms.val) seq.FAR.val ≤
             keepAliveDeadline after := by
           unfold keepAliveDeadline
           dsimp only

@@ -192,7 +192,7 @@ theorem idle_due_true_rfc {Bf Rn : Type}
         else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
         max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-          (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
+          (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
       else seq.FAR.val) := by
     rw [userTimeoutDeadline_of_hasFourTuple row hft hnot_tw]
     simp only [hms_ne, ↓reduceIte]
@@ -213,7 +213,7 @@ theorem idle_due_true_rfc {Bf Rn : Type}
         else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
         max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-          (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
+          (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
       else seq.FAR.val) < seq.FAR.val := by
     rw [← hut_body, ← hut_eq]; exact hut_lt
   by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
@@ -290,7 +290,7 @@ theorem idle_due_true_rfc {Bf Rn : Type}
       ((hrm.alive_sync hft).2.1 hidle_on).2.2 tk htk
     have hrto_le : (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤
         (row.incarnation.rtt.rto.val : Rat) := (hrm.rto_sync hft).1
-    have hby_rto : min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val ≤
+    have hby_rto : min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val ≤
         row.incarnation.user_timeout_at.val := by
       rw [hut_eq, hut_body]
       simp only [hmax, hka2.1, hka2.2, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
@@ -380,7 +380,7 @@ theorem keep_alive_abort_due_true_rfc {Bf Rn : Type}
       have hlt := hka_due.2.1
       rw [hka_eq] at hlt
       omega
-    have hby_rto : min (row.incarnation.last_keep_alive.val + min row.incarnation.rtt.rto.val seq.FAR.val)
+    have hby_rto : min (row.incarnation.last_keep_alive.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val))
         seq.FAR.val ≤ row.incarnation.keep_alive_at.val := by
       simp only [hdl_eq, hlka_ne, ↓reduceIte] at hka_eq
       rw [hka_eq]

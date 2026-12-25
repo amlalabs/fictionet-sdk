@@ -182,7 +182,7 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
   from_tw : row'.reopen.from_tw = false
   ends_eq : HasFourTuple row'.state → row'.ends = row.ends
   -- `RowsInv` at the slot.
-  retrans_wf : row'.retrans.r2_syn_ms = 180000#u64
+  retrans_wf : row'.retrans.r2_syn_ms = conn.r2SynMs
   next_rtt_default : row'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   iss_lt : row'.send.iss.val < 2 * seq.CYCLE.val
   syn_una_iss : HasFourTuple row'.state →

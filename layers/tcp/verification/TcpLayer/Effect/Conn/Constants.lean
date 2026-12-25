@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp
+public import TcpLayer.Effect.Seq.Constants
 import all FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 import all FictionetLayerTcp.Groups.conn_COLD_IW
 import all FictionetLayerTcp.Groups.conn_COLD_LIMITED
@@ -77,9 +78,16 @@ theorem conn.R1_RETRANSMISSIONS_eq : conn.R1_RETRANSMISSIONS = 3#u8 := by unfold
 
 theorem conn.R1_RETRANSMISSIONS_val : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS_eq]; rfl
 
-theorem conn.MIN_R2_SYN_MS_eq : conn.MIN_R2_SYN_MS = 180000#u64 := by unfold conn.MIN_R2_SYN_MS; rfl
+/-- R2 for a SYN, as the layer counts it. -/
+def conn.r2SynMs : U64 := 180001#u64
 
-theorem conn.MIN_R2_SYN_MS_val : conn.MIN_R2_SYN_MS.val = 180000 := by rw [conn.MIN_R2_SYN_MS_eq]; rfl
+theorem conn.r2SynMs_val : conn.r2SynMs.val = 180001 := rfl
+
+theorem conn.r2SynMs_lt_far : conn.r2SynMs.val < seq.FAR.val := by rw [conn.r2SynMs_val, seq.FAR_val]; decide
+
+theorem conn.MIN_R2_SYN_MS_eq : conn.MIN_R2_SYN_MS = conn.r2SynMs := by unfold conn.MIN_R2_SYN_MS; rfl
+
+theorem conn.MIN_R2_SYN_MS_val : conn.MIN_R2_SYN_MS.val = conn.r2SynMs.val := by rw [conn.MIN_R2_SYN_MS_eq]
 
 theorem conn.MSL_MS_eq : conn.MSL_MS = 120000#u64 := by unfold conn.MSL_MS; rfl
 

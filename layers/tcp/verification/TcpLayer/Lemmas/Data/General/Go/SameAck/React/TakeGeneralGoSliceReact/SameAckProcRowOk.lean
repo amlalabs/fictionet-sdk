@@ -198,7 +198,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     c'.reports.close = conn.CloseReport.None)
     (h_rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val)
-    (h_retrans_limits_wf : c'.retrans.r2_syn_ms = 180000#u64 ∧ c'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
+    (h_retrans_limits_wf : c'.retrans.r2_syn_ms = conn.r2SynMs ∧ c'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
     (h_ts_offset_sync : TsOffsetSync key c')
     (h_receive_shift_sync : HasFourTuple c'.state →
     c'.agreed.receive_shift.val =

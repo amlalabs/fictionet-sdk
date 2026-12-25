@@ -631,14 +631,14 @@ def keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   if row.keep_alive_ms = seq.FAR ∨ eligible = false ∨ row.send.max ≠ row.send.una ∨ owed = true
   then seq.FAR.val
   else
-    let byIdle := min (row.keep_alive_from.val + row.keep_alive_ms.val) seq.FAR.val
+    let byIdle := min (row.keep_alive_from.val + TcpEffect.fullMs row.keep_alive_ms.val) seq.FAR.val
     let byProbe := if 0 < row.probes_unanswered.val then
-      max (min (row.last_heard.val + row.keep_alive_ms.val) seq.FAR.val)
-        (min (row.keep_alive_from.val + max row.settings.keep_alive_intvl_ms.val (min row.rtt.rto.val seq.FAR.val)) seq.FAR.val)
+      max (min (row.last_heard.val + TcpEffect.fullMs row.keep_alive_ms.val) seq.FAR.val)
+        (min (row.keep_alive_from.val + TcpEffect.fullMs (max row.settings.keep_alive_intvl_ms.val (min row.rtt.rto.val seq.FAR.val))) seq.FAR.val)
     else byIdle
     -- Never sooner than an RTO after the last keep-alive (`last_keep_alive`, `FAR` before any).
     if row.last_keep_alive = seq.FAR then byProbe
-    else max byProbe (min (row.last_keep_alive.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val)
+    else max byProbe (min (row.last_keep_alive.val + TcpEffect.fullMs (min row.rtt.rto.val seq.FAR.val)) seq.FAR.val)
 
 /-- A keep-alive deadline reached before `FAR`: its interval and an RTO after the previous
 keep-alive have passed. -/
@@ -651,7 +651,7 @@ theorem KaOwedDue.at_deadline {Bf Rn : Type} {row : conn.Conn Bf Rn} {t : Nat}
       row.keep_alive_from.val + row.keep_alive_ms.val ≤ t ∧
       row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val) ∧
     (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ t) := by
-  unfold keepAliveDeadline at hle hlt
+  unfold keepAliveDeadline TcpEffect.fullMs at hle hlt
   dsimp only at hle hlt ⊢
   by_cases h1 : row.keep_alive_ms = seq.FAR ∨
       (match row.state with
@@ -696,7 +696,7 @@ def userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
       min (row.outstanding_since.val + row.user_timeout_ms.val) seq.FAR.val
   else if row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val then
     max (min (row.last_heard.val + row.user_timeout_ms.val) seq.FAR.val)
-        (min (row.keep_alive_from.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val)
+        (min (row.keep_alive_from.val + TcpEffect.fullMs (min row.rtt.rto.val seq.FAR.val)) seq.FAR.val)
   else seq.FAR.val
 
 /-- Whether a row's idle timer (`keep_alive` or `user_timeout`) is validly armed,

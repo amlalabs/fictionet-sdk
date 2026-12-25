@@ -30,7 +30,7 @@ variable {deviceMtu : U32} {Bf Rn : Type}
 theorem r2_reached_of_blocked (held : R2Blocked row now) (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (recovery : TcpLayerTopRowRecovery.RowRecovery row inc) (four : HasFourTuple row.state)
     (order : row.send.iss.val ≤ row.send.una.val) (flight : row.send.una.val < row.send.max.val)
-    (limit : row.retrans.r2_syn_ms = 180000#u64) (times : ∀ e ∈ entries inc.log, e.time ≤ now.val)
+    (limit : row.retrans.r2_syn_ms = conn.r2SynMs) (times : ∀ e ∈ entries inc.log, e.time ≤ now.val)
     {t : Nat} (later : now.val ≤ t) :
     (∃ r2, (thresholds tcpEndpointConfig inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 = some r2 ∧
       reached inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) t r2 = true) ∧

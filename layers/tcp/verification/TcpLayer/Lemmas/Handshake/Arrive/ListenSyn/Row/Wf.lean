@@ -183,7 +183,7 @@ structure AcceptedSynRowFacts {mem : memory.Memory M Bf Rn Rw Ow}
         ((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val ∧
       (row'.retrans.probe_since = seq.FAR ∨ row'.retrans.probe_since.val ≤ row'.now.val))
   timers : AcceptedSynTimers row'
-  synR2 : row'.retrans.r2_syn_ms = 180000#u64
+  synR2 : row'.retrans.r2_syn_ms = conn.r2SynMs
   receiveShift : row'.agreed.receive_shift.val =
       (match row'.agreed.scaling with
       | .On => tcpShiftFor config.receive_bytes.val

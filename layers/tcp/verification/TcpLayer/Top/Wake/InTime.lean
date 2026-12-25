@@ -17,8 +17,9 @@ Under every reading of the log, of a connection that has not ended:
 * RFC 9293 3.10.8: after an expiry of that timer which no segment answered the wake is at once, with the same
   exception, unless R2 stopped the segment that waits (`StoppedByR2`).
 * RFC 9293 3.6.1: TIME-WAIT is not over before the wake.
-* RFC 9293 3.8.4: the first keep-alive of an established connection with nothing outstanding is not due
-  before the wake, with the same exception. `t` is no earlier than any segment or user call of the connection.
+* RFC 9293 3.8.4: the first keep-alive of an established connection with nothing outstanding is due
+  at most a millisecond before the wake, with the same exception. `t` is no earlier than any segment or user call of
+  the connection.
 
 `last_ack_ends` says that a connection that was not the first to close, and has the peer's FIN, has none of
 its own acknowledged, so it never waits to be ended. -/
@@ -120,7 +121,7 @@ theorem wake_by_keep_alive (rel : TcpRel mem laws config key cookieKey deviceMtu
     (sent : ∀ x more, .sent x more ∈ entries log → x.t ≤ t)
     (received : ∀ x more, .received x more ∈ entries log → x.t ≤ t)
     (called : ∀ at_ call, .user at_ call ∈ entries log → at_ ≤ t) :
-    w.val ≤ t + (keepAliveNow tcpEndpointConfig (entries log)).2 ∨
+    w.val ≤ t + (keepAliveNow tcpEndpointConfig (entries log)).2 + 1 ∨
       PutOff mem s nm := by
   obtain ⟨-, _, inv, -⟩ := rel
   obtain ⟨member, rfl⟩ := open_now reads named now_

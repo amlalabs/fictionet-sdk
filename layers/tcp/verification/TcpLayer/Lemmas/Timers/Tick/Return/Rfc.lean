@@ -177,7 +177,7 @@ theorem r2ToListen_cond (now : U64)
     (huna_iss : row.send.una = row.send.iss)
     (hmax : row.send.una.val < row.send.max.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
-    (hr2s : row.retrans.r2_syn_ms = 180000#u64)
+    (hr2s : row.retrans.r2_syn_ms = conn.r2SynMs)
     (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
     (hut_false : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
     (hece_ok : ∀ i x m, (entries inc.log)[i]? = some (.received x m) → x.d.action = .process →
@@ -211,38 +211,34 @@ theorem r2ToListen_cond (now : U64)
     rw [TcpLayerTopTimersCloseRfc.snoc_timerExpired_ordinaryRtoStallSince _ _ _ _
       (TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding owns)]
     exact logicalClock
-  have hlimit : (180000#u64).val = 180000 := rfl
-  have finite : (180000#u64) ≠ seq.FAR := by
-    intro eq
-    have values := congrArg UScalar.val eq
-    rw [seq.FAR_val, hlimit] at values
-    omega
+  have finite : conn.r2SynMs ≠ seq.FAR := fun same => conn.r2SynMs_lt_far.ne (congrArg UScalar.val same)
   have threshold : (thresholds tcpEndpointConfig inc.agreed tr y).2 =
-      some (.timeoutsAndElapsed 4 180000) := by
+      some (.timeoutsAndElapsed 4 conn.r2SynMs.val) := by
     have read := TcpLayerTopTimersRtoRfc.thresholds_of_row hrm hft hiss hmax hr2s
       (synAcked_iff hrm hst huna_iss hmax)
     change (thresholds tcpEndpointConfig inc.agreed tr y).2 = _
     rw [read]
-    simp only [huna_iss, decide_true, ↓reduceIte, hr2s, finite, hlimit]
-  have elapsed : row.retrans.retry_since.val + 180000 ≤ now.val := by
+    simp only [huna_iss, decide_true, ↓reduceIte, hr2s, finite]
+  have elapsed : row.retrans.retry_since.val + conn.r2SynMs.val ≤ now.val := by
     have read := hr2_hit.2.2.2.1
     simp only [huna_iss, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
-      ↓reduceIte, hr2s, hlimit] at read
+      ↓reduceIte, hr2s] at read
     omega
   refine ⟨⟨hut_false, ⟨{
-    sequence := y, threshold := .timeoutsAndElapsed 4 180000
+    sequence := y, threshold := .timeoutsAndElapsed 4 conn.r2SynMs.val
     probes_unanswered := hsyn_no_pa huna_iss, selected_position := oldest
     selected_threshold := threshold, threshold_reached := ?_, syn_floor := ?_
   }⟩, ?_⟩, hrel⟩
   · rw [reached_timeoutsAndElapsed, reached_elapsed_of_syn_unacked _ _ _ _ _ unacked', clock']
     change (decide (4 ≤ retransmissionTimeouts inc.agreed (tr ++ [.timerExpired now.val]) y) &&
-      decide (row.retrans.retry_since.val + 180000 ≤ now.val)) = true
+      decide (row.retrans.retry_since.val + conn.r2SynMs.val ≤ now.val)) = true
     rw [decide_eq_true hcount, decide_eq_true elapsed]
     rfl
   · intro _ first since
     rw [clock'] at since
     obtain rfl := Option.some.inj since
-    exact elapsed
+    have := conn.r2SynMs_val
+    omega
   · intro i x m read process echo marked fresh c current small later
     apply hece_ok i x m read process echo marked fresh c current small
     intro j earlier within entry atIndex
@@ -258,7 +254,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
     (huna_iss : row.send.una = row.send.iss)
     (hmax : row.send.una.val < row.send.max.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
-    (hr2s : row.retrans.r2_syn_ms = 180000#u64)
+    (hr2s : row.retrans.r2_syn_ms = conn.r2SynMs)
     (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
     (hut_false : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
     (hece_ok : ∀ i x m, (entries inc.log)[i]? = some (.received x m) → x.d.action = .process →
