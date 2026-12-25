@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicPollJoinReportsKept
 import StackProofs.Top.Glue.PollNetTraceSaw
 
 /-! # What a step the native code of a call made can be
@@ -114,17 +115,22 @@ theorem PublicCall.Saw.of_setting (several : call.oneSetting = false) (saw : cal
   | made _ _ _ _ named => cases call <;> cases several <;> exact (named : False).elim
 
 /-- The step of a poll is quiet for Link and IP, told by its answer, and on the clock the stack has after it. -/
-theorem PublicCall.Saw.of_poll (polls : call.isPoll = true) (saw : call.Saw m a seen) :
-    PublicPollQuiet before after seen m.udp.log.sends call.Tells ∧
+theorem PublicCall.Saw.poll_kept (polls : call.isPoll = true) (saw : call.Saw m a seen) :
+    PublicPollKept before after seen m call.Tells ∧
       PublicOnClock after.ifaceState.stack m a after.ifaceState.stack.last_now := by
   cases saw with
-  | poll _ _ _ _ _ quiet _ _ timed => exact ⟨quiet, timed⟩
+  | poll _ _ _ _ _ quiet tcp udp timed => exact ⟨⟨quiet, tcp, udp⟩, timed⟩
   | nothing _ free => rw [PublicCall.layerFree_no_poll free] at polls; cases polls
   | receiveLimit => cases polls
   | tcp _ _ named => rw [named.no_poll] at polls; cases polls
   | udp _ _ _ named => rw [named.no_poll] at polls; cases polls
   | made _ _ _ _ named => rw [named.no_poll] at polls; cases polls
   | setting _ _ _ _ named => rw [named.no_poll] at polls; cases polls
+
+theorem PublicCall.Saw.of_poll (polls : call.isPoll = true) (saw : call.Saw m a seen) :
+    PublicPollQuiet before after seen m.udp.log.sends call.Tells ∧
+      PublicOnClock after.ifaceState.stack m a after.ifaceState.stack.last_now :=
+  (saw.poll_kept polls).imp_left (·.toPublicPollQuiet)
 
 /-- A poll whose answer tells nothing took no record for TCP, and no transport handed anything up in it. -/
 theorem PublicCall.Saw.unheard (polls : call.isPoll = true) (saw : call.Saw m a seen) (untold : ¬ call.Tells) :

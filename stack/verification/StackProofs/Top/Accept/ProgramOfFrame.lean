@@ -98,12 +98,28 @@ theorem Program.reported_nothing (g : Program) : g.reported [] = g := by
   change { g with icmp := (g.reported []).icmp, abandoned := (g.reported []).abandoned } = g
   rw [icmp, abandoned]
 
-/-- `Program.after` writes TCP's reports into what the program knows of its sockets and nothing else, for a call that is
-no poll, took no frame from the device, and in which UDP handed up no error of a socket. -/
-theorem Program.after_reported (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
-    (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = [])
-    (udp : ∀ mtu slot, errorsOn mtu slot (passedIn more.udpLog) = []) :
-    Program.SameSockets (g.reported more.tcpEvents) (g.after o s step r more tcpNow) := by
+/-- The two ledgers say the same of the TCP sockets. -/
+structure Program.SameTcp (g g' : Program) : Prop where
+  tcps : g'.tcps = g.tcps
+  nm : g'.nm = g.nm
+  listens : g'.listens = g.listens
+  room : g'.room = g.room
+  shown : g'.shown = g.shown
+  options : g'.options = g.options
+  leaving : g'.leaving = g.leaving
+  tcpRows : g'.tcpRows = g.tcpRows
+  over : g'.over = g.over
+  icmp : g'.icmp = g.icmp
+  abandoned : g'.abandoned = g.abandoned
+
+theorem Program.SameTcp.refl (g : Program) : Program.SameTcp g g :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- `Program.after` writes TCP's reports into what the program knows of its TCP sockets and nothing else, for a call
+that takes no frame from the device and is not one of the three polls that move packets. -/
+theorem Program.after_tcp (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
+    (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = []) :
+    Program.SameTcp (g.reported more.tcpEvents) (g.after o s step r more tcpNow) := by
   unfold Step.noPoll at noPoll
   have noReset : ∀ d, ¬ ResetCame s g step d := by
     rintro d ⟨_, _, _, _, _, _, _, _, _, came, _⟩
@@ -112,8 +128,8 @@ theorem Program.after_reported (o : Offsets) (s : Settings) (g : Program) (step 
   have noOctets : ∀ d, ¬ OctetsCame s g step d := by
     rintro d ⟨_, some, _⟩
     exact some read
-  refine { Program.SameSockets.refl (g.reported more.tcpEvents) with
-    room := ?_, shown := ?_, leaving := ?_, over := ?_, udpError := ?_ }
+  refine { Program.SameTcp.refl (g.reported more.tcpEvents) with
+    room := ?_, shown := ?_, leaving := ?_, over := ?_ }
   · simp only [Program.after]
     cases call : step.call <;> simp_all [Program.reported]
   · funext h
@@ -122,9 +138,17 @@ theorem Program.after_reported (o : Offsets) (s : Settings) (g : Program) (step 
     cases call : step.call <;> simp_all [Program.reported]
   · funext h
     exact ite_eq_right fun ⟨d, _, _, came⟩ => noReset d came
-  · funext h
-    simp only [Program.after, udp, Program.reported]
-    cases g.port h <;> rfl
+
+/-- The same of all sockets, where UDP handed up no error. -/
+theorem Program.after_reported (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
+    (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = [])
+    (udp : ∀ mtu slot, errorsOn mtu slot (passedIn more.udpLog) = []) :
+    Program.SameSockets (g.reported more.tcpEvents) (g.after o s step r more tcpNow) :=
+  { Program.after_tcp o s g step r more tcpNow noPoll read, Program.SameSockets.refl (g.reported more.tcpEvents) with
+    udpError := by
+      funext h
+      simp only [Program.after, udp, Program.reported]
+      cases g.port h <;> rfl }
 
 /-- The same where TCP reported nothing. -/
 theorem Program.after_unnoted (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
@@ -197,23 +221,6 @@ theorem GivenOf.after {R MB : Usize} {face : iface.InterfaceOf R MB} {g : Progra
     GivenOf face (g.after o s step r more tcpNow) :=
   have same := Program.after_given o s g step r more tcpNow nothing
   before.frame same.1 same.2.1 same.2.2
-
-/-- The two ledgers say the same of the TCP sockets. -/
-structure Program.SameTcp (g g' : Program) : Prop where
-  tcps : g'.tcps = g.tcps
-  nm : g'.nm = g.nm
-  listens : g'.listens = g.listens
-  room : g'.room = g.room
-  shown : g'.shown = g.shown
-  options : g'.options = g.options
-  leaving : g'.leaving = g.leaving
-  tcpRows : g'.tcpRows = g.tcpRows
-  over : g'.over = g.over
-  icmp : g'.icmp = g.icmp
-  abandoned : g'.abandoned = g.abandoned
-
-theorem Program.SameTcp.refl (g : Program) : Program.SameTcp g g :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem Program.SameSockets.sameTcp {g g' : Program} (same : Program.SameSockets g g') : Program.SameTcp g g' :=
   { same with }
