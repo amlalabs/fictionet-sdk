@@ -7,10 +7,9 @@ import TcpLayer.Top.Wake.PutOff
 NOT PROVED. Each lemma is one field of `NothingLeft` with no frame refused, or what a field rests on, for a stack that
 stands and is at rest at the time `clock` (`AtRest`). `nothing_left_at_rest` reads them, and from it come `PollDoes.left`
 and `WakesFor.now`. The field `answers` is proved (`answers_at_rest`). `syns` rests on the lemmas of `FinalOpenSyns` and on
-`put_off_held`, `connections` on `put_off_held`, and `messages` on the lemmas of `FinalOpenMessages`. Nothing else is in this
+`put_off_held`, `stream` on those of `FinalOpenStream` and on `put_off_held`, `connections` on `put_off_held`, and `messages` on the lemmas of `FinalOpenMessages`. Nothing else is in this
 file. What each waits for:
 
-* `stream`: that the data in the frames since a dial is what the program gave; and `put_off_held`.
 * `reset_put_off_held`: the cases that `FinalOpenPutOff` names. `resets_at_rest` reads it.
 * `datagrams`: false of the code when the last address goes, and on a host with two IPv4 networks and a router for a
   datagram that names 0.0.0.0. -/
@@ -26,9 +25,6 @@ open StackGlue.Poll StackAccept
 
 variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program} {r : Records}
   {clock : Int}
-
-theorem stream (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) :
-    ∀ d ∈ g.dials, StreamGone codeOffsets s r g False state.ifaceState.cx.addressing clock d := sorry
 
 theorem reset_put_off_held {t : Nat} (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t)
     {st : OwedState} (owed : owedState (TcpLayerTopJoin.project r.tcpLog) = some st) {q : QueuedReply}

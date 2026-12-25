@@ -98,10 +98,12 @@ theorem Answers.given (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
-    {c : Inc Msg} (last : (cs nm).getLast? = some c) (answers : Answers c.agreed c.proto iss window) :
+    {c : Inc Msg} {log : List (Ev Msg)}
+    (now : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log)) (answers : Answers c.agreed c.proto iss window) :
     sendStream (entries c.log) = (sendsOf (subLog nm (toHostLog (project l)))).flatten := by
   have named := mem_names_of_conn_mem opened
   have record := reads.1 nm named
+  obtain ⟨last, -⟩ := last_now reads named now
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨own, reads₀, rows, -⟩ := base.witness
   have clean := listenClean_every_reading (reads₀.1 nm named) record (rows.rows.reopen_no_syn_data nm named)
@@ -111,7 +113,7 @@ theorem Answers.given (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
   rw [place] at last
   obtain ⟨_, carried⟩ := first_of_recReads record last
   obtain ⟨z, rest, is, -⟩ := record.1
-  obtain rfl : z = c := by simpa [is] using last
+  obtain rfl : c = z := by simpa [is] using last.symm
   obtain rfl : rest = [] := List.eq_nil_of_length_eq_zero (by simpa [is] using place)
   have events := record.ownEvents
   rw [is, List.map_singleton, List.flatten_singleton] at events
