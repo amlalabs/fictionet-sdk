@@ -63,7 +63,7 @@ private theorem sent_nothing (run : output.Conn.sent iR iM eR eM row built now =
     (UScalar.eq_of_val_eq (by have := fun some_ => empty (.inl some_); simp at this ⊢; omega))
     (Classical.not_not.mp fun some_ => empty (.inr some_))
 
-/-- Text that still waits after a segment went waits from the time it waited from. -/
+/-- Text that still waits after a segment went waits from the time it waited from, and SND.UNA stood. -/
 theorem textWaitsFrom_after_emit {since : Nat} (from_ : TextWaitsFrom row since)
     (run : output.Conn.sent iR iM eR eM row built now = ok after) (core : SentCorePreserved row after)
     (cursor : SentCursor row built.plan after end_) (post : SentPost (bufLaw laws) row after built now end_)
@@ -71,14 +71,15 @@ theorem textWaitsFrom_after_emit {since : Nat} (from_ : TextWaitsFrom row since)
     (start : (0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
       row.send.una.val ≤ built.plan.seq.val)
     (una_next : after.send.una.val ≤ after.send.next.val) (next_max : after.send.next.val ≤ after.send.max.val)
-    (idle : after.send.max = after.send.una) (waits : TcpLayerTopTimersWaits.Waits after) : TextWaitsFrom after since := by
+    (idle : after.send.max = after.send.una) (waits : TcpLayerTopTimersWaits.Waits after) :
+    after.retrans.una_since = row.retrans.una_since ∧ TextWaitsFrom after since := by
   have empty := carries_nothing cursor idle start
   obtain ⟨retrans, -, persist⟩ := sent_nothing run empty
-  exact from_.of_frame (fun _ => still_owed post owes una_next next_max idle waits) (congrArg UScalar.val core.now_eq).ge
+  refine ⟨congrArg (·.una_since) retrans, from_.of_frame (fun _ => still_owed post owes una_next next_max idle waits) (congrArg UScalar.val core.now_eq).ge
     post.ecn_hold_kept (congrArg UScalar.val (post.retransmit_kept_empty
       (Classical.not_not.mp fun moved => empty (cursor.end_ne.mp moved)))).ge
     (persist waits idle) (by simp only [conn.Conn.retrans]; rw [retrans])
-    (by simp only [conn.Conn.retrans]; rw [retrans])
+    (by simp only [conn.Conn.retrans]; rw [retrans])⟩
 
 theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.log))
     (matched₀ : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l₀ nm row inc)
@@ -134,8 +135,8 @@ theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.l
   refine kept.append (fun live _ _ _ => ⟨open_ live, by simp only [conn.Conn.retrans]; rw [retrans]⟩)
     (fun live grown => by simp only [conn.Conn.send_cold, conn.Conn.retrans]; rw [counted, retrans]; exact kept.counted (open_ live) (rested grown).2)
     (fun due => .inl (owing (waits due.1)))
-    (fun _ due _ from_ => textWaitsFrom_after_emit from_ run core cursor post owes start wf.una_le_next wf.next_le_max
-      idle (waits due.1))
+    (fun _ due _ from_ => (textWaitsFrom_after_emit from_ run core cursor post owes start wf.una_le_next wf.next_le_max
+      idle (waits due.1)).2)
     (fun _ i e at_ _ => ?_) (fun i x m at_ _ => ?_) retried
     (fun live due put => .of_ready (owing (waits due.1)) put (retried live ⟨due.1.1, due.1.2.1⟩ put))
     fun live grown none_ => ?_
@@ -156,8 +157,8 @@ theorem windowWaits_after_emit (kept : WindowWaits row inc.agreed (entries inc.l
         rwa [conn.Conn.send, core.send_window_eq] at window
       exact (kept.timed (open_ live) old (by simpa only [conn.Conn.retrans, retrans] using none_)).of_frame
         (fun _ _ => owing due)
-        (fun from_ => (congrArg UScalar.val core.now_eq) ▸ textWaitsFrom_after_emit from_ run core cursor post owes start
-          wf.una_le_next wf.next_le_max idle due) kept_
+        (fun from_ => (congrArg UScalar.val core.now_eq) ▸ (textWaitsFrom_after_emit from_ run core cursor post owes start
+          wf.una_le_next wf.next_le_max idle due).2) kept_
     · refine .inr (.inl ?_)
       have most : TcpLayerTopTimersEmitRow.persistDelay after ≤ output.SWS_OVERRIDE_MS.val := by
         unfold TcpLayerTopTimersEmitRow.persistDelay

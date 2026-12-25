@@ -1,8 +1,6 @@
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.FinWait2
 import TcpLayer.Effect.Alive.IdleOn
-import TcpLayer.Effect.Arrive.CloseRow
-import TcpLayer.Effect.Tcp.FlushRowReset
 import TcpLayer.Effect.User.Abort
 import TcpLayer.Effect.User.AbortRefusal
 import TcpLayer.Effect.User.Close
@@ -11,6 +9,8 @@ import TcpLayer.Effect.User.ConsumeCold
 import TcpLayer.Effect.User.Release
 import TcpLayer.Effect.User.SendWrittenUrgent
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingWindowWaits
+import TcpLayer.Lemmas.Late.ClosedRow
+import TcpLayer.Lemmas.Late.TextFrom
 import TcpLayer.Lemmas.Timers.Burst.Rows.RefreshColdMaskSpec
 
 /-! # The calls of the application keep the time from which a row counts the wait of its text
@@ -31,7 +31,7 @@ variable {B E : Type}
   {row out : conn.Conn B E}
 
 /-- Text that has waited since some time in `old` has waited since then in `row`. -/
-def TextKept (old row : conn.Conn B E) : Prop := ∀ since, TextWaitsFrom old since → TextWaitsFrom row since
+def TextKept (old row : conn.Conn B E) : Prop := ∀ since, TextFrom old since → TextFrom row since
 
 theorem TextKept.refl (row : conn.Conn B E) : TextKept row row := fun _ => id
 
@@ -77,11 +77,6 @@ theorem TextKept.of_consume {count : Usize} (run : user.Conn.consume iR iM eR eM
       | (obtain rfl := Library.ok_inj update; exact fun _ waits => waits.of_frame fun _ => .inl rfl)
       | (split at update)
       | (obtain ⟨_, _, update⟩ := Library.bind_ok_inv update))
-
-private theorem closed_row (run : arrive.Conn.close_row iR iM eR eM row = ok out) : out.incarnation.state = .Closed := by
-  rw [close_row_eq] at run
-  obtain rfl := Library.ok_inj run
-  rfl
 
 theorem TextKept.of_close {answer : core.result.Result Unit user.CallError × conn.Conn B E}
     (run : user.Conn.close iR iM eR eM row = ok answer) :
@@ -140,12 +135,6 @@ theorem closed_of_abort {answer : core.result.Result Unit user.CallError × conn
 theorem TextKept.of_setting (kept : TcpLayerTopHandshakeRowSpecs.SettingPreserves row out) : TextKept row out :=
   fun _ waits => waits.of_frame (.imp kept.owes_mono kept.cold_deferred.trans_ne) (congrArg UScalar.val kept.now).ge
     kept.ecn_hold (congrArg UScalar.val kept.timer_retx).ge (congrArg UScalar.val kept.timer_persist).le
-    kept.retrans_first kept.retrans_retry
-
-/-- A row that owes a reset hands it to the host. -/
-theorem TextKept.of_flush (live : row.incarnation.state ≠ .Closed) :
-    TextKept row (TcpLayerFlushRowReset.flushed row) := fun _ waits => waits.of_frame (.imp_left fun owes => by
-  unfold TcpLayerFlushRowReset.flushed TcpLayerTickRowForTake.stateClosed
-  cases state : row.incarnation.state <;> simp_all)
+    kept.retrans_first kept.retrans_retry kept.retrans_una
 
 end TcpLayerLate

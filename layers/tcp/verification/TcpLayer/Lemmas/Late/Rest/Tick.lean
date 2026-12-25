@@ -1,7 +1,7 @@
 import TcpLayer.Effect.Output.TickWaiter
 import TcpLayer.Effect.Output.WaitFrom
+import TcpLayer.Lemmas.Late.ClosedRow
 import TcpLayer.Lemmas.Late.Rest.Kept
-import TcpLayer.Lemmas.Timers.Waits
 
 /-! # A tick keeps the time text waits from
 
@@ -42,25 +42,23 @@ theorem OwedStep.waits (step : OwedStep a b) (owes : a.owes = true) {since : Nat
   · exact (step.held still).elim (.inr ∘ .inl) fun over => .inl (over.trans (le_max_left _ _))
   · exact .inr (.inr ⟨step.first.trans first, step.retry ▸ retry, .inl (.inl (step.owes owes))⟩)
 
-/-- `row` is such a step from `old` if text rests in it. -/
-def OwedOn (old row : conn.Conn B E) : Prop := TextRests row → OwedStep old row
+/-- The row is closed, or it is back in LISTEN from SYN-RECEIVED. -/
+def Ended (old row : conn.Conn B E) : Prop :=
+  row.incarnation.state = .Closed ∨ (old.incarnation.state = .SynReceived ∧ row.incarnation.state = .Listen)
 
-theorem OwedStep.on (step : OwedStep a b) : OwedOn a b := fun _ => step
+theorem Ended.not_opened (ended : Ended a b) : ¬ Opened b.incarnation.state := by
+  unfold Opened
+  rcases ended with is | ⟨-, is⟩ <;> simp [is]
 
-theorem OwedOn.trans (first : OwedOn a b) (second : OwedOn b c) : OwedOn a c := fun rests =>
-  have late := second rests
-  (first (late.rests rests)).trans late
+/-- With nothing in flight before or after it, `row` is such a step from `old`, or it has ended. -/
+def OwedOn (old row : conn.Conn B E) : Prop :=
+  old.incarnation.send.una = old.incarnation.send.max ∨ row.incarnation.send.una = row.incarnation.send.max →
+    Ended old row ∨ OwedStep old row
 
-private theorem ended_on (ended : ¬ Opened b.incarnation.state) : OwedOn a b := fun rests => (ended rests.opened).elim
+theorem OwedStep.on (step : OwedStep a b) : OwedOn a b := fun _ => .inr step
 
-private theorem not_opened_closed : ¬ Opened .Closed := by unfold Opened; simp
-
-private theorem not_opened_listen : ¬ Opened .Listen := by unfold Opened; simp
-
-private theorem closed_row (run : arrive.Conn.close_row iR iM eR eM row = ok out) : ¬ Opened out.incarnation.state := by
-  rw [close_row_eq] at run
-  obtain rfl := Library.ok_inj run
-  exact not_opened_closed
+theorem OwedStep.then_on (first : OwedStep a b) (second : OwedOn b c) : OwedOn a c := fun still =>
+  (second (first.send.symm ▸ still)).imp (.imp_right fun back => ⟨first.state ▸ back.1, back.2⟩) first.trans
 
 private theorem arm_idle_step (run : alive.Conn.arm_idle iR iM eR eM row = ok out) : OwedStep row out := by
   rw [arm_idle_eq] at run
@@ -106,29 +104,32 @@ private theorem timeout_on (run : output.Conn.retransmit_timeout iR iM eR eM row
     (free : row.incarnation.send.max = row.incarnation.send.una → row.incarnation.ecn.timer_hold = false) :
     OwedOn row out := by
   cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect iR iM eR eM row now out).mp run with
-  | listen _ _ _ _ _ listen =>
+  | listen clear _ _ opening _ listen =>
+    rw [conn.Conn.clear_limited_transmit_eq] at clear
+    obtain rfl := Library.ok_inj clear
     cases (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM _ out).mp listen with
     | mk again =>
       rw [listen_again_eq] at again
       obtain rfl := Library.ok_inj again
-      refine ended_on ?_
+      refine fun _ => .inl (.inr ⟨opening, ?_⟩)
       unfold TcpLayerPassiveBackToListen.abandon
-      split <;> exact not_opened_listen
-  | close _ _ _ _ _ _ _ _ close => exact ended_on (closed_row close)
+      split <;> rfl
+  | close _ _ _ _ _ _ _ _ close => exact fun _ => .inl (.inl (closed_row close))
   | waitingFirst clear _ _ waiting backoff =>
     rw [conn.Conn.clear_limited_transmit_eq] at clear
     obtain rfl := Library.ok_inj clear
     have counted : OwedStep row (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit
         (TcpLayerRetransmitTimeout.retransmitCancelled row))) := { retry_end := Nat.zero_le _ }
     exact (counted.trans (backoff_step backoff (free waiting))).on
-  | retransmit _ _ _ outstanding _ _ _ _ refresh _ _ _ rearm =>
+  | retransmit clear _ _ outstanding _ _ _ _ refresh _ _ _ rearm =>
+    rw [conn.Conn.clear_limited_transmit_eq] at clear
+    obtain rfl := Library.ok_inj clear
     obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
     obtain rfl := Library.ok_inj (refresh.symm.trans shaped)
-    intro rests
-    refine absurd ?_ outstanding
+    refine fun still => absurd ?_ outstanding
     cases rearm with
-    | keep _ => exact rests.una.symm
-    | arm _ arm => exact ((arm_idle_step arm).rests rests).una.symm
+    | keep _ => exact still.elim Eq.symm Eq.symm
+    | arm _ arm => exact still.elim Eq.symm fun idle => ((arm_idle_step arm).send ▸ idle).symm
 
 private theorem retrans_on (run : TickRetransRun iR iM eR eM row now out) (time : now.val ≤ row.now.val) :
     OwedOn row out := by
@@ -139,7 +140,7 @@ private theorem retrans_on (run : TickRetransRun iR iM eR eM row now out) (time 
   have released (due) (retransmit until_ : U64) : OwedStep row (tickEcnReleased row retransmit until_) :=
     { held := fun still => .inr (over due still) }
   cases run with
-  | not_due => exact fun _ => {}
+  | not_due => exact OwedStep.on {}
   | timeout _ free timeout => exact timeout_on timeout fun idle => by simpa [idle] using free
   | ecn_hold_none due _ _ _ refresh | ecn_hold_deferred_wait due _ _ _ _ refresh =>
     exact ((released due _ _).trans (refresh_step refresh)).on
@@ -147,40 +148,41 @@ private theorem retrans_on (run : TickRetransRun iR iM eR eM row now out) (time 
     have free := refresh
     obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
     obtain rfl := Library.ok_inj (free.symm.trans shaped)
-    exact ((released due _ _).trans (refresh_step refresh)).on.trans (timeout_on timeout fun _ => rfl)
+    exact ((released due _ _).trans (refresh_step refresh)).then_on (timeout_on timeout fun _ => rfl)
 
 /-- The persist timer of text that waits with nothing in flight stays. -/
-private theorem tail_on (run : TickTailRun iR iM eR eM row now out) : OwedOn row out := by
+private theorem tail_step (run : TickTailRun iR iM eR eM row now out) :
+    RestFrame row out ∧ (TextRests row → OwedStep row out) := by
   cases run with
   | @mk ackDue persistDue unsent settled _ _ read settle =>
     rw [settle_eq] at settle
     obtain rfl := Library.ok_inj settle
-    intro rests
-    have rests : TextRests row := ⟨rests.opened, rests.acked, rests.una, rests.next, rests.text, rests.window⟩
+    refine ⟨{}, fun rests => ?_⟩
     rw [conn.Conn.unsent_eq] at read
     have waits : waitsWith row unsent = true := (TcpLayerTopTimersWaits.waitsWith_iff
-      ((congrArg UScalar.val (Library.ok_inj read)).symm.trans (unsent_val row))).mpr
-        (.of_text (by rw [rests.next, Nat.sub_self]; exact rests.text))
+      ((congrArg UScalar.val (Library.ok_inj read)).symm.trans (unsent_val row))).mpr rests.waits
     have synchronized : tickSynState row.incarnation.state = false := by
       rcases rests.opened with is | is | is | is | is | is <;> rw [is] <;> rfl
     have stays : tickPersistTimer row persistDue unsent = row.incarnation.timers.persist := by
       rw [tickPersistTimer, waits, synchronized, rests.una]; simp
     exact { persist := stays, held := fun still => .inl ⟨still.1, (congrArg UScalar.val stays).trans_le still.2⟩ }
 
-/-- **A tick keeps the time text waits from.** -/
-theorem RestKept.of_tick {law : PoolProofs.Lawful eR eM} (run : output.Conn.tick iR iM eR eM row now = ok out) :
-    RestKept law row out := by
+/-- **With nothing in flight before or after it, a tick ends the row or keeps the time text waits from.** -/
+theorem tick_rests (run : output.Conn.tick iR iM eR eM row now = ok out)
+    (still : row.incarnation.send.una = row.incarnation.send.max ∨ out.incarnation.send.una = out.incarnation.send.max) :
+    Ended row out ∨ (RestFrame row out ∧
+      (TextRests out → ∀ since, TextWaitsFrom row since → TextWaitsFrom out since)) := by
   have clock : row.now.val ≤ (tickClock row now).val ∧ now.val ≤ (tickClock row now).val := by
     unfold tickClock
     split <;> scalar_tac
   cases tick_to_run iR iM eR eM run with
-  | quiet => exact .of_frame {} fun _ _ waits => waits.of_frame id clock.1
-  | time_wait_close _ _ close => exact .of_ended (closed_row close)
+  | quiet => exact .inr ⟨{}, fun _ _ waits => waits.of_frame id clock.1⟩
+  | time_wait_close _ _ close => exact .inl (.inl (closed_row close))
   | fin_wait_2_deleted _ _ _ delete =>
     rw [flush_and_close_eq] at delete
-    exact .of_ended (closed_row delete)
+    exact .inl (.inl (closed_row delete))
   | idle_closed _ _ _ idle =>
-    refine .of_ended ?_
+    refine .inl (.inl ?_)
     cases (idle_due_effect iR iM eR eM _ now _).mp idle with
     | rearm _ _ _ _ arm | answered _ _ _ _ arm =>
       cases arm with
@@ -192,12 +194,17 @@ theorem RestKept.of_tick {law : PoolProofs.Lawful eR eM} (run : output.Conn.tick
     | close _ _ _ _ _ _ _ _ close => exact closed_row close
   | timers _ _ _ idle retrans tail =>
     have clocked : RestFrame row (tickOwedRow row now) := {}
-    refine (RestKept.of_frame clocked fun _ _ waits => waits.of_frame (fun _ => .inl rfl) clock.1).trans fun rests => ?_
     have first := idle_due_step idle
-    have step := (first.on.trans (retrans_on retrans (clock.2.trans_eq (congrArg UScalar.val first.now).symm))).trans
-      (tail_on tail) rests
-    exact RestKept.of_frame step.toRestFrame (fun _ _ => step.waits rfl) rests
+    have second := first.then_on (retrans_on retrans (clock.2.trans_eq (congrArg UScalar.val first.now).symm))
+    obtain ⟨last, stays⟩ := tail_step tail
+    refine (second (last.send ▸ still)).imp (fun ended => ?_) fun step => ⟨clocked.trans (step.toRestFrame.trans last), ?_⟩
+    · exact ended.imp last.state.trans fun back => ⟨back.1, last.state.trans back.2⟩
+    · exact fun rests since waits => (step.trans (stays (last.rests rests))).waits rfl
+        (waits.of_frame (fun _ => .inl rfl) clock.1)
 
-#print axioms RestKept.of_tick
+theorem RestKept.of_tick {law : PoolProofs.Lawful eR eM} (run : output.Conn.tick iR iM eR eM row now = ok out) :
+    RestKept law row out := fun rests =>
+  (tick_rests run (.inr rests.una)).elim (fun ended => (ended.not_opened rests.opened).elim) fun ⟨frame, waits⟩ =>
+    RestKept.of_frame frame waits rests
 
 end TcpLayerLate

@@ -27,7 +27,7 @@ variable {B E : Type}
 private theorem TextRests.plans (rests : TextRests row) (nothing : output.Conn.plan iR iM eR eM row = ok .Nothing) : False :=
   TcpLayerTopTimersPlan.plan_ne_nothing_of_waits iR iM eR eM row _ rests.opened (conn.Conn.unsent_eq ..)
     ((TcpLayerTopTimersWaits.waitsWith_iff (unsent_val row)).mpr
-      (.of_text (by rw [rests.next, Nat.sub_self]; exact rests.text))) nothing
+      rests.waits) nothing
 
 /-- What is planned that takes up sequence numbers starts at SND.MAX or after it. -/
 private theorem TextRests.new_ (law : PoolProofs.Lawful eR eM) (rests : TextRests row) {plan : output.Plan}

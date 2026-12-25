@@ -10,7 +10,7 @@ at a later time than the one `emit` gets, and nothing is said of that case here.
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopJoin
+open TcpLayerTopInv TcpLayerTopJoin TcpLayerLate
 open TcpLayerTopTimersBurst (unsentAfterSent planOccupies unsentAfterSent_persist)
 open TcpLayerTopTimersRowEmit (ChosenRow)
 
@@ -46,15 +46,15 @@ theorem TextSince.of_emit (from_ : TextSince mem s nm since)
   · subst here
     obtain rfl := SlotSome.unique slot present
     obtain rfl := SlotSome.unique slot' present'
-    exact (ChosenRow.of_prepare now hd i base.toRel prep selected chose.toRel _ slot).textWaitsFrom chose.toRel waits sent
-      rest.idle rest.waits
+    exact (ChosenRow.of_prepare now hd i base.toRel prep selected chose.toRel _ slot).textFrom chose.toRel waits sent
+      rest.una.symm rest.waits
   · obtain rfl := SlotSome.unique slot (by simpa only [SlotSome, count, others i here] using slot')
     exact waits
 
-private theorem textWaitsFrom_limited {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.convert.AsMut Bf (Slice U8)}
+private theorem textFrom_limited {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {old row : conn.Conn Bf Rn} {cap : U32} (waits : TextWaitsFrom old since)
-    (run : icmp.Conn.limit_segment iR iM eR eM old (.Segment cap) 0#u16 0#u16 = ok row) : TextWaitsFrom row since := by
+    {old row : conn.Conn Bf Rn} {cap : U32} (waits : TextFrom old since)
+    (run : icmp.Conn.limit_segment iR iM eR eM old (.Segment cap) 0#u16 0#u16 = ok row) : TextFrom row since := by
   cases TcpLayerSizeRefusal.limit_segment_effect iR iM eR eM old cap _ _ row run with
   | small _ => exact waits
   | written _ _ _ _ =>
@@ -76,16 +76,12 @@ theorem TextSince.of_unsent (from_ : TextSince mem s nm since)
   obtain rfl := SlotSome.unique slot' there
   rcases refused with rfl | ⟨_, limited⟩ | ⟨selected, marks, sent, native, rfl⟩
   · exact waits
-  · exact textWaitsFrom_limited waits limited
+  · exact textFrom_limited waits limited
   have chosen := ChosenRow.of_prepare now hd i base.toRel prep selected chose.toRel old slot
   obtain ⟨una_next, next_max⟩ := chosen.ordered chose.toRel native
-  have una_next' := rest.una_next
-  have next_max' := rest.next_max
-  have idle := congrArg UScalar.val rest.idle
-  change sent.send.max.val = sent.send.una.val at idle
-  change sent.send.una.val ≤ _ at una_next'
-  change _ ≤ sent.send.max.val at next_max'
-  have went := chosen.textWaitsFrom chose.toRel waits native rest.idle
+  have idle : sent.send.una.val = sent.send.max.val := congrArg UScalar.val rest.una
+  have next : _ = sent.send.una.val := congrArg UScalar.val rest.next
+  have went := chosen.textFrom chose.toRel waits native rest.una.symm
     (rest.waits.of_frame rfl rfl (UScalar.eq_of_val_eq (by simp only [conn.Conn.send] at *; omega)) rfl)
   refine went.of_frame id (persist := ?_)
   rcases unsentAfterSent_persist (occ := planOccupies _)

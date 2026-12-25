@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Output.Plan
-import TcpLayer.Inv.TopInv.RowDefs.WindowWaits
+import TcpLayer.Lemmas.Late.TextFrom
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Timers.Waits
 
 /-! # Text that rests behind an open window keeps the time it waits from
 
@@ -27,11 +28,13 @@ structure TextRests (row : conn.Conn B E) : Prop where
   text : 0 < row.send_buffer.len.val
   window : row.incarnation.send.window ≠ 0#u64
 
+theorem TextRests.waits {row : conn.Conn B E} (rests : TextRests row) : TcpLayerTopTimersWaits.Waits row :=
+  .of_text (by rw [rests.next, Nat.sub_self]; exact rests.text)
+
 /-- The text of the row waits from `since` at the latest, and the row is one whose planner holds text only for the
 window or for the octets of this millisecond. -/
-structure TextCounts (law : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (since : Nat) : Prop where
-  waits : TextWaitsFrom row since
-  una_since : row.incarnation.retrans.una_since.val ≤ since
+structure TextCounts (law : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (since : Nat) : Prop
+    extends TextFrom row since where
   counted : row.incarnation.send_cold.ts_bytes_at.val ≤ row.incarnation.retrans.una_since.val
   sack : TcpLayerSackInv.SackBoardInv law row
   mss : row.incarnation.congestion.mss.val ≤ 65535

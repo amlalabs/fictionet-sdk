@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Late.TextFrom
 import TcpLayer.Lemmas.Timers.Row.Emit.ChosenRow
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Changed.WindowWaits
 
@@ -5,7 +6,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Changed.WindowWaits
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv
+open TcpLayerTopInv TcpLayerLate
 
 set_option autoImplicit false
 
@@ -33,13 +34,13 @@ theorem ChosenRow.ordered (chosen : ChosenRow mem s at_ hd row)
   · exact wf.una_le_next
   · exact wf.una_le_next.trans (Nat.le_max_right _ _)
 
-theorem ChosenRow.textWaitsFrom (chosen : ChosenRow mem s at_ hd row)
-    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {since : Nat} (from_ : TextWaitsFrom row since)
+theorem ChosenRow.textFrom (chosen : ChosenRow mem s at_ hd row)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {since : Nat} (from_ : TextFrom row since)
     (sent : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built s.clock = ok after)
     (idle : after.send.max = after.send.una) (waits : TcpLayerTopTimersWaits.Waits after) :
-    TextWaitsFrom after since := by
+    TextFrom after since := by
   obtain ⟨una_next, next_max⟩ := chosen.ordered rel sent
   obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
   have slot := rows.slot_wf at_ row chosen.slot
@@ -51,7 +52,9 @@ theorem ChosenRow.textWaitsFrom (chosen : ChosenRow mem s at_ hd row)
     hd.len s.clock chosen.ready (rows.cold_mask_sound at_ row chosen.slot) slot.recv_ring wf.receive_shift_le
     wf.window_storage wf.window_limit wf.window_fits_shift wf.next_le_edge wf.edge_lt_limit
     (notBefore.idle_deadlines_exact at_ row chosen.slot).2.1 chosen.span sent
-  exact TcpLayerTopTimersRowEmitResidual.textWaitsFrom_after_emit from_ sent core cursor post chosen.plan.owes
-    (chosen.plan.held.2.1 (runsLaw laws) wf.iss_le_una wf.una_le_next wf.next_le_max) una_next next_max idle waits
+  obtain ⟨una_since, waits⟩ := TcpLayerTopTimersRowEmitResidual.textWaitsFrom_after_emit from_.waits sent core cursor
+    post chosen.plan.owes (chosen.plan.held.2.1 (runsLaw laws) wf.iss_le_una wf.una_le_next wf.next_le_max) una_next
+    next_max idle waits
+  exact ⟨una_since ▸ from_.una_since, waits⟩
 
 end TcpLayerTopTimersRowEmit

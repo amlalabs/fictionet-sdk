@@ -21,30 +21,34 @@ namespace TcpLayerTopJoin
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {origin before after : Tcp M Bf Rn Rw Ow}
 
-theorem RowsKept.of_step_clock {asked now : U64} (held : RowsKept mem origin before)
-    (run : Tcp.step_clock mem before asked = ok (now, after)) : RowsKept mem origin after := by
+theorem rows_of_step_clock {asked now : U64} (run : Tcp.step_clock mem before asked = ok (now, after)) :
+    after.rows = before.rows := by
   rw [TcpLayerStepClock.step_clock_ite] at run
-  split at run <;> obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run) <;>
-    exact held.trans (.of_rows rfl)
+  split at run <;> obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run) <;> rfl
 
-/-- Clearing deferrals changes scheduling fields only. -/
-theorem RowsKept.of_clear_deferred (laws : TcpStorageLaws mem) {count : Usize}
-    (held : RowsKept mem origin before)
+theorem RowsKept.of_step_clock {asked now : U64} (held : RowsKept mem origin before)
+    (run : Tcp.step_clock mem before asked = ok (now, after)) : RowsKept mem origin after :=
+  held.of_same_rows (rows_of_step_clock run)
+
+/-- Clearing deferrals writes every row as the walk over the rows does. -/
+theorem RowsRel.of_clear_deferred {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop} (laws : TcpStorageLaws mem)
+    (walked : ∀ marked row, R row (TcpLayerTopTimersDeferred.walkRow marked row)) {count : Usize}
     (countRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok count)
-    (run : Tcp.clear_deferred mem before = ok after) : RowsKept mem origin after := by
+    (run : Tcp.clear_deferred mem before = ok after) : RowsRel mem (fun _ => R) before after := by
   obtain ⟨_, cleared, sameCount, slots⟩ := TcpLayerTopTimersDeferred.clear_deferred_spec mem laws.rows before
     (fun _ => ⟨count, countRead⟩)
   obtain rfl := Library.ok_inj (cleared.symm.trans run)
-  have walked : ∀ b (row : conn.Conn Bf Rn),
-      SameHolder row (TcpLayerTopTimersDeferred.walkRow b row) := by
-    intro b row
-    obtain ⟨_, _, shaped⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-    rw [shaped]
-    exact ⟨⟨rfl, rfl, id, id, fun _ => id, id⟩, .inr rfl⟩
-  refine held.trans ⟨fun i row present => ?_, fun i old present => ?_, sameCount⟩
+  refine ⟨fun i row present => ?_, fun i old present => ?_, sameCount⟩
   · obtain ⟨prior, slot, rfl⟩ := (slots i row).mp present
     exact ⟨prior, slot, walked _ prior⟩
   · exact ⟨_, (slots i _).mpr ⟨old, present, rfl⟩, walked _ old⟩
+
+/-- The walk changes scheduling fields only. -/
+theorem SameHolder.of_walk (marked : Bool) (row : conn.Conn Bf Rn) :
+    SameHolder row (TcpLayerTopTimersDeferred.walkRow marked row) := by
+  obtain ⟨_, _, shaped⟩ := TcpLayerTopTimersDeferred.walkRow_eq marked row
+  rw [shaped]
+  exact ⟨⟨rfl, rfl, id, id, fun _ => id, id⟩, .inr rfl⟩
 
 theorem RowsKept.of_unblocked (laws : TcpStorageLaws mem) {count : Usize}
     (held : RowsKept mem origin before)
@@ -52,7 +56,7 @@ theorem RowsKept.of_unblocked (laws : TcpStorageLaws mem) {count : Usize}
     (run : (tcpTakes mem).LayerInst.unblocked before = ok after) : RowsKept mem origin after := by
   rw [TcpLayerTopTimersDeferred.unblocked_spec] at run
   split at run
-  · exact held.of_clear_deferred laws countRead run
+  · exact held.trans (.of_clear_deferred laws .of_walk countRead run)
   · obtain rfl := Library.ok_inj run
     exact held
 

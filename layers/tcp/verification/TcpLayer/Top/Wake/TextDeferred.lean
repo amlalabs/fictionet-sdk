@@ -25,10 +25,13 @@ theorem TextSince.of_deferred (from_ : TextSince mem s nm since)
     (inv.toRel.clock_inv.row_now_le i old slot).trans (by rw [TcpLayerStepClock.effNow_val]; omega)
   obtain ⟨row, slot', shape⟩ := (RowsRel.of_deferred laws run).forth i old slot
   obtain ⟨_, held, same⟩ := (HoldersKept.of_deferred laws run).back i row slot'
-  obtain rfl := SlotSome.unique held slot
+  obtain rfl := SlotSome.unique slot held
   refine ⟨i, row, slot', (same.id_eq i).trans called, ?_⟩
   rcases shape with rfl | ⟨_, _, arm, rfl⟩
   · exact waits
-  · exact TcpLayerTopTimersChosen.deferRow_textWaitsFrom arm clock waits
+  · refine ⟨?_, TcpLayerTopTimersChosen.deferRow_textWaitsFrom arm clock waits.waits⟩
+    obtain ⟨_, again, shape⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields _ _ _ _ old _ _
+    obtain rfl := Library.ok_inj (again.symm.trans arm)
+    rcases shape with rfl | ⟨-, -, _, _, rfl, -⟩ <;> exact waits.una_since
 
 end TcpTop

@@ -1,14 +1,16 @@
 import TcpLayer.Lemmas.Late.Clock
 import TcpLayer.Lemmas.Late.Connection
+import TcpLayer.Lemmas.Late.TextFrom
 import TcpLayer.Lemmas.Late.WaitingRow
 import TcpLayer.Top.Calls.OpenNow
 import TcpLayer.Top.Wake.PutOff
 
 /-! # Since when the text of a connection waits for a larger window
 
-`TextSince mem s nm since`: the row of the connection counts the wait of its text from `since` at the latest. It holds
-of the segment that came while the text went on waiting (`text_since_of_arrival`), and of the host's clock while the
-wake is past it (`text_since_now`), as it is after a poll that leaves the host nothing to send. -/
+`TextSince mem s nm since`: the row of the connection counts the wait of its text from `since` at the latest, and
+SND.UNA has stood since then. It holds of the segment that came while the text went on waiting
+(`text_since_of_arrival`), and of the host's clock while the wake is past it (`text_since_now`), as it is after a poll
+that leaves the host nothing to send. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -24,7 +26,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- The text of the connection `nm` has waited since `since` at the latest. -/
 def TextSince (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm since : Nat) : Prop :=
-  ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ TextWaitsFrom row since
+  ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ TcpLayerLate.TextFrom row since
 
 theorem TextSince.later {nm since later : Nat} (from_ : TextSince mem s nm since) (le : since ≤ later) :
     TextSince mem s nm later :=
@@ -75,10 +77,16 @@ theorem text_since_of_arrival (rel : TcpRel mem laws config key cookieKey device
   obtain ⟨-, _, inv, -⟩ := id rel
   obtain ⟨member, rfl⟩ := open_now reads named now_
   obtain ⟨own, reads₀, rows, -, due⟩ := inv.witness
-  obtain ⟨i, row, inc, active, called, -, -, alike⟩ :=
+  obtain ⟨i, row, inc, active, called, four, waits, alike⟩ :=
     text_row inv.toRel reads₀ rows.rows reads named member live first took stood.now
   obtain ⟨j, stood₀, from₀⟩ := alike stood from_
-  exact ⟨i, row, active.1, called, (due.window_waits i row inc active).text j x m stood₀ from₀⟩
+  have window := due.window_waits i row inc active
+  have open_ : row.state ≠ .TimeWait := by
+    rcases (TcpLayerLate.waits_open inv.toRel rows.rows active four waits.1).2 with is | is | is | is | is | is <;>
+      rw [is] <;> nofun
+  exact ⟨i, row, active.1, called, window.since open_ false j _ ⟨stood₀.1, fun n low high =>
+    have waits := stood₀.2 n low high
+    ⟨⟨waits.1.1, waits.1.2.1⟩, waits.2.2⟩⟩ from₀, window.text j x m stood₀ from₀⟩
 
 /-- Text that waits now has waited since the host's time at the latest, or TCP asks for a poll by that time, or the
 layer below put the connection off. -/
@@ -110,6 +118,8 @@ theorem text_since_now (rel : TcpRel mem laws config key cookieKey deviceMtu s l
   · have zero := ((wake_row rows.rows host.host_queue active.1 active.2.1 run).1 putOff).2
       (TcpLayerLate.owes_now host rows.rows active four waits.1 (owes waits))
     exact .inr (.inl (zero ▸ Nat.zero_le _))
-  · exact .inl ⟨i, row, active.1, rfl, timed.later (host.clock_inv.row_now_le i row active.1)⟩
+  · have clock := host.clock_inv.row_now_le i row active.1
+    exact .inl ⟨i, row, active.1, rfl, ((rows.rows.slot_wf i row active.1).connected four).una_since.trans clock,
+      timed.later clock⟩
 
 end TcpTop

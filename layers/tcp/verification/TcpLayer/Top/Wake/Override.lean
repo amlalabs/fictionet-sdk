@@ -57,7 +57,7 @@ private theorem wake_or_put_off (rel : TcpRel mem laws config key cookieKey devi
   have clock := host.clock_inv.row_now_le j _ active.1
   have override := output.SWS_OVERRIDE_MS_val
   have held := TcpLayerLate.hold_ends host rows active four waits
-  rcases counted with soon | kept | ⟨-, again, owes | kept | soon⟩
+  rcases counted.waits with soon | kept | ⟨-, again, owes | kept | soon⟩
   · exact .inr ⟨_, timers, .inr (by omega)⟩
   · obtain ⟨ends, echo⟩ := held kept.1
     rw [log₁] at echo

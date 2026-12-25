@@ -125,7 +125,7 @@ private theorem call_kept (laws : TcpStorageLaws mem)
       have written := RowsRel.of_send_room laws roomRun
       refine RowsRel.comp (by split <;> exact written _) (host_call_kept laws host) ?_
       rintro _ old _ row ⟨held, -, rfl⟩ kept rest
-      exact (kept { rest with }).imp_right fun kept => .trans (fun _ waits => waits.of_frame id) kept
+      exact (kept { rest with }).imp_right fun kept since waits => kept since (waits.of_frame id)
     case ReceiveRead =>
       obtain ⟨_, _, inner⟩ := Library.bind_ok_inv inner
       obtain ⟨⟨_, _⟩, host, inner⟩ := Library.bind_ok_inv inner
@@ -143,10 +143,10 @@ theorem TextSince.of_host_call (from_ : TextSince mem s nm since)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
     (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since := by
   have ⟨_, _, ⟨n, count, _⟩, _⟩ := from_
-  refine from_.of_rows rel' waited fun i old row slot slot' called _ waiting => ?_
+  refine from_.of_rows rel' waited fun i old row slot slot' called _ rests => ?_
   obtain ⟨_, prior, kept⟩ := (call_kept laws ⟨n, count⟩ run).back i row slot'
   obtain rfl := SlotSome.unique slot prior
   exact (kept (waited.before rel rel' slot called)).resolve_left
-    (fun closed => (closed ▸ waiting.four : HasFourTuple .Closed)) since
+    (fun closed => by have := closed ▸ rests.opened; simp [TcpEffect.Opened] at this) since
 
 end TcpTop

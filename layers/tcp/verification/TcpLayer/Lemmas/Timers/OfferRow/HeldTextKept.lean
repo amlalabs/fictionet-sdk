@@ -49,6 +49,23 @@ theorem established_of_open {inc : Inc Msg} (four : HasFourTuple row.state)
   rw [TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ sync, ours]
   simp [acked]
 
+/-- With nothing in flight an established row is outside fast recovery. -/
+theorem notFast_of_idle {inc : Inc Msg}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+      (tcpCookieTags cookieKey)) (last : (cs (slotRecordId i row)).getLast? = some inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (four : HasFourTuple row.state) {P : Prop} (wf : ConnectedRowWfWith laws P row)
+    (una : row.send.una = row.send.max) (stands : established inc.agreed inc.proto = true) :
+    row.congestion.recovery ≠ .Fast := by
+  obtain ⟨net, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? last)
+  have clean := TcpLayerTopTimersTickEcnShape.cong_clean_of_row matched wf.iss_le_una una wf.max_window_limit
+    trace four stands
+  obtain ⟨_, _, _, _, _, fastRel, _⟩ := matched.cong_sync four stands
+  intro fast
+  rcases fastRel.mp fast with recovery | episode
+  · rw [clean.2.1] at recovery; cases recovery
+  · rw [clean.2.2] at episode; cases episode
+
 /-- With nothing in flight a held row stands established, outside fast recovery. -/
 theorem rest_of_held {inc : Inc Msg}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
@@ -59,18 +76,9 @@ theorem rest_of_held {inc : Inc Msg}
     established inc.agreed inc.proto = true ∧ row.congestion.recovery ≠ .Fast := by
   obtain ⟨_, _, notSyn, notTimeWait, four⟩ := plan_held_four_tuple mem row held
   obtain ⟨_, last, matched⟩ := active
-  have wf := slot.slot_wf.connected four
   have stands := established_of_open four matched acked (congrArg UScalar.val una).le notSyn
     (plan_held_not_synReceived mem row held) notTimeWait
-  have member : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? last
-  obtain ⟨net, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc member
-  have clean := TcpLayerTopTimersTickEcnShape.cong_clean_of_row matched wf.iss_le_una una wf.max_window_limit
-    trace four stands
-  obtain ⟨_, _, _, _, _, fastRel, _⟩ := matched.cong_sync four stands
-  refine ⟨stands, fun fast => ?_⟩
-  rcases fastRel.mp fast with recovery | episode
-  · rw [clean.2.1] at recovery; cases recovery
-  · rw [clean.2.2] at episode; cases episode
+  exact ⟨stands, notFast_of_idle reads last matched four (slot.slot_wf.connected four) una stands⟩
 
 /-- A held row whose text may go has used up this millisecond's octets for Timestamps. -/
 theorem stampSpent_of_held {inc : Inc Msg}
