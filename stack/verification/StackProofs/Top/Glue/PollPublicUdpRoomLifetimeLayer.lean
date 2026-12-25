@@ -249,10 +249,9 @@ theorem UdpAged.owes {u mid next : Udp} (aged : UdpAged mem u mid) (rows : next.
 
 theorem udpQueueFailed_aged (storage : UdpStorageLaws mem) {u next : Udp}
     (run : fictionet_layer_udp.Udp.queue_failed_v6 mem u = ok next) : UdpAged mem u next := by
-  obtain ⟨_, effect⟩ := UdpLayerSim.queue_failed_v6_run mem run
-  cases effect with
-  | unchanged => exact .refl _
-  | queued _ read _ waits drop => exact (udpRefuse_aged storage drop).owes rfl ⟨_, read, waits⟩
+  obtain rfl | ⟨_, _, _, read, waits, drop, rfl⟩ := UdpLayerTop.udp_queue_failed_v6 run
+  · exact .refl _
+  · exact (udpRefuse_aged storage drop).owes rfl ⟨_, read, waits⟩
 
 theorem udpFailedV6_aged (storage : UdpStorageLaws mem) {u next : Udp} {now hop : U64}
     (run : (udpLayerTakes mem).LayerInst.failed_v6 u now hop = ok next) : UdpAged mem u next := by

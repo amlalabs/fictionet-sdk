@@ -23,4 +23,14 @@ theorem holds_returns {AD : Type} (inst : memory.AddressList AD) (ad : AD)
   obtain ⟨b, hb⟩ := anyIp
   exact ⟨_, UdpEffect.holds_eq (a := ⟨s4, s6, b⟩) ⟨h4, h6, hb⟩ source4 source6 x⟩
 
+/-- With no address of its own `holds` says yes only under `any_ip`. -/
+theorem holds_none {AD : Type} {inst : memory.AddressList AD} {ad : AD} {any_ held : Bool}
+    {four : Slice U32} {six : Slice U128} (v4 : inst.ipv4 ad = ok four) (v6 : inst.ipv6 ad = ok six)
+    (none4 : ∀ a ∈ four.val, a = 0#u32) (none6 : ∀ a ∈ six.val, a = 0#u128) (anyIp : inst.any_ip ad = ok any_)
+    {a : fictionet_core.addresses.Address} (run : holds inst 0#u32 0#u128 ad a = ok held) (yes : held = true) :
+    any_ = true := by
+  rw [UdpEffect.holds_eq (a := ⟨four, six, any_⟩) ⟨v4, v6, anyIp⟩] at run
+  obtain rfl := Library.ok_inj run
+  cases a <;> simp [UdpEffect.holdsOf, UdpEffect.heldTest4, UdpEffect.heldTest6] at yes <;> grind
+
 end UdpLayerTop
