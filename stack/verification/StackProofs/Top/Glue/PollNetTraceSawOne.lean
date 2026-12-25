@@ -118,7 +118,7 @@ theorem PublicCall.Saw.of_poll (polls : call.isPoll = true) (saw : call.Saw m a 
     PublicPollQuiet before after seen m.udp.log.sends call.Tells ∧
       PublicOnClock after.ifaceState.stack m a after.ifaceState.stack.last_now := by
   cases saw with
-  | poll _ _ _ _ _ quiet _ _ timed => exact ⟨quiet, timed⟩
+  | poll _ _ _ _ _ quiet _ _ _ timed => exact ⟨quiet, timed⟩
   | nothing _ free => rw [PublicCall.layerFree_no_poll free] at polls; cases polls
   | receiveLimit => cases polls
   | tcp _ _ named => rw [named.no_poll] at polls; cases polls

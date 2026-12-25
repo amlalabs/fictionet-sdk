@@ -53,6 +53,7 @@ theorem TcpHostRan.stepped_left {opens : Usize → Prop} {now : U64}
     (live : TcpLeftRel mem laws config key cookieKey deviceMtu host log events) :
     ∃ steps, TcpLeftRel mem laws config key cookieKey deviceMtu last (log ++ steps) (events ++ tcpHostEvents calls) ∧
       (calls = [] → steps = []) ∧ CallsOnRecord calls steps ∧
+      TcpTop.TextStood mem laws config key cookieKey deviceMtu host log last (log ++ steps) ∧
       (∀ from_,
         Stamped (TcpTop.tcpForm config key cookieKey deviceMtu) from_ now log →
         Stamped (TcpTop.tcpForm config key cookieKey deviceMtu) from_ now (log ++ steps)) := by

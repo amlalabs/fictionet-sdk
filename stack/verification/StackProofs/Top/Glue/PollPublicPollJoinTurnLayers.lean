@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} (m : PublicModel p) (T : U64) {heard : Prop}
+variable {p : PublicProfile} (m : PublicModel p) {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} (T : U64) {heard : Prop}
 
 /-- IP's clock and route cache are at `T`, whatever passed. -/
 abbrev PublicAtClock (p : PublicProfile) (T : U64) (ip : StackDriven.IpState p.R p.MB) (_ : List PollIpEv) : Prop :=
@@ -31,7 +31,7 @@ local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
 local notation "NetInv" => ChainInv linkTakes (ipStill p.R p.MB) (PublicLinkSince m T) (PublicIpTurn m T)
 local notation "TransportInv" => fun pair h =>
-  PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m) pair h ∧ FromBelow (TcpHears heard) h
+  PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpOn m) pair h ∧ FromBelow (TcpHears heard) h
 
 variable {m T}
 

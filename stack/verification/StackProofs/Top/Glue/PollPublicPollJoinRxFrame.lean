@@ -64,13 +64,13 @@ private theorem deliver_frame_keeps_config_gen {R MB : Usize} {U : Type} (above 
       cases Library.ok_inj finish; rfl
 
 /-- The joined layers where nothing has passed: each layer at its history. -/
-private theorem PublicJoinedSince.at_rest {m : PublicModel p} {T : U64}
+private theorem PublicJoinedSince.at_rest {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64}
     {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
     {heard : Prop} {state : p.State} {control : Control}
     (link : PublicLinkSince m T (unlimitedStack state.ifaceState.stack).link [])
     (ip : PublicIpKept m state.ifaceState.stack.ip m.ipLog m.ipEvents) (ready : clock state.ifaceState.stack.ip [])
-    (pair : PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m) (publicView state control).upper []) :
-    PublicJoinedSince m T clock heard (publicView state control) [] := by
+    (pair : PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpOn m) (publicView state control).upper []) :
+    PublicJoinedSince m host T clock heard (publicView state control) [] := by
   exact ⟨[], [], ⟨[], ⟨[], [], link,
     ⟨.start ip, ready⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
     KeepsDeferrals.nil⟩, rfl⟩, ⟨pair, fromBelow_nil⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩
@@ -78,14 +78,9 @@ private theorem PublicJoinedSince.at_rest {m : PublicModel p} {T : U64}
 /-- Both transports where a step starts. -/
 private theorem PublicPollAt.transports {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
     (synced : PublicSynced p state m) (control : Control) {T : U64} :
-    PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m) (publicView state control).upper [] := by
-  refine ⟨[], [], ⟨LayerTimed.start ?_, .nil⟩, ⟨_, _, _, _, at_.udpSince⟩, .nil⟩
-  have live := at_.tcp
-  unfold PublicTcpReached at live
-  have equal : tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host := by
-    rw [← synced.1]
-  rw [equal] at live
-  exact live
+    PairInv ipUpRouted (PublicTcpSince m (tcpAtMtu state.sockets.tcp.host m.base.mtu) T) (PublicUdpOn m)
+      (publicView state control).upper [] :=
+  ⟨[], [], at_.tcp.since synced.1 T, ⟨_, _, _, _, at_.udpSince⟩, .nil⟩
 
 /-- Where a frame was delivered, the facts the layers do not say. -/
 private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicModel p} (at_ : PublicPollAt p before m)
@@ -145,7 +140,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       (by simp [PublicObservation.ofDevice]) rfl frames.symm (by simp) (.inr quiet)
       (by simpa [PublicObservation.framesRead] using fits) (by simp [PublicObservation.framesOverLimit])).weaken
         (fun _ h => h) fun _ _ _ ⟨same, sent, ⟨_, events, _, none_⟩, _⟩ => ⟨same, sent, PublicModel.units_of_none events none_⟩
-  · have rested : PublicJoinedSince m before.ifaceState.stack.last_now
+  · have rested : PublicJoinedSince m (tcpAtMtu before.sockets.tcp.host m.base.mtu) before.ifaceState.stack.last_now
         (PublicAtMost p before.ifaceState.stack.last_now) False (publicView after initControl) [] := by
       obtain ⟨link, from_, rel, ipRel⟩ : ∃ link, PublicLinkFrom m before link ∧
           m.base.link.Rel₁ link m.linkLog m.linkEvents ∧

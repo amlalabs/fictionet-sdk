@@ -29,7 +29,7 @@ theorem PublicPollAt.tcpFacade_ran {state : p.State} {m : PublicModel p} (at_ : 
     PublicQuiet p state (state.withTcp next) m (PublicNoSteps p) e :=
   PublicPollRan.madeNone at_
     ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here),
-      rfl, .of_none rfl rfl kept,
+      rfl, .of_none rfl rfl kept host,
         .same rfl rfl rfl rfl, at_.tcpFacade host, extra, rfl, rfl, rfl⟩
 
 /-- What holds at a transport turn, besides the state. -/

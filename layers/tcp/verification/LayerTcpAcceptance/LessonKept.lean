@@ -112,8 +112,8 @@ theorem lesson_keeps {Rel : HostRel M Bf Rn Rw Ow}
   wrap {_ _ _ _ _ rq _ _} := nomatch rq
   want {_ _ _ _ _ rq} := nomatch rq
   prepare rel kept run := kept.of_same (prepare_keeps_lesson mem run)
-  emit rel kept run := kept.of_same (emit_keeps_lesson mem run)
-  unsent rel kept run := kept.of_same (unsent_keeps_lesson mem run)
+  emit _ _ _ _ kept run := kept.of_same (emit_keeps_lesson mem run)
+  unsent _ _ _ kept run := kept.of_same (unsent_keeps_lesson mem run)
   deferred rel kept run := kept.of_same (deferred_keeps_lesson mem run)
   unblocked rel kept run := kept.of_same (unblocked_keeps_lesson mem run)
   release kept run := by

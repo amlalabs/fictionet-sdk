@@ -136,7 +136,8 @@ private theorem saw_plain {before after : p.State} {one two : List (PublicDevice
     call.Saw m next.plain (seen.map PublicObservation.plain) :=
   .poll call polls m _ _ (quiet_plain kept.toPublicPollQuiet)
     (by rw [PublicObservation.plain_tcps]; exact kept.tcpReports)
-    (by rw [PublicObservation.plain_udps]; exact kept.udpErrors) ⟨timed.time, timed.link, timed.ip, timed.tcp⟩
+    (by rw [PublicObservation.plain_udps]; exact kept.udpErrors)
+    (by rw [PublicObservation.plain_tcpSteps]; exact kept.texts) ⟨timed.time, timed.link, timed.ip, timed.tcp⟩
 
 theorem PublicCall.poll_ordered {before next : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {timestamp : time.Instant} {answer : iface.PollResult}

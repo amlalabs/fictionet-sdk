@@ -29,6 +29,9 @@ active open, writes the interface's. -/
 abbrev tcpAtMtu {TM B G C O : Type} (host : fictionet_layer_tcp.Tcp TM B G C O) (mtu : U32) :
     fictionet_layer_tcp.Tcp TM B G C O := { host with device_mtu := mtu }
 
+theorem tcpAtMtu_self {TM B G C O : Type} {host : fictionet_layer_tcp.Tcp TM B G C O} {mtu : U32}
+    (has : host.device_mtu = mtu) : tcpAtMtu host mtu = host := by rw [tcpAtMtu, ← has]
+
 /-- The host after octets were queued at `now` on one of its rows, which is `row` with them. -/
 abbrev writtenHost (host : fictionet_layer_tcp.Tcp TM B G C O) (now : U64) (rows : C) (row : fictionet_layer_tcp.conn.Conn B G) : fictionet_layer_tcp.Tcp TM B G C O :=
   { host with

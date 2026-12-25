@@ -52,7 +52,8 @@ it names the calls the code made and what each logged, but some of it is NOT FIX
 THE FOUR POLLS (`poll`): the step is quiet for Link and IP (`PublicPollQuiet`: no setting, no commit but
 from a configuration that was due), what UDP logged reads as what crossed its sides in the call, and TCP's own
 events are on the clock the stack has after the call (`PublicOnClock`). Each socket's entry holds what TCP and UDP
-handed up for it (`TcpReportsKept`, `UdpErrorsKept`). Which events they are is NOT FIXED here: `Valid` and
+handed up for it (`TcpReportsKept`, `UdpErrorsKept`), and text that waited through the poll counts its wait as before
+(`PublicTextStood`). Which events they are is NOT FIXED here: `Valid` and
 `PublicReached`, which stand beside `Saw` everywhere it is used, say what they fit.
 
 Every public call has a case, and its native code made such a step (`public_call_stepsSaw`,
@@ -110,6 +111,7 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
       (tcpReports : TcpReportsKept before.sockets.tcp after.sockets.tcp (PublicObservation.tcps seen))
       (udpErrors : ∃ crossed, PublicUdpCrossing model.udp.log.sends (PublicObservation.udps seen) crossed ∧
         UdpErrorsKept model.base.mtu.val before.sockets.udp after.sockets.udp crossed)
+      (texts : PublicTextStood model before.sockets.tcp.host after.sockets.tcp.host (PublicObservation.tcpSteps seen))
       (timed : PublicOnClock after.ifaceState.stack model next after.ifaceState.stack.last_now) :
       PublicCall.Saw call model next seen
   /-- A call on the UDP table added the record its native reads name, and no other. -/

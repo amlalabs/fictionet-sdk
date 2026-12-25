@@ -83,11 +83,9 @@ theorem PublicPollAt.tcpStepped {next : p.TcpTable} (at_ : PublicPollAt p before
       (model.tcpEvents ++ items)) :
     PublicPollAt p (before.withTcp next)
       { model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ items } := by
-  have same : tcpAtMtu next.host model.base.mtu = next.host := by
-    rw [tcpAtMtu, ← mtu]
   refine at_.of_same_link rfl rfl rfl { at_.lower with } ?_ ?_ ?_ (at_.synced.imp_left fun synced => ⟨mtu, synced.2⟩)
   · change TcpLeftRel _ _ _ _ _ _ (tcpAtMtu next.host model.base.mtu) _ _
-    rw [same]; exact live
+    rw [tcpAtMtu_self mtu]; exact live
   · have udp := at_.udp.withTcp next
     exact ⟨udp.carrier, udp.aligned, udp.ledger, udp.rooms⟩
   · obtain ⟨lower, ip, _, udp, crossed, H, log, written, linked, merge⟩ := at_.crossed
@@ -109,7 +107,8 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
       (model.tcpEvents ++ items))
     (stamped : Stamped model.tcpRules model.tcpLog before.ifaceState.stack.last_now (model.tcpLog ++ steps))
     {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ e ∈ items, TellsReport e) → told)
-    (reports : TcpReportsKept before.sockets.tcp next items) :
+    (reports : TcpReportsKept before.sockets.tcp next items)
+    (texts : PublicTextStood model before.sockets.tcp.host next.host steps) :
     PublicPollRan (told := told) p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
       (fun last => last.base = model.base ∧ PublicBookStill model last ∧
         PublicTransportsLogged model last steps items [] []) := by
@@ -120,8 +119,10 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
       (fun h => heard (h.imp_right fun loud => by_contra fun silent =>
         loud (unheard_above steps above fun e here report => silent ⟨e, here, report⟩)))
       (by simp [PublicObservation.udps, List.filterMap_map])
-      (by rwa [tcps_shown]), by rw [tcps_shown]; exact reports, [],
-      by simpa [PublicObservation.udps, List.filterMap_map] using PublicUdpCrossing.nil, .of_entries rfl fun _ => rfl⟩,
+      (by rwa [tcps_shown]), by rw [tcps_shown]; exact reports,
+      ⟨[], by simpa [PublicObservation.udps, List.filterMap_map] using PublicUdpCrossing.nil,
+        .of_entries rfl fun _ => rfl⟩,
+      by simpa [PublicObservation.tcpSteps, List.filterMap_map] using texts⟩,
     ⟨rfl, .refl _ _, .refl _ _, stamped⟩,
     at_.tcpStepped mtu above live, rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, (List.append_nil _).symm,
       (List.append_nil _).symm⟩

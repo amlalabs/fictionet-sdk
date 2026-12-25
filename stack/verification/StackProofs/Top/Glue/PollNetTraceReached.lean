@@ -122,6 +122,9 @@ gives both, and nothing takes them away. -/
 def PublicSynced (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop :=
   state.sockets.tcp.host.device_mtu = m.base.mtu ∧ PayloadsAt m.base.mtu.val (udpSizes state.sockets.udp.udp)
 
+theorem PublicSynced.tcp_at_mtu {state : p.State} {m : PublicModel p} (synced : PublicSynced p state m) :
+    tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host := tcpAtMtu_self synced.1
+
 theorem PublicSynced.withTcp {state : p.State} {m : PublicModel p} (synced : PublicSynced p state m) {next : p.TcpTable}
     (kept : next.host.device_mtu = state.sockets.tcp.host.device_mtu) : PublicSynced p (state.withTcp next) m :=
   ⟨kept.trans synced.1, synced.2⟩
