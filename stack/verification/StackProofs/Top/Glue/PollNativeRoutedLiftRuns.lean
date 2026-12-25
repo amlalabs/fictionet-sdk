@@ -4,7 +4,7 @@ import IpLayer.Top.Runs.Finish
 import StackProofs.Top.Glue.PollEntryIpOpenedRuns
 
 /-! Runs of IP's rules (`ipNativeRoutedRfc`), beside `IpLayer.Top.Runs`: what an event with a time
-of its own keeps, where an open reassembly comes from, that a run of the older relation is one of
+of its own keeps, that a run of the older relation is one of
 these, and `ipNativeRouted_onTime_of_runs`, by which the events of one call miss no deadline. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
@@ -52,23 +52,6 @@ theorem ipNativeRoutedStep_keeps_settings {st st' : IpEvolvedState} {e : IpNativ
     | some _ =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-- A reassembly open after an event was open before it with the same first clock, or began
-at the event's own time. -/
-theorem ipNativeRoutedStep_opened {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
-    (hs : IpNativeRoutedStep c₀ st e st') {k : Key} {r : Reassembly} (hm : (k, r) ∈ st'.q.reasm) :
-    (∃ old, (k, old) ∈ st.q.reasm ∧ old.first = r.first ∧ (old = r ∨ st.q.held = none)) ∨
-      ipNativeRoutedTime c₀ e = some r.first := by
-  cases e with
-  | evolved ev => exact ipEvolvedStep_opened hs.1 hm
-  | orderedExpire4 _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact .inl ⟨r, (List.mem_filter.mp hm).1, rfl, .inl rfl⟩
-  | routedRedirect4 _ k0 _ _ _ _ =>
-    cases k0 with
-    | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; exact .inl ⟨r, hm, rfl, .inl rfl⟩
-    | some _ =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs
-      exact .inl ⟨r, (List.mem_filter.mp hm).1, rfl, .inl rfl⟩
 
 theorem ipNativeRouted_overdue_mono {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {t : Nat}
     (hs : IpNativeRoutedStep c₀ st e st')
