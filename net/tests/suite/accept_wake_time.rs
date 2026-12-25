@@ -405,3 +405,58 @@ fn text_waits_from_a_poll_in_which_the_device_was_full() {
         "{went:?}"
     );
 }
+
+/// Text is written behind a small window, and the peer's own SYN,ACK comes again, taken by a poll that only
+/// receives. The text has waited since that segment, though TCP refuses it, so a poll 5 s later
+/// sends what fits (RFC 9293 section 3.8.6.2.1).
+#[test]
+fn text_waits_from_a_syn_ack_that_comes_again() {
+    const LAST: i64 = 4000;
+    let mut hosts = [host(1), host(2)];
+    let mut syn_ack = None;
+    let mut sent = None;
+    for ms in 0..LAST + 7000 {
+        let now = Instant::from_millis(ms);
+        for (who, h) in hosts.iter_mut().enumerate() {
+            if who == 0 && ms == LAST {
+                let send = h.net.tcp_mut(&h.streams[0]).send(&[7; 400]);
+                assert_eq!(send, Ok(400));
+                h.link.rx.borrow_mut().extend(syn_ack.take());
+                h.net.poll_ingress_single(now, &mut h.link);
+                assert!(h.link.rx.borrow().is_empty());
+            }
+            let sleeps = who == 0 && LAST <= ms && ms < LAST + 5000;
+            if !sleeps {
+                h.net.poll(now, &mut h.link);
+            }
+            if let Some(listener) = &mut h.listener {
+                while let Ok(Some(s)) = h.net.accept(listener) {
+                    h.streams.push(s);
+                }
+            }
+            if who == 0 && ms == 0 {
+                let to = IpEndpoint::new(ip(2), 80);
+                h.streams.push(h.net.connect(to, 1024).unwrap());
+            }
+            if who == 0 && ms == 10 {
+                let first = vec![7; 2048 - 300];
+                assert_eq!(h.net.tcp_mut(&h.streams[0]).send(&first), Ok(first.len()));
+            }
+        }
+        for who in 0..2 {
+            let frames: Vec<_> = hosts[who].link.tx.borrow_mut().drain(..).collect();
+            for frame in frames {
+                if who == 0 && ms >= LAST && has_text_or_fin(&frame) {
+                    sent.get_or_insert(ms);
+                }
+                // The first segment of the peer: IPv4, TCP.
+                if who == 1 && syn_ack.is_none() && ms < LAST && frame[12..14] == [8, 0] {
+                    assert_eq!((frame[23], frame[47] & 0x12), (6, 0x12));
+                    syn_ack = Some(frame.clone());
+                }
+                hosts[1 - who].link.rx.borrow_mut().push_back(frame);
+            }
+        }
+    }
+    assert_eq!(sent, Some(LAST + 5000));
+}

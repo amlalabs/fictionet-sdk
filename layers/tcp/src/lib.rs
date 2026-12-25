@@ -3661,7 +3661,7 @@ fn arrive_row_with_mtu<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Ru
     if reached(row.incarnation.timers.wake, now) {
         row.tick(now);
     }
-    match row.incarnation.state {
+    let reply = match row.incarnation.state {
         State::Listen => {
             let ends = ends_of(network, source_port, destination_port);
             if mtu == 0 {
@@ -3719,12 +3719,16 @@ fn arrive_row_with_mtu<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Ru
         State::TimeWait => {
             if (now == FAR) & row.incarnation.tw_at_far {
                 row.tick(now);
-                return arrive::reset_for(seg);
+                arrive::reset_for(seg)
+            } else {
+                row.arrive_open_with(decoded, seg, bytes, ce, tw_offers)
             }
-            row.arrive_open_with(decoded, seg, bytes, ce, tw_offers)
         }
         _ => row.arrive_open_with(decoded, seg, bytes, ce, tw_offers),
-    }
+    };
+    // What waits does so from this segment, also from one that changed nothing.
+    row.start_wait();
+    reply
 }
 
 /// A segment for a row in LISTEN (section 3.10.7.2): a reset ignored, an
