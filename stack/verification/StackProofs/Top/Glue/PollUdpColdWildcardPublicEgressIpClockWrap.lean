@@ -45,8 +45,8 @@ private theorem wrap_not_v6_entry {s next : StackDriven.IpState R MB} {now : U64
         simp only [source, destination] at run
         cases (Library.ok_pair_inj run).1; rfl
   by_cases four : ∃ a b, request.source = .V4 a ∧ request.destination = .V4 b
-  · obtain ⟨a, b, source, destination⟩ := four
-    obtain ⟨entry, until_⟩ := ip_wrap4_keeps_last6 source destination run
+  · obtain ⟨_, _, source, _⟩ := four
+    obtain ⟨entry, until_⟩ := ip_wrap4_keeps_last6 source run
     exact Prod.ext entry until_
   · exact mixed fun a b source destination => four ⟨a, b, source, destination⟩
 

@@ -607,7 +607,7 @@ theorem orderWitness_unicast_first_native_effects
           (.lookup (Or.inr (by rw [hfb_dst]; exact hcached)) (by rw [hfb_src, hfb_dst, htos]; exact nhRun))
           (.some (addrOf_v4 orderWitnessUnicastRouter).1)
           (by rw [hfb_src, hfb_dst]; exact hhdr4))
-    · obtain ⟨s', out', dg, hwrap, hlen, hdrop, hclk, _, _, _, _, hrep⟩ :=
+    · obtain ⟨s', out', dg, hwrap, hlen, hdrop, hclk, -, -, -, replay⟩ :=
         ipNative_route4_wrap_replay atSt.inv atSt.aged hsrc hdst httl
           (by rw [hfb_src]; decide) (by rw [hfb_src]; decide)
           (by rw [hfb_dst]; decide) (by rw [hfb_dst]; decide)
@@ -615,12 +615,8 @@ theorem orderWitness_unicast_first_native_effects
           (by rw [hfb_dst]; exact tableRun)
           (by rw [hfb_src, hfb_dst, htos]; exact nhRun)
           (by rw [hfb_dst]; exact hmost) hfits now out houtSz
-      rcases hrep with ⟨_, hpEq, hsr⟩ | ⟨_, _, _, _, hred', _⟩
-      · dsimp only at hpEq hsr
-        rw [hpEq] at hsr
-        rw [hredNone] at hsr
-        exact ⟨s', out', dg, hwrap, hlen, hdrop, hclk, hsr⟩
-      · rw [hredNone] at hred'; cases hred'
+      rw [hredNone] at replay
+      exact ⟨s', out', dg, hwrap, hlen, hdrop, hclk, replay⟩
   · intro data hq hfit hroom
     obtain ⟨h', owe, hrun, _, hout⟩ :=
       native_v4_send_time_exceeded_ordered_outcome atSt.inv orderWitnessSrc4 orderWitnessDst4 data data
