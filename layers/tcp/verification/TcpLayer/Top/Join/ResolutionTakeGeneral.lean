@@ -123,6 +123,28 @@ private theorem RowsKept.of_at_row
     exact (held.of_handoff (laws := laws) hand).of_arrive_at_row (laws := laws) takeRow take
 
 include laws in
+/-- A take that finds a row ticks it first, and every row is held after the take as after the tick. -/
+theorem RowsKept.since_tick
+    (takeRow : ArriveRowKeepsWaiter mem)
+    {before after : Tcp M Bf Rn Rw Ow} {i : Usize} {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {syns : Syns}
+    {ce : Bool} {now : U64} {mtu : U32} {out : Arrived}
+    (run : Found mem before network bytes decoded seg syns ce now mtu (ok (some i)) out after) :
+    ∃ closed ticked, Tcp.tick_row_for_take mem before i now = ok (closed, ticked) ∧ RowsKept mem ticked after := by
+  cases run with
+  | untaken find | cookie find | closed find => cases Library.ok_inj find
+  | row find tick confirm arrival | moved find tick _ confirm arrival =>
+    obtain rfl := Option.some.inj (Library.ok_inj find)
+    have confirmed := (RowsKept.refl _).of_confirm_cookie (laws := laws) confirm
+    exact ⟨_, _, tick, confirmed.of_at_row (laws := laws) takeRow arrival⟩
+  | gone find tick _ overflow | goneCookie find tick _ overflow =>
+    obtain rfl := Option.some.inj (Library.ok_inj find)
+    exact ⟨_, _, tick, (RowsKept.refl _).of_cookie_overflow overflow⟩
+  | goneClosed find tick _ overflow _ _ _ _ _ owe =>
+    obtain rfl := Option.some.inj (Library.ok_inj find)
+    exact ⟨_, _, tick, ((RowsKept.refl _).of_cookie_overflow overflow).of_owe_with_ts owe⟩
+
+include laws in
 private theorem RowsKept.of_found
     (takeRow : ArriveRowKeepsWaiter mem)
     {before after : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -131,30 +153,13 @@ private theorem RowsKept.of_found
     (held : RowsKept mem origin before)
     (run : Found mem before network bytes decoded seg syns ce now mtu look out after) :
     RowsKept mem origin after := by
+  have whole := run
   cases run with
   | untaken _ overflow | cookie _ overflow => exact held.of_cookie_overflow overflow
   | closed _ overflow _ _ _ _ owe => exact (held.of_cookie_overflow overflow).of_owe_with_ts owe
-  | row _ tick confirm arrival | moved _ tick _ confirm arrival =>
-    have ticked := held.of_tick_row laws tick
-    have confirmed := ticked.of_confirm_cookie (laws := laws) confirm
-    exact confirmed.of_at_row (laws := laws) takeRow arrival
-  | gone _ tick _ overflow | goneCookie _ tick _ overflow =>
-    exact (held.of_tick_row laws tick).of_cookie_overflow overflow
-  | goneClosed _ tick _ overflow _ _ _ _ _ owe =>
-    exact ((held.of_tick_row laws tick).of_cookie_overflow overflow).of_owe_with_ts owe
-
-include laws in
-theorem RowsKept.of_take_general_with_mtu
-    (takeRow : ArriveRowKeepsWaiter mem)
-    {before after : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {syns : Syns} {ce : Bool} {now : U64} {mtu : U32} {out : Arrived}
-    (held : RowsKept mem origin before)
-    (run : Tcp.take_general_with_mtu mem before network bytes syns ce now mtu = ok (out, after)) :
-    RowsKept mem origin after := by
-  cases to_run_with_mtu mem run with
-  | dropped clock _ | ignored clock _ _ _ => exact held.of_step_clock clock
-  | kept clock _ _ _ found =>
-    exact (held.of_step_clock clock).of_found (laws := laws) takeRow found
+  | row find | moved find | gone find | goneCookie find | goneClosed find =>
+    obtain ⟨_, _, tick, since⟩ := RowsKept.since_tick (laws := laws) takeRow (find ▸ whole)
+    exact (held.of_tick_row laws tick).trans since
 
 include laws in
 theorem RowsKept.of_take_general_looked
@@ -169,6 +174,5 @@ theorem RowsKept.of_take_general_looked
   | kept _ _ _ found => exact held.of_found (laws := laws) takeRow found
 
 #print axioms RowsKept.of_take_general_looked
-#print axioms RowsKept.of_take_general_with_mtu
 
 end TcpLayerTopJoin
