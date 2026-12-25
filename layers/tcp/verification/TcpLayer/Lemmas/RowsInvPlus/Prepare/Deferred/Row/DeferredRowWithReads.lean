@@ -167,6 +167,10 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
           intro held
           simpa only [held, ↓reduceIte, stopped] using clock
     exact rmi_deferRow_local matched
+  have putFirst : DeferredFirst armed.retrans.first_handoff row.send.una row.send.max := by
+    rcases armFields with rfl | ⟨empty, _⟩
+    · exact (hRows.slot_wf at_ _ slot).deferred_first
+    · exact fun _ => empty
   let s1 := stepped s now
   let s'' : Tcp M Bf Rn Rw Ow :=
     { s1 with
@@ -465,6 +469,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
               rmi_same_host_local _ _ hsame hm, c⟩
         · simp only [frame, conn.Conn.retrans, conn.Conn.timers, slotRecordId]
           refine { (hRows.slot_wf j r0 hs0) with
+              deferred_first := putFirst
               closed := fun hc => absurd hc hlive
               listener := fun hl => ?_
               connected := fun hf => ?_ }
