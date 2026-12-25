@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollEgressFrame
 import StackProofs.Top.Glue.PollClosingRelated
 import StackProofs.Top.Glue.PollEntryPrefixPull
 import StackProofs.Top.Glue.PollPublicPollJoinPullPhaseNative
-import UdpLayer.Top.Pull
+import UdpLayer.Top.CheckSources
 
 /-! Unconditional preservation of the TCP and UDP `too_big` option fields
 across native egress turn loops, rounds, pull phases, full `EgressLoopRun`,
@@ -271,7 +271,7 @@ theorem pull_phase_keeps_too_big {tcp : sockets.TcpMemory TM TE B G C O} {udp : 
     | synced _ sync =>
       obtain ⟨_, _, _, _, _, _, parts⟩ := sync_sockets_slow_iff.1 sync
       obtain ⟨_, tcpKept, udpKept⟩ := pair_unblocked_socket_eq tcp udp .First .First parts.unblocked
-      exact ⟨tcpKept, udpKept.trans (UdpLayerTop.udp_check_sources_keeps_host _ parts.checks).tooBig⟩
+      exact ⟨tcpKept, udpKept.trans (UdpLayerTop.check_sources_keeps_too_big _ parts.checks)⟩
   exact ⟨synced.1.trans (tcpPulled.trans told.1), synced.2.trans (udpPulled.trans told.2)⟩
 
 /-- Every returned `EgressLoopRun` preserves both `tcp.host.too_big` and
