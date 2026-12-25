@@ -107,7 +107,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment
     have live := atSt.native here table limits
     have hops := fun plain : ∀ ev ∈ l ++ log, TakesNoRedirect c₀ ev =>
       (JudgedStep.hops4 ran (fun e inside => let ⟨_, event⟩ := obs.events e inside; event.ruled)
-        (fun e inside => plain e (List.mem_append_right _ inside)) (fitsClock_of_at atTime (callNow_val now ▸ (callNow now).hBounds))
+        (fun e inside => plain e (List.mem_append_right _ inside)) (fitsClock_of_latest clock)
         (atSt.defaultHops fun e inside => plain e (List.mem_append_left _ inside))).hops
     have result := atSt.of_routed_suffix (steps_of_judged ran) hops live six limits limit4 redirect routes here.stored
       clock aged obs.below obs.above obs.up obs.down obs.quiet4 (.inr ran) obs.taken

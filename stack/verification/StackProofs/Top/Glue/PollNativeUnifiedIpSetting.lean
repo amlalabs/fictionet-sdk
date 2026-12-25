@@ -1,3 +1,4 @@
+import IpLayer.Top.Runs.GroupHop4
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollEntryIpSettingEvolved
 import StackProofs.Top.Glue.PollPublicMulticastApplication
@@ -154,7 +155,7 @@ theorem IpNativeUnifiedAt.group_step
     lt1280NoV6 := by rw [six]; exact atSt.lt1280NoV6
     kept := history, control := control, left := atSt.left.append_log
     noRedirect := atSt.noRedirect_after redirect.trans
-    hops := fun plain => (atSt.hops (List.forall_mem_append.mp plain).1).group step
+    hops := fun plain => OwedHops4.group (atSt.hops (List.forall_mem_append.mp plain).1) step
     errors := atSt.errors_after (by rw [kept])
     now_eq := by rw [latest, now]; exact atSt.now_eq
     aged := by rw [now]; exact atSt.aged }

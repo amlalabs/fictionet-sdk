@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredPathsFit
+import StackProofs.Top.Glue.PollNativeDefaultHops4
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareStages
 import StackProofs.Top.Glue.PollEntryIpNativePrepare
 
@@ -349,8 +350,8 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
         noRedirect := atSt.noRedirect_after sp.redir_eq.trans
         hops := fun plain =>
           have ⟨old, new⟩ := List.forall_mem_append.mp plain
-          (explained.hops4 (fun e he => .of_between (between e he)) new
-            (fitsClock_of_at hAt_fin (hclk ▸ (callNow now).hBounds)) (atSt.defaultHops old)).hops
+          (AccountedRun.hops4 explained (fun e he => .of_between (between e he)) new
+            (fitsClock_of_latest hnow_fin) (atSt.defaultHops old)).hops
         errors := atSt.errors_after (ip_prepare_keeps_six_fit sp.prep_ok).limit4_eq (errorTimes4_silent hrun_fin (List.subset_append_right _ _)
           (List.flatMap_eq_nil_iff.mpr fun e he => (hsil_es e he).2.1))
         now_eq := hnow_fin, aged := by dsimp only [st_fin]; rw [hqFinEq, hs3_call] },

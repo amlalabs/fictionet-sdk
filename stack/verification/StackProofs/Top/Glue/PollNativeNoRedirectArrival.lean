@@ -27,14 +27,15 @@ theorem RoutedV4Obs.takes_nothing {above up} (obs : RoutedV4Obs c₀ es [] above
     ∀ ev ∈ es, TakesNoRedirect c₀ ev := fun _ member _ _ shown =>
   absurd (obs.below ▸ List.mem_flatMap_of_mem member shown) List.not_mem_nil
 
-theorem RoutedV4Obs.sends_nothing {below up} (obs : RoutedV4Obs c₀ es below [] up) (six : ∀ ev ∈ es, ev.PreservesSix) :
+theorem RoutedV4Obs.sends_nothing {below above up} (obs : RoutedV4Obs c₀ es below above up)
+    (lets_go : ∀ call ∈ above, call = .releaseHeld) (six : ∀ ev ∈ es, ev.PreservesSix) :
     ∀ ev ∈ es, SendsNothing ev := fun e member ev _ rule sends => by
-  have above := List.flatMap_eq_nil_iff.mp obs.above e member
+  have above := fun call shown => lets_go call (obs.above ▸ List.mem_flatMap_of_mem member shown)
   have down := List.flatMap_eq_nil_iff.mp obs.down e member
   have six := six e member
   unfold IpNativeRoutedEv.rule at rule
   split at rule <;> cases rule <;>
-    first | exact six.elim | cases ev <;> first | exact sends | (cases above; done) | (cases down; done)
+    first | exact six.elim | cases ev <;> first | exact sends | cases above _ (.head _) | cases down
 
 /-- With no Redirect in force, and none stored, an IPv4 arrival whose events take none leaves none in force.
 `after` is the state the arrival left, or the one it comes to when the datagram it holds is let go. -/

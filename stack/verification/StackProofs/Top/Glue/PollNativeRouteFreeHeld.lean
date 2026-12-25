@@ -100,7 +100,7 @@ theorem IpNativeEvolvedAt.held_arrival (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g
       · exact time.elim (fun none_ => by cases none_.symm.trans when)
           fun some_ => (Option.some.inj (some_.symm.trans when)).le
       · exact from_ e rest stamp when
-  · obtain ⟨gs, _, gone, goneAt, goneOnTime, -⟩ := goes (ev := .releaseHeld (callTime now) k) (ys := [.released]) id
+  · obtain ⟨gs, _, gone, goneAt, goneOnTime, -⟩ := goes (ev := .releaseHeld (callTime now) k) (ys := [.released]) ⟨id, id⟩
       ⟨.normal id _ id ⟨here, entry, n, z, q'.paths, q'.pmtu4, member, finished,
         by simp [ipChoices, RfcFormIpReading.ipHostChoices], by simp [ipChoices, RfcFormIpReading.ipHostChoices],
         by simp [released, show q'.held = some k from here]⟩, IpEvolvedEv.noEnd4 rfl⟩ (.inr rfl) ⟨rfl, rfl, .nil, .nil⟩

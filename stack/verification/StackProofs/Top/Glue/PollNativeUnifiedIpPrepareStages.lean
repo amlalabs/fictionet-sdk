@@ -110,7 +110,7 @@ theorem ipNativeUnifiedAt_prepare_stages
   have suffix : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀) events lastSh := by
     simpa only [List.nil_append] using sp.runs_E
   obtain ⟨hSixLast, suffixReal⟩ := ipNativeRoutedRuns_lift_six
-    (fun ev member => IpNativeRoutedEv.preservesSix_of_time_some (sp.between ev member).timed)
+    (fun ev member => IpNativeRoutedEv.preservesSix_of_time_some (c₀ := c₀) (sp.between ev member).timed)
     hHeld hRouter suffix
   let first : IpEvolvedState := { firstSh with q := { firstSh.q with six := st.q.six } }
   let last : IpEvolvedState := { lastSh with q := { lastSh.q with six := st.q.six } }
@@ -152,7 +152,7 @@ theorem ipNativeUnifiedAt_prepare_stages
     owed_extra := sp.owed_extra
     head_fit := ?_
     explained := (AccountedRun.lift_six
-      (fun ev member => IpNativeRoutedEv.preservesSix_of_time_some (sp.between ev member).timed)
+      (fun ev member => IpNativeRoutedEv.preservesSix_of_time_some (c₀ := c₀) (sp.between ev member).timed)
       hHeld hRouter sp.explained).2 }⟩
   intro f rest hHead
   obtain ⟨ring, entries, active, owed, read, segment, fits, clock⟩ := sp.head_fit f rest hHead

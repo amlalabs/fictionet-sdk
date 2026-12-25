@@ -218,7 +218,8 @@ theorem RoutedV4Suffix.at_call (suffix : RoutedV4Suffix c₀ st n t es n' q) :
   · rw [atCall] at when; exact (Option.some.inj when).symm
 
 theorem RoutedV4Suffix.fits (suffix : RoutedV4Suffix c₀ st n t es n' q) (small : t < 2 ^ 64) : ∀ e ∈ es, FitsClock c₀ e :=
-  fitsClock_of_at (e4₀ := []) (g4 := []) (g6 := []) (six₀ := ⟨[], []⟩) suffix.at_call small
+  fun e inside _ when => (suffix.timed e inside).elim (fun none_ => by cases none_.symm.trans when)
+    fun some_ => Option.some.inj (some_.symm.trans when) ▸ small
 
 /-- The appended events keep the log finishable on time. -/
 theorem RoutedV4Log.onTime
@@ -297,7 +298,7 @@ theorem RoutedV4Arrival.arrives {s local_ s' : StackDriven.IpState R MB}
   let t := max (callTime now) local_.host.now.val
   have clock : r.clock l now = t := by simp only [r, t, Machines.Rfc.clock, log.latest]
   have le : local_.host.now.val ≤ t := Nat.le_max_right _ _
-  have small : t < 2 ^ 64 := Nat.max_lt.mpr ⟨callNow_val now ▸ (callNow now).hBounds, local_.host.now.hBounds⟩
+  have small : t < 2 ^ 64 := Nat.max_lt.mpr ⟨(callNow_val now).symm.trans_lt (callNow now).hBounds, local_.host.now.hBounds⟩
   obtain ⟨real', ran, reads'⟩ := view.arrive reads run
   have quiet {es : List IpNativeRoutedEv} {q' : Whole.State} {b u}
       (suffix : RoutedV4Suffix c₀ { st with q := q } local_.host.now.val t es s'.host.now.val q')
@@ -317,7 +318,7 @@ theorem RoutedV4Arrival.arrives {s local_ s' : StackDriven.IpState R MB}
       (_ : ErrorsCounted local_.host.limit4 local_.host.now.val (errorTimes4 l))
       (plain : ∀ ev ∈ es, TakesNoRedirect c₀ ev) (unset : redirOf local_.host = none)
       (hops : DefaultHops4 c₀ l { st with q := q }) :=
-    And.intro (before.no_redirect run hops.stored suffix.runs (obs.sends_nothing suffix.keepsSix) plain ready rfl unset)
+    And.intro (before.no_redirect run hops.stored suffix.runs (obs.sends_nothing (by simp) suffix.keepsSix) plain ready rfl unset)
       (suffix.answered.hops4 obs.none_back plain (suffix.fits small) hops)
   have owedWire {b : StackDriven.IpState R MB} {q' : Whole.State}
       (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 b q') :
@@ -403,9 +404,9 @@ theorem RoutedV4Arrival.arrives {s local_ s' : StackDriven.IpState R MB}
       (fun _ plain unset hops => ⟨by
         obtain ⟨_, _, _, released, rest⟩ := read.drop
         exact before.no_redirect run hops.stored (suffix.append rest.suffix).runs
-          ((obs.after rest.obs).sends_nothing (suffix.append rest.suffix).keepsSix)
+          ((obs.append rest.obs).sends_nothing (by simp) (suffix.append rest.suffix).keepsSix)
           (fun ev member => (List.mem_append.mp member).elim (plain ev) (rest.obs.takes_nothing ev))
-          rest.ready (congrArg Prod.snd (release_held4 released)) unset,
+          rest.ready (congrArg Prod.snd (release_held4 (now := now) (why := none) released)) unset,
         suffix.answered.hops4 obs.none_back plain (suffix.fits small) hops⟩)
     have clock' : r.clock (l ++ es) now = t := by
       simp only [Machines.Rfc.clock]
@@ -433,19 +434,19 @@ theorem RoutedV4Arrival.arrives {s local_ s' : StackDriven.IpState R MB}
     · obtain ⟨b', es', q'', call, returned⟩ := read.drop
       obtain ⟨s'', ranWhy, reads''⟩ := view.release reads' call
       rw [clock']
-      exact ⟨s'', es', ranWhy, returned.rebase.reached view base next leAfter small reads'' (congrArg Prod.snd (release_held4 call))
+      exact ⟨s'', es', ranWhy, returned.rebase.reached view base next leAfter small reads'' (congrArg Prod.snd (release_held4 (now := now) (why := none) call))
         (xs := [.released]) rfl rfl .nil rfl⟩
     · obtain rfl : u = x := Option.some.inj same
       rw [clock']
       refine ⟨?_, fun why back => ?_⟩
       · obtain ⟨b', es', q'', call, returned⟩ := read.accept
         obtain ⟨s'', ranWhy, reads''⟩ := view.release reads' call
-        exact ⟨s'', es', ranWhy, returned.rebase.reached view base next leAfter small reads'' (congrArg Prod.snd (release_held4 call))
+        exact ⟨s'', es', ranWhy, returned.rebase.reached view base next leAfter small reads'' (congrArg Prod.snd (release_held4 (now := now) (why := none) call))
           (xs := [.up (.record u)]) (by simp [tookBelow]) (by simp [tookAbove])
           (.cons (readUp4_to_reading _ _ read.reads) .nil) rfl⟩
       · obtain ⟨k, above, refusedCall, readWhy, b', es', q'', call, returned⟩ := read.refuse why back
         obtain ⟨s'', ranWhy, reads''⟩ := view.release reads' call
-        exact ⟨k, view.heldRefused reads' refusedCall, s'', es', ranWhy, returned.rebase.reached view base next leAfter small reads'' (congrArg Prod.snd (release_held4 call))
+        exact ⟨k, view.heldRefused reads' refusedCall, s'', es', ranWhy, returned.rebase.reached view base next leAfter small reads'' (congrArg Prod.snd (release_held4 (now := now) (why := some k) call))
           (xs := [.up (.record u), .above (.refusal why)]) (by simp [tookBelow])
           (by
             rw [← readWhy (h ++ [.below (.Packet (.Ipv4 p link))] ++ [.up (.record u)])]

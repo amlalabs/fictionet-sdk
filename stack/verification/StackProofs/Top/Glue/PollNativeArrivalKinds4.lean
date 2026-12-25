@@ -35,7 +35,7 @@ def answer4 : Whole.Ev → List StackBoundary.Frame
 /-- The event is one an IPv4 packet makes, or takes a Redirect. A message put together that it answers has its first octets from one
 fragment, and the answer goes to a first hop of its own path, at the time of the event, behind the messages owed. -/
 def AnswerRule4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
-  (e.rule = none → ¬ TakesNoRedirect c₀ e) ∧ ∀ ev address, e.rule = some (ev, address) → ev.AtArrival4 ∧ FirstBlock4 st.q ev ∧ (answer4 ev ≠ [] →
+  (e.rule = none → ReasmNoRedirect4 st.q → ¬ TakesNoRedirect c₀ e) ∧ ∀ ev address, e.rule = some (ev, address) → ev.AtArrival4 ∧ FirstBlock4 st.q ev ∧ (answer4 ev ≠ [] →
     ∃ now, ipNativeRoutedTime c₀ e = some now ∧
       RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths now (answer4 ev)) ∧
     (Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev)

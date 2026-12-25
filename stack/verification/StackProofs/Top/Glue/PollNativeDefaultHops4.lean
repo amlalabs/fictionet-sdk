@@ -81,7 +81,8 @@ theorem _root_.IpLayerTop.DefaultHops4.next (before : DefaultHops4 c₀ log st) 
 
 /-- A run of such events. -/
 theorem _root_.IpLayerTop.DefaultHops4.run (before : DefaultHops4 c₀ log st)
-    (run : Machines.Rfc.Runs (· = st) (fun a e b => IpNativeRoutedStep c₀ a e b ∧ HostRuled e ∧ Answered4 c₀ a e b) es st')
+    (run : Machines.Rfc.Runs (· = st) (fun a e b => IpNativeRoutedStep c₀ a e b ∧
+      (ReasmNoRedirect4 a.q → HostRuled e) ∧ Answered4 c₀ a e b) es st')
     (plain : ∀ e ∈ es, TakesNoRedirect c₀ e) (fits : ∀ e ∈ es, FitsClock c₀ e) : DefaultHops4 c₀ (log ++ es) st' := by
   induction run with
   | nil same => subst same; rwa [List.append_nil]
@@ -89,12 +90,13 @@ theorem _root_.IpLayerTop.DefaultHops4.run (before : DefaultHops4 c₀ log st)
     have plain := List.forall_mem_append.mp plain
     have fits := List.forall_mem_append.mp fits
     rw [← List.append_assoc]
-    exact (ih plain.1 fits.1).next one.1 one.2.1 one.2.2 (plain.2 _ (.head _)) (fits.2 _ (.head _))
+    have before := ih plain.1 fits.1
+    exact before.next one.1 (one.2.1 before.stored) one.2.2 (plain.2 _ (.head _)) (fits.2 _ (.head _))
 
 theorem AccountedRun.hops4 (run : AccountedRun c₀ st es st') (ruled : ∀ e ∈ es, HostRuled e)
     (plain : ∀ e ∈ es, TakesNoRedirect c₀ e) (fits : ∀ e ∈ es, FitsClock c₀ e) (before : DefaultHops4 c₀ log st) :
     DefaultHops4 c₀ (log ++ es) st' :=
-  before.run (runs_step_mem run fun e inside _ _ one => ⟨one.1, ruled e inside, (one.2 []).2.2.2⟩) plain fits
+  before.run (runs_step_mem run fun e inside _ _ one => ⟨one.1, fun _ => ruled e inside, (one.2 []).2.2.2⟩) plain fits
 
 /-- What makes an IPv4 message is about no IPv6 packet. -/
 private theorem JudgedStep.answered4 (step : JudgedStep c₀ st e st') : Answered4 c₀ st e st' := by
@@ -108,9 +110,10 @@ private theorem JudgedStep.answered4 (step : JudgedStep c₀ st e st') : Answere
 theorem JudgedStep.hops4 (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es st') (ruled : ∀ e ∈ es, HostRuled e)
     (plain : ∀ e ∈ es, TakesNoRedirect c₀ e) (fits : ∀ e ∈ es, FitsClock c₀ e) (before : DefaultHops4 c₀ log st) :
     DefaultHops4 c₀ (log ++ es) st' :=
-  before.run (runs_step_mem run fun e inside _ _ one => ⟨one.1, ruled e inside, one.answered4⟩) plain fits
+  before.run (runs_step_mem run fun e inside _ _ one => ⟨one.1, fun _ => ruled e inside, one.answered4⟩) plain fits
 
-private theorem AnsweredStep4.ruled (step : AnsweredStep4 c₀ st e st') (plain : TakesNoRedirect c₀ e) : HostRuled e := by
+private theorem AnsweredStep4.ruled (step : AnsweredStep4 c₀ st e st') (plain : TakesNoRedirect c₀ e)
+    (stored : ReasmNoRedirect4 st.q) : HostRuled e := by
   rcases step with ⟨step, ⟨⟨_, ends⟩, -⟩ | rule⟩
   · cases e with
     | orderedExpire4 => exact .inr ⟨_, _, _, rfl⟩
@@ -125,7 +128,7 @@ private theorem AnsweredStep4.ruled (step : AnsweredStep4 c₀ st e st') (plain 
       have kind := (rule.2 ev _ (rule_of_wholeEvent is_)).1
       exact .inl ⟨ev, is_, fun sends => by cases ev <;> first | exact sends | exact kind⟩
     | none =>
-      refine absurd plain (rule.1 ?_)
+      refine absurd plain (rule.1 ?_ stored)
       cases e with
       | evolved e => cases e <;> first | rfl | cases is_
       | _ => rfl
@@ -138,9 +141,10 @@ theorem RunsAnswered4.hops4 (run : RunsAnswered4 c₀ st es st') (none_ : ∀ e 
     one.2.elim (fun ends => (ends.2 []).2.2.2) fun rule => (answerRule4_explained [] one.1 rule (none_ e inside)).2.2.2⟩)
     plain fits
 
-/-- Events at one time that fits a clock. -/
-theorem fitsClock_of_at {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {t : Nat}
-    (at_ : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) (small : t < 2 ^ 64) : ∀ e ∈ es, FitsClock c₀ e :=
-  fun e inside time when => at_ e inside time when ▸ small
+/-- The time of an event is no later than the last of the log, which IP's clock shows. -/
+theorem fitsClock_of_latest {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {now : U64}
+    (clock : now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (log ++ es)) : ∀ e ∈ es, FitsClock c₀ e :=
+  fun e inside time when => (le_latest_of_mem (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) time _
+    ⟨e, List.mem_append_right _ inside, when⟩).trans_lt (clock ▸ now.hBounds)
 
 end StackGlue.Poll

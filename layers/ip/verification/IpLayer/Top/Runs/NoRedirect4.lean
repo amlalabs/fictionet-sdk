@@ -45,6 +45,18 @@ theorem Began4.no_redirect (began : Began4 came q) (plain : Plain4 came) {k : Ke
 /-- No Redirect came for a reassembly of the state. -/
 def ReasmNoRedirect4 (q : Whole.State) : Prop := ∃ came, Began4 came q ∧ Plain4 came
 
+/-- So none is put together from them. -/
+theorem ReasmNoRedirect4.joined (stored : ReasmNoRedirect4 q) {p : List UInt8} {k : Key} {r : Reassembly} {n code : Nat}
+    {z : Zero} {body : List UInt8} (held : (k, r) ∈ q.reasm) (v4 : ∃ s d pr i, k = .v4 s d pr i) (finished : Finished r n z)
+    (joined : Reassembles r.fragments n body) (is : p = reassembledEcn4 z.header n code ++ body) : ¬ IsRedirect4 p :=
+  let ⟨_, began, plain⟩ := stored
+  is ▸ began.no_redirect plain held v4 finished joined
+
+theorem isRedirect4_of_payload {p : List UInt8} (icmp : v4Protocol p = 1) (first : byteAt (payload4 p) 0 = 5) : IsRedirect4 p := by
+  refine ⟨icmp, (byteAt_payload4 (Nat.pos_of_ne_zero fun none_ => ?_)).symm.trans first⟩
+  rw [List.length_eq_zero_iff.mp none_] at first
+  cases first
+
 /-- `q'` has no IPv4 route that `q` had not. -/
 def NoNewRoute4 (q q' : Whole.State) : Prop := ∀ e ∈ q'.paths.routes, e.key.ipv6 = false → e ∈ q.paths.routes
 

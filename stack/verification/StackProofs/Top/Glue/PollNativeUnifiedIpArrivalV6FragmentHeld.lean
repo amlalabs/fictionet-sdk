@@ -102,7 +102,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     · exact (Option.some.inj (some_.symm.trans when)).symm.trans (callNow_val now)
   have doneRun := run.snoc (JudgedStep.of_reasoned step untold)
   have doneShows : UnifiedFragmentSuffix c₀ (h ++ xs) [.up (.record above)] [done] := by
-    refine ⟨⟨?_, ?_, ?_, ?_⟩, fun e inside => ⟨_, List.mem_singleton.mp inside ▸ event⟩,
+    refine ⟨⟨?_, ?_, ?_, ?_⟩, List.forall_mem_singleton.mpr ⟨_, event⟩,
       errorTimes4_silent (.snoc (log := []) (.nil rfl) step.1) (List.Subset.refl _)
         (by rw [List.flatMap_singleton]; exact untold), by simp⟩ <;>
       rw [List.flatMap_singleton]
@@ -141,7 +141,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
       · simp [released, show q'.held = some k from here]
     obtain ⟨extra, q, atGone, _, tail, goneAt, _⟩ := goes
       (run.snoc (judgedStep_plain let_go (by rintro _ ⟨⟩; rfl)))
-      (ys := [.released]) ⟨⟨rfl, rfl, .nil, .nil⟩, fun e inside => List.mem_singleton.mp inside ▸ id, rfl, by simp⟩
+      (ys := [.released]) ⟨⟨rfl, rfl, .nil, .nil⟩, List.forall_mem_singleton.mpr ⟨now, .inr ⟨.releaseHeld (callTime now) k, {}, none, ⟨id, id⟩, rfl⟩⟩, rfl, by simp⟩
       (fun e inside stamp when => by rw [List.mem_singleton.mp inside] at when; exact (Option.some.inj when).symm)
     have at_ : r.At (callTime now) ([gone] ++ extra) := fun e inside => goneAt e (by
       rw [List.append_assoc]; exact List.mem_append_right _ inside)

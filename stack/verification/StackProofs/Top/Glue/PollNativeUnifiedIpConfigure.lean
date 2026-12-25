@@ -90,7 +90,8 @@ theorem IpNativeUnifiedAt.commit_step
       have old := (List.forall_mem_append.mp plain).1
       (atSt.hops old).again (view := change.view (st.settings c₀) (redirOf out.ip.host)) rfl
         (atSt.time_le (later := before.last_now)) (by rw [redirect]; rfl) rfl rfl
-        (post.redirect.elim (fun unset => by simp [redirOf, unset]) (·.trans (atSt.noRedirect old))) rfl
+        (show redirOf out.ip.host = none from
+          post.redirect.elim (fun unset => by simp [redirOf, unset]) (·.trans (atSt.noRedirect old))) rfl
     errors := atSt.errors_after post.aux.limit4Eq
     now_eq := by
       rw [now, atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]

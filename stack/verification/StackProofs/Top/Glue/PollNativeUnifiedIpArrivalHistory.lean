@@ -269,6 +269,6 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix
     (atSt.noStale4.imp id (fun clean e member ipv4 => by
       rw [redirect]
       exact clean e (routes ▸ member) ipv4))
-    (atSt.clean6.of_same_routes routes) reasm now aged below above up down quiet4 about taken
+    (atSt.clean6.of_same_routes routes) reasm now aged below above up down quiet4 about taken still
 
 end StackGlue.Poll
