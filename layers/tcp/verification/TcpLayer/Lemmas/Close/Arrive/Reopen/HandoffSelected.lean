@@ -200,7 +200,7 @@ theorem public_handoff_of_selected_decoded
       (by rwa [donorPair]) donorHolds listenerHolds (by rwa [donorPair]) receivedPair admittedWire logged
       clean passive fresh rfl
       (listenSyn_firstOf (bufLaw laws) (c := { next with now := clock }) listenerState listenerRun.accept
-        options.mss options.ws) tag listenerRun atClock openedOk ordinaryMatch
+        options.mss options.ws stampRead stampChoice) tag listenerRun atClock openedOk ordinaryMatch
   have receiverEnds := (AcceptedHandoff.listener_ends mem run).trans
     (listenerRun.endpoints.trans (Result.ok_injective (listenerRun.route.symm.trans donorRoute)))
   have receiverPair : endsToPair accepted.ends = prior.pair := by

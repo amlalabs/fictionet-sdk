@@ -110,7 +110,7 @@ theorem TookScale.shift {v : IpVersion} {r : Nat} (took : TookScale option a p)
     · exact is
     · exfalso
       obtain ⟨s, inside, empty⟩ := List.any_eq_true.mp lacking
-      obtain ⟨syn', first, lacked⟩ := ours.2 s inside empty
+      obtain ⟨syn', first, lacked⟩ := ours.2.1 s inside empty
       rw [TcpLayerOldSyn.peerSyns_eq, first] at syns
       obtain rfl : syn' = syn := by simpa using congrArg List.head? syns
       exact none_ (List.isEmpty_iff.mp lacked)
@@ -139,6 +139,6 @@ theorem TookScale.of_first (events : ∀ pe ∈ withPrefix p, EventOk net cfg c 
     rw [syns] at head
     cases head
     rw [is, first]
-    exact .inl ((values r seen).2 v (by rw [is]; rfl))
+    exact .inl ((values r seen).2.1 v (by rw [is]; rfl))
 
 end TcpLayerLetGo

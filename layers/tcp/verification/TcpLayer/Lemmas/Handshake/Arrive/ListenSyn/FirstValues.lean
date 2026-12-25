@@ -3,7 +3,7 @@ import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynShiftOn
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStampsMtu
 import TcpLayer.Inv.TopInv.FirstValues
 
-/-! # A listener takes the SYN's first MSS and its first Window Scale -/
+/-! # A listener takes the SYN's first MSS and its first Window Scale, and timestamps only from it -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -25,9 +25,12 @@ theorem listenSyn_firstOf {B E : Type}
     (run : user.Conn.accept_syn_with_mtu bR bM eR eM c decoded.options.mss decoded.options.window_scale
       sack sg ends now mtu = ok c')
     (mssHead : decoded.options.mss.map (·.val) = syn.mssValues.head?)
-    (wsHead : decoded.options.window_scale.map (·.val) = syn.wsValues.head?) :
+    (wsHead : decoded.options.window_scale.map (·.val) = syn.wsValues.head?)
+    (stamps : sg.stamps = decoded.options.timestamps.map fun t => (t.value, t.echo))
+    (tsChoice : OptionChoice syn.tsValues
+      (decoded.options.timestamps.map fun ts => (UInt32.ofNat ts.value.val, UInt32.ofNat ts.echo.val))) :
     FirstOf (listenSynAgreed c' net decoded) syn := by
-  refine .of_heads mssHead wsHead (fun m found => ?_) (fun s found => ?_)
+  refine .of_heads mssHead wsHead (fun m found => ?_) (fun s found => ?_) (fun on none_ => ?_)
   · obtain ⟨value, some_, rfl⟩ := Option.map_eq_some_iff.mp found
     unfold listenSynAgreed
     rw [some_]
@@ -42,5 +45,13 @@ theorem listenSyn_firstOf {B E : Type}
         listen run (scaling.mpr (by rw [some_]; rfl))
     cases some_.symm.trans same
     exact value_
+  · have offered := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_stamps bR bM eR eM lawful c c' _ _ _ _ _ _ _
+      listen run
+    have has := ((Bool.and_eq_true _ _).mp (offered.symm.trans on)).2
+    rw [none_] at tsChoice
+    rw [stamps, Option.isSome_map] at has
+    obtain ⟨ts, some_⟩ := Option.isSome_iff_exists.mp has
+    rw [some_] at tsChoice
+    simp [OptionChoice] at tsChoice
 
 end TcpLayerTopHandshakeArriveListenSyn

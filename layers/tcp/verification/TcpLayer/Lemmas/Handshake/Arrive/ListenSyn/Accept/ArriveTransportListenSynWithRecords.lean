@@ -438,7 +438,8 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       (firsts := hrows.first_values.last (inc' := inc') (fun n => (hnames' n).mp) hcs_nm
         (ite_eq_left rfl) priorRecord fun _ => by
           rw [hproto']
-          exact TakesFirst.of_arrival (p := []) rfl (listenSyn_firstOf (bufLaw laws) hlis hacc mssHead wsHead))
+          exact TakesFirst.of_arrival (p := []) rfl (listenSyn_firstOf (bufLaw laws) hlis hacc mssHead wsHead
+            hsg_stamps hts_oc))
       (fun _ hmem => (hnames' _).mp hmem)
     { count_ok := by obtain ⟨n0, h1, h2⟩ := hrows.count_ok; exact ⟨n0, finalCount.trans h1, h2⟩
       rows := fun j rj hsj => by

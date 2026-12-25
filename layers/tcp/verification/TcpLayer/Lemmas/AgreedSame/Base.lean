@@ -45,7 +45,7 @@ namespace TcpLayerTopAgreedSameBase
 structure Same (a a' : Agreed) (p : List Event) : Prop where
   mss : a.sendMss = a'.sendMss
   paws : a.pawsEnabled = a'.pawsEnabled
-  ts : a.tsOk = a'.tsOk ∨ (peerSyns p).any (fun s => !s.tsValues.isEmpty) = false
+  ts : a.tsOk = a'.tsOk
   ws : (a.rcvShift = a'.rcvShift ∧ a.sndShift = a'.sndShift) ∨
     (peerSyns p).any (fun s => !s.wsValues.isEmpty) = false
 
@@ -57,14 +57,14 @@ theorem any_false_of_append {p q : List Event} {f : Segment → Bool}
 
 theorem same_append_left {a a' : Agreed} {p q : List Event} (h : Same a a' (p ++ q)) :
     Same a a' p :=
-  ⟨h.mss, h.paws, h.ts.imp id any_false_of_append, h.ws.imp id any_false_of_append⟩
+  ⟨h.mss, h.paws, h.ts, h.ws.imp id any_false_of_append⟩
 
 theorem same_symm {a a' : Agreed} {p : List Event} (h : Same a a' p) : Same a' a p :=
-  ⟨h.mss.symm, h.paws.symm, h.ts.imp Eq.symm id,
+  ⟨h.mss.symm, h.paws.symm, h.ts.symm,
     h.ws.imp (fun h => ⟨h.1.symm, h.2.symm⟩) id⟩
 
 theorem same_refl (a : Agreed) (p : List Event) : Same a a p :=
-  ⟨rfl, rfl, Or.inl rfl, Or.inl ⟨rfl, rfl⟩⟩
+  ⟨rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
 
 variable {a a' : Agreed}
 
@@ -116,10 +116,7 @@ theorem sndShiftNow_same (a a' : Agreed) {p : List Event} (h : Same a a' p) :
 
 theorem tsOkNow_same (a a' : Agreed) {p : List Event} (h : Same a a' p) :
     tsOkNow a p = tsOkNow a' p := by
-  unfold tsOkNow
-  rcases h.ts with h1 | h0
-  · rw [h1]
-  · rw [h0]; simp
+  unfold tsOkNow; rw [h.ts]
 
 theorem sendMssNow_same (v : IpVersion) (a a' : Agreed) {p : List Event} (h : Same a a' p) :
     sendMssNow v a p = sendMssNow v a' p := by

@@ -806,7 +806,7 @@ theorem arrive_synSent_unsent_crossing_taken
       arrival nextSeat
   obtain ⟨related, atTime, onTime, recStep⟩ :=
     TcpLayerTopRowsInvPlusArriveSynSent.synSent_crossing_step_records
-      (values := TcpLayerTopHandshakeSynSentFirstValues.crossing_firstOf optionsRep.mss optionsRep.ws
+      (values := TcpLayerTopHandshakeSynSentFirstValues.crossing_firstOf optionsRep.mss optionsRep.ws (stamped := htsX)
         fun sh hw => by
           have shift := ((TcpLayerTopHandshakeSynSentCrossingArrive.agree_crossing_parts _ _ _ _ _ _ _ _ _ _ _
             hagree).2.2 sh hw).1

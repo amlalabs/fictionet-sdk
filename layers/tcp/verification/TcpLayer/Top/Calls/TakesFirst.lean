@@ -54,7 +54,7 @@ theorem takes_first {cs : Nat → List (Inc Msg)}
     rw [is, first]; exact values.1 v (by rw [is]; rfl)
   · intro some_
     obtain ⟨v, vs, is⟩ := List.exists_cons_of_ne_nil some_
-    rw [is, first]; exact values.2 v (by rw [is]; rfl)
+    rw [is, first]; exact values.2.1 v (by rw [is]; rfl)
 
 /-- For `option` a function that gives the first of the values. `now` is any connection of the reading that a name has
 now, an ended one too. -/

@@ -417,7 +417,7 @@ theorem same_crossing {p : List Event} {a a' : Agreed}
     (hwsOn : (peerSyns p).any (fun s => !s.wsValues.isEmpty) = true →
       a'.rcvShift = a.rcvShift ∧ a'.sndShift = a.sndShift) :
     Same a a' p := by
-  refine ⟨hmss.symm, hpaws.symm, Or.inl hts.symm, ?_⟩
+  refine ⟨hmss.symm, hpaws.symm, hts.symm, ?_⟩
   cases hW : (peerSyns p).any (fun s => !s.wsValues.isEmpty) with
   | false => exact Or.inr rfl
   | true =>
