@@ -387,13 +387,19 @@ theorem waitedRow_timer (row : conn.Conn B E) : TimerKept (waitedRow row) row :=
     fun _ _ => .inl rfl⟩,
     fun _ => ⟨rfl, rfl, rfl⟩⟩
 
+/-- The cold mask may change but for the mark of a row that the layer below put off. -/
+theorem cold_mask_timer (row : conn.Conn B E) (mask : U8) (mark : deferralMark mask = deferralMark row.cold_mask) :
+    TimerKept { row with incarnation.cold_mask := mask } row :=
+  ⟨⟨by timer_runs, fun _ => id, fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live =>
+    ⟨live, id, id, Nat.le_refl _, fun on => ⟨on, Nat.le_refl _⟩, rfl, rfl, mark, id⟩, fun _ _ => .inl rfl⟩,
+    fun _ => ⟨rfl, rfl, rfl⟩⟩
+
 theorem refresh_cold_mask_timer {row next : conn.Conn B E}
     (run : conn.Conn.refresh_cold_mask iR iM eR eM row = ok next) : TimerKept next row := by
   have mark := refresh_mark run
   obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM row
   obtain rfl := Library.ok_inj (run.symm.trans shaped)
-  exact ⟨⟨by timer_runs, fun _ => id, fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live =>
-    ⟨live, id, id, Nat.le_refl _, fun on => ⟨on, Nat.le_refl _⟩, rfl, rfl, mark, id⟩, fun _ _ => .inl rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
+  exact cold_mask_timer row _ mark
 
 theorem arm_idle_timer {row next : conn.Conn B E} (run : alive.Conn.arm_idle iR iM eR eM row = ok next) :
     TimerKept next row := by
