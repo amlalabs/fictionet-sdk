@@ -142,7 +142,7 @@ theorem UdpCarried.waiting {u : UdpState} (storage : UdpStorageLaws mem)
     rw [List.append_assoc] at told
     let items : List UdpPullHistoryItem := [.waiting hop.val, .deferred (callTime now)]
     let after := next.next [udpWaitingEvent hop] (publicLayerLog items) (next.entries.map (·.settled)) none next.lookups
-    obtain ⟨id, entry, next', readId, _, _, aligned, gone, size, others⟩ := at_.aligned.ordinary_head_waits
+    obtain ⟨id, entry, next', readId, place, _, aligned, gone, size, others⟩ := at_.aligned.ordinary_head_waits
       (after := after) hop selected.split selected.first rfl at_.noRefusal.symm
       (by simp [after, items, PublicSourceHistory.next, publicLayerLog]; rfl)
     have ledger : UdpLedger next' ended none := by

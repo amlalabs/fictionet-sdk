@@ -190,8 +190,8 @@ end Seen
 /-- What the transports heard comes from their calls: with no record for TCP and nothing handed up, they heard
 nothing. -/
 theorem unheard_of_calls {shown : List (PublicObservation p)} (dev : ∀ o ∈ shown, o.ofDevice)
-    {linkLog link ipLog ip tcpLog tcp ordinary log ends pair udp n₁ n₂}
-    (merged : Merge ipUpRouted n₁ n₂ pair tcp udp) (crossing : PublicUdpCrossing log udp)
+    {linkLog link ipLog ip tcpLog tcp ordinary log ends pair udp old n₁ n₂}
+    (merged : Merge ipUpRouted n₁ n₂ pair tcp udp) (crossing : PublicUdpCrossing old log udp)
     (others : ∀ record ∈ arrivals pair, ipUpRouted.protocol record ≠ ok n₁) (silent : ups pair = []) :
     PublicUnheard (publicStepSeen (p := p) shown linkLog link ipLog ip tcpLog tcp ordinary log ends) := by
   obtain ⟨tcpUps, udpUps⟩ := merged.ups_nil silent

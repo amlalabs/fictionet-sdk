@@ -47,8 +47,8 @@ theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
   have cx : timed.cx = before.ifaceState.cx := by
     cases maintenanceClock_iff.mp ⟨_, advance⟩ <;> rfl
   have lower : PublicLowerReached p timed m := by
-    refine { at_.lower with ready, maxTime, timeRead, lower := ?_, sources := ?_, anyIpCopied := ?_
-                         sizesCopied := ?_, owed := ?_, medium := ?_, marked := ?_, deviceMtu := ?_, installed := ?_ }
+    refine { at_.lower with
+      ready, maxTime, timeRead, lower := ?_, sources := ?_, anyIpCopied := ?_, sizesCopied := ?_, owed := ?_, medium := ?_, marked := ?_, deviceMtu := ?_, installed := ?_ }
     · obtain ⟨_, advanced⟩ := maintenanceClock_iff.mpr (maintenanceClock_iff.mp ⟨_, advance⟩).unlimited
       exact ColdWildcardLowerAt.advance_time
         (before := { before.ifaceState with stack := unlimitedStack before.ifaceState.stack })

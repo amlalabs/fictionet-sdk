@@ -160,9 +160,9 @@ theorem PublicCall.SettingOf.udpCrossed (named : call.SettingOf m a seen) :
     · exact none_ rfl
     · exact none_ (configurationSeen_reads _ _).2.2.2.2.2.2.2.1
   | syncSockets =>
-    rcases named with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, _, crossed⟩
+    rcases named with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, _, silent⟩
     · exact none_ rfl
-    · exact crossed
+    · exact ⟨[], silent.crossed _⟩
   | _ => first
     | exact named.elim
     | (obtain ⟨_, rfl⟩ := named

@@ -141,7 +141,7 @@ theorem PublicUdpOn.pull_owed {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List 
       refine List.forall_mem_append.mpr ⟨at_.noUdpCall, fun item hi => ?_⟩
       simp only [added, PublicUdpLog.model_append, publicSourceLeftLogs_model, List.append_nil, readModel] at hi
       cases h : next.refusal with
-      | none => rw [h] at hi; obtain rfl := List.mem_singleton.mp hi; exact id
+      | none => rw [h] at hi; obtain rfl := List.mem_singleton.mp hi; exact fun h => h
       | some _ => rw [h] at hi; cases hi }⟩
   change PublicSourceLookupsLogged (entries'.map (·.settled)) lookups' (PublicUdpLog.lookups (next.log ++ added))
   rw [PublicUdpLog.lookups_append]

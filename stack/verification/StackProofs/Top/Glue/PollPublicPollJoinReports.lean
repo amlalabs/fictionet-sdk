@@ -41,9 +41,9 @@ def UdpErrorsKept (mtu : Nat) (before after : p.UdpTable) (items : List PublicUd
         new.val[slot.val]? =
           some { e with error := (StackAccept.errorsOn mtu slot items).getLast?.orElse fun _ => e.error }
 
-theorem entryReported_withState (entry : sockets.TcpEntry) (state : sockets.Use) (name report) :
-    StackEffect.entryReported { entry with state } name report =
-      { StackEffect.entryReported entry name report with state } := by
+theorem entryReported_withState (entry : sockets.TcpEntry) (state : sockets.Use) (socket report) :
+    StackEffect.entryReported { entry with state } socket report =
+      { StackEffect.entryReported entry socket report with state } := by
   unfold StackEffect.entryReported
   split
   · cases report <;> rfl

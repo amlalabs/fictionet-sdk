@@ -134,11 +134,11 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
             rw [ipEq]
             exact copied
           sizesCopied := by
-            have sizes : state.ifaceState.stack.sizes = start.fresh.stack.sizes := congrArg Stack.sizes fresh
-            rw [sizes]
-            exact iface_new_sizes start.ifaceNew
+            have copied := iface_new_sizes start.ifaceNew
               ((congrArg UScalar.val (IpNativeUnifiedRel.egressMtu ⟨_, _, _, _, _, _, ipAt⟩).device).trans base.ipMtu)
               (base.link_mtu linkLive)
+            rw [← congrArg Stack.sizes fresh] at copied
+            exact copied
           medium := mediumEq
           marked := by
             have read := congrArg Stack.config_gen fresh

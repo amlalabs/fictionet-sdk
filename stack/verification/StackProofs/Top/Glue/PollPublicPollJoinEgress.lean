@@ -24,8 +24,7 @@ theorem PublicAtTurn.inLoop {isIp : Bool} {state : p.State} {m : PublicModel p} 
 
 /-- A step of the stack and the device keeps what the loop knows of the sockets. -/
 private theorem PublicInLoop.keep {isIp : Bool} {a b : p.State} {m next : PublicModel p}
-    (here : PublicInLoop p isIp a m) (sockets : b.sockets.tcp.host.device_mtu = a.sockets.tcp.host.device_mtu)
-    (base : next.base = m.base) : PublicInLoop p isIp b next :=
+    (here : PublicInLoop p isIp a m) (sockets : b.sockets = a.sockets) (base : next.base = m.base) : PublicInLoop p isIp b next :=
   ⟨by unfold PublicSynced; rw [sockets, base]; exact here.synced, by rw [base]; exact here.medium⟩
 
 section Loop
