@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollUdpSourceCacheEgress
 
 `ColdWildcardEgressLowerReady` is an ambient predicate for
 `ColdWildcardEgressGuardedNativeLaws`. It reads the interface only, so the
-fields `clock` and `finish`, which write sockets, keep it as it is. This file
+fields `clock`, `textWaits` and `finish`, which write sockets, keep it as it is. This file
 proves the two lower ones. `turn` and `pullAll` are not here. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack

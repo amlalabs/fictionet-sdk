@@ -49,7 +49,8 @@ theorem ColdWildcardResolvingHistory.At.native_token {history : ColdWildcardReso
   exact ⟨sock, row, wait⟩
 
 /-- Every report came from a round after which the scheduler went on or stopped,
-or from a pull before a resume. A lower drain reports nothing. -/
+or from a pull before a resume. A lower drain and the wait of held text report
+nothing. -/
 theorem ColdWildcardResolvingCalls.report_from {a b : EgressLoopAt} {s out : State} {h h' : ColdWildcardResolvingHistory}
     {calls : List Seen} {report : Ab}
     (run : ColdWildcardResolvingCalls driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready turnReady Round Pull
@@ -63,7 +64,7 @@ theorem ColdWildcardResolvingCalls.report_from {a b : EgressLoopAt} {s out : Sta
   obtain ⟨seen, member, handed⟩ := List.mem_flatMap.mp handed
   refine ⟨seen, member, handed, ?_⟩
   cases (run.each seen member).1 with
-  | drain => cases handed
+  | drain | textWaits => cases handed
   | next run round => exact .inl ⟨_, _, rfl, run, round⟩
   | stop run round => exact .inl ⟨_, _, rfl, run, round⟩
   | pull run pull => exact .inr ⟨rfl, run, pull⟩
@@ -87,7 +88,7 @@ theorem ColdWildcardResolvingCalls.token_from {a b : EgressLoopAt} {s out : Stat
       · refine .inr ⟨[], seen, rest, rfl, ?_, ?_, old, here, others⟩
         · cases call <;> exact fun h => by cases h
         · cases call with
-          | drain => exact (old here).elim
+          | drain | textWaits => exact (old here).elim
           | next | stop | pull => exact fun _ h => by cases h
     · exact .inr ⟨seen :: earlier, s, later, rfl, split⟩
 
@@ -111,7 +112,7 @@ theorem ColdWildcardResolvingCalls.token_to {a b : EgressLoopAt} {s out : State}
     · refine .inr ⟨[], seen, rest, rfl, ?_, ?_, (fun _ h => by cases h), waits, here⟩
       · cases call <;> exact fun h => by cases h
       · cases call with
-        | drain => exact (here waits).elim
+        | drain | textWaits => exact (here waits).elim
         | next | stop | pull => exact fun _ h => by cases h
 
 #print axioms ColdWildcardResolvingHistory.At.native_token

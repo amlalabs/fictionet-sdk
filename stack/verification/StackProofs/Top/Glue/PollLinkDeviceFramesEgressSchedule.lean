@@ -33,6 +33,7 @@ structure EgressNativeLinkDeviceLaws
     Stack.impl.last_now start.ifaceState.stack = ok tick →
     sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok (handed, after) →
     live start history → live {start with sockets := {start.sockets with udp := after}} history
+  textWaits : ∀ {history : List PollLinkEv}, TextWaitsKept tcp (live · history)
   sweep : ∀ {start : State} {set : Sockets} {swept : Bool} {history : List PollLinkEv},
     sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) →
     live start history → live {start with sockets := set} history
@@ -134,6 +135,7 @@ theorem EgressNativeLinkDeviceLaws.toIteration
   pull := by
     intro start set history run initial
     exact udp_pulled_link_device_of_native_calls laws run initial
+  textWaits := laws.textWaits
   sweep := laws.sweep
 
 #print axioms egress_round_link_device_of_native_calls

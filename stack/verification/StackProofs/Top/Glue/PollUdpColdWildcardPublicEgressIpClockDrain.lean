@@ -407,8 +407,8 @@ theorem until_blocked_run_first_turn {driver : device.Device D} {now : time.Inst
   cases run with
   | full lower => exact .inl ⟨rfl, _, _, lower, settled⟩
   | ready lower turns =>
-    obtain ⟨clock, settled, fresh⟩ := lower_drain_lastRoute6 admitted lower
-    exact .inr ⟨_, _, _, _, _, lower, turns, settled, rfl, clock, clock ▸ settled, fresh⟩
+    obtain ⟨clock, route, fresh⟩ := lower_drain_lastRoute6 admitted lower
+    exact .inr ⟨_, _, _, _, _, lower, turns, settled, rfl, clock, clock ▸ route, fresh⟩
 
 #print axioms LastRoute6Settled.fresh
 #print axioms lower_drain_lastRoute6

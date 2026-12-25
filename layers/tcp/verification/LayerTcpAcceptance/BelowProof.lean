@@ -51,7 +51,7 @@ theorem below_ok (given : LessonRel mem laws c s l h) :
     obtain rfl := Library.ok_inj run
     exact ⟨s, setDeviceMtu given.1.1.1, given⟩
   · obtain ⟨s', es, run, rows, rel, at_, onTime⟩ := held_text_waits_step given.1.1.1 now
-    have gives := given.1.1.of_quiet (xs := []) (by rwa [List.append_nil]) rows.holders nofun
+    have gives := given.1.1.of_quiet (es := es) (xs := []) (by rwa [List.append_nil]) rows.holders nofun
     have kept := given.step (given.1.of_gives gives fun _ arenas => arenas.of_held_text_waits laws run)
       ((TcpEffect.held_text_waits_effect mem).mp run).too_big
     rw [List.append_nil] at kept

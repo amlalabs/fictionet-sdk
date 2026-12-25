@@ -47,6 +47,7 @@ structure EgressNativeLinkDeviceTurnLaws
     Stack.impl.last_now start.ifaceState.stack = ok tick →
     sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok (handed, after) →
     live start history → live {start with sockets := {start.sockets with udp := after}} history
+  textWaits : ∀ {history : List PollLinkEv}, TextWaitsKept tcp (live · history)
   sweep : ∀ {start : State} {set : Sockets} {swept : Bool} {history : List PollLinkEv},
     sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) →
     live start history → live {start with sockets := set} history
@@ -198,7 +199,8 @@ private theorem fresh_until_blocked
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     (initial : live start history) :
     EgressLinkDeviceReached driver now live start out history := by
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+  refine run.keeps (fun run => ?_) fun called reached => reached.then fun _ live =>
+    .withoutFrames rfl (laws.textWaits called live)
   cases run with
   | full drain => exact reached_mono (laws.drain drain initial) And.left
   | ready drain turns =>

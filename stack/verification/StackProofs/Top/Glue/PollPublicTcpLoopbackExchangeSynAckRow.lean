@@ -426,7 +426,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
       hSendMss (by decide) hHandshake
       (by change seq.lift_seq clientRow.incarnation.send.una seg.ack = ok cliNext64
           rw [hC.sendUna, hSegAck]; exact hLift)
-      hSynAcked (TcpLayerAnswers.no_wait_row (row := self5) hC.sendBufLen (.of_none hC.sendFin)).symm hOfferWin
+      hSynAcked hOfferWin
       (by rw [hSegFlags]; unfold arrive.SYN arrive.ACK arrive.URG; decide)
       hSegText
       (by rw [hSegFlags]; unfold arrive.SYN arrive.ACK arrive.FIN; decide)

@@ -284,7 +284,10 @@ private theorem until_blocked_polled {isIp udpEmpty tcpIdle : Bool} {start out :
     induction run with
     | stop ran => exact egress_round_polled tcpRows ran
     | next ran _ ih => exact (egress_round_polled tcpRows ran).trans ih
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+  refine run.keeps (fun run => ?_) fun called kept => kept.trans ⟨rfl, fun bound =>
+    .of_host rfl rfl rfl (.of_held_text_waits · called) id
+      (fun idle => idle.held_text_waits tcpRows (stack_time_low bound) called)
+      fun laws same => ⟨same, .of_held_text_waits laws called⟩⟩
   cases run with
   | full lower => exact .of_tcp (lower_drain_polled lower) rfl
   | ready lower turns =>

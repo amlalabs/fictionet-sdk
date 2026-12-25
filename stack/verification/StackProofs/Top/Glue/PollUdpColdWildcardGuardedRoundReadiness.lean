@@ -188,8 +188,8 @@ theorem ColdWildcardGuardedRoundReadiness.reached {start : State} {before : Bool
       (fun s h => live s h ∧ (∀ mid changed, result = .next mid changed → turnReady s.ifaceState.stack h))
       start result.state links added frames ∧
     final.At udp c₀ facts₀ n result.state.sockets ∧ history.Extends final := by
-  have stops : ∀ {out : State} {marked resume : Bool} {P : Prop} (mid : State) (changed : Bool),
-      EgressAdvance.stop out marked resume = .next mid changed → P := by
+  have stops : ∀ {out : State} {marked : Bool} {ended : EgressEnd} {P : Prop} (mid : State) (changed : Bool),
+      EgressAdvance.stop out marked ended = .next mid changed → P := by
     intro _ _ _ _ _ _ h; cases h
   cases round with
   | idle _ clocked at_ =>

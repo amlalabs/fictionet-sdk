@@ -92,6 +92,7 @@ structure EgressLinkDeviceLaws
   pull : ∀ {start : State} {set : Sockets} {history : List PollLinkEv},
     udpPulled udp start = ok set → live start history →
     live {start with sockets := set} history
+  textWaits : ∀ {history : List PollLinkEv}, TextWaitsKept tcp (live · history)
   sweep : ∀ {start : State} {set : Sockets} {swept : Bool} {history : List PollLinkEv},
     sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) →
     live start history → live {start with sockets := set} history
@@ -116,7 +117,8 @@ theorem until_blocked_link_device_reached
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start prior out changed resume)
     (initial : live start history) :
     EgressLinkDeviceReached driver now live start out history := by
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+  refine run.keeps (fun run => ?_) fun called reached => reached.then fun _ live =>
+    .withoutFrames rfl (laws.textWaits called live)
   cases run with
   | full lower =>
     exact lowerDrain_link_device_reached laws.lower lower (base := start.ifaceState) initial

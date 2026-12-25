@@ -224,6 +224,7 @@ private theorem resolving_native_link_device_calls_of_sent
       PublicPollEgressAt.transport_turn_with_readiness keeps tcpStep udpStep run live
     exact ⟨added, ops, ⟨reached.1, fun _ => reached.2⟩, device⟩
   pull _ run := public_resolving_egress_pull storage factsRead run
+  textWaits _ live := ⟨live.lower, live.ready, live.sources, live.udpHistory⟩
   sweep := public_resolving_egress_sweep
 
 theorem public_resolving_native_link_device_calls_of_sent

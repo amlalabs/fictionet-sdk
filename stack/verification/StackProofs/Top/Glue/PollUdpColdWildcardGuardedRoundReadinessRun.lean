@@ -41,6 +41,7 @@ theorem ColdWildcardResolvingGuardedNativeLaws.unconditional
       ⟨fun _ _ => trivial, fun _ _ _ => trivial, fun _ _ _ => trivial, fun _ _ => trivial⟩ storage sendFacts run
       trivial at_
     pull := fun _ _ _ _ => trivial
+    textWaits := fun _ _ => trivial
     finish := fun _ _ => trivial }
 
 /-- The native `egress_round`, from a state ready for a turn to the result it

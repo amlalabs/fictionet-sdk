@@ -130,6 +130,7 @@ theorem public_resolving_poll_egress_calls
         ⟨fun _ _ => trivial, fun _ _ _ => trivial, fun _ _ _ => trivial, fun _ _ => trivial⟩ storage
         layerFacts.send_facts run trivial at_
       pull := fun _ _ _ _ => trivial
+      textWaits := fun _ _ => trivial
       finish := fun _ _ => trivial }
   obtain ⟨tcpIdle, calls, final, choice, list, sweep, _, atOut⟩ :=
     run.resolving_calls (plain.toResumeLaws storage layerFacts.send_facts) trivial at_

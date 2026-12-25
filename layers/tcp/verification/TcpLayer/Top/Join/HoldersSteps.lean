@@ -11,6 +11,7 @@ import TcpLayer.Lemmas.Queue.TakeOwedRows
 import TcpLayer.Lemmas.Timers.Burst.Host.SegmentLimitFrame
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Top.Join.DeferredRow
+import TcpLayer.Top.Join.InPlace.HeldTextWaits
 import TcpLayer.Top.Join.Learned
 import TcpLayer.Top.Join.ResolutionArrival
 import TcpLayer.Top.Join.ResolutionPrepare
@@ -82,6 +83,11 @@ theorem HoldersKept.of_failed (laws : TcpStorageLaws mem) {now token : U64}
 theorem HoldersKept.of_pull (laws : TcpStorageLaws mem) {now : U64} {up}
     (run : (tcpTakes mem).pull before now = ok (up, after)) : HoldersKept mem before after :=
   ((RowsKept.refl before).of_pull laws run).holders
+
+theorem HoldersKept.of_held_text_waits (laws : TcpStorageLaws mem) {now : U64}
+    (run : Tcp.held_text_waits mem before now = ok after) : HoldersKept mem before after :=
+  RowsKept.holders
+    (held_text_waits_rows laws (fun _ => .refl) (fun _ _ _ _ => .trans) (fun _ => heldRow_holder _) run)
 
 /-! ## The segment chosen last: sent, put off or refused -/
 

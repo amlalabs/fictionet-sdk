@@ -252,7 +252,10 @@ theorem SizedRel.writeAt (given : SizedRel mem laws c s l h) (now : U64) (place 
     · subst at_
       obtain ⟨numbered, -⟩ := given.owns present named
       have is : (⟨who.row, row.generation⟩ : TcpName) = who := by rw [numbered]
-      have made := given.write_made (movedAt count now) _ select present owned (by omega) room sent octets
+      have made := given.write_made (movedAt count now)
+        (if count.val = 0 then s.text_untimed
+          else s.text_untimed || TcpEffect.textUntimed (TcpEffect.plainRow row count held))
+        select present owned (by omega) room sent octets
       rw [is] at made
       exact made
     · rw [zero, ite_eq_left rfl, ite_eq_left rfl, effNow_zero]

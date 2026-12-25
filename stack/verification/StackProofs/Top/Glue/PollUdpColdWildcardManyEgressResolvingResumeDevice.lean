@@ -44,6 +44,7 @@ theorem ColdWildcardResolvingResumeLaws.of_link_device {origin : State} {links :
       LowerDrain driver now start.ifaceState.stack start.dev before stack dev continues changed → live start h →
       EgressLinkDeviceReached driver now (fun s h => live s h ∧ (continues = true → turn s h)) start
         { start with ifaceState := { start.ifaceState with stack }, dev } h)
+    (textWaits : ∀ {h : List PollLinkEv}, TextWaitsKept tcp (live · h))
     (sweep : ∀ {start : State} {set : Sockets} {swept : Bool} {h : List PollLinkEv},
       sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) → live start h →
       live { start with sockets := set } h)
@@ -67,7 +68,8 @@ theorem ColdWildcardResolvingResumeLaws.of_link_device {origin : State} {links :
           final.log = history.log ++ lookupAdded) :
     ColdWildcardResolvingResumeLaws driver now tcp udp isIp udpEmpty c₀ facts₀ n (Linked live origin links)
       (Linked (fun s h => live s h ∧ turn s h) origin links) Round Pull := by
-  refine ⟨fun run reached => ?_, round, pull, fun run reached => ?_⟩
+  refine ⟨fun run reached => ?_, round, pull, fun called reached => reached.then fun _ live =>
+    .withoutFrames rfl (textWaits called live), fun run reached => ?_⟩
   · obtain ⟨added, frames, startLive, device⟩ := reached
     obtain ⟨more, moreFrames, ⟨outLive, outTurn⟩, rest⟩ := drain run startLive
     rw [List.append_assoc] at outLive outTurn

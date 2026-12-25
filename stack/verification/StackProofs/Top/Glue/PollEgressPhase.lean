@@ -81,6 +81,14 @@ theorem PhaseRun.keeps_end
       Holds mid → Holds { mid with sockets := { mid.sockets with tcp := { mid.sockets.tcp with host } } }) : Holds out :=
   run.keeps_end (Holds := fun out _ => Holds out) rounds fun called _ => waits called
 
+/-- TCP's call that lets held text wait keeps `ready`. -/
+abbrev TextWaitsKept (tcp : sockets.TcpMemory TM TE B G C O)
+    (ready : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Prop) : Prop :=
+  ∀ {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {host},
+    fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst start.sockets.tcp.host
+      start.ifaceState.stack.last_now = ok host →
+    ready start → ready { start with sockets := { start.sockets with tcp := { start.sockets.tcp with host } } }
+
 /-- The phase under another driver whose rounds take the same steps. -/
 theorem PhaseRun.under
     {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {before changed resume : Bool}

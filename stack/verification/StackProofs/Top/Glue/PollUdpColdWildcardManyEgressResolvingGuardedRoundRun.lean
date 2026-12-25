@@ -49,6 +49,7 @@ structure ColdWildcardResolvingGuardedNativeLaws
     sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok (handed, after) →
     ready start → history.At udp c₀ facts₀ n start.sockets →
     ready { start with sockets := { start.sockets with udp := after } }
+  textWaits : TextWaitsKept tcp ready
   finish : ∀ {start : State} {set : Sockets} {swept : Bool},
     sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) →
     ready start → ready { start with sockets := set }

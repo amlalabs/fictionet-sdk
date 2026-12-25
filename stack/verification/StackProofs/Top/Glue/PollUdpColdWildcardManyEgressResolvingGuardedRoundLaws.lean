@@ -39,6 +39,7 @@ structure ColdWildcardResolvingGuardedLaws
     udpPulled udp start = ok set →
     ready start → history.At udp c₀ facts₀ n start.sockets →
     history.ReachesGuarded ready udp c₀ facts₀ n { start with sockets := set }
+  textWaits : TextWaitsKept tcp ready
   finish : ∀ {start : State} {set : Sockets} {swept : Bool},
     sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) →
     ready start → ready { start with sockets := set }
@@ -56,7 +57,7 @@ theorem ColdWildcardResolvingGuardedNativeLaws.toIterationLaws
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀) :
     ColdWildcardResolvingGuardedLaws driver now tcp udp isIp udpEmpty c₀ facts₀ n ready := by
   refine ⟨fun run startReady => (laws.lowerDrain run startReady).run.2, fun idle {_ _ result _} run r a => ?_,
-    fun run r a => ?_, laws.finish⟩
+    fun run r a => ?_, laws.textWaits, laws.finish⟩
   · obtain ⟨final, _, round⟩ := coldWildcardResolving_guarded_egress_round laws storage sendFacts run r a
     obtain ⟨atReady, at_, extend⟩ := round.reached
     cases result <;> exact ⟨atReady, ColdWildcardResolvingHistory.reaches_iff.mpr ⟨final, at_, extend⟩⟩

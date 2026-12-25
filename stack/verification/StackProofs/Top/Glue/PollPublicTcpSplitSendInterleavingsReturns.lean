@@ -142,7 +142,9 @@ theorem tcpHostCall_send_returns (laws : TcpStorageLaws TcpMem) {host : Tcp TM B
     rw [matched, Std.bind_ok]
     simp only [↓reduceIte]
     rw [later, Std.bind_ok, sent, Std.bind_ok]
-    rfl
+    cases said with
+    | Ok _ => simp only [TcpEffect.text_untimed_eq, Std.bind_ok]; rfl
+    | Err _ => rfl
   cases said with
   | Ok _ =>
     obtain ⟨none, room, sequence, _⟩ := taken rfl

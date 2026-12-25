@@ -115,7 +115,7 @@ private theorem until_blocked_marks {isIp udpEmpty tcpIdle : Bool} {now : time.I
     induction walk with
     | stop done => exact egress_round_marks done
     | next round _ ih => exact (egress_round_marks round).trans ih
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+  refine run.keeps (fun run => ?_) fun _ kept => ⟨kept.entries, kept.epoch, kept.given, kept.touched⟩
   cases run with
   | full _ => exact .refl _
   | ready _ turns =>

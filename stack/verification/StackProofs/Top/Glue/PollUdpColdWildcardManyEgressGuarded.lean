@@ -70,6 +70,7 @@ structure ColdWildcardEgressGuardedLaws
     udpPulled udp start = ok set →
     ready start → history.At udp c₀ facts₀ n start.sockets →
     history.ReachesGuarded ready udp c₀ facts₀ n { start with sockets := set }
+  textWaits : TextWaitsKept tcp ready
   finish : ∀ {start : State} {set : Sockets} {swept : Bool},
     sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) →
     ready start → ready { start with sockets := set }
@@ -101,7 +102,7 @@ theorem coldWildcardMany_guarded_until_blocked_run
     {history : ColdWildcardEgressHistory}
     (startReady : ready start) (initial : history.At udp c₀ facts₀ n start.sockets) :
     history.ReachesGuarded ready udp c₀ facts₀ n out := by
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+  refine run.keeps (fun run => ?_) fun called kept => ⟨laws.textWaits called kept.1, kept.2⟩
   cases run with
   | full lower =>
     exact ⟨laws.lower lower startReady, ColdWildcardEgressHistory.reaches_self initial⟩
