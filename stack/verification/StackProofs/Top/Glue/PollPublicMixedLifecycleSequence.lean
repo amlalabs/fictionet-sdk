@@ -186,7 +186,7 @@ private theorem tcp_unlift_tableInv
 `EmptySixFitContext`, `UdpSocketTableInv`, `RelatedByRows`, and `PollReach`. -/
 theorem admitted_mixed_lifecycle_sequence
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -212,7 +212,7 @@ theorem admitted_mixed_lifecycle_sequence
       layer.Rows.row TcpRows t.rows at_ = ok (some row) →
       TcpLayerTopInv.RingWf tcpBufLw row.send_buffer ∧
         TcpLayerTopInv.RingWf tcpBufLw row.recv_buffer)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new TcpMem tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey TcpMem tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -371,7 +371,7 @@ theorem admitted_mixed_lifecycle_sequence
 `InterfaceOf.poll` (arbitrary native-TX driver). -/
 theorem admitted_mixed_lifecycle_then_poll_native_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now timestamp : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -398,7 +398,7 @@ theorem admitted_mixed_lifecycle_then_poll_native_tx
       layer.Rows.row TcpRows t.rows at_ = ok (some row) →
       TcpLayerTopInv.RingWf tcpBufLw row.send_buffer ∧
         TcpLayerTopInv.RingWf tcpBufLw row.recv_buffer)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new TcpMem tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey TcpMem tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -460,7 +460,7 @@ theorem admitted_mixed_lifecycle_then_poll_native_tx
 `InterfaceOf.poll` (exact-TX driver: `LoopbackStorageSpec` / `FixedLoopbackStorageSpec`). -/
 theorem admitted_mixed_lifecycle_then_poll_exact_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now timestamp : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -488,7 +488,7 @@ theorem admitted_mixed_lifecycle_then_poll_exact_tx
       TcpLayerTopInv.RingWf tcpBufLw row.send_buffer ∧
         TcpLayerTopInv.RingWf tcpBufLw row.recv_buffer)
     (exactTx : ∀ t, ExactTxGrant driver t)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new TcpMem tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey TcpMem tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu = ok tcpHost)

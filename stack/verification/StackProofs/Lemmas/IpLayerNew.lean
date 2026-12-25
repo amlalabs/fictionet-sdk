@@ -131,13 +131,13 @@ private theorem len_repeat {α : Type} (n : Usize) (x : α) :
   apply UScalar.eq_of_val_eq
   simp [Slice.len, Std.Array.to_slice]
 
-/-- The settings `ip_layer R MB mtu` gives IP pass `config_valid` exactly when
+/-- The settings `ip_layer R MB mtu ipv4Key` gives IP pass `config_valid` exactly when
 `mtu` is at least `LINK_MTU_MIN`. -/
-private theorem configValid_eq (mtu : Usize) :
+private theorem configValid_eq (mtu : Usize) (ipv4Key : Std.Array U8 32#usize) :
     fictionet_layer_ip.config_valid
       { gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu,
         path_mtu_expiry_ms := (fictionet_layer_ip.PATH_MTU_EXPIRY_MS, fictionet_layer_ip.PATH_MTU_EXPIRY_MS),
-        reassembly_timeout_ms := 60000#u64, any_ip := false, loopback := false } =
+        reassembly_timeout_ms := 60000#u64, any_ip := false, loopback := false, ipv4_id_key := ipv4Key } =
       ok (decide (fictionet_layer_ip.LINK_MTU_MIN ≤ mtu)) := by
   obtain ⟨half, call, value⟩ := Library.ok_of_spec
     (U64.div_spec (x := core.num.U64.MAX) (y := 2#u64) (by decide))
@@ -159,8 +159,8 @@ theorem ip_layer_none_of_limits_invalid (R MB mtu message data : Usize)
     (hmessage : MB / fictionet_layer_ip.icmp.QUEUE = ok message)
     (hdata : fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS = ok data)
     (hlimits : fictionet_layer_ip.memory.Limits.new message data = ok limits)
-    (hinvalid : fictionet_layer_ip.memory.limits_valid limits mtu = ok false) :
-    ip_layer R MB mtu = ok none := by
+    (hinvalid : fictionet_layer_ip.memory.limits_valid limits mtu = ok false)
+    (ipv4Key : Std.Array U8 32#usize) : ip_layer R MB mtu ipv4Key = ok none := by
   unfold ip_layer
   rw [hmessage, Std.bind_ok, hdata, Std.bind_ok, hlimits, Std.bind_ok]
   unfold fictionet_layer_ip.Config.new
@@ -173,12 +173,12 @@ theorem ip_layer_none_of_limits_invalid (R MB mtu message data : Usize)
 theorem ip_layer_none_below (R MB mtu message data : Usize) (limits : fictionet_layer_ip.memory.Limits)
     (hmessage : MB / fictionet_layer_ip.icmp.QUEUE = ok message)
     (hdata : fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS = ok data)
-    (hlimits : fictionet_layer_ip.memory.Limits.new message data = ok limits) (low : mtu.val < 68) :
-    ip_layer R MB mtu = ok none := by
+    (hlimits : fictionet_layer_ip.memory.Limits.new message data = ok limits) (low : mtu.val < 68)
+    (ipv4Key : Std.Array U8 32#usize) : ip_layer R MB mtu ipv4Key = ok none := by
   obtain ⟨config, configured, given⟩ := IpLayerTop.config_new_mtu mtu
   unfold ip_layer
   rw [hmessage, Std.bind_ok, hdata, Std.bind_ok, hlimits, Std.bind_ok, configured, Std.bind_ok]
-  exact IpLayerTop.new_none_below _ (by rw [given]; exact low) _ _
+  exact IpLayerTop.new_none_below _ (by show config.mtu.val < 68; rw [given]; exact low) _ _
 
 /-- `ip_layer R MB mtu` makes the layer when `mtu` is at least 68 and
 `limits_valid` accepts the limits it computes from the configuration's arenas
@@ -189,9 +189,9 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
     (hdata : fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS = ok data)
     (hlimits : fictionet_layer_ip.memory.Limits.new message data = ok limits)
     (hvalid : fictionet_layer_ip.memory.limits_valid limits mtu = ok true)
-    (hmtu : 68 ≤ mtu.val) :
+    (hmtu : 68 ≤ mtu.val) (ipv4Key : Std.Array U8 32#usize) :
     ∃ (ip : StackEffect.StackIp R MB) (p : U32 × U32),
-      ip_layer R MB mtu = ok (some ip) ∧
+      ip_layer R MB mtu ipv4Key = ok (some ip) ∧
       fictionet_layer_ip.payload_limits mtu = ok p ∧ ip.host.payload_max = p := by
   obtain ⟨half, need, dph, lok⟩ := IpLayerLimitsValid.limits_valid_true.mp hvalid
   have laid := IpLayerTop.layout_of lok.layoutCall
@@ -321,7 +321,7 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
   let cfg : fictionet_layer_ip.Config :=
     { gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu,
       path_mtu_expiry_ms := (fictionet_layer_ip.PATH_MTU_EXPIRY_MS, fictionet_layer_ip.PATH_MTU_EXPIRY_MS),
-      reassembly_timeout_ms := 60000#u64, any_ip := false, loopback := false }
+      reassembly_timeout_ms := 60000#u64, any_ip := false, loopback := false, ipv4_id_key := ipv4Key }
   have settings : fictionet_layer_ip.config_valid cfg = ok true := by
     rw [configValid_eq, ok.injEq, decide_eq_true_eq]
     show (fictionet_layer_ip.LINK_MTU_MIN).val ≤ mtu.val

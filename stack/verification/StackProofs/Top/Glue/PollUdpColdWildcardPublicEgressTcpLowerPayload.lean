@@ -26,22 +26,11 @@ private theorem header_to_len {send : IpSend U32 Unit} {len : Usize} {most : U32
   cases (IpEffect.header_to_effect _ _ _ _ _).mp header with
   | now _ _ _ => rfl
 
-private theorem header4_len {host : _} {rq : IpSend U32 Unit} {src dst : U32}
+private theorem header4_len {host : _} {rq : IpSend U32 Unit} {dst : U32}
     {hop : Option addresses.Address} {hd : layer.Header (Frame U32)}
-    (run : Host.header4 (ipMem R MB) host rq src dst hop = ok (.Now hd)) : hd.len = v4.HEADER := by
-  have ready := IpEffect.header4_ready (ipMem R MB) run
-  unfold Host.header4 at run
-  obtain ⟨_, cap, run⟩ := Library.bind_ok_inv run
-  obtain ⟨header, read, run⟩ := Library.bind_ok_inv run
-  cases header with
-  | Now candidate =>
-    have same := IpEffect.header4_now (ipMem R MB) cap read ready
-    unfold Host.header4 at same
-    rw [cap, bind_ok, read, bind_ok] at same
-    rw [run, ok.injEq] at same
-    cases same
-    exact header_to_len read
-  | Later | Never _ => simp [bind_ok] at run
+    (run : Host.header4 (ipMem R MB) host rq dst hop = ok (.Now hd)) : hd.len = v4.HEADER := by
+  obtain ⟨_, _, read⟩ := IpEffect.header4_run (ipMem R MB) run
+  exact header_to_len read
 
 /-- A ready IP header is at least the 20 octets of a plain IPv4 header. -/
 theorem ip_ready_header_least_length {host : _} {rq : IpSend U32 Unit} {hd : layer.Header (Frame U32)}

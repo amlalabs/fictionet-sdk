@@ -384,31 +384,12 @@ theorem ip_wrap_length {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
       simp only [hSrc, hDst] at h
       iterate 3 obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       obtain ⟨df, _, h⟩ := Library.bind_ok_inv h
-      cases df with
-      | Set =>
-        obtain ⟨⟨_, _⟩, hw, h⟩ := Library.bind_ok_inv h
-        cases (Library.ok_pair_inj h).2
-        exact ipv4_write_length hw
-      | Clear =>
-        obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨⟨o, _⟩, _, h⟩ := Library.bind_ok_inv h
-        simp only [uncurry_apply_pair] at h
-        cases o with
-        | none =>
-          obtain ⟨b, _, h⟩ := Library.bind_ok_inv h
-          cases b with
-          | true =>
-            simp only [↓reduceIte] at h
-            exact congrArg Slice.length (Library.ok_pair_inj h).2.symm
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at h
-            obtain ⟨_, hu, h⟩ := Library.bind_ok_inv h
-            cases (Library.ok_pair_inj h).2
-            exact slice_update_length hu
-        | some _ =>
-          obtain ⟨⟨_, _⟩, hw, h⟩ := Library.bind_ok_inv h
-          cases (Library.ok_pair_inj h).2
-          exact ipv4_write_length hw
+      obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+      obtain ⟨⟨_, _⟩, hw, h⟩ := Library.bind_ok_inv h
+      cases (Library.ok_pair_inj h).2
+      exact ipv4_write_length hw
     | V6 _ =>
       simp only [hSrc, hDst] at h
       exact congrArg Slice.length (Library.ok_pair_inj h).2.symm

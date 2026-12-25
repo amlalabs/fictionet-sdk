@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredPathCalls
-import StackProofs.Top.Glue.PollIpWantClockFrame
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv
 import IpLayer.Top.Pads
 import IpLayer.Lemmas.Expire
 import StackProofs.Lemmas.HeadlineResolution
@@ -201,15 +201,10 @@ theorem ipEvolvedInv_want_of_header
     (hHeader : ∃ o, Host.header_for (StackEffect.Tx.ipMem R MB) s.host rq = ok o) :
     ∃ s', (StackDriven.Prepare.ipTakes R MB).LayerInst.want s now rq = ok s' ∧
       s'.host.now = s.host.now ∧ IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' q := by
-  obtain ⟨s', want, rfl | ⟨wake, deadline, bound, rfl⟩⟩ :=
-    ip_want_of_header (q := q)
-      now rq hinv.cfgEq hinv.nowBelowMax hinv.ident4Clock
-      hinv.ident4Deadline hinv.pmtu4 hHeader
-  · exact ⟨_, want, rfl, hinv⟩
-  · exact ⟨_, want, rfl, { hinv with
-      pmax := hinv.pmax.frame rfl rfl rfl
-      routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-      ident4Deadline := bound }⟩
+  obtain ⟨wake, want⟩ := want_of_header (StackEffect.Tx.ipMem R MB) now hHeader
+  exact ⟨_, want, rfl, { hinv with
+    pmax := hinv.pmax.frame rfl rfl rfl
+    routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩ }⟩
 
 /-- Complete `MeetsRfc.want` clause on `IpEvolvedRel` from `Host.header_for` totality. -/
 theorem ipEvolvedRel_want_spec

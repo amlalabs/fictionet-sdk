@@ -52,6 +52,7 @@ structure SenderWrote4 (host : HostConfig) (c : Config) (rq : IpSend U32 Unit) (
   identification_eq : dg.header.identification.toNat = identification.val
   key_eq : Ipv4IdKey dg =
     ((core.num.U32.from_be_bytes s).val, (core.num.U32.from_be_bytes d).val, rq.protocol.val)
+  df_eq : dg.header.df = (sendOf rq (wire (out.val.drop 20))).df4 floorHeld
   atomic : (sendOf rq (wire (out.val.drop 20))).df4 floorHeld = true → Ipv4Atomic dg
   built : Ipv4Built host clockMs (sendOf rq (wire (out.val.drop 20))) dg (floorHeld := floorHeld)
 
@@ -62,7 +63,7 @@ private theorem senderWrote4 {host : HostConfig} {c : Config} {held : List Cidr4
     (built : Ipv4Built host clockMs (sendOf rq (wire (out.val.drop 20))) dg (floorHeld := floorHeld)) :
     SenderWrote4 host c rq s d out clockMs out' dg floorHeld identification :=
   ⟨written.write_eq, written.length_eq, written.drop_eq, written.encodes, written.total_length,
-    written.tos_eq, written.identification_eq, written.key_eq, written.atomic, built⟩
+    written.tos_eq, written.identification_eq, written.key_eq, written.df_eq, written.atomic, built⟩
 
 /-- The datagram written for a send from `s`, and that the host with the source among its own
 may send it. -/

@@ -68,7 +68,9 @@ theorem ip_driven_meets_rfc
         (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
           mem)
         (IpLayerTop.ipTransportApi mem)
-        (FictionetSpec.Ip.Host.Whole.whole
+        (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
                   (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                     config.reassembly_timeout_ms config.loopback
                     (addrs4.val.map fun e => (e.address, e.«prefix»))
@@ -84,14 +86,18 @@ theorem ip_driven_meets_rfc
         (fun rd n => n = rd.bytes.val) true ∧
       (∀ {s l h} (now : U64) {host'}, Rel s l h → Host.path_mtu_clock mem s.host now = ok host' →
         ∃ es, Rel { s with host := host' } (l ++ es) h ∧
-          (FictionetSpec.Ip.Host.Whole.whole
+          (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
                     (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                       config.reassembly_timeout_ms config.loopback
                       (addrs4.val.map fun e => (e.address, e.«prefix»))
                       (addrs6.val.map fun e => (e.address, e.«prefix»))
                       groups4.val groups6.val)
                     RfcFormIpReading.ipHostChoices).At
-            ((FictionetSpec.Ip.Host.Whole.whole
+            ((FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
                       (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
@@ -99,21 +105,27 @@ theorem ip_driven_meets_rfc
                         groups4.val groups6.val)
                       RfcFormIpReading.ipHostChoices).clock l now) es ∧
           Machines.Calls.OnTime
-            (FictionetSpec.Ip.Host.Whole.whole
+            (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
                       (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
                         groups4.val groups6.val)
                       RfcFormIpReading.ipHostChoices) l es
-            ((FictionetSpec.Ip.Host.Whole.whole
+            ((FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
                       (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
                         groups4.val groups6.val)
                       RfcFormIpReading.ipHostChoices).clock l now)
-            ((FictionetSpec.Ip.Host.Whole.whole
+            ((FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
                       (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
@@ -122,14 +134,18 @@ theorem ip_driven_meets_rfc
                       RfcFormIpReading.ipHostChoices).clock l now)) ∧
       (∀ {s l h} (now : U64), Rel s l h → s.host.now.val ≤ now.val →
         ∃ s' es, Ip.expire mem s now = ok s' ∧ Rel s' (l ++ es) h ∧
-          (FictionetSpec.Ip.Host.Whole.whole
+          (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
                     (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                       config.reassembly_timeout_ms config.loopback
                       (addrs4.val.map fun e => (e.address, e.«prefix»))
                       (addrs6.val.map fun e => (e.address, e.«prefix»))
                       groups4.val groups6.val)
                     RfcFormIpReading.ipHostChoices).At
-            ((FictionetSpec.Ip.Host.Whole.whole
+            ((FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
                       (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
@@ -137,21 +153,27 @@ theorem ip_driven_meets_rfc
                         groups4.val groups6.val)
                       RfcFormIpReading.ipHostChoices).clock l now) es ∧
           Machines.Calls.OnTime
-            (FictionetSpec.Ip.Host.Whole.whole
+            (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
                       (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
                         groups4.val groups6.val)
                       RfcFormIpReading.ipHostChoices) l es
-            ((FictionetSpec.Ip.Host.Whole.whole
+            ((FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
                       (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
                         groups4.val groups6.val)
                       RfcFormIpReading.ipHostChoices).clock l now)
-            ((FictionetSpec.Ip.Host.Whole.whole
+            ((FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
                       (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
@@ -160,7 +182,9 @@ theorem ip_driven_meets_rfc
                       RfcFormIpReading.ipHostChoices).clock l now)) ∧
       (∀ {s l h}, Rel s l h →
         s.host.now.val =
-          (FictionetSpec.Ip.Host.Whole.whole
+          (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+          (FictionetSpec.Ip.Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter
+            (EndpointsProofs.foldKey config.ipv4_id_key) id4.BUCKETS.val))
                     (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                       config.reassembly_timeout_ms config.loopback
                       (addrs4.val.map fun e => (e.address, e.«prefix»))
@@ -180,16 +204,18 @@ theorem ip_driven_meets_rfc
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
   refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
     ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl⟩,
-    ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH,
+    ip_meets_rfc_exceptIds4 mem H config addrs4.val g4' g6' hH,
     fun now _ rel run => ?_, fun now rel hle => ?_, fun rel => ?_⟩
   · obtain ⟨c, e6, hc, rel⟩ := rel
     obtain ⟨es, rel', at', on⟩ := ip_tick_keeps mem H c addrs4.val e6 g4' g6' now rel run
-    exact ⟨es, ⟨c, e6, hc, rel'⟩, at', on⟩
+    have rel'' : IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True) _ _ _ := ⟨c, e6, hc, rel'⟩
+    exact ⟨es, rel'', by rw [ipRfcIds4_clock]; exact at', by rw [ipRfcIds4_clock]; exact rel''.onTime_ids4 on⟩
   · obtain ⟨c, e6, hc, rel⟩ := rel
     obtain ⟨s', es, run, rel', -, at', on, -⟩ :=
       ip_expire_keeps mem H c addrs4.val e6 g4' g6' now rel hle
-    exact ⟨s', es, run, ⟨c, e6, hc, rel'⟩, at', on⟩
+    have rel'' : IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True) _ _ _ := ⟨c, e6, hc, rel'⟩
+    exact ⟨s', es, run, rel'', by rw [ipRfcIds4_clock]; exact at', by rw [ipRfcIds4_clock]; exact rel''.onTime_ids4 on⟩
   · obtain ⟨c, e6, hc, q, hrq⟩ := rel
-    exact ⟨hrq.now_eq, by rw [hrq.inv.cfgEq]; exact hc⟩
+    exact ⟨by rw [ipRfcIds4_latest]; exact hrq.now_eq, by rw [hrq.inv.cfgEq]; exact hc⟩
 
 end IpLayerDriven

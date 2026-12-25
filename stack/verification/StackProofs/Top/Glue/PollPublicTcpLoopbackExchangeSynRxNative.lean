@@ -43,9 +43,9 @@ private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 /-- `Tcp.find_for` selects the listening server row (`row 0`) for the client SYN
 when `serverPort ≠ clientPort`. -/
 theorem loopback_find_for_syn
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort)
     (synTx : BareIpLoopbackSynTxOutcome opened)

@@ -26,14 +26,14 @@ theorem ipRelWithCompletion_call
     ∃ answer written events, (ipTotalApi mem).call ip now request = ok (answer, written) ∧
       IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct written (log ++ events)
         (calls ++ [.above (.call request), .up (.answer answer)]) ∧
-      let rfc := ipRfcWithCompletion hosts ipChoices
+      let rfc := ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)
       rfc.At (rfc.clock log now) events ∧
         OnTime rfc log events (rfc.clock log now) (rfc.clock log now) := by
   have transport (admitted : (ipTransportApi mem).admits ip request) :
       ∃ answer written events, (ipTotalApi mem).call ip now request = ok (answer, written) ∧
         IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct written (log ++ events)
           (calls ++ [.above (.call request), .up (.answer answer)]) ∧
-        let rfc := ipRfcWithCompletion hosts ipChoices
+        let rfc := ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)
         rfc.At (rfc.clock log now) events ∧
           OnTime rfc log events (rfc.clock log now) (rfc.clock log now) := by
     obtain ⟨answer, written, events, run, reached, atTime, onTime⟩ :=

@@ -2,7 +2,7 @@
 //! what each of them leaves of the receive limit, of `any_ip` and of the clock, read back by public
 //! calls alone.
 
-use fictionet_core::{Address, DadSource, NdSource, PortSource};
+use fictionet_core::{Address, DadSource, Ipv4IdKey, NdSource, PortSource};
 use fictionet_layer_ip::given::{GivenCidr, GivenRoute};
 use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::InterfaceOf;
@@ -50,6 +50,7 @@ fn iface(medium: Medium, address: Option<[u8; 6]>) -> Iface {
             dad: DadSource::new([2; 32]),
         },
         PortSource::new([3; 32]),
+        Ipv4IdKey::new([4; 32]),
         &mut wire,
         Instant::from_millis(7),
     )

@@ -161,9 +161,10 @@ inductive Rechecked (c₀ : Config) (pick : RoutePick) (st : IpHost) (which : Bo
 
 /-- The first message owed leaves (`sent`), or the link refuses it: by the first hop its path had at
 the clock that hop was found (`IpHost.picked`), from an address the host may send from now. An IPv4 datagram that is sent is
-recorded, its Identification unique (RFC 6864 4.3), as in `Step.out`; no entry is made for its hop. One that may not be fragmented is no longer than the path is known to take
-(RFC 1191 3: "after receiving a Datagram Too Big message, a host MUST attempt to avoid eliciting more such
-messages"); `sendLimit` does not say it, since `discover4` is false for this host. -/
+recorded, and the datagrams sent, each its own draw, keep what this host keeps of RFC 6864 4.3 (`countedIds4`, as in `KeptIds4`;
+`rfc/ip/DEVIATIONS.md`, "IPv4 Identification repeats once a counter wraps"); no entry is made for its hop. One that may not be
+fragmented is no longer than the path is known to take (RFC 1191 3: "after receiving a Datagram Too Big message, a host MUST
+attempt to avoid eliciting more such messages"); `sendLimit` does not say it, since `discover4` is false for this host. -/
 def Leaves (c₀ : Config) (pick : RoutePick) (st : IpHost) (now : Nat) (f : StackBoundary.Frame)
     (sent : Bool) (st' : IpHost) : Prop :=
   let cfg := st.hostConfig c₀
@@ -176,7 +177,8 @@ def Leaves (c₀ : Config) (pick : RoutePick) (st : IpHost) (now : Nat) (f : Sta
     ∃ added : List (Nat × Nat × Ipv4Datagram),
     (if sent && !(frameKey f).ipv6 then ∃ d, ipv4Meaning f.bytes false ipChoices.timestampOption = some d ∧
         added = (if d.header.fragmentOffset.toNat = 0 then [(now, cfg.mdl, d)] else []) ∧
-        Ipv4IdentificationUniqueEach (st.q.sent4 ++ added) ∧
+        (let all := st.q.sent4 ++ added;
+          countedIds4 c₀ (all.map (·.2.2)) (all.zipIdx.map fun x => (x.1.1, x.1.2.1, x.2))) ∧
         (d.header.df = true → f.bytes.length ≤ st.q.pmtu4.limit cfg.mtu4 d.header.dst)
       else added = []) ∧
     st' = { st with
@@ -200,13 +202,13 @@ def _root_.FictionetSpec.Ip.Host.Whole.Ev.named : Whole.Ev → Option Nat
 def IpHost.OnTime (st : IpHost) (ev : Whole.Ev) : Prop := ∀ t, ev.named = some t → t = st.clock
 
 /-- An event about a datagram, a SEND or a path, that is no Redirect and no call: `TakenStep` for the host
-on the event's own path at the clock (`hostFor`), with every message it leaves owed by its first hop. The route
-cache of this host holds Redirects only, so `routes` is not `Step`'s. -/
+on the event's own path at the clock (`hostFor`), its IPv4 Identifications taken from counters (`CountedIds4`), with every message
+it leaves owed by its first hop. The route cache of this host holds Redirects only, so `routes` is not `Step`'s. -/
 def EventStep (c₀ : Config) (pick : RoutePick) (st : IpHost) (ev : Whole.Ev) (routes : List RouteEntry)
     (st' : IpHost) : Prop :=
   ¬ ev.SetsHost ∧ ¬ ev.Reconfig ∧ st.OnTime ev ∧
   ∃ k q' new picked errors4, ev.path = some k ∧
-    (TakenStep (st.hostFor c₀ pick st.clock ev k) (st.hostRouting c₀ pick st.clock k) ipChoices st.q ev q' ∨
+    (CountedIds4 c₀ (TakenStep (st.hostFor c₀ pick st.clock ev k) (st.hostRouting c₀ pick st.clock k) ipChoices) st.q ev q' ∨
       (q' = st.q ∧ UnreadBack6 (st.hostFor c₀ pick st.clock ev k) ev)) ∧
     st' = { st with picked, errors4, q := { q' with paths := { q'.paths with routes } } } ∧ Owes c₀ pick st st' new
 

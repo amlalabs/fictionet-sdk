@@ -462,8 +462,6 @@ theorem IpNativeRoutedInv.set_now_monotone
           obtain ⟨hHeld, t₀, ht₀, hhop, hlim⟩ := h.routeCache.last6_valid src dst nh hl
           exact ⟨hHeld, t₀, ht₀.trans hle, hhop, hlim⟩ }
     limitLeNow := h.limitLeNow.trans hle, nowBelowMax := hcall_lt
-    ident4Clock := h.ident4Clock.advance hle
-    ident4Deadline := h.ident4Deadline.trans (Nat.add_le_add_right hle _)
     sent4Ids := h.sent4Ids.advance hle, agedLe := h.agedLe.trans hle }⟩
 
 /-- Unconditional `Sending.Later` clause on `IpNativeRoutedInv`. -/
@@ -483,11 +481,9 @@ theorem ipNativeRoutedInv_header_later_clause
   have hWantLayer : (ipLayer R MB).want s now rq = ok s'' := hWant
   obtain ⟨hArmed, w0, hWake0, hw0Ne⟩ :=
     header_spec_later (ipMem R MB) s rq (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) hLater hinv.owed now s'' hWantLayer
-  obtain ⟨s'', hWantSpec, hShape⟩ :=
-    ip_want_of_header_within now rq hinv.nowBelowMax hinv.ident4Clock hinv.ident4Deadline
-      hinv.pmtu4 ⟨.Later, hLater⟩
-  cases Library.ok_inj (hWantSpec.symm.trans hWant)
-  have hNowEq : s''.host.now = s.host.now := by rcases hShape with rfl | ⟨_, _, _, rfl⟩ <;> rfl
+  have hNowEq : s''.host.now = s.host.now := by
+    obtain ⟨_, rfl⟩ := IpEffect.want_only_updates_wake (ipMem R MB) hWantLayer
+    rfl
   refine ⟨Or.inl ⟨w0, hWake0, hw0Ne⟩, fun s3 hPrep => ?_⟩
   exact ipNative_prepare_none_wake_finite_of_armed (by rw [hNowEq]; exact hinv.nowBelowMax)
     (by rw [hNowEq]; simpa [Machines.callTime] using hArmed) hPrep

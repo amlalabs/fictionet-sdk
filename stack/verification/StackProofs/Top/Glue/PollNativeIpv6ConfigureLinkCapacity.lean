@@ -14,9 +14,9 @@ namespace StackGlue.Poll
 The native Link owns the first four in request order. The staged IP table
 contains all five CIDRs with no assignment notice consumed. -/
 theorem native_1500_configure_five_static_ipv6
-    (sources : fictionet_layer_link.Sources) (now : U64) :
+    (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : U64) :
     ∃ before after : Stack 7172#usize 6000#usize,
-      Stack.new 7172#usize 6000#usize .Ip (Array.repeat 6#usize 0#u8) 1500#usize sources now =
+      Stack.new 7172#usize 6000#usize .Ip (Array.repeat 6#usize 0#u8) 1500#usize sources ipv4Ids now =
         ok (some before) ∧
       NativeIpv6OnlyConfigure before after fiveStaticIpv6Table 5#usize ∧
       nativeLinkOwnAddresses after.link = [2#u128, 3#u128, 4#u128, 5#u128] ∧
@@ -25,10 +25,10 @@ theorem native_1500_configure_five_static_ipv6
       discovery.Link.request linkMem after.link before.last_now (.Install 6#u128 false none none) =
         ok after.link := by
   let mac := Array.repeat 6#usize 0#u8
-  obtain ⟨before, started⟩ := standard_stack_constructor .Ip mac (mtu := 1500#usize) (by decide) (by decide) sources now rfl
-  have fresh := native_contrast_fresh_stack sources now 1500#usize (by decide) started
+  obtain ⟨before, started⟩ := standard_stack_constructor .Ip mac (mtu := 1500#usize) (by decide) (by decide) sources ipv4Ids now rfl
+  have fresh := native_contrast_fresh_stack sources ipv4Ids now 1500#usize (by decide) started
   obtain ⟨⟨arenas, link, _, linkNew, linkEq⟩, _⟩ :=
-    stack_new_initial_parts .Ip mac 1500#usize sources now before started
+    stack_new_initial_parts .Ip mac 1500#usize sources ipv4Ids now before started
   obtain ⟨_, _, _, advance⟩ :=
     bareIpConfigBundlePack_of_new memory.Config.DEFAULT arenas mac sources _ link linkNew
   obtain ⟨_, silent⟩ := advance now

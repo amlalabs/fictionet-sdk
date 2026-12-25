@@ -84,11 +84,12 @@ theorem reads_held6 {k : Key} {entry : Reassembly} {made : Slice U8} {cast : fic
   have small : ∀ {pr pos}, Accepted6 wide (wire made.val) pr pos →
       ¬ Dropped6 (hostConfigTaking (st.hostConfig c₀) taken) st.q.loopback (wire made.val) :=
     fun accepted => by rw [host, loopback]; exact accepted.not_dropped (by omega)
-  have step : ∀ {ev : Whole.Ev}, ¬ ev.SetsHost → ¬ ev.Reconfig → endsReasm4 ev = false →
+  have step : ∀ {ev : Whole.Ev}, ¬ ev.SetsHost → ¬ ev.Reconfig → endsReasm4 ev = false → ev.readsIds4 = false →
       TakenStep wide h.host ipChoices st.q ev (released st.q k) →
       IpNativeRoutedStep c₀ st (routedEv ev now taken none)
-        { st with q := released st.q k } := fun quiet ordinary other run =>
-    routedEv_step (router := none) to_ quiet ordinary other (fun _ => .inl aged.symm) nofun (by rw [host]; exact run)
+        { st with q := released st.q k } := fun quiet ordinary other silent run =>
+    routedEv_step (router := none) to_ quiet ordinary other (fun _ => .inl aged.symm) nofun
+      (by rw [host]; exact run) silent
   obtain ⟨n, z, body, code, key, live, fits, finished, bytes, ecn, full, group⟩ := whole
   obtain ⟨_, run, post⟩ :=
     v6_held_taking (c := h.config) (configOk_withTaken6 cfgOk takenFor6_unicast) rfl cast made addressed
@@ -97,7 +98,7 @@ theorem reads_held6 {k : Key} {entry : Reassembly} {made : Slice U8} {cast : fic
     ⟨pos, out, pr, x, accepted, received, reads, answer, -⟩
   · obtain ⟨_, accepted, _⟩ := id received
     refine ⟨.completeReasm6 k (wire made.val) (cast != .Unicast) (.transport pr record), .upward (.transport pr record),
-      .inl ⟨_, rfl⟩, ⟨step (by not_sets_host) id rfl ⟨entry, n, z, body, code, inside, key, live, fits, finished, bytes,
+      .inl ⟨_, rfl⟩, ⟨step (by not_sets_host) id rfl rfl ⟨entry, n, z, body, code, inside, key, live, fits, finished, bytes,
         ecn, full, group, received, noIcmp,
         fun position kept => (Whole.Accepted6.not_fragment accepted position kept).elim, rfl⟩, ?_,
         owedByRoute_none rfl⟩, by rw [(routedEv_shows _ _ _ _).2.2.1]; rfl, reads, accepted.1, fun protocol d same => ?_⟩
@@ -108,7 +109,7 @@ theorem reads_held6 {k : Key} {entry : Reassembly} {made : Slice U8} {cast : fic
       rw [length, List.take_of_length_le (wire_length made.val).le] at packet
       exact ⟨(Slice.eq_iff _ _).mpr (IpLayerDropTo.wire_inj packet), link⟩
   · refine ⟨.completeReasmIcmp6 now.val k (wire made.val) (cast != .Unicast) out (.toUpperLayer pr x) [], .upward out,
-      .inr ⟨_, _, rfl⟩, ⟨step (by not_sets_host) id rfl ⟨entry, n, z, body, code, inside, key, live, fits, finished,
+      .inr ⟨_, _, rfl⟩, ⟨step (by not_sets_host) id rfl rfl ⟨entry, n, z, body, code, inside, key, live, fits, finished,
         bytes, ecn, full, group, received, pos, st.q.paths, st.q.sent6Frag, accepted, answer st.q _ _ _ _,
         by simp [released]⟩, ?_, owedByRoute_none rfl⟩, ?_, reads, accepted.1, ?_⟩
     · unfold Reasoned6

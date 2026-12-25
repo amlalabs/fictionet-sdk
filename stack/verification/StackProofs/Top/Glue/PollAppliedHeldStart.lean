@@ -37,15 +37,15 @@ private theorem none_taken {before out : Stack R MB} {v4 : Array Cidr4 8#usize} 
 
 /-- **`InterfaceOf::new`** makes an interface that holds no address. -/
 theorem AppliedHeld.start {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {dev dev' : D}
+    {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
     {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (new : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev')) :
+    (new : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some s, dev')) :
     AppliedHeld s iface.Addressing.NONE := by
-  have facts := iface_new_initial_facts driver address sources ports dev dev' now s new
+  have facts := iface_new_initial_facts driver address sources ports ipv4Ids dev dev' now s new
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, made, link, _⟩ := facts.readback
   obtain ⟨_, _, _, addresses, broadcasts, _, _, own, _⟩ := link_new_initial_fields _ _ _ _ _ _ made
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, ip, _⟩ :=
-    ip_native_evolved_inv_of_iface_new driver address sources ports dev dev' now s new
+    ip_native_evolved_inv_of_iface_new driver address sources ports ipv4Ids dev dev' now s new
   obtain ⟨_, whole, _, front⟩ := ip.addr4
   exact {
     link := by

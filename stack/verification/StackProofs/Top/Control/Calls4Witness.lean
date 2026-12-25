@@ -42,9 +42,9 @@ private theorem new_stack : ∃ (s : Stack R0 MB0) (c₀ : Config) (ctor : Whole
   let sources : fictionet_layer_link.Sources :=
     { nd := { seed := Std.Array.repeat 32#usize 0#u8 }, dad := { seed := Std.Array.repeat 32#usize 0#u8 } }
   obtain ⟨driver, s, -, made, -⟩ := standard_bare_ip_interface_witness sources
-    { seed := Std.Array.repeat 32#usize 0#u8 } { micros := 0#i64 }
+    { seed := Std.Array.repeat 32#usize 0#u8 } { seed := Std.Array.repeat 32#usize 0#u8 } { micros := 0#i64 }
   obtain ⟨_, _, -, -, -, -, -, -, rel⟩ :=
-    ipNativeUnifiedRel_start_of_iface_new driver none sources _ () () _ s made
+    ipNativeUnifiedRel_start_of_iface_new driver none sources _ _ () () _ s made
   obtain ⟨_, s₀, _, fresh, _⟩ := Unspaced.made
   exact ⟨{ s.stack with link := at5500 s₀ }, _, _, fresh.takes, rel⟩
 

@@ -64,7 +64,8 @@ theorem routed_loopback_restack (r0 r1 r0' r1' : routes.Route4) (s : Stack R0 MB
       next.link = { s.link with addresses := linkPlaces } ∧
       next.last_now = s.last_now ∧ next.ip.reasm = s.ip.reasm ∧ next.ip.host.now = s.ip.host.now ∧
       next.ip.host.payload_max = (1480#u32, 1460#u32) ∧
-      next.ip.host.six.changes = core.num.U64.wrapping_add s.ip.host.six.changes 1#u64 := by
+      next.ip.host.six.changes = core.num.U64.wrapping_add s.ip.host.six.changes 1#u64 ∧
+      next.ip.host.config.ipv4_id_key = s.ip.host.config.ipv4_id_key := by
   have input : RoutedConfigureInput s s.link := {
     loop0 := routed_configure_loop0_one s.link restack.linkCount restack.linkHead
     medium := ready.medium
@@ -81,7 +82,6 @@ theorem routed_loopback_restack (r0 r1 r0' r1' : routes.Route4) (s : Stack R0 MB
     neighboursUsed := restack.neighboursUsed
     ndEmpty := restack.ndEmpty
     turn := ready.turn
-    identRetry := ready.identRetry
     reassembly := ready.reassembly
     resolution := ready.resolution
     noPmtu4 := ready.noPmtu4
@@ -91,16 +91,16 @@ theorem routed_loopback_restack (r0 r1 r0' r1' : routes.Route4) (s : Stack R0 MB
     host6Empty := ready.v6Len
     addressLimit := restack.addressLimit
     routeLimit := restack.routeLimit
-    config := by rw [ready.config]
+    config := congrArg (fun c : Config => { c with gateway4 := routedDefault4 }) ready.config
     linkMtu6 := restack.linkMtu6
     icmpEmpty := ready.icmpEmpty
     sixEmpty := restack.sixEmpty
     sixGateway := restack.sixGateway
     sixRouter := restack.sixRouter }
   obtain ⟨next, linkPlaces, run, ready', restack', frameLink, frameNow, frameReasm, frameIpNow, framePayload,
-    frameChanges⟩ := routed_loopback_stack_configure_from r0' r1' s s.link input
+    frameChanges, frameKey⟩ := routed_loopback_stack_configure_from r0' r1' s s.link input
   refine ⟨next, linkPlaces, run, ready', restack', ?_, frameNow, frameReasm, frameIpNow, framePayload,
-    frameChanges⟩
+    frameChanges, frameKey⟩
   rw [frameLink, ← restack.linkCount, ← restack.arpDue]
 
 #print axioms routed_loopback_restack

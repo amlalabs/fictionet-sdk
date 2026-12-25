@@ -14,25 +14,16 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-private theorem header4_now_ready_and_fits
-    {s : StackDriven.IpState R MB} {rq : IpSend U32 Unit} {src dst : U32}
+private theorem header4_now_fits
+    {s : StackDriven.IpState R MB} {rq : IpSend U32 Unit} {dst : U32}
     {address : Option addresses.Address} {hd : layer.Header (fictionet_interface_packets.Frame U32)}
-    (header : Host.header4 (ipMem R MB) s.host rq src dst address = ok (.Now hd)) :
-    IpEffect.Ready4 (ipMem R MB) s.host rq src dst ∧
-      ∃ most, Host.payload_max4 (ipMem R MB) s.host dst = ok most ∧ rq.payload.val ≤ most.val := by
-  refine ⟨IpEffect.header4_ready (ipMem R MB) header, ?_⟩
-  unfold fictionet_layer_ip.Host.header4 at header
-  obtain ⟨most, limit, tail⟩ := CodecMeaning.bind_eq_ok header
-  obtain ⟨answer, offered, tail⟩ := CodecMeaning.bind_eq_ok tail
-  cases answer with
-  | Now offer =>
-    have run := (IpEffect.header_to_effect rq v4.HEADER most address (.Now offer)).mp offered
-    cases run with
-    | now within _ _ => exact ⟨most, limit, by scalar_tac⟩
-  | Later => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq, reduceCtorEq] at tail
-  | Never _ => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq, reduceCtorEq] at tail
+    (header : Host.header4 (ipMem R MB) s.host rq dst address = ok (.Now hd)) :
+    ∃ most, Host.payload_max4 (ipMem R MB) s.host dst = ok most ∧ rq.payload.val ≤ most.val := by
+  obtain ⟨most, limit, offered⟩ := IpEffect.header4_run (ipMem R MB) header
+  cases (IpEffect.header_to_effect rq v4.HEADER most address (.Now hd)).mp offered with
+  | now within _ _ => exact ⟨most, limit, by scalar_tac⟩
 
-private theorem header_for_now_ready_and_fits4
+private theorem header_for_now_fits4
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
@@ -41,17 +32,14 @@ private theorem header_for_now_ready_and_fits4
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd)) :
-    let src := core.num.U32.from_be_bytes sa
-    let dst := core.num.U32.from_be_bytes da
-    IpEffect.Ready4 (ipMem R MB) s.host rq src dst ∧
-      ∃ most, Host.payload_max4 (ipMem R MB) s.host dst = ok most ∧ rq.payload.val ≤ most.val := by
-  let src := core.num.U32.from_be_bytes sa
-  let dst := core.num.U32.from_be_bytes da
-  have routed {top : U32} (run : IpEffect.Route4 (ipMem R MB) s.host rq top src dst (.Now hd)) :
-      IpEffect.Ready4 (ipMem R MB) s.host rq src dst ∧
-        ∃ most, Host.payload_max4 (ipMem R MB) s.host dst = ok most ∧ rq.payload.val ≤ most.val := by
+    ∃ most, Host.payload_max4 (ipMem R MB) s.host (core.num.U32.from_be_bytes da) = ok most ∧
+      rq.payload.val ≤ most.val := by
+  have routed {top : U32} (run : IpEffect.Route4 (ipMem R MB) s.host rq top
+      (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da) (.Now hd)) :
+      ∃ most, Host.payload_max4 (ipMem R MB) s.host (core.num.U32.from_be_bytes da) = ok most ∧
+        rq.payload.val ≤ most.val := by
     cases run with
-    | routed _ _ _ _ _ run => exact header4_now_ready_and_fits run
+    | routed _ _ _ _ _ run => exact header4_now_fits run
   have run := (IpEffect.header_for_effect (ipMem R MB) s.host rq (.Now hd)).mp header
   cases run with
   | unspecified dest src _ _ _ _ run | held dest src _ _ _ _ run =>
@@ -64,8 +52,8 @@ private theorem header_for_now_ready_and_fits4
     exact routed (inv.taken_of_anyIp (top := top) holds ours run (by simp)).2
   | v6 dest _ _ | v6Refused dest _ => rw [destination] at dest; cases dest
 
-/-- The actual IPv4 offer supplies the next hop, payload bounds, and wrap
-readiness for replay with the same frame and persistent send history. -/
+/-- The actual IPv4 offer supplies the next hop, and payload bounds
+for replay with the same frame and persistent send history. -/
 theorem ipNative_route4_wrap_of_offered_header
     {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -90,7 +78,7 @@ theorem ipNative_route4_wrap_of_offered_header
        let after := { q with sent4 := q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] }
        IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' after ∧
        redirOf s'.host = redirOf s.host ∧
-       StaticRouteSendReplay cfg q (redirOf s.host) false ev after) := by
+       StaticRouteSendReplay4 cfg q (redirOf s.host) ev after) := by
   obtain ⟨answer, post⟩ := ipNativeEvolvedInv_header_v4 inv aged destination
   have same := Library.ok_inj (post.header_eq.symm.trans header)
   obtain ⟨_, _, _, bytes, traffic, offered, _, _⟩ := post.now hd same
@@ -101,12 +89,12 @@ theorem ipNative_route4_wrap_of_offered_header
   rw [← routeRows] at longest
   obtain ⟨ttl, sourceOk, destinationDefined, destinationNotLoopback⟩ :=
     ipNative_header_v4_arguments inv destination source header (by intro absurd; cases absurd)
-  obtain ⟨ready, most, limit, fits⟩ := header_for_now_ready_and_fits4 inv source destination header
+  obtain ⟨most, limit, fits⟩ := header_for_now_fits4 inv source destination header
   have length : hd.len.val = 20 := by rw [len]; rfl
   have bufferSize : out.length = 20 + rq.payload.val := by rw [size, bytes, length]
   obtain ⟨s', out', dg, wrap, outLen, payload, clock, longest, replay⟩ :=
     ipNative_route4_wrap_replay_of_choice inv aged source destination ttl sourceOk destinationDefined
-      destinationNotLoopback ready longest choice limit fits now out bufferSize
+      destinationNotLoopback longest choice limit fits now out bufferSize
   refine ⟨selected, s', out', dg, wrap, outLen, ?_, ?_, clock, ?_, ?_⟩
   · rw [wire_length]
     exact outLen.trans size

@@ -121,6 +121,7 @@ fn node(last: u8, seed: u64) -> Node {
             nd: fictionet_core::NdSource::new(nd),
             dad: fictionet_core::DadSource::new(dad),
         },
+        fictionet_core::Ipv4IdKey::new([7; 32]),
         0,
     )
     .expect("Stack::new succeeds");

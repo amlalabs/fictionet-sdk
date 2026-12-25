@@ -30,7 +30,7 @@ structure NetOpenStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (address : Std.Array U8 6#usize)
     (mtu : Usize)
     (loopback : Bool)
-    (sources : fictionet_layer_link.Sources)
+    (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (st : Stack R MB)
     (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey)
@@ -54,7 +54,7 @@ structure NetOpenStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (uhost : fictionet_layer_udp.memory.HostConfig)
     (uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD)
     (udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD) : Prop where
-  stack_new : netStackNew R MB medium address mtu loopback sources = ok (some st)
+  stack_new : netStackNew R MB medium address mtu loopback sources ipv4Ids = ok (some st)
   mtu_lo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val
   tcp_new : ∃ fresh installed, fictionet_layer_tcp.Tcp.new tmem tcfg tarenas key = ok (some fresh) ∧
     TcpLayerTopStart.InstallsCookieKey tmem fresh installed cookieKey ∧
@@ -72,7 +72,7 @@ structure NetOpenStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 /-- Parameterized open-API whole-stack safety theorem (`net_meets_rfc_open_of_link`). -/
 theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (hlink : LinkMeetsRfcProducer)
-    (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize) (loopback : Bool) (sources : fictionet_layer_link.Sources) (st : Stack R MB)
+    (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize) (loopback : Bool) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (st : Stack R MB)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (tBuf : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_BufferSliceU8Inst tmem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -84,7 +84,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD) (ucfg : fictionet_layer_udp.memory.Config)
     (uhost : fictionet_layer_udp.memory.HostConfig) (uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD)
     (udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD)
-    (hinit : NetOpenStackInit medium address mtu loopback sources st key cookieKey tmem tBuf tRuns tRows tOwed tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀) :
+    (hinit : NetOpenStackInit medium address mtu loopback sources ipv4Ids st key cookieKey tmem tBuf tRuns tRows tOwed tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀) :
     ∃ Rel, Rel (netStackOf st tcp₀ udp₀) [] [] ∧
       Machines.Calls.StackMeetsRfcBelow netRouted netLinkTakes (netIpTakes R MB)
         (netTcpTakes tmem) (netUdpTakes umem)
@@ -92,7 +92,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
         netLinkApi (netIpApi R MB) (StackHeadlineJoin.tcpHostApiOn tmem (UScalar.cast .U32 mtu))
         (netUdpApi umem)
         (netLinkRfc medium address sources mtu) _root_.Link.Calls.linkReading
-        (netIpRfc mtu loopback) RfcFormIpReading.ipReading
+        (netIpRfc mtu loopback ipv4Ids.seed) RfcFormIpReading.ipReading
         (TcpLayerTopJoin.openResolutionForm tcfg (UScalar.cast .U32 mtu) key cookieKey)
         TcpProtoSpec.HostCalls.tcpReading
         (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpResolutionReading
@@ -107,7 +107,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
         (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence (UScalar.cast .U32 mtu)))
         (some Udp.Host.udpArrivalEvidence) true := by
   obtain ⟨⟨larenas, _, hlink_new⟩, limits, ip_built, _, hip_build, hip_eq⟩ :=
-    net_stack_new_parts medium address mtu loopback sources st hinit.mtu_lo hinit.stack_new
+    net_stack_new_parts medium address mtu loopback sources ipv4Ids st hinit.mtu_lo hinit.stack_new
   obtain ⟨Rel₁, start₁, m₁, shape₁⟩ :=
     hlink fictionet_layer_link.memory.Config.DEFAULT larenas medium address sources
       (UScalar.cast .U32 mtu) st.link hlink_new
@@ -128,12 +128,12 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
       (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
       (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
-      (stackIpConfig mtu loopback) limits (stackIpArenas R MB)
+      (stackIpConfig mtu loopback ipv4Ids.seed) limits (stackIpArenas R MB)
       (emptySlice _) (emptySlice _) (emptySlice _) (emptySlice _)
       ip_built hip_build 1#u64
   rw [← hip_eq] at start₂
   have m₂' : Machines.Calls.MeetsRfc (netIpTakes R MB) (netIpApi R MB)
-      (netIpRfc mtu loopback) RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen
+      (netIpRfc mtu loopback ipv4Ids.seed) RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen
       (fun _ _ => True) (Machines.Calls.pairBack Udp.Host.udpBack) Rel₂
       (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true := by
     rw [← ipBackUp_eq_pairBack]
@@ -176,7 +176,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (fun _ _ _ _ _ _ _ _ => trivial)
   exact Machines.Calls.stack_meets_rfc_below
     (fun g T => StackIpLessons.ip_lessons (IpMem R MB) (okT := fun now => now = T) (valid := fun _ => True)
-      (I := Machines.Calls.Within Rel₂ (netIpRfc mtu loopback) (Machines.Calls.middles g) T)
+      (I := Machines.Calls.Within Rel₂ (netIpRfc mtu loopback ipv4Ids.seed) (Machines.Calls.middles g) T)
       (Machines.Calls.LearnsQuiet.pair
         (StackJoinParts.LearnsQuiet.within q₃ (fun r => r.with_too_big none) _ _ T)
         (StackJoinParts.LearnsQuiet.within q₄ (fun ⟨q, tagged, related, stable⟩ =>
@@ -193,7 +193,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     m₁ m₂' m₃ m₄
     (StackTcpHandOff.link_hands_v6_ok (Rel := Rel₁) _ _ _ _ _ _ _ _ _ (UScalar.cast .U32 mtu)
       (fun _ _ _ r => m₁.kept r))
-    (StackTcpHandOff.ip_hands_transport_evidence (Rel := Rel₂) (fun _ _ _ r => m₂'.kept r)
+    (StackTcpHandOff.ip_hands_transport_evidence (Rel := Rel₂) (fun _ _ _ r => IpLayerTop.kept_anyIds4 (m₂'.kept r))
       (UScalar.cast .U32 mtu))
     (fun s pr rq hd _ heq => IpLayerPads.pads_nothing (IpMem R MB) s pr rq hd trivial heq)
     (fun s pr rq hd _ heq => TcpLayerTop.pads_nothing tmem s pr rq hd trivial heq)
@@ -209,7 +209,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 /-- Parameterized open-API driven-run timeliness theorem (`net_on_time_open_of_link`). -/
 theorem net_on_time_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (hlink : LinkMeetsRfcProducer)
-    (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize) (loopback : Bool) (sources : fictionet_layer_link.Sources) (st : Stack R MB)
+    (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize) (loopback : Bool) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (st : Stack R MB)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (tBuf : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_BufferSliceU8Inst tmem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -221,7 +221,7 @@ theorem net_on_time_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD) (ucfg : fictionet_layer_udp.memory.Config)
     (uhost : fictionet_layer_udp.memory.HostConfig) (uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD)
     (udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD)
-    (hinit : NetOpenStackInit medium address mtu loopback sources st key cookieKey tmem tBuf tRuns tRows tOwed tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀)
+    (hinit : NetOpenStackInit medium address mtu loopback sources ipv4Ids st key cookieKey tmem tBuf tRuns tRows tOwed tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀)
     {T : Nat} {s} {D : List Nat}
     (run : Machines.Calls.DrivenReach
       (netStackT R MB tmem umem)
@@ -232,13 +232,13 @@ theorem net_on_time_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (netStackOf st tcp₀ udp₀) T s D) :
     StackOnTime StackIpTold.ipLessonCall StackIpTold.ipLessonAnswer netRouted
       (netLinkRfc medium address sources mtu) _root_.Link.Calls.linkReading
-      (netIpRfc mtu loopback) RfcFormIpReading.ipReading
+      (netIpRfc mtu loopback ipv4Ids.seed) RfcFormIpReading.ipReading
       (TcpLayerTopJoin.openResolutionForm tcfg (UScalar.cast .U32 mtu) key cookieKey)
       TcpProtoSpec.HostCalls.tcpReading
       (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpResolutionReading
       s T D := by
   obtain ⟨Rel, hstart, hm⟩ :=
-    net_meets_rfc_open_of_link hlink medium address mtu loopback sources st key cookieKey tmem tBuf tRuns tRows tOwed
+    net_meets_rfc_open_of_link hlink medium address mtu loopback sources ipv4Ids st key cookieKey tmem tBuf tRuns tRows tOwed
       tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀ hinit
   obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, tagged₀, start₄⟩, m₄⟩ :=
     UdpLayerTop.udp_meets_rfc_with_relation umem

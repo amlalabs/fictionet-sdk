@@ -17,12 +17,10 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
+namespace fictionet_core
+/-- [fictionet_core::endpoints::DOMAIN_IPV4_ID_START]
+    Source: 'base/core/src/endpoints.rs' -/
+@[global_simps, irreducible]
+def endpoints.DOMAIN_IPV4_ID_START : Std.U8 := 5#u8
 
-namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::id4::SLOTS]
-    Source: 'layers/ip/src/id4.rs' -/
-@[global_simps, irreducible] def id4.SLOTS : Std.Usize := 64#usize
-
-end fictionet_layer_ip
+end fictionet_core

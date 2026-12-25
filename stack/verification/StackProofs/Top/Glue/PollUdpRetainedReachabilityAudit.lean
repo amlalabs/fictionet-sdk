@@ -28,7 +28,7 @@ theorem constructor_retained_audit_base
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32}
     {tcpHost : fictionet_layer_tcp.Tcp TM B G C O} {tcpEntries : TE}
     {udpCfg : fictionet_layer_udp.memory.Config}
@@ -38,7 +38,7 @@ theorem constructor_retained_audit_base
     {boot : Bootstrap}
     (hRows : RowsOk udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (hBoot : udp.fictionet_layer_udpmemoryMemoryInst.BOOTSTRAP = ok boot)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startUdp : Udp.new udp.fictionet_layer_udpmemoryMemoryInst udpCfg udpHost udpArenas = ok (some udpState))
     (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss)) :
     let mem := udp.fictionet_layer_udpmemoryMemoryInst

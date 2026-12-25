@@ -11,7 +11,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_core::{DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
-use fictionet_net::iface::{LinkSources, Route, SocketArenas};
+use fictionet_net::iface::{Ipv4IdKey, LinkSources, Route, SocketArenas};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
@@ -365,6 +365,7 @@ fn config_at(address: HardwareAddress, last: u8) -> Config {
             nd: NdSource::new([last ^ 0x20; 32]),
             dad: DadSource::new([last ^ 0x30; 32]),
         },
+        Ipv4IdKey::new([6; 32]),
     )
     .udp_ports(UdpPortSource::new([last ^ 0x40; 32]))
 }

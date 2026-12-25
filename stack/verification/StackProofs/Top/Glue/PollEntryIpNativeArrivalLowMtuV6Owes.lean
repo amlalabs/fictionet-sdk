@@ -101,92 +101,19 @@ private theorem ip_prepare_from_leftOwed_native
     have hge : hx.now.val ≤ eff.val := by omega
     have hhy := htp.host_eq; subst hhy
     exact ⟨{ hx with now := eff }, htp.run, rfl, hinvx.with_now hge (by omega), hge, by change eff.val ≤ _; omega⟩
-  obtain ⟨h_mid, hmid_ok, hinv_mid, hmid_icmp, hmid_pmtu, hmid_now_le, hmid_now_ge⟩ :
-      ∃ h_mid : IpHostLowV6 R MB,
-        (if h_sn.ident4_wake != 0#u64 then
-          if h_sn.ident4_wake <= now1 then do
-            let (_, h1) ← Host.tick mem h_sn now1
-            ok (h1.config, h1.v4, h1.v4_len, h1.v6, h1.v6_len, h1.last4, h1.last6, h1.limit, h1.limit4, h1.icmp,
-              h1.payload_max, h1.routes4_len, h1.routes6_len, h1.now, h1.last4_until, h1.last6_until, h1.routes4,
-              h1.routes6, h1.want_wake, h1.redirect4_src, h1.redirect4_dst, h1.redirect4_tos, h1.redirect4_set,
-              h1.redirect4_gw, h1.groups4_len, h1.groups6_len, h1.groups4, h1.groups6, h1.pmtu6, h1.path_mtu_entries,
-              h1.has_pmtu4, h1.has_pmtu6, h1.ident4, 0#u64, h1.link_mtu6, h1.six, h1.acquiring4, h1.pmtu4,
-              h1.address_limits, h1.route_limits)
-          else if h_sn.ident4_wake <= h_sn.now then do
-            let (_, h1) ← Host.tick mem h_sn now1
-            ok (h1.config, h1.v4, h1.v4_len, h1.v6, h1.v6_len, h1.last4, h1.last6, h1.limit, h1.limit4, h1.icmp,
-              h1.payload_max, h1.routes4_len, h1.routes6_len, h1.now, h1.last4_until, h1.last6_until, h1.routes4,
-              h1.routes6, h1.want_wake, h1.redirect4_src, h1.redirect4_dst, h1.redirect4_tos, h1.redirect4_set,
-              h1.redirect4_gw, h1.groups4_len, h1.groups6_len, h1.groups4, h1.groups6, h1.pmtu6, h1.path_mtu_entries,
-              h1.has_pmtu4, h1.has_pmtu6, h1.ident4, 0#u64, h1.link_mtu6, h1.six, h1.acquiring4, h1.pmtu4,
-              h1.address_limits, h1.route_limits)
-          else
-            ok (h_sn.config, h_sn.v4, h_sn.v4_len, h_sn.v6, h_sn.v6_len, h_sn.last4, h_sn.last6, h_sn.limit,
-              h_sn.limit4, h_sn.icmp, h_sn.payload_max, h_sn.routes4_len, h_sn.routes6_len, h_sn.now,
-              h_sn.last4_until, h_sn.last6_until, h_sn.routes4, h_sn.routes6, h_sn.want_wake, h_sn.redirect4_src,
-              h_sn.redirect4_dst, h_sn.redirect4_tos, h_sn.redirect4_set, h_sn.redirect4_gw, h_sn.groups4_len,
-              h_sn.groups6_len, h_sn.groups4, h_sn.groups6, h_sn.pmtu6, h_sn.path_mtu_entries, h_sn.has_pmtu4,
-              h_sn.has_pmtu6, h_sn.ident4, h_sn.ident4_wake, h_sn.link_mtu6, h_sn.six, h_sn.acquiring4,
-              h_sn.pmtu4, h_sn.address_limits, h_sn.route_limits)
-        else
-          ok (h_sn.config, h_sn.v4, h_sn.v4_len, h_sn.v6, h_sn.v6_len, h_sn.last4, h_sn.last6, h_sn.limit,
-            h_sn.limit4, h_sn.icmp, h_sn.payload_max, h_sn.routes4_len, h_sn.routes6_len, h_sn.now,
-            h_sn.last4_until, h_sn.last6_until, h_sn.routes4, h_sn.routes6, h_sn.want_wake, h_sn.redirect4_src,
-            h_sn.redirect4_dst, h_sn.redirect4_tos, h_sn.redirect4_set, h_sn.redirect4_gw, h_sn.groups4_len,
-            h_sn.groups6_len, h_sn.groups4, h_sn.groups6, h_sn.pmtu6, h_sn.path_mtu_entries, h_sn.has_pmtu4,
-            h_sn.has_pmtu6, h_sn.ident4, h_sn.ident4_wake, h_sn.link_mtu6, h_sn.six, h_sn.acquiring4,
-            h_sn.pmtu4, h_sn.address_limits, h_sn.route_limits)) =
-        ok (h_mid.config, h_mid.v4, h_mid.v4_len, h_mid.v6, h_mid.v6_len, h_mid.last4, h_mid.last6, h_mid.limit,
-            h_mid.limit4, h_mid.icmp, h_mid.payload_max, h_mid.routes4_len, h_mid.routes6_len, h_mid.now,
-            h_mid.last4_until, h_mid.last6_until, h_mid.routes4, h_mid.routes6, h_mid.want_wake, h_mid.redirect4_src,
-            h_mid.redirect4_dst, h_mid.redirect4_tos, h_mid.redirect4_set, h_mid.redirect4_gw, h_mid.groups4_len,
-            h_mid.groups6_len, h_mid.groups4, h_mid.groups6, h_mid.pmtu6, h_mid.path_mtu_entries, h_mid.has_pmtu4,
-            h_mid.has_pmtu6, h_mid.ident4, h_mid.ident4_wake, h_mid.link_mtu6, h_mid.six, h_mid.acquiring4,
-            h_mid.pmtu4, h_mid.address_limits, h_mid.route_limits) ∧
-        IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h_mid } q ∧
-        h_mid.icmp = s.host.icmp ∧
-        (h_mid.pmtu6 = s.host.pmtu6 ∧ IpLayerPmtu.owedCount h_mid = IpLayerPmtu.owedCount s.host ∧
-         h_mid.payload_max = s.host.payload_max ∧ h_mid.config = s.host.config) ∧
-        h_mid.now.val ≤ max now1.val s.host.now.val ∧ s.host.now.val ≤ h_mid.now.val := by
-    by_cases hw : (h_sn.ident4_wake != 0#u64) = true
-    · simp only [hw, ↓reduceIte]
-      by_cases h1 : h_sn.ident4_wake <= now1
-      · obtain ⟨hy, hty, hyeq, hinvy, hge', hle'⟩ := htick_step h_sn hinv_sn hsn_now_le
-        let hz := { hy with ident4_wake := 0#u64 }
-        have hinvz : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := hz } q :=
-          { hinvy with pmax := hinvy.pmax.frame rfl rfl rfl
-                       routeCache := ⟨hinvy.routeCache.last4_empty, hinvy.routeCache.last6_valid⟩
-                       ident4Deadline := Nat.zero_le _ }
-        exact ⟨hz, by simp only [h1, ↓reduceIte]; rw [hty, bind_ok]; rfl, hinvz,
-          by change hy.icmp = _; rw [hyeq]; exact hsn_icmp,
-          by change hy.pmtu6 = _ ∧ IpLayerPmtu.owedCount hy = _ ∧ hy.payload_max = _ ∧ hy.config = _; rw [hyeq]; exact hsn_pmtu,
-          hle', le_trans hsn_now_ge hge'⟩
-      · by_cases h2 : h_sn.ident4_wake <= h_sn.now
-        · obtain ⟨hy, hty, hyeq, hinvy, hge', hle'⟩ := htick_step h_sn hinv_sn hsn_now_le
-          let hz := { hy with ident4_wake := 0#u64 }
-          have hinvz : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := hz } q :=
-            { hinvy with pmax := hinvy.pmax.frame rfl rfl rfl
-                         routeCache := ⟨hinvy.routeCache.last4_empty, hinvy.routeCache.last6_valid⟩
-                         ident4Deadline := Nat.zero_le _ }
-          exact ⟨hz, by simp only [h1, h2, ↓reduceIte]; rw [hty, bind_ok]; rfl, hinvz,
-            by change hy.icmp = _; rw [hyeq]; exact hsn_icmp,
-            by change hy.pmtu6 = _ ∧ IpLayerPmtu.owedCount hy = _ ∧ hy.payload_max = _ ∧ hy.config = _; rw [hyeq]; exact hsn_pmtu,
-            hle', le_trans hsn_now_ge hge'⟩
-        · exact ⟨h_sn, by simp only [h1, h2, ↓reduceIte], hinv_sn, hsn_icmp, hsn_pmtu, hsn_now_le, hsn_now_ge⟩
-    · exact ⟨h_sn, by simp only [hw, Bool.false_eq_true, ↓reduceIte], hinv_sn, hsn_icmp, hsn_pmtu, hsn_now_le, hsn_now_ge⟩
   obtain ⟨h_id, hid_ok, hinv_id, hid_icmp, hid_pmtu, hid_now_le, _⟩ :
-      ∃ h_id, Host.path_mtu_clock mem h_mid now1 = ok h_id ∧
+      ∃ h_id, Host.path_mtu_clock mem h_sn now1 = ok h_id ∧
         IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h_id } q ∧
         h_id.icmp = s.host.icmp ∧
         (h_id.pmtu6 = s.host.pmtu6 ∧ IpLayerPmtu.owedCount h_id = IpLayerPmtu.owedCount s.host ∧
          h_id.payload_max = s.host.payload_max ∧ h_id.config = s.host.config) ∧
         h_id.now.val ≤ max now1.val s.host.now.val ∧ s.host.now.val ≤ h_id.now.val := by
     rw [IpLayerPmtu.path_mtu_clock_eq]
-    by_cases hp : (h_mid.has_pmtu4 || h_mid.has_pmtu6) = true
-    · obtain ⟨hy, hty, hyeq, hinvy, hge', hle'⟩ := htick_step h_mid hinv_mid hmid_now_le
+    by_cases hp : (h_sn.has_pmtu4 || h_sn.has_pmtu6) = true
+    · obtain ⟨hy, hty, hyeq, hinvy, hge', hle'⟩ := htick_step h_sn hinv_sn hsn_now_le
       exact ⟨hy, by simp only [hp, ↓reduceIte]; rw [hty, bind_ok]; rfl, hinvy,
-        by rw [hyeq]; exact hmid_icmp, by rw [hyeq]; exact hmid_pmtu, hle', le_trans hmid_now_ge hge'⟩
-    · exact ⟨h_mid, by simp only [hp, Bool.false_eq_true, ↓reduceIte], hinv_mid, hmid_icmp, hmid_pmtu, hmid_now_le, hmid_now_ge⟩
+        by rw [hyeq]; exact hsn_icmp, by rw [hyeq]; exact hsn_pmtu, hle', le_trans hsn_now_ge hge'⟩
+    · exact ⟨h_sn, by simp only [hp, Bool.false_eq_true, ↓reduceIte], hinv_sn, hsn_icmp, hsn_pmtu, hsn_now_le, hsn_now_ge⟩
   have hfits_id : LeftOwed mem h_id now1 := by
     obtain ⟨entries, active, o, i, he, ha, hff, hpos⟩ := hfits
     refine ⟨entries, active, o, i, by rw [hid_pmtu.1]; exact he, by rw [hid_pmtu.2.1]; exact ha, ?_, hpos⟩
@@ -278,7 +205,7 @@ private theorem ip_prepare_from_leftOwed_native
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
     rw [call_time_eq, bind_ok]
     refine v6_low_bind hww ?_; simp only [lift, bind_ok]
-    refine v6_low_bind hsn_ok (v6_low_bind hmid_ok (v6_low_bind hid_ok ?_))
+    refine v6_low_bind hsn_ok (v6_low_bind hid_ok ?_)
     have hst_run : (if (h_id.icmp.len != 0#usize) = true then Host.settle_owed mem h_id now1 else ok h_id) = ok h2 := by
       simp only [hicmp_ne0, ↓reduceIte]; exact st.run
     exact v6_low_bind hst_run (v6_low_bind hexp_ok (v6_low_bind hfront_ok rfl))

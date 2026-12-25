@@ -20,7 +20,7 @@ impl Fixed<smoltcp::wire::HardwareAddress> for smoltcp::iface::Config {
 /// The settings of a net on `hardware`, with each source its own fixed
 /// 32 octets.
 pub const fn net_config(hardware: fictionet_net::wire::HardwareAddress) -> Config {
-    use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+    use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
     Config::new(
         hardware,
         IsnKey::new([1; 32]),
@@ -29,6 +29,7 @@ pub const fn net_config(hardware: fictionet_net::wire::HardwareAddress) -> Confi
             nd: NdSource::new([3; 32]),
             dad: DadSource::new([6; 32]),
         },
+        Ipv4IdKey::new([6; 32]),
     )
     .udp_ports(UdpPortSource::new([7; 32]))
 }

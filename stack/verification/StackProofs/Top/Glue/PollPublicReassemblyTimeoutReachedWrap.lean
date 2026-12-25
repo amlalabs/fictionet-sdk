@@ -1,11 +1,11 @@
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedExpire
-import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedRows
+import IpLayer.Effect.Identification4
 import IpLayer.Effect.Host.CacheHop4
 
 /-! # IP's `wrap`, the call that writes an identification
 
-A send without Don't Fragment writes one row of the identification table. It holds at least the
-stored setting and at least 120 seconds, from the clock of the call. -/
+A send without Don't Fragment draws from one counter of the IPv4 Identifications, which is then held
+for 120 seconds, or the stored setting if that is longer, from the clock of the call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.Tx (ipMem)
@@ -23,58 +23,25 @@ local macro "pop2" h:ident : tactic =>
 
 variable {R MB : Usize}
 
-/-- A call that writes one row with the lifetime the setting gives. -/
-theorem IpTimed.of_row {now lifetime : U64} {a b : StackEffect.StackIp R MB} {tuple : id4.Tuple} {id : U16}
+/-- A call that draws one Identification with the lifetime the setting gives. -/
+theorem IpTimed.of_draw {now lifetime : U64} {a b : StackEffect.StackIp R MB} {tuple : id4.Tuple} {id : U16}
     (setting : b.host.config.reassembly_timeout_ms = a.host.config.reassembly_timeout_ms)
     (clock : b.host.now = now) (slots : b.reasm.slots = a.reasm.slots)
-    (life : max a.host.config.reassembly_timeout_ms.val 120000 ≤ lifetime.val)
-    (take : id4.Identifications.take a.host.ident4 tuple now lifetime = ok (some id, b.host.ident4)) :
+    (life : lifetime.val = max a.host.config.reassembly_timeout_ms.val 120000)
+    (take : id4.Identifications.take a.host.ident4 tuple now lifetime = ok (id, b.host.ident4)) :
     IpTimed now a b := by
   intro early below
-  obtain ⟨i, prior, row, read, written, sameTuple, last, used, hold, free⟩ := identification_take_row take
-  have inside := (List.getElem?_eq_some_iff.mp read).1
-  have wrote : b.host.ident4.entries.val[i.val]? = some row := by
-    rw [written, List.getElem?_set_self inside]
+  obtain ⟨_, _, taken, issue⟩ := IpLayerId4.take_issue a.host.ident4 tuple now lifetime
+  cases Library.ok_inj (take.symm.trans taken)
   refine ⟨{ setting, clock := by rw [clock]; exact early, below := by rw [clock]; exact below
             slots := by rw [slots]; exact (SlotsKept.refl _).timed _ _ _
-            rows := ?_, holds := ?_ }, by rw [clock]⟩
-  · intro j got here live
-    by_cases same : i.val = j
-    · subst same
-      rw [wrote] at here; cases here
-      exact .inr ⟨by omega, by rw [last]; exact early, by rw [last, clock]⟩
-    · rw [written, List.getElem?_set_ne same] at here
-      exact .inl here
-  · intro j got here live
-    by_cases same : i.val = j
-    · subst same
-      rw [read] at here; cases here
-      refine ⟨row, wrote, used, ?_⟩
-      rw [clock]
-      rcases free with empty | mine | ended
-      · exact absurd empty live
-      · by_cases late : ident4End prior ≤ now.val
-        · exact .inl late
-        · refine .inr ⟨by rw [sameTuple]; exact mine.symm, ?_⟩
-          rw [ite_eq_left ⟨live, mine⟩] at hold
-          have most : ident4End prior ≤ U64.max := Nat.min_le_right _ _
-          show ident4End prior ≤ min (row.last_at.val + row.hold_for.val) U64.max
-          rw [last]
-          omega
-      · exact .inl ended
-    · exact ⟨got, by rw [written, List.getElem?_set_ne same]; exact here, live, .inr ⟨rfl, Nat.le_refl _⟩⟩
-
-private theorem take_none {table after : id4.Identifications} {tuple : id4.Tuple} {now lifetime : U64}
-    (ran : id4.Identifications.take table tuple now lifetime = ok (none, after)) : after = table := by
-  unfold id4.Identifications.take at ran
-  obtain ⟨r, _, ran⟩ := Library.bind_ok_inv ran
-  cases r with
-  | Err _ => exact (Library.ok_pair_inj ran).2.symm
-  | Ok _ =>
-    iterate 3 pop ran
-    pop2 ran
-    iterate 2 pop ran
-    cases (Library.ok_pair_inj ran).1
+            counters := fun c => ?_ }, by rw [clock]⟩
+  by_cases mine : c = IpLayerId4.bucketOf a.host.ident4 tuple
+  · subst mine
+    have held := issue.held
+    rw [life] at held
+    refine ⟨by omega, .inr ⟨now.val, early, by rw [clock], ?_, ?_⟩⟩ <;> unfold ident4End <;> omega
+  · rw [issue.other c mine]; exact .refl _
 
 theorem ip_wrap_timed {s s' : StackEffect.StackIp R MB} {now : U64}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
@@ -115,34 +82,29 @@ theorem ip_wrap_timed {s s' : StackEffect.StackIp R MB} {now : U64}
         · cases Library.ok_inj cache; exact HostKept.refl _
       obtain ⟨df, -, h⟩ := Library.bind_ok_inv h
       cases df with
-      | Set => pop2 h; cases (Library.ok_pair_inj h).1; exact .of_host (at_.trans kept.timed) rfl
+      | Set =>
+        simp only [Std.bind_ok, Std.uncurry_apply_pair] at h
+        pop2 h; cases (Library.ok_pair_inj h).1; exact .of_host (at_.trans kept.timed) rfl
       | Clear =>
-        obtain ⟨lifetime, life, h⟩ := Library.bind_ok_inv h
-        obtain ⟨⟨id, table⟩, take, h⟩ := Library.bind_ok_inv h
-        simp only [Std.uncurry_apply_pair] at h
+        obtain ⟨⟨_, _⟩, draw, h⟩ := Library.bind_ok_inv h
+        obtain ⟨lifetime, life, draw⟩ := Library.bind_ok_inv draw
+        obtain ⟨⟨id, table⟩, take, draw⟩ := Library.bind_ok_inv draw
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj draw
+        simp only [Std.bind_ok, Std.uncurry_apply_pair] at h
+        pop2 h
+        cases (Library.ok_pair_inj h).1
         obtain ⟨setting, sameTable, clock⟩ := kept
         rw [sameTable, clock] at take
-        cases id with
-        | none =>
-          have same := take_none take
-          have timed : HostTimed i s.host { h1 with ident4 := table } := fun early _ =>
-            ⟨setting, same, by rw [clock]; exact early, by rw [clock]⟩
-          pop h; split at h
-          · cases (Library.ok_pair_inj h).1; exact .of_host timed rfl
-          · pop h; cases (Library.ok_pair_inj h).1; exact .of_host timed rfl
-        | some _ =>
-          pop2 h
-          cases (Library.ok_pair_inj h).1
-          refine .of_row setting clock rfl ?_ take
-          have setting : h1.config.reassembly_timeout_ms = s.host.config.reassembly_timeout_ms := setting
-          unfold Host.identification_lifetime at life
-          rw [← setting]
-          split at life <;> rename_i longer <;> cases Library.ok_inj life
-          · have : 120000 < h1.config.reassembly_timeout_ms.val := longer
-            omega
-          · have : ¬ 120000 < h1.config.reassembly_timeout_ms.val := longer
-            show max _ 120000 ≤ 120000
-            omega
+        refine .of_draw setting clock rfl ?_ take
+        have setting : h1.config.reassembly_timeout_ms = s.host.config.reassembly_timeout_ms := setting
+        unfold Host.identification_lifetime at life
+        rw [← setting]
+        split at life <;> rename_i longer <;> cases Library.ok_inj life
+        · have : 120000 < h1.config.reassembly_timeout_ms.val := longer
+          omega
+        · have : ¬ 120000 < h1.config.reassembly_timeout_ms.val := longer
+          show 120000 = max _ 120000
+          omega
   | V6 _ =>
     rw [source] at h
     cases destination : rq.destination with

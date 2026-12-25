@@ -25,14 +25,14 @@ variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 /-- The stack `s'` that a TCP `.Retry` returned from `s` for the request `rq`,
 with the Link or IP answer that caused it. -/
 inductive TcpRetryEffect (s s' : Stack R MB) (rq : IpSend U32 Unit) : Prop where
-  /-- IP cannot send yet. Only its two wake times are written, and the same
+  /-- IP cannot send yet. Only its wake time is written, and the same
   request still has to wait. -/
-  | ipWait {wantWake identWake : U64}
+  | ipWait {wantWake : U64}
       (later : (ipLayer R MB).header s.ip rq = ok (.Later, s.ip))
       (wanted : (ipLayer R MB).want s.ip s.last_now rq = ok s'.ip)
       (still : (ipLayer R MB).header s'.ip rq = ok (.Later, s'.ip))
       (stack : s' = { s with
-        ip := { s.ip with host := { s.ip.host with want_wake := wantWake, ident4_wake := identWake } }
+        ip := { s.ip with host := { s.ip.host with want_wake := wantWake } }
         turn := .Second })
   /-- IP refuses the request. -/
   | ipRefused {why : SendRefusal}
@@ -75,7 +75,7 @@ theorem TcpRetryOps.effect {isIp : Bool} {driver : device.Device D}
   cases ops with
   | ipWait prepared later wanted _ iface _ _ _ _ =>
     subst iface
-    obtain ⟨wantWake, identWake, rfl⟩ := ip_want_wake_fields wanted
+    obtain ⟨wantWake, rfl⟩ := ip_want_wake_fields wanted
     exact ⟨_, _, prepared, .ipWait later wanted (ip_want_later_header later wanted) rfl, fun _ => rfl⟩
   | ipRefused prepared never _ iface _ _ _ _ =>
     subst iface
@@ -107,16 +107,16 @@ theorem TcpRetryEffect.cache {s s' : Stack R MB} {rq : IpSend U32 Unit}
       s'.sources = s.sources ∧ s'.addresses = s.addresses ∧
       (IpLast6FreshAtPollClock s → IpLast6FreshAtPollClock s') := by
   have kept : s'.last_now = s.last_now ∧ s'.turn = .Second ∧ s'.sources = s.sources ∧
-      s'.addresses = s.addresses ∧ ∃ wantWake identWake, s'.ip =
-        { s.ip with host := { s.ip.host with want_wake := wantWake, ident4_wake := identWake } } := by
+      s'.addresses = s.addresses ∧ ∃ wantWake, s'.ip =
+        { s.ip with host := { s.ip.host with want_wake := wantWake } } := by
     cases effect with
     | ipWait _ _ _ stack =>
       exact ⟨(congrArg (fun t : Stack R MB => t.last_now) stack :), (congrArg (fun t : Stack R MB => t.turn) stack :), (congrArg (fun t : Stack R MB => t.sources) stack :),
-        (congrArg (fun t : Stack R MB => t.addresses) stack :), _, _, (congrArg (fun t : Stack R MB => t.ip) stack :)⟩
+        (congrArg (fun t : Stack R MB => t.addresses) stack :), _, (congrArg (fun t : Stack R MB => t.ip) stack :)⟩
     | ipRefused _ stack | familyDisabled _ _ stack | linkRefused _ _ stack | linkWait _ _ _ stack =>
       exact ⟨(congrArg (fun t : Stack R MB => t.last_now) stack :), (congrArg (fun t : Stack R MB => t.turn) stack :), (congrArg (fun t : Stack R MB => t.sources) stack :),
-        (congrArg (fun t : Stack R MB => t.addresses) stack :), s.ip.host.want_wake, s.ip.host.ident4_wake, (congrArg (fun t : Stack R MB => t.ip) stack :)⟩
-  obtain ⟨clock, turn, sources, addresses, _, _, ip⟩ := kept
+        (congrArg (fun t : Stack R MB => t.addresses) stack :), s.ip.host.want_wake, (congrArg (fun t : Stack R MB => t.ip) stack :)⟩
+  obtain ⟨clock, turn, sources, addresses, _, ip⟩ := kept
   refine ⟨clock, turn, by rw [ip], by rw [ip]; rfl, by rw [ip], by rw [ip], sources, addresses, fun fresh => ?_⟩
   unfold IpLast6FreshAtPollClock at fresh ⊢
   rw [clock, ip]

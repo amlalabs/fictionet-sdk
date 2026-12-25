@@ -1,5 +1,6 @@
 import NetProofs.Lemmas.TopCore.StackOnTime
 import LinkLayer.Top.Deps.MeetsRfc
+import IpLayer.Top.Form.EvolvedStep
 
 /-! # `NetTopCore`: the `net` stack's layer instances and RFC specifications -/
 
@@ -89,12 +90,21 @@ def netIpApi (R MB : Usize) :
     Machines.Calls.Api (ArrayIp R MB) RfcFormIpReading.IpCall RfcFormIpReading.IpAnswer :=
   IpLayerTop.ipTransportApi (IpMem R MB)
 
-def netIpRfc (mtu : Usize) (loopback : Bool) :=
-  let c := stackIpConfig mtu loopback
-  FictionetSpec.Ip.Host.Whole.whole
+/-- IP's rules in the net, with the IPv4 Identification rule `breaks` replaced by `keeps`
+(`Whole.wholeExceptIds4`). -/
+noncomputable def netIpRfcExceptIds4 (breaks : List (Nat × Nat × FictionetSpec.Ip.Ipv4Datagram) → Prop)
+    (keeps : IpLayerTop.IdRule4) (mtu : Usize) (loopback : Bool) (ipv4Key : Std.Array U8 32#usize) :=
+  let c := stackIpConfig mtu loopback ipv4Key
+  FictionetSpec.Ip.Host.Whole.wholeExceptIds4 breaks keeps
     (RfcFormIpReading.ipHostsOf c.gateway4 c.gateway6 c.hop_limit c.mtu c.reassembly_timeout_ms c.loopback
       [] [] [] [])
-    RfcFormIpReading.ipHostChoices
+    IpLayerHost.ipChoices
+
+/-- The rules the net's IP is proved against: it breaks RFC 6864 4.3 and keeps the counters' rule. -/
+noncomputable abbrev netIpRfc (mtu : Usize) (loopback : Bool) (ipv4Key : Std.Array U8 32#usize) :=
+  netIpRfcExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
+    (FictionetSpec.Ip.Ipv4IdentificationCounted (IpLayerTop.ipIdCounter (stackIpConfig mtu loopback ipv4Key)))
+    mtu loopback ipv4Key
 
 abbrev netTcpTakes {M Bf Rn Rw Ow : Type}
     (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow) :=

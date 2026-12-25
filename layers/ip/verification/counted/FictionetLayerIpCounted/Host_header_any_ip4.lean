@@ -58,7 +58,7 @@ def Host.header_any_ip4
           counted_do
           let a ← fictionet_core.Counted.addresses.Address.v4 nh
           _root_.Counted.C.pure (some a)
-      Host.header4 memoryMemoryInst self { send with options := () } source
+      Host.header4 memoryMemoryInst self { send with options := () }
         destination hop
 
 theorem Host.header_any_ip4.up

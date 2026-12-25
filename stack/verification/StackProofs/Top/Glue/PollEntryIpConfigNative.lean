@@ -450,7 +450,7 @@ private theorem direct4_hostOf_indep (c₁ c₂ : Config) (e4 : List Cidr4) (src
 private def dummyCfg (gw4 : U32) : Config :=
   { gateway4 := gw4, gateway6 := 0#u128, hop_limit := 64#u8, mtu := 1500#usize,
     reassembly_timeout_ms := 60000#u64, loopback := false, any_ip := false,
-    path_mtu_expiry_ms := (600000#u64, 300000#u64) }
+    path_mtu_expiry_ms := (600000#u64, 300000#u64), ipv4_id_key := Array.repeat 32#usize 0#u8 }
 
 private theorem hop4_indep_cfg (c : Config) (e4 : List Cidr4) (sg : Option U32) (src dst : U32) (tos : U8) :
     hop4WithStatic c e4 none sg src dst tos = hop4WithStatic (dummyCfg c.gateway4) e4 none sg src dst tos := by

@@ -5,8 +5,8 @@ import StackProofs.Effect.SetReassemblyTimeout
 /-! # The reassembly timeout as a setting that moves
 
 `Stack.set_reassembly_timeout` changes one number. What was timed before keeps its own times:
-each reassembly slot holds its first fragment's clock, its timeout and its deadline, and each row
-of the IPv4 identification table its last clock and its hold.
+each reassembly slot holds its first fragment's clock, its timeout and its deadline, and each
+counter of IPv4 Identifications the time from which those it gave have outlived their lifetime.
 
 `IpTimed now before after` is what one call of IP at `now` may do to them. `ReassemblyTimeoutReached changes ip`
 is what holds at a state reached by any calls, `changes` being every setting in order with the IP
@@ -41,15 +41,35 @@ structure OpenedLifetime (setting earliest latest : U64) (slot : reasm.Slot) : P
   after : earliest.val ≤ slot.first.val
   before : slot.first.val ≤ latest.val
 
-/-- When an identification row is free again, as the native code adds it. -/
-def ident4End (row : id4.Entry) : Nat := min (row.last_at.val + row.hold_for.val) U64.max
+/-- When an Identification drawn at `drawn` under `setting` has outlived its lifetime: after 120
+seconds or the setting, whichever is longer, held at the largest clock. -/
+def ident4End (setting : U64) (drawn : Nat) : Nat := min (drawn + max setting.val 120000) U64.max
 
-/-- `row` was written under `setting` at a clock from `earliest` to `latest`. The hold is at least
-120 seconds and at least the setting. -/
-structure ReservedLifetime (setting earliest latest : U64) (row : id4.Entry) : Prop where
-  hold : max setting.val 120000 ≤ row.hold_for.val
-  after : earliest.val ≤ row.last_at.val
-  before : row.last_at.val ≤ latest.val
+/-- A counter (its until time, its next Identification) goes from `old` to `new` under `setting`, at
+clocks from `earliest` to `latest`. Its until time never goes back. It is as it was, or it was drawn
+from: then its until time covers that draw's end, and is the old one or exactly that end. -/
+structure CounterTimed (setting earliest latest : U64) (old new : Nat × Nat) : Prop where
+  grows : old.1 ≤ new.1
+  drawn : new = old ∨ ∃ at_, earliest.val ≤ at_ ∧ at_ ≤ latest.val ∧ ident4End setting at_ ≤ new.1 ∧
+    (new.1 = old.1 ∨ new.1 = ident4End setting at_)
+
+theorem CounterTimed.refl {setting earliest latest : U64} (c : Nat × Nat) :
+    CounterTimed setting earliest latest c c := ⟨Nat.le_refl _, .inl rfl⟩
+
+theorem CounterTimed.trans {setting first mid last : U64} {a b c : Nat × Nat}
+    (ab : CounterTimed setting first mid a b) (bc : CounterTimed setting mid last b c)
+    (early : first.val ≤ mid.val) (late : mid.val ≤ last.val) : CounterTimed setting first last a c := by
+  refine ⟨ab.grows.trans bc.grows, ?_⟩
+  have later := bc.grows
+  rcases bc.drawn with rfl | ⟨t, after, before, covers, exactly⟩
+  · rcases ab.drawn with rfl | ⟨u, after, before, covers, exactly⟩
+    · exact .inl rfl
+    · exact .inr ⟨u, after, before.trans late, covers, exactly⟩
+  · rcases exactly with same | ends
+    · rcases ab.drawn with rfl | ⟨u, after', before', covers', exactly'⟩
+      · exact .inr ⟨t, early.trans after, before, covers, .inl same⟩
+      · exact .inr ⟨u, after', before'.trans late, covers'.trans later, by rw [same]; exact exactly'⟩
+    · exact .inr ⟨t, early.trans after, before, covers, .inr ends⟩
 
 /-- What one call of IP does to what is timed. -/
 structure IpTimedRun (before after : StackEffect.StackIp R MB) : Prop where
@@ -60,15 +80,9 @@ structure IpTimedRun (before after : StackEffect.StackIp R MB) : Prop where
   slots : ∀ (i : Nat) (slot : reasm.Slot), after.reasm.slots.val[i]? = some slot → slot.phase ≠ .Free →
     (∃ old, before.reasm.slots.val[i]? = some old ∧ old.phase ≠ .Free ∧ SameLifetime old slot) ∨
       OpenedLifetime before.host.config.reassembly_timeout_ms before.host.now after.host.now slot
-  /-- A row in use is as it was, or was written in this call. -/
-  rows : ∀ (i : Nat) (row : id4.Entry), after.host.ident4.entries.val[i]? = some row → row.issued.val ≠ 0 →
-    before.host.ident4.entries.val[i]? = some row ∨
-      ReservedLifetime before.host.config.reassembly_timeout_ms before.host.now after.host.now row
-  /-- A row in use goes to another tuple only after its end, and its end never comes sooner. -/
-  holds : ∀ (i : Nat) (row : id4.Entry), before.host.ident4.entries.val[i]? = some row → row.issued.val ≠ 0 →
-    ∃ next, after.host.ident4.entries.val[i]? = some next ∧ next.issued.val ≠ 0 ∧
-      (ident4End row ≤ after.host.now.val ∨
-        IpLayerId4.key next.tuple = IpLayerId4.key row.tuple ∧ ident4End row ≤ ident4End next)
+  /-- Every counter is as it was, or was drawn from in this call. -/
+  counters : ∀ b, CounterTimed before.host.config.reassembly_timeout_ms before.host.now after.host.now
+    (IpLayerId4.counters before.host.ident4 b) (IpLayerId4.counters after.host.ident4 b)
 
 /-- A call of IP made at `now`, no earlier than IP's own clock, which stays no later than `now`.
 The stack gives IP its own clock, and that one never goes back. -/
@@ -97,20 +111,21 @@ structure ReassemblyTimeoutReached (changes : List ReassemblyTimeoutChange)
     slot.first.val ≤ ip.host.now.val ∧ ∃ change, InForceAt changes change slot.first ∧
       slot.timeout_ms = newSlotTimeout change.ms slot.key.version ∧
       slot.deadline.val = min (slot.first.val + slot.timeout_ms.val) U64.max
-  rows : ∀ (i : Nat) (row : id4.Entry), ip.host.ident4.entries.val[i]? = some row → row.issued.val ≠ 0 →
-    row.last_at.val ≤ ip.host.now.val ∧ ∃ change, InForceAt changes change row.last_at ∧
-      max change.ms.val 120000 ≤ row.hold_for.val
+  /-- A counter was never drawn from, or its until time is the end of an Identification drawn from it
+  no later than now, under the setting then in force. -/
+  counters : ∀ b, IpLayerId4.counters ip.host.ident4 b = (0, 0) ∨
+    ∃ at_ : U64, at_.val ≤ ip.host.now.val ∧ ∃ change, InForceAt changes change at_ ∧
+      (IpLayerId4.counters ip.host.ident4 b).1 = ident4End change.ms at_.val
 
 theorem IpTimedRun.refl {ip : StackEffect.StackIp R MB} (below : ip.host.now.val < U64.max) :
     IpTimedRun ip ip :=
   { setting := rfl, clock := Nat.le_refl _, below
     slots := fun _ slot read used => .inl ⟨slot, read, used, rfl, rfl, rfl, rfl⟩
-    rows := fun _ _ read _ => .inl read
-    holds := fun _ row read used => ⟨row, read, used, .inr ⟨rfl, Nat.le_refl _⟩⟩ }
+    counters := fun _ => .refl _ }
 
 theorem IpTimedRun.trans {a b c : StackEffect.StackIp R MB} (ab : IpTimedRun a b)
     (bc : IpTimedRun b c) : IpTimedRun a c := by
-  refine ⟨bc.setting.trans ab.setting, ab.clock.trans bc.clock, bc.below, ?_, ?_, ?_⟩
+  refine ⟨bc.setting.trans ab.setting, ab.clock.trans bc.clock, bc.below, ?_, fun b => ?_⟩
   · intro i slot read used
     rcases bc.slots i slot read used with ⟨mid, midRead, midUsed, same⟩ | opened
     · rcases ab.slots i mid midRead midUsed with ⟨old, oldRead, oldUsed, was⟩ | opened
@@ -123,22 +138,9 @@ theorem IpTimedRun.trans {a b c : StackEffect.StackIp R MB} (ab : IpTimedRun a b
         · rw [same.first]; exact opened.before.trans bc.clock
     · exact .inr ⟨by rw [← ab.setting]; exact opened.timeout, opened.deadline,
         ab.clock.trans opened.after, opened.before⟩
-  · intro i row read used
-    rcases bc.rows i row read used with kept | wrote
-    · rcases ab.rows i row kept used with kept | wrote
-      · exact .inl kept
-      · exact .inr ⟨wrote.hold, wrote.after, wrote.before.trans bc.clock⟩
-    · exact .inr ⟨by rw [← ab.setting]; exact wrote.hold, ab.clock.trans wrote.after, wrote.before⟩
-  · intro i row read used
-    obtain ⟨mid, midRead, midUsed, kept⟩ := ab.holds i row read used
-    obtain ⟨last, lastRead, lastUsed, keeps⟩ := bc.holds i mid midRead midUsed
-    refine ⟨last, lastRead, lastUsed, ?_⟩
-    have clock := bc.clock
-    rcases kept with ended | ⟨sameKey, later⟩
-    · exact .inl (by omega)
-    · rcases keeps with ended | ⟨nextKey, nextLater⟩
-      · exact .inl (by omega)
-      · exact .inr ⟨nextKey.trans sameKey, by omega⟩
+  · have next := bc.counters b
+    rw [ab.setting] at next
+    exact (ab.counters b).trans next ab.clock bc.clock
 
 theorem IpTimed.refl {now : U64} (ip : StackEffect.StackIp R MB) : IpTimed now ip ip :=
   fun early below => ⟨.refl (by omega), early⟩
@@ -165,10 +167,10 @@ theorem InForceAt.snoc {changes : List ReassemblyTimeoutChange} {change next : R
 
 /-- Any call of IP keeps the reached state, with no new setting. -/
 theorem ReassemblyTimeoutReached.step {changes : List ReassemblyTimeoutChange}
-    {before after : StackEffect.StackIp R MB} (reached : ReassemblyTimeoutReached changes before)
-    (run : IpTimedRun before after) : ReassemblyTimeoutReached changes after := by
+    {before_ after_ : StackEffect.StackIp R MB} (reached : ReassemblyTimeoutReached changes before_)
+    (run : IpTimedRun before_ after_) : ReassemblyTimeoutReached changes after_ := by
   obtain ⟨earlier, last, rfl, current, made⟩ := reached.current
-  refine ⟨run.below, ⟨earlier, last, rfl, run.setting.trans current, made.trans run.clock⟩, ?_, ?_⟩
+  refine ⟨run.below, ⟨earlier, last, rfl, run.setting.trans current, made.trans run.clock⟩, ?_, fun b => ?_⟩
   · intro i slot read used
     rcases run.slots i slot read used with ⟨old, oldRead, oldUsed, same⟩ | opened
     · obtain ⟨before, change, force, timeout, deadline⟩ := reached.slots i old oldRead oldUsed
@@ -176,17 +178,27 @@ theorem ReassemblyTimeoutReached.step {changes : List ReassemblyTimeoutChange}
       exact ⟨before.trans run.clock, change, force, timeout, deadline⟩
     · exact ⟨opened.before, last, .last (made.trans opened.after), current ▸ opened.timeout,
         opened.deadline⟩
-  · intro i row read used
-    rcases run.rows i row read used with kept | wrote
-    · obtain ⟨before, rest⟩ := reached.rows i row kept used
-      exact ⟨before.trans run.clock, rest⟩
-    · exact ⟨wrote.before, last, .last (made.trans wrote.after), current ▸ wrote.hold⟩
+  · have before := reached.counters b
+    have moved := run.counters b
+    rcases moved.drawn with same | ⟨t, after, late, covers, exactly⟩
+    · rw [same]
+      exact before.imp_right fun ⟨t, early, rest⟩ => ⟨t, early.trans run.clock, rest⟩
+    · rcases exactly with same | ends
+      · rcases before with unused | ⟨u, early, rest⟩
+        · have none : (IpLayerId4.counters before_.host.ident4 b).1 = 0 := by rw [unused]
+          have some : 0 < ident4End before_.host.config.reassembly_timeout_ms t := by
+            unfold ident4End; scalar_tac
+          omega
+        · exact .inr ⟨u, early.trans run.clock, by rw [same]; exact rest⟩
+      · obtain ⟨clock, value⟩ : ∃ clock : U64, clock.val = t := ⟨U64.ofNat t (by scalar_tac), by simp⟩
+        subst value
+        exact .inr ⟨clock, late, last, .last (made.trans after), by rw [ends, current]⟩
 
 /-- `ip` with the IPv4 reassembly timeout `ms` and everything else kept. -/
 abbrev withIpReassemblyTimeout (ip : StackEffect.StackIp R MB) (ms : U64) : StackEffect.StackIp R MB :=
   { ip with host := { ip.host with config := { ip.host.config with reassembly_timeout_ms := ms } } }
 
-/-- The setter adds one setting, made at IP's clock. Every slot and every row stays. -/
+/-- The setter adds one setting, made at IP's clock. Every slot and every counter stays. -/
 theorem ReassemblyTimeoutReached.set {changes : List ReassemblyTimeoutChange}
     {ip : StackEffect.StackIp R MB} (reached : ReassemblyTimeoutReached changes ip) (ms : U64) :
     ReassemblyTimeoutReached (changes ++ [⟨ip.host.now, ms⟩]) (withIpReassemblyTimeout ip ms) where
@@ -195,20 +207,19 @@ theorem ReassemblyTimeoutReached.set {changes : List ReassemblyTimeoutChange}
   slots := fun i slot read used =>
     have ⟨before, change, force, rest⟩ := reached.slots i slot read used
     ⟨before, change, force.snoc before, rest⟩
-  rows := fun i row read used =>
-    have ⟨before, change, force, rest⟩ := reached.rows i row read used
-    ⟨before, change, force.snoc before, rest⟩
+  counters := fun b => (reached.counters b).imp_right fun ⟨t, early, change, force, rest⟩ =>
+    ⟨t, early, change, force.snoc early, rest⟩
 
-/-- A new IP has no slot and no row in use. -/
+/-- A new IP has no slot in use and no counter drawn from. -/
 theorem reassemblyTimeoutReached_start {ip : StackEffect.StackIp R MB}
     (below : ip.host.now.val < U64.max)
     (slots : ∀ slot ∈ ip.reasm.slots.val, slot.phase = .Free)
-    (rows : ∀ row ∈ ip.host.ident4.entries.val, row.issued.val = 0) :
+    (counters : ∀ b, IpLayerId4.counters ip.host.ident4 b = (0, 0)) :
     ReassemblyTimeoutReached [⟨ip.host.now, ip.host.config.reassembly_timeout_ms⟩] ip where
   below := below
   current := ⟨[], _, rfl, rfl, Nat.le_refl _⟩
   slots := fun _ slot read used => absurd (slots slot (List.mem_of_getElem? read)) used
-  rows := fun _ row read used => absurd (rows row (List.mem_of_getElem? read)) used
+  counters := fun b => .inl (counters b)
 
 /-- With the constructor's setting alone, every IPv4 slot has it: the fixed relation's reading. -/
 theorem ReassemblyTimeoutReached.fixed {clock ms : U64} {ip : StackEffect.StackIp R MB}

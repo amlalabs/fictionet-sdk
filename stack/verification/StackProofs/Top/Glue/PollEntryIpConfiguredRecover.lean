@@ -292,8 +292,6 @@ theorem IpConfiguredInv.emit_owed_native
     owedOk6 := fun hr6 x hx hne => hinv.owedOk6 hr6 x (by rw [howed]; exact List.mem_cons_of_mem _ hx) hne
     limitLeNow := Nat.le_trans hinv.limitLeNow heff_ge
     nowBelowMax := by show eff.val < U64.max; have := hinv.nowBelowMax; omega
-    ident4Clock := hinv.ident4Clock.advance heff_ge
-    ident4Deadline := hinv.ident4Deadline.trans (Nat.add_le_add_right heff_ge _)
     sent4Ids := hinv.sent4Ids.advance heff_ge
     agedLe := Nat.le_trans hinv.agedLe heff_ge
     ringFrozen := by show q.ring = q_icmp.count.val; rw [hpop.count_eq]; exact hinv.ringFrozen }⟩

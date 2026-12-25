@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.IpRelCore
 import IpLayer.Step.Send
 
@@ -33,13 +34,14 @@ theorem ipRelHosts_set_acquiring4
     unfold Ip.set_acquiring4 at native
     split at native <;> rw [← Library.ok_inj native]
   obtain ⟨runs, host⟩ := live.snoc post.step (by simp [Whole.Ev.Reconfig]) (by simp [Whole.Ev.SetsHost])
+    (owedAtomic_of_ok post.inv.owedOk)
   have kept := kept_step
     (xs := [.above (.call (.acquiring enabled))])
-    (runs_start_imp (fun _ h => h.1) runs) live.kept
-    (by simp [tookBelow, Whole.whole, Machines.Rfc.ofSteps])
-    (by simp [tookAbove, ipReading, Whole.whole, Machines.Rfc.ofSteps])
-    (by simp [ups, Ev.asUp, Whole.whole, Machines.Rfc.ofSteps])
-    (by simp [downs, Ev.asDown, Whole.whole, Machines.Rfc.ofSteps])
+    (runs.runs) live.kept
+    (by simp [tookBelow, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+    (by simp [tookAbove, ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+    (by simp [ups, Ev.asUp, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+    (by simp [downs, Ev.asDown, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
   refine ⟨written, post.set_eq, c, e6, cfg, q', ⟨⟨runs, host, post.inv, ?_, kept, ?_⟩, ?_⟩⟩
   · rw [next]
     exact live.v6_entries

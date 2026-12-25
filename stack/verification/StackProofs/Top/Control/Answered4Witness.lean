@@ -19,7 +19,7 @@ namespace StackGlue.Poll
 
 private def own : List UInt8 := [192, 0, 2, 2]
 private def peer : List UInt8 := [192, 0, 2, 1]
-private def built : Config := initStackIpConfig 1500#usize false
+private def built : Config := initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)
 private def host : IpEvolvedState := {
   anyIp := false, groups4 := [], groups6 := [], timeout4 := 30000#u64, gateway4 := 0#u32
   addrs4 := [⟨0xc0000202#u32, 24#u8⟩], routes4 := [], routes6 := [], places6 := 0, q := initialWholeState 4 4 }
