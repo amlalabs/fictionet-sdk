@@ -22,4 +22,7 @@ theorem BareIpLogRel.device_mtu {ahead : Prop} (rel : BareIpLogRel ahead c₀ s 
     s.device_mtu.val = c₀.deviceMtu :=
   rel.outgoing_mtus.2.1
 
+theorem BareIpConfigRel.device_mtu (rel : BareIpConfigRel c₀ s l h) : s.device_mtu.val = c₀.deviceMtu :=
+  BareIpLogRel.device_mtu rel
+
 end LinkLayerForm

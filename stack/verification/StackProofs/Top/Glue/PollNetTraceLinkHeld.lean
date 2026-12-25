@@ -14,7 +14,21 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-theorem PublicReached.link_held {p : PublicProfile} {state : p.State} {m : PublicModel p}
+/-- Read a staged Link at the target clock without changing its stored settings. -/
+theorem PublicBase.link_log_at {p : PublicProfile} (base : PublicBase p)
+    {link : StackDriven.LinkState} {target : U64} {log : List LinkConfigEv} {events : List PollLinkEv}
+    (stage : base.linkClock.Stage link target log events) :
+    configuredLinkLogRelForMedium base.linkCfg base.mtu base.medium True
+      { link with now := target } log events := by
+  by_cases already : link.now = target
+  · rw [← already]
+    exact base.linkRel ▸ base.linkClock.to_rel stage already
+  · change ((configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium True).cast
+      base.linkRel.symm).Stage _ _ _ _ at stage
+    rw [LinkStagedClockLaws.cast_stage] at stage
+    exact (configuredLinkStage_behind stage already).2
+
+theorem PublicReached.link_log_held {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) :
     ∃ now, now.val ≤ state.ifaceState.stack.last_now.val ∧
       configuredLinkLogRelForMedium m.base.linkCfg m.base.mtu m.base.medium True
@@ -23,20 +37,12 @@ theorem PublicReached.link_held {p : PublicProfile} {state : p.State} {m : Publi
   obtain ⟨target, staged⟩ := reached.lower.lower.staged ⟨linkDue, linkClock, ipClock⟩ reached.lower.maxTime
   have early := staged.targetTime
   rw [(callNow_eq_of_le_max_instant_ms reached.lower.maxTime).2] at early
-  refine ⟨target, early, ?_⟩
-  by_cases there : (unlimitedStack state.ifaceState.stack).link.now = target
-  · subst there
-    exact m.base.linkRel ▸ m.base.linkClock.to_rel staged.link rfl
-  · have stage := staged.link
-    change ((configuredLinkStagedClockLaws p.R p.MB m.base.linkCfg m.base.mtu m.base.medium True).cast
-      m.base.linkRel.symm).Stage _ _ _ _ at stage
-    rw [LinkStagedClockLaws.cast_stage] at stage
-    exact (configuredLinkStage_behind stage there).2
+  exact ⟨target, early, m.base.link_log_at staged.link⟩
 
 /-- The MTU Link holds for the device is the one the interface was made with. -/
 theorem PublicReached.link_device_mtu {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) : state.ifaceState.stack.link.device_mtu = m.base.mtu := by
-  obtain ⟨_, -, held⟩ := reached.link_held
+  obtain ⟨_, -, held⟩ := reached.link_log_held
   refine UScalar.eq_of_val_eq (Eq.trans ?_ m.base.linkMtu)
   generalize m.base.medium = medium at held
   unfold configuredLinkLogRelForMedium at held
@@ -44,7 +50,7 @@ theorem PublicReached.link_device_mtu {p : PublicProfile} {state : p.State} {m :
   · exact held.1.device_mtu
   · split at held <;> exact held.1.device_mtu
 
-#print axioms PublicReached.link_held
+#print axioms PublicReached.link_log_held
 #print axioms PublicReached.link_device_mtu
 
 end StackGlue.Poll
