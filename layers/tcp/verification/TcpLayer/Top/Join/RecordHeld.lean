@@ -212,7 +212,8 @@ theorem held_since_open (clean : AllListenStartClean (cs nm)) {i : Nat}
   have same : d.pair = ⟨⟨here, port⟩, remote⟩ := by
     refine (log_of_active reads openFirst clean dialled d member).resolve_right fun quiet => ?_
     rcases opens with begun | inside
-    · exact begun (phase_of_noSegments fun w inside => quiet.1 w (proto.symm ▸ List.mem_append_left _ inside : w ∈ proj (entries d.log)))
+    · exact begun (phase_of_noSegments fun w inside =>
+        quiet.1 w (proto.symm ▸ List.mem_append_left _ inside : w ∈ proj (entries d.log)))
     · refine List.any_eq_false.mp quiet.2 (.user t (.openActive (some here) b route)) ?_ rfl
       rw [whole, Uniq.entries_append]
       exact List.mem_append_left _ inside

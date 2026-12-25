@@ -30,8 +30,8 @@ theorem call_open_passive_says (rel : TcpTopRel mem laws config key cookieKey de
 theorem call_open_active_says (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {la ra : fictionet_core.addresses.Address} {lp rp : U16}
     (run : Tcp.host_call mem s now (.OpenActive place la lp ra rp) = ok (answer, s')) :
-    ActiveSays laws s place la ra lp rp answer ∧
-      ∀ e, answer = .Refused e → s' = { s with clock := effNow s now } := by
+    ActiveSays laws s place la ra lp rp answer ∧ (∀ e, answer = .Refused e → s' = { s with clock := effNow s now }) ∧
+      ∀ nm, answer = .Named nm → ∃ net, network_of la ra = ok (some net) ∧ NoSynFor laws s' ⟨net, lp, rp⟩ := by
   have clock := rel.clock_inv
   obtain ⟨_, _, rows, -⟩ := rel.witness
   obtain ⟨_, count, -⟩ := rows.count_ok
