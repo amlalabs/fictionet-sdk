@@ -171,12 +171,10 @@ theorem PublicReached.configured {p : PublicProfile} {before : p.State} {m : Pub
         (if accepted then linkCallClock before.ifaceState.stack else m.linkTarget) link ip ⟨next.stack.ip⟩) := by
   obtain ⟨link, ip, calls, adds, lower⟩ := reached.lower.configured ran stack now mtu held
   have joined := lower.joined reached.crossed.lower.linked
-  exact ⟨link, ip, calls, adds, {
-    lower, tcp := reached.tcp
-    udp := ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
-    crossed := { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
-                 upper := reached.crossed.upper }
-    synced := reached.synced }⟩
+  exact ⟨link, ip, calls, adds, reached.of_link_log_append rfl rfl rfl lower reached.tcp
+    ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
+    { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
+      upper := reached.crossed.upper } reached.synced⟩
 
 #print axioms PublicLowerReached.configured
 #print axioms PublicReached.configured

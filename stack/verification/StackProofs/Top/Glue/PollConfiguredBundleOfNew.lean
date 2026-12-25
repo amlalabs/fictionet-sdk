@@ -476,7 +476,7 @@ theorem configured_eth_v6_init_seed_of_new
       linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst larenas.routers6)
     s.cx.device_ip_mtu
   have hAdvPack : ∃ es, LinkSilentAdvance linkPack.r₁ linkPack.Rel₁ link0 s.stack.last_now es := by
-    rw [hr₁, hRel₁]; exact hAdv s.stack.last_now
+    rw [hr₁, hRel₁]; exact (hAdv s.stack.last_now).imp fun _ silent => silent.1
   exact ⟨c₀, link0, linkPack, hr₁, hRel₁,
     configured_init_seed_of_new tcpLaws ifaceNew hLinkEq hLinkZero startTcp installed onDevice
       sockNew linkPack hAdvPack ipPack udpPack⟩

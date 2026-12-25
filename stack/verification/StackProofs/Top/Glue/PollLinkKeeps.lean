@@ -29,7 +29,7 @@ structure LinkKeeps (P : ArrayLink → Prop) : Prop where
     (ran : Link.wrap_resolved Mem s now request mac out = ok (s', out')) : P s'
 
 /-- That calls lead to the link is such a fact. -/
-theorem linkCalled_keeps : LinkKeeps LinkCalled :=
+theorem linkCalled_keeps {places : Usize} {defers : Prop} : LinkKeeps (LinkCalled places defers) :=
   ⟨.advance, .arrive, .pull, .prepare, .emit, .want, .want_retry, .header, .wrap, .send_to, .wrap_resolved⟩
 
 end StackGlue.Poll

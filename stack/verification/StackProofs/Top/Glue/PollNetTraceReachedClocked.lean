@@ -30,7 +30,7 @@ theorem PublicUdpReached.clocked {sockets : p.Sockets} {m : PublicModel p} (reac
 
 theorem PublicReached.clocked {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) (now : U64) :
     PublicReached p (state.withSockets (clockedSockets state.sockets now)) m :=
-  ⟨reached.lower, reached.tcp, reached.udp.clocked now, reached.crossed, reached.synced⟩
+  reached.of_same_link rfl rfl rfl reached.lower reached.tcp (reached.udp.clocked now) reached.crossed reached.synced
 
 #print axioms PublicReached.clocked
 

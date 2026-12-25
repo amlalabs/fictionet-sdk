@@ -138,6 +138,14 @@ theorem BareIpLogRel.now_eq_latest {c₀ : _root_.Link.Calls.Config}
   rw [← body.inv.clock_eq]
   exact linkConfigRuns_clock_eq_latest body.runs
 
+/-- The clock of a link is not past the log's. -/
+theorem BareIpLogRel.now_le_latest {c₀ : _root_.Link.Calls.Config}
+    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    (rel : BareIpLogRel ahead c₀ s l h) :
+    s.now.val ≤ (linkConfigRfc c₀).latest l := by
+  obtain ⟨_, body⟩ := rel
+  exact body.inv.clock.1.trans_eq (linkConfigRuns_clock_eq_latest body.runs)
+
 theorem BareIpConfigRelBody.log_clock_eq_max {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {cs : LinkConfigState}
     (body : BareIpConfigRelBody (ahead := ahead) c₀ s l h cs) (now : U64) :

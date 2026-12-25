@@ -74,7 +74,7 @@ inductive StackStep (before : Stack R MB) : Stack R MB → Prop where
       (ran : tx.Stack.emit_udp_eth mem before layer plan out = ok (after, layer', out')) : StackStep before after
 
 theorem StackStep.keeps_linkCalled {before after : Stack R MB} (step : StackStep before after)
-    (ready : LinkCalled before.link) : LinkCalled after.link := by
+    (ready : LinkCalled 4#usize False before.link) : LinkCalled 4#usize False after.link := by
   cases step with
   | untouched same => rw [same]; exact ready
   | configure ran =>

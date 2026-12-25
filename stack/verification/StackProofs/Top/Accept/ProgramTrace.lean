@@ -58,6 +58,7 @@ theorem reached_on {p : PublicProfile} {state : p.State} {m : PublicModel p}
   udp := { reached.udp with }
   crossed := { reached.crossed with }
   synced := reached.synced
+  linkLeft := reached.linkLeft
 
 /-- What is reached on another device moves back to the original profile's device type. -/
 theorem reached_back {p : PublicProfile} {D : Type} {driver : device.Device D}
@@ -69,6 +70,7 @@ theorem reached_back {p : PublicProfile} {D : Type} {driver : device.Device D}
   udp := { reached.udp with }
   crossed := { reached.crossed with }
   synced := reached.synced
+  linkLeft := reached.linkLeft
 
 /-- What is reached on one device moves directly to any other device of any type. -/
 theorem reached_between {p : PublicProfile} {D₁ D₂ : Type} {driver₁ : device.Device D₁}
@@ -81,6 +83,7 @@ theorem reached_between {p : PublicProfile} {D₁ D₂ : Type} {driver₁ : devi
   udp := { reached.udp with }
   crossed := { reached.crossed with }
   synced := reached.synced
+  linkLeft := reached.linkLeft
 
 /-- What the tables hold does not read the device: it moves to any device of any type. -/
 theorem kept_on {p : PublicProfile} {state : p.State} (kept : PublicTablesKept p state) {D : Type}

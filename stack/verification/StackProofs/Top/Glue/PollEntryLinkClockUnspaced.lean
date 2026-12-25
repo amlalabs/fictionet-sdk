@@ -27,7 +27,7 @@ theorem meets {c₀ : _root_.Link.Calls.Config} {s₀ : ArrayLink} (rel : LinkCo
     ∃ l, LinkClockRel c₀ (at5500 s₀) 6000#u64 l [] := by
   obtain ⟨es, -, cs, body⟩ := rel.tick_to (targetClock := 6000#u64) early
   exact ⟨_, cs, (by decide : (5500 : Nat) ≤ 6000),
-    { runs := body.runs, kept := body.kept, inv := meets_inv body.inv unused noHint, solicit_at := body.solicit_at
+    { runs := body.runs, kept := body.kept, typed := body.typed, inv := meets_inv body.inv unused noHint, solicit_at := body.solicit_at
       cap_fresh := ⟨meets_room body.cap_fresh.1, body.cap_fresh.2⟩, quiet := body.quiet, ns_late := body.ns_late
       quiet_next := body.quiet_next }⟩
 
@@ -37,7 +37,7 @@ theorem meets_noV6 {c₀ : _root_.Link.Calls.Config} {s₀ : ArrayLink} (rel : D
     (noHint : s₀.neighbour_hint.«until» = 0#u64) :
     ∃ l, DisabledV6EthClockRel c₀ (at5500 s₀) 6000#u64 l [] := by
   obtain ⟨es, -, cs, body⟩ := rel.tick_to (later := 6000#u64) early (by scalar_tac)
-  refine ⟨_, (by decide : (5500 : Nat) ≤ 6000), cs, { runs := body.runs, kept := body.kept, inv := ?_ }⟩
+  refine ⟨_, (by decide : (5500 : Nat) ≤ 6000), cs, { runs := body.runs, kept := body.kept, typed := body.typed, inv := ?_ }⟩
   exact disabledV6EthInv_frame body.inv rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (meets_inv (s₀ := shadowLink s₀) body.inv.shadow unused noHint) (meets_room (s₀ := shadowLink s₀) body.inv.cap)
 

@@ -43,7 +43,7 @@ theorem public_acquiring_law (p : PublicProfile) : PublicAcquiringLaw p := by
     (ie := [.evolved (.normal (.setAcquiring4 mark))]) at_ ?_ alone rfl rfl rfl rfl
     (fun e he => by obtain rfl := List.mem_singleton.mp he; exact ipEvQuiet_of_normal _)
     (fun _ h => nomatch h) (by rw [List.append_nil]; exact .refl _ _)
-    (at_.lower.lower.ip.calledInTime reached (ipNativeRouted_at_untimed rfl _)).stamped
+    (at_.lower.lower.ip.calledInTime reached (ipNativeRouted_at_untimed rfl _)).stamped (fun _ h => nomatch h)
     ⟨synced, (ipOwedOutputs_append _ _).trans (List.append_nil _), alone.units rfl⟩
   refine { at_.lower with
     lower := ?_, ready, sources := { at_.lower.sources with }, anyIpCopied := at_.lower.anyIpCopied.trans (by rw [fields])

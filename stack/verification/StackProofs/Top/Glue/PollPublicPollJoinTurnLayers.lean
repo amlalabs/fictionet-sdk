@@ -146,17 +146,16 @@ theorem turnOuter_lookups : JoinResolution (networkStill p.R p.MB) (transportsTa
   · intro _ _ rq related; exact turnNet_resolving spec rq related
   · rintro _ _ _ _ _ now token _ took time ⟨l, rel, stamped⟩
     obtain rfl : now = T := time
-    obtain ⟨next, es, run, kept, timed, onTime⟩ := TcpLayerTopJoin.tcp_resolution_failed_with_settle now token
+    obtain ⟨next, es, run, kept, timed, onTime⟩ := tcp_lookup_failed_grows now token
       (link_ip_failed_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) took).2 rel
     exact ⟨next, run, .grow stamped kept timed onTime⟩
   · intro _ _ _ _ _ now token _ _ _ related
     exact (udpLaws m).2.2.1 now token related
   · rintro _ _ _ _ _ _ _ _ now hd token _ receipt time ⟨_, before, _⟩ prepared ⟨l, ready, stamped⟩ _
     obtain rfl : now = T := time
-    obtain ⟨marked, next, es, marks, defers, kept, timed, onTime⟩ :=
-      TcpLayerTopJoin.tcp_resolution_waiting_with_settle TcpLayerTopJoin.tcp_prepare_keeps token
-        (link_ip_resolution_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) hd.requested receipt).1
-        ⟨_, before⟩ prepared ready
+    obtain ⟨marked, next, es, marks, defers, kept, timed, onTime⟩ := tcp_lookup_waiting_grows token
+      (link_ip_resolution_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) hd.requested receipt).1
+      before prepared ready
     exact ⟨marked, next, marks, defers, .grow stamped kept timed onTime⟩
   · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepared ready _
     exact (udpLaws m).2.2.2.1 token before prepared

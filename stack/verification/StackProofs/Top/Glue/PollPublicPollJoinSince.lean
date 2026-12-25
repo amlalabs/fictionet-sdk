@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollCursorFreshBundle
 import StackProofs.Top.Glue.PollNetTraceUdpEnds
 import StackProofs.Top.Glue.PollPublicPollJoinStill
 import StackProofs.Top.Glue.PollNetTraceStepQuietLink
+import StackProofs.Top.Glue.PollNetTraceTcpLeftOnly
 
 /-! # The joined layers from the state where a native step began
 
@@ -107,10 +108,10 @@ def PublicJoinedSince (m : PublicModel p) (T : U64) (clock : StackDriven.IpState
     (transportsTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst p.udp.fictionet_layer_udpmemoryMemoryInst)
     (Unlessoned ipLessonCall ipLessonAnswer
       (ChainInv linkTakes (ipStill p.R p.MB)
-        (LayerTimed (LinkNormalFrom m.base.link.Rel₁ m.linkLog) m.linkRules T m.linkLog m.linkEvents)
+        (LayerTimed (LinkLeftNormalFrom m.base.link.r₁ m.base.link.Rel₁ m.linkLog) m.linkRules T m.linkLog m.linkEvents)
         (fun ip h => LayerTimed (PublicIpKept m) m.ipRules T m.ipLog m.ipEvents ip h ∧ clock ip h)))
     (PairInv ipUpRouted
-      (LayerTimed (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
+      (LayerTimed (TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst
         p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpRules T m.tcpLog m.tcpEvents)
       (PublicUdpOn m)) s H
 

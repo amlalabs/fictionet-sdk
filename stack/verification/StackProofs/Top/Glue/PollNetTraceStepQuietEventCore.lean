@@ -18,9 +18,14 @@ namespace StackGlue.Poll
 def IpEvQuiet (e : IpNativeRoutedEv) : Prop :=
   (∀ ev, e ≠ .evolved (.setting ev)) ∧ (∀ c, e ≠ .evolved (.commit c))
 
-/-- A Link log event is neither a station address change nor a taught neighbour. -/
+/-- A Link log event is not a setter's request for an anycast address. -/
+def SetsNoAnycast (e : LinkConfigEv) : Prop :=
+  ∀ time address preferred valid own reports,
+    e ≠ .directRequest6 time (.install address true preferred valid) own reports
+
+/-- A Link log event is no station address change, no taught neighbour and no request for an anycast address. -/
 def LinkEvQuiet (e : LinkConfigEv) : Prop :=
-  (∀ a, e ≠ .directSetAddress a) ∧ (∀ a m clk, e ≠ .directLearn4 a m clk)
+  (∀ a, e ≠ .directSetAddress a) ∧ (∀ a m clk, e ≠ .directLearn4 a m clk) ∧ SetsNoAnycast e
 
 /-- A Link log event is a normal rule event, carrying no direct address,
 broadcast, station, or neighbour operation. -/
@@ -29,7 +34,7 @@ def LinkEvNormal (e : LinkConfigEv) : Prop :=
 
 theorem LinkEvNormal.quiet {e : LinkConfigEv} (h : LinkEvNormal e) : LinkEvQuiet e := by
   obtain ⟨_, rfl⟩ := h
-  exact ⟨(fun _ h => nomatch h), (fun _ _ _ h => nomatch h)⟩
+  exact ⟨nofun, nofun, nofun⟩
 
 theorem linkEvNormal_of_normal (ev : _root_.Link.Calls.Ev) : LinkEvNormal (.normal ev) :=
   ⟨ev, rfl⟩

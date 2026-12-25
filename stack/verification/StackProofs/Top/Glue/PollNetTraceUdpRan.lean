@@ -130,9 +130,9 @@ theorem PublicReached.udpRanExact {next : p.UdpTable} (reached : PublicReached p
     udpRan_seen_others (p := p) run items
   refine ⟨fun call device ip =>
     .stepless ?_ (none_ ▸ device) ip rfl rfl rfl List.prefix_rfl ?_ ?_ ?_ ?_,
-    ⟨{ reached.lower with }, reached.tcp, ⟨rows.carrier table aligned,
+    reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp ⟨rows.carrier table aligned,
       ⟨q', tagged, st', ⟨ordinals.sources, ordinals.ordinary, ordinals.owed, ordinals.sends.trans sends.symm⟩⟩,
-      ledger.imp fun _ held => ⟨held.1, held.2.kept slot⟩, rooms⟩, ?_, reached.synced⟩⟩
+      ledger.imp fun _ held => ⟨held.1, held.2.kept slot⟩, rooms⟩ ?_ reached.synced⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       history, items']
