@@ -14,7 +14,6 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
 open StackHeadlineJoin
 open LinkLayerForm
-open LinkLayerState (Mem)
 open LinkReceiveLimit (Unlimited)
 open LinkLayerTop (arrive_keeps_receive_limit refused_keeps_receive_limit)
 
@@ -56,7 +55,7 @@ theorem configuredLinkRelForMedium_leftNormal_meets_rfc
         · simp [configuredLinkLogRelForMedium, h1280] at rel; exact rel.1.2
         · simp [configuredLinkLogRelForMedium, h1280] at rel; exact rel.1.2
     rw [hmax]
-    exact Nat.not_lt.mp (LinkEffect.slice_len_not_gt_max b.bytes)
+    exact LinkLayerTop.frame_fits_unlimited b
   cases medium with
   | Ip =>
     obtain ⟨⟨bare, lim⟩, tail⟩ := rel
@@ -64,7 +63,7 @@ theorem configuredLinkRelForMedium_leftNormal_meets_rfc
     refine ⟨a, s', ran, hands, ?_⟩
     rcases taken with ⟨es, after, at_, on, ref, plain⟩ | ⟨_, owes, _⟩
     · refine .inl ⟨es, fun open_ => ⟨⟨after open_, (arrive_keeps_receive_limit ran).trans lim⟩,
-        tail.append (linkEvents_normal_of_no_setting plain)⟩, at_, on, fun held => absurd (held ▸ ran) (LinkEffect.arrive_ne_held Mem _ _ now b), fun x up why back => ?_⟩
+        tail.append (linkEvents_normal_of_no_setting plain)⟩, at_, on, fun held => absurd (held ▸ ran) (LinkLayerTop.arrive_ne_held b), fun x up why back => ?_⟩
       obtain ⟨s'', es', refused, after', at', on', plain'⟩ := ref x up why back
       exact ⟨s'', es', refused, ⟨⟨after', (refused_keeps_receive_limit refused).trans ((arrive_keeps_receive_limit ran).trans lim)⟩,
         (tail.append (linkEvents_normal_of_no_setting plain)).append (linkEvents_normal_of_no_setting plain')⟩,
@@ -82,7 +81,7 @@ theorem configuredLinkRelForMedium_leftNormal_meets_rfc
       refine ⟨a, s', ran, hands, ?_⟩
       rcases taken with ⟨es, after, at_, on, _, ref, plain⟩ | ⟨done, owes, waits, control, es, after, at_, on, plain⟩
       · refine .inl ⟨es, fun _ => ⟨⟨after, (arrive_keeps_receive_limit ran).trans lim⟩,
-          tail.append (linkEvents_normal_of_no_setting plain)⟩, at_, on, fun held => absurd (held ▸ ran) (LinkEffect.arrive_ne_held Mem _ _ now b), fun x up why back => ?_⟩
+          tail.append (linkEvents_normal_of_no_setting plain)⟩, at_, on, fun held => absurd (held ▸ ran) (LinkLayerTop.arrive_ne_held b), fun x up why back => ?_⟩
         obtain ⟨s'', es', refused, after', at', on', plain'⟩ := ref x up why back
         exact ⟨s'', es', refused, ⟨⟨after', (refused_keeps_receive_limit refused).trans ((arrive_keeps_receive_limit ran).trans lim)⟩,
           (tail.append (linkEvents_normal_of_no_setting plain)).append (linkEvents_normal_of_no_setting plain')⟩,
@@ -99,7 +98,7 @@ theorem configuredLinkRelForMedium_leftNormal_meets_rfc
       refine ⟨a, s', ran, hands, ?_⟩
       rcases taken with ⟨es, after, at_, on, _, ref, plain⟩ | ⟨done, owes, waits, control, es, after, at_, on, plain⟩
       · refine .inl ⟨es, fun open_ => ⟨⟨after open_, (arrive_keeps_receive_limit ran).trans lim⟩,
-          tail.append (linkEvents_normal_of_no_setting plain)⟩, at_, on, fun held => absurd (held ▸ ran) (LinkEffect.arrive_ne_held Mem _ _ now b), fun x up why back => ?_⟩
+          tail.append (linkEvents_normal_of_no_setting plain)⟩, at_, on, fun held => absurd (held ▸ ran) (LinkLayerTop.arrive_ne_held b), fun x up why back => ?_⟩
         obtain ⟨s'', es', refused, after', at', on', plain'⟩ := ref x up why back
         exact ⟨s'', es', refused, ⟨⟨after', (refused_keeps_receive_limit refused).trans ((arrive_keeps_receive_limit ran).trans lim)⟩,
           (tail.append (linkEvents_normal_of_no_setting plain)).append (linkEvents_normal_of_no_setting plain')⟩,

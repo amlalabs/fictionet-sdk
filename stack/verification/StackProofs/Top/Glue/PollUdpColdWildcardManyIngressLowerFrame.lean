@@ -89,7 +89,7 @@ theorem ingressLowerReturn_of_run
   obtain ⟨arrival, _, arrived, _, handled⟩ := pack.m₁.arrive start.last_now { bytes := frame } link
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (arrived.symm.trans native))
   cases arrival with
-  | Held => exact (LinkEffect.arrive_ne_held _ _ _ _ _ native).elim
+  | Held => exact (LinkLayerTop.arrive_ne_held _ native).elim
   | Done =>
     unfold Stack.link_took at branch
     obtain ⟨ipOut, unblocked, branch⟩ := Library.bind_ok_inv branch
