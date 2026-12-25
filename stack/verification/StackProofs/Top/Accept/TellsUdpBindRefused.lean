@@ -7,8 +7,8 @@ import UdpLayer.Top.BindAnswers
 The reason that `bind` answers holds: the program does not have the socket, it is bound already, another socket holds
 the port for the address, or no port is named and each ephemeral port is held.
 
-NOT PROVED: that the interface does not hold the address when the answer is `NotLocal`. It is false of the code (#1530,
-#643): UDP compares with its own copy of the addresses, which is older until a poll or `sync_sockets` renews it, and
+NOT PROVED: that the interface does not hold the address when the answer is `NotLocal`. It is false of the code
+(#1530): UDP compares with its own copy of the addresses, which is older until a poll or `sync_sockets` renews it, and
 which has at most four of a family. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
