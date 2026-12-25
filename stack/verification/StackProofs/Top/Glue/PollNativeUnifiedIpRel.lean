@@ -180,7 +180,7 @@ theorem IpNativeUnifiedRel.controlled
         Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake (ipMem R MB) s = ok wake →
         t < wake → PutOff s t f.nextHop ∨ PutOffUnnamed s := by
   obtain ⟨_, _, _, _, _, st, atSt⟩ := rel
-  exact ⟨st, atSt.control covered, fun _ _ _ _ first run later =>
+  exact ⟨st, (atSt.control covered).control, fun _ _ _ _ first run later =>
     wake_put_off (first ▸ atSt.inv.shadowRouted.owed) run later⟩
 
 /-- Every packet a record of covered events left alone is one the text lets IP leave. -/

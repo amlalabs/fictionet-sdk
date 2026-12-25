@@ -48,12 +48,11 @@ private theorem takenFor4_none {at_ : U64} {p : List UInt8} (none_ : (st.takenFo
   unfold IpEvolvedState.takenFor4 at none_ ⊢
   split_ifs at none_ ⊢ <;> rfl
 
-/-- The event that takes a refused datagram back is explained by the answer the host gives. -/
+/-- The event that takes a refused datagram back is accounted for by the answer the host gives. -/
 theorem refused4_explained {past : List Nat} {at_ : U64} {p : List UInt8} {link : StackBoundary.LinkCast}
     {why : HandBack} {owe : List StackBoundary.Frame} (answer : RefusalAnswer4 c₀ st past at_ p link owe) :
     let e := arrivalEv4 (.handBack4 at_.val p link why owe) at_ (st.takenFor4 at_ p) none
-    Explained c₀ past st e ∧ RoutedOwn c₀ st { st with q := { st.q with owed := st.q.owed ++ owe } } e ∧
-      Arrived c₀ st e := by
+    Accounted c₀ past st e { st with q := { st.q with owed := st.q.owed ++ owe } } := by
   intro e
   have is_ : wholeEvent e = some (.handBack4 at_.val p link why owe) := by
     unfold e arrivalEv4
@@ -65,7 +64,15 @@ theorem refused4_explained {past : List Nat} {at_ : U64} {p : List UInt8} {link 
     · contradiction
     · rename_i named _; exact (takenFor4_none named).symm
   have time : ipNativeRoutedTime c₀ e = some at_.val := (arrivalEv4_reads _ _ _ _).2.2.2.2.trans rfl
-  refine ⟨?_, fun _ more added f inside => ⟨at_.val, .inr time, ?_⟩, ?_⟩
+  have routed : ∀ more, st.q.owed ++ owe = st.q.owed ++ more → ∀ f ∈ more, byteAt f.bytes 0 / 16 = 4 ∧
+      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) (takenIn e)) st.routes4 st.routes6 st.q.paths at_.val
+        (Whole.key4 f.bytes) f.nextHop := by
+    rintro more added
+    obtain rfl : owe = more := List.append_cancel_left added
+    rw [address]
+    exact answer.routed
+  refine ⟨?_, fun _ more added f inside => ⟨at_.val, .inr time, ?_⟩, ?_, fun _ _ known => ?_,
+    fun _ _ _ more added f inside => (routed more added f inside).imp_right fun first => ⟨_, time, first⟩⟩
   · simp only [Explained, is_]
     refine ⟨answer.version, fun none_ => ⟨at_, rfl, ?_⟩⟩
     rcases answer.silent none_ with forbidden | gone | group | limit | ring | noHop
@@ -75,11 +82,11 @@ theorem refused4_explained {past : List Nat} {at_ : U64} {p : List UInt8} {link 
     · exact .limit limit
     · exact .ring ring
     · exact .noHop noHop
-  · obtain rfl : owe = more := List.append_cancel_left added
-    obtain ⟨four, first⟩ := answer.routed f inside
-    rw [address, ite_eq_right (by unfold version; omega)]
+  · obtain ⟨four, first⟩ := routed more added f inside
+    rw [ite_eq_right (by unfold version; omega)]
     exact first
   · simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]
+  · cases (rule_of_wholeEvent is_).symm.trans known; trivial
 
 variable {start : IpEvolvedState → Prop} {l es : List IpNativeRoutedEv}
 
@@ -94,8 +101,8 @@ theorem RoutedV4Returned.control
     (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st limit before t q above up s' es q')
     (counted : ErrorsCounted limit before (errors4 l)) (real : Whole.Six) (held : real.held = q.six.held)
     (router : real.defaultRouter = q.six.defaultRouter)
-    (run : ControlRun c₀ start l { st with q := { q with six := real } }) :
-    ControlRun c₀ start (l ++ es) { st with q := { q' with six := real } } := by
+    (run : AccountedLog c₀ start l { st with q := { q with six := real } }) :
+    AccountedLog c₀ start (l ++ es) { st with q := { q' with six := real } } := by
   by_cases refused : ∃ p link why, .handBack p link why ∈ above
   · obtain ⟨p, link, why, shown⟩ := refused
     obtain ⟨pre, at_, owe, tail, q1, e, is_, split, first, step, rest, quietPre, quietTail, answer⟩ :=
@@ -112,10 +119,10 @@ theorem RoutedV4Returned.control
         (fun p link why shown => by
           obtain ⟨x, inside, reads⟩ := List.mem_flatMap.mp shown
           exact quietPre x inside p link why reads), List.append_nil]
-    obtain ⟨explained, routed, arrived⟩ := refused4_explained (why := why)
+    have accounted := refused4_explained (why := why)
       (answer.with_six (st := { st with q := q1 }) real held1 router1)
     subst is_
-    have run2 := run1.next stepReal (by rw [past]; exact explained) routed arrived
+    have run2 := run1.next stepReal (by rw [past]; exact accounted)
     obtain ⟨_, run3⟩ := RunsAnswered4.control (st := { st with q := { q1 with owed := q1.owed ++ owe } }) rest
       keepsTail.2 quietTail real held1 router1 run2
     rw [List.append_assoc, List.append_assoc] at run3

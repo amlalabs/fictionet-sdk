@@ -68,15 +68,16 @@ theorem explained_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
       | none => exact fun unknown => quietError6_reasons (reason.2 unknown)
     | _ => trivial
 
-/-- The end of a reassembly of either version, with the reason IP gives, has all three. -/
+/-- The end of a reassembly of either version, with the reason IP gives, is accounted for. -/
 theorem accountedStep_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {x : Nat × Key}
     (one : ReasonedStep c₀ st e st') (ends : e.reasmEnd = some x) : AccountedStep c₀ st e st' := by
-  have rest : ipNativeRoutedAbove c₀ e = [] ∧ Arrived c₀ st e := by
+  have rest : ipNativeRoutedAbove c₀ e = [] ∧ Arrived c₀ st e ∧ ∀ ev, wholeEvent e = some ev → ¬ Asks4 ev := by
     cases e with
-    | evolved e => cases e <;> (try cases ‹Whole.Ev›) <;> cases ends <;> exact ⟨rfl, trivial⟩
-    | orderedExpire4 => exact ⟨rfl, trivial⟩
+    | evolved e => cases e <;> (try cases ‹Whole.Ev›) <;> cases ends <;>
+        exact ⟨rfl, trivial, fun _ is_ => by cases is_; exact id⟩
+    | orderedExpire4 => exact ⟨rfl, trivial, nofun⟩
     | routedRedirect4 => cases ends
   exact ⟨one.1, fun past =>
-    ⟨(explained_of_reasoned past one rest.1).1, (explained_of_reasoned past one rest.1).2, rest.2⟩⟩
+    ⟨(explained_of_reasoned past one rest.1).1, (explained_of_reasoned past one rest.1).2, rest.2.1, .other rest.2.2⟩⟩
 
 end StackGlue.Poll

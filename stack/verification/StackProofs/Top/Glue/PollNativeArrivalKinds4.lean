@@ -32,11 +32,11 @@ def answer4 : Whole.Ev → List StackBoundary.Frame
   | _ => []
 
 /-- The event is one an IPv4 packet makes. A message put together that it answers has its first octets from one
-fragment, and the answer goes to a first hop of its own path, at the time of the event or of the last step. -/
+fragment, and the answer goes to a first hop of its own path, at the time of the event. -/
 def AnswerRule4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Prop :=
-  ∀ ev address, e.rule = some (ev, address) → ev.AtArrival4 ∧ FirstBlock4 st.q ev ∧
-    ∃ now, (now = st.q.aged ∨ ipNativeRoutedTime c₀ e = some now) ∧
-      RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths now (answer4 ev)
+  ∀ ev address, e.rule = some (ev, address) → ev.AtArrival4 ∧ FirstBlock4 st.q ev ∧ (answer4 ev ≠ [] →
+    ∃ now, ipNativeRoutedTime c₀ e = some now ∧
+      RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths now (answer4 ev))
 
 variable {c₀ : Config} {st : IpEvolvedState}
 
@@ -48,7 +48,7 @@ theorem answerRule4_quiet {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg
     unfold arrivalEv4 at is
     cases named : address.v4 <;> cases sg4 <;> rw [named] at is <;> exact (congrArg Prod.fst (Option.some.inj is)).symm
   subst same
-  refine ⟨kind, ?_, _, .inl rfl, none_ ▸ .nil⟩
+  refine ⟨kind, ?_, absurd none_⟩
   cases ev' with
   | completeReasmIcmp4 => cases none_; trivial
   | _ => trivial
@@ -71,7 +71,7 @@ theorem answerRule4_answered {ev : Whole.Ev} {t : U64} {address : TakenAddress} 
     | some d => rw [named] at is; exact (Option.some.inj is).symm
     | none => rw [named] at is; rw [empty named]; cases sg4 <;> exact (Option.some.inj is).symm
   cases same
-  exact ⟨kind, first, now, .inr ((arrivalEv4_reads _ _ _ _).2.2.2.2.trans clock), routed⟩
+  exact ⟨kind, first, fun _ => ⟨now, (arrivalEv4_reads _ _ _ _).2.2.2.2.trans clock, routed⟩⟩
 
 /-- A step of an IPv4 arrival: the end of a reassembly whose time is over, with all that the text asks, or one the
 packet makes, with `AnswerRule4`. -/

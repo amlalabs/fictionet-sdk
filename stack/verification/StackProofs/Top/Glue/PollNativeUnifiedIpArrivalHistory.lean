@@ -178,7 +178,7 @@ theorem IpNativeUnifiedAt.leave6 {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l (h ++ [.offered (.Packet (.Ipv6 p mc))]) st :=
   { atSt with
     kept := atSt.kept.offered _
-    left := atSt.left.leave atSt.kept control fun covered => ⟨st, atSt.control covered, by
+    left := atSt.left.leave atSt.kept control fun covered => ⟨st, (atSt.control covered).control, by
       have inv := atSt.inv.toRoutedInv
       have ring : st.q.ring ≤ st.q.owed.length := by rw [inv.ringFrozen, inv.owed.frames_len]; exact full
       rw [← atSt.hostConfig_eq] at asks

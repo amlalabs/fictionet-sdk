@@ -266,7 +266,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
           Or.inl (by rw [← sp.meta_eq.2.2.2.2.2]; exact member))
         kept := kept_append_silent_routed hrunInit_nil atSt.kept (fun _ hm => nomatch hm)
         control := atSt.control.longer fun run => by
-          have ends := sp.explained.control run
+          have ends := sp.explained.extends run
           rwa [hE_nil] at ends
         left := atSt.left.append_log
         errors := atSt.errors_after (ip_prepare_keeps_six_fit sp.prep_ok).limit4_eq
@@ -344,7 +344,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
           rw [sp.same.groups4, sp.same.groups6, hqFinEq]; exact sp.inv6_2
         kept := kept_append_silent_routed hrunInit_fin atSt.kept
           (fun e he => ⟨(hsil_es e he).1, (hsil_es e he).2.1, (hsil_es e he).2.2.1, (hsil_es e he).2.2.2.1⟩)
-        control := atSt.control.longer explained.control
+        control := atSt.control.longer explained.extends
         left := atSt.left.append_log
         errors := atSt.errors_after (ip_prepare_keeps_six_fit sp.prep_ok).limit4_eq (errorTimes4_silent hrun_fin (List.subset_append_right _ _)
           (List.flatMap_eq_nil_iff.mpr fun e he => (hsil_es e he).2.1))

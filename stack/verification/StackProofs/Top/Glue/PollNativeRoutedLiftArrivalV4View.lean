@@ -160,8 +160,8 @@ theorem RoutedV4Log.append (view : RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 s
     (counted : ∀ past, ErrorsCounted limit n past → ErrorsCounted limit' n' (past ++ errorTimes4 es))
     (control : ErrorsCounted limit n (errorTimes4 l) →
       real.held = q.six.held → real.defaultRouter = q.six.defaultRouter →
-      StackAccept.ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l { st with q := { q with six := real } } →
-      StackAccept.ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ es)
+      AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l { st with q := { q with six := real } } →
+      AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ es)
         { st with q := { q' with six := real } })
     (taken : ∀ b, .offered b ∉ xs := by simp) :
     RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st real local6 counts l₀ (l ++ es) (h ++ xs) limit' n' q' := by
@@ -195,7 +195,7 @@ theorem RoutedV4Log.leave {b : fictionet_interface_packets.ToIp (Slice U8)}
     RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st real local6 counts l₀ l (h ++ [.offered b]) limit n q :=
   { log with
     kept := log.kept.offered b
-    left := fun counts => (log.left counts).leave log.kept control fun covered => busy (log.control counts covered) }
+    left := fun counts => (log.left counts).leave log.kept control fun covered => busy (log.control counts covered).control }
 
 /-- Every appended event is at the call clock. -/
 theorem RoutedV4Suffix.at_call (suffix : RoutedV4Suffix c₀ st n t es n' q) :
@@ -289,7 +289,7 @@ theorem RoutedV4Arrival.arrives {s local_ s' : StackDriven.IpState R MB}
       (suffix : RoutedV4Suffix c₀ { st with q := q } local_.host.now.val t es s'.host.now.val q')
       (obs : RoutedV4Obs c₀ es b [] u) (_ : ErrorsCounted local_.host.limit4 local_.host.now.val (errorTimes4 l))
       (held : real.held = q.six.held) (router : real.defaultRouter = q.six.defaultRouter)
-      (before : StackAccept.ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l
+      (before : AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l
         { st with q := { q with six := real } }) :=
     (RunsAnswered4.control (st := { st with q := q }) suffix.answered suffix.keepsSix obs.none_back real held router
       before).2

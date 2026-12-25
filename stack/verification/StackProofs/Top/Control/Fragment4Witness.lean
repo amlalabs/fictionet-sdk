@@ -37,7 +37,7 @@ theorem frag4_holds : ∃ st, IpNativeRoutedRuns settings addresses [] [] noAddr
   | snoc before step =>
     obtain ⟨rfl, same⟩ := List.append_inj' (s₁ := []) log rfl
     cases same
-    exact ⟨_, before, step, answerRule4_explained [] step (answerRule4_normal trivial rfl) fun _ _ _ => List.not_mem_nil⟩
+    exact ⟨_, before, step, (answerRule4_explained [] step (answerRule4_normal trivial rfl) fun _ _ _ => List.not_mem_nil).text⟩
 
 theorem frag4_hides_no_message :
     ¬ RoutedOwn settings start (hostWith { half.q with owed := [stray] }) arrival :=
@@ -69,7 +69,7 @@ private theorem noPlace_accounted {after : IpEvolvedState}
 theorem dropFull4_holds : IpNativeRoutedStep settings (hostWith full) noPlace (hostWith full) ∧
     Explained settings [] (hostWith full) noPlace ∧ RoutedOwn settings (hostWith full) (hostWith full) noPlace ∧
     Arrived settings (hostWith full) noPlace :=
-  ⟨noPlace_step, noPlace_accounted noPlace_step⟩
+  ⟨noPlace_step, (noPlace_accounted noPlace_step).text⟩
 
 theorem dropFull4_hides_no_message :
     ¬ RoutedOwn settings (hostWith full) (hostWith { full with owed := [stray] }) noPlace ∧
@@ -100,7 +100,7 @@ theorem dropReasm4_holds : IpNativeRoutedStep settings (hostWith noRoom) dropped
     Explained settings [] (hostWith noRoom) dropped ∧
     RoutedOwn settings (hostWith noRoom) (hostWith { noRoom with reasm := [] }) dropped ∧
     Arrived settings (hostWith noRoom) dropped :=
-  ⟨dropped_step, answerRule4_explained [] dropped_step (answerRule4_normal trivial rfl) fun _ _ _ => List.not_mem_nil⟩
+  ⟨dropped_step, (answerRule4_explained [] dropped_step (answerRule4_normal trivial rfl) fun _ _ _ => List.not_mem_nil).text⟩
 
 theorem dropReasm4_hides_no_message : ¬ RoutedOwn settings (hostWith noRoom)
     (hostWith { noRoom with reasm := [], owed := [dummyFrame, stray] }) dropped :=
@@ -148,7 +148,7 @@ private theorem handedUp_step : IpNativeRoutedStep settings (hostWith both) hand
 theorem completeReasm4_holds : IpNativeRoutedStep settings (hostWith both) handedUp (hostWith start.q) ∧
     Explained settings [] (hostWith both) handedUp ∧ RoutedOwn settings (hostWith both) (hostWith start.q) handedUp ∧
     Arrived settings (hostWith both) handedUp :=
-  ⟨handedUp_step, answerRule4_explained [] handedUp_step (answerRule4_normal trivial rfl) fun _ _ _ => List.not_mem_nil⟩
+  ⟨handedUp_step, (answerRule4_explained [] handedUp_step (answerRule4_normal trivial rfl) fun _ _ _ => List.not_mem_nil).text⟩
 
 theorem completeReasm4_hides_no_message :
     ¬ RoutedOwn settings (hostWith both) (hostWith { start.q with owed := [stray] }) handedUp :=
