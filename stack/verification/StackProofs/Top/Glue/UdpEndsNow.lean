@@ -98,7 +98,7 @@ private theorem judged_eq {α : Type} (bootstrap : Bootstrap) (loc rem : address
           let boots ← bootstrap_send bootstrap loc rem
           ok (¬ boots)
         else sockets.udp_calls.unheld st loc
-      next refused) = (do let refused ← udpSourceRefused st bootstrap (loc, rem, check); next refused) := by
+      next refused) = Std.bind (udpSourceRefused st bootstrap (loc, rem, check)) next := by
   cases check <;> simp [udpSourceRefused]
 
 /-- `ends_now`, exactly. -/
@@ -150,7 +150,7 @@ theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp table st slot m
       simp only [limitsAt, read, sourced, ends, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
         uncurry_apply_pair]
       refine (judged_eq ..).trans ?_
-      rw [judged]
+      rw [judged, Std.bind_ok]
       rfl
 
 end StackGlue.Poll
