@@ -61,7 +61,7 @@ theorem oneSyn_refuted_by_a_second_dial (sources : fictionet_layer_link.Sources)
   rw [callA] at tcpA
   have nm : g₁.nm h = some d.nm := by rw [one.same.1]; exact k.nm
   cases gone with
-  | Err _ => exact tcpA.1 (by rw [one.same.2]; exact k.has)
+  | Err _ => exact tcpA.1 (by rw [one.same.2.1]; exact k.has)
   | Ok _ =>
     have is₂ : told₂ = g₁.ending h (some .aborted) := tcpA.2.2
     have none₂ : told₂.dials = [] := by
@@ -96,12 +96,12 @@ theorem oneSyn_refuted_by_a_second_dial (sources : fictionet_layer_link.Sources)
     generalize after₂ : told₂.after o s (oneSyn a) (r₁.and more₂) more₂ n₂ = g₂ at *
     have dials₂ : g₂.dials = [] := by rw [← after₂]; exact none₂
     have options₂ : g₂.options h = newTcpOptions := by
-      rw [← after₂]; show told₂.options h = _; rw [is₂]; show g₁.options h = _; rw [← k.handle]; exact w.options
+      rw [← after₂]; show told₂.options h = _; rw [is₂]; show g₁.options h = _; rw [one.same.2.2]; exact k.options
     have waits : Waiting (told₃.after o s (oneSyn c) (r₂.and more₃) more₃ n₃)
         ⟨⟨here, port, there⟩, h, new, (oneSyn c).now, g₂.sent.length, g₂.got.length, (r₂.and more₃).linkLog.length⟩ := by
       refine ⟨?_, ?_, held₃, ?_, rfl, rfl, value_here⟩
       · show told₃.dials = _; rw [is₃]; simp [Program.opened, dials₂]
-      · show told₃.options h = _; rw [is₃]; exact options₂
+      · show told₃.timeout h = _; rw [is₃]; simp [Program.opened, put, options₂, newTcpOptions]
       · show (told₃.got ++ (oneSyn c).read.map _).length = _; rw [is₃, stillC.1, List.map_nil, List.append_nil]; rfl
     have two := last _ waits (by show (oneSyn c).now ≤ _; rw [now₃]; decide)
     obtain ⟨⟨_, _, _, _, went, _⟩, _⟩ := two.gone (by show _ < (oneSyn c).now + _; rw [now₃]; decide)
