@@ -44,7 +44,7 @@ private theorem UdpTableOf.permission {set : p.Sockets} {g : Program} {r r' : Re
     UdpTableOf set { g with permitted := put g.permitted handle on, stale } r' :=
   have old := table.at_ handle
   table.at_handle held (fun h ne => by constructor <;> simp [put, ne]) rfl table.udpOnce
-    (fun j ne => ⟨(records j).1, (records j).2.trans (ite_eq_right fun is => ne (is ▸ place))⟩) ended
+    (fun j ne => ⟨(records j).1, (records j).2.trans (ite_eq_right fun is : slot = j => ne (is ▸ place))⟩) ended
     { old with
       socket := fun e named => { old.socket e named with }
       bound := fun held j at_ => (records j).1.trans (old.bound held j at_)
@@ -109,8 +109,8 @@ theorem keepsProgram_endBootstrap (handle : sockets.UdpHandle) (minted : handle.
     obtain rfl := items_of_ran read
     obtain ⟨-, -, held, -, rfl⟩ := told_
     exact stands.keeps_udp saw shown rfl tells clock (by rw [frame]) (fun _ _ => rfl) { Program.SameTcp.refl g with }
-      ((stands.program.udpTable.same_entries (by rw [frame]) (.of_row rows.read rows.wrote rfl rows.other)).permission held
-        (udp_selected named).1 nofun (fun _ => ⟨boundAt_append_call .., permittedAt_append_call ..⟩)
+      ((stands.program.udpTable.same_entries (by rw [frame]) (.of_row rows.read rows.wrote rfl rows.other)).permission
+        (on := false) held (udp_selected named).1 nofun (fun _ => ⟨boundAt_append_call .., permittedAt_append_call ..⟩)
         (by simp [Records.and]) _)
 
 #print axioms keepsProgram_permitBootstrap

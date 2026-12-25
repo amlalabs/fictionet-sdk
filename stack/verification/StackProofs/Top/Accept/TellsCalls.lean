@@ -113,7 +113,7 @@ theorem tellsCall_addTcp (answer : core.result.Result sockets.TcpHandle sockets.
   refine tellsCall_quiet (fun saw => (saw.of_free rfl).1) (fun _ => trivial) fun step stands => ?_
   cases answer with
   | Ok h => exact ⟨_, tellsTcp_add_given stands.program ran _ step, ⟨rfl, rfl⟩, nofun⟩
-  | Err e => exact ⟨_, tellsTcp_add_refused stands.program stands.table ran _ step, ⟨rfl, rfl⟩, nofun⟩
+  | Err e => exact ⟨_, ⟨rfl, rfl, no_place_of_refused stands.program stands.table ran⟩, ⟨rfl, rfl⟩, nofun⟩
 
 theorem tellsCall_takeTcpIcmpError (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle)

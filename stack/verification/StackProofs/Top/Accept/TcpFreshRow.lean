@@ -96,11 +96,11 @@ theorem StandsWith.fresh_run {listener : sockets.listener.Listening} {row : Opti
     obtain ⟨_, again, is⟩ := TcpTop.names_left_spec p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host
     cases Library.ok_inj (none_.symm.trans again)
     exact .inl ⟨rfl, (ListenFreshRun.noName none_).no_calls, rfl, rfl, stands.program.tcpTable,
-      .inr (stands.counted.used stands.reached stands.records (by simpa using is))⟩
+      .inr (stands.counted.used stands.reached stands.records (UScalar.eq_of_val_eq (by simpa using is)))⟩
   | full left add =>
     obtain ⟨udp, now, table⟩ := TcpTableOf.not_added stands.program add
     exact .inl ⟨rfl, (ListenFreshRun.full left add).no_calls, udp, now, table,
-      .inl (tellsTcp_add_refused stands.program stands.table add r default).2.2⟩
+      .inl (no_place_of_refused stands.program stands.table add)⟩
   | listening left add set listen =>
     obtain ⟨rfl, rfl⟩ := stands.reached.tcpLive.fresh_listens stands.table.toTcpRowsNumbered usable left add set listen
     exact .inr ⟨_, _, _, _, rfl, rfl, left, add, set, listen⟩
