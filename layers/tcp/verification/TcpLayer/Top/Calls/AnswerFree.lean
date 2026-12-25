@@ -28,8 +28,7 @@ private theorem came_of_peerSyns {syn : Segment} (there : syn ∈ peerSyns p) : 
     obtain ⟨_, rfl⟩ := TcpLayerTopHandshakeSynSentAgreedEventCommon.mem_withPrefix_split inside
     cases e with
     | received x =>
-      obtain ⟨-, rfl⟩ := Option.ite_none_right_eq_some.mp is
-      exact ⟨x, List.mem_filterMap.mpr ⟨.received x, by simp, rfl⟩, rfl⟩
+      exact ⟨x, List.mem_filterMap.mpr ⟨.received x, by simp, rfl⟩, Option.some.inj (Option.ite_none_right_eq_some.mp is).2⟩
     | _ => cases is
 
 /-- The answer is the one segment that came. -/
@@ -51,8 +50,8 @@ private theorem Answers.no_stamps {v : IpVersion} {n : Nat} (answers : Answers a
     | nil => cases selected.symm.trans (SendStream.iss_none_of_ourSyns_nil p is)
     | cons => rfl
   have single : crossingSyns p = false := by
-    rw [crossingSyns, came]
-    simp [Segment.isInitialSyn, flags, Flags.ofNat]
+    have other : x.seg.isInitialSyn = false := by rw [Segment.isInitialSyn, flags]; rfl
+    simp [crossingSyns, came, other]
   have terms := (ok.2 seen).2
   simp only [single, Bool.false_eq_true, ↓reduceIte] at terms
   refine terms.elim And.left fun ⟨_, theirs, _⟩ => ?_
@@ -67,8 +66,8 @@ theorem Answers.unmarked {before later : List Event} {x : Rx} (answers : Answers
   obtain ⟨y, came, -⟩ := answers.came
   have unheard : rxs before = [] := by
     have count := congrArg List.length came
-    simp [rxs, Event.rx?] at count ⊢
-    exact List.filterMap_eq_nil_iff.mp (List.eq_nil_of_length_eq_zero (by omega))
+    rw [rxs, List.filterMap_append, List.filterMap_cons_some (by rfl), List.length_append, ← rxs] at count
+    exact List.eq_nil_of_length_eq_zero (by simp at count; omega)
   have none_ : peerSyns before = [] := List.eq_nil_iff_forall_not_mem.mpr fun _ there => by
     obtain ⟨_, inside, -⟩ := came_of_peerSyns there
     rw [unheard] at inside; cases inside
