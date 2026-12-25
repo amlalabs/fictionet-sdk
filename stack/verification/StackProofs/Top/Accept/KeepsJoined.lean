@@ -44,7 +44,7 @@ theorem keepsProgram_joined {p : PublicProfile} {before after : p.State} {s : Se
     (joined : ledgerJoined (shownBy call) = true) : KeepsProgram codeOffsets s call := by
   cases call with
   | poll | pollIngressSingle | pollEgress | pollMaintenance | tcpSendWritten | endBootstrap => cases joined
-  | syncSockets => exact keepsProgram_syncSockets ..
+  | syncSockets => exact keepsProgram_syncSockets _ _
   | pollAt => exact keepsProgram_pollAt ..
   | pollDelay => exact keepsProgram_pollDelay ..
   | setIpAddrs => exact keepsProgram_setIpAddrs ..
