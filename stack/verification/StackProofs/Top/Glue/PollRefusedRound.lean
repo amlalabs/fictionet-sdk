@@ -39,14 +39,14 @@ of it answered Full. -/
 inductive EgressRoundAnswered (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) :
     State → Bool → EgressAdvance State → Bool → Prop
-  /-- Neither transport was due: no turn. The phase is run again when IP has a message to send now. -/
+  /-- Neither transport was due: no turn. The phase is run again when a layer below has a message to send now. -/
   | quiet {s : State} {set : Socks} {due waits before : Bool}
       (reads : egressRoundReads udpEmpty tcpIdle tcp udp s = ok (due, waits, set))
       (idle : ¬ (due || waits) = true) :
       EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before
         (.stop { s with sockets := set } (before || StackEffect.owesNow s.ifaceState.stack)
           (StackEffect.owesNow s.ifaceState.stack)) true
-  /-- The turn answered Nothing. The phase is run again when IP has a message to send now, or UDP still
+  /-- The turn answered Nothing. The phase is run again when a layer below has a message to send now, or UDP still
   wants a poll now. -/
   | nothing {s : State} {set set' : Socks} {due waits before marked resume : Bool} {st : iface.InterfaceOf R MB} {dev : D}
       (reads : egressRoundReads udpEmpty tcpIdle tcp udp s = ok (due, waits, set))

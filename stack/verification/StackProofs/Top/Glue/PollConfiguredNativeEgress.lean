@@ -500,7 +500,8 @@ theorem egress_loop_native_admitted_recovers
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ (fun req n => n = req.payload.val) al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄)
+    (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
     (tcpHooks : TcpActiveNetworkHooks driver now tcp udp isIp bundle (BoundedReady R MB))
     (udpHooks : UdpActiveNetworkHooks driver now bundle isIp (BoundedReady R MB))
     (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial start.joined)
@@ -508,7 +509,8 @@ theorem egress_loop_native_admitted_recovers
     (udpReady : PrefixUdp.socketReady udp start.concrete.sockets)
     (ready : LowerStackReady start.concrete.ifaceState.stack)
     (lastMax : start.concrete.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (staged : StagedOuter bundle linkLaws start.concrete.ifaceState.stack start.joined)
+    (contextMtu : allowTcp = false → start.concrete.ifaceState.cx.device_ip_mtu = deviceMtu)
+    (staged : StagedOuter bundle laws.linkLaws start.concrete.ifaceState.stack start.joined)
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start.concrete out before changed) :
     ∃ final : Point, ∃ ops,
       final.concrete = out ∧
@@ -519,29 +521,39 @@ theorem egress_loop_native_admitted_recovers
       LowerStackReady final.concrete.ifaceState.stack ∧
       final.concrete.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS ∧
       OuterChainInv bundle final.joined := by
-  have hRec := egress_loop_history_of_recovering_lower
-    (base := pollUdpCallsApi udp (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu))
-    (api := pollAddressedTransportApi tcp udp (openPollApi tcp udp deviceMtu))
-    (initial := start.joined)
-    (inv := fun point => UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ (BoundedReady R MB)) point ∧
-      OuterChainInv bundle point.joined)
-    with_addressed_transport_api
-    (fun _ _ => stable_egress_history_of_local_outer tcpHooks udpHooks)
-    (fun answer stack dev step => by
-      obtain ⟨control, joined, frame, call, rows, livePost⟩ :=
-        recovering_first_lower_step_of_stagedOuter (driver := driver) (now := now)
-          (bundle := bundle) (linkLaws := linkLaws) staged related ready lastMax
-          (by have := udpHooks.frameBound; omega)
-          (fun {len buf back} => udpHooks.exactTx start.concrete.dev len buf back) step
-      obtain ⟨keptReady, clkEq⟩ := lower_step_keeps_ready step ready
-      exact ⟨control, joined, frame, call,
-        ⟨⟨rows, udpReady⟩, ⟨networkChainHistory_of_layerStatesLive livePost, keptReady, clkEq.symm ▸ lastMax⟩⟩,
-        livePost.outerInv⟩)
-    Reach.start run
-  obtain ⟨final, ops, hConc, hLocalReach, hTx, ⟨hNetPt, hOuter⟩⟩ := hRec
-  exact ⟨final, ops, hConc,
-    prior.append (egress_api_to_addressed_config hLocalReach),
-    hTx, hNetPt.1.1, hNetPt.1.2, hNetPt.2.2.1, hNetPt.2.2.2, hOuter⟩
+  let inv : Point → Prop := fun point =>
+    UdpNetworkLiveEgressPoint tcp udp (NetworkReadyHistory Rel₁ Rel₂ (BoundedReady R MB)) point ∧
+      OuterChainInv bundle point.joined
+  have recovers : ∀ {point : Point},
+      RelatedByRows TcpRows point.concrete.ifaceState point.concrete.sockets point.control point.joined →
+      PrefixUdp.socketReady udp point.concrete.sockets → BoundedReady R MB point.concrete.ifaceState.stack →
+      StagedOuter bundle laws.linkLaws point.concrete.ifaceState.stack point.joined →
+      LowerRecovers driver now tcp udp inv point := by
+    intro point related udpReady ready staged answer stack dev step
+    obtain ⟨control, joined, frame, call, rows, livePost⟩ :=
+      recovering_first_lower_step_of_stagedOuter (driver := driver) (now := now)
+        (bundle := bundle) (linkLaws := laws.linkLaws) staged related ready.1 ready.2
+        (by have := udpHooks.frameBound; omega)
+        (fun {len buf back} => udpHooks.exactTx point.concrete.dev len buf back) step
+    obtain ⟨kept, clock⟩ := lower_step_keeps_ready step ready.1
+    exact ⟨control, joined, frame, call,
+      ⟨⟨rows, udpReady⟩, networkChainHistory_of_layerStatesLive livePost, kept, clock.symm ▸ ready.2⟩,
+      livePost.outerInv⟩
+  obtain ⟨final, ops, same, reached, sent, live, outer⟩ :=
+    egress_loop_history_of_phases (inv := inv) (entry := LowerRecovers driver now tcp udp inv)
+      (fun ⟨⟨⟨rows, udpReady⟩, _, ready⟩, outer⟩ same reached pulled => by
+        obtain ⟨joined, reached, rows, udpReady, -, -, -, clock, -, -, -, -, -, -, -, staged⟩ :=
+          stagedOuter_pull_phase laws tcpRows udpRows reached rows ready.1 udpReady ready.1.linkDue ready.2
+            (same ▸ contextMtu) (.inl outer) pulled
+        exact ⟨⟨_, _, joined⟩, rfl, reached,
+          recovers rows udpReady ⟨(pull_phase_keeps_ready tcp udp pulled ready.1).1, clock.symm ▸ ready.2⟩ staged⟩)
+      (fun recover reached ran => by
+        obtain ⟨final, ops, same, small, sent, live⟩ :=
+          recovering_phase_history with_addressed_transport_api (stable_egress_history_of_local_outer tcpHooks udpHooks)
+            recover .start ran fun _ => trivial
+        exact ⟨final, ops, same, reached.append (egress_api_to_addressed_config small), sent, live⟩)
+      prior (recovers related udpReady ⟨ready, lastMax⟩ staged) run
+  exact ⟨final, ops, same, reached, sent, live.1.1, live.1.2, live.2.2.1, live.2.2.2, outer⟩
 
 end NativeEgress
 

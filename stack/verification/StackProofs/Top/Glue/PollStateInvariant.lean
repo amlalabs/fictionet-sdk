@@ -280,10 +280,12 @@ theorem poll_headline_of_live_state
     (entered : ∀ {input : Input} {control' : Control} {joined' : Layers},
       EgressEntryInv tcp udp live control input control' joined' →
       inv input ⟨input.state, control', joined'⟩)
-    (egress : ∀ input tcpIdle, pollBeforeEgress driver tcp udp start timestamp = ok input →
-      EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
-      EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
+    (egress : ∀ input udpEmpty tcpIdle, pollBeforeEgress driver tcp udp start timestamp = ok input →
+      EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle
         (openPollApi tcp udp deviceMtu) initial (inv input))
+    (pull : ∀ input, pollBeforeEgress driver tcp udp start timestamp = ok input →
+      PullEnters tcp udp (openPollApi tcp udp deviceMtu) initial input.state.ifaceState.cx
+        (inv input) (inv input))
     (stateInv : PollLiveState tcp udp (openPollApi tcp udp deviceMtu) live initial
       start.ifaceState start.sockets control joined)
     (closingRelated : ∀ (input : Input) (point : Point), inv input point →
@@ -329,7 +331,7 @@ theorem poll_headline_of_live_state
   public_poll_history_joined_open_api linkCfg linkArenas medium linkAddr linkSources deviceMtu
     hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey cookieKey hUM hUP hURows udpCfg udpHost udpArenas
-    startLink startIp startTcp installed onDevice startUdp live entry inv entered egress
+    startLink startIp startTcp installed onDevice startUdp live entry inv entered egress pull
     stateInv.related stateInv.prior stateInv.lastNowLeMax stateInv.clockMicros stateInv.linkDue
     stateInv.quiet stateInv.startLive closingRelated returned
 

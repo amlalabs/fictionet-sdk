@@ -117,7 +117,7 @@ theorem egress_loop_timed {isIp udpEmpty : Bool}
           obtain ⟨_, _, _, hRun, _, _, -⟩ := tcp_turn_to_run ht
           obtain ⟨hr2, hcx2, hch2⟩ := hTcpRun hRun
           exact ⟨h1.1.trans hr2, hcx2.trans h1.2.1, hch2.trans h1.2.2⟩
-  have hRound : ∀ {tcpIdle : Bool} {s : State} {b : Bool} {adv},
+  have hRound : ∀ {udpEmpty tcpIdle : Bool} {s : State} {b : Bool} {adv},
       egressRound isIp udpEmpty tcpIdle driver now tcp udp s b = ok adv →
       match adv with
       | .next s' _ => StackTimed s.ifaceState.stack s'.ifaceState.stack ∧
@@ -153,7 +153,7 @@ theorem egress_loop_timed {isIp udpEmpty : Bool}
           rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
             cases cont <;> (cases Library.ok_inj hr; exact ⟨hr3, by rw [hDrEq]; exact hcx1, by rw [hDrEq]; exact hch1⟩)
     · cases Library.ok_inj hr; exact ⟨StackTimed.refl _, rfl, rfl⟩
-  have hUntil : ∀ {tcpIdle : Bool} {s0 out0 : State} {b0 ch0 res0 : Bool},
+  have hUntil : ∀ {udpEmpty tcpIdle : Bool} {s0 out0 : State} {b0 ch0 res0 : Bool},
       UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s0 b0 out0 ch0 res0 →
       StackTimed s0.ifaceState.stack out0.ifaceState.stack ∧
         out0.ifaceState.cx = s0.ifaceState.cx ∧ out0.ifaceState.changed = s0.ifaceState.changed := by
@@ -163,7 +163,7 @@ theorem egress_loop_timed {isIp udpEmpty : Bool}
     | next h _ ih =>
       obtain ⟨hr1, hcx1, hch1⟩ := hRound h
       exact ⟨hr1.trans ih.1, ih.2.1.trans hcx1, ih.2.2.trans hch1⟩
-  have hPhase : ∀ {tcpIdle : Bool} {s0 out0 : State} {b0 ch0 res0 : Bool},
+  have hPhase : ∀ {udpEmpty tcpIdle : Bool} {s0 out0 : State} {b0 ch0 res0 : Bool},
       UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s0 b0 out0 ch0 res0 →
       StackTimed s0.ifaceState.stack out0.ifaceState.stack ∧
         out0.ifaceState.cx = s0.ifaceState.cx ∧ out0.ifaceState.changed = s0.ifaceState.changed := by
@@ -173,18 +173,6 @@ theorem egress_loop_timed {isIp udpEmpty : Bool}
     | ready lower turns =>
       obtain ⟨hr2, hcx2, hch2⟩ := hUntil turns
       exact ⟨(lower_drain_timed lower).trans hr2, hcx2, hch2⟩
-  have hResume : ∀ {tcpIdle : Bool} {s0 out0 : State},
-      ResumeRun driver now tcp udp isIp udpEmpty tcpIdle s0 out0 →
-      StackTimed s0.ifaceState.stack out0.ifaceState.stack ∧
-        out0.ifaceState.cx = s0.ifaceState.cx ∧ out0.ifaceState.changed = s0.ifaceState.changed := by
-    intro tcpIdle s0 out0 hres
-    induction hres with
-    | @stop st _ ready _ _ phase =>
-      have h := hPhase (egress_phase_to_run (start := { st with sockets := ready }) phase)
-      exact h
-    | @again st _ _ ready _ _ phase _ ih =>
-      obtain ⟨hr1, hcx1, hch1⟩ := hPhase (egress_phase_to_run (start := { st with sockets := ready }) phase)
-      exact ⟨hr1.trans ih.1, ih.2.1.trans hcx1, ih.2.2.trans hch1⟩
   obtain ⟨tcpIdle, mid, resume, _, phase, finish⟩ := run
   obtain ⟨hr1, hcx1, hch1⟩ := hPhase phase
   cases resume with
@@ -193,7 +181,11 @@ theorem egress_loop_timed {isIp udpEmpty : Bool}
     rw [finish]; exact ⟨hr1, hcx1, hch1⟩
   | true =>
     simp only [↓reduceIte] at finish
-    obtain ⟨hr2, hcx2, hch2⟩ := hResume finish
+    obtain ⟨hr2, hcx2, hch2⟩ := finish.keeps
+      (Rel := fun a b => StackTimed a.ifaceState.stack b.ifaceState.stack ∧ b.ifaceState.cx = a.ifaceState.cx ∧
+        b.ifaceState.changed = a.ifaceState.changed)
+      (fun one two => ⟨one.1.trans two.1, two.2.1.trans one.2.1, two.2.2.trans one.2.2⟩)
+      (pull_phase_timed tcp udp) hPhase
     exact ⟨hr1.trans hr2, hcx2.trans hcx1, hch2.trans hch1⟩
 
 end StackGlue.Poll

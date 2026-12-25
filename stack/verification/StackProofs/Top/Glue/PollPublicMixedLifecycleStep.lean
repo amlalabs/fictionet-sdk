@@ -322,7 +322,14 @@ theorem admitted_mixed_poll_step
   have hMtuStart : ∀ {ip log h}, Rel₂ ip log h → ip.host.config.mtu.val = start.ifaceState.cx.device_ip_mtu.val :=
     fun rel => by rw [stateInv.startLive.2.1]; exact ipMtuEq rel
   refine admitted_mixed_poll_step_from_prefix hInvPred tcpRows udpRows entries sizeBound ipHeaderBound
-    exactTx linkMediumStable ipPayloadFits bareIpMtus ethCoherent stateInv (fun {input} prepared => ?_) returned
+    exactTx linkMediumStable ipPayloadFits bareIpMtus ethCoherent stateInv (fun {input} prepared => ?_)
+    (fun reached related ready pred mtu staged pulled => by
+      obtain ⟨final, reached, rows, ready, pred, _, _, _, kept, _, _, _, _, _, _, _, staged⟩ :=
+        mixed_staged_outer_pull_phase laws.linkLaws hInvPred tcpRows udpRows entries reached related ready pred staged
+          copyValid (fun _ _ _ pr rl rdy hP stS hSync =>
+            emptySixFit_staged_outer_sync_sockets_slow laws tcpRows pr rl rdy hP (fun _ => mtu) stS hSync)
+          pulled
+      exact ⟨final, reached, rows, ready, pred, kept, staged⟩) returned
   exact mixed_poll_before_egress_with_sync laws hInvPred tcpRows udpRows entries
     stateInv.prior stateInv.related stateInv.startLive.1 stateInv.ifaceInvariants stateInv.quiet
     (fun _ => stateInv.startLive.2.1) stateInv.startLive.2.2.1 stateInv.startLive.2.2.2.1

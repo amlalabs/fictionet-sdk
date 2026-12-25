@@ -798,10 +798,12 @@ theorem public_poll_history_of_addressed_config
     (entered : ∀ {input : Input} {control' : Control} {joined' : Layers},
       EgressEntryInv tcp udp live control input control' joined' →
       inv input ⟨input.state, control', joined'⟩)
-    (egress : ∀ input tcpIdle, pollBeforeEgress driver tcp udp start timestamp = ok input →
-      EgressQueueChoice tcp input.state input.udpEmpty tcpIdle →
-      EgressHistorySpec driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
+    (egress : ∀ input udpEmpty tcpIdle, pollBeforeEgress driver tcp udp start timestamp = ok input →
+      EgressHistorySpec driver input.now tcp udp input.isIp udpEmpty tcpIdle
         (openPollAddressedConfigApi tcp udp deviceMtu) initial (inv input))
+    (pull : ∀ input, pollBeforeEgress driver tcp udp start timestamp = ok input →
+      PullEnters tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial input.state.ifaceState.cx
+        (inv input) (inv input))
     (related : Related start.ifaceState start.sockets control joined)
     (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial joined)
     (lastNowLeMax : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
@@ -823,7 +825,7 @@ theorem public_poll_history_of_addressed_config
       TxDeviceTrace driver input.now input.state.dev tx out.dev ∧
       PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial final ∧
       RelatedByRows TcpRows out.ifaceState out.sockets controlOut final ∧ rfc final := by
-  refine public_poll_history_of_live_receipts live entry inv entered egress related prior lastNowLeMax
+  refine public_poll_history_of_live_receipts live entry inv entered egress pull related prior lastNowLeMax
     clockMicros linkDue quiet startLive ?_ headline returned
   intro input point _ invariant reach sweep same
   obtain ⟨final, _, recordedSweep, kept, _⟩ := finish_egress_poll_reaches_with_lifted_calls rows

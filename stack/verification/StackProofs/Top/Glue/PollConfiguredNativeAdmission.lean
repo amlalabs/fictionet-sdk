@@ -148,8 +148,8 @@ def PollEgressReceiptsOf.of_native_admitted
     obtain ⟨tcpHooks, udpHooks⟩ := hooks stateInv.related hOuter0 prepared
     obtain ⟨midPt, tx, hMidConc, hMidReach, hTxMid, hMidRel, hMidUdpRdy, hMidReady, hMidLastMax, hMidOuter⟩ :=
       egress_loop_native_admitted_recovers (start := ⟨input.state, controlEntry, joinedEntry⟩)
-        (linkLaws := laws.linkLaws) tcpHooks udpHooks hEntryReach hEntryRel hUdpRdy
-        hBnd.1 hBnd.2 hStaged egressRun
+        laws tcpRows udpRows tcpHooks udpHooks hEntryReach hEntryRel hUdpRdy hBnd.1 hBnd.2
+        ((poll_before_egress_settles prepared).1 ▸ WithPollContext.context stateInv.startLive) hStaged egressRun
     exact ⟨midPt, tx, hMidConc, hMidReach, hTxMid, hMidRel, hMidUdpRdy, ⟨hMidReady, hMidLastMax⟩, hMidOuter⟩
   egressTooBigQuiet := fun run quiet _ => egress_loop_keeps_empty_notices run quiet
 

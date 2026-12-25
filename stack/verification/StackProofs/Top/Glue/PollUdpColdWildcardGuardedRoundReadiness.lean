@@ -42,7 +42,7 @@ inductive ColdWildcardGuardedRoundReadiness
     (start : State) (before : Bool) (history : ColdWildcardResolvingHistory) (links : List PollLinkEv) :
     EgressAdvance State → ColdWildcardResolvingHistory → List Ab →
       List PollLinkEv → List (DeviceTransmitFrame D) → Prop where
-  /-- Neither transport asked for a turn. The loop resumes when IP has a message to send now. -/
+  /-- Neither transport asked for a turn. The loop resumes when a layer below has a message to send now. -/
   | idle (asked : EgressRoundAsked tcp udp udpEmpty tcpIdle start false false)
       (clocked : live start.clocked links) (at_ : history.At udp c₀ facts₀ n start.clocked.sockets) :
       ColdWildcardGuardedRoundReadiness driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n live turnReady
@@ -57,7 +57,7 @@ inductive ColdWildcardGuardedRoundReadiness
         start.clocked out links added frames) :
       ColdWildcardGuardedRoundReadiness driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n live turnReady
         start before history links (.next out true) middle [] added frames
-  /-- The turn found nothing to send. The loop resumes when IP has a message to send now, or when UDP was
+  /-- The turn found nothing to send. The loop resumes when a layer below has a message to send now, or when UDP was
   asked for a datagram and still wants a poll now. -/
   | ended {out : State} {due waits marked resume : Bool} {middle : ColdWildcardResolvingHistory}
       {added : List PollLinkEv} {frames : List (DeviceTransmitFrame D)}

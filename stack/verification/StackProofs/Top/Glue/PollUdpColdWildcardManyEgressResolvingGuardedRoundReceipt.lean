@@ -116,7 +116,7 @@ inductive ColdWildcardResolvingGuardedRound
     (isIp udpEmpty tcpIdle : Bool) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (ready : State → Prop)
     (start : State) (before : Bool) (history : ColdWildcardResolvingHistory) :
     EgressAdvance State → ColdWildcardResolvingHistory → List Ab → Prop where
-  /-- Neither transport asked for a turn. The loop resumes when IP has a message to send now. -/
+  /-- Neither transport asked for a turn. The loop resumes when a layer below has a message to send now. -/
   | idle (asked : EgressRoundAsked tcp udp udpEmpty tcpIdle start false false)
       (atReady : ready start.clocked) (at_ : history.At udp c₀ facts₀ n start.clocked.sockets) :
       ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
@@ -128,7 +128,7 @@ inductive ColdWildcardResolvingGuardedRound
         before history .Sent out marked middle) :
       ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
         history (.next out true) middle []
-  /-- The turn found nothing to send. The loop resumes when IP has a message to send now, or when UDP was
+  /-- The turn found nothing to send. The loop resumes when a layer below has a message to send now, or when UDP was
   asked for a datagram and still wants a poll now. -/
   | ended {out : State} {due waits marked resume : Bool} {middle : ColdWildcardResolvingHistory}
       (turn : ColdWildcardResolvingGuardedTurn driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start

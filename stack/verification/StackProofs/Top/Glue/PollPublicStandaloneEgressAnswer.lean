@@ -83,7 +83,7 @@ inductive StandaloneEgressLoop (driver : device.Device D) (now : time.Instant)
         StackEffect.goesOn udp mid.ifaceState.stack mid.sockets.udp.udp waits = ok false ∨ turned = .Full) :
       StandaloneEgressLoop driver now tcp udp isIp start mid false
   /-- A transport sent a frame, or refused or put off a unit (`Retry`), or had nothing to send while
-  IP has a message to send now or UDP still wants a poll now. -/
+  a layer below has a message to send now or UDP still wants a poll now. -/
   | turnWorked {went turned : iface.Went} {stack : Stack R MB} {dev : D} {due waits marked : Bool}
       {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Socks} {mid : State}
       (step : iface.egress.InterfaceOf.lower_step driver start.ifaceState.stack now start.dev = ok (went, stack, dev))

@@ -38,10 +38,9 @@ pub(super) fn notices_left(l: &Link<Arrays>) -> usize {
     l.owed_up_len + usize::from(pending_router)
 }
 
-/// What the place of `n` may still give at the clock: 4 when its timer ran
-/// out, and 2 for a place that another address may take, 1 for a first
-/// lookup, which only a router takes, and none for a listed router whose
-/// lookup did not fail.
+/// What the place of `n` may still give at the clock: 2 when it is free or
+/// its lookup failed. Else 4 when its timer ran out, 1 when the link address
+/// is known, and 1 when `n` is no listed router.
 fn place_left(l: &Link<Arrays>, n: &Neighbour6) -> usize {
     if (n.address == 0) | n.failed {
         return 2;
