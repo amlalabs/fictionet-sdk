@@ -240,7 +240,7 @@ theorem routedV4View_self
   held := fun reads run => reads.1 ▸ run
   heldRefused := fun reads run => reads.1 ▸ run
   release := fun ⟨same, places⟩ run => by subst same; exact ⟨_, run, rfl, places.kept (by keeps_places)⟩
-  close := fun {a b q l h} ⟨same, places⟩ ready six runs kept latest _ _ _ _ => by
+  close := fun {a b q l h} ⟨same, places⟩ ready six runs kept latest _ _ _ _ _ => by
     subst same
     have state : ({ q with six := st.q.six } : Whole.State) = q := by rw [← six]
     rw [state] at runs

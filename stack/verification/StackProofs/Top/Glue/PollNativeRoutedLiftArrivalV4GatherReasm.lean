@@ -45,7 +45,7 @@ structure V4ReassembledWholeRouted
   address_ok : address = {} ∨ ∃ w, address = asTaken4 s.host w ∨ address = takenFor4 s.host w
   quiet : arrivingDatagram ev = none
   other : endsReasm4 ev = false
-  first : FirstBlock4 q ev := by exact trivial
+  first : PlainAnswer4 q ev := by exact trivial
   kind : ev.AtArrival4 := by exact trivial
   kept : Asks4 ev → q'.owed = q.owed ++ owedMadeBy ev := by keeps_owed4
   /-- Its answer goes to a first hop of its own path. -/
@@ -737,7 +737,7 @@ theorem v4_reassembled_routed
                       address_ok := .inr ⟨wire unit1.val, .inr rfl⟩, quiet := rfl, other := rfl, routed := hops
                       first := match owe with
                         | [] => trivial
-                        | _ :: _ => ⟨r, hmem, by
+                        | _ :: _ => ⟨by rw [ht8]; decide, r, hmem, by
                             rw [hdata]
                             refine inOrder.first_block (by rw [← hbody_len, ← hdata]; exact h8) fun f mem => ?_
                             obtain ⟨aligned, start, _, _, last⟩ := hG.fragments_ok f mem

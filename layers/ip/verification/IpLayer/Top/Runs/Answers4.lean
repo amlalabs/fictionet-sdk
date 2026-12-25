@@ -22,10 +22,6 @@ def Answers4 (p f : List UInt8) : Prop :=
       if byteAt f (v4HeaderLen f) = 0 then be32 f (v4HeaderLen f + 4) = be32 p (v4HeaderLen p + 4)
       else 14 ≤ (payload4 f).length → be16 f (v4HeaderLen f + 12) = v4Identification p)
 
-/-- `f` is an Information Reply, and `p` the Information Request it answers (RFC 792). -/
-def InformationReply4 (p f : List UInt8) : Prop :=
-  (v4Protocol p = 1 ∧ byteAt p (v4HeaderLen p) = 15) ∧ v4FragmentOffset f = 0 ∧ byteAt f (v4HeaderLen f) = 16
-
 /-- A number read from data that `b` starts with stands in `b` after its header. -/
 theorem payload4_reads {b data : List UInt8} (starts : payload4 b <+: data) {i m : Nat}
     (inside : i + m ≤ (payload4 b).length) : beNat b (v4HeaderLen b + i) m = beNat data i m := by
@@ -291,14 +287,13 @@ theorem _root_.FictionetSpec.Ip.Host.Whole.Answer4.accepted {cfg : HostConfig} {
     IcmpAccepted4 cfg p link ch.timestampOption :=
   by_contra fun no => some (answer.2 no).2.1
 
-/-- Each message that the answer to an ICMP message makes answers that message, or is the Information Reply that
-RFC 1122 3.2.2.7 lets a host send. -/
+/-- Each message that the answer to an ICMP message makes answers that message, unless this is an Information Request,
+whose reply RFC 1122 3.2.2.7 leaves to the host. -/
 theorem answer4_answers {cfg : HostConfig} {ch : Choices} {now : Nat} {paths paths' : HostPaths} {p : List UInt8}
     {link : StackBoundary.LinkCast} {act : Icmp4Action} {owe : List StackBoundary.Frame} {f : StackBoundary.Frame}
     (answer : Answer4 cfg ch now paths p link act owe paths') (clean : Clean4 p)
     (straight : (options4 p).any sourceRoute = false) (stamped : ch.timestampOption = true)
-    (stamps : ch.timestamps = false)
-    (protocol : v4Protocol p = 1) (member : f ∈ owe) : Answers4 p f.bytes ∨ InformationReply4 p f.bytes := by
+    (stamps : ch.timestamps = false) (plain : byteAt (payload4 p) 0 ≠ 15) (member : f ∈ owe) : Answers4 p f.bytes := by
   have nothing : owe ≠ [] := by rintro rfl; cases member
   obtain ⟨d, meaning, sound, bad⟩ := answer.1 (answer.accepted nothing)
   by_cases wrong : ∃ e, Icmp4HasError d.payload e
@@ -313,7 +308,7 @@ theorem answer4_answers {cfg : HostConfig} {ch : Choices} {now : Nat} {paths pat
           rcases action with ⟨_, same, _, _, reply⟩ | ⟨silent, _⟩
           · cases same
             rw [stamped] at meaning
-            exact .inl (echo4_answers reply meaning
+            exact (echo4_answers reply meaning
               (IpLayerV4.ipv4Meaning_no_source_route p d clean meaning straight) carries member)
           · cases silent
         | timestamp =>
@@ -321,20 +316,9 @@ theorem answer4_answers {cfg : HostConfig} {ch : Choices} {now : Nat} {paths pat
           · rw [stamps] at on; cases on
           · cases silent
         | informationRequest =>
-          have type := (IpLayerV4.icmp4Meaning_cases _ _ asked).2
-          obtain ⟨_, _, _, _, _, payload⟩ := meaning4_reads meaning
-          have octet : 8 ≤ (payload4 p).length ∧ byteAt (payload4 p) 0 = 15 := by rw [← payload]; exact type
-          rcases action with silent | ⟨_, _, same, _, _, _, _, whole, _, encodes⟩
-          · cases silent
-          · cases same
-            obtain ⟨long, kind⟩ : 8 ≤ out.payload.length ∧ icmpType out.payload = 16 :=
-              (IpLayerV4.icmp4Meaning_cases _ _ encodes.2.1).2
-            have short : out.payload.length ≤ 8 := by
-              simpa [Icmp4HasError, kind, icmp4FixedLength, icmp4MinLength] using encodes.1 .trailingOctets
-            have first := carries4Reply_whole carries whole short member
-            obtain ⟨starts, enough⟩ := (carries4Reply_reads carries member).2 first
-            exact .inr ⟨⟨protocol, (payload4_byte List.prefix_rfl (by omega)).trans octet.2⟩, first,
-              (payload4_byte starts (by omega)).trans kind⟩
+          have type := (IpLayerV4.icmp4Meaning_cases _ _ asked).2.2
+          rw [(meaning4_reads meaning).2.2.2.2.2] at type
+          exact absurd type plain
         | redirect => rcases action with ⟨_, _, other⟩ | ⟨_, other⟩ | ⟨_, other⟩ <;> cases other
         | sourceQuench => rcases action with other | ⟨_, _, other⟩ <;> cases other
         | echoReply => rcases action with other | ⟨_, other⟩ <;> cases other

@@ -1,4 +1,4 @@
-import IpLayer.Top.Runs.FirstBlock4
+import IpLayer.Top.Runs.PlainAnswer4
 import IpLayer.Top.Runs.NoRedirect4
 import StackProofs.Top.Glue.PollControlRunSteps
 import StackProofs.Top.Glue.PollNativeRouter4Hop
@@ -8,8 +8,8 @@ import StackProofs.Top.Glue.PollNativeReasmSweep
 /-! # The events of an IPv4 packet that arrives, and the path of its answer
 
 An event carries its answer to an ICMPv4 message, but the rules leave open where that answer goes.
-`AnswerRule4` says it: to a first hop of the answer's own path; and that a message put together has its
-first octets from one fragment (`FirstBlock4`). Nothing is said here of the message
+`AnswerRule4` says it: to a first hop of the answer's own path; and what they leave open of the answer
+itself (`PlainAnswer4`). Nothing is said here of the message
 about a datagram the transport refused, or about a reassembly whose time is over. -/
 
 open Aeneas Aeneas.Std Result
@@ -32,10 +32,9 @@ def answer4 : Whole.Ev → List StackBoundary.Frame
   | .icmp4 _ _ _ _ _ owe | .completeReasmIcmp4 _ _ _ _ _ _ owe => owe
   | _ => []
 
-/-- The event is one an IPv4 packet makes, or takes a Redirect. A message put together that it answers has its first octets from one
-fragment, and the answer goes to a first hop of its own path, at the time of the event, behind the messages owed. -/
+/-- The event is one an IPv4 packet makes, or takes a Redirect. It answers as `PlainAnswer4` says, and the answer goes to a first hop of its own path, at the time of the event, behind the messages owed. -/
 def AnswerRule4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
-  (e.rule = none → ReasmNoRedirect4 st.q → ¬ TakesNoRedirect c₀ e) ∧ ∀ ev address, e.rule = some (ev, address) → ev.AtArrival4 ∧ FirstBlock4 st.q ev ∧ (answer4 ev ≠ [] →
+  (e.rule = none → ReasmNoRedirect4 st.q → ¬ TakesNoRedirect c₀ e) ∧ ∀ ev address, e.rule = some (ev, address) → ev.AtArrival4 ∧ PlainAnswer4 st.q ev ∧ (answer4 ev ≠ [] →
     ∃ now, ipNativeRoutedTime c₀ e = some now ∧
       RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths now (answer4 ev)) ∧
     (Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev)
@@ -62,7 +61,7 @@ theorem answerRule4_quiet {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg
   subst same
   refine ⟨kind, ?_, absurd none_, kept⟩
   cases ev' with
-  | completeReasmIcmp4 => cases none_; trivial
+  | completeReasmIcmp4 | icmp4 => cases none_; trivial
   | _ => trivial
 
 theorem answerRule4_normal {ev : Whole.Ev} (kind : ev.AtArrival4) (none_ : answer4 ev = [])
@@ -75,7 +74,7 @@ theorem answerRule4_answered {ev : Whole.Ev} {t : U64} {address : TakenAddress} 
     (kind : ev.AtArrival4) (empty : address.v4 = none → address = {})
     (clock : ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some now)
     (routed : RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths now
-      (answer4 ev)) (first : FirstBlock4 st.q ev := by exact trivial)
+      (answer4 ev)) (first : PlainAnswer4 st.q ev)
     (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) :
     AnswerRule4 c₀ st (arrivalEv4 ev t address sg4) st' := by
   refine ⟨fun none_ => absurd none_ arrivalEv4_ruled, fun ev' address' is => ?_⟩
@@ -94,8 +93,8 @@ def AnsweredStep4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (
     ((∃ ended, e.reasmEnd = some ended) ∧ (∀ past, Accounted c₀ past st e st') ∨ AnswerRule4 c₀ st e st')
 
 theorem AnsweredStep4.first {e : IpNativeRoutedEv} {st' : IpEvolvedState} (step : AnsweredStep4 c₀ st e st') :
-    e.FirstBlock4 st :=
-  step.2.elim (fun ends => ends.1.elim fun _ named => IpNativeRoutedEv.firstBlock4_of_end named)
+    e.PlainAnswer4 st :=
+  step.2.elim (fun ends => ends.1.elim fun _ named => IpNativeRoutedEv.plainAnswer4_of_end named)
     fun rule ev address is_ => (rule.2 ev address is_).2.1
 
 /-- A run of such steps. -/

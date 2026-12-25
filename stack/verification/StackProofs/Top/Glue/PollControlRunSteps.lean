@@ -1,6 +1,6 @@
 import IpLayer.Top.Form.RunsBeside
 import IpLayer.Top.Routed.Reasons6
-import IpLayer.Top.Runs.FirstBlock4
+import IpLayer.Top.Runs.PlainAnswer4
 import StackProofs.Top.Glue.PollNativeEventOwesNothing
 import StackProofs.Acceptance.ControlOwed
 
@@ -28,9 +28,9 @@ def Asks4 : Whole.Ev → Prop
   | _ => False
 
 /-- Such an event leaves the messages owed as they are. An IPv4 message it makes owed goes to a first hop of its own
-path at the time of the event. A message put together that it answers has its first octets from one fragment. -/
+path at the time of the event. What the rules leave open of the answer is as `PlainAnswer4` says. -/
 structure Answered4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop where
-  block : e.FirstBlock4 st
+  block : e.PlainAnswer4 st
   kept : ∀ ev, wholeEvent e = some ev → Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev
   routed : ∀ ev, wholeEvent e = some ev → Asks4 ev → ∀ f ∈ owedMadeBy ev, byteAt f.bytes 0 / 16 = 4 →
     ∃ now, ipNativeRoutedTime c₀ e = some now ∧

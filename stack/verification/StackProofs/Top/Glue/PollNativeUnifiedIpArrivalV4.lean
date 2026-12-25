@@ -229,7 +229,7 @@ theorem ipNativeUnifiedAt_arrive_v4_quiet {l₀ : List IpNativeRoutedEv}
     { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq, six := rfl
       sound := fun k r member _ => atSt.inv.shadowRouted.sound k r member
       errors := fun _ => atSt.now_eq.symm ▸ atSt.errors, control := fun _ => atSt.control, left := fun _ => atSt.left
-      plain := fun _ taken => ⟨atSt.noRedirect taken, atSt.defaultHops taken⟩
+      plain := fun _ taken => have ⟨stored, routes, hops⟩ := atSt.defaultHops taken; ⟨atSt.noRedirect taken, stored, ⟨routes.gateway, routes.learned⟩, hops⟩
       tail := htail }
     (fun left => atSt.waiting_of_leftOwed now clock left) run arrival
 
