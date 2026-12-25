@@ -15,6 +15,7 @@ Nothing here is a clause of the whole-stack statement. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpLayerTopJoin (LayerEvSettle TcpSettleCall TcpSettleAnswer)
 open TcpProtoSpec.HostCalls (tcpNameId tcpNameId_inj tcpOcts)
+open fictionet_interface_streams.tcp (TcpName)
 
 set_option autoImplicit false
 
