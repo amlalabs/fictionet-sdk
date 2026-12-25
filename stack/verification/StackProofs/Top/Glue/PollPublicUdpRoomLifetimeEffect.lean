@@ -260,8 +260,8 @@ theorem udpTableCall_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw :
     exact .steady (udpSockets_set_options_steady entriesLaw table (minted _ rfl) ran) fun _ _ h => h.elim
   | takeIcmpError handle answer ran =>
     exact .steady (udpSockets_take_error_steady entriesLaw table (minted _ rfl) ran) fun _ _ h => h.elim
-  | recv handle answer ran => exact .steady (udpSockets_recv_aged storage ran).steady fun _ _ h => h.elim
-  | recvSlice handle out written answer ran => exact .steady (udpSockets_recv_slice_aged storage ran).steady fun _ _ h => h.elim
+  | recv handle answer ran => exact .steady (udpSockets_recv_steady storage ran) fun _ _ h => h.elim
+  | recvSlice handle out written answer ran => exact .steady (udpSockets_recv_slice_steady storage ran) fun _ _ h => h.elim
 
 /-- A new permission revokes queued datagrams, and takes no reservation, not even one
 from 0.0.0.0. -/
