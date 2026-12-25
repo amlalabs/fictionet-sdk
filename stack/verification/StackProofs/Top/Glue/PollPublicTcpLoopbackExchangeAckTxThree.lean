@@ -36,9 +36,9 @@ private theorem thenOk3 {α β γ δ : Type} {run : Result (α × β × γ)} {a 
   rw [first, Std.bind_ok]; exact rest
 
 structure BareIpLoopbackThreeAckTxOutcome
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackThreePoll1Outcome opened}
@@ -92,9 +92,9 @@ structure BareIpLoopbackThreeAckTxOutcome
 The native cursor advances to the closed spare and the full quiet scan keeps
 the first two live rows and original spare. -/
 theorem bare_ip_loopback_three_tcp_ack_tx
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackThreePoll1Outcome opened}

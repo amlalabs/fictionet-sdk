@@ -24,7 +24,7 @@ theorem TransportRetryNetworkWrite.keeps_last6Fresh {before after : Stack R MB}
       rw [hIp]
       exact ⟨rfl, rfl, hFresh⟩
   | ipWant _ _ hWant =>
-      obtain ⟨_, _, hIp⟩ := ip_want_wake_fields hWant
+      obtain ⟨_, hIp⟩ := ip_want_wake_fields hWant
       rw [hIp]
       exact ⟨rfl, rfl, hFresh⟩
 

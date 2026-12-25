@@ -579,7 +579,7 @@ structure MadeAsAsked {p : PublicProfile} {state : p.State} (o : Offsets) (start
     s.ip = {
       gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu := s.ip.mtu
       path_mtu_expiry_ms := s.ip.path_mtu_expiry_ms, reassembly_timeout_ms := 60000#u64
-      any_ip := false, loopback := caps.loopback }
+      any_ip := false, loopback := caps.loopback, ipv4_id_key := start.ipv4Ids.seed }
   ipMtu : s.ip.mtu.val = s.mtu.val
   /-- An estimate of a path's MTU is tried again after ten minutes (RFC 1191 6.3, RFC 8201 5.3). -/
   expiry : s.ip.path_mtu_expiry_ms = (600000#u64, 600000#u64)

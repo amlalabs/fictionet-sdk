@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollReturnsAsk
+import StackProofs.Effect.Iface.AddressingSame
 import StackProofs.Effect.SetReassemblyTimeout
 import StackProofs.Top.Glue.PollPublicClockContextObservationsContext
 import StackProofs.Top.Glue.PollNativeHardwareSetterFrame
@@ -75,9 +76,12 @@ theorem PublicAsk.setRoutes_returns (routes : Slice fictionet_layer_ip.given.Giv
   | none => exact ⟨_, _, rfl⟩
   | some list =>
     obtain ⟨v4, n4, v6, n6, split, -⟩ := IpGiven.given_addrs_split_spec before.ifaceState.cx.given_addrs
-    have routed := IpGiven.given_routes_routing_spec list before.ifaceState.cx.given_addrs
-    simp only [split, routed, Std.bind_ok]
-    exact ⟨_, _, rfl⟩
+    obtain ⟨routing, routed⟩ : ∃ routing, fictionet_layer_ip.given.GivenRoutes.routing list
+        before.ifaceState.cx.given_addrs = ok routing := ⟨_, IpGiven.given_routes_routing_spec _ _⟩
+    obtain ⟨other, compares, -⟩ := StackEffect.addressing_other
+      { v4, n4, v6, n6, routing } before.ifaceState.cx.addressing
+    simp only [split, routed, compares, Std.bind_ok, Std.uncurry_apply_pair]
+    cases other <;> exact ⟨_, _, rfl⟩
 
 theorem PublicAsk.sourceFor_returns (remote : addresses.Address) :
     (PublicAsk.sourceFor remote : PublicAsk p).Returns before := by

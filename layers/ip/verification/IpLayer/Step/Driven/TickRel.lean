@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Step.Driven.Tick
 import IpLayer.Top.Rfc.IpRelClose
 import IpLayer.Lemmas.SpecFields.HostStep
@@ -28,11 +29,11 @@ theorem ip_tick_keeps
     (hrel : IpRelCore mem H c e4 e6 g4 g6 ct s l h)
     (run : Host.path_mtu_clock mem s.host now = ok host') :
     ∃ es, IpRelCore mem H c e4 e6 g4 g6 ct { s with host := host' } (l ++ es) h ∧
-      (Whole.whole H ipChoices).At
-        ((Whole.whole H ipChoices).clock l now) es ∧
-      Machines.Calls.OnTime (Whole.whole H ipChoices) l es
-        ((Whole.whole H ipChoices).clock l now)
-        ((Whole.whole H ipChoices).clock l now) := by
+      (Whole.wholeAnyIds4 H ipChoices).At
+        ((Whole.wholeAnyIds4 H ipChoices).clock l now) es ∧
+      Machines.Calls.OnTime (Whole.wholeAnyIds4 H ipChoices) l es
+        ((Whole.wholeAnyIds4 H ipChoices).clock l now)
+        ((Whole.wholeAnyIds4 H ipChoices).clock l now) := by
   obtain ⟨q, hrq⟩ := hrel
   obtain ⟨host'', run', moved⟩ := ip_tick_keeps_inv mem c e4 e6 g4 g6 now hrq.inv
   obtain rfl : host' = host'' := by
@@ -44,7 +45,7 @@ theorem ip_tick_keeps
     refine ⟨[], ⟨⟨q, by simpa using hrq⟩, fun _ hx => by simp at hx, ?_⟩⟩
     exact onTime_of_runs mem H c e4 e6 g4 g6 s s l [] q q hrq.runsInit hrq.inv hrq.host.now
       (by simpa using hrq.runsInit) hrq.inv _ (fun _ hx => by simp at hx)
-  · let r := Whole.whole H ipChoices
+  · let r := Whole.wholeAnyIds4 H ipChoices
     have hclk : r.clock l now = host'.now.val := by
       change max (Machines.callTime now) (r.latest l) = _
       rw [← hrq.now_eq, hval]
@@ -52,7 +53,8 @@ theorem ip_tick_keeps
       omega
     obtain ⟨hrun1C, hH1⟩ := hrq.snoc A.step
       (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil A.above_nil) (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) A.above_nil)
-    have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
+      (owedAtomic_of_ok A.inv.owedOk)
+    have hrun1 := hrun1C.runs
     have hat : r.At (r.clock l now) [ev] := by
       intro x hx t' ht'
       simp only [List.mem_singleton] at hx

@@ -48,7 +48,8 @@ def net.interface
             hardware_addr := config.hardware,
             receive_limit := config.receive_limit,
             ports := config.ports,
-            link_sources := config.link
+            link_sources := config.link,
+            ipv4_ids := config.ipv4_ids
           } device now
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
       match cf with
@@ -70,7 +71,8 @@ def net.interface
           hardware_addr := config.hardware,
           receive_limit := config.receive_limit,
           ports := config.ports,
-          link_sources := config.link
+          link_sources := config.link,
+          ipv4_ids := config.ipv4_ids
         } device now
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with

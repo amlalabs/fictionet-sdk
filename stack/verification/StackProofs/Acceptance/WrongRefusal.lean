@@ -57,12 +57,12 @@ theorem first_excused {step : Step} (now : step.now = 0) : (staleRefusal step).n
   rw [ite_eq_left now]
   exact List.cons_ne_nil _ _
 
-theorem staleRefusal_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem staleRefusal_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed staleRefusal) := by
   intro meets
   obtain ⟨_, _, start, h, _, dial, _, device, _, reads⟩ := dial_run_on shutAtFirst () none
-    (fun links ports now => (standard_bare_ip_interface_constructor shutAtFirst () false links ports now rfl).imp fun _ => And.left)
-    sources ports fromHere (by decide) fromHere_named
+    (fun links ports ids now => (standard_bare_ip_interface_constructor shutAtFirst () false links ports ids now rfl).imp fun _ => And.left)
+    sources ports ipv4Ids fromHere (by decide) fromHere_named
   have returns {final : (OnNet shutAtFirst).State} (calls : PublicTrace _ _ final) (t : time.Instant) :
       (PublicAsk.poll t : PublicAsk (OnNet shutAtFirst)).Returns final :=
     public_net_calls_return start calls _ ⟨addressesSet_owned _ _ _ .Off, _, _, shut_receives, shut_sends _, trivial⟩

@@ -8,11 +8,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::PollResult;
+use fictionet_net::iface::{PollResult, Route};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::{tcp, udp};
-use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::socket::tcp;
+use fictionet_net::time::{Duration, Instant};
+use fictionet_net::wire::{
+    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
+};
 
 use fictionet_net::{Net, OwnedNet};
 
@@ -324,53 +326,6 @@ fn icmp_error_poll_at_while_arp_pending() {
     );
 }
 
-#[test]
-fn ipv4_identification_deadline_precedes_pending_icmp_resolution() {
-    let (mut da, db) = pair_pipes(Medium::Ethernet);
-    let mut a = host_a(&mut da);
-    let hu = a
-        .bind_udp_with(40000, |o| o.df_mode = udp::DfMode::Dont)
-        .unwrap();
-
-    for group in 1..=64 {
-        a.udp_mut(&hu)
-            .send_to(
-                b"a",
-                IpEndpoint::from((IpAddress::v4(239, 0, 0, group), 9000)),
-            )
-            .unwrap();
-        let _ = a.poll(Instant::ZERO, &mut da);
-        let frame = db.rx.borrow_mut().pop_front().expect("multicast UDP");
-        assert_eq!(&frame[18..22], &[0, 1, 0, 0]);
-    }
-
-    a.udp_mut(&hu)
-        .send_to(b"b", IpEndpoint::from((IpAddress::v4(239, 0, 0, 65), 9000)))
-        .unwrap();
-    let _ = a.poll(Instant::ZERO, &mut da);
-    assert!(db.rx.borrow().is_empty());
-    let expires = Instant::from_millis(120_000);
-    assert_eq!(a.poll_at(Instant::ZERO), Some(expires));
-
-    let arp_at = Instant::from_millis(119_999);
-    da.rx.borrow_mut().push_back(udp_to_a(40200));
-    let _ = a.poll(arp_at, &mut da);
-    let arp = db
-        .rx
-        .borrow_mut()
-        .pop_front()
-        .expect("ARP request for ICMP");
-    assert_eq!(&arp[12..14], &[0x08, 0x06]);
-    assert!(db.rx.borrow().is_empty());
-    assert_eq!(a.poll_at(arp_at), Some(expires));
-
-    let _ = a.poll_egress(expires, &mut da);
-    let frame = db.rx.borrow_mut().pop_front().expect("multicast UDP");
-    assert_eq!(&frame[18..22], &[0, 1, 0, 0]);
-    assert_eq!(&frame[30..34], &[239, 0, 0, 65]);
-    assert!(a.poll_at(expires).is_some_and(|at| at > expires));
-}
-
 /// Once ARP resolves, the parked Port Unreachable goes out on the next poll.
 #[test]
 fn arp_reply_unblocks_deferred_icmp_error() {
@@ -596,9 +551,8 @@ fn arp_request_names_the_first_address_given() {
         net.set_ip_addrs(&cidrs).unwrap();
         for routes in [false, true] {
             if routes {
-                let gateway = fictionet_net::wire::Ipv4Address::new(10, 0, 0, 254);
-                net.set_routes(&[fictionet_net::iface::Route::new_ipv4_gateway(gateway)])
-                    .unwrap();
+                let gateway = Ipv4Address::new(10, 0, 0, 254);
+                net.set_routes(&[Route::new_ipv4_gateway(gateway)]).unwrap();
                 net.poll_maintenance(Instant::from_millis(ms));
             }
             let to = IpAddress::v4(10, 0, 0, peer + if routes { 50 } else { 0 });
@@ -687,10 +641,9 @@ fn poll_at_names_the_time_a_syn_waiting_for_a_redirects_router_can_go() {
     let mac = [2, 0, 0, 0, 0, 1];
     let router = [2, 0, 0, 0, 0, 2];
     let mut net = host(&mut device, EthernetAddress(mac), 9, 1, 1);
-    let by = fictionet_net::wire::Ipv4Address::new(10, 0, 0, 2);
+    let by = Ipv4Address::new(10, 0, 0, 2);
     net.learn_neighbour4(by, EthernetAddress(router));
-    net.set_routes(&[fictionet_net::iface::Route::new_ipv4_gateway(by)])
-        .unwrap();
+    net.set_routes(&[Route::new_ipv4_gateway(by)]).unwrap();
     let far = IpAddress::v4(172, 16, 0, 1);
     let udp = net.bind_udp(700).unwrap();
     net.udp_mut(&udp)
@@ -722,4 +675,166 @@ fn poll_at_names_the_time_a_syn_waiting_for_a_redirects_router_can_go() {
     assert!(named > Instant::from_millis(6), "{named:?}");
     net.poll(Instant::from_millis(6), &mut device);
     assert!(peer.rx.borrow().is_empty(), "sent before {named:?}");
+}
+
+/// A way to `to` by the gateway 10.0.0.`gateway`.
+fn by(to: IpAddress, prefix: u8, gateway: u8) -> Route {
+    Route {
+        cidr: IpCidr::new(to, prefix).unwrap(),
+        via_router: IpAddress::v4(10, 0, 0, gateway),
+        preferred_until: None,
+        expires_at: None,
+    }
+}
+
+/// The IPv4 packets the host sent.
+fn packets(sent: &Shared) -> usize {
+    let mut sent = sent.borrow_mut();
+    let count = sent.iter().filter(|frame| frame[12..14] == [8, 0]).count();
+    sent.clear();
+    count
+}
+
+/// A SYN and a datagram wait for the link address of their hop, and `change`
+/// gives them another, by 10.0.0.3, whose link address is known. They can go
+/// now, so `poll_at` says now, and the poll sends them.
+fn goes_after(routes: &[Route], remote: IpAddress, change: impl FnOnce(&mut OwnedNet)) {
+    let (mut device, peer) = pair_pipes(Medium::Ethernet);
+    let mac = EthernetAddress([2, 0, 0, 0, 0, 1]);
+    let mut net = host(&mut device, mac, 9, 1, 1);
+    let known = Ipv4Address::new(10, 0, 0, 3);
+    net.learn_neighbour4(known, EthernetAddress([2, 0, 0, 0, 0, 3]));
+    net.set_routes(routes).unwrap();
+    let _stream = net.connect(IpEndpoint::new(remote, 80), 49152).unwrap();
+    let socket = net.bind_udp(700).unwrap();
+    net.udp_mut(&socket)
+        .send_to(b"waits", IpEndpoint::new(remote, 9))
+        .unwrap();
+    let now = Instant::from_millis(5);
+    net.poll(now, &mut device);
+    assert_eq!(packets(&peer.rx), 0, "both wait");
+    assert!(net.poll_at(now).is_some_and(|due| due > now));
+    change(&mut net);
+    assert_eq!(net.poll_at(now), Some(now));
+    assert_eq!(net.poll_delay(now), Some(Duration::ZERO));
+    net.poll(now, &mut device);
+    assert_eq!(packets(&peer.rx), 2, "both go");
+    assert!(net.poll_at(now).is_some_and(|due| due > now));
+}
+
+/// With the prefix one bit longer the remote is no longer on the link.
+#[test]
+fn poll_at_says_now_when_new_addresses_give_a_waiting_send_another_hop() {
+    let every = by(IpAddress::v4(0, 0, 0, 0), 0, 3);
+    goes_after(&[every], IpAddress::v4(10, 0, 0, 200), |net| {
+        let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 25).unwrap();
+        net.set_ip_addrs(&[address]).unwrap();
+    });
+}
+
+/// New routes are in force once a maintenance has run.
+#[test]
+fn poll_at_says_now_when_new_routes_give_a_waiting_send_another_hop() {
+    let far = IpAddress::v4(172, 16, 0, 0);
+    goes_after(&[by(far, 16, 9)], IpAddress::v4(172, 16, 0, 1), |net| {
+        net.set_routes(&[by(far, 16, 3)]).unwrap();
+        net.poll_maintenance(Instant::from_millis(5));
+    });
+}
+
+/// Every IPv4 Identification a datagram without DF draws reaches the wire:
+/// with an ARP deferral at the start, a full
+/// device on some polls, a full socket queue, and the address taken away
+/// while datagrams wait (a local network error), the Identifications of one
+/// destination on the wire step by exactly one, across a wrap.
+#[test]
+fn ipv4_identifications_reach_the_wire_without_gaps_across_refusals() {
+    let (mut da, mut db) = pair_pipes(Medium::Ethernet);
+    let mut a = host_a(&mut da);
+    let mut b = host(&mut db, EthernetAddress(MAC_B), 8, 2, 2);
+    let hu = a
+        .bind_udp_with(40000, |o| {
+            o.df_mode = fictionet_net::socket::udp::DfMode::Dont
+        })
+        .unwrap();
+    let to = IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 9000));
+    let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap();
+    let mut ids: Vec<u16> = Vec::new();
+    let (mut queued, mut full_queue, mut full_device, mut no_address, mut arp) =
+        (0u32, 0u32, 0u32, 0u32, 0u32);
+    let mut state = 0x2545_f491_4f6c_dd1du64;
+    let mut next = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    let now = Instant::ZERO;
+    let mut step = 0u32;
+    while ids.len() < 70_000 && step < 2_000_000 {
+        step += 1;
+        let roll = next() % 100;
+        if roll < 70 {
+            match a.udp_mut(&hu).send_to(b"x", to) {
+                Ok(_) => queued += 1,
+                Err(_) => full_queue += 1,
+            }
+        }
+        da.transmit_blocked = roll % 7 == 0;
+        if da.transmit_blocked {
+            full_device += 1;
+        }
+        if step.is_multiple_of(20_000) {
+            // The address goes while datagrams wait, then comes back.
+            a.set_ip_addrs(&[]).unwrap();
+            let _ = a.poll(now, &mut da);
+            a.set_ip_addrs(&[address]).unwrap();
+            no_address += 1;
+        }
+        let _ = a.poll(now, &mut da);
+        // Frames A sent: UDP ones are read, ARP ones go on to B, which
+        // answers.
+        let sent: Vec<Vec<u8>> = db.rx.borrow_mut().drain(..).collect();
+        let mut to_b = false;
+        for frame in sent {
+            match &frame[12..14] {
+                [0x08, 0x06] => {
+                    db.rx.borrow_mut().push_back(frame);
+                    to_b = true;
+                    arp += 1;
+                }
+                [0x08, 0x00] if frame[14 + 9] == 17 => {
+                    assert_eq!(frame[14 + 6] & 0x40, 0, "DF clear");
+                    ids.push(u16::from_be_bytes([frame[14 + 4], frame[14 + 5]]));
+                }
+                _ => {}
+            }
+        }
+        if to_b {
+            let _ = b.poll(now, &mut db);
+            // B's own frames toward A other than ARP are not needed.
+            da.rx.borrow_mut().retain(|f| f[12..14] == [0x08, 0x06]);
+        }
+    }
+    let gaps: Vec<(usize, u16, u16)> = ids
+        .windows(2)
+        .enumerate()
+        .filter(|(_, w)| w[1] != w[0].wrapping_add(1))
+        .map(|(i, w)| (i, w[0], w[1]))
+        .collect();
+    let wrapped = ids.windows(2).filter(|w| w[1] < w[0]).count();
+    eprintln!(
+        "on the wire {}, queued {queued}, full queue {full_queue}, full device {full_device}, \
+         address taken {no_address}, ARP frames {arp}, wraps {wrapped}, gaps {}",
+        ids.len(),
+        gaps.len()
+    );
+    assert_eq!(ids.len(), 70_000, "datagrams reached the wire");
+    assert!(wrapped >= 1, "the counter wrapped");
+    assert!(arp >= 1 && full_queue > 0 && full_device > 0 && no_address > 0);
+    assert!(
+        gaps.is_empty(),
+        "draws not sent: {:?}",
+        &gaps[..gaps.len().min(10)]
+    );
 }

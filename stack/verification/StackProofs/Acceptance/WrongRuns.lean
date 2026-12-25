@@ -430,17 +430,17 @@ structure Obliges (change : Step → Step) : Prop where
 
 /-- With the device `dev`, a program sets the address, adds a socket and dials. -/
 theorem dial_run_on {D : Type} (driver : device.Device D) (dev : D) (address : Option (Std.Array U8 6#usize))
-    (makes : ∀ sources ports now, ∃ fresh, iface.InterfaceOf.new 7172#usize 6000#usize driver address sources ports dev now =
+    (makes : ∀ sources ports ipv4Ids now, ∃ fresh, iface.InterfaceOf.new 7172#usize 6000#usize driver address sources ports ipv4Ids dev now =
       ok (some fresh, dev))
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (at_ : sockets.ListenEndpoint)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) (at_ : sockets.ListenEndpoint)
     (port : at_.port ≠ 0#u16) (named : ∀ a, at_.address = some a → a = here) :
     ∃ (initial middle : (OnNet driver).State) (start : PublicNetStart _ initial) (h : sockets.TcpHandle)
       (_ : h.tag ≠ 0#u64) (dial : PublicTrace _ initial middle), middle.dev = dev ∧ start.device = dev ∧ start.address = address ∧
       ∀ {change : Step → Step}, Obliges change → ∀ {o s}, MadeAsAsked o start s → s.started = 0 ∧
         ∀ {x g r}, StepsOf (changed change _) dial x → Replay o s x g r → ∃ d, Dialled g h at_ d := by
-  obtain ⟨i, ss, old, run, _, _, _, _, began, _⟩ := tcp_loopback_rearmed_runs sources ports 1#u32
+  obtain ⟨i, ss, old, run, _, _, _, _, began, _⟩ := tcp_loopback_rearmed_runs sources ports ipv4Ids 1#u32
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
-  obtain ⟨fresh, made⟩ := makes old.linkSources old.ports old.now
+  obtain ⟨fresh, made⟩ := makes old.linkSources old.ports old.ipv4Ids old.now
   let start := onNet old dev address made
   obtain ⟨taken, set, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) trivial
   let add : PublicTrace (OnNet driver) _ _ :=
@@ -465,7 +465,7 @@ theorem dial_run_on {D : Type} (driver : device.Device D) (dev : D) (address : O
   · obtain ⟨_, _, _, device⟩ := isC.device; exact ⟨device.1, device.2.2⟩
 
 /-- The same on bare IP with the peer `dev`. -/
-theorem dial_run (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+theorem dial_run (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey)
     (answer : List U8 → List (Slice U8)) (dev : PeerState) (at_ : sockets.ListenEndpoint) (port : at_.port ≠ 0#u16)
     (named : ∀ a, at_.address = some a → a = here) :
     ∃ (initial middle : (PeerNet bareIp answer).State) (start : PublicNetStart _ initial) (h : sockets.TcpHandle)
@@ -473,8 +473,8 @@ theorem dial_run (sources : fictionet_layer_link.Sources) (ports : entropy.PortS
       ∀ {change : Step → Step}, Obliges change → ∀ {o s}, MadeAsAsked o start s → OnBareIp s ∧ s.started = 0 ∧
         ∀ {x g r}, StepsOf (changed change _) dial x → Replay o s x g r → ∃ d, Dialled g h at_ d := by
   obtain ⟨initial, middle, start, h, minted, dial, at_dev, _, _, reads⟩ := dial_run_on (peer bareIp answer) dev none
-    (fun links ports now => (standard_bare_ip_interface_constructor (peer bareIp answer) dev false links ports now rfl).imp fun _ => And.left)
-    sources ports at_ port named
+    (fun links ports ids now => (standard_bare_ip_interface_constructor (peer bareIp answer) dev false links ports ids now rfl).imp fun _ => And.left)
+    sources ports ipv4Ids at_ port named
   exact ⟨initial, middle, start, h, minted, dial, at_dev, fun ob _ _ asked => ⟨made_bare asked rfl rfl, reads ob asked⟩⟩
 
 /-- The peer that says nothing. -/

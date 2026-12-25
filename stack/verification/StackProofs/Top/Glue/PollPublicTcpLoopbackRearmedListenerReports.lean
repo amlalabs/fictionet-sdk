@@ -11,9 +11,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
 variable {id : U32} {tcpKey udpKey : Array U8 32#usize} {serverPort clientPort : U16}
-variable {handshake : BareIpLoopbackThreeHandshake sources ports id tcpKey udpKey serverPort clientPort}
+variable {handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort}
 variable {after : AppVecState 7172#usize 6000#usize BareIpLoopbackState} {listening : LoopbackTcpRow}
 
 /-- The rearm's actual native LISTEN and ACK-delay configuration preserve

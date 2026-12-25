@@ -14,14 +14,14 @@ namespace StackGlue.Poll
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
-variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
 variable {id : U32} {tcpKey udpKey : Array U8 32#usize}
 variable {serverPort clientPort : U16}
 
 theorem bare_ip_loopback_tcp_echo_exchange_after_established_with_close_reuse
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackPoll1SynOutcome opened}
@@ -78,7 +78,7 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_established_with_close_reuse
 #print axioms bare_ip_loopback_tcp_echo_exchange_after_established_with_close_reuse
 
 theorem bare_ip_loopback_tcp_echo_exchange_after_rearm_with_close_reuse
-    (handshake : BareIpLoopbackThreeHandshake sources ports id tcpKey udpKey serverPort clientPort)
+    (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length)
     (out : Slice U8) (outFits : 6 ≤ out.length) :
@@ -146,14 +146,14 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_rearm_with_close_reuse
 
 /-- Construct the actual full listener fixture and follow its native accepted handle through reuse. -/
 theorem bare_ip_loopback_tcp_full_listener_echo_close_reuse
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (options : sockets.tcp.TcpOptions)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length)
     (out : Slice U8) (outFits : 6 ≤ out.length) :
-    ∃ f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey,
+    ∃ f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey,
       ∃ opened : BareIpLoopbackTcpOpenedState f serverPort clientPort,
         ∃ p1 : BareIpLoopbackPoll1SynOutcome opened,
           ∃ p2 : BareIpLoopbackPoll2SynAckOutcome distinct p1,
@@ -202,7 +202,7 @@ theorem bare_ip_loopback_tcp_full_listener_echo_close_reuse
                                     Nonempty (LoopbackTcpReleasedFixturePlan release none) ∧
                                     Nonempty (LoopbackTcpReleasedCloseRun (spare := none) release) := by
   obtain ⟨f, opened, p1, p2, p3, p4, accepted, same, full⟩ :=
-    bare_ip_loopback_tcp_accept_full_with_allocation sources ports id tcpKey udpKey
+    bare_ip_loopback_tcp_accept_full_with_allocation sources ports ipv4Ids id tcpKey udpKey
       serverPort clientPort serverNonzero clientNonzero distinct options
   exact ⟨f, opened, p1, p2, p3, p4, ⟨accepted, same⟩, full,
     bare_ip_loopback_tcp_echo_exchange_after_established_with_close_reuse p3 p4 scratch scratchFits out outFits⟩
@@ -211,13 +211,13 @@ theorem bare_ip_loopback_tcp_full_listener_echo_close_reuse
 
 /-- Construct the three-slot fixture and follow its native rearm, echo, close and allocation. -/
 theorem bare_ip_loopback_tcp_rearmed_listener_echo_close_reuse
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length)
     (out : Slice U8) (outFits : 6 ≤ out.length) :
-    ∃ handshake : BareIpLoopbackThreeHandshake sources ports id tcpKey udpKey serverPort clientPort,
+    ∃ handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort,
       ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
         (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
         (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
@@ -260,7 +260,7 @@ theorem bare_ip_loopback_tcp_rearmed_listener_echo_close_reuse
                           Nonempty (LoopbackTcpReleasedFixturePlan release (some (loopbackRearmedListenerEntry fresh.tag serverPort))) ∧
                           Nonempty (LoopbackTcpReleasedCloseRun
                             (spare := some (listening, loopbackRearmedListenerEntry fresh.tag serverPort)) release) := by
-  obtain ⟨handshake⟩ := bare_ip_loopback_three_tcp_established sources ports id tcpKey udpKey
+  obtain ⟨handshake⟩ := bare_ip_loopback_three_tcp_established sources ports ipv4Ids id tcpKey udpKey
     serverPort clientPort serverNonzero clientNonzero distinct
   exact ⟨handshake, bare_ip_loopback_tcp_echo_exchange_after_rearm_with_close_reuse handshake serverNonzero distinct scratch scratchFits out outFits⟩
 

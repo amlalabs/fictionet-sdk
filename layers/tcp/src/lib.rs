@@ -2386,11 +2386,8 @@ impl<M: Memory> Tcp<M> {
             let count = self.rows.count();
             let mut at = 0;
             while at < count {
-                if let Some(row) = self.rows.row_mut(at)
-                    && (row.incarnation.cold_mask & COLD_DEFERRED) != 0
-                {
-                    row.put_off(false);
-                    row.owes = true;
+                if let Some(row) = self.rows.row_mut(at) {
+                    row.unblocked();
                 }
                 at += 1;
             }

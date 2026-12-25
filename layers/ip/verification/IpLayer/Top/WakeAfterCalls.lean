@@ -19,14 +19,16 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
   {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {now : U64}
 
-/-- IP owes the messages of `q`, each of its other timers ends after the clock of a call at `now`, and a retry
+/-- IP owes the messages of `q`, each of its other timers and each static route that has not
+ended ends after the clock of a call at `now`, and a retry
 held names the next hop of the first message and is not over. -/
 structure WaitsAfter (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) : Prop where
   owes : Owes mem s.host.icmp q.owed
   want : max (callNow now).val s.host.now.val < s.host.want_wake.val
   reassembly : max (callNow now).val s.host.now.val < s.reasm.earliest.val
-  identification : max (callNow now).val s.host.now.val < IpEffect.identificationWake s.host.ident4_wake
+  readable : IpEffect.RoutesReadable mem s.host
+  routes : max (callNow now).val s.host.now.val < IpEffect.routeEnd mem s.host
   retry : ∀ unit hop retry, icmp.Icmp.front mem s.host.icmp = ok (some unit) → s.retry = some (hop, retry) →
     addrOf hop = addrOf unit.requested.next_hop ∧ RetryPending s now retry
 
@@ -40,8 +42,10 @@ theorem WaitsAfter.wake_later (waits : WaitsAfter mem s q now) (quiet : IpEffect
     · exact absurd (List.eq_nil_of_length_eq_zero (waits.owes.frames_len.trans none_)) some_
     · exact .inl (Option.isSome_iff_ne_none.mp held)
     · exact .inr off
-  obtain ⟨value, front⟩ := wake_after_prepare mem s q now w waits.owes put early waits.retry run
-  have := waits.want; have := waits.reassembly; have := waits.identification
+  obtain ⟨timers, run, -, least⟩ := IpEffect.ip_wake_timers run
+  obtain ⟨value, front⟩ := wake_after_prepare mem s q now timers waits.owes put early waits.retry run
+  have := waits.want; have := waits.reassembly; have := waits.routes
+  have := least waits.readable
   omega
 
 /-- The layer below put the first message off until after the clock. -/
@@ -86,7 +90,8 @@ theorem WaitsAfter.wrap (waits : WaitsAfter mem s q now)
     owes := waits.owes
     want := same ▸ waits.want
     reassembly := same ▸ waits.reassembly
-    identification := same ▸ waits.identification
+    readable := waits.readable
+    routes := same ▸ IpEffect.lt_routeEnd_of_later (by omega) waits.routes
     retry := fun unit hop held first kept => by
       obtain ⟨hopSame, pending⟩ := waits.retry unit hop held first kept
       refine ⟨hopSame, ?_⟩

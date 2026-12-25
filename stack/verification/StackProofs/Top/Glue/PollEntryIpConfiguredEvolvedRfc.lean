@@ -136,6 +136,23 @@ theorem IpEvolvedRel.with_retry
   exact ⟨c, e4, e6, r4, r6, st, { atSt with inv := atSt.inv.with_retry d retry }⟩
 
 /-- Append one non-reconfiguring `Whole.Step` as `.normal ev` to an `IpEvolvedAt` run. -/
+theorem IpEvolvedAt.snoc_counted
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {st : IpEvolvedState} {q' : Whole.State} {ev : Whole.Ev}
+    (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (hStep : CountedIds4 c (Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices) st.q ev q')
+    (hNr : ¬ ev.Reconfig)
+    (quiet : ¬ ev.SetsHost := by not_sets_host) :
+    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
+      (l ++ [.normal ev]) { st with q := q' } :=
+  .snoc atSt.runs (IpEvolvedStep.counted quiet q' hNr (by
+    change CountedIds4 c₀ (Whole.Step (st.hostConfig c₀) ipChoices) st.q ev q'
+    rw [atSt.hostConfig_eq]; exact hStep.of_key (by rw [atSt.cfgBase])))
+
 theorem IpEvolvedAt.snoc_normal
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -146,12 +163,11 @@ theorem IpEvolvedAt.snoc_normal
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q')
     (hNr : ¬ ev.Reconfig)
-    (quiet : ¬ ev.SetsHost := by not_sets_host) :
+    (quiet : ¬ ev.SetsHost := by not_sets_host)
+    (silent : ev.readsIds4 = false := by rfl) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
-  .snoc atSt.runs (IpEvolvedStep.normal quiet q' hNr (by
-    change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
-    rw [atSt.hostConfig_eq]; exact hStep))
+  atSt.snoc_counted (.quiet hStep silent) hNr quiet
 
 /-- A native configuration the host accepts is the one event `.commit` of its change: no
 frame, no delivery, and the clock and the live reassemblies as they were. It holds after

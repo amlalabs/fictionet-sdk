@@ -1,13 +1,10 @@
 import StackProofs.Top.Glue.PollPublicPollJoinLaws
-import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollReturnsCopied
 import StackProofs.Top.Glue.PollReturnsPulled
-import StackProofs.Top.Glue.PollPublicPollEquations
 
-/-! # `poll_maintenance` returns
+/-! # What begins every poll returns
 
-It sets the clock, configures the stack when the interface owes that, and lets IP take what Link
-owes it. No transport is there to be told. `RoutesReturn` is the configure an interface owes; it is
+The clock step and the configuration an interface owes, then the pull. `RoutesReturn` is the configure an interface owes; it is
 proved beside `configure`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -58,23 +55,6 @@ theorem PublicReached.maintenance_now_returns (reached : PublicReached p before 
   unfold Stack.poll_maintenance_now Stack.pull
   simp only [drains, pull, sync, Std.bind_ok, uncurry_apply_pair]
 
-private theorem none_told : UpperTold NoTransports.Insts.Fictionet_stackUpper (fun _ => True) where
-  unblocked _ := ⟨_, rfl, trivial⟩
-  failed _ _ _ _ := ⟨_, rfl, trivial⟩
-
-theorem PublicReached.pollMaintenance_returns (reached : PublicReached p before m) (routes : RoutesReturn p)
-    (timestamp : time.Instant) : (PublicAsk.pollMaintenance timestamp : PublicAsk p).Returns before := by
-  obtain ⟨eff, timed, ready, _, clock, configured, there, _⟩ := reached.poll_enters routes timestamp
-  obtain ⟨_, after, none_, pulled, _⟩ := there.maintenance_now_returns none_told (fun _ _ => ⟨_, rfl, trivial⟩)
-    (u := ()) trivial
-  refine ⟨{ ready with stack := after }, clockedSockets before.sockets timed.stack.last_now, ?_⟩
-  rw [poll_maintenance_eq]
-  simp only [clock, configured, Std.bind_ok, uncurry_apply_pair]
-  have ran : Stack.poll_maintenance_now NoTransports.Insts.Fictionet_stackUpper ready.stack () = ok (_, after, none_) := pulled
-  erw [ran]
-  simp only [Std.bind_ok, uncurry_apply_pair]
-
 #print axioms PublicReached.poll_enters
-#print axioms PublicReached.pollMaintenance_returns
 
 end StackGlue.Poll

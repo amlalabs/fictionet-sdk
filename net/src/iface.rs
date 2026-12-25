@@ -73,7 +73,8 @@ use fictionet_stack::{GivenCidr, GivenRoute};
 
 /// The entropy sources, one per consumer of randomness.
 pub use fictionet_core::{
-    CookieKey, DadSource, DhcpSource, DnsSource, IsnKey, NdSource, PortSource, UdpPortSource,
+    CookieKey, DadSource, DhcpSource, DnsSource, Ipv4IdKey, IsnKey, NdSource, PortSource,
+    UdpPortSource,
 };
 pub use fictionet_layer_link::Sources as LinkSources;
 pub(crate) use types::{Config, RouteTableFull};
@@ -207,6 +208,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             address,
             config.link_sources,
             config.ports,
+            config.ipv4_ids,
             device,
             now,
         ) else {
@@ -252,7 +254,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Runs bounded interface maintenance at `timestamp`: clamps time (the
     /// clock of `sockets` moves with it), applies pending route updates, and
-    /// pulls what the link owes IP.
+    /// pulls what the layers owe up.
     pub fn poll_maintenance<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
         timestamp: Instant,

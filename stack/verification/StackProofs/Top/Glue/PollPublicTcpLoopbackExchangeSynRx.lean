@@ -108,9 +108,9 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table
 
 /-- Native client SYN reception in the original two-slot loopback fixture. -/
 theorem bare_ip_loopback_tcp_syn_rx_with_storage
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort)
     (synTx : BareIpLoopbackSynTxOutcome opened)
@@ -142,9 +142,9 @@ theorem bare_ip_loopback_tcp_syn_rx_with_storage
     f.closedState f.closedRecvBuf f.closedSendBuf f.closedNextRtt f.closedReset f.closedResend
     f.closedPending f.closedNow urgent keepAlive synBytes hLen32 hEnc
 theorem bare_ip_loopback_tcp_syn_rx_with_ack_guards
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort)
     (synTx : BareIpLoopbackSynTxOutcome opened)
@@ -174,9 +174,9 @@ theorem bare_ip_loopback_tcp_syn_rx_with_ack_guards
 delivers the 32-byte client SYN to server `row 0`, transitioning it from `Listen`
 to `SynReceived` and leaving client `row 1` untouched. -/
 theorem bare_ip_loopback_tcp_syn_rx
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort)
     (synTx : BareIpLoopbackSynTxOutcome opened)

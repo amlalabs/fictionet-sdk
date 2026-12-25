@@ -86,6 +86,7 @@ theorem ipInv_gateway4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (by ip_frame_same [count, size]) (by ip_frame_same) ?_
   ip_frame_rest
   case base.cfgOk => exact ok1
+  case base.ident4Key => exact hinv.ident4Key
   case base.owed => exact owes
   case base.owedOk => exact owedOk
   case base.paths => exact paths
@@ -111,8 +112,6 @@ theorem ipInv_gateway4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   case base.icmpSizeMtu => dsimp only; rw [size]; exact hinv.icmpSizeMtu
   case base.addr6 => exact hinv.addr6
   case base.last6 => exact hinv.last6
-  case base.ident4Clock => exact hinv.ident4Clock
-  case base.ident4Deadline => exact hinv.ident4Deadline
   case base.sent4Ids => exact hinv.sent4Ids
   case base.anyIp => exact hinv.anyIp
   case base.expiry6Min => exact hinv.expiry6Min

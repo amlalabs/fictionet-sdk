@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_COLD_IW
+public import FictionetLayerTcp.Groups.conn_Conn_unblocked
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,9 +33,12 @@ def conn.Conn.set_tos
   Result (conn.Conn B E)
   := do
   let i ← lift (tos &&& 252#u8)
-  conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst
-    { self with settings := { self.settings with tos := i } }
+  let self1 ←
+    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      { self with settings := { self.settings with tos := i } }
+  conn.Conn.unblocked coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self1
 
 end fictionet_layer_tcp

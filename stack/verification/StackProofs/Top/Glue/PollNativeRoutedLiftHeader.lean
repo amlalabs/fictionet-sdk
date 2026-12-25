@@ -158,8 +158,9 @@ theorem ipNativeRoutedRel_header_of_rfcPost
       let eva : IpNativeRoutedEv := .evolved (.normal (.age (r.clock l now) keep4 keep6))
       let es : List IpNativeRoutedEv := [ev1, eva]
       have hStep1R : IpNativeRoutedStep c₀ st ev1 { st with q := q1 } :=
-        ⟨(IpEvolvedStep.normal (by cases e <;> first | exact id | cases hAbv1) q1 hNr1 (by
-          change Whole.Step (st.hostConfig c₀) ipChoices st.q e q1; rw [atSt.hostConfig_eq]; exact hStep1)),
+        ⟨(IpEvolvedStep.counted (by cases e <;> first | exact id | cases hAbv1) q1 hNr1 (by
+          change CountedIds4 c₀ (Whole.Step (st.hostConfig c₀) ipChoices) st.q e q1
+          rw [atSt.hostConfig_eq]; exact hStep1.of_key (by rw [atSt.cfgBase]))),
           IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above (c₀ := c₀) (hAbv1.trans rfl))⟩
       have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
         unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six (hInv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hInv1.loopback hInv1.timeout4
@@ -228,8 +229,9 @@ theorem ipNativeRoutedRel_header_of_rfcPost
       obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hunsentSpec (r.clock l now) f
       let ev : IpNativeRoutedEv := .evolved (.normal e)
       have hStepR : IpNativeRoutedStep c₀ st ev st :=
-        ⟨(IpEvolvedStep.normal (by cases e <;> first | exact id | cases hAbv) st.q hNr (by
-          change Whole.Step (st.hostConfig c₀) ipChoices st.q e st.q; rw [atSt.hostConfig_eq]; exact hStep)),
+        ⟨(IpEvolvedStep.counted (by cases e <;> first | exact id | cases hAbv) st.q hNr (by
+          change CountedIds4 c₀ (Whole.Step (st.hostConfig c₀) ipChoices) st.q e st.q
+          rw [atSt.hostConfig_eq]; exact hStep.of_key (by rw [atSt.cfgBase]))),
           IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above (c₀ := c₀) (hAbv.trans rfl))⟩
       have hRuns' := atSt.runs.snoc hStepR
       have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
@@ -267,8 +269,9 @@ theorem ipNativeRoutedRel_header_of_rfcPost
     obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hrfc.never f ho (r.clock l now)
     let ev : IpNativeRoutedEv := .evolved (.normal e)
     have hStepR : IpNativeRoutedStep c₀ st ev st :=
-      ⟨(IpEvolvedStep.normal (by cases e <;> first | exact id | cases hAbv) st.q hNr (by
-        change Whole.Step (st.hostConfig c₀) ipChoices st.q e st.q; rw [atSt.hostConfig_eq]; exact hStep)),
+      ⟨(IpEvolvedStep.counted (by cases e <;> first | exact id | cases hAbv) st.q hNr (by
+        change CountedIds4 c₀ (Whole.Step (st.hostConfig c₀) ipChoices) st.q e st.q
+        rw [atSt.hostConfig_eq]; exact hStep.of_key (by rw [atSt.cfgBase]))),
           IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above (c₀ := c₀) (hAbv.trans rfl))⟩
     have hRuns' := atSt.runs.snoc hStepR
     have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=

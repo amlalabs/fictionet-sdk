@@ -131,7 +131,7 @@ theorem _root_.StackGlue.Poll.NativeTransportFrameEvent.packetOf {c₀ : fiction
     cases is6 : request.destination <;> simp [RfcFormIpReading.ipSendOf, isV6, is6]
   cases is with
   | v4 _ _ dg =>
-    obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, ⟨_, sends, rfl⟩, rfl⟩ := step.1
+    obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, ⟨_, ⟨⟨_, sends, -⟩, -⟩, -⟩, -⟩ := step.1
     obtain ⟨-, _, ⟨_, -, d, ⟨built, -, -, -⟩, whole⟩, hands, -⟩ := sends
     obtain ⟨-, encodes, -⟩ := hands.2 _ (List.mem_singleton.mpr rfl)
     obtain ⟨v4, sourceLen, destinationLen, source, destination, protocol, -, -, -, -, -, payload, -⟩ := built

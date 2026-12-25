@@ -63,7 +63,15 @@ fn sources() -> fictionet_layer_link::Sources {
 /// A stack on `medium` holding `10.0.0.1/24` and, when `v6`, `fd00::1/64`,
 /// with no route besides the prefixes.
 fn stack(medium: LinkMedium, v6: bool) -> Stack {
-    let mut stack = <Stack>::new(medium, MAC, 1500, sources(), 0).unwrap();
+    let mut stack = <Stack>::new(
+        medium,
+        MAC,
+        1500,
+        sources(),
+        fictionet_core::Ipv4IdKey::new([3; 32]),
+        0,
+    )
+    .unwrap();
     let mut addrs4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
     addrs4[0] = Cidr4 {
         address: ME4,

@@ -2,10 +2,6 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.Upper
-public import FictionetStack.Groups.NoTransports
-public import FictionetStack.Groups.Upper_pull_default
-public import FictionetStack.Groups.Upper_too_big_taken_default
-public import FictionetStack.Groups.Upper_failed_v6_default
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,16 +25,5 @@ namespace fictionet_stack
 @[expose, trait_default]
 def Upper.unblocked.default {Self : Type _} (self : Self) : Result Self := do
   ok self
-
-/-- Trait implementation: [fictionet_stack::{impl fictionet_stack::Upper for fictionet_stack::NoTransports}]
-    Source: 'stack/src/lib.rs' -/
-@[expose, reducible]
-def NoTransports.Insts.Fictionet_stackUpper : Upper NoTransports := {
-  arrive := NoTransports.Insts.Fictionet_stackUpper.arrive
-  unblocked := Upper.unblocked.default
-  failed_v6 := Upper.failed_v6.default
-  too_big_taken := Upper.too_big_taken.default
-  pull := Upper.pull.default
-}
 
 end fictionet_stack

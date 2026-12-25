@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.Send.HeaderSpecV4
 import IpLayer.Top.NotOwnSource6
@@ -138,16 +139,6 @@ private theorem header_spec_v6_now
               show q.aged ≤ eff.val; have := hinv.limitLeNow; have := hinv.agedLe; have := hw6.now_val; omega
             case nowBelowMax =>
               show eff.val < U64.max; have := hinv.nowBelowMax; have := hw6.now_val; omega
-            case ident4Clock =>
-              exact hinv.ident4Clock.advance (by
-                show s.host.now.val ≤ eff.val
-                have := hw6.now_val
-                omega)
-            case ident4Deadline =>
-              exact hinv.ident4Deadline.trans (Nat.add_le_add_right (by
-                show s.host.now.val ≤ eff.val
-                have := hw6.now_val
-                omega) _)
             case sent4Ids =>
               exact hinv.sent4Ids.advance (by
                 show s.host.now.val ≤ eff.val
@@ -156,7 +147,7 @@ private theorem header_spec_v6_now
             case paths => exact hpaths'
             case pmtu => exact hinv.pmtu.withPaths hcache'.2.2.1)
     exact ⟨s', out', .send6 t (sendOf rq (wire (out.val.drop 40))) [fr] .sent, q',
-      hw6.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw6.now_val, rfl, rfl, rfl, hinv'⟩
+      hw6.wrap_eq, hwb.length_eq, hwb.drop_eq, .of_step hstep, rfl, rfl, rfl, rfl, rfl, hw6.now_val, rfl, rfl, rfl, hinv'⟩
   · have hnh_eq : addrOf hd.requested.next_hop = natBytes 16 nh.val := by
       simp [hd, addrOf, u128_to_be_bytes_wire]
     intro t why
@@ -211,16 +202,16 @@ private theorem header_spec_v6
   have mkNever6Arg : ∀ (hv6 : (sendOf rq []).ipv6 = true)
       (hbad : ∀ pay : List UInt8, pay.length = rq.payload.val →
         ¬ ∃ fr, Ipv6Built (hostOf c e4 e6 g4 g6) (sendOf rq pay) fr) (_t : Nat),
-      ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
+      ∃ e, Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
           [.request (RfcFormIpReading.ipRequestOf rq)] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused .arguments] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none := by
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused .arguments] ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none := by
     intro hv6 hbad _
     refine ⟨.send6Refused (RfcFormIpReading.ipRequestOf rq) .arguments,
-      ⟨fun pay hpay => ⟨hv6, (by intro h; cases h), Or.inr ⟨rfl, Or.inl ⟨rfl, hbad pay hpay⟩⟩,
+      .of_step ⟨fun pay hpay => ⟨hv6, (by intro h; cases h), Or.inr ⟨rfl, Or.inl ⟨rfl, hbad pay hpay⟩⟩,
           (fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩)), (fun _ _ _ hf => by cases hf)⟩, rfl⟩,
       rfl, rfl, rfl, rfl, rfl⟩
   set dst128 := core.num.U128.from_be_bytes da
@@ -412,7 +403,7 @@ private theorem header_spec_v6
                 (answer := IpLayerTop.notOwnAnswer6 s.host.six src128) (by rw [hb, hb_false]) (hinv.none_taken6 src128) rfl)))
               rcases IpLayerTop.notOwnAnswer6_cases s.host.six src128 with ⟨answer, _⟩ | answer <;> rw [answer] at hhf
               · refine ⟨.Later, { header_eq := hhf, now := (fun _ h => by cases h), later := ?_, never := fun _ h => by cases h }⟩
-                exact fun _ => header_spec_later mem s rq hhf hinv.owed
+                exact fun _ => header_spec_later mem s rq (Or.inl ⟨hinv.routes4Empty, hinv.routes6Empty⟩) hhf hinv.owed
               · refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
                 intro f hf; injection hf with hf; subst hf
                 exact mkNever6Arg hv6_send
@@ -481,7 +472,7 @@ private theorem header_spec_v6
                   simpa [Whole.firstHop_cfg6, sendKey, sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, hdst_eq,
                     RfcFormIpReading.ipAddrOf, ipWire_eq_wire, dst128, ← u128_from_be_bytes_wire] using hfh6
                 refine ⟨.send6Refused (RfcFormIpReading.ipRequestOf rq) .noRoute,
-                  ⟨fun pay _ => ⟨hv6_send, (by intro h; cases h),
+                  .of_step ⟨fun pay _ => ⟨hv6_send, (by intro h; cases h),
                       Or.inr ⟨rfl, Or.inr (Or.inl ⟨rfl, hno pay⟩)⟩,
                       (fun _ _ => Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))), (fun _ _ _ hf => by cases hf)⟩, rfl⟩,
                   rfl, rfl, rfl, rfl, rfl⟩
@@ -564,7 +555,7 @@ private theorem header_spec_v6
                       rw [hdrop_buf] at hbuilt_buf
                       exact ⟨_, hbuilt_buf⟩
                   refine ⟨.send6Refused (RfcFormIpReading.ipRequestOf rq) .tooLarge,
-                    ⟨fun pay hpay => ⟨hv6_send, (by intro h; cases h),
+                    .of_step ⟨fun pay hpay => ⟨hv6_send, (by intro h; cases h),
                         Or.inr ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, hbuilt_disj pay hpay,
                           ⟨natBytes 16 nh.val, hfh_key pay⟩⟩))⟩,
                         (fun _ _ => Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩)))),
@@ -604,16 +595,14 @@ theorem header_spec
   | V4 da => exact header_spec_v4 mem c e4 e6 g4 g6 s q rq da hinv aged hdst_eq
   | V6 da => exact header_spec_v6 mem c e4 e6 g4 g6 s q rq da hinv aged hdst_eq
 
-/-- A successful wrap after admission records the actual DF decision and any
-identification consumed by the write. -/
+/-- A successful wrap records the actual DF decision and any identification
+consumed by the write. -/
 theorem wrap_ipv4_admitted
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (now : U64)
     (src dst : Std.Array U8 4#usize) (out sent : Slice U8)
     (source : rq.source = .V4 src) (destination : rq.destination = .V4 dst)
-    (ready : IpEffect.Ready4 mem s.host rq (core.num.U32.from_be_bytes src)
-      (core.num.U32.from_be_bytes dst))
     (room : 20 ≤ out.length) (packetSize : out.length ≤ 65535)
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
       mem s now rq out = ok (s', sent)) :
@@ -627,12 +616,10 @@ theorem wrap_ipv4_admitted
         Host.identification_lifetime mem s.host = ok lifetime ∧
         id4.Identifications.take s.host.ident4
           ⟨core.num.U32.from_be_bytes src, core.num.U32.from_be_bytes dst, rq.protocol⟩
-          clock lifetime = ok (some id, s'.host.ident4) ∧ d.header.identification.toNat = id.val) := by
+          clock lifetime = ok (id, s'.host.ident4) ∧ d.header.identification.toNat = id.val) := by
   let clock := if callNow now > s.host.now then callNow now else s.host.now
   have clockEq : (if callNow now > s.host.now then ok (callNow now) else ok s.host.now) =
       ok clock := by unfold clock; split <;> rfl
-  have time : clock.val = max (min now.val (U64.max - 1)) s.host.now.val :=
-    ipEff_val now s.host.now
   have finish (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (header : fictionet_proto_ip.ipv4.Outgoing)
       (success : (do
@@ -674,37 +661,26 @@ theorem wrap_ipv4_admitted
   rw [kept.2.2.2] at selected
   cases df with
   | Set =>
+    simp only [bind_ok] at run
     obtain ⟨d, enc, total, mf, off, set, ident, ids⟩ := finish host _ run
     refine ⟨d, enc, total, mf, off, ?_⟩
     change d.header.df = true at set
     rw [set]
     exact ⟨selected, fun _ => ⟨ident, ids.trans kept.1⟩, by simp⟩
   | Clear =>
-    obtain ⟨lifetime, life, run⟩ := CodecMeaning.bind_eq_ok run
-    obtain ⟨⟨oid, ids⟩, take, run⟩ := CodecMeaning.bind_eq_ok run
+    obtain ⟨⟨host1, identification⟩, made, run⟩ := CodecMeaning.bind_eq_ok run
+    obtain ⟨lifetime, life, made⟩ := CodecMeaning.bind_eq_ok made
+    obtain ⟨⟨id, ids⟩, take, made⟩ := CodecMeaning.bind_eq_ok made
+    simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at made
+    obtain ⟨rfl, rfl⟩ := made
+    simp only [bind_ok] at run
     rw [kept.2.2.1] at life
     rw [kept.1, kept.2.1] at take
-    cases oid with
-    | none =>
-      exfalso
-      have later : s.host.now.val ≤ clock.val := by omega
-      rcases ready with set | ⟨_, wait⟩
-      · exact IpEffect.send_df4_not_cleared mem later set selected
-      by_cases same : clock = s.host.now
-      · rw [same] at take
-        exact IpEffect.take_not_empty wait take
-      have lt : s.host.now.val < clock.val := lt_of_le_of_ne later
-        (fun eq => same (UScalar.eq_of_val_eq eq.symm))
-      have bound : UScalar.max .U64 = U64.max := by simp [U64.max_eq]
-      obtain ⟨id, after, taken⟩ := IpLayerId4.take_of_wait _ _ _ clock lifetime
-        (by rw [bound]; omega) (by rw [bound]; omega) later wait
-      simp [take] at taken
-    | some id =>
-      obtain ⟨d, enc, total, mf, off, clear, ident, table⟩ :=
-        finish { host with ident4 := ids } _ run
-      refine ⟨d, enc, total, mf, off, ?_⟩
-      change d.header.df = false at clear
-      rw [clear]
-      exact ⟨selected, by simp, fun _ => ⟨lifetime, id, life, by rw [table]; exact take, ident⟩⟩
+    obtain ⟨d, enc, total, mf, off, clear, ident, table⟩ :=
+      finish { host with ident4 := ids } _ run
+    refine ⟨d, enc, total, mf, off, ?_⟩
+    change d.header.df = false at clear
+    rw [clear]
+    exact ⟨selected, by simp, fun _ => ⟨lifetime, id, life, by rw [table]; exact take, ident⟩⟩
 
 end IpLayerSend

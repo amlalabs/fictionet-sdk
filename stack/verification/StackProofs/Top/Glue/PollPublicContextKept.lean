@@ -2,7 +2,7 @@ import StackProofs.Effect.Iface.Addresses
 import StackProofs.Top.Glue.PollFixedDeviceContext
 import StackProofs.Acceptance.PublicCall
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
-import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
+import StackProofs.Top.Glue.PollPublicPollEquations
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
 import StackProofs.Top.Glue.PollPublicTcpLifecycleClosedOps
 
@@ -64,11 +64,8 @@ theorem public_poll_maintenance_keeps_context {before after : iface.InterfaceOf 
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (run : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss')) :
     after.cx = before.cx := by
-  obtain ⟨timed, configured, _, _, _, native, -⟩ := public_maintenance_iff.mp run
-  obtain ⟨_, advance⟩ := maintenanceClock_iff.mpr native.clock
-  have kept := prelude_keeps_context advance (maintenanceRoutes_iff.mpr native.routes)
-  rw [native.returned]
-  exact kept
+  obtain ⟨_, _, _, _, _, advance, routes, -, pull⟩ := poll_maintenance_ran run
+  exact (pull_phase_keeps_context pull).trans (prelude_keeps_context advance routes)
 
 /-- **The context over one public call.** `set_ip_addrs` and `set_routes` aside, a call moves the ports at most, and
 only `connect` and `draw_port` move those. -/

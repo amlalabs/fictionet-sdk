@@ -155,7 +155,6 @@ theorem prepare_keeps_routing {owed : Option (fictionet_core.layer.Header (ficti
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at run
   iterate 3 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨moved, move, run⟩ := Library.bind_ok_inv run
-  obtain ⟨ticked, tick, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run
   obtain ⟨settled, settle, run⟩ := Library.bind_ok_inv run
   obtain ⟨ended, expire, run⟩ := Library.bind_ok_inv run
@@ -164,16 +163,10 @@ theorem prepare_keeps_routing {owed : Option (fictionet_core.layer.Header (ficti
     · exact .trans (by constructor <;> rfl) (set_now_keeps move)
     · cases Library.ok_inj move; constructor <;> rfl
   have ticks : KeepsRouting ip.host settled := by
-    refine .trans (.trans (moves.trans ?_) (path_mtu_clock_keeps clock)) ?_
-    · clear * - tick
-      walk tick ticked
-      answer_steps
-      all_goals first
-        | exact .trans (tick_keeps (by assumption)) (by constructor <;> rfl)
-        | (constructor <;> rfl)
-    · split at settle
-      · exact settle_owed_keeps settle
-      · cases Library.ok_inj settle; exact .refl _
+    refine (moves.trans (path_mtu_clock_keeps clock)).trans ?_
+    split at settle
+    · exact settle_owed_keeps settle
+    · cases Library.ok_inj settle; exact .refl _
   have ends : KeepsRouting ip.host ended.host := by
     refine ticks.trans ?_
     split at expire

@@ -178,12 +178,14 @@ theorem PollIngressSingleSteps.one {s : p.State} {timestamp : time.Instant} {a b
     rfl
   rw [routes.one routes', pull.one pull', single.one single']
 
-theorem PollMaintenanceSteps.one {s : p.Iface} {timestamp : time.Instant} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
-    (x : PollMaintenanceSteps p s timestamp a) (y : PollMaintenanceSteps p s timestamp b) : a = b := by
-  obtain ⟨_, _, _, _, _, advance, owed, routes, pull, rfl⟩ := x
-  obtain ⟨_, _, _, _, _, advance', owed', routes', pull', rfl⟩ := y
+theorem PollMaintenanceSteps.one {s : p.Iface} {set : p.Sockets} {timestamp : time.Instant}
+    {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
+    (x : PollMaintenanceSteps p s set timestamp a) (y : PollMaintenanceSteps p s set timestamp b) : a = b := by
+  obtain ⟨_, _, _, _, _, _, advance, owed, told, routes, pull, rfl⟩ := x
+  obtain ⟨_, _, _, _, _, _, advance', owed', told', routes', pull', rfl⟩ := y
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj (advance.symm.trans advance')
   obtain rfl := Library.ok_inj (owed.symm.trans owed')
+  obtain rfl := Library.ok_inj (told.symm.trans told')
   rw [routes.one routes', pull.one pull']
 
 #print axioms PollSteps.one

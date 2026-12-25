@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use std::{iter, mem};
 
 use fictionet::net::iface::{
-    DadSource, IsnKey, LinkSources, NdSource, PortSource, Route, UdpPortSource,
+    DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, Route, UdpPortSource,
 };
 use fictionet::net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet::net::socket::tcp::State;
@@ -277,6 +277,7 @@ fn make_dual_host(port: usize, id: u8, seed: u8, extra_routes: &[Route]) -> Host
             nd: NdSource::new([seed.wrapping_add(2); 32]),
             dad: DadSource::new([seed.wrapping_add(3); 32]),
         },
+        Ipv4IdKey::new([seed.wrapping_add(4); 32]),
     )
     .udp_ports(UdpPortSource::new([seed.wrapping_add(4); 32]));
     let limits = Limits::new().tcp(6, 4096, 4096).udp(4, 8, 2048);

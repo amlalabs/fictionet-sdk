@@ -125,10 +125,9 @@ structure IpExpireHostFrame (h h' : StackHostState R MB) : Prop where
   path_mtu_entries : h'.path_mtu_entries = h.path_mtu_entries
   has_pmtu4 : h'.has_pmtu4 = h.has_pmtu4
   has_pmtu6 : h'.has_pmtu6 = h.has_pmtu6
-  ident4_wake : h'.ident4_wake = h.ident4_wake
 
 theorem IpExpireHostFrame.refl (h : StackHostState R MB) : IpExpireHostFrame h h :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem IpExpireHostFrame.trans {h1 h2 h3 : StackHostState R MB}
     (a : IpExpireHostFrame h1 h2) (b : IpExpireHostFrame h2 h3) : IpExpireHostFrame h1 h3 :=
@@ -137,8 +136,7 @@ theorem IpExpireHostFrame.trans {h1 h2 h3 : StackHostState R MB}
    b.routes6_len.trans a.routes6_len, b.last4_until.trans a.last4_until,
    b.last6_until.trans a.last6_until, b.want_wake.trans a.want_wake,
    b.pmtu6.trans a.pmtu6, b.path_mtu_entries.trans a.path_mtu_entries,
-   b.has_pmtu4.trans a.has_pmtu4, b.has_pmtu6.trans a.has_pmtu6,
-   b.ident4_wake.trans a.ident4_wake⟩
+   b.has_pmtu4.trans a.has_pmtu4, b.has_pmtu6.trans a.has_pmtu6⟩
 
 theorem IpExpireHostFrame.pmtu6Floor {h h' : StackHostState R MB}
     (f : IpExpireHostFrame h h') (fl : IpPmtu6Floor h) : IpPmtu6Floor h' :=

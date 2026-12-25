@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.Send.Ipv6BuiltOfWrite
 import IpLayer.Effect.Identification4
@@ -6,6 +7,7 @@ import IpLayer.Effect.Host.HeaderAnyIp4
 import IpLayer.Effect.Ip.Wake
 import IpLayer.Lemmas.SpecFields.HostPaths
 import IpLayer.Lemmas.SpecFields.HostStep
+import IpLayer.Lemmas.SpecFields.StepAnyIds4
 
 /-! # IP send `wrap` helpers (`wrap4_no_routes`, `wrap6_no_routes`) and `HeaderSpecProp` -/
 
@@ -76,11 +78,11 @@ theorem wrap4_writes
       let eff := if callNow now > ip.host.now then callNow now else ip.host.now
       let tuple : id4.Tuple := ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
       if (sendOf rq []).df4 floorHeld then id = 0#u16 ∧ after = ip.host.ident4
-      else ∃ (lifetime : U64) (issued : Nat),
+      else ∃ lifetime : U64,
         Host.identification_lifetime mem ip.host = ok lifetime ∧
         lifetime.val = max 120000 (max 1 ip.host.config.reassembly_timeout_ms.val) ∧
-        id4.Identifications.take ip.host.ident4 tuple eff lifetime = ok (some id, after) ∧
-        IpLayerId4.Issue ip.host.ident4 after tuple eff lifetime id issued)
+        id4.Identifications.take ip.host.ident4 tuple eff lifetime = ok (id, after) ∧
+        IpLayerId4.Issue ip.host.ident4 after tuple eff lifetime id)
     (write : fictionet_proto_ip.ipv4.write out
         { tos := rq.tos, identification := id,
           dont_fragment := (sendOf rq []).df4 floorHeld, ttl := rq.hop_limit.getD ip.host.config.hop_limit,
@@ -96,11 +98,11 @@ theorem wrap4_writes
         ∀ src tos, e4.any (fun e => decide (e.address = src)) = true →
           hop4For ip.host.config e4 none src dst tos = hop) ∧
       ((sendOf rq []).df4 floorHeld = true ∧ after = ip.host.ident4 ∨
-        ∃ (lifetime : U64) (issued : Nat),
+        (sendOf rq []).df4 floorHeld = false ∧ ∃ lifetime : U64,
           lifetime.val = max 120000 (max 1 ip.host.config.reassembly_timeout_ms.val) ∧
           IpLayerId4.Issue ip.host.ident4 after
             ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
-            eff lifetime id issued) := by
+            eff lifetime id) := by
   obtain ⟨s4, read, fits, same⟩ := addr4
   set src := core.num.U32.from_be_bytes sa
   set dst := core.num.U32.from_be_bytes da
@@ -150,17 +152,18 @@ theorem wrap4_writes
     rw [bind_ok, select, bind_ok]
     cases atomic : (sendOf rq []).df4 floorHeld <;>
       simp only [atomic, Bool.false_eq_true, ↓reduceIte] at allocation write ⊢
-    · obtain ⟨lifetime, _, lifetimeCall, _, take, _⟩ := allocation
+    · obtain ⟨lifetime, lifetimeCall, _, take, _⟩ := allocation
       rw [show Host.identification_lifetime mem { base with last4 := last, last4_until := until_ } =
         ok lifetime from lifetimeCall, bind_ok, take, bind_ok]
-      simp only [Std.uncurry_apply_pair]
+      simp only [bind_ok, Std.uncurry_apply_pair]
       rw [write, bind_ok]; rfl
     · obtain ⟨rfl, rfl⟩ := allocation
+      simp only [bind_ok, Std.uncurry_apply_pair]
       rw [write, bind_ok]; rfl
   · cases atomic : (sendOf rq []).df4 floorHeld <;>
       simp only [atomic, Bool.false_eq_true, ↓reduceIte] at allocation
-    · obtain ⟨lifetime, issued, _, value, _, issue⟩ := allocation
-      exact .inr ⟨lifetime, issued, value, issue⟩
+    · obtain ⟨lifetime, _, value, _, issue⟩ := allocation
+      exact .inr ⟨rfl, lifetime, value, issue⟩
     · exact .inl ⟨rfl, allocation.2⟩
 
 /-- `wrap` writes the IPv4 header and updates the clock, the cached first hop and, for a
@@ -184,16 +187,15 @@ structure Wrapped4
   has_pmtu6 : host_new.has_pmtu6 = s.host.has_pmtu6
   link_mtu6 : host_new.link_mtu6 = s.host.link_mtu6
   pmtu4 : host_new.pmtu4 = s.host.pmtu4
-  ident4_wake : host_new.ident4_wake = s.host.ident4_wake
   six : host_new.six = s.host.six := by rfl
   address_limits : host_new.address_limits = s.host.address_limits := by rfl
   identification :
     ((sendOf rq []).df4 floorHeld = true ∧ host_new.ident4 = s.host.ident4) ∨
-      ∃ (lifetime : U64) (issued : Nat),
+      (sendOf rq []).df4 floorHeld = false ∧ ∃ lifetime : U64,
         lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
         IpLayerId4.Issue s.host.ident4 host_new.ident4
           ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
-          host_new.now lifetime id issued
+          host_new.now lifetime id
   acquiring4 : host_new.acquiring4 = s.host.acquiring4
   v4 : host_new.v4 = s.host.v4
   v4_len : host_new.v4_len = s.host.v4_len
@@ -241,11 +243,11 @@ theorem wrap4_no_routes
       let eff := if callNow now > s.host.now then callNow now else s.host.now
       let tuple : id4.Tuple := ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
       if (sendOf rq []).df4 floorHeld then id = 0#u16 ∧ after = s.host.ident4
-      else ∃ (lifetime : U64) (issued : Nat),
+      else ∃ lifetime : U64,
         Host.identification_lifetime mem s.host = ok lifetime ∧
         lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
-        id4.Identifications.take s.host.ident4 tuple eff lifetime = ok (some id, after) ∧
-        IpLayerId4.Issue s.host.ident4 after tuple eff lifetime id issued)
+        id4.Identifications.take s.host.ident4 tuple eff lifetime = ok (id, after) ∧
+        IpLayerId4.Issue s.host.ident4 after tuple eff lifetime id)
     (_hdst_nz : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 0)
     (hw : fictionet_proto_ip.ipv4.write out
         { tos := rq.tos, identification := id,
@@ -260,7 +262,7 @@ theorem wrap4_no_routes
   refine ⟨_, {
     wrap_eq := run, routes4_len := rfl, routes6_len := rfl, config := rfl, payload_max := rfl,
     pmtu6 := rfl, path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl, link_mtu6 := rfl, pmtu4 := rfl,
-    ident4_wake := rfl, identification := identification, acquiring4 := rfl, v4 := rfl, v4_len := rfl,
+    identification := identification, acquiring4 := rfl, v4 := rfl, v4_len := rfl,
     v6 := rfl, v6_len := rfl, groups4 := rfl, groups4_len := rfl, groups6 := rfl,
     groups6_len := rfl, last6 := rfl, icmp := rfl, limit := rfl, limit4 := rfl,
     now_val := ipEff_val now s.host.now, last4 := fun d nh same => ?_, last4_redir := fun redirect => ?_,
@@ -410,7 +412,10 @@ theorem wrap6_no_routes
 
 /-! ## Master UNCONDITIONAL specification for `Ip.header`, `Ip.want`, and `Ip.wrap` -/
 
-/-- What `Ip.header` answers on the request `rq`, `o`, and what `Ip.want` and `Ip.wrap` then do. -/
+/-- What `Ip.header` answers on the request `rq`, `o`, and what `Ip.want` and `Ip.wrap` then do.
+A sent or refused IPv4 request is a step with the IPv4 Identification rule left
+out (`Whole.StepAnyIds4`); the invariant keeps the rule the host draws by
+(`IpInv.sent4Ids`). -/
 structure HeaderSpecFor
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
@@ -432,27 +437,27 @@ structure HeaderSpecFor
             ok (s', out') ∧
           out'.length = out.length ∧
           out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q' ∧
-          (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
-          (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
+          Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices q e q' ∧
+          (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
+          (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
             [.send (sendOf rq (wire (out.val.drop hd.len.val)))] ∧
-          (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [] ∧
-          (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e =
+          (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [] ∧
+          (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e =
             [.frame ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩] ∧
-          (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t ∧
+          (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t ∧
           s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
           s'.host.icmp.count = s.host.icmp.count ∧
           s'.reasm = s.reasm ∧ q'.reasm = q.reasm ∧
           IpInv mem c e4 e6 g4 g6 s' q') ∧
       (∀ (_t : Nat) (why : fictionet_interface_datagrams.SendRefusal),
         ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
           [.request (RfcFormIpReading.ipRequestOf rq)] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused (sendRefusalOf why)] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e =
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused (sendRefusalOf why)] ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e =
           [.request (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none)
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none)
   /-- `Sending.Later`: `want` asks for a wake-up the host will give. -/
   later : o = .Later → ∀ (now : U64) s',
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq = ok s' →
@@ -461,19 +466,20 @@ structure HeaderSpecFor
         w.val ≠ U64.max
   /-- `Sending.Never f`: the spec refuses the request with `f`. -/
   never : ∀ f, o = .Never f → ∀ _t : Nat,
-      ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
+      ∃ e, Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
           [.request (RfcFormIpReading.ipRequestOf rq)] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused (sendRefusalOf f)] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
-        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused (sendRefusalOf f)] ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
+        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none
 
 /-- Both families arm a finite wake when the header admission asks to retry. -/
 theorem header_spec_later
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (routes : IpEffect.RoutesReadable mem s.host)
     (later : Host.header_for mem s.host rq = ok .Later)
     {frames : List StackBoundary.Frame} (owed : Owes mem s.host.icmp frames)
     (now : U64) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -483,7 +489,10 @@ theorem header_spec_later
         w.val ≠ U64.max := by
   obtain ⟨armed, sameQueue⟩ := IpEffect.want_later_armed_with_queue mem s s' now rq later ran
   obtain ⟨front, read, _⟩ := front_spec mem s.host.icmp frames owed
-  obtain ⟨w, run, finite⟩ := IpEffect.ip_wake_finite_when_armed mem s'
+  have kept : IpEffect.RoutesReadable mem s'.host := by
+    obtain ⟨_, rfl⟩ := IpEffect.want_only_updates_wake mem ran
+    exact routes
+  obtain ⟨w, run, finite⟩ := IpEffect.ip_wake_finite_when_armed mem s' kept
     ⟨front, by rw [sameQueue]; exact read⟩ armed
   rw [Machines.callNow_val] at armed
   exact ⟨armed, w, run, finite⟩

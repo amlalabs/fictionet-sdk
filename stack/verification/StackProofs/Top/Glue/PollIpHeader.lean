@@ -32,27 +32,19 @@ theorem ip_ready_header_state {ip next : StackDriven.IpState R MB}
 
 private theorem ip_header4_has_v4_hop
     {host : (StackDriven.IpState R MB)} {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
-    {src dst : U32} {hop : Option U32} {addr : Option addresses.Address}
+    {dst : U32} {hop : Option U32} {addr : Option addresses.Address}
     (made : IpEffect.Address4 hop addr)
-    (ready : fictionet_layer_ip.Host.header4 (ipMem R MB) host.host request src dst addr =
+    (ready : fictionet_layer_ip.Host.header4 (ipMem R MB) host.host request dst addr =
       ok (.Now header)) :
     ∃ a, header.requested.next_hop = .V4 a := by
-  have run := ready
-  unfold fictionet_layer_ip.Host.header4 at run
-  obtain ⟨_, cap, run⟩ := Library.bind_ok_inv run
-  obtain ⟨answer, read, run⟩ := Library.bind_ok_inv run
-  cases answer with
-  | Later | Never _ => simp [Std.bind_ok] at run
-  | Now actual =>
-    have wrote := IpEffect.header4_now (ipMem R MB) cap read (IpEffect.header4_ready (ipMem R MB) ready)
-    cases layer.Sending.Now.inj (Library.ok_inj (wrote.symm.trans ready))
-    cases IpEffect.header_to_to_run read
-    cases made with
-    | some address =>
-      unfold addresses.Address.v4 at address
-      simp only [lift, Std.bind_ok] at address
-      cases Library.ok_inj address
-      exact ⟨_, rfl⟩
+  obtain ⟨_, _, read⟩ := IpEffect.header4_run (ipMem R MB) ready
+  cases IpEffect.header_to_to_run read
+  cases made with
+  | some address =>
+    unfold addresses.Address.v4 at address
+    simp only [lift, Std.bind_ok] at address
+    cases Library.ok_inj address
+    exact ⟨_, rfl⟩
 
 /-- A ready IP header cannot change a supported IPv4 destination into
 an IPv6 next hop. A supported IPv6 destination already enables IPv6. -/

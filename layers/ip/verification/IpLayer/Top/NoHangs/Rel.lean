@@ -47,8 +47,7 @@ theorem activeSlots_le (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 theorem ipRank_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
-    ipRank mem s = ipBurst mem s + wantWeight s.host.want_wake +
-      identificationWeight s.host.ident4_wake := by
+    ipRank mem s = ipBurst mem s + wantWeight s.host.want_wake := by
   unfold ipRank ipBurst; omega
 
 /-- **IP does not hang** on the states related with runs from arena counts
@@ -100,7 +99,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
       (fun now s => 2 * ipBurst mem s + (if DeferralUsed s now then 0 else 1)) ?_ ?_ ?_ (ipRank mem) ?_ ?_ ?_
     · -- bounded
       intro now s _ ⟨l, h, _, _, _, q, hrq⟩
-      obtain ⟨q₀, ⟨-, hK, hN⟩, hs, hr⟩ := IpLayerRuns.runs_counts_host hrq.runs
+      obtain ⟨q₀, ⟨-, hK, hN⟩, hs, hr⟩ := IpLayerRuns.runs_counts_host hrq.runs.any
       have h1 := hrq.inv.slotsFrozen
       have h2 := hrq.inv.ringFrozen
       have h3 := activeSlots_le mem s
@@ -143,10 +142,9 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
       | @unsent s₁ _ hd f e u =>
         obtain ⟨_, _, q', q1, ag, ds, es, P⟩ := post rel e
         have hlt := unsent_burst_lt mem (why := f) hrq e u
-        obtain ⟨hwe, keep⟩ := unsent_want_eq mem (now := now) (why := f) u
+        have hwe := unsent_want_eq mem (now := now) (why := f) u
         have hwt := P.want_weight
-        have hid := P.id_weight_le
-        rw [ipRank_eq, ipRank_eq, hwe, keep]
+        rw [ipRank_eq, ipRank_eq, hwe]
         omega
       | @deferred s₁ _ hd e d =>
         obtain ⟨_, _, q', q1, ag, ds, es, P⟩ := post rel e
@@ -165,10 +163,11 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
       cases run with
       | nil =>
         obtain ⟨l, h, rel⟩ := p
+        obtain ⟨_, _, _, q₀, before⟩ := id rel
         obtain ⟨s₂, e, pl⟩ := re
         obtain ⟨-, rfl⟩ := pullNothing now pl
         obtain ⟨_, _, q, q1, ag, ds, es, P⟩ := post rel e
-        exact Or.inr (P.rank_lt_of_due rfl hw hle early)
+        exact Or.inr (P.rank_lt_of_due ⟨before.inv.routes4Empty, before.inv.routes6Empty⟩ rfl hw hle early)
       | taken e _ => cases (pullNothing now e).1
       | rest re2 hw2 hle2 _ _ => exact (noRest early p re2 hw2 hle2).elim
   -- The silent moves lower `silentMeasure`, which is at most `K + N + 1`.
@@ -194,7 +193,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
   intro now s s' early p run
   have hk := silentLe early run p
   obtain ⟨l, h, _, _, _, q, hrq⟩ := p
-  obtain ⟨q₀, ⟨-, hK, hN⟩, hs, hr⟩ := IpLayerRuns.runs_counts_host hrq.runs
+  obtain ⟨q₀, ⟨-, hK, hN⟩, hs, hr⟩ := IpLayerRuns.runs_counts_host hrq.runs.any
   have h1 := hrq.inv.slotsFrozen
   have h2 := hrq.inv.ringFrozen
   have h3 := activeSlots_le mem s

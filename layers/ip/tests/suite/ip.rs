@@ -5,13 +5,14 @@
 
 use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
+use fictionet_core::endpoints::{ipv4_id_bucket, ipv4_id_start};
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Sending, Takes};
 use fictionet_interface_datagrams::{DfMode, IpSend, PortUnreachable, SendRefusal, Up, Upward};
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
-    Above, Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
-    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, common_prefix_len6, layout, lookup4,
-    lookup6, prefer6, scope6, select_source4, select_source6,
+    Above, Arenas, Cidr4, Cidr6, Config, FREE, ID4_BUCKETS, Ip, Limits, Memory, Message, NO_CIDR4,
+    NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, common_prefix_len6, layout,
+    lookup4, lookup6, prefer6, scope6, select_source4, select_source6,
 };
 use fictionet_proto_ip::ip::Direction;
 use fictionet_proto_ip::ipv4;
@@ -1031,7 +1032,8 @@ fn ipv4_df_modes_use_the_same_path_limit_and_distinct_header_rules() {
     };
 
     assert_eq!(emit(&mut ip, 0, DfMode::Want), (true, 0));
-    assert_eq!(emit(&mut ip, 0, DfMode::Dont), (false, 1));
+    let udp = first_id([0; 32], (ME, YOU, 17), 0);
+    assert_eq!(emit(&mut ip, 0, DfMode::Dont), (false, udp));
     ip.path_too_big(1, report(68));
     for mode in [DfMode::Do, DfMode::Dont, DfMode::Want] {
         let mut request = send(ME, YOU);
@@ -1043,133 +1045,171 @@ fn ipv4_df_modes_use_the_same_path_limit_and_distinct_header_rules() {
         ));
     }
     assert_eq!(emit(&mut ip, 1, DfMode::Do), (true, 0));
-    assert_eq!(emit(&mut ip, 1, DfMode::Want), (false, 1));
-    assert_eq!(emit(&mut ip, 1, DfMode::Dont), (false, 2));
+    let tcp = first_id([0; 32], (ME, YOU, 6), 1);
+    assert_eq!(emit(&mut ip, 1, DfMode::Want), (false, tcp));
+    assert_eq!(emit(&mut ip, 1, DfMode::Dont), (false, udp.wrapping_add(1)));
 
     ip.path_too_big(2, report(552));
-    assert_eq!(emit(&mut ip, 2, DfMode::Want), (false, 2));
+    assert_eq!(emit(&mut ip, 2, DfMode::Want), (false, tcp.wrapping_add(1)));
     let expired = 1 + fictionet_layer_ip::PATH_MTU_EXPIRY_MS;
     assert_eq!(emit(&mut ip, expired, DfMode::Want), (true, 0));
-    assert_eq!(emit(&mut ip, expired, DfMode::Dont), (false, 1));
+    let again = first_id([0; 32], (ME, YOU, 17), expired);
+    assert_eq!(emit(&mut ip, expired, DfMode::Dont), (false, again));
 }
 
-#[test]
-fn non_atomic_ipv4_waits_for_the_identification_window() {
-    let mut ip = layer();
-    let at = 100;
-    let expires = at + 120_000;
-    ip.path_too_big(
-        at,
-        fictionet_interface_datagrams::TooBig {
-            destination: Address::v4(YOU),
-            mtu: 68,
-            quoted: (1500, 20),
-        },
-    );
-    let request = send(ME, YOU);
+/// The first Identification a counter gives at `now`, for `(source,
+/// destination, protocol)` under the IP key `key` (`id4`'s hash, as the
+/// core computes it).
+fn first_id(key: [u8; 32], tuple: (u32, u32, u8), now: u64) -> u16 {
+    let key = fictionet_core::siphash::fold_key(&key);
+    let bucket = ipv4_id_bucket(key, tuple.0, tuple.1, tuple.2) as usize % ID4_BUCKETS;
+    ipv4_id_start(key, bucket as u32, now)
+}
+
+/// Whether two tuples draw from one counter under `key`.
+fn same_counter(key: [u8; 32], a: (u32, u32, u8), b: (u32, u32, u8)) -> bool {
+    let key = fictionet_core::siphash::fold_key(&key);
+    ipv4_id_bucket(key, a.0, a.1, a.2) as usize % ID4_BUCKETS
+        == ipv4_id_bucket(key, b.0, b.1, b.2) as usize % ID4_BUCKETS
+}
+
+/// The Identification of one datagram without DF from `ME` to `YOU` over
+/// `protocol` at `at`; it is never held back.
+fn id_at(ip: &mut Ip<Heap>, protocol: u8, at: u64) -> u16 {
+    id_of(ip, (ME, YOU, protocol), at)
+}
+
+/// The Identification of one datagram without DF of `tuple` at `at`; it is
+/// never held back.
+fn id_of(ip: &mut Ip<Heap>, tuple: (u32, u32, u8), at: u64) -> u16 {
+    let (source, destination, protocol) = tuple;
+    let mut request = send(source, destination);
+    request.df_mode = DfMode::Dont;
+    request.protocol = protocol;
+    assert!(matches!(ip.header(&request), Sending::Now(_)), "held back");
     let mut packet = [0; 40];
-    for id in 1..=65_536u32 {
-        assert!(matches!(ip.header(&request), Sending::Now(_)));
-        ip.wrap(at, &request, &mut packet);
-        let header = header4(&packet).unwrap();
-        assert!(!header.dont_fragment);
-        assert_eq!(u32::from(header.identification), id % 65_536);
-    }
-    assert!(matches!(ip.header(&request), Sending::Later));
-    ip.want(at, &request);
-    assert_eq!(ip.wake(), expires);
-
-    let mut other = request;
-    other.protocol = 17;
-    other.df_mode = DfMode::Dont;
-    assert!(matches!(ip.header(&other), Sending::Now(_)));
-    ip.wrap(at, &other, &mut packet);
-    assert_eq!(header4(&packet).unwrap().identification, 1);
-    assert!(matches!(ip.header(&request), Sending::Later));
-
-    assert!(ip.prepare(expires - 1).is_none());
-    assert!(matches!(ip.header(&request), Sending::Later));
-    assert!(ip.prepare(expires).is_none());
-    assert!(matches!(ip.header(&request), Sending::Now(_)));
-    ip.wrap(expires, &request, &mut packet);
+    ip.wrap(at, &request, &mut packet);
     let header = header4(&packet).unwrap();
     assert!(!header.dont_fragment);
-    assert_eq!(header.identification, 1);
+    header.identification
 }
 
+/// A tuple's counter steps by one per datagram while its Identifications
+/// may be alive, and wraps after 65,536 without waiting (RFC 6864 section
+/// 4.3 up to the wrap; past it Linux's `__ip_select_ident` sends on).
 #[test]
-fn ipv4_identification_table_keeps_live_tuples_under_pressure() {
+fn ipv4_identifications_step_by_one_and_wrap_without_waiting() {
     let mut ip = layer();
-    let at = 100;
-    let expires = at + 120_000;
-    let mut request = send(ME, YOU);
-    request.df_mode = DfMode::Dont;
-    let mut packet = [0; 40];
-    for protocol in 0..64 {
-        request.protocol = protocol;
-        assert!(matches!(ip.header(&request), Sending::Now(_)));
-        ip.wrap(at, &request, &mut packet);
-        assert_eq!(header4(&packet).unwrap().identification, 1);
+    let first = first_id([0; 32], (ME, YOU, 6), 100);
+    for n in 0..=65_537u32 {
+        let expected = first.wrapping_add(n as u16);
+        assert_eq!(id_at(&mut ip, 6, 100), expected, "datagram {n}");
     }
-
-    // This tuple hashes to the same slot as protocol zero.
-    request.protocol = 64;
-    assert!(matches!(ip.header(&request), Sending::Later));
-    ip.want(at, &request);
-    assert_eq!(ip.wake(), expires);
-    ip.wrap(at, &request, &mut packet);
-    assert_eq!(packet[0], 0);
-
-    // An occupied tuple can still send and must keep its own sequence.
-    request.protocol = 0;
-    assert!(matches!(ip.header(&request), Sending::Now(_)));
-    ip.wrap(at + 1, &request, &mut packet);
-    assert_eq!(header4(&packet).unwrap().identification, 2);
-
-    request.protocol = 64;
-    assert!(ip.prepare(expires - 1).is_none());
-    assert!(matches!(ip.header(&request), Sending::Later));
-    assert!(ip.prepare(expires).is_none());
-    assert!(matches!(ip.header(&request), Sending::Now(_)));
-    ip.wrap(expires, &request, &mut packet);
-    assert_eq!(header4(&packet).unwrap().identification, 1);
-
-    // The refreshed colliding tuple was still live at the eviction time.
-    request.protocol = 0;
-    assert!(matches!(ip.header(&request), Sending::Now(_)));
-    ip.wrap(expires, &request, &mut packet);
-    assert_eq!(header4(&packet).unwrap().identification, 3);
 }
 
+/// A counter starts again at a secret value once every Identification it
+/// gave has outlived its lifetime (RFC 791 section 3.2: unique "for the time
+/// the datagram (or any fragment of it) could be alive"), and not before:
+/// each datagram moves the end to its own send time plus the lifetime.
 #[test]
-fn ipv4_identification_retry_remains_scheduled_through_prepare() {
-    for (sent_at, retry_at, ready) in [
-        (100, 120_100, true),
-        (u64::MAX - 120_000, u64::MAX - 1, false),
-    ] {
-        let mut ip = layer();
-        let mut request = send(ME, YOU);
-        request.df_mode = DfMode::Dont;
-        let mut packet = [0; 40];
-        for protocol in 0..64 {
-            request.protocol = protocol;
-            assert!(matches!(ip.header(&request), Sending::Now(_)));
-            ip.wrap(sent_at, &request, &mut packet);
-            assert_eq!(header4(&packet).unwrap().identification, 1);
+fn a_counter_starts_again_only_once_its_identifications_outlived_their_lifetime() {
+    let mut ip = layer();
+    let first = id_at(&mut ip, 17, 100);
+    assert_eq!(first, first_id([0; 32], (ME, YOU, 17), 100));
+    assert_eq!(id_at(&mut ip, 17, 100 + 119_999), first.wrapping_add(1));
+    let end = 100 + 119_999 + 120_000;
+    assert_eq!(id_at(&mut ip, 17, end - 1), first.wrapping_add(2));
+    let end = end - 1 + 120_000;
+    assert_eq!(
+        id_at(&mut ip, 17, end),
+        first_id([0; 32], (ME, YOU, 17), end)
+    );
+}
+
+/// The lifetime is the reassembly timeout when that is past 120 s: a
+/// counter waits that long before it starts again.
+#[test]
+fn a_longer_reassembly_timeout_keeps_a_counter_longer() {
+    let mut config = Config::new(1500);
+    config.reassembly_timeout_ms = 200_000;
+    let mut ip = layer_with(config);
+    let first = id_at(&mut ip, 17, 0);
+    assert_eq!(id_at(&mut ip, 17, 199_999), first.wrapping_add(1));
+    let end = 199_999 + 200_000;
+    assert_eq!(
+        id_at(&mut ip, 17, end),
+        first_id([0; 32], (ME, YOU, 17), end)
+    );
+}
+
+/// Tuples hashed to one counter share its steps; tuples on other counters
+/// step on their own (Linux `ip_idents_reserve`).
+#[test]
+fn tuples_share_steps_exactly_when_they_share_a_counter() {
+    let key = [0; 32];
+    let tuples =
+        (1..=254u32).flat_map(|host| (0..=255u8).map(move |p| (ME, 0x0a00_0000 | host, p)));
+    let mine = (ME, YOU, 6);
+    let shared = tuples
+        .clone()
+        .find(|&t| t != mine && same_counter(key, mine, t))
+        .expect("some tuple shares the counter of TCP to YOU");
+    let apart = tuples
+        .clone()
+        .find(|&t| !same_counter(key, mine, t))
+        .expect("some tuple has another counter");
+    let mut ip = layer();
+    let a = id_of(&mut ip, mine, 10);
+    let b = id_of(&mut ip, apart, 10);
+    assert_eq!(b, first_id(key, apart, 10));
+    assert_eq!(id_of(&mut ip, shared, 10), a.wrapping_add(1));
+    assert_eq!(id_of(&mut ip, mine, 10), a.wrapping_add(2));
+    assert_eq!(id_of(&mut ip, apart, 10), b.wrapping_add(1));
+}
+
+/// There are 64 counters, and a sender sees it in the Identifications on
+/// the wire: a tuple whose hash agrees with TCP to `YOU` modulo 64 but not
+/// modulo 256 shares its steps, and one that agrees modulo 32 but not
+/// modulo 64 steps on its own.
+#[test]
+fn sixty_four_counters_show_on_the_wire() {
+    let key = [0; 32];
+    let folded = fictionet_core::siphash::fold_key(&key);
+    let hash = |t: (u32, u32, u8)| ipv4_id_bucket(folded, t.0, t.1, t.2) as usize;
+    let tuples =
+        (1..=254u32).flat_map(|host| (0..=255u8).map(move |p| (ME, 0x0a00_0000 | host, p)));
+    let mine = (ME, YOU, 6);
+    let shared = tuples
+        .clone()
+        .find(|&t| hash(t) % 64 == hash(mine) % 64 && hash(t) % 256 != hash(mine) % 256)
+        .expect("a tuple on TCP to YOU's counter of 64 but not of 256");
+    let apart = tuples
+        .clone()
+        .find(|&t| hash(t) % 32 == hash(mine) % 32 && hash(t) % 64 != hash(mine) % 64)
+        .expect("a tuple on TCP to YOU's counter of 32 but not of 64");
+    let mut ip = layer();
+    let a = id_of(&mut ip, mine, 10);
+    let b = id_of(&mut ip, apart, 10);
+    assert_eq!(id_of(&mut ip, shared, 10), a.wrapping_add(1));
+    assert_eq!(id_of(&mut ip, mine, 10), a.wrapping_add(2));
+    assert_eq!(id_of(&mut ip, apart, 10), b.wrapping_add(1));
+}
+
+/// The key the caller gives picks the counters and their starts: two keys
+/// give different Identifications.
+#[test]
+fn the_key_picks_the_identifications() {
+    let firsts = |key: [u8; 32]| {
+        let mut config = Config::new(1500);
+        config.ipv4_id_key = key;
+        let mut ip = layer_with(config);
+        let ids: Vec<u16> = (0..8).map(|p| id_at(&mut ip, p, 5)).collect();
+        for (p, id) in ids.iter().enumerate() {
+            assert_eq!(*id, first_id(key, (ME, YOU, p as u8), 5));
         }
-        request.protocol = 64;
-        assert!(matches!(ip.header(&request), Sending::Later));
-        ip.want(retry_at, &request);
-        assert_ne!(ip.wake(), u64::MAX);
-        assert!(ip.prepare(retry_at).is_none());
-        assert_ne!(ip.wake(), u64::MAX);
-        assert_eq!(matches!(ip.header(&request), Sending::Now(_)), ready);
-        if !ready {
-            assert!(ip.prepare(retry_at).is_none());
-            assert_eq!(ip.wake(), retry_at);
-            assert!(matches!(ip.header(&request), Sending::Later));
-        }
-    }
+        ids
+    };
+    assert_ne!(firsts([1; 32]), firsts([2; 32]));
 }
 
 #[test]
@@ -3696,4 +3736,166 @@ fn a_held_redirect_stands_on_a_connected_gateway_and_a_remote_path() {
     }
     assert!(counts.held > 0, "no state held a Redirect");
     assert!(violations.is_empty(), "first violations: {violations:#?}");
+}
+
+/// Traffic to a peer does not stop after 65,536 datagrams without DF. RFC
+/// 6864 section 4.3 asks for unique Identifications within the maximum
+/// datagram lifetime and Linux sends on (`__ip_select_ident`); a layer that
+/// holds the next datagram back stops every connection to that peer for two
+/// minutes (long seed 300005483701: a path of 296 octets, TCP silent from
+/// 56 s on).
+#[test]
+fn the_65537th_datagram_without_df_goes_at_once() {
+    let mut ip = layer();
+    let mut request = send(ME, YOU);
+    request.df_mode = DfMode::Dont;
+    let mut packet = [0; 40];
+    for n in 0..=65_536u32 {
+        assert!(
+            matches!(ip.header(&request), Sending::Now(_)),
+            "datagram {n} is held back"
+        );
+        ip.wrap(100, &request, &mut packet);
+    }
+}
+
+/// A datagram without DF to a new protocol goes at once, however many other
+/// tuples sent within the maximum datagram lifetime: Linux keeps no table of
+/// tuples that can fill (`__ip_select_ident` hashes into counters).
+#[test]
+fn the_65th_tuple_without_df_goes_at_once() {
+    let mut ip = layer();
+    let mut request = send(ME, YOU);
+    request.df_mode = DfMode::Dont;
+    let mut packet = [0; 40];
+    for protocol in 0..=64 {
+        request.protocol = protocol;
+        assert!(
+            matches!(ip.header(&request), Sending::Now(_)),
+            "protocol {protocol} is held back"
+        );
+        ip.wrap(100, &request, &mut packet);
+        assert_eq!(packet[0], 0x45, "protocol {protocol} has no header");
+    }
+}
+
+/// The counter rule, checked on random sends: datagrams without DF over
+/// few protocols and many (so counters are shared), clock steps short and
+/// past the lifetime, the reassembly timeout raised and lowered, DF set
+/// now and then. Each Identification is the counter's keyed start when
+/// every Identification it gave has outlived its lifetime, else the
+/// counter's last plus one; and two datagrams of one tuple with one
+/// Identification, the second sent while the first is alive, have at least
+/// 65,535 datagrams from their counter between them. Prints how often each
+/// arm was reached.
+#[test]
+fn identifications_follow_the_counter_rule_on_random_sends() {
+    let key = [9; 32];
+    let folded = fictionet_core::siphash::fold_key(&key);
+    let mut config = Config::new(1500);
+    config.ipv4_id_key = key;
+    let mut ip = layer_with(config);
+    let mut rng = Rng(0x1d4_5eed);
+    let counter = |p: u8| ipv4_id_bucket(folded, ME, YOU, p) as usize % ID4_BUCKETS;
+    // (time, lifetime, protocol, id, atomic) of each datagram sent.
+    let mut sent: Vec<(u64, u64, u8, u16, bool)> = Vec::new();
+    let mut model: std::collections::HashMap<usize, (u16, u64)> = Default::default();
+    let (mut started, mut stepped, mut kept_end, mut moved_end, mut atomic, mut wrapped) =
+        (0, 0, 0, 0, 0, 0);
+    let mut now = 0u64;
+    let mut timeout = 60_000u64;
+    let mut packet = [0; 40];
+    for step in 0..600_000u32 {
+        match rng.below(200_000) {
+            0 => now += 300_000 + rng.below(100_000),
+            1..=100 => now += rng.below(2_000),
+            101..=300 => {
+                timeout = rng.of(&[30_000, 60_000, 150_000, 300_000]);
+                assert!(ip.set_reassembly_timeout_ms(timeout));
+            }
+            _ => {}
+        }
+        let lifetime = timeout.max(120_000);
+        let protocol = if step % 2 == 0 {
+            6
+        } else {
+            rng.below(256) as u8
+        };
+        let mut request = send(ME, YOU);
+        request.protocol = protocol;
+        request.df_mode = if rng.below(50) == 0 {
+            DfMode::Do
+        } else {
+            DfMode::Dont
+        };
+        assert!(matches!(ip.header(&request), Sending::Now(_)), "held back");
+        ip.wrap(now, &request, &mut packet);
+        let header = header4(&packet).unwrap();
+        if request.df_mode == DfMode::Do {
+            assert!(header.dont_fragment);
+            assert_eq!(header.identification, 0);
+            atomic += 1;
+            sent.push((now, lifetime, protocol, 0, true));
+            continue;
+        }
+        assert!(!header.dont_fragment);
+        let c = counter(protocol);
+        let (next, until) = model.get(&c).copied().unwrap_or((0, 0));
+        let expected = if now >= until {
+            started += 1;
+            ipv4_id_start(folded, c as u32, now)
+        } else {
+            stepped += 1;
+            if next == 0 {
+                wrapped += 1;
+            }
+            next
+        };
+        assert_eq!(header.identification, expected, "datagram {step}");
+        let end = now + lifetime;
+        if end > until {
+            moved_end += 1;
+        } else {
+            kept_end += 1;
+        }
+        model.insert(c, (expected.wrapping_add(1), end.max(until)));
+        sent.push((now, lifetime, protocol, expected, false));
+    }
+    // The pairs: for each tuple, each datagram against the next one with
+    // the same Identification.
+    let mut last: std::collections::HashMap<(u8, u16), usize> = Default::default();
+    let mut drawn_before = vec![0u32; ID4_BUCKETS];
+    let mut drawn_at: Vec<u32> = Vec::with_capacity(sent.len());
+    let mut repeats_alive = 0;
+    for (j, &(t2, _, p, id, at)) in sent.iter().enumerate() {
+        drawn_at.push(drawn_before[counter(p)]);
+        if at {
+            continue;
+        }
+        if let Some(&i) = last.get(&(p, id)) {
+            let (t1, l1, ..) = sent[i];
+            if t2 < t1 + l1 {
+                repeats_alive += 1;
+                let between = drawn_at[j] - drawn_at[i] - 1;
+                assert!(between >= 65_535, "{i} and {j}: {between} between");
+            }
+        }
+        last.insert((p, id), j);
+        drawn_before[counter(p)] += 1;
+    }
+    eprintln!(
+        "started {started}, stepped {stepped}, wrapped {wrapped}, end moved {moved_end}, \
+         end kept {kept_end}, atomic {atomic}, repeats while alive {repeats_alive}"
+    );
+    for (arm, n) in [
+        ("started", started),
+        ("stepped", stepped),
+        ("wrapped", wrapped),
+        ("end moved", moved_end),
+        ("end kept", kept_end),
+        ("atomic", atomic),
+        ("repeats while alive", repeats_alive),
+    ] {
+        assert!(n > 0, "arm {arm} not reached");
+    }
 }

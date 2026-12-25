@@ -1,4 +1,4 @@
-import FictionetStack
+import StackProofs.Effect.Iface.AddressingSame
 import Library
 
 /-! # What the interface's own calls do to its context -/
@@ -13,9 +13,10 @@ variable {R MB : Usize}
 
 /-- A new interface has no address, and was given none. -/
 theorem iface_new_addresses {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {dev dev' : D}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
     {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (ran : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (ran : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     s.cx.addressing = iface.Addressing.NONE ∧ s.cx.given_addrs = fictionet_layer_ip.given.GivenAddrs.NONE ∧
       s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE := by
   unfold iface.InterfaceOf.new at ran
@@ -45,28 +46,39 @@ theorem iface_configure_context {s next : iface.InterfaceOf R MB} {addressing : 
   cases installed <;>
     (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; exact ⟨stack, configured, rfl⟩)
 
-/-- `set_routes` keeps the interface, or the addresses given with the routes and the addressing made again from both,
-for the next poll to apply. -/
+/-- `set_routes` refuses the list and keeps the interface, or holds the routes and the addressing made again from them
+and the addresses given. The next poll has an addressing to apply when one waited already or this one is another. -/
 theorem iface_set_routes_made {s next : iface.InterfaceOf R MB}
     {routes : Slice fictionet_layer_ip.given.GivenRoute} {answer : Bool}
     (ran : iface.InterfaceOf.set_routes s routes = ok (answer, next)) :
-    (answer = false ∧ next = s) ∨ answer = true ∧ ∃ list v4 n4 v6 n6 routing,
+    (answer = false ∧ fictionet_layer_ip.given.GivenRoutes.of routes = ok none ∧ next = s) ∨
+      answer = true ∧ ∃ list v4 n4 v6 n6 routing changed,
+      fictionet_layer_ip.given.GivenRoutes.of routes = ok (some list) ∧
       fictionet_layer_ip.given.GivenAddrs.split s.cx.given_addrs = ok (v4, n4, v6, n6) ∧
       fictionet_layer_ip.given.GivenRoutes.routing list s.cx.given_addrs = ok routing ∧
+      (changed = false ↔ s.changed = false ∧ { v4, n4, v6, n6, routing } = s.cx.addressing) ∧
       next = { s with
-        cx := { s.cx with given_routes := list, addressing := { v4, n4, v6, n6, routing } }, changed := true } := by
+        cx := { s.cx with given_routes := list, addressing := { v4, n4, v6, n6, routing } }, changed } := by
   unfold iface.InterfaceOf.set_routes iface.InterfaceOf.set_addressing at ran
-  obtain ⟨given, -, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨given, made, ran⟩ := Library.bind_ok_inv ran
   cases given with
   | none =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-    exact .inl ⟨rfl, rfl⟩
+    exact .inl ⟨rfl, made, rfl⟩
   | some list =>
     obtain ⟨⟨v4, n4, v6, n6⟩, split, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨routing, routed, ran⟩ := Library.bind_ok_inv ran
-    rw [Std.bind_ok] at ran
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-    exact .inr ⟨rfl, list, v4, n4, v6, n6, routing, split, routed, rfl⟩
+    obtain ⟨other, compares, same⟩ := addressing_other { v4, n4, v6, n6, routing } s.cx.addressing
+    rw [compares, Std.bind_ok] at ran
+    cases other with
+    | false =>
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+      exact .inr ⟨rfl, list, v4, n4, v6, n6, routing, s.changed, made, split, routed, by simp [same.mp rfl],
+        by rw [same.mp rfl]⟩
+    | true =>
+      simp only [↓reduceIte, Std.bind_ok] at ran
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+      exact .inr ⟨rfl, list, v4, n4, v6, n6, routing, true, made, split, routed, by simp [← same], rfl⟩
 
 /-- `draw_port` moves the ports alone. -/
 theorem draw_port_moves_ports {cx next : iface.context.Context} {port : U16}

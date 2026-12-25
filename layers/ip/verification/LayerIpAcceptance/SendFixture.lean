@@ -150,9 +150,7 @@ theorem testRq_header
   have route : IpEffect.Route4 testMem s₀.host testRq 192#u32 (core.num.U32.from_be_bytes fixtureSource)
       (core.num.U32.from_be_bytes fixtureDestination) (.Now fixtureHeader) :=
     .routed (by rw [hdst]; exact hd24) h192 h192_127 hop (.some (IpLayerWire.addrOf_v4 _).1)
-      (IpEffect.header4_now testMem cap' header (Or.inr ⟨by rw [IpEffect.send_df4_eq]; rfl, by
-        rw [built.ident4_empty, built.now_zero]
-        exact IpLayerId4.wait_new _⟩))
+      (IpEffect.header4_now testMem cap' header)
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
   rw [(IpEffect.header_for_effect testMem _ _ _).mpr
     (.held (d := fixtureDestination) (s := fixtureSource) rfl rfl httl (by rw [hsrc]; exact hs24) h192

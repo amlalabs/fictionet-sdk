@@ -124,7 +124,7 @@ The same program on a `Net`, with a client on the same network, over a
 loopback device, sending it one line:
 
 ```rust
-use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
@@ -139,6 +139,7 @@ fn main() -> Result<(), Error> {
         IsnKey::new([1; 32]),
         PortSource::new([2; 32]),
         LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+        Ipv4IdKey::new([6; 32]),
     );
     // The listener, its connection, and the client.
     let mut net = Net::builder(config).tcp(3, 4096, 4096).build(&mut device, Instant::ZERO)?;
@@ -253,7 +254,7 @@ reset, unless `Config::cookie_key` is set; here the second client
 connects after the first is accepted.
 
 ```rust
-use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
@@ -266,6 +267,7 @@ fn main() -> Result<(), Error> {
         IsnKey::new([1; 32]),
         PortSource::new([2; 32]),
         LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+        Ipv4IdKey::new([6; 32]),
     );
     // The listener, two connections, and two clients.
     let mut net = Net::builder(config).tcp(5, 4096, 4096).build(&mut device, Instant::ZERO)?;

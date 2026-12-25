@@ -31,10 +31,7 @@ theorem ip_prepare_offers_first {ip after : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
       offered.requested.tos.val = frame.tos := by
   have front : icmp.Icmp.front mem after.host.icmp = ok (some offered) := by
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at run
-    iterate 4 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
-    simp only [Std.uncurry_apply_pair] at run
-    iterate 3 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    iterate 7 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨first, front, run⟩ := Library.bind_ok_inv run
     have offers {stored : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
         (front : icmp.Icmp.front mem stored.host.icmp = ok first)

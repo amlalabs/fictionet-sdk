@@ -414,7 +414,9 @@ input_file layerIpAcceptanceReassemblyPins where
     `IpHostClassWitnesses, `IpHostUnreachableWitnesses, `IpHostHeldTooBigWitnesses,
     `IpHostPmtuAgingWitnesses, `IpHostFullTableWitnesses, `IpHostFullTable6Witnesses, `IpHostExpireWitnesses,
     `IpHostQuoteCutWitnesses, `RfcFormRouter,
-    `RfcFormIpAcquisitionCompletion]
+    `RfcFormIpAcquisitionCompletion,
+    `RfcFormIpHostAnyIds4, `RfcFormIpHostDraws4, `RfcFormIpHostDraws4Whole, `RfcFormIpHostDraws4Refuses,
+    `RfcFormIpHostDraws4Prefix, `RfcFormIpHostDraws4Owed, `RfcFormIpHostDraws4Places]
   leanOptions := #[⟨`autoImplicit, false⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 

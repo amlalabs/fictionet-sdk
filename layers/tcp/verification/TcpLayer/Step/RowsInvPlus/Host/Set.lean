@@ -138,6 +138,7 @@ theorem call_set_plus
         hwf_i.idle_off_iff
         (fun hlis => (hwf_i.listener hlis).1)
         (hNB.timers_wake_eq nm.row row hslot) hiss_row
+        (fun hft => (hwf_i.connected hft).rto_min)
         (fun hft => Nat.le_trans ((hRows.1.connected hslot hft)).una_since hnow_ge)
         (fun hft => by
           have clocks := (hRows.1.connected hslot hft)

@@ -26,7 +26,6 @@ public import FictionetLayerIpCounted.Host_holds4_loop
 public import FictionetLayerIpCounted.Host_holds6_loop
 public import FictionetLayerIpCounted.Host_hop6_for
 public import FictionetLayerIpCounted.Host_identification_lifetime
-public import FictionetLayerIpCounted.Host_identification_wake
 public import FictionetLayerIpCounted.Host_is_direct4_loop
 public import FictionetLayerIpCounted.Host_join_group4
 public import FictionetLayerIpCounted.Host_join_group6
@@ -50,6 +49,7 @@ public import FictionetLayerIpCounted.Host_pmtu6_entries
 public import FictionetLayerIpCounted.Host_revalidate_owed_loop
 public import FictionetLayerIpCounted.Host_revalidated_owed_hop
 public import FictionetLayerIpCounted.Host_route6_for
+public import FictionetLayerIpCounted.Host_route_end
 public import FictionetLayerIpCounted.Host_send_df4
 public import FictionetLayerIpCounted.Host_sends_from4
 public import FictionetLayerIpCounted.Host_sends_from6
@@ -98,6 +98,7 @@ public import FictionetLayerIpCounted.Ip_set_acquiring4
 public import FictionetLayerIpCounted.Ip_set_gateway4
 public import FictionetLayerIpCounted.Ip_unreachable
 public import FictionetLayerIpCounted.Ip_wake_deferred
+public import FictionetLayerIpCounted.Ip_wake_timers
 public import FictionetLayerIpCounted.cast6
 public import FictionetLayerIpCounted.config_valid
 public import FictionetLayerIpCounted.configured6_of
@@ -122,13 +123,9 @@ public import FictionetLayerIpCounted.icmp_Icmp_slot
 public import FictionetLayerIpCounted.icmp_Limit_new
 public import FictionetLayerIpCounted.icmp_Limit_take
 public import FictionetLayerIpCounted.icmp_same_hop
-public import FictionetLayerIpCounted.id4_Entry_deadline
+public import FictionetLayerIpCounted.id4_Identifications_bucket
 public import FictionetLayerIpCounted.id4_Identifications_new
-public import FictionetLayerIpCounted.id4_Identifications_slot_loop
 public import FictionetLayerIpCounted.id4_Identifications_take
-public import FictionetLayerIpCounted.id4_Identifications_wait
-public import FictionetLayerIpCounted.id4_Tuple_bucket
-public import FictionetLayerIpCounted.id4_Tuple_matches
 public import FictionetLayerIpCounted.initialization4
 public import FictionetLayerIpCounted.initialization6
 public import FictionetLayerIpCounted.mask4
@@ -189,6 +186,7 @@ public import FictionetLayerIpCounted.reasm_shift_loop
 public import FictionetLayerIpCounted.reassembly_timeout_valid
 public import FictionetLayerIpCounted.refusal_of
 public import FictionetLayerIpCounted.routes_common_prefix_len6_loop
+public import FictionetLayerIpCounted.routes_earliest_expiry4_loop
 public import FictionetLayerIpCounted.routes_earliest_expiry6_loop
 public import FictionetLayerIpCounted.routes_is_unicast4
 public import FictionetLayerIpCounted.routes_is_unicast6

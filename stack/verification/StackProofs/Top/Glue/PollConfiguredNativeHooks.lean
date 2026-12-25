@@ -61,11 +61,11 @@ theorem configured_bareLinkClock {R MB : Usize} {stack : Stack R MB}
 to the same byte value. -/
 theorem iface_new_device_mtu_eq_ip_mtu {R MB : Usize} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev₀ dev₀' : D} {now₀ : time.Instant} {s₀ : iface.InterfaceOf R MB}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports dev₀ now₀ = ok (some s₀, dev₀')) :
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀')) :
     s₀.stack.link.device_mtu.val = s₀.stack.ip.host.config.mtu.val := by
-  have f := iface_new_initial_facts driver address linkSources ports dev₀ dev₀' now₀ s₀ hNew
+  have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev₀ dev₀' now₀ s₀ hNew
   obtain ⟨caps, medium, linkAddr, mtu, larenas, link0, _, _, _,
       _, _, _, hLinkNew, hLinkEq, _, _, hMtuVal, _, _, _, _, _, hIpCfgEq, _⟩ := f.readback
   have hLink0Mtu : link0.device_mtu = s₀.cx.device_ip_mtu := by
@@ -82,14 +82,14 @@ theorem iface_new_device_mtu_eq_ip_mtu {R MB : Usize} {D : Type}
 `LinkRelShape`, and `IpRelHosts`. -/
 theorem configured_bareIpFits_of_iface_new {R MB : Usize} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev₀ dev₀' : D} {now₀ : time.Instant} {s₀ : iface.InterfaceOf R MB}
     {Rel₁ : StackDriven.LinkState → List _root_.Link.Calls.Ev → List PollLinkEv → Prop}
     {ipHosts : FictionetSpec.Ip.Host.Whole.Hosts} {ipCfg : fictionet_layer_ip.Config}
     {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
     {link : StackDriven.LinkState} {l₁ h₁} {ip : StackDriven.IpState R MB} {l₂ h₂}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports dev₀ now₀ = ok (some s₀, dev₀'))
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀'))
     (shape : LinkRelShape Rel₁)
     (start₁ : Rel₁ s₀.stack.link [] [])
     (start₂ : IpLayerTop.IpRelHosts (ipMem R MB) ipHosts ipCfg e4 g4 g6 ct s₀.stack.ip [] [])
@@ -442,7 +442,7 @@ variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
 variable {initial : Joined R MB TM UM B G C O U P Rows Addr}
 variable {address : Option (Std.Array U8 6#usize)}
 variable {linkSources : fictionet_layer_link.Sources}
-variable {ports : fictionet_core.entropy.PortSource}
+variable {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
 variable {dev₀ dev₀' : D} {now₀ : time.Instant} {s₀ : iface.InterfaceOf R MB}
 
 /-- Construct `TcpActiveNetworkHooks` for the configured poll bundle directly
@@ -459,7 +459,7 @@ theorem configured_tcp_active_network_hooks
       (TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
         tcpLaws tcpCfg tcpKey cookieKey deviceMtu)
       al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports dev₀ now₀ = ok (some s₀, dev₀'))
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀'))
     (hInitLink : initial.lower.lower = s₀.stack.link) (hInitIp : initial.lower.upper = s₀.stack.ip)
     (linkShape : LinkRelShape Rel₁)
     (tcpRows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -499,7 +499,7 @@ theorem configured_tcp_active_network_hooks_of_start_medium
       al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
     {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
     {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports dev₀ now₀ = ok (some s₀, dev₀'))
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀'))
     (hInitLink : initial.lower.lower = s₀.stack.link) (hInitIp : initial.lower.upper = s₀.stack.ip)
     (linkShape : LinkRelShape Rel₁)
     (tcpRows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -525,7 +525,7 @@ theorem configured_udp_active_network_hooks
       (TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
         tcpLaws tcpCfg tcpKey cookieKey deviceMtu)
       al₃ ev₃ r₄ rd₄ Udp.maxLength Rel₄ al₄ ev₄ initial}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports dev₀ now₀ = ok (some s₀, dev₀'))
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀'))
     (hInitLink : initial.lower.lower = s₀.stack.link) (hInitIp : initial.lower.upper = s₀.stack.ip)
     (linkShape : LinkRelShape Rel₁)
     (tcpRows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -564,7 +564,7 @@ theorem configured_udp_active_network_hooks_of_start_medium
       al₃ ev₃ r₄ rd₄ Udp.maxLength Rel₄ al₄ ev₄ initial}
     {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
     {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports dev₀ now₀ = ok (some s₀, dev₀'))
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀'))
     (hInitLink : initial.lower.lower = s₀.stack.link) (hInitIp : initial.lower.upper = s₀.stack.ip)
     (linkShape : LinkRelShape Rel₁)
     (tcpRows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -598,7 +598,7 @@ theorem configured_active_network_hooks_of_live_prefix
     {control : Control} {joined : Joined R MB TM UM B G C O U P Rows Addr}
     {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
     (extract : ∀ {final}, PollReach tcp udp api initial final → LayerStatesLive bundle final)
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports dev₀ now₀ = ok (some s₀, dev₀'))
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀'))
     (hInitLink : initial.lower.lower = s₀.stack.link) (hInitIp : initial.lower.upper = s₀.stack.ip)
     (linkShape : LinkRelShape Rel₁)
     (tcpRows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -634,7 +634,7 @@ def configured_poll_step_receipts_of_native_hooks
       (TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
         tcpLaws tcpCfg tcpKey cookieKey deviceMtu)
       al₃ ev₃ r₄ rd₄' Udp.maxLength Rel₄' al₄ ev₄ initial}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports dev₀ now₀ = ok (some s₀, dev₀'))
+    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀'))
     (hInitLink : initial.lower.lower = s₀.stack.link) (hInitIp : initial.lower.upper = s₀.stack.ip)
     (linkShape : LinkRelShape Rel₁)
     (tcpRows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)

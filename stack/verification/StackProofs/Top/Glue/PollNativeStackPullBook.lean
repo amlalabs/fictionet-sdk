@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Top.Glue.PollNativeStackPullNotices
 import StackProofs.Effect.Tx.LinkIpChain
 import LinkLayer.Effect.Pull

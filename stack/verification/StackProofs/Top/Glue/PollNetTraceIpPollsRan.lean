@@ -126,25 +126,13 @@ theorem poll_ingress_single_steps {start out : p.State} {timestamp : time.Instan
 
 theorem poll_maintenance_steps {start out : p.Iface} {timestamp : time.Instant} {ss ss' : p.Sockets}
     (run : iface.InterfaceOf.poll_maintenance p.tcp p.udp start timestamp ss = ok (out, ss')) :
-    ∃ steps, PollMaintenanceSteps p start timestamp steps ∧ IpCallsRan (ipCallsOf steps) start.stack.ip out.stack.ip := by
-  rw [poll_maintenance_eq] at run
-  obtain ⟨⟨eff, timed⟩, advance, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨cfg, owed, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, stack, _⟩, maintained, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  cases Library.ok_inj run
-  unfold Stack.poll_maintenance_now at maintained
-  obtain ⟨⟨_, drained, _⟩, pull, maintained⟩ := Library.bind_ok_inv maintained
-  simp only [uncurry_apply_pair] at maintained
-  obtain ⟨⟨_, _⟩, copied, maintained⟩ := Library.bind_ok_inv maintained
-  simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at maintained
-  obtain ⟨_, rfl, _⟩ := maintained
+    ∃ steps, PollMaintenanceSteps p start ss timestamp steps ∧ IpCallsRan (ipCallsOf steps) start.stack.ip out.stack.ip := by
+  obtain ⟨eff, timed, cfg, synced, _, advance, owed, told, pull⟩ := poll_maintenance_ran run
   obtain ⟨_, routes, ran₁⟩ := routes_steps owed
-  obtain ⟨calls, made, ran₂⟩ := stack_pull_calls pull
-  refine ⟨_, ⟨eff, timed, cfg, _, calls, advance, owed, routes, made, rfl⟩, ?_⟩
+  obtain ⟨_, made, ran₂⟩ := pull_phase_steps pull
+  refine ⟨_, ⟨eff, timed, cfg, synced, _, _, advance, owed, told, routes, made, rfl⟩, ?_⟩
   rw [← advance_ip advance]
-  exact ran₁.steps ((sync6_ip copied).symm ▸ ran₂.step (kind := .pull))
+  exact ran₁.steps ran₂
 
 #print axioms poll_steps
 #print axioms poll_egress_steps

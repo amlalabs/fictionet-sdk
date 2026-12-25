@@ -236,11 +236,10 @@ theorem ipNativeEvolvedAt_header_tooLarge_v4
     rw [← senderOf_v4 (e6 := e6) (r6 := r6) hsrc_eq hdst_eq] at first
     have hnofit := ipNative_send4_no_fit_of_tooLarge (e4 := e4) (e6 := e6) (g4 := st.groups4) (g6 := st.groups6)
       (sg4 := sg4) (st := st.q.paths) (taken := (senderOf c e4 e6 r4 r6 s.host.now rq)) hdst_eq hgt hcap
-    have step : Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 none)
-        (senderOf c e4 e6 r4 r6 s.host.now rq))
-        ipChoices st.q (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .tooLarge) st.q := by
-      apply Whole.StepSend4RefusedFacts.step
-      refine ⟨fun pay hpay => ?_, atSt.inv.sent4Ids.unique, rfl⟩
+    have step : CountedIds4 c (Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 none)
+        (senderOf c e4 e6 r4 r6 s.host.now rq)) ipChoices) st.q (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .tooLarge) st.q := by
+      refine .of_any (.of_empty_same (Whole.StepSend4RefusedFacts.step ?_)) fun _ => atSt.inv.sent4Ids.sentCountedAs atSt.inv.ident4Key
+      refine ⟨fun pay hpay => ?_, Whole.uniqueEach_nil, rfl⟩
       exact ⟨⟨rfl, hnofit pay hpay⟩, Or.inr (Or.inr ⟨rfl, hbuilt pay hpay,
         ⟨hop, by rw [RfcFormIpReading.ipRequestOf_send, hkey]; exact first⟩⟩)⟩
     obtain ⟨below, above, up, down, time⟩ := sendEv_reads (c₀ := c₀) (clock := s.host.now)
@@ -292,11 +291,10 @@ theorem ipNativeEvolvedAt_header_noRoute_v4
     obtain ⟨sg4, longest, noHop⟩ := sender4_firstHop_none (e6 := e6) (g4 := st.groups4)
       (g6 := st.groups6) atSt.inv.paths hConf hNoStale'
     rw [← senderOf_v4 (e6 := e6) (r6 := r6) hsrc_eq hdst_eq] at noHop
-    have step : Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 none)
-        (senderOf c e4 e6 r4 r6 s.host.now rq))
-        ipChoices st.q (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .noRoute) st.q := by
-      apply Whole.StepSend4RefusedFacts.step
-      refine ⟨fun pay _ => ?_, atSt.inv.sent4Ids.unique, rfl⟩
+    have step : CountedIds4 c (Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 none)
+        (senderOf c e4 e6 r4 r6 s.host.now rq)) ipChoices) st.q (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .noRoute) st.q := by
+      refine .of_any (.of_empty_same (Whole.StepSend4RefusedFacts.step ?_)) fun _ => atSt.inv.sent4Ids.sentCountedAs atSt.inv.ident4Key
+      refine ⟨fun pay _ => ?_, Whole.uniqueEach_nil, rfl⟩
       have noPay : ¬ ∃ nh, FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 none)
         (senderOf c e4 e6 r4 r6 s.host.now rq))
           st.q.paths (sendKey (sendOf rq pay)) nh := by rw [hkey]; exact noHop
@@ -352,18 +350,18 @@ theorem ipNativeEvolvedAt_header_never_v4
     rcases refused with ⟨_, invalid⟩ | ⟨bad, _⟩ | ⟨_, bad, _⟩
     · apply ipNativeEvolvedRel_never_clause_of_step atSt hHeader
       intro t
-      have hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
+      have hStep : CountedIds4 c (Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices) st.q
           (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .arguments) st.q := by
-        apply Whole.StepSend4RefusedFacts.step
-        refine ⟨fun pay hpay => ?_, atSt.inv.sent4Ids.unique, rfl⟩
+        refine .of_any (.of_empty_same (Whole.StepSend4RefusedFacts.step ?_)) fun _ => atSt.inv.sent4Ids.sentCountedAs atSt.inv.ident4Key
+        refine ⟨fun pay hpay => ?_, Whole.uniqueEach_nil, rfl⟩
         have unbuilt := invalid pay hpay
         exact ⟨⟨rfl, fun ⟨_, dg, _, sendable, _⟩ => unbuilt ⟨dg, sendable.1⟩⟩,
           Or.inl ⟨rfl, unbuilt⟩⟩
       exact ⟨.normal (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .arguments),
-        (IpEvolvedStep.normal id st.q (by simp [Whole.Ev.Reconfig]) (by
-          change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
+        (IpEvolvedStep.counted id st.q (by simp [Whole.Ev.Reconfig]) (by
+          change CountedIds4 c₀ (Whole.Step (st.hostConfig c₀) ipChoices) st.q _ st.q
           rw [atSt.hostConfig_eq]
-          exact hStep)),
+          exact hStep.of_key (by rw [atSt.cfgBase]))),
         rfl, rfl, rfl, rfl, rfl⟩
     · cases bad
     · cases bad
@@ -403,7 +401,7 @@ def IpNativeProvisionalRefusalReplay (c₀ : Config)
       (∀ gw, sg4 = some gw →
         LongestPrefixRoute4 (st.routes4.map toSpecRoute4)
           (addr4 (sendKey (sendOf rq [])).destination) st.q.aged (some gw.bv)) ∧
-      StaticRouteSendReplay cfg st.q (redirOf s.host) false ev st.q ∧
+      StaticRouteSendReplay4 cfg st.q (redirOf s.host) ev st.q ∧
       ipEvolvedBelow c₀ routed = [] ∧
       ipEvolvedAbove c₀ routed = [.request request] ∧
       ipEvolvedUp c₀ routed = [.refused (sendRefusalOf f)] ∧
@@ -459,8 +457,8 @@ theorem ipNativeEvolvedAt_header_tooLarge_v4_provisional
     · rw [atSt.hostConfig_eq]
       refine ⟨{ st.q with paths := view }, ?_,
         wholeState_restore_staticRoutePathView st.q (redirOf s.host) false⟩
-      apply Whole.StepSend4RefusedFacts.step
-      refine ⟨fun pay hpay => ?_, atSt.inv.sent4Ids.unique, rfl⟩
+      refine .of_empty_same (Whole.StepSend4RefusedFacts.step ?_)
+      refine ⟨fun pay hpay => ?_, Whole.uniqueEach_nil, rfl⟩
       exact ⟨⟨rfl, hnofit pay hpay⟩,
         Or.inr (Or.inr ⟨rfl, hbuilt pay hpay,
           ⟨natBytes 4 nh.val, by rw [RfcFormIpReading.ipRequestOf_send, hkey]; exact hfh⟩⟩)⟩
@@ -507,8 +505,8 @@ theorem ipNativeEvolvedAt_header_noRoute_v4_provisional
     · rw [atSt.hostConfig_eq]
       refine ⟨{ st.q with paths := view }, ?_,
         wholeState_restore_staticRoutePathView st.q (redirOf s.host) false⟩
-      apply Whole.StepSend4RefusedFacts.step
-      refine ⟨fun pay _ => ?_, atSt.inv.sent4Ids.unique, rfl⟩
+      refine .of_empty_same (Whole.StepSend4RefusedFacts.step ?_)
+      refine ⟨fun pay _ => ?_, Whole.uniqueEach_nil, rfl⟩
       have hnoPay : ¬ ∃ nh, FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 none)
         (senderOf c e4 e6 r4 r6 s.host.now rq))
           view (sendKey (sendOf rq pay)) nh := by

@@ -119,10 +119,9 @@ theorem BareOwes.prepareLower {step : Option tx.LowerStep} (bare : BareOwes rest
       refine ⟨⟨bare.link, bare.ip.pathMtuClock clocked, bare.fits⟩, .inl ⟨rfl, bare.ip.empty ?_⟩⟩
       rw [StackEffect.Tx.needs_ip_drain_eq] at asked
       obtain ⟨_, _, asked⟩ := Library.bind_ok_inv asked
-      obtain ⟨_, _, asked⟩ := Library.bind_ok_inv asked
       have none_ := Library.ok_inj asked
       simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq] at none_
-      have bits := congrArg UScalar.val none_.1.1.1
+      have bits := congrArg UScalar.val none_.1.1
       simp only [UScalar.val_or] at bits
       exact (Nat.or_eq_zero_iff.mp (Nat.or_eq_zero_iff.mp bits).1).1
   unfold tx.Stack.prepare_lower at ran

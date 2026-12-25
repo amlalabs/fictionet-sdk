@@ -1,0 +1,281 @@
+//! `poll_maintenance` tells the sockets what `poll` tells them: that the
+//! layers below may send again what they put off, and that a neighbour did
+//! not answer. A caller may split its polls without losing either.
+
+use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::{Limits, Net, OwnedNet};
+
+use super::no_neighbour_place_free::{frames, put};
+use super::pair::{ipv4, ones};
+use super::support::fixed_pipe::FixedPipe;
+use super::v6::eth_icmpv6;
+
+const ME: [u8; 6] = [2, 0, 0, 0, 0, 1];
+const ME6: u128 = 0xfd00 << 112 | 1;
+const SILENT6: u128 = 0xfd00 << 112 | 3;
+const ROUTER6: u128 = 0xfe80 << 112 | 2;
+const BEHIND_ROUTER6: u128 = 0x2001_0db8 << 96 | 5;
+
+const fn at(ms: i64) -> Instant {
+    Instant::from_millis(ms)
+}
+
+fn v6(bits: u128) -> IpAddress {
+    IpAddress::Ipv6(bits.into())
+}
+
+/// A host at `10.0.0.1` and `fd00::1` whose addresses are tested, at 4990 ms.
+fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
+    let hardware = HardwareAddress::Ethernet(EthernetAddress(ME));
+    let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
+        .limits(Limits::new().tcp(12, 2048, 2048).udp(1, 8, 2048))
+        .build(port, Instant::ZERO)
+        .unwrap();
+    net.set_ip_addrs(&[
+        IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap(),
+        IpCidr::new(v6(ME6), 64).unwrap(),
+    ])
+    .unwrap();
+    for ms in (0..5000).step_by(10) {
+        net.poll(at(ms), port);
+        frames(wire);
+    }
+    net
+}
+
+/// How a caller drives the network at one moment.
+#[derive(Clone, Copy, Debug)]
+enum Drive {
+    Poll,
+    MaintenanceThenPoll,
+    MaintenanceThenEgress,
+}
+
+/// The errors a socket reads, each with the time, in the 25 s after it sent
+/// to `silent`, which never answers.
+fn errors_of(silent: IpAddress, tcp: bool, drive: Drive) -> Vec<(i64, String)> {
+    let (mut port, mut wire) = FixedPipe::pair();
+    let mut net = host(&mut port, &mut wire);
+    let remote = IpEndpoint::new(silent, 9000);
+    let udp = net.bind_udp(9000).unwrap();
+    let stream = tcp.then(|| net.connect(remote, 0).unwrap());
+    if !tcp {
+        net.udp_mut(&udp).send_to(b"anyone", remote).unwrap();
+    }
+    let mut errors = Vec::new();
+    for ms in (5000..30_000).step_by(100) {
+        match drive {
+            Drive::Poll => {
+                net.poll(at(ms), &mut port);
+            }
+            Drive::MaintenanceThenPoll => {
+                net.poll_maintenance(at(ms));
+                net.poll(at(ms), &mut port);
+            }
+            Drive::MaintenanceThenEgress => {
+                net.poll_maintenance(at(ms));
+                net.poll_egress(at(ms), &mut port);
+            }
+        }
+        frames(&mut wire);
+        let error = match &stream {
+            Some(stream) => net
+                .tcp_mut(stream)
+                .take_error()
+                .unwrap()
+                .map(|e| format!("{e:?}")),
+            None => net
+                .udp_mut(&udp)
+                .take_error()
+                .unwrap()
+                .map(|e| format!("{e:?}")),
+        };
+        errors.extend(error.map(|e| (ms, e)));
+    }
+    errors
+}
+
+fn split_polls_tell_the_same_errors(silent: IpAddress, tcp: bool) -> Vec<(i64, String)> {
+    let whole = errors_of(silent, tcp, Drive::Poll);
+    for drive in [Drive::MaintenanceThenPoll, Drive::MaintenanceThenEgress] {
+        assert_eq!(errors_of(silent, tcp, drive), whole, "{drive:?}");
+    }
+    whole
+}
+
+#[test]
+fn a_udp_socket_hears_of_a_silent_ipv6_neighbour() {
+    assert_ne!(split_polls_tell_the_same_errors(v6(SILENT6), false), []);
+}
+
+#[test]
+fn a_tcp_connection_hears_of_a_silent_ipv6_neighbour() {
+    assert_ne!(split_polls_tell_the_same_errors(v6(SILENT6), true), []);
+}
+
+/// RFC 1122 has no report for a silent IPv4 neighbour, so there is none to lose.
+#[test]
+fn split_polls_say_of_a_silent_ipv4_neighbour_what_poll_says() {
+    for tcp in [false, true] {
+        split_polls_tell_the_same_errors(IpAddress::v4(10, 0, 0, 3), tcp);
+    }
+}
+
+/// A device that has no frame and takes none.
+struct Full;
+
+impl Device for Full {
+    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        None
+    }
+    fn release(&mut self) {}
+    fn transmit(&mut self, _: Instant, _: usize) -> Option<&mut [u8]> {
+        None
+    }
+    fn send(&mut self) {}
+    fn capabilities(&self) -> DeviceCapabilities {
+        DeviceCapabilities {
+            medium: Medium::Ethernet,
+            max_transmission_unit: 1514,
+            ..DeviceCapabilities::default()
+        }
+    }
+}
+
+const fn link_address(host: u8) -> [u8; 6] {
+    [2, 0, 0, 0, 1, host]
+}
+
+fn arp_reply(host: u8) -> Vec<u8> {
+    let mut frame = [ME, link_address(host)].concat();
+    frame.extend_from_slice(&[8, 6, 0, 1, 8, 0, 6, 4, 0, 2]);
+    frame.extend_from_slice(&link_address(host));
+    frame.extend_from_slice(&[10, 0, 0, host]);
+    frame.extend_from_slice(&ME);
+    frame.extend_from_slice(&[10, 0, 0, 1]);
+    frame.resize(60, 0);
+    frame
+}
+
+/// A SYN of `host` to a port of ours that nobody listens on.
+fn syn(host: u8) -> Vec<u8> {
+    let (from, to) = ([10, 0, 0, host], [10, 0, 0, 1]);
+    let mut tcp = vec![
+        15, 160, 0, 9, 0, 0, 0, 1, 0, 0, 0, 0, 0x50, 2, 64, 0, 0, 0, 0, 0,
+    ];
+    let sum = ones(&[&from, &to, &[0, 6, 0, 20], &tcp]);
+    tcp[16..18].copy_from_slice(&sum.to_be_bytes());
+    let mut frame = [ME, link_address(host)].concat();
+    frame.extend_from_slice(&[8, 0]);
+    frame.extend_from_slice(&ipv4(6, 1, 0, from, to, 40));
+    frame.extend_from_slice(&tcp);
+    frame.resize(60, 0);
+    frame
+}
+
+/// An Echo Request of `from`, sent on by the host `by` of the link.
+fn echo6(by: u8, from: u128) -> Vec<u8> {
+    eth_icmpv6(
+        ME,
+        link_address(by),
+        from,
+        ME6,
+        vec![128, 0, 0, 0, 0, 1, 0, 1],
+    )
+}
+
+/// The router's advertisement of itself for 4 s, with its link address.
+fn advertisement_for_4_s() -> Vec<u8> {
+    let router = link_address(200);
+    let mut message = vec![134, 0, 0, 0, 64, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1];
+    message.extend_from_slice(&router);
+    let all_nodes = 0xff02 << 112 | 1;
+    eth_icmpv6(
+        [0x33, 0x33, 0, 0, 0, 1],
+        router,
+        ROUTER6,
+        all_nodes,
+        message,
+    )
+}
+
+/// How many ARP requests, resets and `ICMPv6` Echo Replies are among `sent`.
+fn kinds(sent: &[Vec<u8>]) -> (usize, usize, usize) {
+    let count = |is: fn(&Vec<u8>) -> bool| sent.iter().filter(|f| is(f)).count();
+    (
+        count(|f| f[12..14] == [8, 6] && f[21] == 1),
+        count(|f| f[12..14] == [8, 0] && f[23] == 6 && f[47] & 4 != 0),
+        count(|f| f[12..14] == [0x86, 0xdd] && f[20] == 58 && f[54] == 129),
+    )
+}
+
+/// What `net` would send at `ms`.
+fn would_send(net: &OwnedNet, ms: i64) -> (usize, usize, usize) {
+    let (mut net, (mut port, mut wire)) = (net.clone(), FixedPipe::pair());
+    net.poll(at(ms), &mut port);
+    kinds(&frames(&mut wire))
+}
+
+/// TCP puts off a reset while eight other hosts hold the places of the ARP
+/// table, and a full device and an Echo Reply through a router keep it from
+/// going later. When the router's time ends, that reply is given up and the
+/// reset may go: `poll_at` says so after `last`, the call at that time.
+fn wakes_for_the_reset(last: fn(&mut OwnedNet, Instant)) {
+    let (mut port, mut wire) = FixedPipe::pair();
+    let mut net = host(&mut port, &mut wire);
+    put(&mut wire, &advertisement_for_4_s());
+    net.poll(at(5000), &mut port);
+    put(&mut wire, &echo6(3, SILENT6));
+    put(&mut wire, &echo6(200, BEHIND_ROUTER6));
+    for ms in [5000, 6000, 7000] {
+        net.poll(at(ms), &mut port);
+    }
+
+    let asked: Vec<_> = (2..10)
+        .map(|host| {
+            let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, host), 80);
+            net.connect(remote, 0).unwrap()
+        })
+        .collect();
+    frames(&mut wire);
+    net.poll(at(7200), &mut port);
+    assert_eq!(
+        kinds(&frames(&mut wire)).0,
+        8,
+        "control: one lookup a place"
+    );
+    for host in 2..10 {
+        put(&mut wire, &arp_reply(host));
+    }
+    net.poll(at(7200), &mut port);
+    for stream in asked {
+        assert!(net.abort(stream).is_ok());
+    }
+    net.poll(at(7201), &mut port);
+    put(&mut wire, &syn(10));
+    net.poll(at(7700), &mut port);
+    assert_eq!(would_send(&net, 8199).0, 0, "control: the reset waits");
+    assert_eq!(would_send(&net, 8200).0, 1, "control: a place is free");
+
+    net.poll_maintenance(at(8000));
+    net.poll(at(8200), &mut Full);
+    assert_eq!(would_send(&net, 8200).2, 1, "control: a reply waits");
+    last(&mut net, at(9000));
+    assert_eq!(would_send(&net, 9000).0, 1, "control: the reset may go");
+    let wake = net.poll_at(at(9000));
+    assert_eq!(wake, Some(at(9000)));
+}
+
+#[test]
+fn a_reset_put_off_is_due_after_maintenance() {
+    wakes_for_the_reset(|net, now| net.poll_maintenance(now));
+}
+
+#[test]
+fn a_reset_put_off_is_due_after_a_poll_of_one_frame() {
+    wakes_for_the_reset(|net, now| {
+        net.poll_ingress_single(now, &mut Full);
+    });
+}

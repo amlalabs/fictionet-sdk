@@ -70,9 +70,9 @@ theorem trimmedDriver_exactTxGrant (driver : device.Device D) (ts : time.Instant
 theorem iface_new_trimmed (driver : device.Device D)
     (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource) (dev : D) (now : time.Instant) :
-    iface.InterfaceOf.new R MB (trimmedDriver driver) address linkSources ports dev now =
-      iface.InterfaceOf.new R MB driver address linkSources ports dev now := by
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (dev : D) (now : time.Instant) :
+    iface.InterfaceOf.new R MB (trimmedDriver driver) address linkSources ports ipv4Ids dev now =
+      iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now := by
   unfold iface.InterfaceOf.new
   rfl
 

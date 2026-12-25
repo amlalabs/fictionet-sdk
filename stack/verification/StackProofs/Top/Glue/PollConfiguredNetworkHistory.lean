@@ -245,17 +245,17 @@ theorem LayerStatesLive.configuredNetworkLive
 initialized joined network history. -/
 theorem configured_network_live_of_iface_new
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {s : iface.InterfaceOf R MB}
     {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {bundleInitial : Layers}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (created : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (created : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (seed : LayerStatesLive bundle (joinedView s ss initControl) := by exact layerStatesLive_start) :
     ConfiguredNetworkLive Rel₁ Rel₂ s.stack (joinedView s ss initControl).lower := by
-  have facts := iface_new_initial_facts driver address linkSources ports dev dev' now s created
+  have facts := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s created
   have own := facts.own ⟨ss.tcp.host, ss.udp.udp⟩
   exact seed.configuredNetworkLive
     ⟨own.link_due, own.link_clock.trans (Nat.min_le_left _ _), own.ip_clock⟩
@@ -584,19 +584,19 @@ theorem configured_egress_history_of_bounded_native_steps
 required by the configured egress replay. -/
 theorem configured_bounded_network_live_of_iface_new
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {s : iface.InterfaceOf R MB}
     {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {bundleInitial : Layers}
     {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (created : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (created : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (seed : LayerStatesLive bundle (joinedView s ss initControl) := by exact layerStatesLive_start) :
     NetworkReadyHistory Rel₁ Rel₂ (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS)
       s.stack (joinedView s ss initControl).lower := by
   have live := configured_network_live_of_iface_new (bundle := bundle) created seed
-  have facts := iface_new_initial_facts driver address linkSources ports dev dev' now s created
+  have facts := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s created
   exact ⟨live.2, live.1, facts.ifaceInvariants.lastNowLeMax⟩
 
 /-- The native prefix gives the joined network history, the bounded clock,

@@ -6,7 +6,7 @@ Proves the complete run-inversion, `SpecInv`, determinism, `Overdue` monotonicit
 `Recoverable ↔ NativeEvolvedOnTimeLog ∧ ¬ Overdue`, `OnTime`, and `Finished` theory
 for `ipNativeEvolvedRfc` over the entire native `68..65535` MTU range (draining
 retained IPv4 reassemblies with zero `v4_expirable_of_zero` / `576` premise), plus unconditional strong-to-native
-run embedding from `IpEvolvedRuns` and `Whole.HostStep`. -/
+run embedding from `IpEvolvedRuns` and `Whole.HostStepAnyIds4`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
@@ -76,13 +76,13 @@ theorem ipEvolvedStep_keeps_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
     cases e with
     | normal ev =>
       obtain ⟨⟨_, q', hst, rfl⟩, -⟩ := hs
-      exact hst.gateway4.trans (gateway4_after_of_not_setsHost (not_setsHost_of_timed (ev := ev) timed) _)
+      exact (Whole.HostStepAnyIds4.gateway4 hst.1).trans (gateway4_after_of_not_setsHost (not_setsHost_of_timed (ev := ev) timed) _)
     | routed ev _ _ _ =>
-      obtain ⟨_, _, _, _, _, q', hst, rfl⟩ := hs
-      exact Whole.step_gateway4 hst
+      obtain ⟨_, _, _, _, _, _, ⟨⟨q', hst, rfl⟩, -⟩, rfl⟩ := hs
+      exact (Whole.step_gateway4 hst :)
     | taken ev _ _ _ _ =>
-      obtain ⟨_, _, _, _, _, _, q', hst, rfl⟩ := hs
-      exact ipEvolved_takenStep_gateway4 hst
+      obtain ⟨_, _, _, _, _, _, _, ⟨⟨q', hst, rfl⟩, -⟩, rfl⟩ := hs
+      exact (ipEvolved_takenStep_gateway4 hst :)
     | routedWrap4 _ _ _ _ _ => exact ipEvolvedStep_routedWrap4_gateway4 hs
     | routedWrap6 _ _ _ _ => exact ipEvolvedStep_routedWrap6_gateway4 hs
     | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; rfl
@@ -92,17 +92,17 @@ theorem ipEvolvedStep_keeps_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
     cases e with
     | normal ev =>
       obtain ⟨⟨_, q', hst, rfl⟩, -⟩ := hs
-      obtain ⟨lb, tm⟩ := Whole.HostStep.loopback_timeout4 hst
+      obtain ⟨lb, tm⟩ := Whole.HostStepAnyIds4.loopback_timeout4 hst.1
       obtain ⟨lb', tm'⟩ := lbto_after_of_not_setsHost (not_setsHost_of_timed (ev := ev) timed) st.q.loopback
         st.q.timeout4
       exact ⟨lb.trans lb', tm.trans tm'⟩
     | routed ev _ _ _ =>
-      obtain ⟨_, _, _, _, _, q', hst, rfl⟩ := hs
+      obtain ⟨_, _, _, _, _, _, ⟨⟨q', hst, rfl⟩, -⟩, rfl⟩ := hs
       obtain ⟨lb', tm'⟩ := lbto_after_of_not_setsHost (not_setsHost_of_timed (ev := ev) timed) st.q.loopback
         st.q.timeout4
       exact ⟨(Whole.step_loopback hst).trans lb', (Whole.step_timeout4 hst).trans tm'⟩
     | taken ev _ _ _ _ =>
-      obtain ⟨_, _, _, _, _, _, q', hst, rfl⟩ := hs
+      obtain ⟨_, _, _, _, _, _, _, ⟨⟨q', hst, rfl⟩, -⟩, rfl⟩ := hs
       obtain ⟨lb, tm⟩ := ipEvolved_takenStep_lbto hst
       obtain ⟨lb', tm'⟩ := lbto_after_of_not_setsHost (not_setsHost_of_timed (ev := ev) timed) st.q.loopback
         st.q.timeout4

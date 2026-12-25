@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.CrossedTcp
 import StackProofs.Top.Accept.CrossedUdp
+import StackProofs.Top.Accept.IpRulesOfCode
 import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Accept.TcpRulesOfCode
 
@@ -37,8 +38,7 @@ theorem RulesKept.of_reached {state : p.State} {m : PublicModel p} {s : Settings
     (reached : PublicReached p state m) (holds : HoldsSettings s m) (records : RecordsOf n m r) :
     RulesKept codeOffsets s r where
   ip := by
-    unfold ipRules
-    rw [holds.ip, records.ipLog, records.ipEvents]
+    rw [ipRules_code, holds.ip, records.ipLog, records.ipEvents]
     exact reached.crossed.ip
   tcp := crossed_tcp reached records (tcpRules_code s) holds.tcp holds.mtu holds.tcpKey holds.cookieKey
   udp := crossed_udp reached records holds.udpFacts holds.udpStart

@@ -50,7 +50,7 @@ structure V4ArriveEvolvedPost
     (s' = s ∧
       ∃ out, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q (.recv4 (wire p.val) (castOf link) out) st.q ∧
         ((a = .Done ∧ out = .none) ∨
-         (∃ u, a = .Up u ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up (.recv4 (wire p.val) (castOf link) out) = [.upward out] ∧
+         (∃ u, a = .Up u ∧ (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up (.recv4 (wire p.val) (castOf link) out) = [.upward out] ∧
            ReadUp4 u (.upward out) ∧
            ∀ pr d, u = .Upward (.Transport pr d) → 0 < d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 4))) ∨
     -- Case 2: Fragment handled by `v4_fragment_evolved`.

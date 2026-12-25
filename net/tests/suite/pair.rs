@@ -231,7 +231,7 @@ fn a_short_frame_is_padded_with_zeros() {
 }
 
 /// The ones' complement sum of `parts`, folded (RFC 1071).
-fn ones(parts: &[&[u8]]) -> u16 {
+pub fn ones(parts: &[&[u8]]) -> u16 {
     let mut sum: u32 = 0;
     for part in parts {
         for pair in part.chunks(2) {
@@ -247,7 +247,7 @@ fn ones(parts: &[&[u8]]) -> u16 {
 
 /// An IPv4 header from `source` to `destination` for a datagram or
 /// fragment of `length` octets.
-fn ipv4(
+pub fn ipv4(
     protocol: u8,
     id: u16,
     flags: u16,
