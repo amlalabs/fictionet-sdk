@@ -8,7 +8,7 @@ import StackProofs.Top.Glue.PollPublicUdpUnclaimed
 ICMP, IGMP, TCP and UDP, come back to IP with the datagram it handed up. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open fictionet_layer_ip IpLayerWire IpLayerHost
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop
 open Machines.Storage
 open StackGlue.Poll
 
@@ -49,7 +49,7 @@ def ForNone {UM U P Rows Addr : Type} (mem : fictionet_layer_udp.memory.Memory U
 variable {p : PublicProfile} {m : PublicModel p} {set : p.Sockets} {h : List PublicUdpHistoryItem}
   {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {most : Nat} {b : Slice U8}
 
-theorem plain_refused (on : PublicUdpOn m set.udp.udp h) (ok_ : ConfigOk c e4 e6 g4 g6)
+theorem plain_refused (on : PublicUdpOn m set.udp.udp h) (ok_ : RoutedConfigOk c e4 e6 g4 g6)
     (none_ : ForNone p.udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp.rows (netsOf e4) most b.val)
     {proto : U8} (carries : proto.val = octet b.val 9) {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     (up : HandsUp4 c e4 e6 g4 g6 b .Unicast dg) (now : U64) :

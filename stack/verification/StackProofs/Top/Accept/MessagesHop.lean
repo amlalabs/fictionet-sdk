@@ -72,15 +72,15 @@ theorem firstHop_back (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     ∀ to_, OrderedFirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 q.paths s.host.now.val
         ⟨false, natBytes 4 (long p 16), natBytes 4 (long p 12), tos.val⟩ to_ ↔
       ∃ hop, hopBack s.host p tos = some hop ∧ to_ = natBytes 4 hop.val := by
-  obtain ⟨free, cfg⟩ := hostTaking4_plain inv plain
+  obtain ⟨-, cfg⟩ := hostTaking4_plain inv plain
   have own : (hostTaking4 c e4 e6 g4 g6 s.host (ipWire p)).local4 (natBytes 4 (wordAt p 16).val) = true := by
     rw [cfg, local4_hostOf_iff]; exact plain_held plain
-  have first (hop) := hostTaking4_firstHop (tos := tos) (hop := hop) inv noStale (source_plain p) own
   have ordered (hop) := hostTaking4_orderedFirstHop (tos := tos) (hop := hop) inv noStale (source_plain p) own
-  simp only [free, hostConfigTaking_none, wordAt_val] at first
   simp only [cfg, wordAt_val] at ordered
+  have chosen : OrderedRoute4Match r4 (addr4 (natBytes 4 (long p 12))) s.host.now.val (selectRoute4 r4 (wordAt p 12) s.host.now) := by
+    rw [← wordAt_val p 12, addr4_natBytes]; exact selectRoute4_ordered r4 _ _
   refine ⟨?_, ordered⟩
-  simp only [first]
+  simp only [← orderedFirstHop4_iff (r6 := r6) inv.paths.failed chosen, ordered]
   exact ⟨fun ⟨_, next, is, _⟩ => ⟨next, is⟩, fun ⟨next, is⟩ => ⟨_, next, is, rfl⟩⟩
 
 /-- An answer that goes to a first hop by the rules is one the code found a hop for. -/

@@ -93,11 +93,11 @@ theorem Rested.begun (rest : Rested g most start m) {timestamp eff : time.Instan
       { answering with ports := fun port none_ => (answering.ports port none_).aged p.storage.udpLayer.rows rows.rows }, silent⟩
   cases sync with
   | matched same => exact first (.still there (there.synced_of_settled (.inr same))) (.refl _)
-  | regular _ _ ran => exact first (public_slow_sync_ran laws ran there) (udpSyncSlow_aged p.storage.udpLayer p.storage.udpEntries ran)
+  | regular _ _ ran => exact first (public_slow_sync_ran laws ran there) (udpSyncSlow_aged p.storage.udpLayer ran)
   | bootstrap _ _ test ran =>
     refine first (public_sync_ran laws test ran there) ?_
     split at ran
-    · exact udpSyncSlow_aged p.storage.udpLayer p.storage.udpEntries ran
+    · exact udpSyncSlow_aged p.storage.udpLayer ran
     · cases Library.ok_inj ran; exact .refl _
 
 #print axioms Rested.begun

@@ -68,7 +68,7 @@ theorem hands_plain (plain : PlainPacket (netsOf e4) most p.val) {dg : fictionet
   · rw [UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) (from_.trans (src.trans (by rw [wordAt_val])))),
       UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) (to_.trans (dst.trans (by rw [wordAt_val]))))]
 
-theorem udp_reads (ok : ConfigOk c e4 e6 g4 g6) (plain : PlainPacket (netsOf e4) most p.val) (least : 28 ≤ p.val.length)
+theorem udp_reads (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : PlainPacket (netsOf e4) most p.val) (least : 28 ≤ p.val.length)
     (length : word p.val 24 = p.val.length - 20)
     (sum : word p.val 26 = 0 ∨
       (sum16 ((p.val.drop 12).take 8) + 17 + (p.val.length - 20) + sum16 (p.val.drop 20)) % 65535 = 0)
@@ -81,7 +81,7 @@ theorem udp_reads (ok : ConfigOk c e4 e6 g4 g6) (plain : PlainPacket (netsOf e4)
   obtain ⟨specific, interfaces, read⟩ := up.read
   have fields := read.read.fields
   have here := plain_held plain
-  obtain ⟨notAll, low, some_, notLoop⟩ := local4_facts _ e4 e6 g4 g6 ok _ here
+  obtain ⟨notAll, low, some_, notLoop⟩ := local4_facts _ e4 e6 g4 g6 (ok.at1280 (any := false)) _ here
   obtain ⟨zero, loop, below, -⟩ := plain.2.2.2.2.2.2.2.2.2
   rw [wordAt_val] at low some_ notLoop
   obtain ⟨src, dst⟩ := addresses_wire plain.2.2.2.1
