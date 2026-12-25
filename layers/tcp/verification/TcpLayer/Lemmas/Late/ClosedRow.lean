@@ -1,3 +1,4 @@
+import Library
 import TcpLayer.Effect.Arrive.CloseRow
 
 /-! # `close_row` leaves the row CLOSED -/

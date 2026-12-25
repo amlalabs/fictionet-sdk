@@ -70,7 +70,7 @@ theorem PhaseRun.keeps_end
   · exact waits called (rounds run)
 
 /-- `keeps_end` for what does not read the bit. -/
-theorem PhaseRun.keeps
+@[elab_as_elim] theorem PhaseRun.keeps
     {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {before changed resume : Bool}
     {Holds : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Prop}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)

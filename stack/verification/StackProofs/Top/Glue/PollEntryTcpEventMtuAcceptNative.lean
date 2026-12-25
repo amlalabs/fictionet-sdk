@@ -368,7 +368,7 @@ theorem mtu_accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
       hopened, hro_eq, -, hid_eq, had_eq, hka_eq, hut_eq, _, -, -, hch_eq, -,
       -, -, hhold, -, -, -, -, -, -, hrtt_min,
       hed_sh, hed_room, hps_far, hnega_f, -, -, -, hrcfg_eq,
-      -, -, -, -, -, -, -, _, -, -, synR2Eq, receivedShift, -⟩ := acceptedFacts
+      -, -, -, stamped, -, -, -, _, -, -, synR2Eq, receivedShift, -⟩ := acceptedFacts
   have hwf := hrows.slot_wf at_ row hslot
   have hcl_row := hrows.rows at_ row hslot
   have hcl_rep : row.reports.close = .None := hcl_row.live_no_close_report (by rw [hlis]; intro hc; cases hc)
@@ -415,7 +415,7 @@ theorem mtu_accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
     by rw [synR2Eq]; exact hcl_row.retrans_limits_wf,
     by rw [receivedShift, h1_rbs, hcl_row.rx_shift_eq]; rfl,
     h1_ends, h1_now, h1_una.trans h1_iss.symm, hed_diff, h1_isn,
-    h1_max.trans h1_iss.symm, h1_una.trans h1_max.symm, hopened, hhold, h1_iss⟩
+    h1_max.trans h1_iss.symm, h1_una.trans h1_max.symm, hopened, hhold, h1_iss, stamped⟩
 
 theorem mtu_accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -512,7 +512,7 @@ theorem mtu_accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
       rowFacts.idlePolicy, fun hcl => (noClosed hcl).elim, fun hl => (noListen hl).elim, fun _ => ?_,
       (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq
         (show finalRow.flight = _ from sending.1),
-      fun _ => sending.2, fun hl => (noListen hl).elim⟩
+      fun _ => sending.2, .of_live noClosed noListen, fun _ => rowFacts.una_max⟩
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
         a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29⟩ := rowFacts.liveBounds
     exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
