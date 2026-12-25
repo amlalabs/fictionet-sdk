@@ -104,7 +104,7 @@ theorem AnsweringAt.bootstrap {some_ quiet active : Bool} {next : p.Iface} {firs
     (by rw [udpBootstrapRead_same refresh]; exact .refl _)
   obtain ⟨_, at2⟩ := at1.pull pull
   exact at2.sockets (public_prepare_ran laws prepare at2.reached)
-    (udpPrepareSockets_aged p.storage.udpLayer p.storage.udpEntries prepare)
+    (udpPrepareSockets_aged p.storage.udpLayer prepare)
 
 /-- One plain frame. -/
 theorem AnsweringAt.frame {now : time.Instant} {lent released : p.D} {frame : Slice U8} {stack : Stack p.R p.MB}
@@ -116,7 +116,7 @@ theorem AnsweringAt.frame {now : time.Instant} {lent released : p.D} {frame : Sl
     (gone : p.driver.release lent = ok released) :
     ∃ owed' next, AnsweringAt g clock held most (past ++ [frame.val]) owed' ⟨{ state.ifaceState with stack }, released, set⟩ next ∧
       Adds g held clock frame.val owed owed' := by
-  obtain ⟨next, _, follows, _, _, _, _, _, limit, _, reached, synced, _⟩ :=
+  obtain ⟨next, _, follows, _, _, _, _, _, limit, _, _, reached, synced, _⟩ :=
     (public_poll_step_laws p).frame taken ran gone m at_.reached at_.synced
   obtain ⟨owed', answering, adds⟩ := at_.answering.frame at_.reached at_.medium at_.ring few plain errors ran limit
   exact ⟨owed', next, ⟨reached, synced, follows.base ▸ at_.bare, follows.base ▸ at_.ring, answering,
