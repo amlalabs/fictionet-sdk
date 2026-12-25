@@ -38,8 +38,9 @@ theorem CacheCounted.pull_lowers {s s' : ArrayLink} {now : U64} {x : fictionet_i
   cases (LinkEffect.pull_owed_effect Mem _ _ _ _).mp (LinkEffect.pull_up_owed Mem s now run) with
   | @up timed swept _ _ _ _ start len passes _ _ places next count retry =>
     obtain ⟨clock, before, left⟩ := LinkLayerArp.swept_advanced (countKeeper now _) ⟨counted, le_refl _⟩ passes
-    have step := LinkLayerArp.pop_owed_up_step_kept places next count retry
-    have ready := step.ready before.ready
+    have step := LinkLayerArp.pop_owed_up_step_kept places next retry
+    have ready := step.ready { before.ready with
+      owed_up_len := (Nat.le_of_succ_le count.le).trans before.ready.owed_up_len }
     rw [up_capacity_spec, ok.injEq] at places
     subst places
     obtain ⟨index, ran, value⟩ := after_spec swept.owed_up_start 32#usize before.ready.owed_up_start (by scalar_tac)
@@ -78,12 +79,12 @@ theorem pullsLeft_le {s : ArrayLink} {now : U64} (up : s.owed_up_len.val ≤ 32)
   have spent : lookupsSpent (LinkEffect.advancedLink s now) ≤ 8 := List.countP_le_length.trans_eq (by simp)
   have routers : (LinkEffect.advancedLink s now).nd.routers.val.countP (lifetimeOver (LinkEffect.advancedLink s now).now) ≤ 2 :=
     List.countP_le_length.trans_eq (by simp)
-  have places := List.sum_le_card_nsmul
+  have places := List.sum_le_length_nsmul
     ((LinkEffect.advancedLink s now).nd.cache.val.map (placeLeft (LinkEffect.advancedLink s now).nd (LinkEffect.advancedLink s now).now)) 6
     fun left member => by
       obtain ⟨row, -, rfl⟩ := List.mem_map.mp member
       exact placeLeft_most _ _ _
-  simp only [List.length_map, List.Vector.length_val, smul_eq_mul] at places
+  simp only [List.length_map, smul_eq_mul] at places
   have eight : (LinkEffect.advancedLink s now).nd.cache.val.length = 8 := by simp
   unfold pullsLeft noticesDue
   omega

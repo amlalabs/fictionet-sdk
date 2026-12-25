@@ -18,6 +18,7 @@ theorem takenLeft_le (n : ArrayNd) (row : nd.Neighbour6) : takenLeft n row ≤ 2
   unfold takenLeft
   split_ifs <;> omega
 
+attribute [local instance] LinkLayerNdCore.instDecidableEqReach_linkLayer in
 theorem takenLeft_congr {a b : ArrayNd} {old new : nd.Neighbour6} (routers : b.routers = a.routers)
     (named : new.address = old.address) (looks : new.entry.reach = .Incomplete ↔ old.entry.reach = .Incomplete) :
     takenLeft b new = takenLeft a old := by
@@ -71,6 +72,16 @@ theorem placed {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry} {
   exact ⟨new, ⟨by rw [cache]; exact read, by rw [written, serial.nd_cache], (serial.trans kept).mono⟩, named, entry,
     live, start.elim (·.trans clock) id⟩
 
+/-- An entry written in its own place evicts none. -/
+theorem update_evicts_none {s s2 resolved s' : ArrayLink} {address : U128} {en : nd.Entry} {actions : nd.Actions}
+    {same : Bool} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
+    {since deadline token : U64} {sent : U8}
+    (place : Apply6Place Mem s s.now address en actions .No false slot sl before s2 same since deadline sent token
+      resolved s') : s = s2 := by
+  cases place.evict with
+  | keep => rfl
+  | note isFresh => cases isFresh
+
 /-- An entry written in its own place, its timer restarted. -/
 theorem update_kept {s resolved s' : ArrayLink} {address : U128} {en : nd.Entry} {actions : nd.Actions}
     {same : Bool} {slot : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
@@ -81,11 +92,7 @@ theorem update_kept {s resolved s' : ArrayLink} {address : U128} {en : nd.Entry}
     (restarts : apply6Restamp (apply6Moved false before same) .No en.reach actions.solicit = true)
     (held : address ≠ 0#u128) (here : before.address = address)
     (known : before.entry.reach = .Incomplete ↔ en.reach = .Incomplete) : CountKept s s' := by
-  have stays : s2 = s := by
-    cases place.evict with
-    | keep => rfl
-    | note isFresh => cases isFresh
-  subst s2
+  obtain rfl := update_evicts_none place
   obtain ⟨new, w, named, entry, live, restarted⟩ := placed place rfl restarts
   have same : new.address = before.address := named.trans here.symm
   have eight : slot.val < 8 := by simpa using (List.getElem?_eq_some_iff.mp w.read).1
@@ -115,7 +122,7 @@ theorem forget_kept {s s' : ArrayLink} {slot : Nat} {old : nd.Neighbour6}
     (over : old.failed = true ∨ (old.address ≠ 0#u128 ∧ ranOut s.nd s.now old = true)) : CountKept s s' := by
   have empty : nd.NO_NEIGHBOUR6.address = 0#u128 := by rw [no_neighbour6_eq]
   have distinct (counted : CacheCounted s) : CacheNodup s' :=
-    cacheNodup_set_zero counted.distinct empty w.write
+    cacheNodup_set_zero counted.distinct w.write
   refine ⟨fun _ => w.kept.now, fun counted => counted.written w (ready counted.ready) (distinct counted)
     fun held => absurd empty held, fun counted => ?_⟩
   by_cases failed : old.failed = true

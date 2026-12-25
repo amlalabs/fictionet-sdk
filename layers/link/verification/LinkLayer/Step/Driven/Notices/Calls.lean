@@ -26,7 +26,7 @@ theorem Counted.unread {now : U64} {n : Nat} {a b : ArrayLink} (old : Counted no
   cache := (CountKept.unread kept fun _ => ready).counted old.cache
   left := (noticesDue_unread advanced).trans_le old.left
 
-theorem SendStep.count_kept {a b : ArrayLink} (step : SendStep a b) : CountKept a b := by
+theorem send_count_kept {a b : ArrayLink} (step : SendStep a b) : CountKept a b := by
   cases step with
   | quiet step =>
     cases step with
@@ -51,7 +51,7 @@ theorem countKeeper (now : U64) (n : Nat) : SendKeeper now (Counted now n) where
     have frame := destination_for_send_frame run
     exact old.unread (by frame_same [frame]) (by rw [frame]; frame_same [advancedLink]) (destination_for_send_ready old.cache.ready run)
   step {a b} clock old step := by
-    have kept := step.count_kept
+    have kept := send_count_kept step
     refine ⟨kept.counted old.cache, ?_⟩
     have left := old.left
     unfold pullsLeft at left ⊢

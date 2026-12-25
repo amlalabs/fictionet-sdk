@@ -500,6 +500,7 @@ structure NewOkBareIpPost (deviceMtu : U32) (s₀ : ArrayLink) : Prop where
   cache_empty : ∀ n ∈ s₀.nd.cache.val, n.address = 0#u128
   routers_empty : ∀ r ∈ s₀.nd.routers.val, r.address = 0#u128
   router_next_zero : s₀.nd.router_next = 0#usize
+  reachable_pos : 0 < s₀.nd.reachable_ms.val
 
 /-- Extracting the initial state fields from a successful bare-IP `Link.new`. -/
 theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
@@ -548,13 +549,19 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
           rw [arrayMutBack_val _ _ (by rw [hc1v]; simp)]; simpa using hc1v
         have hrv : (arrayMutBack arenas.routers6 r1).val = List.replicate 2 nd.NO_ROUTER6 := by
           rw [arrayMutBack_val _ _ (by rw [hr1v]; simp)]; simpa using hr1v
-        refine ⟨rfl, rfl, rfl, hmtu_le, rfl, rfl, rfl, rfl, rfl, hup_le, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, rfl⟩
+        refine ⟨rfl, rfl, rfl, hmtu_le, rfl, rfl, rfl, rfl, rfl, hup_le, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, rfl, ?_⟩
         · intro n hn; change n ∈ (arrayMutBack arenas.neighbours nb1).val at hn
           rw [hnbv] at hn; exact (List.mem_replicate.mp hn).2
         · intro n hn; change n ∈ (arrayMutBack arenas.neighbours6 c1).val at hn
           rw [hcv] at hn; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn; simp [LinkEffect.no_neighbour6_eq]
         · intro r hr; change r ∈ (arrayMutBack arenas.routers6 r1).val at hr
           rw [hrv] at hr; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr; simp [LinkEffect.no_router6_eq]
+        · have most := hrun.inRange
+          rw [LinkEffect.reachable_time_ms_eq] at most
+          exact Nat.pos_of_ne_zero fun none_ => by
+            unfold _root_.Link.Nd.Host.ReachableTimeOk at most
+            change rm.val = 0 at none_
+            simp [none_] at most
 
 /-- A newly constructed Link has the entire upward ring available for notices. -/
 theorem new_resolution_capacity (config : memory.Config) (arenas : ArrayArenas)

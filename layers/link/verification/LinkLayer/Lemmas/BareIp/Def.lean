@@ -72,6 +72,7 @@ structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
   s_mtu : s.nd.link_mtu = s.device_mtu
   s_hop : s.nd.cur_hop_limit = 0#u8
   s_retrans_pos : 0 < s.nd.retrans_ms.val
+  s_reachable_pos : 0 < s.nd.reachable_ms.val
   own_len_le : s.nd.own_len.val ≤ 4
   own_nodup : ((s.nd.own.val.take s.nd.own_len.val).map (·.address)).Nodup
   own_assigned : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → OwnAssignedFacts o

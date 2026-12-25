@@ -43,19 +43,14 @@ theorem destination_for_send_frame {s s' : ArrayLink} {hop : fictionet_core.addr
 theorem lookupRow_spent {at_ count : Usize} {address : U32} {row : Neighbour} {now : U64}
     (due : ArpFailureDue (lookupRow at_ count (pendingAt at_ count row) address row) now) : ArpFailureDue row now := by
   obtain ⟨-, asked, late⟩ := due
-  have attempts : ARP_ATTEMPTS ≠ 0#u8 := by simp [arp_attempts_eq]
-  unfold lookupRow startRow at asked late
-  dsimp only at asked late
-  split at asked
-  · exact absurd asked.symm (by simp [arp_attempts_eq, no_neighbour_eq])
-  · split at asked
-    · rename_i other pending
-      rw [ite_eq_right other, ite_eq_left pending] at late
-      refine ⟨?_, asked, late⟩
-      unfold pendingAt at pending
-      rw [ite_eq_right other] at pending
-      cases kept : row.kept <;> simp [kept] at pending ⊢
-    · exact absurd asked.symm attempts
+  cases pending : pendingAt at_ count row with
+  | false => exact absurd asked (by simp [pending, lookupRow, roundRow, arp_attempts_eq])
+  | true =>
+    have other : at_ ≠ count := by rintro rfl; simp [pendingAt] at pending
+    simp only [lookupRow, startRow, roundRow, pending, ite_true, ite_eq_right other] at asked late
+    refine ⟨?_, asked, late⟩
+    rw [pendingAt, ite_eq_right other] at pending
+    cases kept : row.kept <;> simp [kept] at pending ⊢
 
 theorem resolve4_kept {s s' : ArrayLink} {now : U64} {address : U32}
     (run : Link.resolve4 Mem s now address = ok s') : CountKept s s' := by
@@ -105,7 +100,7 @@ theorem write_request_kept {s s' : ArrayLink} {out out' : Slice U8}
   · obtain ⟨⟨_, _, asMut, row, _, sent, index, write⟩, kept⟩ := some same
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj asMut)
     obtain ⟨_, read, wrote⟩ := slice_index_mut_ok_bounds _ _ _ _ index
-    refine arp_row_kept read (by rw [write]; exact wrote _) kept.mono ready fun due => ?_
+    refine arp_row_kept read (by rw [write.1]; exact wrote _) kept.mono ready fun due => ?_
     have late := due.2.2
     rw [LinkLayerArp.spaced_spec, ok.injEq, decide_eq_true_eq] at late
     exact absurd late (by simp)

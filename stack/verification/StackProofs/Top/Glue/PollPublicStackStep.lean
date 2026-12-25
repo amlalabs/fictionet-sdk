@@ -90,23 +90,23 @@ theorem StackStep.keeps_linkCalled {before after : Stack R MB} (step : StackStep
   | deliver_frame ran => exact deliver_frame_keeps_link linkCalled_keeps ran ready
   | deliver_frame_ip ran => exact deliver_frame_ip_keeps_link linkCalled_keeps ran ready
   | deliver_frame_eth ran => exact deliver_frame_eth_keeps_link linkCalled_keeps ran ready
-  | pull ran => exact pull_keeps_link linkCalled_keeps ran ready
-  | poll_maintenance_now ran => exact maintenance_now_keeps_link linkCalled_keeps ran ready
+  | pull ran => exact pull_keeps_link linkCalled_keeps.toLinkSends ran ready
+  | poll_maintenance_now ran => exact maintenance_now_keeps_link linkCalled_keeps.toLinkSends ran ready
   | poll_maintenance ran =>
     obtain ⟨timed, _, clock, maintained⟩ := poll_maintenance_now_of_poll_maintenance ran
     rw [StackEffect.advance_clock_eq] at clock
     cases (Library.ok_pair_inj clock).2
-    exact maintenance_now_keeps_link linkCalled_keeps maintained ready
-  | prepare_lower ran => exact prepare_lower_keeps_link linkCalled_keeps ran ready
-  | emit_lower ran => exact emit_lower_keeps_link linkCalled_keeps ran ready
+    exact maintenance_now_keeps_link linkCalled_keeps.toLinkSends maintained ready
+  | prepare_lower ran => exact prepare_lower_keeps_link linkCalled_keeps.toLinkSends ran ready
+  | emit_lower ran => exact emit_lower_keeps_link linkCalled_keeps.toLinkSends ran ready
   | prepare_tcp_ip ran => exact prepare_tcp_ip_keeps_link ran ready
   | emit_tcp_ip ran => exact emit_tcp_ip_keeps_link ran ready
-  | prepare_tcp_eth ran => exact prepare_tcp_eth_keeps_link linkCalled_keeps ran ready
-  | emit_tcp_eth ran => exact emit_tcp_eth_keeps_link linkCalled_keeps ran ready
+  | prepare_tcp_eth ran => exact prepare_tcp_eth_keeps_link linkCalled_keeps.toLinkSends ran ready
+  | emit_tcp_eth ran => exact emit_tcp_eth_keeps_link linkCalled_keeps.toLinkSends ran ready
   | prepare_udp_ip ran => exact prepare_udp_ip_keeps_link ran ready
   | emit_udp_ip ran => exact emit_udp_ip_keeps_link ran ready
-  | prepare_udp_eth ran => exact prepare_udp_eth_keeps_link linkCalled_keeps ran ready
-  | emit_udp_eth ran => exact emit_udp_eth_keeps_link linkCalled_keeps ran ready
+  | prepare_udp_eth ran => exact prepare_udp_eth_keeps_link linkCalled_keeps.toLinkSends ran ready
+  | emit_udp_eth ran => exact emit_udp_eth_keeps_link linkCalled_keeps.toLinkSends ran ready
 
 #print axioms StackStep.keeps_linkCalled
 

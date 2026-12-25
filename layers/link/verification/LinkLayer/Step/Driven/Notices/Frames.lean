@@ -50,7 +50,7 @@ theorem write_nd_ready_kept {s s' : ArrayLink} {out out' : Slice U8} {sent : Boo
     exact own_row_kept read (write _) rfl (by frame_same) ready
   | ns run =>
     obtain ⟨_, _, _, read, write, kept⟩ := emit_ns_row run
-    exact restart_kept ⟨read, write, kept.mono⟩ ready rfl rfl rfl ⟨rfl, rfl⟩ rfl
+    exact restart_kept ⟨read, write, kept.mono⟩ ready rfl rfl rfl rfl
   | rs run => exact .unread (emit_rs_keeps_parts run).mono ready
   | none => exact .refl s
 

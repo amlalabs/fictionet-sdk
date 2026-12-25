@@ -56,7 +56,7 @@ theorem taken_covers {s : ArrayLink} {address : U128} {claim : nd.Claim} {solici
   | send =>
     have waits : before.entry.reach ≠ .Incomplete := fun waits => by
       simp [placeRankValue, claimMostValue, live, waits] at rank
-    rw [ite_eq_right waits, ite_eq_right fun looks => waits looks.1]
+    rw [ite_eq_right waits, ite_eq_right (show ¬ LooksUp before from fun looks => waits looks.1)]
     split_ifs <;> omega
 
 /-- A new lookup in the place `slot` counts for its own entry, no longer for the old one, with the notice of the

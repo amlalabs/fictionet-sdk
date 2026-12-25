@@ -187,8 +187,8 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
     PublicQuietStep p PublicNoneSent before (before.withStack after) := by
   intro m at_
   have routes := stack_poll_maintenance_now_keeps_installed_routes _ run
-  have called := maintenance_now_keeps_link linkCalled_keeps run at_.lower.called
-  have addrs4 := maintenance_now_keeps_link (held4_keeps _) run rfl
+  have called := maintenance_now_keeps_link linkCalled_keeps.toLinkSends run at_.lower.called
+  have addrs4 := maintenance_now_keeps_link (held4_keeps _).toLinkSends run rfl
   unfold Stack.poll_maintenance_now at run
   obtain ⟨⟨linked, lower, _⟩, pull, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨moved, _⟩, sync, run⟩ := Library.bind_ok_inv run

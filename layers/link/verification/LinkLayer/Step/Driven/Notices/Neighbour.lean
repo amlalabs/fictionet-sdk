@@ -57,17 +57,18 @@ theorem apply6_held_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6} {
       obtain ⟨live, waits, out⟩ := quiet.givenUp givenUp
       exact fail_kept read held live waits out fail
   | kept settle rest =>
+    have found {at_ : Usize} {e : nd.Neighbour6} (here : at_.val = slot)
+        (index : s.nd.cache.to_slice.index_usize at_ = ok e) : e = row :=
+      Option.some.inj ((slice_index_ok_bounds _ _ _ index).2.symm.trans (here ▸ read))
     obtain ⟨rfl, rfl, eight, size⟩ := apply6_held_settle counted.distinct read held quiet.routers settle
-    have found {e : nd.Neighbour6} (index : s.nd.cache.to_slice.index_usize _ = ok e) : e = row :=
-      Option.some.inj ((slice_index_ok_bounds _ _ _ index).2.symm.trans read)
     cases rest with
-    | absent => exact .refl s
+    | absent => exact .refl _
     | full missing | exhaustedFresh missing | evictRefused missing | fresh missing =>
       exact absurd (congrArg UScalar.val missing) (by omega)
-    | exhaustedUpdate => exact .refl s
+    | exhaustedUpdate => exact .refl _
     | forget _ slice index note borrow clear =>
       obtain rfl := Library.ok_inj slice
-      obtain rfl := found index
+      obtain rfl := found rfl index
       obtain ⟨spaced, _⟩ := note_ns_evicted_kept note
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj borrow)
       refine forget_kept ⟨read, (slice_update_ok_bounds _ _ _ _ clear).2.trans (by rw [spaced.nd_cache]), ?_⟩ ready
@@ -76,7 +77,7 @@ theorem apply6_held_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6} {
     | update _ place =>
       have slice := place.slice
       obtain rfl := Library.ok_inj slice
-      obtain rfl := found place.row
+      obtain rfl := found rfl place.row
       obtain ⟨looks, anew⟩ := quiet.stays _ rfl
       refine update_kept place ready ?_ held rfl looks
       rcases anew with moved | asks
@@ -103,11 +104,7 @@ theorem apply6_held_named {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6} 
       exact absurd (congrArg UScalar.val missing) (by omega)
     | exhaustedUpdate => exact ⟨row, read, rfl⟩
     | update _ place =>
-      have stays : _ = s := by
-        cases place.evict with
-        | keep => rfl
-        | note isFresh => cases isFresh
-      subst stays
+      obtain rfl := update_evicts_none place
       have slice := place.slice
       obtain rfl := Library.ok_inj slice
       obtain rfl := Option.some.inj ((slice_index_ok_bounds _ _ _ place.row).2.symm.trans read)

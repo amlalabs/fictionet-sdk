@@ -73,7 +73,7 @@ theorem lookup_anew_kept {s s1 s2 s' : ArrayLink} {address : U128} {at_ : Usize}
     obtain ⟨_, row', read', here⟩ := post.found inside
     exact Option.some.inj (read'.symm.trans read) ▸ here
   refine .of fun counted => ?_
-  have distinct : CacheNodup s2 := cacheNodup_set_zero counted.distinct empty w.write
+  have distinct : CacheNodup s2 := cacheNodup_set_zero counted.distinct w.write
   have after : CacheCounted s2 := counted.written w
     ((LinkLayerArp.StepKept.of_cache kept).ready ((LinkLayerArp.note_ns_evicted_step_kept note).ready counted.ready))
     distinct fun held => absurd empty held
@@ -135,7 +135,7 @@ theorem lookup_anew_kept {s s1 s2 s' : ArrayLink} {address : U128} {at_ : Usize}
     cases lookup_steps missing run with
     | full _ _ victim => exact (finds victim).elim
     | exhaustedFresh _ _ _ _ _ _ _ exhausted =>
-      rw [(apply6Exhausted_eq_false _ _ _).mpr fun _ _ => both.resolution_serial.symm ▸ serial] at exhausted
+      rw [(apply6Exhausted_eq_false _ _ _).mpr fun _ _ => (both .resolutionSerial (by decide)).symm ▸ serial] at exhausted
       cases exhausted
     | exhaustedUpdate found | update found => exact absurd rfl found
     | evictRefused _ _ victim _ slice index _ _ lives =>
@@ -150,7 +150,8 @@ theorem lookup_anew_kept {s s1 s2 s' : ArrayLink} {address : U128} {at_ : Usize}
       obtain ⟨now, counted', row', named, entry, due⟩ := fresh_due new ready absent held rfl (.inl none_) after
       refine ⟨fun _ => now.trans both.now, fun _ => counted', fun _ => ?_⟩
       unfold takenLeft at due
-      rw [placeLeft_empty (.inl none_), ite_eq_right (fun is => is.1 none_), named, entry, ite_eq_left rfl] at due
+      rw [placeLeft_empty (.inl none_), ite_eq_right (show ¬ (_ ≠ 0#u128 ∧ LooksUp _) from fun is => is.1 none_), named, entry,
+        ite_eq_left (show (lookupEntry _).reach = .Incomplete from rfl)] at due
       split_ifs at due emptied <;> omega
 
 theorem resolve6_kept {s s' : ArrayLink} {address : U128}
@@ -179,26 +180,27 @@ theorem sending6_kept {s s' : ArrayLink} {address destination : U128}
   obtain ⟨s1, dest, steps⟩ := sending6_steps run
   have first : LinkRecord.Keeps [.ndDests, .ndDestNext] s s1 ∧ CountKept s s1 := by
     cases dest with
-    | remembered set =>
+    | @remembered n set =>
       have frame := set_dest_frame Mem set
-      have kept : LinkRecord.Keeps [.ndDests, .ndDestNext] s { s with nd := _ } := by frame_same [frame]
+      have kept : LinkRecord.Keeps [.ndDests, .ndDestNext] s { s with nd := n } := by frame_same [frame]
       exact ⟨kept, .unread kept.mono (·.unread (by rw [frame]; rfl))⟩
     | passed => exact ⟨.refl _ _, .refl s⟩
   refine .of fun counted => first.2.trans ?_
   have counted := first.2.counted counted
   rw [← first.1.now] at steps
   cases steps with
-  | unheld => exact .refl s1
-  | held place read timer reread use =>
+  | unheld => exact .refl _
+  | @held at_ _ _ s2 _ place read timer reread use =>
     obtain ⟨i, post⟩ := place_spec s1.nd address
     obtain rfl := Library.ok_inj (place.symm.trans post.run)
-    obtain ⟨some, row, read', here⟩ := post.found (by simpa using (List.getElem?_eq_some_iff.mp read).1)
+    obtain ⟨live, row, read', here⟩ := post.found (by simpa using (List.getElem?_eq_some_iff.mp read).1)
     obtain rfl := Option.some.inj (read'.symm.trans read)
     subst here
-    obtain ⟨second, new, read2, named⟩ : CountKept s1 _ ∧ ∃ new, _ ∧ new.address = row.address := by
+    obtain ⟨second, new, read2, named⟩ : CountKept s1 s2 ∧
+        ∃ new, s2.nd.cache.val[at_.val]? = some new ∧ new.address = row.address := by
       cases timer with
       | reachable state idle run =>
-        refine ⟨neighbour_timer_kept (want := .Nothing) read some ?_, neighbour_timer_named counted read some state run⟩
+        refine ⟨neighbour_timer_kept (want := .Nothing) read live ?_, neighbour_timer_named counted read live state run⟩
         rwa [← idle]
       | passed => exact ⟨.refl s1, row, read, rfl⟩
     obtain rfl := Option.some.inj (read2.symm.trans reread)
@@ -207,9 +209,10 @@ theorem sending6_kept {s s' : ArrayLink} {address destination : U128}
     cases use with
     | passed => exact .refl _
     | stale state step run =>
-      rw [nud_step_send_stale _ state, ok.injEq, Prod.mk.injEq] at step
+      rw [LinkEffect.nud_step_send_stale _ state, ok.injEq, Prod.mk.injEq] at step
       obtain ⟨rfl, rfl⟩ := step
-      refine apply6_held_kept reread (named ▸ some) ⟨by rw [no_actions_eq], fun no => (nomatch no), ?_, ?_⟩ run
+      refine apply6_held_kept reread (named ▸ live) ?_ run
+      refine ⟨by rw [no_actions_eq], fun no => (nomatch no), ?_, ?_⟩
       · intro no; simp [no_actions_eq] at no
       · rintro _ ⟨⟩; exact ⟨by simp [state], .inl (by rw [state]; rfl)⟩
 

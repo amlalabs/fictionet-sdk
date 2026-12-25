@@ -156,7 +156,7 @@ theorem restart_kept {s s' : ArrayLink} {place : Nat} {row new : nd.Neighbour6} 
     by_cases gone : row.address = 0#u128 ∨ row.failed = true
     · rw [placeLeft_empty gone, placeLeft_empty (by rwa [named, failed])]
     · rw [placeLeft_restarted after (by rw [named]; exact (not_or.mp gone).1)
-        (by rw [failed]; exact Bool.eq_false_iff.mpr (not_or.mp gone).2) (since.trans w.kept.now.symm), w.kept.now,
+        (by rw [failed]; exact Bool.eq_false_iff.mpr (not_or.mp gone).2) (since.trans w.kept.now.symm),
         takenLeft_congr (a := s.nd) w.kept.nd_routers named (by rw [entry])]
       exact takenLeft_le_placeLeft gone
   omega
