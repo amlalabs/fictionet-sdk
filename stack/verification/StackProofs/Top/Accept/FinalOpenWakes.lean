@@ -9,8 +9,9 @@ records as they are: a question for the next poll counts as one. From it come `P
 frame (`Stood.late`) and `WakesFor.late` (`CallRan.wakeLate`). Nothing else is in this file.
 
 It waits for `put_off_held`, for the first Router Solicitation after a late poll or an early advertisement, for the override
-timeout after a SYN,ACK that came again, and for TCP's facts on a window probe and on a timer that ran out. Its other arms
-are proved, each in its own file: `LateLink`, `LateIp`, `LateTcpAck`, `LateTcpEnded`. -/
+timeout after a SYN,ACK that came again, and for four arms that are not written yet: the resend after a timeout, the
+window probe, the override timeout and the end by the user timeout. Its other arms are in files of their own: `LateLink`,
+`LateIp`, `LateTcpAck`, `LateTcpExpired`, `LateTcpEnded`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls
