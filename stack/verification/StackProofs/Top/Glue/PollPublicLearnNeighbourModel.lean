@@ -1,3 +1,4 @@
+import LinkLayer.Top.ArpReads
 import LinkLayer.Top.Form.BareIp.Learn
 import LinkLayer.Top.Form.Setters.LearnStep
 import StackProofs.Effect.Stack.LearnNeighbour4
@@ -37,9 +38,8 @@ theorem stack_learn_neighbour4_with_forget {c₀ : _root_.Link.Calls.Config} {Ah
     ∃ events, (after.link = before.link ∧ events = [] ∨
         after.link ≠ before.link ∧ ∃ forgot : List _root_.Link.Calls.Ev,
           events = [.directLearn4 address mac before.last_now] ++ forgot.map .normal ∧
-          (∀ e ∈ forgot, ∃ entry, ArpEntryHasRow { before.link with now := before.last_now } entry ∧
-            ¬ ArpEntryHasRow { after.link with now := before.last_now } entry ∧
-            e = .station (.forget entry.1 entry.2))) ∧
+          (∀ e ∈ forgot, ArpForgetShown { before.link with now := before.last_now }
+            { after.link with now := before.last_now } e)) ∧
       Ahead after.link before.last_now (l ++ events) h ∧
       (before.last_now.val < U64.max →
         LinkArpTableHeld c₀ { before.link with now := before.last_now } l →

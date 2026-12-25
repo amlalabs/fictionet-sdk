@@ -1,3 +1,4 @@
+import LinkLayer.Top.ArpReads
 import StackProofs.Effect.Stack.LearnNeighbour4
 import IpLayer.Effect.Ip.Unblocked
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkLaws
@@ -65,9 +66,8 @@ def LearnShownWithForget (medium : Medium) (before after : Stack R MB) (address 
       (after.link = before.link ∧ events = own.map .normal ∨
         after.link ≠ before.link ∧ ∃ forgot : List _root_.Link.Calls.Ev,
           events = (own.map .normal ++ [.directLearn4 address mac before.last_now]) ++ forgot.map .normal ∧
-          (∀ e ∈ forgot, ∃ entry, ArpEntryHasRow { before.link with now := before.last_now } entry ∧
-            ¬ ArpEntryHasRow { after.link with now := before.last_now } entry ∧
-            e = .station (.forget entry.1 entry.2)))
+          (∀ e ∈ forgot, ArpForgetShown { before.link with now := before.last_now }
+            { after.link with now := before.last_now } e))
 
 /-- Every event of teaching is a normal Link event or the pair named by the program. -/
 theorem LearnShownWithForget.event {medium : Medium} {e : LinkConfigEv} {events : List LinkConfigEv}
@@ -91,9 +91,8 @@ theorem LearnShownWithForget.of_taught {events : List LinkConfigEv} {own : List 
     (taught : after.link = before.link ∧ events = [] ∨
       after.link ≠ before.link ∧ ∃ forgot : List _root_.Link.Calls.Ev,
         events = [.directLearn4 address mac before.last_now] ++ forgot.map .normal ∧
-        ∀ e ∈ forgot, ∃ entry, ArpEntryHasRow { before.link with now := before.last_now } entry ∧
-          ¬ ArpEntryHasRow { after.link with now := before.last_now } entry ∧
-          e = .station (.forget entry.1 entry.2)) :
+        ∀ e ∈ forgot, ArpForgetShown { before.link with now := before.last_now }
+            { after.link with now := before.last_now } e) :
     LearnShownWithForget .Ethernet before after address mac (own.map .normal ++ events) := by
   rcases taught with ⟨same, rfl⟩ | ⟨other, forgot, rfl, lost⟩
   · exact ⟨own, time, .inl ⟨same, List.append_nil _⟩⟩

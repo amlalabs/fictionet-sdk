@@ -1,6 +1,6 @@
-import LinkLayer.Inv.State.Memory
+import LinkLayer.Inv.State.NewTick.Step
 
-/-! # A live IPv4 cooldown in the neighbour table -/
+/-! # Reads of the native ARP table -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 
@@ -17,3 +17,12 @@ theorem cooling4 {s : LinkLayerState.ArrayLink} {address : Std.Array U8 4#usize}
   exact read
 
 end LinkNextHop
+
+namespace LinkLayerForm
+
+/-- The event forgets a recorded pair whose live native row disappeared. -/
+def ArpForgetShown (before after : LinkLayerState.ArrayLink) (event : _root_.Link.Calls.Ev) : Prop :=
+  ∃ entry, LinkLayerState.ArpEntryHasRow before entry ∧ ¬ LinkLayerState.ArpEntryHasRow after entry ∧
+    event = .station (.forget entry.1 entry.2)
+
+end LinkLayerForm
