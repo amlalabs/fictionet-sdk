@@ -12,7 +12,6 @@ None is a premise here:
 * `poll_maintenance`, or a setter, takes in the answer for the hop and does not tell TCP.
 * Link had no room to ask for the hop, so nothing on its record waits for it; or Link dropped the hop's link address while
   the record keeps it.
-* IP forgot a Redirect that its record still follows, so TCP's segment waits for another hop.
 * A neighbor of IPv6 with a link address in the cache waits for room. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
