@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollTcpClosedRelease
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleClosedReadRow
+import TcpLayer.Top.Calls.Pull
 
 /-! # The release of a CLOSED row frees it at once
 
@@ -76,7 +77,7 @@ theorem ClosedRowAt.release {ss : AppVecSockets} {handle : sockets.TcpHandle} {e
     rfl
   have pull : sockets.tcp.TcpSockets.pull_reports vecTcpSocketsMemory left left.now = ok (false, left) := by
     unfold sockets.tcp.TcpSockets.pull_reports sockets.tcp.TcpSockets.pull_one
-    rw [TcpEffect.Tcp.takes_pull_eq, show left.host.reports_owed = false from reports]
+    rw [TcpTop.pull_nothing _ (show left.host.reports_owed = false from reports)]
     simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair]
   have free : sockets.tcp.TcpSockets.free_if_settled vecTcpSocketsMemory left 0#usize = ok last := by
     unfold sockets.tcp.TcpSockets.free_if_settled

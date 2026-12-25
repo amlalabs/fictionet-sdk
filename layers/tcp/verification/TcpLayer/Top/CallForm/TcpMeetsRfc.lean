@@ -30,7 +30,7 @@ import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Tcp.LayerUnblocked
 import TcpLayer.Effect.Tcp.LayerWake
 import TcpLayer.Effect.Tcp.TakesArrive
-import TcpLayer.Effect.Tcp.TakesPull
+import TcpLayer.Top.Calls.Pull
 import TcpLayer.Effect.Tcp.ClearDeferred
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Top.CallForm.CookieClosedRows
@@ -713,11 +713,7 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
                     (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
     · -- pull
       intro s l h now ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, rowFacts, hk⟩
-      have hpull : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-          mem s now = ok (.Nothing, s) := by
-        simp only [TcpEffect.Tcp.takes_pull_eq]
-        simp [hrep_s]
-      refine ⟨.Nothing, s, [], hpull, ?_, (fun _ he => by cases he),
+      refine ⟨.Nothing, s, [], TcpTop.pull_nothing mem hrep_s, ?_, (fun _ he => by cases he),
         (fun _ => by rw [List.append_nil]; exact recov hnc hoq hprs hnd _),
         (fun _ h => by cases h)⟩
       rw [List.append_nil, show pulled (Bl := Bl) (Ab := Ab) (Rq := fictionet_core.layer.NoUnit)
@@ -766,12 +762,9 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
           exact ⟨w, hw, fun _ t hnot => absurd (recov hnc hoq hprs hnd t) hnot⟩
       · have hdef0 : s.deferred_mask = 0#u8 :=
           hdef_s.resolve_right (fun ⟨_, h⟩ => hpos h)
-        have hw : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok seq.FAR := by
-          simp only [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq]
-          simp only [hpos, hdef0, hm0, lift, bind_ok, decide_false, Bool.false_and,
-            bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hcl.1]
-          simpa [hdef0, TcpLayerHostWalks.walk] using earliest_loop_closed hRows' s n hcl n.val 0#usize (by simp)
-        exact ⟨seq.FAR, hw, fun _ t hnot => absurd (recov hnc hoq hprs hnd t) hnot⟩
+        have hlen0 : s.owed_len = 0#usize := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos hpos)
+        exact ⟨seq.FAR, wake_closed_idle hRows' s n hcl hlen0 hdef0,
+          fun _ t hnot => absurd (recov hnc hoq hprs hnd t) hnot⟩
     · -- progress
       exact tcp_meets_rfc_progress mem cfgOf secret tolPpm cfg s₀ n lw hRows' rowsOk
   · rintro s l h ⟨q, hc, hr, hd, qm, rest⟩
