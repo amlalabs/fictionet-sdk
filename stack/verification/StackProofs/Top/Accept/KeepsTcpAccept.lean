@@ -155,7 +155,7 @@ theorem keepsProgram_accept (listener kept : sockets.listener.Listening)
     exact keepsProgram_no_call rfl (accept_unusable_no_call (.inr zero) ran) fun program told => told.2.1 ▸ program
   | stale row status =>
     exact keepsProgram_no_call rfl (accept_unknown_no_call row status ran) fun program told => told.2.1 ▸ program
-  | unarmed | pending | relisten => exact keepsProgram_accept_none ..
+  | unarmed | pending | relisten => apply keepsProgram_accept_none
   | handover row status state closed arm usable => exact keepsProgram_accept_handover row status state closed arm usable ran
   | relistenRefused row status closed nothing listen _ usable =>
     exact keepsProgram_accept_relisten_refused row status closed nothing listen usable ran
