@@ -5,15 +5,15 @@ import TcpLayer.Top.Wake.PutOff
 
 /-! # OPEN: what TCP put off is held, in a stack at rest
 
-NOT PROVED: `put_off_held` is a `sorry`. It is also false of the code of this commit in cases that are known, each a
-bug in the code or a gap in the text, with its number. None is a premise here:
+NOT PROVED. `put_off_held` is also false of the code in cases that are known, each a bug in the code or a gap in the text.
+None is a premise here:
 
-* #583: IPv4 to a peer has no Identification left. IP answers "later", and the next hop has its link address.
-* #1502, #1449: `poll_maintenance`, or a setter, takes in the answer for the hop and does not tell TCP.
-* #1351, #1483: Link had no room to ask for the hop, so nothing on its record waits for it. #1351 adds that case to
-  `Held`; #1483 is the hop whose link address Link dropped while the record keeps it.
-* #590: IP forgot a Redirect that its record still follows, so TCP's segment waits for another hop.
-* #901, and the rest of IPv6: a neighbor with a link address in the cache waits for room. -/
+* IPv4 to a peer has no Identification left. IP answers "later", and the next hop has its link address.
+* `poll_maintenance`, or a setter, takes in the answer for the hop and does not tell TCP.
+* Link had no room to ask for the hop, so nothing on its record waits for it; or Link dropped the hop's link address while
+  the record keeps it.
+* IP forgot a Redirect that its record still follows, so TCP's segment waits for another hop.
+* A neighbor of IPv6 with a link address in the cache waits for room. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

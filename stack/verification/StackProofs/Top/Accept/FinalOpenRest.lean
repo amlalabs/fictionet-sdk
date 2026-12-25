@@ -9,10 +9,10 @@ stands and is at rest at the time `clock` (`AtRest`). `nothing_left_at_rest` rea
 and `WakesFor.now`. The field `answers` is proved (`answers_at_rest`). `connections` rests on `put_off_held`, and `messages`
 on the lemmas of `FinalOpenMessages`. Nothing else is in this file. What each waits for:
 
-* `syns`, `stream`: `DialSyns` in `Stood` (#865), and that what TCP put off waits for its hop (below).
-* `reset_put_off_held`: the issues that `FinalOpenPutOff` names. `resets_at_rest` reads it.
-* `datagrams`: false of the code when the last address goes (#898), and on a host with two IPv4 networks and a router for a
-  datagram that names 0.0.0.0 (#897). -/
+* `syns`, `stream`: that a SYN in the frames since a dial is on TCP's record, as a part of `Stood`; and `put_off_held`.
+* `reset_put_off_held`: the cases that `FinalOpenPutOff` names. `resets_at_rest` reads it.
+* `datagrams`: false of the code when the last address goes, and on a host with two IPv4 networks and a router for a
+  datagram that names 0.0.0.0. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

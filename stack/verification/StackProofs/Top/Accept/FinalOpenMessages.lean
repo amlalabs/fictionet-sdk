@@ -6,11 +6,11 @@ import StackProofs.Top.Accept.FinalStands
 
 NOT PROVED. `messages_at_rest` reads each lemma; nothing else is in this file.
 
-* `put_off_named` and `put_off_bare`: no public call leaves IP waiting for no hop, nor waiting at all on a link without Ethernet.
-  Both are kept facts of PUTOFF's line (`PutOffStands`), to come as a field of `Stood`; `set_ip_addrs` is open there (#1449, #1477).
-* `put_off_waits4`: it is false while the text has no arm for a hop that may not be asked for yet (#1351, #1483). The rest of it
-  comes from the same kept facts.
-* `put_off_waits6`: it is false of the code until #901 and #1518 are mended, since Link then waits and asks nothing. -/
+* `put_off_named` and `put_off_bare`: no public call leaves IP waiting for no hop, nor waiting at all on a link without
+  Ethernet. It is open for a call that sets the IPv4 addresses.
+* `put_off_waits4`: false while the text has no arm for a hop that Link had no room to ask for, or whose link address it
+  dropped.
+* `put_off_waits6`: false of the code while Link lets a message wait for an IPv6 hop and asks nothing. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop

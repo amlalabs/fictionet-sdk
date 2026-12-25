@@ -4,7 +4,7 @@ import StackProofs.Top.Accept.FinalStands
 
 NOT PROVED. `tells` is the clause `Tells` of `Replay.next` for one call of a program, with the arm of its one "or" that the
 native state names (`DraftAsPlaced`). `late` is the field of `PollDoes` for a poll in which the device refused a frame: false
-of the code until #1335 and #750 are mended. `keepsProgram` is the ledger after the call (`KeepsProgram`, the part of what
+of the code, which then runs neither IP's timers nor TCP's behind that frame. `keepsProgram` is the ledger after the call (`KeepsProgram`, the part of what
 stands that is not proved for every call) for the calls the text does not show as a read. Nothing else is in this file.
 
 The other fields of `PollDoes` are not here. `link`, `ip` and `tcp` are proved (`CallRan.allDoneLink`, `allDoneIp`,
