@@ -355,8 +355,10 @@ fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source()
 /// queued on: 1472 octets of data over IPv4 on a link of 1500, 1452 over IPv6.
 #[test]
 fn a_set_never_polled_queues_no_datagram_past_the_link() {
-    let (mut iface, _) = on_link(1500);
+    let (mut iface, mut link) = on_link(1500);
     assert!(iface.set_ip_addrs(&[held(Address::V4(LOCAL), 24), held(v6(1), 64)]));
+    // Another set is polled until the IPv6 address may be used.
+    settle(&mut iface, &mut link, &mut sockets(), Instant::ZERO);
     let mut set = sockets();
     let h = set.add_udp().expect("a free row");
     let local = ListenEndpoint {
