@@ -97,7 +97,7 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix_with_paths
     (preservesSix : ∀ e ∈ es, IpNativeRoutedEv.PreservesSix e)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s' e6) q')
     (six : s'.host.six = s.host.six)
-    (limits : s'.host.address_limits = s.host.address_limits)
+    (limits : tableLimits s'.host = tableLimits s.host)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q'.paths)
     (clean : IpNativeStaticRoutes6Clean r6 q'.paths)
     (reasm : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q'.reasm)
@@ -125,7 +125,7 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix_with_paths
   exact { atSt with
     places := atSt.places.kept limits
     runs
-    inv := atSt.inv.of_shadowStep six limits shadowSix inv
+    inv := atSt.inv.of_shadowStep six (address_limits_eq limits) shadowSix inv
     noStale4 := noStale
     clean6 := clean
     lt1280NoV6 := fun mtu => by rw [six]; exact atSt.lt1280NoV6 mtu
@@ -145,7 +145,7 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix
     (preservesSix : ∀ e ∈ es, IpNativeRoutedEv.PreservesSix e)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s' e6) q')
     (six : s'.host.six = s.host.six)
-    (limits : s'.host.address_limits = s.host.address_limits)
+    (limits : tableLimits s'.host = tableLimits s.host)
     (redirect : redirOf s'.host = redirOf s.host)
     (routes : q'.paths.routes = st.q.paths.routes)
     (reasm : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q'.reasm)
@@ -191,7 +191,7 @@ theorem IpNativeUnifiedAt.arrive_packet_of_routed_shadow_state
   obtain ⟨s', actual, six, limits, shadow⟩ := sixLim_transport
     (f := fun ip => (ipTakes R MB).arrive ip now (.Packet packet))
     (fun ip configured limit => ip_takes_packet_arrive_sixLim ip now packet configured limit) arrive
-  refine ⟨s', actual, six, limits, shadow, atSt.of_routed_shadow_suffix run preservesSix ?_ six limits ?_ routes
+  refine ⟨s', actual, six, limits, shadow, atSt.of_routed_shadow_suffix run preservesSix ?_ six (ip_arrive_keeps_six_fit actual).2.1 ?_ routes
     reasm ?_ ?_ below above up down⟩
   · rwa [shadow]
   · change redirOf (withShadowSix s' e6).host = redirOf s.host

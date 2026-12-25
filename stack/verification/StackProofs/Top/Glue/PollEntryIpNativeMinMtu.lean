@@ -169,7 +169,7 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
     ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl, rfl⟩, trivial⟩
   have hAt : IpNativeEvolvedAt cfg [] [] [] six₀ (fun q => q = q₀) cfg [] [] [] []
       s.stack.ip [] [] st₀ := {
-    cfgBase := rfl, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := by unfold IpPlaces; rw [iface_new_address_limits hNew]; rfl
+    cfgBase := rfl, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := ⟨iface_new_table_limits hNew, rfl⟩
     runs := .nil hStart
     inv := hInv
     v6_entries := hV6

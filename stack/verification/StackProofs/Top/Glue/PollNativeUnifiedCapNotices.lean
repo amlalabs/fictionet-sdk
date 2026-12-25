@@ -37,7 +37,7 @@ theorem IpNativeUnifiedInv.link_parameters {c e4 e6 r4 r6 g4 g6 s q}
     (p : fictionet_interface_packets.LinkParameters) :
     ∃ host, Host.link_parameters (ipMem R MB) s.host p = ok host ∧
       host.now = s.host.now ∧ host.six = s.host.six ∧ redirOf host = redirOf s.host ∧
-      host.address_limits = s.host.address_limits ∧
+      tableLimits host = tableLimits s.host ∧
       IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 { s with host := host }
         { q with linkMtu6 := linkMtuAfter c.mtu.val q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p) } := by
   have cfgEq : s.host.config.mtu = c.mtu := inv.shadowRouted.mtuEq
@@ -60,7 +60,7 @@ theorem IpNativeUnifiedInv.link_parameters {c e4 e6 r4 r6 g4 g6 s q}
     rw [sameMtu, samePay] at shape1
     have pmax := shInv.pmax
     rw [shape1] at pmax
-    refine ⟨host, run, by rw [shape], by rw [shape], by rw [shape]; rfl, by rw [shape], ?_⟩
+    refine ⟨host, run, by rw [shape], by rw [shape], by rw [shape]; rfl, by rw [shape]; rfl, ?_⟩
     rw [shape]
     exact { inv with
       shadowRouted := { inv.shadowRouted with
@@ -218,7 +218,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
     (evW : Whole.Ev)
     (made : v = sixAfterReport st.q.six evW)
-    (hlim1 : s1.host.address_limits = s.host.address_limits)
+    (hlim1 : tableLimits s1.host = tableLimits s.host)
     (hCase : (∃ lp, evW = .linkMtu lp ∧
         q1 = { st.q with linkMtu6 := linkMtuAfter (st.hostConfig c₀).mtu6 st.q.linkMtu6 lp }) ∨
       (∃ ar, evW = .linkAddress ar ∧ q1 = st.q))
@@ -301,7 +301,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
     (evW : Whole.Ev)
     (made : v = sixAfterReport st.q.six evW)
-    (hlim1 : s1.host.address_limits = s.host.address_limits)
+    (hlim1 : tableLimits s1.host = tableLimits s.host)
     (hCase : (∃ lp, evW = .linkMtu lp ∧
         q1 = { st.q with linkMtu6 := linkMtuAfter (st.hostConfig c₀).mtu6 st.q.linkMtu6 lp }) ∨
       (∃ ar, evW = .linkAddress ar ∧ q1 = st.q))

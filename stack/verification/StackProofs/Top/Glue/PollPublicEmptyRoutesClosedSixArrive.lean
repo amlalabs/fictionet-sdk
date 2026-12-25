@@ -379,7 +379,7 @@ private theorem v6_gather_keeps_six_fit {R MB : Usize}
                       · cases (Library.ok_pair_inj hg).2; exact h1Same
 
 /-- Every successful native `Ip.Takes.arrive` return leaves `six.len`,
-`address_limits`, `config.mtu` and `programSet` unchanged. -/
+`tableLimits`, `config.mtu` and `programSet` unchanged. -/
 theorem ip_arrive_keeps_six_fit {R MB : Usize}
     {ip ip' : StackEffect.StackIp R MB} {now : U64}
     {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
