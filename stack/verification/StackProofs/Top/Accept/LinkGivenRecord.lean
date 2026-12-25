@@ -1,7 +1,7 @@
 import LinkLayer.Top.Given6
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Accept.RecordsOf
-import StackProofs.Top.Glue.PollWakeLinkBehind
+import StackProofs.Top.Glue.PollNetTraceLinkHeld
 
 /-! # IPv6 settings in the public Link record -/
 
@@ -49,20 +49,8 @@ theorem reached_given6 {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) (ethernet : m.base.medium = .Ethernet)
     {own : fictionet_layer_link.nd.Own} (held : own ∈ givenOwn state.ifaceState.stack.link) :
     LinkLayerForm.Given6 m.linkLog (LinkLayerState.bytes16 own.address) := by
-  obtain ⟨linkDue, linkClock, ipClock⟩ := reached.lower.ready
-  obtain ⟨now, atClock⟩ := reached.lower.lower.staged ⟨linkDue, linkClock, ipClock⟩ reached.lower.maxTime
-  have stage := atClock.link
-  change ((configuredLinkStagedClockLaws p.R p.MB m.base.linkCfg m.base.mtu m.base.medium True).cast
-    m.base.linkRel.symm).Stage _ _ _ _ at stage
-  rw [LinkStagedClockLaws.cast_stage] at stage
-  let link := (unlimitedStack state.ifaceState.stack).link
-  have rel : configuredLinkLogRelForMedium m.base.linkCfg m.base.mtu m.base.medium True
-      { link with now } m.linkLog m.linkEvents := by
-    by_cases same : link.now = now
-    · rw [← same]
-      exact (configuredLinkStagedClockLaws p.R p.MB _ _ _ True).to_rel stage same
-    · exact (configuredLinkStage_behind stage same).2
-  have here : own ∈ givenOwn { link with now } := held
+  obtain ⟨now, _, rel⟩ := reached.link_log_held
+  have here : own ∈ givenOwn { (unlimitedStack state.ifaceState.stack).link with now } := held
   rw [ethernet] at rel
   simp only [configuredLinkLogRelForMedium] at rel
   split at rel

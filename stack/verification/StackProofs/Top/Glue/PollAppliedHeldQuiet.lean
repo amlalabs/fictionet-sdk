@@ -3,10 +3,9 @@ import LinkLayer.Top.Form.DeviceMtu
 import LinkLayer.Top.HeldKept
 import StackProofs.Top.Glue.PollLinkUncalled
 import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
-import StackProofs.Top.Glue.PollNetTraceReached
+import StackProofs.Top.Glue.PollNetTraceLinkHeld
 import StackProofs.Top.Glue.PollNetTraceStepQuietEventCore
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesLower
-import StackProofs.Top.Glue.PollWakeLinkBehind
 
 /-! # A step that sets nothing keeps what the layers were given
 
@@ -52,50 +51,22 @@ variable {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : fictionet_layer_
   {s s' : StackDriven.LinkState} {l more : List LinkConfigEv} {h h' : List PollLinkEv}
 
 /-- Link keeps its addresses and its device's MTU while no setting is logged. -/
-private theorem link_given_kept (before : configuredLinkRelForMedium cfg mtu medium s l h)
-    (after : configuredLinkRelForMedium cfg mtu medium s' (l ++ more) h') (plain : ∀ e ∈ more, ¬ e.IsSetting) :
+private theorem link_given_kept (before : configuredLinkLogRelForMedium cfg mtu medium True s l h)
+    (after : configuredLinkLogRelForMedium cfg mtu medium True s' (l ++ more) h') (plain : ∀ e ∈ more, ¬ e.IsSetting) :
     SameGiven s s' ∧ s'.device_mtu = s.device_mtu := by
   have same {a b : U32} {n : Nat} (first : a.val = n) (last : b.val = n) : b = a :=
     UScalar.eq_of_val_eq (last.trans first.symm)
   cases medium with
   | Ip => exact ⟨before.1.same_given after.1 plain, same before.1.device_mtu after.1.device_mtu⟩
   | Ethernet =>
-    unfold configuredLinkRelForMedium at before after
+    unfold configuredLinkLogRelForMedium at before after
     by_cases six : 1280 ≤ mtu.val <;> simp only [six, ↓reduceIte] at before after
     · exact ⟨(LinkClockRel.of_linkConfigRel before.1).same_given (.of_linkConfigRel after.1) plain,
         same before.1.device_mtu after.1.device_mtu⟩
     · exact ⟨(DisabledV6EthClockRel.of_configRel before.1).same_given (.of_configRel after.1) plain,
         same before.1.device_mtu after.1.device_mtu⟩
 
-private theorem link_few (rel : configuredLinkRelForMedium cfg mtu medium s l h) : s.addresses_len.val ≤ 4 := by
-  cases medium with
-  | Ip => exact rel.1.addresses_few
-  | Ethernet =>
-    unfold configuredLinkRelForMedium at rel
-    by_cases six : 1280 ≤ mtu.val <;> simp only [six, ↓reduceIte] at rel <;> exact rel.1.addresses_few
-
-variable {p : PublicProfile}
-
-/-- Link stands at its log, at a clock of its own. -/
-private theorem link_stands {b : PublicBase p} {ipCfg e4 g4 g6 six ctor} {stack : Stack p.R p.MB} {target il ih}
-    (lower : ColdWildcardLowerAt b.link b.linkClock ipCfg e4 g4 g6 six ctor stack target l h il ih) :
-    ∃ now, configuredLinkRelForMedium b.linkCfg b.mtu b.medium { stack.link with now } l h := by
-  rcases lower with staged | aligned
-  · have stage := staged.link
-    rw [b.linkClock_stage] at stage
-    by_cases there : stack.link.now = target
-    · exact ⟨stack.link.now, (configuredLinkStagedClockLaws p.R p.MB _ _ _).to_rel stage there⟩
-    · exact ⟨target, (configuredLinkStage_behind stage there).2⟩
-  · exact ⟨stack.link.now, b.linkRel ▸ aligned.link⟩
-
 end Link
-
-/-- Link holds four IPv4 addresses or fewer. -/
-theorem PublicLowerReached.link_addresses_few {p : PublicProfile} {s : p.Iface} {m : PublicModel p}
-    (at_ : PublicLowerReached p s m) : s.stack.link.addresses_len.val ≤ 4 :=
-  have ⟨_, stands⟩ := link_stands at_.lower
-  have few := link_few stands
-  few
 
 /-- **A step that sets nothing** and shows the same keeps the addressing last applied in the layers. -/
 theorem AppliedHeld.quiet {p : PublicProfile} {before after : p.Iface} {m : PublicModel p}
@@ -107,8 +78,8 @@ theorem AppliedHeld.quiet {p : PublicProfile} {before after : p.Iface} {m : Publ
     (normal : ∀ e ∈ le, LinkEvNormal e) (linked : LinkedRecords lhe ihe) (quiet : ∀ e ∈ ie, IpEvQuiet e)
     (context : after.cx = before.cx := by rfl) (changed : after.changed = before.changed := by rfl) :
     AppliedHeld after m.applied := by
-  obtain ⟨_, first⟩ := link_stands at_.lower
-  obtain ⟨_, last⟩ := link_stands lower
+  obtain ⟨_, first⟩ := m.base.link_log_stands at_.lower
+  obtain ⟨_, last⟩ := m.base.link_log_stands lower
   have plain := linkConfigKept_logs_no_setting (m.base.linkRfc ▸ at_.lower.kept.1) (m.base.linkRfc ▸ lower.kept.1)
     normal (link_uncalled linked)
   have ⟨given, mtu⟩ := link_given_kept first last plain
