@@ -30,7 +30,7 @@ import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Tcp.LayerUnblocked
 import TcpLayer.Effect.Tcp.LayerWake
 import TcpLayer.Effect.Tcp.TakesArrive
-import TcpLayer.Effect.Tcp.TakesPull
+import TcpLayer.Top.Calls.Pull
 import TcpLayer.Effect.Tcp.ClearDeferred
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Top.CallForm.CookieClosedRows
@@ -713,11 +713,7 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
                     (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
     · -- pull
       intro s l h now ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, rowFacts, hk⟩
-      have hpull : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-          mem s now = ok (.Nothing, s) := by
-        simp only [TcpEffect.Tcp.takes_pull_eq]
-        simp [hrep_s]
-      refine ⟨.Nothing, s, [], hpull, ?_, (fun _ he => by cases he),
+      refine ⟨.Nothing, s, [], TcpTop.pull_nothing mem hrep_s, ?_, (fun _ he => by cases he),
         (fun _ => by rw [List.append_nil]; exact recov hnc hoq hprs hnd _),
         (fun _ h => by cases h)⟩
       rw [List.append_nil, show pulled (Bl := Bl) (Ab := Ab) (Rq := fictionet_core.layer.NoUnit)

@@ -20,7 +20,7 @@ import TcpLayer.Effect.Tcp.LayerEmit
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.LayerWake
 import TcpLayer.Effect.Tcp.TakeOwed
-import TcpLayer.Effect.Tcp.TakesPull
+import TcpLayer.Top.Calls.Pull
 import TcpLayer.Effect.Tcp.UnsentChosen
 import TcpLayer.Effect.Tcp.WriteReset
 import TcpLayer.Effect.Tcp.OwedWireLen
@@ -99,15 +99,7 @@ theorem tcp_meets_rfc_progress {Secret : Type}
   refine ⟨fun _ => 0, fun s => s.owed_len.val, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- pull = .Taken impossible while reports_owed = false
     intro s l h now s' ⟨_, _, hrep_s, _, _, _, _, _, _, _, _⟩ hpull
-    have hpull' : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-        mem s now = ok (.Nothing, s) := by
-      simp only [TcpEffect.Tcp.takes_pull_eq]
-      simp [hrep_s]
-    have hpull0 : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-        mem s now = ok (.Taken, s') := hpull
-    rw [hpull'] at hpull0
-    simp only [Result.ok.injEq, Prod.mk.injEq] at hpull0
-    cases hpull0.1
+    cases (Prod.mk.inj (ok_inj ((TcpTop.pull_nothing mem (now := now) hrep_s).symm.trans hpull))).1
   · intro _ _ _ _ _ _ _; exact Nat.le_refl 0
   · intro _ _ _ _ _ _ _; exact Nat.le_refl 0
   · -- prepare = none ∧ pull = .Nothing ⇒ wake = seq.FAR = U64.max
