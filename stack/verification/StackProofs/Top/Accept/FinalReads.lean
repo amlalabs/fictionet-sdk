@@ -16,7 +16,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
-namespace StackAccept.FinalOpen
+namespace StackAccept.CallRan
 
 open StackGlue.Poll StackAccept StackAcceptJoin
 
@@ -30,7 +30,7 @@ def readJoined : Reading → Bool
   | .hardware _ | .reassemblyTimeout _ | .source _ (some _) => true
   | _ => false
 
-theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items g r step) {what : Reading}
+theorem readsRest (c : CallRan codeOffsets s n call m next seen entries calls items g r step) {what : Reading}
     (said : step.call = .reads what) (rest : readJoined what = false) :
     ReadsTrue codeOffsets s (r.and (recordsSeen seen items)) g step what := by
   have shown := c.ran.shown
@@ -55,6 +55,6 @@ theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items 
     | Ok _ => exact readsTrue_udpStatus stands c.stood.idle c.stood.sizes minted ran step
     | Err _ => exact readsTrue_udpStatus_refused stands.reached stands.program ran r step
 
-#print axioms reads
+#print axioms readsRest
 
-end StackAccept.FinalOpen
+end StackAccept.CallRan

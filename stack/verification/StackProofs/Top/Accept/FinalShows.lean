@@ -111,8 +111,8 @@ theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items 
   | source remote answer =>
     cases answer with
     | some a => exact source _ g remote _ said
-    | none => exact FinalOpen.reads c said rfl
-  | _ => exact FinalOpen.reads c said rfl
+    | none => exact c.readsRest said rfl
+  | _ => exact c.readsRest said rfl
 
 theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (hold : RecordsHold codeOffsets s (r.and (recordsSeen seen items))) :
