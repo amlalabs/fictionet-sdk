@@ -36,16 +36,6 @@ def sockets.udp.UdpSockets.new
   Result (sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
     Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
   := do
-  ok
-    {
-      set,
-      udp,
-      entries,
-      count := 0#usize,
-      queue_entries,
-      queue_bytes,
-      payload4_max := core.num.Usize.MAX,
-      payload6_max := core.num.Usize.MAX
-    }
+  ok { set, udp, entries, count := 0#usize, queue_entries, queue_bytes }
 
 end fictionet_stack

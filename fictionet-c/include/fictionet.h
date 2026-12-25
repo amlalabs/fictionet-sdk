@@ -365,8 +365,8 @@ fnet_err_t fnet_bootstrap_close(fnet_net_t *net, fnet_bootstrap_t *bootstrap);
  * on the network (fnet_poll too) gives FNET_ERR_BUSY. */
 
 /* The send buffer's free room; commit n octets of it (0: none).
- * fnet_tcp_reserve gives FNET_ERR_INVALID_STATE before the handshake is
- * done, and FNET_ERR_WOULD_BLOCK when the buffer is full.
+ * Before the handshake is done the octets wait for it, as fnet_tcp_send's.
+ * fnet_tcp_reserve gives FNET_ERR_WOULD_BLOCK when the buffer is full.
  * FNET_ERR_INVALID_COUNT past the room or with no room out; any room out is
  * given back either way. */
 fnet_err_t fnet_tcp_reserve(fnet_net_t *net, fnet_tcp_stream_t stream, uint8_t **room,

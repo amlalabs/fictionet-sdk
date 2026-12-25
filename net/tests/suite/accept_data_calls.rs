@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use super::accept_socket_calls::{World, host, strangers, v4};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{IpAddress, IpEndpoint};
-use fictionet_net::{Error, Limits, Net, TcpStream, UdpMetadata};
+use fictionet_net::{Error, Limits, Net, TcpStream, UdpMetadata, UdpSocket};
 
 struct Dice(u64);
 
@@ -360,6 +360,37 @@ fn accept_data_calls_of_datagrams() {
     assert_eq!(socket.send_to(b"x", there), Err(dead));
     assert_eq!(socket.reserve(1, there).map(|room| room.len()), Err(dead));
     assert_eq!(socket.commit(), Err(dead));
+}
+
+/// The native run beside `ProgramOf.next`: the datagram a peek showed stays the one shown until it
+/// is taken, whatever arrives behind it, and a socket bound after a close sees none of the old ones.
+#[test]
+fn a_datagram_shown_stays_the_oldest_until_it_is_taken() {
+    let (mut w, _server) = open();
+    let (from, to) = (w.a.bind_udp(1000).unwrap(), w.b.bind_udp(2000).unwrap());
+    let there = IpEndpoint::new(v4(2), 2000);
+    let shown = |w: &World, to: &UdpSocket| w.b.udp(to).peek().map(|(lent, _)| lent.to_vec());
+    let mut out = [0; 16];
+
+    w.a.udp_mut(&from).send_to(b"one", there).unwrap();
+    w.a.udp_mut(&from).send_to(b"second", there).unwrap();
+    w.settle(20);
+    assert_eq!(shown(&w, &to), Ok(b"one".to_vec()));
+    assert_eq!(shown(&w, &to), Ok(b"one".to_vec()), "shown again");
+    w.a.udp_mut(&from).send_to(b"third", there).unwrap();
+    w.settle(21);
+    assert_eq!(shown(&w, &to), Ok(b"one".to_vec()), "after a delivery");
+    assert_eq!(w.b.udp_mut(&to).recv_from(&mut out).unwrap().0, 3);
+    assert_eq!(&out[..3], b"one", "the one shown is the one taken");
+    assert_eq!(shown(&w, &to), Ok(b"second".to_vec()), "then the next");
+
+    // Closed with two waiting: the next socket on the port is shown neither.
+    w.b.close(to).unwrap();
+    let next = w.b.bind_udp(2000).unwrap();
+    assert_eq!(shown(&w, &next), Err(Error::WouldBlock));
+    w.a.udp_mut(&from).send_to(b"fresh", there).unwrap();
+    w.settle(22);
+    assert_eq!(shown(&w, &next), Ok(b"fresh".to_vec()));
 }
 
 #[test]

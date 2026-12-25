@@ -1,0 +1,58 @@
+import StackProofs.Top.Accept.DialsAnswered
+import StackProofs.Top.Accept.DialsHeard
+import StackProofs.Top.Accept.DialSyns
+import StackProofs.Top.Accept.ListensPassive
+import StackProofs.Top.Accept.RoomsLent
+import StackProofs.Top.Accept.SettingReadsRun
+import StackProofs.Top.Accept.SettingsKept
+import StackProofs.Top.Accept.StandsAt
+import StackProofs.Top.Accept.TcpNamesCounted
+import StackProofs.Top.Accept.TcpSetsNamed
+import StackProofs.Top.Accept.UdpNamesHeld
+import StackProofs.Top.Glue.PollPublicUdpUnboundIdle
+import StackProofs.Top.Glue.PollReturnsTcpTable
+import StackProofs.Top.Glue.PollTcpLeavingKept
+
+/-! # What stands between two calls
+
+`StandsWith` is what a replay carries along a trace, with the model named. `StandsWith.step` (StandsStep) is its
+step. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll
+open StackAcceptJoin (HoldsSettings)
+
+variable {p : PublicProfile}
+
+/-- What a replay carries at a state, with the model named. -/
+structure StandsWith (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : PublicModel p) (g : Program)
+    (r : Records) : Prop where
+  reached : PublicReached p state m
+  records : RecordsOf n m r
+  program : ProgramOf o s state g r
+  table : PublicTcpTableKept p state.sockets.tcp
+  settings : SettingsHeld state g
+  holds : HoldsSettings s m
+  unowed : state.sockets.udp.udp.send_error = none
+  sets : SetsNamed r
+  listens : ListensPassive g r
+  lent : RoomsLent state g
+  leaving : TcpLeavingKept p.tcp state.sockets.tcp
+  counted : NamesCounted r
+  names : UdpNamesHeld state g
+  idle : UdpUnboundIdle p.udp state.sockets.udp
+  dials : DialsKept s g r
+  syns : DialSyns s.medium g r
+  heard : DialsHeard g r
+  answered : DialsAnswered s state g
+
+theorem StandsWith.standsAt {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
+    {g : Program} {r : Records} (stands : StandsWith o s n state m g r) : StandsAt o s n state g r :=
+  ⟨m, stands.reached, stands.records, stands.program, stands.table.ready⟩
+
+end StackAccept

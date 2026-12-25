@@ -497,7 +497,7 @@ theorem arrive_reset_step_with
     · exact time_le_clock_of_mem (receiveBytes := config.receive_bytes) (key := key) now he0 hte
     · simp only [List.mem_singleton] at he0; subst he0
       rw [hev1_time, Option.some.injEq] at hte; omega
-  have hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev1, ev2]) := by
+  have hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev1, ev2]) := by
     refine hclk.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs'_clk]; omega

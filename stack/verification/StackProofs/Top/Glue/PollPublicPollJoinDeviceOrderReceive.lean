@@ -203,7 +203,8 @@ theorem poll_ingress_single_recorded {start out : State} {timestamp : time.Insta
       IngressSingleReceive (recordingDevice driver) tcp udp acquiring active eff (ready.recorded a) frame answer
         (out.recorded b) := by
     cases run.receive with
-    | empty receive => exact (nothing_run receive).imp fun a _ again => .empty (ready := ready.recorded a) again
+    | empty receive total finish totalAfter =>
+      exact (nothing_run receive).imp fun a _ again => .empty (ready := ready.recorded a) again total finish totalAfter
     | frame receive total enter deliver leave release pull finish totalAfter =>
       exact (frame_run receive release).imp fun a _ ⟨_, taken, released⟩ =>
         .frame (ready := ready.recorded a) taken total enter deliver leave released pull finish totalAfter

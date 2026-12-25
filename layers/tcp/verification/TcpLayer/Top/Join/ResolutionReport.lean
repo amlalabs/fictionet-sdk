@@ -86,7 +86,7 @@ theorem RowsKept.of_report
             | Abort => rfl
             | Kept => rw [aborts] at flag; cases Library.ok_inj flag
           subst abort
-          exact (TcpEffect.hard_icmp_close_waiter closed (TcpEffect.icmp_abort_live icmp)).trans prior
+          exact (TcpEffect.hard_icmp_close_waiter closed (TcpEffect.icmp_abort_opening icmp)).trans prior
         · obtain rfl := Library.ok_inj closed
           exact prior
       split at run <;> obtain rfl := Library.ok_inj run <;>

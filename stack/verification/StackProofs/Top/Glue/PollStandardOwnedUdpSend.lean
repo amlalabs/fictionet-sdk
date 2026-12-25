@@ -68,25 +68,23 @@ private theorem push_nonempty (q : TxQueue)
   obtain ⟨at', waited, meta', pay', result⟩ := run.joined success
   exact ⟨q', at', waited, meta', pay', success ▸ runRan, result⟩
 
-private theorem send_ends (s : OwnedUdp) (row : Row) (fromPort toPort : U16)
+private theorem send_ends (row : Row) (fromPort toPort : U16)
     (ip : Array U8 4#usize) (data : Slice U8)
     (sourcePort : row.port = fromPort) (loc : row.address = none)
     (check4 : row.checked4 = .Unchecked)
     (fromValid : fromPort ≠ 0#u16) (toValid : toPort ≠ 0#u16)
     (remoteValid : core.num.U32.from_be_bytes ip ≠ 0#u32)
-    (payload4Max : s.payload4_max = core.num.Usize.MAX) :
+    {limits : Usize × Usize} (short : data.length ≤ limits.1.val) :
     sockets.udp_calls.ends_of metaRead metaWrite payloadRead payloadWrite row
-      ⟨⟨.V4 ip, toPort⟩, none⟩ data.len (s.payload4_max, s.payload6_max) =
+      ⟨⟨.V4 ip, toPort⟩, none⟩ data.len limits =
       ok (.Ok (wildcardAddress, .V4 ip, .Unchecked)) := by
-  have sizeOk : ¬ data.len > core.num.Usize.MAX := by
-    change ¬ core.num.Usize.MAX.val < data.len.val
-    have maxValue : core.num.Usize.MAX.val = Usize.max := rfl
-    rw [maxValue]
-    scalar_tac
+  have sizeOk : ¬ data.len > limits.1 := by
+    change ¬ limits.1.val < data.length
+    omega
   unfold sockets.udp_calls.ends_of
   simp only [sourcePort, fromValid, toValid, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
-    lift, Std.bind_ok, remoteValid, payload4Max, loc, check4]
-  change (if data.len > core.num.Usize.MAX then _ else _) = _
+    lift, Std.bind_ok, remoteValid, loc, check4]
+  change (if data.len > limits.1 then _ else _) = _
   simp only [sizeOk, ↓reduceIte]
 
 private theorem mutable_row (s : OwnedUdp) (row : Row)
@@ -107,7 +105,7 @@ private theorem mutable_row (s : OwnedUdp) (row : Row)
 private def afterSend (s : OwnedUdp) (row : Row) (entry : sockets.UdpEntry) (q : TxQueue) : OwnedUdp :=
   let rows := alloc.vec.Vec.mk (s.udp.rows.slice.set_opt 0#usize (some { row with tx := q }))
   let t := alloc.vec.Vec.mk (s.entries.slice.set_opt 0#usize
-    (some { entry with pending := { entry.pending with len := core.num.Usize.MAX, bootstrap := false } }))
+    (some { entry with pending := { entry.pending with len := core.num.Usize.MAX } }))
   { s with udp := { s.udp with rows }, entries := t }
 
 private theorem send_slice_first (s : OwnedUdp) (h : sockets.UdpHandle) (row : Row)
@@ -117,19 +115,18 @@ private theorem send_slice_first (s : OwnedUdp) (h : sockets.UdpHandle) (row : R
     (entryRead : s.entries.slice.val[0]? = some entry)
     (rowRead : s.udp.rows.slice.val[0]? = some row) (loc : row.address = none) (ordinary : row.bootstrap = .Off)
     (mode : entry.df_mode ≠ .Do)
-    (ends : sockets.udp_calls.ends_of metaRead metaWrite payloadRead payloadWrite row
-      ⟨⟨.V4 ip, toPort⟩, none⟩ data.len (s.payload4_max, s.payload6_max) =
-      ok (.Ok (wildcardAddress, .V4 ip, .Unchecked)))
     (push : Queue.push metaRead metaWrite payloadRead payloadWrite row.tx wildcardAddress
       (.V4 ip) toPort (.Outbound row.port .Unchecked 0#u8 entry.hop_limit entry.df_mode) data =
-      ok (true, q')) {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) (hSrc : st.sources.1 ≠ 0#u32) :
+      ok (true, q')) {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) (hSrc : st.sources.1 ≠ 0#u32)
+    (ends : sockets.udp_calls.ends_of metaRead metaWrite payloadRead payloadWrite row
+      ⟨⟨.V4 ip, toPort⟩, none⟩ data.len (udpLimits st) = ok (.Ok (wildcardAddress, .V4 ip, .Unchecked))) :
     sockets.udp_calls.UdpSockets.send_slice udpMemory s st h data ⟨⟨.V4 ip, toPort⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ =
       ok (.Ok (), afterSend s row entry q') := by
   have mutRow := mutable_row s row rowRead
   exact udpSockets_send_slice_of_push (es := s.entries.slice) (entriesBack := alloc.vec.Vec.mk) handle rfl entryRead
     (.of_not_do mode (rowsLawful_row_of_row_mut (vecUdpStorageLaws .Off).rows mutRow)
       ((udpEndsFrom_every (asked := ⟨⟨.V4 ip, toPort⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩) loc ⟨rfl, ordinary⟩).trans ends)
-      (.inr (udpStackHolds_v4_zero hSrc))) mutRow push
+      (by simp) (udpStackHolds_v4_zero hSrc)) mutRow push
 
 /-- Call public `send_slice` through the owned socket set's mutable UDP view. -/
 def ownedUdpSend (ss : AppVecSockets) {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) (h : sockets.UdpHandle) (data : Slice U8)
@@ -172,7 +169,7 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
     ∃ (s₃ s₄ s₅ : AppVecSockets) (rowA rowB : Row) (m : Meta) (met : Slice Meta) (pay payloadRun : Slice U8),
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 → data.length ≤ (udpLimits st).1.val →
         ownedUdpSend s₄ st a data ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), s₅)) ∧
       s₅.udp.udp.rows.slice.val = [rowA, rowB] ∧
       rowA.port = portA ∧ rowB.port = portB ∧
@@ -190,7 +187,7 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
       m.len = data.len ∧ OwnedSocketIdle s₅ ∧ s₅.udp.count = 2#usize ∧
       rowA.remote = none ∧ OwnedUdpReceiveSpace rowB := by
   obtain ⟨s₃, s₄, rowA, rowB, bindA, bindB, rows, atA, atB, _, emptyRxA, emptyRxB, emptyTxA, emptyTxB,
-    addrA, checkedA, txStart, txTail, metaSize, paySize, entries, payload4Max, lookupA, addrB, idle, count, remoteA, spaceB, ordinaryA, _⟩ :=
+    addrA, checkedA, txStart, txTail, metaSize, paySize, entries, lookupA, addrB, idle, count, remoteA, spaceB, ordinaryA, _⟩ :=
     standard_owned_udp_pair_bind start pair portA portB nonzeroA nonzeroB differentPorts
   let e := { sockets.UdpEntry.EMPTY with tag := a.tag, generation := 1#u32, state := sockets.Use.Named }
   have firstEntry : s₄.udp.entries.slice.val[0]? = some e := by rw [entries, pair.entries]; rfl
@@ -202,14 +199,14 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
   let next := afterSend s₄.udp rowA e q'
   let s₅ : AppVecSockets := { s₄ with udp := next }
   let rowA' := { rowA with tx := q' }
-  have ends := send_ends s₄.udp rowA portA portB ip data atA addrA checkedA nonzeroA nonzeroB
-    remoteValid payload4Max
   have notDo : e.df_mode ≠ .Do := by
     change sockets.UdpEntry.EMPTY.df_mode ≠ .Do
     unfold sockets.UdpEntry.EMPTY
     nofun
-  have run := fun (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS) (hSrc : st.sources.1 ≠ 0#u32) =>
-    send_slice_first s₄.udp a rowA e data ip portB q' lookupA firstEntry firstRow addrA ordinaryA notDo ends push st hSrc
+  have run := fun (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS) (hSrc : st.sources.1 ≠ 0#u32)
+      (short : data.length ≤ (udpLimits st).1.val) =>
+    send_slice_first s₄.udp a rowA e data ip portB q' lookupA firstEntry firstRow addrA ordinaryA notDo push st hSrc
+      (send_ends rowA portA portB ip data atA addrA checkedA nonzeroA nonzeroB remoteValid short)
   have afterRows : s₅.udp.udp.rows.slice.val = [rowA', rowB] := by
     change (s₄.udp.udp.rows.slice.set_opt 0#usize (some rowA')).val = _
     rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some, rows]
@@ -218,9 +215,9 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
     apply congrArg alloc.vec.Vec.mk
     apply Slice.ext
     change (s₄.udp.entries.slice.set_opt 0#usize
-      (some { e with pending := { e.pending with len := core.num.Usize.MAX, bootstrap := false } })).val =
+      (some { e with pending := { e.pending with len := core.num.Usize.MAX } })).val =
       s₂.udp.entries.slice.val
-    have noPlace : { e.pending with len := core.num.Usize.MAX, bootstrap := false } = e.pending := by
+    have noPlace : { e.pending with len := core.num.Usize.MAX } = e.pending := by
       unfold e sockets.UdpEntry.EMPTY sockets.udp.Pending.NONE
       rfl
     rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some, entries, pair.entries, noPlace]
@@ -240,7 +237,7 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
     UdpQueue.front_run_view metaRead metaWrite payloadRead payloadWrite queued.view
   have exactBytes := octets.trans queued.newest
   exact ⟨s₃, s₄, s₅, rowA', rowB, _, meta', pay', payloadRun, bindA, bindB,
-    fun RS MS st hSrc => send_owned s₄ a data _ next (run RS MS st hSrc), afterRows, atA, atB, queued.view,
+    fun RS MS st hSrc short => send_owned s₄ a data _ next (run RS MS st hSrc short), afterRows, atA, atB, queued.view,
     rfl, rfl, rfl, UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite queued.view,
     reads, exactBytes, exactBytes ▸ bytes, emptyRxA, emptyRxB, emptyTxB, keptEntries,
     (sameLookup a).trans firstLookup, (sameLookup b).trans secondLookup, addrA, addrB,

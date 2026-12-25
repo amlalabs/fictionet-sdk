@@ -26,6 +26,7 @@ fictionet_layer_tcp.stream.Tcp.readable
 fictionet_layer_tcp.stream.Tcp.row_can_send
 fictionet_layer_tcp.stream.Tcp.row_may_recv
 fictionet_layer_tcp.stream.Tcp.row_may_send
+fictionet_layer_tcp.stream.Tcp.row_takes_send
 fictionet_layer_tcp.stream.Tcp.row_ready
 fictionet_layer_tcp.stream.Tcp.row_state
 fictionet_layer_tcp.stream.Tcp.send_room

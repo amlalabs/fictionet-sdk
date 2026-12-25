@@ -3,16 +3,9 @@ import StackProofs.Top.Glue.PollPublicWakeReads
 
 /-! # `ProgramOf.settled` across the non-poll public calls
 
-NOT PROVED: `poll` and `poll_egress` (the two sending polls, whose ledger sets `settledAt` to
-`some step.now` whenever the device refused no frame). `ProgramOf.settled` is false of the native
-code after a sending poll in three verified cases:
-* IP: `lower_drain` stops when `prepare_lower_ip` drops an unsendable ICMP message with no link
-  frame queued, leaving a queued ICMP message behind with `Ip::wake() = 0`.
-* UDP: `udp_turn` stops when emitting a sendable front datagram exposes an unsendable datagram
-  behind it (or `sync6` in `pull_phase` syncs sockets without re-pulling), leaving a queued
-  datagram behind with `Udp::wake() = 0`.
-* Link: an IPv6 neighbour eviction during `egress_loop` queues an unreachable notice on
-  `link.owed_up` with no post-egress pull, leaving `Link::wake() = 0`.
+NOT PROVED: `poll` and `poll_egress`, whose ledger sets `settledAt` when the device refused no frame. It is false of
+the code in one case: an IPv6 neighbour evicted during the egress leaves a notice for IP with Link, and Link's
+wake is then 0.
 
 PROVED HERE: `ProgramOf.settled` (`SettledOf`) at start and across every non-sending-poll public
 call — every call whose `Program.after` clears `settledAt` to `none`, every read call, `poll_at`,

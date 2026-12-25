@@ -128,6 +128,20 @@ fn names_are_unique_across_places() {
 }
 
 #[test]
+fn a_host_that_gave_its_last_name_has_none_left() {
+    let mut h = made_rows(2, BYTES, 1);
+    assert!(h.names_left());
+    h.generation = u64::MAX - 1;
+    assert!(h.names_left(), "one name is left");
+    assert_eq!(listen(&mut h, 0, 80).generation, u64::MAX);
+    assert!(!h.names_left());
+    assert_eq!(
+        try_listen(&mut h, 1, 81),
+        TcpHostAnswer::Refused(TcpError::InsufficientResources)
+    );
+}
+
+#[test]
 fn only_a_closed_row_settles() {
     let mut h = made_rows(1, BYTES, 1);
     let n = listen(&mut h, 0, 80);

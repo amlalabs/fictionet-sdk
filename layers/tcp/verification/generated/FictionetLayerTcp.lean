@@ -873,7 +873,9 @@ public import FictionetLayerTcp.Groups.stream_Tcp_row_ready
 public import FictionetLayerTcp.Groups.stream_Tcp_row_state
 public import FictionetLayerTcp.Groups.user_Conn_in_use
 public import FictionetLayerTcp.Groups.stream_Tcp_in_use_loop
+public import FictionetLayerTcp.Groups.stream_Tcp_names_left
 public import FictionetLayerTcp.Groups.stream_Tcp_row_may_send
+public import FictionetLayerTcp.Groups.stream_Tcp_row_takes_send
 public import FictionetLayerTcp.Groups.stream_Tcp_row_may_recv
 public import FictionetLayerTcp.Groups.stream_Tcp_row_can_send
 public import FictionetLayerTcp.Groups.stream_Tcp_write_send_at

@@ -388,7 +388,7 @@ theorem accepted_handoff_of_selected
     (unmapped : TcpEffect.mappedOf net = false) {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (timing : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu host l)
+    (timing : ClockInv mem laws config key cookieKey deviceMtu host l)
     (atClock : host.clock = clock)
     (network : network_of src dst = ok (some net))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)

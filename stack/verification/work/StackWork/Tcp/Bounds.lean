@@ -135,6 +135,9 @@ def rowStateBound : Nat := 3
 /-- `row_may_send`: one row read. -/
 def rowMaySendBound : Nat := 2
 
+/-- `row_takes_send`: one row read. -/
+def rowTakesSendBound : Nat := 6
+
 /-- `row_may_recv`: one row read. -/
 def rowMayRecvBound : Nat := 2
 

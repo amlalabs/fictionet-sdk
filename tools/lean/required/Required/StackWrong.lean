@@ -56,6 +56,8 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.taught_keeps_other_holds
   StackAccept.taught_keeps_others
   StackAccept.other_datagram_unsent_refuted
+  StackAccept.other_unsent_error_refuted
+  StackAccept.silent_unsent_refuted
   StackAccept.link_hands_no_failure
   StackAccept.ip_gets_no_advice
   StackAccept.jumbo_fragment_dropped_refuted

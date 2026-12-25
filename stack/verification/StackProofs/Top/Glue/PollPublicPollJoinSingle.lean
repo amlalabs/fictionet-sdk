@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicPollJoinArrivalMark
 import StackProofs.Top.Glue.PollPublicPollJoinCalls
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
 
@@ -15,7 +16,7 @@ variable {p : PublicProfile} (laws : PublicPollStepLaws p)
 include laws
 
 /-- The switch that lets IP take an IPv4 address, made on the acquiring path only. -/
-private theorem acquiring_if {state : p.State} {acquiring active : Bool} {next : Stack p.R p.MB}
+theorem public_acquiring_if_ran {state : p.State} {acquiring active : Bool} {next : Stack p.R p.MB}
     (run : (if acquiring then Stack.set_acquiring4 state.ifaceState.stack active else ok state.ifaceState.stack) =
       ok next) {m : PublicModel p} (at_ : PublicPollAt p state m) (synced : PublicSynced p state m) :
     PublicQuiet p state (state.withStack next) m
@@ -73,15 +74,24 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
     rintro ⟨first, routes, pull, sockets_, a, b, rfl⟩ c
     exact ⟨eff, timed, cfg, acquiring, active, ready, frame, answer, next, first, routes, pull, y, run, sockets_, a, b, c, rfl⟩
   cases received : run.receive with
-  | @empty dev none_ =>
+  | @empty dev _ _ _ _ none_ _ finish _ =>
     refine PublicPollMade.then entered
-      (d₂ := fun events => events = []) (made₂ := SingleFrameSteps p acquiring active eff ready) (fun m' _ at_ _ => ?_) ?_ listed
-    · refine PublicPollMade.map (PublicPollRan.madeNone at_ (e := fun _ => True) ⟨m', [], .refl m', rfl, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here),
-        (fun _ here => nomatch here), rfl,
-        (PublicPollKept.of_none (before := ready) (after := { ready with dev }) rfl rfl (.refl _)).tells fun _ => nofun,
-        .same rfl rfl rfl rfl,
-        at_.of_same_link rfl rfl rfl at_.lower at_.tcp at_.udp at_.crossed at_.synced, trivial, rfl, rfl, rfl⟩)
-          fun _ none => by rw [show _ = [] from none]; exact .empty none_
+      (d₂ := fun events => events = []) (made₂ := SingleFrameSteps p acquiring active eff ready)
+      (fun m' _ at_ synced => ?_) ?_ listed
+    · have asked : PublicPollMade p ready { ready with dev } m' (fun events => events = []) (PublicNoSteps p)
+          (PublicSynced p { ready with dev }) :=
+        PublicPollRan.madeNone at_ ⟨m', [], .refl m', rfl, rfl, (fun _ here => nomatch here),
+          (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
+          PublicPollKept.of_none (before := ready) (after := { ready with dev }) rfl rfl (.refl _),
+          .same rfl rfl rfl rfl, at_.of_same_link rfl rfl rfl at_.lower at_.tcp at_.udp at_.crossed at_.synced, synced,
+          rfl, rfl, rfl⟩
+      refine ((asked.then (made₂ := PublicNoSteps p) (told := True) (fun _ _ at_ synced => ((PublicPollRan.madeNone at_
+        ((laws.finishPoll (before := { ready with dev }) finish rfl _ at_ synced).arrivalMark _)).weaken
+          (d := fun events => events = []) (fun _ quiet => quiet.1) fun _ _ _ _ => trivial).tells fun _ => trivial) ?_ ?_
+            fun _ => .inr trivial).map (made₁ := PublicNoSteps p)
+              fun _ none => by rw [show _ = [] from none]; exact .empty none_).tells fun _ => nofun
+      · rintro _ _ rfl rfl; rfl
+      · rintro _ _ rfl rfl; rfl
     · rintro _ _ ⟨rfl, _⟩ rfl
       exact device _ rfl
   | @frame taken dev released opened delivered cleared final arrived pulled last quiet swept _ _ receive _ enter deliver
@@ -91,7 +101,7 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
         PublicQuiet p ready (ready.withStack opened) m
           (· = if acquiring then [acquiringStep p active ready.ifaceState.stack opened] else [])
           (PublicSynced p (ready.withStack opened)) :=
-      acquiring_if laws (state := ready) enter at_ synced
+      public_acquiring_if_ran laws (state := ready) enter at_ synced
     have delivers {m : PublicModel p} (at_ : PublicPollAt p (ready.withStack opened) m)
         (synced : PublicSynced p (ready.withStack opened) m) :
         PublicPollMade p (ready.withStack opened) ⟨{ ready.ifaceState with stack := delivered }, released, arrived⟩ m
@@ -111,7 +121,7 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
           (fun steps => ∃ z, PullSteps p cleared arrived z ∧
             steps = (if acquiring then [acquiringStep p false delivered cleared] else []) ++ z)
           (PublicSynced p ⟨final, released, last⟩) :=
-      ((acquiring_if laws (state := ⟨{ ready.ifaceState with stack := delivered }, released, arrived⟩) leave at_
+      ((public_acquiring_if_ran laws (state := ⟨{ ready.ifaceState with stack := delivered }, released, arrived⟩) leave at_
         synced).then (made := fun steps => ∃ z, PullSteps p cleared arrived z ∧
             steps = (if acquiring then [acquiringStep p false delivered cleared] else []) ++ z)
           (fun _ _ at_ synced => public_pull_phase_ran laws

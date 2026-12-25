@@ -52,8 +52,7 @@ theorem CallRows.of_open (laws : TcpStorageLaws mem) {s s1 after : Tcp M Bf Rn R
     ((slot_write laws select written).2.2 _ mid).2 holder listening front
   have grown := TcpLayerScoreboard.add_ok _ _ _ next
   rw [generation] at grown
-  have one : (1#u64).val = 1 := rfl
-  omega
+  exact grown
 
 theorem callRows_host_open_passive (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)

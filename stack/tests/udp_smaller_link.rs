@@ -1,7 +1,8 @@
 //! A socket set queues datagrams on one interface and is then polled on an
 //! interface of a smaller link MTU. Each datagram that no longer fits is
 //! refused at its socket's turn, and that socket reads the size that goes:
-//! none for IPv6 on a link under 1280 octets (RFC 8200 section 5).
+//! none for IPv6 on a link under 1280 octets (RFC 8200 section 5). A set
+//! that was never polled takes no datagram that is too long for the link.
 
 use std::collections::VecDeque;
 
@@ -15,7 +16,7 @@ use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::sockets::{
     Capacities, Endpoint, ListenEndpoint, SocketSet, TcpEntry, TcpMemory, UdpEntry, UdpError,
-    UdpMemory, UdpTo,
+    UdpMemory, UdpSendError, UdpTo,
 };
 use fictionet_stack::time::Instant;
 use fictionet_stack::{GivenCidr, STANDARD_MESSAGES, STANDARD_REASSEMBLY};
@@ -350,4 +351,37 @@ fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source()
         [(&OTHER[..], &b"small"[..]), (&OTHER[..], &b"after"[..])]
     );
     assert_eq!(set.udp_mut().take_error(second), Ok(None));
+}
+
+/// A set that was never polled holds a datagram to the interface it is
+/// queued on: 1472 octets of data over IPv4 on a link of 1500, 1452 over IPv6.
+#[test]
+fn a_set_never_polled_queues_no_datagram_past_the_link() {
+    let (mut iface, mut link) = on_link(1500);
+    assert!(iface.set_ip_addrs(&[held(Address::V4(LOCAL), 24), held(v6(1), 64)]));
+    // Another set is polled until the IPv6 address may be used.
+    settle(&mut iface, &mut link, &mut sockets(), Instant::ZERO);
+    let mut set = sockets();
+    let h = set.add_udp().expect("a free row");
+    let local = ListenEndpoint {
+        address: None,
+        port: 1000,
+    };
+    set.udp_mut().bind(h, local).expect("bound");
+    for (address, source, most) in [(PEER, Address::V4(LOCAL), 1472), (v6(2), v6(1), 1452)] {
+        let to = UdpTo {
+            remote: Endpoint {
+                address,
+                port: 2000,
+            },
+            local: Some(source),
+        };
+        let data = vec![7; most + 1];
+        let udp = set.udp_mut();
+        assert_eq!(
+            udp.send_slice(iface.stack(), h, &data, &to),
+            Err(UdpSendError::TooLarge)
+        );
+        assert_eq!(udp.send_slice(iface.stack(), h, &data[1..], &to), Ok(()));
+    }
 }

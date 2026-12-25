@@ -33,9 +33,9 @@ theorem TcpTopInv.cookies_none_of {config : memory.Config} {key : Std.Array U8 3
     s.cookies = none := by
   rw [rel.clock_inv.cookie_key_sync, noCookie]
 
-theorem ClockInv.cookies_none_of {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem ClockInv.cookies_none_of {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    (clock : ClockInv mem laws receiveBytes key cookieKey deviceMtu s l) (noCookie : cookieKey = none) :
+    (clock : ClockInv mem laws config key cookieKey deviceMtu s l) (noCookie : cookieKey = none) :
     s.cookies = none := by
   rw [clock.cookie_key_sync, noCookie]
 

@@ -90,7 +90,7 @@ theorem probe_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment p.remoteSocket.address p.localSocket.address (y.input ym)))
     -- The host the take leaves (part (c)) and its slot `at_`.
-    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2
+    (hclk' : ClockInv mem laws config key cookieKey deviceMtu s2
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym)))
     (hq' : HostQueueInv mem laws s2 (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym)))
     (hs2_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =

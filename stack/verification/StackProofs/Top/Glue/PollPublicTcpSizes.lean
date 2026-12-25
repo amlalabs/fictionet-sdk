@@ -31,6 +31,7 @@ structure TcpSizesKept (before after : p.TcpTable) : Prop where
 
 private theorem tcpSizesKept_frame (before : p.TcpTable) : TcpSettingsFrame p.tcp (TcpSizesKept before) where
   same kept same := ⟨same.receive.trans kept.receive, same.send.trans kept.send⟩
+  forgot _ kept := ⟨kept.receive, kept.send⟩
   written kept _ _ := ⟨kept.receive, kept.send⟩
 
 private theorem tcpSizesKept_set (before : p.TcpTable) : TcpSettingsSet p.tcp (TcpSizesKept before) := by

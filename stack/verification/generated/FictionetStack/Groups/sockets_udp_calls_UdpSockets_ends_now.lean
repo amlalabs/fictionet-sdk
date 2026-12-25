@@ -4,13 +4,14 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.bootstrap_send
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_UdpSendError
-public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_limits_to
 public import FictionetStack.Groups.sockets_udp_calls_ends_of
+public import FictionetStack.Groups.sockets_udp_calls_limits_to
 public import FictionetStack.Groups.sockets_udp_calls_sourced
 public import FictionetStack.Groups.sockets_udp_calls_unheld
 public section
@@ -48,8 +49,7 @@ def sockets.udp_calls.UdpSockets.ends_now
     sockets.udp.UdpSendError)
   := do
   let limits ←
-    sockets.udp_calls.UdpSockets.limits_to UdpMemoryInst self stack df_mode
-      «to».remote.address
+    sockets.udp_calls.limits_to stack df_mode «to».remote.address
   let o ←
     UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
       self.udp.rows «at»
@@ -67,7 +67,7 @@ def sockets.udp_calls.UdpSockets.ends_now
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let («local», _, source) := val
+      let («local», remote, source) := val
       let b ←
         match source with
         | fictionet_layer_udp.SourceCheck.Unchecked => ok false
@@ -75,13 +75,17 @@ def sockets.udp_calls.UdpSockets.ends_now
         | fictionet_layer_udp.SourceCheck.Unspecified => ok true
         | fictionet_layer_udp.SourceCheck.Revoked => ok false
         | fictionet_layer_udp.SourceCheck.Withdrawn => ok false
-      if b
-      then ok (core.result.Result.Ok val)
-      else
-        let b1 ← sockets.udp_calls.unheld stack «local»
-        if b1
-        then ok (core.result.Result.Err sockets.udp.UdpSendError.Unaddressable)
-        else ok (core.result.Result.Ok val)
+      let refused ←
+        if b
+        then
+          do
+          let b1 ←
+            fictionet_layer_udp.bootstrap_send row.bootstrap «local» remote
+          ok (¬ b1)
+        else sockets.udp_calls.unheld stack «local»
+      if refused
+      then ok (core.result.Result.Err sockets.udp.UdpSendError.Unaddressable)
+      else ok (core.result.Result.Ok val)
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         (fictionet_core.addresses.Address × fictionet_core.addresses.Address

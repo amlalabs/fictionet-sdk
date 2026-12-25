@@ -132,7 +132,7 @@ theorem bare_ip_loopback_three_tcp_poll1
       f.ifaceNew f.ifaceSetIpAddrs f.deviceMtu f.mediumIp f.sources4 f.stackSizes f.v4Head f.v4Len
       loopback_zero_instant_ms
   have hGenNe0 : f.iface1.stack.config_gen ≠ 0#u64 := hQuiet0.configGenNz
-  obtain ⟨udpSynced, hSyncCall, hSyncedUdpCnt, hSyncedUdpErr, hSyncedUdpDef, _, _⟩ :=
+  obtain ⟨udpSynced, hSyncCall, hSyncedUdpCnt, hSyncedUdpErr, hSyncedUdpDef⟩ :=
     bare_ip_loopback_sync_sockets_slow_empty_udp f.iface1 opened.ssConnect hQuiet0
       f.deviceMtu opened.hostDeviceMtu opened.hostDeferredMask
       (by rw [opened.configGenEq]; decide)
@@ -162,13 +162,10 @@ theorem bare_ip_loopback_three_tcp_poll1
       ok (true, ss1) := by
     unfold sockets.upper.SocketSet.finish_egress_poll
     rw [show ssSent.tcp.touched = true from rfl, ite_eq_left rfl]
-    apply thenOk2 (a := ssSent.tcp.epoch) (b := false)
+    apply thenOk2 (a := ssSent.tcp.entries) (b := (ssSent.tcp.epoch, false))
       (by rw [show ssSent.tcp.room_given = false from opened.tcpRoomGiven,
         ite_eq_right (by decide : ¬ false = true)])
-    rw [show ssSent.tcp.pending = false from opened.tcpPending,
-      ite_eq_right (by decide : ¬ false = true)]
-    congr 1
-    simp [ss1, ssSent, ssEgress, ssSynced, opened.tcpCalled, opened.tcpRoomGiven]
+    simp [ss1, ssSent, ssEgress, ssSynced, opened.tcpCalled, opened.tcpRoomGiven, opened.tcpPending]
   have hEgress := bare_ip_loopback_egress_one_tcp_frame_multi f.iface1 ssEgress ss1
     synTx.hostPrep synTx.hostAfter opened.listenRow synTx.rowAfter (some f.closedRow)
     loopbackSynIpSend 32#usize 52#usize

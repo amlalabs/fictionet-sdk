@@ -192,7 +192,7 @@ theorem coldWildcard_finish_egress_poll_udp {before after : Sockets} {swept : Bo
     rfl
   | true =>
     rw [touched, ite_eq_left rfl] at finish
-    obtain ⟨⟨_, _⟩, _, finish⟩ := Library.bind_ok_inv finish
+    obtain ⟨⟨_, _, _⟩, _, finish⟩ := Library.bind_ok_inv finish
     simp only [Std.uncurry_apply_pair] at finish
     cases pending : before.tcp.pending with
     | false =>

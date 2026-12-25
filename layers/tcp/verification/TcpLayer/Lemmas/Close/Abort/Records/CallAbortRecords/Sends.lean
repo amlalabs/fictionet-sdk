@@ -315,7 +315,7 @@ theorem call_abort_sends_finish
       ∀ c ∈ cs' n, ∀ y m, (c.start = .reopened ∧
         c.carried.getLast? = some (.entry (.received y m))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false)
-    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu { s with clock := now1, rows := t_rows, reports_owed := b }
+    (hclk' : ClockInv mem laws config key cookieKey deviceMtu { s with clock := now1, rows := t_rows, reports_owed := b }
       (l ++ [.abortOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId nm.row r) inc.pair tx more]))
     (hq' : HostQueueInv mem laws { s with clock := now1, rows := t_rows, reports_owed := b }
       (l ++ [.abortOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId nm.row r) inc.pair tx more]))

@@ -405,7 +405,7 @@ theorem lastAck_close_step
     rcases he with h0 | rfl
     · rw [← hxt]; exact hhost_le3 e h0 ta hta
     · simp [xr, er, HostEv.time, Ev.time, Entry.time] at hta; omega
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' l' := by
+  have hClk' : ClockInv mem laws config key cookieKey deviceMtu s' l' := by
     refine hClk.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
       case resets => exact fun before => before.append (.append (.of_hosts _ _) (.of_none rfl))

@@ -149,9 +149,10 @@ private theorem ended_in_turn {turn : layer.Turn} {went : iface.Went} {device : 
         .sent asked endpoints octets, _, position, upper.crossing,
         _, found, mapped, rank⟩
 
-/-- What a step of TCP leaves: its units, and no datagram that ended as sent. -/
+/-- What a step of TCP leaves: its units, no datagram that ended as sent, and beside a unit nothing that passed TCP. -/
 def PublicTcpStepMade (p : PublicProfile) (calls : List (IpCallAt p.R p.MB)) (m next : PublicModel p) : Prop :=
-  next.transportUnits = m.transportUnits ++ ipCallsUnits calls ∧ ∀ k id wire, ¬ PublicSentSince m next k id wire
+  next.transportUnits = m.transportUnits ++ ipCallsUnits calls ∧ (∀ k id wire, ¬ PublicSentSince m next k id wire) ∧
+    ∀ unit ∈ ipCallsUnits calls, next.tcpEvents = m.tcpEvents ++ [.down (.unit unit.1 unit.2)]
 
 /-- What a step of UDP leaves: its unit, and the one datagram that ended as sent by it. -/
 def PublicUdpStepMade (p : PublicProfile) (turn : p.TransportTurn) (calls : List (IpCallAt p.R p.MB)) (m next : PublicModel p) :
@@ -165,7 +166,8 @@ theorem PublicTcpStepMade.of_turn {went : iface.Went} {now : time.Instant} {isIp
     (at_ : PublicPollAt p a m) (made : PublicTurnUnit .First went device m next unit)
     (native : PublicTurnNative p .First isIp now a b m next unit)
     (listed : turnStepCalls p .First isIp now a = ok calls) : PublicTcpStepMade p calls m next :=
-  ⟨by rw [← native.listed calls listed]; exact made.units, fun _ _ _ sent => nomatch (ended_in_turn at_ made sent).1⟩
+  ⟨by rw [← native.listed calls listed]; exact made.units, fun _ _ _ sent => (nomatch (ended_in_turn at_ made sent).1),
+    fun unit given => made.alone rfl unit (Option.mem_toList.mp (by rwa [native.listed calls listed]))⟩
 
 theorem PublicUdpStepMade.of_turn {went : iface.Went} {now : time.Instant} {isIp : Bool}
     {device : List (PublicDeviceCall p.D)} {unit : Option PublicTransportUnit} {calls : List (IpCallAt p.R p.MB)}
@@ -198,10 +200,12 @@ theorem transport_row {seen : List (PublicObservation p)} {step : IpStepMade p.R
     (at_ : PublicPollAt p a m) (synced : PublicSynced p a m) (ready : PublicTurnReady p a m)
     (there : PublicPollAt p b next) (follows : m.Follows seen next)
     (kind : step.kind.turn = some ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩)
-    (ends : PublicEndsMade p [⟨step, m, next⟩] m next) :
+    (ends : PublicEndsMade p [⟨step, m, next⟩] m next)
+    (alone : ∀ turn, step.kind = .tcp turn → ∀ unit ∈ ipCallsUnits step.calls,
+      next.tcpEvents = m.tcpEvents ++ [.down (.unit unit.1 unit.2)]) :
     ∃ rows : List (PublicStepRow p), rows.map (·.step) = [step] ∧ PublicStepRows p rows m seen next ∧
       PublicEndsMade p rows m next := by
-  refine ⟨_, rfl, .one follows ⟨fun turn is_ => ?_, fun turn is_ => ?_⟩, ends⟩
+  refine ⟨_, rfl, .one follows ⟨fun turn is_ => ?_, fun turn is_ => ?_, alone⟩, ends⟩
   · cases (IpStepKind.states_of_turn kind).symm.trans is_
     exact ⟨a.dev, at_⟩
   · cases kind.symm.trans is_
@@ -211,7 +215,7 @@ theorem PublicTcpStepMade.ends {seen : List (PublicObservation p)} {turn : p.Tra
     (at_ : PublicPollAt p a m) (there : PublicPollAt p b next) (follows : m.Follows seen next)
     (made : PublicTcpStepMade p calls m next) : PublicEndsMade p [⟨⟨.tcp turn, calls⟩, m, next⟩] m next :=
   .none (by change _ = _ ++ ipCallsUnits (ipCallsOf [_]); rw [ipCallsOf_one]; exact made.1)
-    (by rw [follows.ended]; exact List.prefix_append ..) (at_.accepted_grows there follows) (made.2 _ _ _) (by simp)
+    (by rw [follows.ended]; exact List.prefix_append ..) (at_.accepted_grows there follows) (made.2.1 _ _ _) (by simp)
 
 theorem PublicUdpStepMade.ends {seen : List (PublicObservation p)} {turn : p.TransportTurn} {calls : List (IpCallAt p.R p.MB)}
     (at_ : PublicPollAt p a m) (there : PublicPollAt p b next) (follows : m.Follows seen next)

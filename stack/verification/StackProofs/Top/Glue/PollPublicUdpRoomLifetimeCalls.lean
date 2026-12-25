@@ -149,17 +149,16 @@ def NativeUdpRoomCall.Gives {before after : State} (call : NativeUdpRoomCall dri
   | .table .. | .permit .. | .endPermit .. | .read .. | .poll .. | .pollEgress .. | .pollIngress .. | .sync ..
   | .maintenance .. | .beside .. => False
 
-/-- The call ended the room `pending` of `handle`, read from its own arguments:
-`send_written` and `send_slice` whatever they answered, a close, and the end of the
-IPv4 permission when the room was given for a datagram from 0.0.0.0 under it. No poll, sync, bind, read,
-added socket or new permission does, and neither does a call with another handle. -/
-def NativeUdpRoomCall.Ends {before after : State} (call : NativeUdpRoomCall driver tcp udp before after) (handle : sockets.UdpHandle)
-    (pending : sockets.udp.Pending) : Prop :=
+/-- The call ended the room of `handle`, read from its own arguments: `send_written` and `send_slice` whatever
+they answered, and a close. No poll, sync, bind, read or added socket does, nor a permission given or ended, and
+neither does a call with another handle. -/
+def NativeUdpRoomCall.Ends {before after : State} (call : NativeUdpRoomCall driver tcp udp before after)
+    (handle : sockets.UdpHandle) : Prop :=
   match call with
   | .splitSend call => UdpSplitSendEnds call handle
   | .table call _ => call.Ends handle
-  | .endPermit h _ _ _ => h = handle ∧ pending.bootstrap = true
-  | .permit .. | .read .. | .poll .. | .pollEgress .. | .pollIngress .. | .sync .. | .maintenance .. | .beside .. => False
+  | .permit .. | .endPermit .. | .read .. | .poll .. | .pollEgress .. | .pollIngress .. | .sync .. | .maintenance ..
+  | .beside .. => False
 
 /-- The handle was one `add` gave: its tag is not zero. Rust callers have no other. -/
 def NativeUdpRoomCall.Minted {before after : State} (call : NativeUdpRoomCall driver tcp udp before after) : Prop :=

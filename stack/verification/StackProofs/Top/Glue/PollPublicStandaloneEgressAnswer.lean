@@ -352,7 +352,7 @@ theorem finish_egress_poll_answer {before after : Socks} {swept : Bool}
     exact ⟨⟨false, by simp⟩, rfl⟩
   | true =>
     simp only [touched, ↓reduceIte] at run
-    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨_, _, _⟩, _, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     split at run
     · rename_i pending

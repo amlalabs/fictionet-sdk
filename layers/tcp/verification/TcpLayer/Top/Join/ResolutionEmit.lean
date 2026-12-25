@@ -126,7 +126,7 @@ theorem RowsRel.of_unsent
         { prepared with rows := back (some next), reports_owed := prepared.reports_owed || next.reports.pending }
       have marks : RowsRel mem (RefusedRow prepared.prepared) prepared marked :=
         .of_write laws edit rfl (fun _ row => .inl (.refl row))
-          (.inr ⟨selected, ⟨rfl, rfl, id, id, fun _ => id, id⟩, rfl⟩)
+          (.inr ⟨selected, .of_eq rfl, rfl⟩)
       have slot : SlotSome mem marked i next := slot_after_write laws present edit rfl
       have native : Tcp.unsent_chosen mem marked now = ok after :=
         (TcpEffect.Tcp.layer_unsent_unreachable_row mem prepared now selected edit).symm.trans run

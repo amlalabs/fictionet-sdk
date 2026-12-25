@@ -378,11 +378,11 @@ theorem failed_deadlines
 theorem failed_clock
     {s : Tcp M Bf Rn Rw Ow} {table : Rw} {reports : Bool}
     {log : List (CallsEv Msg)} {token : U64}
-    (before : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s log)
+    (before : ClockInv mem laws config key cookieKey deviceMtu s log)
     (sameCount : (connRows (mem := mem)).count table = (connRows (mem := mem)).count s.rows)
     (slots : ∀ i row, SlotSome mem { s with rows := table, reports_owed := reports } i row ↔
       ∃ old, SlotSome mem s i old ∧ row = TcpEffect.failIfWaiting token old) :
-    ClockInv mem laws config.receive_bytes key cookieKey deviceMtu
+    ClockInv mem laws config key cookieKey deviceMtu
       { s with rows := table, reports_owed := reports } log := by
   refine
     { before with

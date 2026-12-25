@@ -214,7 +214,7 @@ theorem failed_v6_keeps_open
   have rowsAfter := failed_rows rows.1 sameCount sameGen slots
   have recordsAfter := failed_records rows.2 slots
   obtain ⟨notBeforeAfter, dueAfter⟩ := failed_deadlines notBefore due sameClock slots
-  have clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu next log := by
+  have clock : ClockInv mem laws config key cookieKey deviceMtu next log := by
     have write := failed_clock related.clock_inv (reports := next.reports_owed) sameCount
       (by simpa only [← shaped] using slots)
     simpa only [← shaped] using write
@@ -236,7 +236,7 @@ theorem failed_v6_keeps_open
     List.mem_append_left _ present
   have kept : Kept r tcpReading after (h ++ [.failed token.val]) :=
     kept_resolution_failed related.kept
-  have clockAfter : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu next after :=
+  have clockAfter : ClockInv mem laws config key cookieKey deviceMtu next after :=
     clock.frame [.log] (by clock_same) <| by
       clock_rest
       case non_decreasing => exact kept.allowed.2.2.2.1

@@ -8,7 +8,8 @@ import StackProofs.Top.Glue.PollPublicPollEquations
 The user calls it between two polls. It advances the clock, configures the
 interface if it was marked, syncs the sockets when their generation differs and
 pulls what the layers owe up. All of that happens before it asks the device, and
-stays when the device has no frame. Then it takes at most one frame. -/
+stays when the device has no frame. Then it takes at most one frame, and ends the poll
+with or without one. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -47,14 +48,20 @@ inductive IngressSingleEntry (tcp : sockets.TcpMemory TM TE B G C O)
       (again : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp ready pulled = ok (active, waiting)) :
       IngressSingleEntry tcp udp cfg before true active ready waiting
 
-/-- The single native `Device.receive` and what followed it. Without a frame
-nothing does. With one, the frame is released after its delivery and before the
-pull. -/
+/-- The single native `Device.receive` and what followed it. A frame is released after
+its delivery and before the pull. The poll ends by `finish_poll` with or without one.
+Without one the answer cannot tell that a socket changed, so the mark keeps it. -/
 inductive IngressSingleReceive (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (acquiring active : Bool) (eff : time.Instant) (ready : State) :
     Option (Slice U8) → iface.PollIngressSingleResult → State → Prop where
-  | empty {dev : D} (receive : driver.receive ready.dev eff = ok (none, dev)) :
-      IngressSingleReceive driver tcp udp acquiring active eff ready none .None { ready with dev }
+  | empty {dev : D} {last : Socks} {swept : Bool} {rxBefore rxAfter : Usize}
+      (receive : driver.receive ready.dev eff = ok (none, dev))
+      (total : sockets.udp.UdpSockets.rx_total udp ready.sockets.udp = ok rxBefore)
+      (finish : sockets.upper.SocketSet.finish_poll tcp udp ready.sockets ready.ifaceState.stack.last_now =
+        ok (swept, last))
+      (totalAfter : sockets.udp.UdpSockets.rx_total udp last.udp = ok rxAfter) :
+      IngressSingleReceive driver tcp udp acquiring active eff ready none .None
+        ⟨ready.ifaceState, dev, { last with arrived_changed := swept || rxAfter != rxBefore }⟩
   | frame {frame : Slice U8} {dev released : D} {entered delivered cleared : Stack R MB}
       {final : iface.InterfaceOf R MB} {arrived pulled last : Socks} {quiet swept : Bool} {rxBefore rxAfter : Usize}
       (receive : driver.receive ready.dev eff = ok (some frame, dev))
@@ -97,11 +104,17 @@ private theorem socket_ingress_iff {acquiring : Bool} {s : iface.InterfaceOf R M
       (if acquiring then iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s set else ok (false, set)) =
         ok (active, waiting) ∧
       IngressSingleReceive driver tcp udp acquiring active eff ⟨s, dev, waiting⟩ frame answer out := by
-  unfold iface.ingress.InterfaceOf.socket_ingress
+  unfold iface.ingress.InterfaceOf.socket_ingress iface.ingress.InterfaceOf.receive_frame
   constructor
   · intro run
     obtain ⟨⟨waiting, active⟩, prepare, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨frame, dev₁⟩, receive, run⟩ := Library.bind_ok_inv run
+    obtain ⟨before, total, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨received, final, released, settled⟩, taken, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run
+    obtain rfl := Library.ok_inj clock
+    obtain ⟨⟨swept, last⟩, finish, run⟩ := Library.bind_ok_inv run
+    obtain ⟨after, totalAfter, ended⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨frame, dev₁⟩, receive, taken⟩ := Library.bind_ok_inv taken
     refine ⟨active, waiting, frame, ?_, ?_⟩
     · cases acquiring with
       | true =>
@@ -112,19 +125,17 @@ private theorem socket_ingress_iff {acquiring : Bool} {s : iface.InterfaceOf R M
       | false => obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj prepare; rfl
     cases frame with
     | none =>
-      obtain ⟨rfl, same_⟩ := Library.ok_pair_inj run
-      obtain rfl : out = ⟨s, dev₁, waiting⟩ := by
-        cases out; simpa only [EgressState.toTuple, Prod.mk.injEq, EgressState.mk.injEq, eq_comm] using same_
-      exact .empty receive
+      cases Library.ok_inj taken
+      obtain ⟨rfl, same_⟩ := Library.ok_pair_inj ended
+      cases out
+      cases same_
+      exact .empty receive total finish totalAfter
     | some frame =>
-      obtain ⟨before, total, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨cleared, arrived⟩, deliver, run⟩ := Library.bind_ok_inv run
-      obtain ⟨released, release, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨_, final, pulled⟩, pull, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run
-      obtain rfl := Library.ok_inj clock
-      obtain ⟨⟨swept, last⟩, finish, run⟩ := Library.bind_ok_inv run
-      obtain ⟨after, totalAfter, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨cleared, arrived⟩, deliver, taken⟩ := Library.bind_ok_inv taken
+      obtain ⟨_, release, taken⟩ := Library.bind_ok_inv taken
+      obtain ⟨⟨_, _, _⟩, pull, taken⟩ := Library.bind_ok_inv taken
+      cases Library.ok_inj taken
+      simp only [↓reduceIte] at ended
       obtain ⟨entered, delivered, enter, deliver, leave⟩ : ∃ entered delivered,
           (if acquiring then Stack.set_acquiring4 s.stack active else ok s.stack) = ok entered ∧
           Stack.deliver_frame (socketUpper tcp udp) entered waiting frame =
@@ -141,7 +152,7 @@ private theorem socket_ingress_iff {acquiring : Bool} {s : iface.InterfaceOf R M
         | false => exact ⟨_, _, rfl, deliver, rfl⟩
       have receipt := IngressSingleReceive.frame (tcp := tcp) (udp := udp) (ready := ⟨s, dev, waiting⟩) receive total
         enter deliver leave release pull finish totalAfter
-      split at run <;> rename_i moved <;> obtain ⟨rfl, same_⟩ := Library.ok_pair_inj run <;>
+      split at ended <;> rename_i moved <;> obtain ⟨rfl, same_⟩ := Library.ok_pair_inj ended <;>
         obtain rfl : out = ⟨final, released, last⟩ := by
           cases out; simpa only [EgressState.toTuple, Prod.mk.injEq, EgressState.mk.injEq, eq_comm] using same_
       · rwa [ite_eq_left moved] at receipt
@@ -155,9 +166,9 @@ private theorem socket_ingress_iff {acquiring : Bool} {s : iface.InterfaceOf R M
       | false => obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj prepare; rfl
     rw [prepare]
     cases receive with
-    | empty receive =>
-      dsimp only at receive
-      simp only [Std.bind_ok, Std.uncurry_apply_pair, receive]
+    | empty receive total finish totalAfter =>
+      dsimp only at receive total finish
+      simp only [Std.bind_ok, Std.uncurry_apply_pair, receive, total, StackEffect.last_now_eq, finish, totalAfter]
       rfl
     | frame receive total enter deliver leave release pull finish totalAfter =>
       dsimp only at receive total enter deliver pull
@@ -166,14 +177,14 @@ private theorem socket_ingress_iff {acquiring : Bool} {s : iface.InterfaceOf R M
       | true =>
         simp only [↓reduceIte] at enter leave ⊢
         simp only [enter, deliver, leave, release, pull, finish, totalAfter, Std.bind_ok, Std.uncurry_apply_pair,
-          StackEffect.last_now_eq]
+          StackEffect.last_now_eq, ↓reduceIte]
         split <;> rfl
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at enter leave ⊢
         obtain rfl := Library.ok_inj enter
         obtain rfl := Library.ok_inj leave
         simp only [deliver, release, pull, finish, totalAfter, Std.bind_ok, Std.uncurry_apply_pair,
-          StackEffect.last_now_eq]
+          StackEffect.last_now_eq, ↓reduceIte]
         split <;> rfl
 
 /-- A native `poll_ingress_single` returned `answer` and `out` exactly when these
@@ -240,13 +251,13 @@ theorem ingress_single_run_iff {start out : State} {timestamp : time.Instant}
       simp only [bne_iff_ne.mpr generation, ↓reduceIte, bootstrap, prepare, pull, Std.bind_ok, Std.uncurry_apply_pair]
       exact socket_ingress_iff.mpr ⟨_, _, _, again, receive⟩
 
-/-- `None` is the answer exactly when the device had no frame. The interface and
-the sockets are then the ones the calls before the device left. -/
+/-- `None` is the answer exactly when the device had no frame. The interface is then
+the one the calls before the device left. -/
 theorem IngressSingleReceive.none_iff {acquiring active : Bool} {eff : time.Instant} {ready out : State}
     {frame : Option (Slice U8)} {answer : iface.PollIngressSingleResult}
     (run : IngressSingleReceive driver tcp udp acquiring active eff ready frame answer out) :
     (answer = .None ↔ frame = none) ∧
-    (frame = none → out = { ready with dev := out.dev } ∧ driver.receive ready.dev eff = ok (none, out.dev)) := by
+    (frame = none → out.ifaceState = ready.ifaceState ∧ driver.receive ready.dev eff = ok (none, out.dev)) := by
   cases run with
   | empty receive => exact ⟨by simp, fun _ => ⟨rfl, receive⟩⟩
   | frame => exact ⟨⟨fun answered => by (split at answered <;> cases answered), nofun⟩, nofun⟩

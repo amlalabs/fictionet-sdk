@@ -150,7 +150,7 @@ theorem bare_ip_loopback_tcp_full_listener_echo_close_reuse
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
-    (options : sockets.tcp.TcpOptions)
+    (options : sockets.tcp.TcpOptions) (hopLimit : options.hop_limit ≠ some 0#u8)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length)
     (out : Slice U8) (outFits : 6 ≤ out.length) :
     ∃ f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey,
@@ -203,7 +203,7 @@ theorem bare_ip_loopback_tcp_full_listener_echo_close_reuse
                                     Nonempty (LoopbackTcpReleasedCloseRun (spare := none) release) := by
   obtain ⟨f, opened, p1, p2, p3, p4, accepted, same, full⟩ :=
     bare_ip_loopback_tcp_accept_full_with_allocation sources ports id tcpKey udpKey
-      serverPort clientPort serverNonzero clientNonzero distinct options
+      serverPort clientPort serverNonzero clientNonzero distinct options hopLimit
   exact ⟨f, opened, p1, p2, p3, p4, ⟨accepted, same⟩, full,
     bare_ip_loopback_tcp_echo_exchange_after_established_with_close_reuse p3 p4 scratch scratchFits out outFits⟩
 

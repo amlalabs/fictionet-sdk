@@ -26,17 +26,6 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {before afte
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
-/-- A step that wrote is a lower step or a step of a transport. -/
-private theorem WroteBy.lower_or_turn {now : time.Instant} {kind : IpStepKind p.TransportTurn} {by_ : IpCallAt p.R p.MB}
-    {write : DeviceTransmitFrame p.D} (wrote : WroteBy p now (kind, by_) write) :
-    (∃ turn went, kind = .lower turn ∧
-      LowerProduced turn.iface.stack turn.nextIface.stack now [by_] went [.wrote now write]) ∨
-        ∃ turn, kind.turn = some turn := by
-  obtain ⟨-, _, _, _, made⟩ := wrote
-  cases made with
-  | lower _ _ made => exact .inl ⟨_, _, rfl, made⟩
-  | transport made => cases made <;> exact .inr ⟨_, rfl⟩
-
 /-- At each step of a poll that can write, the stack has the settings of the program. -/
 theorem CallRan.settings (c : CallRan o s n call m next seen entries calls items g r step) (polls : call.isPoll = true)
     {turn : p.TransportTurn} (starts : TurnStarts after.ifaceState turn) {dev : p.D} {at_ : PublicModel p}
@@ -44,7 +33,7 @@ theorem CallRan.settings (c : CallRan o s n call m next seen entries calls items
     HasSettings turn.iface.stack (heldBy step.addressing false) g.routes := by
   have given := (PublicCall.given_after call).2
   have same : after.ifaceState.cx.given_routes.list = g.routes := by
-    rw [given, ← c.stood.settings.held.given.routes]
+    rw [given, ← c.stood.with_.settings.given.routes]
     cases call <;> first | rfl | cases polls
   have context : turn.iface.cx = after.ifaceState.cx := congrArg (·.1) starts.apart
   have clear : turn.iface.changed = false := (congrArg (·.2.1) starts.apart).trans starts.settled
@@ -65,9 +54,10 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
     (own : long frame 26 ∈ (heldBy step.addressing false).map Prod.fst) : RightStation g step frame := by
   obtain ⟨rows, listed, steps⟩ := c.ordered.valid.ipSteps
   obtain ⟨⟨_, made⟩, writing, _, _, by_, rfl⟩ := LinkMtu.forall₂_mem_left (steps_wrote listed c.ran).flip wrote
-  obtain ⟨row, inside, rfl⟩ := row_of_writing writing
-  obtain ⟨stands, part, first, follows⟩ := rows_stand steps.models row inside
-  have limit := c.stood.settings.held.limit
+  obtain ⟨row, inside, rfl, -⟩ := row_of_writing writing
+  obtain ⟨stands, part, _, within, follows, -⟩ := rows_stand steps.models row inside
+  have first := (List.prefix_append ..).trans within
+  have limit := c.stood.with_.settings.limit
   have medium : row.before.base.medium = .Ethernet := by
     rw [follows.base, ← c.stood.with_.holds.medium]; exact ethernet
   have heard {turn : p.TransportTurn} (states : row.step.kind.states = some turn) {pair : Nat × List U8}
@@ -79,16 +69,16 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
     have is := List.mem_map_of_mem (f := (·.step)) inside
     rw [show rows.map (·.step) = _ from listed, List.mem_singleton] at is
     rw [is] at states; cases states
-  rcases WroteBy.lower_or_turn by_ with ⟨turn, _, kind, made⟩ | ⟨turn, kind⟩
+  rcases by_.lower_or_turn with ⟨turn, _, kind, made⟩ | ⟨turn, kind⟩
   · have states : row.step.kind.states = some turn := by rw [kind]; rfl
     have starts := listed.turn_starts (List.mem_map_of_mem inside) states
     obtain ⟨_, at_⟩ := stands.starts turn states
     exact LowerProduced.station made (by simp [ipCallsWriting, by_.1]) at_.lower.called
       (at_.lower.medium.trans medium) (c.settings polls starts at_)
       (fun _ member live => heard states (at_.row_named medium member live)) (owes starts first follows at_) ipv4 own
-      c.stood.settings.held.given.single
+      c.stood.with_.settings.given.single
   · have states := IpStepKind.states_of_turn kind
-    obtain ⟨_, _, _, _, -, frame⟩ := stands.frame kind by_
+    obtain ⟨_, _, _, _, -, -, frame⟩ := stands.frame kind by_
     obtain ⟨_, at_⟩ := stands.starts turn states
     obtain ⟨-, clock, link, -⟩ := stands.transport turn kind
     have starts := listed.turn_starts (List.mem_map_of_mem inside) states
@@ -104,7 +94,7 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
       (PublicReached.no_redirect at_ medium fun _ there =>
         plain _ (named.came_inside c.ordered c.ran limit first follows there))
       clock.1 (c.settings polls starts at_) ticks (by omega) called
-      (fun _ member live => heard states (row_named link member live)) ipv4 own c.stood.settings.held.given.single
+      (fun _ member live => heard states (row_named link member live)) ipv4 own c.stood.with_.settings.given.single
 
 #print axioms CallRan.station
 

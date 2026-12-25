@@ -63,16 +63,14 @@ theorem Left4.of_revalidated6 {paths : HostPaths} {owed owed' : List StackBounda
 
 /-- What an event about an IPv6 packet makes is an IPv6 packet. -/
 theorem takenStep_makes6 (leaves : touchesHops4 ev = false) (step : TakenStep wide cfg IpLayerHost.ipChoices q ev q')
-    {f : StackBoundary.Frame} (member : f ∈ owedMadeBy ev) : 40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6 := by
+    {f : StackBoundary.Frame} (member : f ∈ owedMadeBy ev) : Plain6 f.bytes := by
   cases ev
   case icmp6 =>
     obtain ⟨_, _, _, _, accepted, answer, _⟩ := step
-    have sent := answer6_held (c := q.cfg6 wide) accepted.1 accepted.2.1 rfl answer f member
-    exact ⟨sent.long, sent.version⟩
+    exact (answer6_held (c := q.cfg6 wide) accepted.1 accepted.2.1 rfl answer f member).toPlain6
   case completeReasmIcmp6 =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, accepted, answer, _⟩ := step
-    have sent := answer6_held (c := q.cfg6 wide) accepted.1 accepted.2.1 rfl answer f member
-    exact ⟨sent.long, sent.version⟩
+    exact (answer6_held (c := q.cfg6 wide) accepted.1 accepted.2.1 rfl answer f member).toPlain6
   case reject6 =>
     obtain ⟨⟨_, _, sent, shape⟩ | silent, _⟩ := step
     · exact report6_packet shape sent.2 f member
@@ -98,7 +96,7 @@ theorem takenStep_left4 (leaves : touchesHops4 ev = false) (step : TakenStep wid
     intro f inside four
     rw [is] at inside
     refine (List.mem_append.mp inside).resolve_right fun new => ?_
-    have := (takenStep_makes6 leaves step new).2
+    have := (takenStep_makes6 leaves step new).version
     have := four.version
     omega
   cases ev with

@@ -158,7 +158,7 @@ structure PlainOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws me
   records : RecordsInv deviceMtu laws s'' cs'
   notBefore : NotBeforeInv deviceMtu mem laws s'' cs' (L ++ [ev])
   due : DueInv deviceMtu mem laws s'' cs' (L ++ [ev])
-  clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' (L ++ [ev])
+  clock : ClockInv mem laws config key cookieKey deviceMtu s'' (L ++ [ev])
   queue : HostQueueInv mem laws s'' (L ++ [queueEv])
   step : SlotStep deviceMtu mem laws s' s'' cs cs' L [ev] t at_ row row' init inc inc2
   matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (L ++ [ev]) (slotRecordId at_ row) row' inc2
@@ -658,7 +658,7 @@ theorem plain_unsent_core
       (TcpLayerTopTimersReset.calls_time_le_clock hci) hev_time
   have hlat' : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (L ++ [ev]) = t :=
     TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm hev_time
-  have hClk'' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' (L ++ [ev]) := by
+  have hClk'' : ClockInv mem laws config key cookieKey deviceMtu s'' (L ++ [ev]) := by
     refine hci.frame [.log, .clock, .turn, .count, .rows] ?_ ?_
     · clock_same
     · clock_rest

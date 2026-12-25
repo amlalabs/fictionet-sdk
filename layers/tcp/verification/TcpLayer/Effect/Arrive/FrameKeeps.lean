@@ -4,7 +4,7 @@ import TcpLayer.Lemmas.Arrive.UnaStepReceiveStorage
 
 /-! # `Keeps` from the frames of the ACK check's steps
 
-The frames give the row's holder, its state and its FIN as they were. -/
+The frames give the row's holder, its state, its FIN and its receive side as they were. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerArrive
@@ -27,6 +27,12 @@ theorem unread_of_ackReceiveStorage {row next : conn.Conn B E}
     row.recv_buffer.len = 0#usize → next.recv_buffer.len = 0#usize :=
   (congrArg (·.2.1.len) kept).trans
 
+/-- The ACK leaves the timestamps on or off. -/
+private theorem stamps_of_ackReceiveStorage {row next : conn.Conn B E}
+    (kept : ackReceiveStorage full next = ackReceiveStorage full row) :
+    next.incarnation.agreed.stamps = row.incarnation.agreed.stamps :=
+  congrArg (·.2.2.2.1.2.2.2) kept
+
 theorem front_of_ackReceiveStorage {row next : conn.Conn B E}
     (kept : ackReceiveStorage full next = ackReceiveStorage full row) :
     next.recv_buffer.start.val ≤ row.recv_buffer.start.val :=
@@ -36,23 +42,27 @@ theorem Keeps.of_frame {row next : conn.Conn B E} (frame : AckStorageFrame full 
     Keeps next row :=
   .of_same frame.waiter frame.state (congrArg conn.Sending.fin frame.send)
     (unread_of_ackReceiveStorage frame.receiveStorage) (fun _ => (congrArg (·.len) frame.sendBuffer).trans)
+    (received_of_recv frame.recv (stamps_of_ackReceiveStorage frame.receiveStorage))
     (front_of_ackReceiveStorage frame.receiveStorage)
 
 theorem cap_successive_loss_keeps {row next : conn.Conn B E} {una cwnd thresh : U64}
     (run : arrive.Conn.cap_successive_loss iR iM eR eM row una cwnd thresh = ok next) :
     Keeps next row := by
-  obtain ⟨_, state, send, storage, waiter⟩ :=
+  obtain ⟨recv, state, send, storage, waiter⟩ :=
     cap_successive_loss_ack_frame iR iM eR eM true _ _ _ _ _ run
   exact .of_same waiter state (congrArg conn.Sending.fin send) (unread_of_ackReceiveStorage storage)
-    (fun _ => (congrArg (·.len) (cap_successive_loss_send_buffer run)).trans) (front_of_ackReceiveStorage storage)
+    (fun _ => (congrArg (·.len) (cap_successive_loss_send_buffer run)).trans)
+    (received_of_recv recv (stamps_of_ackReceiveStorage storage))
+    (front_of_ackReceiveStorage storage)
 
 theorem init_recovery_budget_keeps {row next : conn.Conn B E} {flight una high : U64}
     (run : arrive.Conn.init_recovery_budget iR iM eR eM row flight una high = ok next) :
     Keeps next row := by
   obtain ⟨storage, waiter⟩ := init_recovery_budget_ack_frame iR iM eR eM true _ _ _ _ _ run
-  exact .of_same waiter (init_recovery_budget_frame iR iM eR eM _ _ _ _ _ run).2.1
-    (fin_of_ackReceiveStorage storage)
-    (unread_of_ackReceiveStorage storage) (fun _ => (congrArg (·.len) (init_recovery_budget_send_buffer run)).trans)
+  obtain ⟨recv, state, -⟩ := init_recovery_budget_frame iR iM eR eM _ _ _ _ _ run
+  exact .of_same waiter state (fin_of_ackReceiveStorage storage) (unread_of_ackReceiveStorage storage)
+    (fun _ => (congrArg (·.len) (init_recovery_budget_send_buffer run)).trans)
+    (received_of_recv recv (stamps_of_ackReceiveStorage storage))
     (front_of_ackReceiveStorage storage)
 
 /-- Any segment: the two steps read one field of it each. -/
@@ -65,9 +75,10 @@ theorem advance_una_inner_keeps {row next : conn.Conn B E} {ack : U64}
   have storage := una_step_ack_storage iR iM eR eM true row
     { anySeg with stamps := stamps } ack true (fun _ => false) eceBlock false next
     (by simpa using run) (fun impossible => nomatch impossible)
-  exact .of_same (advance_una_inner_waiter iR iM eR eM _ _ _ _ _ run)
-    (advance_una_inner_frame iR iM eR eM _ _ _ _ _ run).2.1 (fin_of_ackReceiveStorage storage)
+  obtain ⟨recv, state, -⟩ := advance_una_inner_frame iR iM eR eM _ _ _ _ _ run
+  exact .of_same (advance_una_inner_waiter iR iM eR eM _ _ _ _ _ run) state (fin_of_ackReceiveStorage storage)
     (unread_of_ackReceiveStorage storage) (fun _ => advance_una_inner_unsent run)
+    (received_of_recv recv (stamps_of_ackReceiveStorage storage))
     (front_of_ackReceiveStorage storage)
 
 theorem duplicate_keeps {row next : conn.Conn B E} {window : U16} {eceBlock newSack : Bool}
@@ -76,9 +87,10 @@ theorem duplicate_keeps {row next : conn.Conn B E} {window : U16} {eceBlock newS
   have storage := una_step_ack_storage iR iM eR eM true row
     { anySeg with window := window } 0#u64 false (fun _ => true) eceBlock newSack next
     (by simpa [TcpLayerHas.has_eq] using run) (fun impossible => nomatch impossible)
-  exact .of_same (duplicate_waiter iR iM eR eM _ _ _ _ _ run)
-    (duplicate_frame iR iM eR eM _ _ _ _ _ run).2.1 (fin_of_ackReceiveStorage storage)
+  obtain ⟨recv, state, -⟩ := duplicate_frame iR iM eR eM _ _ _ _ _ run
+  exact .of_same (duplicate_waiter iR iM eR eM _ _ _ _ _ run) state (fin_of_ackReceiveStorage storage)
     (unread_of_ackReceiveStorage storage) (fun _ => (congrArg (·.len) (duplicate_send_buffer run)).trans)
+    (received_of_recv recv (stamps_of_ackReceiveStorage storage))
     (front_of_ackReceiveStorage storage)
 
 end TcpEffect

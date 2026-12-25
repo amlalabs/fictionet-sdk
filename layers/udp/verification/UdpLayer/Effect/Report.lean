@@ -227,9 +227,11 @@ theorem report_spec (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketIns
         lift, shifted0, shifted2, port0, port2, sender, slot, srcRead, dstRead, specificRead,
         UdpEffect.socket_receive_port_eq]
 
-/-- What `report` hands up is an ICMP error for a socket. -/
-theorem report_up {s : Udp X M P R AD} {e : fictionet_interface_datagrams.Errored (Slice U8)} {report}
-    (run : Udp.report mem s e = ok (.Up report)) : ∃ row sent error, report = .Icmp row sent error := by
+/-- What `report` hands up is an ICMP error for a socket that has a port. -/
+theorem report_up (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {s : Udp X M P R AD}
+    {e : fictionet_interface_datagrams.Errored (Slice U8)} {report} (run : Udp.report mem s e = ok (.Up report)) :
+    ∃ row sent error sock, report = .Icmp row sent error ∧
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows row = ok (some sock) ∧ sock.port ≠ 0#u16 := by
   unfold Udp.report at run
   split at run
   · nomatch Library.ok_inj run
@@ -250,13 +252,18 @@ theorem report_up {s : Udp X M P R AD} {e : fictionet_interface_datagrams.Errore
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   split at run
   · nomatch Library.ok_inj run
-  iterate 13 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  iterate 12 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨found, sender, run⟩ := Library.bind_ok_inv run
   split at run
   · nomatch Library.ok_inj run
+  obtain ⟨sock, at_⟩ := sender_found mem (fun i =>
+    let ⟨value, _, access⟩ := laws.law.agree s.rows i
+    ⟨value, access.row⟩) sender
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   split at run
   · nomatch Library.ok_inj run
   iterate 4 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  exact ⟨_, _, _, (fictionet_core.layer.Arrival.Up.inj (Library.ok_inj run)).symm⟩
+  exact ⟨_, _, _, sock, (fictionet_core.layer.Arrival.Up.inj (Library.ok_inj run)).symm, at_.row,
+    at_.port_eq ▸ at_.port_ne⟩
 
 end UdpLayerSim

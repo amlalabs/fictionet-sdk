@@ -37,7 +37,7 @@ theorem arrive_reset_step_on_time
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     {x : Rx} {m : RecvMore} {rep : Report} {t : Nat}
-    (hclk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (hclk : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
@@ -54,7 +54,7 @@ theorem arrive_reset_step_on_time
     (hR2 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.host (.conn (slotRecordId at_ row) ⟨some inc.pair, none, .entry (.received x m)⟩),
         .queueReport (slotRecordId at_ row) t rep])) cs2 (tcpCookieTags cookieKey))
-    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'
+    (hclk' : ClockInv mem laws config key cookieKey deviceMtu s'
       (l ++ [.host (.conn (slotRecordId at_ row) ⟨some inc.pair, none, .entry (.received x m)⟩),
         .queueReport (slotRecordId at_ row) t rep]))
     (hq' : HostQueueInv mem laws s'

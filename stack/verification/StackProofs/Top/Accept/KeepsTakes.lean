@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.Put
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.TcpReportsWritten
 
@@ -51,9 +52,6 @@ private theorem keeps_reports {n : Nat} {m : PublicModel p} {g : Program} {r : R
         o s step r {} g.tcpNow nothing)
     stands.program.tcpNow (fields _ _ _).2.2
 
-private theorem put_self {A B : Type} (f : A → B) (a : A) : put f a (f a) = f := by
-  funext x; unfold put; split <;> simp_all
-
 private theorem icmp_none (e : sockets.TcpEntry) (held : e.icmp = none) :
     ({ e with icmp := none, abandoned := e.abandoned } : sockets.TcpEntry) = e := by
   cases e; simp only at held; subst held; rfl
@@ -67,8 +65,7 @@ theorem keepsProgram_takeTcpIcmpError (handle : sockets.TcpHandle) (minted : han
     (next : p.TcpTable)
     (ran : sockets.tcp_calls.TcpSockets.take_icmp_error p.tcp before.sockets.tcp handle = ok (answer, next)) :
     KeepsProgram o s (PublicCall.takeTcpIcmpError (p := p) (before := before) handle minted answer next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
-  have shown := ofRun.shown
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   have said := shown.said
@@ -95,7 +92,7 @@ theorem keepsProgram_takeTcpIcmpError (handle : sockets.TcpHandle) (minted : han
     have named := tcpNamed_of_selected minted selected
     have result := keeps_reports stands shown (.inl ⟨_, _, said⟩) device clock minted selected
       (icmp' := none) (written := by rw [icmp_none _ held]; exact written) (stands.program.tcp handle _ named).abandoned
-    rw [put_self] at result
+    rw [put_same] at result
     exact result
   | report selected held written =>
     have same : told = _ := told_.2.2.2
@@ -103,15 +100,14 @@ theorem keepsProgram_takeTcpIcmpError (handle : sockets.TcpHandle) (minted : han
     have named := tcpNamed_of_selected minted selected
     have result := keeps_reports stands shown (.inl ⟨_, _, said⟩) device clock minted selected
       (icmp' := none) (written := written) (stands.program.tcp handle _ named).abandoned
-    rw [put_self] at result
+    rw [put_same] at result
     exact result
 
 theorem keepsProgram_takeAbandoned (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result U64 sockets.InvalidHandle) (next : p.TcpTable)
     (ran : sockets.tcp_calls.TcpSockets.take_abandoned p.tcp before.sockets.tcp handle = ok (answer, next)) :
     KeepsProgram o s (PublicCall.takeAbandoned (p := p) (before := before) handle minted answer next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
-  have shown := ofRun.shown
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   have said := shown.said
@@ -138,7 +134,7 @@ theorem keepsProgram_takeAbandoned (handle : sockets.TcpHandle) (minted : handle
     have named := tcpNamed_of_selected minted selected
     have result := keeps_reports stands shown (.inr ⟨_, _, said⟩) device clock minted selected
       (abandoned' := 0#u64) (count := 0) (written := by rw [abandoned_zero _ held]; exact written) (by simp)
-    rw [(stands.program.tcp handle _ named).icmp, put_self] at result
+    rw [(stands.program.tcp handle _ named).icmp, put_same] at result
     exact result
   | count selected held owed written =>
     have same : told = _ := told_.2.2.2
@@ -146,7 +142,7 @@ theorem keepsProgram_takeAbandoned (handle : sockets.TcpHandle) (minted : handle
     have named := tcpNamed_of_selected minted selected
     have result := keeps_reports stands shown (.inr ⟨_, _, said⟩) device clock minted selected
       (abandoned' := 0#u64) (count := 0) (written := written) (by simp)
-    rw [(stands.program.tcp handle _ named).icmp, put_self] at result
+    rw [(stands.program.tcp handle _ named).icmp, put_same] at result
     exact result
 
 #print axioms keepsProgram_takeTcpIcmpError

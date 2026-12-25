@@ -152,7 +152,7 @@ every connection log (`Finishes`). -/
 theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
-    (hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hQ : HostQueueInv mem laws s l)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
@@ -587,7 +587,7 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
 theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
-    (hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hQ : HostQueueInv mem laws s l)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)

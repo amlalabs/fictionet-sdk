@@ -56,41 +56,8 @@ def sockets.SocketSet.end_ipv4_bootstrap
     let u ←
       fictionet_layer_udp.Udp.end_bootstrap
         UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst self.udp.udp val
-    let (s, as_mut_back) ←
-      UdpMemoryInst.coreconvertAsMutSelf_EntriesSliceUdpEntryInst.as_mut
-        self.udp.entries
-    let (o, get_mut_back) ←
-      core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-        sockets.UdpEntry) s val
-    match o with
-    | none =>
-      let s1 := get_mut_back none
-      let t := as_mut_back s1
-      ok (core.result.Result.Ok (),
-        { self with udp := { self.udp with udp := u, entries := t } })
-    | some e =>
-      if e.pending.bootstrap
-      then
-        let s1 :=
-          get_mut_back (some
-            {
-              e
-                with
-                pending :=
-                  {
-                    e.pending
-                      with
-                      len := core.num.Usize.MAX, bootstrap := false
-                  }
-            })
-        let t := as_mut_back s1
-        ok (core.result.Result.Ok (),
-          { self with udp := { self.udp with udp := u, entries := t } })
-      else
-        let s1 := get_mut_back o
-        let t := as_mut_back s1
-        ok (core.result.Result.Ok (),
-          { self with udp := { self.udp with udp := u, entries := t } })
+    ok (core.result.Result.Ok (),
+      { self with udp := { self.udp with udp := u } })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

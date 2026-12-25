@@ -6,7 +6,6 @@ import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Alive.FinWait2
 import TcpLayer.Effect.Arrive.CloseRow
-import TcpLayer.Effect.User.QueueActiveReset
 import TcpLayer.Effect.User.SendRefusal
 import TcpLayer.Effect.User.SendWrittenUrgent
 import TcpLayer.Effect.User.Consume
@@ -39,20 +38,6 @@ theorem refresh_cold_mask_keeps_waiter {row out : conn.Conn B E}
   obtain rfl := Library.ok_inj (run.symm.trans shaped)
   keeps_row
 
-theorem queue_active_reset_keeps_waiter {row out : conn.Conn B E}
-    (run : user.Conn.queue_active_reset iR iM eR eM row = ok out) : Keeps out row := by
-  rw [queue_active_reset_eq] at run
-  simp only [lift, bind_ok] at run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain rfl := Library.ok_inj run
-    keeps_row
-  · obtain rfl := Library.ok_inj run
-    keeps_row
-
 /-- A SEND is refused in LISTEN. -/
 private theorem past_listen_of_send {row : conn.Conn B E} (taken : user.Conn.send_refusal row = ok none) :
     row.incarnation.state ≠ .Listen := fun listening => by
@@ -68,10 +53,10 @@ theorem send_written_urgent_keeps_waiter {row : conn.Conn B E} {count : Usize} {
   have shaped := (send_written_urgent_effect iR iM eR eM row count urgent answer).mp run
   cases shaped
   case taken past _ _ _ _ =>
-    exact .of_same rfl rfl rfl id fun listening => (past_listen_of_send past listening).elim
+    exact .of_same rfl rfl rfl id (fun listening => (past_listen_of_send past listening).elim) (le_refl _)
   case takenUrgent past _ _ _ _ _ refresh =>
     exact (refresh_cold_mask_keeps_waiter refresh).trans
-      (Keeps.of_same rfl rfl rfl id fun listening => (past_listen_of_send past listening).elim)
+      (Keeps.of_same rfl rfl rfl id (fun listening => (past_listen_of_send past listening).elim) (le_refl _))
   all_goals keeps_row
 
 theorem consume_cold_keeps_waiter {row out : conn.Conn B E}
@@ -123,7 +108,7 @@ theorem consume_keeps_waiter {row out : conn.Conn B E} {count : Usize}
     refine ⟨trimmed.start, consumeTrim_start trim, ?_⟩
     have kept : Keeps remembered { row with recv_buffer.start := trimmed.start } := by
       have first : Keeps { row with recv_buffer := trimmed } { row with recv_buffer.start := trimmed.start } :=
-        .of_same rfl rfl rfl (consumeTrim_empty (row := row) trim) fun _ => id
+        .of_same rfl rfl rfl (consumeTrim_empty (row := row) trim) (fun _ => id) (le_refl _)
       unfold consumeRemember at remember
       simp only [lift, bind_ok] at remember
       split at remember
@@ -188,13 +173,13 @@ private theorem close_prepared_keeps {row out : conn.Conn B E}
     split at run
     · rw [arm_idle_eq] at run
       obtain rfl := Library.ok_inj run
-      exact .of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun
+      exact .of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received])
     · obtain rfl := Library.ok_inj run
-      exact .of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun
+      exact .of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received])
   | _ =>
     simp only [closePrepared, state] at run
     obtain rfl := Library.ok_inj run
-    exact .of_state rfl rfl (fun _ => shut) id fun _ => id
+    exact .of_state rfl rfl (fun _ => shut) id (fun _ => id) (le_refl _)
 
 private theorem close_marked_keeps (row : conn.Conn B E) (unsent : U64) :
     Keeps (closeMarked row unsent) row := by
