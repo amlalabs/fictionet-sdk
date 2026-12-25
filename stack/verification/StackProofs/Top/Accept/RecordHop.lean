@@ -25,12 +25,10 @@ theorem _root_.StackGlue.Poll.PublicReached.record_hop4 {p : PublicProfile} {sta
         OrderedFirstHopWithStatic (st.hostConfig m.base.ipCfg) st.routes4 st.routes6 st.q.paths clock.val
             ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
           ∃ next, view.nextHop4 clock source destination tos = some next ∧ hop = natBytes 4 next.val := by
-  obtain ⟨_, _, e6, _, _, st, at_⟩ := reached.ipRel.1
+  obtain ⟨_, _, _, _, _, st, at_⟩ := reached.ipRel.1
   refine ⟨st, (at_.control reached.covered).control, fun held _ _ _ _ => ?_⟩
   rw [at_.hostConfig_eq, at_.routes4Eq, at_.routes6Eq]
-  exact at_.inv.shadowRouted.routed.record_hop4 at_.noStale4
-    (view := { view with configured6 := (withShadowSix state.ifaceState.stack.ip e6).host.six.len.val })
-    { reads with configured6 := rfl } held
+  exact at_.inv.shadowRouted.routed.record_hop4 at_.noStale4 (reads.with_six _) held
 
 #print axioms StackGlue.Poll.PublicReached.record_hop4
 

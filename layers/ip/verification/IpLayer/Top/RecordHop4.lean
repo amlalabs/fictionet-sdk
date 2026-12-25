@@ -20,6 +20,11 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {ip next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
+/-- Of the addresses IP configured for itself the reading has only how many they are. -/
+theorem IpReads.with_six {view : IpHostView} (reads : IpReads mem ip view) (six : Configured6) :
+    IpReads mem { ip with host := { ip.host with six } } { view with configured6 := six.len.val } :=
+  { reads with configured6 := rfl }
+
 /-- No address the host holds is one it only takes in. -/
 private theorem not_taken {view : IpHostView} {source : U32} (held : view.holds4 source = true) {destination : U32} :
     takenDirect4 view.addresses4 source destination = false := by
@@ -104,6 +109,7 @@ theorem prepare_routed (laws : MemLaws mem)
       ok (owed, next)) : Keeps IpHostView.Routed mem ip next :=
   keeps_routed laws (prepare_keeps_routing run)
 
+#print axioms IpReads.with_six
 #print axioms RoutedInv.record_hop4
 #print axioms IpHostView.Routed.next_hop4
 #print axioms wrap_routed
