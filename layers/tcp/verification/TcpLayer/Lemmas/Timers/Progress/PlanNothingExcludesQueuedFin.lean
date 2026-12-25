@@ -443,7 +443,7 @@ theorem slotInv_denied_ack_selected
       window_waits := fun inc active =>
         have live := hback inc active
         (h.window_waits inc live).unwaited (TcpLayerNothingLeft.not_dataWaits live.2.2 four (h.slot_wf.connected four)
-          (.inr (.inl fun same => Nat.ne_of_gt unaLtMax (congrArg UScalar.val same))))
+          (.inr (.inl fun same => Nat.ne_of_gt unaLtMax (congrArg UScalar.val same)))) (now := nowLe)
       fin_queued_progress := fun _ _ _ => Or.inl rd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl rd
       text_kept := fun _ _ => .of_ready rd
