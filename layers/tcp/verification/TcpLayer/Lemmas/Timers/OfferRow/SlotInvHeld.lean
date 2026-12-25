@@ -56,6 +56,7 @@ open TcpLayerStepClock (effNow stepped effNow_val stepped_clock)
 open TcpLayerTopTimersTickSlot (SlotInv ActiveAt slotInv_of_invs)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

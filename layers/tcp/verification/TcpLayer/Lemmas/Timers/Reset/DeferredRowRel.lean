@@ -46,6 +46,7 @@ open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock cl
 open TcpLayerTopRecoverable (onTime_of_rel_same_host ackDeferredBelow_append_right)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

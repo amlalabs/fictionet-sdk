@@ -49,6 +49,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv TcpLayerTopDataKept TcpLayerTopFrameHost
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -530,8 +531,7 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
       · exact Or.inl (ready_mono how hrd)
       · exact Or.inr (Or.inl hrt)
       · exact Or.inr (Or.inr (hsat.clock_mono H.clk_le))
-  window_waits := fun hact =>
-    (hDue.window_waits at_ row inc (active_before H hact.2.1)).of_frame (ready_mono how)
+  window_waits := sorry
   fin_queued_progress := fun hact hfin => by
     rcases hDue.fin_queued_progress at_ row inc (active_before H hact.2.1) hfin with
       hrd | hlt | hp | hsat

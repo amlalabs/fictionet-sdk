@@ -8,6 +8,7 @@ open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRecoverable
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 

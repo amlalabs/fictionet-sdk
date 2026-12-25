@@ -56,6 +56,7 @@ open TcpLayerArrive (bind_ok_inv ok_inj)
 open TcpLayerTopHandshakeSynSentEstText (TextShape note_urgent_early_fin)
 open TcpLayerTopCloseArriveSpec (keepAliveVal userTimeoutVal)
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

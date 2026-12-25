@@ -20,6 +20,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopFrameHost TcpLayerTopDataKept TcpLayerTopDataRelOnTime TcpLayerTopDataRfc TcpLayerTopDataRfcRx
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 

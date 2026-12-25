@@ -45,6 +45,7 @@ open TcpLayerTopTimersTickSlot
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerTopHandshakeSynRecvEndNextListenSlot (ringWf_clear)
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

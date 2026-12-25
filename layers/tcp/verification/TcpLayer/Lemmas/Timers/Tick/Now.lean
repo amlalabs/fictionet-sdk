@@ -146,7 +146,7 @@ theorem slotInv_now_bump {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       unacked_rto_armed := fun inc t0 ha => h.unacked_rto_armed inc t0 (hback inc ha)
       unacked_retransmit_armed := fun inc ha => h.unacked_retransmit_armed inc (hback inc ha)
       zwp_armed := fun inc b ha => h.zwp_armed inc b (hback inc ha)
-      window_waits := fun inc ha => (h.window_waits inc (hback inc ha)).of_frame id
+      window_waits := fun inc ha => (h.window_waits inc (hback inc ha)).of_frame id (now := hle)
       fin_queued_progress := fun inc ha => h.fin_queued_progress inc (hback inc ha)
       fin_queued_ready := fun inc ha => h.fin_queued_ready inc (hback inc ha)
       text_kept := fun inc ha => (h.text_kept inc (hback inc ha)).of_frame id

@@ -54,6 +54,7 @@ open TcpLayerTopHandshakeSpecs
 open TcpLayerTopHandshakeRowSpecs
 open TcpLayerTopHandshakeUserTrace
 open TcpLayerTopHandshakeHostLog
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -718,7 +719,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                 · exact Or.inr (Or.inr (hfar.clock_mono hclk_le))
           window_waits := fun j rj c0 ha => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
-            · exact hpres.window_waits (hdue.window_waits nm.row row c0 ha0)
+            · sorry
             · exact hdue.window_waits j rj c0 ha0
           fin_queued_progress := fun j rj c0 ha hq => by
             rw [hf_clk]

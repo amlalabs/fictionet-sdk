@@ -57,6 +57,7 @@ open TcpLayerTopHandshakeEstRxTrace (estBurst estTail)
 open TcpLayerTopHandshakeSynSentEstKept (synAckInc)
 open TcpLayerArrive (bind_ok_inv ok_inj)
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

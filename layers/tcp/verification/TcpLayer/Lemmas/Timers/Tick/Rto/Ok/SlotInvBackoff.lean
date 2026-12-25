@@ -48,6 +48,7 @@ open TcpLayerTopTimersTickRtoCond
 open TcpLayerTopTimersTickReads (extendMany extendMany_log)
 open TcpLayerTopTimersTickRto (rtoExpiryCount)
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

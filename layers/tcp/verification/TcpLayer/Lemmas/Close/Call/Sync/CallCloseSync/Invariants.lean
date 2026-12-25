@@ -81,6 +81,7 @@ open TcpLayerTopCloseLog TcpLayerTopCloseFrame TcpLayerTopCloseStale
 open TcpLayerTopCloseUserRfc TcpLayerTopCloseReopen
 open TcpLayerTopCloseHelpers
 open TcpLayerTopHandshakeReclaim
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

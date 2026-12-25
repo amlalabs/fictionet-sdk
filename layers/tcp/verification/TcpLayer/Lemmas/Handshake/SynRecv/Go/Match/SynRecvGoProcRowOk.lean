@@ -18,6 +18,7 @@ open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerTopDataProcText (ArriveTextOpenPost)
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

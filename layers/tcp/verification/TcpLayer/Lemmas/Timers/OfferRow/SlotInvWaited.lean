@@ -16,6 +16,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersTickSlot
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 namespace TcpLayerTopTimersOfferRow

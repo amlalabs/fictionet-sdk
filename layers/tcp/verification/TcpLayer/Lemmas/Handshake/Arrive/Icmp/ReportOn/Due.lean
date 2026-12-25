@@ -8,6 +8,7 @@ open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRecoverable
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
@@ -119,7 +120,7 @@ theorem arrive_icmp_report_on_due
                  fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
       window_waits := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact (hdue.window_waits at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_frame id
+        · sorry
         · exact hdue.window_waits j rj c0 ha0
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]

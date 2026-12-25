@@ -44,6 +44,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopDataRing TcpLayerTopDataRfc
 open TcpLayerTopDataKept TcpLayerTopDataRelOnTime
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

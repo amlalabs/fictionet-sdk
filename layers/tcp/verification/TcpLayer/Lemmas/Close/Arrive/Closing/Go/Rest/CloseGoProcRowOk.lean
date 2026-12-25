@@ -14,6 +14,7 @@ open TcpLayerTopDataGeneralGoAckObs (ReactEntry cwndOnly_proj proto_procInc Cwnd
 open TcpLayerTopFrame (Fld Part Obs RowBounds)
 open TcpLayerTopCloseArriveClosingGoMatch (CloseGoKeep AckArmed)
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

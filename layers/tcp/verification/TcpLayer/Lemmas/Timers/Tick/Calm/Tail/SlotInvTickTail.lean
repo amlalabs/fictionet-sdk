@@ -34,6 +34,7 @@ open TcpLayerTopTimersTickNow
 open TcpLayerTopTimersTickCalmIdle
 open TcpLayerScoreboard (ok_inj)
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

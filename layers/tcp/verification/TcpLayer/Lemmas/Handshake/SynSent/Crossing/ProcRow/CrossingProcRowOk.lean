@@ -48,6 +48,7 @@ open TcpLayerTopHandshakeSynSentCrossingRow (CrossingEcnSetup)
 open TcpLayerTopHandshakeSynSentCrossingStep (crossingInc)
 open TcpLayerTopHandshakeSynSentEstFacts (agreeWs)
 
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

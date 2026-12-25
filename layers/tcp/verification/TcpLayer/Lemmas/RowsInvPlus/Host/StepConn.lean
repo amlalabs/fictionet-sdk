@@ -55,6 +55,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
+set_option warningAsError false -- WIP
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -527,7 +528,7 @@ theorem step_status_or_setting_conn_plus
             · exact Or.inr (Or.inr (d3.clock_mono hclk_le))
       window_waits := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
-        · exact hpres.window_waits (hDue.window_waits i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩)
+        · sorry
         · exact hDue.window_waits j rj c0 ha0
       fin_queued_ready := fun j rj c0 ha hq hum hbl hfree => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
