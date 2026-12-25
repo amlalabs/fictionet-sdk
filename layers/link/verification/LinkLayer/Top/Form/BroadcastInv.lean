@@ -352,7 +352,7 @@ theorem stateInv_set_ipv4_broadcasts_at
       refine pendingArpCount_le_of_pointwise (by rw [s.neighbours.property, s0.neighbours.property]) fun j hj => ?_
       rcases (rows j _ _ (List.getElem?_eq_getElem hj)
         (List.getElem?_eq_getElem (by rw [s0.neighbours.property]; rwa [s.neighbours.property] at hj))).2 with
-        ⟨_, _, same⟩ | ⟨_, _, empty, _⟩ | ⟨_, _, stays⟩
+        ⟨_, _, same⟩ | ⟨_, _, empty, _⟩ | ⟨_, _, _, stays⟩
       · exact .inl (by rw [same]; rfl)
       · right; unfold isPendingArp; rw [empty]; rfl
       · right; rw [stays]; rfl
