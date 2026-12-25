@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollAppliedHeldStart
+import StackProofs.Top.Glue.PollIpIdle
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceStartTcp
 import StackProofs.Top.Glue.PollNetTraceStartReceivePolicy
@@ -70,7 +71,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
     congrArg iface.InterfaceOf.stack unlimited
   obtain ⟨linkCfg, link, pack, linkMade, linkMtu, linkEq, _, form, related, events, silent, ticks⟩ :=
     made_link_log_pack_of_iface_new_ticks start.ifaceNew True
-  obtain ⟨caps, mtu, ipStart, capable, mtuEq, ipLive⟩ := made_ip_of_iface_new start.ifaceNew
+  obtain ⟨caps, mtu, ipStart, capable, mtuEq, ipLive, ring⟩ := made_ip_of_iface_new start.ifaceNew
   have linkLive : pack.Rel₁ start.fresh.stack.link events [] := by rw [linkEq]; exact silent.rel
   have linkKept := pack.m₁.kept linkLive
   obtain ⟨_, _, _, _, _, _, ipAt⟩ := ipLive

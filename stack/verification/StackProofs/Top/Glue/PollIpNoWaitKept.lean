@@ -34,7 +34,7 @@ theorem noWaitKeeper : IpKeeper (IpNoWait (R := R) (MB := MB)) where
     rw [IpEffect.ip_unblocked_effect] at ran
     cases Library.ok_inj ran
     exact fun _ => ⟨rfl, rfl⟩
-  lower_progress ran := (ip_lower_progress_moves (now := 0#u64) ran).deferral.no_wait
+  lower_progress ran := (ip_lower_progress_moves (now := 0#u64) (learns := False) ran).deferral.no_wait
   set_acquiring4 ran := (set_acquiring4_deferral ran).no_wait
   emit ran := (emit_deferral ran).no_wait
   unsent {_ _ now why} ran := (unsent_deferral (now := now) (why := why) ran).no_wait
@@ -57,7 +57,7 @@ theorem bare_deferral_keeps (P : StackIp R MB → Prop) : DeferralKeeps .Ip P :=
 theorem configure_no_wait : ConfigureKeepsIp R MB IpNoWait := by
   intro before after _ _ _ _ _ applied ran
   cases applied with
-  | false => rw [stack_configure_native_refused ran]; exact .refl _
+  | false => rw [(stack_configure_native_refused ran).1]; exact .refl _
   | true =>
     obtain ⟨stages⟩ := Stack_configure_native_stages ran
     rw [stages.returned_layers.2.1]

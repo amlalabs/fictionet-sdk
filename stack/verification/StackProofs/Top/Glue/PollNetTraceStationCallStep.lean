@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollNetTraceFrame
-import StackProofs.Top.Glue.PollNetTraceLinkStage
 import StackProofs.Top.Glue.PollNetTraceStationCallLink
 import LinkLayer.Top.Hardware
 

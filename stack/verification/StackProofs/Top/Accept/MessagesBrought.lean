@@ -81,7 +81,7 @@ private theorem redirOf_some {host : StackDifftest.StackHost R MB} (r : U32 × U
 private theorem brought_configure (read : List (List U8)) : ConfigureKeepsIp R MB (Brought read) := by
   intro before after _ _ _ _ _ applied ran
   cases applied with
-  | false => rw [stack_configure_native_refused ran]; exact id
+  | false => rw [(stack_configure_native_refused ran).1]; exact id
   | true =>
     obtain ⟨⟨stages⟩, -, kept, -⟩ := stack_configure_factor ran
     refine .step ?_ fun _ => by rw [kept.1]; exact id

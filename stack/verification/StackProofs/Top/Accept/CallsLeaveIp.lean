@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollNetTraceLimitAfterLearn
 import StackProofs.Top.Glue.PollNetTraceLimitAfterWake
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
-import StackProofs.Top.Glue.PollPublicReachedSettingsAddressLimitGroups
+import StackProofs.Top.Glue.PollPublicReachedSettingsAddressLimitConfigure
 
 /-! # What the calls that are no poll leave of IP
 

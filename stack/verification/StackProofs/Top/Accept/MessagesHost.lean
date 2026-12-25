@@ -1,7 +1,6 @@
 import StackProofs.Top.Accept.MessagesEcho
 import StackProofs.Top.Accept.StationsNextHop
 import StackProofs.Top.Glue.PollAnyIpV4ArrivalHost
-import StackProofs.Top.Glue.PollEntryIpTaken
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
 
 /-! # What the host makes of the addresses of a plain packet

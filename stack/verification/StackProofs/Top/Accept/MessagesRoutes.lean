@@ -1,7 +1,7 @@
 import IpLayer.Top.Held4
+import IpLayer.Top.Routes.Ordered4
 import StackProofs.Top.Accept.MessagesHop
 import StackProofs.Top.Accept.StationsNextHop
-import StackProofs.Top.Glue.PollNativeIpAdmissionRoute4
 
 /-! # The first hop of an answer, by the routes the program gave
 
@@ -104,9 +104,8 @@ private theorem chosen (by_ : RoutesByProgram view host.now g clock) : ∃ own,
       (wordAt p 12).bv (clock.toNat / 1000)
       ((selectRoute4 (view).routes4 (wordAt p 12) host.now).map UScalar.bv) := by
   obtain ⟨own, rows, gateway⟩ := by_.rows
-  have row := selectRoute4_longest_prefix (g.routes.foldl (IpGiven.routeStep own) given.Routing.NONE).routes4.to_slice
-    (g.routes.foldl (IpGiven.routeStep own) given.Routing.NONE).routes4_len (wordAt p 12) host.now
-  rw [by_.now, Array.val_to_slice] at row
+  have row := selectRoute4_longest (rowsOf (g.routes.foldl (IpGiven.routeStep own) given.Routing.NONE)) (wordAt p 12) host.now
+  rw [by_.now] at row
   exact ⟨own, gateway, by rw [rows]; exact row⟩
 
 /-- The host finds a first hop for the answer that surely has one. -/
