@@ -255,7 +255,8 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
     constructor
     · rw [← outer.up, ups_unlesson, ups_unlesson, ← upIp, outs_of_losts _ settled]
     · rw [← outer.down, aboves_unlesson, aboves_unlesson, aboveIp]
-  obtain ⟨tcpReports, udpErrors⟩ := EntriesTold.merged (by rw [upNone]; exact .none kept) merged
+  obtain ⟨tcpReports, udpErrors⟩ := EntriesTold.merged (mtu := m.base.mtu.val)
+    (before := before.sockets) (after := after.sockets) (by rw [upNone]; exact .none kept) merged
   have linkKept := m.base.link.m₁.kept linkRel.1.1
   obtain ⟨crossedBefore, Hbefore, wasCrossing, wasRead, wasLinked, wasMerged⟩ := at_.crossed.upper
   let shown : List (PublicObservation p) := writes.map .transmitted

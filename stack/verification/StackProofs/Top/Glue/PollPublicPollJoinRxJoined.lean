@@ -92,9 +92,7 @@ theorem publicJoined_arrive {s next : Layers} {H} {frame : Slice U8} {result}
       have kept := reached settled
       rw [List.append_assoc] at kept
       exact kept, (arrival_frames _ a ls).1, (arrival_frames _ a ls).2, ?_⟩
-    have same : outs (.below { bytes := frame } :: answer a ++ ls.map Ev.lost) = handedUp a ++ ls := by
-      cases a <;> simp [outs, answer, handedUp, List.filterMap_map, Function.comp_def]
-    rwa [same]
+    cases a <;> simp [outs, answer, List.filterMap_map] <;> exact made
   · exact ⟨_, reached, rfl, rfl, made⟩
 
 omit linked in
@@ -223,7 +221,7 @@ private theorem publicJoined_failed :
   have unblocked := (pair_unblocked_socket_eq p.tcp p.udp turn control.holder resume).1
   obtain ⟨_, ran, reached⟩ := (publicTransports_lawful (m := m) (T := now) udpLaws).unblocked transport
   obtain rfl := Library.ok_inj (ran.symm.trans unblocked)
-  exact ⟨rfl, H, ⟨h₁, h₂, net, reached, frame⟩, quiet, fun _ =>
+  refine ⟨rfl, H, ⟨h₁, h₂, net, reached, frame⟩, quiet, fun _ =>
     (unblocked_kept resume).marked (.inl (failed_v6_error_marks callback lost owed)), ?_⟩
   rw [up]
   simpa using (written.trans ⟨tcpEntries, reports, rfl, errors⟩).trans (.none (unblocked_kept resume))
