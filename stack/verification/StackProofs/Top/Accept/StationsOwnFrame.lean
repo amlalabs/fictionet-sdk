@@ -60,7 +60,7 @@ private theorem entry_link {entry : Stack R MB} (called : LinkCalled 4#usize Fal
     exact ⟨called.advance ran, rfl, rfl, fun row member live => ⟨row, member, live, rfl, rfl⟩⟩
 
 /-- **An IPv4 frame of a lower step goes to the right station.** `owes`: each IPv4 message in IP's ring that is from an
-address of the interface has the hop the routes gave. `single`: no router is a group, which the stack takes now, #909. -/
+address of the interface has the hop the routes gave. `single`: no router is a group, which `set_routes` refuses. -/
 theorem LowerProduced.station {D : Type} {s' : Stack R MB} {now at_ : time.Instant} {calls : List (IpCallAt R MB)}
     {went : iface.Went} {write : DeviceTransmitFrame D} (made : LowerProduced s s' now calls went [.wrote at_ write])
     (writes : ipCallsWriting calls ≠ [])

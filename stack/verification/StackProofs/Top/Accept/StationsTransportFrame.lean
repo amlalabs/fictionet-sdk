@@ -56,8 +56,8 @@ variable {p : PublicProfile} {turn : p.TransportTurn} {request : fictionet_inter
   {head : layer.Header (fictionet_interface_packets.Frame U32)} {room packet : Slice U8} {frame : List U8}
 
 /-- **The frame of a transport's packet goes to the right station.** No Redirect is in force (`plain`), and with a
-route installed IP is at the poll clock (`timed`). No router is a group (`single`), which the stack takes now,
-#909. -/
+route installed IP is at the poll clock (`timed`). No router is a group (`single`), which `set_routes`
+refuses. -/
 theorem TransportFrame.station (made : TransportFrame turn request head room packet frame) {dev : p.D}
     {m : PublicModel p} (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ m)
     (ethernet : turn.iface.stack.link.medium = .Ethernet) (plain : redirOf turn.iface.stack.ip.host = none)
