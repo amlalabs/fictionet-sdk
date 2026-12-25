@@ -39,7 +39,7 @@ theorem Answers.first_text (rel : TcpRel mem laws config key cookieKey deviceMtu
   obtain ⟨_, _, _, active, -, -, -, same, -⟩ := TcpLayerLate.row_same_events inv.toRel reads₀ plus.rows reads named member
     live (TcpLayerNothingLeft.holds_tcb live (.inl past)) first took
   obtain ⟨_, -, -, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c member
-  exact TcpTop.first_text trace.1 trace.events_ok trace.send_data sorry selected some_
+  exact TcpTop.first_text trace.1 trace.events_ok trace.send_data (by rw [← same]; exact active.2.2.2.our_syns_ws.2.2.2) selected some_
 
 #print axioms Answers.first_text
 
