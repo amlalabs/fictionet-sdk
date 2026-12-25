@@ -14,6 +14,12 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
+theorem tcpAtMtu_self {TM B G C O : Type} {host : fictionet_layer_tcp.Tcp TM B G C O} {mtu : U32}
+    (has : host.device_mtu = mtu) : tcpAtMtu host mtu = host := by rw [tcpAtMtu, ← has]
+
+theorem PublicSynced.tcp_at_mtu {state : p.State} {m : PublicModel p} (synced : PublicSynced p state m) :
+    tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host := tcpAtMtu_self synced.1
+
 abbrev PublicTextStood (m : PublicModel p) (host next : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O)
     (steps : List TcpLayerTopJoin.TcpSettleEv) : Prop :=
   TcpTop.TextStood p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey
