@@ -28,7 +28,6 @@ theorem arrive_icmp_report_on_due
     (hne_cl : row.state ≠ .Closed)
     (hinc_last : (cs (slotRecordId at_ row)).getLast? = some inc)
     (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    (hf_ro : s'.reports_owed = true)
     (hf_clk : s'.clock = eff)
     (hclk_le : s.clock.val ≤ eff.val)
     (hinc'_agreed : inc'.agreed = inc.agreed)

@@ -392,10 +392,10 @@ theorem tcpTopRel_replace_recv_buf_free
       TcpLayerTopFrameHostDue.due_after_rows (by rw [h_clk]) (fun _ _ => id) hdue
         (fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
           rcases hslot_cases j r hs with ⟨rfl, rfl, hsb⟩ | ⟨-, hsb⟩
-          · have was := (⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩ : ActiveRowInc deviceMtu mem laws s_b cs l' j row inc)
-          exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hdue hsb (fun _ => was) (by rw [h_clk]) (fun _ _ => id)
-            fun _ => (hdue.window_waits j row inc was).of_frame id)
-        · exact .inr ⟨hsb, hne, hlast, hrm⟩)
+          · have was := (⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩ : ActiveRowInc deviceMtu mem laws _ cs l' j row inc)
+            exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hdue hsb (fun _ => was) (by rw [h_clk]) (fun _ _ => id)
+              fun _ => (hdue.window_waits j row inc was).of_frame id)
+          · exact .inr ⟨hsb, hne, hlast, hrm⟩)
         (fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hdue.pending_reset_tracked at_ row hsb

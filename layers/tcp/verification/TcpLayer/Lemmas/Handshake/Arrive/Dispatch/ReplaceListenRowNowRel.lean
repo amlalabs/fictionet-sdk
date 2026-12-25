@@ -12,6 +12,7 @@ import Pool
 import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv

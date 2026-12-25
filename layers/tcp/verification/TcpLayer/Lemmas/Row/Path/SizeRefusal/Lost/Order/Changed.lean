@@ -22,7 +22,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopFrameHostRows (ChangedRows)
-open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue)
+open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue changedDue_of_frame)
 
 set_option autoImplicit false
 

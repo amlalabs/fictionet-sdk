@@ -269,7 +269,7 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
           · rw [hf.timers]; simp [conn.Timers.NONE_eq] }
   · -- DueInv
     exact
-      TcpLayerTopFrameHostDue.due_after_rows le_rfl (fun _ _ => id) hDue
+      TcpLayerTopFrameHostDue.due_after_rows (Nat.le_refl s.clock.val) (fun _ _ => id) hDue
         (fun i r c ha => .inr (active_back cs i r c ha))
         (fun i r hs hne => by
           rcases back i r hs with hs0 | hf

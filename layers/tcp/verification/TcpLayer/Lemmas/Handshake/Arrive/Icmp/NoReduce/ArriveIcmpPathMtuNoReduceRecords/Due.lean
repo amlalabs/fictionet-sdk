@@ -32,12 +32,9 @@ theorem arrive_icmp_path_mtu_no_reduce_due
     (hclk_le : s.clock.val ≤ eff.val)
     (how : row.owes = true → ow = true)
     (sizeOwes : smss.val < row.agreed.send_mss.val → ow = true)
-    (hrep_owed_true : s.reports_owed = true → s'.reports_owed = true)
     (hinc'_agreed : inc'.agreed = inc.agreed)
     (hinc'_proto : inc'.proto = inc.proto)
     (waits : WindowWaits row inc'.agreed (entries inc'.log))
-    (hno_obl' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log)
-      inc'.start.isReopened (inc'.own.any Ev.isRebuilt))
     (hslot_cases : ∀ j rj, SlotSome mem s' j rj ↔
       (at_ = j ∧
         ({ row with

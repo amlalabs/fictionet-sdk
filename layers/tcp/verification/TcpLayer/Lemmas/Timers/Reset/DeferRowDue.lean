@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Alive.PutOff
 import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Recoverable.Entry
 
@@ -17,7 +18,7 @@ namespace TcpLayerTopTimersReset
 theorem changedDue_deferRow {deviceMtu : U32} {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {at_ : Usize}
-    {row : conn.Conn Bf Rn} {inc : Inc Msg} {retrans : conn.Retrans} {timers : conn.Timers} {keepAlive userTimeout : U64}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} {retrans : conn.RetransLimits} {timers : conn.Timers} {keepAlive userTimeout : U64}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (times : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ s.clock.val)

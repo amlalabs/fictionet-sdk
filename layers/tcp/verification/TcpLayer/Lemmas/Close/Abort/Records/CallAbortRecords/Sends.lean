@@ -265,7 +265,6 @@ theorem call_abort_sends_finish
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t_rows j =
         if j = nm.row then ok (some r1) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hb_eq : b = s.reports_owed)
     (hr1_eq : r1 = { TcpLayerTopCloseSpec.abortedRow { ({ r with now := X } : conn.Conn Bf Rn) with reset := r1.reset } with
       send_buffer := { r.send_buffer with start := 0#usize, len := 0#usize },
       recv_buffer := { r.recv_buffer with start := 0#usize, len := 0#usize },

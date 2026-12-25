@@ -594,9 +594,9 @@ theorem close_sync_invariants
             · exfalso; rcases hsync_st with hst | hst | hst <;> rw [hst] at h <;> cases h
           · have called : now1.val ≤ t := by
               have read := hclk'.clock_eq
-              rw [latest_append, latest_single] at read
+              rw [TcpLayerTopCloseLog.latest_append, latest_single] at read
               exact read.le.trans (max_le (Nat.le_max_right _ _) le_rfl)
-            have clocked : X.val ≤ now1.val := by have := hclk'.row_now_le nm.row r1 hslotI'; rwa [hr1_eq'] at this
+            have clocked : X.val ≤ now1.val := by have := hclk'.row_now_le nm.row r' hslotI'; rwa [hr1_eq'] at this
             rw [hinc1_ent, hr1_eq']
             exact (hdue.window_waits nm.row r inc ha0).owing (.inl rfl) (by simp)
               (fun e added => by

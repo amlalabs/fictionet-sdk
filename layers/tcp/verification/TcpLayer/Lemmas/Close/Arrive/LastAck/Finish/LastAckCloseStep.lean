@@ -751,7 +751,7 @@ theorem lastAck_close_step
         · exact hNb.timers_wake_eq j r' hsl0 }
   -- `DueInv`
   have hDue' : DueInv deviceMtu mem laws s' cs' l' :=
-    TcpLayerTopFrameHostDue.due_after_rows hclk_le hsub hDue
+    TcpLayerTopFrameHostDue.due_after_rows hclk_le (fun _ _ => List.mem_append_left _) hDue
       (fun j r' c0 hact' => .inr (hact_back j r' c0 hact').2.2)
       (fun j r' hsl' hne => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩

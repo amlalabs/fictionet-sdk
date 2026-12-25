@@ -831,7 +831,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         · exact hnb.timers_wake_eq at_ row hslot
         · exact hnb.timers_wake_eq j rj hsj }
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ es) :=
-    arrive_icmp_report_on_due (inc' := inc') hdue hslot hne_cl hinc_last hrm hf_ro hf_clk hclk_le
+    arrive_icmp_report_on_due (inc' := inc') hdue hslot hne_cl hinc_last hrm hf_clk hclk_le
       rfl hinc'_proto (by
         rw [hinc'_ent]
         exact (hdue.window_waits at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).host hrows (hRel.clock_inv.row_now_le at_ row hslot)

@@ -156,7 +156,7 @@ theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usiz
           obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
           exact hnb.timers_wake_eq i r hs0 }
   · exact
-      TcpLayerTopFrameHostDue.due_after_rows le_rfl (fun _ _ => id) hdue
+      TcpLayerTopFrameHostDue.due_after_rows (Nat.le_refl s.clock.val) (fun _ _ => id) hdue
         (fun i r₁ inc ha => by
           obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
           exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hdue ha0.1 (fun _ => ha0) le_rfl (fun _ _ => id)

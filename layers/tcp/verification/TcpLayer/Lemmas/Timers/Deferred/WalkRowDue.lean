@@ -6,6 +6,7 @@ import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopFrameHostDue
 
 set_option autoImplicit false
@@ -17,7 +18,7 @@ theorem dueInv_cleared {deviceMtu : U32} {M Bf Rn Rw Ow : Type} {mem : memory.Me
     {l : List (CallsEv Msg)} (due : DueInv deviceMtu mem laws s cs l)
     (walked : ∀ i row', SlotSome mem (cleared s t') i row' ↔ ∃ row, SlotSome mem s i row ∧ row' = walkRow b row) :
     DueInv deviceMtu mem laws (cleared s t') cs l := by
-  refine due_after_rows le_rfl (fun _ _ => id) due (fun i row' inc here => .inl ?_) fun i row' here pending => ?_
+  refine due_after_rows (Nat.le_refl s.clock.val) (fun _ _ => id) due (fun i row' inc here => .inl ?_) fun i row' here pending => ?_
   · obtain ⟨row, was, rfl⟩ := active_back walked here
     have owes := walkRow_owes b row
     have deferred : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
