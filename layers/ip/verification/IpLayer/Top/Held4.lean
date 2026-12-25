@@ -8,8 +8,7 @@ import IpLayer.Top.Rfc.NoticeAddress
 
 /-! # The IPv4 settings and the Redirect in force, over the calls of IP
 
-No call but a configuration changes the settings. Of the calls that are no arrival, only a send may end the Redirect in
-force, and none brings one. -/
+No call but a configuration changes the settings, and of the others only an arrival changes the Redirect in force. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerHost IpLayerWire IpLayerMoves
@@ -123,45 +122,6 @@ theorem prepare_held4 (laws : MemLaws mem) {out}
   all_goals first
     | rfl
     | (rename_i unblocked; rw [IpEffect.ip_unblocked_effect] at unblocked; cases Library.ok_inj unblocked; rfl)
-
-private theorem cache_hop4_held4 {source destination : U32} {tos : U8}
-    (ran : Host.cache_hop4 mem h source destination tos = ok h') : held4 h' = held4 h := by
-  walk ran h'
-  answer_steps <;> rfl
-
-private theorem wrap6_held4 {tos protocol hops : U8} {source destination : Array U8 16#usize} {room out}
-    (ran : wrap6 mem h tos protocol hops source destination room = ok out) : held4 out.1 = held4 h := by
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  cases Library.ok_inj ran
-  rfl
-
-theorem wrap_held4 {request room out}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now request room = ok out) :
-    held4 out.1.host = held4 ip.host := by
-  walk ran out
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-  refine answers_bind fun _ _ => answers_bind fun _ _ => answers_fst (a := ip.host.config) ?_ fun _ => ?_
-  · split <;> exact answers_ok rfl
-  split <;> split
-  · refine answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun host cached => ?_
-    have caches : held4 host = held4 ip.host := by
-      walk cached host
-      answer_steps
-      · exact fun _ ran => (cache_hop4_held4 ran :)
-      · rfl
-    answer_steps <;> exact caches
-  · exact answers_ok rfl
-  · exact answers_ok rfl
-  · refine answers_bind fun host clock => answers_bind_pair fun _ _ written => answers_ok ?_
-    refine (wrap6_held4 written).trans ?_
-    clear written
-    walk clock host
-    answer_steps
-    · exact fun _ ran => (moved_held4 (host_set_now_moves ran) :)
-    · rfl
 
 theorem want_held4 {request}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem ip now request = ok ip') :

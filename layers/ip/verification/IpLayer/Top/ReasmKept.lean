@@ -61,12 +61,6 @@ theorem want_reasm {request} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32Tu
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
   answer_steps <;> rfl
 
-theorem wrap_reasm {request room out} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now request room = ok out) :
-    out.1.reasm = ip.reasm := by
-  walk ran out
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-  answer_steps <;> rfl
-
 theorem emit_reasm {out out'} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
     ip'.reasm = ip.reasm := by
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran

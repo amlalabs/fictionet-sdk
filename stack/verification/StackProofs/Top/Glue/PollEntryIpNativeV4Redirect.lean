@@ -595,7 +595,7 @@ theorem native_v4_handle_redirect
             (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes) := by
             intro f' hf'; obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'
             exact ⟨by rw [rerouteFrame_bytes]; exact (hwire21 f hf).1,
-              by rw [rerouteFrame_tos]; exact (hwire21 f hf).2⟩
+              by rw [rerouteFrame_tos, rerouteFrame_bytes]; exact (hwire21 f hf).2⟩
           have hinv' : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with paths := st', owed := owed' } :=
             { hinv with
               pmax := hinv.pmax.frame rfl rfl rfl
