@@ -168,7 +168,8 @@ theorem egress_loop_timed {isIp udpEmpty : Bool}
       StackTimed s0.ifaceState.stack out0.ifaceState.stack ∧
         out0.ifaceState.cx = s0.ifaceState.cx ∧ out0.ifaceState.changed = s0.ifaceState.changed := by
     intro tcpIdle s0 out0 b0 ch0 res0 hp
-    refine hp.keeps (fun hp => ?_) fun _ kept => kept
+    refine hp.keeps (Holds := fun out => StackTimed s0.ifaceState.stack out.ifaceState.stack ∧
+      out.ifaceState.cx = s0.ifaceState.cx ∧ out.ifaceState.changed = s0.ifaceState.changed) (fun hp => ?_) fun _ kept => kept
     cases hp with
     | full lower => exact ⟨lower_drain_timed lower, rfl, rfl⟩
     | ready lower turns =>

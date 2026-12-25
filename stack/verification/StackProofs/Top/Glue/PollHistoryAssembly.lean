@@ -281,10 +281,10 @@ theorem until_run_history
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {isIp udpEmpty tcpIdle : Bool}
     {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
-    {inv : Point → Prop} {dev0 : D} {entry finish : State} {marked after again : Bool}
+    {inv : Point → Prop} {dev0 : D} {entry finish : State} {marked after : Bool} {ended : EgressEnd}
     (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
     (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
-      entry marked finish after again)
+      entry marked finish after ended)
     (cur : EgressCursor driver now tcp udp api initial inv dev0 entry)
     (phaseReady : evidenceOk phase entry := by trivial) :
     ∃ final ops,
