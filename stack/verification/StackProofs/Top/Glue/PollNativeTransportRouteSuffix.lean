@@ -62,7 +62,7 @@ private theorem transport_wrap_v4_suffix
   obtain ⟨selected, sSh', out', dg, wrapSh, wroteLen, suffix, clock, _,
       _, _, _, _, _, _, inv, noStale, wrapStep⟩ :=
     ipNativeRoutedInv_wrap4_of_header (st := shadow) atSt.inv.shadowRouted atSt.aged
-      shadowConfig (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination headerShadow now out length
+      shadowConfig (by rw [atSt.cfgBase]) (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination headerShadow now out length
   obtain ⟨s', actual, six, -, shEq⟩ := sixLim_transport_swap
     (f := fun ip => (ipLayer R MB).wrap ip now rq out)
     (fun ip configured cap => ip_layer_wrap_sixLim (ipMem R MB) ip now rq out configured cap) wrapSh

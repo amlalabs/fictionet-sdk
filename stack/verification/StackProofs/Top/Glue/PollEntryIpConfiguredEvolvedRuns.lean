@@ -117,16 +117,18 @@ theorem ipEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : 
   intro hov
   cases e with
   | normal ev =>
-    obtain ⟨⟨_, q', hst, rfl⟩, -⟩ := hs
+    obtain ⟨⟨_, q', ⟨any, -⟩, rfl⟩, -⟩ := hs
     by_cases hr : ev.Reconfig
-    · exact ipEvolved_overdue_congr (s1 := { st with q := q' }) (s2 := st) (hst.reconfig_frame hr).1 hov
-    · exact IpLayerRuns.overdue_mono ((Whole.hostStep_iff hr).1 hst) ht hov
+    · exact ipEvolved_overdue_congr (s1 := { st with q := q' }) (s2 := st)
+        (Whole.HostStepAnyIds4.reconfig_frame any hr).1 hov
+    · obtain ⟨q₁, hst, rfl⟩ := any
+      exact IpLayerRuns.overdue_mono (q := { st.q with sent4 := [] }) (q' := q₁) ((Whole.hostStep_iff hr).1 hst) ht hov
   | routed ev _ sg4 sg6 =>
-    obtain ⟨_, _, _, _, _, q', hst, rfl⟩ := hs
-    exact IpLayerRuns.overdue_mono hst ht hov
+    obtain ⟨_, _, _, _, _, _, ⟨⟨q', hst, rfl⟩, -⟩, rfl⟩ := hs
+    exact IpLayerRuns.overdue_mono (q := { st.q with sent4 := [] }) (q' := q') hst ht hov
   | taken ev _ address sg4 sg6 =>
-    obtain ⟨_, _, _, _, _, _, q', hst, rfl⟩ := hs
-    exact takenStep_overdue hst ht hov
+    obtain ⟨_, _, _, _, _, _, _, ⟨⟨q', hst, rfl⟩, -⟩, rfl⟩ := hs
+    exact takenStep_overdue (q := { st.q with sent4 := [] }) (q' := q') hst ht hov
   | routedWrap4 _ _ _ _ _ =>
     exact ipEvolved_overdue_congr (ipEvolvedStep_routedWrap4_frame_fields hs).2.2.2.2.1 hov
   | routedWrap6 _ _ _ _ =>
@@ -193,17 +195,20 @@ theorem ipEvolved_step_keeps_entry {st st' : IpEvolvedState} {e : IpEvolvedEv}
     (k, r) ∈ st'.q.reasm := by
   cases e with
   | normal ev =>
-    obtain ⟨⟨_, q', hst, rfl⟩, -⟩ := hs
+    obtain ⟨⟨_, _, ⟨any, -⟩, rfl⟩, -⟩ := hs
     by_cases hr : ev.Reconfig
-    · rw [(hst.reconfig_frame hr).1]; exact hmem
-    · exact IpLayerRuns.step_keeps_entry hinv ((Whole.hostStep_iff hr).1 hst)
-        hmem hun hsound hlate hfrom hnot
+    · rw [(Whole.HostStepAnyIds4.reconfig_frame any hr).1]; exact hmem
+    · obtain ⟨q₁, hst, rfl⟩ := any
+      exact IpLayerRuns.step_keeps_entry (q := { st.q with sent4 := [] }) (q' := q₁) hinv
+        ((Whole.hostStep_iff hr).1 hst) hmem hun hsound hlate hfrom hnot
   | routed ev _ sg4 sg6 =>
-    obtain ⟨_, _, _, _, _, q', hst, rfl⟩ := hs
-    exact IpLayerRuns.step_keeps_entry hinv hst hmem hun hsound hlate hfrom hnot
+    obtain ⟨_, _, _, _, _, _, ⟨⟨q', hst, rfl⟩, -⟩, rfl⟩ := hs
+    exact IpLayerRuns.step_keeps_entry (q := { st.q with sent4 := [] }) (q' := q') hinv hst hmem hun hsound hlate
+      hfrom hnot
   | taken ev _ address sg4 sg6 =>
-    obtain ⟨_, _, _, _, _, _, q', hst, rfl⟩ := hs
-    exact takenStep_keeps_entry hinv hst hmem hun hsound hlate hfrom hnot
+    obtain ⟨_, _, _, _, _, _, _, ⟨⟨q', hst, rfl⟩, -⟩, rfl⟩ := hs
+    exact takenStep_keeps_entry (q := { st.q with sent4 := [] }) (q' := q') hinv hst hmem hun hsound hlate
+      hfrom hnot
   | routedWrap4 _ _ _ _ _ =>
     rw [(ipEvolvedStep_routedWrap4_frame_fields hs).2.2.2.2.1]; exact hmem
   | routedWrap6 _ _ _ _ =>

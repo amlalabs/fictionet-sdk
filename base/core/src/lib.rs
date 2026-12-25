@@ -49,8 +49,8 @@ pub use addresses::{Address, Prefix};
 pub use clock::micros_to_ms;
 pub use deque::Deque;
 pub use entropy::{
-    ChaCha20, CookieKey, DadSource, DhcpSource, DnsSource, Generator, IsnKey, NdSource, PortSource,
-    Stream, UdpPortSource,
+    ChaCha20, CookieKey, DadSource, DhcpSource, DnsSource, Generator, Ipv4IdKey, IsnKey, NdSource,
+    PortSource, Stream, UdpPortSource,
 };
 pub use layer::Routed;
 pub use piece::Piece;

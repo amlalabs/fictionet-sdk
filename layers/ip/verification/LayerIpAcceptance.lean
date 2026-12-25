@@ -91,7 +91,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
     simp only [ok.injEq, Prod.mk.injEq] at hweq
     obtain ⟨_, rfl⟩ := hweq
     have hk := hmeets.kept hrel'
-    obtain ⟨q', hrun⟩ := hk.allowed
+    obtain ⟨-, q', hrun⟩ := hk.allowed
     have hdwn := hk.down
     simp only [List.nil_append, Machines.Calls.downs, List.filterMap_cons, List.filterMap_nil,
       Machines.Calls.Ev.asDown, Machines.Calls.pad_of_le (show (0#usize).val ≤ zeroBuf.val.length from Nat.zero_le _),
@@ -106,10 +106,13 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
           (hostAddrs6.val.map fun e => (e.address, e.«prefix»))
           emptyG4.val emptyG6.val)
         RfcFormIpReading.ipHostChoices).down :=
-      hflat_eq.symm ▸ List.mem_cons_self
+      by
+        have first : d0 ∈ d0 :: ds := List.mem_cons_self
+        rw [← hflat_eq] at first
+        exact first
     rw [List.mem_flatMap] at hmem_d
     obtain ⟨e, he_in, hd0_in⟩ := hmem_d
-    obtain ⟨q1, q2, hstep⟩ := runs_step_of_mem hrun e he_in
+    obtain ⟨⟨_, _⟩, ⟨_, _⟩, ⟨_, hstep, -⟩, -⟩ := runs_step_of_mem hrun e he_in
     cases d0 with
     | request _ _ _ => exact hf.elim
     | frame f =>
@@ -145,7 +148,8 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
                   { next_hop := .V4 (core.num.U32.to_be_bytes 3221225986#u32), bytes := 28#u32, tos := 0#u8 }
                   (Machines.Calls.pad (0#usize).val zeroBuf.val))]) :=
           habv ▸ List.mem_flatMap.mpr ⟨_, he_in, by
-            simp [RfcFormIpReading.ipRfcWithCompletion, FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps]⟩
+            simp [RfcFormIpReading.ipRfcWithCompletion, FictionetSpec.Ip.Host.Whole.wholeExceptIds4,
+              FictionetSpec.Ip.Host.Whole.wholeWithIds4, FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps]⟩
         simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReadingWithCompletion, RfcFormIpReading.ipReading] at hmem_a
         have hv6_t : req.ipv6 = true := hstep.1
         rw [hmem_a] at hv6_t
@@ -166,7 +170,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 6257634388560381437)
+  (pin := 9233890188572338033)
 
 
 #rfc_coverage (spec := Ip.Spec.ProtoSpec, Ip.Spec.Routing)
@@ -238,8 +242,8 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
   FictionetSpec.Ip.Ipv4HostAccepts => not covered
   FictionetSpec.Ip.Ipv4HostDelivery => not covered
   FictionetSpec.Ip.Ipv4HostMaySend => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayer/Top/Rfc/Reasm6Delivers.lean) through Host.Whole.whole's send4 -> Ipv4Send -> Ipv4Sendable -> Ipv4Built, on the ipSendOk request domain; the layer never sends to a link-layer broadcast, so the 3.3.6 clause does not bind. RFC 1122 3.2.1.7: "A host MUST NOT send a datagram with a Time-to-Live (TTL) value of zero"; 3.2.1.3: "the IP source address MUST be one of its own IP addresses (but not a broadcast or multicast address)".
-  FictionetSpec.Ip.Ipv4IdentificationUnique => not covered -- Ipv4IdentificationUniqueEach with one lifetime for every datagram; the host reading checks Ipv4IdentificationUniqueEach (below).
-  FictionetSpec.Ip.Ipv4IdentificationUniqueEach => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayer/Top/Rfc/Reasm6Delivers.lean): Host.Whole.whole's send4 and out steps require Ipv4IdentificationUniqueEach over the datagrams sent, each with the maximum datagram lifetime in force at its send. RFC 6864 4.3: "Sources emitting non-atomic datagrams MUST NOT repeat IPv4 ID values within one MDL for a given source address/destination address/protocol tuple."
+  FictionetSpec.Ip.Ipv4IdentificationUnique => not covered -- Ipv4IdentificationUniqueEach (below) with one lifetime for every datagram.
+  FictionetSpec.Ip.Ipv4IdentificationUniqueEach => not covered -- Not met: the layer repeats an Identification once the counter it draws from wraps (rfc/ip/DEVIATIONS.md). IpLayerTop.ip_meets_rfc_with_acquisition is stated over Host.Whole.wholeExceptIds4, where Ipv4IdentificationCounted, over the counters the host itself picks, takes this rule's place at the send4 and out steps. RFC 6864 4.3: "Sources emitting non-atomic datagrams MUST NOT repeat IPv4 ID values within one MDL for a given source address/destination address/protocol tuple."
   FictionetSpec.Ip.Ipv4IncompleteRouteAllowed => not covered
   FictionetSpec.Ip.Ipv4MustNotFragment => not covered
   FictionetSpec.Ip.Ipv4OriginatedOptions => not covered

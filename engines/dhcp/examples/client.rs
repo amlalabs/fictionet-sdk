@@ -14,7 +14,9 @@ use std::rc::Rc;
 
 use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dhcp::server;
-use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+use fictionet_net::iface::{
+    DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource,
+};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
@@ -89,6 +91,7 @@ fn network(
             nd: NdSource::new([seed + 2; 32]),
             dad: DadSource::new([seed + 3; 32]),
         },
+        Ipv4IdKey::new([seed + 4; 32]),
     )
     .udp_ports(UdpPortSource::new([seed + 4; 32]));
     // `acquiring`: a UDP socket may be used before there is an address.

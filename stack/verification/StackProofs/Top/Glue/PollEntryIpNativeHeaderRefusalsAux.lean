@@ -54,9 +54,9 @@ theorem IpNativeEvolvedAt.step_routed
     (hLpm6 : ∀ gw, sg6 = some gw → ∃ dst6,
       LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv))
     (hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 sg6) ipChoices st.q ev q')
-    (quiet : ¬ ev.SetsHost := by not_sets_host) :
+    (quiet : ¬ ev.SetsHost := by not_sets_host) (silent : ev.readsIds4 = false := by reads_no_ids4) :
     IpEvolvedStep c₀ st (.routed ev st.q.aged sg4 sg6) { st with q := q' } := by
-  refine ⟨quiet, hNr, Or.inl rfl, ?_, ?_, q', ?_, rfl⟩
+  refine ⟨quiet, hNr, Or.inl rfl, ?_, ?_, q', .quiet ?_ silent, rfl⟩
   · intro gw hgw
     rw [atSt.routes4Eq, atSt.aged]
     exact hLpm4 gw hgw

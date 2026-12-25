@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.IpRelCore
 import IpLayer.Effect.Ip.Unblocked
 
@@ -28,9 +29,9 @@ structure NoticeDone (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : 
     (h : List IpEv) (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) (ev : Whole.Ev)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
   arrive : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem).arrive s now b = ok (.Done, s')
-  at_ : (Whole.whole H ipChoices).At ((Whole.whole H ipChoices).clock l now) [ev]
-  onTime : Machines.Calls.OnTime (Whole.whole H ipChoices) l [ev]
-    ((Whole.whole H ipChoices).clock l now) ((Whole.whole H ipChoices).clock l now)
+  at_ : (Whole.wholeAnyIds4 H ipChoices).At ((Whole.wholeAnyIds4 H ipChoices).clock l now) [ev]
+  onTime : Machines.Calls.OnTime (Whole.wholeAnyIds4 H ipChoices) l [ev]
+    ((Whole.wholeAnyIds4 H ipChoices).clock l now) ((Whole.wholeAnyIds4 H ipChoices).clock l now)
   rel : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s'
     (l ++ [ev]) (h ++ .below b :: Machines.Calls.answer .Done) q'
 

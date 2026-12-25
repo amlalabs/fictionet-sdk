@@ -22,8 +22,8 @@ variable {p : PublicProfile}
 private theorem start_clock {fresh : p.State} (start : PublicNetStart p fresh) {m : PublicModel p}
     (reached : PublicReached p fresh m) :
     fresh.ifaceState.stack.last_now.val = clockAfter start.now ([] : Past p) := by
-  have facts := iface_new_initial_facts p.driver start.address start.linkSources start.ports start.device fresh.dev
-    start.now start.fresh start.ifaceNew
+  have facts := iface_new_initial_facts p.driver start.address start.linkSources start.ports start.ipv4Ids
+    start.device fresh.dev start.now start.fresh start.ifaceNew
   have now : fresh.ifaceState.now = start.now := (congrArg (·.now) start.iface).trans facts.nowEq
   obtain ⟨ms, read, value, _⟩ := micros_to_ms_spec start.now.micros
   have time := reached.lower.timeRead

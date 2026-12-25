@@ -121,7 +121,7 @@ private def sentNet {iface0 : Lo.Iface} {ss : Lo.Sockets} (e : Exchange iface0 s
 
 private theorem some_exchange : ∃ (iface0 : Lo.Iface) (ss : Lo.Sockets)
     (_ : PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)), Nonempty (Exchange iface0 ss) := by
-  obtain ⟨iface0, ss, start, e, _⟩ := owned_loopback_exchange_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨0#i64⟩ 0#u32 zeros zeros
+  obtain ⟨iface0, ss, start, e, _⟩ := owned_loopback_exchange_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨zeros⟩ ⟨0#i64⟩ 0#u32 zeros zeros
     1000#u16 2000#u16 (by decide) (by decide) (by decide) octet octet (by simp [octet]) (by simp [octet]) (Nat.le_refl _)
   exact ⟨iface0, ss, start, ⟨e⟩⟩
 

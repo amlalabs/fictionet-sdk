@@ -67,14 +67,14 @@ theorem old_route_wrong {g : Program} {step : Step} (got : g.got = []) (routes :
     obtain ⟨_, _, rfl⟩ := List.mem_map.mp mem
     exact none_leads (Int.le_trans late from_) not_straight goes
 
-theorem byOldRoute_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem byOldRoute_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed byOldRoute) := by
   intro meets
-  obtain ⟨i, ss, old, _, _, _, _, _, began, _⟩ := tcp_loopback_rearmed_runs sources ports 1#u32
+  obtain ⟨i, ss, old, _, _, _, _, _, began, _⟩ := tcp_loopback_rearmed_runs sources ports ipv4Ids 1#u32
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
   let dev : PeerState := ⟨[Slice.from asksFromFar (by simp [asksFromFar]; scalar_tac)], false, none⟩
   obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor (peer ethernet silent) dev false station old.linkSources
-    old.ports old.now rfl (by decide)
+    old.ports old.ipv4Ids old.now rfl (by decide)
   let start := onNet old dev (some station) made
   obtain ⟨taken, set, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) trivial
   let calls₁ : PublicTrace (PeerNet ethernet silent) _ _ := .cons (.setIpAddrs hereCidrs taken set ranSet) (.nil _)

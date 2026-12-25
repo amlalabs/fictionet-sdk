@@ -43,7 +43,7 @@ abbrev sizesOf (limits : NetLimits) : sockets.layout.SocketConfig := ⟨0#u32, l
 /-- All the calls. -/
 structure Makers where
   config : fictionet_net.wire.HardwareAddress → entropy.IsnKey → entropy.PortSource → fictionet_layer_link.Sources →
-    Result NetConfig
+    entropy.Ipv4IdKey → Result NetConfig
   udpPorts : NetConfig → entropy.UdpPortSource → Result NetConfig
   cookieKey : NetConfig → entropy.CookieKey → Result NetConfig
   receiveLimit : NetConfig → Usize → Result NetConfig

@@ -45,7 +45,7 @@ handed off by the reached link relation (`hand₁`), seeding its outer chain at
 the constructor readback after the constructor's silent Link advance. -/
 theorem admitted_joined_seed_of_new_with_ip_evidence
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
@@ -59,7 +59,7 @@ theorem admitted_joined_seed_of_new_with_ip_evidence
     {ipRel : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
     {ev₂ : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
     (tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -98,7 +98,7 @@ theorem admitted_joined_seed_of_new_with_ip_evidence
       dev' = dev ∧
       68 ≤ s.cx.device_ip_mtu.val ∧ s.cx.device_ip_mtu.val ≤ 65535 ∧
       AdmittedLayerStatesLive bundle (joinedView s ss initControl) := by
-  have ifaceFields := iface_new_initial_facts driver address linkSources ports dev dev' now s ifaceNew
+  have ifaceFields := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   obtain ⟨_, _, _, _, arenas, freshLink, _, _, _, _, _, _, linkNew, _⟩ := ifaceFields.readback
   have mtuMin := LinkEffect.link_new_device_mtu_min linkMem fictionet_layer_link.memory.Config.DEFAULT
     arenas _ _ linkSources s.cx.device_ip_mtu freshLink linkNew

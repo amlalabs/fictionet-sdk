@@ -157,7 +157,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
         (pre = [] ∨ ∃ keep4 keep6 drops, drops ≠ [] ∧
           pre = .age (max (callNow now).val sE.host.now.val) keep4 keep6 ::
             drops.map (Whole.Ev.outTooBig (max (callNow now).val sE.host.now.val))) ∧
-        (∀ ev ∈ pre, (Whole.whole (hostsOfConfig c c.gateway4 e4 st.groups4 st.groups6 qE.six) ipChoices).time ev =
+        (∀ ev ∈ pre, (Whole.wholeAnyIds4 (hostsOfConfig c c.gateway4 e4 st.groups4 st.groups6 qE.six) ipChoices).time ev =
           some (max (callNow now).val sE.host.now.val)) ∧
         state.six = qE.six ∧
         (pre = [] → host = sE.host ∧ state = qE) ∧
@@ -188,7 +188,11 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
     have notSets : ∀ ev ∈ pre, ¬ ev.SetsHost := fun ev mem sets => by
       have te := sTimed ev mem
       cases ev <;> first | exact sets.elim | cases te
-    have nativePre := (runs_normal_of_whole atE.hostConfig_eq sOrdinary notSets sRuns)
+    have readsNone : ∀ ev ∈ pre, ev.readsIds4 = false := by
+      rcases sShape with rfl | ⟨_, _, drops, _, rfl⟩
+      · exact List.forall_mem_nil _
+      · exact List.forall_mem_cons.mpr ⟨rfl, List.forall_mem_map.mpr fun _ _ => rfl⟩
+    have nativePre := (runs_normal_of_whole atE.hostConfig_eq sOrdinary notSets sRuns readsNone)
     have reasmPre : state.reasm = qE.reasm := by
       refine reasm_of_silent_run sRuns ?_
       intro ev member before after step
@@ -296,7 +300,8 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
           exact selected gw isGateway
         · intro gw impossible
           cases impossible
-        · change Whole.Step (hostConfigWithStatic ({ st with q := state }.hostConfig c₀) sg none) ipChoices state recv q1
+        · refine .quiet ?_ rfl
+          change Whole.Step (hostConfigWithStatic ({ st with q := state }.hostConfig c₀) sg none) ipChoices state recv q1
           rw [cfgEq]
           change Whole.Step (hostConfigWithStatic cfg sg none) ipChoices state (.icmp4 t (wire p.val) (castOf link) .none action owe) q1
           rw [time]

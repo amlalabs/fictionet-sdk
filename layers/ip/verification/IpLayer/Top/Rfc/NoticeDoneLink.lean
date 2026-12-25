@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.NoticeDone
 import IpLayer.Top.Rfc.IpRelDeferred
 import IpLayer.Top.Rfc.IpReadingBridge
@@ -52,7 +53,7 @@ theorem notice_failure_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
   have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkFailure (linkFailureOf f)) q :=
     ⟨q.paths, Or.inl rfl, rfl⟩
   obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host)
-  have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
+  have hrun' := hrun'C.runs
   refine
     { arrive := ?_
       at_ := fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'
@@ -61,10 +62,10 @@ theorem notice_failure_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
       rel :=
         { runs := hrun'C, host := hrun'CH, inv := hinv, v6_entries := hrq.v6_entries, aged := hrq.aged,
           kept := kept_step hrun' hrq.kept
-            (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, linkFailureOf]; rfl)
-            (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
-            (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
-            (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
+            (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, linkFailureOf]; rfl)
+            (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+            (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+            (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
           now_eq := by rw [latest_append, latest_singleton_none _ _ rfl, ← hrq.now_eq]; simp } }
   show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Packet (.Failure f)) = ok (.Done, s)
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
@@ -98,7 +99,7 @@ theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
   have hnow' : s'.host.now = s.host.now := by rw [hhost]; exact hnow1
   obtain ⟨_, _, hs1⟩ := IpLayerDropTo.unreachable_ran hunr
   obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc (step_hopLost _ q u_.next_hop) (by not_reconfig) (by not_sets_host)
-  have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
+  have hrun' := hrun'C.runs
   refine ⟨s', { arrive := ?_, at_ := ?_, onTime := ?_, rel := ?_ }, ?_⟩
   · show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Unreachable u_) = ok (.Done, s')
     unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
@@ -120,10 +121,10 @@ theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
         kept := ?_
         now_eq := ?_ }
     · exact kept_step hrun' hrq.kept
-        (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
+        (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+        (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+        (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+        (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
     · rw [hnow', latest_append, latest_singleton_none _ _ rfl, ← hrq.now_eq]; simp
   · rw [lower_progress_shape mem hlower, hs1]
     rfl
@@ -218,10 +219,10 @@ theorem notice_parameters_same_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
     rw [hsix, ← hsame]; rfl
   have hstepH : Whole.HostStep H ipChoices q (.linkMtu (RfcFormIpReading.ipLinkParametersOf p_)) q' :=
     Or.inl ⟨hrouter, by rw [hrq.host.now]; exact hstep⟩
-  have hrun'C := Machines.Rfc.Runs.snoc hrq.runs hstepH
+  have hrun'C := hrq.runs.snoc (Whole.hostStepAnyIds4_of_hostStep hstepH) (by owed_atomic)
   have hrun'CH : HostIs H q' (hostOf c e4 e6 g4 g6) := by
     exact hrq.host.step hstep (by not_sets_host)
-  have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
+  have hrun' := hrun'C.runs
   have hqr : q'.reasm = q.reasm := (IpLayerRuns.step_frame hstep (fun h => h)).1
   have hagedP' : q'.aged = s'.host.now.val := by
     rcases IpLayerRuns.step_aged hstep with hq | hq
@@ -251,10 +252,10 @@ theorem notice_parameters_same_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
           kept := ?_
           now_eq := ?_ }
       · exact kept_step hrun' hrq.kept
-          (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps])
-          (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
-          (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
-          (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
       · rw [hnow', latest_append, latest_singleton_none _ _ rfl, ← hrq.now_eq]; simp
   have e : s'.host = host2 := hhost
   refine ⟨s', hq' ▸ done, ?_, ?_, ?_⟩

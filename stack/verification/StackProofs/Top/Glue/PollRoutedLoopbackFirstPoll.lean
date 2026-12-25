@@ -28,9 +28,9 @@ return: the actual constructor, the standard owned socket set, the configure
 commit and its readback, and the first poll's exact answer, interface and
 synchronized sockets. -/
 def RoutedFirstPoll (r0 r1 : routes.Route4) (sources : fictionet_layer_link.Sources)
-    (ports : entropy.PortSource) (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize)
+    (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (initialTcpMtu : U32) (fresh configured : iface.InterfaceOf R0 MB0) (ss out : AppVecSockets) : Prop :=
-  iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
+  iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
     ok (some fresh, ⟨[], none⟩) ∧
   iface.InterfaceOf.configure fresh (routedLoopbackAddressing r0 r1) = ok (true, configured) ∧
   StandardOwnedSocketStart id tcpKey udpKey initialTcpMtu ss ∧
@@ -55,14 +55,14 @@ def RoutedFirstPoll (r0 r1 : routes.Route4) (sources : fictionet_layer_link.Sour
 /-- The routed loopback's builder, configure and first poll, with the
 configured stack's readbacks and the first poll's settled socket set. -/
 theorem routed_first_poll_ready (r0 r1 : routes.Route4)
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize) (initialTcpMtu : U32) :
     ∃ (fresh configured : iface.InterfaceOf R0 MB0) (ss out : AppVecSockets),
-      RoutedFirstPoll r0 r1 sources ports stamp id tcpKey udpKey initialTcpMtu fresh configured ss out ∧
+      RoutedFirstPoll r0 r1 sources ports ipv4Ids stamp id tcpKey udpKey initialTcpMtu fresh configured ss out ∧
       RoutedLoopbackReady r0 r1 configured.stack ∧ RoutedRestackReady configured.stack ∧
       RoutedSettledSockets out := by
   obtain ⟨fresh, configured, make, configure, addressing, mtu, now, unchanged, ready, restack⟩ :=
-    routed_loopback_interface_configure_restack r0 r1 sources ports stamp
+    routed_loopback_interface_configure_restack r0 r1 sources ports ipv4Ids stamp
   obtain ⟨ss, start⟩ := standard_owned_socket_constructor_at_mtu id tcpKey udpKey initialTcpMtu
   have start' := start
   obtain ⟨_, _, _, _, _, _, _, _, newSet, tcpCount, udpCount, _, _, _, _, udpRowsEq, _, _, _, idle⟩ := start'

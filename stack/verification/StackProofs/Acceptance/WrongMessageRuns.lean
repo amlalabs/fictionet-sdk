@@ -114,13 +114,13 @@ open Classical in
 /-- A program with no socket sets the address and polls twice; `asks` come in the second poll, in which the device
 takes no frame of more than `most` octets. What the stack sends in it answers them. -/
 theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (none_ : frames [] = [])
-    (meets : MeetsRfc (changed (reframed frames))) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (meets : MeetsRfc (changed (reframed frames))) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey)
     (asks : List (Slice U8)) (few : asks.length ≤ 4) (plain : ∀ p ∈ asks, PlainEcho [(3221225985, 24)] 1500 p.val ∨
       (∀ g : Program, g.udps = [] → NoReceiver g [(3221225985, 24)] 1500 p.val) ∨ NoProtocol [(3221225985, 24)] 1500 p.val) :
     Replies (most < ·) false (asks.map (·.val)) ((frames (asks.map (·.val))).filter isIcmp4) := by
-  obtain ⟨i, ss, old, _, _, _, _, _, began, _⟩ := tcp_loopback_rearmed_runs sources ports 1#u32
+  obtain ⟨i, ss, old, _, _, _, _, _, began, _⟩ := tcp_loopback_rearmed_runs sources ports ipv4Ids 1#u32
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
-  obtain ⟨fresh, made, _⟩ := standard_bare_ip_interface_constructor (later most) asks false old.linkSources old.ports old.now rfl
+  obtain ⟨fresh, made, _⟩ := standard_bare_ip_interface_constructor (later most) asks false old.linkSources old.ports old.ipv4Ids old.now rfl
   let start := onNet old asks none made
   have returns {final : (OnNet (later most)).State} (calls : PublicTrace _ _ final) (t : time.Instant) :
       (PublicAsk.poll t : PublicAsk (OnNet (later most))).Returns final :=

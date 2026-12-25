@@ -123,25 +123,25 @@ theorem ipNativeEmptyRoutesSixFitRel_start_of_iface_new {D : Type}
     (driver : device.Device D)
     (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource)
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (dev dev' : D) (now : time.Instant) (s : iface.InterfaceOf R MB)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ (mtu : Usize) (loopback : Bool),
       s.cx.device_ip_mtu.val = mtu.val ∧
       68 ≤ mtu.val ∧ mtu.val ≤ 65535 ∧
       max 576 mtu.val ≤ s.stack.ip.reasm.data_max.val + 20 ∧
       IpPayloadFitsMtu s.stack.ip ∧
       IpEgressMtu mtu s.stack.ip ∧
-      IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) (initStackIpConfig mtu loopback) [] [] []
+      IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) (initStackIpConfig mtu loopback ipv4Ids.seed) [] [] []
         publicInitialSix
         (fun q => q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
           s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
           (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
-          loopback := (initStackIpConfig mtu loopback).loopback, timeout4 := (initStackIpConfig mtu loopback).reassembly_timeout_ms.val })
+          loopback := (initStackIpConfig mtu loopback ipv4Ids.seed).loopback, timeout4 := (initStackIpConfig mtu loopback ipv4Ids.seed).reassembly_timeout_ms.val })
         s.stack.ip [] [] ∧
       EmptySixFitContext s.cx := by
   obtain ⟨mtu, loopback, hMtu, h68, hMax, hRoom, hPay, hEgress, ipStart, _⟩ :=
-    ipNativeEmptyRoutesRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
+    ipNativeEmptyRoutesRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   obtain ⟨_, hLim4, hFit⟩ := sixFit_initial_of_iface_new ifaceNew
   exact ⟨mtu, loopback, hMtu, h68, hMax, hRoom, hPay, hEgress,
     ⟨ipStart, hFit, by rw [hLim4]; decide⟩,

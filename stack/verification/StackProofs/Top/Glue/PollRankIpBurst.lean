@@ -283,21 +283,7 @@ private theorem prepare_work {ip done : StackEffect.StackIp R MB} {now : U64} {o
     dsimp only at eq
     rw [same] at eq
     exact ⟨by omega, has⟩
-  obtain ⟨fields, aged, run⟩ := Library.bind_ok_inv run
-  rcases branch aged with ⟨_, aged⟩ | ⟨_, aged⟩
-  swap
-  · cases Library.ok_inj aged
-    exact tail (start := moved) first run
-  rcases branch aged with ⟨_, aged⟩ | ⟨_, aged⟩
-  · obtain ⟨⟨_, ticked⟩, ticking, aged⟩ := Library.bind_ok_inv aged
-    cases Library.ok_inj aged
-    exact tail (start := { ticked with ident4_wake := 0#u64 }) ((tick_queue ticking).trans first) run
-  rcases branch aged with ⟨_, aged⟩ | ⟨_, aged⟩
-  · obtain ⟨⟨_, ticked⟩, ticking, aged⟩ := Library.bind_ok_inv aged
-    cases Library.ok_inj aged
-    exact tail (start := { ticked with ident4_wake := 0#u64 }) ((tick_queue ticking).trans first) run
-  · cases Library.ok_inj aged
-    exact tail (start := moved) first run
+  exact tail (start := moved) first run
 
 private theorem pop_queue {before after : _} (run : icmp.Icmp.pop (ipMem R MB) before = ok after)
     (some_ : before.len ≠ 0#usize) : after.len.val + 1 = before.len.val := by

@@ -124,9 +124,7 @@ theorem routedInv_iff :
       | limit4 => exact h.limit4
       | limitLeNow => exact h.limitLeNow
       | nowBelowMax => exact h.nowBelowMax
-      | ident4Valid => exact h.ident4Valid
-      | ident4Clock => exact h.ident4Clock
-      | ident4Deadline => exact h.ident4Deadline
+      | ident4Key => exact h.ident4Key
       | sent4Ids => exact h.sent4Ids
       | heldNone => exact h.heldNone
       | expiry6Min => exact h.expiry6Min
@@ -190,9 +188,7 @@ theorem routedInv_iff :
         limitLeNow := h (.base .limitLeNow),
         nowBelowMax := h (.base .nowBelowMax),
         paths := h .paths,
-        ident4Valid := h (.base .ident4Valid),
-        ident4Clock := h (.base .ident4Clock),
-        ident4Deadline := h (.base .ident4Deadline),
+        ident4Key := h (.base .ident4Key),
         sent4Ids := h (.base .sent4Ids),
         heldNone := h (.base .heldNone),
         routes4Take := h .routes4Take,
@@ -304,8 +300,6 @@ theorem RoutedInv.withNow (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {now : U64
     routed_frame_rest
     case limitLeNow => exact Nat.le_trans h.limitLeNow forward
     case nowBelowMax => exact below
-    case ident4Clock => exact h.ident4Clock.advance forward
-    case ident4Deadline => exact Nat.le_trans h.ident4Deadline (Nat.add_le_add_right forward _)
     case sent4Ids => exact h.sent4Ids.advance forward
     case agedLe => exact Nat.le_trans h.agedLe forward
     case routeCache =>

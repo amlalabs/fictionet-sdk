@@ -141,7 +141,7 @@ fixing TCP at `s.cx.device_ip_mtu` and aligning all four start states with an
 arbitrary Link start state `initLink` (`link0` or `s.stack.link`). -/
 theorem configured_joined_bundle_of_boundary
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
@@ -151,7 +151,7 @@ theorem configured_joined_bundle_of_boundary
     {caps : sockets.Capacities} {ss : Sockets}
     {initLink : StackDriven.LinkState} {E₁ E₂ E₄ : Type}
     (tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -183,7 +183,7 @@ theorem configured_joined_bundle_of_boundary
       (∀ {st l h},
         TcpLayerTopJoin.OpenResolutionRelWithSettle Tcp tcpLaws tcpCfg tcpKey cookieKey
           s.cx.device_ip_mtu st l h → st.device_mtu = s.cx.device_ip_mtu) := by
-  have fIface := iface_new_initial_facts driver address linkSources ports dev dev' now s ifaceNew
+  have fIface := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   obtain ⟨_, _, _, _, larenas, link0, _, _, _, _, _, _, hLinkNew, _⟩ := fIface.readback
   have hMin := LinkEffect.link_new_device_mtu_min linkMem fictionet_layer_link.memory.Config.DEFAULT
     larenas _ _ linkSources s.cx.device_ip_mtu link0 hLinkNew
@@ -226,7 +226,7 @@ theorem configured_joined_bundle_of_boundary
 actual `joinedView s ss initControl` whenever `linkPack` starts at `s.stack.link`. -/
 theorem configured_joined_bundle_of_new
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
@@ -235,7 +235,7 @@ theorem configured_joined_bundle_of_new
     {udpState : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
     {caps : sockets.Capacities} {ss : Sockets} {E₁ E₂ E₄ : Type}
     (tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpHost)
@@ -358,7 +358,7 @@ local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 at actual `joinedView s ss initControl` with zero origin-timestamp restriction. -/
 theorem configured_init_seed_of_new
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
@@ -368,7 +368,7 @@ theorem configured_init_seed_of_new
     {caps : sockets.Capacities} {ss : Sockets}
     {link0 : StackDriven.LinkState} {E₁ E₂ E₄ : Type}
     (tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (hLinkEq : s.stack.link = LinkEffect.advancedLink link0 s.stack.last_now)
     (hLinkZero : s.stack.last_now = 0#u64 → s.stack.link = link0)
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
@@ -384,7 +384,7 @@ theorem configured_init_seed_of_new
       (socket_set_new_fields sockNew).udpLayerEq.symm ▸ udpPack
     ConfiguredInitSeed R MB tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss
       link0 linkPack ipPack udpPack' := by
-  have fIface := iface_new_initial_facts driver address linkSources ports dev dev' now s ifaceNew
+  have fIface := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   have fSock := socket_set_new_fields sockNew
   have hUdpEq : ss.udp.udp = udpState := fSock.udpLayerEq
   subst hUdpEq
@@ -430,7 +430,7 @@ derives the evolving `LinkConfigRel c₀` pack and silent `Link.advance` receipt
 directly from `InterfaceOf.new`, parametric over evolving IP and UDP packs. -/
 theorem configured_eth_v6_init_seed_of_new
     {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
@@ -439,7 +439,7 @@ theorem configured_eth_v6_init_seed_of_new
     {udpState : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
     {caps : sockets.Capacities} {ss : Sockets} {E₂ E₄ : Type}
     (tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (hEth : s.stack.link.medium = .Ethernet) (h1280 : 1280 ≤ s.cx.device_ip_mtu.val)
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
@@ -456,7 +456,7 @@ theorem configured_eth_v6_init_seed_of_new
       linkPack.Rel₁ = Unlimited (LinkConfigRel c₀) ∧
       ConfiguredInitSeed R MB tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss
         link0 linkPack ipPack udpPack' := by
-  have fIface := iface_new_initial_facts driver address linkSources ports dev dev' now s ifaceNew
+  have fIface := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   obtain ⟨_, medium, linkAddr, _, larenas, link0, _, _, _,
       _, _, _, hLinkNew, hLinkEq, hLinkZero, _⟩ := fIface.readback
   have hMed : medium = .Ethernet := by

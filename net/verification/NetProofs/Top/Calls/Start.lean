@@ -27,6 +27,7 @@ structure Asked {p : PublicProfile} (config : fictionet_net.net.config.Config) (
   address : start.address = macOf config.hardware
   linkSources : start.linkSources = config.link
   ports : start.ports = config.ports
+  ipv4Ids : start.ipv4Ids = config.ipv4_ids
   device : start.device = device
   now : start.now = now
   receiveLimit : start.receiveLimit = config.receive_limit
@@ -56,7 +57,7 @@ theorem made_is_start {p : PublicProfile} {config : fictionet_net.net.config.Con
   obtain ⟨fresh, ifaceNew, limited, same, rfl, _⟩ := interface_ok interfaced
   obtain ⟨tcpFresh, tcpHost, udp, tcpNew, installed, udpNew, socketsNew⟩ := set_of_ok setMade
   exact ⟨{
-      address := _, linkSources := _, ports := _, device := device, now := now, fresh := fresh
+      address := _, linkSources := _, ports := _, ipv4Ids := _, device := device, now := now, fresh := fresh
       receiveLimit := _, id := _, tcpCfg := _, tcpArenas := _, tcpKey := _, cookieKey := _
       tcpFresh := tcpFresh, tcpHost := tcpHost, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _
       udp := udp, udpEntries := _, caps := _

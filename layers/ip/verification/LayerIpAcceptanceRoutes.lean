@@ -78,13 +78,14 @@ private def testHostTables (r6 : Slice routes.Route6) :
   pmtu6Filled := hostArenas.path_mtu6
   pmtu6Back := id
 
-private def mkTestHost (anyIp : Bool) (r6 : Slice routes.Route6) :
+private noncomputable def mkTestHost (anyIp : Bool) (r6 : Slice routes.Route6) :
     Host Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
       (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) :=
   { IpEffect.hostNewState
       { gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu := 1280#usize,
         path_mtu_expiry_ms := (PATH_MTU_EXPIRY_MS, PATH_MTU_EXPIRY_MS),
-        reassembly_timeout_ms := 60000#u64, any_ip := anyIp, loopback := false }
+        reassembly_timeout_ms := 60000#u64, any_ip := anyIp, loopback := false,
+        ipv4_id_key := Array.repeat 32#usize 0#u8 }
       { queue := slOf [], bytes := slOf [], count := 0#usize, size := 0#usize, start := 0#usize,
         len := 0#usize }
       (testHostTables r6) with
@@ -402,7 +403,7 @@ private theorem fixturePath
       change 1 ≤ 28 ∧ (0 : Nat) ≠ 4
       decide
     exact encoded.1 .badVersion bad)
-  (pin := 15990015783771687957)
+  (pin := 4140707454443004005)
 
 #rfc_acceptance IpLayerTop.prepared_size_refusal_rfc
   (witness := by

@@ -14,43 +14,39 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-private theorem send4_step_iff_cache_after_restoring_routes
+/-- A send that hands down one frame, taken in a view of the routes and with the kept routes put back after
+it, is a step of the host just when an off-link send finds its first hop among the kept routes. -/
+theorem send4_anyIds4_iff_cache_after_restoring_routes
     {cfg : HostConfig} {q transient after : Whole.State} {now clock : Nat}
     {req : Send} {hop : List UInt8} {dg : Ipv4Datagram} {frame : StackBoundary.Frame}
     {routes : List RouteEntry}
-    (step : Whole.Step cfg ipChoices q (.send4 now clock req (.sent hop [dg]) [frame] .sent) transient)
+    (step : Whole.StepAnyIds4 cfg ipChoices q (.send4 now clock req (.sent hop [dg]) [frame] .sent) transient)
     (restore : after = { transient with paths := { transient.paths with routes := routes } })
     (subset : ∀ entry ∈ routes, entry ∈ q.paths.routes) :
-    Whole.Step cfg ipChoices q (.send4 now clock req (.sent hop [dg]) [frame] .sent) after ↔
+    Whole.StepAnyIds4 cfg ipChoices q (.send4 now clock req (.sent hop [dg]) [frame] .sent) after ↔
       (direct cfg req.ipv6 req.source req.destination = false →
         after.paths.route (sendKey req) = some ⟨sendKey req, hop⟩) := by
   constructor
-  · intro actual remote
+  · rintro ⟨s, actual, -⟩ remote
     obtain ⟨paths, facts⟩ := Whole.step_send4_facts actual
     obtain ⟨_, _, _, valid, _⟩ := facts.send
     have pathsEq : after.paths = paths := congrArg Whole.State.paths facts.state_eq
     rw [pathsEq]
     exact valid.2.2.1.2.2.2.2 remote
   · intro compatible
+    subst restore
+    obtain ⟨s, step, sent⟩ := step
     obtain ⟨paths, facts⟩ := Whole.step_send4_facts step
     obtain ⟨keep, mayForget, built, valid, fits⟩ := facts.send
-    have pathsEq : transient.paths = paths := congrArg Whole.State.paths facts.state_eq
+    obtain rfl : transient.paths = paths := congrArg Whole.State.paths facts.state_eq
     have cache := valid.2.2.1
-    have changed : after.paths = { paths with routes := routes } := by
-      rw [restore, pathsEq]
-    have newCache : CacheAfterSend cfg q.paths (sendKey req) hop after.paths := by
-      refine ⟨?_, ?_, ?_, ?_, compatible⟩
-      · rw [changed]; exact cache.1
-      · rw [changed]; exact cache.2.1
-      · rw [changed]; exact cache.2.2.1
-      · intro entry member
-        rw [changed] at member
-        exact Or.inl (subset entry member)
-    have afterEq : after = { q with paths := after.paths, sent4 := q.sent4 ++ [(now, cfg.mdl, dg)] } := by
-      rw [changed, restore, pathsEq, facts.state_eq]
-    exact Whole.StepSend4Facts.step ⟨facts.not_local_error,
+    have newCache : CacheAfterSend cfg q.paths (sendKey req) hop { transient.paths with routes := routes } :=
+      ⟨cache.1, cache.2.1, cache.2.2.1, fun entry member => Or.inl (subset entry member), compatible⟩
+    exact ⟨s, Whole.StepSend4Facts.step ⟨facts.not_local_error,
       ⟨keep, mayForget, built, ⟨valid.1, valid.2.1, newCache, valid.2.2.2⟩, fits⟩,
-      facts.hands_link, facts.result_up, facts.ident_unique, afterEq⟩
+      facts.hands_link, facts.result_up, facts.ident_unique,
+      congrArg (fun after : Whole.State => { after with paths := { transient.paths with routes := routes } })
+        facts.state_eq⟩, sent⟩
 
 /-- The operative IPv4 send with the exact native wrap state exists when
 an off-link send already has the required cached first hop. On-link sends
@@ -89,7 +85,7 @@ theorem ipNativeEvolvedAt_wrap4_iff_cached_firstHop
   let after := { st.q with sent4 := st.q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] }
   have view := clean.pathView_eq installed
   obtain ⟨transient, step, restore⟩ := replay
-  have whole := send4_step_iff_cache_after_restoring_routes (by simpa only [view] using step) restore
+  have whole := send4_anyIds4_iff_cache_after_restoring_routes (by simpa only [view] using step) restore
     fun _ member => member
   refine ⟨selected, s', out', dg, wrap, bytes, payload, clock, inv, clean.of_same_redir_routes sameRedir rfl, ?_⟩
   dsimp only
@@ -99,15 +95,17 @@ theorem ipNativeEvolvedAt_wrap4_iff_cached_firstHop
     obtain ⟨modeled, step, eq⟩ := sendEv_step_inv rfl routed
     have same : modeled = after := (congrArg IpEvolvedState.q eq).symm
     rw [same, atSt.hostConfig_eq] at step
-    exact step
+    exact step.toAny
   · intro actual
-    apply atSt.step_send (by simp [Whole.Ev.Reconfig]) rfl rfl ?_ (by intro _ bad; cases bad) actual
+    apply atSt.step_send (by simp [Whole.Ev.Reconfig]) rfl rfl ?_ (by intro _ bad; cases bad)
+      (.of_any actual fun _ => inv.sent4Ids.sentCountedAs inv.ident4Key)
     intro gw equal
     refine ⟨addr4 req.destination, ?_⟩
     rw [← atSt.aged]
     rw [equal, Option.map_some] at longest
     exact longest
 
+#print axioms send4_anyIds4_iff_cache_after_restoring_routes
 #print axioms ipNativeEvolvedAt_wrap4_iff_cached_firstHop
 
 end StackGlue.Poll

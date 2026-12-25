@@ -18,7 +18,7 @@ const PLACES: u8 = 8;
 const TO_CLOSED_PORT: &[u8] = b"to a closed port";
 const TO_THE_GROUP: &[u8] = b"to the group";
 
-fn on_link(v6: bool, host: u8) -> IpAddress {
+pub fn on_link(v6: bool, host: u8) -> IpAddress {
     if v6 {
         IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(host))
     } else {

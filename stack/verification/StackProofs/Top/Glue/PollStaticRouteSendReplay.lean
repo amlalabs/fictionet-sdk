@@ -27,6 +27,14 @@ def StaticRouteSendReplay (cfg : HostConfig) (q : Whole.State)
     { q with paths := staticRoutePathView q.paths redir family } ev transient ∧
     after = { transient with paths := { transient.paths with routes := q.paths.routes } }
 
+/-- The same for an IPv4 send, without the rule on its Identification: that rule reads every
+datagram the host sent, and the form asks it of the whole list (`CountedIds4`). -/
+def StaticRouteSendReplay4 (cfg : HostConfig) (q : Whole.State)
+    (redir : Option (U32 × U32 × U8 × U32)) (ev : Whole.Ev) (after : Whole.State) : Prop :=
+  ∃ transient, Whole.StepAnyIds4 cfg ipChoices
+    { q with paths := staticRoutePathView q.paths redir false } ev transient ∧
+    after = { transient with paths := { transient.paths with routes := q.paths.routes } }
+
 /-- Replay the exact IPv4 wire list, including fragmentation, from the
 datagram, PMTU and identification evidence and the chosen first hop. -/
 theorem staticRouteSendReplay_send4 {c : Config} {cfg : HostConfig} {q : Whole.State}
@@ -47,9 +55,9 @@ theorem staticRouteSendReplay_send4 {c : Config} {cfg : HostConfig} {q : Whole.S
       (mtu < datagram.header.totalLength.toNat ∧ Ipv4Fragmentation mtu datagram wire))
     (first : FirstHop cfg (staticRoutePathView q.paths redir false) (sendKey req) hop)
     (hands : HandsLink4 cfg (.sent hop wire) frames)
-    (unique : Ipv4IdentificationUniqueEach (q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·))) :
+    (alive : 0 < cfg.mdl) :
     let after := { q with sent4 := q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·) }
-    StaticRouteSendReplay cfg q redir false (.send4 now clock req (.sent hop wire) frames .sent) after ∧
+    StaticRouteSendReplay4 cfg q redir (.send4 now clock req (.sent hop wire) frames .sent) after ∧
       RoutedPaths c redir after.paths := by
   let view := staticRoutePathView q.paths redir false
   let key := sendKey req
@@ -61,12 +69,15 @@ theorem staticRouteSendReplay_send4 {c : Config} {cfg : HostConfig} {q : Whole.S
   have cache := cacheAfterSend_cons cfg view key hop
   have restore : ({ transientPaths with routes := q.paths.routes } : HostPaths) = q.paths :=
     (staticRoutePathView_restore (k := key) valid (by simpa [family] using cache)).2
-  have replay : Whole.Step cfg ipChoices { q with paths := view }
+  have replay : Whole.StepAnyIds4 cfg ipChoices { q with paths := view }
       (.send4 now clock req (.sent hop wire) frames .sent) transient := by
-    refine Whole.StepSend4Facts.step (paths := transientPaths)
-      ⟨(by intro impossible; cases impossible), ?_, hands, rfl, ?_, ?_⟩
+    refine .of_empty (q₁ := { transient with sent4 := wire.head?.toList.map (now, cfg.mdl, ·) })
+      (Whole.StepSend4Facts.step (paths := transientPaths)
+        ⟨(by intro impossible; cases impossible), ?_, hands, rfl, ?_, ?_⟩)
     · exact ⟨keep, mayForget, datagram, ⟨built, first, cache, receiverFits⟩, wireFacts⟩
-    · cases wire <;> exact unique
+    · cases wire with
+      | nil => exact Whole.uniqueEach_nil
+      | cons head rest => exact (Whole.uniqueEach_single now cfg.mdl head).2 alive
     · cases wire <;> rfl
   exact ⟨⟨transient, replay, congrArg (fun paths => { transient with paths := paths }) restore.symm⟩, valid⟩
 

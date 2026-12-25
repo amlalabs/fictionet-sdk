@@ -133,13 +133,13 @@ theorem IpNativeUnifiedRel.iface_configure_first_poll_ready
 reads. -/
 theorem ipNativeUnifiedRel_first_poll_ready_of_new {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (new : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    (new : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     StackConfigGenMarked s.stack.config_gen ∧ StackUdpSourcesValid s.stack ∧
       ∃ c₀ ctor, IpNativeUnifiedRel c₀ [] [] [] publicInitialSix ctor s.stack.ip [] [] := by
   obtain ⟨_, _, _, _, _, _, _, _, ip⟩ :=
-    ipNativeUnifiedRel_start_of_iface_new driver address linkSources ports dev dev' now s new
+    ipNativeUnifiedRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s new
   exact ⟨iface_new_config_gen_marked new, iface_new_udpSourcesValid new, _, _, ip⟩
 
 #print axioms iface_advance_time_stack

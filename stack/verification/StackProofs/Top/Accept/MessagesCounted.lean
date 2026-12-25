@@ -121,7 +121,7 @@ theorem FramesHeld.start {initial : p.State} (start : PublicNetStart p initial) 
     FramesHeld initial g := by
   intro _ _
   rw [none_, ← Library.ok_inj ((StackEffect.set_receive_limit_eq _ _).symm.trans start.limited)]
-  have made := iface_new_initial_facts _ _ _ _ _ _ _ _ start.ifaceNew
+  have made := iface_new_initial_facts _ _ _ _ _ _ _ _ _ start.ifaceNew
   obtain ⟨no, free⟩ := made.ip_brought_none
   exact ⟨(errorsCounted_of_iface_new start.ifaceNew 0).within,
     ⟨fun r is => (Option.some_ne_none r (is.symm.trans no)).elim, fun i here => free i here.used⟩, made.ip_no_wait⟩

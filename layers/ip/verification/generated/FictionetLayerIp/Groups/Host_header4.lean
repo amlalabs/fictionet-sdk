@@ -7,11 +7,9 @@ public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.id4_Identifications_wait
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_payload_max4
-public import FictionetLayerIp.Groups.Host_send_df4
 public import FictionetLayerIp.Groups.header_to
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -47,34 +45,12 @@ def Host.header4
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
+  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
   (destination : Std.U32) (hop : Option fictionet_core.addresses.Address) :
   Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
   := do
   let i ← Host.payload_max4 memoryMemoryInst self destination
-  let header ← header_to send v4.HEADER i hop
-  let b ←
-    match header with
-    | fictionet_core.layer.Sending.Now _ => ok true
-    | fictionet_core.layer.Sending.Later => ok false
-    | fictionet_core.layer.Sending.Never _ => ok false
-  if b
-  then
-    let d ← Host.send_df4 memoryMemoryInst self send.df_mode destination
-    let b1 ← match d with
-               | Df.Set => ok false
-               | Df.Clear => ok true
-    if b1
-    then
-      let o ←
-        id4.Identifications.wait self.ident4
-          { source, destination, protocol := send.protocol } self.now
-      let b2 := core.option.Option.is_some o
-      if b2
-      then ok fictionet_core.layer.Sending.Later
-      else ok header
-    else ok header
-  else ok header
+  header_to send v4.HEADER i hop
 
 end fictionet_layer_ip

@@ -228,7 +228,10 @@ fn link_layer(
     clippy::large_stack_arrays,
     reason = "the reassembly arena is a field of the stack, which owns its memory without a heap"
 )]
-fn ip_layer<const R: usize, const MB: usize>(mtu: usize) -> Option<Ip<IpArena<R, MB>>> {
+fn ip_layer<const R: usize, const MB: usize>(
+    mtu: usize,
+    ipv4_ids: [u8; 32],
+) -> Option<Ip<IpArena<R, MB>>> {
     let limits = IpLimits::new(MB / QUEUE, data_in(R, SLOTS));
     let arenas = IpArenas {
         addresses4: [NO_CIDR4; IP_ADDRESSES],
@@ -242,7 +245,9 @@ fn ip_layer<const R: usize, const MB: usize>(mtu: usize) -> Option<Ip<IpArena<R,
         path_mtu4: [NO_PMTU4; PMTU4_SLOTS],
         path_mtu6: [NO_PMTU6; PMTU6_SLOTS],
     };
-    Ip::new(IpConfig::new(mtu), &limits, arenas)
+    let mut config = IpConfig::new(mtu);
+    config.ipv4_id_key = ipv4_ids;
+    Ip::new(config, &limits, arenas)
 }
 
 /// Returns whether `address` appears in `addrs4[..len]`.
@@ -364,6 +369,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         address: [u8; 6],
         mtu: usize,
         sources: fictionet_layer_link::Sources,
+        ipv4_ids: fictionet_core::Ipv4IdKey,
         initial_now_ms: u64,
     ) -> Option<Self> {
         if mtu > fictionet_layer_link::MAX_DEVICE_MTU as usize {
@@ -376,7 +382,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         let Some(link) = link_layer(medium, address, mtu as u32, sources) else {
             return None;
         };
-        let Some(ip) = ip_layer(mtu) else {
+        let Some(ip) = ip_layer(mtu, ipv4_ids.into_key()) else {
             return None;
         };
         let mut stack = Self {
@@ -1332,6 +1338,7 @@ mod tests {
                 nd: fictionet_core::NdSource::new([1; 32]),
                 dad: fictionet_core::DadSource::new([2; 32]),
             },
+            fictionet_core::Ipv4IdKey::new([3; 32]),
             0,
         )
     }
@@ -1404,7 +1411,7 @@ mod tests {
         fn check<const R: usize, const MB: usize>() {
             let limits = IpLimits::new(MB / QUEUE, data_in(R, SLOTS));
             for mtu in (0..=9100).chain([65_535, 65_536, 70_000]) {
-                let made = ip_layer::<R, MB>(mtu);
+                let made = ip_layer::<R, MB>(mtu, [3; 32]);
                 assert_eq!(
                     made.is_some(),
                     mtu >= 68 && fictionet_layer_ip::limits_valid(&limits, mtu),
@@ -1448,6 +1455,7 @@ mod tests {
                 nd: fictionet_core::NdSource::new([1; 32]),
                 dad: fictionet_core::DadSource::new([2; 32]),
             },
+            fictionet_core::Ipv4IdKey::new([3; 32]),
             0,
         )
         .unwrap();
@@ -1488,6 +1496,7 @@ mod tests {
                 nd: fictionet_core::NdSource::new([1; 32]),
                 dad: fictionet_core::DadSource::new([2; 32]),
             },
+            fictionet_core::Ipv4IdKey::new([3; 32]),
             0,
         )
         .unwrap();
@@ -1559,6 +1568,7 @@ mod tests {
                 nd: fictionet_core::NdSource::new([1; 32]),
                 dad: fictionet_core::DadSource::new([2; 32]),
             },
+            fictionet_core::Ipv4IdKey::new([3; 32]),
             0,
         )
         .unwrap()
@@ -1645,6 +1655,7 @@ mod tests {
         let host = &stack.ip.host;
         let mut config = IpConfig::new(stack.ip.mtu());
         config.gateway4 = gateway4;
+        config.ipv4_id_key = [3; 32];
         config.gateway6 = gateway6;
         config.loopback = stack.ip.loopback();
         let limits = IpLimits::new(
@@ -1697,6 +1708,7 @@ mod tests {
                 nd: fictionet_core::NdSource::new([1; 32]),
                 dad: fictionet_core::DadSource::new([2; 32]),
             },
+            fictionet_core::Ipv4IdKey::new([3; 32]),
             0,
         )
         .unwrap();
@@ -1909,6 +1921,7 @@ mod tests {
                     nd: fictionet_core::NdSource::new([1; 32]),
                     dad: fictionet_core::DadSource::new([2; 32]),
                 },
+                fictionet_core::Ipv4IdKey::new([3; 32]),
                 0,
             )
             .unwrap();

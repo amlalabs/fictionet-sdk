@@ -25,7 +25,7 @@ theorem prepare_deferral (laws : IpLayerWire.MemLaws mem) {offered}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (offered, ip')) :
     DeferralKept ip ip' ∧ ∀ unit, offered = some unit → icmp.Icmp.front mem ip'.host.icmp = ok (some unit) := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at ran
-  iterate 7 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  iterate 6 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨ended, expire, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, front, ran⟩ := Library.bind_ok_inv ran
   have kept : DeferralKept ip ended := by

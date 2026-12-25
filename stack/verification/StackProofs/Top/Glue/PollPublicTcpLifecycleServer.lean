@@ -28,9 +28,9 @@ section SmallArenaRejection
 with `ok (some s, dev')` for any driver, medium, address, or timestamp. -/
 theorem small_arena_1024_interface_new_impossible {D : Type} (driver : device.Device D)
     (address : Option (Std.Array U8 6#usize)) (linkSources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource) (dev dev' : D) (now : time.Instant)
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (dev dev' : D) (now : time.Instant)
     (s : iface.InterfaceOf 1024#usize 1024#usize) :
-    iface.InterfaceOf.new 1024#usize 1024#usize driver address linkSources ports dev now ≠
+    iface.InterfaceOf.new 1024#usize 1024#usize driver address linkSources ports ipv4Ids dev now ≠
       ok (some s, dev') := by
   intro ifaceNew
   obtain ⟨_, _, suits, _⟩ := interface_new_some ifaceNew

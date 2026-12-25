@@ -55,8 +55,6 @@ theorem drain_link_up_due_arp_of_rel {U : Type} (UpperInst : Upper U) (upper : U
         ∃ w, Stack.next_poll_ms s' s'.last_now core.num.U64.MAX = ok (some w) ∧
           s'.last_now.val ≤ w.val ∧ ∀ t, s'.last_now.val ≤ t → (t < w.val ↔
             t < min (s'.link.now.val + 1) (U64.max - 1) ∧
-            t < (if s.ip.host.ident4_wake.val = 0 then U64.max
-              else min s.ip.host.ident4_wake.val (U64.max - 1)) ∧
             (∀ route ∈ s'.ip.host.routes4.val.take s'.ip.host.routes4_len.val,
               s'.ip.host.now.val < route.expires_at.val → t < route.expires_at.val) ∧
             ∀ route ∈ s'.ip.host.routes6.val.take s'.ip.host.routes6_len.val,

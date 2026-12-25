@@ -42,6 +42,7 @@ theorem ipInv_setHost (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   refine inv_frame_cfg hinv [.config] [.loopback, .timeout4] (by ip_frame_same) (by ip_frame_same) ?_
   ip_frame_rest
   case base.cfgOk => exact ok1
+  case base.ident4Key => exact hinv.ident4Key
   case base.loopback => exact hl
   case base.gateway4 => exact hinv.gateway4
   case base.redirStands => exact hinv.redirStands
@@ -70,8 +71,6 @@ theorem ipInv_setHost (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   case base.last6 => exact hinv.last6
   case base.icmpSizeMtu => exact hinv.icmpSizeMtu
   case base.paths => exact hinv.paths
-  case base.ident4Clock => exact hinv.ident4Clock
-  case base.ident4Deadline => exact hinv.ident4Deadline
   case base.sent4Ids => exact hinv.sent4Ids
   case base.anyIp => exact hinv.anyIp
   case base.expiry6Min => exact hinv.expiry6Min

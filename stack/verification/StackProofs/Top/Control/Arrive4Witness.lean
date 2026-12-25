@@ -26,18 +26,18 @@ local notation "MB0" => (6000#usize)
 /-- A bare-IP interface with an MTU of 1500 is made. Any IPv4 packet that comes to it from some time on, and is
 not held, leaves a record of IP that reads the packet and in which every event is explained. -/
 theorem arrive4_on_new_interface (sources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource) (made_ : time.Instant) (p : Slice U8)
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (made_ : time.Instant) (p : Slice U8)
     (link : fictionet_interface_packets.LinkCast) :
     ∃ (driver : device.Device Unit) (s : iface.InterfaceOf R0 MB0) (c₀ : Config) (ctor : State → Prop) (from_ : Nat),
-      iface.InterfaceOf.new R0 MB0 driver none sources ports () made_ = ok (some s, ()) ∧ from_ < U64.max ∧
+      iface.InterfaceOf.new R0 MB0 driver none sources ports ipv4Ids () made_ = ok (some s, ()) ∧ from_ < U64.max ∧
       ∀ now : U64, from_ ≤ callTime now →
         ∃ a s', (ipTakes R0 MB0).arrive s.stack.ip now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
           (a ≠ .Held → ∃ es xs st, ControlRun c₀ (ipEvolvedStart c₀ [] [] [] publicInitialSix ctor) es st ∧
             Kept (ipNativeRoutedRfc c₀ [] [] [] publicInitialSix) RfcFormIpReading.ipReading es xs ∧
             (xs = .below (.Packet (.Ipv4 p link)) :: answer a ∨ xs = [.offered (.Packet (.Ipv4 p link))])) := by
-  obtain ⟨driver, s, -, made, -⟩ := standard_bare_ip_interface_witness sources ports made_
+  obtain ⟨driver, s, -, made, -⟩ := standard_bare_ip_interface_witness sources ports ipv4Ids made_
   obtain ⟨_, _, -, -, -, -, -, -, rel⟩ :=
-    ipNativeUnifiedRel_start_of_iface_new driver none sources ports () () made_ s made
+    ipNativeUnifiedRel_start_of_iface_new driver none sources ports ipv4Ids () () made_ s made
   obtain ⟨c₀, ctor, rel⟩ : ∃ c₀ ctor, IpNativeUnifiedRel c₀ [] [] [] publicInitialSix ctor s.stack.ip [] [] := ⟨_, _, rel⟩
   refine ⟨driver, s, c₀, ctor, s.stack.ip.host.now.val, made, rel.now_below_max, fun now later => ?_⟩
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel

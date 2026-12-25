@@ -70,14 +70,15 @@ theorem forall2_snoc_left {α β : Type} {R : α → β → Prop} :
 
 /-! ## 1. `IpArena` storage laws and `Stack.new` constructor decomposition -/
 
-theorem ip_build_of_ip_new_and_configured {R MB : Usize} (mtu : Usize)
+theorem ip_build_of_ip_new_and_configured {R MB : Usize} {ipv4Key : Std.Array U8 32#usize}
+    (mtu : Usize)
     (loopback : Bool) (limits : fictionet_layer_ip.memory.Limits) (ip ip_cfg : ArrayIp R MB)
     (hmtu_lo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
     (validLimits : fictionet_layer_ip.memory.limits_valid limits mtu = ok true)
-    (hnew : fictionet_layer_ip.Ip.new (IpMem R MB) (stackIpConfig mtu loopback) limits
+    (hnew : fictionet_layer_ip.Ip.new (IpMem R MB) (stackIpConfig mtu loopback ipv4Key) limits
       (stackIpArenas R MB) = ok (some ip))
     (hcfg : fictionet_layer_ip.Ip.configured (IpMem R MB) ip = ok ip_cfg) :
-    fictionet_layer_ip.Ip.build (IpMem R MB) (stackIpConfig mtu loopback) limits (stackIpArenas R MB)
+    fictionet_layer_ip.Ip.build (IpMem R MB) (stackIpConfig mtu loopback ipv4Key) limits (stackIpArenas R MB)
       (emptySlice fictionet_layer_ip.Cidr4)
       (emptySlice fictionet_layer_ip.Cidr6)
       (emptySlice U32)
@@ -95,7 +96,7 @@ theorem ip_build_of_ip_new_and_configured {R MB : Usize} (mtu : Usize)
       (emptySlice fictionet_layer_ip.Cidr4) (emptySlice fictionet_layer_ip.Cidr6))
     rw [run, iff.2 (by simp [emptySlice])]
   obtain ⟨layout, halfUsize, dataPlusHdr, hchecks⟩ :=
-    IpEffect.buildChecks_of_limits_valid (config := stackIpConfig mtu loopback)
+    IpEffect.buildChecks_of_limits_valid (config := stackIpConfig mtu loopback ipv4Key)
       (limits := limits) (addrs6 := emptySlice fictionet_layer_ip.Cidr6)
       validLimits hhalf64
       (by show (64#u8 : U8) ≠ 0#u8; decide)
@@ -171,26 +172,26 @@ theorem stack_new_parts {R MB : Usize}
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array U8 6#usize)
     (mtu : Usize)
-    (sources : fictionet_layer_link.Sources)
+    (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (st : Stack R MB)
     (hmtu_lo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
-    (start : Stack.new R MB medium address mtu sources 0#u64 = ok (some st)) :
+    (start : Stack.new R MB medium address mtu sources ipv4Ids 0#u64 = ok (some st)) :
     (∃ larenas,
       fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays =
         ok larenas ∧
       fictionet_layer_link.Link.new LinkMem fictionet_layer_link.memory.Config.DEFAULT
         larenas medium address sources (UScalar.cast .U32 mtu) = ok (some st.link)) ∧
     ∃ limits ip_built, StackDifftest.configuredIpLimits R MB = ok limits ∧
-      fictionet_layer_ip.Ip.build (IpMem R MB) (stackIpConfig mtu false) limits (stackIpArenas R MB)
+      fictionet_layer_ip.Ip.build (IpMem R MB) (stackIpConfig mtu false ipv4Ids.seed) limits (stackIpArenas R MB)
         (emptySlice fictionet_layer_ip.Cidr4) (emptySlice fictionet_layer_ip.Cidr6)
         (emptySlice U32) (emptySlice U128) = ok (some ip_built) ∧
       st.ip = { ip_built with host := { ip_built.host with six := { ip_built.host.six with changes := 1#u64 } } } ∧
       st.last_now = 0#u64 ∧
-      ∃ ip, fictionet_layer_ip.Ip.new (IpMem R MB) (stackIpConfig mtu false) limits (stackIpArenas R MB) =
+      ∃ ip, fictionet_layer_ip.Ip.new (IpMem R MB) (stackIpConfig mtu false ipv4Ids.seed) limits (stackIpArenas R MB) =
         ok (some ip) ∧ fictionet_layer_ip.Ip.configured (IpMem R MB) ip = ok ip_built := by
   obtain ⟨⟨arenas, link, arenasEq, linkNew, linkEq⟩, clock, _, _, _, _, _, _, _, _,
       ip, ip_cfg, limits, computed, valid, created, configured, ipEq, _, _⟩ :=
-    StackGlue.Poll.stack_new_initial_parts medium address mtu sources 0#u64 st start
+    StackGlue.Poll.stack_new_initial_parts medium address mtu sources ipv4Ids 0#u64 st start
   have built := ip_build_of_ip_new_and_configured mtu false limits ip ip_cfg
     hmtu_lo valid created configured
   exact ⟨⟨arenas, arenasEq, by rw [linkEq, link_new_advanced_zero linkNew]; exact linkNew⟩,
@@ -198,23 +199,23 @@ theorem stack_new_parts {R MB : Usize}
 
 theorem net_stack_new_parts {R MB : Usize}
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize)
-    (loopback : Bool) (sources : fictionet_layer_link.Sources) (stack : Stack R MB)
+    (loopback : Bool) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stack : Stack R MB)
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
-    (run : netStackNew R MB medium address mtu loopback sources = ok (some stack)) :
+    (run : netStackNew R MB medium address mtu loopback sources ipv4Ids = ok (some stack)) :
     (∃ arenas,
       fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays =
         ok arenas ∧
       fictionet_layer_link.Link.new LinkMem fictionet_layer_link.memory.Config.DEFAULT
         arenas medium address sources (UScalar.cast .U32 mtu) = ok (some stack.link)) ∧
     ∃ limits ip_built, StackDifftest.configuredIpLimits R MB = ok limits ∧
-      fictionet_layer_ip.Ip.build (IpMem R MB) (stackIpConfig mtu loopback) limits (stackIpArenas R MB)
+      fictionet_layer_ip.Ip.build (IpMem R MB) (stackIpConfig mtu loopback ipv4Ids.seed) limits (stackIpArenas R MB)
         (emptySlice fictionet_layer_ip.Cidr4) (emptySlice fictionet_layer_ip.Cidr6)
         (emptySlice U32) (emptySlice U128) = ok (some ip_built) ∧
       stack.ip = { ip_built with host := { ip_built.host with six := { ip_built.host.six with changes := 1#u64 } } } := by
   obtain ⟨initialized, start, applied⟩ := netStackNew_some run
   obtain ⟨⟨arenas, link, arenasEq, linkNew, linkEq⟩, _, _, _, _, _, _, _, _, _,
       ip, ip_cfg, limits, computed, valid, created, configured, ipEq, _, _⟩ :=
-    StackGlue.Poll.stack_new_set_loopback_parts medium address mtu sources 0#u64 loopback start applied
+    StackGlue.Poll.stack_new_set_loopback_parts medium address mtu sources ipv4Ids 0#u64 loopback start applied
   have built := ip_build_of_ip_new_and_configured mtu loopback limits ip ip_cfg
     mtuLo valid created configured
   exact ⟨⟨arenas, arenasEq, by rw [linkEq, link_new_advanced_zero linkNew]; exact linkNew⟩,
@@ -278,16 +279,16 @@ preserves limited broadcast `255.255.255.255`, and matches no other directed
 broadcast until configured. -/
 theorem net_stack_new_broadcast_readback
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize)
-    (loopback : Bool) (sources : fictionet_layer_link.Sources) (stack : Stack R MB)
+    (loopback : Bool) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stack : Stack R MB)
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
-    (run : netStackNew R MB medium address mtu loopback sources = ok (some stack)) :
+    (run : netStackNew R MB medium address mtu loopback sources ipv4Ids = ok (some stack)) :
     stack.link.broadcasts_len = 0#usize ∧
     LinkMem.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref stack.link.ipv4_broadcasts =
       ok stack.link.ipv4_broadcasts.to_slice ∧
     fictionet_layer_link.Link.broadcast4 LinkMem stack.link core.num.U32.MAX = ok true ∧
     ∀ addr : U32, addr ≠ core.num.U32.MAX →
       fictionet_layer_link.Link.broadcast4 LinkMem stack.link addr = ok false := by
-  obtain ⟨⟨arenas, _, hnew⟩, _⟩ := net_stack_new_parts medium address mtu loopback sources stack mtuLo run
+  obtain ⟨⟨arenas, _, hnew⟩, _⟩ := net_stack_new_parts medium address mtu loopback sources ipv4Ids stack mtuLo run
   obtain ⟨_, _, _, _, hblen, _, _, _, _, _, _⟩ :=
     StackGlue.Poll.link_new_initial_fields arenas medium address sources (UScalar.cast .U32 mtu) stack.link hnew
   refine ⟨hblen, rfl, ?_, ?_⟩

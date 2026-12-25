@@ -38,7 +38,8 @@ theorem iface_new_ok {D : Type} {R MB : Usize} {driver : device.Device D} {confi
     {device dev : D} {now : time.Instant} {on : fictionet_net.iface.InterfaceOf R MB}
     (ran : fictionet_net.iface.InterfaceOf.new R MB driver config device now = ok (.Ok on, dev)) :
     ∃ fresh,
-      iface.InterfaceOf.new R MB driver (macOf config.hardware_addr) config.link_sources config.ports device now =
+      iface.InterfaceOf.new R MB driver (macOf config.hardware_addr) config.link_sources config.ports config.ipv4_ids
+        device now =
         ok (some fresh, dev) ∧
       Stack.set_receive_limit fresh.stack config.receive_limit = ok on.core.stack ∧
       on.core = { fresh with stack := on.core.stack } := by
@@ -65,7 +66,7 @@ theorem interface_ok {D : Type} {R MB : Usize} {driver : device.Device D} {confi
     {on : fictionet_net.iface.InterfaceOf R MB} {keys : fictionet_net.iface.build.SetKeys}
     (ran : fictionet_net.net.interface R MB driver config limits device now = ok (.Ok (on, keys), dev)) :
     ∃ fresh,
-      iface.InterfaceOf.new R MB driver (macOf config.hardware) config.link config.ports device now =
+      iface.InterfaceOf.new R MB driver (macOf config.hardware) config.link config.ports config.ipv4_ids device now =
         ok (some fresh, dev) ∧
       Stack.set_receive_limit fresh.stack config.receive_limit = ok on.core.stack ∧
       on.core = { fresh with stack := on.core.stack } ∧
@@ -111,7 +112,7 @@ private theorem iface_new_answers {D : Type} {R MB : Usize} {driver : device.Dev
       (¬ DeviceSuits R MB caps (macOf config.hardware_addr) ∧
         fictionet_net.iface.InterfaceOf.new R MB driver config dev now = ok (.Err (), dev)) := by
   obtain ⟨made, run, suits, _⟩ := interface_new_answers R MB capable (macOf config.hardware_addr)
-    config.link_sources config.ports now
+    config.link_sources config.ports config.ipv4_ids now
   unfold fictionet_net.iface.InterfaceOf.new
   generalize config.hardware_addr = hardware at run suits ⊢
   cases hardware <;> simp only [macOf] at run suits ⊢ <;> simp only [Std.bind_ok, run] <;> cases made with
@@ -135,7 +136,7 @@ theorem interface_cases {D : Type} {R MB : Usize} {driver : device.Device D} {de
         fictionet_net.net.interface R MB driver config limits dev now = ok (.Ok (on, keys), dev)) := by
   have made := iface_new_answers (R := R) (MB := MB) capable
     { hardware_addr := config.hardware, receive_limit := config.receive_limit, ports := config.ports,
-      link_sources := config.link } now
+      link_sources := config.link, ipv4_ids := config.ipv4_ids } now
   unfold fictionet_net.net.interface
   obtain ports | ⟨key, ports⟩ := Option.eq_none_or_eq_some config.udp_ports
   · by_cases empty : limits.udp.sockets = 0#usize

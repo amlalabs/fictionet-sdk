@@ -101,7 +101,6 @@ theorem link_prepare_when_stack_skips (s : Stack R MB)
 empty result as the specialized path's clock update. -/
 theorem ip_prepare_before_timers (s : Stack R MB)
     (want : s.ip.host.want_wake = core.num.U64.MAX ∨ s.ip.host.now < s.ip.host.want_wake)
-    (identification : s.ip.host.ident4_wake = 0#u64 ∨ s.ip.host.now < s.ip.host.ident4_wake)
     (routes4 : s.ip.host.routes4_len = 0#usize) (routes6 : s.ip.host.routes6_len = 0#usize)
     (queued : s.ip.host.icmp.len = 0#usize)
     (fragments : s.ip.reasm.earliest = core.num.U64.MAX)
@@ -146,17 +145,7 @@ theorem ip_prepare_before_timers (s : Stack R MB)
       by_cases maxed : s.ip.host.want_wake = core.num.U64.MAX <;>
         simp [maxed, effective, nonzero, before, bind_ok]
   rw [wantResult, bind_ok]
-  rcases identification with idZero | idAhead
-  · simp [idZero, routes, fragments, lift]
-    simp only [← idZero]
-    simp [pathClock, queued, noMessage]
-  · have idTime : ¬ s.ip.host.ident4_wake.val ≤ (Machines.callNow s.last_now).val :=
-      not_le.mpr (Nat.lt_of_le_of_lt clock idAhead)
-    have idBefore : ¬ s.ip.host.ident4_wake.val ≤ s.ip.host.now.val := not_le.mpr idAhead
-    have idNZ : s.ip.host.ident4_wake.val ≠ 0 := by scalar_tac
-    simp [routes, fragments, lift, idNZ, idTime, idBefore]
-    simp [pathClock, queued, noMessage]
-
+  simp [routes, fragments, lift, pathClock, queued, noMessage]
 
 /-- At a settled clock and with no pending Link or IP work, the specialized
 Stack and its Link/IP Chain agree on the complete idle writeback. -/
@@ -168,7 +157,6 @@ theorem prepare_lower_before_ip_timers (s : Stack R MB) (pending : _)
     (linkBefore : s.link.now.val ≤ s.last_now.val)
     (ipClock : Machines.callNow s.last_now ≤ s.ip.host.now)
     (want : s.ip.host.want_wake = core.num.U64.MAX ∨ s.ip.host.now < s.ip.host.want_wake)
-    (identification : s.ip.host.ident4_wake = 0#u64 ∨ s.ip.host.now < s.ip.host.ident4_wake)
     (routes4 : s.ip.host.routes4_len = 0#usize) (routes6 : s.ip.host.routes6_len = 0#usize)
     (queued : s.ip.host.icmp.len = 0#usize)
     (fragments : s.ip.reasm.earliest = core.num.U64.MAX) :
@@ -176,7 +164,7 @@ theorem prepare_lower_before_ip_timers (s : Stack R MB) (pending : _)
       chainPrepare R MB ⟨s.link, s.ip, pending⟩ s.last_now = ok (none, ⟨s.link, s.ip, .Nothing⟩) := by
   refine ⟨prepare_lower_idle s linkIdle ipIdle linkClock ipClock, ?_⟩
   have link := link_prepare_when_stack_skips s linkIdle cache linkBefore
-  have ip := ip_prepare_before_timers s want identification routes4 routes6 queued fragments ipClock
+  have ip := ip_prepare_before_timers s want routes4 routes6 queued fragments ipClock
   have linkEq : LinkEffect.advancedLink s.link s.last_now = s.link := by
     simp [LinkEffect.advancedLink, LinkEffect.advancedNow, not_lt.mpr linkClock]
   rw [linkEq] at link
@@ -190,13 +178,12 @@ theorem prepare_lower_before_ip_timers (s : Stack R MB) (pending : _)
 empty result as the specialized path's clock update. -/
 theorem ip_prepare_without_pending (s : Stack R MB)
     (want : s.ip.host.want_wake = core.num.U64.MAX)
-    (identification : s.ip.host.ident4_wake = 0#u64)
     (routes4 : s.ip.host.routes4_len = 0#usize) (routes6 : s.ip.host.routes6_len = 0#usize)
     (queued : s.ip.host.icmp.len = 0#usize)
     (fragments : s.ip.reasm.earliest = core.num.U64.MAX)
     (clock : Machines.callNow s.last_now ≤ s.ip.host.now) :
     (ipLayer R MB).prepare s.ip s.last_now = ok (none, s.ip) :=
-  ip_prepare_before_timers s (Or.inl want) (Or.inl identification) routes4 routes6 queued fragments clock
+  ip_prepare_before_timers s (Or.inl want) routes4 routes6 queued fragments clock
 
 /-- At a settled clock and with no pending Link or IP work, the specialized
 Stack and its Link/IP Chain agree on the complete idle writeback. -/
@@ -208,14 +195,13 @@ theorem prepare_lower_quiet_chain (s : Stack R MB) (pending : _)
     (linkBefore : s.link.now.val ≤ s.last_now.val)
     (ipClock : Machines.callNow s.last_now ≤ s.ip.host.now)
     (want : s.ip.host.want_wake = core.num.U64.MAX)
-    (identification : s.ip.host.ident4_wake = 0#u64)
     (routes4 : s.ip.host.routes4_len = 0#usize) (routes6 : s.ip.host.routes6_len = 0#usize)
     (queued : s.ip.host.icmp.len = 0#usize)
     (fragments : s.ip.reasm.earliest = core.num.U64.MAX) :
     tx.Stack.prepare_lower s = ok (none, s) ∧
       chainPrepare R MB ⟨s.link, s.ip, pending⟩ s.last_now = ok (none, ⟨s.link, s.ip, .Nothing⟩) :=
   prepare_lower_before_ip_timers s pending linkIdle ipIdle cache linkClock linkBefore ipClock (Or.inl want)
-    (Or.inl identification) routes4 routes6 queued fragments
+    routes4 routes6 queued fragments
 
 end StackDriven.Prepare
 

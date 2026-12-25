@@ -119,10 +119,9 @@ structure IpConfiguredInv
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
   nowBelowMax : s.host.now.val < U64.max
   paths : RoutedPaths c (redirOf s.host) q.paths
-  ident4Valid : IpLayerId4.Valid s.host.ident4
-  ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val
-  ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + U64.max / 2
-  sent4Ids : Ipv4IdHistory U64.max s.host.now.val (IpLayerId4.windows s.host.ident4) q.sent4
+  ident4Key : s.host.ident4.key = EndpointsProofs.foldKey c.ipv4_id_key
+  sent4Ids : Ipv4IdCountedHistory U64.max (EndpointsProofs.ipv4IdCounter s.host.ident4.key 64) s.host.now.val
+    (IpLayerId4.counters s.host.ident4) q.sent4
   heldNone : q.held = none
   anyIpOff : c.any_ip = false
   routes4Len : s.host.routes4_len.val ≤ 8
@@ -198,7 +197,7 @@ theorem IpConfiguredInv.bounds
 theorem ipConfigRel_clock {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {ip : StackDriven.IpState R MB} {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
     (rel : IpConfigRel hosts ctor ip g₂ h₂) :
-    ip.host.now.val = (Whole.whole hosts ipChoices).latest (ipConfigHostLog g₂) := by
+    ip.host.now.val = (Whole.wholeAnyIds4 hosts ipChoices).latest (ipConfigHostLog g₂) := by
   obtain ⟨_, _, body⟩ := rel
   cases body.mode with
   | stable _ _ _ _ _ atIp _ => exact atIp.clock
@@ -216,7 +215,7 @@ structure IpConfiguredControlAt (hosts : Whole.Hosts) (ctor : Whole.State → Pr
   rel : IpConfigRel hosts ctor ip g₂ h₂
   inv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 ip q
   entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm
-  clock : ip.host.now.val = (Whole.whole hosts ipChoices).latest (ipConfigHostLog g₂)
+  clock : ip.host.now.val = (Whole.wholeAnyIds4 hosts ipChoices).latest (ipConfigHostLog g₂)
   aged : q.aged = ip.host.now.val
 
 /-- Embed any frozen `IpControlAt` directly into `IpConfiguredControlAt`. -/
@@ -394,9 +393,7 @@ theorem build_post_commit_inv
     limitLeNow := by rw [hAux.limitEq, hNowEq]; exact hPrev.limitLeNow
     nowBelowMax := by rw [hNowEq]; exact hPrev.nowBelowMax
     paths := hPrev.paths.configured rfl
-    ident4Valid := by rw [hAux.ident4Eq]; exact hPrev.ident4Valid
-    ident4Clock := by rw [hAux.ident4Eq, hNowEq]; exact hPrev.ident4Clock
-    ident4Deadline := by rw [hAux.ident4WakeEq, hNowEq]; exact hPrev.ident4Deadline
+    ident4Key := by rw [hAux.ident4Eq]; exact hPrev.ident4Key
     sent4Ids := by rw [hAux.ident4Eq, hNowEq]; exact hPrev.sent4Ids
     routes4Len := hBounds.routes4Len, routes4Take := rfl
     routes6Len := hBounds.routes6Len, routes6Take := rfl

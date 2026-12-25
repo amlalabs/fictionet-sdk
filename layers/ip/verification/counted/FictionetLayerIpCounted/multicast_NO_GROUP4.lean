@@ -2,6 +2,7 @@
 module
 public import FictionetLayerIp.Groups.multicast_NO_GROUP4
 import all FictionetLayerIp.Groups.multicast_NO_GROUP4
+public import FictionetCoreCounted.siphash_fold_key
 public import FictionetLayerIpCounted.configured6_of
 public import FictionetLayerIpCounted.icmp_Limit_new
 public import FictionetLayerIpCounted.id4_Identifications_new
@@ -50,7 +51,8 @@ def Host.new
   let p ← payload_limits config.mtu
   let a := Array.repeat countedLength8 multicast.NO_GROUP4
   let a1 := Array.repeat countedLength8 multicast.NO_GROUP6
-  let i2 ← id4.Identifications.new
+  let p1 ← fictionet_core.Counted.siphash.fold_key config.ipv4_id_key
+  let i2 ← id4.Identifications.new p1
   let c ← configured6_of config.gateway6
   let (s2, as_mut_back) ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut v4)
@@ -116,7 +118,6 @@ def Host.new
       has_pmtu4 := false,
       has_pmtu6 := false,
       ident4 := i2,
-      ident4_wake := 0#u64,
       link_mtu6 := 0#u32,
       six := c,
       acquiring4 := Acquiring.No,
@@ -142,6 +143,7 @@ theorem Host.new.up
     Up (fictionet_layer_ip.Host.new memoryMemoryInst config v4 v6 rt4 rt6 owed path_mtus) (Host.new memoryMemoryInst config v4 v6 rt4 rt6 owed path_mtus) := by
   have := @fictionet_layer_ip.Counted.icmp.Limit.new.up
   have := @fictionet_layer_ip.Counted.payload_limits.up
+  have := @fictionet_core.Counted.siphash.fold_key.up
   have := @fictionet_layer_ip.Counted.id4.Identifications.new.up
   have := @fictionet_layer_ip.Counted.configured6_of.up
   unfold fictionet_layer_ip.Host.new Host.new
@@ -164,6 +166,7 @@ theorem Host.new.down
     Down (fictionet_layer_ip.Host.new memoryMemoryInst config v4 v6 rt4 rt6 owed path_mtus) (Host.new memoryMemoryInst config v4 v6 rt4 rt6 owed path_mtus) := by
   have := @fictionet_layer_ip.Counted.icmp.Limit.new.down
   have := @fictionet_layer_ip.Counted.payload_limits.down
+  have := @fictionet_core.Counted.siphash.fold_key.down
   have := @fictionet_layer_ip.Counted.id4.Identifications.new.down
   have := @fictionet_layer_ip.Counted.configured6_of.down
   unfold fictionet_layer_ip.Host.new Host.new

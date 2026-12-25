@@ -47,7 +47,7 @@ sequence headline with zero caller packet-arrival, clock, empty-route,
 `SixFitBounds`, or UDP sync exclusion premises. -/
 theorem public_full_range_eth_v6_sequence_native_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -61,7 +61,7 @@ theorem public_full_range_eth_v6_sequence_native_tx
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (hEth : s.stack.link.medium = .Ethernet) (h1280 : 1280 ≤ s.cx.device_ip_mtu.val)
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
@@ -82,7 +82,7 @@ multi-poll sequence headline with zero caller packet-arrival, clock,
 empty-route, `SixFitBounds`, or UDP sync exclusion premises. -/
 theorem public_full_range_eth_disabled_v6_sequence_native_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -96,7 +96,7 @@ theorem public_full_range_eth_disabled_v6_sequence_native_tx
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (hEth : s.stack.link.medium = .Ethernet) (hLt : s.cx.device_ip_mtu.val < 1280)
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
@@ -117,7 +117,7 @@ headline with zero caller packet-arrival, clock, empty-route, `SixFitBounds`,
 or UDP sync exclusion premises. -/
 theorem public_full_range_bare_ip_sequence_native_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
@@ -131,7 +131,7 @@ theorem public_full_range_bare_ip_sequence_native_tx
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpAddresses : UdpAddressesLawful udp)
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev'))
+    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (hIp : s.stack.link.medium = .Ip)
     (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey Tcp tcp₀ tcp₁ cookieKey)
@@ -171,14 +171,14 @@ theorem standardEthMac_valid :
 driver capabilities and `iface.link_of` select `medium`. -/
 theorem iface_new_medium_eq {R MB : Usize} {driver : device.Device D} {dev dev' : D}
     {address : Option (Std.Array U8 6#usize)} {sources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {now : time.Instant}
     {s : iface.InterfaceOf R MB} {caps : device.DeviceCapabilities}
     {medium : fictionet_layer_link.Medium} {mac : Std.Array U8 6#usize} {mtu0 : Usize}
     (capabilities : driver.capabilities dev = ok caps)
     (linkConfig : iface.link_of caps address = ok (medium, mac, mtu0))
-    (made : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev')) :
+    (made : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some s, dev')) :
     s.stack.link.medium = medium := by
-  have f := iface_new_initial_facts driver address sources ports dev dev' now s made
+  have f := iface_new_initial_facts driver address sources ports ipv4Ids dev dev' now s made
   obtain ⟨caps', medium', linkAddr', _, _, link0, _, _, _,
     hCaps', ⟨mtu0', hLinkOf'⟩, _, hLinkNew, hLinkAdv, _⟩ := f.readback
   have hCapsEq : caps' = caps := Library.ok_inj (hCaps'.symm.trans capabilities)
@@ -196,29 +196,29 @@ theorem iface_new_medium_eq {R MB : Usize} {driver : device.Device D} {dev dev' 
 and `s.cx.device_ip_mtu = 1500#u32` at the standard `(7172#usize, 6000#usize)` arenas. -/
 theorem standard_bare_ip_interface_medium
     (driver : device.Device D) (dev : D) (loopback : Bool)
-    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (now : time.Instant)
     (capabilities : driver.capabilities dev = ok ⟨.Ip, 1500#usize, loopback⟩) :
     ∃ (s : iface.InterfaceOf R0 MB0),
-      iface.InterfaceOf.new R0 MB0 driver none sources ports dev now = ok (some s, dev) ∧
+      iface.InterfaceOf.new R0 MB0 driver none sources ports ipv4Ids dev now = ok (some s, dev) ∧
       s.stack.link.medium = .Ip ∧ s.cx.device_ip_mtu = 1500#u32 := by
   obtain ⟨s, made, mtu⟩ :=
-    standard_bare_ip_interface_constructor driver dev loopback sources ports now capabilities
+    standard_bare_ip_interface_constructor driver dev loopback sources ports ipv4Ids now capabilities
   exact ⟨s, made, iface_new_medium_eq capabilities rfl made, mtu⟩
 
 /-- Standard Ethernet constructor witness carrying `s.stack.link.medium = .Ethernet`
 and `s.cx.device_ip_mtu = 1500#u32` at the standard `(7172#usize, 6000#usize)` arenas. -/
 theorem standard_ethernet_interface_medium
     (driver : device.Device D) (dev : D) (loopback : Bool) (mac : Std.Array U8 6#usize)
-    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (now : time.Instant)
     (capabilities : driver.capabilities dev = ok ⟨.Ethernet, 1514#usize, loopback⟩)
     (valid : LinkEffect.isInvalidEthAddress .Ethernet mac = false) :
     ∃ (s : iface.InterfaceOf R0 MB0),
-      iface.InterfaceOf.new R0 MB0 driver (some mac) sources ports dev now = ok (some s, dev) ∧
+      iface.InterfaceOf.new R0 MB0 driver (some mac) sources ports ipv4Ids dev now = ok (some s, dev) ∧
       s.stack.link.medium = .Ethernet ∧ s.cx.device_ip_mtu = 1500#u32 := by
   obtain ⟨s, made, mtu⟩ :=
-    standard_ethernet_interface_constructor driver dev loopback mac sources ports now capabilities valid
+    standard_ethernet_interface_constructor driver dev loopback mac sources ports ipv4Ids now capabilities valid
   have subtract : core.num.Usize.saturating_sub 1514#usize fictionet_layer_link.HEADER = 1500#usize := by
     apply UScalar.eq_of_val_eq
     rw [CodecMeaning.usize_sat_sub_val]
@@ -232,11 +232,11 @@ theorem standard_ethernet_interface_medium
 /-- Constructive Ethernet 1514-byte `InterfaceOf.new` witness at standard arenas
 `(7172#usize, 6000#usize)` (companion to `standard_bare_ip_interface_witness`). -/
 theorem standard_ethernet_interface_witness
-    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (now : time.Instant) :
     ∃ (driver : device.Device Unit) (s : iface.InterfaceOf R0 MB0),
       driver.capabilities () = ok ⟨.Ethernet, 1514#usize, false⟩ ∧
-      iface.InterfaceOf.new R0 MB0 driver (some standardEthMac) sources ports () now = ok (some s, ()) ∧
+      iface.InterfaceOf.new R0 MB0 driver (some standardEthMac) sources ports ipv4Ids () now = ok (some s, ()) ∧
       s.stack.link.medium = .Ethernet ∧ s.cx.device_ip_mtu = 1500#u32 := by
   let driver : device.Device Unit :=
     { capabilities := fun _ => ok ⟨.Ethernet, 1514#usize, false⟩
@@ -245,14 +245,14 @@ theorem standard_ethernet_interface_witness
       transmit := fun _ _ _ => ok (none, fun _ => ())
       send := fun _ => ok () }
   obtain ⟨s, made, med, mtu⟩ :=
-    standard_ethernet_interface_medium driver () false standardEthMac sources ports now rfl standardEthMac_valid
+    standard_ethernet_interface_medium driver () false standardEthMac sources ports ipv4Ids now rfl standardEthMac_valid
   exact ⟨driver, s, rfl, made, med, mtu⟩
 
 /-- Standard-arena (`7172#usize`, `6000#usize`) borrowed `&mut [T]` constructor
 bundle (`Bootstrap.Off`). -/
 private abbrev FullRangeBorrowPremises (driver : device.Device D)
     (address : Option (Std.Array U8 6#usize)) (linkSources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource) (dev dev' : D) (now : time.Instant)
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (dev dev' : D) (now : time.Instant)
     (s : iface.InterfaceOf R0 MB0) (id : U32) (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : AppBorrowTcpArenas) (tcpKey : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (tcp₀ tcp₁ tcpHost : AppBorrowTcpHost)
@@ -260,7 +260,7 @@ private abbrev FullRangeBorrowPremises (driver : device.Device D)
     (udpHost : fictionet_layer_udp.memory.HostConfig) (udpArenas : AppBorrowUdpArenas)
     (udpState : AppBorrowUdpState) (udpEntries : Slice sockets.UdpEntry)
     (caps : sockets.Capacities) (ss : AppBorrowSockets) : Prop :=
-  iface.InterfaceOf.new R0 MB0 driver address linkSources ports dev now = ok (some s, dev') ∧
+  iface.InterfaceOf.new R0 MB0 driver address linkSources ports ipv4Ids dev now = ok (some s, dev') ∧
   fictionet_layer_tcp.Tcp.new borrowTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀) ∧
   TcpLayerTopStart.InstallsCookieKey borrowTcpMemory tcp₀ tcp₁ cookieKey ∧
   fictionet_layer_tcp.Tcp.set_device_mtu borrowTcpMemory tcp₁ s.cx.device_ip_mtu = ok tcpHost ∧
@@ -272,7 +272,7 @@ private abbrev FullRangeBorrowPremises (driver : device.Device D)
 bundle (`Bootstrap.Off`). -/
 private abbrev FullRangeVecPremises (driver : device.Device D)
     (address : Option (Std.Array U8 6#usize)) (linkSources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource) (dev dev' : D) (now : time.Instant)
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (dev dev' : D) (now : time.Instant)
     (s : iface.InterfaceOf R0 MB0) (id : U32) (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : AppVecTcpArenas) (tcpKey : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (tcp₀ tcp₁ tcpHost : AppVecTcpHost)
@@ -280,7 +280,7 @@ private abbrev FullRangeVecPremises (driver : device.Device D)
     (udpHost : fictionet_layer_udp.memory.HostConfig) (udpArenas : AppVecUdpArenas)
     (udpState : AppVecUdpState) (udpEntries : alloc.vec.Vec sockets.UdpEntry)
     (caps : sockets.Capacities) (ss : AppVecSockets) : Prop :=
-  iface.InterfaceOf.new R0 MB0 driver address linkSources ports dev now = ok (some s, dev') ∧
+  iface.InterfaceOf.new R0 MB0 driver address linkSources ports ipv4Ids dev now = ok (some s, dev') ∧
   fictionet_layer_tcp.Tcp.new vecTcpMemory tcpCfg tcpArenas tcpKey = ok (some tcp₀) ∧
   TcpLayerTopStart.InstallsCookieKey vecTcpMemory tcp₀ tcp₁ cookieKey ∧
   fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp₁ s.cx.device_ip_mtu = ok tcpHost ∧
@@ -296,7 +296,7 @@ with ZERO caller packet-arrival, clock, empty-route, `SixFitBounds`, or UDP sync
 premises. -/
 theorem concrete_full_range_borrowed_matrix
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R0 MB0} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : AppBorrowTcpArenas} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : AppBorrowTcpHost}
@@ -305,7 +305,7 @@ theorem concrete_full_range_borrowed_matrix
     {udpState : AppBorrowUdpState} {udpEntries : Slice sockets.UdpEntry}
     {caps : sockets.Capacities} {ss : AppBorrowSockets} {out : AppBorrowState R0 MB0 D}
     {calls : List (time.Instant × iface.PollResult)}
-    (p : FullRangeBorrowPremises driver address linkSources ports dev dev' now s id
+    (p : FullRangeBorrowPremises driver address linkSources ports ipv4Ids dev dev' now s id
       tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpHost tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps ss)
     (seq : PollSequence driver borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off)
@@ -399,7 +399,7 @@ with ZERO caller packet-arrival, clock, empty-route, `SixFitBounds`, or UDP sync
 premises. -/
 theorem concrete_full_range_vec_matrix
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
     {s : iface.InterfaceOf R0 MB0} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas : AppVecTcpArenas} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ tcpHost : AppVecTcpHost}
@@ -408,7 +408,7 @@ theorem concrete_full_range_vec_matrix
     {udpState : AppVecUdpState} {udpEntries : alloc.vec.Vec sockets.UdpEntry}
     {caps : sockets.Capacities} {ss : AppVecSockets} {out : AppVecState R0 MB0 D}
     {calls : List (time.Instant × iface.PollResult)}
-    (p : FullRangeVecPremises driver address linkSources ports dev dev' now s id
+    (p : FullRangeVecPremises driver address linkSources ports ipv4Ids dev dev' now s id
       tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpHost tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps ss)
     (seq : PollSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
@@ -502,12 +502,12 @@ delivers the full four-layer RFC outcome across borrowed `&mut [T]` and owned
 `EmptySixFitPublicSequence`. -/
 theorem standard_ethernet_full_range_constructed_application
     (driver : device.Device D) (dev : D) (loopback : Bool) (mac : Std.Array U8 6#usize)
-    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (now : time.Instant)
     (capabilities : driver.capabilities dev = ok ⟨.Ethernet, 1514#usize, loopback⟩)
     (valid : LinkEffect.isInvalidEthAddress .Ethernet mac = false) :
     ∃ (s : iface.InterfaceOf R0 MB0),
-      iface.InterfaceOf.new R0 MB0 driver (some mac) sources ports dev now = ok (some s, dev) ∧
+      iface.InterfaceOf.new R0 MB0 driver (some mac) sources ports ipv4Ids dev now = ok (some s, dev) ∧
       s.stack.link.medium = .Ethernet ∧ s.cx.device_ip_mtu = 1500#u32 ∧
       (∀ (boot : fictionet_layer_udp.Bootstrap)
         {id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpHost tcpEntries
@@ -542,7 +542,7 @@ theorem standard_ethernet_full_range_constructed_application
             GrantPollSequenceTraces driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
               ⟨s, dev, ss⟩ calls out)) := by
   obtain ⟨s, made, hEth, hMtu⟩ :=
-    standard_ethernet_interface_medium driver dev loopback mac sources ports now capabilities valid
+    standard_ethernet_interface_medium driver dev loopback mac sources ports ipv4Ids now capabilities valid
   have h1280 : 1280 ≤ s.cx.device_ip_mtu.val := by rw [hMtu]; decide
   exact ⟨s, made, hEth, hMtu,
     fun boot {_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _} hT hK hD hU hS seq =>
@@ -557,11 +557,11 @@ delivers the full four-layer RFC outcome across borrowed `&mut [T]` and owned
 `Vec<T>` storage. -/
 theorem standard_bare_ip_full_range_constructed_application
     (driver : device.Device D) (dev : D) (loopback : Bool)
-    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource)
+    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (now : time.Instant)
     (capabilities : driver.capabilities dev = ok ⟨.Ip, 1500#usize, loopback⟩) :
     ∃ (s : iface.InterfaceOf R0 MB0),
-      iface.InterfaceOf.new R0 MB0 driver none sources ports dev now = ok (some s, dev) ∧
+      iface.InterfaceOf.new R0 MB0 driver none sources ports ipv4Ids dev now = ok (some s, dev) ∧
       s.stack.link.medium = .Ip ∧ s.cx.device_ip_mtu = 1500#u32 ∧
       (∀ (boot : fictionet_layer_udp.Bootstrap)
         {id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpHost tcpEntries
@@ -596,7 +596,7 @@ theorem standard_bare_ip_full_range_constructed_application
             GrantPollSequenceTraces driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
               ⟨s, dev, ss⟩ calls out)) := by
   obtain ⟨s, made, hIp, hMtu⟩ :=
-    standard_bare_ip_interface_medium driver dev loopback sources ports now capabilities
+    standard_bare_ip_interface_medium driver dev loopback sources ports ipv4Ids now capabilities
   exact ⟨s, made, hIp, hMtu,
     fun boot {_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _} hT hK hD hU hS seq =>
       (public_full_range_borrowed_sequence_native_tx boot made hT hK hD hU hS seq).of_bare_ip hIp,

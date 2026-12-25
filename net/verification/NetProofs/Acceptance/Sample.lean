@@ -39,6 +39,7 @@ def key (x : U8) : Std.Array U8 32#usize := Array.repeat 32#usize x
 /-- Settings with every secret of zeros. -/
 def plain : NetConfig :=
   { hardware := .Ip, isn_key := ⟨key 0#u8⟩, ports := ⟨key 0#u8⟩, link := ⟨⟨key 0#u8⟩, ⟨key 0#u8⟩⟩,
+    ipv4_ids := ⟨key 0#u8⟩,
     udp_ports := some ⟨key 0#u8⟩, cookie_key := none, receive_limit := 1500#usize }
 
 /-- One connection and one UDP socket. -/

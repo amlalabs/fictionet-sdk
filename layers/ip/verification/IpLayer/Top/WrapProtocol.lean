@@ -58,15 +58,6 @@ private theorem six_written {out after : Slice U8} {header : fictionet_proto_ip.
   simp [whole, Wire.beBytes, Wire.byte_val, byteAt, wire, flow]
   omega
 
-private theorem zeroed_first {out after : Slice U8} (ran : Slice.update out 0#usize 0#u8 = ok after) :
-    byteAt (wire after.val) 0 = 0 := by
-  unfold Slice.update at ran
-  split at ran
-  · simp at ran
-  · cases Result.ok_injective ran
-    rw [Slice.from_val]
-    cases out.val <;> rfl
-
 theorem wrap_names_protocol {ip after : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {request : IpSend U32 Unit}
     {out written : Slice U8} {head} (ready : Host.header_for mem ip.host request = ok (.Now head))
     (fits : match request.destination with
@@ -80,33 +71,12 @@ theorem wrap_names_protocol {ip after : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now
   obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
   rcases ready_same_family ready with ⟨_, _, source, destination⟩ | ⟨_, _, source, destination⟩ <;>
     simp only [Std.uncurry_apply_pair, source, destination] at ran fits
-  · iterate 3 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨fragment, _, ran⟩ := Library.bind_ok_inv ran
-    cases fragment with
-    | Set =>
-      obtain ⟨⟨_, _⟩, wrote, ran⟩ := Library.bind_ok_inv ran
-      cases (Library.ok_pair_inj ran).2
-      exact four_named fits.1 fits.2 wrote
-    | Clear =>
-      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨⟨id, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-      cases id with
-      | some _ =>
-        obtain ⟨⟨_, _⟩, wrote, ran⟩ := Library.bind_ok_inv ran
-        cases (Library.ok_pair_inj ran).2
-        exact four_named fits.1 fits.2 wrote
-      | none =>
-        obtain ⟨empty, isEmpty, ran⟩ := Library.bind_ok_inv ran
-        cases empty with
-        | true =>
-          have none_ : (out.val.isEmpty) = true := by simpa [core.slice.Slice.is_empty] using isEmpty
-          rw [Slice.length, List.isEmpty_iff.mp none_] at fits
-          cases fits.1
-        | false =>
-          obtain ⟨_, zeroed, ran⟩ := Library.bind_ok_inv ran
-          cases (Library.ok_pair_inj ran).2
-          rw [zeroed_first zeroed] at four
-          cases four
+  · iterate 4 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨⟨_, _⟩, wrote, ran⟩ := Library.bind_ok_inv ran
+    cases (Library.ok_pair_inj ran).2
+    exact four_named fits.1 fits.2 wrote
   · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨⟨_, _⟩, wrapped, ran⟩ := Library.bind_ok_inv ran
     cases (Library.ok_pair_inj ran).2

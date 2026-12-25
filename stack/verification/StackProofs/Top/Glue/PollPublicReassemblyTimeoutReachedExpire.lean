@@ -23,9 +23,7 @@ theorem IpTimed.of_slots {now : U64} {a b : StackEffect.StackIp R MB} (host : Ho
   obtain ⟨setting, table, clock, late⟩ := host early below
   exact ⟨{ setting, clock, below := by omega
            slots := slots early below
-           rows := fun _ _ read _ => .inl (by rw [← table]; exact read)
-           holds := fun _ row read used =>
-            ⟨row, by rw [table]; exact read, used, .inr ⟨rfl, Nat.le_refl _⟩⟩ }, late⟩
+           counters := fun b => by rw [table]; exact .refl _ }, late⟩
 
 theorem IpTimed.of_kept {now : U64} {a b : StackEffect.StackIp R MB} (host : HostTimed now a.host b.host)
     (slots : SlotsKept a.reasm.slots b.reasm.slots) : IpTimed now a b :=

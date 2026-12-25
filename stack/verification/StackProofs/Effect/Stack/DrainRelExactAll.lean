@@ -141,9 +141,9 @@ def ExactChain (H : Whole.Hosts) (now : U64) :
       let observed : List IpLayerTop.IpEv := failure.toList.map fun token => Machines.Calls.Ev.failedUp token.val
       es = ev :: es' ∧ hs = (noticeCalls item ++ observed) ++ hs' ∧
       NoticeEvAll item ev ∧ NoticeSpec now item ip c e6 q delivered c1 e61 q1 ∧
-      (Whole.whole H ipChoices).At ((Whole.whole H ipChoices).clock log now) [ev] ∧
-      Machines.Calls.OnTime (Whole.whole H ipChoices) log [ev]
-        ((Whole.whole H ipChoices).clock log now) ((Whole.whole H ipChoices).clock log now) ∧
+      (Whole.wholeAnyIds4 H ipChoices).At ((Whole.wholeAnyIds4 H ipChoices).clock log now) [ev] ∧
+      Machines.Calls.OnTime (Whole.wholeAnyIds4 H ipChoices) log [ev]
+        ((Whole.wholeAnyIds4 H ipChoices).clock log now) ((Whole.wholeAnyIds4 H ipChoices).clock log now) ∧
       ExactChain H now (log ++ [ev]) { delivered with failed_v6 := 0#u64 } c1 e61 q1 items es' hs' ip' c' e6' q'
 
 /-- A configuration that is `c₀` but for its IPv6 gateway stays one when
@@ -198,9 +198,9 @@ theorem queued_notice_exact_all {H : Whole.Hosts} {c₀ : Config} {e4 : List Cid
     (hrq : IpAt H c e4 e6 g4 g6 ct ip log calls q) (now : U64) (item : fictionet_layer_link.OwedUp) :
     ∃ ip' ev c' e6' q', deliver_link_up_notice ip now (LinkLayerState.queuedNotice item) = ok (true, ip') ∧
       NoticeEvAll item ev ∧ NoticeSpec now item ip c e6 q ip' c' e6' q' ∧
-      (Whole.whole H ipChoices).At ((Whole.whole H ipChoices).clock log now) [ev] ∧
-      Machines.Calls.OnTime (Whole.whole H ipChoices) log [ev]
-        ((Whole.whole H ipChoices).clock log now) ((Whole.whole H ipChoices).clock log now) ∧
+      (Whole.wholeAnyIds4 H ipChoices).At ((Whole.wholeAnyIds4 H ipChoices).clock log now) [ev] ∧
+      Machines.Calls.OnTime (Whole.wholeAnyIds4 H ipChoices) log [ev]
+        ((Whole.wholeAnyIds4 H ipChoices).clock log now) ((Whole.wholeAnyIds4 H ipChoices).clock log now) ∧
       IpLayerTop.GatewayOf c₀ c' ∧
       IpAt H c' e4 e6' g4 g6 ct ip' (log ++ [ev]) (calls ++ noticeCalls item) q' := by
   cases item with

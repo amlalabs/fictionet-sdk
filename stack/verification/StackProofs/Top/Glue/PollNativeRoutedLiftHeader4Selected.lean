@@ -34,30 +34,14 @@ def NativeNever4Selected (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4
     ((why = .NoRoute ∧ hop = none) ∨ ∃ most nextHop, why = .TooLarge most ∧ hop = some nextHop)
 
 private theorem header4_never_readback
-    {s : StackDriven.IpState R MB} {rq : IpSend U32 Unit} {src dst : U32}
+    {s : StackDriven.IpState R MB} {rq : IpSend U32 Unit} {dst : U32}
     {address : Option addresses.Address} {why : fictionet_interface_datagrams.SendRefusal}
-    (header : Host.header4 (ipMem R MB) s.host rq src dst address = ok (.Never why)) :
+    (header : Host.header4 (ipMem R MB) s.host rq dst address = ok (.Never why)) :
     (why = .NoRoute ∧ address = none) ∨ ∃ most hop, why = .TooLarge most ∧ address = some hop := by
-  unfold fictionet_layer_ip.Host.header4 at header
-  obtain ⟨most, _, tail⟩ := CodecMeaning.bind_eq_ok header
-  obtain ⟨answer, offered, tail⟩ := CodecMeaning.bind_eq_ok tail
-  cases answer with
-  | Now hd =>
-    simp only [bind_ok, ↓reduceIte] at tail
-    obtain ⟨df, _, tail⟩ := CodecMeaning.bind_eq_ok tail
-    cases df with
-    | Set => simp at tail
-    | Clear =>
-      simp only [bind_ok, ↓reduceIte] at tail
-      obtain ⟨wake, _, tail⟩ := CodecMeaning.bind_eq_ok tail
-      cases wake <;> simp at tail
-  | Later => simp at tail
-  | Never f =>
-    have same : f = why := by simpa using tail
-    subst same
-    cases (IpEffect.header_to_effect rq v4.HEADER most address (.Never f)).mp offered with
-    | noRoute => exact .inl ⟨rfl, rfl⟩
-    | tooLarge _ => exact .inr ⟨_, _, rfl, rfl⟩
+  obtain ⟨most, _, offered⟩ := IpEffect.header4_run (ipMem R MB) header
+  cases (IpEffect.header_to_effect rq v4.HEADER most address (.Never why)).mp offered with
+  | noRoute => exact .inl ⟨rfl, rfl⟩
+  | tooLarge _ => exact .inr ⟨_, _, rfl, rfl⟩
 
 /-- An IPv4 header refused for its route or its size has legal arguments, and
 its refusal is the one the selected row gives. -/
@@ -210,17 +194,17 @@ theorem ipEvolvedStep_routed4_of_selected
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128} {st : IpEvolvedState} {rq : IpSend U32 Unit} {sa da : Array U8 4#usize}
     {ev : Whole.Ev} {dst : BitVec 32} {selected : Option U32} {clock : U64}
-    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (anyIp : st.anyIp = c.any_ip)
-    (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (idKey : c.ipv4_id_key = c₀.ipv4_id_key)
+    (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)
     (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
     (steady : ¬ ev.Reconfig) (plain : sendsError6 ev = false) (datagram : arrivingDatagram ev = none)
     (aged : clock.val = st.q.aged) (ordered : OrderedRoute4Match r4 dst clock.val selected)
-    (step : Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
-      (senderOf c e4 e6 r4 r6 clock rq)) ipChoices st.q ev st.q)
+    (step : CountedIds4 c (Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
+      (senderOf c e4 e6 r4 r6 clock rq)) ipChoices) st.q ev st.q)
     (quiet : ¬ ev.SetsHost := by not_sets_host) :
     IpEvolvedStep c₀ st
       (sendEv ev clock (senderOf c e4 e6 r4 r6 clock rq) selected none) st := by
-  refine sendEv_step (q' := st.q) steady plain aged ?_ datagram ?_ (fun _ h => nomatch h) (by rw [host]; exact step) quiet
+  refine sendEv_step (q' := st.q) steady plain aged ?_ datagram ?_ (fun _ h => nomatch h) (by rw [host]; exact step.of_key idKey) quiet
   · rw [senderOf_v4 source destination]
     exact senderAddress4_taking anyIp addressed rows host
   · rintro gateway rfl

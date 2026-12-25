@@ -71,30 +71,14 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepa
             · rw [(Counted.run_pure_value_ok hRun).1]
               exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           obtain ⟨hl, hs, hv4, hr4, hg4, hv6, hr6, hg6⟩ := hHost
-          apply Bounded.bind_sub (K₁ := Host.tick.cost)
-          · bound_done_split
-          case h1 =>
-            cost_norm
-            omega
-          intro fields _ hFields
           apply Bounded.bind_sub (Host.path_mtu_clock.bounded memoryMemoryInst _ time)
           · intro clocked _ hClock
             have hFrame : clocked.icmp.len = host.icmp.len ∧
                 clocked.icmp.size = host.icmp.size ∧ clocked.v4_len = host.v4_len ∧
                 clocked.routes4_len = host.routes4_len ∧ clocked.groups4_len = host.groups4_len ∧
                 clocked.v6_len = host.v6_len ∧ clocked.routes6_len = host.routes6_len ∧
-                clocked.groups6_len = host.groups6_len := by
-              run_walk hFields
-              all_goals
-                cases (Counted.run_pure_ok hFields).1
-                have hf := Host.path_mtu_clock_capacity_sizes memoryMemoryInst _ time hClock
-                first
-                | exact hf
-                | have hq := Host.tick_queue_len memoryMemoryInst host time (by assumption)
-                  obtain ⟨size, v4, r4, g4, v6, r6, g6⟩ :=
-                    Host.tick_capacity_sizes memoryMemoryInst host time (by assumption)
-                  rw [← hq, ← size, ← v4, ← r4, ← g4, ← v6, ← r6, ← g6]
-                  exact hf
+                clocked.groups6_len = host.groups6_len :=
+              Host.path_mtu_clock_capacity_sizes memoryMemoryInst _ time hClock
             obtain ⟨hl', hs', hv4', hr4', hg4', hv6', hr6', hg6'⟩ := hFrame
             apply Bounded.bind_sub (K₁ := 100 + Q)
             · apply Bounded.ite_same

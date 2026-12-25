@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp_front
 public import FictionetLayerIp.Groups.icmp_same_hop
-public import FictionetLayerIp.Groups.Host_identification_wake
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
 public import FictionetLayerIp.Groups.Ip_wake_deferred
@@ -64,13 +63,8 @@ def Ip.wake_timers
         else ok 0#u64
   else
     let rw ← reasm.Reassembly.wake memoryMemoryInst self.reasm
-    let want ←
-      if self.host.want_wake < rw
-      then ok self.host.want_wake
-      else ok rw
-    let ident ← Host.identification_wake memoryMemoryInst self.host
-    if ident < want
-    then ok ident
-    else ok want
+    if self.host.want_wake < rw
+    then ok self.host.want_wake
+    else ok rw
 
 end fictionet_layer_ip

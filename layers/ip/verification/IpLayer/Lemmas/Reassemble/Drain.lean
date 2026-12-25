@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.Reassemble.ReasmUnitMut
 import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Lemmas.SpecFields.StepReasm6
@@ -60,19 +61,35 @@ private theorem exists_min_deadline
 
 /-- Event `e` crosses no edge of the layer and is timed between `t0` and `T`. -/
 structure QuietEvent (cfg : HostConfig) (ch : Whole.Choices) (t0 T : Nat) (e : Whole.Ev) : Prop where
-  below_nil : (Whole.whole (.fixed cfg) ch).below e = []
-  above_nil : (Whole.whole (.fixed cfg) ch).above e = []
-  up_nil : (Whole.whole (.fixed cfg) ch).up e = []
-  down_nil : (Whole.whole (.fixed cfg) ch).down e = []
-  timed : ∃ te, (Whole.whole (.fixed cfg) ch).time e = some te ∧ t0 ≤ te ∧ te ≤ T
+  below_nil : (Whole.wholeAnyIds4 (.fixed cfg) ch).below e = []
+  above_nil : (Whole.wholeAnyIds4 (.fixed cfg) ch).above e = []
+  up_nil : (Whole.wholeAnyIds4 (.fixed cfg) ch).up e = []
+  down_nil : (Whole.wholeAnyIds4 (.fixed cfg) ch).down e = []
+  timed : ∃ te, (Whole.wholeAnyIds4 (.fixed cfg) ch).time e = some te ∧ t0 ≤ te ∧ te ≤ T
+
+/-- The events that bring a host to rest: an owed frame leaves or is dropped, a
+reassembly ends at its deadline. -/
+def Drains : Whole.Ev → Prop
+  | .out _ _ | .outTooBig _ _ | .expireReasm4 _ _ _ | .expireReasm6 _ _ _ => True
+  | _ => False
+
+/-- `Keep` of a log and the state it reaches is kept by the events that bring the
+host to rest under the configuration `cfg`, each frame owed after one owed before
+it or one `P` holds of. -/
+def DrainKeeps (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole.Choices)
+    (P : StackBoundary.Frame → Prop) (Keep : List Whole.Ev → Whole.State → Prop) : Prop :=
+  ∀ (l : List Whole.Ev) (q : Whole.State) (e : Whole.Ev) (q' : Whole.State), Keep l q → H.now q = cfg →
+    Drains e → Whole.HostStepAnyIds4 H ch q e q' → (∀ f ∈ q'.owed, f ∈ q.owed ∨ P f) → Keep (l ++ [e]) q'
 
 /-- What draining the reassembly table of `q` by the events `ext` leaves: a run to `q'` on time, with
 no reassembly left, only `P`-frames owed, and nothing else changed. -/
-structure DrainedPost (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole.Choices) (P : StackBoundary.Frame → Prop) (t0 T : Nat)
+structure DrainedPost (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole.Choices) (P : StackBoundary.Frame → Prop)
+    (Keep : List Whole.Ev → Whole.State → Prop) (t0 T : Nat)
     (l : List Whole.Ev) (q : Whole.State)
     (ext : List Whole.Ev) (added : List StackBoundary.Frame) (q' : Whole.State) : Prop where
   runs : IpLayerRuns.Runs H ch (l ++ ext) q'
-  on_time : Whole.OnTimeLog H ch (Whole.whole H ch).time (l ++ ext)
+  keep : Keep (l ++ ext) q'
+  on_time : IpLayerRuns.OnTimeLog H ch (l ++ ext)
   /-- Every added event crosses no edge of the layer and is timed between `t0` and `T`. -/
   ext_quiet : ∀ e ∈ ext, QuietEvent cfg ch t0 T e
   added_ok : ∀ f ∈ added, P f
@@ -92,11 +109,12 @@ private structure ExpiryStep (cfg : HostConfig) (ch : Whole.Choices) (P : StackB
     (q : Whole.State) (k : Key) (r : Reassembly) (ev : Whole.Ev) (owe : List StackBoundary.Frame)
     (q1 : Whole.State) : Prop where
   step : Whole.Step cfg ch q ev q1
-  below_nil : (Whole.whole (.fixed cfg) ch).below ev = []
-  above_nil : (Whole.whole (.fixed cfg) ch).above ev = []
-  up_nil : (Whole.whole (.fixed cfg) ch).up ev = []
-  down_nil : (Whole.whole (.fixed cfg) ch).down ev = []
-  time_eq : (Whole.whole (.fixed cfg) ch).time ev = some (r.deadline)
+  drains : Drains ev
+  below_nil : (Whole.wholeAnyIds4 (.fixed cfg) ch).below ev = []
+  above_nil : (Whole.wholeAnyIds4 (.fixed cfg) ch).above ev = []
+  up_nil : (Whole.wholeAnyIds4 (.fixed cfg) ch).up ev = []
+  down_nil : (Whole.wholeAnyIds4 (.fixed cfg) ch).down ev = []
+  time_eq : (Whole.wholeAnyIds4 (.fixed cfg) ch).time ev = some (r.deadline)
   owe_ok : ∀ f ∈ owe, P f
   next_eq : q1 = { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) }
 
@@ -104,24 +122,27 @@ private structure ExpiryStep (cfg : HostConfig) (ch : Whole.Choices) (P : StackB
 other one is past its deadline at that moment): `OnTimeLog` stays, every event is timed between the
 earliest deadline `t0` and the latest `T`, and nothing crosses the layer's edges. -/
 private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole.Choices)
-    (P : StackBoundary.Frame → Prop) (t0 T : Nat) :
+    (P : StackBoundary.Frame → Prop) (Keep : List Whole.Ev → Whole.State → Prop)
+    (keeps : DrainKeeps H cfg ch P Keep) (t0 T : Nat) :
     ∀ (n : Nat) (l : List Whole.Ev) (q : Whole.State),
       q.reasm.length ≤ n →
       q.held = none → H.now q = cfg →
       IpLayerRuns.Runs H ch l q →
-      Whole.OnTimeLog H ch (Whole.whole H ch).time l →
+      Keep l q →
+      IpLayerRuns.OnTimeLog H ch l →
       (∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) →
       (∀ e ∈ q.reasm, t0 ≤ e.2.deadline ∧ e.2.deadline ≤ T) →
       (∀ k r, (k, r) ∈ q.reasm → (∃ s d p i, k = .v4 s d p i) → V4ExpirableWith cfg q.paths P r) →
       ∃ (ext : List Whole.Ev) (added : List StackBoundary.Frame) (q' : Whole.State),
-        DrainedPost H cfg ch P t0 T l q ext added q' := by
+        DrainedPost H cfg ch P Keep t0 T l q ext added q' := by
   intro n
   induction n with
   | zero =>
-    intro l q hlen hheld _ hrun hlog _ _ _
+    intro l q hlen hheld _ hrun hkeep hlog _ _ _
     have hnil : q.reasm = [] := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero hlen)
     exact ⟨[], [], q,
       { runs := by rw [List.append_nil]; exact hrun
+        keep := by rw [List.append_nil]; exact hkeep
         on_time := by rw [List.append_nil]; exact hlog
         ext_quiet := fun _ h => nomatch h
         added_ok := fun _ h => nomatch h
@@ -135,10 +156,11 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
         six_eq := rfl
         held_none := hheld }⟩
   | succ n ih =>
-    intro l q hlen hheld hH hrun hlog hunf hdl hv4
+    intro l q hlen hheld hH hrun hkeep hlog hunf hdl hv4
     by_cases hne : q.reasm = []
     · exact ⟨[], [], q,
         { runs := by rw [List.append_nil]; exact hrun
+          keep := by rw [List.append_nil]; exact hkeep
           on_time := by rw [List.append_nil]; exact hlog
           ext_quiet := fun _ h => nomatch h
           added_ok := fun _ h => nomatch h
@@ -166,7 +188,7 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
         subst hk
         rcases hv4 (.v4 s d p i) r hmem ⟨s, d, p, i, rfl⟩ with hsil | hreply
         · refine ⟨.expireReasm4 (r.deadline) (.v4 s d p i) [], [], _,
-            { step := ?_, below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl,
+            { step := ?_, drains := trivial, below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl,
               time_eq := rfl, owe_ok := (fun _ h => nomatch h), next_eq := rfl }⟩
           refine Whole.StepExpireReasm4Facts.step (r := r)
             { mem := hmem, key_v4 := ⟨s, d, p, i, rfl⟩, timed_out := Nat.le_refl _, unfinished := hunf_r,
@@ -178,7 +200,7 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
           · cases q; simp_all
         · obtain ⟨hrep⟩ := hreply
           refine ⟨.expireReasm4 (r.deadline) (.v4 s d p i) hrep.owe, hrep.owe, _,
-            { step := ?_, below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl,
+            { step := ?_, drains := trivial, below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl,
               time_eq := rfl, owe_ok := hrep.owe_ok, next_eq := rfl }⟩
           refine Whole.StepExpireReasm4Facts.step (r := r)
             { mem := hmem, key_v4 := ⟨s, d, p, i, rfl⟩, timed_out := Nat.le_refl _, unfinished := hunf_r,
@@ -191,7 +213,7 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
       | v6 s d i =>
         subst hk
         refine ⟨.expireReasm6 (r.deadline) (.v6 s d i) none, [], _,
-          { step := ?_, below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl,
+          { step := ?_, drains := trivial, below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl,
             time_eq := rfl, owe_ok := (fun _ h => nomatch h), next_eq := rfl }⟩
         refine Whole.StepExpireReasm6Facts.step (r := r)
           { mem := hmem, key_v6 := ⟨s, d, i, rfl⟩, timed_out := Nat.le_refl _, unfinished := hunf_r,
@@ -201,18 +223,24 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
     have hstep := hexp.step
     have htm := hexp.time_eq
     have hq1 := hexp.next_eq
-    have hrun1 : IpLayerRuns.Runs H ch (l ++ [ev]) q1 := by
-      refine Machines.Rfc.Runs.snoc hrun ((Whole.hostStep_iff ?_).2 (hH ▸ hstep))
+    have hnr : ¬ ev.Reconfig := by
       intro hr
       rw [Whole.time_reconfig (H := .fixed cfg) hr] at htm
       cases htm
+    have hstep1 : Whole.HostStepAnyIds4 H ch q ev q1 :=
+      Whole.hostStepAnyIds4_of_hostStep ((Whole.hostStep_iff hnr).2 (hH ▸ hstep))
+    have hrun1 : IpLayerRuns.Runs H ch (l ++ [ev]) q1 := Machines.Rfc.Runs.snoc hrun hstep1
+    have hkeep1 : Keep (l ++ [ev]) q1 := by
+      refine keeps l q ev q1 hkeep hH hexp.drains hstep1 fun f hf => ?_
+      rw [hq1] at hf
+      exact (List.mem_append.mp hf).imp_right (hexp.owe_ok f)
     have hsix1 : q1.six = q.six := by rw [hq1]
-    have hlog1 : Whole.OnTimeLog H ch (Whole.whole H ch).time (l ++ [ev]) := by
+    have hlog1 : IpLayerRuns.OnTimeLog H ch (l ++ [ev]) := by
       refine IpLayerRuns.onTimeLog_snoc hlog hrun ?_
       intro t ht hov
       obtain ⟨k', r', hov⟩ := hov.fields
       have hlt := hov.past_deadline
-      rw [show (Whole.whole H ch).time ev = _ from htm, Option.some.injEq] at ht
+      rw [show (Whole.wholeAnyIds4 H ch).time ev = _ from htm, Option.some.injEq] at ht
       have := hmin (k', r') hov.mem
       simp only at this
       omega
@@ -229,9 +257,10 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
       exact hv4 k' r' (List.mem_of_mem_filter hmem') hk'
     obtain ⟨ext, added, q', hrest⟩ :=
       ih (l ++ [ev]) q1 (by rw [hq1]; exact hfilt_len) (by rw [hq1]; exact hheld) (by rw [hq1]; exact hH)
-        hrun1 hlog1 hunf1 hdl1 hv4_1
+        hrun1 hkeep1 hlog1 hunf1 hdl1 hv4_1
     refine ⟨ev :: ext, owe ++ added, q',
       { runs := ?_
+        keep := by simpa only [List.append_assoc, List.cons_append, List.nil_append] using hrest.keep
         on_time := ?_
         ext_quiet := ?_
         added_ok := ?_
@@ -260,11 +289,13 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
 /-- What draining the reassembly table of `q` from time `t` leaves: some `T ≥ t` and the events `ext`
 timed between `t` and `T`, with no reassembly left, only `P`-frames owed, and nothing else changed. -/
 structure DrainPost (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole.Choices) (P : StackBoundary.Frame → Prop)
+    (Keep : List Whole.Ev → Whole.State → Prop)
     (l : List Whole.Ev) (q : Whole.State) (t T : Nat)
     (ext : List Whole.Ev) (added : List StackBoundary.Frame) (q' : Whole.State) : Prop where
   t_le : t ≤ T
   runs : IpLayerRuns.Runs H ch (l ++ ext) q'
-  on_time : Whole.OnTimeLog H ch (Whole.whole H ch).time (l ++ ext)
+  keep : Keep (l ++ ext) q'
+  on_time : IpLayerRuns.OnTimeLog H ch (l ++ ext)
   /-- Every added event crosses no edge of the layer and is timed between `t` and `T`. -/
   ext_quiet : ∀ e ∈ ext, QuietEvent cfg ch t T e
   added_ok : ∀ f ∈ added, P f
@@ -281,30 +312,32 @@ structure DrainPost (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole.Choices) (P
 /-- A drain of the reassembly table of `q` from time `t`: the latest deadline `T`, the events `ext`, the
 frames `added` and the state `q'` they leave, and what they meet. -/
 structure Drained (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole.Choices) (P : StackBoundary.Frame → Prop)
+    (Keep : List Whole.Ev → Whole.State → Prop)
     (l : List Whole.Ev) (q : Whole.State) (t : Nat) : Type where
   T : Nat
   ext : List Whole.Ev
   added : List StackBoundary.Frame
   q' : Whole.State
-  post : DrainPost H cfg ch P l q t T ext added q'
+  post : DrainPost H cfg ch P Keep l q t T ext added q'
 
 /-- General reassembly drain: a run's state `q` with `q.held = none`, every slot unfinished and not past
 its deadline at `t` (`t ≤ deadline`), and IPv4 slots expirable with `P`-frames: expiring the
 slots in order of deadline, each at its own deadline, empties `q.reasm`, keeps the log on time, and
 appends only `P`-satisfying frames to `q.owed`. Every event is timed at some `te` with `t ≤ te ≤ T`. -/
 theorem reasm_drain_recoverable_with_owe (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole.Choices)
-    (P : StackBoundary.Frame → Prop) (l : List Whole.Ev) (q : Whole.State) (t : Nat)
+    (P : StackBoundary.Frame → Prop) (Keep : List Whole.Ev → Whole.State → Prop)
+    (keeps : DrainKeeps H cfg ch P Keep) (l : List Whole.Ev) (q : Whole.State) (t : Nat)
     (hheld : q.held = none) (hH : H.now q = cfg)
-    (hrun : IpLayerRuns.Runs H ch l q)
-    (hlog : Whole.OnTimeLog H ch (Whole.whole H ch).time l)
+    (hrun : IpLayerRuns.Runs H ch l q) (hkeep : Keep l q)
+    (hlog : IpLayerRuns.OnTimeLog H ch l)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (hdl : ∀ e ∈ q.reasm, t ≤ e.2.deadline)
     (hv4 : ∀ k r, (k, r) ∈ q.reasm → (∃ s d p i, k = .v4 s d p i) → V4ExpirableWith cfg q.paths P r) :
-    Nonempty (Drained H cfg ch P l q t) := by
+    Nonempty (Drained H cfg ch P Keep l q t) := by
   obtain ⟨ht_le, hbound⟩ := max_deadline_ge q.reasm t
   obtain ⟨ext, added, q', hdrain_post⟩ :=
-    drain_reasm_aux H cfg ch P t (q.reasm.foldl (fun acc e => max acc (e.2.deadline)) t)
-      q.reasm.length l q (Nat.le_refl _) hheld hH hrun hlog hunf
+    drain_reasm_aux H cfg ch P Keep keeps t (q.reasm.foldl (fun acc e => max acc (e.2.deadline)) t)
+      q.reasm.length l q (Nat.le_refl _) hheld hH hrun hkeep hlog hunf
       (fun e he => ⟨hdl e he, hbound e he⟩) hv4
   exact ⟨{ T := _, ext := ext, added := added, q' := q', post := { hdrain_post with t_le := ht_le } }⟩
 

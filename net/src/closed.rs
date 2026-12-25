@@ -6,7 +6,7 @@
 //!
 //! ```compile_fail,E0599
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -16,6 +16,7 @@
 //! #     IsnKey::new([n; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//! #     Ipv4IdKey::new([6; 32]),
 //! # ).udp_ports(UdpPortSource::new([5; 32]));
 //! # let limits = Limits::new().tcp(2, 2048, 2048).udp(2, 2, 2048);
 //! # let mut net = Net::builder(config(1)).limits(limits).build(&mut device, Instant::ZERO).unwrap();
@@ -27,7 +28,7 @@
 //!
 //! ```compile_fail,E0599
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -37,6 +38,7 @@
 //! #     IsnKey::new([n; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//! #     Ipv4IdKey::new([6; 32]),
 //! # ).udp_ports(UdpPortSource::new([5; 32]));
 //! # let limits = Limits::new().tcp(2, 2048, 2048).udp(2, 2, 2048);
 //! # let mut net = Net::builder(config(1)).limits(limits).build(&mut device, Instant::ZERO).unwrap();
@@ -48,7 +50,7 @@
 //!
 //! ```compile_fail,E0599
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -58,6 +60,7 @@
 //! #     IsnKey::new([n; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//! #     Ipv4IdKey::new([6; 32]),
 //! # ).udp_ports(UdpPortSource::new([5; 32]));
 //! # let limits = Limits::new().tcp(2, 2048, 2048).udp(2, 2, 2048);
 //! # let mut net = Net::builder(config(1)).limits(limits).build(&mut device, Instant::ZERO).unwrap();
@@ -69,7 +72,7 @@
 //!
 //! ```compile_fail,E0599
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -79,6 +82,7 @@
 //! #     IsnKey::new([n; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//! #     Ipv4IdKey::new([6; 32]),
 //! # ).udp_ports(UdpPortSource::new([5; 32]));
 //! # let limits = Limits::new().tcp(2, 2048, 2048).udp(2, 2, 2048);
 //! # let mut net = Net::builder(config(1)).limits(limits).build(&mut device, Instant::ZERO).unwrap();
@@ -90,7 +94,7 @@
 //!
 //! ```compile_fail,E0599
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -100,6 +104,7 @@
 //! #     IsnKey::new([n; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//! #     Ipv4IdKey::new([6; 32]),
 //! # ).udp_ports(UdpPortSource::new([5; 32]));
 //! # let limits = Limits::new().tcp(2, 2048, 2048).udp(2, 2, 2048);
 //! # let mut net = Net::builder(config(1)).limits(limits).build(&mut device, Instant::ZERO).unwrap();
@@ -111,7 +116,7 @@
 //!
 //! ```compile_fail,E0599
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -121,6 +126,7 @@
 //! #     IsnKey::new([n; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//! #     Ipv4IdKey::new([6; 32]),
 //! # ).udp_ports(UdpPortSource::new([5; 32]));
 //! # let limits = Limits::new().tcp(2, 2048, 2048).udp(2, 2, 2048);
 //! # let mut net = Net::builder(config(1)).limits(limits).build(&mut device, Instant::ZERO).unwrap();
@@ -132,7 +138,7 @@
 //!
 //! ```compile_fail,E0599
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -142,6 +148,7 @@
 //! #     IsnKey::new([n; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//! #     Ipv4IdKey::new([6; 32]),
 //! # ).udp_ports(UdpPortSource::new([5; 32]));
 //! # let limits = Limits::new().tcp(2, 2048, 2048).udp(2, 2, 2048);
 //! # let mut net = Net::builder(config(1)).limits(limits).build(&mut device, Instant::ZERO).unwrap();
@@ -153,7 +160,7 @@
 //!
 //! ```compile_fail,E0599
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -163,6 +170,7 @@
 //! #     IsnKey::new([n; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//! #     Ipv4IdKey::new([6; 32]),
 //! # ).udp_ports(UdpPortSource::new([5; 32]));
 //! # let limits = Limits::new().tcp(2, 2048, 2048).udp(2, 2, 2048);
 //! # let mut net = Net::builder(config(1)).limits(limits).build(&mut device, Instant::ZERO).unwrap();
@@ -174,7 +182,7 @@
 //!
 //! ```compile_fail,E0599
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -184,6 +192,7 @@
 //! #     IsnKey::new([n; 32]),
 //! #     PortSource::new([2; 32]),
 //! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//! #     Ipv4IdKey::new([6; 32]),
 //! # ).udp_ports(UdpPortSource::new([5; 32]));
 //! # let limits = Limits::new().tcp(2, 2048, 2048).udp(2, 2, 2048);
 //! # let mut net = Net::builder(config(1)).limits(limits).build(&mut device, Instant::ZERO).unwrap();

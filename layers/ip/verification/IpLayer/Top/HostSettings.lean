@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import RfcFormIpHost
 
 /-! # What an event does to the host's settings
@@ -165,7 +166,7 @@ theorem HostStep.gateway4 {H : Hosts} {ch : Choices} {q q' : State} {e : Ev}
 /-- An event that takes nothing from above sets none of the loopback setting,
 the IPv4 reassembly timeout and the IPv4 default gateway. -/
 theorem not_setsHost_of_above_nil {H : Hosts} {ch : Choices} {e : Ev}
-    (h : (whole H ch).above e = []) : ¬ e.SetsHost := by
+    (h : (wholeAnyIds4 H ch).above e = []) : ¬ e.SetsHost := by
   cases e with
   | setLoopback b => exact fun _ => List.cons_ne_nil _ _ h
   | setReassemblyTimeout ms _ => exact fun _ => List.cons_ne_nil _ _ h

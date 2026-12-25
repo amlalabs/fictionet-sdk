@@ -54,13 +54,13 @@ structure Read (s : Settings) (reply : Nat → List (Slice U8)) (h : sockets.Tcp
   room : min g.limit.val s.mtu.val = 1500
 
 theorem answered {say : ProgramCall → ProgramCall} (plain : Plain say) (reply : Nat → List (Slice U8))
-    (some_ : ∀ seq, reply seq ≠ []) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+    (some_ : ∀ seq, reply seq ≠ []) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ∃ (initial middle : (PeerNet bareIp (onSyn reply)).State) (start : PublicNetStart _ initial) (h : sockets.TcpHandle)
       (_ : h.tag ≠ 0#u64) (calls : PublicTrace _ initial middle),
       ∀ {o s}, MadeAsAsked o start s → ∀ {x g r}, StepsOf (changed (replying say) _) calls x → Replay o s x g r →
         ∃ g₁ step r more n d seq, g = g₁.after o s step r more n ∧ Read s reply h g₁ step d seq := by
   obtain ⟨_, middle, start, h, minted, dial, dev, reads⟩ :=
-    dial_run sources ports (onSyn reply) idle fromHere (by decide) fromHere_named
+    dial_run sources ports ipv4Ids (onSyn reply) idle fromHere (by decide) fromHere_named
   obtain ⟨said₁, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#i64⟩
   obtain ⟨said₂, next₂, ran₂⟩ := peer_poll_returns start (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨1000#i64⟩
   refine ⟨_, _, start, h, minted,
@@ -129,11 +129,11 @@ def octetsOut (list : List U8) (short : list.length ≤ 44) : Slice U8 := Slice.
 
 def withReset (seq : Nat) : List (Slice U8) := [octetsOut (resets seq) (by rw [resets_length]; decide)]
 
-theorem ignoresReset_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem ignoresReset_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (replying tookEverything)) := by
   intro meets
   have plain : Plain tookEverything := ⟨fun _ => rfl, fun _ => rfl, fun _ _ _ => rfl, fun _ _ => rfl⟩
-  obtain ⟨_, _, start, h, minted, calls, reads⟩ := answered plain withReset (fun _ => by simp [withReset]) sources ports
+  obtain ⟨_, _, start, h, minted, calls, reads⟩ := answered plain withReset (fun _ => by simp [withReset]) sources ports ipv4Ids
   obtain ⟨sent, next, ran⟩ := public_net_calls_return start calls (.tcpSendSlice h minted hello) trivial
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, _, _, replay⟩ :=
@@ -168,11 +168,11 @@ def dropsData : ProgramCall → ProgramCall
   | .tcpTaken h most _ => .tcpTaken h most (.Err .WouldBlock)
   | call => call
 
-theorem dropsData_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+theorem dropsData_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (replying dropsData)) := by
   intro meets
   have plain : Plain dropsData := ⟨fun _ => rfl, fun _ => rfl, fun _ _ _ => rfl, fun _ _ => rfl⟩
-  obtain ⟨_, _, start, h, minted, calls, reads⟩ := answered plain withData (fun _ => by simp [withData]) sources ports
+  obtain ⟨_, _, start, h, minted, calls, reads⟩ := answered plain withData (fun _ => by simp [withData]) sources ports ipv4Ids
   obtain ⟨answer, next, filled, ran⟩ := public_net_calls_return start calls (.tcpRecvSlice h minted hello) trivial
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, _, _, replay⟩ :=

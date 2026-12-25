@@ -55,12 +55,13 @@ theorem Owing6.answered (owing : Owing6 mem h.config h.addresses6 h.routes6 { s1
     (time : ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some now.val)
     (step : TakenStep (hostConfigTaking h.host (st.takenFor6 c₀ now p)) h.host ipChoices st.q ev
       { st.q.owe st.q.paths owe with errors6 := st.q.errors6 ++ (owe.map fun _ => now.val).toList })
-    (reasoned : Reasoned6 c₀ st (routedEv ev now (st.takenFor6 c₀ now p) none)) :
+    (reasoned : Reasoned6 c₀ st (routedEv ev now (st.takenFor6 c₀ now p) none))
+    (silent : ev.readsIds4 = false := by reads_no_ids4) :
     ∃ st', Answered6 mem c₀ h now s st ev (st.takenFor6 c₀ now p) none st { s1 with host := host' } st' := by
   refine ⟨_, {
     first := ⟨[], .nil rfl, List.forall_mem_nil _, .inr (owing.core.now_eq.trans clock)⟩
     step := ⟨routedEv_step (router := none) to_ quiet ordinary other (fun _ => .inr time) nofun
-      (by rw [at_.host]; exact step), reasoned, ?_⟩
+      (by rw [at_.host]; exact step) silent, reasoned, ?_⟩
     left := owing.at_ wrote at_ clock
     same := ⟨rfl, rfl, rfl, rfl⟩
     redirect := (hostSameCore_redirOf owing.core).trans redirect }⟩

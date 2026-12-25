@@ -168,11 +168,6 @@ impl Host {
         self.net.poll_at(now)
     }
 
-    /// The interface's egress alone, at `now`.
-    fn poll_egress(&mut self, now: Instant) {
-        let _ = self.net.poll_egress(now, &mut self.wire);
-    }
-
     fn udp_max_sizes(&self, local: IpAddress, remote: IpAddress) -> (usize, usize) {
         self.net.udp_max_sizes(local, remote, 0)
     }
@@ -277,40 +272,25 @@ fn default_udp_sends_remain_atomic_in_a_same_instant_burst() {
     assert_eq!(host.send_queue(), 0);
 }
 
+/// Datagrams without DF to 65 peers all go at once: no table of tuples
+/// fills (Linux `__ip_select_ident` hashes into counters).
 #[test]
-fn ipv4_identification_retry_at_poll_deadline_sends_queued_udp() {
+fn datagrams_without_df_to_many_peers_go_at_once() {
     let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24).unwrap());
     host.set_df_mode(DfMode::Dont);
-
-    for peer in 2..66 {
+    for peer in 2..=66 {
         let address = IpAddress::v4(192, 168, 1, peer);
         let packet = host.send(IpEndpoint::new(address, REMOTE_PORT), 1);
-        assert_eq!(&packet[4..8], &[0, 1, 0, 0]);
+        assert_eq!(packet[6] & 0x40, 0, "peer {peer}: DF clear");
     }
-
-    let peer = IpAddress::v4(192, 168, 1, 66);
-    host.send_slice(&[7], (peer, REMOTE_PORT));
-    host.poll();
-    assert!(host.outbound.borrow().is_empty());
-    let expires = Instant::from_millis(120_000);
-    assert_eq!(host.poll_at(Instant::ZERO), Some(expires));
-
-    let early = Instant::from_millis(119_999);
-    host.poll_egress(early);
-    assert!(host.outbound.borrow().is_empty());
-    assert_eq!(host.poll_at(early), Some(expires));
-
-    host.poll_egress(expires);
-    let packet = host
-        .outbound
-        .borrow_mut()
-        .pop_front()
-        .expect("queued datagram");
-    assert_eq!(&packet[4..8], &[0, 1, 0, 0]);
     assert_eq!(host.send_queue(), 0);
-    assert_eq!(host.poll_at(expires), None);
+    assert_eq!(host.poll_at(Instant::ZERO), None);
 }
 
+/// A counter keeps stepping while an Identification it gave may be alive,
+/// under the lifetime that Identification was given with, even after the
+/// reassembly timeout is lowered; it starts again at its keyed value only
+/// once every one has outlived its lifetime (RFC 6864 section 4.3).
 #[test]
 fn reducing_reassembly_timeout_keeps_outstanding_ipv4_identifications() {
     let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24).unwrap());
@@ -319,19 +299,30 @@ fn reducing_reassembly_timeout_keeps_outstanding_ipv4_identifications() {
         .set_reassembly_timeout(Duration::from_millis(240_000));
     host.set_df_mode(DfMode::Dont);
     let first = host.send(to, 1);
-    assert_eq!(&first[4..8], &[0, 1, 0, 0]);
+    let first = u16::from_be_bytes([first[4], first[5]]);
 
     host.net
         .set_reassembly_timeout(Duration::from_millis(60_000));
     host.send_slice(&[7], to);
     let _ = host.net.poll(Instant::from_millis(130_000), &mut host.wire);
     let second = host.outbound.borrow_mut().pop_front().unwrap();
-    assert_eq!(&second[4..8], &[0, 2, 0, 0]);
+    assert_eq!(
+        u16::from_be_bytes([second[4], second[5]]),
+        first.wrapping_add(1)
+    );
 
     host.send_slice(&[7], to);
     let _ = host.net.poll(Instant::from_millis(250_000), &mut host.wire);
     let after_expiry = host.outbound.borrow_mut().pop_front().unwrap();
-    assert_eq!(&after_expiry[4..8], &[0, 1, 0, 0]);
+    let key = fictionet_core::siphash::fold_key(&super::IPV4_ID_KEY);
+    let (source, destination) = (u32::from(LOCAL4), u32::from(REMOTE4));
+    let counter = fictionet_core::endpoints::ipv4_id_bucket(key, source, destination, 17) as usize
+        % fictionet_layer_ip::ID4_BUCKETS;
+    let start = fictionet_core::endpoints::ipv4_id_start(key, counter as u32, 250_000);
+    assert_eq!(
+        u16::from_be_bytes([after_expiry[4], after_expiry[5]]),
+        start
+    );
 }
 
 #[test]
@@ -749,5 +740,95 @@ fn under_do_a_commit_takes_what_the_path_takes_now() {
                 assert_eq!(host.net.udp_mut(&host.socket).take_error(), Ok(None));
             }
         }
+    }
+}
+
+/// What someone off the path sends the host: one ICMP message, from an
+/// address of no router on the way.
+#[derive(Clone, Copy, Debug)]
+enum Forged {
+    Nothing,
+    /// Quotes the TCP connection's addresses and ports, with a sequence
+    /// number the sender does not know.
+    TcpWrongSequence,
+    /// Quotes a UDP datagram from the host's bound port to the peer, which
+    /// the host never sent.
+    UdpNeverSent,
+}
+
+/// A TCP transfer of at most 40 s over a path of 1500 octets, `forged` in
+/// its first second: how many segments with data went without DF, and how
+/// long the longest silence was, in ms.
+fn transfer(forged: Forged) -> (u32, i64) {
+    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24).unwrap());
+    let mut peer = Host::new(IpCidr::new(IpAddress::Ipv4(REMOTE4), 24).unwrap());
+    let mut listener = peer.listen(7000);
+    let client = host.connect(IpEndpoint::new(REMOTE4.into(), 7000), 8000);
+    let mut server = None;
+    let (mut without_df, mut moved_at, mut silence) = (0, 0, 0);
+    let mut out = vec![0; 8192];
+    for ms in 0..40_000 {
+        let now = Instant::from_millis(ms);
+        if ms == 500 {
+            let mut quoted = vec![0; 28];
+            quoted[0] = 0x45;
+            quoted[2..4].copy_from_slice(&1500u16.to_be_bytes());
+            quoted[8] = 64;
+            quoted[12..16].copy_from_slice(&LOCAL4.octets());
+            quoted[16..20].copy_from_slice(&REMOTE4.octets());
+            let (protocol, from, to) = match forged {
+                Forged::UdpNeverSent => (17, PORT, 9u16),
+                _ => (6, 8000, 7000),
+            };
+            quoted[9] = protocol;
+            quoted[20..22].copy_from_slice(&from.to_be_bytes());
+            quoted[22..24].copy_from_slice(&to.to_be_bytes());
+            if !matches!(forged, Forged::Nothing) {
+                host.inbound
+                    .borrow_mut()
+                    .push_back(frag_needed(&quoted, 68));
+            }
+        }
+        if server.is_none() {
+            server = peer.net.accept(&mut listener).unwrap();
+        }
+        let _ = host.net.tcp_mut(&client).send(&[7; 8192]);
+        let _ = host.net.poll(now, &mut host.wire);
+        for packet in host.outbound.borrow_mut().drain(..) {
+            without_df += u32::from(packet[9] == 6 && packet.len() > 60 && packet[6] & 0x40 == 0);
+            peer.inbound.borrow_mut().push_back(packet);
+        }
+        let _ = peer.net.poll(now, &mut peer.wire);
+        if let Some(server) = &server
+            && peer.net.tcp_mut(server).recv(&mut out).is_ok_and(|n| n > 0)
+        {
+            silence = silence.max(ms - moved_at);
+            moved_at = ms;
+        }
+        let _ = peer.net.poll(now, &mut peer.wire);
+        host.inbound
+            .borrow_mut()
+            .extend(peer.outbound.borrow_mut().drain(..));
+    }
+    (without_df, silence.max(40_000 - moved_at))
+}
+
+/// One message from off the path must not stop a connection. Quoting a UDP
+/// datagram takes no guess but the host's port: it puts the path to the
+/// peer at 552 octets without DF for every protocol, and after 65,536 such
+/// segments TCP holds the next back.
+#[test]
+fn one_forged_message_stops_no_connection() {
+    let runs = [
+        Forged::Nothing,
+        Forged::TcpWrongSequence,
+        Forged::UdpNeverSent,
+    ]
+    .map(|forged| (forged, transfer(forged)));
+    for (forged, (without_df, silence)) in runs {
+        eprintln!("{forged:?}: {without_df} segments without DF, longest silence {silence} ms");
+    }
+    for (forged, (_, silence)) in runs {
+        assert!(silence < 5_000, "{forged:?}: silent for {silence} ms");
     }
 }

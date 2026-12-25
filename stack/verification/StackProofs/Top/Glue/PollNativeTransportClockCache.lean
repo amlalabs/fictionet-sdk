@@ -176,28 +176,10 @@ theorem ip_want_keeps_cache_fields
   refine ⟨⟨ans, hHdr⟩, ?_⟩
   pop hw
   split at hw
-  · pop hw
-    cases hsrc : req.source with
-    | V4 _ =>
-      rw [hsrc] at hw
-      cases hdst : req.destination with
-      | V4 _ =>
-        rw [hdst] at hw; pop hw; pop hw; pop hw
-        obtain ⟨⟨_, _, _⟩, -, hw⟩ := Library.bind_ok_inv hw
-        simp only [Std.uncurry_apply_pair] at hw
-        split at hw
-        · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-        · pop hw; split at hw
-          · pop hw; cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-          · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      | V6 _ =>
-        rw [hdst] at hw; pop hw; split at hw
-        · pop hw; cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-        · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    | V6 _ =>
-      rw [hsrc] at hw; pop hw; split at hw
-      · pop hw; cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · pop hw; pop hw
+    split at hw
+    · pop hw; cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem ipPollClockReady_after_want {s : Stack R MB} {ip' : StackDriven.IpState R MB}

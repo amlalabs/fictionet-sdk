@@ -15,7 +15,7 @@ set_option autoImplicit false
 namespace NetAccept
 
 theorem settings_kept : SettingsKept native where
-  config _ _ _ _ := by
+  config _ _ _ _ _ := by
     unfold native fictionet_net.net.config.Config.new
     rfl
   udpPorts _ _ := by

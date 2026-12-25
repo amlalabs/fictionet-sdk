@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.NoticeDoneReconfig
 import IpLayer.Effect.AddressReport
 import IpLayer.Effect.Apply6
@@ -95,22 +96,22 @@ theorem address_done_of_scan (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
       let s2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s1
       ok (fictionet_core.layer.Arrival.Done, s2)) = _
     rw [h6, bind_tc_ok, hl, bind_tc_ok]
-  have hbelow : [Whole.Ev.linkAddress (RfcFormIpReading.ipAddressReportOf r_)].flatMap (Whole.whole H ipChoices).below =
+  have hbelow : [Whole.Ev.linkAddress (RfcFormIpReading.ipAddressReportOf r_)].flatMap (Whole.wholeAnyIds4 H ipChoices).below =
       Machines.Calls.tookBelow RfcFormIpReading.ipReading h
         (.below (.Address r_) :: Machines.Calls.answer .Done : List IpEv) := by
-    simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps]
-  have habove : [Whole.Ev.linkAddress (RfcFormIpReading.ipAddressReportOf r_)].flatMap (Whole.whole H ipChoices).above =
+    simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps]
+  have habove : [Whole.Ev.linkAddress (RfcFormIpReading.ipAddressReportOf r_)].flatMap (Whole.wholeAnyIds4 H ipChoices).above =
       Machines.Calls.tookAbove RfcFormIpReading.ipReading h
         (.below (.Address r_) :: Machines.Calls.answer .Done : List IpEv) := by
-    simp [Machines.Calls.tookAbove, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps]
+    simp [Machines.Calls.tookAbove, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps]
   have hups : List.Forall₂ RfcFormIpReading.ipReading.up
       (Machines.Calls.ups (.below (.Address r_) :: Machines.Calls.answer .Done : List IpEv))
-      ([Whole.Ev.linkAddress (RfcFormIpReading.ipAddressReportOf r_)].flatMap (Whole.whole H ipChoices).up) := by
-    simp [Machines.Calls.ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps]
+      ([Whole.Ev.linkAddress (RfcFormIpReading.ipAddressReportOf r_)].flatMap (Whole.wholeAnyIds4 H ipChoices).up) := by
+    simp [Machines.Calls.ups, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps]
   have hdowns : List.Forall₂ RfcFormIpReading.ipReading.down
       (Machines.Calls.downs (.below (.Address r_) :: Machines.Calls.answer .Done : List IpEv))
-      ([Whole.Ev.linkAddress (RfcFormIpReading.ipAddressReportOf r_)].flatMap (Whole.whole H ipChoices).down) := by
-    simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps]
+      ([Whole.Ev.linkAddress (RfcFormIpReading.ipAddressReportOf r_)].flatMap (Whole.wholeAnyIds4 H ipChoices).down) := by
+    simp [Machines.Calls.downs, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps]
   refine ⟨fun heq => ?_, fun hne => ?_⟩
   · -- No mark changes: the scan reports none, and IP stays as it was.
     have hch : ch = false := by
@@ -125,8 +126,8 @@ theorem address_done_of_scan (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     have hnow' : s'.host.now = s.host.now := by rw [hhost]
     have hstepH : Whole.HostStep H ipChoices q
         (.linkAddress (RfcFormIpReading.ipAddressReportOf r_)) q := Or.inl ⟨heq, rfl⟩
-    have hrun'C := Machines.Rfc.Runs.snoc hrq.runs hstepH
-    have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
+    have hrun'C := hrq.runs.snoc (Whole.hostStepAnyIds4_of_hostStep hstepH) (by owed_atomic)
+    have hrun' := hrun'C.runs
     refine ⟨s', { arrive := harrive s s' h6 hlower, at_ := ?_, onTime := ?_, rel := ?_ },
       lower_progress_shape mem hlower⟩
     · exact fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'
