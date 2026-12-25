@@ -492,7 +492,7 @@ theorem path_reduction_due_checks
     TcpLayerTopFrameHostDue.ChangedDue deviceMtu mem laws final csNext L' at_ row1 next := by
   subst rowShape
   exact TcpLayerTopFrameHostDue.changedDue_of_frame pathDue selectedPath (fun _ => oldActive) step.clk_le deferredLog
-    (fun _ => waits.of_frame (·.imp keepsOwes id))
+    (fun _ => waits.of_frame (·.imp keepsOwes id) (owes := keepsOwes))
     (fun _ => (pathDue.resend_kept at_ row incPath oldActive).of_frame (·.imp keepsOwes id) step.clk_le (answered := answered))
     repliesRead sndRead dueAck keepsOwes
     (mss := (Nat.lt_or_ge sendMss.val row.agreed.send_mss.val).symm.imp_right lowered)

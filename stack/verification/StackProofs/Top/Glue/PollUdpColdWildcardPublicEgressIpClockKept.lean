@@ -1,3 +1,4 @@
+import IpLayer.Top.Rfc.NoticeDone
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressIpClock
 
@@ -151,13 +152,9 @@ theorem ip_apply6_route6Kept {ip ip' : StackDriven.IpState R MB} {now : U64}
 theorem ip_lower_progress_keeps_route6 {s s' : StackDriven.IpState R MB}
     (h : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
       (ipMem R MB) s = ok s') : route6Part s'.host = route6Part s.host := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  split at h
-  · unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked at h
-    cases Library.ok_inj h; rfl
-  · cases Library.ok_inj h; rfl
+  have same := congrArg (fun ip : StackDriven.IpState R MB => route6Part ip.host)
+    (IpLayerTop.lower_progress_shape (ipMem R MB) h)
+  exact same
 
 theorem owed_only_keeps_route6
     {h h' : StackIpHost R MB} {x : Result (StackIpHost R MB)}

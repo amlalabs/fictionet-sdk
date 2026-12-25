@@ -37,10 +37,6 @@ theorem ready_at_spec (s : ArrayLink) (at' : Usize) (hlt : at'.val < 8) :
   cases hn'
   exact readyTime_val n
 
-/-- When the next request for the address of the unresolved row `n` may
-go: a second after the last. -/
-def arpRetryAt (n : Neighbour) : Nat := whenReady n.asked 1000
-
 /-- What `next_arp_loop_spec` gives about `res`. -/
 structure NextArpLoopSpecPost (s : ArrayLink) (due : U64) (at' : Usize) (res : Aeneas.Std.U64) : Prop where
   run : fictionet_layer_link.Link.next_arp_loop Mem s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len s.ipv4_broadcasts
@@ -80,15 +76,26 @@ theorem next_arp_loop_spec (s : ArrayLink) :
           s.keep_ms s.unreachable_ms s.resolution_serial s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
           s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral : ArrayLink) = s := rfl
       obtain ⟨rdy, hrdy, hrdy'⟩ : ∃ rdy,
-          (if n.sent = ARP_ATTEMPTS then spaced_from n.asked else
-            fictionet_layer_link.Link.ready_at Mem s at') = ok rdy ∧
+          (do let ready ← fictionet_layer_link.Link.ready_at Mem s at'
+              if (n.sent = ARP_ATTEMPTS) && (n.failed.until > ready) then ok n.failed.until else ok ready) = ok rdy ∧
           rdy.val = arpRetryAt n := by
-        by_cases exhausted : n.sent = ARP_ATTEMPTS
-        · obtain ⟨rdy, run, value⟩ := spaced_from_spec n.asked
-          exact ⟨rdy, by rw [ite_eq_left exhausted]; exact run, value⟩
-        · obtain ⟨rdy, run, value⟩ := ready_at_spec s at' (by omega)
-          exact ⟨rdy, by rw [ite_eq_right exhausted]; exact run,
-            value n hget⟩
+        obtain ⟨ready, run, value⟩ := ready_at_spec s at' (by omega)
+        have value := value n hget
+        have spent : n.sent = ARP_ATTEMPTS ↔ n.sent.val = 3 := by
+          have three : ARP_ATTEMPTS.val = 3 := by simp [LinkEffect.arp_attempts_eq]
+          exact ⟨fun eq => by rw [eq, three], fun eq => UScalar.eq_of_val_eq (eq.trans three.symm)⟩
+        have later : n.failed.until > ready ↔ whenReady n.asked 1000 < n.failed.until.val := by
+          rw [← value]; exact Iff.rfl
+        rw [run, Std.bind_ok]
+        unfold arpRetryAt
+        by_cases all : n.sent.val = 3
+        · by_cases held : whenReady n.asked 1000 < n.failed.until.val
+          · refine ⟨n.failed.until, by simp [spent.mpr all, later.mpr held], ?_⟩
+            rw [ite_eq_left all]; omega
+          · refine ⟨ready, ite_eq_right (by simpa only [Bool.and_eq_true, decide_eq_true_eq] using fun h => held (later.mp h.2)), ?_⟩
+            rw [ite_eq_left all]; omega
+        · exact ⟨ready, ite_eq_right (by simpa only [Bool.and_eq_true, decide_eq_true_eq] using fun h => all (spent.mp h.1)),
+            by rw [ite_eq_right all]; exact value⟩
       have hmax := u64_max_val
       have hnat := u64_max_nat
       obtain ⟨rdy1, hrdy1, hrdy1v⟩ : ∃ rdy1 : U64,
@@ -124,7 +131,9 @@ theorem next_arp_loop_spec (s : ArrayLink) :
         simp only [array_as_ref_eq, Std.bind_ok]
         rw [hn, Std.bind_ok]
         simp only [pending_eq, hk', hw', Std.bind_ok, Bool.and_self, ↓reduceIte]
-        rw [hs_eta, hrdy, Std.bind_ok, hrdy1, Std.bind_ok, hdue1_eq, Std.bind_ok, hat1, Std.bind_ok]
+        rw [hs_eta]
+        obtain ⟨ready, readyRun, picked⟩ := Library.bind_ok_inv hrdy
+        rw [readyRun, Std.bind_ok, picked, Std.bind_ok, hrdy1, Std.bind_ok, hdue1_eq, Std.bind_ok, hat1, Std.bind_ok]
         exact post.run
       · by_cases hj : j = at'.val
         · subst hj; rw [hget] at hn'; cases hn'; rw [← hrdy', ← hrdy1v]; omega

@@ -35,4 +35,10 @@ theorem fullLimit_val (ms : U64) : (fullLimit ms).val = min (fullMs ms.val) seq.
   rw [Library.u64_saturating_add_val, seq.FAR_val_max]
   exact Nat.min_comm ..
 
+/-- A deadline a limit after `start`, `FAR` at most. -/
+theorem min_add_fullLimit (start : Nat) (ms : U64) :
+    min (start + (fullLimit ms).val) seq.FAR.val = min (start + fullMs ms.val) seq.FAR.val := by
+  rw [fullLimit_val]
+  omega
+
 end TcpEffect

@@ -1,6 +1,5 @@
 import LayerLinkAcceptance.InUse.Kind
 import LayerLinkAcceptance.InUse.Resolving
-import LinkLayer.Top.Called.Spaced
 import LinkLayer.Top.Form.Ethernet.Meets
 import LinkLayer.Top.Form.Setters.LearnStep
 import LinkLayer.Top.Form.Setters.StationAddress
@@ -38,7 +37,7 @@ theorem ethernet_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c₀
     exact ⟨ticks, one_time, ran ▸ after⟩
   bare := nofun
   address4 request rel := rel.address4_step request
-  broadcasts addresses rel called := rel.set_ipv4_broadcasts_step (fun _ => called.emptySpaced) addresses
+  broadcasts addresses rel _ := rel.set_ipv4_broadcasts_step addresses
   request := by
     intro s t l h request rel
     obtain ⟨s', own, reports, ticks, ran, clock, one_time, after⟩ := rel.request6_step (Nat.le_refl _) request

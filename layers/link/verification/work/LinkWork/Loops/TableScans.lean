@@ -4,7 +4,6 @@ import FictionetLayerLinkCounted.nd_Nd_first_empty_loop
 import FictionetLayerLinkCounted.nd_Nd_any_router_loop
 import FictionetLayerLinkCounted.nd_Nd_is_router_loop
 import FictionetLayerLinkCounted.nd_Nd_has_tentative_loop
-import FictionetLayerLinkCounted.nd_Nd_active_count_loop
 import FictionetLayerLinkCounted.nd_Nd_assigned_source_loop
 import LinkWork.Loops.OwnPlacement
 import FictionetLayerLinkCounted.nd_router_in_loop
@@ -87,22 +86,6 @@ theorem nd.Nd.has_tentative_loop_rounds_le (owned : Slice nd.Own) (at_ : Usize) 
       bound_done
     · bound_done
 
-
-theorem nd.Nd.active_count_loop_rounds_le (cache : Slice nd.Neighbour6) (count at_ : Usize) :
-    Bounded (nd.Nd.active_count_loop cache count at_) ((Slice.len cache).val - at_.val) := by
-  generalize hk : (Slice.len cache).val - at_.val = k
-  induction k using Nat.strong_induction_on generalizing count at_ with
-  | _ k ih =>
-    subst hk
-    rw [nd.Nd.active_count_loop]
-    bound_ite
-    · rename_i h
-      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ (Slice.len cache) (by scalar_tac)
-      have IH : ∀ count, Bounded (nd.Nd.active_count_loop cache count nxt)
-          ((Slice.len cache).val - nxt.val) := fun count => ih _ (by scalar_tac) count nxt rfl
-      clear ih
-      bound_done
-    · bound_done
 
 theorem nd.Nd.assigned_source_loop_rounds_le (owned : Slice nd.Own) (at_ : Usize) :
     Bounded (nd.Nd.assigned_source_loop owned at_) ((Slice.len owned).val - at_.val) := by

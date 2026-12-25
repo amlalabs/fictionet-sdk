@@ -132,6 +132,7 @@ theorem syn_retry_threshold_of_denial {nm : Nat}
     rw [limit] at elapsed ⊢
     change conn.r2SynMs.val ≤ _ at elapsed
     change _ + conn.r2SynMs.val ≤ _
+    have := conn.r2SynMs_val
     omega
   have iss := (matchRow.snd_sync four (issLe.trans_lt flight)).1
   refine ⟨by rwa [syn], oldest, ?_, ?_, ?_⟩

@@ -223,6 +223,7 @@ theorem r2ToListen_cond (now : U64)
     have read := hr2_hit.2.2.2.1
     simp only [huna_iss, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
       ↓reduceIte, hr2s] at read
+    have := conn.r2SynMs_val
     omega
   refine ⟨⟨hut_false, ⟨{
     sequence := y, threshold := .timeoutsAndElapsed 4 conn.r2SynMs.val

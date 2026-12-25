@@ -80,6 +80,18 @@ a fresh row, else the row's own. -/
 def apply6NsFrom (fresh : Bool) (unheld : When) (before : nd.Neighbour6) : When :=
   if fresh then unheld else before.ns_spaced_from
 
+/-- The last confirmation the row had: none for a fresh row. -/
+def apply6Kept (fresh : Bool) (before : nd.Neighbour6) : When :=
+  if fresh = true then .Never else before.confirmed
+
+/-- When the row was last confirmed reachable: now, when its timers restart
+in REACHABLE, else as before. -/
+def apply6Confirmed (now : U64) (reach : nd.Reach) (fresh : Bool) (before : nd.Neighbour6)
+    (restamp : Bool) : When :=
+  if restamp = true then
+    if apply6IsReachable reach = true then .At now else apply6Kept fresh before
+  else apply6Kept fresh before
+
 /-! ## The relation -/
 
 /-- The router step: `remove_router` when the step removes the default
@@ -186,7 +198,9 @@ structure Apply6Place (s1 : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : 
     { address, entry := en, since, deadline, sent, failed := false,
       resolution := token,
       want_ns := apply6WantNs actions.solicit (apply6Moved fresh before same) before.want_ns,
-      ns_spaced_from := apply6NsFrom fresh s2.nd.ns_unheld before } = ok s'
+      ns_spaced_from := apply6NsFrom fresh s2.nd.ns_unheld before
+      confirmed := apply6Confirmed now en.reach fresh before
+        (apply6Restamp (apply6Moved fresh before same) confirmed en.reach actions.solicit) } = ok s'
 
 /-- What a run does after the prefix, by whether the step has an entry and
 whether the cache holds the address. -/
@@ -382,6 +396,20 @@ private theorem routers_ite {s s1 : Link M A N O N6 R6 D6 Ow OU} {address : U128
     simp only [apply6Removes, ↓reduceIte]
     exact run
 
+private theorem kept_ite {pl len : Usize} {before : nd.Neighbour6} :
+    (if pl = len then ok When.Never else ok before.confirmed) =
+      ok (apply6Kept (decide (pl = len)) before) := by
+  unfold apply6Kept
+  by_cases fresh : pl = len <;> simp [fresh]
+
+/-- A row whose timers do not restart did not move. -/
+private theorem sent_kept {moved : Bool} {confirmed : discovery.Confirmed} {reach : nd.Reach}
+    {solicit : nd.Solicit} {sent : U8} (kept : ¬ apply6Restamp moved confirmed reach solicit = true) :
+    (if moved = true then 0#u8 else sent) = sent := by
+  cases moved
+  · rfl
+  · exact absurd (by simp [apply6Restamp]) kept
+
 set_option hygiene false in
 local macro "read_exhaustion" : tactic => `(tactic| (
     replace h := Library.bind_ok_inv h
@@ -410,13 +438,21 @@ local macro "place_tail_to_run" : tactic => `(tactic| (
     obtain ⟨⟨token, updated⟩, allocation, h⟩ := h
     simp only [uncurry_apply_pair] at h
     replace h := Library.bind_ok_inv h
+    obtain ⟨sent, hs, h⟩ := h
+    rw [moved_body, ite_ok, ok.injEq] at hs
+    subst hs
+    replace h := Library.bind_ok_inv h
+    obtain ⟨kept, hkept, h⟩ := h
+    rw [kept_ite, ok.injEq] at hkept
+    subst hkept
+    replace h := Library.bind_ok_inv h
     obtain ⟨b4, hb4, h⟩ := h
     replace h := Library.bind_ok_inv h
     obtain ⟨b5, hr, h⟩ := h
     replace h := Library.bind_ok_inv h
     obtain ⟨b6, hb6, h⟩ := h
     replace h := Library.bind_ok_inv h
-    obtain ⟨⟨resolvedState, i1, i2, i3⟩, ht, h⟩ := h
+    obtain ⟨⟨resolvedState, i1, i2, last⟩, ht, h⟩ := h
     try simp only [uncurry_apply_pair] at h
     obtain rfl := ns_of hns
     obtain ⟨rfl, rfl⟩ : w = actions.solicit ∧ b3 = !apply6Solicits actions.solicit := by
@@ -431,19 +467,26 @@ local macro "place_tail_to_run" : tactic => `(tactic| (
     rw [moved_body, want_ite, ok.injEq] at hw1
     subst hw1
     rw [moved_body] at allocation
-    have result : resolvedState = updated ∧ Apply6Stamp now updated.nd.reachable_ms en.reach before
+    have result : (resolvedState = updated ∧ Apply6Stamp now updated.nd.reachable_ms en.reach before
         (apply6Moved (decide (pl = len)) before same)
         (apply6Restamp (apply6Moved (decide (pl = len)) before same) confirmed en.reach
-          actions.solicit) i1 i2 i3 := by
+          actions.solicit) i1 i2
+        (if apply6Moved (decide (pl = len)) before same = true then 0#u8 else before.sent)) ∧
+        last = apply6Confirmed now en.reach (decide (pl = len)) before
+          (apply6Restamp (apply6Moved (decide (pl = len)) before same) confirmed en.reach
+            actions.solicit) := by
       rcases ite_ok_cases ht with ⟨hc, ht⟩ | ⟨hc, ht⟩
       · rw [restamp_body] at hc
-        obtain ⟨sent, hs, ht⟩ := Library.bind_ok_inv ht
+        obtain ⟨reachable, hreachable, ht⟩ := Library.bind_ok_inv ht
+        obtain rfl : reachable = apply6IsReachable en.reach := by
+          cases hre : en.reach <;> simp only [hre, ok.injEq] at hreachable <;> exact hreachable.symm
+        obtain ⟨new, hnew, ht⟩ := Library.bind_ok_inv ht
+        rw [ite_ok, ok.injEq] at hnew
         obtain ⟨⟨changed, deadline⟩, hd, ht⟩ := Library.bind_ok_inv ht
         have tuple := Library.ok_inj ht
         simp only [Prod.mk.injEq] at tuple
         obtain ⟨rfl, rfl, rfl, rfl⟩ := tuple
-        rw [moved_body, ite_ok, ok.injEq] at hs
-        subst hs
+        refine ⟨?_, hnew.symm.trans (ite_eq_left hc).symm⟩
         cases reach : en.reach with
         | Incomplete =>
           rw [reach] at hc
@@ -481,8 +524,11 @@ local macro "place_tail_to_run" : tactic => `(tactic| (
         have tuple := Library.ok_inj ht
         simp only [Prod.mk.injEq] at tuple
         obtain ⟨rfl, rfl, rfl, rfl⟩ := tuple
-        exact ⟨rfl, .keep (Bool.eq_false_iff.mpr hc)⟩
-    obtain ⟨rfl, stamp⟩ := result
+        exact ⟨⟨rfl, by
+          rw [sent_kept (moved := apply6Moved (decide (pl = len)) before same) hc]
+          exact .keep (Bool.eq_false_iff.mpr hc)⟩,
+          (ite_eq_right hc).symm⟩
+    obtain ⟨⟨rfl, stamp⟩, rfl⟩ := result
     have place := Apply6Place.mk (mem := mem) (slice := hsl) (row := hbefore) (evict := evict)
       (sameReach := hsame) (room := room) (stamp := stamp) (allocation := allocation) (finish := h)))
 
@@ -502,6 +548,13 @@ local macro "place_tail_of_run" : tactic => `(tactic| (
     · rw [moved_body]
       exact place.allocation
     simp only [uncurry_apply_pair]
+    have sentEq : sent = if apply6Moved (decide (pl = len)) before same = true then 0#u8
+        else before.sent := by
+      cases place.stamp with
+      | stamp _ _ => rfl
+      | keep kept => exact (sent_kept (Bool.eq_false_iff.mp kept)).symm
+    refine Library.bind_eq_ok.mpr ⟨sent, by rw [moved_body, sentEq]; exact ite_ok _ _ _, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨apply6Kept (decide (pl = len)) before, kept_ite, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨LinkLayerNdCore.readConfirmed confirmed, ?_, ?_⟩
     · cases confirmed <;> rfl
     refine Library.bind_eq_ok.mpr ⟨apply6IsReachable en.reach, ?_, ?_⟩
@@ -509,14 +562,17 @@ local macro "place_tail_of_run" : tactic => `(tactic| (
     try simp only [uncurry_apply_pair]
     refine Library.bind_eq_ok.mpr ⟨!apply6Solicits actions.solicit, ?_, ?_⟩
     · cases hsol : actions.solicit <;> rfl
-    refine Library.bind_eq_ok.mpr ⟨(resolved, since, deadline, sent), ?_, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨(resolved, since, deadline,
+      apply6Confirmed now en.reach (decide (pl = len)) before
+        (apply6Restamp (apply6Moved (decide (pl = len)) before same) confirmed en.reach
+          actions.solicit)), ?_, ?_⟩
     · cases place.stamp with
       | stamp stamped timer =>
         refine ite_intro_pos (by rw [restamp_body]; exact stamped) ?_
-        refine Library.bind_eq_ok.mpr
-          ⟨if apply6Moved (decide (pl = len)) before same = true then 0#u8 else before.sent, ?_, ?_⟩
-        · rw [moved_body]
-          exact ite_ok _ _ _
+        refine Library.bind_eq_ok.mpr ⟨apply6IsReachable en.reach, ?_, ?_⟩
+        · cases hre : en.reach <;> rfl
+        refine Library.bind_eq_ok.mpr ⟨if apply6IsReachable en.reach = true then .At now
+          else apply6Kept (decide (pl = len)) before, ite_ok _ _ _, ?_⟩
         refine Library.bind_eq_ok.mpr ⟨(resolved, deadline), ?_, ?_⟩
         · cases timer with
           | incomplete state => simp only [state, apply6Moved, moved_body]
@@ -524,9 +580,11 @@ local macro "place_tail_of_run" : tactic => `(tactic| (
           | stale state => simp only [state, apply6Moved, moved_body]
           | delay state timer => simp only [state, lift, Std.bind_ok, timer, apply6Moved, moved_body]
           | probe state => simp only [state, apply6Moved, moved_body]
+        rw [apply6Confirmed, ite_eq_left stamped]
         rfl
       | keep kept =>
-        exact ite_intro_neg (by rw [restamp_body]; exact Bool.eq_false_iff.mp kept) rfl
+        exact ite_intro_neg (by rw [restamp_body]; exact Bool.eq_false_iff.mp kept)
+          (by rw [apply6Confirmed, ite_eq_right (Bool.eq_false_iff.mp kept)])
     try simp only [uncurry_apply_pair]
     exact place.finish))
 

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.WentOut
 import StackProofs.Top.Accept.CarriedRules
 
 /-! # The packets Link took in a call are each in a frame it handed down in that call
@@ -22,11 +23,6 @@ namespace StackAccept
 def unitOctets : Item fictionet_interface_frames.Device fictionet_interface_frames.Device → Option (List U8)
   | .unit _ octets => some octets
   | _ => none
-
-/-- The frame that went. -/
-def wentOf : Passed → Option (List U8)
-  | .went frame => some frame
-  | .came _ => none
 
 /-- An octet as Link's rules write it is that octet. -/
 theorem ofWire_injective : Function.Injective _root_.Link.ofWire := by

@@ -495,9 +495,13 @@ theorem lt_pureExactArpDue_of_request_header_none {c : _root_.Link.Calls.Config}
     apply foldl_arp_due_ge s.neighbours.val (s.now.val + 1) (by omega)
     intro n hn unresolved wanted
     have spacing : s.now.val < arpRetryAt n := by
-      unfold arpRetryAt
+      have count : ARP_ATTEMPTS.val = 3 := by simp [LinkEffect.arp_attempts_eq]
       by_cases spent : n.sent = ARP_ATTEMPTS
       · by_contra ready
+        rw [arpRetryAt, ite_eq_left (by rw [spent, count])] at ready
+        have over : n.failed.until ≤ s.now := by
+          rw [UScalar.le_equiv]
+          omega
         have failure : spaced n.asked s.now = ok true := by
           rw [spaced_spec]
           cases asked : n.asked with
@@ -507,10 +511,10 @@ theorem lt_pureExactArpDue_of_request_header_none {c : _root_.Link.Calls.Config}
             simp only [whenReady] at ready
             have elapsed : t.val + 1000 ≤ s.now.val := by omega
             simp [elapsed]
-        exact noFailure n hn ⟨unresolved, spent, failure⟩
-      · have count : ARP_ATTEMPTS.val = 3 := by simp [LinkEffect.arp_attempts_eq]
-        have sentDiff : n.sent.val ≠ 3 := fun same => spent (UScalar.eq_of_val_eq (same.trans count.symm))
+        exact noFailure n hn ⟨unresolved, spent, failure, over⟩
+      · have sentDiff : n.sent.val ≠ 3 := fun same => spent (UScalar.eq_of_val_eq (same.trans count.symm))
         obtain ⟨attempts, -⟩ := inv.nb_arp_attempts n hn unresolved
+        rw [arpRetryAt_of_unspent sentDiff]
         rcases hidx8 h8v with no | noReady
         · exact (noAddress no).elim
         · obtain ⟨t, ht, spacedFuture⟩ := noReady n hn unresolved wanted (by omega)

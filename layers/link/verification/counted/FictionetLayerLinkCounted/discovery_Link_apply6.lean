@@ -135,6 +135,14 @@ def discovery.Link.apply6
                   discovery.Link.resolution_for memoryMemoryInst self3 r
                     (((«at» = i) || before.failed) || (¬ b2))
                     before.resolution
+                let i2 ←
+                  if ((«at» = i) || before.failed) || (¬ b2)
+                  then _root_.Counted.C.pure 0#u8
+                  else _root_.Counted.C.pure before.sent
+                let w ←
+                  if «at» = i
+                  then _root_.Counted.C.pure When.Never
+                  else _root_.Counted.C.pure before.confirmed
                 let b6 ←
                   match confirmed with
                   | discovery.Confirmed.No => _root_.Counted.C.pure false
@@ -151,48 +159,55 @@ def discovery.Link.apply6
                   | nd.Solicit.Nothing => _root_.Counted.C.pure true
                   | nd.Solicit.Multicast => _root_.Counted.C.pure false
                   | nd.Solicit.Unicast => _root_.Counted.C.pure false
-                let (self5, i2, i3, i4) ←
+                let (self5, i3, i4, w1) ←
                   if ((((«at» = i) || before.failed) || (¬ b2)) || (b6 &&
                     b7)) || ((¬ (((«at» = i) || before.failed) || (¬ b2)))
                     && (¬ b8))
                   then
                     counted_do
-                    let i5 ←
-                      if ((«at» = i) || before.failed) || (¬ b2)
-                      then _root_.Counted.C.pure 0#u8
-                      else _root_.Counted.C.pure before.sent
-                    let (l, i6) ←
+                    let b9 ←
+                      match r with
+                      | nd.Reach.Incomplete => _root_.Counted.C.pure false
+                      | nd.Reach.Reachable => _root_.Counted.C.pure true
+                      | nd.Reach.Stale => _root_.Counted.C.pure false
+                      | nd.Reach.Delay => _root_.Counted.C.pure false
+                      | nd.Reach.Probe => _root_.Counted.C.pure false
+                    let w2 ← if b9
+                               then _root_.Counted.C.pure (When.At now)
+                               else _root_.Counted.C.pure w
+                    let (l, i5) ←
                       match r with
                       | nd.Reach.Incomplete => _root_.Counted.C.pure (self4, core.num.U64.MAX)
                       | nd.Reach.Reachable =>
                         counted_do
-                        let i7 ←
+                        let i6 ←
                           _root_.Counted.lift (lift (core.num.U64.saturating_add now
                             self4.nd.reachable_ms))
-                        let i8 ← discovery.active_at i7
-                        _root_.Counted.C.pure (self4, i8)
+                        let i7 ← discovery.active_at i6
+                        _root_.Counted.C.pure (self4, i7)
                       | nd.Reach.Stale => _root_.Counted.C.pure (self4, core.num.U64.MAX)
                       | nd.Reach.Delay =>
                         counted_do
-                        let i7 ←
+                        let i6 ←
                           _root_.Counted.lift (lift (core.num.U64.saturating_add now
                             nd.DELAY_FIRST_PROBE_TIME_MS))
-                        let i8 ← discovery.active_at i7
-                        _root_.Counted.C.pure (self4, i8)
+                        let i7 ← discovery.active_at i6
+                        _root_.Counted.C.pure (self4, i7)
                       | nd.Reach.Probe => _root_.Counted.C.pure (self4, core.num.U64.MAX)
-                    _root_.Counted.C.pure (l, now, i6, i5)
-                  else _root_.Counted.C.pure (self4, before.since, before.deadline, before.sent)
+                    _root_.Counted.C.pure (l, now, i5, w2)
+                  else _root_.Counted.C.pure (self4, before.since, before.deadline, w)
                 discovery.Link.finish_apply6 memoryMemoryInst self5 now at1
                   {
                     address,
                     resolution := i1,
                     entry := { en with reach := r },
-                    since := i2,
-                    deadline := i3,
-                    sent := i4,
+                    since := i3,
+                    deadline := i4,
+                    sent := i2,
                     failed := false,
                     want_ns := want_ns1,
-                    ns_spaced_from
+                    ns_spaced_from,
+                    confirmed := w1
                   }
               else _root_.Counted.C.pure self2
             else
@@ -216,6 +231,14 @@ def discovery.Link.apply6
                 discovery.Link.resolution_for memoryMemoryInst self1 r
                   (((«at» = i) || before.failed) || (¬ b2))
                   before.resolution
+              let i2 ←
+                if ((«at» = i) || before.failed) || (¬ b2)
+                then _root_.Counted.C.pure 0#u8
+                else _root_.Counted.C.pure before.sent
+              let w ←
+                if «at» = i
+                then _root_.Counted.C.pure When.Never
+                else _root_.Counted.C.pure before.confirmed
               let b5 ←
                 match confirmed with
                 | discovery.Confirmed.No => _root_.Counted.C.pure false
@@ -232,48 +255,55 @@ def discovery.Link.apply6
                 | nd.Solicit.Nothing => _root_.Counted.C.pure true
                 | nd.Solicit.Multicast => _root_.Counted.C.pure false
                 | nd.Solicit.Unicast => _root_.Counted.C.pure false
-              let (self3, i2, i3, i4) ←
+              let (self3, i3, i4, w1) ←
                 if ((((«at» = i) || before.failed) || (¬ b2)) || (b5 && b6))
                   || ((¬ (((«at» = i) || before.failed) || (¬ b2))) && (¬
                   b7))
                 then
                   counted_do
-                  let i5 ←
-                    if ((«at» = i) || before.failed) || (¬ b2)
-                    then _root_.Counted.C.pure 0#u8
-                    else _root_.Counted.C.pure before.sent
-                  let (l, i6) ←
+                  let b8 ←
+                    match r with
+                    | nd.Reach.Incomplete => _root_.Counted.C.pure false
+                    | nd.Reach.Reachable => _root_.Counted.C.pure true
+                    | nd.Reach.Stale => _root_.Counted.C.pure false
+                    | nd.Reach.Delay => _root_.Counted.C.pure false
+                    | nd.Reach.Probe => _root_.Counted.C.pure false
+                  let w2 ← if b8
+                             then _root_.Counted.C.pure (When.At now)
+                             else _root_.Counted.C.pure w
+                  let (l, i5) ←
                     match r with
                     | nd.Reach.Incomplete => _root_.Counted.C.pure (self2, core.num.U64.MAX)
                     | nd.Reach.Reachable =>
                       counted_do
-                      let i7 ←
+                      let i6 ←
                         _root_.Counted.lift (lift (core.num.U64.saturating_add now
                           self2.nd.reachable_ms))
-                      let i8 ← discovery.active_at i7
-                      _root_.Counted.C.pure (self2, i8)
+                      let i7 ← discovery.active_at i6
+                      _root_.Counted.C.pure (self2, i7)
                     | nd.Reach.Stale => _root_.Counted.C.pure (self2, core.num.U64.MAX)
                     | nd.Reach.Delay =>
                       counted_do
-                      let i7 ←
+                      let i6 ←
                         _root_.Counted.lift (lift (core.num.U64.saturating_add now
                           nd.DELAY_FIRST_PROBE_TIME_MS))
-                      let i8 ← discovery.active_at i7
-                      _root_.Counted.C.pure (self2, i8)
+                      let i7 ← discovery.active_at i6
+                      _root_.Counted.C.pure (self2, i7)
                     | nd.Reach.Probe => _root_.Counted.C.pure (self2, core.num.U64.MAX)
-                  _root_.Counted.C.pure (l, now, i6, i5)
-                else _root_.Counted.C.pure (self2, before.since, before.deadline, before.sent)
+                  _root_.Counted.C.pure (l, now, i5, w2)
+                else _root_.Counted.C.pure (self2, before.since, before.deadline, w)
               discovery.Link.finish_apply6 memoryMemoryInst self3 now at1
                 {
                   address,
                   resolution := i1,
                   entry := { en with reach := r },
-                  since := i2,
-                  deadline := i3,
-                  sent := i4,
+                  since := i3,
+                  deadline := i4,
+                  sent := i2,
                   failed := false,
                   want_ns := want_ns1,
-                  ns_spaced_from
+                  ns_spaced_from,
+                  confirmed := w1
                 }
       else
         let s ←
@@ -321,6 +351,14 @@ def discovery.Link.apply6
                 discovery.Link.resolution_for memoryMemoryInst self3 r
                   (((«at» = i) || before.failed) || (¬ b2))
                   before.resolution
+              let i2 ←
+                if ((«at» = i) || before.failed) || (¬ b2)
+                then _root_.Counted.C.pure 0#u8
+                else _root_.Counted.C.pure before.sent
+              let w ←
+                if «at» = i
+                then _root_.Counted.C.pure When.Never
+                else _root_.Counted.C.pure before.confirmed
               let b6 ←
                 match confirmed with
                 | discovery.Confirmed.No => _root_.Counted.C.pure false
@@ -337,48 +375,55 @@ def discovery.Link.apply6
                 | nd.Solicit.Nothing => _root_.Counted.C.pure true
                 | nd.Solicit.Multicast => _root_.Counted.C.pure false
                 | nd.Solicit.Unicast => _root_.Counted.C.pure false
-              let (self5, i2, i3, i4) ←
+              let (self5, i3, i4, w1) ←
                 if ((((«at» = i) || before.failed) || (¬ b2)) || (b6 && b7))
                   || ((¬ (((«at» = i) || before.failed) || (¬ b2))) && (¬
                   b8))
                 then
                   counted_do
-                  let i5 ←
-                    if ((«at» = i) || before.failed) || (¬ b2)
-                    then _root_.Counted.C.pure 0#u8
-                    else _root_.Counted.C.pure before.sent
-                  let (l, i6) ←
+                  let b9 ←
+                    match r with
+                    | nd.Reach.Incomplete => _root_.Counted.C.pure false
+                    | nd.Reach.Reachable => _root_.Counted.C.pure true
+                    | nd.Reach.Stale => _root_.Counted.C.pure false
+                    | nd.Reach.Delay => _root_.Counted.C.pure false
+                    | nd.Reach.Probe => _root_.Counted.C.pure false
+                  let w2 ← if b9
+                             then _root_.Counted.C.pure (When.At now)
+                             else _root_.Counted.C.pure w
+                  let (l, i5) ←
                     match r with
                     | nd.Reach.Incomplete => _root_.Counted.C.pure (self4, core.num.U64.MAX)
                     | nd.Reach.Reachable =>
                       counted_do
-                      let i7 ←
+                      let i6 ←
                         _root_.Counted.lift (lift (core.num.U64.saturating_add now
                           self4.nd.reachable_ms))
-                      let i8 ← discovery.active_at i7
-                      _root_.Counted.C.pure (self4, i8)
+                      let i7 ← discovery.active_at i6
+                      _root_.Counted.C.pure (self4, i7)
                     | nd.Reach.Stale => _root_.Counted.C.pure (self4, core.num.U64.MAX)
                     | nd.Reach.Delay =>
                       counted_do
-                      let i7 ←
+                      let i6 ←
                         _root_.Counted.lift (lift (core.num.U64.saturating_add now
                           nd.DELAY_FIRST_PROBE_TIME_MS))
-                      let i8 ← discovery.active_at i7
-                      _root_.Counted.C.pure (self4, i8)
+                      let i7 ← discovery.active_at i6
+                      _root_.Counted.C.pure (self4, i7)
                     | nd.Reach.Probe => _root_.Counted.C.pure (self4, core.num.U64.MAX)
-                  _root_.Counted.C.pure (l, now, i6, i5)
-                else _root_.Counted.C.pure (self4, before.since, before.deadline, before.sent)
+                  _root_.Counted.C.pure (l, now, i5, w2)
+                else _root_.Counted.C.pure (self4, before.since, before.deadline, w)
               discovery.Link.finish_apply6 memoryMemoryInst self5 now «at»
                 {
                   address,
                   resolution := i1,
                   entry := { en with reach := r },
-                  since := i2,
-                  deadline := i3,
-                  sent := i4,
+                  since := i3,
+                  deadline := i4,
+                  sent := i2,
                   failed := false,
                   want_ns := want_ns1,
-                  ns_spaced_from
+                  ns_spaced_from,
+                  confirmed := w1
                 }
             else _root_.Counted.C.pure self2
           else
@@ -401,6 +446,13 @@ def discovery.Link.apply6
             let (i1, self2) ←
               discovery.Link.resolution_for memoryMemoryInst self1 r (((«at»
                 = i) || before.failed) || (¬ b2)) before.resolution
+            let i2 ←
+              if ((«at» = i) || before.failed) || (¬ b2)
+              then _root_.Counted.C.pure 0#u8
+              else _root_.Counted.C.pure before.sent
+            let w ← if «at» = i
+                      then _root_.Counted.C.pure When.Never
+                      else _root_.Counted.C.pure before.confirmed
             let b5 ←
               match confirmed with
               | discovery.Confirmed.No => _root_.Counted.C.pure false
@@ -417,48 +469,55 @@ def discovery.Link.apply6
               | nd.Solicit.Nothing => _root_.Counted.C.pure true
               | nd.Solicit.Multicast => _root_.Counted.C.pure false
               | nd.Solicit.Unicast => _root_.Counted.C.pure false
-            let (self3, i2, i3, i4) ←
+            let (self3, i3, i4, w1) ←
               if ((((«at» = i) || before.failed) || (¬ b2)) || (b5 && b6))
                 || ((¬ (((«at» = i) || before.failed) || (¬ b2))) && (¬
                 b7))
               then
                 counted_do
-                let i5 ←
-                  if ((«at» = i) || before.failed) || (¬ b2)
-                  then _root_.Counted.C.pure 0#u8
-                  else _root_.Counted.C.pure before.sent
-                let (l, i6) ←
+                let b8 ←
+                  match r with
+                  | nd.Reach.Incomplete => _root_.Counted.C.pure false
+                  | nd.Reach.Reachable => _root_.Counted.C.pure true
+                  | nd.Reach.Stale => _root_.Counted.C.pure false
+                  | nd.Reach.Delay => _root_.Counted.C.pure false
+                  | nd.Reach.Probe => _root_.Counted.C.pure false
+                let w2 ← if b8
+                           then _root_.Counted.C.pure (When.At now)
+                           else _root_.Counted.C.pure w
+                let (l, i5) ←
                   match r with
                   | nd.Reach.Incomplete => _root_.Counted.C.pure (self2, core.num.U64.MAX)
                   | nd.Reach.Reachable =>
                     counted_do
-                    let i7 ←
+                    let i6 ←
                       _root_.Counted.lift (lift (core.num.U64.saturating_add now
                         self2.nd.reachable_ms))
-                    let i8 ← discovery.active_at i7
-                    _root_.Counted.C.pure (self2, i8)
+                    let i7 ← discovery.active_at i6
+                    _root_.Counted.C.pure (self2, i7)
                   | nd.Reach.Stale => _root_.Counted.C.pure (self2, core.num.U64.MAX)
                   | nd.Reach.Delay =>
                     counted_do
-                    let i7 ←
+                    let i6 ←
                       _root_.Counted.lift (lift (core.num.U64.saturating_add now
                         nd.DELAY_FIRST_PROBE_TIME_MS))
-                    let i8 ← discovery.active_at i7
-                    _root_.Counted.C.pure (self2, i8)
+                    let i7 ← discovery.active_at i6
+                    _root_.Counted.C.pure (self2, i7)
                   | nd.Reach.Probe => _root_.Counted.C.pure (self2, core.num.U64.MAX)
-                _root_.Counted.C.pure (l, now, i6, i5)
-              else _root_.Counted.C.pure (self2, before.since, before.deadline, before.sent)
+                _root_.Counted.C.pure (l, now, i5, w2)
+              else _root_.Counted.C.pure (self2, before.since, before.deadline, w)
             discovery.Link.finish_apply6 memoryMemoryInst self3 now «at»
               {
                 address,
                 resolution := i1,
                 entry := { en with reach := r },
-                since := i2,
-                deadline := i3,
-                sent := i4,
+                since := i3,
+                deadline := i4,
+                sent := i2,
                 failed := false,
                 want_ns := want_ns1,
-                ns_spaced_from
+                ns_spaced_from,
+                confirmed := w1
               }
 
 theorem discovery.Link.apply6.up

@@ -234,7 +234,7 @@ theorem user_timeout_deadline_spec {B E : Type}
                 decide (c.incarnation.probes_unanswered ≥ 2#u8)) = true := by
               simp [hka.1, UScalar.le_equiv, hka.2]
             rw [ite_eq_left hka_b, ite_eq_left hka]
-            simp only [sat_add_u64_val_far, TcpEffect.greater_val, TcpEffect.rtoMs_val]
+            simp only [sat_add_u64_val_far, TcpEffect.greater_val, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
           · have hka_b : ((c.settings.keep_alive_ms != seq.FAR) &&
                 decide (c.incarnation.probes_unanswered ≥ 2#u8)) = false := by
               simp only [Bool.and_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not, UScalar.le_equiv]
@@ -275,7 +275,7 @@ theorem user_timeout_deadline_spec {B E : Type}
                   decide (c.incarnation.probes_unanswered ≥ 2#u8)) = true := by
                 simp [hka.1, UScalar.le_equiv, hka.2]
               rw [ite_eq_left hka_b, ite_eq_left hka]
-              simp only [sat_add_u64_val_far, TcpEffect.greater_val, TcpEffect.rtoMs_val]
+              simp only [sat_add_u64_val_far, TcpEffect.greater_val, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
             · have hka_b : ((c.settings.keep_alive_ms != seq.FAR) &&
                   decide (c.incarnation.probes_unanswered ≥ 2#u8)) = false := by
                 simp only [Bool.and_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not, UScalar.le_equiv]
@@ -284,28 +284,6 @@ theorem user_timeout_deadline_spec {B E : Type}
                 · exact Or.inr (fun h2 => hka ⟨h1, h2⟩)
               simp only [hka_b, Bool.false_eq_true, ↓reduceIte]
               rw [ite_eq_right hka]
-
-theorem ka_body_eq {B E : Type} (c : conn.Conn B E) (eligible owed : Bool)
-    (hel : eligible = true ↔ c.incarnation.state = .Established ∨ c.incarnation.state = .CloseWait ∨ c.incarnation.state = .FinWait2)
-    (how : owed = true ↔ c.incarnation.keep_alive_owed = .Owed) :
-    keepAliveDeadline c =
-      if c.settings.keep_alive_ms = seq.FAR ∨ eligible = false ∨ c.incarnation.send.max ≠ c.incarnation.send.una ∨ owed = true
-      then seq.FAR.val
-      else
-        let byIdle := min (c.incarnation.keep_alive_from.val + TcpEffect.fullMs c.settings.keep_alive_ms.val) seq.FAR.val
-        let byProbe := if 0 < c.incarnation.probes_unanswered.val then
-          max (min (c.incarnation.last_heard.val + TcpEffect.fullMs c.settings.keep_alive_ms.val) seq.FAR.val)
-            (min (c.incarnation.keep_alive_from.val + TcpEffect.fullMs (max c.settings.keep_alive_intvl_ms.val (min c.incarnation.rtt.rto.val seq.FAR.val))) seq.FAR.val)
-        else byIdle
-        if c.incarnation.last_keep_alive = seq.FAR then byProbe
-        else max byProbe
-          (min (c.incarnation.last_keep_alive.val + TcpEffect.fullMs (min c.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val) := by
-  have hel_eq : eligible = (match c.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) := by
-    cases hst : c.incarnation.state <;> cases eligible <;> simp_all
-  have how_eq : owed = (match c.incarnation.keep_alive_owed with | .Owed => true | .No => false) := by
-    cases hkow : c.incarnation.keep_alive_owed <;> cases owed <;> simp_all
-  subst hel_eq; subst how_eq
-  cases hst : c.incarnation.state <;> cases hkow : c.incarnation.keep_alive_owed <;> simp [keepAliveDeadline, hst, hkow]
 
 /-! ## `user.Conn.seat_iss` -/
 

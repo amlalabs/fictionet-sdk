@@ -2,8 +2,10 @@ import StackProofs.Top.Glue.PollLinkPullBranch
 import StackProofs.Top.Glue.SocketUdpDrains
 import CoreProofs.Lemmas.Loop.Admissible
 import TcpLayer.Top.Calls.FailedV6
+import TcpLayer.Top.Calls.Unblocked
 import TcpLayer.Lemmas.Close.Pull
 import UdpLayer.Top.Pull
+import UdpLayer.Top.SendErrorKept
 import StackProofs.Effect.Stack.DrainLinkUpLoop
 import FictionetStack.Groups.sockets_tcp_icmp_message
 import FictionetStack.Groups.sockets_udp_UdpSockets_rows
@@ -127,20 +129,8 @@ theorem tcp_unblocked_reports
     {s next : fictionet_layer_tcp.Tcp TM B Runs Rows Owed}
     (h : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
       mem s = ok next) :
-    next.too_big = s.too_big ∧ next.reports_owed = s.reports_owed := by
-  unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at h
-  split at h
-  · unfold fictionet_layer_tcp.Tcp.clear_deferred at h
-    obtain ⟨i, _, h⟩ := Library.bind_ok_inv h
-    split at h
-    · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      rw [← Library.ok_inj h]
-      exact ⟨rfl, rfl⟩
-    · rw [← Library.ok_inj h]
-      exact ⟨rfl, rfl⟩
-  · rw [← Library.ok_inj h]
-    exact ⟨rfl, rfl⟩
+    next.too_big = s.too_big ∧ next.reports_owed = s.reports_owed :=
+  TcpTop.unblocked_keeps_reports mem h
 
 theorem tcp_unblocked_keeps_too_big
     (mem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
@@ -166,13 +156,7 @@ theorem udp_unblocked_keeps_too_big
     (h : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
       mem u = ok u') :
     u'.too_big = u.too_big := by
-  unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at h
-  split at h
-  · unfold fictionet_layer_udp.Udp.clear_deferred at h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    rw [← Library.ok_inj h]
-  · rw [← Library.ok_inj h]
+  rw [UdpLayerTop.unblocked_shape mem h]
 
 /-- UDP `failed_v6` preserves `too_big`. -/
 theorem udp_failed_v6_keeps_too_big

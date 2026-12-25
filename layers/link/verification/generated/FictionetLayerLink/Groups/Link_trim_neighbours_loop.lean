@@ -37,7 +37,7 @@ def Link.trim_neighbours_loop
       | Kept.Resolved => ok false
     if b
     then
-      if last.until != 0#u64
+      if last.failed.until != 0#u64
       then ok i
       else Link.trim_neighbours_loop i1 neighbours
     else ok i

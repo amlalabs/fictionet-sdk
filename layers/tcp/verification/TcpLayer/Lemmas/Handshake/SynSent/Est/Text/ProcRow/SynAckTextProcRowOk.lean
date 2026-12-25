@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.ProcRow.SynAckTextKeep
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.SynAckOfferedReady
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.TakeGeneralSynSentSynAckText
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Deadlines
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -431,33 +432,13 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         have h1 : offered.timers.idle.val = min offered.keep_alive_at.val seq.FAR.val := by
           rw [e_idle', ut']
         have hka_ne : offered.keep_alive_at.val < seq.FAR.val := by omega
-        have hkam : offered.keep_alive_ms ≠ seq.FAR := by
-          intro hk
-          have hkd : keepAliveDeadline offered = seq.FAR.val := by
-            unfold keepAliveDeadline
-            dsimp only
-            rw [ite_eq_left_of_eq_true _ _ (eq_true (Or.inl hk))]
-          omega
-        have hkd : min (offered.keep_alive_from.val + TcpEffect.fullMs offered.keep_alive_ms.val) seq.FAR.val ≤
-            keepAliveDeadline offered := by
-          unfold keepAliveDeadline
-          dsimp only
-          split_ifs with h1
-          · exfalso
-            rcases h1 with h | h | h | h
-            · exact hkam h
-            · simp [hO_st] at h
-            · exact h (UScalar.eq_of_val_eq hum.symm)
-            · simp [kao'] at h
-          all_goals omega
-        have hkam1 : 1 ≤ offered.keep_alive_ms.val := by
-          rcases o_kam with h | h
-          · exact absurd (hO_kam.trans h) hkam
-          · rw [hO_kam]; exact h.1
-        have hkafv : offered.keep_alive_from.val = offered.now.val := by rw [kaf', hO_now]
+        obtain ⟨hkam, -, -, -, later⟩ :=
+          TcpLayerTopTimersRowEmitResidual.keepAliveDeadline_lt_far offered (e_ka' ▸ hka_ne)
+            (fun on => by rw [hO_kam] at on ⊢; exact (o_kam.resolve_left on).1) (fun probed => by omega)
         refine ⟨⟨hO_idle.trans hidr, Or.inl ⟨fun h => by rw [h] at hka_ne; omega, hkam, kao',
-          Or.inl hO_st, UScalar.eq_of_val_eq hum.symm⟩⟩, offered.now.val, le_refl _, ?_⟩
-        omega
+          Or.inl hO_st, UScalar.eq_of_val_eq hum.symm⟩⟩, offered.keep_alive_from.val, by rw [kaf', hO_now], ?_⟩
+        rw [h1, Nat.min_eq_left hka_ne.le, e_ka']
+        exact later
       · rw [hO_idle, hidr] at h
         cases h
   ------------------------------------------------------------------

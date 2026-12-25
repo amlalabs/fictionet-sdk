@@ -1,3 +1,5 @@
+import IpLayer.Top.Join.Retries
+import IpLayer.Top.Rfc.NoticeDone
 import LinkLayer.Top.WantRetry
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerState
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareCall
@@ -30,11 +32,8 @@ private theorem ip_lower_progress_rel {s next : StackDriven.IpState R MB} {l : L
     {h : List IpEv} (rel : IpNativeUnifiedRel cfg e4 g4 g6 six ctor s l h)
     (run : (ipTakes R MB).LayerInst.lower_progress s = ok next) :
     IpNativeUnifiedRel cfg e4 g4 g6 six ctor next l h := by
-  rcases IpEffect.ip_lower_progress_effect (StackEffect.Tx.ipMem R MB) s with same | cleared
-  · cases Library.ok_inj (same.symm.trans run)
-    exact rel
-  · cases Library.ok_inj (cleared.symm.trans run)
-    exact ip_rel_of_retry rel _ _
+  rw [lower_progress_shape (StackEffect.Tx.ipMem R MB) run]
+  exact ip_rel_of_retry rel _ _
 
 /-- `deferred_for` is `deferred` with the retry kept beside it. -/
 private theorem ip_deferred_for_rel {s held next : StackDriven.IpState R MB} {now : U64} {retry : layer.Retry}
@@ -43,15 +42,10 @@ private theorem ip_deferred_for_rel {s held next : StackDriven.IpState R MB} {no
     (rel : IpNativeUnifiedRel cfg e4 g4 g6 six ctor held l h)
     (run : (ipTakes R MB).LayerInst.deferred_for s now retry = ok next) :
     IpNativeUnifiedRel cfg e4 g4 g6 six ctor next l h := by
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-    _ s now retry = _ at run
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for at run
-  obtain ⟨held', first, run⟩ := Library.bind_ok_inv run
+  obtain ⟨held', retry', first, same⟩ := deferred_for_state (mem := StackEffect.Tx.ipMem R MB) run
   cases Library.ok_inj (plain.symm.trans first)
-  obtain ⟨front, _, run⟩ := Library.bind_ok_inv run
-  cases front with
-  | none => cases Library.ok_inj run; exact rel
-  | some unit => cases Library.ok_inj run; exact ip_rel_of_retry rel _ _
+  rw [same]
+  exact ip_rel_of_retry rel held.deferred_at retry'
 
 /-- A Link frame: what its preparation promised about writing it. -/
 private def LinkFrameWrites (pack : LinkBundlePack linkBase mtu E) (g : List E) (now : U64)

@@ -6,7 +6,6 @@ public import FictionetLayerLinkCounted.Link_has_resolution_credit_loop0
 public import FictionetLayerLinkCounted.discovery_Link_apply6
 public import FictionetLayerLinkCounted.discovery_Link_claim_of
 public import FictionetLayerLinkCounted.nd_Event
-public import FictionetLayerLinkCounted.nd_Nd_active_count_loop
 public import FictionetLayerLinkCounted.nd_Nd_assigned_source_loop
 public import FictionetLayerLinkCounted.nd_Nd_cache_len
 public import FictionetLayerLinkCounted.nd_Nd_is_router_loop
@@ -57,26 +56,20 @@ def discovery.Link.resolve6_now
         let b1 ← Link.has_resolution_credit memoryMemoryInst self true
         if b1
         then
-          let listed ← nd.Nd.is_router memoryMemoryInst self.nd address
-          let i3 ← nd.Nd.active_count memoryMemoryInst self.nd
-          let i4 ← _root_.Counted.lift (i3 + 1#usize)
-          if (¬ listed) && (i4 >= i1)
+          let claim ←
+            discovery.Link.claim_of memoryMemoryInst self address
+              nd.Solicit.Multicast
+          let i3 ← nd.Nd.victim memoryMemoryInst self.nd claim
+          if i3 = i1
           then _root_.Counted.C.pure self
           else
-            let claim ←
-              discovery.Link.claim_of memoryMemoryInst self address
-                nd.Solicit.Multicast
-            let i5 ← nd.Nd.victim memoryMemoryInst self.nd claim
-            if i5 = i1
-            then _root_.Counted.C.pure self
-            else
-              let router ←
-                if listed
-                then _root_.Counted.C.pure nd.IsRouter.Yes
-                else _root_.Counted.C.pure nd.IsRouter.No
-              let (after1, actions) ← nd.nud_step none (nd.Event.Send router)
-              discovery.Link.apply6 memoryMemoryInst self now address after1
-                actions discovery.Confirmed.No
+            let b2 ← nd.Nd.is_router memoryMemoryInst self.nd address
+            let router ← if b2
+                           then _root_.Counted.C.pure nd.IsRouter.Yes
+                           else _root_.Counted.C.pure nd.IsRouter.No
+            let (after1, actions) ← nd.nud_step none (nd.Event.Send router)
+            discovery.Link.apply6 memoryMemoryInst self now address after1
+              actions discovery.Confirmed.No
         else _root_.Counted.C.pure self
 
 theorem discovery.Link.resolve6_now.up
@@ -95,10 +88,9 @@ theorem discovery.Link.resolve6_now.up
   have := @fictionet_layer_link.Counted.nd.Nd.cache_len.up
   have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.up
   have := @fictionet_layer_link.Counted.Link.has_resolution_credit.up
-  have := @fictionet_layer_link.Counted.nd.Nd.is_router.up
-  have := @fictionet_layer_link.Counted.nd.Nd.active_count.up
   have := @fictionet_layer_link.Counted.discovery.Link.claim_of.up
   have := @fictionet_layer_link.Counted.nd.Nd.victim.up
+  have := @fictionet_layer_link.Counted.nd.Nd.is_router.up
   have := @fictionet_layer_link.Counted.nd.nud_step.up
   have := @fictionet_layer_link.Counted.discovery.Link.apply6.up
   unfold fictionet_layer_link.discovery.Link.resolve6_now discovery.Link.resolve6_now
@@ -120,10 +112,9 @@ theorem discovery.Link.resolve6_now.down
   have := @fictionet_layer_link.Counted.nd.Nd.cache_len.down
   have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.down
   have := @fictionet_layer_link.Counted.Link.has_resolution_credit.down
-  have := @fictionet_layer_link.Counted.nd.Nd.is_router.down
-  have := @fictionet_layer_link.Counted.nd.Nd.active_count.down
   have := @fictionet_layer_link.Counted.discovery.Link.claim_of.down
   have := @fictionet_layer_link.Counted.nd.Nd.victim.down
+  have := @fictionet_layer_link.Counted.nd.Nd.is_router.down
   have := @fictionet_layer_link.Counted.nd.nud_step.down
   have := @fictionet_layer_link.Counted.discovery.Link.apply6.down
   unfold fictionet_layer_link.discovery.Link.resolve6_now discovery.Link.resolve6_now

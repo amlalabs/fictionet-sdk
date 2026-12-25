@@ -7,6 +7,7 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Arp.Cache
 import LinkLayer.Lemmas.Arp.Emit
 import LinkLayer.Lemmas.Arp.Held
+import LinkLayer.Lemmas.Arp.Insert
 import LinkLayer.Lemmas.Arp.Request
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.Arp.SenderFilter
@@ -386,34 +387,39 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
         let q1_tbl1 : _root_.Link.Calls.State :=
           { q1 with arp := { q1.arp with table := table1, clock := s.now.val } }
         -- With the cache not holding the sender, `q1` holds no pair for it
-        have htable1_unheld : merged = false → table1 = q1.arp.table.map fun ea =>
-            if ea.1.pro == 0x0800 && ea.1.spa == bytes4 sender then
-              ({ ea.1 with sha := pkt.sha }, s.now.val)
-            else ea := by
-          intro hm_b
-          obtain ⟨-, hnot_held⟩ := hmerge_f hm_b
-          exact lockMerge_eq_of_overrides (fun ea member same => absurd same
-            (hunheld (fun n hn hr hl e => hnot_held n hn e ⟨hr, hl⟩) ea member))
+        have unpaired (separate : merged = false) : ∀ ea ∈ q1.arp.table, ea.1.spa ≠ bytes4 sender :=
+          hunheld fun n hn hr hl named => (hmerge_f separate).2 n hn named ⟨hr, hl⟩
+        have unpaired1 (separate : merged = false) : ∀ ea ∈ table1, ea.1.spa ≠ bytes4 sender := fun ea member named => by
+          obtain ⟨old, there, same⟩ := lockMerge_spa ea member
+          exact unpaired separate old there (same.symm.trans named)
         have hinv_s2 : StateInv c s2 q1_tbl1 :=
           merge_keeps_inv inv1 hfresh1 hunheld hq1_clk hsha_eq hspa_eq htpa_eq learn_no_spec_post
         let failedAfter (table : _root_.Link.Arp.TimedTable) :=
           if q1.arp.learns (bytes4 sender) s.now.val table then
             q1.failed4.filter (fun row => row.1 != bytes4 sender)
           else q1.failed4
-        have oldCooldownAbsent (mergedNow : merged = true) :
-            ∀ row ∈ s2.neighbours.val, row.kept = .Empty → row.address = sender →
-              row.until.val ≤ s2.now.val := by
-          obtain ⟨_, _, read⟩ := hmerge_t mergedNow
-          intro row member empty named
-          by_contra! live
-          have stored := (hinv_s2.nb_arp_cooldown sender row.until.val live).mpr
-            ⟨row, member, empty, named, rfl⟩
-          have liveBefore : s.now.val < row.until.val := by rwa [hs2_now] at live
-          obtain ⟨old, oldMem, oldEmpty, oldNamed, oldDate⟩ :=
-            (inv1.nb_arp_cooldown sender row.until.val liveBefore).mp stored
-          have expired := inv1.no_failed_of_used read.read (by simp [read.resolved])
-            old oldMem oldEmpty (oldNamed.trans read.address.symm)
-          omega
+        -- A pair in date ends the hold on its address
+        have settled : StateInv c s2 { q1_tbl1 with failed4 := failedAfter table1 } := by
+          unfold failedAfter
+          split
+          · rename_i learned
+            have mergedNow : merged = true := by
+              cases decision : merged with
+              | true => rfl
+              | false =>
+                obtain ⟨entry, member, facts⟩ := List.any_eq_true.mp learned
+                simp only [Bool.and_eq_true, beq_iff_eq, and_assoc] at facts
+                exact absurd facts.2.1 (unpaired1 decision entry member)
+            obtain ⟨_, used, read⟩ := hmerge_t mergedNow
+            refine hinv_s2.hold_ended sender (fun row member named => ?_)
+              (pending_address_ne_of_learned hinv_s2 (by rwa [hs2_now]))
+            by_contra! live
+            have stored := (hinv_s2.nb_arp_cooldown sender _ live).mpr ⟨row, member, named, rfl⟩
+            have expired := inv1.nb_unfailed used (List.mem_of_getElem? read.read) (by simp [read.resolved]) _
+              (by rw [read.address]; exact stored)
+            rw [hs2_now] at live
+            omega
+          · exact hinv_s2
         -- Now branch on whether `target` is one of our IPv4 addresses
         by_cases ht_ours : target ∈ s.addresses.val.take s.addresses_len.val
         · -- We ARE the target!
@@ -451,39 +457,8 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               obtain ⟨owed2, owedStart2, owedLen2⟩ := hs2_owed
               refine ⟨s2, .merged, owed2, owedStart2, owedLen2, ?_, requests2⟩
               rw [hq2_eq]
-              exact LinkStateFrame.inv_frame hinv_s2 [] [.failed4]
-                (by frame_same) (by frame_same) (by
-                  state_frame_rest
-                  case nbArpAttempts =>
-                    intro row member pending
-                    obtain ⟨bound, history⟩ := hinv_s2.nb_arp_attempts row member pending
-                    refine ⟨bound, fun positive => ?_⟩
-                    obtain ⟨wanted, attempt⟩ := history positive
-                    refine ⟨wanted, ?_⟩
-                    unfold failedAfter
-                    split
-                    · rename_i learned
-                      exact attempt.filter_failed4 sender (pending_address_ne_of_learned hinv_s2
-                        (by rwa [hs2_now]) row member pending positive)
-                    · exact attempt
-                  case nbArpWaiting =>
-                    intro row member pending
-                    have prior := hinv_s2.nb_arp_waiting row member pending
-                    refine ⟨fun expiry stored => prior.1 expiry ?_, prior.2⟩
-                    change (bytes4 row.address, expiry) ∈ failedAfter table1 at stored
-                    unfold failedAfter at stored
-                    split at stored
-                    · exact (List.mem_filter.mp stored).1
-                    · exact stored
-                  case nbArpCooldown =>
-                    intro address expiry live
-                    change (bytes4 address, expiry) ∈ failedAfter table1 ↔ _
-                    unfold failedAfter
-                    split
-                    · exact hinv_s2.arp_cooldown_filter sender (oldCooldownAbsent hm_b) address expiry live
-                    · exact hinv_s2.nb_arp_cooldown address expiry live)
+              exact settled
             | false =>
-              have htable1_eq := htable1_unheld hm_b
               obtain ⟨hs1_eq, hnot_held⟩ := hmerge_f hm_b
               have hnot_held2 : ∀ m ∈ s2.neighbours.val, m.address = sender → ¬ (m.kept = .Resolved ∧ s2.now.val < m.until.val) := by
                 rw [hs2_nb, hs1_eq, hs2_now]; exact hnot_held
@@ -491,332 +466,31 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               have ordinary2 : fictionet_layer_link.Link.arp_group4 Mem s2 sender = ok false :=
                 (arp_group4_matches_station s2 station hinv_s2.station_broadcasts sender).trans
                   (congrArg ok senderOrdinary)
-              obtain ⟨s3, hlearn2, hs3_f, hs3_used, hs3_hint, hs3_cases⟩ :=
-                learn_insert_spec s2 sender sender_link .Peer (LinkEffect.arpAnnounced sender target) nofun ordinary2
-                  hnot_held2 hinv_s2.nb_nodup hinv_s2.nb_claims_distinct hinv_s2.nb_used_bound hinv_s2.nb_hint_valid
+              obtain ⟨s3, hlearn2, hs3_f, added, requests3⟩ :=
+                insert_keeps_stateInv hinv_s2 sender sender_link (insert := .Peer) nofun
+                  (LinkEffect.arpAnnounced sender target) ordinary2 hnot_held2 (unpaired1 hm_b)
               have hadd : LinkEffect.ArpAdd Mem s2 s.now sender sender_link (LinkEffect.arpAnnounced sender target) false s3 :=
                 .added (by rw [hs2_now']; exact hlearn2)
               obtain ⟨owed3, owedStart3, owedLen3⟩ : s3.owed = s.owed ∧ s3.owed_start = s.owed_start ∧ s3.owed_len = s.owed_len := by
                 rw [hs3_f]; exact hs2_owed
-              have htbl2_pro : ∀ ea ∈ table2, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧ ea.2 ≤ s.now.val := by
-                intro ea hea
-                rw [htable2_eq] at hea
-                by_cases hms : mergeSpec
-                · simp only [hms, ↓reduceIte] at hea; have := hinv_s2.table_pro ea hea; rwa [hs2_now] at this
-                · simp only [hms, Bool.false_eq_true, ↓reduceIte, List.mem_append, List.mem_singleton] at hea
-                  rcases hea with h1 | rfl
-                  · have := hinv_s2.table_pro ea h1; rwa [hs2_now] at this
-                  · exact ⟨rfl, bytes4_length sender, by rw [hsha_eq]; simp [sender_link.property], le_refl _⟩
-              have htbl2_nodup : (table2.map (fun ea => ea.1.spa)).Nodup := by
-                rw [htable2_eq]
-                by_cases hms : mergeSpec
-                · simp only [hms, ↓reduceIte]; exact hinv_s2.table_nodup
-                · simp only [hms, Bool.false_eq_true, ↓reduceIte, List.map_append, List.map_singleton, List.nodup_append]
-                  refine ⟨hinv_s2.table_nodup, List.nodup_singleton _, fun x hx y hy heq => ?_⟩
-                  simp only [List.mem_singleton] at hy; subst hy; subst heq
-                  obtain ⟨ea, hea, hspa⟩ := List.mem_map.mp hx
-                  have hpro := (hinv_s2.table_pro ea hea).1
-                  rw [htable1_eq, List.mem_map] at hea
-                  obtain ⟨ea0, hea0, rfl⟩ := hea
-                  have hpro0 := (inv1.table_pro ea0 hea0).1
-                  have hspa0 : ea0.1.spa = bytes4 sender := by
-                    split at hspa <;> exact hspa
-                  have hms_t : mergeSpec = true := by
-                    dsimp only [mergeSpec]; rw [List.any_eq_true]
-                    refine ⟨ea0.1, List.mem_map.mpr ⟨ea0, hea0, rfl⟩, by simp [hpro0, hspa0]⟩
-                  exact hms hms_t
-              have hsender_in_tbl2 : (⟨0x0800, bytes4 sender, pkt.sha⟩, s.now.val) ∈ table2 := by
-                rw [htable2_eq]
-                by_cases hms : mergeSpec
-                · simp only [hms, ↓reduceIte]
-                  dsimp only [mergeSpec] at hms
-                  obtain ⟨e0, he0, hcond⟩ := List.any_eq_true.mp hms
-                  obtain ⟨ea0, hea0, rfl⟩ := List.mem_map.mp he0
-                  rw [htable1_eq, List.mem_map]
-                  refine ⟨ea0, hea0, ?_⟩
-                  have ⟨hp0, hs0⟩ : ea0.1.pro = 0x0800 ∧ ea0.1.spa = bytes4 sender := by
-                    simp only [Bool.and_eq_true, beq_iff_eq] at hcond; exact hcond
-                  simp only [hcond, ↓reduceIte]
-                  cases e0' : ea0.1; simp only [e0'] at hp0 hs0 ⊢; rw [hp0, hs0]
-                · rw [ite_eq_right_of_eq_false _ _ (eq_false hms)]
-                  exact List.mem_append_right _ (List.mem_singleton_self _)
+              refine ⟨s3, hadd, owed3, owedStart3, owedLen3, ?_, fun before => requests3 (requests2 before)⟩
+              let pair : _root_.Link.Arp.Entry × Nat := (⟨0x0800, bytes4 sender, pkt.sha⟩, s.now.val)
+              have table2_eq : table2 = table1 ++ [pair] := by
+                have lone : mergeSpec = false := by
+                  dsimp only [mergeSpec]
+                  refine List.any_eq_false.mpr fun e member => ?_
+                  obtain ⟨ea, found, rfl⟩ := List.mem_map.mp member
+                  simp [unpaired hm_b ea found]
+                rw [htable2_eq, lone]
+                rfl
               have learns : q1.arp.learns (bytes4 sender) s.now.val table2 = true := by
-                unfold _root_.Link.Station.State.learns
-                apply List.any_eq_true.mpr
-                refine ⟨_, hsender_in_tbl2, ?_⟩
-                have notHeld : (⟨0x0800, bytes4 sender, pkt.sha⟩, s.now.val) ∉ q1.arp.table :=
-                  fun member => hunheld
-                    (fun n hn hr live named => hnot_held n hn named ⟨hr, live⟩)
-                    _ member rfl
-                simp [_root_.Link.Eth.etherTypeIPv4, notHeld]
-              have table2Waiting (row : Neighbour) (member : row ∈ s2.neighbours.val)
-                  (unresolved : isPending row.kept) (different : row.address ≠ sender)
-                  (counted : 0 < row.sent.val) (entry : _root_.Link.Arp.Entry × Nat)
-                  (found : entry ∈ table2) (same : entry.1.spa = bytes4 row.address) :
-                  entry.2 + s2.keep_ms.val ≤ s2.now.val := by
-                have prior := (hinv_s2.nb_arp_waiting row member unresolved).2 counted entry
-                rw [htable2_eq] at found
-                by_cases merges : mergeSpec = true
-                · simp only [merges, ↓reduceIte] at found
-                  exact prior found same
-                · rw [ite_eq_right merges] at found
-                  rcases List.mem_append.mp found with old | added
-                  · exact prior old same
-                  · have value := List.mem_singleton.mp added
-                    rw [value] at same
-                    exact False.elim (different (bytes4_inj same.symm))
-              rcases hs3_cases with ⟨hs3_nb, noSender⟩ | ⟨idx, hidx8, old, asked, origin, hold_get, hold_ok, oldCooldown, hask_same, hask_new, hs3_nb_val, othersUnclaimed⟩
-              · -- No place for the sender: the cache stays as it was.
-                refine ⟨s3, hadd, owed3, owedStart3, owedLen3, ?_, fun before => (requests2 before).same (congrArg (·.val) hs3_nb)⟩
-                exact
-                  (LinkStateFrame.inv_frame hinv_s2 [.neighboursUsed, .neighbourHint] [.arpTable, .failed4]
-                    (by frame_same [hs3_f, hs2_now, hs3_nb, hs2_keep])
-                    (by frame_same)
-                    (by
-                      state_frame_rest
-                      case nbResolvedInTable =>
-                        exact fun m hm hmr hmu => by
-                            rw [hs3_nb] at hm
-                            have hs3_now : s3.now = s2.now := by rw [hs3_f]
-                            have hs3_keep : s3.keep_ms = s2.keep_ms := by rw [hs3_f]
-                            rw [hs3_now] at hmu
-                            obtain ⟨t0, t0_held⟩ := hinv_s2.nb_resolved_in_table m hm hmr hmu
-                            refine ⟨t0, { t0_held with mem := ?_, until_eq := by rw [hs3_keep]; exact t0_held.until_eq }⟩
-                            dsimp only [q2_tbl]; rw [htable2_eq]
-                            by_cases hms : mergeSpec
-                            · simp only [hms, ↓reduceIte]; exact t0_held.mem
-                            · simp only [hms, Bool.false_eq_true, ↓reduceIte, List.mem_append]; exact Or.inl t0_held.mem
-                      case tablePro =>
-                        exact fun ea hea => by
-                            have hs3_now : s3.now = s.now := by rw [hs3_f, hs2_now]
-                            rw [hs3_now]; exact htbl2_pro ea hea
-                      case tableNodup =>
-                        exact htbl2_nodup
-                      case nbArpAttempts =>
-                        intro row member pending
-                        rw [hs3_nb] at member
-                        obtain ⟨bound, history⟩ := hinv_s2.nb_arp_attempts row member pending
-                        refine ⟨bound, fun positive => ?_⟩
-                        obtain ⟨wanted, attempt⟩ := history positive
-                        refine ⟨wanted, ?_⟩
-                        simp only [q2_tbl, failedAfter, learns, ↓reduceIte]
-                        exact attempt.filter_failed4 sender (noSender row member
-                          (.inl (LinkEffect.isPending_ne_empty pending)))
-                      case nbArpWaiting =>
-                        exact fun row member unresolved => by
-                            rw [hs3_nb] at member
-                            have room : row.kept ≠ .Empty := LinkEffect.isPending_ne_empty unresolved
-                            have old := (hinv_s2.nb_arp_waiting row member unresolved).1
-                            have clock : s3.now = s2.now := by rw [hs3_f]
-                            have keep : s3.keep_ms = s2.keep_ms := by rw [hs3_f]
-                            refine ⟨fun expiry prior => by
-                              rw [clock]
-                              change (bytes4 row.address, expiry) ∈ failedAfter table2 at prior
-                              simp only [failedAfter, learns, ↓reduceIte] at prior
-                              exact old expiry (List.mem_filter.mp prior).1, ?_⟩
-                            rw [clock, keep]
-                            exact table2Waiting row member unresolved (noSender row member (.inl room))
-                      case nbArpCooldown =>
-                        intro address expiry live
-                        have clock : s3.now = s2.now := by rw [hs3_f]
-                        rw [clock] at live
-                        rw [hs3_nb]
-                        change (bytes4 address, expiry) ∈ failedAfter table2 ↔ _
-                        simp only [failedAfter, learns, ↓reduceIte]
-                        exact hinv_s2.arp_cooldown_filter sender
-                          (fun row member empty named => Nat.le_of_not_gt (fun live =>
-                            noSender row member (.inr live) named)) address expiry live
-                      case nbUsedBound => exact hs3_used
-                      case nbHintValid => exact hs3_hint))
-              · -- Inserted at slot `idx` in `s3.neighbours`
-                let n_ins : Neighbour :=
-                  LinkEffect.learnedRow sender sender_link (LinkEffect.learnUntil s2.now s2.keep_ms) s2.now asked origin
-                have hs3_now : s3.now = s.now := by rw [hs3_f, hs2_now]
-                have hs3_keep : s3.keep_ms = s.keep_ms := by rw [hs3_f, hs2_keep]
-                have slot : idx < s2.neighbours.val.length := by rwa [nb_len_8]
-                have claims : ArpClaimsDistinct (s2.neighbours.val.set idx n_ins) s2.now :=
-                  hinv_s2.nb_claims_distinct.write slot (fun j distinct row read _ claimed =>
-                    (othersUnclaimed j distinct row read claimed).symm)
-                have hask_le : ∀ a : U64, asked = .At a → a.val ≤ s.now.val := by
-                  intro a ha
-                  by_cases hsame : old.address = sender ∧ (old.kept ≠ .Empty ∨ s2.now.val < old.until.val)
-                  · obtain ⟨askedOld, -⟩ := hask_same hsame
-                    rw [askedOld] at ha
-                    have := hinv_s2.nb_asked_le old (List.mem_of_getElem? hold_get) a ha
-                    rwa [hs2_now] at this
-                  · obtain ⟨askedNever, -⟩ := hask_new hsame
-                    rw [askedNever] at ha; cases ha
-                have requests3 (before : ArpRequestsRecorded s q) : ArpRequestsRecorded s3 q1 := by
-                  refine (requests2 before).write hs3_nb_val (fun at_ actual => ?_)
-                  change asked = .At at_ at actual
-                  change (bytes4 sender, at_.val) ∈ q1.arp.asked
-                  by_cases same : old.address = sender ∧ (old.kept ≠ .Empty ∨ s2.now.val < old.until.val)
-                  · rw [← same.1]
-                    exact requests2 before old (List.mem_of_getElem? hold_get) at_
-                      ((hask_same same).1.symm.trans actual)
-                  · rw [(hask_new same).1] at actual
-                    cases actual
-                refine ⟨s3, hadd, owed3, owedStart3, owedLen3, ?_, requests3⟩
-                exact
-                  (LinkStateFrame.inv_frame hinv_s2 [.neighbours, .neighboursUsed, .neighbourHint] [.arpTable, .failed4]
-                    (by frame_same [hs3_f, hs3_now, hs3_nb_val, hsha_eq, hs2_now, hs2_keep, hs3_keep])
-                    (by frame_same)
-                    (by
-                      state_frame_rest
-                      case nbNodup =>
-                        intro i j _ _ different row other here there used otherUsed
-                        rw [hs3_nb_val] at here there
-                        exact claims i j different row other here there (.inl used) (.inl otherUsed)
-                      case nbClaimsDistinct =>
-                        rw [hs3_nb_val, hs3_now, ← hs2_now]
-                        exact claims
-                      case nbResolvedInTable =>
-                        exact fun m hm hmr hmu => by
-                            rw [hs3_now] at hmu; rw [hs3_nb_val] at hm
-                            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
-                            by_cases hji : j = idx
-                            · subst hji; rw [List.getElem_set_self] at hmr hmu ⊢
-                              refine ⟨s.now.val, { mem := by simpa [hsha_eq, LinkEffect.learnedRow] using hsender_in_tbl2,
-                                                   until_eq := ?_, updated_eq := by rw [← hs2_now]; rfl }⟩
-                              simp only [LinkEffect.learnedRow, LinkEffect.learnUntil]
-                              rw [Library.u64_saturating_add_val, hs2_now, hs2_keep, hs3_keep]
-                            · rw [List.getElem_set_ne (Ne.symm hji)] at hmr hmu ⊢
-                              have hj0 : j < s2.neighbours.val.length := by rw [List.length_set] at hj; exact hj
-                              obtain ⟨t0, t0_held⟩ := hinv_s2.nb_resolved_in_table _ (List.getElem_mem hj0) hmr (by rw [hs2_now]; exact hmu)
-                              refine ⟨t0, { t0_held with mem := ?_, until_eq := by rw [hs3_keep, ← hs2_keep]; exact t0_held.until_eq }⟩
-                              dsimp only [q2_tbl]; rw [htable2_eq]
-                              by_cases hms : mergeSpec
-                              · rw [ite_eq_left_of_eq_true _ _ (eq_true hms)]; exact t0_held.mem
-                              · rw [ite_eq_right_of_eq_false _ _ (eq_false hms)]; exact List.mem_append_left _ t0_held.mem
-                      case tablePro =>
-                        exact fun ea hea => by rw [hs3_now]; exact htbl2_pro ea hea
-                      case tableNodup =>
-                        exact htbl2_nodup
-                      case askedBound =>
-                        exact fun p hp => by
-                            rw [hs3_now]
-                            rcases hinv_s2.asked_bound p hp with ⟨m, hm_mem, hmk, hma, a, hmask, hpa⟩ | h1000
-                            · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm_mem
-                              by_cases hji : j = idx
-                              · subst hji
-                                have hmj : s2.neighbours.val[j] = old := by rw [List.getElem?_eq_getElem hj] at hold_get; exact Option.some.inj hold_get
-                                rw [hmj] at hmk hma hmask
-                                rcases hold_ok with hke | haddr | ⟨-, hsp⟩
-                                · exact absurd hke hmk
-                                · left
-                                  obtain ⟨hask_eq, -⟩ := hask_same ⟨haddr, .inl hmk⟩
-                                  refine ⟨n_ins, ?_, by simp [n_ins, LinkEffect.learnedRow], by dsimp [n_ins, LinkEffect.learnedRow]; rw [← haddr]; exact hma, a, by dsimp [n_ins, LinkEffect.learnedRow]; rw [hask_eq]; exact hmask, hpa⟩
-                                  rw [hs3_nb_val]
-                                  have hmem' : (s2.neighbours.val.set j n_ins)[j]'(by rw [List.length_set]; exact hj) ∈ _ := List.getElem_mem _
-                                  rwa [List.getElem_set_self] at hmem'
-                                · right
-                                  rw [hmask, hs2_now] at hsp; omega
-                              · left
-                                refine ⟨s2.neighbours.val[j], ?_, hmk, hma, a, hmask, hpa⟩
-                                rw [hs3_nb_val]
-                                have hmem' : (s2.neighbours.val.set idx n_ins)[j]'(by rw [List.length_set]; exact hj) ∈ _ := List.getElem_mem _
-                                rwa [List.getElem_set_ne (Ne.symm hji)] at hmem'
-                            · exact Or.inr (by rw [← hs2_now]; exact h1000)
-                      case nbAskedLe =>
-                        exact fun m hm a hma => by
-                            rw [hs3_now]; rw [hs3_nb_val] at hm
-                            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
-                            by_cases hji : j = idx
-                            · subst hji; rw [List.getElem_set_self] at hma; exact hask_le a hma
-                            · rw [List.getElem_set_ne (Ne.symm hji)] at hma
-                              have := hinv_s2.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
-                              rwa [hs2_now] at this
-                      case nbEmptySpaced =>
-                        exact fun m hm he a hma => by
-                            rw [hs3_now]; rw [hs3_nb_val] at hm
-                            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
-                            by_cases hji : j = idx
-                            · subst hji; rw [List.getElem_set_self] at he; cases he
-                            · rw [List.getElem_set_ne (Ne.symm hji)] at he hma
-                              have := hinv_s2.nb_empty_spaced _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) he a hma
-                              rwa [hs2_now] at this
-                      case arpDueBound =>
-                        exact fun hp m hm hmk hmw => by
-                            rw [hs3_nb_val] at hm
-                            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
-                            by_cases hji : j = idx
-                            · subst hji; rw [List.getElem_set_self] at hmk; cases hmk
-                            · rw [List.getElem_set_ne (Ne.symm hji)] at hmk hmw ⊢
-                              have hj0 : j < s2.neighbours.val.length := by rw [List.length_set] at hj; exact hj
-                              have hb := hinv_s2.arp_due_bound (by rw [hs3_f] at hp; exact hp) _ (List.getElem_mem hj0) hmk hmw
-                              have hdue_eq : s3.arp_due = s2.arp_due := by rw [hs3_f]
-                              rw [hdue_eq]; exact hb
-                      case nbWantUnicast =>
-                        exact fun m hm hmk hmw => by
-                            rw [hs3_nb_val] at hm
-                            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
-                            by_cases hji : j = idx
-                            · subst hji; rw [List.getElem_set_self] at hmk; cases hmk
-                            · rw [List.getElem_set_ne (Ne.symm hji)] at hmk hmw ⊢
-                              exact hinv_s2.nb_want_unicast _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw
-                      case nbArpUnresolvedWanted =>
-                        exact fun row member unresolved => by
-                            rw [hs3_nb_val] at member
-                            rcases List.mem_or_eq_of_mem_set member with prior | rfl
-                            · exact hinv_s2.nb_arp_unresolved_wanted row prior unresolved
-                            · cases unresolved
-                      case nbArpAttempts =>
-                        intro row member pending
-                        rw [hs3_nb_val] at member
-                        obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
-                        by_cases selected : j = idx
-                        · subst j
-                          rw [List.getElem_set_self] at pending
-                          cases pending
-                        · rw [List.getElem_set_ne (Ne.symm selected)] at pending ⊢
-                          have was : j < s2.neighbours.val.length := by rwa [List.length_set] at inside
-                          obtain ⟨bound, history⟩ := hinv_s2.nb_arp_attempts _ (List.getElem_mem was) pending
-                          refine ⟨bound, fun positive => ?_⟩
-                          obtain ⟨wanted, attempt⟩ := history positive
-                          refine ⟨wanted, ?_⟩
-                          simp only [q2_tbl, failedAfter, learns, ↓reduceIte]
-                          exact attempt.filter_failed4 sender (othersUnclaimed j (Ne.symm selected) _
-                            (List.getElem?_eq_getElem was) (.inl (LinkEffect.isPending_ne_empty pending)))
-                      case nbArpWaiting =>
-                        exact fun row member unresolved => by
-                            rw [hs3_nb_val] at member
-                            obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
-                            by_cases sameIndex : j = idx
-                            · subst j
-                              rw [List.getElem_set_self] at unresolved
-                              cases unresolved
-                            · rw [List.getElem_set_ne (Ne.symm sameIndex)] at unresolved ⊢
-                              have oldInside : j < s2.neighbours.val.length := by rwa [List.length_set] at inside
-                              let prior := s2.neighbours.val[j]
-                              have member := List.getElem_mem oldInside
-                              have notEmpty : prior.kept ≠ .Empty := LinkEffect.isPending_ne_empty unresolved
-                              have different : prior.address ≠ sender :=
-                                othersUnclaimed j (Ne.symm sameIndex) prior
-                                  (List.getElem?_eq_getElem oldInside) (.inl notEmpty)
-                              have oldWaiting := (hinv_s2.nb_arp_waiting prior member unresolved).1
-                              have clock : s3.now = s2.now := by rw [hs3_f]
-                              have keep : s3.keep_ms = s2.keep_ms := by rw [hs3_f]
-                              refine ⟨fun expiry recorded => by
-                                rw [clock]
-                                change (bytes4 prior.address, expiry) ∈ failedAfter table2 at recorded
-                                simp only [failedAfter, learns, ↓reduceIte] at recorded
-                                exact oldWaiting expiry (List.mem_filter.mp recorded).1, ?_⟩
-                              rw [clock, keep]
-                              exact table2Waiting prior member unresolved different
-                      case nbArpCooldown =>
-                        intro address expiry live
-                        have clock : s3.now = s2.now := by rw [hs3_f]
-                        rw [clock] at live
-                        rw [hs3_nb_val]
-                        change (bytes4 address, expiry) ∈ failedAfter table2 ↔ _
-                        simp only [failedAfter, learns, ↓reduceIte]
-                        exact hinv_s2.arp_cooldown_learn sender idx n_ins slot rfl rfl
-                          (fun row read empty => by
-                            rw [hold_get] at read
-                            obtain rfl := Option.some.inj read
-                            exact oldCooldown empty) claims address expiry live
-                      case nbUsedBound => exact hs3_used
-                      case nbHintValid => exact hs3_hint))
+                refine List.any_eq_true.mpr ⟨pair, by rw [table2_eq]; exact List.mem_append_right _ (List.mem_singleton_self _), ?_⟩
+                have fresh : pair ∉ q1.arp.table := fun member => unpaired hm_b pair member rfl
+                simp [pair, _root_.Link.Eth.etherTypeIPv4, fresh]
+              rw [← hsha_eq, hs2_now] at added
+              dsimp only [q2_tbl]
+              rw [show failedAfter table2 = q1.failed4.filter (fun row => row.1 != bytes4 sender) from ite_eq_left learns, table2_eq]
+              exact added
           obtain ⟨s3, hs3_run, hs3_ow, hs3_st, hs3_len, hinv3, requests3⟩ := hs3_step
           let q2Received : _root_.Link.Calls.State := { q2_tbl with arp := { q2_tbl.arp with
             unanswered := q1.arp.unansweredAfter (bytes4 sender) s.now.val table2 } }
@@ -911,24 +585,6 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
           have hnot_cont : (0x0800, bytes4 target) ∉ (q1.station c).st.addrs := by
             intro h
             exact ht_ours ((ours_iff_mem_addrs4 inv1 target).mp (by simpa [_root_.Link.Calls.State.station] using h))
-          have noMergeWhenLearned : q1.arp.learns (bytes4 sender) s.now.val table1 = true → merged = true := by
-            intro learned
-            cases decision : merged with
-            | true => rfl
-            | false =>
-              unfold _root_.Link.Station.State.learns at learned
-              obtain ⟨entry, member, conditions⟩ := List.any_eq_true.mp learned
-              simp only [Bool.and_eq_true, beq_iff_eq, and_assoc] at conditions
-              rw [htable1_unheld decision] at member
-              obtain ⟨prior, priorMem, result⟩ := List.mem_map.mp member
-              obtain ⟨_, absent⟩ := hmerge_f decision
-              have different := hunheld
-                (fun n hn resolved live named => absent n hn named ⟨resolved, live⟩) prior priorMem
-              simp only [beq_iff_eq, Bool.and_eq_true] at result
-              rw [ite_eq_right (fun same => different same.2)] at result
-              have named := conditions.2.1
-              rw [← result] at named
-              exact False.elim (different named)
           obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q1.nd s.now.val
           let qa : _root_.Link.Calls.State :=
             { q1_tbl1 with
@@ -936,44 +592,9 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 unanswered := q1.arp.unansweredAfter (bytes4 sender) s.now.val table1 }
               nd := { q1.nd with missedDeadline := m }
               failed4 := failedAfter table1 }
-          have received : StateInv c s2 qa := by
-            have prior := (record_arp_learning hinv_s2 q1.arp (bytes4 sender) s.now.val
-              (hinv_s2.clock_eq : s.now.val = s2.now.val) rfl).with_missedDeadline m
-                (fun h => hm.mpr (Or.inl h))
-            have cooldown := prior.nb_arp_cooldown
-            refine LinkStateFrame.inv_frame prior [] [.failed4] (by frame_same) (by frame_same) ?_
-            state_frame_rest
-            case nbArpAttempts =>
-              intro row member pending
-              obtain ⟨bound, history⟩ := prior.nb_arp_attempts row member pending
-              refine ⟨bound, fun positive => ?_⟩
-              obtain ⟨wanted, attempt⟩ := history positive
-              refine ⟨wanted, ?_⟩
-              change ArpFailureAttemptHistory { qa with failed4 := failedAfter table1 } row
-              unfold failedAfter
-              split
-              · rename_i learned
-                exact attempt.filter_failed4 sender (pending_address_ne_of_learned hinv_s2
-                  (by rwa [hs2_now]) row member pending positive)
-              · exact attempt
-            case nbArpWaiting =>
-              intro row member pending
-              have waiting := prior.nb_arp_waiting row member pending
-              refine ⟨fun expiry stored => waiting.1 expiry ?_, waiting.2⟩
-              change (bytes4 row.address, expiry) ∈ failedAfter table1 at stored
-              unfold failedAfter at stored
-              split at stored
-              · exact (List.mem_filter.mp stored).1
-              · exact stored
-            case nbArpCooldown =>
-              intro address expiry live
-              change (bytes4 address, expiry) ∈ failedAfter table1 ↔ _
-              unfold failedAfter
-              split
-              · rename_i learned
-                exact prior.arp_cooldown_filter sender (oldCooldownAbsent (noMergeWhenLearned learned))
-                  address expiry live
-              · exact cooldown address expiry live
+          have received : StateInv c s2 qa :=
+            (record_arp_learning settled q1.arp (bytes4 sender) s.now.val (hinv_s2.clock_eq : s.now.val = s2.now.val)
+              rfl).with_missedDeadline m fun h => hm.mpr (Or.inl h)
           have hstep : _root_.Link.Calls.Step c q1 (.station (.arp b f s.now.val chk pkt)) qa := by
             refine LinkStep.station_iff.mpr ⟨qa.arp, m, { station := (LinkStationStep.arp_iff.mpr { receives := hrec, recognized := hrecog, hln := rfl, parses := by rw [hof, hok], clock_le := by rw [hq1_clk], adds_or_unasked := Or.inl rfl, sender_ordinary := senderOk q1 (by simp [_root_.Link.Calls.State.station, inv1.station_hw]), next := ?_ }), missed := hm, next := ?_, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv1.bareIp_false }⟩
             · rw [hrecv_unfold, hlock_unfold, hspa_eq]; simp [hnot_cont, qa, q1_tbl1, table1]

@@ -1,3 +1,5 @@
+import IpLayer.Top.Join.Retries
+import IpLayer.Top.Rfc.NoticeDone
 import StackProofs.Top.Glue.PollEntryIpNativeCapSixFrame
 import StackProofs.Top.Glue.PollEntryIpNativeCapPrepared
 import StackProofs.Top.Glue.PollNativeRoutedLiftBase
@@ -148,9 +150,10 @@ theorem IpNativeUnifiedInv.lower_progress
     ∃ s', Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
       (ipMem R MB) s = ok s' ∧ s'.host = s.host ∧
       IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 s' q := by
-  rcases IpEffect.ip_lower_progress_effect (ipMem R MB) s with kept | cleared
-  · exact ⟨s, kept, rfl, h⟩
-  · exact ⟨_, cleared, rfl, h.with_retry _ _⟩
+  obtain ⟨next, ran⟩ := lower_progress_returns (ipMem R MB) s
+  refine ⟨next, ran, ?_⟩
+  rw [lower_progress_shape (ipMem R MB) ran]
+  exact ⟨rfl, h.with_retry _ _⟩
 
 theorem IpNativeUnifiedInv.routes4_empty_iff
     {c e4 e6 r4 r6 g4 g6 s q}

@@ -17,7 +17,8 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD) {u u₁ : Udp X M 
 local macro "pop " h:ident : tactic =>
   `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h:ident)
 
-private theorem clear_deferred_keeps (run : Udp.clear_deferred mem u = ok u₁) : u₁.send_error = u.send_error := by
+private theorem clear_deferred_shape (run : Udp.clear_deferred mem u = ok u₁) :
+    u₁ = { u with rows := u₁.rows, deferred_at := u₁.deferred_at } := by
   unfold Udp.clear_deferred at run
   pop run; pop run; cases Library.ok_inj run; rfl
 
@@ -27,7 +28,7 @@ private theorem next_sender_keeps {index : Option Usize}
   split at run
   · obtain ⟨_, cleared, run⟩ := Library.bind_ok_inv run
     pop run; cases (Library.ok_pair_inj run).2
-    exact clear_deferred_keeps mem cleared
+    rw [clear_deferred_shape mem cleared]
   · pop run; cases (Library.ok_pair_inj run).2; rfl
 
 private theorem deferred_chosen_keeps (run : Udp.deferred_chosen mem u now = ok u₁) :
@@ -105,13 +106,19 @@ theorem waiting_for_v6_keeps_send_error {hop : U64}
   | none => dsimp only at run; cases Library.ok_inj run; rfl
   | some _ => dsimp only at run; split at run <;> (cases Library.ok_inj run; rfl)
 
+/-- Unblocking UDP changes only its rows and deferral time. -/
+theorem unblocked_shape
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem u = ok u₁) :
+    u₁ = { u with rows := u₁.rows, deferred_at := u₁.deferred_at } := by
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at run
+  split at run
+  · exact clear_deferred_shape mem run
+  · cases Library.ok_inj run; rfl
+
 theorem unblocked_keeps_send_error
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem u = ok u₁) :
     u₁.send_error = u.send_error := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at run
-  split at run
-  · exact clear_deferred_keeps mem run
-  · cases Library.ok_inj run; rfl
+  rw [unblocked_shape mem run]
 
 theorem check_sources_keeps_send_error (run : Udp.check_sources mem u = ok u₁) : u₁.send_error = u.send_error := by
   unfold Udp.check_sources at run

@@ -65,7 +65,7 @@ RfcFormIpHostDraws4 15163312016717297392
 RfcFormIpReading 12859936885875364979
 RfcFormLinkCalls.Events 17952163994470487549
 RfcFormLinkCalls.State 2828051164404686204
-RfcFormLinkCalls.Step 2348787452787921245
+RfcFormLinkCalls.Step 8530253745651559093
 RfcFormLinkReading 7224634415127823769
 RfcFormLinkStation 16470787428265433295
 RfcFormTcp 4655953228850307457
@@ -100,10 +100,10 @@ StackProofs.Acceptance.PublicNetStart 2965635733545590818
 StackProofs.Acceptance.PublicProfile 1228187411273769825
 StackProofs.Acceptance.Reads 3331066327590947671
 StackProofs.Acceptance.Refused 8119166445103437689
-StackProofs.Acceptance.Rules 5543020870923039986
-StackProofs.Acceptance.Sent 711801512446368240
+StackProofs.Acceptance.Rules 16410274650420877386
+StackProofs.Acceptance.Sent 9254635397259355618
 StackProofs.Acceptance.Tells 8058673462830228239
-StackProofs.Acceptance.WholeStack 11813751042869313197
+StackProofs.Acceptance.WholeStack 14719300902282734872
 StackProofs.Acceptance.Wire 18249570537258575610
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876

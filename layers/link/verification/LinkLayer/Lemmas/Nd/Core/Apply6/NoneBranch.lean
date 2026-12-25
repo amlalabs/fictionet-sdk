@@ -22,11 +22,51 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
+/-- The step that takes the place of another neighbour for `address`: a
+claim (`.evict`), or, for a packet of this host to send, the collection of a
+neighbour whose link address is known (`.collect`). -/
+def MakesRoom (s : ArrayLink) (address : U128) (solicit : nd.Solicit) (e : _root_.Link.Calls.Ev) : Prop :=
+  ∃ a, a ≠ ip6Of address ∧ ((∃ cl, e = .evict s.now.val cl a) ∨
+    (solicit ≠ .Nothing ∧ e = .collect s.now.val a))
+
+/-- A peer's message takes a place only by a claim. -/
+theorem MakesRoom.evicts {s : ArrayLink} {address : U128} {solicit : nd.Solicit}
+    {e : _root_.Link.Calls.Ev} (room : MakesRoom s address solicit e) (asks : solicit = .Nothing) :
+    ∃ cl a, a ≠ ip6Of address ∧ e = .evict s.now.val cl a := by
+  obtain ⟨a, other, ⟨cl, rfl⟩ | ⟨solicits, _⟩⟩ := room
+  · exact ⟨cl, a, other, rfl⟩
+  · exact absurd asks solicits
+
+theorem MakesRoom.silentAt {c : _root_.Link.Calls.Config} {s : ArrayLink} {address : U128}
+    {solicit : nd.Solicit} {e : _root_.Link.Calls.Ev} (room : MakesRoom s address solicit e) :
+    SilentAt c s.now.val e := by
+  obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := room <;> exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
+
+/-- What a step that takes another neighbour's place leaves as it was. -/
+structure RoomKeeps (q q' : _root_.Link.Calls.State) : Prop where
+  failed4 : q'.failed4 = q.failed4
+  dadNonce : q'.nd.dadNonce = q.nd.dadNonce
+  deferrals : q'.nd.deferrals = q.nd.deferrals
+  resolutionSerial : q'.nd.resolutionSerial = q.nd.resolutionSerial
+  dadRefused : q'.nd.dadRefused = q.nd.dadRefused
+
+theorem MakesRoom.keeps {c : _root_.Link.Calls.Config} {s : ArrayLink} {address : U128}
+    {solicit : nd.Solicit} {e : _root_.Link.Calls.Ev} {q q' : _root_.Link.Calls.State}
+    (room : MakesRoom s address solicit e) (step : _root_.Link.Calls.Step c q e q') : RoomKeeps q q' := by
+  obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := room
+  · have refused := step_evict_dadRefused step
+    obtain ⟨_, read⟩ := LinkStep.evict_iff.mp step
+    obtain ⟨_, failed4, nonce, deferrals⟩ := read.frame
+    exact ⟨failed4, nonce, deferrals, read.keeps_resolution_serial, refused⟩
+  · obtain ⟨_, _, read⟩ := LinkStep.collect_iff.mp step
+    rw [read.next]
+    exact ⟨rfl, rfl, rfl, by simp [_root_.Link.Calls.NdState.setEntry], rfl⟩
+
 /-- Silent events that `apply6` may emit after its base transition. -/
 def Apply6SilentEvent (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)
-    (address : U128) (e : _root_.Link.Calls.Ev) : Prop :=
+    (address : U128) (solicit : nd.Solicit) (e : _root_.Link.Calls.Ev) : Prop :=
   SilentAt c s.now.val e ∧
-  ((∃ cl a, a ≠ ip6Of address ∧ e = .evict s.now.val cl a) ∨
+  (MakesRoom s address solicit e ∨
    (∃ sol mac, e = .retargetNa sol mac) ∨
    ((∃ act, e = .nsUnsendable s.now.val (ip6Of address) act) ∧
      ¬ ∃ a, q.nd.assigned a = true))
@@ -48,25 +88,6 @@ theorem claim_of_spec (s : ArrayLink) (address : U128) (solicit : nd.Solicit) :
     | Multicast => exact .send hrf (by intro hc; cases hc)
     | Unicast => exact .send hrf (by intro hc; cases hc)
 
-theorem activeCount_le_eight (l : List nd.Neighbour6) (hlen : l.length = 8) :
-    activeCount l ≤ 8 := by
-  unfold activeCount
-  exact (List.countP_le_length).trans (Nat.le_of_eq hlen)
-
-theorem activeCount_set (l : List nd.Neighbour6) (i : Nat) (x : nd.Neighbour6) (hi : i < l.length) :
-    let isAct (n : nd.Neighbour6) : Bool :=
-      n.address != 0#u128 && !n.failed && match n.entry.reach with | .Incomplete | .Delay | .Probe => true | _ => false
-    activeCount (l.set i x) + (if isAct l[i] then 1 else 0) = activeCount l + (if isAct x then 1 else 0) := by
-  intro isAct
-  have heq : ∀ y : nd.Neighbour6,
-      (y.address != 0#u128 && !y.failed && match y.entry.reach with | .Incomplete | .Delay | .Probe => true | _ => false) = isAct y := fun _ => rfl
-  have h1 : activeCount (l.set i x) = (l.set i x).countP isAct := by
-    unfold activeCount; congr 1
-  have h2 : activeCount l = l.countP isAct := by
-    unfold activeCount; congr 1
-  rw [h1, h2]
-  exact countP_set isAct l i x hi
-
 abbrev apply6QBase (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128)
     (after1 : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed)
     (m : Bool) (observed : Bool := false) : _root_.Link.Calls.State :=
@@ -83,15 +104,14 @@ abbrev apply6QBase (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128
 serial unchanged after the base cache step. -/
 theorem apply6_runs_keep_serial {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q base final : _root_.Link.Calls.State} {address : U128}
-    {es : List _root_.Link.Calls.Ev}
+    {solicit : nd.Solicit} {es : List _root_.Link.Calls.Ev}
     (runs : Machines.Rfc.Runs (fun state => state = base) (_root_.Link.Calls.Step c) es final)
-    (silent : ∀ e ∈ es, Apply6SilentEvent c s q address e) :
+    (silent : ∀ e ∈ es, Apply6SilentEvent c s q address solicit e) :
     final.nd.resolutionSerial = base.nd.resolutionSerial := by
   apply runs_preserve_field (fun state => state.nd.resolutionSerial) runs
   intro e member _ _ step
-  rcases (silent e member).2 with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨⟨_, rfl⟩, _⟩
-  · obtain ⟨_, facts⟩ := LinkStep.evict_iff.mp step
-    exact facts.keeps_resolution_serial
+  rcases (silent e member).2 with room | ⟨_, _, rfl⟩ | ⟨⟨_, rfl⟩, _⟩
+  · exact (room.keeps step).resolutionSerial
   · obtain ⟨_, _, facts⟩ := LinkStep.retargetNa_iff.mp step
     rw [facts.next]
   · obtain ⟨_, facts⟩ := LinkStep.nsUnsendable_iff.mp step
@@ -490,8 +510,6 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
         · right
           simp [q_base, _root_.Link.Calls.NdState.act,
             _root_.Link.Calls.NdState.setEntry, same]
-      have hact_le' : activeCount s'.nd.cache.val ≤ 8 :=
-        activeCount_le_eight _ (cache_len_8 _)
       have hns_perm' : q_base.nd.owedNs.Perm (s'.nd.cache.val.filterMap fun n =>
           if n.address == 0#u128 then none else (readSolicit n.want_ns).map (ip6Of n.address, ·)) := by
         have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
@@ -614,8 +632,6 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                 exact hs2_ulen
               case owedUpEq =>
                 exact hs2_upeq
-              case activeCountLt =>
-                exact hact_le'
               case cacheNodup =>
                 exact hcache_nodup'
               case cacheNonmcast =>

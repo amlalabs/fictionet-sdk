@@ -53,7 +53,7 @@ inductive StandaloneEgressLoop (driver : device.Device D) (now : time.Instant)
   | lowerBlocked {stack : Stack R MB} {ip : StackEffect.StackIp R MB} {dev : D} {mid : State}
       (step : iface.egress.InterfaceOf.lower_step driver start.ifaceState.stack now start.dev =
         ok (.Full, stack, dev))
-      (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) stack.ip stack.last_now = ok ip) :
+      (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) stack.ip stack.last_now = ok ip)
       (settled : EgressEnd.full.settle tcp { start with ifaceState := { start.ifaceState with stack := { stack with ip } }, dev } = ok mid) :
       StandaloneEgressLoop driver now tcp udp isIp start mid false
   /-- The lower layers sent nothing, no transport had anything due, and IP has no message to send now. -/

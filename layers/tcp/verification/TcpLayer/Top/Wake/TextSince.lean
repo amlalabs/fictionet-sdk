@@ -84,6 +84,37 @@ theorem text_since_of_arrival (rel : TcpRel mem laws config key cookieKey device
     have waits := stood₀.2 n low high
     ⟨⟨waits.1.1, waits.1.2.1⟩, waits.2.2⟩⟩ from₀, window.text j x m stood₀ from₀⟩
 
+/-- Text that waits now has waited since the host's time at the latest, or its persist timer stands still and its row
+owes it, with no first segment put off. -/
+theorem text_since_or_owed (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (project l)) cs (tcpCookieTags cookieKey))
+    {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
+    (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))
+    (live : ended (proj (entries log)) = false) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
+    (took : TookScale option c.agreed (proj (entries log))) (waits : TextWaits c.agreed (entries log)) :
+    TextSince mem s nm s.clock.val ∨ ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ row.state ≠ .Closed ∧
+      row.retrans.first_handoff = .None ∧ row.timers.persist = seq.FAR ∧ row.owes = true ∧ OwesNow mem row := by
+  obtain ⟨-, _, inv, -⟩ := rel
+  obtain ⟨member, rfl⟩ := open_now reads named now_
+  have host := inv.toRel
+  obtain ⟨own, reads₀, rows, -, due⟩ := inv.witness
+  obtain ⟨i, row, inc, active, called, four, waits, -⟩ :=
+    text_row host reads₀ rows.rows reads named member live first took waits
+  have window := due.window_waits i row inc active
+  have live : row.state ≠ .TimeWait := by
+    rcases (TcpLayerLate.waits_open host rows.rows active four waits.1).2 with h | h | h | h | h | h <;> rw [h] <;> nofun
+  have since (timed : TextWaitsFrom row row.now.val) : TextSince mem s nm s.clock.val :=
+    have clock := host.clock_inv.row_now_le i row active.1
+    ⟨i, row, active.1, called, ((rows.rows.slot_wf i row active.1).connected four).una_since.trans clock, timed.later clock⟩
+  cases handoff : row.retrans.first_handoff with
+  | Deferred => exact .inl (since (window.put_off live waits handoff))
+  | None =>
+    rcases window.timed live ⟨⟨waits.1.1, waits.1.2.1⟩, waits.2.2⟩ handoff with ⟨far, owes⟩ | timed
+    · exact .inr ⟨i, row, active.1, called, active.2.1, handoff, far, owes waits,
+        TcpLayerLate.owes_now host rows.rows active four waits.1 (.inl (owes waits))⟩
+    · exact .inl (since timed)
+
 /-- Text that waits now has waited since the host's time at the latest, or TCP asks for a poll by that time, or the
 layer below put the connection off. -/
 theorem text_since_now (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
@@ -95,27 +126,13 @@ theorem text_since_now (rel : TcpRel mem laws config key cookieKey deviceMtu s l
     (live : ended (proj (entries log)) = false) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
     (took : TookScale option c.agreed (proj (entries log))) (waits : TextWaits c.agreed (entries log)) :
     TextSince mem s nm s.clock.val ∨ w.val ≤ s.clock.val ∨ PutOff mem s nm := by
-  obtain ⟨-, _, inv, -⟩ := rel
-  obtain ⟨member, rfl⟩ := open_now reads named now_
-  have host := inv.toRel
-  obtain ⟨own, reads₀, rows, -, due⟩ := inv.witness
-  obtain ⟨i, row, inc, active, rfl, four, waits, -⟩ :=
-    text_row host reads₀ rows.rows reads named member live first took waits
+  refine (text_since_or_owed rel reads named now_ live first took waits).imp_right
+    fun ⟨i, row, slot, called, open_, -, -, -, owes⟩ => ?_
   by_cases putOff : RowPutOff s row
-  · exact .inr (.inr ⟨putOff.2, i, row, active.1, rfl, active.2.1, putOff.1⟩)
-  have window := due.window_waits i row inc active
-  have live : row.state ≠ .TimeWait := by
-    rcases (TcpLayerLate.waits_open host rows.rows active four waits.1).2 with h | h | h | h | h | h <;> rw [h] <;> nofun
-  have timed : WaitTimed row inc.agreed (entries inc.log) := by
-    cases handoff : row.retrans.first_handoff with
-    | None => exact window.timed live ⟨⟨waits.1.1, waits.1.2.1⟩, waits.2.2⟩ handoff
-    | Deferred => exact .inr (window.put_off live waits handoff)
-  rcases timed with ⟨-, owes⟩ | timed
-  · have zero := ((wake_row rows.rows host.host_queue active.1 active.2.1 run).1 putOff).2
-      (TcpLayerLate.owes_now host rows.rows active four waits.1 (owes waits))
-    exact .inr (.inl (zero ▸ Nat.zero_le _))
-  · have clock := host.clock_inv.row_now_le i row active.1
-    exact .inl ⟨i, row, active.1, rfl, ((rows.rows.slot_wf i row active.1).connected four).una_since.trans clock,
-      timed.later clock⟩
+  · exact .inr ⟨putOff.2, i, row, slot, called, open_, putOff.1⟩
+  · obtain ⟨-, _, inv, -⟩ := rel
+    obtain ⟨own, -, rows, -⟩ := inv.witness
+    have zero := ((wake_row rows.rows inv.toRel.host_queue slot open_ run).1 putOff).2 owes
+    exact .inl (zero ▸ Nat.zero_le _)
 
 end TcpTop

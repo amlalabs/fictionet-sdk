@@ -138,7 +138,7 @@ structure ArpFailureUpdate (now : U64) (index : Nat) (before after : ArrayLink) 
   fields : after = { before with
     neighbours := after.neighbours, owed_up := after.owed_up, owed_up_len := after.owed_up_len }
   neighbours : after.neighbours.val = before.neighbours.val.set index
-    { row with kept := .Empty, «until» := core.num.U64.saturating_add now before.unreachable_ms, want := .No }
+    (LinkEffect.failedRow row (core.num.U64.saturating_add now before.unreachable_ms))
   length : after.owed_up_len.val = before.owed_up_len.val + 1
   queue : ringElems after.owed_up.val after.owed_up_start.val after.owed_up_len.val 32 =
     ringElems before.owed_up.val before.owed_up_start.val before.owed_up_len.val 32 ++ [.Unreachable4 row.address]

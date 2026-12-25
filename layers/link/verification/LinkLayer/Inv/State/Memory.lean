@@ -472,19 +472,17 @@ theorem wrapping6_callNow (s : ArrayLink) (now : U64) (hop : U128) (out : Slice 
   unfold fictionet_layer_link.Link.wrapping6
   rw [advance_spec, advance_spec, callNow_callNow]
 
-/-- Native conditions for an exhausted row to be ready for the failure scan. -/
+/-- Native conditions for an exhausted row to be ready for the failure scan: the hold of the
+failure its place remembers is over too. -/
 abbrev ArpFailureDue (row : Neighbour) (now : U64) : Prop :=
-  LinkEffect.isPending row.kept ∧ row.sent = ARP_ATTEMPTS ∧ spaced row.asked now = ok true
+  LinkEffect.isPending row.kept ∧ row.sent = ARP_ATTEMPTS ∧ spaced row.asked now = ok true ∧
+    row.failed.until ≤ now
 
-private theorem failed4_place_loop_read (neighbours : Slice Neighbour) (now : U64) (address : U32) :
+private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (address : U32) :
     ∀ (fuel : Nat) (index : Usize), neighbours.length - index.val = fuel →
-      ∃ result, fictionet_layer_link.Link.failed4_place_loop now address neighbours index = ok result ∧
-        result.val ≤ neighbours.length ∧
-        (∀ h : result.val < neighbours.val.length,
-          let row := neighbours.val[result.val]
-          row.kept = .Empty ∧ row.address = address ∧ now.val < row.until.val) ∧
-        (result.val < neighbours.length ↔ ∃ n ∈ neighbours.val.drop index.val,
-          n.kept = .Empty ∧ n.address = address ∧ now.val < n.until.val) := by
+      ∃ result, fictionet_layer_link.Link.failed4_loop now address neighbours index = ok result ∧
+        (result = true ↔ ∃ n ∈ neighbours.val.drop index.val,
+          n.failed.address = address ∧ now.val < n.failed.until.val) := by
   intro fuel
   induction fuel with
   | zero =>
@@ -495,9 +493,8 @@ private theorem failed4_place_loop_read (neighbours : Slice Neighbour) (now : U6
     have past : neighbours.val.length ≤ index.val := by
       unfold Slice.length at remaining
       omega
-    rw [fictionet_layer_link.Link.failed4_place_loop.eq_1, ite_eq_right stop]
-    exact ⟨Slice.len neighbours, rfl, le_rfl, (fun h => (Nat.lt_irrefl _ h).elim),
-      by simp [List.drop_eq_nil_iff.mpr past]⟩
+    rw [fictionet_layer_link.Link.failed4_loop.eq_1, ite_eq_right stop]
+    exact ⟨false, rfl, by simp [List.drop_eq_nil_iff.mpr past]⟩
   | succ fuel ih =>
     intro index remaining
     have inside : index.val < neighbours.length := by omega
@@ -511,16 +508,14 @@ private theorem failed4_place_loop_read (neighbours : Slice Neighbour) (now : U6
     have entries : neighbours.val.drop index.val = row :: neighbours.val.drop next.val := by
       rw [nextIndex, entry]
       exact (List.cons_getElem_drop_succ (h := inside)).symm
-    obtain ⟨rest, recurse, restBound, restRow, readRest⟩ := ih next (by omega)
-    rw [fictionet_layer_link.Link.failed4_place_loop.eq_1, ite_eq_left step, read, Std.bind_ok]
-    by_cases live : row.kept = .Empty ∧ row.address = address ∧ now.val < row.until.val
-    · rw [live.1]
-      have before : now < row.until := live.2.2
-      simp only [Std.bind_ok, ↓reduceIte, live.2.1, before]
-      exact ⟨index, rfl, inside.le, (by intro _; rwa [← entry]),
-        fun _ => ⟨row, by simp [entries], live⟩, fun _ => inside⟩
-    · have continued : rest.val < neighbours.length ↔ ∃ n ∈ neighbours.val.drop index.val,
-          n.kept = .Empty ∧ n.address = address ∧ now.val < n.until.val := by
+    obtain ⟨rest, recurse, readRest⟩ := ih next (by omega)
+    rw [fictionet_layer_link.Link.failed4_loop.eq_1, ite_eq_left step, read, Std.bind_ok]
+    by_cases live : row.failed.address = address ∧ now.val < row.failed.until.val
+    · have before : now < row.failed.until := live.2
+      simp only [↓reduceIte, live.1, before]
+      exact ⟨true, rfl, fun _ => ⟨row, by simp [entries], live⟩, fun _ => rfl⟩
+    · have continued : rest = true ↔ ∃ n ∈ neighbours.val.drop index.val,
+          n.failed.address = address ∧ now.val < n.failed.until.val := by
         rw [readRest, entries]
         constructor
         · rintro ⟨n, member, classified⟩
@@ -529,51 +524,29 @@ private theorem failed4_place_loop_read (neighbours : Slice Neighbour) (now : U6
           rcases List.mem_cons.mp member with rfl | tail
           · exact (live classified).elim
           · exact ⟨n, tail, classified⟩
-      refine ⟨rest, ?_, restBound, restRow, continued⟩
-      cases kept : row.kept with
-      | Empty =>
-        simp only [Std.bind_ok, ↓reduceIte]
-        by_cases same : row.address = address
-        · have expired : ¬ now < row.until := fun active => live ⟨kept, same, active⟩
-          simp [same, expired, increment, Std.bind_ok, recurse]
-        · simp [same, increment, Std.bind_ok, recurse]
-      | Wanted | Unresolved | Resolved =>
-        simp [increment, Std.bind_ok, recurse]
-
-/-- The cooldown scan selects a live failed row for this address, or returns the table length. -/
-theorem failed4_place_read_at (s : ArrayLink) (now : U64) (target : U32) :
-    ∃ place, fictionet_layer_link.Link.failed4_place Mem s now target = ok place ∧
-      place.val ≤ s.neighbours.val.length ∧
-      (∀ h : place.val < s.neighbours.val.length,
-        let row := s.neighbours.val[place.val]
-        row.kept = .Empty ∧ row.address = target ∧ now.val < row.until.val) ∧
-      (place.val < s.neighbours.val.length ↔ ∃ row ∈ s.neighbours.val,
-        row.kept = .Empty ∧ row.address = target ∧ now.val < row.until.val) := by
-  obtain ⟨place, read, bound, selected, present⟩ := failed4_place_loop_read s.neighbours.to_slice now
-    target s.neighbours.to_slice.length 0#usize (Nat.sub_zero _)
-  refine ⟨place, ?_, ?_, ?_, ?_⟩
-  · unfold fictionet_layer_link.Link.failed4_place
-    rw [mem_nb_ref, Std.bind_ok]
-    exact read
-  · simpa only [Slice.length, Array.val_to_slice] using bound
-  · simpa only [Array.val_to_slice] using selected
-  · simpa only [Slice.length, Array.val_to_slice, show (0#usize).val = 0 by rfl, List.drop_zero] using present
+      refine ⟨rest, ?_, continued⟩
+      by_cases same : row.failed.address = address
+      · have expired : ¬ now < row.failed.until := fun active => live ⟨same, active⟩
+        simp [same, expired, increment, Std.bind_ok, recurse]
+      · simp [same, increment, Std.bind_ok, recurse]
 
 /-- The native ARP lookup finds exactly the unexpired cooldown for this next hop. -/
 theorem failed4_read_at (s : ArrayLink) (now : U64) (target : U32) :
     ∃ result, fictionet_layer_link.Link.failed4 Mem s now target = ok result ∧
       (result = true ↔ ∃ row ∈ s.neighbours.val,
-        row.kept = .Empty ∧ row.address = target ∧ now.val < row.until.val) := by
-  obtain ⟨place, read, _, _, present⟩ := failed4_place_read_at s now target
-  refine ⟨decide (place < 8#usize), ?_, ?_⟩
+        row.failed.address = target ∧ now.val < row.failed.until.val) := by
+  obtain ⟨result, read, exactRead⟩ := failed4_loop_read s.neighbours.to_slice now
+    target s.neighbours.to_slice.length 0#usize (Nat.sub_zero _)
+  refine ⟨result, ?_, ?_⟩
   · unfold fictionet_layer_link.Link.failed4
-    rw [read, Std.bind_ok, LinkLayerArp.neighbours_len_eq s, Std.bind_ok]
-  · simpa only [decide_eq_true_eq, UScalar.lt_equiv, Array.property] using present
+    rw [mem_nb_ref, Std.bind_ok]
+    exact read
+  · simpa only [Array.val_to_slice, show (0#usize).val = 0 by rfl, List.drop_zero] using exactRead
 
 /-- A next hop in cooldown does not open a new ARP resolution round. -/
 theorem resolve4_during_cooldown (s : ArrayLink) (now : U64) (target : U32)
     (cooling : ∃ row ∈ s.neighbours.val,
-      row.kept = .Empty ∧ row.address = target ∧ now.val < row.until.val) :
+      row.failed.address = target ∧ now.val < row.failed.until.val) :
     fictionet_layer_link.Link.resolve4 Mem s now target = ok s := by
   obtain ⟨group, groupRead, _⟩ :=
     LinkStationSend.ok_of_spec
@@ -589,7 +562,7 @@ theorem resolve4_during_cooldown (s : ArrayLink) (now : U64) (target : U32)
 theorem resolution_failed4_read (s : ArrayLink) (address : Std.Array U8 4#usize) :
     ∃ result, fictionet_layer_link.Link.resolution_failed Mem s (.V4 address) = ok result ∧
       (result = true ↔ ∃ row ∈ s.neighbours.val,
-        row.kept = .Empty ∧ row.address = core.num.U32.from_be_bytes address ∧ s.now.val < row.until.val) := by
+        row.failed.address = core.num.U32.from_be_bytes address ∧ s.now.val < row.failed.until.val) := by
   unfold fictionet_layer_link.Link.resolution_failed
   simpa only [lift, Std.bind_ok] using failed4_read_at s s.now (core.num.U32.from_be_bytes address)
 
@@ -599,7 +572,7 @@ theorem header_refuses_failed4 (s : ArrayLink) (request : fictionet_interface_pa
     (nextHop : request.next_hop = .V4 address) (fits : ¬ request.bytes > s.device_mtu)
     (unresolved : fictionet_layer_link.Link.destination Mem s (.V4 address) = ok none)
     (failure : ∃ row ∈ s.neighbours.val,
-      row.kept = .Empty ∧ row.address = core.num.U32.from_be_bytes address ∧ s.now.val < row.until.val) :
+      row.failed.address = core.num.U32.from_be_bytes address ∧ s.now.val < row.failed.until.val) :
     LinkEffect.headerAnswer
       Mem s request = ok (.Never .LocalNetwork) := by
   obtain ⟨result, read, reflects⟩ := resolution_failed4_read s address

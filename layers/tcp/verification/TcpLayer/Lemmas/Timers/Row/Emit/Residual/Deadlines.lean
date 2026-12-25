@@ -56,6 +56,12 @@ theorem keepAliveDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
     (row'.state = .Established ∨ row'.state = .CloseWait ∨ row'.state = .FinWait2) ∧
     row'.send.max = row'.send.una ∧
     row'.keep_alive_from.val < keepAliveDeadline row' := by
+  have interval : 0 < row'.probes_unanswered.val →
+      0 < max row'.settings.keep_alive_intvl_ms.val (min row'.rtt.rto.val seq.FAR.val) := by
+    intro probed
+    have := _hintvl_pos probed
+    have := seq.FAR_val
+    omega
   unfold keepAliveDeadline at hlt ⊢
   dsimp only at hlt ⊢
   split_ifs at hlt ⊢ with hcond hpu hlka
@@ -69,8 +75,14 @@ theorem keepAliveDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
     have howed : row'.keep_alive_owed = conn.KeepAlive.No := by
       cases ho : row'.keep_alive_owed <;> simp [ho] at hcond ⊢
     have h1 := hka_pos hka_ne
-    have hfar_gt0 : 0 < seq.FAR.val := by simp [seq.FAR_val]
-    exact ⟨hka_ne, howed, helig, hmu, by omega⟩
+    refine ⟨hka_ne, howed, helig, hmu, ?_⟩
+  · have passed := (fullMs_reached le_rfl (max_lt_iff.mp hlt).2).1
+    exact lt_max_of_lt_right ((Nat.lt_add_of_pos_right (interval ‹_›)).trans_le passed)
+  · exact (Nat.lt_add_of_pos_right h1).trans_le (fullMs_reached le_rfl hlt).1
+  · have passed := (fullMs_reached le_rfl (max_lt_iff.mp (max_lt_iff.mp hlt).1).2).1
+    exact lt_max_of_lt_left (lt_max_of_lt_right ((Nat.lt_add_of_pos_right (interval ‹_›)).trans_le passed))
+  · have passed := (fullMs_reached le_rfl (max_lt_iff.mp hlt).1).1
+    exact lt_max_of_lt_left ((Nat.lt_add_of_pos_right h1).trans_le passed)
 
 /-- `userTimeoutDeadline` strictly below `seq.FAR` implies full activity and strict progress. -/
 theorem userTimeoutDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
@@ -119,7 +131,8 @@ theorem userTimeoutDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
         row'.send.una ≠ row'.send.iss) := by
       rintro ⟨hw0, hpa, hne_ui⟩
       exact hc2 ⟨hw0, by rw [hpa], beq_false_of_ne hne_ui⟩
-    exact ⟨hut_ne, hft', hnot_zwp, Or.inr hc4, by omega⟩
+    replace hlt := (max_lt_iff.mp hlt).1
+    exact ⟨hut_ne, hft', hnot_zwp, Or.inr hc4, lt_max_of_lt_left (by omega)⟩
   · exact absurd hlt (Nat.lt_irrefl _)
 
 theorem sndState_iss_none_of_ourSyns_nil (a : Agreed) (p : List Event)

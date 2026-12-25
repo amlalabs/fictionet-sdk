@@ -38,9 +38,7 @@ def Link.free
         self.neighbours)
     let n ← _root_.Counted.lift (Slice.index_usize s «at»)
     match n.kept with
-    | Kept.Empty => if now >= n.until
-                    then spaced n.asked now
-                    else _root_.Counted.C.pure false
+    | Kept.Empty => _root_.Counted.C.pure true
     | Kept.Wanted => _root_.Counted.C.pure false
     | Kept.Unresolved => _root_.Counted.C.pure false
     | Kept.Resolved => spaced n.asked now

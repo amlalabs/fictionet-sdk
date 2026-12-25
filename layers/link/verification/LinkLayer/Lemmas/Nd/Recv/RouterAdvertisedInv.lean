@@ -455,10 +455,6 @@ theorem router_advertised_mk_inv
           obtain ⟨o, ho, heq, -, -⟩ := hown_get i hi4 o' ho'
           rw [heq] at htent' ⊢
           exact inv1_rl.own_nonce_inv i hi o ho htent'
-        case activeCountLt =>
-          unfold activeCount
-          rw [hcache_equiv _ (fun _ _ => rfl)]
-          exact inv1_rl.active_count_le
         case cacheNodup =>
           intro i j hi hj hij n1' n2' hn1' hn2' h1nz h2nz
           obtain ⟨n1, hn1, heq1, -, -⟩ := hcache_get i hi n1' hn1'

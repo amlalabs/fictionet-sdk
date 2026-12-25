@@ -27,7 +27,7 @@ addresses and router. -/
 abbrev hostSettings (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
   (h.config, (h.v4, h.v4_len),
     (h.routes4, h.routes4_len), (h.routes6, h.routes6_len), (h.route_limits, h.address_limits),
-    (h.groups4, h.groups4_len), (h.groups6, h.groups6_len), h.six, h.ident4)
+    (h.groups4, h.groups4_len), (h.groups6, h.groups6_len), h.six, h.ident4, (h.v6, h.v6_len))
 
 /-- What a call at `now` that is no setting and no report of the link may do to a host: its settings stay, its clock goes on
 to `now` at most, the last IPv6 route stays or is cleared, and no error counts in the limit on the rate of

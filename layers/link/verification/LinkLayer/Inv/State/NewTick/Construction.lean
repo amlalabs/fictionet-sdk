@@ -252,12 +252,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 rw [hnbv] at hn1
                 have := List.mem_replicate.mp (List.mem_of_getElem? hn1)
                 exact absurd (by rw [this.2, hno_nb_kept]) hne
-              nb_claims_distinct := by
-                intro i j distinct n m read other claim _
-                change (arrayMutBack arenas.neighbours nb1).val[i]? = some n at read
-                rw [hnbv] at read
-                obtain ⟨_, rfl⟩ := List.mem_replicate.mp (List.mem_of_getElem? read)
-                simp [ArpPlaceClaimed, LinkEffect.no_neighbour_eq] at claim
+              nb_unfailed := by intro _ _ _ _ found; simp [_root_.Link.Calls.State.initial] at found
               nb_resolved_in_table := by
                 intro n hn hres
                 change n ∈ (arrayMutBack arenas.neighbours nb1).val at hn
@@ -274,12 +269,12 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 rw [hnbv] at hn
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
                 simp [LinkEffect.no_neighbour_eq] at ha
-              nb_empty_spaced := by
-                intro n hn _ a ha
+              nb_empty_cleared := by
+                intro n hn _
                 change n ∈ (arrayMutBack arenas.neighbours nb1).val at hn
                 rw [hnbv] at hn
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
-                simp [LinkEffect.no_neighbour_eq] at ha
+                simp [LinkEffect.no_neighbour_eq]
               arp_due_bound := by intro h0; simp at h0
               nb_want_unicast := by
                 intro n hn hu
@@ -311,9 +306,9 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                   ∃ row ∈ (arrayMutBack arenas.neighbours nb1).val, _
                 rw [hnbv]
                 simp only [List.not_mem_nil, false_iff]
-                rintro ⟨row, member, -, -, time⟩
+                rintro ⟨row, member, -, time⟩
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
-                have zero : NO_NEIGHBOUR.until.val = 0 := by simp [LinkEffect.no_neighbour_eq]
+                have zero : NO_NEIGHBOUR.failed.until.val = 0 := by simp [LinkEffect.no_neighbour_eq]
                 omega
               nb_used_bound := by
                 refine ⟨by simp, ?_⟩
@@ -351,9 +346,6 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               own_dad_inv := by intro i hi; simp [nd₀] at hi
               own_refused_inv := by intro i hi; simp [nd₀] at hi
               own_nonce_inv := by intro i hi; simp [nd₀] at hi
-              active_count_le := by
-                change activeCount (arrayMutBack arenas.neighbours6 c1).val ≤ 8
-                simp [activeCount, hcv, hno_nb6_addr]
               cache_nodup := by
                 intro i j hi _ _ n1 _ hn1 _ hne
                 change (arrayMutBack arenas.neighbours6 c1).val[i]? = some n1 at hn1

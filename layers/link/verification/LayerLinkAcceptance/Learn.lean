@@ -44,7 +44,7 @@ theorem deaf_refused : ¬ LearnRule deaf := by
     rw [start.neighbours] at held
     exact (List.mem_replicate.mp held).2
   have unused : NO_NEIGHBOUR.kept = .Empty := by simp [LinkEffect.no_neighbour_eq]
-  have free : Free NO_NEIGHBOUR 0#u64 := .inl ⟨unused, by simp [LinkEffect.no_neighbour_eq]⟩
+  have free : Free NO_NEIGHBOUR 0#u64 := .inl unused
   have one : ¬ Group s₀ neighbour := by simp [Group, neighbour]
   generalize after : rows s₀ = found at table
   cases table with
@@ -57,15 +57,11 @@ theorem deaf_refused : ¬ LearnRule deaf := by
     have := empty _ (List.mem_of_getElem? at_)
     subst this
     exact used unused
-  | recovered _ at_ _ _ active =>
-    have := empty _ (List.mem_of_getElem? at_)
-    subst this
-    exact absurd active (by simp [LinkEffect.no_neighbour_eq])
   | @added i n _ _ at_ =>
     have inside : i < (rows s₀).length := (List.getElem?_eq_some_iff.mp at_).1
-    have placed : taught s₀ neighbour neighbourMac 0#u64 .Never .Peer ∈ rows s₀ := by
+    have placed : taught s₀ (LinkEffect.unfailed neighbour n) neighbour neighbourMac 0#u64 .Never .Peer ∈ rows s₀ := by
       rw [after]
-      exact List.mem_set inside _
+      exact List.mem_set (by rwa [List.length_map]) _
     have := congrArg Neighbour.kept (empty _ placed)
     rw [unused] at this
     simp [taught] at this

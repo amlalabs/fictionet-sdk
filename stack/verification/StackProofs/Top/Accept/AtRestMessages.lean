@@ -4,7 +4,8 @@ import StackProofs.Top.Accept.FinalOpenMessages
 /-! # The message IP owes, in a stack at rest
 
 `messages_at_rest`: the field `messages` of `NothingLeft` with no frame refused, in a stack that stood between two calls. The
-first message that IP owes was put off, so it waits for its next hop.
+first message that IP owes was put off, so it waits for its next hop, or no request
+for the hop may go yet.
 
 NOT PROVED: it reads the four lemmas of `FinalOpenMessages`. -/
 
@@ -21,7 +22,8 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.S
   {g : Program} {r : Records} {clock : Int}
 
 theorem messages_at_rest (stood : Stood o s n state m g r) (rest : AtRest state (msOf clock)) :
-    IpNow s r fun st => ∀ f rest, st.q.owed = f :: rest → LinkWaits s r f.nextHop := by
+    IpNow s r fun st => ∀ f rest, st.q.owed = f :: rest →
+      LinkWaits s r f.nextHop ∨ NoRequestYet s r (msOf clock) f.nextHop := by
   obtain ⟨st, run, waits⟩ := stood.with_.reached.ip_put_off stood.with_.table.ready
   refine ⟨st, ?_, fun f more owed => ?_⟩
   · unfold ipStart
@@ -29,7 +31,7 @@ theorem messages_at_rest (stood : Stood o s n state m g r) (rest : AtRest state 
     exact run.any_start
   have small : msOf clock < U64.max := by unfold msOf; scalar_tac
   obtain ⟨t, same⟩ : ∃ t : U64, t.val = msOf clock := ⟨U64.ofNatCore (msOf clock) (by scalar_tac), by simp⟩
-  rw [← same] at rest small
+  rw [← same] at rest small ⊢
   have put := (waits f more owed t rest small).resolve_right (FinalOpen.put_off_named stood)
   cases medium : s.medium with
   | Ip => exact (FinalOpen.put_off_bare stood medium _ put).elim

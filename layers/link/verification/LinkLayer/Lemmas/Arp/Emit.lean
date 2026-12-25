@@ -296,7 +296,7 @@ theorem fail_due_arp_keeps_record_at {s next : ArrayLink} {now at_ : U64}
     exact old
   · intro start slot pending put free late old read waiting write
     obtain ⟨_, _, rows⟩ := LinkLayerResCap.slice_index_mut_ok_bounds start.neighbours slot pending put write
-    have updated := rows { pending with kept := .Empty, want := .No, «until» := free }
+    have updated := rows (LinkEffect.failedRow pending free)
     constructor
     · intro entry member
       obtain ⟨row, inside, resolved, live, address⟩ := old.1 entry member
@@ -313,7 +313,7 @@ theorem fail_due_arp_keeps_record_at {s next : ArrayLink} {now at_ : U64}
       exact found
     · intro q prior
       have kept := old.2 q prior
-      exact kept.write updated (fun time asked => kept pending (List.mem_of_getElem? read) time asked)
+      exact kept.write updated nofun
 
 theorem fail_due_arp_keeps_record {s next : ArrayLink} {now : U64} {q : _root_.Link.Calls.State}
     (ran : Link.fail_due_arp Mem s now = ok next) :
@@ -348,7 +348,7 @@ theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
     obtain ⟨flush, q0, flushRun, quietFlush, _, _, inv0, _, fresh, ndFlush, -⟩ := inv.flush_expired_with_nd
     have absent : ¬ ∃ ea ∈ q0.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧ ea.1.spa = bytes4 row.address := by
       rintro ⟨entry, found, _, same⟩
-      have stale := (inv0.nb_arp_waiting row member update.due.1).2 attempted entry found same
+      have stale := inv0.nb_arp_waiting row member update.due.1 attempted entry found same
       have live := fresh entry found
       rw [inv0.clock_eq, inv0.station_timeout] at live
       omega
@@ -718,8 +718,8 @@ theorem header4_network_refusal {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hne_mc_arr : _root_.Link.byteAt (a.val.map _root_.Link.ofWire) 0 / 16 ≠ 14)
     (hnot_held : ∀ n ∈ s.neighbours.val, n.address = core.num.U32.from_be_bytes a →
       ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val))
-    (eligible : (∃ row ∈ s.neighbours.val, row.kept = .Empty ∧
-      row.address = core.num.U32.from_be_bytes a ∧ s.now.val < row.until.val) ∨
+    (eligible : (∃ row ∈ s.neighbours.val, row.failed.address = core.num.U32.from_be_bytes a ∧
+      s.now.val < row.failed.until.val) ∨
       s.addresses_len = 0#usize) :
     ∃ es q', Header4NetworkRefusalPost c s q rq a es q' := by
   have ha4 : a.val.length = 4 := a.property

@@ -29,7 +29,7 @@ theorem Link.drop_owed_arp_configured_work (self : ArrayLink) (address : U32)
 that claim it, the addresses behind it move up, and the ARP timer is found again. -/
 noncomputable def Link.withdraw4Work (N : Nat) : Nat :=
   1 + (1 + ((2 + N * (9 + 3 * N)) + (6 + (1 + (5 +
-    (1 + (Link.neighbours_len.cost + 8 * (2 + pending.cost + spaced_from.cost + Link.ready_at.cost))))))))
+    (1 + (Link.neighbours_len.cost + 8 * (2 + pending.cost + Link.ready_at.cost))))))))
 
 theorem Link.withdraw4_configured_work (self : ArrayLink) (address : U32) (N : Nat) (held : self.owed_len.val ≤ N) :
     Bounded (Link.address4 Mem self (.Withdraw address)) (Link.withdraw4Work N) := by

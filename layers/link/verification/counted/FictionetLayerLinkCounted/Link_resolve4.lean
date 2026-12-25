@@ -4,7 +4,7 @@ public import FictionetLayerLink.Groups.Link_resolve4
 import all FictionetLayerLink.Groups.Link_resolve4
 public import FictionetLayerLinkCounted.Link_arp_group4
 public import FictionetLayerLinkCounted.Link_ask_at
-public import FictionetLayerLinkCounted.Link_failed4
+public import FictionetLayerLinkCounted.Link_failed4_loop
 public import FictionetLayerLinkCounted.Link_forget_neighbour_hint
 public import FictionetLayerLinkCounted.Link_freed_at_loop
 public import FictionetLayerLinkCounted.Link_has_resolution_credit_loop0
@@ -14,6 +14,7 @@ public import FictionetLayerLinkCounted.Link_next_arp_loop
 public import FictionetLayerLinkCounted.Link_place_for
 public import FictionetLayerLinkCounted.Link_place_of_loop0
 public import FictionetLayerLinkCounted.Link_ready_at
+public import FictionetLayerLinkCounted.emptied
 public import FictionetLayerLinkCounted.pending
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -90,7 +91,9 @@ def Link.resolve4
                 let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 at1)
                 let n1 ←
                   if «at» = count
-                  then _root_.Counted.C.pure { NO_NEIGHBOUR with address }
+                  then counted_do
+                       let n2 ← emptied n
+                       _root_.Counted.C.pure { n2 with address }
                   else _root_.Counted.C.pure n
                 let n2 ←
                   if asks
@@ -130,7 +133,9 @@ def Link.resolve4
                   let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 at1)
                   let n1 ←
                     if «at» = count
-                    then _root_.Counted.C.pure { NO_NEIGHBOUR with address }
+                    then counted_do
+                         let n2 ← emptied n
+                         _root_.Counted.C.pure { n2 with address }
                     else _root_.Counted.C.pure n
                   let n2 ←
                     if asks
@@ -179,7 +184,9 @@ def Link.resolve4
               let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 «at»)
               let n1 ←
                 if «at» = count
-                then _root_.Counted.C.pure { NO_NEIGHBOUR with address }
+                then counted_do
+                     let n2 ← emptied n
+                     _root_.Counted.C.pure { n2 with address }
                 else _root_.Counted.C.pure n
               let n2 ←
                 if asks
@@ -217,7 +224,9 @@ def Link.resolve4
                 let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 «at»)
                 let n1 ←
                   if «at» = count
-                  then _root_.Counted.C.pure { NO_NEIGHBOUR with address }
+                  then counted_do
+                       let n2 ← emptied n
+                       _root_.Counted.C.pure { n2 with address }
                   else _root_.Counted.C.pure n
                 let n2 ←
                   if asks
@@ -277,7 +286,9 @@ def Link.resolve4
                   let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 at1)
                   let n1 ←
                     if «at» = count
-                    then _root_.Counted.C.pure { NO_NEIGHBOUR with address }
+                    then counted_do
+                         let n2 ← emptied n
+                         _root_.Counted.C.pure { n2 with address }
                     else _root_.Counted.C.pure n
                   let n2 ←
                     if asks
@@ -319,7 +330,9 @@ def Link.resolve4
                     let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 at1)
                     let n1 ←
                       if «at» = count
-                      then _root_.Counted.C.pure { NO_NEIGHBOUR with address }
+                      then counted_do
+                           let n2 ← emptied n
+                           _root_.Counted.C.pure { n2 with address }
                       else _root_.Counted.C.pure n
                     let n2 ←
                       if asks
@@ -368,7 +381,9 @@ def Link.resolve4
                 let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 «at»)
                 let n1 ←
                   if «at» = count
-                  then _root_.Counted.C.pure { NO_NEIGHBOUR with address }
+                  then counted_do
+                       let n2 ← emptied n
+                       _root_.Counted.C.pure { n2 with address }
                   else _root_.Counted.C.pure n
                 let n2 ←
                   if asks
@@ -408,7 +423,9 @@ def Link.resolve4
                   let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 «at»)
                   let n1 ←
                     if «at» = count
-                    then _root_.Counted.C.pure { NO_NEIGHBOUR with address }
+                    then counted_do
+                         let n2 ← emptied n
+                         _root_.Counted.C.pure { n2 with address }
                     else _root_.Counted.C.pure n
                   let n2 ←
                     if asks
@@ -454,6 +471,7 @@ theorem Link.resolve4.up
   have := @fictionet_layer_link.Counted.Link.ask_at.up
   have := @fictionet_layer_link.Counted.pending.up
   have := @fictionet_layer_link.Counted.Link.forget_neighbour_hint.up
+  have := @fictionet_layer_link.Counted.emptied.up
   have := @fictionet_layer_link.Counted.Link.ready_at.up
   have := @fictionet_layer_link.Counted.Link.has_resolution_credit.up
   have := @fictionet_layer_link.Counted.Link.held.up
@@ -481,6 +499,7 @@ theorem Link.resolve4.down
   have := @fictionet_layer_link.Counted.Link.ask_at.down
   have := @fictionet_layer_link.Counted.pending.down
   have := @fictionet_layer_link.Counted.Link.forget_neighbour_hint.down
+  have := @fictionet_layer_link.Counted.emptied.down
   have := @fictionet_layer_link.Counted.Link.ready_at.down
   have := @fictionet_layer_link.Counted.Link.has_resolution_credit.down
   have := @fictionet_layer_link.Counted.Link.held.down

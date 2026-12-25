@@ -30,11 +30,7 @@ def Link.first_empty_loop
       | Kept.Unresolved => _root_.Counted.C.pure false
       | Kept.Resolved => _root_.Counted.C.pure false
     if b
-    then
-      if n.until = 0#u64
-      then _root_.Counted.C.pure «at»
-      else let at1 ← _root_.Counted.lift («at» + 1#usize)
-           Link.first_empty_loop neighbours at1
+    then _root_.Counted.C.pure «at»
     else let at1 ← _root_.Counted.lift («at» + 1#usize)
          Link.first_empty_loop neighbours at1
   else _root_.Counted.C.pure (Slice.len neighbours)

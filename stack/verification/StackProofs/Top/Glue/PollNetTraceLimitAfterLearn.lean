@@ -3,8 +3,8 @@ import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 
 /-! # The receive limit after `learn_neighbour4`
 
-The call writes Link's ARP table, its used count and its hint, tells IP that it may send, and writes no
-other field of the stack. -/
+The call writes Link's ARP table, its used count, its hint and its next work, notes when Link is next due,
+tells IP that it may send, and writes no other field of the stack. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 

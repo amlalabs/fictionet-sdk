@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Resumed
 import TcpLayer.Lemmas.Late.Window.Agreed
 import TcpLayer.Lemmas.Late.Window.Open
+import TcpLayer.Lemmas.Late.Window.Started
 
 /-! # What waits for the window after an arrival
 
@@ -21,26 +22,6 @@ set_option autoImplicit false
 namespace TcpLayerTopInv
 
 variable {Bf Rn : Type} {row next : conn.Conn Bf Rn}
-
-/-- With its SYN acknowledged and nothing in flight, what waits goes one persist timeout from now at the latest, unless
-a first segment was put off. -/
-def Started (row : conn.Conn Bf Rn) : Prop :=
-  row.retrans.first_handoff = .None → row.send.max = row.send.una → row.send.iss.val < row.send.una.val →
-    TcpLayerTopTimersWaits.Waits row → row.timers.persist.val ≤ row.now.val + (persistMsOf row (rtoMs row)).val
-
-theorem Started.of_waited (row : conn.Conn Bf Rn) : Started (TcpEffect.waitedRow row) := fun first idle acked waits => by
-  have waits : TcpEffect.waitsWith row (TcpEffect.unsentOf row) = true :=
-    (TcpLayerTopTimersWaits.waitsWith_iff (TcpEffect.unsent_val row)).mpr waits
-  have from_ := TcpEffect.persistFrom_le row row.now
-  have first : row.incarnation.retrans.first_handoff = .None := first
-  change (TcpEffect.waitTimers row).persist.val ≤ row.now.val + (persistMsOf row (rtoMs row)).val
-  unfold TcpEffect.waitTimers TcpEffect.waitTimersFrom
-  rw [first]
-  dsimp only
-  split
-  · exact from_
-  · rename_i still
-    exact (Nat.le_of_not_lt fun later => still ⟨idle, acked, waits, later⟩).trans from_
 
 private theorem ready_kept (kept : (TcpEffect.timerView next).WaitKept (TcpEffect.timerView { row with now := next.now }))
     (ready : RowReadyOrDeferred row) : RowReadyOrDeferred next :=

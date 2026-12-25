@@ -94,6 +94,7 @@ theorem synRecv_r2_hit_iff
   have unaIss := (rows.syn_una_iss_sync slot row selected four).1 (.inr state)
   have limit := rows.retrans_limits_wf slot row selected
   have finiteLimit := conn.r2SynMs_lt_far
+  have limitValue := conn.r2SynMs_val
   have threshold : conn.R1_RETRANSMISSIONS.val = 3 := conn.R1_RETRANSMISSIONS_val
   have nowBound := TcpLayerTopTimersTickRow.u64_val_le_far eff
   have count (finite : row.retrans.retry_since.val < seq.FAR.val) :

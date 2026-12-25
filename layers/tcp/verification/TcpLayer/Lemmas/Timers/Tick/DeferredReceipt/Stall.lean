@@ -468,7 +468,7 @@ theorem deferred_thresholds_of_row {Secret : Type} {cfgOf : Secret → LocalConf
     rw [hdefSyn, hnoAck]
     simp only [Bool.or_true, Bool.not_false, Bool.and_self, ↓reduceIte, hsyn,
       tcpEndpointConfig, r2AboveR1]
-    exact ⟨trivial, trivial⟩
+    exact ⟨trivial, rfl⟩
   · have hack : (sndState inc.agreed (proj (entries inc.log))).synAcked = true := by
       cases ha : (sndState inc.agreed inc.proto).synAcked with
       | false => exact (hsyn (hsynIff.mp ha)).elim

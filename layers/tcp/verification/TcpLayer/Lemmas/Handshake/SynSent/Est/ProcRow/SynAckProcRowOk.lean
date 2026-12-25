@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.SynAckedKept
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.SynAckOfferedReady
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.TakeGeneralSynSentSynAckText
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Deadlines
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -436,33 +437,13 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         have h1 : after.timers.idle.val = min after.keep_alive_at.val seq.FAR.val := by
           rw [e_idle', ut']
         have hka_ne : after.keep_alive_at.val < seq.FAR.val := by omega
-        have hkam : after.keep_alive_ms ≠ seq.FAR := by
-          intro hk
-          have hkd : keepAliveDeadline after = seq.FAR.val := by
-            unfold keepAliveDeadline
-            dsimp only
-            rw [ite_eq_left_of_eq_true _ _ (eq_true (Or.inl hk))]
-          omega
-        have hkd : min (after.keep_alive_from.val + TcpEffect.fullMs after.keep_alive_ms.val) seq.FAR.val ≤
-            keepAliveDeadline after := by
-          unfold keepAliveDeadline
-          dsimp only
-          split_ifs with h1
-          · exfalso
-            rcases h1 with h | h | h | h
-            · exact hkam h
-            · simp [hA_st] at h
-            · exact h (UScalar.eq_of_val_eq hum.symm)
-            · simp [kao'] at h
-          all_goals omega
-        have hkam1 : 1 ≤ after.keep_alive_ms.val := by
-          rcases o_kam with h | h
-          · exact absurd (hA_kam.trans h) hkam
-          · rw [hA_kam]; exact h.1
-        have hkafv : after.keep_alive_from.val = after.now.val := by rw [kaf', hA_now]
+        obtain ⟨hkam, -, -, -, later⟩ :=
+          TcpLayerTopTimersRowEmitResidual.keepAliveDeadline_lt_far after (e_ka' ▸ hka_ne)
+            (fun on => by rw [hA_kam] at on ⊢; exact (o_kam.resolve_left on).1) (fun probed => by omega)
         refine ⟨⟨hA_idle.trans hidr, Or.inl ⟨fun h => by rw [h] at hka_ne; omega, hkam, kao',
-          Or.inl hA_st, UScalar.eq_of_val_eq hum.symm⟩⟩, after.now.val, le_refl _, ?_⟩
-        omega
+          Or.inl hA_st, UScalar.eq_of_val_eq hum.symm⟩⟩, after.keep_alive_from.val, by rw [kaf', hA_now], ?_⟩
+        rw [h1, Nat.min_eq_left hka_ne.le, e_ka']
+        exact later
       · rw [hA_idle, hidr] at h
         cases h
   ------------------------------------------------------------------

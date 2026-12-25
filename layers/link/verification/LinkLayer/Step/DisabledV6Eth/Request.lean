@@ -603,8 +603,8 @@ private theorem disabled_header_answer {c : _root_.Link.Calls.Config} {s l h}
           cases read with
           | false => exact result
           | true =>
-            obtain ⟨row, member, empty, address, live⟩ := witnessed.mp rfl
-            have earlier := reflected.mpr ⟨row, member, empty, address, Nat.lt_of_le_of_lt hle live⟩
+            obtain ⟨row, member, address, live⟩ := witnessed.mp rfl
+            have earlier := reflected.mpr ⟨row, member, address, Nat.lt_of_le_of_lt hle live⟩
             rw [← original] at earlier; cases earlier
         have hcond1 : (shadowLink s1).addresses_len.val > 0 := hcond
         have hnot1 : ∀ n ∈ (shadowLink s1).neighbours.val, n.address = target →
@@ -694,9 +694,7 @@ private theorem disabled_header_answer {c : _root_.Link.Calls.Config} {s l h}
                     have member := List.mem_of_getElem? found
                     have hnow_eq : (shadowLink s').now = (shadowLink s1).now := congrArg (·.now) post_r4.frame
                     rw [hnow_eq] at eligible
-                    rcases eligible with freshSlot | old
-                    · exact (capacity row member).1 freshSlot
-                    · exact (capacity row member).2 old
+                    exact capacity row member eligible
                   have eight : index = 8#usize := UScalar.eq_of_val_eq atEnd
                   rwa [eight] at read
             have hbusy_r := request_header_busy_of_resolve4 post_r4.inv harp_lt hreq_sh hcond3
@@ -704,8 +702,8 @@ private theorem disabled_header_answer {c : _root_.Link.Calls.Config} {s l h}
       · intro f hf now
         subst hf
         have hdest_v4_cases : ∃ hnone : Link.destination Mem (shadowLink s) (.V4 a) = ok none,
-            (∃ row ∈ (shadowLink s).neighbours.val, row.kept = .Empty ∧
-              row.address = core.num.U32.from_be_bytes a ∧ (shadowLink s).now.val < row.until.val) ∨
+            (∃ row ∈ (shadowLink s).neighbours.val,
+              row.failed.address = core.num.U32.from_be_bytes a ∧ (shadowLink s).now.val < row.failed.until.val) ∨
             (shadowLink s).addresses_len = 0#usize := by
           cases (LinkEffect.header_effect Mem (shadowLink s) rq (.Never f)).mp ho_sh with
           | disabledV6 dis => have hdis := dis.2; simp [shadowLink, withMtu, LinkEffect.min_link_mtu_eq] at hdis

@@ -1,3 +1,4 @@
+import IpLayer.Top.Join.Retries
 import StackProofs.Top.Glue.PollEntryIpNativeCacheClock
 import StackProofs.Top.Glue.PollIpPrepareIdlePost
 
@@ -112,9 +113,8 @@ theorem ipNative_prepare_last6Fresh
         have hUnblocked {after : StackDriven.IpState R MB}
             (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
               (ipMem R MB) ready = ok after) : after.host = ready.host := by
-          unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked at run
-          cases Library.ok_inj run
-          rfl
+          have same := congrArg Ip.host (IpLayerTop.unblocked_shape run)
+          exact same
         split at hReturn
         · cases retry with
           | OnLowerProgress => exact congrArg Ip.host (Library.ok_pair_inj hReturn).2.symm

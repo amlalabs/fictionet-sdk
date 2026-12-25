@@ -21,12 +21,10 @@ theorem link_neighbours_len_eq (s : ArrayLink) : Link.neighbours_len Mem s = ok 
   apply UScalar.eq_of_val_eq
   simp [Slice.len, Array.val_to_slice, s.neighbours.property]
 
-/-- A row can ask again when it was never used or its last request is a second old. -/
+/-- A row can ask again when it is empty or its last request is a second old. -/
 private theorem arpSlotCanAsk_iff {t : U64} {n : Neighbour} :
-    arpSlotCanAsk t n = true ↔ n.kept = .Empty ∧ n.until.val = 0 ∨ LinkLearn.Spaced n t := by
-  have zero : n.until = 0#u64 ↔ n.until.val = 0 := UScalar.eq_equiv ..
+    arpSlotCanAsk t n = true ↔ n.kept = .Empty ∨ LinkLearn.Spaced n t := by
   unfold arpSlotCanAsk whenSpaced LinkLearn.Spaced
-  rw [← zero]
   cases n.kept <;> cases n.asked <;> simp
 
 private theorem countP_le_of_forall₂ {α : Type} {R : α → α → Prop} {p : α → Bool}
@@ -88,7 +86,7 @@ theorem resolve4_work_le (eff : U64) {s s' : ArrayLink} {address : U32}
     · rw [same]
     · rw [rows]
       refine countP_set_le _ _ here fun can => arpSlotCanAsk_iff.mpr ?_
-      rcases arpSlotCanAsk_iff.mp can with ⟨empty, _⟩ | spaced
+      rcases arpSlotCanAsk_iff.mp can with empty | spaced
       · simp [LinkLearn.Waiting, empty] at waits
       · rcases asked with kept | (unused | ⟨late, _⟩) | late
         · exact .inr (by unfold LinkLearn.Spaced at spaced ⊢; rwa [kept] at spaced)

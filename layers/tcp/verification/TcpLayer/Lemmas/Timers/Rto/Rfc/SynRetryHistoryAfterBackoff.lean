@@ -253,7 +253,7 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
         then row.retrans.probe_since else row.retrans.retry_since) = row.retrans.retry_since := by
       simp [syn, hsyn_eq]
     have hge := hr2_hit.2.2.1
-    rw [hsince_eq, hr2_val] at hge
+    rw [hsince_eq, hr2_val, conn.r2SynMs_val] at hge
     omega
 
 #print axioms r2_timeout_close_of_logical_clock

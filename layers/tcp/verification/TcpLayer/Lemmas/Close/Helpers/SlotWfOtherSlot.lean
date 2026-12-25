@@ -633,7 +633,7 @@ theorem finWait1UserTimeout_val_eq_userTimeoutDeadline {Bf Rn : Type}
             exact ⟨hka.1, hka.2⟩
           simp only [hkab, ↓reduceIte]
           split_ifs
-          rw [hmax64, hsat, hsat, TcpEffect.rtoMs_val]
+          rw [hmax64, hsat, hsat, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
         · have hkab : ((c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8)) = false := by
             cases hb : ((c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8))
             · rfl
