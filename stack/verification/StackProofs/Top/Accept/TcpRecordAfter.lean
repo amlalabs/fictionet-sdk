@@ -47,6 +47,14 @@ theorem rel_after (records : RecordsOf n m r) (holds : HoldsSettings s m)
   rw [holds.tcp, holds.tcpKey, holds.cookieKey, holds.mtu, log, events, records.tcpLog, records.tcpEvents]
   exact reached.tcp.1
 
+theorem rel_ran (records : RecordsOf n m r) (holds : HoldsSettings s m)
+    (reached : PublicReached p after (m.tcpRan steps calls)) :
+    TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey
+      s.cookieKey s.mtu (tcpAtMtu after.sockets.tcp.host s.mtu)
+      (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }).tcpLog
+      (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }).tcpEvents :=
+  rel_after records holds reached rfl rfl
+
 theorem ran_at (holds : HoldsSettings s m)
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls
       after.sockets.tcp) :

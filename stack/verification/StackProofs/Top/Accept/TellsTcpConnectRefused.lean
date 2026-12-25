@@ -27,6 +27,7 @@ theorem endsTaken_of_elsewhere {r : Records} {set : p.TcpTable} {place : Usize} 
       ⟨net, port, remote.port⟩) : EndsTaken codeOffsets s r remote port := by
   obtain ⟨nm, live⟩ := TcpTop.taken_live rel one taken
   refine ⟨nm, connectionNow_of_log (live.mono fun _ _ ⟨live, unaborted, here, there⟩ => ⟨live, unaborted, ?_⟩)⟩
+  dsimp only
   rw [here, there]
   refine ⟨UInt16.toNat_ofNat_of_lt port.hBounds, UInt16.toNat_ofNat_of_lt remote.port.hBounds, ?_⟩
   cases remote.address <;> exact ⟨rfl, rfl⟩
@@ -50,7 +51,7 @@ theorem tellsCall_connect_refused {minted : handle.tag ≠ 0#u64} {remote : sock
   obtain ⟨_, _, -, -, unopened⟩ := public_tcp_connect_err_calls p.storage.tcpEntries ran named
   refine ⟨g, stands.around_of_refused minted made unopened, rfl, ?_⟩
   have rel₀ := tcpRel_of_reached stands.reached stands.records stands.holds
-  have rel := rel_after stands.records stands.holds reached rfl rfl
+  have rel := rel_ran stands.records stands.holds reached
   obtain ⟨held, seen, owner⟩ := stands.row_at minted row
   have seat := TcpLayerTopJoin.slotSome_of_read p.storage.tcpLayer (related_counted rel₀) seen
   have owned : held.orphaned = false := owner.elim (·.2.owned) (·.2.2)

@@ -79,10 +79,10 @@ theorem tellsCall_joined {p : PublicProfile} {before after : p.State} {s : Setti
   | permitBootstrap => exact tellsCall_permitBootstrap ..
   | endBootstrap => exact tellsCall_endBootstrap ..
   | _ => first
-    | exact nomatch joined
     | exact tellsCall_poll _ rfl
     | exact tellsCall_interface _ rfl rfl
     | exact tellsCall_setting _ rfl
+    | cases joined
 
 #print axioms tellsCall_joined
 

@@ -30,7 +30,7 @@ theorem tellsCall_listen_refused (minted : handle.tag ≠ 0#u64) (endpoint : soc
   cases Library.ok_inj (named.symm.trans again)
   obtain ⟨_, _, -, -, unopened⟩ := public_tcp_listen_err_calls p.storage.tcpEntries ran named
   refine ⟨g, stands.around_of_refused minted made unopened, ?_, rfl⟩
-  rcases stands.listen_refused minted ran (rel_after stands.records stands.holds reached rfl rfl) with
+  rcases stands.listen_refused minted ran (rel_ran stands.records stands.holds reached) with
     used | full | ⟨has, -⟩
   · exact .names used
   · exact .reset full
@@ -58,7 +58,7 @@ theorem tellsCall_accept_relisten_refused {listener : sockets.listener.Listening
   refine ⟨g, ?_, rfl, rfl, ?_⟩
   · rw [row]
     exact stands.around_of_refused (minted handle row) made unopened
-  rcases stands.listen_refused (minted handle row) listen (rel_after stands.records stands.holds reached rfl rfl) with
+  rcases stands.listen_refused (minted handle row) listen (rel_ran stands.records stands.holds reached) with
     used | full | ⟨⟨_, has, -⟩, open_⟩
   · exact .names used
   · exact .reset handle row full
