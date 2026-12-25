@@ -42,6 +42,14 @@ theorem LinkConfigRel.none_owed (rel : LinkConfigRel c₀ s l h) (none_ : NoAnyc
       cs.state.nd.owedNa = [] :=
   (LinkClockRel.of_linkConfigRel rel).none_owed none_ sent
 
+/-- A link whose queue is empty owes no ARP reply and no advertisement. -/
+theorem LinkConfigRel.none_owed_of_empty (rel : LinkConfigRel c₀ s l h) (none_ : NoAnycast l)
+    (empty : s.owed_len.val = 0) :
+    ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
+      cs.state.arp.owed = [] ∧ cs.state.nd.owedNa = [] := by
+  obtain ⟨cs, runs, reads, owed⟩ := rel.none_owed none_ (congrArg owedNds (owedFrames_nil empty))
+  exact ⟨cs, runs, reads.replies_nil empty, owed⟩
+
 #print axioms LinkClockRel.none_owed
 #print axioms LinkConfigRel.none_owed
 

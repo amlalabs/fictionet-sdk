@@ -10,7 +10,7 @@ import StackProofs.Top.Glue.HopWaits
 whose wake is later has an empty queue, and the rules then owe no ARP reply and no Neighbor Advertisement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open LinkLayerForm LinkLayerState LinkLayerTop
+open LinkLayerForm LinkLayerTop
 
 set_option autoImplicit false
 
@@ -33,10 +33,9 @@ theorem _root_.StackGlue.Poll.PublicReached.link_owes_none (reached : PublicReac
   · obtain ⟨cs, runs, reads⟩ := BareIpLogRel.reads held.1
     exact ⟨cs, runs, reads.replies, reads.advertisements⟩
   · split at held
-    · obtain ⟨cs, runs, reads, owed⟩ := LinkConfigRel.none_owed held.1 none_ (congrArg owedNds (owedFrames_nil empty))
-      exact ⟨cs, runs, reads.replies.mpr (congrArg owedArps (owedFrames_nil empty)), owed⟩
+    · exact LinkConfigRel.none_owed_of_empty held.1 none_ empty
     · obtain ⟨cs, runs, reads, owed, -⟩ := DisabledV6EthConfigRel.reads held.1
-      exact ⟨cs, runs, reads.replies.mpr (congrArg owedArps (owedFrames_nil empty)), owed⟩
+      exact ⟨cs, runs, reads.replies_nil empty, owed⟩
 
 theorem answers_at_rest (stood : Stood o s n state m g r) (rest : AtRest state t) :
     LinkNow s r fun q => q.state.arp.owed = [] ∧ q.state.nd.owedNa = [] := by

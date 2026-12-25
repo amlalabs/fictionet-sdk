@@ -56,6 +56,11 @@ structure EthernetReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
     ((∃ e, cs.state.nd.cache (ip6Of a) = some e ∧ e.reach = .incomplete) ↔
       ∃ n ∈ s.nd.cache.val, n.address = a ∧ n.failed = false ∧ n.entry.reach = .Incomplete)
 
+/-- A link whose queue is empty owes no ARP reply. -/
+theorem EthernetReads.replies_nil {s : ArrayLink} {cs : LinkConfigState} (reads : EthernetReads s cs)
+    (empty : s.owed_len.val = 0) : cs.state.arp.owed = [] :=
+  reads.replies.mpr (congrArg owedArps (owedFrames_nil empty))
+
 /-- The state `cs` of the rules, read off a link on bare IP. -/
 structure BareIpReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
   addrs4 : cs.state.addrs4.Perm ((s.addresses.val.take s.addresses_len.val).map fun a => (0x0800, bytes4 a))
