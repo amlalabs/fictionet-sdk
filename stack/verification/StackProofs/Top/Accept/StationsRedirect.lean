@@ -18,7 +18,7 @@ theorem isRedirect4_iff_redirects {frame : List U8} (ipv4 : word frame 12 = 0x08
   have at_ (i : Nat) : byteAt (RfcFormIpReading.ipWire (frame.drop 14)) i = octet frame (14 + i) := by
     simp only [byteAt, RfcFormIpReading.ipWire, octet, List.getElem?_map, List.getElem?_drop]
     cases frame[14 + i]? <;> rfl
-  simp only [IsRedirect4, Redirects, v4Protocol, v4Ihl, at_, ipv4, true_and]
+  simp only [IsRedirect4, Redirects, v4Protocol, v4HeaderLen, v4Ihl, at_, ipv4, true_and, Nat.reduceAdd, Nat.add_zero]
 
 /-- On Ethernet, while no frame that came brought a Redirect, no event of a record that took IP's packets takes one. -/
 theorem PublicReached.takes_no_redirect {p : PublicProfile} {state : p.State} {m : PublicModel p}

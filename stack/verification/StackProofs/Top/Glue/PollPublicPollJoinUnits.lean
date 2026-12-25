@@ -209,7 +209,7 @@ theorem transport_row {seen : List (PublicObservation p)} {step : IpStepMade p.R
   · cases (IpStepKind.states_of_turn kind).symm.trans is_
     exact ⟨a.dev, at_⟩
   · cases kind.symm.trans is_
-    exact ⟨synced, ready.1, ready.2.link, b.dev, there⟩
+    exact ⟨synced.1, ready.1, ready.2.link, b.dev, there⟩
 
 theorem PublicTcpStepMade.ends {seen : List (PublicObservation p)} {turn : p.TransportTurn} {calls : List (IpCallAt p.R p.MB)}
     (at_ : PublicPollAt p a m) (there : PublicPollAt p b next) (follows : m.Follows seen next)
