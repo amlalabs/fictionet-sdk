@@ -52,7 +52,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     obtain ⟨at1, s3, place, serial, es_col, q_col, hpre_run, hat1_lt8, hs3_eq, hs3_ulen, hs3_up_le,
       hs3_up_step, hs3_upeq, hpl_addr, hpl_entry,
       hruns_col, hsil_col, hes_col_le, hqcol_f, hother_ne, hcache_eq', hfields', hns_perm',
-      hns_t, hnu_b, hpl_spaced, hpl_since, hpl_want, hpl_live, serialMatches, serialNonzero, tokenNonzero, hcooldown_col⟩ := hpre
+      hns_t, hnu_b, hns_sourced, hpl_spaced, hpl_since, hpl_want, hpl_live, serialMatches, serialNonzero, tokenNonzero, hcooldown_col⟩ := hpre
     have hs3_eq' : s3 = { s2 with owed_up := s3.owed_up, owed_up_len := s3.owed_up_len, nd := { s2.nd with ns_unheld := s3.nd.ns_unheld } } := hs3_eq
     have hs3_nd_f : Apply6PlacementFields s s1 s3 s3 := by
       rw [hs3_eq']
@@ -823,13 +823,20 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                   have hms : (s.nd.cache.val.set at1.val place1)[j]'(by simpa using hj) = s.nd.cache.val[j]'(by simpa using hj) :=
                     List.getElem_set_ne (Ne.symm hja) _
                   exact hms ▸ List.getElem_mem (by simpa using hj)
-              · refine Or.inr ⟨fun n hn hnz => ?_, u, hnu.trans hu, htu⟩
+              · refine Or.inr ⟨fun n hn hnz => ?_, u, hnu ▸ hu, htu⟩
                 rw [hcs, hc_val] at hn
                 rcases mem_set_swap (y := place) hn with rfl | hn'
                 · rw [hpl1_addr, ← hpl_addr]; exact hnc place hpl_mem (hpl_addr ▸ haddr_nz)
                 · exact hnc n hn' hnz
+            case nsSourced =>
+              rw [hqfin_nst, hs'_nd]
+              dsimp only
+              rw [hc_val, ← List.set_set (a := place)]
+              refine hns_sourced.write _ ?_
+              rw [hpl1_addr, hpl1_last, ← hpl_addr]
+              exact hns_sourced.rows place hpl_mem
             case nsUnheldLe =>
-              intro u hu; rw [hs'_nd] at hu; rw [hs'_keep.now]; exact hnu_b u hu
+              rw [hs'_nd, hs'_keep.now]; exact hnu_b
             case cacheSpacedLeSince =>
               intro n hn hnz l hl
               have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]

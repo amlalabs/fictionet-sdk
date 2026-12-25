@@ -37,6 +37,7 @@ import LinkWork.Loops.InputComposition
 import LinkWork.Loops.EnvelopeRank
 import LinkWork.Loops.DadWork
 import LinkWork.Loops.NeighbourWork
+import LinkWork.Loops.UnheldSearch
 import LinkWork.ConfiguredCall
 import LinkWork.AddressSixCalls
 import LinkWork.AddressSixInstall

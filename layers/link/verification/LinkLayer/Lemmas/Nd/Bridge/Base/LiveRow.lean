@@ -73,7 +73,7 @@ structure NeighbourTimerQuiescentPurePost (s : ArrayLink) (place : Usize) (n : n
       nb.address ≠ 0#u128 → nb.want_ns = .Nothing)
   failed_clear : (n.failed = true →
       s1.nd.cache.val[place.val]? = some nd.NO_NEIGHBOUR6 ∧
-      s1 = { s with nd := { s.nd with cache := s1.nd.cache, ns_unheld := whenMax s.nd.ns_unheld n.ns_spaced_from } })
+      s1 = { s with nd := { s.nd with cache := s1.nd.cache, ns_unheld := noted s.nd.ns_unheld n } })
   noop : (n.failed = false → LiveRowQuiet s n → s1 = s)
   active : (n.failed = false →
       (n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨

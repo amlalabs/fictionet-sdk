@@ -847,6 +847,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           rw [hs'_nd]; exact inv.owedNs_perm
         case nsTimesBound =>
           rw [hs'_nd]; exact inv.nsTimes_bound
+        case nsSourced =>
+          rw [hs'_nd]; exact inv.ns_sourced
         case nsUnheldLe =>
           rw [hs'_nd, hs'_keep.now]; exact inv.ns_unheld_le
         case cacheSpacedLeSince =>

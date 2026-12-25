@@ -603,8 +603,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           have hpl_lt8 : place < 8#usize := hpl
           have hidx : Slice.index_usize s.nd.cache.to_slice place = ok n := by
             simp [Slice.index_usize, Slice.getElem?_Usize_eq, Array.val_to_slice, hn]
-          let s4 : ArrayLink := { s with nd := { s.nd with ns_unheld := whenMax s.nd.ns_unheld n.ns_spaced_from } }
-          have hnote : discovery.Link.note_ns_evicted Mem s n.ns_spaced_from = ok s4 := note_ns_evicted_spec s n.ns_spaced_from
+          let s4 : ArrayLink := { s with nd := { s.nd with ns_unheld := noted s.nd.ns_unheld n } }
+          have hnote : discovery.Link.note_ns_evicted Mem s n = ok s4 := note_ns_evicted_spec s n
           obtain ⟨sl2, hsl2, hsl2v⟩ := LinkStationSend.ok_of_spec
             (Slice.update_spec s4.nd.cache.to_slice place nd.NO_NEIGHBOUR6 (by simp [Slice.length, Array.val_to_slice]; omega))
           let c_arr : Std.Array nd.Neighbour6 8#usize := arrayMutBack s4.nd.cache sl2
