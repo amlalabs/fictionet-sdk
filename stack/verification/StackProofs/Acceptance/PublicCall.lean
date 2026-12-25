@@ -254,9 +254,9 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       (ran : sockets.udp_calls.UdpSockets.close p.udp before.sockets.udp handle = ok (answer, next)) :
       PublicCall p before (before.withUdp next)
   | bindUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (endpoint : sockets.ListenEndpoint)
-    (answer : core.result.Result Unit sockets.udp.BindError) (next : p.UdpTable)
-      (ran : sockets.udp_calls.UdpSockets.bind p.udp before.sockets.udp handle endpoint = ok (answer, next)) :
-      PublicCall p before (before.withUdp next)
+    (answer : core.result.Result Unit sockets.udp.BindError) (next : p.Sockets)
+      (ran : iface.InterfaceOf.bind_udp p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)) :
+      PublicCall p before (before.withSockets next)
   | setUdpOptions (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (options : sockets.udp.UdpOptions)
     (answer : core.result.Result Unit sockets.udp.UdpOptionsError) (next : p.UdpTable)
       (ran : sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle options = ok
