@@ -124,7 +124,7 @@ private theorem tcpRel_on_record {n : Nat} {m : PublicModel p} (reached : Public
     TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey
       m.base.cookieKey m.base.mtu (tcpAtMtu before.sockets.tcp.host m.base.mtu) r.tcpLog r.tcpEvents := by
   rw [records.tcpLog, records.tcpEvents]
-  exact reached.tcp
+  exact reached.tcp.1
 
 /-- **Every call keeps it.** -/
 theorem ListensPassive.step {step : Step} {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)}

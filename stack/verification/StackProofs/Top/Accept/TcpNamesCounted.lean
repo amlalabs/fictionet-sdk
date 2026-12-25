@@ -79,9 +79,8 @@ theorem NamesCounted.step {step : Step} (counted : NamesCounted r) (reached : Pu
     NamesCounted (r.and (recordsSeen seen items)) := by
   have quiet (none_ : userCalls (recordsSeen seen items).tcpEvents = []) :
       NamesCounted (r.and (recordsSeen seen items)) := by
-    have rel := reached.tcp
-    have rel' := reached'.tcp
-    unfold PublicTcpReached at rel rel'
+    have rel := reached.tcp.1
+    have rel' := reached'.tcp.1
     rw [← records.tcpLog, ← records.tcpEvents] at rel
     rw [follows.base, ← records'.tcpLog, ← records'.tcpEvents] at rel'
     have unnamed : (recordsSeen seen items).tcpEvents.countP namedAnswer = 0 :=
@@ -98,7 +97,7 @@ theorem NamesCounted.step {step : Step} (counted : NamesCounted r) (reached : Pu
   rw [shown.said] at told_
   cases saw with
   | nothing | receiveLimit => exact quiet rfl
-  | tcp _ calls _ steps _ _ _ opened =>
+  | tcp _ calls _ steps _ _ _ _ opened =>
     have is : (recordsSeen (tcpRanSeen (p := p) steps calls) items).tcpEvents = tcpHostEvents calls :=
       congrArg Records.tcpEvents (recordsSeen_tcpRanSeen steps calls)
     unfold NamesCounted
@@ -111,7 +110,7 @@ theorem NamesCounted.step {step : Step} (counted : NamesCounted r) (reached : Pu
 
 theorem NamesCounted.used (counted : NamesCounted r) (reached : PublicReached p before m) (records : RecordsOf n m r)
     (last : before.sockets.tcp.host.generation = core.num.U64.MAX) : NamesUsed r := by
-  have rel := TcpRel.generation_le reached.tcp
+  have rel := TcpRel.generation_le reached.tcp.1
   have top : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max_eq, U64.rMax]
   change before.sockets.tcp.host.generation.val ≤ _ at rel
   rw [← records.tcpEvents, last, top] at rel

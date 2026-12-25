@@ -14,6 +14,7 @@ set_option autoImplicit false
 namespace StackAccept
 
 open StackGlue.Poll
+open TcpLayerTopJoin (LayerEvSettle)
 
 variable {cx cx' : iface.context.Context} {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint}
   {source : addresses.Address} {drawn : Bool} {mtu : U32}
@@ -83,7 +84,8 @@ theorem tcp_connect_refused (device : cx.device_ip_mtu = mtu)
       next aborts =>
         obtain ⟨_, -, ran⟩ := tcp_abort_before_open_calls (laws := p.storage.tcpLayer) (mtu := mtu)
           (opens := fun _ => True) p.storage.tcpLayer.rows aborted
-        exact ⟨⟨_, ran.1.related rel⟩, set, tcp_abort_before_open_left p.storage.tcpLayer stands
+        obtain ⟨_, there⟩ := ran.1.related rel
+        exact ⟨⟨_, _, there⟩, set, tcp_abort_before_open_left p.storage.tcpLayer stands
           (fun closed => by rw [closed] at aborts; cases aborts) aborted⟩
       next quiet =>
         cases Library.ok_inj aborted
@@ -101,7 +103,7 @@ theorem tcp_connect_refused (device : cx.device_ip_mtu = mtu)
       obtain ⟨is, rfl⟩ := ended
       cases said.trans is
       have cause := asks.open_active_refused may drew.2.1 open_
-      refine ⟨?_, drew.1, cause.imp (fun ⟨_, taken⟩ => ⟨net, may.net, fun other asked => taken other ?_⟩) (·.2)⟩
+      refine ⟨?_, drew.1, cause.imp (fun ⟨_, taken⟩ => ⟨net, may.addresses, fun other asked => taken other ?_⟩) (·.2)⟩
       · rcases cause with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
       · cases drawn with
         | true => exact asked

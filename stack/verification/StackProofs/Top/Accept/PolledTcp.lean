@@ -34,13 +34,13 @@ variable {p : PublicProfile}
 theorem tcp_aged {before after : p.State} (call : PublicCall p before after)
     (isPoll : polls (shownBy call) = true) :
     TcpEntriesRel p.tcp TcpEntryAged before.sockets.tcp after.sockets.tcp := by
-  have frame := (TcpPollFrame.aged p.storage.tcpEntries before.sockets.tcp).entries
+  have frame := TcpPollFrame.aged p.storage.tcpEntries before.sockets.tcp
   have start : TcpEntriesRel p.tcp TcpEntryAged before.sockets.tcp before.sockets.tcp := fun es read =>
     ⟨es, read, rfl, fun _ e _ one two => Option.some.inj (one.symm.trans two) ▸ .refl e⟩
   cases call with
   | poll _ _ _ ran => exact frame.poll ran start
   | pollEgress _ _ _ ran => exact frame.poll_egress ran start
-  | pollIngressSingle _ _ _ ran => exact frame.poll_ingress_single ran start
+  | pollIngressSingle _ _ _ ran => exact frame.phase.poll_ingress_single frame.finish_egress_poll ran start
   | pollMaintenance _ _ _ ran =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.mp ran
     exact start

@@ -37,7 +37,7 @@ theorem ProgramOf.row_known (program : ProgramOf o s before g r) (table : Public
   cases state : e.state with
   | Free => exact (opened (table.free.entry read there state slot)).elim
   | Leaving =>
-    obtain ⟨x, left, -⟩ := (program.leaving place e ⟨es, read, here⟩).mp state
+    obtain ⟨x, left, -⟩ := program.leaving place e ⟨es, read, here⟩ state
     exact .inl (List.ne_nil_of_mem left)
   | Named =>
     have number := (table.named es read _ e row there state slot).generation

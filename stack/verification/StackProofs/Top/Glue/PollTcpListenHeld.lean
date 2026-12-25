@@ -10,6 +10,7 @@ a name was left. A row in any other state is as it was. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage (RowsAgree)
 open fictionet_interface_streams.tcp (TcpName)
+open TcpLayerTopJoin (LayerEvSettle)
 
 set_option autoImplicit false
 

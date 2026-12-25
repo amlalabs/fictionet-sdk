@@ -237,7 +237,7 @@ theorem StandsWith.not_reported (stands : StandsWith o s n before m g r) {table 
   refine reportsOn_nil fun question report member => ?_
   rw [split] at member
   rcases List.mem_append.mp member with early | late
-  · exact ran.1.not_reported split opening stands.reached.tcp question report early
+  · exact ran.1.not_reported split opening stands.reached.tcp.1 question report early
   · rcases List.mem_cons.mp late with is | late
     · cases is
     · obtain ⟨_, _, is⟩ := quiet _ late
@@ -253,7 +253,7 @@ theorem StandsWith.opened_unset (stands : StandsWith o s n before m g r) {table 
   refine noSetOn_userCalls fun setting data mem => ?_
   have named := stands.sets nm setting data mem
   rw [stands.records.tcpLog] at named
-  exact lt_irrefl _ ((ran.1.opened_above split opening stands.reached.tcp).2 nm named)
+  exact lt_irrefl _ ((ran.1.opened_above split opening stands.reached.tcp.1).2 nm named)
 
 /-- The state STATUS tells is that of the row of the connection. -/
 theorem StandsWith.status_row (stands : StandsWith codeOffsets s n before m g r)

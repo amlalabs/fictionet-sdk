@@ -95,8 +95,9 @@ theorem sweep_returns (p : PublicProfile) : SweepReturns p := by
   · have rest : ∀ entries epoch room_given, ∃ told next, sockets.tcp.TcpSockets.settle_pending p.tcp
         { ss.tcp with touched := false, called := false, reported := false, entries, epoch, room_given } =
           ok (told, next) := fun _ _ _ =>
-      let ⟨told, next, run, _⟩ := (tables.tcp.of_host (two := { ss.tcp with touched := false, called := false,
-        reported := false, entries := _, epoch := _, room_given := _ }) rfl).settle_pending
+      let ⟨told, next, run, _⟩ := (tables.tcp.of_host (two := { ss.tcp with
+        touched := false, called := false, reported := false, entries := _, epoch := _, room_given := _ })
+        rfl).settle_pending
       ⟨told, next, run⟩
     obtain ⟨held, back, _, lent, _⟩ := p.storage.tcpEntries ss.tcp.entries
     obtain ⟨left, forgot, _⟩ := StackEffect.forget_rooms_spec held
