@@ -36,7 +36,8 @@ that came since is one of `read`, and every row of TCP has the generation it had
 structure LoopPoint (p : PublicProfile) (start : p.State) (m₀ : PublicModel p) (read : List (List U8))
     (s : p.State) (m : PublicModel p) : Prop where
   synced : PublicSynced p s m
-  seen : ∃ seen T, PublicPollSeen p start s m₀ (fun events => ∀ frame, .received frame ∈ events → frame.val ∈ read) m seen T
+  seen : ∃ seen T,
+    PublicPollSeen p start s m₀ (fun events => ∀ frame, .received frame ∈ events → frame.val ∈ read) m seen T
   rows : TcpLayerTopJoin.HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst start.sockets.tcp.host s.sockets.tcp.host
 
 section Cursor
@@ -50,7 +51,8 @@ theorem LoopPoint.ran {device : List (PublicDeviceEvent p.D) → Prop} {extra : 
     (cur : LoopPoint p start m₀ read s m) (ran : PublicPollRan p s s' m device extra)
     (quiet : ∀ events, device events → ∀ frame, .received frame ∉ events)
     (synced : ∀ next, next.base = m.base → extra next → PublicSynced p s' next)
-    (rows : TcpLayerTopJoin.HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host s'.sockets.tcp.host) :
+    (rows : TcpLayerTopJoin.HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host
+      s'.sockets.tcp.host) :
     ∃ next, LoopPoint p start m₀ read s' next ∧ extra next := by
   obtain ⟨_, _, before⟩ := cur.seen
   obtain ⟨next, seen, follows, sent, frames, bypass, short, over, limit, still, timed, there, more⟩ := ran
@@ -66,7 +68,8 @@ private theorem sent_no_frame {now : time.Instant} (events : List (PublicDeviceE
 end Cursor
 
 /-- What the call asked room of `len` octets for. A long frame holds a unit ready at a point of the loop. -/
-inductive AskedFor (p : PublicProfile) (start : p.State) (m₀ : PublicModel p) (read : List (List U8)) (len : Nat) : Prop where
+inductive AskedFor (p : PublicProfile) (start : p.State) (m₀ : PublicModel p) (read : List (List U8))
+    (len : Nat) : Prop where
   | short (most : len ≤ 310)
   | ip {s m unit after} (point : LoopPoint p start m₀ read s m)
       (ready : (ipTakes p.R p.MB).LayerInst.prepare s.ifaceState.stack.ip s.ifaceState.stack.last_now =
@@ -95,7 +98,8 @@ theorem AllAskedFor.add {p : PublicProfile} {start : p.State} {m₀ : PublicMode
 
 section Asks
 
-variable {D : Type} {driver : device.Device D} {now : time.Instant} {len : Usize} {dev dev' : D × List (PublicDeviceEntry D)}
+variable {D : Type} {driver : device.Device D} {now : time.Instant} {len : Usize}
+  {dev dev' : D × List (PublicDeviceEntry D)}
 
 private theorem asks_append (a b : List (PublicDeviceEntry D)) :
     PublicDeviceEntry.asks (a ++ b) = PublicDeviceEntry.asks a ++ PublicDeviceEntry.asks b := List.filterMap_append ..
@@ -165,7 +169,8 @@ private theorem lower_step_asked {stack : Stack p.R p.MB} {dev : p.recording.D}
       | link made => cases planned; exact link called made
       | @ip _ unit hd total _ made headed size =>
         cases planned
-        have framed : (if total < hd.least then hd.least else total).val = max (hd.len.val + unit.len.val) hd.least.val := by
+        have framed :
+            (if total < hd.least then hd.least else total).val = max (hd.len.val + unit.len.val) hd.least.val := by
           split <;> scalar_tac
         change AskedFor _ _ _ _ (if total < hd.least then hd.least else total).val
         rw [framed]
@@ -195,7 +200,8 @@ private theorem lower_step_asked {stack : Stack p.R p.MB} {dev : p.recording.D}
       exact asks.add asked ((asks_of_send sent).trans (asks_of_lent lent _))
 
 /-- The frame of a transport: at least 60 octets on Ethernet, or the packet alone. -/
-private theorem ethernet_length {header unit ahead total : Usize} (headers : fictionet_layer_link.HEADER + header = ok ahead)
+private theorem ethernet_length {header unit ahead total : Usize}
+    (headers : fictionet_layer_link.HEADER + header = ok ahead)
     (size : ahead + unit = ok total)
     (long : 310 < (if total < fictionet_layer_link.MIN_FRAME then fictionet_layer_link.MIN_FRAME else total).val)
     (short : header.val ≤ 40) : 256 < unit.val := by
@@ -248,7 +254,8 @@ private theorem tcp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : 
         · exact .short (by omega)
       cases StackEffect.Tx.SendTcpIp.of_run sent with
       | refused lent => cases Library.ok_inj step; exact asks.add one (asks_of_lent lent _)
-      | sent lent _ sent => cases Library.ok_inj step; exact asks.add one ((asks_of_send sent).trans (asks_of_lent lent _))
+      | sent lent _ sent =>
+        cases Library.ok_inj step; exact asks.add one ((asks_of_send sent).trans (asks_of_lent lent _))
     | _ => cases Library.ok_inj step; exact asks
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
@@ -259,12 +266,14 @@ private theorem tcp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : 
       obtain ⟨⟨_, _, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
       have one : AskedFor p.recording start m₀ read
           (if total < fictionet_layer_link.MIN_FRAME then fictionet_layer_link.MIN_FRAME else total).val := by
-        by_cases long : 310 < (if total < fictionet_layer_link.MIN_FRAME then fictionet_layer_link.MIN_FRAME else total).val
+        by_cases long : 310 <
+            (if total < fictionet_layer_link.MIN_FRAME then fictionet_layer_link.MIN_FRAME else total).val
         · exact .tcp cur offered (ethernet_length headers size long (ip_header_short headed))
         · exact .short (by omega)
       cases StackEffect.Tx.SendTcpEth.of_run sent with
       | refused lent => cases Library.ok_inj step; exact asks.add one (asks_of_lent lent _)
-      | sent lent _ sent => cases Library.ok_inj step; exact asks.add one ((asks_of_send sent).trans (asks_of_lent lent _))
+      | sent lent _ sent =>
+        cases Library.ok_inj step; exact asks.add one ((asks_of_send sent).trans (asks_of_lent lent _))
     | _ => cases Library.ok_inj step; exact asks
 
 private theorem udp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : AtTurn start m₀ read before)
@@ -339,7 +348,8 @@ theorem LoopPoint.loop {out : p.recording.State} {now : time.Instant} {isIp udpE
   have medium {s' m'} (at_ : LoopPoint p.recording start m₀ read s' m') :
       isIp = isIpMediumBool s'.ifaceState.stack.link.medium := by rw [medium, cur.medium, at_.medium]
   have kept : EgressKept p.recording.driver now p.tcp p.udp isIp
-      (fun s : p.recording.State => ∃ m, LoopPoint p.recording start m₀ read s m ∧ AllAskedFor p.recording start m₀ read s.dev.2)
+      (fun s : p.recording.State =>
+        ∃ m, LoopPoint p.recording start m₀ read s m ∧ AllAskedFor p.recording start m₀ read s.dev.2)
       (AtTurn start m₀ read) :=
     { lower := lower_step_asked
       drained := fun {s} _ _ _ _ set ⟨_, before, _⟩ run ⟨m, cur, asks⟩ =>

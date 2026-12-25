@@ -19,16 +19,19 @@ def NoPacketOwed (n : NdState) : Prop := ∀ x, Up.ip x ∉ n.owedUp
 
 variable {n n' : NdState} {c : Config}
 
-@[local grind =] private theorem push_mem (cap : Option Nat) (reports : List StackBoundary.AddressReport) (owed : List Up) (x) :
+@[local grind =] private theorem push_mem (cap : Option Nat) (reports : List StackBoundary.AddressReport)
+    (owed : List Up) (x) :
     Up.ip x ∈ pushOwedUp cap owed (reports.map Up.report) ↔ Up.ip x ∈ owed := by
   unfold pushOwedUp; split <;> simp
 
-@[local simp, local grind =] private theorem setEntry_owed (t a e confirmed) : (n.setEntry t a e confirmed).owedUp = n.owedUp := rfl
+@[local simp, local grind =] private theorem setEntry_owed (t a e confirmed) :
+    (n.setEntry t a e confirmed).owedUp = n.owedUp := rfl
 
 @[local simp, local grind =] private theorem setObservedEntry_owed (t a e confirmed) :
     (n.setObservedEntry t a e confirmed).owedUp = n.owedUp := rfl
 
-@[local simp, local grind =] private theorem act_mem (a acts cap x) : Up.ip x ∈ (n.act a acts cap).owedUp ↔ Up.ip x ∈ n.owedUp := by
+@[local simp, local grind =] private theorem act_mem (a acts cap x) :
+    Up.ip x ∈ (n.act a acts cap).owedUp ↔ Up.ip x ∈ n.owedUp := by
   unfold NdState.act pushOwedUp; split_ifs <;> simp
 
 @[local grind =] private theorem tell_mem (cap d x) : Up.ip x ∈ (n.tell cap d).owedUp ↔ Up.ip x ∈ n.owedUp := by
@@ -51,7 +54,8 @@ local grind_pattern ends_mem => n.Ends c a v n', Up.ip x ∈ n'.owedUp
 @[local grind =] private theorem observe_mem (t a e declined) : (n.observe t a e declined).owedUp = n.owedUp := by
   cases declined <;> rfl
 
-private theorem accepts_mem {t ip icmp body os declined selected} (accepts : Accepts c n t ip icmp body os n' declined selected)
+private theorem accepts_mem {t ip icmp body os declined selected}
+    (accepts : Accepts c n t ip icmp body os n' declined selected)
     (x) : Up.ip x ∈ n'.owedUp ↔ Up.ip x ∈ n.owedUp := by
   unfold Accepts NdState.WithObservation at accepts
   cases body with

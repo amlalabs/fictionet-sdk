@@ -5,9 +5,10 @@ import TcpLayer.Top.Calls.SentNames
 
 /-! # `SentTold` over one public call
 
-`SentTold.of_call`: what stands of the octets TCP's log holds goes on over every public call, from what the call told
-the program (`Tells`) and from the step its native code made (`PublicCall.Saw`). A call on TCP's sockets made host calls,
-each with its answer behind it; any other call, a poll too, has no call of the user on TCP's record.
+`SentTold.of_call`: what stands of the octets TCP's log holds goes on over every public call, from what the
+call told the program (`Tells`) and from the step its native code made (`PublicCall.Saw`). A call on TCP's
+sockets made host calls, each with its answer behind it; any other call, a poll too, has no call of the user
+on TCP's record.
 
 Nothing here is a clause of the whole-stack statement. -/
 

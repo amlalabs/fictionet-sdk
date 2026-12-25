@@ -49,7 +49,8 @@ theorem SentTold.step (before : SentTold l events) (moves : ToldGave (userCalls 
     (answered : ∀ q, UserCall.unanswered q ∉ userCalls events)
     (added : ∀ nm, NameSent (project l') nm → NameSent (project l) nm ∨ ∃ a b who count urgent, ∃ data : Slice U8,
       ∃ out, tcpNameId who = nm ∧ data.val ≠ [] ∧
-        more = a ++ .above (.call (.inl (.SendWritten who count urgent, data))) :: .up (.answer (.inl (.Taken, out))) :: b)
+        more = a ++
+          .above (.call (.inl (.SendWritten who count urgent, data))) :: .up (.answer (.inl (.Taken, out))) :: b)
     (fresh : ∀ nm out, .up (.answer (.inl (.Named nm, out))) ∈ more → ¬ NameSent (project l) (tcpNameId nm)) :
     SentTold l' (events ++ more) := by
   intro nm sent
