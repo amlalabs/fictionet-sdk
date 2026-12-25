@@ -90,6 +90,42 @@ theorem tcpSockets_peek_slice_single_run
   rw [copy, Std.bind_ok, Std.uncurry_apply_pair, hSecond, Std.bind_ok]
   simp
 
+/-- A RECEIVE of no more octets than wait on the row of its name gives them all. -/
+private theorem receive_ready (laws : TcpStorageLaws TcpMem) {host : Tcp TM B G C O} (now : U64) {nm : TcpName}
+    {count : Usize} {conn : conn.Conn B G}
+    (rowRead : layer.Rows.row TcpRows host.rows nm.row = ok (some conn)) (owner : TcpEffect.ownsName conn nm.generation)
+    (positive : 0 < count.val) (fitRing : count.val ≤ conn.recv_buffer.len.val)
+    (ring : RingWf (bufLaw laws) conn.recv_buffer)
+    (window : conn.incarnation.recv.edge.val - conn.incarnation.recv.next.val ≤ 1073741824)
+    (scale :
+      conn.incarnation.state = .Established ∨ conn.incarnation.state = .FinWait1 ∨
+        conn.incarnation.state = .FinWait2 →
+      conn.incarnation.agreed.receive_shift.val ≤ 14 ∧ conn.recv.next.val ≤ seq.LIMIT.val - 2) :
+    ∃ after, Tcp.host_call TcpMem host now (.ReceiveRead nm count) = ok (.Received count, after) := by
+  let stepped := TcpLayerStepClock.stepped host now
+  have sameRows : stepped.rows = host.rows := by
+    change (TcpLayerStepClock.stepped host now).rows = host.rows
+    rw [TcpLayerStepClock.stepped_eq]
+  have rowStepped : layer.Rows.row TcpRows stepped.rows nm.row = ok (some conn) := by
+    rw [sameRows]
+    exact rowRead
+  obtain ⟨ans, hostAfter, native, _plan, _clk, _gen, _owed, _start, _len, _key, _turn, _reports,
+    _advice, _mask, _deadline, _cookies, _ackMtu, _mtu, _count, _other, _none, selected⟩ :=
+      TcpLayerTopDataUser.tcp_host_receive_spec TcpMem laws stepped
+        (TcpLayerStepClock.effNow host now) nm count (by
+          intro c atRow
+          have eq := Option.some.inj (Library.ok_inj (atRow.symm.trans rowStepped))
+          subst c
+          exact ⟨ring, window, scale⟩)
+  have unread : conn.recv_buffer.len > 0#usize := show 0 < conn.recv_buffer.len.val by omega
+  obtain ⟨received, _, hAnswer, hCount, _, _⟩ := ((selected conn rowStepped).2 owner).2 (by
+    unfold TcpEffect.receiveRefusal; rw [ite_eq_left unread])
+  have countEq : received = count := UScalar.eq_of_val_eq (hCount.trans (min_eq_left fitRing))
+  subst received
+  refine ⟨hostAfter, ?_⟩
+  rw [TcpEffect.Tcp.host_call_eq, TcpLayerStepClock.step_clock_eq, Std.bind_ok, Std.uncurry_apply_pair]
+  exact native.trans (by rw [hAnswer])
+
 /-- A reached selected row with a nonempty ready prefix produces a native
 receive acknowledgement for exactly the requested count. No more octets count as shown than are left. -/
 theorem tcpSockets_consume_ready_prefix
@@ -116,30 +152,7 @@ theorem tcpSockets_consume_ready_prefix
       Tcp.host_call TcpMem ts.host ts.now (.ReceiveRead nm count) = ok (.Received count, host) ∧
       sockets.tcp_data.TcpSockets.consume tcp ts handle count =
         ok (.Ok (), { left_ with host := host, due_at := 0#u64, input := true, touched := true }) := by
-  let stepped := TcpLayerStepClock.stepped ts.host ts.now
-  have sameRows : stepped.rows = ts.host.rows := by
-    change (TcpLayerStepClock.stepped ts.host ts.now).rows = ts.host.rows
-    rw [TcpLayerStepClock.stepped_eq]
-  have rowStepped : layer.Rows.row TcpRows stepped.rows nm.row = ok (some conn) := by
-    rw [sameRows]
-    exact rowRead
-  obtain ⟨ans, hostAfter, native, _plan, _clk, _gen, _owed, _start, _len, _key, _turn, _reports,
-    _advice, _mask, _deadline, _cookies, _ackMtu, _mtu, _count, _other, _none, selected⟩ :=
-      TcpLayerTopDataUser.tcp_host_receive_spec TcpMem laws stepped
-        (TcpLayerStepClock.effNow ts.host ts.now) nm count (by
-          intro c atRow
-          have eq := Option.some.inj (Library.ok_inj (atRow.symm.trans rowStepped))
-          subst c
-          exact ⟨ring, window, scale⟩)
-  have unread : conn.recv_buffer.len > 0#usize := show 0 < conn.recv_buffer.len.val by omega
-  obtain ⟨received, _, hAnswer, hCount, _, _⟩ := ((selected conn rowStepped).2 owner).2 (by
-    unfold TcpEffect.receiveRefusal; rw [ite_eq_left unread])
-  have countEq : received = count := UScalar.eq_of_val_eq (hCount.trans (min_eq_left fitRing))
-  subst received
-  have read : Tcp.host_call TcpMem ts.host ts.now (.ReceiveRead nm count) =
-      ok (.Received count, hostAfter) := by
-    rw [TcpEffect.Tcp.host_call_eq, TcpLayerStepClock.step_clock_eq, Std.bind_ok, Std.uncurry_apply_pair]
-    exact native.trans (by rw [hAnswer])
+  obtain ⟨_, read⟩ := receive_ready laws ts.now rowRead owner positive fitRing ring window scale
   have nonzero : count ≠ 0#usize := by
     intro zero
     rw [zero] at positive
@@ -195,30 +208,7 @@ theorem tcpSockets_consume_after_peek_slice_received
   have fitRing : count.val ≤ conn.recv_buffer.len.val := by
     have hMin := Nat.min_le_right out.length (first.length + second.length)
     omega
-  let stepped := TcpLayerStepClock.stepped table.host table.now
-  have sameRows : stepped.rows = table.host.rows := by
-    change (TcpLayerStepClock.stepped table.host table.now).rows = table.host.rows
-    rw [TcpLayerStepClock.stepped_eq]
-  have rowStepped : layer.Rows.row TcpRows stepped.rows nm.row = ok (some conn) := by
-    rw [sameRows]
-    exact rowRead
-  obtain ⟨ans, hostAfter, native, _plan, _clk, _gen, _owed, _start, _len, _key, _turn, _reports,
-    _advice, _mask, _deadline, _cookies, _ackMtu, _mtu, _count, _other, _none, selected⟩ :=
-      TcpLayerTopDataUser.tcp_host_receive_spec TcpMem laws stepped
-        (TcpLayerStepClock.effNow table.host table.now) nm count (by
-          intro c atRow
-          have eq := Option.some.inj (Library.ok_inj (atRow.symm.trans rowStepped))
-          subst c
-          exact ⟨ring, window, scale⟩)
-  have unread : conn.recv_buffer.len > 0#usize := show 0 < conn.recv_buffer.len.val by omega
-  obtain ⟨received, _, hAnswer, hCount, _, _⟩ := ((selected conn rowStepped).2 owner).2 (by
-    unfold TcpEffect.receiveRefusal; rw [ite_eq_left unread])
-  have countEq : received = count := UScalar.eq_of_val_eq (hCount.trans (min_eq_left fitRing))
-  subst received
-  have read : Tcp.host_call TcpMem table.host table.now (.ReceiveRead nm count) =
-      ok (.Received count, hostAfter) := by
-    rw [TcpEffect.Tcp.host_call_eq, TcpLayerStepClock.step_clock_eq, Std.bind_ok, Std.uncurry_apply_pair]
-    exact native.trans (by rw [hAnswer])
+  obtain ⟨_, read⟩ := receive_ready laws table.now rowRead owner pos fitRing ring window scale
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (called.symm.trans read)
   exact ⟨first, second, shownAfter, mid, runs, ringLen, counted, bytes, called, showedAfter, wroteMid, nextEq⟩
 
