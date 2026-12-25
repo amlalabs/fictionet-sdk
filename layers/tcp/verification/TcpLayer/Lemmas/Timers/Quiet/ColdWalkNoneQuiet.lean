@@ -33,11 +33,13 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 def FullRing (t : Tcp M Bf Rn Rw Ow) : Prop :=
   ∃ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref t.owed = ok sl ∧ sl.length ≤ t.owed_len.val
 
-/-- A row quiet past the time `E`, as a walk that answered nothing leaves it in the host `t`:
-it owes nothing, or it is CLOSED and still owes its abort reset while `t`'s ring is full. -/
-def ColdQuiet (t : Tcp M Bf Rn Rw Ow) (E : Nat) (row : conn.Conn Bf Rn) : Prop :=
-  (row.owes = false ∨
-    (row.reset ≠ conn.Reset.None ∧ row.incarnation.state = .Closed ∧ FullRing mem t)) ∧
+/-- What a walk that answered nothing leaves a row of the host `t` owing: nothing, or, when it is
+CLOSED, its abort reset while `t`'s ring is full. -/
+def ColdOwes (t : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) : Prop :=
+  row.owes = false ∨ (row.reset ≠ conn.Reset.None ∧ row.incarnation.state = .Closed ∧ FullRing mem t)
+
+/-- The timers of a row quiet past the time `E`. -/
+def ColdQuiet (E : Nat) (row : conn.Conn Bf Rn) : Prop :=
   (E < seq.FAR.val → E < row.incarnation.timers.wake.val) ∧
   (row.incarnation.timers.ack ≠ seq.FAR → E < row.incarnation.timers.ack.val)
 
@@ -48,8 +50,8 @@ private theorem fullRing_of_owed {s t : Tcp M Bf Rn Rw Ow} (ho : t.owed = s.owed
 
 /-- The cold walk from `s` at `at_` with `seen` rows behind it, answering `none` in `s1`:
 the ring stays full once full, the rows it already passed (outside the window of
-`count - seen` rows from `at_`) are as in `s`, and every row in the window that a tick is due for,
-or was not deferred in `s`, is `ColdQuiet` at the time the walk asks. -/
+`count - seen` rows from `at_`) are as in `s`, and every row in the window owes what `ColdOwes`
+says; one that a tick is due for, or was not deferred in `s`, is `ColdQuiet` at the time the walk asks. -/
 theorem cold_walk_none_quiet
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -68,10 +70,11 @@ theorem cold_walk_none_quiet
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       (∀ j row, j.val < count.val → cycDist count.val at_.val j.val < count.val - seen.val →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j = ok (some row) →
-        (TcpEffect.TickRuns row (effNow s now) ∨
+        ColdOwes mem s1 row ∧
+        ((TcpEffect.TickRuns row (effNow s now) ∨
           ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r0) →
             (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) →
-        ColdQuiet mem s1 (effNow s now).val row) := by
+          ColdQuiet (effNow s now).val row)) := by
   intro fuel
   induction fuel with
   | zero =>
@@ -118,10 +121,11 @@ theorem cold_walk_none_quiet
         (∀ j row, j.val < count.val → j ≠ at_ →
           cycDist count.val at_.val j.val < count.val - seen.val →
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j = ok (some row) →
-          (TcpEffect.TickRuns row (effNow s now) ∨
+          ColdOwes mem s1 row ∧
+          ((TcpEffect.TickRuns row (effNow s now) ∨
             ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r0) →
               (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) →
-          ColdQuiet mem s1 (effNow s now).val row) := by
+            ColdQuiet (effNow s now).val row)) := by
       intro t seen1 at1 hseen1v hat1v hclk heff hcntT hothT hl
       let nextAt : Usize := if at1 = count then 0#usize else at1
       have hnv : nextAt.val = if at_.val + 1 = count.val then 0 else at_.val + 1 := by
@@ -144,13 +148,14 @@ theorem cold_walk_none_quiet
         dsimp [nextAt]; split at hl <;> (rename_i he; simp only [he, ↓reduceIte]; exact hl)
       obtain ⟨hfull, hout, hin⟩ := ih t s1 count nextAt seen1 (by omega) (fun _ => hnext_lt)
         (by rw [heff]; exact hfar) hcntT huvT hl'
-      refine ⟨hfull, hout at_ hat' (by omega), fun j hj hd => ?_, fun j row hj hne hd hr hnd => ?_⟩
+      refine ⟨hfull, hout at_ hat' (by omega), fun j hj hd => ?_, fun j row hj hne hd hr => ?_⟩
       · have hne : j ≠ at_ := fun he => by subst he; omega
         have := hstep j hj hne
         rw [hout j hj (by omega), hothT j hne]
       · have := hstep j hj hne
-        have hq := hin j row hj (by omega) hr (hnd.imp (heff ▸ ·) fun f r0 h0 => f r0 (by rw [← hothT j hne]; exact h0))
-        rwa [heff] at hq
+        obtain ⟨how, quiet⟩ := hin j row hj (by omega) hr
+        rw [heff] at quiet
+        exact ⟨how, fun hnd => quiet (hnd.imp_right fun f r0 h0 => f r0 (by rw [← hothT j hne]; exact h0))⟩
     cases o0 with
     | none =>
       obtain ⟨hclk_ge, _, howed_len, _, _, _, hcnt2, hother2, _⟩ := offer_none_facts mem hRows s s2 at_ now hoff
@@ -161,7 +166,7 @@ theorem cold_walk_none_quiet
         hclk_ge heff2 (hcnt2.trans hcnt) hother2 hloop
       have hfull_s : FullRing mem s → FullRing mem s1 :=
         fun h => hfull (fullRing_of_owed mem howed_eq howed_len h)
-      refine ⟨hfull_s, hout, fun j row hj hd hr hnd => ?_⟩
+      refine ⟨hfull_s, hout, fun j row hj hd hr => ?_⟩
       by_cases hje : j = at_
       · subst hje
         have hr2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j = ok (some row) :=
@@ -179,25 +184,22 @@ theorem cold_walk_none_quiet
           rw [hb, hr00] at hr2
           cases ok_inj hr2
         | some r0 =>
+          have hwf0 := huv j r0 hj (by rw [hat0]; omega) hr00
+          obtain ⟨row', hrow', how', quiet⟩ :=
+            offer_none_quiet mem hRows lwE s s2 j now r0 hr00 hwf0 hoff
+          rw [hrow'] at hr2
+          obtain rfl := Option.some.inj (ok_inj hr2)
+          refine ⟨how'.imp_right fun ⟨hres, hcl, full⟩ => ⟨hres, hcl, hfull_s full⟩, fun hnd => ?_⟩
           have hnd0 : TcpEffect.TickRuns r0 (effNow s now) := by
             rcases hnd with hf | hi
             · by_contra hne
-              exact offer_none_preserves_deferred mem hRows s s2 j now r0 row hr00 hr2 hne hoff hf
+              exact offer_none_preserves_deferred mem hRows s s2 j now r0 row' hr00 hrow' hne hoff hf
             · exact Or.inl (hi r0 hr00)
-          have hwf0 := huv j r0 hj (by rw [hat0]; omega) hr00
-          obtain ⟨row', hrow', how', hw', ha'⟩ :=
-            offer_none_quiet mem hRows lwE s s2 j now r0 hr00 hnd0 hwf0 hoff
-          rw [hrow'] at hr2
-          obtain rfl := Option.some.inj (ok_inj hr2)
           have hE : (effNow s now).val = max s.clock.val (Machines.callTime now) := by
             rw [effNow_val, Nat.max_comm]
-          refine ⟨?_, fun hlt => ?_, fun hne => ?_⟩
-          · rcases how' with how' | ⟨hres, hcl, sl, hsl, hlen⟩
-            · exact Or.inl how'
-            · exact Or.inr ⟨hres, hcl, hfull_s ⟨sl, hsl, hlen⟩⟩
-          · rw [hE] at hlt ⊢; exact hw' hlt
-          · rw [hE]; exact ha' hne
-      · exact hin j row hj hje hd hr hnd
+          rw [hE] at hfar ⊢
+          exact ⟨(quiet hnd0).1, (quiet hnd0).2 hfar⟩
+      · exact hin j row hj hje hd hr
     | some len =>
       have hpr := (offer_some_facts mem hRows s s2 at_ (TcpLayerStepClock.clockAt now) len hoff).2.2
       cases hp : s2.prepared with
@@ -237,7 +239,7 @@ theorem cold_walk_none_quiet
           obtain ⟨_, hsame, hout, hin⟩ := cont s3 seen1 at1 (add_ok _ _ _ hs1) (add_ok _ _ _ ha1)
             hfr2.clock_ge heff2' (hc3.trans (hcnt'.trans hcnt))
             (fun j hj => (hread3 j).trans (hoth' j hj)) hloop
-          refine ⟨fun ⟨sl, hsl, hle⟩ => ?_, hout, fun j row hj hd hr hnd => ?_⟩
+          refine ⟨fun ⟨sl, hsl, hle⟩ => ?_, hout, fun j row hj hd hr => ?_⟩
           · exfalso
             rw [hsl0] at hsl
             obtain rfl := ok_inj hsl
@@ -249,11 +251,11 @@ theorem cold_walk_none_quiet
               rw [show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s3.rows j = ok (some r')
                 from (hread3 j).trans hr'] at hr3
               obtain rfl := Option.some.inj (ok_inj hr3)
-              refine ⟨Or.inl how', fun hlt => ?_, hack'⟩
+              refine ⟨Or.inl how', fun _ => ⟨fun hlt => ?_, hack'⟩⟩
               by_cases hw : r'.incarnation.timers.wake.val < seq.FAR.val
               · exact hwk' hw
               · omega
-            · exact hin j row hj hje hd hr hnd
+            · exact hin j row hj hje hd hr
 
 end ColdWalk
 end TcpLayerTopTimersQuiet
