@@ -49,7 +49,7 @@ theorem public_expire_law (p : PublicProfile) : PublicExpireLaw p := by
     ⟨at_.lower.sources.1, at_.lower.sources.2, at_.lower.sources.3, at_.lower.sources.4⟩,
     at_.lower.anyIpCopied.trans (by rw [native_ip_expire_keeps_config ended]), at_.lower.medium, at_.lower.marked,
     at_.lower.deviceMtu, at_.lower.maxTime, at_.lower.timeRead,
-    at_.lower.installed.of_same (ip_expire_keeps_installed_routes ended), ⟨rfl⟩⟩
+    at_.lower.installed.of_same (SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ended)).settled, ⟨rfl⟩⟩
   simp only [PublicModel.lowerWent, List.append_nil]
   exact lower
 

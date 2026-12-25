@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollEntryIpNativePrepareStages
-import StackProofs.Top.Glue.PollNativeSixFitOps
 import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollIpPrepareIdleLeaves
 
@@ -44,7 +43,7 @@ theorem ipNativeEvolvedCleanRel_expire
   have same : last.SameSettings st := ipNativeEvolvedRuns_same sp.runs
     fun ev member => ⟨_, (sp.silent ev member).2.2.2.2⟩
   have steps : NativeTimedSteps c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l st now post last events := {
-    limits := (ip_expire_keeps_six_fit sp.run).2.1
+    limits := (SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws sp.run)).settled.limits
     runs_E := runs_append_native atSt.runs sp.runs
     sil_E := sp.silent
     meta_eq := ⟨sp.sameMeta.1, sp.sameMeta.2.1, sp.sameMeta.2.2.1, sp.sameMeta.2.2.2.1, sp.sameMeta.2.2.2.2.1⟩

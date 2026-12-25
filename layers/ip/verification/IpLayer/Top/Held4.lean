@@ -86,6 +86,10 @@ theorem release_held4 {why : Option (Option Refused)}
     | exact fun _ ran => (owed_only ran (v4_refused_owed ..)).trans (ticked ‹_›)
     | exact fun _ ran => (owed_only ran (v6_refused_owed ..)).trans (ticked ‹_›)
 
+/-- The end of the reassemblies past their deadline changes no setting and no Redirect. -/
+theorem expire_held4 (laws : MemLaws mem) (ran : Ip.expire mem ip now = ok ip') : held4 ip'.host = held4 ip.host :=
+  moved_held4 (ip_expire_moves laws ran).host
+
 theorem prepare_held4 (laws : MemLaws mem) {out}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok out) :
     held4 out.2.host = held4 ip.host := by
@@ -117,7 +121,7 @@ theorem prepare_held4 (laws : MemLaws mem) {out}
     answer_steps
     all_goals first
       | rfl
-      | exact fun _ ran => moved_held4 (ip_expire_moves laws ran).host
+      | exact fun _ ran => expire_held4 laws ran
   rw [← clocks, ← ages, ← settles, ← expires]
   answer_steps
   all_goals first

@@ -661,7 +661,7 @@ structure CapTimedSteps
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (st : IpEvolvedState) (now : U64)
     (s3 : StackDriven.IpState R MB) (st2 : IpEvolvedState) (E : List IpEvolvedEv) : Prop where
-  limits : s3.host.address_limits = s.host.address_limits
+  limits : tableLimits s3.host = tableLimits s.host
   runs_E : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ E) st2
   sil_E : ∀ e ∈ E, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
     ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some (callNow now).val

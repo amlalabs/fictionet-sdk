@@ -43,6 +43,7 @@ theorem noWaitKeeper : IpKeeper (IpNoWait (R := R) (MB := MB)) where
     exact (host_deferral _).no_wait
   wrap ran := (wrap_deferral ran).no_wait
   prepare := IpNoWait.prepare
+  expire ran := (ip_expire_moves StackDriven.ipMem_laws ran).deferral.no_wait
   path_too_big ran := (path_too_big_deferral ran).no_wait
   refused ran := (refused_deferral ran).no_wait
   release ran := (release_deferral ran).no_wait

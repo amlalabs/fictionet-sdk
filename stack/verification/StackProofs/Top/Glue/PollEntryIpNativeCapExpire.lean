@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpNativeCapPrepareStages
 import StackProofs.Top.Glue.PollEntryIpNativeCapSixFrame
 import StackProofs.Top.Glue.PollEntryIpNativeExpire
-import StackProofs.Top.Glue.PollNativeRouteLensOps
+import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveOps
 
 /-! # The end of the reassemblies past their deadline, with the native IPv6 capacity -/
 
@@ -58,8 +58,9 @@ theorem ipNativeEmptyRoutesCapRel_expire
   have same : last.SameSettings st := ipNativeEvolvedRuns_same suffixReal
     fun ev member => ⟨_, (sp.silent ev member).2.2.2.2⟩
   have samePost : post'.host.now = postSh.host.now := congrArg (·.host.now) hShadow
+  have fitted := (SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran))
   have steps : CapTimedSteps c₀ e4₀ g4 g6 six₀ ctor c e4 e6 [] [] s l st now post' last events := {
-    limits := hLim
+    limits := fitted.settled.limits
     runs_E := runs_append_native atSt.runs suffixReal
     sil_E := sp.silent
     meta_eq := ⟨sp.sameMeta.1, sp.sameMeta.2.1, sp.sameMeta.2.2.1, sp.sameMeta.2.2.2.1, rfl⟩
@@ -80,7 +81,7 @@ theorem ipNativeEmptyRoutesCapRel_expire
     moves_now := fun some_ => samePost.trans (sp.now_eq some_) }
   obtain ⟨es, final, reached, _⟩ := atSt.timed_tail hClk steps
   exact ⟨post', es, (ip_expire_callNow s now).trans ran, ⟨c, e4, e6, [], [], final, reached⟩,
-    hEmpty.of_sameRouteLens (ip_expire_keeps_route_lens ran), fun low => by rw [hSix]; exact hLowSix low⟩
+    hEmpty.of_sameRouteLens fitted.settled, fun low => by rw [hSix]; exact hLowSix low⟩
 
 #print axioms ipNativeEmptyRoutesCapRel_expire
 

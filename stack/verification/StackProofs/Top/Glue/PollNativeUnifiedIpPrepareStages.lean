@@ -169,7 +169,6 @@ theorem ipNativeUnifiedAt_prepare_stages
   · rw [sameValues, sameConfig]; exact fits
   · rw [sameNow]; exact clock
 
-#print axioms IpNativeUnifiedAt.timed_tail
 #print axioms ipNativeUnifiedAt_prepare_stages
 
 end StackGlue.Poll

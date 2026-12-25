@@ -1,6 +1,9 @@
 import StackProofs.Top.Glue.IpSameReading
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
 import StackProofs.Top.Glue.PollEntryIpNativeExpire
-import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveArriveOps
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
+import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveOps
 import StackProofs.Top.Glue.PollAdmittedClockIpBoundary
 import StackProofs.Top.Glue.PollConfiguredEvolvingUdpSync
 import StackProofs.Top.Glue.PollEntryIpConfiguredV6Origin
@@ -237,7 +240,7 @@ theorem ipNativeEmptyRoutesRel_admittedClockSpec
   expireAt := fun now rel hclk => by
     obtain ⟨s', es, ran, after⟩ := ipNativeEvolvedRel_expire_of_routes4_empty now rel.1 hclk
       (routes4_len_eq_zero_of_liveRoutes4_nil rel.2.1)
-    exact ⟨s', es, ran, after, rel.2.of_sameRouteLens (ip_expire_keeps_route_lens ran)⟩
+    exact ⟨s', es, ran, after, rel.2.of_sameRouteLens (SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)).settled⟩
   arriveAt := fun now b rel hclk => by
     obtain ⟨a, s', harr, hhands, hdisj⟩ := arrive now b rel hclk
     have hEmpty' : IpNativeEmptyRoutes s' := ip_arrive_keeps_empty_routes harr rel.2

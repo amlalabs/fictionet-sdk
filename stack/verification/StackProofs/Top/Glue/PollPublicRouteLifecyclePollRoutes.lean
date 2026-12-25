@@ -172,7 +172,7 @@ theorem egress_loop_keeps_installed_routes {isIp udpEmpty : Bool}
     intro tcpIdle s0 out0 b0 ch0 res0 hp
     cases hp with
     | full lower ended =>
-      exact ⟨(lower_drain_keeps_installed_routes lower).trans (ip_expire_keeps_installed_routes ended), rfl, rfl⟩
+      exact ⟨(lower_drain_keeps_installed_routes lower).trans (SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ended)).settled, rfl, rfl⟩
     | ready lower turns =>
       obtain ⟨hr2, hcx2, hch2⟩ := hUntil turns
       exact ⟨(lower_drain_keeps_installed_routes lower).trans hr2, hcx2, hch2⟩

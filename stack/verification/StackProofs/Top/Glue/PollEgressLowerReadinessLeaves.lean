@@ -269,7 +269,7 @@ theorem lower_step_nothing_ready {driver : device.Device D} {now : time.Instant}
 theorem LowerStackReady.expire {s : Stack R MB} {ip : StackEffect.StackIp R MB} (ready : LowerStackReady s)
     (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) s.ip s.last_now = ok ip) :
     LowerStackReady { s with ip } :=
-  { ready with ipClock := ip_expire_clock_le ended ready.ipClock (Nat.min_le_left ..) }
+  { ready with ipClock := (ip_expire_keeps ended ready.ipClock (Nat.min_le_left ..)).1 }
 
 /-- Every returned `LowerDrain` preserves `LowerStackReady` and `last_now`
 unconditionally. -/

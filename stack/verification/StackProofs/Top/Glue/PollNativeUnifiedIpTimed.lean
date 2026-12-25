@@ -224,4 +224,6 @@ theorem IpNativeUnifiedAt.timed_tail
       explained, routesFin,
       hAt_fin, by dsimp only [st_fin]; rw [hqFinEq], by dsimp only [st_fin]; rw [hqFinEq]⟩
 
+#print axioms IpNativeUnifiedAt.timed_tail
+
 end StackGlue.Poll

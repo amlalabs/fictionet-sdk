@@ -348,7 +348,7 @@ theorem OuterChainInvAtIpCeiling.expire {bundle : Bundle} {T tick : U64} {s : La
     OuterChainInvAtIpCeiling bundle T (joinedWithIp s ip) := by
   obtain ⟨H, hNet, hTrans, ⟨hC', lower, same⟩, upper, rest⟩ := inv
   refine ⟨H, hNet, hTrans, ⟨hC', chainInv_replace_upper lower fun _ live => ?_, same⟩, upper, rest⟩
-  exact ⟨IpExpireStep.ended bundle.m₂.expireAt clock ended live.1, ip_expire_clock_le ended live.2 below⟩
+  exact ⟨IpExpireStep.ended bundle.m₂.expireAt clock ended live.1, (ip_expire_keeps ended live.2 below).1⟩
 
 theorem OuterChainInvAtIpCeiling.of_outer_of_callTime {bundle : Bundle} {T : U64} {s : Layers}
     (inv : AdmittedOuterChainInv bundle s) (hClock : s.lower.upper.host.now.val ≤ callTime T) :
