@@ -23,7 +23,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- `Ip.set_acquiring4` gives `s'`, and the formal host steps to `q'` by the same setting, related again. -/
 structure SetAcquiring4Post
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (acquiring : Bool)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
   set_eq : Ip.set_acquiring4 mem s acquiring = ok s'
@@ -33,7 +33,7 @@ structure SetAcquiring4Post
 /-- Changing the acquisition mode advances the formal host by the same setting. -/
 theorem set_acquiring4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (acquiring : Bool) :
     ∃ s' q', SetAcquiring4Post mem c e4 e6 g4 g6 s q acquiring s' q' := by
@@ -49,7 +49,7 @@ theorem set_acquiring4_spec
 notice, related again. -/
 structure LinkParametersPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (p : fictionet_interface_packets.LinkParameters)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
@@ -61,7 +61,7 @@ structure LinkParametersPost
 /-- An IPv6 link notice changes the effective MTU and native payload limit. -/
 theorem link_parameters_inv
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (inv : IpInv mem c e4 e6 g4 g6 s q)
     (p : fictionet_interface_packets.LinkParameters) :
     ∃ host q', LinkParametersPost mem c e4 e6 g4 g6 s q p host q' := by
@@ -110,7 +110,7 @@ theorem link_parameters_inv
 
 /-- Under `PathsInv`, a frame within the least of the link MTU and 1280 octets
 fits every path. -/
-theorem fits_sendLimit {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem fits_sendLimit {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     (hp : PathsInv c redir st) (k : PathKey) {n : Nat} (hn : n ≤ min c.mtu.val 1280) :
     n ≤ st.sendLimit (hostOf c e4 e6 g4 g6) k := by
@@ -149,7 +149,7 @@ structure WakePost
 
 theorem wake_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
@@ -185,7 +185,7 @@ theorem wake_spec
 stepping to `q'` with `rest` owed, related again. -/
 structure EmitPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (t : Nat)
     (f : StackBoundary.Frame) (rest : List StackBoundary.Frame) (out : Slice U8)
@@ -203,7 +203,7 @@ structure EmitPost
 
 theorem emit_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (t : Nat)
     (f : StackBoundary.Frame) (rest : List StackBoundary.Frame) (out : Slice U8)
@@ -307,7 +307,7 @@ theorem emit_spec
 `q'` with `rest` owed, related again. -/
 structure UnsentPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (why : fictionet_interface_datagrams.SendRefusal)
@@ -326,7 +326,7 @@ structure UnsentPost
 
 theorem unsent_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (why : fictionet_interface_datagrams.SendRefusal)
@@ -361,7 +361,7 @@ theorem unsent_spec
 /-- RFC 1122 3.4 `GET_MAXSIZES` API call (`Ip.max_sizes4`) refines `Whole.Step.maxSizes`. -/
 theorem max_sizes4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (query : U32 × U32 × U8)
@@ -408,7 +408,7 @@ theorem max_sizes4_spec
 the table is past its deadline at `t`. -/
 theorem not_overdue_of_recoverable
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (q : Whole.State)
     (hrun : IpLayerRuns.Runs H ipChoices l q)
@@ -421,10 +421,10 @@ theorem not_overdue_of_recoverable
 `(l, q0)` to the related state `(l ++ es, q)`. -/
 theorem onTime_of_runs
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s0 s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l es : List Whole.Ev) (q0 q : Whole.State)
-    {c0 : Config} {e60 : List Cidr6}
+    {c0 : Config} {e60 : Addresses6}
     (hrun0 : IpLayerRuns.Runs H ipChoices l q0)
     (hinv0 : IpInv mem c0 e4 e60 g4 g6 s0 q0)
     (hH : H.now q = hostOf c e4 e6 g4 g6)
@@ -573,7 +573,7 @@ theorem want_of_header
 the same formal host. -/
 structure WantPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
@@ -587,7 +587,7 @@ structure WantPost
 /-- `Ip.want` always succeeds and preserves `IpInv`, changing only retry deadlines. -/
 theorem want_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)

@@ -89,7 +89,7 @@ private theorem any_ip_start {initial : p.State} {start : PublicNetStart p initi
     | nil init => exact init
     | _ => simp at empty
   have native : initial.ifaceState.stack.ip.host.config.any_ip = c.any_ip :=
-    congrArg (·.any_ip) held.inv.toRoutedInv.cfgEq
+    congrArg (·.any_ip) held.inv.cfgEq
   have model : c.any_ip = st.anyIp := congrArg (·.any_ip) held.cfgBase
   rw [native, model, fresh.1.2.1, cfg]
   rfl

@@ -37,7 +37,7 @@ theorem ipNativeUnifiedRel_any_ip {R MB : Usize} {c₀ : fictionet_layer_ip.Conf
     IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor out.ip
         (l ++ [.evolved (.setting (.anyIp on (anyIpReadingOf before)))]) h ∧ AnyIpKept before out on := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := live
-  have whole := at_.inv.toRoutedInv
+  have whole := at_.inv
   exact ⟨⟨_, _, _, _, _, _, at_.any_ip_step run⟩,
     stack_set_any_ip_kept whole.nativeBounds.toLiveBounds whole.owed run⟩
 

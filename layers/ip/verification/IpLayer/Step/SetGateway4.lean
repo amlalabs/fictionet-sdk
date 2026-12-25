@@ -28,7 +28,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- What `Ip.set_gateway4` gives, and the formal host's step by the same call. -/
 structure SetGateway4Post
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hosts : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (g : U32)
     (learned : Option Redirect4)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
@@ -42,7 +42,7 @@ structure SetGateway4Post
 of owed messages are written, once the route cache, the Redirect and the owed messages are ones the
 new gateway allows. -/
 theorem ipInv_gateway4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (g : U32) (src dst : U32) (tos : U8) (set : Bool)
     (gw : U32) (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -54,7 +54,7 @@ theorem ipInv_gateway4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (redirStands : set = true →
       (hostOf { c with gateway4 := g } e4 e6 g4 g6).onNet4 (natBytes 4 gw.val) = true ∧
       e4.all (fun e => decide (e.address ≠ gw)) = true ∧
-      direct4 (hostOf { c with gateway4 := g } e4 [] [] []) (natBytes 4 src.val)
+      direct4 (hostOf { c with gateway4 := g } e4 ⟨[], []⟩ [] []) (natBytes 4 src.val)
         (natBytes 4 dst.val) = false)
     (owedOk : ∀ f ∈ owed', OwedFrameOk { c with gateway4 := g } e4 e6 g4 g6
       (if set then some (src, dst, tos, gw) else none) f) :
@@ -127,7 +127,7 @@ theorem ipInv_gateway4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 /-- The recheck after the Redirect is put back: the formal host takes `Whole.GatewaySet4` with the
 route cache entries `routes`, and IP's invariant holds for the configuration with the new gateway. -/
 theorem set_gateway4_recheck (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    {hosts : Whole.Hosts} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+    {hosts : Whole.Hosts} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
     {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (configured : HostsOf hosts c₀ e4 g4 g6) (gw : GatewayOf c₀ c)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
@@ -196,7 +196,7 @@ theorem set_gateway4_recheck (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
 /-- `Ip.set_gateway4` takes the formal host's `GatewaySet4` step and keeps the invariant for the
 configuration with the new gateway, once every owed message goes from an address the host holds. -/
 theorem set_gateway4_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    {hosts : Whole.Hosts} {c₀ : Config} (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    {hosts : Whole.Hosts} {c₀ : Config} (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (configured : HostsOf hosts c₀ e4 g4 g6) (gw : GatewayOf c₀ c)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)

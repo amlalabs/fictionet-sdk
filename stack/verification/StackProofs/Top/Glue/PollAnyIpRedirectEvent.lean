@@ -57,32 +57,7 @@ theorem _root_.IpLayerTop.RedirectRerouted4.no_routes {c₀ : Config} {st : IpEv
     rw [nothing, hostConfigTaking_none, empty4] at first
     exact (firstHopWithStatic_nil_iff _ _ _ _ _).mpr first
 
-section Six
-variable {c₀ : Config} {st : IpEvolvedState} {six : Whole.Six}
-
-/-- The rules of the event read nothing of IPv6 but the addresses held and the default router. -/
-theorem _root_.IpLayerTop.RedirectAnswer4.withSix {now : Nat} {p : List UInt8} {link : StackBoundary.LinkCast} {act : Icmp4Action}
-    {sg : Option U32} {taken : RedirectTaking} {paths' : HostPaths} (held : six.held = st.q.six.held)
-    (config : ({ st with q := { st.q with six } } : IpEvolvedState).hostConfig c₀ = st.hostConfig c₀)
-    (answer : RedirectAnswer4 c₀ st now p link act sg taken paths') :
-    RedirectAnswer4 c₀ { st with q := { st.q with six } } now p link act sg taken paths' := by
-  unfold RedirectAnswer4 at answer ⊢
-  rw [config]
-  refine ⟨⟨answer.1.asked.imp id fun ⟨clock, v4, v6, source⟩ => ⟨clock, ?_, ?_, ?_⟩, answer.1.path⟩, answer.2⟩
-  · rw [config]; exact v4
-  · rw [config]; intro a is; unfold IpEvolvedState.takes6; dsimp only; rw [held]; exact v6 a is
-  · rw [config]; exact source
-
-theorem _root_.IpLayerTop.RedirectRerouted4.withSix {now : Nat} {paths' : HostPaths} {owed owed' : List StackBoundary.Frame}
-    (config : ({ st with q := { st.q with six } } : IpEvolvedState).hostConfig c₀ = st.hostConfig c₀)
-    (moved : RedirectRerouted4 c₀ st now paths' owed owed') :
-    RedirectRerouted4 c₀ { st with q := { st.q with six } } now paths' owed owed' := by
-  unfold RedirectRerouted4 at moved ⊢
-  rw [config]; exact moved
-end Six
-
 #print axioms RedirectAnswer4.held
 #print axioms RedirectRerouted4.no_routes
-#print axioms RedirectAnswer4.withSix
 
 end StackGlue.Poll

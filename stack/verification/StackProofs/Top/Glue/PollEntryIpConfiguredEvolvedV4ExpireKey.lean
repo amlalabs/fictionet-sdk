@@ -32,7 +32,7 @@ private theorem ek4_bind {α β : Type} {x : Result α} {a : α} {f : α → Res
 /-- Postcondition of `Ip.end_slot` on an expired active IPv4 slot in
 `IpEvolvedInv`, directly producing an `IpEvolvedStep.configuredExpire4` step. -/
 structure EndSlot4EvolvedPost
-    (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (atIdx : Usize) (eff : U64) (k : Key)
@@ -56,7 +56,7 @@ structure EndSlot4EvolvedPost
 
 /-- Native `Ip.end_slot` on an expired active IPv4 slot in `IpEvolvedInv`. -/
 theorem end_slot4_evolved
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

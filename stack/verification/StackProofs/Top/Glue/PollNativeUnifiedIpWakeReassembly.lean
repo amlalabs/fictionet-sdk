@@ -29,7 +29,7 @@ theorem ipNativeUnifiedRel_wake_by_reassembly
       ∀ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st →
         ∀ k r, (k, r) ∈ st.q.reasm → w.val ≠ U64.max ∧ w.val ≤ r.deadline := by
   obtain ⟨c, e4, e6, r4, r6, own, atSt⟩ := rel
-  obtain ⟨w, run, before⟩ := IpLayerTop.wake_le_reassembly atSt.inv.toRoutedInv.routed
+  obtain ⟨w, run, before⟩ := IpLayerTop.wake_le_reassembly atSt.inv.routed
   refine ⟨w, run, fun st runs k r inside => ?_⟩
   rw [(ipNativeRoutedRuns_det runs atSt.runsInit).2.2.2.2.1] at inside
   exact before k r inside

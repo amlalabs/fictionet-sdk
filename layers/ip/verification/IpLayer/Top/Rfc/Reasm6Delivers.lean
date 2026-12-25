@@ -89,12 +89,13 @@ theorem ip_meets_rfc
   have hH : HostsOf H config addrs4.val g4' g6' := fun held router gateway4 _ _ =>
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
   refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
-    ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl⟩, ?_⟩
+    ⟨config, ⟨addrs6.val, addrs6.val⟩, by unfold GatewayOf; rfl,
+        ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl⟩, ?_⟩
   exact ip_meets_rfc_exceptIds4 mem H config addrs4.val g4' g6' hH
 
 theorem ipInv_with_changes
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (changes : U64) :
     IpInv mem c e4 e6 g4 g6
@@ -180,7 +181,7 @@ theorem ip_meets_rfc_with_changes
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
   obtain ⟨q₀, hrel⟩ := ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl
   refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
-    ⟨config, addrs6.val, by unfold GatewayOf; rfl,
+    ⟨config, ⟨addrs6.val, addrs6.val⟩, by unfold GatewayOf; rfl,
       ⟨q₀, { hrel with inv := ipInv_with_changes hrel.inv changes }⟩⟩, ?_⟩
   exact ⟨ip_meets_rfc_exceptIds4 mem H config addrs4.val g4' g6' hH, g4', g6', rfl⟩
 
@@ -303,7 +304,7 @@ theorem reasm4_delivers_rfc
         (atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) + 128 +
           (ss.val[atIdx.val]'hvl).total.val) := by
     unfold slotDataBytes slotBase slotBytesNat; rw [hceil]
-  have hres := IpLayerV4.reasm4_delivers_internal mem config addrs4.val addrs6.val g4' g6'
+  have hres := IpLayerV4.reasm4_delivers_internal mem config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' g6'
     s now atIdx s4 ss bs fs first last hdr
     (by rw [hhost]; exact hinv0.cfgEq) hinv0.cfgOk (by rw [hhost]; exact hinv0.none_taken4)
     (by rw [hhost]; exact hs4) (by rw [hhost]; exact hs4le) (by rw [hhost]; exact hs4eq)
@@ -439,7 +440,7 @@ theorem reasm6_delivers_rfc
         (atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) + 128 +
           (ss.val[atIdx.val]'hvl).total.val) := by
     unfold slotDataBytes slotBase slotBytesNat; rw [hceil]
-  exact IpLayerV6.reasm6_delivers_internal mem config addrs4.val addrs6.val g4' g6'
+  exact IpLayerV6.reasm6_delivers_internal mem config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' g6'
     s now atIdx ss bs fs first last hinv0.cfgOk hSl hRe hdm65 hdm_mod hhold_none hat
     hss hbs hcnt_le hblen hvl hv6 htot_ne hhd_128 htot_le h40 hhead_eq
     (by rw [hhead_rw, ← ipWire_eq_wire]; exact hhdr_eq)

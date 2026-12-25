@@ -17,20 +17,20 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
 
 /-- The addresses held, and the one taken in as a further one. -/
-def withTaken6 (e6 : List Cidr6) (taken : TakenAddress) : List Cidr6 :=
-  e6 ++ taken.v6.toList.map fun d => ⟨d, 128#u8⟩
+def withTaken6 (e6 : Addresses6) (taken : TakenAddress) : Addresses6 :=
+  { e6 with held := e6.held ++ taken.v6.toList.map fun d => ⟨d, 128#u8⟩ }
 
 /-- The host that holds the address has the wider host's own addresses. -/
 theorem own6_withTaken6 (taken : TakenAddress) :
     (hostOf c e4 (withTaken6 e6 taken) g4 g6).own6 =
       (hostConfigTaking (hostOf c e4 e6 g4 g6) taken).own6 := by
   funext a
-  show ((withTaken6 e6 taken).map fun e => (e.address, e.«prefix»)).any
+  show ((withTaken6 e6 taken).held.map fun e => (e.address, e.«prefix»)).any
       (fun e => a == natBytes 16 e.1.val) =
-    ((e6.map fun e => (e.address, e.«prefix»)).any (fun e => a == natBytes 16 e.1.val) ||
+    ((e6.held.map fun e => (e.address, e.«prefix»)).any (fun e => a == natBytes 16 e.1.val) ||
       taken.names6 a)
   unfold withTaken6 TakenAddress.names6
   rw [List.map_append, List.any_append]
@@ -48,10 +48,10 @@ theorem groups6_withTaken6 {c' : Config} {taken : TakenAddress} {a : List UInt8}
   · exact .inr reported
 
 theorem addrs6_withTaken6 {taken : TakenAddress}
-    (held : ∀ e ∈ e6, e.«prefix».val ≤ 128 ∧
+    (held : ∀ e ∈ e6.held, e.«prefix».val ≤ 128 ∧
       e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
     (unicast : ∀ d, taken.v6 = some d → unicastSource6 d = true) :
-    ∀ e ∈ withTaken6 e6 taken, e.«prefix».val ≤ 128 ∧
+    ∀ e ∈ (withTaken6 e6 taken).held, e.«prefix».val ≤ 128 ∧
       e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1 := by
   intro e member
   rcases List.mem_append.mp member with old | added
@@ -68,7 +68,7 @@ theorem configOk_withTaken6 (ok_ : RoutedConfigOk c e4 e6 g4 g6) {taken : TakenA
     ConfigOk { c with mtu := 1280#usize, any_ip := false } e4 (withTaken6 e6 taken) g4 g6 :=
   { ok_.at1280 with
     mtu_ge := by
-      show (if withTaken6 e6 taken = [] then 576 else 1280) ≤ (1280#usize : Usize).val
+      show (if (withTaken6 e6 taken).held = [] then 576 else 1280) ≤ (1280#usize : Usize).val
       split <;> decide
     addrs6_ok := addrs6_withTaken6 ok_.addrs6_ok unicast }
 

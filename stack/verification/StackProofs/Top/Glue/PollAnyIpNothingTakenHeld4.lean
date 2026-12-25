@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
   {g6 : List U128} {r4 : List routes.Route4}
 
 /-- `v4_held_native_spec` for a host that takes in no IPv4 address. -/
@@ -23,7 +23,7 @@ theorem v4_held_native_none_taken {host : StackHost R MB} (valid : RoutedConfigO
     (addr4 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok a ∧
       host.v4_len.val ≤ a.length ∧ a.val.take host.v4_len.val = e4)
     (addr6 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok a ∧
-      host.v6_len.val ≤ a.length ∧ a.val.take host.v6_len.val = e6)
+      host.v6_len.val ≤ a.length ∧ a.val.take host.v6_len.val = e6.held)
     (groupsLen : host.groups4_len.val ≤ 8) (groups : host.groups4.val.take host.groups4_len.val = g4)
     (cast : fictionet_interface_packets.LinkCast) (unit : Slice U8) (whole : Whole4 (wire unit.val)) :
     ∃ ou, v4.held (ipMem R MB) host cast unit = ok ou ∧

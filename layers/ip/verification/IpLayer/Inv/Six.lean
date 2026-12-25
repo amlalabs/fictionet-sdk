@@ -1,4 +1,4 @@
-import FictionetLayerIp
+import IpLayer.Lemmas.Host.IsDirect4Loop
 import RfcFormIpHost
 import IpLayer.Top.HostReading
 
@@ -12,7 +12,7 @@ reported unique (`Whole.Six.assigned`), and its IPv6 gateway the configured
 router, else the one the link named (`Ip::apply6`). -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip
+open fictionet_layer_ip IpLayerHost
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
@@ -30,13 +30,25 @@ whether the link reported it unique and whether deprecated. -/
 def configuredOf (six : Configured6) : List Whole.SixEntry :=
   (placesOf six).map fun e => ⟨cidr6Of e.1, e.2.1, e.2.2⟩
 
+/-- The addresses the RFC state configures are those of the native table. -/
+theorem configuredOf_cidrs (six : Configured6) :
+    (configuredOf six).map (·.cidr) = (configuredCidrs six).map cidr6Of := by
+  have places : (six.addresses.val.take six.len.val).length ≤
+      ((six.assigned.val.take six.len.val).zip (six.deprecated.val.take six.len.val)).length := by
+    simp [six.addresses.property, six.assigned.property, six.deprecated.property]
+  unfold configuredOf placesOf configuredCidrs
+  rw [List.map_map, show ((·.cidr) ∘ fun e : Cidr6 × Bool × Bool => (⟨cidr6Of e.1, e.2.1, e.2.2⟩ : Whole.SixEntry)) =
+    cidr6Of ∘ Prod.fst from rfl, ← List.map_map, List.map_fst_zip places]
+
 /-- The RFC state's IPv6 addresses and router `v` are those of the native table
 `six`, with the addresses `e6` IP holds and its IPv6 gateway `gateway6`; the
 addresses held are exactly the configured ones the link reported unique, so IP
 holds no address it does not configure. -/
-structure SixRel (six : Configured6) (e6 : List Cidr6) (gateway6 : U128) (v : Whole.Six) : Prop where
+structure SixRel (six : Configured6) (e6 : Addresses6) (gateway6 : U128) (v : Whole.Six) : Prop where
   configured : v.configured = configuredOf six
-  held : v.held = e6.map cidr6Of
+  /-- The networks on the link are those of the native table's configured addresses. -/
+  networks : e6.configured = configuredCidrs six
+  held : v.held = e6.held.map cidr6Of
   held_assigned : v.held = v.assigned
   gateway : v.gateway = routerOf six.gateway
   router : v.router = routerOf six.router

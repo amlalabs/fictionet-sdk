@@ -48,7 +48,7 @@ private def hostWithTable {A4 A6 R4 R6 Sl Re Ms Mb P4 P6 M : Type} (host : Host 
 /-- Native delivery of such a message to an address only taken in: the step is that of the
 host which also holds the address. -/
 theorem native_v4_deliver_icmp_taken
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)

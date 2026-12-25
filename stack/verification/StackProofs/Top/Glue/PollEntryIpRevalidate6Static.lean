@@ -25,7 +25,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- Generalized per-frame revalidation against installed IPv6 addresses,
 ordered static IPv6 routes, `effectiveNow`, and fallback `gateway`. -/
-def revalidate_frame6_static (gateway : U128) (addresses : List Cidr6)
+def revalidate_frame6_static (gateway : U128) (addresses : Addresses6)
     (rs : List routes.Route6) (effectiveNow : U64)
     (packet : StackBoundary.Frame) : Option StackBoundary.Frame :=
   if packet.nextHop.length = 4 then some packet
@@ -33,20 +33,20 @@ def revalidate_frame6_static (gateway : U128) (addresses : List Cidr6)
     let source : U128 := ⟨BitVec.ofNat 128 (v6Src packet.bytes)⟩
     let destination : U128 := ⟨BitVec.ofNat 128 (v6Dst packet.bytes)⟩
     if (source = 0#u128 ∧ destination = mld.ALL_MLDV2_ROUTERS) ∨
-        addresses.any (fun address => decide (address.address = source)) = true then
+        addresses.held.any (fun address => decide (address.address = source)) = true then
       let effectiveGateway := (selectRoute6 rs destination effectiveNow).getD gateway
       (hop6Of effectiveGateway addresses destination).map fun hop =>
         { packet with nextHop := natBytes 16 hop.val }
     else none
   else none
 
-theorem revalidate_frame6_static_ipv4 (gateway : U128) (addresses : List Cidr6)
+theorem revalidate_frame6_static_ipv4 (gateway : U128) (addresses : Addresses6)
     (rs : List routes.Route6) (now : U64) (packet : StackBoundary.Frame)
     (hv4 : packet.nextHop.length = 4) :
     revalidate_frame6_static gateway addresses rs now packet = some packet := by
   simp only [revalidate_frame6_static, hv4, ↓reduceIte]
 
-theorem revalidate_frame6_static_bytes (gateway : U128) (addresses : List Cidr6)
+theorem revalidate_frame6_static_bytes (gateway : U128) (addresses : Addresses6)
     (rs : List routes.Route6) (now : U64) (packet out : StackBoundary.Frame)
     (h : revalidate_frame6_static gateway addresses rs now packet = some out) :
     out.bytes = packet.bytes := by
@@ -62,7 +62,7 @@ theorem revalidate_frame6_static_bytes (gateway : U128) (addresses : List Cidr6)
       · cases h
     · cases h
 
-theorem revalidate_frame6_static_eq_when_no_routes (gateway : U128) (addresses : List Cidr6)
+theorem revalidate_frame6_static_eq_when_no_routes (gateway : U128) (addresses : Addresses6)
     (now : U64) (packet : StackBoundary.Frame) :
     revalidate_frame6_static gateway addresses [] now packet =
       revalidate_frame6 gateway addresses packet := by
@@ -71,12 +71,13 @@ theorem revalidate_frame6_static_eq_when_no_routes (gateway : U128) (addresses :
 private theorem all_mldv2_routers_multicast : mld.ALL_MLDV2_ROUTERS.val / 2 ^ 120 = 255 := by
   unfold mld.ALL_MLDV2_ROUTERS; change 338963523518870617245727861364146307094 / 2 ^ 120 = 255; norm_num
 
-/-- When `addresses = []` (as in `Ip.configure6`), the only surviving IPv6
+/-- When no address is held (as in `Ip.configure6`), the only surviving IPv6
 frame is unspecified-source MLDv2 multicast `ALL_MLDV2_ROUTERS`, whose
 multicast delivery outranks both static IPv6 routes and `gateway6`. -/
-theorem revalidate_frame6_static_eq_when_no_addrs (gateway : U128)
+theorem revalidate_frame6_static_eq_when_no_addrs (gateway : U128) (configured : List Cidr6)
     (rs : List routes.Route6) (now : U64) (packet : StackBoundary.Frame) :
-    revalidate_frame6_static gateway [] rs now packet = revalidate_frame6 gateway [] packet := by
+    revalidate_frame6_static gateway ⟨[], configured⟩ rs now packet =
+      revalidate_frame6 gateway ⟨[], configured⟩ packet := by
   unfold revalidate_frame6_static revalidate_frame6; split
   · rfl
   · split
@@ -109,7 +110,7 @@ private theorem revalidated_owed_hop_static_spec
         then (hop6Of
             ((selectRoute6 (table.val.take host.routes6_len.val) header.destination now).getD
               host.config.gateway6)
-            (addresses.val.take host.v6_len.val) header.destination).map
+            ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩ header.destination).map
           (fun hop => .V6 (core.num.U128.to_be_bytes hop))
         else none) := by
   cases old with
@@ -157,7 +158,7 @@ theorem revalidated_frame6_static_spec
       Host.revalidated_owed_hop mem host .V6 slot message.hop now = ok chosen ∧
       let packet := frameAt message bs host.icmp.size.val slot.val
       chosen.map (fun hop => { packet with nextHop := addrOf hop }) =
-        revalidate_frame6_static host.config.gateway6 (addresses.val.take host.v6_len.val)
+        revalidate_frame6_static host.config.gateway6 ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩
           (table.val.take host.routes6_len.val) now packet := by
   let packet := frameAt message bs host.icmp.size.val slot.val
   have nextHop : packet.nextHop = addrOf message.hop := rfl
@@ -200,7 +201,7 @@ theorem revalidated_frame6_static_spec
       simp only [Option.bind_some, enough, version, true_and, ↓reduceIte, sourceEq, destinationEq]
       split
       · cases route : hop6Of ((selectRoute6 (table.val.take host.routes6_len.val) header.destination now).getD host.config.gateway6)
-            (addresses.val.take host.v6_len.val) header.destination with
+            ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩ header.destination with
         | none => simp only [Option.map_none]
         | some hop => simp only [Option.map_some, (addrOf_v6 hop).2]
       · simp only [Option.map_none]
@@ -220,7 +221,7 @@ structure RevalidatedOwed6Static
   start_eq : updated.icmp.start = host.icmp.start
   owes : Owes mem updated.icmp
     (fs.filterMap (revalidate_frame6_static host.config.gateway6
-      (addresses.val.take host.v6_len.val) (table.val.take host.routes6_len.val)
+      ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩ (table.val.take host.routes6_len.val)
       (core.cmp.impls.OrdU64.max now host.now)))
 
 /-- Exact theorem for the IPv6 pass of `Host.revalidate_owed`, `any_ip` off, under the existing storage and
@@ -238,7 +239,8 @@ theorem revalidate_owed6_static_spec
     ∃ (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
       RevalidatedOwed6Static mem host now addresses table fs updated := by
   obtain ⟨updated, run, frame, count, size, start, owes⟩ := native_revalidate_owed_checked mem laws
-    host now .V6 (revalidate_frame6_static host.config.gateway6 (addresses.val.take host.v6_len.val)
+    host now .V6 (revalidate_frame6_static host.config.gateway6
+        ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩
       (table.val.take host.routes6_len.val) (core.cmp.impls.OrdU64.max now host.now))
     (fun other same ms bs slot message hms hbs room bytes arena active stored fits => by
       rw [same] at hms hbs room bytes arena active fits ⊢

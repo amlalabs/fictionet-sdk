@@ -31,7 +31,7 @@ private theorem ip_within_told {ip out : StackDriven.IpState R MB} {report : Too
     (run : fictionet_layer_ip.Ip.path_too_big (StackEffect.Tx.ipMem R MB) ip now report = ok out) :
     IpWithin out (h ++ ipLessonCrossed (some report)) := by
   obtain ⟨l, rel, stamped⟩ := state
-  obtain ⟨_, _, told, _, next, at', onTime⟩ := ipNativeUnifiedRel_call_pathTooBig now report rel
+  obtain ⟨_, _, told, next, at', onTime⟩ := ipNativeUnifiedRel_call_pathTooBig now report rel
   obtain rfl := Library.ok_inj (told.symm.trans run)
   exact Within.grow stamped next at' onTime
 

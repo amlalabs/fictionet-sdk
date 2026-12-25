@@ -17,7 +17,7 @@ variable {R MB : Usize}
 /-- The message at the head of the ring passes the native check at `now`, and the path estimates of
 `q` are aged to `now`: by those estimates it is no longer than its link and its path allow. -/
 theorem ip_head_fits_of_check
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {now : U64} {entries active : Slice Pmtu6}
     {frame : StackBoundary.Frame} {rest : List StackBoundary.Frame}
     (mtu : 68 ≤ c.mtu.val) (pmax : PayloadMax c e4 e6 g4 g6 s q)

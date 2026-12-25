@@ -19,7 +19,7 @@ open scoped Classical
 at a host with fewer than `n` reassemblies. -/
 theorem V6ReassembledNested.settles
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {live : Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {live : Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {now : U64} {i : Usize} {k : Key} {entry : Reassembly}
     {r r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cast : fictionet_interface_packets.LinkCast}
     {made : Slice U8} {h : fictionet_proto_ip.ipv6.Packet} {at_f : Usize} {n : Nat}

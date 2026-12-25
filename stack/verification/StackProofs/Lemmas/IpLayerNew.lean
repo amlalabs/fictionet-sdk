@@ -393,7 +393,7 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
         simp [Slice.length, Std.Array.to_slice]
       rw [this, hdmv]
       exact hfitR⟩
-    (IpLayerHost.hostOf cfg [] [] [] [])
+    (IpLayerHost.hostOf cfg [] ⟨[], []⟩ [] [])
   let ip0 : StackEffect.StackIp R MB :=
     { host := { h0 with
         path_mtu_entries := need.path_mtu_entries

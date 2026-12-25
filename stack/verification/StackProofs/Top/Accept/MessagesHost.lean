@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {most : Nat} {p : List U8}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {most : Nat} {p : List U8}
 
 /-- The word of a packet at `i`. -/
 abbrev wordAt (p : List U8) (i : Nat) : U32 := ⟨BitVec.ofNat 32 (long p i)⟩

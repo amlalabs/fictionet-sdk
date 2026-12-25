@@ -325,13 +325,13 @@ theorem IpCombinedGuard.to_scope6 {allowNonemptyR6 : Bool} {ip : StackDriven.IpS
     · exact Or.inl hr6
     · exact Or.inr hicmp
 
-theorem IpCombinedGuard.of_ipInv_false {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpCombinedGuard.of_ipInv_false {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {ip : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 ip q) :
     IpCombinedGuard false ip :=
   Or.inl inv.routes6Empty
 
-theorem IpCombinedGuard.of_ipInv_true {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpCombinedGuard.of_ipInv_true {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {ip : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 ip q)
     (hlim : ip.host.route_limits.2 = 0#usize ∨ ip.host.icmp.len = 0#usize) :

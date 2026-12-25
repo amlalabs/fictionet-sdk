@@ -29,7 +29,7 @@ variable {R MB : Usize}
 side condition, preserving all legacy IPv4 and static-route IPv6 owed frames
 behind any dropped oversized IPv6 prefix. -/
 structure NativeSettleOwedUnagedPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64) (t : Nat)  where
   ring : icmp.Icmp (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
@@ -58,7 +58,7 @@ structure NativeSettleOwedUnagedPost
     { s with host := { s.host with icmp := ring, now := clock } } state
 
 private theorem native_front_fitting_loop_unaged
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (t : Nat) (active : Slice Pmtu6) (nowArg expiryArg : U64) :
     ∀ (fs : List StackBoundary.Frame) (s : StackDriven.IpState R MB) (q : Whole.State),
@@ -179,7 +179,7 @@ private theorem native_front_fitting_loop_unaged
 /-- Unaged native `Host.settle_owed` across the full `68..65535` device MTU
 range directly on `IpNativeEvolvedInv`. -/
 theorem settle_owed_native_unaged
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) (t : Nat) :
@@ -251,7 +251,7 @@ theorem settle_owed_native_unaged
 /-- On a link of fewer than 1280 octets no message owed is longer than its path allows: a path estimate
 is never below the link's size there (RFC 8201 4), and nothing owed is longer than the link. -/
 theorem owed_fits_of_lt_1280
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (small : c.mtu.val < 1280) :
@@ -266,7 +266,7 @@ theorem owed_fits_of_lt_1280
 
 /-- So settling the messages owed changes nothing in the host there, at any time. -/
 theorem settle_owed_of_lt_1280
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (small : c.mtu.val < 1280) (now : U64) :

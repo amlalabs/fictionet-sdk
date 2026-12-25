@@ -20,7 +20,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {most : Nat} {p : Slice U8}
+variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {most : Nat} {p : Slice U8}
 
 /-- An address of a single host, as UDP reads its octets. -/
 theorem udp_single_host {n : Nat} (some_ : n / 2 ^ 24 ≠ 0) (outside : n / 2 ^ 24 ≠ 127) (low : n / 2 ^ 24 < 224)

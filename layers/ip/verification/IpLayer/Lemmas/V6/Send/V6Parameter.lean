@@ -28,7 +28,7 @@ open scoped Classical
 /-- What `v6.parameter` leaves of `s` for the error `err` of the packet `p`, which the host `wide` accepts: the host
 `h'` and the Parameter Problem `owe`, if any. It goes from an address held, whatever more `wide` counts as its own. -/
 structure Parameter6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r4 : List routes.Route4) (r6 : List routes.Route6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128) (wide : HostConfig) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (problem : v6.Problem) (err : Ipv6Error)
     (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (owe : Option StackBoundary.Frame) : Prop
@@ -41,7 +41,7 @@ structure Parameter6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 /-- The Parameter Problem goes, or has a reason not to, or the ring of owed messages is full and nothing changes. -/
 theorem v6_parameter_routed
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r4 : List routes.Route4) (r6 : List routes.Route6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (problem : v6.Problem) (err : Ipv6Error)
@@ -78,7 +78,7 @@ theorem v6_parameter_routed
       (_ : h'.limit.last.val ≤ max s.host.limit.last.val now.val) (_ : Owes mem h'.icmp q.owed)
       (_ : h'.icmp.size = s.host.icmp.size) (_ : LimitInv h'.limit q.errors6)
       (_ : Icmp6ErrorForbidden a problem.group ∨
-        ¬ Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100)) ∨ e6 = [] ∨
+        ¬ Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100)) ∨ e6.held = [] ∨
         ∃ f, Reject6From wide (hostOf c e4 e6 g4 g6) ipChoices now.val q.errors6 (wire p.val) (cast != .Unicast) err
             (some f) ∧ ¬ ∃ hop, FirstHop (hostOf c e4 e6 g4 g6) q.paths (Whole.key6 f.bytes) hop)
       (_ : QuietError6 (hostOf c e4 e6 g4 g6) r4 r6 q now.val (wire p.val) (cast != .Unicast)),
@@ -247,7 +247,7 @@ theorem v6_parameter_routed
 /-- Without static routes the state after the call is again one between two calls. -/
 theorem v6_parameter_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (problem : v6.Problem) (err : Ipv6Error)

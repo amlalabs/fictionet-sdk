@@ -86,7 +86,7 @@ theorem arrive_goal_of_pre
 /-- After the `pre` events: the calls are still what the log takes and gives, the host clock is the log's
 latest time, the call's time is unchanged, and the `pre` events are at that time and on time. -/
 structure PreFacts (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l pre : List Whole.Ev) (h : List IpEv) (now : U64) : Prop where
   kept : Machines.Calls.Kept (Whole.wholeAnyIds4 H ipChoices) RfcFormIpReading.ipReading (l ++ pre) h
   now_eq : s1.host.now.val = (Whole.wholeAnyIds4 H ipChoices).latest (l ++ pre)
@@ -101,7 +101,7 @@ structure PreFacts (H : Whole.Hosts)
 /-- The `pre` events of an arrival leave a related state with the same clock, and are on time. -/
 theorem pre_facts
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {l pre : List Whole.Ev} {h : List IpEv}
     (now : U64) (t : Nat)
     (hrun : IpLayerRuns.Runs H ipChoices l q)
@@ -142,7 +142,7 @@ theorem pre_facts
 /-- The events before an arrival are steps of the host with nothing in or out, at the arrival's time. -/
 theorem steps_before_arrival
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {t : Nat}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {pre : List Whole.Ev}
     (hpre : IpLayerExpire.ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨
       IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) :
@@ -175,7 +175,7 @@ theorem steps_before_arrival
 settling. -/
 theorem pre_of_arrival
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat} {ct : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {t : Nat} {ct : Whole.State → Prop}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {l pre : List Whole.Ev}
     (hpre : IpLayerExpire.ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨
       IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre)
@@ -203,7 +203,7 @@ theorem pre_of_arrival
 state had not. -/
 theorem reasmV6Inv_of_pre4
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {t : Nat}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {pre : List Whole.Ev}
     (hpre : IpLayerExpire.ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨
       IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre)

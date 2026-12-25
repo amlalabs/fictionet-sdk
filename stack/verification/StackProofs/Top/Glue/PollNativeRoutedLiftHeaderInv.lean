@@ -29,7 +29,7 @@ variable {R MB : Usize}
 /-- Project `IpNativeRoutedInv` to `IpNativeEvolvedInv` by clearing the IPv4
 Redirect slot and dropping IPv4 route cache entries while keeping ALL IPv6
 route entries intact. -/
-theorem IpNativeRoutedInv.toEvolvedV6Only {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeRoutedInv.toEvolvedV6Only {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
@@ -94,7 +94,7 @@ theorem firstHop_v6_filter_iff {cfg : HostConfig} {st : HostPaths} {k : PathKey}
 /-- Routed counterpart of `IpNativeHeaderPost` on `IpNativeRoutedInv`, also
 recording `IpNativeStaticRoutes6Clean` preservation across `wrap`. -/
 structure IpNativeRoutedHeaderPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
@@ -160,7 +160,7 @@ structure IpNativeRoutedHeaderPost
 /-- Routed counterpart of `IpNativeHeaderRfcPost` on `IpNativeRoutedInv`
 (with `IpNativeStaticRoutes6Clean` preservation across `wrap`). -/
 structure IpNativeRoutedHeaderRfcPost
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
@@ -214,7 +214,7 @@ structure IpNativeRoutedHeaderRfcPost
 /-- Full native `68..65535` IPv4 `header` specification on `IpNativeRoutedInv`
 for arbitrary live static routes `r4`/`r6` and arbitrary `c.gateway4`. -/
 theorem ipNativeRoutedInv_header_v4
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
@@ -474,7 +474,7 @@ theorem ipNativeRoutedInv_header_v4
 
 /-- Full `68..65535` IPv4 `Whole.Step` header specification on `IpNativeRoutedInv` when `r4 = []`. -/
 theorem ipNativeRoutedInv_header_v4_rfc
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
@@ -533,7 +533,7 @@ theorem ipNativeRoutedInv_header_v4_rfc
 /-- Full `68..65535` IPv6 `header` specification on `IpNativeRoutedInv` for
 arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeRoutedInv_header_v6
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
@@ -612,7 +612,7 @@ theorem ipNativeRoutedInv_header_v6
 /-- Unconditional totality of `Host.header_for` on `IpNativeRoutedInv` across
 the full `68..65535` device MTU range and arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeRoutedInv_header_totality
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (rq : IpSend U32 Unit) :

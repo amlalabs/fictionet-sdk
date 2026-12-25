@@ -20,7 +20,7 @@ open scoped Classical
 
 /-- What `v4.quoted` hands up for the quote `q` of the ICMP error `w`: the quoted protocol
 `pr`, the specific destination `spec` and the errored record `te`, by name. -/
-structure QuotedUp (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+structure QuotedUp (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
     (g6 : List U128) (w q : List UInt8)
     (up : fictionet_interface_datagrams.Up
       (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -35,7 +35,7 @@ structure QuotedUp (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U
 
 theorem quoted_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)

@@ -29,7 +29,7 @@ structure IpAdmissionReads (mem : Mem) (host : HostState) (view : IpAdmissionVie
   addresses4 : ∃ slice, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok slice ∧
     host.v4_len.val ≤ slice.length ∧ view.addresses4 = slice.val.take host.v4_len.val
   addresses6 : ∃ slice, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok slice ∧
-    host.v6_len.val ≤ slice.length ∧ view.addresses6 = slice.val.take host.v6_len.val
+    host.v6_len.val ≤ slice.length ∧ view.addresses6 = ⟨slice.val.take host.v6_len.val, configuredCidrs host.six⟩
   routes4 : ∃ slice, mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref host.routes4 = ok slice ∧
     view.routes4 = slice.val.take host.routes4_len.val
   routes6 : ∃ slice, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok slice ∧
@@ -40,7 +40,7 @@ structure IpAdmissionReads6 (mem : Mem) (host : HostState) (view : IpAdmissionVi
   config : view.config = host.config
   stored : view.stored = host.now
   addresses6 : ∃ slice, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok slice ∧
-    host.v6_len.val ≤ slice.length ∧ view.addresses6 = slice.val.take host.v6_len.val
+    host.v6_len.val ≤ slice.length ∧ view.addresses6 = ⟨slice.val.take host.v6_len.val, configuredCidrs host.six⟩
   routes6 : ∃ slice, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok slice ∧
     view.routes6 = slice.val.take host.routes6_len.val
 

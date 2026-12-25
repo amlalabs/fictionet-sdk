@@ -20,7 +20,7 @@ namespace IpLayerV6
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
-theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
     (cast : fictionet_interface_packets.LinkCast) (unit : Slice U8)
     (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire unit.val)) :

@@ -20,7 +20,7 @@ variable {R MB : Usize}
 /-- IPv4 address classification uses the actual addresses and link cast
 when the low device MTU falls below the ConfigOk range. -/
 theorem ipNative_v4_unaddressed_classification
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (low : c.mtu.val < 576)
@@ -46,7 +46,7 @@ theorem ipNative_v4_unaddressed_classification
 /-- A native IPv4 transport refusal on an unaddressed datagram leaves the
 host unchanged. Address classification suppresses the ICMP response. -/
 theorem ipNative_v4_refused_unaddressed
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (low : c.mtu.val < 576)
@@ -88,7 +88,7 @@ actual clock advance and without enqueuing a reply. -/
 theorem ipNativeEvolvedAt_refused_v4_unaddressed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64) (dg : fictionet_interface_datagrams.Datagram (Slice U8))

@@ -19,7 +19,7 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 
 theorem firstHop6_provisional_of_routed
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {selected : Option U128}
     {src : List UInt8} {dst hop : U128} {tos : Nat}
@@ -54,7 +54,7 @@ theorem firstHop6_provisional_of_routed
 /-- The actual IPv6 wrap gives the typed selected-route event with unchanged
 persistent routes, an exact wire slice and the refreshed native readbacks. -/
 theorem ipNativeRoutedInv_wrap6_of_header
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}

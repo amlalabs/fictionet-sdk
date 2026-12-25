@@ -46,7 +46,7 @@ variable {R MB : Usize}
 selected `ConfiguredHop4 ... (some gw)` to `FirstHop (hostConfigWithStatic ...)`
 for arbitrary `r4` and `c.gateway4` (including `0#u32`). -/
 theorem routed_firstHop4_of_configuredHop4_some_operative
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src dst gw : U32} {tos : U8}
@@ -69,7 +69,7 @@ theorem routed_firstHop4_of_configuredHop4_some_operative
 /-- Provisional IPv4 positive first-hop bridge on `RoutedPaths` using
 `staticRoutePathView st redir false` (zero stale-route premise). -/
 theorem routed_firstHop4_of_configuredHop4_some_provisional
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src dst gw : U32} {tos : U8}
@@ -99,7 +99,7 @@ theorem routed_firstHop4_of_configuredHop4_some_provisional
 /-- Operational IPv4 `NoRoute` bridge on `RoutedPaths` for arbitrary `r4`
 and `c.gateway4` (including `0#u32`). -/
 theorem routed_no_firstHop4_of_configuredHop4_none_operative
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src dst : U32} {tos : U8}
@@ -124,7 +124,7 @@ theorem routed_no_firstHop4_of_configuredHop4_none_operative
 /-- Provisional IPv4 `NoRoute` bridge on `RoutedPaths` using
 `staticRoutePathView st redir false` (zero stale-route premise). -/
 theorem routed_no_firstHop4_of_configuredHop4_none_provisional
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src dst : U32} {tos : U8}
@@ -338,7 +338,7 @@ theorem ipNativeRoutedRuns_routes6Clean
 structure IpNativeRoutedAt
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
     (st : IpEvolvedState) : Prop where

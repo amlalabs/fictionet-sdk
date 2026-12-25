@@ -19,7 +19,7 @@ variable {R MB : Usize}
 longest-prefix routing at the clock and destination passed to the scan.
 The next-hop operation uses that same selection with Redirect precedence. -/
 theorem ipNative_next_hop4_at_exact_static_lookup
-    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {now : U64} {src dst : U32} {tos : U8} {selected hop : Option U32}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -58,7 +58,7 @@ private theorem redirect4_other_key {redir : Option (U32 × U32 × U8 × U32)} {
        UScalar.eq_of_val_eq (congrArg PathKey.tos same)⟩
 
 private theorem static_route4_firstHop_of_choice
-    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {src dst gateway hop : U32} {tos : U8}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -69,7 +69,7 @@ private theorem static_route4_firstHop_of_choice
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
     hop = gateway ∧ FirstHop cfg (staticRoutePathView q.paths (redirOf s.host) false) k
       (natBytes 4 hop.val) := by
-  have remote4 : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
+  have remote4 : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
     (direct4_indep c e4 e6 g4 g6 _ _).symm.trans remote
   rw [hop4WithStatic_of_remote_of_redirect_miss remote4 miss, gatewayHop4] at hopEq
   have legalGateway : bcastHop4 e4 gateway = false := by
@@ -91,7 +91,7 @@ private theorem static_route4_firstHop_of_choice
 /-- The native next-hop choice supplies a first hop in the provisional path
 view, preserving on-link and Redirect precedence for every table selection. -/
 theorem ipNative_route4_firstHop_of_choice
-    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {src dst hop : U32} {tos : U8} {selected : Option U32}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -111,9 +111,9 @@ theorem ipNative_route4_firstHop_of_choice
   | some gateway =>
       let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) (some gateway) none
       have directEq : direct cfg k.ipv6 k.source k.destination =
-          direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) :=
+          direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) :=
         direct4_indep c e4 e6 g4 g6 _ _
-      cases localDelivery : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
+      cases localDelivery : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
       | true =>
           have hopEq : hop = dst := by simpa [hop4WithStatic, localDelivery] using choice
           exact hopEq.symm ▸ FirstHop.onLink (directEq.trans localDelivery)
@@ -149,7 +149,7 @@ first hop, from any source: one only taken in counts as the host's own. On-link
 delivery and a matching Redirect take precedence even when the table scan finds
 a static gateway. -/
 theorem ipNative_route4_firstHop
-    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {now : U64} {src dst hop : U32} {tos : U8} {selected : Option U32}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -185,7 +185,7 @@ theorem ipNative_route4_firstHop
 gateway and its octets supply the provisional IPv4 first hop. A missing
 native Redirect for this key also gives a cache lookup miss in that view. -/
 theorem ipNative_static_route4_firstHop
-    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {now : U64} {src dst gateway hop : U32} {tos : U8}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -212,7 +212,7 @@ theorem ipNative_static_route4_firstHop
 /-- Header lookup at the native host clock uses the modeled state's aged
 clock, supplying the route and time evidence for the candidate routed event. -/
 theorem IpNativeEvolvedAt.static_route4_firstHop
-    {s : StackDriven.IpState R MB} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {s : StackDriven.IpState R MB} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop} {events : List IpEvolvedEv} {history : List IpEv}
     {st : IpEvolvedState} {src dst gateway hop : U32} {tos : U8}
