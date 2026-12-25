@@ -327,7 +327,10 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             Some(e) => e.df_mode,
             None => return Err(UdpSendError::InvalidHandle),
         };
-        self.ends_now(stack, at, df_mode, to, len)?;
+        // `?` has no translation in a function that lends a place.
+        if let Err(e) = self.ends_now(stack, at, df_mode, to, len) {
+            return Err(e);
+        }
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
