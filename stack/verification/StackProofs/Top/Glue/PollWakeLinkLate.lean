@@ -19,7 +19,7 @@ namespace StackGlue.Poll
 deadline. -/
 theorem configuredLinkStage_wake_late {R MB : Usize} {cfg : _root_.Link.Calls.Config} {mtu : U32}
     {medium : fictionet_layer_link.Medium} {link : StackDriven.LinkState} {clock : U64} {l : List LinkConfigEv}
-    {h : List PollLinkEv} (staged : (configuredLinkStagedClockLaws R MB cfg mtu medium).Stage link clock l h)
+    {h : List PollLinkEv} (staged : (configuredLinkStagedClockLaws R MB cfg mtu medium True).Stage link clock l h)
     (free : LinkEffect.deferredAt link.deferred link.now = false) (none_ : NoAnycast l) :
     ∃ w, StackHeadlineJoin.linkTakes.LayerInst.wake link = ok w ∧
       ∀ t, ¬ Ahead cfg l (t + 1) → w.val ≠ U64.max ∧ w.val ≤ t := by
@@ -43,14 +43,14 @@ theorem PublicReached.link_wake_late {p : PublicProfile} {state : p.State} {m : 
   change ∃ w, StackHeadlineJoin.linkTakes.LayerInst.wake (unlimitedStack state.ifaceState.stack).link = ok w ∧ _
   rcases reached.lower.lower with staged | aligned
   · have stage := staged.link
-    change ((configuredLinkStagedClockLaws p.R p.MB m.base.linkCfg m.base.mtu m.base.medium).cast
+    change ((configuredLinkStagedClockLaws p.R p.MB m.base.linkCfg m.base.mtu m.base.medium True).cast
       m.base.linkRel.symm).Stage _ _ _ _ at stage
     rw [LinkStagedClockLaws.cast_stage] at stage
     exact configuredLinkStage_wake_late stage free none_
   · have rel := aligned.link
     rw [m.base.linkRel] at rel
     exact configuredLinkStage_wake_late
-      ((configuredLinkStagedClockLaws p.R p.MB m.base.linkCfg m.base.mtu m.base.medium).of_rel rel) free none_
+      ((configuredLinkStagedClockLaws p.R p.MB m.base.linkCfg m.base.mtu m.base.medium True).of_rel rel) free none_
 
 #print axioms PublicReached.link_wake_late
 

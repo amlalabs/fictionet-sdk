@@ -9,6 +9,7 @@ After a settings call the stack's Link is behind the clock its log has come to. 
 stands at the log, no later than the stack's clock. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open LinkLayerForm
 
 set_option autoImplicit false
 
