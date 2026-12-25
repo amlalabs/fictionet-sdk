@@ -145,7 +145,7 @@ private theorem RoundsSteps.along {start : p.State} {before : Bool}
 private theorem PhaseSteps.along {start : p.State} {before : Bool}
     (made : PhaseSteps p isIp udpEmpty tcpIdle now start before steps) : TurnsAlong start.ifaceState steps := by
   cases made with
-  | full _ made => exact made.along
+  | full _ made _ => exact .append made.along (by simp [TurnsAlong])
   | ready drained made rounds =>
     exact .append made.along (rounds.along.after ((along_kept (isIp := isIp) _).drain drained rfl))
 

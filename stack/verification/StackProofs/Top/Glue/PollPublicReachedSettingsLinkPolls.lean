@@ -461,7 +461,7 @@ private theorem until_blocked_keeps_link (K : LinkKeeps Kept) {isIp udpEmpty tcp
     | stop ran => exact egress_round_keeps_link K ran
     | next ran _ ih => exact fun h => ih (egress_round_keeps_link K ran h)
   cases run with
-  | full lower _ => exact lower_drain_keeps_link K lower ready
+  | full lower _ => exact (lower_drain_keeps_link K lower ready :)
   | ready lower turns => exact rounds turns (lower_drain_keeps_link K lower ready)
 
 private theorem egress_loop_keeps_link (K : LinkKeeps Kept)

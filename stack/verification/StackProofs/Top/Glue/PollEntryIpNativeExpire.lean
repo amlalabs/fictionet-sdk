@@ -37,9 +37,9 @@ theorem ipNativeEvolvedCleanRel_expire
   have open_ : ∀ kr ∈ st.q.reasm, ¬ ∃ n z, Finished kr.2 n z := fun kr member ⟨n, z, finished⟩ => by
     have held := (ipNativeEvolvedRuns_specInv atSt.runsInit).2 kr.1 kr.2 n z member finished
     rw [atSt.inv.heldNone] at held; simp at held
-  obtain ⟨post, last, events, sp⟩ := ipNativeEvolvedInv_expire (callNow now)
-    atSt.cfgBase atSt.hostConfig_eq atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq atSt.inv atSt.v6_entries
-    clean4 open_ (by rw [callNow_val]; exact hClk) below plain4
+  obtain ⟨post, last, events, sp⟩ := ipNativeEvolvedInv_expire (plain4 := plain4) (callNow now)
+    (by rw [atSt.cfgBase]) atSt.hostConfig_eq atSt.routes4Eq atSt.routes6Eq atSt.inv atSt.v6_entries
+    clean4.noStaleRoute4 clean4.toRoutes4NoBcastTie open_ (by rw [callNow_val]; exact hClk) below
   have same : last.SameSettings st := ipNativeEvolvedRuns_same sp.runs
     fun ev member => ⟨_, (sp.silent ev member).2.2.2.2⟩
   have steps : NativeTimedSteps c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l st now post last events := {
@@ -54,7 +54,7 @@ theorem ipNativeEvolvedCleanRel_expire
       exact (same.hostConfig sp.sameMeta.1 sp.sameMeta.2.1 sp.sameMeta.2.2.2.2.1).trans atSt.hostConfig_eq
     inv3 := by rw [same.groups4, same.groups6]; exact sp.inv
     inv6_2 := by rw [same.groups4, same.groups6]; exact sp.inv6
-    clean3 := sp.clean
+    clean3 := clean4.of_same_redir_routes sp.redir_eq (congrArg HostPaths.routes sp.sameMeta.2.2.2.2.2.2)
     now_or := by
       by_cases none_ : events = []
       · exact .inl (congrArg (·.host.now) (sp.none_expired none_).1)
