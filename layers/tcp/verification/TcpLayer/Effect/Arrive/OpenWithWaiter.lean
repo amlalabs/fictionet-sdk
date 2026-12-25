@@ -50,8 +50,7 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
       evalTactic (← `(tactic| (
         have same := (Library.ok_pair_inj $arg).2
         rw [← same]
-        first | assumption |
-          $text:tactic | keeps_row)))
+        first | assumption | ($text:tactic) | keeps_row)))
     else if head == ``Bind.bind || head == ``Aeneas.Std.bind then
       let operation := lhs.getArg! (lhs.getAppNumArgs - 2)
       let frameName := match operation.consumeMData.getAppFn with
@@ -66,8 +65,7 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
         evalTactic (← `(tactic| (
           obtain ⟨next, operated, $h:ident⟩ := Library.bind_ok_inv $arg
           have kept := $(mkIdent frame) operated
-          have waiterKept : Keeps next $sourceTerm := kept.trans (by first | assumption |
-            $text:tactic | keeps_row))))
+          have waiterKept : Keeps next $sourceTerm := kept.trans (by first | assumption | ($text:tactic) | keeps_row))))
       else if operation.isAppOf ``ite &&
           ((← inferType operation).find? (·.isConstOf ``fictionet_layer_tcp.conn.Receiving)).isSome then
         evalTactic (← `(tactic| stamps_step $h:ident at $(← rowRead operation)))
@@ -84,8 +82,7 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
     else if head == ``fictionet_layer_tcp.arrive.Conn.arrive_open_general then
       evalTactic (← `(tactic| (
         have kept := arrive_open_general_waiter $arg
-        exact kept.trans (by first | assumption |
-            $text:tactic | keeps_row))))
+        exact kept.trans (by first | assumption | ($text:tactic) | keeps_row))))
     else if ← isMatcher head then
       evalTactic (← `(tactic| split at $h:ident))
     else
