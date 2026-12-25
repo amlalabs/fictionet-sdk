@@ -1,5 +1,6 @@
 import LinkWork.NeighbourCalls
 import LinkWork.Loops.NeighbourWork
+import LinkWork.Loops.UnheldSearch
 import FictionetLayerLinkCounted.discovery_Link_remove_router_loop
 import FictionetLayerLinkCounted.discovery_Link_apply6
 
@@ -17,7 +18,7 @@ private noncomputable def victimWork : Nat :=
     nonconstant subcalls are supplied separately. -/
 noncomputable def apply6_bound (F G : Nat) : Nat :=
   5 + 98 + F + 10 + 4 + 5 + victimWork +
-    2 * discovery.Link.give_up_place.cost + 3 * discovery.Link.note_ns_evicted.cost +
+    2 * discovery.Link.give_up_place.cost + 3 * noteWork + 2 * 10 +
     8 * discovery.active_at.cost + 4 * discovery.same_reach.cost + 4 * G
 
 theorem discovery.Link.apply6_work (self : ArrayLink) (now : U64) (address : U128)
@@ -41,6 +42,8 @@ theorem discovery.Link.apply6_work (self : ArrayLink) (now : U64) (address : U12
   have claimCost := discovery.Link.claim_of_configured_work
   have victimCost : ∀ s claim, Bounded (nd.Nd.victim Mem s claim) victimWork :=
     nd.Nd.victim_configured_work
+  have noteCost := discovery.Link.note_ns_evicted_work Mem
+  have askedCost := unheld.Unheld.asked_work
   unfold discovery.Link.apply6 apply6_bound
   bound_walk
   bound_prep

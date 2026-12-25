@@ -207,6 +207,10 @@ theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink
               rw [hms] at hmem; exact hmem
           · refine Or.inr ⟨fun nb hnb => uncached_set (i := place.val) (n' := n1) h2.1 (fun _ => h2.1 n hn_mem hnz) nb
               (by change nb ∈ c_arr.val at hnb; rwa [hc_val] at hnb), h2.2⟩
+        case nsSourced =>
+          change NsSourced _ c_arr.val _
+          rw [hc_val]
+          exact inv.ns_sourced.write _ (inv.ns_sourced.rows n hn_mem)
         case cacheSpacedLeSince =>
           intro nb hnb hnbz l hl; change nb ∈ c_arr.val at hnb; rw [hc_val] at hnb
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb

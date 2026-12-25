@@ -42,6 +42,7 @@ public import FictionetLayerLink.Groups.ndwire_DESTINATION
 public import FictionetLayerLink.Groups.ndwire_be128_loop
 public import FictionetLayerLink.Groups.ndwire_ICMP6
 public import FictionetLayerLink.Groups.ndwire_envelope_loop
+public import FictionetLayerLink.Groups.unheld_Lost
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.ArpOut
@@ -82,6 +83,8 @@ public import FictionetLayerLink.Groups.nd_in_state
 public import FictionetLayerLink.Groups.nd_same
 public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_DELAY_FIRST_PROBE_TIME_MS
+public import FictionetLayerLink.Groups.unheld_PLACES
+public import FictionetLayerLink.Groups.unheld_Unheld_asked
 public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_first_empty_loop
 public import FictionetLayerLink.Groups.nd_place_age
@@ -92,7 +95,10 @@ public import FictionetLayerLink.Groups.nd_Nd_victim_loop
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.discovery_same_reach
+public import FictionetLayerLink.Groups.unheld_before
+public import FictionetLayerLink.Groups.unheld_Unheld_oldest_loop
 public import FictionetLayerLink.Groups.when_latest
+public import FictionetLayerLink.Groups.unheld_Unheld_note
 public import FictionetLayerLink.Groups.discovery_Link_note_ns_evicted
 public import FictionetLayerLink.Groups.Link_schedule
 public import FictionetLayerLink.Groups.discovery_Link_resolve_owed_na_loop
@@ -256,6 +262,8 @@ public import FictionetLayerLink.Groups.NOTHING_OWED
 public import FictionetLayerLink.Groups.station_allowed
 public import FictionetLayerLink.Groups.Link_set_hardware_addr
 public import FictionetLayerLink.Groups.Link_hardware_addr
+public import FictionetLayerLink.Groups.unheld_Lost_Insts_CoreCloneClone_clone
+public import FictionetLayerLink.Groups.unheld_Unheld_NONE
 public import FictionetLayerLink.Groups.nd_Dest6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Router6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Neighbour6_Insts_CoreCloneClone_clone
@@ -448,6 +456,7 @@ public import FictionetLayerLink.Groups.nd_Dest6_Insts_CoreCmpEq_assert_fields_a
 public import FictionetLayerLink.Groups.nd_Claim_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Claim_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.nd_Claim_Insts_CoreCmpPartialEqClaim_eq
+public import FictionetLayerLink.Groups.unheld_Unheld_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Nd_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Nd_own_in
 public import FictionetLayerLink.Groups.nd_Nd_first_hop
@@ -460,3 +469,5 @@ public import FictionetLayerLink.Groups.ndwire_LinkOption_Insts_CoreCloneClone_c
 public import FictionetLayerLink.Groups.ndwire_LinkOption_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.ndwire_LinkOption_Insts_CoreCmpPartialEqLinkOption_eq
 public import FictionetLayerLink.Groups.ndwire_NdOut_Insts_CoreCloneClone_clone
+public import FictionetLayerLink.Groups.unheld_Lost_Insts_CoreMarkerCopy
+public import FictionetLayerLink.Groups.unheld_Unheld_Insts_CoreCloneClone

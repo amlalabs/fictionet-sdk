@@ -22,6 +22,7 @@ use fictionet_proto_link::ndp;
 
 use crate::When;
 use crate::memory::Memory;
+use crate::unheld::Unheld;
 
 /// How many neighbours the IPv6 Neighbor Cache holds by default
 /// (`Config::neighbours6`).
@@ -721,7 +722,7 @@ pub struct Neighbour6 {
     pub want_ns: Solicit,
     /// The time this neighbour's next solicitation is spaced from (RFC 4861
     /// section 7.3.3): when its last solicitation went, or, for an entry
-    /// created since, `Nd::ns_unheld` at its creation, which is no earlier
+    /// created since, what `Nd::ns_unheld` had for it, which is no earlier
     /// than any solicitation to the same address from an entry evicted or
     /// deleted before.
     pub ns_spaced_from: When,
@@ -1047,10 +1048,9 @@ pub struct Nd<M: Memory> {
     pub rs_delay: u64,
     /// When the last Router Solicitation went.
     pub last_rs: When,
-    /// The latest spacing base of any evicted or deleted neighbour: a new
-    /// entry's solicitations are spaced from it (RFC 4861 section 7.3.3
-    /// spacing across cache eviction).
-    pub ns_unheld: When,
+    /// When the neighbours without an entry were last asked for: a new entry's
+    /// solicitations are spaced from it (RFC 4861 section 7.3.3).
+    pub ns_unheld: Unheld,
     /// The place the next new destination takes when none is empty: old
     /// entries are collected in turn (RFC 4861 section 5.3).
     pub dest_next: usize,
@@ -1159,7 +1159,7 @@ impl<M: Memory> Nd<M> {
             enabled_at: 0,
             rs_delay: 0,
             last_rs: When::Never,
-            ns_unheld: When::Never,
+            ns_unheld: Unheld::NONE,
             dest_next: 0,
             base_reachable_ms: REACHABLE_TIME_MS,
             reachable_ms,

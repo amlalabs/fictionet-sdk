@@ -75,11 +75,6 @@ def apply6Restamp (moved : Bool) (confirmed : discovery.Confirmed) (reach : nd.R
     (solicit : nd.Solicit) : Bool :=
   moved || (LinkLayerNdCore.readConfirmed confirmed && apply6IsReachable reach) || (!moved && apply6Solicits solicit)
 
-/-- The solicitation spacing the row starts from: the link's unheld time for
-a fresh row, else the row's own. -/
-def apply6NsFrom (fresh : Bool) (unheld : When) (before : nd.Neighbour6) : When :=
-  if fresh then unheld else before.ns_spaced_from
-
 /-- The last confirmation the row had: none for a fresh row. -/
 def apply6Kept (fresh : Bool) (before : nd.Neighbour6) : When :=
   if fresh = true then .Never else before.confirmed
@@ -120,7 +115,7 @@ inductive Apply6Evict (s1 : Link M A N O N6 R6 D6 Ow OU) (fresh : Bool) (before 
     Link M A N O N6 R6 D6 Ow OU → Prop
   | note {s1' s2 : Link M A N O N6 R6 D6 Ow OU} (isFresh : fresh = true) (held : before.address ≠ 0#u128)
       (giveUp : discovery.Link.give_up_place mem s1 before = ok (true, s1'))
-      (run : discovery.Link.note_ns_evicted mem s1' before.ns_spaced_from = ok s2) :
+      (run : discovery.Link.note_ns_evicted mem s1' before = ok s2) :
       Apply6Evict s1 fresh before s2
   | keep (spare : ¬ (fresh = true ∧ before.address ≠ 0#u128)) : Apply6Evict s1 fresh before s1
 
@@ -178,17 +173,20 @@ theorem resolution_for_state {s resolved : Link M A N O N6 R6 D6 Ow OU}
 
 /-- Writing the entry `en` into row `slot` of `s1` (`fresh` when the cache
 did not hold the address): the old row `before`, the eviction step (`s2`),
-whether the entry kept its state (`same`), the timers, and `finish_apply6`
-with the new row. -/
+whether the entry kept its state (`same`), the time its solicitations are
+spaced from (`spacedFrom`), the timers, and `finish_apply6` with the new row. -/
 structure Apply6Place (s1 : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U128) (en : nd.Entry)
     (actions : nd.Actions) (confirmed : discovery.Confirmed) (fresh : Bool) (slot : Usize)
     (sl : Slice nd.Neighbour6) (before : nd.Neighbour6) (s2 : Link M A N O N6 R6 D6 Ow OU) (same : Bool)
-    (since deadline : U64) (sent : U8) (token : U64) (resolved s' : Link M A N O N6 R6 D6 Ow OU) : Prop where
+    (since deadline : U64) (sent : U8) (token : U64) (spacedFrom : When)
+    (resolved s' : Link M A N O N6 R6 D6 Ow OU) : Prop where
   slice : mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s1.nd.cache = ok sl
   row : Slice.index_usize sl slot = ok before
   evict : Apply6Evict mem s1 fresh before s2
   sameReach : discovery.same_reach before.entry.reach en.reach = ok same
   room : apply6Exhausted s1.resolution_serial en.reach (apply6Moved fresh before same) = false
+  spacing : (if fresh = true then unheld.Unheld.asked s2.nd.ns_unheld address
+    else ok before.ns_spaced_from) = ok spacedFrom
   stamp : Apply6Stamp now resolved.nd.reachable_ms en.reach before (apply6Moved fresh before same)
     (apply6Restamp (apply6Moved fresh before same) confirmed en.reach actions.solicit)
     since deadline sent
@@ -198,7 +196,7 @@ structure Apply6Place (s1 : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : 
     { address, entry := en, since, deadline, sent, failed := false,
       resolution := token,
       want_ns := apply6WantNs actions.solicit (apply6Moved fresh before same) before.want_ns,
-      ns_spaced_from := apply6NsFrom fresh s2.nd.ns_unheld before
+      ns_spaced_from := spacedFrom
       confirmed := apply6Confirmed now en.reach fresh before
         (apply6Restamp (apply6Moved fresh before same) confirmed en.reach actions.solicit) } = ok s'
 
@@ -213,7 +211,7 @@ inductive Apply6Rest (s1 : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
       (found : pl < len)
       (slice : mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s1.nd.cache = ok sl)
       (row : Slice.index_usize sl pl = ok evicted)
-      (note : discovery.Link.note_ns_evicted mem s1 evicted.ns_spaced_from = ok s2)
+      (note : discovery.Link.note_ns_evicted mem s1 evicted = ok s2)
       (borrow : mem.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut s2.nd.cache = ok (sl2, back))
       (clear : Slice.update sl2 pl nd.NO_NEIGHBOUR6 = ok sl3) :
       Apply6Rest s1 now address actions confirmed pl len none
@@ -261,20 +259,21 @@ inductive Apply6Rest (s1 : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
   /-- An entry for an address the cache does not hold: row `v` is taken. -/
   | fresh {en : nd.Entry} {claim : nd.Claim} {v : Usize} {sl : Slice nd.Neighbour6}
       {before : nd.Neighbour6} {s2 : Link M A N O N6 R6 D6 Ow OU} {same : Bool}
-      {since deadline : U64} {sent : U8} {token : U64} {resolved s' : Link M A N O N6 R6 D6 Ow OU}
+      {since deadline : U64} {sent : U8} {token : U64} {spacedFrom : When}
+      {resolved s' : Link M A N O N6 R6 D6 Ow OU}
       (missing : pl = len)
       (claimOf : discovery.Link.claim_of mem s1 address actions.solicit = ok claim)
       (victim : nd.Nd.victim mem s1.nd claim = ok v) (spare : v ≠ len)
       (place : Apply6Place mem s1 now address en actions confirmed true v sl before s2 same
-        since deadline sent token resolved s') :
+        since deadline sent token spacedFrom resolved s') :
       Apply6Rest s1 now address actions confirmed pl len (some en) s'
   /-- An entry for an address the cache holds at row `pl`: the row is updated. -/
   | update {en : nd.Entry} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
       {s2 : Link M A N O N6 R6 D6 Ow OU} {same : Bool} {since deadline : U64} {sent : U8}
-      {token : U64} {resolved s' : Link M A N O N6 R6 D6 Ow OU}
+      {token : U64} {spacedFrom : When} {resolved s' : Link M A N O N6 R6 D6 Ow OU}
       (found : pl ≠ len)
       (place : Apply6Place mem s1 now address en actions confirmed false pl sl before s2 same
-        since deadline sent token resolved s') :
+        since deadline sent token spacedFrom resolved s') :
       Apply6Rest s1 now address actions confirmed pl len (some en) s'
 
 /-- The effect relation of `discovery::Link::apply6`. -/
@@ -357,21 +356,6 @@ private theorem want_ite (sol : nd.Solicit) (moved : Bool) (kept : nd.Solicit) :
       else ok sol : Result nd.Solicit) = ok (apply6WantNs sol moved kept) := by
   cases sol <;> cases moved <;> rfl
 
-private theorem ns_ite {c : Prop} [Decidable c] {unheld : When} {before : nd.Neighbour6} :
-    (if c then ok unheld else ok before.ns_spaced_from : Result When) =
-      ok (apply6NsFrom (decide c) unheld before) := by
-  by_cases hc : c
-  · rw [ite_eq_left hc]
-    simp [apply6NsFrom, hc]
-  · rw [ite_eq_right hc]
-    simp [apply6NsFrom, hc]
-
-private theorem ns_of {c : Prop} [Decidable c] {unheld z : When} {before : nd.Neighbour6}
-    (h : (if c then ok unheld else ok before.ns_spaced_from : Result When) = ok z) :
-    z = apply6NsFrom (decide c) unheld before := by
-  rw [ns_ite, ok.injEq] at h
-  exact h.symm
-
 private theorem routers_of {s s1 : Link M A N O N6 R6 D6 Ow OU} {address : U128} {routers : nd.Routers}
     (h : (if apply6Removes routers = true then discovery.Link.remove_router mem s address
       else ok s) = ok s1) :
@@ -410,6 +394,11 @@ private theorem sent_kept {moved : Bool} {confirmed : discovery.Confirmed} {reac
   · rfl
   · exact absurd (by simp [apply6Restamp]) kept
 
+private theorem asked_pair {α : Type} {c : Prop} [Decidable c] {s s' : α} {asked : Result When} {own from_ : When} :
+    (if c then (do let time ← asked; ok (s, time)) else ok (s, own)) = ok (s', from_) ↔
+      s = s' ∧ (if c then asked else ok own) = ok from_ := by
+  by_cases taken : c <;> simp [taken, Library.bind_eq_ok, and_comm]
+
 set_option hygiene false in
 local macro "read_exhaustion" : tactic => `(tactic| (
     replace h := Library.bind_ok_inv h
@@ -424,11 +413,9 @@ local macro "read_exhaustion" : tactic => `(tactic| (
       (apply6Moved (decide (pl = len)) before same) = true then ok s1 else _) = ok s' at h))
 
 set_option hygiene false in
-/-- Reads the post-eviction write tail (from `same_reach` through `finish_apply6`)
-given `hsl`, `hbefore`, and `evict`, producing `place : Apply6Place … (decide (pl = len)) …`. -/
+/-- Reads the post-eviction write tail (up to `finish_apply6`)
+given `hsl`, `hbefore`, `evict` and `spacing`, producing `place : Apply6Place … (decide (pl = len)) …`. -/
 local macro "place_tail_to_run" : tactic => `(tactic| (
-    replace h := Library.bind_ok_inv h
-    obtain ⟨nsf, hns, h⟩ := h
     replace h := Library.bind_ok_inv h
     obtain ⟨⟨w, b3⟩, hw, h⟩ := h
     try simp only [uncurry_apply_pair] at h
@@ -454,7 +441,6 @@ local macro "place_tail_to_run" : tactic => `(tactic| (
     replace h := Library.bind_ok_inv h
     obtain ⟨⟨resolvedState, i1, i2, last⟩, ht, h⟩ := h
     try simp only [uncurry_apply_pair] at h
-    obtain rfl := ns_of hns
     obtain ⟨rfl, rfl⟩ : w = actions.solicit ∧ b3 = !apply6Solicits actions.solicit := by
       cases hsol : actions.solicit <;> simp only [hsol, ok.injEq, Prod.mk.injEq] at hw <;>
         obtain ⟨rfl, rfl⟩ := hw <;> exact ⟨rfl, rfl⟩
@@ -530,13 +516,12 @@ local macro "place_tail_to_run" : tactic => `(tactic| (
           (ite_eq_right hc).symm⟩
     obtain ⟨⟨rfl, stamp⟩, rfl⟩ := result
     have place := Apply6Place.mk (mem := mem) (slice := hsl) (row := hbefore) (evict := evict)
-      (sameReach := hsame) (room := room) (stamp := stamp) (allocation := allocation) (finish := h)))
+      (sameReach := hsame) (room := room) (spacing := by simpa only [decide_eq_true_eq] using spacing) (stamp := stamp) (allocation := allocation) (finish := h)))
 
 set_option hygiene false in
 /-- From `place : Apply6Place … (decide (pl = len)) …`, builds the post-eviction
-write tail (from `same_reach` through `finish_apply6`). -/
+write tail (after the time the row is spaced from, up to `finish_apply6`). -/
 local macro "place_tail_of_run" : tactic => `(tactic| (
-    refine Library.bind_eq_ok.mpr ⟨_, ns_ite, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨(actions.solicit, !apply6Solicits actions.solicit), ?_, ?_⟩
     · cases hsol : actions.solicit <;> rfl
     try simp only [uncurry_apply_pair]
@@ -678,6 +663,9 @@ theorem apply6_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
             obtain ⟨s2, hnote, h⟩ := Library.bind_ok_inv h
             have evict : Apply6Evict mem s1 (decide (pl = len)) before s2 :=
               .note (decide_eq_true missing) hcond.2 hgive hnote
+            obtain ⟨⟨_, spacedFrom⟩, spaced, h⟩ := Library.bind_ok_inv h
+            obtain ⟨rfl, spacing⟩ := asked_pair.mp spaced
+            simp only [uncurry_apply_pair] at h
             place_tail_to_run
             rw [decide_eq_true missing] at place
             exact .kept settle (.fresh missing hclaim hv spare place)
@@ -689,6 +677,7 @@ theorem apply6_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
                 (by simpa only [decide_eq_true missing] using room) hcond.2 hgive)
         · have evict : Apply6Evict mem s1 (decide (pl = len)) before s1 :=
             .keep (by simpa [missing] using hcond)
+          obtain ⟨spacedFrom, spacing, h⟩ := Library.bind_ok_inv h
           place_tail_to_run
           rw [decide_eq_true missing] at place
           exact .kept settle (.fresh missing hclaim hv spare place)
@@ -706,6 +695,7 @@ theorem apply6_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
       replace h := ite_ok_neg hcond_false h
       have evict : Apply6Evict mem s1 (decide (pl = len)) before s1 :=
         .keep (by simp [found])
+      obtain ⟨spacedFrom, spacing, h⟩ := Library.bind_ok_inv h
       place_tail_to_run
       rw [decide_eq_false found] at place
       exact .kept settle (.update found place)
@@ -796,7 +786,7 @@ theorem apply6_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
       refine Library.bind_eq_ok.mpr ⟨_, giveUp, ?_⟩
       try simp only [uncurry_apply_pair]
       exact ite_intro_neg Bool.false_ne_true rfl
-    | @fresh en claim v sl before s2 same since deadline sent token resolved _ missing claimOf victim spare place =>
+    | @fresh en claim v sl before s2 same since deadline sent token spacedFrom resolved _ missing claimOf victim spare place =>
       try simp only []
       refine Library.bind_eq_ok.mpr ⟨_, settle.size, ?_⟩
       refine ite_intro_pos missing ?_
@@ -804,6 +794,8 @@ theorem apply6_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
       refine Library.bind_eq_ok.mpr ⟨_, victim, ?_⟩
       refine ite_intro_neg spare ?_
       rw [← decide_eq_true missing] at place
+      have spacing := place.spacing
+      simp only [decide_eq_true_eq] at spacing
       refine Library.bind_eq_ok.mpr ⟨_, place.slice, ?_⟩
       refine Library.bind_eq_ok.mpr ⟨_, place.row, ?_⟩
       refine Library.bind_eq_ok.mpr ⟨_, place.sameReach, ?_⟩
@@ -817,11 +809,14 @@ theorem apply6_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
         try simp only [uncurry_apply_pair]
         refine ite_intro_pos (by simp) ?_
         refine Library.bind_eq_ok.mpr ⟨_, noteRun, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨(_, _), asked_pair.mpr ⟨rfl, spacing⟩, ?_⟩
+        simp only [uncurry_apply_pair]
         place_tail_of_run
       | keep spareEv =>
         refine ite_intro_neg (by simpa using spareEv) ?_
+        refine Library.bind_eq_ok.mpr ⟨_, spacing, ?_⟩
         place_tail_of_run
-    | @update en sl before s2 same since deadline sent token resolved _ found place =>
+    | @update en sl before s2 same since deadline sent token spacedFrom resolved _ found place =>
       try simp only []
       refine Library.bind_eq_ok.mpr ⟨_, settle.size, ?_⟩
       refine ite_intro_neg found ?_
@@ -838,6 +833,7 @@ theorem apply6_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
         | keep => rfl
       subst hEvEq
       refine ite_intro_neg (by simp [found]) ?_
+      refine Library.bind_eq_ok.mpr ⟨_, by simpa only [decide_eq_true_eq] using place.spacing, ?_⟩
       place_tail_of_run
 
 /-- The effect lemma of `discovery::Link::apply6`, the only proof that unfolds it. -/
