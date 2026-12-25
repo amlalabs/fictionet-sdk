@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.EndTcpCalls
-import StackProofs.Top.Accept.TellsTcpOpen
+import StackProofs.Top.Accept.TellsTcpConnect
+import StackProofs.Top.Accept.TellsTcpListen
 import StackProofs.Top.Accept.TellsTcpRead
 import StackProofs.Top.Accept.TellsTcpRecvConsume
 import StackProofs.Top.Accept.TellsTcpSend
@@ -12,8 +13,7 @@ import StackProofs.Top.Accept.TellsUdpTaken
 
 `tellsJoined` names them, by what the program sees of the call. `tellsCall_joined` is `TellsCall` for each.
 
-NOT PROVED, so `false` in `tellsJoined`: `listen` and `connect` refused (`TellsTcpListenRefused`, `TellsTcpConnectRefused`,
-`TellsTcpConnectBusy` and `TellsTcpOpenRefused` have the reasons, not joined here); `accept` that handed a connection over or was refused; `send_room`,
+NOT PROVED, so `false` in `tellsJoined`: `accept` that handed a connection over or was refused; `send_room`,
 `send_written` and `consume` of TCP; `bind` of a UDP socket refused for its address; what is sent at UDP. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -26,13 +26,14 @@ open StackGlue.Poll
 
 /-- The calls whose answer is proved to be true of the records. -/
 def tellsJoined : ProgramCall → Bool
-  | .tcpListen _ _ (.Ok ()) | .tcpConnect _ _ _ (.Ok ()) | .tcpAccept _ (.Ok none) _ => true
-  | .tcpListen .. | .tcpConnect .. | .tcpAccept .. | .tcpRoom .. | .tcpWritten .. | .tcpConsume ..
+  | .tcpAccept _ (.Ok none) _ => true
+  | .tcpAccept .. | .tcpRoom .. | .tcpWritten .. | .tcpConsume ..
   | .udpBind _ _ (.Err .NotLocal) | .udpSend .. | .udpRoom .. | .udpWritten .. => false
   | _ => true
 
 theorem tellsCall_joined {p : PublicProfile} {before after : p.State} {s : Settings} (call : PublicCall p before after)
-    (joined : tellsJoined (shownBy call) = true) : TellsCall codeOffsets s call := by
+    (addresses : AddressesHeld before.ifaceState.cx) (joined : tellsJoined (shownBy call) = true) :
+    TellsCall codeOffsets s call := by
   cases call with
   | addTcp => exact tellsCall_addTcp ..
   | removeTcp => exact tellsCall_removeTcp ..
@@ -42,14 +43,8 @@ theorem tellsCall_joined {p : PublicProfile} {before after : p.State} {s : Setti
   | setTcpOptions => exact tellsCall_setTcpOptions ..
   | takeTcpIcmpError => exact tellsCall_takeTcpIcmpError ..
   | takeAbandoned => exact tellsCall_takeAbandoned ..
-  | listen _ _ _ answer =>
-    match answer with
-    | .Ok () => exact tellsCall_listen_ok ..
-    | .Err _ => cases joined
-  | connect _ _ _ _ answer =>
-    match answer with
-    | .Ok () => exact tellsCall_connect_ok ..
-    | .Err _ => cases joined
+  | listen => exact tellsCall_listen ..
+  | connect => exact tellsCall_connect addresses ..
   | accept _ _ answer =>
     match answer with
     | .Ok none => exact tellsCall_accept_none ..
