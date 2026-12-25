@@ -281,16 +281,17 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   have went : ∀ x, x ∈ (((g₀.sent ++ (keepsData p).wrote.map (p.now, ·)) ++ (keepsData q).wrote.map (q.now, ·)) ++
       (keepsData a).wrote.map (a.now, ·)) ++ (keepsData z).wrote.map (z.now, ·) → x = (0, dialFrame) := by
     rw [wentP, wroteQ, wroteA, wroteZ]; intro x mem; simpa using mem
-  rcases here_ with ⟨_, _, data, mem, seq, _, first_⟩ | ⟨_, alone⟩ | why
+  have nowA : a.now = 1000 := by
+    have clock := shown₃.clock
+    unfold Clocked at clock
+    rw [callA] at clock
+    exact (show a.now = q.now from clock).trans now₂
+  have nowZ : z.now = 2000 := by rw [show z.now = max a.now _ from now₄, nowA]; rfl
+  have soon : ¬ d.now + 180000000 ≤ z.now := by rw [k.now, nowZ]; decide
+  rcases here_ with ⟨_, _, data, mem, seq, _, first_⟩ | ⟨_, alone⟩ | ⟨long, _⟩ | why
   · rw [went data (List.mem_of_mem_drop mem), medium, flows] at first_
     exact (dialFrame_only _ _ []).1 first_
-  · have nowA : a.now = 1000 := by
-      have clock := shown₃.clock
-      unfold Clocked at clock
-      rw [callA] at clock
-      exact (show a.now = q.now from clock).trans now₂
-    have nowZ : z.now = 2000 := by rw [show z.now = max a.now _ from now₄, nowA]; rfl
-    rcases alone with ⟨hop, _, _, goes, -, -, unanswered⟩ | passed
+  · rcases alone with ⟨hop, _, _, goes, -, -, unanswered⟩ | passed
     · refine early_answered replay (by simp) ?_ goes ?_ ?_ (joined ▸ unanswered)
       · show msOf z.now < 1000
         rw [nowZ]
@@ -299,9 +300,8 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
         rw [k.remote]; rfl
       · show (RfcFormIpReading.ipAddrOf d.remote.address).length = 4
         rw [k.remote]; rfl
-    · replace passed : d.now + 180000000 ≤ z.now := passed
-      rw [k.now, nowZ] at passed
-      exact absurd passed (by decide)
+    · exact soon passed
+  · exact soon long
   · refine no_unsent ?_ (absurd rfl) (held₄.trans (shown₃.settings.addresses false |>.trans ?_)) k.remote k.source4 k.source why
     · rintro hop ⟨x, mem, asks⟩
       rw [went x mem, medium] at asks

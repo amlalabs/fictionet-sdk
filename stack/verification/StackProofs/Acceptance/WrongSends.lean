@@ -181,12 +181,13 @@ theorem wrongSource_refuted (sources : fictionet_layer_link.Sources) (ports : en
 
 open Classical in
 /-- With `most` frames gone since the dial, none after `last`, the next SYN is due by the time that
-RFC 6298 gives for the last of `most`. -/
+RFC 6298 gives for the last of `most`, or by twice the time of `last` and a second. -/
 theorem due_again {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRoom : Prop} {addressing : iface.Addressing}
     {clock last : Int} {most : Nat} {d : Dial} (bare : s.medium = .Ip) (got : g.got.length = d.got)
     (gone : ∃ at_ seq window, SynOf s.medium g d at_ seq window) (few : g.sent.length ≤ most)
     (from0 : 0 ≤ last) (early : ∀ x ∈ g.sent, x.1 ≤ last) (again : SynAgain o s r g noRoom addressing clock d) :
-    clock < last + 1000 * (1000 * 2 ^ (most - 1) + 1) ∨ NoSyn o s r g noRoom addressing clock d := by
+    (clock < last + 1000 * (1000 * 2 ^ (most - 1) + 1) ∨ clock < last + last + 1000 * (1000 + 1)) ∨
+      NoSyn o s r g noRoom addressing clock d := by
   obtain ⟨at_, seq, _, frame, went, syn, _⟩ := gone
   have some_ : synTimes g s.medium d ≠ [] := by
     refine List.ne_nil_of_mem (a := at_) (List.mem_map.mpr ⟨(at_, frame), List.mem_filter.mpr ⟨went, ?_⟩, rfl⟩)
@@ -199,24 +200,28 @@ theorem due_again {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRo
     obtain ⟨x, mem, is⟩ := List.mem_map.mp (List.getLast_mem some_)
     rw [← is]
     exact early x (List.mem_of_mem_drop (List.mem_filter.mp mem).1)
-  refine (again bare got _ (List.getLast?_eq_getLast_of_ne_nil some_)).imp_left fun soon => ?_
+  have start := max_le at_most from0
+  rcases again bare got _ (List.getLast?_eq_getLast_of_ne_nil some_) with soon | ⟨soon, -⟩ | no
+  case inr.inl => exact .inl (.inr (by linarith [le_max_right d.now 0]))
+  case inr.inr => exact .inr no
+  refine .inl (.inl ?_)
   have power : 2 ^ ((synTimes g s.medium d).length - 1) ≤ 2 ^ (most - 1) :=
     Nat.pow_le_pow_right (by decide) (Nat.sub_le_sub_right count 1)
   have power' : ((2 ^ ((synTimes g s.medium d).length - 1) : Nat) : Int) ≤ ((2 ^ (most - 1) : Nat) : Int) := by exact_mod_cast power
   push_cast at power'
-  have start := max_le at_most from0
   linarith
 
 /-- What a poll at `t` does for the dial `d`, on a stack that sends as `frames` says over the silent
 peer: `g₀` is what the program knew before it, `g` after it. -/
 structure OnePoll (s : Settings) (frames : Step → List (List U8)) (d : Dial) (t : Int) (p : Step) (g₀ g : Program) : Prop where
   waits : Waiting g d
-  same : g.nm = g₀.nm ∧ g.tcps = g₀.tcps
+  same : g.nm = g₀.nm ∧ g.tcps = g₀.tcps ∧ g.options = g₀.options
   now : g.now = t
   at_ : p.now = t
   sent : g.sent = g₀.sent ++ (frames p).map (t, ·)
   gone : t < d.now + 180000000 → (∃ at_ seq window, SynOf s.medium g d at_ seq window) ∧
-    ∀ last most, g.sent.length ≤ most → 0 ≤ last → (∀ x ∈ g.sent, x.1 ≤ last) → t < last + 1000 * (1000 * 2 ^ (most - 1) + 1)
+    ∀ last most, g.sent.length ≤ most → 0 ≤ last → (∀ x ∈ g.sent, x.1 ≤ last) →
+      t < last + 1000 * (1000 * 2 ^ (most - 1) + 1) ∨ t < last + last + 1000 * (1000 + 1)
 
 theorem one_poll {o : Offsets} {s : Settings} {frames : Step → List (List U8)} {t : time.Instant}
     {said : iface.PollResult} {x : List Step} {p : Step} {g : Program} {r : Records} (bare : s.medium = .Ip)
@@ -227,7 +232,7 @@ theorem one_poll {o : Offsets} {s : Settings} {frames : Step → List (List U8)}
   refine ⟨g₀, r₀, before, fun d w₀ le => ?_⟩
   have now : p.now = t.micros.val := (show p.now = _ from now).trans (max_eq_right le)
   have w := w₀.next (o := o) (s := s) (step := sending frames [] p) (r := r₀.and more) (more := more) (n := n) quiet held
-  refine ⟨w, ⟨rfl, rfl⟩, now, now, by show g₀.sent ++ (frames p).map (p.now, ·) = _; rw [now], fun soon => ?_⟩
+  refine ⟨w, ⟨rfl, rfl, rfl⟩, now, now, by show g₀.sent ++ (frames p).map (p.now, ·) = _; rw [now], fun soon => ?_⟩
   have not_ := w.no_excuse (o := o) (r := r₀.and more) (noRoom := (sending frames [] p).noRoom) (clock := p.now)
     (addressing := (sending frames [] p).addressing) bare rfl (absurd rfl) (by rw [now]; exact soon)
   obtain ⟨gone, again⟩ := does.left.syns d (by rw [w.dials]; exact List.mem_singleton.mpr rfl)
