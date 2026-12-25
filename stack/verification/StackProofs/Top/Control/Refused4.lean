@@ -1,4 +1,4 @@
-import StackProofs.Top.Control.Arrive4
+import StackProofs.Top.Glue.PollNativeDefaultHops4
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Refused
 
 /-! # A datagram the transport refused, over IPv4
@@ -131,6 +131,31 @@ theorem RoutedV4Returned.control
     exact run3
   · refine (RunsAnswered4.control (st := { st with q := q }) returned.suffix.answered returned.suffix.keepsSix
       (fun e inside p link why shown => refused ⟨p, link, why, ?_⟩) real held router run).2
+    rw [← returned.obs.above]
+    exact List.mem_flatMap.mpr ⟨e, inside, shown⟩
+
+/-- And with no Redirect it keeps `DefaultHops4`. -/
+theorem RoutedV4Returned.hops4
+    (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st limit before t q above up s' es q') {past : List Nat}
+    (counted : ErrorsCounted limit before past) (fits : ∀ e ∈ es, FitsClock c₀ e)
+    (hops : DefaultHops4 c₀ l { st with q := q }) : DefaultHops4 c₀ (l ++ es) { st with q := q' } := by
+  have plain : ∀ e ∈ es, TakesNoRedirect c₀ e := fun _ inside _ _ shown =>
+    absurd (returned.obs.below ▸ List.mem_flatMap_of_mem inside shown) List.not_mem_nil
+  by_cases refused : ∃ p link why, .handBack p link why ∈ above
+  · obtain ⟨p, link, why, shown⟩ := refused
+    obtain ⟨pre, at_, owe, tail, q1, e, is_, rfl, first, step, rest, quietPre, quietTail, answer⟩ :=
+      returned.answered _ counted p link why shown
+    obtain ⟨plainPre, plainTail⟩ := List.forall_mem_append.mp plain
+    obtain ⟨plainHere, plainTail⟩ := List.forall_mem_cons.mp plainTail
+    obtain ⟨fitsPre, fitsTail⟩ := List.forall_mem_append.mp fits
+    obtain ⟨fitsHere, fitsTail⟩ := List.forall_mem_cons.mp fitsTail
+    have ruled : HostRuled e := .inl ⟨_, by rw [is_]; unfold arrivalEv4; split <;> rfl, id⟩
+    have answered := (refused4_explained (why := why) answer).2.2.2
+    rw [← is_] at answered
+    simpa only [List.append_assoc, List.singleton_append] using
+      rest.hops4 quietTail plainTail fitsTail
+        ((first.hops4 quietPre plainPre fitsPre hops).next step ruled answered plainHere fitsHere)
+  · refine returned.suffix.answered.hops4 (fun e inside p link why shown => refused ⟨p, link, why, ?_⟩) plain fits hops
     rw [← returned.obs.above]
     exact List.mem_flatMap.mpr ⟨e, inside, shown⟩
 

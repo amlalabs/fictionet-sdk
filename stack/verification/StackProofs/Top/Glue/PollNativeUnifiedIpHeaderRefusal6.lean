@@ -107,6 +107,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v6_quiet
         exact .cons (by simp [RfcFormIpReading.ipReading, ipAddrOf_eq]) .nil)
     (errorTimes4_request step (readAbove.trans rfl))
     (.inl (unjudged_of_request (readAbove.trans rfl))) (by simp [xs])
+    (touchesHops4_of_request (readAbove.trans rfl))
   have timed : r.At (r.clock l now) [ev] := by
     intro e member t time
     rw [List.mem_singleton.mp member, show r.time ev = none from untimed] at time

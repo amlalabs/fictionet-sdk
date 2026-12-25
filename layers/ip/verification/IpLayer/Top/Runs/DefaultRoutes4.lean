@@ -1,3 +1,5 @@
+import IpLayer.Top.Routed.Inv
+import IpLayer.Top.Routed.StaticHop4
 import IpLayer.Top.Runs.EndOwes4
 import IpLayer.Top.Runs.EvolvedStep
 import IpLayer.Top.Runs.NoRedirect4
@@ -58,6 +60,19 @@ theorem DefaultRoutes4.step (routes : DefaultRoutes4 st) (stored : ReasmNoRedire
   rw [sameRoutes, sameGateway]
   exact routes.learned entry (ipNativeRoutedStep_route4 stored plain quiet step entry member four) four
 
+/-- With no Redirect in force, the IPv4 routes the host remembers are those by the default router. -/
+theorem _root_.IpLayerTop.RoutedPaths.default4 {c : Config} {redirect : Option (U32 × U32 × U8 × U32)} {q : Whole.State}
+    {r4 : List routes.Route4} (paths : RoutedPaths c redirect q.paths) (fresh : r4 = [] ∨ NoStaleRoute4 redirect q.paths)
+    (none_ : redirect = none) (routes : st.routes4 = r4) (router : c.gateway4 = st.gateway4)
+    (gateway : q.gateway4 = RfcFormIpReading.ipGateway4 c.gateway4) : DefaultRoutes4 { st with q := q } := by
+  subst none_ routes
+  refine ⟨router ▸ gateway, fun entry member four => ?_⟩
+  rcases paths.entries4 entry member four with ⟨_, _, _, _, learned, _⟩ | ⟨some_, by_⟩
+  · cases learned
+  · refine ⟨fresh.resolve_right fun fresh => ?_, router ▸ some_, router ▸ by_⟩
+    obtain ⟨_, _, _, _, learned, _⟩ := fresh entry member four
+    cases learned
+
 /-- After a log with no Redirect none is stored, the IPv4 routes are those by the default router, and each owed IPv4
 message has a hop chosen at an event. -/
 structure DefaultHops4 (c₀ : Config) (log : List IpNativeRoutedEv) (st : IpEvolvedState) : Prop where
@@ -83,7 +98,8 @@ theorem ipNativeRoutedStep_takes_other {ev : Whole.Ev} {address : TakenAddress} 
         have other := (taking.v4 own named).2
         rw [← beq_iff_eq.mp same, IpEvolvedState.hostConfig_local4, held] at other
         cases other
-    | _ => cases rule <;> rfl
+    | normal | routed | routedWrap4 | routedWrap6 | configuredReconfig6 => cases rule; rfl
+    | _ => cases rule
   | _ => cases rule
 
 end IpLayerTop

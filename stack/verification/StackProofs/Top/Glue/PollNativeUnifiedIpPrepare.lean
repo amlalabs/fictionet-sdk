@@ -270,6 +270,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
           rwa [hE_nil] at ends
         left := atSt.left.append_log
         noRedirect := atSt.noRedirect_after sp.redir_eq.trans
+        hops := atSt.hops_after (hE_nil ▸ sp.explained.steps)
         errors := atSt.errors_after (ip_prepare_keeps_six_fit sp.prep_ok).limit4_eq
         now_eq := by rw [List.append_nil, hnow_same]; exact atSt.now_eq
         aged := haged_same }, (fun _ hm => nomatch hm), hE_nil ▸ sp.explained, sp.meta_eq.2.2.2.2.2, (fun _ hm => nomatch hm), rfl, rfl⟩
@@ -306,11 +307,9 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
         exact sp.runs_E.snoc hStepNat
       have hrunInit_fin : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st_fin :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun_fin
-      have hsil_es : ∀ e ∈ es, ipNativeRoutedBelow c₀ e = [] ∧ ipNativeRoutedAbove c₀ e = [] ∧
-          ipNativeRoutedUp c₀ e = [] ∧ ipNativeRoutedDown c₀ e = [] ∧ ipNativeRoutedTime c₀ e = some (callNow now).val := by
-        intro e he; rcases List.mem_append.mp he with h1 | h2
-        · exact sp.sil_E e h1
-        · simp only [List.mem_singleton] at h2; subst h2; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      have between : ∀ e ∈ es, Between (callNow now).val e :=
+        List.forall_mem_append.mpr ⟨sp.between, List.forall_mem_singleton.mpr rfl⟩
+      have hsil_es : ∀ e ∈ es, e.SilentAt c₀ (callNow now).val := fun e he => (between e he).silent
       have hAt_fin : r.At (r.clock l now) es := fun e he t' ht' => by
         have := (hsil_es e he).2.2.2.2; change ipNativeRoutedTime c₀ e = some t' at ht'
         rw [this, Option.some.injEq] at ht'; rw [← ht', hclk]
@@ -348,6 +347,10 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
         control := atSt.control.longer explained.extends
         left := atSt.left.append_log
         noRedirect := atSt.noRedirect_after sp.redir_eq.trans
+        hops := fun plain =>
+          have ⟨old, new⟩ := List.forall_mem_append.mp plain
+          (explained.hops4 (fun e he => .of_between (between e he)) new
+            (fitsClock_of_at hAt_fin (hclk ▸ (callNow now).hBounds)) (atSt.defaultHops old)).hops
         errors := atSt.errors_after (ip_prepare_keeps_six_fit sp.prep_ok).limit4_eq (errorTimes4_silent hrun_fin (List.subset_append_right _ _)
           (List.flatMap_eq_nil_iff.mpr fun e he => (hsil_es e he).2.1))
         now_eq := hnow_fin, aged := by dsimp only [st_fin]; rw [hqFinEq, hs3_call] },

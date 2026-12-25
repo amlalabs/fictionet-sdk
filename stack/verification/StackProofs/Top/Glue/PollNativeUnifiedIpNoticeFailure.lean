@@ -45,6 +45,7 @@ theorem ipNativeUnifiedRel_notice_failure_quiet
     control := atSt.control.step step
     left := atSt.left.append (by simp)
     noRedirect := atSt.noRedirect_after
+    hops := atSt.hops_step step
     errors := atSt.errors_after
     now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero, atSt.now_eq] }
 
@@ -78,7 +79,8 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
     kept := kept_native_routed_append runsInit atSt.kept rfl rfl .nil .nil
     control := atSt.control.step step
     left := atSt.left.append (by simp)
-    noRedirect := atSt.noRedirect_after (by rw [host, redirOf_past]; exact fun none_ => none_ ▸ rfl)
+    noRedirect := atSt.noRedirect_after fun none_ => by rw [host, redirOf_past, none_]; rfl
+    hops := atSt.hops_step step
     errors := atSt.errors_after (by rw [host])
     now_eq := by
       rw [host, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]

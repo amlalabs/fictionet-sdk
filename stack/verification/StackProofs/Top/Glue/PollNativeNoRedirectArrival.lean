@@ -27,17 +27,21 @@ theorem RoutedV4Obs.takes_nothing {above up} (obs : RoutedV4Obs c₀ es [] above
     ∀ ev ∈ es, TakesNoRedirect c₀ ev := fun _ member _ _ shown =>
   absurd (obs.below ▸ List.mem_flatMap_of_mem member shown) List.not_mem_nil
 
-theorem RoutedV4Obs.sends_nothing {below up} (obs : RoutedV4Obs c₀ es below [] up) :
-    ∀ ev ∈ es, SendsNothing c₀ ev := fun _ member =>
-  ⟨List.flatMap_eq_nil_iff.mp obs.above _ member,
-    fun _ shown => List.not_mem_nil (obs.down ▸ List.mem_flatMap_of_mem member shown)⟩
+theorem RoutedV4Obs.sends_nothing {below up} (obs : RoutedV4Obs c₀ es below [] up) (six : ∀ ev ∈ es, ev.PreservesSix) :
+    ∀ ev ∈ es, SendsNothing ev := fun e member ev _ rule sends => by
+  have above := List.flatMap_eq_nil_iff.mp obs.above e member
+  have down := List.flatMap_eq_nil_iff.mp obs.down e member
+  have six := six e member
+  unfold IpNativeRoutedEv.rule at rule
+  split at rule <;> cases rule <;>
+    first | exact six.elim | cases ev <;> first | exact sends | (cases above; done) | (cases down; done)
 
 /-- With no Redirect in force, and none stored, an IPv4 arrival whose events take none leaves none in force.
 `after` is the state the arrival left, or the one it comes to when the datagram it holds is let go. -/
 theorem RoutedV4Ready.no_redirect (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) {now : U64} {p : Slice U8} {link a}
     (run : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s')) (stored : ReasmNoRedirect4 q)
     (runs : Machines.Rfc.Runs (· = { st with q := q }) (IpNativeRoutedStep c₀) es { st with q := q' })
-    (quiet : ∀ ev ∈ es, SendsNothing c₀ ev) (plain : ∀ ev ∈ es, TakesNoRedirect c₀ ev)
+    (quiet : ∀ ev ∈ es, SendsNothing ev) (plain : ∀ ev ∈ es, TakesNoRedirect c₀ ev)
     (then_ : RoutedV4Ready c e4 e6 r4 r6 g4 g6 after q') (same : redirOf after.host = redirOf s'.host)
     (before : redirOf s.host = none) : redirOf s'.host = none := by
   refine Option.eq_none_iff_forall_ne_some.mpr fun ⟨rs, rd, rt, rg⟩ learned => ?_

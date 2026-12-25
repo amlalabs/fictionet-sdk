@@ -98,14 +98,14 @@ theorem OwedHops4.quiet (hops : OwedHops4 c₀ log st) (step : IpNativeRoutedSte
   hops.left same left
 
 theorem OwedHops4.quiet_run {es : List IpNativeRoutedEv} (hops : OwedHops4 c₀ log st)
-    (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st') (leave : ∀ e ∈ es, e.touchesHops4 = false) :
+    (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st') (leave : es.any (·.touchesHops4) = false) :
     OwedHops4 c₀ (log ++ es) st' := by
   induction run with
   | nil same => subst same; rwa [List.append_nil]
   | snoc _ step ih =>
+    rw [List.any_append, Bool.or_eq_false_iff, List.any_cons, List.any_nil, Bool.or_false] at leave
     rw [← List.append_assoc]
-    exact (ih fun e inside => leave e (List.mem_append_left _ inside)).quiet step
-      (leave _ (List.mem_append_right _ (.head _)))
+    exact (ih leave.1).quiet step leave.2
 
 /-- For a source the host holds, `any_ip` does not matter. -/
 theorem IpAdmissionView.hop4_held {view : IpAdmissionView} (addresses : view.addresses4 = st'.addrs4)

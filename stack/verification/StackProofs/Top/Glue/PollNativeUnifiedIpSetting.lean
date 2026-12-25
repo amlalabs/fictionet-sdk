@@ -145,16 +145,16 @@ theorem IpNativeUnifiedAt.group_step
                 rw [← mtu]; exact (whole.cfgOk.groups6_ok g inside).2.2.2) st.addrs4 change.addrs6
               |>.trans (by rw [mtu]), rfl, change.call.owedHeader4 _ _⟩
           · cases added)
-  obtain ⟨runs, history, latest, control⟩ := atSt.kept_setting (ev := .group change)
-    (st' := change.state st) ⟨tables, by rw [whole.six.held, ← live6]; rfl,
-      groupCallOf_born atSt.multicastReady (live4.trans atSt.addrs4Eq.symm) whole.ringFrozen, rfl⟩
-    (fun _ _ same => by cases same)
+  have step : IpSettingStep c₀ st (.group change) (change.state st) := ⟨tables, by rw [whole.six.held, ← live6]; rfl,
+    groupCallOf_born atSt.multicastReady (live4.trans atSt.addrs4Eq.symm) whole.ringFrozen, rfl⟩
+  obtain ⟨runs, history, latest, control⟩ := atSt.kept_setting step (fun _ _ same => by cases same)
   exact { atSt with
     places := atSt.places.kept (by rw [kept]; rfl), runs := runs, inv := IpNativeRoutedInv.toUnified inv
     noStale4 := by rw [redirect]; exact atSt.noStale4
     lt1280NoV6 := by rw [six]; exact atSt.lt1280NoV6
     kept := history, control := control, left := atSt.left.append_log
     noRedirect := atSt.noRedirect_after redirect.trans
+    hops := fun plain => (atSt.hops (List.forall_mem_append.mp plain).1).group step
     errors := atSt.errors_after (by rw [kept])
     now_eq := by rw [latest, now]; exact atSt.now_eq
     aged := by rw [now]; exact atSt.aged }

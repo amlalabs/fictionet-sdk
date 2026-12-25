@@ -91,6 +91,7 @@ theorem IpNativeUnifiedAt.timeout_step
       v6_entries := atSt.v6_entries
       kept := history, control := control, left := atSt.left.append (by simp [timeoutCalls])
       noRedirect := atSt.noRedirect_after
+      hops := atSt.hops_step ⟨IpSettingStep.timeout_iff.mpr ⟨taken.symm, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
       errors := atSt.errors_after
       now_eq := by rw [latest]; exact atSt.now_eq
       aged := atSt.aged }
@@ -101,6 +102,7 @@ theorem IpNativeUnifiedAt.timeout_step
       runs := runs
       kept := history, control := control, left := atSt.left.append (by simp [timeoutCalls])
       noRedirect := atSt.noRedirect_after
+      hops := atSt.hops_step ⟨IpSettingStep.timeout_iff.mpr ⟨refused.symm, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
       errors := atSt.errors_after
       now_eq := by rw [latest]; exact atSt.now_eq }
 

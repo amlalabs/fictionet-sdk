@@ -30,7 +30,7 @@ theorem HostRuled.of_between {now : Nat} (between : Between now e) : HostRuled e
   | evolved e =>
     cases e with
     | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev =>
-      cases ev <;> first | exact between.elim | exact .inl ⟨_, rfl, id⟩
+      cases ev <;> first | exact .inl ⟨_, rfl, id⟩ | exact between.elim
     | _ => exact between.elim
 
 private theorem settingClock_of_wholeEvent {ev : Whole.Ev} (is_ : wholeEvent e = some ev) : e.settingClock = none := by
@@ -42,7 +42,7 @@ private theorem HostRuled.quiet (ruled : HostRuled e) : SendsNothing e ∧ e.set
   · refine ⟨fun ev' _ rule => ?_, settingClock_of_wholeEvent is_⟩
     rw [rule_of_wholeEvent is_] at rule
     exact (Prod.mk.inj (Option.some.inj rule)).1 ▸ quiet
-  · exact ⟨nofun, rfl⟩
+  · exact ⟨fun _ _ rule => (by cases rule), rfl⟩
 
 private theorem owedMade_of_asks {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e st') (is_ : wholeEvent e = some ev)
     (asks : Asks4 ev) : owedMade e = owedMadeBy ev := by
@@ -102,7 +102,7 @@ private theorem JudgedStep.answered4 (step : JudgedStep c₀ st e st') : Answere
   · obtain ⟨ev, is_, asks⟩ := asks
     refine (step.2 (fun ev' p known judged => ?_) []).2.2.2
     cases Option.some.inj (is_.symm.trans known)
-    cases ev <;> first | cases judged | exact asks.elim
+    cases ev <;> first | exact asks.elim | cases judged
   · exact .other fun ev is_ here => asks ⟨ev, is_, here⟩
 
 theorem JudgedStep.hops4 (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es st') (ruled : ∀ e ∈ es, HostRuled e)

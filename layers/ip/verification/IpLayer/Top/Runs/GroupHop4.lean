@@ -41,9 +41,7 @@ theorem MulticastCall.frameFrom_hop4 {call : MulticastCall} {mtu : Usize} {old4 
     exact ⟨(congrArg (· / 2 ^ 28) dst).trans (by rw [IpEffect.igmp_ALL_ROUTERS_eq]; rfl),
       (addrOf_v4 _).2.trans (congrArg (natBytes 4) dst.symm)⟩
   | join6 | leave6 =>
-    have := four.hop
-    rw [show _ = natBytes 16 _ from (addrOf_v6 mld.ALL_MLDV2_ROUTERS).2] at this
-    simp at this
+    exact absurd ((congrArg List.length (addrOf_v6 mld.ALL_MLDV2_ROUTERS).2).symm.trans four.hop) (by simp)
 
 /-- A group call keeps the hops. -/
 theorem OwedHops4.group {c₀ : Config} {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {change : IpGroupCall}

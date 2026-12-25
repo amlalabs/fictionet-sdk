@@ -44,7 +44,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
   have run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' } :=
     runs_step_mem post.run fun e inside _ _ one => .of_reasoned one (shown.above e inside)
   have shows : UnifiedFragmentSuffix c₀ h [.below (.Packet (.Ipv6 p mc))] es :=
-    .of_shows (steps_of_judged run) shown post.preservesSix
+    .of_shows (steps_of_judged run) shown (fun e inside => ⟨_, post.events e inside⟩)
       (by simp [tookBelow, RfcFormIpReading.ipReading, ipWire_eq_ev]) rfl rfl rfl
   have timed : r.At (callTime now) es := at_callTime shown.timed
   refine ⟨a, s', actual, by rcases post.arrival with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> trivial, .inl ?_⟩

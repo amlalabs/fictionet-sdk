@@ -53,6 +53,7 @@ theorem IpNativeUnifiedAt.record_header_never_quiet
     control := atSt.control.step routed (unjudged_of_request above)
     left := atSt.left.append (by simp)
     noRedirect := atSt.noRedirect_after
+    hops := atSt.hops_step routed (touchesHops4_of_request above)
     errors := atSt.errors_after rfl (errorTimes4_request (rq := RfcFormIpReading.ipRequestOf rq) routed above)
     now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none r ev untimed, Nat.max_zero]; exact atSt.now_eq
     kept := kept_native_routed_append runsInit atSt.kept

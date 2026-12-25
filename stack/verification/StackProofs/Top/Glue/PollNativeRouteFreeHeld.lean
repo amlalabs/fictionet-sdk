@@ -64,7 +64,7 @@ theorem IpNativeEvolvedAt.held_arrival (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g
     exact Nat.max_le.mpr ⟨admitted, IpLayerTop.latest_le_of_at r _ _ fsAt⟩
   have clocked : r.clock (l ++ fs) now = callTime now := Nat.max_eq_left late
   -- One step more, and IP is free again.
-  have goes {ev : Whole.Ev} {ys : List IpEv} (ordinary : ¬ ev.Reconfig)
+  have goes {ev : Whole.Ev} {ys : List IpEv} (ordinary : ¬ ev.Reconfig ∧ ¬ sendsOrRoutes ev)
       (step : IpNativeRoutedStep c₀ { st with q := q' } (.evolved (.normal ev)) { st with q := released q' k })
       (time : ipNativeRoutedTime c₀ (.evolved (.normal ev)) = none ∨
         ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some (callTime now))
@@ -74,7 +74,7 @@ theorem IpNativeEvolvedAt.held_arrival (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g
       (.snoc (log := []) (.nil rfl) step) tells left held (atSt.places.kept (by rw [host]; exact limits))
       (fun e inside => List.mem_singleton.mp inside ▸ time) (.inr ⟨freeNow, late⟩)
   replace gives : GivesUp6 (callNow now) k full group ev := gives
-  have ordinary : ¬ ev.Reconfig := by rcases gives with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> exact id
+  have ordinary : ¬ ev.Reconfig ∧ ¬ sendsOrRoutes ev := by rcases gives with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨id, id⟩
   obtain ⟨below, untold, down, time, -⟩ := gives.shows (c₀ := c₀) (address := {})
   rw [nowT] at time
   obtain ⟨gs, _, given, givenAt, givenOnTime, groups4, groups6⟩ := goes ordinary step time (ys := [.up (.record above)])

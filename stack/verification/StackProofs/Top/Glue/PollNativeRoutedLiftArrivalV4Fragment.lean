@@ -315,7 +315,7 @@ theorem ipNativeRoutedAt_arrive_v4_fragment
     ⟨atSt.inv, atSt.v6_entries, noStale, atSt.clean6, atSt.aged⟩ ⟨rfl, atSt.places⟩
     { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq, six := rfl
       sound := fun k r member _ => atSt.inv.sound k r member, errors := False.elim,
-      control := False.elim, left := False.elim, noRedirect := False.elim, tail := .refl }
+      control := False.elim, left := False.elim, plain := False.elim, tail := .refl }
     (ipNativeRoutedAt_waiting_of_leftOwed now atSt noStale clock) run arrival
 
 end

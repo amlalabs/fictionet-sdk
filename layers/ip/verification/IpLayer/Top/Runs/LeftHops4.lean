@@ -28,6 +28,18 @@ def IpNativeRoutedEv.touchesHops4 : IpNativeRoutedEv → Bool
   | .evolved (.configuredReconfig6 ..) => false
   | _ => true
 
+/-- An event that reads a request of the transport's makes no message. -/
+theorem touchesHops4_of_request {c₀ : Config} {e : IpNativeRoutedEv} {rq : Whole.SendRequest}
+    (above : ipNativeRoutedAbove c₀ e = [.request rq]) : [e].any (·.touchesHops4) = false := by
+  rw [List.any_cons, List.any_nil, Bool.or_false]
+  cases e with
+  | evolved e =>
+    cases e with
+    | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev => cases ev <;> first | rfl | cases above
+    | setting ev => cases ev <;> first | rfl | cases above
+    | _ => first | rfl | cases above
+  | _ => cases above
+
 /-- The message is an IPv4 datagram on its way to an IPv4 station. -/
 structure Owed4 (f : StackBoundary.Frame) : Prop where
   hop : f.nextHop.length = 4

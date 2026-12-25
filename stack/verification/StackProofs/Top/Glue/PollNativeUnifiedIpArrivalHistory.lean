@@ -94,6 +94,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' es xs} {s' : StackDriven.IpState R MB}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q' })
+    (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q' })
     (inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (six : s'.host.six = s.host.six)
     (limits : tableLimits s'.host = tableLimits s.host)
@@ -128,6 +129,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     noStale4 := noStale
     clean6 := clean
     noRedirect := atSt.noRedirect_after redirect
+    hops
     lt1280NoV6 := fun mtu => by rw [six]; exact atSt.lt1280NoV6 mtu
     v6_entries := reasm
     kept := kept_native_routed_append runsInit atSt.kept below above up down
@@ -143,6 +145,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' es xs} {s' : StackDriven.IpState R MB}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q' })
+    (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q' })
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (six : s'.host.six = s.host.six)
     (limits : tableLimits s'.host = tableLimits s.host)
@@ -162,7 +165,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix
     (taken : ∀ b, .offered b ∉ xs := by simp) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
       { st with q := q' } :=
-  atSt.of_routed_suffix_with_paths run inv.toUnified six limits limit4
+  atSt.of_routed_suffix_with_paths run hops inv.toUnified six limits limit4
     redirect.trans
     (atSt.noStale4.imp id (fun clean e member ipv4 => by
       rw [redirect]
@@ -222,14 +225,14 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix_with_paths
     (about : es.all unjudged = true ∨
       Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 }) (JudgedStep c₀) es { st with q := q' } :=
         by exact .inl rfl)
-    (taken : ∀ b, .offered b ∉ xs := by simp) :
+    (taken : ∀ b, .offered b ∉ xs := by simp) (still : es.any (·.touchesHops4) = false := by rfl) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
       { st with q := { q' with six := st.q.six } } := by
   obtain ⟨shadowSix, lifted⟩ := ipNativeRoutedRuns_lift_six preservesSix atSt.inv.six.held atSt.shadow_router run
   have suffix : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es
       { st with q := { q' with six := st.q.six } } := by
     simpa only [withShadowQSix] using lifted
-  exact atSt.of_routed_suffix_with_paths suffix (atSt.inv.of_shadowStep six (address_limits_eq limits) shadowSix inv) six limits limit4
+  exact atSt.of_routed_suffix_with_paths suffix (atSt.hops_after suffix still) (atSt.inv.of_shadowStep six (address_limits_eq limits) shadowSix inv) six limits limit4
     redirect noStale clean reasm now aged below above up down quiet4
     (atSt.control.judged (about.elim (runs_judged run) id) preservesSix atSt.inv.six.held atSt.shadow_router) taken
 
@@ -258,7 +261,7 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix
     (about : es.all unjudged = true ∨
       Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 }) (JudgedStep c₀) es { st with q := q' } :=
         by exact .inl rfl)
-    (taken : ∀ b, .offered b ∉ xs := by simp) :
+    (taken : ∀ b, .offered b ∉ xs := by simp) (still : es.any (·.touchesHops4) = false := by rfl) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
       { st with q := { q' with six := st.q.six } } :=
   atSt.of_routed_shadow_suffix_with_paths run preservesSix inv six limits limit4

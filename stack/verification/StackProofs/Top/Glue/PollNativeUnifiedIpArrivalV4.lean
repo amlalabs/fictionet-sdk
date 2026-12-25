@@ -118,7 +118,7 @@ theorem IpNativeUnifiedAt.of_v4_reached (atSt : IpNativeUnifiedAt c₀ e4₀ g4 
     (control : Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l'
       { st with q := { q with six := st.q.six } })
     (left : IpLeftOnly c₀ e4₀ g4 g6 six₀ ctor l' h')
-    (noRedirect : (∀ ev ∈ l', TakesNoRedirect c₀ ev) → redirOf b.host = none) :
+    (plain : (∀ ev ∈ l', TakesNoRedirect c₀ ev) → redirOf b.host = none ∧ DefaultHops4 c₀ l' { st with q := q }) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 a l' h' { st with q := { q with six := st.q.six } } := by
   obtain ⟨six, limits, shadow⟩ := reads
   subst shadow
@@ -128,7 +128,8 @@ theorem IpNativeUnifiedAt.of_v4_reached (atSt : IpNativeUnifiedAt c₀ e4₀ g4 
     inv := atSt.inv.of_shadowStep six (address_limits_eq limits) local6 ready.inv
     noStale4 := ready.noStale
     clean6 := ready.clean6
-    noRedirect := noRedirect
+    noRedirect := fun taken => (plain taken).1
+    hops := fun taken => (plain taken).2.hops
     lt1280NoV6 := fun mtu => by rw [six]; exact atSt.lt1280NoV6 mtu
     v6_entries := ready.v6_entries
     kept := kept, now_eq := latest, errors := latest ▸ errors, aged := ready.aged, control := control, left := left }
@@ -228,7 +229,7 @@ theorem ipNativeUnifiedAt_arrive_v4_quiet {l₀ : List IpNativeRoutedEv}
     { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq, six := rfl
       sound := fun k r member _ => atSt.inv.shadowRouted.sound k r member
       errors := fun _ => atSt.now_eq.symm ▸ atSt.errors, control := fun _ => atSt.control, left := fun _ => atSt.left
-      noRedirect := fun _ => atSt.noRedirect
+      plain := fun _ taken => ⟨atSt.noRedirect taken, atSt.defaultHops taken⟩
       tail := htail }
     (fun left => atSt.waiting_of_leftOwed now clock left) run arrival
 

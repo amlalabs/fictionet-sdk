@@ -30,8 +30,7 @@ structure UnifiedPrepareStagesPost
   prep_ok : (ipTakes R MB).LayerInst.prepare s now = ok (o, s3)
   six_eq : s3.host.six = s.host.six
   runs_E : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ E) st2
-  sil_E : ∀ e ∈ E, ipNativeRoutedBelow c₀ e = [] ∧ ipNativeRoutedAbove c₀ e = [] ∧
-    ipNativeRoutedUp c₀ e = [] ∧ ipNativeRoutedDown c₀ e = [] ∧ ipNativeRoutedTime c₀ e = some (callNow now).val
+  between : ∀ e ∈ E, Between (callNow now).val e
   meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.routes4 = st.routes4 ∧
     st2.routes6 = st.routes6 ∧ st2.q.six = st.q.six ∧ st2.q.paths.routes = st.q.paths.routes
   same : st2.SameSettings st
@@ -111,7 +110,7 @@ theorem ipNativeUnifiedAt_prepare_stages
   have suffix : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀) events lastSh := by
     simpa only [List.nil_append] using sp.runs_E
   obtain ⟨hSixLast, suffixReal⟩ := ipNativeRoutedRuns_lift_six
-    (fun ev member => IpNativeRoutedEv.preservesSix_of_time_some (sp.sil_E ev member).2.2.2.2)
+    (fun ev member => IpNativeRoutedEv.preservesSix_of_time_some (sp.between ev member).timed)
     hHeld hRouter suffix
   let first : IpEvolvedState := { firstSh with q := { firstSh.q with six := st.q.six } }
   let last : IpEvolvedState := { lastSh with q := { lastSh.q with six := st.q.six } }
@@ -120,7 +119,7 @@ theorem ipNativeUnifiedAt_prepare_stages
     ipNativeRouted_runs_append atSt.runs suffixReal
   have same : last.SameSettings st := by
     obtain ⟨a, b, c, d, e, f, g⟩ := ipNativeRoutedRuns_same suffixReal
-      fun ev member => ⟨_, (sp.sil_E ev member).2.2.2.2⟩
+      fun ev member => ⟨_, (sp.between ev member).timed⟩
     exact ⟨a, b, c, d, e, f, g⟩
   have inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 post last.q :=
     atSt.inv.of_shadowStep hSix hLim hSixLast (hShadow.symm ▸ sp.inv3)
@@ -135,7 +134,7 @@ theorem ipNativeUnifiedAt_prepare_stages
     prep_ok := run
     six_eq := hSix
     runs_E := runReal
-    sil_E := sp.sil_E
+    between := sp.between
     meta_eq := ⟨sp.meta_eq.1, sp.meta_eq.2.1, sp.meta_eq.2.2.1, sp.meta_eq.2.2.2.1, rfl,
       sp.meta_eq.2.2.2.2.2⟩
     same := same
@@ -153,7 +152,7 @@ theorem ipNativeUnifiedAt_prepare_stages
     owed_extra := sp.owed_extra
     head_fit := ?_
     explained := (AccountedRun.lift_six
-      (fun ev member => IpNativeRoutedEv.preservesSix_of_time_some (sp.sil_E ev member).2.2.2.2)
+      (fun ev member => IpNativeRoutedEv.preservesSix_of_time_some (sp.between ev member).timed)
       hHeld hRouter sp.explained).2 }⟩
   intro f rest hHead
   obtain ⟨ring, entries, active, owed, read, segment, fits, clock⟩ := sp.head_fit f rest hHead

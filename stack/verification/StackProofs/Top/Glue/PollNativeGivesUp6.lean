@@ -29,11 +29,11 @@ theorem GivesUp6.shows (gives : GivesUp6 t k full group ev) :
       ipNativeRoutedDown c₀ (routedEv ev t address none) = [] ∧
       (ipNativeRoutedTime c₀ (routedEv ev t address none) = none ∨
         ipNativeRoutedTime c₀ (routedEv ev t address none) = some t.val) ∧
-      (routedEv ev t address none).PreservesSix := by
+      Arrived6 t (routedEv ev t address none) := by
   obtain ⟨below, above, -, down, time⟩ := routedEv_shows (c₀ := c₀) ev t address none
   rcases gives with ⟨_, rfl⟩ | ⟨_, _, rfl⟩
-  · exact ⟨below, above, down, .inl time, routedEv_preservesSix id _ _ _⟩
-  · exact ⟨below, above, down, .inr time, routedEv_preservesSix id _ _ _⟩
+  · exact ⟨below, above, down, .inl time, .inr ⟨_, _, _, ⟨id, id⟩, rfl⟩⟩
+  · exact ⟨below, above, down, .inr time, .inr ⟨_, _, _, ⟨id, id⟩, rfl⟩⟩
 
 /-- A datagram it gives up is for a transport, and the host accepts it. -/
 theorem GivesUp6.accepted (gives : GivesUp6 t k full group ev)

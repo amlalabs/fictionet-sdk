@@ -90,6 +90,7 @@ theorem ipNativeUnifiedRel_call_maxSizes_quiet
     control := atSt.control.step (atSt.step_normal hstep (by simp [Whole.Ev.Reconfig]))
     left := atSt.left.append (by simp)
     noRedirect := atSt.noRedirect_after
+    hops := atSt.hops_step (atSt.step_normal hstep (by simp [Whole.Ev.Reconfig]))
     errors := atSt.errors_after
     now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩,
     htail.snoc (by simp [ev, IpEvQuiet])⟩, hAt,
@@ -232,6 +233,7 @@ theorem ipNativeUnifiedRel_call_pathTooBig_quiet
     control := atSt.control.after more
     left := atSt.left.append (by simp)
     noRedirect := atSt.noRedirect_after hRedir'.trans
+    hops := atSt.hops_after more
     errors := atSt.errors_after
     now_eq := by
       rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp, IpLayerTop.latest_append,
