@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.reasm_Overlaps
 public import FictionetLayerIp.Groups.reasm_Placed
+public import FictionetLayerIp.Groups.reasm_Overlaps
 public import FictionetLayerIp.Groups.reasm_Reassembly_covers
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

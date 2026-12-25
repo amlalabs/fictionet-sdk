@@ -37,8 +37,9 @@ theorem IpNativeUnifiedAt.record_header_never_quiet
       r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   intro r
   let ev : IpNativeRoutedEv := .evolved e
-  have runs := atSt.runs.snoc (show IpNativeRoutedStep c₀ st ev st from
-    ⟨step, IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above above)⟩)
+  have routed : IpNativeRoutedStep c₀ st ev st :=
+    ⟨step, IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above above)⟩
+  have runs := atSt.runs.snoc routed
   have runsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
     runs_start_imp (fun _ hi =>
       ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
@@ -49,6 +50,9 @@ theorem IpNativeUnifiedAt.record_header_never_quiet
   have reached : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s (l ++ [ev])
       (h ++ [.above (.request rq), .up (.never why)]) st := { atSt with
     runs
+    control := atSt.control.step routed (unjudged_of_request above)
+    left := atSt.left.append (by simp)
+    errors := atSt.errors_after rfl (errorTimes4_request (rq := RfcFormIpReading.ipRequestOf rq) routed above)
     now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none r ev untimed, Nat.max_zero]; exact atSt.now_eq
     kept := kept_native_routed_append runsInit atSt.kept
       (by rw [List.flatMap_singleton, show ipNativeRoutedBelow c₀ ev = [] from below]; rfl)

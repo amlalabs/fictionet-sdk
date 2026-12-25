@@ -1,4 +1,6 @@
 import FictionetLayerIp
+import IpLayer.Lemmas.Arrive.HostMoves
+import IpLayer.Top.Join.OwedSameLimit4
 
 /-! An IPv4 Echo Reply is sent directly to the source of an allowed request. -/
 
@@ -49,3 +51,23 @@ theorem echo_effect (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   rfl
 
 end IpEffect
+
+/-! ### What these calls may do to the host -/
+
+namespace IpLayerMoves
+
+open IpLayerTop
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem v4_echo_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hd : fictionet_proto_ip.ipv4.Header)
+    (request : fictionet_proto_ip.icmp.Echo) (p : Slice U8) :
+    v4.echo mem h hd request p =
+      Std.bind (v4.echo mem h hd request p) (fun r => ok (withOwedSameLimit4 h r)) := by
+  unfold v4.echo
+  frame_steps closing (v4_send_same_limit4 _ _ _ _ _)
+
+end IpLayerMoves

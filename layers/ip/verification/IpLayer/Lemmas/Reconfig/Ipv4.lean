@@ -6,7 +6,7 @@ import IpLayer.Inv.Reasm.SlotMatches
 The IPv4 parts of IP's invariant read the host configuration only through its IPv4 addresses,
 gateway and timers, and the paths only through their IPv4 route cache entries: dropping the IPv6
 entries keeps the routing invariant (`pathsInv_strip6`), an IPv4 first hop stays
-(`firstHop4_reconfig`), and so do the reassembly table's invariant (`reasmInv_reconfig`), an owed
+(`firstHop4_reconfig`), and so do the reassembly table's invariant (`reasmInv_same4`), an owed
 IPv4 frame (`owedFrameOk_reconfig4`) and an IPv4 reassembly's time-out (`v4Expirable_reconfig`). -/
 
 open Aeneas Aeneas.Std Result
@@ -78,34 +78,30 @@ theorem firstHop4_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' : 
 
 /-- A reassembly matched to its slot under one host configuration is matched under any with the
 same IPv4 addresses: `SlotMatches` reads the host only through `destined4`. -/
-theorem slotMatches_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' : List Cidr6)
-    (g4 : List U32) (g6 : List U128) {dataMax : Nat} {bs : Slice U8} {i : Nat} {sl : reasm.Slot}
-    {k : Key} {q : Reassembly} (h : SlotMatches (hostOf c e4 e6 g4 g6) dataMax bs i sl k q) :
-    SlotMatches (hostOf { c with gateway6 := gw } e4 e6' g4 g6) dataMax bs i sl k q := by
-  have hd : destined4 (hostOf { c with gateway6 := gw } e4 e6' g4 g6) = destined4 (hostOf c e4 e6 g4 g6) := rfl
+theorem slotMatches_same4 {cfg cfg' : HostConfig} {dataMax : Nat} {bs : Slice U8} {i : Nat} {sl : reasm.Slot} {k : Key}
+    {q : Reassembly} (h : SlotMatches cfg dataMax bs i sl k q) (same : destined4 cfg' = destined4 cfg) :
+    SlotMatches cfg' dataMax bs i sl k q := by
   refine (SlotMatchesFrame.matches_iff _ _ _ _ _ _ _).2 fun f => ?_
   have hf := (SlotMatchesFrame.matches_iff _ _ _ _ _ _ _).1 h f
   cases f
-  case gathering => show _ → _; rw [hd]; exact hf
+  case gathering => show _ → _; rw [same]; exact hf
   all_goals exact hf
 
-/-- The reassembly table's invariant holds under the reconfigured host. -/
-theorem reasmInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' : List Cidr6) (g4 : List U32) (g6 : List U128)
-    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qr : List (Key × Reassembly)}
-    (h : ReasmInv mem (hostOf c e4 e6 g4 g6) r qr) :
-    ReasmInv mem (hostOf { c with gateway6 := gw } e4 e6' g4 g6) r qr := by
+/-- So does the reassembly table's invariant. -/
+theorem reasmInv_same4 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg cfg' : HostConfig}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qr : List (Key × Reassembly)} (h : ReasmInv mem cfg r qr)
+    (same : destined4 cfg' = destined4 cfg) : ReasmInv mem cfg' r qr := by
   refine { wf := h.wf, pairwise := h.pairwise, matchSlices := fun ss bs h1 h2 => ?_ }
   obtain ⟨a, b, d⟩ := h.matchSlices ss bs h1 h2
   refine ⟨a, fun i hi hl ha => ?_, fun k q hk => ?_⟩
   · obtain ⟨q, hq, hm⟩ := b i hi hl ha
-    exact ⟨q, hq, slotMatches_reconfig c gw e4 e6 e6' g4 g6 hm⟩
+    exact ⟨q, hq, slotMatches_same4 hm same⟩
   · obtain ⟨i, hi⟩ := d k q hk
     exact ⟨i,
       { lt_count := hi.lt_count
         lt_len := hi.lt_len
         active := hi.active
-        slot_matches := slotMatches_reconfig c gw e4 e6 e6' g4 g6 hi.slot_matches }⟩
+        slot_matches := slotMatches_same4 hi.slot_matches same }⟩
 
 /-- A frame carrying an IPv4 datagram is not an IPv6 packet. -/
 theorem not_ipv6_of_encodes {d : Ipv4Datagram} {b : List UInt8} (h : Ipv4Encodes d b) :

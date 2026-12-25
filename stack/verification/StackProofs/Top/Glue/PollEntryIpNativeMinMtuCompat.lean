@@ -10,7 +10,7 @@ import StackProofs.Top.Glue.PollConfiguredIpStart
    from constructor-evidenced 576-byte readbacks (`IpNativeEvolvedRel.device_mtu_floor_of_576`,
    leaving strict `IpEvolvedRel.device_mtu_floor` untouched on the strict relation),
    while proving unconditional `egressMtu`, `now_below_max`, `snoc_normal`,
-   and `set_acquiring4_step` / `ipNativeEvolvedRel_acquireStep` over `68..65535`. -/
+   and `set_acquiring4_step` over `68..65535`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV4 IpLayerV6 IpLayerReassemble

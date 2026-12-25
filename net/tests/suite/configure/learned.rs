@@ -173,3 +173,98 @@ fn a_redirect_goes_when_its_path_has_another_first_hop() {
 fn a_redirect_goes_when_its_gateway_is_on_no_connected_network() {
     both!(redirect_goes_with_its_network());
 }
+
+fn redirect_stays_while_others_are_sent<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
+    start(&mut h);
+    let u = redirected(&mut h, near(V4, R2));
+    assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R2, "followed");
+    // One datagram to another host past the same router.
+    let other = IpEndpoint::new(fictionet_net::wire::IpAddress::v4(192, 0, 2, 200), 5000);
+    h.sent.clear();
+    h.net.udp_mut(&u).send_to(&[9; 100], other).unwrap();
+    h.run(20);
+    let elsewhere = h.sent.iter().find(|s| s.protocol == UDP).expect("sent");
+    assert_eq!((elsewhere.station, elsewhere.dst), (R1, other.addr));
+    assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R2, "still followed");
+}
+
+/// RFC 1122 section 3.2.2.2: "A host receiving a Redirect message MUST
+/// update its routing information accordingly."
+#[test]
+fn a_redirect_stays_while_datagrams_go_elsewhere() {
+    both!(redirect_stays_while_others_are_sent());
+}
+
+/// An on-link address no station answers for.
+const SILENT: u8 = 0xfc;
+/// Longer than a lookup of a station that never answers, in milliseconds.
+const LOOKUP: i64 = 5000;
+
+/// With `elsewhere`, another socket sends past `R1` while the lookup runs.
+fn redirect_ends_with_a_silent_router<TM: TcpMemory, UM: UdpMemory>(
+    mut h: Host<TM, UM>,
+    elsewhere: bool,
+) {
+    start(&mut h);
+    let u = redirected(&mut h, near(V4, SILENT));
+    assert_eq!(send(&mut h, &u, V4, 100), None, "waits for the router");
+    if elsewhere {
+        let other = IpEndpoint::new(fictionet_net::wire::IpAddress::v4(192, 0, 2, 200), 5000);
+        let v = h.net.bind_udp(4001).unwrap();
+        h.net.udp_mut(&v).send_to(&[9; 100], other).unwrap();
+        h.run(20);
+        let sent = h.sent.iter().find(|s| s.protocol == UDP).expect("sent");
+        assert_eq!((sent.station, sent.dst), (R1, other.addr));
+    }
+    h.run(LOOKUP);
+    let _ = h.net.udp_mut(&u).take_error();
+    let (station, _) = send(&mut h, &u, V4, 100).expect("goes by the default router");
+    assert_eq!(station, R1);
+}
+
+/// RFC 1122 section 3.3.1.4: "The IP layer MUST be able to detect the failure
+/// of a "next-hop" gateway that is listed in its route cache and to choose an
+/// alternate gateway".
+#[test]
+fn a_redirect_ends_when_its_router_never_answers() {
+    for elsewhere in [false, true] {
+        both!(redirect_ends_with_a_silent_router(elsewhere));
+    }
+}
+
+fn a_later_redirect_is_followed<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
+    start(&mut h);
+    let u = redirected(&mut h, near(V4, R2));
+    h.answer = false;
+    assert_eq!(send(&mut h, &u, V4, 100), None, "waits for the router");
+    h.run(2 * LOOKUP);
+    let _ = h.net.udp_mut(&u).take_error();
+    let (station, packet) = send(&mut h, &u, V4, 100).expect("goes by the default router");
+    assert_eq!(station, R1);
+    h.answer = true;
+    h.arrives(redirect(near(V4, R2), &packet));
+    h.run(2);
+    assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R2);
+}
+
+#[test]
+fn a_redirect_to_a_router_that_answers_again_is_followed() {
+    both!(a_later_redirect_is_followed());
+}
+
+fn redirect_stays_when_another_station_is_silent<TM: TcpMemory, UM: UdpMemory>(
+    mut h: Host<TM, UM>,
+) {
+    start(&mut h);
+    let u = redirected(&mut h, near(V4, R2));
+    let v = h.net.bind_udp(4001).unwrap();
+    let silent = IpEndpoint::new(near(V4, SILENT), 5000);
+    h.net.udp_mut(&v).send_to(&[9; 100], silent).unwrap();
+    h.run(LOOKUP);
+    assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R2);
+}
+
+#[test]
+fn a_redirect_stays_when_a_station_other_than_its_router_never_answers() {
+    both!(redirect_stays_when_another_station_is_silent());
+}

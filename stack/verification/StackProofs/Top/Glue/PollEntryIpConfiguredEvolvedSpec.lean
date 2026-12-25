@@ -1,9 +1,9 @@
 import StackProofs.Top.Glue.PollEntryIpSettingEvents
-import StackProofs.Top.Glue.PollEntryIpTaken
 import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
 import StackProofs.Top.Glue.PollEntryIpReconfigView
 import IpLayer.Top.Rfc.Hosts
 import IpLayer.Top.Form.EvolvedStep
+import IpLayer.Top.Runs.TakenState
 
 /-! The evolved IP host's RFC form `ipEvolvedRfc` over IP's events and step rule
 (`IpLayer.Top.Form.EvolvedStep`), and the first hop with no static route. -/

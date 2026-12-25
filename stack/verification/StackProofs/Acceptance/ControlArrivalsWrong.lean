@@ -1,16 +1,19 @@
 import StackProofs.Acceptance.ControlOwed
 import StackAcceptance.IpPackets6
+import Ip.Facts.HeaderWalk
 
-/-! # Hosts with five IP bugs are refused
+/-! # Hosts with six IP bugs are refused
 
 No run of `ControlRun` has the step of a host that
 
-* gives up a live reassembly for a new datagram (`given_up_refuted`);
-* drops a packet with an AH or ESP header in silence, whole or malformed (`ipsec_dropped_refuted`);
+* drops a packet whose headers end at an upper layer in silence (`ipsec_dropped_refuted`), or at a Next Header the host does not
+  recognize, as AH and ESP are to a host without IPsec (`unrecognized_dropped_refuted`);
+* says that such a packet has a Next Header it does not recognize, and tells the source nothing, with no reason (`unrecognized_untold_refuted`);
 * hands up a packet to an interface-local group from another node (`interface_local_refuted`), or one with too much padding (`padded_refuted`);
-* leaves an Echo Request to a group unanswered with no reason (`group_echo_refuted`).
+* leaves an Echo Request to a group unanswered with no reason (`group_echo_refuted`);
+* gives up a reassembly whose deadline is still to come, for a fragment of another datagram (`fragment_keeps_live_reassemblies`).
 
-`ah_packet`, `ah_malformed`, `local_packet`, `padded_packet` and `echo_packet` are packets these speak of. -/
+`echo_sound`, `ah_packet`, `esp_packet`, `local_packet`, `padded_packet` and `echo_packet` are packets these speak of. -/
 
 open Aeneas Aeneas.Std
 open IpLayerHost IpLayerTop IpLayerAcceptance.Runs StackAcceptance.IpRuns
@@ -24,28 +27,23 @@ namespace StackAccept
 variable {c₀ : fictionet_layer_ip.Config} {start : IpEvolvedState → Prop} {log : List IpNativeRoutedEv} {st : IpEvolvedState}
   {e : IpNativeRoutedEv}
 
-/-- The last event of a run is one the text allows, at the state before it. -/
-theorem last_arrived (run : ControlRun c₀ start (log ++ [e]) st) : ∃ before, ControlRun c₀ start log before ∧ Arrived c₀ before e := by
+/-- The last event of a run is a step of the rules, and one the text allows, at the state before it. -/
+theorem last_event (run : ControlRun c₀ start (log ++ [e]) st) :
+    ∃ before, ControlRun c₀ start log before ∧ IpNativeRoutedStep c₀ before e st ∧ Arrived c₀ before e ∧
+      Explained c₀ (errors4 log) before e := by
   generalize is : log ++ [e] = whole at run
   cases run with
   | nil => exact absurd is (by simp)
-  | next run _ _ _ arrived =>
+  | next run step explained _ arrived =>
     obtain ⟨rfl, h⟩ := List.append_inj' is rfl
     cases h
-    exact ⟨_, run, arrived⟩
-
-theorem given_up_refuted {ev : Whole.Ev} (known : wholeEvent e = some ev)
-    (gives : (∃ now p link old, ev = .evictReasm4 now p link old) ∨ ∃ now p group at_ field old, ev = .evictReasm6 now p group at_ field old) :
-    ¬ ControlRun c₀ start (log ++ [e]) st := by
-  intro run
-  obtain ⟨_, _, arrived⟩ := last_arrived run
-  rcases gives with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;> simp only [Arrived, known] at arrived
+    exact ⟨_, run, step, arrived, explained⟩
 
 /-- The host in force at `e` walks a packet's headers as every host of the stack does. -/
 theorem walks (st : IpEvolvedState) (e : IpNativeRoutedEv) : Walks (hostConfigTaking (st.hostConfig c₀) (takenIn e)) :=
   hostConfig_walks c₀ st _
 
-/-- The packet has no reason to be dropped whatever it is, but for an IPsec header that is malformed. -/
+/-- The packet has no reason to be dropped whatever it is, and its options have no error. -/
 structure Sound6 (p : List UInt8) : Prop where
   long : 40 ≤ p.length ∧ v6Version p = 6 ∧ 40 + v6PacketPayloadLength p ≤ p.length
   soft : (ipv6Walk (protocolConfig6 bare) p).soft = []
@@ -55,16 +53,38 @@ structure Sound6 (p : List UInt8) : Prop where
   source : multicast6 (source6 p) = false ∧ loopback6 (source6 p) = false
   destination : interfaceLocal6 (destination6 p) = false ∧ loopback6 (destination6 p) = false ∧ scopeZero6 (destination6 p) = false
 
-/-- A packet to the host whose headers end at an AH or ESP header is not dropped in silence. -/
-theorem ipsec_dropped_refuted {p : List UInt8} {group : Bool} {protocol position : Nat} (known : wholeEvent e = some (.recv6 p group .none))
-    (sound : Sound6 p) (ipsec : walked bare p = .upper protocol position)
+/-- What ends the processing of such a packet is the error its headers end with. -/
+theorem Sound6.stopped {cfg : HostConfig} {p : List UInt8} (same : Walks cfg) (sound : Sound6 p) {e : Ipv6Error} (stops : Stops6 cfg p e) :
+    ∃ es, (ipv6Walk (protocolConfig6 bare) p).result = .error es ∧ e ∈ es := by
+  obtain ⟨has, _, whole, version, _⟩ := stops
+  rw [same.protocol] at has
+  have met : v6EarlyHbhError (protocolConfig6 bare) p = some e ∨ e ∈ (ipv6Walk (protocolConfig6 bare) p).soft ∨
+      ∃ es, (ipv6Walk (protocolConfig6 bare) p).result = .error es ∧ e ∈ es := by
+    cases e
+    case truncated => exact absurd rfl whole
+    case badVersion => exact absurd rfl version
+    all_goals
+      obtain ⟨_, _, h | ⟨_, h | h⟩⟩ := has
+      · exact .inl h
+      · exact .inr (.inl h)
+      · exact .inr (.inr h)
+  rcases met with h | h | h
+  · rw [sound.early] at h; cases h
+  · rw [sound.soft] at h; cases h
+  · exact h
+
+/-- A packet to the host that has no reason of `Dropped6`, is no fragment and has no error that needs no message is not dropped
+in silence. -/
+theorem silence_refuted {p : List UInt8} {group : Bool} (known : wholeEvent e = some (.recv6 p group .none)) (sound : Sound6 p)
+    (next : walked bare p ≠ .noNext) (whole : ∀ position field, walked bare p ≠ .fragment position field)
+    (told : ∀ cfg, Walks cfg → ¬ NeedsNoMessage6 cfg p)
     (here : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ToHost (hostConfigTaking (st.hostConfig c₀) (takenIn e)) p) :
     ¬ ControlRun c₀ start (log ++ [e]) st := by
   intro run
-  obtain ⟨before, ran, arrived⟩ := last_arrived run
+  obtain ⟨before, ran, -, arrived, -⟩ := last_event run
   have same := walks (c₀ := c₀) before e
   simp only [Arrived, known] at arrived
-  rcases arrived with (h | h | (h | h) | h | h | h) | ⟨_, _, h, _⟩
+  rcases arrived with (h | h | (h | h) | h | h | h) | h | ⟨_, _, h, _⟩
   · obtain ⟨a, b, c⟩ := sound.long
     rcases h with h | ⟨_, _, h⟩ <;> omega
   · exact h.2 sound.long.2.1
@@ -72,9 +92,41 @@ theorem ipsec_dropped_refuted {p : List UInt8} {group : Bool} {protocol position
     fun local_ => by rw [sound.destination.1] at local_; cases local_⟩
   · rw [sound.destination.1] at h; cases h.2
   · unfold OverPadded6 at h; rw [same.overPadded, sound.padded] at h; cases h
-  · rw [same.walked, ipsec] at h; cases h
-  · exact absurd h (Nat.not_le.mpr sound.size)
-  · rw [same.walked, ipsec] at h; cases h
+  · exact next (same.walked p ▸ h)
+  · exact absurd h.1 (Nat.not_le.mpr sound.size)
+  · exact told _ same h
+  · exact whole _ _ (same.walked p ▸ h)
+
+/-- A packet to the host whose headers end at an upper layer is not dropped in silence. -/
+theorem ipsec_dropped_refuted {p : List UInt8} {group : Bool} {protocol position : Nat} (known : wholeEvent e = some (.recv6 p group .none))
+    (sound : Sound6 p) (ipsec : walked bare p = .upper protocol position)
+    (here : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ToHost (hostConfigTaking (st.hostConfig c₀) (takenIn e)) p) :
+    ¬ ControlRun c₀ start (log ++ [e]) st :=
+  silence_refuted known sound (by simp [ipsec]) (by simp [ipsec]) (fun _ same ⟨_, stops, _⟩ => by
+    obtain ⟨_, result, member⟩ := sound.stopped same stops
+    obtain ⟨at_, rfl⟩ := upper_error sound.long.2.2 ipsec result
+    exact stops.2.2.2.2 at_ (List.mem_singleton.mp member)) here
+
+/-- Nor is one whose headers end at a Next Header the host does not recognize, as those of AH and ESP are (`ah_packet`, `esp_packet`). -/
+theorem unrecognized_dropped_refuted {p : List UInt8} {group : Bool} {at_ : Nat} (known : wholeEvent e = some (.recv6 p group .none))
+    (sound : Sound6 p) (walk : walked bare p = .problem 1 at_ false) (short : at_ < 2 ^ 32)
+    (ends : (ipv6Walk (protocolConfig6 bare) p).result = .error [.nextHeaderUnrecognized at_])
+    (here : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ToHost (hostConfigTaking (st.hostConfig c₀) (takenIn e)) p) :
+    ¬ ControlRun c₀ start (log ++ [e]) st :=
+  silence_refuted known sound (by simp [walk]) (by simp [walk]) (fun _ same ⟨_, stops, _, other⟩ => by
+    obtain ⟨_, result, member⟩ := sound.stopped same stops
+    rw [ends] at result; cases result
+    exact other ⟨at_, short, List.mem_singleton.mp member⟩) here
+
+/-- A host that names the error and owes no message has one of the reasons of `QuietError6`. -/
+theorem unrecognized_untold_refuted {now at_ : Nat} {p : List UInt8} {group : Bool}
+    (known : wholeEvent e = some (.reject6 now p group (.nextHeaderUnrecognized at_) none)) (short : at_ < 2 ^ 32)
+    (may : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ¬ QuietError6 c₀ st now p group) :
+    ¬ ControlRun c₀ start (log ++ [e]) st := by
+  intro run
+  obtain ⟨before, ran, -, -, explained⟩ := last_event run
+  rw [Explained, known] at explained
+  exact may before ran (explained ⟨at_, short, rfl⟩)
 
 /-- A packet with a reason to be dropped is not handed up. -/
 theorem dropped_not_told {p : List UInt8} {group : Bool} {protocol : Nat} {d : Received}
@@ -83,7 +135,7 @@ theorem dropped_not_told {p : List UInt8} {group : Bool} {protocol : Nat} {d : R
       Dropped6 (hostConfigTaking (st.hostConfig c₀) (takenIn e)) st.q.loopback p) :
     ¬ ControlRun c₀ start (log ++ [e]) st := by
   intro run
-  obtain ⟨before, ran, arrived⟩ := last_arrived run
+  obtain ⟨before, ran, -, arrived, -⟩ := last_event run
   simp only [Arrived, known, Told6] at arrived
   exact arrived (drop before ran)
 
@@ -106,10 +158,60 @@ theorem group_echo_refuted {now : Nat} {p : List UInt8} {group : Bool} {out : Ho
       EchoRequest6 cfg p ∧ ¬ EchoDrop6 cfg st.q (Answerable6 st cfg p) (longest6 st cfg p) p) :
     ¬ ControlRun c₀ start (log ++ [e]) st := by
   intro run
-  obtain ⟨before, ran, arrived⟩ := last_arrived run
+  obtain ⟨before, ran, -, arrived, -⟩ := last_event run
   simp only [Arrived, known, Told6] at arrived
   obtain ⟨echo, may⟩ := asks before ran
   exact may ((arrived.2 echo).mp trivial)
+
+/-- A fragment of the datagram `k` arrives at the clock `now`, and the host takes it in or drops it. -/
+def FragmentArrives (now : Nat) (k : Key) : Whole.Ev → Prop
+  | .frag4 t p _ | .discardOverlap4 t p _ | .dropFull4 t p _ => t = now ∧ k = Host.key4 p
+  | .frag6 t p _ position _ => t = now ∧ k = .v6 (source6 p) (destination6 p) (fragId p position)
+  | .dropFull6 t p _ => t = now ∧ ∃ position field, walked bare p = .fragment position field ∧
+      k = .v6 (source6 p) (destination6 p) (fragId p position)
+  | _ => False
+
+/-- No rule for a fragment that arrives touches a reassembly of another datagram. -/
+theorem step_keeps_others {cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} {now : Nat} {k other : Key} {r : Reassembly}
+    (arrives : FragmentArrives now k ev) (step : Whole.Step cfg ipChoices q ev q') (there : (other, r) ∈ q.reasm)
+    (apart : other ≠ k) : (other, r) ∈ q'.reasm := by
+  cases ev <;> try exact arrives.elim
+  case dropFull4 => obtain ⟨_, _, _, _, _, rfl⟩ := step; exact there
+  case dropFull6 => obtain ⟨_, _, rfl⟩ := step; exact there
+  all_goals obtain ⟨rfl, rfl⟩ := arrives
+  case discardOverlap4 =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, rfl⟩ := step
+    exact List.mem_filter.mpr ⟨there, decide_eq_true apart⟩
+  case frag4 =>
+    obtain ⟨_, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := step <;>
+      exact List.mem_append_left _ (List.mem_filter.mpr ⟨there, decide_eq_true apart⟩)
+  case frag6 =>
+    obtain ⟨_, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := step <;>
+      exact List.mem_append_left _ (List.mem_filter.mpr ⟨there, decide_eq_true apart⟩)
+
+/-- When a fragment arrives, every reassembly of another datagram whose deadline is still to come stays as it is. -/
+theorem fragment_keeps_live_reassemblies {ev : Whole.Ev} {now : Nat} {k : Key} (known : wholeEvent e = some ev)
+    (arrives : FragmentArrives now k ev) (run : ControlRun c₀ start (log ++ [e]) st) :
+    ∃ before, ControlRun c₀ start log before ∧ IpNativeRoutedStep c₀ before e st ∧
+      ∀ other r, (other, r) ∈ before.q.reasm → other ≠ k → now < r.deadline → (other, r) ∈ st.q.reasm := by
+  obtain ⟨before, ran, step, -⟩ := last_event run
+  refine ⟨before, ran, step, fun other r there apart _ => ?_⟩
+  cases e with
+  | evolved e =>
+    obtain ⟨step, -, -⟩ := step
+    cases e <;> simp only [wholeEvent, Option.some.injEq, reduceCtorEq] at known <;> subst known
+    case normal ev =>
+      obtain ⟨⟨_, q', step, rfl⟩, _⟩ := step
+      have ordinary : ¬ ev.Reconfig := by cases ev <;> first | exact arrives.elim | exact id
+      exact step_keeps_others arrives ((Whole.hostStep_iff ordinary).1 step) there apart
+    case routed => obtain ⟨_, _, _, _, _, _, step, rfl⟩ := step; exact step_keeps_others arrives step there apart
+    case taken ev _ _ _ _ =>
+      obtain ⟨_, _, _, _, _, _, _, step, rfl⟩ := step
+      cases ev <;> first | exact arrives.elim | exact step_keeps_others arrives step there apart
+    case routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; exact arrives.elim
+    case routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; exact arrives.elim
+    case configuredReconfig6 => obtain ⟨_, _, _, ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩⟩ := step <;> exact arrives.elim
+  | _ => cases known
 
 /-! ## The packets -/
 
@@ -119,20 +221,25 @@ private def packet (next : UInt8) (source destination body : List UInt8) : List 
   [0x60, 0, 0, 0, 0, UInt8.ofNat body.length, next, 64] ++ source ++ destination ++ body
 private def udp : List UInt8 := [0x30, 0x39, 0x27, 0x0f, 0, 8, 0, 0]
 
-/-- An Authentication Header of 24 octets, and UDP. -/
-private def ah : List UInt8 := packet 51 far allNodes ([17, 4, 0, 0, 0, 0, 1, 0] ++ List.replicate 16 0 ++ udp)
-/-- One that says 704 octets where 24 are left. -/
-private def ahLong : List UInt8 := packet 51 far allNodes ([0, 174, 0, 0, 0x2b, 0x0c, 0x78, 0x53] ++ List.replicate 16 0)
 private def nodeLocal : List UInt8 := packet 17 far ([0xff, 1] ++ List.replicate 13 0 ++ [1]) udp
 /-- A Hop-by-Hop header with one PadN of ten octets. -/
 private def padded : List UInt8 := packet 0 far allNodes ([17, 1, 1, 8] ++ List.replicate 8 0 ++ [1, 2, 0, 0] ++ udp)
 private def echo : List UInt8 := packet 58 far allNodes [128, 0, 130, 52, 0, 1, 0, 1]
 
-theorem ah_packet : Sound6 ah ∧ walked bare ah = .upper 51 40 := by
+theorem echo_sound : Sound6 echo ∧ walked bare echo = .upper 58 40 := by
   refine ⟨?_, by decide +kernel⟩
   constructor <;> decide +kernel
-theorem ah_malformed : Sound6 ahLong ∧ walked bare ahLong = .upper 51 40 := by
-  refine ⟨?_, by decide +kernel⟩
+/-- An Authentication Header with UDP after it, and an ESP, to `fe80::1`: `Next Header`, octet 6, is what the host does not recognize. -/
+private def near : List UInt8 := [0xfe, 0x80] ++ List.replicate 13 0 ++ [1]
+private def ah : List UInt8 := packet 51 far near ([17, 2] ++ List.replicate 5 0 ++ [1] ++ List.replicate 8 0 ++ udp)
+private def esp : List UInt8 := packet 50 far near (List.replicate 3 0 ++ [1] ++ List.replicate 12 0)
+theorem ah_packet : Sound6 ah ∧ walked bare ah = .problem 1 6 false ∧
+    (ipv6Walk (protocolConfig6 bare) ah).result = .error [.nextHeaderUnrecognized 6] := by
+  refine ⟨?_, by decide +kernel, by decide +kernel⟩
+  constructor <;> decide +kernel
+theorem esp_packet : Sound6 esp ∧ walked bare esp = .problem 1 6 false ∧
+    (ipv6Walk (protocolConfig6 bare) esp).result = .error [.nextHeaderUnrecognized 6] := by
+  refine ⟨?_, by decide +kernel, by decide +kernel⟩
   constructor <;> decide +kernel
 theorem local_packet : interfaceLocal6 (destination6 nodeLocal) = true := by decide +kernel
 theorem padded_packet : OverPadded6 bare padded := by unfold OverPadded6; decide +kernel

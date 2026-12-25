@@ -1,12 +1,11 @@
 import IpLayer.Lemmas.Host.HostJoinGroup6
 import IpLayer.Lemmas.Redirect
-import IpLayer.Lemmas.SpecFields.HostState
+import IpLayer.Top.InitialState
 import IpLayer.Effect.Build
 
 /-! # IP layer initialization (`Ip.build`) and initial recoverability
 
-This file: `initialWholeState`, `initialWholeState_initial`, `usize_add_ok_val`,
-`mem_of_any_eq`, and what a run of each of `Ip.build`'s four install loops gives (`build_add4_post`,
+This file: `usize_add_ok_val`, `mem_of_any_eq`, and what a run of each of `Ip.build`'s four install loops gives (`build_add4_post`,
 `build_add6_post`, `build_group4_post`, `build_group6_post`), read from its effect relation. -/
 
 open Aeneas Aeneas.Std Result
@@ -17,32 +16,6 @@ set_option autoImplicit false
 namespace IpLayerBuild
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-
-/-- Concrete initial `Whole.State` with empty paths, queues, histories, and reassembly, and the
-slot count and reply ring of the host. -/
-def initialWholeState (slots ring : Nat) (pmtu4 pmtu6 : Nat := 61) (arenaData4 : Option Nat := none)
-    (six : Whole.Six := ⟨[], [], none, none⟩) : Whole.State where
-  paths := { routes := [], failed := [], positive := [], paths := [] }
-  owed := []
-  errors6 := []
-  sent4 := []
-  sent6 := []
-  sent6Frag := []
-  reasm := []
-  slots := slots
-  ring := ring
-  pmtu4 := Pmtu4Cache.empty pmtu4
-  pmtu6Slots := pmtu6
-  reassembly_data4 := arenaData4
-  six := six
-
-theorem initialWholeState_initial {slots ring : Nat} {pmtu4 pmtu6 : Nat} {arenaData4 : Option Nat}
-    {six : Whole.Six} (hs : 1 ≤ slots) (hr : 1 ≤ ring) :
-    (initialWholeState slots ring pmtu4 pmtu6 arenaData4 six).Initial :=
-  Whole.State.InitialFields.spec
-    { paths_initial := ⟨rfl, rfl, rfl, rfl⟩, owed_nil := rfl, errors6_nil := rfl, sent4_nil := rfl,
-      sent6_nil := rfl, sent6_frag_nil := rfl, reasm_nil := rfl, held_none := rfl, slots_pos := hs,
-      ring_pos := hr, not_acquiring := rfl, any_ip_off := rfl, pmtu4_empty := rfl, link_mtu6_none := rfl }
 
 /-! ## Helper lemmas for `Ip.build` -/
 

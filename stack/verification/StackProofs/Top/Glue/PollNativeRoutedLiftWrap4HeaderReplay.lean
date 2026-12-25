@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftPreparedOps
 import StackProofs.Top.Glue.PollAnyIpSender4First
 import StackProofs.Top.Glue.PollAnyIpSender4Selected
 import StackProofs.Top.Glue.PollTcpSentIpWrapFields
+import IpLayer.Effect.Ip.Wrap
 
 /-! Native readback of an IPv4 header answer and of the IPv4 wrap that follows it, on
 the routed IP invariant with any installed static routes. -/
@@ -150,70 +151,16 @@ theorem ipNativeRouted_header4_now
       routed (fun _ => .inr is) route⟩
   | v6 dest _ _ | v6Refused dest _ => rw [destination] at dest; cases dest
 
-/-- Clearing the active Redirect leaves no IPv4 route in the cache. -/
-theorem noStaleRoute4_redirectEvictedPaths
-    {rs rd : U32} {rt : U8} {rg : U32} {paths : HostPaths}
-    (noStale : NoStaleRoute4 (some (rs, rd, rt, rg)) paths) :
-    NoStaleRoute4 none (redirectEvictedPaths paths rs rd rt) := by
-  intro entry member family
-  obtain ⟨old, other⟩ := List.mem_filter.mp member
-  obtain ⟨_, _, _, _, same, key, _⟩ := noStale entry old family
-  cases same
-  exact absurd key (of_decide_eq_true other)
-
 /-- The IPv4 wrap writes neither field of the native IPv6 hop cache. -/
 theorem ip_wrap4_keeps_last6
     {s s' : StackDriven.IpState R MB} {now : U64} {rq : IpSend U32 Unit}
-    {sa da : Array U8 4#usize} {out out' : Slice U8}
-    (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
+    {sa : Array U8 4#usize} {out out' : Slice U8} (source : rq.source = .V4 sa)
     (h : (ipLayer R MB).wrap s now rq out = ok (s', out')) :
     s'.host.last6 = s.host.last6 ∧ s'.host.last6_until = s.host.last6_until := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-    (ipMem R MB) s now rq out = ok (s', out') at h
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-  simp only [uncurry_apply_pair, source, destination] at h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨host, cached, h⟩ := Library.bind_ok_inv h
-  have kept : host.last6 = s.host.last6 ∧ host.last6_until = s.host.last6_until := by
-    split at cached
-    · unfold Host.cache_hop4 at cached
-      obtain ⟨⟨_, _⟩, _, cached⟩ := Library.bind_ok_inv cached
-      simp only [uncurry_apply_pair] at cached
-      obtain ⟨_, _, cached⟩ := Library.bind_ok_inv cached
-      obtain ⟨_, _, cached⟩ := Library.bind_ok_inv cached
-      split at cached
-      · obtain ⟨_, _, cached⟩ := Library.bind_ok_inv cached
-        cases Library.ok_inj cached; exact ⟨rfl, rfl⟩
-      · cases Library.ok_inj cached; exact ⟨rfl, rfl⟩
-    · cases Library.ok_inj cached; exact ⟨rfl, rfl⟩
-  obtain ⟨df, _, h⟩ := Library.bind_ok_inv h
-  cases df with
-  | Set =>
-    obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    cases (Library.ok_pair_inj h).1; exact kept
-  | Clear =>
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨⟨taken, _⟩, _, h⟩ := Library.bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    cases taken with
-    | none =>
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      split at h
-      · cases (Library.ok_pair_inj h).1; exact kept
-      · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-        cases (Library.ok_pair_inj h).1; exact kept
-    | some _ =>
-      obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      cases (Library.ok_pair_inj h).1; exact kept
+  obtain ⟨_, _, _, _, _, _, _, last6, rfl⟩ := IpEffect.wrap_writes h
+  exact last6 sa source
 
 #print axioms ipNativeRouted_header4_now
-#print axioms noStaleRoute4_redirectEvictedPaths
 #print axioms ip_wrap4_keeps_last6
 
 end StackGlue.Poll

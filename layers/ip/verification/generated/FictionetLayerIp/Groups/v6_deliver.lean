@@ -16,6 +16,7 @@ public import FictionetLayerIp.Groups.Host_settle_owed
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_transport
 public import FictionetLayerIp.Groups.v6_icmp
+public import FictionetLayerIp.Groups.v6_asks_echo
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -69,14 +70,11 @@ def v6.deliver
     else
       if protocol = v6.ICMP6
       then
-        let i1 := Slice.len d
         let asks ←
-          if «at» < i1
-          then do
-               let i2 ← Slice.index_usize d «at»
-               ok (i2 = 128#u8)
+          if host.icmp.len >= host.icmp.count
+          then v6.asks_echo h «at» d
           else ok false
-        if asks && (host.icmp.len >= host.icmp.count)
+        if asks
         then
           let host1 ← Host.settle_owed memoryMemoryInst host now
           if host1.icmp.len >= host1.icmp.count

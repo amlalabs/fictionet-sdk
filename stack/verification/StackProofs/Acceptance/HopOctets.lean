@@ -190,6 +190,11 @@ theorem step_names {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} 
     obtain ⟨_, rfl | ⟨-, -, is⟩, rfl⟩ := step
     · exact named
     · exact is.1.symm ▸ named
+  case linkUnreachable =>
+    simp only [Whole.Step] at step
+    obtain ⟨_, rfl | ⟨-, is⟩, rfl⟩ := step
+    · exact named.filter _
+    · exact is.1.symm ▸ named
   case raise =>
     simp only [Whole.Step] at step
     obtain ⟨_, ⟨-, -, -, -, -, -, is, -⟩, rfl⟩ := step
@@ -210,7 +215,7 @@ theorem step_names {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} 
     · rw [is.1]; exact named
   all_goals
     have same : q'.paths.routes = q.paths.routes := by
-      simp only [Whole.Step, Whole.State.owe, Whole.Aged] at step
+      simp only [Whole.Step, Whole.State.owe, Whole.Aged, Whole.Queued6] at step
       repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | (rcases step with step | step))
       all_goals first | rfl | (rename_i branch; rw [branch.2])
     exact same.symm ▸ named
@@ -280,9 +285,8 @@ theorem Four.move {c₀ : fictionet_layer_ip.Config} {st st' : IpEvolvedState} {
     obtain ⟨-, -, -, -, -, -, q', step, rfl⟩ := step
     exact four.next (taken_step (wide := hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) address) (static_four routers sg4 sg6) four.named step)
   | routedWrap4 =>
-    obtain ⟨_, _, _, _, _, _, q', -, -, -, -, -, ⟨-, ⟨_, step, rfl⟩, rfl⟩ | ⟨-, _, _, _, _, -, -, ⟨_, step, rfl⟩, -, -, rfl⟩⟩ := step
-    · exact four.next ⟨four.named, (Whole.step_gateway4 step :)⟩
-    · exact four.next ⟨four.named.filter _, (Whole.step_gateway4 step :)⟩
+    obtain ⟨_, _, _, _, _, _, q', -, -, -, -, -, ⟨_, step, rfl⟩, rfl⟩ := step
+    exact four.next ⟨four.named, (Whole.step_gateway4 step :)⟩
   | routedWrap6 =>
     obtain ⟨_, _, _, q', -, -, -, -, ⟨_, step, rfl⟩, rfl⟩ := step
     exact four.next ⟨four.named, (Whole.step_gateway4 step :)⟩

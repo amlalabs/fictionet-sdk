@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv6_Error
+public import FictionetProtoIp.Groups.ipv6_Packet
+public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetLayerIp.Groups.v6_Problem
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,72 +28,95 @@ namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::problem_of]:
     Source: 'layers/ip/src/v6.rs' -/
 def v6.problem_of
-  (refusal : fictionet_proto_ip.ipv6.Error) : Result (Option v6.Problem) := do
-  match refusal with
-  | fictionet_proto_ip.ipv6.Error.Truncated => ok none
-  | fictionet_proto_ip.ipv6.Error.BadVersion => ok none
-  | fictionet_proto_ip.ipv6.Error.ExtOverrun _ => ok none
-  | fictionet_proto_ip.ipv6.Error.FragmentCut «at» =>
-    let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
-    if «at» > i
-    then ok none
-    else
-      let i1 ← lift (UScalar.cast .U32 «at»)
-      ok (some { code := 0#u8, pointer := i1, group := false })
-  | fictionet_proto_ip.ipv6.Error.OptionOverrun _ => ok none
-  | fictionet_proto_ip.ipv6.Error.OptionUnrecognized «at» action =>
-    if action < 2#u8
-    then ok none
-    else
+  (decoded : core.result.Result fictionet_proto_ip.ipv6.Packet
+  fictionet_proto_ip.ipv6.Error) :
+  Result (Option v6.Problem)
+  := do
+  match decoded with
+  | core.result.Result.Ok p =>
+    match p.tail with
+    | fictionet_proto_ip.ipv6.Tail.Upper _ _ => ok none
+    | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ =>
+      let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
+      if p.field > i
+      then ok none
+      else
+        let i1 ← lift (UScalar.cast .U32 p.field)
+        ok (some { code := 1#u8, pointer := i1, group := false })
+    | fictionet_proto_ip.ipv6.Tail.NoNext _ => ok none
+    | fictionet_proto_ip.ipv6.Tail.Fragment _ => ok none
+  | core.result.Result.Err e =>
+    match e with
+    | fictionet_proto_ip.ipv6.Error.Truncated => ok none
+    | fictionet_proto_ip.ipv6.Error.BadVersion => ok none
+    | fictionet_proto_ip.ipv6.Error.ExtOverrun _ => ok none
+    | fictionet_proto_ip.ipv6.Error.FragmentCut «at» =>
       let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
       if «at» > i
       then ok none
       else
         let i1 ← lift (UScalar.cast .U32 «at»)
-        ok (some { code := 2#u8, pointer := i1, group := (action = 2#u8) })
-  | fictionet_proto_ip.ipv6.Error.OptionLimit _ => ok none
-  | fictionet_proto_ip.ipv6.Error.HopByHopMisplaced «at» =>
-    let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
-    if «at» > i
-    then ok none
-    else
-      let i1 ← lift (UScalar.cast .U32 «at»)
-      ok (some { code := 1#u8, pointer := i1, group := false })
-  | fictionet_proto_ip.ipv6.Error.RoutingUnrecognized «at» =>
-    let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
-    if «at» > i
-    then ok none
-    else
-      let i1 ← lift (UScalar.cast .U32 «at»)
-      ok (some { code := 0#u8, pointer := i1, group := false })
-  | fictionet_proto_ip.ipv6.Error.FragmentMisaligned =>
-    let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
-    if 4#usize > i
-    then ok none
-    else
-      let i1 ← lift (UScalar.cast .U32 4#usize)
-      ok (some { code := 0#u8, pointer := i1, group := false })
-  | fictionet_proto_ip.ipv6.Error.FragmentTooLong «at» =>
-    let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
-    if «at» > i
-    then ok none
-    else
-      let i1 ← lift (UScalar.cast .U32 «at»)
-      ok (some { code := 0#u8, pointer := i1, group := false })
-  | fictionet_proto_ip.ipv6.Error.FirstFragmentIncomplete =>
-    let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
-    if 0#usize > i
-    then ok none
-    else
-      let i1 ← lift (UScalar.cast .U32 0#usize)
-      ok (some { code := 3#u8, pointer := i1, group := false })
-  | fictionet_proto_ip.ipv6.Error.IpsecMalformed _ => ok none
-  | fictionet_proto_ip.ipv6.Error.JumboMalformed «at» =>
-    let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
-    if «at» > i
-    then ok none
-    else
-      let i1 ← lift (UScalar.cast .U32 «at»)
-      ok (some { code := 0#u8, pointer := i1, group := false })
+        ok (some { code := 0#u8, pointer := i1, group := false })
+    | fictionet_proto_ip.ipv6.Error.OptionOverrun _ => ok none
+    | fictionet_proto_ip.ipv6.Error.OptionUnrecognized «at» action =>
+      if action < 2#u8
+      then ok none
+      else
+        let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
+        if «at» > i
+        then ok none
+        else
+          let i1 ← lift (UScalar.cast .U32 «at»)
+          ok (some { code := 2#u8, pointer := i1, group := (action = 2#u8) })
+    | fictionet_proto_ip.ipv6.Error.OptionLimit _ => ok none
+    | fictionet_proto_ip.ipv6.Error.HopByHopMisplaced «at» =>
+      let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
+      if «at» > i
+      then ok none
+      else
+        let i1 ← lift (UScalar.cast .U32 «at»)
+        ok (some { code := 1#u8, pointer := i1, group := false })
+    | fictionet_proto_ip.ipv6.Error.RoutingUnrecognized «at» =>
+      let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
+      if «at» > i
+      then ok none
+      else
+        let i1 ← lift (UScalar.cast .U32 «at»)
+        ok (some { code := 0#u8, pointer := i1, group := false })
+    | fictionet_proto_ip.ipv6.Error.FragmentMisaligned =>
+      let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
+      if 4#usize > i
+      then ok none
+      else
+        let i1 ← lift (UScalar.cast .U32 4#usize)
+        ok (some { code := 0#u8, pointer := i1, group := false })
+    | fictionet_proto_ip.ipv6.Error.FragmentTooLong «at» =>
+      let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
+      if «at» > i
+      then ok none
+      else
+        let i1 ← lift (UScalar.cast .U32 «at»)
+        ok (some { code := 0#u8, pointer := i1, group := false })
+    | fictionet_proto_ip.ipv6.Error.FirstFragmentIncomplete =>
+      let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
+      if 0#usize > i
+      then ok none
+      else
+        let i1 ← lift (UScalar.cast .U32 0#usize)
+        ok (some { code := 3#u8, pointer := i1, group := false })
+    | fictionet_proto_ip.ipv6.Error.IpsecMalformed _ «at» =>
+      let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
+      if «at» > i
+      then ok none
+      else
+        let i1 ← lift (UScalar.cast .U32 «at»)
+        ok (some { code := 1#u8, pointer := i1, group := false })
+    | fictionet_proto_ip.ipv6.Error.JumboMalformed «at» =>
+      let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
+      if «at» > i
+      then ok none
+      else
+        let i1 ← lift (UScalar.cast .U32 «at»)
+        ok (some { code := 0#u8, pointer := i1, group := false })
 
 end fictionet_layer_ip

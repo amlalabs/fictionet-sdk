@@ -17,6 +17,19 @@ set_option autoImplicit false
 
 namespace IpLayerAge
 
+/-- Of the estimates related at `early`, the ones that count at the later `late` are the ones related
+there. -/
+theorem related_later {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {count link early late : Nat} {before after : List PathEntry}
+    (was : Pmtu6Related mem h count link early before) (is : Pmtu6Related mem h count link late after)
+    (le : early ≤ late) :
+    after = before.filter (IpLayerPmtu.keep6At late h.config.path_mtu_expiry_ms.2) := by
+  obtain ⟨entries, view, _, paths, _⟩ := was
+  obtain ⟨entries', view', _, paths', _⟩ := is
+  obtain rfl : entries = entries' := Library.ok_inj (view.read.symm.trans view'.read)
+  rw [paths, paths', IpLayerPmtu.pmtuPaths_held6_age le]
+
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The RFC state `qa` after the silent event `ev` at `t` forgot the learned estimates that

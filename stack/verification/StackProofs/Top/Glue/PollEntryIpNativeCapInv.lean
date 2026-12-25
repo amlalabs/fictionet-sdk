@@ -379,7 +379,7 @@ theorem ipNativeCapInv_reconfig_static
     split
     · exact (nativeConfigOk_mtu4_ge_68 hinv.shadowInv.cfgOk).1
     · rename_i hne; exact hMtuOk hne
-  have hCfgOk' : NativeConfigOk { c with gateway6 := gatewayOf six1 } e4 e6' g4 g6 :=
+  have hCfgOk' : RoutedConfigOk { c with gateway6 := gatewayOf six1 } e4 e6' g4 g6 :=
     { mtu_ge := hMtuGe, mtu_le := hinv.shadowInv.cfgOk.mtu_le
       hop_limit_pos := hinv.shadowInv.cfgOk.hop_limit_pos
       reassembly_timeout_pos := hinv.shadowInv.cfgOk.reassembly_timeout_pos

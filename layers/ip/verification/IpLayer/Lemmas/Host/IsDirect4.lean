@@ -269,6 +269,28 @@ theorem pathsInv_initial (c : Config) (st : HostPaths) (h : st.Initial) :
   obtain ⟨hr, hf, _, hp⟩ := h
   exact ⟨hf, by rw [hp]; exact IpLayerPmtu.shape_nil _, fun e he => by simp [hr] at he, fun _ _ _ _ hc => by cases hc⟩
 
+/-- A list search that finds an element kept by a filter finds it in the filtered list. -/
+theorem find_filter (l : List RouteEntry) (p keep : RouteEntry → Bool) (x : RouteEntry)
+    (found : l.find? p = some x) (kept : keep x = true) : (l.filter keep).find? p = some x := by
+  induction l with
+  | nil => cases found
+  | cons e rest ih =>
+    by_cases hp : p e = true
+    · simp only [List.find?_cons, hp] at found
+      obtain rfl := Option.some.inj found
+      simp [kept, hp]
+    · simp only [List.find?_cons, hp] at found
+      rw [List.filter_cons]
+      split
+      · simp only [List.find?_cons, hp]; exact ih found
+      · exact ih found
+
+/-- A route cache lookup that finds an entry kept by a filter finds it in the filtered cache. -/
+theorem route_filter (st : HostPaths) (keep : RouteEntry → Bool) (k : PathKey) (x : RouteEntry)
+    (found : st.route k = some x) (kept : keep x = true) :
+    ({ st with routes := st.routes.filter keep } : HostPaths).route k = some x :=
+  find_filter st.routes _ keep x found kept
+
 /-- Reset the IPv6 route entries after changing its default gateway.
 IPv4 lookups, including the current Redirect, and learned PMTU are retained. -/
 theorem pathsInv_reconfigure6 (c : Config) (gateway : U128)
@@ -285,20 +307,7 @@ theorem pathsInv_reconfigure6 (c : Config) (gateway : U128)
     cases family
   · intro source destination tos hop option
     obtain ⟨gateway4, lookup⟩ := redirect source destination tos hop option
-    refine ⟨gateway4, ?_⟩
-    let key : PathKey := ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩
-    have retained (rows : List RouteEntry) :
-        (rows.filter (fun e => !e.key.ipv6)).find? (fun e => decide (e.key = key)) =
-          rows.find? (fun e => decide (e.key = key)) := by
-      induction rows with
-      | nil => rfl
-      | cons row rest ih =>
-        by_cases same : row.key = key
-        · simp [same, key]
-        · cases family : row.key.ipv6 <;> simp [same, family, ih]
-    change (st.routes.filter fun e => !e.key.ipv6).find? (fun e => decide (e.key = key)) = _
-    rw [retained]
-    exact lookup
+    exact ⟨gateway4, route_filter st _ _ _ lookup rfl⟩
 
 
 /-- Pure model of `Host.next_hop4_for_at` (with `routes4_len = 0`). -/

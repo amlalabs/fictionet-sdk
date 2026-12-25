@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollBareIpLoopbackUdpEmit
 import Ipv4Write
 import CallTime
 import AddressOctets
+import IpLayer.Effect.Host.CacheHop4
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.Tx (ipMem)
@@ -29,21 +30,10 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
 
 private theorem cache_loopback_hop (h : StackHost R0 MB0) (ready : BareIpLoopbackIpv4Ready h) :
     Host.cache_hop4 mem h addr addr 0#u8 =
-      ok { h with last4 := (addr, some addr), last4_until := core.num.U64.MAX } := by
-  have top16 : addr >>> 16#i32 = ok 49152#u32 := by
-    obtain ⟨v, run, value, _⟩ := Library.ok_of_spec
-      (U32.ShiftRight_IScalar_spec addr 16#i32 (by decide) (by decide))
-    have eq : v = 49152#u32 := UScalar.eq_of_val_eq (value.trans (by decide))
-    rwa [eq] at run
-  have route := bare_ip_loopback_ipv4_route h ready
-  have normalized : ({ h with v4_len := 1#usize, routes4_len := 0#usize, redirect4_set := false } :
-      StackHost R0 MB0) = h := by rw [← ready.noRedirect, ← ready.addressCount, ← ready.emptyRoutes]
-  unfold Host.cache_hop4
-  simp [ready.noRedirect, bare_ip_loopback_addr4_first_byte, top16, ready.addressCount, ready.emptyRoutes]
-  have lookup : Host.next_hop4_for_at mem
-      { h with v4_len := 1#usize, routes4_len := 0#usize, redirect4_set := false } addr addr 0#u8 h.now =
-      ok (some addr) := by rwa [normalized]
-  exact thenOk lookup rfl
+      ok { h with last4 := (addr, some addr), last4_until := core.num.U64.MAX } :=
+  IpEffect.cache_hop4_effect.mpr (.filled
+    ⟨ready.addressCount, ready.noRedirect, ready.emptyRoutes, by decide, by decide⟩
+    (bare_ip_loopback_ipv4_route h ready))
 
 /-- The native IPv4 wrap writes the atomic IPv4 packet over the already
 serialized UDP payload, preserving every UDP byte. -/

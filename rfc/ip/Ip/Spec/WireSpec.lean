@@ -3306,6 +3306,13 @@ structure Ipv6Config where
   upperHeaderLen : Nat → Nat
 
 /- RFC text (verbatim):
+  None: this definition states no RFC rule (a node's recognition profile with IPsec added, no RFC rule).
+-/
+/-- `cfg` with AH (51) and ESP (50) recognized. -/
+def Ipv6Config.withIpsec (cfg : Ipv6Config) : Ipv6Config :=
+  { cfg with recognizesUpper := fun n => n = 50 || n = 51 || cfg.recognizesUpper n }
+
+/- RFC text (verbatim):
 RFC 8200 4.5:
   (3)  Extension headers, if any, and the Upper-Layer header.  These
        headers must be in the first fragment.  Note: This restricts
@@ -4483,7 +4490,9 @@ Length; `dstMulticast` says the destination is multicast.
 packet" (RFC 8200 4); "IPv6 nodes must accept and attempt to process extension
 headers in any order and occurring any number of times in the same packet,
 except for the Hop-by-Hop Options header, which is restricted to appear
-immediately after an IPv6 header only" (4.1). -/
+immediately after an IPv6 header only" (4.1). A node that does not recognize AH
+(51) or ESP (50) reads nothing of the header: its Next Header value is
+unrecognized like any other (RFC 8200 4). -/
 def walkChain (cfg : Ipv6Config) (pl : Nat) (nh nhPos : Nat) (fromIpv6Header : Bool) (pos : Nat)
     (l : Bytes) (basePayloadLength : Nat := pl) : ChainWalk :=
   if nh = nhNoNext then { exts := [], soft := [], result := .ok (.noNext pos) }
@@ -4540,6 +4549,8 @@ def walkChain (cfg : Ipv6Config) (pl : Nat) (nh nhPos : Nat) (fromIpv6Header : B
           else []
         if errs = [] then { exts := [entry], soft := soft, result := .ok (.fragmentData (pos + 8)) }
         else { exts := [], soft := soft, result := .error errs }
+  else if (nh = nhAuth ∨ nh = 50) ∧ ¬ cfg.recognizesUpper nh then
+    { exts := [], soft := [], result := .error [.nextHeaderUnrecognized nhPos] }
   else if nh = nhAuth then
     if (ahMeaning true l).isSome then
       { exts := [], soft := [], result := .ok (.ipsec nh pos) }
@@ -4867,7 +4878,8 @@ octets beyond the payload, Pad1/PadN data zero (by validity), reserved Fragment
 fields zero ("Initialized to zero for transmission"), every extension header a
 multiple of 8 octets (by the length encoding), and meaning `p`. -/
 def Ipv6Encodes (cfg : Ipv6Config) (p : Ipv6Packet) (b : Bytes) : Prop :=
-  Ipv6Valid cfg b ∧ b.length = 40 + v6PacketPayloadLength b ∧ ipv6Meaning cfg b = some p ∧
+  Ipv6Valid cfg.withIpsec b ∧ b.length = 40 + v6PacketPayloadLength b ∧
+  ipv6Meaning cfg.withIpsec b = some p ∧
   (v6JumboField b ≠ none → chainHasFragment (v6NextHeader b) (v6Payload b) = false) ∧
   (∀ off, p.tail = .upper 46 off → ∃ e ∈ p.exts, ∃ opts,
     e.ext = .hopByHop opts ∧ Ipv6RouterAlertRequired 46 opts) ∧

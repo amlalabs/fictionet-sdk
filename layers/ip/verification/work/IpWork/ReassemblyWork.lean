@@ -2,6 +2,8 @@ import IpWork.ReassemblyScans
 import FictionetLayerIpCounted.reasm_Placed
 import FictionetLayerIpCounted.reasm_Reassembly_covers
 import FictionetLayerIpCounted.reasm_Reassembly_keep_headers
+import FictionetLayerIpCounted.reasm_Reassembly_mark
+import FictionetLayerIpCounted.reasm_Reassembly_touches
 import FictionetLayerIpCounted.reasm_Reassembly_place_ipv4
 import FictionetLayerIp.Groups.reasm_Reassembly_complete
 import FictionetLayerIpCounted.reasm_Reassembly_complete
@@ -74,6 +76,44 @@ theorem reasm.Reassembly.keep_headers.work
   unfold reasm.Reassembly.keep_headers
   bound_done_split
 
+theorem reasm.Reassembly.touches.work
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  («at» : Std.Usize) (start : Std.Usize) («end» : Std.Usize) (N : Nat)
+    (hRef : ∀ a bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref a =
+      ok bytes → bytes.length ≤ N) :
+    Bounded (reasm.Reassembly.touches memoryMemoryInst self «at» start «end») (30 + 5 * N) := by
+  unfold reasm.Reassembly.touches
+  bound_done_split
+
+theorem reasm.Reassembly.mark.work
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  («at» : Std.Usize) (start : Std.Usize) («end» : Std.Usize) (N : Nat)
+    (hMut : ∀ a bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =
+      ok (bytes, back) → bytes.length ≤ N) :
+    Bounded (reasm.Reassembly.mark memoryMemoryInst self «at» start «end») (30 + 5 * N) := by
+  unfold reasm.Reassembly.mark
+  bound_done_split
+
 theorem reasm.Reassembly.place.work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
@@ -93,6 +133,8 @@ theorem reasm.Reassembly.place.work
     (hMut : ∀ a bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =
       ok (bytes, back) → bytes.length ≤ N) :
     Bounded (reasm.Reassembly.place memoryMemoryInst self «at» start data overlaps) (100 + 20 * N + 10 * data.length) := by
+  have touches := fun r start_ end_ => reasm.Reassembly.touches.work memoryMemoryInst r «at» start_ end_ N hRef
+  have marks := fun r start_ end_ => reasm.Reassembly.mark.work memoryMemoryInst r «at» start_ end_ N hMut
   unfold reasm.Reassembly.place
   bound_done_split
 

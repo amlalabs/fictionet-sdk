@@ -1,6 +1,8 @@
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
 import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 import IpLayer.Lemmas.NativeApply6Owed
+import IpLayer.Lemmas.Expire
 
 /-! # Host and IP operations that keep both static route counts
 
@@ -168,18 +170,6 @@ theorem ip_end_slot_keeps_route_lens {R MB : Usize}
       exact ⟨hT.1, hT.2⟩
   · cases Library.ok_inj hh1; exact SameRouteLens.refl _
 
-theorem ip_expire_key_keeps_route_lens {R MB : Usize}
-    {ip ip' : StackEffect.StackIp R MB} {key : reasm.Key} {now : U64}
-    (he : Ip.expire_key (ipMem R MB) ip key now = ok ip') : SameRouteLens ip.host ip'.host := by
-  unfold Ip.expire_key at he
-  pop he
-  split at he
-  · obtain ⟨b, -, he⟩ := Library.bind_ok_inv he
-    cases b with
-    | false => cases Library.ok_inj he; exact SameRouteLens.refl _
-    | true => exact ip_end_slot_keeps_route_lens he
-  · cases Library.ok_inj he; exact SameRouteLens.refl _
-
 theorem ip_expire_keeps_route_lens {R MB : Usize}
     {s s' : StackEffect.StackIp R MB} {now : U64}
     (h : Ip.expire (ipMem R MB) s now = ok s') : SameRouteLens s.host s'.host := by
@@ -207,6 +197,14 @@ theorem ip_expire_keeps_route_lens {R MB : Usize}
   simp only [Std.uncurry_apply_pair] at h
   cases Library.ok_inj h
   exact hLoop n1 s 0#usize _ hrun
+
+theorem ip_expire_key_keeps_route_lens {R MB : Usize}
+    {ip ip' : StackEffect.StackIp R MB} {key : reasm.Key} {now : U64}
+    (he : Ip.expire_key (ipMem R MB) ip key now = ok ip') : SameRouteLens ip.host ip'.host := by
+  rcases ip_expire_key_cases he with he | rfl | ⟨_, he⟩
+  · exact ip_expire_keeps_route_lens he
+  · exact .refl _
+  · exact ip_end_slot_keeps_route_lens he
 
 #print axioms native_revalidate_owed_keeps_route_lens
 #print axioms ip_apply6_keeps_route_lens

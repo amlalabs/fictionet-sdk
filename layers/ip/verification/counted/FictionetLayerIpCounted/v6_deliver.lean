@@ -4,6 +4,7 @@ public import FictionetLayerIp.Groups.v6_deliver
 import all FictionetLayerIp.Groups.v6_deliver
 public import FictionetLayerIpCounted.Host_settle_owed
 public import FictionetLayerIpCounted.Host_tick
+public import FictionetLayerIpCounted.v6_asks_echo
 public import FictionetLayerIpCounted.v6_icmp
 public import FictionetLayerIpCounted.v6_transport
 public import CoreProofs.Lemmas.CountedBound
@@ -50,14 +51,11 @@ def v6.deliver
     else
       if protocol = v6.ICMP6
       then
-        let i1 := Slice.len d
         let asks ←
-          if «at» < i1
-          then counted_do
-               let i2 ← _root_.Counted.lift (Slice.index_usize d «at»)
-               _root_.Counted.C.pure (decide (i2 = 128#u8))
+          if host.icmp.len >= host.icmp.count
+          then v6.asks_echo h «at» d
           else _root_.Counted.C.pure false
-        if asks && (host.icmp.len >= host.icmp.count)
+        if asks
         then
           let host1 ← Host.settle_owed memoryMemoryInst host now
           if host1.icmp.len >= host1.icmp.count
@@ -94,6 +92,7 @@ theorem v6.deliver.up
   (link : fictionet_interface_packets.LinkCast) (fragments : Bool)
   (d : Slice Std.U8)  :
     Up (fictionet_layer_ip.v6.deliver memoryMemoryInst host now h link fragments d) (v6.deliver memoryMemoryInst host now h link fragments d) := by
+  have := @fictionet_layer_ip.Counted.v6.asks_echo.up
   have := @fictionet_layer_ip.Counted.Host.settle_owed.up
   have := @fictionet_layer_ip.Counted.Host.tick.up
   have := @fictionet_layer_ip.Counted.v6.icmp.up
@@ -117,6 +116,7 @@ theorem v6.deliver.down
   (link : fictionet_interface_packets.LinkCast) (fragments : Bool)
   (d : Slice Std.U8)  :
     Down (fictionet_layer_ip.v6.deliver memoryMemoryInst host now h link fragments d) (v6.deliver memoryMemoryInst host now h link fragments d) := by
+  have := @fictionet_layer_ip.Counted.v6.asks_echo.down
   have := @fictionet_layer_ip.Counted.Host.settle_owed.down
   have := @fictionet_layer_ip.Counted.Host.tick.down
   have := @fictionet_layer_ip.Counted.v6.icmp.down

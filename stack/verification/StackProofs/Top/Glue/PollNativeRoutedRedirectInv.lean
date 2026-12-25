@@ -1,10 +1,11 @@
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalSettle
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalV4Icmp
 import StackProofs.Top.Glue.PollEntryIpNativePrepareRoutes4
-import StackProofs.Top.Glue.PollEntryIpNativeHeaderRedirectEvict
-import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
-import StackProofs.Top.Glue.PollNativeRoutedFirstHop4
+import StackProofs.Top.Glue.PollEntryIpNativeHeader
+import StackProofs.Top.Glue.PollStaticRouteSendReplay
 import IpLayer.Top.LaterClock
+import IpLayer.Top.Routed.PathsHop
+import IpLayer.Top.Routed.StaticHop4
 
 /-! Routed native IPv4 Redirect invariant, first-hop bridge, and static-route
 rerouting relation over arbitrary installed IPv4 routes, including zero or

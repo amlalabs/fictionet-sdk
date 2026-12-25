@@ -23,6 +23,11 @@ theorem LeftOnly.nil (log : List E) : LeftOnly r rd busy log ([] : List (Ev Bl A
   intro before b after eq
   cases before <;> cases eq
 
+/-- What a layer answers to an arrival is no packet left alone. -/
+@[simp] theorem offered_not_mem_answer (b : Bl) (a : layer.Arrival Ab Rf) :
+    (.offered b : Ev Bl Ab Rq Ur Rd Rf Q A N) ∉ answer a := by
+  cases a <;> simp [answer]
+
 /-- The log grows, and what passed since holds no packet left alone. -/
 theorem LeftOnly.append {log more : List E} {events added : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
     (left : LeftOnly r rd busy log events) (taken : ∀ b, .offered b ∉ added) :
@@ -44,6 +49,18 @@ theorem LeftOnly.append_log {log more : List E} {events : List (Ev Bl Ab Rq Ur R
     (left : LeftOnly r rd busy log events) :
     LeftOnly r rd busy (log ++ more) events := by
   simpa using left.append (more := more) (added := []) (fun _ h => nomatch h)
+
+/-- The log stays as it was, and what passed since holds no packet left alone. -/
+theorem LeftOnly.append_events {log : List E} {events added : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
+    (left : LeftOnly r rd busy log events) (taken : ∀ b, .offered b ∉ added) :
+    LeftOnly r rd busy log (events ++ added) := by
+  simpa using left.append (more := []) taken
+
+/-- The first of what crossed keeps the clause. -/
+theorem LeftOnly.of_append {log : List E} {events added : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
+    (left : LeftOnly r rd busy log (events ++ added)) : LeftOnly r rd busy log events := by
+  rintro before b after rfl
+  exact left before b (after ++ added) (by simp)
 
 /-- One packet more is left alone, at a log whose rules were kept, when the rules let it be left
 and `busy` holds. -/
@@ -75,6 +92,15 @@ theorem LeftOnly.leave {log : List E} {events : List (Ev Bl Ab Rq Ur Rd Rf Q A N
     | cons first rest =>
       obtain ⟨rfl, -⟩ := List.cons.inj later
       exact left before b' rest earlier
+
+/-- A packet left alone takes nothing from the rules. -/
+theorem _root_.Machines.Calls.Kept.offered {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
+    (kept : Kept r rd l h) (b : Bl) : Kept r rd l (h ++ [.offered b]) where
+  allowed := kept.allowed
+  below := by simpa [tookBelow_append, tookBelow] using kept.below
+  above := by simpa [tookAbove_append, tookAbove] using kept.above
+  up := by simpa [ups_append, ups, Ev.asUp, List.filterMap_cons] using kept.up
+  down := by simpa [downs_append, downs, Ev.asDown, List.filterMap_cons] using kept.down
 
 /-- Dropping a trailing `.offered` marker leaves `Kept` intact. -/
 theorem kept_of_offered {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {b : Bl}
@@ -207,9 +233,5 @@ theorem MeetsRfc.with_leftOnly
       fun now hd s' f s'' rel => unsents now hd s' f s'' rel.1⟩
 
 end Lift
-
-#print axioms LeftOnly.append
-#print axioms LeftOnly.leave
-#print axioms MeetsRfc.with_leftOnly
 
 end StackAccept

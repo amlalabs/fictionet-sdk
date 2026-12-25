@@ -242,58 +242,53 @@ theorem v4_host_addressed4_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
     | (apply IpLayerTop.ite_same <;> intro _ <;> apply IpLayerTop.bind_congr_fun <;> intro _ <;>
         exact v4_addressed4_loop_sixLim_fuel mem (i := h.v4_len) h.v4_len.val _ 0#usize (by scalar_tac))
 
-private theorem v6_for_us6_loop_sixLim_fuel
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    {gw4 gw6 hops mtu expiry patience any own t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 i16 i17
-      c1 c1' a2 t6 p3 p3' p4 dst addrs} :
-    ∀ n (at_ : Usize), i1.val - at_.val ≤ n →
-      v6.Host.for_us6_loop mem gw4 gw6 hops mtu expiry patience any own
-        t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14
-        a a1 t5 p2 b1 b2 i15 i16 i17 c1 a2 t6 p3 p4 dst addrs at_ =
-      v6.Host.for_us6_loop mem gw4 gw6 hops mtu expiry patience any own
-        t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14
-        a a1 t5 p2 b1 b2 i15 i16 i17 c1' a2 t6 p3' p4 dst addrs at_ := by
-  intro n
-  induction n with
-  | zero =>
-    intro at_ hk
-    unfold v6.Host.for_us6_loop
-    have hge : ¬ at_ < i1 := by scalar_tac
-    simp only [hge, ↓reduceIte]; rfl
-  | succ n ih =>
-    intro at_ hk
-    unfold v6.Host.for_us6_loop
-    by_cases hlt : at_ < i1
-    · obtain ⟨at1, hat1, hval⟩ := Library.usize_add_ok at_ 1#usize (by scalar_tac)
-      simp only [hlt, ↓reduceIte]
-      apply IpLayerTop.bind_congr_fun; intro _
-      apply IpLayerTop.bind_congr_fun; intro _
-      apply IpLayerTop.ite_same <;> intro _
-      · rfl
-      · simp only [hat1, bind_ok]
-        have hltv : at_.val < i1.val := hlt
-        have hval' : at1.val = at_.val + 1 := by simpa using hval
-        exact ih at1 (by omega)
-    · simp only [hlt, ↓reduceIte]; rfl
-
-theorem v6_host_for_us6_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (d : U128) (x : Configured6) (lim : Usize × Usize) :
-    v6.Host.for_us6 mem (withSixLimHost h x lim) d = v6.Host.for_us6 mem h d := by
-  unfold v6.Host.for_us6
-  frame_steps
-  exact v6_for_us6_loop_sixLim_fuel mem (i1 := h.v6_len) h.v6_len.val 0#usize (by scalar_tac)
-
 /-! ### State-updating Host helpers -/
 
 theorem v6_host_own6_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (a : U128) (x : Configured6) (lim : Usize × Usize) :
     v6.Host.own6 mem (withSixLimHost h x lim) a = v6.Host.own6 mem h a := rfl
 
+/-- `Host.tick` reads and writes only the clock: a change `f` of the host that keeps the clock
+can be made before the call or after it. -/
+theorem host_tick_frame (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
+    (f : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (reads : ∀ h, (f h).now = h.now := by exact fun _ => rfl)
+    (writes : ∀ h now, { f h with now := now } = f { h with now := now } := by exact fun _ _ => rfl) :
+    Host.tick mem (f h) now = Std.bind (Host.tick mem h now) (fun p => ok (p.1, f p.2)) := by
+  unfold Host.tick
+  simp only [reads] at writes ⊢
+  rw [Std.bind_assoc]
+  apply IpLayerTop.bind_congr_fun
+  intro t
+  split <;> simp only [bind_ok, writes]
+
+/-- `Host.settle_owed` reads the IPv6 estimates, the payload limits, the settings, the clock and the owed
+messages, and writes the last two and the estimates' counts: a change `f` of the host that keeps
+all of them can be made before the call or after it. -/
+theorem host_settle_owed_frame (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
+    (f : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (reads : ∀ h, (f h).has_pmtu6 = h.has_pmtu6 ∧ (f h).path_mtu_entries = h.path_mtu_entries ∧
+      (f h).pmtu6 = h.pmtu6 ∧ (f h).payload_max = h.payload_max ∧ (f h).config = h.config ∧
+      (f h).icmp = h.icmp := by exact fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
+    (clock : ∀ h, (f h).now = h.now := by exact fun _ => rfl)
+    (writes : ∀ h ring entries, { f h with icmp := ring, path_mtu_entries := entries } =
+      f { h with icmp := ring, path_mtu_entries := entries } := by exact fun _ _ _ => rfl)
+    (ticks : ∀ h now, { f h with now := now } = f { h with now := now } := by exact fun _ _ => rfl) :
+    Host.settle_owed mem (f h) now = Std.bind (Host.settle_owed mem h now) (fun r => ok (f r)) := by
+  unfold Host.settle_owed
+  obtain ⟨has, counts, estimates, payload, config, ring⟩ := reads h
+  have writes := writes h
+  simp only [has, counts, estimates, payload, config, ring, clock] at writes ⊢
+  simp only [writes, host_tick_frame mem _ now f clock ticks]
+  frame_steps
+
 theorem host_tick_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (x : Configured6) (lim : Usize × Usize) :
     Host.tick mem (withSixLimHost h x lim) now =
-      Std.bind (Host.tick mem h now) (fun p => ok (p.1, withSixLimHost p.2 x lim)) := by
-  unfold Host.tick; frame_steps
+      Std.bind (Host.tick mem h now) (fun p => ok (p.1, withSixLimHost p.2 x lim)) :=
+  host_tick_frame mem h now (withSixLimHost · x lim)
 
 theorem host_set_now_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (x : Configured6) (lim : Usize × Usize) :
@@ -318,9 +313,8 @@ theorem host_path_mtu_clock_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms M
 theorem host_settle_owed_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (x : Configured6) (lim : Usize × Usize) :
     Host.settle_owed mem (withSixLimHost h x lim) now =
-      Std.bind (Host.settle_owed mem h now) (fun r => ok (withSixLimHost r x lim)) := by
-  unfold Host.settle_owed
-  frame_steps [← host_tick_snd_sixLim]
+      Std.bind (Host.settle_owed mem h now) (fun r => ok (withSixLimHost r x lim)) :=
+  host_settle_owed_frame mem h now (withSixLimHost · x lim)
 
 theorem host_lower_pmtu4_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (d : U32) (mtu : U16)
@@ -494,53 +488,6 @@ theorem v6_report_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       Std.bind (v6.report mem h now cast invoking kind) (fun r => ok (withSixLimHost r x lim)) := by
   unfold v6.report
   frame_steps [← v6_send_sixLim]
-
-theorem v6_echo_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (pkt : fictionet_proto_ip.ipv6.Packet)
-    (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
-    (x : Configured6) (lim : Usize × Usize) :
-    v6.echo mem (withSixLimHost h x lim) pkt at_ req p =
-      Std.bind (v6.echo mem h pkt at_ req p) (fun r => ok (withSixLimHost r x lim)) := by
-  unfold v6.echo
-  frame_steps [v6_send_sixLim]
-
-theorem v6_echo_whole_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (pkt : fictionet_proto_ip.ipv6.Packet)
-    (at_ : Usize) (p : Slice U8) (x : Configured6) (lim : Usize × Usize) :
-    v6.echo_whole mem (withSixLimHost h x lim) pkt at_ p =
-      Std.bind (v6.echo_whole mem h pkt at_ p) (fun r => ok (withSixLimHost r x lim)) := by
-  unfold v6.echo_whole
-  frame_steps [v6_echo_sixLim]
-
-theorem v6_parameter_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
-    (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (prob : v6.Problem)
-    (x : Configured6) (lim : Usize × Usize) :
-    v6.parameter mem (withSixLimHost h x lim) now cast p prob =
-      Std.bind (v6.parameter mem h now cast p prob) (fun r => ok (withSixLimHost r x lim)) := by
-  unfold v6.parameter
-  frame_steps [v6_report_sixLim]
-
-theorem v6_icmp_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (reassembled : Bool) (p : Slice U8)
-    (x : Configured6) (lim : Usize × Usize) :
-    v6.icmp mem (withSixLimHost h x lim) now reassembled p =
-      Std.bind (v6.icmp mem h now reassembled p)
-        (fun p => ok (p.1, withSixLimHost p.2 x lim)) := by
-  unfold v6.icmp
-  frame_steps [host_tick_sixLim, host_set_now_sixLim, host_settle_owed_sixLim,
-    host_too_big6_sixLim, v6_echo_sixLim]
-
-theorem v6_deliver_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
-    (pkt : fictionet_proto_ip.ipv6.Packet) (link : fictionet_interface_packets.LinkCast)
-    (reassembled : Bool) (p : Slice U8) (x : Configured6) (lim : Usize × Usize) :
-    v6.deliver mem (withSixLimHost h x lim) now pkt link reassembled p =
-      Std.bind (v6.deliver mem h now pkt link reassembled p)
-        (fun p => ok (p.1, withSixLimHost p.2 x lim)) := by
-  unfold v6.deliver
-  frame_steps [v6_icmp_sixLim, host_tick_sixLim, host_set_now_sixLim,
-    host_settle_owed_sixLim, v6_report_sixLim]
 
 theorem v6_refused_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)

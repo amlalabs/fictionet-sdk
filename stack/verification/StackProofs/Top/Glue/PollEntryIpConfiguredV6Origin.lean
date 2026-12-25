@@ -18,7 +18,8 @@ def evolvedTakesV6 (c : Config) (ev : IpEvolvedEv) : Prop :=
 theorem ipEvolvedStep_reasm_entry
     {c : Config}
     {s s' : IpEvolvedState} {ev : IpEvolvedEv} (step : IpEvolvedStep c s ev s') :
-    ∀ kr ∈ s'.q.reasm, kr ∈ s.q.reasm ∨ (∃ a b pr i, kr.1 = .v4 a b pr i) ∨ evolvedTakesV6 c ev := by
+    ∀ kr ∈ s'.q.reasm, kr ∈ s.q.reasm ∨ (∃ a b pr i, kr.1 = .v4 a b pr i) ∨ evolvedTakesV6 c ev ∨
+      ∃ from_ ∈ s.q.reasm, ∃ a b i, from_.1 = .v6 a b i := by
   cases ev with
   | normal e =>
     obtain ⟨⟨_, q, took, rfl⟩, -⟩ := step
@@ -43,7 +44,7 @@ theorem ipEvolvedStep_reasm_entry
     intro kr held
     rw [(IpSettingStep.kept step).reasm] at held
     exact Or.inl held
-  | routedWrap4 _ _ _ _ _ _ =>
+  | routedWrap4 _ _ _ _ _ =>
     have hre := (ipEvolvedStep_routedWrap4_frame_fields step).2.2.2.2.1
     intro kr held
     rw [hre] at held
@@ -82,13 +83,15 @@ private theorem runs_v6_reasm_origin
     cases held
   | @snoc before s s' e _ step ih =>
     intro kr held key
-    rcases ipEvolvedStep_reasm_entry step kr held with prior | ⟨a, b, pr, i, v4⟩ | took
+    rcases ipEvolvedStep_reasm_entry step kr held with prior | ⟨a, b, pr, i, v4⟩ | took | ⟨from_, there, six⟩
     · obtain ⟨origin, member, evidence⟩ := ih kr prior key
       exact ⟨origin, List.mem_append_left _ member, evidence⟩
     · obtain ⟨_, _, _, v6⟩ := key
       rw [v4] at v6
       cases v6
     · exact ⟨e, List.mem_append_right _ (List.mem_singleton_self e), took⟩
+    · obtain ⟨origin, member, evidence⟩ := ih from_ there six
+      exact ⟨origin, List.mem_append_left _ member, evidence⟩
 
 theorem ipEvolvedStep_v6_transport_origin
     {c : Config}
@@ -116,7 +119,7 @@ theorem ipEvolvedStep_v6_transport_origin
       have origin := hostStep_v6_transport_origin ((Whole.hostStep_iff (H := .fixed _) nonConfig).2
         (takenStep_plain error took)) (pr' := pr) source
       exact origin made
-  | routedWrap4 _ _ _ _ _ _ =>
+  | routedWrap4 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step
     cases made
   | routedWrap6 _ _ _ _ =>
@@ -147,7 +150,9 @@ private theorem runs_v6_transport_origin
       · obtain ⟨origin, member, took⟩ := runs_v6_reasm_origin prior kr held key
         exact ⟨origin, List.mem_append_left _ member, took⟩
 
-private theorem kept_v6_transport_from_below
+/-- An IPv6 transport datagram in a kept history of the evolved IP rule has a corresponding
+IPv6 packet from the link. -/
+theorem ipNativeEvolved_kept_v6_transport_from_below
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six : StartSix} {log : List IpEvolvedEv} {h : List IpEv}
     (kept : Kept (ipNativeEvolvedRfc c e4 g4 g6 six) RfcFormIpReading.ipReading log h)
@@ -177,7 +182,7 @@ theorem IpNativeEvolvedRel.v6_transport_from_below
     (handed : (Ev.up (.record (.Upward (.Transport pr dg))) : IpEv) ∈ h)
     {a b : U128} (v6 : dg.endpoints = .V6 a b) :
     ∃ bytes mc, (Ev.below (ToIp.Packet (.Ipv6 bytes mc)) : IpEv) ∈ h :=
-  kept_v6_transport_from_below rel.kept handed v6
+  ipNativeEvolved_kept_v6_transport_from_below rel.kept handed v6
 
 /-- An IPv6 transport datagram in an evolved IP history has a corresponding
 IPv6 packet from the link. -/
@@ -190,7 +195,7 @@ theorem IpEvolvedRel.v6_transport_from_below
     (handed : (Ev.up (.record (.Upward (.Transport pr dg))) : IpEv) ∈ h)
     {a b : U128} (v6 : dg.endpoints = .V6 a b) :
     ∃ bytes mc, (Ev.below (ToIp.Packet (.Ipv6 bytes mc)) : IpEv) ∈ h :=
-  kept_v6_transport_from_below (ipNativeEvolved_kept_of_evolved rel.kept) handed v6
+  ipNativeEvolved_kept_v6_transport_from_below (ipNativeEvolved_kept_of_evolved rel.kept) handed v6
 
 #print axioms IpNativeEvolvedRel.v6_transport_from_below
 #print axioms IpEvolvedRel.v6_transport_from_below

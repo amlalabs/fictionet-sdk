@@ -1,8 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuRuns
 import StackProofs.Top.Glue.PollEntryIpTimeoutRuns
 
-/-! The open reassemblies through the events of the evolved IP rule: where each comes from,
-and that an event with no time of its own leaves it open. -/
+/-! An event of the evolved IP rule with no time of its own leaves the open reassemblies open. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop
@@ -13,36 +12,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {c₀ : Config}
-
-/-- A reassembly open after an event was open before it with the same first clock, or began
-at the event's own time. -/
-theorem ipEvolvedStep_opened {st st' : IpEvolvedState} {e : IpEvolvedEv}
-    (hs : IpEvolvedStep c₀ st e st') {k : Key} {r : Reassembly} (hm : (k, r) ∈ st'.q.reasm) :
-    (∃ old, (k, old) ∈ st.q.reasm ∧ old.first = r.first ∧ (old = r ∨ st.q.held = none)) ∨
-      ipEvolvedTime c₀ e = some r.first := by
-  have same (hre : st'.q.reasm = st.q.reasm) :
-      (∃ old, (k, old) ∈ st.q.reasm ∧ old.first = r.first ∧ (old = r ∨ st.q.held = none)) ∨
-        ipEvolvedTime c₀ e = some r.first := .inl ⟨r, hre ▸ hm, rfl, .inl rfl⟩
-  cases e with
-  | normal ev =>
-    obtain ⟨⟨_, q', hst, rfl⟩, -⟩ := hs
-    by_cases hr : ev.Reconfig
-    · exact same (hst.reconfig_frame hr).1
-    · exact step_opened ((Whole.hostStep_iff hr).1 hst) k r hm
-  | routed ev _ _ _ => obtain ⟨_, _, _, _, _, q', hst, rfl⟩ := hs; exact step_opened hst k r hm
-  | taken ev _ _ _ _ => obtain ⟨_, _, _, _, _, _, q', hst, rfl⟩ := hs; exact takenStep_opened hst k r hm
-  | routedWrap4 _ _ _ _ _ => exact same (ipEvolvedStep_routedWrap4_frame_fields hs).2.2.2.2.1
-  | routedWrap6 _ _ _ => exact same (ipEvolvedStep_routedWrap6_frame_fields hs).2.2.2.2.1
-  | commit _ => obtain ⟨_, rfl⟩ := hs; exact same rfl
-  | setting _ => exact same (IpSettingStep.kept hs).reasm
-  | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; exact same rfl
-  | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact same rfl
-  | configuredExpire4 _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := hs
-    exact .inl ⟨r, (List.mem_filter.mp hm).1, rfl, .inl rfl⟩
-  | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, _, hc⟩ := hs
-    rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact same rfl
 
 /-- An event with no time of its own keeps an open reassembly that is unfinished and sound. -/
 theorem ipEvolvedStep_untimed_keeps {st st' : IpEvolvedState} {e : IpEvolvedEv}

@@ -112,15 +112,15 @@ theorem fragment_octets_of (l : Bytes) (h8 : 8 ≤ l.length) (hr : byteAt l 1 = 
 /-- **Every chain the walk takes is one the encoder writes.** -/
 theorem invert_walk (cfg : Ipv6Config) (pl base : Nat) (t : Ipv6Tail) :
     ∀ (l : Bytes) (nh nhPos pos : Nat) (first : Bool),
-      (walkChain cfg pl nh nhPos first pos l base).result = .ok t →
-      (∀ e ∈ (walkChain cfg pl nh nhPos first pos l base).exts, ∀ o m i, e.ext = .fragment o m i →
+      (walkChain cfg.withIpsec pl nh nhPos first pos l base).result = .ok t →
+      (∀ e ∈ (walkChain cfg.withIpsec pl nh nhPos first pos l base).exts, ∀ o m i, e.ext = .fragment o m i →
         byteAt l (e.pos - pos + 1) = 0 ∧ (be16 l (e.pos - pos + 2) / 2) % 4 = 0) →
       ∃ hs body, l = chainOctets hs ++ body ∧ Linked nh hs ∧ (∀ x ∈ hs, Shaped x.1 x.2) ∧
         ChainOk cfg pl base body t pos nh first hs ∧ t.offset = pos + (chainOctets hs).length := by
   intro l
   refine Ipv6Fragment.bytes_strong_rec (P := fun l => ∀ (nh nhPos pos : Nat) (first : Bool),
-      (walkChain cfg pl nh nhPos first pos l base).result = .ok t →
-      (∀ e ∈ (walkChain cfg pl nh nhPos first pos l base).exts, ∀ o m i, e.ext = .fragment o m i →
+      (walkChain cfg.withIpsec pl nh nhPos first pos l base).result = .ok t →
+      (∀ e ∈ (walkChain cfg.withIpsec pl nh nhPos first pos l base).exts, ∀ o m i, e.ext = .fragment o m i →
         byteAt l (e.pos - pos + 1) = 0 ∧ (be16 l (e.pos - pos + 2) / 2) % 4 = 0) →
       ∃ hs body, l = chainOctets hs ++ body ∧ Linked nh hs ∧ (∀ x ∈ hs, Shaped x.1 x.2) ∧
         ChainOk cfg pl base body t pos nh first hs ∧ t.offset = pos + (chainOctets hs).length)
@@ -128,8 +128,8 @@ theorem invert_walk (cfg : Ipv6Config) (pl base : Nat) (t : Ipv6Tail) :
   intro nh nhPos pos first hres hfr
   -- the walk goes on from `pos + size` over `l.drop size`: its headers and what follows
   have next : ∀ size n, 0 < size → size ≤ l.length →
-      (walkChain cfg pl n pos false (pos + size) (l.drop size) base).result = .ok t →
-      (∀ e ∈ (walkChain cfg pl n pos false (pos + size) (l.drop size) base).exts,
+      (walkChain cfg.withIpsec pl n pos false (pos + size) (l.drop size) base).result = .ok t →
+      (∀ e ∈ (walkChain cfg.withIpsec pl n pos false (pos + size) (l.drop size) base).exts,
         ∀ o m i, e.ext = .fragment o m i →
           byteAt l (e.pos - pos + 1) = 0 ∧ (be16 l (e.pos - pos + 2) / 2) % 4 = 0) →
       ∃ hs body, l.drop size = chainOctets hs ++ body ∧ Linked n hs ∧ (∀ x ∈ hs, Shaped x.1 x.2) ∧
@@ -138,7 +138,7 @@ theorem invert_walk (cfg : Ipv6Config) (pl base : Nat) (t : Ipv6Tail) :
     intro size n hs0 hsl hr hf
     refine ih (l.drop size) (by simp [List.length_drop]; omega) n pos (pos + size) false hr ?_
     intro e he o m i hext
-    obtain ⟨hpe, -, -⟩ := Ipv6Fragment.walkChain_fragment_ident cfg pl base (l.drop size) n pos
+    obtain ⟨hpe, -, -⟩ := Ipv6Fragment.walkChain_fragment_ident cfg.withIpsec pl base (l.drop size) n pos
       (pos + size) false e he o m i hext
     obtain ⟨h1, h2⟩ := hf e he o m i hext
     rw [Ipv6Write.byteAt_drop, Ipv6Write.be16_drop,
@@ -149,6 +149,7 @@ theorem invert_walk (cfg : Ipv6Config) (pl base : Nat) (t : Ipv6Tail) :
   have hlt1 := byteAt_lt l 1
   have hu0 := u8_val _ hlt0
   rw [walkChain.eq_def] at hres hfr
+  simp only [walkOptions_withIpsec, chainComplete_withIpsec] at hres hfr
   by_cases c1 : nh = nhNoNext
   · rw [if_t c1] at hres
     simp only [Except.ok.injEq] at hres
@@ -169,7 +170,6 @@ theorem invert_walk (cfg : Ipv6Config) (pl base : Nat) (t : Ipv6Tail) :
     rw [if_f hl2] at hres hfr
     by_cases hfit : 8 + 8 * byteAt l 1 ≤ l.length
     · rw [dif_t hfit] at hres hfr
-      dsimp only at hres hfr
       have hclen := slice_length l 2 (8 + 8 * byteAt l 1 - 2) (by omega)
       by_cases c4 : nh = nhRouting
       · rw [if_t c4] at hres hfr
@@ -284,7 +284,6 @@ theorem invert_walk (cfg : Ipv6Config) (pl base : Nat) (t : Ipv6Tail) :
     by_cases hl8 : l.length < 8
     · rw [dif_t hl8] at hres; simp at hres
     rw [dif_f hl8] at hres hfr
-    dsimp only at hres hfr
     have hb16 : be16 l 2 < 65536 := Witness.be16_lt l 2
     by_cases c6 : be16 l 2 / 8 = 0 ∧ byteAt l 0 = nhHopByHop
     · rw [if_t c6] at hres; simp at hres
@@ -375,6 +374,7 @@ theorem invert_walk (cfg : Ipv6Config) (pl base : Nat) (t : Ipv6Tail) :
       · simp [hfd]
       · simp only [Ipv6Tail.offset, chainOctets, List.append_nil, hlenh]
   rw [if_f c5] at hres hfr
+  rw [if_f (withIpsec_known cfg nh)] at hres
   -- the walk ends here: AH, ESP or an upper-layer header
   have c3' : nh ≠ 0 ∧ nh ≠ 60 ∧ nh ≠ 43 := by
     unfold nhHopByHop nhDestination nhRouting at c3; omega
@@ -409,7 +409,7 @@ theorem invert_walk (cfg : Ipv6Config) (pl base : Nat) (t : Ipv6Tail) :
       simp only [Except.ok.injEq] at hres
       subst hres
       have c8' : nh ≠ 51 := by unfold nhAuth at c8; exact c8
-      rw [nhIcmpv6_val] at hu
+      rw [nhIcmpv6_val, withIpsec_upper cfg c8' c9] at hu
       exact Or.inr (Or.inr (Or.inr ⟨c1', c8', c9, hu, rfl⟩))
     · simp at hres
   · simp only [chainOctets, List.length_nil, Nat.add_zero]

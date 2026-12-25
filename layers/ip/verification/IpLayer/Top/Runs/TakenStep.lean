@@ -39,6 +39,10 @@ theorem takenStep_plain {q q' : Whole.State} {e : Whole.Ev} (plain : sendsError6
     (hs : TakenStep wide cfg ch q e q') : Whole.Step wide ch q e q' := by
   cases e <;> first | exact hs | cases plain
 
+theorem takenStep_of_plain {q q' : Whole.State} {e : Whole.Ev} (plain : sendsError6 e = false)
+    (step : Whole.Step wide ch q e q') : TakenStep wide cfg ch q e q' := by
+  cases e <;> first | exact step | cases plain
+
 /-- An event with an ICMPv6 error opens no reassembly. -/
 theorem takenStep_error_reasm {q q' : Whole.State} {e : Whole.Ev} (error : sendsError6 e = true)
     (hs : TakenStep wide cfg ch q e q') : ∀ entry ∈ q'.reasm, entry ∈ q.reasm := by

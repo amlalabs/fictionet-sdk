@@ -18,12 +18,9 @@ executes at the poll clock with `IpLast6FreshAtPollClock` and `LowerStackReady`.
 Discharges `IpNativeHeaderClause` and `IpNativeStaticHeaderRouteObligation` at each
 reached egress cursor `NativeHeaderReadSite`.
 
-Note on the remaining higher-level interface seam:
-`IpNativeHighMtuLiveRouteObligations` and `IpNativeAdmittedOperations.header`
-currently quantify over arbitrary `IpNativeEvolvedRel` states rather than
-reached poll-clock egress cursors; the arbitrary-wrap counterexample
-`ipNative_wrap4_breaks_last6Fresh_on_clock_advance` is preserved below as the
-exact witness that IPv6 route-cache freshness holds at reached egress cursors
+`IpNativeAdmittedOperations.header` quantifies over every `IpNativeEvolvedRel`
+state, not only the reached poll-clock egress cursors;
+`ipNative_wrap4_breaks_last6Fresh_on_clock_advance` below is the witness that IPv6 route-cache freshness holds at reached egress cursors
 rather than on arbitrary clock-advancing wraps. -/
 
 open Aeneas Aeneas.Std Result

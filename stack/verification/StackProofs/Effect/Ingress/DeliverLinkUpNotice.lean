@@ -133,16 +133,18 @@ theorem deliver_link_up_notice_unreachable
     (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
     (hicmp : ip.host.icmp.len = 0#usize) :
     deliver_link_up_notice ip now (.Unreachable u) = ok (true, afterLowerProgress
-      { ip with failed_v6 := match (generalizing := false) u.next_hop with
-        | .V4 _ => ip.failed_v6
-        | .V6 _ => u.resolution }) := by
+      { ip with
+        host := { ip.host with redirect4_set := IpLayerDropTo.holdsPast ip.host u.next_hop }
+        failed_v6 := match (generalizing := false) u.next_hop with
+          | .V4 _ => ip.failed_v6
+          | .V6 _ => u.resolution }) := by
   rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop u.resolution hicmp, Std.bind_ok,
     lower_progress_eq, Std.bind_ok]
   rfl
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
 /-- Delivering the actual unreachable notice filters just this next hop
-from the IP FIFO. A surviving head stays at the front. -/
+from the IP FIFO and from what the host routes through. A surviving head stays at the front. -/
 theorem deliver_link_up_notice_unreachable_filter
     (ip : fictionet_layer_ip.Ip (IpArena R MB) (Std.Array fictionet_layer_ip.Cidr4 4#usize)
       (Std.Array fictionet_layer_ip.Cidr6 4#usize)
@@ -161,7 +163,7 @@ theorem deliver_link_up_notice_unreachable_filter
       ip'.host.now = ip.host.now ∧
       IpLayerSend.IpInv
         (StackEffect.stackMem R MB)
-        c e4 e6 g4 g6 ip' { q with owed := q.owed.filter keep } ∧
+        c e4 e6 g4 g6 ip' (IpLayerDropTo.hopLost u.next_hop q) ∧
       (∀ entry rest, q.owed = entry :: rest → keep entry = true →
         q.owed.filter keep = entry :: rest.filter keep) := by
   dsimp only

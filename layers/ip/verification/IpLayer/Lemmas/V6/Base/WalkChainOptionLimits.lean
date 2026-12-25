@@ -4,8 +4,8 @@ import IpLayer.Lemmas.V6.Base.ForUs6Loop
 
 `walkOptions_ok_iff_optionsRaw_ok`, `walkOptions_ok_iff_options_ok`,
 `walkChainOptionLimit_none_of_ipv6OptionLimitAt_none`,
-`walk_not_upper_of_walkChainOptionLimit`, and
-`walkFrom_not_upper_of_optionLimit`. -/
+`walk_not_reached_of_walkChainOptionLimit`,
+`walkFrom_not_reached_of_optionLimit`, and `ipv6OptionLimitAt_hostOf`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
@@ -14,6 +14,11 @@ set_option autoImplicit false
 
 namespace IpLayerV6
 open scoped Classical
+
+/-- The RFC walk of a packet reaches an upper-layer header or a Fragment header. -/
+def Reached : Walk → Prop
+  | .upper _ _ | .fragment _ _ => True
+  | _ => False
 
 theorem walkOptions_ok_iff_optionsRaw_ok (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (p : Bytes) (mc isHbh : Bool) (hdrPos basePl : Nat) (hbase : basePl = v6PayloadLength p) :
@@ -239,7 +244,7 @@ theorem walkChainOptionLimit_none_of_ipv6OptionLimitAt_none (p : Bytes)
         · rw [v6_if_f hc] at he; cases he
 
 
-theorem walk_not_upper_of_walkChainOptionLimit (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem walk_not_reached_of_walkChainOptionLimit (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (p : Bytes) (hfit : limit6 p ≤ p.length)
     (hno_mj : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6ValidJumboField p = none)) :
     ∀ (fuel nh nhPos pos : Nat) (first : Bool) (q : Nat),
@@ -247,12 +252,12 @@ theorem walk_not_upper_of_walkChainOptionLimit (c : Config) (e4 : List Cidr4) (e
       (first = true → nh = v6NextHeader p ∧ pos = 40) →
       walkChainOptionLimit Ipv6Walk.C 8 (payloadLength6 p) nh nhPos first pos
         (Ipv6Walk.seg p pos (limit6 p)) (v6PayloadLength p) = some q →
-      ∀ pr at_, walk (hostOf c e4 e6 g4 g6) p (limit6 p) (multicast6 (destination6 p)) fuel nh pos nhPos first ≠ .upper pr at_ := by
+      ¬ Reached (walk (hostOf c e4 e6 g4 g6) p (limit6 p) (multicast6 (destination6 p)) fuel nh pos nhPos first) := by
   intro fuel
   induction fuel with
-  | zero => intro _ _ _ _ _ _ _ h _ _ _ _; omega
+  | zero => intro _ _ _ _ _ _ _ h _ _; omega
   | succ f ih =>
-    intro nh nhPos pos first q hpos40 hposle hfuel hfirst hlim pr at_ hwk
+    intro nh nhPos pos first q hpos40 hposle hfuel hfirst hlim hwk
     have hseglen : (Ipv6Walk.seg p pos (limit6 p)).length = limit6 p - pos :=
       Ipv6Walk.seg_length p pos (limit6 p) hfit
     have hseg_b : ∀ k, pos + k < limit6 p → byteAt (Ipv6Walk.seg p pos (limit6 p)) k = byteAt p (pos + k) :=
@@ -291,7 +296,7 @@ theorem walk_not_upper_of_walkChainOptionLimit (c : Config) (e4 : List Cidr4) (e
       by_cases hatom : be16 p (pos + 2) / 8 = 0 ∧ ¬ (be16 p (pos + 2) % 2 = 1)
       · have hatom_w : be16 p (pos + 2) / 8 = 0 ∧ be16 p (pos + 2) % 2 = 0 := ⟨hatom.1, by omega⟩
         rw [v6_if_t hatom, Ipv6Walk.seg_drop] at hlim; rw [v6_if_t hatom_w] at hwk
-        exact ih (byteAt p pos) pos (pos + 8) false q (by omega) (by omega) (by omega) (fun h => by cases h) hlim pr at_ hwk
+        exact ih (byteAt p pos) pos (pos + 8) false q (by omega) (by omega) (by omega) (fun h => by cases h) hlim hwk
       · rw [v6_if_f hatom] at hlim; cases hlim
     rw [v6_if_f h44] at hwk
     by_cases hext : nh = 0 ∨ nh = 60 ∨ nh = 43
@@ -336,7 +341,7 @@ theorem walk_not_upper_of_walkChainOptionLimit (c : Config) (e4 : List Cidr4) (e
           · have hne0 : ¬ byteAt p (pos + 3) ≠ 0 := not_not.mpr hsl0
             rw [v6_if_f hne0] at hlim; rw [v6_if_t hsl0] at hwk
             exact ih (byteAt p pos) pos (pos + (8 + 8 * byteAt p (pos + 1))) false q
-              (by omega) (by omega) (by omega) (fun h => by cases h) hlim pr at_ hwk
+              (by omega) (by omega) (by omega) (fun h => by cases h) hlim hwk
           · rw [v6_if_t hsl0] at hlim; cases hlim
         · have hne43 : nh ≠ nhRouting := h43
           rw [v6_if_f hne43] at hlim; rw [v6_if_f h43] at hwk
@@ -370,18 +375,18 @@ theorem walk_not_upper_of_walkChainOptionLimit (c : Config) (e4 : List Cidr4) (e
               rw [hws] at hlim
               rw [hopt_iff.mp ⟨hws, hopt_lim⟩] at hwk; dsimp only at hwk
               exact ih (byteAt p pos) pos (pos + (8 + 8 * byteAt p (pos + 1))) false q
-                (by omega) (by omega) (by omega) (fun h => by cases h) hlim pr at_ hwk
+                (by omega) (by omega) (by omega) (fun h => by cases h) hlim hwk
       · rw [v6_dif_f hfit8] at hlim; cases hlim
     · have hncext : ¬ (nh = nhHopByHop ∨ nh = nhDestination ∨ nh = nhRouting) := by
         unfold nhHopByHop nhDestination nhRouting; omega
       rw [v6_if_f hncext, v6_if_f (show nh ≠ nhFragment from h44)] at hlim; cases hlim
 
-theorem walkFrom_not_upper_of_optionLimit (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem walkFrom_not_reached_of_optionLimit (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (p : Bytes) (hfit : limit6 p ≤ p.length)
     (h40 : 40 ≤ p.length) (hv6 : v6Version p = 6)
     {q : Nat} (hlim : ipv6OptionLimitAt Ipv6Walk.C 8 p = some q) :
-    ∀ pr pos, walkFrom (hostOf c e4 e6 g4 g6) p (limit6 p) (byteAt p 6) 40 6 true ≠ .upper pr pos := by
-  intro pr pos hwk
+    ¬ Reached (walkFrom (hostOf c e4 e6 g4 g6) p (limit6 p) (byteAt p 6) 40 6 true) := by
+  intro hwk
   have hnot_bad : ¬ (p.length < 40 ∨ v6Version p ≠ 6) := by omega
   unfold ipv6OptionLimitAt at hlim
   rw [v6_if_f hnot_bad] at hlim
@@ -457,9 +462,33 @@ theorem walkFrom_not_upper_of_optionLimit (c : Config) (e4 : List Cidr4) (e6 : L
     have hseg_eq : v6Payload p = Ipv6Walk.seg p 40 (limit6 p) := by
       unfold v6Payload; rw [Ipv6Walk.slice_seg]; rfl
     rw [hseg_eq] at hlim
-    exact walk_not_upper_of_walkChainOptionLimit c e4 e6 g4 g6 p hfit hmj
+    exact walk_not_reached_of_walkChainOptionLimit c e4 e6 g4 g6 p hfit hmj
       (limit6 p + 1) (byteAt p 6) 6 40 true q (le_refl _) (by unfold limit6; omega)
-      (by unfold limit6; omega) (fun _ => ⟨rfl, rfl⟩) hlim pr pos hwk
+      (by unfold limit6; omega) (fun _ => ⟨rfl, rfl⟩) hlim hwk
 
+/-! ## The limits do not depend on the host -/
+
+theorem walkChainOptionLimit_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (most pl nh nhPos : Nat) (fromHdr : Bool) (pos : Nat) (l : Bytes) (basePl : Nat) :
+    walkChainOptionLimit (protocolConfig6 (hostOf c e4 e6 g4 g6)) most pl nh nhPos fromHdr pos l basePl =
+      walkChainOptionLimit Ipv6Walk.C most pl nh nhPos fromHdr pos l basePl := by
+  refine v6_bytes_strong_rec (P := fun l => ∀ nh nhPos fromHdr pos,
+    walkChainOptionLimit (protocolConfig6 (hostOf c e4 e6 g4 g6)) most pl nh nhPos fromHdr pos l basePl =
+      walkChainOptionLimit Ipv6Walk.C most pl nh nhPos fromHdr pos l basePl) (fun l ih => ?_) l nh nhPos fromHdr pos
+  intro nh nhPos fromHdr pos
+  conv_lhs => rw [walkChainOptionLimit.eq_def]
+  conv_rhs => rw [walkChainOptionLimit.eq_def]
+  by_cases h2 : l.length < 2
+  · have h8 : l.length < 8 := by omega
+    simp only [h2, h8, ↓reduceIte, ↓reduceDIte]
+  · have header := ih (l.drop (8 + 8 * byteAt l 1)) (by simp [List.length_drop]; omega)
+      (byteAt l 0) pos false (pos + (8 + 8 * byteAt l 1))
+    have fragment := ih (l.drop 8) (by simp [List.length_drop]; omega) (byteAt l 0) pos false (pos + 8)
+    simp only [header, fragment, walkOptions_hostOf]
+
+theorem ipv6OptionLimitAt_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (most : Nat) (b : Bytes) :
+    ipv6OptionLimitAt (protocolConfig6 (hostOf c e4 e6 g4 g6)) most b = ipv6OptionLimitAt Ipv6Walk.C most b := by
+  simp only [ipv6OptionLimitAt, v6EarlyHbhLimit, earlyHbhError_hostOf, walkOptions_hostOf, walkChainOptionLimit_hostOf]
 
 end IpLayerV6

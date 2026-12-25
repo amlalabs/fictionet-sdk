@@ -1,9 +1,9 @@
-import StackProofs.Top.Glue.PollAnyIpClass4
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
-import StackProofs.Top.Glue.PollNativeIpAdmissionRoute4
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import IpLayer.Lemmas.V4.Refused
 import IpLayer.Top.Routes.HeldAddress4
+import IpLayer.Top.Admission.Class4
+import IpLayer.Top.Routes.Select4
 
 /-! # With `any_ip` off, or with no IPv4 route, the host takes in no IPv4 address
 
