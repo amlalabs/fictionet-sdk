@@ -80,7 +80,7 @@ theorem firstHop_back (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
   have chosen : OrderedRoute4Match r4 (addr4 (natBytes 4 (long p 12))) s.host.now.val (selectRoute4 r4 (wordAt p 12) s.host.now) := by
     rw [← wordAt_val p 12, addr4_natBytes]; exact selectRoute4_ordered r4 _ _
   refine ⟨?_, ordered⟩
-  simp only [← orderedFirstHop4_iff inv.paths.failed chosen, ordered]
+  simp only [← orderedFirstHop4_iff (r6 := r6) inv.paths.failed chosen, ordered]
   exact ⟨fun ⟨_, next, is, _⟩ => ⟨next, is⟩, fun ⟨next, is⟩ => ⟨_, next, is, rfl⟩⟩
 
 /-- An answer that goes to a first hop by the rules is one the code found a hop for. -/
