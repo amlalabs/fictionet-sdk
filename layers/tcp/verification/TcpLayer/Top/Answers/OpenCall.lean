@@ -14,7 +14,7 @@ set_option autoImplicit false
 namespace TcpLayerAnswers
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpProtoSpec.HostForm.TcpCookieKey}
+  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {h : List LayerEv}
   {now : U64} {place : Usize} {answer : TcpHostAnswer}
 
