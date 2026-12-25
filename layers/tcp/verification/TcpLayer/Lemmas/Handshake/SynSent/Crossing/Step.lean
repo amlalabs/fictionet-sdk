@@ -252,6 +252,7 @@ theorem synSent_crossing_step_rel
     obtain ⟨synReceived, _, _⟩ := hRows.reopen_saved_sync at_ row inc active inherited
     rw [hst] at synReceived
     cases synReceived
+  rw [← waitedRow_syn ((hok.syn_una_iss_sync (by rw [hst']; trivial)).1 (.inr hst'))] at hs'_at
   refine TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) (rest := []) (urg := none)
     (handoffIssued := fun inherited => (notInherited inherited).elim)
     (pawsKept := hok.paws (by rw [hst']; trivial) (by rw [hst']; nofun))

@@ -126,16 +126,16 @@ theorem take_general_synSent_reset_ack
     rw [hst]
     intro impossible
     cases impossible
-  obtain ⟨after, reset, reports⟩ : ∃ after,
+  obtain ⟨after, reset, reports, idle⟩ : ∃ after,
       arrive.Conn.reset mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { stepped with owes := true } = ok after ∧
-      after.reports.pending = true := by
+      after.reports.pending = true ∧ TcpEffect.waitedRow after = after := by
     obtain ⟨cold, native, _, _⟩ := TcpLayerTopCloseArriveSyncSpec.reset_sync_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { stepped with owes := true } notSynReceived
-    exact ⟨_, native, rfl⟩
+    exact ⟨_, native, rfl, TcpEffect.waitedRow_idle rfl (TcpEffect.finUnsent_none _ rfl)⟩
   have arrival := TcpLayerTopHandshakeSynSentTake.arrive_row_with_synSent_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -146,7 +146,7 @@ theorem take_general_synSent_reset_ack
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg bytes
     stepped.agreed.receive_shift ack ackSet lifted inRange echoOk rstSet acceptsReset reset
-  rw [native] at arrival
+  rw [native, TcpEffect.thenWaits_ok, idle] at arrival
   obtain ⟨rows', take, count, get, other⟩ := take_general_synSent_quiet_none
     mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw noPendingReply
     (fun ticked _ _ => no_opening_reset_of_flags mem ticked i sg decoded.options.mss (Or.inr rstSet)) arrival
@@ -234,6 +234,8 @@ theorem synSent_drop_step_rel_of_tcb
   have hne : x.d.action ≠ .process := by rw [hdrop]; decide
   have hps : peerSyn inc.proto = none := peerSyn_none_of_synSent hst hmatch0
   have hwf := hRows.slot_wf at_ row hslot
+  rw [← waitedRow_syn (row := { row with now := n', owes := true })
+    ((hRows.syn_una_iss_sync at_ row hslot hft).1 (.inl hst))] at hs'_at
   refine TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_tcb (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev)
     (row' := { row with now := n', owes := true }) (hlast_ka := rfl)
     hrel hR hRows hNB hDue hslot hft (by rw [hst]; intro h0; cases h0) openTcb

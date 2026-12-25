@@ -238,7 +238,7 @@ theorem arrive_synSent_unsent_crossing_taken
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
     take_general_synSent_unsent_crossing mem laws base net bytes sy ce effective
       decode segment notIgnored nativeFind slot state clockAtMax oldClock quietAtClock far
-      unaLimit noAck noRst synSet sb.arrive_row_eq roomRow roomSeat positive shiftBound
+      unaLimit unaSeat noAck noRst synSet sb.arrive_row_eq roomRow roomSeat positive shiftBound
   obtain ⟨after', arrival', stateAfter, genAfter, endsAfter, -, nowAfter, -, -, -, reportsAfter,
       issAfter, unaAfter, maxAfter, finAfter, nextAfter, windowAfter, maxWindowAfter, wl1After,
       wl2After, irsAfter, rnextAfter, edgeAfter, urgentAfter, rfinAfter, rtAfter, -, -,

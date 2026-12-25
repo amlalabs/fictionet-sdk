@@ -610,6 +610,7 @@ theorem synSent_crossing_step_records
     cases hro : s.advice_owed with
     | true => exact Bool.or_true _
     | false => rw [hrel.host_queue.advice_owed_sound hro at_ row hslot]; rfl
+  rw [← waitedRow_syn ((hok.syn_una_iss_sync (by rw [hst']; trivial)).1 (.inr hst'))] at hs'_at
   refine arrive_process_step_records (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) (rest := []) (urg := none)
     (pawsKept := hok.paws (by rw [hst']; trivial) (by rw [hst']; nofun))
     (agreedKept := fun seen => by rw [hps] at seen; cases seen)

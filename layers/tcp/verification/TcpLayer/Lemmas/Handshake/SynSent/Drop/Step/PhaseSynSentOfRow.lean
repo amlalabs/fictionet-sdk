@@ -346,9 +346,9 @@ private theorem arrive_row_with_synSent_no_opening {B E : Type}
     (noOpening : ((seg.flags &&& arrive.SYN) != 0#u8) = false ∨
       ((seg.flags &&& arrive.RST) != 0#u8) = true) :
     arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce (TcpEffect.rowSynOffer row seg) now =
-      arrive.Conn.arrive_syn_sent bR bM eR eM row decoded.options.mss
+      TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent bR bM eR eM row decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted seg bytes
-        row.agreed.receive_shift := by
+        row.agreed.receive_shift) := by
   have unsent := TcpLayerTopHandshakeSynSentTake.syn_unsent_synSent_spec bR bM eR eM row hst
   cases row
   cases ‹conn.Incarnation›
@@ -383,7 +383,7 @@ theorem take_general_synSent_drop_quiet
     (oldClock : row.now.val ≤ clock.val)
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
-    (huna : row.send.una.val < 2 ^ 62)
+    (huna : row.send.una.val < 2 ^ 62) (sameUna : row.send.una = row.send.iss)
     (drop : SynSentDropGuard row clock.val sg.flags sg.ack sg.stamps) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
@@ -465,7 +465,7 @@ theorem take_general_synSent_drop_quiet
         sg bytes stepped.agreed.receive_shift ack hlift noReset noSyn
         (fun hasAck => (Bool.or_eq_false_iff.mp ((check hasAck).trans noReset)).1)
         (fun hasAck => (Bool.or_eq_false_iff.mp ((check hasAck).trans noReset)).2)
-  rw [hleaf] at harr
+  rw [hleaf, TcpEffect.thenWaits_ok, waitedRow_syn sameUna] at harr
   obtain ⟨rows', took, count, lookup, other⟩ := take_general_synSent_quiet_none_of_arrival
     mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst hnow oldClock hwake htw noReset
     (fun ticked _ _ => no_opening_reset_of_flags mem ticked i sg decoded.options.mss drop.1) harr
@@ -491,7 +491,7 @@ theorem take_general_synSent_drop
     (oldClock : row.now.val ≤ clock.val)
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
-    (huna : row.send.una.val < 2 ^ 62)
+    (huna : row.send.una.val < 2 ^ 62) (sameUna : row.send.una = row.send.iss)
     (drop : SynSentDropGuard row clock.val sg.flags sg.ack sg.stamps) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
@@ -506,7 +506,7 @@ theorem take_general_synSent_drop
       ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j :=
   take_general_synSent_drop_quiet mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst
-    hnow oldClock hwake htw huna drop
+    hnow oldClock hwake htw huna sameUna drop
 
 #print axioms take_general_synSent_drop_quiet
 #print axioms take_general_synSent_drop
@@ -528,7 +528,7 @@ theorem take_general_synSent_ack_reply_reset
     (hnow : clock.val = max (callTime now) s.clock.val) (oldClock : row.now.val ≤ clock.val)
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
-    (huna : row.send.una.val < 2 ^ 62)
+    (huna : row.send.una.val < 2 ^ 62) (sameUna : row.send.una = row.send.iss)
     (ackSet : ((sg.flags &&& arrive.ACK) != 0#u8) = true)
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (badAck : ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
@@ -611,7 +611,7 @@ theorem take_general_synSent_ack_reply_reset
         stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
         sg bytes stepped.agreed.receive_shift ack ackSet lift hbad hunsent
       simpa only [noRst, Bool.false_eq_true, ↓reduceIte] using run
-  rw [bad] at arrived
+  rw [bad, TcpEffect.thenWaits_ok, waitedRow_syn sameUna] at arrived
   obtain ⟨rowsTick, back, ends, present, ecr, take, rowMut, count, other, endRead, stamp⟩ :=
     take_general_synSent_quiet_front_of_lookup (wouldReset := true) mem laws s net bytes sy ce now
       hdec hseg hign hfind hslot hst hnow oldClock hwake htw (by
@@ -695,7 +695,7 @@ theorem take_general_synSent_reply_reset
     (hnow : clock.val = max (callTime now) s.clock.val) (oldClock : row.now.val ≤ clock.val)
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
-    (huna : row.send.una.val < 2 ^ 62)
+    (huna : row.send.una.val < 2 ^ 62) (sameUna : row.send.una = row.send.iss)
     (ackSet : ((sg.flags &&& arrive.ACK) != 0#u8) = true)
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (badAck : ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
@@ -740,7 +740,7 @@ theorem take_general_synSent_reply_reset
       item.ts_present = present ∧ item.ts_val = 0#u32 ∧ item.ts_ecr = ecr ∧ item.syn_mss = 0#u16 ∧
       item.seq = sg.ack ∧ item.ack = 0#u32 ∧ item.flags = arrive.RST :=
   take_general_synSent_ack_reply_reset mem laws s net bytes sy ce now
-    hdec hseg hign hfind hslot hst hnow oldClock hwake htw huna ackSet noRst badAck
+    hdec hseg hign hfind hslot hst hnow oldClock hwake htw huna sameUna ackSet noRst badAck
     capPos capBound startBound room stampsOff
 
 #print axioms take_general_synSent_ack_reply_reset

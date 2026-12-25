@@ -248,7 +248,7 @@ theorem arrive_synSent_crossing
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.take_general_synSent_crossing mem laws base net bytes sy
       ce effective decode segment notIgnored nativeFind slot state sent clockAtMax oldClock
-      quietAtClock far unaLimit noAck noRst synSet room positive shiftBound
+      quietAtClock far unaLimit una noAck noRst synSet room positive shiftBound
   obtain ⟨after', arrival', stateAfter, genAfter, endsAfter, _, nowAfter, _, _, _, reportsAfter,
       -⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts
