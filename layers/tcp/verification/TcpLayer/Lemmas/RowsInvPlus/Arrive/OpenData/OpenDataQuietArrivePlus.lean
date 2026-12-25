@@ -177,7 +177,7 @@ open TcpLayerTopHandshakeHostSpecs TcpLayerTopHandshakeConnOps TcpLayerTopHandsh
 open TcpLayerTopHandshakeHostLog TcpLayerTopHandshakeArriveDispatch TcpLayerTopHandshakeListenSynTrace
 open TcpLayerTopHandshakeArriveListenSyn
 open TcpLayerTopFrameHost TcpLayerTopFrameHostDue
-open TcpLayerTopCloseArriveTwListener (listener_dispatch ends_pair listener_row_reads OfferTimestampsRead)
+open TcpLayerTopCloseArriveTwListener (listener_dispatch ends_pair OfferTimestampsRead)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
@@ -364,8 +364,9 @@ theorem openData_quiet_arrive_plus
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row0 base.key decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
-        (TcpEffect.rowSynOffer row0 sg) now1 = ok (.None, final) := by
-      rw [hrow_arr]; exact hopen_with
+        (TcpEffect.rowSynOffer row0 sg) now1 =
+          ok (.None, TcpEffect.waitedRow final) := by
+      rw [hrow_arr, hopen_with, TcpEffect.thenWaits_ok]
     -- 4. Run unified classified open-data step on `(s1b, row0)`.
     obtain ⟨hdp_eq, hsp_eq, hnet_m⟩ := find_for_conn_ends mem base net decoded.fields.source_port
       decoded.fields.destination_port at_ row hfind hslot h4t
@@ -414,7 +415,7 @@ theorem openData_quiet_arrive_plus
             advice_owed := row.retrans.negative_advice_owed || base.advice_owed }) ∧
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_take =
             mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count base.rows ∧
-          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_take at_ = ok (some final) ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_take at_ = ok (some (TcpEffect.waitedRow final)) ∧
           (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_take j =
             mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j) := by
       rcases hst_disj with hcl | hlive

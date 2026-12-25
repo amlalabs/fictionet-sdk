@@ -95,7 +95,7 @@ theorem SizedRel.noSooner (given : SizedRel mem laws c s l h) (same : Tcp.earlie
   exact ⟨w, w, wakes, same.trans wakes, Nat.le_refl _⟩
 
 /-- The octets a write by place takes are a SEND of the application. -/
-theorem SizedRel.write_made (given : SizedRel mem laws c s l h) (now : U64) {place count : Usize} {data : Slice U8}
+theorem SizedRel.write_made (given : SizedRel mem laws c s l h) (now : U64) (untimed : Bool) {place count : Usize} {data : Slice U8}
     {row copied : conn.Conn Bf Rn} {held : ring.Ring Bf} {back : Option (conn.Conn Bf Rn) → Rw}
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows place = ok (some row, back))
     (present : SlotSome mem s place row) (owned : row.orphaned = false)
@@ -108,7 +108,7 @@ theorem SizedRel.write_made (given : SizedRel mem laws c s l h) (now : U64) {pla
         ringBytes (bufLaw laws) copied.send_buffer ++ data.val.take count.val) :
     ∃ part : Slice U8, part.val = data.val.take count.val ∧
       Made c (SizedRel mem laws c) l h now (.SendWritten ⟨place, row.generation⟩ count false, part) (.Taken, [])
-        { s with clock := effNow s now, rows := back (some (TcpEffect.plainRow row count held)) } := by
+        { s with text_untimed := untimed, clock := effNow s now, rows := back (some (TcpEffect.plainRow row count held)) } := by
   have bound : (data.val.take count.val).length = count.val := by
     rw [List.length_take]; exact Nat.min_eq_left fits
   obtain ⟨part, isPart⟩ : ∃ part : Slice U8, part.val = data.val.take count.val :=
@@ -126,28 +126,28 @@ theorem SizedRel.write_made (given : SizedRel mem laws c s l h) (now : U64) {pla
     exact (Library.ok_inj read).symm
   have mid := given.of_rowsHeld wrote
   -- The SEND on that row, and the same rows in the table the write leaves.
-  obtain ⟨es, rel, at_, onTime⟩ := send_in_place_open now mid.1.1 (nm := ⟨place, row.generation⟩) (data := part) select'
+  obtain ⟨es, rel, at_, onTime⟩ := send_in_place_open now untimed mid.1.1 (nm := ⟨place, row.generation⟩) (data := part) select'
     (by obtain ⟨_, rfl, -⟩ := room; exact ⟨rfl, owned⟩) sent
     (fun len is => by rw [isPart]; exact octets len (is.trans (congrArg _ length)))
   obtain ⟨count₂, reads₂⟩ := laws.rows.2.1 (back (some copied)) place copied back' select' next
   obtain ⟨count₃, reads₃⟩ := laws.rows.2.1 s.rows place row back select next
-  have last : RowsHeld mem laws { s with clock := effNow s now, rows := back' (some next) }
+  have last : RowsHeld mem laws { s with text_untimed := untimed, clock := effNow s now, rows := back' (some next) }
       (back (some next)) :=
     rowsHeld_of_reads (count₃.trans (count₂.trans count₁).symm) fun i => by
       dsimp only
       rw [reads₂, reads₃, reads₁]
       split <;> rfl
-  have kept : RowsKept mem s { s with clock := effNow s now, rows := back (some next) } :=
+  have kept : RowsKept mem s { s with text_untimed := untimed, clock := effNow s now, rows := back (some next) } :=
     ((RowsKept.of_rowsHeld wrote).trans (.of_write laws (before := { s with rows := back (some copied) })
-      (after := { s with clock := effNow s now, rows := back' (some next) }) select' rfl
+      (after := { s with text_untimed := untimed, clock := effNow s now, rows := back' (some next) }) select' rfl
       (.of_waiter (TcpEffect.send_written_urgent_keeps_waiter sent)))).trans
-      (RowsKept.of_rowsHeld (s := { s with clock := effNow s now, rows := back' (some next) }) last)
+      (RowsKept.of_rowsHeld (s := { s with text_untimed := untimed, clock := effNow s now, rows := back' (some next) }) last)
   refine given.made_in_place present ⟨rfl, owned⟩ rfl kept.holders (fun start arenas => ?_)
     ⟨es, OpenResolutionRelWithSettle.of_rowsHeld
-      (s := { s with clock := effNow s now, rows := back' (some next) }) rel last, at_, onTime⟩
+      (s := { s with text_untimed := untimed, clock := effNow s now, rows := back' (some next) }) rel last, at_, onTime⟩
   exact ((arenas.of_frame (s' := { s with rows := back (some copied) }) wrote.count rfl
     (placeTicks_of_rowsHeld laws wrote)).of_frame
-      (s' := { s with clock := effNow s now, rows := back' (some next) })
+      (s' := { s with text_untimed := untimed, clock := effNow s now, rows := back' (some next) })
       (count_some laws select' _) rfl (ticks_some laws select' (TcpSendStore.«fictionet_layer_tcp.user.Conn.send_written_urgent» sent))).of_frame
     last.count rfl (placeTicks_of_rowsHeld laws last)
 
@@ -252,10 +252,13 @@ theorem SizedRel.writeAt (given : SizedRel mem laws c s l h) (now : U64) (place 
     · subst at_
       obtain ⟨numbered, -⟩ := given.owns present named
       have is : (⟨who.row, row.generation⟩ : TcpName) = who := by rw [numbered]
-      have made := given.write_made (movedAt count now) select present owned (by omega) room sent octets
+      have made := given.write_made (movedAt count now)
+        (if count.val = 0 then s.text_untimed
+          else s.text_untimed || TcpEffect.textUntimed (TcpEffect.plainRow row count held))
+        select present owned (by omega) room sent octets
       rw [is] at made
       exact made
-    · rw [zero, ite_eq_left rfl, effNow_zero]
+    · rw [zero, ite_eq_left rfl, ite_eq_left rfl, effNow_zero]
       exact given.noSooner (wake_alike (tablesAlike_of_rowsHeld (laws := laws) (.of_write select (still zero))))
     · subst at_
       exact given.write_accepted reads present named refusal (.inl ⟨_, rfl, taken⟩)

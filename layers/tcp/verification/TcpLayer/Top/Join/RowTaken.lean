@@ -1,7 +1,5 @@
 import TcpLayer.Lemmas.Data.Tick.RowTimers
-import TcpLayer.Top.Join.ResolutionTakeGeneral
-import TcpLayer.Top.Join.ResolutionTakePredicted
-import TcpLayer.Top.Join.SegmentRoute
+import TcpLayer.Top.Join.ResolutionArrival
 
 /-! # What a segment makes of its row
 
@@ -72,7 +70,7 @@ private theorem confirm_other {s after : Tcp M Bf Rn Rw Ow} {i : Usize} {row : c
   | seated _ _ slot state => exact absurd (same slot ▸ state) other
 
 /-- The segment at its row, in a take on the general path. -/
-private theorem row_found (laws : TcpStorageLaws mem) (takeRow : ArriveRowKeepsWaiter mem) {h after : Tcp M Bf Rn Rw Ow}
+private theorem row_found (laws : TcpStorageLaws mem) {h after : Tcp M Bf Rn Rw Ow}
     {i : Usize} {row : conn.Conn Bf Rn} {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {syns : Syns} {ce : Bool} {now : U64}
     {mtu : U32} {out : Arrived} (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg) (slot : SlotSome mem h i row)
@@ -80,7 +78,7 @@ private theorem row_found (laws : TcpStorageLaws mem) (takeRow : ArriveRowKeepsW
       ticked.incarnation.state ≠ .Listen ∧ ticked.incarnation.state ≠ .TimeWait)
     (run : Found mem h net bytes decoded sg syns ce now mtu (ok (some i)) out after) :
     ∃ next, SlotSome mem after i next ∧ RowTaken mem net bytes syns decoded row next := by
-  obtain ⟨closed, ticked, tick, since⟩ := RowsKept.since_tick (laws := laws) takeRow run
+  obtain ⟨closed, ticked, tick, since⟩ := ArriveSteps.holders.since_tick laws run
   obtain ⟨c, there, ran, isClosed⟩ : ∃ c, SlotSome mem ticked i c ∧ TickRun bR bM eR eM row now c ∧
       closed = TcpLayerTickRowForTake.stateClosed c.incarnation.state := by
     cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem h i now closed ticked).mp tick with
@@ -94,7 +92,7 @@ private theorem row_found (laws : TcpStorageLaws mem) (takeRow : ArriveRowKeepsW
         (after := TcpLayerTickRowForTake.raiseFlags c { h with rows := back (some c) }) read rfl
       obtain ⟨rfl, there⟩ := written row slot
       exact ⟨c, there, ran, rfl⟩
-  obtain ⟨next, nextSlot, kept⟩ := since.forth i c there
+  obtain ⟨next, nextSlot, kept⟩ := (since _ (RowsKept.refl _)).forth i c there
   refine ⟨next, nextSlot, ?_⟩
   obtain ⟨notListen, notTw⟩ := other now c ran
   have ended : closed = true → RowTaken mem net bytes syns decoded row next := fun e => by
@@ -153,7 +151,7 @@ private theorem row_found (laws : TcpStorageLaws mem) (takeRow : ArriveRowKeepsW
             exact .taken seg ran live take
 
 /-- **Every segment that TCP takes makes of the row of its connection what `RowTaken` says.** -/
-theorem row_taken (laws : TcpStorageLaws mem) (takeRow : ArriveRowKeepsWaiter mem)
+theorem row_taken (laws : TcpStorageLaws mem)
     {before after : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
     {syns : Syns} {ce : Bool} {now : U64} {mtu : U32} {out : Arrived}
@@ -183,7 +181,7 @@ theorem row_taken (laws : TcpStorageLaws mem) (takeRow : ArriveRowKeepsWaiter me
       exact ⟨row, slot, .ignored seg ignore⟩
     | kept again seg _ found =>
       cases Library.ok_inj (decode.symm.trans again)
-      exact row_found laws takeRow seg slot other (look ▸ found)
+      exact row_found laws seg slot other (look ▸ found)
   | @predicted host final j _ _ _ _ _ _ _ _ _ _ _ start named words run rows =>
     obtain ⟨one, slot⟩ := onHost start
     obtain rfl := Option.some.inj (Library.ok_inj (named decoded i row decode one slot matched))

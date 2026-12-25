@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 import TcpLayer.Effect.Tcp.PlanRowWaiter
 import TcpLayer.Effect.Arrive.HandshakeWaiter
+import TcpLayer.Effect.Arrive.AckWaiter
 
 /-! Timer entry and dispatch of a received segment to the row's TCP state. -/
 
@@ -25,6 +26,8 @@ theorem arrive_row_with_mtu_waiter_of_states
     (run : arrive_row_with_mtu iR iM eR eM row key decoded seg bytes network src dst ce tw now mtu =
       ok (reply, next)) : Keeps next row := by
   rw [arrive_row_with_mtu_eq] at run
+  obtain ⟨handled, run, wait⟩ := thenWaits_inv run
+  refine (start_wait_waiter wait).trans ?_
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨ticked, tick, run⟩ := Library.bind_ok_inv run
@@ -46,7 +49,7 @@ theorem arrive_row_with_mtu_waiter_of_states
     split at run
     · have keep := listen_with_mtu_waiter (mtu := 0#u32) (row := ticked)
         (iR := iR) (iM := iM) (eR := eR) (eM := eM)
-        (seg := seg) (ends := ends) (now := now) (next := next) (reply := reply)
+        (seg := seg) (ends := ends) (now := now) (next := handled) (reply := reply)
         (key := key) (mss := decoded.options.mss) (scaling := decoded.options.window_scale)
         (sack := decoded.options.sack_permitted) (by exact run)
       exact (keep state).trans tickedWaiter
@@ -71,7 +74,7 @@ theorem arrive_row_with_mtu_waiter_of_states
             let answer ← arrive.reset_for seg
             ok (answer, row))
       else arrive.Conn.arrive_open_with iR iM eR eM ticked decoded seg bytes ce tw) =
-        ok (reply, next) at run
+        ok (reply, handled) at run
     split at run
     · obtain ⟨_, step, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run

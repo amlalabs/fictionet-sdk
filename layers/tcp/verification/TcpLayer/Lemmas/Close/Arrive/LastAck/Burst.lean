@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Effect.Output.StartWait
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -82,7 +83,15 @@ structure LastAckCloseRel {mem : memory.Memory M Bf Rn Rw Ow}
   recv_window : c'.recv.edge.val - c'.recv.next.val ≤ 1073741824
   send_fin : c'.send.fin = conn.Fin.None
   send_iss : c'.send.iss = row.send.iss
+  send_empty : c'.send_buffer.len = 0#usize
   slot_wf : ∀ cs l, SlotWf laws config deviceMtu cs l i c'
+
+/-- The closed row has nothing left to send, so no wait starts on it. -/
+theorem LastAckCloseRel.waited {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {deviceMtu : Aeneas.Std.U32} {i : Usize} {row c' : conn.Conn Bf Rn}
+    {now1 : U64} (close : LastAckCloseRel laws config deviceMtu i row c' now1) :
+    TcpEffect.waitedRow c' = c' :=
+  TcpEffect.waitedRow_idle close.send_empty (TcpEffect.finUnsent_none c' close.send_fin)
 
 theorem nonDecreasing_append_at {l es : List (CallsEv Msg)} {t : Nat}
     (hnd : NonDecreasing l) (hl : ∀ x ∈ l, ∀ tx, x.time = some tx → tx ≤ t)

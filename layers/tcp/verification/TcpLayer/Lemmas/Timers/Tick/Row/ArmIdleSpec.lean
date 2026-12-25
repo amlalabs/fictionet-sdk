@@ -213,7 +213,7 @@ theorem userTimeoutAt_val_eq {B E : Type} (row : conn.Conn B E)
                 decide (row.incarnation.probes_unanswered ≥ 2#u8)) = true := by
               simp [hka.1, uscalar_ge_iff, hka.2]
             rw [ite_eq_left hka_b, ite_eq_left hka]
-            simp only [u64_sat_add_val, TcpEffect.greater_val, TcpEffect.rtoMs_val]
+            simp only [u64_sat_add_val, TcpEffect.greater_val, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
           · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
                 decide (row.incarnation.probes_unanswered ≥ 2#u8)) = false := by
               simp only [Bool.and_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not, uscalar_ge_iff]
@@ -250,7 +250,7 @@ theorem userTimeoutAt_val_eq {B E : Type} (row : conn.Conn B E)
                   decide (row.incarnation.probes_unanswered ≥ 2#u8)) = true := by
                 simp [hka.1, uscalar_ge_iff, hka.2]
               rw [ite_eq_left hka_b, ite_eq_left hka]
-              simp only [u64_sat_add_val, TcpEffect.greater_val, TcpEffect.rtoMs_val]
+              simp only [u64_sat_add_val, TcpEffect.greater_val, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
             · have hka_b : ((row.settings.keep_alive_ms != seq.FAR) &&
                   decide (row.incarnation.probes_unanswered ≥ 2#u8)) = false := by
                 simp only [Bool.and_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not, uscalar_ge_iff]
@@ -285,11 +285,11 @@ theorem keepAliveAt_val_eq {B E : Type} (row : conn.Conn B E) :
           · have hpgt : row.incarnation.probes_unanswered > 0#u8 := by simpa [uscalar_gt_iff] using hp
             by_cases hl : row.incarnation.last_keep_alive = seq.FAR <;>
               simp only [hp, hpgt, hl, eq_self_iff_true, ↓reduceIte, u64_sat_add_val,
-                TcpEffect.greater_val, TcpEffect.rtoMs_val]
+                TcpEffect.greater_val, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
           · have hpngt : ¬ (row.incarnation.probes_unanswered > 0#u8) := by simpa [uscalar_gt_iff] using hp
             by_cases hl : row.incarnation.last_keep_alive = seq.FAR <;>
               simp only [hp, hpngt, hl, Bool.false_eq_true, eq_self_iff_true, ↓reduceIte,
-                u64_sat_add_val, TcpEffect.greater_val, TcpEffect.rtoMs_val]
+                u64_sat_add_val, TcpEffect.greater_val, TcpEffect.min_add_fullLimit, TcpEffect.rtoMs_val]
         · simp [h1, h3]
 
 theorem user_timeout_deadline_spec {B E : Type}
@@ -331,13 +331,13 @@ theorem keepAliveDeadline_of_eligible {B E : Type} (row : conn.Conn B E)
     (howed : row.incarnation.keep_alive_owed = conn.KeepAlive.No) :
     keepAliveDeadline row =
       let byProbe := if 0 < row.incarnation.probes_unanswered.val then
-        max (min (row.incarnation.last_heard.val + row.settings.keep_alive_ms.val) seq.FAR.val)
+        max (min (row.incarnation.last_heard.val + TcpEffect.fullMs row.settings.keep_alive_ms.val) seq.FAR.val)
             (min (row.incarnation.keep_alive_from.val +
-              max row.settings.keep_alive_intvl_ms.val (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
-      else min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val
+              TcpEffect.fullMs (max row.settings.keep_alive_intvl_ms.val (min row.incarnation.rtt.rto.val seq.FAR.val))) seq.FAR.val)
+      else min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs row.settings.keep_alive_ms.val) seq.FAR.val
       if row.incarnation.last_keep_alive = seq.FAR then byProbe
       else max byProbe
-        (min (row.incarnation.last_keep_alive.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val) := by
+        (min (row.incarnation.last_keep_alive.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val) := by
   unfold keepAliveDeadline
   simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
     conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt,

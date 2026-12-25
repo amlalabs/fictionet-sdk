@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.OpenTimerStep
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -525,7 +526,7 @@ theorem close_go_procOut {mem : memory.Memory M Bf Rn Rw Ow}
       · simp only [hh, ↓reduceIte] at a
         exact absurd a (Nat.lt_irrefl _))
     hrttEq
-  exact procOut_of_adv (hloss := hloss) (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov))
+  exact procOut_of_adv (step := TcpEffect.arrive_open_general_with_timer hrun env.syn_una) (hloss := hloss) (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov))
     (x := x) (m := m) (optRtt := optRtt) (optUrg := none) (optCong := optCong)
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl (.of_no_syn hsyn) hfresh hrs
     hreads gen ends hnc hnl clk defbit adv
@@ -615,7 +616,7 @@ def CloseGoInputs (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
-    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some (TcpEffect.waitedRow c')) →
     -- the SACK arguments the run hands the ACK check (`runSack_arg`)
     ((sack = decoded.options.sack ∧ sack_len = decoded.options.sack_len) ∨
       (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ decoded.options.sack_len = 0#u8))) →

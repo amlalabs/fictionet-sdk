@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -520,18 +521,15 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
     (TcpLayerTopFrameHostDue.changedDue_now_owes HstepA due (fun _ => rfl)
       (by rw [hproto2']; exact howed2) (by rw [hproto2']; exact hsnd2.trans hsnd1)
       (TcpLayerTopFrameHostDue.noNewAck_snoc_unprocessed (x := x) (tx := txA) rfl
-        (by rw [hproto2']; simp) hne))
+        (by rw [hproto2']; simp) hne) oldClock (rstInc_entries ..) (by simp)
+      (.of_opening matchedReply (.inr (.inl state))))
   obtain ⟨midRead, backMid, readMid, mutMid⟩ := laws.rows.1 sMid.rows at_
   rw [midAt] at readMid; obtain rfl := ok_inj readMid
   have midSlot : SlotSome mem sMid at_ replyRow := by
     obtain ⟨n0, hn0, hlt0, _⟩ := slot; exact ⟨n0, by rw [midCnt]; exact hn0, hlt0, midAt⟩
   have replyReset : replyRow.reset = .None := rows.live_no_reset at_ row slot hlive
-  have entriesA : entries inc2.log = entries inc.log ++ [.received x m, .sent txA more] := by
-    show entries (TcpLayerTopRecoverable.extendLast { inc with own := inc.own ++ [.entry (.received x m)] }
-      (.entry (.sent txA more))).log = _
-    rw [TcpLayerTopCloseHelpers.entries_extendLast_entry]
-    show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) ++ [.sent txA more] = _
-    rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]; simp; rfl
+  have entriesA : entries inc2.log = entries inc.log ++ [.received x m, .sent txA more] :=
+    rstInc_entries ..
   obtain ⟨relB, atB, -, csB, readsB, rowsB, nbB, dueB, csB_other, onTimeB⟩ := TcpLayerTopTimersTickCloseRel.tick_close_rel_of_cs (notHandOff := by decide)
     (adv := false) (fresh := false) (expired := false) (cause := .abort) (r := .aborted)
     (crRow := .Aborted) (row1 := resetRow replyRow cm)

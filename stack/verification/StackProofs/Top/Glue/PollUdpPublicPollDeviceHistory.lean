@@ -282,6 +282,7 @@ theorem IndexedPublicPollEgressAt.native_calls_of_turn
   expire ended live := PublicPollEgressAt.expire live ended
   turn := turn
   pull _ actual live := live.pull storage factsRead actual
+  textWaits _ live := ⟨live.lower, live.ready, live.sources, live.udpHistory⟩
   sweep actual live := live.sweep actual
 
 /-- Use the exact continued-drain readiness in the same native fold that
@@ -313,6 +314,7 @@ theorem IndexedPublicPollEgressAt.native_aligned_calls_of_turn
   expire ended live := PublicPollEgressAt.expire live ended
   turn := turn
   pull _ actual live := live.pull storage factsRead actual
+  textWaits _ live := ⟨live.lower, live.ready, live.sources, live.udpHistory⟩
   sweep actual live := live.sweep actual
 
 /-- Compose the actual public prefix and the same poll's scheduler. Local

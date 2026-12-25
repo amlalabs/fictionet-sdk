@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -36,6 +37,8 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Inv.TopInv.HoldLater
+import TcpLayer.Lemmas.Timers.Retransmit.RtoReads
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -138,7 +141,7 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
     fun listening => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft live listening).elim, ?_,
     by rw [backoffRun.effects.flight, iss, una, maxSent, sendBuf]; exact slot.slot_wf.flight.cancelled,
     slot.slot_wf.initial_none.of_frame iss fields.iw_sent_eq (by rw [maxSent]),
-    .of_four live⟩
+    .of_four live, by rw [fields.handoff_eq, una, maxSent]; exact slot.slot_wf.deferred_first⟩
   · rw [fields.sacked_eq]; exact sackCap
   · rwa [early, recvNext, recvEdge, recvBuf]
   · exact (kept .keepAliveMs (by decide) : row.keep_alive_ms = r.keep_alive_ms).symm ▸ keepAlive
@@ -205,12 +208,13 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
       by obtain ⟨_, _, _, g⟩ := w.matched; rw [fields.generation_eq]; exact g]
 
 /-- The actual live timeout installs a well-formed, ready slot whose
-incarnation is the one extended by the host write. -/
+incarnation is the one extended by the host write. `counted`: past our SYN the time of the first timeout runs, so the
+timeout counts (`RowRecovery.una_since_far`). -/
 theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {init : List (Inc Msg)}
     {clk : U64} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     (slot : SlotInv laws config key cookieKey deviceMtu cs l clk s.reports_owed s.advice_owed i r)
-    (branch : TickRtoBackoff r clk)
+    (branch : TickRtoBackoff r clk) (counted : r.send.una ≠ r.send.iss → r.retrans.retry_since ≠ seq.FAR)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r clk = ok row)
@@ -282,9 +286,29 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
         exact Nat.min_le_left _ _
       exact bounded.trans (Nat.add_le_add_left (Nat.le_max_right _ _) _)
     · exact Or.inl saturated
-  obtain ⟨rtoFloor, persistFloor, persistNext⟩ :=
-    backoff_timer_bounds slot active branch fields deadline next una
+  obtain ⟨rtoFloor, persistFloor, persistWake⟩ :=
+    backoff_timer_bounds slot active branch fields deadline next una (slot.slot_wf.connected four).una_le_next maxSent fin sendBuf
   obtain ⟨timeout, eligible, idleDeadlines⟩ := idle_bounds_backoff slot branch run
+  have nextUna : row.send.next = row.send.una := by rw [next, una]; split <;> simp_all
+  have probe : ProbeOwed row := fun past closed => by
+    rw [una, iss] at past
+    rw [show row.send.window = r.send.window from kept .sendWindow (by decide), fields.counted_expiry] at closed
+    rw [sendBuf]
+    by_cases shut : r.send.window = 0#u64
+    · exact fields.probe_first past shut
+    · refine absurd (closed.resolve_left shut) fun none_ => ?_
+      have runs := lt_of_le_of_ne (le_far r.retrans.retry_since) fun same => counted past (UScalar.eq_of_val_eq same)
+      rw [TcpLayerTopTimersTickRto.rtoExpiryCount_of_eligible r (by simpa [shut] using runs) fun zero => shut zero.2.1] at none_
+      have := congrArg UScalar.val none_
+      rw [core.num.U8.saturating_add_val_eq, UScalar.max_UScalarTy_U8_eq.trans U8.max_eq] at this
+      change min 255 (_ + 1) = 0 at this
+      omega
+  have old := slot.resend_kept inc active
+  have over : r.send_cold.ts_bytes_at.val < clk.val :=
+    (old.stamps.over branch.outstanding fun far => branch.retransmit_due.2.ne (congrArg UScalar.val far)).trans_le
+      branch.retransmit_due.1
+  have stamps : row.send_cold.ts_bytes_at = r.send_cold.ts_bytes_at := (kept .sendColdTs (by decide)).2
+  have clock : row.now = clk := fields.clock_eq
   refine {
     row_now_le := by rw [fields.clock_eq]
     row_ecn_hold_clock := EcnHoldClock.of_free backoffRun.effects.ecn.2.1
@@ -319,7 +343,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     reopen_saved_sync := ?_
     rto_floor := fun _ _ => rtoFloor
     persist_floor := fun _ _ => persistFloor
-    persist_at_una := fun _ _ _ => Or.inl persistNext
+    persist_at_una := fun _ _ => persistWake
     time_wait_exact := ?_
     time_wait_only := ?_
     user_timeout_valid := timeout
@@ -334,10 +358,21 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
       ⟨by rw [una, maxSent]; exact branch.outstanding, Or.inr (retransmitArmed.imp id Or.inl)⟩
     unacked_retransmit_armed := fun _ _ _ => retransmitArmed.imp id (fun b => Or.inl (Or.inl b))
     zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl owed, fun _ => Or.inl owed⟩
+    window_waits := fun c activeAfter => by
+      obtain rfl := current c activeAfter
+      exact .of_flight currentMatch (state ▸ four) ((slot_wf_backoff slot branch run last currentMatch).connected (state ▸ four))
+        (by rw [una, maxSent]; exact branch.outstanding)
     fin_queued_progress := fun _ _ _ => Or.inl owed
     fin_queued_ready := fun _ _ _ _ _ _ => .inl owed
     text_kept := fun _ _ => .of_ready owed
     resend_kept := fun _ _ => .of_ready owed
+      (.inr ⟨nextUna, by rw [una, maxSent]; exact branch.outstanding, by rw [fields.rxt_una, una],
+        by rw [stamps, clock]; exact over, probe⟩)
+      ⟨fun _ => by rw [stamps, clock]; exact over.le, fun _ runs => by
+        have := fields.rto_lower
+        have : row.timers.retransmit.val ≠ seq.FAR.val := fun far => runs (UScalar.eq_of_val_eq far)
+        rw [stamps]
+        omega⟩
     unsent_progress := fun _ _ _ _ _ _ => Or.inl owed
     pending_reset_tracked := fun _ => ready
     pending_report_pullable := fun c activeAfter pending => by

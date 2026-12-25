@@ -54,6 +54,7 @@ structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Runs : Type _)
   device_mtu : Std.U32
   deferred_mask : Std.U8
   deferred_at : Std.U64
+  text_untimed : Bool
   clock : Std.U64
   flows : Array (Array Std.U32 4#usize) 256#usize
   sizes : memory.BufferSizes

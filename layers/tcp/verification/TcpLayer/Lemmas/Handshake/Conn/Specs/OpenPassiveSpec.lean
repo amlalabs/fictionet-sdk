@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
+import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Alive.Heard
@@ -171,39 +172,7 @@ theorem arm_idle_spec {B E : Type}
         apply UScalar.eq_of_val_eq
         rw [TcpEffect.idleAt, TcpEffect.lesser_val, hka, hut, min_self]
       exact ⟨hka, hut, hidle⟩
-  · have how : (match c.incarnation.keep_alive_owed with | .Owed => true | .No => false) = true ↔
-        c.incarnation.keep_alive_owed = .Owed := by
-      cases c.incarnation.keep_alive_owed <;> simp
-    rw [ka_body_eq c (TcpEffect.eligibleFlag c.incarnation.state)
-      (match c.incarnation.keep_alive_owed with | .Owed => true | .No => false)
-      (TcpEffect.eligibleFlag_iff c.incarnation.state) how]
-    unfold TcpEffect.keepAliveAt TcpEffect.keepAliveDue
-    cases hko : c.incarnation.keep_alive_owed with
-    | Owed => simp [hko]
-    | No =>
-      simp only [hko, Bool.false_eq_true, or_false]
-      cases hst : c.incarnation.state <;>
-        simp only [hst, TcpEffect.eligibleFlag, Bool.not_true, Bool.not_false,
-          Bool.false_eq_true, Bool.true_eq_false, Bool.true_or, Bool.or_true,
-          Bool.false_or, Bool.or_false, not_false_eq_true, not_true_eq_false,
-          decide_true, decide_false, false_or, true_or, or_true, or_false,
-          eq_self_iff_true, ↓reduceIte]
-      all_goals
-        by_cases h1 : c.settings.keep_alive_ms = seq.FAR
-        · simp [h1]
-        · by_cases h3 : c.incarnation.send.max = c.incarnation.send.una
-          · simp only [h1, h3, decide_false, bne_self_eq_false, Bool.false_or, Bool.false_eq_true,
-              ne_eq, not_true_eq_false, false_or, ↓reduceIte]
-            by_cases hp : c.incarnation.probes_unanswered > 0#u8
-            · have hpv : 0 < c.incarnation.probes_unanswered.val := hp
-              by_cases hl : c.incarnation.last_keep_alive = seq.FAR <;>
-                simp only [hp, hpv, hl, ↓reduceIte, sat_add_u64_val_far,
-                  TcpEffect.greater_val, TcpEffect.rtoMs_val]
-            · have hpv : ¬ (0 < c.incarnation.probes_unanswered.val) := hp
-              by_cases hl : c.incarnation.last_keep_alive = seq.FAR <;>
-                simp only [hp, hpv, hl, Bool.false_eq_true, ↓reduceIte, sat_add_u64_val_far,
-                  TcpEffect.greater_val, TcpEffect.rtoMs_val]
-          · simp [h1, h3]
+  · exact TcpLayerTopTimersTickRow.keepAliveAt_val_eq c
   · obtain ⟨d, hd, _, _, hut⟩ := user_timeout_deadline_spec bR bM eR eM c
     have hd_eq : TcpEffect.userTimeoutAt c = d :=
       ok_inj ((TcpEffect.user_timeout_deadline_eq bR bM eR eM c).symm.trans hd)

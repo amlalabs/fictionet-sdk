@@ -22,7 +22,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopFrameHostRows (ChangedRows)
-open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue)
+open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue changedDue_of_frame)
 
 set_option autoImplicit false
 
@@ -99,37 +99,9 @@ theorem changedDue_of_log
     (same : toHostLog l = toHostLog l')
     (deferred : ∀ time n, CallsEv.deferred time n ∈ l → CallsEv.deferred time n ∈ l')
     (slot : SlotSome mem s at_ row) :
-    ChangedDue deviceMtu mem laws s cs l' at_ row inc where
-  owed_conn_replies := fun active =>
-    due.owed_conn_replies at_ row inc (ActiveRowInc.of_hostLog same active)
-  active_open_syn_due := fun active =>
-    due.active_open_syn_due at_ row inc (ActiveRowInc.of_hostLog same active)
-  ack_deadline_armed := by
-    intro idx rx active received needs unanswered
-    obtain ⟨a, b, c, d⟩ := due.ack_deadline_armed at_ row inc idx rx
-      (ActiveRowInc.of_hostLog same active) received needs unanswered
-    refine ⟨a, b, c, ?_⟩
-    rcases d with owed | ⟨owed, bit, below | late⟩ | armed
-    · exact Or.inl owed
-    · obtain ⟨time, member, lower, upper⟩ := below
-      exact Or.inr (Or.inl ⟨owed, bit, Or.inl ⟨time, deferred _ _ member, lower, upper⟩⟩)
-    · exact Or.inr (Or.inl ⟨owed, bit, Or.inr late⟩)
-    · exact Or.inr (Or.inr armed)
-  unacked_rto_armed := fun t0 active =>
-    due.unacked_rto_armed at_ row inc t0 (ActiveRowInc.of_hostLog same active)
-  unacked_retransmit_armed := fun active =>
-    due.unacked_retransmit_armed at_ row inc (ActiveRowInc.of_hostLog same active)
-  zwp_armed := fun b active => due.zwp_armed at_ row inc b (ActiveRowInc.of_hostLog same active)
-  fin_queued_progress := fun active =>
-    due.fin_queued_progress at_ row inc (ActiveRowInc.of_hostLog same active)
-  fin_queued_ready := fun active =>
-    due.fin_queued_ready at_ row inc (ActiveRowInc.of_hostLog same active)
-  text_kept := fun active =>
-    due.text_kept at_ row inc (ActiveRowInc.of_hostLog same active)
-  resend_kept := fun active =>
-    due.resend_kept at_ row inc (ActiveRowInc.of_hostLog same active)
-  unsent_progress := fun active =>
-    due.unsent_progress at_ row inc (ActiveRowInc.of_hostLog same active)
-  pending_reset_tracked := due.pending_reset_tracked at_ row slot
+    ChangedDue deviceMtu mem laws s cs l' at_ row inc :=
+  changedDue_of_frame due slot (ActiveRowInc.of_hostLog same) le_rfl deferred
+    (fun active => due.window_waits at_ row inc (ActiveRowInc.of_hostLog same active))
+    fun active => due.resend_kept at_ row inc (ActiveRowInc.of_hostLog same active)
 
 end TcpLayerSizeRefusal

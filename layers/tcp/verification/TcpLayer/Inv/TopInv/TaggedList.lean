@@ -123,10 +123,18 @@ def EcnHoldClock {Bf Rn : Type} (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
 deadline past `at_`, or a FAR deadline that never fires (`tw_at_far` clear): the
 row was live when the layer below deferred it, and only a TIME-WAIT restart
 (a later deadline) moves the deadline while the row stays deferred. -/
-def DeferredTwLive {Bf Rn : Type} (at_ : U64) (row : conn.Conn Bf Rn) : Prop :=
+def TwLive {Bf Rn : Type} (at_ : U64) (row : conn.Conn Bf Rn) : Prop :=
   row.state = .TimeWait →
     at_.val < row.timers.time_wait.val ∨
       (row.timers.time_wait = seq.FAR ∧ row.tw_at_far = false)
+
+/-- A row put off at `at_` was ticked at that time: the retransmission timer of octets in flight, or of a first segment
+the layer below put off, and the closing timer run out after it. With neither, the timer holds the end of an ECN-Echo's
+hold, which an acknowledgment of everything leaves there even when it has passed (`Conn::advance_una_inner`). -/
+structure TimersPast {Bf Rn : Type} (at_ : U64) (row : conn.Conn Bf Rn) : Prop where
+  retransmit : row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred →
+    at_.val < row.timers.retransmit.val
+  closing : TwLive at_ row
 
 /-- The log's smoothed RTT in ms, at least one (RFC 6298 SRTT; `recoveryRoundBound`
 takes `max 1` the same way), one before any sample. -/

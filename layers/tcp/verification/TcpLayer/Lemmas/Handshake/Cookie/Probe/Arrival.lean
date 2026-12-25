@@ -309,7 +309,7 @@ theorem probe_arrival
         incarnation.ack_owed := true,
         incarnation.recv_cold.invalid_ack_at :=
           if seg.segLen = 0 then c.now else c.incarnation.recv_cold.invalid_ack_at } := by
-  obtain ⟨st0, -, -, -, -, now0, -⟩ :=
+  obtain ⟨st0, -, -, -, -, now0, -, -, -, -, -, syn0, -⟩ :=
     TcpLayerCookieSeated.seated_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) listening acceptSyn seatIss synAckEnd
@@ -322,6 +322,7 @@ theorem probe_arrival
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst c key decoded sg bytes net sp dp ce twOffers now st
     clock hwake
-  exact ⟨sack, sackLen, ce', c', by rw [dispatch, select, run], run, ceIn, ceOn, nonProc, owes, acked, rowEq⟩
+  have waited : TcpEffect.waitedRow c' = c' := waitedRow_syn (by rw [rowEq, hc]; exact syn0)
+  exact ⟨sack, sackLen, ce', c', by rw [dispatch, select, run, TcpEffect.thenWaits_ok, waited], run, ceIn, ceOn, nonProc, owes, acked, rowEq⟩
 
 end TcpLayerCookieProbe

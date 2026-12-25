@@ -421,7 +421,7 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
             | keepAliveAbortOwe t_q _ _ _ _ =>
               simp only [toHostLog, List.mem_cons, List.not_mem_nil, or_false] at h1
               rcases h1 with h1 | h1 | h1 <;> (cases h1; simp [Ev.time, Entry.time] at hxt; rw [← hxt]; exact hce_fr t_q rfl)
-            | unsentSeg _ _ _ _ _ =>
+            | unsentSeg _ _ _ _ _ _ =>
               have hb := hce_own.1; simp [HostCalls.form, CallsEv.below] at hb
             | pathLimited _ _ _ _ _ _ _ =>
               have hb := hce_own.1; simp [HostCalls.form, CallsEv.below] at hb

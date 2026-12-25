@@ -187,6 +187,7 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
       unacked_rto_armed := fun inc t0 ha => hinv.unacked_rto_armed inc t0 ((hact_iff inc).mp ha)
       unacked_retransmit_armed := fun inc ha => hinv.unacked_retransmit_armed inc ((hact_iff inc).mp ha)
       zwp_armed := fun inc b ha => hinv.zwp_armed inc b ((hact_iff inc).mp ha)
+      window_waits := fun inc ha => (hinv.window_waits inc ((hact_iff inc).mp ha)).of_frame id
       fin_queued_progress := fun inc ha => hinv.fin_queued_progress inc ((hact_iff inc).mp ha)
       fin_queued_ready := fun inc ha => hinv.fin_queued_ready inc ((hact_iff inc).mp ha)
       text_kept := fun inc ha => (hinv.text_kept inc ((hact_iff inc).mp ha)).of_frame id
@@ -711,7 +712,10 @@ theorem replace_listener_after_zero_mss_with
     unfold rowPendingReports; rw [newReports]
   have noTuple : ¬ HasFourTuple listener.state := by rw [state]; exact id
   refine TcpLayerTopTimersTickFrame.rel_of_slot_update_observed_unreopened
-    (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [state]; intro h0; cases h0))
+    (hdtw := fun _ _ _ put => by
+      change (listener.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 at put
+      rw [shape] at put
+      exact (put clear).elim)
     rel reads rows notBefore due selected update (fun h => reports.trans h) (fun h => advice.trans h)
     newGen (fun h => (noTuple h).elim) (fun _ => newPort) newBound
     (state.trans listening.symm) newReset (congrArg conn.Reports.pending newReports)

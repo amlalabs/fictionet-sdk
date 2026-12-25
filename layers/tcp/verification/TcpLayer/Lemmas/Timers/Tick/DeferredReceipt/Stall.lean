@@ -452,7 +452,7 @@ theorem deferred_thresholds_of_row {Secret : Type} {cfgOf : Secret → LocalConf
     let y := UInt32.ofNat row.send.una.val
     (thresholds tcpEndpointConfig inc.agreed (entries inc.log) y).1 = .timeouts 3 ∧
     (thresholds tcpEndpointConfig inc.agreed (entries inc.log) y).2 =
-      (if row.send.una = row.send.iss then some (.timeoutsAndElapsed 4 180000)
+      (if row.send.una = row.send.iss then some (.timeoutsAndElapsed 4 conn.r2SynMs.val)
        else if row.settings.r2_ms = seq.FAR then none
        else some (.timeoutsAndElapsed 4 row.settings.r2_ms.val)) := by
   dsimp only
@@ -468,7 +468,7 @@ theorem deferred_thresholds_of_row {Secret : Type} {cfgOf : Secret → LocalConf
     rw [hdefSyn, hnoAck]
     simp only [Bool.or_true, Bool.not_false, Bool.and_self, ↓reduceIte, hsyn,
       tcpEndpointConfig, r2AboveR1]
-    exact ⟨trivial, trivial⟩
+    exact ⟨trivial, rfl⟩
   · have hack : (sndState inc.agreed (proj (entries inc.log))).synAcked = true := by
       cases ha : (sndState inc.agreed inc.proto).synAcked with
       | false => exact (hsyn (hsynIff.mp ha)).elim

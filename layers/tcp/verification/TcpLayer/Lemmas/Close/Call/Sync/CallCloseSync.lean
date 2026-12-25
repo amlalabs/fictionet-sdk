@@ -587,11 +587,16 @@ theorem close_sync_transition
         rw [show slotRecordId nm.row r' = slotRecordId nm.row r from by unfold slotRecordId; rw [hgen1]]
         exact List.mem_append_left _ (hq.deferred_row_logged nm.row r hslI hne_cl hcd')
       · exact List.mem_append_left _ (hq.deferred_row_logged j r' hsl0 hst' hcd')
-    deferred_tw_live := fun j r' hsl hst' hcd' => by
+    deferred_timers := fun j r' hsl hst' hcd' => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · exact TcpLayerTopInv.DeferredTwLive.of_ne (by
-          rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0]; intro h1; cases h1))
-      · deferred_tw (hq.deferred_tw_live j r' hsl0 hst' hcd')
+      · refine ⟨fun waits => ?_, TcpLayerTopInv.TwLive.of_ne (by
+          rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0]; intro h1; cases h1))⟩
+        rw [hr1_eq'] at hcd' waits ⊢
+        dsimp only at hcd'
+        rw [TcpLayerTopCloseSpec.closeIwMask_bits r _ (Or.inr (Or.inr rfl))] at hcd'
+        exact ((hq.deferred_timers nm.row r hslI hne_cl hcd').retransmit waits).trans_eq
+          (congrArg UScalar.val htm_rto).symm
+      · deferred_tw (hq.deferred_timers j r' hsl0 hst' hcd')
     deferred_owed_imp := hq.deferred_owed_imp
     deferred_mask_bits := hq.deferred_mask_bits
     deferred_at_far := hq.deferred_at_far
@@ -675,7 +680,7 @@ theorem close_sync_transition
         show reports = true
         rw [hb_eq]; exact owed }
   obtain ⟨hrows', hnb', hdue'⟩ := close_sync_invariants now nm hreads hrows hnb hdue r r1 now1 X t_rows reports tm1 ka1 ut1
-    hslI hlast hm hle closed hX hr1_eq' htm_rto htm_ack htm_tw htm_per htm_wake htm_idle hb_eq hfin_none hsync_st hno1
+    hslI hlast hm hle closed hX hr1_eq' htm_rto htm_ack htm_tw htm_per htm_wake htm_idle hfin_none hsync_st
     hslotBack hslotI' hR1 hrmi_r1 hwf_r1 hall_syns' hactBack hreop' hls' hclk' hstep
   have hnbdue : NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es) := ⟨hnb', hdue'⟩
   have hrel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es)

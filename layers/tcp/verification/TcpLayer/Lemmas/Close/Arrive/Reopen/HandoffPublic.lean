@@ -1,6 +1,7 @@
 import LayerOnTime
 import TcpLayer.Lemmas.Close.Arrive.Reopen.DonorEnd
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffOnTime
+import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitEmpty
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ListenSynAcceptResult
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Wf
@@ -137,6 +138,9 @@ theorem handoff_final_witness
   have preparedFlight : prepared.send.una = prepared.send.max := by
     rw [preparedShape]
     exact receiptFacts.una_max
+  have preparedStamped : prepared.send_cold.ts_bytes_at = 0#u64 := by
+    rw [preparedShape]
+    exact receiptFacts.stamped
   have four : HasFourTuple previous.state := by rw [timeWait]; trivial
   have wirePair : priorDonor.pair = endsToPair accepted.ends := by
     rw [endpoints]
@@ -175,6 +179,7 @@ theorem handoff_final_witness
   have donorBefore := TcpLayerTopTimersTickSlot.slotInv_of_invs before.clock_inv before.host_queue
     rows timing due donorActive.slot
   have closedSlot := AcceptedHandoff.donor_slot_inv mem (after := after) (lf := lf) run donorBefore timeWait
+    (timeWait_empty reads rows timing donorActive.slot timeWait)
   have clockFinal := handoff_call_clock_inv run before.clock_inv rfl ⟨rfl, fun _ => rfl⟩ (le_refl _)
     rx more atTime before.clock_inv.clock_lt_far closedSlot receiverNow receiverHold
   have queueFinal := handoff_host_queue run rows before.host_queue donorActive.slot listenerSlot donorActive.live
@@ -211,7 +216,7 @@ theorem handoff_final_witness
       (deviceMtu := deviceMtu) (laws := laws) (s := final) (cs := after) (l := lf) (slot := listener)
       run.prepared_state preparedTimers preparedOwes preparedReset openedProto
       (TcpLayerTopHandshakeListenSynTrace.needsAck_listen_syn opened.agreed rx logged.1 verdict)
-      preparedFlight run.listener_refresh
+      preparedFlight preparedStamped run.listener_refresh
   obtain ⟨notBeforeFinal, dueFinal⟩ :=
     AcceptedHandoff.timing_after run timing due closedSlot rfl alignedFrame last changed
   have timeBefore : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l = rx.t :=

@@ -5,6 +5,7 @@ import all FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcpCounted.alive_Conn_half_open_passive
 public import FictionetLayerTcpCounted.alive_Conn_half_open_user_timeout_deadline
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
+public import FictionetLayerTcpCounted.seq_full_limit
 public import FictionetLayerTcpCounted.seq_max64
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -79,9 +80,10 @@ def alive.Conn.user_timeout_deadline
               conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst self
+            let i1 ← seq.full_limit i
             let by_rto ←
               _root_.Counted.lift (lift (core.num.U64.saturating_add
-                self.incarnation.keep_alive_from i))
+                self.incarnation.keep_alive_from i1))
             seq.max64 by_idle by_rto
           else _root_.Counted.C.pure seq.FAR
 
@@ -95,6 +97,7 @@ theorem alive.Conn.user_timeout_deadline.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_passive.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_user_timeout_deadline.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
+  have := @fictionet_layer_tcp.Counted.seq.full_limit.up
   have := @fictionet_layer_tcp.Counted.seq.max64.up
   unfold fictionet_layer_tcp.alive.Conn.user_timeout_deadline alive.Conn.user_timeout_deadline
   count_walk
@@ -109,6 +112,7 @@ theorem alive.Conn.user_timeout_deadline.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_passive.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_user_timeout_deadline.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down
+  have := @fictionet_layer_tcp.Counted.seq.full_limit.down
   have := @fictionet_layer_tcp.Counted.seq.max64.down
   unfold fictionet_layer_tcp.alive.Conn.user_timeout_deadline alive.Conn.user_timeout_deadline
   count_walk

@@ -73,7 +73,9 @@ theorem bare_ip_loopback_tcp_echo_from_established
   -- Also reconstruct exact host of tsCliSend
   have hTsCliSendEq : tsCliSend =
       { a.ss0.tcp with
-        host := { a.ss0.tcp.host with rows := loopbackTcpRowsOf a.serverRow0 w.clientRowQueued tail.extraRow },
+        host := { a.ss0.tcp.host with
+          text_untimed := a.ss0.tcp.host.text_untimed || TcpEffect.textUntimed w.clientRowQueued
+          rows := loopbackTcpRowsOf a.serverRow0 w.clientRowQueued tail.extraRow },
         due_at := 0#u64, input := true, touched := true, room_given := false } := by
     have hSendEq := hCliSend0
     unfold sockets.tcp_data.TcpSockets.send_slice at hSendEq
@@ -109,7 +111,8 @@ theorem bare_ip_loopback_tcp_echo_from_established
     rw [hLimR', Std.bind_ok] at hSendEq
     simp only [Bool.false_eq_true, ↓reduceIte] at hSendEq
     rw [hWr', Std.bind_ok, Std.uncurry_apply_pair, ite_eq_left (by decide : (6#usize : Usize) > 0#usize),
-      TcpLayerStepClock.step_clock_eq, effNow_idle (by rw [a.tcpNow, a.hostClock]), Std.bind_ok,
+      TcpEffect.text_untimed_eq, Std.bind_ok, TcpLayerStepClock.step_clock_eq,
+      effNow_idle (by rw [a.tcpNow, a.hostClock]), Std.bind_ok,
       Std.uncurry_apply_pair, TcpLayerStepClock.stepped_eq, effNow_idle (by rw [a.tcpNow, a.hostClock]), Std.bind_ok,
       Std.uncurry_apply_pair] at hSendEq
     dsimp only at hSendEq
@@ -271,7 +274,8 @@ theorem bare_ip_loopback_tcp_echo_from_established
     rw [ite_eq_right (Bool.eq_false_iff.mp w.serverRxNotOrph), hNotRef, Std.bind_ok] at hEq; dsimp only at hEq
     rw [hLimR', Std.bind_ok] at hEq; simp only [Bool.false_eq_true, ↓reduceIte] at hEq
     rw [hWr', Std.bind_ok, Std.uncurry_apply_pair, ite_eq_left (by decide : (6#usize : Usize) > 0#usize),
-      TcpLayerStepClock.step_clock_eq, Std.bind_ok, Std.uncurry_apply_pair, TcpLayerStepClock.stepped_eq,
+      TcpEffect.text_untimed_eq, Std.bind_ok, TcpLayerStepClock.step_clock_eq, Std.bind_ok, Std.uncurry_apply_pair,
+      TcpLayerStepClock.stepped_eq,
       Std.bind_ok, Std.uncurry_apply_pair] at hEq; dsimp only at hEq
     rw [ite_eq_left (by decide : (6#usize : Usize) > 0#usize)] at hEq
     simp only [sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at hEq

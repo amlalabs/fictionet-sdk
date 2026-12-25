@@ -10,7 +10,7 @@ set_option autoImplicit false
 namespace TcpEffect
 
 /-- `Tcp::prepared_is_row` is true exactly when `prepare` chose a row's segment. -/
-theorem Tcp.prepared_is_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem Tcp.prepared_is_row_spec {M Bf Rn Rw Ow : Type _} (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) :
     ∃ row, fictionet_layer_tcp.Tcp.prepared_is_row mem s = ok row ∧
       (row = true ↔ ∃ i, s.prepared = .Row i) := by

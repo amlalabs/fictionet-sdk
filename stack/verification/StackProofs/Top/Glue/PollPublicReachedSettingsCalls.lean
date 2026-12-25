@@ -1,3 +1,4 @@
+import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Top.Glue.PollPublicReachedSettingsTable
 import StackProofs.Top.Glue.PollTcpRecvNone
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_icmp_error
@@ -55,6 +56,8 @@ theorem tcp_give_changed_keeps_entries {a b : TcpSocks} {socketName old new}
   split at run
   · cases Library.ok_inj run; exact ⟨rfl, rfl, rfl⟩
   · unfold sockets.tcp.TcpSockets.give_each at run
+    obtain ⟨_, counted⟩ := StackEffect.counted_user_timeout_returns new.user_timeout_us
+    simp only [counted, Std.bind_ok] at run
     obtain ⟨s1, r1, run⟩ := Library.bind_ok_inv run
     obtain ⟨s2, r2, run⟩ := Library.bind_ok_inv run
     obtain ⟨s3, r3, run⟩ := Library.bind_ok_inv run

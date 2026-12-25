@@ -12,6 +12,7 @@ import Pool
 import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -160,8 +161,8 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
             rw [hdm]; exact hRel.host_queue.deferred_rows_sync ⟨i, r, (hslot_iff i r).mp hs, hne, hcd⟩
           deferred_row_logged := fun i r hs hne hcd => by
             rw [hda]; exact hRel.host_queue.deferred_row_logged i r ((hslot_iff i r).mp hs) hne hcd
-          deferred_tw_live := fun i r hs hne hcd => by
-            rw [hda]; exact hRel.host_queue.deferred_tw_live i r ((hslot_iff i r).mp hs) hne hcd
+          deferred_timers := fun i r hs hne hcd => by
+            rw [hda]; exact hRel.host_queue.deferred_timers i r ((hslot_iff i r).mp hs) hne hcd
           deferred_owed_imp := by rw [hdm, hlen]; exact hRel.host_queue.deferred_owed_imp
           deferred_mask_bits := by rw [hdm]; exact hRel.host_queue.deferred_mask_bits
           deferred_at_far := by rw [hdm, hda]; exact hRel.host_queue.deferred_at_far
@@ -426,11 +427,11 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
             rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
             · subst j; subst r; exact hR.host_queue.deferred_row_logged at_ row hsb hne hcd
             · exact hR.host_queue.deferred_row_logged j r hsb hne hcd
-          deferred_tw_live := fun j r hs hne hcd => by
+          deferred_timers := fun j r hs hne hcd => by
             rw [h_da]
             rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-            · subst j; subst r; exact hR.host_queue.deferred_tw_live at_ row hsb hne hcd
-            · deferred_tw (hR.host_queue.deferred_tw_live j r hsb hne hcd)
+            · subst j; subst r; exact (hR.host_queue.deferred_timers at_ row hsb hne hcd).frame rfl rfl rfl
+            · deferred_tw (hR.host_queue.deferred_timers j r hsb hne hcd)
           deferred_owed_imp := by rw [h_dm, h_ol]; exact hR.host_queue.deferred_owed_imp
           deferred_mask_bits := by rw [h_dm]; exact hR.host_queue.deferred_mask_bits
           deferred_at_far := by rw [h_dm, h_da]; exact hR.host_queue.deferred_at_far
@@ -562,67 +563,19 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
           · subst j; subst r; exact hnb.timers_wake_eq at_ row hsb
           · exact hnb.timers_wake_eq j r hsb }
   · exact
-      { owed_conn_replies := fun j r inc ha => by
-          rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
-          · subst j; subst r
-            intro hne
-            exact owedHeld_frame (hdue.owed_conn_replies at_ row inc hab hne) id
-              (Nat.le_of_eq (by rw [h_ca, h_cb])) rfl rfl rfl rfl rfl rfl rfl rfl rfl
-          · intro hne
-            exact owedHeld_mono (hdue.owed_conn_replies j r inc hab hne)
-              (Nat.le_of_eq (by rw [h_ca, h_cb]))
-        active_open_syn_due := fun j r inc ha => by
-          rw [h_ca, ← h_cb]
-          rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
-          · subst j; subst r; exact hdue.active_open_syn_due at_ row inc hab
-          · exact hdue.active_open_syn_due j r inc hab
-        ack_deadline_armed := fun j r inc idx rx ha => by
-          rw [h_ca, ← h_cb]
-          rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
-          · subst j; subst r; exact hdue.ack_deadline_armed at_ row inc idx rx hab
-          · exact hdue.ack_deadline_armed j r inc idx rx hab
-        unacked_rto_armed := fun j r inc t0 ha => by
-          rw [h_ca, ← h_cb]
-          rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
-          · subst j; subst r; exact hdue.unacked_rto_armed at_ row inc t0 hab
-          · exact hdue.unacked_rto_armed j r inc t0 hab
-        unacked_retransmit_armed := fun j r inc ha => by
-          rw [h_ca, ← h_cb]
-          rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
-          · subst j; subst r; exact hdue.unacked_retransmit_armed at_ row inc hab
-          · exact hdue.unacked_retransmit_armed j r inc hab
-        zwp_armed := fun j r inc b ha => by
-          rw [h_ca, ← h_cb]
-          rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
-          · subst j; subst r; exact hdue.zwp_armed at_ row inc b hab
-          · exact hdue.zwp_armed j r inc b hab
-        fin_queued_ready := fun j r inc ha => (hact_to_b j r inc ha).elim
-          (fun ⟨hja, hr2e, hab⟩ => by subst j; subst r; exact hdue.fin_queued_ready at_ row inc hab)
-          (fun ⟨_, hab⟩ => hdue.fin_queued_ready j r inc hab)
-        text_kept := fun j r inc ha => (hact_to_b j r inc ha).elim
-          (fun ⟨hja, hr2e, hab⟩ => by subst j; subst r; exact (hdue.text_kept at_ row inc hab).of_frame id)
-          (fun ⟨_, hab⟩ => hdue.text_kept j r inc hab)
-        resend_kept := fun j r inc ha => (hact_to_b j r inc ha).elim
-          (fun ⟨hja, hr2e, hab⟩ => by subst j; subst r; exact (hdue.resend_kept at_ row inc hab).of_frame id (Nat.le_of_eq (by rw [h_ca, h_cb])))
-          (fun ⟨_, hab⟩ => (hdue.resend_kept j r inc hab).mono (Nat.le_of_eq (by rw [h_ca, h_cb])))
-        fin_queued_progress := fun j r inc ha => by
-          rw [h_ca, ← h_cb]
-          rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
-          · subst j; subst r; exact hdue.fin_queued_progress at_ row inc hab
-          · exact hdue.fin_queued_progress j r inc hab
-        unsent_progress := fun j r inc ha => by
-          rw [h_ca, ← h_cb]
-          rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
-          · subst j; subst r; exact hdue.unsent_progress at_ row inc hab
-          · exact hdue.unsent_progress j r inc hab
-        pending_reset_tracked := fun j r hs => by
+      TcpLayerTopFrameHostDue.due_after_rows (Nat.le_of_eq (by rw [h_ca, h_cb])) (fun _ _ => id) hdue
+        (fun j r inc ha => by
+          rcases hact_to_b j r inc ha with ⟨rfl, rfl, hab⟩ | ⟨-, hab⟩
+          · have later : row.now.val ≤ row2.now.val := by
+              have := hR.clock_inv.row_now_le _ _ hab.1
+              dsimp only [row2]; rw [h_cb] at this; exact this
+            exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hdue hab.1 (fun _ => hab) (Nat.le_of_eq (by rw [h_ca, h_cb]))
+              (fun _ _ => id) (fun _ => .of_opening ha.2.2.2 (.inl hlis))
+              fun _ => (hdue.resend_kept _ _ inc hab).of_frame id (Nat.le_of_eq (by rw [h_ca, h_cb])))
+          · exact .inr hab)
+        (fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hdue.pending_reset_tracked at_ row hsb
-          · exact hdue.pending_reset_tracked j r hsb
-        pending_report_pullable := fun j r inc ha => by
-          rw [h_rep]
-          rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
-          · subst j; subst r; exact hdue.pending_report_pullable at_ row inc hab
-          · exact hdue.pending_report_pullable j r inc hab }
+          · exact hdue.pending_reset_tracked j r hsb)
 
 end TcpLayerTopHandshakeArriveDispatch

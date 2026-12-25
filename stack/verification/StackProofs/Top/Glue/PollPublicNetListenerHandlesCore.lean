@@ -1,3 +1,4 @@
+import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Top.Glue.PollTcpEntriesMetaEq
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
 import StackProofs.Top.Glue.PollPublicTcpLifecycleClosedOps
@@ -429,6 +430,8 @@ theorem tcpSockets_give_changed_keeps_meta {tcp : sockets.TcpMemory TM TE B G C 
   split at h
   · cases Library.ok_inj h; exact ⟨rfl, rfl, rfl⟩
   · unfold sockets.tcp.TcpSockets.give_each at h
+    obtain ⟨_, counted⟩ := StackEffect.counted_user_timeout_returns new.user_timeout_us
+    simp only [counted, Std.bind_ok] at h
     obtain ⟨s1, h1, h⟩ := Library.bind_ok_inv h
     obtain ⟨s2, h2, h⟩ := Library.bind_ok_inv h
     obtain ⟨s3, h3, h⟩ := Library.bind_ok_inv h
@@ -493,7 +496,7 @@ theorem tcpSockets_set_options_metaEq {tcp : sockets.TcpMemory TM TE B G C O}
           (f := fun e => { e with settings :=
             { ack_delay_ms := i, timestamps := opts.timestamps, nagle := opts.nagle_enabled,
               hop_limit := o, tos := opts.tos, algorithm := opts.congestion_control,
-              user_timeout_ms := i1, keep_alive_ms := i2 } })
+              user_timeout_us := i1, keep_alive_ms := i2 } })
           (fun _ => ⟨rfl, rfl, rfl⟩)
         cases hAt : es[slot]? with
         | none => rw [hAt] at ht hM; cases Library.ok_inj ht; exact hM

@@ -63,6 +63,7 @@ theorem ack_state_rev_finish (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStor
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
         { row with now := if now1 > row.now then now1 else row.now } seg bytes = ok (.None, X))
+    (hwaited : TcpEffect.waitedRow X = X)
     {v : Option Arrived × Tcp M Bf Rn Rw Ow}
     (hv : v = (some (Arrived.Row at_), if X.reports.pending then
       { ({ s1 with rows := back (some row) } : Tcp M Bf Rn Rw Ow) with
@@ -82,6 +83,7 @@ theorem ack_state_rev_finish (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStor
   rw [hgen] at hgen2
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hgen2)
   obtain ⟨-, rows2, hsg', hcnt2, hrow2, hother2⟩ := hpost rfl
+  rw [hwaited] at hrow2
   rw [hv, hk_some] at hkv
   obtain ⟨s3, hs3, hkv'⟩ := bind_ok_inv hkv
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hkv')

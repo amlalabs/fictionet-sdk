@@ -67,7 +67,7 @@ and the receive tail runs on its result
 
 `synRecv_go_timer_clauses`: the timer, idle, persist and reopen clauses of
 `ProcRowOk` for the processed row `c'` (`rto_floor`, `persist_floor`,
-`persist_at_una`, `time_wait_only`, `user_timeout_valid`,
+`time_wait_only`, `user_timeout_valid`,
 `idle_positive_and_eligible`, `idle_deadlines_exact`, `timers_wake_eq`,
 `from_tw_clear`: the ACK of our SYN clears a TIME-WAIT reopen's flag) and
 the timer and clock rows of `slot_wf`, from the old row's clauses (the
@@ -104,7 +104,7 @@ private theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b 
 theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config}
-    {c c2 c' : conn.Conn B E} {clk clk' : U64}
+    {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     -- the old row's clauses
@@ -113,7 +113,6 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         min (t_arm + 1000) seq.FAR.val ≤ c.ecn.hold_end.val)
     (old_persist_floor : c.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c.timers.persist.val)
-    (old_persist_wake : PersistWake clk c)
     (old_tw_only : c.timers.time_wait = seq.FAR ∧ c.incarnation.tw_at_far = false)
     (old_idle : c.timers.idle.val = min c.keep_alive_at.val c.user_timeout_at.val ∧
       (c.keep_alive_ms = seq.FAR → c.keep_alive_owed = conn.KeepAlive.No) ∧
@@ -160,15 +159,13 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     -- the RTT configuration (`NotBeforeInv.rtt_min_floor`)
     (old_config : c.rtt_config =
       { granularity := 1#u64, initial_rto := 1000#u64,
-        minimum := 1000#u64, maximum := some 60000#u64 })
-    (hclk : clk.val ≤ clk'.val) :
+        minimum := 1000#u64, maximum := some 60000#u64 }) :
     (c'.timers.retransmit ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧
         min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val) ∧
     (c'.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧
         min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
-    PersistWake clk' c' ∧
     (ClosingTimerInactive c' →
       c'.timers.time_wait = seq.FAR ∧ c'.incarnation.tw_at_far = false) ∧
     (c'.user_timeout_at ≠ seq.FAR →
@@ -271,7 +268,6 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     subst sameNext
     have hiss2 := inRangeFacts.iss_kept
     have huna2 := inRangeFacts.una_after
-    have hnxt2 := inRangeFacts.next_after
     have hrecv2 := inRangeFacts.recv_kept
     have hnow2 := inRangeFacts.clock_kept
     have hagr2 := inRangeFacts.agreed_kept
@@ -591,7 +587,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
             (fun hoff' => by rw [kIdleC, hid0] at hoff'; cases hoff'),
             fun _ => ⟨hcl'.ka_exact, hcl'.ut_exact⟩, KaOwedDue.of_no (kKao5.trans e_kao)⟩,
           by rw [kKaf5, e_kaf, kNow, c2Now], by rw [kLh5, e_lh, kNow, c2Now]⟩
-    refine ⟨?rto, ?persistFloor, ?persistWake, ?twOnly, hidle_cl.1, hidle_cl.2.1,
+    refine ⟨?rto, ?persistFloor, ?twOnly, hidle_cl.1, hidle_cl.2.1,
       hidle_cl.2.2.1, ?wake, by rw [kReopen5, reopen52, hcr.2.2.2.1]; exact r_ftw,
       by rw [kKam5, kam52, hkam2]; exact old_kam,
       by rw [kUtm5, utm52, hutm2]; exact old_utm,
@@ -610,22 +606,6 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       intro finite
       exact waited.floor (by rw [kNow]) (by rw [kRtt, ← hcr.1]; have := synRange.1; omega)
         old_persist_floor finite
-    case persistWake =>
-      have cursor := inRangeFacts.cursor unaNxt nxtMax hin2
-      refine waited.wake (by rw [kSend5, send52]; exact cursor.1) (by rw [kSend5, send52]; exact cursor.2)
-        fun kept finite => ?_
-      have oldFinite : c.timers.persist ≠ seq.FAR := fun far => finite (kept.trans far)
-      rcases old_persist_wake oldFinite with eq | ⟨stamps, bound⟩
-      · left
-        rw [kSend5, send52, hnxt2, huna2]
-        have hlt : opened.send.next < ack := by
-          change c.send.next.val < ack.val
-          rw [eq]; exact advancing
-        simp only [show opened.send.una.val < ack.val from advancing, ↓reduceIte, hlt]
-      · right
-        refine ⟨by rw [kAgr5, agr52, hagr2, TcpLayerOldSyn.agreedAfter_ecn]; exact stamps, ?_⟩
-        rw [kept]
-        exact bound.trans (Nat.add_le_add_right hclk 1)
     case twOnly =>
       intro inactive
       have before : c2.state ≠ .FinWait2 ∨ c2.orphaned = false := by

@@ -90,6 +90,15 @@ pub const fn reached(at: u64, now: u64) -> bool {
     (at <= now) & (at < FAR)
 }
 
+/// A time limit of `ms` as the layer counts it: one more, since a clock of
+/// whole milliseconds has the start of the limit up to one early. `FAR`
+/// stays `FAR`.
+#[inline]
+#[must_use]
+pub const fn full_limit(ms: u64) -> u64 {
+    ms.saturating_add(1)
+}
+
 /// The time a call made at `now` runs at: `now`, or `FAR - 1` for a `now`
 /// of `FAR`. `FAR` is the deadline that never comes, so no time the host
 /// records (a connection's clock, a timer's start) may equal it.

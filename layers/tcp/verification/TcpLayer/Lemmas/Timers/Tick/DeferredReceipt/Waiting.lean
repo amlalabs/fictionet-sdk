@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.NothingLeft.RowAcked
 import TcpLayer.Lemmas.Row.Edge.Offer
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -315,7 +316,7 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   timers_ack_cases : row1.timers.ack = seq.FAR ∨ row1.timers.ack = row.timers.ack
   ack_owed_imp : row1.ack_owed = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR
   ack_owed_mono : row.ack_owed = true → row1.ack_owed = true
-  timers_persist_cases : row1.timers.persist = seq.FAR ∨ row1.timers.persist = row.timers.persist
+  timers_persist_cases : row1.timers.persist = seq.FAR ∧ TcpLayerNothingLeft.Stopped row1 ∨ row1.timers.persist = row.timers.persist
   timers_wake_eq : row1.timers.wake.val = min row1.timers.retransmit.val
     (min row1.timers.ack.val (min row1.timers.time_wait.val
       (min row1.timers.persist.val row1.timers.idle.val)))

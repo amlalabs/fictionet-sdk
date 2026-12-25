@@ -47,7 +47,7 @@ inductive ColdWildcardGuardedRoundReadiness
       (clocked : live start.clocked links) (at_ : history.At udp c₀ facts₀ n start.clocked.sockets) :
       ColdWildcardGuardedRoundReadiness driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n live turnReady
         start before history links (.stop start.clocked (before || StackEffect.owesNow start.ifaceState.stack)
-          (StackEffect.owesNow start.ifaceState.stack)) history [] [] []
+          (.quiet (StackEffect.owesNow start.ifaceState.stack))) history [] [] []
   /-- The turn sent: the loop goes on, ready for the next turn. -/
   | sent {out : State} {marked : Bool} {middle : ColdWildcardResolvingHistory}
       {added : List PollLinkEv} {frames : List (DeviceTransmitFrame D)}
@@ -67,7 +67,7 @@ inductive ColdWildcardGuardedRoundReadiness
       (goes : StackEffect.goesOn udp out.ifaceState.stack out.sockets.udp.udp waits = ok resume)
       (turned : EgressLinkDeviceLeg driver now live start.clocked out links added frames) :
       ColdWildcardGuardedRoundReadiness driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n live turnReady
-        start before history links (.stop out (marked || resume) resume) middle [] added frames
+        start before history links (.stop out (marked || resume) (.quiet resume)) middle [] added frames
   /-- The device had no room, and the loop ends. -/
   | full {out : State} {marked : Bool} {middle : ColdWildcardResolvingHistory}
       {added : List PollLinkEv} {frames : List (DeviceTransmitFrame D)}
@@ -75,7 +75,7 @@ inductive ColdWildcardGuardedRoundReadiness
         start before history .Full out marked middle)
       (turned : EgressLinkDeviceLeg driver now live start.clocked out links added frames) :
       ColdWildcardGuardedRoundReadiness driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n live turnReady
-        start before history links (.stop out marked false) middle [] added frames
+        start before history links (.stop out marked .full) middle [] added frames
   /-- The turn answered `Retry` and the lower step had no frame. -/
   | lowerEnded {went : iface.Went} {out : State} {marked : Bool} {middle : ColdWildcardResolvingHistory}
       {stack : Stack R MB} {dev : D}
@@ -88,7 +88,7 @@ inductive ColdWildcardGuardedRoundReadiness
       (lowered : EgressLinkDeviceLeg driver now live out
         { out with ifaceState := { out.ifaceState with stack }, dev } (links ++ added) lowerAdded lowerFrames) :
       ColdWildcardGuardedRoundReadiness driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n live turnReady
-        start before history links (.stop { out with ifaceState := { out.ifaceState with stack }, dev } true true)
+        start before history links (.stop { out with ifaceState := { out.ifaceState with stack }, dev } true (.quiet true))
         middle [] (added ++ lowerAdded) (frames ++ lowerFrames)
   /-- The turn answered `Retry` and the device had no room for a lower frame. The pull is made or left out
   there, with the same Link history and device, and the loop ends. -/
@@ -104,7 +104,7 @@ inductive ColdWildcardGuardedRoundReadiness
       (pull : ColdWildcardResolvingGuardedPull udp c₀ facts₀ n (fun s => live s (links ++ (added ++ lowerAdded)))
         { out with ifaceState := { out.ifaceState with stack }, dev } middle set final reports) :
       ColdWildcardGuardedRoundReadiness driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n live turnReady
-        start before history links (.stop { ifaceState := { out.ifaceState with stack }, dev, sockets := set } true false)
+        start before history links (.stop { ifaceState := { out.ifaceState with stack }, dev, sockets := set } true .full)
         final reports (added ++ lowerAdded) (frames ++ lowerFrames)
   /-- The turn answered `Retry`, a lower frame went out, and the device had no
   room for a later one. The pull is made or left out there, with the same Link history and device, and the
@@ -128,7 +128,7 @@ inductive ColdWildcardGuardedRoundReadiness
         { out with ifaceState := { out.ifaceState with stack := stack' }, dev := dev' } middle set final reports) :
       ColdWildcardGuardedRoundReadiness driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n live turnReady
         start before history links
-        (.stop { ifaceState := { out.ifaceState with stack := stack' }, dev := dev', sockets := set } drainMarked false)
+        (.stop { ifaceState := { out.ifaceState with stack := stack' }, dev := dev', sockets := set } drainMarked .full)
         final reports (added ++ lowerAdded ++ drainAdded) (frames ++ lowerFrames ++ drainFrames)
   /-- The turn answered `Retry` and the lower frames went out. The drain gives
   `turnReady` at the state it returned. The pull is made or left out there, and
@@ -188,8 +188,8 @@ theorem ColdWildcardGuardedRoundReadiness.reached {start : State} {before : Bool
       (fun s h => live s h ∧ (∀ mid changed, result = .next mid changed → turnReady s.ifaceState.stack h))
       start result.state links added frames ∧
     final.At udp c₀ facts₀ n result.state.sockets ∧ history.Extends final := by
-  have stops : ∀ {out : State} {marked resume : Bool} {P : Prop} (mid : State) (changed : Bool),
-      EgressAdvance.stop out marked resume = .next mid changed → P := by
+  have stops : ∀ {out : State} {marked : Bool} {ended : EgressEnd} {P : Prop} (mid : State) (changed : Bool),
+      EgressAdvance.stop out marked ended = .next mid changed → P := by
     intro _ _ _ _ _ _ h; cases h
   cases round with
   | idle _ clocked at_ =>

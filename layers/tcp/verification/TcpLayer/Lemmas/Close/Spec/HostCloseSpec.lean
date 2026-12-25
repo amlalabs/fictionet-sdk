@@ -45,7 +45,7 @@ def finWait1UserTimeout {B E : Type} (c : conn.Conn B E) : U64 :=
   else if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
   else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
     TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
-      (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.rtoMs c))
+      (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.fullLimit (TcpEffect.rtoMs c)))
   else seq.FAR
 
 /-- `alive.Conn.user_timeout_deadline` equals `ok (finWait1UserTimeout c)` on a `FinWait1` row. -/

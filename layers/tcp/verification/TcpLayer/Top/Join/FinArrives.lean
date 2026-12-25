@@ -1,6 +1,6 @@
 import TcpLayer.Top.Join.ConnReadings
 import TcpLayer.Lemmas.FinArrives.After
-import TcpLayer.Lemmas.FinArrives.WellFormed
+import TcpLayer.Lemmas.PureAck.WellFormedFrame
 import TcpLayer.Lemmas.FinArrives.Host
 
 /-! # The peer's FIN that arrives at TCP in FIN-WAIT-2: what the connection is after it
@@ -136,10 +136,10 @@ theorem tcp_fin_arrives_fin_wait_two (laws : TcpStorageLaws mem) {h : Tcp M Bf R
       simp [plainA.ecn, plainA.urgent, plainA.loss, plainA.sackDups, plainA.reopened, plainA.advice,
         plainA.algorithm]
   have wf : WellFormedRow laws a :=
-    TcpLayerFinArrives.WellFormedRow.frame_recv quiet.sound maskA rfl rfl rfl
+    quiet.sound.frame_recv maskA rfl rfl rfl rfl rfl
       (by have := quiet.sound.edgeLimit; omega) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       (fun _ => synAcked) (fun s => by cases s)
-      (fun s => by rcases s with s | s | s | s <;> cases s)
+      (fun s => by rcases s with s | s | s | s <;> cases s) (fun _ => quiet.sound.ourFinAcked (Or.inl state))
   refine ⟨h', a, arrive _ _ run, ⟨by rw [cnt]; exact host.counted, fun net' sp' dp' =>
       one_after row readA others rfl (fun _ => by rw [state]; trivial) (host.one net' sp' dp'),
       cookie.trans host.noCookie, ?_, clock_after host row readA others clk rfl⟩,

@@ -1,4 +1,5 @@
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsent.PlainCore
+import TcpLayer.Lemmas.Row.Path.SizeRefusal.LimitSnoc
 
 /-! # The calls of the plain lost step, kept
 
@@ -22,31 +23,6 @@ variable {deviceMtu : Aeneas.Std.U32}
 
 namespace TcpLayerTopAssemblyDischarges
 
-/-- `PathLimitOk` across one event that is a lawful size refusal under every
-reading of the log before it. -/
-theorem pathLimitOk_snoc_read {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
-    {tolPpm : Nat} {cfg : EndpointConfig} {L : List (CallsEv Msg)} {x : CallsEv Msg}
-    {cookies : Option TcpProtoSpec.Cookie.Tag}
-    (h : PathLimitOk cfgOf secret tolPpm cfg L cookies)
-    (hx : ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog L) cs cookies →
-      sizeRefusalOk (cfgOf secret) cs (toHostLog L) x) :
-    PathLimitOk cfgOf secret tolPpm cfg (L ++ [x]) cookies := by
-  intro i y hi cs hr
-  by_cases hlt : i < L.length
-  · rw [List.getElem?_append_left hlt] at hi
-    rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hr ⊢
-    exact h i y hi cs hr
-  · rw [List.getElem?_append_right (by omega)] at hi
-    have atLen : i = L.length := by
-      cases hk : i - L.length with
-      | zero => omega
-      | succ k => rw [hk] at hi; simp at hi
-    subst atLen
-    rw [Nat.sub_self] at hi
-    obtain rfl : y = x := by simpa using hi.symm
-    rw [List.take_left' rfl] at hr ⊢
-    exact hx cs hr
-
 variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -68,31 +44,31 @@ theorem plain_out_calls
       (toHostLog L) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu sX cs L)
     (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws sX s'' cs cs' L
-      [.unsentSeg nm inc.pair tx more reason] sX.clock.val at_ row row' init inc inc2)
+      [.unsentSeg nm inc.pair tx more reason true] sX.clock.val at_ row row' init inc inc2)
     (readsAfter : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (toHostLog (L ++ [.unsentSeg nm inc.pair tx more reason])) cs' (tcpCookieTags cookieKey))
+      (toHostLog (L ++ [.unsentSeg nm inc.pair tx more reason true])) cs' (tcpCookieTags cookieKey))
     (rowsAfter : RowsInv mem laws config key cookieKey deviceMtu s'' cs'
-      (L ++ [.unsentSeg nm inc.pair tx more reason]))
+      (L ++ [.unsentSeg nm inc.pair tx more reason true]))
     (clockInvAfter : ClockInv mem laws config key cookieKey deviceMtu s''
-      (L ++ [.unsentSeg nm inc.pair tx more reason]))
-    (queueAfter : HostQueueInv mem laws s'' (L ++ [.unsentSeg nm inc.pair tx more reason]))
+      (L ++ [.unsentSeg nm inc.pair tx more reason true]))
+    (queueAfter : HostQueueInv mem laws s'' (L ++ [.unsentSeg nm inc.pair tx more reason true]))
     (live : row.state ≠ .Closed)
     (proto : inc2.proto = inc.proto ++ [.sent tx])
-    (owns : ActiveRowOwns deviceMtu mem laws s'' (L ++ [.unsentSeg nm inc.pair tx more reason]) nm inc2)
+    (owns : ActiveRowOwns deviceMtu mem laws s'' (L ++ [.unsentSeg nm inc.pair tx more reason true]) nm inc2)
     (htx : tx.t = sX.clock.val)
     (clockAfter : s''.clock.val ≤ sX.clock.val)
     (downOk : List.Forall₂ tcpReading.down
       (downs ([.down (.request hd.requested), .unsent f] : List LayerEv))
-      ([CallsEv.unsentSeg nm inc.pair tx more reason].flatMap
+      ([CallsEv.unsentSeg nm inc.pair tx more reason true].flatMap
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).down))
     (sized : ∀ cs₀, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
         tcpEndpointConfig (toHostLog L) cs₀ (tcpCookieTags cookieKey) →
       sizeRefusalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog L)
-        (.unsentSeg nm inc.pair tx more reason))
+        (.unsentSeg nm inc.pair tx more reason true))
     (hclk : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock L now =
       sX.clock.val) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    let ev : CallsEv Msg := .unsentSeg nm inc.pair tx more reason
+    let ev : CallsEv Msg := .unsentSeg nm inc.pair tx more reason true
     Kept r tcpReading (L ++ [ev]) (h ++ [.down (.request hd.requested), .unsent f]) ∧
       OnlyLogged (toHostLog (L ++ [ev])) ∧
       OpenedLog (toHostLog (L ++ [ev])) ∧
@@ -118,7 +94,7 @@ theorem plain_out_calls
       L (tcpCookieTags cookieKey) →
       PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (L ++ [ev]) (tcpCookieTags cookieKey) :=
-    fun old => ⟨pathLimitOk_snoc_read old.1 sized, hostReceiveRefusedOk_append old.2 (by receive_quiet)⟩
+    fun old => ⟨TcpLayerSizeRefusal.pathLimitOk_snoc_read old.1 sized, hostReceiveRefusedOk_append old.2 (by receive_quiet)⟩
   have hKept'' : Kept r tcpReading (L ++ [ev])
       (h ++ [.down (.request hd.requested), .unsent f]) := by
     have hhost2 : r.Allowed (L ++ [ev]) := by

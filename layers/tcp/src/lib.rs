@@ -84,6 +84,7 @@ pub(crate) use output::shift_for;
 pub(crate) use output::{Built, Plan, Planned};
 #[cfg(test)]
 pub(crate) use seq::CYCLE;
+pub use seq::full_limit;
 pub(crate) use seq::{FAR, reached, wire};
 pub(crate) use seq::{lift_seq, lt32, sub0};
 #[cfg(fictionet_model)]
@@ -380,6 +381,11 @@ pub struct Tcp<M: Memory> {
     pub(crate) deferred_mask: u8,
     /// Timestamp `now` at which outputs were deferred by the layer below.
     pub(crate) deferred_at: u64,
+    /// A SEND left text on a connection with nothing in flight and no persist
+    /// timer, and [`Tcp::held_text_waits`] has not run since. While it is
+    /// false, the text a connection holds back has its timer, or was put off
+    /// by the layer below.
+    pub(crate) text_untimed: bool,
     /// Host-wide monotonic clock (maximum `now` seen across all host entries),
     /// matching `Rfc.clock l now = max (latest l) now`.
     pub(crate) clock: u64,
@@ -437,6 +443,7 @@ where
             device_mtu: self.device_mtu,
             deferred_mask: self.deferred_mask,
             deferred_at: self.deferred_at,
+            text_untimed: self.text_untimed,
             clock: self.clock,
             flows: self.flows,
             sizes: self.sizes,
@@ -737,6 +744,7 @@ impl<M: Memory> Tcp<M> {
             device_mtu: 0,
             deferred_mask: 0,
             deferred_at: FAR,
+            text_untimed: false,
             clock: 0,
             flows: [[FLOW_NONE; FLOW_WAYS]; FLOW_BUCKETS],
             sizes: BufferSizes {
@@ -2720,6 +2728,33 @@ impl<M: Memory> Tcp<M> {
         );
     }
 
+    /// Text held back for a larger window waits from `now` at the latest: the
+    /// override timeout of RFC 9293 section 3.8.6.2.1 runs although nothing
+    /// below asks for a segment. For a poll that ends before every connection
+    /// was asked.
+    #[cold]
+    #[inline(never)]
+    pub fn held_text_waits(&mut self, now: u64) {
+        if !self.text_untimed {
+            return;
+        }
+        self.text_untimed = false;
+        let now = self.step_clock(now);
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(row) = self.rows.row_mut(at)
+                && row.owes
+            {
+                if now > row.now {
+                    row.now = now;
+                }
+                row.start_wait();
+            }
+            at += 1;
+        }
+    }
+
     /// Every call of the application on the host (RFC 9293 sections
     /// 3.9.1.1 to 3.9.1.6 and per-connection settings). SEND and RECEIVE
     /// are made in place: the caller writes the octets it sends into
@@ -2945,7 +2980,10 @@ impl<M: Memory> Tcp<M> {
             row.now = now;
         }
         match row.send_written_urgent(count, urgent) {
-            Ok(()) => TcpHostAnswer::Taken,
+            Ok(()) => {
+                self.text_untimed |= row.text_untimed();
+                TcpHostAnswer::Taken
+            }
             Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
         }
     }
@@ -3621,7 +3659,7 @@ fn arrive_row_with_mtu<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Ru
     if reached(row.incarnation.timers.wake, now) {
         row.tick(now);
     }
-    match row.incarnation.state {
+    let reply = match row.incarnation.state {
         State::Listen => {
             let ends = ends_of(network, source_port, destination_port);
             if mtu == 0 {
@@ -3679,12 +3717,16 @@ fn arrive_row_with_mtu<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Ru
         State::TimeWait => {
             if (now == FAR) & row.incarnation.tw_at_far {
                 row.tick(now);
-                return arrive::reset_for(seg);
+                arrive::reset_for(seg)
+            } else {
+                row.arrive_open_with(decoded, seg, bytes, ce, tw_offers)
             }
-            row.arrive_open_with(decoded, seg, bytes, ce, tw_offers)
         }
         _ => row.arrive_open_with(decoded, seg, bytes, ce, tw_offers),
-    }
+    };
+    // What waits does so from this segment, also from one that changed nothing.
+    row.start_wait();
+    reply
 }
 
 /// A segment for a row in LISTEN (section 3.10.7.2): a reset ignored, an
@@ -3948,12 +3990,17 @@ impl<M: Memory> Layer for Tcp<M> {
     }
 
     /// A carrier size refusal supplies the segment budget including TCP
-    /// headers. Other refusals count as a segment lost in transit.
+    /// headers. The host can get a route or the source address at any time, so
+    /// a connection's segment without one waits as one the layer below answers
+    /// "later". Other refusals count as a segment lost in transit.
     #[cold]
     #[inline(never)]
     fn unsent(&mut self, now: u64, why: SendRefusal) {
         match why {
             SendRefusal::TooLarge(limit) => self.too_large_chosen(now, icmp::Limit::Segment(limit)),
+            SendRefusal::Arguments | SendRefusal::NoRoute if self.prepared_is_row() => {
+                self.deferred_chosen(now);
+            }
             SendRefusal::Arguments | SendRefusal::NoRoute | SendRefusal::LocalNetwork => {
                 self.unsent_chosen(now);
             }

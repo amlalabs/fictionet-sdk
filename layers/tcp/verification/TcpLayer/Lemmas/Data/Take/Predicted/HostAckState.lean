@@ -58,8 +58,8 @@ through `arrive_row_with` and `arrive_open_with` to `arrive_open_general`.
   waiting (`generalKeepsAwaited`), so `crossing_syn_ack` changes nothing.
 * `take_general_ack_state_run`: what `take_general` answers for a decoded
   ACK past SND.UNA that selects such a row comes from `arrive_open_general`
-  on the row at the call's clock: with no reply, the row it answers is
-  written back and the host owes reports when the row did or does.
+  on the row at the call's clock: with no reply, the row it answers,
+  with `start_wait` run on it, is written back and the host owes reports when the row did or does.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -98,8 +98,8 @@ theorem ackState_facts {st : conn.State} (h : AckState st) :
 
 /-- `arrive_row_with` on a row in one of these states (after its tick), for a
 segment with neither SYN nor RST, no SACK blocks and no CE mark, answers what
-`arrive_open_general` answers on the ticked row. -/
-theorem arrive_row_with_ack_state (row c1 X : conn.Conn B E) (key : Std.Array U8 32#usize)
+`arrive_open_general` answers on the ticked row, once `start_wait` ran on it. -/
+theorem arrive_row_with_ack_state (row c1 next : conn.Conn B E) (key : Std.Array U8 32#usize)
     (d : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (twOffers : Bool) (now : U64)
     (rep : arrive.Reply)
@@ -107,11 +107,14 @@ theorem arrive_row_with_ack_state (row c1 X : conn.Conn B E) (key : Std.Array U8
     (hst : AckState c1.incarnation.state) (hsack : d.options.sack_len = 0#u8)
     (hsyn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = false)
     (hrst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = false)
-    (hrw : arrive_row_with bR bM eR eM row key d seg bytes net sp dp false twOffers now = ok (rep, X)) :
-    arrive.Conn.arrive_open_general bR bM eR eM c1 seg bytes = ok (rep, X) := by
+    (hrw : arrive_row_with bR bM eR eM row key d seg bytes net sp dp false twOffers now = ok (rep, next)) :
+    ∃ X, arrive.Conn.arrive_open_general bR bM eR eM c1 seg bytes = ok (rep, X) ∧
+      next = TcpEffect.waitedRow X := by
   obtain ⟨hopen, hne, htw, -, -, -⟩ := ackState_facts hst
   rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec _ _ _ _ row c1 key d seg bytes net sp dp
     false twOffers now htick hopen] at hrw
+  obtain ⟨X, hrw, same⟩ := TcpEffect.thenWaits_inv hrw
+  refine ⟨X, ?_, same⟩
   have fresh := TcpLayerTopDataArriveAck.arrive_time_wait_syn_freshness_ne bR bM eR eM c1 seg twOffers htw
   obtain ⟨cb, hcb⟩ : ∃ cb, arrive.Conn.crossing_awaited bR bM eR eM c1 = ok cb :=
     ⟨_, TcpEffect.crossing_awaited_read bR bM eR eM c1⟩
@@ -195,8 +198,8 @@ theorem tick_row_for_take_live
 SND.UNA and no SACK blocks, that selects a row in SYN-RECEIVED, FIN-WAIT-1,
 CLOSE-WAIT, CLOSING or LAST-ACK with no timer due and no TIME-WAIT expiry
 pending, at the host's clock, without a CE mark: its answer comes from
-`arrive_open_general` on the row at the call's clock. With no reply, that row
-is written back, the arrival is the row's, and the host owes reports when the
+`arrive_open_general` on the row at the call's clock. With no reply, that row,
+with `start_wait` run on it, is written back, the arrival is the row's, and the host owes reports when the
 row did or does, and negative advice when the row did. -/
 theorem take_general_ack_state_run
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -227,7 +230,7 @@ theorem take_general_ack_state_run
           advice_owed := s1.advice_owed || row.retrans.negative_advice_owed } ∧
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows2 =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows ∧
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows2 at_ = ok (some X) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows2 at_ = ok (some (TcpEffect.waitedRow X)) ∧
         ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows2 j =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j) := by
   have hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) := by
@@ -275,14 +278,15 @@ theorem take_general_ack_state_run
       · simp only [h, ↓reduceIte]; exact Nat.lt_irrefl _
       · simp only [h, ↓reduceIte, not_false_eq_true]
     simp only [hq1, Bool.false_eq_true, ↓reduceIte, hng]
-  have hrw : ∀ key twOffers rep X, arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  have hrw : ∀ key twOffers rep next, arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c1 key d seg bytes net
-      d.fields.source_port d.fields.destination_port false twOffers now1 = ok (rep, X) →
-      arrive.Conn.arrive_open_general mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      d.fields.source_port d.fields.destination_port false twOffers now1 = ok (rep, next) →
+      ∃ X, arrive.Conn.arrive_open_general mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c1 seg bytes = ok (rep, X) :=
-    fun key twOffers rep X h => arrive_row_with_ack_state _ _ _ _ c1 c1 X key d seg bytes net _ _ twOffers
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c1 seg bytes = ok (rep, X) ∧
+        next = TcpEffect.waitedRow X :=
+    fun key twOffers rep next h => arrive_row_with_ack_state _ _ _ _ c1 c1 next key d seg bytes net _ _ twOffers
       now1 rep hrt hc1st hsack hsyn0 hrst0 h
   have hmut2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ =
       ok (some c1, back2) := hmut_r
@@ -340,15 +344,16 @@ theorem take_general_ack_state_run
           obtain ⟨h1, rfl⟩ := Prod.mk.inj (ok_inj (hmut2.symm.trans slot))
           cases h1
           cases finish <;> try contradiction
-          refine ⟨reply, row1, hrw _ _ _ _ arrived, fun hnone => ?_⟩
+          obtain ⟨X, opened, rfl⟩ := hrw _ _ _ _ arrived
+          refine ⟨reply, X, opened, fun hnone => ?_⟩
           subst hnone
           cases owe with
           | reset replied _ _ => exact absurd rfl replied
           | none _ =>
-            obtain ⟨hc3, hrd3⟩ := laws.rows.2.1 rows2 at_ c1 back2 hmut_r row1
-            refine ⟨rfl, back2 (some row1), ?_, hc3.trans hcnt2, by rw [hrd3]; simp,
+            obtain ⟨hc3, hrd3⟩ := laws.rows.2.1 rows2 at_ c1 back2 hmut_r (TcpEffect.waitedRow X)
+            refine ⟨rfl, back2 (some (TcpEffect.waitedRow X)), ?_, hc3.trans hcnt2, by rw [hrd3]; simp,
               fun j hj => by rw [hrd3 j]; simp only [hj, ↓reduceIte]; exact hread2 j hj⟩
-            cases hp : row1.reports.pending <;>
+            cases hp : X.reports.pending <;>
               simp only [hp, Bool.false_eq_true, ↓reduceIte, hs2, Bool.or_false, Bool.or_true]
 
 /-- What the pure-ACK branch and the general path read of a row in one of

@@ -47,8 +47,8 @@ advancing/same/old ACK, `FinWait2 → TimeWait`, and `FinWait1 → Closing / Tim
      discharges all 13 ACK-stage `slot_wf` clauses, send window bound, `send_max_le_buf`,
      and `fin_wf` directly from `FinTailKeep c2 c'` and `arrive_ack_with`.
    - `peerFin_closeWait_dup_timers`, `TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_timers`: discharges
-     `ColdMaskSound c'`, all 10 `NotBeforeInv` timer clauses (`rto_floor`, `persist_floor`,
-     `persist_at_una`, `time_wait_exact`/`time_wait_only`, `user_timeout_valid`,
+     `ColdMaskSound c'`, `NotBeforeInv`'s timer clauses (`rto_floor`, `persist_floor`,
+     `time_wait_exact`/`time_wait_only`, `user_timeout_valid`,
      `idle_positive_and_eligible`, `idle_deadlines_exact`, `timers_wake_eq`), `from_tw_clear`,
      and all 9 `slot_wf` timer/clock clauses.
    - `peerFin_ts_sync`, `peerFin_closeWait_dup_recv_fields`, `TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_recv_fields`,

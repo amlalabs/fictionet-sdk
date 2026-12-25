@@ -398,7 +398,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       rw [ite_eq_left rfl]; exact hUdpTurn)
   have hRound1 : egressRound true false false bareIpLoopbackDevice iface1.now borrowTcpSocketsMemory
       borrowUdpSockMem ⟨iface1', ⟨[], none⟩, sPull⟩ false =
-      ok (.stop ⟨iface2, ⟨[pkt], none⟩, sAfterUdp⟩ true false) := by
+      ok (.stop ⟨iface2, ⟨[pkt], none⟩, sAfterUdp⟩ true (.quiet false)) := by
     unfold egressRound egressRoundBody
     simp only [StackEffect.last_now_eq]
     have hSE : core.option.Option.is_none sPull.udp.udp.send_error = true := by
@@ -425,7 +425,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     (tcp := borrowTcpSocketsMemory) (udp := borrowUdpSockMem)
     (isIp := true) (udpEmpty := false) (tcpIdle := false)
     (start := ⟨iface1, ⟨[], none⟩, sPull⟩) (before := false)
-    (.ready hLowerDrain (.stop hRound1))
+    ⟨_, _, .ready hLowerDrain (.stop hRound1), rfl, rfl⟩
   let s₆ : AppBorrowSockets := { sAfterUdp with
     tcp := { sAfterUdp.tcp with
       touched := false, called := false, reported := false }

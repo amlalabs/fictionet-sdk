@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Host.Reopens
 import TcpLayer.Lemmas.Data.General.Go.Syns
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Input.Observers
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 /-! # The connection's last log after a lowering size refusal
 
@@ -182,6 +183,13 @@ theorem sizeNext_fields :
 theorem sizeNext_snd :
     sndState (sizeNext inc t L current).agreed (sizeNext inc t L current).proto =
       sndState inc.agreed inc.proto := (sizeNext_fields inc t L current).1
+
+/-- A path reduction keeps every expiry answered. -/
+theorem sizeNext_answered (answered : RetransmittedOnExpiry inc.agreed (entries inc.log)) :
+    RetransmittedOnExpiry (sizeNext inc t L current).agreed (entries (sizeNext inc t L current).log) :=
+  TcpLayerLetGo.answered_kept (sizeNext_entries inc t L current)
+    (by cases current <;> simp [sizeSuffix, sizeTagEntries, sizeCongestionTail])
+    (by rw [sizeNext_snd]; exact fun _ => id) answered
 
 theorem sizeNext_rcv :
     receiveState (sizeNext inc t L current).agreed (sizeNext inc t L current).proto =

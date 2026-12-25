@@ -280,7 +280,7 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
         p' ≠ seq.FAR ∨
           (row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.retransmit = seq.FAR) ∨
           seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val) ∧
-      (p' ≠ seq.FAR → row.incarnation.send.max ≠ row.incarnation.send.una →
+      (p' ≠ seq.FAR → ¬ (row.incarnation.send.max = row.incarnation.send.una ∧ TcpLayerTopTimersWaits.Waits row) →
         row.incarnation.agreed.stamps = .On ∧ p' = core.num.U64.saturating_add now 1#u64 ∧
         ∃ room, output.Conn.ts_byte_room bR bM eR eM row = ok room ∧
           (room = 0#u64 ∨ room < row.incarnation.agreed.send_mss)) ∧
@@ -386,8 +386,8 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
         · left; intro hf; rw [hf] at hv; omega
       · push Not at hpf
         left; rw [(hp1_on hcond).2.2 ⟨hpf.1, hpf.2⟩]; exact hpf.1
-  · intro finite ahead
-    have noPersist : p1 = seq.FAR := hp1_off (Or.inl ahead)
+  · intro finite busy
+    have noPersist : p1 = seq.FAR := hp1_off (not_and_or.mp busy)
     by_cases capped : (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true
     · by_cases earlier : next_ms < p1
       · have retry : p2 = next_ms := by dsimp only [p2]; rw [ite_eq_left capped, ite_eq_left earlier]

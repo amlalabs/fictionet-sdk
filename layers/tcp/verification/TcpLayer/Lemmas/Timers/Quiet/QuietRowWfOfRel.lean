@@ -129,7 +129,7 @@ theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
         rw [none] at same
         exact ready.elim (fun owes => Bool.noConfusion (same.symm.trans owes)) (absurd unmarked)
       | Listen =>
-        exact .of_idle (by rw [state]; nofun) (not_waits (hwf.listener_empty state)
+        exact .of_idle (by rw [state]; nofun) (not_waits (hwf.unconnected_empty.listen state)
           (TcpEffect.finUnsent_none row ((hRows.pre_sync_clean i row hslot).2.1 state).1))
       | _ => rw [state] at four; exact absurd trivial four
   · exact (hRows.syn_una_iss_sync i row hslot

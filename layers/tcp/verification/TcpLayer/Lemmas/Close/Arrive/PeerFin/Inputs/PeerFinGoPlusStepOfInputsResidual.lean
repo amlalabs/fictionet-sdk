@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.OpenTimerStep
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -235,7 +236,7 @@ structure PeerFinGoInputsResidual (cookieKey : Option TcpCookieKey) (deviceMtu :
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
       (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some (TcpEffect.waitedRow c')) →
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
       ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
@@ -331,7 +332,7 @@ structure PeerFinGoInputsResidual (cookieKey : Option TcpCookieKey) (deviceMtu :
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
       (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some (TcpEffect.waitedRow c')) →
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
       ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
@@ -442,7 +443,7 @@ structure PeerFinGoInputsResidual (cookieKey : Option TcpCookieKey) (deviceMtu :
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
       (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some (TcpEffect.waitedRow c')) →
       ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
         let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none
         let es : List (Entry Msg) := burstEs x.t none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed ++ rs
@@ -559,7 +560,7 @@ structure PeerFinGoInputsResidual (cookieKey : Option TcpCookieKey) (deviceMtu :
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows →
       (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some (TcpEffect.waitedRow c')) →
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
       ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
@@ -723,7 +724,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual cooki
       (TcpLayerTopDataGeneralGoRttInputs.entries_time_le_now hrel hR hmatch0 hcs_nm hnow)
       (by rw [s_agr]) (s_una ack hlift) hrtt
     exact ⟨ce && ecnOn c, q, samp, _, _, optUrg,
-      TcpLayerTopDataGeneralGoAdvReact.procOut_of_adv
+      TcpLayerTopDataGeneralGoAdvReact.procOut_of_adv (step := TcpEffect.arrive_open_general_with_timer hrun env.syn_una)
         (hloss := hloss) (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov)) (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
         (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl (.of_no_syn hsyn) hfresh hrs
         hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok hest⟩

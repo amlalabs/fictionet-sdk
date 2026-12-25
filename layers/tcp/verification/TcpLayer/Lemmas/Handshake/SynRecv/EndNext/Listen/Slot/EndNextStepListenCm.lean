@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -379,6 +380,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
       persist_at_una := fun h => absurd htn.2.1 h,
       fin_ready := fun h => by simp [listenRow] at h,
       text_ready := .of_empty rfl,
+      resend_ready := .of_listen rfl htn.1 (TcpLayerLetGo.answered_of_idle (by rw [(hm'.listen_sync rfl).2.2.1]; rfl)),
       start_clean := fun _ => by
         have hph : phase inc.agreed inc.proto = .synReceived := by
           rw [hm.phase_eq]; simp [rowPhase, hst]

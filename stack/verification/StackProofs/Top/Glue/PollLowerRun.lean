@@ -212,8 +212,9 @@ of UDP that it still wants to send now, or after a transport retry whose lower s
 theorem egress_round_retry_of_resume
     {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {changed marked : Bool}
-    (step : egressRound isIp udpEmpty tcpIdle driver now tcp udp start changed = ok (.stop out marked true)) :
+    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {changed marked : Bool} {ended : EgressEnd}
+    (step : egressRound isIp udpEmpty tcpIdle driver now tcp udp start changed = ok (.stop out marked ended))
+    (again : ended.resumes = true) :
     StackEffect.owesNow out.ifaceState.stack = true ∨
     (udpEmpty = false ∧ fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
       udp.fictionet_layer_udpmemoryMemoryInst out.sockets.udp.udp = ok 0#u64) ∨
@@ -244,22 +245,24 @@ theorem egress_round_retry_of_resume
         exact .inr (.inr ⟨tick, udpState, due, waits, state, dev, sockets, changedAfter, stack, nextDev,
           clock, enabled, turn, sent, rfl, rfl⟩)
       | Retry => exact (lower_step_not_retry driver now _ _ _ _ sent).elim
-      | Full => obtain ⟨_, _, step⟩ := Library.bind_ok_inv step; cases Library.ok_inj step
+      | Full => obtain ⟨_, _, step⟩ := Library.bind_ok_inv step; cases Library.ok_inj step; cases again
       | Sent =>
         obtain ⟨⟨canContinue, drained, outDev, changed⟩, _, step⟩ := Library.bind_ok_inv step
         obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
         cases canContinue <;> cases Library.ok_inj step
+        cases again
     | Sent => cases Library.ok_inj step
     | Nothing =>
       obtain ⟨_, on, step⟩ := Library.bind_ok_inv step
-      injection Library.ok_inj step with out _ again; subst out again
+      cases Library.ok_inj step
+      obtain rfl : _ = true := again
       refine (StackEffect.goesOn_true on).imp_right fun ⟨asked, wake⟩ => .inl ⟨?_, wake⟩
       cases udpEmpty with
       | false => rfl
       | true => cases asked; cases Library.ok_inj asks
-    | Full => cases Library.ok_inj step
+    | Full => cases Library.ok_inj step; cases again
   · simp only [enabled] at step
-    injection Library.ok_inj step with out _ owes; subst out; exact .inl owes
+    cases Library.ok_inj step; exact .inl again
 
 #print axioms egress_round_retry_of_resume
 

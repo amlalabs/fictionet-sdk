@@ -777,6 +777,7 @@ def testHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Con
   too_big := none
   deferred_mask := 0#u8
   deferred_at := seq.FAR
+  text_untimed := false
   clock := 0#u64
   flows := Std.Array.repeat 256#usize (Std.Array.repeat 4#usize FLOW_NONE)
   sizes := { receive_bytes := 0#usize, send_bytes := 0#usize }

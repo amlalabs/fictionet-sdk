@@ -98,7 +98,7 @@ theorem rowArrival (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now :
     have matched : MatchesPeerConn row net decoded.fields.source_port decoded.fields.destination_port :=
       (matchesPeerConn_iff_endsToPair row srcA dstA net _ _ netOf_).mpr ⟨four, by
         rw [← read.source, ← read.destination, header]; exact pair⟩
-    obtain ⟨next, there, taken⟩ := row_taken laws arriveRowKeepsWaiter decode (one _ _ _) slot matched other take
+    obtain ⟨next, there, taken⟩ := row_taken laws decode (one _ _ _) slot matched other take
     refine ⟨net, bytes, syns, decoded, sg, next, there, taken, matched, octets, dec, made, read, ?_⟩
     obtain ⟨_, same, ignored⟩ := TcpLayerHost.syn_ignored_rfc dg net sg.flags seg read.flags
     obtain rfl := Library.ok_inj (same.symm.trans synsOf)

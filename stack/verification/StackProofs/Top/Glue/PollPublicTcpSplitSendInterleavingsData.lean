@@ -115,7 +115,7 @@ theorem tcpSockets_set_options_frame (laws : TcpStorageLaws TcpMem) (law : Slice
       have value : stored = back (entriesUpdated entries at_ fun e => { e with settings :=
           { ack_delay_ms := delay, timestamps := options.timestamps, nagle := options.nagle_enabled,
             hop_limit := hop, tos := options.tos, algorithm := options.congestion_control,
-            user_timeout_ms := timeout, keep_alive_ms := alive } }) := by
+            user_timeout_us := timeout, keep_alive_ms := alive } }) := by
         unfold entriesUpdated
         cases held : entries[at_]? <;> (rw [held] at wrote; exact (Library.ok_inj wrote).symm)
       have first : TcpSlotFrame tcp slot table { table with entries := stored } :=

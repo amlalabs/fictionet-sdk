@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.arrive_Conn_check_retrans_r1_r2
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,6 +31,27 @@ def conn.Conn.set_r2
   assemble.Run)) (self : conn.Conn B E) (ms : Std.U64) :
   Result (conn.Conn B E)
   := do
-  ok { self with settings := { self.settings with r2_ms := ms } }
+  let b ←
+    arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self self.now
+  if ¬ b
+  then
+    let b1 ←
+      arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        { self with settings := { self.settings with r2_ms := ms } } 
+        self.now
+    if b1
+    then
+      ok
+        {
+          self
+            with
+            settings := { self.settings with r2_ms := ms }, owes := true
+        }
+    else ok { self with settings := { self.settings with r2_ms := ms } }
+  else ok { self with settings := { self.settings with r2_ms := ms } }
 
 end fictionet_layer_tcp

@@ -68,7 +68,7 @@ theorem mem_toHostLog_of_own_time {recvCap : Usize} {key : Std.Array U8 32#usize
     | connRstOwe _ _ _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | unsentReply _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | unsentConnReply _ _ _ _ _ _ => exact False.elim (by cases he_own.1)
-    | unsentSeg _ _ _ _ _ => exact False.elim (by cases he_own.1)
+    | unsentSeg _ _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | pathLimited _ _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | unmatchedIcmp _ _ => exact False.elim (by cases he_own.1)
     | unmatchedPath _ _ _ _ _ => exact False.elim (by cases he_own.1)

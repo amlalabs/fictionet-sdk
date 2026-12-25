@@ -43,6 +43,10 @@ private theorem quiet_of_nothing_above {c : CallsEv Msg} (none_ : c.above = []) 
       Bool.false_eq_true, ite_false, List.append_nil] at member
     · rcases member with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> rfl
     · rcases member with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> rfl
+  | unsentSeg nm' pair tx more reason lost =>
+    cases lost
+    · cases member
+    · cases List.mem_singleton.mp member; rfl
   | _ =>
     simp only [toHostLog, List.mem_cons, HostEv.conn.injEq, List.not_mem_nil, or_false, reduceCtorEq] at member
     all_goals first
@@ -61,6 +65,10 @@ private theorem no_arrival_of_nothing_below {c : CallsEv Msg} (none_ : c.below =
     simp [CallsEv.below, HostEv.below, Tagged.below, is, TcpProtoSpec.Ev.below, pair] at none_
   | connRstOwe => cases none_
   | pathLimited nm' pair t limit tx more lost => cases none_
+  | unsentSeg nm' pair tx more reason lost =>
+    cases lost
+    · cases member
+    · cases List.mem_singleton.mp member; cases is
   | release t nm' closes =>
     cases closes <;> simp only [toHostLog, List.mem_cons, HostEv.conn.injEq, List.not_mem_nil, or_false, ite_true,
       Bool.false_eq_true, ite_false, List.append_nil] at member

@@ -194,21 +194,22 @@ private theorem round_kept {isIp udpEmpty tcpIdle : Bool} {s : State} {before : 
         cases continues <;>
           (cases Library.ok_inj run; exact ⟨marks.trans (pull_after_retry_kept pulled), fun _ => bit⟩)
 
-private theorem rounds_kept {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed resume : Bool}
-    (walk : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before out changed resume) :
+private theorem rounds_kept {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed : Bool} {ended : EgressEnd}
+    (walk : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before out changed ended) :
     Kept s.sockets out.sockets before changed := by
   induction walk with
   | stop done => exact round_kept done
   | next round _ ih => exact (round_kept round).trans ih
 
 /-- The bit of a run of rounds stays set once it is. -/
-theorem until_run_bit {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed resume : Bool}
-    (walk : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before out changed resume) :
+theorem until_run_bit {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed : Bool} {ended : EgressEnd}
+    (walk : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before out changed ended) :
     before = true → changed = true := (rounds_kept walk).bit
 
 private theorem until_blocked_kept {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) :
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) :
     Kept s.sockets out.sockets before changed := by
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full lower _ => exact ⟨.refl _, lower_drain_bit lower⟩
   | ready lower turns =>
@@ -252,8 +253,8 @@ private theorem round_no_pull {isIp udpEmpty tcpIdle : Bool} {s : State} {result
     (run : egressRound isIp udpEmpty tcpIdle driver now tcp udp s false = ok result) :
     match result with
     | .next _ marked => marked = true
-    | .stop out marked resume =>
-      marked = false → resume = false ∧ EgressLoopNoPull driver now tcp udp isIp s.sockets out := by
+    | .stop out marked ended =>
+      marked = false → ended.resumes = false ∧ EgressLoopNoPull driver now tcp udp isIp s.sockets out := by
   unfold egressRound egressRoundBody at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨due, _, run⟩ := Library.bind_ok_inv run
@@ -302,8 +303,9 @@ private theorem round_no_pull {isIp udpEmpty tcpIdle : Bool} {s : State} {result
         · exact bit
 
 private theorem phase_no_pull {isIp udpEmpty tcpIdle resume : Bool} {s out : State}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s false out false resume) :
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s false out false resume) :
     resume = false ∧ EgressLoopNoPull driver now tcp udp isIp s.sockets out := by
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full _ _ => exact ⟨rfl, .blocked rfl⟩
   | ready lower turns =>
@@ -319,7 +321,7 @@ private theorem phase_no_pull {isIp udpEmpty tcpIdle resume : Bool} {s out : Sta
 
 /-- A phase that is to be resumed says something changed. -/
 theorem until_blocked_resumed {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed true) : changed = true := by
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed true) : changed = true := by
   cases before with
   | true => exact (until_blocked_kept run).bit rfl
   | false =>

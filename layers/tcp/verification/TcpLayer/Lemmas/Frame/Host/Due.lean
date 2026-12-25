@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 /-! # `NotBeforeInv` and `DueInv` across a host step that changes one row slot
 
@@ -160,6 +161,8 @@ structure ChangedDue (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn R
     (row'.send.una.val < row'.send.next.val →
       RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
         RtoProgressClock row' s'.clock)
+  window_waits : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
+    WindowWaits row' inc2.agreed (entries inc2.log)
   fin_queued_progress : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     row'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row' ∨
@@ -172,7 +175,7 @@ structure ChangedDue (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn R
     row'.ecn.timer_hold = false →
     RowReadyOrDeferred row' ∨ WindowShut row'.send
   text_kept : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → TextKept row'
-  resend_kept : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → ResendKept row' s'.clock
+  resend_kept : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → ResendKept row' inc2 s'.clock
   unsent_progress : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     HasFourTuple row'.state →
     row'.state ≠ .SynSent →
@@ -194,6 +197,13 @@ def NoNewAck (inc inc2 : Inc Msg) : Prop :=
     TcpProtoSpec.needsAck inc.agreed (inc.proto.take idx) rx = true ∧
     (∀ k tx, idx < k → inc.proto[k]? = some (.sent tx) →
       TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx tx = false)
+
+/-- The same record adds no ACK obligation. -/
+theorem NoNewAck.of_same {inc inc2 : Inc Msg} (agreed : inc2.agreed = inc.agreed) (proto : inc2.proto = inc.proto) :
+    NoNewAck inc inc2 := by
+  intro idx rx
+  rw [agreed, proto]
+  exact fun arrived needs unanswered => ⟨arrived, needs, unanswered⟩
 
 /-- An arrival not processed and a sent segment add no ACK obligation. -/
 theorem noNewAck_snoc_unprocessed {inc inc2 : Inc Msg} {x : Rx} {tx : Tx}
@@ -302,8 +312,182 @@ theorem notBefore_after_slots {l' : List (CallsEv Msg)}
     · exact C.timers_wake_eq
     · exact before.timers_wake_eq i r0 hs
 
-/-- Assemble the host invariant from the clauses of changed slots and the
-original reads for unchanged slots. -/
+/-- The clauses of `DueInv` at a slot whose row and record keep what the clauses read: the row may move its clock,
+come to owe a segment, and lose its deferral when it then owes; the record adds no reply and no ACK obligation. -/
+theorem changedDue_of_frame {l' : List (CallsEv Msg)} (due : DueInv deviceMtu mem laws s cs l)
+    (slot : SlotSome mem s at_ row)
+    (was : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → ActiveRowInc deviceMtu mem laws s cs l at_ row inc)
+    (clock : s.clock.val ≤ s'.clock.val) (calls : ∀ t nm, CallsEv.deferred t nm ∈ l → CallsEv.deferred t nm ∈ l')
+    (waits : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
+      WindowWaits row' inc2.agreed (entries inc2.log))
+    (resends : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → ResendKept row' inc2 s'.clock)
+    (replies : owedReplies inc2.agreed inc2.proto = owedReplies inc.agreed inc.proto := by rfl)
+    (sent : sndState inc2.agreed inc2.proto = sndState inc.agreed inc.proto := by rfl)
+    (acks : NoNewAck inc inc2 := by exact .of_same rfl rfl)
+    (owes : row.owes = true → row'.owes = true := by exact id)
+    (deferred : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      row'.owes = true ∨ (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by exact .inr)
+    (record : slotRecordId at_ row' = slotRecordId at_ row := by rfl)
+    (state : row'.state = row.state := by rfl) (send : row'.send = row.send := by rfl)
+    (buffer : row'.send_buffer.len = row.send_buffer.len := by rfl)
+    (mss : row.agreed.send_mss.val ≤ row'.agreed.send_mss.val ∨ row'.owes = true := by exact .inl le_rfl)
+    (stamps : row'.agreed.stamps = row.agreed.stamps := by rfl)
+    (ackOwed : row'.ack_owed = row.ack_owed := by rfl) (reset : row'.reset = row.reset := by rfl)
+    (rto : row'.rtt.rto = row.rtt.rto := by rfl) (hold : row'.ecn.timer_hold = row.ecn.timer_hold := by rfl)
+    (retransmit : row'.timers.retransmit = row.timers.retransmit := by rfl)
+    (persist : row'.timers.persist = row.timers.persist := by rfl)
+    (ack : row'.timers.ack = row.timers.ack := by rfl)
+    (first : row'.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by rfl)
+    (octets : row'.send_cold.ts_bytes = row.send_cold.ts_bytes := by rfl)
+    (counted : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at := by rfl)
+    (since : row'.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since := by rfl)
+    (r2 : row'.incarnation.retrans.r2_syn_ms = row.incarnation.retrans.r2_syn_ms := by rfl)
+    (count : row'.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions := by rfl) :
+    ChangedDue deviceMtu mem laws s' cs' l' at_ row' inc2 := by
+  have ready : RowReadyOrDeferred row → RowReadyOrDeferred row' := fun old => old.elim (.inl ∘ owes) deferred
+  have progress : RtoProgressClock row s.clock → RtoProgressClock row' s'.clock := fun old =>
+    old.of_frame (congrArg UScalar.val rto).ge (hold.trans ·) clock
+  have queued : QueuedOutputTimer row s.clock → QueuedOutputTimer row' s'.clock := fun old =>
+    old.of_frame (·.of_eqs persist hold) (congrArg UScalar.val rto).ge clock
+  exact
+    { owed_conn_replies := fun active some_ => owedHeld_frame_reads
+        (due.owed_conn_replies at_ row inc (was active) (replies ▸ some_)) ready clock replies state (congrArg (·.iss) send)
+        (congrArg (·.una) send) (congrArg (·.next) send) (congrArg (·.max) send) first ackOwed since r2 count
+        retransmit rto (hold.trans ·)
+      active_open_syn_due := fun active opening unsent => by
+        rw [state] at opening
+        rw [send] at unsent ⊢
+        rw [retransmit, rto]
+        exact (due.active_open_syn_due at_ row inc (was active) opening unsent).imp ready
+          (.imp_right (.imp_right (·.trans (Nat.add_le_add_right clock _))))
+      ack_deadline_armed := fun idx rx active arrived needs unanswered => by
+        obtain ⟨arrived, needs, unanswered⟩ := acks idx rx arrived needs unanswered
+        obtain ⟨open_, noListen, noSyn, armed⟩ := due.ack_deadline_armed at_ row inc idx rx (was active) arrived needs unanswered
+        rw [state, ackOwed, ack, record]
+        refine ⟨open_, noListen, noSyn, ?_⟩
+        rcases armed with ⟨owed, now⟩ | ⟨owed, put, below⟩ | timer
+        · exact .inl ⟨owed, owes now⟩
+        · exact (deferred put).imp (⟨owed, ·⟩) fun mark =>
+            .inl ⟨owed, mark, below.imp (fun ⟨t, put, late⟩ => ⟨t, calls _ _ put, late⟩) (·.trans clock)⟩
+        · exact .inr (.inr timer)
+      unacked_rto_armed := fun t0 active outstanding => by
+        rw [earliestOutstanding_congr sent] at outstanding
+        rw [send, retransmit]
+        exact (due.unacked_rto_armed at_ row inc t0 (was active) outstanding).imp_right (.imp ready (.imp_right progress))
+      unacked_retransmit_armed := fun active flight => by
+        rw [send] at flight
+        rw [retransmit, state]
+        exact (due.unacked_retransmit_armed at_ row inc (was active) flight).imp_right (.imp_left progress)
+      zwp_armed := fun edge active shut text => by
+        rw [peerAckWindow_congr sent] at shut
+        rw [buffer] at text
+        rw [send, persist, retransmit]
+        exact (due.zwp_armed at_ row inc edge (was active) shut text).imp
+          (fun idle same => (idle same).imp ready (.imp_right (.imp_right progress)))
+          (fun flight past => (flight past).imp ready (.imp_right progress))
+      window_waits := waits
+      fin_queued_progress := fun active fin => by
+        rw [send] at fin ⊢
+        exact (due.fin_queued_progress at_ row inc (was active) fin).imp ready (.imp_right queued)
+      fin_queued_ready := fun active fin acked empty free => by
+        rw [send] at fin acked ⊢
+        exact (due.fin_queued_ready at_ row inc (was active) fin acked (buffer ▸ empty) (hold ▸ free)).imp_left ready
+      text_kept := fun active => mss.elim
+        (fun more => (due.text_kept at_ row inc (was active)).of_frame ready (congrArg (·.iss) send)
+          (congrArg (·.una) send) (congrArg (·.max) send) (congrArg (·.taken) send) (congrArg (·.edge) send)
+          (by rw [send]) buffer more stamps octets counted (hold.trans ·) (by rw [persist]) (state ▸ ·))
+        fun now => .of_ready (.inl now)
+      resend_kept := resends
+      unsent_progress := fun active four opened text same => by
+        rw [state] at four opened
+        rw [buffer] at text
+        rw [send] at same
+        exact (due.unsent_progress at_ row inc (was active) four opened text same).imp ready queued
+      pending_reset_tracked := fun pending => owes (due.pending_reset_tracked at_ row slot (reset ▸ pending)) }
+
+/-- The clauses of `DueInv` at a row that owes a segment or was put off below. -/
+theorem changedDue_of_ready {l' : List (CallsEv Msg)} (ready : RowReadyOrDeferred row)
+    (acks : ∀ idx rx, ActiveRowInc deviceMtu mem laws s' cs' l' at_ row inc → inc.proto[idx]? = some (.received rx) →
+      needsAck inc.agreed (inc.proto.take idx) rx = true →
+      (∀ k tx, idx < k → inc.proto[k]? = some (.sent tx) → acksRx inc.agreed (inc.proto.take idx) rx tx = false) →
+      row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧
+        ((row.ack_owed = true ∧ row.owes = true) ∨
+          (row.ack_owed = true ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
+            (AckDeferredBelow l' (slotRecordId at_ row) rx ∨ rx.t + ackDelayMs ≤ s'.clock.val)) ∨
+          (row.timers.ack ≠ seq.FAR ∧ row.timers.ack.val < rx.t + ackDelayMs)))
+    (sent : ∀ t0, ActiveRowInc deviceMtu mem laws s' cs' l' at_ row inc →
+      earliestOutstanding inc.agreed inc.proto = some t0 → row.send.una.val < row.send.max.val)
+    (flight : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row inc → row.send.una.val < row.send.max.val →
+      row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row s'.clock ∨ row.state = .Listen)
+    (waits : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row inc → WindowWaits row inc.agreed (entries inc.log))
+    (resends : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row inc → ResendKept row inc s'.clock)
+    (reset : row.reset ≠ .None → row.owes = true) : ChangedDue deviceMtu mem laws s' cs' l' at_ row inc where
+  owed_conn_replies := fun _ _ => .inl ready
+  active_open_syn_due := fun _ _ _ => .inl ready
+  ack_deadline_armed := acks
+  unacked_rto_armed := fun t0 active outstanding => ⟨sent t0 active outstanding, .inl ready⟩
+  unacked_retransmit_armed := flight
+  zwp_armed := fun _ _ _ _ => ⟨fun _ => .inl ready, fun _ => .inl ready⟩
+  window_waits := waits
+  fin_queued_progress := fun _ _ => .inl ready
+  fin_queued_ready := fun _ _ _ _ _ => .inl ready
+  text_kept := fun _ => .of_ready ready
+  resend_kept := resends
+  unsent_progress := fun _ _ _ _ _ => .inl ready
+  pending_reset_tracked := reset
+
+/-- The clauses of `DueInv` at a slot whose record another log of the same host keeps. -/
+theorem changedDue_of_due {l' : List (CallsEv Msg)} (due : DueInv deviceMtu mem laws s' cs l')
+    (slot : SlotSome mem s' at_ row)
+    (same : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row inc → ActiveRowInc deviceMtu mem laws s' cs l' at_ row inc) :
+    ChangedDue deviceMtu mem laws s' cs' l' at_ row inc where
+  owed_conn_replies := fun active => due.owed_conn_replies at_ row inc (same active)
+  active_open_syn_due := fun active => due.active_open_syn_due at_ row inc (same active)
+  ack_deadline_armed := fun idx rx active => due.ack_deadline_armed at_ row inc idx rx (same active)
+  unacked_rto_armed := fun t0 active => due.unacked_rto_armed at_ row inc t0 (same active)
+  unacked_retransmit_armed := fun active => due.unacked_retransmit_armed at_ row inc (same active)
+  zwp_armed := fun edge active => due.zwp_armed at_ row inc edge (same active)
+  window_waits := fun active => due.window_waits at_ row inc (same active)
+  fin_queued_progress := fun active => due.fin_queued_progress at_ row inc (same active)
+  fin_queued_ready := fun active => due.fin_queued_ready at_ row inc (same active)
+  text_kept := fun active => due.text_kept at_ row inc (same active)
+  resend_kept := fun active => due.resend_kept at_ row inc (same active)
+  unsent_progress := fun active => due.unsent_progress at_ row inc (same active)
+  pending_reset_tracked := due.pending_reset_tracked at_ row slot
+
+/-- `DueInv` from its clauses at every active row; a pending reset is asked of every slot. -/
+theorem due_of_changed {l' : List (CallsEv Msg)}
+    (active : ∀ i row inc, ActiveRowInc deviceMtu mem laws s' cs' l' i row inc →
+      ChangedDue deviceMtu mem laws s' cs' l' i row inc)
+    (reset : ∀ i row, SlotSome mem s' i row → row.reset ≠ .None → row.owes = true) :
+    DueInv deviceMtu mem laws s' cs' l' where
+  owed_conn_replies := fun i row inc here => (active i row inc here).owed_conn_replies here
+  active_open_syn_due := fun i row inc here => (active i row inc here).active_open_syn_due here
+  ack_deadline_armed := fun i row inc idx rx here => (active i row inc here).ack_deadline_armed idx rx here
+  unacked_rto_armed := fun i row inc t0 here => (active i row inc here).unacked_rto_armed t0 here
+  unacked_retransmit_armed := fun i row inc here => (active i row inc here).unacked_retransmit_armed here
+  zwp_armed := fun i row inc edge here => (active i row inc here).zwp_armed edge here
+  window_waits := fun i row inc here => (active i row inc here).window_waits here
+  fin_queued_progress := fun i row inc here => (active i row inc here).fin_queued_progress here
+  fin_queued_ready := fun i row inc here => (active i row inc here).fin_queued_ready here
+  text_kept := fun i row inc here => (active i row inc here).text_kept here
+  resend_kept := fun i row inc here => (active i row inc here).resend_kept here
+  unsent_progress := fun i row inc here => (active i row inc here).unsent_progress here
+  pending_reset_tracked := reset
+  pending_report_pullable := fun _ _ _ here pending => absurd here.2.2.2.no_pending_obl pending
+
+/-- `DueInv` after a step, from the clauses of the active rows that changed; a pending reset is asked of every slot. -/
+theorem due_after_rows {l' : List (CallsEv Msg)} (clock : s.clock.val ≤ s'.clock.val) (calls : ∀ t nm, CallsEv.deferred t nm ∈ l → CallsEv.deferred t nm ∈ l')
+    (before : DueInv deviceMtu mem laws s cs l)
+    (active : ∀ i row inc, ActiveRowInc deviceMtu mem laws s' cs' l' i row inc →
+      ChangedDue deviceMtu mem laws s' cs' l' i row inc ∨ ActiveRowInc deviceMtu mem laws s cs l i row inc)
+    (reset : ∀ i row, SlotSome mem s' i row → row.reset ≠ .None → row.owes = true) :
+    DueInv deviceMtu mem laws s' cs' l' :=
+  due_of_changed (fun i row inc here => (active i row inc here).elim id fun was =>
+    changedDue_of_frame before was.1 (fun _ => was) clock calls (fun _ => before.window_waits i row inc was)
+      fun _ => (before.resend_kept i row inc was).mono clock) reset
+
+/-- `DueInv` after a step, from the clauses of the slots that changed. -/
 theorem due_after_slots {l' : List (CallsEv Msg)}
     (clock : s.clock.val ≤ s'.clock.val)
     (logSubset : ∀ e, e ∈ l → e ∈ l')
@@ -312,92 +496,9 @@ theorem due_after_slots {l' : List (CallsEv Msg)}
       ChangedDue deviceMtu mem laws s' cs' l' i row inc ∨ ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (slot : ∀ i row, SlotSome mem s' i row →
       (∃ inc, ChangedDue deviceMtu mem laws s' cs' l' i row inc) ∨ SlotSome mem s i row) :
-    DueInv deviceMtu mem laws s' cs' l' := by
-  refine
-    { owed_conn_replies := ?_, active_open_syn_due := ?_, ack_deadline_armed := ?_,
-      unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_,
-      fin_queued_progress := ?_,
-      fin_queued_ready := ?_, text_kept := ?_, resend_kept := ?_, unsent_progress := ?_, pending_reset_tracked := ?_,
-      pending_report_pullable := ?_ }
-  · intro i r0 inc0 hact_i
-    rcases active i r0 inc0 hact_i with C | hact1
-    · exact C.owed_conn_replies hact_i
-    · intro hne
-      exact owedHeld_mono (before.owed_conn_replies i r0 inc0 hact1 hne) clock
-  · intro i r0 inc0 hact_i
-    rcases active i r0 inc0 hact_i with C | hact1
-    · exact C.active_open_syn_due hact_i
-    · exact fun hss hnx => (before.active_open_syn_due i r0 inc0 hact1 hss hnx).imp id
-        (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right clock _))⟩)
-  · intro i r0 inc0 idx rx hact_i hidx hneeds hno_ack
-    rcases active i r0 inc0 hact_i with C | hact1
-    · exact C.ack_deadline_armed idx rx hact_i hidx hneeds hno_ack
-    · obtain ⟨h1, h2, h3, hdisj⟩ := before.ack_deadline_armed i r0 inc0 idx rx hact1 hidx hneeds hno_ack
-      refine ⟨h1, h2, h3, ?_⟩
-      rcases hdisj with h1' | ⟨ha, hdef, hsub⟩ | h3'
-      · exact Or.inl h1'
-      · refine Or.inr (Or.inl ⟨ha, hdef, ?_⟩)
-        rcases hsub with hdb | hle_c
-        · exact Or.inl (ackDeferredBelow_mono logSubset hdb)
-        · exact Or.inr (Nat.le_trans hle_c clock)
-      · exact Or.inr (Or.inr h3')
-  · intro i r0 inc0 t0 hact_i heo
-    rcases active i r0 inc0 hact_i with C | hact1
-    · exact C.unacked_rto_armed t0 hact_i heo
-    · obtain ⟨hlt, hdisj⟩ := before.unacked_rto_armed i r0 inc0 t0 hact1 heo
-      refine ⟨hlt, ?_⟩
-      rcases hdisj with hrd | hrt | hsat
-      · exact Or.inl hrd
-      · exact Or.inr (Or.inl hrt)
-      · exact Or.inr (Or.inr (hsat.clock_mono clock))
-  · intro i r0 inc0 hact_i hlt
-    rcases active i r0 inc0 hact_i with C | hact1
-    · exact C.unacked_retransmit_armed hact_i hlt
-    · exact (before.unacked_retransmit_armed i r0 inc0 hact1 hlt).imp_right
-        (fun h => h.imp_left (fun hsat => hsat.clock_mono clock))
-  · intro i r0 inc0 b0 hact_i hpw hbuf
-    rcases active i r0 inc0 hact_i with C | hact1
-    · exact C.zwp_armed b0 hact_i hpw hbuf
-    · obtain ⟨hz1, hz2⟩ := before.zwp_armed i r0 inc0 b0 hact1 hpw hbuf
-      refine ⟨fun heq => ?_, fun hlt => ?_⟩
-      · rcases hz1 heq with hrd | hp | hrt | hsat
-        · exact Or.inl hrd
-        · exact Or.inr (Or.inl hp)
-        · exact Or.inr (Or.inr (Or.inl hrt))
-        · exact Or.inr (Or.inr (Or.inr (hsat.clock_mono clock)))
-      · rcases hz2 hlt with hrd | hrt | hsat
-        · exact Or.inl hrd
-        · exact Or.inr (Or.inl hrt)
-        · exact Or.inr (Or.inr (hsat.clock_mono clock))
-  · intro i r0 inc0 hact_i hfin
-    rcases active i r0 inc0 hact_i with C | hact1
-    · exact C.fin_queued_progress hact_i hfin
-    · exact (before.fin_queued_progress i r0 inc0 hact1 hfin).imp_right (fun rest =>
-        rest.imp_right (fun progress => progress.clock_mono clock))
-  · intro i r0 inc0 hact_i
-    rcases active i r0 inc0 hact_i with C | hact1
-    · exact C.fin_queued_ready hact_i
-    · exact before.fin_queued_ready i r0 inc0 hact1
-  · intro i r0 inc0 hact_i
-    rcases active i r0 inc0 hact_i with C | hact1
-    · exact C.text_kept hact_i
-    · exact before.text_kept i r0 inc0 hact1
-  · intro i r0 inc0 hact_i
-    rcases active i r0 inc0 hact_i with C | hact1
-    · exact C.resend_kept hact_i
-    · exact (before.resend_kept i r0 inc0 hact1).mono clock
-  · intro i r0 inc0 hact_i hft0 hnss hbuf heq
-    rcases active i r0 inc0 hact_i with C | hact1
-    · exact C.unsent_progress hact_i hft0 hnss hbuf heq
-    · exact (before.unsent_progress i r0 inc0 hact1 hft0 hnss hbuf heq).imp_right
-        (fun progress => progress.clock_mono clock)
-  · intro i r0 hs0
-    rcases slot i r0 hs0 with ⟨_, C⟩ | hs
-    · exact C.pending_reset_tracked
-    · exact before.pending_reset_tracked i r0 hs
-  · intro i r0 inc0 hact_i hnot_np
-    obtain ⟨_, _, _, matched⟩ := hact_i
-    exact absurd matched.no_pending_obl hnot_np
+    DueInv deviceMtu mem laws s' cs' l' :=
+  due_after_rows clock (fun _ _ => logSubset _) before active fun i row here =>
+    (slot i row here).elim (fun ⟨_, changed⟩ => changed.pending_reset_tracked) (before.pending_reset_tracked i row)
 
 theorem notBefore_after {config : memory.Config} {key : Std.Array U8 32#usize}
     (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
@@ -467,8 +568,8 @@ theorem changedNotBefore_now {n' : U64} {ow : Bool}
   timers_wake_eq := hNB.timers_wake_eq at_ row H.slot
 
 /-- `ChangedDue` for a row that changes only its clock `now` and `owes`, with `owes`
-only growing, when the record's owed replies and send state are unchanged and the
-new log adds no ACK obligation. -/
+only growing, when the record's owed replies and send state are unchanged, the
+new log adds no ACK obligation and no expiry. -/
 theorem changedDue_now_owes {n' : U64} {ow : Bool}
     (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row { row with now := n', owes := ow }
       init inc inc2)
@@ -476,75 +577,14 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     (how : row.owes = true → ow = true)
     (howed : owedReplies inc2.agreed inc2.proto = owedReplies inc.agreed inc.proto)
     (hsnd : sndState inc2.agreed inc2.proto = sndState inc.agreed inc.proto)
-    (hack : NoNewAck inc inc2) :
-    ChangedDue deviceMtu mem laws s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 where
-  owed_conn_replies := fun hact how_ne => by
-    rw [howed] at how_ne
-    exact owedHeld_frame (hDue.owed_conn_replies at_ row inc (active_before H hact.2.1) how_ne)
-      (ready_mono how) H.clk_le howed rfl rfl rfl rfl rfl rfl rfl rfl
-  active_open_syn_due := fun hact hss hnx =>
-    (hDue.active_open_syn_due at_ row inc (active_before H hact.2.1) hss hnx).imp
-      (ready_mono how) (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right H.clk_le _))⟩)
-  ack_deadline_armed := fun idx rx hact hidx hneeds hno_ack => by
-    obtain ⟨hidx0, hneeds0, hno0⟩ := hack idx rx hidx hneeds hno_ack
-    obtain ⟨h1, h2, h3, hdisj⟩ :=
-      hDue.ack_deadline_armed at_ row inc idx rx (active_before H hact.2.1) hidx0 hneeds0 hno0
-    refine ⟨h1, h2, h3, ?_⟩
-    rcases hdisj with ⟨ha, ho⟩ | ⟨ha, hdef, hsub⟩ | h3'
-    · exact Or.inl ⟨ha, how ho⟩
-    · refine Or.inr (Or.inl ⟨ha, hdef, ?_⟩)
-      rcases hsub with hdb | hle_c
-      · exact Or.inl (ackDeferredBelow_mono (fun _ h0 => List.mem_append_left _ h0) hdb)
-      · exact Or.inr (Nat.le_trans hle_c H.clk_le)
-    · exact Or.inr (Or.inr h3')
-  unacked_rto_armed := fun t0 hact heo => by
-    rw [earliestOutstanding_congr hsnd] at heo
-    obtain ⟨hlt, hdisj⟩ := hDue.unacked_rto_armed at_ row inc t0 (active_before H hact.2.1) heo
-    refine ⟨hlt, ?_⟩
-    rcases hdisj with hrd | hrt | hsat
-    · exact Or.inl (ready_mono how hrd)
-    · exact Or.inr (Or.inl hrt)
-    · exact Or.inr (Or.inr (hsat.clock_mono H.clk_le))
-  unacked_retransmit_armed := fun hact hlt => by
-    rcases hDue.unacked_retransmit_armed at_ row inc (active_before H hact.2.1) hlt with
-      h1 | h2 | h4
-    · exact Or.inl h1
-    · exact Or.inr (Or.inl (h2.clock_mono H.clk_le))
-    · exact Or.inr (Or.inr h4)
-  zwp_armed := fun b0 hact hpw hbuf => by
-    rw [peerAckWindow_congr hsnd] at hpw
-    obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 (active_before H hact.2.1) hpw hbuf
-    refine ⟨fun heq => ?_, fun hlt => ?_⟩
-    · rcases hz1 heq with hrd | hp | hrt | hsat
-      · exact Or.inl (ready_mono how hrd)
-      · exact Or.inr (Or.inl hp)
-      · exact Or.inr (Or.inr (Or.inl hrt))
-      · exact Or.inr (Or.inr (Or.inr (hsat.clock_mono H.clk_le)))
-    · rcases hz2 hlt with hrd | hrt | hsat
-      · exact Or.inl (ready_mono how hrd)
-      · exact Or.inr (Or.inl hrt)
-      · exact Or.inr (Or.inr (hsat.clock_mono H.clk_le))
-  fin_queued_progress := fun hact hfin => by
-    rcases hDue.fin_queued_progress at_ row inc (active_before H hact.2.1) hfin with
-      hrd | hlt | hp | hsat
-    · exact Or.inl (ready_mono how hrd)
-    · exact Or.inr (Or.inl hlt)
-    · exact Or.inr (Or.inr (Or.inl hp))
-    · exact Or.inr (Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _))))
-  fin_queued_ready := fun hact hfin huna hbuf hfree =>
-    (hDue.fin_queued_ready at_ row inc (active_before H hact.2.1) hfin huna hbuf hfree).imp_left
-      (ready_mono how)
-  text_kept := fun hact =>
-    (hDue.text_kept at_ row inc (active_before H hact.2.1)).of_frame (ready_mono how)
-  resend_kept := fun hact =>
-    (hDue.resend_kept at_ row inc (active_before H hact.2.1)).of_frame (ready_mono how) H.clk_le
-  unsent_progress := fun hact hft0 hnss hbuf heq => by
-    rcases hDue.unsent_progress at_ row inc (active_before H hact.2.1) hft0 hnss hbuf heq with
-      hrd | hp | hsat
-    · exact Or.inl (ready_mono how hrd)
-    · exact Or.inr (Or.inl hp)
-    · exact Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _)))
-  pending_reset_tracked := fun hrst => how (hDue.pending_reset_tracked at_ row H.slot hrst)
+    (hack : NoNewAck inc inc2) (hnow : row.now.val ≤ n'.val) {es : List (Entry Msg)}
+    (log : entries inc2.log = entries inc.log ++ es) (quiet : ∀ t, .timerExpired t ∉ es)
+    (waits : WindowWaits { row with now := n', owes := ow } inc2.agreed (entries inc2.log)) :
+    ChangedDue deviceMtu mem laws s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 :=
+  changedDue_of_frame hDue H.slot (fun here => active_before H here.2.1) H.clk_le (fun _ _ => List.mem_append_left _) (fun _ => waits)
+    (fun here => (hDue.resend_kept at_ row inc (active_before H here.2.1)).of_frame (ready_mono how) H.clk_le
+      (answered := TcpLayerLetGo.answered_kept log quiet fun _ out => hsnd ▸ out))
+    howed hsnd hack how
 
 end
 

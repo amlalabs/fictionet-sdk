@@ -1,0 +1,52 @@
+import FictionetStack.Groups.iface_egress_InterfaceOf_full
+import Library
+import StackProofs.Effect.Stack.LastNow
+
+/-! # `InterfaceOf::full`, the one place proofs read it -/
+
+open Aeneas Aeneas.Std Result fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackEffect
+
+variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+
+/-- The device took no frame. The text TCP holds back waits from `now`, when TCP has a segment for this poll. -/
+def heldTextWaits (tcp : sockets.TcpMemory TM TE B G C O) (now : U64)
+    (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) :
+    Result (sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) := do
+  let due ← sockets.tcp.TcpSockets.egress_due tcp set.tcp now
+  if due then do
+    let host ← fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host now
+    ok { set with tcp := { set.tcp with host } }
+  else ok set
+
+variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+
+theorem full_eq (s : iface.InterfaceOf R MB) (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
+    (changed : Bool) :
+    iface.egress.InterfaceOf.full tcp udp s set changed = (do
+      let set ← heldTextWaits tcp s.stack.last_now set
+      ok ((changed, false), set)) := by
+  unfold iface.egress.InterfaceOf.full heldTextWaits
+  rw [last_now_eq, bind_ok, Std.bind_assoc]
+  refine congrArg (Std.bind _) (funext fun due => ?_)
+  cases due <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, Std.bind_assoc]
+
+/-- The sockets stay, or TCP's deadline was over and its call ran on its host. -/
+theorem heldTextWaits_cases {now : U64} {set out : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (run : heldTextWaits tcp now set = ok out) :
+    set = out ∨ set.tcp.due_at ≤ now ∧ ∃ host,
+      fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host now = ok host ∧
+      { set with tcp := { set.tcp with host } } = out := by
+  obtain ⟨due, asked, run⟩ := Library.bind_ok_inv run
+  unfold sockets.tcp.TcpSockets.egress_due at asked
+  obtain rfl := Library.ok_inj asked
+  split at run
+  · rename_i over
+    obtain ⟨host, waits, run⟩ := Library.bind_ok_inv run
+    exact .inr ⟨of_decide_eq_true over, host, waits, Library.ok_inj run⟩
+  · exact .inl (Library.ok_inj run)
+
+end StackEffect

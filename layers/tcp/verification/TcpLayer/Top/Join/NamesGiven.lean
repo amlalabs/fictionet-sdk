@@ -104,6 +104,11 @@ theorem host_of_open {x : Tagged Message} (member : x ∈ subLog nm (toHostLog e
     cases lost <;> simp only [toHostLog, subLog, Bool.false_eq_true, ↓reduceIte, List.nil_append,
       List.cons_append] at at_ <;> split at at_ <;> simp_all [Ev.isOpen]
     all_goals rcases at_ with rfl | rfl | rfl <;> cases opened
+  | unsentSeg _ _ _ _ _ lost =>
+    cases lost
+    · cases at_
+    · simp only [toHostLog, subLog, ↓reduceIte, List.cons_append, List.nil_append] at at_
+      split at at_ <;> simp_all [Ev.isOpen]
   | _ =>
     simp only [toHostLog, subLog] at at_
     first
@@ -270,6 +275,11 @@ theorem called_of_discards {x : Tagged Message} (member : x ∈ subLog nm (toHos
   | pathLimited n p t' limit tx more lost =>
     cases lost <;> simp only [toHostLog, subLog, Bool.false_eq_true, ↓reduceIte, List.nil_append,
       List.cons_append] at at_ <;> split at at_ <;> simp at at_
+  | unsentSeg _ _ _ _ _ lost =>
+    cases lost
+    · cases at_
+    · simp only [toHostLog, subLog, ↓reduceIte, List.cons_append, List.nil_append] at at_
+      split at at_ <;> simp at at_
   | _ =>
     simp only [toHostLog, subLog] at at_
     first

@@ -54,6 +54,7 @@ import TcpLayer.Lemmas.Stream.CwndBnd.Row
 import TcpLayer.Lemmas.Stream.EceHold
 import TcpLayer.Lemmas.Stream.FirstSyn
 import TcpLayer.Lemmas.Stream.GoBack.Emit
+import TcpLayer.Lemmas.Late.AnsweredEmit
 import TcpLayer.Lemmas.Stream.R1.Emit
 import TcpLayer.Lemmas.Stream.R2
 import TcpLayer.Lemmas.Stream.ResendGate
@@ -98,6 +99,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Row.Emit.SentTimersPast
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -199,7 +201,7 @@ theorem rowEmitStepResidual_of_minimal
     (hreads : RowReads deviceMtu row inc)
     (hrecRow : RowRecovery row inc)
     (hsackRow : RowSackCong (runsLaw laws) row inc)
-    (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c)
+    (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.TimersPast s'.clock c)
     (hpathRow : RowPathCong deviceMtu row inc)
     (hpathRetry : TcpLayerPathRetry.RowPathRetry (runsLaw laws) row inc.agreed (entries inc.log))
     (hflightWf : RowFlightWf (runsLaw laws) row) :
@@ -442,7 +444,7 @@ theorem rowEmitStepResidual_of_minimal
     have hne_cl : row.state ≠ .Closed := by rw [hst]; exact fun h => by cases h
     have hact : ActiveRowInc deviceMtu mem laws s' cs l at_ row inc :=
       ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hrm0⟩
-    exact (htw_live row hslot).lt_anchor hst (hNB.time_wait_exact at_ row inc hact hst)
+    exact (htw_live row hslot).closing.lt_anchor hst (hNB.time_wait_exact at_ row inc hact hst)
   have hvalid_sent : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
       (rowNet row.ends.network) 0 inc.agreed (proj (entries inc.log ++ [Entry.sent tx more])) :=
     valid_sent_of_minimal hft hrm0 hvu0 hports0 ht_proto hts_clock
@@ -882,6 +884,9 @@ theorem rowEmitStepResidual_of_minimal
       (fun live => hreads.synack_head hft live)
       (fun hni hnoSyn => syn_cursor_kept_of_no_syn ready hff hcur hcore.send_iss_eq hni
         (hsyn.symm.trans hnoSyn))
+  have kept := hDue.resend_kept at_ row inc
+    ⟨hslot, fun hc => by rw [hc] at hft; exact hft, by rw [hcs_nm]; simp, hrm0⟩
+  have starts := hplanF.2.2.1 (runsLaw laws) f_iss_una f_una_nxt ready.next_max
   exact
     { no_rst_bit := hff.no_rst
       valid_sent := hvalid_sent
@@ -902,7 +907,23 @@ theorem rowEmitStepResidual_of_minimal
             have hle : row.incarnation.recv.next.val ≤ row.incarnation.recv.edge.val := recvLe
             rw [h1]
             exact TcpLayerTopDataProcPos.le32_ofNat_true h2' (by omega))
-          hprep.gate hprep.owes }
+          hprep.gate hprep.owes
+          (TcpLayerLetGo.answered_or_back_of_sent ready hrecRow hwf0.sack_board hcur
+            (fun e member => (List.mem_append.mp member).elim (htr0.1 e)
+              fun sent => by rw [List.mem_singleton.mp sent]; trivial)
+            hvalid_sent.2.2.2.2.2.2.2.2.2.2
+            (fun sent => ⟨(hrm0.snd_sync hft sent).2.1, (hrm0.snd_sync hft sent).2.2.1⟩)
+            (fun sent => ((hrm_in.snd_sync (hcore.hasFourTuple_iff.mpr hft) sent).2.1.symm.trans
+              (congrArg (fun es => (sndState inc.agreed (proj es)).una) (TcpLayerTopFrame.appendOwn_entries inc _))).symm) hcore.send_iss_eq hseq
+            (TcpLayerTopStreamR1.segLen_of_cursor hcur hdlen hsyn hfin) hno_rst
+            (by have := span_of_room f_max_span; omega)
+            kept.back
+            fun back empty => TcpLayerLetGo.rewound_of_ack back ready hrecRow hwf0.sack_board
+              (hRows.syn_una_iss_sync at_ row hslot hft).1 hrm0.tw_una_max
+              ((hreads.mss_pos hft).trans_le (hrm0.smss_le_send_mss hft)) hsent hcore hpost.ts_sent hcur empty)
+          (TcpLayerLetGo.stampsBehind_of_sent kept.stamps hft hnow hcore hpost.ts_sent
+            (hcore.timersPast hsent ready starts hclkInv.clock_lt_far (htw_live row hslot)))
+          rfl starts }
 
 end ValidSentAndMinimalResidual
 

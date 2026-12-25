@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Data.General.Proc.Host.ArriveProcessStepRel
 import TcpLayer.Lemmas.Data.General.Proc.Host.HandoffIssued
 import TcpLayer.Lemmas.Data.General.Proc.Row
 import TcpLayer.Lemmas.Data.HostBurst.InternalConnEvFlatMapEmpty
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.PersistRecords
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
@@ -115,21 +116,24 @@ theorem arrive_process_step_records
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
+      ok (some (TcpEffect.waitedRow row')))
     -- The row after the arrival:
     (hgen : row'.generation = row.generation)
     (hends : row'.ends = row.ends)
     (hst'_cl : row'.state ≠ .Closed)
     (hst'_lis : row'.state ≠ .Listen)
-    (hnow' : row'.now.val ≤ s'.clock.val)
+    (hnow' : row'.now.val = s'.clock.val)
     (hdef' : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hrep_row : urg = none → row'.reports.pending = row.reports.pending ∧
       rowPendingReports row' = rowPendingReports row)
     (hurgent_row : ∀ n, urg = some n → TcpLayerTopDataGeneralGo.UrgentSet row.reports row'.reports n)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
-    (hdtw : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive s.deferred_at row')
+    (step : TcpEffect.TimerStep row' { row with now := row'.now })
+    (closing : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → TwLive s.deferred_at row')
+    (burst : ∃ es, entries inc'.log = entries inc.log ++ .received x m :: es ∧
+      ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e)
     (hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey deviceMtu s'
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc')
     (hrecords : RowRecords deviceMtu (runsLaw laws) row inc →
@@ -159,7 +163,7 @@ theorem arrive_process_step_records
       hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb hrest hno_rep hurgent_events hcs'_nm
       hcs'_other hR' hcarried' hsyns' hack' hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
       hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hgen hends hst'_cl hst'_lis hnow'
-      hdef' hrep_row hurgent_row hadv_row hdtw hok pawsKept agreedKept takesFirst
+      hdef' hrep_row hurgent_row hadv_row step closing burst hok pawsKept agreedKept takesFirst
       (TcpLayerTopDataGeneralProcHost.handoffIssued_of_state hRows hslot hft hcs_nm hmatch0
         handoffIssued)
   refine ⟨rel, at_t, on, cs', hR', rows, notBefore, due, fun hold => ?_⟩
@@ -167,10 +171,13 @@ theorem arrive_process_step_records
     unfold slotRecordId; rw [hgen]
   refine recordsInv_step hold hs'_cnt hs'_other hcs'_other hslot hs'_at (fun last => ?_)
     (fun _ => .of_open hst'_cl)
-  rw [hid, hcs'_nm]
+  rw [show slotRecordId at_ (TcpEffect.waitedRow row') = slotRecordId at_ row from hid, hcs'_nm]
   rw [hcs_nm] at last
   obtain ⟨records, deadline⟩ := hrecords last.snoc_last
-  exact LastRecords.of_snoc last (fun _ => records) deadline hretry
+  exact TcpLayerTopRowsInvPlusPrepare.lastRecords_waited
+    (LastRecords.of_snoc last (fun _ => records) deadline hretry)
+    (rows.syn_una_iss_sync at_ (TcpEffect.waitedRow row')
+      (hslot.imp fun _ at_ => ⟨hs'_cnt.trans at_.1, at_.2.1, hs'_at⟩) (four_of_live hst'_cl hst'_lis)).1
 
 #print axioms arrive_process_step_records
 
@@ -212,7 +219,8 @@ theorem arrive_process_step_records_of_out
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
+    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
+      ok (some (TcpEffect.waitedRow row')))
     (hrecords : TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) row inc →
       TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) row' inc' ∧ OrphanDeadlineStep row row' inc inc')
     (hretry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
@@ -237,7 +245,8 @@ theorem arrive_process_step_records_of_out
     (agreedKept := fun seen => by
       rw [hout.agreed seen]; exact TcpLayerTopAgreedSameBase.same_refl _ _)
     (takesFirst := hout.takesFirst)
-    (hdtw := TcpLayerTopDataGeneralGo.procOut_deferredTwLive hrel hNB hslot hft hcs_nm hmatch0 hout
+    (step := hout.timer) (burst := hout.burst)
+    (closing := TcpLayerTopDataGeneralGo.procOut_twLive hrel hNB hslot hft hcs_nm hmatch0 hout
       (by
         have h2 := TcpLayerTopDataKept.latest_le_clock (cookieKey := cookieKey) (deviceMtu := deviceMtu) (receiveBytes := config.receive_bytes)
           (key := key) l now
@@ -258,7 +267,7 @@ theorem arrive_process_step_records_of_out
         hrel.clock_inv.clock_eq.symm
       change max (callTime now) ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
       rw [hlat]
-    rw [hs'_clk, ← hclk_t]; exact hout.now_le
+    rw [hs'_clk, ← hclk_t]; exact hout.now_eq
 
 #print axioms arrive_process_step_records_of_out
 

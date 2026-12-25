@@ -127,7 +127,8 @@ private theorem closed_since_tail (before taken : conn.Conn B E) :
   unfold closedSince
   exact ⟨rfl, rfl⟩
 
-private theorem waited_tail (row : conn.Conn B E) : TailStep row (waitedRow row) := by
+/-- Starting the wait for the window writes only `TailWrites`. -/
+theorem waited_tail (row : conn.Conn B E) : TailStep row (waitedRow row) := by
   unfold waitedRow
   rcases waitTimers_cases row with same | ⟨-, -, -, moved⟩
   · rw [same]

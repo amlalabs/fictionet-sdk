@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Late.Expired
 import TcpLayer.Lemmas.Late.KeepAlive
 import TcpLayer.Lemmas.Late.Quiet
 import TcpLayer.Lemmas.Late.Resend
@@ -13,9 +14,12 @@ Under every reading of the log, of a connection that has not ended:
 * RFC 6298 section 5: some entry of the log started the retransmission timer of the segment that waits for it,
   and the timeout after that entry is not over before the wake, with the same exception. The reading takes the
   host's value of a Window Scale option the peer's SYN has twice (`option`, the first).
+* RFC 9293 3.10.8: after an expiry of that timer which no segment answered the wake is at once, with the same
+  exception, unless R2 stopped the segment that waits (`StoppedByR2`).
 * RFC 9293 3.6.1: TIME-WAIT is not over before the wake.
-* RFC 9293 3.8.4: the first keep-alive of an established connection with nothing outstanding is not due
-  before the wake, with the same exception. `t` is no earlier than any segment or user call of the connection.
+* RFC 9293 3.8.4: the first keep-alive of an established connection with nothing outstanding is due
+  at most a millisecond before the wake, with the same exception. `t` is no earlier than any segment or user call of
+  the connection.
 
 `last_ack_ends` says that a connection that was not the first to close, and has the peer's FIN, has none of
 its own acknowledged, so it never waits to be ended. -/
@@ -71,6 +75,24 @@ theorem wake_by_resend (rel : TcpRel mem laws config key cookieKey deviceMtu s l
   obtain ⟨member, rfl⟩ := open_now reads named now_
   exact TcpLayerLate.wake_before_resend inv run reads named member live waits first took
 
+theorem wake_by_expired (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (run : (tcpTakes mem).LayerInst.wake s = ok w) {cs : Nat → List (Inc Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (project l)) cs (tcpCookieTags cookieKey))
+    {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
+    (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))
+    (live : ended (proj (entries log)) = false) (late : ¬ RetransmittedOnExpiry c.agreed (entries log)) {y : UInt32}
+    (waits : earliestRtoPosition c.agreed (entries log) = some y)
+    {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
+    (took : ∀ syn rest, peerSyns (proj (entries log)) = syn :: rest → syn.wsValues ≠ [] →
+      c.agreed.sndShift = effectiveShift (option syn.wsValues) ∨
+        (c.agreed.sndShift = 0 ∧ (ourSyns (proj (entries log))).any (·.wsValues.isEmpty) = true))
+    {t : Nat} (later : s.clock.val ≤ t) :
+    w.val = 0 ∨ PutOff mem s nm ∨ StoppedByR2 c.agreed (entries log) y t := by
+  obtain ⟨-, _, inv, -⟩ := rel
+  obtain ⟨member, rfl⟩ := open_now reads named now_
+  exact TcpLayerLate.wake_at_expiry inv run reads named member live late waits first took later
+
 theorem wake_by_time_wait (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (run : (tcpTakes mem).LayerInst.wake s = ok w) {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -99,7 +121,7 @@ theorem wake_by_keep_alive (rel : TcpRel mem laws config key cookieKey deviceMtu
     (sent : ∀ x more, .sent x more ∈ entries log → x.t ≤ t)
     (received : ∀ x more, .received x more ∈ entries log → x.t ≤ t)
     (called : ∀ at_ call, .user at_ call ∈ entries log → at_ ≤ t) :
-    w.val ≤ t + (keepAliveNow tcpEndpointConfig (entries log)).2 ∨
+    w.val ≤ t + (keepAliveNow tcpEndpointConfig (entries log)).2 + 1 ∨
       PutOff mem s nm := by
   obtain ⟨-, _, inv, -⟩ := rel
   obtain ⟨member, rfl⟩ := open_now reads named now_

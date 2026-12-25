@@ -220,7 +220,8 @@ theorem ack_state_checks (c : conn.Conn B E) (seg : arrive.Seg) (ack : U64)
     hwn, hacc, hpos, hsyn, hackb, hurg⟩
 
 /-- The general path on a predicted pure ACK on a row in SYN-RECEIVED,
-FIN-WAIT-1, CLOSE-WAIT, CLOSING or LAST-ACK: `arrive_open_general` answers
+FIN-WAIT-1, CLOSE-WAIT, CLOSING or LAST-ACK: `arrive_ack_with` answers
+`after_ack`'s step and row, the row `after_ack` reads holds the FIN as it was, and `arrive_open_general` answers
 `Reply::None` and the row the predicted steps give (`ack_of_syn` when due,
 then `advance_una` after the window fields and MAX.SND.WND, `take_window` with
 the old SND.UNA and `after_ack`): on `Go`, TS.Recent as `tsAfter` sets it and
@@ -260,11 +261,16 @@ theorem arrive_open_general_ack_state (c c1 z y w : conn.Conn B E) (seg : arrive
     (hy : arrive.Conn.take_window iR iM eR eM z z.incarnation.recv.next c1.incarnation.send.una ack off =
       ok y)
     (hw : arrive.Conn.after_ack iR iM eR eM y = ok (st, w)) :
-    (st = .Go ∧ ∃ u, conn.Conn.unsent iR iM eR eM (tsAfter w seg.stamps) = ok u ∧
+    arrive.Conn.arrive_ack_with iR iM eR eM c seg
+      (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 = ok (st, w) ∧
+    y.incarnation.send.fin = c.incarnation.send.fin ∧
+    (y.incarnation.state = c.incarnation.state ∨ y.incarnation.state = .Established ∨
+      y.incarnation.state = .FinWait1) ∧
+    ((st = .Go ∧ ∃ u, conn.Conn.unsent iR iM eR eM (tsAfter w seg.stamps) = ok u ∧
       arrive.Conn.arrive_open_general iR iM eR eM c seg bytes =
         ok (.None, owedAfter (tsAfter w seg.stamps) u)) ∨
     (st = .Drop ∧ arrive.Conn.arrive_open_general iR iM eR eM c seg bytes =
-      ok (.None, { w with owes := w.incarnation.ack_owed || w.owes })) := by
+      ok (.None, { w with owes := w.incarnation.ack_owed || w.owes }))) := by
   have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨hsyn, hrst, hfin, hurg, hece, hcwr, hackb⟩ := pred_has seg.flags hflg
   have hpos : seq.lift_seq c.incarnation.recv.next seg.seq = ok c.incarnation.recv.next :=
@@ -381,6 +387,9 @@ theorem arrive_open_general_ack_state (c c1 z y w : conn.Conn B E) (seg : arrive
   have hack : arrive.Conn.arrive_ack_with iR iM eR eM c seg
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 = ok (st, w) :=
     TcpEffect.arrive_ack_with_of_run iR iM eR eM (.accept hlu inside fresh hopen haccept)
+  refine ⟨hack, hyfin.trans (hzfin.trans h1fin),
+    h1st.imp ((hyst.trans hzst).trans ·) fun moved => moved.2.imp ((hyst.trans hzst).trans ·)
+      ((hyst.trans hzst).trans ·), ?_⟩
   -- the checks before the ACK
   obtain ⟨L, wn, checks⟩ := ack_state_checks iR iM eR eM c seg ack hnext_lo hnext_lim hwnd hiss_una
     hflg hseq hpaws htz hlt hle

@@ -1,13 +1,15 @@
 import TcpLayer.Effect.Output.ResumeWait
+import TcpLayer.Effect.Output.StartWait
 import TcpLayer.Effect.Output.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Late.Window.Open
 import TcpLayer.Lemmas.Timers.Progress.PlanNothingExcludesQueuedFin
 import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Timers.Tick.Slot
 
-/-! # `resume_wait` keeps the clauses of a slot (`slotInv_resume_wait`)
+/-! # `resume_wait` and `start_wait` keep the clauses of a slot (`slotInv_resume_wait`, `slotInv_waited`)
 
-It moves the persist timer to an earlier time, still after the row held its text back, and settles the wake
+Each moves the persist timer to an earlier time, still after the row held its text back, and settles the wake
 time. A CLOSED row owes no segment and a listener holds no text, so only a row with a peer can change. -/
 
 open Aeneas Aeneas.Std Result
@@ -44,7 +46,7 @@ private theorem listener_idle (h : SlotInv laws config key cookieKey deviceMtu c
     (listens : row.state = .Listen) : TcpEffect.waitsWith row (TcpEffect.unsentOf row) = false := by
   refine TcpEffect.waitsWith_eq_false.mpr ⟨UScalar.eq_of_val_eq ?_, TcpEffect.finUnsent_none row
     (h.pre_sync_clean.2.1 listens).1⟩
-  have empty : row.send_buffer.len = 0#usize := h.slot_wf.listener_empty listens
+  have empty : row.send_buffer.len = 0#usize := h.slot_wf.unconnected_empty.listen listens
   dsimp only [TcpEffect.unsentOf]
   rw [Library.u64_saturating_sub_val, empty]
   simp
@@ -83,9 +85,8 @@ private theorem slotInv_waitedFrom {since : U64}
     rto_floor := fun inc active => h.rto_floor inc (back inc active)
     persist_floor := fun _ _ _ => ⟨since.val, past four settled.symm,
       persistFrom_later (Nat.le_trans (by decide) wf.rto_min)⟩
-    persist_at_una := fun _ _ _ => .inl (UScalar.eq_of_val_eq (by
-      have same : row.send.max.val = row.send.una.val := congrArg UScalar.val settled
-      exact Nat.le_antisymm (wf.next_le_max.trans same.le) wf.una_le_next))
+    persist_at_una := fun _ _ _ =>
+      .inl ⟨settled, (TcpLayerTopTimersWaits.waitsWith_iff (TcpEffect.unsent_val row)).mp waits⟩
     time_wait_exact := fun inc active => h.time_wait_exact inc (back inc active)
     timers_wake_eq := TcpEffect.wakeOf_val _
     owed_conn_replies := fun _ _ _ => .inl (.inl owes)
@@ -94,6 +95,10 @@ private theorem slotInv_waitedFrom {since : U64}
     unacked_rto_armed := fun inc t0 active => h.unacked_rto_armed inc t0 (back inc active)
     unacked_retransmit_armed := fun inc active => h.unacked_retransmit_armed inc (back inc active)
     zwp_armed := fun _ _ _ _ _ => ⟨fun _ => .inl (.inl owes), fun _ => .inl (.inl owes)⟩
+    window_waits := fun inc active => (h.window_waits inc (back inc active)).of_frame id (persist := .inr
+      ⟨Nat.le_of_lt sooner, fun live rested => .inl ((TcpEffect.persistFrom_open
+        (rested.window (back inc active).2.2 four wf live) since).trans
+          ((Nat.add_le_add_right (past four settled.symm) _).trans (le_max_right _ _)))⟩)
     fin_queued_progress := fun _ _ _ => .inl (.inl owes)
     fin_queued_ready := fun _ _ _ _ _ _ => .inl (.inl owes)
     text_kept := fun _ _ => .of_ready (.inl owes)
@@ -121,5 +126,18 @@ theorem slotInv_resume_wait {out : conn.Conn Bf Rn}
     split at put_off
     · cases put_off
     · assumption
+
+/-- `start_wait` keeps the clauses of a slot whose row owes a segment or a reset. -/
+theorem slotInv_waited (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
+    (owes : row.owes = true) :
+    SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i (TcpEffect.waitedRow row) := by
+  by_cases closed : row.state = .Closed
+  · rw [TcpEffect.waitedRow_idle (h.slot_wf.unconnected_empty.closed closed)
+      (TcpEffect.finUnsent_none row (h.closed_fin_none closed))]
+    exact h
+  · unfold TcpEffect.waitedRow TcpEffect.waitTimers
+    split
+    · exact slotInv_waitedFrom h owes (h.live_no_reset closed) fun _ _ => le_rfl
+    · exact h
 
 end TcpLayerTopTimersOfferRow

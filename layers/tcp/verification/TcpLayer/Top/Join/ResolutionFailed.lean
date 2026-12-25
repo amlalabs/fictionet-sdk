@@ -344,6 +344,10 @@ theorem failed_deadlines
       obtain ⟨old, prior, rfl⟩ := active present
       rw [sameClock]
       exact due.zwp_armed i old inc b prior
+    case window_waits =>
+      intro i row inc present
+      obtain ⟨old, prior, rfl⟩ := active present
+      exact (due.window_waits i old inc prior).of_frame id
     case fin_queued_progress =>
       intro i row inc present
       obtain ⟨old, prior, rfl⟩ := active present
@@ -551,7 +555,7 @@ theorem failed_host_queue
     owed_match := ?_
     deferred_rows_sync := ?_
     deferred_row_logged := ?_
-    deferred_tw_live := ?_
+    deferred_timers := ?_
     deferred_owed_imp := ?_
     deferred_mask_bits := ?_
     deferred_at_far := ?_
@@ -590,8 +594,10 @@ theorem failed_host_queue
     obtain ⟨old, slot, rfl⟩ := (slots i row).mp present
     obtain ⟨_, state, cold, _, timers, _, far⟩ := unchanged (i := i) old
     rw [frame]
-    have fact := before.deferred_tw_live i old slot (state ▸ live) (cold ▸ deferred)
-    simpa only [DeferredTwLive, state, timers, far] using fact
+    refine (before.deferred_timers i old slot (state ▸ live) (cold ▸ deferred)).frame state
+      (congrArg (·.time_wait) timers) far (congrArg (·.retransmit) timers) ?_
+    unfold TcpEffect.failIfWaiting
+    split <;> exact id
   · rw [frame]; exact before.deferred_owed_imp
   · rw [frame]; exact before.deferred_mask_bits
   · rw [frame]; exact before.deferred_at_far

@@ -327,6 +327,18 @@ private theorem LoopPoint.facade (cur : LoopPoint p.recording start m₀ read s 
         exact seen.quiet.tcpReports.trans (.of_entries entries) } }⟩,
     cur.rows.trans (.of_rows (congrArg (·.rows) same))⟩
 
+private theorem LoopPoint.textWaits (cur : LoopPoint p.recording start m₀ read s m)
+    {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
+    (called : fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host
+      s.ifaceState.stack.last_now = ok host) :
+    ∃ next, LoopPoint p.recording start m₀ read (s.withTcp { s.sockets.tcp with host }) next := by
+  obtain ⟨_, _, ran, kept, -⟩ :=
+    TcpTop.held_text_waits_step (cur.reached.tcpLive cur.synced).1 s.ifaceState.stack.last_now
+  obtain rfl := Library.ok_inj (called.symm.trans ran)
+  obtain ⟨next, point, -⟩ := cur.ran ((public_poll_step_laws p.recording).textWaits called m cur.reached cur.synced)
+    (fun _ none_ _ here => by rw [none_.1] at here; cases here) (fun _ _ more => more.1) kept.holders
+  exact ⟨next, point⟩
+
 /-- **The asks of an egress loop**, from a point of the call. -/
 theorem LoopPoint.loop {out : p.recording.State} {now : time.Instant} {isIp udpEmpty marked changed : Bool}
     (cur : LoopPoint p.recording start m₀ read s m) (asks : AllAskedFor p.recording start m₀ read s.dev.2)
@@ -355,7 +367,8 @@ theorem LoopPoint.loop {out : p.recording.State} {now : time.Instant} {isIp udpE
       pull := fun ⟨m, cur, asks⟩ pulled =>
         have ⟨next, cur', _⟩ := cur.ran ((public_poll_step_laws p.recording).udpPull pulled m cur.reached cur.synced)
           (fun _ none_ _ here => by rw [none_.1] at here; cases here) (fun _ _ more => more.1) (.refl _)
-        ⟨next, cur', asks⟩ }
+        ⟨next, cur', asks⟩
+      textWaits := fun ⟨_, cur, asks⟩ called => have ⟨next, cur'⟩ := cur.textWaits called; ⟨next, cur', asks⟩ }
   exact (kept.loop ⟨m, cur, asks⟩ run).choose_spec.2
 
 end Loop

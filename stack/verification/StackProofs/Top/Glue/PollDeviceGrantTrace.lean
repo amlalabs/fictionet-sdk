@@ -429,16 +429,17 @@ private theorem egress_round_tx_grant_trace
 
 private theorem blocking_tx_grant_trace
     {start out : State} {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     ∃ frames, TxGrantTrace driver now start.dev frames out.dev := by
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full drain => exact lower_drain_tx_grant_trace drain
   | ready drain turns =>
     obtain ⟨first, lower⟩ := lower_drain_tx_grant_trace drain
-    have transport : ∀ {entry finish : State} {marked after again : Bool},
-        UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) entry marked finish after again →
+    have transport : ∀ {entry finish : State} {marked after : Bool} {ended : EgressEnd},
+        UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) entry marked finish after ended →
         ∃ frames, TxGrantTrace driver now entry.dev frames finish.dev := by
-      intro entry finish marked after again run
+      intro entry finish marked after ended run
       induction run with
       | stop ran => exact egress_round_tx_grant_trace ran
       | next ran _ ih =>

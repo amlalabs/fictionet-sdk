@@ -243,7 +243,7 @@ theorem turn_header_sites_and_fresh
 lower step and renewed lower drain) records every reached native header read
 site at `s.ifaceState.stack.last_now`, preserves `last_now`, `LowerStackReady`,
 and `< U64.max`, and renews `IpPollClockReady` on every `.next` continuation
-(and on `.stop` with `resume = true`). -/
+(and on `.stop` when the phase resumes). -/
 theorem egress_round_header_sites_and_fresh
     {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -257,13 +257,13 @@ theorem egress_round_header_sites_and_fresh
         (∀ r ∈ reads, r.pollClock = s.ifaceState.stack.last_now) ∧
         out.ifaceState.stack.last_now = s.ifaceState.stack.last_now ∧
         IpPollClockReady out.ifaceState.stack
-    | .stop out _ resume =>
+    | .stop out _ ended =>
       ∃ reads : List (NativeHeaderReadSite R MB),
         (∀ r ∈ reads, r.pollClock = s.ifaceState.stack.last_now) ∧
         out.ifaceState.stack.last_now = s.ifaceState.stack.last_now ∧
         LowerStackReady out.ifaceState.stack ∧
         out.ifaceState.stack.last_now.val < U64.max ∧
-        (resume = true → IpPollClockReady out.ifaceState.stack) := by
+        (ended.resumes = true → IpPollClockReady out.ifaceState.stack) := by
   unfold egressRound egressRoundBody at round
   obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
   obtain ⟨due, _, round⟩ := Library.bind_ok_inv round
@@ -330,16 +330,16 @@ theorem until_run_header_sites_and_fresh
     {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {s out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-    {before changed resume : Bool}
+    {before changed : Bool} {ended : EgressEnd}
     (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
-      s before out changed resume)
+      s before out changed ended)
     (ready : IpPollClockReady s.ifaceState.stack) :
     ∃ reads : List (NativeHeaderReadSite R MB),
       (∀ r ∈ reads, r.pollClock = s.ifaceState.stack.last_now) ∧
       out.ifaceState.stack.last_now = s.ifaceState.stack.last_now ∧
       LowerStackReady out.ifaceState.stack ∧
       out.ifaceState.stack.last_now.val < U64.max ∧
-      (resume = true → IpPollClockReady out.ifaceState.stack) := by
+      (ended.resumes = true → IpPollClockReady out.ifaceState.stack) := by
   induction run with
   | stop done =>
     exact egress_round_header_sites_and_fresh done ready
@@ -380,7 +380,7 @@ theorem until_blocked_run_header_sites_and_fresh
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
     {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     (ready : LowerStackReady start.ifaceState.stack)
     (clockBound : start.ifaceState.stack.last_now.val < U64.max) :
     ∃ reads : List (NativeHeaderReadSite R MB),
@@ -388,6 +388,7 @@ theorem until_blocked_run_header_sites_and_fresh
       out.ifaceState.stack.last_now = start.ifaceState.stack.last_now ∧
       LowerStackReady out.ifaceState.stack ∧
       out.ifaceState.stack.last_now.val < U64.max := by
+  refine run.keeps (fun run => ?_) fun _ kept => kept
   cases run with
   | full lower ended =>
     obtain ⟨_, hNow, hLower, hBound⟩ := until_blocked_full_no_header_reads lower ended ready clockBound

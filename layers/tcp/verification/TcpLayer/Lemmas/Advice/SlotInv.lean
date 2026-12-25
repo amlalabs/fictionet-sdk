@@ -1,8 +1,10 @@
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Advice.RowMatch
 import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Late.AnsweredKept
 
 /-! # A slot's facts across a negative-advice entry
 
@@ -32,12 +34,19 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+/-- The entries of the log extended by the advice entry. -/
+theorem entries_snoc_advice (inc : Inc Msg) (t : Nat) :
+    entries ({ inc with own := inc.own ++ [.entry (.negativeAdvice t)] } : Inc Msg).log =
+      entries inc.log ++ [.negativeAdvice t] := by
+  show entries (inc.carried ++ (inc.own ++ [.entry (.negativeAdvice t)])) = _
+  rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
+  rfl
+
 /-- The log extended by the advice entry has the same protocol events. -/
 theorem proto_snoc_advice (inc : Inc Msg) (t : Nat) :
     ({ inc with own := inc.own ++ [.entry (.negativeAdvice t)] } : Inc Msg).proto = inc.proto := by
-  show proj (entries (inc.carried ++ (inc.own ++ [.entry (.negativeAdvice t)]))) =
-    proj (entries (inc.carried ++ inc.own))
-  rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry, proj_snoc]
+  show proj (entries _) = proj (entries inc.log)
+  rw [entries_snoc_advice, proj_snoc]
 
 /-- **The slot's facts across a negative-advice entry.** -/
 theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -45,7 +54,7 @@ theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv
     {init : List (Inc Msg)} {inc : Inc Msg} {t : Nat}
     {pair : Lookup.Pair AddressesRoutes.Address}
     (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
-    (notListen : row.state ≠ .Listen)
+    (notListen : row.state ≠ .Listen) (dated : clk.val ≤ t)
     (hcs : cs (slotRecordId i row) = init ++ [inc])
     (hcs' : cs' (slotRecordId i row) =
       init ++ [{ inc with own := inc.own ++ [.entry (.negativeAdvice t)] }])
@@ -66,13 +75,9 @@ theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv
     have oldLast : (cs (slotRecordId i row)).getLast? = some inc := by rw [hcs]; simp
     exact ⟨(Option.some.inj hlast).symm, hst, oldLast, TcpLayerTopTimersTickNow.rmi_last_of_slot h hst oldLast⟩
   have wf := h.slot_wf
-  refine {
+  refine { h with
     toRowClauses := h.toRowClauses.frame [] (by intro p _; cases p <;> rfl)
       (by intro f hf; cases f <;> exact absurd hf (by decide))
-    row_now_le := h.row_now_le
-    row_ecn_hold_clock := h.row_ecn_hold_clock
-    row_fresh_isn := h.row_fresh_isn
-    reports_owed_sound := h.reports_owed_sound
     advice_owed_sound := fun impossible => absurd impossible (by decide)
     slot_wf := ?_
     reopen_saved_sync := fun c ha => h.reopen_saved_sync inc (back c ha).2
@@ -80,24 +85,29 @@ theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv
     persist_floor := fun c ha => h.persist_floor inc (back c ha).2
     persist_at_una := fun c ha => h.persist_at_una inc (back c ha).2
     time_wait_exact := ?_
-    time_wait_only := h.time_wait_only
-    user_timeout_valid := h.user_timeout_valid
-    idle_positive_and_eligible := h.idle_positive_and_eligible
-    idle_deadlines_exact := h.idle_deadlines_exact
-    rtt_min_floor := h.rtt_min_floor
-    timers_wake_eq := h.timers_wake_eq
     owed_conn_replies := ?_
     active_open_syn_due := fun c ha => h.active_open_syn_due inc (back c ha).2
     ack_deadline_armed := ?_
     unacked_rto_armed := ?_
     unacked_retransmit_armed := fun c ha => h.unacked_retransmit_armed inc (back c ha).2
     zwp_armed := ?_
+    window_waits := fun c ha => by
+      rw [(back c ha).1, show entries inc'.log = entries inc.log ++ [.negativeAdvice t] by
+        change entries (inc.carried ++ (inc.own ++ _)) = _
+        rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]; rfl]
+      have old := (back c ha).2
+      exact ((h.window_waits inc old).at_slot h.slot_wf h.row_now_le old.1 old.2.2 (by simp [WaitQuiet])
+        (by simpa [Entry.time] using dated)).of_frame id
     fin_queued_progress := fun c ha => h.fin_queued_progress inc (back c ha).2
     fin_queued_ready := fun c ha => h.fin_queued_ready inc (back c ha).2
     text_kept := fun c ha => (h.text_kept inc (back c ha).2).of_frame id
-    resend_kept := fun c ha => (h.resend_kept inc (back c ha).2).of_frame id
+    resend_kept := fun c ha => by
+      obtain ⟨rfl, old⟩ := back c ha
+      exact (h.resend_kept inc old).of_frame id
+        (blocked := fun held => .inr (held.frame_fields rfl rfl rfl rfl rfl rfl rfl rfl rfl))
+        (answered := TcpLayerLetGo.answered_kept (entries_snoc_advice inc t) (by simp)
+          (by rw [hproto]; exact fun _ => id))
     unsent_progress := fun c ha => h.unsent_progress inc (back c ha).2
-    pending_reset_tracked := h.pending_reset_tracked
     pending_report_pullable := fun c ha pending => by
       obtain ⟨rfl, _⟩ := back c ha
       exact (pending hrm'.no_pending_obl).elim }

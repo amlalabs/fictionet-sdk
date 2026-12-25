@@ -8,9 +8,9 @@ import RfcFormTcpUniqAccepted
 /-! # The wake comes no later than the first keep-alive is due
 
 Under every reading of the log, of an established connection that the application did not close, with
-nothing outstanding and no keep-alive unanswered: the wake is not later than the keep-alive interval after
-its last segment or user call (RFC 9293 3.8.4), unless the layer below put the connection off at the
-host's clock. -/
+nothing outstanding and no keep-alive unanswered: the wake is not later than the keep-alive interval and a
+millisecond after its last segment or user call (RFC 9293 3.8.4), unless the layer below put the
+connection off at the host's clock. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -62,12 +62,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {w : U64}
 
-/-- The first keep-alive of a row goes no later than its interval after the timer's start. -/
+/-- The first keep-alive of a row goes no later than its full interval after the timer's start. -/
 private theorem deadline_le {row : conn.Conn Bf Rn} (state : TcpEffect.KeepAliveEligible row.state)
     (on : row.keep_alive_ms ≠ seq.FAR) (empty : row.send.max = row.send.una)
     (owes : row.keep_alive_owed = .No) (first : row.probes_unanswered.val = 0)
     (last : row.last_keep_alive = seq.FAR) :
-    keepAliveDeadline row ≤ row.keep_alive_from.val + row.keep_alive_ms.val := by
+    keepAliveDeadline row ≤ row.keep_alive_from.val + TcpEffect.fullMs row.keep_alive_ms.val := by
   unfold keepAliveDeadline
   rcases state with state | state | state <;>
     simp only [state, on, empty, owes, first, last, ne_eq, not_true_eq_false, Bool.true_eq_false,
@@ -117,7 +117,7 @@ private theorem state_of_established {own : Nat → List (Inc Msg)}
   | LastAck => exact (fin (.inr (.inr (.inr (.inl state))))).elim
   | TimeWait => exact (fin (.inr (.inr (.inr (.inr state))))).elim
 
-/-- The wake is not later than the interval after `t`, when nothing moved after `t`. -/
+/-- The wake is not later than the interval and a millisecond after `t`, when nothing moved after `t`. -/
 theorem wake_before_keep_alive (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (run : (tcpTakes mem).LayerInst.wake s = ok w) {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -129,7 +129,7 @@ theorem wake_before_keep_alive (rel : TcpTopRel mem laws config key cookieKey de
     (open_ : (entries inc.log).any Entry.closeCall = false)
     (first : keepAlivesUnanswered inc.agreed inc.proto = 0) {t : Nat}
     (moved : ∀ e ∈ entries inc.log, Moves e → e.time ≤ t) :
-    w.val ≤ t + (keepAliveNow tcpEndpointConfig (entries inc.log)).2 ∨
+    w.val ≤ t + (keepAliveNow tcpEndpointConfig (entries inc.log)).2 + 1 ∨
       TcpTop.PutOff mem s nm := by
   obtain ⟨own, reads₀, rows, notBefore, -⟩ := rel.witness
   have synced : phase inc.agreed inc.proto ≠ .start := by
@@ -200,6 +200,7 @@ theorem wake_before_keep_alive (rel : TcpTopRel mem laws config key cookieKey de
         exact ⟨e, List.mem_of_getElem? at_, segment⟩) movedOwn
     have bound := moved e there moves
     have due := deadline_le state onRow rest owes (by omega) (last (no_keepAlive_time first₀))
+    unfold TcpEffect.fullMs at due
     have at_ := (armed idleOn).1
     have wakes := notBefore.timers_wake_eq i row active.1
     omega

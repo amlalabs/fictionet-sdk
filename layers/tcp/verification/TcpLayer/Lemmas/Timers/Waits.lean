@@ -47,6 +47,23 @@ theorem Waits.of_text {row : conn.Conn B E}
 theorem Waits.of_queued {row : conn.Conn B E} (queued : row.incarnation.send.fin = .Queued) :
     Waits row := .inr (TcpEffect.finUnsent_queued row queued)
 
+/-- What waits still waits with more text, or when SND.NXT goes back. -/
+theorem Waits.mono {before after : conn.Conn B E} (waits : Waits before)
+    (len : before.send_buffer.len.val ≤ after.send_buffer.len.val)
+    (flight : after.incarnation.send.next.val - after.incarnation.send.una.val ≤
+      before.incarnation.send.next.val - before.incarnation.send.una.val)
+    (fin : after.incarnation.send.fin = before.incarnation.send.fin)
+    (sent : ∀ at_, before.incarnation.send.fin = .Sent at_ → before.incarnation.send.next.val ≤ at_.val →
+      after.incarnation.send.next.val ≤ at_.val) : Waits after := by
+  unfold Waits TcpEffect.finUnsent at *
+  rw [fin]
+  refine waits.imp (by omega) fun unsent => ?_
+  cases phase : before.incarnation.send.fin with
+  | Sent at_ =>
+    rw [phase] at unsent
+    exact decide_eq_true (sent at_ phase (of_decide_eq_true unsent))
+  | _ => simp_all
+
 /-- An acknowledged FIN is not still to go. -/
 theorem finUnsent_acked {row : conn.Conn B E} {at_ : U64}
     (sent : row.incarnation.send.fin = .Sent at_) (acked : at_.val < row.incarnation.send.una.val)

@@ -340,7 +340,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.send.wl2 = ack;
             self.incarnation.state = State::Established;
             self.syn_acked(&seg);
-            self.start_wait();
             self.changed = true;
             self.incarnation.ack_owed = true;
             self.offer_window();
@@ -2298,8 +2297,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// [`record_window`](Self::record_window). Else SND.WND, an offset from
     /// SND.UNA (section 3.10.7.4), stays as it was taken, and `window`
     /// shrinks by the octets acknowledged, so its right edge stays the one
-    /// the peer offered with it (section 3.8.6). Text or a FIN left
-    /// waiting starts the persist timer.
+    /// the peer offered with it (section 3.8.6). Then what waits does so
+    /// from here ([`start_wait`](Self::start_wait)): the predicted paths
+    /// (`Tcp::take_predicted`, `Tcp::take_predicted_state_ack`) end without
+    /// `arrive_row_with_mtu`, which starts the wait of every other segment.
     #[inline]
     pub(crate) const fn take_window(&mut self, position: u64, una: u64, ack: u64, window: u64) {
         let before = self.incarnation.send.window;
@@ -2326,8 +2327,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.update_window_scaled(position, ack, window);
     }
 
-    /// The scaled `window` of a segment that acknowledges nothing new: text
-    /// or a FIN it left waiting starts the persist timer, as in
+    /// The scaled `window` of a segment that acknowledges nothing new. What
+    /// waits does so from here, for `Tcp::take_predicted`, as in
     /// [`take_window`](Self::take_window).
     #[inline]
     pub(crate) const fn update_window_scaled(&mut self, position: u64, ack: u64, window: u64) {

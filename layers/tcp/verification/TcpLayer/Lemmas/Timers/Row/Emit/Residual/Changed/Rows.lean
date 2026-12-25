@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentAckStep
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.InitialNoneSent
+import TcpLayer.Lemmas.Timers.Row.Emit.SentDeferredFirst
 import TcpLayer.Lemmas.Timers.Row.Emit.SentFlightOfSlot
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Reads
@@ -129,7 +130,9 @@ theorem changedRows_after_emit
     (h_closing_no_queued : row.state = .Closing → row.send.una = row.send.iss →
       row.send.fin ≠ conn.Fin.Queued)
     (htext_acked : 0 < s'.built.plan.text.val →
-      row.incarnation.send.iss.val < row.incarnation.send.una.val) :
+      row.incarnation.send.iss.val < row.incarnation.send.una.val)
+    (starts : 0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
+      row.send.una.val ≤ s'.built.plan.seq.val) :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
@@ -623,7 +626,8 @@ theorem changedRows_after_emit
             exact (⟨post.wf htext_acked, post.beforeSyn (hRows.slot_wf at_ row hslot).planning.beforeSyn⟩ :
               PlanningFlightWf (runsLaw laws) row').slot,
           TcpLayerTopTimersRowEmit.initial_none_sent hwf0.initial_none f_rto_lo hsent hspan htext_acked hcore.send_iss_eq,
-          fun h => absurd h hnl'⟩
+          .of_live hnc' hnl',
+          TcpLayerTopTimersRowEmit.deferred_first_sent hwf0.deferred_first ready hsent hcur starts⟩
         · -- `SackBoardInv`
           obtain ⟨sb1, sb2, sb3⟩ := w_sack
           refine ⟨by rw [hcore.sacked_eq]; exact sb1, by rw [hcore.sacked_eq]; exact sb2, fun r hr => ?_⟩

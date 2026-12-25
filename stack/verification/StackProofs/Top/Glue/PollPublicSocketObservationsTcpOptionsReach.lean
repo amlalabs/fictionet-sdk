@@ -1,3 +1,4 @@
+import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpOptions
 import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import FictionetStack.Groups.sockets_tcp_TcpSockets_give
@@ -70,6 +71,8 @@ private theorem tcpGiveEach_keeps_entries {before after : TcpSocks}
     (run : sockets.tcp.TcpSockets.give_each tcp before socketName old next = ok after) :
     after.entries = before.entries := by
   unfold sockets.tcp.TcpSockets.give_each at run
+  obtain ⟨_, counted⟩ := StackEffect.counted_user_timeout_returns next.user_timeout_us
+  simp only [counted, Std.bind_ok] at run
   obtain ⟨delay, delayRun, run⟩ := Library.bind_ok_inv run
   obtain ⟨ts, tsRun, run⟩ := Library.bind_ok_inv run
   obtain ⟨nagle, nagleRun, run⟩ := Library.bind_ok_inv run
@@ -158,19 +161,19 @@ theorem TcpTableSettingsFit.set_options (entriesLaw : SliceLawful EntriesRef Ent
     | false =>
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨delay, delayRun, run⟩ := Library.bind_ok_inv run
-      obtain ⟨timeout, timeoutRun, run⟩ := Library.bind_ok_inv run
+      obtain ⟨timeout, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨keep, keepRun, run⟩ := Library.bind_ok_inv run
       let settings : sockets.tcp.Settings :=
         { ack_delay_ms := delay, timestamps := options.timestamps, nagle := options.nagle_enabled,
           hop_limit := hop, tos := options.tos, algorithm := options.congestion_control,
-          user_timeout_ms := timeout, keep_alive_ms := keep }
+          user_timeout_us := timeout, keep_alive_ms := keep }
       let next := { oldEntry with settings := settings }
       obtain ⟨entries, read, here⟩ := selected.entryAt
       obtain ⟨_, back, read', writable, _⟩ := entriesLaw before.entries
       obtain rfl := Library.ok_inj (read.symm.trans read')
       have readAt : entries[slot]? = some oldEntry := here
       simp only [writable, Std.bind_ok, Std.uncurry_apply_pair, core.slice.Slice.get_mut, readAt] at run
-      have nextFit : TcpSettingsFit next.settings := tcpSettingsFit_given timeoutRun keepRun delayRun
+      have nextFit : TcpSettingsFit next.settings := tcpSettingsFit_given keepRun delayRun
       have written : TcpTableSettingsFit tcp
           { before with entries := back (entries.set_opt slot (some next)) } :=
         fit.written entriesLaw writable rfl nextFit

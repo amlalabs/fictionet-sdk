@@ -49,6 +49,7 @@ theorem tcp_host_call_send_ignores_device_mtu
       simp only [Std.uncurry_apply_pair] at ran ⊢
       cases result with
       | Ok _ =>
+        simp only [TcpEffect.text_untimed_eq, Std.bind_ok] at ran ⊢
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
         exact ⟨same, rfl⟩
       | Err e =>

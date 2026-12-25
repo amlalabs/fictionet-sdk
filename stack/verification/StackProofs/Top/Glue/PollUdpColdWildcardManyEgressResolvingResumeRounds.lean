@@ -35,7 +35,7 @@ theorem ColdWildcardResolvingGuardedNativeLaws.toResumeLaws
       (fun idle => ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty idle c₀ facts₀ n ready)
       (ColdWildcardResolvingGuardedReports udp c₀ facts₀ n ready) := by
   refine ⟨fun run start => ?_, laws.expire, fun idle start before result history run start_ _ at_ => ?_, fun run start at_ => ?_,
-    laws.finish⟩
+    laws.textWaits, laws.finish⟩
   · have next := (laws.lowerDrain run start).run.2
     exact ⟨next, fun _ => next⟩
   · obtain ⟨final, reports, round⟩ :=
@@ -48,8 +48,8 @@ theorem ColdWildcardResolvingGuardedNativeLaws.toResumeLaws
     exact ⟨final, reports, pull, ready, atOut, extend⟩
 
 /-- `turnReady` is the stronger condition, needed inside a round only. The drain at the start of a phase
-gives it when the scheduler goes on, and the pull before a resume and the final
-sweep do without it. -/
+gives it when the scheduler goes on, and the pull before a resume, the wait of held
+text and the final sweep do without it. -/
 theorem ColdWildcardResolvingResumeLaws.of_guarded_rounds
     (drain : ∀ {start : State} {stack : Stack R MB} {dev : D} {before continues changed : Bool},
       LowerDrain driver now start.ifaceState.stack start.dev before stack dev continues changed → ready start →
@@ -65,6 +65,7 @@ theorem ColdWildcardResolvingResumeLaws.of_guarded_rounds
       sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok (handed, after) →
       ready start → history.At udp c₀ facts₀ n start.sockets →
       ready { start with sockets := { start.sockets with udp := after } })
+    (textWaits : TextWaitsKept tcp ready)
     (finish : ∀ {start : State} {set : Sockets} {swept : Bool},
       sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) →
       ready start → ready { start with sockets := set })
@@ -81,9 +82,10 @@ theorem ColdWildcardResolvingResumeLaws.of_guarded_rounds
         ⟨fun _ _ => trivial, fun _ _ _ => trivial, fun _ _ _ => trivial, fun _ _ => trivial⟩ storage sendFacts run
         trivial at_
       pull := fun _ _ _ _ => trivial
+      textWaits := fun _ _ => trivial
       finish := fun _ _ => trivial }
   refine ⟨drain, expire, fun idle start before result history run _ start_ at_ => ?_,
-    @fun start set history run start_ at_ => ?_, finish⟩
+    @fun start set history run start_ at_ => ?_, textWaits, finish⟩
   · obtain ⟨final, reports, round⟩ :=
       coldWildcardResolving_guarded_egress_round rounds storage sendFacts run start_ at_
     obtain ⟨turn, atOut, extend⟩ := round.reached

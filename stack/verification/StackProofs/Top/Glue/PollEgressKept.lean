@@ -49,6 +49,10 @@ structure EgressKept (driver : device.Device D) (now : time.Instant) (tcp : sock
   pull : ∀ {s : State} {handed next}, Here s →
     sockets.udp.UdpSockets.pull_all udp s.sockets.udp s.ifaceState.stack.last_now = ok (handed, next) →
     Here { s with sockets := { s.sockets with udp := next } }
+  textWaits : ∀ {s : State} {host}, Here s →
+    fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host
+      s.ifaceState.stack.last_now = ok host →
+    Here { s with sockets := { s.sockets with tcp := { s.sockets.tcp with host } } }
 
 namespace EgressKept
 
@@ -198,12 +202,13 @@ private theorem round {s : State} {prior : Bool} {went : EgressAdvance State} (a
   · cases Library.ok_inj run; exact kept.here clocked
 
 private theorem phase {s out : State} {before changed resume : Bool} (at_ : Here s)
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) : Here out := by
-  have rounds {a b : State} {x y z : Bool}
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) : Here out := by
+  have rounds {a b : State} {x y : Bool} {z : EgressEnd}
       (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) a x b y z) : Turn a → Here b := by
     induction run with
     | stop ran => exact fun at_ => kept.round at_ ran
     | next ran _ ih => exact fun at_ => ih (kept.round at_ ran)
+  refine run.keeps (fun run => ?_) fun called at_ => kept.textWaits at_ called
   cases run with
   | full lower ended => exact kept.expire (kept.drain (face := s.ifaceState) lower at_) ended
   | ready lower turns => exact rounds turns (kept.drained at_ lower (kept.drain (face := s.ifaceState) lower at_))

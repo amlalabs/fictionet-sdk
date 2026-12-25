@@ -221,7 +221,7 @@ fn release_tcp_keeps_the_row_until_its_fin_wait_deadline() {
 
     // Two rows: the released client's and one free. Until the deadline
     // the free one is the only one a connection can take.
-    w.now = 129_999;
+    w.now = 130_000;
     w.settle();
     let spare = w.a.connect(server_end(), 0).unwrap();
     assert_eq!(

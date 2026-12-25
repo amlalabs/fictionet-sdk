@@ -117,10 +117,10 @@ theorem egress_loop_history_of_recovering_lower
           by intros; trivial) :
     ∃ final ops, final.concrete = out ∧ PollReach tcp udp api initial final.joined ∧
       TxDeviceTrace driver now start.concrete.dev ops out.dev ∧ inv final := by
-  obtain ⟨tcpIdle, mid, resume, queueChoice, blocking, tail⟩ := run
+  obtain ⟨tcpIdle, mid, resume, queueChoice, ⟨turned, _, blocking, settled, -⟩, tail⟩ := run
   let spec := stable tcpIdle queueChoice
-  have phase : ∃ final ops, final.concrete = mid ∧ PollReach tcp udp api initial final.joined ∧
-      TxDeviceTrace driver now start.concrete.dev ops mid.dev ∧ inv final := by
+  have phase : ∃ final ops, final.concrete = turned ∧ PollReach tcp udp api initial final.joined ∧
+      TxDeviceTrace driver now start.concrete.dev ops turned.dev ∧ inv final := by
     cases blocking with
     | full lower ended =>
       obtain ⟨point, ops, same, drained, trace, live⟩ :=
@@ -136,7 +136,7 @@ theorem egress_loop_history_of_recovering_lower
         rw [congrArg EgressState.dev same]
         exact trace
       exact .exact postReach postTrace live
-  obtain ⟨final, ops, same, reached, tx, live⟩ := phase
+  obtain ⟨final, ops, same, reached, tx, live⟩ := spec.settled settled phase
   cases resume with
   | false =>
     cases tail

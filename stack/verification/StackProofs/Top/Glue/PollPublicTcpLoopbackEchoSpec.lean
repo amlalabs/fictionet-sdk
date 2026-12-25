@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAnchor
+import TcpLayer.Effect.Output.TextUntimed
 
 /-! # Constructive bare-IP loopback TCP echo over real `InterfaceOf.poll` steps
 
@@ -81,7 +82,9 @@ structure LoopbackTcpEchoWireSteps {serverPort clientPort : U16}
   clientRowSent : LoopbackTcpRow
   clientDataSegBytes : List UInt8
   poll1Prep : ∀ hostQ : AppVecTcpHost,
-    hostQ = { a.ss0.tcp.host with rows := loopbackTcpRowsOf a.serverRow0 clientRowQueued tail.extraRow } →
+    hostQ = { a.ss0.tcp.host with
+      text_untimed := a.ss0.tcp.host.text_untimed || TcpEffect.textUntimed clientRowQueued
+      rows := loopbackTcpRowsOf a.serverRow0 clientRowQueued tail.extraRow } →
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory hostQ 0#u64 =
       ok (some { len := 26#usize, requested := loopbackData26IpSend, least := 0#usize }, host1Prep)
   poll1Emit : ∀ out : Slice U8, out.length = 26 →

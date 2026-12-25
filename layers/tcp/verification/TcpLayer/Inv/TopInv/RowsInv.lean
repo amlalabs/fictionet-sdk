@@ -122,7 +122,7 @@ structure RowClauses {mem : memory.Memory M Bf Rn Rw Ow}
   rx_shift_eq :
     tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
-  retrans_limits_wf : row.retrans.r2_syn_ms = 180000#u64
+  retrans_limits_wf : row.retrans.r2_syn_ms = conn.r2SynMs
   next_rtt_default : row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   syn_una_iss_sync : HasFourTuple row.state →
     ((row.state = .SynSent ∨ row.state = .SynReceived) → row.send.una = row.send.iss) ∧
@@ -229,7 +229,7 @@ theorem RowsBody.rx_shift_eq (h : RowsBody mem laws config key cookieKey deviceM
         tcpShiftFor config.receive_bytes.val :=
   fun i row hs => (h.rows i row hs).rx_shift_eq
 theorem RowsBody.retrans_limits_wf (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) :
-    ∀ i row, SlotSome mem s i row → row.retrans.r2_syn_ms = 180000#u64 :=
+    ∀ i row, SlotSome mem s i row → row.retrans.r2_syn_ms = conn.r2SynMs :=
   fun i row hs => (h.rows i row hs).retrans_limits_wf
 theorem RowsBody.next_rtt_default (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) :
     ∀ i row, SlotSome mem s i row → row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT :=

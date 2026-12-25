@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Row.Emit.EcnHoldClock
+import TcpLayer.Lemmas.Timers.Row.Emit.SentTimersPast
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.EmitObsKeptBase
@@ -145,11 +146,11 @@ theorem timer_row_emit_plus
   obtain ⟨seg, hencs, _, hseq, hack, hdlen, hsyn, hfin, hrd_down⟩ :=
     TcpLayerTopTimersRowEmit.emit_row_wire_spec now hd at_ row inc.pair out out' rel prep selected
       rel' hslot hpair_eq hout'_len hwr
+  have past := (TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).2
   have hstepP := res.step hR hRowsP hNB hDue hslot hslot'' hcnt_eq hother_eq hs''_clk
     hs''_ro hs''_ao ready0 hfinOk0 hspan0 hrow_now0 hwr hsent hcore hcs_nm hrm0
     hencs hseq hack hdlen hsyn hfin ⟨_, rel'⟩
-    (TcpLayerTopTimersRowEmitResidual.PreparedRowPlan.of_prepare now hd at_ row hRows prep selected hslot) selected
-    (TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).2
+    (TcpLayerTopTimersRowEmitResidual.PreparedRowPlan.of_prepare now hd at_ row hRows prep selected hslot) selected past
   have hbuf : ∃ st, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
       row.send_buffer.storage = ok st :=
     ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩
@@ -594,14 +595,17 @@ theorem timer_row_emit_plus
               (row.cold_mask.val &&& conn.COLD_DEFERRED.val) from hcore.deferred_bit_eq] at hbit
           exact List.mem_append_left _ (hq.deferred_row_logged at_ row hslot hlive0 hbit)
         · exact List.mem_append_left _ (hq.deferred_row_logged j r0 hs_old hst0 hbit)
-      deferred_tw_live := fun j r0 hs0 hst0 hbit => by
+      deferred_timers := fun j r0 hs0 hst0 hbit => by
         rw [hs''_da]
         rcases TcpLayerTopFrameHost.slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, hs_old⟩
         · subst j; subst r0
           rw [show (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
               (row.cold_mask.val &&& conn.COLD_DEFERRED.val) from hcore.deferred_bit_eq] at hbit
-          exact hcore.deferredTwLive (hq.deferred_tw_live at_ row hslot hlive0 hbit)
-        · deferred_tw (hq.deferred_tw_live j r0 hs_old hst0 hbit)
+          have starts := (TcpLayerTopTimersRowEmitResidual.prepare_row_plan_facts laws now hd at_ row prep selected hslot).2.2.1 (runsLaw laws) ready0.iss_una
+            ((hRows.slot_wf at_ row hslot).connected ready0.live).una_le_next ready0.next_max
+          exact (hcore.timersPast hsent ready0 starts hci.clock_lt_far (past row hslot)).mono
+            (hq.put_off_le hci hslot hlive0 hbit)
+        · deferred_tw (hq.deferred_timers j r0 hs_old hst0 hbit)
       deferred_owed_imp := fun hm => by
         rw [hs''_dm] at hm; rw [hs''_ol]; exact hq.deferred_owed_imp hm
       deferred_mask_bits := by rw [hs''_dm]; exact hq.deferred_mask_bits

@@ -191,6 +191,8 @@ theorem loopback_native_take_peer_fin_with_readback
       loopbackFinalAckNet bytes .Taken false 0#u64 wire.decode wire.segment keep select atZero ready.state
       nowEq notDue notFar (open_fin_general server ready localFin wire.decoded wire.seg bytes wire.decodedSack wire.segFlags)
       nativeRow
+  rw [TcpLayerAnswers.no_wait_row ((congrArg ring.Ring.len actual.sendRing).trans ready.sendEmpty)
+    (.of_none (readback.fin.trans localFin))] at at0
   have table := updated_server_rows host.rows rowsAfter server client after extra rows count at0 other
   rw [table] at general
   have length : Slice.len bytes = 20#usize :=

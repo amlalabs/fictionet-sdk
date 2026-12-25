@@ -142,6 +142,12 @@ def enterSackEcnState (self self4 : conn.Conn B E) : conn.EcnState :=
       cwr_owed := true,
       reduced_until := self.incarnation.send.max }
 
+/-- The hold of an ECN-Echo stays. -/
+theorem enterSackEcnState_hold (self self4 : conn.Conn B E) :
+    (enterSackEcnState self self4).timer_hold = self4.incarnation.ecn.timer_hold := by
+  unfold enterSackEcnState
+  split <;> rfl
+
 /-- The connection passed to `refresh_cold_mask`: `resend := First`, updated
 ECN state, and `rxt := send.una`. -/
 def enterSackPreRefresh (self self4 : conn.Conn B E) : conn.Conn B E :=
