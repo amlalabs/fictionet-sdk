@@ -242,13 +242,7 @@ fn checksum(source: u128, destination: u128, message: &[u8]) -> u16 {
     !(sum as u16)
 }
 
-pub(crate) fn icmp6(
-    to: [u8; 6],
-    from: [u8; 6],
-    source: u128,
-    destination: u128,
-    message: &[u8],
-) -> Vec<u8> {
+fn icmp6(to: [u8; 6], from: [u8; 6], source: u128, destination: u128, message: &[u8]) -> Vec<u8> {
     let mut m = message.to_vec();
     let sum = checksum(source, destination, &m);
     m[2..4].copy_from_slice(&sum.to_be_bytes());
@@ -265,11 +259,11 @@ pub(crate) fn icmp6(
     f
 }
 
-pub(crate) fn peer_mac(k: u8) -> [u8; 6] {
+fn peer_mac(k: u8) -> [u8; 6] {
     [2, 0, 0, 0, 1, k]
 }
 
-pub(crate) fn peer6(k: u8) -> u128 {
+fn peer6(k: u8) -> u128 {
     0xfe80_0000_0000_0000_0000_0000_0000_0100 | u128::from(k)
 }
 
