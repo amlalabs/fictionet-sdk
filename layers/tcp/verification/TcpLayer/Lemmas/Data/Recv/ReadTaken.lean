@@ -10,7 +10,7 @@ It gives the first unread octets, as many as `out` holds, leaves the rest of `ou
 the row with `consume`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
-open TcpLayerTopInv TcpLayerTopDataRing
+open TcpLayerTopInv TcpLayerTopDataRing TcpLayerStepClock
 
 set_option autoImplicit false
 
@@ -18,7 +18,7 @@ namespace TcpLayerTopDataRecv
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
 
-theorem read_taken (s : Tcp M Bf Rn Rw Ow) {place : Usize} {out : Slice U8} {row : conn.Conn Bf Rn}
+theorem read_taken (s : Tcp M Bf Rn Rw Ow) (now : U64) {place : Usize} {out : Slice U8} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows place = ok (some row, back))
     (owned : row.orphaned = false) (some_ : row.recv_buffer.len > 0#usize) (room : out.length ≠ 0)
@@ -27,8 +27,8 @@ theorem read_taken (s : Tcp M Bf Rn Rw Ow) {place : Usize} {out : Slice U8} {row
     (scale : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 →
       row.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ count row' written,
-      stream.Tcp.read_recv_at mem s place out =
-        ok (.Ok (count, row'.owes), { s with rows := back (some row') }, written) ∧
+      stream.Tcp.read_recv_at mem s now place out =
+        ok (.Ok (count, row'.owes), { s with clock := effNow s now, rows := back (some row') }, written) ∧
       user.Conn.consume mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row count = ok row' ∧
       0 < count.val ∧ count.val = min (Slice.len out).val row.recv_buffer.len.val ∧

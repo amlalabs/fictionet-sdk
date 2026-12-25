@@ -426,7 +426,7 @@ theorem chain_heldOn {s : layer.Chain L U Rq' Rq N}
 and every record the upper layer handed up from that unit let go (`lost`). `hand` is asked of that unit
 alone. -/
 theorem chain_held {headerUp : Option (U → Prop)} (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp) 
+    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
     {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)} {s₁ : L} (now : U64) (hok : okT now) (b : Bl)
@@ -470,7 +470,7 @@ theorem chain_held {headerUp : Option (U → Prop)} (lessons : HeldLessons lo up
         have canUp : ∃ t now b y t', up.arrive t now b = ok (.Up y, t') :=
           ⟨s.upper, now, x, y, s₂, e₂⟩
         obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er j₁ (j₂ (by intro c; cases c))
-        refine ⟨l', u', ?_, [Told.record y], 
+        refine ⟨l', u', ?_, [Told.record y],
           .inr ⟨x, _, s₂, eo, e₂, rfl⟩, _, _, il, iu,
           ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.held_through, et, rel, eo, e₂, er]

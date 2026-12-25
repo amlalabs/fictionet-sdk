@@ -149,7 +149,7 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm_with_server_name
         rw [continuity.native.hostDeferredMask, reachedHost]; exact p4.hostDeferredMask)
     (by change after.sockets.tcp.host.reports_owed = _
         rw [continuity.native.hostReportsOwed, reachedHost]; exact p4.hostReportsOwed)
-    clock
+    clock continuity.native.tcpNow
     (by change after.sockets.tcp.host.turn = 2#usize
         rw [continuity.native.hostTurn, reachedHost]; exact p4.hostNativeTurn)
     (by change after.sockets.tcp.host.device_mtu = _

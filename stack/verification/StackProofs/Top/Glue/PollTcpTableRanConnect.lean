@@ -16,7 +16,6 @@ namespace StackGlue.Poll
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
-    {timed : Bool}
 
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
@@ -49,11 +48,11 @@ theorem tcp_open_active_once_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks
     (v6 : ∀ a, ends.remote.address = .V6 a → TcpProtoSpec.HostCalls.tcpV6Device mtu)
     (run : sockets.tcp_calls.TcpSockets.open_active_once tcp ts at_ ends = ok (result, ts')) :
     ∃ calls, tcpOpenActiveOnceCalls tcp ts at_ ends = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
+      TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
   unfold sockets.tcp_calls.TcpSockets.open_active_once at run
   obtain ⟨⟨said, host⟩, called, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
-  have opened : TcpTableRanCalls tcp laws mtu opens timed ts
+  have opened : TcpTableRanCalls tcp laws mtu opens ts
       [(.inl (.OpenActive at_ ends.local.address ends.local.port ends.remote.address ends.remote.port, tcpNoOctets),
         .inl (said, []))] { ts with host } := .of_open_active set v6 asked called
   cases said with
@@ -100,7 +99,7 @@ theorem tcp_retry_ephemeral_calls (law : RowsLawful TcpRows) {at_ : Usize} {coun
       (∀ a, ends.remote.address = .V6 a → TcpProtoSpec.HostCalls.tcpV6Device mtu) →
       sockets.tcp_calls.TcpSockets.retry_ephemeral_loop tcp ts at_ ends tries = ok (result, ts') →
       ∃ calls, tcpRetryEphemeralCalls tcp ts at_ ends tries = ok calls ∧
-        TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
+        TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
   intro left
   induction left with
   | zero =>
@@ -180,14 +179,14 @@ theorem tcp_open_active_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at
     (v6 : ∀ a, ends.remote.address = .V6 a → TcpProtoSpec.HostCalls.tcpV6Device mtu)
     (run : sockets.tcp_calls.TcpSockets.open_active tcp ts at_ ends drawn = ok (result, ts')) :
     ∃ calls, tcpOpenActiveCalls tcp ts at_ ends drawn = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
+      TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
   unfold sockets.tcp_calls.TcpSockets.open_active at run
   obtain ⟨⟨opened, ts1⟩, open_, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
   obtain ⟨first, firstNamed, ran⟩ := tcp_open_active_once_calls (laws := laws) (mtu := mtu) law asked set v6 open_
   have once : (drawn && tcpEndsTaken opened) = false → ok (opened, ts1) = ok (result, ts') →
       ∃ calls, tcpOpenActiveCalls tcp ts at_ ends drawn = ok calls ∧
-        TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
+        TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
     intro no same
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj same
     exact ⟨first, by simp only [tcpOpenActiveCalls, firstNamed, open_, Std.bind_ok, no, Bool.false_eq_true,
@@ -301,7 +300,7 @@ theorem public_tcp_connect_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} 
     (asked : ∀ at_, sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_) → opens at_)
     (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx remote endpoint = ok (result, ts', cx')) :
     ∃ calls, tcpConnectCalls tcp ts h cx remote endpoint = ok calls ∧
-      TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
+      TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
   have quiet : ∀ {answer : core.result.Result Unit sockets.tcp.ConnectError} {one : TcpSocks} {context},
       ok (answer, one, context) = ok (result, ts', cx') → ts' = one :=
     fun same => (Prod.mk.inj (Library.ok_pair_inj same).2).1.symm
@@ -362,7 +361,7 @@ theorem public_tcp_connect_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} 
         obtain ⟨ts1, aborted, run⟩ := Library.bind_ok_inv run
         obtain ⟨first, firstNamed, ran1⟩ : ∃ first,
             (if tcpConnectAborts state then tcpAbortBeforeOpenCalls tcp ts at_ else ok []) = ok first ∧
-              TcpTableRanCalls tcp laws mtu opens timed ts first ts1 := by
+              TcpTableRanCalls tcp laws mtu opens ts first ts1 := by
           have aborted' := aborted
           split at aborted'
           next yes =>
@@ -380,9 +379,9 @@ theorem public_tcp_connect_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} 
         unfold Tcp.set_device_mtu at sets
         cases Library.ok_inj sets
         have set : cx1.device_ip_mtu = mtu := kept.trans device
-        have ran12 : TcpTableRanCalls tcp laws mtu opens timed ts first
+        have ran12 : TcpTableRanCalls tcp laws mtu opens ts first
             { ts1 with host := { ts1.host with device_mtu := cx1.device_ip_mtu } } := by
-          have all := ran1.trans (⟨.nil _, .inr set, rfl⟩ : TcpTableRanCalls tcp laws mtu opens timed ts1 []
+          have all := ran1.trans (⟨.nil _, .inr set, rfl⟩ : TcpTableRanCalls tcp laws mtu opens ts1 []
             { ts1 with host := { ts1.host with device_mtu := cx1.device_ip_mtu } })
           rwa [List.append_nil] at all
         obtain ⟨⟨opened, ts2⟩, open_, run⟩ := Library.bind_ok_inv run

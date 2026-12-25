@@ -48,23 +48,23 @@ theorem closes_all_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall close
   cases (right cs reads).1 held_nil
 
 /-- `Tcp::write_send_at` that says it took everything, whatever the place. -/
-def takesAll : Fns := fun mem => { stackFns mem with writeAt := fun s _ data => ok (.Ok (Slice.len data), s) }
+def takesAll : Fns := fun mem => { stackFns mem with writeAt := fun s _ _ data => ok (.Ok (Slice.len data), s) }
 
 theorem takes_all_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall takesAll := by
   intro claim
   obtain ⟨Rel, -, ⟨-, -, write, -⟩, -⟩ := of_new_host claim
-  obtain ⟨o, s', run, free, -⟩ := write 0#usize (Slice.new U8)
+  obtain ⟨o, s', run, free, -⟩ := write 0#u64 0#usize (Slice.new U8)
   obtain ⟨-, why, refused⟩ := free fun _ _ => held_nil
   cases (Prod.mk.inj (Library.ok_inj run)).1.trans refused
 
 /-- `Tcp::read_recv_at` that gives one octet, whatever the place. -/
 def givesOne : Fns := fun mem =>
-  { stackFns mem with readAt := fun s _ out => ok (.Ok (1#usize, false), s, out) }
+  { stackFns mem with readAt := fun s _ _ out => ok (.Ok (1#usize, false), s, out) }
 
 theorem gives_one_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall givesOne := by
   intro claim
   obtain ⟨Rel, -, ⟨-, -, -, read⟩, -⟩ := of_new_host claim
-  obtain ⟨o, s', out', run, -, free, -⟩ := read 0#usize (Slice.new U8)
+  obtain ⟨o, s', out', run, -, free, -⟩ := read 0#u64 0#usize (Slice.new U8)
   cases (Prod.mk.inj (Library.ok_inj run)).1.trans (free fun _ _ => held_nil).2.1
 
 /-- `Tcp::row_state` that names LISTEN for every place. -/

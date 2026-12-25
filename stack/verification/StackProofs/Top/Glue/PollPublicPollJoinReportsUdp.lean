@@ -83,7 +83,7 @@ private theorem one_noted {sizes : Usize × Usize} (at_ : PayloadsAt mtu sizes) 
       cases result with
       | Refused why =>
         refine .noted ((udpNoted_one before row _).symm.trans run) fun slot => ?_
-        by_cases same : row = slot <;> cases why <;> 
+        by_cases same : row = slot <;> cases why <;>
           simp [StackAccept.errorsOn, same, udpRefusalError,
             fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6]
       | _ => exact quiet rfl fun _ => rfl

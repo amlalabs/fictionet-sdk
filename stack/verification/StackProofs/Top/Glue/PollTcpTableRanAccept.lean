@@ -17,7 +17,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-  {udp : sockets.UdpMemory UM UE U P Rows Addr} {mtu : U32} {timed : Bool}
+  {udp : sockets.UdpMemory UM UE U P Rows Addr} {mtu : U32}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpRows" =>
@@ -61,7 +61,7 @@ theorem ListenFreshRun.calls {laws : _} (law : RowsLawful TcpRows) {ss ss' : Soc
     {result : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError}
     (arm : ListenFreshRun tcp udp ss endpoint options result ss') :
     ∃ calls, tcpListenFreshCalls tcp udp ss endpoint options = ok calls ∧
-      TcpTableRanCalls tcp laws mtu (fun _ => True) timed ss.tcp calls ss'.tcp ∧ ss' = { ss with tcp := ss'.tcp } := by
+      TcpTableRanCalls tcp laws mtu (fun _ => True) ss.tcp calls ss'.tcp ∧ ss' = { ss with tcp := ss'.tcp } := by
   cases arm with
   | full add =>
     exact ⟨[], by simp only [tcpListenFreshCalls, add, Std.bind_ok], public_tcp_add_calls add, tcp_add_only add⟩
@@ -127,7 +127,7 @@ theorem public_tcp_accept_calls {laws : _} (law : RowsLawful TcpRows) {ss ss' : 
     {answer : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError}
     (run : sockets.listener.SocketSet.accept tcp udp ss listener = ok (answer, ss', kept)) :
     ∃ calls, tcpAcceptCalls tcp udp ss listener = ok calls ∧
-      TcpTableRanCalls tcp laws mtu (fun _ => True) timed ss.tcp calls ss'.tcp ∧ ss' = { ss with tcp := ss'.tcp } := by
+      TcpTableRanCalls tcp laws mtu (fun _ => True) ss.tcp calls ss'.tcp ∧ ss' = { ss with tcp := ss'.tcp } := by
   cases accept_run run with
   | unarmed row arm =>
     obtain ⟨calls, named, done⟩ := arm.calls (laws := laws) (mtu := mtu) law
