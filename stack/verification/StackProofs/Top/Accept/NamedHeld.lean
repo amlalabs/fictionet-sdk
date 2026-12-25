@@ -26,14 +26,14 @@ structure NamedHeld (m : PublicModel p) (g : Program) : Prop where
   taught : ∀ address mac clock, .directLearn4 address mac clock ∈ m.linkLog → (address.val, mac.val) ∈ g.named
   came : ∀ frame, .below frame ∈ m.linkEvents → frame.bytes.val ∈ g.got.map Prod.snd
 
-variable {before after : p.State} {call : PublicCall p before after} {m next inside : PublicModel p}
+variable {before after : p.State} {call : PublicCall p before after} {m next mid : PublicModel p}
   {seen part : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
   {g told : Program} {shown : Step}
 
 /-- **A frame Link took by the end of a first part of the call** came before the call or in it. -/
 theorem NamedHeld.came_inside (held : NamedHeld m g) (ordered : call.Ordered m next seen entries calls)
     (ran : RunStepOf call shown) (limit : g.limit = before.ifaceState.stack.link.receive_limit) (first : part <+: seen)
-    (follows : m.Follows part inside) {frame} (there : .below frame ∈ inside.linkEvents) :
+    (follows : m.Follows part mid) {frame} (there : .below frame ∈ mid.linkEvents) :
     frame.bytes.val ∈ g.got.map Prod.snd ++ shown.read := by
   rcases List.mem_append.mp (follows.linkEvents ▸ there) with old | new
   · exact List.mem_append_left _ (held.came frame old)
@@ -47,7 +47,7 @@ frames read. -/
 theorem NamedHeld.inside (held : NamedHeld m g) (ordered : call.Ordered m next seen entries calls)
     (low : call.LowerShown seen) (ran : RunStepOf call shown)
     (limit : g.limit = before.ifaceState.stack.link.receive_limit) (first : part <+: seen)
-    (follows : m.Follows part inside) {pair : Nat × List U8} (named : Named inside.linkLog inside.linkEvents pair) :
+    (follows : m.Follows part mid) {pair : Nat × List U8} (named : Named mid.linkLog mid.linkEvents pair) :
     (∃ a mac, shown.call = .learn4 a mac ∧ pair = (a.val, mac.val)) ∨
       pair ∈ g.named ++ (g.got.map Prod.snd ++ shown.read).filterMap claims := by
   rcases named with ⟨address, mac, clock, there, rfl⟩ | ⟨frame, there, claimed⟩

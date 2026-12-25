@@ -32,7 +32,7 @@ theorem steps_wrote {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (listed
     rw [wrote, (deviceLists_unique native walk.order.1).2.1, wroteIn, deviceWrites, List.map_filterMap]
     exact List.filterMap_congr fun e _ => by cases e <;> rfl
   rw [same, List.forall₂_map_right_iff]
-  exact walk.writes.imp fun _ write wrote => ⟨write.1, write.2, wrote, rfl⟩
+  exact walk.writes.imp fun _ write wrote => ⟨_, write.2, wrote.2, rfl⟩
 
 /-- A call of a layer that writes is under the step of a row. -/
 theorem row_of_writing {rows : List (PublicStepRow p)} {by_ : IpStepKind p.TransportTurn × IpCallAt p.R p.MB}

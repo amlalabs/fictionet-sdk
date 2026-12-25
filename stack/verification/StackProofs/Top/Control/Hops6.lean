@@ -29,7 +29,7 @@ theorem AccountedLog.hops6 (run : AccountedLog c₀ start log st) (begins : ∀ 
       exact orderedFirstHop_six first (before.gateways (c₀ := c₀)) before.routes long
     | none =>
       cases e with
-      | evolved e => cases e <;> first | (cases is_; done) | (cases rule; done)
+      | evolved e => cases e <;> first | (cases is_; done) | cases rule
       | _ => cases rule
 
 end StackGlue.Poll
