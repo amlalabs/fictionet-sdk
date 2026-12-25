@@ -42,7 +42,7 @@ private theorem part_of_limits (reached : PublicReached p state m) (holds : Hold
   have length4 : LENGTH4_MAX.val = 65515 := by unfold LENGTH4_MAX; rfl
   have length6 : LENGTH6_MAX.val = 65535 := by unfold LENGTH6_MAX; rfl
   have header4 : fictionet_layer_ip.v4.HEADER.val = 20 := by rw [IpEffect.v4_HEADER_eq]; rfl
-  have header6 : fictionet_layer_ip.v6.HEADER.val = 40 := by rw [IpEffect.v6_HEADER_eq]; rfl
+  have header6 : fictionet_layer_ip.v6.HEADER.val = 40 := by rw [IpLayerTop.v6_header_eq]; rfl
   by_cases asks : mode = .Do
   · subst asks
     rw [limits_to_do, path_limits_eq] at found

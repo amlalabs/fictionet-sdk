@@ -22,7 +22,7 @@ theorem stack_copied_sizes {before out : Stack R MB} (copied : Stack.copied befo
     PayloadsAt mtu out.sizes := by
   unfold Stack.copied at copied
   iterate 3 obtain ⟨_, _, copied⟩ := Library.bind_ok_inv copied
-  simp only [Ip.mtu, lift, Std.bind_ok, LinkEffect.ipv6_disabled_eq, IpEffect.v4_HEADER_eq, IpEffect.v6_HEADER_eq,
+  simp only [Ip.mtu, lift, Std.bind_ok, LinkEffect.ipv6_disabled_eq, IpEffect.v4_HEADER_eq, IpLayerTop.v6_header_eq,
     fictionet_layer_link.nd.MIN_LINK_MTU] at copied
   have small : before.link.device_mtu < 1280#u32 ↔ mtu < 1280 := by rw [← link]; rfl
   obtain ⟨_, six, copied⟩ := Library.bind_ok_inv copied

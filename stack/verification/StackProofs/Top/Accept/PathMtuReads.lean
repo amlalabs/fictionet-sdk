@@ -1,5 +1,7 @@
 import FictionetStack.Groups.Stack_path_mtu
 import IpLayer.Lemmas.Pmtu
+import IpLayer.Top.HeaderSizes
+import IpLayer.Top.PathFloor
 import StackProofs.Top.Accept.ReadsStored
 import StackProofs.Top.Control.PublicRecord
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
@@ -31,7 +33,7 @@ private theorem header4 : (UScalar.cast .U32 fictionet_layer_ip.v4.HEADER).val =
   rw [IpEffect.v4_HEADER_eq, UScalar.cast_val_eq]; rfl
 
 private theorem header6 : (UScalar.cast .U32 fictionet_layer_ip.v6.HEADER).val = 40 := by
-  rw [IpEffect.v6_HEADER_eq, UScalar.cast_val_eq]; rfl
+  rw [IpLayerTop.v6_header_eq, UScalar.cast_val_eq]; rfl
 
 variable {p : PublicProfile} {state : p.State} {m : PublicModel p} {s : Settings}
 
@@ -99,11 +101,9 @@ theorem pathMtu_reads (reached : PublicReached p state m) (ip : s.ip = m.base.ip
       rw [config, is_, sum6, value, u128_from_be_bytes_wire]
       rfl
     · intro _
-      obtain ⟨entries, _, _, records, bounds⟩ := inv.pmtu
       have floor := inv.pmax.mtu6_floor
-      have estimate := (IpLayerPmtu.estimate_bounds_effective _ floor inv.pmax.mtu6_le
-        (records ▸ IpLayerPmtu.shape_of_table (IpLayerPathReport.tableOk_held6 bounds)) 
-        (k := ⟨true, [], FictionetSpec.Ip.natBytes 16 (core.num.U128.from_be_bytes a).val, 0⟩) rfl).1
+      have estimate := IpLayerTop.path6_floor inv.pmtu inv.pmax
+        (path := ⟨true, [], FictionetSpec.Ip.natBytes 16 (core.num.U128.from_be_bytes a).val, 0⟩) rfl
       rw [is_, sum6, value, inv.cfgEq]
       change _ ≤ min 65575 (min _ (HostPaths.estimate _ _ _))
       omega

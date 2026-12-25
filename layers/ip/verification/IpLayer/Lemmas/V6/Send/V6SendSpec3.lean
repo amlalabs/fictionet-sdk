@@ -87,7 +87,7 @@ theorem v6_send_spec_3
       | _ => False) :
     ∃ (h' : _) (owe : Option StackBoundary.Frame),
       V6SendPost mem c e6 gw host q to_ from_ msg x d0 d1 d2 room h' owe := by
-  have h40_hdr : v6.HEADER = 40#usize := IpEffect.v6_HEADER_eq
+  have h40_hdr : v6.HEADER = 40#usize := IpLayerTop.v6_header_eq
   have hmtu_usz : c.mtu.val ≤ Usize.max := by scalar_tac
   let arr : Std.Array (Slice U8) 3#usize := Array.make 3#usize [d0, d1, d2]
   have hi0 : Array.index_usize arr 0#usize = ok d0 := rfl

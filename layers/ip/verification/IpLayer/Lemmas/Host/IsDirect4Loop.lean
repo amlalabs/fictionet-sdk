@@ -196,7 +196,7 @@ the first-hop link's MTU). -/
 theorem payload_limits_spec (mtu : Usize) (hlo : 576 ≤ mtu.val) (hhi : mtu.val ≤ 65535) :
     payload_limits mtu ⦃ p => p.1.val = mtu.val - 20 ∧ p.2.val = mtu.val - 40 ⦄ := by
   unfold payload_limits
-  rw [IpEffect.v4_HEADER_eq, IpEffect.v6_HEADER_eq, IpEffect.LENGTH_MAX_eq]
+  rw [IpEffect.v4_HEADER_eq, IpLayerTop.v6_header_eq, IpEffect.LENGTH_MAX_eq]
   unfold fictionet_interface_datagrams.length
   simp only [lift, bind_ok]
   generalize hfour : core.num.Usize.saturating_sub mtu 20#usize = four

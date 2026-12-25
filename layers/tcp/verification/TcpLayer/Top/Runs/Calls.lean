@@ -123,6 +123,15 @@ theorem RunHolds.opened (laws : TcpStorageLaws mem) {mtu : U32}
     simp
   | released _ answered => cases answered
 
+/-- A RECEIVE of no more octets than wait takes that many from the run at the row of its name. -/
+theorem takenBy_receive (laws : TcpStorageLaws mem) {row : conn.Conn Bf Rn}
+    (ring : RingWf (bufLaw laws) row.recv_buffer) {count : Usize} (held : count.val ≤ row.recv_buffer.len.val)
+    (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8) :
+    takenBy (.inl (.ReceiveRead nm count, data))
+      (.inl (.Received count, TcpLayerTopDataRing.ringBytes (bufLaw laws) row.recv_buffer)) i =
+        if i = nm.row then count.val else 0 := by
+  simp only [takenBy, List.length_take, TcpLayerTopDataRecv.ringBytes_length _ _ ring, min_eq_left held]
+
 #print axioms RunHolds.call
 #print axioms RunHolds.opened
 

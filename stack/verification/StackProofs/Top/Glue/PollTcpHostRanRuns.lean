@@ -64,11 +64,8 @@ theorem TcpHostRan.runs (ran : TcpHostRan mem laws deviceMtu opens now host call
     have first := holds.of_consume laws (TcpTop.TcpRel.run_holds after i) place consumed rfl
     obtain ⟨_, _, read, lent⟩ := laws.rows.1 _ nm.row
     obtain ⟨rfl, -⟩ := Library.ok_pair_inj (place.symm.trans lent)
-    have wf := (open_resolution_rows_ringWf live read).2
-    have size := TcpLayerTopDataRecv.ringBytes_length (TcpLayerTopInv.bufLaw laws) row.recv_buffer wf
-    have gives : min count.val (TcpLayerTopDataRing.ringBytes (TcpLayerTopInv.bufLaw laws) row.recv_buffer).length =
-        count.val := by omega
-    simpa [takenOf, takenBy, Nat.sub_sub, gives] using ih after ((Nat.sub_le _ _).trans fits) first
+    have took := TcpTop.takenBy_receive (i := i) laws (open_resolution_rows_ringWf live read).2 held nm data
+    simpa [takenOf, took, Nat.sub_sub] using ih after ((Nat.sub_le _ _).trans fits) first
 
 /-- After an OPEN and calls that receive nothing there, the whole ring lies ahead. -/
 theorem TcpHostRan.opened_runs {who : fictionet_interface_streams.tcp.TcpName} {call} {data : Slice U8}
