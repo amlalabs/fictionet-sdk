@@ -320,7 +320,8 @@ private theorem blocking_tx_trace (calls : EgressDeviceCalls driver now tcp udp 
     {start out : State} {before changed resume : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     ∃ frames, TxDeviceTrace driver now start.dev frames out.dev := by
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+  refine run.keeps (Holds := fun s => ∃ frames, TxDeviceTrace driver now start.dev frames s.dev) (fun run => ?_)
+    fun _ kept => kept
   cases run with
   | full drain => exact lower_drain_tx_trace calls drain
   | ready drain turns =>
