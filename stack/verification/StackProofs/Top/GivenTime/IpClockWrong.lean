@@ -108,7 +108,7 @@ private theorem advance_time_owes {R MB : Usize} {s timed : iface.InterfaceOf R 
 
 /-- A poll that owes the routes calls IP. -/
 private theorem owed_poll_calls {p : PublicProfile} {s : p.State} {timestamp : time.Instant}
-    {steps : List (IpStepMade p.R p.MB p.UdpTurn)} (owed : s.ifaceState.changed = true)
+    {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (owed : s.ifaceState.changed = true)
     (made : PollSteps p s timestamp steps) : ∃ one, one ∈ ipCallsOf steps := by
   obtain ⟨_, timed, _, _, _, _, routes, _, _, advance, _, _, _, configured, _, _, rfl⟩ := made
   unfold RoutesSteps at configured

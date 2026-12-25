@@ -65,7 +65,7 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
   have device : ∀ events : List (PublicDeviceEvent p.D), events = frame.toList.map .received →
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).DeviceCalls events :=
     fun _ eq => ⟨eff, timed, cfg, acquiring, active, ready, frame, run, eq⟩
-  have listed (x y : List (IpStepMade p.R p.MB p.UdpTurn)) : (∃ first routes pull, EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now) acquiring first ∧
+  have listed (x y : List (IpStepMade p.R p.MB p.TransportTurn)) : (∃ first routes pull, EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now) acquiring first ∧
         RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧ x = routes ++ pull) →
       SingleFrameSteps p acquiring active eff ready y →
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).IpSteps (x ++ y) := by

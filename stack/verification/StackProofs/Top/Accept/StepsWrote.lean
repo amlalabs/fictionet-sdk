@@ -1,0 +1,61 @@
+import StackProofs.Top.Accept.RunSteps
+import StackProofs.Top.Glue.PollNetTraceStepsMade
+import StackProofs.Top.Glue.PollNetTraceWriteProducerPoll
+
+/-! # Which step of a call wrote each frame
+
+The frames that a call shows as written are those its steps wrote, one for each call of a layer that writes, in order
+(`steps_wrote`). The row of such a step has the models of the states it started from and ended in, and those go on from
+the model before the call by what the call saw first (`rows_stand`). -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open StackGlue.Poll
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+variable {p : PublicProfile} {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
+  {seen : List (PublicObservation p)}
+
+/-- `by_` wrote `frame` at some time. -/
+def WroteFrame (p : PublicProfile) (by_ : IpStepKind p.TransportTurn × IpCallAt p.R p.MB) (frame : List U8) : Prop :=
+  ∃ now write, WroteBy p now by_ write ∧ write.operation.emitted.val = frame
+
+/-- **The steps of a call wrote the frames it shows**, in order. -/
+theorem steps_wrote {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (listed : call.IpSteps steps) {step : Step}
+    (ran : RunStepOf call step) : List.Forall₂ (WroteFrame p) (stepsWriting steps) step.wrote := by
+  obtain ⟨_, device, order, _, walk, -⟩ := PublicCall.walked call listed
+  obtain ⟨_, _, order', native, -, wrote, -⟩ := ran.run
+  obtain rfl := order.unique order'
+  have same : step.wrote = (deviceWrites device).map (·.2.operation.emitted.val) := by
+    rw [wrote, (deviceLists_unique native walk.order.1).2.1, wroteIn, deviceWrites, List.map_filterMap]
+    exact List.filterMap_congr fun e _ => by cases e <;> rfl
+  rw [same, List.forall₂_map_right_iff]
+  exact walk.writes.imp fun _ write wrote => ⟨write.1, write.2, wrote, rfl⟩
+
+/-- A call of a layer that writes is under the step of a row. -/
+theorem row_of_writing {rows : List (PublicStepRow p)} {by_ : IpStepKind p.TransportTurn × IpCallAt p.R p.MB}
+    (writing : by_ ∈ stepsWriting (rows.map (·.step))) : ∃ row ∈ rows, by_.1 = row.step.kind := by
+  obtain ⟨_, listed, is⟩ := List.mem_flatMap.mp writing
+  obtain ⟨row, inside, rfl⟩ := List.mem_map.mp listed
+  obtain ⟨_, -, rfl⟩ := List.mem_map.mp is
+  exact ⟨row, inside, rfl⟩
+
+/-- The rows of a call are of states that a trace reached, after a first part of what the call saw. -/
+theorem rows_stand {rows : List (PublicStepRow p)} (models : PublicStepRows p rows m seen next) :
+    ∀ row ∈ rows, row.Stands ∧ ∃ part, part <+: seen ∧ m.Follows part row.before := by
+  induction models with
+  | done => exact fun _ no => nomatch no
+  | step follows made stands _ ih =>
+    intro row inside
+    rcases List.mem_cons.mp inside with rfl | later
+    · exact ⟨stands, _, List.prefix_append .., follows⟩
+    · obtain ⟨stands, part, within, more⟩ := ih row later
+      exact ⟨stands, _, (List.prefix_append_right_inj _).mpr ((List.prefix_append_right_inj _).mpr within),
+        follows.trans (made.trans more)⟩
+
+#print axioms steps_wrote
+#print axioms rows_stand
+
+end StackAccept

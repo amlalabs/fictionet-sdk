@@ -89,7 +89,7 @@ theorem IpClockAt.between {stack : IpCaller} {begun : time.Instant} {past : Past
 
 /-- The same of the stack that ships, at any state a program can reach. -/
 theorem shipped_between {before after : p.State} (call : PublicCall p before after) {m : PublicModel p}
-    (reached : PublicReached p before m) {steps : List (IpStepMade p.R p.MB p.UdpTurn)} (listed : call.IpSteps steps) :
+    (reached : PublicReached p before m) {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (listed : call.IpSteps steps) :
     ∀ one ∈ ipCallsOf steps, before.ifaceState.stack.last_now.val ≤ one.now.val ∧
       one.now.val = after.ifaceState.stack.last_now.val := by
   obtain ⟨_, _, _, reached'⟩ := public_call_steps call reached

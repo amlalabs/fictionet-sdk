@@ -102,6 +102,18 @@ theorem routes_due_keeps_context {before after : iface.InterfaceOf R MB}
   cases Library.ok_inj run
   rfl
 
+/-- After the routes that came due, no setting is left to apply. -/
+theorem due_routes_settle {timed configured : iface.InterfaceOf R MB}
+    (run : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok configured) :
+    configured.changed = false := by
+  split at run
+  next =>
+    unfold iface.InterfaceOf.routes_due at run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    rfl
+  next still => cases Library.ok_inj run; exact Bool.eq_false_iff.mpr still
+
 /-- Attach the scheduled transport send to the configured call history and
 to the actual granted device buffer and transmitted bytes. -/
 theorem scheduled_upper_send_of_addressed_config

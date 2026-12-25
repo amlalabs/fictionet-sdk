@@ -44,14 +44,14 @@ private theorem same_clock {before after : p.Iface} {m next : PublicModel p} (re
   rw [now] at read
   exact Library.ok_inj (read.symm.trans reached.timeRead)
 
-private theorem no_steps {steps : List (IpStepMade p.R p.MB p.UdpTurn)} (none_ : steps = []) (tick : Nat) :
+private theorem no_steps {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (none_ : steps = []) (tick : Nat) :
     ∀ one ∈ ipCallsOf steps, one.now.val = tick := by
   subst none_
   intro _ here
   simp [ipCallsOf] at here
 
 /-- A public call that is one call of IP gives it the stack's clock. -/
-private theorem own_step {steps : List (IpStepMade p.R p.MB p.UdpTurn)} {op : IpOp} {before after : Stack p.R p.MB}
+private theorem own_step {steps : List (IpStepMade p.R p.MB p.TransportTurn)} {op : IpOp} {before after : Stack p.R p.MB}
     (made : steps = [⟨.own, [stackCall op before after]⟩]) : ∀ one ∈ ipCallsOf steps, one.now.val = before.last_now.val := by
   subst made
   intro one here

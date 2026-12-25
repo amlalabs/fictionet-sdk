@@ -14,7 +14,7 @@ namespace StackGlue.Poll
 
 variable (p : PublicProfile)
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.UdpTurn)
+local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
 
 /-- The branch a poll takes, by its own two tests on the sockets it was given: the same
 generation, then whether a socket acquires its address. With it the sockets at the first native

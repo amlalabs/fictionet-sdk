@@ -108,7 +108,7 @@ end Quiet
 
 variable {p : PublicProfile} {now : time.Instant}
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.UdpTurn)
+local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
 local notation "Entries" => List (PublicDeviceEntry p.D)
 
 /-! ## Steps that leave the device alone -/
@@ -116,7 +116,7 @@ local notation "Entries" => List (PublicDeviceEntry p.D)
 /-- Each step walks by leaving the device as it is. -/
 def StillSteps (steps : Steps) : Prop := ∀ dev : p.D, ∀ now, StepsProduced p now steps dev [] [] dev
 
-theorem StillSteps.one {kind : IpStepKind p.UdpTurn} {calls : List (IpCallAt p.R p.MB)}
+theorem StillSteps.one {kind : IpStepKind p.TransportTurn} {calls : List (IpCallAt p.R p.MB)}
     (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull)
     (none_ : ipCallsWriting calls = []) : StillSteps (p := p) [⟨kind, calls⟩] := fun dev _ =>
   .one (.still dev kind_ none_)

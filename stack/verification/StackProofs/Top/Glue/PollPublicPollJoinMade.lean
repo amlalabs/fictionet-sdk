@@ -17,22 +17,22 @@ namespace StackGlue.Poll
 variable {p : PublicProfile}
 
 /-- IP's log went on, and the owed messages it sent since are those of the calls of `steps`. -/
-def PublicSentBy (m next : PublicModel p) (steps : List (IpStepMade p.R p.MB p.UdpTurn)) : Prop :=
+def PublicSentBy (m next : PublicModel p) (steps : List (IpStepMade p.R p.MB p.TransportTurn)) : Prop :=
   ipOwedOutputs next.ipLog = ipOwedOutputs m.ipLog ++ ipCallsSent (ipCallsOf steps)
 
 /-- Native steps from `a` to `b` at the model `m`, as `PublicPollRan` says. They made the list of
 steps of IP that `made` describes, and the model went along it, with one row for each step. -/
 def PublicPollMade (p : PublicProfile) (a b : p.State) (m : PublicModel p)
-    (device : List (PublicDeviceEvent p.D) → Prop) (made : List (IpStepMade p.R p.MB p.UdpTurn) → Prop)
+    (device : List (PublicDeviceEvent p.D) → Prop) (made : List (IpStepMade p.R p.MB p.TransportTurn) → Prop)
     (extra : PublicModel p → Prop) (T : U64 := a.ifaceState.stack.last_now) : Prop :=
   ∃ rows : List (PublicStepRow p), ∃ next seen, made (rows.map (·.step)) ∧ PublicPollSeen p a b m device next seen T ∧
     extra next ∧ PublicStepsMade p rows m seen next
 
 /-- No step that can call IP. -/
-abbrev PublicNoSteps (p : PublicProfile) (steps : List (IpStepMade p.R p.MB p.UdpTurn)) : Prop := steps = []
+abbrev PublicNoSteps (p : PublicProfile) (steps : List (IpStepMade p.R p.MB p.TransportTurn)) : Prop := steps = []
 
 variable {a b c : p.State} {m : PublicModel p} {d d₁ d₂ : List (PublicDeviceEvent p.D) → Prop}
-  {made made₁ made₂ : List (IpStepMade p.R p.MB p.UdpTurn) → Prop} {e e₁ e₂ : PublicModel p → Prop} {T : U64}
+  {made made₁ made₂ : List (IpStepMade p.R p.MB p.TransportTurn) → Prop} {e e₁ e₂ : PublicModel p → Prop} {T : U64}
 
 theorem PublicPollMade.then (first : PublicPollMade (T := T) p a b m d₁ made₁ e₁)
     (next : ∀ m', m'.base = m.base → PublicPollAt p b m' → e₁ m' → PublicPollMade p b c m' d₂ made₂ e₂)
@@ -64,7 +64,7 @@ theorem PublicPollMade.map (ran : PublicPollMade (T := T) p a b m d made₁ e) (
 
 /-- **A step that ran the calls of its list.** The model takes the IP layer those calls leave. `w` is what
 the law says of the units and the ends, and `rows` makes the rows of it, at the model with that layer. -/
-theorem PublicPollRan.booked {steps : List (IpStepMade p.R p.MB p.UdpTurn)} {w : PublicModel p → Prop} (at_ : PublicPollAt p a m)
+theorem PublicPollRan.booked {steps : List (IpStepMade p.R p.MB p.TransportTurn)} {w : PublicModel p → Prop} (at_ : PublicPollAt p a m)
     (ran : PublicPollRan (T := T) p a b m d fun next => e next ∧ PublicSentBy m next steps ∧ w next)
     (chain : IpCallsRan (ipCallsOf steps) a.ifaceState.stack.ip b.ifaceState.stack.ip)
     (listed : made steps)
@@ -87,13 +87,13 @@ theorem PublicPollRan.booked {steps : List (IpStepMade p.R p.MB p.UdpTurn)} {w :
     timed.owed owed, reached⟩, extra,
     by rw [same]; exact ranBy, models, ends⟩
 
-/-- A step whose calls send nothing and give IP no unit. It is not UDP's. -/
-theorem PublicPollRan.still_ {steps : List (IpStepMade p.R p.MB p.UdpTurn)} (at_ : PublicPollAt p a m)
+/-- A step whose calls send nothing and give IP no unit. It is no transport's. -/
+theorem PublicPollRan.still_ {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (at_ : PublicPollAt p a m)
     (ran : PublicPollRan (T := T) p a b m d fun next => e next ∧ PublicNoneSent m next)
     (chain : IpCallsRan (ipCallsOf steps) a.ifaceState.stack.ip b.ifaceState.stack.ip)
     (idle : ∀ call ∈ ipCallsOf steps, call.Idle) (listed : made steps)
     (keep : ∀ (next : PublicModel p) owed, e next → e { next with owed := owed })
-    (others : ∀ step ∈ steps, ∀ turn, step.kind ≠ .udp turn := by simp) : PublicPollMade (T := T) p a b m d made e :=
+    (others : ∀ step ∈ steps, step.kind.turn = none := by simp) : PublicPollMade (T := T) p a b m d made e :=
   PublicPollRan.booked (w := fun next => next.transportUnits = m.transportUnits) at_
     (ran.weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, by
       unfold PublicSentBy; rw [ipCallsSent_still fun call here => (idle call here).1, List.append_nil]; exact h.2.sent,
@@ -118,12 +118,12 @@ theorem PublicPollMade.still (at_ : PublicPollAt p a m) (extra : e m) :
 
 /-! Steps that take no device, and steps that write frames at one clock of the poll. -/
 
-abbrev PublicQuiet (p : PublicProfile) (a b : p.State) (m : PublicModel p) (made : List (IpStepMade p.R p.MB p.UdpTurn) → Prop)
+abbrev PublicQuiet (p : PublicProfile) (a b : p.State) (m : PublicModel p) (made : List (IpStepMade p.R p.MB p.TransportTurn) → Prop)
     (extra : PublicModel p → Prop) (T : U64 := a.ifaceState.stack.last_now) : Prop :=
   PublicPollMade p a b m (PublicNoDevice a b) made extra T
 
 abbrev PublicSent (p : PublicProfile) (now : time.Instant) (a b : p.State) (m : PublicModel p)
-    (made : List (IpStepMade p.R p.MB p.UdpTurn) → Prop) (extra : PublicModel p → Prop)
+    (made : List (IpStepMade p.R p.MB p.TransportTurn) → Prop) (extra : PublicModel p → Prop)
     (T : U64 := a.ifaceState.stack.last_now) : Prop :=
   PublicPollMade p a b m (PublicDeviceSent p now a b) made extra T
 

@@ -1,0 +1,104 @@
+import StackProofs.Top.Glue.PollEgressStepsKeep
+import StackProofs.Top.Glue.PollPublicRun
+
+/-! # Receiving and sending change only the stack of the interface
+
+`apart` is all of the interface beside its stack: the settings asked for, whether they are still to be applied, and
+its clock. The pulls, the frames that come, each step of a transport and the egress loop keep it. -/
+
+open Aeneas Aeneas.Std Result fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {driver : device.Device D} {now : time.Instant}
+variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+
+local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
+
+/-- The interface beside its stack. -/
+def apart {R MB : Usize} (s : iface.InterfaceOf R MB) : iface.context.Context × Bool × time.Instant :=
+  (s.cx, s.changed, s.now)
+
+/-- A pull changes only the stack. -/
+theorem pull_phase_keeps_apart {before after : iface.InterfaceOf R MB}
+    {sockets written : Sockets} {empty : Bool}
+    (run : iface.InterfaceOf.pull_phase tcp udp before sockets = ok (empty, after, written)) :
+    apart after = apart before := by
+  unfold iface.InterfaceOf.pull_phase at run
+  obtain ⟨⟨_, _, _⟩, _, run⟩ := Library.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  split at run
+  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    split at run
+    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      cases (Prod.mk.inj (Library.ok_pair_inj run).2).1
+      rfl
+    · cases (Prod.mk.inj (Library.ok_pair_inj run).2).1
+      rfl
+  · cases (Prod.mk.inj (Library.ok_pair_inj run).2).1
+    rfl
+
+private theorem ReceiveLoopRun.keeps_apart
+    {before : iface.InterfaceOf R MB} {dev : D} {sockets : Sockets}
+    {isIp acquiring received : Bool} {out : Bool × iface.InterfaceOf R MB × D × Sockets}
+    (run : ReceiveLoopRun isIp acquiring driver tcp udp now before dev sockets received out) :
+    apart out.2.1 = apart before := by
+  induction run with
+  | stop => rfl
+  | step _ _ _ _ ih => exact ih
+
+theorem receive_frames_keeps_apart
+    {before after : iface.InterfaceOf R MB} {dev dev' : D} {sockets written : Sockets}
+    {isIp acquiring received : Bool}
+    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring driver tcp udp before now dev sockets =
+      ok (received, after, dev', written)) :
+    apart after = apart before :=
+  ((receive_frames_loop_iff isIp acquiring driver tcp udp now before dev sockets false _).mp run).keeps_apart
+
+theorem tcp_step_keeps_apart {before after : iface.InterfaceOf R MB}
+    {sockets written : Sockets} {dev dev' : D} {isIp : Bool} {went : iface.Went}
+    (run : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp before now dev sockets =
+      ok (went, after, dev', written)) : apart after = apart before := by
+  unfold iface.egress.InterfaceOf.tcp_step at run
+  cases isIp <;>
+    simp only [Bool.false_eq_true, ↓reduceIte] at run <;>
+    obtain ⟨⟨action, _, _⟩, _, run⟩ := Library.bind_ok_inv run <;>
+    cases action <;> simp only [uncurry_apply_pair] at run
+  all_goals first
+    | cases (Prod.mk.inj (Library.ok_pair_inj run).2).1
+      rfl
+    | obtain ⟨⟨sent, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
+      cases sent <;> simp only [Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair] at run <;>
+        cases (Prod.mk.inj (Library.ok_pair_inj run).2).1 <;> rfl
+
+theorem udp_step_keeps_apart {before after : iface.InterfaceOf R MB}
+    {sockets written : Sockets} {dev dev' : D} {isIp : Bool} {went : iface.Went}
+    (run : iface.egress.InterfaceOf.udp_step isIp driver tcp udp before now dev sockets =
+      ok (went, after, dev', written)) : apart after = apart before := by
+  unfold iface.egress.InterfaceOf.udp_step at run
+  cases isIp <;>
+    simp only [Bool.false_eq_true, ↓reduceIte] at run <;>
+    obtain ⟨⟨action, _, _⟩, _, run⟩ := Library.bind_ok_inv run <;>
+    cases action <;> simp only [uncurry_apply_pair] at run
+  all_goals first
+    | cases (Prod.mk.inj (Library.ok_pair_inj run).2).1
+      rfl
+    | obtain ⟨⟨sent, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
+      cases sent <;> simp only [Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair] at run <;>
+        cases (Prod.mk.inj (Library.ok_pair_inj run).2).1 <;> rfl
+
+/-- The egress loop changes only the stack. -/
+theorem egress_loop_run_keeps_apart {before after : State} {isIp udpEmpty prior changed : Bool}
+    (run : EgressLoopRun driver now tcp udp isIp udpEmpty before after prior changed) :
+    apart after.ifaceState = apart before.ifaceState :=
+  EgressStepsKeep.loop (Q := fun s _ => apart s = apart before.ifaceState)
+    ⟨fun _ => id, fun ran => (tcp_step_keeps_apart ran).trans, fun ran => (udp_step_keeps_apart ran).trans⟩ run rfl
+
+#print axioms egress_loop_run_keeps_apart
+
+end StackGlue.Poll

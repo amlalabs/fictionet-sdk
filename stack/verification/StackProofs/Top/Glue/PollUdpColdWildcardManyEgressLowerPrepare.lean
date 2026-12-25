@@ -15,7 +15,7 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 
 /-- `prepare_link` is Link's own preparation and the cached deadline. -/
-private theorem prepare_link_native {s mid : Stack R MB} {plan : Option tx.LinkPlan}
+theorem prepare_link_native {s mid : Stack R MB} {plan : Option tx.LinkPlan}
     (run : tx.Stack.prepare_link s = ok (plan, mid)) :
     ∃ next, linkTakes.LayerInst.prepare s.link s.last_now = ok (next, mid.link) ∧
       plan = next.map (fun hd => { len := hd.len, frame_len := hd.len }) ∧

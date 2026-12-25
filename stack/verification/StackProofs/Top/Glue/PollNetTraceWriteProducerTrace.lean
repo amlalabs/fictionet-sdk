@@ -16,7 +16,7 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.UdpTurn)
+local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
 local notation "Entries" => List (PublicDeviceEntry p.D)
 local notation "DeviceCalls" => List (PublicDeviceCall p.D)
 
@@ -54,7 +54,7 @@ theorem public_trace_walked {before after : p.State} (trace : PublicTrace p befo
     obtain ⟨steps, more, calls, rest⟩ := ih
     exact ⟨_, _, _, .cons made walk rest⟩
 
-variable {before after : p.State} {trace : PublicTrace p before after} {steps : List (IpStepMade p.R p.MB p.UdpTurn)}
+variable {before after : p.State} {trace : PublicTrace p before after} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
 variable {entries : List (PublicDeviceEntry p.D)} {device : List (PublicDeviceCall p.D)}
 
 /-- A trace has one list of steps and one list of raw entries. -/

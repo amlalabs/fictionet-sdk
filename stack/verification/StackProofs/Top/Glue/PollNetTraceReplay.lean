@@ -125,13 +125,13 @@ theorem PublicReplay.frames {p : PublicProfile} {before after : p.State} {calls 
 
 /-- The steps of a whole trace that can call IP: those of its first call, then those of the rest. -/
 def PublicTrace.IpSteps {p : PublicProfile} : {before after : p.State} → PublicTrace p before after →
-    List (IpStepMade p.R p.MB p.UdpTurn) → Prop
+    List (IpStepMade p.R p.MB p.TransportTurn) → Prop
   | _, _, .nil _, steps => steps = []
   | _, _, .cons call rest, steps => ∃ first later, call.IpSteps first ∧ rest.IpSteps later ∧ steps = first ++ later
 
 /-- A trace has one list of them. -/
 theorem PublicTrace.IpSteps.one {p : PublicProfile} {before after : p.State} {calls : PublicTrace p before after}
-    {a b : List (IpStepMade p.R p.MB p.UdpTurn)} (x : calls.IpSteps a) (y : calls.IpSteps b) : a = b := by
+    {a b : List (IpStepMade p.R p.MB p.TransportTurn)} (x : calls.IpSteps a) (y : calls.IpSteps b) : a = b := by
   induction calls generalizing a b with
   | nil => exact Eq.trans x (Eq.symm y)
   | cons call rest ih =>

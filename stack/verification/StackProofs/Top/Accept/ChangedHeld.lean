@@ -75,7 +75,7 @@ theorem ChangedHeld.step {before after : p.State} {m : PublicModel p} {call : Pu
   rw [← shown.said] at mark
   have routes : told.routesSet = g.routesSet := congrArg (·.2.2.2.2.2.2.1) tells.settings
   have settled : told.settledAt = g.settledAt := congrArg (·.2.2.2.2.2.2.2.1) tells.settings
-  have idle : told.idle = g.idle := congrArg (·.2.2.2.2.2.2.2.2) tells.settings
+  have idle : told.idle = g.idle := congrArg (·.2.2.2.2.2.2.2.2.1) tells.settings
   obtain ⟨waits, applied, rests⟩ := held
   rw [← routes] at waits
   rw [← settled] at applied rests

@@ -54,10 +54,12 @@ private theorem rows_plain {rows : List (PublicStepRow p.recording)} {m next : P
   | @step row _ m _ _ _ _ follows made stands _ ih =>
     rw [List.map_append, List.map_append]
     refine .step (row := rowPlain row) (PublicModel.Follows.plain (start := m.plain) follows)
-      (PublicModel.Follows.plain (start := row.before.plain) made) (fun turn calls is_ => ?_) ih
-    obtain ⟨⟨⟨dev, entries⟩, start⟩, ⟨dev', entries'⟩, finish⟩ := stands turn calls is_
-    exact ⟨⟨dev, PublicReached.plain (p := p) (state := ⟨turn.iface, dev, turn.sockets⟩) (entries := entries) start⟩,
-      dev', PublicReached.plain (p := p) (state := ⟨turn.nextIface, dev', turn.nextSockets⟩) (entries := entries') finish⟩
+      (PublicModel.Follows.plain (start := row.before.plain) made) ⟨fun turn is_ => ?_, fun turn is_ => ?_⟩ ih
+    · obtain ⟨⟨dev, entries⟩, start⟩ := stands.starts turn is_
+      exact ⟨dev, PublicReached.plain (p := p) (state := ⟨turn.iface, dev, turn.sockets⟩) (entries := entries) start⟩
+    · obtain ⟨synced, clock, link, ⟨dev, entries⟩, finish⟩ := stands.transport turn is_
+      exact ⟨synced, clock, link, dev,
+        PublicReached.plain (p := p) (state := ⟨turn.nextIface, dev, turn.nextSockets⟩) (entries := entries) finish⟩
 
 /-- What the steps did on the recording device they did on the device itself. -/
 private theorem steps_plain {rows : List (PublicStepRow p.recording)} {m : PublicModel p}
