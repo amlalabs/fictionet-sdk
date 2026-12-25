@@ -36,16 +36,26 @@ private theorem tail_same {row out : conn.Conn B E} {now : U64} {idle changed : 
       (Waits out → out.incarnation.send.max = out.incarnation.send.una →
         out.incarnation.timers.persist.val ≤ row.incarnation.timers.persist.val) := by
   obtain @⟨unsent, persist, _, more, self8, self9, unsent_ok, persist_run, armed, settled, _⟩ := run
-  have kept : out.incarnation.retrans = row.incarnation.retrans ∧
-      out.incarnation.timers.persist = persist ∧ out.incarnation.send = row.incarnation.send ∧
-      out.send_buffer = row.send_buffer := by
+  have kept : (sentFinalRow self9 more).incarnation.retrans = row.incarnation.retrans ∧
+      (sentFinalRow self9 more).incarnation.timers.persist = persist ∧
+      (sentFinalRow self9 more).incarnation.send = row.incarnation.send ∧
+      (sentFinalRow self9 more).send_buffer = row.send_buffer := by
+    have timed {timers : conn.Timers} (settle : conn.Timers.settle self8.incarnation.timers = ok timers) :
+        timers.persist = self8.incarnation.timers.persist := by
+      rw [settle_eq] at settle
+      exact (congrArg conn.Timers.persist (Library.ok_inj settle)).symm
+    have eight : self8.incarnation.retrans = row.incarnation.retrans ∧ self8.incarnation.timers.persist = persist ∧
+        self8.incarnation.send = row.incarnation.send ∧ self8.send_buffer = row.send_buffer := by
+      cases armed with
+      | off _ => exact ⟨rfl, rfl, rfl, rfl⟩
+      | on _ arm =>
+        rw [arm_idle_eq] at arm
+        obtain rfl := Library.ok_inj arm
+        exact ⟨rfl, rfl, rfl, rfl⟩
     unfold sentFinalRow
-    cases armed with
-    | off _ => cases settled <;> split <;> exact ⟨rfl, by first | rfl | (simp_all [settle_eq]), rfl, rfl⟩
-    | on _ arm =>
-      rw [arm_idle_eq] at arm
-      obtain rfl := Library.ok_inj arm
-      cases settled <;> split <;> exact ⟨rfl, by first | rfl | (simp_all [settle_eq]), rfl, rfl⟩
+    cases settled with
+    | unchanged _ => split <;> exact eight
+    | settle _ settle => split <;> exact ⟨eight.1, (timed settle).trans eight.2.1, eight.2.2⟩
   obtain ⟨retrans, persist_, send, buffer⟩ := kept
   refine ⟨retrans, fun waits idle_ => ?_⟩
   unfold Waits finUnsent at waits
@@ -54,7 +64,7 @@ private theorem tail_same {row out : conn.Conn B E} {now : U64} {idle changed : 
   rw [persist_]
   rw [conn.Conn.unsent_eq] at unsent_ok
   obtain rfl := Library.ok_inj unsent_ok
-  have waits := (waitsWith_iff (row := row) (unsentOf_val row)).mpr waits
+  have waits := (waitsWith_iff (row := row) (unsent_val row)).mpr waits
   cases persist_run with
   | no_arm => simp [sentPersistNoArm, waits, idle_]
   | arm stopped _ =>
