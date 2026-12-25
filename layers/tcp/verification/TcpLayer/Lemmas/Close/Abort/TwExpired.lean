@@ -443,7 +443,7 @@ theorem call_abort_tw_expired
     exact hwfI.ended hwfI.recv_ring hwfI.send_ring
       (show r.send_buffer.len = 0#usize from
         TcpLayerTopCloseArriveCommon.timeWait_empty hreads hrows hnb hslI htw_st) hwfI.sack_board hwfI.early_runs
-      (by rw [hlive_nr]) (coldMask_clear_deferred_iw r.cold_mask).1
+      (by rw [hlive_nr]; rfl) (coldMask_clear_deferred_iw r.cold_mask).1
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
       TcpProtoSpec.crossingSyns c.proto = false →
       ∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,

@@ -30,11 +30,9 @@ theorem full_eq (s : iface.InterfaceOf R MB) (set : sockets.SocketSet TM UM TE B
       let set ← heldTextWaits tcp s.stack.last_now set
       ok ((changed, false), set)) := by
   unfold iface.egress.InterfaceOf.full heldTextWaits
-  rw [last_now_eq, bind_ok]
-  simp only [bind_assoc]
-  congr 1
-  funext due
-  cases due <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, bind_assoc]
+  rw [last_now_eq, bind_ok, Std.bind_assoc]
+  refine congrArg (Std.bind _) (funext fun due => ?_)
+  cases due <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, Std.bind_assoc]
 
 /-- The sockets stay, or TCP's deadline was over and its call ran on its host. -/
 theorem heldTextWaits_cases {now : U64} {set out : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
