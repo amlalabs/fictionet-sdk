@@ -117,9 +117,7 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
       · rw [linked.2, downs_append, (lifted_app_events calls _ _ _ _ _ _).2, List.append_nil]
     · intro b here; rw [(app_events_below calls).1] at here; cases here
     · exact (app_events_below calls).2
-  · rcases mtu with same | set
-    · exact reached.synced.imp_left (·.withTcp same)
-    · exact .inl set
+  · exact reached.synced.imp_left fun was => ⟨mtu.elim (·.trans was.1) id, was.2⟩
 
 /-- A call on the TCP table whose host calls are `calls`, on a host that reads the
 interface's device MTU. The interface may change where the model does not read it. -/

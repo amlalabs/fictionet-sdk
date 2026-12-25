@@ -40,10 +40,10 @@ def UdpRunOn (m : PublicModel p) (next : PublicSourceHistory) : Prop :=
   ∃ ordinary, next.ordinary = m.udp.ordinary ++ ordinary ∧ SizesWritten m.base.mtu.val ordinary
 
 theorem UdpRunOn.more {m : PublicModel p} {next after : PublicSourceHistory} (run : UdpRunOn m next)
-    {events : List RetainedUdpEvent} (same : after.ordinary = next.ordinary ++ events)
+    {events : List RetainedUdpEvent} (logged : after.ordinary = next.ordinary ++ events)
     (written : SizesWritten m.base.mtu.val events) : UdpRunOn m after := by
   obtain ⟨ordinary, ran, before⟩ := run
-  exact ⟨ordinary ++ events, by rw [same, ran, List.append_assoc], before.append written⟩
+  exact ⟨ordinary ++ events, by rw [logged, ran, List.append_assoc], before.append written⟩
 
 /-- The UDP host `u` went on from `m.udp`, and `h` passed since. `next` is its history now,
 `log` and `ends` are what was added. The rows may be in use or not. Each accepted datagram

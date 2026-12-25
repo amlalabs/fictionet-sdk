@@ -217,8 +217,8 @@ theorem OverLimitDelivery.linkWent {U : Type} {above : Upper U} {s s' : Stack p.
     change configuredLinkLogRelForMedium m.base.linkCfg m.base.mtu .Ethernet True
       (LinkEffect.advancedLink link s.last_now) (m.linkLog ++ ticks.map .normal) m.linkEvents at next
     rw [← shape, ← whole] at next
-    rw [← m.base.linkRfc] at timed
-    exact ⟨_, next, linkEvNormal_map_normal ticks, m.base.settings_stamped rel next (onlyTime_settings timed)⟩
+    rw [← m.base.linkRfc] at just
+    exact ⟨_, next, linkEvNormal_map_normal ticks, m.base.settings_stamped rel next (onlyTime_settings just)⟩
 
 #print axioms deliver_frame_limit
 #print axioms OverLimitDelivery.linkWent

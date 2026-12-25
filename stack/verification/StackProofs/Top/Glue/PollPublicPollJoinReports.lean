@@ -41,16 +41,31 @@ def UdpErrorsKept (mtu : Nat) (before after : p.UdpTable) (items : List PublicUd
         new.val[slot.val]? =
           some { e with error := (StackAccept.errorsOn mtu slot items).getLast?.orElse fun _ => e.error }
 
+theorem entryReported_withState (entry : sockets.TcpEntry) (state : sockets.Use) (name report) :
+    StackEffect.entryReported { entry with state } name report =
+      { StackEffect.entryReported entry name report with state } := by
+  unfold StackEffect.entryReported
+  split
+  · cases report <;> rfl
+  · rfl
+
 theorem tcpEntryTold_state (slot : Usize) (events : List TcpLayerTopJoin.LayerEvSettle) (entry : sockets.TcpEntry)
     (state : sockets.Use) :
     tcpEntryTold slot events { entry with state } = { tcpEntryTold slot events entry with state } := by
   induction events generalizing entry with
   | nil => rfl
   | cons event rest ih =>
-    refine Eq.trans ?_ (ih _)
-    refine congrArg (tcpEntryTold slot rest) ?_
+    refine Eq.trans (congrArg (tcpEntryTold slot rest) ?_) (ih _)
     dsimp only
-    split <;> first | rfl | (unfold StackEffect.entryReported; split <;> split <;> first | rfl | (split <;> rfl))
+    split <;> first | rfl | (split <;> first | exact entryReported_withState .. | rfl)
+
+theorem tcpEntryTold_append (slot : Usize) (one two : List TcpLayerTopJoin.LayerEvSettle) (entry : sockets.TcpEntry) :
+    tcpEntryTold slot (one ++ two) entry = tcpEntryTold slot two (tcpEntryTold slot one entry) :=
+  List.foldl_append ..
+
+theorem errorsOn_append (mtu : Nat) (slot : Usize) (one two : List PublicUdpHistoryItem) :
+    StackAccept.errorsOn mtu slot (one ++ two) = StackAccept.errorsOn mtu slot one ++ StackAccept.errorsOn mtu slot two :=
+  List.filterMap_append ..
 
 theorem TcpReportsKept.trans {a b c : p.TcpTable} {one two : List TcpLayerTopJoin.LayerEvSettle}
     (first : TcpReportsKept a b one) (second : TcpReportsKept b c two) : TcpReportsKept a c (one ++ two) := by
@@ -58,9 +73,9 @@ theorem TcpReportsKept.trans {a b c : p.TcpTable} {one two : List TcpLayerTopJoi
   obtain ⟨mid, readMid, each⟩ := first old read
   obtain ⟨new, readNew, next⟩ := second mid readMid
   refine ⟨new, readNew, fun slot e here => ?_⟩
-  obtain ⟨state, here⟩ := each slot e here
+  obtain ⟨_, here⟩ := each slot e here
   obtain ⟨last, here⟩ := next slot _ here
-  exact ⟨last, by rw [here, tcpEntryTold_state, tcpEntryTold, List.foldl_append]; rfl⟩
+  exact ⟨last, by simp only [here, tcpEntryTold_state, tcpEntryTold_append]⟩
 
 theorem UdpErrorsKept.trans {mtu : Nat} {a b c : p.UdpTable} {one two : List PublicUdpHistoryItem}
     (first : UdpErrorsKept mtu a b one) (second : UdpErrorsKept mtu b c two) :
@@ -69,8 +84,7 @@ theorem UdpErrorsKept.trans {mtu : Nat} {a b c : p.UdpTable} {one two : List Pub
   obtain ⟨mid, readMid, each⟩ := first old read
   obtain ⟨new, readNew, next⟩ := second mid readMid
   refine ⟨new, readNew, fun slot e here named => (next slot _ (each slot e here named) named).trans ?_⟩
-  rw [StackAccept.errorsOn, List.filterMap_append, List.getLast?_append]
-  simp only [StackAccept.errorsOn]
-  cases (List.filterMap _ two).getLast? <;> rfl
+  rw [errorsOn_append, List.getLast?_append]
+  cases (StackAccept.errorsOn mtu slot two).getLast? <;> rfl
 
 end StackGlue.Poll

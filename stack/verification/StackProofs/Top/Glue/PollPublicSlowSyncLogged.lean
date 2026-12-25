@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceCrossing
 import StackProofs.Top.Glue.PollNetTraceModel
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupState
 
