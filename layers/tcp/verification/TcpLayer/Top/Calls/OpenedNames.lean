@@ -7,7 +7,8 @@ import TcpLayer.Top.Calls.RowStatus
 /-! # The OPEN of a name
 
 An OPEN gives its name once, so it is the first event of the record (`TcpRel.record_starts`), and a name that a step
-answers with is that of an OPEN of the step (`TcpRel.given_of_named`).
+answers with is that of an OPEN of the step (`TcpRel.given_of_named`). A step without a call, as a poll, answers with
+none (`TcpRel.unnamed_of_no_call`).
 
 `OpenedActively`: the OPEN of the name was active. No step makes it so of a name the log has
 (`TcpRel.opened_before`), and a step does of a new name only where the active OPEN crossed in it and was answered with
@@ -88,6 +89,37 @@ theorem TcpRel.given_of_named (rel : TcpRel mem laws config key cookieKey device
     | pullReport _ => obtain ⟨_, _, same⟩ := List.mem_map.mp at_; cases same
     | _ => cases List.mem_singleton.mp at_
   | _ => cases reads
+
+/-- What reads as a call of the program or a refusal of it crossed. -/
+theorem crossed_of_took {ask : Above} : ∀ (xs done : List LayerEvSettle),
+    .base ask ∈ tookAbove tcpReadingWithSettle done xs →
+      ∃ w, .above w ∈ xs ∧ tcpReadingWithSettle.above [] w = .base ask
+  | [], _, took => nomatch took
+  | x :: xs, _, took => by
+    rcases List.mem_append.mp took with here | later
+    · cases x with
+      | above w => exact ⟨w, List.mem_cons_self .., (List.mem_singleton.mp here).symm⟩
+      | _ => cases here
+    · obtain ⟨w, inside, reads⟩ := crossed_of_took xs _ later
+      exact ⟨w, List.mem_cons_of_mem _ inside, reads⟩
+
+/-- A step in which the program made no call answers with no name. -/
+theorem TcpRel.unnamed_of_no_call (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs))
+    (none_ : ∀ q, .above (.call (.inl q)) ∉ xs) (out : List U8) : .up (.answer (.inl (.Named nm, out))) ∉ xs := by
+  intro named
+  obtain ⟨⟨a, asked, opens⟩, -⟩ := opened_of_nameGiven (config := config) (key := key) (cookieKey := cookieKey)
+    (deviceMtu := deviceMtu) (rel.given_of_named rel' named)
+  rw [(crossed rel rel').1] at asked
+  obtain ⟨w, crossed, reads⟩ := crossed_of_took _ _ asked
+  cases w with
+  | unit rq _ | request rq => cases rq
+  | refusal _ => cases reads; cases opens
+  | call q =>
+    rcases q with q | _ | _
+    · exact none_ q crossed
+    · cases reads
+    · cases reads
 
 /-- The record of the name begins with an active OPEN. -/
 def OpenedActively (l : List TcpSettleEv) (nm : TcpName) : Prop :=
@@ -175,6 +207,7 @@ theorem TcpRel.openedActively_of_synSent (rel : TcpRel mem laws config key cooki
 end TcpTop
 
 #print axioms TcpTop.TcpRel.given_of_named
+#print axioms TcpTop.TcpRel.unnamed_of_no_call
 #print axioms TcpTop.TcpRel.opened_before
 #print axioms TcpTop.TcpRel.active_open_crossed
 #print axioms TcpTop.TcpRel.openedActively_of_synSent

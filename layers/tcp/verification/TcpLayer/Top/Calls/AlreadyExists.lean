@@ -1,8 +1,7 @@
 import TcpLayer.Lemmas.Calls.ConnectionOfRecord
 import TcpLayer.Lemmas.Calls.PastListen
-import TcpLayer.Lemmas.Cookie.Advertised
 import TcpLayer.Lemmas.Handshake.Open.Helpers
-import TcpLayer.Top.Answers.Open
+import TcpLayer.Top.Answers.OpenCall
 import TcpLayer.Top.Calls.Relation
 
 /-! # When an active OPEN is refused with "connection already exists"
@@ -80,7 +79,6 @@ theorem open_already_exists (rel : TcpRel mem laws config key cookieKey deviceMt
       ⟨⟨tcpToAddr la, UInt16.ofNat lp.val⟩, ⟨tcpToAddr ra, UInt16.ofNat rp.val⟩⟩ := by
   obtain ⟨-, _, base, names, -⟩ := rel
   have base := base.toRel
-  have clock := base.clock_inv
   obtain ⟨_, _, rows, -⟩ := base.witness
   obtain ⟨_, count, -⟩ := rows.count_ok
   -- The connection of a row past LISTEN, and the name the row has.
@@ -96,13 +94,7 @@ theorem open_already_exists (rel : TcpRel mem laws config key cookieKey deviceMt
     obtain ⟨c, l, at_, open_, pair⟩ := connection_of_pair inside
     exact ⟨⟨⟨row, slot, rfl⟩, names.numbered i row slot numbered, (names.rows i row slot).latest numbered⟩, numbered, inside,
       c, l, at_, pair, open_, past_listen_of_tcb reads named (List.ne_nil_of_mem inside) at_⟩
-  rw [TcpEffect.Tcp.host_call_eq, step_clock_eq, bind_ok, uncurry_apply_pair] at run
-  dsimp only at run
-  rw [stepped_eq] at run
-  have said := ActiveSays.of_clock (clock := effNow s now)
-    (open_active_says (s := { s with clock := effNow s now }) laws count clock.owed_start_lt clock.owed_cap_ok
-      clock.owed_len_le (fun net => TcpLayerCookieAdvertised.deviceMss_pos net s.device_mtu
-        (by rw [clock.device_mtu_eq]; exact clock.device_mtu_range)) run)
+  have said := (call_open_active_says base run).1
   generalize answered : fictionet_interface_streams.tcp.TcpHostAnswer.Refused .ConnectionAlreadyExists = answer at said
   cases said with
   | taken one elsewhere =>

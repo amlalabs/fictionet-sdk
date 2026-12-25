@@ -276,7 +276,7 @@ section frames
 abbrev ackReceiveStorage {B E : Type} (full : Bool) (row : conn.Conn B E) :=
   (row.incarnation.recv_cold.early_fin, row.recv_buffer, row.early,
     (row.incarnation.retrans.first_handoff, row.incarnation.retrans.probe_at,
-      row.incarnation.send_cold.first_syn_ack),
+      row.incarnation.send_cold.first_syn_ack, row.incarnation.agreed.stamps),
     row.incarnation.send_cold.timer_resent,
     row.incarnation.send.fin, row.incarnation.send.max,
     bif full then 0#u64 else row.incarnation.send_cold.largest_flight_segment)
@@ -286,7 +286,7 @@ structure AckStorageReadback (B E : Type) where
   state : conn.State
   send : conn.Sending
   receiveStorage : U64 × ring.Ring B × assemble.Runs E ×
-    (conn.FirstHandoff × U64 × conn.FirstSynAck) × assemble.Run × conn.Fin × U64 × U64
+    (conn.FirstHandoff × U64 × conn.FirstSynAck × conn.Stamps) × assemble.Run × conn.Fin × U64 × U64
   sendBuffer : ring.Ring B
   flight : flight.Flight E
   owes : Bool

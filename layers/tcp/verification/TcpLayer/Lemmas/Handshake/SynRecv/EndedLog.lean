@@ -92,7 +92,7 @@ theorem ended_ack_of_arrival {l' : List (CallsEv Msg)}
     (hsub : ∀ event ∈ l, event ∈ l')
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (hclk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (hclk : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hrec : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)) :
     AckDeadlinesOkCalls l' (slotRecordId at_ row) inc.agreed (inc.proto ++ [.received x]) ∧

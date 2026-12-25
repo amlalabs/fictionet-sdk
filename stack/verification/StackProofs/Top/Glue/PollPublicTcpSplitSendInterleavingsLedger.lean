@@ -167,10 +167,7 @@ theorem NativeTcpRoomCall.keeps_or_ends (laws : TcpStorageLaws TcpMem)
     obtain ⟨_, _, _, _, _, _, clocked⟩ := public_maintenance_iff.mp ran
     exact keep (by rw [clocked]; exact .of_host (.refl _ _) rfl rfl id id)
   | pollEgress _ _ ran => exact .inr ⟨.egressPolled, stands.over_by_poll_egress entries ran⟩
-  | pollIngress _ _ ran =>
-    rcases stands.after_poll_ingress_single entries ran with ⟨_, kept⟩ | ⟨frame, over⟩
-    · exact .inl kept
-    · exact .inr ⟨.ingressPolled frame, over⟩
+  | pollIngress _ _ ran => exact .inr ⟨.ingressPolled, stands.over_by_poll_ingress_single entries ran⟩
   | splitSend call =>
     cases call with
     | written handle count answer ran rest =>

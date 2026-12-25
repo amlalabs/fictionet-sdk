@@ -312,7 +312,7 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     have hKept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ [.clockTick (clockAt now).val]) h :=
       kept_append_same_host_silent hRel.kept (by simp [toHostLog]) rfl rfl rfl rfl
         ⟨ost, host'⟩ ⟨prs, hprs'⟩ hnd
-    have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu { s with clock := clockAt now } (l ++ [.clockTick (clockAt now).val]) := by
+    have hClk' : ClockInv mem laws config key cookieKey deviceMtu { s with clock := clockAt now } (l ++ [.clockTick (clockAt now).val]) := by
       refine hci.frame [.log, .clock] ?_ ?_
       · clock_same
         case clockLe => exact Nat.le_of_lt hgtv
@@ -538,7 +538,7 @@ theorem pop_owed_rel_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h'
     unfold pendingReports at hprs ⊢
     rw [pendingReportsFrom_append, hprs]
     simp only [Option.bind_some, pendingReportsFrom, hev_rep prs]
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' (l ++ [ev]) := by
+  have hClk' : ClockInv mem laws config key cookieKey deviceMtu s'' (l ++ [ev]) := by
     refine hci.frame [.log, .clock, .owedLen, .owedStart, .deferredMask, .deferredAt, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le

@@ -63,13 +63,7 @@ def sockets.udp_calls.UdpSockets.send_slice
     | some e =>
       let s1 :=
         get_mut_back (some
-          {
-            e
-              with
-              pending :=
-                { e.pending with len := core.num.Usize.MAX, bootstrap := false
-                }
-          })
+          { e with pending := { e.pending with len := core.num.Usize.MAX } })
       let t := as_mut_back s1
       let i := Slice.len data
       let r1 ←

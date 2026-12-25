@@ -85,6 +85,12 @@ structure UdpRowsAged (mem : memory.Memory UM U P Rows Addr) (before after : Row
     row.bootstrap = .Acquiring →
     ∃ next, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok (some next) ∧ next.bootstrap = .Acquiring
 
+/-- The row at `i`, if there is one, has no port and nothing waits to be sent on it, and UDP holds no refusal for it. -/
+structure UdpRowIdle (mem : memory.Memory UM U P Rows Addr) (u : fictionet_layer_udp.Udp UM U P Rows Addr) (i : Usize) : Prop where
+  read : ∃ held, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok held ∧
+    ∀ row ∈ held, row.port = 0#u16 ∧ row.tx.len = 0#usize
+  unowed : u.send_error.isSome → u.send_error_at ≠ i
+
 end Layer
 
 variable {UM UE U P Rows Addr : Type}
@@ -102,7 +108,7 @@ def UdpSizesKept (before after : UdpSocks) : Prop :=
 
 /-- What a poll or a sync may do to the socket table. Every entry keeps its tag, its
 generation, its settings and its reservation. -/
-structure UdpTableAged (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks) : Prop where
+structure UdpTableMoved (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks) : Prop where
   set : after.set = before.set
   count : after.count = before.count
   sizes : UdpSizesKept before after
@@ -110,6 +116,17 @@ structure UdpTableAged (udp : sockets.UdpMemory UM UE U P Rows Addr) (before aft
     ∃ new, (entriesOf udp).as_ref after.entries = ok new ∧ new.length = old.length ∧
       ∀ (i : Nat) e, old.val[i]? = some e → ∃ e', new.val[i]? = some e' ∧ UdpEntryAged e e'
   rows : UdpRowsAged (memOf udp) before.udp.rows after.udp.rows
+
+/-- The entry at `i` is the one it was. -/
+def UdpEntrySame (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks) (i : Usize) : Prop :=
+  ∀ old, (entriesOf udp).as_ref before.entries = ok old →
+    ∃ new, (entriesOf udp).as_ref after.entries = ok new ∧ new.val[i.val]? = old.val[i.val]?
+
+/-- What a whole step of a poll does: an idle row stays idle, and nothing is written in its entry. -/
+structure UdpTableAged (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks) : Prop
+    extends UdpTableMoved udp before after where
+  idle : ∀ i, UdpRowIdle (memOf udp) before.udp i →
+    UdpRowIdle (memOf udp) after.udp i ∧ UdpEntrySame udp before after i
 
 /-- The room `send_room` gave `handle` still stands: the same room (`pending`) with the
 caller's octets (`written`) in it, on a bound row. Since the queue had that place free

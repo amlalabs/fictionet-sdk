@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollTcpTableRan
 import StackProofs.Top.Glue.PollTcpTableHostKept
 import FictionetStack.Groups.sockets_tcp_TcpSockets_give
 import FictionetStack.Groups.sockets_tcp_millis_or_far
-import FictionetStack.Groups.sockets_tcp_TcpSockets_set_options
+import FictionetStack.Groups.sockets_tcp_OptionsError
 
 /-! # `set_options` and the settings an open gives, as host calls -/
 
@@ -572,7 +572,7 @@ theorem public_tcp_set_options_ok_entries
       (∀ e, es[slot]? = some e → es'[slot]? = some { e with settings := new }) ∧
       (∀ j, j ≠ slot → es'[j]? = es[j]?) ∧
       (∀ e, es[slot]? = some e → match e.opened with
-        | none => calls = []
+        | none => calls = [] ∧ ts'.host = ts.host
         | some gen =>
           tcpGiveChangedCalls tcp { ts with entries := ts'.entries } ⟨slot, gen⟩ e.settings new = ok calls ∧
           ∀ c ∈ calls, ∃ s ans, c = (.inl (.Set ⟨slot, gen⟩ s, tcpNoOctets), .inl (ans, []))) := by
@@ -687,7 +687,7 @@ theorem public_tcp_set_options_ok_entries
           hAt1, hOther1, fun e hAt => ?_⟩
         have ho := hOpenedEq e hAt
         cases hEo : e.opened with
-        | none => rfl
+        | none => exact ⟨rfl, rfl⟩
         | some gen => rw [hEo] at ho; cases ho
       | some nm =>
         obtain ⟨ts2, given, run⟩ := Library.bind_ok_inv run

@@ -65,14 +65,13 @@ inductive PublicSendSliceRefusalStage (udp : sockets.UdpMemory UM UE U P Rows Ad
       (hPendingCleared : ∀ es', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us'.entries = ok es' →
         ∀ e', es'.val[slot.val]? = some e' → e'.pending.len = core.num.Usize.MAX) :
       PublicSendSliceRefusalStage udp us us' st h data to_ .Unaddressable
-  | unheld {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P} {loc rem : addresses.Address} {sc : SourceCheck}
+  | source {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P} {loc rem : addresses.Address} {sc : SourceCheck}
       (hRowOf : sockets.udp.UdpSockets.row_of udp us h = ok (.Ok slot))
       (hRow : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
       (hEntry : ∃ es, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es ∧
         es.val[slot.val]? = some entry)
       (hEndsOk : udpSendEnds udp us st entry.df_mode row to_ data.len = ok (.Ok (loc, rem, sc)))
-      (hNamed : sc ≠ .Unspecified)
-      (hUnheld : UdpSourceUnheld st loc)
+      (hRefused : udpSourceRefused st row.bootstrap (loc, rem, sc) = ok true)
       (hPendingCleared : ∀ es', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us'.entries = ok es' →
         ∀ e', es'.val[slot.val]? = some e' → e'.pending.len = core.num.Usize.MAX) :
       PublicSendSliceRefusalStage udp us us' st h data to_ .Unaddressable
@@ -140,8 +139,8 @@ theorem coldWildcardAdmission_send_slice_refused
       rcases ends_of_err_inv ends with rfl | rfl
       · exact .unaddressable selected.selected read selected.read refused clear
       · exact .tooLarge selected.selected read selected.read refused clear
-    | unheld read found named unheld =>
-      exact .unheld selected.selected read selected.read found named unheld clear
+    | source read found refused =>
+      exact .source selected.selected read selected.read found refused clear
   | full selected read found _ _ mutRow entries frame =>
     have same_ := udpSplitRowsSame_of_back storage.rows mutRow
     exact ⟨fun j => by rw [frame]; exact same_.rows j, by rw [frame]; exact same_.count, by rw [frame],

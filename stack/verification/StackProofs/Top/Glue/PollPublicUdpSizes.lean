@@ -70,9 +70,7 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
   | permitBootstrap _ _ _ _ ran =>
     exact (udpPermit_aged storage (socketSet_permit_ipv4_bootstrap_call storage.rows ran)).sizes
   | endBootstrap _ _ _ _ ran =>
-    cases socketSet_end_ipv4_bootstrap_call storage.rows entriesLaw ran with
-    | invalidHandle => exact ⟨rfl, rfl⟩
-    | noRow _ _ _ frame | ended _ _ _ frame => rw [frame]; exact ⟨rfl, rfl⟩
+    exact (socketSet_end_ipv4_bootstrap_call storage.rows entriesLaw ran).steady.sizes
   | udpSendSlice _ _ _ _ _ _ ran => exact (udpSockets_send_slice_fields storage entriesLaw ran).2.2.1
   | udpSendRoom handle _ len to_ answer back written ran length =>
     have rest : loanReturned answer written = udpRoomReturned answer written := by cases answer <;> rfl

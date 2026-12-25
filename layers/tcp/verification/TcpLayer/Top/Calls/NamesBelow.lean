@@ -54,16 +54,10 @@ theorem opened_above (rel : TcpRel mem laws config key cookieKey deviceMtu befor
   obtain ⟨⟨_, _⟩, made, run⟩ := Library.bind_ok_inv run
   obtain ⟨is, rfl⟩ := Library.ok_pair_inj run
   cases is
-  have later : before.generation.val < nm.generation.val := by
-    have advanced := callRows_in_place laws (rows.rows.count_ok.imp fun _ => And.left) made
-    cases advanced with
-    | kept _ unnamed => exact (unnamed opens nm rfl).elim
-    | opened answered later =>
-      cases answered
-      exact later
-    | released _ answered => cases answered
-  refine ⟨fun zero => ?_, fun was named => lt_of_le_of_lt (rows.rows.gen_mono was.row was.generation named).2 later⟩
-  simp [zero] at later
+  have later := (callRows_in_place laws (rows.rows.count_ok.imp fun _ => And.left) made).next opens
+  refine ⟨fun zero => ?_, fun was named => lt_of_le_of_lt (rows.rows.gen_mono was.row was.generation named).2 later.ge⟩
+  rw [zero] at later
+  exact nomatch later
 
 /-- The name of a report is in the log, but for the number 0, which is that of no connection. -/
 theorem pulled_named (rel : TcpRel mem laws config key cookieKey deviceMtu before l h) {q : TcpSettleCall}

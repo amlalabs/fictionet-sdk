@@ -92,7 +92,7 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
         (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
-    ∃ steps, (calls = [] → steps = []) ∧ CallsOnRecord calls steps ∧
+    ∃ steps, (calls = [] → steps = []) ∧ CallsOnRecord model.tcpLog calls steps ∧
       Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps) ∧
       call.Valid p model (model.tcpRan steps calls) (tcpRanSeen steps calls) ∧
       PublicReached p { before.withTcp next with ifaceState := iface } (model.tcpRan steps calls) := by

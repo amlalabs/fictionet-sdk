@@ -26,7 +26,7 @@ theorem rowsKept_flush_row_reset (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn
   | quiet slot _ => exact ⟨.of_same_back laws slot rfl, rfl, (laws.rows.2.1 _ _ _ _ slot _).1⟩
   | owed slot _ owe =>
     obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem owe
-    exact ⟨.of_write laws slot rfl ⟨⟨rfl, rfl, id, id, fun _ => id, id⟩, .inr rfl⟩, rfl, (laws.rows.2.1 _ _ _ _ slot _).1⟩
+    exact ⟨.of_write laws slot rfl ⟨.of_eq rfl, .inr rfl⟩, rfl, (laws.rows.2.1 _ _ _ _ slot _).1⟩
 
 theorem waiter_flush_row_reset (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     (flush : Tcp.flush_row_reset mem s at_ = ok s1) : WaiterKept mem s s1 :=
@@ -52,8 +52,7 @@ theorem CallRows.of_open (laws : TcpStorageLaws mem) {s s1 after : Tcp M Bf Rn R
     ((slot_write laws select written).2.2 _ mid).2 holder listening
   have grown := TcpLayerScoreboard.add_ok _ _ _ next
   rw [generation] at grown
-  have one : (1#u64).val = 1 := rfl
-  omega
+  exact grown
 
 theorem callRows_host_open_passive (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)

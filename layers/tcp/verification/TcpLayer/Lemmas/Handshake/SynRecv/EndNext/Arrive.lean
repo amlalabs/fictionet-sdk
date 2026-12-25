@@ -219,7 +219,7 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (hclk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (hclk : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])

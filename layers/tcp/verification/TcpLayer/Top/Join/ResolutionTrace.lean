@@ -91,7 +91,7 @@ private theorem record_waiting
       simp [r, tcpHostForm, form, event, CallsEv.above, tookAbove]
     · simpa [r, tcpHostForm, form, Rfc.madeUp, List.flatMap_append, event, CallsEv.up] using related.kept.up
     · simpa [r, tcpHostForm, form, Rfc.madeDown, List.flatMap_append, event, CallsEv.down] using related.kept.down
-  have clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s (log ++ [event]) :=
+  have clock : ClockInv mem laws config key cookieKey deviceMtu s (log ++ [event]) :=
     related.clock_inv.frame [.log] (by clock_same) <| by
       clock_rest
       case non_decreasing => exact kept.allowed.2.2.2.1

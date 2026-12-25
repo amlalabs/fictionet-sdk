@@ -1,14 +1,15 @@
-import StackProofs.Top.Accept.ProgramOf
+import StackProofs.Effect.Sockets.TcpRows
+import StackProofs.Top.Accept.SameUdpRows
 
 /-! # The frame of `ProgramOf`
 
-A call that leaves the socket set and the records as they were, and a ledger step that leaves what the
+A call that leaves the entries of the sockets and the records as they were, and a ledger step that leaves what the
 program knows of its sockets as it was, keep every part of `ProgramOf` but the interface's. The parts
 about the interface (`limit`, `anyIp`, `now`, `addrs`, `tcpNow`, `settled`) are asked anew.
 
 `Program.after_sockets`: the text's `Program.after` leaves what the program knows of its sockets as it
 was, for a call that is no poll, took no frame from the device, and in which TCP reported nothing and
-UDP handed nothing up.
+UDP handed nothing up. `Program.after_unnoted`: UDP may hand up what names no socket.
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -78,12 +79,47 @@ def Step.noPoll (step : Step) : Prop :=
   | .poll .. | .pollEgress .. | .pollOne .. => False
   | _ => True
 
-/-- `Program.after` leaves what the program knows of its sockets as it was, for a call that is no
-poll, took no frame from the device, and in which TCP reported nothing and UDP handed nothing up. -/
-theorem Program.after_sockets (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
-    (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = [])
-    (tcp : more.tcpEvents = []) (udp : more.udpLog = []) :
-    Program.SameSockets g (g.after o s step r more tcpNow) := by
+/-- The ledger with what TCP reported in `events` written in: the last ICMP message of each connection, and the octets
+abandoned on it. -/
+noncomputable def Program.reported (g : Program) (events : List TcpLayerTopJoin.LayerEvSettle) : Program :=
+  { g with
+    icmp := fun h => ((g.nm h).bind fun nm => ((reportsOn nm events).filterMap icmpOf).getLast?).orElse fun _ => g.icmp h
+    abandoned := fun h => g.abandoned h + ((g.nm h).elim 0 fun nm => ((reportsOn nm events).map abandonedOf).sum) }
+
+theorem Program.reported_nothing (g : Program) : g.reported [] = g := by
+  have icmp : (g.reported []).icmp = g.icmp := by
+    funext h
+    simp only [Program.reported, reportsOn, List.filterMap_nil, List.getLast?_nil]
+    cases g.nm h <;> rfl
+  have abandoned : (g.reported []).abandoned = g.abandoned := by
+    funext h
+    simp only [Program.reported, reportsOn, List.filterMap_nil, List.map_nil, List.sum_nil]
+    cases g.nm h <;> rfl
+  change { g with icmp := (g.reported []).icmp, abandoned := (g.reported []).abandoned } = g
+  rw [icmp, abandoned]
+
+/-- The two ledgers say the same of the TCP sockets. -/
+structure Program.SameTcp (g g' : Program) : Prop where
+  tcps : g'.tcps = g.tcps
+  nm : g'.nm = g.nm
+  listens : g'.listens = g.listens
+  room : g'.room = g.room
+  shown : g'.shown = g.shown
+  options : g'.options = g.options
+  leaving : g'.leaving = g.leaving
+  tcpRows : g'.tcpRows = g.tcpRows
+  over : g'.over = g.over
+  icmp : g'.icmp = g.icmp
+  abandoned : g'.abandoned = g.abandoned
+
+theorem Program.SameTcp.refl (g : Program) : Program.SameTcp g g :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- `Program.after` writes TCP's reports into what the program knows of its TCP sockets and nothing else, for a call
+that takes no frame from the device and is not one of the three polls that move packets. -/
+theorem Program.after_tcp (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
+    (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = []) :
+    Program.SameTcp (g.reported more.tcpEvents) (g.after o s step r more tcpNow) := by
   unfold Step.noPoll at noPoll
   have noReset : ∀ d, ¬ ResetCame s g step d := by
     rintro d ⟨_, _, _, _, _, _, _, _, _, came, _⟩
@@ -92,34 +128,43 @@ theorem Program.after_sockets (o : Offsets) (s : Settings) (g : Program) (step :
   have noOctets : ∀ d, ¬ OctetsCame s g step d := by
     rintro d ⟨_, some, _⟩
     exact some read
-  refine ⟨rfl, rfl, rfl, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl, ?_, ?_, ?_, ?_, rfl⟩
+  refine { Program.SameTcp.refl (g.reported more.tcpEvents) with
+    room := ?_, shown := ?_, leaving := ?_, over := ?_ }
   · simp only [Program.after]
-    cases call : step.call <;> simp_all
+    cases call : step.call <;> simp_all [Program.reported]
   · funext h
-    simp only [Program.after]
-    split
-    · rename_i came
-      obtain ⟨d, _, _, came⟩ := came
-      exact (noOctets d came).elim
-    · rfl
+    exact ite_eq_right fun ⟨d, _, _, came⟩ => noOctets d came
   · simp only [Program.after]
-    cases call : step.call <;> simp_all
+    cases call : step.call <;> simp_all [Program.reported]
   · funext h
-    simp only [Program.after]
-    split
-    · rename_i came
-      obtain ⟨d, _, _, came⟩ := came
-      exact (noReset d came).elim
-    · rfl
-  · funext h
-    simp only [Program.after, tcp, reportsOn, List.filterMap_nil, List.getLast?_nil]
-    cases g.nm h <;> simp
-  · funext h
-    simp only [Program.after, tcp, reportsOn, List.filterMap_nil, List.map_nil, List.sum_nil]
-    cases g.nm h <;> simp
-  · funext h
-    simp only [Program.after, udp, passedIn, errorsOn]
-    cases g.port h <;> simp
+    exact ite_eq_right fun ⟨d, _, _, came⟩ => noReset d came
+
+/-- The same of all sockets, where UDP handed up no error. -/
+theorem Program.after_reported (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
+    (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = [])
+    (udp : ∀ mtu slot, errorsOn mtu slot (passedIn more.udpLog) = []) :
+    Program.SameSockets (g.reported more.tcpEvents) (g.after o s step r more tcpNow) :=
+  { Program.after_tcp o s g step r more tcpNow noPoll read, Program.SameSockets.refl (g.reported more.tcpEvents) with
+    udpError := by
+      funext h
+      simp only [Program.after, udp, Program.reported]
+      cases g.port h <;> rfl }
+
+/-- The same where TCP reported nothing. -/
+theorem Program.after_unnoted (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
+    (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = [])
+    (tcp : more.tcpEvents = [])
+    (udp : ∀ mtu slot, errorsOn mtu slot (passedIn more.udpLog) = []) :
+    Program.SameSockets g (g.after o s step r more tcpNow) := by
+  have same := Program.after_reported o s g step r more tcpNow noPoll read udp
+  rwa [tcp, Program.reported_nothing] at same
+
+/-- The same where UDP handed nothing up either. -/
+theorem Program.after_sockets (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
+    (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = [])
+    (tcp : more.tcpEvents = []) (udp : more.udpLog = []) :
+    Program.SameSockets g (g.after o s step r more tcpNow) :=
+  Program.after_unnoted o s g step r more tcpNow noPoll read tcp fun _ _ => by rw [udp]; rfl
 
 /-- The step gives the interface no group, address or route. -/
 def Step.givesNothing (step : Step) : Prop :=
@@ -177,10 +222,119 @@ theorem GivenOf.after {R MB : Usize} {face : iface.InterfaceOf R MB} {g : Progra
   have same := Program.after_given o s g step r more tcpNow nothing
   before.frame same.1 same.2.1 same.2.2
 
+theorem Program.SameSockets.sameTcp {g g' : Program} (same : Program.SameSockets g g') : Program.SameTcp g g' :=
+  { same with }
+
+theorem Program.SameTcp.then {a b c : Program} (first : Program.SameTcp a b) (then_ : Program.SameSockets b c) :
+    Program.SameTcp a c :=
+  ⟨then_.tcps.trans first.tcps, then_.nm.trans first.nm, then_.listens.trans first.listens,
+    then_.room.trans first.room, then_.shown.trans first.shown, then_.options.trans first.options,
+    then_.leaving.trans first.leaving, then_.tcpRows.trans first.tcpRows, then_.over.trans first.over,
+    then_.icmp.trans first.icmp, then_.abandoned.trans first.abandoned⟩
+
 variable {p : PublicProfile}
 
-/-- A call that leaves the socket set and the records as they were, with a ledger that says the same
-of the sockets, keeps `ProgramOf`, once the interface's parts hold of the new state. -/
+/-- The two sets have the same entries, TCP rows held by the same connections, and the same epoch and clock of the TCP
+table, and their UDP receive queues only grew. -/
+structure SameEntries (set set' : p.Sockets) : Prop where
+  tcp : set'.tcp.entries = set.tcp.entries
+  rows : TcpLayerTopJoin.HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host set'.tcp.host
+  epoch : set'.tcp.epoch = set.tcp.epoch
+  now : set'.tcp.now = set.tcp.now
+  udp : set'.udp.entries = set.udp.entries
+  queues : UdpRowsAged p.udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp.rows set'.udp.udp.rows
+
+theorem SameEntries.refl (set : p.Sockets) : SameEntries set set := ⟨rfl, .refl _, rfl, rfl, rfl, .refl _⟩
+
+theorem SameEntries.udpRows {set set' : p.Sockets} (same : SameEntries set set') : SameUdpRows set set' :=
+  .of_entries same.udp same.queues.queues
+
+/-- A call that leaves the entries of the sockets and the records as they were, with a ledger that says the
+same of the sockets, keeps `ProgramOf`, once the interface's parts hold of the new state. -/
+theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.State} {g g' : Program} {r : Records}
+    (before : ProgramOf o s state g r) (entries : SameEntries state.sockets state'.sockets)
+    (same : Program.SameSockets g g')
+    (limit : g'.limit = state'.ifaceState.stack.link.receive_limit)
+    (anyIp : g'.anyIp = state'.ifaceState.stack.ip.host.config.any_ip)
+    (now : ∃ clock, iface.InterfaceOf.impl.now state'.ifaceState = ok clock ∧ g'.now = clock.micros.val)
+    (addrs : ∃ addressing, iface.InterfaceOf.addressing state'.ifaceState = ok addressing ∧
+      g'.addrs = heldBy addressing)
+    (given : GivenOf state'.ifaceState g')
+    (tcpNow : g'.tcpNow = state'.sockets.tcp.now.val)
+    (settled : ∀ polled, g'.settledAt = some polled →
+      polled = state'.ifaceState.now.micros.val ∧
+      ∀ wake, PublicWakeSelected p.tcp p.udp state'.ifaceState state'.sockets wake →
+        state'.ifaceState.stack.last_now.val < wake.val) :
+    ProgramOf o s state' g' r where
+  tcps := by
+    intro h
+    rw [same.tcps, before.tcps h]
+    exact exists_congr fun _ => by simp only [TcpNamed, TcpEntryAt, entries.tcp]
+  tcpOnce := by rw [same.tcps]; exact before.tcpOnce
+  unheld := by rw [same.tcps, same.nm]; exact before.unheld
+  tcpPlaces := by
+    obtain ⟨⟨n, rows, count⟩, table, small⟩ := before.tcpPlaces
+    rw [StackEffect.tcpSockets_rows_eq] at rows
+    exact ⟨⟨n, (StackEffect.tcpSockets_rows_eq ..).trans (entries.rows.count.trans rows), count⟩,
+      by rw [entries.tcp]; exact table, small⟩
+  tcp := by
+    intro h e named
+    have old := before.tcp h e (by simpa only [TcpNamed, TcpEntryAt, entries.tcp] using named)
+    exact
+      { named := old.named
+        nm := by rw [same.nm]; exact old.nm
+        listens := by rw [same.listens]; exact old.listens
+        icmp := by rw [same.icmp]; exact old.icmp
+        abandoned := by rw [same.abandoned]; exact old.abandoned
+        options := by rw [same.options]; exact old.options
+        room := by rw [same.room, entries.epoch]; exact old.room
+        dated := fun some_ => (old.dated some_).trans_eq (congrArg (·.val) entries.epoch.symm) }
+  leaving := by
+    intro row e at_ left
+    rw [same.leaving]
+    obtain ⟨x, mem, is, held⟩ := before.leaving row e (by simpa only [TcpEntryAt, entries.tcp] using at_) left
+    exact ⟨x, mem, is, held.step (opens := fun _ => False) entries.rows.heldBut id⟩
+  tcpRows := by
+    intro row e at_
+    rw [same.tcpRows]
+    exact before.tcpRows row e (by simpa only [TcpEntryAt, entries.tcp] using at_)
+  over := by rw [same.over, same.nm]; exact before.over
+  shown := before.shown.same same.shown same.nm
+  runs := by rw [same.nm, same.options]; exact before.runs
+  udps := by
+    intro h
+    rw [same.udps, before.udps h]
+    exact exists_congr fun _ => by simp only [UdpNamed, UdpEntryAt, entries.udp]
+  udpOnce := by rw [same.udps]; exact before.udpOnce
+  udp := by
+    intro h e named
+    have old := before.udp h e (by simpa only [UdpNamed, UdpEntryAt, entries.udp] using named)
+    exact
+      { named := old.named
+        options := by rw [same.udpOptions]; exact old.options
+        error := by rw [same.udpError]; exact old.error
+        slot := by rw [same.port]; exact old.slot
+        placed := by rw [same.draft]; exact old.placed
+        draft := by rw [same.draft]; exact old.draft }
+  udpRows := by
+    intro row e at_
+    rw [same.udpRows]
+    exact before.udpRows row e (by simpa only [UdpEntryAt, entries.udp] using at_)
+  bound := by rw [same.udps, same.port, same.bound]; exact before.bound
+  unbound := by rw [same.port, same.bound, same.permitted]; exact before.unbound
+  permitted := by rw [same.udps, same.permitted]; exact before.permitted
+  vacant := by rw [same.udps]; exact before.vacant
+  next := by rw [same.next, same.udps]; exact fun h d is => (before.next h d is).imp_right (·.same_rows entries.udpRows)
+  drafted := by rw [same.drafted]; exact before.drafted
+  limit := limit
+  anyIp := anyIp
+  now := now
+  addrs := addrs
+  given := given
+  tcpNow := tcpNow
+  settled := settled
+
+/-- The same for a call that leaves the whole socket set. -/
 theorem ProgramOf.frame {o : Offsets} {s : Settings} {state state' : p.State} {g g' : Program} {r : Records}
     (before : ProgramOf o s state g r) (sockets : state'.sockets = state.sockets)
     (same : Program.SameSockets g g')
@@ -195,51 +349,7 @@ theorem ProgramOf.frame {o : Offsets} {s : Settings} {state state' : p.State} {g
       polled = state'.ifaceState.now.micros.val ∧
       ∀ wake, PublicWakeSelected p.tcp p.udp state'.ifaceState state'.sockets wake →
         state'.ifaceState.stack.last_now.val < wake.val) :
-    ProgramOf o s state' g' r where
-  tcps := by rw [same.tcps, sockets]; exact before.tcps
-  tcpOnce := by rw [same.tcps]; exact before.tcpOnce
-  tcp := by
-    intro h e named
-    rw [sockets] at named ⊢
-    have old := before.tcp h e named
-    exact
-      { named := old.named
-        nm := by rw [same.nm]; exact old.nm
-        listens := by rw [same.listens]; exact old.listens
-        icmp := by rw [same.icmp]; exact old.icmp
-        abandoned := by rw [same.abandoned]; exact old.abandoned
-        options := by rw [same.options]; exact old.options
-        room := by rw [same.room]; exact old.room }
-  leaving := by rw [same.leaving, sockets]; exact before.leaving
-  tcpRows := by rw [same.tcpRows, sockets]; exact before.tcpRows
-  over := by rw [same.over, same.nm]; exact before.over
-  shown := by rw [same.shown, same.nm]; exact before.shown
-  udps := by rw [same.udps, sockets]; exact before.udps
-  udpOnce := by rw [same.udps]; exact before.udpOnce
-  udp := by
-    intro h e named
-    rw [sockets] at named
-    have old := before.udp h e named
-    exact
-      { named := old.named
-        options := by rw [same.udpOptions]; exact old.options
-        error := by rw [same.udpError]; exact old.error
-        slot := by rw [same.port]; exact old.slot
-        placed := by rw [same.draft]; exact old.placed
-        draft := by rw [same.draft]; exact old.draft }
-  udpRows := by rw [same.udpRows, sockets]; exact before.udpRows
-  udpWaits := by rw [sockets]; exact before.udpWaits
-  bound := by rw [same.udps, same.port, same.bound]; exact before.bound
-  unbound := by rw [same.port, same.bound]; exact before.unbound
-  permitted := by rw [same.udps, same.permitted]; exact before.permitted
-  next := by rw [same.next, same.port]; exact before.next
-  drafted := by rw [same.drafted]; exact before.drafted
-  limit := limit
-  anyIp := anyIp
-  now := now
-  addrs := addrs
-  given := given
-  tcpNow := tcpNow
-  settled := settled
+    ProgramOf o s state' g' r :=
+  before.frame_entries (by rw [sockets]; exact .refl _) same limit anyIp now addrs given tcpNow settled
 
 end StackAccept

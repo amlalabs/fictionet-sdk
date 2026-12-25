@@ -47,12 +47,12 @@ theorem sendFields_frame_with_queue {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat 
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs L)
     (records : RecordsInv deviceMtu laws s cs)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs L) (due : DueInv deviceMtu mem laws s cs L)
-    (clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s L)
+    (clock : ClockInv mem laws config key cookieKey deviceMtu s L)
     (queue : HostQueueInv mem laws { s with rows := t2, reports_owed := reportsOwed } L) :
     let s2 : Tcp M Bf Rn Rw Ow := { s with rows := t2, reports_owed := reportsOwed }
     RowsInv mem laws config key cookieKey deviceMtu s2 cs L ∧ RecordsInv deviceMtu laws s2 cs ∧
       NotBeforeInv deviceMtu mem laws s2 cs L ∧ DueInv deviceMtu mem laws s2 cs L ∧
-      ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2 L ∧ HostQueueInv mem laws s2 L := by
+      ClockInv mem laws config key cookieKey deviceMtu s2 L ∧ HostQueueInv mem laws s2 L := by
   intro s2
   have last : (cs (slotRecordId at_ r)).getLast? = some inc := by rw [selected]; simp
   obtain ⟨inc0, last0, match0, _⟩ := ((rows.slot_wf at_ r slot).connected four).matched
@@ -92,7 +92,7 @@ theorem sendFields_frame_with_queue {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat 
   have oldActive := TcpLayerTopFrameHost.active_before step live
   have newSlot : SlotSome mem s2 at_ (fields.row r) := TcpLayerTopFrameHost.slot_at step
   -- the clock
-  have clock2 : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2 L := by
+  have clock2 : ClockInv mem laws config key cookieKey deviceMtu s2 L := by
     refine clock.frame [.rows] ?_ ?_
     · clock_same
     · clock_rest
@@ -111,7 +111,7 @@ theorem sendFields_frame_with_queue {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat 
         rcases TcpLayerTopFrameHost.slot_after step j r0 hs0 with ⟨_, hr0⟩ | ⟨_, hs_old⟩
         · rw [hr0]; exact clock.row_fresh_isn at_ r slot
         · exact clock.row_fresh_isn j r0 hs_old
-  have clock2' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2 (L ++ []) := by
+  have clock2' : ClockInv mem laws config key cookieKey deviceMtu s2 (L ++ []) := by
     rw [List.append_nil]; exact clock2
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (L ++ [])) cs (tcpCookieTags cookieKey) := by
@@ -173,12 +173,12 @@ theorem sendFields_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (I
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs L)
     (records : RecordsInv deviceMtu laws s cs)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs L) (due : DueInv deviceMtu mem laws s cs L)
-    (clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s L)
+    (clock : ClockInv mem laws config key cookieKey deviceMtu s L)
     (queue : HostQueueInv mem laws s L) :
     let s2 : Tcp M Bf Rn Rw Ow := { s with rows := t2 }
     RowsInv mem laws config key cookieKey deviceMtu s2 cs L ∧ RecordsInv deviceMtu laws s2 cs ∧
       NotBeforeInv deviceMtu mem laws s2 cs L ∧ DueInv deviceMtu mem laws s2 cs L ∧
-      ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2 L ∧ HostQueueInv mem laws s2 L := by
+      ClockInv mem laws config key cookieKey deviceMtu s2 L ∧ HostQueueInv mem laws s2 L := by
   intro s2
   let fields : SendFields := { pathMss, waitToken }
   have last : (cs (slotRecordId at_ r)).getLast? = some inc := by rw [selected]; simp
@@ -234,12 +234,12 @@ theorem setPath_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc 
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs L)
     (records : RecordsInv deviceMtu laws s cs)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs L) (due : DueInv deviceMtu mem laws s cs L)
-    (clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s L)
+    (clock : ClockInv mem laws config key cookieKey deviceMtu s L)
     (queue : HostQueueInv mem laws s L) :
     let s2 : Tcp M Bf Rn Rw Ow := { s with rows := t2 }
     RowsInv mem laws config key cookieKey deviceMtu s2 cs L ∧ RecordsInv deviceMtu laws s2 cs ∧
       NotBeforeInv deviceMtu mem laws s2 cs L ∧ DueInv deviceMtu mem laws s2 cs L ∧
-      ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2 L ∧ HostQueueInv mem laws s2 L :=
+      ClockInv mem laws config key cookieKey deviceMtu s2 L ∧ HostQueueInv mem laws s2 L :=
   sendFields_frame (some pm) none slot atRow count other selected four pathCong hR
     rows records notBefore due clock queue
 

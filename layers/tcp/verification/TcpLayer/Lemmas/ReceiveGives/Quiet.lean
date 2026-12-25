@@ -58,39 +58,46 @@ variable {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {t
   {cfg : EndpointConfig} {tl : List (Tagged M)} {zs : List (Inc M)}
   {s : Inc M → Nat → List (Option Bool)} {h₀ : Inc M → Bool}
 
+/-- An event of a record is in one of its logs. -/
+private theorem in_log (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) {e : Ev M}
+    (member : e ∈ tl.map Tagged.ev) : ∃ (z : Inc M) (k : Nat), zs[k]? = some z ∧ e ∈ z.log := by
+  rw [reads.2.2.2.2.2.1] at member
+  obtain ⟨_, ofZ, own⟩ := List.mem_flatten.mp member
+  obtain ⟨z, inZ, rfl⟩ := List.mem_map.mp ofZ
+  obtain ⟨k, at_⟩ := List.mem_iff_getElem?.mp inZ
+  exact ⟨z, k, at_, List.mem_append_right _ own⟩
+
+/-- Events of a record without a RECEIVE give no octet. -/
+theorem none_given {es : List (Ev M)} (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
+    (inside : ∀ e ∈ es, e ∈ tl.map Tagged.ev) (none_ : ∀ t d, Ev.entry (.user t (.receive d)) ∉ es) :
+    receivedStream (entries es) = [] :=
+  receivedStream_nil fun t d member => (none_ t d (user_entry_mem (fun rebuilt => by
+    obtain ⟨z, k, at_, inLog⟩ := in_log reads (inside _ rebuilt)
+    exact rebuilt_call_not_mem reads at_ inLog) member)).elim
+
 /-- Quiet events of a record have no arrival for the protocol and give no octet. -/
 theorem Quiet.reads {es : List (Ev M)} (quiet : Quiet es) (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
     (inside : ∀ e ∈ es, e ∈ tl.map Tagged.ev) :
     (∀ r, .received r ∉ proj (entries es)) ∧ receivedStream (entries es) = [] := by
-  have owned {e : Ev M} (member : e ∈ es) : ∃ (z : Inc M) (k : Nat), zs[k]? = some z ∧ e ∈ z.log := by
-    have member := inside e member
-    rw [reads.2.2.2.2.2.1] at member
-    obtain ⟨_, ofZ, own⟩ := List.mem_flatten.mp member
-    obtain ⟨z, inZ, rfl⟩ := List.mem_map.mp ofZ
-    obtain ⟨k, at_⟩ := List.mem_iff_getElem?.mp inZ
-    exact ⟨z, k, at_, List.mem_append_right _ own⟩
-  refine ⟨fun r member => ?_, receivedStream_nil fun t d member => ?_⟩
-  · obtain ⟨e, listed, is⟩ := List.mem_filterMap.mp member
-    have event := (of_entries listed).imp_right fun h => h.resolve_right (by rw [is]; nofun)
-    cases e with
-    | received x m => exact event.elim (quiet.noArrival x m).1 (quiet.noArrival x m).2
-    | wire w =>
-      rcases event with h | h
-      · obtain ⟨z, k, at_, inLog⟩ := owned h
-        obtain ⟨_, _, _, trace⟩ := reads.2.2.2.2.2.2.2.2 z (List.mem_of_getElem? at_)
-        have shape := trace.1 (.wire w) (by
-          obtain ⟨_, _, split⟩ := List.append_of_mem inLog
-          rw [split, entries_append]
-          exact List.mem_append_right _ List.mem_cons_self)
-        cases is
-        exact shape
-      · obtain ⟨z, k, at_, inLog⟩ := owned h
-        rcases rebuilt_segment_of_reads reads at_ inLog with ⟨_, _, no⟩ | ⟨_, _, no⟩ <;> cases no
-    | user t c => cases c <;> cases is
-    | _ => cases is
-  · refine nomatch quiet.noCall _ (user_entry_mem (fun rebuilt => ?_) member)
-    obtain ⟨z, k, at_, inLog⟩ := owned rebuilt
-    exact rebuilt_call_not_mem reads at_ inLog
+  refine ⟨fun r member => ?_, none_given reads inside fun t d member => nomatch quiet.noCall _ member⟩
+  obtain ⟨e, listed, is⟩ := List.mem_filterMap.mp member
+  have event := (of_entries listed).imp_right fun h => h.resolve_right (by rw [is]; nofun)
+  cases e with
+  | received x m => exact event.elim (quiet.noArrival x m).1 (quiet.noArrival x m).2
+  | wire w =>
+    rcases event with h | h
+    · obtain ⟨z, k, at_, inLog⟩ := in_log reads (inside _ h)
+      obtain ⟨_, _, _, trace⟩ := reads.2.2.2.2.2.2.2.2 z (List.mem_of_getElem? at_)
+      have shape := trace.1 (.wire w) (by
+        obtain ⟨_, _, split⟩ := List.append_of_mem inLog
+        rw [split, entries_append]
+        exact List.mem_append_right _ List.mem_cons_self)
+      cases is
+      exact shape
+    · obtain ⟨z, k, at_, inLog⟩ := in_log reads (inside _ h)
+      rcases rebuilt_segment_of_reads reads at_ inLog with ⟨_, _, no⟩ | ⟨_, _, no⟩ <;> cases no
+  | user t c => cases c <;> cases is
+  | _ => cases is
 
 /-- A log has nothing to give until it has an arrival of its own. -/
 theorem octets_at_start (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) {k : Nat} {z : Inc M}

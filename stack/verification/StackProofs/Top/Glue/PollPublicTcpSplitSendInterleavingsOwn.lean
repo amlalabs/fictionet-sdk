@@ -28,16 +28,13 @@ theorem TcpRoomStands.found {laws : TcpStorageLaws TcpMem} {loan : TcpRoomLoan} 
   let ⟨_, selected, _⟩ := stands.entry
   selected.selected
 
-theorem tcpRowState_sending {host : Tcp TM B G C O} {slot : Usize} {row : conn.Conn B G}
-    (read : (TcpRows).row host.rows slot = ok (some row)) (sending : TcpConnSending row) :
-    stream.Tcp.row_state TcpMem host slot = ok (some .Established) ∨
-      stream.Tcp.row_state TcpMem host slot = ok (some .CloseWait) := by
-  unfold stream.Tcp.row_state
-  rw [read, Std.bind_ok]
-  dsimp only
-  rcases sending.1 with state | state <;> rw [state]
-  · exact .inl rfl
-  · exact .inr rfl
+theorem tcpRowState_sending {laws : TcpStorageLaws TcpMem} {host : Tcp TM B G C O} {slot : Usize}
+    {row : conn.Conn B G} (read : (TcpRows).row host.rows slot = ok (some row))
+    (sending : TcpTop.TakesSend (bufLaw laws) row) :
+    ∃ state, stream.Tcp.row_state TcpMem host slot = ok (some state) ∧
+      (state = .SynSent ∨ state = .SynReceived ∨ state = .Established ∨ state = .CloseWait) := by
+  rw [TcpTop.row_state_some read]
+  rcases sending.state with state | state | state | state <;> rw [state] <;> exact ⟨_, rfl, by simp⟩
 
 theorem TcpRoomStands.listen_refused {laws : TcpStorageLaws TcpMem} {loan : TcpRoomLoan}
     {table after : TcpSocks} {endpoint} {answer} (stands : TcpRoomStands tcp laws loan table)
@@ -62,12 +59,10 @@ theorem TcpRoomStands.listen_refused {laws : TcpStorageLaws TcpMem} {loan : TcpR
     obtain ⟨⟨said, last⟩, again, ran⟩ := Library.bind_ok_inv ran
     have kept : TcpSlotFrame tcp loan.slot table { table with host := host } :=
       .of_host (.of_rows rows) rfl rfl id id
-    have state : stream.Tcp.row_state TcpMem host loan.slot = ok (some .Established) ∨
-        stream.Tcp.row_state TcpMem host loan.slot = ok (some .CloseWait) :=
-      tcpRowState_sending (by rw [rows]; exact read) sending
+    obtain ⟨_, state, opened⟩ := tcpRowState_sending (host := host) (by rw [rows]; exact read) sending
     unfold sockets.tcp_calls.TcpSockets.listen_after_time_wait at again
     have refused : said = .Err .InvalidState ∧ last = { table with host := host } := by
-      rcases state with state | state <;>
+      rcases opened with rfl | rfl | rfl | rfl <;>
       · simp only [state, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at again
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj again
         exact ⟨rfl, rfl⟩
@@ -90,7 +85,8 @@ theorem TcpRoomStands.connect_refused {laws : TcpStorageLaws TcpMem} {loan : Tcp
   unfold sockets.tcp_calls.TcpSockets.connect sockets.tcp.TcpSockets.state_at at ran
   rw [stands.found, Std.bind_ok] at ran
   dsimp only at ran
-  rcases tcpRowState_sending read sending with state | state <;>
+  obtain ⟨_, state, opened⟩ := tcpRowState_sending read sending
+  rcases opened with rfl | rfl | rfl | rfl <;>
   · simp only [state, Std.bind_ok, sockets.tcp.state_of, Bool.false_eq_true, ↓reduceIte] at ran
     obtain ⟨rfl, same⟩ := Library.ok_pair_inj ran
     exact ⟨rfl, (Prod.mk.inj same).1.symm⟩
@@ -179,13 +175,11 @@ theorem TcpSendRoomCall.gives (laws : TcpStorageLaws TcpMem) {before after : Tcp
       cases orphaned : conn.orphaned with
       | true => rw [orphaned] at owner; simp at owner
       | false => rw [orphaned] at owner; exact ⟨rfl, by simpa using owner⟩
-    have sending : TcpConnSending conn := by
-      unfold stream.Tcp.row_may_send at state
-      rw [read, Std.bind_ok] at state
-      dsimp only at state
-      unfold TcpConnSending
-      cases st : conn.incarnation.state <;> cases fin : conn.incarnation.send.fin <;>
-        simp [st, fin, Std.bind_ok] at state ⊢
+    obtain ⟨_, asked, yes⟩ := TcpTop.row_takes_send_iff laws read
+    obtain ⟨_, same, takes⟩ := yes.mp (Library.ok_inj (asked.symm.trans state))
+    obtain rfl := Option.some.inj same
+    have sending : TcpTop.TakesSend (bufLaw laws) { conn with send_buffer := buffer } :=
+      ⟨takes.state, takes.fin, by rw [lent.size]; exact takes.sequence⟩
     let loan : TcpRoomLoan :=
       ⟨handle, slot', connection.generation, before.epoch,
         (conn.send_buffer.start.val + conn.send_buffer.len.val) %
@@ -232,7 +226,7 @@ theorem TcpRoomStands.room_not_refused {laws : TcpStorageLaws TcpMem} {loan : Tc
   | invalidHandle refused => cases Library.ok_inj (refused.symm.trans selected.selected)
   | noConnection other unnamed =>
     have live : TcpEntryLive entry conn := ⟨by rw [generation]; exact opened, owned, by
-      rcases sending.1 with state | state <;> (rw [state]; simp)⟩
+      rcases sending.state with state | state | state | state <;> (rw [state]; simp)⟩
     have wf : ∀ other, (TcpRows).row before.host.rows loan.slot = ok (some other) →
         RingWf (bufLaw laws) other.send_buffer := fun other seen => by
       obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans seen))
@@ -243,10 +237,8 @@ theorem TcpRoomStands.room_not_refused {laws : TcpStorageLaws TcpMem} {loan : Tc
     · exact dead ⟨conn, read, live⟩
   | notSending other _ state =>
     obtain rfl := slots other
-    unfold stream.Tcp.row_may_send at state
-    rw [read, Std.bind_ok] at state
-    dsimp only at state
-    rcases sending with ⟨st | st, fin⟩ <;> simp [st, fin, Std.bind_ok] at state
+    obtain ⟨_, asked, yes⟩ := TcpTop.row_takes_send_iff laws read
+    exact nomatch (yes.mpr ⟨_, rfl, sending⟩).symm.trans (Library.ok_inj (asked.symm.trans state))
   | @full _ _ connection room _ other named _ lent empty =>
     obtain rfl := slots other
     obtain ⟨conn', read', owner⟩ := named.owner laws
@@ -257,7 +249,7 @@ theorem TcpRoomStands.room_not_refused {laws : TcpStorageLaws TcpMem} {loan : Tc
       obtain ⟨_, _, select', _, held, _⟩ := TcpLayerTopDataSendRoom.named_mut_spec TcpMem laws before.host connection
       obtain ⟨rfl, _⟩ := Library.ok_pair_inj (select.symm.trans select')
       have open_ : conn.incarnation.state ≠ .Closed := by
-        rcases sending.1 with state | state <;> (rw [state]; simp)
+        rcases sending.state with state | state | state | state <;> (rw [state]; simp)
       have names : TcpEffect.ownsName conn connection.generation := by
         refine ⟨?_, owned⟩
         rw [generation]

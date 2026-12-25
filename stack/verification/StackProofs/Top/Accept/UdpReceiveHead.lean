@@ -28,6 +28,13 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g 
   {m : PublicModel p} {handle : sockets.UdpHandle} {slot : Usize} {row : Socket p.U p.P}
   {back : Option (Socket p.U p.P) → p.Rows} {d : Meta} {rest : List Meta} {met : Slice Meta} {pay : Slice U8}
 
+/-- The octets a RECEIVE left in the buffer are those of the datagram it took. -/
+theorem received_octets {rx' : Queue p.U p.P} {run run' : Slice U8}
+    {copied : fictionet_interface_datagrams_with_ports.Held Usize}
+    (record : UdpReceiveRecord p.udp.fictionet_layer_udpmemoryMemoryInst slot row rx' d pay run run' copied) :
+    run'.val.take copied.datagram.data.val = udpReadOctets pay.val d :=
+  UdpLayerRfc.octs_inj (congrArg (·.datagram.data) record.held)
+
 theorem receivable_head (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
     (head : UdpHeadFound p.udp before.sockets.udp handle slot row back d rest met pay) :
     ReceivableDatagram s r slot (udpReadOctets pay.val d) (udpReadPeer d) := by
@@ -43,11 +50,9 @@ theorem receivable_head (stands : StandsWith o s n before m g r) (minted : handl
     have holds := stands.holds.follows valid.follows
     have kept := crossed_udp there (stands.records.step valid (.of_ran _ _)) holds.udpFacts holds.udpStart
     rw [show ordinaryIn (r.and _).udpLog = ordinaryIn r.udpLog ++ ordinaryIn _ from List.filterMap_append] at kept
-    have octets : run'.val.take copied.datagram.data.val = udpReadOctets pay.val d :=
-      UdpLayerRfc.octs_inj (congrArg (·.datagram.data) record.held)
     refine ⟨_, _, copied, ?_, rfl, record.tells.src, record.tells.port, congrArg some record.tells.dst,
       record.tells.data, kept⟩
-    rw [← octets]
+    rw [← received_octets record]
     rfl
   · exact no.elim
   · exact no.elim
@@ -82,6 +87,7 @@ theorem udp_head_found (reached : PublicReached p before m) {entry : sockets.Udp
   | nil => exact (waits (UScalar.eq_of_val_eq view.len)).elim
   | cons d rest => exact ⟨back, d, rest, _, _, at_.selected, at_.rowAt, access, view, kinds d List.mem_cons_self⟩
 
+#print axioms received_octets
 #print axioms receivable_head
 #print axioms udp_head_bound
 #print axioms udp_head_found

@@ -76,7 +76,8 @@ theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.Stat
   | permitBootstrap _ _ _ _ ran =>
     exact idle.steady storage.rows entries
       (udpPermit_aged storage (socketSet_permit_ipv4_bootstrap_call storage.rows ran)).steady
-  | endBootstrap _ _ _ _ ran => exact idle.endPermit (socketSet_end_ipv4_bootstrap_call storage.rows entries ran)
+  | endBootstrap _ _ _ _ ran => 
+    exact idle.steady storage.rows entries (socketSet_end_ipv4_bootstrap_call storage.rows entries ran).steady
   | udpSendSlice _ _ _ _ _ _ ran => exact idle.sendSlice storage entries ran fun ok_ => by subst ok_; exact bound
   | udpSendRoom _ _ _ _ answer _ written ran length =>
     have sent := udpSockets_send_room_call storage entries ran written length

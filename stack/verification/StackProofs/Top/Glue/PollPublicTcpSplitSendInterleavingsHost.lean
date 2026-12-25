@@ -17,7 +17,7 @@ Each call writes back at most the row it names. The calls that walk all rows, a 
 pulled, a failed IPv6 lookup and the end of a deferral, write fields SEND does not read. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
-open TcpLayerTopInv (TcpStorageLaws)
+open TcpLayerTopInv (TcpStorageLaws bufLaw)
 
 set_option autoImplicit false
 
@@ -274,9 +274,9 @@ theorem tcpHostCall_set (laws : TcpStorageLaws mem) (slot : Usize) {host next : 
         exact .of_write laws select rfl (fun _ => kept.trans rfl)
 
 /-- A passive OPEN on a connection that takes data is refused, and writes no row. -/
-theorem tcpHostCall_openPassive_sending {slot : Usize} {host next : Host} {now : U64}
+theorem tcpHostCall_openPassive_sending {laws : TcpStorageLaws mem} {slot : Usize} {host next : Host} {now : U64}
     {row : conn.Conn B E} {port : U16} {bound : fictionet_interface_streams.tcp.TcpBound} {answer}
-    (read : (RowsOps).row host.rows slot = ok (some row)) (sending : TcpConnSending row)
+    (read : (RowsOps).row host.rows slot = ok (some row)) (sending : TcpTop.TakesSend (bufLaw laws) row)
     (run : Tcp.host_call mem host now (.OpenPassive slot port bound) = ok (answer, next)) :
     answer = .Refused .ConnectionAlreadyExists ∧ next.rows = host.rows := by
   rw [TcpEffect.Tcp.host_call_eq] at run
@@ -286,7 +286,7 @@ theorem tcpHostCall_openPassive_sending {slot : Usize} {host next : Host} {now :
   have refusal : user.Conn.open_passive_refusal row = ok (some .ConnectionAlreadyExists) := by
     rw [TcpEffect.open_passive_refusal_eq]
     unfold TcpEffect.openPassiveRefusal
-    rcases sending.1 with state | state <;> rw [state]
+    rcases sending.state with state | state | state | state <;> rw [state]
   unfold Tcp.host_open_passive at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   rw [rows, read, Std.bind_ok] at run

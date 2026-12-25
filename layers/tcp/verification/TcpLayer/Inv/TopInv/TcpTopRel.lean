@@ -170,15 +170,17 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Host monotonic clock, owed-ring geometry, and `turn` / `deferred` bounds. -/
 structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (receiveBytes : Usize) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : Prop where
   key_eq          : s.key = key
   non_decreasing  : NonDecreasing l
   arrivals_dated  : ArrivalsDated l
-  clock_eq        : s.clock.val = (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l
+  clock_eq        : s.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l
   host_time_le    : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ s.clock.val
   owed_cap_pos    : 0 < ((owedLaw laws).view s.owed).length
   owed_cap_ok     : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2
+  /-- The ring has the places the settings ask for: `Tcp::new` refuses a shorter one, and no step resizes it. -/
+  owed_room : config.resets.val ≤ ((owedLaw laws).view s.owed).length
   owed_len_le     : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length
   owed_start_lt   : s.owed_start.val < ((owedLaw laws).view s.owed).length
   turn_bound      : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n →
@@ -536,7 +538,7 @@ structure TcpTopInv (mem : memory.Memory M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) : Prop where
   kept       : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h
-  clock_inv  : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l
+  clock_inv  : ClockInv mem laws config key cookieKey deviceMtu s l
   host_queue : HostQueueInv mem laws s l
   witness    : ∃ cs,
     HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
@@ -622,11 +624,11 @@ theorem hlost_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Replacing `s.too_big` leaves `ClockInv` unchanged. -/
 theorem ClockInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    (h : ClockInv mem laws receiveBytes key cookieKey deviceMtu s l)
+    (h : ClockInv mem laws config key cookieKey deviceMtu s l)
     (tb : Option fictionet_interface_datagrams.TooBig) :
-    ClockInv mem laws receiveBytes key cookieKey deviceMtu { s with too_big := tb } l := by
+    ClockInv mem laws config key cookieKey deviceMtu { s with too_big := tb } l := by
   cases h; constructor <;> assumption
 
 /-- Replacing `s.too_big` leaves `HostQueueInv` unchanged. -/

@@ -1,5 +1,7 @@
+import LinkLayer.Effect.Header
 import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.RequestHeader
+import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Step.Called
@@ -65,5 +67,19 @@ theorem long_frame_long_unit {s s_ : ArrayLink} {request : fictionet_interface_p
     (ran : linkLayer.header s request = ok (.Now hd, s_)) {unit : Nat}
     (long : 310 < max (hd.len.val + unit) hd.least.val) : 296 < unit := by
   rcases header_length ran with ⟨-, len, least⟩ | ⟨-, len, least⟩ <;> omega
+
+/-- Ethernet adds 14 octets to two lengths and pads the result to at least 60 octets. -/
+theorem ethernet_frame_length {header unit ahead total : Usize}
+    (headers : HEADER + header = ok ahead) (size : ahead + unit = ok total) :
+    (if total < MIN_FRAME then MIN_FRAME else total).val = max (14 + header.val + unit.val) 60 := by
+  rw [LinkEffect.header_eq] at headers
+  have first := UScalar.add_equiv 14#usize header
+  have whole := UScalar.add_equiv ahead unit
+  rw [headers] at first
+  rw [size] at whole
+  have first := first.2.1
+  have whole := whole.2.1
+  rw [LinkEffect.min_frame_eq]
+  split <;> scalar_tac
 
 end LinkLayerTop

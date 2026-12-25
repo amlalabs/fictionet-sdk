@@ -18,6 +18,8 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g : Program} {r : Records}
 
+theorem u32_max_val : core.num.U32.MAX.val = U32.max := by simp [core.num.U32.MAX, U32.max, U32.numBits]; rfl
+
 /-- A handle's row as an index. -/
 theorem handleRow_val (x : U32) : (UScalar.cast .Usize x : Usize).val = x.val := by
   have bound : x.val < 2 ^ 32 := x.hBounds
@@ -38,9 +40,9 @@ theorem ProgramOf.tcp_not_refused (program : ProgramOf o s before g r) {handle :
   rw [handleRow_val]; exact here
 
 /-- The entry the lookup selects for a minted handle is the one the handle names. -/
-theorem tcpNamed_of_selected {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {slot : Usize}
-    {entry : sockets.TcpEntry} (at_ : StackGlue.Poll.TcpEntryAt p.tcp before.sockets.tcp handle slot entry) :
-    TcpNamed before.sockets handle entry := by
+theorem tcpNamed_of_selected {set : p.Sockets} {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {slot : Usize}
+    {entry : sockets.TcpEntry} (at_ : StackGlue.Poll.TcpEntryAt p.tcp set.tcp handle slot entry) :
+    TcpNamed set handle entry := by
   obtain ⟨es, read, here⟩ := at_.read
   refine ⟨minted, ⟨es, read, ?_⟩, at_.tag⟩
   rw [← at_.row]; exact here

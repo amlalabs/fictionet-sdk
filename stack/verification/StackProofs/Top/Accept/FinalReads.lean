@@ -52,7 +52,7 @@ theorem readsRest (c : CallRan codeOffsets s n call m next seen entries calls it
     | Err _ => exact readsTrue_tcpStatus_refused stands.program ran r step
   case udpStatus minted answer ran =>
     cases answer with
-    | Ok _ => exact readsTrue_udpStatus stands c.stood.idle c.stood.sizes minted ran step
+    | Ok _ => exact readsTrue_udpStatus stands c.stood.with_.idle c.stood.sizes minted ran step
     | Err _ => exact readsTrue_udpStatus_refused stands.reached stands.program ran r step
 
 #print axioms readsRest

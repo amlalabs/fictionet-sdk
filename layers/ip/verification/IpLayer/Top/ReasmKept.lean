@@ -1,3 +1,4 @@
+import IpLayer.Effect.Ip.Wrap
 import IpLayer.Effect.Ip.Deferred
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Lemmas.Expire
@@ -60,6 +61,12 @@ theorem want_reasm {request} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32Tu
   walk ran ip'
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
   answer_steps <;> rfl
+
+theorem wrap_reasm {send out out'}
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now send out = ok (ip', out')) :
+    ip'.reasm = ip.reasm := by
+  obtain ⟨_, _, _, _, _, _, -, -, rfl⟩ := IpEffect.wrap_writes ran
+  rfl
 
 theorem emit_reasm {out out'} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
     ip'.reasm = ip.reasm := by

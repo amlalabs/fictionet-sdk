@@ -49,9 +49,9 @@ private theorem prepared_ready {header} (ran : linkLayer.prepare s now = ok (som
   | due _ _ _ _ _ _ _ tail => exact .inr (asked tail)
   | idle _ _ _ _ tail => exact .inr (asked tail)
 
-/-- The frame `emit` writes for a `prepare` that offered one is of ARP or of IPv6. -/
+/-- The frame `emit` writes for a `prepare` that offered one is of ARP or of Neighbor Discovery. -/
 private theorem emit_typed {header} (prepared : linkLayer.prepare s now = ok (some header, ready))
-    (ran : linkLayer.emit ready now out = ok (s_, out_)) : Typed out_ ARP ∨ Typed out_ IPV6 := by
+    (ran : linkLayer.emit ready now out = ok (s_, out_)) : Typed out_ ARP ∨ Discovery out_ := by
   obtain ⟨clock, frame⟩ := prepared_ready prepared
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem ready now out = _ at ran
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at ran
@@ -61,8 +61,8 @@ private theorem emit_typed {header} (prepared : linkLayer.prepare s now = ok (so
   · next none_ =>
     obtain ⟨⟨wrote, _, _⟩, nd, went⟩ := Library.bind_ok_inv ran
     simp only [Std.uncurry_apply_pair] at went
-    obtain ⟨rfl, typed⟩ | ⟨rfl, rfl, rfl, quiet⟩ := write_nd_ready_typed nd
-    · exact .inr ((Library.ok_pair_inj went).2 ▸ typed)
+    obtain ⟨rfl, discovery⟩ | ⟨rfl, rfl, rfl, quiet⟩ := write_nd_ready_discovery nd
+    · exact .inr ((Library.ok_pair_inj went).2 ▸ discovery)
     · obtain ready_ | ⟨_, _, wanted, len, found⟩ := frame none_
       · exact absurd quiet ready_
       · exact .inl (write_request_typed wanted len found went)
@@ -76,8 +76,8 @@ private theorem emit_typed {header} (prepared : linkLayer.prepare s now = ok (so
       obtain ⟨_, header, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨⟨_, _⟩, body, ran⟩ := Library.bind_ok_inv ran
       simp only [Std.uncurry_apply_pair] at ran
-      obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
-      exact .inr ((Library.ok_pair_inj ran).2 ▸ (write_header_typed header).behind_header body)
+      obtain ⟨_, wrote, ran⟩ := Library.bind_ok_inv ran
+      exact .inr ((Library.ok_pair_inj ran).2 ▸ discovery_of_write (write_header_typed header) body wrote)
 
 private theorem typed_word {frame : Slice U8} {kind : U16} (typed : Typed frame kind) :
     word frame.val 12 = word (core.num.U16.to_be_bytes kind).val 0 := by
@@ -88,9 +88,22 @@ private theorem typed_word {frame : Slice U8} {kind : U16} (typed : Typed frame 
 /-- **The frame `emit` writes for a `prepare` that offered one is not of IPv4.** -/
 theorem emit_not_ipv4 {header} (prepared : linkLayer.prepare s now = ok (some header, ready))
     (ran : linkLayer.emit ready now out = ok (s_, out_)) : word out_.val 12 ≠ 0x0800 := by
-  obtain typed | typed := emit_typed prepared ran
+  obtain typed | discovery := emit_typed prepared ran
   · rw [typed_word typed, arp_eq]; decide +kernel
-  · rw [typed_word typed, ipv6_eq]; decide +kernel
+  · rw [typed_word discovery.typed, ipv6_eq]; decide +kernel
+
+/-- **A frame of IPv6 that `emit` writes for a `prepare` that offered one does not name TCP in its header.** -/
+theorem emit_not_tcp6 {header} (prepared : linkLayer.prepare s now = ok (some header, ready))
+    (ran : linkLayer.emit ready now out = ok (s_, out_)) (ipv6 : word out_.val 12 = 0x86DD) :
+    octet out_.val 20 ≠ 6 := by
+  obtain typed | discovery := emit_typed prepared ran
+  · rw [typed_word typed, arp_eq] at ipv6; exact absurd ipv6 (by decide +kernel)
+  · intro named
+    refine discovery.next ?_
+    unfold octet at named
+    cases at_ : out_.val[20]? with
+    | none => simp [at_] at named
+    | some x => rw [at_] at named; exact congrArg some (UScalar.eq_of_val_eq named)
 
 /-- **A frame of IPv4 that `wrap` writes, after `header` answered that it may go, is for a next hop of IPv4.** -/
 theorem wrap_ipv4 {places : Usize} {defers : Prop} (called : LinkCalled places defers s) (ethernet : s.medium = .Ethernet)

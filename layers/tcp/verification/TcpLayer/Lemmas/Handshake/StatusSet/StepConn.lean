@@ -319,7 +319,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
     change rowPendingReports shape = rowPendingReports row
     simp [rowPendingReports, hpres.reports_close, hpres.reports_urgent, hstep.reports_urg_rem,
       hpres.reports_icmp, hpres.reports_r1, hpres.reports_abandoned]
-  have hclock' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev]) := by
+  have hclock' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) := by
     refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hf_clk]; exact hclk_le

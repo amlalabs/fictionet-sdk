@@ -216,4 +216,16 @@ theorem sender_spec
         { row := hsome, port_eq := hp, port_ne := h0, bound := hb,
           remote_ok := matches_remote_of_run hmr }⟩
 
+/-- The socket `Udp.sender` finds sent from the port asked for, which is not 0. -/
+theorem sender_found {s : Udp X M P R AD} {port : U16} {source destination : fictionet_core.addresses.Address}
+    {dst_port : U16} {j : Usize} (rows : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o)
+    (run : Udp.sender mem s port source destination dst_port = ok (some j)) :
+    ∃ sj, SenderAt mem s.rows port source destination dst_port j sj := by
+  obtain ⟨n, count⟩ : ∃ n, mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n := by
+    unfold Udp.sender at run
+    exact (Library.bind_ok_inv run).imp fun _ => And.left
+  obtain ⟨_, again, found⟩ := sender_spec mem s port source destination dst_port n count rows
+  cases Library.ok_inj (again.symm.trans run)
+  exact found.2
+
 end UdpLayerSim

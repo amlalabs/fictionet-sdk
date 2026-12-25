@@ -17,7 +17,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD) {before after : Ud
 
 /-- A row that took a bind is on the port and the address the bind named, and its port is not 0. -/
 private theorem row_bound (wrote : BindRowRun mem before slot request (.Bound port) after) :
-    port.port ≠ 0#u16 ∧ port.port = request.port ∧
+    port.port ≠ 0#u16 ∧ port.port = request.port ∧ port.address = request.address ∧
       (Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst →
         ∃ row, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after.rows slot = ok (some row) ∧
           row.port = request.port ∧ row.address = request.address) := by
@@ -27,14 +27,18 @@ private theorem row_bound (wrote : BindRowRun mem before slot request (.Bound po
     obtain ⟨same, rfl⟩ := Prod.mk.inj (Library.ok_inj (bind.symm.trans (socket_bind_bound _ _ _ _ _ request nonzero)))
     cases same
     obtain ⟨onPort, onAddress⟩ := socket_check_source_keeps_name check
-    exact ⟨nonzero, rfl, fun rows => ⟨_, by simpa using (rows.2.1 _ _ _ _ place _).2 slot, onPort, onAddress⟩⟩
+    exact ⟨nonzero, rfl, rfl, fun rows => ⟨_, by simpa using (rows.2.1 _ _ _ _ place _).2 slot, onPort, onAddress⟩⟩
 
-/-- The port a bind answers is not 0, and it is the one asked for when one was. -/
+/-- The port a bind answers is not 0, and it is the one asked for when one was. Its address is the one asked for. -/
 theorem bind_at_port (ran : Udp.bind_at mem before slot request = ok (.Bound port, after)) :
-    port.port ≠ 0#u16 ∧ (request.port ≠ 0#u16 → port.port = request.port) := by
+    port.port ≠ 0#u16 ∧ (request.port ≠ 0#u16 → port.port = request.port) ∧ port.address = request.address := by
   cases (bind_at_effect mem _ _ _ _ _).mp ran with
-  | named _ _ _ _ _ write => exact ⟨(row_bound mem write).1, fun _ => (row_bound mem write).2.1⟩
-  | drawn _ _ _ zero _ _ write => exact ⟨(row_bound mem write).1, fun named => absurd zero named⟩
+  | named _ _ _ _ _ write =>
+    obtain ⟨nonzero, same, address, -⟩ := row_bound mem write
+    exact ⟨nonzero, fun _ => same, address⟩
+  | drawn _ _ _ zero _ _ write =>
+    obtain ⟨nonzero, -, address, -⟩ := row_bound mem write
+    exact ⟨nonzero, fun named => absurd zero named, address⟩
 
 /-- After a bind that was taken, the socket is on the port the bind answered and on the address asked for. -/
 theorem bind_at_leaves (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -43,7 +47,7 @@ theorem bind_at_leaves (rows : Machines.Storage.RowsLawful mem.fictionet_corelay
       row.port = port.port ∧ row.address = request.address := by
   cases (bind_at_effect mem _ _ _ _ _).mp ran with
   | named _ _ _ _ _ write | drawn _ _ _ _ _ _ write =>
-    obtain ⟨-, same, leaves⟩ := row_bound mem write
+    obtain ⟨-, same, -, leaves⟩ := row_bound mem write
     obtain ⟨row, read, onPort, onAddress⟩ := leaves rows
     exact ⟨row, read, onPort.trans same.symm, onAddress⟩
 

@@ -525,7 +525,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         (l ++ reductionTailCalls reported current) = t :=
       latest_append_const l (reductionTailCalls reported current) now
         (by simp [reductionTailCalls]) callTimes
-    have postClock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu final
+    have postClock : ClockInv mem laws config key cookieKey deviceMtu final
         (l ++ reductionTailCalls reported current) := by
       refine hRel.clock_inv.frame [.log, .clock, .rows] ?_ ?_
       · clock_same

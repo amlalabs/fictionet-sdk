@@ -47,6 +47,18 @@ theorem writtenOver_own {first second : Slice U8} {past : List U8} {count : Nat}
     rw [List.getElem?_drop, same, shift, List.getElem?_take_of_lt bound, List.append_assoc,
       List.getElem?_append_right (by omega), Nat.add_sub_cancel_left, List.getElem?_append_left run]
 
+/-- Where the count fits, no zero is counted. -/
+theorem tcpWrittenOctets_val {B : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    (law : PoolProofs.Lawful bR bM) (r : ring.Ring B) {count : Usize}
+    (fits : count.val ≤ (law.view r.storage).length - r.len.val) :
+    (tcpWrittenOctets law r count).val = tcpTail law r count.val := by
+  refine (Slice.from_val _ _).trans ?_
+  by_cases cap : 0 < (law.view r.storage).length
+  · rw [List.take_append_of_le_length (by rw [tcpTail_length _ _ _ cap]; exact fits), tcpTail_take _ _ fits]
+  · have none : count.val = 0 := by omega
+    rw [none, List.take_zero]
+    exact (TcpLayerTopDataRing.ringSlice_zero _ _).symm
+
 /-- The SEND a `send_written` made, replayed with the octets that lie in the buffer, on
 any host whose rows read the same. When the buffer has room for the count, they are
 exactly the ones past the octets held. -/
@@ -98,14 +110,7 @@ theorem tcp_send_written_replay (laws : TcpStorageLaws mem)
         simp only [one, two]
   have reached : RowsAgree RowsOps host.rows (back room).rows := agree.trans same.symm
   obtain ⟨out, called, agreeOut, quiet⟩ := tcp_host_call_rows laws.rows reached ran
-  refine ⟨out, length, fun fits => ?_, ?_, agreeOut, quiet⟩
-  · rw [octetsVal]
-    show List.take count.val (_ ++ _) = _
-    by_cases cap : 0 < ((bufLaw laws).view conn.send_buffer.storage).length
-    · rw [List.take_append_of_le_length (by rw [tcpTail_length _ _ _ cap]; exact fits), tcpTail_take _ _ fits]
-    · have none : count.val = 0 := by omega
-      rw [none, List.take_zero]
-      exact (TcpLayerTopDataRing.ringSlice_zero _ _).symm
+  refine ⟨out, length, tcpWrittenOctets_val _ _, ?_, agreeOut, quiet⟩
   · have host' : ({ host with rows := (back room).rows } : Tcp M B G C O) = back room := fields.symm
     unfold inPlaceCall
     dsimp only

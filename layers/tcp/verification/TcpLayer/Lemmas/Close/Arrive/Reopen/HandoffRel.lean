@@ -36,7 +36,7 @@ theorem handoff_kept (before : Kept (tcpHostForm config.receive_bytes deviceMtu 
       .host (.segment pair.remoteSocket.address pair.localSocket.address (rx.input more)))
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ handoffEvents donor listener pair rx more)) cs (tcpCookieTags cookieKey))
-    (clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu final (l ++ handoffEvents donor listener pair rx more)) :
+    (clock : ClockInv mem laws config key cookieKey deviceMtu final (l ++ handoffEvents donor listener pair rx more)) :
     Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading
       (l ++ handoffEvents donor listener pair rx more) (h ++ [.below input]) := by
   obtain ⟨_, owed, ⟨reports, pending⟩, _, unmatched, _, pathOk⟩ := before.allowed
@@ -65,7 +65,7 @@ theorem tcpTopRel_after_handoff (before : TcpTopRel mem laws config key cookieKe
       .host (.segment pair.remoteSocket.address pair.localSocket.address (rx.input more)))
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ handoffEvents donor listener pair rx more)) cs (tcpCookieTags cookieKey))
-    (clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu final (l ++ handoffEvents donor listener pair rx more))
+    (clock : ClockInv mem laws config key cookieKey deviceMtu final (l ++ handoffEvents donor listener pair rx more))
     (queue : HostQueueInv mem laws final (l ++ handoffEvents donor listener pair rx more))
     (rows : RowsInv mem laws config key cookieKey deviceMtu final cs (l ++ handoffEvents donor listener pair rx more))
     (notBefore : NotBeforeInv deviceMtu mem laws final cs (l ++ handoffEvents donor listener pair rx more))
