@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
 import StackProofs.Top.Glue.PollNativeUnifiedIpAnyIp
 import StackProofs.Top.Glue.PollUdpAnyIpCopied
+import StackProofs.Top.Glue.PollNetTraceLinkHeld
 
 /-! # The call that sets `any_ip`, on or off
 
@@ -57,12 +58,15 @@ theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at
       (source := { before.stack with ip := { before.stack.ip with host := last } }) (sameIp ▸ next) copy
   have copiedAny : (addressListsOf out.addresses).any_ip = out.ip.host.config.any_ip := by
     rw [stack_copied_any_ip copy, sameIp]
+  have copiedSizes : PayloadsAt m.base.mtu.val out.sizes :=
+    stack_copied_sizes copy (sameIp ▸ (congrArg UScalar.val next.egressMtu.device).trans m.base.ipMtu)
+      (m.base.device_mtus at_.lower).2
   have marked := stack_copied_config_gen_marked copy
   have ip := kept.ip
   generalize out.ip.host.icmp = ring at ip
   have now : out.ip.host.now = before.stack.ip.host.now := by rw [ip]
   refine { at_ with
-    lower := ?_, ready := ⟨?_, ?_, ?_⟩, sources, anyIpCopied := copiedAny, medium := ?_, marked, maxTime := ?_
+    lower := ?_, ready := ⟨?_, ?_, ?_⟩, sources, anyIpCopied := copiedAny, sizesCopied := copiedSizes, medium := ?_, marked, maxTime := ?_
     timeRead := ?_, installed := ?_, owed := ⟨rfl⟩
     called := StackStep.keeps_linkCalled (.untouched link) at_.called
     held := at_.held.same_link link (by simp only [liveAddrs4, ip]) (by simp only [liveGateway4, ip])

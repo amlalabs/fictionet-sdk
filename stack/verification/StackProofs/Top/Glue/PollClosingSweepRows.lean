@@ -236,7 +236,7 @@ theorem tcp_pull_reports_rows
 
 /-- The walk of `sweep_leaving` preserves `RowsAgree` and couples settled entries with
 `TcpSettleSteps`. -/
-private theorem swept_rows
+theorem tcp_swept_rows
     (law : Machines.Storage.RowsLawful rowOps)
     {s out : TS} {other : C} {rows at_ : Usize}
     (same : RowsAgree rowOps s.host.rows other)
@@ -299,7 +299,7 @@ theorem tcp_sweep_leaving_rows
   obtain ⟨midRows, reports, hpullSteps, hagree1, hquiet1, hC1, hN1, hP1, hT1, hCa1, hR1, hnoOwed, hLv1⟩ :=
     tcp_pull_reports_rows law same hpull
   obtain ⟨outRows, settled, hsettleSteps, hagree2, hrep2, hC2, hN2, hP2, hT2, hCa2, hR2, hnl⟩ :=
-    swept_rows law hagree1 walk
+    tcp_swept_rows law hagree1 walk
   refine ⟨s1.host, midRows, outRows, reports, settled, hpullSteps, hsettleSteps, hagree2,
     hquiet1, hrep2.trans hquiet1,
     hC2.trans hC1, hN2.trans hN1, hP2.trans hP1, hT2.trans hT1, hCa2.trans hCa1, hR2.trans hR1,

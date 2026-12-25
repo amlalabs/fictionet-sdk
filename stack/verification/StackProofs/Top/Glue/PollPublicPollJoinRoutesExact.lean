@@ -105,6 +105,9 @@ theorem PublicLowerReached.configured {p : PublicProfile} {before next after : p
       ready := by rw [stack]; exact fields.ready
       sources := by rw [stack]; exact ⟨sources.1, sources.2, sources.3, sources.4⟩
       anyIpCopied := by rw [stack]; exact stack_configure_any_ip at_.anyIpCopied ran.native
+      sizesCopied := by
+        rw [stack]
+        exact stack_configure_sizes at_.sizesCopied ran.native (m.base.device_mtus lower).1 (m.base.device_mtus lower).2
       medium := by rw [stack]; exact fields.lower.1.trans at_.medium
       deviceMtu := mtu.trans (fields.deviceMtu.trans at_.deviceMtu)
       maxTime := by rw [stack, fields.clock]; exact at_.maxTime

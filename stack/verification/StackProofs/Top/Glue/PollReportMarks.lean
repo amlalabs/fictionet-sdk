@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollReceivePrepPull
+import StackProofs.Top.Glue.SocketMarks
 import StackProofs.Effect.Stack.DrainLinkUpLoop
 import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllTransports
@@ -19,26 +20,6 @@ namespace StackGlue.Poll
 variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-
-/-- A mark the end of the poll reads as a socket that changed. -/
-def SocketsMarked (ss : Socks) : Prop :=
-  ss.arrived_changed = true ∨ (ss.tcp.touched = true ∧ ss.tcp.reported = true)
-
-/-- A step that clears none of the three marks. -/
-structure SocketMarksKept (before after : Socks) : Prop where
-  arrived : before.arrived_changed = true → after.arrived_changed = true
-  touched : before.tcp.touched = true → after.tcp.touched = true
-  reported : before.tcp.reported = true → after.tcp.reported = true
-
-theorem SocketMarksKept.refl (ss : Socks) : SocketMarksKept ss ss := ⟨id, id, id⟩
-
-theorem SocketMarksKept.trans {a b c : Socks} (first : SocketMarksKept a b) (second : SocketMarksKept b c) :
-    SocketMarksKept a c :=
-  ⟨second.arrived ∘ first.arrived, second.touched ∘ first.touched, second.reported ∘ first.reported⟩
-
-theorem SocketMarksKept.marked {before after : Socks} (kept : SocketMarksKept before after)
-    (mark : SocketsMarked before) : SocketsMarked after :=
-  mark.imp kept.arrived fun both => ⟨kept.touched both.1, kept.reported both.2⟩
 
 /-- A pull of the transports at `tick` that hands a socket a report: TCP has one, or UDP is
 asked and has one. -/
@@ -112,19 +93,19 @@ theorem pull_transports_marks {before after : Socks} {tick : U64}
 
 /-! ### The rest of a pull phase -/
 
-theorem sync_sockets_slow_marks {s : iface.InterfaceOf R MB} {before after : Socks}
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s before = ok after) : SocketMarksKept before after := by
+theorem sync_sockets_slow_kept {s : iface.InterfaceOf R MB} {before after : Socks}
+    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s before = ok after) : SocketsKept before after := by
   rw [(sync_sockets_slow_return run).fields]
-  exact ⟨id, fun _ => rfl, id⟩
+  exact ⟨⟨id, fun _ => rfl, id⟩, rfl, rfl⟩
 
-theorem refresh_ipv4_bootstrap_marks {before after : Socks} {active : Bool}
+theorem refresh_ipv4_bootstrap_kept {before after : Socks} {active : Bool}
     (run : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp before = ok (active, after)) :
-    SocketMarksKept before after := by
+    SocketsKept before after := by
   unfold sockets.upper.SocketSet.refresh_ipv4_bootstrap at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-  exact ⟨id, id, id⟩
+  exact ⟨⟨id, id, id⟩, rfl, rfl⟩
 
 theorem prepare_sockets_bootstrap_marks {s : iface.InterfaceOf R MB} {before after : Socks} {active : Bool}
     (run : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s before = ok (active, after)) :
@@ -134,23 +115,12 @@ theorem prepare_sockets_bootstrap_marks {s : iface.InterfaceOf R MB} {before aft
   rw [Std.bind_ok] at run
   obtain ⟨needs, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, synced, run⟩ := Library.bind_ok_inv run
-  refine SocketMarksKept.trans ?_ (refresh_ipv4_bootstrap_marks run)
+  refine SocketMarksKept.trans ?_ (refresh_ipv4_bootstrap_kept run).toSocketMarksKept
   cases needs with
   | false => obtain rfl := Library.ok_inj synced; exact .refl _
-  | true => exact sync_sockets_slow_marks synced
+  | true => exact (sync_sockets_slow_kept synced).toSocketMarksKept
 
-private theorem unblocked_marks {before after : Socks} (run : (socketUpper tcp udp).unblocked before = ok after) :
-    SocketMarksKept before after := by
-  change sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked tcp udp before = ok after at run
-  unfold sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked sockets.upper.SocketSet.unblocked_cold
-    sockets.tcp.TcpSockets.mark_input at run
-  rw [Std.bind_ok] at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain rfl := Library.ok_inj run
-  exact ⟨id, fun _ => rfl, id⟩
-
-private theorem drain_link_up_marks {st out : Stack R MB} {before after : Socks}
+theorem drain_link_up_marks {st out : Stack R MB} {before after : Socks}
     (run : Stack.drain_link_up (socketUpper tcp udp) st before = ok (out, after)) : SocketMarksKept before after := by
   have walk : ∀ {start ip out tick} {b : Socks},
       StackEffect.DrainRun (R := R) (MB := MB) (socketUpper tcp udp) tick start ip b out →
@@ -158,15 +128,12 @@ private theorem drain_link_up_marks {st out : Stack R MB} {before after : Socks}
     intro start ip out tick b drain
     induction drain with
     | stop => exact .refl _
-    | taken _ told _ ih => exact (unblocked_marks told).trans ih
+    | taken _ told _ ih => exact (unblocked_kept told).toSocketMarksKept.trans ih
     | @up _ _ _ _ _ _ _ _ _ failure _ _ _ _ handed told _ ih =>
-      refine SocketMarksKept.trans ?_ ((unblocked_marks told).trans ih)
+      refine SocketMarksKept.trans ?_ ((unblocked_kept told).toSocketMarksKept.trans ih)
       cases failure with
       | none => cases Library.ok_inj handed; exact .refl _
-      | some _ =>
-        obtain ⟨_, _, _, _, _, _, _, same⟩ := socket_failed_v6_eq handed
-        rw [same]
-        exact ⟨fun was => by simp [was], id, id⟩
+      | some _ => exact failed_v6_marks handed
   unfold Stack.drain_link_up at run
   obtain ⟨⟨link, ip, last⟩, loop, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -199,7 +166,7 @@ theorem pull_phase_marks {s final : iface.InterfaceOf R MB} {before after : Sock
     · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run
       · obtain ⟨_, sync, run⟩ := Library.bind_ok_inv run
-        cases Library.ok_inj run; exact sync_sockets_slow_marks sync
+        cases Library.ok_inj run; exact (sync_sockets_slow_kept sync).toSocketMarksKept
       · cases Library.ok_inj run; exact .refl _
     · cases Library.ok_inj run; exact .refl _
   have parts := maintenance

@@ -24,44 +24,44 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-private theorem tcp_step_kept {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+theorem tcp_step_kept {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set')) :
-    SocketMarksKept set set' := by
+    SocketsKept set set' := by
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] at step
   all_goals
     obtain ⟨⟨plan, _, _⟩, _, step⟩ := Library.bind_ok_inv step
     simp only [uncurry_apply_pair] at step
     cases plan with
-    | None | Retry => cases Library.ok_inj step; exact ⟨id, id, id⟩
+    | None | Retry => cases Library.ok_inj step; exact ⟨⟨id, id, id⟩, rfl, rfl⟩
     | Emit _ =>
       obtain ⟨⟨_, _, set1, _⟩, send, step⟩ := Library.bind_ok_inv step
       simp only [uncurry_apply_pair] at step
-      have first : SocketMarksKept set set1 := by
+      have first : SocketsKept set set1 := by
         first
-        | cases StackEffect.Tx.SendTcpIp.of_run send <;> exact ⟨id, id, id⟩
-        | cases StackEffect.Tx.SendTcpEth.of_run send <;> exact ⟨id, id, id⟩
+        | cases StackEffect.Tx.SendTcpIp.of_run send <;> exact ⟨⟨id, id, id⟩, rfl, rfl⟩
+        | cases StackEffect.Tx.SendTcpEth.of_run send <;> exact ⟨⟨id, id, id⟩, rfl, rfl⟩
       split at step <;> (cases Library.ok_inj step; exact first)
 
-private theorem udp_step_kept {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+theorem udp_step_kept {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set')) :
-    SocketMarksKept set set' := by
+    SocketsKept set set' := by
   unfold iface.egress.InterfaceOf.udp_step at step
   cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] at step
   all_goals
     obtain ⟨⟨plan, _, _⟩, _, step⟩ := Library.bind_ok_inv step
     simp only [uncurry_apply_pair] at step
     cases plan with
-    | None | Retry => cases Library.ok_inj step; exact ⟨id, id, id⟩
+    | None | Retry => cases Library.ok_inj step; exact ⟨⟨id, id, id⟩, rfl, rfl⟩
     | Emit _ =>
       obtain ⟨⟨_, _, set1, _⟩, send, step⟩ := Library.bind_ok_inv step
       simp only [uncurry_apply_pair] at step
-      have first : SocketMarksKept set set1 := by
+      have first : SocketsKept set set1 := by
         first
-        | cases StackEffect.Tx.SendUdpIp.of_run send <;> exact ⟨id, id, id⟩
-        | cases StackEffect.Tx.SendUdpEth.of_run send <;> exact ⟨id, id, id⟩
+        | cases StackEffect.Tx.SendUdpIp.of_run send <;> exact ⟨⟨id, id, id⟩, rfl, rfl⟩
+        | cases StackEffect.Tx.SendUdpEth.of_run send <;> exact ⟨⟨id, id, id⟩, rfl, rfl⟩
       split at step <;> (cases Library.ok_inj step; exact first)
 
 /-- What one part of the loop did to the marks and to the loop's bit. -/
@@ -85,11 +85,11 @@ private theorem tcp_leg_kept {isIp may udpMay before marked : Bool} {s s' : ifac
       clear run done
       generalize false = sent at steps
       induction steps with
-      | stop _ step | sentYield step _ _ => exact tcp_step_kept step
-      | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ => exact (tcp_step_kept step).trans ⟨id, id, id⟩
-      | sentMore step _ _ _ ih => exact (tcp_step_kept step).trans ih
+      | stop _ step | sentYield step _ _ => exact (tcp_step_kept step).toSocketMarksKept
+      | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ => exact (tcp_step_kept step).toSocketMarksKept.trans ⟨id, id, id⟩
+      | sentMore step _ _ _ ih => exact (tcp_step_kept step).toSocketMarksKept.trans ih
       | sentMoreWake step _ _ _ _ _ ih =>
-        refine (tcp_step_kept step).trans (SocketMarksKept.trans ?_ ih)
+        refine (tcp_step_kept step).toSocketMarksKept.trans (SocketMarksKept.trans ?_ ih)
         exact ⟨id, id, id⟩
     refine ⟨walked.trans ?_, fun was => by simp [was]⟩
     unfold sockets.tcp.TcpSockets.egress_done at done
@@ -112,8 +112,8 @@ private theorem udp_leg_kept {isIp may tcpDue before marked : Bool} {s s' : ifac
     clear run
     generalize false = sent at steps
     induction steps with
-    | stop _ step | sentYield step _ => exact udp_step_kept step
-    | sentMore step _ _ ih => exact (udp_step_kept step).trans ih
+    | stop _ step | sentYield step _ => exact (udp_step_kept step).toSocketMarksKept
+    | sentMore step _ _ ih => exact (udp_step_kept step).toSocketMarksKept.trans ih
 
 private theorem turn_kept {isIp due waits before marked : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
@@ -145,7 +145,8 @@ private theorem pull_after_retry_kept {s : State} {ready : Socks} (pull : pullAf
   · exact .refl _
   · exact pulled_kept pull
 
-private theorem lower_drain_bit {s s' : Stack R MB} {dev dev' : D} {before continues marked : Bool}
+/-- The bit of a drain stays set once it is. -/
+theorem lower_drain_bit {s s' : Stack R MB} {dev dev' : D} {before continues marked : Bool}
     (run : LowerDrain driver now s dev before s' dev' continues marked) (set_ : before = true) : marked = true := by
   induction run with
   | idle | retry | blocked => exact set_
@@ -199,6 +200,11 @@ private theorem rounds_kept {isIp udpEmpty tcpIdle : Bool} {s out : State} {befo
   induction walk with
   | stop done => exact round_kept done
   | next round _ ih => exact (round_kept round).trans ih
+
+/-- The bit of a run of rounds stays set once it is. -/
+theorem until_run_bit {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed resume : Bool}
+    (walk : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before out changed resume) :
+    before = true → changed = true := (rounds_kept walk).bit
 
 private theorem until_blocked_kept {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed resume : Bool}
     (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) :
@@ -310,6 +316,16 @@ private theorem phase_no_pull {isIp udpEmpty tcpIdle resume : Bool} {s out : Sta
       | next round more =>
         cases round_no_pull round
         cases (rounds_kept more).bit rfl
+
+/-- A phase that is to be resumed says something changed. -/
+theorem until_blocked_resumed {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed : Bool}
+    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed true) : changed = true := by
+  cases before with
+  | true => exact (until_blocked_kept run).bit rfl
+  | false =>
+    cases changed with
+    | true => rfl
+    | false => exact nomatch (phase_no_pull run).1
 
 /-- An egress loop that says nothing changed pulled nothing. -/
 theorem egress_loop_no_pull {isIp udpEmpty : Bool} {s out : State}

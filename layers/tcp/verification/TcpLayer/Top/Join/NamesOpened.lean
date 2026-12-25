@@ -159,7 +159,7 @@ theorem Opened.step (opened : Opened l) (rel : TcpTopRel mem laws config key coo
     by_cases four : HasFourTuple row.state
     · have lives := (matched.live_sync four).1
       unfold connectionLive at lives
-      rw [no_open idle, phase_of_idle idle] at lives
+      rw [no_open idle, phase_of_noSegments (noSegments_of_idle idle)] at lives
       simp at lives
     · have hears := matched.listening_eq
       have state : row.state = .Listen := by
@@ -167,7 +167,7 @@ theorem Opened.step (opened : Opened l) (rel : TcpTopRel mem laws config key coo
       rw [state] at hears
       unfold listening at hears
       simp only [Bool.and_eq_true, beq_iff_eq] at hears
-      rw [lastCall_of_idle idle fun c b read => by cases c <;> first | rfl | cases read] at hears
+      rw [lastCall_of_unopened (no_open idle) fun c b read => by cases c <;> first | rfl | cases read] at hears
       cases hears.1.1.1
   · have ends := (rows.closed_inc_ended nm inside inc member active).1
     rw [show inc.proto = proj (entries inc.log) from rfl, ended_of_idle idle] at ends

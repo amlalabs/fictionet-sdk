@@ -50,12 +50,12 @@ theorem UdpSendWrittenCall.refusal_rows {before after : UdpSocks} {handle : sock
 theorem UdpSendWrittenCall.report_slot {before after : UdpSocks} {handle : sockets.UdpHandle}
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {answer : core.result.Result Unit sockets.udp.UdpSendError}
     (call : UdpSendWrittenCall udp before st handle answer after) :
-    after.udp.send_error = before.udp.send_error ∧ after.udp.send_error_at = before.udp.send_error_at := by
+    UdpCallKept before.udp after.udp := by
   cases call with
-  | invalidHandle => exact ⟨rfl, rfl⟩
+  | invalidHandle => exact ⟨rfl, rfl, rfl⟩
   | noRoom _ _ _ frame | noRow _ _ _ _ frame | moved _ _ _ _ _ _ _ frame | refused _ _ _ _ _ _ _ frame
   | queued _ _ _ _ _ _ _ frame =>
-    rw [frame]; exact ⟨rfl, rfl⟩
+    rw [frame]; exact ⟨rfl, rfl, rfl⟩
 
 end Native
 

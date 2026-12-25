@@ -159,7 +159,8 @@ theorem PublicUdpOn.arrive {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Public
     | _ => exact .nil
   refine ⟨a, u', run, hands, notHeld, ?_⟩
   rw [← arrival_items b a notHeld]
-  exact ⟨_, _, _, _, _, _, _, at_.items _ _ (by cases a <;> simp [answer]) quiet slot state⟩
+  exact ⟨_, _, _, _, _, _, _, at_.items _ _ (by cases a <;> simp [answer]) quiet slot state
+    (by cases a <;> simp [answer, udpRecord_not_user] <;> simp [PublicUdpHistoryItem.layerEvent, UdpUserEvent])⟩
 
 /-- The socket may refuse what UDP handed up. -/
 theorem PublicUdpOn.refused {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHistoryItem} (now : U64)
@@ -167,7 +168,8 @@ theorem PublicUdpOn.refused {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Publi
     ∃ u', (udpOf).refused u now why = ok u' ∧ PublicUdpOn m u' (h ++ [.above (.refusal why)]) := by
   obtain ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
   exact ⟨u, rfl, _, _, _, _, _, _, _,
-    at_.items _ [.above (.refusal why)] (by simp) .nil ⟨rfl, rfl⟩ (at_.state.upper_refusal why)⟩
+    at_.items _ [.above (.refusal why)] (by simp) .nil ⟨rfl, rfl⟩ (at_.state.upper_refusal why)
+      (by simp [PublicUdpHistoryItem.layerEvent, UdpUserEvent])⟩
 
 #print axioms PublicUdpOn.arrive
 #print axioms PublicUdpOn.refused

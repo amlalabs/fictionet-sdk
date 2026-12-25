@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureStack
 import StackProofs.Top.Glue.PollNativeIpAdmissionBook
 import StackProofs.Top.Glue.PollNetTraceSettings
 import StackProofs.Top.Glue.PollUdpAnyIpCopied
+import StackProofs.Top.Glue.PollNetTraceLinkHeld
 
 /-! # What one native configuration adds to the model of a reached state
 
@@ -49,7 +50,7 @@ theorem PublicModel.configured_follows (m : PublicModel p) (applied : iface.Addr
     configurationSeen_reads (p := p) link ip
   constructor <;>
     simp only [PublicModel.configured, linkSteps, ipSteps, links, ips, tcpSteps, tcps, udpSteps, udps, ends,
-      List.append_nil]
+      List.append_nil, UdpBootstrapsKept.refl]
 
 /-- The crossings below TCP and UDP are the ones there were. -/
 theorem PublicLowerReached.joined {s : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p s m)

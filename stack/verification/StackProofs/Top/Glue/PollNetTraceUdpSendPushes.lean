@@ -201,7 +201,7 @@ theorem UdpPublicPush.accepted {p : PublicProfile} {before : p.State} {model : P
       PublicReached p (before.withUdp next) (model.udpQueued s pos run added queue) := by
   obtain ⟨row, tx, es, waited, met, met', pay, pay', m, wrote, pushed, is_⟩ := push.queued
   obtain ⟨run, added, queue, events, holds, valid, there⟩ :=
-    reached.udpAccepted device table rooms (by rw [wrote.fields]; exact ⟨rfl, rfl⟩) s es.length
+    reached.udpAccepted device table rooms (by rw [wrote.fields]; exact ⟨rfl, rfl, rfl⟩) s es.length
       (fun q tagged st => st.pushed model.base.udpLayer.send_facts push.inside wrote pushed is_ push.shape
         (push.checked q tagged st)) ip
   exact ⟨es.length, run, added, queue, events, holds, valid, there⟩

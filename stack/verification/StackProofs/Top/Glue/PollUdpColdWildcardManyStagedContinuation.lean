@@ -118,7 +118,7 @@ theorem coldWildcardMany_staged_first_sync_to_egress_device_frames_ip_delta
       ColdWildcardLowerAt.receive storage entries layerFacts hands ipMtu
         (fun _ => ⟨isIp, isEth⟩) beforeRxLower hFirstLive rx
     have validRx : StackUdpSourcesValid rxIface.stack := by
-      obtain ⟨primary, addresses⟩ := receive_frames_keeps_udp_source_fields _ false driver tcp udp rx
+      obtain ⟨primary, addresses, _⟩ := receive_frames_keeps_udp_source_fields _ false driver tcp udp rx
       exact beforeRxValid.of_cache_eq primary addresses
     obtain ⟨afterPull, validPull, le', lhe', ie', ihe', lowerPull, noPullFrame, noPullIp⟩ :=
       coldWildcardMany_staged_public_pull_device_frames_ip_delta storage addresses layerFacts.send_facts
@@ -149,7 +149,7 @@ theorem coldWildcardMany_staged_first_sync_to_egress_device_frames_ip_delta
       ColdWildcardLowerAt.receive storage entries layerFacts hands ipMtu
         (fun inactive => by cases inactive) acqLower hPrepLive rx
     have validRx : StackUdpSourcesValid rxIface.stack := by
-      obtain ⟨primary, addr⟩ := receive_frames_keeps_udp_source_fields false true driver tcp udp rx
+      obtain ⟨primary, addr, _⟩ := receive_frames_keeps_udp_source_fields false true driver tcp udp rx
       exact acqValid.of_cache_eq primary addr
     obtain ⟨clearValid, _, _, clearLower⟩ := afterRx.set_acquiring4 validRx clear
     obtain ⟨finalReach, finalValid, le'', lhe'', ie'', ihe'', finalLower, noLastPullFrame, noLastPullIp⟩ :=

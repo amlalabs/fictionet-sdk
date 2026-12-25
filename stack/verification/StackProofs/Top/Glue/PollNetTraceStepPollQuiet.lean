@@ -28,7 +28,7 @@ theorem PublicCall.poll_shows {before : p.State} {model : PublicModel p}
       (PublicCall.poll (p := p) (before := before) timestamp answer next ran :
         PublicCall p before next).Valid p model after seen ∧
       PublicReached p next after ∧
-      PublicPollQuiet before next seen model.udp.log.sends ∧
+      PublicPollKept before next seen model (answer ≠ .None) ∧
       PublicOnClock next.ifaceState.stack model after next.ifaceState.stack.last_now :=
   let ⟨after, seen, valid, there, quiet, timed, _⟩ :=
     PublicPollMade.shows_all reached (PublicCall.poll_made (public_poll_step_laws p) reached ran)
@@ -43,7 +43,7 @@ theorem PublicCall.pollEgress_shows {before : p.State} {model : PublicModel p}
       (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran :
         PublicCall p before next).Valid p model after seen ∧
       PublicReached p next after ∧
-      PublicPollQuiet before next seen model.udp.log.sends ∧
+      PublicPollKept before next seen model (answer ≠ .None) ∧
       PublicOnClock next.ifaceState.stack model after next.ifaceState.stack.last_now :=
   let ⟨after, seen, valid, there, quiet, timed, _⟩ :=
     PublicPollMade.shows_all reached (PublicCall.pollEgress_made (public_poll_step_laws p) reached ran)
@@ -58,7 +58,7 @@ theorem PublicCall.pollIngressSingle_shows {before : p.State} {model : PublicMod
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran :
         PublicCall p before next).Valid p model after seen ∧
       PublicReached p next after ∧
-      PublicPollQuiet before next seen model.udp.log.sends ∧
+      PublicPollKept before next seen model (answer ≠ .PacketProcessed) ∧
       PublicOnClock next.ifaceState.stack model after next.ifaceState.stack.last_now :=
   let ⟨after, seen, valid, there, quiet, timed, _⟩ :=
     PublicPollMade.shows_all reached (PublicCall.pollIngressSingle_made (public_poll_step_laws p) reached ran)
@@ -73,7 +73,7 @@ theorem PublicCall.pollMaintenance_shows {before : p.State} {model : PublicModel
       (PublicCall.pollMaintenance (p := p) (before := before) timestamp next nextSockets ran :
         PublicCall p before ((before.withIface next).withSockets nextSockets)).Valid p model after seen ∧
       PublicReached p ((before.withIface next).withSockets nextSockets) after ∧
-      PublicPollQuiet before ((before.withIface next).withSockets nextSockets) seen model.udp.log.sends ∧
+      PublicPollKept before ((before.withIface next).withSockets nextSockets) seen model ∧
       PublicOnClock next.stack model after next.stack.last_now :=
   let ⟨after, seen, valid, there, quiet, timed, _⟩ :=
     PublicPollMade.shows_all reached (PublicCall.pollMaintenance_made (public_poll_step_laws p) reached ran)

@@ -40,6 +40,25 @@ theorem socket_failed_v6_fields
   obtain ⟨host, failed, reports, told, lost, pulls, noted, eq⟩ := socket_failed_v6_eq run
   exact ⟨failed, told.trans (by rw [eq]), lost, pulls.toDrain, noted.count_eq⟩
 
+/-- The callback is the pair's resolution failure and then the pulls of UDP's refusals, each noted in the entry of its
+row. TCP's entries stay. -/
+theorem socket_failed_v6_reported
+    {s after : Socks} (turn holder : layer.Turn) {now hop : U64}
+    (run : (socketUpper tcp udp).failed_v6 s now hop = ok after) :
+    ∃ (failed : Udp) (reports : List UdpLayerSim.Ab),
+      (PairOps).LayerInst.failed_v6 (socketPair s turn holder) now hop =
+        ok { socketPair after turn holder with second := failed } ∧
+      UdpRefusalPulls UdpMem now failed reports after.udp.udp ∧
+      UdpSetAfter udp s.udp after.udp after.udp.udp reports ∧ after.tcp.entries = s.tcp.entries := by
+  obtain ⟨host, failed, reports, tcpStep, udpStep, pulls, noted, same⟩ := socket_failed_v6_eq run
+  replace tcpStep := tcpStep.trans (congrArg ok (congrArg (·.tcp.host) same).symm)
+  refine ⟨failed, reports, ?_, pulls, noted, congrArg (·.tcp.entries) same⟩
+  dsimp only [transportsTakes, socketPair,
+    layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
+    layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
+  unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.failed_v6
+  simp only [tcpStep, udpStep, Std.bind_ok]
+
 /-- Project the exact socket callback to the pair's resolution failure and
 a finite drain. Writing an error to the socket's entry keeps the UDP layer. -/
 theorem socket_failed_v6_drain
@@ -48,14 +67,9 @@ theorem socket_failed_v6_drain
     ∃ failed : Udp,
       (PairOps).LayerInst.failed_v6 (socketPair s turn holder) now hop =
         ok { socketPair after turn holder with second := failed } ∧
-      UdpSendErrorDrain UdpMem now failed after.udp.udp := by
-  obtain ⟨u, tcpStep, udpStep, drain, _⟩ := socket_failed_v6_fields tcp udp run
-  refine ⟨u, ?_, drain⟩
-  dsimp only [transportsTakes, socketPair,
-    layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
-    layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
-  unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.failed_v6
-  simp only [tcpStep, udpStep, Std.bind_ok]
+      UdpSendErrorDrain UdpMem now failed after.udp.udp :=
+  let ⟨failed, _, pair, pulls, _⟩ := socket_failed_v6_reported tcp udp turn holder run
+  ⟨failed, pair, pulls.toDrain⟩
 
 #print axioms socket_failed_v6_fields
 #print axioms socket_failed_v6_drain

@@ -14,7 +14,7 @@ import DatagramsInterface.Effect.EndpointsAddresses
 
 `ReportRuns`: every answer of `report` to an ICMP error: the reasons it drops
 one, and the socket that sent the quoted datagram told of it. `report_spec`
-is the only proof that unfolds `report`. -/
+and `report_up` are the only proofs that unfold `report`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc
 open Machines Machines.Calls
@@ -226,5 +226,37 @@ theorem report_spec (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketIns
       simp [isUdp, readHeader, readBytes, readOriginal, readQuoted, control, quotes, same_, errored_message_total, kind, pair, own, held, short, readZero, at0, at1, at2, at3,
         lift, shifted0, shifted2, port0, port2, sender, slot, srcRead, dstRead, specificRead,
         UdpEffect.socket_receive_port_eq]
+
+/-- What `report` hands up is an ICMP error for a socket. -/
+theorem report_up {s : Udp X M P R AD} {e : fictionet_interface_datagrams.Errored (Slice U8)} {report}
+    (run : Udp.report mem s e = ok (.Up report)) : ∃ row sent error, report = .Icmp row sent error := by
+  unfold Udp.report at run
+  split at run
+  · nomatch Library.ok_inj run
+  iterate 4 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  iterate 2 obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  split at run
+  · nomatch Library.ok_inj run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  split at run
+  · nomatch Library.ok_inj run
+  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  split at run
+  swap; · nomatch Library.ok_inj run
+  split at run
+  · nomatch Library.ok_inj run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  split at run
+  · nomatch Library.ok_inj run
+  iterate 13 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  split at run
+  · nomatch Library.ok_inj run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  split at run
+  · nomatch Library.ok_inj run
+  iterate 4 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  exact ⟨_, _, _, (fictionet_core.layer.Arrival.Up.inj (Library.ok_inj run)).symm⟩
 
 end UdpLayerSim
