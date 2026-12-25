@@ -81,7 +81,7 @@ theorem TcpFreeUnnamed.keep (free : TcpFreeUnnamed tcp one) (numbers : NumbersKe
       omega
     have here' : es''[i]? = some (es''.val[i.val]'lt) := by
       rw [slice_getElem?_eq_val]; exact List.getElem?_eq_getElem lt
-    exact (same i e _ here here').1.trans (unused' _ here')
+    exact (same i e _ here here').1.symm.trans (unused' _ here')
   exact .inl ⟨unused, fun asked => let ⟨e, here, used⟩ := opened i asked es read; used (unused e here)⟩
 
 /-- A step that writes one entry, on a row it left with generation 0 if the new entry is free. -/
