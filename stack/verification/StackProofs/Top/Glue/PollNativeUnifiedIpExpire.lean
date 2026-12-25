@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
-import StackProofs.Top.Glue.PollNativeRoutedLiftExpire
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareStages
 
 /-! # The end of the reassemblies past their deadline, on the unified relation
