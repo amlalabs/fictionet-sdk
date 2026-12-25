@@ -46,7 +46,7 @@ theorem reset_closes (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
     (noSyn : (parseHeader x.bytes).flags.syn = false) (acks : (parseHeader x.bytes).ack = UInt32.ofNat seq + 1) :
     NameClosed mem s' nm := by
   obtain ⟨⟨now, b, a, src, dst, net, seg, evidence, run, reads, pairIs, over, accept, enters⟩, plain⟩ := brought
-  have kept := NameKept.of_holders (nm := nm) (.of_arrive laws run)
+  have kept := NameKept.of_holders (nm := nm) (RunsKept.of_arrive laws run).holders
   obtain ⟨_, _, _, _, opened⟩ := on.opened
   obtain closed | ⟨y, tx, more, entry, sent, syn, header, -⟩ := on.syn
   · exact kept.closed closed
