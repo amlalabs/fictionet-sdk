@@ -79,7 +79,8 @@ private theorem sentBy_calls {calls : List (TcpSettleCall × TcpSettleAnswer)} (
         rename_i who _ _
         by_cases same : who = nm
         · simp [TcpTop.sentBy, userCallOf, sentIn, same, tcpOcts]
-        · simp [TcpTop.sentBy, userCallOf, sentIn, same, fun is => same (tcpNameId_inj is)]
+        · have other : tcpNameId who ≠ tcpNameId nm := fun is => same (tcpNameId_inj is)
+          simp [TcpTop.sentBy, userCallOf, sentIn, same, other]
       · exact (answered call List.mem_cons_self).elim
     · exact ih answered
 
@@ -95,10 +96,12 @@ theorem SentTold.of_call (sent : SentTold r.tcpLog r.tcpEvents) (stands : Stands
   rw [← stands.records.tcpLog, ← stands.records.tcpEvents] at rel rel'
   obtain ⟨moves, -⟩ := tells.toldGave (by rw [shown.said]; exact stands.program.accept_known call)
   refine sent.step moves answered (fun nm => ?_) fun nm out named => TcpTop.TcpRel.unsent_of_named rel rel' named
+  change sentLogged (PublicObservation.tcpSteps seen) nm = tcpOcts (sentIn nm (userCalls (PublicObservation.tcps seen)))
   rcases saw.tcp_calls with ⟨calls, is, entries⟩ | other
   · rw [entries, is, sentBy_calls nm (is ▸ moves.answered)]
   · have none_ := tells.no_userCalls (by rw [shown.said]; exact other)
-    rw [sentLogged, TcpTop.no_send_entry rel rel' (fun _ here => userCalls_ne_nil here none_), none_]
+    rw [sentLogged, TcpTop.no_send_entry rel rel' (fun _ here => userCalls_ne_nil here none_),
+      show userCalls (PublicObservation.tcps seen) = [] from none_]
     rfl
 
 #print axioms SentTold.of_call
