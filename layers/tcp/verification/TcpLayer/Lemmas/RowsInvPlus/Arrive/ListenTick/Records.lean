@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.Still
 import TcpLayer.Lemmas.Handshake.Listen.MappedAfterTimeout
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Seat
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Front
@@ -268,8 +269,8 @@ theorem listen_tick_records
     let ready : conn.Conn Bf Rn := { current with now := eff }
     have answered0 : arrive_row_with bR bM eR eM current after.key decoded seg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer current seg) eff = ok (.None, ready) := by
-      rw [TcpLayerTopCloseArriveTwListener.listener_row_reads bR bM eR eM current after.key
-        decoded seg bytes net ce eff ends readEnds hlistens wakeFar localTime]
+      refine TcpLayerListenMtu.listener_row_reads bR bM eR eM current after.key decoded seg bytes net ce eff ends
+        readEnds hlistens wakeFar localTime (TcpLayerListenMtu.listener_still rows0 hslot_after hlistens) ?_
       have ls := TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM ready after.key
         decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends eff
       rcases ignore with hr | ⟨hnr, hna, hdrop⟩
@@ -367,11 +368,11 @@ theorem listen_tick_records
             deviceMtu = ok (.Reset seg.ack, ready) := by
           rw [TcpLayerCookieListenMtu.arrive_row_with_mtu_free _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ deviceMtu 0#u32
             (.inr (.inl (bne_iff_ne.mpr ackSet))), TcpLayerTakeGeneral.arrive_row_with_mtu_zero]
-          rw [TcpLayerTopCloseArriveTwListener.listener_row_reads bR bM eR eM current after.key
-            decoded seg bytes net ce eff ends readEnds hlistens wakeFar localTime]
-          exact (TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM ready after.key
-            decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends eff).2.1
-            noRst (bne_iff_ne.mpr ackSet)
+          exact TcpLayerListenMtu.listener_row_reads bR bM eR eM current after.key decoded seg bytes net ce eff ends
+            readEnds hlistens wakeFar localTime (TcpLayerListenMtu.listener_still rows0 hslot_after hlistens)
+            ((TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM ready after.key
+              decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends eff).2.1
+              noRst (bne_iff_ne.mpr ackSet))
         let writes : Tcp M Bf Rn Rw Ow :=
           { after with rows := back (some ready), reports_owed := ready.reports.pending || after.reports_owed }
         obtain ⟨final, enqueue, finalRows, finalKey, finalTurn, _, _, finalReports, finalAdvice, finalMask,
@@ -514,8 +515,9 @@ theorem listen_tick_records
           have answered : arrive_row_with_mtu bR bM eR eM current after.key decoded seg bytes net
               decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer current seg) eff
               deviceMtu = ok (.None, stamped) :=
-            (TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM current after.key decoded seg bytes
-              net ce eff deviceMtu ends readEnds hlistens wakeFar localTime).trans listened
+            TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM current after.key decoded seg bytes
+              net ce eff deviceMtu ends readEnds hlistens wakeFar localTime
+              (TcpLayerListenMtu.accepted_still laws acceptRun) listened
           have quietReset : Tcp.row_would_owe_reset mem after slot seg = ok false := by
             rw [wouldReset]; simp [noAck]
           have quietOpening : Tcp.syn_would_owe_reset mem after slot seg decoded.options.mss net deviceMtu =

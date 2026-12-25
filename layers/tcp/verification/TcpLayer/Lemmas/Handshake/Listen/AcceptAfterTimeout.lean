@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.Still
 import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Seat
 import FictionetLayerTcp
@@ -288,8 +289,8 @@ theorem listener_accept_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   have answered : arrive_row_with_mtu bR bM eR eM row after.key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock
       deviceMtu = ok (.None, stamped) :=
-    (TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM row after.key decoded seg bytes net ce
-      clock deviceMtu ends readEnds listens wakeFar localTime).trans listened
+    TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM row after.key decoded seg bytes net ce
+      clock deviceMtu ends readEnds listens wakeFar localTime (TcpLayerListenMtu.accepted_still laws acceptRun) listened
   have quietReset : Tcp.row_would_owe_reset mem after index seg = ok false := by
     rw [TcpLayerRowWouldOweReset.listen_eq mem readRow listens noRst, noAck]; simp
   have quietOpening : Tcp.syn_would_owe_reset mem after index seg decoded.options.mss net deviceMtu =

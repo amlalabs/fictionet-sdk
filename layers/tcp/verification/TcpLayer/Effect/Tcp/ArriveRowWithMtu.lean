@@ -24,7 +24,9 @@ namespace TcpEffect
 
 /-- The answer of a segment's handling, and its row once what waits there has started to wait. -/
 def thenWaits {A B E : Type _} (handled : Result (A × conn.Conn B E)) : Result (A × conn.Conn B E) :=
-  handled >>= fun (answer, row) => ok (answer, waitedRow row)
+  do
+  let (answer, row) ← handled
+  ok (answer, waitedRow row)
 
 @[simp] theorem thenWaits_ok {A B E : Type _} (answer : A) (row : conn.Conn B E) :
     thenWaits (ok (answer, row)) = ok (answer, waitedRow row) := by
@@ -36,6 +38,11 @@ theorem thenWaits_inv {A B E : Type _} {handled : Result (A × conn.Conn B E)} {
   obtain ⟨⟨_, row⟩, handled_, run⟩ := Library.bind_ok_inv run
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
   exact ⟨row, handled_, rfl⟩
+
+/-- A step after one that answers a pair, as one step on the pair. -/
+private theorem bind_uncurry {A B C D : Type _} (first : Result (A × B)) (next : A → B → Result C) (last : C → Result D) :
+    (Std.bind first fun pair => Std.bind (uncurry next pair) last) =
+      Std.bind first (uncurry fun a b => Std.bind (next a b) last) := rfl
 
 /-- `arrive_row_with_mtu` handles the segment by the row's state; then what waits starts to wait. -/
 theorem arrive_row_with_mtu_eq
@@ -135,7 +142,10 @@ theorem arrive_row_with_mtu_eq
   refine bind_congr_of_ok _ _ _ fun _ _ => bind_congr_of_ok _ _ _ fun _ _ => bind_congr_of_ok _ _ _ fun row1 _ => ?_
   cases row1.incarnation.state <;>
     first
-    | simp only [Std.bind_assoc, bind_ok, uncurry_apply_pair, start_wait_eq]
-    | split <;> simp only [Std.bind_assoc, bind_ok, uncurry_apply_pair, start_wait_eq]
+    | simp only [Std.bind_assoc, bind_uncurry, bind_ok, uncurry_apply_pair, start_wait_eq]; done
+    | simp only [Std.bind_assoc]
+      refine bind_congr_of_ok _ _ _ fun _ _ => ?_
+      split <;> simp only [Std.bind_assoc, bind_uncurry, bind_ok, uncurry_apply_pair, start_wait_eq]
+    | split <;> simp only [Std.bind_assoc, bind_uncurry, bind_ok, uncurry_apply_pair, start_wait_eq]
 
 end TcpEffect

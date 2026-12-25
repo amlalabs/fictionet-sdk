@@ -1,3 +1,6 @@
+import TcpLayer.Effect.Arrive.ListenAgain
+import TcpLayer.Lemmas.Handshake.Listen.Still
+import TcpLayer.Lemmas.Handshake.Listen.RowReadsMtu
 import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Cookie.QuietOfFlags
 import FictionetLayerTcp
@@ -216,13 +219,6 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerDispatch.reset_for_spec sg wire sequence flags text textBound
   obtain ⟨ack, rfl, ackValue⟩ := answer noRst noAck
   obtain ⟨offset, offsetRun, _⟩ := TcpLayerTopTimersEmitRow.ts_offset_spec clocked.key ends
-  have acceptedEmpty : accepted.send_buffer.len = 0#usize := by
-    obtain ⟨c', run', facts⟩ := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_spec bR bM eR eM (bufLaw laws)
-      atClock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu
-    rw [acceptedRun] at run'
-    rw [TcpLayerArrive.ok_inj run']
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, empty, _⟩ := facts
-    exact empty
   have endsNet : ends.network = swapNet net := by
     obtain ⟨ends', endsRead', _, _, endsNet'⟩ :=
       ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
@@ -236,25 +232,17 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
       rstBit ackBit synBit finBit offsetRun
       (TcpLayerMappedPeer.mapped_peer_of_source endsNet unmapped)
       acceptedRun acceptedState (opened.trans passive)
-      zero acceptedEmpty resetRun
+      zero (TcpLayerListenMtu.accepted_still laws acceptedRun).1 resetRun
+  have still : listener.send_buffer.len = 0#usize ∧ listener.incarnation.send.fin = .None := by
+    obtain rfl := ok_inj ((TcpEffect.listen_again_eq bR bM eR eM _).symm.trans restoreRun)
+    rw [restoredShape]
+    exact ⟨rfl, rfl⟩
   have step :
       arrive_row_with_mtu bR bM eR eM row clocked.key decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) eff
-        deviceMtu = ok (.ResetAck ack, listener) := by
-    simp only [TcpEffect.arrive_row_with_mtu_eq]
-    have current : (if eff > row.now then ok eff else ok row.now) = ok eff := by
-      split
-      · rfl
-      · rename_i notLater
-        exact congrArg Result.ok (UScalar.eq_of_val_eq (Nat.le_antisymm rowTime (Nat.le_of_not_gt notLater)))
-    have idle : seq.reached row.incarnation.timers.wake eff = ok false := by
-      rw [wake]; exact TcpLayerTier1.reached_far _
-    simp only [current, bind_ok, idle, Bool.false_eq_true, ↓reduceIte, listening, endsRead]
-    split
-    · rename_i zeroMtu
-      subst zeroMtu
-      exact returned
-    · exact returned
+        deviceMtu = ok (.ResetAck ack, listener) :=
+    TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM row clocked.key decoded sg bytes net ce eff deviceMtu
+      ends endsRead listening wake rowTime still returned
   have notFull : clocked.owed_len ≠ Slice.len ((owedLaw laws).view clocked.owed) := by
     intro full
     have lengthEq := congrArg UScalar.val full
