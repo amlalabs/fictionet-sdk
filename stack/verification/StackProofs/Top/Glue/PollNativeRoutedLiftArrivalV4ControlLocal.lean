@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4RedirectKept
+import IpLayer.Top.Arrive.Redirect4
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4WholeLocal
 import StackProofs.Top.Glue.PollAnyIpIcmp4
 import StackProofs.Top.Glue.PollAnyIpRedirect4Deliver
 
@@ -381,7 +382,8 @@ theorem routed_v4_icmp_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
   let ev : Whole.Ev := .icmp4 (max (callTime now) s.host.now.val) (wire p.val) (castOf link) out action []
   have ordinary : ¬ ev.Reconfig := by simp [ev, Whole.Ev.Reconfig]
   have redirect : redirOf host' = redirOf s.host :=
-    v4_deliver_keeps_redirect taken info (fun checksum length => (other checksum length).1) delivered
+    (deliver_redirect4 delivered).resolve_right fun learned =>
+      (other learned.2.checksum learned.2.long).1 learned.2.type
   have routed : IpNativeRoutedStep c₀ st (arrivalEv4 ev s.host.now address none) { st with q := st.q } :=
     arrivalEv4_step (st := st) (q := st.q) (base.config (q := st.q) ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4) ordinary (.inl ready.aged.symm) empty
       taking (fun _ no => by cases no) step

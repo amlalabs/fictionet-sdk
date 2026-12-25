@@ -125,7 +125,7 @@ theorem ipNativeEvolvedRel_never_clause_of_step
     runs := hRuns', kept := hKept'
     now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r e hT, Nat.max_zero] }⟩, hAt,
     ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-      hRunsInit' atSt.inv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.owedWire f0 hf0) hAt⟩
+      hRunsInit' atSt.inv.heldNone (atSt.inv.owedFits hMtu) hAt⟩
 
 /-- Only `.Arguments`, `.NoRoute`, and `.TooLarge` can be returned as
 `Host.header_for = ok (.Never f)`. Both `.LocalNetwork` and

@@ -223,7 +223,7 @@ theorem ipNativeEmptyRoutesCapRel_prepare_spec
   have hOnTime0 : OnTime r l es (r.clock l now) (r.clock l now) :=
     ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
       hAtFin.runsInit hAtFin.inv.shadowInv.heldNone
-      (fun f hf => by rw [← hMtu]; exact hAtFin.inv.shadowInv.owedWire f hf) hAt_es
+      (hAtFin.inv.shadowInv.owedFits hMtu) hAt_es
   have hEmpty3 : IpNativeEmptyRoutes s3 :=
     ⟨hAtFin.inv.shadowInv.routes4Take, hAtFin.inv.shadowInv.routes6Take⟩
   refine ⟨o, s3, es, sp.prep_ok, ⟨⟨c, e4, e6, [], [], st_fin, hAtFin⟩, hEmpty3,
@@ -266,7 +266,7 @@ theorem ipNativeEmptyRoutesCapRel_prepare_spec
       obtain ⟨hlog1, _⟩ := ipNativeEvolved_not_overdue_of_recoverable hAtFin.runsInit
         (fun k r0 hm _ => hAtFin.inv.shadowInv.sound k r0 hm) (r.clock l now) hrec1
       refine ipNativeEvolved_recoverable_of_not_overdue hAtFin.runsInit hlog1 hAtFin.inv.shadowInv.heldNone
-        (fun f hf => by rw [← hMtu]; exact hAtFin.inv.shadowInv.owedWire f hf) (r.clock l now + 1) ?_
+        (hAtFin.inv.shadowInv.owedFits hMtu) (r.clock l now + 1) ?_
       rintro ⟨k0, r0, hm0, _, hlt0⟩
       have hnd := sp.not_due (k0, r0) (by rw [← hFinReasm]; exact hm0)
       dsimp only at hnd; rw [hclk] at hlt0; omega

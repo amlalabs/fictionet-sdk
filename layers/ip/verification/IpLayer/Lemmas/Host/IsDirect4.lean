@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Host.RedirOf
 import IpLayer.Lemmas.Host.TakenSource4
 import IpLayer.Lemmas.Host.BroadcastHop4
 import IpLayer.Lemmas.SpecFields.HostPaths
@@ -211,12 +212,6 @@ theorem is_direct4_spec
     simp [takenDirect4, ← value]
 
 /-! ## 1-entry Redirect cache, `PathsInv`, and unconditional `FirstHop` -/
-
-/-- The 1-entry IPv4 Redirect cache extracted from `Host`. -/
-def redirOf
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Option (U32 × U32 × U8 × U32) :=
-  if h.redirect4_set then some (h.redirect4_src, h.redirect4_dst, h.redirect4_tos, h.redirect4_gw)
-  else none
 
 /-- Routing state invariant: no failed gateways, PMTU records only for IPv6 paths within the link MTU (`PmtuShape`), every cached
 route entry names either the active 1-entry IPv4 Redirect cache or the host's

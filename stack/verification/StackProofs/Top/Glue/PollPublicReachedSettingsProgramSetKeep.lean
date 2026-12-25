@@ -26,7 +26,6 @@ theorem programSetKeeper (set) : IpKeeper (ProgramSetIs (R := R) (MB := MB) set)
   arrive ran := (ip_arrive_keeps_six_fit ran).room.keeps_program_set
   unblocked ran := (ip_unblocked_keeps_six_fit ran).room.keeps_program_set
   lower_progress ran := (ip_lower_progress_keeps_six_fit ran).room.keeps_program_set
-  deferred_for ran := (ip_deferred_for_keeps_six_fit ran).room.keeps_program_set
   set_acquiring4 ran := (ip_set_acquiring4_keeps_six_fit ran).room.keeps_program_set
   emit ran := (ip_emit_keeps_six_fit ran).room.keeps_program_set
   unsent ran := (ip_unsent_keeps_six_fit ran).room.keeps_program_set

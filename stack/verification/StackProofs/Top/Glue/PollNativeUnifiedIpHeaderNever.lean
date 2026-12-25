@@ -64,7 +64,7 @@ theorem IpNativeUnifiedAt.record_header_never_quiet
   exact ⟨[ev], ⟨⟨c, e4, e6, r4, r6, _, reached⟩, htail.snoc hquiet⟩, timed,
     fun _ later => ipNativeRouted_onTime_from_of_runs atSt.runsInit (fun k a member _ => inv.sound k a member)
       runsInit inv.heldNone
-      (fun frame member => by rw [← atSt.mtu_eq_base]; exact inv.owedWire frame member) timed
+      (inv.owedFits atSt.mtu_eq_base) timed
       rfl later⟩
 
 private theorem header_never_v6_event

@@ -175,7 +175,7 @@ theorem ipNativeEvolvedAt_refused_v4_unaddressed
           latest_singleton_some _ _ eff.val rfl, latest_singleton_some _ _ eff.val rfl, ← atSt.now_eq]; omega
       aged := by rw [hShapeA] }⟩, hAtR,
     ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-      hRunInitR hInvA.heldNone (fun f hf => by rw [← hMtu]; exact hInvA.owedWire f hf) hAtR⟩
+      hRunInitR hInvA.heldNone (hInvA.owedFits hMtu) hAtR⟩
 
 #print axioms ipNative_v4_unaddressed_classification
 #print axioms ipNative_v4_refused_unaddressed

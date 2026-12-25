@@ -30,18 +30,23 @@ theorem runs_counts {cfg : HostConfig} {ch : Whole.Choices} {P : Whole.State →
     obtain ⟨s', r'⟩ := step_counts st
     exact ⟨q₀, h₀, s'.trans hs, r'.trans hr⟩
 
+/-- **A step of the host rules keeps `slots` and `ring`.** -/
+theorem hostStep_counts {H : Whole.Hosts} {ch : Whole.Choices} {q q' : Whole.State} {e : Whole.Ev}
+    (h : Whole.HostStep H ch q e q') : q'.slots = q.slots ∧ q'.ring = q.ring := by
+  by_cases he : e.Reconfig
+  · obtain ⟨-, -, -, slots, ring, -⟩ := h.reconfig_frame he
+    exact ⟨slots, ring⟩
+  · exact step_counts ((Whole.hostStep_iff he).1 h)
+
 /-- **A run of the host rules keeps `slots` and `ring`** from its start. -/
 theorem runs_counts_host {H : Whole.Hosts} {ch : Whole.Choices} {P : Whole.State → Prop}
     {l : List Whole.Ev} {q : Whole.State} (r : Machines.Rfc.Runs P (Whole.HostStep H ch) l q) :
     ∃ q₀, P q₀ ∧ q.slots = q₀.slots ∧ q.ring = q₀.ring := by
   induction r with
   | nil h => exact ⟨_, h, rfl, rfl⟩
-  | @snoc _ _ _ e _ st ih =>
+  | snoc _ st ih =>
     obtain ⟨q₀, h₀, hs, hr⟩ := ih
-    by_cases he : e.Reconfig
-    · obtain ⟨-, -, -, s', r', -⟩ := st.reconfig_frame he
-      exact ⟨q₀, h₀, s'.trans hs, r'.trans hr⟩
-    · obtain ⟨s', r'⟩ := step_counts ((Whole.hostStep_iff he).1 st)
-      exact ⟨q₀, h₀, s'.trans hs, r'.trans hr⟩
+    obtain ⟨s', r'⟩ := hostStep_counts st
+    exact ⟨q₀, h₀, s'.trans hs, r'.trans hr⟩
 
 end IpLayerRuns

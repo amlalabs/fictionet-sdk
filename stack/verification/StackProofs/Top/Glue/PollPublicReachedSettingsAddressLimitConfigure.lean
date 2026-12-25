@@ -24,8 +24,9 @@ local macro "pop" h:ident : tactic =>
 
 variable {R MB : Usize}
 
-/-- What no stage of a configuration writes: the limits of the tables and what the program set of IP. -/
-private def limitsAndSet (host : StackIpHost R MB) := (tableLimits host, programSet host)
+/-- What no stage of a configuration writes: the limits of the tables, what the program set of IP, and the
+count of IPv4 errors. -/
+private def limitsAndSet (host : StackIpHost R MB) := (tableLimits host, programSet host, host.limit4)
 
 private theorem add4_kept {host host' : StackIpHost R MB} {cidr : Cidr4} {added : Bool}
     (ran : Host.add4 (ipMem R MB) host cidr = ok (added, host')) : limitsAndSet host' = limitsAndSet host := by
@@ -119,7 +120,7 @@ private theorem install_routes_kept {host host' : StackIpHost R MB} {routing : f
   cases Library.ok_inj cleared
   exact (routes6_kept _ _ _ _ _ ran).trans (routes4_kept _ _ _ _ four)
 
-/-- `Stack.configure`, accepted or refused, leaves both. -/
+/-- `Stack.configure`, accepted or refused, leaves them. -/
 private theorem stack_configure_keeps {before after : Stack R MB} {addrs4 n4 addrs6 n6 routing applied}
     (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
     limitsAndSet after.ip.host = limitsAndSet before.ip.host := by
@@ -147,7 +148,7 @@ private theorem stack_configure_keeps {before after : Stack R MB} {addrs4 n4 add
       unfold Ip.configure6 at ran
       obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
       have same := ip_apply6_keeps_six_fit ran
-      exact congrArg₂ Prod.mk same.2.1 same.2.2.2.1
+      exact congrArg₂ Prod.mk same.2.1 (congrArg₂ Prod.mk same.2.2.2.1 same.limit4_eq)
     exact six.trans (gateway.trans (configured.trans
       ((install_routes_kept stages.routes).trans ((install4_kept stages.address4).trans taken))))
 
@@ -161,7 +162,13 @@ theorem stack_configure_keeps_table_limits {before after : Stack R MB} {addrs4 n
 theorem stack_configure_keeps_program_set {before after : Stack R MB} {addrs4 n4 addrs6 n6 routing applied}
     (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
     programSet after.ip.host = programSet before.ip.host :=
-  congrArg Prod.snd (stack_configure_keeps ran)
+  congrArg (·.2.1) (stack_configure_keeps ran)
+
+/-- `Stack.configure`, accepted or refused, leaves the count of IPv4 errors. -/
+theorem stack_configure_keeps_limit4 {before after : Stack R MB} {addrs4 n4 addrs6 n6 routing applied}
+    (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
+    after.ip.host.limit4 = before.ip.host.limit4 :=
+  congrArg (·.2.2) (stack_configure_keeps ran)
 
 /-- `set_any_ip` writes the setting, and else leaves what `SameSixFit` compares. -/
 theorem stack_set_any_ip_six_fit {before after : Stack R MB} {any_ip : Bool}

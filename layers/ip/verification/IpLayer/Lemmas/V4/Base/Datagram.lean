@@ -258,6 +258,9 @@ structure Datagram4Post
   run : v4.datagram mem host h cast link pkt = ok dg
   packet_eq : dg.packet = pkt
   link_eq : dg.link = link
+  /-- The payload is what follows the header, to the end of the datagram. -/
+  start_eq : dg.start.val = v4HeaderLen w
+  end_eq : dg.«end».val = v4TotalLength w
   /-- IP's delivery class agrees with the classifier on the endpoint record. -/
   classified : dg.endpoints.delivery dg.link dg.directed_broadcast = ok dg.delivery
   received : ∃ spec interfaces, Received4Read c e4 e6 g4 g6 w link dg spec interfaces
@@ -575,7 +578,8 @@ theorem datagram_spec
           exact multicastTop)
         simp [datagramDelivery4, isBc, notMax, shifted, group]
   refine ⟨dg, {
-    run := ?_, packet_eq := rfl, link_eq := rfl, classified := classified, received :=
+    run := ?_, packet_eq := rfl, link_eq := rfl, start_eq := hhl_u32, end_eq := htl_u32,
+    classified := classified, received :=
     ⟨specOf (destination4 w) sp, e4.map (fun e => natBytes 4 e.address.val),
       { spec_dest := hspec_ok, interface_addresses := hifaces, read := ?_ }⟩ }⟩
   · obtain ⟨_, hshift, hclass⟩ := datagram_source4_shift h.source

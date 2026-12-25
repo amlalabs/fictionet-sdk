@@ -74,8 +74,8 @@ private theorem TurnProduced.only {D : Type} {isIp : Bool} {s s' : Stack p.R p.M
   have same := writing_one one
   cases made with
   | unwritten _ none_ => rw [one] at none_; cases none_
-  | wrap asked header used length wrote single ran unitOf frame =>
-    exact .wrap asked header used length wrote (by rw [same, ← one]; exact single) ran unitOf frame
+  | wrap asked header used length wrote sized single ran unitOf frame =>
+    exact .wrap asked header used length wrote sized (by rw [same, ← one]; exact single) ran unitOf frame
 
 private theorem unsent_writes {D : Type} {driver : device.Device D} {bare : Bool} {dev dev' : D} {went : iface.Went}
     {entries : List (PublicDeviceEntry D)} {device : List (PublicDeviceCall D)}
@@ -114,7 +114,7 @@ theorem StepProduced.writes {step : IpStepMade p.R p.MB p.UdpTurn} {dev next : p
       have keep := made
       cases made with
       | unwritten unsent quiet => exact none_ (by rw [quiet]; rfl) (unsent_writes order unsent)
-      | wrap asked header used length wrote single ran' unitOf frame =>
+      | wrap asked header used length wrote sized single ran' unitOf frame =>
         have made := TurnProduced.only keep single
         rw [single]
         exact .cons ⟨rfl, writing_true single, _, _, _, .transport (.tcp ran order made)⟩ .nil
@@ -122,7 +122,7 @@ theorem StepProduced.writes {step : IpStepMade p.R p.MB p.UdpTurn} {dev next : p
       have keep := made
       cases made with
       | unwritten unsent quiet => exact none_ (by rw [quiet]; rfl) (unsent_writes order unsent)
-      | wrap asked header used length wrote single ran' unitOf frame =>
+      | wrap asked header used length wrote sized single ran' unitOf frame =>
         have made := TurnProduced.only keep single
         rw [single]
         exact .cons ⟨rfl, writing_true single, _, _, _, .transport (.udp ran order made)⟩ .nil

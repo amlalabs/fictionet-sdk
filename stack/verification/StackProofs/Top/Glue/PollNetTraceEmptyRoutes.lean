@@ -44,7 +44,6 @@ private theorem sixKeeper (start : StackEffect.StackIp R MB) : IpKeeper (SixAs s
   arrive ran := fun held => held.trans (ip_arrive_keeps_six_fit ran).room
   unblocked ran := fun held => held.trans (ip_unblocked_keeps_six_fit ran).room
   lower_progress ran := fun held => held.trans (ip_lower_progress_keeps_six_fit ran).room
-  deferred_for ran := fun held => held.trans (ip_deferred_for_keeps_six_fit ran).room
   set_acquiring4 ran := fun held => held.trans (ip_set_acquiring4_keeps_six_fit ran).room
   emit ran := fun held => held.trans (ip_emit_keeps_six_fit ran).room
   unsent ran := fun held => held.trans (ip_unsent_keeps_six_fit ran).room
@@ -60,17 +59,6 @@ private theorem sixKeeper (start : StackEffect.StackIp R MB) : IpKeeper (SixAs s
       (congrArg programSet same :)⟩)
   path_mtu_clock ran := fun held => held.trans (host_path_mtu_clock_keeps_six_fit ran).room
 
-private theorem timed_changed {before timed : iface.InterfaceOf R MB} {timestamp eff : time.Instant}
-    (ran : iface.InterfaceOf.advance_time before timestamp = ok (eff, timed)) : timed.changed = before.changed := by
-  unfold iface.InterfaceOf.advance_time at ran
-  simp only [StackTime.total_micros_eq, StackEffect.last_now_eq, StackTime.from_micros_eq] at ran
-  simp only [Std.bind_ok] at ran
-  split at ran
-  · cases (Library.ok_pair_inj ran).2; rfl
-  · obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
-    cases (Library.ok_pair_inj ran).2; rfl
-
 /-- A poll with no addressing left to apply keeps the count, the limit and the MTU. -/
 private theorem poll_keeps_six {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -82,24 +70,25 @@ private theorem poll_keeps_six {D TM UM TE UE B G C O U P Rows Addr : Type} {dri
   obtain ⟨input, mid, _, _, prepared, egress, _, _, same, _⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 run
   rw [← same]
-  refine (egress_loop_keeps_ip_property keep egress).1 ?_
+  refine (egress_loop_keeps_ip_property keep.toIpQuietKeeper
+    (fun _ _ _ _ _ told held => held.trans (ip_deferred_for_keeps_six_fit told).room) egress).1 ?_
   obtain ⟨_, timed, cfg, _, advance, routes, _, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp prepared
-  have still : timed.changed = false := by rw [timed_changed advance]; exact applied
+  have still : timed.changed = false := by rw [(advance_time_fields advance).2.1]; exact applied
   rw [still] at routes
   cases Library.ok_inj routes
   have configured : SixAs start.ifaceState.stack.ip timed.stack.ip := by
     rw [advance_time_keeps_ip advance]; exact .refl _
   cases rest with
   | regular firstPull rx pull =>
-    exact (pull_phase_keeps_ip_property keep tcp udp pull).1
+    exact (pull_phase_keeps_ip_property keep.toIpQuietKeeper tcp udp pull).1
       ((receive_frames_keeps_ip_property keep _ _ driver tcp udp rx).1
-        ((pull_phase_keeps_ip_property keep tcp udp firstPull).1 configured))
+        ((pull_phase_keeps_ip_property keep.toIpQuietKeeper tcp udp firstPull).1 configured))
   | bootstrap _ firstPull _ acquire rx clear lastPull _ =>
-    have first := (pull_phase_keeps_ip_property keep tcp udp firstPull).1 configured
-    refine (pull_phase_keeps_ip_property keep tcp udp lastPull).1 ?_
-    refine set_acquiring4_keeps_ip_property keep clear ?_
+    have first := (pull_phase_keeps_ip_property keep.toIpQuietKeeper tcp udp firstPull).1 configured
+    refine (pull_phase_keeps_ip_property keep.toIpQuietKeeper tcp udp lastPull).1 ?_
+    refine set_acquiring4_keeps_ip_property keep.toIpQuietKeeper clear ?_
     refine (receive_frames_keeps_ip_property keep _ _ driver tcp udp rx).1 ?_
-    exact set_acquiring4_keeps_ip_property keep acquire first
+    exact set_acquiring4_keeps_ip_property keep.toIpQuietKeeper acquire first
 
 namespace EmptySixFitInterface
 

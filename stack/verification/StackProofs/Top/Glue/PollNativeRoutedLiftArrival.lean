@@ -153,7 +153,7 @@ theorem ipNativeRoutedAt_arrive_v4_no_output
       now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero] }⟩
   exact ⟨.Done, s, run, trivial, Or.inl ⟨[ev], fun _ => related, atTime,
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k value mem _ => atSt.inv.sound k value mem)
-      (initRuns runs) atSt.inv.heldNone (fun f hf => by rw [← mtu]; exact atSt.inv.owedWire f hf) atTime,
+      (initRuns runs) atSt.inv.heldNone (atSt.inv.owedFits mtu) atTime,
     (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩⟩
 
 end StackGlue.Poll

@@ -323,14 +323,19 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
 theorem v4_arrive_moves (laws : MemLaws mem) {link : fictionet_interface_packets.LinkCast}
-    {p : Slice U8} {out} (ran : v4.arrive mem ip now link p = ok out) : IpMoves mem now ip out.2 := by
+    {p : Slice U8} {out} (ran : v4.arrive mem ip now link p = ok out) :
+    IpMoves mem now ip out.2 (IpLayerTop.BringsRedirect4 (wire p.val) out.2.host) (¬ Whole4 (wire p.val)) := by
   walk ran out
   unfold v4.arrive
   answer_steps
   all_goals first
     | exact .refl _
     | exact .of_host (.same rfl rfl ⟨rfl, rfl⟩) rfl
-    | exact fun _ ran => v4_fragment_moves laws ran
-    | (rename_i ran; exact .of_host (v4_deliver_moves ran) rfl)
+    | exact fun _ ran =>
+        have cut := IpLayerTop.not_whole_of_fragment ‹_› ‹_› ‹_›
+        (v4_fragment_moves laws ran).imp (fun _ whole => absurd whole cut) fun _ => cut
+    | (rename_i ran
+       refine .of_host ((v4_deliver_moves ran).imp fun ⟨icmp, from_⟩ _ => ⟨?_, from_⟩) rfl
+       rw [← (IpLayerTop.taken_header ‹_›).protocol_eq, icmp]; unfold v4.ICMP; rfl)
 
 end IpLayerMoves

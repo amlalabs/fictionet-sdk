@@ -136,9 +136,6 @@ theorem with8192_take {frame : List U8} (shaped : Shaped frame) (a b : Nat) (low
   rw [ite_eq_left shaped, List.take_drop, List.take_drop,
     List.take_append_of_le_length (by rw [List.length_take]; omega), List.take_take, Nat.min_eq_left low]
 
-theorem octet_drop (frame : List U8) (a i : Nat) : octet (frame.drop a) i = octet frame (a + i) := by
-  unfold octet; rw [List.getElem?_drop]
-
 theorem with8192_syn {frame : List U8} (shaped : Shaped frame) (seq : Nat) :
     CarriesSyn .Ip (with8192 frame) flow seq ↔ CarriesSyn .Ip frame flow seq := by
   unfold CarriesSyn

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNetTraceWriteProducerTurn
 import StackProofs.Top.Glue.PollNetTraceWriteProducerPosition
 import StackProofs.Top.Glue.PollNetTraceWriteProducerCalls
+import StackProofs.Top.Glue.PollNetTraceWrapBehind
 import StackProofs.Top.Glue.PollPublicPollJoinTurnRan
 import StackProofs.Top.Glue.PollNativeOwedLinkPayload
 import StackProofs.Top.Glue.PollNativeTransportRouteSuffix
@@ -72,7 +73,7 @@ private theorem produced_unit {isIp : Bool} {s s' : Stack p.R p.MB} {now : time.
     ipCallsUnits calls = [(unit.requested, octets)] := by
   cases made with
   | unwritten unsent => exact (unsent rfl).elim
-  | @wrap write unit' head' lent body room written asked header' used length wrote one ran unitOf wrapped =>
+  | @wrap write unit' head' lent body room written asked header' used length wrote sized one ran unitOf wrapped =>
     obtain rfl := unique _ asked
     obtain ⟨same, -⟩ := Library.ok_pair_inj (header.symm.trans header')
     cases same
@@ -84,20 +85,13 @@ private theorem produced_unit {isIp : Bool} {s s' : Stack p.R p.MB} {now : time.
       exact unitOf.2.symm
     rw [← ipCallsUnits_writing, one, ipCallsUnits, List.filterMap_cons, unitOf]
     refine congrArg (fun o => [(unit'.requested, o)]) ?_
-    by_cases empty : unit'.len.val = 0
-    · rw [List.eq_nil_of_length_eq_zero (bodyLen.trans empty), List.eq_nil_of_length_eq_zero (size.trans empty)]
-    · have roomLen : room.length = head.len.val + unit'.len.val := by
-        have count := congrArg List.length bodyIs
-        rw [List.length_drop, bodyLen] at count
-        change room.val.length = _; omega
-      have keeps := behind roomLen ran
-      have writtenLen : written.val.length = head.len.val + octets.length := by
-        rw [size]; exact (ip_wrap_length ran).trans roomLen
-      obtain ⟨link, zeros, linkLen, whole⟩ := wrapped.parts
-      have emitted := (Prod.mk.inj (Prod.mk.inj (List.cons.inj frame).1).2).2
-      rw [publicWriteOf_operation, whole] at emitted
-      rw [bodyIs, ← keeps]
-      exact (stretch emitted.symm (by rw [extent, linkLen]) writtenLen).symm
+    have writtenLen : written.val.length = head.len.val + octets.length := by
+      rw [size]; exact (ip_wrap_length ran).trans sized
+    obtain ⟨link, zeros, linkLen, whole⟩ := wrapped.parts
+    have emitted := (Prod.mk.inj (Prod.mk.inj (List.cons.inj frame).1).2).2
+    rw [publicWriteOf_operation, whole] at emitted
+    rw [bodyIs, ← behind sized ran]
+    exact (stretch emitted.symm (by rw [extent, linkLen]) writtenLen).symm
 
 theorem turn_unit_native {turn : layer.Turn} {isIp : Bool} {now : time.Instant} {before after : p.State}
     {went : iface.Went} (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
@@ -211,14 +205,7 @@ theorem PublicPollAt.wrap_behind {state : p.State} {m : PublicModel p} (at_ : Pu
     {room written : Slice U8} {ip : _} (length : room.length = head.len.val + unit.len.val)
     (ran : (ipTakes p.R p.MB).LayerInst.wrap state.ifaceState.stack.ip state.ifaceState.stack.last_now unit.requested
       room = ok (ip, written)) : written.val.drop head.len.val = room.val.drop head.len.val := by
-  have ready : fictionet_layer_ip.Host.header_for (StackEffect.Tx.ipMem p.R p.MB) state.ifaceState.stack.ip.host
-      unit.requested = ok (.Now head) := by
-    have again := header
-    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      _ _ _ = _ at again
-    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at again
-    obtain ⟨_, read, again⟩ := Library.bind_ok_inv again
-    rw [read, (Library.ok_pair_inj again).1]
+  have ready := ip_header_ready header
   have live : IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart state.ifaceState.stack.ip
       m.ipLog m.ipEvents := by
     rcases at_.lower.lower with staged | aligned

@@ -32,7 +32,7 @@ theorem arrive_slots {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (laws
         ip.host.now.val ≤ slot.first.val ∧ slot.first.val ≤ ip'.host.now.val) := by
   intro read get used
   rcases (IpLayerMoves.ip_arrive_moves laws run).1.moves.slots i slot ⟨table, read, get⟩ used with
-    ⟨old, ⟨before, was, had⟩, busy, same⟩ | opened
+    ⟨old, ⟨before, was, had⟩, busy, same⟩ | ⟨opened, -⟩
   · exact .inl ⟨before, old, was, had, busy, same.key, same.first, same.timeout, same.deadline⟩
   · refine .inr ⟨?_, opened.deadline, opened.after, opened.before⟩
     rw [opened.timeout]; cases slot.key.version <;> rfl

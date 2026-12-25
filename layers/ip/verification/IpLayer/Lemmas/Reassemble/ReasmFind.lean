@@ -312,31 +312,36 @@ end IpLayerReassemble
 
 namespace IpLayerMoves
 
+open IpLayerReassemble (same_key_spec)
+
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 theorem reasm_find_used {key : reasm.Key} {found : Usize}
     (ran : reasm.Reassembly.find mem r key = ok found) (inside : found ≠ r.count) :
-    SlotUsed mem r.slots found.val := by
+    SlotOf mem r.slots found.val key.version := by
   unfold reasm.Reassembly.find at ran
   obtain ⟨table, taken, ran⟩ := Library.bind_ok_inv ran
   have loop : ∀ (i res : Usize), reasm.Reassembly.find_loop r.count key table i = ok res →
-      res = r.count ∨ SlotUsed mem r.slots res.val := by
+      res = r.count ∨ SlotOf mem r.slots res.val key.version := by
     apply reasm.Reassembly.find_loop.fixpoint_induct r.count key table
-      (motive := fun f => ∀ i res, f i = ok res → res = r.count ∨ SlotUsed mem r.slots res.val)
+      (motive := fun f => ∀ i res, f i = ok res →
+        res = r.count ∨ SlotOf mem r.slots res.val key.version)
     · exact Loop.answers_admissible1 _
     · intro f ih i res run
       dsimp only at run
       split at run
       · obtain ⟨slot, index, run⟩ := Library.bind_ok_inv run
         obtain ⟨used, phase, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        obtain ⟨_, compared, run⟩ := Library.bind_ok_inv run
         split at run
         · rename_i hit
           cases Library.ok_inj run
           simp only [Bool.and_eq_true] at hit
-          refine .inr ⟨slot, slot_read taken index, fun free => ?_⟩
+          obtain ⟨_, same, equal⟩ := same_key_spec slot.key key
+          cases Library.ok_inj (compared.symm.trans same)
+          refine .inr ⟨slot, slot_read taken index, fun free => ?_, by rw [equal.mp hit.2]⟩
           rw [free] at phase; cases Library.ok_inj phase; exact absurd hit.1 (by simp)
         · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
           exact ih _ _ run
@@ -367,10 +372,10 @@ theorem reasm_first_free_lt {i : Usize} (ran : reasm.Reassembly.first_free mem r
 /-- What a slot looked for under `key` at `now` does to the table: a slot opened then times `ms`
 from `now`; a place below the count is a slot in use, the count itself opens nothing. -/
 structure SlotFound (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (setting now : U64)
-    (r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (i : Usize) : Prop where
+    (version : reasm.Version) (r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (i : Usize) : Prop where
   count : r'.count = r.count
-  moves : SlotsMove mem setting now now r.slots r'.slots
-  used : i.val < r.count.val → SlotUsed mem r'.slots i.val
+  moves : SlotsMove mem setting now now r.slots r'.slots (version = .V4)
+  used : i.val < r.count.val → SlotOf mem r'.slots i.val version
   none_ : ¬ i.val < r.count.val → SlotsKept mem r.slots r'.slots
   within : i.val ≤ r.count.val
 

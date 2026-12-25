@@ -20,7 +20,8 @@ variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 local notation "UdpTakes" mem => StackHeadlineJoin.udpTakes mem
 
-/-- The native arrival returns, from any table the relation describes. -/
+/-- The native arrival returns, from any table the relation describes. It answers as it does at the same table without
+its queued sends, which `Sim` describes. -/
 theorem PublicSourceState.arrive_returns {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg}
     {facts₀ : Udp.Host.Facts} {n : Usize} {s : UdpState} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
@@ -28,21 +29,25 @@ theorem PublicSourceState.arrive_returns {mem : memory.Memory UM U P Rows Addr} 
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     (storage : UdpStorageLaws mem) (layerFacts : LayerFactsOf c₀ facts₀)
     (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries lookups refusal) (now : U64) {b : Bl}
-    (evidence : Udp.Host.udpArrivalEvidence b) : ∃ a next, (UdpTakes mem).arrive s now b = ok (a, next) := by
+    (evidence : Udp.Host.udpArrivalEvidence b) :
+    ∃ a next r0 next0, (UdpTakes mem).arrive s now b = ok (a, next) ∧
+      (UdpTakes mem).arrive { publicSourceOrdinaryState refusal s with rows := r0 } now b = ok (a, next0) ∧
+      Sim mem (cfgWithLive c₀ q.live) { publicSourceOrdinaryState refusal s with rows := r0 }
+        { q.res.udp with sending := [] } (publicUdpPortHistory h) n := by
   have rows := udpRowsOkOfLawful storage.rows
   have live := layerFactsOf_effective layerFacts q.live
   obtain ⟨before, reads⟩ := st.body.toNonTx
   rw [← publicSourceOrdinaryState_rows refusal s] at reads
   obtain ⟨r0, agree0, sim0⟩ := before.toEmptyTxSim rows reads
-  obtain ⟨a, _, native⟩ :=
+  obtain ⟨a, next0, native⟩ :=
     arrive_sim mem (UdpLayerRfc.Lawful.of_chain storage.metas) (UdpLayerRfc.Lawful.of_chain storage.payload) rows
       st.body.config.cfg_ok sim0 now b _ live.settings live.host_addresses live.send_tunnel_ports evidence
   obtain ⟨next, run, _⟩ := arrive_sameNonTx rows agree0 native.arrive
   cases refusal with
-  | none => exact ⟨a, next, run⟩
+  | none => exact ⟨a, next, r0, next0, run, native.arrive, sim0⟩
   | some _ =>
     have again := udp_arrive_with_send_error s.send_error run
-    exact ⟨a, _, again⟩
+    exact ⟨a, _, r0, next0, again, native.arrive, sim0⟩
 
 /-- An ICMP error hands up no report of a queued datagram. -/
 private theorem report_unfinished (mem : memory.Memory UM U P Rows Addr) {s : UdpState}
@@ -137,7 +142,7 @@ theorem PublicUdpOn.arrive {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Public
     ∃ a u', (udpOf).arrive u now b = ok (a, u') ∧ Hands TcpProtoSpec.HostCalls.tcpBack b a ∧ a ≠ .Held ∧
       PublicUdpOn m u' (h ++ .below b :: answer a) := by
   obtain ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
-  obtain ⟨a, u', run⟩ := at_.state.arrive_returns p.storage.udpLayer m.base.udpLayer now evidence
+  obtain ⟨a, u', _, _, run, -, -⟩ := at_.state.arrive_returns p.storage.udpLayer m.base.udpLayer now evidence
   obtain ⟨ev, q', _, _, _, notHeld, hands, fate, state⟩ :=
     at_.state.arrive p.storage.udpLayer m.base.udpLayer evidence run
   have slot := (udp_arrive_rxOnly_of_run (udpRowsOkOfLawful p.storage.udpLayer.rows) run).sendError

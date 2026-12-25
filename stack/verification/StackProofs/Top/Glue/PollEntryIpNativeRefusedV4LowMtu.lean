@@ -368,7 +368,7 @@ private theorem ipNativeEvolvedAt_refused_v4_datagram_of_lt_576
           latest_singleton_some _ _ eff.val rfl, latest_singleton_some _ _ eff.val rfl, ← atSt.now_eq]; omega
       aged := by rw [hShapeA]; exact clock.symm }⟩, hAtR,
     ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-      hRunInitR hInvA.heldNone (fun f hf => by rw [← hMtu]; exact hInvA.owedWire f hf) hAtR⟩
+      hRunInitR hInvA.heldNone (hInvA.owedFits hMtu) hAtR⟩
 
 /-- Refusing an IPv4 result at low MTU preserves the exact native callback
 and its timed hand-back, including any ICMP reply. -/
@@ -434,7 +434,7 @@ theorem ipNativeEvolvedRel_refused_v4_of_lt_576
         runs := hRuns', kept := hKept'
         now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero] }⟩,
         hAt', ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-          hRunInit' atSt.inv.heldNone (fun f hf => by rw [← hMtu]; exact atSt.inv.owedWire f hf) hAt'⟩
+          hRunInit' atSt.inv.heldNone (atSt.inv.owedFits hMtu) hAt'⟩
   · obtain ⟨nonempty, version⟩ := htr pr dg rfl
     exact ipNativeEvolvedAt_refused_v4_datagram_of_lt_576 (plain4 := plain4) now dg .Port (.Refused ⟨dg⟩) atSt hlt
       nonempty version rfl

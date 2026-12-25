@@ -390,7 +390,8 @@ theorem ipNativeCapInv_reconfig_static
         exact hinv.sixValid e hm
       groups4_ok := hinv.shadowInv.cfgOk.groups4_ok
       groups6_ok := hinv.shadowInv.cfgOk.groups6_ok }
-  have hOwedWire' : ∀ f ∈ q.owed.filterMap check, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := by
+  have hOwedWire' : ∀ f ∈ q.owed.filterMap check, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
+    (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes) := by
     intro f hf
     obtain ⟨a, ha, hSurv⟩ := List.mem_filterMap.mp hf
     have hbt := hKeeps a f hSurv

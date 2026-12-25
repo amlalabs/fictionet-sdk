@@ -35,7 +35,7 @@ variable {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
 
 /-- The native address class of a parsed IPv4 packet for which nothing is taken in, and its
 meaning. -/
-theorem routed_v4_class (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q) {p : Slice U8}
+theorem routed_v4_class {q : Whole.State} (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) {p : Slice U8}
     {header : fictionet_proto_ip.ipv4.Header} (info : TakenPost p header)
     (plain : takenFor4 s.host (wire p.val) = {})
     (link : fictionet_interface_packets.LinkCast) :
@@ -157,20 +157,25 @@ theorem routed_v4_unaddressed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
             cases own
           · cases rejected.2
 
-/-- A whole addressed transport datagram goes up with the state in place, when nothing is taken
-in for it. -/
-theorem routed_v4_transport_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
-    (now : U64) (entered : r4 = [] ∨ (callNow now).val ≤ s.host.now.val) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
-    (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
-    (info : TakenPost p header)
+/-- What IP hands up for the whole transport datagram `p`: the datagram, its payload marked, and the record of
+IP's rules. -/
+structure HandsUp4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (p : Slice U8)
+    (link : fictionet_interface_packets.LinkCast) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Prop where
+  packet : wire dg.packet.val = datagram4 (wire p.val)
+  start : dg.start.val = v4HeaderLen (wire p.val)
+  stop : dg.«end».val = v4TotalLength (wire p.val)
+  cast : dg.link = link
+  read : ∃ specific interfaces, Received4Read c e4 e6 g4 g6 (wire p.val) link dg specific interfaces
+
+/-- IP hands up a whole addressed transport datagram and stays as it was, when nothing is taken in for it. -/
+theorem routed_v4_transport_run {q : Whole.State} (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) (p : Slice U8)
+    (link : fictionet_interface_packets.LinkCast) (header : fictionet_proto_ip.ipv4.Header)
+    (taken : v4.taken_ingress p = ok (some header)) (info : TakenPost p header)
     (plain : takenFor4 s.host (wire p.val) = {})
-    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
+    (addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
     (whole : Whole4 (wire p.val)) (transport : v4Protocol (wire p.val) ≠ 1) :
-    ∃ a s', v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, s') ∧
-      RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st t now p link a s' := by
-  let cfg := hostOf c e4 e6 st.groups4 st.groups6
-  have inv := ready.inv
+    ∃ dg, v4.arrive (ipMem R MB) s (callNow now) link p = ok (.Up (.Upward (.Transport header.protocol dg)), s) ∧
+      HandsUp4 c e4 e6 g4 g6 p link dg := by
   have cfg1280 := inv.cfgOk.at1280 (any := false)
   have infoAll := info
   obtain ⟨addresses, read, bound, same⟩ := inv.addr4
@@ -193,52 +198,65 @@ theorem routed_v4_transport_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     step as ⟨sl, slVal, slLen⟩; exact ⟨slVal, slLen⟩)
   have packetWire : wire packet.val = datagram4 (wire p.val) := by
     rw [packetVal, total]; unfold datagram4; simp [List.slice, wire_take]
-  obtain ⟨dg, delivery⟩ := datagram_spec (ipMem R MB) { c with mtu := 1280#usize, any_ip := false } e4 e6 st.groups4 st.groups6
+  obtain ⟨dg, delivery⟩ := datagram_spec (ipMem R MB) { c with mtu := 1280#usize, any_ip := false } e4 e6 g4 g6
     cfg1280 s.host addresses read bound same header cast link packet (wire p.val) wellFormed whole
     transport packetWire head total src dst tos nonNot nonAcquiring addressed ours broadcast
-  obtain ⟨specific, interfaces, readback576⟩ := delivery.received
-  have readback : Received4Read c e4 e6 st.groups4 st.groups6 (wire p.val) link dg specific interfaces := by
-    obtain ⟨specificDest, interfaceAddresses, reads⟩ := readback576
-    exact ⟨specificDest, interfaceAddresses, reads⟩
+  obtain ⟨specific, interfaces, specificDest, interfaceAddresses, reads⟩ := delivery.received
+  have delivered : v4.deliver (ipMem R MB) s.host (callNow now) header { cast := cast, link := link } p =
+      ok (.Up (.Upward (.Transport header.protocol dg)), s.host) := by
+    unfold v4.deliver
+    simp only [nonIcmp, ↓reduceIte, trim, bind_ok, delivery.run]
+  exact ⟨dg, routed_v4_whole_call taken infoAll whole classRun nonNot delivered,
+    by rw [delivery.packet_eq, packetWire], delivery.start_eq, delivery.end_eq, delivery.link_eq,
+    specific, interfaces, specificDest, interfaceAddresses, reads⟩
+
+/-- A whole addressed transport datagram goes up with the state in place, when nothing is taken
+in for it. -/
+theorem routed_v4_transport_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
+    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    (now : U64) (entered : r4 = [] ∨ (callNow now).val ≤ s.host.now.val) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
+    (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
+    (info : TakenPost p header)
+    (plain : takenFor4 s.host (wire p.val) = {})
+    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
+    (whole : Whole4 (wire p.val)) (transport : v4Protocol (wire p.val) ≠ 1) :
+    ∃ a s', v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, s') ∧
+      RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st t now p link a s' := by
+  let cfg := hostOf c e4 e6 st.groups4 st.groups6
+  have inv := ready.inv
+  have wellFormed := info.well_formed
+  obtain ⟨dg, run, packetWire, -, -, -, specific, interfaces, readback⟩ :=
+    routed_v4_transport_run inv now p link header taken info plain addressed whole transport
   let up : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8)) := .Upward (.Transport header.protocol dg)
   let record := received4 cfg (wire p.val) (castOf link) specific interfaces
   let out : FictionetSpec.Ip.Host.Upward := .transport (v4Protocol (wire p.val)) record
-  have delivered : v4.deliver (ipMem R MB) s.host (callNow now) header { cast := cast, link := link } p = ok (.Up up, s.host) := by
-    unfold v4.deliver
-    simp only [nonIcmp, ↓reduceIte, trim, bind_ok, delivery.run]
-    rfl
   have step : Whole.Step cfg ipChoices st.q (.recv4 (wire p.val) (castOf link) out) st.q :=
     ⟨Or.inl ⟨taken_source_route_allowed taken, Or.inl (Recv4TransportFields.spec {
-      accepted := ⟨wellFormed, whole, addressed, clean⟩, protocol_eq := rfl, protocol_ne_icmp := transport
+      accepted := ⟨wellFormed, whole, addressed, info.clean⟩, protocol_eq := rfl, protocol_ne_icmp := transport
       upper := by simp [cfg, hostOf, RfcFormIpReading.ipHostOf, transport]
       dest_spec := specific, interfaces := interfaces, spec_dest := readback.spec_dest
       interface_addresses := readback.interface_addresses, received := rfl }),
       fun icmp => transport icmp.1, fun frag => absurd whole frag.2.2.2⟩, rfl⟩
-  have readUp : ReadUp4 up (.upward out) := ⟨protocol, readback.read⟩
+  have readUp : ReadUp4 up (.upward out) := ⟨info.protocol_eq, readback.read⟩
+  have parts := datagram4_header_eq (wire p.val) wellFormed
   have positive : 0 < dg.packet.length := by
-    have totalFits : 20 ≤ v4TotalLength (wire p.val) := by
-      have headerFits : v4Ihl (wire p.val) * 4 ≤ v4TotalLength (wire p.val) :=
-        wellFormed.fields.header_le_total
-      have ihl := wellFormed.fields.ihl_ge_5
-      omega
-    have length := (datagram4_header_eq (wire p.val) wellFormed).length_eq
-    have packetLen : packet.length = v4TotalLength (wire p.val) := by
-      rw [← length, ← packetWire]
-      exact (wire_length packet.val).symm
-    rw [delivery.packet_eq, packetLen]
+    have headerFits := wellFormed.fields.header_le_total
+    have ihl := wellFormed.fields.ihl_ge_5
+    have length := parts.length_eq
+    rw [← packetWire, wire_length] at length
+    rw [Slice.length, length]
     omega
   have version : byteAt (wire dg.packet.val) 0 / 16 = 4 := by
-    rw [delivery.packet_eq, packetWire]
-    exact (datagram4_header_eq (wire p.val) wellFormed).well_formed.fields.version_4
+    rw [packetWire]
+    exact parts.well_formed.fields.version_4
   have ordinary : ¬ (Whole.Ev.recv4 (wire p.val) (castOf link) out).Reconfig := by simp [Whole.Ev.Reconfig]
-  exact ⟨.Up up, s, routed_v4_whole_call taken infoAll whole classRun nonNot delivered,
+  exact ⟨.Up up, s, run,
     .up (.untimed (base.normal (q := st.q) inv.six inv.gateway4 inv.loopback inv.timeout4 ordinary step) ordinary rfl) (.one rfl rfl rfl rfl) ready readUp
       (Or.inr ⟨header.protocol, dg, rfl, positive, version, by
-        have parts := datagram4_header_eq (wire p.val) wellFormed
-        rw [delivery.packet_eq, packetWire]
+        rw [packetWire]
         refine .of_arrival inv entered (p := wire p.val) parts.source_bytes parts.destination_bytes fun _ =>
-          handed4_of_accepted wellFormed clean transport (link := castOf link) ?_
+          handed4_of_accepted wellFormed info.clean transport (link := castOf link) ?_
         unfold hostTaking4
         rw [plain, hostConfigTaking_none]; exact addressed⟩)⟩
 
