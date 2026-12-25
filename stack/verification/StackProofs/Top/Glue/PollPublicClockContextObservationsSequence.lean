@@ -122,6 +122,23 @@ theorem NativeRoutedMixedCall.keeps_tcp_table {deviceMtu : U32} {before after : 
   | udp_bind _ _ _ _ _ _ _ _ _ _ tcpEq => rw [tcpEq]; exact ready
   | udp_layer_call _ _ _ _ _ _ tcpEq => rw [tcpEq]; exact ready
 
+/-- A recorded sequence keeps the TCP table ready, when every state of it is
+one that a poll may start from. `Live` is the reached-state invariant. -/
+theorem NativeMixedDeferredCalls.keeps_tcp_table {deviceMtu : U32} (Live : State → Prop)
+    (step : ∀ {a b : State}, NativeMixedDeferredCalls driver tcp udp deviceMtu a b → Live a → Live b)
+    (pollReady : ∀ {a : State}, Live a → TcpPollReady tcp a) {before after : State}
+    (calls : NativeMixedDeferredCalls driver tcp udp deviceMtu before after) (tagged : calls.TcpHandlesTagged)
+    (live : Live before) (ready : TcpTableReady tcp before.sockets.tcp) :
+    TcpTableReady tcp after.sockets.tcp := by
+  induction calls with
+  | nil => exact ready
+  | mixed call rest ih =>
+    exact ih tagged.2 (step (.mixed call (.nil _)) live)
+      (call.keeps_tcp_table tcpRows tcpEntries tagged.1 (.inr (pollReady live)) ready)
+  | tcpRead _ rest ih => exact ih tagged live ready
+  | setAddressing addressing ran devEq sockEq rest ih =>
+    exact ih tagged (step (.setAddressing addressing ran devEq sockEq (.nil _)) live) (by rw [sockEq]; exact ready)
+
 /-- The TCP setup before the first poll keeps the TCP table ready. -/
 theorem NativeMixedDeferredCalls.startup_keeps_tcp_table {deviceMtu : U32} {before after : State}
     (calls : NativeMixedDeferredCalls driver tcp udp deviceMtu before after) (startup : calls.IsTcpStartup)
@@ -134,5 +151,4 @@ theorem NativeMixedDeferredCalls.startup_keeps_tcp_table {deviceMtu : U32} {befo
   | tcpRead _ rest ih => exact ih startup tagged ready
   | setAddressing _ _ _ sockEq rest ih => exact ih startup tagged (by rw [sockEq]; exact ready)
 
-#print axioms NativeRoutedMixedCall.keeps_tcp_table
 end StackGlue.Poll

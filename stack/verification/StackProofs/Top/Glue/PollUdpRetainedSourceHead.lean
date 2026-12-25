@@ -60,6 +60,75 @@ structure RetainedSelectedHead (mem : memory.Memory UM U P Rows Addr)
       let (at1, u2) ← Udp.next_sender_maybe_deferred mem s0 now
       ok (u2, at1)) = ok (s, some at_)
 
+/-- Native `Udp.held_source` is unconditionally `ok false` whenever
+`UdpEffect.checkOf` returns `.Unchecked`, even when `fits_family` is `true`. -/
+theorem held_source_false_of_unchecked (mem : memory.Memory UM U P Rows Addr)
+    (s : UdpState) {m' : Meta} {a : UdpEffect.AddressLists}
+    (hA : UdpEffect.ReadsAs mem.AddressListInst s.addresses a)
+    (hUnchk : UdpEffect.checkOf s.source4 s.source6 a m'.local = .Unchecked) :
+    Udp.held_source mem s m' = ok false := by
+  obtain ⟨b, hb⟩ := UdpQueue.same_family_total m'.local m'.remote
+  have hsc := UdpEffect.check_eq hA s.source4 s.source6 m'.local
+  obtain ⟨f, hf, _⟩ := fits_family_ok m'.remote m'.len s.size4_max s.size6_max
+  unfold Udp.held_source
+  simp [hb, hsc, hUnchk, hf]
+
+private theorem socket_check_source_of_view (mem : memory.Memory UM U P Rows Addr)
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    {sock : Socket U P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
+    (hv : View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay)
+    (s4 : U32) (s6 : U128) (ad : Addr) (a : UdpEffect.AddressLists)
+    (reads : UdpEffect.ReadsAs mem.AddressListInst ad a) :
+    ∃ sock', Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+      mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst sock s4 s6 ad = ok sock' := by
+  obtain ⟨q', _, _, hcs⟩ := check_sources_view
+    mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+    mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
+    mem.AddressListInst hM hv s4 s6 ad a reads
+  cases ha : sock.address with
+  | none =>
+    let sOut : Socket U P :=
+      { sock with
+        address := none,
+        checked4 := UdpEffect.checkOf s4 s6 a (.V4 (Array.repeat 4#usize 0#u8)),
+        checked6 := UdpEffect.checkOf s4 s6 a (.V6 (Array.repeat 16#usize 0#u8)),
+        tx := q' }
+    exact ⟨sOut, by unfold Socket.check_source; simp [ha, UdpEffect.check_eq reads, hcs.call, sOut]⟩
+  | some addr =>
+    cases addr with
+    | V4 o =>
+      let sOut : Socket U P :=
+        { sock with
+          checked4 := UdpEffect.checkOf s4 s6 a (.V4 o),
+          checked6 := .Unchecked,
+          tx := q' }
+      exact ⟨sOut, by unfold Socket.check_source; simp [ha, UdpEffect.check_eq reads, hcs.call, sOut]⟩
+    | V6 o =>
+      let sOut : Socket U P :=
+        { sock with
+          checked4 := .Unchecked,
+          checked6 := UdpEffect.checkOf s4 s6 a (.V6 o),
+          tx := q' }
+      exact ⟨sOut, by unfold Socket.check_source; simp [ha, UdpEffect.check_eq reads, hcs.call, sOut]⟩
+
+private theorem sameIp_of_same_family {l r : fictionet_core.addresses.Address}
+    (hfam : same_family l r = ok true) : ∃ A : Udp.IpAddrs, SameIp l r A := by
+  cases l with
+  | V4 s =>
+    cases r with
+    | V4 d =>
+      exact ⟨Udp.IpAddrs.v4 (octs s.val) (octs d.val)
+        (by rw [octs_length]; exact s.property) (by rw [octs_length]; exact d.property), rfl, rfl⟩
+    | V6 _ => simp [same_family] at hfam
+  | V6 s =>
+    cases r with
+    | V4 _ => simp [same_family] at hfam
+    | V6 d =>
+      exact ⟨Udp.IpAddrs.v6 (octs s.val) (octs d.val)
+        (by rw [octs_length]; exact s.property) (by rw [octs_length]; exact d.property), rfl, rfl⟩
+
 /-- A retained head keeps the address family established by its original admission. -/
 theorem RetainedSelectedHead.sameFamily {mem : memory.Memory UM U P Rows Addr}
     {cOld cNew : Cfg} {s0 s : UdpState} {n at_ : Usize} {now : U64}
@@ -75,6 +144,183 @@ theorem RetainedSelectedHead.sameFamily {mem : memory.Memory UM U P Rows Addr}
   | ordinaryHeldImplicitDrift _ _ _ family _ _ _ _ _ _ => exact family
   | ordinaryLost _ _ _ family _ _ _ _ => exact family
 
+/-- Popping the head of a `RetainedSelectedHead` via `Udp.refuse` and rechecking
+the socket row via `Socket.check_source` always succeeds under `Lawful` and
+`RowsOk`. -/
+theorem drop_and_recheck_head (mem : memory.Memory UM U P Rows Addr)
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hRows : RowsOk (uRowsCont mem))
+    {cOld cNew : Cfg} {s0 s : UdpState} {n at_ : Usize} {now : U64}
+    {sock : Socket U P} {m' : Meta} {rest : List Meta}
+    {met : Slice Meta} {pay : Slice U8} {ps : Udp.Host.PendingSend}
+    (h : RetainedSelectedHead mem cOld cNew s0 s n at_ now sock m' rest met pay ps) :
+    ∃ (back back2 : Option (Socket U P) → Rows) (q' : Queue U P) (sock'' : Socket U P),
+      (uRowsCont mem).row_mut s.rows at_ = ok (some sock, back) ∧
+      Queue.pop mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+        mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
+        sock.tx = ok q' ∧
+      Udp.refuse mem s at_ = ok { s with rows := back (some { sock with tx := q', wait_v6 := .None }) } ∧
+      (uRowsCont mem).row_mut (back (some { sock with tx := q', wait_v6 := .None })) at_ =
+        ok (some { sock with tx := q', wait_v6 := .None }, back2) ∧
+      Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+        mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
+        mem.AddressListInst { sock with tx := q', wait_v6 := .None } s.source4 s.source6 s.addresses = ok sock'' := by
+  obtain ⟨o1, back, hrowAt⟩ := hRows.law.agree s.rows at_
+  have hr1 := hrowAt.row; rw [h.rowAt, Result.ok.injEq] at hr1; subst hr1
+  obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
+    mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+    mem.coreconvertAsMutSelf_PayloadSliceU8Inst h.view
+  have href := refuse_spec mem s at_ sock back hrowAt.row_mut q' hpop
+  obtain ⟨o2, back2, hrowAt2⟩ := hRows.law.agree (back (some { sock with tx := q', wait_v6 := .None })) at_
+  have hrow2 : (uRowsCont mem).row (back (some { sock with tx := q', wait_v6 := .None })) at_ =
+      ok (some { sock with tx := q', wait_v6 := .None }) := by
+    rw [(hRows.law.write s.rows at_ sock back hrowAt.row_mut _).rows]; simp
+  have hr2 := hrowAt2.row; rw [hrow2, Result.ok.injEq] at hr2; subst hr2
+  obtain ⟨sock'', hck⟩ := socket_check_source_of_view mem hM
+    (sock := { sock with tx := q', wait_v6 := .None }) hv' s.source4 s.source6
+    s.addresses cNew.addrs h.config.addresses
+  exact ⟨back, back2, q', sock'', hrowAt.row_mut, hpop, href, hrowAt2.row_mut, hck⟩
+
+/-- Downstream `Layer.emit`, `Layer.unsent`, and `Layer.deferred` outcomes from
+a prepared `RetainedSelectedHead` (`sPrep = { s with chosen := at_ }`), preserving
+the historical source address `m'.local` (never replaced by a new default) for
+ordinary held sends as well as `0.0.0.0` for active bootstrap sends. -/
+theorem retained_prepared_downstream_outcomes (mem : memory.Memory UM U P Rows Addr)
+    (hRows : RowsOk (uRowsCont mem))
+    {cOld cNew : Cfg} {s0 s : UdpState} {n at_ : Usize} {now : U64}
+    {sock : Socket U P} {m' : Meta} {rest : List Meta}
+    {met : Slice Meta} {pay : Slice U8} {ps : Udp.Host.PendingSend}
+    (h : RetainedSelectedHead mem cOld cNew s0 s n at_ now sock m' rest met pay ps)
+    {o : Outbound} (hEnt : m'.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df)
+    (hFam : same_family m'.local m'.remote = ok true)
+    (hFirstBoots : ∃ bt : Bool,
+      Udp.first_boots mem { s with chosen := core.num.Usize.MAX } at_ = ok bt ∧
+      (if bt then ok m'.local else resolved m'.local s.source4 s.source6) = ok m'.local) :
+    let sPrep : UdpState := { s with chosen := at_ }
+    (∀ (out : Slice U8), out.length = 8 + m'.len.val →
+      ∃ (sEmit : UdpState) (out' : Slice U8) (A : Udp.IpAddrs),
+        udpEmit mem sPrep now out = ok (sEmit, out') ∧
+        SameIp m'.local m'.remote A ∧
+        out'.length = 8 + m'.len.val ∧
+        octs out'.val = Udp.layout ⟨ps.request.srcPort, ps.request.dstPort, ps.request.data⟩
+          (Udp.transmittedChecksum (Udp.computedChecksum A
+            (Udp.layout ⟨ps.request.srcPort, ps.request.dstPort, ps.request.data⟩ 0))) ∧
+        sEmit.chosen = core.num.Usize.MAX ∧
+        sEmit.send_error = s.send_error) ∧
+    (∀ (why : Nr), ∃ sUnsent : UdpState,
+      udpUnsent mem sPrep now why = ok sUnsent ∧
+      sUnsent.chosen = core.num.Usize.MAX ∧
+      sUnsent.send_error = some why ∧
+      sUnsent.send_error_at = at_) ∧
+    (now.val < U64.max → ∃ sDef : UdpState,
+      udpDeferred mem sPrep now = ok sDef ∧
+      sDef.chosen = core.num.Usize.MAX ∧
+      sDef.deferred_at = now ∧
+      (uRowsCont mem).row sDef.rows at_ = ok (some { sock with deferred := true }) ∧
+      (∀ i, i ≠ at_ → (uRowsCont mem).row sDef.rows i = (uRowsCont mem).row s.rows i)) := by
+  intro sPrep
+  obtain ⟨mHist, ent⟩ := h.entry
+  obtain ⟨o0, hEnt0, hSp0, _, _, _⟩ := ent.outbound
+  have hSpEq : o.srcPort = o0.srcPort := (Entry.Outbound.inj (hEnt.symm.trans hEnt0)).1
+  have hSp : o.srcPort.val = ps.request.srcPort := by rw [hSpEq]; exact hSp0
+  obtain ⟨o1, back, hrowAt⟩ := hRows.law.agree s.rows at_
+  have hr1 := hrowAt.row; rw [h.rowAt, Result.ok.injEq] at hr1; subst hr1
+  obtain ⟨q', hpop, _⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
+    mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+    mem.coreconvertAsMutSelf_PayloadSliceU8Inst h.view
+  obtain ⟨t1, ht1, _⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by
+    have := n.hBounds; have := h.atLt; scalar_tac))
+  have hne : sock.tx.len ≠ 0#usize := by
+    intro h0; have := h.view.len; rw [h0] at this; simp at this
+  have hfr := front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
+    mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+    mem.coreconvertAsMutSelf_PayloadSliceU8Inst h.view
+  refine ⟨?_, ?_, ?_⟩
+  · intro out hout
+    have hfit : m'.offset.val + m'.len.val ≤ pay.length :=
+      UdpRing.layout_bounds h.view.layout (UdpQueue.run m') (List.mem_map.2 ⟨m', List.mem_cons_self, rfl⟩)
+    have hfit' : m'.offset.val + m'.len.val ≤ pay.val.length := hfit
+    have hst' : sock.tx.start.val < met.length := h.view.start
+    have h0 := h.view.slots 0 (by simp)
+    rw [Nat.add_zero, Nat.mod_eq_of_lt hst', List.getElem?_eq_getElem hst', Option.some.injEq] at h0
+    simp only [List.getElem_cons_zero] at h0
+    obtain ⟨d, hd_ok, hdv⟩ := front_data_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+      mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx met pay h.view.hmeta h.view.hpay
+      hne hst' (by rw [h0]; exact hfit) (by rw [h0]; simp [UdpQueue.options_eq, UdpQueue.optionsOf, hEnt])
+    rw [h0] at hdv
+    have hdl : d.length = m'.len.val := by
+      show d.val.length = _; rw [hdv]; simp only [List.length_take, List.length_drop]; omega
+    obtain ⟨A, hA⟩ := sameIp_of_same_family hFam
+    obtain ⟨x, hx, hsame⟩ := udp_addresses_spec m'.local m'.remote A hA
+    have hsmall : m'.len.val + 8 ≤ Udp.maxLength := ent.fits
+    obtain ⟨lenU, hlenU, hlenUv⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m'.len) (by
+      simp only [Udp.maxLength] at hsmall; simp only [HEADER]; scalar_tac))
+    have hHv : HEADER.val = 8 := UdpLayerSend.header_val
+    have hlenVal : lenU.val = 8 + m'.len.val := by rw [hlenUv, hHv]
+    have hlenOut : Slice.len out = lenU := UScalar.eq_of_val_eq (by rw [slice_len_val, hout, hlenVal])
+    obtain ⟨bcs, hbcs⟩ := begin_copy_seal_rfc x A hsame o.srcPort m'.port lenU d out
+      (by omega) (by rw [hout, hlenVal]) (by simp only [Udp.maxLength] at hsmall; omega)
+    obtain ⟨bt, hfb, hloc⟩ := hFirstBoots
+    let wait := match m'.remote with | .V4 _ => sock.wait_v6 | .V6 _ => WaitV6.None
+    let sEmit : UdpState :=
+      { s with
+          rows := back (some { sock with tx := q', wait_v6 := wait }),
+          turn := t1,
+          chosen := core.num.Usize.MAX }
+    have hemit : udpEmit mem sPrep now out = ok (sEmit, bcs.out2) := by
+      unfold udpEmit Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+      cases hremote : m'.remote <;> cases haddr : m'.local <;>
+        simp only [hremote, haddr, udp_addresses, Result.ok.injEq, Option.some.injEq] at hx <;>
+        try contradiction
+      all_goals
+        rw [haddr] at hloc
+        simp [sPrep, sEmit, lift, hfb, hloc, hrowAt.row_mut, hfr, hlenU, hlenOut, hEnt, hx,
+          hbcs.begin_ok, hd_ok, hbcs.tail_ok, hbcs.copy_ok, hbcs.seal_ok,
+          UdpQueue.pop_front_eq_pop _ _ _ _ _ hne, hpop, ht1, hremote, haddr, wait]
+    have hout2_eq : octs bcs.out2.val = Udp.layout ⟨ps.request.srcPort, ps.request.dstPort, ps.request.data⟩
+        (Udp.transmittedChecksum (Udp.computedChecksum A
+          (Udp.layout ⟨ps.request.srcPort, ps.request.dstPort, ps.request.data⟩ 0))) := by
+      have hLay := hbcs.octets; rw [hdv] at hLay
+      have hdgram : (⟨o.srcPort.val, m'.port.val, octs ((pay.val.drop m'.offset.val).take m'.len.val)⟩ :
+          Udp.Datagram) = ⟨ps.request.srcPort, ps.request.dstPort, ps.request.data⟩ := by
+        rw [hSp, ent.dst_port]; exact congrArg (Udp.Datagram.mk _ _) ent.data
+      rw [hLay, hdgram]
+    have hout2_len : bcs.out2.length = 8 + m'.len.val := by
+      show bcs.out2.val.length = _
+      have hdataLen : ps.request.data.length = m'.len.val := by
+        rw [← ent.data, octs_length, octetsOf, List.length_take, List.length_drop]; omega
+      rw [← octs_length, hout2_eq, Udp.layout_eq, List.length_append, Udp.length_headerBytes, hdataLen]; rfl
+    exact ⟨sEmit, bcs.out2, A, hemit, hA, hout2_len, hout2_eq, rfl, rfl⟩
+  · intro why
+    have href := refuse_spec mem ({ s with chosen := core.num.Usize.MAX } : UdpState) at_ sock back
+      hrowAt.row_mut q' hpop
+    let sUnsent : UdpState :=
+      { s with
+          rows := back (some { sock with tx := q', wait_v6 := .None }),
+          turn := t1,
+          chosen := core.num.Usize.MAX,
+          send_error := some why,
+          send_error_at := at_ }
+    refine ⟨sUnsent, ?_, rfl, rfl, rfl⟩
+    unfold udpUnsent Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+    simp [sPrep, sUnsent, href, ht1]
+  · intro hnowLt
+    have hcond : ((at_ < n) && (now < core.num.U64.MAX)) = true := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      have hm : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max_eq, U64.rMax]
+      exact ⟨h.atLt, by show now.val < core.num.U64.MAX.val; omega⟩
+    have hwrit := hRows.law.write s.rows at_ sock back hrowAt.row_mut { sock with deferred := true }
+    let sDef : UdpState :=
+      { s with
+          rows := back (some { sock with deferred := true }),
+          turn := if t1 < n then t1 else 0#usize,
+          chosen := core.num.Usize.MAX,
+          deferred_at := now }
+    refine ⟨sDef, ?_, rfl, rfl, by rw [hwrit.rows]; simp, fun i hne => by rw [hwrit.rows, ite_eq_right hne]⟩
+    unfold udpDeferred Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred Udp.deferred_chosen
+    simp only [sPrep, h.count, bind_ok, hcond, ↓reduceIte, hrowAt.row_mut, ht1]
+    by_cases htl : t1 < n <;> simp [sDef, htl]
 private theorem reach_mod (a n i : Nat) (hi : i < n) :
     ∃ k, k < n ∧ (a + k) % n = i := by
   have hn : 0 < n := Nat.lt_of_le_of_lt (Nat.zero_le i) hi
@@ -296,8 +542,5 @@ theorem retainedCheckSourcesReceipt_select_head (mem : memory.Memory UM U P Rows
       exact ⟨sock, m', rest, met, pay, ps, hHead, hQueue ▸ List.mem_cons_self⟩
 
 end RetainedSourceHead
-
-#print axioms retainedCheckSourcesReceipt_select_head_position
-#print axioms retainedCheckSourcesReceipt_select_head
 
 end StackGlue.Poll

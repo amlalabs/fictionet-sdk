@@ -88,6 +88,19 @@ theorem IpNativeUnifiedRel.set_acquiring4_step
       show s.host.now.val = _
       rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩
 
+theorem ipNativeUnifiedRel_acquireStep
+    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
+    (six₀ : StartSix) (ctor : Whole.State → Prop) :
+    IpAcquireStep
+      (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
+        Ip.set_acquiring4 (ipMem R MB) ip (acquiringEnabled link.medium active))
+      (fun (link : StackDriven.LinkState) active => acquiringEnabled link.medium active)
+      (fun active => IpNativeRoutedEv.evolved (.normal (.setAcquiring4 active)))
+      RfcFormIpReading.IpCall.acquiring
+      (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) := by
+  intro link ip g h active rel
+  obtain ⟨s', hSet, _, hRel'⟩ := rel.set_acquiring4_step (acquiringEnabled link.medium active)
+  exact ⟨s', hSet, hRel'⟩
 theorem ipNativeUnifiedRel_pull_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -243,11 +256,5 @@ theorem ipNativeUnifiedRel_prepared_deferred
     (fun _ hm => by cases hm), (fun hrec => by simpa using hrec)⟩
 
 end UnifiedIpCoreOps
-
-#print axioms IpNativeUnifiedRel.set_acquiring4_step
-#print axioms ipNativeUnifiedRel_pull_spec
-#print axioms ipNativeUnifiedRel_wake_spec
-#print axioms ipNativeUnifiedRel_wake_before_duties
-#print axioms ipNativeUnifiedRel_prepared_deferred
 
 end StackGlue.Poll

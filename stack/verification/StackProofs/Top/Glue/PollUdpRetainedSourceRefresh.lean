@@ -162,6 +162,62 @@ theorem RetainedRefreshPreservation.toConfiguredRel_of_same_sources
   have hNo := (noDriftOrLost_of_same_sources pres.receipt hOld hS4 hS6 hAddrs).1
   exact pres.toConfiguredRel_of_noDriftOrLost hNo
 
+/-- Exact readback of `(udpLayer mem).unblocked` on any
+`RetainedCheckSourcesReceipt`: clears only `deferred` / `deferred_at`, leaving
+`send_error`, `SimConfig`, row count, and every row's `tx` queue, metadata,
+payload, and `RetainedSendEntry` intact. -/
+theorem RetainedCheckSourcesReceipt.after_unblocked
+    {mem : memory.Memory UM U P Rows Addr}
+    (hRows : RowsOk (uRowsRef mem))
+    {cOld cNew : Cfg} {s s' sOut : UdpState} {q : Udp.Host.RunWithResolution}
+    {ups : List Up'} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
+    (rec : RetainedCheckSourcesReceipt mem cOld cNew s s' q ups n tagged)
+    (hUnb : (udpLayer mem).unblocked s' = ok sOut) :
+    sOut.send_error = s'.send_error ∧
+    sOut.deferred_at = core.num.U64.MAX ∧
+    SimConfig mem cNew sOut.source4 sOut.source6 sOut.size4_max sOut.size6_max
+      sOut.addresses ∧
+    (uRowsRef mem).count sOut.rows = ok n ∧
+    (∀ j, j.val < n.val → ((uRowsRef mem).row sOut.rows j = ok none ↔ (uRowsRef mem).row s'.rows j = ok none)) ∧
+    (∀ j sockOut, j.val < n.val → (uRowsRef mem).row sOut.rows j = ok (some sockOut) →
+      ∃ sock sock',
+        (uRowsRef mem).row s.rows j = ok (some sock) ∧
+        (uRowsRef mem).row s'.rows j = ok (some sock') ∧
+        (sockOut = sock' ∨ sockOut = { sock' with deferred := false }) ∧
+        RetainedRowReceipt mem cOld cNew q.udp ups j sock sock' (pendingAtRow j tagged)) := by
+  dsimp only [udpLayer, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal] at hUnb
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at hUnb
+  by_cases hQuiet : s'.deferred_at = core.num.U64.MAX
+  · simp [hQuiet] at hUnb
+    subst sOut
+    refine ⟨rfl, hQuiet, rec.config, rec.count, fun _ _ => Iff.rfl, fun j sockOut hj hRow => ?_⟩
+    obtain ⟨sock, hRow0, hrc⟩ := rec.rowSome j sockOut hj hRow
+    exact ⟨sock, sockOut, hRow0, hRow, Or.inl rfl, hrc⟩
+  · have hbne : (s'.deferred_at != core.num.U64.MAX) = true := bne_iff_ne.mpr hQuiet
+    simp only [hbne, ↓reduceIte] at hUnb
+    obtain ⟨rows', hcl⟩ := clear_deferred_loop_spec mem hRows n n.val 0#usize s'.rows
+      (by simp) (by simp) rec.count
+    have hClear : Udp.clear_deferred mem s' = ok { s' with rows := rows', deferred_at := core.num.U64.MAX } := by
+      unfold Udp.clear_deferred; simp [rec.count, hcl.loop]
+    have hEq := Library.ok_inj (hClear.symm.trans hUnb)
+    subst sOut
+    refine ⟨rfl, rfl, rec.config, hcl.row_count, fun j hj => ?_, fun j sockOut hj hRow => ?_⟩
+    · constructor
+      · intro hN
+        obtain ⟨o, _, hA⟩ := hRows.law.agree s'.rows j
+        cases o with
+        | none => exact hA.row
+        | some sk =>
+          rw [(hcl.after j (Nat.zero_le _) hj).2 sk hA.row] at hN; cases Library.ok_inj hN
+      · exact (hcl.after j (Nat.zero_le _) hj).1
+    · obtain ⟨o, _, hA⟩ := hRows.law.agree s'.rows j
+      cases o with
+      | none => rw [(hcl.after j (Nat.zero_le _) hj).1 hA.row] at hRow; cases Library.ok_inj hRow
+      | some sock' =>
+        have hSkEq := Option.some.inj (Library.ok_inj ((hcl.after j (Nat.zero_le _) hj).2 sock' hA.row |>.symm.trans hRow))
+        obtain ⟨sock, hRow0, hrc⟩ := rec.rowSome j sock' hj hA.row
+        exact ⟨sock, sock', hRow0, hA.row, Or.inr hSkEq.symm, hrc⟩
+
 end RefreshTransition
 
 section WholeSyncAndMixedLifecycleProjection
@@ -306,15 +362,5 @@ theorem stagedUdpSyncBatchStepSocket_of_retained_refresh
   exact ⟨_, stable'⟩
 
 end WholeSyncAndMixedLifecycleProjection
-
-#print axioms RetainedRefreshPreservation.entry_preserved
-#print axioms retained_refresh_of_checkSourcesReceipt
-#print axioms retained_refresh_of_configured_check_sources
-#print axioms RetainedRefreshPreservation.toConfiguredRel_of_noDriftOrLost
-#print axioms RetainedRefreshPreservation.toConfiguredRel_of_same_sources
-#print axioms retained_refresh_of_sync_sockets_slow
-#print axioms RetainedSyncSlowRefresh.toConfiguredStable_of_noDriftOrLost
-#print axioms RetainedSyncSlowRefresh.toConfiguredStable_of_same_sources
-#print axioms stagedUdpSyncBatchStepSocket_of_retained_refresh
 
 end StackGlue.Poll

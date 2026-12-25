@@ -196,6 +196,189 @@ theorem native_tcp_startup_calls_replay_at_device_mtu
     obtain ⟨final, generation, markedOut, tail, liveOut⟩ := ih liveMid markedMid startup
     exact ⟨final, generation.trans (congrArg (·.config_gen) sockEq), markedOut, .setAddressing obs tail, liveOut⟩
 
+/-- A native startup, its first actual poll, the recorded mixed calls and a
+real closing poll share one ordered action trace and a fully live final state. -/
+theorem native_tcp_startup_then_recorded_calls_at_reached_clock
+    {bundleInitial initial : Layers} {deviceMtu : U32}
+    {bundle : AdmittedClockJoinedBundle R MB tcp udp
+      (tcpHostApiWithSettleOn TcpMem deviceMtu)
+      (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+    (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
+    (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    (tcpBufLw : PoolProofs.Lawful
+      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (tcpBufInj : BufferAsRefInjective
+      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
+    (tcpRingWf : ∀ {t g₃ h₃ at_ row}, Rel₃ t g₃ h₃ →
+      layer.Rows.row TcpRows t.rows at_ = ok (some row) →
+      TcpLayerTopInv.RingWf tcpBufLw row.send_buffer ∧
+        TcpLayerTopInv.RingWf tcpBufLw row.recv_buffer)
+    (laws : RouteLifecycleBatchLaws R MB tcp udp deviceMtu false Rel₁ Rel₂ Rel₃ Rel₄
+      (fun sk => UdpSocketTableInv udp sk.udp))
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (copyValid : ∀ {source copied : Stack R MB} {log history},
+      Rel₂ source.ip log history → Stack.copied source = ok copied → StackUdpSourcesValid copied)
+    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
+    (ipHeaderBound : b₂ ≤ U32.max)
+    (linkMediumStable : ∀ {before after log₁ hist₁ log₂ hist₂},
+      Rel₁ before log₁ hist₁ → Rel₁ after log₂ hist₂ → after.medium = before.medium)
+    (ipPayloadFits : ∀ {ip log history}, Rel₂ ip log history → IpPayloadFitsMtu ip)
+    (bareIpMtus : ∀ {link ip l₁ h₁ l₂ h₂}, link.medium = .Ip →
+      Rel₁ link l₁ h₁ → Rel₂ ip l₂ h₂ →
+      link.device_mtu.val = ip.host.config.mtu.val ∧ link.nd.link_mtu.val = ip.host.config.mtu.val)
+    (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
+      link.medium = fictionet_layer_link.Medium.Ethernet →
+      Rel₁ link log history → LinkLayerArp.LinkCoherent link)
+    {before ready firstOut tailOut out : State} {ctrl : Control} {j : Layers} {applied : iface.Addressing}
+    {firstTime finalTime : time.Instant} {firstAnswer finalAnswer : iface.PollResult}
+    (live : (RoutedLive bundle laws.linkLaws deviceMtu) initial before.ifaceState
+      (withTcpMtu before.sockets deviceMtu) ctrl j)
+    (marked : StackConfigGenMarked before.ifaceState.stack.config_gen)
+    (coldGen : before.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
+    (installed : InstalledRoutesFrom before.ifaceState applied)
+    (startup : NativeMixedDeferredCalls driver tcp udp deviceMtu before ready)
+    (startupShape : startup.IsTcpStartup)
+    (first : iface.InterfaceOf.poll driver tcp udp ready.ifaceState firstTime ready.dev ready.sockets =
+      ok (firstAnswer, firstOut.toTuple))
+    (calls : NativeMixedDeferredCalls driver tcp udp deviceMtu firstOut tailOut)
+    (finalPoll : iface.InterfaceOf.poll driver tcp udp tailOut.ifaceState finalTime tailOut.dev tailOut.sockets =
+      ok (finalAnswer, out.toTuple)) :
+    ∃ ctrlOut final appliedAfter,
+      (startup.append (.mixed (.poll firstTime firstAnswer first)
+        (calls.append (.mixed (.poll finalTime finalAnswer finalPoll) (.nil out))))).Observations ∧
+      PublicGrantPollStepObservation driver tcp udp ready firstOut firstTime firstAnswer ∧
+      PublicGrantPollStepObservation driver tcp udp tailOut out finalTime finalAnswer ∧
+      AppliedRoutesHistory (driver := driver) (tcp := tcp) (udp := udp) before applied out appliedAfter ∧
+      InstalledRoutesFrom out.ifaceState appliedAfter ∧
+      (RoutedLive bundle laws.linkLaws deviceMtu) initial out.ifaceState out.sockets ctrlOut final ∧
+      AdmittedLayerStatesLive bundle final := by
+  obtain ⟨joinedReady, sameGen, markedReady, startupObs, liveReady⟩ :=
+    native_tcp_startup_calls_replay_at_device_mtu tcpRows laws copyValid live marked startup startupShape
+  have adjusted := builder_cold_first_poll_reduces_to_device_mtu (sameGen.symm ▸ coldGen) markedReady first
+  have readyMtu := liveReady.startLive.2.1
+  rw [readyMtu] at adjusted
+  have trimmed := poll_trimmed_of_native
+    (start := ⟨ready.ifaceState, ready.dev, withTcpMtu ready.sockets deviceMtu⟩) (out := firstOut) adjusted
+  obtain ⟨ctrlFirst, joinedFirst, _, _, liveFirst, _⟩ :=
+    admitted_routedMixed_poll_step_at_reached_clock (driver := trimmedDriver driver) laws
+      (PollFrameInvariant.of_tableInv udp) tcpRows udpLaws.rows entries copyValid sizeBound ipHeaderBound
+      (fun t => trimmedDriver_exactTxGrant driver t)
+      linkMediumStable ipPayloadFits bareIpMtus ethCoherent liveReady trimmed
+  have ipEq : joinedReady.lower.upper = ready.ifaceState.stack.ip := by rw [liveReady.related.2]; rfl
+  obtain ⟨_, _, ipLive⟩ := emptyRoutes_staged_outer_ip_live liveReady.startLive.2.2.2 ipEq
+  obtain ⟨bounds, _, owed⟩ := laws.ipCommitReadback ipLive
+  let firstCall : NativeRoutedMixedCall driver tcp udp deviceMtu ready firstOut := .poll firstTime firstAnswer first
+  have firstObs := firstCall.observe bounds owed
+  have startupFirstObs := startupObs.append (.mixed firstObs (.nil firstOut))
+  obtain ⟨appliedFirst, historyFirst⟩ := startupFirstObs.toDeferred.appliedRoutesHistory applied
+  obtain ⟨ctrlOut, final, _, suffix, closingObs, _, _, liveOut, states⟩ :=
+    admitted_recorded_mixed_deferred_calls_then_poll_at_reached_clock tcpRows udpLaws tcpEntriesLaw
+      tcpBufLw tcpBufInj tcpRingWf laws entries copyValid sizeBound ipHeaderBound linkMediumStable ipPayloadFits
+      bareIpMtus ethCoherent liveFirst (historyFirst.keeps_routes_from installed) calls finalPoll
+  have observations := startupObs.append (.mixed firstObs suffix)
+  obtain ⟨appliedAfter, history⟩ := observations.toDeferred.appliedRoutesHistory applied
+  have firstNative := (public_grant_poll_step_observation_iff (start := ready) (out := firstOut)).1 first
+  exact ⟨ctrlOut, final, appliedAfter, observations, firstNative, closingObs, history,
+    history.keeps_routes_from installed, liveOut, states⟩
+
+/-- The native cold builder, pre-poll TCP startup, regular recorded calls and
+closing poll keep their original runtime order and native observations. -/
+theorem builder_cold_tcp_startup_then_recorded_calls_at_reached_clock
+    {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
+    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
+    {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
+    {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ : fictionet_layer_tcp.Tcp TM B G C O}
+    {tcpEntries : TE} {udpCfg : fictionet_layer_udp.memory.Config}
+    {udpHost : fictionet_layer_udp.memory.HostConfig}
+    {udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
+    {udpState : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
+    {caps : sockets.Capacities} {ss : Socks} {bundleInitial : Layers}
+    {bundle : AdmittedClockJoinedBundle R MB tcp udp
+      (tcpHostApiWithSettleOn TcpMem s.cx.device_ip_mtu)
+      (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
+    (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
+    (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    (tcpBufLw : PoolProofs.Lawful
+      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (tcpBufInj : BufferAsRefInjective
+      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
+    (tcpRingWf : ∀ {t g₃ h₃ at_ row}, Rel₃ t g₃ h₃ →
+      layer.Rows.row TcpRows t.rows at_ = ok (some row) →
+      TcpLayerTopInv.RingWf tcpBufLw row.send_buffer ∧
+        TcpLayerTopInv.RingWf tcpBufLw row.recv_buffer)
+    (laws : RouteLifecycleBatchLaws R MB tcp udp s.cx.device_ip_mtu false Rel₁ Rel₂ Rel₃ Rel₄
+      (fun sk => UdpSocketTableInv udp sk.udp))
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (copyValid : ∀ {source copied : Stack R MB} {log history},
+      Rel₂ source.ip log history → Stack.copied source = ok copied → StackUdpSourcesValid copied)
+    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
+    (ipHeaderBound : b₂ ≤ U32.max)
+    (linkMediumStable : ∀ {before after log₁ hist₁ log₂ hist₂},
+      Rel₁ before log₁ hist₁ → Rel₁ after log₂ hist₂ → after.medium = before.medium)
+    (ipPayloadFits : ∀ {ip log history}, Rel₂ ip log history → IpPayloadFitsMtu ip)
+    (bareIpMtus : ∀ {link ip l₁ h₁ l₂ h₂}, link.medium = .Ip →
+      Rel₁ link l₁ h₁ → Rel₂ ip l₂ h₂ →
+      link.device_mtu.val = ip.host.config.mtu.val ∧ link.nd.link_mtu.val = ip.host.config.mtu.val)
+    (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
+      link.medium = fictionet_layer_link.Medium.Ethernet →
+      Rel₁ link log history → LinkLayerArp.LinkCoherent link)
+    {ready firstOut tailOut out : State}
+    {firstTime finalTime : time.Instant} {firstAnswer finalAnswer : iface.PollResult}
+    (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
+      id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
+      udpCfg udpHost udpArenas udpState udpEntries caps s ss)
+    (seed : AdmittedLayerStatesLive bundle (joinedView s (withTcpMtu ss s.cx.device_ip_mtu) initControl))
+    (startup : NativeMixedDeferredCalls driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ ready)
+    (startupShape : startup.IsTcpStartup)
+    (first : iface.InterfaceOf.poll driver tcp udp ready.ifaceState firstTime ready.dev ready.sockets =
+      ok (firstAnswer, firstOut.toTuple))
+    (calls : NativeMixedDeferredCalls driver tcp udp s.cx.device_ip_mtu firstOut tailOut)
+    (finalPoll : iface.InterfaceOf.poll driver tcp udp tailOut.ifaceState finalTime tailOut.dev tailOut.sockets =
+      ok (finalAnswer, out.toTuple)) :
+    ∃ ctrlOut final appliedAfter,
+      dev' = dev ∧
+      (startup.append (.mixed (.poll firstTime firstAnswer first)
+        (calls.append (.mixed (.poll finalTime finalAnswer finalPoll) (.nil out))))).Observations ∧
+      PublicGrantPollStepObservation driver tcp udp ready firstOut firstTime firstAnswer ∧
+      PublicGrantPollStepObservation driver tcp udp tailOut out finalTime finalAnswer ∧
+      AppliedRoutesHistory (driver := driver) (tcp := tcp) (udp := udp) ⟨s, dev', ss⟩ s.cx.addressing out appliedAfter ∧
+      InstalledRoutesFrom out.ifaceState appliedAfter ∧
+      (RoutedLive bundle laws.linkLaws s.cx.device_ip_mtu)
+        (joinedView s (withTcpMtu ss s.cx.device_ip_mtu) initControl)
+        out.ifaceState out.sockets ctrlOut final ∧
+      AdmittedLayerStatesLive bundle final := by
+  have ctor := initial_sockets_of_builder_cold tcpRows udpLaws.rows entries cold
+  have marked := ctor.2.2.2.2.2.1
+  have actualColdGen := ctor.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu =
+      ok { tcp₁ with device_mtu := s.cx.device_ip_mtu } := rfl
+  have sockSized := socketSet_new_with_tcp_mtu s.cx.device_ip_mtu cold.sockNew
+  have table := (udpSocketTableInv_of_new udpLaws.rows entries cold.startUdp sockSized).1
+  obtain ⟨sameDev, _, live, _, _, _⟩ := pollLiveState_of_new
+    (api := openPollAddressedConfigApi tcp udp s.cx.device_ip_mtu false)
+    (live := AdmittedRouteLifecycleStagedLive bundle laws.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
+    tcpRows udpLaws.rows cold.ifaceNew cold.startTcp cold.installed onDevice cold.startUdp sockSized
+    ⟨admittedNativePollReady_of_new cold.ifaceNew (table.toSocketReady (_tcp := tcp)), rfl,
+      table, Or.inl seed.outerInv⟩
+  have installed : InstalledRoutesFrom s s.cx.addressing :=
+    InstalledRoutesFrom.of_context (installedContextRoutes_of_iface_new cold.ifaceNew)
+  obtain ⟨ctrlOut, final, appliedAfter, tail⟩ := native_tcp_startup_then_recorded_calls_at_reached_clock
+    tcpRows udpLaws tcpEntriesLaw tcpBufLw tcpBufInj tcpRingWf laws entries copyValid sizeBound ipHeaderBound
+    linkMediumStable ipPayloadFits bareIpMtus ethCoherent live marked (by rw [actualColdGen]; decide)
+    installed startup startupShape first calls finalPoll
+  exact ⟨ctrlOut, final, appliedAfter, sameDev, tail⟩
+
 /-- Build the initial layer state using the actual cold constructors,
 the native medium's Link pack, and the supplied native IP and UDP contracts. -/
 theorem admitted_joined_seed_of_builder_cold
@@ -256,9 +439,5 @@ theorem admitted_joined_seed_of_builder_cold
     admitted_joined_seed_of_new tcpLaws cold.ifaceNew cold.startTcp cold.installed onDevice sockSized
       pack linkEq advanced ipSpec ipStart ipBoundary v6FromBelow udpPack
   exact ⟨cfg, link, pack, bundle, sameDev, minMtu, maxMtu, linkMtu, form, related, seed⟩
-
-#print axioms native_tcp_startup_call_replays_at_device_mtu
-#print axioms native_tcp_startup_calls_replay_at_device_mtu
-#print axioms admitted_joined_seed_of_builder_cold
 
 end StackGlue.Poll
