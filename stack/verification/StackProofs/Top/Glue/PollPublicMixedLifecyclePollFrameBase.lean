@@ -321,7 +321,6 @@ theorem receive_frames_pollFrame
       exact hDel.trans (ih ⟨n, hDel.2.2.2.1.trans hn⟩ hMed')
   exact hLoop ((receive_frames_loop_iff isIp acquiring driver tcp udp tick s d before false _).mp run) hRead medium
 
-
 end PollPhaseFrames
 
 end StackGlue.Poll

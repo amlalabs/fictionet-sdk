@@ -178,95 +178,44 @@ theorem PublicSourceState.pull_named {mem : memory.Memory UM U P Rows Addr} (sto
     have notHeld : fits = true → t.check ≠ .Held := fun fit eq => by
       have := sendableIff.mpr ⟨.inl (by simp [checkedOf, entry.entryEq, eq]), fit ▸ size⟩
       cases this
-    have lookup := named_held_source config entry size
-    have waits := awaits_source_false_of_nonzero mem s1 (by rw [entry.localEq]; exact t.occ.nonzero)
-    have isNamed : namedOf m = true := udp_namedOf_of_nonzero
-      (by rw [entry.localEq, entry.remoteEq]; exact t.occ.sameFamily) (by rw [entry.localEq]; exact t.occ.nonzero)
-    obtain ⟨_, _, _, verdict, _⟩ | ⟨held, notLocal, s2, rows', rfl, verdict, drop, recheck, rfl⟩ :=
+    obtain ⟨held, notLocal, s2, rows', rfl, verdict, drop, recheck, rfl⟩ :=
       udp_unsendable_head ((first_copy_ok mem _ _ _).mpr first) ran
-    · cases verdict with
-      | specified _ _ _ waits₂ _ =>
-        cases Library.ok_inj (waits.symm.trans waits₂)
-    · obtain ⟨heldEq, localEq⟩ : held = (decide (toAddress t.occ.source ∈
-          hostAddressesOf (cfgWithLive c₀ q.live)) && fits) ∧ notLocal = fits := by
-        cases verdict with
-        | unspecified _ un _ =>
-          cases Library.ok_inj (specified.symm.trans un)
-        | specified _ _ held₂ _ size₂ =>
-          obtain rfl := Library.ok_inj (size.symm.trans size₂)
-          exact ⟨Library.ok_inj (held₂.symm.trans lookup), by rw [isNamed, Bool.and_true]⟩
-      cases drop with
-      | kept =>
-        -- Found: the entry stays and its row is checked again.
-        obtain ⟨host, rfl⟩ := (Bool.and_eq_true _ _).mp heldEq.symm
-        obtain ⟨sock', es', met', w, wait, checks, view', checked⟩ := udp_row_rechecked hM laws
-          config.source4 config.source6 config.addresses read view recheck
-        exact .inr (.inl ⟨rfl, notHeld rfl, of_decide_eq_true host,
-          st1.moved (st1.body.row_rechecked inside w wait view view' checked) rfl (fun _ _ h => h)
-            (st1.checks.written w (checks (st1.checks _ _ read).1))⟩)
-      | dropped refuse =>
-        obtain ⟨tx', taken⟩ := refuse_takes_head laws read view refuse
-        have w2 : UdpSendRowWritten mem s1 s2 t.occ.slot sock { sock with tx := tx', wait_v6 := .None } :=
-          ⟨taken.frame, taken.count, read, taken.rowAt, taken.rowOther, rfl, rfl, rfl, rfl, rfl⟩
-        have st2 := st1.moved (st1.body.entry_left inside top w2 rfl view taken.view) (by rw [taken.frame])
-          (fun _ _ => set_none_failed) (st1.checks.written w2
-          (show UdpRowChecksTrue _ sock from st1.checks _ _ read))
-        have config2 := st2.body.config
-        obtain ⟨sock', es', met', w, wait, checks, view', checked⟩ := udp_row_rechecked hM laws
-          config2.source4 config2.source6 config2.addresses taken.rowAt taken.view recheck
-        have done := st2.moved (st2.body.row_rechecked inside w wait taken.view view' checked) rfl
-          (fun _ _ h => h) (st2.checks.written w (checks (st1.checks _ _ read).1))
-        refine .inr (.inr ?_)
-        rw [config.size4_max, config.size6_max] at size
-        cases fits with
-        | false => exact ⟨.DoesNotFit, by rw [localEq, ← entry.remoteEq]; rfl, .unfit size, done⟩
-        | true =>
-          have absent : toAddress t.occ.source ∉ hostAddressesOf (cfgWithLive c₀ q.live) := by
-            simpa using heldEq.symm
-          refine ⟨.SourceNotLocal, by rw [localEq, ← entry.remoteEq]; rfl, ?_, done⟩
-          rcases named with eq | eq | eq
-          · exact .neverHeld size absent eq
-          · exact (notHeld rfl eq).elim
-          · exact .withdrawn size absent eq
-
-theorem PublicSourceState.prepare_named {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {u u' : UdpState} {l : List RetainedUdpEvent}
-    {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
-    {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {t : ExplicitUdpTracked} {now : U64} {header : fictionet_core.layer.Header Rd}
-    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries lookups refusal)
-    (queued : .named t ∈ entries) (head : t.pos = 0) (run : udpPrepare mem u now = ok (some header, u'))
-    (chosen : u'.chosen = t.occ.slot) :
-    ExplicitUdpHeader t.occ header ∧ (∃ s1, UdpPreparedHead mem n u s1 u' now header) ∧
-      toAddress t.occ.source ∈ hostAddressesOf (cfgWithLive c₀ q.live) ∧
-      PublicSourceState mem c₀ facts₀ n u' l h q tagged (entries.map (·.settled)) lookups refusal := by
-  have laws := udpRowsOkOfLawful storage.rows
-  have config := st.body.config
-  obtain ⟨s1, prepared⟩ := udp_prepare_head_of_run laws st.body.count st.body.boot.mode st.body.bootstrapMode
-    (fun i sock inside read => let ⟨es, met, pay, tx⟩ := (st.body.fifo i sock inside read).tx; ⟨es, met, pay, tx.view⟩)
-    run
-  have select := prepared.select
-  rw [chosen] at select
-  obtain ⟨_, _, named, sock, m, rest, met, pay, read, view, entry, _, _⟩ := st.body.named_front queued head
-  have phase : t.QueuedPhase (cfgWithLive c₀ q.live) := st.body.queuedPhase _ queued
-  obtain ⟨_, ⟨_, same_, asked, _, _, held⟩ | ⟨none_, _⟩⟩ :=
-    udp_explicit_prepare_of_run storage named ⟨read, view, entry⟩ prepared.noError select.run run
-  swap
-  · cases none_
-  obtain rfl := Option.some.inj same_
-  have state := prepared.state
-  have frame : UdpPullFrame u u' := by
-    have old := select.frame
-    unfold UdpPullFrame at old ⊢
-    rw [state, old]
-  refine ⟨asked, ⟨s1, prepared⟩, ?_,
-    st.with_selection laws frame (by rw [state]; exact select.count) (by rw [state]; exact select.rows)⟩
-  rcases held with eq | own
-  · unfold ExplicitUdpTracked.QueuedPhase at phase; rw [eq] at phase; exact phase
-  · by_contra absent
-    rw [config.source4, config.source6, source_ok_false_of_not_mem_hostAddressesOf t.occ.nonzero absent] at own
-    cases Library.ok_inj own
+    obtain ⟨-, heldEq, localEq⟩ := udpVerdict_unique (udpVerdict_named ((first_copy_ok mem _ _ _).mpr first)
+      specified (by rw [entry.localEq, entry.remoteEq]; exact t.occ.sameFamily)
+      (named_held_source config entry size) size) verdict
+    cases drop with
+    | kept =>
+      -- Found: the entry stays and its row is checked again.
+      obtain ⟨host, rfl⟩ := (Bool.and_eq_true _ _).mp heldEq.symm
+      obtain ⟨sock', es', met', w, wait, checks, view', checked⟩ := udp_row_rechecked hM laws
+        config.source4 config.source6 config.addresses read view recheck
+      exact .inr (.inl ⟨rfl, notHeld rfl, of_decide_eq_true host,
+        st1.moved (st1.body.row_rechecked inside w wait view view' checked) rfl (fun _ _ h => h)
+          (st1.checks.written w (checks (st1.checks _ _ read).1))⟩)
+    | dropped refuse =>
+      obtain ⟨tx', taken⟩ := refuse_takes_head laws read view refuse
+      have w2 : UdpSendRowWritten mem s1 s2 t.occ.slot sock { sock with tx := tx', wait_v6 := .None } :=
+        ⟨taken.frame, taken.count, read, taken.rowAt, taken.rowOther, rfl, rfl, rfl, rfl, rfl⟩
+      have st2 := st1.moved (st1.body.entry_left inside top w2 rfl view taken.view) (by rw [taken.frame])
+        (fun _ _ => set_none_failed) (st1.checks.written w2
+        (show UdpRowChecksTrue _ sock from st1.checks _ _ read))
+      have config2 := st2.body.config
+      obtain ⟨sock', es', met', w, wait, checks, view', checked⟩ := udp_row_rechecked hM laws
+        config2.source4 config2.source6 config2.addresses taken.rowAt taken.view recheck
+      have done := st2.moved (st2.body.row_rechecked inside w wait taken.view view' checked) rfl
+        (fun _ _ h => h) (st2.checks.written w (checks (st1.checks _ _ read).1))
+      refine .inr (.inr ?_)
+      rw [config.size4_max, config.size6_max] at size
+      cases fits with
+      | false => exact ⟨.DoesNotFit, by rw [localEq, ← entry.remoteEq]; rfl, .unfit size, done⟩
+      | true =>
+        have absent : toAddress t.occ.source ∉ hostAddressesOf (cfgWithLive c₀ q.live) := by
+          simpa using heldEq.symm
+        refine ⟨.SourceNotLocal, by rw [localEq, ← entry.remoteEq]; rfl, ?_, done⟩
+        rcases named with eq | eq | eq
+        · exact .neverHeld size absent eq
+        · exact (notHeld rfl eq).elim
+        · exact .withdrawn size absent eq
 
 theorem PublicSourceState.emit_named {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {u₀ s1 u u' : UdpState} {l : List RetainedUdpEvent}
@@ -365,7 +314,6 @@ theorem PublicSourceState.unsent_named {mem : memory.Memory UM U P Rows Addr} (s
 end Turn
 
 #print axioms PublicSourceState.pull_named
-#print axioms PublicSourceState.prepare_named
 #print axioms PublicSourceState.emit_named
 #print axioms PublicSourceState.unsent_named
 

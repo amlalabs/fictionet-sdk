@@ -31,30 +31,6 @@ local notation "UdpState" => Udp UM U P Rows Addr
 private abbrev uRowsOd (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
-private theorem resolved_of_nonzero (addr : addresses.Address) (s4 : U32) (s6 : U128)
-    (nonzero : (toAddress addr).zero = false) : resolved addr s4 s6 = ok addr := by
-  cases addr with
-  | V4 bytes =>
-    have h : core.num.U32.from_be_bytes bytes ≠ 0#u32 := by
-      intro hz
-      have hval : (core.num.U32.from_be_bytes bytes).val = 0 := by rw [hz]; rfl
-      rw [CodecMeaning.u32_from_be_bytes, beNat_zero_iff] at hval
-      have : (toAddress (.V4 bytes)).zero = true := by
-        simpa [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets] using hval
-      rw [this] at nonzero
-      cases nonzero
-    simp [resolved, lift, h]
-  | V6 bytes =>
-    have h : core.num.U128.from_be_bytes bytes ≠ 0#u128 := by
-      intro hz
-      have hval : (core.num.U128.from_be_bytes bytes).val = 0 := by rw [hz]; rfl
-      rw [CodecMeaning.u128_from_be_bytes, beNat_zero_iff] at hval
-      have : (toAddress (.V6 bytes)).zero = true := by
-        simpa [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets] using hval
-      rw [this] at nonzero
-      cases nonzero
-    simp [resolved, lift, h]
-
 /-- `prepared_sendable_ipSend` from the parts of the table it reads: the
 configuration and the bootstrap permission. The queues of other rows are free. -/
 theorem udp_prepared_sendable {mem : memory.Memory UM U P Rows Addr}
@@ -110,7 +86,7 @@ theorem udp_prepared_sendable {mem : memory.Memory UM U P Rows Addr}
         · simp [hEnt2, hW, checkedOf] at hHO
         · rw [config.source4, config.source6] at hSOk hRes
           obtain ⟨_, source⟩ := src_facts (Or.inl hSOk)
-            (resolved_of_nonzero m.local c.s4 c.s6 hNz)
+            (named_source_kept hNz c.s4 c.s6)
           exact hAbs source.host
     · rw [hEnt] at hBootT; cases hC : o.check <;> simp [hC, bootOf] at hBootT ⊢
   obtain ⟨hEndF, hSendComm⟩ := hSend.toSendOf_committed hLive

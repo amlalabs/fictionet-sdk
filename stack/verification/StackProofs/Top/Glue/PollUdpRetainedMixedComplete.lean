@@ -87,7 +87,7 @@ theorem withdrawnSourceNativePullFact_of_accepted
   have hChk := (checkOf_unchecked_iff_not_mem_hostAddressesOf hCfg hNz).mpr hAbs
   have hSrcOk := source_ok_false_of_not_mem_hostAddressesOf (r := m'.remote) hNz hAbs
   obtain ⟨hPrep, sPull, hPull, sPop, t', hRef, hRec, hEq⟩ :=
-    retained_withdrawn_outcomes mem hM hRows hHead hEntW hNz hChk hSrcOk hFits
+    retained_withdrawn_outcomes mem hM hRows hHead hEntW hChk hSrcOk hFits
   exact ⟨hPrep, ⟨sPull, sPop, t', hPull, hRef, hRec, hEq⟩, udpPullReading_up_sourceNotLocal⟩
 
 /-- Advance `Rfc.Runs` and `Kept` in `retainedUdpForm` for a `.retainedRefuse`
@@ -517,11 +517,5 @@ theorem retained_udp_sockets_pull_and_turn_tableInv
   · exact PollFrameInvariant.of_tableInv udp hTable (turn_pollFrame udpRows ⟨n, hCnt⟩ hTurn)
 
 end SocketAndEgressObservation
-
-#print axioms withdrawnSourceNativePullFact_of_accepted
-#print axioms retainedUdpForm_retainedRefuse_step
-#print axioms retainedUdpForm_retainedSend_run
-#print axioms retainedUdpStable_select_and_complete
-#print axioms retained_udp_sockets_pull_and_turn_tableInv
 
 end StackGlue.Poll

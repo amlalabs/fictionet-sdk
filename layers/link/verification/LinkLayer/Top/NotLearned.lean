@@ -53,9 +53,9 @@ theorem Occupied.used {q : _root_.Link.Calls.State} {t : U64} {n : Neighbour}
   | asked waiting _ _ | unasked waiting _ _ => rcases waiting with kept | kept <;> (rw [kept]; nofun)
   | ended kept _ _ => rw [kept]; nofun
 
-/-- With all places occupied, their addresses count separately. -/
-theorem distinct_occupied_addresses {q : _root_.Link.Calls.State} {s : ArrayLink} {t : U64}
-    (distinct : LinkLayerArp.Distinct s) (occupied : ∀ n ∈ LinkLearn.rows s, Occupied q t n) :
+/-- With all places in use, their addresses count separately. -/
+theorem distinct_used_addresses {s : ArrayLink} (distinct : LinkLayerArp.Distinct s)
+    (used : ∀ n ∈ LinkLearn.rows s, n.kept ≠ .Empty) :
     ((LinkLearn.rows s).map fun n => bytes4 n.address).Nodup := by
   rw [List.nodup_iff_eq_of_getElem_eq]
   intro i j hi hj equal
@@ -64,7 +64,7 @@ theorem distinct_occupied_addresses {q : _root_.Link.Calls.State} {s : ArrayLink
   have eight : (LinkLearn.rows s).length = 8 := LinkLayerArp.nb_len_8 s
   by_contra different
   exact distinct i j (eight ▸ iRow) (eight ▸ jRow) different _ _ (List.getElem?_eq_getElem iRow)
-    (List.getElem?_eq_getElem jRow) (occupied _ (List.getElem_mem iRow)).used (occupied _ (List.getElem_mem jRow)).used
+    (List.getElem?_eq_getElem jRow) (used _ (List.getElem_mem iRow)) (used _ (List.getElem_mem jRow))
     (bytes4_inj (by simpa only [List.getElem_map] using equal))
 
 /-- A refusal with no row for the address has no pair for it in the same reached record. -/
@@ -113,10 +113,7 @@ private theorem occupied_of_kept (inv : StateInv c x q) (clock : x.now = t) {n :
     have open_ : LinkLearn.Waiting n := by simp [LinkLearn.Waiting, kept]
     by_cases sent : 0 < n.sent.val
     · obtain ⟨last, history⟩ := ((inv.nb_arp_attempts n member (LinkLearn.waiting_iff.mpr open_)).2 sent).2
-      obtain ⟨entry, found, time⟩ := List.mem_map.mp (List.mem_of_getLast? history.last_attempt)
-      obtain ⟨held, same⟩ := List.mem_filter.mp found
-      have same := (of_decide_eq_true same).1
-      exact .asked open_ sent (at_ := entry.2) (by rw [← same]; exact held)
+      exact .asked open_ sent history.on_record
     · exact .unasked open_ (by omega) fun wanted spaced => stays.2 ⟨wanted, spaced⟩
   | Resolved =>
     by_cases live : t.val < n.until.val
@@ -254,7 +251,7 @@ theorem eight_occupied_before_teaching {c₀ : _root_.Link.Calls.Config}
     exact table
   have oldAsked : after.state.arp.asked = before.state.arp.asked := by rw [← same]; exact asked
   have oldPending : after.state.arp.unanswered = before.state.arp.unanswered := by rw [← same]; exact pending
-  refine eight_arp_places_counted (distinct_occupied_addresses distinct occupied) ?_ ?_
+  refine eight_arp_places_counted (distinct_used_addresses distinct fun n row => (occupied n row).used) ?_ ?_
   · rw [List.length_map]
     exact LinkLayerArp.nb_len_8 s
   · intro address member

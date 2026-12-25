@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationSendReady
+import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationFrame
 import StackProofs.Top.Glue.PollPublicUdpFacadeHistory
 
 /-! # The UDP boundary record of an accepted public ordinary send
@@ -129,51 +129,6 @@ theorem OrdinaryReadyHistory.not_want {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {
 variable {UM UE U P Rows Addr : Type}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
-/-- The same native send, for every DF mode, with the boundary read by
-`publicUdpReading`. The lookups are the ones before. -/
-theorem ColdWildcardManyResolvingBody.public_send_ready {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (udpMemOf udp))
-    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {cfg : Cfg} {facts : Udp.Host.Facts} {us us' : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8}
-    {to_ : sockets.udp.UdpTo} {q : RunWithConfig} {n slot : Usize} {record : List PublicUdpHistoryItem}
-    {events : List RetainedUdpEvent} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {packet : Udp.Host.PendingSend} {tracked : List ColdWildcardTracked} {lookups : ColdWildcardLookups}
-    {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {row : Socket U P} {entry : sockets.UdpEntry} {loc : addresses.Address} {sc : SourceCheck}
-    (body : ColdWildcardManyResolvingBody (udpMemOf udp) (cfgWithLive cfg q.live) us.udp q.res
-      (publicUdpPortHistory record) n tagged tracked lookups refusal)
-    (table : UdpSocketTableInv udp us) (tag : handle.tag ≠ 0#u64)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (input : UdpReadySendInput udp us st handle data to_ slot row entry loc sc)
-    (ready : OrdinaryReadySend (cfgWithLive cfg q.live) q.res.udp.host.ports q.res.udp.host.bootstrap
-      row to_ entry loc sc data packet)
-    (fresh : packet.ended = false)
-    (allowed : ∃ out, Udp.Host.SendAllowed ((effectiveConfigFacts facts cfg q.live).sendFacts
-      q.res.udp.host.ports q.res.udp.host.bootstrap packet.request) packet.request
-        (.sent out packet.reportedSource))
-    (kept : Kept (retainedUdpForm facts cfg) publicUdpReading events record)
-    (run : Rfc.Runs (udpConfiguredInit facts) (RetainedUdpEvent.step facts cfg) events q)
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
-    ColdWildcardManyResolvingBody (udpMemOf udp) (cfgWithLive cfg q.live) us'.udp (readyEnqueued q packet).res
-      (publicUdpPortHistory (record ++ publicUdpReadySendItems packet)) n (tagged ++ [(slot, packet)]) tracked
-      lookups refusal ∧
-    Rfc.Runs (udpConfiguredInit facts) (RetainedUdpEvent.step facts cfg)
-      (events ++ [nativeReadyTake facts cfg q packet]) (readyEnqueued q packet) ∧
-    Kept (retainedUdpForm facts cfg) publicUdpReading (events ++ [nativeReadyTake facts cfg q packet])
-      (record ++ publicUdpReadySendItems packet) ∧
-    (∀ t ∈ tracked, t.KeptAhead (udpMemOf udp) us.udp.rows us'.udp.rows) := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, ahead, next⟩ :=
-    body.send_slice_ready_queued storage entriesLaw table tag input ready ran
-  have step := nativeReadyTake_step body.agrees ready.resolution fresh allowed
-  have ports : publicUdpPortHistory (record ++ publicUdpReadySendItems packet) = publicUdpPortHistory record := by
-    unfold publicUdpPortHistory
-    rw [ups_append, List.filterMap_append]
-    exact congrArg (fun told => ups (projectUdpHistory (told.map Ev.up))) (List.append_nil _)
-  exact ⟨by rw [ports]; exact next, run.snoc step, publicUdpReading_keep_ready_send kept run step, ahead⟩
-
 #print axioms OrdinaryReadySend.boundary_history
 #print axioms OrdinaryReadyHistory.not_want
-#print axioms ColdWildcardManyResolvingBody.public_send_ready
-
 end StackGlue.Poll

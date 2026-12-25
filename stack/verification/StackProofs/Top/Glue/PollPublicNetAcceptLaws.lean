@@ -282,17 +282,4 @@ theorem accept_handoff_fresh_distinct_and_live
 
 end AcceptLaws
 
-#print axioms ListenFreshRun.toTcpSixFitSequence
-#print axioms ListenFreshRun.toMixedLifecycleSequence
-#print axioms accept_tcpSixFit
-#print axioms accept_mixedLifecycle
-#print axioms accept_pending
-#print axioms accept_relisten
-#print axioms accept_handoff
-#print axioms accept_unarmed
-#print axioms accept_bad_handle
-#print axioms listen_fresh_rearmed
-#print axioms listen_fresh_full
-#print axioms accept_handoff_fresh_distinct_and_live
-
 end StackGlue.Poll

@@ -71,8 +71,9 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
-/-- Every slot in the unvisited window `cycDist count at_ j < chooseLenRem count start at_` whose final row
-a tick is due for, or whose first row has `COLD_DEFERRED = 0`, is quiet after `choose_len_loop0` returns `none`. -/
+/-- After `choose_len_loop0` returns `none` every slot in the unvisited window
+`cycDist count at_ j < chooseLenRem count start at_` owes nothing, and one whose final row a tick is due for, or
+whose first row has `COLD_DEFERRED = 0`, is quiet. -/
 private theorem choose_len_loop0_none_quiet
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -82,6 +83,7 @@ private theorem choose_len_loop0_none_quiet
       TcpEffect.Tcp.chooseLenRem count start at_ ≤ fuel →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count →
       s.owed_len = 0#usize →
+      s.clock.val < seq.FAR.val →
       (∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl → 0 < sl.length) →
       (∀ j row, j.val < count.val →
         cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count start at_ →
@@ -91,20 +93,19 @@ private theorem choose_len_loop0_none_quiet
       ∀ j row, j.val < count.val →
         cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count start at_ →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j = ok (some row) →
-        (TcpEffect.TickRuns row (effNow s now) ∨
-         ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r0) →
-           (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) →
         row.owes = false ∧
-        (max s.clock.val (callTime now) < seq.FAR.val → max s.clock.val (callTime now) < row.incarnation.timers.wake.val) ∧
-        (row.incarnation.timers.ack ≠ seq.FAR → max s.clock.val (callTime now) < row.incarnation.timers.ack.val) := by
+        ((TcpEffect.TickRuns row (effNow s now) ∨
+          ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r0) →
+            (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) →
+          ColdQuiet (max s.clock.val (callTime now)) row) := by
   intro fuel
   induction fuel with
   | zero =>
-    intro s s1 now count start at_ hs ha hfuel _ _ _ _ _ j row _ hdist _ _
+    intro s s1 now count start at_ hs ha hfuel _ _ _ _ _ _ j row _ hdist _
     have := TcpEffect.Tcp.chooseLenRem_pos hs ha
     omega
   | succ k ih =>
-    intro s s1 now count start at_ hs ha hfuel hcnt howed hcap huv hloop j row hj hdist hrow1 hnd_row
+    intro s s1 now count start at_ hs ha hfuel hcnt howed hfar hcap huv hloop j row hj hdist hrow1
     rw [TcpEffect.Tcp.choose_len_loop0_eq _ _ _ _ _ _ hs ha] at hloop
     obtain ⟨⟨o1, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
     cases o1 with
@@ -130,8 +131,10 @@ private theorem choose_len_loop0_none_quiet
       have finish_at : j = at_ →
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j = ok (some row) →
           row.owes = false ∧
-          (max s.clock.val (callTime now) < seq.FAR.val → max s.clock.val (callTime now) < row.incarnation.timers.wake.val) ∧
-          (row.incarnation.timers.ack ≠ seq.FAR → max s.clock.val (callTime now) < row.incarnation.timers.ack.val) := by
+          ((TcpEffect.TickRuns row (effNow s now) ∨
+            ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r0) →
+              (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) →
+            ColdQuiet (max s.clock.val (callTime now)) row) := by
         intro hjeq hrow2
         subst hjeq
         obtain ⟨o0, _, hrow0, hmut0⟩ := hRows.1 s.rows j
@@ -145,12 +148,7 @@ private theorem choose_len_loop0_none_quiet
         | some r0 =>
           have hrem_pos := TcpEffect.Tcp.chooseLenRem_pos hs ha
           have hwf0 := huv j r0 hj (by unfold cycDist; simp; omega) hrow0
-          have hnd0 : TcpEffect.TickRuns r0 (effNow s now) := by
-            rcases hnd_row with hnd_f | hnd_i
-            · by_contra hne
-              exact offer_none_preserves_deferred mem hRows s s2 j now r0 row hrow0 hrow2 hne hoff hnd_f
-            · exact Or.inl (hnd_i r0 hrow0)
-          obtain ⟨row', hrow', how', hw', ha'⟩ := offer_none_quiet mem hRows lwE s s2 j now r0 hrow0 hnd0 hwf0 hoff
+          obtain ⟨row', hrow', how', quiet⟩ := offer_none_quiet mem hRows lwE s s2 j now r0 hrow0 hwf0 hoff
           rw [hrow'] at hrow2; obtain rfl := Option.some.inj (ok_inj hrow2)
           -- With no reply owed and a place in the ring, no abort reset waits.
           have how'' : row'.owes = false := how'.resolve_right (fun ⟨_, _, sl, hsl, hlen⟩ => by
@@ -158,7 +156,13 @@ private theorem choose_len_loop0_none_quiet
             have h0 : (0#usize).val = 0 := rfl
             rw [howed, h0] at hlen
             omega)
-          exact ⟨how'', hw', ha'⟩
+          refine ⟨how'', fun hnd_row => ?_⟩
+          have hnd0 : TcpEffect.TickRuns r0 (effNow s now) := by
+            rcases hnd_row with hnd_f | hnd_i
+            · by_contra hne
+              exact offer_none_preserves_deferred mem hRows s s2 j now r0 row' hrow0 hrow' hne hoff hnd_f
+            · exact Or.inl (hnd_i r0 hrow0)
+          exact ⟨(quiet hnd0).1, (quiet hnd0).2 (max_lt hfar (callTime_lt_far now))⟩
       by_cases hdone : nextAt = start
       · simp only [hdone, ↓reduceIte] at hloop
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hloop)
@@ -241,19 +245,13 @@ private theorem choose_len_loop0_none_quiet
             exact quietRowWf_mono (huv j' r' hj' (by omega) hr') hclk2_ge
           have hne_v : j.val ≠ at_.val := fun hv => hjeq (UScalar.eq_of_val_eq hv)
           have ⟨_, hds⟩ := cycDist_step_q count.val at_.val nextAt.val j.val ha hj hne_v hnv
-          have hnd_next : TcpEffect.TickRuns row (effNow s2 now) ∨
-              ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j = ok (some r0) →
-                (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-            rcases hnd_row with h1 | h2
-            · refine Or.inl ?_
-              rwa [show effNow s2 now = effNow s now from
-                UScalar.eq_of_val_eq (by rw [effNow_val, effNow_val]; omega)]
-            · exact Or.inr fun r0 hr0 => h2 r0 (by rw [← hother2 j hjeq]; exact hr0)
-          have hih := ih s2 s1 now count start nextAt hs hnext_lt (by omega) hcnt2'
-            (howed2.trans howed) hcap2 huv2 hloop j row hj (by omega) hrow1 hnd_next
           have hmax_eq : max s2.clock.val (callTime now) = max s.clock.val (callTime now) := by omega
-          rw [hmax_eq] at hih
-          exact hih
+          obtain ⟨how, quiet⟩ := ih s2 s1 now count start nextAt hs hnext_lt (by omega) hcnt2'
+            (howed2.trans howed) (by have := callTime_lt_far now; omega) hcap2 huv2 hloop j row hj (by omega) hrow1
+          rw [hmax_eq, show effNow s2 now = effNow s now from
+            UScalar.eq_of_val_eq (by rw [effNow_val, effNow_val]; omega)] at quiet
+          exact ⟨how, fun hnd => quiet (hnd.imp_right fun h2 r0 hr0 =>
+            h2 r0 (by rw [← hother2 j hjeq]; exact hr0))⟩
 
 private theorem choose_len_loop1_none_quiet
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -264,6 +262,7 @@ private theorem choose_len_loop1_none_quiet
     (hfuel : TcpEffect.Tcp.chooseLenRem count start at_ ≤ fuel)
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (howed : s.owed_len = 0#usize)
+    (hfar : s.clock.val < seq.FAR.val)
     (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl → 0 < sl.length)
     (huv : ∀ j row, j.val < count.val →
       cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count start at_ →
@@ -277,19 +276,17 @@ private theorem choose_len_loop1_none_quiet
     ∀ j row, j.val < count.val →
       cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count start at_ →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j = ok (some row) →
-      row.owes = false ∧
-      (max s.clock.val (callTime now) < seq.FAR.val → max s.clock.val (callTime now) < row.incarnation.timers.wake.val) ∧
-      (row.incarnation.timers.ack ≠ seq.FAR → max s.clock.val (callTime now) < row.incarnation.timers.ack.val) := by
+      row.owes = false ∧ ColdQuiet (max s.clock.val (callTime now)) row := by
   rw [choose_len_loop1_eq_loop0 mem s now count start at_ hs ha] at hloop
   intro j row hj hdist hrow1
-  exact choose_len_loop0_none_quiet mem hRows lwE fuel s s1 now count start at_ hs ha hfuel hcnt
-    howed hcap huv hloop j row hj hdist hrow1 (Or.inr fun r0 hr0 => hnd j r0 hj hdist hr0)
+  exact (choose_len_loop0_none_quiet mem hRows lwE fuel s s1 now count start at_ hs ha hfuel hcnt
+    howed hfar hcap huv hloop j row hj hdist hrow1).imp_right (· (.inr fun r0 hr0 => hnd j r0 hj hdist hr0))
 
 /-- Master post-`none` quietness theorem for `Layer.prepare`:
-when `prepare s now = ok (none, s')` from a `TcpTopRel` state `s`, every row in `s'` that is not
-deferred, or whose user timeout is reached (so that a tick is due), owes nothing (`owes = false`)
-or owes only its abort reset (`reset ≠ None`), which waits for a free place of the owed ring
-behind the deferred head; its
+when `prepare s now = ok (none, s')` from a `TcpTopRel` state `s`, every row in `s'` owes nothing
+(`owes = false`) or owes only its abort reset (`reset ≠ None`), which waits for a free place of the
+owed ring behind the deferred head. Of a row that is not deferred, or whose user timeout is reached
+(so that a tick is due),
 `timers.wake > max s.clock now` (when `< FAR`), and `timers.ack ≠ FAR → timers.ack > max s.clock now`. -/
 theorem prepare_none_quiet_of_tick {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize} {s s' : Tcp M Bf Rn Rw Ow}
@@ -298,12 +295,11 @@ theorem prepare_none_quiet_of_tick {laws : TcpStorageLaws mem} {config : memory.
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s')) :
     ∀ (j : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s' j row →
-      (isDefRow ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row → TcpEffect.TickRuns row (effNow s now)) →
       (row.owes = false ∨
         (row.reset ≠ conn.Reset.None ∧ row.incarnation.state = .Closed ∧ 0 < s'.owed_len.val ∧
           (s'.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧ FullRing mem s')) ∧
-      (max s.clock.val (callTime now) < seq.FAR.val → max s.clock.val (callTime now) < row.incarnation.timers.wake.val) ∧
-      (row.incarnation.timers.ack ≠ seq.FAR → max s.clock.val (callTime now) < row.incarnation.timers.ack.val) := by
+      ((isDefRow ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row → TcpEffect.TickRuns row (effNow s now)) →
+        ColdQuiet (max s.clock.val (callTime now)) row) := by
   obtain ⟨cs, _, hRows, _, _⟩ := hRel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
   have hcl := prepare_none_inv mem laws.rows s s' now count hcnt hRel.clock_inv.clock_lt_far hprep
@@ -324,7 +320,7 @@ theorem prepare_none_quiet_of_tick {laws : TcpStorageLaws mem} {config : memory.
     · exact ((hRows.slot_wf i r ⟨count, hcnt, hi, hr⟩).closed hcl_st).2.2
     · by_contra hne
       exact hRel.host_queue.deferred_rows_sync ⟨i, r, ⟨count, hcnt, hi, hr⟩, hcl_st, hne⟩ hzero
-  intro j row hslot hticks
+  intro j row hslot
   obtain ⟨n', hn', hj', hrow'⟩ := hslot
   simp only [TcpEffect.Tcp.choose_len_eq] at hcl
   rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
@@ -439,7 +435,8 @@ theorem prepare_none_quiet_of_tick {laws : TcpStorageLaws mem} {config : memory.
               rw [hcnt3.trans hcnt2] at hn'; exact (ok_inj hn').symm
             have hj_lt : j.val < count.val := by rw [← hcnt'_eq]; exact hj'
             have hdm'_eq : s3.deferred_mask = s2.deferred_mask := hframe.mask
-            have hnd_row : TcpEffect.TickRuns row (effNow s2 (effNow s now)) ∨
+            have hnd_row (hticks : isDefRow ((s3.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row →
+                TcpEffect.TickRuns row (effNow s now)) : TcpEffect.TickRuns row (effNow s2 (effNow s now)) ∨
                 ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j = ok (some r0) →
                   (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
               by_cases hdm_r : ((s3.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true
@@ -460,13 +457,10 @@ theorem prepare_none_quiet_of_tick {laws : TcpStorageLaws mem} {config : memory.
               have hat0' := hat0_lt (by omega)
               have h0 : (0#usize : Usize).val = 0 := rfl
               rw [h0]; unfold cycDist; split <;> omega
-            have hq := hquiet j row hj_lt hdist hrow' hnd_row
-            rw [heffE] at hq
-            obtain ⟨hq1, hq2, hq3⟩ := hq
-            have hEv : (effNow s now).val = max s.clock.val (callTime now) := by
-              rw [effNow_val, Nat.max_comm]
-            rw [hEv] at hq2 hq3
-            refine ⟨?_, hq2, hq3⟩
+            obtain ⟨hq1, quiet⟩ := hquiet j row hj_lt hdist hrow'
+            rw [show (effNow s2 (effNow s now)).val = max s.clock.val (callTime now) by
+              rw [heffE, effNow_val, Nat.max_comm]] at quiet
+            refine ⟨?_, fun hticks => quiet (hnd_row hticks)⟩
             rcases hq1 with h1 | ⟨hres, hcl0, hfull⟩
             · exact Or.inl h1
             · refine Or.inr ⟨hres, hcl0, ?_, ?_, hfull⟩
@@ -500,7 +494,8 @@ theorem prepare_none_quiet_of_tick {laws : TcpStorageLaws mem} {config : memory.
         have hcnt'_eq : n' = count := by rw [hf0.2.1.trans hcnt2] at hn'; exact (ok_inj hn').symm
         have hj_lt : j.val < count.val := by rw [← hcnt'_eq]; exact hj'
         have hdm'_eq : s'.deferred_mask = s2.deferred_mask := (hf0.2.2.2 rfl).2.2.1
-        have hnd_row : TcpEffect.TickRuns row (effNow s2 now) ∨
+        have hnd_row (hticks : isDefRow ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row →
+            TcpEffect.TickRuns row (effNow s now)) : TcpEffect.TickRuns row (effNow s2 now) ∨
             ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j = ok (some r0) →
               (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
           by_cases hdm_r : ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true
@@ -523,11 +518,12 @@ theorem prepare_none_quiet_of_tick {laws : TcpStorageLaws mem} {config : memory.
           rw [TcpEffect.Tcp.chooseLenRem_self hslt]
           unfold cycDist; split <;> omega
         have hres := choose_len_loop0_none_quiet mem laws.rows (runsLaw laws) count.val s2 s' now count at_ at_
-          hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcnt2 howed2 (by rw [how2]; exact hcap)
-          (fun i r hi _ hr => hwf2 i r hi hr) hcl j row hj_lt hdist_j hrow' hnd_row
+          hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcnt2 howed2
+          (by rw [hclk2]; exact TcpLayerStepClock.effNow_lt_far s now hRel.clock_inv.clock_lt_far)
+          (by rw [how2]; exact hcap) (fun i r hi _ hr => hwf2 i r hi hr) hcl j row hj_lt hdist_j hrow'
         have hmax2 : max s2.clock.val (callTime now) = max s.clock.val (callTime now) := by rw [hclk2, heff_v]; omega
         rw [hmax2] at hres
-        exact ⟨Or.inl hres.1, hres.2⟩
+        exact ⟨Or.inl hres.1, fun hticks => hres.2 (hnd_row hticks)⟩
       · rename_i hnpos
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
         have hzero : ¬ (0 < count.val) := hnpos
@@ -563,10 +559,11 @@ theorem prepare_none_quiet_of_tick {laws : TcpStorageLaws mem} {config : memory.
         rw [TcpEffect.Tcp.chooseLenRem_self hslt]
         unfold cycDist; split <;> omega
       have hres := choose_len_loop1_none_quiet mem laws.rows (runsLaw laws) count.val s s' now count at_ at_
-        hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcnt howed0 hcap
+        hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcnt howed0
+        hRel.clock_inv.clock_lt_far hcap
         (fun i r hi _ hr => hwf_all i r hi hr) (fun i r hi _ hr => hnd_of_zero hdm_r0 i r hi hr)
         hcl j row hj_lt hdist_j hrow'
-      exact ⟨Or.inl hres.1, hres.2⟩
+      exact ⟨Or.inl hres.1, fun _ => hres.2⟩
     · rename_i hnpos
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
       have hzero : ¬ (0 < count.val) := hnpos
@@ -589,7 +586,7 @@ theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
         (s'.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧ FullRing mem s')) ∧
     (max s.clock.val (callTime now) < seq.FAR.val → max s.clock.val (callTime now) < row.incarnation.timers.wake.val) ∧
     (row.incarnation.timers.ack ≠ seq.FAR → max s.clock.val (callTime now) < row.incarnation.timers.ack.val) :=
-  prepare_none_quiet_of_tick mem now hRel hprep j row slot fun deferred => absurd deferred notDeferred
+  (prepare_none_quiet_of_tick mem now hRel hprep j row slot).imp_right (· (absurd · notDeferred))
 
 end QuietHost
 

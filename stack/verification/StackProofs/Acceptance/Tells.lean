@@ -193,6 +193,15 @@ def TellsTcp (o : Offsets) (s : Settings) (r : Records) (step : Step) (calls : L
   | .tcpError h (.Err _) | .tcpAbandoned h (.Err _) => calls = [] ∧ h ∉ g.tcps ∧ g' = g
   | _ => calls = []
 
+/-- The source a send asks for: the address it names, or the one its socket is bound to; `none` leaves it to the host. The unspecified
+address names none. For IPv4 the host then chooses, whatever the socket is bound to (Linux v6.12, `ip_cmsg_send` in
+net/ipv4/ip_sockglue.c and `udp_sendmsg` in net/ipv4/udp.c), but by the permission 0.0.0.0 is the source. For IPv6, "if an address is
+currently bound to the socket, it is used as the source address" (RFC 3542 6.2). -/
+def Program.asksSource (g : Program) (h : sockets.UdpHandle) (to_ : sockets.udp.UdpTo) : Option addresses.Address :=
+  match to_.«local» with
+  | none => g.bound h
+  | some a => if valueOf a ≠ 0 then some a else if isV6 a then g.bound h else if g.permitted h then some a else none
+
 /-- `sent` was queued as the program asked, and it is one that can go: to an address and a port that
 name something, no longer than UDP's length can say (RFC 768), and from an address of the host (RFC
 1122 4.1.3.6), from one that is left to the interface, or from 0.0.0.0 by the permission, to the
@@ -202,8 +211,12 @@ structure QueuedAs (s : Settings) (r : Records) (sent : Datagram) (g : Program) 
   port : g.port h = some (sent.slot, sent.srcPort)
   dest : sent.to_ = to_
   data : sent.data = data
-  /-- The source is the one asked for, where the caller named it. -/
-  source : ∀ a, to_.«local».orElse (fun _ => g.bound h) = some a → sent.source = a
+  /-- The source is the one asked for, of the family of the remote. -/
+  source : ∀ a, g.asksSource h to_ = some a → sent.source = a
+  family : ∀ a, to_.«local» = some a → isV6 a = isV6 to_.remote.address
+  /-- Where the unspecified address leaves it to the host, it is one the host may choose for the remote: "the networking software MUST
+  choose a source address" (RFC 1122 3.3.4.2). -/
+  chosen : to_.«local» ≠ none → g.asksSource h to_ = none → SourceFor s r addressing to_.remote.address (some sent.source)
   held : g.anyIp = true ∨ Unspecified sent.source ∨ (HoldsNow addressing sent.source ∧ ¬ Tentative s r addressing sent.source)
   remote : ¬ Unspecified to_.remote.address ∧ to_.remote.port ≠ 0#u16 ∧ isV6 sent.source = isV6 to_.remote.address
   long : (if isV6 to_.remote.address then 8 else 28) + sent.data.length ≤ 65535

@@ -201,7 +201,7 @@ theorem ipConfigRel_clock {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
   obtain ⟨_, _, body⟩ := rel
   cases body.mode with
   | stable _ _ _ _ _ atIp _ => exact atIp.clock
-  | staged _ _ _ _ _ _ baseAt hSt _ _ => rw [hSt.2.2.2.2.1]; exact baseAt.clock
+  | staged _ _ _ _ _ _ baseAt hSt _ _ => rw [hSt.now]; exact baseAt.clock
 
 /-- Effective post-commit IP control relation: retains exact `IpConfigRel` /
 `Kept (ipConfigRfc ...)` reading history together with the evolved post-commit
@@ -338,9 +338,9 @@ theorem build_post_commit_inv
       (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 := by
     dsimp only [configuredState, Whole.State.cfg6, HostConfig.withLinkMtu6]
     cases q.linkMtu6 <;> simp [hostOf, RfcFormIpReading.ipHostOf, c']
-  have hReasmEq : outIp.reasm = baseIp.reasm := hAux.stable.1
-  have hNowEq : outIp.host.now = baseIp.host.now := hAux.stable.2.2.2.2.1
-  have hAcqEq : outIp.host.acquiring4 = baseIp.host.acquiring4 := hAux.stable.2.2.2.2.2
+  have hReasmEq : outIp.reasm = baseIp.reasm := hAux.stable.reasm
+  have hNowEq : outIp.host.now = baseIp.host.now := hAux.stable.now
+  have hAcqEq : outIp.host.acquiring4 = baseIp.host.acquiring4 := hAux.stable.acquiring4
   have hMtuLo : 576 ≤ c'.mtu.val := by
     rw [hMtu]; have := hPrev.cfgOk.mtu_ge; split at this <;> omega
   have hInstalled : ∀ e ∈ IpLayerSix.assignedFrom outIp.host.six 0, addsSix e = true := fun e he =>

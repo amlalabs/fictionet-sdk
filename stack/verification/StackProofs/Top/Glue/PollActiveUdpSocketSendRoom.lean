@@ -306,8 +306,4 @@ theorem udpSockets_send_room_cancelled_all_paths
 
 end ActiveUdpSendRoom
 
-#print axioms udpSockets_send_room_retained_outcome
-#print axioms udpSockets_send_written_retained_outcome
-#print axioms udpSockets_send_room_cancelled_all_paths
-
 end StackGlue.Poll

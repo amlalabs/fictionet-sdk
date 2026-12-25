@@ -37,51 +37,6 @@ and the device writes that match them. -/
 local notation "Linked" => fun (live : State → List PollLinkEv → Prop) (origin : State) (links : List PollLinkEv)
   (s : State) => EgressLinkDeviceReached driver now live origin s links
 
-/-- The laws of the loop from the Link and device receipts of its native calls.
-`round` and `pull` are the ones given for the same two conditions. -/
-theorem ColdWildcardResolvingResumeLaws.of_link_device {origin : State} {links : List PollLinkEv}
-    (drain : ∀ {start : State} {stack : Stack R MB} {dev : D} {before continues changed : Bool} {h : List PollLinkEv},
-      LowerDrain driver now start.ifaceState.stack start.dev before stack dev continues changed → live start h →
-      EgressLinkDeviceReached driver now (fun s h => live s h ∧ (continues = true → turn s h)) start
-        { start with ifaceState := { start.ifaceState with stack }, dev } h)
-    (expire : ∀ {start : State} {ip : StackEffect.StackIp R MB} {h : List PollLinkEv},
-      fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) start.ifaceState.stack.ip start.ifaceState.stack.last_now = ok ip →
-      live start h → live (start.withIp ip) h)
-    (textWaits : ∀ {h : List PollLinkEv}, TextWaitsKept tcp (live · h))
-    (sweep : ∀ {start : State} {set : Sockets} {swept : Bool} {h : List PollLinkEv},
-      sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) → live start h →
-      live { start with sockets := set } h)
-    (round : ∀ idle {start : State} {before : Bool} {result : EgressAdvance State}
-        {history : ColdWildcardResolvingHistory},
-      egressRound isIp udpEmpty idle driver now tcp udp start before = ok result →
-      Linked live origin links start → Linked (fun s h => live s h ∧ turn s h) origin links start →
-      history.At udp c₀ facts₀ n start.sockets →
-      ∃ final reports, Round idle start before history result final reports ∧
-        (match result with
-          | .next mid _ => Linked live origin links mid ∧ Linked (fun s h => live s h ∧ turn s h) origin links mid ∧
-              final.At udp c₀ facts₀ n mid.sockets
-          | .stop out _ _ => Linked live origin links out ∧ final.At udp c₀ facts₀ n out.sockets) ∧
-        ∃ added lookupAdded, final.base.events = history.base.events.append added ∧
-          final.log = history.log ++ lookupAdded)
-    (pull : ∀ {start : State} {set : Sockets} {history : ColdWildcardResolvingHistory},
-      udpPulled udp start = ok set → Linked live origin links start → history.At udp c₀ facts₀ n start.sockets →
-      ∃ final reports, Pull start history set final reports ∧ Linked live origin links { start with sockets := set } ∧
-        final.At udp c₀ facts₀ n set ∧
-        ∃ added lookupAdded, final.base.events = history.base.events.append added ∧
-          final.log = history.log ++ lookupAdded) :
-    ColdWildcardResolvingResumeLaws driver now tcp udp isIp udpEmpty c₀ facts₀ n (Linked live origin links)
-      (Linked (fun s h => live s h ∧ turn s h) origin links) Round Pull := by
-  refine ⟨fun run reached => ?_, fun ended reached => ?_, round, pull, fun called reached => reached.then fun _ live =>
-    .withoutFrames rfl (textWaits called live), fun run reached => ?_⟩
-  · obtain ⟨added, frames, startLive, device⟩ := reached
-    obtain ⟨more, moreFrames, ⟨outLive, outTurn⟩, rest⟩ := drain run startLive
-    rw [List.append_assoc] at outLive outTurn
-    exact ⟨⟨_, _, outLive, device.append rest⟩, fun goes => ⟨_, _, ⟨outLive, outTurn goes⟩, device.append rest⟩⟩
-  · obtain ⟨added, frames, startLive, device⟩ := reached
-    exact ⟨added, frames, expire ended startLive, device⟩
-  · obtain ⟨added, frames, startLive, device⟩ := reached
-    exact ⟨added, frames, sweep run startLive, device⟩
-
 /-- Keep the physical device trace and the indexed native call list of the
 same frame cycle, including the sweep and the final UDP history. Each call's
 reports occur in the list at that call's reached input and output. -/
@@ -130,7 +85,6 @@ theorem coldWildcardResolving_finish_frame_cycle_link_device
     coldWildcardResolving_finish_frame_cycle_link_device_calls laws returned startLive initial
   exact ⟨added, frames, outLive, device, reaches⟩
 
-#print axioms ColdWildcardResolvingResumeLaws.of_link_device
 #print axioms coldWildcardResolving_finish_frame_cycle_link_device_calls
 #print axioms coldWildcardResolving_finish_frame_cycle_link_device
 

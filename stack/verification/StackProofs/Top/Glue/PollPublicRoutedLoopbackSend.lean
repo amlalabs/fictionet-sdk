@@ -56,8 +56,11 @@ def RoutedOwnedSend (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U32)
   configured.stack.ip.host.config.gateway4 = routedDefault4 ∧
   StandardOwnedSocketStart id tcpKey udpKey initialTcpMtu ss ∧ StandardOwnedUdpPair ss s₁ s₂ a b ∧
   ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧ ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-  (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 → data.length ≤ (udpLimits st).1.val →
-        ownedUdpSend s₄ st a data ⟨⟨.V4 routedPeerOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)) ∧
+  (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
+        UdpSourceFor st (.V4 routedPeerOctets) (some (.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address))) → data.length ≤ (udpLimits st).1.val →
+        ownedUdpSend s₄ st a data ⟨⟨.V4 routedPeerOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
+  configured.stack.ip.host.v4_len.val ≤ 4 ∧
+  UdpSourceFor configured.stack (.V4 routedPeerOctets) (some (.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address))) ∧
   iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory staged stamp ⟨[], none⟩ queued =
     ok (.SocketStateChanged, routedPolled configured, ⟨[frame], none⟩, final) ∧
   iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory configured stamp ⟨[], none⟩ queued =
@@ -125,7 +128,7 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
       rows, atA, atB, view, loc, remote, toPort, _, frontRead, octets, _, emptyA, emptyB,
       emptySendB, entries, _, _, wildA, wildB, outbound, len, idle, count, _, _⟩ :=
     standard_owned_udp_pair_send start pair portA portB nonzeroA nonzeroB differentPorts
-      routedPeerOctets destination data nonempty fits
+      routedPeerOctets (core.num.U32.to_be_bytes bareIpLoopbackCidr.address) destination data nonempty fits
   have bootOff : facade.has_aux_flag queued.config_gen = ok false := by
     rw [idle.generation]
     simp [facade.has_aux_flag, aux_gen_bit_ok, lift]
@@ -167,9 +170,12 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
     empty syncedView ⟨portA, 0#u8, none, .Want, rfl⟩ fit noError noDeferred (reports.trans idle.tcpReports)
     ready.noNotices ready.linkLater ready.sixCurrent
   -- the send inside the frame cycle
+  have src : resolved held.local synced.udp.udp.source4 synced.udp.udp.source6 =
+      ok (.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address)) :=
+    (congrArg (resolved · _ _) loc).trans (bare_ip_loopback_own_resolved _ _)
   obtain ⟨packetLen, packetSize, prepare⟩ :=
     routed_loopback_udp_prepare synced.udp.udp rowA rowB held met' pay configured.stack.last_now syncedRows
-      empty syncedView noError noDeferred source4 ⟨size4, size6⟩ portA rfl loc remote length
+      empty syncedView noError noDeferred src ⟨size4, size6⟩ portA rfl remote length
   have packetLength : packetLen.val = 8 + data.length := by
     rw [packetSize]; exact congrArg (fun l => 8 + l.val) len
   have lengthFits : packetLen.val ≤ 1480 := by omega
@@ -183,7 +189,7 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
     sentGen, sentUdp, nextFrame, frameSize, framing, ihl, ipLength, df, mf, offset, ttl, proto, src, dst,
     packetBytes, frameBytes, udpWire⟩ :=
     routed_loopback_udp_step_sent (routedPolled configured) { synced with udp_quiet := false } stamp rowA rowB
-      held met' pay packetLen total hop hostReady plan syncedRows syncedView source4 portA rfl loc remote
+      held met' pay packetLen total hop hostReady plan syncedRows syncedView src portA rfl remote
       packetSize lengthFits totalLength
   have polledAfter : afterSend = routedPolled configured := by
     rw [nextFrame]
@@ -238,7 +244,8 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
     rfl
   refine ⟨fresh, staged, configured, ss, s₁, s₂, s₃, s₄, queued, final, a, b, frame, packet,
     make, staging, committed, configure, ready.routes4Len, ready.routes4, by rw [ready.config],
-    start, pair, bindA, bindB, send, (samePoll _ _).trans configuredPoll, configuredPoll, hops,
+    start, pair, bindA, bindB, send, by rw [ready.v4Len]; decide,
+    bare_ip_loopback_picks_own ready.v4Len ready.v4Head _, (samePoll _ _).trans configuredPoll, configuredPoll, hops,
     ⟨packetLen, bytes, packetLength, by rw [bytesValue, packetLength]; omega, hostHeader⟩,
     sentEntries.trans (kept.trans entries), sentGen.trans syncedGen,
     ⟨sender, rowB, sentRows, drained, ?_, ?_, empty, by rw [rxB, emptyB]⟩,

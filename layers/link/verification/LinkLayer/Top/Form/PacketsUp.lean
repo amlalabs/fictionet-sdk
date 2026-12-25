@@ -251,14 +251,8 @@ theorem arp_record_of_pending_attempt {link : LinkLayerState.ArrayLink} {out : L
     (sent : 0 < row.sent.val) (stamp : row.asked = .At at_) :
     (LinkLayerState.bytes4 row.address, at_.val) ∈ out.state.arp.asked := by
   obtain ⟨last, attempt⟩ := ((inv.nb_arp_attempts row member pending).2 sent).2
-  obtain ⟨recorded, found, time⟩ := List.mem_map.mp (List.mem_of_getLast? attempt.last_attempt)
-  obtain ⟨unanswered, named⟩ := List.mem_filter.mp found
-  rw [sameArp] at unanswered
-  have known := linkConfigRuns_arp_unanswered_in_asked ran unanswered
-  have address := (of_decide_eq_true named).1
-  have clock := fictionet_layer_link.When.At.inj (stamp.symm.trans attempt.asked)
-  rw [clock, ← time, ← address]
-  exact known
+  obtain rfl := fictionet_layer_link.When.At.inj (stamp.symm.trans attempt.asked)
+  exact linkConfigRuns_arp_unanswered_in_asked ran (sameArp ▸ attempt.on_record)
 
 /-- The ARP record reads just the native rows and the clock at which they are read. -/
 theorem LinkArpRecord.of_rows {before after : LinkLayerState.ArrayLink} {log : List LinkConfigEv}

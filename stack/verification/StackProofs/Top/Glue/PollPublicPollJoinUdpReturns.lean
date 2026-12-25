@@ -132,22 +132,6 @@ theorem udp_failed_v6_returns {mem : memory.Memory UM U P Rows Addr} (rows : Row
   obtain ⟨u', returns⟩ := udp_queue_failed_returns rows table'
   exact ⟨u', run.trans returns⟩
 
-private theorem awaits_returns (mem : memory.Memory UM U P Rows Addr) (u : UdpState) (m : Meta) :
-    ∃ b, Udp.awaits_source mem u m = ok b := by
-  obtain ⟨b, fit, _⟩ := fits_family_ok m.remote m.len u.size4_max u.size6_max
-  unfold Udp.awaits_source
-  rcases m.local with a | a <;> rcases remote : m.remote with r | r <;> rw [remote] at fit <;>
-    simp [lift, fit]
-
-private theorem held_returns {mem : memory.Memory UM U P Rows Addr} {u : UdpState} {a : UdpEffect.AddressLists}
-    (reads : UdpEffect.ReadsAs mem.AddressListInst u.addresses a) (m : Meta) :
-    ∃ b, Udp.held_source mem u m = ok b := by
-  obtain ⟨b, fit, _⟩ := fits_family_ok m.remote m.len u.size4_max u.size6_max
-  obtain ⟨family, _, same_, _⟩ := named_reads m
-  unfold Udp.held_source
-  rw [same_, Std.bind_ok, UdpEffect.check_eq reads, Std.bind_ok, fit]
-  cases UdpEffect.checkOf u.source4 u.source6 a m.local <;> simp
-
 /-- Native `pull` returns, from any table. -/
 theorem udp_pull_returns {mem : memory.Memory UM U P Rows Addr}
     (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
@@ -190,11 +174,10 @@ theorem udp_pull_returns {mem : memory.Memory UM U P Rows Addr}
     have unspecified_ : unspecified_source mem m s1.bootstrap = ok (unspecOf m.entry && acquiringOf boot) := by
       rw [← UdpLayerMemory.with_boot mem mode]; exact unspecified_source_spec mem boot m s1.bootstrap at_
     obtain ⟨a, addresses⟩ := table1.addresses
-    obtain ⟨fits, fit', _⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
     -- Every verdict on the head runs to its end.
-    have unsendable : ∃ p u', Udp.unsendable mem s1 i now = ok (p, u') := by
-      have ends : ∀ held notLocal, Verdict mem s1 i m held false notLocal →
-          ∃ p u', Udp.unsendable mem s1 i now = ok (p, u') := by
+    have unsendable : ∃ p u', Udp.unsendable mem s1 i = ok (p, u') := by
+      have ends : ∀ held notLocal, Verdict mem s1 i m held notLocal →
+          ∃ p u', Udp.unsendable mem s1 i = ok (p, u') := by
         intro held notLocal verdict
         have recheck : ∀ s2 : UdpState, s2 = { s1 with rows := s2.rows } → ∀ sk es met pay,
             (rowsRt mem).row s2.rows i = ok (some sk) →
@@ -216,17 +199,8 @@ theorem udp_pull_returns {mem : memory.Memory UM U P Rows Addr}
           obtain ⟨s2, refused, same_, sk, es, met, pay, row, view⟩ := refuse_returns rows table1 inside read queued
           obtain ⟨t, again⟩ := recheck s2 same_ sk es met pay row view
           exact ⟨_, _, unsendable_of_run mem (.checked verdict (.dropped refused) again)⟩
-      cases which : unspecOf m.entry && acquiringOf boot with
-      | true => exact ends _ _ (.unspecified copied (unspecified_.trans (by rw [which])) fit')
-      | false =>
-        obtain ⟨held, isHeld⟩ := held_returns addresses m
-        obtain ⟨waits, isWaiting⟩ := awaits_returns mem s1 m
-        have verdict := Verdict.specified copied (unspecified_.trans (by rw [which])) isHeld isWaiting fit'
-        cases waits with
-        | false => exact ends _ _ verdict
-        | true =>
-          obtain ⟨s', run, _⟩ := udp_deferred_chosen_run rows select.count inside read now
-          exact ⟨_, _, unsendable_of_run mem (.deferred verdict run)⟩
+      obtain ⟨held, notLocal, verdict⟩ := udpVerdict_returns addresses copied unspecified_
+      exact ends held notLocal verdict
     obtain ⟨p, u', last⟩ := unsendable
     have sendable : ∃ b, (if unspecOf m.entry && acquiringOf boot then Udp.sendable_unspecified mem s1 m
         else Udp.sendable mem s1 m) = ok b := by

@@ -56,19 +56,6 @@ theorem IngressSingleReceipt.append {h h' last : H} {a b c : State} {first secon
   | done => exact right
   | call live ran did _ next => exact .call live ran did (next right)
 
-/-- The history and the state between two parts of a run. -/
-theorem IngressSingleReceipt.split {h last : H} {a c : State} {first second : List IngressSingleCall}
-    (receipt : IngressSingleReceipt driver tcp udp Live Did h a (first ++ second) last c) :
-    ∃ h' b, IngressSingleReceipt driver tcp udp Live Did h a first h' b ∧
-      IngressSingleReceipt driver tcp udp Live Did h' b second last c := by
-  induction first generalizing h a with
-  | nil => exact ⟨h, a, .done receipt.ends.1, receipt⟩
-  | cons _ _ next =>
-    cases receipt with
-    | call live ran did rest =>
-      obtain ⟨h', b, left, right⟩ := next rest
-      exact ⟨h', b, .call live ran did left, right⟩
-
 theorem IngressSingleCalls.reached (laws : IngressSingleLaws driver tcp udp Live Did) {h : H} {a b : State}
     {calls : List IngressSingleCall} (plain : .configure ∉ calls)
     (run : IngressSingleCalls driver tcp udp a calls b) (live : Live h a) :

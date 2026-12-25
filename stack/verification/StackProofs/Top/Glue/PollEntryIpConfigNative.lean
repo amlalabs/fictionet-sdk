@@ -145,7 +145,7 @@ theorem apply_clearAddrs4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (h
     liveRoutes4 ip' = liveRoutes4 ip ∧ liveRoutes6 ip' = liveRoutes6 ip ∧
     liveAddrs6 ip' = liveAddrs6 ip ∧ liveGateway6 ip' = liveGateway6 ip ∧
     ip'.host.icmp = ip.host.icmp ∧ IpConfigStable ip ip' ∧ IpLiveBounds ip' floor :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, .refl ip,
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩,
     ⟨hb.memLaws, Nat.zero_le 4, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen,
       hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩⟩
 
@@ -189,7 +189,7 @@ theorem apply_add4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpL
       have href : (back ip.host.v4.to_slice).to_slice = ip.host.v4.to_slice :=
         Result.ok_injective (hback ip.host.v4.to_slice rfl)
       simpa only [Array.val_to_slice] using congrArg Slice.val href
-    refine ⟨false, ip', hrun, by simp [applyIpRoutesCall, hrun]; rfl, .refl ip,
+    refine ⟨false, ip', hrun, by simp [applyIpRoutesCall, hrun]; rfl, ⟨rfl, rfl, rfl, rfl⟩,
       ⟨hb.memLaws, hb.v4Len, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen,
         hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -237,7 +237,7 @@ theorem apply_add4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpL
         · intro k hk1 _; simp only [List.length_take, List.length_set] at hk1
           have hne : ip.host.v4_len.val ≠ k := by omega
           simp [List.getElem_take, hne]
-      refine ⟨false, ip', by rw [hrun]; rfl, by simp [applyIpRoutesCall, hrun]; rfl, .refl ip,
+      refine ⟨false, ip', by rw [hrun]; rfl, by simp [applyIpRoutesCall, hrun]; rfl, ⟨rfl, rfl, rfl, rfl⟩,
         ⟨hb.memLaws, hb.v4Len, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen,
           hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -250,7 +250,7 @@ theorem apply_add4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpL
       have htake : liveAddrs4 ip' = liveAddrs4 ip ++ [cidr] := by
         change (back s4').val.take i1.val = liveAddrs4 ip ++ [cidr]; rw [hv, hval', hi1v']
         exact IpLayerSix.take_set_succ ip.host.v4.val ip.host.v4_len.val cidr (by simpa [Slice.length] using hlt)
-      refine ⟨true, ip', by rw [hrun]; rfl, by simp [applyIpRoutesCall, hrun]; rfl, .refl ip,
+      refine ⟨true, ip', by rw [hrun]; rfl, by simp [applyIpRoutesCall, hrun]; rfl, ⟨rfl, rfl, rfl, rfl⟩,
         ⟨hb.memLaws, by show i1.val ≤ 4; omega, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen,
           hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -266,7 +266,7 @@ theorem apply_setRouter4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb
     liveRoutes4 ip' = liveRoutes4 ip ∧ liveRoutes6 ip' = liveRoutes6 ip ∧
     liveAddrs6 ip' = liveAddrs6 ip ∧ liveGateway6 ip' = liveGateway6 ip ∧
     ip'.host.icmp = ip.host.icmp ∧ IpConfigStable ip ip' ∧ IpLiveBounds ip' floor :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, .refl ip,
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩,
     ⟨hb.memLaws, hb.v4Len, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen,
       hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩⟩
 
@@ -291,7 +291,7 @@ theorem apply_installRoutes_exact {floor : Nat} {ip : StackDriven.IpState R MB} 
     StackEffect.install_routes_readback ip.host routing
   let ip' : StackDriven.IpState R MB :=
     { ip with host := StackEffect.withRoutes6 (StackEffect.withRoutes4 ip.host t4 c4) t6 c6 }
-  refine ⟨ip', by simp [applyIpRoutesCall, ip', hinst], .refl ip,
+  refine ⟨ip', by simp [applyIpRoutesCall, ip', hinst], ⟨rfl, rfl, rfl, rfl⟩,
     ⟨hb.memLaws, hb.v4Len, hb.v6Len, by show c4.val ≤ 8; omega, by show c6.val ≤ 8; omega,
       hb.sixLen, hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩,
     hc4, hc6, by simp [ip', liveRoutes4, StackEffect.withRoutes6, StackEffect.withRoutes4, hp4],
@@ -322,12 +322,15 @@ theorem apply_configured_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb
   have hm6Hi : m6.val ≤ 65535 := by rw [hm6Val]; exact hb.mtu6Le
   obtain ⟨p6, hp6, hp6v⟩ := Library.ok_of_spec (poll_payload_limits_at_most_65535 m6 hm6Hi)
   let ip' : StackDriven.IpState R MB :=
-    { ip with host := { IpEffect.clearedHost ip.host with payload_max := (p4.1, p6.2) } }
+    { ip with
+      host := { IpEffect.clearedHost ip.host with payload_max := (p4.1, p6.2) }
+      deferred_at := core.num.U64.MAX
+      retry := none }
   have hrun : Ip.configured (StackEffect.Tx.ipMem R MB) ip = ok ip' :=
     IpEffect.configured_of_run (StackEffect.Tx.ipMem R MB) ip ip'
       (w := ⟨p4.1, p4.2, m6, p6.1, p6.2⟩) ⟨hp4, hm6Call, hp6, rfl⟩
   have hMtu6Same : IpLayerPmtu.hostMtu6 (IpEffect.clearedHost ip.host) = IpLayerPmtu.hostMtu6 ip.host := rfl
-  refine ⟨ip', hrun, .refl ip,
+  refine ⟨ip', hrun, ⟨rfl, rfl, rfl, rfl⟩,
     ⟨hb.memLaws, hb.v4Len, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen,
       hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩,
     rfl, rfl, rfl, rfl, rfl, rfl, hp4v.1, by have := hb.mtu6Le; rw [hp6v.2, hm6Val, hMtu6Same]; omega,
@@ -369,7 +372,7 @@ theorem apply_configure6_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb
   refine ⟨ip', run, ?_⟩
   generalize ip'.host.v6 = v6, ip'.host.v6_len = v6Len, ip'.host.icmp = ring, ip'.host.six = six at *
   subst same
-  exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩,
+  exact ⟨⟨rfl, rfl, rfl, rfl⟩,
     ⟨hb.memLaws, hb.v4Len, room.trans (Nat.min_le_left _ _), hb.routes4Len, hb.routes6Len,
       by show six.len.val ≤ 8; omega, hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le,
       by show ring.count.val + ring.count.val ≤ _; rw [halves]; exact hb.icmpCountHalf⟩,

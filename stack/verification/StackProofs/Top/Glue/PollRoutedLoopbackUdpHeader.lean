@@ -84,10 +84,9 @@ theorem routed_loopback_udp_prepare (u : AppVecUdpState) (a b : Row)
     (rows : u.rows.slice.val = [a, b]) (emptyB : b.tx.len = 0#usize)
     (view : UdpQueue.View metaRead payloadRead a.tx [m] met pay)
     (noError : u.send_error = none) (idle : u.deferred_at = core.num.U64.MAX)
-    (source : u.source4 = bareIpLoopbackCidr.address)
+    (src : resolved m.local u.source4 u.source6 = ok localIp)
     (sizes : u.size4_max = 1480#usize ∧ u.size6_max = 1460#usize)
     (port : U16) (held : m.entry = .Outbound port .Held 0#u8 none .Want)
-    (localAddr : m.local = .V4 (Array.repeat 4#usize 0#u8))
     (remote : m.remote = .V4 routedPeerOctets) (lenBound : m.len.val ≤ 1472) :
     ∃ len : Usize,
       len.val = 8 + m.len.val ∧
@@ -104,7 +103,6 @@ theorem routed_loopback_udp_prepare (u : AppVecUdpState) (a b : Row)
   have fits : fits_family (.V4 routedPeerOctets) m.len u.size4_max u.size6_max = ok true := by
     rw [← remote, sizes.1, sizes.2]
     exact bare_ip_loopback_ipv4_fits m _ remote lenBound
-  have src := bare_ip_loopback_resolve_ipv4 m u.source4 u.source6 localAddr source
   have room : HEADER.val + m.len.val ≤ Usize.max := by
     rw [UdpLayerSend.header_val]
     scalar_tac

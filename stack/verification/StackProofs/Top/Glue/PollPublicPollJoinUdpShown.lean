@@ -1,4 +1,3 @@
-import Batteries.Tactic.OpenPrivate
 import StackProofs.Top.Glue.PollPublicPollJoinUdpHead
 import StackProofs.Top.Glue.PollNetTraceUdpEnds
 import StackProofs.Top.Glue.PollUdpRetainedBundlePrepare
@@ -8,8 +7,6 @@ import UdpLayer.Top.HostNotZero
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
-
-open private resolved_of_nonzero from StackProofs.Top.Glue.PollUdpRetainedBundlePrepare
 
 set_option autoImplicit false
 
@@ -92,7 +89,7 @@ theorem ordinary_shown {u : Udp UM U P Rows Addr} {n : Usize} {q : RunWithConfig
   rw [← local_] at nonzero
   obtain ⟨plain, from_local⟩ : initializing = false ∧ from_ = m.local := by
     rcases which with ⟨off, _, resolves⟩ | ⟨_, _, boot, _⟩
-    · exact ⟨off, (Library.ok_inj ((resolved_of_nonzero _ _ _ nonzero).symm.trans resolves)).symm⟩
+    · exact ⟨off, (Library.ok_inj ((named_source_kept nonzero _ _).symm.trans resolves)).symm⟩
     · exfalso
       rw [native] at boot
       rcases kind with kind | kind | ⟨held, _⟩ | ⟨gone, _⟩

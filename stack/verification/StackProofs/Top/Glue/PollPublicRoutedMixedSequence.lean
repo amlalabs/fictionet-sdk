@@ -376,8 +376,4 @@ theorem admitted_routed_mixed_then_poll_exact_tx
 
 end RoutedMixedSequenceInduction
 
-#print axioms admitted_mixed_deferred_sequence_at_reached_clock
-#print axioms admitted_routed_mixed_then_poll_native_tx
-#print axioms admitted_routed_mixed_then_poll_exact_tx
-
 end StackGlue.Poll

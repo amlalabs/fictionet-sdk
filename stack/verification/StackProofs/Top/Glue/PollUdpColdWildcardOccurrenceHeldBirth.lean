@@ -73,26 +73,6 @@ theorem ColdWildcardBirthStep.keeps_occurrence
   | acceptHeld _ _ _ _ _ =>
       exact ⟨entry, (List.getElem?_append_left (List.getElem?_eq_some_iff.mp read).1).trans read, rfl⟩
 
-/-- Old and Held births share one strictly increasing structural ID sequence. -/
-theorem ColdWildcardBirthRun.accepted_ids
-    {trace : List ColdWildcardBirthAction} {ledger : List ColdWildcardLedgerEntry}
-    (run : ColdWildcardBirthRun trace ledger) :
-    trace.filterMap ColdWildcardBirthAction.acceptedId = List.range ledger.length := by
-  induction run with
-  | start => rfl
-  | @step past before action after _ edge ih =>
-      cases edge with
-      | prior old =>
-          cases old with
-          | accept occ pos =>
-              simpa [List.range_succ, ColdWildcardBirthAction.acceptedId, ColdWildcardOccurrenceAction.acceptedId] using
-                congrArg (· ++ [before.length]) ih
-          | move _ _ =>
-              simp [List.filterMap_append, ColdWildcardBirthAction.acceptedId,
-                ColdWildcardOccurrenceAction.acceptedId, ih]
-      | acceptHeld _ _ _ _ _ =>
-          simpa [List.range_succ, ColdWildcardBirthAction.acceptedId] using congrArg (· ++ [before.length]) ih
-
 private theorem birth_or_old {before : List ColdWildcardLedgerEntry} {born : ColdWildcardLedgerEntry}
     {id : Nat} {entry : ColdWildcardLedgerEntry} (read : (before ++ [born])[id]? = some entry) :
     before[id]? = some entry ∨ (id = before.length ∧ entry = born) := by
@@ -157,7 +137,6 @@ theorem ColdWildcardLedgerAlignment.accept_held
 #print axioms ColdWildcardOccurrenceRun.with_held_birth
 #print axioms ColdWildcardBirthAction.erase_prior
 #print axioms ColdWildcardBirthStep.keeps_occurrence
-#print axioms ColdWildcardBirthRun.accepted_ids
 #print axioms ColdWildcardBirthRun.accepted_occurrence
 #print axioms ColdWildcardLedgerAlignment.accept_held
 

@@ -19,29 +19,6 @@ local notation "UdpTakes" mem =>
 local notation "UdpUnblock" mem =>
   Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem
 
-/-- After a native sync the tracked wildcard is still queued, with one event for its
-new check, and the pull history is the old one. -/
-theorem ColdWildcardSyncOutcome.pulled_state
-    {mem : memory.Memory UM U P Rows Addr}
-    {cfg : Cfg} {facts : Udp.Host.Facts} {n : Usize} {u : UdpState}
-    {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem} {occ : ColdWildcardOccurrence}
-    {pos : Nat} {phase : ColdWildcardPhase} {wcLog : List ColdWildcardEvent}
-    {live : UdpLiveCfg}
-    (sync : ColdWildcardSyncOutcome mem cfg facts n u l h occ pos phase wcLog live)
-    (idle : u.send_error = none) :
-    ∃ events wildcard,
-      ColdWildcardPulledState mem cfg facts n occ (wcLog ++ [wildcard]) u (l ++ events) h false := by
-  cases sync with
-  | promotedHeld events _ state =>
-    obtain ⟨_, _, queued⟩ := state
-    exact ⟨events, _, .queued queued (Or.inr rfl) idle⟩
-  | stayedUnchecked events _ _ state =>
-    obtain ⟨_, _, queued⟩ := state
-    exact ⟨events, _, .queued queued (Or.inl rfl) idle⟩
-  | lostFallbackToUnchecked events _ _ state =>
-    obtain ⟨_, _, queued⟩ := state
-    exact ⟨events, _, .queued queued (Or.inl rfl) idle⟩
-
 /-- Read a native arrival at the actual returned UDP state in either stage. -/
 theorem ColdWildcardPulledState.arrive
     {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
@@ -87,7 +64,6 @@ theorem ColdWildcardPulledState.unblocked
     cases Library.ok_inj (returned.symm.trans native)
     exact .refused out
 
-#print axioms ColdWildcardSyncOutcome.pulled_state
 #print axioms ColdWildcardPulledState.arrive
 #print axioms ColdWildcardPulledState.unblocked
 

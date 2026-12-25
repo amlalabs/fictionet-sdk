@@ -160,7 +160,6 @@ public import FictionetLayerUdp.Groups.Udp_prepare_unspecified
 public import FictionetLayerUdp.Groups.Udp_first_boots
 public import FictionetLayerUdp.Groups.Udp_set_sizes
 public import FictionetLayerUdp.Groups.Udp_held_source
-public import FictionetLayerUdp.Groups.Udp_awaits_source
 public import FictionetLayerUdp.Groups.Udp_refuse
 public import FictionetLayerUdp.Groups.Udp_unsendable
 public import FictionetLayerUdp.Groups.Udp_queue_failed_v6_loop

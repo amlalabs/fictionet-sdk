@@ -199,9 +199,4 @@ theorem admitted_original_empty_routes_from_new_at_reached_clock
 
 end OriginalEmptyRouteConstructor
 
-#print axioms NativeMixedDeferredCalls.toEmptyRoutePublicSequence
-#print axioms EmptyRoutePublicSequence.recorded_empty_route_calls
-#print axioms EmptyRoutePublicSequence.recorded_calls
-#print axioms admitted_original_empty_routes_from_new_at_reached_clock
-
 end StackGlue.Poll

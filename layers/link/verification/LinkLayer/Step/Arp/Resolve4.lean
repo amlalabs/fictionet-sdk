@@ -305,6 +305,15 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                           simpa [ArpFailureAttemptHistory, n_new, roundRow, original] using (prior.2 positive').2
                         · have zero : n_new.sent.val = 0 := by simp [n_new, roundRow, original]
                           omega
+                case nbArpCounted =>
+                  rw [hs'_nb]
+                  exact inv.nb_arp_counted.set hn_get fun open_ => by simp [n_new, roundRow, open_]
+                case nbHoldEnds =>
+                  rw [show s'.now = s.now by rw [hs'_f], show s'.unreachable_ms = s.unreachable_ms by rw [hs'_f], hs'_nb]
+                  refine HoldEnds.set inv.nb_hold_ends hn_get (roundRow_failed _ _) fun _ counted => ?_
+                  by_cases original : isPending n1.kept
+                  · exact ⟨original, by simp [n_new, roundRow, original], by simp [n_new, roundRow, original]⟩
+                  · simp [n_new, roundRow, original] at counted
                 case nbArpWaiting =>
                   exact fun row member unresolved => by
                       rw [hs'_nb] at member
@@ -693,6 +702,12 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       · exact inv.nb_arp_attempts row old unresolved
                       · have zero : n_new.sent.val = 0 := by simp [n_new]
                         omega
+                case nbArpCounted =>
+                  rw [hs'_nb]
+                  exact inv.nb_arp_counted.set hold_get fun open_ => absurd (by rw [open_]; rfl) notWaiting
+                case nbHoldEnds =>
+                  rw [show s'.now = s.now by rw [hs'_f], show s'.unreachable_ms = s.unreachable_ms by rw [hs'_f], hs'_nb]
+                  exact HoldEnds.set inv.nb_hold_ends hold_get rfl fun _ counted => by simp [n_new] at counted
                 case nbArpWaiting =>
                   exact fun row member unresolved => by
                       rw [hs'_nb] at member

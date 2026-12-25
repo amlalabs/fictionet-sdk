@@ -29,33 +29,6 @@ theorem refresh_ipv4_bootstrap_udp_frame
   cases (Library.ok_pair_inj run).2
   rfl
 
-/-- Native acquisition preparation conditionally synchronizes sockets, then
-refreshes the flag on that same returned table. -/
-theorem coldWildcardMany_prepare_sockets_bootstrap_of_run
-    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (addresses : UdpAddressesLawful udp) {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
-    {n : Usize} {at_ : iface.InterfaceOf R MB} {before after : Socks} {active : Bool}
-    {history : ColdWildcardEgressHistory}
-    (valid : StackUdpSourcesValid at_.stack)
-    (initial : history.At udp c₀ facts₀ n before)
-    (run : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp at_ before = ok (active, after)) :
-    history.Reaches udp c₀ facts₀ n after := by
-  unfold iface.InterfaceOf.prepare_sockets_bootstrap at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨synced, prepare, refresh⟩ := Library.bind_ok_inv run
-  have udpEq := refresh_ipv4_bootstrap_udp_frame refresh
-  have prepared : history.Reaches udp c₀ facts₀ n synced := by
-    split at prepare
-    · exact coldWildcardMany_sync_sockets_of_run storage addresses valid initial prepare
-    · cases Library.ok_inj prepare
-      exact ColdWildcardEgressHistory.reaches_self initial
-  obtain ⟨reached, added, live, addedEq⟩ := prepared
-  refine ⟨reached, added, ?_, addedEq⟩
-  unfold ColdWildcardEgressHistory.At at *
-  rw [udpEq]
-  exact live
-
 /-- The actual stack acquisition switch changes IP only. It records the
 exact routed model and API observation at the returned state and keeps the
 clock needed by the subsequent native receive. -/
@@ -88,7 +61,6 @@ theorem coldWildcardIngress_set_acquiring4
     exact lower.clock⟩
 
 #print axioms refresh_ipv4_bootstrap_udp_frame
-#print axioms coldWildcardMany_prepare_sockets_bootstrap_of_run
 #print axioms coldWildcardIngress_set_acquiring4
 
 end StackGlue.Poll

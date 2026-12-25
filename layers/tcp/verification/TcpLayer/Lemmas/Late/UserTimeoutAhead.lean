@@ -28,8 +28,8 @@ theorem user_timeout_ahead (rel : TcpTopRel mem laws config key cookieKey device
   have reached : row.incarnation.user_timeout_at.val ≤ max s.clock.val (callTime now) := by omega
   have ticks : TcpEffect.TickRuns row (TcpLayerStepClock.effNow s now) :=
     Or.inr ⟨by rw [TcpLayerStepClock.effNow_val]; omega, armed⟩
-  obtain ⟨-, wake, -⟩ :=
-    TcpLayerTopTimersQuiet.prepare_none_quiet_of_tick mem now rel run at_ row slot fun _ => ticks
+  obtain ⟨wake, -⟩ :=
+    (TcpLayerTopTimersQuiet.prepare_none_quiet_of_tick mem now rel run at_ row slot).2 fun _ => ticks
   have far : max s.clock.val (callTime now) < seq.FAR.val := by
     have clock := rel.clock_inv.clock_lt_far
     have := seq.FAR_val

@@ -24,6 +24,18 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {own cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {h : List LayerEv}
 
+/-- What two readings count to a connection before the same tail shows the sender the same. -/
+theorem fronts_view {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net₁ net₂ : Network}
+    {tolPpm : Nat} {cfg : EndpointConfig} {a₁ a₂ : Agreed} {front₁ front₂ rest₁ rest₂ : List (Entry Msg)}
+    {again₁ again₂ : Bool} {offer₁ offer₂ : Nat → List (Option Bool)} {handed₁ handed₂ cookie₁ cookie₂ : Bool}
+    (trace₁ : EndpointTraceUntimed cfgOf secret net₁ tolPpm cfg a₁ (front₁ ++ rest₁) again₁ offer₁ handed₁ cookie₁)
+    (trace₂ : EndpointTraceUntimed cfgOf secret net₂ tolPpm cfg a₂ (front₂ ++ rest₂) again₂ offer₂ handed₂ cookie₂)
+    (one : Uniq.Front front₁) (two : Uniq.Front front₂) : SameView a₁ a₂ front₁ front₂ := by
+  obtain ⟨-, -, -, -, -, -, -, -, samples₁, -⟩ := id trace₁
+  obtain ⟨-, -, -, -, -, -, -, -, samples₂, -⟩ := id trace₂
+  exact (front_view (a₂ := a₁) samples₁ trace₁.loss_detected trace₁.congestion_records one).trans
+    (front_view (a₂ := a₁) samples₂ trace₂.loss_detected trace₂.congestion_records two).symm
+
 /-- The last logs of two readings have the same events. They end with one tail, after fronts that start no timer and
 show the sender the same. -/
 theorem fronts_alike (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -46,16 +58,11 @@ theorem fronts_alike (rel : TcpTopRel mem laws config key cookieKey deviceMtu s 
     clean (rel.opened.first _) (Uniq.passiveFirst_of_hostRules reads.2 _)
     (Uniq.activeNoPassiveIcmp_of_hostReads reads named (rel.opened.first _)) (rel.opened.timer _)
     last₀ last (.inl tcb₀) (.inl tcb)
-  obtain ⟨-, -, -, -, -, -, -, -, samples₀, -⟩ := id trace₀
-  obtain ⟨-, -, -, -, -, -, -, -, samples, -⟩ := id trace
   exact ⟨same_events (reads₀.1 _ named) (reads.1 _ named) (TcpLayerReceiveGives.stays_of_logged reads rel.only_logged _)
       (rows.reopen_no_syn_data _ named) (rows.listen_start_clean _ named) clean (rel.opened.first _)
       (Uniq.passiveFirst_of_hostRules reads.2 _) last₀ last (.inl tcb₀) (.inl tcb),
     front₁, front₂, tail, log₁, log₂, one, two,
-    (front_view (a₂ := inc₀.agreed) (log₁ ▸ samples₀) (log₁ ▸ trace₀.loss_detected)
-      (log₁ ▸ trace₀.congestion_records) one).trans
-    (front_view (a₂ := inc₀.agreed) (log₂ ▸ samples) (log₂ ▸ trace.loss_detected)
-      (log₂ ▸ trace.congestion_records) two).symm⟩
+    fronts_view (log₁ ▸ trace₀) (log₂ ▸ trace) one two⟩
 
 /-- The connection has a row. The row's log has the events of `inc`'s, the same text sent and the same CLOSE called, and
 both shift the window alike. -/

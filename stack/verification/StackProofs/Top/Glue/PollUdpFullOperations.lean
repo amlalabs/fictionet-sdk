@@ -628,49 +628,6 @@ theorem udp_eth_step_full_bootstrap_broadcast_link_eq
   obtain ⟨hMac, hLinkEq⟩ := LinkNextHop.broadcast_sent medium hHop hRound noCache sendTo
   exact ⟨hInit, hProto, hMac, hLinkEq⟩
 
-/-- Concise both-media framing and device-denial corollary for any native
-`InterfaceOf.udp_step` returning `.Full` (zero extra lower-prepare, quiet, or
-`DeviceTransmitExact` premise). -/
-theorem udp_step_full_frame_and_tx_trace
-    (isIp : Bool) (driver : device.Device D)
-    (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
-    {set set' : UdpFullSockets TM UM TE UE B G C O U P Rows Addr}
-    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s ts dev set =
-      ok (.Full, s', dev', set')) :
-    TxDeviceTrace driver ts dev [] dev' ∧
-    LowerDeviceOutcome driver ts dev .Full none dev' ∧
-    s'.now = s.now ∧
-    s'.stack.ip = s.stack.ip ∧
-    s'.stack.last_now = s.stack.last_now ∧
-    s'.stack.link_due = s.stack.link_due ∧
-    s'.stack.turn = layer.Turn.Second ∧
-    s'.stack.link.now = s.stack.link.now ∧
-    s'.stack.link.due = s.stack.link.due ∧
-    s'.stack.link.arp_due = s.stack.link.arp_due ∧
-    s'.stack.link.medium = s.stack.link.medium ∧
-    set'.tcp = set.tcp ∧
-    set' = { set with udp := { set.udp with udp := set'.udp.udp } } ∧
-    (∃ unit, (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare
-      set.udp.udp s.stack.last_now = ok (some unit, set'.udp.udp)) := by
-  cases udp_step_full_operations isIp driver tcp udp step with
-  | bareIp _ unit _ _ _ _ _ _ udpOffer _ _ _ _ _ _ _ _ _ _ _ _ _ _ txTrace outcome stateWrite socketsWrite =>
-    subst stateWrite; subst socketsWrite
-    exact ⟨txTrace, outcome, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨unit, udpOffer⟩⟩
-  | ethernet _ unit _ _ linkNext _ _ _ _ _ _ _ _ udpOffer _ _ _ _ _ _ linkFrame _ _ _ _ _ _ _ _ _ txTrace outcome stateWrite socketsWrite =>
-    subst stateWrite; subst socketsWrite
-    have hLinkFields :
-        linkNext.now = s.stack.link.now ∧
-        linkNext.due = s.stack.link.due ∧
-        linkNext.arp_due = s.stack.link.arp_due ∧
-        linkNext.medium = s.stack.link.medium := by
-      rcases linkFrame with hEq | ⟨_, hRun⟩
-      · rw [← hEq]; exact ⟨rfl, rfl, rfl, rfl⟩
-      · cases hRun; exact ⟨rfl, rfl, rfl, rfl⟩
-    exact ⟨txTrace, outcome, rfl, rfl, rfl, rfl, rfl, hLinkFields.1, hLinkFields.2.1,
-      hLinkFields.2.2.1, hLinkFields.2.2.2, rfl, rfl, ⟨unit, udpOffer⟩⟩
-
 end UdpFullOperations
 
 #print axioms udp_prepare_some_frame
@@ -680,6 +637,4 @@ end UdpFullOperations
 #print axioms udp_ip_step_full_network_header
 #print axioms udp_eth_step_full_network_header
 #print axioms udp_eth_step_full_bootstrap_broadcast_link_eq
-#print axioms udp_step_full_frame_and_tx_trace
-
 end StackGlue.Poll

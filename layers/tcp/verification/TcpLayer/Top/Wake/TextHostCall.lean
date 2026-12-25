@@ -136,17 +136,49 @@ private theorem call_kept (laws : TcpStorageLaws mem)
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj inner
       exact host_call_kept laws host
 
+private theorem TextSince.of_rests_kept (from_ : TextSince mem s nm since)
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (kept : RowsRel mem (fun _ => RestKept) s s')
+    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
+    (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since := by
+  refine from_.of_rows rel' waited fun i old row slot slot' called _ rests => ?_
+  obtain ⟨_, prior, kept⟩ := kept.back i row slot'
+  obtain rfl := SlotSome.unique slot prior
+  exact (kept (waited.before rel rel' slot called).1).resolve_left
+    (fun closed => by have := closed ▸ rests.opened; simp [TcpEffect.Opened] at this) since
+
+/-- A SEND on a row of the table. -/
+theorem TextSince.of_send_in_place (from_ : TextSince mem s nm since)
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {at_ count : Usize} {urgent : Bool}
+    {row : conn.Conn Bf Rn} {answer} {back : Option (conn.Conn Bf Rn) → Rw}
+    (place : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
+    (ran : user.Conn.send_written_urgent
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row count urgent = ok answer)
+    (written : s'.rows = back (some answer.2))
+    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
+    (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since :=
+  from_.of_rests_kept rel (.of_write laws place written (fun _ => .refl) fun _ => .inr (.of_send ran)) rel' waited
+
+/-- A read on a row of the table. -/
+theorem TextSince.of_consume_in_place (from_ : TextSince mem s nm since)
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {at_ count : Usize}
+    {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (place : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
+    (ran : user.Conn.consume
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row count = ok row')
+    (written : s'.rows = back (some row'))
+    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
+    (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since :=
+  from_.of_rests_kept rel (.of_write laws place written (fun _ => .refl) fun _ => .inr (.of_consume ran)) rel' waited
+
 /-- A call of the application. -/
 theorem TextSince.of_host_call (from_ : TextSince mem s nm since)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {q : TcpSettleCall} {a : TcpSettleAnswer}
     (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now q = ok (a, s'))
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
-    (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since := by
+    (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since :=
   have ⟨_, _, ⟨n, count, _⟩, _⟩ := from_
-  refine from_.of_rows rel' waited fun i old row slot slot' called _ rests => ?_
-  obtain ⟨_, prior, kept⟩ := (call_kept laws ⟨n, count⟩ run).back i row slot'
-  obtain rfl := SlotSome.unique slot prior
-  exact (kept (waited.before rel rel' slot called).1).resolve_left
-    (fun closed => by have := closed ▸ rests.opened; simp [TcpEffect.Opened] at this) since
+  from_.of_rests_kept rel (call_kept laws ⟨n, count⟩ run) rel' waited
 
 end TcpTop

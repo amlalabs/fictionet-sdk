@@ -1,0 +1,101 @@
+import LinkLayer.Top.Called.NeverDeferred
+import LinkLayer.Top.WaitsAfterPrepare
+import StackProofs.Top.Glue.PollEgressLinkClockLeaves
+import StackProofs.Top.Glue.PollLowerCrossed
+import StackProofs.Top.Glue.PollPublicLinkPrepared
+import StackProofs.Top.Glue.PutOffWaits
+
+/-! # What IP put off, Link still waits for: a step below the transports
+
+The one place where a wait starts. IP offers its first message, Link has to look the hop up first, and IP keeps the
+message until the time Link named or, where it named none, until Link's wake or its progress. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open LinkLayerTop IpLayerTop
+open StackDriven.Prepare (linkTakes ipTakes)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll.PutOffWaits
+
+variable {p : PublicProfile} {b : PublicBase p} {s mid : Stack p.R p.MB} {plan : Option tx.LowerStep}
+  {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
+
+/-- A new wait: Link had nothing to do, and IP put its message off to `retry`. -/
+private theorem start {there link headed waiting next : StackDriven.LinkState}
+    {ip offered after : StackDriven.IpState p.R p.MB} {now : U64}
+    {unit : layer.Header (fictionet_interface_packets.Frame U32)} {first retry : layer.Retry} {o}
+    (related : LinkRelated b there) (idle : linkTakes.LayerInst.prepare there now = ok (none, link))
+    (called : LinkCalled 4#usize False link) (clock : link.now = now) (low : now.val < U64.max / 2)
+    (ready : (ipTakes p.R p.MB).LayerInst.prepare ip now = ok (some unit, offered))
+    (later : linkTakes.LayerInst.header link unit.requested = ok (.Later, headed))
+    (wanted : linkTakes.LayerInst.want_retry headed now unit.requested = ok (some first, waiting))
+    (again : linkTakes.LayerInst.prepare waiting now = ok (o, next))
+    (kept : (ipTakes p.R p.MB).LayerInst.deferred_for offered now retry = ok after)
+    (chosen : retry = first ∨
+      first = .OnLowerProgress ∧ ∃ wake, linkTakes.LayerInst.wake next = ok wake ∧ retry = .At wake) :
+    PutOffWaits b.medium next after := by
+  have put {t hop} := deferred_for_put_off (t := t) (hop := hop) StackDriven.ipMem_laws ready kept
+  have linkRelated := related.prepare idle
+  have medium := linkRelated.medium.symm.trans (later_ethernet later)
+  refine ⟨(put (t := now) (hop := [])).1, fun _ => medium, fun hop t waits => ?_⟩
+  obtain ⟨to_, until_⟩ := put.2.mp waits
+  have headedRelated := linkRelated.header later
+  have never := called.never_deferred
+  subst clock
+  obtain ⟨timed, untimed⟩ := asked_waits called never ((related.ethernet medium).idle idle (by simp [never]) low) low le_rfl
+    (addrOf_v4_eq to_) later wanted again (headedRelated.ethernet medium)
+    ((headedRelated.want (want_of_want_retry _ wanted)).ethernet medium)
+  rcases chosen with rfl | ⟨is, wake, wakes, rfl⟩
+  · cases retry with
+    | At w => exact .inl (timed w rfl t (until_ w rfl))
+    | OnLowerProgress => exact .inr ⟨(untimed rfl).1, fun _ => put.2.mpr ⟨to_, nofun⟩⟩
+  · exact .inl ((untimed is).2 wake wakes t (until_ wake rfl))
+
+/-- Preparing the next frame of Link or IP. -/
+private theorem prepared {there : StackDriven.LinkState} (held : PutOffWaits b.medium s.link s.ip)
+    (related : LinkRelated b there)
+    (same : linkTakes.LayerInst.prepare s.link s.last_now = linkTakes.LayerInst.prepare there s.last_now)
+    (called : LinkCalled 4#usize False s.link) (clock : s.link.now ≤ s.last_now) (low : s.last_now.val < U64.max / 2)
+    (ran : ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed) : PutOffWaits b.medium mid.link mid.ip := by
+  cases ran with
+  | idle link ip => exact (held.ip (.prepare StackDriven.ipMem_laws ip)).link (.prepare link)
+  | link link ip =>
+    rw [ip]
+    exact held.link (.prepare link)
+  | ip link ip now_ _ =>
+    exact ((held.ip (.prepare StackDriven.ipMem_laws ip)).link (.prepare link)).link (.header now_)
+  | refused link ip refused dropped again =>
+    exact ((((held.ip (.prepare StackDriven.ipMem_laws ip)).ip (.unsent dropped)).link (.prepare link)).link
+      (.header refused)).link (.prepare again)
+  | deferred link ip later wanted again kept _ chosen =>
+    refine start related (same ▸ link) (called.prepare link) ?_ low ip later wanted again kept chosen
+    have least := prepare_now_ge link
+    have most := link_prepare_clock_le link clock le_rfl
+    exact UScalar.eq_of_val_eq (by omega)
+
+/-- **A step below the transports keeps the wait.** -/
+theorem lower_step {i : p.Iface} {m : PublicModel p} {stack : Stack p.R p.MB} {now : time.Instant} {dev dev' : p.D}
+    {went : iface.Went} (held : PutOffWaits m.base.medium i.stack.link i.stack.ip) (reached : PublicLowerReached p i m)
+    (run : iface.egress.InterfaceOf.lower_step p.driver i.stack now dev = ok (went, stack, dev')) :
+    PutOffWaits m.base.medium stack.link stack.ip := by
+  obtain ⟨_, staged⟩ := reached.lower.staged reached.unlimited_ready reached.maxTime
+  obtain ⟨_, _, _, crossed⟩ := lower_step_crossed reached run
+  obtain ⟨_, related, same⟩ := staged.prepared
+  have free := set_receive_limit_eq StackEffect.Tx.linkMem i.stack.link core.num.Usize.MAX
+  have prepared {mid plan linkCrossed ipCrossed}
+      (ran : ColdWildcardLowerPrepared (unlimitedStack i.stack) mid plan linkCrossed ipCrossed) :
+      PutOffWaits m.base.medium mid.link mid.ip :=
+    prepared (s := unlimitedStack i.stack) (held.link (.set_receive_limit free)) related same
+      (reached.called.set_receive_limit free) reached.ready.linkClock (stack_time_half reached.maxTime) ran
+  suffices PutOffWaits m.base.medium (unlimitedStack stack).link stack.ip from
+    this.link (.set_receive_limit (set_receive_limit_eq StackEffect.Tx.linkMem _ stack.link.receive_limit))
+  cases crossed with
+  | nothing ran | full ran => exact prepared ran
+  | link ran _ _ _ emitted _ progress =>
+    exact ((prepared ran).link (.emit emitted)).timed (.lower_progress progress) (lower_progress_put_off progress) id
+  | ip ran _ _ _ emitted _ wrapped => exact ((prepared ran).ip (.emit emitted)).link (.wrap wrapped)
+
+#print axioms lower_step
+
+end StackGlue.Poll.PutOffWaits

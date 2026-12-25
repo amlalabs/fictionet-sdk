@@ -88,7 +88,4 @@ theorem public_udp_send_slice_ready_observation
   exact ⟨_, table', body', nativeReadyTake_step body.agrees ready.resolution fresh atCurrent,
     requested, ready.sendOf.reported, df.symm.trans (congrArg Udp.Host.udpDfMode dfExact), rfl, rfl⟩
 
-#print axioms RetainedSendOf.current_ordinary_acceptance
-#print axioms public_udp_send_slice_ready_observation
-
 end StackGlue.Poll

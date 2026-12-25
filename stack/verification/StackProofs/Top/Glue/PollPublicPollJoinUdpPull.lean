@@ -250,11 +250,9 @@ theorem PublicUdpOn.pull {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUd
       · exact at_.refuses_source free emptied queued head (event := .named (.refuse t.occ why)) rfl
           (by rw [clear]; exact state)
     | wildcard t =>
-      obtain ⟨none_, state⟩ | ⟨none_, _, _, state⟩ | ⟨rfl, _, state⟩ :=
-        st.pull_wildcard storage free queued head select run
+      obtain ⟨none_, state⟩ | ⟨why, rfl, state⟩ := st.pull_wildcard storage free queued head select run
       · exact stays none_ state
-      · exact stays none_ state
-      · exact at_.refuses_source free emptied queued head (event := .refuseWildcard t.occ 0 .DoesNotFit) rfl
+      · exact at_.refuses_source free emptied queued head (event := .refuseWildcard t.occ 0 why) rfl
           (by rw [clear]; exact state)
 
 #print axioms PublicUdpOn.pull
