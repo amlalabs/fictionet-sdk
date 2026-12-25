@@ -30,9 +30,7 @@ private theorem evolvedStep_ring {e : IpEvolvedEv} (hs : IpEvolvedStep c₀ st e
   | routed _ _ _ _ => obtain ⟨_, _, _, _, _, _, step, rfl⟩ := hs; exact (step_counts step).2
   | taken _ _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, step, rfl⟩ := hs; exact takenStep_ring step
   | routedWrap4 _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hc⟩ := hs
-    rcases hc with ⟨_, ⟨_, step, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨_, step, rfl⟩, _, _, rfl⟩ <;>
-      exact (step_counts step).2
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := hs; exact (step_counts step).2
   | routedWrap6 _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := hs; exact (step_counts step).2
   | commit _ => obtain ⟨_, rfl⟩ := hs; rfl

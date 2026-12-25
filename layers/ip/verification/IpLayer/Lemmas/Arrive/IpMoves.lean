@@ -124,7 +124,7 @@ variable {a b c : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 theorem before (first : IpMoves mem now a b) (next : LinkMoves mem now b c) : LinkMoves mem now a c :=
   ⟨(first.reported _ _).trans next.moves, by rw [← first.kept.2]; exact next.places⟩
 
-theorem after (first : LinkMoves mem now a b) (next : IpMoves mem now b c) : LinkMoves mem now a c := by
+theorem after (first : LinkMoves mem now a b) (next : IpMoves mem now b c learns) : LinkMoves mem now a c learns := by
   obtain ⟨config, six⟩ := next.kept
   refine ⟨?_, by rw [six]; exact first.places⟩
   rw [config, six]; exact first.moves.trans next

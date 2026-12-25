@@ -52,8 +52,8 @@ theorem IpMoves.progressed {before : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {learns
   · rw [cleared] at ran; cases Library.ok_inj ran
     exact ⟨moves.host, moves.slots, moves.deferral.trans (.inr ⟨rfl, rfl⟩)⟩
 
-theorem ip_lower_progress_moves
+theorem ip_lower_progress_moves {learns : Prop}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem ip = ok ip') :
-    IpMoves mem now ip ip' := IpMoves.progressed (learns := fun _ => False) (.refl _) ran
+    IpMoves mem now ip ip' learns := IpMoves.progressed (learns := fun _ => learns) (.refl _) ran
 
 end IpLayerMoves
