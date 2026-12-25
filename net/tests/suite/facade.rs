@@ -182,7 +182,7 @@ fn a_connection_through_every_tcp_call() {
     // SYN-SENT: "Queue for processing after entering ESTABLISHED state."
     assert_eq!(a.tcp(&client).status().unwrap().state, State::SynSent);
     assert_eq!(a.tcp_mut(&client).recv(&mut [0; 4]), Ok(0));
-    assert_eq!(a.tcp(&client).peek_slice(&mut [0; 4]), Ok(0));
+    assert_eq!(a.tcp_mut(&client).peek_slice(&mut [0; 4]), Ok(0));
     assert_eq!(a.tcp(&client).peek(4), Ok(&[][..]));
     assert_eq!(a.tcp(&client).fill_buf(), Err(Error::WouldBlock));
     assert_eq!(
@@ -256,6 +256,61 @@ fn a_connection_through_every_tcp_call() {
     settle(&mut a, &mut da, &mut b, &mut db, 4);
     a.close(client).unwrap();
     b.close(listener).unwrap();
+}
+
+/// 3,000 octets ready, 1,596 of them before the end of the receive buffer.
+/// `consume` takes what a call showed, in one step or several, across the
+/// end too, and refuses one octet more. `recv_with` takes at most the run it
+/// lent, even when `peek_slice` showed more.
+#[test]
+fn consume_takes_what_was_shown_and_no_more() {
+    let (mut a, mut da, mut b, mut db) = world();
+    let mut listener = b.listen(80).unwrap();
+    let to = server_end(80);
+    let (client, server) = connect(&mut a, &mut da, &mut b, &mut db, &mut listener, to);
+    let data: Vec<u8> = (0..5500_u32).map(|i| i as u8).collect();
+    let mut out = [0; 4096];
+    assert_eq!(a.tcp_mut(&client).send(&data[..3000]), Ok(3000));
+    settle(&mut a, &mut da, &mut b, &mut db, 2);
+    assert_eq!(b.tcp_mut(&server).recv(&mut out[..2500]), Ok(2500));
+    settle(&mut a, &mut da, &mut b, &mut db, 300);
+    assert_eq!(a.tcp_mut(&client).send(&data[3000..]), Ok(2500));
+    // The last short segment waits for the ACK of the others.
+    settle(&mut a, &mut da, &mut b, &mut db, 301);
+    settle(&mut a, &mut da, &mut b, &mut db, 600);
+    assert_eq!(b.tcp(&server).status().unwrap().recv_queue, 3000);
+
+    // The first run alone was shown.
+    let mut s = b.tcp_mut(&server);
+    assert_eq!(s.fill_buf().unwrap(), &data[2500..4096]);
+    assert_eq!(s.consume(1597), Err(Error::InvalidCount));
+    assert_eq!(s.recv_with(|d| (d.len() + 1, ())), Err(Error::InvalidCount));
+
+    // Both runs, all but the last 100 octets.
+    assert_eq!(s.peek_slice(&mut out[..2900]), Ok(2900));
+    assert_eq!(out[..2900], data[2500..5400]);
+    assert_eq!(s.peek_slice(&mut out[..1]), Ok(1), "a shorter look");
+    assert_eq!(s.consume(2901), Err(Error::InvalidCount));
+    assert_eq!(
+        s.recv_with(|d| (d.len() + 1, ())),
+        Err(Error::InvalidCount),
+        "past the run it lent"
+    );
+    // A valid recv_with takes within the run and lowers what stays shown: 2,895 left.
+    assert_eq!(
+        s.recv_with(|d| (5, d[..5].to_vec())),
+        Ok(data[2500..2505].to_vec())
+    );
+    assert_eq!(s.consume(2896), Err(Error::InvalidCount));
+    // A receive takes shown octets too: 2,890 stay shown.
+    assert_eq!(s.recv(&mut out[..5]), Ok(5));
+    assert_eq!(out[..5], data[2505..2510]);
+    assert_eq!(s.consume(2891), Err(Error::InvalidCount));
+    assert_eq!(s.consume(90), Ok(()));
+    assert_eq!(s.consume(2801), Err(Error::InvalidCount));
+    assert_eq!(s.consume(2800), Ok(()));
+    assert_eq!(s.recv(&mut out), Ok(100));
+    assert_eq!(out[..100], data[5400..]);
 }
 
 #[test]
@@ -847,9 +902,9 @@ fn views_read_through_a_shared_borrow() {
     settle(&mut a, &mut da, &mut b, &mut db, 2);
     let net: &OwnedNet = &b;
     assert_eq!(net.tcp(&server).peek(16).unwrap(), b"hi");
-    let mut out = [0; 4];
-    assert_eq!(net.tcp(&server).peek_slice(&mut out).unwrap(), 2);
     assert_eq!(net.tcp(&server).fill_buf().unwrap(), b"hi");
+    let mut out = [0; 4];
+    assert_eq!(b.tcp_mut(&server).peek_slice(&mut out).unwrap(), 2);
 }
 
 /// A client of `a` whose SYN reached `b`'s listener on `port` and whose
