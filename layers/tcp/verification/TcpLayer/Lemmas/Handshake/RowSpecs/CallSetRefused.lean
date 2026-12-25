@@ -504,8 +504,8 @@ theorem apply_setting_spec {B E : Type}
     rw [conn.Conn.apply_setting_eq]
     dsimp only
     rw [conn.Conn.set_r2_eq]
-    exact ⟨_, rfl, { settingPreserves_refl c with
-      owes_mono := fun owed => Bool.or_eq_true_iff.mpr (.inl owed) }, rfl, rfl, rfl, rfl⟩
+    have owes {b : Bool} (owed : c.owes = true) : (c.owes || b) = true := Bool.or_eq_true_iff.mpr (.inl owed)
+    exact ⟨_, rfl, { settingPreserves_refl c with owes_mono := owes, still_due := .imp_left owes }, rfl, rfl, rfl, rfl⟩
   | R1Ms ms => exact ⟨c, rfl, settingPreserves_refl c, rfl, rfl, rfl, rfl⟩
   | FinTimeoutMs ms =>
     rw [conn.Conn.apply_setting_eq]
