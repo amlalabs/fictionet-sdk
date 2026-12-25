@@ -228,6 +228,11 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     /// source the host does not hold now, or one left to a host with no
     /// address of its family now, is refused (`unheld`). A send that leaves
     /// its source to the host goes from the one chosen here (`sourced`).
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the call fused in the caller's loop"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn ends_now<const R: usize, const MB: usize>(
         &self,
         stack: &Stack<R, MB>,
@@ -547,6 +552,11 @@ const fn left_to_host(bound: Option<Address>, permission: Bootstrap, to: &UdpTo)
 /// Of the addresses the host holds now, the one to send to `remote` from (RFC
 /// 1122 sections 3.3.4.3 and 4.1.3.5, RFC 6724 section 5), if it holds one of
 /// the family.
+#[allow(
+    clippy::inline_always,
+    reason = "keeps the send fused in the caller's loop"
+)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn chosen<const R: usize, const MB: usize>(
     stack: &Stack<R, MB>,
     remote: Address,
@@ -570,25 +580,32 @@ fn chosen<const R: usize, const MB: usize>(
 /// `to`, sent from a socket bound to `bound`, with its source `chosen` when it
 /// leaves it to the host and the host has one. It is chosen once, at the call,
 /// as Linux chooses it in `sendmsg`.
+#[allow(
+    clippy::inline_always,
+    reason = "keeps the send fused in the caller's loop"
+)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn sourced<const R: usize, const MB: usize>(
     stack: &Stack<R, MB>,
     bound: Option<Address>,
     permission: Bootstrap,
     to: &UdpTo,
 ) -> UdpTo {
-    let to = UdpTo {
+    let named = UdpTo {
         remote: to.remote,
         local: named(to),
     };
-    if !left_to_host(bound, permission, &to) {
-        return to;
-    }
-    match chosen(stack, to.remote.address) {
-        Some(source) => UdpTo {
-            remote: to.remote,
-            local: Some(source),
-        },
-        None => to,
+    let local = if left_to_host(bound, permission, &named) {
+        match chosen(stack, to.remote.address) {
+            Some(source) => Some(source),
+            None => named.local,
+        }
+    } else {
+        named.local
+    };
+    UdpTo {
+        remote: to.remote,
+        local,
     }
 }
 

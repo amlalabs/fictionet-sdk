@@ -33,16 +33,15 @@ def sockets.udp_calls.sourced
   (permission : fictionet_layer_udp.Bootstrap) («to» : sockets.udp.UdpTo) :
   Result sockets.udp.UdpTo
   := do
-  let o ← sockets.udp_calls.named «to»
+  let «local» ← sockets.udp_calls.named «to»
   let b ←
-    sockets.udp_calls.left_to_host bound permission
-      { «to» with «local» := o }
+    sockets.udp_calls.left_to_host bound permission { «to» with «local» }
   if b
   then
-    let o1 ← sockets.udp_calls.chosen stack «to».remote.address
-    match o1 with
-    | none => ok { «to» with «local» := o }
-    | some _ => ok { «to» with «local» := o1 }
-  else ok { «to» with «local» := o }
+    let o ← sockets.udp_calls.chosen stack «to».remote.address
+    match o with
+    | none => ok { «to» with «local» }
+    | some _ => ok { «to» with «local» := o }
+  else ok { «to» with «local» }
 
 end fictionet_stack

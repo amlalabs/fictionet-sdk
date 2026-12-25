@@ -297,6 +297,7 @@ const fn listed6(list: &[u128], address: u128) -> bool {
 /// Prefers an exact match, then the longest matching connected prefix, then
 /// the first valid unicast interface address.
 #[must_use]
+#[inline]
 pub const fn select_source4(addresses: &[Cidr4], len: usize, destination: u32) -> Option<u32> {
     let limit = if len < addresses.len() {
         len

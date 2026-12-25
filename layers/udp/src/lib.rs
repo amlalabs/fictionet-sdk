@@ -801,6 +801,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
     /// checked source (`checked4`, `checked6`): its bound address, or
     /// unspecified when it is bound to every one.
     #[must_use]
+    #[inline]
     pub const fn source_of(&self, local: &Address) -> SourceCheck {
         if matches!(self.bootstrap, Bootstrap::Acquiring)
             && matches!(*local, Address::V4(a) if u32::from_be_bytes(a) == 0)
