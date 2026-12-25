@@ -47,7 +47,7 @@ const DST6: [u8; 16] = [0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
 fn ones_complement(chunks: &[&[u8]]) -> u16 {
     let mut sum = 0u32;
     for bytes in chunks {
-        for pair in bytes.chunks_exact(2) {
+        for pair in bytes.as_chunks::<2>().0 {
             sum += u32::from(u16::from_be_bytes([pair[0], pair[1]]));
         }
     }
@@ -105,16 +105,7 @@ fn half6(id: u8, last: bool) -> Vec<u8> {
     packet.extend_from_slice(&SRC6);
     packet.extend_from_slice(&DST6);
     let offset_and_flags = if last { [0, 8] } else { [0, 1] };
-    packet.extend_from_slice(&[
-        17,
-        0,
-        offset_and_flags[0],
-        offset_and_flags[1],
-        0,
-        0,
-        0,
-        id,
-    ]);
+    packet.extend_from_slice(&[17, 0, offset_and_flags[0], offset_and_flags[1], 0, 0, 0, id]);
     if last {
         packet.extend_from_slice(&udp[8..]);
     } else {
@@ -141,7 +132,13 @@ fn read_after_six(six: bool, step_us: i64) -> Vec<Vec<u8>> {
     };
     net.set_ip_addrs(&[cidr]).unwrap();
     let socket = net.bind_udp(PORT).unwrap();
-    let make = |id, last| if six { half6(id, last) } else { half4(id, last) };
+    let make = |id, last| {
+        if six {
+            half6(id, last)
+        } else {
+            half4(id, last)
+        }
+    };
     let packets = (1..=6).map(|id| make(id, false)).chain([make(5, true)]);
     for (n, packet) in packets.enumerate() {
         wire.waiting = Some(packet);
