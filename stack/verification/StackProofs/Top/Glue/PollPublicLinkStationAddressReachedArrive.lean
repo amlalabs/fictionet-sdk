@@ -1,3 +1,4 @@
+import StackProofs.Lemmas.OctetReads
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Arp
 import LinkLayer.Lemmas.Arp.Emit
@@ -27,17 +28,6 @@ private theorem index_read {s : Slice U8} {i : Usize} {v : U8} (run : Slice.inde
   cases Library.ok_inj (read.symm.trans run)
   exact ⟨inside, by rw [value, getElem!_pos s.val i.val inside]⟩
 
-private theorem slice_index_eq (sl : Slice U8) (i : Usize) (hi : i.val < sl.val.length) :
-    Slice.index_usize sl i = ok sl.val[i.val]! := by
-  obtain ⟨byte, read, rfl⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec sl i hi)
-  simpa only [getElem!_pos sl.val i.val hi] using read
-
-private theorem array_index_eq (a : Std.Array U8 6#usize) (i : Usize) (hi : i.val < 6) :
-    Array.index_usize a i = ok a.val[i.val]! := by
-  have bound : i.val < a.val.length := by rw [a.property]; exact hi
-  obtain ⟨byte, read, rfl⟩ := LinkStationSend.ok_of_spec (Array.index_usize_spec a i (by simpa [Array.length] using hi))
-  simpa only [getElem!_pos a.val i.val bound] using read
-
 private theorem unicast4_here_spec (s : ArrayLink) (b : Slice U8) :
     Link.unicast4_here Mem s b = ok (decide
       (60 ≤ b.val.length ∧ b.val.length ≤ 1996 ∧
@@ -52,8 +42,8 @@ private theorem unicast4_here_spec (s : ArrayLink) (b : Slice U8) :
     by_cases envelope : b.val.length ≤ 1996
     · have max : Slice.len b ≤ ENVELOPE := by simpa [ENVELOPE] using envelope
       rw [ite_eq_left min, ite_eq_left max]
-      have index (i : Usize) (di : i.val < 14) := slice_index_eq b i (by omega)
-      simp (disch := decide) only [index, array_index_eq, Std.bind_ok, lift, length, envelope,
+      have index (i : Usize) (di : i.val < 14) := OctetReads.slice_index_eq b i (by change i.val < b.val.length; omega)
+      simp (disch := decide) only [index, OctetReads.array_index_eq, Std.bind_ok, lift, length, envelope,
         true_and, ok.injEq]
       apply Bool.eq_iff_iff.mpr
       simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
