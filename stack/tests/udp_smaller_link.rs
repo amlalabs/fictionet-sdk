@@ -2,7 +2,7 @@
 //! interface of a smaller link MTU. Each datagram that no longer fits is
 //! refused at its socket's turn, and that socket reads the size that goes:
 //! none for IPv6 on a link under 1280 octets (RFC 8200 section 5). A set
-//! that was never polled takes no datagram past UDP's own Length field.
+//! that was never polled takes no datagram that is too long for the link.
 
 use std::collections::VecDeque;
 
@@ -58,8 +58,8 @@ const SOCKETS: usize = 4;
 const ENTRIES: usize = 4;
 const PAYLOAD: usize = 8192;
 
-/// A set of UDP sockets alone, whose queues hold `payload` octets.
-fn sockets(payload: usize) -> SocketSet<HeapTcp, HeapUdp> {
+/// A set of UDP sockets alone.
+fn sockets() -> SocketSet<HeapTcp, HeapUdp> {
     let tcp_config = fictionet_layer_tcp::Config {
         connections: 0,
         receive_bytes: 512,
@@ -77,7 +77,7 @@ fn sockets(payload: usize) -> SocketSet<HeapTcp, HeapUdp> {
         [1; 32],
     )
     .expect("a TCP layer");
-    let queue = || Queue::new(vec![Meta::EMPTY; ENTRIES], vec![0; payload]);
+    let queue = || Queue::new(vec![Meta::EMPTY; ENTRIES], vec![0; PAYLOAD]);
     let row = || Socket {
         port: 0,
         deferred: false,
@@ -94,7 +94,7 @@ fn sockets(payload: usize) -> SocketSet<HeapTcp, HeapUdp> {
         &fictionet_layer_udp::Config {
             sockets: SOCKETS,
             entries: ENTRIES,
-            payload_bytes: payload,
+            payload_bytes: PAYLOAD,
         },
         &HostConfig {
             ephemeral_key: [2; 32],
@@ -114,7 +114,7 @@ fn sockets(payload: usize) -> SocketSet<HeapTcp, HeapUdp> {
             tcp_receive: 512,
             tcp_send: 512,
             udp_entries: ENTRIES,
-            udp_payload: payload,
+            udp_payload: PAYLOAD,
         },
     )
     .expect("a set")
@@ -233,7 +233,7 @@ fn settle(
 /// 20), and none for socket 3. The polls come only when `poll_at` asks.
 #[test]
 fn datagrams_too_long_for_the_new_link_tell_their_sockets_and_those_behind_them_go() {
-    let mut set = sockets(PAYLOAD);
+    let mut set = sockets();
     let (mut wide, mut wide_wire) = on_link(1500);
     assert!(wide.set_ip_addrs(&[held(Address::V4(LOCAL), 24), held(v6(1), 64)]));
     wide.poll(Instant::ZERO, &mut wide_wire, &mut set);
@@ -297,7 +297,7 @@ fn datagrams_too_long_for_the_new_link_tell_their_sockets_and_those_behind_them_
 #[test]
 fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source() {
     const OTHER: [u8; 4] = [10, 0, 0, 9];
-    let mut set = sockets(PAYLOAD);
+    let mut set = sockets();
     let (mut wide, mut wide_wire) = on_link_with(1500, &[LOCAL, OTHER], &[]);
     wide.poll(Instant::ZERO, &mut wide_wire, &mut set);
     let [first, second] = [1000, 1001].map(|port| {
@@ -351,21 +351,20 @@ fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source()
     assert_eq!(set.udp_mut().take_error(second), Ok(None));
 }
 
-/// Before the set takes a link's sizes, a datagram is held to the 65,535
-/// octets its Length field and IP's own can tell: 65,507 of data over IPv4
-/// (RFC 768; RFC 791 section 3.1), 65,527 over IPv6 (RFC 8200 section 3).
+/// A set that was never polled holds a datagram to the interface it is
+/// queued on: 1472 octets of data over IPv4 on a link of 1500, 1452 over IPv6.
 #[test]
-fn a_set_never_polled_queues_no_datagram_past_the_length_field() {
+fn a_set_never_polled_queues_no_datagram_past_the_link() {
     let (mut iface, _) = on_link(1500);
     assert!(iface.set_ip_addrs(&[held(Address::V4(LOCAL), 24), held(v6(1), 64)]));
-    for (address, source, most) in [(PEER, Address::V4(LOCAL), 65_507), (v6(2), v6(1), 65_527)] {
-        let mut set = sockets(1 << 17);
-        let h = set.add_udp().expect("a free row");
-        let local = ListenEndpoint {
-            address: None,
-            port: 1000,
-        };
-        set.udp_mut().bind(h, local).expect("bound");
+    let mut set = sockets();
+    let h = set.add_udp().expect("a free row");
+    let local = ListenEndpoint {
+        address: None,
+        port: 1000,
+    };
+    set.udp_mut().bind(h, local).expect("bound");
+    for (address, source, most) in [(PEER, Address::V4(LOCAL), 1472), (v6(2), v6(1), 1452)] {
         let to = UdpTo {
             remote: Endpoint {
                 address,

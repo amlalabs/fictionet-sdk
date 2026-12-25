@@ -391,7 +391,9 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         udp.udp.source4 = v4;
         udp.udp.source6 = v6;
         UM::set_addresses(&mut udp.udp.addresses, self.stack.addresses());
-        udp.set_sizes(s4, s6);
+        // A queued datagram that no longer fits is refused at its socket's
+        // turn (`pull_once`).
+        udp.udp.set_sizes(s4, s6);
         udp.udp.check_sources();
         socket_set.tcp.host.set_device_mtu(self.cx.device_ip_mtu);
         let acquiring = socket_set.has_ipv4_bootstrap();
