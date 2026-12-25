@@ -52,7 +52,7 @@ theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
     refine { at_.lower with
       ready, maxTime, timeRead, lower := ?_, sources := ?_, anyIpCopied := ?_, owed := ?_, medium := ?_, marked := ?_
       deviceMtu := ?_, installed := ?_, called := StackStep.keeps_linkCalled (.untouched (by rw [stack])) at_.lower.called
-      held := at_.lower.held.same_link (by rw [stack]) (by rw [stack]) (by rw [stack]) (by rw [cx]) changed }
+      held := at_.lower.held.same_link (by rw [stack]) (by rw [stack]) (by rw [stack]) (by rw [cx]) changed (by rw [stack]) }
     · obtain ⟨_, advanced⟩ := maintenanceClock_iff.mpr (maintenanceClock_iff.mp ⟨_, advance⟩).unlimited
       exact ColdWildcardLowerAt.advance_time
         (before := { before.ifaceState with stack := unlimitedStack before.ifaceState.stack })

@@ -19,10 +19,15 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
+/-- The ordered IPv6 CIDRs configured in IP, with assignment and deprecation read separately. -/
+def ipConfiguredCidrs6 (ip : StackDriven.IpState R MB) : List (List UInt8 × Nat) :=
+  (ip.host.six.addresses.val.take ip.host.six.len.val).map IpLayerSend.cidr6Of
+
 /-- The stack and the interface hold the addressing `a` last applied. -/
 structure AppliedHeld (s : iface.InterfaceOf R MB) (a : iface.Addressing) : Prop where
   link : LinkGiven s.stack.link a
   addrs4 : liveAddrs4 s.stack.ip = requested4 a
+  configured6 : ipConfiguredCidrs6 s.stack.ip = (requested6 a).map IpLayerSend.cidr6Of
   gateway4 : liveGateway4 s.stack.ip = a.routing.gateway4
   context : AddressesHeld s.cx
   /-- Only the routes shown may be newer. -/
@@ -62,9 +67,11 @@ theorem AppliedHeld.of_same (held : AppliedHeld before a)
     (addrs4 : liveAddrs4 after.stack.ip = liveAddrs4 before.stack.ip := by rfl)
     (gateway4 : liveGateway4 after.stack.ip = liveGateway4 before.stack.ip := by rfl)
     (context : after.cx = { before.cx with ports := after.cx.ports } := by rfl)
-    (changed : after.changed = before.changed := by rfl) : AppliedHeld after a where
+    (changed : after.changed = before.changed := by rfl)
+    (configured6 : ipConfiguredCidrs6 after.stack.ip = ipConfiguredCidrs6 before.stack.ip := by rfl) : AppliedHeld after a where
   link := ⟨link4.trans held.link.addrs4, by rw [broadcasts]; exact held.link.broadcasts, fun x => (addrs6 x).trans (held.link.addrs6 x)⟩
   addrs4 := addrs4.trans held.addrs4
+  configured6 := configured6.trans held.configured6
   gateway4 := gateway4.trans held.gateway4
   context := held.context.of_same (congrArg (·.addressing) context) (congrArg (·.given_addrs) context)
     (congrArg (·.given_routes) context)
@@ -78,8 +85,9 @@ theorem AppliedHeld.same_link (held : AppliedHeld before a) (link : after.stack.
     (addrs4 : liveAddrs4 after.stack.ip = liveAddrs4 before.stack.ip := by rfl)
     (gateway4 : liveGateway4 after.stack.ip = liveGateway4 before.stack.ip := by rfl)
     (context : after.cx = { before.cx with ports := after.cx.ports } := by rfl)
-    (changed : after.changed = before.changed := by rfl) : AppliedHeld after a :=
-  held.of_same (by rw [link]) (by rw [link]) (fun _ => by rw [link]) (by rw [link]) addrs4 gateway4 context changed
+    (changed : after.changed = before.changed := by rfl)
+    (configured6 : ipConfiguredCidrs6 after.stack.ip = ipConfiguredCidrs6 before.stack.ip := by rfl) : AppliedHeld after a :=
+  held.of_same (by rw [link]) (by rw [link]) (fun _ => by rw [link]) (by rw [link]) addrs4 gateway4 context changed configured6
 
 /-- The layers hold what an accepted configuration asked for, once the interface shows it. -/
 private theorem of_accepted (ran : Stack.configure before.stack requested.v4 requested.n4 requested.v6 requested.n6
@@ -88,11 +96,17 @@ private theorem of_accepted (ran : Stack.configure before.stack requested.v4 req
     (context : AddressesHeld after.cx) : AppliedHeld after requested := by
   obtain ⟨stages⟩ := Stack_configure_native_stages ran
   obtain ⟨_, owes⟩ := ready.owed
+  have post := (stack_configure_post_commit_native stages ready.bounds owes).1
   exact {
     link := stages.gives ready fits
     addrs4 := (stages.ip_holds4 ready.bounds).1.trans
       (List.take_of_length_le ((List.length_take_le _ _).trans (fits.four.trans_eq ready.four.symm)))
-    gateway4 := (stack_configure_post_commit_native stages ready.bounds owes).1.gateway4Eq
+    configured6 := by
+      have size : requested.v6.val.length = 8 := requested.v6.property
+      rw [ipConfiguredCidrs6, post.sixAddrsEq, post.sixLenEq, requested6]
+      congr 1
+      exact List.take_eq_take_iff.mpr (by simp [size])
+    gateway4 := post.gateway4Eq
     context
     addresses := by rw [shown]
     routing := fun _ => by rw [shown]
@@ -104,7 +118,7 @@ theorem AppliedHeld.addressing_of_clear (held : AppliedHeld before a) (clear : b
     before.cx.addressing = a := by
   calc
     before.cx.addressing = { a with routing := before.cx.addressing.routing } := held.addresses
-    _ = a := by rw [held.routing clear]; cases a; rfl
+    _ = a := by rw [held.routing clear]
 
 /-- Link holds the addresses shown, and the tables have a place for each. -/
 theorem AppliedHeld.shown (held : AppliedHeld before a) : LinkGiven before.stack.link before.cx.addressing ∧

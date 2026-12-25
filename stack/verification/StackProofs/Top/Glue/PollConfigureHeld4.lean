@@ -164,7 +164,7 @@ theorem Settled4.all {asked held : List U32} (settled : Settled4 asked held) (fe
   · refine settled.ordered.trans (List.filter_eq_self.mpr fun address member => ?_)
     simpa using (settled.whole address member).resolve_right four
 
-private theorem eraseDups_nodup (count : Nat) : ∀ asked : List U32, asked.length ≤ count → asked.eraseDups.Nodup := by
+theorem eraseDups_nodup (count : Nat) : ∀ asked : List U32, asked.length ≤ count → asked.eraseDups.Nodup := by
   induction count with
   | zero => intro asked none; rw [List.length_eq_zero_iff.mp (Nat.le_zero.mp none)]; simp
   | succ count ih =>

@@ -1,3 +1,4 @@
+import IpLayer.Top.Runs.Addresses
 import StackProofs.Effect.ArrayPrefix
 import StackProofs.Top.Glue.PollAppliedHeld
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInit
@@ -54,6 +55,9 @@ theorem AppliedHeld.start {D : Type} {driver : device.Device D} {address : Optio
     addrs4 := by
       rw [← Library.ok_inj whole] at front
       simpa [liveAddrs4, requested4, iface.Addressing.NONE, Array.val_to_slice] using front
+    configured6 := by
+      rw [ipConfiguredCidrs6, ← IpLayerTop.configuredOf_cidrs, ← ip.six.configured]
+      simp [IpLayerBuild.initialWholeState, RfcFormIpReading.ipSixOf, requested6, iface.Addressing.NONE]
     gateway4 := by simp [liveGateway4, ip.cfgEq, initStackIpConfig, iface.Addressing.NONE, given.Routing.NONE]
     context := .new new
     addresses := by rw [facts.addressingNone]
