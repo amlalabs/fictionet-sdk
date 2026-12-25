@@ -1,5 +1,6 @@
 import LinkLayer.Step.DisabledV6Eth.Arrive
 import LinkLayer.Lemmas.Arp.LearnClock
+import LinkLayer.Lemmas.Arp.Clock
 import LinkLayer.Step.Arp.Learned
 import LinkLayer.Step.DisabledV6Eth.Mtu
 import LinkLayer.Top.Form.DisabledV6.Clock
@@ -17,6 +18,10 @@ open LinkEffect LinkLayerState LinkLayerTop LinkLayerArp LinkLayerDisabledV6Eth
 set_option autoImplicit false
 
 namespace LinkLayerForm
+
+theorem arp_keeps_now {s out : ArrayLink} {now : U64} {packet : Slice U8}
+    (ran : Link.arp Mem s now packet = ok out) : out.now = s.now :=
+  clock_of_clockParts (arp_clockParts ran)
 
 theorem learn_neighbour4_frame {s next : ArrayLink} {address : U32} {mac : Std.Array U8 6#usize}
     {now : U64} {merged : Bool} (ran : Link.learn Mem s address mac now .Yes .No = ok (merged, next)) :

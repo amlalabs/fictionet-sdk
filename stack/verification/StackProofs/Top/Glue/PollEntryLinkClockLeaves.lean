@@ -5,7 +5,7 @@ import CoreProofs.Lemmas.Loop.Admissible
 import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Top.Glue.PollEgressLinkClockLeaves
 import LinkLayer.Effect.Arrive
-import LinkLayer.Lemmas.Arp.Clock
+import LinkLayer.Top.Form.Setters.LearnStep
 import LinkLayer.Effect.ArpFrame
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.RouterAdvertised
@@ -165,60 +165,6 @@ theorem link_request_keeps_now {s s' : ArrayLink} {now : U64}
             cases Library.ok_inj h
             exact (owe_up_work_le 0#u64 hs5).now.trans h4
           · cases Library.ok_inj h; exact h4
-
-private theorem link_learn_keeps_now {s s' : ArrayLink} {addr : U32}
-    {mac : Std.Array U8 6#usize} {now : U64} {ins : fictionet_layer_link.Insert}
-    {ann : fictionet_layer_link.Announced} {b : Bool}
-    (h : fictionet_layer_link.Link.learn Mem s addr mac now ins ann = ok (b, s')) :
-    s'.now = s.now :=
-  LinkLayerArp.clock_of_clockParts (LinkLayerArp.learn_clockParts h)
-
-private theorem link_arp_keeps_now {s s' : ArrayLink} {now : U64} {p : Slice U8}
-    (h : fictionet_layer_link.Link.arp Mem s now p = ok s') : s'.now = s.now := by
-  unfold fictionet_layer_link.Link.arp at h
-  obtain ⟨r, -, h⟩ := Library.bind_ok_inv h
-  cases r with
-  | Err _ => cases Library.ok_inj h; rfl
-  | Ok _ =>
-    iterate 2 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-    split at h
-    · cases Library.ok_inj h; rfl
-    · split at h
-      · cases Library.ok_inj h; rfl
-      · iterate 5 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-        split at h
-        · cases Library.ok_inj h; rfl
-        · iterate 2 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-          obtain ⟨g1, -, h⟩ := Library.bind_ok_inv h
-          cases g1 with
-          | true => cases Library.ok_inj h; rfl
-          | false =>
-            obtain ⟨g2, -, h⟩ := Library.bind_ok_inv h
-            cases g2 with
-            | true => cases Library.ok_inj h; rfl
-            | false =>
-              obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-              obtain ⟨⟨merged, s1⟩, hl1, h⟩ := Library.bind_ok_inv h
-              simp only [Std.uncurry_apply_pair] at h
-              have h1 := link_learn_keeps_now hl1
-              obtain ⟨ours, -, h⟩ := Library.bind_ok_inv h
-              cases ours with
-              | false => cases Library.ok_inj h; exact h1
-              | true =>
-                obtain ⟨s2, hs2, h⟩ := Library.bind_ok_inv h
-                have h2 : s2.now = s.now := by
-                  cases merged with
-                  | true => cases Library.ok_inj hs2; exact h1
-                  | false =>
-                    obtain ⟨⟨_, s3⟩, hl2, hs2⟩ := Library.bind_ok_inv hs2
-                    cases Library.ok_inj hs2
-                    exact (link_learn_keeps_now hl2).trans h1
-                obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-                split at h
-                · obtain ⟨⟨_, s3⟩, howe, h⟩ := Library.bind_ok_inv h
-                  cases Library.ok_inj h
-                  exact (same_now_eq (LinkEffect.owe_keeps_parts Mem howe .now (by decide))).trans h2
-                · cases Library.ok_inj h; exact h2
 
 private theorem routers_changed_keeps_now {s s' : ArrayLink} {count : U64}
     (h : fictionet_layer_link.discovery.Link.routers_changed Mem s count = ok s') : s'.now = s.now := by
@@ -424,7 +370,7 @@ private theorem link_client_keeps_now {s s' : ArrayLink} {from_ : Std.Array U8 6
         exact LinkEffect.arp_frame_preserves (P := fun st => st.now = s.now) rfl
           (fun prev ht => (timers_work_le 0#u64 ht).now.trans prev)
           (fun prev hpr => (prune_owed_work_le 0#u64 hpr).now.trans prev)
-          (fun prev ha => (link_arp_keeps_now ha).trans prev) harp
+          (fun prev ha => (LinkLayerForm.arp_keeps_now ha).trans prev) harp
       · cases (Library.ok_pair_inj h).2; rfl
     | some _ =>
       dsimp only at h
