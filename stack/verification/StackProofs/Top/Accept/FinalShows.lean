@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.ArpShown
 import StackProofs.Top.Accept.FinalOpenShows
 import StackProofs.Top.Accept.FinalOpenSettings
 import StackProofs.Top.Accept.FinalOpenWakes
@@ -27,7 +28,7 @@ import StackProofs.Top.Accept.LinkGivenRecord
 
 What came on record in one call of a program is what the program, the device and the clock saw, from
 what stands before the call. Proved fields: `frames`, `carried`, `link`, `ip`, `asked`, `clock`,
-`tcpClock`; of
+`tcpClock`, `arp`; of
 `settings` every field but `learns`; `inForce` for every call but the polls (from
 `RecordsHold` after the call); of `polled` the fields `link`, `tcp` and `ip` of `WakesFor`; and `reads`.
 Every other field is an open lemma of a FinalOpen file, so this
@@ -127,7 +128,7 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
     rw [← c.stood.with_.holds.medium, ← c.stood.with_.holds.mtu] at bound
     exact bound
   cause := FinalOpen.cause c
-  arp := FinalOpen.arp c
+  arp := arp_shown c.stood.with_.reached c.saw c.ordered c.there c.stood.medium c.stood.settings.held.limit c.ran items
   sources := FinalOpen.sources c
   stale := FinalOpen.stale c
   messages := FinalOpen.messages c

@@ -28,7 +28,8 @@ def wentOf : Passed → Option (List U8)
   | .went frame => some frame
   | .came _ => none
 
-private theorem ofWire_injective : Function.Injective _root_.Link.ofWire := by
+/-- An octet as Link's rules write it is that octet. -/
+theorem ofWire_injective : Function.Injective _root_.Link.ofWire := by
   intro a b h
   unfold _root_.Link.ofWire at h
   have hb : a.bv = b.bv := by
@@ -122,6 +123,16 @@ private theorem forall₂_rest {α β : Type} {R : α → β → Prop} {a a' : L
     simp only [List.cons_append, List.forall₂_cons] at both
     exact ih both.2
 
+/-- The frames handed down in a call stand for the frames the rules made in it. -/
+theorem made_of_kept {cfg : _root_.Link.Calls.Config} {log more : List LinkConfigEv} {events seen : List LinkEv}
+    (before : Kept (linkConfigRfc cfg) _root_.Link.Calls.linkReading log events)
+    (after : Kept (linkConfigRfc cfg) _root_.Link.Calls.linkReading (log ++ more) (events ++ seen)) :
+    List.Forall₂ _root_.Link.Calls.linkReading.down (downs seen) ((linkConfigRfc cfg).madeDown more) := by
+  have both := after.down
+  unfold Machines.Rfc.madeDown at both ⊢
+  rw [downs_append, List.flatMap_append] at both
+  exact forall₂_rest before.down both
+
 /-- **The packets of a call are in its frames.** `log`, `events` are Link's log and what crossed
 before the call; `more`, `seen` what the call added; `wrote` the frames the call handed down. -/
 theorem carried_of_kept {cfg : _root_.Link.Calls.Config} {medium : fictionet_layer_link.Medium}
@@ -138,12 +149,7 @@ theorem carried_of_kept {cfg : _root_.Link.Calls.Config} {medium : fictionet_lay
     have both := after.above
     rw [List.flatMap_append, tookAbove_append, List.nil_append, before.above] at both
     exact List.append_cancel_left both
-  have made : List.Forall₂ _root_.Link.Calls.linkReading.down (downs seen) ((linkConfigRfc cfg).madeDown more) := by
-    have both := after.down
-    unfold Machines.Rfc.madeDown at both ⊢
-    rw [downs_append, List.flatMap_append] at both
-    exact forall₂_rest before.down both
-  rw [took, ← taken_read events seen, ← written_read made, written] at rules
+  rw [took, ← taken_read events seen, ← written_read (made_of_kept before after), written] at rules
   exact InFrames.of_map ofWire_injective rules
 
 #print axioms carried_of_kept
