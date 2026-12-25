@@ -113,8 +113,8 @@ theorem arrive_row_with_ack_state (row c1 next : conn.Conn B E) (key : Std.Array
   obtain ⟨hopen, hne, htw, -, -, -⟩ := ackState_facts hst
   rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec _ _ _ _ row c1 key d seg bytes net sp dp
     false twOffers now htick hopen] at hrw
-  obtain ⟨X, hrw, rfl⟩ := TcpEffect.thenWaits_inv hrw
-  refine ⟨X, ?_, rfl⟩
+  obtain ⟨X, hrw, same⟩ := TcpEffect.thenWaits_inv hrw
+  refine ⟨X, ?_, same⟩
   have fresh := TcpLayerTopDataArriveAck.arrive_time_wait_syn_freshness_ne bR bM eR eM c1 seg twOffers htw
   obtain ⟨cb, hcb⟩ : ∃ cb, arrive.Conn.crossing_awaited bR bM eR eM c1 = ok cb :=
     ⟨_, TcpEffect.crossing_awaited_read bR bM eR eM c1⟩

@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
+import TcpLayer.Lemmas.Timers.Waited
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Reached
@@ -465,7 +466,7 @@ theorem take_general_synSent_drop_quiet
         sg bytes stepped.agreed.receive_shift ack hlift noReset noSyn
         (fun hasAck => (Bool.or_eq_false_iff.mp ((check hasAck).trans noReset)).1)
         (fun hasAck => (Bool.or_eq_false_iff.mp ((check hasAck).trans noReset)).2)
-  rw [hleaf, TcpEffect.thenWaits_ok, waitedRow_syn sameUna] at harr
+  rw [hleaf, TcpEffect.thenWaits_ok, waitedRow_syn (row := { stepped with owes := true }) sameUna] at harr
   obtain ⟨rows', took, count, lookup, other⟩ := take_general_synSent_quiet_none_of_arrival
     mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst hnow oldClock hwake htw noReset
     (fun ticked _ _ => no_opening_reset_of_flags mem ticked i sg decoded.options.mss drop.1) harr
@@ -611,7 +612,7 @@ theorem take_general_synSent_ack_reply_reset
         stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
         sg bytes stepped.agreed.receive_shift ack ackSet lift hbad hunsent
       simpa only [noRst, Bool.false_eq_true, ↓reduceIte] using run
-  rw [bad, TcpEffect.thenWaits_ok, waitedRow_syn sameUna] at arrived
+  rw [bad, TcpEffect.thenWaits_ok, waitedRow_syn (row := replyRow) sameUna] at arrived
   obtain ⟨rowsTick, back, ends, present, ecr, take, rowMut, count, other, endRead, stamp⟩ :=
     take_general_synSent_quiet_front_of_lookup (wouldReset := true) mem laws s net bytes sy ce now
       hdec hseg hign hfind hslot hst hnow oldClock hwake htw (by
