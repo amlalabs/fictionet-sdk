@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Deadlines
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
 
@@ -26,6 +27,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
+open TcpLayerTopTimersRowEmitResidual (keepAliveDeadline_lt_far userTimeoutDeadline_lt_far)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
@@ -81,7 +83,6 @@ theorem arm_idle_full_spec {B E : Type}
       (min c.timers.time_wait.val (min c.timers.ack.val idle1.val))) := by
     simpa only [conn.Conn.timers, Nat.min_assoc, Nat.min_left_comm, Nat.min_comm] using hw0
   have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
-  have hfar_num : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   have hcl : c.state = .Closed ∨ c.state = .Listen →
       ka = seq.FAR ∧ ut = seq.FAR ∧ idle1 = seq.FAR := by
     intro hst
@@ -105,39 +106,14 @@ theorem arm_idle_full_spec {B E : Type}
       have hle : ka.val ≤ seq.FAR.val := by rw [hfar_val]; scalar_tac
       have hne_v : ka.val ≠ seq.FAR.val := fun hv => hka_ne (UScalar.eq_of_val_eq hv)
       omega
-    have hdl := hka_dl
-    unfold keepAliveDeadline at hdl
-    dsimp only at hdl
-    split_ifs at hdl with hnc
-    · exact False.elim (by omega)
-    all_goals
-      push Not at hnc
-      obtain ⟨hka_f, helig_ne, hmax_eq, howed_ne⟩ := hnc
-      have hst_or : c.state = .Established ∨ c.state = .CloseWait ∨ c.state = .FinWait2 := by
-        cases hst : c.state <;> simp [hst] at helig_ne ⊢
-      have hft : HasFourTuple c.state := by rcases hst_or with h | h | h <;> simp [HasFourTuple, h]
-      have howed_no : c.keep_alive_owed = conn.KeepAlive.No := by
-        cases hko : c.keep_alive_owed <;> simp [hko] at howed_ne ⊢
-      have hpos : 1 ≤ c.keep_alive_ms.val := by
-        rcases hka_ms with h | h
-        · exact False.elim (hka_f h)
-        · exact h.1
-      have hfar_gt0 : 0 < seq.FAR.val := by rw [hfar_num]; decide
-      have hkaf_lt : c.keep_alive_from.val < ka.val := by
-        rw [hdl] at hka_lt ⊢
-        by_cases hp : 0 < c.probes_unanswered.val
-        · have hintvl_pos : 1 ≤ c.settings.keep_alive_intvl_ms.val ∨ 1 ≤ c.rtt.rto.val := by
-            rcases hintvl_or with h0 | h1 | h2
-            · rw [h0] at hp; cases hp
-            · exact Or.inl h1
-            · exact Or.inr (h2 hft)
-          have hstep_pos : 1 ≤ max c.settings.keep_alive_intvl_ms.val (min c.rtt.rto.val seq.FAR.val) := by
-            rcases hintvl_pos with h1 | h2
-            · exact le_trans h1 (le_max_left _ _)
-            · exact le_trans (le_min h2 hfar_gt0) (le_max_right _ _)
-          omega
-        · omega
-      exact ⟨hka_f, howed_no, hst_or, hmax_eq, (htimes hft).1, hkaf_lt⟩
+    rw [hka_dl] at hka_lt ⊢
+    have hft : HasFourTuple c.state := by
+      unfold keepAliveDeadline at hka_lt
+      cases hst : c.state <;> simp [hst, HasFourTuple] at hka_lt ⊢
+    obtain ⟨hka_f, howed, hst, hmax, later⟩ := keepAliveDeadline_lt_far c hka_lt
+      (fun on => (hka_ms.resolve_left on).1)
+      (fun probed => (hintvl_or.resolve_left fun none_ => by simp [none_] at probed).imp_right (· hft))
+    exact ⟨hka_f, howed, hst, hmax, (htimes hft).1, later⟩
   have hut_post : c.idle = conn.Idle.On → ut ≠ seq.FAR →
       c.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c.state ∧
       ¬ (c.send.window = 0#u64 ∧ c.probe_answered = conn.Answered.Yes ∧ c.send.una ≠ c.send.iss) ∧
@@ -148,66 +124,13 @@ theorem arm_idle_full_spec {B E : Type}
       have hle : ut.val ≤ seq.FAR.val := by rw [hfar_val]; scalar_tac
       have hne_v : ut.val ≠ seq.FAR.val := fun hv => hut_ne (UScalar.eq_of_val_eq hv)
       omega
-    have hdl := hut_dl
-    unfold userTimeoutDeadline at hdl
-    dsimp only at hdl
-    split_ifs at hdl with hnc1 hnc2 hlt_um hho hz hleft hka2
-    · exact False.elim (by omega)
-    · exact False.elim (by omega)
-    · exact False.elim (by omega)
-    · push Not at hnc1
-      obtain ⟨hut_f, hinact_ne⟩ := hnc1
-      have hft : HasFourTuple c.state := by
-        cases hst : c.state <;> simp [hst, HasFourTuple] at hinact_ne ⊢
-      have hpos : 1 ≤ c.user_timeout_ms.val := by
-        rcases hut_ms with h | h
-        · exact False.elim (hut_f h)
-        · exact h.1
-      have hnot_pa : ¬ (c.send.window = 0#u64 ∧ c.probe_answered = conn.Answered.Yes ∧ c.send.una ≠ c.send.iss) := by
-        rintro ⟨hw0, hpa, hne_iss⟩
-        exact hnc2 ⟨hw0, by simp [hpa], by simp [hne_iss]⟩
-      exact ⟨hut_f, hft, hnot_pa, Or.inl hlt_um, c.outstanding_since.val, (htimes hft).2.1, by omega⟩
-    · push Not at hnc1
-      obtain ⟨hut_f, hinact_ne⟩ := hnc1
-      have hft : HasFourTuple c.state := by
-        cases hst : c.state <;> simp [hst, HasFourTuple] at hinact_ne ⊢
-      have hpos : 1 ≤ c.user_timeout_ms.val := by
-        rcases hut_ms with h | h
-        · exact False.elim (hut_f h)
-        · exact h.1
-      have hnot_pa : ¬ (c.send.window = 0#u64 ∧ c.probe_answered = conn.Answered.Yes ∧ c.send.una ≠ c.send.iss) := by
-        rintro ⟨hw0, hpa, hne_iss⟩
-        exact hnc2 ⟨hw0, by simp [hpa], by simp [hne_iss]⟩
-      have hle_os : min (c.outstanding_since.val + c.user_timeout_ms.val) seq.FAR.val ≤ ut.val := by
-        rw [hdl]; exact Nat.le_max_left _ _
-      exact ⟨hut_f, hft, hnot_pa, Or.inl hlt_um, c.outstanding_since.val, (htimes hft).2.1, by omega⟩
-    · push Not at hnc1
-      obtain ⟨hut_f, hinact_ne⟩ := hnc1
-      have hft : HasFourTuple c.state := by
-        cases hst : c.state <;> simp [hst, HasFourTuple] at hinact_ne ⊢
-      have hpos : 1 ≤ c.user_timeout_ms.val := by
-        rcases hut_ms with h | h
-        · exact False.elim (hut_f h)
-        · exact h.1
-      have hnot_pa : ¬ (c.send.window = 0#u64 ∧ c.probe_answered = conn.Answered.Yes ∧ c.send.una ≠ c.send.iss) := by
-        rintro ⟨hw0, hpa, hne_iss⟩
-        exact hnc2 ⟨hw0, by simp [hpa], by simp [hne_iss]⟩
-      exact ⟨hut_f, hft, hnot_pa, Or.inl hlt_um, c.outstanding_since.val, (htimes hft).2.1, by omega⟩
-    · push Not at hnc1
-      obtain ⟨hut_f, hinact_ne⟩ := hnc1
-      have hft : HasFourTuple c.state := by
-        cases hst : c.state <;> simp [hst, HasFourTuple] at hinact_ne ⊢
-      have hpos : 1 ≤ c.user_timeout_ms.val := by
-        rcases hut_ms with h | h
-        · exact False.elim (hut_f h)
-        · exact h.1
-      have hnot_pa : ¬ (c.send.window = 0#u64 ∧ c.probe_answered = conn.Answered.Yes ∧ c.send.una ≠ c.send.iss) := by
-        rintro ⟨hw0, hpa, hne_iss⟩
-        exact hnc2 ⟨hw0, by simp [hpa], by simp [hne_iss]⟩
-      have hle_lh : min (c.last_heard.val + c.user_timeout_ms.val) seq.FAR.val ≤ ut.val := by
-        rw [hdl]; exact Nat.le_max_left _ _
-      exact ⟨hut_f, hft, hnot_pa, Or.inr hka2, c.last_heard.val, (htimes hft).2.2, by omega⟩
-    · exact False.elim (by omega)
+    rw [hut_dl] at hut_lt ⊢
+    have hft : HasFourTuple c.state := by
+      unfold userTimeoutDeadline at hut_lt
+      cases hst : c.state <;> simp [hst, HasFourTuple] at hut_lt ⊢
+    obtain ⟨hut_f, -, hnot_pa, hwait, later⟩ := userTimeoutDeadline_lt_far c hut_lt hft
+      (fun on => (hut_ms.resolve_left on).1)
+    exact ⟨hut_f, hft, hnot_pa, hwait, _, (Nat.min_le_left _ _).trans (htimes hft).2.1, later⟩
   refine ⟨ka, ut, idle1, w, harm, hmin, hw, hcl, hka_ow, hoff, hka_dl, hut_dl,
     fun hut_ne => by
       have hidle_on : c.idle = conn.Idle.On := by
