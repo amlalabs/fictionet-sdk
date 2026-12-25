@@ -55,7 +55,7 @@ inductive UdpSendSliceCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
       (found : udpSendEnds udp before st entry.df_mode row to_ (Slice.len data) =
         ok (.Ok (loc, to_.remote.address, check)))
-      (held : check = .Unspecified ∨ udpStackHolds st loc = true)
+      (goes : udpSourceRefused st row.bootstrap (loc, to_.remote.address, check) = ok false)
       (push : udpSlicePush udp row entry to_ loc to_.remote.address check data = ok (false, row.tx))
       (mutRow : (rowsOf udp).row_mut before.udp.rows slot = ok (some row, rowBack))
       (entries : UdpSplitEntryWritten udp before.entries after.entries slot entry (udpEntryGivenUp entry))
@@ -69,7 +69,7 @@ inductive UdpSendSliceCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before
       (selected : UdpSplitEntryAt udp before handle slot entry)
       (found : udpSendEnds udp before st entry.df_mode row to_ (Slice.len data) =
         ok (.Ok (loc, to_.remote.address, check)))
-      (held : check = .Unspecified ∨ udpStackHolds st loc = true)
+      (goes : udpSourceRefused st row.bootstrap (loc, to_.remote.address, check) = ok false)
       (push : udpSlicePush udp row entry to_ loc to_.remote.address check data = ok (true, tx))
       (rows : UdpSplitRowWritten udp before.udp.rows after.udp.rows slot row { row with tx := tx })
       (entries : UdpSplitEntryWritten udp before.entries after.entries slot entry (udpEntryGivenUp entry))
@@ -160,18 +160,18 @@ theorem udpSockets_send_slice_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
     | Ok ends =>
       obtain ⟨loc, rem, check⟩ := ends
       cases now with
-      | @taken row _ read found held =>
+      | @taken row _ read found goes =>
         obtain rfl := (udpSplitEnds_source (udpSendEnds_taken found)).2.2.1
         obtain ⟨o, rowBack, readRow, mutRow⟩ := rows.1 before.udp.rows slot
         obtain rfl := Library.ok_inj (read.symm.trans readRow)
         simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, mutRow, uncurry_apply_pair] at ran
         obtain ⟨⟨taken, tx⟩, push, _⟩ := Library.bind_ok_inv ran
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (ran'.symm.trans
-          (udpSockets_send_slice_of_push named mutEs here (.taken read found held) mutRow push)))
+          (udpSockets_send_slice_of_push named mutEs here (.taken read found goes) mutRow push)))
         cases taken with
         | false =>
           obtain rfl := UdpLayerTop.push_refused _ _ _ _ push
-          exact .full selected read found held push mutRow entries rfl
-        | true => exact .queued selected found held push (udpSplitRowWritten_of_back rows mutRow _) entries rfl
+          exact .full selected read found goes push mutRow entries rfl
+        | true => exact .queued selected found goes push (udpSplitRowWritten_of_back rows mutRow _) entries rfl
 
 end StackGlue.Poll

@@ -54,7 +54,7 @@ private inductive UdpSendRoomRun (udp : sockets.UdpMemory UM UE U P Rows Addr) (
       {octetsBack : Slice U8 → P} {put : Slice U8 → Slice U8} {entries : UE}
       (selected : UdpSplitEntryAt udp before handle slot entry)
       (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok (loc, to_.remote.address, check)))
-      (held : check = .Unspecified ∨ udpStackHolds st loc = true)
+      (goes : udpSourceRefused st row.bootstrap (loc, to_.remote.address, check) = ok false)
       (mutRow : (rowsOf udp).row_mut before.udp.rows slot = ok (some row, rowBack))
       (placed : udpSplitPlace udp row len = ok (some place)) (ends : place + len = ok last)
       (mutOld : (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst.as_mut row.tx.payload = ok (old, octetsBack))
@@ -98,7 +98,7 @@ private theorem send_room_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
     | Ok ends =>
       obtain ⟨loc, rem, check⟩ := ends
       cases now with
-      | @taken row _ read found held =>
+      | @taken row _ read found goes =>
         obtain rfl := (udpSplitEnds_source (udpSendEnds_taken found)).2.2.1
         obtain ⟨o, rowBack, readRow, mutRow⟩ := rows.1 before.udp.rows slot
         obtain rfl := Library.ok_inj (read.symm.trans readRow)
@@ -120,7 +120,7 @@ private theorem send_room_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
           obtain ⟨⟨first, put⟩, cut, ran⟩ := Library.bind_ok_inv ran
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
           rw [Slice.index_mut_SliceIndexRangeUsizeSliceInst] at cut
-          exact .room selected found held mutRow place_ hlast mutOld cut
+          exact .room selected found goes mutRow place_ hlast mutOld cut
             (udpSplitEntryWritten_of_back readEs keepEs at_ _) (fun returned => by cases returned <;> rfl)
 
 theorem udpSockets_send_room_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -140,11 +140,11 @@ theorem udpSockets_send_room_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
     cases now with
     | noRow _ missing => exact .noRow selected missing
     | ends read refused => exact .ends selected read refused same_
-    | unheld read found named unheld => exact .unheld selected read found named unheld same_
+    | source read found refused => exact .source selected read found refused same_
   | full selected read found mutRow none_ after =>
     rw [after]
     exact .full selected read found none_ ⟨rfl, udpSplitRowsSame_of_back storage.rows mutRow⟩
-  | @room slot entry row loc check rowBack place last first old octetsBack put entries selected found held mutRow placed ends
+  | @room slot entry row loc check rowBack place last first old octetsBack put entries selected found goes mutRow placed ends
       mutOld cut wrote after =>
     rw [after]
     obtain ⟨old', octetsBack', readOld, mutOld', keepOld⟩ := storage.payload row.tx.payload
@@ -173,7 +173,7 @@ theorem udpSockets_send_room_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
       ⟨rfl, old, put' written, readOld, keepOld (put' written)
           (by show (put' written).val.length = old.val.length; rw [written_, List.length_setSlice!]),
         by omega, written_⟩
-      (udpSplitRowWritten_of_back storage.rows mutRow _) wrote rfl held
+      (udpSplitRowWritten_of_back storage.rows mutRow _) wrote rfl goes
 
 /-- A refusal gives nothing to fill: the table does not depend on what goes back. And a caller
 that gives a refusal back for a run leaves the octets that were shown there. -/
@@ -328,7 +328,7 @@ theorem UdpSendRoomCall.refused {udp : sockets.UdpMemory UM UE U P Rows Addr} {b
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} (call : UdpSendRoomCall udp before st handle len to_ written (.Err why) after) : UdpRoomRefused udp before after := by
   cases call with
   | invalidHandle | noRow => exact ⟨rfl, rfl, fun _ => rfl⟩
-  | ends _ _ _ kept | unheld _ _ _ _ _ kept | full _ _ _ _ kept => exact kept
+  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept => exact kept
 
 /-- `send_room` gives a run whenever the addresses and the size are taken and the queue
 has one, whatever was refused or reserved before. -/
@@ -341,7 +341,7 @@ theorem udpSockets_send_room_of_fits {udp : sockets.UdpMemory UM UE U P Rows Add
       (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met octets) {RS MS : Std.Usize}
     {st : fictionet_stack.Stack RS MS} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp before handle slot entry)
     (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok ends))
-    (held : ends.2.2 = .Unspecified ∨ udpStackHolds st ends.1 = true)
+    (goes : udpSourceRefused st row.bootstrap ends = ok false)
     (placed : udpSplitPlace udp row len = ok (some place)) :
     ∃ first back, sockets.udp_calls.UdpSockets.send_room udp before st handle len to_ = ok (.Ok first, back) := by
   obtain ⟨es', entriesBack, readEs, mutEs, _⟩ := entriesLaw before.entries
@@ -362,7 +362,7 @@ theorem udpSockets_send_room_of_fits {udp : sockets.UdpMemory UM UE U P Rows Add
   unfold sockets.udp_calls.UdpSockets.send_room
   cases check <;>
   · simp only [selected.selected, Std.bind_ok, readEs, core.slice.Slice.get, here,
-      ends_now_iff.2 (.taken read found held), mutRow, uncurry_apply_pair, placed, mutEs, core.slice.Slice.get_mut,
+      ends_now_iff.2 (.taken read found goes), mutRow, uncurry_apply_pair, placed, mutEs, core.slice.Slice.get_mut,
       hlast, mutOld, Slice.index_mut_SliceIndexRangeUsizeSliceInst, hfirst]
     exact ⟨_, _, rfl⟩
 

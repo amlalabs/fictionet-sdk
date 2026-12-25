@@ -708,7 +708,7 @@ theorem standard_borrowed_udp_pair_send_without_poll
         (entry := e1) (hRowOfA _) rfl (by simp [es2, mkSlice_val])
         (.of_not_do (by simp [e1, sockets.UdpEntry.EMPTY]) (borrow_rows_get0 rowA0 rowB0)
           ((udpEndsFrom_every (asked := ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩) rfl ⟨rfl, rfl⟩).trans hEnds)
-          (.inr (udpStackHolds_v4_zero hSrc))) hM0 hPush'
+          (by simp) (udpStackHolds_v4_zero hSrc)) hM0 hPush'
       have hNoPend : udpEntryGivenUp e1 = e1 := by
         simp [udpEntryReserved, e1, sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE]
       rw [hNoPend] at run

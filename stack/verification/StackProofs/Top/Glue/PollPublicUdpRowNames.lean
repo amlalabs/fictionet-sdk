@@ -96,7 +96,7 @@ theorem UdpSendRoomCall.names {RS MS : Std.Usize} {st : fictionet_stack.Stack RS
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows := by
   cases call with
   | invalidHandle | noRow => rfl
-  | ends _ _ _ kept | unheld _ _ _ _ _ kept | full _ _ _ _ kept => exact udpNameAt_same kept.rows.rows
+  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept => exact udpNameAt_same kept.rows.rows
   | room _ _ _ _ _ _ rows => exact udpNameAt_written rows.read rows.wrote rows.other rfl rfl
 
 theorem UdpSendWrittenCall.names {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}

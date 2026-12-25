@@ -124,29 +124,6 @@ theorem unheld_of_holds_source_false {R MB : Usize} {st : Stack R MB} {loc : add
   rw [unspecified_eq, hnz, Std.bind_ok]
   simp [hnot]
 
-/-- Wildcard IPv4 with no IPv4 source on the stack is unheld. -/
-theorem unheld_of_no_ipv4_source {R MB : Usize} {st : Stack R MB} {loc : addresses.Address}
-    (hz : (toAddress loc).zero = true) (hv4 : ∃ a, loc = .V4 a) (h0 : st.sources.1 = 0#u32) :
-    sockets.udp_calls.unheld st loc = ok true := by
-  obtain ⟨a, rfl⟩ := hv4
-  unfold sockets.udp_calls.unheld
-  rw [unspecified_eq, hz, Std.bind_ok]
-  simp only [StackEffect.sources_eq, Std.bind_ok, ↓reduceIte]
-  rcases hsrc : st.sources with ⟨i, j⟩
-  rw [hsrc] at h0
-  simp only at h0
-  simp [h0]
-
-/-- Wildcard IPv6 with no IPv6 address assigned on the link is unheld. -/
-theorem unheld_of_no_ipv6_source {R MB : Usize} {st : Stack R MB} {loc : addresses.Address}
-    (hz : (toAddress loc).zero = true) (hv6 : ∃ a, loc = .V6 a)
-    (h0 : Nd.assigned_source linkMem st.link.nd = ok 0#u128) :
-    sockets.udp_calls.unheld st loc = ok true := by
-  obtain ⟨a, rfl⟩ := hv6
-  unfold sockets.udp_calls.unheld
-  rw [unspecified_eq, hz, Std.bind_ok]
-  simp [h0]
-
 /-- What `unheld` answering false reads: the check passes the source. -/
 theorem udpStackHolds_of_unheld {R MB : Usize} {st : Stack R MB} {loc : addresses.Address}
     (h : sockets.udp_calls.unheld st loc = ok false) : udpStackHolds st loc = true := by
