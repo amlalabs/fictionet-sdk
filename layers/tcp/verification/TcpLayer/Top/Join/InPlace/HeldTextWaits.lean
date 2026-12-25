@@ -68,7 +68,7 @@ theorem held_text_waits_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
       | none => exact .of_vacant laws read rfl
       | some row => exact .of_write laws read rfl (heldRow_holder _ row))
     fun _ _ _ inv => inv
-  exact ⟨_, TcpEffect.held_text_waits_walk mem now untimed counted walk, kept.trans (.of_rows rfl),
+  exact ⟨_, (TcpEffect.held_text_waits_effect mem).mpr (.walk untimed counted walk), kept.trans (.of_rows rfl),
     with_text_untimed after false, timed, onTime⟩
 
 end TcpLayerTopJoin
