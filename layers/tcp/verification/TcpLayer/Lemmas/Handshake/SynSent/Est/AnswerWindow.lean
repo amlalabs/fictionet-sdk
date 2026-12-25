@@ -126,10 +126,11 @@ theorem answer_opens (lawful : PoolProofs.Lawful iR iM) {row next : conn.Conn B 
   | rst_reset _ rst | rst_ignored _ rst => exact absurd noRst rst
   | no_syn _ _ syn => rw [flags, arrive.SYN_eq] at syn; exact absurd syn (by decide)
   | syn_received status => cases taken status
-  | established_text _ _ _ _ _ _ _ _ _ more =>
+  | established_text _ _ _ _ _ _ _ _ _ _ more =>
     exact (more.elim (· noUrg)
       (·.elim (fun some => by rw [text] at some; exact absurd some (by decide)) (· noFin))).elim
-  | @established _ opened ack acked _ _ _ _ _ _ handshake _ syn offer =>
+  | @established _ opened ack acked _ _ _ _ _ _ _ handshake _ syn wait offer =>
+    subst wait
     obtain ⟨buffer, unscaled, irs, received, edge⟩ := handshake_received handshake
     have kept := syn_acked_kept iR iM eR eM _ _ _ syn
     have small := seg.seq.hBounds
