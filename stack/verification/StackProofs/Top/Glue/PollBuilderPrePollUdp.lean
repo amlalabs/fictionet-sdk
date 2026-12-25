@@ -126,7 +126,7 @@ theorem builder_pre_poll_add_udp_receipt
       (AdmittedNativeEmptyRoutesStagedLive bundle linkLaws) initial s
       (withTcpMtu ss' deviceMtu) control joinedShadow :=
     hEqSocks.symm ▸ hLive0
-  exact ⟨hTcpEq, hUdpEq, hGenEq, hPay.1, hPay.2, hInv', hReady,
+  exact ⟨hTcpEq, hUdpEq, hGenEq, hInv', hReady,
     { coldTcpMtu := hTcpEq ▸ cold.coldTcpMtu
       coldGen := hGenEq ▸ cold.coldGen
       stackGenMarked := cold.stackGenMarked
@@ -315,9 +315,9 @@ theorem builder_pre_poll_udp_send_slice_refused_receipt
       obtain ⟨limits, limitsAt, ends⟩ := Library.bind_ok_inv found
       rw [limits_to_of_not_do _ mode] at limitsAt
       obtain rfl := Library.ok_inj limitsAt
-      obtain ⟨_, _, ends⟩ := udpEndsFrom_inv ends
+      obtain ⟨_, sourced, ends⟩ := udpEndsFrom_inv ends
       cases ends_of_refused ends with
-      | large _ over => exact over
+      | large _ over => exact sourced.remote ▸ over
 
 end PrePollUdpMatchesAndRefusals
 

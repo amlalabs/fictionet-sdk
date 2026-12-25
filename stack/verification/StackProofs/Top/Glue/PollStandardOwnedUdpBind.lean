@@ -243,7 +243,7 @@ theorem standard_owned_udp_pair_same_port_refused {id : U32} {tcpKey udpKey : Ar
       ownedUdpBind s₃ b port = ok (.Err .InUse, s₃) ∧
       s₃.udp.udp.rows.slice.val = [bound, free] ∧
       bound.port = port ∧ bound.address = none ∧ free.port = 0#u16 := by
-  obtain ⟨row, initial, free, _, tx, _, _, _, _, src4, src6, _, _⟩ := standard_owned_udp_initial_rows start
+  obtain ⟨row, initial, free, _, tx, _, _, _, _, src4, src6, _⟩ := standard_owned_udp_initial_rows start
   obtain ⟨_, _, lookupA, lookupB⟩ := standard_owned_udp_pair_lookup pair
   let first := setRow s₂.udp 0#usize (boundRow row port)
   let s₃ : AppVecSockets := { s₂ with udp := first }
@@ -280,7 +280,7 @@ theorem standard_owned_udp_bind_second_before_first {id : U32} {tcpKey udpKey : 
       ownedUdpBind s₂ b port = ok (.Ok (), after) ∧
       after.udp.udp.rows.slice.val = [first, second] ∧
       first.port = 0#u16 ∧ second.port = port ∧ second.address = none := by
-  obtain ⟨row, initial, free, _, tx, _, _, _, _, src4, src6, _, _⟩ := standard_owned_udp_initial_rows start
+  obtain ⟨row, initial, free, _, tx, _, _, _, _, src4, src6, _⟩ := standard_owned_udp_initial_rows start
   obtain ⟨_, _, _, lookupB⟩ := standard_owned_udp_pair_lookup pair
   let next := setRow s₂.udp 1#usize (boundRow row port)
   have initial₂ : s₂.udp.udp.rows.slice.val = [row, row] := by rw [pair.native, initial]
