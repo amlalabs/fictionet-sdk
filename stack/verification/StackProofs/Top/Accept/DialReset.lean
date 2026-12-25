@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.AddressesShown
-import StackProofs.Top.Accept.FirstFrame
 import StackProofs.Top.Accept.PolledRecords
+import StackProofs.Top.Accept.PollFrames
 import StackProofs.Top.Accept.ResetFrame
 import StackProofs.Top.Accept.TcpFrame
 import TcpLayer.Top.Calls.ResetCloses
@@ -23,12 +23,12 @@ namespace StackAccept
 
 variable {p : PublicProfile}
 
-/-- The host that a poll routes for before its first frame holds the addresses that the interface shows. -/
-theorem Unread.nets {start s : p.State} {m next : PublicModel p} (unread : Unread start m s next) :
+/-- The host that a poll routes for holds the addresses that the interface shows. -/
+theorem InPoll.nets {start s : p.State} {m next : PublicModel p} {n : Nat} (here : InPoll start m n s next) :
     netsOf (ipAdmissionView s.ifaceState.stack.ip.host).addresses4 = heldBy start.ifaceState.cx.addressing false := by
-  have held := unread.reached.lower.held
+  have held := here.reached.lower.held
   have addresses := held.addrs4
-  rw [← held.addressing_of_clear unread.applied, unread.context] at addresses
+  rw [← held.addressing_of_clear here.applied, here.context] at addresses
   exact congrArg netsOf addresses
 
 /-- **The reset closes the connection**, where TCP's record has the OPEN and the SYN, and nothing from the peer. -/
@@ -94,22 +94,23 @@ theorem StandsWith.reset_polled (stands : StandsWith codeOffsets s n before m g 
       fun _ _ => Or.inl)
   obtain ⟨ip, takes, none_, _, seq, _, frame, more, ⟨_, inside, carries, -⟩, brought, fits, resets⟩ := came
   rcases stands.syns.on_record rel d dialled _ inside seq carries with ⟨y, tx, _, entry, sent, syn, rfl⟩ | over
-  · obtain ⟨frame, rfl, mid, next, stack, set, first⟩ := first_frame_read stands.reached ran finished brought
-    obtain ⟨unread, synced, delivered, reads, moved⟩ := first
-    obtain ⟨others, follows, silent⟩ := unread.follows
-    refine ⟨_, reads, moved, reset_closes_at unread.reached synced ?_ ?_ ?_ delivered (past := past)
+  · obtain ⟨frames, mid, next, is, run⟩ := frames_read stands.reached ran finished (by rw [brought]; nofun)
+    obtain ⟨frame, _, rfl, rfl, -⟩ := List.map_eq_cons_iff.mp (is.symm.trans brought)
+    cases run with | frame here synced delivered rest =>
+    obtain ⟨reads, moved⟩ := rest.moved
+    obtain ⟨others, follows, silent⟩ := here.follows
+    refine ⟨_, reads, moved, reset_closes_at here.reached synced ?_ ?_ ?_ delivered (past := past)
       (later := later ++ PublicObservation.tcpSteps others) ?_ quiet ?_ ?_ sent syn resets⟩
-    · rw [unread.reached.lower.medium, follows.base, ← stands.holds.medium, ip]
-    · rw [unread.limit, ← stands.settings.limit]
+    · rw [here.reached.lower.medium, follows.base, ← stands.holds.medium, ip]
+    · rw [here.limit, ← stands.settings.limit]
       exact fits.trans (Nat.min_le_left ..)
-    · rw [unread.nets, ← polled_context call finished, ← ran.shown.addressing_eq]
+    · rw [here.nets, ← polled_context call finished, ← ran.shown.addressing_eq]
       exact intact_taken resets.1 takes (stands.syns.to_host dialled inside carries resets.1.2.1)
     · rw [follows.tcpLog, ← stands.records.tcpLog, split, List.append_assoc]
     · have before := stands.heard d dialled
-      have during := heard_le_frames stands.reached unread.reached follows (tcpNameId d.nm)
+      have during := heard_le_frames stands.reached here.reached follows (tcpNameId d.nm)
       have since := congrArg List.length none_
       rw [List.length_drop, List.length_nil] at since
-      rw [silent, List.length_nil] at during
       rw [recordOf, stands.records.tcpLog] at before
       rw [follows.tcpLog, TcpLayerTopJoin.project_append, TcpLayerTopJoin.subLog_hostLog_append, List.countP_append]
       omega

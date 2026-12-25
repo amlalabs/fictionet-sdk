@@ -16,7 +16,7 @@ variable {p : PublicProfile} (laws : PublicPollStepLaws p)
 include laws
 
 /-- The switch that lets IP take an IPv4 address, made on the acquiring path only. -/
-private theorem acquiring_if {state : p.State} {acquiring active : Bool} {next : Stack p.R p.MB}
+theorem public_acquiring_if_ran {state : p.State} {acquiring active : Bool} {next : Stack p.R p.MB}
     (run : (if acquiring then Stack.set_acquiring4 state.ifaceState.stack active else ok state.ifaceState.stack) =
       ok next) {m : PublicModel p} (at_ : PublicPollAt p state m) (synced : PublicSynced p state m) :
     PublicQuiet p state (state.withStack next) m
@@ -101,7 +101,7 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
         PublicQuiet p ready (ready.withStack opened) m
           (· = if acquiring then [acquiringStep p active ready.ifaceState.stack opened] else [])
           (PublicSynced p (ready.withStack opened)) :=
-      acquiring_if laws (state := ready) enter at_ synced
+      public_acquiring_if_ran laws (state := ready) enter at_ synced
     have delivers {m : PublicModel p} (at_ : PublicPollAt p (ready.withStack opened) m)
         (synced : PublicSynced p (ready.withStack opened) m) :
         PublicPollMade p (ready.withStack opened) ⟨{ ready.ifaceState with stack := delivered }, released, arrived⟩ m
@@ -121,7 +121,7 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
           (fun steps => ∃ z, PullSteps p cleared arrived z ∧
             steps = (if acquiring then [acquiringStep p false delivered cleared] else []) ++ z)
           (PublicSynced p ⟨final, released, last⟩) :=
-      ((acquiring_if laws (state := ⟨{ ready.ifaceState with stack := delivered }, released, arrived⟩) leave at_
+      ((public_acquiring_if_ran laws (state := ⟨{ ready.ifaceState with stack := delivered }, released, arrived⟩) leave at_
         synced).then (made := fun steps => ∃ z, PullSteps p cleared arrived z ∧
             steps = (if acquiring then [acquiringStep p false delivered cleared] else []) ++ z)
           (fun _ _ at_ synced => public_pull_phase_ran laws
