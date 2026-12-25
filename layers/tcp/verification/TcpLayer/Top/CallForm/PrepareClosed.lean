@@ -9,7 +9,8 @@ import TcpLayer.Effect.Tcp.ClearDeferred
 
 Read through `choose_len` and `earliest_deferred`: `prepare` answers the owed
 head that `choose_len` chose, `unblocked` clears a deferred owed reply, and
-`wake` of a host whose owed head was deferred at its own clock is `FAR - 1`.
+`wake` is `FAR` when there is no owed or deferred work and `FAR - 1` when the owed head
+was deferred at the host's own clock.
 -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -69,6 +70,19 @@ theorem unblocked_owed {mem : memory.Memory M Bf Rn Rw Ow} (s : Tcp M Bf Rn Rw O
   simp only [TcpEffect.Tcp.layer_unblocked_eq]
   simp only [TcpEffect.Tcp.clear_deferred_eq]
   simp [hdm, hne0, hmor, lift]
+
+/-- With all rows closed and no owed or deferred work, `wake` answers `FAR`. -/
+theorem wake_closed_idle {mem : memory.Memory M Bf Rn Rw Ow}
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (s : Tcp M Bf Rn Rw Ow) (n : Usize)
+    (closed : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
+    (owed : s.owed_len = 0#usize) (deferred : s.deferred_mask = 0#u8) :
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok seq.FAR := by
+  simp only [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq, owed, deferred,
+    lift, Std.bind_ok, lt_irrefl, decide_false, Bool.false_and, bne_self_eq_false,
+    Bool.false_eq_true, ↓reduceIte, closed.1]
+  simpa only [TcpLayerHostWalks.walk, owed, deferred] using
+    earliest_loop_closed hRows s n closed n.val 0#usize (by simp)
 
 /-- With a reply owed and deferred at the host's own clock, on a host whose
 rows are all closed, `wake` is `FAR - 1`. -/

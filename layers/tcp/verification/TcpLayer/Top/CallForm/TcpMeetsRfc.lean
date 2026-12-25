@@ -762,12 +762,9 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
           exact ⟨w, hw, fun _ t hnot => absurd (recov hnc hoq hprs hnd t) hnot⟩
       · have hdef0 : s.deferred_mask = 0#u8 :=
           hdef_s.resolve_right (fun ⟨_, h⟩ => hpos h)
-        have hw : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok seq.FAR := by
-          simp only [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq]
-          simp only [hpos, hdef0, hm0, lift, bind_ok, decide_false, Bool.false_and,
-            bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hcl.1]
-          simpa [hdef0, TcpLayerHostWalks.walk] using earliest_loop_closed hRows' s n hcl n.val 0#usize (by simp)
-        exact ⟨seq.FAR, hw, fun _ t hnot => absurd (recov hnc hoq hprs hnd t) hnot⟩
+        have hlen0 : s.owed_len = 0#usize := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos hpos)
+        exact ⟨seq.FAR, wake_closed_idle hRows' s n hcl hlen0 hdef0,
+          fun _ t hnot => absurd (recov hnc hoq hprs hnd t) hnot⟩
     · -- progress
       exact tcp_meets_rfc_progress mem cfgOf secret tolPpm cfg s₀ n lw hRows' rowsOk
   · rintro s l h ⟨q, hc, hr, hd, qm, rest⟩
