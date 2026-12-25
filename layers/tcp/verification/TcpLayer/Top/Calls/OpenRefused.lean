@@ -112,8 +112,8 @@ theorem OwesResets.on_record (owes : OwesResets mem s)
       cases member
 
 /-- A CLOSED row with no report waiting cannot be opened: no name is left, or it holds its reset. -/
-private theorem reset_of_busy (closed : RowStands mem s issued nm .Closed) (none_ : NoReports mem s) {row : conn.Conn Bf Rn}
-    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
+private theorem reset_of_busy (closed : RowStands mem s issued nm .Closed) (none_ : NoReports mem s)
+    {row : conn.Conn Bf Rn} (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (no : ¬ CanReopen laws s row) : issued = core.num.U64.MAX ∨ ResetHeld laws s nm := by
   obtain ⟨rfl, _, slot, named, -⟩ := closed
   cases Library.ok_inj (slot.choose_spec.2.2.symm.trans read)
