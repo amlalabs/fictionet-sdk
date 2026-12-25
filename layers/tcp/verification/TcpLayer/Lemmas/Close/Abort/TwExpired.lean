@@ -51,6 +51,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads.QuietTags
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Inv.TopInv.RowDefs.SlotWfEnded
 
 /-! # TcpLayerTopCloseAbort: call_abort on a TIME-WAIT row whose timer expired -/
 
@@ -437,31 +438,12 @@ theorem call_abort_tw_expired
       · exact Or.inr h
     exact ⟨fun htx => by rw [hr1_eq]; exact hcd.2.1 (h0.1 (htx_imp htx)),
       fun hrx => by rw [hr1_eq]; exact hcd.2.2 (h0.2 (hrx_imp hrx))⟩
-  have hwf_r1 : SlotWf laws config deviceMtu cs' (l ++ es) nm.row r1 :=
-    { recv_ring := by rw [hr1_eq]; exact hwfI.recv_ring
-      send_ring := by rw [hr1_eq]; exact hwfI.send_ring
-      recv_storage := by rw [hr1_eq]; exact hwfI.recv_storage
-      send_storage := by rw [hr1_eq]; exact hwfI.send_storage
-      early_rows := by rw [hr1_eq]; exact hwfI.early_rows
-      sacked_rows := by rw [hr1_eq]; exact hwfI.sacked_rows
-      sack_board := by rw [hr1_eq]; exact hwfI.sack_board
-      early_runs := by rw [hr1_eq]; exact hwfI.early_runs
-      ack_delay_le := by rw [hr1_eq]; exact hwfI.ack_delay_le
-      challenge_le := by rw [hr1_eq]; exact hwfI.challenge_le
-      keep_alive_ms_ok := by rw [hr1_eq]; exact hwfI.keep_alive_ms_ok
-      user_timeout_ms_ok := by rw [hr1_eq]; exact hwfI.user_timeout_ms_ok
-      keep_alive_intvl_ms_ok := by rw [hr1_eq]; exact hwfI.keep_alive_intvl_ms_ok
-      keep_alive_probes_ok := by rw [hr1_eq]; exact hwfI.keep_alive_probes_ok
-      idle_off_iff := by rw [hr1_eq]; exact hwfI.idle_off_iff
-      closed := fun _ => ⟨by rw [hr1_eq, hlive_nr]; rfl, by rw [htim1]; simp [conn.Timers.NONE_eq],
-        by rw [hr1_eq]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩
-      listener := fun h0 => by rw [hst1] at h0; cases h0
-      connected := fun h0 => by rw [hst1] at h0; cases h0
-      flight := by rw [hr1_eq]; exact FlightSlotWf.of_cleared _ _ _ _ _ _
-      initial_none := by rw [hr1_eq]; exact hwfI.initial_none
-      deferred_first := by rw [hr1_eq]; exact fun put => nomatch put
-      unconnected_empty := fun _ => by
-        rw [hr1_eq]; exact TcpLayerTopCloseArriveCommon.timeWait_empty hreads hrows hnb hslI htw_st }
+  have hwf_r1 : SlotWf laws config deviceMtu cs' (l ++ es) nm.row r1 := by
+    rw [hr1_eq]
+    exact hwfI.ended hwfI.recv_ring hwfI.send_ring
+      (show r.send_buffer.len = 0#usize from
+        TcpLayerTopCloseArriveCommon.timeWait_empty hreads hrows hnb hslI htw_st) hwfI.sack_board hwfI.early_runs
+      (by rw [hlive_nr]; rfl) (coldMask_clear_deferred_iw r.cold_mask).1
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
       TcpProtoSpec.crossingSyns c.proto = false →
       ∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,

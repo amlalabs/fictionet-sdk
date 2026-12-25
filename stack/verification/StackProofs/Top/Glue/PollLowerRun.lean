@@ -212,8 +212,9 @@ of UDP that it still wants to send now, or after a transport retry whose lower s
 theorem egress_round_retry_of_resume
     {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {changed marked : Bool}
-    (step : egressRound isIp udpEmpty tcpIdle driver now tcp udp start changed = ok (.stop out marked true)) :
+    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {changed marked : Bool} {ended : EgressEnd}
+    (step : egressRound isIp udpEmpty tcpIdle driver now tcp udp start changed = ok (.stop out marked ended))
+    (again : ended.resumes = true) :
     StackEffect.owesNow out.ifaceState.stack = true ∨
     (udpEmpty = false ∧ fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
       udp.fictionet_layer_udpmemoryMemoryInst out.sockets.udp.udp = ok 0#u64) ∨

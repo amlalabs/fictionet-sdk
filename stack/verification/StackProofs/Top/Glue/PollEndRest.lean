@@ -143,6 +143,7 @@ private theorem loop_rests :
   drained := fun {s _ _ _ _} here _ drain => drained_rests kept laws (s := s.ifaceState) drain rfl here
   pull := fun _ _ => trivial
   pullTurn := fun rests _ => rests
+  textWaits := fun _ _ _ _ => trivial
   quiet := fun _ _ => trivial
   turn := fun _ rests _ run _ => ⟨trivial, fun sent => turn_rests kept rests (.inl sent) run⟩
 

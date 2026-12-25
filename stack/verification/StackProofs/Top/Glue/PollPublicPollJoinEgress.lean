@@ -89,6 +89,15 @@ private theorem pull_quiet {start : p.State} {tick : U64} {next : p.UdpTable}
   exact .quiet (((PublicPollRan.madeNone at_ (laws.udpPull run m at_ here.synced)).weaken (fun _ h => h)
     fun n base at_ synced => keeps n base at_ ⟨synced, by rw [base]; exact here.medium⟩).tells fun _ => trivial)
 
+/-- What a phase does last. -/
+private theorem settle_sent {start out : p.State} {ended : EgressEnd} (run : ended.settle p.tcp start = ok out)
+    {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
+    PublicSent (told := SocketsMarked out.sockets) p now start out m (PublicNoSteps p) (PublicInLoop p isIp out) := by
+  obtain rfl | ⟨_, _, waits, rfl⟩ := EgressEnd.settle_cases run
+  · exact .quiet (PublicPollMade.still at_ here)
+  · exact .quiet ((PublicPollRan.madeNone at_ (laws.textWaits waits m at_ here.synced)).weaken (fun _ h => h)
+      fun _ base _ synced => ⟨synced, by rw [base]; exact here.medium⟩)
+
 /-- UDP's pull before a phase is taken again. -/
 private theorem pulled_sent {start : p.State} {set : p.Sockets} (run : udpPulled p.udp start = ok set)
     {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
@@ -252,7 +261,10 @@ private theorem phase_sent {start out : p.State} {before changed resume : Bool}
     {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
     PublicSent (told := SocketsMarked out.sockets ∨ changed = true) p now start out m
       (PhaseSteps p isIp udpEmpty tcpIdle now start before) (PublicInLoop p isIp out) := by
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+  obtain ⟨mid, ended, run, settled, -⟩ := run
+  suffices first : PublicSent (told := SocketsMarked mid.sockets ∨ changed = true) p now start mid m
+      (PhaseSteps p isIp udpEmpty tcpIdle now start before) (PublicInLoop p isIp mid) by
+    exact first.thenNone (fun _ _ at_ here => (settle_sent laws settled at_ here).tells .inl) (Or.imp_right .inr)
   cases run with
   | full drain =>
     exact ((lower_drain_sent laws (s := start.ifaceState) drain at_ here).map fun _ h => .full drain h).tells .inl

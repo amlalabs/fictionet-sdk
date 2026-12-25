@@ -93,20 +93,14 @@ theorem EgressRoundsAnswered.tcp_end {s out : State} {before changed noFull : Bo
   | stop done => subst none; exact done.tcp_end once
   | next _ _ ih => exact ih once (noFull_and.mpr none).2
 
-/-- Rounds that answered no Full leave nothing to settle. -/
-theorem EgressRoundsAnswered.settled {s mid out : State} {before changed noFull : Bool} {ended : EgressEnd}
-    (run : EgressRoundsAnswered isIp udpEmpty tcpIdle driver now tcp udp s before mid changed ended noFull)
-    (none : noFull = true) (settled : ended.settle tcp mid = ok out) : mid = out := by
-  induction run with
-  | stop done => subst none; cases done <;> exact Library.ok_inj settled
-  | next _ _ ih => exact ih (noFull_and.mpr none).2 settled
-
 theorem EgressPhaseAnswered.tcp_end {start out : State} {before changed resume noFull : Bool}
     (phase : EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume noFull)
     (once : resume = false) (none : noFull = true) : EgressTcpEnd isIp udpEmpty tcpIdle driver now tcp udp out := by
   cases phase with
   | full => cases none
-  | ready _ turns settled => exact turns.settled none settled ▸ turns.tcp_end once none
+  | ready _ turns settled =>
+    rw [turns.quiet none] at settled
+    exact Library.ok_inj settled ▸ turns.tcp_end once none
 
 theorem EgressResumeAnswered.tcp_end {start out : State} {noFull : Bool}
     (run : EgressResumeAnswered driver now tcp udp isIp udpEmpty tcpIdle start out noFull) (none : noFull = true) :

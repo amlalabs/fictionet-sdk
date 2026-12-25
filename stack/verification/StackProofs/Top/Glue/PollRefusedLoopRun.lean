@@ -32,6 +32,16 @@ inductive EgressRoundsAnswered (isIp udpEmpty tcpIdle : Bool) (driver : device.D
       (rest : EgressRoundsAnswered isIp udpEmpty tcpIdle driver now tcp udp mid after out changed ended later) :
       EgressRoundsAnswered isIp udpEmpty tcpIdle driver now tcp udp s before out changed ended (noFull && later)
 
+/-- Rounds in which no step answered Full end quiet. -/
+theorem EgressRoundsAnswered.quiet {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr} {s out : State}
+    {before changed noFull : Bool} {ended : EgressEnd}
+    (run : EgressRoundsAnswered isIp udpEmpty tcpIdle driver now tcp udp s before out changed ended noFull)
+    (none : noFull = true) : ended = .quiet ended.resumes := by
+  induction run with
+  | stop done => subst none; cases done <;> rfl
+  | next _ _ ih => exact ih (noFull_and.mpr none).2
+
 /-- One phase: the first drain, then the rounds when the drain may continue, and what its end asks for. -/
 inductive EgressPhaseAnswered (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)

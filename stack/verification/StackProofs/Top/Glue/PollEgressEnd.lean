@@ -32,9 +32,9 @@ def EgressEnd.settle (tcp : sockets.TcpMemory TM TE B G C O) (s : EgressState R 
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {s out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
 
-/-- The state stays, or TCP's call ran on its host. -/
+/-- The state stays, or TCP's deadline was over and its call ran on its host. -/
 theorem EgressEnd.settle_cases {ended : EgressEnd} (run : ended.settle tcp s = ok out) :
-    s = out ∨ ∃ host, fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst
+    s = out ∨ s.sockets.tcp.due_at ≤ s.ifaceState.stack.last_now ∧ ∃ host, fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst
         s.sockets.tcp.host s.ifaceState.stack.last_now = ok host ∧
       { s with sockets := { s.sockets with tcp := { s.sockets.tcp with host } } } = out := by
   cases ended with
@@ -42,14 +42,16 @@ theorem EgressEnd.settle_cases {ended : EgressEnd} (run : ended.settle tcp s = o
   | full =>
     obtain ⟨sockets, waits, run⟩ := Library.bind_ok_inv run
     obtain rfl := Library.ok_inj run
-    exact (StackEffect.heldTextWaits_cases waits).imp (· ▸ rfl) fun ⟨host, called, same⟩ => ⟨host, called, same ▸ rfl⟩
+    obtain rfl | ⟨over, host, called, rfl⟩ := StackEffect.heldTextWaits_cases waits
+    · exact .inl rfl
+    · exact .inr ⟨over, host, called, rfl⟩
 
 /-- The device is the one the rounds left. -/
 theorem EgressEnd.settle_dev {ended : EgressEnd} (run : ended.settle tcp s = ok out) : out.dev = s.dev := by
-  obtain rfl | ⟨_, _, rfl⟩ := settle_cases run <;> rfl
+  obtain rfl | ⟨_, _, _, rfl⟩ := settle_cases run <;> rfl
 
 /-- So is the interface. -/
 theorem EgressEnd.settle_iface {ended : EgressEnd} (run : ended.settle tcp s = ok out) : out.ifaceState = s.ifaceState := by
-  obtain rfl | ⟨_, _, rfl⟩ := settle_cases run <;> rfl
+  obtain rfl | ⟨_, _, _, rfl⟩ := settle_cases run <;> rfl
 
 end StackGlue.Poll

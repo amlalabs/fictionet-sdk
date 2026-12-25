@@ -52,6 +52,7 @@ import TcpLayer.Effect.Tcp.TcpErrorOf
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Inv.TopInv.RowDefs.SlotWfEnded
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -338,30 +339,12 @@ theorem call_close_early_subcase2b
     exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (by rwa [htx_eq] at htx))),
       (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
   have hwf_r1 : SlotWf laws config deviceMtu cs' (l ++ es) nm.row r1 := by
-    refine { deferred_first := by rw [hr1_eq']; exact fun put => nomatch put, recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_, early_rows := ?_, sacked_rows := ?_, sack_board := ?_, early_runs := ?_, ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_, keep_alive_intvl_ms_ok := ?_, keep_alive_probes_ok := ?_, idle_off_iff := ?_, closed := ?_, listener := ?_, connected := ?_, flight := (by rw [hr1_eq']; exact FlightSlotWf.of_cleared _ _ _ _ _ _), initial_none := (by rw [hr1_eq']; exact hwfI.initial_none), unconnected_empty := ?_ }
-    · rw [hr1_eq']; exact hwfI.recv_ring
-    · rw [hr1_eq']; rcases hearly with hst | hst
-      · rw [hst]; exact hwfI.send_ring
-      · rw [hst]; exact ringWf_clear hwfI.send_ring
-    · rw [hr1_eq']; exact hwfI.recv_storage
-    · rw [hr1_eq']; rcases hearly with hst | hst <;> (rw [hst]; exact hwfI.send_storage)
-    · rw [hr1_eq']; exact hwfI.early_rows
-    · rw [hr1_eq']; exact hwfI.sacked_rows
-    · rw [hr1_eq']; exact hwfI.sack_board
-    · rw [hr1_eq']; exact hwfI.early_runs
-    · rw [hr1_eq']; exact hwfI.ack_delay_le
-    · rw [hr1_eq']; exact hwfI.challenge_le
-    · rw [hr1_eq']; exact hwfI.keep_alive_ms_ok
-    · rw [hr1_eq']; exact hwfI.user_timeout_ms_ok
-    · rw [hr1_eq']; exact hwfI.keep_alive_intvl_ms_ok
-    · rw [hr1_eq']; exact hwfI.keep_alive_probes_ok
-    · rw [hr1_eq']; exact hwfI.idle_off_iff
-    · intro _; refine ⟨by rw [hr1_eq']; simp [hlive_nr], by rw [htim1]; simp [conn.Timers.NONE_eq],
-        by rw [hcm1]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩
-    · intro hlis; rw [hst1] at hlis; cases hlis
-    · intro hft; rw [hst1] at hft; exact False.elim hft
-    · intro _; rw [hr1_eq']; rcases hearly with hst | hst <;> rw [hst]
-      exact hwfI.unconnected_empty.listen hst
+    rw [hr1_eq']
+    rcases hearly with hst | hst <;> rw [hst]
+    · exact hwfI.ended hwfI.recv_ring hwfI.send_ring (hwfI.unconnected_empty.listen hst) hwfI.sack_board
+        hwfI.early_runs (by simp [hlive_nr]) (coldMask_clear_deferred_iw r.cold_mask).1
+    · exact hwfI.ended hwfI.recv_ring (ringWf_clear hwfI.send_ring) rfl hwfI.sack_board hwfI.early_runs
+        (by simp [hlive_nr]) (coldMask_clear_deferred_iw r.cold_mask).1
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
       TcpProtoSpec.crossingSyns c.proto = false →
       ∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,

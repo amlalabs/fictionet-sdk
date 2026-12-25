@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Late.Clock
 import TcpLayer.Lemmas.Late.Connection
 import TcpLayer.Lemmas.Late.WaitingRow
+import TcpLayer.Top.Calls.OpenNow
 import TcpLayer.Top.Wake.PutOff
 
 /-! # Since when the text of a connection waits for a larger window
@@ -31,7 +32,7 @@ theorem TextSince.later {nm since later : Nat} (from_ : TextSince mem s nm since
   ⟨i, row, slot, called, waits.later le⟩
 
 /-- In the invariant's reading of the row's log the text waits as in any other, from the same entry on. -/
-private theorem text_row {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem text_row {l : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {own cs : Nat → List (Inc Msg)}
     (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))

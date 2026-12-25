@@ -253,8 +253,8 @@ private theorem round_no_pull {isIp udpEmpty tcpIdle : Bool} {s : State} {result
     (run : egressRound isIp udpEmpty tcpIdle driver now tcp udp s false = ok result) :
     match result with
     | .next _ marked => marked = true
-    | .stop out marked resume =>
-      marked = false → resume = false ∧ EgressLoopNoPull driver now tcp udp isIp s.sockets out := by
+    | .stop out marked ended =>
+      marked = false → ended.resumes = false ∧ EgressLoopNoPull driver now tcp udp isIp s.sockets out := by
   unfold egressRound egressRoundBody at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨due, _, run⟩ := Library.bind_ok_inv run
@@ -321,7 +321,7 @@ private theorem phase_no_pull {isIp udpEmpty tcpIdle resume : Bool} {s out : Sta
 
 /-- A phase that is to be resumed says something changed. -/
 theorem until_blocked_resumed {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed true) : changed = true := by
+    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed true) : changed = true := by
   cases before with
   | true => exact (until_blocked_kept run).bit rfl
   | false =>
