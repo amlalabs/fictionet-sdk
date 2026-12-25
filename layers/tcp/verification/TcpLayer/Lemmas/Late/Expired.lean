@@ -89,11 +89,11 @@ theorem owes_or_stopped
       matched.not_pending_abort first.1 first.2
     refine .inl (owes ((slot.owed_conn_replies inc active (List.ne_nil_of_mem owed)).resolve_right fun holds => ?_))
     obtain ⟨-, state, start, -, -, gone, -⟩ := holds
-    have mark := (held.first_syn_ack four).1 (.inr (.inl state)) start sent
+    have mark := (held.first_syn_ack four).1 (.inl state) start sent
     rw [first.2, gone] at mark
     cases mark
-  · obtain ⟨-, -, -, -, -, -, none_, -⟩ := matched.no_pending_obl
-    exact .inr ⟨TcpLayerTopFrame.outstanding_una_of _ _ _ (by rw [iss]; rfl) una nxt back.out
+  · obtain ⟨-, -, -, -, -, none_, -⟩ := matched.no_pending_obl
+    exact .inr ⟨TcpLayerTopFrame.outstanding_una_of _ _ _ (Option.isSome_iff_exists.mpr ⟨_, iss⟩) una nxt back.out
       (by have := wf.send_room; omega), unanswered, fun both => first ⟨both.1, both.2.2⟩, reached_, none_⟩
 
 /-- With an expiry no segment answered the wake is at once, unless R2 stopped the segment that waits or the layer below
