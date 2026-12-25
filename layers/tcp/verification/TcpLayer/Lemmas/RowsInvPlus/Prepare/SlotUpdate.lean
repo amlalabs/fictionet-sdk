@@ -150,6 +150,7 @@ theorem slotInv_update_cc_local
       unacked_rto_armed := fun inc t0 ha => h.unacked_rto_armed inc t0 (hback inc ha)
       unacked_retransmit_armed := fun inc ha => h.unacked_retransmit_armed inc (hback inc ha)
       zwp_armed := fun inc b ha => h.zwp_armed inc b (hback inc ha)
+      window_waits := fun inc ha => (h.window_waits inc (hback inc ha)).of_frame id
       fin_queued_progress := fun inc ha => h.fin_queued_progress inc (hback inc ha)
       fin_queued_ready := fun inc ha => h.fin_queued_ready inc (hback inc ha)
       text_kept := fun inc ha => (h.text_kept inc (hback inc ha)).of_frame id
@@ -437,6 +438,7 @@ theorem rel_of_slot_update_in_cs_plus
       unacked_rto_armed := fun j r inc t0 ha => (hall j r ha.1).unacked_rto_armed inc t0 ha.2
       unacked_retransmit_armed := fun j r inc ha => (hall j r ha.1).unacked_retransmit_armed inc ha.2
       zwp_armed := fun j r inc b ha => (hall j r ha.1).zwp_armed inc b ha.2
+      window_waits := fun j r inc ha => (hall j r ha.1).window_waits inc ha.2
       fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
       fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2
       text_kept := fun j r inc ha => (hall j r ha.1).text_kept inc ha.2

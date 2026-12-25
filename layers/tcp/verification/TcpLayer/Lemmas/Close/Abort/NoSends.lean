@@ -799,6 +799,8 @@ theorem call_abort_no_sends
             · exact Or.inl h0
             · exact Or.inr (Or.inl h0)
             · exact Or.inr (Or.inr (h0.clock_mono (by show s.clock.val ≤ now1.val; omega)))
+        window_waits := fun j r' c hact =>
+          hdue.window_waits j r' c (hactBack j r' c hact).2
         fin_queued_progress := fun j r' c hact hfq => by
           rcases hdue.fin_queued_progress j r' c (hactBack j r' c hact).2 hfq with h | h | h | h
           · exact Or.inl h

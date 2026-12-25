@@ -246,6 +246,7 @@ theorem slotInv_ecn_release
       unacked_retransmit_armed := fun _ _ hlt => absurd hlt hnlt
       zwp_armed := fun _ _ _ _ _ =>
         ⟨fun _ => Or.inl (Or.inl owes), fun _ => Or.inl (Or.inl owes)⟩
+      window_waits := sorry
       fin_queued_progress := fun _ _ _ => Or.inl (Or.inl owes)
       fin_queued_ready := fun _ _ _ _ _ _ => .inl (Or.inl owes)
       text_kept := fun _ _ => .of_ready (Or.inl owes)

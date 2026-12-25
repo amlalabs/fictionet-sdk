@@ -459,6 +459,7 @@ theorem slotInv_denied_ack_selected
         (h.unacked_retransmit_armed inc (hback inc active) hlt).imp id
           (fun armed => armed.imp (fun progress => progress.of_frame le_rfl id clock) id)
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl rd, fun _ => Or.inl rd⟩
+      window_waits := sorry
       fin_queued_progress := fun _ _ _ => Or.inl rd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl rd
       text_kept := fun _ _ => .of_ready rd

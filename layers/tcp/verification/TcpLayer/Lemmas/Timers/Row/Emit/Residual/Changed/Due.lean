@@ -244,6 +244,7 @@ theorem changedDue_after_emit
       unacked_rto_armed := fun t0 _ heo => ?_
       unacked_retransmit_armed := fun _ hlt' => ?_
       zwp_armed := fun b _ hpw hbuf => ?_
+      window_waits := sorry
       fin_queued_progress := fun _ hfq' => ?_
       fin_queued_ready := fun _ hfq' hum' hbuf0' hfree' => ?_
       text_kept := fun _ => ?_

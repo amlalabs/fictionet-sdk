@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.RowSpecs.SettingWindowWaits
 import RfcFormTcpCalls.PathAndReceive
 import TcpLayer.Lemmas.Handshake.StatusSet.StepConn.Helpers
 
@@ -866,6 +867,10 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
                 · exact Or.inl h
                 · exact Or.inr (Or.inl h)
                 · exact Or.inr (Or.inr (hfar.clock_mono hclk_le))
+          window_waits := fun j rj c0 ha => by
+            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+            · exact hpres.window_waits (hdue.window_waits i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩)
+            · exact hdue.window_waits j rj c0 ha0
           fin_queued_progress := fun j rj c0 ha hq => by
             rw [hf_clk]
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩

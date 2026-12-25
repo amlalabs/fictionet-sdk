@@ -160,6 +160,8 @@ structure ChangedDue (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn R
     (row'.send.una.val < row'.send.next.val →
       RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
         RtoProgressClock row' s'.clock)
+  window_waits : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
+    WindowWaits row' inc2.agreed (entries inc2.log)
   fin_queued_progress : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     row'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row' ∨
@@ -315,7 +317,7 @@ theorem due_after_slots {l' : List (CallsEv Msg)}
     DueInv deviceMtu mem laws s' cs' l' := by
   refine
     { owed_conn_replies := ?_, active_open_syn_due := ?_, ack_deadline_armed := ?_,
-      unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_,
+      unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_, window_waits := ?_,
       fin_queued_progress := ?_,
       fin_queued_ready := ?_, text_kept := ?_, resend_kept := ?_, unsent_progress := ?_, pending_reset_tracked := ?_,
       pending_report_pullable := ?_ }
@@ -369,6 +371,10 @@ theorem due_after_slots {l' : List (CallsEv Msg)}
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hrt)
         · exact Or.inr (Or.inr (hsat.clock_mono clock))
+  · intro i r0 inc0 hact_i
+    rcases active i r0 inc0 hact_i with C | hact1
+    · exact C.window_waits hact_i
+    · exact before.window_waits i r0 inc0 hact1
   · intro i r0 inc0 hact_i hfin
     rcases active i r0 inc0 hact_i with C | hact1
     · exact C.fin_queued_progress hact_i hfin
@@ -524,6 +530,8 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
       · exact Or.inl (ready_mono how hrd)
       · exact Or.inr (Or.inl hrt)
       · exact Or.inr (Or.inr (hsat.clock_mono H.clk_le))
+  window_waits := fun hact =>
+    (hDue.window_waits at_ row inc (active_before H hact.2.1)).of_frame (ready_mono how)
   fin_queued_progress := fun hact hfin => by
     rcases hDue.fin_queued_progress at_ row inc (active_before H hact.2.1) hfin with
       hrd | hlt | hp | hsat

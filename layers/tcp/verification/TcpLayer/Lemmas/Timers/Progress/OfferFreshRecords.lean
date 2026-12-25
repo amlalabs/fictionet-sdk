@@ -202,6 +202,7 @@ theorem slotInv_planned_nothing
             first | exact False.elim (live.1 state) | exact False.elim (notListen state) | trivial
         exact ⟨fun same => (persistProgress inc live four same.symm buffered).imp id (fun h => h.imp id (fun near => Or.inr (Or.inl near))),
           fun outstanding => retransmitProgress live four (Nat.lt_of_lt_of_le outstanding (nextBounds four).2)⟩
+      window_waits := sorry
       fin_queued_progress := fun inc ha queued => by
         have live := hback inc ha
         by_cases listen : row.state = .Listen

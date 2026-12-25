@@ -92,6 +92,7 @@ theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv
     unacked_rto_armed := ?_
     unacked_retransmit_armed := fun c ha => h.unacked_retransmit_armed inc (back c ha).2
     zwp_armed := ?_
+    window_waits := fun c ha => (h.window_waits inc (back c ha).2).of_frame id
     fin_queued_progress := fun c ha => h.fin_queued_progress inc (back c ha).2
     fin_queued_ready := fun c ha => h.fin_queued_ready inc (back c ha).2
     text_kept := fun c ha => (h.text_kept inc (back c ha).2).of_frame id

@@ -523,6 +523,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
               · exact Or.inl d1
               · exact Or.inr (Or.inl d2)
               · exact Or.inr (Or.inr (by rw [hfl_clk]; exact d3.clock_mono (by omega)))
+          window_waits := fun j rj c0 ha => hdue.window_waits j rj c0 (hact_cases j rj c0 ha).2
           fin_queued_progress := fun j rj c0 ha hq => by
             rcases hdue.fin_queued_progress j rj c0 (hact_cases j rj c0 ha).2 hq with d1 | d2 | d3 | d4
             · exact Or.inl d1

@@ -274,6 +274,8 @@ theorem tcp_new_inv_keyed_with_planning_flight
           absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
         zwp_armed := fun i row _ _ hact =>
           absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
+        window_waits := fun i row _ hact =>
+          absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
         fin_queued_progress := fun i row _ hact =>
           absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
         fin_queued_ready := fun i row _ hact =>

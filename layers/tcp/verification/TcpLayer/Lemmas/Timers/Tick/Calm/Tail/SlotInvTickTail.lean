@@ -263,6 +263,7 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       unacked_retransmit_armed := fun inc ha hlt =>
         h.unacked_retransmit_armed inc (activeAt_back' h ha rfl rfl) hlt
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl hrd, fun _ => Or.inl hrd⟩
+      window_waits := sorry
       fin_queued_progress := fun _ _ _ => Or.inl hrd
       fin_queued_ready := fun _ _ _ _ _ _ => .inl hrd
       text_kept := fun _ _ => .of_ready hrd

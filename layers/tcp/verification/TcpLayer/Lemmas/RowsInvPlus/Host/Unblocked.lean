@@ -313,6 +313,12 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
           · exact Or.inl (hready i row ha0.1 ha0.2.1 d1)
           · exact Or.inr (Or.inl (by rw [heq]; exact d2))
           · exact Or.inr (Or.inr (by rw [heq]; exact d3))
+      window_waits := fun i row' inc ha => by
+        obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
+        have ready := hready i row ha0.1 ha0.2.1
+        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
+        rw [heq] at ready ⊢
+        exact (hDue.window_waits i row inc ha0).of_frame ready
       fin_queued_ready := fun i row' inc ha h1 h2 h3 hfree => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row

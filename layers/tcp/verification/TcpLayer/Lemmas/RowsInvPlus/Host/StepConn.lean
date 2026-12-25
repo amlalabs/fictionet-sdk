@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.RowSpecs.SettingWindowWaits
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Handshake.StatusSet.RowClausesOfSetting
 import RfcFormTcpReading
@@ -524,6 +525,10 @@ theorem step_status_or_setting_conn_plus
             · exact Or.inl d1
             · exact Or.inr (Or.inl d2)
             · exact Or.inr (Or.inr (d3.clock_mono hclk_le))
+      window_waits := fun j rj c0 ha => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
+        · exact hpres.window_waits (hDue.window_waits i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩)
+        · exact hDue.window_waits j rj c0 ha0
       fin_queued_ready := fun j rj c0 ha hq hum hbl hfree => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
         · rcases hDue.fin_queued_ready i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩

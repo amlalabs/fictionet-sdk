@@ -761,7 +761,7 @@ theorem live_dataUser_step_invs
       rintro (h1 | h2)
       · exact Or.inl (hr_owes h1)
       · exact Or.inr (by rw [hr_def]; exact h2)
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc' hact how
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rw [hproto_last'] at how
@@ -851,6 +851,10 @@ theorem live_dataUser_step_invs
           · exact Or.inl x
           · exact Or.inr (Or.inl y)
           · exact Or.inr (Or.inr (z.clock_mono clockLe))
+    · intro i r0 inc' hact
+      rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
+      · sorry
+      · exact hdue.window_waits i r0 inc' hact0
     · intro i r0 inc' hact hfq
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rcases hdue.fin_queued_progress nm.row row last hact0 (hr_fin ▸ hfq) with a | b | c | d

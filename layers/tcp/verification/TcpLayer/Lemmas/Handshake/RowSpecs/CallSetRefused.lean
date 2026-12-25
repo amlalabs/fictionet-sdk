@@ -111,6 +111,7 @@ theorem witness_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
         unacked_rto_armed := fun i r inc t0 ha => by rw [hclk]; exact hdue.unacked_rto_armed i r inc t0 ((hact_iff i r inc).mp ha)
         unacked_retransmit_armed := fun i r inc ha => by rw [hclk]; exact hdue.unacked_retransmit_armed i r inc ((hact_iff i r inc).mp ha)
         zwp_armed := fun i r inc b ha => by rw [hclk]; exact hdue.zwp_armed i r inc b ((hact_iff i r inc).mp ha)
+        window_waits := fun i r inc ha => hdue.window_waits i r inc ((hact_iff i r inc).mp ha)
         fin_queued_progress := fun i r inc ha => by rw [hclk]; exact hdue.fin_queued_progress i r inc ((hact_iff i r inc).mp ha)
         fin_queued_ready := fun i r inc ha => hdue.fin_queued_ready i r inc ((hact_iff i r inc).mp ha)
         text_kept := fun i r inc ha => hdue.text_kept i r inc ((hact_iff i r inc).mp ha)

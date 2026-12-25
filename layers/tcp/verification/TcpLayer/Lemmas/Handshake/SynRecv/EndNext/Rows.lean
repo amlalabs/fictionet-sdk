@@ -542,7 +542,7 @@ theorem endNext_due (H : EndNextStep mem laws config key cookieKey deviceMtu s s
     fun _ h => List.mem_append_left _ h
   refine
     { owed_conn_replies := ?_, active_open_syn_due := ?_, ack_deadline_armed := ?_,
-      unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_,
+      unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_, window_waits := ?_,
       fin_queued_progress := ?_, fin_queued_ready := ?_, text_kept := ?_, resend_kept := ?_,
       unsent_progress := ?_, pending_reset_tracked := ?_, pending_report_pullable := ?_ }
   · intro i r0 inc0 hact_i how
@@ -591,6 +591,10 @@ theorem endNext_due (H : EndNextStep mem laws config key cookieKey deviceMtu s s
         bound.clock_mono hclk_le
       exact ⟨fun h => (equal h).imp id (Or.imp id (Or.imp id carry)),
         fun h => (ahead h).imp id (Or.imp id carry)⟩
+  · intro i r0 inc0 hact_i
+    rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
+    · sorry
+    · exact hDue.window_waits i r0 inc0 hact0
   · intro i r0 inc0 hact_i hfin
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · exact H.fin_progress hfin

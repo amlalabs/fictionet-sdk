@@ -778,6 +778,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       unacked_retransmit_armed := fun _ _ outstanding => by
         rw [flight] at outstanding; exact absurd outstanding (Nat.lt_irrefl _)
       zwp_armed := fun _ _ _ _ nonempty => by rw [shape, layout] at nonempty; exact (Nat.lt_irrefl 0 nonempty).elim
+      window_waits := sorry
       fin_queued_progress := ?_
       fin_queued_ready := ?_
       text_kept := fun _ _ => .of_empty (by rw [shape, layout]; rfl)

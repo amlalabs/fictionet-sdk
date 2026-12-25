@@ -239,6 +239,8 @@ theorem rowsWitnessAt_of_same_rows_same_hostLog
             · exact Or.inl d1
             · exact Or.inr (Or.inl d2)
             · exact Or.inr (Or.inr (d3.clock_mono hclk))
+        window_waits := fun i row inc ha =>
+          hDue.window_waits i row inc (hact_back i row inc ha)
         fin_queued_ready := fun i row inc ha =>
           hDue.fin_queued_ready i row inc (hact_back i row inc ha)
         text_kept := fun i row inc ha =>

@@ -544,6 +544,7 @@ theorem closed_dataUser_step
       unacked_rto_armed := fun j r inc t0 ha => (hall j r ha.1).unacked_rto_armed inc t0 ha.2
       unacked_retransmit_armed := fun j r inc ha => (hall j r ha.1).unacked_retransmit_armed inc ha.2
       zwp_armed := fun j r inc b ha => (hall j r ha.1).zwp_armed inc b ha.2
+      window_waits := fun j r inc ha => (hall j r ha.1).window_waits inc ha.2
       fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
       fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2
       text_kept := fun j r inc ha => (hall j r ha.1).text_kept inc ha.2

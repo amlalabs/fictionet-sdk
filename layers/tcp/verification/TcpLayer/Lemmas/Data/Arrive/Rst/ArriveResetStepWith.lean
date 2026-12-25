@@ -816,7 +816,7 @@ theorem arrive_reset_step_with
       · exact hNB.timers_wake_eq i r0 hs
   -- 8. `DueInv`:
   have hDue' : DueInv deviceMtu mem laws s' cs2 (l ++ [ev1, ev2]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i how_ne
       exact owedHeld_mono (hDue.owed_conn_replies i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 how_ne)
         (by rw [hs'_clk]; omega)
@@ -855,6 +855,8 @@ theorem arrive_reset_step_with
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hrt)
         · exact Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega)))
+    · intro i r0 inc0 hact_i
+      exact hDue.window_waits i r0 inc0 (hact_to_old i r0 inc0 hact_i).2
     · intro i r0 inc0 hact_i hfin
       rcases hDue.fin_queued_progress i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hfin with a | b | c | d
       · exact Or.inl a

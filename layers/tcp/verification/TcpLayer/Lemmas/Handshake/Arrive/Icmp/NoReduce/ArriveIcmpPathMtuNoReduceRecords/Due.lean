@@ -126,6 +126,10 @@ theorem arrive_icmp_path_mtu_no_reduce_due
           exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun arm =>
                     arm.imp id (fun hfar => hfar.clock_mono hclk_le))),
                  fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
+      window_waits := fun j rj c0 ha => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · sorry
+        · exact hdue.window_waits j rj c0 ha0
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩

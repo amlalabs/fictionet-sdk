@@ -704,6 +704,11 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
           exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun h2 => h2.imp id (fun hf => hf.clock_mono hclk_le))),
                  fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hf => hf.clock_mono hclk_le))⟩
         · exact ⟨fun _ => Or.inl (hready_defer armed), fun _ => Or.inl (hready_defer armed)⟩
+      window_waits := fun j r' inc ha => by
+        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
+        · exact hdue.window_waits j r0 inc ha0
+        · sorry
       fin_queued_progress := fun j r' inc ha hfin => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩

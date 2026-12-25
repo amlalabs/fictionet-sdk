@@ -629,6 +629,10 @@ theorem close_sync_invariants
               · exact Or.inl h0
               · exact Or.inr (Or.inl h0)
               · exact Or.inr (Or.inr (h0.clock_mono hle))
+        window_waits := fun j r' c hact => by
+          rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
+          · sorry
+          · exact (hdue.window_waits j r' c ha0).of_frame id
         fin_queued_ready := fun j r' c hact h1 h2 h3 hfree => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
           · exact .inl (Or.inl (by rw [hr1_eq']))

@@ -274,6 +274,7 @@ theorem step_flush_row_reset_owed_plus
             · exact Or.inl d1
             · exact Or.inr (Or.inl d2)
             · exact Or.inr (Or.inr (d3.clock_mono hclk_le))
+        window_waits := fun j rj c0 ha => hDue.window_waits j rj c0 (hact_back j rj c0 ha).2
         fin_queued_progress := fun j rj c0 ha hq => by
           rcases hDue.fin_queued_progress j rj c0 (hact_back j rj c0 ha).2 hq with d1 | d2 | d3 | d4
           · exact Or.inl d1

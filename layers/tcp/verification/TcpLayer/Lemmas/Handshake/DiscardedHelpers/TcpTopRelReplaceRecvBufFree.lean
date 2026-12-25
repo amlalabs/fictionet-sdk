@@ -418,6 +418,10 @@ theorem tcpTopRel_replace_recv_buf_free
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hdue.zwp_armed at_ row inc b ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
           · exact hdue.zwp_armed j r inc b ⟨hsb, hne, hlast, hrm⟩
+        window_waits := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact (hdue.window_waits at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩).of_frame id
+          · exact hdue.window_waits j r inc ⟨hsb, hne, hlast, hrm⟩
         fin_queued_progress := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
           rw [h_clk]
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩

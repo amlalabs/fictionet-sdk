@@ -467,6 +467,10 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
             · exact Or.inr (Or.inr (h.clock_mono hnow))
+        window_waits := fun j r' inc ha => by
+          rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
+          · subst j; subst r'; exact (hdue.window_waits i r inc ha0).of_frame id
+          · exact hdue.window_waits j r' inc ha0
         fin_queued_ready := fun j r' inc ha h1 h2 h3 hfree => by
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
           · subst j; subst r'; exact hdue.fin_queued_ready i r inc ha0 h1 h2 h3 hfree

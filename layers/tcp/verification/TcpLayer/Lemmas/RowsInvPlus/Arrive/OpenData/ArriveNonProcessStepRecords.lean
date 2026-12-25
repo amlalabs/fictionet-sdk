@@ -559,6 +559,7 @@ theorem arrive_nonProcess_step_records
           · exact Or.inl (hrow_rd_mono hrd)
           · exact Or.inr (Or.inl hrt)
           · exact Or.inr (Or.inr (hsat.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
+      window_waits := (hDue.window_waits at_ row inc hact0).of_frame hrow_rd_mono
       fin_queued_progress := fun hfin => by
         rcases hDue.fin_queued_progress at_ row inc hact0 hfin with hrd | hbuf | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)

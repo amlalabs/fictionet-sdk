@@ -513,6 +513,7 @@ theorem path_reduction_due_checks
       unacked_rto_armed := fun time _ onFlight => ?_
       unacked_retransmit_armed := fun _ outstanding => ?_
       zwp_armed := fun window _ read hasData => ?_
+      window_waits := sorry
       fin_queued_progress := fun _ queued => ?_
       fin_queued_ready := fun _ queued matched hasData free => ?_
       text_kept := fun _ => ?_

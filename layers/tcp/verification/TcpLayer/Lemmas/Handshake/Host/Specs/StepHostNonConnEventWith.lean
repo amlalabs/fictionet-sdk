@@ -675,6 +675,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
               · exact Or.inr (Or.inr (a3.of_frame (le_refl _) id hclk_le))
+          window_waits := fun i row inc ha => hdue.window_waits i row inc (hact_mp i row inc ha)
           fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_mp i row inc ha)
           text_kept := fun i row inc ha => hdue.text_kept i row inc (hact_mp i row inc ha)
           resend_kept := fun i row inc ha => (hdue.resend_kept i row inc (hact_mp i row inc ha)).mono hclk_le

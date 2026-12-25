@@ -722,6 +722,11 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun bound => bound.clock_mono hclk_le))),
                  fun hl => (hz2 hl).imp id (fun h => h.imp id (fun bound => bound.clock_mono hclk_le))⟩
         · exact ⟨fun _ => Or.inl (hready_defer armed), fun _ => Or.inl (hready_defer armed)⟩
+      window_waits := fun j r' inc ha => by
+        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
+        · exact hdue.window_waits j r0 inc ha0
+        · sorry
       fin_queued_progress := fun j r' inc ha hfin => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩

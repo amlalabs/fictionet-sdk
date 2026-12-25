@@ -481,6 +481,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
         omega
       unacked_retransmit_armed := fun _ _ hlt => absurd hlt (Nat.lt_irrefl _)
       zwp_armed := fun inc _ ha _ _ => ⟨fun _ => Or.inl (rdOf inc ha), fun _ => Or.inl (rdOf inc ha)⟩
+      window_waits := sorry
       fin_queued_progress := fun inc ha _ => Or.inl (rdOf inc ha)
       fin_queued_ready := fun inc ha _ _ _ _ => .inl (rdOf inc ha)
       text_kept := fun inc ha => .of_ready (rdOf inc ha)

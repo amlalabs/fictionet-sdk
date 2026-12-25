@@ -187,6 +187,7 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
       unacked_rto_armed := fun inc t0 ha => hinv.unacked_rto_armed inc t0 ((hact_iff inc).mp ha)
       unacked_retransmit_armed := fun inc ha => hinv.unacked_retransmit_armed inc ((hact_iff inc).mp ha)
       zwp_armed := fun inc b ha => hinv.zwp_armed inc b ((hact_iff inc).mp ha)
+      window_waits := fun inc ha => (hinv.window_waits inc ((hact_iff inc).mp ha)).of_frame id
       fin_queued_progress := fun inc ha => hinv.fin_queued_progress inc ((hact_iff inc).mp ha)
       fin_queued_ready := fun inc ha => hinv.fin_queued_ready inc ((hact_iff inc).mp ha)
       text_kept := fun inc ha => (hinv.text_kept inc ((hact_iff inc).mp ha)).of_frame id

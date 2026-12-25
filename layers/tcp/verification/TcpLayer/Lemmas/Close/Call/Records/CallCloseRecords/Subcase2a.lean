@@ -847,6 +847,8 @@ theorem call_close_early_subcase2a
             · exact Or.inl h0
             · exact Or.inr (Or.inl h0)
             · exact Or.inr (Or.inr (h0.clock_mono hle))
+        window_waits := fun j r' c hact =>
+          hdue.window_waits j r' c (hactBack j r' c hact).2
         fin_queued_progress := fun j r' c hact hfq => by
           rcases hdue.fin_queued_progress j r' c (hactBack j r' c hact).2 hfq with h | h | h | h
           · exact Or.inl h

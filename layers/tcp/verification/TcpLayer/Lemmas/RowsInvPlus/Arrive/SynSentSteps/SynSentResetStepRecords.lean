@@ -843,6 +843,7 @@ theorem synSent_reset_step_records
       unacked_rto_armed := fun _ ha => (ha.2.1 rfl).elim
       unacked_retransmit_armed := fun ha => (ha.2.1 rfl).elim
       zwp_armed := fun _ ha => (ha.2.1 rfl).elim
+      window_waits := fun ha => (ha.2.1 rfl).elim
       fin_queued_progress := fun ha => (ha.2.1 rfl).elim
       fin_queued_ready := fun ha => (ha.2.1 rfl).elim
       text_kept := fun ha => (ha.2.1 rfl).elim

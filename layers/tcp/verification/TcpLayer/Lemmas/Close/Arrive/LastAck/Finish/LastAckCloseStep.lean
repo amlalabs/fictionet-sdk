@@ -773,6 +773,8 @@ theorem lastAck_close_step
         obtain ⟨h1, h2⟩ := hDue.zwp_armed j r' c0 b0 (hact_back j r' c0 hact').2.2 hpw hbuf
         exact ⟨fun h0 => (h1 h0).imp id (fun h' => h'.imp id (fun hz3 => hz3.imp id (fun progress => progress.clock_mono (by show s.clock.val ≤ now1.val; omega)))),
           fun h0 => (h2 h0).imp id (fun h' => h'.imp id (fun progress => progress.clock_mono (by show s.clock.val ≤ now1.val; omega)))⟩
+      window_waits := fun j r' c0 hact' =>
+        hDue.window_waits j r' c0 (hact_back j r' c0 hact').2.2
       fin_queued_ready := fun j r' c0 hact' h1 h2 h3 hfree =>
         hDue.fin_queued_ready j r' c0 (hact_back j r' c0 hact').2.2 h1 h2 h3 hfree
       text_kept := fun j r' c0 hact' =>

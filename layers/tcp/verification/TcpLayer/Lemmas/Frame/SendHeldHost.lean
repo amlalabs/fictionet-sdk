@@ -173,6 +173,9 @@ theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usiz
         zwp_armed := fun i r₁ inc b ha => by
           obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
           exact hdue.zwp_armed i r inc b ha0
+        window_waits := fun i r₁ inc ha => by
+          obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
+          exact (hdue.window_waits i r inc ha0).of_frame id
         fin_queued_progress := fun i r₁ inc ha => by
           obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
           exact hdue.fin_queued_progress i r inc ha0

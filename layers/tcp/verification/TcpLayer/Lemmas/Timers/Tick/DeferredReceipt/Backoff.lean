@@ -787,6 +787,7 @@ theorem deferred_backoff_branch
           rw [hwf.send, huna] at hlt
           exact absurd hlt (Nat.lt_irrefl _)
         zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl howed, fun _ => Or.inl howed⟩
+        window_waits := sorry
         fin_queued_progress := fun _ _ _ => Or.inl howed
         fin_queued_ready := fun _ _ _ _ _ _ => .inl howed
         text_kept := fun _ _ => .of_ready howed

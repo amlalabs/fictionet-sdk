@@ -610,6 +610,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         rw [h2_clk, hs1_clk]
         exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun h2 => h2.imp id (fun hf => hf.clock_mono hclk_le))),
                fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hf => hf.clock_mono hclk_le))⟩
+      window_waits := fun j r' inc ha => hdue.window_waits j r' inc (hact_back j r' inc ha)
       fin_queued_progress := fun j r' inc ha hfin =>
         (hdue.fin_queued_progress j r' inc (hact_back j r' inc ha) hfin).imp id
           (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by

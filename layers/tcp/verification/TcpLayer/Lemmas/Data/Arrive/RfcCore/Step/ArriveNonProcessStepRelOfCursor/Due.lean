@@ -86,7 +86,7 @@ theorem arrive_nonProcess_step_due
   have hret : row'.timers.retransmit = row.timers.retransmit := by simpa using congrArg conn.Timers.retransmit htimers
   have hackAt : row'.timers.ack = row.timers.ack := by simpa using congrArg conn.Timers.ack htimers
   have hper : row'.timers.persist = row.timers.persist := by simpa using congrArg conn.Timers.persist htimers
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i r0 inc0 hact_i how_ne
     rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
     · subst i; subst r0; subst inc0
@@ -229,6 +229,11 @@ theorem arrive_nonProcess_step_due
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hrt)
         · exact Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega)))
+  · intro i r0 inc0 hact_i
+    rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
+    · subst i; subst r0; subst inc0
+      sorry
+    · exact hDue.window_waits i r0 inc0 hact0
   · intro i r0 inc0 hact_i hfin
     rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
     · subst i; subst r0; subst inc0

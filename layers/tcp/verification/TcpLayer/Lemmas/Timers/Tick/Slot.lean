@@ -168,6 +168,7 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
     (row.send.una.val < row.send.next.val →
       RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
         RtoProgressClock row clk)
+  window_waits : ∀ inc, ActiveAt deviceMtu laws cs l i row inc → WindowWaits row inc.agreed (entries inc.log)
   fin_queued_progress : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row ∨
@@ -266,6 +267,7 @@ theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   unacked_rto_armed := fun inc t0 ha => hdue.unacked_rto_armed i row inc t0 ⟨hs, ha⟩
   unacked_retransmit_armed := fun inc ha => hdue.unacked_retransmit_armed i row inc ⟨hs, ha⟩
   zwp_armed := fun inc b ha => hdue.zwp_armed i row inc b ⟨hs, ha⟩
+  window_waits := fun inc ha => hdue.window_waits i row inc ⟨hs, ha⟩
   fin_queued_progress := fun inc ha => hdue.fin_queued_progress i row inc ⟨hs, ha⟩
   fin_queued_ready := fun inc ha => hdue.fin_queued_ready i row inc ⟨hs, ha⟩
   text_kept := fun inc ha => hdue.text_kept i row inc ⟨hs, ha⟩

@@ -431,6 +431,10 @@ theorem tcpTopInvPlus_of_fresh_open_splice
             · exact Or.inl d1
             · exact Or.inr (Or.inl d2)
             · exact Or.inr (Or.inr (d3.clock_mono hclk_le))
+      window_waits := fun j rj c0 ha => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩
+        · exact (hDue_rel'.window_waits at_ row' c0 ha_rel).of_frame id
+        · exact hDue.window_waits j rj c0 ha0
       fin_queued_ready := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩
         · exact hDue_rel'.fin_queued_ready at_ row' c0 ha_rel

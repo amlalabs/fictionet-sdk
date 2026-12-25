@@ -120,6 +120,8 @@ theorem changedDue_of_log
   unacked_retransmit_armed := fun active =>
     due.unacked_retransmit_armed at_ row inc (ActiveRowInc.of_hostLog same active)
   zwp_armed := fun b active => due.zwp_armed at_ row inc b (ActiveRowInc.of_hostLog same active)
+  window_waits := fun active =>
+    due.window_waits at_ row inc (ActiveRowInc.of_hostLog same active)
   fin_queued_progress := fun active =>
     due.fin_queued_progress at_ row inc (ActiveRowInc.of_hostLog same active)
   fin_queued_ready := fun active =>

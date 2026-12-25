@@ -613,6 +613,7 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
               · exact Or.inr (Or.inr (Or.inl ⟨lt, r⟩))
               · exact Or.inr (Or.inr (Or.inr r)),
          fun outstanding => retransmitProgress (Nat.lt_of_lt_of_le outstanding nextBounds.2)⟩
+      window_waits := sorry
       fin_queued_progress := fun _ _ queued => by
         by_cases outstanding : row.send.una.val < row.send.max.val
         · exact Or.inr (Or.inl outstanding)

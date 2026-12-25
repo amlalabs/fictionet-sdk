@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.SynAckHeld
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.RowDefs.TextKept
+import TcpLayer.Inv.TopInv.RowDefs.WindowWaits
 import TcpLayer.Inv.TopInv.ResendKept
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.OpenedLog
@@ -499,6 +500,9 @@ structure DueInv (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw Ow
     (row.send.una.val < row.send.next.val →
       RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
         RtoProgressClock row s.clock)
+  /-- What waits for the window goes when its timeout is over (`WindowWaits`). -/
+  window_waits : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
+    WindowWaits row inc.agreed (entries inc.log)
   fin_queued_progress : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row ∨

@@ -276,6 +276,7 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
         unacked_retransmit_armed := fun i r c ha =>
           hDue.unacked_retransmit_armed i r c (active_back cs i r c ha)
         zwp_armed := fun i r c b ha => hDue.zwp_armed i r c b (active_back cs i r c ha)
+        window_waits := fun i r c ha => (hDue.window_waits i r c (active_back cs i r c ha)).of_frame id
         fin_queued_progress := fun i r c ha => hDue.fin_queued_progress i r c (active_back cs i r c ha)
         fin_queued_ready := fun i r c ha => hDue.fin_queued_ready i r c (active_back cs i r c ha)
         text_kept := fun i r c ha => (hDue.text_kept i r c (active_back cs i r c ha)).of_frame id

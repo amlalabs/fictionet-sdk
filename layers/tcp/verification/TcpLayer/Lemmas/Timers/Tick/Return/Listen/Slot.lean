@@ -189,6 +189,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
         obtain rfl := hact inc ha
         rw [hproto] at h
         simp [peerAckWindow, sndState, withPrefix, withPrefixAux, SndState.init] at h
+      window_waits := sorry
       fin_queued_progress := fun _ _ h => by cases h
       fin_queued_ready := fun _ _ h => by cases h
       text_kept := fun _ _ => .of_empty rfl

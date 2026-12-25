@@ -94,6 +94,7 @@ private theorem slotInv_waitedFrom {since : U64}
     unacked_rto_armed := fun inc t0 active => h.unacked_rto_armed inc t0 (back inc active)
     unacked_retransmit_armed := fun inc active => h.unacked_retransmit_armed inc (back inc active)
     zwp_armed := fun _ _ _ _ _ => ⟨fun _ => .inl (.inl owes), fun _ => .inl (.inl owes)⟩
+    window_waits := sorry
     fin_queued_progress := fun _ _ _ => .inl (.inl owes)
     fin_queued_ready := fun _ _ _ _ _ _ => .inl (.inl owes)
     text_kept := fun _ _ => .of_ready (.inl owes)

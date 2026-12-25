@@ -137,6 +137,7 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
     (row'.send.una.val < row'.send.next.val →
       RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
         RtoProgressClock row' s'.clock)
+  window_waits : WindowWaits row' inc'.agreed (entries inc'.log)
   fin_queued_progress : row'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row' ∨
     row'.send.una.val < row'.send.max.val ∨

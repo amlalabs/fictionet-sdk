@@ -540,6 +540,12 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
         rw [heq] at hlen hready ⊢
         obtain ⟨hz1, hz2⟩ := hdue.zwp_armed i row inc bb hrow hpw hlen
         exact ⟨fun he => (hz1 he).imp_left hready, fun hl => (hz2 hl).imp_left hready⟩
+      window_waits := fun i row' inc ha => by
+        obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
+        have hready := walkRow_ready b row
+        obtain ⟨o, c, heq⟩ := walkRow_eq b row
+        rw [heq] at hready ⊢
+        exact (hdue.window_waits i row inc hrow).of_frame hready
       fin_queued_progress := fun i row' inc ha hfin => by
         obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
         have hready := walkRow_ready b row
