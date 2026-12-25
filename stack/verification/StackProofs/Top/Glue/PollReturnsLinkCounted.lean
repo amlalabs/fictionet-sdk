@@ -1,9 +1,11 @@
 import LinkLayer.Top.Driven.Counted
+import StackProofs.Top.Glue.PollLinkKeeps
 import StackProofs.Top.Glue.PollPublicPollJoinLaws
 
 /-! # Link's notices are counted in every state a program reaches
 
-What bounds the notices Link can still give (`CacheCounted`) holds of Link's cache on each medium. -/
+What bounds the notices Link can still give (`CacheCounted`) holds of Link's cache on each medium. No call of a poll
+raises them once its frames came. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open LinkDriven
@@ -56,5 +58,9 @@ theorem PublicReached.link_counted {p : PublicProfile} {s : p.State} {m : Public
   · have rel := aligned.link
     rw [m.base.linkRel] at rel
     exact Poll.link_counted rel ready
+
+/-- The calls of an egress loop raise no count of notices. -/
+theorem link_counts (n : Nat) : LinkSends fun now link => Counted now n link :=
+  ⟨.advance, .pull, .prepare, .emit, .want, .want_retry, .header, .wrap, .send_to, .wrap_resolved⟩
 
 end StackGlue.Poll

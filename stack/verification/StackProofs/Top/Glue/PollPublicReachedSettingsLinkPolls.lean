@@ -186,7 +186,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 theorem pull_phase_keeps_link (K : LinkSends Kept)
     {s s' : iface.InterfaceOf R MB} {ss after : Socks} {quiet : Bool}
     (ran : iface.InterfaceOf.pull_phase tcp udp s ss = ok (quiet, s', after)) (ready : Kept s.stack.last_now s.stack.link) :
-    Kept s'.stack.link := by
+    Kept s'.stack.last_now s'.stack.link := by
   unfold iface.InterfaceOf.pull_phase at ran
   obtain ⟨⟨changed, stack, _⟩, maintained, ran⟩ := Library.bind_ok_inv ran
   have kept := maintenance_now_keeps_link K maintained ready

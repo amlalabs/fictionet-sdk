@@ -210,7 +210,7 @@ private theorem InEgress.again (steps : TransportSteps p) (sends : DeviceSends p
   obtain ⟨m, base, reached, synced, holds, rfl⟩ := live
   obtain ⟨quiet, face, set, pulled, _, base', reached', synced'⟩ := PollLive.pull_phase ⟨m, base, reached, synced⟩ premises
   obtain ⟨current, left⟩ := pull_phase_left pulled reached.link_counted
-  have clock : face.stack.last_now = s.ifaceState.stack.last_now := pull_phase_keeps_last_now pulled
+  have clock := (pull_phase_keeps_ready p.tcp p.udp pulled reached.lower.ready).2.1
   obtain ⟨out, changed, resume, phase, live, most, less⟩ :=
     InEgress.phase steps sends now false false true ⟨_, base', reached', synced', holds, clock⟩
   refine ⟨quiet, face, set, out, changed, resume, pulled, phase, ⟨live, egress_steps_keep_copy.phase phase current⟩,
@@ -290,5 +290,22 @@ theorem InEgress.loop (steps : TransportSteps p) (sends : DeviceSends p.driver H
             exact ⟨_, _, _, _, _, _, pulled, phase, there, less live.2⟩) live
         exact ⟨out, .again pulled phase rest, live.1⟩
     exact ⟨changed, out, egress_loop_iff.mpr ⟨idle, mid, true, choice, phase, resumed⟩, live⟩
+
+/-- A loop that returned left a live state, whatever the caller's memory does with another list of addresses. -/
+theorem InEgress.looped (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) {now : time.Instant}
+    {udpEmpty before changed : Bool} {s out : p.State} (live : InEgress b Holds tick s)
+    (run : EgressLoopRun p.driver now p.tcp p.udp (isIpMediumBool b.medium) udpEmpty s out before changed) :
+    InEgress b Holds tick out := by
+  refine run.keeps (Rel := fun a c => InEgress b Holds tick a → InEgress b Holds tick c) (fun first next => next ∘ first)
+    (fun pulled live => ?_) (fun phase live => ?_) live
+  · obtain ⟨m, base, reached, synced, holds, clock⟩ := live
+    obtain ⟨after, _, follows, _, _, _, _, _, _, _, _, there, synced, _⟩ :=
+      public_poll_step_laws p |>.pullPhase pulled m reached synced
+    exact ⟨after, follows.base.trans base, there, synced, holds, (pull_phase_keeps_ready p.tcp p.udp pulled reached.lower.ready).2.1.trans clock⟩
+  · obtain ⟨_, _, _, again, live, _⟩ := live.phase steps sends now _ _ _
+    have same := Library.ok_inj ((egress_phase_of_run again).symm.trans (egress_phase_of_run phase))
+    simp only [EgressState.toTuple, Prod.mk.injEq] at same
+    obtain ⟨_, iface, dev, sockets⟩ := same
+    rwa [EgressState.mk.injEq _ _ _ _ _ _ |>.mpr ⟨iface, dev, sockets⟩] at live
 
 end StackGlue.Poll
