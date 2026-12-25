@@ -13,7 +13,6 @@ open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open RfcFormIpReading (ipWire)
 open IpLayerSend (sendLimit_hostOf)
-open StackGlue.Poll (NativeConfigOk)
 
 set_option autoImplicit false
 
@@ -39,9 +38,9 @@ theorem plain_held (plain : PlainPacket (netsOf e4) most p) : IsLocal4 e4 (wordA
   exact ⟨e, inside, by rw [wordAt_val]; exact same⟩
 
 /-- Neither address of a plain packet is a broadcast address of the host. -/
-theorem plain_no_broadcast (ok : NativeConfigOk c e4 e6 g4 g6) (plain : PlainPacket (netsOf e4) most p) :
+theorem plain_no_broadcast (ok : ConfigOk c e4 e6 g4 g6) (plain : PlainPacket (netsOf e4) most p) :
     ∀ a ∈ [long p 16, long p 12], (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 a) = false := by
-  have to_ := (local4_facts _ e4 e6 g4 g6 ok.asConfigOk _ (plain_held plain)).1
+  have to_ := (local4_facts _ e4 e6 g4 g6 ok _ (plain_held plain)).1
   have from_ := neighbour_not_directed plain.2.2.2.2.2.2.2.2.2
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Bool.eq_false_iff]
   constructor
@@ -51,10 +50,10 @@ theorem plain_no_broadcast (ok : NativeConfigOk c e4 e6 g4 g6) (plain : PlainPac
     exact from_
 
 /-- A plain packet is addressed to the host. -/
-theorem plain_addressed (ok : NativeConfigOk c e4 e6 g4 g6) (plain : PlainPacket (netsOf e4) most p) :
+theorem plain_addressed (ok : ConfigOk c e4 e6 g4 g6) (plain : PlainPacket (netsOf e4) most p) :
     Addressed4 (hostOf c e4 e6 g4 g6) (ipWire p) .unicast := by
   have here := plain_held plain
-  obtain ⟨-, -, -, notLoop⟩ := local4_facts _ e4 e6 g4 g6 ok.asConfigOk _ here
+  obtain ⟨-, -, -, notLoop⟩ := local4_facts _ e4 e6 g4 g6 ok _ here
   obtain ⟨-, -, -, least, -, -, -, -, -, near⟩ := plain
   have from_ := neighbour_not_directed near
   obtain ⟨-, loop, low, other, -⟩ := near
@@ -67,7 +66,7 @@ theorem plain_addressed (ok : NativeConfigOk c e4 e6 g4 g6) (plain : PlainPacket
     · omega
     · exact from_ ⟨e, member, rejects⟩
     · exact other (List.mem_map.mpr ⟨_, List.mem_map_of_mem member, same⟩)
-  have cast := (addressed4_iff_spec _ e4 e6 g4 g6 ok.asConfigOk (ipWire p) (by simpa using least) (wordAt p 12) (wordAt p 16)
+  have cast := (addressed4_iff_spec _ e4 e6 g4 g6 ok (ipWire p) (by simpa using least) (wordAt p 12) (wordAt p 16)
     (by rw [wordAt_val, v4Src, be32_ipWire]) (by rw [wordAt_val, v4Dst, be32_ipWire]) .Unicast).1
   refine cast.mp ?_
   rw [ite_eq_right good, ite_eq_left here]
