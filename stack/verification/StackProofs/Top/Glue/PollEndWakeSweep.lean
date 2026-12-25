@@ -68,7 +68,7 @@ theorem sweep_tcp_rests {before : p.State} {m : PublicModel p} {swept : Bool} {n
     TcpAtRest p next.tcp clock := by
   obtain ⟨time, t, later, rests⟩ := rests
   have ran {a b question answer} {now : U64} {opens : Usize → Prop} (call : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      p.storage.tcpLayer m.base.mtu opens true now a [(question, answer)] b)
+      p.storage.tcpLayer m.base.mtu opens now a [(question, answer)] b)
       (rel : ∃ log events, TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.tcpCfg
         m.base.tcpKey m.base.cookieKey m.base.mtu a log events) :
       ∃ log events, TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.tcpCfg
