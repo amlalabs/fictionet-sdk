@@ -2,13 +2,14 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataWrite
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckDecode
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Data.Take.Predicted.Decode
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! # Wire fields of the six-byte loopback echo data segment
 
 The raw header words the native TCP prediction path reads from the exact
 26-octet PSH|ACK segment `TcpProtoSpec.WireRoundTrip.encode` gives for
 `loopbackEchoDataOutgoing` with the six echo octets, and the window-line
-choice `arrive.Conn.update_window_scaled` makes on a receiving row. -/
+choice `arrive.Conn.record_window` makes on a receiving row. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_tcp
@@ -223,7 +224,7 @@ theorem loopback_echo_data_wire_fields (srcPort dstPort : U16) (pos ack : U32) (
     Nonempty (LoopbackEchoDataWireFields bytes srcPort dstPort pos ack) :=
   loopback_echo_data_wire_fields_at srcPort dstPort pos ack 8192#u16 bytes encoded
 
-/-- The window line `arrive.Conn.update_window_scaled` keeps or moves on a row
+/-- The window line `arrive.Conn.record_window` keeps or moves on a row
 taking an acceptable segment at `position` acknowledging `ack` (RFC 9293
 section 3.10.7.4, fifth check: SND.WL1/SND.WL2). -/
 def loopbackEchoWindowLine (wl1 wl2 position ack : U64) : Result (U64 × U64) := do
@@ -254,8 +255,9 @@ structure LoopbackEchoReceiveRowFieldsAt (row : LoopbackTcpRow)
   idle : row.incarnation.idle = .Off
   sendUna : row.incarnation.send.una = sendSeq
   sendMax : row.incarnation.send.max = sendSeq
-  sendWindow : row.incarnation.send.window.val = window.val
+  sendWindow : row.incarnation.send.window.val = window.val ∧ LoopbackSendOpen row.incarnation.send
   sendFin : row.incarnation.send.fin = .None
+  sendBufLen : row.send_buffer.len = 0#usize
   recvNextEq : row.incarnation.recv.next = recvNext
   recvEdge : row.incarnation.recv.edge.val = recvNext.val + room
   sendShift : row.incarnation.agreed.send_shift = 0#u8
@@ -293,8 +295,9 @@ theorem LoopbackEchoReceiveRowFields.of_established {row : LoopbackTcpRow}
   idle := est.idle
   sendUna := est.sendUna
   sendMax := est.sendMax
-  sendWindow := by rw [est.sendWindow]; rfl
+  sendWindow := ⟨by rw [est.sendWindow.1]; rfl, est.sendWindow.2⟩
   sendFin := est.sendFin
+  sendBufLen := est.sendBufLen
   recvNextEq := est.recvNextEq
   recvEdge := est.recvEdge
   sendShift := est.sendShift

@@ -52,7 +52,10 @@ theorem loopback_echo_third_sent_server_final_ack_fields
     endVal := third.endPosition
     endLimit := by rw [third.endPosition]; exact sendBound
     sendFin := before.sendFin.trans ordinary.sendFin
-    sendWindow := before.sendWindow.trans ordinary.sendWindow
+    sendWindow := LoopbackSendOpen.kept
+      (before := (loopbackEchoReceivedRow { base with settings.ack_delay_ms := 0#u64 } rx clientNext line).incarnation.send)
+      ⟨ordinary.sendWindow.1, loopback_received_row_open_first ordinary.sendWindow.2⟩
+      (third.sentUna.trans sendSeq.symm) before.sendWindow
     recvNextEq := before.receiveNext
     recvEdge := ?_
     recvBelowShift := recvBound

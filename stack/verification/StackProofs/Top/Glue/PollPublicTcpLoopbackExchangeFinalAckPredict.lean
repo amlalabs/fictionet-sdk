@@ -206,8 +206,7 @@ theorem bare_ip_loopback_tcp_predict_final_ack_with_timers
       hotMask := data.hotMask wire.segWindow
       reply := data.reply wire.segWindow
       ordinary := quiet.ordinary }
-    · rw [data.sendWindow, wire.segWindow]
-      rfl
+    · exact ⟨by rw [data.sendWindow, wire.segWindow]; rfl, data.sendOpen (by rw [wire.segWindow]; decide)⟩
     · rw [data.recv]
       exact fields.recvEdgeOffset
     · rw [data.ends, data.txBase]

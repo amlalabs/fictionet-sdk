@@ -108,14 +108,12 @@ theorem loopback_advance_una_inner_keeps_iw_sent {row after : LoopbackTcpRow}
   | all_acked _ _ _ _ _ _ edge cong _ timer =>
     have keeps := advance_hot_iw_at_congestion edge cong hot nonFast
     cases timer with
-    | disarm _ set | hold_rearm _ _ _ _ set => exact (advance_timer_keeps_iw_sent set).trans keeps
-    | hold_keep => exact keeps
+    | set set => exact (advance_timer_keeps_iw_sent set).trans keeps
   | in_flight _ _ _ _ _ _ edge cong _ _ timer idle =>
     have keeps := advance_hot_iw_at_congestion edge cong hot nonFast
     cases timer with
-    | rearm _ set =>
+    | set set =>
       cases idle <;> exact (advance_timer_keeps_iw_sent set).trans keeps
-    | hold_keep => cases idle <;> exact keeps
 
 #print axioms loopback_advance_una_inner_keeps_iw_sent
 

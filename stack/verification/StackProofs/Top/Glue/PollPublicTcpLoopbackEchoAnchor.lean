@@ -7,6 +7,7 @@ import FictionetStack.Groups.sockets_upper_SocketSet_finish_egress_poll
 import FictionetStack.Groups.sockets_tcp_TcpSockets_any_leaving_loop
 import FictionetStack.Groups.sockets_tcp_TcpSockets_pull_one
 import FictionetStack.Groups.sockets_tcp_TcpSockets_pull_reports
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! # Bare-IP loopback post-handshake anchor and `finish_egress_poll` helpers
 
@@ -310,7 +311,7 @@ structure LoopbackTcpEstablishedRowFields (row : LoopbackTcpRow)
   sendUna : row.incarnation.send.una = sendSeq
   sendNext : row.incarnation.send.next = sendSeq
   sendMax : row.incarnation.send.max = sendSeq
-  sendWindow : row.incarnation.send.window = 8192#u64
+  sendWindow : row.incarnation.send.window = 8192#u64 ∧ LoopbackSendOpen row.incarnation.send
   sendFin : row.incarnation.send.fin = .None
   recvNextEq : row.incarnation.recv.next = recvNext
   recvEdge : row.incarnation.recv.edge.val = recvNext.val + 8192

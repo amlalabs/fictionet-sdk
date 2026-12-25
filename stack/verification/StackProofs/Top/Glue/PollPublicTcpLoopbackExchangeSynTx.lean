@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynRows
+import StackProofs.Top.Glue.PollPublicTcpLoopbackWaitKept
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeThreeSchedule
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.LayerEmit
@@ -338,7 +338,8 @@ theorem bare_ip_loopback_native_syn_tx
           unfold output.segment_or_nothing
           have hIssSeated : rowSeated.incarnation.send.iss = iss64 := by rw [hSeatedEq]
           rw [hIssSeated])
-    rw [hPlan, Std.bind_ok]
+    rw [loopback_wait_kept (by rw [hSeatedEq]; exact hS.sendBufLen)
+      (.inr (TcpEffect.finUnsent_none _ (by rw [hSeatedEq]; exact hS.sendFin))), Std.bind_ok, hPlan, Std.bind_ok]
     simp only [synPlan, show ¬ ((0#u64 : U64) > 0#u64) by decide,
       show ¬ (iss64 < rowSeated.incarnation.send.max) by rw [hSeatedEq]; exact lt_irrefl _,
       ↓reduceIte]

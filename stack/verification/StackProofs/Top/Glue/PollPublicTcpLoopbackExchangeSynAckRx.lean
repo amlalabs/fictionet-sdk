@@ -1,3 +1,4 @@
+import TcpLayer.Top.Answers.NothingToSend
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Effect.Congestion.Opened
 import TcpLayer.Lemmas.Handshake.SynSent.Est.ProcRow.OfferWindowRoom
@@ -13,6 +14,7 @@ import TcpLayer.Effect.Arrive.SendMssFor
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Tcp.ArriveRowWithMtu
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! Native loopback SYN-ACK ingress establishes client row 1 while preserving the other rows. -/
 
@@ -41,7 +43,7 @@ structure LoopbackClientEstabFields (row : LoopbackTcpRow)
   sendNext : row.incarnation.send.next = cliNext64
   sendMax : row.incarnation.send.max = cliNext64
   sendFin : row.incarnation.send.fin = .None
-  sendWindow : row.incarnation.send.window = 8192#u64
+  sendWindow : row.incarnation.send.window = 8192#u64 ∧ LoopbackSendOpen row.incarnation.send
   recvIrs : row.incarnation.recv.irs = srvIss64
   recvNext : row.incarnation.recv.next = srvNext64
   recvEdge : row.incarnation.recv.edge = srvEdge64
@@ -424,7 +426,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
       hSendMss (by decide) hHandshake
       (by change seq.lift_seq clientRow.incarnation.send.una seg.ack = ok cliNext64
           rw [hC.sendUna, hSegAck]; exact hLift)
-      hSynAcked hOfferWin
+      hSynAcked (TcpLayerAnswers.no_wait_row (row := self5) hC.sendBufLen (.of_none hC.sendFin)).symm hOfferWin
       (by rw [hSegFlags]; unfold arrive.SYN arrive.ACK arrive.URG; decide)
       hSegText
       (by rw [hSegFlags]; unfold arrive.SYN arrive.ACK arrive.FIN; decide)
@@ -581,7 +583,8 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
   refine ⟨clientEstab, srvEdge64, hSrvEdgeVal, hArriveRow, {
     state := rfl, ends := hC.ends, sendIss := hC.sendIss, sendUna := rfl,
     sendNext := hSendNextEq, sendMax := hC.sendMax, sendFin := hC.sendFin,
-    sendWindow := hWinVal8192, recvIrs := rfl, recvNext := rfl, recvEdge := rfl, recvFin := hC.recvFin,
+    sendWindow := ⟨hWinVal8192, .first rfl (Nat.le_refl _)
+      rfl rfl hCliNextVal hCliIssVal hWinVal8192⟩, recvIrs := rfl, recvNext := rfl, recvEdge := rfl, recvFin := hC.recvFin,
     ackOwed := rfl, owes := rfl, generation := hC.generation, owned := hC.owned, now := hC.now, timers := rfl, twAtFar := hC.twAtFar,
     idle := hC.idle, karnActive := rfl,
     stamps := by change TcpEffect.agreeStamps false seg.stamps = .Off; rfl

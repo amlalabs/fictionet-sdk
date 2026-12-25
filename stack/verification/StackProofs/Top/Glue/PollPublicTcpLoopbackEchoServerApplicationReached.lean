@@ -48,6 +48,8 @@ theorem loopback_echo_reached_server_initial_fields
     stampsOff := data.stamps
     sendWindow := data.sendWindow
     sendMss := data.ordinary.sendMss
+    windowRoom := by rw [data.sendWindow.1]; decide
+    cwndRoom := Nat.le_trans (by decide) data.reply.cwnd
     cwnd := data.reply.cwnd
     issBound := data.reply.issBound
     nextNeIss := data.ordinary.nextNotIss

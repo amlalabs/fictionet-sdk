@@ -92,8 +92,11 @@ theorem TcpHostIdle.of_rows {host next : Tcp TM B G C O} (idle : TcpHostIdle mem
     obtain ⟨rest, settled⟩ := idle.rest.rows count i old (rows.count.symm.trans read) lt oldRead
     exact ⟨reported.rest mem fewer rest, fun h => reported.row_settled (settled (high h))⟩
   · obtain ⟨old, oldRead, reported⟩ := rows.row i row readRow
-    have := idle.sound.order i old oldRead
-    cases reported <;> exact this
+    have sound := idle.sound.row i old oldRead
+    cases reported with
+    | same => exact sound
+    | reported => exact sound.frame id
+    | settled => exact sound.frame nofun
 
 /-- A clock step to a time in the lower half keeps the clock's half. -/
 theorem tcp_clock_step {host : Tcp TM B G C O} {clock now : U64} (low : now.val < seq.FAR.val / 2)

@@ -1,5 +1,4 @@
 import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerHoldsTuple_release
-import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_header
 import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_want
 import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wrap
@@ -8,6 +7,7 @@ import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSha
 import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_fc8f0cf608e4307d
 import FictionetLayerTcpCounted.Tcp_single_row_idle_wake
 import StackWork.Tcp.Bounds
+import TcpWork.Calls.TcpDeferred
 
 /-! # The work of TCP's calls that only answer, or take a fixed number of steps
 
@@ -61,7 +61,7 @@ theorem tcp_refused_work (mem : memory.Memory M Bf Rn Rw Ow) (self : fictionet_l
 /-- `deferred` steps the clock and marks the chosen row deferred, in a fixed number of steps. -/
 theorem tcp_deferred_work (mem : memory.Memory M Bf Rn Rw Ow) (self : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) (now : Std.U64) :
     Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem self now) deferredBound :=
-  (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred.bounded mem self now).mono (by unfold deferredBound; bound_le)
+  fictionet_layer_tcp.Counted.Tcp.deferred.work mem self now
 
 /-- `Tcp.single_row_idle_wake` reads the count and the one row. -/
 theorem tcp_single_row_idle_wake_work (mem : memory.Memory M Bf Rn Rw Ow) (self : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) :

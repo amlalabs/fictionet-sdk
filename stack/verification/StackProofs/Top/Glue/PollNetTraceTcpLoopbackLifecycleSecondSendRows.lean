@@ -78,6 +78,7 @@ theorem RowBetween.receives
   sendMax := h.sendMax
   sendWindow := h.sendWindow
   sendFin := fin
+  sendBufLen := h.sendEmpty
   recvNextEq := h.received
   recvEdge := h.recvEdge
   sendShift := h.sendShift
@@ -99,7 +100,7 @@ theorem RowBetween.sends
     (h : RowBetween row .Established localPort remotePort una recvNext 8186 8186)
     (fin : row.incarnation.send.fin = .None) (empty : row.recv_buffer.len = 0#usize)
     (wake : row.incarnation.timers.wake = seq.FAR) (warm : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8)
-    (low : una.val < 2 ^ 34) :
+    (low : una.val < 2 ^ 34) (cwnd : 6 ≤ row.incarnation.congestion.cwnd.val) :
     LoopbackTcpEchoSendFields row localPort remotePort una recvNext 8186#u16 where
   sent := {
     seqBound := by rw [seq.CYCLE_val, seq.LIMIT_val]; omega
@@ -127,6 +128,9 @@ theorem RowBetween.sends
   recvLen := empty
   stampsOff := h.stamps
   txWarm := warm
+  sendMss := h.sendMss
+  windowRoom := by rw [h.sendWindow.1]; decide
+  cwndRoom := cwnd
 
 /-- The row that holds `hello` and owes its ACK, as the ACK's poll reads it. -/
 theorem RowBetween.acknowledges
@@ -188,7 +192,8 @@ theorem RowBetween.holding
     owes := rfl, ackOwed := rfl, idle := h.idle, resend := h.resend, keepAlive := h.keepAlive
     lastKeepAlive := h.lastKeepAlive, noFar := h.noFar, reset := h.reset, reports := h.reports
     ackDelay := h.ackDelay, issCycle := h.issCycle, pastIss := h.pastIss, sendUna := h.sendUna
-    sendNext := h.sendNext, sendMax := h.sendMax, sendWindow := h.sendWindow, sendEmpty := h.sendEmpty
+    sendNext := h.sendNext, sendMax := h.sendMax, sendEmpty := h.sendEmpty
+    sendWindow := ⟨h.sendWindow.1, loopback_received_row_open (rx := rx) (next := next) h.sendWindow.2 (by decide)⟩
     sendRing := h.sendRing, retry := h.retry, emptyFlight := h.emptyFlight, sackedEmpty := h.sackedEmpty
     congestion := h.congestion, rttConfig := h.rttConfig, rtt := h.rtt, rto := h.rto, timerHold := h.timerHold
     received := rfl, recvEdge := edge, recvCapacity := (loopback_ring_view_length rx).symm.trans capacity
@@ -227,7 +232,7 @@ theorem RowBetween.awaits {sent : LoopbackTcpRow} {endSeq : U64}
   endVal := end_
   endLimit := by rw [end_, seq.LIMIT_val]; omega
   sendFin := kept.sendFin.trans fin
-  sendWindow := kept.sendWindow.trans (UScalar.eq_of_val_eq h.sendWindow)
+  sendWindow := LoopbackSendOpen.kept ⟨UScalar.eq_of_val_eq h.sendWindow.1, h.sendWindow.2⟩ (sentUna.trans h.sendUna.symm) kept.sendWindow
   recvNextEq := kept.receiveNext.trans h.received
   recvEdge := by rw [kept.receiveEdge]; exact h.recvEdge
   recvBelowShift := by omega
@@ -324,7 +329,7 @@ theorem RowBetween.again {sent acked : LoopbackTcpRow} {endSeq : U64}
   sendUna := una_
   sendNext := next
   sendMax := max
-  sendWindow := by rw [read.window]; rfl
+  sendWindow := ⟨by rw [read.window.1]; rfl, read.window.2⟩
   sendEmpty := empty
   sendRing := read.sendRing
   retry := read.retry

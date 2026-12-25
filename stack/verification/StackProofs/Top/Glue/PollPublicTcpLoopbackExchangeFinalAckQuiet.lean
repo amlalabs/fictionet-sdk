@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.AckStage.Gate.AdvanceUnaInnerGate
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckAdvance
 import TcpLayer.Lemmas.AckStage.Retx
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Flight
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open StackEffect.StorageSliceVec
@@ -87,15 +88,13 @@ private theorem advance_ack_keeps_no_resend (before after : LoopbackTcpRow) (ack
   | .all_acked (timer_step := timer) .. =>
       -- An ACK of everything sent clears the resend owed.
       cases timer with
-      | disarm _ set | hold_rearm _ _ _ _ set =>
+      | set set =>
           exact (set_retransmit_keeps bRef bMut eRef eMut _ _ _ set).resend
-      | hold_keep => rfl
   | .in_flight (self3 := armed) (edge_step := edge) (cong_step := cc) (timer_step := timer) (idle_step := idle) .. =>
       have noRetry := afterCc (afterEdge edge).1 (afterEdge edge).2 cc
       have beforeIdle : armed.incarnation.resend = .No := by
         cases timer with
-        | rearm _ set => exact (set_retransmit_keeps bRef bMut eRef eMut _ _ _ set).resend.trans noRetry
-        | hold_keep => exact noRetry
+        | set set => exact (set_retransmit_keeps bRef bMut eRef eMut _ _ _ set).resend.trans noRetry
       cases idle <;> exact beforeIdle
 
 open TcpLayerTopInv
@@ -162,7 +161,7 @@ structure LoopbackFinalAckServerTimers (row : LoopbackTcpRow) (serverPort client
     { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
       local_port := serverPort, remote_port := clientPort }
   idle : row.incarnation.idle = .Off
-  sendWindow : row.incarnation.send.window = 8192#u64
+  sendWindow : row.incarnation.send.window = 8192#u64 ∧ LoopbackSendOpen row.incarnation.send
   sendFin : row.incarnation.send.fin = .None
   recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8192
   sendShift : row.incarnation.agreed.send_shift = 0#u8

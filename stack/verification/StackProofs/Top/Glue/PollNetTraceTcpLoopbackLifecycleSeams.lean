@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoSchedule
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
 import StackProofs.Top.Glue.PollBareIpLoopbackConfiguredQuiet
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! # The states between the parts of the end with octets unread
 
@@ -53,7 +54,7 @@ structure RowBetween (row : LoopbackTcpRow) (state : conn.State) (localPort remo
   sendUna : row.incarnation.send.una = una
   sendNext : row.incarnation.send.next = una
   sendMax : row.incarnation.send.max = una
-  sendWindow : row.incarnation.send.window.val = window
+  sendWindow : row.incarnation.send.window.val = window ∧ LoopbackSendOpen row.incarnation.send
   sendEmpty : row.send_buffer.len = 0#usize
   sendRing : RingWf (bufLaw vecTcpStorageLaws) row.send_buffer
   retry : row.flight.retry_end = 0#u64

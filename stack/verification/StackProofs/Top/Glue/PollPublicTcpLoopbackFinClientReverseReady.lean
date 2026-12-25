@@ -44,6 +44,9 @@ theorem loopback_reverse_fin_receive_ready_after_client_ack {before after : Loop
     sendWindow := post.sendWindow
     sendShift := by change after.incarnation.agreed.send_shift = _; rw [post.agreed]; exact initial.prediction.shift
     sendEmpty := post.quiet.empty
+    finSent := by
+      obtain ⟨_, sent, past⟩ := post.quiet.sent
+      exact .of_sent sent past
     stamps := by change after.incarnation.agreed.stamps = .Off; rw [post.agreed]; exact initial.prediction.stamps
     ecn := by change after.incarnation.agreed.ecn = .Off; rw [post.agreed]; exact initial.agreedEcn
     idle := post.idle

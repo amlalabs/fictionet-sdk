@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataPlan
 import TcpLayer.Effect.Output.FinGoes
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! # Native warm FIN plan and header on the loopback connection -/
 
@@ -22,7 +23,7 @@ theorem loopback_native_fin_plan (row : LoopbackTcpRow)
     (fin : row.incarnation.send.fin = .Queued)
     (sendEmpty : row.send_buffer.len = 0#usize)
     (drained : row.incarnation.send.una = row.incarnation.send.next)
-    (sendOpen : row.incarnation.send.window ≠ 0#u64)
+    (sendOpen : row.incarnation.send.window ≠ 0#u64 ∧ LoopbackSendOpen row.incarnation.send)
     (warm : row.incarnation.cold_mask &&& TcpEffect.planNewColdMask = 0#u8)
     (pastSyn : row.incarnation.send.next ≠ row.incarnation.send.iss)
     (resend : row.incarnation.resend = .No)
@@ -39,11 +40,8 @@ theorem loopback_native_fin_plan (row : LoopbackTcpRow)
     rw [Library.u64_saturating_sub_val]
     simp
   have go : output.Conn.fin_goes bRef bMut eRef eMut row 0#u64 0#u64 = ok true := by
-    have due : TcpEffect.finDue row = true := by
-      simp only [TcpEffect.finDue, bne_iff_ne.mpr sendOpen, Bool.true_or]
-    have place : TcpEffect.finFits row
-        (core.num.U64.saturating_add row.incarnation.send.next 0#u64) = true := by
-      refine TcpEffect.finFits_una (UScalar.eq_of_val_eq ?_)
+    have place : core.num.U64.saturating_add row.incarnation.send.next 0#u64 = row.incarnation.send.una := by
+      refine UScalar.eq_of_val_eq ?_
       rw [Library.u64_saturating_add_val, drained]
       have small := row.incarnation.send.next.hBounds
       have top := U64.max_eq
@@ -51,7 +49,7 @@ theorem loopback_native_fin_plan (row : LoopbackTcpRow)
       rw [none]
       scalar_tac
     rw [TcpEffect.fin_goes_eq]
-    simp only [TcpEffect.finGoesValue, fin, due, place, decide_true, Bool.and_self]
+    simp only [TcpEffect.finGoesValue, fin, place, sendOpen.2.fin_due sendOpen.1, decide_true, Bool.and_self]
   let plan : output.Plan :=
     { seq := row.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }
   have text : output.Conn.plan_new_text bRef bMut eRef eMut row 0#u64 0#u64 =

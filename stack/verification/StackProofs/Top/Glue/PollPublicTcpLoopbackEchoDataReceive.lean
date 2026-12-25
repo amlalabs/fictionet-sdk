@@ -1,8 +1,10 @@
+import TcpLayer.Top.Answers.NothingToSend
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReceiveTable
 import TcpLayer.Lemmas.Flow.TakeByFindFor
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Stream.ReadyOf
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! # Native TCP receive of the six echo octets
 
@@ -43,7 +45,9 @@ def loopbackEchoReceivedRow (pre : LoopbackTcpRow) (rx : ring.Ring (alloc.vec.Ve
         max_window := if 8192#u64 > pre.incarnation.send.max_window then 8192#u64
           else pre.incarnation.send.max_window
         wl1 := wl.1
-        wl2 := wl.2 }
+        wl2 := wl.2
+        taken := loopbackTakenAfter pre.incarnation.send.taken pre.incarnation.recv.next
+          pre.incarnation.send.una 8192#u64 wl }
       recv := { pre.incarnation.recv with
         next := next
         unacknowledged := core.num.U8.saturating_add pre.incarnation.recv.unacknowledged 1#u8 }
@@ -65,7 +69,9 @@ def loopbackEchoReceivedRowAt (pre : LoopbackTcpRow) (rx : ring.Ring (alloc.vec.
         max_window := if UScalar.cast .U64 window > pre.incarnation.send.max_window
           then UScalar.cast .U64 window else pre.incarnation.send.max_window
         wl1 := wl.1
-        wl2 := wl.2 }
+        wl2 := wl.2
+        taken := loopbackTakenAfter pre.incarnation.send.taken pre.incarnation.recv.next
+          pre.incarnation.send.una (UScalar.cast .U64 window) wl }
       recv := { pre.incarnation.recv with
         next := next
         unacknowledged := core.num.U8.saturating_add pre.incarnation.recv.unacknowledged 1#u8 }
@@ -84,32 +90,81 @@ theorem loopbackEchoReceivedRow_eq_at (pre : LoopbackTcpRow) (rx : ring.Ring (al
   unfold loopbackEchoReceivedRow loopbackEchoReceivedRowAt
   rw [cast_window_8192]
 
-/-- `update_window_scaled` on a row whose send window already is the advertised
-8192 octets moves only the window line, as `loopbackEchoWindowLine` says. -/
+/-- The received row keeps its send window open. -/
+theorem loopback_received_row_open {pre : LoopbackTcpRow} {rx : ring.Ring (alloc.vec.Vec U8)} {next : U64}
+    {wl : U64 × U64} {window : U16} (opened : LoopbackSendOpen pre.incarnation.send)
+    (offer : UScalar.cast .U64 window ≠ 0#u64) :
+    LoopbackSendOpen (loopbackEchoReceivedRowAt pre rx next wl window).incarnation.send :=
+  opened.acked rfl (loopbackTakenAfter_ne opened.1 offer) (Nat.le_refl _)
+
+theorem loopback_received_row_open_first {pre : LoopbackTcpRow} {rx : ring.Ring (alloc.vec.Vec U8)} {next : U64}
+    {wl : U64 × U64} (opened : LoopbackSendOpen pre.incarnation.send) :
+    LoopbackSendOpen (loopbackEchoReceivedRow pre rx next wl).incarnation.send :=
+  opened.acked rfl (loopbackTakenAfter_ne opened.1 (by decide)) (Nat.le_refl _)
+
+/-- `loopbackEchoWindowLine` moves the line exactly when the segment is newer than it. -/
+private theorem loopback_window_line_of_newer {x : LoopbackTcpRow} {position ack : U64} {wl : U64 × U64}
+    (line : loopbackEchoWindowLine x.incarnation.send.wl1 x.incarnation.send.wl2 position ack = ok wl) :
+    wl = if TcpEffect.updateWindowNewer x position ack = true then (position, ack)
+      else (x.incarnation.send.wl1, x.incarnation.send.wl2) := by
+  unfold loopbackEchoWindowLine at line
+  simp only [TcpEffect.wire_eq, seq.le32, lift, Std.bind_ok] at line
+  cases newer : TcpEffect.updateWindowNewer x position ack <;>
+  · unfold TcpEffect.updateWindowNewer at newer
+    dsimp only at newer
+    split at newer
+    next same =>
+      simp only [show core.num.U32.wrapping_sub (UScalar.cast .U32 (position &&& 4294967295#u64))
+        (UScalar.cast .U32 (x.incarnation.send.wl1 &&& 4294967295#u64)) = 0#u32 from same,
+        ↓reduceIte, Std.bind_ok] at line
+      exact (Result.ok_injective line).symm.trans (congrArg (fun answer : Bool =>
+        if answer = true then (position, ack) else (x.incarnation.send.wl1, x.incarnation.send.wl2)) newer)
+    next differ =>
+      simp only [show ¬ core.num.U32.wrapping_sub (UScalar.cast .U32 (position &&& 4294967295#u64))
+        (UScalar.cast .U32 (x.incarnation.send.wl1 &&& 4294967295#u64)) = 0#u32 from differ,
+        ↓reduceIte, Std.bind_ok] at line
+      exact (Result.ok_injective line).symm.trans (congrArg (fun answer : Bool =>
+        if answer = true then (position, ack) else (x.incarnation.send.wl1, x.incarnation.send.wl2)) newer)
+
+/-- `record_window` on a row whose send window already is the advertised
+8192 octets moves only the window line, as `loopbackEchoWindowLine` says, and SND.WND with it. -/
 theorem loopback_echo_update_window_at (x : LoopbackTcpRow) (position ack offered : U64)
     (wl : U64 × U64) (window : x.incarnation.send.window = offered)
     (line : loopbackEchoWindowLine x.incarnation.send.wl1 x.incarnation.send.wl2 position ack =
-      ok wl) :
-    arrive.Conn.update_window_scaled bRef bMut eRef eMut x position ack offered =
+      ok wl) (room : ack.val + offered.val ≤ x.incarnation.send.edge.val) :
+    arrive.Conn.record_window bRef bMut eRef eMut x position ack offered =
       ok { x with incarnation := { x.incarnation with
-        send := { x.incarnation.send with wl1 := wl.1, wl2 := wl.2 } } } := by
-  unfold loopbackEchoWindowLine at line
-  unfold arrive.Conn.update_window_scaled
-  simp only [TcpEffect.wire_eq, seq.le32, lift, Std.bind_ok] at line ⊢
-  have notWider : ¬ offered > x.incarnation.send.window := by
-    rw [window]; exact lt_irrefl _
-  split_ifs at line ⊢ <;> simp only [Std.bind_ok, decide_eq_true_eq, notWider, ↓reduceIte] at line ⊢ <;>
-    split_ifs at line ⊢ <;> (obtain rfl := Result.ok_injective line) <;>
-    first | rfl | simp only [window]
+        send := { x.incarnation.send with
+          wl1 := wl.1, wl2 := wl.2
+          taken := loopbackTakenAfter x.incarnation.send.taken position ack offered wl } } } := by
+  have chosen := loopback_window_line_of_newer line
+  subst window
+  rw [loopback_update_window_inside _ _ _ _ _ _ _ _ room]
+  unfold loopbackTakenAfter
+  by_cases newer : TcpEffect.updateWindowNewer x position ack = true
+  · rw [ite_eq_left newer] at chosen
+    subst chosen
+    rw [ite_eq_left newer, ite_eq_right (lt_irrefl _), ite_eq_left rfl]
+  · rw [ite_eq_right newer] at chosen
+    subst chosen
+    have differ : (x.incarnation.send.wl1, x.incarnation.send.wl2) ≠ (position, ack) := by
+      intro same
+      apply newer
+      rw [TcpEffect.updateWindowNewer_iff, (Prod.mk.inj same).1, (Prod.mk.inj same).2]
+      left
+      exact ⟨rfl, by omega⟩
+    rw [ite_eq_right newer, ite_eq_right differ]
 
 theorem loopback_echo_update_window (x : LoopbackTcpRow) (position ack : U64) (wl : U64 × U64)
     (window : x.incarnation.send.window = 8192#u64)
     (line : loopbackEchoWindowLine x.incarnation.send.wl1 x.incarnation.send.wl2 position ack =
-      ok wl) :
-    arrive.Conn.update_window_scaled bRef bMut eRef eMut x position ack 8192#u64 =
+      ok wl) (room : ack.val + (8192#u64 : U64).val ≤ x.incarnation.send.edge.val) :
+    arrive.Conn.record_window bRef bMut eRef eMut x position ack 8192#u64 =
       ok { x with incarnation := { x.incarnation with
-        send := { x.incarnation.send with wl1 := wl.1, wl2 := wl.2 } } } :=
-  loopback_echo_update_window_at x position ack 8192#u64 wl window line
+        send := { x.incarnation.send with
+          wl1 := wl.1, wl2 := wl.2
+          taken := loopbackTakenAfter x.incarnation.send.taken position ack 8192#u64 wl } } } :=
+  loopback_echo_update_window_at x position ack 8192#u64 wl window line room
 
 /-- The storage view of an owned ring is its vector. -/
 theorem loopback_ring_view_length (rb : ring.Ring (alloc.vec.Vec U8)) :
@@ -319,11 +374,11 @@ theorem loopback_echo_predict_data_at
     have : window.val < 65536 := window.hBounds
     exact Nat.mod_eq_of_lt (by change window.val < 2 ^ 64; omega)
   have sendWin : pre.incarnation.send.window = UScalar.cast .U64 window :=
-    UScalar.eq_of_val_eq (by rw [window64]; exact est.sendWindow)
+    UScalar.eq_of_val_eq (by rw [window64]; exact est.sendWindow.1)
   have sendWinPos : pre.incarnation.send.window > 0#u64 := by
     have pos := est.windowPos
     change 0 < pre.incarnation.send.window.val
-    rw [est.sendWindow]; exact pos
+    rw [est.sendWindow.1]; exact pos
   have windowPos : window > 0#u16 := by
     have pos := est.windowPos
     change 0 < window.val; exact pos
@@ -361,10 +416,17 @@ theorem loopback_echo_predict_data_at
     notLater, advertised, TcpLayerTopDataTakePredictedRow.ite_ok, line,
     len', lenSix, est.recvBufLen, est.recvNextEq, nextRun, arrive.Conn.text_taken, est.ackDelayZero,
     lift]
-  rw [loopback_echo_update_window_at (wl := wl)]
+  rw [TcpEffect.update_window_scaled_of_record _ _ _ _ (loopback_echo_update_window_at (wl := wl) _ _ _ _ ?_ ?_ ?_)]
   rotate_left
   · exact sendWin
   · exact line
+  · have room := est.sendWindow.2.2
+    rw [est.sendUna, sendWin] at room
+    exact room
+  rw [TcpLayerAnswers.no_wait_row ?_ ?_]
+  rotate_left
+  · exact est.sendBufLen
+  · exact .of_none rfl
   simp only [Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte, est.ackDelayZero, decide_true,
     Bool.true_or, est.recvNextEq, nextRun, len', lenSix, est.recvBufLen]
   have add06 : ((0#usize : Usize) + 6#usize : Result Usize) = ok 6#usize := by

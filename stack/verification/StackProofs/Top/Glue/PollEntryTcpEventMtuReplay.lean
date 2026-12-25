@@ -141,7 +141,7 @@ private theorem fixed_witness_to_mtu {M Bf Rn Rw Ow : Type}
       hrows0.unique_tcb, hrows0.reopen_saved_sync, hrows0.gen_mono,
       hrows0.handOffs_complete, hrows0.handoff_recipient, hrows0.handoff_isn_floor⟩
   have hMtuNb0 : MtuNotBeforeInv incMtu0 mem laws s0 cs0 (project log0) :=
-    ⟨hnb0.rto_floor, hnb0.persist_floor, hnb0.persist_at_una, hnb0.time_wait_exact,
+    ⟨hnb0.persist_floor, hnb0.persist_at_una, hnb0.time_wait_exact,
       hnb0.time_wait_only, hnb0.user_timeout_valid, hnb0.idle_positive_and_eligible,
       hnb0.idle_deadlines_exact, hnb0.rtt_min_floor, hnb0.timers_wake_eq⟩
   have hMtuDue0 : MtuDueInv incMtu0 mem laws s0 cs0 (project log0) :=

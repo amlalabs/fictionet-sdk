@@ -643,7 +643,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
       (dynLog ++ [.settle (.base ev)]) (h ++ [.below (.Upward (.Transport proto dg))]) :=
     { kept := hkept', clock_inv := hclk', host_queue := hhq',
       witness := by rw [hdyn_proj]; exact ⟨_, _, hr_w', hro_w', hre_w', hnb_w', hdu_w'⟩,
-      open_first := by rw [hdyn_proj, hthl]; exact rel.open_first.append (NoActiveOpen.conn (fun _ _ _ _ heq => by cases heq)),
+      opened := by rw [hdyn_proj, hthl]; exact rel.opened.append (NoOpenOrTimer.conn (fun _ _ _ _ heq => by cases heq)),
       resolution := by rw [hdyn_proj, hres_eq]; exact ⟨hBase, waits, trace, agrees, hwaiter⟩ }
   refine ⟨eff, finalRow, s2, ev, rx, heff, harr, finalDeviceMtu.trans rel.clock_inv.device_mtu_eq,
     (hslot2_cases at_ finalRow).mpr (Or.inl ⟨rfl, rfl⟩), hrid, hrowFacts_ex.state, hrowFacts_ex.now_eq,

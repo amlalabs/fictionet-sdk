@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinHost
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinSent
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinPeerAck
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! # Native server FIN after acknowledging the first close frame -/
 
@@ -24,7 +25,7 @@ structure LoopbackReverseFinReady (row : LoopbackTcpRow) (window : U16 := 8185#u
   empty : row.send_buffer.len = 0#usize
   drainedUna : row.incarnation.send.una = row.incarnation.send.next
   drainedMax : row.incarnation.send.max = row.incarnation.send.next
-  sendOpen : row.incarnation.send.window ≠ 0#u64
+  sendOpen : row.incarnation.send.window ≠ 0#u64 ∧ LoopbackSendOpen row.incarnation.send
   seqBound : row.incarnation.send.next.val + 1 ≤ U64.max
   pastIss : row.incarnation.send.iss < row.incarnation.send.next
   resend : row.incarnation.resend = .No

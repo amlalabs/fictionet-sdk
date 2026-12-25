@@ -243,7 +243,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     earlyLen := nativeFin.earlyLen
     lastKeepAlive := nativeFin.lastKeepAlive
     twAtFar := nativeFin.twAtFar
-    sendWindow := nativeFin.sendWindow
+    sendWindow := ⟨nativeFin.sendWindow.1, loopback_received_row_open (rx := rx) (next := next) (wl := line) nativeFin.sendWindow.2 (by decide)⟩
     sendShift := nativeFin.sendShift
     recvFin := nativeFin.recvFin
     agreedEcn := nativeFin.agreedEcn
@@ -341,7 +341,7 @@ theorem LoopbackTcpEchoFourthFifth.firstClose
   exact bare_ip_loopback_tcp_first_close_after_echo result.fourth clientHandle out result.app
     result.hostRx result.hostExact result.fifth result.clientLookup result.receiverFields
     result.receiverOwned result.receiverNoReports result.receiverMax
-    (by rw [result.receiverFinFields.sendWindow]; decide) result.receiverSeqBound
+    ⟨by rw [result.receiverFinFields.sendWindow.1]; decide, result.receiverFinFields.sendWindow.2⟩ result.receiverSeqBound
     result.receiverPastIss result.receiverHot result.receiverRetransmit
     (by rw [result.receiverTimeWait]; exact positive)
     (by rw [result.receiverIdleTimer]; exact positive) result.receiverRto result.serverWake

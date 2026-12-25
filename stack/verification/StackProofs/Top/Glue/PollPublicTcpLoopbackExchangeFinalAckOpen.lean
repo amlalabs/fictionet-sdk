@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckDecode
 import TcpLayer.Lemmas.Close.Arrive.Ack.OfSynSpec
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Facts
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_tcp
@@ -115,7 +116,9 @@ theorem bare_ip_loopback_tcp_server_ack_of_syn_with_storage_from_fields
       row.incarnation.recv.next = pre.cliNext64 ∧
       row.incarnation.send.wl1 = pre.cliNext64 ∧
       row.incarnation.send.wl2 = pre.srvNext64 ∧
-      row.incarnation.send.window = offered ∧
+      (row.incarnation.send.window = offered ∧
+        row.incarnation.send.taken = offered ∧
+        (core.num.U64.saturating_add pre.srvNext64 offered).val ≤ row.incarnation.send.edge.val) ∧
       row.incarnation.karn = pre.serverAfter.incarnation.karn ∧
       row.incarnation.timers = pre.serverAfter.incarnation.timers ∧
       row.send_buffer = pre.serverAfter.send_buffer ∧
@@ -144,7 +147,7 @@ theorem bare_ip_loopback_tcp_server_ack_of_syn_with_storage_from_fields
       pre.cliAck32 offered pre.srvNext64 pre.cliNext64
       pre.afterState hPos
   refine ⟨_, hOpen, ?_, pre.afterUna, pre.afterMax, pre.afterRecvNext,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, hCold, pre.afterIss, pre.afterNext,
+    rfl, rfl, ⟨rfl, rfl, loopback_offer_le_edge _ _⟩, rfl, rfl, rfl, rfl, hCold, pre.afterIss, pre.afterNext,
     fields.sendFin, rfl, ?_⟩
   · rw [fields.sendFin]
   · intro h
@@ -167,7 +170,9 @@ theorem bare_ip_loopback_tcp_server_ack_of_syn_with_storage
       row.incarnation.recv.next = p2.cliNext64 ∧
       row.incarnation.send.wl1 = p2.cliNext64 ∧
       row.incarnation.send.wl2 = p2.synAckTx.srvNext64 ∧
-      row.incarnation.send.window = offered ∧
+      (row.incarnation.send.window = offered ∧
+        row.incarnation.send.taken = offered ∧
+        (core.num.U64.saturating_add p2.synAckTx.srvNext64 offered).val ≤ row.incarnation.send.edge.val) ∧
       row.incarnation.karn = p2.synAckTx.serverAfter.incarnation.karn ∧
       row.incarnation.timers = p2.synAckTx.serverAfter.incarnation.timers ∧
       row.send_buffer = p2.synAckTx.serverAfter.send_buffer ∧
@@ -202,7 +207,9 @@ theorem bare_ip_loopback_tcp_server_ack_of_syn_from_fields
       row.incarnation.recv.next = pre.cliNext64 ∧
       row.incarnation.send.wl1 = pre.cliNext64 ∧
       row.incarnation.send.wl2 = pre.srvNext64 ∧
-      row.incarnation.send.window = offered ∧
+      (row.incarnation.send.window = offered ∧
+        row.incarnation.send.taken = offered ∧
+        (core.num.U64.saturating_add pre.srvNext64 offered).val ≤ row.incarnation.send.edge.val) ∧
       row.incarnation.karn = pre.serverAfter.incarnation.karn ∧
       row.incarnation.timers = pre.serverAfter.incarnation.timers ∧
       row.send_buffer = pre.serverAfter.send_buffer ∧
@@ -229,7 +236,9 @@ theorem bare_ip_loopback_tcp_server_ack_of_syn
       row.incarnation.recv.next = p2.cliNext64 ∧
       row.incarnation.send.wl1 = p2.cliNext64 ∧
       row.incarnation.send.wl2 = p2.synAckTx.srvNext64 ∧
-      row.incarnation.send.window = offered ∧
+      (row.incarnation.send.window = offered ∧
+        row.incarnation.send.taken = offered ∧
+        (core.num.U64.saturating_add p2.synAckTx.srvNext64 offered).val ≤ row.incarnation.send.edge.val) ∧
       row.incarnation.karn = p2.synAckTx.serverAfter.incarnation.karn ∧
       row.incarnation.timers = p2.synAckTx.serverAfter.incarnation.timers ∧
       row.send_buffer = p2.synAckTx.serverAfter.send_buffer ∧

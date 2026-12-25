@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Conn.RtoMs
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataReceiveFields
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaInnerTimerFrame
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! # Client row fields read by the native advancing ACK
 
@@ -36,7 +37,7 @@ structure LoopbackEchoClientAckRowFields (row : LoopbackTcpRow)
   endVal : endSeq.val = sendSeq.val + 6
   endLimit : endSeq.val ≤ seq.LIMIT.val
   sendFin : row.incarnation.send.fin = .None
-  sendWindow : row.incarnation.send.window = 8192#u64
+  sendWindow : row.incarnation.send.window = 8192#u64 ∧ LoopbackSendOpen row.incarnation.send
   recvNextEq : row.incarnation.recv.next = recvNext
   recvEdge : row.incarnation.recv.edge.val = recvNext.val + 8192
   recvBelowShift : recvNext.val < 2 ^ 61
@@ -124,7 +125,7 @@ structure LoopbackEchoClientFinFields (row : LoopbackTcpRow) : Prop where
   earlyLen : row.early.len = 0#usize
   lastKeepAlive : row.incarnation.last_keep_alive = seq.FAR
   twAtFar : row.incarnation.tw_at_far = false
-  sendWindow : row.incarnation.send.window = 8186#u64
+  sendWindow : row.incarnation.send.window = 8186#u64 ∧ LoopbackSendOpen row.incarnation.send
   sendShift : row.incarnation.agreed.send_shift = 0#u8
   recvFin : row.incarnation.recv.fin = false
   agreedEcn : row.incarnation.agreed.ecn = .Off

@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollTcpUnsentEmpty
+import StackProofs.Top.Glue.PollPublicTcpLoopbackWaitKept
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReverseHost
 import TcpLayer.Effect.Seq.Reached
 
@@ -31,6 +31,14 @@ structure LoopbackFinWaitTwoQuietFields (row : LoopbackTcpRow) : Prop where
   wake : 0#u64 < row.incarnation.timers.wake
   now : row.now = 0#u64
 
+/-- The sent FIN lies before SND.NXT: nothing of it is still to go. -/
+theorem LoopbackFinWaitTwoQuietFields.finGone {row : LoopbackTcpRow} (fields : LoopbackFinWaitTwoQuietFields row) :
+    TcpEffect.finUnsent row = false := by
+  obtain ⟨position, sent, past⟩ := fields.sent
+  unfold TcpEffect.finUnsent
+  rw [sent]
+  exact decide_eq_false (not_le_of_gt past)
+
 /-- The native planner does not resend an acknowledged FIN at the following
 send sequence number. -/
 theorem loopback_native_fin_wait_two_plan_none (row : LoopbackTcpRow)
@@ -52,11 +60,7 @@ theorem loopback_native_fin_wait_two_plan_none (row : LoopbackTcpRow)
   have noText : output.Conn.plan_new_text bRef bMut eRef eMut row 0#u64 0#u64 = ok .Nothing := by
     have run := (TcpEffect.plan_new_text_effect bRef bMut eRef eMut row 0#u64 0#u64 _).2
       (.no_ack fin (by decide) reaches noPersist noKeepAlive ack)
-    have gone : TcpEffect.finUnsent row = false := by
-      unfold TcpEffect.finUnsent
-      rw [sent]
-      exact decide_eq_false (not_le_of_gt past)
-    rw [TcpEffect.waitsWith_eq_false.mpr ⟨rfl, gone⟩, ite_eq_right (by decide)] at run
+    rw [TcpEffect.waitsWith_eq_false.mpr ⟨rfl, fields.finGone⟩, ite_eq_right (by decide)] at run
     exact run
   have cannotAckOnly : ¬ (row.incarnation.send.fin = .None ∧ row.incarnation.keep_alive_owed = .No) := by
     intro h
@@ -95,7 +99,7 @@ theorem loopback_native_fin_wait_two_skip (host : AppVecTcpHost) (server client 
   have planned : plan_row bRef bMut eRef eMut client host.key host.built 0#u64 =
       ok (0#u8, quiet, host.built) := by
     rw [TcpEffect.plan_row_eq, loopback_clock_kept fields.now, Std.bind_ok, ready, Std.bind_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, plan, quiet]
+    simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, loopback_wait_kept fields.empty (.inr fields.finGone), plan, quiet]
   have positive : ¬ client.incarnation.timers.wake ≤ 0#u64 := not_le_of_gt fields.wake
   have notAgain : (0#u8 : U8) ≠ PLAN_AGAIN := by unfold PLAN_AGAIN; decide
   rw [Tcp.offer_eq, mutable, Std.bind_ok, Std.uncurry_apply_pair]

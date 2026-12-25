@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Conn.RtoMs
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataReceiveFields
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaInnerTimerFrame
+import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! # Server row fields read by the native later advancing ACK
 
@@ -39,7 +40,7 @@ structure LoopbackEchoFinalAckFields (row : LoopbackTcpRow)
   endVal : endSeq.val = serverSeq.val + 6
   endLimit : endSeq.val ≤ seq.LIMIT.val
   sendFin : row.incarnation.send.fin = .None
-  sendWindow : row.incarnation.send.window = window
+  sendWindow : row.incarnation.send.window = window ∧ LoopbackSendOpen row.incarnation.send
   recvNextEq : row.incarnation.recv.next = clientNext
   recvEdge : row.incarnation.recv.edge.val = clientNext.val + 8186
   recvBelowShift : clientNext.val < 2 ^ 61
@@ -93,7 +94,7 @@ structure LoopbackEchoServerAckReadback (before after : LoopbackTcpRow) (window 
   agreed : after.incarnation.agreed = before.incarnation.agreed
   iss : after.incarnation.send.iss = before.incarnation.send.iss
   fin : after.incarnation.send.fin = before.incarnation.send.fin
-  window : after.incarnation.send.window = window
+  window : after.incarnation.send.window = window ∧ LoopbackSendOpen after.incarnation.send
   idle : after.incarnation.idle = before.incarnation.idle
   lastKeepAlive : after.incarnation.last_keep_alive = before.incarnation.last_keep_alive
   keepAlive : after.incarnation.keep_alive_owed = .No

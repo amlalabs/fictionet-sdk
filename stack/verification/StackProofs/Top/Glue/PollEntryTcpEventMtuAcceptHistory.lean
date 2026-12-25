@@ -414,11 +414,7 @@ theorem mtu_listen_syn_notBefore_due {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨htr, htp, httw, hta, hti, hkaa, huta, hkow, htwf, -, hkad, hutd, hrttm, hrttc, hwake⟩ := hnb_row'
   refine ⟨?_, ?_⟩
   · exact
-      { rto_floor := fun j rj c0 ha hrt => by
-          rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-          · exact False.elim (hrt htr)
-          · exact hnb.rto_floor j rj c0 ha0 hrt
-        persist_floor := fun j rj c0 ha hpt => by
+      { persist_floor := fun j rj c0 ha hpt => by
           rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
           · exact False.elim (hpt htp)
           · exact hnb.persist_floor j rj c0 ha0 hpt

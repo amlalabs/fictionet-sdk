@@ -25,10 +25,10 @@ theorem AfterFin.serverReady (a : AfterFin server client serverPort clientPort s
   empty := a.server.sendEmpty
   drainedUna := a.server.sendUna.trans a.server.sendNext.symm
   drainedMax := a.server.sendMax.trans a.server.sendNext.symm
-  sendOpen := fun closed => by
+  sendOpen := ⟨fun closed => by
     have none : a.serverRow.incarnation.send.window.val = 0 := congrArg UScalar.val closed
-    have := a.server.sendWindow
-    omega
+    have := a.server.sendWindow.1
+    omega, a.server.sendWindow.2⟩
   seqBound := by
     change a.serverRow.incarnation.send.next.val + 1 ≤ U64.max
     rw [a.server.sendNext, U64.max_eq]
@@ -91,7 +91,7 @@ theorem AfterFin.serverBeforeFin (a : AfterFin server client serverPort clientPo
   lastKeepAlive := a.server.lastKeepAlive
   sendWindow := by
     change 0 < a.serverRow.incarnation.send.window.val
-    rw [a.server.sendWindow]
+    rw [a.server.sendWindow.1]
     decide
   noFar := a.server.noFar
   sendShift := a.server.sendShift
@@ -133,9 +133,14 @@ theorem AfterFin.clientReady (a : AfterFin server client serverPort clientPort s
     have := a.clientBound
     omega
   sendDrained := a.client.sendMax.trans a.client.sendUna.symm
-  sendWindow := UScalar.eq_of_val_eq (a.client.sendWindow.trans (loopback_window_val 8179#u16).symm)
+  sendWindow := ⟨UScalar.eq_of_val_eq (a.client.sendWindow.1.trans (loopback_window_val 8179#u16).symm), a.client.sendWindow.2⟩
   sendShift := a.client.sendShift
   sendEmpty := a.client.sendEmpty
+  finSent := .of_sent a.clientFin.1 (by
+    rw [a.client.sendNext]
+    change a.clientFinAt.val < a.clientSeq.val
+    rw [a.finAt]
+    exact Nat.lt_succ_self _)
   stamps := a.client.stamps
   ecn := a.client.ecn
   idle := a.client.idle

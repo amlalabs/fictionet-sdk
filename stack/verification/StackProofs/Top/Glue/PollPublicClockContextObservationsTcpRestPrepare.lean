@@ -16,26 +16,6 @@ variable {TM B G C O : Type} {mem : memory.Memory TM B G C O}
 
 local notation "rowOps" => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-/-- A row with an empty plan whose sequence numbers are in order has no SYN left to seat. -/
-private theorem resting_row_seated {row : conn.Conn B G}
-    (plan : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok .Nothing)
-    (order : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived →
-      row.incarnation.send.iss.val ≤ row.incarnation.send.next.val ∧
-      row.incarnation.send.next.val ≤ row.incarnation.send.max.val) :
-    user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false := by
-  have initial (state : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived) :
-      row.incarnation.send.max ≠ row.incarnation.send.iss := by
-    intro eq
-    have := order state
-    have : row.incarnation.send.max.val = row.incarnation.send.iss.val := congrArg UScalar.val eq
-    exact TcpLayerTopTimersProgress.plan_nothing_not_initial_syn mem row plan state (UScalar.eq_of_val_eq (by
-      change row.incarnation.send.next.val = row.incarnation.send.iss.val
-      omega))
-  unfold user.Conn.syn_unsent
-  cases isn : row.incarnation.isn <;> cases state : row.incarnation.state <;> simp [initial, state]
-
 /-- Offering one row of a resting host answers nothing and leaves the host at rest. -/
 private theorem offer_resting (law : RowsLawful rowOps) {host : Tcp TM B G C O} {count index : Usize} {now : U64}
     (idle : TcpHostIdle mem host) (countRead : (rowOps).count host.rows = ok count)
@@ -51,7 +31,6 @@ private theorem offer_resting (law : RowsLawful rowOps) {host : Tcp TM B G C O} 
     exact ⟨_, rfl, idle, countRead⟩
   | some row =>
     obtain ⟨rest, _⟩ := idle.rest.rows count index row countRead inRange read
-    have order := idle.sound.order index row read
     obtain ⟨countBack, readBack⟩ := law.2.1 host.rows index row back borrowed row
     have agree : RowsAgree rowOps host.rows (back (some row)) := by
       refine ⟨countBack.symm, fun i => ?_⟩
@@ -109,8 +88,8 @@ private theorem offer_resting (law : RowsLawful rowOps) {host : Tcp TM B G C O} 
         have pair : (if now > host.clock then ok (now, now) else ok (host.clock, host.clock) : Result (U64 × U64)) =
             ok (clock, clock) := by
           dsimp only [clock]; split <;> rfl
-        obtain ⟨time, -, planned⟩ := TcpLayerTopTimersProgress.plan_row_nothing_spec mem row host.key host.built
-          clock (resting_row_seated plan order) plan
+        obtain ⟨time, planned⟩ := TcpLayerTopTimersProgress.plan_row_nothing_spec mem (idle.sound.row index row read)
+          owes reset plan host.key host.built clock
         have again : ¬ (0#u8 : U8) = PLAN_AGAIN := by unfold PLAN_AGAIN; decide
         obtain ⟨countNext, readNext⟩ := law.2.1 host.rows index row back borrowed { row with owes := false, now := time }
         refine ⟨{ host with rows := back (some { row with owes := false, now := time }), built := host.built, clock := clock }, ?_, ?_,

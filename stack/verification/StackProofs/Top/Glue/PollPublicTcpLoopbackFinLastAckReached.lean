@@ -115,7 +115,7 @@ theorem LoopbackTcpEchoFirstTwoClose.released_server_last_ack_before_fin
     rw [arrival.rtt]
     exact ack.rtt
   · change 0#u64 < two.receiver.incarnation.send.window
-    rw [two.received.window]
+    rw [two.received.window.1]
     decide
   · change two.receiver.incarnation.agreed.send_shift = 0#u8
     rw [two.received.agreed]

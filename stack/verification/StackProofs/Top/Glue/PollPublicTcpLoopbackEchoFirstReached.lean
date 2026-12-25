@@ -63,6 +63,8 @@ theorem loopback_echo_initial_client_fields
       stampsOff := row.stamps
       sendWindow := row.sendWindow
       sendMss := row.sendMss
+      windowRoom := by rw [row.sendWindow.1]; decide
+      cwndRoom := by rw [row.cwnd]; decide
       cwnd := ?_
       issBound := ?_
       nextNeIss := ?_
