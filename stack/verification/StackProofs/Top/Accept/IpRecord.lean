@@ -1,0 +1,35 @@
+import StackProofs.Top.Accept.RecordsOf
+import StackProofs.Top.Accept.SettingsKept
+import StackProofs.Top.Control.PublicRecord
+
+/-! # `RecordsHold.control` and `RecordsHold.ipLeft` at every reached state
+
+Every event of IP's record is explained, and every packet IP left alone is one the text lets it leave. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Machines Machines.Calls
+
+set_option autoImplicit false
+
+namespace StackAcceptJoin
+
+open StackGlue.Poll StackAccept
+
+variable {p : PublicProfile} {state : p.State} {m : PublicModel p} {s : Settings} {n : Nat} {r : Records}
+
+/-- `RecordsHold.control`, of the records `r`. -/
+theorem ip_controlled (reached : PublicReached p state m) (records : RecordsOf n m r) (holds : HoldsSettings s m) :
+    IpNow s r fun _ => True := by
+  obtain ⟨st, run, -⟩ := reached.controlled
+  unfold IpNow ipStart
+  rw [holds.ip, records.ipLog]
+  exact ⟨st, run.any_start, trivial⟩
+
+/-- `RecordsHold.ipLeft`, of the records `r`. -/
+theorem ip_left (reached : PublicReached p state m) (records : RecordsOf n m r) (holds : HoldsSettings s m) :
+    LeftOnly (ipRules s) RfcFormIpReading.ipReading (IpBusy s.ip (ipStart s)) r.ipLog r.ipEvents := by
+  unfold ipRules ipStart
+  rw [holds.ip, records.ipLog, records.ipEvents]
+  exact reached.ip_left
+
+end StackAcceptJoin
