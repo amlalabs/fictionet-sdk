@@ -1,6 +1,5 @@
 import StackProofs.Top.Accept.BootstrapHeld
-import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
-import StackProofs.Top.Glue.PollNetTraceUdpSendWritten
+import StackProofs.Top.Glue.PollNetTraceUdpSendPushes
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEnd
 
 /-! # A row that holds the permission is the row its datagrams were queued on
@@ -43,10 +42,10 @@ theorem UdpHolderOwns.queued (owns : UdpHolderOwns mem before entries) (table : 
 /-- A send queues on its own row's port, so the holder still owns every datagram. -/
 theorem UdpHolderOwns.sent (owns : UdpHolderOwns mem before entries) (table : BootstrapUdpTable mem n before entries)
     (next : BootstrapUdpTable mem n' after entries') {slot : Usize} {row : Socket U P} {tx : Queue U P}
-    {es : List Meta} {met met' : Slice Meta} {pay pay' : Slice U8} {x : Meta} {check : SourceCheck} {tos : U8}
+    {es waited : List Meta} {met met' : Slice Meta} {pay pay' : Slice U8} {x : Meta} {check : SourceCheck} {tos : U8}
     {hop : Option U8} {df : fictionet_interface_datagrams.DfMode}
     (wrote : UdpSendRowWritten mem before after slot row { row with tx := tx })
-    (view : UdpTxView mem row.tx es met pay) (view' : UdpTxView mem tx (es ++ [x]) met' pay')
+    (pushed : UdpSendPushed mem row.tx tx es waited met met' pay pay' x)
     (is_ : x.entry = .Outbound row.port check tos hop df) : UdpHolderOwns mem after entries' := by
   intro t here kept i holds
   have back : UdpHolds mem before t.occ.srcPort i := by
@@ -58,13 +57,16 @@ theorem UdpHolderOwns.sent (owns : UdpHolderOwns mem before entries) (table : Bo
     · exact ⟨r, (wrote.other i at_).symm.trans read, port, boot⟩
   obtain ⟨own, read⟩ := next.present t here
   by_cases at_ : t.occ.slot = slot
-  · obtain ⟨m, found, entry⟩ := next.tracked t here _ _ met' pay' (by rw [at_]; exact wrote.written) view'
+  · obtain ⟨m, found, entry⟩ := next.tracked t here _ _ met' pay' (by rw [at_]; exact wrote.written) pushed.after
     have was := entry.entryEq
     rw [kept] at was
     rw [at_]
-    by_cases old : t.pos < es.length
+    by_cases old : t.pos < waited.length
     · rw [List.getElem?_append_left old] at found
-      exact owns.queued table wrote.read view found was back
+      have same := congrArg (·[t.pos]?) pushed.keeps
+      simp only [List.getElem?_map, found, Option.map_some] at same
+      obtain ⟨_, was_, same⟩ := Option.map_eq_some_iff.mp same.symm
+      exact owns.queued table wrote.read pushed.before was_ ((congrArg (·.entry) same).trans was) back
     · rw [List.getElem?_append_right (Nat.le_of_not_lt old)] at found
       obtain rfl := List.mem_singleton.mp (List.mem_of_getElem? found)
       have port := (Entry.Outbound.inj (was.symm.trans is_)).1
@@ -116,6 +118,19 @@ theorem PublicCall.Valid.owns_quiet {call : PublicCall p before after} (valid : 
   · rw [← same_]; exact check'
   · rw [check'] at revoked; cases revoked
 
+/-- A push keeps the holder the owner. -/
+private theorem PublicReached.owns_pushed {table : p.UdpTable} (reached : PublicReached p before m)
+    (push : UdpPushReceipt before table) (there : PublicReached p (before.withUdp table) next)
+    (owns : PublicHolderOwns p before.sockets m.udp.entries) :
+    PublicHolderOwns p (before.withUdp table).sockets next.udp.entries := by
+  obtain ⟨s, sends, push⟩ := reached.pushExact push
+  obtain ⟨row, _, _, _, _, _, _, _, _, wrote, pushed, is_⟩ := push.queued
+  have port : s.srcPort = row.port := by
+    cases sends with
+    | slice input => exact congrArg (·.port) (Option.some.inj (Library.ok_inj (input.rowAt.symm.trans wrote.read)))
+    | written _ read => exact congrArg (·.port) (Option.some.inj (Library.ok_inj (read.symm.trans wrote.read)))
+  exact owns.sent reached.bootstrapTable there.bootstrapTable wrote pushed (port ▸ is_.entry)
+
 /-- **Every call keeps the holder the owner.** -/
 theorem PublicCall.Valid.owns {call : PublicCall p before after} (valid : call.Valid p m next seen)
     (saw : call.Saw m next seen) (reached : PublicReached p before m) (there : PublicReached p after next)
@@ -123,29 +138,15 @@ theorem PublicCall.Valid.owns {call : PublicCall p before after} (valid : call.V
     (owns : PublicHolderOwns p before.sockets m.udp.entries) : PublicHolderOwns p after.sockets next.udp.entries := by
   by_cases none_ : call.queuesDatagram = false
   · exact valid.owns_quiet saw reached there (quiet none_) owns
-  have storage := p.storage.udpLayer
-  have table := reached.bootstrapTable
-  have table' := there.bootstrapTable
   cases call with
   | udpSendSlice _ _ _ _ answer _ ran =>
     cases answer with
     | Err _ => exact (none_ rfl).elim
-    | Ok _ =>
-      obtain ⟨slot, row, entry, _, _, tx, input, push, wrote⟩ :=
-        udpSockets_send_slice_pushed storage p.storage.udpEntries ran
-      obtain ⟨es, met, pay, view⟩ := table.views slot row input.rowAt
-      obtain ⟨_, _, _, pushed, _⟩ := udpQueue_push_pushed storage view push
-      exact owns.sent table table' wrote view pushed.after rfl
+    | Ok _ => exact reached.owns_pushed (.slice _ _ _ ran) there owns
   | udpSendWritten _ _ answer _ ran =>
     cases answer with
     | Err _ => exact (none_ rfl).elim
-    | Ok _ =>
-      cases udpSockets_send_written_call storage p.storage.udpEntries ran with
-      | @queued _ slot entry row tx _ _ placed _ appended rows _ frame =>
-      obtain ⟨es, met, pay, view⟩ := table.views slot row rows.read
-      obtain ⟨_, view'⟩ := appended.view (m := udpSplitMeta row entry) view placed
-      exact owns.sent table table' (tx := tx)
-        ⟨by rw [frame], rows.count, rows.read, rows.wrote, rows.other, rfl, rfl, rfl, rfl, rfl⟩ view view' rfl
+    | Ok _ => exact reached.owns_pushed (.written _ ran) there owns
   | _ => exact (none_ rfl).elim
 
 /-- **A socket that gave the permission back has no datagram that may go.** -/

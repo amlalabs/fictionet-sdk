@@ -53,7 +53,7 @@ theorem sources_shown {before after : p.State} {call : PublicCall p before after
     obtain ⟨_, _, _, -, -, -, later, -⟩ := went.models.row_at listed
     obtain ⟨_, own, rfl, -⟩ := UdpItemsOf.of_crossing crossing
     obtain ⟨_, whole⟩ := own.finishes_prefix _ (later.udpLog ▸ all)
-    have mine := finish.finishes
+    have mine : (finishesIn _)[_]? = _ := finish.finishes
     have asked := List.filterMap_at_rank (f := PublicUdpHistoryItem.finish) (made := .written request wire)
       (items := passedIn past ++ passedIn items) (index := (passedIn past).length + index)
       (by rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]; exact here) rfl
