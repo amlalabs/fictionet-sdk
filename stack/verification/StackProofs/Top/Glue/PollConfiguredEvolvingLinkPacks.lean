@@ -1,3 +1,4 @@
+import LinkLayer.Step.Driven.Advance.BareIp
 import StackProofs.Top.Glue.PollConfiguredBundleMediaPacks
 import StackProofs.Top.Glue.PollEntryBareIpConfiguredLink
 import LinkLayer.Top.Form.DisabledV6.Meets
@@ -27,6 +28,53 @@ private theorem bareIpLog_of_exact {ahead : Prop} {cfg : _root_.Link.Calls.Confi
 
 /-- The evolving bare-IP Link bundle starts at the native constructor and
 retains the constructor's silent Link advance at any initial time. -/
+private theorem bareIpLogBundlePack_of_new_tick
+    (config : fictionet_layer_link.memory.Config)
+    (arenas : ArrayLinkArenas)
+    (address : Std.Array U8 6#usize)
+    (sources : fictionet_layer_link.Sources)
+    (deviceMtu : U32) (link : StackDriven.LinkState)
+    (constructed : fictionet_layer_link.Link.new linkMem config arenas .Ip address sources deviceMtu =
+      ok (some link)) (ahead : Prop := False) :
+    let routerPlaces := _root_.Link.Calls.linkRouterPlaces
+      linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6
+    let cfg := _root_.Link.Calls.linkLayerConfig address sources.nd true
+      fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
+      config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
+      routerPlaces deviceMtu
+    ∃ pack : LinkBundlePack link deviceMtu LinkConfigEv,
+      pack.r₁ = linkConfigRfc cfg ∧ pack.Rel₁ = Unlimited (BareIpLogRel ahead cfg) ∧
+      ∀ now : U64, ∃ t, LinkSilentAdvance (linkConfigRfc cfg) (Unlimited (BareIpLogRel ahead cfg)) link now
+        [.normal (.tick t)] := by
+  intro routerPlaces cfg
+  have start : Unlimited (BareIpLogRel ahead cfg) link [] [] :=
+    ⟨bareIpLog_of_exact (new_ok_bareIpConfigRel config arenas address sources deviceMtu link routerPlaces constructed),
+      LinkLayerTop.new_receive_limit constructed⟩
+  have meets : MeetsRfc StackDriven.Prepare.linkTakes StackHeadlineJoin.linkApi (linkConfigRfc cfg)
+      _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
+      (fun _ _ => True) RfcFormIpReading.ipBack (Unlimited (BareIpLogRel ahead cfg))
+      _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) :=
+    meets_unlimited (bareIpLog_meets_rfc (ahead := ahead) cfg)
+  have initial := LinkLayerBareIp.new_ok_bare_ip_rel config arenas address sources deviceMtu link routerPlaces constructed
+  refine ⟨{ r₁ := linkConfigRfc cfg
+            Rel₁ := Unlimited (BareIpLogRel ahead cfg)
+            start₁ := start
+            m₁ := meets
+            resolving := fun request live =>
+              let ⟨token, ran, after⟩ := live.1.resolving_v6 request
+              ⟨token, ran, after, live.2⟩
+            handsV6 := fun _ s h x ⟨l, rel⟩ => bareIpConfig_hands_v6_ok rfl s h x ⟨l, rel.1⟩ },
+    rfl, rfl, ?_⟩
+  intro now
+  obtain ⟨t, advanced, -, -⟩ := LinkDriven.advance_keeps_bare_tick now initial
+  have used : (LinkEffect.advancedLink link now).neighbours_used.val ≤ 8 := start.1.neighbours_used_le
+  have told := BareIpLogRel.of_bareIpRel (by simpa using advanced) used
+  have recovered : Unlimited (BareIpLogRel ahead cfg) (LinkEffect.advancedLink link now)
+      [.normal (.tick t)] [] :=
+    ⟨bareIpLog_of_exact told, start.2⟩
+  obtain ⟨below, above, up, down⟩ := silent_chronology_of_kept_nil (meets.kept recovered)
+  exact ⟨_, recovered, below, above, up, down, told.now_eq_latest.symm⟩
+
 theorem bareIpLogBundlePack_of_new
     (config : fictionet_layer_link.memory.Config)
     (arenas : ArrayLinkArenas)
@@ -45,34 +93,11 @@ theorem bareIpLogBundlePack_of_new
       pack.r₁ = linkConfigRfc cfg ∧ pack.Rel₁ = Unlimited (BareIpLogRel ahead cfg) ∧
       ∀ now : U64, ∃ events, LinkSilentAdvance (linkConfigRfc cfg) (Unlimited (BareIpLogRel ahead cfg)) link now events := by
   intro routerPlaces cfg
-  have start : Unlimited (BareIpLogRel ahead cfg) link [] [] :=
-    ⟨bareIpLog_of_exact (new_ok_bareIpConfigRel config arenas address sources deviceMtu link routerPlaces constructed),
-      LinkLayerTop.new_receive_limit constructed⟩
-  have meets : MeetsRfc StackDriven.Prepare.linkTakes linkApi (linkConfigRfc cfg)
-      _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
-      (fun _ _ => True) RfcFormIpReading.ipBack (Unlimited (BareIpLogRel ahead cfg))
-      _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) :=
-    meets_unlimited (bareIpLog_meets_rfc (ahead := ahead) cfg)
-  obtain ⟨_, _, _, advance⟩ := bareIpLinkBundlePack_of_new config arenas .Ip address sources
-    deviceMtu link rfl constructed
-  refine ⟨{ r₁ := linkConfigRfc cfg
-            Rel₁ := Unlimited (BareIpLogRel ahead cfg)
-            start₁ := start
-            m₁ := meets
-            resolving := fun request live =>
-              let ⟨token, ran, after⟩ := live.1.resolving_v6 request
-              ⟨token, ran, after, live.2⟩
-            handsV6 := fun _ s h x ⟨l, rel⟩ => bareIpConfig_hands_v6_ok rfl s h x ⟨l, rel.1⟩ },
-    rfl, rfl, ?_⟩
-  intro now
-  obtain ⟨events, silent⟩ := advance now
-  have used : (LinkEffect.advancedLink link now).neighbours_used.val ≤ 8 := start.1.neighbours_used_le
-  have told := BareIpLogRel.of_bareIpRel silent.rel.1 used
-  have recovered : Unlimited (BareIpLogRel ahead cfg) (LinkEffect.advancedLink link now)
-      (events.map LinkConfigEv.normal) [] :=
-    ⟨bareIpLog_of_exact told, silent.rel.2⟩
-  obtain ⟨below, above, up, down⟩ := silent_chronology_of_kept_nil (meets.kept recovered)
-  exact ⟨_, recovered, below, above, up, down, told.now_eq_latest.symm⟩
+  obtain ⟨pack, form, rel, advance⟩ :=
+    bareIpLogBundlePack_of_new_tick config arenas address sources deviceMtu link constructed ahead
+  refine ⟨pack, form, rel, fun now => ?_⟩
+  obtain ⟨t, receipt⟩ := advance now
+  exact ⟨[.normal (.tick t)], receipt⟩
 
 theorem bareIpConfigBundlePack_of_new
     (config : fictionet_layer_link.memory.Config)
