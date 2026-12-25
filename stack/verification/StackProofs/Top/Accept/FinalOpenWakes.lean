@@ -4,8 +4,8 @@ import StackProofs.Top.Accept.FinalStands
 /-! # OPEN: at rest, nothing is late
 
 NOT PROVED. `not_late_at_rest`: in a stack that stands and rests at `t`, nothing that the records owe is late at `t`. The
-polls that may have left data waiting are those the program made, and one more at `t` or before, with the records as they
-are: a question for the next poll counts as one. From it come `PollDoes.late` for a poll in which the device took every
+polls that may have left data waiting are those the program made, and one more, not before the clock of the stack, with the
+records as they are: a question for the next poll counts as one. From it come `PollDoes.late` for a poll in which the device took every
 frame (`Stood.late`) and `WakesFor.late` (`CallRan.wakeLate`). Nothing else is in this file.
 
 It waits for `put_off_held`, for the first Router Solicitation after a late poll or an early advertisement, for the override
@@ -25,6 +25,6 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
   {t : Nat}
 
 theorem not_late_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t) {polled : List (Nat × Records)}
-    (seen : ∀ x ∈ polled, x ∈ g.polledAt ∨ (x.1 ≤ t ∧ x.2 = r)) : ¬ Late codeOffsets s r polled False t := sorry
+    (seen : ∀ x ∈ polled, x ∈ g.polledAt ∨ (state.ifaceState.stack.last_now.val ≤ x.1 ∧ x.2 = r)) : ¬ Late codeOffsets s r polled False t := sorry
 
 end StackAccept.FinalOpen

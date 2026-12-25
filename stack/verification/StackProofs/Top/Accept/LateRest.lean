@@ -30,11 +30,12 @@ theorem Stood.late (stood : Stood codeOffsets s n after next (told.after codeOff
   exact FinalOpen.not_late_at_rest stood (atRest_of_settled stood.with_.program stood.with_.reached sending took)
     fun _ => .inl
 
-/-- The answer to a question for the next poll is before the end of `t`, or the stack is at rest at `t`. The question adds
-nothing to the records. -/
+/-- The answer to a question for the next poll is before the end of `t`, or the stack is at rest at `t` and its clock
+is not past the question. The question adds nothing to the records. -/
 theorem CallRan.before_or_rest (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     WakeArm step fun from_ due =>
-      (∀ t, msOf from_ ≤ t → Before from_ due (t + 1) ∨ AtRest before t) ∧ r.and (recordsSeen seen items) = r := by
+      (∀ t, msOf from_ ≤ t → Before from_ due (t + 1) ∨
+        (before.ifaceState.stack.last_now.val ≤ msOf from_ ∧ AtRest before t)) ∧ r.and (recordsSeen seen items) = r := by
   have reached := c.stood.with_.reached
   have shown := c.ran.shown
   obtain ⟨_, selected, reads, -⟩ := reached.wake_in_time c.stood.with_.table.ready
@@ -66,7 +67,7 @@ theorem CallRan.wakeLate (c : CallRan codeOffsets s n call m next seen entries c
   all_goals
     intro t since late
     rw [answered.2] at late
-    refine (answered.1 t since).resolve_right fun rest => FinalOpen.not_late_at_rest c.stood rest (fun x there => ?_) late
-    exact (List.mem_append.mp there).imp_right fun last => by rw [List.mem_singleton.mp last]; exact ⟨since, rfl⟩
+    refine (answered.1 t since).resolve_right fun ⟨clock, rest⟩ => FinalOpen.not_late_at_rest c.stood rest (fun x there => ?_) late
+    exact (List.mem_append.mp there).imp_right fun last => by rw [List.mem_singleton.mp last]; exact ⟨clock, rfl⟩
 
 end StackAccept
