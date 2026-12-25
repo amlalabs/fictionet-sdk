@@ -49,7 +49,8 @@ theorem CarriesUnit.shows_syn {medium : fictionet_layer_link.Medium} {request : 
   have small (i : Nat) : word octets i < 2 ^ 16 := by
     have := octet_lt octets i; have := octet_lt octets (i + 1); unfold word; omega
   have flag : octet octets 13 / 2 % 2 = 1 := by
-    simpa [Flags.ofNat, Nat.testBit_eq_decide_div_mod_eq] using flags ▸ syn
+    rw [flags] at syn
+    simpa [Flags.ofNat, Nat.testBit_eq_decide_div_mod_eq] using syn
   have ends := segment_octet (n := n) inside
   rw [protocol, tcpToAddr_inj from_, tcpToAddr_inj to_] at header
   rw [tcpToAddr_inj to_] at typed inside ends

@@ -97,7 +97,7 @@ theorem unanswered_made {c : _root_.Link.Calls.Config} {log : List LinkEvent} {x
       exact (step_unanswered step nofun waits four).elim before fun ⟨_, _, no, _⟩ => nomatch no
     | broadcasts all => cases step; exact before (List.mem_of_mem_filter waits)
     | station new => cases step; exact before waits
-    | neighbour address mac => cases step; exact before waits
+    | neighbour address mac => cases step; exact before (List.mem_of_mem_filter waits)
     | dropped address => obtain ⟨-, rfl⟩ := step; exact before waits
 
 /-- **An IPv4 hop that Link waits for was asked for in a frame that Link made.** -/

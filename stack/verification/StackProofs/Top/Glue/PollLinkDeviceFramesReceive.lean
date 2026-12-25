@@ -19,16 +19,18 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- The frame boundary of Link, in native order. Internal events, notices,
-and refusals carry no device frame. -/
+/-- The frame boundary of Link, in native order: the frames, and each time Link was told
+that the device refused one. Internal events and notices carry no device frame. -/
 inductive LinkDeviceFrame where
   | received (bytes : List U8)
   | transmitted (bytes : List U8)
+  | refused
 
 def linkDeviceFrame (event : PollLinkEv) : Option LinkDeviceFrame :=
   match event with
   | .below frame | .offered frame => some (.received frame.bytes.val)
   | .down (.unit _ frame) => some (.transmitted frame)
+  | .unsent _ => some .refused
   | _ => none
 
 def linkDeviceFrames (history : List PollLinkEv) : List LinkDeviceFrame :=
