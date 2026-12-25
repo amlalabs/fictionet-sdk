@@ -47,5 +47,3 @@ theorem Learned.waiting {s s' : ArrayLink} {t : U64} {address : U32} {mac : Std.
     · simp [Waiting, live.1] at waiting
 
 end LinkLearn
-
-#print axioms LinkLearn.Learned.waiting

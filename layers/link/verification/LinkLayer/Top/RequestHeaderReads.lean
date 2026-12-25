@@ -44,5 +44,3 @@ theorem request_header_none_reads {s t : ArrayLink} (now : t.now = s.now) (due :
       exact run
 
 end LinkLayerTop
-
-#print axioms LinkLayerTop.request_header_none_reads
