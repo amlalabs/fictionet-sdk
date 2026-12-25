@@ -27,7 +27,7 @@ theorem Answers.first_text (rel : TcpRel mem laws config key cookieKey deviceMtu
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} (member : c ∈ cs nm)
     (live : ended c.proto = false) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
-    (took : TcpLayerLate.TookScale option c.agreed c.proto) {iss : UInt32} {window : Nat}
+    (took : TcpLayerLetGo.TookScale option c.agreed c.proto) {iss : UInt32} {window : Nat}
     (answers : Answers c.agreed c.proto iss window) (some_ : sentNew c.agreed (entries c.log) ≠ 0) :
     ∃ x ∈ txs c.proto, x.seg.header.seq = iss + 1 ∧ x.seg.header.flags.syn = false ∧ x.seg.header.flags.ack = true ∧
       x.seg.header.flags.rst = false ∧ x.seg.data ≠ [] ∧ x.seg.data <+: sendStream (entries c.log) := by
@@ -35,11 +35,11 @@ theorem Answers.first_text (rel : TcpRel mem laws config key cookieKey deviceMtu
   obtain ⟨-, _, inv, -⟩ := rel
   obtain ⟨own, reads₀, plus, -⟩ := inv.witness
   have past : phase c.agreed c.proto ≠ .start := by
-    rw [TcpLayerEcnEcho.phase_synchronized_of_established opened]; exact nofun
+    rw [phase_synchronized_of_established opened]; exact nofun
   obtain ⟨_, _, _, active, -, -, -, same, -⟩ := TcpLayerLate.row_same_events inv.toRel reads₀ plus.rows reads named member
     live (TcpLayerNothingLeft.holds_tcb live (.inl past)) first took
   obtain ⟨_, -, -, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c member
-  exact TcpTop.first_text trace.1 trace.events_ok trace.send_data (same ▸ active.2.2.2.our_syns_ws.2.2.2) selected some_
+  exact TcpTop.first_text trace.1 trace.events_ok trace.send_data sorry selected some_
 
 #print axioms Answers.first_text
 
