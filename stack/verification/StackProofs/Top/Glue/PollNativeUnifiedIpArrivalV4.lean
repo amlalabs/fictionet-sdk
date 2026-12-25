@@ -100,10 +100,10 @@ variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
   {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
 
-/-- A native state with the original IPv6 addresses and limits, read through
+/-- A native state with the original IPv6 addresses and table limits, read through
 its address shadow. -/
 def ReadsShadowSix (s : StackDriven.IpState R MB) (e6 : List Cidr6) (a b : StackDriven.IpState R MB) : Prop :=
-  a.host.six = s.host.six ∧ a.host.address_limits = s.host.address_limits ∧ withShadowSix a e6 = b
+  a.host.six = s.host.six ∧ tableLimits a.host = tableLimits s.host ∧ withShadowSix a e6 = b
 
 /-- Quiet-tail view for capacity-bearing IPv4 arrival through the IPv6 shadow. -/
 theorem IpNativeUnifiedAt.routedV4View_quiet {l₀ : List IpNativeRoutedEv}
@@ -118,16 +118,16 @@ theorem IpNativeUnifiedAt.routedV4View_quiet {l₀ : List IpNativeRoutedEv}
     rfl
   arrive := fun {a b now p a' b'} ⟨six, limits, shadow⟩ run => by
     subst shadow
-    obtain ⟨s', actual, six', limits', shadow'⟩ := sixLim_transport
+    obtain ⟨s', actual, six', -, shadow'⟩ := sixLim_transport
       (f := fun ip => (ipTakes R MB).arrive ip now (.Packet p))
       (fun ip configured limit => ip_takes_packet_arrive_sixLim ip now p configured limit) run
-    exact ⟨s', actual, six'.trans six, limits'.trans limits, shadow'⟩
+    exact ⟨s', actual, six'.trans six, (ip_arrive_keeps_six_fit actual).2.1.trans limits, shadow'⟩
   refused := fun {a b now why b'} ⟨six, limits, shadow⟩ run => by
     subst shadow
-    obtain ⟨s', actual, six', limits', shadow'⟩ := sixLim_transport_state
+    obtain ⟨s', actual, six', -, shadow'⟩ := sixLim_transport_state
       (f := fun ip => (ipTakes R MB).refused ip now why)
       (fun ip configured limits => ip_takes_refused_sixLim (ipMem R MB) ip now why configured limits) run
-    exact ⟨s', actual, six'.trans six, limits'.trans limits, shadow'⟩
+    exact ⟨s', actual, six'.trans six, (ip_refused_keeps_six_fit actual).2.1.trans limits, shadow'⟩
   held := fun {a b o} ⟨_, _, shadow⟩ run => by
     subst shadow
     exact sixLim_transport_read (f := fun ip => (ipTakes R MB).held ip)
@@ -135,16 +135,16 @@ theorem IpNativeUnifiedAt.routedV4View_quiet {l₀ : List IpNativeRoutedEv}
   heldRefused := fun _ run => run
   release := fun {a b now o b'} ⟨six, limits, shadow⟩ run => by
     subst shadow
-    obtain ⟨s', actual, six', limits', shadow'⟩ := sixLim_transport_state
+    obtain ⟨s', actual, six', -, shadow'⟩ := sixLim_transport_state
       (f := fun ip => (ipTakes R MB).HoldsInst.release ip now o)
       (fun ip configured limits => ip_release_sixLim (ipMem R MB) ip now o configured limits) run
-    exact ⟨s', actual, six'.trans six, limits'.trans limits, shadow'⟩
+    exact ⟨s', actual, six'.trans six, (ip_release_keeps_six_fit actual).2.1.trans limits, shadow'⟩
   close := fun {a b q l' h'} ⟨six, limits, shadow⟩ ready local6 runs kept latest tail => by
     subst shadow
     exact ⟨⟨c, e4, e6, r4, r6, { st with q := { q with six := st.q.six } }, { atSt with
       places := atSt.places.kept limits
       runs := runs
-      inv := atSt.inv.of_shadowStep six limits local6 ready.inv
+      inv := atSt.inv.of_shadowStep six (address_limits_eq limits) local6 ready.inv
       noStale4 := ready.noStale
       clean6 := ready.clean6
       lt1280NoV6 := fun mtu => by rw [six]; exact atSt.lt1280NoV6 mtu
@@ -190,7 +190,7 @@ theorem ipNativeUnifiedAt_v4_receipt
     (base.at_state _) ready unfinished now p link
   obtain ⟨s', actual, six, limits, rfl⟩ := (atSt.routedV4View (l₀ := l)).arrive (a := s) ⟨rfl, rfl, rfl⟩ run
   rw [clock]
-  exact ⟨a, s', actual, six, limits, arrival⟩
+  exact ⟨a, s', actual, six, address_limits_eq limits, arrival⟩
 
 /-- Quiet-tail IPv4 packet arrival on the capacity-bearing relation. -/
 theorem ipNativeUnifiedAt_arrive_v4_quiet {l₀ : List IpNativeRoutedEv}

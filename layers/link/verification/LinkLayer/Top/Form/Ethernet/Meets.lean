@@ -356,7 +356,7 @@ theorem linkConfigRel_start_of_new
   have hmtu_eq : (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val
       s₀.upward_notices.val deviceMtu.val).station.deviceMtu = deviceMtu.val := rfl
   rw [← hcfg_eq]
-  exact ⟨hmtu_eq, ⟨by simpa using LinkConfigRel.of_topRel htop₀,
+  exact ⟨hmtu_eq, ⟨by simpa using LinkConfigRel.of_topRel htop₀ fun _ => nofun,
       LinkLayerTop.new_receive_limit start⟩,
     linkConfigRel_meets_rfc_for_bundle deviceMtu hmtu_eq⟩
 

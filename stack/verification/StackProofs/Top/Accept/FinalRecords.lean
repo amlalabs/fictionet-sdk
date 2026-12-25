@@ -1,16 +1,19 @@
 import StackProofs.Top.Accept.ConnectionsReadReached
 import StackProofs.Top.Accept.FinalOpenRecords
+import StackProofs.Top.Accept.CrossedLowerLeftOut
 import StackProofs.Top.Accept.CrossedTcp
 import StackProofs.Top.Accept.CrossedUdp
 import StackProofs.Top.Accept.CrossedUpper
+import StackProofs.Top.Accept.LinkLeftRun
 import StackProofs.Top.Accept.UdpLeft
 import StackProofs.Top.Accept.DatagramsRead
 import StackProofs.Top.Accept.TcpRulesOfCode
+import StackProofs.Top.Accept.TcpLeft
 
 /-! # The last join: `RecordsHold` after one call
 
 The records after one call of a program meet the rules of the four layers, from what stands before the
-call. Proved fields are `Crossed.tcp`, `Crossed.udp`, `Crossed.upper`, `Crossed.datagrams`, `read`, and `udpLeft`.
+call. Proved are `crossed`, `read`, `linkLeft`, `tcpLeft` and `udpLeft`.
 The remaining fields use open lemmas from FinalOpenRecords.lean. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -28,16 +31,16 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
 theorem CallRan.recordsHold (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     RecordsHold codeOffsets s (r.and (recordsSeen seen items)) where
   crossed :=
-    { lower := FinalOpen.crossedLower c
+    { lower := LowerKept.of_left_out c.there c.holds c.starts c.records
       tcp := crossed_tcp c.there c.records (tcpRules_code s) c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
       udp := crossed_udp c.there c.records c.holds.udpFacts c.holds.udpStart
       datagrams := datagrams_read_reached c.there c.records
       upper := crossed_upper c.there c.records }
   read := connections_read_reached c.there c.records c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
   control := FinalOpen.control c
-  linkLeft := FinalOpen.linkLeft c
+  linkLeft := LinkLeft.of_reached c.there c.holds c.starts c.records
   ipLeft := FinalOpen.ipLeft c
-  tcpLeft := FinalOpen.tcpLeft c
+  tcpLeft := tcp_left c.there c.records (tcpRules_code s) c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
   udpLeft := udpLeft_reached c.there c.records
 
 end StackAccept

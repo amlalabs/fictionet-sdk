@@ -102,7 +102,7 @@ theorem arrive_synSent_zeroMss_full_reset_with
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -331,7 +331,7 @@ theorem arrive_synSent_zeroMss_full_reset
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)

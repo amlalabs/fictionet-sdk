@@ -136,6 +136,7 @@ theorem LinkConfigRel.set_address_step {c₀ : _root_.Link.Calls.Config} {s : Ar
   exact ⟨next, { body with
     runs := .snoc body.runs step
     kept := kept_setAddress body.runs body.kept step
+    typed := body.typed.direct
     inv := stateInv_set_station body.inv address individual }⟩
 
 /-- Ethernet with IPv6, the Link's clock behind the stack's. -/
@@ -159,6 +160,7 @@ theorem DisabledV6EthConfigRel.set_address_step {c₀ : _root_.Link.Calls.Config
   exact ⟨next, {
     runs := .snoc body.runs step
     kept := kept_setAddress body.runs body.kept step
+    typed := body.typed.direct
     inv := { body.inv with
       nd_empty := { body.inv.nd_empty with }
       shadow := stateInv_set_station body.inv.shadow address individual } }⟩

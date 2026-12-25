@@ -78,9 +78,10 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
     prelude.arrive p mc (by
       rw [native_v6_arrive_gathers prelude.inv (callNow now) link p header offset decode fragment accepted]
       exact gathered)
-  obtain ⟨out, actual, six, limits, shadow⟩ := sixLim_transport
+  obtain ⟨out, actual, six, -, shadow⟩ := sixLim_transport
     (f := fun ip => (ipTakes R MB).arrive ip now b)
     (fun ip configured cap => ip_takes_packet_arrive_sixLim ip now packet configured cap) shadowRun
+  have limits := (ip_arrive_keeps_six_fit actual).2.1
   let receivedLog := pre ++ es
   let reached := { st with q := q2 }
   have runs : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀) receivedLog reached :=
@@ -201,7 +202,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
         (st := reached) now shadow atSt.cfgBase atSt.addrs4Eq atSt.routes6Eq
         heldClock (by rw [heldNow]) takenHeld agedHeld held
       intro sF qF tail xs response native ran steps inv nowF redir reasm fixed atTime
-      obtain ⟨last, actualRelease, keptSix, keptLimits, lastShadow⟩ := sixLim_transport_state
+      obtain ⟨last, actualRelease, keptSix, -, lastShadow⟩ := sixLim_transport_state
         (f := fun ip => (ipTakes R MB).HoldsInst.release ip now response)
         (fun ip configured cap => ip_release_sixLim (ipMem R MB) ip now response configured cap)
         (by rw [shadow]; exact native)
@@ -241,7 +242,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
         rw [finalClock, IpLayerTop.latest_append, ← atSt.now_eq]
         exact Nat.max_le.mpr ⟨admitted, latest_le_of_at r t _ allTime⟩
       obtain ⟨extra, rel, allAt, _⟩ := atSt.close_v6_fragment_quiet htail allRun allObs finalInv (keptSix.trans six)
-        (keptLimits.trans limits) finalRedirect (fixed.trans routes) (by rw [reasm]; exact held.reasm6Inv)
+        ((ip_release_keeps_six_fit actualRelease).2.1.trans limits) finalRedirect (fixed.trans routes) (by rw [reasm]; exact held.reasm6Inv)
         t allTime latestFinal (Or.inr finalClock)
       have tailAt : r.At t (tail ++ extra) := by
         intro e member stamp when

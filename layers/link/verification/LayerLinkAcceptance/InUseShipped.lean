@@ -37,7 +37,7 @@ private theorem of_kind {config : memory.Config} {arenas : ArrayArenas} {medium 
     have open_ : unboundedReceive s₀ = s₀ := by
       rw [unboundedReceive, ← fields.receiveLimitEq]
     have settled : Settled mtu config.addresses s₀ :=
-      ⟨.new made, by rw [LinkLayerArp.settingParts, fields.deviceMtuEq, fields.broadcastsCapacityEq]⟩
+      ⟨.new made rfl, fields.deviceMtuEq⟩
     exact ⟨related Base mtu config.addresses, ahead Behind mtu config.addresses,
       ⟨⟨open_.symm ▸ start, fields.receiveLimitEq⟩, settled⟩, kind.meets_limited, kind.limited, kind.unwraps,
       kind.reads, kind.sends, kind.settings config (addresses_le_four laid fit)⟩

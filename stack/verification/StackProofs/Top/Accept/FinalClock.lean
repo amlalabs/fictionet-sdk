@@ -1,0 +1,71 @@
+import StackProofs.Top.Accept.ClockForLink
+import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Accept.IpDutiesOnTime
+import StackProofs.Top.Accept.TcpOnClock
+import StackProofs.Top.Glue.PollDeadlineIp
+import StackProofs.Top.Glue.PollNetTraceStepLowerStamped
+
+/-! # The last join: what one call put on record is on the clock
+
+`lowerStamped`: what the call added to the model's logs of Link and IP is on the clock of the call.
+`linkOnClock` and `ipOnClock`: the fields `link` and `ip` of `CallShows`, for one call. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Machines Machines.Calls
+
+set_option autoImplicit false
+
+namespace StackAccept.CallRan
+
+open StackGlue.Poll StackAcceptJoin
+
+variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {call : PublicCall p before after}
+  {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
+  {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
+
+/-- The text's rules of IP are the model's. -/
+theorem ipRules_eq (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    ipRules s = m.ipRules := by
+  show IpLayerTop.ipNativeRoutedRfc s.ip [] [] [] publicInitialSix = _
+  rw [c.stood.settings.model.ip]
+
+/-- What the call added to the model's logs of Link and IP is on their clock at the time of the step. -/
+theorem lowerStamped (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    ∃ T, callTime T = msOf step.now ∧ Stamped m.linkRules m.linkLog T next.linkLog ∧
+      Stamped m.ipRules m.ipLog T next.ipLog := by
+  cases kind : call.isPoll with
+  | true =>
+    have clock := (c.saw.of_poll kind).2
+    exact ⟨_, callTime_after c.there c.ran.shown, clock.link, clock.ip⟩
+  | false =>
+    exact ⟨_, callTime_before c.stood.with_.reached kind c.ran.shown,
+      c.saw.lowerStamped kind c.ordered.valid.follows c.stood.with_.reached c.there⟩
+
+/-- `CallShows.link`. -/
+theorem linkOnClock (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    OnClock (linkRules s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) ∧
+      OnClock (linkDuties s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) := by
+  obtain ⟨_, time, stamped, -⟩ := c.lowerStamped
+  exact link_onClock_of_call c.stood.with_.reached c.there c.ordered.valid.follows c.stood.settings.model
+    c.stood.starts c.starts c.stood.with_.records items c.ran.shown time stamped
+
+/-- `CallShows.ip`. -/
+theorem ipOnClock (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    OnClock (ipRules s) r.ipLog (recordsSeen seen items).ipLog (msOf step.now) ∧
+      OnClock (ipDuties s) r.ipLog (recordsSeen seen items).ipLog (msOf step.now) := by
+  obtain ⟨T, time, -, stamped⟩ := c.lowerStamped
+  have grown : next.ipLog = m.ipLog ++ (recordsSeen seen items).ipLog := c.ordered.valid.follows.ipLog
+  have on := onClock_of_stamped time stamped grown
+  have rel := c.there.ipRel.1
+  have base : next.base = m.base := c.ordered.valid.follows.base
+  rw [grown, base] at rel
+  rw [c.stood.with_.records.ipLog, show ipDuties s = withAsked (ipRules s) ipAsked from rfl, c.ipRules_eq]
+  refine ⟨on, ?_, ?_⟩ <;> rw [withAsked_latest]
+  · exact on.at
+  · exact ip_onTime_duties rel on.onTime
+
+#print axioms lowerStamped
+#print axioms linkOnClock
+#print axioms ipOnClock
+
+end StackAccept.CallRan

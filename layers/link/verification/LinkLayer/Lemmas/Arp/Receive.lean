@@ -56,7 +56,9 @@ private theorem unanswered_after_self (q : _root_.Link.Station.State)
     simp [member] at changed
   · rfl
 
-private theorem record_arp_learning {c : _root_.Link.Calls.Config}
+/-- A pair entered now ends the count of the requests for its address: no row is an open lookup of an address that has a pair
+in date. -/
+theorem record_arp_learning {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (previous : _root_.Link.Station.State)
     (sender : _root_.Link.Bytes) (t : Nat) (atNow : t = s.now.val)
@@ -815,9 +817,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     obtain ⟨d, lv, h1, h2, h3⟩ := hinv3.owed_nd_rel
                     refine ⟨d, lv, h1, fun x hx => ?_,
                       by simpa [owedNds] using h3.imp (fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned, q'] using h)⟩
-                    rcases h2 x hx with hmd | hrest
-                    · exact Or.inl (hm.mpr (Or.inl hmd))
-                    · exact Or.inr hrest))
+                    exact (h2 x hx).imp_right (.imp_left fun hmd => hm.mpr (Or.inl hmd))))
             obtain ⟨es2, hruns2, hsil2⟩ : ∃ es2, Machines.Rfc.Runs (fun x => x = q') (_root_.Link.Calls.Step c) es2 q' ∧
                 ∀ e ∈ es2, LinkSilentUntimed c e := ⟨[], .nil rfl, by simp⟩
             have sides := arp_runs_sides (es1 := es1) (es2 := es2)

@@ -4,7 +4,6 @@ import StackProofs.Effect.SetReassemblyTimeout
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
 import StackProofs.Top.Glue.PollPublicReachedSettingsAddressLimitConfigure
-import StackProofs.Top.Glue.PollPublicReachedSettingsAddressLimitGroups
 import StackProofs.Top.Glue.PollPublicReachedSettingsProgramSetKeep
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpPolls
 import StackProofs.Top.Glue.PollNetTraceLimitAfterWake

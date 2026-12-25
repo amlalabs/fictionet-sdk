@@ -219,11 +219,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               station_active := rfl
               station_promisc := rfl
               station_timeout := rfl
-              station_broadcasts := by
-                intro target _
-                change bytes4 target ∈ ([] : List _root_.Link.Bytes) ↔
-                  target ∈ arenas.broadcasts.val.take (0#usize).val
-                simp
+              station_broadcasts := by simp [ArpBroadcastsAgree, readArpBroadcasts, linkCfg]
               keep_ms_eq := rfl
               unreachable_eq := rfl
               unreachable_pos := hhold_pos

@@ -267,7 +267,7 @@ theorem disabledV6EthConfigRel_start_of_new
       (_root_.Link.Calls.linkRouterPlaces
         Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
       deviceMtu).station.deviceMtu = deviceMtu.val := rfl
-  exact ⟨hmtu_eq, ⟨by simpa using DisabledV6EthConfigRel.of_disabledV6EthRel hrel0,
+  exact ⟨hmtu_eq, ⟨by simpa using DisabledV6EthConfigRel.of_disabledV6EthRel hrel0 nofun,
       LinkLayerTop.new_receive_limit start⟩,
     disabledV6EthConfigRel_meets_rfc_for_bundle deviceMtu hmtu_eq⟩
 

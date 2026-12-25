@@ -101,9 +101,9 @@ theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached 
     udpRan_seen_others (p := p) run items
   refine ⟨fun call device ip =>
     .stepless ?_ (none_ ▸ device) ip rfl rfl rfl ⟨[], numbers.symm⟩ ?_ ?_ ?_ ?_,
-    ⟨{ reached.lower with }, reached.tcp, ⟨rows.carrier table ordinals'.source_positions,
+    reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp ⟨rows.carrier table ordinals'.source_positions,
       ⟨q', tagged, st', ordinals'⟩, ledger.imp fun owing held => ⟨held.1.map _ (PublicUdpOrdinalEntry.mapSource_stays
-        fun e => (keeps e).1), ⟨held.2.slot.trans (by rw [slot.1]), fun id here => ?_⟩⟩, rooms⟩, ?_, reached.synced⟩⟩
+        fun e => (keeps e).1), ⟨held.2.slot.trans (by rw [slot.1]), fun id here => ?_⟩⟩, rooms⟩ ?_ reached.synced⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       history, items']

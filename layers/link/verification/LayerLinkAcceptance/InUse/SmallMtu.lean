@@ -32,11 +32,12 @@ theorem small_mtu_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c�
   here := .of_configRel
   clock rel := rel.clock_le
   behind_medium rel := (disabledV6EthConfigRel_readback rel.at_target).1
-  later now rel le cap := rel.later le cap
+  later now rel le cap := let ⟨ticks, one_time, after⟩ := rel.later le cap; ⟨ticks, one_time.1, after⟩
   advance now rel le := by
     have capped : (Machines.callNow now).val < U64.max := by
       rw [Machines.callNow_val]; have := u64_max_nat; omega
-    exact rel.at_target.tick_to le capped
+    let ⟨ticks, one_time, after⟩ := rel.at_target.tick_to le capped
+    exact ⟨ticks, one_time.1, after⟩
   bare := nofun
   address4 request rel := by
     obtain ⟨s', ran, after, clock⟩ := rel.address4_step request

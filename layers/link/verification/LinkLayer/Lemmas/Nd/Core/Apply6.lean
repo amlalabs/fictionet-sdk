@@ -444,7 +444,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
                 state_frame_rest
                 case owedNdRel =>
                   obtain ⟨dr, lv, hp, hd, hl⟩ := hinv1.owed_nd_rel
-                  refine ⟨dr, lv, hp, fun x hx => Or.inl (missedAt_of_dropped_mem hinv1 hm_c hp hd hx), ?_⟩
+                  refine ⟨dr, lv, hp, fun x hx => ⟨(hd x hx).1, Or.inl (missedAt_of_dropped_mem hinv1 hm_c hp hd hx)⟩, ?_⟩
                   rw [hscol_eq]
                   refine hl.imp fun _ _ hr => ndNaRel_congr (q := q1) (q' := q_col) hr rfl rfl ?_
                   intro a

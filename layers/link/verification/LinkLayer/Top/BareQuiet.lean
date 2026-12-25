@@ -18,7 +18,7 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-def BareQuiet (s : ArrayLink) : Prop := ∃ c q, BareIpInv c (unboundedReceive s) q
+def BareQuiet (s : ArrayLink) : Prop := ∃ c q, BareIpInv (ahead := True) c (unboundedReceive s) q
 
 variable {s s' : ArrayLink}
 
@@ -26,23 +26,23 @@ theorem BareQuiet.medium (quiet : BareQuiet s) : s.medium = .Ip := by
   obtain ⟨_, _, inv⟩ := quiet
   exact inv.medium
 
-theorem BareIpConfigRel.quiet {c₀ : _root_.Link.Calls.Config} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : BareIpConfigRel c₀ (unboundedReceive s) l h) : BareQuiet s := by
+theorem BareIpLogRel.quiet {ahead : Prop} {c₀ : _root_.Link.Calls.Config} {l : List LinkConfigEv} {h : LinkCrossed}
+    (rel : BareIpLogRel ahead c₀ (unboundedReceive s) l h) : BareQuiet s := by
   obtain ⟨_, body⟩ := rel
-  exact ⟨_, _, body.inv⟩
+  exact ⟨_, _, body.inv.to_ahead⟩
 
 theorem BareQuiet.advance {now : U64} (quiet : BareQuiet s) (ran : Link.advance Mem s now = ok s') :
     BareQuiet s' ∧ s'.device_mtu = s.device_mtu := by
   obtain ⟨_, _, inv⟩ := quiet
   obtain rfl := Library.ok_inj ((advance_eq Mem s now).symm.trans ran)
-  exact ⟨⟨_, _, (bare_tick inv now).2.2.2⟩, rfl⟩
+  exact ⟨⟨_, _, (bare_log_tick inv now).2.2.2⟩, rfl⟩
 
 theorem BareQuiet.prepare {now : U64} {offer} (quiet : BareQuiet s)
     (ran : linkLayer.prepare s now = ok (offer, s')) :
     offer = none ∧ BareQuiet s' ∧ s'.device_mtu = s.device_mtu := by
   obtain ⟨_, _, inv⟩ := quiet
   obtain ⟨rfl, moved⟩ := Library.ok_pair_inj ((bare_prepare_none inv now).symm.trans (unboundedReceive_prepare ran).1)
-  refine ⟨rfl, ⟨_, _, moved ▸ (bare_tick inv now).2.2.2⟩, (congrArg Link.device_mtu moved).symm⟩
+  refine ⟨rfl, ⟨_, _, moved ▸ (bare_log_tick inv now).2.2.2⟩, (congrArg Link.device_mtu moved).symm⟩
 
 /-- A frame over IPv4 goes now if it fits the device, and no frame has to wait. -/
 theorem BareQuiet.header {request : fictionet_interface_packets.Frame U32} {answer} (quiet : BareQuiet s)
@@ -65,7 +65,7 @@ theorem BareQuiet.wrap {now : U64} {request : fictionet_interface_packets.Frame 
     (quiet : BareQuiet s) (ran : linkLayer.wrap s now request out = ok (s', out')) : s' = s ∧ out' = out :=
   Library.ok_pair_inj (ran.symm.trans (LinkEffect.wrap_bare Mem quiet.medium now request out))
 
-#print axioms BareIpConfigRel.quiet
+#print axioms BareIpLogRel.quiet
 #print axioms BareQuiet.advance
 #print axioms BareQuiet.prepare
 #print axioms BareQuiet.header

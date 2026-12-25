@@ -28,7 +28,7 @@ variable {ahead : Prop}
 /-- One field of `BareIpInv`. -/
 inductive BareFld where
   | bareIpTrue | transmitsZero | maxAddrs4Eq | maxAddrs6Eq | maxOwedUpEq | upwardNoticesLe | supportsLifetimesEq
-  | medium | deviceMtuEq | deviceMtuLe | clock | arpTableNil | arpOwedNil | arpAskedNil | addrs4Len | addrs4Nodup
+  | medium | deviceMtuEq | deviceMtuLe | stationBroadcasts | clock | arpTableNil | arpOwedNil | arpAskedNil | addrs4Len | addrs4Nodup
   | addrs4Perm | nbIdle | arpDueMax | deferredNever | keepMsPos | ndCacheNone | ndRoutersNone
   | ndDestNone | ndOwedNaNil | ndOwedNsNil | ndEnabledNone | ndRsNil | ndIpv6Disabled
   | ndNotMissed | dupsNil | varsMtu | varsHop | sMtu | sHop | sRetransPos | ownLenLe | ownNodup
@@ -49,6 +49,7 @@ def BareFld.reads : BareFld → List Part
   | .medium => [.medium]
   | .deviceMtuEq => [.deviceMtu]
   | .deviceMtuLe => [.deviceMtu]
+  | .stationBroadcasts => [.ipv4Broadcasts, .broadcastsLen]
   | .clock => [.now]
   | .arpTableNil => []
   | .arpOwedNil => []
@@ -104,6 +105,7 @@ def BareFld.specReads : BareFld → List SpecPart
   | .medium => []
   | .deviceMtuEq => []
   | .deviceMtuLe => []
+  | .stationBroadcasts => []
   | .clock => [.arpClock]
   | .arpTableNil => [.arpTable]
   | .arpOwedNil => [.arpOwed]
@@ -165,6 +167,7 @@ def BareFld.holds (f : BareFld) (ahead : Prop) (c : _root_.Link.Calls.Config) (s
   | .medium => s.medium = .Ip
   | .deviceMtuEq => c.deviceMtu = s.device_mtu.val ∧ c.station.deviceMtu = s.device_mtu.val
   | .deviceMtuLe => s.device_mtu.val ≤ 65535
+  | .stationBroadcasts => ArpBroadcastsAgree s c.station
   | .clock => s.now.val ≤ q.arp.clock ∧ (ahead ∨ q.arp.clock = s.now.val)
   | .arpTableNil => q.arp.table = []
   | .arpOwedNil => q.arp.owed = []
@@ -226,6 +229,7 @@ theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | medium => exact h.medium
   | deviceMtuEq => exact h.device_mtu_eq
   | deviceMtuLe => exact h.device_mtu_le
+  | stationBroadcasts => exact h.station_broadcasts
   | clock => exact h.clock
   | arpTableNil => exact h.arp_table_nil
   | arpOwedNil => exact h.arp_owed_nil
@@ -314,6 +318,12 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     have e0 : s'.device_mtu = s.device_mtu := ha .deviceMtu (by decide)
     simp only [BareFld.holds] at h ⊢
     simp only [e0]
+    exact h
+  | stationBroadcasts =>
+    have e0 : s'.ipv4_broadcasts = s.ipv4_broadcasts := ha .ipv4Broadcasts (by decide)
+    have e1 : s'.broadcasts_len = s.broadcasts_len := ha .broadcastsLen (by decide)
+    simp only [BareFld.holds, ArpBroadcastsAgree, readArpBroadcasts] at h ⊢
+    simp only [e0, e1]
     exact h
   | clock =>
     have e0 : s'.now = s.now := ha .now (by decide)
@@ -557,6 +567,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         medium := h .medium
         device_mtu_eq := h .deviceMtuEq
         device_mtu_le := h .deviceMtuLe
+        station_broadcasts := h .stationBroadcasts
         clock := h .clock
         arp_table_nil := h .arpTableNil
         arp_owed_nil := h .arpOwedNil

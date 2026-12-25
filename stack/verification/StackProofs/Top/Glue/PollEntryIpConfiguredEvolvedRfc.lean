@@ -10,7 +10,7 @@ egress, ordinary calls, bundle construction, and boundary lesson proofs:
 - `IpEvolvedState`, `IpEvolvedEv`, `IpEvolvedStep`, `ipEvolvedRfc`, `FirstHopWithStatic`;
 - `ipEvolvedRuns_det`, `ipEvolved_overdue_mono`, `ipEvolved_not_overdue_of_recoverable`,
   `ipEvolved_recoverable_of_not_overdue`, `ipEvolved_onTime_of_runs`, `ipEvolved_finished_of_nil`;
-- `IpConfiguredRouteCache`, `IpEvolvedInv` (+ `.of_ipInv`, `.commit`, `.age_step`);
+- `IpConfiguredRouteCache`, `IpEvolvedInv` (+ `.commit`, `.age_step`);
 - `IpEvolvedAt`, `IpEvolvedRel` (+ `.kept`, `.clock`, `.with_deferred`,
   `.with_retry`, `.snoc_normal`, `.commit_step`, `.set_acquiring4_step`,
   `.record_failed`, `.record_waiting`, `.take_failed_v6`). -/
@@ -197,7 +197,7 @@ theorem IpEvolvedAt.commit_step
     cfgBase := by
       show { c with gateway4 := change.gateway4, gateway6 := change.gateway6 } = _
       rw [atSt.cfgBase]
-    addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := atSt.places.kept (stack_configure_keeps_address_limits hcfg)
+    addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := atSt.places.kept (stack_configure_keeps_table_limits hcfg)
     runs := runs, inv := inv
     v6_entries := atSt.v6_entries
     kept := ⟨⟨_, init⟩,

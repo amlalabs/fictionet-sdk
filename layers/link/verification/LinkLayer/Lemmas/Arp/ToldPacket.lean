@@ -27,18 +27,19 @@ private theorem four_octets (l : List U8) (i : Nat) (room : i + 4 ≤ l.length) 
     Nat.add_assoc, Nat.reduceAdd]
   omega
 
-private theorem reads {s : ArrayLink} {p : Slice U8} {d : fictionet_proto_link.arp.Decoded} {hardware protocol : U16}
-    {mac : Std.Array U8 6#usize} {sender : U32} (header : ArpHeader s p d hardware protocol mac)
-    (spa : be32 p d.sender_protocol.start = ok sender) : (sender.val, mac.val) = packetClaim p.val := by
-  have accepted := header.accepted
-  simp only [arpHeaderRefused, Bool.or_eq_false_iff, bne_eq_false_iff_eq] at accepted
-  obtain ⟨⟨-, six_⟩, four⟩ := accepted
-  obtain ⟨decoded, -, shaLen, spaLen, hwIn, hwSpan, prIn, prSpan, -⟩ := arp_decode_spans p d header.decode
-  have six_ : d.header.hardware_len.val = 6 := by rw [six_]; rfl
-  have four : d.header.protocol_len.val = 4 := by rw [four]; rfl
-  rw [six_] at shaLen hwIn hwSpan
-  rw [four] at spaLen prIn prSpan
-  rw [hwSpan, prSpan] at decoded
+/-- The claim of an ARP frame is that of its packet. -/
+theorem claim_of_arp {frame : List U8} (arp : word frame 12 = 0x0806) :
+    claim frame = some (packetClaim (frame.drop 14)) := by
+  have shift (i : Nat) : octet (frame.drop 14) i = octet frame (14 + i) := by
+    simp only [octet, List.getElem?_drop]
+  rw [claim, ite_eq_left arp]
+  simp only [packetClaim, word, shift, List.drop_drop, Nat.reduceAdd]
+
+/-- The sender that the rules read in a packet, when its addresses have four and six octets. -/
+theorem packetClaim_of_decode {p : List U8} {packet : _root_.Link.Arp.Packet} {address : U32} {mac : List U8}
+    (decoded : _root_.Link.Arp.decode (p.map _root_.Link.ofWire) = .ok packet) (spa : packet.spa = bytes4 address)
+    (sha : packet.sha = mac.map _root_.Link.ofWire) (six : mac.length = 6) :
+    packetClaim p = (address.val, mac) := by
   unfold _root_.Link.Arp.decode at decoded
   split at decoded
   · cases decoded
@@ -46,29 +47,39 @@ private theorem reads {s : ArrayLink} {p : Slice U8} {d : fictionet_proto_link.a
   split at decoded
   · cases decoded
   rename_i room
-  simp only [Except.ok.injEq, _root_.Link.Arp.Packet.mk.injEq] at decoded
-  obtain ⟨-, -, -, sha, spa_, -⟩ := decoded
+  cases decoded
   simp only [List.length_map] at room
   have lens := congrArg List.length sha
-  have lens_ := congrArg List.length spa_
-  simp only [_root_.Link.slice, List.length_take, List.length_drop, List.length_map] at lens lens_
-  have hln : _root_.Link.byteAt (p.val.map _root_.Link.ofWire) 4 = 6 := by omega
-  have pln : _root_.Link.byteAt (p.val.map _root_.Link.ofWire) 5 = 4 := by omega
+  have lens_ := congrArg List.length spa
+  simp only [_root_.Link.slice, List.length_take, List.length_drop, List.length_map, six, bytes4_length] at lens lens_
+  have hln : _root_.Link.byteAt (p.map _root_.Link.ofWire) 4 = 6 := by omega
+  have pln : _root_.Link.byteAt (p.map _root_.Link.ofWire) 5 = 4 := by omega
   rw [hln, pln] at room
-  rw [hln] at sha spa_
-  rw [pln] at spa_
-  simp only [_root_.Link.slice, ← List.map_drop, ← List.map_take, Nat.reduceAdd] at sha spa_
-  obtain ⟨v, run, octets⟩ := LinkStationSend.ok_of_spec
+  simp only [hln, pln, _root_.Link.slice, ← List.map_drop, ← List.map_take, Nat.reduceAdd] at sha spa
+  have number : (p.drop 14).take 4 = Wire.beBytes 4 address.val := LinkLayerReceive.map_ofWire_inj spa
+  have value : address.val = Wire.beNat ((p.drop 14).take 4) := by
+    rw [number, Wire.beNat_beBytes]
+    exact (Nat.mod_eq_of_lt (by scalar_tac)).symm
+  rw [packetClaim, value, four_octets _ _ (by omega), LinkLayerReceive.map_ofWire_inj sha]
+
+private theorem reads {s : ArrayLink} {p : Slice U8} {d : fictionet_proto_link.arp.Decoded} {hardware protocol : U16}
+    {mac : Std.Array U8 6#usize} {sender : U32} (header : ArpHeader s p d hardware protocol mac)
+    (spa : be32 p d.sender_protocol.start = ok sender) : (sender.val, mac.val) = packetClaim p.val := by
+  have accepted := header.accepted
+  simp only [arpHeaderRefused, Bool.or_eq_false_iff, bne_eq_false_iff_eq] at accepted
+  obtain ⟨⟨-, six_⟩, four⟩ := accepted
+  obtain ⟨decoded, -, -, -, hwIn, hwSpan, prIn, prSpan, -⟩ := arp_decode_spans p d header.decode
+  have six_ : d.header.hardware_len.val = 6 := by rw [six_]; rfl
+  have four : d.header.protocol_len.val = 4 := by rw [four]; rfl
+  rw [six_] at hwIn hwSpan
+  rw [four] at prIn prSpan
+  obtain ⟨read, run, octets⟩ := LinkStationSend.ok_of_spec
     (LinkStationSend.six_spec p d.sender_hardware.start (by simp only [Slice.length]; omega))
   obtain rfl := Library.ok_inj (run.symm.trans header.link)
-  obtain ⟨w, run, octets_⟩ := be32_spec p d.sender_protocol.start prIn
+  obtain ⟨_, run, octets_⟩ := be32_spec p d.sender_protocol.start prIn
   obtain rfl := Library.ok_inj (run.symm.trans spa)
-  have number : Wire.beBytes 4 w.val = (p.val.drop 14).take 4 :=
-    LinkLayerReceive.map_ofWire_inj (octets_.trans spa_.symm)
-  have value : w.val = Wire.beNat ((p.val.drop 14).take 4) := by
-    rw [← number, Wire.beNat_beBytes]
-    exact (Nat.mod_eq_of_lt (by scalar_tac)).symm
-  rw [packetClaim, value, four_octets _ _ (by omega), octets, LinkLayerReceive.map_ofWire_inj sha]
+  rw [hwSpan, prSpan, ← octets, ← octets_] at decoded
+  exact (packetClaim_of_decode decoded rfl rfl read.property).symm
 
 theorem ToldRows.arp {told : List (Nat × List U8)} {a b : ArrayLink} {now : U64} {p : Slice U8}
     (h : ToldRows told a) (ready : LinkCoherent a ∧ Distinct a) (named : packetClaim p.val ∈ told)

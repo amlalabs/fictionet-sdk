@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAppliedHeldStart
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceStartTcp
 import StackProofs.Top.Glue.PollNetTraceStartReceivePolicy
@@ -65,8 +66,8 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
   have whole : state.ifaceState = { start.fresh with stack := state.ifaceState.stack } := start.iface
   have fresh : unlimitedStack state.ifaceState.stack = start.fresh.stack :=
     congrArg iface.InterfaceOf.stack unlimited
-  obtain ⟨linkCfg, link, pack, linkMade, linkMtu, linkEq, _, form, related, events, silent⟩ :=
-    made_link_log_pack_of_iface_new start.ifaceNew True
+  obtain ⟨linkCfg, link, pack, linkMade, linkMtu, linkEq, _, form, related, events, silent, ticks⟩ :=
+    made_link_log_pack_of_iface_new_ticks start.ifaceNew True
   obtain ⟨caps, mtu, ipStart, capable, mtuEq, ipLive⟩ := made_ip_of_iface_new start.ifaceNew
   have linkLive : pack.Rel₁ start.fresh.stack.link events [] := by rw [linkEq]; exact silent.rel
   have linkKept := pack.m₁.kept linkLive
@@ -111,13 +112,13 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
         udpRows := udp.rows
         linkCfg := linkMade, ipCfg := ⟨caps, mtu, capable, mtuEq.symm, rfl⟩, udpMade := udp.made
         linkStart :=
-          { below := silent.below, above := silent.above, up := silent.up, down := silent.down
+          { below := silent.below, above := silent.above, up := silent.up, down := silent.down, ticks
             latest := by
               rw [clockEq]
               exact silent.latest.trans (by rw [← linkEq]; exact link_now_of_made facts) }
         link := rfl, ipLog := rfl, ip := rfl, tcpLog := rfl, tcp := rfl, udp := udp.log, udpOrdinary := udp.ordinary
         accepted := rfl, ended := rfl, owed := by rw [ipEq] }
-  · refine ⟨?_, tcpLive, udpReached, ?_, ?_⟩
+  · refine ⟨?_, ⟨tcpLive, StackAccept.LeftOnly.nil _⟩, udpReached, ?_, ?_, StackAccept.LeftOnly.nil _⟩
     · exact
         { lower := by
             rw [fresh]
@@ -146,7 +147,13 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
             unfold InstalledRoutesFrom InstalledContextRoutes
             simp only [ipEq]
             exact routes
-          owed := ⟨ipEq.symm⟩ }
+          owed := ⟨ipEq.symm⟩
+          called := start.linkCalled
+          held := by
+            have made := AppliedHeld.start start.ifaceNew
+            rw [← facts.addressingNone, ← unlimited] at made
+            rw [whole]
+            exact made.of_same }
     · refine ⟨⟨?_, ipKept, ⟨rfl, rfl⟩⟩, ipKept, tcpKept, ?_, [], [], ?_, List.Forall₂.nil, ⟨rfl, rfl⟩, .nil⟩
       · change Kept pack.r₁ _ events []
         exact linkKept

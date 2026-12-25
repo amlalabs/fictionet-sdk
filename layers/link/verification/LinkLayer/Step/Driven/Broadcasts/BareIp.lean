@@ -1,6 +1,8 @@
 import LinkLayer.Lemmas.BareIp.Inv
 import LinkLayer.Lemmas.Driven.Broadcasts
+import LinkLayer.Lemmas.Receive.View
 import LinkLayer.Step.Driven.Broadcasts.Native
+import LinkLayer.Top.Broadcasts.Idle
 
 /-! # Configuration bridge on a bare IP medium (`BareIpRel`): `Link::set_ipv4_broadcasts`
 
@@ -35,12 +37,11 @@ theorem set_broadcasts_keeps_bare {c : _root_.Link.Calls.Config} {s s' : ArrayLi
       s' l h := by
   obtain ⟨q, hrun, hkept, inv⟩ := rel
   have quiet := quiet_of_callsOnly hkept calls
+  have agree := LinkLayerReceive.set_ipv4_broadcasts_agrees s s' c.station bs run
   obtain ⟨places, len, due, nextArp, rfl⟩ := set_broadcasts_unused Mem s s' bs unused run
-  have inv' : BareIpInv c { s with ipv4_broadcasts := places, broadcasts_len := len } q :=
-    { inv with }
-  rw [bare_next_arp_max inv', ok.injEq] at nextArp
-  subst nextArp
+  obtain rfl := Library.ok_inj (nextArp.symm.trans (LinkLayerTop.next_arp_idle
+    (s := { s with ipv4_broadcasts := places, broadcasts_len := len }) inv.nb_idle))
   exact ⟨q, runs_withBroadcasts _ quiet hrun, kept_withBroadcasts _ quiet hkept,
-    { inv with arp_due_max := rfl }⟩
+    { inv with arp_due_max := rfl, station_broadcasts := agree }⟩
 
 end LinkDriven

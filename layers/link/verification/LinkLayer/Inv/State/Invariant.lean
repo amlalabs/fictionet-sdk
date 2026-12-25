@@ -219,8 +219,9 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed
   owed_nd_rel : ∃ dropped live,
     q.nd.owedNa.Perm (dropped ++ live) ∧
-    (∀ x ∈ dropped, q.nd.missedDeadline = true ∨
-      ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+    (∀ x ∈ dropped, (q.nd.assigned x.target = true ∧
+        (q.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+      (q.nd.missedDeadline = true ∨
         (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
           (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
         x.received + 1000 < s.now.val ∧

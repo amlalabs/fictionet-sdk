@@ -243,7 +243,7 @@ theorem connected_synRecv_crossing_plus_joined
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key cookieKey deviceMtu s l h now
       .SynReceived := by
   have rel := H.toRel
-  have hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) :=
+  have hprep : 0 < s.owed_len.val → OwesReply mem s now :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now rel pos (prepareTotalPlus now H)
   have hgo : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey deviceMtu) :=
@@ -796,7 +796,7 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
           arriveOblPlus_of_matched_leaves (v6ev := v6ev) hprepTotalPlus arriveLeaves now b hRel
         · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
         · obtain ⟨hdone, howes, hctl, hrest⟩ := h2
-          exact ⟨a, s', ha, hh, Or.inr ⟨hdone, howes, hctl, hrest⟩⟩
+          exact ⟨a, s', ha, hh, Or.inr ⟨hdone, howes.2, hctl, hrest⟩⟩
       call := fun now q hadm hRel => by
         rcases q with ⟨c, data⟩
         cases c with

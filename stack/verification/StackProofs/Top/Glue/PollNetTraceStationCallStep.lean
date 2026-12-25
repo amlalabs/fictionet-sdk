@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollNetTraceStationCallLink
 import LinkLayer.Top.Hardware
@@ -35,16 +36,9 @@ section Base
 
 variable {b : PublicBase p} {link : StackDriven.LinkState} {target : U64} {l : List LinkConfigEv} {h : List PollLinkEv}
 
-private theorem base_stage : b.linkClock.Stage =
-    (configuredLinkStagedClockLaws p.R p.MB b.linkCfg b.mtu b.medium True).Stage := by
-  have cast_stage : ∀ {Rel Rel' : StackDriven.LinkState → List LinkConfigEv → List PollLinkEv → Prop}
-      (same : Rel = Rel') (laws : LinkStagedClockLaws p.R p.MB Rel), (same ▸ laws).Stage = laws.Stage := by
-    intro _ _ same _; cases same; rfl
-  exact cast_stage b.linkRel.symm _
-
 theorem publicStage_address_at (ethernet : b.medium = .Ethernet) (staged : b.linkClock.Stage link target l h) :
     LinkAddressAt b.linkCfg l link := by
-  rw [base_stage, ethernet] at staged
+  rw [b.linkClock_stage, ethernet] at staged
   exact configuredLinkStage_address_at staged
 
 theorem publicRel_address_at (ethernet : b.medium = .Ethernet) (rel : b.link.Rel₁ link l h) :
@@ -55,7 +49,7 @@ theorem publicRel_address_at (ethernet : b.medium = .Ethernet) (rel : b.link.Rel
 private theorem publicStage_set_address (ethernet : b.medium = .Ethernet) (staged : b.linkClock.Stage link target l h)
     (address : Std.Array U8 6#usize) (individual : _root_.Link.Eth.isGroup (macOf address) = false) :
     b.linkClock.Stage (withStationAddress link address) target (l ++ [setAddressEv address individual]) h := by
-  rw [base_stage, ethernet] at staged ⊢
+  rw [b.linkClock_stage, ethernet] at staged ⊢
   exact configuredLinkStage_set_address staged address individual
 
 private theorem publicRel_set_address (ethernet : b.medium = .Ethernet) (rel : b.link.Rel₁ link l h)
@@ -77,7 +71,8 @@ end Base
 /-- A reached state stays reached at another station address. -/
 theorem PublicReached.withStation (reached : PublicReached p before model)
     (ethernet : before.ifaceState.stack.link.medium = .Ethernet) (address : Std.Array U8 6#usize)
-    (individual : _root_.Link.Eth.isGroup (macOf address) = false) :
+    (individual : _root_.Link.Eth.isGroup (macOf address) = false)
+    (called : IfaceLinkCalled (EgressState.withStation before address).ifaceState) :
     PublicReached p (EgressState.withStation before address) (model.withStation address individual) := by
   have lower : ColdWildcardLowerAt model.base.link model.base.linkClock model.base.ipCfg [] [] [] publicInitialSix
       model.base.ipStart (unlimitedStack (EgressState.withStation before address).ifaceState.stack) model.linkTarget
@@ -87,29 +82,18 @@ theorem PublicReached.withStation (reached : PublicReached p before model)
         link := publicStage_set_address (reached.lower.medium.symm.trans ethernet) staged.link address individual })
       (fun still => { still with
         link := publicRel_set_address (reached.lower.medium.symm.trans ethernet) still.link address individual })
-  refine { reached with
-    lower := ?_
+  exact { reached with
+    lower := { reached.lower with
+      lower
+      ready := ⟨reached.lower.ready.linkDue, reached.lower.ready.linkClock, reached.lower.ready.ipClock⟩
+      sources := { reached.lower.sources with }
+      installed := reached.lower.installed.of_same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      called
+      held := reached.lower.held.of_same }
     tcp := reached.tcp
     udp := { reached.udp with }
-    crossed := { reached.crossed with
-      lower := { reached.crossed.lower with lower := ?_ } } }
-  · have old := reached.lower
-    obtain ⟨due, linkClock, ipClock⟩ := old.ready
-    have sources := old.sources
-    constructor
-    case lower => exact lower
-    case ready => exact ⟨due, linkClock, ipClock⟩
-    case sources => cases sources; constructor <;> assumption
-    case installed => exact old.installed.of_same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    all_goals first
-      | exact old.medium
-      | exact old.marked
-      | exact old.deviceMtu
-      | exact old.maxTime
-      | exact old.timeRead
-      | exact old.owed
-      | exact old.anyIpCopied
-  · exact publicLower_kept lower
+    crossed := { reached.crossed with lower := { reached.crossed.lower with lower := publicLower_kept lower } }
+    linkLeft := reached.linkLeft.append_log }
 
 /-- A call that makes no call of IP and takes no device may show one event of the Link rule. -/
 theorem station_valid {after : p.State} {address : Std.Array U8 6#usize}
@@ -140,6 +124,7 @@ theorem stack_set_hardware_addr_moves (reached : PublicReached p before model)
       (before.ifaceState.stack.link.medium = .Ethernet →
         ∀ station, address = some station → LinkEffect.isInvalidEthAddress .Ethernet station = true) ∧
       before.withStack next = before ∧ PublicReached p (before.withStack next) model) := by
+  have called := StackStep.keeps_linkCalled (.set_hardware_addr ran) reached.lower.called
   unfold Stack.set_hardware_addr at ran
   cases medium : before.ifaceState.stack.link.medium
   · cases address with
@@ -152,7 +137,7 @@ theorem stack_set_hardware_addr_moves (reached : PublicReached p before model)
       · rw [LinkHardware.set_hardware_addr_ethernet_valid _ _ _ medium valid, Std.bind_ok] at ran
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
         exact .inl ⟨station, valid, rfl, rfl, rfl, rfl,
-          reached.withStation medium station (station_individual valid)⟩
+          reached.withStation medium station (station_individual valid) called⟩
       · rw [LinkHardware.set_hardware_addr_ethernet_invalid _ _ _ medium valid, Std.bind_ok] at ran
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
         exact .inr ⟨by simp, fun _ _ same => Option.some.inj same ▸ valid, rfl, reached⟩

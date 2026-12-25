@@ -1,4 +1,8 @@
+import StackProofs.Top.Glue.PollConfigureAsked4
+import StackProofs.Effect.Stack.ConfigureLoops
 import IpLayer.Top.HostAddresses
+import StackProofs.Effect.AddressCount
+import StackProofs.Effect.ArrayPrefix
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
@@ -6,8 +10,8 @@ import StackProofs.Top.Glue.PollNativeConfigureGateway
 
 /-! # The IPv4 addresses an accepted configuration installs
 
-IP takes the first requested IPv4 addresses it has room for, at most four. The
-proof reads the named stages of the native call. -/
+IP takes the first requested IPv4 addresses it has room for, at most four, and the broadcasts for Link are those
+of the networks IP took. The proof reads the named stages of the native call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip IpLayerHost
@@ -50,53 +54,83 @@ private theorem good_front {l : List Cidr4} (good : ∀ e ∈ l, Addr4Ok l e) (n
   let g := good e (List.mem_of_mem_take h)
   { g with not_directed := fun f hf => g.not_directed f (List.mem_of_mem_take hf) }
 
-private theorem configure_loop1_installs {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {floor : Nat}
-    (fits : len4.val ≤ 8) (good : ∀ e ∈ addrs4.val.take len4.val, Addr4Ok (addrs4.val.take len4.val) e) :
-    ∀ (i : Usize) (ip : StackDriven.IpState R MB) (link : StackDriven.LinkState) (bcasts : Array U32 4#usize)
-      (cnt : Usize) (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-      IpLiveBounds ip floor → liveAddrs4 ip = (addrs4.val.take len4.val).take (min i.val (room4 ip)) →
-      Stack.configure_loop1 addrs4 len4 ip.host link bcasts cnt i = ok r →
-      liveAddrs4 { ip with host := r.1 } = (addrs4.val.take len4.val).take (room4 ip) := by
-  intro i
-  generalize distance : len4.val - i.val = n
-  induction n using Nat.strong_induction_on generalizing i with
-  | _ n ih =>
-  subst n
-  intro ip link bcasts cnt r bounds live run
-  have size : addrs4.val.length = 8 := addrs4.property
-  have whole : (addrs4.val.take len4.val).length = len4.val := by rw [List.length_take]; omega
-  rw [Stack.configure_loop1.eq_def] at run
-  by_cases inRange : i < len4
-  · have lt : i.val < len4.val := inRange
-    rw [ite_eq_left inRange] at run
-    obtain ⟨cidr, read, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨added, host1⟩, add, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨host2, bcasts1, cnt1, cidr1⟩, inner, run⟩ := Library.bind_ok_inv run
-    have same : host2 = host1 := by
-      cases added with
-      | false => exact (Prod.mk.inj (Library.ok_inj inner)).1.symm
-      | true =>
-        simp only [↓reduceIte] at inner
-        obtain ⟨⟨h0, _, _⟩, sub, inner⟩ := Library.bind_ok_inv inner
-        have h0Eq : h0 = host1 := by
-          split at sub
-          · obtain ⟨_, _, sub⟩ := Library.bind_ok_inv sub
-            obtain ⟨⟨_, _⟩, _, sub⟩ := Library.bind_ok_inv sub
-            exact (Prod.mk.inj (Library.ok_inj sub)).1.symm
-          · exact (Prod.mk.inj (Library.ok_inj sub)).1.symm
-        exact (Prod.mk.inj (Library.ok_inj inner)).1.symm.trans h0Eq
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨link1, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨next, added', run⟩ := Library.bind_ok_inv run
-    have nextVal : next.val = i.val + 1 := Library.add_val added'
-    obtain ⟨c, cRun, cVal⟩ := Library.ok_of_spec (Array.index_usize_spec addrs4 i (by simp; omega))
-    obtain rfl := Library.ok_inj (cRun.symm.trans read)
+/-- The broadcast addresses of the networks in `rows`, in order. A prefix of 31 or 32 has none (RFC 3021). -/
+def directedOf (rows : List Cidr4) : List (BitVec 32) :=
+  (rows.filter (·.prefix.val < 31)).map directed
+
+/-- The broadcasts noted are those of the addresses IP took. -/
+private theorem round_notes {rows rows1 : Array U32 4#usize} {count count1 : Usize} {cidr : Cidr4} {added : Bool}
+    {held : List Cidr4} (room : added = true → held.length < 4)
+    (noted : (rows.val.take count.val).map (·.bv) = directedOf held)
+    (run : StackEffect.noteBroadcast cidr added rows count = ok (rows1, count1)) :
+    (rows1.val.take count1.val).map (·.bv) = directedOf (if added then held ++ [cidr] else held) := by
+  cases added with
+  | false =>
+    rw [StackEffect.noteBroadcast, ite_eq_right (by simp)] at run
+    cases Library.ok_inj run
+    exact noted
+  | true =>
+    by_cases wide : cidr.prefix.val < 31
+    · have four : rows.val.length = 4 := rows.property
+      have few : count.val < 4 := by
+        have sizes := congrArg List.length noted
+        have most := List.length_filter_le (fun c : Cidr4 => decide (c.prefix.val < 31)) held
+        rw [directedOf, List.length_map, List.length_map, List.length_take, four] at sizes
+        have := room rfl
+        omega
+      rw [StackEffect.noteBroadcast, ite_eq_left ⟨rfl, wide, few⟩] at run
+      obtain ⟨m, mask, value⟩ := Library.ok_of_spec (mask4_spec cidr.prefix)
+      rw [mask, Std.bind_ok] at run
+      obtain ⟨_, write, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, step, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run
+      obtain ⟨_, again, wrote⟩ := Library.ok_of_spec (Array.update_spec rows count (cidr.address ||| ~~~m) (by simpa using few))
+      obtain rfl := Library.ok_inj (write.symm.trans again)
+      rw [ite_eq_left rfl, Library.add_val step, wrote, directedOf, List.filter_append, List.map_append, ← directedOf, ← noted]
+      have joined : (cidr.address ||| ~~~m).bv = directed cidr := by
+        change m.bv = RfcFormIpReading.ipMask4 cidr.prefix.val at value
+        change cidr.address.bv ||| ~~~m.bv = RfcFormIpReading.ipDirected _ _
+        rw [RfcFormIpReading.ipDirected, ← value]
+        ext i
+        simp only [BitVec.getElem_or, BitVec.getElem_and, BitVec.getElem_not]
+        cases cidr.address.bv[i] <;> cases m.bv[i] <;> rfl
+      simp [wide, List.take_add_one, List.take_set_of_le, four, few, joined]
+    · rw [StackEffect.noteBroadcast, ite_eq_right fun all => wide all.2.1] at run
+      cases Library.ok_inj run
+      simpa [directedOf, wide] using noted
+
+private theorem configure_loop1_installs {addrs4 : Array Cidr4 8#usize} {len4 kept i cnt cnt' : Usize} {floor : Nat}
+    (fits : len4.val ≤ 8) (good : ∀ e ∈ addrs4.val.take len4.val, Addr4Ok (addrs4.val.take len4.val) e)
+    {ip : StackDriven.IpState R MB} {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
+    {bcasts bcasts' : Array U32 4#usize} (same : ip.host = host) (bounds : IpLiveBounds ip floor)
+    (live : liveAddrs4 ip = (addrs4.val.take len4.val).take (min i.val (room4 ip)))
+    (noted : (bcasts.val.take cnt.val).map (·.bv) = directedOf (liveAddrs4 ip))
+    (run : Stack.configure_loop1 addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt')) :
+    liveAddrs4 { ip with host := host' } = (addrs4.val.take len4.val).take (room4 ip) ∧
+      (bcasts'.val.take cnt'.val).map (·.bv) = directedOf ((addrs4.val.take len4.val).take (room4 ip)) := by
+  have whole : (addrs4.val.take len4.val).length = len4.val := by
+    rw [List.length_take, show addrs4.val.length = 8 from addrs4.property]; omega
+  replace run := StackEffect.configure_loop1_rounds.mp run
+  induction run generalizing ip with
+  | done last =>
+    subst same
+    change liveAddrs4 ip = _ ∧ _
+    have past := Nat.le_of_not_lt last
+    rw [noted, live]
+    refine (fun same => ⟨same, congrArg directedOf same⟩) ?_
+    by_cases more : len4.val ≤ room4 ip
+    · exact (List.take_of_length_le (by omega)).trans (List.take_of_length_le (by omega)).symm
+    · rw [Nat.min_eq_right (by omega)]
+  | @round _ _ _ _ _ _ _ _ _ _ _ _ _ _ i next c host1 inRange read add note _ _ _ step _ ih =>
+    subst same
+    have lt : i.val < len4.val := inRange
+    have nextVal : next.val = i.val + 1 := Library.add_val step
     have held : ip.host.v4_len.val = (liveAddrs4 ip).length := by
       have : ip.host.v4.val.length = 4 := ip.host.v4.property
       have := bounds.v4Len
       unfold liveAddrs4; rw [List.length_take]; omega
     have front : (addrs4.val.take len4.val).take (i.val + 1) = (addrs4.val.take len4.val).take i.val ++ [c] := by
-      rw [List.take_add_one, List.getElem?_eq_getElem (by omega), List.getElem_take, cVal]; rfl
+      rw [List.take_add_one, List.getElem?_take_of_lt lt, index_usize_read read]; rfl
     obtain ⟨added1, ip1, add1, _, _, bounds1, _, _, _, _, _, _, _, _, _, _, _, _, _, limits, _, yes, no, room⟩ :=
       apply_add4_exact bounds c
     obtain ⟨rfl, hostEq⟩ := Prod.mk.inj (Library.ok_inj (add1.symm.trans add))
@@ -122,33 +156,18 @@ private theorem configure_loop1_installs {addrs4 : Array Cidr4 8#usize} {len4 : 
         rw [(yes taken).1, live, front]
       · have refused := add4_full (by rw [held, live, List.length_take]; omega) add
         rw [no refused, live, Nat.min_eq_right (by omega), Nat.min_eq_right (by omega)]
-    subst same
-    have := ih _ (by omega) next rfl ipNext link1 bcasts1 cnt1 r boundsNext after run
-    rw [roomNext] at this
-    exact this
-  · rw [ite_eq_right inRange] at run
-    cases Library.ok_inj run
-    change liveAddrs4 ip = _
-    have : ¬ i.val < len4.val := inRange
-    rw [live]
-    by_cases more : len4.val ≤ room4 ip
-    · exact (List.take_of_length_le (by omega)).trans (List.take_of_length_le (by omega)).symm
-    · rw [Nat.min_eq_right (by omega)]
-
-private theorem address_count_val {n len : Usize} (run : address_count n = ok len) : len.val = min n.val 8 := by
-  unfold address_count at run
-  obtain ⟨most, mostRun, run⟩ := Library.bind_ok_inv run
-  have eight : most.val = 8 := by
-    unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT at mostRun
-    have := Library.mul_val mostRun
-    rw [this]; simp [ADDRESSES]
-  by_cases less : n < most
-  · have : n.val < most.val := less
-    rw [ite_eq_left less] at run
-    rw [← Library.ok_inj run]; omega
-  · have : ¬ n.val < most.val := less
-    rw [ite_eq_right less] at run
-    rw [← Library.ok_inj run]; omega
+    have notedNext := round_notes (held := liveAddrs4 ip) (fun taken => by
+      by_contra full
+      have := add4_full (by unfold room4; omega) add
+      rw [taken] at this
+      cases this) noted note
+    have rest := ih (ip := ipNext) rfl boundsNext after (by
+      rw [notedNext, liveNext]
+      cases added1 with
+      | true => rw [(yes rfl).1]; rfl
+      | false => rw [no rfl]; rfl)
+    rw [roomNext] at rest
+    exact rest
 
 /-- Taking the learned Redirect out keeps the bounds of IP and its room for addresses. -/
 private theorem configure_taken_bounds {before : Stack R MB} {taken : StackHost R MB} {learned : Option Redirect4}
@@ -188,69 +207,72 @@ private theorem NativeStackConfigureStages.keeps_v4_after_install {before out : 
   exact ⟨six.trans (rechecked4.trans (kept.1.trans (configured.trans routed))),
     sixLen.trans (rechecked4Len.trans (kept.2.trans (configuredLen.trans routedLen)))⟩
 
-/-- The IPv4 addresses `Stack.configure` reads are the first `n4` of the list, at most all eight. -/
-private theorem configure_front4 {addrs4 : Array Cidr4 8#usize} {n4 len : Usize} (count : address_count n4 = ok len) :
-    len.val ≤ 8 ∧ addrs4.val.take len.val = addrs4.val.take n4.val := by
-  have size : addrs4.val.length = 8 := addrs4.property
-  have count := address_count_val count
-  refine ⟨by omega, ?_⟩
-  by_cases less : n4.val ≤ 8
-  · rw [count, Nat.min_eq_left less]
-  · rw [List.take_of_length_le (by omega), List.take_of_length_le (by omega)]
+section Stages
 
-/-- `Stack.configure` accepts no IPv4 address a host may not hold. -/
-theorem native_configure_valid4 {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}
-    {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
+variable {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize} {addrs6 : Array Cidr6 8#usize}
+  {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
+
+private theorem NativeStackConfigureStages.good4 (stages : NativeStackConfigureStages before addrs4 n4 addrs6 n6 routing out) :
     ∀ e ∈ addrs4.val.take n4.val, Addr4Ok (addrs4.val.take n4.val) e := by
-  obtain ⟨stages⟩ := Stack_configure_native_stages ran
-  have size : addrs4.val.length = 8 := addrs4.property
-  obtain ⟨small, front⟩ := configure_front4 (addrs4 := addrs4) stages.length4
-  have slice : stages.valid4.val = addrs4.val.take stages.len4.val := by
-    obtain ⟨sl, run, value, _⟩ := Library.ok_of_spec
-      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := stages.len4 } (Array.to_slice addrs4)
-        (by simp [Array.to_slice, Slice.length]; omega))
-    have same : sl = stages.valid4 := Library.ok_inj (run.symm.trans stages.prefix4)
-    rw [← same]
-    simpa [List.slice, Array.val_to_slice] using value
   obtain ⟨answer, validRun, good⟩ :=
     Library.ok_of_spec (addrs_valid_spec (StackEffect.Tx.ipMem R MB) stages.valid4 stages.valid6)
   obtain rfl := Library.ok_inj (validRun.symm.trans stages.valid)
   have good := (good.mp rfl).1
-  rwa [slice, front] at good
+  rwa [StackEffect.prefix_val stages.prefix4, StackEffect.address_count_take addrs4 stages.length4] at good
+
+/-- `Stack.configure` accepts no IPv4 address a host may not hold. -/
+theorem native_configure_valid4 (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
+    ∀ e ∈ addrs4.val.take n4.val, Addr4Ok (addrs4.val.take n4.val) e :=
+  let ⟨stages⟩ := Stack_configure_native_stages ran
+  stages.good4
 
 /-- The same in the numbers of the addresses. -/
-theorem native_configure_held4 {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}
-    {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
+theorem native_configure_held4
     (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
     ∀ c ∈ addrs4.val.take n4.val, ¬ IpLayerTop.NotForHosts4 (addrs4.val.take n4.val) c := fun c held =>
   (IpLayerTop.addr4Ok_iff _ c).mp (native_configure_valid4 ran c held)
 
-/-- An accepted `Stack.configure` gives IP the first requested IPv4 addresses it has room for. -/
-theorem native_configure_installs4 {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}
-    {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing} {floor : Nat}
-    (bounds : IpLiveBounds before.ip floor)
-    (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
-    liveAddrs4 out.ip = (addrs4.val.take n4.val).take (room4 before.ip) := by
-  have good := native_configure_valid4 ran
+/-- `Stack.configure` accepts no IPv6 address a host may not hold. -/
+theorem native_configure_held6 (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
+    ∀ c ∈ addrs6.val.take n6.val, ¬ IpLayerTop.NotForHosts6 c := by
   obtain ⟨stages⟩ := Stack_configure_native_stages ran
-  obtain ⟨small, front⟩ := configure_front4 (addrs4 := addrs4) stages.length4
+  obtain ⟨answer, validRun, refused⟩ :=
+    IpLayerTop.addrs_valid_answers (StackEffect.Tx.ipMem R MB) stages.valid4 stages.valid6
+  obtain rfl := Library.ok_inj (validRun.symm.trans stages.valid)
+  intro c mem no
+  rw [← StackEffect.address_count_take addrs6 stages.length6, ← StackEffect.prefix_val stages.prefix6] at mem
+  exact Bool.noConfusion (refused.mpr (.inr ⟨c, mem, no⟩))
+
+/-- An accepted `Stack.configure` gives IP the first requested IPv4 addresses it has room for, and has their
+broadcasts for Link. -/
+theorem NativeStackConfigureStages.ip_holds4 {floor : Nat}
+    (stages : NativeStackConfigureStages before addrs4 n4 addrs6 n6 routing out) (bounds : IpLiveBounds before.ip floor) :
+    liveAddrs4 out.ip = (addrs4.val.take n4.val).take (room4 before.ip) ∧
+      stages.broadcastSlice.val.map (·.bv) = directedOf ((addrs4.val.take n4.val).take (room4 before.ip)) := by
+  have good := stages.good4
+  have small : stages.len4.val ≤ 8 := (StackEffect.address_count_val stages.length4).trans_le (Nat.min_le_right _ _)
+  have front := StackEffect.address_count_take addrs4 stages.length4
   rw [← front] at good
   have taken := configure_taken_bounds bounds stages.takeRedirect
   obtain ⟨_, _, _, _, _, _, _, _, _, clearedBounds⟩ := apply_clearAddrs4_exact taken.1
-  have installed := configure_loop1_installs small good 0#usize
-    { before.ip with host := { stages.hostTaken with v4_len := 0#usize } } _ _ _ _ clearedBounds (by
-      rw [show (0#usize : Usize).val = 0 from rfl, Nat.zero_min]; rfl) stages.address4
+  obtain ⟨installed, noted⟩ := configure_loop1_installs small good
+    (ip := { before.ip with host := { stages.hostTaken with v4_len := 0#usize } }) rfl clearedBounds (by
+      rw [show (0#usize : Usize).val = 0 from rfl, Nat.zero_min]; rfl) rfl stages.address4
+  have room : room4 { before.ip with host := { stages.hostTaken with v4_len := 0#usize } } = room4 before.ip := taken.2
   have kept := stages.keeps_v4_after_install
-  have held : liveAddrs4 out.ip = stages.hostV4.v4.val.take stages.hostV4.v4_len.val := by
-    unfold liveAddrs4; rw [kept.1, kept.2]
-  rw [held]
-  refine Eq.trans ?_ (installed.trans ?_)
-  · rfl
-  · rw [front]
-    congr 1
-    exact taken.2
+  rw [front, room] at installed noted
+  exact ⟨by rw [← installed, liveAddrs4, kept.1, kept.2]; rfl, by rw [StackEffect.prefix_val stages.broadcastPrefix]; exact noted⟩
 
+/-- The same of the native call. -/
+theorem native_configure_installs4 {floor : Nat} (bounds : IpLiveBounds before.ip floor)
+    (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
+    liveAddrs4 out.ip = (addrs4.val.take n4.val).take (room4 before.ip) :=
+  let ⟨stages⟩ := Stack_configure_native_stages ran
+  (stages.ip_holds4 bounds).1
+
+end Stages
+
+#print axioms NativeStackConfigureStages.ip_holds4
 #print axioms native_configure_valid4
 #print axioms native_configure_installs4
 

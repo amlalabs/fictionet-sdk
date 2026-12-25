@@ -17,7 +17,7 @@ theorem PublicCall.pollAt_steps {p : PublicProfile} {before : p.State} {model : 
     (PublicCall.pollAt (p := p) (before := before) timestamp answer next ran : PublicCall p before
     (before.withIface next)).StepsSaw model := by
   obtain ⟨_, same⟩ := PollAtRead.of_run ran
-  exact .quiet rfl (reached.sameStack (by rw [same]) (by rw [same]) (by rw [same]))
+  exact .quiet rfl (by rw [same]; exact reached)
 
 #print axioms PublicCall.pollAt_steps
 

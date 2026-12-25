@@ -16,8 +16,8 @@ variable {p : PublicProfile} {T : U64}
 /-- What the sockets heard of arrivals is read by no layer. -/
 theorem PublicPollAt.arrivalMark {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m) (mark : Bool) :
     PublicPollAt p (state.withSockets { state.sockets with arrived_changed := mark }) m :=
-  ⟨at_.lower, at_.tcp, ⟨⟨at_.udp.carrier.rows, at_.udp.carrier.table, at_.udp.carrier.eligible,
-    at_.udp.carrier.aligned⟩, at_.udp.aligned, at_.udp.ledger, at_.udp.rooms⟩, at_.crossed, at_.synced⟩
+  at_.of_same_link rfl rfl rfl at_.lower at_.tcp ⟨⟨at_.udp.carrier.rows, at_.udp.carrier.table, at_.udp.carrier.eligible,
+    at_.udp.carrier.aligned⟩, at_.udp.aligned, at_.udp.ledger, at_.udp.rooms⟩ at_.crossed at_.synced
 
 /-- A step that ends with the arrival bit changed ran as the same step. -/
 theorem PublicPollRan.arrivalMark {before after : p.State} {m : PublicModel p}
@@ -27,8 +27,7 @@ theorem PublicPollRan.arrivalMark {before after : p.State} {m : PublicModel p}
       := by
   obtain ⟨next, seen, follows, events, frames, bypass, read, over, limit, quiet, timed, at_, kept⟩ := ran
   exact ⟨next, seen, follows, events, frames, bypass, read, over, limit,
-    ⟨quiet.changed, quiet.addressing, quiet.noIpSetting, quiet.linkQuiet, quiet.whenUnchanged, quiet.commitOfRoutes,
-      quiet.udpCrossed⟩,
+    ⟨quiet.changed, quiet.addressing, quiet.noIpSetting, quiet.linkNormal, quiet.commitOfRoutes, quiet.udpCrossed⟩,
     timed, at_.arrivalMark mark, kept⟩
 
 #print axioms PublicPollAt.arrivalMark

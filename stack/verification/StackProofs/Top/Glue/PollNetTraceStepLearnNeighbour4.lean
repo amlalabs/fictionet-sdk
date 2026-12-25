@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollNativeUnifiedIpControl
@@ -28,11 +29,6 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-private theorem linkClock_stage (base : PublicBase p) :
-    base.linkClock.Stage = (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium True).Stage :=
-  LinkStagedClockLaws.cast_stage (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium True)
-    base.linkRel.symm
-
 /-- A list that shows Link events alone shows nothing else. -/
 private theorem only_steps {β : Type} (f : PublicObservation p → Option β) (no : ∀ e, f (.linkStep e) = none)
     (events : List LinkConfigEv) : (events.map (PublicObservation.linkStep (p := p))).filterMap f = [] := by
@@ -61,6 +57,7 @@ theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel
         before.ifaceState.stack before.sockets address link = ok (next, told)) :
     (PublicCall.learnNeighbour4 (p := p) (before := before) address link next told ran : PublicCall p before
       ((before.withStack next).withSockets told)).StepsSaw model := by
+  have called := StackStep.keeps_linkCalled (.learn ran) reached.lower.called
   have lower := reached.lower.lower
   have ready := reached.lower.ready
   have whole := callNow_eq_of_le_max_instant_ms reached.lower.maxTime
@@ -75,9 +72,9 @@ theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel
     rcases lower with ⟨stage, early, ip, clock⟩ | ⟨rel, ip, clock⟩
     · exact ⟨_, by rw [whole.2] at early; exact early, stage, ip, clock⟩
     · exact ⟨_, ready.linkClock, model.base.linkClock.of_rel rel, ip, clock⟩
-  rw [linkClock_stage] at stage
+  rw [model.base.linkClock_stage] at stage
   obtain ⟨events, shown, after⟩ := stack_learn_neighbour4_stage stage reached.lower.medium early whole.1 wide
-  rw [← linkClock_stage] at after
+  rw [← model.base.linkClock_stage] at after
   -- IP: the same history, and one call of IP.
   obtain ⟨ipOut, toldIp', -, ipNext⟩ := ipNativeUnifiedRel_unblocked_spec ip
   obtain rfl : ipOut = next.ip := Library.ok_inj (toldIp'.symm.trans toldIp)
@@ -122,7 +119,7 @@ theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel
       cases found
   · -- TCP and UDP: each told that it may send, at the history it had.
     obtain ⟨host, us, clears, unblocks, same⟩ := StackEffect.socket_unblocked_ran heard
-    obtain ⟨host', clears', tcpNext⟩ := tcp_unblocked_at_mtu (one := before.sockets.tcp) reached.tcp
+    obtain ⟨host', clears', tcpNext⟩ := tcp_unblocked_at_mtu (one := before.sockets.tcp) reached.tcp.1
     obtain rfl : host' = host := Library.ok_inj (clears'.symm.trans clears)
     have mtu := (tcp_unblocked_keeps_device_mtu p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer.rows
       clears).1
@@ -146,15 +143,18 @@ theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel
         ready := ⟨ready.linkDue, ready.linkClock, ready.ipClock⟩
         sources := { reached.lower.sources with }
         installed := reached.lower.installed.of_same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-        owed := ⟨rfl⟩ }
-      tcp := tcpNext
+        owed := ⟨rfl⟩
+        called
+        held := reached.lower.held.of_same }
+      tcp := ⟨tcpNext, reached.tcp.2⟩
       udp := ⟨PublicSourceHistory.OnRows.carrier ⟨udpNext.lookups, q, tagged, udpNext.state⟩ table
           udpNext.aligned.source_positions,
         ⟨q, tagged, udpNext.state, udpNext.aligned⟩, ⟨owing, by simpa using udpNext.ledger, udpNext.owing⟩, rooms⟩
       crossed := { reached.crossed with
         lower := { reached.crossed.lower with
           lower := model.base.link.m₁.kept (model.base.linkClock.at_target after) } }
-      synced := reached.synced.imp_left fun synced => mtu.trans synced }
+      synced := reached.synced.imp_left fun synced => mtu.trans synced
+      linkLeft := reached.linkLeft.append_log }
 
 #print axioms PublicCall.learnNeighbour4_steps
 

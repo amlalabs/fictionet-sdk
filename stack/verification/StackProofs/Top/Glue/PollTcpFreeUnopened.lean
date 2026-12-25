@@ -25,7 +25,7 @@ theorem PublicReached.free_unopened (reached : PublicReached p state m) (kept : 
     (here : es[i]? = some e) (isFree : e.state = .Free)
     (slot : SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst state.sockets.tcp.host i row) :
     TcpEffect.Unopened row :=
-  reached.tcp.unopened i row slot (kept.free es read i e row here isFree slot)
+  reached.tcp.1.unopened i row slot (kept.free es read i e row here isFree slot)
 
 /-- After any finite sequence of public calls, from the network the constructors made. -/
 theorem public_net_free_unopened (start : PublicNetStart p initial) (calls : PublicTrace p initial state)

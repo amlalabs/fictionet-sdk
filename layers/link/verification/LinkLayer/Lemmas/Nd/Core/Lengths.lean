@@ -654,7 +654,7 @@ theorem arp_fields_congr {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       sent_le := by simpa only [hf, harp] using hb'.sent_le
       expiry_le := by simpa only [hf] using hb'.expiry_le }⟩
   refine { broadcasts := ?_, unresolved_wanted := ?_, attempts := ?_, waiting := ?_, cooldown := ?_ }
-  · intro a ha; rw [hb, hbl]; exact inv.station_broadcasts a ha
+  · unfold ArpBroadcastsAgree readArpBroadcasts; rw [hb, hbl]; exact inv.station_broadcasts
   · rw [hn]; exact inv.nb_arp_unresolved_wanted
   · rw [hn]; intro row hr hk'
     obtain ⟨h1, h2⟩ := inv.nb_arp_attempts row hr hk'

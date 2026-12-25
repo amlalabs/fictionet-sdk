@@ -1,6 +1,7 @@
 import RfcFormTcpInPlace
 import TcpLayer.Effect.Tcp.ArriveAnswer
 import TcpLayer.Effect.Tcp.TakesRefused
+import TcpLayer.Top.Join.QuietStep
 import TcpLayer.Top.Join.ReceiveMeets
 import TcpLayer.Top.Join.ResolutionArrival
 import TcpLayer.Top.Join.ResolutionDeferred
@@ -51,13 +52,11 @@ theorem meets_strict
     intro s l h rel
     obtain ⟨_, _, rows, _⟩ := (toRel rel).witness
     exact rows.count_ok.imp fun _ found => found.1
-  -- A step with no call of the program in it, from who holds its rows after it.
   have quiet : ∀ {s s' l es h xs}, WithNames mem settled Rel s l h → Rel s' (l ++ es) (h ++ xs) →
       (∀ a ∈ tookAbove tcpReading h xs, a = .call 0 .abort) → HoldersKept mem s s' → ∀ {t},
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At t es →
-      WithNames mem settled Rel s' (l ++ es) (h ++ xs) := fun before after none_ rows _ timed =>
-    ⟨after, before.2.of_quiet lasting (toRel before.1).kept (toRel after).kept
-      (toRel after).only_logged none_ rows (before.2.opened.of_quiet (toRel before.1).kept (toRel after) none_ timed)⟩
+      WithNames mem settled Rel s' (l ++ es) (h ++ xs) :=
+    fun before after none_ rows _ timed => before.of_quiet toRel lasting after none_ rows timed
   have time : ∀ {s l es h t t'}, WithNames mem settled Rel s (l ++ es) h →
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t' →
       OnTime (tcpHostFormStrict config.receive_bytes deviceMtu key (tcpCookieTags cookieKey) settled)
