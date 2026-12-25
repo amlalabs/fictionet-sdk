@@ -665,19 +665,8 @@ theorem wrap_ipv4_admitted
       Host.send_df4 mem host rq.df_mode (core.num.U32.from_be_bytes dst) =
         Host.send_df4 mem { s.host with now := clock } rq.df_mode (core.num.U32.from_be_bytes dst) := by
     split at cacheEq
-    · unfold Host.cache_hop4 at cacheEq
-      obtain ⟨⟨_, _⟩, _, cacheEq⟩ := CodecMeaning.bind_eq_ok cacheEq
-      simp only [uncurry_apply_pair] at cacheEq
-      obtain ⟨_, _, cacheEq⟩ := CodecMeaning.bind_eq_ok cacheEq
-      obtain ⟨_, _, cacheEq⟩ := CodecMeaning.bind_eq_ok cacheEq
-      split at cacheEq
-      · obtain ⟨_, _, cacheEq⟩ := CodecMeaning.bind_eq_ok cacheEq
-        simp only [ok.injEq] at cacheEq
-        subst host
-        exact ⟨rfl, rfl, rfl, by cases rq.df_mode <;> rfl⟩
-      · simp only [ok.injEq] at cacheEq
-        subst host
-        exact ⟨rfl, rfl, rfl, by cases rq.df_mode <;> rfl⟩
+    · obtain ⟨_, _, rfl⟩ := IpEffect.cache_hop4_writes cacheEq
+      exact ⟨rfl, rfl, rfl, by cases rq.df_mode <;> rfl⟩
     · simp only [ok.injEq] at cacheEq
       subst host
       exact ⟨rfl, rfl, rfl, rfl⟩

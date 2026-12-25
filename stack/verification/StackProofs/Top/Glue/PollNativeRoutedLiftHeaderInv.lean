@@ -375,13 +375,12 @@ theorem ipNativeRoutedInv_header_v4
                     intro now out _ hout_len
                     obtain ⟨host_new, out', dg, hwrap, hlen, hdrop, hnow_new, _, hicmp_n, hbuilt,
                       henc, htot, _, huniq', hredir_n, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)
-                    obtain ⟨_, hinv', _⟩ := ipNativeRoutedInv_wrap4_rebuild_of_redirect_branch hinv.paths hredir_n hmkInv
                     exact ⟨{ s with host := host_new }, out',
-                      { q with paths := persistentPathsAfterWrap4 q.paths (redirOf s.host) (redirOf host_new),
-                               sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] },
+                      { q with sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] },
                       hwrap, hlen, hdrop, hnow_new, by simp [hicmp_n], rfl, rfl, rfl,
-                      persistentPathsAfterWrap4_clean6,
-                      by simpa only [hdst_eq] using ⟨dg, _, hbuilt, henc, htot, huniq', rfl⟩, hinv'⟩
+                      id,
+                      by simpa only [hdst_eq] using ⟨dg, _, hbuilt, henc, htot, huniq', rfl⟩,
+                      hmkInv q.paths (by rw [hredir_n]; exact hinv.paths) rfl⟩
                   later := fun h => (nomatch h), never := fun _ h => nomatch h }⟩
       by_cases hs0 : src32.val / 2 ^ 24 = 0
       · have heq0 : s24 = 0#u32 := UScalar.eq_of_val_eq (by rw [hs24v, hs0]; rfl)

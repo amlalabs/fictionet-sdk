@@ -233,9 +233,9 @@ theorem decode_fragment_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
           exact ih (l.drop 8) (by simp [List.length_drop]; omega) _ _ _ _ _ _
         · rw [v6_if_f hatom, v6_if_f hatom]; dsimp only; split_ifs <;> rfl
       rw [v6_if_f c4, v6_if_f c4]
-      by_cases c5 : nh = nhAuth; · rw [v6_if_t c5, v6_if_t c5]
+      by_cases c5 : nh = nhAuth; · rw [v6_if_t c5, v6_if_t c5]; split_ifs <;> rfl
       rw [v6_if_f c5, v6_if_f c5]
-      by_cases c6 : nh = 50; · rw [v6_if_t c6, v6_if_t c6]
+      by_cases c6 : nh = 50; · rw [v6_if_t c6, v6_if_t c6]; split_ifs <;> rfl
       rw [v6_if_f c6, v6_if_f c6]; split_ifs <;> rfl
     unfold ipv6Walk
     have hnmj_i : ¬ (v6PayloadLength inv = 0 ∧ v6NextHeader inv = nhHopByHop ∧ v6ValidJumboField inv = none) :=
@@ -500,18 +500,15 @@ theorem walkChain_unrec_action (cfg : Ipv6Config) (pl basePl : Nat) :
         rcases hm with ⟨_, h⟩ | ⟨_, h⟩ <;> cases h
   rw [v6_if_f c4]
   by_cases c5 : nh = nhAuth
-  · rw [v6_if_t c5]; split_ifs
-    · exact ⟨fun _ _ h => by simp at h, fun _ _ _ hr => by cases hr⟩
-    · exact ⟨fun _ _ h => by simp at h, fun es _ _ hr hm => by simp only [Except.error.injEq] at hr; subst hr; simp at hm⟩
+  · rw [v6_if_t c5]; split_ifs <;>
+      (refine ⟨fun _ _ h => by simp at h, fun es _ _ hr hm => ?_⟩; first | (cases hr; done) | (cases hr; simp at hm))
   rw [v6_if_f c5]
   by_cases c6 : nh = 50
-  · rw [v6_if_t c6]; split_ifs
-    · exact ⟨fun _ _ h => by simp at h, fun _ _ _ hr => by cases hr⟩
-    · exact ⟨fun _ _ h => by simp at h, fun es _ _ hr hm => by simp only [Except.error.injEq] at hr; subst hr; simp at hm⟩
+  · rw [v6_if_t c6]; split_ifs <;>
+      (refine ⟨fun _ _ h => by simp at h, fun es _ _ hr hm => ?_⟩; first | (cases hr; done) | (cases hr; simp at hm))
   rw [v6_if_f c6]
-  split_ifs
-  · exact ⟨fun _ _ h => by simp at h, fun _ _ _ hr => by cases hr⟩
-  · exact ⟨fun _ _ h => by simp at h, fun es _ _ hr hm => by simp only [Except.error.injEq] at hr; subst hr; simp at hm⟩
+  split_ifs <;>
+    (refine ⟨fun _ _ h => by simp at h, fun es _ _ hr hm => ?_⟩; first | (cases hr; done) | (cases hr; simp at hm))
 
 theorem ipv6HasError_optionUnrec_action (cfg : Ipv6Config) (pkt : Bytes) (pos a : Nat)
     (h : Ipv6HasError cfg pkt (.optionUnrecognized pos a)) :
@@ -660,11 +657,13 @@ theorem chainUpperBy_of_walkChain_upper (past : Bool) (pl basePl : Nat) :
       exact frag_nonatom_not_upper hres
   rw [v6_if_f c4] at hres
   by_cases c5 : nh = nhAuth
-  · rw [v6_if_t c5] at hres; cases h : (ahMeaning true l).isSome <;> simp [h] at hres
+  · rw [v6_if_t c5] at hres; cases h : (ahMeaning true l).isSome <;> simp [h, Ipv6Walk.C] at hres
   rw [v6_if_f c5] at hres
   by_cases c6 : nh = 50
-  · rw [v6_if_t c6] at hres; cases h : (espMeaning l).isSome <;> simp [h] at hres
+  · rw [v6_if_t c6] at hres; cases h : (espMeaning l).isSome <;> simp [h, Ipv6Walk.C] at hres
   rw [v6_if_f c6] at hres
+  have recognized : ¬ ((nh = nhAuth ∨ nh = 50) ∧ ¬ Ipv6Walk.C.recognizesUpper nh = true) := fun other => other.2 rfl
+  rw [v6_if_f recognized] at hres
   have hrec : nh = nhIcmpv6 ∨ Ipv6Walk.C.recognizesUpper nh = true := Or.inr rfl
   rw [v6_if_t hrec] at hres
   injection hres with h1; injection h1 with hpr hat
@@ -929,17 +928,20 @@ theorem walkChain_pos_bounds (pl basePl : Nat) :
         · omega
   rw [v6_if_f c4]
   by_cases c5 : nh = nhAuth
-  · rw [v6_if_t c5]; split_ifs
-    · exact ⟨fun _ h => (by cases h), fun _ _ h => (by cases h)⟩
-    · exact ⟨fun _ h => (by cases h), fun es e h hm => by simp only [Except.error.injEq] at h; subst h; simp at hm; subst hm; trivial⟩
+  · rw [v6_if_t c5]; split_ifs <;>
+      (refine ⟨fun _ h => (by cases h), fun es e h hm => ?_⟩; first
+        | (cases h; done)
+        | (cases h; simp only [List.mem_singleton] at hm; subst hm; trivial))
   rw [v6_if_f c5]
   by_cases c6 : nh = 50
-  · rw [v6_if_t c6]; split_ifs
-    · exact ⟨fun _ h => (by cases h), fun _ _ h => (by cases h)⟩
-    · exact ⟨fun _ h => (by cases h), fun es e h hm => by simp only [Except.error.injEq] at h; subst h; simp at hm; subst hm; trivial⟩
+  · rw [v6_if_t c6]; split_ifs <;>
+      (refine ⟨fun _ h => (by cases h), fun es e h hm => ?_⟩; first
+        | (cases h; done)
+        | (cases h; simp only [List.mem_singleton] at hm; subst hm; trivial))
   rw [v6_if_f c6]
-  split_ifs
-  · exact ⟨fun _ h => (by cases h), fun _ _ h => (by cases h)⟩
-  · exact ⟨fun _ h => (by cases h), fun es e h hm => by simp only [Except.error.injEq] at h; subst h; simp at hm; subst hm; trivial⟩
+  split_ifs <;>
+    (refine ⟨fun _ h => (by cases h), fun es e h hm => ?_⟩; first
+        | (cases h; done)
+        | (cases h; simp only [List.mem_singleton] at hm; subst hm; trivial))
 
 end IpLayerV6

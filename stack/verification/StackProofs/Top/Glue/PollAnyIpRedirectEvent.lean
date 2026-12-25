@@ -1,6 +1,6 @@
-import StackProofs.Top.Glue.PollEntryIpTaken
 import StackProofs.Top.Glue.PollNativeRoutedRedirectInv
 import IpLayer.Top.Form.Redirect4
+import IpLayer.Top.Runs.TakenState
 
 /-! # What the event of an IPv4 Redirect says, with `any_ip` on or off
 

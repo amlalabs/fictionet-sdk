@@ -507,6 +507,8 @@ private theorem ipv6_encodes_of_fields (cfg : Ipv6Config) (b body : List UInt8)
       p.header.dst.toNat = dst ∧
       p.exts = [] ∧ p.tail = .upper nh 40 ∧
       p.body = body := by
+  have hrec : nh = nhIcmpv6 ∨ cfg.withIpsec.recognizesUpper nh = true :=
+    hrec.imp_right fun known => by simp [Ipv6Config.withIpsec, known]
   have n0' : nh ≠ 0 := n0
   have hj : v6JumboField b = none := by
     unfold v6JumboField; rw [hnh]; simp [n0']
@@ -514,9 +516,9 @@ private theorem ipv6_encodes_of_fields (cfg : Ipv6Config) (b body : List UInt8)
     simp [v6ValidJumboField, hj]
   have hppl : v6PacketPayloadLength b = pl := by
     unfold v6PacketPayloadLength; rw [hpl, hvj]; simp only [Option.map_none, Option.getD_none]; split <;> omega
-  have hearly : v6EarlyHbhError cfg b = none := by
+  have hearly : v6EarlyHbhError cfg.withIpsec b = none := by
     unfold v6EarlyHbhError; rw [hnh]; simp [n0]
-  have hwalk : ipv6Walk cfg b = { exts := [], soft := [], result := .ok (.upper nh 40) } := by
+  have hwalk : ipv6Walk cfg.withIpsec b = { exts := [], soft := [], result := .ok (.upper nh 40) } := by
     unfold ipv6Walk
     rw [hnh]
     have : ¬ (v6PayloadLength b = 0 ∧ nh = nhHopByHop ∧ v6ValidJumboField b = none) :=
@@ -524,14 +526,14 @@ private theorem ipv6_encodes_of_fields (cfg : Ipv6Config) (b body : List UInt8)
     simp only [this, ↓reduceIte]
     unfold walkChain
     simp [n0, n43, n44, n50, n51, n59, n60, hrec]
-  have hvalid : Ipv6Valid cfg b := by
+  have hvalid : Ipv6Valid cfg.withIpsec b := by
     intro e he
     cases e <;> simp [Ipv6HasError, hppl, hv, hwalk, hearly] at he
     omega
   have hbody : slice b 40 (40 + v6PacketPayloadLength b - 40) = body := by
     unfold slice
     rw [hppl, Nat.add_sub_cancel_left, hdrop, List.take_of_length_le (by rw [← hdrop]; simp; omega)]
-  have hmean : ipv6Meaning cfg b = some
+  have hmean : ipv6Meaning cfg.withIpsec b = some
       { header :=
           { trafficClass := BitVec.ofNat 8 tc
             flowLabel := BitVec.ofNat 20 fl

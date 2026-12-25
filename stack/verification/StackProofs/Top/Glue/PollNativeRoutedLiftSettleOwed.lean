@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Settle
+import StackProofs.Top.Glue.PollIpEchoRoom
 
 /-! Actual routed owed-ring settling for an arriving IPv6 control packet. -/
 
@@ -94,5 +95,25 @@ theorem settle_owed_native_routed
       ringFrozen := by show q.ring = post.ring.count.val; rw [ringCount]; exact retained.ringFrozen }
   exact ⟨post.ring, post.clock, next, post.drops, runRestored, post.owedEq, sameNext, models,
     kept, ringCount, post.none_dropped, post.now_eq, fun positive => ⟨entries, active, head, post.ring, read, take, fits, positive⟩⟩
+
+/-- Room for an Echo Reply on `IpNativeRoutedInv`. -/
+theorem echo_room_routed
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) (clock : now.val = s.host.now.val) :
+    ∃ ring drops rest, IpEchoRoom (IpNativeRoutedInv c e4 e6 r4 r6 g4 g6) c e4 e6 g4 g6 s q now ring drops rest := by
+  obtain ⟨_, _, qa, _, aged, shape⟩ := inv.age_step now.val (clock ▸ inv.agedLe) (Nat.le_of_eq clock)
+  refine ipEchoRoom_of_settle (t := now.val) (fun inv => ?_) inv clock ⟨qa, aged, shape⟩ fun inv => ?_
+  · exact {
+      config := inv.cfgEq, mtu := (nativeConfigOk_mtu4_ge_68 inv.cfgOk).1, owed := inv.owed, size := inv.ringFrozen
+      below := inv.nowBelowMax, aged := inv.agedLe, pmax := inv.pmax, pmtu := inv.pmtu }
+  · obtain ⟨ring, after, q', drops, run, _, _, runs, kept, _, none_, some_, _⟩ := settle_owed_native_routed inv now
+    have same : max (callTime now) s.host.now.val = now.val := by
+      have := inv.nowBelowMax
+      simp only [callTime]; omega
+    rw [same] at runs
+    exact ⟨ring, after, q', drops, run, runs, kept, none_, some_⟩
+
 
 end StackGlue.Poll

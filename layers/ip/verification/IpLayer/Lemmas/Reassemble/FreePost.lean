@@ -38,6 +38,11 @@ structure FreeWfPost
         ss'.val = ss.val.set idx.val { ss.val[idx.val]'h with phase := .Free }) ∧
       (∀ j, j ≠ idx.val → ∀ p, slotBase r.data_max.val j ≤ p →
         p < slotBase r.data_max.val (j + 1) → bs'.val[p]? = bs.val[p]?)
+  /-- Only the slot's block marks are written: its headers and data stay. -/
+  before_marks : ∀ bs bs',
+      mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
+      mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs' →
+      ∀ p < slotBlocksOff r.data_max.val idx.val, bs'.val[p]? = bs.val[p]?
 
 /-- What `reasm.Reassembly.free` of slot `idx` returns when the other active slots match `qrRest`: `r'`
 of the same size and holding, matching `qrRest`. -/

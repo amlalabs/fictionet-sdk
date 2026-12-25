@@ -78,7 +78,7 @@ theorem drain_link_up_unreachable_before_due {U : Type} (UpperInst : Upper U)
       l2.nd = { l.nd with router_told := l2.nd.router_told } ∧
       l2.owed_len = l.owed_len ∧ l2.owed = l.owed ∧ l2.owed_start = l.owed_start ∧
       ip2.host.now = ip.host.now ∧
-      IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip2 { q with owed := q.owed.filter keep } ∧
+      IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip2 (IpLayerDropTo.hopLost (.V6 (core.num.U128.to_be_bytes hop)) q) ∧
       (∀ entry rest, q.owed = entry :: rest → keep entry = true →
         q.owed.filter keep = entry :: rest.filter keep) ∧
       LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val (n + 1) 32 ++ retried l =
@@ -143,7 +143,7 @@ theorem drain_link_up_single_unreachable {U : Type} (UpperInst : Upper U)
       l2.nd = { l.nd with router_told := l2.nd.router_told } ∧
       l2.owed_len = l.owed_len ∧ l2.owed = l.owed ∧ l2.owed_start = l.owed_start ∧
       ip2.host.now = ip.host.now ∧
-      IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip2 { q with owed := q.owed.filter keep } ∧
+      IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip2 (IpLayerDropTo.hopLost (.V6 (core.num.U128.to_be_bytes hop)) q) ∧
       (∀ entry rest, q.owed = entry :: rest → keep entry = true →
         q.owed.filter keep = entry :: rest.filter keep) := by
   intro keep
@@ -172,60 +172,6 @@ theorem drain_link_up_single_unreachable {U : Type} (UpperInst : Upper U)
     rfl
   rw [hstep, drain_link_up_empty_before_due UpperInst l2 ip2 upper1 now hzero (by rw [hdue]; exact hnow)
     (by rw [harp2]; omega)]
-
-open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
-private theorem deliver_queued_link_notice_filter
-    (ip : StackIp R MB) (now : U64) (item : fictionet_layer_link.OwedUp)
-    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-    {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
-    (hinv : IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip q)
-    (keeps : KeepsSix ip.host.six.router item) :
-    ∃ ip', deliver_link_up_notice ip now (LinkLayerState.queuedNotice item) = ok (true, ip') ∧
-      ip'.host.now = ip.host.now ∧ ip'.host.six = ip.host.six ∧
-      IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip'
-        { q with
-          owed := q.owed.filter (keepQueuedNotice item)
-          linkMtu6 := queuedLinkMtu c.mtu.val q.linkMtu6 item } := by
-  cases item with
-  | Address r => exact keeps.elim
-  | Parameters params =>
-    have same : params.router = ip.host.six.router := keeps
-    obtain ⟨host, q', run, clock, step, inv⟩ := IpLayerSend.link_parameters_inv _ c e4 e6 g4 g6 ip q hinv params
-    obtain ⟨host2, run2, -, -, -, six2⟩ := link_parameters_frame ip.host params
-    have hh : host2 = host := by
-      rw [run] at run2
-      exact (Library.ok_inj run2).symm
-    subst hh
-    have observed : q' = { q with linkMtu6 := queuedLinkMtu c.mtu.val q.linkMtu6 (.Parameters params) } := by
-      simpa only [Whole.Step, IpLayerHost.hostOf_mtu6, queuedLinkMtu] using step
-    obtain ⟨ip2, run3, host3, reasm3⟩ := lower_progress_frame { ip with host := host2 }
-    have hr : params.router = ({ ip with host := host2 } : StackIp R MB).host.six.router := by
-      change params.router = host2.six.router
-      rw [six2]
-      exact same
-    refine ⟨ip2, ?_, by rw [host3]; exact clock, by rw [host3]; exact six2, ?_⟩
-    · change deliver_link_up_notice ip now (.Parameters params) = _
-      rw [deliver_parameters_eq, run2, bind_ok, hr, router6_same, bind_ok, run3, bind_ok]
-    · rw [observed] at inv
-      simpa only [keepQueuedNotice, List.filter_true] using ipInv_of_host_reasm inv host3 reasm3
-  | Unreachable hop token =>
-    obtain ⟨ip1, run1, clock1, inv1⟩ := IpLayerDropTo.unreachable_spec _ c e4 e6 g4 g6 ip q hinv
-      (.V6 (core.num.U128.to_be_bytes hop)) token
-    obtain ⟨ip2, run2, host2, reasm2⟩ := lower_progress_frame ip1
-    refine ⟨ip2, ?_, by rw [host2]; exact clock1, by rw [host2]; exact unreachable_six ip ip1 _ _ run1,
-      ipInv_of_host_reasm inv1 host2 reasm2⟩
-    change deliver_link_up_notice ip now (.Unreachable _) = _
-    rw [deliver_unreachable_eq]
-    exact (by rw [run1, bind_ok, run2, bind_ok])
-  | Unreachable4 hop =>
-    obtain ⟨ip1, run1, clock1, inv1⟩ := IpLayerDropTo.unreachable_spec _ c e4 e6 g4 g6 ip q hinv
-      (.V4 (core.num.U32.to_be_bytes hop)) 0#u64
-    obtain ⟨ip2, run2, host2, reasm2⟩ := lower_progress_frame ip1
-    refine ⟨ip2, ?_, by rw [host2]; exact clock1, by rw [host2]; exact unreachable_six ip ip1 _ _ run1,
-      ipInv_of_host_reasm inv1 host2 reasm2⟩
-    change deliver_link_up_notice ip now (.Unreachable _) = _
-    rw [deliver_unreachable_eq]
-    exact (by rw [run1, bind_ok, run2, bind_ok])
 
 /-! ## `drain_link_up_filter_before_due`: restated over IP's relation
 

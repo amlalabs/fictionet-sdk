@@ -97,9 +97,9 @@ theorem right_with_one_kept : Replies (40 < ·) false [asksLong, asks₂] ([repl
 
 /-! ## The wrong stacks -/
 
-def ofOne : List (Slice U8) := [Slice.from asks₁ (by simp [asks₁]; scalar_tac)]
-def ofTwo : List (Slice U8) := [Slice.from asks₁ (by simp [asks₁]; scalar_tac), Slice.from asks₂ (by simp [asks₂]; scalar_tac)]
-def ofLong : List (Slice U8) := [Slice.from asks₂ (by simp [asks₂]; scalar_tac), Slice.from asksLong (by simp [asksLong]; scalar_tac)]
+def oneRequest : List (Slice U8) := [Slice.from asks₁ (by simp [asks₁]; scalar_tac)]
+def twoRequests : List (Slice U8) := [Slice.from asks₁ (by simp [asks₁]; scalar_tac), Slice.from asks₂ (by simp [asks₂]; scalar_tac)]
+def longRequest : List (Slice U8) := [Slice.from asks₂ (by simp [asks₂]; scalar_tac), Slice.from asksLong (by simp [asksLong]; scalar_tac)]
 
 /-- An Echo Reply has the length of its request. -/
 theorem echo_length {p f : List U8} (echo : octet p 9 = 1) (right : Answers4 p f) : f.length = p.length := by
@@ -109,13 +109,13 @@ theorem echo_length {p f : List U8} (echo : octet p 9 = 1) (right : Answers4 p f
 
 theorem one_refuted {wrong : List (List U8)} (no : ¬ List.Forall₂ Answers4 [asks₁] (wrong.filter isIcmp4))
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) : ¬ MeetsRfc (changed (answersWith wrong)) :=
-  fun meets => no ((messages_run 40 rfl meets sources ports ofOne (by decide)
+  fun meets => no ((messages_run 40 rfl meets sources ports oneRequest (by decide)
     (List.forall_mem_singleton.mpr (.inl (asks_plain _ (by simp))))).each (List.forall_mem_singleton.mpr fun f right => by
       rw [echo_length (by decide) right]; decide))
 
 theorem two_refuted {wrong : List (List U8)} (no : ¬ List.Forall₂ Answers4 [asks₁, asks₂] (wrong.filter isIcmp4))
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) : ¬ MeetsRfc (changed (answersWith wrong)) :=
-  fun meets => no ((messages_run 40 rfl meets sources ports ofTwo (by decide)
+  fun meets => no ((messages_run 40 rfl meets sources ports twoRequests (by decide)
     (List.forall_mem_cons.mpr ⟨.inl (asks_plain _ (by simp)), List.forall_mem_singleton.mpr (.inl (asks_plain _ (by simp)))⟩)).each
     (List.forall_mem_cons.mpr ⟨fun f right => by rw [echo_length (by decide) right]; decide,
       List.forall_mem_singleton.mpr fun f right => by rw [echo_length (by decide) right]; decide⟩))
@@ -133,7 +133,7 @@ theorem blames_answers : Replies (40 < ·) false [asks₁, asks₂] ((blames [as
 theorem blames_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
     ¬ MeetsRfc (changed (reframed blames)) := fun meets => by
   have replies : Replies (40 < ·) false [asks₂, asksLong] ((blames [asks₂, asksLong]).filter isIcmp4) :=
-    messages_run 40 rfl meets sources ports ofLong (by decide)
+    messages_run 40 rfl meets sources ports longRequest (by decide)
       (List.forall_mem_cons.mpr ⟨.inl (asks_plain _ (by simp)), List.forall_mem_singleton.mpr (.inl (asks_plain _ (by simp)))⟩)
   rw [show (blames [asks₂, asksLong]).filter isIcmp4 = [] from by decide] at replies
   cases replies with

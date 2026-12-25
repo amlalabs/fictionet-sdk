@@ -3,6 +3,7 @@ import IpLayer.Lemmas.V4.Reasm.Answer4OfReassembled
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Lemmas.V4.Route.SourceRouteFraming
 import IpLayer.Effect.Constants
+import IpLayer.Lemmas.EchoRoom
 
 /-! # IP layer proofs: V4 Reasm (`v4.reassembled`)
 
@@ -35,7 +36,9 @@ structure V4ReassembledPost
   limit_last : s'.host.limit.last = s.host.limit.last
   now_kept : s'.host.now = s.host.now
   outcome : (a = .Held ∧ Nonempty (V4HeldData mem c e4 e6 g4 g6 s' { q with held := some k })) ∨
-   (a = .Done ∧ ∃ ev q', QuietStep mem c e4 e6 g4 g6 t q s' { q with held := some k } ev q')
+   (a = .Done ∧ ∃ drops rest ev q', IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 { q with held := some k } drops rest
+        (IpLayerFrontFitting.RingRefuses (hostOf c e4 e6 g4 g6) { q with held := some k, owed := rest } ev) ∧
+      QuietStep mem c e4 e6 g4 g6 t q s' { q with held := some k, owed := rest } ev q')
 
 /-- Freeing slot `atIdx` of `rx` gives `r1`, which keeps `ReasmInv` with the reassemblies `qr`
 and `r0`'s count, size and held slot. -/
@@ -56,7 +59,7 @@ theorem v4_reassembled_spec
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (now : U64) (t : Nat) (atIdx : Usize)
+    (now : U64) (hnow_eq : now.val = s.host.now.val) (t : Nat) (atIdx : Usize)
     (hat : atIdx.val < s.reasm.count.val)
     (ss : Slice reasm.Slot) (bs : Slice U8)
     (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss)
@@ -451,7 +454,7 @@ theorem v4_reassembled_spec
         run := hrun,
         limit_last := rfl,
         now_kept := rfl,
-        outcome := Or.inr ⟨rfl, .completeReasm4 k (wire unit1.val) (castOf sl.cast) .none, { q with reasm := qrRest }, {
+        outcome := Or.inr ⟨rfl, [], _, .completeReasm4 k (wire unit1.val) (castOf sl.cast) .none, { q with reasm := qrRest }, .nil, {
           step := IpLayerRuns.step_completeReasm4_held hinv.heldNone hstep_c4
           below_nil := rfl
           above_nil := rfl
@@ -502,7 +505,7 @@ StepCompleteReasmIcmp4Facts.step {
         run := hrun,
         limit_last := rfl,
         now_kept := rfl,
-        outcome := Or.inr ⟨rfl, .completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act [], qNext, {
+        outcome := Or.inr ⟨rfl, [], _, .completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act [], qNext, .nil, {
           step := IpLayerRuns.step_completeReasmIcmp4_held hinv.heldNone hstep_ic
           below_nil := rfl
           above_nil := rfl
@@ -512,22 +515,27 @@ StepCompleteReasmIcmp4Facts.step {
           inv := inv
           sent4_eq := rfl
           errors6_eq := rfl }⟩ }⟩
-    have hdrop_icmp_busy : ∀ (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
+    have hdrop_icmp_busy : ∀ (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+        (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (drops rest : List StackBoundary.Frame),
+        IpLayerFrontFitting.EchoRoom mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } now
+          ring drops rest →
         v4Protocol (wire unit1.val) = 1 →
-        s.host.icmp.len.val = s.host.icmp.count.val →
+        ring.len.val = ring.count.val →
         h'.limit.last = s.host.limit.last → h'.now = s.host.now →
-        IpInv mem c e4 e6 g4 g6 { s with host := h', reasm := r1 } { q with reasm := qrRest } →
+        IpInv mem c e4 e6 g4 g6 { s with host := h', reasm := r1 } { q with reasm := qrRest, owed := rest } →
         (v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 })) →
         ∃ a s', V4ReassembledPost mem c e4 e6 g4 g6 s q now t atIdx k a s' := by
-      intro h' hp1v hpos hlim' hnow' hinv' hrun
-      have hq_ne : q.ring ≤ q.owed.length := by
-        have hl := hinv.owed.frames_len
-        have hr := hinv.ringFrozen
+      intro h' ring drops rest room hp1v hpos hlim' hnow' hinv' hrun
+      have hq_ne : q.ring ≤ rest.length := by
+        have hl := room.inv.owed.frames_len
+        have hr := room.inv.ringFrozen
+        dsimp only at hl hr
         omega
-      have hqueue : Reasm4IcmpQueueFull (hostOf c e4 e6 g4 g6) q r sl.total.val z :=
+      have hqueue : Reasm4IcmpQueueFull (hostOf c e4 e6 g4 g6) { q with owed := rest } r sl.total.val z :=
         { body := body, code := ecn.val, queue_full := hq_ne, fits := hfit_lim,
           reassembles := hreasm, ecn := hecn_rfc, icmp_protocol := by rw [← hfull_eq]; exact hp1v }
-      have hstep_b : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropReasm4 k) { q with reasm := qrRest } :=
+      have hstep_b : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with owed := rest } (.dropReasm4 k)
+          { q with owed := rest, reasm := qrRest } :=
         StepDropReasm4Facts.step_of (r := r) (mem := hmem) (key_v4 := hk_v4)
           (reason := ⟨.finished { length := sl.total.val, zero := z, finished := hfin, reason := Or.inr ⟨hqueue⟩ }⟩)
           (state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn])
@@ -535,8 +543,9 @@ StepCompleteReasmIcmp4Facts.step {
         run := hrun,
         limit_last := hlim',
         now_kept := hnow',
-        outcome := Or.inr ⟨rfl, .dropReasm4 k, { q with reasm := qrRest }, {
-          step := IpLayerRuns.step_dropReasm4_held hinv.heldNone hstep_b
+        outcome := Or.inr ⟨rfl, _, _, .dropReasm4 k, { q with owed := rest, reasm := qrRest },
+          room.stale.frame fun _ => hq_ne, {
+          step := IpLayerRuns.step_dropReasm4_held (q := { q with owed := rest }) hinv.heldNone hstep_b
           below_nil := rfl
           above_nil := rfl
           up_nil := rfl
@@ -661,9 +670,14 @@ StepCompleteReasmIcmp4Facts.step {
                 unfold icmp4Meaning icmp4MinLength icmpType icmpCode
                 rw [ht8, ← hid_eq, ← hsq_eq]
                 simp [show ¬ (payload4 (wire unit1.val)).length < 8 by omega]
+              obtain ⟨ring, drops, rest, room⟩ :=
+                IpLayerFrontFitting.echo_room_spec mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } now
+                  (hinv_drop r1 hr1.inv hr1.count_eq hr1.data_max_eq hr1.holding_eq) hnow_eq
+              have hroom_run : (if s.host.icmp.len >= s.host.icmp.count then Host.settle_owed mem s.host now else ok s.host) =
+                  ok { s.host with icmp := ring } := room.run
               obtain ⟨h', hecho_post⟩ :=
-                v4_echo_spec mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest }
-                  (hinv_drop r1 hr1.inv hr1.count_eq hr1.data_max_eq hr1.holding_eq) h1 { identifier := idU, sequence := sqU } unit1
+                v4_echo_spec mem c e4 e6 g4 g6 { s with host := { s.host with icmp := ring }, reasm := r1 }
+                  { q with reasm := qrRest, owed := rest } room.inv h1 { identifier := idU, sequence := sqU } unit1
                   (wire unit1.val) rfl hwf1 hwhole1 hclean1 allowed hp1v (castOf sl.cast) haddr1 hloc_d
                   hhl1 htl1 hsrc1 hdst1 d_m hdm hdm_pay h8 hcv ht8 hmean_echo t
               have hecho := hecho_post.run
@@ -674,16 +688,16 @@ StepCompleteReasmIcmp4Facts.step {
                 rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                   hot, bind_ok, hicmp_n, hp1, hac, hmsg_op, hcsum_op, hok_mc_t,
                   hkind_op, hac_ours, IpEffect.castNot, IpEffect.castOurs, hk8, decide_true, Bool.and_self,
-                  hi7, hi8, hi10, hi11, lift, idU, sqU, hecho, r_mut, hfree]
+                  hroom_run, hi7, hi8, hi10, hi11, lift, idU, sqU, hecho, r_mut, hfree]
               rcases hres with ⟨hpos, hinv'⟩ | ⟨act, owe, hans, hinv'⟩
-              · exact hdrop_icmp_busy h' hp1v hpos hlim' hnow' hinv' hrun_echo
+              · exact hdrop_icmp_busy h' ring drops rest room hp1v hpos hlim' hnow' hinv' hrun_echo
               · have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast) .none := by
                   refine RecvIcmp4QuotedFields.none_of fun hquoted => ?_
                   have heq4 := hquoted.error_quote
                   rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at heq4; cases heq4
-                have hstep_ic : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+                have hstep_ic : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with owed := rest }
                     (.completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act owe)
-                    { q with owed := q.owed ++ owe, reasm := qrRest } :=
+                    { q with owed := rest ++ owe, reasm := qrRest } :=
 StepCompleteReasmIcmp4Facts.step {
                     r := r
                     n := sl.total.val
@@ -702,7 +716,7 @@ StepCompleteReasmIcmp4Facts.step {
                     accepted := hacc1
                     recv_icmp := hri_none
                     paths := q.paths
-                    owed' := q.owed
+                    owed' := rest
                     answer := hans
                     rerouted := rerouted_refl _ _ _
                     state_eq := by
@@ -712,8 +726,9 @@ StepCompleteReasmIcmp4Facts.step {
                   run := hrun_echo,
                   limit_last := hlim',
                   now_kept := hnow',
-                  outcome := Or.inr ⟨rfl, .completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act owe, { q with owed := q.owed ++ owe, reasm := qrRest }, {
-                    step := IpLayerRuns.step_completeReasmIcmp4_held hinv.heldNone hstep_ic
+                  outcome := Or.inr ⟨rfl, _, _, .completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act owe,
+                    { q with owed := rest ++ owe, reasm := qrRest }, room.stale.frame fun no => no.elim, {
+                    step := IpLayerRuns.step_completeReasmIcmp4_held (q := { q with owed := rest }) hinv.heldNone hstep_ic
                     below_nil := rfl
                     above_nil := rfl
                     up_nil := rfl
@@ -782,7 +797,7 @@ StepCompleteReasmIcmp4Facts.step {
                     run := hrun_red,
                     limit_last := hlim',
                     now_kept := hnow',
-                    outcome := Or.inr ⟨rfl, .completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act [], { q with paths := st', owed := owed', reasm := qrRest }, {
+                    outcome := Or.inr ⟨rfl, [], _, .completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act [], { q with paths := st', owed := owed', reasm := qrRest }, .nil, {
                       step := IpLayerRuns.step_completeReasmIcmp4_held hinv.heldNone hstep_ic
                       below_nil := rfl
                       above_nil := rfl

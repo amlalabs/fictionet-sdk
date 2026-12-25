@@ -361,6 +361,77 @@ fn ipv4_fragments_that_break_the_rules_are_not_reassembled() {
     assert!(done(l.arrive(0, v4in(&frag4(17, 4, 1, false, 0, &[1; 8])))));
 }
 
+/// `rfc/ip/DEVIATIONS.md`, "Reassembly uses fixed storage": "A fragment that needs a new slot
+/// is dropped when every slot is in use. An incoming fragment cannot evict another datagram
+/// from a live slot." Linux `inet_frag_find` drops the new one too.
+#[test]
+fn a_full_table_keeps_its_reassemblies_and_drops_a_new_datagram() {
+    let part = |six: bool, id: u8, last: bool| {
+        if six {
+            frag6(u32::from(id), u16::from(last), !last, 17, &[id; 8])
+        } else {
+            frag4(17, u16::from(id), u16::from(last), !last, 0, &[id; 8])
+        }
+    };
+    fn packet(six: bool, p: &[u8]) -> ToIp<&[u8]> {
+        if six { v6in(p) } else { v4in(p) }
+    }
+    for (there, new) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut l = ip();
+        for id in 1..=4 {
+            let first = part(there, id, false);
+            assert!(done(l.arrive(u64::from(id), packet(there, &first))));
+        }
+        let fifth = part(new, 5, false);
+        assert!(done(l.arrive(5, packet(new, &fifth))));
+        for id in 1..=4 {
+            let last = part(there, id, true);
+            assert!(
+                matches!(l.arrive(6, packet(there, &last)), Arrival::Held),
+                "datagram {id} was given up for a new one (IPv6: {there}, {new})"
+            );
+            l.release(6, None);
+        }
+        let last = part(new, 5, true);
+        assert!(
+            done(l.arrive(6, packet(new, &last))),
+            "its start was dropped"
+        );
+        assert!(drain(&mut l, 6).is_empty(), "no message about any of them");
+    }
+}
+
+/// The IPv4 fragment a full table drops has come at its time all the same: the clock moves to
+/// it, so a reassembly that a later call at an older time starts lasts its whole time from there.
+#[test]
+fn an_ipv4_fragment_a_full_table_drops_moves_the_clock() {
+    let part = |id: u8, last: bool| frag4(17, u16::from(id), u16::from(last), !last, 0, &[id; 8]);
+    let mut l = ip();
+    for id in 1..=4 {
+        assert!(done(l.arrive(u64::from(id), v4in(&part(id, false)))));
+    }
+    assert!(done(l.arrive(1_000, v4in(&part(5, false)))));
+    held(l.arrive(10, v4in(&part(1, true))));
+    l.release(10, None);
+    assert!(done(l.arrive(10, v4in(&part(6, false)))));
+    held(l.arrive(60_999, v4in(&part(6, true))));
+}
+
+/// The same for IPv6.
+#[test]
+fn an_ipv6_fragment_a_full_table_drops_moves_the_clock() {
+    let part = |id: u8, last: bool| frag6(u32::from(id), u16::from(last), !last, 17, &[id; 8]);
+    let mut l = ip();
+    for id in 1..=4 {
+        assert!(done(l.arrive(u64::from(id), v6in(&part(id, false)))));
+    }
+    assert!(done(l.arrive(1_000, v6in(&part(5, false)))));
+    held(l.arrive(10, v6in(&part(1, true))));
+    l.release(10, None);
+    assert!(done(l.arrive(10, v6in(&part(6, false)))));
+    held(l.arrive(60_999, v6in(&part(6, true))));
+}
+
 #[test]
 fn ce_survives_ipv4_reassembly() {
     let mut l = ip();
@@ -832,6 +903,260 @@ fn an_ipv6_options_header_with_nine_options_is_dropped_silently() {
     }
 }
 
+/// Whether the layer hands up nothing of the packet and sends nothing about
+/// it, now and when a reassembly would have timed out: `body` comes whole
+/// after an IPv6 header with `next`, or as two fragments of `cut` and the
+/// rest.
+fn dropped_in_silence(next: u8, body: &[u8], cut: Option<usize>) -> bool {
+    let mut l = ip();
+    let quiet = match cut {
+        None => done(l.arrive(0, v6in(&v6(next, YOU6, ME6, body)))),
+        Some(cut) => {
+            let last = frag6(14, (cut / 8) as u16, false, next, &body[cut..]);
+            done(l.arrive(0, v6in(&frag6(14, 0, true, next, &body[..cut]))))
+                && drain(&mut l, 0).is_empty()
+                && done(l.arrive(0, v6in(&last)))
+        }
+    };
+    quiet && l.held().is_none() && drain(&mut l, 0).is_empty() && drain(&mut l, 60_000).is_empty()
+}
+
+/// A Destination Options header longer than the packet, an option longer
+/// than its header, and an unknown option of action 01 end the packet with
+/// no message. RFC 8200 section 4.2: "01 - discard the packet"; Linux's
+/// `ipv6_destopt_rcv` and `ip6_parse_tlv` free the other two and send
+/// nothing.
+#[test]
+fn ipv6_options_that_end_the_packet_in_silence() {
+    let datagram = |header: [u8; 8]| [&header[..], &[0; 16]].concat();
+    let past_the_packet = [17, 5, 1, 4, 0, 0, 0, 0];
+    let past_the_header = datagram([17, 0, 1, 20, 0, 0, 0, 0]);
+    let discard = datagram([17, 0, 0x5e, 4, 0, 0, 0, 0]);
+    assert!(dropped_in_silence(60, &past_the_packet, None));
+    for body in [&past_the_header, &discard] {
+        assert!(dropped_in_silence(60, body, None), "whole {body:?}");
+        assert!(
+            dropped_in_silence(60, body, Some(16)),
+            "in fragments {body:?}"
+        );
+    }
+    let answered = datagram([17, 0, 0x80, 4, 0, 0, 0, 0]);
+    let skipped = datagram([17, 0, 0x1e, 4, 0, 0, 0, 0]);
+    for cut in [None, Some(16)] {
+        assert!(!dropped_in_silence(60, &answered, cut), "10 is answered");
+        assert!(!dropped_in_silence(60, &skipped, cut), "00 goes up");
+    }
+}
+
+/// The Fragment header and the data of a fragment of a UDP datagram.
+fn piece6(id: u32, offset: u16, more: bool, data: &[u8]) -> Vec<u8> {
+    frag6(id, offset, more, 17, data)[40..].to_vec()
+}
+
+/// Sends the packet whose payload, a fragment, is `payload`: whole at depth
+/// zero, else in two fragments, each of them sent so one level less deep.
+/// The first holds the headers up to the UDP header, when `payload` is
+/// long enough. The identifications are 20 and the depth. Answers whether the last arrival
+/// made the layer hold a unit.
+fn send_nested(l: &mut Layer4, now: u64, depth: u32, payload: &[u8]) -> bool {
+    if depth == 0 {
+        let p = v6(44, YOU6, ME6, payload);
+        return match l.arrive(now, v6in(&p)) {
+            Arrival::Held => true,
+            Arrival::Done => false,
+            other => panic!("held or done, not {other:?}"),
+        };
+    }
+    let cut = (payload.len() / 16) * 8;
+    let first = frag6(20 + depth, 0, true, 44, &payload[..cut]);
+    let last = frag6(20 + depth, (cut / 8) as u16, false, 44, &payload[cut..]);
+    assert!(!send_nested(l, now, depth - 1, &first[40..]));
+    send_nested(l, now, depth - 1, &last[40..])
+}
+
+/// A UDP datagram of 1024 octets, from port 4096 to 53.
+fn udp1024() -> Vec<u8> {
+    let mut udp = vec![0x10, 0x00, 0x00, 0x35, 4, 0, 0, 0];
+    udp.extend_from_slice(&counting(1016));
+    udp
+}
+
+/// RFC 8200 section 4.1: "IPv6 nodes must accept and attempt to process
+/// extension headers in any order and occurring any number of times in the
+/// same packet". A packet put together from fragments that is a fragment
+/// itself is kept as one, in either order and at any depth.
+#[test]
+fn a_completed_ipv6_packet_that_is_a_fragment_is_kept_as_one() {
+    let udp = udp1024();
+    for depth in 0..=3 {
+        for cut in [200, 512, 824] {
+            let first = piece6(9, 0, true, &udp[..cut]);
+            let last = piece6(9, (cut / 8) as u16, false, &udp[cut..]);
+            for [one, other] in [[&first, &last], [&last, &first]] {
+                let mut l = ip();
+                assert!(!send_nested(&mut l, 0, depth, one));
+                let used = l.reasm.slots.iter().filter(|s| s.phase != Phase::Free);
+                assert_eq!(used.count(), 1, "one reassembly is open");
+                assert!(
+                    send_nested(&mut l, 0, depth, other),
+                    "depth {depth}, cut at {cut}"
+                );
+                assert_eq!(l.reasm.held(), v6(17, YOU6, ME6, &udp));
+                l.release(0, None);
+                assert!(l.reasm.slots.iter().all(|s| s.phase == Phase::Free));
+                assert!(drain(&mut l, 60_000).is_empty());
+            }
+        }
+    }
+}
+
+/// A transport that refuses a packet put together from fragments leaves the
+/// layer as if it had refused the same packet come whole: the same message is
+/// owed, and the slot is free.
+#[test]
+fn refusing_a_packet_from_fragments_is_refusing_a_whole_one() {
+    let udp = udp1024();
+    let layer = |payload: &[u8]| {
+        let mut l = ip();
+        assert!(send_nested(&mut l, 0, 1, payload));
+        l
+    };
+    let payload = piece6(9, 0, false, &udp);
+    let kept = layer(&payload);
+    let (protocol, d) = transport(kept.held());
+    let refusal = |port: bool| {
+        if port {
+            PairRefusal::Refused(PortUnreachable { datagram: d })
+        } else {
+            PairRefusal::Neither(Up::Upward(Upward::Transport { protocol, d }))
+        }
+    };
+    for (port, message) in [(false, (4, 1)), (true, (1, 4))] {
+        for now in [0, 5_000] {
+            let mut fragments = layer(&payload);
+            let answer = fragments.held_refused(refusal(port));
+            fragments.release(now, Some(answer));
+            let mut whole = layer(&payload);
+            whole.release(now, None);
+            whole.refused(now, refusal(port));
+            let out = drain(&mut fragments, now);
+            assert_eq!(out.len(), 1);
+            assert_eq!((out[0][40], out[0][41]), message);
+            assert_eq!(out, drain(&mut whole, now));
+            for l in [&fragments, &whole] {
+                assert!(l.reasm.slots.iter().all(|s| s.phase == Phase::Free));
+            }
+        }
+    }
+}
+
+/// The reassembly that made the fragment is over, so the fragment may have
+/// its identification.
+#[test]
+fn a_fragment_made_from_fragments_may_have_their_identification() {
+    let udp = udp1024();
+    let mut l = ip();
+    assert!(!send_nested(&mut l, 0, 1, &piece6(21, 0, true, &udp[..40])));
+    assert!(send_nested(&mut l, 0, 0, &piece6(21, 5, false, &udp[40..])));
+    assert_eq!(l.reasm.held(), v6(17, YOU6, ME6, &udp));
+}
+
+/// A fragment made from fragments starts a new datagram: the reassemblies
+/// whose deadline has come end first, as for one that comes whole.
+#[test]
+fn a_fragment_made_from_fragments_ends_the_expired_reassemblies() {
+    for id in [9, 21] {
+        let mut l = ip();
+        let old = frag6(7, 0, true, 17, &[5; 16]);
+        assert!(done(l.arrive(0, v6in(&old))));
+        let payload = piece6(id, 0, true, &[6; 64]);
+        let first = frag6(21, 0, true, 44, &payload[..32]);
+        let last = frag6(21, 4, false, 44, &payload[32..]);
+        assert!(done(l.arrive(1_000, v6in(&first))));
+        assert!(done(l.arrive(60_500, v6in(&last))));
+        let open = l.reasm.slots.iter().filter(|s| s.phase == Phase::Gathering);
+        assert_eq!(open.count(), 1, "identification {id}");
+        let out = drain(&mut l, 60_500);
+        assert_eq!(out.len(), 1);
+        assert_eq!(&out[0][48..], &old[..]);
+    }
+}
+
+/// The 60 seconds of the inner datagram run from when its fragment was put
+/// together, and the Time Exceeded quotes that fragment (RFC 8200 section 4.5).
+#[test]
+fn a_fragment_made_from_fragments_times_out_with_its_message() {
+    let mut l = ip();
+    let data = [5; 16];
+    let payload = piece6(9, 0, true, &data);
+    assert!(done(
+        l.arrive(0, v6in(&frag6(14, 0, true, 44, &payload[..16])))
+    ));
+    let last = frag6(14, 2, false, 44, &payload[16..]);
+    assert!(done(l.arrive(1_000, v6in(&last))));
+    assert!(drain(&mut l, 60_999).is_empty());
+    let out = drain(&mut l, 61_000);
+    assert_eq!(out.len(), 1);
+    assert_eq!((out[0][40], out[0][41]), (3, 1));
+    assert_eq!(&out[0][48..], frag6(9, 0, true, 17, &data));
+    assert!(l.reasm.slots.iter().all(|s| s.phase == Phase::Free));
+}
+
+/// The reassembly that makes the fragment is over when the fragment is kept,
+/// so its place in a full table is free for it. The other datagrams stay, and
+/// a new one finds the table full.
+#[test]
+fn a_fragment_made_from_fragments_has_a_place_in_a_full_table() {
+    let part = |id: u8, last: bool| frag6(u32::from(id), u16::from(last), !last, 17, &[id; 8]);
+    let udp = udp1024();
+    let first = piece6(9, 0, true, &udp[..40]);
+    let last = piece6(9, 5, false, &udp[40..]);
+    for [one, other] in [[&first, &last], [&last, &first]] {
+        let mut l = ip();
+        for id in 1..=3 {
+            assert!(done(l.arrive(0, v6in(&part(id, false)))));
+        }
+        assert!(!send_nested(&mut l, 0, 1, one));
+        assert!(done(l.arrive(0, v6in(&part(4, false)))));
+        assert!(done(l.arrive(0, v6in(&part(4, true)))), "the table is full");
+        assert!(send_nested(&mut l, 0, 0, other));
+        assert_eq!(l.reasm.held(), v6(17, YOU6, ME6, &udp));
+        l.release(0, None);
+        for id in 1..=3 {
+            held(l.arrive(0, v6in(&part(id, true))));
+            assert_eq!(l.reasm.held()[40..], [id; 16]);
+            l.release(0, None);
+        }
+    }
+}
+
+/// A fragment made from fragments is dropped for the reasons of one that
+/// comes whole: its Fragment header past the 128 octets of headers a slot
+/// holds, or an overlap (RFC 5722).
+#[test]
+fn a_fragment_made_from_fragments_is_dropped_for_the_reasons_of_a_whole_one() {
+    // Option 0x1e is unknown and skipped.
+    let behind_options = |units: u8| {
+        let mut body = vec![0; usize::from(units) * 8 + 8];
+        body[..4].copy_from_slice(&[44, units, 0x1e, units * 8 + 4]);
+        body.extend_from_slice(&piece6(9, 0, true, &[0; 16]));
+        body
+    };
+    for cut in [None, Some(112)] {
+        assert!(!dropped_in_silence(60, &behind_options(10), cut), "at 128");
+        assert!(dropped_in_silence(60, &behind_options(11), cut), "at 136");
+    }
+    for depth in [0, 1] {
+        let mut l = ip();
+        for (offset, more) in [(0, true), (1, true), (9, false)] {
+            let overlapping = piece6(9, offset, more, &[1; 64]);
+            assert!(!send_nested(&mut l, 0, depth, &overlapping));
+        }
+        assert!(drain(&mut l, 60_000).is_empty(), "no message");
+        assert!(l.reasm.slots.iter().all(|s| s.phase == Phase::Free));
+    }
+}
+
 #[test]
 fn an_icmp_error_goes_up_to_the_transport_it_quotes() {
     let mut l = ip();
@@ -965,6 +1290,55 @@ fn the_walk_names_the_next_header_field() {
     );
 }
 
+/// RFC 8200 section 4: a node that does not recognize a Next Header value "should discard
+/// the packet and send an ICMP Parameter Problem message to the source of the packet, with
+/// an ICMP Code value of 1". This host has no `IPsec`, so 50 and 51 are such values, whatever
+/// octets follow.
+#[test]
+fn an_esp_or_ah_header_earns_a_parameter_problem_however_it_reads() {
+    let cases: [(u8, &[u8], &str); 8] = [
+        (50, &[0, 0, 1, 0, 0, 0, 0, 1, 9, 9, 9, 9, 9, 9, 9, 9], "ESP"),
+        (
+            50,
+            &[0, 0, 0, 0, 0, 0, 0, 1, 9, 9, 9, 9, 9, 9, 9, 9],
+            "ESP, SPI 0",
+        ),
+        (50, &[0, 0, 1], "ESP cut short"),
+        (51, &[59, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0], "AH"),
+        (
+            51,
+            &[59, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0],
+            "AH, SPI 0",
+        ),
+        (
+            51,
+            &[59, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0],
+            "AH of 12 octets",
+        ),
+        (
+            51,
+            &[59, 174, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0],
+            "AH past the end",
+        ),
+        (51, &[59, 2, 0], "AH cut short"),
+    ];
+    for (next, body, name) in cases {
+        // After the IPv6 header, and after a Fragment header of a whole packet.
+        let plain = (v6(next, YOU6, ME6, body), 6u32);
+        let atomic = (frag6(7, 0, false, next, body), 40);
+        for (packet, field) in [plain, atomic] {
+            let mut l = ip();
+            if let Arrival::Up(up) = l.arrive(0, v6in(&packet)) {
+                l.refused(0, PairRefusal::Neither(up));
+            }
+            let out = drain(&mut l, 0);
+            assert_eq!(out.len(), 1, "{name}, its number at {field}: one message");
+            assert_eq!((out[0][40], out[0][41]), (4, 1), "{name}");
+            assert_eq!(&out[0][44..48], &field.to_be_bytes(), "{name}: the pointer");
+        }
+    }
+}
+
 #[test]
 fn an_echo_from_the_unspecified_address_is_not_answered() {
     // RFC 4443 4.2: the reply goes to the request's source, and the
@@ -982,6 +1356,41 @@ fn an_echo_from_the_unspecified_address_is_not_answered() {
             let mut out = vec![0u8; h.len];
             l.emit(0, &mut out);
         }
+    }
+}
+
+/// RFC 4443 section 4.2: "An Echo Reply SHOULD be sent in response to an Echo Request message
+/// sent to an IPv6 multicast or anycast address. In this case, the source address of the
+/// reply MUST be a unicast address belonging to the interface on which the Echo Request
+/// message was received."
+#[test]
+fn an_echo_request_to_an_ipv6_group_is_answered_from_the_host_s_address() {
+    const JOINED: u128 = 0xff02_0000_0000_0000_0000_0000_0001_0003;
+    // All nodes, the solicited-node group of `ME6`, and a group a program joined.
+    for group in [ALL_NODES, 0xff02_0000_0000_0000_0000_0001_ff00_0001, JOINED] {
+        let mut l = ip();
+        assert!(l.host.join_group6(JOINED));
+        drain(&mut l, 0);
+        let mut echo = vec![128, 0, 0, 0, 0, 7, 0, 1, b'h', b'i'];
+        let sum = checksum6(YOU6, group, 58, &echo);
+        echo[2..4].copy_from_slice(&sum.to_be_bytes());
+        let p = v6(58, YOU6, group, &echo);
+        let input = ToIp::Packet(IpInput::Ipv6 {
+            bytes: &p[..],
+            multicast: true,
+        });
+        assert!(done(l.arrive(0, input)));
+        let out = drain(&mut l, 0);
+        assert_eq!(out.len(), 1, "one Echo Reply to a request to {group:x}");
+        assert_eq!(
+            &out[0][8..24],
+            &ME6.to_be_bytes(),
+            "from the host's address"
+        );
+        assert_eq!(&out[0][24..40], &YOU6.to_be_bytes());
+        assert_eq!((out[0][40], out[0][41]), (129, 0));
+        assert_eq!(&out[0][44..], &echo[4..], "identifier, number and data");
+        assert_eq!(checksum6(ME6, YOU6, 58, &out[0][40..]), 0);
     }
 }
 
@@ -1260,31 +1669,6 @@ fn ipv4_same_octet_overlaps_leave_room_for_the_next_datagram() {
     l.release(110_000, None);
 }
 
-/// With every slot in use, a new datagram takes the slot of the incomplete
-/// datagram whose first fragment came earliest, using the lowest slot on a tie.
-/// The other datagrams are kept and can still complete.
-#[test]
-fn a_full_table_gives_up_the_oldest_incomplete_datagram() {
-    let mut l = ip();
-    let first = |id: u16| frag4(17, id, 0, true, 0, &[id as u8; 8]);
-    let last = |id: u16| frag4(17, id, 1, false, 0, &[id as u8; 8]);
-    // A at 1 ms, B and C at 2 ms, D at 3 ms: slots 0 to 3.
-    for (id, at) in [(1, 1), (2, 2), (3, 2), (4, 3)] {
-        assert!(done(l.arrive(at, v4in(&first(id)))));
-    }
-    // E evicts A, the oldest; F evicts B, the lower of B and C.
-    assert!(done(l.arrive(4, v4in(&first(5)))));
-    assert!(done(l.arrive(5, v4in(&first(6)))));
-    held(l.arrive(6, v4in(&last(3))));
-    l.release(6, None);
-    assert!(done(l.arrive(7, v4in(&last(2)))));
-    assert!(l.held().is_none());
-    held(l.arrive(8, v4in(&last(4))));
-    l.release(8, None);
-    held(l.arrive(9, v4in(&last(5))));
-    l.release(9, None);
-}
-
 /// RFC 4862 5.4.5: a duplicate address is no longer assigned, and IP holds
 /// it no more; a reassembly its first fragment opened while it was held
 /// stays in its slot until it completes or times out (RFC 8200 4.5), so
@@ -1447,6 +1831,47 @@ fn a_destination_unreachable_over_the_mtu_goes_with_its_quote_cut_to_fit() {
     );
 }
 
+/// The Destination Unreachable about a refused datagram comes from the address the datagram was sent
+/// to, held or only taken in under `any_ip`, and has at most the 576 octets that every host takes
+/// (RFC 791 section 3.1), whatever the datagram's options and length.
+#[test]
+fn a_destination_unreachable_comes_from_the_address_the_datagram_was_sent_to() {
+    const TAKEN: u32 = 0x0a01_0009;
+    let mut l = layer();
+    assert!(l.host.add_route4(Route4 {
+        prefix: TAKEN - 9,
+        prefix_len: 24,
+        gateway: ME,
+        expires_at: u64::MAX,
+    }));
+    l.set_any_ip(0, true);
+    let mut now = 0;
+    for to in [ME, TAKEN] {
+        for options in (0..=40).step_by(4) {
+            for data in [8, 1400] {
+                let mut plain = frag4(17, 16, 0, false, 0, &counting(data));
+                plain[16..20].copy_from_slice(&to.to_be_bytes());
+                let datagram = with_options(plain, options);
+                let (_, d) = transport(match l.arrive(now, v4in(&datagram)) {
+                    Arrival::Up(up) => Some(up),
+                    other => panic!("a datagram to {to:x} goes up, not {other:?}"),
+                });
+                l.refused(now, PairRefusal::Refused(PortUnreachable { datagram: d }));
+                let out = drain(&mut l, now);
+                let [m] = &out[..] else {
+                    panic!("one message, not {}", out.len());
+                };
+                let h = header4(m).unwrap();
+                assert_eq!((h.source, h.destination, h.protocol), (to, YOU, 1));
+                assert_eq!((m[20], m[21]), (3, 3));
+                assert_eq!(m.len(), 28 + 20 + options + 8);
+                assert!(m.len() <= 576);
+                now += 1_000;
+            }
+        }
+    }
+}
+
 /// No Time Exceeded goes about an ICMP message Linux counts as an error:
 /// types 3, 4, 5, 11 and 12 (RFC 1122 section 3.2.2), and also 1, 2, 6, 7,
 /// 9, 10 and every type above 18, or a message too short to hold its type
@@ -1533,4 +1958,296 @@ fn a_new_reassembly_timeout_leaves_a_reassembly_under_way_its_deadline() {
         l.arrive(41_000, v4in(&frag4(17, 8, 2, false, 0, &data[16..])))
     ));
     assert!(l.held().is_none(), "the second reassembly timed out");
+}
+
+/// A full table and a new datagram's fragment after the others' deadline:
+/// the reassemblies past their deadline end as at a pull, each with its
+/// Time Exceeded (RFC 1122 section 3.3.2, Linux `ip_expire`), so the new
+/// datagram gets a slot.
+#[test]
+fn an_arrival_at_a_full_table_ends_the_expired_reassemblies_with_time_exceeded() {
+    let mut l = ip();
+    let payload = counting(64);
+    for id in [11u16, 12, 13, 14] {
+        assert!(done(
+            l.arrive(0, v4in(&frag4(17, id, 0, true, 0, &payload)))
+        ));
+    }
+    assert!(done(
+        l.arrive(60_000, v4in(&frag4(17, 15, 0, true, 0, &payload)))
+    ));
+    let out = drain(&mut l, 60_000);
+    let time_exceeded = out
+        .iter()
+        .filter(|p| p.len() >= 28 && p[9] == 1 && p[20] == 11 && p[21] == 1)
+        .count();
+    assert_eq!(
+        time_exceeded, 4,
+        "one for each reassembly past its deadline"
+    );
+    let last = frag4(17, 15, 8, false, 0, &payload);
+    assert!(
+        matches!(l.arrive(60_000, v4in(&last)), Arrival::Held),
+        "the new datagram got a slot"
+    );
+}
+
+/// The same for IPv6 (RFC 8200 section 4.5, Linux `ip6_frag_expire`).
+#[test]
+fn an_ipv6_arrival_at_a_full_table_ends_the_expired_reassemblies_with_time_exceeded() {
+    let mut l = ip();
+    let data = counting(16);
+    for id in [21u32, 22, 23, 24] {
+        assert!(done(l.arrive(0, v6in(&frag6(id, 0, true, 17, &data)))));
+    }
+    assert!(done(l.arrive(60_000, v6in(&frag6(25, 0, true, 17, &data)))));
+    let out = drain(&mut l, 60_000);
+    let time_exceeded = out
+        .iter()
+        .filter(|p| p.len() >= 48 && p[6] == 58 && p[40] == 3 && p[41] == 1)
+        .count();
+    assert_eq!(
+        time_exceeded, 4,
+        "one for each reassembly past its deadline"
+    );
+}
+
+/// Four reassemblies: IPv4 31 and IPv6 33 with their first fragment, IPv4 32
+/// and IPv6 34 without. Each came at its time in `at`.
+fn four_reassemblies(at: [u64; 4]) -> Layer4 {
+    let data = counting(16);
+    let mut l = ip();
+    assert!(done(
+        l.arrive(at[0], v4in(&frag4(17, 31, 0, true, 0, &data)))
+    ));
+    assert!(done(
+        l.arrive(at[1], v4in(&frag4(17, 32, 2, true, 0, &data)))
+    ));
+    assert!(done(l.arrive(at[2], v6in(&frag6(33, 0, true, 17, &data)))));
+    assert!(done(l.arrive(at[3], v6in(&frag6(34, 2, true, 17, &data)))));
+    l
+}
+
+/// The version and identification of the datagram each owed Time Exceeded
+/// (fragment reassembly) quotes, in the order they are sent.
+fn exceeded(l: &mut Layer4, now: u64) -> Vec<(u8, u32)> {
+    drain(l, now)
+        .iter()
+        .filter_map(|p| match (p[0] >> 4, p[6], p[9]) {
+            (4, _, 1) if p[20..22] == [11, 1] => {
+                Some((4, u32::from(u16::from_be_bytes([p[32], p[33]]))))
+            }
+            (6, 58, _) if p[40..42] == [3, 1] => {
+                Some((6, u32::from_be_bytes([p[92], p[93], p[94], p[95]])))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Reassemblies of both families past their deadline end at one arrival, of
+/// either family, so the new datagram has a slot. One whose first fragment
+/// came owes its Time Exceeded, one whose first fragment did not owes none
+/// (RFC 792, RFC 8200 section 4.5).
+#[test]
+fn an_arrival_ends_the_expired_reassemblies_of_both_families() {
+    let data = counting(16);
+    for (first, last) in [
+        (
+            v4in(&frag4(17, 35, 0, true, 0, &data)),
+            v4in(&frag4(17, 35, 2, false, 0, &data)),
+        ),
+        (
+            v6in(&frag6(35, 0, true, 17, &data)),
+            v6in(&frag6(35, 2, false, 17, &data)),
+        ),
+    ] {
+        let mut l = four_reassemblies([0; 4]);
+        assert!(done(l.arrive(60_000, first)));
+        held(l.arrive(60_000, last));
+        l.release(60_000, None);
+        assert_eq!(exceeded(&mut l, 60_000), [(4, 31), (6, 33)]);
+    }
+}
+
+/// The same with slots to spare: the Time Exceeded is owed from that arrival on, so it goes
+/// out before the reply to an Echo Request that comes next.
+#[test]
+fn an_arrival_ends_an_expired_reassembly_when_slots_are_free() {
+    let data = counting(16);
+    let mut ping = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
+    let sum = internet(&ping);
+    ping[2..4].copy_from_slice(&sum.to_be_bytes());
+
+    let mut l = ip();
+    assert!(done(l.arrive(0, v4in(&frag4(17, 31, 0, true, 0, &data)))));
+    assert!(done(
+        l.arrive(60_000, v4in(&frag4(17, 32, 0, true, 0, &data)))
+    ));
+    assert!(done(
+        l.arrive(60_000, v4in(&frag4(1, 40, 0, false, 0, &ping)))
+    ));
+    let out = drain(&mut l, 60_000);
+    assert_eq!(out.len(), 2);
+    assert_eq!(out[0][20..22], [11, 1], "Time Exceeded");
+    assert_eq!(out[1][20], 0, "Echo Reply");
+}
+
+/// The same for IPv6.
+#[test]
+fn an_ipv6_arrival_ends_an_expired_reassembly_when_slots_are_free() {
+    let data = counting(16);
+    let mut l = ip();
+    assert!(done(l.arrive(0, v6in(&frag6(33, 0, true, 17, &data)))));
+    assert!(done(l.arrive(60_000, v6in(&frag6(34, 0, true, 17, &data)))));
+    let mut ping = vec![128, 0, 0, 0, 0, 1, 0, 1, b'h', b'i'];
+    let sum = checksum6(YOU6, ME6, 58, &ping);
+    ping[2..4].copy_from_slice(&sum.to_be_bytes());
+    assert!(done(l.arrive(60_000, v6in(&v6(58, YOU6, ME6, &ping)))));
+    let out = drain(&mut l, 60_000);
+    assert_eq!(out.len(), 2);
+    assert_eq!(out[0][40..42], [3, 1], "Time Exceeded");
+    assert_eq!(out[1][40], 129, "Echo Reply");
+}
+
+/// A reassembly whose deadline has not come stays when others end, and
+/// still completes.
+#[test]
+fn an_arrival_leaves_a_reassembly_that_is_not_yet_due() {
+    let data = counting(16);
+    let mut l = four_reassemblies([0, 0, 0, 1]);
+    assert!(done(
+        l.arrive(60_000, v4in(&frag4(17, 35, 0, true, 0, &data)))
+    ));
+    assert_eq!(exceeded(&mut l, 60_000), [(4, 31), (6, 33)]);
+    assert!(done(l.arrive(60_000, v6in(&frag6(34, 0, true, 17, &data)))));
+    held(l.arrive(60_000, v6in(&frag6(34, 4, false, 17, &data))));
+}
+
+/// With room for one more message, each expired reassembly still ends, and
+/// the errors there is no room for are lost.
+#[test]
+fn an_arrival_ends_the_expired_reassemblies_when_the_queue_is_full() {
+    let data = counting(16);
+    let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
+    let sum = internet(&echo);
+    echo[2..4].copy_from_slice(&sum.to_be_bytes());
+    let mut l = four_reassemblies([0; 4]);
+    for _ in 1..Limits::new(1500, 1504).messages {
+        assert!(done(
+            l.arrive(59_999, v4in(&frag4(1, 40, 0, false, 0, &echo)))
+        ));
+    }
+    assert!(done(
+        l.arrive(60_000, v4in(&frag4(17, 35, 0, true, 0, &data)))
+    ));
+    assert_eq!(exceeded(&mut l, 60_000), [(4, 31)]);
+}
+
+/// A fragment with the key of an expired reassembly ends that one alone and
+/// opens a new one. The others end at the next pull, so their Time Exceeded
+/// comes after its own, though their slots come first.
+#[test]
+fn a_fragment_of_an_expired_reassembly_ends_that_one() {
+    let data = counting(16);
+    let mut l = four_reassemblies([0; 4]);
+    assert!(done(l.arrive(60_000, v6in(&frag6(33, 0, true, 17, &data)))));
+    assert_eq!(exceeded(&mut l, 60_000), [(6, 33), (4, 31)]);
+    held(l.arrive(60_000, v6in(&frag6(33, 2, false, 17, &data))));
+}
+
+/// An `ICMPv6` Echo Request from you to me with `n` octets of data.
+fn echo6(n: usize) -> Vec<u8> {
+    let mut m = vec![128, 0, 0, 0, 0x12, 0x34, 0, 1];
+    m.extend_from_slice(&counting(n));
+    let sum = checksum6(YOU6, ME6, 58, &m);
+    m[2..4].copy_from_slice(&sum.to_be_bytes());
+    m
+}
+
+/// A host with one place for a message, which holds an Echo Reply that is
+/// too long for its path since a Packet Too Big.
+fn ring_of_an_unsendable_reply() -> Layer4 {
+    let mut limits = Limits::new(1500, 1504);
+    limits.messages = 1;
+    let mut l = layer_with(limits);
+    assert!(done(l.arrive(0, v6in(&v6(58, YOU6, ME6, &echo6(1400))))));
+    l.host.too_big6(1, YOU6, 1280);
+    l
+}
+
+/// RFC 4443 section 4.2: "Every node MUST implement an `ICMPv6` Echo
+/// responder function that receives Echo Requests and originates
+/// corresponding Echo Replies." A reply that can never leave (RFC 8201
+/// section 4) keeps no other from its place, however the request came.
+#[test]
+fn an_ipv6_echo_request_in_fragments_takes_the_place_of_an_unsendable_reply() {
+    let request = echo6(16);
+    let whole = vec![v6(58, YOU6, ME6, &request)];
+    let fragments = vec![
+        frag6(9, 0, true, 58, &request[..16]),
+        frag6(9, 2, false, 58, &request[16..]),
+    ];
+    for packets in [whole, fragments] {
+        let mut l = ring_of_an_unsendable_reply();
+        for p in &packets {
+            assert!(done(l.arrive(2, v6in(p))));
+        }
+        let out = drain(&mut l, 2);
+        assert_eq!(out.len(), 1, "a reply to {} packets", packets.len());
+        assert_eq!(out[0][40], 129, "an Echo Reply");
+        assert_eq!(&out[0][44..], &request[4..]);
+    }
+}
+
+/// The same for IPv4, whose messages share the places (RFC 1122 section
+/// 3.2.2.6: "Every host MUST implement an ICMP Echo server function").
+#[test]
+fn an_ipv4_echo_in_fragments_takes_the_place_of_an_unsendable_reply() {
+    let mut request = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
+    request.extend_from_slice(&counting(16));
+    let sum = internet(&request);
+    request[2..4].copy_from_slice(&sum.to_be_bytes());
+    let whole = vec![frag4(1, 12, 0, false, 0, &request)];
+    let fragments = vec![
+        frag4(1, 12, 0, true, 0, &request[..16]),
+        frag4(1, 12, 2, false, 0, &request[16..]),
+    ];
+    for packets in [whole, fragments] {
+        let mut l = ring_of_an_unsendable_reply();
+        for p in &packets {
+            assert!(done(l.arrive(2, v4in(p))));
+        }
+        let out = drain(&mut l, 2);
+        assert_eq!(out.len(), 1, "a reply to {} packets", packets.len());
+        assert_eq!(out[0][20], 0, "an Echo Reply");
+        assert_eq!(&out[0][24..], &request[4..]);
+    }
+}
+
+/// Only a message that can never leave gives up its place: replies that
+/// fit their path stay, and a request that finds every place taken gets
+/// none, however it came.
+#[test]
+fn an_echo_request_never_takes_the_place_of_a_reply_that_fits() {
+    let mut limits = Limits::new(1500, 1504);
+    limits.messages = 1;
+    let first = echo6(24);
+    let request = echo6(16);
+    let whole = vec![v6(58, YOU6, ME6, &request)];
+    let fragments = vec![
+        frag6(9, 0, true, 58, &request[..16]),
+        frag6(9, 2, false, 58, &request[16..]),
+    ];
+    for packets in [whole, fragments] {
+        let mut l = layer_with(limits);
+        assert!(done(l.arrive(0, v6in(&v6(58, YOU6, ME6, &first)))));
+        l.host.too_big6(1, YOU6, 1280);
+        for p in &packets {
+            assert!(done(l.arrive(2, v6in(p))));
+        }
+        let out = drain(&mut l, 2);
+        assert_eq!(out.len(), 1);
+        assert_eq!(&out[0][44..], &first[4..], "the reply owed before");
+    }
 }

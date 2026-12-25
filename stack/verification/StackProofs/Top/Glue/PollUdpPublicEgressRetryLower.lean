@@ -58,7 +58,7 @@ theorem TransportRetryCrossed.lower_return {isIp : Bool} {s s' : Stack R MB} {rq
     obtain ⟨rfl, _⟩ := Library.ok_pair_inj (ipHeader.symm.trans header)
     obtain ⟨es, reached, timed, ordered⟩ := never _ rfl s.last_now
     rw [clock] at timed ordered
-    refine ⟨[], es, ⟨?_, ?_, ?_⟩, quietLink.1, quietLink.2, timed, ordered, ?_, ready⟩
+    refine ⟨[], es, ⟨?_, ?_, ?_⟩, quietLink.1, quietLink.2, timed, ordered _ le_rfl, ?_, ready⟩
     · rw [List.append_nil, List.append_nil, stack]; exact lower.link
     · rw [stack]; exact reached
     · rw [stack]; exact lower.clock
@@ -69,7 +69,7 @@ theorem TransportRetryCrossed.lower_return {isIp : Bool} {s s' : Stack R MB} {rq
     obtain rfl := Library.ok_inj refusal
     obtain ⟨es, reached, timed, ordered⟩ := reached s.last_now
     rw [clock] at timed ordered
-    refine ⟨[], es, ⟨?_, ?_, ?_⟩, quietLink.1, quietLink.2, timed, ordered, ?_, ready⟩
+    refine ⟨[], es, ⟨?_, ?_, ?_⟩, quietLink.1, quietLink.2, timed, ordered _ le_rfl, ?_, ready⟩
     · rw [List.append_nil, List.append_nil, stack]; exact lower.link
     · rw [stack]; exact reached
     · rw [stack]; exact lower.clock
@@ -96,7 +96,7 @@ theorem TransportRetryCrossed.lower_return {isIp : Bool} {s s' : Stack R MB} {rq
     obtain ⟨_, _, ran, _, _, _, _, linkNever⟩ := pack.m₁.header hd.requested lower.link
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans linkHeader)
     obtain ⟨le, linkReached, linkTimed, linkOrdered⟩ := linkNever _ rfl s.last_now
-    refine ⟨le, es, ⟨?_, ?_, ?_⟩, linkTimed, linkOrdered, timed, ordered, ?_, ready⟩
+    refine ⟨le, es, ⟨?_, ?_, ?_⟩, linkTimed, linkOrdered, timed, ordered _ le_rfl, ?_, ready⟩
     · rw [stack]; exact linkReached
     · rw [stack]; exact reached
     · rw [stack]; exact lower.clock

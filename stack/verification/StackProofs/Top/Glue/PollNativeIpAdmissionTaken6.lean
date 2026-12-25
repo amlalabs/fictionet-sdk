@@ -1,5 +1,6 @@
-import StackProofs.Top.Glue.PollNativeIpAdmissionRecheck
 import FictionetLayerIp
+import IpLayer.Top.Admission.Reads
+import StackProofs.Top.Glue.PollNativeIpAdmissionView
 
 /-! A place of the IPv6 address table below its count holds an address the node sends from. -/
 
@@ -16,7 +17,7 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {host : Host M A4
   {view : IpAdmissionView}
 
 /-- A place of the address table below its count holds an address the node sends from. -/
-theorem IpAdmissionReads.holds6_of_place (reads : IpAdmissionReads mem host view)
+theorem _root_.IpLayerTop.IpAdmissionReads.holds6_of_place (reads : IpAdmissionReads mem host view)
     {slice : Slice Cidr6} {at_ : Usize} {cidr : Cidr6}
     (read : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok slice)
     (active : at_ < host.v6_len) (found : Slice.index_usize slice at_ = ok cidr) :

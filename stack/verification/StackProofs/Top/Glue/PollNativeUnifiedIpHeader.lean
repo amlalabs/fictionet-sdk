@@ -17,7 +17,8 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- Exact header specification clause on any relation `Rel` over `ipNativeRoutedRfc`. -/
+/-- Exact header specification clause on any relation `Rel` over `ipNativeRoutedRfc`. The events of a
+send, and those of a refusal, miss no deadline at the time of the call, nor at any time after it. -/
 def IpNativeUnifiedHeaderClauseOn
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix)
@@ -35,11 +36,11 @@ def IpNativeUnifiedHeaderClauseOn
           Rel s'' (l ++ es)
             (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
                    .down (.unit hd.requested out'.val)]) ∧
-          r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
+          r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t) ∧
       ∀ f selected, ∃ g, headerRefusal m.LayerInst s hd.len selected f = ok g ∧
         ∀ now : U64, ∃ es,
           Rel s (l ++ es) (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
-          r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
+          r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t) ∧
     (o = .Later → ∀ (now : U64) s'', m.LayerInst.want s now rq = ok s'' →
       ((∃ s₀, m.LayerInst.prepare s₀ now = ok (none, s)) ∨
         ∃ waiting, m.LayerInst.header s'' rq = ok (.Later, waiting)) →
@@ -47,7 +48,7 @@ def IpNativeUnifiedHeaderClauseOn
         ∃ w, m.LayerInst.wake s3 = ok w ∧ w.val ≠ U64.max) ∧
     (∀ f, o = .Never f → ∀ now : U64, ∃ es,
       Rel s (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))
+      r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t)
 
 /-- Exact header specification clause on `IpNativeUnifiedRel` / `ipNativeRoutedRfc`. -/
 abbrev IpNativeUnifiedHeaderClause

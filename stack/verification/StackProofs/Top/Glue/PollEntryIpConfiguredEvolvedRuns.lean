@@ -127,7 +127,7 @@ theorem ipEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : 
   | taken ev _ address sg4 sg6 =>
     obtain ⟨_, _, _, _, _, _, q', hst, rfl⟩ := hs
     exact takenStep_overdue hst ht hov
-  | routedWrap4 _ _ _ _ _ _ =>
+  | routedWrap4 _ _ _ _ _ =>
     exact ipEvolved_overdue_congr (ipEvolvedStep_routedWrap4_frame_fields hs).2.2.2.2.1 hov
   | routedWrap6 _ _ _ _ =>
     exact ipEvolved_overdue_congr (ipEvolvedStep_routedWrap6_frame_fields hs).2.2.2.2.1 hov
@@ -204,7 +204,7 @@ theorem ipEvolved_step_keeps_entry {st st' : IpEvolvedState} {e : IpEvolvedEv}
   | taken ev _ address sg4 sg6 =>
     obtain ⟨_, _, _, _, _, _, q', hst, rfl⟩ := hs
     exact takenStep_keeps_entry hinv hst hmem hun hsound hlate hfrom hnot
-  | routedWrap4 _ _ _ _ _ _ =>
+  | routedWrap4 _ _ _ _ _ =>
     rw [(ipEvolvedStep_routedWrap4_frame_fields hs).2.2.2.2.1]; exact hmem
   | routedWrap6 _ _ _ _ =>
     rw [(ipEvolvedStep_routedWrap6_frame_fields hs).2.2.2.2.1]; exact hmem

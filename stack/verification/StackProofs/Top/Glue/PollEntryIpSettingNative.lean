@@ -86,7 +86,7 @@ theorem stack_set_any_ip_native {before out : Stack R MB} {on : Bool} {c₀ c : 
     (addrs4 : liveAddrs4 before.ip = st.addrs4) (addrs6 : liveAddrs6 before.ip = e6)
     (routes4 : liveRoutes4 before.ip = st.routes4) (routes6 : liveRoutes6 before.ip = st.routes6)
     (owed : Owes (ipMem R MB) before.ip.host.icmp st.q.owed)
-    (paths : ConfiguredPaths c (redirOf before.ip.host) st.q.paths) (router4 : c.gateway4 = st.gateway4)
+    (paths : RoutedPaths c (redirOf before.ip.host) st.q.paths) (router4 : c.gateway4 = st.gateway4)
     (six : ConfiguredSix before.ip.host.six e6 (liveGateway6 before.ip) room st.q.six)
     (clock : before.ip.host.now.val = st.q.aged) :
     AnyIpKept before out on ∧ (anyIpReadingOf before).Fits st ∧

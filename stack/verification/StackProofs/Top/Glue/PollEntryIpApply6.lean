@@ -1,8 +1,9 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredPaths6
 import IpLayer.Top.Configure6.Answers
 import StackProofs.Top.Glue.PollNativeIpAdmissionPass
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import IpLayer.Lemmas.Reconfig.Inv
+import IpLayer.Top.Routed.Paths6
+import StackProofs.Top.Glue.PollEntryIpConfiguredState
 
 /-! Native `Ip.apply6` for every configured IPv6 table of at most eight
 valid entries, whether or not the addresses fit: `apply6` installs the assigned addresses,

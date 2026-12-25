@@ -11,14 +11,14 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- For an off-link IPv6 send, the current route-cache update preserves
-`ConfiguredPaths` exactly when it stores the configured nonzero default gateway. -/
+`RoutedPaths` exactly when it stores the configured nonzero default gateway. -/
 theorem ipv6_cacheAfterSend_preserves_paths_iff
     {c : Config} {cfg : HostConfig} {st : HostPaths} {k : PathKey} {hop : List UInt8}
     {redir : Option (U32 × U32 × U8 × U32)}
-    (hPaths : ConfiguredPaths c redir st)
+    (hPaths : RoutedPaths c redir st)
     (hIpv6 : k.ipv6 = true)
     (hRemote : direct cfg k.ipv6 k.source k.destination = false) :
-    (∃ after, CacheAfterSend cfg st k hop after ∧ ConfiguredPaths c redir after) ↔
+    (∃ after, CacheAfterSend cfg st k hop after ∧ RoutedPaths c redir after) ↔
       c.gateway6 ≠ 0#u128 ∧ hop = natBytes 16 c.gateway6.val := by
   constructor
   · rintro ⟨after, hCache, hAfter⟩
@@ -53,7 +53,7 @@ including a list temporarily overridden by a static route. -/
 theorem ipv6_firstHop_eq_configured_gateway_of_cached
     {c : Config} {cfg : HostConfig} {st : HostPaths} {k : PathKey} {hop : List UInt8}
     {redir : Option (U32 × U32 × U8 × U32)} {entry : RouteEntry}
-    (hPaths : ConfiguredPaths c redir st)
+    (hPaths : RoutedPaths c redir st)
     (hIpv6 : k.ipv6 = true)
     (hRemote : direct cfg k.ipv6 k.source k.destination = false)
     (hFound : st.route k = some entry)
@@ -106,7 +106,7 @@ theorem routed_send6_paths_require_configured_gateway
       true (source6 frame.bytes) (destination6 frame.bytes) = false)
     (hStep : IpEvolvedStep c₀ before
       (.routed (.send6 now request [frame] result) lookupNow sg4 sg6) after)
-    (hPaths : ConfiguredPaths c redir after.q.paths) :
+    (hPaths : RoutedPaths c redir after.q.paths) :
     c.gateway6 ≠ 0#u128 ∧ frame.nextHop = natBytes 16 c.gateway6.val := by
   have handed := routed_send6_handsLink hUnfragmented hStep
   have found := handed.2.1.2.2.2.2 hRemote
@@ -120,7 +120,7 @@ theorem routed_send6_cached_requires_configured_gateway
     {request : Send} {frame : StackBoundary.Frame} {result : StackBoundary.SendResult}
     {sg4 : Option U32} {sg6 : Option U128} {redir : Option (U32 × U32 × U8 × U32)}
     {entry : RouteEntry}
-    (hPaths : ConfiguredPaths c redir before.q.paths)
+    (hPaths : RoutedPaths c redir before.q.paths)
     (hUnfragmented : request.dontFragment = true)
     (hRemote : direct (before.q.cfg6 (hostConfigWithStatic (before.hostConfig c₀) sg4 sg6))
       true (source6 frame.bytes) (destination6 frame.bytes) = false)

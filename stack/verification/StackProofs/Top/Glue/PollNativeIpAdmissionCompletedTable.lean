@@ -1,7 +1,8 @@
-import StackProofs.Top.Glue.PollNativeIpAdmissionCompletedSlot
 import IpLayer.Lemmas.V4.SlotFor4
+import StackProofs.Top.Glue.PollNativeIpAdmissionKept
+import StackProofs.Top.Glue.PollNativeReassembledV6Destination
 
-/-! IP's reassembly slots before a fragment comes, through the expiry of its key and the choice of its slot. -/
+/-! What IP's reassembly slots hold of an IPv6 datagram. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerReassemble IpLayerV6 IpLayerV4
@@ -12,7 +13,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {ip done : StackEffect.StackIp R MB}
+variable {R MB : Usize}
 
 /-- The slots of IP's memory are a table in which the kept first fragment of each IPv6 key
 names the key's destination. No slot is held. -/

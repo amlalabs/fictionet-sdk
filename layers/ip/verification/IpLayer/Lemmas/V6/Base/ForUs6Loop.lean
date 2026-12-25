@@ -1,4 +1,3 @@
-import DatagramsInterface.Effect.ErroredCoherence
 import Ipv6Carries
 import Ipv6InterfaceLocal
 import Ipv6Walk
@@ -6,6 +5,8 @@ import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.Redirect
 import IpLayer.Lemmas.V4.Base.Taken
 import IpLayer.Lemmas.SpecFields.HostRules
+import IpLayer.Lemmas.V6.Base.WithoutIpsec
+import IpLayer.Top.Form.ReadUp6
 
 /-! # IPv6 receive, rejection, ICMPv6, and refusal of the IP layer against `rfc/ip`
 
@@ -46,169 +47,6 @@ theorem v6_bytes_strong_rec {P : Bytes → Prop}
     | zero => intro l hl; exact step l (fun l' hlt => by omega)
     | succ n ih => intro l hl; exact step l (fun l' hlt => ih l' (by omega))
   exact h l.length l (le_refl _)
-
-/-! ## Upward reading for IPv6 -/
-
-/-- How an IPv6 `Datagram (Slice U8)` stands for `rfc/ip`'s `Received`. -/
-def ReadDatagram6 (d : fictionet_interface_datagrams.Datagram (Slice U8))
-    (r : FictionetSpec.Ip.Host.Received) : Prop :=
-  let w := wire d.packet.val
-  r.source = source6 w ∧
-  r.destination = destination6 w ∧
-  r.specificDestination = specOf (destination6 w) d.specific ∧
-  r.bytes = slice w d.start.val (d.end.val - d.start.val) ∧
-  r.options = extensionHeaders6 w d.start.val ∧
-  r.tos = UInt8.ofNat (trafficClass6 w) ∧
-  r.replyAllowed = d.reply_allowed ∧
-  r.directedBroadcast = d.directed_broadcast ∧
-  r.link = (if d.link != .Unicast then .multicast else .unicast) ∧
-  r.sourceDirectedBroadcast = d.source_directed_broadcast ∧
-  r.fromOutside = d.from_outside ∧
-  r.sourceAnycast = d.source_anycast ∧
-  d.directed_broadcast = false ∧
-  d.endpoints.delivery d.link d.directed_broadcast = ok d.delivery ∧
-  RfcFormIpReading.ipDatagramWire d
-
-/-- How an IPv6 `Errored (Slice U8)` stands for `rfc/ip`'s `Error`. -/
-def ReadError6 (e : fictionet_interface_datagrams.Errored (Slice U8))
-    (r : FictionetSpec.Ip.Host.Error) : Prop :=
-  let w := wire e.packet.val
-  let bytes := slice w e.start.val (e.end.val - e.start.val)
-  40 ≤ e.start.val ∧
-  e.start.val + 8 ≤ e.upper.val ∧
-  e.upper.val ≤ e.end.val ∧
-  e.end.val = e.packet.length ∧
-  byteAt w 0 / 16 = 6 ∧
-  r.control.ipv6 = true ∧
-  r.control.source = source6 w ∧
-  r.control.destination = destination6 w ∧
-  r.control.hopLimit = e.hop_limit.val ∧
-  r.control.fragmentHeader = e.fragment_header ∧
-  r.control.header = slice w 0 e.start.val ∧
-  r.control.specDest = specOf (destination6 w) e.specific ∧
-  r.control.bytes = bytes ∧
-  r.protocol = e.protocol.val ∧
-  r.originalHeader = slice w (e.start.val + 8) (e.upper.val - (e.start.val + 8)) ∧
-  r.quoted = slice w e.upper.val (e.end.val - e.upper.val) ∧
-  r.message = .v6 (icmp6Message bytes) ∧
-  RfcFormIpReading.ipCoherentError e ∧
-  RfcFormIpReading.ipErroredWire e
-
-/-- `ReadDatagram6 d r`, by name. -/
-structure ReadDatagram6Fields (d : fictionet_interface_datagrams.Datagram (Slice U8))
-    (r : FictionetSpec.Ip.Host.Received) : Prop where
-  source_eq : r.source = source6 (wire d.packet.val)
-  destination_eq : r.destination = destination6 (wire d.packet.val)
-  specific_eq : r.specificDestination = specOf (destination6 (wire d.packet.val)) d.specific
-  bytes_eq : r.bytes = slice (wire d.packet.val) d.start.val (d.end.val - d.start.val)
-  options_eq : r.options = extensionHeaders6 (wire d.packet.val) d.start.val
-  tos_eq : r.tos = UInt8.ofNat (trafficClass6 (wire d.packet.val))
-  reply_allowed_eq : r.replyAllowed = d.reply_allowed
-  directed_broadcast_eq : r.directedBroadcast = d.directed_broadcast
-  link_eq : r.link = (if d.link != .Unicast then .multicast else .unicast)
-  source_directed_broadcast_eq : r.sourceDirectedBroadcast = d.source_directed_broadcast
-  from_outside_eq : r.fromOutside = d.from_outside
-  source_anycast_eq : r.sourceAnycast = d.source_anycast
-  no_directed_broadcast : d.directed_broadcast = false
-  classified : d.endpoints.delivery d.link d.directed_broadcast = ok d.delivery
-  wire : RfcFormIpReading.ipDatagramWire d
-
-theorem ReadDatagram6.fields {d : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {r : FictionetSpec.Ip.Host.Received}
-    (h : ReadDatagram6 d r) : ReadDatagram6Fields d r := by
-  obtain ⟨x_source_eq, x_destination_eq, x_specific_eq, x_bytes_eq, x_options_eq, x_tos_eq,
-      x_reply_allowed_eq, x_directed_broadcast_eq, x_link_eq, x_source_directed_broadcast_eq,
-      x_from_outside_eq, x_source_anycast_eq, x_no_directed_broadcast, x_classified, x_wire⟩ := h
-  exact { source_eq := x_source_eq,
-          destination_eq := x_destination_eq,
-          specific_eq := x_specific_eq,
-          bytes_eq := x_bytes_eq,
-          options_eq := x_options_eq,
-          tos_eq := x_tos_eq,
-          reply_allowed_eq := x_reply_allowed_eq,
-          directed_broadcast_eq := x_directed_broadcast_eq,
-          link_eq := x_link_eq,
-          source_directed_broadcast_eq := x_source_directed_broadcast_eq,
-          from_outside_eq := x_from_outside_eq,
-          source_anycast_eq := x_source_anycast_eq
-          no_directed_broadcast := x_no_directed_broadcast
-          classified := x_classified
-          wire := x_wire }
-
-theorem ReadDatagram6Fields.spec {d : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {r : FictionetSpec.Ip.Host.Received}
-    (h : ReadDatagram6Fields d r) : ReadDatagram6 d r :=
-  ⟨h.source_eq, h.destination_eq, h.specific_eq, h.bytes_eq, h.options_eq, h.tos_eq,
-      h.reply_allowed_eq, h.directed_broadcast_eq, h.link_eq, h.source_directed_broadcast_eq,
-      h.from_outside_eq, h.source_anycast_eq, h.no_directed_broadcast, h.classified, h.wire⟩
-
-/-- `ReadError6 e r`, by name. -/
-structure ReadError6Fields (e : fictionet_interface_datagrams.Errored (Slice U8))
-    (r : FictionetSpec.Ip.Host.Error) : Prop where
-  start_ge_40 : 40 ≤ e.start.val
-  upper_ge : e.start.val + 8 ≤ e.upper.val
-  upper_le_end : e.upper.val ≤ e.end.val
-  end_eq : e.end.val = e.packet.length
-  version_6 : byteAt (wire e.packet.val) 0 / 16 = 6
-  ipv6_eq : r.control.ipv6 = true
-  source_eq : r.control.source = source6 (wire e.packet.val)
-  destination_eq : r.control.destination = destination6 (wire e.packet.val)
-  hop_limit_eq : r.control.hopLimit = e.hop_limit.val
-  fragment_header_eq : r.control.fragmentHeader = e.fragment_header
-  header_eq : r.control.header = slice (wire e.packet.val) 0 e.start.val
-  spec_dest_eq : r.control.specDest = specOf (destination6 (wire e.packet.val)) e.specific
-  bytes_eq : r.control.bytes = (slice (wire e.packet.val) e.start.val (e.end.val - e.start.val))
-  protocol_eq : r.protocol = e.protocol.val
-  original_header_eq : r.originalHeader = slice (wire e.packet.val) (e.start.val + 8) (e.upper.val - (e.start.val + 8))
-  quoted_eq : r.quoted = slice (wire e.packet.val) e.upper.val (e.end.val - e.upper.val)
-  message_eq : r.message = .v6 (icmp6Message (slice (wire e.packet.val) e.start.val (e.end.val - e.start.val)))
-  coherent : RfcFormIpReading.ipCoherentError e
-  wire : RfcFormIpReading.ipErroredWire e
-
-theorem ReadError6.fields {e : fictionet_interface_datagrams.Errored (Slice U8)}
-    {r : FictionetSpec.Ip.Host.Error}
-    (h : ReadError6 e r) : ReadError6Fields e r := by
-  obtain ⟨x_start_ge_40, x_upper_ge, x_upper_le_end, x_end_eq, x_version_6, x_ipv6_eq, x_source_eq,
-      x_destination_eq, x_hop_limit_eq, x_fragment_header_eq, x_header_eq, x_spec_dest_eq,
-      x_bytes_eq, x_protocol_eq, x_original_header_eq, x_quoted_eq, x_message_eq, x_coherent, x_wire⟩ := h
-  exact { start_ge_40 := x_start_ge_40,
-          upper_ge := x_upper_ge,
-          upper_le_end := x_upper_le_end,
-          end_eq := x_end_eq,
-          version_6 := x_version_6,
-          ipv6_eq := x_ipv6_eq,
-          source_eq := x_source_eq,
-          destination_eq := x_destination_eq,
-          hop_limit_eq := x_hop_limit_eq,
-          fragment_header_eq := x_fragment_header_eq,
-          header_eq := x_header_eq,
-          spec_dest_eq := x_spec_dest_eq,
-          bytes_eq := x_bytes_eq,
-          protocol_eq := x_protocol_eq,
-          original_header_eq := x_original_header_eq,
-          quoted_eq := x_quoted_eq,
-          message_eq := x_message_eq
-          coherent := x_coherent
-          wire := x_wire }
-
-theorem ReadError6Fields.spec {e : fictionet_interface_datagrams.Errored (Slice U8)}
-    {r : FictionetSpec.Ip.Host.Error}
-    (h : ReadError6Fields e r) : ReadError6 e r :=
-  ⟨h.start_ge_40, h.upper_ge, h.upper_le_end, h.end_eq, h.version_6, h.ipv6_eq, h.source_eq,
-      h.destination_eq, h.hop_limit_eq, h.fragment_header_eq, h.header_eq, h.spec_dest_eq,
-      h.bytes_eq, h.protocol_eq, h.original_header_eq, h.quoted_eq, h.message_eq, h.coherent, h.wire⟩
-
-/-- How an IPv6 `Up` record stands for `Whole.Up`. -/
-def ReadUp6 :
-    fictionet_interface_datagrams.Up
-      (fictionet_interface_datagrams.Datagram (Slice U8))
-      (fictionet_interface_datagrams.Errored (Slice U8)) →
-    Whole.Up → Prop
-  | .Upward (.Transport pr d), .upward (.transport pr' r) =>
-      pr.val = pr' ∧ ReadDatagram6 d r
-  | .Upward (.Error pr e), .upward (.error pr' r) =>
-      pr.val = pr' ∧ ReadError6 e r
-  | _, _ => False
 
 /-! ## IPv6 address helpers and `Addressed6` -/
 
@@ -643,32 +481,34 @@ theorem addressed6_static_dst_props (cfg : HostConfig) (p : Bytes) (h40 : 40 ≤
     · exact h2 (by omega)
 
 
-theorem addressed6_dst_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (hok : ConfigOk c e4 e6 g4 g6) (p : Bytes) (h40 : 40 ≤ p.length)
-    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) p) :
-    v6Dst p ≠ 1 ∧
-    ¬ (v6IsMulticast (v6Dst p) = true ∧ v6MulticastScope (v6Dst p) = 0) ∧
-    Ipv6DestinedForNode (nodeAddresses (hostOf c e4 e6 g4 g6)) true (BitVec.ofNat 128 (v6Dst p)) := by
+/-- With no unspecified address in use, `::` is none of the host's own. -/
+theorem own6_unspecified {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    (held : ∀ e ∈ e6, e.address.val ≠ 0) : (hostOf c e4 e6 g4 g6).own6 (natBytes 16 0) = false := by
+  rw [hostOf_own6, List.any_eq_false]
+  intro e member same
+  exact held e member (natBytes16_inj e.address.val 0 (u128_lt _) (by norm_num) (beq_iff_eq.mp same).symm)
+
+/-- A packet addressed to the host is destined for the node. -/
+theorem addressed6_destined (cfg : HostConfig) (unspecified : cfg.own6 (natBytes 16 0) = false) (p : Bytes)
+    (h40 : 40 ≤ p.length) (haddr : Addressed6 cfg p) :
+    Ipv6DestinedForNode (nodeAddresses cfg) true (BitVec.ofNat 128 (v6Dst p)) := by
   have hdst_eq : destination6 p = natBytes 16 (v6Dst p) := destination6_eq p h40
   have hdst_lt : v6Dst p < 2 ^ 128 := by unfold v6Dst; exact IpLayerWire.beNat_lt p 24 16
   have hbv_nat : (BitVec.ofNat 128 (v6Dst p)).toNat = v6Dst p := by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hdst_lt]
-  obtain ⟨hne1, hnsc0⟩ := addressed6_static_dst_props (hostOf c e4 e6 g4 g6) p h40 haddr
+  obtain ⟨hne1, hnsc0⟩ := addressed6_static_dst_props cfg p h40 haddr
   have hd := haddr.fields.dst_ours
-  refine ⟨hne1, hnsc0, ?_⟩
   unfold Ipv6DestinedForNode; dsimp only; rw [hbv_nat]
   simp only [Bool.or_eq_true, Bool.and_eq_true] at hd
   have hne0 : v6Dst p ≠ v6Unspecified := by
+    intro h0
     rcases hd with hown | ⟨hmc, _⟩
-    · rw [hostOf_own6] at hown; simp only [List.any_eq_true, beq_iff_eq] at hown
-      obtain ⟨e, he, hde⟩ := hown
-      have hnz := (hok.addrs6_ok e he).2.2.1
-      intro h0; rw [hdst_eq, h0] at hde
-      exact hnz (natBytes16_inj e.address.val 0 (u128_lt _) (by norm_num) hde.symm)
+    · rw [hdst_eq, h0] at hown
+      exact Bool.false_ne_true (unspecified.symm.trans hown)
     · rw [hdst_eq, multicast6_natBytes _ hdst_lt] at hmc
       have h255 := of_decide_eq_true hmc
-      intro h0; rw [h0] at h255; simp [v6Unspecified] at h255
-  have hil : ¬ (true = true ∧ ¬ (nodeAddresses (hostOf c e4 e6 g4 g6)).loopback ∧
+      rw [h0] at h255; simp [v6Unspecified] at h255
+  have hil : ¬ (true = true ∧ ¬ (nodeAddresses cfg).loopback ∧
       v6IsMulticast (v6Dst p) = true ∧ v6MulticastScope (v6Dst p) = 1) := by
     rintro ⟨_, other, multicast, scope⟩
     refine other (haddr.fields.dst_interface_local ?_)
@@ -680,12 +520,12 @@ theorem addressed6_dst_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g
   refine ⟨hne0, fun ⟨_, h1⟩ => hne1 h1, hnsc0, hil, ?_⟩
   rcases hd with hown | ⟨hmc, hgrp⟩
   · left
-    show (hostOf c e4 e6 g4 g6).own6 (natBytes 16 (BitVec.ofNat 128 (v6Dst p)).toNat) = true
+    show cfg.own6 (natBytes 16 (BitVec.ofNat 128 (v6Dst p)).toNat) = true
     rw [hbv_nat, ← hdst_eq]; exact hown
   · right; right
     refine ⟨?_, Or.inl ?_⟩
     · rw [hdst_eq, multicast6_natBytes _ hdst_lt] at hmc; exact hmc
-    · show (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 (BitVec.ofNat 128 (v6Dst p)).toNat) = true
+    · show cfg.groups6 (natBytes 16 (BitVec.ofNat 128 (v6Dst p)).toNat) = true
       rw [hbv_nat, ← hdst_eq]; exact hgrp
 
 /-! ## `protocolConfig6` = `Ipv6Walk.C`, `quotedUpper` = `chainUpperAt`, `walkChain` ↔ `walkFrom` -/
@@ -757,72 +597,109 @@ theorem walkOptions_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 
 theorem walkChain_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (pl nh nhPos : Nat) (fromHdr : Bool) (pos : Nat) (l : Bytes) (basePl : Nat) :
     walkChain (protocolConfig6 (hostOf c e4 e6 g4 g6)) pl nh nhPos fromHdr pos l basePl =
-      walkChain Ipv6Walk.C pl nh nhPos fromHdr pos l basePl := by
+      withoutIpsec (walkChain Ipv6Walk.C pl nh nhPos fromHdr pos l basePl) nhPos := by
   refine v6_bytes_strong_rec (P := fun l => ∀ nh nhPos fromHdr pos,
     walkChain (protocolConfig6 (hostOf c e4 e6 g4 g6)) pl nh nhPos fromHdr pos l basePl =
-      walkChain Ipv6Walk.C pl nh nhPos fromHdr pos l basePl) (fun l ih => ?_) l nh nhPos fromHdr pos
+      withoutIpsec (walkChain Ipv6Walk.C pl nh nhPos fromHdr pos l basePl) nhPos) (fun l ih => ?_) l nh nhPos fromHdr pos
   intro nh nhPos fromHdr pos
   conv_lhs => rw [walkChain.eq_def]
   conv_rhs => rw [walkChain.eq_def]
+  have noIpsec : ∀ w : ChainWalk, ipsecField w nhPos = none → w = withoutIpsec w nhPos := fun w h => by
+    unfold withoutIpsec; rw [h]
   by_cases h59 : nh = nhNoNext
-  · rw [v6_if_t h59, v6_if_t h59]
-  · rw [v6_if_f h59, v6_if_f h59]
-    by_cases h0f : nh = nhHopByHop ∧ ¬ fromHdr
-    · rw [v6_if_t h0f, v6_if_t h0f]
-    · rw [v6_if_f h0f, v6_if_f h0f]
-      by_cases hext : nh = nhHopByHop ∨ nh = nhDestination ∨ nh = nhRouting
-      · rw [v6_if_t hext, v6_if_t hext]
-        by_cases hl2 : l.length < 2
-        · rw [v6_if_t hl2, v6_if_t hl2]
-        · rw [v6_if_f hl2, v6_if_f hl2]
-          by_cases hfit : 8 + 8 * byteAt l 1 ≤ l.length
-          · rw [v6_dif_t hfit, v6_dif_t hfit]
-            have hrec := ih (l.drop (8 + 8 * byteAt l 1)) (by simp [List.length_drop]; omega)
-              (byteAt l 0) pos false (pos + (8 + 8 * byteAt l 1))
-            dsimp only; rw [hrec, walkOptions_hostOf]
-          · rw [v6_dif_f hfit, v6_dif_f hfit]
-      · rw [v6_if_f hext, v6_if_f hext]
-        by_cases h44 : nh = nhFragment
-        · rw [v6_if_t h44, v6_if_t h44]
-          by_cases hpl : pl > 65535
-          · rw [v6_if_t hpl, v6_if_t hpl]
-          · rw [v6_if_f hpl, v6_if_f hpl]
-            by_cases hl8 : l.length < 8
-            · rw [v6_dif_t hl8, v6_dif_t hl8]
-            · rw [v6_dif_f hl8, v6_dif_f hl8]
-              by_cases h00 : be16 l 2 / 8 = 0 ∧ byteAt l 0 = nhHopByHop
-              · rw [v6_if_t h00, v6_if_t h00]
-              · rw [v6_if_f h00, v6_if_f h00]
-                by_cases hatom : be16 l 2 / 8 = 0 ∧ ¬ (be16 l 2 % 2 = 1)
-                · rw [v6_if_t hatom, v6_if_t hatom]
-                  have hrec := ih (l.drop 8) (by simp [List.length_drop]; omega)
-                    (byteAt l 0) pos false (pos + 8)
-                  dsimp only; rw [hrec]
-                · rw [v6_if_f hatom, v6_if_f hatom]
-                  simp only [chainComplete_hostOf]
-        · rw [v6_if_f h44, v6_if_f h44]
-          by_cases h51 : nh = nhAuth
-          · rw [v6_if_t h51, v6_if_t h51]
-          · rw [v6_if_f h51, v6_if_f h51]
-            by_cases h50 : nh = 50
-            · rw [v6_if_t h50, v6_if_t h50]
-            · rw [v6_if_f h50, v6_if_f h50]
-              have hrec_l : (nh = nhIcmpv6 ∨ (protocolConfig6 (hostOf c e4 e6 g4 g6)).recognizesUpper nh = true) := by
-                by_cases h58 : nh = nhIcmpv6
-                · exact Or.inl h58
-                · right
-                  simp only [protocolConfig6, hostOf, RfcFormIpReading.ipHostOf, decide_eq_true_eq]
-                  exact ⟨h58, h50, h51⟩
-              have hrec_r : (nh = nhIcmpv6 ∨ Ipv6Walk.C.recognizesUpper nh = true) := Or.inr rfl
-              rw [v6_if_t hrec_l, v6_if_t hrec_r]
+  · rw [v6_if_t h59, v6_if_t h59]; exact noIpsec _ rfl
+  rw [v6_if_f h59, v6_if_f h59]
+  by_cases h0f : nh = nhHopByHop ∧ ¬ fromHdr
+  · rw [v6_if_t h0f, v6_if_t h0f]; exact noIpsec _ rfl
+  rw [v6_if_f h0f, v6_if_f h0f]
+  by_cases hext : nh = nhHopByHop ∨ nh = nhDestination ∨ nh = nhRouting
+  · rw [v6_if_t hext, v6_if_t hext]
+    by_cases hl2 : l.length < 2
+    · rw [v6_if_t hl2, v6_if_t hl2]; exact noIpsec _ rfl
+    rw [v6_if_f hl2, v6_if_f hl2]
+    by_cases hfit : 8 + 8 * byteAt l 1 ≤ l.length
+    · rw [v6_dif_t hfit, v6_dif_t hfit]
+      have hrec := ih (l.drop (8 + 8 * byteAt l 1)) (by simp [List.length_drop]; omega)
+        (byteAt l 0) pos false (pos + (8 + 8 * byteAt l 1))
+      dsimp only; rw [hrec, walkOptions_hostOf]
+      by_cases hr : nh = nhRouting
+      · rw [v6_if_t hr, v6_if_t hr]
+        split
+        · exact noIpsec _ rfl
+        · rw [withoutIpsec_after, (withoutIpsec_exts _ _).1, (withoutIpsec_exts _ _).2]
+      · rw [v6_if_f hr, v6_if_f hr]
+        split
+        · rename_i e stop
+          refine noIpsec _ ?_
+          unfold ipsecField
+          split
+          · rename_i h; cases h
+          · rename_i at_ h; cases h; exact (Ipv6Walk.walkOptions_stop_ne_ipsec _ _ _ _ _ _ _ stop).elim
+          · rfl
+        · rw [withoutIpsec_after, (withoutIpsec_exts _ _).1, (withoutIpsec_exts _ _).2]
+    · rw [v6_dif_f hfit, v6_dif_f hfit]; exact noIpsec _ rfl
+  rw [v6_if_f hext, v6_if_f hext]
+  by_cases h44 : nh = nhFragment
+  · rw [v6_if_t h44, v6_if_t h44]
+    by_cases hpl : pl > 65535
+    · rw [v6_if_t hpl, v6_if_t hpl]; exact noIpsec _ rfl
+    rw [v6_if_f hpl, v6_if_f hpl]
+    by_cases hl8 : l.length < 8
+    · rw [v6_dif_t hl8, v6_dif_t hl8]; exact noIpsec _ rfl
+    rw [v6_dif_f hl8, v6_dif_f hl8]
+    by_cases h00 : be16 l 2 / 8 = 0 ∧ byteAt l 0 = nhHopByHop
+    · rw [v6_if_t h00, v6_if_t h00]; exact noIpsec _ rfl
+    rw [v6_if_f h00, v6_if_f h00]
+    by_cases hatom : be16 l 2 / 8 = 0 ∧ ¬ (be16 l 2 % 2 = 1)
+    · rw [v6_if_t hatom, v6_if_t hatom]
+      have hrec := ih (l.drop 8) (by simp [List.length_drop]; omega) (byteAt l 0) pos false (pos + 8)
+      dsimp only; rw [hrec, withoutIpsec_after, (withoutIpsec_exts _ _).1]
+      simp only [(withoutIpsec_exts _ _).2]
+    · rw [v6_if_f hatom, v6_if_f hatom]
+      simp only [chainComplete_hostOf]
+      refine noIpsec _ ?_
+      unfold ipsecField
+      grind
+  rw [v6_if_f h44, v6_if_f h44]
+  have host : (protocolConfig6 (hostOf c e4 e6 g4 g6)).recognizesUpper nh = true ↔ nh ≠ 58 ∧ nh ≠ 50 ∧ nh ≠ 51 := by
+    simp only [protocolConfig6, hostOf, RfcFormIpReading.ipHostOf, decide_eq_true_eq]
+  have other : Ipv6Walk.C.recognizesUpper nh = true := rfl
+  simp only [host, other, not_true, and_false, or_true, ↓reduceIte]
+  by_cases h51 : nh = nhAuth
+  · subst h51
+    simp only [nhAuth, true_or, ne_eq, not_true, and_false, not_false_eq_true, and_self, ↓reduceIte]
+    split <;> rfl
+  by_cases h50 : nh = 50
+  · subst h50
+    simp only [nhAuth, or_true, ne_eq, not_true, and_false, false_and, not_false_eq_true, and_self, ↓reduceIte]
+    split <;> split <;> rfl
+  · have named : nh = nhIcmpv6 ∨ nh ≠ 58 ∧ nh ≠ 50 ∧ nh ≠ 51 := by
+      by_cases h58 : nh = 58
+      · exact .inl h58
+      · exact .inr ⟨h58, h50, h51⟩
+    simp only [h51, h50, or_self, false_and, named, ↓reduceIte]
+    exact noIpsec _ rfl
 
 theorem ipv6Walk_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (b : Bytes) :
-    ipv6Walk (protocolConfig6 (hostOf c e4 e6 g4 g6)) b = ipv6Walk Ipv6Walk.C b := by
+    ipv6Walk (protocolConfig6 (hostOf c e4 e6 g4 g6)) b =
+      withoutIpsec (ipv6Walk Ipv6Walk.C b) 6 := by
   unfold ipv6Walk
   split_ifs
   · rfl
   · rfl
   · rw [walkOptions_hostOf]
+    dsimp only
+    split
+    · rename_i e stop
+      unfold withoutIpsec ipsecField
+      split
+      · rename_i field h
+        split at h
+        · rename_i h'; cases h'
+        · rename_i at_ h'; cases h'; exact (Ipv6Walk.walkOptions_stop_ne_ipsec _ _ _ _ _ _ _ stop).elim
+        · cases h
+      · rfl
+    · rfl
   · rw [walkChain_hostOf]
 
 theorem earlyHbhError_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (b : Bytes) :
@@ -832,14 +709,90 @@ theorem earlyHbhError_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g
   · rw [walkOptions_hostOf]
   · rfl
 
+/-- What an IPv6 packet means to this host: nothing when it brings an AH or ESP, else what it
+means to a node with IPsec. -/
 theorem ipv6Meaning_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (b : Bytes) :
-    ipv6Meaning (protocolConfig6 (hostOf c e4 e6 g4 g6)) b = ipv6Meaning Ipv6Walk.C b := by
+    ipv6Meaning (protocolConfig6 (hostOf c e4 e6 g4 g6)) b =
+      match (ipv6Walk Ipv6Walk.C b).result with
+      | .ok (.ipsec _ _) => none
+      | _ => ipv6Meaning Ipv6Walk.C b := by
   unfold ipv6Meaning
   rw [ipv6Walk_hostOf]
+  cases ends : (ipv6Walk Ipv6Walk.C b).result with
+  | error es =>
+    have bad : ∃ es', (withoutIpsec (ipv6Walk Ipv6Walk.C b) 6).result = .error es' := by
+      unfold withoutIpsec
+      split
+      · exact ⟨_, rfl⟩
+      · exact ⟨_, ends⟩
+    obtain ⟨_, bad⟩ := bad
+    simp [bad]
+  | ok tail =>
+    cases tail with
+    | ipsec pr at_ =>
+      have bad : ∃ es', (withoutIpsec (ipv6Walk Ipv6Walk.C b) 6).result = .error es' := by
+        unfold withoutIpsec ipsecField; rw [ends]; exact ⟨_, rfl⟩
+      obtain ⟨_, bad⟩ := bad
+      simp [bad]
+    | upper _ _ | noNext _ | fragmentData _ =>
+      have same : withoutIpsec (ipv6Walk Ipv6Walk.C b) 6 = ipv6Walk Ipv6Walk.C b := by
+        unfold withoutIpsec ipsecField; rw [ends]
+      rw [same]; simp [ends]
 
+/-- The errors an IPv6 packet has at this host: those it has at a node with IPsec but for a
+malformed AH or ESP, and an unrecognized Next Header at the field that names an AH or ESP,
+whole or malformed. -/
 theorem ipv6HasError_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (b : Bytes) (e : Ipv6Error) :
-    Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) b e ↔ Ipv6HasError Ipv6Walk.C b e := by
-  cases e <;> simp [Ipv6HasError, ipv6Walk_hostOf, earlyHbhError_hostOf]
+    Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) b e ↔
+      (Ipv6HasError Ipv6Walk.C b e ∧ ∀ at_, e ≠ .ipsecMalformed at_) ∨
+      (b.length ≥ 40 ∧ v6Version b = 6 ∧ b.length ≥ 40 + v6PacketPayloadLength b ∧
+        ∃ field, ipsecField (ipv6Walk Ipv6Walk.C b) 6 = some field ∧ e = .nextHeaderUnrecognized field) := by
+  by_cases short : e = .truncated ∨ e = .badVersion
+  · rcases short with rfl | rfl <;> simp [Ipv6HasError, earlyHbhError_hostOf]
+  have read : ∀ cfg, Ipv6HasError cfg b e ↔ b.length ≥ 40 ∧ v6Version b = 6 ∧
+      (v6EarlyHbhError cfg b = some e ∨ (b.length ≥ 40 + v6PacketPayloadLength b ∧
+        (e ∈ (ipv6Walk cfg b).soft ∨ ∃ es, (ipv6Walk cfg b).result = .error es ∧ e ∈ es))) := by
+    intro cfg; cases e <;> first | exact Iff.rfl | simp at short
+  have alone := ipv6Walk_ipsecAlone Ipv6Walk.C b
+  have early := earlyHbhError_ne_ipsec Ipv6Walk.C b
+  rw [read, read, earlyHbhError_hostOf, ipv6Walk_hostOf, (withoutIpsec_exts _ _).2]
+  cases ends : ipsecField (ipv6Walk Ipv6Walk.C b) 6 with
+  | none =>
+    have same : withoutIpsec (ipv6Walk Ipv6Walk.C b) 6 = ipv6Walk Ipv6Walk.C b := by
+      unfold withoutIpsec; rw [ends]
+    rw [same]
+    constructor
+    · refine fun h => .inl ⟨h, ?_⟩
+      rintro at_ rfl
+      rcases h.2.2 with h | ⟨-, h | ⟨es, stop, mem⟩⟩
+      · exact early at_ h
+      · exact (alone at_).1 h
+      · obtain rfl := (alone at_).2 es stop mem
+        simp [ipsecField, stop] at ends
+    · rintro (h | ⟨-, -, -, _, h, -⟩)
+      · exact h.1
+      · cases h
+  | some field =>
+    have stop : (withoutIpsec (ipv6Walk Ipv6Walk.C b) 6).result = .error [.nextHeaderUnrecognized field] := by
+      unfold withoutIpsec; rw [ends]
+    rw [stop]
+    constructor
+    · rintro ⟨long, version, h | ⟨whole, h | ⟨es, is, mem⟩⟩⟩
+      · exact .inl ⟨⟨long, version, .inl h⟩, fun at_ x => early at_ (x ▸ h)⟩
+      · exact .inl ⟨⟨long, version, .inr ⟨whole, .inl h⟩⟩, fun at_ x => (alone at_).1 (x ▸ h)⟩
+      · cases is
+        exact .inr ⟨long, version, whole, field, rfl, List.mem_singleton.mp mem⟩
+    · rintro (⟨⟨long, version, h | ⟨whole, h | ⟨es, is, mem⟩⟩⟩, other⟩ | ⟨long, version, whole, _, is, rfl⟩)
+      · exact ⟨long, version, .inl h⟩
+      · exact ⟨long, version, .inr ⟨whole, .inl h⟩⟩
+      · unfold ipsecField at ends
+        rw [is] at ends
+        split at ends
+        · rename_i x; cases x
+        · rename_i x; cases x; exact absurd (List.mem_singleton.mp mem) (other _)
+        · cases ends
+      · cases is
+        exact ⟨long, version, .inr ⟨whole, .inr ⟨_, rfl, List.mem_singleton_self _⟩⟩⟩
 
 /-! ## `quotedUpper` = `chainUpperAt` -/
 

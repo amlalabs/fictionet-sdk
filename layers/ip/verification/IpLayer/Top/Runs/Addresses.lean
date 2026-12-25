@@ -68,7 +68,7 @@ theorem ipNativeRoutedStep_addresses {st st' : IpEvolvedState} {e : IpNativeRout
     | normal _ => obtain ⟨⟨_, _, _, rfl⟩, six⟩ := hs; exact .inr (same rfl six)
     | routed _ _ _ _ => obtain ⟨_, _, _, _, _, _, hst, rfl⟩ := hs; exact .inr (same rfl (Whole.step_six hst))
     | taken _ _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, hst, rfl⟩ := hs; exact .inr (same rfl (takenStep_six hst))
-    | routedWrap4 _ _ _ _ _ _ =>
+    | routedWrap4 _ _ _ _ _ =>
       have kept := ipEvolvedStep_routedWrap4_frame_fields hs
       exact .inr (same kept.2.1 kept.2.2.2.2.2.2 kept.1)
     | routedWrap6 _ _ _ _ =>

@@ -14,15 +14,15 @@ use super::memory::net_sized;
 
 /// A device that owns its frames: those to receive, and those sent.
 #[derive(Clone)]
-struct Port {
+pub struct Port {
     medium: Medium,
-    rx: VecDeque<Vec<u8>>,
+    pub rx: VecDeque<Vec<u8>>,
     sent: Vec<Vec<u8>>,
     frame: Vec<u8>,
 }
 
 impl Port {
-    fn new(medium: Medium) -> Self {
+    pub fn new(medium: Medium) -> Self {
         Self {
             medium,
             rx: VecDeque::new(),
@@ -58,7 +58,7 @@ impl Device for Port {
     }
 }
 
-fn host(device: &mut Port, last: u8) -> OwnedNet {
+pub fn host(device: &mut Port, last: u8) -> OwnedNet {
     let hardware = match device.medium {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         Medium::Ip => HardwareAddress::Ip,
@@ -173,7 +173,7 @@ fn checksum(header: &[u8]) -> [u8; 2] {
 
 /// One fragment of a UDP datagram from 10.0.0.1 port 5000 to 10.0.0.2 port
 /// 5001: the octets of `datagram` from `from`, the last when nothing is left.
-fn fragment(medium: Medium, datagram: &[u8], from: usize, to: usize) -> Vec<u8> {
+pub fn fragment(medium: Medium, datagram: &[u8], from: usize, to: usize) -> Vec<u8> {
     let more = u16::from(to < datagram.len()) << 13;
     let mut ip = vec![0x45, 0];
     ip.extend_from_slice(&(20 + (to - from) as u16).to_be_bytes());
@@ -194,7 +194,7 @@ fn fragment(medium: Medium, datagram: &[u8], from: usize, to: usize) -> Vec<u8> 
 }
 
 /// A UDP datagram whose payload is `payload`, with no checksum.
-fn udp(payload: &[u8]) -> Vec<u8> {
+pub fn udp(payload: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     for word in [5000, 5001, 8 + payload.len() as u16, 0] {
         out.extend_from_slice(&word.to_be_bytes());

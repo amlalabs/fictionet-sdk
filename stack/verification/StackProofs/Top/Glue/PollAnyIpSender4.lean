@@ -1,4 +1,7 @@
-import StackProofs.Top.Glue.PollAnyIpNextHop4
+import IpLayer.Top.Admission.NextHop4
+import StackProofs.Top.Glue.PollEntryIpEvolvedState
+import StackProofs.Top.Glue.PollAnyIpSend
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 
 /-! An IPv4 source the host sends from though it only takes it in.
 

@@ -292,8 +292,8 @@ theorem v4_echo_spec
               have : (65563 : Nat) ≤ Usize.max := by scalar_tac
               omega)
       have hv4s := hsend.run
-      have hlim' := hsend.limit
-      have hnow' := hsend.now
+      have hlim' : h'.limit = s.host.limit := by rw [hsend.kept]
+      have hnow' : h'.now = s.host.now := by rw [hsend.kept]
       have hsend_res := hsend.outcome
       have hdir_run : IpEffect.directEchoReply mem s.host h req data = ok h' := by
         have hsource := IpLayerSendsFrom.sends_from4_local mem s.host hs4 hs4le hs4eq hloc_d
@@ -313,7 +313,7 @@ theorem v4_echo_spec
             v4.send mem s.host (h.destination, h.source) (.V4EchoReply req) data1) = ok h'
           rw [hmost_op', bind_ok, hdata1_op, bind_ok, hv4s]
       rcases hsend_res with ⟨hfail, hinv'⟩ |
-        ⟨nh, f, out, hq⟩
+        ⟨nh, f, out, _, hq, hinv'⟩
       · rcases hfail with hgt_mtu | hnone | hfull
         · omega
         · -- `hop4For = none`: exhibit pure witness `out` via `direct_echo_reply_witness`!
@@ -396,18 +396,16 @@ theorem v4_echo_spec
         · -- Queue full: nothing is queued.
           exact ⟨h', { run := hdir_run, limit_last := congrArg icmp.Limit.last hlim', now_kept := hnow', outcome := Or.inl ⟨hfull, hinv'⟩ }⟩
       · -- Reply frame `f` queued!
-        have hcar := hq.carries
-        have hwhole_o := hq.whole
+        have hcar := hq.carries.carries (by omega)
+        have hwhole_o := hq.unfragmented
         have hihl_o := hq.ihl_eq
-        have htos_o := hq.tos_zero
         have htot_o := hq.total_length_eq
         have httl_o := hq.ttl_eq
         have hpr_o := hq.protocol_icmp
         have hsrc_o := hq.src_eq
         have hdst_o := hq.dst_eq
         have hx_o := hq.payload_encodes
-        have hf_len := hq.frame_length_eq
-        have hinv' := hq.inv
+        have hf_len := hq.length_eq
         have hms_o := hmay_send_of h.source out hnf httl_o hsrc_o hdst_o
         have hmay_o := hms_o.may_send
         have hndir_o := hms_o.dst_not_directed_broadcast

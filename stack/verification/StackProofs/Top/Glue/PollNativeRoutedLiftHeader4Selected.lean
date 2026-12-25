@@ -202,7 +202,7 @@ theorem ipNativeRouted_firstHop4_selected
       RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, ← u32_from_be_bytes_wire]
   rw [key, senderOf_v4 source destination]
   exact firstHop4_sender (firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed inv.paths
-    inv.redirUsable noStale selected noRow _ _ _ hop)
+    (redirUnicast_of_host inv.redirGateway) noStale selected noRow _ _ _ hop)
 
 /-- One event from a step under the selected IPv4 row of the reached state, at the host with the
 source of the request among its own. -/

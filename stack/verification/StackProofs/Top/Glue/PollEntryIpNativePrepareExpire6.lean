@@ -182,7 +182,7 @@ theorem ipNativeEvolvedInv_end_slot6
       agedLe := by rw [hnow1]; simpa [Whole.State.owe] using hinv_eff.agedLe
       slotsFrozen := by show (q.owe q.paths owe).slots = r1.count.val; rw [hfree_post.count_eq]; simpa [Whole.State.owe] using hinv.slotsFrozen
       ringFrozen := by show (q.owe q.paths owe).ring = h1.icmp.count.val; rw [hcore.icmp_count]; simpa [Whole.State.owe] using hinv.ringFrozen
-      dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hfree_post.data_max_eq]; exact hinv.dataRoom
+      dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20 ∧ (1280 ≤ c.mtu.val → 1460 ≤ r1.data_max.val); rw [hfree_post.data_max_eq]; exact hinv.dataRoom
       reassemblyData4 := by show (q.owe q.paths owe).reassembly_data4 = some r1.data_max.val; rw [hfree_post.data_max_eq]; simpa [Whole.State.owe] using hinv.reassemblyData4
       sound := fun k0 r0 hm0 => hinv.sound k0 r0 (List.mem_filter.mp hm0).1
       v4Live := fun s0 d0 p0 i0 r0 hm0 => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1

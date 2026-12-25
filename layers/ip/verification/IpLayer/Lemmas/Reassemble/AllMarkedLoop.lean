@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.Reassemble.AnyMarkedLoop
-import IpLayer.Inv.Reasm
+import IpLayer.Lemmas.Reassemble.HoldsFirst
 
 /-! # Reassembly against RFC 3168 section 5.3 and `RfcFormIpHost.Whole`
 
@@ -258,12 +258,7 @@ theorem slotMatches_of_mem_eq {cfg : HostConfig} {dataMax : Nat} {bs bs' : Slice
   have hG := hm.gathering hg
   refine { hG with blocks_marked := ?_, data_held := ?_, zero_kept := ?_ }
   · intro b hb; rw [hblk b hb]; exact hG.blocks_marked b hb
-  · intro pos hcov
-    obtain ⟨f, hf, hfs, hfe⟩ := hcov
-    have hpos_lt : pos < dataMax := by
-      have := (hG.fragments_ok f hf).2.2.1; omega
-    obtain ⟨f', hf', u, hu, hfb⟩ := hG.data_held pos ⟨f, hf, hfs, hfe⟩
-    exact ⟨f', hf', u, by rw [hdata pos hpos_lt]; exact hu, hfb⟩
+  · exact hG.data_held.same (fun f hf => (hG.fragments_ok f hf).2.2.1) hdata
   · intro z hz
     obtain ⟨hpos, hle128, hlg, hhdr⟩ := hG.zero_kept z hz
     refine ⟨hpos, hle128, hlg, ?_⟩

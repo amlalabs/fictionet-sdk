@@ -169,18 +169,6 @@ theorem IpNativeEvolvedRel.set_acquiring4_step
       show s.host.now.val = _
       rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩
 
-theorem ipNativeEvolvedRel_acquireStep
-    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : StartSix) (ctor : Whole.State → Prop) :
-    IpAcquireStep
-      (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
-        Ip.set_acquiring4 (ipMem R MB) ip (acquiringEnabled link.medium active))
-      (fun (link : StackDriven.LinkState) active => acquiringEnabled link.medium active)
-      (fun active => IpEvolvedEv.normal (.setAcquiring4 active))
-      RfcFormIpReading.IpCall.acquiring
-      (IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) :=
-  fun link _ _ _ active rel => rel.set_acquiring4_step (acquiringEnabled link.medium active)
-
 theorem ipNativeEvolvedRel_call_maxSizes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -634,7 +622,6 @@ theorem ipNativeEvolvedRel_admittedClockSpec
 end NativeOrdinaryAndAdmitted
 
 #print axioms IpNativeEvolvedRel.set_acquiring4_step
-#print axioms ipNativeEvolvedRel_acquireStep
 #print axioms ipNativeEvolvedRel_call_maxSizes
 #print axioms ipNativeEvolvedRel_call_pathTooBig
 #print axioms ipNativeEvolvedRel_call_spec

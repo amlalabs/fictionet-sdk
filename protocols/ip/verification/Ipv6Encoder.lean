@@ -205,7 +205,7 @@ theorem ipv6_encoder_contract {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6C
     obtain ⟨q, hq, hexts, hbody, henc⟩ := encodes_of_sendable cfg (wire (r.2.val.take n.val))
       _ header.next_header.val (pairs headers.val (wire backing.val)) (wire body.val) rfl hblen hbdrop
       fv (by rw [fpl, hwb]; rfl) fnh hlink hshape (by rw [hwb]; exact hsend)
-    have hh := meaning_header cfg _ q hq
+    have hh := meaning_header cfg.withIpsec _ q hq
     have htc := header.traffic_class.hBounds
     have hhl := header.hop_limit.hBounds
     have hnh8 := header.next_header.hBounds

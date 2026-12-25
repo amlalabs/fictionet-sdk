@@ -138,7 +138,7 @@ theorem Clean6.dropped {loopback : Bool} (here : ToHost cfg p) : ¬ Dropped6 cfg
   · rw [clean.destination.1] at h; cases h.2
   · unfold OverPadded6 at h; rw [same.overPadded, clean.padded] at h; cases h
   · exact clean.next (same.walked p ▸ h)
-  · exact absurd h (Nat.not_le.mpr clean.size)
+  · exact absurd h.1 (Nat.not_le.mpr clean.size)
 
 theorem Clean6.stops (e : Ipv6Error) : ¬ Stops6 cfg p e := fun h => clean.errors same e h.1
 

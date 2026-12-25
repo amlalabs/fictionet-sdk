@@ -1,16 +1,9 @@
 import StackProofs.Top.Glue.PollPublicRouteLifecycleSequence
 import StackProofs.Top.Glue.PollDeferredRouteTrace
 
-/-! # Deferred-route staged sequence replay over `AdmittedRouteLifecycleStagedLive`
+/-! # One call of a deferred-route sequence over `AdmittedRouteLifecycleStagedLive`
 
-Reuses `RouteLifecycleBatchLaws`, `AdmittedRouteLifecycleStagedLive`,
-`routeLifecycle_staged_outer_stack_configure`, and
-`AdmittedPollStepReceipts.of_route_lifecycle_staged` to replay arbitrary
-`PublicDeferredRouteSequence` traces (interleaved immediate `configure`,
-deferred `set_addressing`, and native `poll` calls) without requiring
-`changed = false` on entry, discharging `stack_configure_native_readback`
-automatically at every commit point to produce six-branch
-`PublicDeferredRouteSequenceObservations` on the original driver. -/
+`InterfaceOf.configure` and `InterfaceOf.set_addressing` keep the staged lifecycle relation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link fictionet_layer_ip
@@ -157,172 +150,9 @@ theorem deferredRoute_iface_set_addressing_step
       stateInv.startLive.1.lastNowLeMax, stateInv.startLive.1.udpSources⟩,
       stateInv.startLive.2.1, stateInv.startLive.2.2.1, stateInv.startLive.2.2.2⟩
 
-/-- Replay any `PublicDeferredRouteSequence` from a live staged state,
-preserving `PollLiveStateByRows` over `AdmittedRouteLifecycleStagedLive` and
-producing the full six-branch `PublicDeferredRouteSequenceObservations` on the
-original driver (with zero `ExactTxGrant` premise). -/
-theorem admitted_deferred_route_sequence_replay
-    {deviceMtu : U32} {bundleInitial initial : Layers} {socketPred : Socks → Prop}
-    {bundle : AdmittedClockJoinedBundle R MB tcp udp
-      (tcpHostApiWithSettleOn Tcp deviceMtu)
-      (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (laws : RouteLifecycleBatchLaws R MB tcp udp deviceMtu false Rel₁ Rel₂ Rel₃ Rel₄ socketPred)
-    (hInvPred : UdpCountInvariant socketPred)
-    (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (copyValid : ∀ {source copied : Stack R MB} {log history},
-      Rel₂ source.ip log history → Stack.copied source = ok copied → StackUdpSourcesValid copied)
-    (ipReadback : ∀ {ip log history},
-      Rel₂ ip log history → IpNativeLiveBounds ip ∧ ∃ frames, Owes (ipMem R MB) ip.host.icmp frames)
-    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
-    (ipHeaderBound : b₂ ≤ U32.max)
-    (linkMediumStable : ∀ {before after log₁ hist₁ log₂ hist₂},
-      Rel₁ before log₁ hist₁ → Rel₁ after log₂ hist₂ → after.medium = before.medium)
-    (ipPayloadFits : ∀ {ip log history}, Rel₂ ip log history → IpPayloadFitsMtu ip)
-    (bareIpMtus : ∀ {link ip l₁ h₁ l₂ h₂}, link.medium = .Ip →
-      Rel₁ link l₁ h₁ → Rel₂ ip l₂ h₂ →
-      link.device_mtu.val = ip.host.config.mtu.val ∧ link.nd.link_mtu.val = ip.host.config.mtu.val)
-    (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
-      link.medium = fictionet_layer_link.Medium.Ethernet →
-      Rel₁ link log history → LinkLayerArp.LinkCoherent link)
-    {start out : State} {acts : List PublicDeferredRouteAction}
-    {control : Control} {joined : Layers}
-    (stateInv : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
-      (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws socketPred)
-      initial start.ifaceState start.sockets control joined)
-    (seq : PublicDeferredRouteSequence driver tcp udp start acts out) :
-    ∃ controlOut final,
-      PublicDeferredRouteSequenceObservations driver tcp udp start acts out ∧
-      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
-        (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws socketPred)
-        initial out.ifaceState out.sockets controlOut final ∧
-      RelatedByRows TcpRows out.ifaceState out.sockets controlOut final ∧
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial final ∧
-      socketPred out.sockets ∧
-      ∃ g₂ h₂, Rel₂ final.lower.upper g₂ h₂ := by
-  let receipts := AdmittedPollStepReceipts.of_route_lifecycle_staged
-    (driver := trimmedDriver driver) (bundle := bundle) (initial := initial)
-    laws hInvPred tcpRows udpRows entries copyValid sizeBound ipHeaderBound
-    (fun t => trimmedDriver_exactTxGrant driver t)
-    linkMediumStable ipPayloadFits bareIpMtus ethCoherent
-  induction seq generalizing control joined with
-  | nil s =>
-    have hIpEq : joined.lower.upper = s.ifaceState.stack.ip := by rw [stateInv.related.2]; rfl
-    obtain ⟨g₂, h₂, hIp⟩ := emptyRoutes_staged_outer_ip_live stateInv.startLive.2.2.2 hIpEq
-    exact ⟨control, joined, .nil s, stateInv, stateInv.related, stateInv.prior,
-      stateInv.startLive.2.2.1, g₂, h₂, by rwa [hIpEq]⟩
-  | @cons s₁ s₂ s₃ act rest step _ ih =>
-    have hIpEq : joined.lower.upper = s₁.ifaceState.stack.ip := by rw [stateInv.related.2]; rfl
-    obtain ⟨_, _, hIpLive⟩ := emptyRoutes_staged_outer_ip_live stateInv.startLive.2.2.2 hIpEq
-    obtain ⟨hBounds, frames, hOwed⟩ := ipReadback hIpLive
-    have hHeadObs := public_deferred_route_step_observation_of_step hBounds hOwed step
-    cases step with
-    | configure addressing applied ran devEq sockEq =>
-      obtain ⟨midJ, midState⟩ := deferredRoute_iface_configure_step laws stateInv copyValid ran
-      rw [← sockEq] at midState
-      obtain ⟨cOut, fin, tailObs, finState, finRows, finReach, finPred, finIp⟩ := ih midState
-      exact ⟨cOut, fin, .cons hHeadObs tailObs, finState, finRows, finReach, finPred, finIp⟩
-    | setAddressing addressing ran devEq sockEq =>
-      have midState := deferredRoute_iface_set_addressing_step stateInv ran
-      rw [← sockEq] at midState
-      obtain ⟨cOut, fin, tailObs, finState, finRows, finReach, finPred, finIp⟩ := ih midState
-      exact ⟨cOut, fin, .cons hHeadObs tailObs, finState, finRows, finReach, finPred, finIp⟩
-    | poll timestamp answer ran =>
-      obtain ⟨cMid, jMid, _, _, midState, _, _, _⟩ :=
-        admitted_public_poll_step_of_receipts (deviceMtu := deviceMtu) tcpRows
-          (fun r => with_addressed_config_api r false) receipts stateInv
-          (poll_trimmed_of_native (start := s₁) (out := s₂) ran)
-      obtain ⟨cOut, fin, tailObs, finState, finRows, finReach, finPred, finIp⟩ := ih midState
-      exact ⟨cOut, fin, .cons hHeadObs tailObs, finState, finRows, finReach, finPred, finIp⟩
-
-/-- Replay any `PublicDeferredRouteSequence` followed by a real `InterfaceOf.poll`
-from a live staged state, returning BOTH the chronological six-branch
-observations AND the full unpacked four-layer `AdmittedLayerStatesLive`,
-`Machines.Calls.Joined`, and `JoinedPairRecorded` invariants at the end of the
-poll. -/
-theorem admitted_deferred_route_sequence_then_poll_replay
-    {deviceMtu : U32} {bundleInitial initial : Layers} {socketPred : Socks → Prop}
-    {bundle : AdmittedClockJoinedBundle R MB tcp udp
-      (tcpHostApiWithSettleOn Tcp deviceMtu)
-      (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (laws : RouteLifecycleBatchLaws R MB tcp udp deviceMtu false Rel₁ Rel₂ Rel₃ Rel₄ socketPred)
-    (hInvPred : UdpCountInvariant socketPred)
-    (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    (copyValid : ∀ {source copied : Stack R MB} {log history},
-      Rel₂ source.ip log history → Stack.copied source = ok copied → StackUdpSourcesValid copied)
-    (ipReadback : ∀ {ip log history},
-      Rel₂ ip log history → IpNativeLiveBounds ip ∧ ∃ frames, Owes (ipMem R MB) ip.host.icmp frames)
-    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
-    (ipHeaderBound : b₂ ≤ U32.max)
-    (linkMediumStable : ∀ {before after log₁ hist₁ log₂ hist₂},
-      Rel₁ before log₁ hist₁ → Rel₁ after log₂ hist₂ → after.medium = before.medium)
-    (ipPayloadFits : ∀ {ip log history}, Rel₂ ip log history → IpPayloadFitsMtu ip)
-    (bareIpMtus : ∀ {link ip l₁ h₁ l₂ h₂}, link.medium = .Ip →
-      Rel₁ link l₁ h₁ → Rel₂ ip l₂ h₂ →
-      link.device_mtu.val = ip.host.config.mtu.val ∧ link.nd.link_mtu.val = ip.host.config.mtu.val)
-    (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
-      link.medium = fictionet_layer_link.Medium.Ethernet →
-      Rel₁ link log history → LinkLayerArp.LinkCoherent link)
-    {start mid out : State} {acts : List PublicDeferredRouteAction}
-    {timestamp : time.Instant} {answer : iface.PollResult}
-    {control : Control} {joined : Layers}
-    (stateInv : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
-      (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws socketPred)
-      initial start.ifaceState start.sockets control joined)
-    (seq : PublicDeferredRouteSequence driver tcp udp start acts mid)
-    (polled : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
-      ok (answer, out.toTuple)) :
-    ∃ controlOut final,
-      PublicDeferredRouteSequenceObservations driver tcp udp start acts mid ∧
-      PublicDeferredRouteStepObservation driver tcp udp mid (.poll timestamp answer) out ∧
-      PublicDeferredRouteSequenceObservations driver tcp udp start
-        (acts ++ [.poll timestamp answer]) out ∧
-      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
-        (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws socketPred)
-        initial out.ifaceState out.sockets controlOut final ∧
-      RelatedByRows TcpRows out.ifaceState out.sockets controlOut final ∧
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial final ∧
-      socketPred out.sockets ∧
-      AdmittedLayerStatesLive bundle final ∧
-      ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
-        Rel₁ final.lower.lower g₁ h₁ ∧ Rel₂ final.lower.upper g₂ h₂ ∧
-        Rel₃ final.upper.first g₃ h₃ ∧ Rel₄ final.upper.second g₄ h₄ ∧
-        Machines.Calls.Joined r₁ rd₁ r₂ rd₂ g₁ h₁ g₂ h₂ ∧
-        JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ rd₂ r₃ rd₃ r₄ rd₄ ipUpRouted
-          final.upper.first_number final.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
-  obtain ⟨cMid, jMid, preObs, midState, _, _, _, _, _, midIp⟩ :=
-    admitted_deferred_route_sequence_replay laws hInvPred tcpRows udpRows entries copyValid
-      ipReadback sizeBound ipHeaderBound linkMediumStable ipPayloadFits bareIpMtus ethCoherent
-      stateInv seq
-  have hMidIpEq : jMid.lower.upper = mid.ifaceState.stack.ip := by rw [midState.related.2]; rfl
-  rw [hMidIpEq] at midIp
-  obtain ⟨hBounds, frames, hOwed⟩ := ipReadback midIp
-  have hPollObs := public_deferred_route_step_observation_of_step hBounds hOwed
-    (.poll timestamp answer polled)
-  let receipts := AdmittedPollStepReceipts.of_route_lifecycle_staged
-    (driver := trimmedDriver driver) (bundle := bundle) (initial := initial)
-    laws hInvPred tcpRows udpRows entries copyValid sizeBound ipHeaderBound
-    (fun t => trimmedDriver_exactTxGrant driver t)
-    linkMediumStable ipPayloadFits bareIpMtus ethCoherent
-  obtain ⟨cOut, fin, _, _, finState, _, _, finLive⟩ :=
-    admitted_public_poll_step_of_receipts (deviceMtu := deviceMtu) tcpRows
-      (fun r => with_addressed_config_api r false) receipts midState
-      (poll_trimmed_of_native (start := mid) (out := out) polled)
-  exact ⟨cOut, fin, preObs, hPollObs, preObs.append (.cons hPollObs (.nil _)),
-    finState, finState.related, finState.prior, finState.startLive.2.2.1, finLive, finLive.unpacked⟩
-
 end DeferredRouteSequenceReplay
 
 #print axioms deferredRoute_iface_configure_step
 #print axioms deferredRoute_iface_set_addressing_step
-#print axioms admitted_deferred_route_sequence_replay
-#print axioms admitted_deferred_route_sequence_then_poll_replay
 
 end StackGlue.Poll

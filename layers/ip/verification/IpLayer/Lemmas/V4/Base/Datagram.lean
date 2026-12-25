@@ -2,6 +2,7 @@ import IpLayer.Lemmas.SpecFields.Coherent
 import IpLayer.Lemmas.SpecFields.WireFacts
 import IpLayer.Lemmas.SpecFields.QuotedCarrier
 import DatagramsInterface.Effect.ErroredMessage
+import IpLayer.Lemmas.V4.Base.Acquired4
 import IpLayer.Lemmas.V4.Base.V4Send
 import IpLayer.Lemmas.SpecFields.Read4
 import IpLayer.Lemmas.SpecFields.Accept4

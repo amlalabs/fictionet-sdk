@@ -1,6 +1,6 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
-import StackProofs.Effect.CutEnds
+import IpLayer.Top.Error4.Whole
+import IpLayer.Top.Routed.PathsHop
 
 /-! Selected-row IPv4 first-hop soundness and refusal completeness without
 universal broadcast-tie disjointness, ordered ICMPv4 Time Exceeded outcome
@@ -43,7 +43,7 @@ theorem orderedFirstHopWithStatic_of_orderedHop4_some
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
-    (hPaths : ConfiguredPaths c (redirOf s.host) paths)
+    (hPaths : RoutedPaths c (redirOf s.host) paths)
     (hRedir : RedirUnicast e4 (redirOf s.host))
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) paths)
     {now : U64} {src dst nh : U32} {tos : U8} {selected : Option U32}
@@ -71,7 +71,7 @@ theorem orderedFirstHopWithStatic_of_orderedHop4_some
         | some nh' => obtain ⟨_, _, w, _⟩ := hord; have := w.idx_lt; simp at this
       subst hsel
       have hfh : FirstHop (hostOf c e4 e6 g4 g6) paths k (natBytes 4 nh.val) :=
-        (ConfiguredPaths.firstHop4_iff c e4 e6 g4 g6 (redirOf s.host) paths hPaths src dst tos (natBytes 4 nh.val)).mpr
+        (RoutedPaths.firstHop4_iff c e4 e6 g4 g6 (redirOf s.host) paths hPaths src dst tos (natBytes 4 nh.val)).mpr
           ⟨nh, hhop, rfl⟩
       have hlift : ∀ hop, FirstHop (hostOf c e4 e6 g4 g6) paths k hop →
           FirstHopWithStatic (hostOf c e4 e6 g4 g6) [] r6 paths now.val k hop := by
@@ -128,7 +128,7 @@ theorem not_orderedFirstHopWithStatic_of_orderedHop4_none
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
-    (hPaths : ConfiguredPaths c (redirOf s.host) paths)
+    (hPaths : RoutedPaths c (redirOf s.host) paths)
     (hRedir : RedirUnicast e4 (redirOf s.host))
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) paths)
     {now : U64} {src dst : U32} {tos : U8} {selected : Option U32}
@@ -152,7 +152,7 @@ theorem not_orderedFirstHopWithStatic_of_orderedHop4_none
       | static4 _ _ _ _ matched => simp [LongestPrefixRoute4] at matched
       | static6 _ hv6 => cases hv6
       | byDefault _ rem noEnt _ listed usable legal => exact .byDefault hop rem noEnt listed usable legal
-    have none4 := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) paths hPaths src dst tos
+    have none4 := RoutedPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) paths hPaths src dst tos
     rw [show hop4For c e4 (redirOf s.host) src dst tos = none from hnone] at none4
     exact none4 ⟨hop, hfh0⟩
   · have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
@@ -240,7 +240,7 @@ theorem no_orderedExpire4ReplyOk_of_all_none
   have hkey_f0 : Whole.key4 f0.bytes = ⟨false, natBytes 4 e_src.address.val, natBytes 4 srcU.val, 0⟩ := by
     have hcar0 : ∃ d, Carries4 d f0 ∧ d.header.src = out.header.src ∧ d.header.dst = out.header.dst := by
       rcases hcar with ⟨f1, rfl, hc1, _⟩ | ⟨_, dgs, hfrag, hlen, hzip⟩
-      · simp only [List.mem_singleton] at hf0_mem; subst hf0_mem; exact ⟨part, hc1, (StackEffect.ends_of_cut hcut).1, (StackEffect.ends_of_cut hcut).2⟩
+      · simp only [List.mem_singleton] at hf0_mem; subst hf0_mem; exact ⟨part, hc1, (IpLayerTop.ends_of_cut hcut).1, (IpLayerTop.ends_of_cut hcut).2⟩
       · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hf0_mem
         have hjl : j < dgs.length := by omega
         have hmem_zip : (dgs[j]'hjl, fs[j]'hj) ∈ dgs.zip fs := by
@@ -250,7 +250,7 @@ theorem no_orderedExpire4ReplyOk_of_all_none
         have hcf := (hzip _ hmem_zip).1
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hsrc_f, hdst_f, _⟩ :=
           hfrag.2.2.2.2.2 j (dgs[j]'hjl) (List.getElem?_eq_getElem hjl)
-        exact ⟨dgs[j]'hjl, hcf, hsrc_f.trans (StackEffect.ends_of_cut hcut).1, hdst_f.trans (StackEffect.ends_of_cut hcut).2⟩
+        exact ⟨dgs[j]'hjl, hcf, hsrc_f.trans (IpLayerTop.ends_of_cut hcut).1, hdst_f.trans (IpLayerTop.ends_of_cut hcut).2⟩
     obtain ⟨d0, hd0_car, hd0_src, hd0_dst⟩ := hcar0
     rw [key4_of_carries4 hd0_car]; unfold Whole.key4Datagram
     have htos_d : d0.header.tos.toNat = 0 := by rw [← hd0_car.2, hf0_tos]
@@ -289,7 +289,7 @@ inductive OrderedTimeExceededOutcome
           ⟨false, natBytes 4 from_.val, natBytes 4 to_.val, 0⟩ (natBytes 4 nh.val))
       (frameHop : f.nextHop = natBytes 4 nh.val)
       (frameLen : f.bytes.length = 28 + data.length) (frameTos : f.tos = 0)
-      (carries : StackEffect.CarriesCut c.mtu.val quote out f) (whole : Ipv4Whole out)
+      (carries : IpLayerTop.CarriesCut c.mtu.val quote out f) (whole : Ipv4Whole out)
       (srcEq : out.header.src = from_.bv) (dstEq : out.header.dst = to_.bv)
       (encodes : Icmp4Encodes (.timeExceeded 1 (wire quote.val)) out.payload)
 
@@ -388,7 +388,7 @@ theorem native_v4_send_time_exceeded_ordered_outcome
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (from_ to_ : U32) (quote data : Slice U8) (sent : StackEffect.QuoteSent c.mtu.val quote data)
+    (from_ to_ : U32) (quote data : Slice U8) (sent : IpLayerTop.QuoteSent c.mtu.val quote data)
     (fits : 28 + data.length ≤ c.mtu.val)
     (hquote_ok : (wire quote.val).length ≥ 20 ∧ v4Version (wire quote.val) = 4 ∧
       v4Ihl (wire quote.val) ≥ 5 ∧ (wire quote.val).length ≥ v4HeaderLen (wire quote.val))

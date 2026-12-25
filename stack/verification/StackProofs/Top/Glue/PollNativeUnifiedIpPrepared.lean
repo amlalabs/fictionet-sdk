@@ -214,6 +214,9 @@ theorem ipNativeUnifiedRel_prepared_emit_quiet
       lt1280NoV6 := related.lt1280NoV6
       v6_entries := by show ReasmV6Inv _ afterSh.q.reasm; rw [hReasmSh']; exact related.v6_entries
       kept := hKept
+      control := related.control.after (.snoc (log := [_]) (.snoc (log := []) (.nil rfl) step1) stepAge)
+      left := related.left.append (by simp)
+      errors := related.errors_after
       now_eq := by
         change sSh'.host.now.val = r.latest (l ++ [ev, ageEvent])
         have hLatest : r.latest [ev, ageEvent] = effVal := by
@@ -335,6 +338,9 @@ theorem ipNativeUnifiedRel_prepared_unsent_quiet
     lt1280NoV6 := fun hLt => by rw [hSix']; exact related.lt1280NoV6 hLt
     v6_entries := by show ReasmV6Inv _ nextSh.q.reasm; rw [hReasm']; exact related.v6_entries
     kept := hKept
+    control := related.control.step step
+    left := related.left.append (by simp)
+    errors := related.errors_after
     now_eq := by
       rw [hNowEq, related.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
     aged := by show nextSh.q.aged = s'.host.now.val; rw [hAged', hNowEq]; exact related.aged }⟩,

@@ -4,6 +4,7 @@ import CallTime
 import IpLayer.Lemmas.Wire
 import IpLayer.Effect.Constants
 import IpLayer.Top.HostReading
+import IpLayer.Lemmas.Arrive.HostMoves
 
 /-! # The IP layer's host configuration and routing, in `rfc/ip`'s terms
 
@@ -766,3 +767,37 @@ theorem is_unicast6_spec (a : U128) :
             fun e => h255 (by rw [← h1, e]; rfl)⟩
 
 end IpLayerHost
+
+/-! ### What these calls may do to the host -/
+
+namespace IpLayerMoves
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+
+theorem host_tick_moves {t : U64} (ran : Host.tick mem h now = ok (t, h')) :
+    HostMoves now h h' ∧ t = h'.now := by
+  unfold Host.tick at ran
+  obtain ⟨read, time, ran⟩ := Library.bind_ok_inv ran
+  have le := call_time_le time
+  split at ran
+  · rename_i later
+    have later : h.now.val < read.val := later
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+    exact ⟨.to_clock (by omega) (by omega), rfl⟩
+  · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+    exact ⟨.refl _, rfl⟩
+
+theorem host_tick_then {a b c : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {t : U64}
+    (tick : Host.tick mem a now = ok (t, b)) (next : HostMoves t b c) : HostMoves now a c := by
+  obtain ⟨first, rfl⟩ := host_tick_moves tick
+  exact first.trans (next.at_time (by omega))
+
+theorem host_link_parameters_moves {l : fictionet_interface_packets.LinkParameters}
+    (ran : Host.link_parameters mem h l = ok h') : HostMoves now h h' := by
+  walk ran h'
+  unfold Host.link_parameters
+  answer_steps <;> exact .same rfl rfl ⟨rfl, rfl⟩
+
+end IpLayerMoves

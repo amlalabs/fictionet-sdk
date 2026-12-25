@@ -1,7 +1,8 @@
-import StackProofs.Top.Glue.PollAnyIpTakes
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.Host.Route6For
 import IpLayer.Top.NotOwnAnswer6
+import IpLayer.Top.Admission.Takes
+import StackProofs.Top.Glue.PollNativeIpAdmissionView
 
 /-! The source rule of a transport's SEND with `any_ip` on or off: IP makes a header from an
 address the host holds and from one it takes in, and from no other; never from a broadcast
@@ -22,7 +23,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 TTL that is not 0: from an address the host holds, by the ordinary rule; from one it only
 takes in, by the rule of `header_any_ip4`; from any other, and from a broadcast address of
 the host's networks, refused. -/
-theorem IpAdmissionReads.header4_source {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+theorem _root_.IpLayerTop.IpAdmissionReads.header4_source {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) {send : fictionet_interface_datagrams.IpSend U32 Unit}
     {s d : Std.Array U8 4#usize} {answer : _}
@@ -83,7 +84,7 @@ theorem IpAdmissionReads.header4_source {mem : memory.Memory M A4 A6 R4 R6 Sl Re
 /-- The IPv6 route of a SEND from a source that is not `::`: the host's next hop from an
 address it holds or takes in; from any other it waits while the link tests that address,
 and is refused when it does not. -/
-theorem IpAdmissionReads.lookup6_source {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+theorem _root_.IpLayerTop.IpAdmissionReads.lookup6_source {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) {source destination : U128}
     {answer : core.result.Result (Option fictionet_core.addresses.Address)

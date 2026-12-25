@@ -5,12 +5,31 @@
 - **Does** The host uses a fixed number of reassembly slots and a fixed
   amount of storage per slot. A fragment that needs a new slot is dropped
   when every slot is in use. An incoming fragment cannot evict another
-  datagram from a live slot.
+  datagram from a live slot. A fragment of a datagram that already has a
+  slot is still taken; Linux at its memory limit drops that one too.
 - **RFC 1122 section 3.3.2** Specifies the minimum datagram size a host
   must be able to reassemble and discusses memory used by reassembly.
 - **Kind** Adds a limit.
 - **Why** The configured storage bounds the memory used by incomplete
   datagrams.
+- **Goes away** No.
+
+## Some IPv6 fragments are discarded in silence
+
+- **Does** The host discards an IPv6 fragment that carries no data, one whose
+  Fragment header starts past octet 128 of its packet, and one whose data ends
+  past what a reassembly slot holds. No ICMPv6 message goes about it. On a link
+  with an MTU of 1280 or more a slot holds a packet of 1500 octets, so only a
+  larger packet is discarded for its size. With a smaller MTU, which RFC 8200
+  does not allow for IPv6, a slot may hold less.
+- **RFC 8200 section 5** "A node must be able to accept a fragmented packet
+  that, after reassembly, is as large as 1500 octets." Section 4.5 says nothing
+  about a fragment without data or about how long the headers before the
+  Fragment header may be: the 128 octets are the host's own limit.
+- **Kind** Adds a limit.
+- **Why** A slot has 128 octets for the headers and a fixed amount for the
+  data. Linux discards a fragment without data too, and its datagram with it
+  (`ip6_frag_queue`).
 - **Goes away** No.
 
 ## Ordinary links reject packets sourced from an assigned IPv4 address
@@ -35,6 +54,23 @@
   and reversing a completed source route in an Echo Reply.
 - **Kind** Departs.
 - **Why** The host uses the Linux default that rejects IPv4 source routes.
+- **Goes away** No.
+
+## An expired reassembly ends at the next call that looks for it
+
+- **Does** The host has no timer of its own. A reassembly whose deadline has
+  come ends when a fragment of the same datagram arrives, when a fragment
+  arrives whose datagram has no reassembly (then every expired one ends, of
+  both families, whether or not a slot is free), or at the next poll. It is
+  discarded, and its Time Exceeded is queued then if fragment zero had come.
+  The message is lost when the queue has no room for it.
+- **RFC 1122 section 3.3.2** "If this timeout expires, the
+  partially-reassembled datagram MUST be discarded and an ICMP Time Exceeded
+  message sent to the source host (if fragment zero has been received)."
+  RFC 8200 section 4.5 asks the same.
+- **Kind** Chooses the moment.
+- **Why** The caller brings the time with each call. Linux ends each one by
+  its own timer (`ip_expire`, `ip6_frag_expire`).
 - **Goes away** No.
 
 ## No Time Exceeded goes about an ICMP message Linux counts as an error
@@ -222,6 +258,42 @@
   or cut-short Hop-by-Hop headers silently.
 - **Goes away** No.
 
+## A fault in an IPv6 packet that came in fragments is not reported while every place for an owed message is taken
+
+- **Does** When a packet that came whole has a fault that calls for an ICMPv6
+  error, the host first drops the owed messages at the front that are now too
+  long for their path, and reports the fault in a place that gets free. For a
+  packet put together from fragments it drops nothing: with every place taken
+  the fault is not reported, and the messages that can no longer be sent stay
+  until the next call that drops them.
+- **RFC 8200 section 4.2** For an unrecognized option whose type begins with
+  10: "discard the packet and, regardless of whether or not the packet's
+  Destination Address was a multicast address, send an ICMP Parameter Problem,
+  Code 2, message to the packet's Source Address, pointing to the unrecognized
+  Option Type."
+- **Kind** Adds a limit.
+- **Why** Ours: the memory for owed messages is fixed, and only an Echo Request
+  in fragments makes room so far. IPv4 has no such difference: it reports no
+  fault in the header or options of a datagram, whole or in fragments.
+- **Goes away** Yes, with #1251.
+
+## On a link of fewer than 1280 octets no owed message is dropped to make room
+
+- **Does** When an Echo Request in fragments finds every place for an owed
+  message taken, the host drops the messages at the front that are now too long
+  for their path. On a link of fewer than 1280 octets there are none: no path
+  is taken to carry less than the link does, and no owed message is longer than
+  the link. So nothing is dropped, and the request gets no reply until a place
+  is free.
+- **RFC 8201 section 4** "A node must not reduce its estimate of the Path MTU
+  below the IPv6 minimum link MTU on receipt of a Packet Too Big message."
+  **RFC 8200 section 5** Requires an MTU of 1280 octets or more of every link
+  that carries IPv6.
+- **Kind** Adds a limit.
+- **Why** Ours: the memory for owed messages is fixed. IPv4 can run on such a
+  link; IPv6 cannot.
+- **Goes away** No.
+
 ## Setting an IPv6 address on a link under 1280 octets refuses the whole list
 
 - **Does** `set_ip_addrs` refuses any address list containing an IPv6 address
@@ -281,4 +353,21 @@
   - silent drop on `bad:` (`kfree_skb_reason(skb, SKB_DROP_REASON_IP_INHDR); return false;`),
     preserving earlier option errors while silently discarding violations at or
     after the limit.
+- **Goes away** No.
+
+## No Parameter Problem about an octet the 32-bit Pointer cannot name
+
+- **Does** When the octet in error of an IPv6 jumbogram is 2^32 octets or more
+  from the start of the packet, the host discards the packet and sends no
+  ICMPv6 Parameter Problem. For an octet before that the message is sent as
+  usual.
+- **RFC 8200 section 4.4** "If Segments Left is non-zero, the node must discard
+  the packet and send an ICMP Parameter Problem, Code 0, message to the packet's
+  Source Address, pointing to the unrecognized Routing Type."
+- **RFC 4443 section 3.4** The Pointer "Identifies the octet offset within the
+  invoking packet where the error was detected." The figure gives it 32 bits.
+- **Kind** Departs, where the RFCs ask for a message that cannot be written.
+- **Why** A jumbogram has up to 2^32 + 39 octets (RFC 2675 section 2). The low
+  32 bits of a later offset would point at an octet of the IPv6 header that is
+  not in error.
 - **Goes away** No.

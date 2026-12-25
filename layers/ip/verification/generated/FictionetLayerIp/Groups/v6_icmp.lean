@@ -13,7 +13,6 @@ public import FictionetProtoIp.Groups.ipv6_decode
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v6_MTU_MIN
-public import FictionetLayerIp.Groups.v6_multicast
 public import FictionetLayerIp.Groups.v6_quoted
 public import FictionetLayerIp.Groups.v6_error_kind
 public import FictionetLayerIp.Groups.v6_message_of
@@ -214,12 +213,8 @@ def v6.icmp
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6EchoRequest _ request =>
-          let b ← v6.multicast h.destination
-          if b
-          then ok (fictionet_core.layer.Arrival.Done, host)
-          else
-            let host1 ← v6.echo memoryMemoryInst host h «at» request d
-            ok (fictionet_core.layer.Arrival.Done, host1)
+          let host1 ← v6.echo memoryMemoryInst host h «at» request d
+          ok (fictionet_core.layer.Arrival.Done, host1)
         | fictionet_proto_ip.icmp.Message.V6EchoReply _ =>
           let b ← v6.error_kind message
           if b

@@ -24,7 +24,7 @@ private theorem arrival_bind {α β : Type} {x : Result α} {a : α}
     (do let value ← x; f value) = r := by
   rw [run, bind_ok, rest]
 
-private theorem native_set_now_preserves_icmp_redir {h h' : StackHost R MB} {now : U64}
+theorem native_set_now_preserves_icmp_redir {h h' : StackHost R MB} {now : U64}
     (hs : Host.set_now (StackEffect.Tx.ipMem R MB) h now = ok h') :
     h'.icmp = h.icmp ∧ redirOf h' = redirOf h ∧ h'.redirect4_set = h.redirect4_set := by
   unfold Host.set_now at hs; rw [call_time_eq, bind_ok] at hs

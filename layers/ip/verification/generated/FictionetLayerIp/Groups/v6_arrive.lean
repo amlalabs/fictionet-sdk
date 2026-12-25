@@ -79,42 +79,42 @@ def v6.arrive
       let b1 ← v6.Host.for_us6 memoryMemoryInst ip.host destination
       if b1
       then
-        match decoded with
-        | core.result.Result.Ok h =>
-          match h.tail with
-          | fictionet_proto_ip.ipv6.Tail.Upper _ _ =>
-            let (a, h1) ←
-              v6.deliver memoryMemoryInst ip.host now h link false p
-            ok (a, { ip with host := h1 })
-          | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ =>
-            let (a, h1) ←
-              v6.deliver memoryMemoryInst ip.host now h link false p
-            ok (a, { ip with host := h1 })
-          | fictionet_proto_ip.ipv6.Tail.NoNext _ =>
-            let (a, h1) ←
-              v6.deliver memoryMemoryInst ip.host now h link false p
-            ok (a, { ip with host := h1 })
-          | fictionet_proto_ip.ipv6.Tail.Fragment «at» =>
-            v6.gather memoryMemoryInst ip now link p h «at»
-        | core.result.Result.Err refusal =>
-          let o1 ← v6.problem_of refusal
-          match o1 with
-          | none => ok (fictionet_core.layer.Arrival.Done, ip)
-          | some problem =>
-            if ip.host.icmp.len >= ip.host.icmp.count
-            then
-              let h ← Host.settle_owed memoryMemoryInst ip.host now
-              if h.icmp.len >= h.icmp.count
-              then
-                ok (fictionet_core.layer.Arrival.Done, { ip with host := h })
-              else
-                let (now1, h1) ← Host.tick memoryMemoryInst h now
-                let h2 ← v6.parameter memoryMemoryInst h1 now1 link p problem
-                ok (fictionet_core.layer.Arrival.Done, { ip with host := h2 })
+        let o1 ← v6.problem_of decoded
+        match o1 with
+        | none =>
+          match decoded with
+          | core.result.Result.Ok h =>
+            match h.tail with
+            | fictionet_proto_ip.ipv6.Tail.Upper _ _ =>
+              let (a, h1) ←
+                v6.deliver memoryMemoryInst ip.host now h link false p
+              ok (a, { ip with host := h1 })
+            | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ =>
+              let (a, h1) ←
+                v6.deliver memoryMemoryInst ip.host now h link false p
+              ok (a, { ip with host := h1 })
+            | fictionet_proto_ip.ipv6.Tail.NoNext _ =>
+              let (a, h1) ←
+                v6.deliver memoryMemoryInst ip.host now h link false p
+              ok (a, { ip with host := h1 })
+            | fictionet_proto_ip.ipv6.Tail.Fragment «at» =>
+              v6.gather memoryMemoryInst ip now link p h «at»
+          | core.result.Result.Err _ =>
+            ok (fictionet_core.layer.Arrival.Done, ip)
+        | some problem =>
+          if ip.host.icmp.len >= ip.host.icmp.count
+          then
+            let h ← Host.settle_owed memoryMemoryInst ip.host now
+            if h.icmp.len >= h.icmp.count
+            then ok (fictionet_core.layer.Arrival.Done, { ip with host := h })
             else
-              let (now1, h) ← Host.tick memoryMemoryInst ip.host now
-              let h1 ← v6.parameter memoryMemoryInst h now1 link p problem
-              ok (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
+              let (now1, h1) ← Host.tick memoryMemoryInst h now
+              let h2 ← v6.parameter memoryMemoryInst h1 now1 link p problem
+              ok (fictionet_core.layer.Arrival.Done, { ip with host := h2 })
+          else
+            let (now1, h) ← Host.tick memoryMemoryInst ip.host now
+            let h1 ← v6.parameter memoryMemoryInst h now1 link p problem
+            ok (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
       else ok (fictionet_core.layer.Arrival.Done, ip)
     else ok (fictionet_core.layer.Arrival.Done, ip)
 

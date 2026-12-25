@@ -4,7 +4,7 @@ import IpLayer.Top.Runs.Finish
 import StackProofs.Top.Glue.PollEntryIpOpenedRuns
 
 /-! Runs of IP's rules (`ipNativeRoutedRfc`), beside `IpLayer.Top.Runs`: what an event with a time
-of its own keeps, where an open reassembly comes from, that a run of the older relation is one of
+of its own keeps, that a run of the older relation is one of
 these, and `ipNativeRouted_onTime_of_runs`, by which the events of one call miss no deadline. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
@@ -52,23 +52,6 @@ theorem ipNativeRoutedStep_keeps_settings {st st' : IpEvolvedState} {e : IpNativ
     | some _ =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-- A reassembly open after an event was open before it with the same first clock, or began
-at the event's own time. -/
-theorem ipNativeRoutedStep_opened {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
-    (hs : IpNativeRoutedStep c₀ st e st') {k : Key} {r : Reassembly} (hm : (k, r) ∈ st'.q.reasm) :
-    (∃ old, (k, old) ∈ st.q.reasm ∧ old.first = r.first ∧ (old = r ∨ st.q.held = none)) ∨
-      ipNativeRoutedTime c₀ e = some r.first := by
-  cases e with
-  | evolved ev => exact ipEvolvedStep_opened hs.1 hm
-  | orderedExpire4 _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact .inl ⟨r, (List.mem_filter.mp hm).1, rfl, .inl rfl⟩
-  | routedRedirect4 _ k0 _ _ _ _ =>
-    cases k0 with
-    | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; exact .inl ⟨r, hm, rfl, .inl rfl⟩
-    | some _ =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs
-      exact .inl ⟨r, (List.mem_filter.mp hm).1, rfl, .inl rfl⟩
 
 theorem ipNativeRouted_overdue_mono {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {t : Nat}
     (hs : IpNativeRoutedStep c₀ st e st')
@@ -168,6 +151,28 @@ theorem ipNativeRouted_onTime_of_runs {l es : List IpNativeRoutedEv} {st0 st : I
         fun hov => hno1 (ipNativeRouted_overdue_mono hs1 heAt hov)⟩
   obtain ⟨hlog, hno⟩ := hExt es st hrun hat
   exact ipNativeRouted_recoverable_of_not_overdue hrun hlog hheld howed t hno
+
+/-- The events of one call at `at_` that leave the open reassemblies as they were miss no deadline
+at `at_`, nor at any time after it: what was not overdue before them is not overdue after them. -/
+theorem ipNativeRouted_onTime_from_of_runs {l es : List IpNativeRoutedEv} {st0 st : IpEvolvedState} {at_ : Nat}
+    (hrun0 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st0)
+    (hsound0 : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
+    (hrun : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st)
+    (hheld : st.q.held = none)
+    (howed : ∀ f ∈ st.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0)
+    (hat : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At at_ es)
+    (kept : st.q.reasm = st0.q.reasm) {t : Nat} (later : at_ ≤ t) :
+    OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t := by
+  intro finishable
+  have settled : ¬ st.q.Overdue t := fun over =>
+    ipNativeRouted_overdue_not_recoverable hrun0 hsound0
+      (by unfold Whole.State.Overdue at over ⊢; rwa [kept] at over) finishable
+  obtain ⟨ext, _, _, ⟨_, onLog⟩⟩ :=
+    ipNativeRouted_onTime_of_runs hrun0 hsound0 hrun hheld howed hat (finishable.mono later)
+  exact ipNativeRouted_recoverable_of_not_overdue hrun
+    (fun pre e post st' tx eq before time =>
+      onLog pre e (post ++ ext) st' tx (by simp [eq, List.append_assoc]) before time)
+    hheld howed t settled
 
 end RoutedRunTheory
 

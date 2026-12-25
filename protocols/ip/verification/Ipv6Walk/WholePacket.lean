@@ -106,6 +106,16 @@ theorem hasError_of_early (b : Bytes) (x : Ipv6Error) (h40 : 40 ≤ b.length)
   · exact absurd rfl n2
   · exact ⟨h40, h2, Or.inl h⟩
 
+/-- A packet refused for its missing Jumbo Payload option has no malformed AH or ESP. -/
+theorem missing_jumbo_ne_ipsec (cfg : Ipv6Config) (b : Bytes) (zero : v6PayloadLength b = 0)
+    (hbh : v6NextHeader b = 0) (missing : v6ValidJumboField b = none) (at_ : Nat) :
+    ¬ Refuses (ipv6Walk cfg b) (.ipsecMalformed at_) := by
+  have stops := walkOptions_stop_ne_ipsec cfg
+  have softs := walkOptions_soft_ne_ipsec cfg
+  unfold Refuses ipv6Walk
+  simp only [zero, hbh, nhHopByHop, missing, and_self, ↓reduceIte]
+  grind
+
 namespace Ipv6WalkInternal
 
 include hrep in
@@ -196,7 +206,7 @@ theorem missing_jumbo_spec (p : Slice U8) (h40 : 40 ≤ p.length)
     | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
     | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
     | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
-    | IpsecMalformed _ | JumboMalformed _ =>
+    | IpsecMalformed _ _ | JumboMalformed _ =>
       simp only [OptRel, spec6] at hr
       obtain ⟨hstop, hlim⟩ := hr
       simp only [hstop] at hcw hn

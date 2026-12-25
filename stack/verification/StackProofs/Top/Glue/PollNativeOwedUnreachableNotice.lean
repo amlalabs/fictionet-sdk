@@ -2,7 +2,7 @@ import StackProofs.Effect.Stack.DrainNotice
 import StackProofs.Effect.Stack.DrainLinkUpLoop
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Lemmas.Driven.IpMemory
-import IpLayer.Lemmas.DropTo
+import IpLayer.Step.DropTo
 
 /-! The native hop removal and failure token from an unreachable Link notice. -/
 
@@ -31,7 +31,8 @@ structure NativeOwedUnreachableNotice (before delivered : StackIp R MB)
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
       (ipMem R MB) dropped = ok delivered
   drop : icmp.Icmp.drop_to (ipMem R MB) before.host.icmp notice.next_hop = ok delivered.host.icmp
-  host : delivered.host = { before.host with icmp := delivered.host.icmp }
+  host : delivered.host = { before.host with
+    icmp := delivered.host.icmp, redirect4_set := IpLayerDropTo.holdsPast before.host notice.next_hop }
   reassembly : delivered.reasm = before.reasm
   token : delivered.failed_v6 = nativeUnreachableToken before.failed_v6 notice
 
@@ -45,21 +46,11 @@ theorem native_link_unreachable_notice {before delivered : StackIp R MB} {now : 
   obtain ⟨dropped, unreachable, run⟩ := Library.bind_ok_inv run
   obtain ⟨reached, progress, run⟩ := Library.bind_ok_inv run
   obtain ⟨answer, rfl⟩ := Library.ok_pair_inj run
-  have nativeDrop : ∃ ring, icmp.Icmp.drop_to (ipMem R MB) before.host.icmp notice.next_hop = ok ring ∧
-      dropped = { before with
-        host := { before.host with icmp := ring }
-        failed_v6 := nativeUnreachableToken before.failed_v6 notice } := by
-    have call := unreachable
-    unfold Ip.unreachable at call
-    obtain ⟨ring, drop, call⟩ := Library.bind_ok_inv call
-    refine ⟨ring, drop, ?_⟩
-    unfold nativeUnreachableToken
-    cases hop : notice.next_hop <;> rw [hop, Std.bind_ok] at call <;>
-      exact (Library.ok_inj call).symm
-  obtain ⟨ring, drop, shape⟩ := nativeDrop
+  obtain ⟨ring, drop, shape⟩ := IpLayerDropTo.unreachable_ran unreachable
   have preservation :
       icmp.Icmp.drop_to (ipMem R MB) before.host.icmp notice.next_hop = ok reached.host.icmp ∧
-      reached.host = { before.host with icmp := reached.host.icmp } ∧
+      reached.host = { before.host with
+        icmp := reached.host.icmp, redirect4_set := IpLayerDropTo.holdsPast before.host notice.next_hop } ∧
       reached.reasm = before.reasm ∧ reached.failed_v6 = nativeUnreachableToken before.failed_v6 notice := by
     rcases IpEffect.ip_lower_progress_effect (ipMem R MB) dropped with kept | clear
     · have same := Library.ok_inj (progress.symm.trans kept)

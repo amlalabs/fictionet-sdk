@@ -151,6 +151,39 @@ theorem jumbo_walked : walked cfg (fragmentJumbo tail) = .problem 0 48 false := 
   rw [walk]
   simp [payloadLength6, jumbo_payload long]
 
+/-- The only error that ends the processing of the packet is the one of RFC 2675 3, at its Fragment header. -/
+theorem jumbo_error {e : Ipv6Error} (stops : Stops6 cfg (fragmentJumbo tail) e) : e = .jumboMalformed 48 := by
+  have option : (walkOptions (protocolConfig6 cfg) true 40 0 42 [194, 4, 0, 1, 0, 32]).stop = none ∧
+      (walkOptions (protocolConfig6 cfg) true 40 0 42 [194, 4, 0, 1, 0, 32]).soft = [] := by
+    constructor <;> rw [walkOptions] <;> simp [walkOptions, be32, beNat, byteAt, List.range_succ]
+  have behind (l : List UInt8) : walkChain (protocolConfig6 cfg) 65568 44 40 false 48 l 0 =
+      { exts := [], soft := [], result := .error [.jumboMalformed 48] } := by
+    rw [walkChain]; simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment]
+  have early : v6EarlyHbhError (protocolConfig6 cfg) (fragmentJumbo tail) = none := by
+    unfold v6EarlyHbhError
+    split
+    · exact option.1
+    · rfl
+  have ends : (ipv6Walk (protocolConfig6 cfg) (fragmentJumbo tail)).soft = [] ∧
+      (ipv6Walk (protocolConfig6 cfg) (fragmentJumbo tail)).result = .error [.jumboMalformed 48] := by
+    have octets : v6Payload (fragmentJumbo tail) = (fragmentJumbo tail).drop 40 := by
+      rw [v6Payload, jumbo_payload long, FictionetSpec.Ip.slice, List.take_of_length_le (by simp [jumbo_length long])]
+    unfold ipv6Walk
+    rw [ite_eq_right (by simp [jumbo_field long]), jumbo_payload long, jumbo_zero, octets,
+      show v6NextHeader (fragmentJumbo tail) = 0 from rfl, walkChain]
+    simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, behind, option.1, option.2, jumbo_length long,
+      show byteAt ((fragmentJumbo tail).drop 40) 0 = 44 from rfl, show byteAt ((fragmentJumbo tail).drop 40) 1 = 0 from rfl,
+      show FictionetSpec.Ip.slice ((fragmentJumbo tail).drop 40) 2 6 = [194, 4, 0, 1, 0, 32] from rfl]
+  obtain ⟨has, _, whole, version, _⟩ := stops
+  cases e
+  case truncated => exact absurd rfl whole
+  case badVersion => exact absurd rfl version
+  all_goals
+    obtain ⟨_, _, h | ⟨_, h | ⟨es, result, inside⟩⟩⟩ := has
+    · rw [early] at h; cases h
+    · rw [ends.1] at h; cases h
+    · rw [ends.2] at result; cases result; exact List.mem_singleton.mp inside
+
 /-- No limit on options is broken before the Fragment header. The text before called this packet one to drop in silence. -/
 theorem jumbo_not_over : ¬ OverPadded6 cfg (fragmentJumbo tail) := fun over => by
   have := overPadded_discards over; rw [jumbo_walked long] at this; cases this
@@ -163,20 +196,24 @@ theorem jumbo_fragment_dropped_refuted {group : Bool} (known : wholeEvent e = so
     (here : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ToHost (hostConfigTaking (st.hostConfig c₀) (takenIn e)) (fragmentJumbo tail)) :
     ¬ ControlRun c₀ start (log ++ [e]) st := by
   intro run
-  obtain ⟨before, ran, arrived⟩ := last_arrived run
+  obtain ⟨before, ran, -, arrived⟩ := last_event run
   have size := jumbo_length long
   have payload := jumbo_payload long
   have version : v6Version (fragmentJumbo tail) = 6 := by
     simp [v6Version, show byteAt (fragmentJumbo tail) 0 = 0x60 from rfl]
   simp only [Arrived, known] at arrived
-  rcases arrived with (h | h | (h | h) | h | h | h) | ⟨_, _, h, _⟩
+  rcases arrived with (h | h | (h | h) | h | h | h) | ⟨e, stops, silent⟩ | ⟨_, _, h, _⟩
   · rcases h with h | ⟨_, _, h⟩ <;> omega
   · exact h.2 version
   · exact h ⟨rfl, here before ran, rfl, rfl, rfl, fun local_ => by cases local_⟩
   · cases h.2
   · exact jumbo_not_over long h
   · rw [jumbo_walked long] at h; cases h
-  · rw [jumbo_limit long] at h; omega
+  · have := h.1; rw [jumbo_limit long] at this; omega
+  · obtain rfl := jumbo_error long stops
+    rcases silent with ⟨_, _, _, report, far⟩ | report
+    · cases report; omega
+    · cases report
   · rw [jumbo_walked long] at h; cases h
 
 end Packet
