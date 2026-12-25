@@ -2,7 +2,7 @@ import IpLayer.Lemmas.SpecFields.StepReasm
 
 /-! # Named views of `Whole.Step`: IPv6 reassembly events
 
-One view per clause of `Whole.Step` for `frag6`, `completeReasm6`,
+One view per clause of `Whole.Step` for `frag6`, `dropFull6`, `completeReasm6`,
 `completeReasmIcmp6`, `completeReasmReject6`, `dropReasm6`, `releaseHeld` and
 `expireReasm6`: `Step<Event>Facts`, with `step_<event>_facts` and
 `Step<Event>Facts.step`. Each view is a structure with one named field per
@@ -68,8 +68,29 @@ theorem StepFrag6Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {now :
       x_next_state⟩ := hview
   exact ⟨x_held_none, x_well_formed, x_addressed, x_walk, x_queueable, r', x_entry, x_next_state⟩
 
+/-- A fragment of a new datagram is dropped at a full table; everything there stays: reassemblies of
+other datagrams before their deadline. -/
+structure StepDropFull6Facts (cfg : HostConfig) (q : State) (now : Nat) (p : List UInt8) (q' : State)
+    (position : Nat) : Prop where
+  held_none : q.held = none
+  input : Frag6Input cfg p position
+  full : q.slots ≤ q.reasm.length
+  in_use : ∀ e ∈ q.reasm, e.1 ≠ .v6 (source6 p) (destination6 p) (fragId p position) ∧ now < e.2.deadline
+  state_eq : q' = q
+
+theorem step_drop_full6_facts {cfg : HostConfig} {ch : Choices} {q q' : State}
+    {now : Nat} {p : List UInt8} {group : Bool}
+    (step : Step cfg ch q (.dropFull6 now p group) q') : ∃ position, StepDropFull6Facts cfg q now p q' position := by
+  obtain ⟨held, ⟨position, input, full, in_use⟩, state⟩ := step
+  exact ⟨position, { held_none := held, input, full, in_use, state_eq := state }⟩
+
+theorem StepDropFull6Facts.step {cfg : HostConfig} {ch : Choices} {q q' : State}
+    {now : Nat} {p : List UInt8} {group : Bool} {position : Nat}
+    (facts : StepDropFull6Facts cfg q now p q' position) : Step cfg ch q (.dropFull6 now p group) q' :=
+  ⟨facts.held_none, ⟨position, facts.input, facts.full, facts.in_use⟩, facts.state_eq⟩
+
 /-- The facts of a `completeReasm6` step (RFC 8200 4.5), with its witnesses, by name. -/
-structure StepCompleteReasm6Facts (cfg : HostConfig) (q : State) (k : Key) (full : List UInt8)
+structure StepCompleteReasm6Facts (cfg : HostConfig) (ch : Choices) (q : State) (k : Key) (full : List UInt8)
     (group : Bool) (out : Upward) (q' : State) : Type where
   r : Reassembly
   n : Nat
@@ -87,6 +108,8 @@ structure StepCompleteReasm6Facts (cfg : HostConfig) (q : State) (k : Key) (full
   group_eq : group = z.linkGroup
   recv : Recv6 cfg full group out
   not_accepted_icmp : (¬ ∃ position, Accepted6 cfg full 58 position)
+  /-- A packet that is a fragment itself has a reason to be dropped. -/
+  fragment : ∀ position, Frag6Input cfg full position → FragDrop6 cfg ch full position
   state_eq : q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                            held := if q.held = some k then none else q.held }
 
@@ -94,10 +117,10 @@ structure StepCompleteReasm6Facts (cfg : HostConfig) (q : State) (k : Key) (full
 theorem step_complete_reasm6_facts {cfg : HostConfig} {ch : Choices} {q : State} {k : Key}
     {full : List UInt8} {group : Bool} {out : Upward} {q' : State}
     (hview : Step cfg ch q (.completeReasm6 k full group out) q') :
-    Nonempty (StepCompleteReasm6Facts cfg q k full group out q') := by
+    Nonempty (StepCompleteReasm6Facts cfg ch q k full group out q') := by
   obtain ⟨x_r, x_n, x_z, x_body, x_code, x_mem, x_key_v6, x_not_abandoned, x_not_too_long,
       x_finished, x_reassembles, x_ecn, x_full_eq, x_group_eq, x_recv, x_not_accepted_icmp,
-      x_state_eq⟩ := hview
+      x_fragment, x_state_eq⟩ := hview
   exact ⟨{
     r := x_r
     n := x_n
@@ -115,19 +138,73 @@ theorem step_complete_reasm6_facts {cfg : HostConfig} {ch : Choices} {q : State}
     group_eq := x_group_eq
     recv := x_recv
     not_accepted_icmp := x_not_accepted_icmp
+    fragment := x_fragment
     state_eq := x_state_eq }⟩
 
 /-- `Step` on `.completeReasm6`, from its named facts. -/
 theorem StepCompleteReasm6Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {k : Key}
     {full : List UInt8} {group : Bool} {out : Upward} {q' : State}
-    (hview : StepCompleteReasm6Facts cfg q k full group out q') :
+    (hview : StepCompleteReasm6Facts cfg ch q k full group out q') :
     Step cfg ch q (.completeReasm6 k full group out) q' := by
   obtain ⟨x_r, x_n, x_z, x_body, x_code, x_mem, x_key_v6, x_not_abandoned, x_not_too_long,
       x_finished, x_reassembles, x_ecn, x_full_eq, x_group_eq, x_recv, x_not_accepted_icmp,
-      x_state_eq⟩ := hview
+      x_fragment, x_state_eq⟩ := hview
   exact ⟨x_r, x_n, x_z, x_body, x_code, x_mem, x_key_v6, x_not_abandoned, x_not_too_long,
       x_finished, x_reassembles, x_ecn, x_full_eq, x_group_eq, x_recv, x_not_accepted_icmp,
-      x_state_eq⟩
+      x_fragment, x_state_eq⟩
+
+/-- The facts of a `completeReasmFrag6` step (RFC 8200 4.1, 4.5), with its witnesses, by name: the packet made is kept as
+a fragment by the state without its reassembly. -/
+structure StepCompleteReasmFrag6Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Nat) (k : Key)
+    (full : List UInt8) (group : Bool) (position field : Nat) (q' : State) : Type where
+  r : Reassembly
+  n : Nat
+  z : Zero
+  body : List UInt8
+  code : Nat
+  mem : (k, r) ∈ q.reasm
+  key_v6 : (∃ s d i, k = .v6 s d i)
+  not_abandoned : r.abandoned = false
+  not_too_long : ¬ r.TooLong
+  finished : Finished r n z
+  reassembles : Reassembles r.fragments n body
+  ecn : ReassemblyEcn r.fragments code
+  full_eq : full = rebuildEcn6 z body code
+  group_eq : group = z.linkGroup
+  kept : Step cfg ch { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                              held := if q.held = some k then none else q.held }
+    (.frag6 now full group position field) q'
+
+/-- `Step` on `.completeReasmFrag6`, read by name. -/
+theorem step_complete_reasm_frag6_facts {cfg : HostConfig} {ch : Choices} {q : State} {now : Nat} {k : Key}
+    {full : List UInt8} {group : Bool} {position field : Nat} {q' : State}
+    (step : Step cfg ch q (.completeReasmFrag6 now k full group position field) q') :
+    Nonempty (StepCompleteReasmFrag6Facts cfg ch q now k full group position field q') := by
+  obtain ⟨r, n, z, body, code, mem, key, live, short, finished, bytes, ecn, made, cast, kept⟩ := step
+  exact ⟨{
+    r := r
+    n := n
+    z := z
+    body := body
+    code := code
+    mem := mem
+    key_v6 := key
+    not_abandoned := live
+    not_too_long := short
+    finished := finished
+    reassembles := bytes
+    ecn := ecn
+    full_eq := made
+    group_eq := cast
+    kept := kept }⟩
+
+/-- `Step` on `.completeReasmFrag6`, from its named facts. -/
+theorem StepCompleteReasmFrag6Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {now : Nat} {k : Key}
+    {full : List UInt8} {group : Bool} {position field : Nat} {q' : State}
+    (facts : StepCompleteReasmFrag6Facts cfg ch q now k full group position field q') :
+    Step cfg ch q (.completeReasmFrag6 now k full group position field) q' :=
+  ⟨facts.r, facts.n, facts.z, facts.body, facts.code, facts.mem, facts.key_v6, facts.not_abandoned, facts.not_too_long,
+    facts.finished, facts.reassembles, facts.ecn, facts.full_eq, facts.group_eq, facts.kept⟩
 
 /-- The facts of a `completeReasmIcmp6` step (RFC 8200 4.5, RFC 4443, RFC 8201 4), with its witnesses, by name. -/
 structure StepCompleteReasmIcmp6Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Nat)

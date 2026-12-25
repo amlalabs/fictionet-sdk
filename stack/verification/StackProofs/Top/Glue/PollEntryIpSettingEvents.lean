@@ -15,11 +15,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-theorem _root_.IpLayerTop.IpGroupCall.state_owed (change : IpGroupCall) (st : IpEvolvedState) :
-    (change.state st).q.owed = st.q.owed ++ (change.bornIn st).toList := by
-  simp only [IpGroupCall.state, IpGroupCall.bornIn]
-  split <;> rfl
-
 /-- The calls other than the timeout keep the timeout, in the model's setting and in the RFC
 state. -/
 theorem _root_.IpLayerTop.IpSettingStep.timeout_kept {c₀ : Config} {st st' : IpEvolvedState} {ev : IpSettingEv}

@@ -5,6 +5,7 @@ import UdpLayer.Lemmas.Rfc.SendQueue
 import Ipv4Write
 import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Effect.Time.TotalMicros
+import IpLayer.Effect.Host.CacheHop4
 
 /-! # Borrowed bare-IP loopback egress primitives
 
@@ -603,26 +604,9 @@ theorem borrow_emit_udp_ip_loopback
   have hCacheHop : fictionet_layer_ip.Host.cache_hop4 (ipMem R MB)
       { st.ip.host with now := hostNow } bareIpLoopbackCidr.address bareIpLoopbackCidr.address 0#u8 =
       ok hCached := by
-    unfold fictionet_layer_ip.Host.cache_hop4
-    apply thenOk (a := (st.ip.host.icmp, false)) (by rw [hRedir]; rfl)
-    apply thenOk loopback_sr24
-    apply thenOk loopback_sr16
-    have hCondC : (((((st.ip.host.v4_len = 1#usize && !false) && st.ip.host.routes4_len = 0#usize) &&
-        (192#u32 : U32) != 0#u32) && (49152#u32 : U32) != 43518#u32) = true) := by
-      rw [hV4Len, hR4]; decide
-    rw [ite_eq_left (by simpa using hCondC)]
-    have hNh : fictionet_layer_ip.Host.next_hop4_for_at (ipMem R MB)
-        { st.ip.host with now := hostNow, redirect4_set := false }
-        bareIpLoopbackCidr.address bareIpLoopbackCidr.address 0#u8 hostNow =
-        ok (some bareIpLoopbackCidr.address) := by
-      unfold fictionet_layer_ip.Host.next_hop4_for_at
-      simp [borrow_host_is_direct4_loopback
-        { st.ip.host with now := hostNow, redirect4_set := false } hV4Len hV4Head]
-    apply thenOk hNh
-    congr 1
-    rcases st with ⟨_, _, _, _, _, _, _, _, ⟨host, _, _, _, _⟩, _⟩
-    simp only [hCached] at hRedir ⊢
-    cases host; simp only at hRedir; subst hRedir; rfl
+    refine IpEffect.cache_hop4_effect.mpr (.filled ⟨hV4Len, hRedir, hR4, by decide, by decide⟩ ?_)
+    unfold fictionet_layer_ip.Host.next_hop4_for_at
+    simp [borrow_host_is_direct4_loopback { st.ip.host with now := hostNow } hV4Len hV4Head]
   have hSendDf : fictionet_layer_ip.Host.send_df4 (ipMem R MB) hCached .Want
       bareIpLoopbackCidr.address = ok .Set := by
     unfold fictionet_layer_ip.Host.send_df4; dsimp [hCached]; rw [hPmtu4]; simp

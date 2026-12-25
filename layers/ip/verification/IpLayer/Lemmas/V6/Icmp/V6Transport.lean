@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.V6.Field.DecodeFragmentProps
+import IpLayer.Lemmas.V6.Base.UpperNotIpsec
 import IpLayer.Lemmas.SpecFields.Recv6
 import IpLayer.Lemmas.SpecFields.WireFacts
 import IpLayer.Effect.DatagramTraffic
@@ -121,31 +121,7 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
   have hcu_at := chainUpperAt_of_walkChain_upper (v6PacketPayloadLength (wire p.val))
     (v6PayloadLength (wire p.val)) (v6Payload (wire p.val)) (v6NextHeader (wire p.val)) 6 40 true
     pr.val at_.val (by unfold ipv6Walk at hcw_ok; rw [v6_if_f hno_mj] at hcw_ok; exact hcw_ok)
-  have hne5051 : pr.val ≠ 50 ∧ pr.val ≠ 51 := by
-    have hne : ∀ (l : Bytes) (nh pos : Nat), chainUpperAt nh pos l = some (pr.val, at_.val) → pr.val ≠ 50 ∧ pr.val ≠ 51 := by
-      intro l
-      refine v6_bytes_strong_rec (P := fun l => ∀ nh pos, chainUpperAt nh pos l = some (pr.val, at_.val) → pr.val ≠ 50 ∧ pr.val ≠ 51) (fun l ih => ?_) l
-      intro nh pos h1
-      rw [chainUpperAt_step] at h1
-      by_cases c1 : nh = nhNoNext ∨ nh = 50; · rw [v6_if_t c1] at h1; cases h1
-      rw [v6_if_f c1] at h1
-      by_cases c2 : nh = nhHopByHop ∨ nh = nhRouting ∨ nh = nhDestination ∨ nh = nhFragment ∨ nh = nhAuth
-      · rw [v6_if_t c2] at h1
-        by_cases hl2 : l.length < 2; · rw [v6_if_t hl2] at h1; cases h1
-        rw [v6_if_f hl2] at h1
-        by_cases hf : nh = nhFragment ∧ be16 l 2 / 8 ≠ 0; · rw [v6_if_t hf] at h1; cases h1
-        rw [v6_if_f hf] at h1
-        by_cases ha : nh = nhAuth ∧ (extSize nh (byteAt l 1) < 12 ∨ extSize nh (byteAt l 1) % 8 ≠ 0); · rw [v6_if_t ha] at h1; cases h1
-        rw [v6_if_f ha] at h1
-        by_cases hfit : extSize nh (byteAt l 1) ≤ l.length
-        · rw [v6_dif_t hfit] at h1
-          have hpos : 0 < extSize nh (byteAt l 1) := by unfold extSize; split_ifs <;> omega
-          exact ih (l.drop (extSize nh (byteAt l 1))) (by simp [List.length_drop]; omega) _ _ h1
-        · rw [v6_dif_f hfit] at h1; cases h1
-      · rw [v6_if_f c2] at h1
-        simp only [Option.some.injEq, Prod.mk.injEq] at h1
-        obtain ⟨rfl, _⟩ := h1; unfold nhAuth at c2; omega
-    exact hne _ _ _ hcu_at
+  have hne5051 : pr.val ≠ 50 ∧ pr.val ≠ 51 := chainUpperAt_not_ipsec _ _ _ _ _ hcu_at
   obtain ⟨bmc, hmc_ok, hmc_v⟩ := ok_of_spec (multicast_spec h.destination)
   obtain ⟨pkt, hpkt_ok, hpkt_v, _⟩ :=
     ok_of_spec (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := h.end } p hend_le)
@@ -311,7 +287,7 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
       have hns_lb : loopback6 (natBytes 16 h.source.val) = false := hsrc_ok.2
       have hdst_sc0 : (multicast6 (natBytes 16 h.destination.val) &&
           (byteAt (natBytes 16 h.destination.val) 1 % 16 == 0)) = false := by
-        obtain ⟨_, hsc0, _⟩ := addressed6_dst_props c e4 e6 g4 g6 hok (wire p.val) h40w haddr
+        obtain ⟨_, hsc0⟩ := addressed6_static_dst_props _ (wire p.val) h40w haddr
         rw [← hdst] at hsc0
         rw [multicast6_natBytes _ (u128_lt _), byte1_natBytes16 _ (u128_lt _), Bool.and_eq_false_iff]
         by_cases hm : h.destination.val / 2 ^ 120 = 255
@@ -421,9 +397,10 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
     | none => rfl
     | some q =>
       exfalso
-      exact walk_not_upper_of_walkChainOptionLimit c e4 e6 g4 g6 w hfitp hno_mj
+      refine walk_not_reached_of_walkChainOptionLimit c e4 e6 g4 g6 w hfitp hno_mj
         (limit6 w + 1) (byteAt w 6) 6 40 true q (le_refl _) (by unfold limit6; omega)
-        (by unfold limit6; omega) (fun _ => ⟨rfl, rfl⟩) hlim_w pr.val at_.val hacc.2.2
+        (by unfold limit6; omega) (fun _ => ⟨rfl, rfl⟩) hlim_w ?_
+      rw [show walk _ _ _ _ _ _ _ _ _ = Walk.upper pr.val at_.val from hacc.2.2]; trivial
   have hacc_w' : Accepted6 (hostOf c e4 e6 g4 g6) w' pr.val at_.val := by
     refine ⟨⟨by omega, hw'_v6, hfit_w'⟩, ?_, ?_⟩
     · unfold Addressed6 at haddr ⊢; rw [hw'_src, hw'_dst]; exact haddr

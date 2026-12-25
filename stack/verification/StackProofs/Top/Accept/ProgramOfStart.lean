@@ -23,7 +23,7 @@ variable {p : PublicProfile} {state : p.State}
 /-- Every TCP entry of a freshly constructed socket set is `TcpEntry.EMPTY`. -/
 private theorem start_tcp_entries_empty (start : PublicNetStart p state) {row : U32} {e : sockets.TcpEntry}
     (at_ : TcpEntryAt state.sockets row e) : e = sockets.TcpEntry.EMPTY := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, tcpMatch, _, _, _, _, _, _, _, eq⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, tcpMatch, _, _, _, _, _, _, _, _, eq⟩ :=
     StackEffect.socketSet_new_ok_iff.mp start.socketsNew
   obtain ⟨es0, _, read0, _, _, empty0⟩ := StackEffect.tcpSockets_entries_match_true p.storage.tcpEntries tcpMatch
   obtain ⟨es, read, elem⟩ := at_

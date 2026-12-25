@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
 import IpLayer.Lemmas.SpecFields.HostStep
+import IpLayer.Top.Join.RoomMade
 
 /-! # A silent step of the whole IPv4 host, by name
 
@@ -24,6 +25,9 @@ structure QuietStep
     (q : Whole.State) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q0 : Whole.State) (ev : Whole.Ev) (q' : Whole.State) : Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q'
+  silent : IpLayerFrontFitting.SilentForPath (hostOf c e4 e6 g4 g6) q0 ev := by exact trivial
+  /-- It keeps no IPv6 packet put together from fragments. -/
+  not_kept : ∀ now k p group position field, ev ≠ .completeReasmFrag6 now k p group position field := by nofun
   below_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
   above_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = []
   up_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = []

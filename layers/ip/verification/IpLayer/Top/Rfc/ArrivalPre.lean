@@ -1,11 +1,12 @@
 import IpLayer.Top.Rfc.RunsLatestKept
+import IpLayer.Lemmas.ExpireKey
 import IpLayer.Lemmas.SpecFields.HostStep
 import IpLayer.Top.Rfc.IpRelCore
 
-/-! # Arrivals that end the reassembly of their key first
+/-! # Arrivals that end expired reassemblies first
 
-This file: `ArriveGoal`, `arrive_goal_of_pre`, `PreFacts`, `pre_facts`, `pre_of_arrival4`,
-`reasmV6Inv_of_pre4`, `pre_of_arrival6`. -/
+This file: `ArriveGoal`, `arrive_goal_of_pre`, `PreFacts`, `pre_facts`, `pre_of_arrival`,
+`reasmV6Inv_of_pre4`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
@@ -18,10 +19,10 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
-/-! ## Arrivals that end the reassembly of their key first
+/-! ## Arrivals that end expired reassemblies first
 
-`Ip::expire_key` ends an overdue reassembly of the arriving fragment's key before the fragment is taken: the
-arrival's events are one silent `expireReasm` (`pre`) and then its own. Everything an arrival proves is proved
+`Ip::expire_key` ends the overdue reassembly of the arriving fragment's key, or every overdue one when the key
+has none, before the fragment is taken: the arrival's events are silent `expireReasm`s (`pre`) and then its own. Everything an arrival proves is proved
 from the state the `pre` events leave, and `arrive_goal_of_pre` takes it back to the state before them. -/
 
 /-- What an arrival must provide (`fictionet_core`'s `MeetsRfc.arrive`) after the log `l`, with the events
@@ -186,13 +187,13 @@ private theorem pre_of_settle
   · exact Or.inl ⟨hp, by rw [hnil hp]⟩
   · exact Or.inr ⟨hp, hcons hp⟩
 
-/-- The `pre` events of an IPv4 arrival: nothing, one silent `expireReasm4` at `t`, or the owed queue's
+/-- The `pre` events of an arrival: the silent expiries of `Ip::expire_key` at `t`, or the owed queue's
 settling. -/
-theorem pre_of_arrival4
+theorem pre_of_arrival
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat} {init : Whole.State → Prop}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {l pre : List Whole.Ev}
-    (hpre : ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨
+    (hpre : IpLayerExpire.ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨
       IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre)
     {H : Whole.Hosts} (hH : HostIs H q (hostOf c e4 e6 g4 g6))
     (hrun : Machines.Rfc.Runs init (Whole.HostStep H ipChoices) l q) :
@@ -207,18 +208,15 @@ theorem pre_of_arrival4
     ((pre = [] ∧ s1.host.now.val = s.host.now.val) ∨ (pre ≠ [] ∧ s1.host.now.val = t)) ∧
     (q0.aged = q.aged ∨ q0.aged = t) := by
   rcases hpre with hpre | hpre
-  · rcases hpre with ⟨rfl, rfl, rfl⟩ | ⟨ev0, hexp⟩
-    · exact ⟨by simpa using hrun, hH, (fun e he => by cases he), Or.inl ⟨rfl, rfl⟩, Or.inl rfl⟩
-    · have hpe := hexp.pre_eq; subst hpe
-      have hst := hexp.step; have hb := hexp.below_nil; have ha := hexp.above_nil
-      have hu := hexp.up_nil; have hd := hexp.down_nil; have htm := hexp.time_eq
-      have hnow1 := hexp.now_eq
-      have hr : ¬ ev0.Reconfig := fun hr => by
-        rw [Whole.time_reconfig (H := .fixed (hostOf c e4 e6 g4 g6)) hr] at htm; cases htm
-      exact ⟨Machines.Rfc.Runs.snoc hrun ((Whole.hostStep_iff hr).2 (by rw [hH.now]; exact hst)),
-        hH.step hst (Whole.not_setsHost_of_above_nil ha), fun e he => by
-        simp only [List.mem_singleton] at he; subst he; exact ⟨hb, ha, hu, hd, htm⟩, Or.inr ⟨by simp, hnow1⟩,
-        IpLayerRuns.step_aged_at hst (Or.inr htm)⟩
+  · obtain ⟨hrun', hH'⟩ := runs_append_steps hrun hH hpre.runs
+      (fun e he => Whole.not_reconfig_of_below_nil (hpre.io e he).below (hpre.io e he).above)
+      (fun e he => Whole.not_setsHost_of_above_nil (hpre.io e he).above)
+    refine ⟨hrun', hH', fun e he => ⟨(hpre.io e he).below, (hpre.io e he).above, (hpre.io e he).up,
+      (hpre.io e he).down, (hpre.io e he).time⟩, ?_,
+      IpLayerRuns.runs_aged_at hpre.runs (fun e he => Or.inr (hpre.io e he).time)⟩
+    by_cases hp : pre = []
+    · exact Or.inl ⟨hp, by rw [hpre.none_expired hp]⟩
+    · exact Or.inr ⟨hp, hpre.now_eq hp⟩
   · obtain ⟨h1, h1', h2, h3, _, h5⟩ := pre_of_settle hpre hH hrun
     exact ⟨h1, h1', h2, h3, h5⟩
 
@@ -228,53 +226,15 @@ theorem reasmV6Inv_of_pre4
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {pre : List Whole.Ev}
-    (hpre : ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨
+    (hpre : IpLayerExpire.ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨
       IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm) :
     ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm := by
   rcases hpre with hpre | hpre
-  · rcases hpre with ⟨_, _, rfl⟩ | ⟨ev0, hexp⟩
-    · exact hinv6
-    · have hn6 : ∀ t p0 g0 pos0 fld0, ev0 ≠ .frag6 t p0 g0 pos0 fld0 := by
-        intro t p0 g0 pos0 fld0 heq; have hb0 := hexp.below_nil; rw [heq] at hb0; cases hb0
-      have hn6e : ∀ t p0 g0 pos0 fld0 old, ev0 ≠ .evictReasm6 t p0 g0 pos0 fld0 old := by
-        intro t p0 g0 pos0 fld0 old heq; have hb0 := hexp.below_nil; rw [heq] at hb0; cases hb0
-      exact (reasmV6Inv_of_step hexp.step hn6 hinv6).resolve_right (fun ⟨t, p, g, pos, fld, old, _, h, _⟩ => hn6e t p g pos fld old h)
+  · exact fun k r hm => hinv6 k r (hpre.reasm_sub _ hm)
   · obtain ⟨ds, ag, hdrops⟩ := hpre
     have hq0 := hdrops.state_eq
     have : q0.reasm = q.reasm := by rw [hq0]
     rw [this]; exact hinv6
-
-/-- The `pre` events of an IPv6 arrival: nothing, one silent `expireReasm6` at `t`, or the owed queue's
-settling. -/
-theorem pre_of_arrival6
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat} {init : Whole.State → Prop} {eff : U64}
-    {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {l pre : List Whole.Ev}
-    (hpre : ArrivalPre6 mem c e4 e6 g4 g6 eff s s1 q q0 pre ∨
-      IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) (heff : eff.val = t)
-    {H : Whole.Hosts} (hH : HostIs H q (hostOf c e4 e6 g4 g6))
-    (hrun : Machines.Rfc.Runs init (Whole.HostStep H ipChoices) l q) :
-    Machines.Rfc.Runs init (Whole.HostStep H ipChoices) (l ++ pre) q0 ∧
-    HostIs H q0 (hostOf c e4 e6 g4 g6) ∧
-    (∀ e ∈ pre,
-      (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
-      (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = [] ∧
-      (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [] ∧
-      (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
-      (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t) ∧
-    ((pre = [] ∧ s1.host.now.val = s.host.now.val) ∨ (pre ≠ [] ∧ s1.host.now.val = t)) ∧
-    (q0.aged = q.aged ∨ q0.aged = t) := by
-  rcases hpre with hpre | hpre
-  · rcases hpre with ⟨rfl, rfl, rfl⟩ | ⟨ev0, rfl, hst, hb, ha, hu, hd, htm, hinv1, hinv61, hnow1, _, _⟩
-    · exact ⟨by simpa using hrun, hH, (fun e he => by cases he), Or.inl ⟨rfl, rfl⟩, Or.inl rfl⟩
-    · have hr : ¬ ev0.Reconfig := fun hr => by
-        rw [Whole.time_reconfig (H := .fixed (hostOf c e4 e6 g4 g6)) hr] at htm; cases htm
-      exact ⟨Machines.Rfc.Runs.snoc hrun ((Whole.hostStep_iff hr).2 (by rw [hH.now]; exact hst)),
-        hH.step hst (Whole.not_setsHost_of_above_nil ha), fun e he => by
-        simp only [List.mem_singleton] at he; subst he; exact ⟨hb, ha, hu, hd, by rw [htm, heff]⟩,
-        Or.inr ⟨by simp, by rw [hnow1, heff]⟩, IpLayerRuns.step_aged_at hst (Or.inr (by rw [htm, heff]))⟩
-  · obtain ⟨h1, h1', h2, h3, _, h5⟩ := pre_of_settle hpre hH hrun
-    exact ⟨h1, h1', h2, h3, h5⟩
 
 end IpLayerTop

@@ -3,13 +3,12 @@ import LayerIpAcceptance.Runs.Arrive6
 
 /-! # What the host may do with a packet that arrives
 
-`Whole.Step` lets a host give up a live reassembly for a new datagram, and be silent about an
-IPv6 packet with no reason given. `Arrived` allows neither. The reasons for silence about an IPv6
+`Whole.Step` lets a host be silent about an IPv6 packet with no reason given. `Arrived` does not. The reasons for silence about an IPv6
 packet are those of `LayerIpAcceptance.Runs.Arrive6`, which the test of an IPv6 packet that arrives is judged by.
 
-* A full table keeps the reassemblies it has, and the fragment of a new datagram is dropped.
 * An AH or ESP header, whole or malformed, is a Next Header the host does not recognize (RFC 8200 4):
-  the packet is not dropped in silence, and it is not a malformed one.
+  the packet is not dropped in silence, and it is not a malformed one. `Explained` asks why no message
+  is owed, if none is.
 * A packet to an interface-local group from another node (RFC 4291 2.7), and one that breaks the
   limits on padding (RFC 8504 5.3) are dropped.
 * An Echo Request to a group is answered (RFC 4443 4.2).
@@ -53,9 +52,9 @@ def Arrived (c₀ : fictionet_layer_ip.Config) (st : IpEvolvedState) (e : IpNati
   let cfg := hostConfigTaking (st.hostConfig c₀) (takenIn e)
   let told := fun p => Told6 cfg st.q st.q.aged (Answerable6 st cfg p) (longest6 st cfg p)
   match wholeEvent e with
-  | some (.evictReasm4 ..) | some (.evictReasm6 ..) => False
   | some (.recv6 p _ .none) => Silent6 cfg st.q st.q.aged p
-  | some (.completeReasm6 _ full _ .none) => Dropped6 cfg st.q.loopback full
+  | some (.completeReasm6 k full _ .none) => Silent6 cfg (released st.q k) st.q.aged full
+  | some (.completeReasmFrag6 now k p group position field) => told p (.completeReasmFrag6 now k p group position field)
   | some (.icmp6 now p group out act owe) => told p (.icmp6 now p group out act owe)
   | some (.completeReasmIcmp6 now k p group out act owe) => told p (.completeReasmIcmp6 now k p group out act owe)
   | some ev => told [] ev

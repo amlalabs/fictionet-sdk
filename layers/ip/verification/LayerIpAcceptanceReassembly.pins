@@ -206,7 +206,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options._unary._proof_2 11767117
 spec Ip.Spec.WireSpec FictionetSpec.Ip.instReprRawOption.repr.match_1 6168637850318400733
 
 theorem IpLayerTop.reasm6_delivers_rfc
-statement 1263460954
+statement 1330566790
 framework RfcFormIpReading RfcFormIpReading.ipDirected 18014566753379639995
 framework RfcFormIpReading RfcFormIpReading.ipHostOf 6373384681570523163
 framework RfcFormIpReading RfcFormIpReading.ipMask4 11345887049322990224
@@ -302,7 +302,7 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.jumboFieldFrom.match_1 379088099518
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.options._sparseCasesOn_1 11541310074882970614
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.options.match_1 17933602671982368738
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.optionsRaw._f 13489196516291643958
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.walk._f 11747803616138875774
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.walk._f 18234763944154959685
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.walk.match_1 4826728167613080073
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.walk.match_3 1204316073682876118
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload._unary._proof_1 11015626927529640207

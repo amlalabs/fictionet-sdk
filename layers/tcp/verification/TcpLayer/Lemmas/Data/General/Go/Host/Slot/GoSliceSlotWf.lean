@@ -120,7 +120,7 @@ abbrev SlotSenderGeometry {mem : memory.Memory M Bf Rn Rw Ow}
       TxChecksumAndMtuOk c' ∧
       CongestionWf c'.congestion c'.cc.cubic ∧
       RingWf (bufLaw laws) c'.send_buffer ∧
-      config.send_bytes.val ≤ ((bufLaw laws).view c'.send_buffer.storage).length ∧
+      ((bufLaw laws).view c'.send_buffer.storage).length = config.send_bytes.val ∧
       seq.CYCLE.val ≤ c'.send.iss.val ∧ c'.send.iss.val ≤ c'.send.una.val ∧
       c'.send.una.val ≤ c'.send.next.val ∧ c'.send.next.val ≤ c'.send.max.val ∧
       c'.send.max.val < seq.LIMIT.val ∧ (c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧ sendEnd c' + 3 + isnRoom c' ≤ seq.LIMIT.val) ∧
@@ -661,7 +661,7 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
       RingWf (bufLaw laws) c'.recv_buffer ∧
       RingWf (bufLaw laws) c'.send_buffer ∧
       config.receive_bytes.val ≤ ((bufLaw laws).view c'.recv_buffer.storage).length ∧
-      config.send_bytes.val ≤ ((bufLaw laws).view c'.send_buffer.storage).length ∧
+      ((bufLaw laws).view c'.send_buffer.storage).length = config.send_bytes.val ∧
       config.early_runs.val ≤ ((runsLaw laws).view c'.early.rows).length ∧
       config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧
       TcpLayerSackInv.SackBoardInv (runsLaw laws) c' ∧

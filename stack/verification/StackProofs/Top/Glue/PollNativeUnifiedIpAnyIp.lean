@@ -78,7 +78,7 @@ theorem IpNativeUnifiedAt.any_ip_step
       obtain ⟨bytes, tos⟩ := IpAdmissionView.recheckBoth_keeps left
       rw [bytes, tos]
       exact whole.owedWire old inside)
-  obtain ⟨runs, history, latest⟩ := atSt.kept_setting (ev := .anyIp on reading)
+  obtain ⟨runs, history, latest, control⟩ := atSt.kept_setting (ev := .anyIp on reading)
     (st' := reading.state c₀ st on) ⟨fits, rfl⟩ (fun _ _ same => by cases same)
   exact { atSt with
     cfgBase := by
@@ -88,7 +88,8 @@ theorem IpNativeUnifiedAt.any_ip_step
     runs := runs, inv := IpNativeRoutedInv.toUnified inv
     noStale4 := by rw [redirect]; exact atSt.noStale4
     lt1280NoV6 := by rw [six]; exact atSt.lt1280NoV6
-    kept := history
+    kept := history, control := control, left := atSt.left.append_log
+    errors := atSt.errors_after (by rw [kept.ip])
     now_eq := by rw [latest, now]; exact atSt.now_eq
     aged := by rw [now]; exact atSt.aged }
 

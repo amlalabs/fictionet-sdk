@@ -4,7 +4,9 @@ import NetProofs.Lemmas.Calls.SetOf
 import StackProofs.Lemmas.OwnedSocketSetNew
 import StackProofs.Top.SocketLayout
 import TcpLayer.Top.Calls.InUse
+import TcpLayer.Top.Calls.Sizes
 import UdpLayer.Top.InUse
+import UdpLayer.Top.New
 
 /-! # What `build::set_of` answers on new heap memory
 
@@ -71,7 +73,8 @@ theorem set_of_answers (acquire : Bool) {cfg : sockets.layout.SocketConfig} {mem
     (StorageSliceVec.vecUdpStorageLaws (bootstrapOf acquire)).rows udpRun
   obtain ⟨setMade, setRun, meaning⟩ := vec_socket_set_new_answers (bootstrapOf acquire) cfg.id (tcp := host)
     (udp := udp) ((congrArg (·.slice.len) hostRows).trans (tcpRows tcp rfl)) (udpRows udp rfl) hostFree udpFree
-    (capacitiesOf cfg)
+    (capacitiesOf cfg) ⟨_, _, (TcpTop.installs_buffer_sizes installed).trans (TcpTop.new_buffer_sizes tcpRun),
+      UdpLayerSim.udp_new_tells_config udpRun, rfl⟩
   have valid : Valid cfg := ⟨some_reset, receive, send, entries, payload⟩
   split at meaning
   next small =>

@@ -557,26 +557,6 @@ theorem header_spec_v4
                   wrap4_no_routes mem c e4 e6 g4 g6 s q rq sa da now out out' hinv
                     entries pmtuView floorHeld rfl hsrc_eq hdst_eq hsrc_ok identification after
                     allocation hdst0 hwb.write_eq
-                -- Choose `paths_fin` matching `redirOf host_new` (keeping or evicting redirect)!
-                obtain ⟨paths_fin, hcache_fin, hpaths_fin, howedOk_fin⟩ :
-                    ∃ paths_fin,
-                      CacheAfterSend (hostOf c e4 e6 g4 g6) q.paths
-                        ⟨false, natBytes 4 src32.val, natBytes 4 dst32.val, rq.tos.val⟩
-                        (natBytes 4 nh.val) paths_fin ∧
-                      PathsInv c (redirOf host_new) paths_fin ∧
-                      ∀ f ∈ q.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf host_new) f := by
-                  rcases hw4.redir with hsame | ⟨rs, rd, rt, rg, hred_was, hred_now, hqnil, hne_r⟩
-                  · exact ⟨paths', hcache', by rw [hsame]; exact hpaths',
-                      fun f hf => by rw [hsame]; exact hinv.owedOk f hf⟩
-                  · have hp_was : PathsInv c (some (rs, rd, rt, rg)) q.paths := by
-                      rw [← hred_was]; exact hinv.paths
-                    have hhop_was : hop4For c e4 (some (rs, rd, rt, rg)) src32 dst32 rq.tos = some nh := by
-                      rw [← hred_was]; exact hhop_case
-                    obtain ⟨_, paths_e, hcache_e, hpaths_e⟩ :=
-                      firstHop4_of_hop4For_evict c e4 e6 g4 g6 rs rd rt rg q.paths hp_was
-                        src32 dst32 rq.tos hne_r nh hhop_was
-                    exact ⟨paths_e, hcache_e, by rw [hred_now]; exact hpaths_e,
-                      fun f hf => by rw [hqnil] at hf; cases hf⟩
                 let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s with host := host_new }
                 let fr : StackBoundary.Frame :=
                   ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
@@ -599,8 +579,8 @@ theorem header_spec_v4
                     ← IpLayerPmtu.ipv4CacheAt_eq_N, IpLayerPmtu.ipv4CacheAt_floorHeld]
                   rfl
                 have hsendable : Ipv4Sendable (hostOf c e4 e6 g4 g6) q.paths 0
-                    (sendOf rq (wire (out.val.drop 20))) (natBytes 4 nh.val) dg paths_fin floorHeld :=
-                  ⟨hwb.built, hkey_eq ▸ hfh_nh, hkey_eq ▸ hcache_fin, fun h => by simp [hostOf, RfcFormIpReading.ipHostOf] at h⟩
+                    (sendOf rq (wire (out.val.drop 20))) (natBytes 4 nh.val) dg paths' floorHeld :=
+                  ⟨hwb.built, hkey_eq ▸ hfh_nh, hkey_eq ▸ hcache', fun h => by simp [hostOf, RfcFormIpReading.ipHostOf] at h⟩
                 have hfit : dg.header.totalLength.toNat ≤
                     Whole.sendLimit4 (hostOf c e4 e6 g4 g6) q.paths q.pmtu4 (sendOf rq (wire (out.val.drop 20))) := by
                   rw [currentLimit, hwb.total_length, hout_val]
@@ -617,10 +597,10 @@ theorem header_spec_v4
                   hwb.identification_eq hw4.identification
                 have huniq' := saved.unique
                 let q' : Whole.State :=
-                  { q with paths := paths_fin, sent4 := q.sent4 ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)] }
+                  { q with paths := paths', sent4 := q.sent4 ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)] }
                 have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
                     (.send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent) q' := by
-                  refine Whole.StepSend4Facts.step (paths := paths_fin)
+                  refine Whole.StepSend4Facts.step (paths := paths')
                       { not_local_error := (by intro h; cases h),
                         send := ⟨keep4, fun i drop occupied =>
                             IpLayerPmtu.keep4At_dropped pmtuRead pmtuTimes i drop occupied,
@@ -649,34 +629,30 @@ theorem header_spec_v4
                           have hset' : host_new.redirect4_set = true := hset
                           have hR : redirOf host_new = some (host_new.redirect4_src, host_new.redirect4_dst,
                               host_new.redirect4_tos, host_new.redirect4_gw) := by simp [redirOf, hset']
-                          rcases hw4.redir with hsame | ⟨_, _, _, _, _, hred_now, _, _⟩
-                          · rw [hsame] at hR; exact hinv.redir_usable _ _ _ _ hR
-                          · rw [hred_now] at hR; cases hR
+                          exact hinv.redir_usable _ _ _ _ (hw4.redir ▸ hR)
                         case redirStands =>
                           intro hset
                           have hset' : host_new.redirect4_set = true := hset
                           have hR : redirOf host_new = some (host_new.redirect4_src, host_new.redirect4_dst,
                               host_new.redirect4_tos, host_new.redirect4_gw) := by simp [redirOf, hset']
-                          rcases hw4.redir with hsame | ⟨_, _, _, _, _, hred_now, _, _⟩
-                          · rw [hsame] at hR
-                            unfold redirOf at hR
-                            cases hold : s.host.redirect4_set with
-                            | false => rw [hold] at hR; cases hR
-                            | true =>
-                              simp only [hold, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hR
-                              obtain ⟨hsrc, hdst, -, hgw⟩ := hR
-                              have key := hinv.redirStands hold
-                              rw [hsrc, hdst, hgw] at key
-                              exact key
-                          · rw [hred_now] at hR; cases hR
-                        case owedOk => exact howedOk_fin
+                          rw [hw4.redir] at hR
+                          unfold redirOf at hR
+                          cases hold : s.host.redirect4_set with
+                          | false => rw [hold] at hR; cases hR
+                          | true =>
+                            simp only [hold, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hR
+                            obtain ⟨hsrc, hdst, -, hgw⟩ := hR
+                            have key := hinv.redirStands hold
+                            rw [hsrc, hdst, hgw] at key
+                            exact key
+                        case owedOk => exact fun f hf => hw4.redir ▸ hinv.owedOk f hf
                         case limitLeNow =>
                           simp only [s', hw4.limit]; have := hinv.limitLeNow; have := hw4.now_val; omega
                         case agedLe =>
                           simp only [s', q']; have := hinv.agedLe; have := hw4.now_val; omega
                         case nowBelowMax =>
                           simp only [s']; have := hinv.nowBelowMax; have := hw4.now_val; omega
-                        case paths => exact hpaths_fin
+                        case paths => exact (congrArg (PathsInv c · paths') hw4.redir).mpr hpaths'
                         case ident4Valid => exact valid
                         case ident4Clock =>
                           have timed := hinv.ident4Clock.advance (later.trans time.le)
@@ -692,7 +668,7 @@ theorem header_spec_v4
                         case pmtu =>
                           simp only [Pmtu6Related, IpLayerPmtu.Pmtu6View, s', q', hw4.pmtu6,
                             hw4.path_mtu_entries, hw4.has_pmtu6, hw4.config]
-                          exact hinv.pmtu.withPaths hcache_fin.2.2.1)
+                          exact hinv.pmtu.withPaths hcache'.2.2.1)
                 exact ⟨s', out', .send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
                   q', hw4.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw4.now_val, by simp [s', hw4.icmp], rfl, rfl, hinv'⟩
               · have hnh_eq : addrOf hd.requested.next_hop = natBytes 4 nh.val := by
@@ -838,7 +814,7 @@ theorem ipv6_built_bytes_ge (cfg : HostConfig) (req : Send) (fr : StackBoundary.
         v6Version fr.bytes = 6 := by
       by_contra hc; simp [hc] at hmean
     simp only [hcond, and_self, ↓reduceIte] at hmean
-    cases hw' : (ipv6Walk (protocolConfig6 cfg) fr.bytes).result with
+    cases hw' : (ipv6Walk (protocolConfig6 cfg).withIpsec fr.bytes).result with
     | error e => simp [hw'] at hmean
     | ok t' =>
       simp only [hw', Option.some.injEq] at hmean

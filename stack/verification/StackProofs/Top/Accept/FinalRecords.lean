@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.ConnectionsReadReached
-import StackProofs.Top.Accept.FinalOpenRecords
+import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Accept.IpRecord
 import StackProofs.Top.Accept.CrossedLowerLeftOut
 import StackProofs.Top.Accept.CrossedTcp
 import StackProofs.Top.Accept.CrossedUdp
@@ -13,8 +14,7 @@ import StackProofs.Top.Accept.TcpLeft
 /-! # The last join: `RecordsHold` after one call
 
 The records after one call of a program meet the rules of the four layers, from what stands before the
-call. Proved are `crossed`, `read`, `linkLeft`, `tcpLeft` and `udpLeft`.
-The remaining fields use open lemmas from FinalOpenRecords.lean. -/
+call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -37,9 +37,9 @@ theorem CallRan.recordsHold (c : CallRan codeOffsets s n call m next seen entrie
       datagrams := datagrams_read_reached c.there c.records
       upper := crossed_upper c.there c.records }
   read := connections_read_reached c.there c.records c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
-  control := FinalOpen.control c
+  control := ip_controlled c.there c.records c.holds
   linkLeft := LinkLeft.of_reached c.there c.holds c.starts c.records
-  ipLeft := FinalOpen.ipLeft c
+  ipLeft := ip_left c.there c.records c.holds
   tcpLeft := tcp_left c.there c.records (tcpRules_code s) c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
   udpLeft := udpLeft_reached c.there c.records
 

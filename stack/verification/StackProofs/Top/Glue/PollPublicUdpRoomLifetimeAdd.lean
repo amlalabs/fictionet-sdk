@@ -30,6 +30,7 @@ def UdpEntryAdded (before after : sockets.UdpEntry) : Prop :=
 /-- What the scan of `add` does to the entries and the rows. Of a row only the deferral
 mark is written. -/
 structure UdpTableAdded (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks) : Prop where
+  sizes : UdpSizesKept before after
   entries : ∀ old, (entriesOf udp).as_ref before.entries = ok old →
     ∃ new, (entriesOf udp).as_ref after.entries = ok new ∧ new.length = old.length ∧
       ∀ (i : Nat) e, old.val[i]? = some e → ∃ e', new.val[i]? = some e' ∧ UdpEntryAdded e e'
@@ -38,11 +39,13 @@ structure UdpTableAdded (udp : sockets.UdpMemory UM UE U P Rows Addr) (before af
   none_ : ∀ i, (rowsOf udp).row before.udp.rows i = ok none → (rowsOf udp).row after.udp.rows i = ok none
 
 theorem UdpTableAdded.refl (table : UdpSocks) : UdpTableAdded udp table table :=
-  ⟨fun old h => ⟨old, h, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩, fun _ row h => ⟨row.deferred, h⟩, fun _ h => h⟩
+  ⟨⟨rfl, rfl⟩, fun old h => ⟨old, h, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩, fun _ row h => ⟨row.deferred, h⟩,
+    fun _ h => h⟩
 
 theorem UdpTableAdded.trans {a b c : UdpSocks} (first : UdpTableAdded udp a b) (second : UdpTableAdded udp b c) :
     UdpTableAdded udp a c := by
-  refine ⟨fun old read => ?_, fun i row h => ?_, fun i h => second.none_ i (first.none_ i h)⟩
+  refine ⟨⟨second.sizes.1.trans first.sizes.1, second.sizes.2.trans first.sizes.2⟩, fun old read => ?_,
+    fun i row h => ?_, fun i h => second.none_ i (first.none_ i h)⟩
   · obtain ⟨mid, readMid, size, each⟩ := first.entries old read
     obtain ⟨new, readNew, size', each'⟩ := second.entries mid readMid
     refine ⟨new, readNew, size'.trans size, fun i e h => ?_⟩
@@ -67,12 +70,12 @@ private theorem added_of_write {before after : UdpSocks} {slot : Usize} {entries
     {entry next : sockets.UdpEntry} (read : (entriesOf udp).as_ref before.entries = ok entries)
     (at_ : entries[slot]? = some entry)
     (readNew : (entriesOf udp).as_ref after.entries = ok (entries.set_opt slot (some next)))
-    (added : UdpEntryAdded entry next)
+    (added : UdpEntryAdded entry next) (sizes : UdpSizesKept before after)
     (some_ : ∀ i row, (rowsOf udp).row before.udp.rows i = ok (some row) →
       ∃ deferred, (rowsOf udp).row after.udp.rows i = ok (some { row with deferred := deferred }))
     (none_ : ∀ i, (rowsOf udp).row before.udp.rows i = ok none → (rowsOf udp).row after.udp.rows i = ok none) :
     UdpTableAdded udp before after := by
-  refine ⟨fun old h => ?_, some_, none_⟩
+  refine ⟨sizes, fun old h => ?_, some_, none_⟩
   obtain rfl := Library.ok_inj (read.symm.trans h)
   refine ⟨_, readNew, by simp [Slice.length, Slice.set_opt_val_eq], fun i e h => ?_⟩
   rw [Slice.set_opt_val_eq, udpList_set_opt]
@@ -82,23 +85,27 @@ private theorem added_of_write {before after : UdpSocks} {slot : Usize} {entries
     exact ⟨next, List.getElem?_set_self (List.getElem?_eq_some_iff.1 h).1, added⟩
   · exact ⟨e, by rw [List.getElem?_set_ne here]; exact h, .inl rfl⟩
 
+/-- Where there is no entry, `free_if_settled` does nothing. -/
+theorem udpSockets_reclaim_no_entry {before after : UdpSocks} {slot : Usize} {entries : Slice sockets.UdpEntry}
+    (read : (entriesOf udp).as_ref before.entries = ok entries) (none_ : entries[slot]? = none)
+    (ran : sockets.udp.UdpSockets.free_if_settled udp before slot = ok after) : after = before := by
+  unfold sockets.udp.UdpSockets.free_if_settled sockets.udp.UdpSockets.leaving at ran
+  simp only [read, Std.bind_ok, core.slice.Slice.get, none_, Bool.false_eq_true, ↓reduceIte] at ran
+  exact (Library.ok_inj ran).symm
+
 private theorem reclaim_added (rowsLaw : RowsLawful (rowsOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : UdpSocks} {slot : Usize}
     (ran : sockets.udp.UdpSockets.free_if_settled udp before slot = ok after) : UdpTableAdded udp before after := by
   obtain ⟨entries, _, read, _, _⟩ := entriesLaw before.entries
   cases at_ : entries[slot]? with
-  | none =>
-    unfold sockets.udp.UdpSockets.free_if_settled sockets.udp.UdpSockets.leaving at ran
-    simp only [read, Std.bind_ok, core.slice.Slice.get, at_, Bool.false_eq_true, ↓reduceIte] at ran
-    obtain rfl := Library.ok_inj ran
-    exact .refl _
+  | none => rw [udpSockets_reclaim_no_entry read at_ ran]; exact .refl _
   | some entry =>
     obtain ⟨oldRow, readRow, branch⟩ := udpSockets_reclaim_exact rowsLaw entriesLaw read at_ ran
     cases branch with
     | kept _ same_ => rw [same_]; exact .refl _
-    | freed leaving _ _ readNew _ rows =>
-      refine added_of_write read at_ readNew (.inr ⟨by rw [leaving]; simp, .inr ⟨rfl, rfl⟩⟩) (fun i row h => ?_)
-        fun i h => ?_
+    | freed leaving _ fields readNew _ rows =>
+      refine added_of_write read at_ readNew (.inr ⟨by rw [leaving]; simp, .inr ⟨rfl, rfl⟩⟩)
+        (by rw [fields]; exact ⟨rfl, rfl⟩) (fun i row h => ?_) fun i h => ?_
       · by_cases here : i = slot
         · subst here
           obtain rfl := Library.ok_inj (readRow.symm.trans h)
@@ -116,7 +123,7 @@ private theorem mint_added {before after : UdpSocks} {slot : Usize} {generation 
   have rows : after.udp = before.udp := by
     have same_ := congrArg sockets.udp.UdpSockets.udp mint.fields
     exact same_
-  refine added_of_write read at_ readNew (.inr ⟨by rw [free]; simp, .inl ?_⟩)
+  refine added_of_write read at_ readNew (.inr ⟨by rw [free]; simp, .inl ?_⟩) (by rw [mint.fields]; exact ⟨rfl, rfl⟩)
     (fun _ row h => ⟨row.deferred, by rw [rows]; exact h⟩) fun _ h => by rw [rows]; exact h
   simp only [udpMintedEntry, sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE]
 
@@ -130,7 +137,8 @@ theorem UdpAddScan.added (rowsLaw : RowsLawful (rowsOf udp)) (entriesLaw : Entri
     refine (reclaim_added rowsLaw entriesLaw reclaim).trans (UdpTableAdded.trans ?_ ih)
     obtain ⟨entries, _, readMid, _, _, readNext⟩ := read
     have rows := congrArg sockets.udp.UdpSockets.udp fields
-    refine ⟨fun old h => ?_, fun _ row h => ⟨row.deferred, by rw [rows]; exact h⟩, fun _ h => by rw [rows]; exact h⟩
+    refine ⟨by rw [fields]; exact ⟨rfl, rfl⟩, fun old h => ?_,
+      fun _ row h => ⟨row.deferred, by rw [rows]; exact h⟩, fun _ h => by rw [rows]; exact h⟩
     obtain rfl := Library.ok_inj (readMid.symm.trans h)
     exact ⟨_, readNext, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩
   | unrepresentable _ _ reclaim _ mint _ ih =>

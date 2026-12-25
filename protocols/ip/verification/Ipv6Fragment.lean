@@ -146,6 +146,9 @@ theorem walkChain_fragment_ident (cfg : Ipv6Config) (pl basePl : Nat) :
     · rw [if_f hatom] at he
       split_ifs at he <;> simp at he <;> exact here _ _ 0 _ (by omega) he
   rw [if_f c4] at he
+  by_cases c5' : (nh = nhAuth ∨ nh = 50) ∧ ¬ cfg.recognizesUpper nh = true
+  · rw [if_t c5'] at he; simp at he
+  rw [if_f c5'] at he
   by_cases c5 : nh = nhAuth
   · rw [if_t c5] at he; split at he <;> simp at he
   rw [if_f c5] at he

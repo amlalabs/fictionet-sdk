@@ -60,10 +60,7 @@ def Fld.holds (destined : List UInt8 → Bool) (dataMax i : Nat) :
   | .blocksMarked, _, q, bs => ∀ b < dataMax / 8,
       bs.val[slotBlocksOff dataMax i + b]? = some 1#u8 ↔
         ∃ f ∈ q.fragments, f.start < f.finish ∧ f.start / 8 ≤ b ∧ b < ceilDiv8 f.finish
-  | .dataHeld, _, q, bs => ∀ pos, (∃ f ∈ q.fragments, f.start ≤ pos ∧ pos < f.finish) →
-      ∃ f ∈ q.fragments, ∃ u : U8,
-        bs.val[slotBase dataMax i + 128 + pos]? = some u ∧
-        f.byteAt pos = some (UInt8.ofBitVec u.bv)
+  | .dataHeld, _, q, bs => HoldsFirst bs (slotBase dataMax i + 128) q.fragments
   | .ecnEq, sl, q, _ => sl.ecn.val = (q.fragments.map Fragment.ecn).foldl (fun acc c => acc ||| 2 ^ c) 0
   | .ecnNoMix, sl, _, _ => (sl.ecn.val &&& 9) ≠ 9
   | .headZeroIff, sl, q, _ => sl.head.val = 0 ↔ q.zero = none
@@ -184,9 +181,7 @@ theorem Fld.frame (f : Fld) (ha : ∀ p ∈ f.reads, p.Same sl q bs sl' q' bs')
   | dataHeld =>
     have hfr : q'.fragments = q.fragments := ha (.entry .fragments) (by simp [Fld.reads])
     have hbs : bs' = bs := ha .bytes (by simp [Fld.reads])
-    show ∀ pos, (∃ f ∈ q'.fragments, f.start ≤ pos ∧ pos < f.finish) →
-      ∃ f ∈ q'.fragments, ∃ u : U8, bs'.val[slotBase dataMax i + 128 + pos]? = some u ∧
-        f.byteAt pos = some (UInt8.ofBitVec u.bv)
+    show HoldsFirst bs' (slotBase dataMax i + 128) q'.fragments
     rw [hfr, hbs]; exact h
   | ecnEq =>
     have he : sl'.ecn = sl.ecn := ha (.slot .ecn) (by simp [Fld.reads])

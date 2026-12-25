@@ -1,5 +1,5 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsAux
+import IpLayer.Top.Routed.PathsHop
 
 /-! Operative and candidate provisional `FirstHop` and no-route witnesses for
 pre-offer `.Never (.TooLarge _)` and `.Never .NoRoute` refusals across
@@ -29,7 +29,7 @@ theorem ipNative_firstHop6_of_configuredHop6_some
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src : List UInt8} {dst nh : U128} {tos : Nat}
-    (valid : ConfiguredPaths c redir st)
+    (valid : RoutedPaths c redir st)
     (hConf : ConfiguredHop6 c e6 r6 now dst (some nh)) :
     let k : PathKey := ⟨true, src, natBytes 16 dst.val, tos⟩
     (∃ hop, FirstHop (hostOf c e4 e6 g4 g6) st k hop) ∨
@@ -82,7 +82,7 @@ theorem ipNative_no_firstHop6_of_configuredHop6_none
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src : List UInt8} {dst : U128} {tos : Nat}
-    (valid : ConfiguredPaths c redir st)
+    (valid : RoutedPaths c redir st)
     (hConf : ConfiguredHop6 c e6 r6 now dst none) :
     ¬ ∃ hop, FirstHop (hostOf c e4 e6 g4 g6) st ⟨true, src, natBytes 16 dst.val, tos⟩ hop := by
   obtain ⟨sg, hlpm, hhop⟩ := hConf
@@ -110,7 +110,7 @@ theorem ipNative_no_firstHop6_of_configuredHop6_none
   subst hsgNone
   have hhopNone : hop6Of c.gateway6 e6 dst = none := by
     simpa only [Option.getD_none] using hhop.symm
-  have hfh6 := ConfiguredPaths.firstHop6_of c e4 e6 g4 g6 redir st valid src dst tos
+  have hfh6 := RoutedPaths.firstHop6_of c e4 e6 g4 g6 redir st valid src dst tos
   rw [hhopNone] at hfh6
   exact hfh6
 
@@ -121,7 +121,7 @@ theorem ipNative_firstHop4_of_configuredHop4_some_operative
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src dst nh : U32} {tos : U8}
-    (valid : ConfiguredPaths c redir st)
+    (valid : RoutedPaths c redir st)
     (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos (some nh))
     (hClean : (c.gateway4 ≠ 0#u32 → bcastHop4 e4 c.gateway4 = false) ∨
       ∀ entry, st.route ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ = some entry →
@@ -146,7 +146,7 @@ theorem ipNative_firstHop4_of_configuredHop4_some_operative
         unfold hop4WithStatic at hhop
         unfold hop4For
         simpa [hremote4, hred] using hhop.symm
-      have hfh4 := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 redir st valid rs rd rt
+      have hfh4 := RoutedPaths.firstHop4_of c e4 e6 g4 g6 redir st valid rs rd rt
       rw [hhopFor] at hfh4
       exact Or.inl ⟨natBytes 4 nh.val, hfh4.1⟩
     · have hmiss : ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos) :=
@@ -158,7 +158,7 @@ theorem ipNative_firstHop4_of_configuredHop4_some_operative
             unfold hop4WithStatic hop4For
             cases redir <;> rfl
           exact hEq.symm.trans hhop.symm
-        have hfh4 := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 redir st valid src dst tos
+        have hfh4 := RoutedPaths.firstHop4_of c e4 e6 g4 g6 redir st valid src dst tos
         rw [hhopFor] at hfh4
         exact Or.inl ⟨natBytes 4 nh.val, hfh4.1⟩
       | some gw =>
@@ -200,7 +200,7 @@ theorem ipNative_firstHop4_of_configuredHop4_some_provisional
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src dst nh : U32} {tos : U8}
-    (valid : ConfiguredPaths c redir st)
+    (valid : RoutedPaths c redir st)
     (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos (some nh)) :
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
     ∃ sg4 : Option U32,
@@ -228,7 +228,7 @@ theorem ipNative_firstHop4_of_configuredHop4_some_provisional
         unfold hop4WithStatic at hhop
         unfold hop4For
         simpa [hremote4, hred] using hhop.symm
-      have hfh4 := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 redir (staticRoutePathView st redir false)
+      have hfh4 := RoutedPaths.firstHop4_of c e4 e6 g4 g6 redir (staticRoutePathView st redir false)
         viewValid rs rd rt
       rw [hhopFor] at hfh4
       exact ⟨none, (fun _ h => by cases h), hfh4.1⟩
@@ -253,7 +253,7 @@ theorem ipNative_firstHop4_of_configuredHop4_some_provisional
             unfold hop4WithStatic hop4For
             cases redir <;> rfl
           exact hEq.symm.trans hhop.symm
-        have hfh4 := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 redir (staticRoutePathView st redir false)
+        have hfh4 := RoutedPaths.firstHop4_of c e4 e6 g4 g6 redir (staticRoutePathView st redir false)
           viewValid src dst tos
         rw [hhopFor] at hfh4
         exact ⟨none, (fun _ h => by cases h), hfh4.1⟩
@@ -280,7 +280,7 @@ theorem ipNative_no_firstHop4_of_configuredHop4_none_operative
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src dst : U32} {tos : U8}
-    (valid : ConfiguredPaths c redir st)
+    (valid : RoutedPaths c redir st)
     (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos none)
     (hNoStale :
       (∃ gw : U32, LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (some gw.bv)) →
@@ -305,7 +305,7 @@ theorem ipNative_no_firstHop4_of_configuredHop4_none_operative
       unfold hop4WithStatic at hhop
       unfold hop4For
       simpa [hremote4, hred] using hhop.symm
-    have hfh4 := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 redir st valid rs rd rt
+    have hfh4 := RoutedPaths.firstHop4_of c e4 e6 g4 g6 redir st valid rs rd rt
     rw [hhopFor] at hfh4
     exact Or.inl hfh4
   · have hmiss : ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos) :=
@@ -317,7 +317,7 @@ theorem ipNative_no_firstHop4_of_configuredHop4_none_operative
           unfold hop4WithStatic hop4For
           cases redir <;> rfl
         exact hEq.symm.trans hhop.symm
-      have hfh4 := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 redir st valid src dst tos
+      have hfh4 := RoutedPaths.firstHop4_of c e4 e6 g4 g6 redir st valid src dst tos
       rw [hhopFor] at hfh4
       exact Or.inl hfh4
     | some gw =>
@@ -362,7 +362,7 @@ theorem ipNative_no_firstHop4_of_configuredHop4_none_provisional
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src dst : U32} {tos : U8}
-    (valid : ConfiguredPaths c redir st)
+    (valid : RoutedPaths c redir st)
     (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos none) :
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
     ∃ sg4 : Option U32,
@@ -383,7 +383,7 @@ theorem ipNative_no_firstHop4_of_configuredHop4_none_provisional
       unfold hop4WithStatic at hhop
       unfold hop4For
       simpa [hremote4, hred] using hhop.symm
-    have hfh4 := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 redir (staticRoutePathView st redir false)
+    have hfh4 := RoutedPaths.firstHop4_of c e4 e6 g4 g6 redir (staticRoutePathView st redir false)
       viewValid rs rd rt
     rw [hhopFor] at hfh4
     exact ⟨none, (fun _ h => by cases h), hfh4⟩

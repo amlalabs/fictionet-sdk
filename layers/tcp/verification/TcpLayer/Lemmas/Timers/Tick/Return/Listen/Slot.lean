@@ -217,7 +217,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
     rw [hsendBuf]; exact ringWf_clear _ _ w.send_ring
   · show config.receive_bytes.val ≤ ((bufLaw laws).view X.recv_buffer.storage).length
     rw [hrecvBuf]; exact w.recv_storage
-  · show config.send_bytes.val ≤ ((bufLaw laws).view X.send_buffer.storage).length
+  · show ((bufLaw laws).view X.send_buffer.storage).length = config.send_bytes.val
     rw [hsendBuf]; exact w.send_storage
   · show config.early_runs.val ≤ ((runsLaw laws).view X.early.rows).length
     rw [hearly]; exact w.early_rows

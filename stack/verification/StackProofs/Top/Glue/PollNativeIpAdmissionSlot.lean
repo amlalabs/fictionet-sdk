@@ -1,6 +1,7 @@
-import StackProofs.Top.Glue.PollNativeIpAdmissionRecheck
 import IpLayer.Lemmas.NativeOwedCheck
 import Ipv6Write
+import IpLayer.Top.Admission.Reads
+import StackProofs.Top.Glue.PollNativeIpAdmissionView
 
 /-! The native check of one occupied slot is the check of the host's reading, in
 both families and with `any_ip` on or off. -/
@@ -29,7 +30,7 @@ theorem word4_of {word : U32} {value : Nat} (same : word.val = value) :
   exact Nat.mod_eq_of_lt word.bv.isLt
 
 /-- The native check of one IPv4 datagram is `recheck4`. -/
-theorem IpAdmissionReads.packet4 {mem : Mem} {host : HostState} {view : IpAdmissionView}
+theorem _root_.IpLayerTop.IpAdmissionReads.packet4 {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) (packet : Slice U8) (clock : U64)
     (frame : StackBoundary.Frame) (bytes : wire packet.val = frame.bytes) :
     ∃ chosen, nativeOwedPacketHop4 mem host packet clock = ok chosen ∧
@@ -122,7 +123,7 @@ private theorem fixed_reading (packet : Slice U8) :
     exact ⟨word6_of source, word6_of destination⟩
 
 /-- The native check of one IPv6 packet is `recheck6`. -/
-theorem IpAdmissionReads6.packet6 {mem : Mem} {host : HostState} {view : IpAdmissionView}
+theorem _root_.IpLayerTop.IpAdmissionReads6.packet6 {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads6 mem host view) (packet : Slice U8) (clock : U64)
     (frame : StackBoundary.Frame) (bytes : wire packet.val = frame.bytes) :
     ∃ chosen, nativeOwedPacketHop6 mem host packet clock = ok chosen ∧
@@ -165,7 +166,7 @@ theorem IpAdmissionReads6.packet6 {mem : Mem} {host : HostState} {view : IpAdmis
       rw [dropped, ite_eq_right admitted]
       exact ⟨none, rfl, rfl⟩
 
-theorem IpAdmissionReads.packet6 {mem : Mem} {host : HostState} {view : IpAdmissionView}
+theorem _root_.IpLayerTop.IpAdmissionReads.packet6 {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) (packet : Slice U8) (clock : U64)
     (frame : StackBoundary.Frame) (bytes : wire packet.val = frame.bytes) :
     ∃ chosen, nativeOwedPacketHop6 mem host packet clock = ok chosen ∧
@@ -173,7 +174,7 @@ theorem IpAdmissionReads.packet6 {mem : Mem} {host : HostState} {view : IpAdmiss
   reads.six.packet6 packet clock frame bytes
 
 /-- `checks` for the IPv6 family, from the part of the reading it uses. -/
-theorem IpAdmissionReads6.checks {mem : Mem} {host : HostState} {view : IpAdmissionView}
+theorem _root_.IpLayerTop.IpAdmissionReads6.checks {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads6 mem host view) (clock : U64) :
     NativeOwedCheckReads mem .V6 clock (view.recheck .V6 clock) host := by
   intro other same ms bs slot message hms hbs room bytes arena active stored fits
@@ -196,7 +197,7 @@ theorem IpAdmissionReads6.checks {mem : Mem} {host : HostState} {view : IpAdmiss
 
 /-- At every occupied slot, for each family and at any clock, the literal
 `revalidated_owed_hop` is `IpAdmissionView.recheck` of the frame in that slot. -/
-theorem IpAdmissionReads.checks {mem : Mem} {host : HostState} {view : IpAdmissionView}
+theorem _root_.IpLayerTop.IpAdmissionReads.checks {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) (family : reasm.Version) (clock : U64) :
     NativeOwedCheckReads mem family clock (view.recheck family clock) host := by
   cases family with

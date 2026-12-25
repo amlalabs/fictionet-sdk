@@ -43,7 +43,7 @@ theorem bootstrapUdp_permit_kept (storage : UdpStorageLaws (udpMemOf udp))
     ∃ entries', UdpBootstrapKept udp n entries' after.udp ∧
       (entries' = entries ∨ ∃ port, entries' = entries.map (·.permittedOn port)) := by
   have laws := storage.rows
-  have rooms := kept.rooms.steady_same (udpPermit_steady storage call) call.entries
+  have rooms := kept.rooms.steady_same (udpPermit_aged storage call).steady call.entries
   cases call with
   | invalidHandle | refused => exact ⟨entries, kept, .inl rfl⟩
   | again _ _ _ same_ _ frame =>

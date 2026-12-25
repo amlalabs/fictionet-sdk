@@ -31,13 +31,12 @@ variable (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntry
 include entriesLaw
 
 theorem tcpEntriesSized_frame (size : Nat) : TcpSettingsFrame tcp (TcpEntriesSized tcp size) where
-  same sized eq := by unfold TcpEntriesSized; rw [eq]; exact sized
-  written {before after entries back slot next} sized lent gave _ := by
+  same sized kept := by unfold TcpEntriesSized; rw [kept.entries]; exact sized
+  written {before entries back slot next} sized lent _ := by
     intro final read
     obtain ⟨actual, restore, readBefore, native, readBack⟩ := entriesLaw before.entries
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans lent)
-    rw [gave, readBack _ (by simp [Slice.length])] at read
-    cases Library.ok_inj read
+    cases Library.ok_inj ((readBack _ (by simp [Slice.length])).symm.trans read)
     exact (show _ = actual.length by simp [Slice.length]).trans (sized _ readBefore)
 
 theorem tcpEntriesSized_set (size : Nat) : TcpSettingsSet tcp (TcpEntriesSized tcp size) := by
@@ -66,7 +65,7 @@ theorem public_net_tcp_entries_fit (start : PublicNetStart p initial) (calls : P
       p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
         final.sockets.tcp.host.rows = ok rows ∧ entries.length ≤ rows.val := by
   obtain ⟨n, counted, again⟩ := TcpTop.new_all_rows p.storage.tcpLayer start.tcpNew start.installed
-  obtain ⟨_, _, table, _, rows, top, _, _, made, _, took, _, rowsRead, width, _, _, _, _, sockets⟩ :=
+  obtain ⟨_, _, table, _, rows, top, _, _, made, _, took, _, rowsRead, width, _, _, _, _, _, sockets⟩ :=
     StackEffect.socketSet_new_ok_iff.mp start.socketsNew
   have host : initial.sockets.tcp.host = start.tcpHost := (socket_set_new_fields start.socketsNew).tcpHostEq
   obtain ⟨fresh, count, readFresh, countRead, size, _⟩ :=

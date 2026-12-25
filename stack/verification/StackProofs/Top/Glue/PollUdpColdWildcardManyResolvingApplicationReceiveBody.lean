@@ -33,6 +33,7 @@ structure UdpReceiveRecord (mem : memory.Memory UM U P Rows Addr) (slot : Usize)
     mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst row slot run =
       ok (some (.Received slot (some copied)), { row with rx := rx' }, run')
   held : heldOf copied run'.val = heldOfEntry row pay.val m
+  tells : HeldTells copied pay.val m
 
 /-- The model's receive of the datagram `m`, and its call and answer at the UDP
 boundary. -/
@@ -151,7 +152,8 @@ theorem UdpReceiveRecord.clear {mem : memory.Memory UM U P Rows Addr} {slot : Us
       udpReceivedEvents slot (l.clear row) m pay run run' copied =
         udpReceivedEvents slot row m pay run run' copied := by
   cases l <;>
-    exact ⟨⟨record.octets, socket_receive_congr (a := row) rfl rfl rfl rfl record.receive, record.held⟩, rfl⟩
+    exact ⟨⟨record.octets, socket_receive_congr (a := row) rfl rfl rfl rfl record.receive, record.held,
+      record.tells⟩, rfl⟩
 
 /-- A write that keeps the row's send queue and lookup keeps every send queue. -/
 theorem UdpRowWritten.sameTx {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (uRowsRe mem))

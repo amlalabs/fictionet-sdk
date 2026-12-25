@@ -188,11 +188,11 @@ theorem timestamp_partial_slot :
 /-! ## IPv6 -/
 
 /-- Encoding then decoding: every packet a sender encodes within the receive
-option limits is accepted by every receiver that meets the contract, with the
-packet encoded. -/
+option limits is accepted by every receiver that reads ESP and AH and meets the
+contract, with the packet encoded. -/
 theorem ipv6_encode_decode {cfg : Ipv6Config} {dec : Bytes → Except Ipv6ReceiveError Ipv6Packet}
-    (c : Ipv6ReceiverContract cfg dec) {p : Ipv6Packet} {b : Bytes} (h : Ipv6Encodes cfg p b)
-    (hlim : ipv6OptionLimitAt cfg 8 b = none) :
+    (c : Ipv6ReceiverContract cfg.withIpsec dec) {p : Ipv6Packet} {b : Bytes} (h : Ipv6Encodes cfg p b)
+    (hlim : ipv6OptionLimitAt cfg.withIpsec 8 b = none) :
     dec b = .ok p := by
   obtain ⟨p', hp⟩ := c.accepts_valid b h.1 hlim
   have := (c.accepts_with_meaning b p' hp).1.symm.trans h.2.2.1

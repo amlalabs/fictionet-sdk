@@ -173,7 +173,7 @@ theorem TcpRel.host_steps (rel : TcpRel mem laws config key cookieKey deviceMtu 
     rw [clock] at after timed
     obtain ⟨_, -, inv, -⟩ := base.1.witness
     obtain ⟨_, counted, -⟩ := inv.1.count_ok
-    have rows := (RowsKept.refl s).of_pull laws counted made
+    have rows := (RowsKept.refl s).of_pull laws made
     have quiet : ∀ asked ∈ tookAbove tcpReading hBase (pulled p), asked = .call 0 .abort := by
       cases p <;> simp [tookAbove, pulled]
     have names := base.2.1.of_quiet (lasting_settledBefore l) base.1.toRel.kept after.toRel.kept

@@ -31,7 +31,7 @@ theorem tcpPlaces_at_start {o : Offsets} {start : PublicNetStart p state} {s : S
   obtain ⟨n', counted', kept, _⟩ :=
     TcpTop.new_rows_count_installed p.storage.tcpLayer.rows start.tcpNew start.installed
   obtain rfl := Library.ok_inj (counted.symm.trans counted')
-  obtain ⟨_, _, tcp2, _, top, _, _, _, _, _, tcpMatch, _, topRan, width, _, _, _, _, eq⟩ :=
+  obtain ⟨_, _, tcp2, _, top, _, _, _, _, _, tcpMatch, _, topRan, width, _, _, _, _, _, eq⟩ :=
     StackEffect.socketSet_new_ok_iff.mp start.socketsNew
   have table : state.sockets.tcp = tcp2 := by rw [eq]
   obtain ⟨entries, rows, read, ran, size, _⟩ := StackEffect.tcpSockets_entries_match_true p.storage.tcpEntries tcpMatch

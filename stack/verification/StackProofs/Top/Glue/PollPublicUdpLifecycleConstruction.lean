@@ -24,7 +24,7 @@ theorem socketSet_new_udp_capacity
     ∃ (capacity : Usize) (representable : U32),
       (udpRowsOf udp).count set.udp.udp.rows = ok capacity ∧
       sockets.row_u32 capacity = ok (some representable) := by
-  obtain ⟨_, _, _, _, _, _, capacity, top, _, _, _, _, _, _, count, representable, _, _, rfl⟩ :=
+  obtain ⟨_, _, _, _, _, _, capacity, top, _, _, _, _, _, _, count, representable, _, _, _, rfl⟩ :=
     StackEffect.socketSet_new_ok_iff.mp run
   exact ⟨capacity, top, count, representable⟩
 

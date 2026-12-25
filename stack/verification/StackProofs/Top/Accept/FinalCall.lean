@@ -48,7 +48,10 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
       (r.and (recordsSeen seen items)) where
   with_ := c.stood.with_.step (keepsProgram_every s call) c.saw c.ordered.valid c.there c.ran c.items tells placed
     (tcpClock g step)
-  settings := c.stood.settings.step c.stood.with_.reached c.ordered.valid.follows c.ran.shown tells
+  settings := c.stood.settings.step c.stood.with_.reached c.ran.shown tells
+  sizes := c.stood.sizes.step c.stood.with_.reached call
+  idle := udpUnboundIdle_step c.stood.idle c.stood.with_.reached c.stood.with_.program c.stood.with_.names
+    c.ran.shown tells
   starts := c.starts
   tcp := c.stood.tcp.step shows tells
 

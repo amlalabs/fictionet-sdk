@@ -1,11 +1,11 @@
 import StackProofs.Top.Glue.PollEntryIpNativeSixKept
 import StackProofs.Top.Glue.PollEntryIpNativeCapArriveV4
-import StackProofs.Top.Glue.PollEntryIpNativeCapArriveV6
 import StackProofs.Top.Glue.PollEntryIpNativeCapPrepare
 import StackProofs.Top.Glue.PollEntryIpNativeCapHeader
 import StackProofs.Top.Glue.PollEntryIpNativeCapNotices
 import StackProofs.Top.Glue.PollEntryLinkNoticeOff
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuPackets
+import StackProofs.Top.Glue.PollNativeRouteFreeArrival
 
 /-!
 Full-range (`68..65535`) empty-route capacity-aware arrival and complete
@@ -120,6 +120,14 @@ private theorem cap_arrives_lift_empty
   · right
     exact ⟨rfl, hOwes, es, hCtrl, cap_empty_of_ge_1280 h1280 hCap' hEmpty', hAt, hOn⟩
 
+/-- The two relations say the same of a state. -/
+theorem ipNativeCapEvolvedRel_eq {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
+    {ctor : Whole.State → Prop} :
+    IpNativeCapEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor = IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor := by
+  funext s l h
+  exact propext ⟨fun ⟨_, _, _, _, _, _, atSt⟩ => ⟨_, _, _, _, _, _, atSt.toNativeAt⟩,
+    fun ⟨_, _, _, _, _, _, atSt⟩ => ⟨_, _, _, _, _, _, atSt.toCap⟩⟩
+
 /-- Full-range (`68..65535`) arrival on `IpNativeEmptyRoutesCapRel` under
 link notice evidence `linkSixNoticeMtuOk c₀.mtu` (zero `SixFitBounds`, zero
 low-MTU premise, zero IP arrival premise). -/
@@ -130,7 +138,7 @@ theorem ipNativeEmptyRoutesCapRel_arrive_full_range
     (deviceMtu : U32) (hMtuEq : deviceMtu.val = c₀.mtu.val)
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8))
     (rel : IpNativeEmptyRoutesCapRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (_hClk : s.host.now.val ≤ callTime now)
+    (hClk : s.host.now.val ≤ callTime now)
     (hEv : linkSixNoticeMtuOk deviceMtu b) :
     let m := ipTakes R MB
     let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
@@ -159,7 +167,10 @@ theorem ipNativeEmptyRoutesCapRel_arrive_full_range
     | Packet pkt =>
       cases pkt with
       | Ipv4 p link => exact ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576 now p link h576 atSt
-      | Ipv6 p mc => exact ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576 now p mc h576 atSt
+      | Ipv6 p mc =>
+        unfold IpNativeCapEvolvedArrives
+        rw [ipNativeCapEvolvedRel_eq]
+        exact atSt.toNativeAt.arrive_v6 now p mc hClk
       | Failure f => exact ipNativeCapEvolvedRel_notice_failure now f ⟨c, e4, e6, [], [], st, atSt⟩
     | Unreachable u =>
       exact ipNativeCapEvolvedRel_notice_unreachable now u ⟨c, e4, e6, [], [], st, atSt⟩
@@ -168,8 +179,9 @@ theorem ipNativeEmptyRoutesCapRel_arrive_full_range
     | Address r =>
       exact ipNativeCapEvolvedRel_notice_address now r h1280 ⟨c, e4, e6, [], [], st, atSt⟩
   · have hLt : c₀.mtu.val < 1280 := by omega
-    obtain ⟨⟨⟨c, e4, e6, r4, r6, st, atSt⟩, hEmpty⟩, unassigned⟩ :=
+    obtain ⟨relE, unassigned⟩ :=
       (ipNativeEmptyRoutesCapRel_iff_of_lt_1280 hLt).mp rel
+    have hEmpty := relE.2
     have cap : ∀ {s₁ l₁ h₁}, IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s₁ l₁ h₁ →
         IpNativeEmptyRoutes s₁ → s₁.host.six = s.host.six →
         IpNativeEmptyRoutesCapRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s₁ l₁ h₁ :=
@@ -180,16 +192,13 @@ theorem ipNativeEmptyRoutesCapRel_arrive_full_range
         have hGe : 1280 ≤ deviceMtu.val := hEv
         omega
       | Packet _ | Unreachable _ => trivial
-    have hr4 : r4 = [] := atSt.inv.routes4Take.symm.trans hEmpty.1
-    have hr6 : r6 = [] := atSt.inv.routes6Take.symm.trans hEmpty.2
-    subst hr4; subst hr6
     have hFit : (match (generalizing := false) b with | .Parameters _ | .Address _ => SixFitBounds s | _ => True) := by
       cases b with
       | Parameters _ | Address _ =>
         have hGe : 1280 ≤ deviceMtu.val := hEv
         omega
       | Packet _ | Unreachable _ => trivial
-    exact ipNativeEvolvedRel_arrive_full_range now b atSt IpEvolvedArriveReady.of_empty_routes hFit
+    exact ipNativeEmptyRoutesRel_arrive now b relE hClk hFit
       (fun _ => ipNativeLowMtuPacketObligation) |> fun hArr => by
         obtain ⟨a, s', hrun, hhands, hbody⟩ := hArr
         have hEmpty' : IpNativeEmptyRoutes s' := ip_arrive_keeps_empty_routes hrun hEmpty

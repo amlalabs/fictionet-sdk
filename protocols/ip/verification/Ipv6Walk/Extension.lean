@@ -150,7 +150,7 @@ theorem ext_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usiz
     | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
     | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
     | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
-    | IpsecMalformed _ | JumboMalformed _ =>
+    | IpsecMalformed _ _ | JumboMalformed _ =>
       simp only [OptRel, spec6] at hr
       obtain ⟨hstop, hlim⟩ := hr
       have hn := wo_ne (cfg := cfg) (decide (next.val = nhHopByHop)) at'.val bd.base.val (size.val - 2) (at'.val + 2)
@@ -189,11 +189,12 @@ structure ExtensionProps (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (n
   options_limit : nx.val ≠ nhRouting →
     optionLimitStop 8 (a.val + 2) 0 0 (seg (wire p.val) (a.val + 2) a'.val) = none
 
-/-- What each answer of `ipv6::extension` shows; `ext_spec` says which rule a refusal names. -/
+/-- What each answer of `ipv6::extension` shows; `ext_spec` says which rule a refusal names, never that of a
+malformed AH or ESP. -/
 def ExtensionShows (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a : Usize) : ipv6.Step → Prop
   | .Next n a' f => f = a ∧ ExtensionProps cfg p bd nx n a a'
   | .End _ => False
-  | .Refused _ => True
+  | .Refused e => ∀ at_ field, e ≠ .IpsecMalformed at_ field
 
 include hrep in
 /-- `ipv6::extension` answers, and its answer shows this much. -/
@@ -203,7 +204,7 @@ theorem extension_shows (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a field : U
   unfold ipv6.extension
   step as ⟨i, hi⟩
   split
-  · simp only [WP.spec_ok, ExtensionShows]
+  · simp [ExtensionShows]
   step as ⟨i1, hi1⟩
   step with idx_spec p i1 (by scalar_tac) as ⟨l1, hl1⟩
   step as ⟨c, hc⟩
@@ -212,7 +213,7 @@ theorem extension_shows (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a field : U
   have sv : size.val = 8 + 8 * byteAt (wire p.val) (a.val + 1) := by
     rw [hsize, hi4, hc, U8.cast_Usize_val_eq, hl1, hi1]
   split
-  · simp only [WP.spec_ok, ExtensionShows]
+  · simp [ExtensionShows]
   have fits : a.val + size.val ≤ bd.end.val := by scalar_tac
   split
   · rename_i routing
@@ -222,7 +223,7 @@ theorem extension_shows (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a field : U
     rw [hi5] at hl3
     split
     · step as ⟨i7, hi7⟩
-      simp only [ExtensionShows]
+      simp [ExtensionShows]
     rename_i none_left
     step with idx_spec p a (by omega) as ⟨n0, hn0⟩
     step as ⟨i8, hi8⟩
@@ -252,7 +253,10 @@ theorem extension_shows (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a field : U
   apply WP.spec_bind read
   intro r stop
   cases r with
-  | Err e => simp only [WP.spec_ok, ExtensionShows]
+  | Err e =>
+    rw [WP.spec_ok]
+    rintro at_ field rfl
+    exact walkOptions_stop_ne_ipsec _ _ _ _ _ _ _ (And.left stop)
   | Ok u =>
     step with idx_spec p a (by omega) as ⟨n0, hn0⟩
     rw [hi5] at stop

@@ -1,5 +1,5 @@
 import IcmpHeaderRfc
-import IpLayer.Lemmas.V6.Icmp.V6Echo
+import IpLayer.Lemmas.V6.Icmp.V6Meaning
 import IpLayer.Lemmas.V6.TooBig
 import IpLayer.Lemmas.SpecFields.StepArrive
 

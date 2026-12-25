@@ -31,11 +31,16 @@ theorem held4 (formed : WellFormed4 f.bytes) (held : cfg.local4 (source4 f.bytes
   rw [ite_eq_right fun h => by have := formed.2.1; omega]
   exact ⟨formed, .inl held⟩
 
-theorem held6 (long : 40 ≤ f.bytes.length) (version : byteAt f.bytes 0 / 16 = 6)
-    (held : cfg.own6 (source6 f.bytes) = true) : OwedSourceHeld cfg f := by
+/-- An owed message is an IPv6 packet from a unicast address of the host. -/
+structure Sent6 (cfg : HostConfig) (f : StackBoundary.Frame) : Prop where
+  long : 40 ≤ f.bytes.length
+  version : byteAt f.bytes 0 / 16 = 6
+  source : cfg.own6 (source6 f.bytes) = true
+
+theorem Sent6.held (sent : Sent6 cfg f) : OwedSourceHeld cfg f := by
   unfold OwedSourceHeld
-  rw [ite_eq_left ⟨long, version⟩]
-  exact .inl held
+  rw [ite_eq_left ⟨sent.long, sent.version⟩]
+  exact .inl sent.source
 
 theorem slice_eq (P : List UInt8) (a n : Nat) (h : a + n ≤ P.length) :
     slice P a n = natBytes n (beNat P a n) := IpLayerWireFacts.slice_natBytes P a n h
@@ -94,6 +99,35 @@ theorem cut_source {limit : Nat} {orig : List UInt8} {full out : Ipv4Datagram}
   · rfl
   · rw [header]
 
+/-- An encoded IPv6 packet has the version 6. -/
+theorem encodes6_version {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8}
+    (encodes : Ipv6Encodes c p out) : byteAt out 0 / 16 = 6 := by
+  have meaning := encodes.2.2.1
+  unfold ipv6Meaning at meaning
+  split at meaning
+  · rename_i shape
+    exact shape.2.2
+  · cases meaning
+
+/-- The ICMPv6 error a report makes is an IPv6 packet, whatever addresses the node sends it from. -/
+theorem report6_version {c : Ipv6Config} {n : Ipv6NodeAddresses} {a : Ipv6Arrival} {cause : Icmp6Cause}
+    {required : Prop} {burst perSecond now : Nat} {past : List Nat} {report : Option (Bytes × Icmp6Message)}
+    {owe : Option StackBoundary.Frame}
+    (shape : match report, owe with
+      | none, none => True
+      | some (out, _), some f => f.bytes = out ∧ f.tos = trafficClass6 out
+      | _, _ => False)
+    (sent : Icmp6ReportFor c n a cause required burst perSecond now past report) :
+    ∀ f ∈ owe.toList, byteAt f.bytes 0 / 16 = 6 := by
+  intro f member
+  obtain rfl := Option.mem_toList.mp member
+  cases report with
+  | none => cases shape
+  | some r =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, encodes, _⟩, _⟩ := sent
+    rw [shape.1]
+    exact encodes6_version encodes
+
 /-- An encoded ICMPv6 packet the node may put on the network goes from one of its unicast
 addresses, once it does so when the source is the unspecified address. -/
 theorem encodes6_held {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8}
@@ -109,7 +143,7 @@ theorem encodes6_held {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8}
       split at meaning
       · rw [← Option.some.inj meaning]
       · cases meaning
-    refine ⟨long, shape.2.2, ?_⟩
+    refine ⟨long, encodes6_version encodes, ?_⟩
     by_cases zero : (BitVec.ofNat 128 (v6Src out)).toNat = 0
     · exact specified zero
     have small : v6Src out < 2 ^ 128 := IpLayerWire.beNat_lt out 8 16
@@ -135,7 +169,7 @@ theorem report6_held {c : Ipv6Config} {a : Ipv6Arrival} {cause : Icmp6Cause} {re
   obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨p, off, encodes, send, _⟩, _, source⟩ := report
   rw [network] at send
   obtain ⟨long, version, own⟩ := encodes6_held encodes send (fun zero => absurd zero source.1)
-  exact held6 (by rw [bytes]; exact long) (by rw [bytes]; exact version) (by rw [bytes]; exact own)
+  exact Sent6.held (.mk (by rw [bytes]; exact long) (by rw [bytes]; exact version) (by rw [bytes]; exact own))
 
 /-- A fragment of an IPv6 packet has the packet's version and source (RFC 8200 4.5). -/
 theorem fragment6_source {c : Ipv6Config} {upper mtu : Nat} {out : List UInt8} {parts : Ipv6Parts}
@@ -256,7 +290,7 @@ theorem answer4_held {ch : Choices} {now : Nat} {st st' : HostPaths} {p : List U
       | _ => exact none_owed owes.1
   · exact none_owed (answer.2 accepted).2.1
 
-/-- What `rfc/ip` answers an ICMPv6 message with goes from one of the node's unicast addresses. -/
+/-- What `rfc/ip` answers an ICMPv6 message with is IPv6, from one of the node's unicast addresses. -/
 theorem answer6_held {c : HostConfig} {ch : Choices} {now : Nat} {st st' : HostPaths}
     {sent6 : List (List UInt8 × List UInt8)}
     {frag frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × Bytes)}
@@ -264,8 +298,8 @@ theorem answer6_held {c : HostConfig} {ch : Choices} {now : Nat} {st st' : HostP
     {had : Bool} {slots : Nat} (formed : WellFormed6 p) (addressed : Addressed6 cfg p)
     (same : nodeAddresses c = nodeAddresses cfg)
     (answer : Answer6 c ch now st sent6 frag p position act owe frag' st' had slots) :
-    ∀ f ∈ owe, OwedSourceHeld cfg f := by
-  have none_owed : owe = [] → ∀ f ∈ owe, OwedSourceHeld cfg f := by
+    ∀ f ∈ owe, Sent6 cfg f := by
+  have none_owed : owe = [] → ∀ f ∈ owe, Sent6 cfg f := by
     rintro rfl f member; cases member
   by_cases wrong : ∃ e, Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p))
       (slice p position (limit6 p - position)) e
@@ -321,7 +355,7 @@ theorem answer6_held {c : HostConfig} {ch : Choices} {now : Nat} {st st' : HostP
         rcases carries with ⟨_, g, rfl, bytes, _⟩ | ⟨i, n, parts, pkts, _, split, fragments, count, each⟩
         · intro f member
           rw [List.mem_singleton.mp member]
-          exact held6 (by rw [bytes]; exact own.1) (by rw [bytes]; exact own.2.1)
+          exact .mk (by rw [bytes]; exact own.1) (by rw [bytes]; exact own.2.1)
             (by rw [bytes]; exact own.2.2)
         · intro f member
           obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
@@ -330,7 +364,7 @@ theorem answer6_held {c : HostConfig} {ch : Choices} {now : Nat} {st st' : HostP
             ⟨j, by simp; omega, by simp⟩)).1
           obtain ⟨long, version, source⟩ :=
             fragment6_source split fragments pkts[j] (List.getElem_mem insideP)
-          exact held6 (by rw [bytes]; exact long) (by rw [bytes]; dsimp only; rw [version]; exact own.2.1)
+          exact .mk (by rw [bytes]; exact long) (by rw [bytes]; dsimp only; rw [version]; exact own.2.1)
             (by rw [bytes]; dsimp only; rw [source]; exact own.2.2)
       · exact none_owed silent
     | toUpperLayer _ y => cases y <;> exact none_owed owes.1
@@ -395,7 +429,8 @@ theorem step_owedSource {ch : Choices} {q q' : State} {e : Ev} (step : Step cfg 
     · rw [silent.1] at some_; cases some_
   case icmp6 =>
     obtain ⟨_, _, _, _, accepted, answer, rfl⟩ := step
-    exact both held (answer6_held (c := q.cfg6 cfg) accepted.1 accepted.2.1 rfl answer)
+    exact both held (fun f member =>
+      (answer6_held (c := q.cfg6 cfg) accepted.1 accepted.2.1 rfl answer f member).held)
   case handBack4 =>
     obtain ⟨answer, rfl⟩ := step
     refine both held ?_
@@ -423,7 +458,8 @@ theorem step_owedSource {ch : Choices} {q q' : State} {e : Ev} (step : Step cfg 
     exact report6_held rfl sent bytes
   case completeReasmIcmp6 =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, accepted, answer, rfl⟩ := step
-    exact both held (answer6_held (c := q.cfg6 cfg) accepted.1 accepted.2.1 rfl answer)
+    exact both held (fun f member =>
+      (answer6_held (c := q.cfg6 cfg) accepted.1 accepted.2.1 rfl answer f member).held)
   case completeReasmReject6 =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, answer, rfl⟩ := step
     refine both held (fun f member => ?_)
@@ -446,8 +482,7 @@ theorem step_owedSource {ch : Choices} {q q' : State} {e : Ev} (step : Step cfg 
     obtain ⟨rest, front, _, _, rfl⟩ := step
     rw [front] at held; exact fun f member => held f (List.mem_cons_of_mem _ member)
   case linkUnreachable =>
-    simp only [Step] at step
-    subst step
+    obtain ⟨_, _, rfl⟩ := step
     exact fun f member => held f (List.mem_filter.mp member).1
   all_goals
     simp only [Step, Aged] at step

@@ -1,7 +1,11 @@
 import IpLayer.Lemmas.Reassemble.FreeSlices
 import IpLayer.Lemmas.Reassemble.ReasmFreeWfExc
+import IpLayer.Lemmas.Reassemble.SlotCalls
 import IpLayer.Lemmas.Reassemble.ReasmPlaceExc
 import IpLayer.Inv.Reasm.Builders
+import IpLayer.Lemmas.Arrive.HostMoves
+import IpLayer.Lemmas.Arrive.SlotsMove
+import IpLayer.Lemmas.Reassemble.ReasmOpenWf
 
 /-! # Reassembly against RFC 3168 section 5.3 and `RfcFormIpHost.Whole`
 
@@ -827,3 +831,57 @@ def V4ExpirableWith (cfg : HostConfig) (paths : HostPaths)
 end Engine
 
 end IpLayerReassemble
+
+/-! ### What these calls may do to the reassembly slots -/
+
+namespace IpLayerMoves
+
+open IpLayerWire
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+
+theorem reasm_unit_mut_slots {i : Usize} {unit : Slice U8}
+    {back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (ran : reasm.Reassembly.unit_mut mem r i = ok (unit, back)) (new : Slice U8) :
+    (back new).slots = r.slots ∧ (back new).count = r.count := by
+  have all : ∀ out, reasm.Reassembly.unit_mut mem r i = ok out →
+      (out.2 new).slots = r.slots ∧ (out.2 new).count = r.count := by
+    unfold reasm.Reassembly.unit_mut
+    answer_steps
+    exact ⟨rfl, rfl⟩
+  exact all _ ran
+
+theorem reasm_release_slots (laws : MemLaws mem) (ran : reasm.Reassembly.release mem r = ok r') :
+    SlotsKept mem r.slots r'.slots := by
+  unfold reasm.Reassembly.release at ran
+  split at ran
+  · cases Library.ok_inj ran; exact .refl _
+  · exact (reasm_free_slots (r := { r with holding := r.count }) laws ran).1
+
+theorem reasm_hold_slots (laws : MemLaws mem) {i : Usize} (used : SlotUsed mem r.slots i.val)
+    (ran : reasm.Reassembly.hold mem r i = ok r') : SlotsKept mem r.slots r'.slots := by
+  unfold reasm.Reassembly.hold at ran
+  obtain ⟨mid, release, ran⟩ := Library.bind_ok_inv ran
+  have first : SlotsKept mem r.slots mid.slots := by
+    split at release
+    · exact reasm_release_slots laws release
+    · cases Library.ok_inj release; exact .refl _
+  obtain ⟨⟨_, _⟩, taken, ran⟩ := Library.bind_ok_inv ran
+  simp only [Std.uncurry_apply_pair] at ran
+  obtain ⟨⟨_, _⟩, index, ran⟩ := Library.bind_ok_inv ran
+  simp only [Std.uncurry_apply_pair] at ran
+  rw [(reasm_recount_slots ran).1]
+  obtain ⟨read, set⟩ := slot_written laws taken index
+  intro j slot get
+  by_cases ne : i.val = j
+  · subst ne
+    cases (set _).here.unique get
+    obtain ⟨was, wasRead, same, _⟩ := first i.val _ read
+    obtain ⟨live, liveRead, liveUsed⟩ := used
+    cases wasRead.unique liveRead
+    exact ⟨_, wasRead, ⟨same.key, same.first, same.timeout, same.deadline⟩, fun _ => liveUsed⟩
+  · exact first j slot (((set _).other j slot ne).mp get)
+
+end IpLayerMoves

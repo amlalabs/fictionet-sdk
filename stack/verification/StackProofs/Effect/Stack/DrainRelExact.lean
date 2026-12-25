@@ -85,9 +85,7 @@ theorem queued_notice_exact {H : Whole.Hosts} {c : Config}
       Machines.Calls.OnTime (Whole.whole H ipChoices) log [ev]
         ((Whole.whole H ipChoices).clock log now) ((Whole.whole H ipChoices).clock log now) ∧
       IpAt H c e4 e6 g4 g6 ct ip' (log ++ [ev]) (calls ++ noticeCalls item)
-        { q with
-          owed := q.owed.filter (keepQueuedNotice item)
-          linkMtu6 := queuedLinkMtu c.mtu.val q.linkMtu6 item } := by
+        (afterNotice c.mtu.val q item) := by
   have deliver : ∀ (b : fictionet_interface_packets.ToIp (Slice U8)) (ip' : StackIp R MB),
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         (StackEffect.stackMem R MB)).arrive ip now b = ok (.Done, ip') →
@@ -103,55 +101,21 @@ theorem queued_notice_exact {H : Whole.Hosts} {c : Config}
     have hsame : p.router = ip.host.six.router := keeps
     obtain ⟨ip', d, shape, -, -⟩ :=
       IpLayerTop.notice_parameters_same_done (StackEffect.stackMem R MB) H hrq now p hsame
-    have hq : ({ q with
-        owed := q.owed.filter (keepQueuedNotice (.Parameters p))
-        linkMtu6 := queuedLinkMtu c.mtu.val q.linkMtu6 (.Parameters p) } : Whole.State) =
-        { q with linkMtu6 := linkMtuAfter c.mtu.val q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p) } := by
-      simp [keepQueuedNotice, queuedLinkMtu]
-    refine ⟨ip', _, deliver _ ip' d.arrive, by rw [shape], by rw [shape], rfl, d.at_, d.onTime, ?_⟩
-    rw [hq]
-    exact d.rel
+    refine ⟨ip', _, deliver _ ip' d.arrive, by rw [shape], by rw [shape], rfl, d.at_, d.onTime, d.rel⟩
   | Unreachable hop token =>
     obtain ⟨ip', d, shape⟩ :=
       IpLayerTop.notice_unreachable_done (StackEffect.stackMem R MB) H hrq now
         { next_hop := .V6 (core.num.U128.to_be_bytes hop), resolution := token, packet := fictionet_layer_link.EMPTY_PACKET.to_slice }
-    refine ⟨ip', _, deliver _ ip' d.arrive, by rw [shape], by rw [shape], rfl, d.at_, d.onTime, ?_⟩
-    exact d.rel
+    refine ⟨ip', _, deliver _ ip' d.arrive, by rw [shape], by rw [shape], rfl, d.at_, d.onTime, d.rel⟩
   | Unreachable4 hop =>
     obtain ⟨ip', d, shape⟩ :=
       IpLayerTop.notice_unreachable_done (StackEffect.stackMem R MB) H hrq now
         { next_hop := .V4 (core.num.U32.to_be_bytes hop), resolution := 0#u64, packet := fictionet_layer_link.EMPTY_PACKET.to_slice }
-    refine ⟨ip', _, deliver _ ip' d.arrive, by rw [shape], by rw [shape], rfl, d.at_, d.onTime, ?_⟩
-    exact d.rel
-
-/-- The owed messages a list of notices keeps, and the IPv6 link MTU after
-them. -/
-def keepAll (items : List fictionet_layer_link.OwedUp) (entry : StackBoundary.Frame) : Bool :=
-  items.all fun item => keepQueuedNotice item entry
+    refine ⟨ip', _, deliver _ ip' d.arrive, by rw [shape], by rw [shape], rfl, d.at_, d.onTime, d.rel⟩
 
 /-- The RFC state after the notices `items` taken exactly, from `q`. -/
 def afterNotices (mtu : Nat) (q : Whole.State) (items : List fictionet_layer_link.OwedUp) : Whole.State :=
-  { q with
-    owed := q.owed.filter (keepAll items)
-    linkMtu6 := items.foldl (queuedLinkMtu mtu) q.linkMtu6 }
-
-theorem afterNotices_nil (mtu : Nat) (q : Whole.State) : afterNotices mtu q [] = q := by
-  have keep : keepAll [] = fun _ => true := by
-    funext entry
-    simp [keepAll]
-  simp [afterNotices, keep]
-
-theorem afterNotices_cons (mtu : Nat) (q : Whole.State) (item : fictionet_layer_link.OwedUp)
-    (items : List fictionet_layer_link.OwedUp) :
-    afterNotices mtu
-        { q with
-          owed := q.owed.filter (keepQueuedNotice item)
-          linkMtu6 := queuedLinkMtu mtu q.linkMtu6 item } items =
-      afterNotices mtu q (item :: items) := by
-  simp only [afterNotices, keepAll, List.foldl_cons, List.filter_filter]
-  congr 2
-  funext entry
-  exact Bool.and_comm _ _
+  items.foldl (afterNotice mtu) q
 
 /-- **The drain with IP's exact answers.** Before both link deadlines, for
 an IP related at the RFC state `q` under the configuration `c` and IPv6
@@ -161,8 +125,7 @@ addresses and router (`KeepsSix`): the drain returns, owes nothing up, keeps
 the link's owed frames, its due times and its ND state but the router told,
 keeps IP's clock and IPv6 table, IP answers each notice `Done` and the RFC
 run grows by exactly their events (`ExactLog`), and IP stays related to the
-RFC state whose owed messages are those to no unreachable hop of the
-notices and whose IPv6 link MTU is the notices' (`afterNotices`). -/
+RFC state the notices leave, one after the other (`afterNotices`). -/
 theorem drain_link_up_rel_exact {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
     (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u')
@@ -217,8 +180,8 @@ theorem drain_link_up_rel_exact {U : Type} (UpperInst : Upper U)
       (by omega), hzero, hlnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
     · rw [drainRetry_zero, LinkLayerState.ringElems_zero]
       exact ⟨rfl, rfl⟩
-    · rw [drainRetry_zero, LinkLayerState.ringElems_zero, List.nil_append, afterNotices_nil]
-      simpa using hrel
+    · rw [drainRetry_zero, LinkLayerState.ringElems_zero, List.nil_append]
+      simpa [afterNotices] using hrel
   | succ n =>
     obtain ⟨item, l2, -, hpull, -, hst, hlen2, hclock, harp2, holen, ho, host, hdue, harpEq, hnd, hring, -,
       hcap, huntold⟩ :=
@@ -254,17 +217,7 @@ theorem drain_link_up_rel_exact {U : Type} (UpperInst : Upper U)
     refine ⟨l', ip', upper', ev :: es', (noticeCalls item ++ observed) ++ hs', step.trans run, hup, hnow',
       holen'.trans holen, ho'.trans ho, host'.trans host, hdue'.trans hdue, harp'.trans harpEq, nd,
       clock'.trans clock1, six'.trans six1, ⟨ev, failure, es', hs', rfl, rfl, hev, at_, onTime, hlog⟩, ?_⟩
-    rw [← afterNotices_cons]
-    simpa only [List.append_assoc, List.cons_append, List.nil_append] using hrel'
-
-/-- The filter `afterNotices` applies keeps the order of the owed messages:
-a first message kept stays first. -/
-theorem afterNotices_head (items : List fictionet_layer_link.OwedUp) (owed : List StackBoundary.Frame)
-    (entry : StackBoundary.Frame) (rest : List StackBoundary.Frame) (he : owed = entry :: rest)
-    (hk : keepAll items entry = true) :
-    owed.filter (keepAll items) = entry :: rest.filter (keepAll items) := by
-  rw [he]
-  simp only [List.filter_cons, hk, ↓reduceIte]
+    simpa only [afterNotices, List.foldl_cons, List.append_assoc, List.cons_append, List.nil_append] using hrel'
 
 /-- `drain_link_up_rel_exact` for a link the link's invariant holds of: the
 invariant bounds the ordinary notice limit (`upward_notices_le_of_inv`). -/

@@ -54,7 +54,7 @@ private theorem before_egress (frame : TcpEntriesFrame tcp I) {start : State} {t
     (run : pollBeforeEgress driver tcp udp start timestamp = ok input) (held : I start.sockets.tcp) :
     I input.state.sockets.tcp := by
   obtain ⟨_, timed, _, synced, _, _, first, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp run
-  have held := frame.same (b := (clockedSockets start.sockets timed.stack.last_now).tcp) held rfl
+  have held := frame.same (b := (clockedSockets start.sockets timed.stack.last_now).tcp) held ⟨rfl, rfl, rfl⟩
   have sync : I synced.tcp := by
     cases first with
     | matched _ => exact held
@@ -84,7 +84,7 @@ theorem poll_egress (frame : TcpEntriesFrame tcp I) {start out : State} {timesta
       ok (answer, out.toTuple)) (held : I start.sockets.tcp) : I out.sockets.tcp := by
   obtain ⟨_, timed, _, _, _, entry, mid, _, _, _, _, entered, _, _, loop, sweep, _, _⟩ :=
     (standalone_egress_run_iff driver tcp udp).1 run
-  have held := frame.same (b := (clockedSockets start.sockets timed.stack.last_now).tcp) held rfl
+  have held := frame.same (b := (clockedSockets start.sockets timed.stack.last_now).tcp) held ⟨rfl, rfl, rfl⟩
   refine frame.finish_egress_poll sweep (frame.same ?_ (egress_loop_tcp_entries loop))
   cases entered with
   | matched _ pull => exact frame.pull_phase pull held
@@ -100,7 +100,7 @@ theorem poll_ingress_single (frame : TcpEntriesFrame tcp I) {start out : State} 
     (run : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) (held : I start.sockets.tcp) : I out.sockets.tcp := by
   obtain ⟨_, timed, _, _, _, ready, _, _, _, entry, _, receive⟩ := ingress_single_run_iff.1 run
-  have held := frame.same (b := (clockedSockets start.sockets timed.stack.last_now).tcp) held rfl
+  have held := frame.same (b := (clockedSockets start.sockets timed.stack.last_now).tcp) held ⟨rfl, rfl, rfl⟩
   have asked : I ready.sockets.tcp := by
     cases entry with
     | matched _ pull => exact frame.pull_phase pull held
@@ -111,10 +111,10 @@ theorem poll_ingress_single (frame : TcpEntriesFrame tcp I) {start out : State} 
   cases receive with
   | empty _ => exact asked
   | frame _ _ _ deliver _ _ pull finish _ =>
-    have arrived := frame.deliver_frame deliver (frame.same asked rfl)
+    have arrived := frame.deliver_frame deliver (frame.same asked ⟨rfl, rfl, rfl⟩)
     have pulled := frame.pull_phase pull arrived
     unfold sockets.upper.SocketSet.finish_poll at finish
-    exact frame.finish_egress_poll finish (frame.same pulled rfl)
+    exact frame.finish_egress_poll finish (frame.same pulled ⟨rfl, rfl, rfl⟩)
 
 end TcpEntriesFrame
 

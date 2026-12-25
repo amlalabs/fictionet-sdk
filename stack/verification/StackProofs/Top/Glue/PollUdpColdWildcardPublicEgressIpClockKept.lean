@@ -278,4 +278,52 @@ theorem v6_timed_out_keeps_route6
     frame_steps closing (IpLayerTop.v6_report_owed _ _ _ _ _ _)
   exact owed_only_keeps_route6 hEq ht
 
+theorem ip_end_slot_keeps_route6 {ip ip' : StackDriven.IpState R MB} {at_ : Usize} {now : U64}
+    (ended : Ip.end_slot (ipMem R MB) ip at_ now = ok ip') : route6Part ip'.host = route6Part ip.host := by
+  unfold Ip.end_slot at ended
+  obtain ⟨_, _, ended⟩ := Library.bind_ok_inv ended
+  obtain ⟨_, _, ended⟩ := Library.bind_ok_inv ended
+  obtain ⟨slot, _, ended⟩ := Library.bind_ok_inv ended
+  obtain ⟨_, _, ended⟩ := Library.bind_ok_inv ended
+  obtain ⟨h1, reported, ended⟩ := Library.bind_ok_inv ended
+  obtain ⟨_, _, ended⟩ := Library.bind_ok_inv ended
+  cases Library.ok_inj ended
+  split at reported
+  · cases version : slot.key.version with
+    | V4 =>
+      rw [version] at reported
+      have same := v4_timed_out_keeps_route6 reported
+      exact same
+    | V6 =>
+      rw [version] at reported
+      have same := v6_timed_out_keeps_route6 reported
+      exact same
+  · cases Library.ok_inj reported; rfl
+
+theorem ip_expire_keeps_route6 {s s' : StackDriven.IpState R MB} {now : U64}
+    (run : Ip.expire (ipMem R MB) s now = ok s') : route6Part s'.host = route6Part s.host := by
+  have loop : ∀ (n1 : U64) (ip : StackDriven.IpState R MB) (at_ : Usize) res,
+      Ip.expire_loop (ipMem R MB) ip n1 at_ = ok res → route6Part res.1 = route6Part ip.host := by
+    intro n1
+    apply Ip.expire_loop.fixpoint_induct (ipMem R MB) n1
+      (motive := fun loop => ∀ ip at_ res, loop ip at_ = ok res → route6Part res.1 = route6Part ip.host)
+    · exact Loop.answers_admissible2 _
+    · intro loop ih ip at_ res run
+      dsimp only at run
+      split at run
+      · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        obtain ⟨ip1, ended, run⟩ := Library.bind_ok_inv run
+        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        refine (ih ip1 _ res run).trans ?_
+        split at ended
+        · exact ip_end_slot_keeps_route6 ended
+        · cases Library.ok_inj ended; rfl
+      · cases Library.ok_inj run; rfl
+  unfold Ip.expire at run
+  obtain ⟨n1, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨h0, t, t1, i, i1, i2, i3, i4, o, i5⟩, steps, run⟩ := Library.bind_ok_inv run
+  simp only [Std.uncurry_apply_pair] at run
+  cases Library.ok_inj run
+  exact loop n1 s 0#usize _ steps
+
 end StackGlue.Poll

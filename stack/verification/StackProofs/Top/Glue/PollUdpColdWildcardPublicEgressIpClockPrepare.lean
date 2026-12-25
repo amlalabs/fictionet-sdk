@@ -34,50 +34,6 @@ private theorem tick_route6Part {h h' : StackIpHost R MB} {now t : U64}
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   split at run <;> (cases (Library.ok_pair_inj run).2; rfl)
 
-private theorem expire_route6Part {s s' : StackDriven.IpState R MB} {now : U64}
-    (run : Ip.expire (ipMem R MB) s now = ok s') : route6Part s'.host = route6Part s.host := by
-  have loop : ∀ (n1 : U64) (ip : StackDriven.IpState R MB) (at_ : Usize) res,
-      Ip.expire_loop (ipMem R MB) ip n1 at_ = ok res → route6Part res.1 = route6Part ip.host := by
-    intro n1
-    apply Ip.expire_loop.fixpoint_induct (ipMem R MB) n1
-      (motive := fun loop => ∀ ip at_ res, loop ip at_ = ok res → route6Part res.1 = route6Part ip.host)
-    · exact Loop.answers_admissible2 _
-    · intro loop ih ip at_ res run
-      dsimp only at run
-      split at run
-      · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨ip1, ended, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        refine (ih ip1 _ res run).trans ?_
-        split at ended
-        · unfold Ip.end_slot at ended
-          obtain ⟨_, _, ended⟩ := Library.bind_ok_inv ended
-          obtain ⟨_, _, ended⟩ := Library.bind_ok_inv ended
-          obtain ⟨slot, _, ended⟩ := Library.bind_ok_inv ended
-          obtain ⟨_, _, ended⟩ := Library.bind_ok_inv ended
-          obtain ⟨h1, reported, ended⟩ := Library.bind_ok_inv ended
-          obtain ⟨_, _, ended⟩ := Library.bind_ok_inv ended
-          cases Library.ok_inj ended
-          split at reported
-          · cases version : slot.key.version with
-            | V4 =>
-              rw [version] at reported
-              have same := v4_timed_out_keeps_route6 reported
-              exact same
-            | V6 =>
-              rw [version] at reported
-              have same := v6_timed_out_keeps_route6 reported
-              exact same
-          · cases Library.ok_inj reported; rfl
-        · cases Library.ok_inj ended; rfl
-      · cases Library.ok_inj run; rfl
-  unfold Ip.expire at run
-  obtain ⟨n1, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨h0, t, t1, i, i1, i2, i3, i4, o, i5⟩, steps, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  cases Library.ok_inj run
-  exact loop n1 s 0#usize _ steps
-
 private theorem ip_prepare_at_callNow {s next : StackDriven.IpState R MB} {tick : U64}
     {header : Option (layer.Header (fictionet_interface_packets.Frame U32))}
     (run : (ipLayer R MB).prepare s tick = ok (header, next)) :
@@ -157,7 +113,7 @@ private theorem ip_prepare_route6Part {s next : StackDriven.IpState R MB} {tick 
     split at expired
     · iterate 2 obtain ⟨_, _, expired⟩ := Library.bind_ok_inv expired
       split at expired
-      · exact (expire_route6Part expired).trans same2
+      · exact (ip_expire_keeps_route6 expired).trans same2
       · cases Library.ok_inj expired; exact same2
     · cases Library.ok_inj expired; exact same2
   have unblocked : ∀ {s2 : StackDriven.IpState R MB},

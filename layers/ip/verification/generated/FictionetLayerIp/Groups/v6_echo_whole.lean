@@ -5,7 +5,7 @@ public import FictionetProtoIp.Groups.icmp_Message
 public import FictionetProtoIp.Groups.ipv6_Packet
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.v6_multicast
+public import FictionetLayerIp.Groups.Host_settle_owed
 public import FictionetLayerIp.Groups.v6_message_of
 public import FictionetLayerIp.Groups.v6_echo
 public section
@@ -41,7 +41,7 @@ def v6.echo_whole
   Clause0_PathMtu6)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize) (d : Slice Std.U8)
   :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
@@ -69,10 +69,11 @@ def v6.echo_whole
     | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => ok host
     | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => ok host
     | fictionet_proto_ip.icmp.Message.V6EchoRequest _ request =>
-      let b ← v6.multicast h.destination
-      if b
-      then ok host
-      else v6.echo memoryMemoryInst host h «at» request d
+      let host1 ←
+        if host.icmp.len >= host.icmp.count
+        then Host.settle_owed memoryMemoryInst host now
+        else ok host
+      v6.echo memoryMemoryInst host1 h «at» request d
     | fictionet_proto_ip.icmp.Message.V6EchoReply _ => ok host
     | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => ok host
     | fictionet_proto_ip.icmp.Message.V6Unknown _ _ => ok host

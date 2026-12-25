@@ -3,6 +3,8 @@ module
 public import FictionetLayerIp.Groups.v6_echo
 import all FictionetLayerIp.Groups.v6_echo
 public import FictionetLayerIpCounted.Host_payload_max6
+public import FictionetLayerIpCounted.Host_source_for6_loop
+public import FictionetLayerIpCounted.v6_multicast
 public import FictionetLayerIpCounted.v6_send
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -38,18 +40,40 @@ def v6.echo
   if (h.source = 0#u128) || (h.source = 1#u128)
   then _root_.Counted.C.pure host
   else
-    let i ← _root_.Counted.lift («at» + 8#usize)
-    let data ←
-      _root_.Counted.lift (core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-        Std.U8) p { start := i, «end» := h.end })
-    let i1 ← Host.payload_max6 memoryMemoryInst host h.source
-    let i2 ← _root_.Counted.lift (lift (UScalar.cast .Usize i1))
-    let room ← _root_.Counted.lift (lift (core.num.Usize.saturating_sub i2 8#usize))
-    let s ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
-    let s1 ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
-    v6.send memoryMemoryInst host (h.source, h.destination)
-      (fictionet_proto_ip.icmp.Message.V6EchoReply request)
-      (Array.make 3#usize [ data, s, s1 ]) room
+    let b ← v6.multicast h.destination
+    if b
+    then
+      let o ← Host.source_for6 memoryMemoryInst host h.source
+      match o with
+      | none => _root_.Counted.C.pure host
+      | some own =>
+        let i ← _root_.Counted.lift («at» + 8#usize)
+        let data ←
+          _root_.Counted.lift (core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
+            { start := i, «end» := h.end })
+        let i1 ← Host.payload_max6 memoryMemoryInst host h.source
+        let i2 ← _root_.Counted.lift (lift (UScalar.cast .Usize i1))
+        let room ← _root_.Counted.lift (lift (core.num.Usize.saturating_sub i2 8#usize))
+        let s ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
+        let s1 ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
+        v6.send memoryMemoryInst host (h.source, own)
+          (fictionet_proto_ip.icmp.Message.V6EchoReply request)
+          (Array.make 3#usize [ data, s, s1 ]) room
+    else
+      let i ← _root_.Counted.lift («at» + 8#usize)
+      let data ←
+        _root_.Counted.lift (core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
+          { start := i, «end» := h.end })
+      let i1 ← Host.payload_max6 memoryMemoryInst host h.source
+      let i2 ← _root_.Counted.lift (lift (UScalar.cast .Usize i1))
+      let room ← _root_.Counted.lift (lift (core.num.Usize.saturating_sub i2 8#usize))
+      let s ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
+      let s1 ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
+      v6.send memoryMemoryInst host (h.source, h.destination)
+        (fictionet_proto_ip.icmp.Message.V6EchoReply request)
+        (Array.make 3#usize [ data, s, s1 ]) room
 
 theorem v6.echo.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -66,6 +90,8 @@ theorem v6.echo.up
   (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize)
   (request : fictionet_proto_ip.icmp.Echo) (p : Slice Std.U8)  :
     Up (fictionet_layer_ip.v6.echo memoryMemoryInst host h «at» request p) (v6.echo memoryMemoryInst host h «at» request p) := by
+  have := @fictionet_layer_ip.Counted.v6.multicast.up
+  have := @fictionet_layer_ip.Counted.Host.source_for6.up
   have := @fictionet_layer_ip.Counted.Host.payload_max6.up
   have := @fictionet_layer_ip.Counted.v6.send.up
   unfold fictionet_layer_ip.v6.echo v6.echo
@@ -86,6 +112,8 @@ theorem v6.echo.down
   (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize)
   (request : fictionet_proto_ip.icmp.Echo) (p : Slice Std.U8)  :
     Down (fictionet_layer_ip.v6.echo memoryMemoryInst host h «at» request p) (v6.echo memoryMemoryInst host h «at» request p) := by
+  have := @fictionet_layer_ip.Counted.v6.multicast.down
+  have := @fictionet_layer_ip.Counted.Host.source_for6.down
   have := @fictionet_layer_ip.Counted.Host.payload_max6.down
   have := @fictionet_layer_ip.Counted.v6.send.down
   unfold fictionet_layer_ip.v6.echo v6.echo

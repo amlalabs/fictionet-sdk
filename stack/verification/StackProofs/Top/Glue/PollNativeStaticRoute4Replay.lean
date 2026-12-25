@@ -1,8 +1,8 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtu
 import StackProofs.Top.Glue.PollStaticRouteCacheIsolation
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import StackProofs.Top.Glue.PollAnyIpSender4First
+import IpLayer.Top.Routed.PathsHop
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -105,7 +105,7 @@ theorem ipNative_route4_firstHop_of_choice
   cases selected with
   | none =>
       change some hop = hop4For c e4 (redirOf s.host) src dst tos at choice
-      have first := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) view valid src dst tos
+      have first := RoutedPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) view valid src dst tos
       rw [← choice] at first
       exact first.1
   | some gateway =>
@@ -176,7 +176,7 @@ theorem ipNative_route4_firstHop
     (by
       rw [config, addresses, rows, reads.redirect4]
       exact firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
-        (staticRoutePathView_pathsInv false inv.paths) (IpNativeEvolvedInv.redirUsable inv)
+        (staticRoutePathView_pathsInv false inv.paths) (redirUnicast_of_host inv.redirGateway)
         (Or.inr (noStaleRoute4_staticRoutePathView _ _)) _ noRow src dst tos _)
   rw [config, addresses, rows] at chain
   exact chain.mpr ⟨hop, Library.ok_inj ((reads.next_hop4_run src dst tos now).symm.trans lookup), rfl⟩

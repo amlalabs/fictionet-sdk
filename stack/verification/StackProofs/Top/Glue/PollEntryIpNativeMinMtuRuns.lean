@@ -83,7 +83,7 @@ theorem ipEvolvedStep_keeps_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
     | taken ev _ _ _ _ =>
       obtain ⟨_, _, _, _, _, _, q', hst, rfl⟩ := hs
       exact ipEvolved_takenStep_gateway4 hst
-    | routedWrap4 _ _ _ _ _ _ => exact ipEvolvedStep_routedWrap4_gateway4 hs
+    | routedWrap4 _ _ _ _ _ => exact ipEvolvedStep_routedWrap4_gateway4 hs
     | routedWrap6 _ _ _ _ => exact ipEvolvedStep_routedWrap6_gateway4 hs
     | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; rfl
     | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
@@ -107,7 +107,7 @@ theorem ipEvolvedStep_keeps_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
       obtain ⟨lb', tm'⟩ := lbto_after_of_not_setsHost (not_setsHost_of_timed (ev := ev) timed) st.q.loopback
         st.q.timeout4
       exact ⟨lb.trans lb', tm.trans tm'⟩
-    | routedWrap4 _ _ _ _ _ _ => exact ipEvolvedStep_routedWrap4_lbto hs
+    | routedWrap4 _ _ _ _ _ => exact ipEvolvedStep_routedWrap4_lbto hs
     | routedWrap6 _ _ _ _ => exact ipEvolvedStep_routedWrap6_lbto hs
     | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl⟩
     | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl⟩

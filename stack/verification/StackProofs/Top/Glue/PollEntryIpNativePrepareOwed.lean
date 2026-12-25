@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderBase
-import StackProofs.Top.Glue.PollEntryIpConfiguredOwed
 
 /-! Native IP invariant helpers, `Host.settle_owed`, head-fit witness, and `Ip.wake`
 over the full `68..65535` device MTU range (`IpNativeEvolvedInv`). -/
@@ -24,21 +23,6 @@ section NativePrepareOwed
 variable {R MB : Usize}
 
 private def nativeV6Cfg : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0⟩
-
-/-- Lift any `NativeConfigOk c` to a `ConfigOk` witness at MTU `1280` while keeping
-every address, prefix, multicast group, hop limit, loopback, and timeout field equal. -/
-theorem NativeConfigOk.toConfigOkWithMtu1280
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    (h : NativeConfigOk c e4 e6 g4 g6) :
-    ConfigOk { c with mtu := 1280#usize } e4 e6 g4 g6 where
-  hop_limit_pos := h.hop_limit_pos
-  reassembly_timeout_pos := h.reassembly_timeout_pos
-  mtu_ge := by show (if e6 = [] then 576 else 1280) ≤ (1280#usize : Usize).val; split <;> decide
-  mtu_le := by show (1280#usize : Usize).val ≤ 65535; decide
-  addrs4_ok := h.addrs4_ok
-  addrs6_ok := h.addrs6_ok
-  groups4_ok := h.groups4_ok
-  groups6_ok := h.groups6_1280
 
 /-- Updating only `want_wake` preserves `IpNativeEvolvedInv`. -/
 theorem IpNativeEvolvedInv.with_want_wake
@@ -413,7 +397,6 @@ theorem ipNativeEvolvedInv_wake_native
 
 end NativePrepareOwed
 
-#print axioms NativeConfigOk.toConfigOkWithMtu1280
 #print axioms IpNativeEvolvedInv.with_want_wake
 #print axioms IpNativeEvolvedInv.routes_or_eq_zero_iff
 #print axioms IpNativeEvolvedInv.owed_limit_at

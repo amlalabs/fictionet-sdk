@@ -71,7 +71,7 @@ theorem loop_spec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.lengt
         | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
         | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
         | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
-        | IpsecMalformed _ | JumboMalformed _ =>
+        | IpsecMalformed _ _ | JumboMalformed _ =>
           simp only [spec6] at hr ⊢
           obtain ⟨⟨hr1, hn⟩, hlim⟩ := hr
           refine ⟨⟨?_, hn⟩, by rw [← hwl, hlim]⟩
@@ -118,24 +118,29 @@ end Ipv6WalkInternal
 `StepShows` says what ended the walk there. -/
 def WalkShows (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (tail : ipv6.Tail) (named : Usize) : Prop :=
   ∃ (nx m : U8) (b : Usize) (last : Bool), nx.val = byteAt (wire p.val) 6 ∧
-    Passes cfg p bd nx 40#usize 6#usize true m b named last ∧ StepShows cfg p bd m b last (.End tail)
+    Passes cfg p bd nx 40#usize 6#usize true m b named last ∧ StepShows cfg p bd m b named last (.End tail)
+
+/-- What a walk refused for a malformed AH or ESP shows: it passes headers from the fixed header's Next Header to
+that one, named by the field at `named`. -/
+def MalformedShows (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (named : Usize) : Prop :=
+  ∃ (nx m : U8) (b : Usize) (last : Bool), nx.val = byteAt (wire p.val) 6 ∧
+    Passes cfg p bd nx 40#usize 6#usize true m b named last ∧ (m.val = nhAuth ∨ m.val = 50)
 
 include hrep in
-private theorem loop_shows (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length) (named : Usize) (tail : ipv6.Tail) :
+private theorem loop_shows (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length) (named : Usize) (answer : ipv6.Step) :
     ∀ n (going : ipv6.Step) (nx : U8) (a field : Usize) (first : Bool),
-      bd.end.val - a.val ≤ n → StepShows cfg p bd nx a first going →
-      ipv6.walk_loop inst going p bd nx a field first = ok (named, .End tail) →
+      bd.end.val - a.val ≤ n → StepShows cfg p bd nx a field first going →
+      ipv6.walk_loop inst going p bd nx a field first = ok (named, answer) →
       ∃ (m : U8) (b : Usize) (last : Bool),
-        Passes cfg p bd nx a field first m b named last ∧ StepShows cfg p bd m b last (.End tail) := by
+        Passes cfg p bd nx a field first m b named last ∧ StepShows cfg p bd m b named last answer := by
   intro n
   induction n with
   | zero =>
     intro going nx a field first close shown run
     rw [ipv6.walk_loop.eq_def] at run
     match going with
-    | .Refused _ => simp at run
-    | .End t =>
-      simp only [ok.injEq, Prod.mk.injEq, ipv6.Step.End.injEq] at run
+    | .Refused _ | .End _ =>
+      simp only [ok.injEq, Prod.mk.injEq] at run
       obtain ⟨rfl, rfl⟩ := run
       exact ⟨nx, a, first, .here, shown⟩
     | .Next n' a' f' =>
@@ -146,9 +151,8 @@ private theorem loop_shows (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val �
     intro going nx a field first close shown run
     rw [ipv6.walk_loop.eq_def] at run
     match going with
-    | .Refused _ => simp at run
-    | .End t =>
-      simp only [ok.injEq, Prod.mk.injEq, ipv6.Step.End.injEq] at run
+    | .Refused _ | .End _ =>
+      simp only [ok.injEq, Prod.mk.injEq] at run
       obtain ⟨rfl, rfl⟩ := run
       exact ⟨nx, a, first, .here, shown⟩
     | .Next n' a' f' =>
@@ -169,10 +173,14 @@ private theorem loop_shows (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val �
       | div => simp [next] at run
 
 include hrep in
-/-- Whatever tail `ipv6::walk` accepts, `WalkShows` says how it came there. -/
-theorem walk_shows (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ bd.end.val)
-    {tail : ipv6.Tail} {named : Usize} (run : ipv6.walk inst p bd = ok (.Ok (tail, named))) :
-    WalkShows cfg p bd tail named := by
+private theorem walk_ends (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ bd.end.val)
+    {r : core.result.Result (ipv6.Tail × Usize) ipv6.Error} (run : ipv6.walk inst p bd = ok r) :
+    ∃ (nx m : U8) (b named : Usize) (last : Bool) (answer : ipv6.Step), nx.val = byteAt (wire p.val) 6 ∧
+      Passes cfg p bd nx 40#usize 6#usize true m b named last ∧ StepShows cfg p bd m b named last answer ∧
+      r = (match answer with
+        | .Next _ _ _ => .Err .Truncated
+        | .End tail => .Ok (tail, named)
+        | .Refused e => .Err e) := by
   unfold ipv6.walk at run
   obtain ⟨nx, read, named_at⟩ := ok_of_spec (idx_spec p 6#usize (by simp only [show (6#usize : Usize).val = 6 from rfl]; omega))
   rw [read, bind_ok, ProtoIp.ipv6_HEADER_eq] at run
@@ -180,22 +188,35 @@ theorem walk_shows (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.leng
   | ret g =>
     simp only [next, bind_ok] at run
     cases looped : ipv6.walk_loop inst g p bd nx 40#usize 6#usize true with
-    | ret r =>
-      obtain ⟨fld, s⟩ := r
+    | ret answered =>
+      obtain ⟨named, answer⟩ := answered
       rw [looped, bind_ok] at run
-      match s with
-      | .Next _ _ _ => simp at run
-      | .Refused _ => simp at run
-      | .End t =>
-        change ok (core.result.Result.Ok (t, fld)) = ok (core.result.Result.Ok (tail, named)) at run
-        simp only [ok.injEq, core.result.Result.Ok.injEq, Prod.mk.injEq] at run
-        obtain ⟨rfl, rfl⟩ := run
-        obtain ⟨m, b, last, way, ends⟩ := loop_shows hrep p bd hE fld t bd.end.val g nx 40#usize 6#usize true
-          (Nat.sub_le _ _) (step_shows hrep p bd nx 40#usize 6#usize true hE (by simpa using h40) next) looped
-        exact ⟨nx, m, b, last, named_at, way, ends⟩
+      obtain ⟨m, b, last, way, ends⟩ := loop_shows hrep p bd hE named answer bd.end.val g nx 40#usize 6#usize true
+        (Nat.sub_le _ _) (step_shows hrep p bd nx 40#usize 6#usize true hE (by simpa using h40) next) looped
+      refine ⟨nx, m, b, named, last, answer, named_at, way, ends, ?_⟩
+      cases answer <;> exact (Result.ok_injective run).symm
     | vis _ _ => simp [looped] at run
     | div => simp [looped] at run
   | vis _ _ => simp [next] at run
   | div => simp [next] at run
+
+include hrep in
+/-- Whatever tail `ipv6::walk` accepts, `WalkShows` says how it came there. -/
+theorem walk_shows (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ bd.end.val)
+    {tail : ipv6.Tail} {named : Usize} (run : ipv6.walk inst p bd = ok (.Ok (tail, named))) :
+    WalkShows cfg p bd tail named := by
+  obtain ⟨nx, m, b, _, last, answer, first, way, ends, same⟩ := walk_ends (cfg := cfg) hrep p bd hE h40 run
+  cases answer <;> cases same
+  exact ⟨nx, m, b, last, first, way, ends⟩
+
+include hrep in
+/-- Whatever AH or ESP `ipv6::walk` refuses as malformed, `MalformedShows` says how it came there. -/
+theorem walk_malformed_shows (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ bd.end.val)
+    {at_ named : Usize} (run : ipv6.walk inst p bd = ok (.Err (.IpsecMalformed at_ named))) :
+    MalformedShows cfg p bd named := by
+  obtain ⟨nx, m, b, _, last, answer, first, way, ends, same⟩ := walk_ends (cfg := cfg) hrep p bd hE h40 run
+  cases answer <;> cases same
+  obtain ⟨rfl, ipsec⟩ := ends
+  exact ⟨nx, m, b, last, first, way, ipsec⟩
 
 end Ipv6Walk

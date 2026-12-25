@@ -226,6 +226,9 @@ pub enum NewError {
     TcpInUse,
     /// The UDP layer is in use ([`Udp::in_use`]).
     UdpInUse,
+    /// The capacities are not those the layers were made with
+    /// ([`Tcp::buffer_sizes`], [`Udp::config`]).
+    Capacities,
 }
 
 /// The socket set.
@@ -282,8 +285,9 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     /// # Errors
     ///
     /// When the entries are not one per row, a table has more rows than a
-    /// handle names, or a layer is in use: the set starts with no socket, so
-    /// no handle would reach what the layer holds.
+    /// handle names, a layer is in use (the set starts with no socket, so no
+    /// handle would reach what the layer holds), or the capacities are not
+    /// the layers': a socket would tell others than it has.
     pub fn new(
         id: u32,
         tcp: (Tcp<TM>, TM::Entries),
@@ -320,6 +324,15 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         }
         if udp.udp.in_use() {
             return Err(NewError::UdpInUse);
+        }
+        let buffers = tcp.host.buffer_sizes();
+        let queues = udp.udp.config();
+        if (capacities.tcp_receive != buffers.receive_bytes)
+            | (capacities.tcp_send != buffers.send_bytes)
+            | (capacities.udp_entries != queues.entries)
+            | (capacities.udp_payload != queues.payload_bytes)
+        {
+            return Err(NewError::Capacities);
         }
         Ok(Self {
             tcp,

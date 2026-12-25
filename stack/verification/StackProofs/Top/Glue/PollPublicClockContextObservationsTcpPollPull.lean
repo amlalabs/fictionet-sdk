@@ -149,14 +149,15 @@ theorem pull_transports_tcp_polled {ss after : Socks} {now : U64} (bound : now �
   simp only [uncurry_apply_pair] at run
   obtain ⟨marked, mark, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, count, entries⟩ := tcpSockets_pull_reports_metaEq tcpEntries pull
-  obtain ⟨_, _, _, _, _, _, clock, pending, _⟩ := tcp_pull_reports_rows tcpRows (.refl _ ss.tcp.host.rows) pull
+  obtain ⟨_, _, _, _, _, _, clock, pending, touched, _⟩ := tcp_pull_reports_rows tcpRows (.refl _ ss.tcp.host.rows) pull
   have step : TcpSocketsPolled tcp reads ss.tcp mid :=
-    ⟨count, entries, (tcp_pull_reports_numbered · pull), fun _ quiet => ⟨pending ▸ quiet, fun idle =>
-      idle.pull_run tcpRows (stack_time_low bound) (tcp_pull_reports_to_run tcp pull).1⟩, clock.trans⟩
+    ⟨count, entries, (tcp_pull_reports_numbered · pull), fun quiet => pending ▸ quiet, fun _ _ idle =>
+      idle.pull_run tcpRows (stack_time_low bound) (tcp_pull_reports_to_run tcp pull).1, clock.trans,
+      fun laws same => ⟨touched ▸ same, (tcp_pull_reports_to_run tcp pull).1.over_back laws⟩⟩
   have step : TcpSocketsPolled tcp reads ss.tcp marked := by
     refine step.trans ?_
     split at mark <;> cases Library.ok_inj mark
-    · exact .of_host rfl rfl rfl (fun _ => .refl _) id id
+    · exact .of_host rfl rfl rfl (fun _ => .refl _) id id fun _ same => nomatch same
     · exact .refl _
   obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
   split at run

@@ -74,9 +74,8 @@ theorem IpEvolvedMove.keeps_table {st st' : IpEvolvedState} {ev : IpEvolvedEv}
   | routed => obtain ⟨_, _, _, _, _, _, step, rfl⟩ := move; exact ⟨Whole.step_six step, rfl⟩
   | taken => obtain ⟨_, _, _, _, _, _, _, step, rfl⟩ := move; exact ⟨takenStep_six step, rfl⟩
   | routedWrap4 =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, moved⟩ := move
-    rcases moved with ⟨_, ⟨_, step, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨_, step, rfl⟩, _, _, rfl⟩ <;>
-      exact ⟨(Whole.step_six step :), rfl⟩
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := move
+    exact ⟨(Whole.step_six step :), rfl⟩
   | routedWrap6 =>
     obtain ⟨_, _, _, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := move
     exact ⟨(Whole.step_six step :), rfl⟩

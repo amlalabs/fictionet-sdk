@@ -33,28 +33,6 @@ theorem ipGateway4_eq_iff (g g' : U32) :
       exact UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt g) (u32_lt g') h)
   · rintro rfl; rfl
 
-/-- A list search that finds an element kept by a filter finds it in the filtered list. -/
-theorem find_filter (l : List RouteEntry) (p keep : RouteEntry → Bool) (x : RouteEntry)
-    (found : l.find? p = some x) (kept : keep x = true) : (l.filter keep).find? p = some x := by
-  induction l with
-  | nil => cases found
-  | cons e rest ih =>
-    by_cases hp : p e = true
-    · simp only [List.find?_cons, hp] at found
-      obtain rfl := Option.some.inj found
-      simp [kept, hp]
-    · simp only [List.find?_cons, hp] at found
-      rw [List.filter_cons]
-      split
-      · simp only [List.find?_cons, hp]; exact ih found
-      · exact ih found
-
-/-- A route cache lookup that finds an entry kept by a filter finds it in the filtered cache. -/
-theorem route_filter (st : HostPaths) (keep : RouteEntry → Bool) (k : PathKey) (x : RouteEntry)
-    (found : st.route k = some x) (kept : keep x = true) :
-    ({ st with routes := st.routes.filter keep } : HostPaths).route k = some x :=
-  find_filter st.routes _ keep x found kept
-
 /-- The IPv6 route cache entries alone keep the routing invariant, with no Redirect, under any
 IPv4 default gateway. -/
 theorem pathsInv_six {c : Config} (g : U32) {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}

@@ -10,9 +10,8 @@ Defines:
    cache-writing `.send6` and `.out` events;
 2. `IpNativeCleanStep`, `IpNativeCleanAt`, and `IpNativeCleanRel`, pairing
    `IpNativeEvolvedAt` with clean-log provenance, projecting to
-   `IpNativeEvolvedRel`, constructing an explicit step-wise clean run witness
-   (`IpNativeCleanAt.toCleanRuns`), and deriving `IpNativeStaticRoutes6Clean`
-   without any `cleanSteps` premise;
+   `IpNativeEvolvedRel`, and constructing an explicit step-wise clean run witness
+   (`IpNativeCleanAt.toCleanRuns`);
 3. Constructor-level provenance exclusion lemmas showing why reading deltas
    without `.above (.unit ..)` or `.down (.unit ..)` exclude legacy `.send6`
    and `.out` events, plus `InterfaceOf.new` builder initialization and
@@ -123,9 +122,8 @@ theorem ipEvolvedStep_routes6_eq {c₀ : Config}
   | routed ev _ _ _ => obtain ⟨_, _, _, _, _, _, _, rfl⟩ := step; rfl
   | taken ev _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := step; rfl
   | setting _ => exact (IpSettingStep.kept step).routes6
-  | routedWrap4 _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hbr⟩ := step
-    rcases hbr with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ <;> rfl
+  | routedWrap4 _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step; rfl
   | routedWrap6 _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, _, _, rfl⟩ := step; rfl
   | commit _ => obtain ⟨_, rfl⟩ := step; rfl
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := step; rfl
@@ -202,25 +200,6 @@ theorem ipNativeEvolvedRuns_toCleanRuns
       rw [hmid] at h1
       exact h1
     exact .snoc hPre ⟨hstep, ipNativeRoutes6CacheCleanStep_of_cleanEv hEv⟩
-
-/-- Any `IpEvolvedStep` run whose log satisfies `IpNativeRoutes6CleanLog`
-preserves `IpNativeStaticRoutes6Clean` at the reached state. -/
-theorem ipNativeEvolvedRuns_routes6Clean_of_cleanLog
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {l : List IpEvolvedEv} {st : IpEvolvedState}
-    (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
-      (IpEvolvedStep c₀) l st)
-    (cleanLog : IpNativeRoutes6CleanLog l false) :
-    IpNativeStaticRoutes6Clean st.routes6 st.q.paths := by
-  have hCleanRuns := ipNativeEvolvedRuns_toCleanRuns runs cleanLog
-  clear runs cleanLog
-  induction hCleanRuns with
-  | nil init =>
-    rw [init.2.2.2.1]
-    exact IpNativeStaticRoutes6Clean.of_empty _
-  | @snoc log mid after ev _ hstep ih =>
-    exact ipEvolvedStep_preserves_routes6Clean ih hstep.1 hstep.2
 
 /-! ### Constructor-level provenance exclusion of legacy cache-writing events -/
 
@@ -425,15 +404,6 @@ def IpNativeCleanRel
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv) : Prop :=
   ∃ c e4 e6 r4 r6 st, IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st
 
-theorem IpNativeCleanAt.toEvolvedAt
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
-    (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st :=
-  atC.atSt
-
 theorem IpNativeCleanRel.toEvolvedRel
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -462,18 +432,6 @@ theorem IpNativeCleanAt.toCleanRuns
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
       (IpNativeCleanStep c₀) l st :=
   ipNativeEvolvedRuns_toCleanRuns atC.atSt.runs atC.cleanLog
-
-/-- Unconditional derivation of `IpNativeStaticRoutes6Clean` from `IpNativeCleanAt`,
-with zero `cleanSteps` premise. -/
-theorem IpNativeCleanAt.routes6Clean
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
-    (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    IpNativeStaticRoutes6Clean r6 st.q.paths := by
-  rw [← atC.atSt.routes6Eq]
-  exact ipNativeEvolvedRuns_routes6Clean_of_cleanLog atC.atSt.runs atC.cleanLog
 
 /-- Lift any `IpNativeEvolvedRel` transition extending `(l, h)` by a unit-free
 delta `δh` directly into `IpNativeCleanRel`. -/
@@ -584,11 +542,9 @@ end RouteCacheCleanRel
 
 #print axioms ipEvolvedLogHasRoutes6_eq_of_runs
 #print axioms ipNativeEvolvedRuns_toCleanRuns
-#print axioms ipNativeEvolvedRuns_routes6Clean_of_cleanLog
 #print axioms ipEvolvedEvNoLegacyCacheWrite_of_above_down
 #print axioms ipNativeRoutes6CleanLog_append_of_kept_no_unit
 #print axioms IpNativeCleanAt.toCleanRuns
-#print axioms IpNativeCleanAt.routes6Clean
 #print axioms ipNativeCleanRel_lift_of_no_unit_delta
 #print axioms ipNativeCleanRel_start_of_iface_new
 

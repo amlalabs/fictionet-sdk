@@ -232,6 +232,17 @@ theorem native_configure_held4
     ∀ c ∈ addrs4.val.take n4.val, ¬ IpLayerTop.NotForHosts4 (addrs4.val.take n4.val) c := fun c held =>
   (IpLayerTop.addr4Ok_iff _ c).mp (native_configure_valid4 ran c held)
 
+/-- `Stack.configure` accepts no IPv6 address a host may not hold. -/
+theorem native_configure_held6 (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
+    ∀ c ∈ addrs6.val.take n6.val, ¬ IpLayerTop.NotForHosts6 c := by
+  obtain ⟨stages⟩ := Stack_configure_native_stages ran
+  obtain ⟨answer, validRun, refused⟩ :=
+    IpLayerTop.addrs_valid_answers (StackEffect.Tx.ipMem R MB) stages.valid4 stages.valid6
+  obtain rfl := Library.ok_inj (validRun.symm.trans stages.valid)
+  intro c mem no
+  rw [← StackEffect.address_count_take addrs6 stages.length6, ← StackEffect.prefix_val stages.prefix6] at mem
+  exact Bool.noConfusion (refused.mpr (.inr ⟨c, mem, no⟩))
+
 /-- An accepted `Stack.configure` gives IP the first requested IPv4 addresses it has room for, and has their
 broadcasts for Link. -/
 theorem NativeStackConfigureStages.ip_holds4 {floor : Nat}
