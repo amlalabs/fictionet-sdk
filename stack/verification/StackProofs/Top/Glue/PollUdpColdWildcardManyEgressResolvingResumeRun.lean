@@ -102,7 +102,7 @@ theorem coldWildcardResolving_phase_run
     exact ⟨calls, final, first, midReady, atMid⟩
   | full =>
     have kept : ready out ∧ final.At udp c₀ facts₀ n out.sockets := by
-      obtain rfl | ⟨_, _, called, rfl⟩ := EgressEnd.settle_cases settled
+      obtain ⟨-, rfl⟩ | ⟨_, _, called, rfl⟩ := EgressEnd.settle_cases settled
       · exact ⟨midReady, atMid⟩
       · exact ⟨laws.textWaits called midReady, atMid⟩
     exact ⟨_, final, first.append (.step (.textWaits settled) ⟨kept.1, nofun, kept.2,

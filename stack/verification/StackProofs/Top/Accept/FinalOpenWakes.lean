@@ -8,8 +8,7 @@ polls that may have left data waiting are those the program made, and one more, 
 records as they are: a question for the next poll counts as one. From it come `PollDoes.late` for a poll in which the device took every
 frame (`Stood.late`) and `WakesFor.late` (`CallRan.wakeLate`). Nothing else is in this file.
 
-It waits for `put_off_held`, for the first Router Solicitation after a late poll or an early advertisement, for the override
-timeout after a poll of the program that left text waiting. Its other arms are in files of their own: `LateLink`, `LateIp`,
+It waits for `put_off_held` and for the first Router Solicitation after a late poll or an early advertisement. Its other arms are in files of their own: `LateLink`, `LateIp`,
 `LateTcpAck`, `LateTcpAgain`, `LateTcpExpired`, `LateTcpProbe`, `LateTcpOverride`, `LateTcpEnded`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack

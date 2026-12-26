@@ -197,6 +197,7 @@ public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.ndwire_write
 public import FictionetLayerLink.Groups.nd_ALL_ROUTERS
 public import FictionetLayerLink.Groups.write_header
+public import FictionetLayerLink.Groups.when_is
 public import FictionetLayerLink.Groups.IPV6
 public import FictionetLayerLink.Groups.discovery_Link_emit_ns
 public import FictionetLayerLink.Groups.ndwire_nonce_octets

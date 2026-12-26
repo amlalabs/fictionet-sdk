@@ -314,7 +314,7 @@ theorem EgressHistorySpec.settled
     ∃ final ops, final.concrete = out ∧ PollReach tcp udp api initial final.joined ∧
       TxDeviceTrace driver now dev0 ops out.dev ∧ inv final := by
   obtain ⟨final, ops, rfl, reach, trace, live⟩ := rounds
-  obtain rfl | ⟨due, host, called, rfl⟩ := EgressEnd.settle_cases settled
+  obtain ⟨-, rfl⟩ | ⟨due, host, called, rfl⟩ := EgressEnd.settle_cases settled
   · exact ⟨final, ops, rfl, reach, trace, live⟩
   · obtain ⟨_, _, waits, live⟩ := spec.textWaits final host live due called
     exact ⟨_, ops, rfl, reach.append waits, trace, live⟩

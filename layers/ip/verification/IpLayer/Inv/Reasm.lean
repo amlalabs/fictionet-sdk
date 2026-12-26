@@ -347,6 +347,7 @@ structure ReasmWf
   laws : ReasmSliceLaws mem
   dataMaxBound : r.data_max.val ≤ 65472
   dataMaxAligned : r.data_max.val % 8 = 0
+  countPos : 0 < r.count.val
   holdingBound : r.holding.val ≤ r.count.val
   memSlices : ∃ (ss : Slice reasm.Slot) (bs : Slice U8), ReasmSlices mem r ss bs
 
@@ -358,6 +359,7 @@ structure ReasmWfExc
   laws : ReasmSliceLaws mem
   dataMaxBound : r.data_max.val ≤ 65472
   dataMaxAligned : r.data_max.val % 8 = 0
+  countPos : 0 < r.count.val
   holdingBound : r.holding.val ≤ r.count.val
   memSlices : ∃ (ss : Slice reasm.Slot) (bs : Slice U8), ReasmSlicesExc mem r x ss bs
 

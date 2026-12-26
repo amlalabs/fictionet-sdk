@@ -50,7 +50,8 @@ structure Keeps (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (R P
 
 /-- Every call of `m` and of `api` from a state `Rel` holds of keeps `P`, a fact of the state, its log and
 what crossed. `P` stays when these grow (`grows`), so a call that keeps it says so of the log and what
-crossed before it; an arrival, which may make `P` hold of something new, says what crossed. -/
+crossed before it; an arrival, which may make `P` hold of something new, says what crossed. `emit` and
+`unsent` come right after the `prepare` that gave their header, at its time. -/
 structure KeepsLog (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (r : Rfc E B U W D)
     (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf))
     (Rel P : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop) : Prop where
@@ -68,9 +69,10 @@ structure KeepsLog (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
     m.LayerInst.wrap s now rq out = ok (s', out') → P s' l h
   want : ∀ {s s' l h now rq}, Rel s l h → P s l h → m.LayerInst.want s now rq = ok s' → P s' l h
   prepare : ∀ {s s' l h now o}, Rel s l h → P s l h → m.LayerInst.prepare s now = ok (o, s') → P s' l h
-  emit : ∀ {s s' l h now out out'}, Rel s l h → P s l h → m.LayerInst.emit s now out = ok (s', out') →
-    P s' l h
-  unsent : ∀ {s s' l h now f}, Rel s l h → P s l h → m.LayerInst.unsent s now f = ok s' → P s' l h
+  emit : ∀ {s₀ l₀ h₀ hd s s' l h now out out'}, Rel s₀ l₀ h₀ → m.LayerInst.prepare s₀ now = ok (some hd, s) →
+    out.length = hd.len.val → Rel s l h → P s l h → m.LayerInst.emit s now out = ok (s', out') → P s' l h
+  unsent : ∀ {s₀ l₀ h₀ hd s s' l h now f}, Rel s₀ l₀ h₀ → m.LayerInst.prepare s₀ now = ok (some hd, s) →
+    Rel s l h → P s l h → m.LayerInst.unsent s now f = ok s' → P s' l h
   deferred : ∀ {s s' l h now}, Rel s l h → P s l h → m.LayerInst.deferred s now = ok s' → P s' l h
   unblocked : ∀ {s s' l h}, Rel s l h → P s l h → m.LayerInst.unblocked s = ok s' → P s' l h
   release : ∀ {s s' l h now k}, P s l h → m.HoldsInst.release s now k = ok s' → P s' l h
@@ -93,8 +95,8 @@ theorem Keeps.log {P : S → Prop} (kp : Keeps m api (fun s => ∃ l h, Rel s l 
   wrap rel p e := kp.wrap ⟨_, _, rel⟩ p e
   want rel p e := kp.want ⟨_, _, rel⟩ p e
   prepare rel p e := kp.prepare ⟨_, _, rel⟩ p e
-  emit rel p e := kp.emit ⟨_, _, rel⟩ p e
-  unsent rel p e := kp.unsent ⟨_, _, rel⟩ p e
+  emit _ _ _ rel p e := kp.emit ⟨_, _, rel⟩ p e
+  unsent _ _ rel p e := kp.unsent ⟨_, _, rel⟩ p e
   deferred rel p e := kp.deferred ⟨_, _, rel⟩ p e
   unblocked rel p e := kp.unblocked ⟨_, _, rel⟩ p e
   release := kp.release
@@ -219,9 +221,9 @@ theorem MeetsRfc.restrict_log {P : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q
     refine ⟨b1, b2, on, fun out len => ?_, fun f => ?_,
       ⟨s'', es', ed, ⟨⟨reld, kp.grows _ _ (kp.deferred rel' p' ed)⟩, defs⟩, atd, ond⟩⟩
     · obtain ⟨s'', out', es', ee, len', rel'', at₂, on₂⟩ := emits out len
-      exact ⟨s'', out', es', ee, len', ⟨rel'', kp.grows _ _ (kp.emit rel' p' ee)⟩, at₂, on₂⟩
+      exact ⟨s'', out', es', ee, len', ⟨rel'', kp.grows _ _ (kp.emit rel (ho ▸ e) len rel' p' ee)⟩, at₂, on₂⟩
     · obtain ⟨s'', es', eu, rel'', at₂, on₂⟩ := unsents f
-      exact ⟨s'', es', eu, ⟨rel'', kp.grows _ _ (kp.unsent rel' p' eu)⟩, at₂, on₂⟩
+      exact ⟨s'', es', eu, ⟨rel'', kp.grows _ _ (kp.unsent rel (ho ▸ e) rel' p' eu)⟩, at₂, on₂⟩
   unblocked := by
     intro s l h ⟨rel, p⟩
     obtain ⟨s', e, rel'⟩ := hm.unblocked rel

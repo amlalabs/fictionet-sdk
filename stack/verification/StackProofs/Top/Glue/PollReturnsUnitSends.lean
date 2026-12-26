@@ -55,11 +55,7 @@ theorem PublicReached.tcp_prepares (reached : PublicReached p before m)
         ok (unit, next) ∧
       ∀ some_, unit = some some_ →
         UnitSends (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst next now some_ := by
-  have live : PublicTcpSince m now before.sockets.tcp.host [] := by
-    have tcp := reached.tcp
-    unfold PublicTcpReached at tcp
-    rw [show tcpAtMtu before.sockets.tcp.host m.base.mtu = before.sockets.tcp.host by rw [← synced]] at tcp
-    exact ⟨.start tcp, .nil⟩
+  have live := reached.tcp.since synced now
   obtain ⟨unit, next, _, run, _, after, outputs⟩ := publicTcp_lawful.prepare now rfl live
   refine ⟨unit, next, run, fun some_ is => ?_⟩
   obtain ⟨_, size, emits, refuses, defers⟩ := outputs some_ is

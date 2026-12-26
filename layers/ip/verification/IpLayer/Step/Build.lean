@@ -405,7 +405,7 @@ theorem ip_build_spec
         rwa [← post3.config_mtu.1, hcfg4] at this }
   -- The reassembly table holds nothing
   obtain ⟨r0, hnew0⟩ := reasm_new_spec mem ⟨hlaws.lawSl, hlaws.lawRe⟩ arenas.reassembly arenas.slots
-    layout hneed_dm_le hneed_dm_mod ⟨sl, refSl, hssl_len⟩
+    layout hneed_dm_le hneed_dm_mod (by rw [hneed_sl]; exact hslots_pos) ⟨sl, refSl, hssl_len⟩
     ⟨re, refRe, by rw [hneed_sl]; exact hsre_len⟩ (hostOf config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' g6')
   have hr0 : ip0.reasm = r0 := by
     have hcall := reasmNew.symm.trans hnew0.ok_eq

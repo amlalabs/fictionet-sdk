@@ -34,6 +34,9 @@ theorem PublicPollAt.udpRan {next : p.UdpTable} (at_ : PublicPollAt p before mod
   have noTcp : PublicObservation.tcps (p := p)
       (ordinary.map .udpStep ++ log.map .udp ++ ends.map fun e => .udpEnded e.1 e.2) = [] := by
     simp [PublicObservation.tcps, List.filterMap_map]
+  have noSteps : PublicObservation.tcpSteps (p := p)
+      (ordinary.map .udpStep ++ log.map .udp ++ ends.map fun e => .udpEnded e.1 e.2) = [] := by
+    simp [PublicObservation.tcpSteps, List.filterMap_map]
   have quiet : PublicPollQuiet (told := told) before (before.withUdp next)
       (ordinary.map .udpStep ++ log.map .udp ++ ends.map fun e => .udpEnded e.1 e.2) model.udp.log.sends :=
     .of_normal rfl rfl (by simp [PublicObservation.ipSteps, List.filterMap_map])
@@ -44,7 +47,7 @@ theorem PublicPollAt.udpRan {next : p.UdpTable} (at_ : PublicPollAt p before mod
           fun t here => silent ⟨t, crossing.model_mem (by rwa [shown] at here)⟩⟩))
   refine ⟨{ model with udp := history, accepted := accepted, ended := model.ended ++ ends },
     ordinary.map .udpStep ++ log.map .udp ++ ends.map (fun e => .udpEnded e.1 e.2), ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
-    ⟨quiet, .of_entries rfl noTcp, items, by rwa [shown], errors⟩,
+    ⟨quiet, .of_entries rfl noTcp, ⟨items, by rwa [shown], errors⟩, noSteps ▸ .of_none, .same rfl⟩,
     .same rfl rfl rfl rfl, at_.of_same_link rfl rfl rfl { at_.lower with } at_.tcp ?_ ?_ synced,
       ⟨rfl, rfl, rfl⟩, rfl, rfl,
       (List.append_nil _).symm, (List.append_nil _).symm, ran, logged⟩

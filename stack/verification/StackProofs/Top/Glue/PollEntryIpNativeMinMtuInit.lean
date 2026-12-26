@@ -168,7 +168,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
   have cache4Eq := rH.pmtu4Fill; rw [slice4, fill4, Result.ok.injEq] at cache4Eq
   have cache6Eq := rH.pmtu6Fill; rw [slice6, fill6, Result.ok.injEq] at cache6Eq
   obtain ⟨r0, hnew0⟩ := reasm_new_spec (ipMem R MB) ⟨hlaws.lawSl, hlaws.lawRe⟩
-    arenas.reassembly arenas.slots layout hneed_dm_le hneed_dm_mod ⟨sl, refSl, hssl_len⟩
+    arenas.reassembly arenas.slots layout hneed_dm_le hneed_dm_mod (by rw [hneed_sl]; exact hslots_pos) ⟨sl, refSl, hssl_len⟩
     ⟨re, refRe, by rw [hneed_sl]; exact hsre_len⟩ (hostOf cfg [] ⟨[], []⟩ [] [])
   have hr0 : ip0.reasm = r0 := Result.ok_injective (reasmNew.symm.trans hnew0.ok_eq)
   obtain ⟨wC, rC⟩ := (IpEffect.configured_effect (ipMem R MB) ip0 ipCfg).mp hCfg

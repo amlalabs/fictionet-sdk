@@ -164,6 +164,15 @@ pub const fn when_elapsed(when: When, now: u64, duration: u64) -> bool {
     }
 }
 
+/// Whether `when` is `now`.
+#[must_use]
+pub(crate) const fn when_is(when: When, now: u64) -> bool {
+    match when {
+        When::Never => false,
+        When::At(t) => t == now,
+    }
+}
+
 /// The later of two timestamps.
 #[must_use]
 pub const fn when_latest(a: When, b: When) -> When {

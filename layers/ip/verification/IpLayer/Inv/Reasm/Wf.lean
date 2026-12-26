@@ -24,7 +24,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- One field of `ReasmWf` (and of `ReasmWfExc`). -/
 inductive Fld where
-  | laws | dataMaxBound | dataMaxAligned | holdingBound | memSlices
+  | laws | dataMaxBound | dataMaxAligned | countPos | holdingBound | memSlices
   deriving DecidableEq, Repr
 
 /-- Each field's exact statement in `ReasmWf`. -/
@@ -33,6 +33,7 @@ def Fld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
   | .laws, _ => ReasmSliceLaws mem
   | .dataMaxBound, r => r.data_max.val ≤ 65472
   | .dataMaxAligned, r => r.data_max.val % 8 = 0
+  | .countPos, r => 0 < r.count.val
   | .holdingBound, r => r.holding.val ≤ r.count.val
   | .memSlices, r => ∃ (ss : Slice reasm.Slot) (bs : Slice U8), ReasmSlices mem r ss bs
 
@@ -47,6 +48,7 @@ def Fld.reads : Fld → List Part
   | .laws => []
   | .dataMaxBound => [.dataMax]
   | .dataMaxAligned => [.dataMax]
+  | .countPos => [.count]
   | .holdingBound => [.holding, .count]
   | .memSlices => [.memory, .slots, .count, .dataMax, .holding]
 
@@ -63,6 +65,7 @@ theorem wf_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     · exact h.laws
     · exact h.dataMaxBound
     · exact h.dataMaxAligned
+    · exact h.countPos
     · exact h.holdingBound
     · exact h.memSlices
   · intro h
@@ -70,6 +73,7 @@ theorem wf_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       { laws := h .laws
         dataMaxBound := h .dataMaxBound
         dataMaxAligned := h .dataMaxAligned
+        countPos := h .countPos
         holdingBound := h .holdingBound
         memSlices := h .memSlices }
 
@@ -82,6 +86,7 @@ theorem wfExc_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     · exact h.laws
     · exact h.dataMaxBound
     · exact h.dataMaxAligned
+    · exact h.countPos
     · exact h.holdingBound
     · exact h.memSlices
   · intro h
@@ -89,6 +94,7 @@ theorem wfExc_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       { laws := h .laws
         dataMaxBound := h .dataMaxBound
         dataMaxAligned := h .dataMaxAligned
+        countPos := h .countPos
         holdingBound := h .holdingBound
         memSlices := h .memSlices }
 
@@ -137,6 +143,9 @@ theorem Fld.frame (f : Fld) (ha : ∀ p ∈ f.reads, p.Same r r') (h : f.holds m
   | dataMaxAligned =>
     have hd : r'.data_max = r.data_max := ha .dataMax (by simp [Fld.reads])
     show r'.data_max.val % 8 = 0; rw [hd]; exact h
+  | countPos =>
+    have hc : r'.count = r.count := ha .count (by simp [Fld.reads])
+    show 0 < r'.count.val; rw [hc]; exact h
   | holdingBound =>
     have hh : r'.holding = r.holding := ha .holding (by simp [Fld.reads])
     have hc : r'.count = r.count := ha .count (by simp [Fld.reads])
@@ -159,6 +168,7 @@ theorem Fld.frameExc (f : Fld) (x : Nat) (ha : ∀ p ∈ f.reads, p.Same r r')
   | laws => exact Fld.frame (mem := mem) .laws ha h
   | dataMaxBound => exact Fld.frame (mem := mem) .dataMaxBound ha h
   | dataMaxAligned => exact Fld.frame (mem := mem) .dataMaxAligned ha h
+  | countPos => exact Fld.frame (mem := mem) .countPos ha h
   | holdingBound => exact Fld.frame (mem := mem) .holdingBound ha h
 
 end FieldFrame

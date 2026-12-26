@@ -34,10 +34,10 @@ theorem full_eq (s : iface.InterfaceOf R MB) (set : sockets.SocketSet TM UM TE B
   refine congrArg (Std.bind _) (funext fun due => ?_)
   cases due <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, Std.bind_assoc]
 
-/-- The sockets stay, or TCP's deadline was over and its call ran on its host. -/
+/-- The sockets stay before TCP's deadline, or the deadline was over and its call ran on its host. -/
 theorem heldTextWaits_cases {now : U64} {set out : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (run : heldTextWaits tcp now set = ok out) :
-    set = out ∨ set.tcp.due_at ≤ now ∧ ∃ host,
+    now < set.tcp.due_at ∧ set = out ∨ set.tcp.due_at ≤ now ∧ ∃ host,
       fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host now = ok host ∧
       { set with tcp := { set.tcp with host } } = out := by
   obtain ⟨due, asked, run⟩ := Library.bind_ok_inv run
@@ -47,6 +47,7 @@ theorem heldTextWaits_cases {now : U64} {set out : sockets.SocketSet TM UM TE B 
   · rename_i over
     obtain ⟨host, waits, run⟩ := Library.bind_ok_inv run
     exact .inr ⟨of_decide_eq_true over, host, waits, Library.ok_inj run⟩
-  · exact .inl (Library.ok_inj run)
+  · rename_i early
+    exact .inl ⟨by simpa using early, Library.ok_inj run⟩
 
 end StackEffect
