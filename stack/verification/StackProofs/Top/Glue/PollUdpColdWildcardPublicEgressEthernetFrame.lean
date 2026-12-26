@@ -1,3 +1,4 @@
+import LinkLayer.Top.Written
 import StackProofs.Lemmas.SliceParts
 import StackProofs.Top.Glue.PollDeviceGrantLengths
 import StackProofs.Top.Glue.PollUdpRetainedSourceHead
@@ -108,7 +109,7 @@ theorem emit_udp_eth_written {mem : fictionet_layer_udp.memory.Memory UM U P Row
   rw [open₃, bind_ok, uncurry_apply_pair] at run
   obtain ⟨⟨link, linkWire⟩, linkRun, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
-  have linkLen : linkWire.length = framed.length := link_wrap_resolved_length linkRun
+  have linkLen : linkWire.length = framed.length := (LinkLayerTop.Written.wrap_resolved linkRun).length
   have linkLenP : linkWire.val.length = (p ++ ipWire.val).length := by rw [← framedVal]; exact linkLen
   have linkTotal : linkWire.val.length = plan.total.val := by
     rw [List.length_append] at ipLenQ linkLenP; omega
@@ -192,12 +193,12 @@ theorem EthernetUdpWritten.octets {mem : fictionet_layer_udp.memory.Memory UM U 
       (core.num.U16.to_be_bytes (ethernetKind plan.link_request.next_hop)).val ++ w.ipWire.val ∧
     (∀ a, plan.link_request.next_hop = .V4 a → s'.link = s.link) := by
   have framedLen : 14 ≤ w.framed.length := by
-    rw [← link_wrap_resolved_length written.link, written.linkLength]; exact total
+    rw [← (LinkLayerTop.Written.wrap_resolved written.link).length, written.linkLength]; exact total
   have behind : w.framed.val.drop 14 = w.ipWire.val := by
     have sizes := congrArg List.length written.framed
     have ipSize : w.ipWire.val.length = plan.total.val - 14 := written.ipLength.trans written.packetLength
     have all : w.framed.val.length = plan.total.val :=
-      (link_wrap_resolved_length written.link).symm.trans written.linkLength
+      (LinkLayerTop.Written.wrap_resolved written.link).length.symm.trans written.linkLength
     rw [List.length_append] at sizes
     rw [written.framed]
     exact List.drop_left' (by omega)

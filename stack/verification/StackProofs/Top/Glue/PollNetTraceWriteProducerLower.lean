@@ -1,3 +1,4 @@
+import LinkLayer.Top.Written
 import Batteries.Tactic.OpenPrivate
 import StackProofs.Top.Glue.PollNetTraceWriteProducer
 import StackProofs.Top.Glue.PollNativeLowerFrame
@@ -212,7 +213,7 @@ theorem lower_step_produced {s s' : Stack R MB} {dev dev' : D} {went : iface.Wen
         obtain ⟨body, wire, used, wrote, progress, whole, _⟩ := emit_link_written fits emit
         have wireLen : wire.length = m.val := by
           have short : m.val ≤ buffer.val.length := fits
-          rw [link_emit_length wrote, Slice.length, used, List.length_take]
+          rw [(LinkLayerTop.Written.emit wrote).length, Slice.length, used, List.length_take]
           exact Nat.min_eq_left short
         have one : second = [⟨.lowerProgress, ready.last_now, ready.ip, s'.ip⟩] := by
           have guard : m ≤ Slice.len buffer := enough

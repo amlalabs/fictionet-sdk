@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedWrites
+import LinkLayer.Top.Written
+import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedOctets
 
 /-! # The stack's own writer of a TCP frame on Ethernet
 
@@ -110,13 +111,13 @@ theorem emit_tcp_eth_station {M B G C O : Type} (memory : fictionet_layer_tcp.me
       obtain ⟨self2, sync, hop⟩ := Library.bind_ok_inv hop
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hop
       obtain ⟨_, size4, _, put3⟩ := to_back h3
-      have size5 : s5.length = plan.total.val := (link_wrap_resolved_length wrapped).trans size4
+      have size5 : s5.length = plan.total.val := (LinkLayerTop.Written.wrap_resolved wrapped).length.trans size4
       refine ⟨?_, ((Counted.len_index_mut_range_to h3).2.2 s5).trans size2, ?_⟩
       · have moved := StationLater.wrap_resolved wrapped
         rw [StackEffect.sync_link_due_eq] at sync
         split at sync <;> (rw [← Library.ok_inj sync]; exact moved)
       · rw [source_front (put3 s5) (by omega) (by change s5.length ≤ (back2 s3).length; omega)]
-        exact wrap_resolved_station ethernet wrapped
+        exact (Written.resolved_ethernet ethernet wrapped).2
   have done : ∀ t : Slice U8, t.length = plan.frame_len.val → frameSource t = before.link.address.val →
       frameSource (back t) = before.link.address.val := fun t size source => by
     rw [source_front (put t) (by omega) (by change t.length ≤ buffer.length; omega), source]

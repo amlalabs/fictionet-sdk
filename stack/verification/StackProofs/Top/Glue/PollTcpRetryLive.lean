@@ -1,3 +1,4 @@
+import LinkLayer.Top.HeaderWaits
 import StackProofs.Top.Glue.PollTurnOrder
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.TcpRetry
@@ -341,7 +342,7 @@ theorem link_send_to_later {link after : StackDriven.LinkState} {request : Frame
   obtain ⟨⟨answer, written⟩, read, ran⟩ := Library.bind_ok_inv ran
   cases answer <;> cases (Library.ok_pair_inj ran).1
   obtain rfl := (Library.ok_pair_inj ran).2
-  obtain rfl := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) read
+  obtain rfl := LinkLayerTop.prepare_header_waits (fun _ eq => by cases eq) read
   exact ⟨rfl, read⟩
 
 /-- A next hop the link can never reach leaves the link as it was. -/
@@ -352,7 +353,7 @@ theorem link_send_to_never {link after : StackDriven.LinkState} {request : Frame
   obtain ⟨⟨answer, written⟩, read, ran⟩ := Library.bind_ok_inv ran
   cases answer <;> cases (Library.ok_pair_inj ran).1
   obtain rfl := (Library.ok_pair_inj ran).2
-  obtain rfl := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) read
+  obtain rfl := LinkLayerTop.prepare_header_waits (fun _ eq => by cases eq) read
   exact ⟨rfl, read⟩
 
 private theorem tcp_prepare_ip_retry_network_write

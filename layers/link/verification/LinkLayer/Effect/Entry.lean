@@ -200,25 +200,15 @@ theorem ArpOutputRows.of_rows {before after : ArrayLink} (rows : after.neighbour
 theorem wrap_arp_rows {before after : ArrayLink} {now : U64}
     {request : fictionet_interface_packets.Frame U32} {out octets : Slice U8}
     (native : linkLayer.wrap before now request out = ok (after, octets)) : ArpOutputRows before after := by
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem before now request out =
-    ok (after, octets) at native
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap at native
-  obtain ⟨_, _, _, native⟩ := bind_pair_ok_elim native
-  split at native
-  · rw [ok.injEq, Prod.mk.injEq] at native
-    exact .of_rows (native.1 ▸ rfl)
-  · obtain ⟨link, selected, lookup, native⟩ := bind_pair_ok_elim native
-    have rows : selected.neighbours = before.neighbours := by
-      cases (LinkEffect.destination_for_send_to_run Mem lookup) with
-      | kept => rfl
-      | remembered _ _ remembered =>
-        rw [((LinkEffect.remember_neighbour_effect Mem _ _ _).mp remembered).frame]
-    cases link with
-    | none =>
-      rw [ok.injEq, Prod.mk.injEq] at native
-      exact .of_rows (native.1 ▸ rows)
-    | some _ =>
-      exact .of_rows ((wrap_resolved_arp_unchanged native).1.trans rows)
+  have looked {hop found} {next : ArrayLink} (asked : Link.destination_for_send Mem before hop = ok (found, next)) :
+      next.neighbours = before.neighbours := by
+    cases LinkEffect.destination_for_send_to_run Mem asked with
+    | kept => rfl
+    | remembered _ _ remembered => rw [((LinkEffect.remember_neighbour_effect Mem _ _ _).mp remembered).frame]
+  cases LinkEffect.wrap_to_run Mem native with
+  | bare _ => exact .of_rows rfl
+  | unknown _ asked => exact .of_rows (looked asked)
+  | resolved _ asked wrote => exact .of_rows ((wrap_resolved_arp_unchanged wrote).1.trans (looked asked))
 
 private theorem write_request_arp_rows {a b : ArrayLink} {out octets : Slice U8}
     (native : Link.write_request Mem a out = ok (b, octets)) : ArpOutputRows a b := by

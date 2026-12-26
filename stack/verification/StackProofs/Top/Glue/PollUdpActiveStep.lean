@@ -1,3 +1,4 @@
+import LinkLayer.Top.HeaderWaits
 import StackProofs.Top.Glue.PollUdpStartReplay
 import StackProofs.Top.Glue.PollUdpStepDecision
 import StackProofs.Top.Glue.PollIpWantReadback
@@ -126,12 +127,12 @@ theorem udp_active_step_replay
       rows related start ethernet udpReady header route frameBound deviceSize returned
   | ethernetWait header route =>
     obtain ⟨wanted, ipKept⟩ := udp_ethernet_link_wait_wants udpReady header route returned
-    have linkKept := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) route
+    have linkKept := LinkLayerTop.prepare_header_waits (fun _ eq => by cases eq) route
     rw [linkKept] at wanted
     obtain ⟨_, _, lower⟩ := retry.linkWait wanted ipKept
     exact udp_ethernet_link_wait_replay rows related start udpReady header route lower returned
   | ethernetRefused header route =>
-    have linkKept := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) route
+    have linkKept := LinkLayerTop.prepare_header_waits (fun _ eq => by cases eq) route
     obtain ⟨_, _, lower⟩ := retry.unchanged
     exact udp_ethernet_link_refused_replay ipSpec ipLive udpSpec udpLive rows related start
       udpReady header route ipHeaderBound (by simpa only [linkKept] using lower) returned

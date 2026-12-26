@@ -1,4 +1,3 @@
-import LinkLayer.Effect.Discovery.Resolving
 import LinkLayer.Effect.Entry
 import LinkLayer.Effect.HeaderFrame
 import LinkLayer.Lemmas.Arp.Clock
@@ -62,25 +61,9 @@ theorem header {answer} (ran : linkLayer.header a request = ok (answer, b)) : b.
 theorem send_to {answer} (ran : Link.send_to Mem a request = ok (answer, b)) : b.now = a.now :=
   header (header_of_send_to Mem _ _ _ _ ran).choose_spec
 
-theorem resolving_v6 {hop} (ran : linkLayer.resolving_v6 a request = ok (hop, b)) : b.now = a.now := by
-  obtain ⟨_, read, _⟩ := resolving_v6_read a request
-  rw [(Library.ok_pair_inj (read.symm.trans ran)).2]
-
 theorem address4 {asked} (ran : Link.address4 Mem a asked = ok b) : b.now = a.now := (address4_step_kept ran).clock
 
 theorem request6 {asked} (ran : discovery.Link.request Mem a now asked = ok b) : b.now = a.now :=
   (request_step_kept ran).clock
-
-#print axioms arrive
-#print axioms pull
-#print axioms prepare
-#print axioms emit
-#print axioms want_retry
-#print axioms wrap
-#print axioms wrap_resolved
-#print axioms send_to
-#print axioms resolving_v6
-#print axioms address4
-#print axioms request6
 
 end LinkLayerTop.ClockBound

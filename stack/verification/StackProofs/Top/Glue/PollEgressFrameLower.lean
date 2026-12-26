@@ -2,7 +2,8 @@ import StackProofs.Top.Glue.PollStateInvariant
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.PrepareIp
 import LinkLayer.Effect.Advance
-import LinkLayer.Effect.Header
+import LinkLayer.Effect.HeaderFrame
+import LinkLayer.Effect.WrapResolved
 
 /-! Unconditional preservation of `last_now` and the `link_due` cache across
 `Stack.sync_link_due`, Link send-to/wrap-v4 helpers, and `InterfaceOf.lower_step`. -/
@@ -42,33 +43,9 @@ theorem send_to_keeps_due {M A N O N6 R6 D6 Ow OU : Type}
     {rq : fictionet_interface_packets.Frame U32} {ans : fictionet_layer_link.SendTo}
     (h : fictionet_layer_link.Link.send_to mem s rq = ok (ans, l)) :
     l.due = s.due ∧ l.arp_due = s.arp_due := by
-  unfold fictionet_layer_link.Link.send_to fictionet_layer_link.Link.prepare_header at h
-  obtain ⟨⟨dec, s1⟩, hprep, hrest⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at hrest
-  obtain ⟨d, _, hprep⟩ := Library.bind_ok_inv hprep
-  have hs1 : s1.due = s.due ∧ s1.arp_due = s.arp_due := by
-    cases d with
-    | Now hd =>
-      rcases hd with ⟨len, ⟨to_, slot⟩, least⟩
-      change (if (slot != core.num.Usize.MAX) = true then (do
-          let self1 ← fictionet_layer_link.Link.remember_neighbour mem s slot
-          ok (layer.Sending.Now { len := len, requested := to_, least := least }, self1))
-        else ok (layer.Sending.Now { len := len, requested := to_, least := least }, s)) = ok (dec, s1) at hprep
-      by_cases hne : (slot != core.num.Usize.MAX) = true
-      · rw [ite_eq_left hne] at hprep
-        obtain ⟨s2, hrem, hprep⟩ := Library.bind_ok_inv hprep
-        simp only [ok.injEq, Prod.mk.injEq] at hprep
-        obtain ⟨-, rfl⟩ := hprep
-        have hfr := ((remember_neighbour_effect mem s s2 _).1 hrem).frame
-        rw [hfr]; exact ⟨rfl, rfl⟩
-      · rw [ite_eq_right hne] at hprep
-        simp only [ok.injEq, Prod.mk.injEq] at hprep
-        obtain ⟨-, rfl⟩ := hprep
-        exact ⟨rfl, rfl⟩
-    | Later | Never _ =>
-      simp only [ok.injEq, Prod.mk.injEq] at hprep
-      obtain ⟨-, rfl⟩ := hprep; exact ⟨rfl, rfl⟩
-  cases dec <;> (simp only [ok.injEq, Prod.mk.injEq] at hrest; obtain ⟨-, rfl⟩ := hrest; exact hs1)
+  obtain ⟨_, headed⟩ := header_of_send_to mem s l rq ans h
+  rw [header_frame mem headed]
+  exact ⟨rfl, rfl⟩
 
 /-- `Link.wrap_resolved` on an IPv4 next hop leaves `due` and `arp_due` unchanged. -/
 theorem wrap_resolved_v4_keeps_due {M A N O N6 R6 D6 Ow OU : Type}
@@ -79,19 +56,9 @@ theorem wrap_resolved_v4_keeps_due {M A N O N6 R6 D6 Ow OU : Type}
     (hv4 : rq.next_hop = .V4 a)
     (h : fictionet_layer_link.Link.wrap_resolved mem s now rq mac out = ok (l, out')) :
     l.due = s.due ∧ l.arp_due = s.arp_due := by
-  unfold fictionet_layer_link.Link.wrap_resolved at h
-  obtain ⟨⟨m, b⟩, _, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  cases b with
-  | true =>
-    simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, -⟩ := h; exact ⟨rfl, rfl⟩
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, hv4] at h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    simp only [ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, -⟩ := h; exact ⟨rfl, rfl⟩
+  cases wrap_resolved_to_run mem h with
+  | bare _ | v4 _ _ _ _ => exact ⟨rfl, rfl⟩
+  | v6 _ hv6 _ _ _ => rw [hv4] at hv6; cases hv6
 
 private theorem prepare_link_keeps_due {s mid : Stack R MB} {o : Option tx.LinkPlan}
     (h : tx.Stack.prepare_link s = ok (o, mid)) :

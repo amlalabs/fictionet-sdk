@@ -1,6 +1,6 @@
 import LinkLayer.Top.Called.NeverDeferred
 import LinkLayer.Top.WaitsAfterPrepare
-import StackProofs.Top.Glue.PollEgressLinkClockLeaves
+import LinkLayer.Top.ClockBound
 import StackProofs.Top.Glue.PollLowerCrossed
 import StackProofs.Top.Glue.PollPublicLinkPrepared
 import StackProofs.Top.Glue.PutOffWaits
@@ -72,7 +72,7 @@ private theorem prepared {there : StackDriven.LinkState} (held : PutOffWaits b.m
   | deferred link ip later wanted again kept _ chosen =>
     refine start related (same ▸ link) (called.prepare link) ?_ low ip later wanted again kept chosen
     have least := prepare_now_ge link
-    have most := link_prepare_clock_le link clock le_rfl
+    have most := LinkLayerTop.ClockBound.prepare clock le_rfl link
     exact UScalar.eq_of_val_eq (by omega)
 
 /-- **A step below the transports keeps the wait.** -/

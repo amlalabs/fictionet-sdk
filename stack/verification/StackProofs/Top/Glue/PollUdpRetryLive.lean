@@ -1,3 +1,4 @@
+import LinkLayer.Top.HeaderWaits
 import StackProofs.Top.Glue.PollTurnOrder
 import StackProofs.Top.Glue.PollUdpTurn
 import StackProofs.Top.Glue.PollUdpFallback
@@ -392,7 +393,7 @@ private theorem udp_prepare_eth_unit_retry_network_write
       split at run <;> cases (Library.ok_pair_inj run).1
     | Later =>
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj sent
-      have sameLink := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) linkRead
+      have sameLink := LinkLayerTop.prepare_header_waits (fun _ eq => by cases eq) linkRead
       subst written
       obtain ⟨⟨written, next⟩, deferred, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, afterEq, _⟩ := by
@@ -405,7 +406,7 @@ private theorem udp_prepare_eth_unit_retry_network_write
       · exact .unchanged rfl rfl
     | Never why =>
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj sent
-      have sameLink := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) linkRead
+      have sameLink := LinkLayerTop.prepare_header_waits (fun _ eq => by cases eq) linkRead
       subst written
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -530,7 +531,7 @@ theorem udp_ethernet_link_wait_wants
   rw [stack]
   rcases ask_lookup_wait .First unresolved asks with ⟨want, wrote⟩ | ⟨wrote, nextPass⟩
   · exact ⟨.inl want, by rw [wrote]; rfl⟩
-  · have sameLink := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) unresolved
+  · have sameLink := LinkLayerTop.prepare_header_waits (fun _ eq => by cases eq) unresolved
     exact ⟨.inr ⟨by rw [wrote, sameLink]; rfl, nextPass⟩, by rw [wrote]; rfl⟩
 
 /-- A native Ethernet UDP step put its link lookup off so other output goes

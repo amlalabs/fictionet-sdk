@@ -84,21 +84,4 @@ theorem emit_rs (run : discovery.Link.emit_rs mem s now out = ok (s', out')) :
   · have added := _root_.Counted.uscalar_add_ok ran.counted
     simpa using added
 
-/-- The frame is as long as the buffer. -/
-theorem emit_rs_length (run : discovery.Link.emit_rs mem s now out = ok (s', out')) : out'.length = out.length :=
-  let ⟨_, frame⟩ := (emit_rs mem run).1
-  frame.length
-
-/-- The frame's source, octets 6 to 11, is the link's own address. -/
-theorem emit_rs_source (run : discovery.Link.emit_rs mem s now out = ok (s', out')) :
-    (out'.val.drop 6).take 6 = s.address.val := by
-  obtain ⟨message, frame⟩ := (emit_rs mem run).1
-  have to_len : message.to.val.length = 6 := message.to.property
-  have from_len : s.address.val.length = 6 := s.address.property
-  have cut : (out'.val.drop 6).take 6 = ((out'.val.take 14).drop 6).take 6 := by
-    rw [List.drop_take, List.take_take]; rfl
-  rw [cut, frame.header, List.append_assoc, List.drop_append_of_le_length (by omega),
-    List.drop_of_length_le (by omega), List.nil_append, List.take_append_of_le_length (by omega),
-    List.take_of_length_le (by omega)]
-
 end LinkSolicited

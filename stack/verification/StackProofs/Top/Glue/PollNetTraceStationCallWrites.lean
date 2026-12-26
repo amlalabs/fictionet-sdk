@@ -44,13 +44,6 @@ theorem PublicReached.station_at (reached : PublicReached p state model)
   · exact publicStage_address_at (link := (unlimitedStack state.ifaceState.stack).link) fixed staged.link
   · exact publicRel_address_at (link := (unlimitedStack state.ifaceState.stack).link) fixed still.link
 
-/-- The Link's own frames, by the branch that wrote them: for what it owed, what it asks, and IP's
-packets. -/
-theorem LinkAddressAt.publishes {c₀ : _root_.Link.Calls.Config} {l : List LinkConfigEv} {link after : ArrayLink}
-    {octets : Slice U8} (at_ : LinkAddressAt c₀ l link) (wrote : StationPublish link after octets) :
-    frameSourceRead octets = (linkAddress c₀ l).hw := by
-  rw [frameSourceRead, wrote.source, at_.1]
-
 /-- The frames the stack writes for TCP itself: a plan it made, and the driver's send of it. If the send
 answers true, the device was given octets with the address the log gives. -/
 theorem LinkAddressAt.sends_tcp {c₀ : _root_.Link.Calls.Config} {l : List LinkConfigEv}
@@ -73,7 +66,6 @@ theorem LinkAddressAt.sends_tcp {c₀ : _root_.Link.Calls.Config} {l : List Link
 
 #print axioms linkAddress_since_set
 #print axioms PublicReached.station_at
-#print axioms LinkAddressAt.publishes
 #print axioms LinkAddressAt.sends_tcp
 
 end StackGlue.Poll

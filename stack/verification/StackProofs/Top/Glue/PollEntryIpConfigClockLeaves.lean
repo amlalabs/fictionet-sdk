@@ -1,6 +1,6 @@
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
-import StackProofs.Top.Glue.PollEntryLinkClockLeaves
+import LinkLayer.Top.ClockBound
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Lemmas.StackMemory
 import IpLayer.Effect.Configured
@@ -273,7 +273,7 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
     | round _ _ _ _ add _ _ _ call _ _ ih =>
       refine ⟨ih.1.trans (host_add4_keeps_now add), ih.2.trans ?_⟩
       split at call
-      · exact link_address4_keeps_now call
+      · exact LinkLayerTop.ClockBound.address4 call
       · cases Library.ok_inj call; rfl
   · intro addrs6 now len6 link at_ out run
     exact (configure_loop2_keeps run).1.2.1
@@ -290,7 +290,7 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
         obtain ⟨j1, -, hl⟩ := Library.bind_ok_inv hl
         have kept : l1.now = l.now := by
           split at hreq
-          · exact link_request_keeps_now hreq
+          · exact LinkLayerTop.ClockBound.request6 hreq
           · cases Library.ok_inj hreq; rfl
         exact (ih l1 j1 l' hl).trans kept
       · cases Library.ok_inj hl; rfl

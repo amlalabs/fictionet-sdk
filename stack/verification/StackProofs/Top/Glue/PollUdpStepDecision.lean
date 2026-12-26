@@ -144,7 +144,6 @@ theorem udp_step_decision {isIp : Bool} {ready after : State} {went : iface.Went
     exact .inr ⟨active, offer, next, prepared, udp_offer_decision header linkRead⟩
 
 #print axioms udp_ip_header_keeps_state
-#print axioms link_prepare_nonready_keeps_link
 #print axioms udp_ethernet_link_offer_size
 #print axioms udp_offer_decision
 #print axioms udp_step_decision

@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedWrites
+import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedModel
+import LinkLayer.Top.Written
 import LinkLayer.Effect.Entry.Deferred
 import LinkLayer.Effect.HeaderFrame
 import LinkLayer.Effect.Refused
@@ -100,9 +101,9 @@ theorem StationLinkCall.source {link after : ArrayLink} {written : List (Slice U
       cases List.mem_singleton.mp held
       exact wrote.resolve_left fun same => changed (congrArg _ same)
   cases ran with
-  | emit ran => exact one (emit_station ran)
-  | wrap ran => exact one (wrap_station ran)
-  | wrap_resolved ran => exact one (wrap_resolved_frame ran)
+  | emit ran => exact one (Written.emit ran).source
+  | wrap ran => exact one (Written.wrap ran).source
+  | wrap_resolved ran => exact one (Written.wrap_resolved ran).source
   | _ => intro _ held; cases held
 
 /-- Any call keeps the setting. A frame it writes has the address set now. -/

@@ -1,3 +1,4 @@
+import LinkLayer.Top.Written
 import StackProofs.Top.Glue.PollUdpSourceCacheEgress
 import StackProofs.Top.Glue.PollPublicPollJoinLinkArp
 import StackProofs.Top.Glue.PollAppliedHeldQuiet
@@ -255,7 +256,7 @@ theorem ColdWildcardLowerCrossed.arp_went (spec : PublicIpSpec p) {m : PublicMod
       by simpa only [List.append_assoc] using arp⟩
   | @ip _ plan buf _ body packet framed wire _ _ prepared _ enough _ _ framedIs wrapped wireLength carries _ _ =>
     obtain ⟨first, _, time, normal, _, writes⟩ := prepared.arp_went spec eth prior early ipRel ipClock record
-    have length : framed.length = plan.total.val := (link_wrap_length wrapped).symm.trans wireLength
+    have length : framed.length = plan.total.val := (LinkLayerTop.Written.wrap wrapped).length.symm.trans wireLength
     have enoughHead : plan.link_len.val ≤ framed.length := by rw [length]; exact prepared.ip_plan_ordered.1
     have kept : framed.val.drop plan.link_len.val = packet.val := by
       have enoughBuffer := prepared.ip_plan_ordered.1.trans

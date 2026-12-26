@@ -55,7 +55,7 @@ theorem stack_new_lowerStackReady
     { linkDue := by rw [hDue, hLDue, hArp, min_self]
       linkClock := by
         rw [hLinkEq, hLastNow]
-        exact advancedNow_val_le (by rw [hLink0Now]; exact Nat.zero_le _) (Nat.le_refl _)
+        exact LinkEffect.advancedNow_le (by rw [hLink0Now]; exact Nat.zero_le _) (Nat.le_refl _)
       ipClock := by rw [hIpNow]; exact Nat.zero_le _ }
 
 /-- `InterfaceOf.new` establishes all three `LowerStackReady` legs
@@ -77,7 +77,7 @@ theorem iface_new_lowerStackReady
     { linkDue := facts.ifaceInvariants.linkDue
       linkClock := by
         rw [hLinkEq]
-        exact advancedNow_val_le (by rw [hLink0Now]; exact Nat.zero_le _) (Nat.le_refl _)
+        exact LinkEffect.advancedNow_le (by rw [hLink0Now]; exact Nat.zero_le _) (Nat.le_refl _)
       ipClock := by rw [hIpNow]; exact Nat.zero_le _ }
 
 /-! ## Section 2: Clock advance, configuration, and acquisition mode -/
@@ -256,7 +256,7 @@ private theorem finish_ip_packet_ready {U : Type} (upperInst : Upper U)
     obtain ⟨l1, href, h1⟩ := Library.bind_ok_inv h1
     obtain ⟨_, -, h1⟩ := Library.bind_ok_inv h1
     cases (Library.ok_pair_inj h1).1
-    have hl1 : l1 = l := link_refused_keeps_now (now := st.last_now) (why := why) href
+    have hl1 : l1 = l := Library.ok_inj (href.symm.trans (LinkEffect.refused_eq ..))
     subst hl1
     have h := sync_link_due_ready hsync hl hi
     exact h
@@ -270,7 +270,7 @@ theorem deliver_frame_keeps_ready {U : Type} (upperInst : Upper U)
   unfold Stack.deliver_frame at hDel
   obtain ⟨⟨a, l⟩, hlArr, hDel⟩ := Library.bind_ok_inv hDel
   simp only [Std.uncurry_apply_pair] at hDel
-  have hlLe := link_arrive_clock_le hlArr hReady.linkClock (Nat.le_refl _)
+  have hlLe := LinkLayerTop.ClockBound.arrive hReady.linkClock (Nat.le_refl _) hlArr
   obtain ⟨⟨st1, _⟩, hstep, hDel⟩ := Library.bind_ok_inv hDel
   simp only [Std.uncurry_apply_pair] at hDel
   obtain ⟨st2, hsync, hDel⟩ := Library.bind_ok_inv hDel
@@ -309,7 +309,7 @@ theorem deliver_frame_keeps_ready {U : Type} (upperInst : Upper U)
       obtain ⟨l1, href, hstep⟩ := Library.bind_ok_inv hstep
       obtain ⟨_, -, hstep⟩ := Library.bind_ok_inv hstep
       cases (Library.ok_pair_inj hstep).1
-      have hl1 : l1 = l := link_refused_keeps_now (now := st.last_now) (why := why) href
+      have hl1 : l1 = l := Library.ok_inj (href.symm.trans (LinkEffect.refused_eq ..))
       subst hl1
       have h := sync_link_due_ready hsync hlLe hiLe
       exact h
@@ -330,7 +330,7 @@ theorem deliver_frame_eth_keeps_ready {U : Type} (upperInst : Upper U)
       · iterate 20 obtain ⟨_, -, hDel⟩ := Library.bind_ok_inv hDel
         split at hDel
         · obtain ⟨l, hadv, hDel⟩ := Library.bind_ok_inv hDel
-          have hlLe := link_advance_clock_le hadv hReady.linkClock (Nat.le_refl _)
+          have hlLe := LinkLayerTop.ClockBound.advance hReady.linkClock (Nat.le_refl _) hadv
           obtain ⟨_, -, hDel⟩ := Library.bind_ok_inv hDel
           obtain ⟨⟨o, ip1, u1⟩, hipDel, hDel⟩ := Library.bind_ok_inv hDel
           simp only [Std.uncurry_apply_pair] at hDel
@@ -430,12 +430,12 @@ theorem drain_link_up_keeps_ready {U : Type} (upperInst : Upper U)
     induction run with
     | stop hpull =>
       intro hl hi
-      exact ⟨link_pull_clock_le hpull hl (Nat.le_refl _), hi⟩
+      exact ⟨LinkLayerTop.ClockBound.pull hl (Nat.le_refl _) hpull, hi⟩
     | taken hpull _ _ =>
       intro _ _; exact (link_pull_ne_taken hpull rfl).elim
     | up hpull hdeliv hread _ _ _ ih =>
       intro hl hi
-      have hl1 := link_pull_clock_le hpull hl (Nat.le_refl _)
+      have hl1 := LinkLayerTop.ClockBound.pull hl (Nat.le_refl _) hpull
       have hi1 := ip_arrive_clock_le (deliver_link_up_notice_true_to_arrive hdeliv) hi (Nat.le_refl _)
       exact ih hl1 (by rw [ip_take_failed_v6_keeps_now hread]; exact hi1)
   obtain ⟨hlFin, hiFin⟩ := hLoop hRun hReady.linkClock hReady.ipClock

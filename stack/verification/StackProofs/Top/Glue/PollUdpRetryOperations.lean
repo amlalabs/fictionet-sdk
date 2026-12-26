@@ -1,3 +1,4 @@
+import LinkLayer.Top.HeaderWaits
 import StackProofs.Top.Glue.PollUdpRetryLive
 import StackProofs.Top.Glue.PollUdpRetryClock
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
@@ -16,7 +17,7 @@ independent of an extra same-tick lower prepare or global quiet premise.
 
 Reuses `udp_step_retry_network_write`, `udp_step_retry_ready`,
 `udp_step_retry_keeps_clock`, `TransportRetryNetworkWrite.keeps_network_history`,
-`link_prepare_nonready_keeps_link`, `StackGlue.ip_prepared_refusal_eq`,
+`LinkLayerTop.prepare_header_waits`, `StackGlue.ip_prepared_refusal_eq`,
 `network_ip_wait_has_no_resolution`, and `lower_step_replay_after_udp_retry`.
 
 Exposes the selected UDP offer and poll clock, exact IP/Link `.Later`/`.Never` or
@@ -382,7 +383,7 @@ theorem udp_eth_step_retry_operations
         | Later =>
           obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hSendEnd
           have hLinkSame : link2 = s.stack.link :=
-            link_prepare_nonready_keeps_link (fun _ eq => by cases eq) linkPrepHdr
+            LinkLayerTop.prepare_header_waits (fun _ eq => by cases eq) linkPrepHdr
           subst hLinkSame
           obtain ⟨⟨st2, afterUdp⟩, hUnres, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
           simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at ranPrepare
@@ -410,7 +411,7 @@ theorem udp_eth_step_retry_operations
         | Never why =>
           obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hSendEnd
           have hLinkSame : link2 = s.stack.link :=
-            link_prepare_nonready_keeps_link (fun _ eq => by cases eq) linkPrepHdr
+            LinkLayerTop.prepare_header_waits (fun _ eq => by cases eq) linkPrepHdr
           subst hLinkSame
           obtain ⟨sr, hConv, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
           obtain ⟨afterUdp, hUnsent, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
