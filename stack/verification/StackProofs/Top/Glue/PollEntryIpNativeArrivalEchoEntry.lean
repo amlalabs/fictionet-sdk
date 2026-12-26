@@ -38,7 +38,7 @@ theorem ipNativeEvolvedAt_arrive_v4_echo_of_lt_576
     (plain4 : c.any_ip = false ∨ r4 = []) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   apply ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576 (plain4 := plain4)
-    (full := fun host => host.icmp.len >= host.icmp.count) now p link atSt low addressed whole icmp _ waiting
+    (full := fun host => host.icmp.len >= host.icmp.count) now p link atSt low addressed whole _ waiting
   intro sE qE inv aged redir routes header cast taken info ours
   have localHeader : IsLocal4 e4 header.destination := by unfold IsLocal4; rw [info.destination_eq]; exact localDest
   rw [ours localHeader unicast]
@@ -50,7 +50,10 @@ theorem ipNativeEvolvedAt_arrive_v4_echo_of_lt_576
   refine ⟨host, state, pre, host', settled.imp (fun known => ⟨known.1, known.2⟩)
     (fun known => ⟨Nat.not_le.mpr known.1, known.2⟩), run, ?_⟩
   rcases result with left | ⟨sg, action, owe, selected, step, clock, inv⟩
-  · exact Or.inl left
+  · refine Or.inl ⟨left.1, left.2, whole, icmp, length, valid, echo, ?_⟩
+    have long : 20 ≤ (wire p.val).length := info.well_formed.1
+    rw [← IpLayerWireFacts.destination4_natBytes (wire p.val) (by omega) header.destination info.destination_eq, local4_hostOf_iff]
+    exact localHeader
   · exact Or.inr ⟨sg, action, owe, state.paths, state.owed ++ owe, selected, step, clock, inv⟩
 
 #print axioms ipNativeEvolvedAt_arrive_v4_echo_of_lt_576

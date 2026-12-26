@@ -66,10 +66,10 @@ inductive RoutedV4Arrival (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
       (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s' q) (reads : ReadUp4 u up) (returnable : V4Returnable c e4 e6 g4 g6 s'.host now u)
       (sender : SentBy4 (wire p.val) u) :
       RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st t now p link (.Up u) s'
-  | waiting {s' es q} (control : v4Protocol (wire p.val) = 1)
+  | waiting {s' es q}
+      (control : st.ControlOnlyAt c₀ s'.host.now.val (.input (.ipv4 (wire p.val) (castOf link))))
       (left : LeftOwed (ipMem R MB) s.host (callNow now))
-      (reason : (byteAt (payload4 (wire p.val)) 0 = 8 ∧ s'.host.icmp.count.val ≤ s'.host.icmp.len.val) ∨
-        (byteAt (payload4 (wire p.val)) 0 = 5 ∧ 0 < s'.host.icmp.len.val))
+      (full : s'.host.icmp.count.val ≤ s'.host.icmp.len.val)
       (suffix : RoutedV4Suffix c₀ st s.host.now.val t es s'.host.now.val q)
       (obs : RoutedV4Obs c₀ es [] [] []) (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s' q) :
       RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st t now p link .Done s'
@@ -337,16 +337,20 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
     exact ⟨.Done, s', run, trivial, Or.inl ⟨_, fun _ => view.close reads' ready next.runs next.kept next.latest next.errors next.control next.left next.plain next.tail,
       suffix.at_call, log.onTime next ready.inv.heldNone (owedWire ready) suffix.at_call,
       (fun no => by cases no), (fun _ no => by cases no)⟩⟩
-  | @waiting _ es _ icmp left reason suffix obs ready =>
+  | @waiting _ es q asks left full suffix obs ready =>
     have settled := log.append (xs := []) suffix le obs rfl rfl .nil rfl
       (fun k r member _ => ready.inv.sound k r member) (quiet suffix obs) (control suffix obs) (routes suffix obs ready)
     rw [List.append_nil] at settled
     have allowed : r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (downs h) (.record (.Packet (.Ipv4 p link)))) :=
-      fun _ _ => IpEvolvedState.controlOnlyAt_held icmp
-    have next := settled.leave allowed fun run => ⟨_, run, by
-      have owed := ready.inv.owed.frames_len
-      exact reason.imp (.imp_right fun full => by rwa [ready.inv.ringFrozen, owed])
-        (.imp_right fun some_ none_ => by rw [none_] at owed; exact some_.ne owed)⟩
+      fun reached runs => by
+        obtain ⟨_, addresses, routes, _⟩ := ipNativeRoutedRuns_det runs settled.runsInit
+        rw [← settled.latest]
+        change reached.ControlOnlyAt c₀ _ (.input (.ipv4 (wire p.val) (RfcFormIpReading.ipCastOf link)))
+        rw [ipCastOf_eq_ev]
+        exact IpEvolvedState.controlOnlyAt_ipv4 (st := { st with q := q })
+          ((ipNativeRoutedRuns_settings runs).1.trans (ipNativeRoutedRuns_settings settled.runsInit).1.symm) addresses routes asks
+    have next := settled.leave allowed fun run =>
+      ⟨_, run, by rwa [ready.inv.ringFrozen, ready.inv.owed.frames_len], asks.isEcho4⟩
     exact ⟨.Done, s', run, trivial, Or.inr ⟨rfl, waits left, _, allowed,
       view.close reads' ready next.runs next.kept next.latest next.errors next.control next.left next.plain next.tail,
       suffix.at_call, log.onTime next ready.inv.heldNone (owedWire ready) suffix.at_call⟩⟩
@@ -582,8 +586,9 @@ theorem RoutedV4Arrival.entered
   | done suffix' obs' ready => exact .done (suffix.append suffix') (obs.after obs') ready
   | up suffix' obs' ready reads returnable sender =>
     exact .up (suffix.append suffix') (obs.after obs') ready reads returnable sender
-  | waiting control owed reason suffix' obs' ready =>
-    exact .waiting control (left owed) reason (suffix.append suffix') (obs.after obs') ready
+  | waiting asks owed full suffix' obs' ready =>
+    exact .waiting (IpEvolvedState.controlOnlyAt_ipv4 (st := { st with q := q1 }) rfl rfl rfl asks) (left owed) full
+      (suffix.append suffix') (obs.after obs') ready
   | held suffix' obs' atClock read => exact .held (suffix.append suffix') (obs.after obs') atClock read.any_q
 
 #print axioms set_now_clock_and_caches

@@ -315,8 +315,8 @@ theorem arrive_makes_room {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
     obtain ⟨s1, q0, pre, after⟩ := post.after_pre
     obtain ⟨hpre, host0⟩ := hostRuns_before after.arrival_pre rel.host
     have io := (steps_before_arrival after.arrival_pre).2.1
-    rcases after.outcome with ⟨-, -, whole, -⟩ | ⟨ev, q1, step, hbel, habv, hdown, htm, body⟩
-    · exact absurd whole fragment
+    rcases after.outcome with ⟨-, -, control, -⟩ | ⟨ev, q1, step, hbel, habv, hdown, htm, body⟩
+    · exact absurd (control .unicast).1 fragment
     · rcases body with ⟨-, hup, ⟨inv', -, -⟩ | ⟨drops, left, ev2, q2, -, room, step2, hbel2, habv2, hup2, hdown2, htm2, inv2, -, -, path, -⟩⟩ |
         ⟨_, _, no, _⟩ | ⟨no, _⟩
       · exact ⟨pre, q0, ev, q1, alone hpre host0 io step hbel habv hup hdown (htm.imp (·.1) (·.1)), inv'⟩

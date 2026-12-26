@@ -687,7 +687,7 @@ theorem ipEvolvedAt_arrive_v4
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrunPre hinv' hinv6_0 hkeptOff hnow_aged.1 hAtPre hnow_aged.2
       exact ⟨hl.arrival_done,
         ip_owes_of_fits_evolved (plain4 := plain4) atSt.inv atSt.v6_entries hunf hmtu0 hns htie now (hleft0 hl.left_owed),
-        es', controlOnly_of_evolvedAt atSt' hl.icmp_protocol, ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
+        es', controlOnly_of_evolvedAt atSt' (hl.control (castOf link)), ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
 
 end EvolvedArriveV4
 

@@ -1,3 +1,4 @@
+import IpLayer.Effect.V4.DeliverIcmp
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Redirect
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedOwed
 import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
@@ -118,7 +119,7 @@ structure V4DeliverLeftOwedEvolved
     (h' : IpHostV4Del R MB) : Prop where
   arrival_done : a = .Done
   limit_last : h'.limit.last = s.host.limit.last
-  icmp_protocol : v4Protocol (wire p.val) = 1
+  control : ∀ link, Whole.controlOnly (hostOf c e4 e6 g4 g6) [] (.input (.ipv4 (wire p.val) link))
   left_owed : IpLayerFrontFitting.LeftOwed (StackEffect.Tx.ipMem R MB) s.host now
   owed_left : q0.owed ≠ []
   inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q0
@@ -154,6 +155,7 @@ theorem v4_deliver_evolved
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
+    (hstage1 : r4 = [] ∨ q.owed = [] ∨ s.host.redirect4_set = false)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
     (hot : v4.taken_ingress p = ok (some h))
@@ -203,54 +205,16 @@ theorem v4_deliver_evolved
         ((do let (now1, host1') ← Host.tick mem hx now
              if host1'.routes4_len != 0#usize then Host.set_now mem host1' now1 else ok host1') >>= f) := by
       intro β hx f; obtain ⟨_, _, htp⟩ := host_tick_val mem hx now; rw [htp.run, bind_ok, bind_ok]; rfl
-    have htick_bind : ∀ {β : Type} (f : IpHostV4Del R MB → Result β),
-        (do let (now1, host1') ← Host.tick mem s.host now
-            let host2 ← if host1'.routes4_len != 0#usize then Host.set_now mem host1' now1 else ok host1'
-            f host2) = f host1 := fun f => by rw [htick_assoc s.host f, htick_set, bind_tc_ok]
-    have htick_done :
-        (do let (now1, host1') ← Host.tick mem s.host now
-            if host1'.routes4_len != 0#usize then do
-              let host2 ← Host.set_now mem host1' now1
-              ok (fictionet_core.layer.Arrival.Done, host2)
-            else ok (fictionet_core.layer.Arrival.Done, host1')) =
-        (ok (.Done, host1) : Result (fictionet_core.layer.Arrival
-          (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
-            (fictionet_interface_datagrams.Errored (Slice U8)))
-          fictionet_interface_packets.Taken × IpHostV4Del R MB)) := by
-      have ht := htick_set; obtain ⟨eff0, h10, htp⟩ := host_tick_val mem s.host now
-      rw [htp.run, bind_ok] at ht ⊢
-      change (if h10.routes4_len != 0#usize then Host.set_now mem h10 eff0 else ok h10) = ok host1 at ht
-      change (if h10.routes4_len != 0#usize then do
-          let h2 ← Host.set_now mem h10 eff0; ok (fictionet_core.layer.Arrival.Done, h2)
-        else ok (fictionet_core.layer.Arrival.Done, h10)) = _
-      by_cases hr : (h10.routes4_len != 0#usize) = true
-      · simp only [hr, ↓reduceIte] at ht ⊢; rw [ht, bind_ok]
-      · simp only [hr, Bool.false_eq_true, ↓reduceIte] at ht ⊢; rw [Result.ok_injective ht]
-    have bind_congr : ∀ {α β : Type} (x : Result α) (f g : α → Result β),
-        (∀ a, f a = g a) → (do let y ← x; f y) = (do let y ← x; g y) :=
-      fun _ _ _ hf => by rw [funext hf]; rfl
     let echoK : IpHostV4Del R MB → Result (fictionet_core.layer.Arrival
         (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
           (fictionet_interface_datagrams.Errored (Slice U8)))
-        fictionet_interface_packets.Taken × IpHostV4Del R MB) := fun hx => do
-      let (now1, host2) ← Host.tick mem hx now
-      let host3 ← if host2.routes4_len != 0#usize then Host.set_now mem host2 now1 else ok host2
-      let i2 ← Slice.index_usize msg 4#usize
-      let i3 ← Slice.index_usize msg 5#usize
-      let i4 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i2, i3]))
-      let i5 ← Slice.index_usize msg 6#usize
-      let i6 ← Slice.index_usize msg 7#usize
-      let i7 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i5, i6]))
-      let host4 ← v4.echo mem host3 h { identifier := i4, sequence := i7 } p
-      ok (fictionet_core.layer.Arrival.Done, host4)
+        fictionet_interface_packets.Taken × IpHostV4Del R MB) :=
+      IpEffect.echoAnswered mem now h msg p
     let redirK : IpHostV4Del R MB → Result (fictionet_core.layer.Arrival
         (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
           (fictionet_interface_datagrams.Errored (Slice U8)))
-        fictionet_interface_packets.Taken × IpHostV4Del R MB) := fun hx => do
-      let (now1, host2) ← Host.tick mem hx now
-      let host3 ← if host2.routes4_len != 0#usize then Host.set_now mem host2 now1 else ok host2
-      let host4 ← v4.handle_redirect mem host3 h.source msg
-      ok (fictionet_core.layer.Arrival.Done, host4)
+        fictionet_interface_packets.Taken × IpHostV4Del R MB) :=
+      IpEffect.redirectFollowed mem now h msg
     have hdeliv_prefix : v4.deliver mem s.host now h { cast := cast, link := link } p =
         (if (Slice.len msg < 8#usize) || (csum != 0#u16) then ok (fictionet_core.layer.Arrival.Done, host1)
          else do
@@ -264,11 +228,7 @@ theorem v4_deliver_evolved
                  if hs.icmp.len >= hs.icmp.count then ok (fictionet_core.layer.Arrival.Done, hs) else echoK hs
                else echoK s.host
              else ok (fictionet_core.layer.Arrival.Done, host1)
-           else if kind = 5#u8 then
-             if s.host.icmp.len > 0#usize then do
-               let hs ← Host.settle_owed mem s.host now
-               if hs.icmp.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, hs) else redirK hs
-             else redirK s.host
+           else if kind = 5#u8 then redirK s.host
            else
              if ((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8) then ok (fictionet_core.layer.Arrival.Done, host1)
              else do
@@ -276,22 +236,9 @@ theorem v4_deliver_evolved
                match o1 with
                | none => ok (fictionet_core.layer.Arrival.Done, host1)
                | some e => ok (fictionet_core.layer.Arrival.Up e, host1)) := by
-      unfold v4.deliver v4.icmp
-      simp only [hicmp_n, hp1, ↓reduceIte, hot, bind_ok, hmsg_op, hcsum_op]
-      by_cases hbad0 : ((Slice.len msg < 8#usize) || (csum != 0#u16)) = true
-      · simp only [hbad0, ↓reduceIte]; exact htick_done
-      · simp only [hbad0, Bool.false_eq_true, ↓reduceIte]
-        refine bind_congr _ _ _ fun kind => ?_
-        by_cases hk80 : kind = 8#u8
-        · simp only [hk80, ↓reduceIte]
-          refine bind_congr _ _ _ fun b => ?_
-          by_cases hcb0 : b = true
-          · simp only [hcb0, ↓reduceIte]; rfl
-          · simp only [hcb0, Bool.false_eq_true, ↓reduceIte]; exact htick_done
-        · simp only [hk80, ↓reduceIte]
-          by_cases hk50 : kind = 5#u8
-          · simp only [hk50, ↓reduceIte]; rfl
-          · simp only [hk50, ↓reduceIte]; exact htick_bind _
+      rw [IpEffect.deliver_icmp_eq mem s.host now { cast := cast, link := link } ⟨hot, hp1, hmsg_op, hcsum_op⟩]
+      simp only [show IpEffect.ticked4 mem s.host now = ok host1 from htick_set, bind_ok]
+      rfl
     have hno_stale1 : (r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) → r4 = [] ∨ NoStaleRoute4 (redirOf host1) q.paths :=
       fun h => by rw [hred1_eq]; exact h
     by_cases hbad : ((Slice.len msg < 8#usize) || (csum != 0#u16)) = true
@@ -330,6 +277,10 @@ theorem v4_deliver_evolved
           rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at heq4; cases heq4
         by_cases hcast_ours : cast = .Ours
         · obtain ⟨_, hloc_d, _⟩ := hours.mp hcast_ours
+          have hloc_w : (hostOf c e4 e6 g4 g6).local4 (destination4 (wire p.val)) = true := by
+            have := hwf.1
+            rw [← IpLayerWireFacts.destination4_natBytes (wire p.val) (by omega) h.destination hdst, local4_hostOf_iff]
+            exact hloc_d
           obtain ⟨i2, hi2, hi2v⟩ := slice_idx_ok msg 4#usize 4 rfl (by omega)
           obtain ⟨i3, hi3, hi3v⟩ := slice_idx_ok msg 5#usize 5 rfl (by omega)
           obtain ⟨i5, hi5, hi5v⟩ := slice_idx_ok msg 6#usize 6 rfl (by omega)
@@ -388,7 +339,7 @@ theorem v4_deliver_evolved
                   _ = redirOf s.host := hredx1.trans hredx
               have hec : v4.echo mem hx1 h { identifier := idU, sequence := sqU } p = ok h' := hecho_post.run
               refine ⟨h', sg4, .icmp4 t (wire p.val) (castOf link) .none act owe, { qx with owed := qx.owed ++ owe },
-                by dsimp only [echoK]; rw [htick_assoc hx _, hts, bind_tc_ok]; simp only [hi2, hi3, hi5, hi6, lift, bind_ok]
+                by dsimp only [echoK, IpEffect.echoAnswered]; rw [htick_assoc hx _, hts, bind_tc_ok]; simp only [hi2, hi3, hi5, hi6, lift, bind_ok]
                    change (do let h4 ← v4.echo mem hx1 h { identifier := idU, sequence := sqU } p; ok (fictionet_core.layer.Arrival.Done, h4)) = _
                    rw [hec, bind_tc_ok],
                 fun _ =>
@@ -430,7 +381,7 @@ theorem v4_deliver_evolved
               refine ⟨.Done, { s.host with icmp := settled.ring, now := settled.clock },
                 { run := by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte]
                   outcome := ⟨settled.drops, settled.state, settled.runs, settled.stateEq, Or.inr {
-                    arrival_done := rfl, limit_last := rfl, icmp_protocol := hp1v
+                    arrival_done := rfl, limit_last := rfl, control := fun _ => ⟨hwh, hp1v, h8, hcv, ht8, hloc_w⟩
                     left_owed := by obtain ⟨e, a0, o, h1, h2, h3⟩ := settled.ring_eq; exact ⟨e, a0, o, settled.ring, h1, h2, h3, by scalar_tac⟩
                     owed_left := fun hnil => by
                       have := settled.inv.owed.frames_len; rw [hnil] at this; simp only [List.length_nil] at this; scalar_tac
@@ -485,23 +436,28 @@ theorem v4_deliver_evolved
             rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at heq4; cases heq4
           have hredir_from : ∀ (hx : IpHostV4Del R MB) (qx : Whole.State),
               IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := hx } qx →
-              hx.icmp.len.val = 0 → hx.limit.last = s.host.limit.last →
+              (r4 = [] ∨ qx.owed = [] ∨ hx.redirect4_set = false) → hx.limit.last = s.host.limit.last →
               redirOf hx = redirOf s.host → qx = { q with owed := qx.owed } →
               s.host.now.val ≤ hx.now.val → hx.now.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
               ∃ h' sg4 ev q1, redirK hx = ok (.Done, h') ∧
                 ∀ drops, V4DeliverStepEvolved c e4 e6 r4 r6 g4 g6 s q qx drops now t link p .Done h' sg4 ev q1 := by
-            intro hx qx hinvx hlenx hlimx hredx hqx hge hle
+            intro hx qx hinvx hstagex hlimx hredx hqx hge hle
             obtain ⟨effx, hx1, hts, hnowx1, heffx, _, _, hlimx1, _, hicmpx1, hredx1, hinvx1⟩ :=
               tick_and_set_now4_keep hinvx now
             have heffx' : effx.val = max (min now.val (U64.max - 1)) s.host.now.val := by
               change effx.val = max (min now.val (U64.max - 1)) hx.now.val at heffx; omega
             have hnsx1 : r4 = [] ∨ NoStaleRoute4 (redirOf hx1) qx.paths := by rw [hredx1, hredx, hqx]; exact hns
-            have hqx_owed_nil : qx.owed = [] := List.eq_nil_of_length_eq_zero (by rw [hinvx1.owed.frames_len, hicmpx1]; exact hlenx)
+            have hoff1 : hx.redirect4_set = false → hx1.redirect4_set = false := fun off => by
+              have same := hredx1
+              unfold redirOf at same
+              rw [off] at same
+              by_contra on
+              simp [Bool.eq_true_of_not_eq_false on] at same
             obtain ⟨h', act, st', owed', sg4, hred⟩ :=
-              v4_handle_redirect_evolved (plain4 := plain4) hinvx1 hnsx1 (Or.inr (Or.inl hqx_owed_nil))
+              v4_handle_redirect_evolved (plain4 := plain4) hinvx1 hnsx1 (hstagex.imp id (Or.imp id hoff1))
                 (wire p.val) hwf hwh hclean hp1v (castOf link) haddr d_m hdm hdm_pay h.source hsrc msg hmsg_w h8m hcv ht5 t
             exact ⟨h', sg4, .icmp4 t (wire p.val) (castOf link) .none act [], { qx with paths := st', owed := owed' },
-              by dsimp only [redirK]; rw [htick_assoc hx _, hts, bind_tc_ok, hred.run, bind_ok],
+              by dsimp only [redirK, IpEffect.redirectFollowed]; rw [htick_assoc hx _, hts, bind_tc_ok, hred.run, bind_ok],
               fun _ =>
               { not_reconfig := by simp [Whole.Ev.Reconfig]
                 route_ok := fun gw hgw => by rw [← heffx', ← hnowx1]; exact hred.route_ok gw hgw
@@ -516,49 +472,12 @@ theorem v4_deliver_evolved
                 sent4 := by show qx.sent4 = q.sent4; rw [hqx]
                 errors6 := by show qx.errors6 = q.errors6; rw [hqx]
                 reasm_eq := by show qx.reasm = q.reasm; rw [hqx] }⟩
-          by_cases hicmp_pos : s.host.icmp.len > 0#usize
-          · obtain ⟨settled⟩ := settle_owed_evolved hinv now t
-            have hdeliv_settle : v4.deliver mem s.host now h { cast := cast, link := link } p =
-                (if settled.ring.len > 0#usize then ok (.Done, { s.host with icmp := settled.ring, now := settled.clock })
-                 else redirK { s.host with icmp := settled.ring, now := settled.clock }) := by
+          obtain ⟨h', sg4, ev, q1, hk, hst⟩ :=
+            hredir_from s.host q hinv hstage1 rfl rfl (by cases q; rfl) (le_refl _) (Nat.le_max_right _ _)
+          exact ⟨.Done, h', ⟨by
               rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
-              rw [hkind_op, bind_ok]
-              have hsr : Host.settle_owed mem s.host now = ok { s.host with icmp := settled.ring, now := settled.clock } := settled.run
-              have hne8 : ¬ (kind = 8#u8) := hk8
-              conv_lhs => simp only [hne8, hk5, hicmp_pos, ↓reduceIte, hsr, bind_ok]
-              rfl
-            have hn_ge : s.host.now.val ≤ settled.clock.val := by
-              by_cases hd : settled.drops = []
-              · rw [(settled.none_dropped hd).1]
-              · rw [settled.now_eq hd]; exact Nat.le_max_right _ _
-            have hn_le : settled.clock.val ≤ max (min now.val (U64.max - 1)) s.host.now.val := by
-              by_cases hd : settled.drops = []
-              · rw [(settled.none_dropped hd).1]; exact Nat.le_max_right _ _
-              · rw [settled.now_eq hd]
-            by_cases hpos1 : settled.ring.len > 0#usize
-            · refine ⟨.Done, { s.host with icmp := settled.ring, now := settled.clock },
-                { run := by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte]
-                  outcome := ⟨settled.drops, settled.state, settled.runs, settled.stateEq, Or.inr {
-                    arrival_done := rfl, limit_last := rfl, icmp_protocol := hp1v
-                    left_owed := by obtain ⟨e, a0, o, h1, h2, h3⟩ := settled.ring_eq; exact ⟨e, a0, o, settled.ring, h1, h2, h3, by scalar_tac⟩
-                    owed_left := fun hnil => by
-                      have := settled.inv.owed.frames_len; rw [hnil] at this; simp only [List.length_nil] at this; scalar_tac
-                    inv := settled.inv, no_stale := fun h => by rw [settled.stateEq]; exact h
-                    none_dropped := fun hd => by obtain ⟨hc, hr⟩ := settled.none_dropped hd; rw [hc, hr]
-                    now_ticked := settled.now_eq }⟩ }⟩
-            · have hlen0 : settled.ring.len.val = 0 := by have : ¬ (0 < settled.ring.len.val) := hpos1; omega
-              obtain ⟨h', sg4, ev, q1, hk, hst⟩ :=
-                hredir_from { s.host with icmp := settled.ring, now := settled.clock } settled.state
-                  settled.inv hlen0 rfl rfl settled.stateEq hn_ge hn_le
-              exact ⟨.Done, h', ⟨by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte]; exact hk,
-                ⟨settled.drops, settled.state, settled.runs, settled.stateEq, Or.inl ⟨sg4, ev, q1, hst settled.drops⟩⟩⟩⟩
-          · have hicmp0 : s.host.icmp.len.val = 0 := by scalar_tac
-            obtain ⟨h', sg4, ev, q1, hk, hst⟩ :=
-              hredir_from s.host q hinv hicmp0 rfl rfl (by cases q; rfl) (le_refl _) (Nat.le_max_right _ _)
-            exact ⟨.Done, h', ⟨by
-                rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
-                rw [hkind_op, bind_ok]; simp only [↓reduceIte, hk5, hicmp_pos]; exact hk,
-              ⟨[], q, .nil rfl, rfl, Or.inl ⟨sg4, ev, q1, hst []⟩⟩⟩⟩
+              rw [hkind_op, bind_ok]; simp only [↓reduceIte, hk5]; exact hk,
+            ⟨[], q, .nil rfl, rfl, Or.inl ⟨sg4, ev, q1, hst []⟩⟩⟩⟩
         · by_cases hkerr : kind = 3#u8 ∨ kind = 11#u8 ∨ kind = 12#u8
           · have htk : byteAt (payload4 (wire p.val)) 0 = 3 ∨ byteAt (payload4 (wire p.val)) 0 = 11 ∨ byteAt (payload4 (wire p.val)) 0 = 12 := by
               rcases hkerr with e | e | e <;> [left; (right; left); (right; right)] <;> rw [hbt0, e] <;> rfl

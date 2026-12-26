@@ -1,3 +1,4 @@
+import IpLayer.Effect.V4.DeliverIcmp
 import StackProofs.Top.Glue.PollAnyIpRedirect4
 import IpLayer.Top.Routes.Select4
 
@@ -76,8 +77,8 @@ theorem RoutedRedirectTaken.event {w : List UInt8} {link : StackBoundary.LinkCas
     exact moved.imp fun f f' ⟨bytes, tos, hop⟩ => ⟨bytes, tos, hop.imp id fun ⟨a, b, first⟩ =>
       .inr ⟨s.host.now, a, b, rfl, by rw [same_]; exact first⟩⟩
 
-/-- A validated Redirect to an address held, joined or taken in: it waits behind an owed
-control message, or the event of the Redirect happens at the moved clock. -/
+/-- A validated Redirect to an address held, joined or taken in: its event happens at the moved
+clock, whatever the host owes. -/
 theorem native_v4_deliver_redirect_taking
     (cfg : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (routes4 : st.routes4 = r4)
@@ -94,23 +95,19 @@ theorem native_v4_deliver_redirect_taking
     (h8 : 8 ≤ (payload4 (wire p.val)).length) (hcv : ChecksumVerifies (payload4 (wire p.val)))
     (ht5 : byteAt (payload4 (wire p.val)) 0 = 5) (cast : v4.Cast4) :
     let t := max now.val s.host.now.val
-    ∃ host state pre host',
-      RoutedArrivalSettlePost c e4 e6 r4 r6 g4 g6 s q now host state pre ∧
+    ∃ (host' : StackHost R MB) (sg : Option U32) (action : Icmp4Action) (paths : HostPaths)
+        (owed : List StackBoundary.Frame) (taking : RedirectTaking),
       v4.deliver (ipMem R MB) s.host now h { cast := cast, link := link } p = ok (.Done, host') ∧
-      ((host' = host ∧ 0 < host.icmp.len.val ∧ LeftOwed (ipMem R MB) s.host now) ∨
-        ∃ (sg : Option U32) (action : Icmp4Action) (paths : HostPaths) (owed : List StackBoundary.Frame)
-          (taking : RedirectTaking),
-          taking.arrived = s.host.now ∧ taking.asked = takenFor4 s.host (wire p.val) ∧ state.owed = [] ∧
-          host'.now.val = t ∧
-          IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { state with paths := paths, owed := owed } ∧
-          (r4 = [] ∨ NoStaleRoute4 (redirOf host') paths) ∧ host'.limit.last = s.host.limit.last ∧
-          IpNativeRoutedStep c₀ { st with q := state }
-            (.routedRedirect4 t none (wire p.val) (castOf link) action sg taking)
-            { st with q := { state with paths := paths, owed := owed } }) := by
+      taking.arrived = s.host.now ∧ taking.asked = takenFor4 s.host (wire p.val) ∧
+      host'.now.val = t ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { q with paths := paths, owed := owed } ∧
+      (r4 = [] ∨ NoStaleRoute4 (redirOf host') paths) ∧ host'.limit.last = s.host.limit.last ∧
+      IpNativeRoutedStep c₀ { st with q := q }
+        (.routedRedirect4 t none (wire p.val) (castOf link) action sg taking)
+        { st with q := { q with paths := paths, owed := owed } } := by
   let mem := ipMem R MB; let t := max now.val s.host.now.val
   have hlen : (wire p.val).length = p.length := wire_length p.val
   have hp1v : v4Protocol (wire p.val) = 1 := by rw [← hpr, icmp]; rfl
-  have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
   have hhl_tl : v4HeaderLen (wire p.val) ≤ v4TotalLength (wire p.val) := hwf.fields.header_le_total
   have htl_le : v4TotalLength (wire p.val) ≤ p.length := by rw [← hlen]; exact hwf.fields.total_le_len
   obtain ⟨msg, hmsg_op, hmsg_eq, _⟩ := ok_of_spec (show
@@ -125,99 +122,47 @@ theorem native_v4_deliver_redirect_taking
   have hcsum_cv : csum.val = 0 ↔ ChecksumVerifies (payload4 (wire p.val)) := by rw [← hmsg_w]; exact hcsum_iff
   have h8m : 8 ≤ msg.length := by omega
   have sumZero : csum = 0#u16 := UScalar.eq_of_val_eq (hcsum_cv.mpr hcv)
-  have notShort : ¬ (Slice.len msg < 8#usize) := by change ¬ msg.length < 8; omega
   obtain ⟨kind, hkind_op, hkind_eq⟩ := slice_idx_ok msg 0#usize 0 rfl (by omega)
   have hbt0 : byteAt (payload4 (wire p.val)) 0 = kind.val := by
     rw [← hmsg_w, hkind_eq]; unfold byteAt wire
     simp [List.getElem?_eq_getElem (show 0 < msg.val.length by simpa [Slice.length] using (show 0 < msg.length by omega))]
   have kindEq : kind = 5#u8 := UScalar.eq_of_val_eq (hbt0.symm.trans ht5)
-  let redirectK : StackHost R MB → Result (fictionet_core.layer.Arrival
-      (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8)) (fictionet_interface_datagrams.Errored (Slice U8)))
-      fictionet_interface_packets.Taken × StackHost R MB) := fun hx => do
-    let (now1, host2) ← Host.tick mem hx now
-    let host3 ← if host2.routes4_len != 0#usize then Host.set_now mem host2 now1 else ok host2
-    let host4 ← v4.handle_redirect mem host3 h.source msg; ok (fictionet_core.layer.Arrival.Done, host4)
-  have deliveryPrefix : v4.deliver mem s.host now h { cast := cast, link := link } p =
-      (if s.host.icmp.len > 0#usize then do
-        let host ← Host.settle_owed mem s.host now
-        if host.icmp.len > 0#usize then ok (.Done, host) else redirectK host
-      else redirectK s.host) := by
-    unfold v4.deliver v4.icmp
-    simp only [hicmp_n, icmp, ↓reduceIte, taken, bind_ok, hmsg_op, hcsum_op, sumZero, notShort,
-      decide_false, bne_self_eq_false, Bool.or_self, Bool.false_eq_true, hkind_op, kindEq]; rfl
-  obtain ⟨host, state, pre, settled⟩ := native_settle_owed_for_routed_arrival hinv now normalized aged
-  have settledRun : Host.settle_owed mem s.host now = ok host := settled.run
+  have isRedirect : IpEffect.IcmpDatagram h p msg 0#u16 :=
+    ⟨taken, icmp, hmsg_op, by rw [hcsum_op, sumZero]⟩
   have normalizedVal : min now.val (U64.max - 1) = now.val := by rw [← callNow_val, normalized]
-  have noStale : r4 = [] ∨ NoStaleRoute4 (redirOf host) state.paths := by
-    unfold NoStaleRoute4 at *; rw [settled.keepsRedirect, settled.keepsRoutes]; exact hns
-  by_cases left : 0#usize < host.icmp.len
-  · have start : 0#usize < s.host.icmp.len := by
-      change 0 < host.icmp.len.val at left; change 0 < s.host.icmp.len.val
-      by_cases noEvents : pre = []
-      · rw [← (settled.unchanged noEvents).1]; exact left
-      · have := settled.dropped noEvents; omega
-    exact ⟨host, state, pre, host, settled, by rw [deliveryPrefix, ite_eq_left start]; exact routed_bind settledRun (ite_eq_left left),
-      Or.inl ⟨rfl, left, settled.left left⟩⟩
-  · have hzero : host.icmp.len.val = 0 := by change ¬ 0 < host.icmp.len.val at left; omega
-    obtain ⟨eff, host1, ticks, clock, effVal, _, _, limit, _, ring, redirect, beforeRedirect⟩ := native_routed_tick_and_set_now4 settled.inv now
-    have atTime : host1.now.val = t := by
-      have lower := settled.clock_ge; have upper := settled.clock_le
-      rw [clock, effVal, normalizedVal]; change max now.val host.now.val = max now.val s.host.now.val; omega
-    have noStale' : r4 = [] ∨ NoStaleRoute4 (redirOf host1) state.paths := by rw [redirect]; exact noStale
-    have emptyOwed : state.owed = [] := List.eq_nil_of_length_eq_zero (by rw [beforeRedirect.owed.frames_len, ring]; exact hzero)
-    obtain ⟨d, meaning, payload⟩ := hmean_ex
-    have cfgSettled : ({ st with q := state } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-      exact (IpEvolvedState.hostConfig_of_now settled.keepsSix (settled.inv.loopback.trans hinv.loopback.symm)
-        (settled.inv.timeout4.trans hinv.timeout4.symm) (settled.inv.gateway4.trans hinv.gateway4.symm)).trans cfg
-    obtain ⟨no6, plain, _⟩ := takenFor4_named (host := s.host) (p := wire p.val)
-    have taking0 := takenFor4_taking (st := st) (p := wire p.val) hinv cfg anyIp addresses routes4
-      (some (wire p.val)) fun _ is => ⟨(Option.some.inj is).symm, hwf.1⟩
-    have still : r4 = [] ∨ host1.now = s.host.now :=
-      moved_.imp id fun before => UScalar.eq_of_val_eq (atTime.trans (Nat.max_eq_right before))
-    have taking : ({ st with q := state } : IpEvolvedState).Taking c₀ s.host.now (takenFor4 s.host (wire p.val))
-        (some (wire p.val)) :=
-      ⟨fun a is => by rw [cfgSettled, ← cfg]; exact taking0.v4 a is, fun a is => (by rw [no6] at is; cases is),
-        by rw [cfgSettled, ← cfg]; exact taking0.source⟩
-    have clocks : s.host.now.val = state.aged ∨ s.host.now.val = host1.now.val ∨ (state.aged = host1.now.val ∧ s.host.now.val ≤ host1.now.val) := by
-      by_cases none_ : pre = []
-      · exact .inl (by rw [settled.aged, (settled.unchanged none_).1])
-      · exact .inr (.inr ⟨by rw [settled.aged, settled.advanced none_, atTime], by rw [atTime]; exact Nat.le_max_right _ _⟩)
-    have did := native_v4_redirect_taking beforeRedirect noStale' (wire p.val) hwf hwh hclean hp1v
-      (castOf link) no6 plain (fun _ named => takenFor4_sent hinv beforeRedirect still named) haddr d meaning payload h.source hsrc msg hmsg_w h8m hcv ht5 host1.now.val s.host.now
-    obtain ⟨host', action, paths, owed, sg, taking', redirected, nowKept, limitKept, arrivedIs, askedIs, selected,
-      inv, stale, keep, told⟩ := did.event beforeRedirect
-    obtain ⟨answer, moved⟩ := told (st := { st with q := state }) cfgSettled anyIp addresses routes4 rfl
-      (.inr ⟨clocks, taking⟩)
-    have redirectRun : redirectK host = ok (.Done, host') := by
-      obtain ⟨_, _, tick⟩ := host_tick_val mem host now
-      have assoc : ∀ {β : Type} (f : StackHost R MB → Result β),
-          (do let (now1, host0') ← Host.tick mem host now
-              let host2 ← (if host0'.routes4_len != 0#usize then Host.set_now mem host0' now1 else ok host0')
-              f host2) =
-          ((do let (now1, host0') ← Host.tick mem host now
-               if host0'.routes4_len != 0#usize then Host.set_now mem host0' now1 else ok host0') >>= f) :=
-        fun f => by rw [tick.run, bind_ok, bind_ok]; rfl
-      dsimp only [redirectK]; rw [assoc, ticks, bind_tc_ok, redirected]; simp only [bind_ok]
-    have run : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Done, host') := by
-      rw [deliveryPrefix]
-      by_cases start : 0#usize < s.host.icmp.len
-      · rw [ite_eq_left start]; exact routed_bind settledRun ((ite_eq_right left).trans redirectRun)
-      · have noEvents : pre = [] := by by_contra hne; have := settled.dropped hne; change ¬ 0 < s.host.icmp.len.val at start; omega
-        simp only [start, ↓reduceIte]; rw [← (settled.unchanged noEvents).1]; exact redirectRun
-    have recv : RecvIcmp4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none)
-        (takenFor4 s.host (wire p.val))) (wire p.val) (castOf link) .none :=
-      RecvIcmp4QuotedFields.none_of fun quoted => by
-        have quote := quoted.error_quote; rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at quote; cases quote
-    refine ⟨host, state, pre, host', settled, run, Or.inr ⟨sg, action, paths, owed, taking', arrivedIs, askedIs, emptyOwed,
-      (congrArg (fun time : U64 => time.val) nowKept).trans atTime, inv, stale,
-      by rw [limitKept]; exact congrArg (fun lim => lim.last) (limit.trans settled.keepsLimit), ?_⟩⟩
-    show IpNativeRoutedStep c₀ _ (.routedRedirect4 t none _ _ _ _ _) _
-    rw [← atTime]
-    unfold IpNativeRoutedStep RoutedOver
-    dsimp only
-    rw [cfgSettled, askedIs]
-    exact ⟨hp1v, ⟨hwf, hwh, haddr, hclean⟩, taken_source_route_allowed taken, recv, by rw [routes4]; exact selected, paths, owed, answer, moved,
-      keep, rfl⟩
+  obtain ⟨eff, host1, ticks, clock, effVal, _, _, limit, _, _, redirect, beforeRedirect⟩ := native_routed_tick_and_set_now4 hinv now
+  have atTime : host1.now.val = t := by rw [clock, effVal, normalizedVal]
+  have noStale' : r4 = [] ∨ NoStaleRoute4 (redirOf host1) q.paths := by rw [redirect]; exact hns
+  obtain ⟨d, meaning, payload⟩ := hmean_ex
+  obtain ⟨no6, plain, _⟩ := takenFor4_named (host := s.host) (p := wire p.val)
+  have taking0 := takenFor4_taking (st := st) (p := wire p.val) hinv cfg anyIp addresses routes4
+    (some (wire p.val)) fun _ is => ⟨(Option.some.inj is).symm, hwf.1⟩
+  have still : r4 = [] ∨ host1.now = s.host.now :=
+    moved_.imp id fun before => UScalar.eq_of_val_eq (atTime.trans (Nat.max_eq_right before))
+  have did := native_v4_redirect_taking beforeRedirect noStale' (wire p.val) hwf hwh hclean hp1v
+    (castOf link) no6 plain (fun _ named => takenFor4_sent hinv beforeRedirect still named) haddr d meaning payload h.source hsrc msg hmsg_w h8m hcv ht5 host1.now.val s.host.now
+  obtain ⟨host', action, paths, owed, sg, taking', redirected, nowKept, limitKept, arrivedIs, askedIs, selected,
+    inv, stale, keep, told⟩ := did.event beforeRedirect
+  obtain ⟨answer, moved⟩ := told (st := { st with q := q }) cfg anyIp addresses routes4 rfl
+    (.inr ⟨.inl aged.symm, taking0⟩)
+  have run : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Done, host') := by
+    rw [IpEffect.deliver_redirect_eq mem s.host now _ isRedirect h8m (by rw [hkind_op, kindEq]),
+      show IpEffect.ticked4 mem s.host now = ok host1 from ticks, bind_ok, redirected]
+    exact bind_ok _ _
+  have recv : RecvIcmp4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none)
+      (takenFor4 s.host (wire p.val))) (wire p.val) (castOf link) .none :=
+    RecvIcmp4QuotedFields.none_of fun quoted => by
+      have quote := quoted.error_quote; rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at quote; cases quote
+  refine ⟨host', sg, action, paths, owed, taking', run, arrivedIs, askedIs,
+    (congrArg (fun time : U64 => time.val) nowKept).trans atTime, inv, stale,
+    by rw [limitKept]; exact congrArg (fun lim => lim.last) limit, ?_⟩
+  show IpNativeRoutedStep c₀ _ (.routedRedirect4 t none _ _ _ _ _) _
+  rw [← atTime]
+  unfold IpNativeRoutedStep
+  dsimp only
+  rw [cfg, askedIs]
+  exact ⟨hp1v, ⟨hwf, hwh, haddr, hclean⟩, taken_source_route_allowed taken, recv, by rw [routes4]; exact selected, paths, owed, answer, moved,
+    keep, rfl⟩
 
 #print axioms RoutedRedirectTaken.event
 #print axioms native_v4_deliver_redirect_taking

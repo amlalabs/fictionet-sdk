@@ -70,7 +70,7 @@ private theorem routed_v4_read
           (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)).local4 (destination4 (wire p.val)) = true ∧
           link ≠ .Broadcast
     · obtain ⟨checksum, length, kind, own, unicast⟩ := echo
-      exact routed_v4_echo_arrival base ready now p link header taken info addressed own unicast whole icmp
+      exact routed_v4_echo_arrival base ready now entered p link header taken info addressed own unicast whole icmp
         checksum length kind
     · exact routed_v4_icmp_arrival base ready now p link header taken info addressed whole icmp
         fun checksum length => ⟨fun kind => redirect ⟨checksum, length, kind⟩,

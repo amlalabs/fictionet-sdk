@@ -100,18 +100,51 @@ theorem takenStep_self {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.Sta
 theorem IpEvolvedState.controlOnlyAt_held {c₀ : Config} {st : IpEvolvedState} {t : Nat}
     {b : Whole.Below} (control : Whole.controlOnly (st.hostConfig c₀) [] b) :
     st.ControlOnlyAt c₀ t b :=
-  ⟨none, (fun _ none => by cases none), by rw [hostConfigTaking_none]; exact control⟩
+  ⟨none, none, (fun _ no => by cases no), (fun _ no => by cases no), by rw [hostConfigTaking_none]; exact control⟩
 
 open IpEvolvedState in
 /-- With `any_ip` off it is what it was: a control message for the configured host. -/
 theorem IpEvolvedState.controlOnlyAt_off {c₀ : Config} {st : IpEvolvedState} {t : Nat}
     {b : Whole.Below} (off : st.anyIp = false) :
     st.ControlOnlyAt c₀ t b ↔ Whole.controlOnly (st.hostConfig c₀) [] b := by
-  refine ⟨fun ⟨address, takes, control⟩ => ?_, controlOnlyAt_held⟩
-  cases address with
-  | none => rwa [hostConfigTaking_none] at control
+  refine ⟨fun ⟨four, six, takes4_, takes6_, control⟩ => ?_, controlOnlyAt_held⟩
+  cases four with
   | some d =>
-    obtain ⟨_, _, taken⟩ := takes d rfl
-    simp [takes6, off] at taken
+    obtain ⟨_, _, taken⟩ := takes4_ d rfl
+    simp [takes4, off] at taken
+  | none =>
+    cases six with
+    | none => rwa [hostConfigTaking_none] at control
+    | some d =>
+      obtain ⟨_, _, taken⟩ := takes6_ d rfl
+      simp [takes6, off] at taken
+
+/-- Of an IPv4 datagram it reads the IPv4 addresses and routes of the state, and no more. -/
+theorem IpEvolvedState.controlOnlyAt_ipv4 {c₀ : Config} {st st' : IpEvolvedState} {t : Nat}
+    {p : List UInt8} {link} (anyIp : st'.anyIp = st.anyIp)
+    (addresses : st'.addrs4 = st.addrs4) (routes : st'.routes4 = st.routes4)
+    (control : st.ControlOnlyAt c₀ t (.input (.ipv4 p link))) :
+    st'.ControlOnlyAt c₀ t (.input (.ipv4 p link)) := by
+  obtain ⟨four, _, takes, _, whole, icmp, long, valid, echo, own⟩ := control
+  refine ⟨four, none, fun d named => ?_, (fun _ no => by cases no), whole, icmp, long, valid, echo, ?_⟩
+  · obtain ⟨clock, atTime, taken⟩ := takes d named
+    refine ⟨clock, atTime, ?_⟩
+    unfold IpEvolvedState.takes4 at taken ⊢
+    rw [anyIp, addresses, routes]
+    exact taken
+  · have same : (st'.hostConfig c₀).local4 = (st.hostConfig c₀).local4 := by
+      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
+      rw [addresses]
+      rfl
+    unfold hostConfigTaking at own ⊢
+    dsimp only at own ⊢
+    rw [same]
+    exact own
+
+/-- An IPv4 datagram that may wait carries an Echo Request. -/
+theorem IpEvolvedState.ControlOnlyAt.isEcho4 {c₀ : Config} {st : IpEvolvedState} {t : Nat} {p : List UInt8} {link}
+    (control : st.ControlOnlyAt c₀ t (.input (.ipv4 p link))) : byteAt (payload4 p) 0 = 8 :=
+  let ⟨_, _, _, _, _, _, _, _, echo, _⟩ := control
+  echo
 
 end IpLayerTop
