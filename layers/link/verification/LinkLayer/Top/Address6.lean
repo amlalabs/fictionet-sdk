@@ -1,9 +1,10 @@
+import LinkLayer.Effect.Discovery.DropOwedNa
 import LinkLayer.Effect.Discovery.Install
 
 /-! # The link's IPv6 addresses
 
 What a user of the link reads about `Link::request`: the addresses an install of one not held leaves
-(`install_missing_held`), and what `Nd::own_place` answers for one not held (`own_place_missing_iff`). -/
+(`install_missing_held`) and a withdrawal leaves (`withdraw_held`), and what `Nd::own_place` answers for one not held (`own_place_missing_iff`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -75,8 +76,26 @@ theorem install_missing_held {s s' : ArrayLink} {now : U64} {address : U128} {an
   · have same : held6 s' = held6 s := rows
     exact ⟨by rw [same, ite_eq_right refused], by rw [same], by omega, by rw [same]; exact distinct, mtu⟩
 
+/-- A withdrawal removes the rows of that address and keeps the others, in their order. -/
+theorem withdraw_held {s s' : ArrayLink} {now : U64} {address : U128}
+    (small : s.nd.own_len.val ≤ 4) (distinct : ((held6 s).map nd.Own.address).Nodup)
+    (run : discovery.Link.request Mem s now (.Withdraw address) = ok s') :
+    held6 s' = (held6 s).filter (·.address != address) ∧ s'.nd.own_len.val ≤ 4 := by
+  unfold discovery.Link.request at run
+  dsimp only at run
+  unfold discovery.Link.withdraw at run
+  obtain ⟨dropped, drop, run⟩ := Library.bind_ok_inv run
+  have same := (LinkEffect.drop_owed_na_keeps_parts Mem drop).nd
+  rw [← same] at small
+  rw [held6, ← same] at distinct
+  obtain ⟨_, post⟩ := LinkLayerNdCore.withdraw_own_pure dropped address small distinct
+  cases Library.ok_inj (run.symm.trans post.run)
+  rw [held6, held6, ← same]
+  exact ⟨post.take_eq, by rw [post.own_len]; split <;> omega⟩
+
 #print axioms octets_inj
 #print axioms own_place_missing_iff
 #print axioms install_missing_held
+#print axioms withdraw_held
 
 end LinkAddress6

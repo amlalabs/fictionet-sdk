@@ -50,7 +50,7 @@ theorem AppliedHeld.start {D : Type} {driver : device.Device D} {address : Optio
   exact {
     link := by
       rw [link]
-      constructor <;> simp [LinkEffect.advancedLink, LinkAddress4.held4, addresses, broadcasts, own, heldAddrs6, heldOwn, directedOf, requested4,
+      constructor <;> simp [LinkEffect.advancedLink, LinkAddress4.held4, addresses, broadcasts, own, heldAddrs6, LinkAddress6.held6, directedOf, requested4,
         requested6, iface.Addressing.NONE]
     addrs4 := by
       rw [← Library.ok_inj whole] at front

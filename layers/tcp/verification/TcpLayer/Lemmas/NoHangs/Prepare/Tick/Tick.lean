@@ -81,6 +81,7 @@ theorem tick_weight {B E : Type}
     (hbnd : (RttProofs.tcp row.incarnation.rtt).Bounded)
     (hmin : 1000 ≤ row.incarnation.rtt_config.minimum.val)
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
+    (ordered : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
     (hnodef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (h : output.Conn.tick iR iM eR eM row now = ok row') :
     rowWeight now.val row' ≤ rowWeight now.val row ∧ (SeatReady row → SeatReady row') := by
@@ -125,7 +126,7 @@ theorem tick_weight {B E : Type}
       exact hcap cap configured
     obtain ⟨w2, seat2⟩ := tick_retrans_weight iR iM eR eM now self1 self2
       (by rw [hcfgEq]; exact hcfg) (by rw [hrtt]; exact hbnd) (by rw [hcfgEq]; exact hmin) hcap1
-      cached (by rw [hmask]; exact hnodef) retrans
+      (by rw [idle_due_send idle]; exact ordered) (.of_cached cached) (by rw [hmask]; exact hnodef) retrans
     obtain ⟨core3, _, w3⟩ := tick_tail_weight iR iM eR eM now self2 row' tail
     refine ⟨w3.trans (w2.trans w1), fun hs => ?_⟩
     have s1 : SeatReady self1 :=

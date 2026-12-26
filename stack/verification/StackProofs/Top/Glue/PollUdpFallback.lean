@@ -1,3 +1,4 @@
+import LinkLayer.Top.SendTo
 import StackProofs.Top.Glue.LookupRetry
 import StackProofs.Top.Glue.TcpPrepare
 import FictionetStack.Groups.tx_UdpIpStep
@@ -528,13 +529,8 @@ theorem prepare_udp_ip_link_disabled_after_lower (s : Stack R MB)
   have noFamily := LinkEffect.unsupported_family linkMem s.link offer.requested.destination destination
   have fast : tx.Stack.tx_ip_header { s with turn := .Second } offer.requested = ok (.Never .LocalNetwork) :=
     tx_ip_header_from_ready_turn s .Second offer.requested header false noFamily ipReady
-  obtain ⟨_, _, decision⟩ := LinkEffect.decide_of_header linkMem (.disabledV6 nextHop)
-  have preparedLink : Link.prepare_header linkMem s.link header.requested = ok (.Never .LocalNetwork, s.link) := by
-    unfold Link.prepare_header
-    rw [LinkEffect.decide_of_run linkMem decision, bind_ok]
-    rfl
-  obtain ⟨fastLink, joinedLink⟩ := LinkEffect.send_to_header linkMem s.link header.requested
-    (.Never .LocalNetwork) s.link preparedLink
+  have joinedLink := LinkLayerTop.header_refused (mem := linkMem) (.disabledV6 nextHop)
+  have fastLink := LinkEffect.send_to_of_header linkMem joinedLink
   have converts := ip_prepared_refusal_eq s.ip .LocalNetwork header.len headerBound
   have localRefusal : tx.transport_refusal .LocalNetwork header.len = ok .LocalNetwork := rfl
   rw [localRefusal] at converts
@@ -544,8 +540,6 @@ theorem prepare_udp_ip_link_disabled_after_lower (s : Stack R MB)
       linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, nextInner⟩ offer.requested = _
     unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
     rw [ipReady, bind_ok]
-    change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header linkMem s.link header.requested =
-      ok (.Never .LocalNetwork, s.link) at joinedLink
     simp only [joinedLink, converts, bind_ok, uncurry_apply_pair]
   have joined := iface_prepare_udp_refused_after_lower tcp udp s t tIdle u offered next holder startNetwork outer offer
     .LocalNetwork _ _ _ lowerOffer udpReady tcpIdle quiet networkRefused unsent lower

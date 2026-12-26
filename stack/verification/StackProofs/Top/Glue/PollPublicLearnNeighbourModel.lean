@@ -3,7 +3,6 @@ import LinkLayer.Top.Form.BareIp.Learn
 import LinkLayer.Top.Form.Setters.LearnStep
 import StackProofs.Effect.Stack.LearnNeighbour4
 import StackProofs.Top.Driven.Call
-import StackProofs.Top.Glue.PollBareIpArpTableCalls
 
 /-! # The public neighbour call on the reached Link history
 
@@ -51,15 +50,13 @@ theorem stack_learn_neighbour4_with_forget {c₀ : _root_.Link.Calls.Config} {Ah
   · exact ⟨[], .inl ⟨same, rfl⟩, by rw [List.append_nil, same]; exact rel, keepTable, keepRequests⟩
   · exact ⟨_, .inr ⟨different, forgot, rfl, lost⟩, updated, keepTable, keepRequests⟩
 
-/-- Bare IP: whatever the call wrote, the same history, and the two Links are twins: `BareTwins` has
-that each later call answers alike from both. -/
+/-- Bare IP: whatever the call wrote, the same history. -/
 theorem stack_learn_neighbour4_bareIp {ahead : Prop} (rel : BareIpLogRel ahead c₀ before.link l h)
     (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
-    after.link.now = before.link.now ∧ BareTwins before.link after.link ∧ BareIpLogRel ahead c₀ after.link l h := by
+    after.link.now = before.link.now ∧ BareIpLogRel ahead c₀ after.link l h := by
   obtain ⟨merged, link, _, learned, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
-  have medium : before.link.medium = .Ip := by obtain ⟨_, body⟩ := rel; exact body.inv.medium
-  obtain ⟨same, idle, idleAfter, after⟩ := rel.learn_step learned
-  exact ⟨by rw [same], ⟨medium, same, idle, idleAfter⟩, after⟩
+  obtain ⟨same, _, _, after⟩ := rel.learn_step learned
+  exact ⟨by rw [same], after⟩
 
 #print axioms stack_learn_neighbour4_bareIp
 

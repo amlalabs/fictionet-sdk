@@ -28,7 +28,6 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Totals
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
@@ -500,10 +499,8 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
           partialAck
         let self2 ← conn.Conn.set_retransmit iR iM eR eM partialAck
           (TcpEffect.inFlightDue self1 (core.num.U64.saturating_add self1.now i4))
-        let b ← alive.Conn.idle_on iR iM eR eM self2
-        if b then ok { self2 with changed := true }
-        else ok { self2 with changed := true }) = ok c' ∧
-      ∃ (tm : conn.Timers) (ret : conn.RetransLimits) (os : U64),
+        ok { self2 with changed := true }) = ok c' ∧
+      ∃ (tm : conn.Timers) (ret : conn.RetransLimits),
         c' = { self1 with
           changed := true, incarnation.timers := tm, incarnation.retrans := ret, incarnation.send_cold := tailCold, incarnation.resend := tailResend } ∧
         tm.ack = self1.incarnation.timers.ack ∧ tm.time_wait = self1.incarnation.timers.time_wait ∧
@@ -524,14 +521,12 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
         (ret.una_since = self1.retrans.una_since ∧
           (ret.retry_since = self1.retrans.retry_since ∨ ret.retry_since = self1.now)) ∧
         (ret.probe_since = self1.incarnation.retrans.probe_since ∨ ret.probe_since = seq.FAR) ∧
-        (os = self1.incarnation.retrans.retry_since ∨ os = self1.now) ∧
         (tm.retransmit = seq.FAR ∨
           (core.num.U64.saturating_add self1.now (TcpEffect.rtoMs self1)).val ≤ tm.retransmit.val ∨
           (ack = self1.incarnation.send.max ∧ self1.incarnation.ecn.timer_hold = true ∧
             tm.retransmit = self1.incarnation.ecn.hold_end)) ∧
         (ack.val < self1.incarnation.send.max.val → ret.retry_since = self1.now ∧
-          ret.retransmissions = 0#u8 ∧ ret.r1_advised = false ∧
-          (self1.incarnation.idle = .On → os = self1.now)) ∧
+          ret.retransmissions = 0#u8 ∧ ret.r1_advised = false) ∧
         (ack = self1.incarnation.send.max → self1.incarnation.ecn.timer_hold = false →
           tm.retransmit = seq.FAR) ∧
         ((self1.incarnation.ecn.timer_hold = true →
@@ -562,12 +557,12 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
           · exact Or.inr (Or.inr ⟨full, rfl, TcpEffect.allAckedDue_held hrx hth⟩)
       exact ⟨{ base with changed := true, incarnation.timers := tm },
         by change Std.bind (conn.Conn.set_retransmit iR iM eR eM base _) _ = _; rw [hsr, bind_ok],
-        tm, base.incarnation.retrans, self1.incarnation.retrans.retry_since,
+        tm, base.incarnation.retrans,
         (by simp only [tailCold, tailResend, hge, ↓reduceIte]; rfl), ha, htw, hp, hi,
         Or.inl (by rw [hre, ha, htw, hp, hi]; exact hw), rfl, rfl, rfl, id,
         ⟨fun partialAck => (noPartial partialAck).elim,
           fun _ rx hold => hre.trans (TcpEffect.allAckedDue_held rx hold),
-          ⟨rfl, Or.inl rfl⟩, Or.inr rfl, Or.inl rfl, due, fun p => (noPartial p).elim,
+          ⟨rfl, Or.inl rfl⟩, Or.inr rfl, due, fun p => (noPartial p).elim,
           fun _ free => hre.trans (TcpEffect.allAckedDue_free free),
           fun _ part => (noPartial part).elim⟩⟩
     · simp only [hge, ↓reduceIte]
@@ -631,34 +626,16 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
       have deadlineLe : (core.num.U64.saturating_add self1.now (TcpEffect.rtoMs self1)).val ≤
           tm.retransmit.val := by
         rw [← sameRto]; exact atLe
-      have hidle : ∃ b : Bool, alive.Conn.idle_on iR iM eR eM { base with incarnation.timers := tm } = ok b := by
-        exact ⟨_, TcpLayerIdleOn.idle_on_eq _ _ _ _ _⟩
-      obtain ⟨b, hb⟩ := hidle
-      dsimp only [base] at hrto hs2_ok hb
-      cases b with
-      | false =>
-        refine ⟨{ base with changed := true, incarnation.timers := tm }, ?_,
-          tm, base.incarnation.retrans, self1.incarnation.retrans.retry_since,
-          (by simp only [tailCold, tailResend, hge, ↓reduceIte]; rfl), ha, htw, hp, hi, hw, rfl, rfl, rfl, (fun h => by cases h), ⟨fun _ => timerArmed, fun full _ _ => (hge (by rw [full])).elim,
-            ⟨rfl, Or.inr rfl⟩, Or.inl rfl, Or.inl rfl, Or.inr (Or.inl deadlineLe),
-            fun _ => ⟨rfl, rfl, rfl, fun hon => by rw [TcpLayerIdleOn.idle_on_eq] at hb; simp [TcpLayerIdleOn.idleOn, partialAck, hon] at hb⟩,
-            fun full _ => (hge (by rw [full])).elim, fun cold _ => sameRto ▸ atHold cold⟩⟩
-        rw [hrto, bind_ok]
-        rw [hs2_ok, bind_ok, hb, bind_ok]
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        rfl
-      | true =>
-        refine ⟨{ base with changed := true, incarnation.timers := tm }, ?_,
-          tm, base.incarnation.retrans, self1.now,
-          (by simp only [tailCold, tailResend, hge, ↓reduceIte]; rfl), ha, htw, hp, hi, hw, rfl, rfl, rfl, (fun h => by cases h), ⟨fun _ => timerArmed, fun full _ _ => (hge (by rw [full])).elim,
-            ⟨rfl, Or.inr rfl⟩, Or.inl rfl, Or.inr rfl, Or.inr (Or.inl deadlineLe),
-            fun _ => ⟨rfl, rfl, rfl, fun _ => rfl⟩, fun full _ => (hge (by rw [full])).elim, fun cold _ => sameRto ▸ atHold cold⟩⟩
-        rw [hrto, bind_ok]
-        rw [hs2_ok, bind_ok, hb, bind_ok]
-        simp only [↓reduceIte]
-        rfl
-  obtain ⟨c', htail_ok, tm, ret, os, hc'_eq, ha, htw, hp, hi, hw_or,
-    hr2s, hps, hnao, hr1a, timerArmed, timerTail, t_us, t_ps, t_os, t_rt, t_part, t_far, t_due⟩ := htail
+      dsimp only [base] at hrto hs2_ok
+      refine ⟨{ base with changed := true, incarnation.timers := tm }, ?_,
+        tm, base.incarnation.retrans,
+        (by simp only [tailCold, tailResend, hge, ↓reduceIte]; rfl), ha, htw, hp, hi, hw, rfl, rfl, rfl, (fun h => by cases h), ⟨fun _ => timerArmed, fun full _ _ => (hge (by rw [full])).elim,
+          ⟨rfl, Or.inr rfl⟩, Or.inl rfl, Or.inr (Or.inl deadlineLe),
+          fun _ => ⟨rfl, rfl, rfl⟩, fun full _ => (hge (by rw [full])).elim, fun cold _ => sameRto ▸ atHold cold⟩⟩
+      rw [hrto, bind_ok]
+      rw [hs2_ok, bind_ok]
+  obtain ⟨c', htail_ok, tm, ret, hc'_eq, ha, htw, hp, hi, hw_or,
+    hr2s, hps, hnao, hr1a, timerArmed, timerTail, t_us, t_ps, t_rt, t_part, t_far, t_due⟩ := htail
   have hcms' : ColdMaskSound c' := by
     rw [hc'_eq]
     exact coldMaskSound_of_fields h_cms1 rfl rfl rfl rfl coldActive coldLoss id id rfl rfl rfl rfl rfl rfl hr1a rfl rfl
@@ -693,7 +670,7 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
       TcpEffect.inFlightDue_eq, uncurry_apply_pair] using htail_ok
   have partialStall (partialAck : ack.val < c.send.max.val) :
       c'.retrans.retry_since = c.now ∧ c'.retrans.retransmissions = 0#u8 := by
-    obtain ⟨time, count, _, _⟩ := t_part (by rw [hs1_max]; exact partialAck)
+    obtain ⟨time, count, _⟩ := t_part (by rw [hs1_max]; exact partialAck)
     rw [hc'_eq]
     exact ⟨time.trans h_now, count⟩
   refine ⟨c', ⟨by rw [hc'_eq]; exact recover, by rw [hc'_eq]; exact mss1, partialStall⟩, ⟨hrun_all,
@@ -758,15 +735,15 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
       · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
         · rw [← s1_us.2, ← h_now]; exact ⟨t_us.1.trans (s1_us.1.trans h_now.symm), t_us.2⟩
         · rw [← s1_ps]; exact t_ps
-        · rw [← s1_os, ← h_now]; exact t_os
+        · rw [← s1_os, ← h_now]; exact t_us.2
         · rcases t_rt with h | h | ⟨full, hold, kept⟩
           · exact Or.inl h
           · exact Or.inr (Or.inl (by rw [← h_now]; exact h))
           · exact Or.inr (Or.inr ⟨full.trans hs1_max, by rw [← h_ecn]; exact hold, hold,
               by rw [kept, h_ecn]⟩)
         · intro partialAck
-          obtain ⟨u, _, r, o⟩ := t_part (by rw [hs1_max]; exact partialAck)
-          exact ⟨by rw [← h_now]; exact u, r, fun hon => (o (h_id.trans hon)).trans h_now⟩
+          obtain ⟨u, _, r⟩ := t_part (by rw [hs1_max]; exact partialAck)
+          exact ⟨by rw [← h_now]; exact u, r, fun _ => u.trans h_now⟩
         · exact coldActive.trans s1_ua
       · intro synEdge
         exact ⟨c1, hvalid, rfl, synRtt synEdge, observed, rfl, rfl, rfl, rfl⟩

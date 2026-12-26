@@ -95,7 +95,7 @@ theorem prepare_keeps_arp_rows {before after : ArrayLink} {now : U64}
       (ArpRequestsRecorded before q → ArpRequestsRecorded after q) := by
   have rowsOfSettle {s1 s2 s3 : ArrayLink} (settle : LinkEffect.PrepareSettle Mem before now s1 s2 s3) :
       s3.neighbours = before.neighbours := by
-    have first := (advance_step_kept settle.advance).unchanged.1
+    have first := (advance_arp_unchanged settle.advance).1
     have second : s2.neighbours = s1.neighbours := by
       cases settle.timers with
       | early _ => rfl

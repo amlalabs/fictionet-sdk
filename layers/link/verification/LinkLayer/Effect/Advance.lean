@@ -37,6 +37,17 @@ theorem advancedNow_val (current now : U64) :
     simp only [h, ↓reduceIte]
     omega
 
+/-- No call turns the clock back. -/
+theorem le_advancedNow (current now : U64) : current.val ≤ (advancedNow current now).val := by
+  rw [advancedNow_val]
+  exact Nat.le_max_right _ _
+
+/-- The clock goes no further than the time it is told. -/
+theorem advancedNow_le {current now : U64} {bound : Nat} (old : current.val ≤ bound) (told : now.val ≤ bound) :
+    (advancedNow current now).val ≤ bound := by
+  rw [advancedNow_val]
+  omega
+
 /-- Pure effect equation of `Link::advance`. -/
 theorem advance_eq
     {M A N O N6 R6 D6 Ow OU : Type _}

@@ -141,11 +141,8 @@ theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
       obtain ⟨after, timer, done⟩ := bind_ok_inv h
       have timed : frame after := by
         exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-      obtain ⟨_, _, done⟩ := bind_ok_inv done
-      split at done <;> (rw [← ok_inj done]; exact timed)
+      rw [← ok_inj done]; exact timed
   exact ⟨hfin.1.trans hc1, hk1.trans hfin.2.1, hfin.2.2.trans he1⟩
-
-#print axioms advance_una_inner_open
 
 /-- The finish-state transition preserves the congestion, send history,
 ECN state and scoreboard produced by ACK processing. -/
@@ -156,13 +153,9 @@ theorem after_ack_cc {x d : conn.Conn B E} {step : arrive.Step}
     TcpLayerTopCloseArriveAckSyncSpec.after_ack_congestion_frame iR iM eR eM x run
   exact ⟨⟨congestion, cold, ecn, recovery, settings⟩, sacked⟩
 
-#print axioms after_ack_cc
-
 theorem after_ack_cubic {x d : conn.Conn B E} {step : arrive.Step}
     (run : arrive.Conn.after_ack iR iM eR eM x = ok (step, d)) : d.cc = x.cc :=
   (TcpLayerTopCloseArriveAckSyncSpec.after_ack_congestion_frame iR iM eR eM x run).2.2.2.1
-
-#print axioms after_ack_cubic
 
 end Inner
 
@@ -239,8 +232,6 @@ theorem adv_open_record {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful
     rw [hnow] at hpc'
     obtain rfl := Option.some.inj hpc'
     exact hcw
-
-#print axioms adv_open_record
 
 end Record
 
@@ -419,8 +410,6 @@ theorem adv_repair_open {Bf Rn : Type} (c c' : conn.Conn Bf Rn) (inc : Inc Msg)
       · show c'.congestion.cwnd.val - pc.cwnd ≤ c'.congestion.mss.val
         rw [hpcw, hms']; omega
       · exact Nat.zero_le _
-
-#print axioms adv_repair_open
 
 end CongSync
 end TcpLayerTopDataGeneralGoAdvCong

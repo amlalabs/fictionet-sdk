@@ -195,10 +195,12 @@ structure WaitsUntil (link : ArrayLink) (address : U32) (t : U64) : Prop where
 /-- Every step of a call keeps the wait, but an ARP packet. -/
 theorem waitsKeeper : Keeper (WaitsUntil · address t) fun _ => False := by
   have clock (start : U64) : Keeper fun s => start.val ≤ s.now.val :=
-    clockKeeper (R := fun now => start.val ≤ now.val) fun on le => Nat.le_trans le on.not_back
+    clockKeeper (R := fun now => start.val ≤ now.val) fun _ le => le.trans (le_advancedNow _ _)
   exact {
+    advance := fun {a now} _ h => ⟨neighbourReadyKeeper.advance trivial h.table, h.cleared,
+      fun le => (h.waits ((le_advancedNow a.now now).trans le)).of_rows rfl⟩
     unch := fun h same step => ⟨neighbourReadyKeeper.unch h.table same step, emptyClearedKeeper.unch h.cleared same step,
-      fun le => (h.waits (step.clock.not_back.trans le)).of_rows same.1⟩
+      fun le => (h.waits (step.clock ▸ le)).of_rows same.1⟩
     dfs := fun {a b _ _} h ran => ⟨neighbourReadyKeeper.dfs h.table ran, emptyClearedKeeper.dfs h.cleared ran, fun le =>
       (h.waits (((clock a.now).dfs (Nat.le_refl _) ran).trans le)).of_rows (by
         cases (destination_for_send_effect Mem _ _ _).mp ran with
@@ -232,6 +234,6 @@ theorem WaitsUntil.arrive {below : fictionet_interface_frames.Wire (Slice U8)}
     WaitsUntil b address t := by
   rcases arrive_passes ran more with rfl | ⟨_, advance⟩
   · exact waits
-  · exact waitsKeeper.step waits (advance_step_kept advance)
+  · exact waitsKeeper.advanced waits advance
 
 end LinkLayerTop

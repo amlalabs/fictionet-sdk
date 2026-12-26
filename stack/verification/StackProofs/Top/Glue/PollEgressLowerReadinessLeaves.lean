@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.IpWrapReading
 import StackProofs.Top.Glue.PollIpExpireStep
-import StackProofs.Top.Glue.PollEgressLinkClockLeaves
+import LinkLayer.Top.ClockBound
+import LinkLayer.Top.Resolving
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Top.Glue.PollEgressFrameSteps
 import StackProofs.Top.Glue.PollLowerStepReplay
@@ -60,7 +61,7 @@ theorem prepare_link_keeps_ready {s mid : Stack R MB} {o : Option tx.LinkPlan}
   unfold tx.Stack.prepare_link at h
   obtain ⟨⟨next, l1⟩, hprep, h⟩ := Library.bind_ok_inv h
   simp only [Std.uncurry_apply_pair] at h
-  have hl1 := link_prepare_clock_le hprep hr.linkClock le_rfl
+  have hl1 := LinkLayerTop.ClockBound.prepare hr.linkClock le_rfl hprep
   obtain ⟨s1, hsync, h⟩ := Library.bind_ok_inv h
   obtain ⟨hr1, hn1⟩ := sync_link_due_keeps_ready hsync hl1 hr.ipClock
   cases next with
@@ -73,8 +74,8 @@ theorem prepare_ip_keeps_ready {s mid : Stack R MB} {o : Option tx.IpStep}
     LowerStackReady mid ∧ mid.last_now = s.last_now := by
   obtain ⟨now, due⟩ := prepare_ip_keeps_due h hr.linkDue
   obtain ⟨link, -⟩ := StackEffect.Tx.prepare_ip_link (P := (·.now.val ≤ s.last_now.val)) h hr.linkClock
-    (fun header => by rw [link_header_keeps_now header]; exact hr.linkClock)
-    (fun before asked => link_want_retry_clock_le asked before le_rfl)
+    (fun header => by rw [LinkLayerTop.ClockBound.header header]; exact hr.linkClock)
+    (fun before asked => LinkLayerTop.ClockBound.want_retry before le_rfl asked)
   have ip := StackEffect.Tx.prepare_ip_ip (P := (·.host.now.val ≤ s.last_now.val)) h
     (fun prepared => ip_prepare_clock_le prepared hr.ipClock le_rfl)
     fun before unsent => by rw [ip_unsent_keeps_now unsent]; exact before
@@ -147,7 +148,7 @@ theorem prepare_lower_keeps_ready {s mid : Stack R MB} {o : Option tx.LowerStep}
     rw [ite_eq_right Bool.false_ne_true] at h
     obtain ⟨lAdv, hadv, h⟩ := Library.bind_ok_inv h
     have hrAdv : LowerStackReady { s with link := lAdv } := by
-      have hl : lAdv.now.val ≤ s.last_now.val := link_advance_clock_le hadv hr.linkClock le_rfl
+      have hl : lAdv.now.val ≤ s.last_now.val := LinkLayerTop.ClockBound.advance hr.linkClock le_rfl hadv
       rw [LinkEffect.advance_eq] at hadv; cases Library.ok_inj hadv
       exact ⟨hr.linkDue, hl, hr.ipClock⟩
     obtain ⟨b1, -, h⟩ := Library.bind_ok_inv h
@@ -178,7 +179,7 @@ theorem emit_lower_keeps_ready {s mid : Stack R MB} {step : tx.LowerStep} {buf o
       pop h
       obtain ⟨s1, hsync, h⟩ := Library.bind_ok_inv h
       cases (Library.ok_pair_inj h).1
-      have hl1 := link_emit_clock_le hemit hr.linkClock le_rfl
+      have hl1 := LinkLayerTop.ClockBound.emit hr.linkClock le_rfl hemit
       have hi1 : ip1.host.now.val ≤ s.last_now.val := by
         rw [ip_lower_progress_keeps_now hlp]; exact hr.ipClock
       obtain ⟨hr1, hn1⟩ := sync_link_due_keeps_ready hsync hl1 hi1
@@ -196,7 +197,7 @@ theorem emit_lower_keeps_ready {s mid : Stack R MB} {step : tx.LowerStep} {buf o
       pop h
       obtain ⟨s1, hsync, h⟩ := Library.bind_ok_inv h
       cases (Library.ok_pair_inj h).1
-      have hl1 := link_wrap_clock_le hwrap hr.linkClock le_rfl
+      have hl1 := LinkLayerTop.ClockBound.wrap hr.linkClock le_rfl hwrap
       have hi1 := ip_emit_clock_le hemit hr.ipClock le_rfl
       obtain ⟨hr1, hn1⟩ := sync_link_due_keeps_ready hsync hl1 hi1
       exact ⟨hr1, hn1⟩
@@ -283,8 +284,8 @@ private theorem asked_keeps_ready {st asked synced : Stack R MB} {link : ArrayLi
     (hr : LowerStackReady st) (hn : now.val ≤ st.last_now.val) :
     LowerStackReady synced ∧ synced.last_now = st.last_now := by
   have clock := StackEffect.Tx.ask_link (P := (·.now.val ≤ st.last_now.val)) asks hr.linkClock
-    fun _ want => link_want_clock_le want hr.linkClock hn
-  rw [← link_resolving_v6_keeps_now resolving] at clock
+    fun _ want => LinkLayerTop.ClockBound.want hr.linkClock hn want
+  rw [← LinkLayerTop.resolving_v6_same resolving] at clock
   rw [StackEffect.Tx.ask_frame asks] at sync
   exact sync_link_due_keeps_ready (s := { st with link, lookups := asked.lookups }) sync clock hr.ipClock
 
@@ -314,20 +315,20 @@ theorem prepare_tcp_eth_keeps_ready
     obtain ⟨hld, hla⟩ := send_to_keeps_due hto
     have hrL : LowerStackReady { st with link := l } :=
       ⟨by simpa [StackDueOk, hld, hla] using hr.linkDue,
-       by rw [link_send_to_keeps_now hto]; exact hr.linkClock, hr.ipClock⟩
+       by rw [LinkLayerTop.ClockBound.send_to hto]; exact hr.linkClock, hr.ipClock⟩
     exact ⟨ready_turn hrL, rfl⟩
   | @unresolved _ _ _ _ l _ _ _ hto hdef =>
     obtain ⟨hld, hla⟩ := send_to_keeps_due hto
     have hrL : LowerStackReady { st with link := l } :=
       ⟨by simpa [StackDueOk, hld, hla] using hr.linkDue,
-       by rw [link_send_to_keeps_now hto]; exact hr.linkClock, hr.ipClock⟩
+       by rw [LinkLayerTop.ClockBound.send_to hto]; exact hr.linkClock, hr.ipClock⟩
     obtain ⟨hr1, hn1⟩ := defer_tcp_eth_keeps_ready tcpMem hdef.run (ready_turn hrL) le_rfl
     exact ⟨hr1, hn1⟩
   | @refused _ _ _ _ l _ _ _ _ hto _ _ =>
     obtain ⟨hld, hla⟩ := send_to_keeps_due hto
     have hrL : LowerStackReady { st with link := l } :=
       ⟨by simpa [StackDueOk, hld, hla] using hr.linkDue,
-       by rw [link_send_to_keeps_now hto]; exact hr.linkClock, hr.ipClock⟩
+       by rw [LinkLayerTop.ClockBound.send_to hto]; exact hr.linkClock, hr.ipClock⟩
     exact ⟨ready_turn hrL, rfl⟩
   | later _ _ hw _ =>
     exact ⟨⟨hr.linkDue, hr.linkClock, by rw [ip_want_keeps_now hw]; exact hr.ipClock⟩, rfl⟩
@@ -379,7 +380,7 @@ theorem emit_tcp_eth_keeps_ready
         simp only [Std.uncurry_apply_pair] at haddr
         obtain ⟨s2, hsync, haddr⟩ := Library.bind_ok_inv haddr
         cases (Library.ok_pair_inj haddr).1
-        have hl1 := link_wrap_resolved_clock_le hlwrap hr.linkClock le_rfl
+        have hl1 := LinkLayerTop.ClockBound.wrap_resolved hr.linkClock le_rfl hlwrap
         obtain ⟨hr1, hn1⟩ := sync_link_due_keeps_ready hsync hl1 hip1
         exact ⟨hr1, hn1⟩
     split at h
@@ -481,7 +482,7 @@ theorem prepare_udp_eth_keeps_ready
     obtain ⟨hld, hla⟩ := send_to_keeps_due hto
     have hrL : LowerStackReady { st with link := l } :=
       ⟨by simpa [StackDueOk, hld, hla] using hr.linkDue,
-       by rw [link_send_to_keeps_now hto]; exact hr.linkClock, hr.ipClock⟩
+       by rw [LinkLayerTop.ClockBound.send_to hto]; exact hr.linkClock, hr.ipClock⟩
     exact ⟨ready_turn hrL, rfl⟩
   | @unresolved _ _ _ _ ip0 l _ _ hhdr hto hdef =>
     have hip0 : ip0 = st.ip := ip_header_keeps_ip hhdr
@@ -489,7 +490,7 @@ theorem prepare_udp_eth_keeps_ready
     obtain ⟨hld, hla⟩ := send_to_keeps_due hto
     have hrL : LowerStackReady { st with link := l } :=
       ⟨by simpa [StackDueOk, hld, hla] using hr.linkDue,
-       by rw [link_send_to_keeps_now hto]; exact hr.linkClock, hr.ipClock⟩
+       by rw [LinkLayerTop.ClockBound.send_to hto]; exact hr.linkClock, hr.ipClock⟩
     obtain ⟨hr1, hn1⟩ := prepare_udp_unresolved_eth_keeps_ready udpMem hdef.run (ready_turn hrL) le_rfl
     exact ⟨hr1, hn1⟩
   | @refused _ _ _ _ ip0 l _ _ _ hhdr hto _ _ =>
@@ -498,7 +499,7 @@ theorem prepare_udp_eth_keeps_ready
     obtain ⟨hld, hla⟩ := send_to_keeps_due hto
     have hrL : LowerStackReady { st with link := l } :=
       ⟨by simpa [StackDueOk, hld, hla] using hr.linkDue,
-       by rw [link_send_to_keeps_now hto]; exact hr.linkClock, hr.ipClock⟩
+       by rw [LinkLayerTop.ClockBound.send_to hto]; exact hr.linkClock, hr.ipClock⟩
     exact ⟨ready_turn hrL, rfl⟩
   | @later _ _ _ ip0 _ _ hhdr hw _ =>
     have hip0 : ip0 = st.ip := ip_header_keeps_ip hhdr
@@ -539,7 +540,7 @@ theorem emit_udp_eth_keeps_ready
     have hip1 := ip_wrap_clock_le hwrap hr.ipClock le_rfl
     pop2 h
     obtain ⟨⟨l1, _⟩, hlwrap, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-    have hl1 := link_wrap_resolved_clock_le hlwrap hr.linkClock le_rfl
+    have hl1 := LinkLayerTop.ClockBound.wrap_resolved hr.linkClock le_rfl hlwrap
     obtain ⟨⟨_, b⟩, hb, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
     obtain ⟨st1, hst1, h⟩ := Library.bind_ok_inv h
     have h1 : LowerStackReady st1 ∧ st1.last_now = st.last_now := by

@@ -44,26 +44,6 @@ inductive TransportRetryNetworkWrite (before after : Stack R MB) : Prop
       (ip : after.ip = before.ip)
       (run : linkTakes.LayerInst.want before.link before.last_now request = ok after.link)
 
-/-- Waiting and refused Link headers leave the Link state in place. -/
-theorem link_prepare_nonready_keeps_link {before after : StackDriven.LinkState}
-    {request : Frame U32}
-    {answer : layer.Sending (Std.Array U8 6#usize) SendRefusal}
-    (quiet : ∀ h, answer ≠ .Now h)
-    (returned : fictionet_layer_link.Link.prepare_header StackEffect.Tx.linkMem before request = ok (answer, after)) :
-    after = before := by
-  unfold fictionet_layer_link.Link.prepare_header at returned
-  obtain ⟨decision, _, returned⟩ := Library.bind_ok_inv returned
-  cases decision with
-  | Later | Never _ =>
-    exact (Library.ok_pair_inj returned).2.symm
-  | Now header =>
-    rcases header with ⟨len, ⟨mac, slot⟩, least⟩
-    change (if (slot != core.num.Usize.MAX) = true then _ else _) = _ at returned
-    split at returned
-    · obtain ⟨_, _, returned⟩ := Library.bind_ok_inv returned
-      exact (quiet _ (Library.ok_pair_inj returned).1.symm).elim
-    · exact (quiet _ (Library.ok_pair_inj returned).1.symm).elim
-
 abbrev TurnRelation (R MB : Usize) (TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type) :=
   iface.InterfaceOf R MB →
   sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses →

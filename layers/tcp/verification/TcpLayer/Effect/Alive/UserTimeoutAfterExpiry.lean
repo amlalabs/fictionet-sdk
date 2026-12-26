@@ -8,7 +8,8 @@ A half-open connection's user timeout that has not come when the
 retransmission timer expires has not come either once the segment is due again
 (`userTimeoutAt_after_expiry`, `idleAt_after_expiry` for the idle timer). What
 the R2 time is does not matter: the wait for the resend was over at the expiry,
-so the user timeout itself had not run out.
+so the user timeout itself had not run out. `userTimeoutAt_after_tick` says the
+same of any row, half-open or not (`TimeoutReadsKept`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -105,6 +106,51 @@ theorem userTimeoutAt_after_expiry {before after : conn.Conn B E} {now : Nat}
   · exact off
   rw [ite_eq_right (by assumption)] at ahead
   exact halfOpenUserTimeoutAt_after_expiry due ahead since limit count waits timer
+
+/-- What a tick that leaves the connection open keeps of what its user timeout
+reads. On a half-open connection, whose user timeout waits for the resend, it is
+the one it was, or the retransmission timer expired and the segment is due again. -/
+structure TimeoutReadsKept (before after : conn.Conn B E) (now : Nat) : Prop where
+  reads : userTimeoutReads after = userTimeoutReads before
+  idle : after.incarnation.idle = before.incarnation.idle
+  resend : halfOpenPassive after = true → after.incarnation.idle = .On →
+    halfOpenUserTimeoutAt after = halfOpenUserTimeoutAt before ∨
+    (before.incarnation.timers.retransmit.val ≤ now ∧ before.incarnation.timers.retransmit.val < seq.FAR.val) ∧
+    (after.incarnation.retrans.retransmissions = before.incarnation.retrans.retransmissions ∨
+      after.incarnation.retrans.retransmissions =
+        core.num.U8.saturating_add before.incarnation.retrans.retransmissions 1#u8) ∧
+    resendLeft after = false
+
+/-- A user timeout that has not come at the tick has not come after it. -/
+theorem userTimeoutAt_after_tick {before after : conn.Conn B E} {now : Nat}
+    (kept : TimeoutReadsKept before after now) (on : after.incarnation.idle = .On)
+    (waiting : undelivered after = true)
+    (ahead : (userTimeoutAt before).val < seq.FAR.val → now < (userTimeoutAt before).val)
+    (timer : after.incarnation.timers.retransmit.val < seq.FAR.val →
+      now < after.incarnation.timers.retransmit.val) :
+    (userTimeoutAt after).val < seq.FAR.val → now < (userTimeoutAt after).val := by
+  have reads := kept.reads
+  simp only [userTimeoutReads, Prod.mk.injEq] at reads
+  obtain ⟨state, opened, fin, window, una, iss, max_, answered, since, handoff, limit⟩ := reads
+  have waitingBefore : undelivered before = true := by
+    simpa only [undelivered, una, max_, handoff] using waiting
+  have halfBefore : halfOpenPassive before = halfOpenPassive after := by
+    simp only [halfOpenPassive, inSynReceived, TcpLayerReturnsToListen.returnsToListen,
+      TcpLayerReturnsToListen.openedPassive, TcpLayerReturnsToListen.noFin, state, opened, fin]
+  have same (resend : halfOpenPassive after = true → halfOpenUserTimeoutAt after = halfOpenUserTimeoutAt before) :
+      userTimeoutAt after = userTimeoutAt before := by
+    cases half : halfOpenPassive after with
+    | true =>
+      simp only [userTimeoutAt, state, window, una, iss, answered, limit, waiting, waitingBefore, halfBefore, half,
+        resend half, ↓reduceIte]
+    | false =>
+      simp only [userTimeoutAt, state, window, una, iss, answered, since, limit, waiting, waitingBefore, halfBefore,
+        half, Bool.false_eq_true, ↓reduceIte]
+  by_cases half : halfOpenPassive after = true
+  · rcases kept.resend half on with resend | ⟨due, count, again⟩
+    · rwa [same fun _ => resend]
+    · exact userTimeoutAt_after_expiry due ahead half kept.reads waitingBefore count again timer
+  · rwa [same fun is => absurd is half]
 
 /-- `userTimeoutAt_after_expiry` for the idle timer, which is the user timeout
 on a half-open connection. -/

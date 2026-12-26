@@ -96,6 +96,8 @@ private theorem addressedKeeper : Keeper (fun s => 0 < s.addresses_len.val) (mov
 
 /-- Every step of a call keeps the lookup, but an ARP packet, the notice IP takes and new addresses. -/
 theorem lookupOwedKeeper : Keeper (LookupOwed · address) (fun _ => False) False False where
+  advance _ held := ⟨linkReadyKeeper.advance trivial held.ready, neighbourReadyKeeper.advance trivial held.table,
+    held.addressed, held.owed⟩
   unch held same step := ⟨step.ready held.ready, neighbourReadyKeeper.unch held.table same (step.mono False.elim),
     addressedKeeper.unch held.addressed same step,
     held.owed_of step.notices (rowOpen_of_rows same.1)⟩

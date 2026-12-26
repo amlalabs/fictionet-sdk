@@ -1,3 +1,4 @@
+import LinkLayer.Top.SendTo
 import StackProofs.Top.Glue.PollTurnOrder
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.TcpRetry
@@ -333,28 +334,6 @@ theorem tcp_defer_eth_operations
     cases Library.ok_inj ((StackEffect.sync_link_due_run _).symm.trans synced)
     exact ⟨_, token, marked, asks, read, recorded, wrote, rfl⟩
 
-/-- A next hop that is not ready leaves the link as it was. -/
-theorem link_send_to_later {link after : StackDriven.LinkState} {request : Frame U32}
-    (ran : Link.send_to linkMem link request = ok (.Later, after)) :
-    after = link ∧ Link.prepare_header linkMem link request = ok (.Later, link) := by
-  unfold Link.send_to at ran
-  obtain ⟨⟨answer, written⟩, read, ran⟩ := Library.bind_ok_inv ran
-  cases answer <;> cases (Library.ok_pair_inj ran).1
-  obtain rfl := (Library.ok_pair_inj ran).2
-  obtain rfl := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) read
-  exact ⟨rfl, read⟩
-
-/-- A next hop the link can never reach leaves the link as it was. -/
-theorem link_send_to_never {link after : StackDriven.LinkState} {request : Frame U32} {why : SendRefusal}
-    (ran : Link.send_to linkMem link request = ok (.Never why, after)) :
-    after = link ∧ Link.prepare_header linkMem link request = ok (.Never why, link) := by
-  unfold Link.send_to at ran
-  obtain ⟨⟨answer, written⟩, read, ran⟩ := Library.bind_ok_inv ran
-  cases answer <;> cases (Library.ok_pair_inj ran).1
-  obtain rfl := (Library.ok_pair_inj ran).2
-  obtain rfl := link_prepare_nonready_keeps_link (fun _ eq => by cases eq) read
-  exact ⟨rfl, read⟩
-
 private theorem tcp_prepare_ip_retry_network_write
     {before after : Stack R MB} {host updated : fictionet_layer_tcp.Tcp TM B G C O}
     (run : tx.Stack.prepare_tcp_ip Tcp before host = ok (.Retry, after, updated)) :
@@ -371,13 +350,13 @@ private theorem tcp_prepare_eth_retry_network_write
   | later _ _ asked _ => exact .ipWant _ rfl asked
   | never _ _ _ => exact .unchanged rfl rfl
   | unresolved _ _ hop waits =>
-    obtain ⟨rfl, _⟩ := link_send_to_later hop
+    obtain ⟨rfl, _⟩ := LinkLayerTop.send_to_prepared hop
     obtain ⟨_, _, _, asks, _, _, _, rfl⟩ := tcp_defer_eth_operations waits.run
     rcases StackEffect.Tx.ask_ran asks with ⟨_, want, rfl⟩ | rfl
     · exact .linkWant _ rfl want
     · exact .unchanged rfl rfl
   | refused _ _ hop _ _ =>
-    obtain ⟨rfl, _⟩ := link_send_to_never hop
+    obtain ⟨rfl, _⟩ := LinkLayerTop.send_to_prepared hop
     exact .unchanged rfl rfl
 
 /-- Classify the Link and IP writes in an actual TCP retry, before the

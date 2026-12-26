@@ -1,4 +1,5 @@
 import LinkLayer.Top.Address4
+import LinkLayer.Top.Address6
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
@@ -21,10 +22,6 @@ set_option autoImplicit false
 open LinkLayerForm
 
 namespace StackGlue.Poll
-
-/-- The IPv6 address rows the Link holds, in their order. -/
-def heldOwn (link : StackDriven.LinkState) : List nd.Own :=
-  link.nd.own.val.take link.nd.own_len.val
 
 /-- The IPv6 addresses the configuration asks for, in their order. -/
 def asked6 (addrs6 : Array Cidr6 8#usize) (len6 : Usize) : List U128 :=

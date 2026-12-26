@@ -30,9 +30,94 @@ theorem deferRow_timers (arm : output.Conn.arm_deferred_first iR iM eR eM row pl
   obtain rfl := Library.ok_inj (run.symm.trans arm)
   rw [deferRow_eq]
   have inputs' := And.intro inputs.keep_alive_ms (And.intro inputs.user_timeout_ms inputs.clocks)
-  rcases shape with rfl | ⟨empty, _, _, _, rfl, _, settled⟩
+  rcases shape with rfl | ⟨_, _, deadline, wake, rfl, _, settled⟩
   · exact held.waited.putOff true ⟨inputs'.1, inputs'.2.1, inputs'.2.2⟩
-  · exact (held.firstArm _ _ _ _ empty settled).waited.putOff true ⟨inputs'.1, inputs'.2.1, inputs'.2.2⟩
+  · let set : conn.Conn B E := { row with
+      incarnation.retrans := { row.incarnation.retrans with
+        retry_since := now
+        r1_advised := false
+        retransmissions := 0#u8
+        first_handoff := .Deferred
+        probe_since := if row.incarnation.send.una != row.incarnation.send.iss then
+          if row.incarnation.send.window = 0#u64 then now else row.incarnation.retrans.probe_since
+          else row.incarnation.retrans.probe_since }
+      incarnation.timers := { row.incarnation.timers with
+        persist := TcpEffect.armDeferredPersist row now, retransmit := deadline, wake := wake } }
+    let w := TcpEffect.waitedRow (TcpEffect.rearmed set)
+    have hw : RowTimers w := (held.firstArm _ _ _ _ inputs settled).waited
+    by_cases hrearm : TcpEffect.rearms w = true
+    · have on : row.incarnation.idle = .On := by
+        cases hi : row.incarnation.idle with
+        | On => rfl
+        | Off =>
+          have hwo : w.incarnation.idle = .Off := hi
+          simp only [TcpEffect.rearms, TcpLayerIdleOn.idleOn, hwo, Bool.and_false, Bool.false_eq_true] at hrearm
+      have h0 : RowTimers { TcpEffect.putOff true (TcpEffect.waitedRow row) with owes := false } :=
+        held.waited.putOff true ⟨inputs'.1, inputs'.2.1, inputs'.2.2⟩
+      let base := { TcpEffect.putOff true (TcpEffect.waitedRow row) with owes := false }
+      let p' := (TcpEffect.waitTimers (TcpEffect.rearmed set)).persist
+      let w' := TcpEffect.wakeOf { base.incarnation.timers with persist := p', retransmit := deadline }
+      have hy := h0.firstArm set.incarnation.retrans p' deadline w'
+        ⟨inputs'.1, inputs'.2.1, inputs'.2.2⟩ (TcpEffect.wakeOf_val _)
+      have hrearm0 : TcpEffect.rearms (TcpEffect.waitedRow row) = true := hrearm
+      have hwt : w = TcpEffect.rearmed set := by
+        unfold w TcpEffect.waitedRow
+        rw [TcpEffect.waitTimers_deferred rfl]
+      let rhsIn : conn.Conn B E := { base with
+        incarnation.retrans := set.incarnation.retrans
+        incarnation.timers := { base.incarnation.timers with
+          persist := p', retransmit := deadline, wake := w' } }
+      let lhsIn : conn.Conn B E := TcpEffect.marked true (TcpEffect.armed set)
+      have eq : { TcpEffect.putOff true w with owes := false } = TcpEffect.rearmed rhsIn := by
+        have hsetOn : TcpLayerIdleOn.idleOn set = true := by
+          change (match row.incarnation.idle with | .Off => false | .On => true) = true; rw [on]
+        have hrhsOn : TcpLayerIdleOn.idleOn rhsIn = true := by
+          change (match row.incarnation.idle with | .Off => false | .On => true) = true; rw [on]
+        have hka : TcpEffect.keepAliveAt lhsIn = TcpEffect.keepAliveAt rhsIn := by
+          apply UScalar.eq_of_val_eq
+          rw [TcpLayerTopTimersTickRow.keepAliveAt_val_eq, TcpLayerTopTimersTickRow.keepAliveAt_val_eq]
+          dsimp only [lhsIn, rhsIn, base]
+          rw [TcpEffect.putOff_armed true hrearm0]
+          rfl
+        have hut : TcpEffect.userTimeoutAt lhsIn = TcpEffect.userTimeoutAt rhsIn := by
+          apply UScalar.eq_of_val_eq
+          rw [TcpLayerTopTimersTickRow.userTimeoutAt_val_eq lhsIn (fun f => (inputs.clocks f).1),
+            TcpLayerTopTimersTickRow.userTimeoutAt_val_eq rhsIn (fun f => (inputs.clocks f).1)]
+          dsimp only [lhsIn, rhsIn, base]
+          rw [TcpEffect.putOff_armed true hrearm0]
+          rfl
+        have hidle : TcpEffect.idleAt lhsIn = TcpEffect.idleAt rhsIn := by
+          unfold TcpEffect.idleAt; rw [hka, hut]
+        have hwake : TcpEffect.wakeOf { lhsIn.incarnation.timers with idle := TcpEffect.idleAt lhsIn } =
+            TcpEffect.wakeOf { rhsIn.incarnation.timers with idle := TcpEffect.idleAt rhsIn } := by
+          unfold TcpEffect.wakeOf
+          rw [hidle]
+          dsimp only [lhsIn, rhsIn, base, p']
+          rw [TcpEffect.putOff_armed true hrearm0, TcpEffect.waitTimers_deferred rfl]
+          rcases TcpEffect.waitTimers_cases row with hwt0 | ⟨-, -, -, hwt0⟩ <;>
+            simp only [TcpEffect.waitedRow, hwt0] <;> rfl
+        rw [TcpEffect.putOff_armed true hrearm, hwt, TcpEffect.rearmed_on hsetOn, TcpEffect.rearmed_on hrhsOn]
+        change { TcpEffect.armed lhsIn with owes := false } = TcpEffect.armed rhsIn
+        unfold TcpEffect.armed
+        rw [hwake, hka, hut, hidle]
+        dsimp only [lhsIn, rhsIn, base, p']
+        rw [TcpEffect.putOff_armed true hrearm0, TcpEffect.waitTimers_deferred rfl]
+        rcases TcpEffect.waitTimers_cases row with hwt0 | ⟨-, -, -, hwt0⟩ <;>
+          simp only [TcpEffect.waitedRow, hwt0] <;> rfl
+      rw [eq]
+      exact hy
+    · have hkeep : TcpEffect.rearms w = false := Bool.eq_false_iff.mpr hrearm
+      have exact_ := putOff_exact true (row := w) (fun four => (inputs.clocks four).1)
+        ⟨hw.idle_deadlines_exact.1, fun o => ⟨(hw.idle_deadlines_exact.2.2.1 o).1,
+          (hw.idle_deadlines_exact.2.2.1 o).2.1⟩, hw.idle_deadlines_exact.2.2.2.1⟩
+      have wakeEq := putOff_wake true hw.timers_wake_eq
+      have ready := putOff_ready true w
+      rw [TcpEffect.putOff_marked true hkeep] at exact_ wakeEq ready ⊢
+      exact ⟨hw.user_timeout_valid, hw.idle_positive_and_eligible,
+        ⟨exact_.1, hw.idle_deadlines_exact.2.1,
+          fun o => ⟨(exact_.2.1 o).1, (exact_.2.1 o).2, (hw.idle_deadlines_exact.2.2.1 o).2.2⟩,
+          exact_.2.2, hw.idle_deadlines_exact.2.2.2.2.frame rfl rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
+            (ready := fun _ _ => ready)⟩, wakeEq⟩
 
 private theorem deferRow_kept (arm : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) :
     (deferRow armed).now = row.now ∧ (deferRow armed).send = row.send ∧

@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollEgressLinkClockLeaves
+import CallTime
+import RfcRefines
 import StackProofs.Top.Glue.PollNativeV4Slot
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
@@ -31,6 +32,14 @@ local macro "pop" h:ident : tactic =>
 
 local macro "pop2" h:ident : tactic =>
   `(tactic| (obtain ⟨⟨_, _⟩, _, $h⟩ := Library.bind_ok_inv $h; simp only [Std.uncurry_apply_pair] at $h:ident))
+
+/-- The time of a call is never after the time it was told. -/
+theorem call_time_val_le {now t : U64}
+    (h : fictionet_core.layer.call_time now = ok t) : t.val ≤ now.val := by
+  rw [Machines.call_time_eq] at h
+  cases Library.ok_inj h
+  rw [Machines.callNow_val]
+  exact Nat.min_le_left _ _
 
 private theorem ip_host_tick_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

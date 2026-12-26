@@ -13,6 +13,7 @@ set_option autoImplicit false
 namespace LinkLayerArp
 
 theorem emptyClearedKeeper : Keeper fun s => EmptyCleared s.neighbours where
+  advance _ h := h
   unch h same _ := by rw [same.1]; exact h
   dfs h run := h.destination run
   resolve4 h _ run := h.resolve4 run

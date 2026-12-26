@@ -85,7 +85,6 @@ theorem NoneDue.send_to {answer : SendTo} (none_ : NoneDue s t) (sent : Link.sen
 /-- A neighbour whose entry was STALE starts its DELAY now; its timer is after the clock. -/
 theorem NoneDue.wrap_resolved {mac : Std.Array U8 6#usize} {out out' : Slice U8} (none_ : NoneDue s t)
     (run : Link.wrap_resolved Mem s t rq mac out = ok (s', out')) : NoneDue s' t := by
-  have step := LinkLayerArp.wrap_resolved_step_kept run
   cases (LinkEffect.wrap_resolved_effect Mem _ _ _ _ _ _).mp run with
   | bare | v4 => exact none_
   | v6 _ _ wrapped =>
@@ -99,8 +98,9 @@ theorem NoneDue.wrap_resolved {mac : Std.Array U8 6#usize} {out out' : Slice U8}
       unfold LinkEffect.advancedLink LinkEffect.advancedNow
       rw [Machines.callNow_callNow, ite_eq_right (by scalar_tac)]
     rw [still] at sent
+    have step := LinkLayerArp.sending6_step_kept sent
     obtain ⟨kept, ahead⟩ := LinkEffect.link_sending6_preserves_quiet_fields owed sent
-    refine ⟨le.trans step.clock.not_back, kept.owed_len ▸ owed, fun up => ?_⟩
+    refine ⟨kept.now ▸ le, kept.owed_len ▸ owed, fun up => ?_⟩
     have none_up := step.notices
     obtain ⟨early, arp, due⟩ := later (UScalar.eq_of_val_eq (by rw [up] at none_up; scalar_tac))
     rw [← kept.now, ← kept.arp_due]

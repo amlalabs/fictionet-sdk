@@ -265,7 +265,7 @@ theorem stack_configure_link_preserves_linkClockRel_from_lag {R MB : Usize}
 /-- The IPv6 address rows of a Link under `LinkClockRel`. -/
 theorem _root_.LinkLayerForm.LinkClockRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
     {targetClock : U64} {l : List LinkConfigEv} {h : LinkCrossed} (rel : LinkClockRel c₀ s targetClock l h) :
-    s.nd.own_len.val ≤ 4 ∧ ((heldOwn s).map nd.Own.address).Nodup := by
+    s.nd.own_len.val ≤ 4 ∧ ((LinkAddress6.held6 s).map nd.Own.address).Nodup := by
   obtain ⟨_, body⟩ := rel
   exact ⟨body.at_target.inv.own_len_le, body.at_target.inv.own_nodup⟩
 

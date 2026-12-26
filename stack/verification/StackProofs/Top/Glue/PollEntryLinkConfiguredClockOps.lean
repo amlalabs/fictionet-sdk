@@ -2,10 +2,10 @@ import StackProofs.Top.Glue.PollConfigureLinkClockRel
 import StackProofs.Effect.Tx.PrepareLowerIdle
 import StackProofs.Effect.Stack.SyncLinkDue
 import LinkLayer.Effect.Pull
-import LinkLayer.Effect.Told
 import LinkLayer.Top.Form.Ethernet.Calls
 import LinkLayer.Top.Form.Ethernet.Prepare
 import LinkLayer.Top.LimitKept
+import LinkLayer.Top.ReachedClock
 import StackProofs.Top.Glue.PollRelation
 
 /-! # Native Link `.request6` chronology and fused Link-crossing recovery receipts
@@ -105,23 +105,7 @@ theorem stack_configure_link_chronology {R MB : Usize}
           exact LinkClockRel.to_linkConfigRel ⟨cs', body'⟩ (hNowEq.trans hTcEq.symm)
       pending_reports := ⟨cs', body', LinkClockRel.pending_reports_eq body'⟩ }⟩
 
-/-! ## Section 2: Clock-agreement helpers for advancing Link operations -/
-
-private theorem link_advance_eq_at_target
-    {s : StackDriven.LinkState} {targetClock pollNow : U64}
-    (hle : s.now.val ≤ targetClock.val)
-    (hreach : targetClock.val ≤ (Machines.callNow pollNow).val) :
-    Link.advance Mem s pollNow = Link.advance Mem { s with now := targetClock } pollNow :=
-  (LinkEffect.advance_told Mem (le_trans hle hreach)).trans
-    (LinkEffect.advance_told Mem (s := { s with now := targetClock }) hreach).symm
-
-private theorem link_prepare_eq_at_target
-    {s : StackDriven.LinkState} {targetClock pollNow : U64}
-    (hle : s.now.val ≤ targetClock.val)
-    (hreach : targetClock.val ≤ (Machines.callNow pollNow).val) :
-    linkLayer.prepare s pollNow = linkLayer.prepare { s with now := targetClock } pollNow :=
-  (LinkEffect.prepare_told Mem (le_trans hle hreach)).trans
-    (LinkEffect.prepare_told Mem (s := { s with now := targetClock }) hreach).symm
+/-! ## Section 2: The stack's lower prepare at the staged Link clock -/
 
 /-- Link/IP prepare agrees with the target-clock view once its first
 Link prepare reads a clock at or beyond the staged target. -/
@@ -132,7 +116,7 @@ theorem chain_prepare_eq_at_link_target
     StackDriven.Prepare.chainPrepare R MB network now =
       StackDriven.Prepare.chainPrepare R MB
         { network with lower := { network.lower with now := targetClock } } now := by
-  have linkEq := link_prepare_eq_at_target (s := network.lower) clock reached
+  have linkEq := ReachedClock.prepare (s := network.lower) clock reached
   unfold StackDriven.Prepare.chainPrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
   change StackDriven.Prepare.linkTakes.LayerInst.prepare network.lower now =
     StackDriven.Prepare.linkTakes.LayerInst.prepare { network.lower with now := targetClock } now at linkEq
@@ -146,12 +130,12 @@ theorem stack_prepare_lower_eq_at_link_target
     (reached : targetClock.val ≤ (Machines.callNow s.last_now).val) :
     tx.Stack.prepare_lower s =
       tx.Stack.prepare_lower { s with link := { s.link with now := targetClock } } := by
-  have prepareEq := link_prepare_eq_at_target (s := s.link) clock reached
+  have prepareEq := ReachedClock.prepare (s := s.link) clock reached
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
       Mem s.link s.last_now =
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
       Mem { s.link with now := targetClock } s.last_now at prepareEq
-  have advanceEq := link_advance_eq_at_target (s := s.link) clock reached
+  have advanceEq := ReachedClock.advance (s := s.link) clock reached
   unfold tx.Stack.prepare_lower tx.Stack.needs_link_drain tx.Stack.prepare_lower_link tx.Stack.prepare_link
   simp only [prepareEq, advanceEq]
 
@@ -167,58 +151,6 @@ theorem lower_step_eq_at_link_target
         { s with link := { s.link with now := targetClock } } timestamp dev := by
   unfold iface.egress.InterfaceOf.lower_step
   rw [stack_prepare_lower_eq_at_link_target s clock reached]
-
-private theorem link_arrive_of_target
-    {s : StackDriven.LinkState} {targetClock pollNow : U64}
-    (hmed : s.medium = .Ethernet)
-    (hle : s.now.val ≤ targetClock.val)
-    (hreach : targetClock.val ≤ (Machines.callNow pollNow).val)
-    {below : fictionet_interface_frames.Wire (Slice U8)}
-    {res : LinkEffect.ArriveOut _ _ _ _ _ _ _ _ _}
-    (harr : linkTakes.arrive { s with now := targetClock } pollNow below = ok res) :
-    linkTakes.arrive s pollNow below = ok res := by
-  have hadv {now1 : U64} (htime : fictionet_core.layer.call_time pollNow = ok now1) :
-      Link.advance Mem { s with medium := .Ethernet } now1 =
-        Link.advance Mem { { s with now := targetClock } with medium := .Ethernet } now1 := by
-    rw [Machines.call_time_eq, ok.injEq] at htime
-    subst htime
-    exact link_advance_eq_at_target (s := { s with medium := .Ethernet }) hle
-      (by rw [Machines.callNow_callNow]; exact hreach)
-  apply (LinkEffect.arrive_effect Mem s pollNow below res).mpr
-  cases (LinkEffect.arrive_effect Mem { s with now := targetClock } pollNow below res).mp harr with
-  | overLimitIp _ bare _ => rw [hmed] at bare; cases bare
-  | ip _ bare _ _ => rw [hmed] at bare; cases bare
-  | overLimitEth time _ adv over => exact .overLimitEth time hmed ((hadv time).trans adv) over
-  | fast4 time _ adv fits fast data => exact .fast4 time hmed ((hadv time).trans adv) fits fast data
-  | short time _ adv fits fast short run => exact .short time hmed ((hadv time).trans adv) fits fast short run
-  | eth time _ adv fits run fast long => exact .eth time hmed ((hadv time).trans adv) fits run fast long
-
-private theorem link_want_eq_at_target
-    {s : StackDriven.LinkState} {targetClock pollNow : U64}
-    (hmed : s.medium = .Ethernet)
-    (hle : s.now.val ≤ targetClock.val)
-    (hreach : targetClock.val ≤ (Machines.callNow pollNow).val)
-    (rq : fictionet_interface_packets.Frame U32) :
-    linkLayer.want s pollNow rq = linkLayer.want { s with now := targetClock } pollNow rq := by
-  have hnow_eq : LinkEffect.advancedNow s.now pollNow = LinkEffect.advancedNow targetClock pollNow :=
-    congrArg Link.now (Library.ok_inj ((LinkEffect.advance_eq Mem s pollNow).symm.trans
-      ((link_advance_eq_at_target hle hreach).trans
-        (LinkEffect.advance_eq Mem { s with now := targetClock } pollNow))))
-  cases hhop : rq.next_hop with
-  | V4 hop => rw [want_v4_eq hmed hhop, want_v4_eq (s := { s with now := targetClock }) hmed hhop, hnow_eq]
-  | V6 hop => rw [want_v6_eq hmed hhop, want_v6_eq (s := { s with now := targetClock }) hmed hhop, hnow_eq]
-
-private theorem link_call_eq_at_target
-    {s : StackDriven.LinkState} {targetClock pollNow : U64}
-    (hle : s.now.val ≤ targetClock.val)
-    (hreach : targetClock.val ≤ (Machines.callNow pollNow).val)
-    (call : fictionet_interface_packets.LinkCall) :
-    linkApi.call s pollNow call = linkApi.call { s with now := targetClock } pollNow call := by
-  have hadvEq := link_advance_eq_at_target hle hreach
-  change fictionet_layer_link.Link.call Mem s pollNow call =
-    fictionet_layer_link.Link.call Mem { s with now := targetClock } pollNow call
-  unfold fictionet_layer_link.Link.call
-  rw [hadvEq]
 
 /-! ## Section 3: Fused next-Link-crossing recovery receipts (full configured `MeetsRfc`) -/
 
@@ -257,7 +189,7 @@ theorem linkClockRel_arrive_recovers_meets {c₀ : _root_.Link.Calls.Config}
   have hmed : s.medium = .Ethernet := body.at_target.inv.medium
   obtain ⟨a, s', harr, hhands, hdisj⟩ :=
     linkConfigRel_arrive_spec pollNow below ⟨cs, body.at_target⟩ fits
-  refine ⟨a, s', link_arrive_of_target hmed body.clock_le hreach harr, hhands, ?_⟩
+  refine ⟨a, s', ReachedClock.arrive body.clock_le hreach hmed harr, hhands, ?_⟩
   rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf, -⟩ | ⟨rfl, howes, -, hctrl, es, hr, hat, hon, -⟩
   · refine Or.inl ⟨es, hr, hat, hon, hhe, fun x up why back => ?_⟩
     obtain ⟨s'', es', refused, rel, at_time, on_time, -⟩ := hrf x up why back
@@ -265,7 +197,7 @@ theorem linkClockRel_arrive_recovers_meets {c₀ : _root_.Link.Calls.Config}
   · right
     refine ⟨rfl, ?_, hctrl, es, hr, hat, hon⟩
     rcases howes with ⟨hd, s1, hp⟩ | ⟨s1, hunb, hd, s2, hp⟩
-    · left; exact ⟨hd, s1, (link_prepare_eq_at_target body.clock_le hreach).trans hp⟩
+    · left; exact ⟨hd, s1, (ReachedClock.prepare body.clock_le hreach).trans hp⟩
     · right
       have hunb_t := LinkEffect.unblocked_eq Mem { s with now := targetClock }
       cases Library.ok_inj (hunb.symm.trans hunb_t)
@@ -273,7 +205,7 @@ theorem linkClockRel_arrive_recovers_meets {c₀ : _root_.Link.Calls.Config}
           { { s with deferred := .Never } with now := targetClock } := rfl
       rw [hEq_def] at hp
       exact ⟨{ s with deferred := .Never }, LinkEffect.unblocked_eq Mem s, hd, s2,
-        (link_prepare_eq_at_target (s := { s with deferred := .Never }) body.clock_le hreach).trans hp⟩
+        (ReachedClock.prepare (s := { s with deferred := .Never }) body.clock_le hreach).trans hp⟩
 
 /-- **Fused Operation B (`pull_phase` / `linkTakes.pull`):** at any `pollNow`
 with `targetClock ≤ callNow pollNow`:
@@ -317,7 +249,7 @@ theorem linkClockRel_pull_recovers_meets {c₀ : _root_.Link.Calls.Config}
     have hadv_eq : LinkEffect.advancedLink s pollNow =
         LinkEffect.advancedLink { s with now := targetClock } pollNow :=
       Library.ok_inj ((LinkEffect.advance_eq Mem s pollNow).symm.trans
-        ((link_advance_eq_at_target body.clock_le hreach).trans
+        ((ReachedClock.advance body.clock_le hreach).trans
           (LinkEffect.advance_eq Mem { s with now := targetClock } pollNow)))
     have hpull_s : linkTakes.pull s pollNow = ok (p, s') := by
       change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
@@ -397,7 +329,7 @@ theorem linkClockRel_prepare_recovers_meets {c₀ : _root_.Link.Calls.Config}
             (linkConfigRfc c₀).Recoverable (l ++ es) ((linkConfigRfc c₀).latest (l ++ es)) →
             (linkConfigRfc c₀).Finished (l ++ es))) := by
   obtain ⟨cs, body⟩ := rel
-  have hprepEq := link_prepare_eq_at_target body.clock_le hreach
+  have hprepEq := ReachedClock.prepare body.clock_le hreach
   obtain ⟨o, s', es, hprep, hrel', hat, hsome, hnone, -⟩ :=
     linkConfigRel_prepare_spec LinkLayerNdBridge.topDeps pollNow ⟨cs, body.at_target⟩
   have hprep_s : linkLayer.prepare s pollNow = ok (o, s') := hprepEq.trans hprep
@@ -561,7 +493,7 @@ theorem linkClockRel_want_recovers_meets {c₀ : _root_.Link.Calls.Config}
         ((linkConfigRfc c₀).clock l pollNow) ((linkConfigRfc c₀).clock l pollNow) := by
   obtain ⟨cs, body⟩ := rel
   have hmed : s.medium = .Ethernet := body.at_target.inv.medium
-  have hEq := link_want_eq_at_target hmed body.clock_le hreach rq
+  have hEq := ReachedClock.want body.clock_le hreach hmed rq
   obtain ⟨s', es, hw, hrel', hat, hon, -⟩ := linkConfigRel_want_spec pollNow rq ⟨cs, body.at_target⟩
   exact ⟨s', es, hEq.trans hw, hrel', hat, hon⟩
 
@@ -578,7 +510,7 @@ theorem linkClockRel_call_recovers_meets {c₀ : _root_.Link.Calls.Config}
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
         ((linkConfigRfc c₀).clock l pollNow) ((linkConfigRfc c₀).clock l pollNow) := by
   obtain ⟨cs, body⟩ := rel
-  have hEq := link_call_eq_at_target body.clock_le hreach call
+  have hEq := ReachedClock.call body.clock_le hreach call
   obtain ⟨x, s', es, hc, hrel', hat, hon, -⟩ :=
     linkConfigRel_call_spec pollNow call trivial ⟨cs, body.at_target⟩
   exact ⟨x, s', es, hEq.trans hc, hrel', hat, hon⟩

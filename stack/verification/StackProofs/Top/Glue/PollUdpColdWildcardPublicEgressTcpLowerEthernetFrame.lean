@@ -1,3 +1,4 @@
+import LinkLayer.Top.Written
 import StackProofs.Lemmas.SliceParts
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressTcpLowerLength
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressEthernetFrame
@@ -181,7 +182,7 @@ theorem emit_tcp_eth_written {mem : fictionet_layer_tcp.memory.Memory T B G C O}
       obtain ⟨⟨self, out₃⟩, middle, rest⟩ := Library.bind_ok_inv afterIp
       obtain ⟨⟨link, linkWire⟩, linkRun, middle⟩ := Library.bind_ok_inv middle
       simp only [uncurry_apply_pair, StackEffect.sync_link_due_eq] at middle
-      have linkLen : linkWire.val.length = plan.total.val := (link_wrap_resolved_length linkRun).trans framedLen
+      have linkLen : linkWire.val.length = plan.total.val := (LinkLayerTop.Written.wrap_resolved linkRun).length.trans framedLen
       have wrote := back₃ linkWire (by
         change linkWire.val.length = _
         rw [linkLen, ← framedVal, framedLen])
@@ -220,7 +221,7 @@ theorem EthernetTcpWritten.behind {mem : fictionet_layer_tcp.memory.Memory T B G
     (written : EthernetTcpWritten mem s s' host host' plan buf out w) (total : 14 ≤ plan.total.val) :
     w.framed.length = plan.total.val ∧ w.framed.val.drop 14 = w.ipWire.val := by
   have all : w.framed.length = plan.total.val :=
-    (link_wrap_resolved_length written.link).symm.trans written.linkLength
+    (LinkLayerTop.Written.wrap_resolved written.link).length.symm.trans written.linkLength
   refine ⟨all, ?_⟩
   have sizes := congrArg List.length written.framed
   have inner : w.ipWire.val.length = plan.total.val - 14 := written.ipLength.trans written.packetLength

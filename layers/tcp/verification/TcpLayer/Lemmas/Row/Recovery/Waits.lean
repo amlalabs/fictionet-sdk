@@ -40,9 +40,9 @@ theorem RowRecovery.waits {Bf Rn : Type}
       | None => rfl
       | Deferred => exact absurd (TcpEffect.undelivered_iff.mpr (.inr held)) (Bool.eq_false_iff.mp idle)
     have empty := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four issUna unaMax flight
-    rw [if_neg sent] at empty
+    rw [ite_eq_right sent] at empty
     unfold earliestRtoPosition
-    rw [none_ quiet]
-    simpa using empty
+    rw [none_ quiet, show earliestOutstanding inc.agreed (proj (entries inc.log)) = none from empty]
+    rfl
 
 end TcpLayerTopRowRecovery

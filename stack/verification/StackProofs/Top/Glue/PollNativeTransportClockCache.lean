@@ -377,7 +377,7 @@ theorem prepare_udp_eth_header_sites
       LowerStackReady { st with link := link, turn := turn } := by
     obtain ⟨hld, hla⟩ := send_to_keeps_due hto
     exact ⟨by simpa [StackDueOk, hld, hla] using ready.lowerReady.linkDue,
-      by rw [link_send_to_keeps_now hto]; exact ready.lowerReady.linkClock, ready.lowerReady.ipClock⟩
+      by rw [LinkLayerTop.ClockBound.send_to hto]; exact ready.lowerReady.linkClock, ready.lowerReady.ipClock⟩
   cases StackEffect.Tx.PrepareUdpEth.of_run h with
   | idle _ => exact ⟨[], by simp, fun _ => rfl, fun _ hc => (by cases hc), rfl, ready⟩
   | emit _ now hto _ _ =>

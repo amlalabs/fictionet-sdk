@@ -1,115 +1,17 @@
-import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedWrites
+import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedOctets
+import LinkLayer.Top.Written
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressTcpLowerEthernetFrame
-import Batteries.Tactic.OpenPrivate
 import StackProofs.Effect.Tx.PrepareTcpEth
 import StackProofs.Effect.Tx.SendTcpEth
 
-/-! # The native branch that writes a frame, and its source
-
-A frame is told by the branch of the native call that wrote it, and not by its octets:
-it may be equal to what the buffer held before. Each branch writes the station address
-set then. -/
+/-! # The source of a TCP frame the stack writes itself -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
 open LinkEffect LinkLayerState
-open private write_nd_ready_head write_arp_head from StackProofs.Top.Glue.PollPublicLinkStationAddressReachedWrites
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-local notation "native_emit" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem
-local notation "native_wrap" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem
-
-/-- One frame a call of the Link wrote, with the branch that wrote it. -/
-inductive StationPublish (link : ArrayLink) : ArrayLink → Slice U8 → Prop where
-  /-- `emit`, with a reply or an advertisement owed. -/
-  | owed {now : U64} {before octets : Slice U8} {after : ArrayLink} (owes : link.owed_len ≠ 0#usize)
-      (ran : native_emit link now before = ok (after, octets)) : StationPublish link after octets
-  /-- `emit`, with nothing owed and a Neighbor Discovery message ready. -/
-  | discovery {now : U64} {before octets : Slice U8} {after : ArrayLink}
-      (wrote : discovery.Link.write_nd_ready Mem (advancedLink link now) (advancedLink link now).now before =
-        ok (true, after, octets)) : StationPublish link after octets
-  /-- `emit`, with an ARP request to send. -/
-  | request {now : U64} {before octets : Slice U8} {after : ArrayLink} {place count : Usize}
-      (next : Link.wanted Mem (advancedLink link now) (advancedLink link now).now = ok place)
-      (rows : Link.neighbours_len Mem (advancedLink link now) = ok count) (asks : place ≠ count)
-      (ran : Link.write_request Mem (advancedLink link now) before = ok (after, octets)) :
-      StationPublish link after octets
-  /-- The header before an IP packet, to a neighbour the Link found. -/
-  | wrap {now : U64} {request : fictionet_interface_packets.Frame U32} {neighbour : Std.Array U8 6#usize}
-      {before octets : Slice U8} {found after : ArrayLink} (ethernet : found.medium = .Ethernet)
-      (same : found.address = link.address)
-      (ran : Link.wrap_resolved Mem found now request neighbour before = ok (after, octets)) :
-      StationPublish link after octets
-
-theorem StationPublish.source {link after : ArrayLink} {octets : Slice U8} (wrote : StationPublish link after octets) :
-    frameSource octets = link.address.val := by
-  cases wrote with
-  | owed owes ran => exact emit_owed_station owes ran
-  | discovery wrote =>
-    rcases write_nd_ready_head wrote with ⟨_, source⟩ | ⟨no, _⟩
-    · exact source
-    · cases no
-  | request next rows asks ran =>
-    unfold Link.write_request at ran
-    rw [next, Std.bind_ok, rows, Std.bind_ok, ite_eq_right asks] at ran
-    iterate 7 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, arp, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    rw [← (Library.ok_pair_inj ran).2]
-    exact write_arp_head arp
-  | wrap ethernet same ran => rw [wrap_resolved_station ethernet ran, same]
-
-/-- `emit` writes by one of these branches, or there is nothing to send: nothing owed, no message
-ready and no request due. Then the buffer is as it was. -/
-theorem emit_publishes {link after : ArrayLink} {now : U64} {before octets : Slice U8}
-    (ran : native_emit link now before = ok (after, octets)) :
-    StationPublish link after octets ∨
-      (octets = before ∧ link.owed_len = 0#usize ∧
-        discovery.Link.write_nd_ready Mem (advancedLink link now) (advancedLink link now).now before =
-          ok (false, advancedLink link now, before) ∧
-        ∃ place, Link.wanted Mem (advancedLink link now) (advancedLink link now).now = ok place ∧
-          Link.neighbours_len Mem (advancedLink link now) = ok place) := by
-  by_cases owes : link.owed_len = 0#usize
-  swap
-  · exact .inl (.owed owes ran)
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at ran
-  rw [advance_eq, Std.bind_ok, ite_eq_left (show (advancedLink link now).owed_len = 0#usize from owes)] at ran
-  obtain ⟨⟨wrote, mid, out1⟩, ready, ran⟩ := Library.bind_ok_inv ran
-  simp only [Std.uncurry_apply_pair] at ran
-  rcases write_nd_ready_head ready with ⟨rfl, _⟩ | ⟨rfl, rfl, rfl⟩
-  · simp only [↓reduceIte] at ran
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-    exact .inl (.discovery ready)
-  · simp only [Bool.false_eq_true, ↓reduceIte] at ran
-    have again := ran
-    unfold Link.write_request at again
-    obtain ⟨place, next, again⟩ := Library.bind_ok_inv again
-    obtain ⟨count, rows, again⟩ := Library.bind_ok_inv again
-    by_cases asks : place = count
-    · rw [ite_eq_left asks] at again
-      exact .inr ⟨(Library.ok_pair_inj again).2.symm, owes, ready, place, next, asks ▸ rows⟩
-    · exact .inl (.request next rows asks ran)
-
-/-- On Ethernet `wrap` writes the header, or the Link has no neighbour for the hop. -/
-theorem wrap_publishes {link after : ArrayLink} {now : U64} {request : fictionet_interface_packets.Frame U32}
-    {before octets : Slice U8} (ethernet : link.medium = .Ethernet)
-    (ran : native_wrap link now request before = ok (after, octets)) :
-    StationPublish link after octets ∨
-      (octets = before ∧ Link.destination_for_send Mem link request.next_hop = ok (none, after)) := by
-  have same : { link with medium := .Ethernet } = link := by rw [← ethernet]
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap at ran
-  simp only [ethernet, Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, same] at ran
-  obtain ⟨⟨found, mid⟩, asked, ran⟩ := Library.bind_ok_inv ran
-  simp only [Std.uncurry_apply_pair] at ran
-  cases found with
-  | none =>
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-    exact .inr ⟨rfl, asked⟩
-  | some neighbour =>
-    have later := LinkLayerTop.StationLater.destination_for_send asked
-    exact .inl (.wrap (later.medium.trans ethernet) later.address ran)
 
 variable {R MB : Usize}
 
@@ -131,14 +33,9 @@ theorem prepare_tcp_eth_plan {M B G C O : Type} {memory : fictionet_layer_tcp.me
     have two := UScalar.add_equiv hdrLen asks.len
     rw [second] at two
     have head : HEADER.val = 14 := by simp [HEADER]
-    have keeps : link.address = stack.link.address ∧ link.medium = stack.link.medium := by
-      have again := asked
-      unfold Link.send_to at again
-      obtain ⟨⟨planned, next⟩, prepared, _⟩ := Library.bind_ok_inv again
-      cases (Library.ok_pair_inj ((send_to_header Mem _ _ planned next prepared).1.symm.trans asked)).2
-      rcases prepare_header_frame Mem _ _ _ planned prepared with rfl | ⟨slot, remember⟩
-      · exact ⟨rfl, rfl⟩
-      · rw [remember.frame]; exact ⟨rfl, rfl⟩
+    have keeps : link.address = stack.link.address ∧ link.medium = stack.link.medium :=
+      have later := LinkLayerTop.StationLater.send_to asked
+      ⟨later.address, later.medium⟩
     have h1 := one.2.1
     have h2 := two.2.1
     refine ⟨⟨by dsimp only; omega, by dsimp only; omega, ?_⟩, keeps⟩
@@ -155,7 +52,7 @@ theorem emit_tcp_eth_source {M B G C O : Type} {memory : fictionet_layer_tcp.mem
     (ran : tx.Stack.emit_tcp_eth memory stack tcp plan buffer = ok (after, tcp', octets)) :
     frameSource octets = stack.link.address.val := by
   obtain ⟨w, written⟩ := emit_tcp_eth_written ethernet fits.header fits.packet fits.frame room ran
-  rw [← wrap_resolved_station ethernet written.link]
+  rw [← (LinkLayerTop.Written.resolved_ethernet ethernet written.link).2]
   have long : 14 ≤ w.linkWire.val.length := by
     have := written.linkLength; have := fits.header; have := fits.packet
     change w.linkWire.val.length = _ at *
@@ -194,9 +91,6 @@ theorem send_tcp_eth_source {D TM UM TE UE B G C O U P Rows Addr : Type} {driver
         · simp at asked
     exact ⟨buffer, octets, back, lent, wrote, gave, emit_tcp_eth_source ethernet fits room wrote⟩
 
-#print axioms StationPublish.source
-#print axioms emit_publishes
-#print axioms wrap_publishes
 #print axioms prepare_tcp_eth_plan
 #print axioms emit_tcp_eth_source
 #print axioms send_tcp_eth_source

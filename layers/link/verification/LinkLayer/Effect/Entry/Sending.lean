@@ -3,6 +3,7 @@ import LinkLayer.Effect.EmitSteps
 import LinkLayer.Effect.Medium
 import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.Pull
+import LinkLayer.Effect.Wrap
 import LinkLayer.Top.Deps.NdReady
 import LinkLayer.Top.Deps.SolicitAtInv
 
@@ -79,7 +80,7 @@ theorem start (K : SendKeeper now P) {s s' : ArrayLink} (old : P s) (run : Link.
 
 theorem next (K : SendKeeper now P) {a b : ArrayLink} (old : Advanced now P a) (step : QuietStep a b) :
     Advanced now P b :=
-  ⟨old.clock.trans step.kept.clock.not_back, K.step old.clock old.holds (.quiet step)⟩
+  ⟨old.clock.trans (congrArg (·.val) step.kept.clock).ge, K.step old.clock old.holds (.quiet step)⟩
 
 /-- The timers that are due, or nothing. -/
 theorem timed (K : SendKeeper now P) {a b : ArrayLink} (old : Advanced now P a)
@@ -127,16 +128,10 @@ theorem wrap_preserves (K : SendKeeper now P) {s s' : ArrayLink}
     {req : fictionet_interface_packets.Frame U32} {out out' : Slice U8} (old : P s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now req out =
       ok (s', out')) : P s' := by
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap at h
-  obtain ⟨medium, _, read, h⟩ := bind_pair_ok_elim h
-  rw [LinkEffect.medium_read read] at h
-  split at h
-  · rw [← (Library.ok_pair_inj h).1]; exact old
-  · obtain ⟨o, s1, hs1, h⟩ := bind_pair_ok_elim h
-    have looked := K.dfs old hs1
-    cases o with
-    | none => rw [← (Library.ok_pair_inj h).1]; exact looked
-    | some _ => exact wrap_resolved_preserves K looked h
+  cases LinkEffect.wrap_to_run Mem h with
+  | bare _ => exact old
+  | unknown _ asked => exact K.dfs old asked
+  | resolved _ asked wrote => exact wrap_resolved_preserves K (K.dfs old asked) wrote
 
 theorem want_preserves (K : SendKeeper now P) {s s' : ArrayLink}
     {req : fictionet_interface_packets.Frame U32} (old : P s)
@@ -285,7 +280,7 @@ theorem swept_advanced (K : SendKeeper now P) {s timed swept : ArrayLink} (old :
   have clock : (LinkEffect.advancedLink s now).now.val ≤ timed.now.val := by
     have timers := passes.timers
     split at timers
-    · exact (timers_step_kept timers).clock.not_back
+    · exact (congrArg (·.val) (timers_step_kept timers).clock).ge
     · rw [← Library.ok_inj timers]
   have arp := passes.arp
   split at arp

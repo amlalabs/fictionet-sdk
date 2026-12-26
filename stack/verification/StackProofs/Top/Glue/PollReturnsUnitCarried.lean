@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressEthernetLowerLink
 import StackProofs.Top.Glue.PollReturnsSteps
 import StackProofs.Top.Glue.TcpBareRetry
 import LinkLayer.Effect.Discovery.Resolving
+import LinkLayer.Effect.Wrap
 
 /-! # What IP and Link do with a transport's unit
 
@@ -90,17 +91,6 @@ inductive LinkCarries (now : U64) (link : StackDriven.LinkState) (rq : fictionet
   | never {why next} (sends : fictionet_layer_link.Link.send_to linkMem link rq = ok (.Never why, next)) :
       LinkCarries now link rq (.Never why) next
 
-/-- Link's layer `wrap` is `wrap_resolved` when the state still resolves the request to that address. -/
-private theorem wrap_is_resolved (link : StackDriven.LinkState) (now : U64)
-    (rq : fictionet_interface_packets.Frame U32) (mac : Std.Array U8 6#usize) (out : Slice U8)
-    (medium : link.medium = .Ethernet)
-    (chosen : fictionet_layer_link.Link.destination_for_send linkMem link rq.next_hop = ok (some mac, link)) :
-    fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap linkMem link now rq out =
-      fictionet_layer_link.Link.wrap_resolved linkMem link now rq mac out := by
-  have same : { link with medium := .Ethernet } = link := by rw [← medium]
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
-  simp only [medium, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, same, chosen]
-
 theorem LowerAt.link_carries {s : Stack p.R p.MB} (at_ : LowerAt m s) (medium : s.link.medium = .Ethernet)
     (now : U64) (rq : fictionet_interface_packets.Frame U32) :
     ∃ answer next, LinkCarries now s.link rq answer next := by
@@ -111,34 +101,29 @@ theorem LowerAt.link_carries {s : Stack p.R p.MB} (at_ : LowerAt m s) (medium : 
   obtain ⟨answer, next, header, live, _, now_, _⟩ := m.base.link.m₁.header rq at_.link
   have ran : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header linkMem s.link rq =
     ok (answer, next) := header
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header at ran
-  obtain ⟨⟨sending, next'⟩, prepares, _⟩ := Library.bind_ok_inv ran
-  obtain ⟨sends, again⟩ := LinkEffect.send_to_header linkMem s.link rq sending next' prepares
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans header)
-  cases sending with
-  | Never why => exact ⟨_, _, .never sends⟩
+  have sent := LinkEffect.send_to_of_header linkMem ran
+  cases answer with
+  | Never why => exact ⟨_, _, .never sent⟩
   | Later =>
     obtain ⟨asked, _, wants, after, _⟩ := m.base.link.m₁.want now rq live
     obtain ⟨token, resolving, _⟩ := m.base.link.resolving rq after
-    refine ⟨_, _, .later sends wants resolving fun hop is => ?_⟩
+    refine ⟨_, _, .later sent wants resolving fun hop is => ?_⟩
     obtain ⟨found, read, exact_⟩ := LinkEffect.resolving_v6_read asked rq
     obtain ⟨rfl, _⟩ := Library.ok_pair_inj (read.symm.trans resolving)
     obtain ⟨a, _, _, six, _, _, _, _, _, _, _, nonzero⟩ := exact_ hop is
     exact ⟨nonzero, a, six⟩
   | Now hd =>
-    obtain ⟨len, mac, least⟩ := hd
+    obtain ⟨len, _, least⟩ := hd
+    obtain ⟨mac, prepared, sends⟩ := sent
     have ready := LinkLayerArp.ethernet_send_to_prepared medium sends
     obtain ⟨_, chosen, ether⟩ := LinkLayerArp.ethernet_header_destination coherent medium ready
-    have same := (LinkEffect.send_to_header_now linkMem s.link next' rq _ _ mac ready).2
-    obtain ⟨answered, _⟩ := Library.ok_pair_inj (same.symm.trans again)
-    obtain ⟨_, _, wraps, _⟩ := now_ _ answered.symm
+    cases (Library.ok_pair_inj (ready.symm.trans prepared)).1
+    obtain ⟨_, _, wraps, _⟩ := now_ _ rfl
     have fourteen : fictionet_layer_link.HEADER.val = 14 := by simp [fictionet_layer_link.HEADER]
     refine ⟨_, _, .now sends fun out length => ?_⟩
     obtain ⟨last, out', _, wrap, length', _⟩ := wraps now out (by change fictionet_layer_link.HEADER.val ≤ _; omega)
       (by change out.length - fictionet_layer_link.HEADER.val = _; omega)
-    refine ⟨last, out', ?_, length'⟩
-    rw [← wrap_is_resolved next' now rq mac out ether chosen]
-    exact wrap
+    exact ⟨last, out', (LinkEffect.wrap_to_destination linkMem ether chosen now out).symm.trans wrap, length'⟩
 
 #print axioms LowerAt.ip_carries
 #print axioms LowerAt.link_carries

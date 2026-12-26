@@ -1,13 +1,10 @@
 import LinkLayer.Effect.Advance
-import LinkLayer.Effect.Arrive
-import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.Wake
 
 /-! # A link that was not told the time does what it would do told
 
-`told s now` is the link `s` after `Link::advance` to `now`. `arrive` and `prepare` at `now` tell the link
-the time first, so they do the same on both. `pull` does when it has work, and else says there is nothing
-and leaves the link as it was. The `wake` of the link not told is at most `now`, or the other's. -/
+`told s now` is the link `s` after `Link::advance` to `now`. `pull` at `now` does the same on both when it has work,
+and else says there is nothing and leaves the link as it was. The `wake` of the link not told is at most `now`, or the other's. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -36,42 +33,10 @@ theorem advance_past (past : (Machines.callNow now).val ≤ s.now.val) : Link.ad
     rw [advancedNow_val, ← Machines.callNow_val]; omega)
   rw [advance_eq, advancedLink, clock]
 
-private theorem advance_same (behind : s.now.val ≤ (Machines.callNow now).val) :
-    Link.advance mem s now = Link.advance mem (told s now) now :=
-  (advance_told mem behind).trans (advance_past mem (s := told s now) (Nat.le_refl _)).symm
-
-theorem arrive_told (ethernet : s.medium = .Ethernet) (behind : s.now.val ≤ (Machines.callNow now).val)
-    {below : fictionet_interface_frames.Wire (Slice U8)} {res : ArriveOut M A N O N6 R6 D6 Ow OU}
-    (ran : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-      mem (told s now) now below = ok res) :
-    Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-      mem s now below = ok res := by
-  have same {clock : U64} (time : fictionet_core.layer.call_time now = ok clock) :
-      Link.advance mem { s with medium := .Ethernet } clock =
-        Link.advance mem { told s now with medium := .Ethernet } clock := by
-    rw [Machines.call_time_eq, ok.injEq] at time
-    subst time
-    have := advance_same mem (s := { s with medium := .Ethernet }) (now := Machines.callNow now)
-      (by rw [Machines.callNow_callNow]; exact behind)
-    simpa only [told, Machines.callNow_callNow] using this
-  have other (bare : (told s now).medium = .Ip) : False := by
-    rw [show (told s now).medium = s.medium from rfl, ethernet] at bare
-    cases bare
-  apply (arrive_effect mem s now below res).mpr
-  cases (arrive_effect mem (told s now) now below res).mp ran with
-  | overLimitIp _ bare _ => exact (other bare).elim
-  | ip _ bare _ _ => exact (other bare).elim
-  | overLimitEth time _ moved over => exact .overLimitEth time ethernet ((same time).trans moved) over
-  | fast4 time _ moved fits fast data => exact .fast4 time ethernet ((same time).trans moved) fits fast data
-  | short time _ moved fits fast short run =>
-    exact .short time ethernet ((same time).trans moved) fits fast short run
-  | eth time _ moved fits run fast long => exact .eth time ethernet ((same time).trans moved) fits run fast long
-
-theorem prepare_told (behind : s.now.val ≤ (Machines.callNow now).val) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare mem s now =
-      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare mem (told s now) now := by
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-  rw [advance_same mem behind]
+/-- A clock between the link's own and the time told makes no difference. -/
+theorem advance_reached {clock : U64} (behind : s.now.val ≤ clock.val) (reached : clock.val ≤ (Machines.callNow now).val) :
+    Link.advance mem s now = Link.advance mem { s with now := clock } now :=
+  (advance_told mem (Nat.le_trans behind reached)).trans (advance_told mem (s := { s with now := clock }) reached).symm
 
 theorem pull_told (behind : s.now.val ≤ (Machines.callNow now).val) :
     let pull := Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull mem
@@ -88,7 +53,8 @@ theorem pull_told (behind : s.now.val ≤ (Machines.callNow now).val) :
     refine .inl ?_
     simp only [Bool.false_eq_true, ↓reduceIte]
     unfold Link.pull_owed
-    rw [advance_same mem behind]
+    rw [advance_reached mem behind (Nat.le_refl _)]
+    rfl
 
 /-- What `wake` answers is the first timer, or a time that has come. -/
 private theorem wake_first {t : Link M A N O N6 R6 D6 Ow OU} {w w' : U64} (plain : WakeRun t w')

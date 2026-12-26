@@ -5,6 +5,7 @@ import LinkLayer.Effect.ReceiveLimit.ConfigureRequest
 import LinkLayer.Top.CalledTables
 import LinkLayer.Top.Form.Setters.StationAddress
 import LinkLayer.Top.Learn
+import LinkLayer.Top.ReachedClock
 
 /-! # The settings of a link with a receive limit -/
 
@@ -48,10 +49,10 @@ theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory
     intro limit s t l h now rel le
     obtain ⟨ran, events, one_time, after⟩ := kind.tell rel le
     have behind := Nat.le_trans (kind.clock rel.1 :) le
-    refine ⟨_, events, ran, rfl, one_time, after, fun is => ⟨fun frame => ?_, LinkEffect.prepare_told Mem behind,
+    refine ⟨_, events, ran, rfl, one_time, after, fun is => ⟨fun frame => ?_, ReachedClock.prepare behind (Nat.le_refl _),
       LinkEffect.pull_told Mem behind⟩, LinkEffect.wake_told Mem behind⟩
     obtain ⟨res, told⟩ := kind.arrive_returns after now frame
-    exact (LinkEffect.arrive_told Mem (s := s) ((kind.behind_medium rel.1 :).trans is) behind told).trans told.symm
+    exact (ReachedClock.arrive (s := s) behind (Nat.le_refl _) ((kind.behind_medium rel.1 :).trans is) told).trans told.symm
   bare is rel := ⟨⟨kind.bare is rel.1, rel.2.1⟩, rel.2.2⟩
   set_receive_limit := by
     intro limit s t l h limit' rel

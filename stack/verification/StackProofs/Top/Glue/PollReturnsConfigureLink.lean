@@ -38,7 +38,7 @@ structure LinkRequestsRun (now : U64) (Takes : StackDriven.LinkState → Prop) :
     ∃ next, fictionet_layer_link.discovery.Link.request linkMem link now request = ok next ∧ Takes next
   rows4 : ∀ {link}, Takes link → link.addresses_len.val ≤ 4
   own : ∀ {link}, Takes link →
-    link.nd.own_len.val ≤ 4 ∧ ((heldOwn link).map fictionet_layer_link.nd.Own.address).Nodup
+    link.nd.own_len.val ≤ 4 ∧ ((LinkAddress6.held6 link).map fictionet_layer_link.nd.Own.address).Nodup
 
 variable {now : U64} {Takes : StackDriven.LinkState → Prop}
 
@@ -145,17 +145,17 @@ theorem LinkRequestsRun.withdraw6 (runs : LinkRequestsRun now Takes) (asked : Ar
         exact ⟨out, by simp only [adds, rest, Std.bind_ok], after⟩
       · obtain ⟨next, withdraws, after⟩ := runs.request (.Withdraw own.address) takes
         have shorter : next.nd.own_len.val < link.nd.own_len.val := by
-          obtain ⟨rows, _⟩ := request_withdraw_heldOwn small distinct withdraws
-          have inside : own ∈ heldOwn link := by
+          obtain ⟨rows, _⟩ := LinkAddress6.withdraw_held small distinct withdraws
+          have inside : own ∈ LinkAddress6.held6 link := by
             refine List.mem_iff_getElem?.mpr ⟨at_.val, ?_⟩
-            rw [heldOwn, List.getElem?_take_of_lt more]
+            rw [LinkAddress6.held6, List.getElem?_take_of_lt more]
             exact index_usize_read read
-          have fewer : (heldOwn next).length < (heldOwn link).length := by
+          have fewer : (LinkAddress6.held6 next).length < (LinkAddress6.held6 link).length := by
             rw [rows]
             exact List.length_filter_lt_length_iff_exists.mpr ⟨own, inside, by simp⟩
-          have size : ∀ l : StackDriven.LinkState, l.nd.own_len.val ≤ 4 → (heldOwn l).length = l.nd.own_len.val := by
+          have size : ∀ l : StackDriven.LinkState, l.nd.own_len.val ≤ 4 → (LinkAddress6.held6 l).length = l.nd.own_len.val := by
             intro l fits
-            rw [heldOwn, List.length_take, show l.nd.own.val.length = 4 from l.nd.own.property]
+            rw [LinkAddress6.held6, List.length_take, show l.nd.own.val.length = 4 from l.nd.own.property]
             omega
           rw [size link small, size next (runs.own after).1] at fewer
           exact fewer

@@ -1,3 +1,4 @@
+import LinkLayer.Top.SendTo
 import IpLayer.Top.Ready
 import StackProofs.Top.Glue.PollRankUdpFrame
 import StackProofs.Top.Glue.PollTcpRetryLive
@@ -58,14 +59,7 @@ private theorem network_link_disabled_refused (s : Stack R MB) (pending : layer.
     (limit : header.len.val ≤ U32.max) :
     (networkTakes R MB).LayerInst.header ⟨s.link, s.ip, pending⟩ request =
       ok (.Never .LocalNetwork, ⟨s.link, s.ip, pending⟩) := by
-  obtain ⟨_, _, decision⟩ := LinkEffect.decide_of_header linkMem (.disabledV6 nextHop)
-  have prepared : Link.prepare_header linkMem s.link header.requested = ok (.Never .LocalNetwork, s.link) := by
-    unfold Link.prepare_header
-    rw [LinkEffect.decide_of_run linkMem decision, bind_ok]
-    rfl
-  obtain ⟨_, called⟩ := LinkEffect.send_to_header linkMem s.link header.requested (.Never .LocalNetwork) s.link prepared
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header linkMem s.link header.requested =
-    ok (.Never .LocalNetwork, s.link) at called
+  have called := LinkLayerTop.header_refused (mem := linkMem) (.disabledV6 nextHop)
   have converts := ip_prepared_refusal_eq s.ip .LocalNetwork header.len limit
   change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
     linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, pending⟩ request = _

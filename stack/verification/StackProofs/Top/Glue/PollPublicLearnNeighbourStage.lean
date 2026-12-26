@@ -124,7 +124,7 @@ theorem stack_learn_neighbour4_stage_with_forget {cfg : _root_.Link.Calls.Config
     same ▸ LinkLayerTop.learn_keeps_receive_limit learned
   cases medium with
   | Ip =>
-    obtain ⟨clock, _, rel⟩ := stack_learn_neighbour4_bareIp stage.1.1 ran
+    obtain ⟨clock, rel⟩ := stack_learn_neighbour4_bareIp stage.1.1 ran
     refine ⟨[], rfl, ⟨?_, limit.trans stage.2⟩,
       (fun ethernet => by cases ethernet), fun ethernet => by cases ethernet⟩
     change BareIpLogRel ahead cfg after.link (l ++ []) h ∧ after.link.now = linkCallClock before

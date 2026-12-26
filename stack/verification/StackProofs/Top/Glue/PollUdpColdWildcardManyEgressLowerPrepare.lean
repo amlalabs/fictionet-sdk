@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerState
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollLowerPrepare
-import LinkLayer.Top.SameButNeighbours
+import LinkLayer.Top.WakeRuns
 import LinkLayer.Top.StationKept
 import LinkLayer.Top.WantRetry
 
@@ -53,7 +53,7 @@ private theorem want_retry_after {before link headed waiting : StackDriven.LinkS
     (LinkLayerTop.want_of_want_retry _ wanted) wakes).symm.trans wanted)).1
   have prepared := LinkLayerTop.prepare_now_ge idle
   have kept := (LinkLayerTop.StationLater.want_retry wanted).2
-  rw [link_header_keeps_now header] at kept
+  rw [LinkLayerTop.ClockBound.header header] at kept
   unfold LinkLayerTop.retryAt at answer
   split at answer
   · cases answer; scalar_tac

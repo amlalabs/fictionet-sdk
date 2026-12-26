@@ -85,10 +85,10 @@ theorem tick_row_coldOwes {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.con
       intro hce
       have hto := (tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ (Or.inl hnd) htk).1
       have hft := fourTuple_of_wakeActive hwf hwake
-      obtain ⟨_, _, _, _, _, _, _, hcfg, hbnd, _, hmin, hka_le, hidle, _, _⟩ := hwf.ft hft
+      obtain ⟨_, _, _, _, ordered, _, _, hcfg, hbnd, _, hmin, hka_le, hidle, _, _⟩ := hwf.ft hft
       rw [hce] at hto
       exact Or.inl ((tick_body_unmarked _ _ _ _ clk row row1 hnd hka_le hidle hcfg hbnd
-        hmin (hwf.rto_cap hft) ((TcpEffect.tick_effect _ _ _ _ _ _ _).mp hto)).resolve_right
+        hmin (hwf.rto_cap hft) ordered ((TcpEffect.tick_effect _ _ _ _ _ _ _).mp hto)).resolve_right
         fun unmarked => hmarked unmarked.1)
   · -- A marked row owes no more: it is not ticked, or its user timeout closed it.
     left

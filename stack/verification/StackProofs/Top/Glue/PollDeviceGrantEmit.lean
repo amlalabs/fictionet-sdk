@@ -1,3 +1,4 @@
+import LinkLayer.Top.Written
 import StackProofs.Top.Glue.PollDeviceGrantLengths
 import FictionetStack.Groups.tx_LowerStep_frame_len
 
@@ -280,7 +281,7 @@ theorem emit_link_prefix_local {s s' : Stack R MB} {plan : tx.LinkPlan} {buf byt
     obtain ⟨_, hPad, returned⟩ := Library.bind_ok_inv returned
     obtain ⟨_, hSync, returned⟩ := Library.bind_ok_inv returned
     cases Library.ok_inj returned
-    obtain ⟨hPre1Len, hCur1Eq⟩ := hBack s1 (link_emit_length hEmit)
+    obtain ⟨hPre1Len, hCur1Eq⟩ := hBack s1 (LinkLayerTop.Written.emit hEmit).length
     by_cases hLt : plan.len < plan.frame_len
     · simp only [hLt, ↓reduceIte] at hPad
       obtain ⟨_, _, backPre2, hCur2, hPre2, _, hBack2⟩ :=
@@ -334,7 +335,7 @@ theorem emit_ip_prefix_local {s s' : Stack R MB} {plan : tx.IpOnlyPlan} {buf byt
     rw [hCur1Eq, hCur2, Std.bind_ok, uncurry_apply_pair] at returned
     obtain ⟨⟨_, s3⟩, hWrap, returned⟩ := Library.bind_ok_inv returned
     simp only [uncurry_apply_pair] at returned
-    obtain ⟨hPre2Len, hCur2Eq⟩ := hBack2 s3 (link_wrap_length hWrap)
+    obtain ⟨hPre2Len, hCur2Eq⟩ := hBack2 s3 (LinkLayerTop.Written.wrap hWrap).length
     obtain ⟨_, hPad, returned⟩ := Library.bind_ok_inv returned
     obtain ⟨_, hSync, returned⟩ := Library.bind_ok_inv returned
     cases Library.ok_inj returned
@@ -614,7 +615,7 @@ theorem emit_udp_eth_prefix_local
     rw [hCur2Eq, hCur3, Std.bind_ok, uncurry_apply_pair] at returned
     obtain ⟨⟨_, s5⟩, hLink, returned⟩ := Library.bind_ok_inv returned
     simp only [uncurry_apply_pair] at returned
-    obtain ⟨hPre3Len, hCur3Eq⟩ := hBack3 s5 (link_wrap_resolved_length hLink)
+    obtain ⟨hPre3Len, hCur3Eq⟩ := hBack3 s5 (LinkLayerTop.Written.wrap_resolved hLink).length
     obtain ⟨⟨out3, b⟩, hHop, hAfterHop⟩ := Library.bind_ok_inv returned
     simp only [uncurry_apply_pair] at hAfterHop
     have hHopEq : out3 = backCur3 s5 ∧

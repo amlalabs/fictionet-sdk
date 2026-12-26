@@ -1,3 +1,4 @@
+import LinkLayer.Top.Written
 import IpLayer.Top.FrontWritten
 import LinkLayer.Top.LookupsKept
 import LinkLayer.Top.PreparedFrame
@@ -102,7 +103,7 @@ theorem LowerProduced.station {D : Type} {s' : Stack R MB} {now at_ : time.Insta
     have offset : plan.link_len.val = 14 := by
       rw [linkLen, native_link_header_payload_offset headed, (StationLater.header headed).medium, medium]
     have headerFits : 14 ≤ wire_.val.length := by
-      have same : wire_.val.length = _ := (link_wrap_length wrapped).trans filled
+      have same : wire_.val.length = _ := (LinkLayerTop.Written.wrap wrapped).length.trans filled
       omega
     have typed : word wire_.val 12 = 0x0800 := by
       rwa [is, word, octet_append _ (by omega), octet_append _ (by omega)] at ipv4

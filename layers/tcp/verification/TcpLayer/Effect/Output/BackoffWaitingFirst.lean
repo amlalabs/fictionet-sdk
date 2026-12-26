@@ -150,6 +150,21 @@ theorem BackoffWaitingFirstRun.det {self : conn.Conn B E} {now : U64} {syn : Boo
       rw [hka1, Result.ok.injEq] at hka2; subst hka2
       rw [ha2_1, Result.ok.injEq] at ha2_2; exact ha2_2
 
+/-- A half-open row that keeps idle state loses the deferral mark. -/
+theorem backoffColdMask_clear {self : conn.Conn B E} (half : halfOpenPassive self = true)
+    (on : self.incarnation.idle = .On) : (backoffColdMask self).val &&& conn.COLD_DEFERRED.val = 0 := by
+  have again : rearms self = true := by simp [rearms, half, TcpLayerIdleOn.idleOn, on]
+  rw [backoffColdMask, again, ite_eq_left rfl]
+  exact cold_clear _
+
+/-- A backoff leaves the other bits of the cold mask. -/
+theorem backoffColdMask_and (self : conn.Conn B E) (k : U8) (apart : conn.COLD_DEFERRED.bv &&& k.bv = 0#8) :
+    (backoffColdMask self).val &&& k.val = self.incarnation.cold_mask.val &&& k.val := by
+  unfold backoffColdMask
+  split
+  · exact cold_clear_and _ k apart
+  · rfl
+
 /-- A row that keeps no idle state keeps its cold mask. -/
 theorem backoffColdMask_idle_off {self : conn.Conn B E} (off : TcpLayerIdleOn.idleOn self = false) :
     backoffColdMask self = self.incarnation.cold_mask := by
