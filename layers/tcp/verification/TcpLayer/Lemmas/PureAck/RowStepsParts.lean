@@ -246,7 +246,7 @@ theorem advance_tail {x d : conn.Conn B E} {ack : U64}
       exact ⟨kept, fun _ => rfl, fun off => ⟨by
         rw [ite_eq_left full]
         exact TcpEffect.allAckedDue_free ((congrArg conn.EcnState.timer_hold ecn).trans off), rfl⟩⟩
-  | in_flight _ _ _ _ _ _ edge cong below rto timer idle =>
+  | in_flight _ _ _ _ _ _ edge cong below rto timer =>
     have kept := (congestion_keeps iR iM eR eM cong).trans (edgeKept edge)
     rw [TcpEffect.rto_ms_eq] at rto
     obtain rfl := ok_inj rto
@@ -254,14 +254,13 @@ theorem advance_tail {x d : conn.Conn B E} {ack : U64}
     | set set =>
       rw [conn.Conn.set_retransmit_eq] at set
       obtain rfl := ok_inj set
-      cases idle <;>
-      · have less : ack ≠ x.incarnation.send.max := fun full => by
-          rw [full, ← max] at below
-          exact Nat.lt_irrefl _ below
-        exact ⟨kept, fun full => absurd full less, fun off => ⟨by
-          rw [ite_eq_right less]
-          exact (TcpEffect.inFlightDue_cases _ _).resolve_right fun held =>
-            (nomatch held.1.symm.trans ((congrArg conn.EcnState.timer_hold ecn).trans off)), rfl⟩⟩
+      have less : ack ≠ x.incarnation.send.max := fun full => by
+        rw [full, ← max] at below
+        exact Nat.lt_irrefl _ below
+      exact ⟨kept, fun full => absurd full less, fun off => ⟨by
+        rw [ite_eq_right less]
+        exact (TcpEffect.inFlightDue_cases _ _).resolve_right fun held =>
+          (nomatch held.1.symm.trans ((congrArg conn.EcnState.timer_hold ecn).trans off)), rfl⟩⟩
 
 end Frames
 
@@ -393,7 +392,3 @@ theorem opening {b : conn.Conn Bf Rn} {seqWire : U32} {window : U16} {ack scaled
     · rfl
 
 end TcpLayerPureAck.RowStepsParts
-
-#print axioms TcpLayerPureAck.RowStepsParts.advance_tail
-#print axioms TcpLayerPureAck.RowStepsParts.congestion_keeps
-#print axioms TcpLayerPureAck.RowStepsParts.opening
