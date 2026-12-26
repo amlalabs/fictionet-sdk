@@ -231,7 +231,10 @@ theorem OverLimitDelivery.linkWentWithArpRecord {U : Type} {above : Upper U} {s 
       (LinkEffect.advancedLink link s.last_now) (m.linkLog ++ ticks.map .normal) m.linkEvents at next
     rw [← shape, ← whole] at next
     rw [← m.base.linkRfc] at just
-    exact ⟨_, next, linkEvNormal_map_normal ticks, m.base.settings_stamped rel next (onlyTime_settings just),
+    exact ⟨_, next, linkEvNormal_map_normal ticks, m.base.settings_stamped rel next (onlyTime_settings just)
+      (requestsPutOff_of_no_request6 fun _ _ _ _ here => by
+        obtain ⟨_, _, same⟩ := List.mem_map.mp here
+        cases same),
       fun _ within kept => whole.symm ▸ record within kept⟩
 
 /-- An over-limit frame keeps the old Link log shape and stamps. -/

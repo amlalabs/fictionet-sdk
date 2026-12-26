@@ -25,7 +25,7 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
   have ready := reached.lower.tablesReady
   have ⟨given, fits⟩ := reached.lower.held.shown
   obtain ⟨rfl, held⟩ := reached.lower.held.routes_due ready run
-  obtain ⟨link, ip, -, adds, starts, after⟩ := reached.configured run rfl rfl rfl held
+  obtain ⟨link, ip, -, adds, after⟩ := reached.configured run rfl rfl rfl held
   obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
   obtain ⟨linkRead, ipRead, _, _, tcpStep, tcpRead, _, udpRead, _⟩ := configurationSeen_reads (p := p) link ip
   have clock := (routes_due_clock (timed := before.ifaceState) (cfg := next)
@@ -45,7 +45,7 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
     udpCrossed := ⟨[], by rw [udpRead]; exact .nil⟩
     noUdpCall := by rw [udpRead]; exact fun _ h => nomatch h
     heard := (PublicUnheard.of_none tcpRead udpRead).marked (.refl _) }
-  have stamps := reached.lower.settings_stamped after.lower rfl rfl rfl adds.settingAt starts adds.ipUntimed
+  have stamps := reached.lower.settings_stamped after.lower rfl rfl rfl adds.settingAt adds.requestsPutOff adds.ipUntimed
   refine ⟨_, configurationSeen link ip, m.configured_follows _ _ link ip (owed := ⟨next.stack.ip⟩), ⟨device, rfl⟩, frames,
     (fun _ here => by simp [configurationSeen] at here), (fun _ here => by rw [read] at here; cases here),
     (fun _ here => by rw [over] at here; cases here),
@@ -54,5 +54,7 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
   refine ⟨?_, rfl⟩
   change ipOwedOutputs (m.ipLog ++ ip) = _
   rw [ipOwedOutputs_append, none_, List.append_nil]
+
+#print axioms public_routes_law
 
 end StackGlue.Poll

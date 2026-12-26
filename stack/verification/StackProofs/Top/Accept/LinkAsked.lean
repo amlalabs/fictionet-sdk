@@ -37,7 +37,7 @@ private theorem address_event_asked (there : PublicReached p after next)
     (follows : m.Follows seen next) (saw : call.Saw m next seen) (shown : StepOf call step) {event : LinkEvent}
     (is : event ∈ (recordsSeen seen items).linkLog) (sets : SetsAddress event) :
     (∃ asked, step.call = .addresses asked true) ∧ ∃ e time link ip, event = linkEventOf e ∧ ¬ LinkEvNormal e ∧ e ∈ link ∧
-      ConfigurationAdds time before.ifaceState.stack after.ifaceState.stack step.addressing true link ip ∧
+      ConfigurationAdds m.base.linkCfg m.linkLog time before.ifaceState.stack after.ifaceState.stack step.addressing true link ip ∧
       FitsTables before.ifaceState.stack.link step.addressing := by
   obtain ⟨e, here, rfl⟩ := List.mem_map.mp is
   have direct : ¬ LinkEvNormal e := by
@@ -74,7 +74,7 @@ private theorem address_event_asked (there : PublicReached p after next)
     | true =>
       obtain ⟨shown, -⟩ := set_ip_addrs_shown (StackEffect.set_ip_addrs_ran ran).1 listed split routed
       change (∃ asked, ProgramCall.addresses cidrs.val true = .addresses asked true) ∧ ∃ e' time link ip, _ ∧ _ ∧ _ ∧
-        ConfigurationAdds time _ next.stack next.cx.addressing true link ip ∧ FitsTables _ next.cx.addressing
+        ConfigurationAdds m.base.linkCfg m.linkLog time _ next.stack next.cx.addressing true link ip ∧ FitsTables _ next.cx.addressing
       rw [shown]
       exact ⟨⟨_, rfl⟩, e, _, link, ip, rfl, direct, here, adds, ⟨fits.1, fits.2.1, fits.2.2⟩⟩
   all_goals

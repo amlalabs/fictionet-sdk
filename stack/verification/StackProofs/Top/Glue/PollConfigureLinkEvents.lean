@@ -41,10 +41,12 @@ theorem ConfigureLinkCall.Logs.singleton {places time : Nat} {call : ConfigureLi
   ⟨[], setting, [], rfl, logs, by simp, by simp, by simp, by simp⟩
 
 /-- `events` are what the calls `calls` of a configuration add to Link's log, at `time`. -/
-def ConfigurationLogged {R MB : Usize} (time : Nat) (before : Stack R MB) (calls : List ConfigureLinkCall)
+def ConfigurationLogged {R MB : Usize} (cfg : _root_.Link.Calls.Config)
+    (prior : List LinkConfigEv) (time : Nat) (before : Stack R MB) (calls : List ConfigureLinkCall)
     (events : List LinkConfigEv) : Prop :=
   ∃ own asked, OnlyTime time own ∧ events = own.map .normal ++ asked.flatten ∧
-    List.Forall₂ (ConfigureLinkCall.LogChunk before.link.broadcasts_capacity.val time) calls asked
+    List.Forall₂ (ConfigureLinkCall.LogChunk before.link.broadcasts_capacity.val time) calls asked ∧
+    RequestsPutOff cfg time prior events
 
 theorem ConfigureLinkCall.Logs.quiet {places time : Nat} {call : ConfigureLinkCall} {event : LinkConfigEv}
     (logs : call.Logs places time event)
@@ -68,16 +70,17 @@ theorem ConfigureLinkCall.Logs.settingAt {places time : Nat} {call : ConfigureLi
 
 section Logged
 
-variable {R MB : Usize} {time : Nat} {before : Stack R MB} {calls : List ConfigureLinkCall} {events : List LinkConfigEv}
+variable {R MB : Usize} {cfg : _root_.Link.Calls.Config} {prior : List LinkConfigEv}
+  {time : Nat} {before : Stack R MB} {calls : List ConfigureLinkCall} {events : List LinkConfigEv}
 
 /-- A configuration event is a clock event, a put-off solicitation, a removal, or the setting of an actual call. -/
-theorem ConfigurationLogged.each {P : LinkConfigEv → Prop} (logged : ConfigurationLogged time before calls events)
+theorem ConfigurationLogged.each {P : LinkConfigEv → Prop} (logged : ConfigurationLogged cfg prior time before calls events)
     (passes : ∀ own, OnlyTime time own → ∀ e ∈ own.map LinkConfigEv.normal, P e)
     (forgets : ∀ address at_, P (.normal (.station (.forget address at_))))
     (unsendable : ∀ target act, P (.normal (.nsUnsendable time target act)))
     (one : ∀ {call} {event}, call ∈ calls → call.Logs before.link.broadcasts_capacity.val time event → P event) :
     ∀ e ∈ events, P e := by
-  obtain ⟨own, asked, just, rfl, logs⟩ := logged
+  obtain ⟨own, asked, just, rfl, logs, _⟩ := logged
   intro e here
   rcases List.mem_append.mp here with here | here
   · exact passes own just e here
@@ -97,7 +100,7 @@ theorem ConfigurationLogged.each {P : LinkConfigEv → Prop} (logged : Configura
         exact forgets _ _
 
 /-- A configuration sets no station address, teaches no neighbour and asks for no anycast address. -/
-theorem ConfigurationLogged.quiet (logged : ConfigurationLogged time before calls events)
+theorem ConfigurationLogged.quiet (logged : ConfigurationLogged cfg prior time before calls events)
     (asks : ∀ {address anycast preferred valid}, .request (.Install address anycast preferred valid) ∈ calls →
       anycast = false) : ∀ e ∈ events, LinkEvQuiet e :=
   logged.each (fun own _ e here => (linkEvNormal_map_normal own e here).quiet)
@@ -106,7 +109,7 @@ theorem ConfigurationLogged.quiet (logged : ConfigurationLogged time before call
     fun mem logs => logs.quiet fun is => asks (is ▸ mem)
 
 /-- Everything a configuration logs is at its time. -/
-theorem ConfigurationLogged.settingAt (logged : ConfigurationLogged time before calls events) :
+theorem ConfigurationLogged.settingAt (logged : ConfigurationLogged cfg prior time before calls events) :
     ∀ e ∈ events, SettingAt time e :=
   logged.each (fun _ => onlyTime_settings) (fun address at_ => .inr (.inr (.inl ⟨address, at_, rfl⟩)))
     (fun target act => .inr (.inr (.inr ⟨target, act, rfl⟩)))
@@ -428,8 +431,8 @@ theorem link_configured {p : PublicProfile} {base : PublicBase p} {before out : 
     (early : target.val ≤ before.last_now.val) (cap : before.last_now.val < U64.max)
     (course : ConfigureLinkCourse before.last_now before.link steps out.link) :
     ∃ events, base.linkClock.Stage out.link (linkCallClock before) (ll ++ events) lh ∧
-      ConfigurationLogged (base.link.r₁.clock ll before.last_now) before (steps.map Prod.fst) events ∧
-      RequestsPutOff base.linkCfg (base.link.r₁.clock ll before.last_now) ll events ∧
+      ConfigurationLogged base.linkCfg ll (base.link.r₁.clock ll before.last_now)
+        before (steps.map Prod.fst) events ∧
       (base.medium = .Ethernet → LinkArpTableHeld base.linkCfg { before.link with now := target } ll →
         LinkArpTableHeld base.linkCfg { out.link with now := linkCallClock before } (ll ++ events)) ∧
       (base.medium = .Ethernet → LinkArpRequestsRecorded base.linkCfg { before.link with now := target } ll →
@@ -455,8 +458,8 @@ theorem link_configured {p : PublicProfile} {base : PublicBase p} {before out : 
       ⟨BareIpClockRel.later ⟨stage.1.1, rfl⟩ (Nat.le_max_right _ _), rfl, rfl,
         requestsPutOff_of_no_request6 (by simp)⟩
     refine ⟨_ :: asked.flatten, ⟨⟨by rw [base.linkRfc]; simpa using after.rel, still.trans (linkCallClock_ip on).symm⟩, limit.trans stage.2⟩,
-      ⟨[.tick _], asked, fun _ here => .inl (List.mem_singleton.mp here), rfl, ?_⟩,
-      by rw [base.linkRfc]; simpa using putOff, (fun no => by simp_all), fun no => by simp_all⟩
+      ⟨[.tick _], asked, fun _ here => .inl (List.mem_singleton.mp here), rfl, ?_,
+        by rw [base.linkRfc]; simpa using putOff⟩, (fun no => by simp_all), fun no => by simp_all⟩
     rw [base.linkRfc]
     exact logs
   | Ethernet =>
@@ -478,7 +481,7 @@ theorem link_configured {p : PublicProfile} {base : PublicBase p} {before out : 
           requestsPutOff_of_no_request6 (fun _ _ _ _ hm => by obtain ⟨_, _, h⟩ := List.mem_map.mp hm; cases h),
           carried, fun initial => initial.after_time rfl just.1 ahead.choose_spec.at_target.runs⟩
       refine ⟨own.map .normal ++ asked.flatten, ⟨by rw [linkCallClock_ethernet on]; exact after,
-        limit.trans stage.2⟩, ⟨own, asked, just.1, rfl, logs⟩, putOff, ?_, ?_⟩
+        limit.trans stage.2⟩, ⟨own, asked, just.1, rfl, logs, putOff⟩, ?_, ?_⟩
       · intro _ held
         rw [linkCallClock_ethernet on]
         exact retained held
@@ -500,12 +503,17 @@ theorem link_configured {p : PublicProfile} {base : PublicBase p} {before out : 
           requestsPutOff_of_no_request6 (fun _ _ _ _ hm => by obtain ⟨_, _, h⟩ := List.mem_map.mp hm; cases h),
           carried, fun initial => initial.after_time rfl just.1 ahead.at_target.choose_spec.runs⟩
       refine ⟨own.map .normal ++ asked.flatten, ⟨by rw [linkCallClock_ethernet on]; exact after,
-        limit.trans stage.2⟩, ⟨own, asked, just.1, rfl, logs⟩, putOff, ?_, ?_⟩
+        limit.trans stage.2⟩, ⟨own, asked, just.1, rfl, logs, putOff⟩, ?_, ?_⟩
       · intro _ held
         rw [linkCallClock_ethernet on]
         exact retained held
       · intro _ initial
         rw [linkCallClock_ethernet on]
         exact requests initial
+
+#print axioms ConfigurationLogged.quiet
+#print axioms ConfigurationLogged.settingAt
+#print axioms ConfigureLinkCourse.logged
+#print axioms link_configured
 
 end StackGlue.Poll

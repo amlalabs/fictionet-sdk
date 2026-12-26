@@ -18,20 +18,22 @@ namespace StackGlue.Poll
 
 /-- What the configuration `requested` from the stack `before`, which left `after`, adds when Link's log is at
 `time`. -/
-def ConfigurationAdds {R MB : Usize} (time : Nat) (before after : Stack R MB) (requested : iface.Addressing)
+def ConfigurationAdds {R MB : Usize} (cfg : _root_.Link.Calls.Config)
+    (prior : List LinkConfigEv) (time : Nat) (before after : Stack R MB) (requested : iface.Addressing)
     (accepted : Bool) (link : List LinkConfigEv) (ip : List IpNativeRoutedEv) : Prop :=
   match accepted with
   | false => link = [] ∧ ip = []
   | true => ip = [.evolved (.commit (commitOf before after))] ∧ ∃ calls,
       ConfigureLinkCallsOf before after requested.v4 requested.n4 requested.v6 requested.n6 requested.routing calls ∧
-        ConfigurationLogged time before calls link
+        ConfigurationLogged cfg prior time before calls link
 
 section Adds
 
-variable {R MB : Usize} {time : Nat} {before after : Stack R MB} {requested : iface.Addressing} {accepted : Bool}
+variable {R MB : Usize} {cfg : _root_.Link.Calls.Config} {prior : List LinkConfigEv}
+  {time : Nat} {before after : Stack R MB} {requested : iface.Addressing} {accepted : Bool}
   {link : List LinkConfigEv} {ip : List IpNativeRoutedEv}
 
-theorem ConfigurationAdds.linkQuiet (adds : ConfigurationAdds time before after requested accepted link ip) :
+theorem ConfigurationAdds.linkQuiet (adds : ConfigurationAdds cfg prior time before after requested accepted link ip) :
     ∀ e ∈ link, LinkEvQuiet e := by
   cases accepted with
   | false =>
@@ -41,7 +43,7 @@ theorem ConfigurationAdds.linkQuiet (adds : ConfigurationAdds time before after 
     obtain ⟨_, _, made, logged⟩ := adds
     exact logged.quiet made.no_anycast
 
-theorem ConfigurationAdds.settingAt (adds : ConfigurationAdds time before after requested accepted link ip) :
+theorem ConfigurationAdds.settingAt (adds : ConfigurationAdds cfg prior time before after requested accepted link ip) :
     ∀ e ∈ link, SettingAt time e := by
   cases accepted with
   | false =>
@@ -51,8 +53,20 @@ theorem ConfigurationAdds.settingAt (adds : ConfigurationAdds time before after 
     obtain ⟨_, _, _, logged⟩ := adds
     exact logged.settingAt
 
+/-- Every IPv6 request uses the solicitation deferral events at its place in the configuration log. -/
+theorem ConfigurationAdds.requestsPutOff
+    (adds : ConfigurationAdds cfg prior time before after requested accepted link ip) :
+    RequestsPutOff cfg time prior link := by
+  cases accepted with
+  | false =>
+    obtain ⟨rfl, _⟩ := adds
+    exact requestsPutOff_of_no_request6 (by simp)
+  | true =>
+    obtain ⟨_, _, _, _, _, _, _, _, starts⟩ := adds
+    exact starts
+
 /-- IP's commit has no time of its own. -/
-theorem ConfigurationAdds.ipUntimed (adds : ConfigurationAdds time before after requested accepted link ip)
+theorem ConfigurationAdds.ipUntimed (adds : ConfigurationAdds cfg prior time before after requested accepted link ip)
     {cfg : fictionet_layer_ip.Config} : ∀ e ∈ ip, ipNativeRoutedTime cfg e = none := by
   cases accepted with
   | false =>
@@ -62,7 +76,7 @@ theorem ConfigurationAdds.ipUntimed (adds : ConfigurationAdds time before after 
     obtain ⟨rfl, _⟩ := adds
     exact fun _ here => List.mem_singleton.mp here ▸ rfl
 
-theorem ConfigurationAdds.noIpSetting (adds : ConfigurationAdds time before after requested accepted link ip) :
+theorem ConfigurationAdds.noIpSetting (adds : ConfigurationAdds cfg prior time before after requested accepted link ip) :
     ∀ e ∈ ip, ∀ ev, e ≠ .evolved (.setting ev) := by
   cases accepted with
   | false =>
@@ -117,9 +131,8 @@ theorem PublicLowerReached.configured {p : PublicProfile} {before next after : p
     ∃ link ip,
       IpCallsRan [⟨.configure requested.v4 requested.n4 requested.v6 requested.n6 requested.routing accepted,
           before.stack.last_now, before.stack.ip, next.stack.ip⟩] m.owed.ip next.stack.ip ∧
-      ConfigurationAdds (m.linkRules.clock m.linkLog before.stack.last_now) before.stack next.stack requested accepted
+      ConfigurationAdds m.base.linkCfg m.linkLog (m.linkRules.clock m.linkLog before.stack.last_now) before.stack next.stack requested accepted
         link ip ∧
-      RequestsPutOff m.base.linkCfg (m.linkRules.clock m.linkLog before.stack.last_now) m.linkLog link ∧
       PublicLowerReached p after (m.configured (if accepted then requested else m.applied)
         (if accepted then linkCallClock before.stack else m.linkTarget) link ip ⟨next.stack.ip⟩) ∧
       ConfigureArpTransfer m before.stack after.stack link := by
@@ -163,7 +176,7 @@ theorem PublicLowerReached.configured {p : PublicProfile} {before next after : p
       unfold ConfigureArpTransfer
       rw [stack, same, List.append_nil]
       exact ⟨target0, target0, staged.link, staged.link, (fun _ held => held), fun _ requests => requests⟩
-    exact ⟨[], [], calls, ⟨rfl, rfl⟩, requestsPutOff_of_no_request6 (by simp),
+    exact ⟨[], [], calls, ⟨rfl, rfl⟩,
       build m.linkTarget [] [] (by rw [same]; simpa using at_.lower) transfer, transfer⟩
   | true =>
     have unbounded := (stack_configure_unbounded ran.native).1
@@ -176,7 +189,7 @@ theorem PublicLowerReached.configured {p : PublicProfile} {before next after : p
     obtain ⟨stages⟩ := Stack_configure_native_stages ran.native
     obtain ⟨gone, added, made⟩ := stages.linkCalls
     obtain ⟨steps, gone4, added4, course, named, made4⟩ := stages.linkCourse made
-    obtain ⟨link, stage, logged, starts, arpTable, arpRequests⟩ := link_configured (before := unlimitedStack before.stack)
+    obtain ⟨link, stage, logged, arpTable, arpRequests⟩ := link_configured (before := unlimitedStack before.stack)
       (out := unlimitedStack next.stack) staged.link at_.medium targetLe whole.1 course.unbounded.1
     have names : (steps.map fun step => (step.1, unboundedReceive step.2)).map Prod.fst = steps.map Prod.fst := by
       rw [List.map_map]; rfl
@@ -201,7 +214,7 @@ theorem PublicLowerReached.configured {p : PublicProfile} {before next after : p
       unfold ConfigureArpTransfer
       rw [stack]
       exact ⟨target0, linkCallClock before.stack, staged.link, stage, arpTable, arpRequests⟩
-    exact ⟨link, _, calls, ⟨rfl, _, ⟨stages, gone4, added4, gone, added, made4, made, rfl⟩, logged⟩, starts,
+    exact ⟨link, _, calls, ⟨rfl, _, ⟨stages, gone4, added4, gone, added, made4, made, rfl⟩, logged⟩,
       build _ link _ lower transfer, transfer⟩
 
 /-- The same of the whole reached state. TCP and UDP are as they were. -/
@@ -214,15 +227,14 @@ theorem PublicReached.configured_with_arp_table {p : PublicProfile} {before : p.
     ∃ link ip,
       IpCallsRan [⟨.configure requested.v4 requested.n4 requested.v6 requested.n6 requested.routing accepted,
           before.ifaceState.stack.last_now, before.ifaceState.stack.ip, next.stack.ip⟩] m.owed.ip next.stack.ip ∧
-      ConfigurationAdds (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now) before.ifaceState.stack
+      ConfigurationAdds m.base.linkCfg m.linkLog (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now) before.ifaceState.stack
         next.stack requested accepted link ip ∧
-      RequestsPutOff m.base.linkCfg (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now) m.linkLog link ∧
       PublicReached p (before.withIface after) (m.configured (if accepted then requested else m.applied)
         (if accepted then linkCallClock before.ifaceState.stack else m.linkTarget) link ip ⟨next.stack.ip⟩) ∧
       ConfigureArpTransfer m before.ifaceState.stack after.stack link := by
-  obtain ⟨link, ip, calls, adds, starts, lower, arpTable⟩ := reached.lower.configured ran stack now mtu held
+  obtain ⟨link, ip, calls, adds, lower, arpTable⟩ := reached.lower.configured ran stack now mtu held
   have joined := lower.joined reached.crossed.lower.linked
-  exact ⟨link, ip, calls, adds, starts, reached.of_link_log_append rfl rfl rfl lower reached.tcp
+  exact ⟨link, ip, calls, adds, reached.of_link_log_append rfl rfl rfl lower reached.tcp
     { reached.udp with }
     { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
       upper := reached.crossed.upper } reached.synced, arpTable⟩
@@ -237,12 +249,14 @@ theorem PublicReached.configured {p : PublicProfile} {before : p.State} {m : Pub
     ∃ link ip,
       IpCallsRan [⟨.configure requested.v4 requested.n4 requested.v6 requested.n6 requested.routing accepted,
           before.ifaceState.stack.last_now, before.ifaceState.stack.ip, next.stack.ip⟩] m.owed.ip next.stack.ip ∧
-      ConfigurationAdds (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now) before.ifaceState.stack
+      ConfigurationAdds m.base.linkCfg m.linkLog (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now) before.ifaceState.stack
         next.stack requested accepted link ip ∧
-      RequestsPutOff m.base.linkCfg (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now) m.linkLog link ∧
       PublicReached p (before.withIface after) (m.configured (if accepted then requested else m.applied)
         (if accepted then linkCallClock before.ifaceState.stack else m.linkTarget) link ip ⟨next.stack.ip⟩) := by
-  obtain ⟨link, ip, calls, adds, starts, reached, _⟩ := reached.configured_with_arp_table ran stack now mtu held
-  exact ⟨link, ip, calls, adds, starts, reached⟩
+  obtain ⟨link, ip, calls, adds, reached, _⟩ := reached.configured_with_arp_table ran stack now mtu held
+  exact ⟨link, ip, calls, adds, reached⟩
+
+#print axioms PublicLowerReached.configured
+#print axioms PublicReached.configured
 
 end StackGlue.Poll

@@ -67,9 +67,8 @@ def AddressesGiven (before : p.Iface) (cidrs : Slice fictionet_layer_ip.given.Gi
     fictionet_layer_ip.given.GivenRoutes.routing before.cx.given_routes addrs = ok routing ∧
     ((InterfaceHolds before { v4, n4, v6, n6, routing } ∧ answer = true ∧ n = m ∧ seen = []) ∨
       (¬ InterfaceHolds before { v4, n4, v6, n6, routing } ∧ ∃ link ip,
-        ConfigurationAdds (m.linkRules.clock m.linkLog before.stack.last_now) before.stack
+        ConfigurationAdds m.base.linkCfg m.linkLog (m.linkRules.clock m.linkLog before.stack.last_now) before.stack
           next.stack { v4, n4, v6, n6, routing } answer link ip ∧
-        RequestsPutOff m.base.linkCfg (m.linkRules.clock m.linkLog before.stack.last_now) m.linkLog link ∧
         n = m.configured (if answer then { v4, n4, v6, n6, routing } else m.applied)
           (if answer then linkCallClock before.stack else m.linkTarget) link ip ⟨next.stack.ip⟩ ∧
         seen = configurationSeen link ip))
@@ -178,7 +177,7 @@ theorem SettingQuiet.trans (first : SettingQuiet m a seen) (later : SettingQuiet
 
 theorem AddressesGiven.quiet {before next : p.Iface} {cidrs : Slice fictionet_layer_ip.given.GivenCidr} {answer : Bool}
     (given : AddressesGiven before cidrs answer next m a seen) : SettingQuiet m a seen := by
-  rcases given with ⟨_, _, rfl, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, rfl, rfl⟩ | ⟨_, link, ip, _, _, rfl, rfl⟩⟩
+  rcases given with ⟨_, _, rfl, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, rfl, rfl⟩ | ⟨_, link, ip, _, rfl, rfl⟩⟩
   · exact .none
   · exact .none
   · obtain ⟨_, _, _, _, tcpSteps, tcps, _, udps, _⟩ := configurationSeen_reads (p := p) link ip
@@ -226,5 +225,7 @@ theorem PublicCall.SettingOf.quiet (named : call.SettingOf m a seen) : SettingQu
     exact (configured _ _).trans told.quiet.1
   | joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 => obtain ⟨rfl, rfl⟩ := named; exact configured _ _
   | _ => exact named.elim
+
+#print axioms PublicCall.SettingOf.unique
 
 end StackGlue.Poll

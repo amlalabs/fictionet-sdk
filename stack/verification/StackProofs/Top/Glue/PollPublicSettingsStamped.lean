@@ -53,4 +53,6 @@ theorem PublicLowerReached.settings_stamped (at_ : PublicLowerReached p before m
   exact ⟨m.base.settings_stamped linkRel linkRel' settings starts,
     (at_.lower.ip.calledInTime ipRel' fun e inside _ timed => nomatch (untimed e inside).symm.trans timed).stamped⟩
 
+#print axioms PublicLowerReached.settings_stamped
+
 end StackGlue.Poll

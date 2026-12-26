@@ -60,4 +60,7 @@ theorem PublicBase.ethernet_clock {p : PublicProfile} (base : PublicBase p) {lin
   rw [base.linkRfc, Machines.Rfc.clock, configuredLinkRel_latest rel, clock, Machines.callTime]
   omega
 
+#print axioms PublicBase.settings_stamped
+#print axioms PublicBase.ethernet_clock
+
 end StackGlue.Poll
