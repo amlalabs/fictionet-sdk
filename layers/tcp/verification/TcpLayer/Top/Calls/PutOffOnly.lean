@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Late.PutOffOnly
 import TcpLayer.Lemmas.NoHangs.Fixed.ChooseKeeps
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Tos
 import TcpLayer.Lemmas.Timers.ColdReset.ChooseLenResetFacts
 import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
@@ -24,11 +25,20 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {t : Nat}
   {Q : fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
 
-/-- **`prepare` offers a segment** from and to the addresses its header names. -/
+/-- A header is asked for with the octet `send_of_with` is given. -/
+private theorem requested_tos {network len tos hop} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+    (ran : send_of_with network len tos hop = ok request) : request.tos = tos := by
+  rw [TcpEffect.send_of_with_eq] at ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  exact Library.ok_inj ran ▸ rfl
+
+/-- **`prepare` offers a segment** from and to the addresses its header names, with the octet it names while no
+connection has agreed on ECN. -/
 theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h l' h'}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (after : TcpTopRel mem laws config key cookieKey deviceMtu s' l' h') {now : U64} {header}
+    (after : TcpTopRel mem laws config key cookieKey deviceMtu s' l' h') (plain : EcnOff mem s') {now : U64} {header}
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (some header, s')) :
     ∃ network tos hop, Offers mem now network s' ∧ send_of_with network header.len tos hop = ok header.requested := by
   obtain ⟨_, -, rows, -⟩ := rel.witness
@@ -60,14 +70,18 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
   | @reset _ _ owed reply _ choice prepared view first request =>
     refine ⟨reply.ends.network, _, _, there ?_, request⟩
     rw [prepared]
-    refine ⟨reply, ⟨?_, owed, view, ?_⟩, rfl⟩
+    refine ⟨reply, ⟨?_, owed, view, ?_⟩, rfl, rfl⟩
     · exact (TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s s' now _ count counted choice prepared).1
     · unfold Slice.index_usize at first
       split at first
       · simp at first
       · next found => exact found.trans (congrArg some (Library.ok_inj first))
-  | @row _ _ _ row _ _ _ _ prepared read _ request =>
-    exact ⟨row.incarnation.ends.network, _, _, there (by rw [prepared]; exact ⟨row, read, rfl⟩), request⟩
+  | @row _ at_ _ row _ _ _ _ prepared read _ request =>
+    obtain ⟨_, -, rows', -⟩ := after.witness
+    have slot : SlotSome mem s' at_ row := TcpLayerLetGo.slot_of_read rows' read
+    obtain ⟨_, sent, same⟩ := TcpLayerTopTimersRowEmitResidual.prepare_row_tx_tos now _ at_ row rows' run prepared slot
+    have octet := (requested_tos request).symm.trans (same.trans ((TcpLayerSackEcn.tx_tos_ecn_rfc _ _ _ _ _ _ _ _ _ sent).1 (plain slot)))
+    exact ⟨row.incarnation.ends.network, _, _, there (by rw [prepared]; exact ⟨row, read, rfl, octet.symm⟩), request⟩
 
 /-- The hop of an IPv6 segment is still looked up. TCP offers the same segment. -/
 theorem Offers.waiting (laws : TcpStorageLaws mem) {now token : U64} {network tos} (offers : Offers mem now network tos s)
@@ -108,7 +122,7 @@ theorem PutOffOnly.row {laws : TcpStorageLaws mem} {config : memory.Config} {key
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h} (put : PutOffOnly mem t Q s)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (now_ : s.deferred_at.val = t) {i row}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
-    (marked : Marked row) : Q row.incarnation.ends.network row.settings.tos :=
+    (marked : Marked row) : Q row.incarnation.ends.network (rowTos row) :=
   put.rows (TcpLayerLetGo.marked_flagged rel read marked) now_ read marked
 
 end TcpTop

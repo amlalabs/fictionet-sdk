@@ -2,8 +2,8 @@ import TcpLayer.Lemmas.NoHangs.Fixed.HostKept
 
 /-! # What the layers below put off
 
-`PutOffOnly mem t Q s`: `Q` holds of the addresses and the type of service octet of every segment put off at `t`. Every call but `deferred`
-keeps it (`PutOffOnly.kept`, from `HostKept`).
+`PutOffOnly mem t Q s`: `Q` holds of the addresses and the type of service octet of every segment put off at `t`.
+Every call but `deferred` keeps it (`PutOffOnly.kept`, from `HostKept`).
 
 `PutOff` says that one connection is put off. It cannot say this, which is of every segment, a reset TCP owes
 included, and of its addresses. -/
@@ -18,12 +18,15 @@ namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
+/-- The type of service octet of a row's segments, without the ECN field. -/
+def rowTos (row : conn.Conn Bf Rn) : U8 := row.settings.tos &&& 252#u8
+
 /-- `Q` holds of the addresses and the type of service octet of every segment the layers below put off at `t`: a row's,
 or the first reset TCP owes. -/
 structure PutOffOnly (t : Nat) (Q : fictionet_proto_tcp.segment.Network → U8 → Prop) (s : Tcp M Bf Rn Rw Ow) : Prop where
   rows : s.deferred_mask ≠ 0#u8 → s.deferred_at.val = t → ∀ {i row},
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
-      Marked row → Q row.incarnation.ends.network row.settings.tos
+      Marked row → Q row.incarnation.ends.network (rowTos row)
   reset : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 → s.deferred_at.val = t →
     ∃ owed, FirstOwed mem s owed ∧ Q owed.ends.network owed.tos
 
@@ -37,7 +40,11 @@ structure Offers (now : U64) (network : fictionet_proto_tcp.segment.Network) (to
     | .Nothing => False
     | .Reset => ∃ owed, FirstOwed mem s owed ∧ owed.ends.network = network ∧ owed.tos = tos
     | .Row i => ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) ∧
-        row.incarnation.ends.network = network ∧ row.settings.tos = tos
+        row.incarnation.ends.network = network ∧ rowTos row = tos
+
+/-- No connection has agreed on ECN. -/
+def EcnOff (s : Tcp M Bf Rn Rw Ow) : Prop :=
+  ∀ {i row}, SlotSome mem s i row → row.incarnation.agreed.ecn = .Off
 
 variable {mem} {t : Nat} {Q Q' : fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
 
@@ -49,6 +56,7 @@ theorem PutOffOnly.kept (put : PutOffOnly mem t Q s) (kept : HostKept mem s s') 
   rows on now_ _ _ read marked := by
     obtain ⟨old, before, mark⟩ := kept.table.marks _ _ read
     obtain ⟨was, ends, tos⟩ := mark marked
+    unfold rowTos
     exact ends ▸ tos ▸ put.rows (kept.time on).1 ((kept.time on).2 ▸ now_) before was
   reset on now_ := by
     obtain ⟨was, first⟩ := kept.reset on

@@ -45,7 +45,7 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
     UScalar.eq_of_val_eq (by have := offers.clock; rw [TcpLayerStepClock.effNow_val]; omega)
   have still {i row} (now_ : s.clock.val = t)
       (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
-      (marked : Marked row) : Q row.incarnation.ends.network row.settings.tos :=
+      (marked : Marked row) : Q row.incarnation.ends.network (rowTos row) :=
     have on := offers.known read marked
     put.rows on (offers.fresh on ▸ now_) read marked
   rw [TcpEffect.Tcp.deferred_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok, TcpLayerStepClock.stepped_eq,
@@ -82,12 +82,13 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
     obtain ⟨tables, rfl⟩ := Library.ok_pair_inj wrote
     have rows (now_ : s.clock.val = t) : ∀ {i row'},
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table i = ok (some row') →
-        Marked row' → Q row'.incarnation.ends.network row'.settings.tos := by
+        Marked row' → Q row'.incarnation.ends.network (rowTos row') := by
       intro i row' read' marked
       rw [← tables, (laws.rows.2.1 s.rows at_ row _ edit _).2 i] at read'
       split at read'
       · obtain rfl := Option.some.inj (Library.ok_inj read')
         have ⟨ends, tos⟩ := armed_path arm
+        unfold rowTos at holds ⊢
         exact ends ▸ tos ▸ holds
       · exact still now_ read' marked
     obtain ⟨_, mask, run⟩ := Library.bind_ok_inv run
@@ -101,6 +102,15 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
     split at run <;> (obtain rfl := Library.ok_inj run
                       exact ⟨fun _ => rows, fun on now_ => reset now_ on⟩)
 
+/-- A row that is read is in its place. -/
+theorem slot_of_read {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {cs l} (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    {i row} (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row)) :
+    SlotSome mem s i row := by
+  obtain ⟨count, counted, -⟩ := rows.count_ok
+  refine ⟨count, counted, lt_of_not_ge fun past => ?_, read⟩
+  cases Library.ok_inj ((laws.rows.2.2.1 s.rows count i counted past).symm.trans read)
+
 /-- In TCP's own relation a row that is put off is a connection's, and TCP knows that one is. -/
 theorem marked_flagged {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h}
@@ -108,12 +118,7 @@ theorem marked_flagged {laws : TcpStorageLaws mem} {config : memory.Config} {key
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
     (marked : Marked row) : s.deferred_mask ≠ 0#u8 := by
   obtain ⟨_, -, rows, -⟩ := rel.witness
-  obtain ⟨count, counted, -⟩ := rows.count_ok
-  have inside : i.val < count.val := by
-    by_contra past
-    have none_ := laws.rows.2.2.1 s.rows count i counted (not_lt.mp past)
-    cases Library.ok_inj (none_.symm.trans read)
-  have slot : SlotSome mem s i row := ⟨count, counted, inside, read⟩
+  have slot := slot_of_read rows read
   exact fun none_ => rel.host_queue.deferred_rows_sync
     ⟨i, row, slot, fun closed => marked ((rows.slot_wf i row slot).closed closed).2.2, marked⟩ (by rw [none_]; simp)
 
