@@ -5,7 +5,7 @@ import LinkLayer.Top.Form.BroadcastInv
 import LinkLayer.Top.Form.Normal
 import LinkLayer.Top.Form.Runs
 import LinkLayer.Top.Form.Setters.Broadcasts
-import LinkLayer.Top.Form.TypedLog
+import LinkLayer.Top.Form.PlainLog
 
 /-! # The relation of an Ethernet link with IPv6 and its log
 
@@ -27,7 +27,7 @@ structure LinkConfigRelBody (c₀ : _root_.Link.Calls.Config)
     (cs : LinkConfigState) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs
   kept : Machines.Calls.Kept (linkConfigRfc c₀) linkReading l h
-  typed : TypedLog l
+  plain : PlainLog l
   inv : StateInv (effectiveConfig c₀ cs) s cs.state
   solicit_at : SolicitAtInv s
   cap_fresh : ResolutionCapacity s ∧
@@ -53,14 +53,14 @@ theorem LinkConfigRel.pending_reports_eq {c₀ : _root_.Link.Calls.Config}
 `LinkConfigRel c₀`. -/
 theorem LinkConfigRel.of_topRel {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List _root_.Link.Calls.Ev} {h : LinkCrossed}
-    (rel : TopRel c₀ s l h) (typed : TypedLog (l.map .normal)) :
+    (rel : TopRel c₀ s l h) (plain : PlainLog (l.map .normal)) :
     LinkConfigRel c₀ s (l.map LinkConfigEv.normal) h := by
   obtain ⟨q, hrun, hkept, hinv, hsol, hcf, hq, hl, hqn⟩ := rel
   have heff : effectiveConfig c₀ ⟨c₀.station.ipv4Broadcasts, .ofConfig c₀, q⟩ = c₀ := effectiveConfig_start c₀ q
   exact ⟨⟨c₀.station.ipv4Broadcasts, .ofConfig c₀, q⟩,
     { runs := linkConfigRuns_of_normal hrun
       kept := linkConfigKept_of_normal hkept
-      typed
+      plain
       inv := by rwa [heff]
       solicit_at := hsol
       cap_fresh := by rwa [heff]
@@ -106,7 +106,7 @@ theorem LinkConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
   refine ⟨s', hrun, cs',
     { runs := .snoc body.runs hstep'
       kept := linkConfigKept_append_silent body.runs body.kept hstep' rfl rfl rfl rfl
-      typed := body.typed.direct
+      plain := body.plain.direct
       inv := hinv'
       solicit_at := solicitAtInv_of_rsFields (congrArg rsFields hNdEq) body.solicit_at
       cap_fresh := ⟨by
@@ -163,7 +163,7 @@ theorem LinkConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.Calls.Conf
   refine ⟨cs',
     { runs := .snoc body.runs hstep'
       kept := linkConfigKept_append_silent body.runs body.kept hstep' rfl rfl rfl rfl
-      typed := body.typed.direct
+      plain := body.plain.direct
       inv := hInv''
       solicit_at := hSol'
       cap_fresh := ⟨hCap' body.cap_fresh.1, by
@@ -304,7 +304,8 @@ theorem LinkConfigRel.request6_step {c₀ : _root_.Link.Calls.Config}
   exact ⟨s', own', reports, cs, hrun, body, cs',
     { runs := .snoc hruns1 hstep'
       kept := linkConfigKept_append_silent hruns1 hkept1 hstep' rfl rfl rfl rfl
-      typed := (body.typed.extend fun e member => LinkLayerArp.typedFrame_of_silent (hsil1 e member).below_nil).direct
+      plain := (body.plain.extend fun e member =>
+        plainFrame_of_silent (hsil1 e member).below_nil (hsil1 e member).down_nil).direct
       inv := hinv'
       solicit_at := hsol'
       cap_fresh := ⟨hcap', hfresh'⟩
@@ -336,8 +337,7 @@ theorem LinkConfigRelBody.normal_extend {c₀ : _root_.Link.Calls.Config}
     (hclean : LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s cs.state s'.now.val →
       LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s' q' s'.now.val)
     {t : Nat} (puts : LinkLayerProgress.PutsOff t cs.state.nd es)
-    (heard : (∀ b, .below b ∉ xs) ∨ ∀ e ∈ es, LinkLayerArp.TypedFrame e := by
-      exact .inl fun b there => by simp [below_not_mem_pulled] at there) :
+    (plain : NoFrame xs ∨ ∀ e ∈ es, PlainFrame e := by exact .inl (by simp [NoFrame])) :
     ∃ (es_all : List _root_.Link.Calls.Ev) (qf : _root_.Link.Calls.State),
       LinkConfigRelBody c₀ s' (l ++ es_all.map LinkConfigEv.normal) (h ++ xs)
         { cs with state := qf } ∧
@@ -373,8 +373,8 @@ theorem LinkConfigRelBody.normal_extend {c₀ : _root_.Link.Calls.Config}
   exact ⟨es ++ esf, qf,
     { runs := linkConfigRuns_append_normal body.runs hrun_all
       kept := hkept_all
-      typed := body.typed.extend fun e there => (List.mem_append.mp there).elim (LinkLayerArp.typedFrame_of_heard hb heard e)
-        fun last => LinkLayerArp.typedFrame_of_silent (flPost.silent e last).below_nil
+      plain := body.plain.extend fun e there => (List.mem_append.mp there).elim (plainFrame_of_crossed hb hd plain e)
+        fun last => plainFrame_of_silent (flPost.silent e last).below_nil (flPost.silent e last).down_nil
       inv := flPost.inv
       solicit_at := hsol'
       cap_fresh := ⟨hcap', flPost.fresh⟩

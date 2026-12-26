@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.PlainFrame
 import LinkLayer.Step.DisabledV6Eth.Shadow
 
 /-! # The ARP and IPv4 runs of the shadow link are runs of the link with IPv6 disabled -/
@@ -32,6 +33,30 @@ theorem nd_wire_len_gt_60 {maxMtu : Nat} {s : Sender} {cause : Cause} {body : Bo
   have hdata : r.body.data = pkt := by rw [hbody]; rfl
   rw [hwire, hdata, List.length_append, List.length_append]
   omega
+
+/-- A run that hands down only frames of the least length sends no Neighbor Solicitation. -/
+theorem plainFrame_of_short {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
+    {es : List _root_.Link.Calls.Ev} (runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
+    (below : es.flatMap (_root_.Link.Calls.rfc c).below = [])
+    (short : ∀ w, .frame w ∈ es.flatMap (_root_.Link.Calls.rfc c).down → w.length ≤ 60) : ∀ e ∈ es, PlainFrame e := by
+  induction runs with
+  | nil _ => exact fun _ none_ => absurd none_ List.not_mem_nil
+  | snoc _ step ih =>
+    rw [List.flatMap_append, List.append_eq_nil_iff] at below
+    rw [List.flatMap_append] at short
+    intro e there
+    rcases List.mem_append.mp there with before | last
+    · exact ih below.1 (fun w inside => short w (List.mem_append_left _ inside)) e before
+    · cases List.mem_singleton.mp last
+      have none_ : (_root_.Link.Calls.rfc c).below e = [] := by simpa using below.2
+      unfold PlainFrame
+      split
+      · cases none_
+      · cases none_
+      · obtain ⟨_, solicits⟩ := LinkStep.ns_iff.mp step
+        exact absurd (short _ (List.mem_append_right _ (List.mem_append_left _ (List.mem_cons_self ..))))
+          (Nat.not_le.mpr (nd_wire_len_gt_60 solicits.encodes))
+      · trivial
 
 private theorem act_owedUp_cases (n : _root_.Link.Calls.NdState) (a : Ip6)
     (acts : List Action) (cap : Option Nat) :

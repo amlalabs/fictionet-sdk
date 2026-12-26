@@ -10,6 +10,7 @@ import LinkLayer.Lemmas.Nd.Wire.Header
 import LinkLayer.Lemmas.Nd.Core.NextDue.Scheduling
 import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Wire.Octets
+import LinkLayer.Lemmas.PlainFrame
 import LinkLayer.Lemmas.Nd.Wire.Write
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
@@ -559,6 +560,7 @@ structure WriteNdReadySpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q
   up_out : (_root_.Link.Calls.rfc c).up ev = []
   down_out : (_root_.Link.Calls.rfc c).down ev = [.frame (out'.val.map _root_.Link.ofWire)]
   time : (_root_.Link.Calls.rfc c).time ev = some s.now.val
+  plain : LinkLayerArp.PlainFrame ev
   inv : StateInv c s' q'
 
 /-- Complete spec of `discovery.Link.write_nd_ready`: when `nd_ready_len s s.now = ok len` with
@@ -591,7 +593,7 @@ theorem write_nd_ready_spec
       emit_dad_spec inv dad out h1v o ho hst hsent hrefd (by rw [hbuf, hdad_len])
     refine ⟨s', out', .dadNs s.now.val (ip6Of o.address) opts ip icmp r (out'.val.map _root_.Link.ofWire),
       q', { run := ?_, out_len := by rw [hout'_len, ← hdad_len], step := hstep, below_out := rfl, above_out := rfl,
-            up_out := rfl, down_out := rfl, time := rfl, inv := hinv' }⟩
+            up_out := rfl, down_out := rfl, time := rfl, plain := True.intro, inv := hinv' }⟩
     unfold discovery.Link.write_nd_ready
     rw [hdad, Std.bind_ok]
     simp only [h1, ↓reduceIte]
@@ -604,11 +606,11 @@ theorem write_nd_ready_spec
     · have h2v : ns.val < 8 := by scalar_tac
       have h86 : len.val = 86 := hns_l h1v h2v
       obtain ⟨hsrc_nz, n, hn, hns_p⟩ := hns_found h2v
-      obtain ⟨s', out', act, opts, ip, icmp, r, q', hemit, hout'_len, hstep, hinv'⟩ :=
+      obtain ⟨s', out', act, opts, ip, icmp, r, q', hemit, hout'_len, hstep, no_headers, hinv'⟩ :=
         emit_ns_spec inv ns out h2v n hn hns_p src hsrc hsrc_nz (by omega)
       refine ⟨s', out', .ns s.now.val (ip6Of n.address) act opts ip icmp r (out'.val.map _root_.Link.ofWire),
         q', { run := ?_, out_len := by omega, step := hstep, below_out := rfl, above_out := rfl,
-              up_out := rfl, down_out := rfl, time := rfl, inv := hinv' }⟩
+              up_out := rfl, down_out := rfl, time := rfl, plain := no_headers, inv := hinv' }⟩
       unfold discovery.Link.write_nd_ready
       rw [hdad, Std.bind_ok]
       simp only [h1, ↓reduceIte, hns, Std.bind_ok, LinkLayerNdCore.cache_len_eq]
@@ -626,7 +628,7 @@ theorem write_nd_ready_spec
           emit_rs_spec inv out hrs_p src hsrc (by omega)
         refine ⟨s', out', .rs s.now.val opts ip icmp r (out'.val.map _root_.Link.ofWire),
           q', { run := ?_, out_len := by omega, step := hstep, below_out := rfl, above_out := rfl,
-                up_out := rfl, down_out := rfl, time := rfl, inv := hinv' }⟩
+                up_out := rfl, down_out := rfl, time := rfl, plain := True.intro, inv := hinv' }⟩
         unfold discovery.Link.write_nd_ready
         rw [hdad, Std.bind_ok]
         simp only [h1, ↓reduceIte, hns, Std.bind_ok, LinkLayerNdCore.cache_len_eq]

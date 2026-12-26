@@ -103,7 +103,7 @@ theorem linkConfig_a1_dad_parts {c₀ : _root_.Link.Calls.Config}
         (by simp [Machines.Calls.ups, List.filterMap, Machines.Calls.Ev.asUp, p.up_nil])
         (by rw [p.down_eq]; simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, linkReading])
         p.time_ok p.inv p.solicit_at (LinkLayerResCap.emit_preserves_resolution_capacity body.cap_fresh.1 p.run)
-        p.clean
+        p.clean (plain := .inr p.plain)
     exact ⟨s'', out', es_em.map LinkConfigEv.normal, p.run, p.out_len.trans hout_len, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
   · intro f
     obtain ⟨s_u, es_u, q_u, p⟩ :=
@@ -178,7 +178,7 @@ theorem linkConfig_build_emit_unsent_preserving {c₀ : _root_.Link.Calls.Config
         (by simp [Machines.Calls.ups, List.filterMap, Machines.Calls.Ev.asUp, ran.up_nil])
         (by rw [ran.down_eq]; simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, linkReading])
         ran.time_ok ran.inv ran.solicit_at (LinkLayerResCap.emit_preserves_resolution_capacity body.cap_fresh.1 ran.run)
-        ran.clean
+        ran.clean (plain := .inr ran.plain)
     exact ⟨s'', out', es_em.map LinkConfigEv.normal, ran.run, ran.out_len.trans hout_len, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp), finish fpost extra⟩
   · intro f
     obtain ⟨s_scr, back, hscr, hscr_len⟩ := scratch_slice_ok hd.len hle96
@@ -348,6 +348,7 @@ theorem linkConfig_owed_emit_core {c : _root_.Link.Calls.Config}
             up_nil := by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
             down_eq := by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
             time_ok := by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
+            plain := by simp [ev, PlainFrame]
             inv := inv''
             solicit_at := hsol''
             clean := fun hcl =>
@@ -413,6 +414,7 @@ theorem linkConfig_owed_emit_core {c : _root_.Link.Calls.Config}
         up_nil := by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]; rfl
         down_eq := by simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]; rfl
         time_ok := fun e he => by simp only [List.mem_singleton] at he; subst he; exact Or.inr rfl
+        plain := by simp [ev, PlainFrame]
         inv := p.inv
         solicit_at := hsol''
         clean := hclean_na },

@@ -88,7 +88,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
         (by rw [inv.clock_eq]; exact (le_max_left _ _).trans le) id
     exact ⟨[ev].map LinkConfigEv.normal,
       ⟨cs, { runs := linkConfigRuns_append_normal body.runs hrun_es
-             kept := hkept', typed := body.typed.event, inv := inv, solicit_at := hsol, cap_fresh := ⟨hcap, hfresh⟩,
+             kept := hkept', plain := body.plain.event, inv := inv, solicit_at := hsol, cap_fresh := ⟨hcap, hfresh⟩,
              quiet := hquiet, ns_late := hlate, quiet_next := hqn }⟩,
       linkConfig_at_of_normal_time_eq (cs := cs) (by simp [ev, hte]), hon, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core hkept') (by simp) (by simp)⟩
   cases hhop : rq.next_hop with
@@ -141,7 +141,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
         hcap.frame (by rw [hs'_f]) (congrArg nd.Nd.cache (by rw [hs'_f])) (by rw [hs'_f])
       exact ⟨s', out', [ev].map LinkConfigEv.normal, hwr, hlen', by rw [h14]; exact hdrop, hpad_len,
         ⟨cs, { runs := linkConfigRuns_append_normal body.runs hrun_es
-               kept := hkept', typed := body.typed.event, inv := inv', solicit_at := hsol', cap_fresh := ⟨hcap', hfresh⟩,
+               kept := hkept', plain := body.plain.event, inv := inv', solicit_at := hsol', cap_fresh := ⟨hcap', hfresh⟩,
                quiet := by unfold Quiet; rw [show s'.now = s.now by rw [hs'_f]]; exact hquiet,
                ns_late := by unfold NsLate; rw [show s'.now = s.now by rw [hs'_f]]; exact hlate,
                quiet_next := by unfold QuietNext; rw [show s'.now = s.now by rw [hs'_f]]; exact hqn }⟩,
@@ -235,8 +235,8 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
       refine ⟨(esF ++ [ev]).map LinkConfigEv.normal,
         ⟨{ cs with state := qF }, { runs := linkConfigRuns_append_normal body.runs hrun_es
                                     kept := hkept', inv := invF, solicit_at := hsol,
-                                    typed := body.typed.extend fun e there => (List.mem_append.mp there).elim
-                                      (fun first => LinkLayerArp.typedFrame_of_silent (hsilF e first).below_nil)
+                                    plain := body.plain.extend fun e there => (List.mem_append.mp there).elim
+                                      (fun first => plainFrame_of_silent (hsilF e first).below_nil (hsilF e first).down_nil)
                                       fun last => by rw [List.mem_singleton.mp last]; trivial,
                                     cap_fresh := ⟨hcap, hfreshF⟩, quiet := hquietF,
                                     ns_late := hlateF, quiet_next := hqnF }⟩,
@@ -282,7 +282,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
           (by have hu := post.up_nil; dsimp only [c] at hu; simp [Machines.Calls.ups, List.filterMap, Machines.Calls.Ev.asUp, hu])
           (by rw [post.down_eq]; simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, linkReading, h60])
           post.time_ok post.inv (post.solicit_at (solicitAtInv_tick hsol now1))
-          (LinkLayerResCap.wrap_preserves_resolution_capacity inv hcap hwr) post.clean
+          (LinkLayerResCap.wrap_preserves_resolution_capacity inv hcap hwr) post.clean (plain := .inr post.plain)
       have stays : q'.arp.clock = now1.val := post.inv.clock_eq.trans post.now_eq
       have hnext : Machines.Calls.OnTime (linkConfigRfc c₀) l (es_all.map LinkConfigEv.normal)
           ((linkConfigRfc c₀).clock l now + 1) ((linkConfigRfc c₀).clock l now + 1) := by
@@ -322,7 +322,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
           (by rw [inv.clock_eq]; exact (le_max_left _ _).trans le) id
       exact ⟨[ev].map LinkConfigEv.normal,
         ⟨cs, { runs := linkConfigRuns_append_normal body.runs hrun_es
-               kept := hkept', typed := body.typed.event, inv := inv, solicit_at := hsol, cap_fresh := ⟨hcap, hfresh⟩,
+               kept := hkept', plain := body.plain.event, inv := inv, solicit_at := hsol, cap_fresh := ⟨hcap, hfresh⟩,
                quiet := hquiet, ns_late := hlate, quiet_next := hqn }⟩,
         linkConfig_at_of_normal_time_eq (cs := cs) (by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]), hon, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core hkept') (by simp) (by simp)⟩
 
@@ -339,7 +339,7 @@ theorem linkConfigRel_header_spec {c₀ : _root_.Link.Calls.Config}
   obtain ⟨prepared, header, stable, frame, coh⟩ :=
     LinkLayerArp.header_from_run_stable s rq (LinkLayerArp.LinkCoherent.of_stateInv related.inv) answer read
   have stillRelated : LinkConfigRel c₀ prepared l h :=
-    ⟨cs, { runs := related.runs, kept := related.kept, typed := related.typed,
+    ⟨cs, { runs := related.runs, kept := related.kept, plain := related.plain,
            inv := by rw [frame]; exact LinkLayerArp.stateInv_with_hint related.inv _ (by rwa [← frame]),
            solicit_at := by rw [frame]; exact related.solicit_at,
            cap_fresh := by rw [frame]; exact related.cap_fresh,

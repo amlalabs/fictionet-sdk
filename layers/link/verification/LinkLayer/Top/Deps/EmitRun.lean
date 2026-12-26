@@ -28,6 +28,7 @@ structure EmitRun (c : _root_.Link.Calls.Config) (s : ArrayLink) (now : U64) (q 
   up_nil : es.flatMap (_root_.Link.Calls.rfc c).up = []
   down_eq : es.flatMap (_root_.Link.Calls.rfc c).down = [.frame (out'.val.map _root_.Link.ofWire)]
   time_ok : ∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some s.now.val
+  plain : ∀ e ∈ es, PlainFrame e
   inv : StateInv c s' q'
   solicit_at : SolicitAtInv s'
   clean : CleanAt c s q s.now.val → CleanAt c s' q' s.now.val

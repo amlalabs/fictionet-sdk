@@ -30,7 +30,7 @@ private theorem noIpOwed (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit 
 
 private theorem ipv4_up (ethernet : c₀.bareIp = false)
     (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
-    (kept : Machines.Calls.Kept (linkConfigRfc c₀) linkReading l h) (typed : TypedLog l) {packet : Slice U8} {cast}
+    (kept : Machines.Calls.Kept (linkConfigRfc c₀) linkReading l h) (plain : PlainLog l) {packet : Slice U8} {cast}
     (up : .up (.record (.Packet (.Ipv4 packet cast))) ∈ h) :
     ∃ frame, .below frame ∈ h ∧ word frame.bytes.val 12 = 0x0800 ∧ packet.val = frame.bytes.val.drop 14 := by
   obtain ⟨u, made, is⟩ := LinkMtu.forall₂_mem_left kept.up (List.mem_filterMap.mpr ⟨_, up, rfl⟩)
@@ -52,7 +52,7 @@ private theorem ipv4_up (ethernet : c₀.bareIp = false)
           List.mem_flatMap_of_mem logged List.mem_cons_self
         rw [kept.below] at came
         obtain ⟨frame, crossed, rfl⟩ := frame_of_tookBelow came
-        obtain ⟨kind, data⟩ := typed_received received untagged (typed _ logged)
+        obtain ⟨kind, data⟩ := typed_received received untagged (plain _ logged)
         exact ⟨frame, crossed, (word_eq _ 12).trans kind.symm,
           LinkLayerReceive.map_ofWire_inj (data.trans List.map_drop.symm)⟩
       | _ => cases made
@@ -68,13 +68,13 @@ theorem LinkConfigRel.ipv4_up (ethernet : c₀.bareIp = false) (rel : LinkConfig
     (up : .up (.record (.Packet (.Ipv4 packet cast))) ∈ h) :
     ∃ frame, .below frame ∈ h ∧ word frame.bytes.val 12 = 0x0800 ∧ packet.val = frame.bytes.val.drop 14 :=
   let ⟨_, body⟩ := rel
-  LinkLayerForm.ipv4_up ethernet body.runs body.kept body.typed up
+  LinkLayerForm.ipv4_up ethernet body.runs body.kept body.plain up
 
 /-- The same without IPv6. -/
 theorem DisabledV6EthConfigRel.ipv4_up (ethernet : c₀.bareIp = false) (rel : DisabledV6EthConfigRel c₀ s l h)
     {packet : Slice U8} {cast} (up : .up (.record (.Packet (.Ipv4 packet cast))) ∈ h) :
     ∃ frame, .below frame ∈ h ∧ word frame.bytes.val 12 = 0x0800 ∧ packet.val = frame.bytes.val.drop 14 :=
   let ⟨_, body⟩ := rel
-  LinkLayerForm.ipv4_up ethernet body.runs (linkReading_eq_core ▸ body.kept) body.typed up
+  LinkLayerForm.ipv4_up ethernet body.runs (linkReading_eq_core ▸ body.kept) body.plain up
 
 end LinkLayerForm

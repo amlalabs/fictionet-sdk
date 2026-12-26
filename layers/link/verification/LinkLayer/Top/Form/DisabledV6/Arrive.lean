@@ -82,7 +82,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
       List.Forall₂ _root_.Link.Calls.linkReading.up (match a with | .Up x => [Machines.Calls.Told.record x] | _ => []) ((_root_.Link.Calls.rfc c).up ev) →
       (_root_.Link.Calls.rfc c).down ev = [] →
       ((_root_.Link.Calls.rfc c).time ev = none ∨ (_root_.Link.Calls.rfc c).time ev = some now1.val) →
-      TypedFrame ev →
+      PlainFrame ev →
       ∃ a' s', linkTakes.arrive s now below = ok (a', s') ∧
         Machines.Calls.Hands (fun _ _ => True) below a' ∧
         ((∃ es, (a' ≠ .Held → DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a')) ∧
@@ -124,7 +124,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
           rcases ha_cases with rfl | ⟨x, rfl⟩ <;> exact hue)
       (by rw [List.flatMap_append, ht_d, List.nil_append, List.flatMap_cons, List.flatMap_nil, List.append_nil, hde]
           rcases ha_cases with rfl | ⟨x, rfl⟩ <;> exact .nil) inv1
-      (.inr fun e there => (List.mem_append.mp there).elim (fun first => typedFrame_of_silent (hsil_t e first).1)
+      (.inr fun e there => (List.mem_append.mp there).elim (fun first => plainFrame_of_silent (hsil_t e first).1 (hsil_t e first).2.2.2.1)
         fun last => List.mem_singleton.mp last ▸ typed)
     refine ⟨a, s1, harr, by cases a <;> trivial, Or.inl ⟨(es_t ++ [ev]).map LinkConfigEv.normal,
       (fun _ => ⟨{ cs with state := q1 }, body2⟩),
@@ -559,11 +559,14 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
                         change List.Forall₂ _ _ (((es_t ++ es_arp') ++ es_fl).flatMap (_root_.Link.Calls.rfc c).down)
                         simp only [List.flatMap_append, ht_d, hd_arp', hf_d, post_arp.down_out, List.append_nil]
                         exact .nil) inv2
-                      (.inr (typedFrame_of_frame hf_rec hf_pay_arp hrun_es fun x took => by
+                      (.inr (plainFrame_of_frame hf_rec hf_pay_arp hrun_es (fun x took => by
                         have silent_t : es_t.flatMap (_root_.Link.Calls.rfc c).below = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).1
                         have silent_fl : es_fl.flatMap (_root_.Link.Calls.rfc c).below = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_fl e he).below_nil
                         rw [List.flatMap_append, List.flatMap_append, silent_t, hb_arp', silent_fl, post_arp.below_out] at took
-                        simpa using took))
+                        simpa using took) (by
+                        rw [List.flatMap_append, List.flatMap_append, hd_arp', post_arp.down_out,
+                          List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.2.2.1,
+                          List.flatMap_eq_nil_iff.mpr fun e he => (hsil_fl e he).down_nil]; rfl)))
                     obtain ⟨_, flushAsked, flushTable⟩ := LinkNoHangs.runs_arp_record hrun_fl
                       (fun event member =>
                         let quiet := hsil_fl event member

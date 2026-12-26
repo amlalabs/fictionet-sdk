@@ -32,7 +32,7 @@ theorem arrived (start : CallStart c s q now1 q1 es1)
          (_root_.Link.Calls.rfc c).controlOnly [] (.frame (below.bytes.val.map _root_.Link.ofWire)) ∧
          es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧ es.flatMap (_root_.Link.Calls.rfc c).up = []))
     (typed : (∃ f kind data, _root_.Link.Eth.Receives (below.bytes.val.map _root_.Link.ofWire) (.ok f) ∧
-        f.payload = .typed kind data) ∨ ∀ e ∈ es, LinkLayerArp.TypedFrame e) :
+        f.payload = .typed kind data) ∨ ∀ e ∈ es, LinkLayerArp.PlainFrame e) :
     ArriveDispatchTopSpecPost c s q now below a s' (es1 ++ es) q' := by
   have stays : s'.now.val = now1.val := by
     rw [← returned.clock_eq, runs_clock_const runs times (by rw [start.arp])]
@@ -56,7 +56,7 @@ theorem arrived (start : CallStart c s q now1 q1 es1)
       below_eq := by
         rw [List.flatMap_append, List.flatMap_append, start.below_nil, start.up_nil]; exact took
       typed := typed.imp_right fun tail e member => (List.mem_append.mp member).elim
-        (fun first => typedFrame_of_silent (start.silent e first).below_nil) (tail e) }
+        (fun first => plainFrame_of_silent (start.silent e first).below_nil (start.silent e first).down_nil) (tail e) }
 
 /-- A frame of which the link only takes note, or which it hands up: one event that changes nothing. -/
 theorem arrived_by_station {e : _root_.Link.Calls.Ev} (inv : StateInv c s q) (start : CallStart c s q now1 q1 es1)
@@ -67,8 +67,8 @@ theorem arrived_by_station {e : _root_.Link.Calls.Ev} (inv : StateInv c s q) (st
     (took : (_root_.Link.Calls.rfc c).below e = [.frame (below.bytes.val.map _root_.Link.ofWire)])
     (up : (_root_.Link.Calls.rfc c).up e = (match (generalizing := false) a with | .Up x => [readToIp x] | _ => []))
     (typed : (∃ f kind data, _root_.Link.Eth.Receives (below.bytes.val.map _root_.Link.ofWire) (.ok f) ∧
-        f.payload = .typed kind data) ∨ ∀ e' ∈ [e], LinkLayerArp.TypedFrame e' := by
-      exact .inr (by simp [LinkLayerArp.TypedFrame])) :
+        f.payload = .typed kind data) ∨ ∀ e' ∈ [e], LinkLayerArp.PlainFrame e' := by
+      exact .inr (by simp [LinkLayerArp.PlainFrame])) :
     ArriveDispatchTopSpecPost c s q now below a { s with now := now1 } (es1 ++ [e]) q1 :=
   arrived start clock run cases (runs_single step) (by simp [above]) (by simp [down]) (by simp [untimed]) start.inv
     (.of_rows inv start.inv rfl (by rw [start.arp]) (by rw [start.arp]))

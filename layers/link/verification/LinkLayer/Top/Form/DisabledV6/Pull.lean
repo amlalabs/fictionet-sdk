@@ -94,7 +94,7 @@ theorem disabledV6EthConfigRel_unblocked_spec {c₀ : _root_.Link.Calls.Config}
   exact ⟨_, LinkEffect.unblocked_eq Mem s, cs,
     { runs := body.runs
       kept := body.kept
-      typed := body.typed
+      plain := body.plain
       inv := body.inv.mark .Never
         (body.inv.shadow.mark .Never (fun _ hn => nomatch hn) (fun _ hn => nomatch hn)) }⟩
 

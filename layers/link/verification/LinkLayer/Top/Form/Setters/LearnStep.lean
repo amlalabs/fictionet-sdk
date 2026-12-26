@@ -133,7 +133,7 @@ theorem LinkClockRel.learn_step (rel : LinkClockRel c₀ s t l h) (address : U32
     exact .inl ⟨_, by rw [clock]; exact body.clock_le, {
       runs := .snoc facts.runs step
       kept := kept_learn facts.runs facts.kept step
-      typed := facts.typed.direct
+      plain := facts.plain.direct
       inv := inv
       solicit_at := solicitAtInv_of_rsFields (congrArg rsFields nd) facts.solicit_at
       cap_fresh := ⟨after, taught_fresh (s := s) facts.inv.clock_eq facts.inv.keep_ms_eq facts.inv.station_timeout facts.cap_fresh.2⟩
@@ -167,7 +167,7 @@ theorem DisabledV6EthClockRel.learn_step (rel : DisabledV6EthClockRel c₀ s t l
     refine .inl ⟨by rw [clock]; exact early, _, {
       runs := .snoc body.runs step
       kept := kept_learn body.runs body.kept step
-      typed := body.typed.direct
+      plain := body.plain.direct
       inv := ?_ }⟩
     clear ran shadowed outcome clock room
     generalize out = o at same shadow capacity
@@ -228,7 +228,7 @@ private theorem LinkConfigRelBody.forget_displaced {after : ArrayLink} {cs : Lin
   · refine {
       runs := linkConfigRuns_append_normal body.runs ran
       kept := ?_
-      typed := body.typed.extend (fun e there => LinkLayerArp.typedFrame_of_silent (quiet e there).below_nil)
+      plain := body.plain.extend (fun e there => plainFrame_of_silent (quiet e there).below_nil (quiet e there).down_nil)
       inv := kept
       solicit_at := body.solicit_at
       cap_fresh := ⟨body.cap_fresh.1, fresh⟩

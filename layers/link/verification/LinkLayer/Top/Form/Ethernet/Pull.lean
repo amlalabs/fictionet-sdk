@@ -98,7 +98,7 @@ theorem linkConfigRel_pull_step {c₀ : _root_.Link.Calls.Config}
         { body' with
           runs := by simpa using linkConfigRuns_append_normal body'.runs hrun_t
           kept := hkept''
-          typed := body'.typed.event }⟩⟩
+          plain := body'.plain.event }⟩⟩
 
 private theorem owes_nothing_after_pull {s s' : ArrayLink} {now : U64}
     (ran : linkTakes.pull s now = ok (.Nothing, s')) : s'.owed_up_len = 0#usize := by

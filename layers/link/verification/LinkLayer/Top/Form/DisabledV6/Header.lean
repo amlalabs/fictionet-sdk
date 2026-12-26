@@ -224,7 +224,7 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
           have body' := body.extend_normal (runs_single hstep)
             (xs := [.above (.unit rq (out.val.drop HEADER.val)), .down (.unit () (Machines.Calls.pad MIN_FRAME.val out'.val))])
             rfl (by simp [Machines.Calls.tookAbove, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, _root_.Link.Calls.linkAddressOf, hhop, h14])
-            .nil (.cons (by simp [_root_.Link.Calls.linkReading, hpad_eq]) .nil) inv'
+            .nil (.cons (by simp [_root_.Link.Calls.linkReading, hpad_eq]) .nil) inv' (.inr (by simp [ev, PlainFrame]))
           exact ⟨s', out', [.normal ev], hwr, hlen', by rw [h14]; exact hdrop, hpad_len,
             ⟨{ cs with state := q }, body'⟩,
             (fun e he t' ht' => by simp at he; subst he; cases ht'),
