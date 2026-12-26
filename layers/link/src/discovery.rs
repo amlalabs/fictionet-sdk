@@ -574,6 +574,20 @@ impl<M: Memory> Link<M> {
         }
     }
 
+    /// [`Link::takes_known`] of an IPv6 neighbour.
+    pub(crate) fn takes_known6(&self, address: u128) -> bool {
+        let count = self.nd.cache_len();
+        if self.nd.place(address) < count {
+            return false;
+        }
+        let at = self.nd.victim(self.claim_of(address, Solicit::Multicast));
+        (at < count)
+            && self
+                .nd
+                .resolved(self.nd.cache.as_ref()[at].address)
+                .is_some()
+    }
+
     /// Gives up the place of `evicted` for a new entry: an address still
     /// being resolved fails (RFC 4861 section 7.2.2), its waiting unit
     /// told, as Linux frees a destroyed neighbour's queue. False when the

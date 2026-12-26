@@ -8,6 +8,7 @@ public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
 public import FictionetStack.Groups.Stack_all_addresses_loop
 public import FictionetStack.Groups.Stack_first_addresses
 public import FictionetStack.Groups.next_config_gen

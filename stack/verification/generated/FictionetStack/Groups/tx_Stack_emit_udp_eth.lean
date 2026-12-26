@@ -11,6 +11,8 @@ public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitI
 public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.Stack_sync_link_due
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
 public import FictionetStack.Groups.tx_EthPlan
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

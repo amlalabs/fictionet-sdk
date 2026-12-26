@@ -1,5 +1,6 @@
 //! Datagrams to as many IPv6 neighbours as the Neighbor Cache has places.
 
+use fictionet_net::iface::{PollIngressSingleResult, PollResult};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
@@ -20,7 +21,7 @@ const fn mac(host: u8) -> [u8; 6] {
 }
 
 /// What the host sent to its neighbours.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Sent {
     /// A lookup: a solicitation to the group of the host's address.
     Lookup(u8),
@@ -99,6 +100,12 @@ impl Link {
 
     /// Sends a datagram to `host` and polls.
     fn send(&mut self, host: u8) -> Vec<Sent> {
+        self.queue(host);
+        self.poll(self.now)
+    }
+
+    /// Hands the host a datagram to `host`.
+    fn queue(&mut self, host: u8) {
         let to = IpEndpoint::new(
             IpAddress::from(core::net::Ipv6Addr::from(address(host))),
             9000,
@@ -107,7 +114,6 @@ impl Link {
             .udp_mut(&self.sockets[usize::from(host % 16)])
             .send_to(b"hello", to)
             .unwrap();
-        self.poll(self.now)
     }
 
     /// `host` answers a solicitation: it is confirmed reachable.
@@ -441,6 +447,74 @@ fn a_ninth_lookup_waits_for_the_first_answer() {
     for host in 12..=19 {
         assert_eq!(link.answer(host), [Sent::Datagram(host)]);
     }
+}
+
+/// RFC 4861 section 7.2.2: "Once address resolution completes, the node
+/// transmits any queued packets." The ninth neighbour is served before the two
+/// that answer, and takes a place only once their datagrams have gone.
+#[test]
+fn an_answered_neighbour_has_its_datagram_before_another_takes_its_place() {
+    let mut link = Link::new();
+    (11..=18).for_each(|host| link.queue(host));
+    let mut asked = link.poll(5000);
+    asked.sort_unstable();
+    assert_eq!(asked, (11..=18).map(Sent::Lookup).collect::<Vec<_>>());
+    link.queue(19);
+    assert_eq!(link.poll(5100), []);
+    link.now = 5200;
+    assert_eq!(link.answer(11), [Sent::Datagram(11), Sent::Lookup(19)]);
+    link.now = 5400;
+    assert_eq!(link.answer(12), [Sent::Datagram(12)]);
+}
+
+/// Nine new neighbours want a place in one poll, and seven known ones have a
+/// datagram waiting. The datagrams go first, then as many lookups as there are
+/// places, and the poll ends. One at the same time sends nothing more.
+#[test]
+fn nine_lookups_take_the_eight_places_of_known_neighbours_in_one_poll() {
+    let mut link = Link::new();
+    link.meet_all(&[11, 12, 13, 14, 15, 16, 17, 18]);
+    (12..=27).for_each(|host| link.queue(host));
+    let sent = link.poll(6000);
+    let (datagrams, lookups) = sent.split_at(7);
+    assert!(
+        datagrams
+            .iter()
+            .all(|s| matches!(s, Sent::Datagram(12..=18)))
+    );
+    assert_eq!(lookups.len(), 8);
+    assert!(lookups.iter().all(|s| matches!(s, Sent::Lookup(19..=27))));
+    assert_eq!(link.poll(6000), []);
+}
+
+/// An echo reply alone waits for a neighbour, and no socket has anything to
+/// send. The poll that puts the lookup off sends it too; the polls after it say
+/// that no socket changed.
+#[test]
+fn a_lookup_put_off_for_an_echo_reply_is_no_change_of_a_socket() {
+    let mut link = Link::new();
+    link.meet_all(&[11, 12, 13, 14, 15, 16, 17, 18]);
+    let now = Instant::from_millis(6000);
+    link.net.poll(now, &mut link.port);
+    let echo = vec![128, 0, 0, 0, 0, 1, 0, 1];
+    let frame = eth_icmpv6(OUR_MAC, mac(19), address(19), address(1), echo);
+    put(&mut link.wire, &frame);
+    assert_eq!(
+        link.net.poll_ingress_single(now, &mut link.port),
+        PollIngressSingleResult::PacketProcessed
+    );
+    link.net.poll_egress(now, &mut link.port);
+    let sent = frames(&mut link.wire);
+    assert_eq!(
+        sent.iter().filter_map(|f| read(f)).collect::<Vec<_>>(),
+        [Sent::Lookup(19)]
+    );
+    assert_eq!(link.net.poll_egress(now, &mut link.port), PollResult::None);
+    assert_eq!(link.net.poll(now, &mut link.port), PollResult::None);
+    assert_eq!(
+        link.net.poll_ingress_single(now, &mut link.port),
+        PollIngressSingleResult::None
+    );
 }
 
 /// RFC 4861 section 7.3.3: "Neighbor Solicitations are rate-limited on a

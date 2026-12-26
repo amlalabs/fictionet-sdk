@@ -169,6 +169,7 @@ public import FictionetLayerLink.Groups.discovery_Link_admit_solicited
 public import FictionetLayerLink.Groups.discovery_Link_reply_link
 public import FictionetLayerLink.Groups.discovery_Link_solicited
 public import FictionetLayerLink.Groups.discovery_Link_discovery
+public import FictionetLayerLink.Groups.discovery_Link_takes_known6
 public import FictionetLayerLink.Groups.when_elapsed
 public import FictionetLayerLink.Groups.discovery_Link_ns_ready
 public import FictionetLayerLink.Groups.pending
@@ -319,6 +320,7 @@ public import FictionetLayerLink.Groups.Link_first_empty_loop
 public import FictionetLayerLink.Groups.Link_free_place
 public import FictionetLayerLink.Groups.Link_oldest_of_loop
 public import FictionetLayerLink.Groups.Link_place_for
+public import FictionetLayerLink.Groups.Link_takes_known
 public import FictionetLayerLink.Groups.Link_first_wanted_loop
 public import FictionetLayerLink.Groups.Link_place_to_teach
 public import FictionetLayerLink.Groups.Link_freed_at_loop

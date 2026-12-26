@@ -14,6 +14,7 @@ public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetLayerUdp.Groups.memory_ADDRESSES
 public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
