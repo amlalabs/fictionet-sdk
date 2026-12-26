@@ -178,8 +178,8 @@ theorem userTimeout (h : SameView a₁ a₂ t₁ t₂) (q : SameProto a₁ a₂ 
     (set_ : userTimeoutNow t₁ = userTimeoutNow t₂) (t : Nat) :
     userTimeoutExpiredAt a₁ t₁ t = userTimeoutExpiredAt a₂ t₂ t := by
   unfold userTimeoutExpiredAt
-  rw [q.answered, set_, q.outstanding, q.half]
-  simp only [h.timeouts, h.stall]
+  rw [q.answered, set_, h.position q, q.half]
+  simp only [ordinaryRtoStallSince, h.timeouts, h.origin, h.stall]
 
 /-- An entry starts a timer in both logs or in neither. -/
 theorem starts (h : SameView a₁ a₂ t₁ t₂) (q : SameProto a₁ a₂ (proj t₁) (proj t₂)) {y : UInt32}

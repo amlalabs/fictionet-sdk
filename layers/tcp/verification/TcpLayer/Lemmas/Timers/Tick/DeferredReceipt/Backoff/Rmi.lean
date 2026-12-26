@@ -73,7 +73,6 @@ open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped)
 open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_nextStart_listen)
-open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerTopTimersTickRtoOk (TickDeferredDue TickHeldDeferred DeferredDeadlineDue backoffKept
   listen_sync_backoff ack_timer_unacked_backoff karn_sync_backoff)
 open TcpLayerScoreboard (ok_inj)

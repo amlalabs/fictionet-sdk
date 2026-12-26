@@ -274,7 +274,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close_tail
             have hieq : i = tr.length := by omega
             subst hieq
             rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at hexp
-            rw [TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_none_outstanding a tr ti hcond.1] at hexp
+            rw [TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_none_waiting a tr ti hcond.1] at hexp
             cases hexp
           | r2Timeout =>
             rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
@@ -689,7 +689,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close_tail
           have hieq : i = tr.length := by omega
           subst hieq
           rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at hexp
-          rw [TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_none_outstanding a tr ti hcond.1] at hexp
+          rw [TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_none_waiting a tr ti hcond.1] at hexp
           cases hexp
         | r2Timeout =>
           rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi

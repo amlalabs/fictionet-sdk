@@ -279,7 +279,7 @@ def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
   | .idleUserTimeout =>
       userTimeoutExpiredAt a tr t = true
   | .idleKeepAlive =>
-      earliestOutstanding a (proj tr) = none ∧
+      earliestRtoPosition a tr = none ∧
       (keepAliveNow cfg tr).1 = true ∧
       2 ≤ keepAlivesUnanswered a (proj tr) ∧
       ∀ tk, lastKeepAliveTime a (proj tr) = some tk →

@@ -175,10 +175,15 @@ theorem earliestRtoPosition_same (a a' : Agreed) {tr : List (Entry Message)}
     (h : Same a a' (proj tr)) : earliestRtoPosition a tr = earliestRtoPosition a' tr := by
   simp only [earliestRtoPosition, earliestOutstanding_same a a' h, deferredRtoOrigin_same a a' h]
 
+theorem ordinaryRtoStallSince_same (a a' : Agreed) {tr : List (Entry Message)}
+    (h : Same a a' (proj tr)) (y : UInt32) :
+    ordinaryRtoStallSince a tr y = ordinaryRtoStallSince a' tr y := by
+  simp only [ordinaryRtoStallSince, deferredRtoOrigin_same a a' h, stalledSince_same a a' h]
+
 theorem rtoStallSince_same (a a' : Agreed) {tr : List (Entry Message)}
     (h : Same a a' (proj tr)) (y : UInt32) : rtoStallSince a tr y = rtoStallSince a' tr y := by
-  simp only [rtoStallSince, ordinaryRtoStallSince, rtoProbeSince, zeroWindowRegime_agreed_same a a' h,
-    deferredRtoOrigin_same a a' h, stalledSince_same a a' h, probeTransmissions_same a a' h]
+  simp only [rtoStallSince, rtoProbeSince, zeroWindowRegime_agreed_same a a' h,
+    ordinaryRtoStallSince_same a a' h, deferredRtoOrigin_same a a' h, probeTransmissions_same a a' h]
 
 theorem retransmissionTimeouts_same (a a' : Agreed) {tr : List (Entry Message)}
     (h : Same a a' (proj tr)) (y : UInt32) :
@@ -211,8 +216,8 @@ theorem thresholds_same (cfg : EndpointConfig) (a a' : Agreed) {tr : List (Entry
 theorem userTimeoutExpiredAt_same (a a' : Agreed) {pre : List (Entry Message)}
     (h : Same a a' (proj pre)) (t : Nat) : userTimeoutExpiredAt a pre t = userTimeoutExpiredAt a' pre t := by
   unfold userTimeoutExpiredAt
-  simp only [probesAnswered_same a a' h, earliestOutstanding_same a a' h,
+  simp only [probesAnswered_same a a' h, earliestRtoPosition_same a a' h,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' (proj pre),
-    retransmissionTimeouts_same a a' h, stalledSince_same a a' h]
+    retransmissionTimeouts_same a a' h, ordinaryRtoStallSince_same a a' h]
 
 end TcpLayerTopAgreedSameUserTimers

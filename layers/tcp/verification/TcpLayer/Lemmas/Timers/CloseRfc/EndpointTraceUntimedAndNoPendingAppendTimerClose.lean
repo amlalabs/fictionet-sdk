@@ -323,7 +323,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
             Entry.wire.injEq, Event.closed.injEq, Nat.sub_self] at hi
           obtain ⟨rfl, rfl⟩ := hi
           rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-          exact Or.inr (Or.inr ⟨rfl, hcond⟩)
+          exact Or.inr (Or.inr ⟨rfl, (Option.or_eq_none_iff.mp hcond.1).1, hcond.2⟩)
         | r2Timeout =>
           rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
           have hsub1 : i - tr.length = 1 := by

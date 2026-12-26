@@ -41,11 +41,6 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 open TcpLayerTopTimersCloseRfc (TimerCloseKind TimerCloseCond)
-open TcpLayerTopTimersUserTimeout (userTimeoutExpiredAt_eq_true_of
-  userTimeoutExpiredAt_eq_false_of_none_timeout
-  userTimeoutExpiredAt_eq_false_of_none_outstanding
-  userTimeoutExpiredAt_eq_false_of_probes_answered
-  userTimeoutExpiredAt_eq_false_of_lt)
 
 set_option autoImplicit false
 

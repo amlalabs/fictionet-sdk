@@ -21,9 +21,7 @@ namespace TcpLayerTopTimersUserTimeout
 
 Isolated module containing ALL Phase 4 user-timeout proof lemmas against
 `TcpProtoSpec.userTimeoutExpiredAt`, `UserTimeoutOk`, `TimeoutCloseOk`
-(user-timeout disjunct), `ReportSoundOk` (`.userTimeout` case), and
-`stalledSince`, so any future revision
-of the `stalledSince` user-timeout specification touches only this file.
+(user-timeout disjunct) and `ReportSoundOk` (`.userTimeout` case).
 -/
 
 theorem property_append_of_snoc {α : Type} {P : List α → Prop} {log suffix : List α}
@@ -185,9 +183,9 @@ theorem userTimeoutExpiredAt_eq_false_of_none_timeout {M : Type}
     userTimeoutExpiredAt a pre t = false := by
   unfold userTimeoutExpiredAt; rw [h]; simp
 
-theorem userTimeoutExpiredAt_eq_false_of_none_outstanding {M : Type}
+theorem userTimeoutExpiredAt_eq_false_of_none_waiting {M : Type}
     (a : Agreed) (pre : List (Entry M)) (t : Nat)
-    (h : earliestOutstanding a (proj pre) = none) :
+    (h : earliestRtoPosition a pre = none) :
     userTimeoutExpiredAt a pre t = false := by
   unfold userTimeoutExpiredAt; rw [h]; cases userTimeoutNow pre <;> simp
 
@@ -200,8 +198,8 @@ theorem userTimeoutExpiredAt_eq_false_of_probes_answered {M : Type}
 theorem userTimeoutExpiredAt_eq_false_of_lt {M : Type}
     (a : Agreed) (pre : List (Entry M)) (t ms f : Nat) (y : UInt32)
     (hms : userTimeoutNow pre = some ms)
-    (hy : earliestOutstanding a (proj pre) = some y)
-    (hf : stalledSince a pre y = some f)
+    (hy : earliestRtoPosition a pre = some y)
+    (hf : ordinaryRtoStallSince a pre y = some f)
     (hlt : t < f + ms) :
     userTimeoutExpiredAt a pre t = false := by
   unfold userTimeoutExpiredAt
@@ -211,7 +209,7 @@ theorem userTimeoutExpiredAt_eq_false_of_lt {M : Type}
 
 theorem userTimeoutExpiredAt_eq_false_of_half_open_zero {M : Type}
     (a : Agreed) (pre : List (Entry M)) (t : Nat) (y : UInt32)
-    (hy : earliestOutstanding a (proj pre) = some y)
+    (hy : earliestRtoPosition a pre = some y)
     (hrel : relistens a (proj pre) = true)
     (hcnt : retransmissionTimeouts a pre y = 0) :
     userTimeoutExpiredAt a pre t = false := by
@@ -225,9 +223,9 @@ theorem userTimeoutExpiredAt_eq_true_of {M : Type}
     (a : Agreed) (pre : List (Entry M)) (t ms f : Nat) (y : UInt32)
     (hpa : probesAnswered a (proj pre) = false)
     (hms : userTimeoutNow pre = some ms)
-    (hy : earliestOutstanding a (proj pre) = some y)
+    (hy : earliestRtoPosition a pre = some y)
     (hho : relistens a (proj pre) = false ∨ 0 < retransmissionTimeouts a pre y)
-    (hf : stalledSince a pre y = some f)
+    (hf : ordinaryRtoStallSince a pre y = some f)
     (hle : f + ms ≤ t) :
     userTimeoutExpiredAt a pre t = true := by
   unfold userTimeoutExpiredAt
@@ -241,22 +239,22 @@ theorem userTimeoutExpiredAt_unpack {M : Type}
     (h : userTimeoutExpiredAt a pre t = true) :
     probesAnswered a (proj pre) = false ∧
       ∃ ms y f, userTimeoutNow pre = some ms ∧
-        earliestOutstanding a (proj pre) = some y ∧
+        earliestRtoPosition a pre = some y ∧
         (relistens a (proj pre) = false ∨ 0 < retransmissionTimeouts a pre y) ∧
-        stalledSince a pre y = some f ∧ f + ms ≤ t := by
+        ordinaryRtoStallSince a pre y = some f ∧ f + ms ≤ t := by
   unfold userTimeoutExpiredAt at h
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
   refine ⟨h.1, ?_⟩
   cases hms : userTimeoutNow pre with
   | none => rw [hms] at h; cases h.2
   | some ms =>
-    cases hy : earliestOutstanding a (proj pre) with
+    cases hy : earliestRtoPosition a pre with
     | none => rw [hms, hy] at h; cases h.2
     | some y =>
       have h2 := h.2
       rw [hms, hy] at h2; dsimp only at h2
       simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq] at h2
-      cases hf : stalledSince a pre y with
+      cases hf : ordinaryRtoStallSince a pre y with
       | none => rw [hf] at h2; cases h2.2
       | some f =>
         rw [hf] at h2
@@ -292,32 +290,44 @@ theorem outstanding_of_earliestOutstanding {a : Agreed} {p : List Event} {y : UI
     exact hcond.2 heq
   · cases hy
 
+/-- What neither goes nor comes, and leaves the segment that was put off, leaves the start of the wait. -/
+theorem ordinaryRtoStallSince_snoc_nonTxRx {M : Type}
+    (a : Agreed) (tr : List (Entry M)) (e : Entry M) (y : UInt32)
+    (h : IsNonWireTxRx e)
+    (origin : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr)
+    (waits : earliestRtoPosition a tr = some y) :
+    ordinaryRtoStallSince a (tr ++ [e]) y = ordinaryRtoStallSince a tr y := by
+  unfold ordinaryRtoStallSince
+  rw [origin]
+  rcases Option.or_eq_some_iff.mp waits with sent | ⟨-, put⟩
+  · rw [stalledSince_snoc_nonTxRx a tr e y h (outstanding_of_earliestOutstanding sent)]
+  · obtain ⟨o, found, rfl⟩ := Option.map_eq_some_iff.mp put
+    simp [found, Option.filter_some]
+
 theorem userTimeoutExpiredAt_snoc_nonTxRx {M : Type}
     (a : Agreed) (tr : List (Entry M)) (e : Entry M) (t : Nat)
     (h : IsNonWireTxRx e)
+    (origin : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr)
     (hrel : relistens a (proj (tr ++ [e])) = relistens a (proj tr))
     (hnt : ∀ t', e ≠ .timerExpired t')
     (hne : ∀ t' ms, e ≠ .user t' (.setUserTimeout ms)) :
     userTimeoutExpiredAt a (tr ++ [e]) t = userTimeoutExpiredAt a tr t := by
   unfold userTimeoutExpiredAt
-  rw [proj_snoc_nonTxRx_probesAnswered a tr e h, userTimeoutNow_snoc_ne tr e hne]
-  have heo : earliestOutstanding a (proj (tr ++ [e])) = earliestOutstanding a (proj tr) := by
-    unfold earliestOutstanding
-    rw [proj_snoc_nonTxRx_sndState a tr e h]
-  rw [heo, hrel]
+  have hpos : earliestRtoPosition a (tr ++ [e]) = earliestRtoPosition a tr := by
+    unfold earliestRtoPosition earliestOutstanding
+    rw [proj_snoc_nonTxRx_sndState a tr e h, origin]
+  rw [proj_snoc_nonTxRx_probesAnswered a tr e h, userTimeoutNow_snoc_ne tr e hne, hpos, hrel]
   cases userTimeoutNow tr with
   | none => rfl
   | some ms =>
-    cases hy : earliestOutstanding a (proj tr) with
+    cases hy : earliestRtoPosition a tr with
     | none => rfl
     | some y =>
-      dsimp only
-      have hpos : earliestRtoPosition a (tr ++ [e]) = some y := by
-        unfold earliestRtoPosition; rw [heo, hy]; rfl
       have hrt : retransmissionTimeouts a (tr ++ [e]) y = retransmissionTimeouts a tr y := by
-        rw [retransmissionTimeouts_snoc_other a tr y e hnt h.2.1, hpos]
+        rw [retransmissionTimeouts_snoc_other a tr y e hnt h.2.1, hpos, hy]
         simp
-      rw [hrt, stalledSince_snoc_nonTxRx a tr e y h (outstanding_of_earliestOutstanding hy)]
+      dsimp only
+      rw [hrt, ordinaryRtoStallSince_snoc_nonTxRx a tr e y h origin hy]
 
 theorem userTimeoutExpiredAt_snoc_timerExpired_of_not_relistens {M : Type}
     (a : Agreed) (tr : List (Entry M)) (t' t : Nat)
@@ -331,15 +341,14 @@ theorem userTimeoutExpiredAt_snoc_timerExpired_of_not_relistens {M : Type}
     change proj tr ++ [] = proj tr
     exact List.append_nil _
   unfold userTimeoutExpiredAt
-  rw [hproj, userTimeoutNow_snoc_ne tr _ (fun _ _ h => by cases h), hrel]
+  rw [hproj, userTimeoutNow_snoc_ne tr _ (fun _ _ h => by cases h), earliestRtoPosition_snoc_timer, hrel]
   cases userTimeoutNow tr with
   | none => rfl
   | some ms =>
-    cases hy : earliestOutstanding a (proj tr) with
+    cases hy : earliestRtoPosition a tr with
     | none => rfl
     | some y =>
-      dsimp only
-      simp [stalledSince_snoc_nonTxRx a tr _ y h (outstanding_of_earliestOutstanding hy)]
+      simp [ordinaryRtoStallSince_snoc_nonTxRx a tr _ y h (deferredRtoOrigin_snoc_timer a tr t') hy]
 
 /-! ## 3. `inResponse` append helpers -/
 
