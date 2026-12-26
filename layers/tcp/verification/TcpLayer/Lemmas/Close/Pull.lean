@@ -288,7 +288,8 @@ theorem takes_pull_spec (s : Tcp M Bf Rn Rw Ow) (now : U64) :
   simp only [TcpEffect.Tcp.pull_report_at_eq, TcpLayerStepClock.step_clock_eq, bind_ok, uncurry_apply_pair]
   unfold quietClock
   by_cases free : s.deferred_mask = 0#u8
-  · simp only [free, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+  · have still : (s.deferred_mask != 0#u8) = false := by rw [free]; rfl
+    simp only [still, Bool.false_eq_true, ↓reduceIte, bind_ok, ite_eq_left free]
     rfl
   · have again : TcpLayerStepClock.stepped (TcpLayerStepClock.stepped s now) now = TcpLayerStepClock.stepped s now :=
       TcpLayerStepClock.stepped_of_le _ _ (by
