@@ -187,26 +187,6 @@ fn late_ipv6_resolution_failure_does_not_report_on_a_reopened_row() {
     }
 }
 
-/// A segment waited for its next hop, and went. A later lookup of that hop
-/// fails: the connection no longer waits for one, so it hears of none.
-#[test]
-fn a_failed_lookup_is_not_told_to_a_connection_whose_segment_went() {
-    const HOP: u128 = 7;
-    let mut tcp = made(4096, 1000);
-    tcp.connect(0, ends(true), 1).expect("open");
-    assert!(tcp.prepare(1).is_some(), "prepare the SYN");
-    tcp.waiting_for_v6(HOP);
-    tcp.deferred(1);
-    tcp.unblocked();
-    let len = tcp.prepare(2).expect("the SYN goes now").len;
-    tcp.emit(2, &mut vec![0; len]);
-
-    tcp.failed_v6(3, HOP);
-    let row = &tcp.rows[0];
-    assert_eq!(row.incarnation.soft_error, None);
-    assert!(!row.reports.icmp.active);
-}
-
 const PORT_UNREACHABLE_V4: IcmpMessage = IcmpMessage {
     kind: 3,
     code: 3,

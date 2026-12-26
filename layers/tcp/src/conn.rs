@@ -1415,6 +1415,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
+    /// The row has no segment to send, so none waits for an address either.
+    pub(crate) const fn owes_nothing(&mut self) {
+        self.owes = false;
+        self.incarnation.wait_v6 = 0;
+    }
+
     /// Reinitializes the row while retaining its backing allocations.
     #[cold]
     #[inline(never)]
