@@ -25,11 +25,11 @@ theorem finish_apply6_writes {s s' : Link M A N O N6 R6 D6 Ow OU} {now : U64} {a
   unfold discovery.Link.finish_apply6 at run
   obtain ⟨⟨rows, back⟩, borrow, run⟩ := Library.bind_ok_inv run
   obtain ⟨written, update, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, timed, run⟩ := Library.bind_ok_inv run
+  obtain ⟨s1, timed, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨s2, asked, run⟩ := Library.bind_ok_inv run
   have timed := schedule_keeps_parts mem timed
-  have asked : LinkRecord.Keeps [.due] _ s2 := by
+  have asked : LinkRecord.Keeps [.due] s1 s2 := by
     split at asked
     · exact .of_eq (Library.ok_inj asked).symm
     · obtain ⟨_, -, asked⟩ := Library.bind_ok_inv asked

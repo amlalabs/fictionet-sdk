@@ -164,6 +164,10 @@ theorem noIpOwed_of_step {q q' : State} {e : Ev} (step : Step c q e q') (none_ :
       · exact none_.push (cap := none) (by simp) (.inr rfl)
       · exact none_
       · exact none_
+  | nsEnds _ _ =>
+    obtain ⟨-, -, -, -, -, -, _, -, _, -, ⟨-, -, rfl⟩ | ⟨-, rfl⟩⟩ := step
+    · exact none_.push (cap := none) (by simp) (.inr rfl)
+    · exact none_
   | collectRouter _ _ _ =>
     obtain ⟨-, -, _, -, _, changed, rfl⟩ := step
     exact NoIpOwed.routersChanged (by exact none_) changed
