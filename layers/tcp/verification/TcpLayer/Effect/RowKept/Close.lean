@@ -189,6 +189,20 @@ partial def TcpRowKept.field (e : Expr) (fs : List Name) : MetaM Expr := do
         return ← TcpRowKept.field (v.getArg! (info.numParams + info.i)).headBeta rest
     TcpRowKept.field (← mkAppM f #[e]) rest
 
+/-- That the state `x`, answered by a `match` in context, is `Listen` only where the state `y` it reads is. -/
+def TcpRowKept.stateRead (x y : Expr) : MetaM (Option Expr) := do
+  let listen := mkConst ``fictionet_layer_tcp.conn.State.Listen
+  for ld in ← getLCtx do
+    if ld.isImplementationDetail || !x.isFVar then continue
+    let read ← instantiateMVars ld.type
+    let some (_, lhs, rhs) := read.eq? | continue
+    unless rhs.containsFVar x.fvarId! && (← matchMatcherApp? lhs).isSome do continue
+    let g ← mkFreshExprMVar (← mkArrow read (← mkArrow (← mkEq x listen) (← mkEq y listen)))
+    let some ([], _) ← observing? (runTactic g.mvarId! (← `(tactic|
+      (intro read is; subst is; split at read <;> first | assumption | cases Library.ok_inj read)))) | continue
+    return some (mkApp (← instantiateMVars g) ld.toExpr)
+  return none
+
 /-- That `a` listens only if `b` does, where the state of `b` was read back or another one written. -/
 def TcpRowKept.listensLeaf (a b : Expr) : MetaM (Option Expr) := do
   let read := [``fictionet_layer_tcp.conn.Conn.incarnation, ``fictionet_layer_tcp.conn.Incarnation.state]
@@ -196,10 +210,13 @@ def TcpRowKept.listensLeaf (a b : Expr) : MetaM (Option Expr) := do
   let listens (row : Expr) := do
     mkEq (← mkAppM read[1]! #[← mkAppM read[0]! #[row]]) listen
   let x ← TcpRowKept.field a read
-  if ← withReducible (isDefEq x (← TcpRowKept.field b read)) then
+  let y ← TcpRowKept.field b read
+  if ← withReducible (isDefEq x y) then
     return some (← withLocalDeclD `h (← listens a) fun h => do
       mkLambdaFVars #[h] (← mkExpectedTypeHint h (← listens b)))
-  let .const state _ := x | return none
+  let .const state _ := x
+    | return ← (← TcpRowKept.stateRead x y).mapM fun fact => do
+        mkExpectedTypeHint fact (← mkArrow (← listens a) (← listens b))
   let some (.ctorInfo _) := (← getEnv).find? state | return none
   if state == listen.constName! then return none
   return some (← withLocalDeclD `h (← listens a) fun h => do

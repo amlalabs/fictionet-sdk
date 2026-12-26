@@ -105,7 +105,7 @@ theorem offer_reset_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} 
         have q1 := owe_with_ts_kept laws h1
           (fun was => by simpa only [owedReset, TcpRowKept.resetHop] using ((hq.plain was).slot laws hmut).reset)
           (hq.of_frame (.some laws hmut
-            ⟨rfl, .same rfl rfl, fun plain => { plain with reset := TcpRowKept.reset_none_lives }⟩))
+            ⟨rfl, .same rfl rfl rfl id, fun plain => { plain with reset := TcpRowKept.reset_none_lives }⟩))
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
@@ -262,7 +262,7 @@ theorem clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
       · split
         · next was =>
           exact ⟨fun _ =>
-            ⟨fun none_ => bne_iff_ne.mp was (UScalar.eq_of_val_eq (by rw [UScalar.val_and]; exact none_)), rfl, rfl⟩,
+            ⟨fun none_ => bne_iff_ne.mp was (UScalar.eq_of_val_eq (by rw [UScalar.val_and]; exact none_)), rfl, rfl, id⟩,
             .same rfl⟩
         · exact ⟨.same rfl rfl, .same rfl⟩
       · exact ⟨.same rfl rfl, .same rfl⟩
