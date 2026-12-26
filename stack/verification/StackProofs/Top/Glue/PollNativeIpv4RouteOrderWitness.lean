@@ -172,16 +172,21 @@ private theorem orderWitness_holds_src
   obtain ⟨b, hb, hbeq⟩ := ok_of_spec (holds4_spec (ipMem R MB) s.host s4 hs4 hs4le orderWitnessSrc4)
   rw [hb, hbeq, hs4eq]; simp [orderWitnessCidr4]
 
-/-- With no IPv6 address asked for, none is installed. -/
+/-- With no IPv6 address asked for, none is held or configured. -/
 private theorem orderWitness_no_addrs6 {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize}
     {routing : fictionet_layer_ip.given.Routing} (post : IpNativePostCommit before addrs6 0#usize routing out) :
-    liveAddrs6 out.ip = [] := by
-  rw [List.eq_nil_iff_forall_not_mem]
-  intro e inside
-  rw [post.addrs6Eq] at inside
-  have member := IpLayerReconfig.mem_assignedFrom (List.mem_filter.mp (List.mem_of_mem_take inside)).1
-  rw [post.sixLenEq] at member
-  simp at member
+    liveAddresses6 out.ip = ⟨[], []⟩ := by
+  have held : liveAddrs6 out.ip = [] := by
+    rw [List.eq_nil_iff_forall_not_mem]
+    intro e inside
+    rw [post.addrs6Eq] at inside
+    have member := IpLayerReconfig.mem_assignedFrom (List.mem_filter.mp (List.mem_of_mem_take inside)).1
+    rw [post.sixLenEq] at member
+    simp at member
+  have configured : configuredCidrs out.ip.host.six = [] := by
+    simp [configuredCidrs, post.sixLenEq]
+  show (⟨liveAddrs6 out.ip, configuredCidrs out.ip.host.six⟩ : Addresses6) = ⟨[], []⟩
+  rw [held, configured]
 
 /-- Without a Redirect before a configuration there is none after it. -/
 private theorem orderWitness_redirect {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize}
@@ -632,12 +637,5 @@ theorem orderWitness_unicast_first_native_effects
       exact ⟨h', f, dg, hrun, hinc, hfnh, hflen, hftos, hcar.carries hfit, hwh, hsrc, hdst, henc, hOrdFH⟩
 
 end OrderedIpv4RouteWitness
-
-#print axioms orderWitness_not_noBcastTie_both_orders
-#print axioms orderWitness_addrs_valid_true
-#print axioms orderWitness_stack_configure_accepts
-#print axioms orderWitness_configure_both_orders_accepted
-#print axioms orderWitness_bcast_first_native_effects
-#print axioms orderWitness_unicast_first_native_effects
 
 end StackGlue.Poll
