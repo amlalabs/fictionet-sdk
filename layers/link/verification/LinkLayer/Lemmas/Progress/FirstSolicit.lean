@@ -52,9 +52,8 @@ theorem solicitation_not_owed {c : _root_.Link.Calls.Config} {s : ArrayLink}
   cases answer with
   | held deferred _ =>
     have last := inv.deferred_last _ (LinkEffect.deferredAt_true.mp deferred)
-    have told := inv.deferrals_rel s.now.val (Nat.le_succ _)
-    rw [notDeferred, last] at told
-    simp [LinkEffect.whenAt] at told
+    have told := inv.deferrals_rel s.now.val (Nat.le_succ _) (by simp [last, LinkEffect.whenAt])
+    simp [notDeferred] at told
   | plain _ =>
     unfold LinkEffect.plainWake at later
     split at later

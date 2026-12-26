@@ -26,26 +26,23 @@ link's time. -/
 theorem StateInv.deferral_at_now {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) {x : Nat} (hx : s.now.val ≤ x)
     (h : (q.nd.deferrals x).isSome) : x = s.now.val := by
-  have hr := inv.deferrals_rel x (by omega)
-  rw [h] at hr
-  have hor := hr.symm
-  simp only [Bool.or_eq_true] at hor
-  rcases hor with hl | hp
-  · cases hld : s.last_deferral with
-    | Never => rw [hld] at hl; cases hl
-    | At u =>
-      rw [hld] at hl
-      simp only [LinkEffect.whenAt, decide_eq_true_eq] at hl
-      have := inv.last_deferral_le u hld
-      omega
-  · cases hpd : s.prior_deferral with
-    | Never => rw [hpd] at hp; cases hp
-    | At u =>
-      rw [hpd] at hp
-      simp only [LinkEffect.whenAt, decide_eq_true_eq] at hp
-      obtain ⟨v, hv, huv⟩ := inv.prior_deferral_lt u hpd
-      have := inv.last_deferral_le v hv
-      omega
+  refine Nat.le_antisymm ?_ hx
+  cases known : LinkEffect.whenAt s.last_deferral x || LinkEffect.whenAt s.prior_deferral x with
+  | false => exact (inv.deferred_now_fresh.2 x (by omega) h known).1
+  | true =>
+    rcases Bool.or_eq_true _ _ ▸ known with last | prior
+    · cases at_ : s.last_deferral with
+      | Never => simp [at_, LinkEffect.whenAt] at last
+      | At u =>
+        simp only [at_, LinkEffect.whenAt, decide_eq_true_eq] at last
+        exact last ▸ inv.last_deferral_le u at_
+    · cases at_ : s.prior_deferral with
+      | Never => simp [at_, LinkEffect.whenAt] at prior
+      | At u =>
+        simp only [at_, LinkEffect.whenAt, decide_eq_true_eq] at prior
+        obtain ⟨v, last, lt⟩ := inv.prior_deferral_lt u at_
+        have := inv.last_deferral_le v last
+        omega
 
 /-- The RFC state records no deferral past the link's time. -/
 theorem StateInv.no_deferral_after {c : _root_.Link.Calls.Config} {s : ArrayLink}

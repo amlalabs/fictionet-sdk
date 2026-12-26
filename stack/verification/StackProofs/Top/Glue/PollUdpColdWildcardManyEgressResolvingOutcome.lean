@@ -238,18 +238,4 @@ inductive ColdWildcardResolvingNoSend (udp : sockets.UdpMemory UM UE U P Rows Ad
         history.lookups []).At udp c₀ facts₀ n { set with udp := { set.udp with udp := plain } }) :
       ColdWildcardResolvingNoSend udp c₀ facts₀ n isIp now history set set' .Retry
 
-/-- The device side of a sent step: `header` is the SEND UDP prepared, `ready`
-the state after it, `body` the slice `emit` wrote `wire` into. -/
-inductive ColdWildcardResolvingSentMedia (driver : device.Device D)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) (s s' : iface.InterfaceOf R MB) (ts : time.Instant)
-    (dev dev' : D) (set set' : Sockets) : Bool →
-    layer.Header (fictionet_interface_datagrams.IpSend U32 Unit) → UdpState → Slice U8 → Slice U8 → Prop
-  | bareIp (sent : BareUdpStepSent driver udp s s' ts set set' dev dev') :
-      ColdWildcardResolvingSentMedia driver udp s s' ts dev dev' set set' true
-        sent.1 sent.prepared sent.payload sent.udpBytes
-  | ethernet {v : EthernetUdpValues D UM U P Rows Addr}
-      (sent : EthernetUdpSent driver udp s s' ts dev dev' set set' v) :
-      ColdWildcardResolvingSentMedia driver udp s s' ts dev dev' set set' false
-        v.unit v.prepared v.slices.body v.slices.wire
-
 end StackGlue.Poll

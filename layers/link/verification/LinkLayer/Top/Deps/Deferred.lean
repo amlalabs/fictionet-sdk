@@ -97,7 +97,7 @@ theorem deferred_keeps_top {c : _root_.Link.Calls.Config} {s' : ArrayLink}
     simp only [↓reduceIte, Option.some.injEq] at hd
     have hnoa : ¬ ∃ a, q.nd.assigned a = true := by
       intro h; simp [src, h] at hd
-    exact nsDue_of_native inv hnoa settled (fun _ => hcap.room_for_nd) sends p hp
+    exact (nsDue_of_native inv hnoa settled (fun _ => hcap.room_for_nd) sends p hp).le
   have qnext'' : QuietNext c (LinkEffect.markDeferred s') q'' := fun hsome =>
     LinkLayerWakeProgress.not_overdue_next_of_held inv'' late'' hsome (settled.of_nd rfl rfl le_rfl)
       fun _ => hcap.room_for_nd

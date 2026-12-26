@@ -601,76 +601,6 @@ theorem udp_step_retry_keeps_network_history
   (udp_step_retry_network_write (before := ⟨s, dev, set⟩) (after := ⟨s', dev', set'⟩) step).keeps_network_history
     linkLaws ipLaws live
 
-/-- Interface a native UDP `.Retry` directly with the single following native
-`lower_step` and its `RetryHandoff`, deriving `LowerStackReady mid` automatically
-from `LowerStackReady ready` via `udp_step_retry_ready`. -/
-theorem udp_step_retry_following_lower_step_handoff
-    {driver : device.Device D} {now : time.Instant}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {Q A : Type} {api : Api (Joined R MB TM UM B G C O U P Rows Addr) Q A}
-    {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ Q₃ A₃ Q₄ A₄ : Type}
-    {a₃ : Api (fictionet_layer_tcp.Tcp TM B G C O) Q₃ A₃}
-    {a₄ : Api (fictionet_layer_udp.Udp UM U P Rows Addr) Q₄ A₄}
-    {r₁ : Rfc E₁ B₁ U₁ W₁ D₁} {rd₁ : PollLinkReading B₁ U₁ W₁ D₁} {b₁ : Nat}
-    {bk₁ : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
-    {Rel₁ : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop}
-    {sz₁ : Frame U32 → Nat → Prop} {sz₁d : fictionet_interface_frames.Device → Nat → Prop}
-    {r₂ : Rfc E₂ B₂ U₂ W₂ D₂} {rd₂ : PollIpReading B₂ U₂ W₂ D₂} {b₂ : Nat}
-    {bk₂ : fictionet_interface_datagrams.PortUnreachable
-      (fictionet_interface_datagrams.Datagram (Slice U8)) → PollIpUp → Prop}
-    {Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
-    {sz₂ : IpSend U32 Unit → Nat → Prop} {al₂ : Bool}
-    {ev₂ : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
-    {r₃ : Rfc E₃ B₃ U₃ W₃ D₃} {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ Q₃ A₃} {b₃ : Nat}
-    {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ → List (PollTcpEv Q₃ A₃) → Prop}
-    {al₃ : Bool} {ev₃ : Option (PollIpUp → Prop)}
-    {r₄ : Rfc E₄ B₄ U₄ W₄ D₄} {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ Q₄ A₄} {b₄ : Nat}
-    {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List (PollUdpEv Q₄ A₄) → Prop}
-    {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
-    {initial : Joined R MB TM UM B G C O U P Rows Addr}
-    {bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial}
-    {ready preRetry mid : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
-    {isIp : Bool} {answer : iface.Went} {stack : Stack R MB} {dev : D}
-    (extract : ∀ {s}, PollReach tcp udp api initial s → LayerStatesLive bundle s)
-    (live : LayerStatesLive bundle ready.joined)
-    (related : RelatedByRows
-      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-      ready.concrete.ifaceState ready.concrete.sockets ready.control ready.joined)
-    (midRelated : RelatedByRows
-      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-      mid.concrete.ifaceState mid.concrete.sockets mid.control mid.joined)
-    (reach : PollReach tcp udp api initial preRetry.joined)
-    (handoff : RetryHandoff driver now tcp udp api initial preRetry mid)
-    (retry : iface.egress.InterfaceOf.udp_step isIp driver tcp udp ready.concrete.ifaceState now
-      ready.concrete.dev ready.concrete.sockets = ok (.Retry, mid.concrete.toTuple))
-    (readyOk : LowerStackReady ready.concrete.ifaceState.stack)
-    (sizeBound : HEADER.val + b₂ ≤ Usize.max)
-    (deviceExact : DeviceTransmitExact driver ready.concrete.dev now)
-    (lower : iface.egress.InterfaceOf.lower_step driver mid.concrete.ifaceState.stack now
-      mid.concrete.dev = ok (answer, stack, dev)) :
-    ∃ control joined output ops,
-      let next : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr :=
-        ⟨{ mid.concrete with ifaceState := { mid.concrete.ifaceState with stack }, dev }, control, joined⟩
-      LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
-        udp.fictionet_layer_udpmemoryMemoryInst mid answer output next ∧
-      RelatedByRows
-        tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-        next.concrete.ifaceState next.concrete.sockets next.control next.joined ∧
-      PollReach tcp udp api initial next.joined ∧
-      LayerStatesLive bundle next.joined ∧
-      TxDeviceTrace driver now ready.concrete.dev ops next.concrete.dev ∧
-      ops.map FrameOp.bytes = output.toList := by
-  have hDevEq : mid.concrete.dev = ready.concrete.dev :=
-    (udp_step_retry_frame_and_handoff_state isIp driver tcp udp retry).2.1
-  have hMidReady : LowerStackReady mid.concrete.ifaceState.stack :=
-    (udp_step_retry_ready isIp driver tcp udp retry readyOk).1
-  obtain ⟨control, joined, output, ops, hCall, hRel, hReach, hLive, hTx, hBytes⟩ :=
-    lower_step_replay_after_udp_retry extract live related midRelated reach handoff retry
-      hMidReady sizeBound (hDevEq.symm ▸ deviceExact) lower
-  exact ⟨control, joined, output, ops, hCall, hRel, hReach, hLive, hDevEq ▸ hTx, hBytes⟩
-
 end UdpRetryOperations
 
 #print axioms udp_unresolved_eth_operations
@@ -680,6 +610,5 @@ end UdpRetryOperations
 #print axioms udp_retry_network_operations
 #print axioms udp_step_retry_frame_and_handoff_state
 #print axioms udp_step_retry_keeps_network_history
-#print axioms udp_step_retry_following_lower_step_handoff
 
 end StackGlue.Poll

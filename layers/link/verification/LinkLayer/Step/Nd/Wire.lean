@@ -309,8 +309,7 @@ theorem owed_na_emit_spec
         have hrel_d := inv.deferrals_rel (s.now.val - 1) (by omega)
         simp only [LinkEffect.deferredBefore, ne_eq, hnow0, not_false_eq_true, decide_true,
           Bool.true_and] at hdb
-        rw [hdb] at hrel_d
-        obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hrel_d
+        obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (hrel_d hdb)
         exact ⟨b, hb, by omega, trivial⟩
   have hstep : _root_.Link.Calls.Step c q
       (.na s.now.val sol rep (optRawList out s.address)

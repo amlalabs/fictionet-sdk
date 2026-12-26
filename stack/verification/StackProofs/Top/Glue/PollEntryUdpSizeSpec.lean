@@ -288,80 +288,10 @@ theorem UdpSizeStateRel.set_sizes_step
     cases q.appliedSizes <;> rfl
   exact ⟨run, kept, by rw [sized]; exact rel.body.with_sizes z4 z6⟩
 
-/-- Exact `Udp.pull` step with pending IP SEND refusal
-`s.send_error = some reason`: emits
-`FromUdp.IpResult (some s.send_error_at) (.Refused reason)` matched with
-`.deliverError` (+ optional `.refill`) under `effectiveFacts`,
-strictly decreasing `2 * pending.length + errors.length`. -/
-theorem UdpSizeStateRel.pull_ip_refusal_step
-    {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {s s' : UdpState} {l : List UdpSizeEvent} {h : List UdpPullHistoryItem}
-    {q : RunWithSizes} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {now : U64} {p : layer.Pulled Ab} {reason : Nr}
-    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (rel : UdpSizeStateRel mem c₀ facts₀ n s l h q tagged)
-    (hErr : s.send_error = some reason)
-    (run : (UdpTakes mem).pull s now = ok (p, s')) :
-    p = .Up (.IpResult (some s.send_error_at) (.Refused reason)) ∧
-    ∃ es q' tagged',
-      UdpSizeStateRel mem c₀ facts₀ n s' (l ++ es)
-        (h ++ [.above (.call (.inr ())), .up (.answer (.inr p))]) q' tagged' ∧
-      q'.appliedSizes = q.appliedSizes ∧
-      2 * q'.res.pending.length + q'.res.udp.errors.length <
-        2 * q.res.pending.length + q.res.udp.errors.length ∧
-      (s'.send_error = none → q'.res.ReportSlotSound) := by
-  have body := rel.body
-  let report : Ab := .IpResult (some s.send_error_at) (.Refused reason)
-  have hEff := pull_ip_refusal_effect mem s now hErr
-  rw [hEff] at run
-  obtain ⟨uPost, hqf, hok⟩ := Library.bind_ok_inv run
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
-  obtain ⟨delivered, simCleared⟩ := deliver_pending_ip_refusal_sim mem body.sim hErr
-  let c := cfgWithSizes c₀ q.appliedSizes
-  let cleared : Udp.Host.RunWithResolution :=
-    { q.res with udp := { q.res.udp with host := { q.res.udp.host with sent := q.res.udp.host.sent - 1 }, errors := [] } }
-  let qMid : RunWithSizes := { res := cleared, appliedSizes := q.appliedSizes }
-  let evDel : Udp.Host.ResolutionEvent Msg := .ordinary (.deliverError (ipSendRefusalOf reason))
-  let evs1 : List UdpSizeEvent := [.pull (.reportPull none), .pull (.base evDel)]
-  let h' : List UdpPullHistoryItem :=
-    h ++ [.above (.call (.inr ())), .up (.answer (.inr (.Up report)))]
-  have hStepRes : Udp.Host.ResolutionEvent.step (Message := Msg)
-      (effectiveFacts facts₀ q.appliedSizes) q.res evDel cleared :=
-    ⟨body.agrees, body.agrees, trivial, delivered, rfl⟩
-  have hRun1 : Rfc.Runs (udpSizeInit facts₀) (UdpSizeEvent.step facts₀) (l ++ evs1) qMid := by
-    simpa only [evs1, List.append_assoc, List.singleton_append] using
-      Rfc.Runs.snoc (Rfc.Runs.snoc rel.run (show UdpSizeEvent.step facts₀ q (.pull (.reportPull none)) q from rfl))
-        (show UdpSizeEvent.step facts₀ q (.pull (.base evDel)) qMid from ⟨rfl, hStepRes⟩)
-  have hRead : udpPullReading.up (.answer (.inr (.Up report)))
-      (.inl (.result (.sendError (.passedUp (ipSendRefusalOf reason))))) := by
-    cases reason <;> rfl
-  have hKept1 : Kept (udpSizeForm facts₀) udpPullReading (l ++ evs1) h' :=
-    kept_append_size_events rel.kept ⟨_, hRun1⟩ rfl rfl (.cons hRead .nil) .nil
-  have hUpsEq : ups (projectUdpHistory h') = ups (projectUdpHistory h) ++ [.record report] := by
-    simp only [h', projectUdpHistory_append, projectUdpHistory_pull_call, ups_append]; rfl
-  have bodyCleared : UdpSizeNormalBody mem c { s with send_error := none } cleared
-      (ups (projectUdpHistory h')) n tagged := by
-    refine ⟨by rw [hUpsEq]; exact simCleared, body.agrees, body.queueMap, body.heads,
-      fun i sock hi hr => row_congr (body.fifo i sock hi hr) rfl (by rw [hUpsEq, handlePort_append]),
-      body.tailsReady, body.tagPresent, body.emptyReady⟩
-  obtain ⟨es2, qFinal, taggedFinal, _, hSzEq, hDelta, relFinal, hSlotFinal⟩ :=
-    queue_failed_v6_step rows hRun1 hKept1 rfl bodyCleared hqf
-  have hErrsOld : q.res.udp.errors = [ipSendRefusalOf reason] := by rw [body.sim.errs, hErr]
-  have hRank : 2 * qFinal.res.pending.length + qFinal.res.udp.errors.length <
-      2 * q.res.pending.length + q.res.udp.errors.length := by
-    rcases hDelta with ⟨_, hLenEq, hErr0⟩ | ⟨hLenSucc, hErr1⟩
-    · rw [hErr0, hErrsOld, hLenEq]; change 2 * q.res.pending.length + 0 < 2 * q.res.pending.length + 1; omega
-    · rw [hErr1, hErrsOld]; change 2 * qFinal.res.pending.length + 1 < 2 * q.res.pending.length + 1
-      change qFinal.res.pending.length + 1 = q.res.pending.length at hLenSucc; omega
-  exact ⟨rfl, evs1 ++ es2, qFinal, taggedFinal, by simpa only [List.append_assoc] using relFinal,
-    hSzEq, hRank, hSlotFinal⟩
-
 end SizeRelation
-
 
 #print axioms UdpSizeStateRel.count_eq
 #print axioms UdpSizeStateRel.of_udpReportPullRel
 #print axioms UdpSizeStateRel.set_sizes_step
-#print axioms UdpSizeStateRel.pull_ip_refusal_step
 
 end StackGlue.Poll

@@ -15,7 +15,7 @@ theorem Told.none {a b : ArrayLink} (told : Told a b 0) : CountKept a b := ⟨fu
 
 /-- A lookup starts for an address without an entry. -/
 theorem lookup_kept {s s' : ArrayLink} {address : U128} {listed : Bool} (held : address ≠ 0#u128)
-    (absent : nd.Nd.place Mem s.nd address = ok 8#usize)
+    (absent : nd.Nd.place Mem s.nd address = ok 8#usize) (source : noSource s.nd = false)
     (run : discovery.Link.apply6 Mem s s.now address (some (lookupEntry listed)) lookupActions .No = ok s') :
     CountKept s s' := by
   have ready := (LinkLayerArp.apply6_step_kept run).ready
@@ -27,7 +27,7 @@ theorem lookup_kept {s s' : ArrayLink} {address : U128} {listed : Bool} (held : 
     rw [ite_eq_right (by simp)] at told
     exact told.none
   | fresh _ claimed victim _ new =>
-    exact fresh_kept claimed victim new ready (absent_of_place held absent) held (by simp [lookupActions]) rfl
+    exact fresh_kept claimed victim new ready (absent_of_place held absent) held (by simp [lookupActions]) rfl source
 
 theorem resolve6_kept {s s' : ArrayLink} {address : U128}
     (run : discovery.Link.resolve6 Mem s s.now address = ok s') : CountKept s s' := by
@@ -42,7 +42,14 @@ theorem resolve6_kept {s s' : ArrayLink} {address : U128}
   rw [← first.now counted] at look
   cases (resolve6_now_effect Mem _ _ _ _).mp look with
   | stays => exact .refl _
-  | asks allowed _ _ _ _ run => exact lookup_kept allowed.wanted.specified (wanted_absent allowed.wanted) run
+  | asks allowed _ _ _ _ run =>
+    obtain ⟨src, assigned, nonzero⟩ := allowed.source
+    have hasSrc : noSource timed.nd = false := by
+      have eq := Library.ok_inj ((assigned_source_eq timed.nd (first.counted counted).ready.own_len).symm.trans assigned)
+      unfold noSource
+      rw [eq]
+      exact decide_eq_false nonzero
+    exact lookup_kept allowed.wanted.specified (wanted_absent allowed.wanted) hasSrc run
 
 theorem sending6_kept {s s' : ArrayLink} {address destination : U128}
     (run : discovery.Link.sending6 Mem s s.now address destination = ok s') : CountKept s s' := by
@@ -76,6 +83,9 @@ theorem sending6_kept {s s' : ArrayLink} {address destination : U128}
     rw [← second.now counted, ← named] at use
     cases use with
     | passed => exact .refl _
-    | stale state step run => exact apply6_held_kept reread (named ▸ live) (stale_quiet state step) run
+    | stale state step run =>
+      exact apply6_held_kept reread (named ▸ live) (stale_quiet state step)
+        (by rw [LinkEffect.nud_step_send_stale _ state, ok.injEq, Prod.mk.injEq] at step; rw [← step.2, no_actions_eq]; nofun)
+        run
 
 end LinkDriven

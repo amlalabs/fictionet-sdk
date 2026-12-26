@@ -37,17 +37,6 @@ def UdpDynamicSizeInv (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg) (facts
 def pullHistoryOfReports (reports : List Ab) : List UdpPullHistoryItem :=
   reports.flatMap (fun r => [.above (.call (.inr ())), .up (.answer (.inr (.Up r)))])
 
-/-- The `setSizes` call of `runUdpSyncCall` keeps the invariant, whatever is queued. -/
-theorem udpDynamicSizeInv_setSizes_step
-    {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {s s' : UdpState} {h : List UdpPullHistoryItem} {z4 z6 : Usize}
-    (inv : UdpDynamicSizeInv mem c₀ facts₀ n s h)
-    (run : runUdpSyncCall mem s (.setSizes z4 z6) = ok s') :
-    UdpDynamicSizeInv mem c₀ facts₀ n s' h := by
-  obtain ⟨_, _, _, rel⟩ := inv
-  cases Library.ok_inj (run.symm.trans (udp_set_sizes_run mem s z4 z6))
-  exact ⟨_, _, _, rel.set_sizes_step z4 z6⟩
-
 private theorem check_sources_loop_keeps_normal_body
     {mem : memory.Memory UM U P Rows Addr}
     (hM : UdpLayerRfc.Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
@@ -132,50 +121,6 @@ theorem udp_size_state_rel_check_sources
     have h4 := body.sim.config.source4; cases s; dsimp only at h4; rw [← h4]
   rw [huEq]; exact ⟨rel.run, rel.kept, body'⟩
 
-/-- Whole-call replay of `InterfaceOf.sync_sockets_slow` under fixed addresses and unchanged
-TCP MTU, whatever is queued: joined `PollReach`, `PrefixLive.sync`, and UDP after its check of the
-sources at the new sizes. UDP's boundary history stays `h`: nothing is refused in the sync. -/
-theorem sync_sockets_slow_udp_size_change_replay
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {deviceMtu : U32} {initial joined : Layers} {s : iface.InterfaceOf R MB}
-    {ss ss' : Socks} {control : Control} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {l : List UdpPullEvent} {h : List UdpPullHistoryItem}
-    (hM : SliceLawful (uMem udp).coreconvertAsRefSelf_MetaSliceMetaInst (uMem udp).coreconvertAsMutSelf_MetaSliceMetaInst)
-    (hRows : RowsLawful (uRows (uMem udp)))
-    (prior : PollReach tcp udp (openPollSocketSyncApi tcp udp deviceMtu) initial joined)
-    (related : Related s ss control joined)
-    (live : PrefixLive tcp udp (PollReach tcp udp (openPollSocketSyncApi tcp udp deviceMtu) initial) s ss control joined)
-    (rel : UdpReportPullRel (uMem udp) c₀ facts₀ n ss.udp.udp l h)
-    (sameSrc4 : s.stack.sources.1 = ss.udp.udp.source4) (sameSrc6 : s.stack.sources.2 = ss.udp.udp.source6)
-    (sameAddrs : udp.set_addresses ss.udp.udp.addresses s.stack.addresses = ok ss.udp.udp.addresses)
-    (sameMtu : s.cx.device_ip_mtu = ss.tcp.host.device_mtu)
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
-    let j' := joinedView s ss' control
-    PollReach tcp udp (openPollSocketSyncApi tcp udp deviceMtu) initial j' ∧
-    PrefixLive tcp udp (PollReach tcp udp (openPollSocketSyncApi tcp udp deviceMtu) initial) s ss' control j' ∧
-    ∃ uChecked q tagged,
-      UdpSizeStateRel (uMem udp) c₀ facts₀ n uChecked
-        (l.map UdpSizeEvent.pull ++ [.setSizes s.stack.sizes.1 s.stack.sizes.2]) h
-        { res := q, appliedSizes := some s.stack.sizes } tagged ∧
-      q.ReportSlotSound ∧
-      (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst (uMem udp)).LayerInst.unblocked
-        ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, uChecked, fictionet_layer_udp.PROTOCOL,
-          s.stack.turn, control.holder⟩ =
-        ok ⟨ss'.tcp.host, fictionet_layer_tcp.PROTOCOL, ss'.udp.udp, fictionet_layer_udp.PROTOCOL,
-          s.stack.turn, control.holder⟩ := by
-  have ⟨hReach', _, _, _, _, _, hLive'⟩ := sync_sockets_slow_prefix_step hRows prior related live run
-  obtain ⟨addrs', uChecked, tMtu, haddr, hchk, hmtu, hunb⟩ := sync_sockets_slow_factor run
-  obtain ⟨q, tagged, rel0, hSlot⟩ := UdpSizeStateRel.of_udpReportPullRel rel
-  have told : syncedUdp s ss.udp.udp addrs' =
-      { ss.udp.udp with size4_max := s.stack.sizes.1, size6_max := s.stack.sizes.2 } := by
-    unfold syncedUdp; rw [sameSrc4, sameSrc6, Library.ok_inj (haddr.symm.trans sameAddrs)]
-  rw [told] at hchk
-  exact ⟨hReach', hLive', uChecked, q, tagged,
-    udp_size_state_rel_check_sources hM hRows (rel0.set_sizes_step _ _) hchk, hSlot,
-    by rw [(Library.ok_inj ((TcpTop.set_device_mtu_same sameMtu.symm).symm.trans hmtu))]; exact hunb s.stack.turn control.holder⟩
-
-#print axioms udpDynamicSizeInv_setSizes_step
 #print axioms udp_size_state_rel_check_sources
-#print axioms sync_sockets_slow_udp_size_change_replay
 
 end StackGlue.Poll

@@ -121,6 +121,22 @@ theorem overdue_withDeferral (c : _root_.Link.Calls.Config) (n : _root_.Link.Cal
   · exact (with_deferrals c n (n.withDeferral t src).deferrals m t
       (by simp [_root_.Link.Calls.NdState.withDeferral, show t - 1 ≠ t by omega])).2
 
+/-- What the "later"s on record, `deferrals`, say of the anycast advertisements owed. The link gives one up when its window
+is over and it knows of no "later" at the time before, so a "later" that the link was not told of may move none. -/
+def DeferredNowFresh (deferrals : Nat → Option Bool) (s : ArrayLink) : Prop :=
+  /- After the layer below answered "later" at the link's time, every one is inside its window or was moved by a "later"
+  at the time before: `prepare` expired the rest before it offered the frame the layer below deferred, and one owed since
+  is newer. -/
+  (s.last_deferral = .At s.now →
+    ∀ out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8),
+      ∀ t0 : U64, out.anycast_at = .At t0 →
+        s.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true) ∧
+  /- A "later" that the link was not told of came before the window of each was over. -/
+  ∀ t : Nat, s.now.val ≤ t + 1 → (deferrals t).isSome →
+    (LinkEffect.whenAt s.last_deferral t || LinkEffect.whenAt s.prior_deferral t) = false →
+    t ≤ s.now.val ∧ ∀ out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8),
+      ∀ t0 : U64, out.anycast_at = .At t0 → t < t0.val + 1000
+
 /-- Complete state invariant relating `s : ArrayLink` and `q : Link.Calls.State`. -/
 structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
   -- 1. Static configuration
@@ -221,19 +237,11 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   /-- The "later" before the last one is at an earlier time. -/
   prior_deferral_lt : ∀ u : U64, s.prior_deferral = .At u →
     ∃ v : U64, s.last_deferral = .At v ∧ u.val < v.val
-  /-- From the time before the link's on, the RFC state's "later"s are at
-  the times of the last two the link keeps. -/
+  /-- From the time before the link's on, the last two "later"s the link keeps are on record. The record may have one
+  the link was not told of (`DeferredNowFresh`). -/
   deferrals_rel : ∀ t : Nat, s.now.val ≤ t + 1 →
-    ((q.nd.deferrals t).isSome =
-      (LinkEffect.whenAt s.last_deferral t || LinkEffect.whenAt s.prior_deferral t))
-  /-- After the layer below answered "later" at the link's time, every
-  anycast advertisement owed is inside its window or was moved by a "later"
-  at the time before: `prepare` expired the rest before it offered the frame
-  the layer below deferred, and one owed since is newer. -/
-  deferred_now_fresh : s.last_deferral = .At s.now →
-    ∀ out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8),
-      ∀ t0 : U64, out.anycast_at = .At t0 →
-        s.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true
+    (LinkEffect.whenAt s.last_deferral t || LinkEffect.whenAt s.prior_deferral t) = true → (q.nd.deferrals t).isSome
+  deferred_now_fresh : DeferredNowFresh q.nd.deferrals s
   owed_arp_rel : List.Forall₂ (ArpOwedRel (s.address.val.map _root_.Link.ofWire))
     (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed
   owed_nd_rel : ∃ dropped live,

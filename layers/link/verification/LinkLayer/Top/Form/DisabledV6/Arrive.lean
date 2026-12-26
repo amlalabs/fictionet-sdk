@@ -652,6 +652,35 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
     exact ⟨answer, returned, run, hands, .inr ⟨answerEq, waiting, positive, permitted,
       events, rel, at_, time, ordinary⟩⟩
 
+/-- The log takes a deferral at the link's time. `s'` is the link with it, told of it or not. -/
+theorem DisabledV6EthConfigRelBody.deferral {c₀ : _root_.Link.Calls.Config} {s s' : ArrayLink} {l : List LinkConfigEv}
+    {h : LinkCrossed} {cs : LinkConfigState} (body : DisabledV6EthConfigRelBody c₀ s l h cs)
+    (inv : ∀ src, DisabledV6EthInv (effectiveConfig c₀ cs) s'
+      { cs.state with nd := { cs.state.nd.withDeferral s.now.val src with missedDeadline := false } }) (now : U64) :
+    ∃ cs', DisabledV6EthConfigRelBody c₀ s' (l ++ [.normal (.deferred s.now.val)])
+      (h ++ [.deferred (callTime now)]) cs' := by
+  classical
+  let q := cs.state
+  let src : Bool := decide (∃ a, q.nd.assigned a = true)
+  have clock : q.arp.clock = s.now.val := body.inv.shadow.clock_eq
+  have missed : _root_.Link.Calls.missedAt (effectiveConfig c₀ cs) q.nd s.now.val false := by
+    refine ⟨fun h => (by cases h), fun h => ?_⟩
+    rcases h with h | h
+    · rw [body.inv.q_missed_false] at h; cases h
+    · have := h.1; rw [body.inv.q_ipv6_disabled] at this; cases this
+  have at_ : q.at s.now.val = q := by
+    show ({ q with arp := { q.arp with clock := s.now.val } } : _root_.Link.Calls.State) = q
+    rw [← clock]
+  have step : _root_.Link.Calls.Step (effectiveConfig c₀ cs) q (.deferred s.now.val)
+      { q with nd := { q.nd.withDeferral s.now.val src with missedDeadline := false } } :=
+    ⟨le_of_eq clock, false, missed, src, by simp [src], by rw [at_]⟩
+  exact ⟨_, body.extend_normal (runs_single step)
+    (by simp [tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
+    (by simp [tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+    (by simp [ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+    (by simp [downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]) (inv src)
+    (.inr fun e member => by obtain rfl := List.mem_singleton.mp member; trivial)⟩
+
 /-- `deferred` transition for `DisabledV6EthConfigRel c₀` (`DeferredThen`, second branch). -/
 theorem disabledV6EthConfigRel_deferred {c₀ : _root_.Link.Calls.Config}
     {s_p : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
@@ -664,41 +693,17 @@ theorem disabledV6EthConfigRel_deferred {c₀ : _root_.Link.Calls.Config}
       Machines.Calls.OnTime (linkConfigRfc c₀) l es'
         ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
       ∀ e ∈ es', ¬ e.IsSetting := by
-  classical
   obtain ⟨cs, body⟩ := hrel
-  let c := effectiveConfig c₀ cs
-  let q := cs.state
-  have inv : DisabledV6EthInv c s_p q := body.inv
   have hnot : ¬ (callNow now > s_p.now) := by
     intro hgt; have hlt : s_p.now.val < (callNow now).val := hgt; rw [callNow_val] at hlt; omega
   have hadv : LinkEffect.advancedLink s_p now = s_p := by
     simp only [LinkEffect.advancedLink, LinkEffect.advancedNow, hnot, ↓reduceIte]
   have hclk : (linkConfigRfc c₀).clock l now = s_p.now.val := by
-    rw [disabledV6EthConfig_clock_eq_max body.runs inv now]; omega
-  have hqclk : q.arp.clock = s_p.now.val := inv.shadow.clock_eq
+    rw [disabledV6EthConfig_clock_eq_max body.runs body.inv now]; omega
   let N := s_p.now.val
-  let src : Bool := decide (∃ a, q.nd.assigned a = true)
-  have hm : _root_.Link.Calls.missedAt c q.nd N false := by
-    refine ⟨fun h => (by cases h), fun h => ?_⟩
-    rcases h with h | h
-    · rw [inv.q_missed_false] at h; cases h
-    · have := h.1; rw [inv.q_ipv6_disabled] at this; cases this
-  have hat : q.at N = q := by
-    show ({ q with arp := { q.arp with clock := s_p.now.val } } : _root_.Link.Calls.State) = q
-    rw [← hqclk]
-  let q'' : _root_.Link.Calls.State :=
-    { q with nd := { q.nd.withDeferral N src with missedDeadline := false } }
-  have hstep : _root_.Link.Calls.Step c q (.deferred N) q'' :=
-    ⟨le_of_eq hqclk, false, hm, src, by simp [src], by rw [hat]⟩
-  have inv'' : DisabledV6EthInv c (LinkEffect.markDeferred s_p) q'' := inv.markDeferred src
-  have body'' := body.extend_normal (runs_single hstep)
-    (xs := [.deferred (Machines.callTime now)])
-    (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
-    (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-    (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-    (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]) inv''
+  obtain ⟨_, body''⟩ := body.deferral body.inv.markDeferred now
   refine ⟨LinkEffect.markDeferred s_p, [.normal (.deferred N)], ?_,
-    ⟨⟨{ cs with state := q'' }, body''⟩,
+    ⟨⟨_, body''⟩,
       Or.inr ⟨.normal (.deferred N), rfl, ⟨N, rfl⟩, by rw [hclk]; rfl, ?_⟩⟩,
     disabledV6EthConfig_at_map_normal (es := [.deferred N]) fun e he t' ht' => by
       simp only [List.mem_singleton] at he; subst he

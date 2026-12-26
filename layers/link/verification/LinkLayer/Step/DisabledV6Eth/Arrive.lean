@@ -1,4 +1,5 @@
 import LinkLayer.Step.DisabledV6Eth.Request
+import LinkLayer.Inv.State.RecordDeferral
 import LinkLayer.Lemmas.Eth.ArriveDecode
 import LinkLayer.Effect.Constants
 
@@ -714,6 +715,27 @@ theorem not_overdue_of_ndEmpty {c : _root_.Link.Calls.Config} {s : ArrayLink}
   · rw [hne.q_owedNa_nil] at hx; cases hx
   · rw [hne.q_routers_none] at hr; cases hr
 
+/-- No deadline of the shadow is missed: its Neighbor Discovery state is empty. -/
+private theorem DisabledV6EthInv.none_missed {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) {m : Bool} :
+    (shadowState q).nd.missedDeadline = true ∨ (shadowState q).nd.Overdue (shadowCfg c) (shadowLink s).now.val →
+      m = true := by
+  rintro (missed | overdue)
+  · change q.nd.missedDeadline = true at missed
+    rw [inv.q_missed_false] at missed; cases missed
+  · exact absurd overdue (not_overdue_of_ndEmpty (c := shadowCfg c) (s := shadowLink s) (q := shadowState q)
+      { inv.nd_empty with } _)
+
+/-- The link with IPv6 disabled holds no advertisement. -/
+private theorem DisabledV6EthInv.no_nd_owed {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) :
+    ∀ out, out ∉ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
+  intro out owed
+  obtain ⟨o, held, is⟩ := List.mem_filterMap.mp owed
+  cases o with
+  | Arp _ => cases is
+  | Nd _ => cases is; exact inv.nd_empty.owed_no_nd _ held
+
 /-- The disabled invariant after the layer below answered "later": the
 shadow's deferral fields move as the link's (`StateInv.markDeferred`); no
 deadline is missed, the ND state being empty. -/
@@ -724,19 +746,17 @@ theorem DisabledV6EthInv.markDeferred {c : _root_.Link.Calls.Config} {s : ArrayL
   { inv with
     q_missed_false := rfl
     nd_empty := { inv.nd_empty with }
-    shadow := inv.shadow.markDeferred src false
-      (fun h => by
-        rcases h with h | h
-        · change q.nd.missedDeadline = true at h
-          rw [inv.q_missed_false] at h; cases h
-        · exact absurd h (not_overdue_of_ndEmpty (c := shadowCfg c) (s := shadowLink s)
-            (q := shadowState q) { inv.nd_empty with } _))
-      (fun out hout => by
-        obtain ⟨o, ho, he⟩ := List.mem_filterMap.mp hout
-        cases o with
-        | Arp _ => cases he
-        | Nd m => cases he; exact absurd ho (inv.nd_empty.owed_no_nd _))
+    shadow := inv.shadow.markDeferred src false inv.none_missed fun out owed => absurd owed (inv.no_nd_owed out)
     cap := inv.cap.frame rfl rfl (le_refl _) }
+
+/-- The same for the record alone, of a link that was not told (`StateInv.record_deferral`). -/
+theorem DisabledV6EthInv.record_deferral {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) (src : Bool) :
+    DisabledV6EthInv c s { q with nd := { q.nd.withDeferral s.now.val src with missedDeadline := false } } :=
+  { inv with
+    q_missed_false := rfl
+    nd_empty := { inv.nd_empty with }
+    shadow := inv.shadow.record_deferral src false inv.none_missed fun out owed => absurd owed (inv.no_nd_owed out) }
 
 /-- The `deferred` call with IPv6 disabled logs the deferral (`DeferredThen`,
 second branch). -/

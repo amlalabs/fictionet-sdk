@@ -192,21 +192,6 @@ theorem tcp_step_full_ip_state_eq
           rw [← hs']
           exact hprepIp
 
-/-- Native TCP `.Sent` preserves `IpPrepareQuietAt` unconditionally on both media. -/
-theorem tcp_step_sent_keeps_ipPrepareQuietAt
-    {D TM UM TE UE B G C O U P Rows Addr : Type}
-    {driver : device.Device D} {now : time.Instant}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
-    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set =
-      ok (.Sent, s', dev', set'))
-    (quiet : IpPrepareQuietAt s.stack.ip s.stack.last_now) :
-    IpPrepareQuietAt s'.stack.ip s'.stack.last_now := by
-  obtain ⟨hclock, hsame | ⟨req, buf, buf', hwrap⟩⟩ := tcp_step_sent_ip_step step
-  · rw [hclock, hsame]; exact quiet
-  · rw [hclock]; exact ip_wrap_keeps_ipPrepareQuietAt quiet hwrap
-
 /-- Native TCP `.Sent` preserves direct raw `(ipLayer R MB).prepare ip tick = ok (none, ip)`
 unconditionally on both media. -/
 theorem tcp_step_sent_keeps_ip_prepare_none
@@ -242,7 +227,6 @@ theorem tcp_step_sent_ip_fields_preserved
 #print axioms tcp_step_sent_ip_step
 #print axioms tcp_step_full_ip_state_eq
 #print axioms tcp_step_sent_ip_fields_preserved
-#print axioms tcp_step_sent_keeps_ipPrepareQuietAt
 #print axioms tcp_step_sent_keeps_ip_prepare_none
 
 end StackGlue.Poll

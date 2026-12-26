@@ -88,16 +88,6 @@ def IpConfigureCommitStep (Rel₂ : StackDriven.IpState R MB → List E₂ → L
     Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
     ∃ es₂, Rel₂ out.ip (g₂ ++ es₂) h₂
 
-/-- `IpRecoveredPollRel.configure` immediately discharges `IpConfigureCommitStep`
-without any per-call `IpRoutesStep` premise. -/
-theorem ipConfigureCommitStep_of_recoveredPollRel
-    (hosts : FictionetSpec.Ip.Host.Whole.Hosts)
-    (ctor : FictionetSpec.Ip.Host.Whole.State → Prop) :
-    IpConfigureCommitStep (R := R) (MB := MB) (IpRecoveredPollRel hosts ctor) := by
-  intro before out addrs4 addrs4Len addrs6 addrs6Len routing g₂ h₂ live run
-  obtain ⟨added, _, kept⟩ := live.configure run
-  exact ⟨added, kept⟩
-
 /-- One native `InterfaceOf.sync_sockets_slow` keeps the relation at the history it had. -/
 def StagedUdpSyncBatchStep
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -335,32 +325,6 @@ def linkStagedClockLaws_of_ethernetClock (R MB : Usize) (c₀ : _root_.Link.Call
   prepare_lower_bridge := fun ⟨_, body⟩ hreach =>
     stack_prepare_lower_eq_at_link_target _ body.clock_le hreach
 
-/-- Complete bundle of minimal native batch/staged laws replacing unrestricted
-`LinkRoutesStep`, `IpRoutesStep`, and `UdpSyncStep`. -/
-structure NativeConfigBatchLaws
-    (R MB : Usize) (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (deviceMtu : U32) (allowTcp : Bool)
-    (Rel₁ : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop)
-    (Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop)
-    (Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ →
-      List (PollTcpEv TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer) → Prop)
-    (Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
-      List UdpPullHistoryItem → Prop)
-    (sourceReady : Stack R MB → Prop := fun _ => True) where
-  event : Bool → E₂
-  ipAcquire : IpAcquireStep
-    (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
-      fictionet_layer_ip.Ip.set_acquiring4 (StackEffect.Tx.ipMem R MB) ip
-        (acquiringEnabled link.medium active))
-    (fun (link : StackDriven.LinkState) (active : Bool) => acquiringEnabled link.medium active)
-    event RfcFormIpReading.IpCall.acquiring Rel₂
-  ipConfigure : IpConfigureCommitStep Rel₂
-  linkLaws : LinkStagedClockLaws R MB Rel₁
-  udpSyncBatch : StagedUdpSyncBatchStepWhen tcp udp sourceReady Rel₄
-  fixedTcp : allowTcp = false → ∀ {state log history}, Rel₃ state log history → state.device_mtu = deviceMtu
-  tcpSync : allowTcp = true → TcpSyncStep tcp.fictionet_layer_tcpmemoryMemoryInst
-    (fun state history => ∃ log, Rel₃ state log history)
-
 /-! ## Section 2: Mixed-stage outer chain invariant and atomic batch lifts -/
 
 /-- Replace only Link with `linkLaws.atTarget s.lower.lower targetClock`. -/
@@ -470,10 +434,8 @@ theorem StagedOuter.tcp_live
   · obtain ⟨_, _, _, _, ⟨_, _, ⟨g₃, hT⟩, _, _⟩, _⟩ := hClk
     exact ⟨g₃, _, hT⟩
 
-
 end NativeBatchLaws
 
-#print axioms ipConfigureCommitStep_of_recoveredPollRel
 #print axioms OuterChainInvAtLinkStage.of_outerChainInv
 #print axioms OuterChainInvAtLinkStage.at_target_outerChainInv
 #print axioms StagedOuter.to_stage

@@ -1,4 +1,6 @@
 import LinkLayer.Effect.Unblocked
+import LinkLayer.Lemmas.Nd.Bridge.Base.ClockConst
+import LinkLayer.Top.Deps.CallStart
 import LinkLayer.Top.Deps.Mark
 import LinkLayer.Top.Deps.Wake
 import LinkLayer.Top.Form.Ethernet.Rel
@@ -82,7 +84,7 @@ theorem linkConfig_at_of_normal_time_eq {c₀ : _root_.Link.Calls.Config}
   · rw [h] at ht'; cases ht'
   · rw [h] at ht'; exact Option.some.inj ht'.symm
 
-/-- `OnTime` for mapped normal extensions under `linkConfigRfc c₀` from `CleanAt` preservation. -/
+/-- `OnTime` for mapped normal extensions under `linkConfigRfc c₀` from `SettledAt` preservation. -/
 theorem linkConfig_onTime_of_cleanAt {c₀ : _root_.Link.Calls.Config}
     {s s' : ArrayLink} {l : List LinkConfigEv} {es : List _root_.Link.Calls.Ev}
     {cs : LinkConfigState} {q' : _root_.Link.Calls.State} {t t' : Nat}
@@ -93,8 +95,8 @@ theorem linkConfig_onTime_of_cleanAt {c₀ : _root_.Link.Calls.Config}
     (inv' : StateInv (effectiveConfig c₀ cs) s' q')
     (quiet : Quiet (effectiveConfig c₀ cs) s cs.state)
     (hclk_pre : s.now.val ≤ t') (hclk_post : q'.arp.clock ≤ t)
-    (hclean : LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s cs.state t' →
-      LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' q' t) :
+    (hclean : LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s cs.state t' →
+      LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s' q' t) :
     Machines.Calls.OnTime (linkConfigRfc c₀) l (es.map LinkConfigEv.normal) t t' := by
   intro hrec
   have hnm : cs.state.nd.missedDeadline = false := by
@@ -135,10 +137,10 @@ structure FinishLinkConfigPost (c₀ : _root_.Link.Calls.Config)
   table_sublist : q_fin.arp.table.Sublist q'.arp.table
   asked_eq : q_fin.arp.asked = q'.arp.asked
   table_fresh : ∀ ea ∈ q_fin.arp.table, q_fin.arp.clock < ea.2 + (effectiveConfig c₀ cs).station.timeout
-  clean : LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s cs.state (max s.now.val (min now.val (U64.max - 1))) →
-    LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' q_fin (max s.now.val (min now.val (U64.max - 1)))
-  clean_from : ∀ t, q'.arp.clock ≤ t → LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' q' t →
-    LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' q_fin t
+  clean : LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s cs.state (max s.now.val (min now.val (U64.max - 1))) →
+    LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s' q_fin (max s.now.val (min now.val (U64.max - 1)))
+  clean_from : ∀ t, q'.arp.clock ≤ t → LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s' q' t →
+    LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s' q_fin t
 
 /-- Expiry at the end of the call keeps each remaining pair and each request time
 in the very run used by the returned Link relation. -/
@@ -202,8 +204,9 @@ theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
     (inv' : StateInv (effectiveConfig c₀ cs) s' q') (hsol' : SolicitAtInv s')
     (hcap' : ResolutionCapacity s')
     (hclk_eq : q'.arp.clock = max s.now.val (min now.val (U64.max - 1)))
-    (hclean : LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s cs.state (max s.now.val (min now.val (U64.max - 1))) →
-      LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' q' (max s.now.val (min now.val (U64.max - 1))))
+    (hclean : LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s cs.state (max s.now.val (min now.val (U64.max - 1))) →
+      LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s' q' (max s.now.val (min now.val (U64.max - 1))))
+    {t : Nat} (puts : LinkLayerProgress.PutsOff t cs.state.nd es)
     (hxs : ∀ t, Machines.Calls.Ev.deferred t ∉ xs := by
       intro t hmem
       simp [deferred_not_mem_pulled, deferred_not_mem_answer] at hmem)
@@ -242,9 +245,9 @@ theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
     rcases List.mem_append.mp he with h1 | h2
     · exact htime e h1
     · exact Or.inr (by rw [(flPost.silent e h2).time_eq, hclk_eq])
-  have hclean_all : LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s cs.state
+  have hclean_all : LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s cs.state
       (max s.now.val (min now.val (U64.max - 1))) →
-      LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' qf (max s.now.val (min now.val (U64.max - 1))) :=
+      LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s' qf (max s.now.val (min now.val (U64.max - 1))) :=
     fun hcl => flPost.clean (max s.now.val (min now.val (U64.max - 1))) (le_of_eq hclk_eq) (hclean hcl)
   have hon_all : Machines.Calls.OnTime (linkConfigRfc c₀) l
       ((es ++ esf).map LinkConfigEv.normal)
@@ -257,13 +260,13 @@ theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
     · exact hnodef e h1
     · exact LinkLayerProgress.no_deferred_of_below_nil (fun x hx => (flPost.silent x hx).below_nil) e h2
   have lateF : NsLate s' qf :=
-    NsLate.of_runs hrun_all body.inv body.ns_late (by rw [hN]; exact le_max_left _ _) hnodef_all
+    NsLate.of_runs hrun_all body.inv body.ns_late (by rw [hN]; exact le_max_left _ _) hnodef_all (puts.append esf)
   have qnextF : QuietNext (effectiveConfig c₀ cs) s' qf := by
     intro hsome hod
     rw [LinkLayerProgress.runs_keeps_deferrals hrun_all hnodef_all] at hsome
     have heq := body.inv.deferral_at_now (by rw [hN]; exact le_max_left _ _) hsome
     rw [heq] at hsome hod
-    exact body.quiet_next hsome (LinkLayerProgress.runs_overdue_next_back hrun_all hnodef_all
+    exact body.quiet_next hsome (LinkLayerProgress.runs_overdue_next_back hrun_all hnodef_all (puts.append esf)
       (by rw [body.inv.timerSlack_eq]; decide) body.inv.clock_eq (by rw [flPost.inv.clock_eq, heq])
       hsome (linkConfigRuns_nsKind body.runs) (linkConfigRuns_ownNodup body.runs) hod)
   let bodyF : LinkConfigRelBody c₀ s' (l ++ (es ++ esf).map LinkConfigEv.normal) (h ++ xs)
@@ -292,6 +295,50 @@ theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
       table_fresh := flPost.fresh
       clean := hclean_all
       clean_from := flPost.clean }⟩
+
+/-- The end of a call at `now`: it started at `now1`, did `es`, and leaves `LinkConfigRel`. -/
+theorem finish_linkConfigCall {c₀ : _root_.Link.Calls.Config}
+    {s s' : ArrayLink} {l : List LinkConfigEv} {es es1 : List _root_.Link.Calls.Ev}
+    {cs : LinkConfigState} {q1 q' : _root_.Link.Calls.State} {now now1 : U64}
+    {h xs : LinkCrossed}
+    (body : LinkConfigRelBody c₀ s l h cs)
+    (start : CallStart (effectiveConfig c₀ cs) s cs.state now1 q1 es1)
+    (clock : now1.val = max s.now.val (min now.val (U64.max - 1)))
+    (runs : Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step (effectiveConfig c₀ cs)) es q')
+    (below : es.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).below =
+      Machines.Calls.tookBelow linkReading h xs)
+    (above : es.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).above =
+      Machines.Calls.tookAbove linkReading h xs)
+    (up : List.Forall₂ linkReading.up (Machines.Calls.ups xs)
+      (es.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).up))
+    (down : List.Forall₂ linkReading.down (Machines.Calls.downs xs)
+      (es.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).down))
+    (times : ∀ e ∈ es, (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).time e = none ∨
+      (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).time e = some now1.val)
+    (inv : StateInv (effectiveConfig c₀ cs) s' q') (solicit : SolicitAtInv s')
+    (capacity : ResolutionCapacity s')
+    (clean : LinkLayerTop.CleanAt (effectiveConfig c₀ cs) { s with now := now1 } q1 now1.val →
+      LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' q' now1.val)
+    (undeferred : ∀ t, Machines.Calls.Ev.deferred t ∉ xs := by
+      intro t member
+      simp [deferred_not_mem_pulled, deferred_not_mem_answer] at member)
+    (heard : (∀ b, .below b ∉ xs) ∨ ∀ e ∈ es, LinkLayerArp.TypedFrame e := by
+      exact .inl fun b there => by simp [below_not_mem_pulled] at there) :
+    ∃ es_all q_fin, FinishLinkConfigPost c₀ s s' l cs now h xs q' es_all q_fin := by
+  refine finish_linkConfigRel body (runs_append start.runs runs)
+    (by rwa [List.flatMap_append, start.below_nil, List.nil_append])
+    (by rwa [List.flatMap_append, start.above_nil, List.nil_append])
+    (by rwa [List.flatMap_append, start.up_nil, List.nil_append])
+    (by rwa [List.flatMap_append, start.down_nil, List.nil_append])
+    (fun e member => ?_) inv solicit capacity
+    ((LinkLayerNdBridge.runs_clock_const runs times (by rw [start.arp])).trans clock)
+    (fun settled => ?_) (start.puts.append es) undeferred
+    (heard.imp_right fun ok e member => (List.mem_append.mp member).elim
+      (fun first => LinkLayerArp.typedFrame_of_silent (start.silent e first).below_nil) (ok e))
+  · rw [← clock]
+    exact (List.mem_append.mp member).elim (fun first => .inr (start.silent e first).time_eq) (times e)
+  · rw [← clock] at settled ⊢
+    exact (clean (start.clean settled)).settled
 
 /-- Updating only `s.deferred` preserves `LinkConfigRel` under the same bounds as `TopRel.mark`. -/
 theorem LinkConfigRel.mark {c₀ : _root_.Link.Calls.Config}
@@ -339,8 +386,5 @@ theorem linkConfigRel_quiescent_finished {c₀ : _root_.Link.Calls.Config}
   rw [hdrop_nil, List.nil_append] at hperm
   exact ⟨cs, hrun,
     LinkLayerProgress.quiescent_finished_state inv hw hw_max howed0 hnm hperm hlive htable_fresh⟩
-
-#print axioms FinishLinkConfigPost.arp_record
-#print axioms FinishLinkConfigPost.arp_record_of_unchanged_rows
 
 end LinkLayerForm

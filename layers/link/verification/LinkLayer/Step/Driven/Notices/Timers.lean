@@ -1,6 +1,9 @@
 import LinkLayer.Effect.Discovery.DadTimer
+import LinkLayer.Effect.Discovery.Unsendable6
 import LinkLayer.Step.Driven.Notices.Neighbour
 import LinkLayer.Effect.Discovery.TimersWalk
+import LinkLayer.Lemmas.Nd.Owned
+import LinkLayer.Inv.State.Awaits
 
 /-! # The timers and the ARP pass leave no more notices
 
@@ -26,35 +29,69 @@ theorem dad_timer_kept {s s' : ArrayLink} {at_ : Usize} {own : nd.Own} (inside :
     have queue := (owe_up_run Mem).mp owe
     have owed := queue_up_keeps_parts Mem queue
     have kept := LinkRecord.Keeps.trans (s := s) (cs₁ := [.ndOwn, .ndGeneration, .due]) (by frame_same [assignOwn]) owed
+    have written : s'.nd.own.val = s.nd.own.val.set at_.val (assignedRow own) := by
+      rw [owed.nd]
+      exact Array.set_val_eq ..
     have longer : s'.owed_up_len.val ≤ s.owed_up_len.val + 1 := by
       cases (queue_up_effect Mem _ _ _ _ _).mp queue with
       | full => exact Nat.le_add_right _ _
       | queued _ _ _ _ _ _ count => exact count.le
-    have due := noticesDue_beside (kept.mono (cs₂ := beside))
     have left := noticesLeft_le kept.nd_routers kept.nd_cache kept.nd_router_next kept.nd_router_told longer
     have spent : lookupsSpent s' = lookupsSpent s := by unfold lookupsSpent; rw [kept.neighbours, kept.now]
     have tests : testsRunning s' + 1 = testsRunning s := by
-      have written : s'.nd.own.val = s.nd.own.val.set at_.val (assignedRow own) := by
-        rw [owed.nd]
-        exact Array.set_val_eq ..
       unfold testsRunning
       rw [kept.nd_own_len, written, List.take_set]
       have one := countP_set_slot isTentative (s.nd.own.val.take s.nd.own_len.val) at_.val own (assignedRow own)
         (by rw [List.getElem?_take_of_lt (by scalar_tac)]; exact read)
       simpa [isTentative, tentative, assignedRow] using one
+    have ownNz (counted : CacheCounted s) :
+        ∀ i < s'.nd.own_len.val, ∀ o, s'.nd.own.val[i]? = some o → o.address ≠ 0#u128 := by
+      intro i hi o ho
+      rw [kept.nd_own_len] at hi
+      rw [written] at ho
+      by_cases h : at_.val = i
+      · subst h
+        rw [List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1, Option.some.injEq] at ho
+        rw [← ho]
+        exact counted.ownNonzero at_.val (by scalar_tac) own read
+      · rw [List.getElem?_set_ne h] at ho
+        exact counted.ownNonzero i hi o ho
+    have source (counted : CacheCounted s) : noSource s'.nd = true → noSource s.nd = true := by
+      intro noSrc
+      have zero : sourceIn (s'.nd.own.val.take s'.nd.own_len.val) = 0#u128 := by
+        simpa [noSource] using noSrc
+      have used : ∀ o ∈ s'.nd.own.val.take s'.nd.own_len.val, o.address ≠ 0#u128 := by
+        intro o ho
+        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ho
+        have hjLen : j < s'.nd.own_len.val := by simp only [List.length_take] at hj; omega
+        have hjVal : j < s'.nd.own.val.length := by simp only [List.length_take] at hj; omega
+        rw [List.getElem_take]
+        exact ownNz counted j hjLen _ (List.getElem?_eq_getElem hjVal)
+      have mem : assignedRow own ∈ s'.nd.own.val.take s'.nd.own_len.val := by
+        refine List.mem_of_getElem? (i := at_.val) ?_
+        rw [List.getElem?_take_of_lt (by rw [kept.nd_own_len]; scalar_tac), written,
+          List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1]
+      have notAssigned := (sourceIn_eq_zero used).mp zero (assignedRow own) mem
+      simp [isAssigned, assignedRow] at notAssigned
     exact ⟨fun _ => kept.now, fun counted => counted.carry (ready counted.ready)
-      (by rw [kept.nd_router_next]; exact counted.next) kept.nd_cache kept.nd_retrans_ms kept.nd_reachable_ms,
-      fun _ => by omega⟩
+      (by rw [kept.nd_router_next]; exact counted.next) kept.nd_cache kept.nd_retrans_ms kept.nd_reachable_ms
+      (ownNz counted),
+      fun counted => by
+        have due := noticesDue_beside_le (kept.mono (cs₂ := beside)) (source counted)
+        omega⟩
 
 /-- Without `router` on the list, only the entry of its address counts more: two, for its place. -/
 theorem router_gone_places {s s' : ArrayLink} {place : Nat} {router : nd.Router6}
     {routers : Std.Array nd.Router6 2#usize} (distinct : CacheNodup s) (held : router.address ≠ 0#u128)
     (list : s'.nd.routers = routers) (write : routers.val = s.nd.routers.val.set place nd.NO_ROUTER6)
     (retrans : s'.nd.retrans_ms = s.nd.retrans_ms)
-    (reachable : s'.nd.reachable_ms = s.nd.reachable_ms) (read : s.nd.routers.val[place]? = some router) :
+    (reachable : s'.nd.reachable_ms = s.nd.reachable_ms)
+    (own : s'.nd.own = s.nd.own) (ownLen : s'.nd.own_len = s.nd.own_len)
+    (read : s.nd.routers.val[place]? = some router) :
     (s.nd.cache.val.map (placeLeft s'.nd s.now)).sum ≤ (s.nd.cache.val.map (placeLeft s.nd s.now)).sum + 2 := by
   have out (row : nd.Neighbour6) : ranOut s'.nd s.now row = ranOut s.nd s.now row := by
     unfold ranOut lasts; rw [retrans, reachable]
+  have src : noSource s'.nd = noSource s.nd := by unfold noSource; rw [own, ownLen]
   have other (row : nd.Neighbour6) (no : row.address ≠ router.address) :
       placeLeft s'.nd s.now row = placeLeft s.nd s.now row := by
     have listed : Listed s'.nd row.address ↔ Listed s.nd row.address := by
@@ -73,11 +110,11 @@ theorem router_gone_places {s s' : ArrayLink} {place : Nat} {router : nd.Router6
           exact no (by rw [← same, read])
         exact ⟨_, List.mem_iff_getElem.mpr ⟨j, by simpa using inJ, by simp [apart]⟩, same⟩
     unfold placeLeft takenLeft
-    simp only [out, listed]
+    simp only [out, listed, src]
   have more (row : nd.Neighbour6) : placeLeft s'.nd s.now row ≤ placeLeft s.nd s.now row + 2 := by
     have := takenLeft_le s'.nd row
     unfold placeLeft
-    rw [out]
+    rw [out, src]
     split_ifs <;> omega
   by_cases found : ∃ row ∈ s.nd.cache.val, row.address = router.address
   · obtain ⟨row, member, same⟩ := found
@@ -106,11 +143,13 @@ theorem router_timer_kept {s s' : ArrayLink} {place : Nat} {router : nd.Router6}
   have list : s'.nd.routers = routers := by rw [changed.nd_routers, dropped]
   refine .of fun counted => ?_
   obtain ⟨after, left⟩ := routers_changed_told run (counted.carry (counted.ready.unread (by rw [dropped]; rfl))
-    (by rw [gone.nd_router_next]; exact counted.next) gone.nd_cache gone.nd_retrans_ms gone.nd_reachable_ms)
+    (by rw [gone.nd_router_next]; exact counted.next) gone.nd_cache gone.nd_retrans_ms gone.nd_reachable_ms
+    (by rw [gone.nd_own, gone.nd_own_len]; exact counted.ownNonzero))
   refine ⟨fun _ => kept.now, fun _ => after, fun _ => ?_⟩
   have one := countP_set_slot (lifetimeOver s.now) s.nd.routers.val place router nd.NO_ROUTER6 read
   rw [elapsed_spec, ok.injEq] at over
-  have places := router_gone_places counted.distinct held list write kept.nd_retrans_ms kept.nd_reachable_ms read
+  have places := router_gone_places counted.distinct held list write kept.nd_retrans_ms kept.nd_reachable_ms
+    kept.nd_own kept.nd_own_len read
   have held' : s.owed_up_len.val ≤ noticesLeft s := Nat.le_add_right _ _
   change noticesLeft s' ≤ s.owed_up_len.val + 1 at left
   unfold noticesDue testsRunning lookupsSpent
@@ -119,11 +158,11 @@ theorem router_timer_kept {s s' : ArrayLink} {place : Nat} {router : nd.Router6}
     held, not_false_eq_true, over, ite_true, Bool.and_true] at one ⊢
   omega
 
-/-- An entry kept with its timer started anew. -/
+/-- An entry kept with its timer started anew and no pending solicitation. -/
 theorem restart_kept {s s' : ArrayLink} {place : Nat} {row new : nd.Neighbour6} (w : RowWritten s s' place row new)
     (ready : LinkReady s → LinkReady s') (named : new.address = row.address)
     (entry : new.entry = row.entry) (failed : new.failed = row.failed)
-    (since : new.since = s.now) : CountKept s s' := by
+    (since : new.since = s.now) (quiet : new.want_ns = .Nothing) : CountKept s s' := by
   refine .of fun counted => ?_
   have distinct : CacheNodup s' := cacheNodup_set_same_addr counted.distinct w.read w.write named
   have after : CacheCounted s' := counted.written w (ready counted.ready) distinct fun some lost => by
@@ -136,21 +175,99 @@ theorem restart_kept {s s' : ArrayLink} {place : Nat} {row new : nd.Neighbour6} 
     by_cases gone : row.address = 0#u128 ∨ row.failed = true
     · rw [placeLeft_empty gone, placeLeft_empty (by rwa [named, failed])]
     · rw [placeLeft_restarted after (by rw [named]; exact (not_or.mp gone).1)
-        (by rw [failed]; exact Bool.eq_false_iff.mpr (not_or.mp gone).2) (since.trans w.kept.now.symm),
+        (by rw [failed]; exact Bool.eq_false_iff.mpr (not_or.mp gone).2) (since.trans w.kept.now.symm)
+        (.inl (by unfold wantsNs; rw [quiet])),
         takenLeft_congr (a := s.nd) w.kept.nd_routers named (by rw [entry])]
       exact takenLeft_le_placeLeft gone
   omega
+
+/-- Ending an unsendable solicitation leaves no more notices. -/
+theorem unsendable6_kept {s s' : ArrayLink} {place : Usize}
+    (noZero : ∀ row, s.nd.cache.val[place.val]? = some row → row.address = 0#u128 → row.want_ns = .Nothing)
+    (run : discovery.Link.unsendable6 Mem s s.now place = ok s') : CountKept s s' := by
+  obtain ⟨row, read, step⟩ := unsendable6_run run
+  cases step with
+  | stays | full => exact .refl s
+  | @ends told _ unsendable giveUp forget =>
+    have held : row.address ≠ 0#u128 := fun zero => unsendable.wants (noZero row read zero)
+    obtain ⟨keptGive, gave⟩ := give_up_told giveUp
+    obtain ⟨oldRow, read', emptied, keptForget⟩ := forget6_fields forget
+    have readTold : told.nd.cache.val[place.val]? = some row := by rw [keptGive.nd]; exact read
+    obtain rfl : row = oldRow := Option.some.inj (readTold.symm.trans read')
+    have w : RowWritten told s' place.val row nd.NO_NEIGHBOUR6 := ⟨read', emptied, keptForget.mono⟩
+    have empty : nd.NO_NEIGHBOUR6.address = 0#u128 := by rw [no_neighbour6_eq]
+    refine .of fun counted => ?_
+    have countedTold := gave.counted counted
+    have distinct : CacheNodup s' := cacheNodup_set_zero countedTold.distinct emptied
+    have readyForget : LinkReady s' := countedTold.ready.unread (by
+      simp only [readyParts, keptForget.nd_own, keptForget.nd_own_len, keptForget.nd_dad_transmits,
+        keptForget.owed_start, keptForget.owed_len, keptForget.owed_up_start, keptForget.owed_up_len,
+        keptForget.upward_notices, keptForget.nd_random, keptForget.nd_nonces])
+    have after : CacheCounted s' := countedTold.written w readyForget distinct fun h => absurd empty h
+    refine ⟨fun _ => keptForget.now.trans keptGive.now, fun _ => after, fun _ => ?_⟩
+    have notice := gave.due counted
+    by_cases failed : row.failed = true
+    · have notLooks : ¬ LooksUp row := fun looks => by rw [looks.2] at failed; cases failed
+      rw [ite_eq_right (by simp [notLooks])] at notice
+      have due := w.due_same_router countedTold.distinct distinct fun _ _ => by
+        unfold Known; simp [failed, empty]
+      rw [placeLeft_empty (.inl empty), placeLeft_empty (.inr failed)] at due
+      omega
+    · have live : row.failed = false := Bool.eq_false_iff.mpr failed
+      have srcEq := assigned_source_eq s.nd counted.ready.own_len
+      have srcZero : sourceIn (s.nd.own.val.take s.nd.own_len.val) = 0#u128 :=
+        Library.ok_inj (srcEq.symm.trans unsendable.source)
+      have noSrc : noSource told.nd = true := by
+        unfold noSource; rw [keptGive.nd, srcZero]; decide
+      have wants : wantsNs row = true := by
+        cases h : row.want_ns with
+        | Nothing => exact absurd h unsendable.wants
+        | Multicast | Unicast => simp [wantsNs, h]
+      have cost : placeLeft told.nd told.now row = 4 + takenLeft told.nd row := by
+        unfold placeLeft
+        rw [ite_eq_right (by simp [held, live]), wants, noSrc]
+        simp
+      have due := w.due
+      rw [placeLeft_empty (.inl empty), cost] at due
+      have bound : (if true ∧ LooksUp row then 1 else 0) ≤ 1 := by split_ifs <;> omega
+      omega
 
 theorem timer_step_kept {now : U64} {s s' : ArrayLink} (step : LinkLayerArp.TimerStep now s s') (clock : s.now = now) :
     CountKept s s' := by
   subst clock
   cases step with
   | dad inside read tentative run => exact dad_timer_kept inside read tentative run
-  | unsendable read _ write kept =>
-    exact restart_kept ⟨read, write, kept.mono⟩ (·.unread (by simp only [readyParts, kept.nd_own, kept.nd_own_len,
-      kept.nd_dad_transmits, kept.owed_start, kept.owed_len, kept.owed_up_start, kept.owed_up_len,
-      kept.upward_notices, kept.nd_random, kept.nd_nonces])) rfl rfl rfl rfl
-  | neighbour read held run => exact neighbour_timer_kept read held run
+  | @neighbour place row timed _ read held timer run =>
+    rcases timer with rfl | timer
+    · exact unsendable6_kept (fun r read' zero => absurd zero (Option.some.inj (read'.symm.trans read) ▸ held)) run
+    · refine .of fun counted => ?_
+      have first := neighbour_timer_kept read held timer
+      refine first.trans ?_
+      rw [← first.now counted] at run
+      refine unsendable6_kept (fun r read' zero => ?_) run
+      rcases neighbour_timer_quiet timer with rfl | ⟨_, _, quiet, app⟩
+      · exact absurd zero (Option.some.inj (read'.symm.trans read) ▸ held)
+      · cases apply6_held counted.distinct read held quiet app with
+        | same is =>
+          subst is
+          exact absurd zero (Option.some.inj (read'.symm.trans read) ▸ held)
+        | fails _ _ fail =>
+          rcases fail_resolution6_steps counted.distinct (by simpa using (List.getElem?_eq_some_iff.mp read).1) read rfl held fail with
+            rfl | ⟨s1, s2, mid, deadline, queue, drop, marked, write, pass⟩
+          · exact absurd zero (Option.some.inj (read'.symm.trans read) ▸ held)
+          · have sameNd : s2.nd = s.nd := (drop_owed_na_to_keeps_parts Mem drop).nd.trans (queue_up_keeps_parts Mem queue).nd
+            have cache : timed.nd.cache.val = s.nd.cache.val.set place.val (failedRow row deadline) := by
+              rw [(pass_router_keeps_parts Mem pass).nd_cache, write, sameNd]
+            rw [cache, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1, Option.some.injEq] at read'
+            rw [← read'] at zero
+            exact absurd zero held
+        | forgets w _ _ =>
+          rw [w.write, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1, Option.some.injEq] at read'
+          rw [← read', no_neighbour6_eq]
+        | restarts w named _ _ _ =>
+          rw [w.write, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1, Option.some.injEq] at read'
+          rw [← read', named] at zero
+          exact absurd zero held
   | router read held over write drop run => exact router_timer_kept read held over write drop run
   | due => exact .unread (by frame_same) (·.unread)
 
@@ -171,12 +288,12 @@ theorem arp_scan_kept {now : U64} {index : Nat} {s s' : ArrayLink} {failed : Lis
     have kept : LinkRecord.Keeps [.neighbours, .owedUp, .owedUpLen] s updated := by frame_same [step.fields]
     refine .trans ?_ (rest (by rw [kept.now]; exact clock))
     refine ⟨fun _ => kept.now, fun counted => counted.carry ?_ (by rw [kept.nd]; exact counted.next) (by rw [kept.nd])
-      (by rw [kept.nd]) (by rw [kept.nd]), fun _ => ?_⟩
+      (by rw [kept.nd]) (by rw [kept.nd]) (by rw [kept.nd]; exact counted.ownNonzero), fun _ => ?_⟩
     · have room := step.room
       have longer := step.length
       rw [step.fields]
       exact { counted.ready with owed_up_len := by change updated.owed_up_len.val ≤ 32; omega }
-    · have due := noticesDue_beside (kept.mono (cs₂ := beside))
+    · have due := noticesDue_beside (kept.mono (cs₂ := beside)) (by unfold noSource; rw [kept.nd])
       have left := noticesLeft_le (by rw [kept.nd]) (by rw [kept.nd]) (by rw [kept.nd]) (by rw [kept.nd]) step.length.le
       have tests : testsRunning updated = testsRunning s := by unfold testsRunning; rw [kept.nd]
       have spent : lookupsSpent updated + 1 = lookupsSpent s := by
