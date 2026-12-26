@@ -47,8 +47,8 @@ theorem SentCorePreserved.ecnHoldClock {Bf Rn : Type}
       omega
   · rw [show row'.ecn.hold_end = row.ecn.hold_end from core.ecn_hold_end_eq]
     exact span.clock_mono (Nat.le_of_eq (congrArg UScalar.val core.now_eq.symm))
-  · rcases core.state_step with same | ⟨-, to⟩ | ⟨-, to⟩ | ⟨-, to⟩
+  · rcases core.state_step with same | ⟨-, went⟩ | ⟨-, went⟩ | ⟨-, went⟩
     · exact opened (same.symm.trans syn)
-    all_goals exact absurd (to.symm.trans syn) (by nofun)
+    all_goals exact absurd (went.symm.trans syn) (by nofun)
 
 end TcpLayerTopTimersRowEmit
