@@ -145,44 +145,6 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 
-/-- The actual Link wrap and the actual device send on the same
-Ethernet UDP result agree on every transmitted octet, excluding excess loan
-bytes from the frame while keeping them in the actual writeback. -/
-theorem EthernetUdpSent.link_device_transmit
-    {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
-    {v : EthernetUdpValues D UM U P Rows Addr} {pack : LinkBundlePack linkBase mtu E}
-    {ll le : List E} {lh : List PollLinkEv}
-    (sent : EthernetUdpSent driver udp s s' now dev dev' set set' v)
-    (lower : EthernetUdpLowerReturn pack s.stack s'.stack v ll lh le) :
-    ∃ op : GrantFrameOp D,
-      op.emitted.val = v.frame.val.take v.plan.frame_len.val ∧ op.writtenBuf = v.frame ∧
-      (let history : List PollLinkEv := [.above (.unit v.header.requested v.slices.ipWire.val),
-        .down (.unit () op.emitted.val)]
-       pack.Rel₁ s'.stack.link (ll ++ le) (lh ++ history) ∧
-       LinkDeviceTransmitTrace driver now dev dev' history [.throughLink op]) := by
-  let bytes := v.slices.linkWire.val ++ List.replicate
-    (v.plan.frame_len.val - v.plan.total.val) (0#u8)
-  have size : bytes.length = v.plan.frame_len.val := by
-    have room : v.plan.total.val ≤ v.plan.frame_len.val := by rw [sent.minimum]; omega
-    have wireLength : v.slices.linkWire.val.length = v.plan.total.val := sent.written.linkLength
-    simp only [bytes, List.length_append, List.length_replicate, wireLength]
-    omega
-  let emitted := Slice.from bytes (by rw [size]; scalar_tac)
-  have emittedBytes : emitted.val = bytes := by simp only [emitted, Slice.from_val]
-  have emitLength : emitted.length = v.plan.frame_len.val := by
-    change emitted.val.length = _
-    rw [emittedBytes, size]
-  have full : v.frame.val = emitted.val ++ v.buf.val.drop v.plan.frame_len.val := by
-    rw [emittedBytes]
-    exact sent.written.out
-  have exactPrefix : v.frame.val.take v.plan.frame_len.val = emitted.val := by
-    rw [full, ← emitLength]
-    exact List.take_left
-  let op : GrantFrameOp D := ⟨dev, v.plan.frame_len, v.buf, emitted, v.frame, dev'⟩
-  refine ⟨op, exactPrefix.symm, rfl, ?_, ?_⟩
-  · simpa only [exactPrefix] using lower.link
-  · exact ⟨txGrantTrace_sent_of_writeback sent.transmit sent.room emitLength full sent.send, rfl⟩
-
 /-- The actual bare-IP UDP write bypasses Link. Link's state and full history
 stay equal, and the transmitted prefix is the native IP wrap output. -/
 theorem IpUdpSent.link_device_transmit
@@ -203,7 +165,6 @@ theorem IpUdpSent.link_device_transmit
 #print axioms linkDeviceFrames_receive_then_transmit
 #print axioms LinkDeviceHistory.append
 #print axioms LinkDeviceHistory.frames
-#print axioms EthernetUdpSent.link_device_transmit
 #print axioms IpUdpSent.link_device_transmit
 
 end StackGlue.Poll

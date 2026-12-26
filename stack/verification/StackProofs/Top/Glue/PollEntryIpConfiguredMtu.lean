@@ -179,52 +179,9 @@ theorem IpEgressMtu.set_acquiring4
     IpEgressMtu mtu after := by
   cases active <;> cases Library.ok_inj run <;> exact ⟨start.device, start.ipv6, start.payload⟩
 
-/-- Lift an IP acquisition law while retaining the native egress MTU bounds. -/
-theorem ipAcquireStep_with_egressMtu
-    {E : Type} {mtu : Usize} {event : Bool → E}
-    {rel : StackDriven.IpState R MB → List E → List PollIpEv → Prop}
-    (acquire : IpAcquireStep
-      (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
-        Ip.set_acquiring4 (StackEffect.Tx.ipMem R MB) ip (acquiringEnabled link.medium active))
-      (fun (link : StackDriven.LinkState) active => acquiringEnabled link.medium active)
-      event RfcFormIpReading.IpCall.acquiring rel) :
-    IpAcquireStep
-      (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
-        Ip.set_acquiring4 (StackEffect.Tx.ipMem R MB) ip (acquiringEnabled link.medium active))
-      (fun (link : StackDriven.LinkState) active => acquiringEnabled link.medium active)
-      event RfcFormIpReading.IpCall.acquiring
-      (fun ip log history => rel ip log history ∧ IpEgressMtu mtu ip) := by
-  intro link ip log history active start
-  obtain ⟨after, native, related⟩ := acquire link ip log history active start.1
-  exact ⟨after, native, related, start.2.set_acquiring4 native⟩
-
-/-- Configured routes preserve the IP MTU bounds on the public poll reading. -/
-theorem ipConfigPollRel_egressMtu_routesStep
-    (hosts : Whole.Hosts) (ctor : Whole.State → Prop) (mtu : Usize) :
-    IpRoutesStep (applyIpRoutesCall (R := R) (MB := MB)) (fun _ => none)
-      (fun ip log history => IpConfigPollRel hosts ctor ip log history ∧ IpEgressMtu mtu ip) := by
-  intro ip log history call state
-  exact ipConfigRel_egressMtu_routesStep hosts ctor mtu ip log (history.map pollIpEvToControl) call state
-
-/-- The public acquisition reading can retain the same bare-IP egress MTU
-used by the configured route steps. -/
-theorem ipConfigPollRel_egressMtu_acquireStep
-    (hosts : Whole.Hosts) (ctor : Whole.State → Prop) (mtu : Usize) :
-    IpAcquireStep
-      (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
-        Ip.set_acquiring4 (StackEffect.Tx.ipMem R MB) ip (acquiringEnabled link.medium active))
-      (fun (link : StackDriven.LinkState) active => acquiringEnabled link.medium active)
-      (fun enabled => IpConfigEv.normal (.setAcquiring4 enabled))
-      RfcFormIpReading.IpCall.acquiring
-      (fun ip log history => IpConfigPollRel hosts ctor ip log history ∧ IpEgressMtu mtu ip) :=
-  ipAcquireStep_with_egressMtu (ipConfigPollRel_acquireStep R MB hosts ctor)
-
 #print axioms IpEgressMtu.of_configuredInv
 #print axioms IpConfiguredPostCommit.keeps_ipEgressMtu
 #print axioms applyIpRoutesCall_keeps_ipEgressMtu
 #print axioms ipConfigRel_egressMtu_routesStep
-#print axioms ipAcquireStep_with_egressMtu
-#print axioms ipConfigPollRel_egressMtu_routesStep
-#print axioms ipConfigPollRel_egressMtu_acquireStep
 
 end StackGlue.Poll
