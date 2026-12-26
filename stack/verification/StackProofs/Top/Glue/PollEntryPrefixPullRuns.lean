@@ -93,7 +93,6 @@ theorem tcp_pull_nothing_reports_false
   | false =>
     simp only [hro, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
     rw [← h.2]
-    exact hro
   | true =>
     simp only [hro, ↓reduceIte] at h
     unfold fictionet_layer_tcp.Tcp.pull_report at h

@@ -69,12 +69,11 @@ private theorem waits_by_record (stood : Stood o s n state m g r) (rest : AtRest
     · exact .inr (.inl ⟨by rw [← four_octets]; rfl, q, runs, fun entry there same => (noPair entry there same).elim,
         kept⟩)
 
-/-- So does one that Link still asks for. -/
-theorem still_asked (stood : Stood o s n state m g r) (rest : AtRest state t.val) {address : U32}
+/-- A hop Link still asks for has a lookup that waits at rest. -/
+theorem still_asked_waits (stood : Stood o s n state m g r) (rest : AtRest state t.val) {address : U32}
     (asks : StillAsks state.ifaceState.stack.link address t) :
-    LinkWaits s r (bytes4 address) ∨ NoRequestYet s r t.val (bytes4 address) := by
+    Waits4 state.ifaceState.stack.link address t := by
   have reached := stood.with_.reached
-  refine waits_by_record stood rest ?_
   rcases asks with none_ | owed
   · exact none_.waits (reached.lower.ready.linkClock.trans rest.clock)
   · obtain ⟨_, _, wakes, past, -⟩ := rest.lower_layers reached stood.with_.table.ready
@@ -82,6 +81,12 @@ theorem still_asked (stood : Stood o s n state m g r) (rest : AtRest state t.val
     have free : state.ifaceState.stack.link.deferred ≠ .At state.ifaceState.stack.link.now := by
       rw [stood.link.called.never_deferred]; exact nofun
     exact owed.waits due free wakes (past.resolve_left (owed.wakes due free wakes).ne)
+
+/-- So does one that Link still asks for. -/
+theorem still_asked (stood : Stood o s n state m g r) (rest : AtRest state t.val) {address : U32}
+    (asks : StillAsks state.ifaceState.stack.link address t) :
+    LinkWaits s r (bytes4 address) ∨ NoRequestYet s r t.val (bytes4 address) :=
+  waits_by_record stood rest (still_asked_waits stood rest asks)
 
 theorem put_off_waits4 (stood : Stood o s n state m g r) (rest : AtRest state t.val)
     {hop : Std.Array U8 4#usize} (put : PutOff state.ifaceState.stack.ip t (addrOf (.V4 hop))) :

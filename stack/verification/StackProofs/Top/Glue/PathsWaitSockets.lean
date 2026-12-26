@@ -25,6 +25,8 @@ variable {p : PublicProfile} {t : Nat} {Q : Bool → fictionet_proto_tcp.segment
 abbrev SegmentsPutOff (p : PublicProfile) (t : Nat) (Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop) (ss : p.Sockets) :
     Prop := TcpTop.PutOffOnly p.tcp.fictionet_layer_tcpmemoryMemoryInst t Q ss.tcp.host
 
+local notation "tcpMem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
+
 namespace SegmentsPutOff
 
 variable (put : SegmentsPutOff p t Q ss)
@@ -69,7 +71,7 @@ theorem arrive {now : U64} {record answer} (run : (socketUpper p.tcp p.udp).arri
   · exact TcpTop.PutOffOnly.arrive p.storage.tcpLayer put took
 
 omit put in
-private theorem pulls {now : U64} {reports} {host last : p.TcpHost} (put : TcpTop.PutOffOnly tcpMem t Q host)
+private theorem pulls {now : U64} {reports} {host last} (put : TcpTop.PutOffOnly tcpMem t Q host)
     (steps : TcpPullSteps tcpMem now host reports last) : TcpTop.PutOffOnly tcpMem t Q last := by
   induction steps with
   | nil => exact put

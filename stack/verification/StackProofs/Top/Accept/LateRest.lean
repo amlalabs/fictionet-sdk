@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.BeforeOrRest
-import StackProofs.Top.Accept.FinalOpenWakes
 import StackProofs.Top.Accept.FinalWakeArm
+import StackProofs.Top.Accept.LateAtRest
 
 /-! # A poll that sends leaves nothing late, and the answer to a question is in time
 
@@ -8,7 +8,7 @@ A poll that sends and in which the device took every frame leaves the stack at r
 `PollDoes.late`). For what is late at a time `t` from the question on, the answer is in time or the stack is at rest at `t`
 (`CallRan.wakeLate`: `WakesFor.late`).
 
-It is NOT proved: it reads `FinalOpen.not_late_at_rest`. -/
+NOT PROVED: `PublicReached.assigned6`, which `put_off_held` reads. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
