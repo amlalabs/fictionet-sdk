@@ -28,13 +28,13 @@ theorem u16_from_be_bytes_inj {a b : Std.Array U8 2#usize}
   exact numbers
 
 /-- The three numbers of an Ethernet header, read octet by octet: IPv4 (`a`, `b`), sent to `own`. -/
-theorem own_ipv4_octets {to own : List U8} {a b : U8}
+theorem own_ipv4_octets {dest own : List U8} {a b : U8}
     (kind : core.num.U16.from_be_bytes (Array.make 2#usize [a, b]) = 2048#u16)
-    (first : core.num.U32.from_be_bytes (Array.make 4#usize [to[0]!, to[1]!, to[2]!, to[3]!]) =
+    (first : core.num.U32.from_be_bytes (Array.make 4#usize [dest[0]!, dest[1]!, dest[2]!, dest[3]!]) =
       core.num.U32.from_be_bytes (Array.make 4#usize [own[0]!, own[1]!, own[2]!, own[3]!]))
-    (last : core.num.U16.from_be_bytes (Array.make 2#usize [to[4]!, to[5]!]) =
+    (last : core.num.U16.from_be_bytes (Array.make 2#usize [dest[4]!, dest[5]!]) =
       core.num.U16.from_be_bytes (Array.make 2#usize [own[4]!, own[5]!])) :
-    (∀ i < 6, to[i]! = own[i]!) ∧ a = 8#u8 ∧ b = 0#u8 := by
+    (∀ i < 6, dest[i]! = own[i]!) ∧ a = 8#u8 ∧ b = 0#u8 := by
   have ipv4 : core.num.U16.from_be_bytes (Array.make 2#usize [8#u8, 0#u8]) = 2048#u16 := by decide
   have kind := congrArg Array.val (u16_from_be_bytes_inj (kind.trans ipv4.symm))
   have first := congrArg Array.val (AddressOctets.u32_from_be_bytes_inj _ _ first)

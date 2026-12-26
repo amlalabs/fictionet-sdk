@@ -65,8 +65,9 @@ theorem drain_link_up_empty_before_due {U : Type} (UpperInst : Upper U)
     (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
     (hzero : l.owed_up_len = 0#usize) (hnow : now.val < l.due.val) (harp : now.val < l.arp_due.val) :
     Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l, ip, upper) :=
-  drain_link_up_loop_step_nothing UpperInst l l ip upper now (LinkEffect.pull_fast Mem l now hzero hnow harp)
+  drain_link_up_loop_step_nothing UpperInst l l ip upper now (LinkEffect.pull_fast LinkLayerState.Mem l now hzero hnow harp)
 
+/-- Read and clear the IP slot written by a notice. -/
 theorem read_notice_failure (delivered : StackIp R MB) :
     StackEffect.takeResolutionFailure delivered =
       ok (if delivered.failed_v6 = 0#u128 then none else some delivered.failed_v6,
