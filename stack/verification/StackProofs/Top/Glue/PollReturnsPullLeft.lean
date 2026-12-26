@@ -103,6 +103,25 @@ theorem pull_phase_left {start final : iface.InterfaceOf R MB} {before after : S
       exact .inr (quiet none_ (by rw [link]; exact left) (ip.trans sameIp) sockets clock copies
         (by rw [link]; exact counted))
 
+/-- A pull phase leaves the turn of the lookups. -/
+theorem pull_phase_keeps_lookups {start final : iface.InterfaceOf R MB} {before after : Socks} {quiet : Bool}
+    (run : iface.InterfaceOf.pull_phase tcp udp start before = ok (quiet, final, after)) :
+    final.stack.lookups = start.stack.lookups := by
+  obtain ⟨drained, _, _, _, changed, calls⟩ := pull_phase_calls run
+  obtain ⟨_, _, _, _, same, copy⟩ := maintenance_sync_generation calls.copy
+  rw [calls.returned]
+  have pulled : drained.lookups = start.stack.lookups := by
+    cases calls.notices with
+    | idle => rfl
+    | drained _ _ deadline =>
+      rw [StackEffect.sync_link_due_run] at deadline
+      cases Library.ok_inj deadline; rfl
+  cases changed with
+  | false => rw [same rfl]; exact pulled
+  | true =>
+    obtain ⟨_, _, _, _, _, kept, _⟩ := copied_preserves_layers (copy rfl)
+    exact kept.trans pulled
+
 /-- TCP's reports, pulled one by one, leave it no more to send. -/
 private theorem reports_taken_work (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
     {now : U64}

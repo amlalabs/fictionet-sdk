@@ -375,7 +375,9 @@ theorem bare_ip_loopback_egress_one_tcp_frame
     have owes : StackEffect.owesNow ifcSent.stack = false :=
       StackEffect.owesNow_empty hQuiet'.ipIcmpLen hQuiet'.linkOwedUpLen
     rw [ite_eq_left rfl]
-    exact thenOk5 hTurn (by simp only [StackEffect.quiet_unasked, owes, Bool.or_false, Std.bind_ok])
+    exact thenOk5 hTurn (by
+      simp only [StackEffect.quiet_unasked (s := ifcSent) hQuiet'.lookups owes, Std.bind_ok,
+        Std.uncurry_apply_pair])
   have hLower := bare_ip_loopback_lower_drain_idle ifc loopbackZeroInstant
     ⟨[], none⟩ received hQuiet
   have hUntil : iface.egress.InterfaceOf.egress_until_blocked true true false

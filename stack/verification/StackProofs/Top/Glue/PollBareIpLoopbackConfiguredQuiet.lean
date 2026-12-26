@@ -32,6 +32,7 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
 preserved across bare-IP loopback TCP polls. -/
 structure BareIpLoopbackStackQuiet (s : Stack R0 MB0) : Prop where
   medium : s.link.medium = .Ip
+  lookups : s.lookups = .Last
   lastNow : s.last_now = 0#u64
   linkOwedLen : s.link.owed_len = 0#usize
   linkOwedUpLen : s.link.owed_up_len = 0#usize
@@ -433,6 +434,7 @@ theorem bare_ip_loopback_configured_interface_quiet
     rw [hIface1Eq, hNextEq]
   refine ⟨{
     medium := mediumIp
+    lookups := by rw [hStEq]; exact (StackEffect.copied_keeps_lookups copied).trans (StackEffect.iface_new_lookups newCall)
     lastNow := by rw [hStEq]; change out.last_now = _; rw [copyNow]; exact hLastNow0
     linkOwedLen := by rw [hStEq]; change out.link.owed_len = _; rw [copyLink]; exact hLinkFields.2.2.2.2.2.2.2.1
     linkOwedUpLen := by rw [hStEq]; change out.link.owed_up_len = _; rw [copyLink]; exact hLinkFields.2.2.2.2.2.2.2.2.1

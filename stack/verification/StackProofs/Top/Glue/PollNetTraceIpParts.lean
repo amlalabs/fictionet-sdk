@@ -46,6 +46,8 @@ inductive IpStepKind (T : Type) where
   | lower (turn : T)
   /-- The end of the reassemblies past their deadline, when the device has no room for a frame. -/
   | expire
+  /-- The turn of the lookups at the end of a phase of egress. -/
+  | lookups
   | tcp (turn : T)
   | udp (turn : T)
 

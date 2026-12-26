@@ -115,7 +115,8 @@ private theorem prepare_link_keeps_due {s mid : Stack R MB} {o : Option tx.LinkP
       simp only [ok.injEq, Prod.mk.injEq] at h
       obtain ⟨-, rfl⟩ := h; exact h1
 
-private theorem prepare_ip_keeps_due {s mid : Stack R MB} {o : Option tx.IpStep}
+/-- `prepare_ip` keeps the clock, and what the stack notes of when the link is next due stays true. -/
+theorem prepare_ip_keeps_due {s mid : Stack R MB} {o : Option tx.IpStep}
     (h : tx.Stack.prepare_ip s = ok (o, mid)) (hd : StackDueOk s) :
     mid.last_now = s.last_now ∧ StackDueOk mid := by
   rw [StackEffect.Tx.prepare_ip_eq] at h

@@ -267,7 +267,26 @@ theorem boundedReady_expires :
       (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) :=
   fun ready ended => ⟨ready.1.ip_call_clock ready.2, ready.1.expire ended, ready.2⟩
 
-/-- Every `UntilBlockedRun` preserves `LowerStackReady`, `now`, and
+/-- A phase up to its last call keeps the lower stack ready, and both clocks. -/
+theorem until_blocked_run_keeps_ready {isIp udpEmpty tcpIdle : Bool}
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {start mid : State} {before marked : Bool} {ended : EgressEnd}
+    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before mid marked ended)
+    (hr : LowerStackReady start.ifaceState.stack) :
+    LowerStackReady mid.ifaceState.stack ∧
+    mid.ifaceState.now = start.ifaceState.now ∧
+    mid.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
+  cases run with
+  | full lower ended =>
+    obtain ⟨hr1, hl1⟩ := lower_drain_keeps_ready lower hr
+    exact ⟨hr1.expire ended, rfl, hl1⟩
+  | ready lower turns =>
+    obtain ⟨hr1, hl1⟩ := lower_drain_keeps_ready lower hr
+    obtain ⟨hr2, hn2, hl2⟩ := until_run_keeps_ready turns hr1
+    exact ⟨hr2, hn2, hl2.trans hl1⟩
+
+/-- Every `PhaseRun` preserves `LowerStackReady`, `now`, and
 `stack.last_now` unconditionally. -/
 theorem until_blocked_keeps_ready {isIp udpEmpty tcpIdle : Bool}
     {driver : device.Device D} {now : time.Instant}
@@ -283,16 +302,8 @@ theorem until_blocked_keeps_ready {isIp udpEmpty tcpIdle : Bool}
   have host := told.host
   obtain ⟨_, _, same, _⟩ := told
   rw [same] at host ⊢
-  refine And.imp_left (fun ready : LowerStackReady mid.ifaceState.stack =>
-    ⟨ready.linkDue, ready.linkClock, (congrArg (·.now.val) host).trans_le ready.ipClock⟩) ?_
-  cases run with
-  | full lower ended =>
-    obtain ⟨hr1, hl1⟩ := lower_drain_keeps_ready lower hr
-    exact ⟨hr1.expire ended, rfl, hl1⟩
-  | ready lower turns =>
-    obtain ⟨hr1, hl1⟩ := lower_drain_keeps_ready lower hr
-    obtain ⟨hr2, hn2, hl2⟩ := until_run_keeps_ready turns hr1
-    exact ⟨hr2, hn2, hl2.trans hl1⟩
+  exact (until_blocked_run_keeps_ready run hr).imp_left fun ready =>
+    ⟨ready.linkDue, ready.linkClock, (congrArg (·.now.val) host).trans_le ready.ipClock⟩
 
 /-- Every returned `EgressLoopRun` preserves `LowerStackReady`, `now`, and
 `stack.last_now` unconditionally. -/

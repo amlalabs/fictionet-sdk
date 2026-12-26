@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceIpEnd
 import StackProofs.Top.Glue.PollNetTraceIpParts
 
 /-! # The steps of the egress loop that can call IP
@@ -46,19 +47,26 @@ inductive RoundsSteps : p.State → Bool → Steps → Prop
       (made : RoundSteps p isIp udpEmpty tcpIdle now start before steps) (then_ : RoundsSteps mid after rest) :
       RoundsSteps start before (steps ++ rest)
 
-/-- `egress_until_blocked`: the lower drain, then the rounds, or the end of the overdue
+/-- `egress_until_blocked` up to its last call: the lower drain, then the rounds, or the end of the overdue
 reassemblies when the device was full. -/
-inductive PhaseSteps (start : p.State) (before : Bool) : Steps → Prop
+inductive UntilBlockedSteps (start : p.State) (before : Bool) : Steps → Prop
   | full {stack : Stack p.R p.MB} {ip : StackEffect.StackIp p.R p.MB} {dev : p.D} {changed : Bool} {lower : Steps}
       (drained : LowerDrain p.driver now start.ifaceState.stack start.dev before stack dev false changed)
       (made : LowerSteps p now start lower)
       (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) stack.ip stack.last_now = ok ip) :
-      PhaseSteps start before (lower ++ [⟨.expire, [⟨.expire, stack.last_now, stack.ip, ip⟩]⟩])
+      UntilBlockedSteps start before (lower ++ [⟨.expire, [⟨.expire, stack.last_now, stack.ip, ip⟩]⟩])
   | ready {stack : Stack p.R p.MB} {dev : p.D} {changed : Bool} {lower rounds : Steps}
       (drained : LowerDrain p.driver now start.ifaceState.stack start.dev before stack dev true changed)
       (made : LowerSteps p now start lower)
       (then_ : RoundsSteps p isIp udpEmpty tcpIdle now ⟨{ start.ifaceState with stack }, dev, start.sockets⟩ changed
-        rounds) : PhaseSteps start before (lower ++ rounds)
+        rounds) : UntilBlockedSteps start before (lower ++ rounds)
+
+/-- `egress_until_blocked`, with the turn of the lookups that ends it. -/
+def PhaseSteps (start : p.State) (before : Bool) (steps : Steps) : Prop :=
+  ∃ mid marked ended first calls,
+    UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before mid marked ended ∧
+    UntilBlockedSteps p isIp udpEmpty tcpIdle now start before first ∧
+    ended.ipCalls p.udp mid = ok calls ∧ steps = first ++ [⟨.lookups, calls⟩]
 
 /-- `resume_egress`: a pull phase and a phase over all queues, for as long as one ends with something to do. -/
 inductive ResumeSteps : p.State → Steps → Prop
