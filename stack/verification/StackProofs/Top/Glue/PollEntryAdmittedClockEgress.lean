@@ -1,5 +1,4 @@
 import LinkLayer.Top.PreparedReady
-import LinkLayer.Top.WantRetry
 import StackProofs.Top.Glue.IpWrapReading
 import StackProofs.Top.Glue.PollEntryAdmittedClockClosing
 import StackProofs.Top.Glue.PollLowerStepReplay
@@ -227,6 +226,22 @@ theorem udp_retry_network_of_chain_inv_at
     rw [ipKept]
     exact prepare ⟨h₁, h₂, kept, ipLive, frame⟩
 
+private theorem link_retry_after_want_at
+    {s waiting : StackDriven.LinkState} {tick : U64}
+    {request : Frame U32} {wake : U64}
+    (want : linkTakes.LayerInst.want s tick request = ok waiting)
+    (wakes : linkTakes.LayerInst.wake waiting = ok wake) :
+    ∃ retry, linkTakes.LayerInst.want_retry s tick request = ok (some retry, waiting) := by
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want linkMem s tick request = _ at want
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake linkMem waiting = _ at wakes
+  change ∃ retry, Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
+    linkMem s tick request = ok (some retry, waiting)
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
+  rw [want, Std.bind_ok, wakes, Std.bind_ok]
+  split
+  · split <;> exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
+
 /-- Admitted-clock counterpart of `lower_live_ip_refused_to_call` at
 `tick = before.concrete.ifaceState.stack.last_now` (`tick.val < U64.max`). -/
 theorem lower_live_ip_refused_to_call_at
@@ -340,7 +355,7 @@ theorem lower_live_ip_deferred_to_call_at
     (fun _ impossible => by cases impossible)
   obtain ⟨waiting, _, want, waitingLive, _⟩ := linkSpec.want tick unit.requested idleLive
   obtain ⟨firstWake, wakes, _⟩ := linkSpec.wake waitingLive
-  have requested := LinkLayerTop.want_retry_of_want linkMem want wakes
+  obtain ⟨retry, requested⟩ := link_retry_after_want_at want wakes
   obtain ⟨token, resolving, _⟩ := LinkEffect.resolving_v6_read waiting unit.requested
   obtain ⟨offer, nextLink, _, second, nextLive, _, linkOffers, _⟩ := linkSpec.prepare tick waitingLive
   obtain ⟨wake, finalWake, _⟩ := linkSpec.wake nextLive
