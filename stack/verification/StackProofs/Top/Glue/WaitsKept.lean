@@ -88,7 +88,8 @@ theorem lower_rest_kept {isIp now} : RestKept p isIp now LowerRest :=
   have ip := ip_routes_now_kept
   { lower := fun here run => ⟨link.lower here run, ip.lower here run⟩
     tcp := fun rest on run => ⟨link.tcp rest.1 on run, ip.tcp rest.2 on run⟩
-    udp := fun rest on run => ⟨link.udp rest.1 on run, ip.udp rest.2 on run⟩ }
+    udp := fun rest on run => ⟨link.udp rest.1 on run, ip.udp rest.2 on run⟩
+    lookups := fun rest => rest }
 
 section carried
 

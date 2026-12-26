@@ -86,9 +86,9 @@ theorem link_header_keeps_now {M A N O N6 R6 D6 Ow OU : Type}
 
 /-- `Link.resolving_v6` leaves `link.now` unchanged. -/
 theorem link_resolving_v6_keeps_now {s s' : ArrayLink}
-    {rq : fictionet_interface_packets.Frame U32} {o : Option U64}
+    {rq : fictionet_interface_packets.Frame U32} {hop : Option U128}
     (h : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
-      Mem s rq = ok (o, s')) : s'.now = s.now := by
+      Mem s rq = ok (hop, s')) : s'.now = s.now := by
   obtain ⟨ans, hread, _⟩ := LinkEffect.resolving_v6_read s rq
   cases (Library.ok_pair_inj (hread.symm.trans h)).2; rfl
 
