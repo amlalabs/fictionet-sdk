@@ -16,6 +16,17 @@ set_option autoImplicit false
 
 namespace TcpRowKept
 
+/-- The reset an abort queues leaves the type of service octet. -/
+private theorem kept_settings {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)} {row queued : conn.Conn B E}
+    (queue : user.Conn.queue_active_reset iR iM eR eM row = ok queued) : queued.settings.tos = row.settings.tos := by
+  rw [TcpEffect.queue_active_reset_eq] at queue
+  iterate 3 obtain ⟨_, -, queue⟩ := Library.bind_ok_inv queue
+  split at queue
+  · obtain ⟨_, -, queue⟩ := Library.bind_ok_inv queue
+    cases Library.ok_inj queue; rfl
+  · cases Library.ok_inj queue; rfl
+
 /-- The row with the reset an abort queues. -/
 private theorem prepared_kept {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)} {row : conn.Conn B E}
@@ -25,9 +36,10 @@ private theorem prepared_kept {B E : Type} {iR : core.convert.AsRef B (Slice U8)
   split at run
   · obtain ⟨_, queue, run⟩ := Library.bind_ok_inv run
     have kept := «fictionet_layer_tcp.user.Conn.queue_active_reset» queue
-    rw [TcpEffect.queue_active_reset_eq] at queue
     cases Library.ok_inj run
-    sorry
+    exact ⟨rfl, .same rfl rfl (kept_settings queue), fun plain =>
+      have plain' := kept.plain plain
+      ⟨plain'.offers, plain.enabled, plain'.agreed, plain'.lives, plain'.reset⟩⟩
   · cases Library.ok_inj run; exact .same rfl rfl rfl
 
 theorem «fictionet_layer_tcp.user.Conn.abort»

@@ -31,15 +31,15 @@ theorem «fictionet_layer_tcp.conn.Conn.refresh_cold_mask»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok r) :
     RowKept r self := by
-  refine ⟨by kept_read _root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask_eq, ?_,
-    by kept_read _root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask_eq⟩
+  have storage : r.send_buffer.storage = self.send_buffer.storage := by
+    kept_read _root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask_eq
   rw [_root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask_eq] at h
   iterate 10 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, shifted, h⟩ := Library.bind_ok_inv h
   have cold := shifted_bit shifted
   obtain rfl := Library.ok_inj h
-  refine .bits (fun marked => ?_) rfl rfl
+  refine ⟨storage, .bits (fun marked => ?_) rfl rfl, .same rfl⟩
   simpa [conn.COLD_DEFERRED, conn.COLD_IW, conn.COLD_LIMITED,
     (BitVec.getLsbD_eq_getElem (by decide)).symm.trans cold, flag_bit] using marked
 
