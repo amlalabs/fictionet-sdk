@@ -11,7 +11,7 @@ call keeps it (`CallRan.lostPlaced`). -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopJoin (project)
-open StackAcceptJoin StackGlue.Poll
+open StackGlue.Poll
 
 set_option autoImplicit false
 
