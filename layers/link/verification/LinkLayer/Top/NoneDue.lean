@@ -111,7 +111,7 @@ theorem NoneDue.wake_later (none_ : NoneDue s t) (up : s.owed_up_len = 0#usize) 
     t.val < w.val := by
   obtain ⟨le, owed, later⟩ := none_
   obtain ⟨early, arp, due⟩ := later up
-  obtain ⟨_, run, after⟩ := LinkLayerTop.wake_later Mem owed up due arp early
+  obtain ⟨_, run, after⟩ := LinkLayerTop.wake_later Mem owed up due arp (.inl early)
   obtain rfl := Library.ok_inj (run.symm.trans read)
   exact le.trans_lt after
 

@@ -4,6 +4,7 @@ import FictionetStack.Groups.tx_Stack_needs_ip_drain
 import FictionetStack.Groups.tx_Stack_needs_link_drain
 import FictionetStack.Groups.tx_LinkPlan_Insts_CoreCloneClone_clone
 import LinkLayer.Effect.Advance
+import LinkLayer.Top.PrepareQuiet
 import IpLayer.Effect.PathMtuClock
 import IpLayer.Lemmas.Host.IsDirect4Loop
 import Library
@@ -52,22 +53,6 @@ theorem prepare_lower_idle (s : Stack R MB)
   change fictionet_layer_ip.Host.path_mtu_clock (ipMem R MB) s.ip.host s.last_now >>= _ = _
   simp only [ip, bind_tc_eq, Std.bind_ok]
 
-/-- When nothing is owed and the advanced clock precedes both deadlines,
-the generated Link preparation only advances the clock. -/
-theorem link_prepare_before_deadlines (s : Stack R MB)
-    (empty : s.link.owed_len = 0#usize)
-    (nd : LinkEffect.advancedNow s.link.now s.last_now < s.link.due)
-    (arp : LinkEffect.advancedNow s.link.now s.last_now < s.link.arp_due) :
-    linkTakes.LayerInst.prepare s.link s.last_now =
-      ok (none, LinkEffect.advancedLink s.link s.last_now) := by
-  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-    linkMem s.link s.last_now = _
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-  rw [LinkEffect.advance_eq, bind_ok]
-  have ndWait : ¬ s.link.due ≤ LinkEffect.advancedNow s.link.now s.last_now := not_le.mpr nd
-  have noOwed : ¬ 0#usize < 0#usize := by decide
-  simp only [LinkEffect.advancedLink, ndWait, empty, noOwed, ↓reduceIte, bind_ok, arp]
-
 /-- A quiet cached Link and a clock no later than the caller let the
 specialized Stack skip the first Link preparation without changing its
 observable state. -/
@@ -87,7 +72,7 @@ theorem link_prepare_when_stack_skips (s : Stack R MB)
   have advanceBefore : (LinkEffect.advancedNow s.link.now s.last_now).val < s.link_due.val := by
     change ¬ s.link_due.val ≤ s.last_now.val at beforeDue
     omega
-  apply link_prepare_before_deadlines
+  refine LinkLayerTop.prepare_quiet (s := s.link) (now := s.last_now) ?_ ?_ ?_
   · apply UScalar.eq_of_val_eq
     change ¬ 0 < s.link.owed_len.val at noOwed
     change s.link.owed_len.val = 0
@@ -206,7 +191,6 @@ theorem prepare_lower_quiet_chain (s : Stack R MB) (pending : _)
 end StackDriven.Prepare
 
 #print axioms StackDriven.Prepare.prepare_lower_idle
-#print axioms StackDriven.Prepare.link_prepare_before_deadlines
 #print axioms StackDriven.Prepare.link_prepare_when_stack_skips
 #print axioms StackDriven.Prepare.ip_prepare_without_pending
 #print axioms StackDriven.Prepare.prepare_lower_quiet_chain

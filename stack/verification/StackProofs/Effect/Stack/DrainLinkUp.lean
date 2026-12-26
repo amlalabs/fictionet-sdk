@@ -3,12 +3,11 @@ import FictionetStack.Groups.Stack_poll_maintenance_now
 import FictionetStack.Groups.deliver_link_up_notice
 import FictionetStack.Groups.next_config_gen
 import FictionetStack
-import LinkLayer.Effect.DeferredNow
-import LinkLayer.Effect.WakeDeferred
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Core.Apply6Repair
 import LinkLayer.Lemmas.U64
+import LinkLayer.Top.WakeClock
 import IpLayer.Effect.Ip.Wake
 import IpLayer.Step.Send
 import StackProofs.Lemmas.EffectSupport
@@ -264,49 +263,9 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
     unfold Stack.drain_link_up
     rw [hl']
     simp only [Std.bind_ok, Std.uncurry_apply_pair, hsync]
-  -- The link's wake: its first timer, or after a deferral at its time the
-  -- next time; either way after the stack's clock.
-  obtain ⟨lw, hlw, hlw_gt⟩ : ∃ lw : U64,
-      fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        s'.link = ok lw ∧ s'.last_now.val < lw.val := by
-    have hlo0 : s'.link.owed_len = 0#usize := by dsimp [s']; rw [holen]; exact howed
-    have hup0' : s'.link.owed_up_len = 0#usize := hup0
-    have hnowlt : s'.link.now.val < s'.link.due.val := lnow
-    have hduemax : s'.link.due.val ≤ U64.max := by scalar_tac
-    have hlast_arp : s'.last_now.val < s'.link.arp_due.val := by
-      show s.last_now.val < l'.arp_due.val
-      rw [harp_eq]; exact harp
-    have hlast_due : s'.last_now.val < s'.link.due.val := by
-      show s.last_now.val < l'.due.val
-      rw [hdue]; exact hnow
-    obtain ⟨wd, hwd, hrun⟩ := LinkEffect.wake_deferred_effect fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32 s'.link
-    have hnoup : ¬ s'.link.owed_up_len > 0#usize := by rw [hup0']; decide
-    unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-    simp only [hup0', hlo0, show ¬ (0#usize > 0#usize) by decide,
-      decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, LinkEffect.deferred_now_eq,
-      Std.bind_ok]
-    by_cases hlt : s'.link.arp_due < s'.link.due
-    · simp only [hlt, ↓reduceIte, Std.bind_ok]
-      by_cases hle : s'.link.arp_due ≤ s'.link.now
-      · have hlev : s'.link.arp_due.val ≤ s'.link.now.val := hle
-        by_cases hd : LinkEffect.deferredAt s'.link.deferred s'.link.now = true
-        · simp only [hle, hd, ↓reduceIte, hwd]
-          refine ⟨wd, rfl, ?_⟩
-          cases hrun with
-          | up h => exact absurd h hnoup
-          | next _ _ hwv => omega
-          | timer _ hno => exact absurd (Or.inr (Or.inl hle)) hno
-        · simp only [hle, hd, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨_, rfl, hlast_arp⟩
-      · simp only [hle, ↓reduceIte]
-        exact ⟨_, rfl, hlast_arp⟩
-    · simp only [hlt, ↓reduceIte, Std.bind_ok]
-      by_cases hle : s'.link.due ≤ s'.link.now
-      · have hlev : s'.link.due.val ≤ s'.link.now.val := hle
-        omega
-      · simp only [hle, ↓reduceIte]
-        exact ⟨_, rfl, hlast_due⟩
+  -- The link's wake is after the stack's clock: nothing is owed and both timers are after it.
+  obtain ⟨lw, hlw, hlw_gt⟩ := LinkLayerTop.wake_later LinkLayerState.Mem (s := s'.link) (t := s'.last_now.val)
+    (holen.trans howed) hup0 (hdue ▸ hnow) (harp_eq ▸ harp) (.inr (lnow.trans_le (by scalar_tac)))
   -- With no ICMP message owed, a time is before IP's wake when it is before the routes' ends.
   obtain ⟨iw, iwRun, ends⟩ := IpLayerTop.before_wake_iff (StackEffect.stackMem R MB) (s := s'.ip) rfl rfl ipQuiet
     (want.trans hwant) ((congrArg (·.earliest) reasm).trans hreasm)

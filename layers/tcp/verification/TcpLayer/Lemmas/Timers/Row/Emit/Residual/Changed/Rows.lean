@@ -676,7 +676,7 @@ theorem changedRows_after_emit
             try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.retrans, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]
             rw [hcore.now_eq]
             cases hi : row.incarnation.idle
-            · rw [(hpost.idle_off hi).2.2.2.2.2.1]; exact f_kaf
+            · rw [(hpost.idle_off hi).2.2.2.2.2]; exact f_kaf
             · rcases (hpost.idle_on hi).2.2.2.1 with h1 | h2
               · rw [h1]; exact f_kaf
               · rw [h2, hnow]
@@ -686,11 +686,9 @@ theorem changedRows_after_emit
           · -- `retry_since ≤ now`
             try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.retrans, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]
             rw [hcore.now_eq]
-            cases hi : row.incarnation.idle
-            · rw [(hpost.idle_off hi).2.2.2.2.2.2]; exact f_os
-            · rcases (hpost.idle_on hi).2.2.2.2.1 with h1 | h2
-              · rw [h1]; exact f_os
-              · rw [h2, hnow]
+            rcases hpost.retry_since with kept | restarted
+            · rw [kept]; exact f_os
+            · rw [restarted, hnow]
       closed_inc_ended := fun hnot_own => by
         exfalso
         exact hnot_own ⟨at_, row', hslot'', hnc', rfl, by rw [hid]; exact hrm'⟩

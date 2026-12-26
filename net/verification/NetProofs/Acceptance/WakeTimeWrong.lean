@@ -210,7 +210,7 @@ theorem always_refuted : ¬ WakesMeet always := by
     have half : n.iface.core.stack.last_now.val < U64.max / 2 := stack_time_half reached.lower.maxTime
     obtain ⟨link, linkRun, linkVal⟩ := LinkLayerTop.wake_later StackEffect.Tx.linkMem
       (t := n.iface.core.stack.last_now.val) lower.linkOwed up
-      (by omega) (by omega) (by omega)
+      (by omega) (by omega) (.inl (by omega))
     have reasm : n.iface.core.stack.last_now.val < n.iface.core.stack.ip.reasm.earliest.val := lower.reassemblyLater
     have want : n.iface.core.stack.last_now.val < n.iface.core.stack.ip.host.want_wake.val := lower.resolutionLater
     obtain ⟨ip, ipRun, ipVal⟩ := IpLayerTop.wake_later (StackEffect.Tx.ipMem _ _)
