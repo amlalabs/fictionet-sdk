@@ -287,7 +287,11 @@ theorem v4_reassembled_evolved
       unfold datagram4; have hwl : (wire unit1.val).length = unit1.length := by simp [Slice.length]
       rw [hrejoin.total_len, ← hwl, List.take_length]
     obtain ⟨r1, hhold_post⟩ := reasm_hold_other_spec mem rCfg r_mut qrRest atIdx k hwf_m
-      (by rw [hcnt_m]; exact hat) (by rw [hhold_m]; exact hhold_ne) hnot_in_rest hpw_rest hother_match
+      (by rw [hcnt_m]; exact hat) (by rw [hhold_m]; exact hhold_ne) hnot_in_rest hpw_rest
+      (fun ss1 hss1 => by
+        rw [hslots_m, hss, Result.ok.injEq] at hss1; subst hss1
+        rw [hcnt_m]; exact (hreasm.turnOrder ss hss).of_filter _)
+      hother_match
     have hrun : v4.reassembled mem s now atIdx = ok (.Held, { s with reasm := r1 }) := by
       rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_some, ↓reduceIte, hhold_post.ok_eq, bind_ok]
     have hunit1_r1 : reasm.Reassembly.unit mem r1 atIdx = ok unit1 := by
@@ -336,7 +340,8 @@ theorem v4_reassembled_evolved
       hwf_m.dataMaxBound hwf_m.dataMaxAligned hwf_m.holdingBound (by rw [hcnt_m]; exact hat)
       (by rw [hhold_m]; exact hhold_ne) hpw_rest
       ⟨ss, bs_m, by rw [hslots_m]; exact hss, hbs_m, hsl'.count_le, hsl'.memory_fit, hsl'.slot_wf,
-        fun i hi _ => hsl'.held_iff i hi, hsl'.keys_distinct, hmatch_m.2.1, hmatch_m.2.2⟩
+        fun i hi _ => hsl'.held_iff i hi, hsl'.keys_distinct, hsl'.turns_valid, hmatch_m.2.1, hmatch_m.2.2,
+        by rw [hcnt_m]; exact (hreasm.turnOrder ss hss).of_filter _⟩
     have hc1 : r1.count = s.reasm.count := hfree_post.count_eq.trans hcnt_m
     have hd1 : r1.data_max = s.reasm.data_max := hfree_post.data_max_eq.trans hdm_m
     have hh1 : r1.holding = r1.count := by rw [hfree_post.holding_eq, hhold_m, hc1]; exact hinv.holdNone
@@ -606,6 +611,5 @@ theorem v4_reassembled_evolved
 
 end EvolvedV4Reasm
 
-#print axioms v4_reassembled_evolved
 
 end StackGlue.Poll

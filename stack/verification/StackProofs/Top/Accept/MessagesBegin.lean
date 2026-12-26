@@ -3,6 +3,7 @@ import StackProofs.Top.Accept.CountsFrom
 import StackProofs.Top.Accept.GivenHeld
 import StackProofs.Top.Accept.MessagesAt
 import StackProofs.Top.Accept.MessagesBrought
+import StackProofs.Top.Glue.PollDeferredRouteConfig
 
 /-! # A poll on bare IP begins with nothing to answer
 
