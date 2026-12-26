@@ -51,7 +51,7 @@ theorem udp_deferred_returns {mem : memory.Memory UM U P Rows Addr}
 
 theorem udp_wait_deferred_of_run {mem : memory.Memory UM U P Rows Addr}
     (laws : RowsOk (uRowsNw mem)) {n : Usize} {ready marked s' : UdpState} {sock : Socket U P}
-    {hop now : U64} (count : (uRowsNw mem).count ready.rows = ok n)
+    {hop : U128} {now : U64} (count : (uRowsNw mem).count ready.rows = ok n)
     (inside : ready.chosen.val < n.val)
     (row : (uRowsNw mem).row ready.rows ready.chosen = ok (some sock)) (queued : sock.tx.len ≠ 0#usize)
     (waiting : udpWaitingV6 mem ready hop = ok marked) (deferred : udpDeferred mem marked now = ok s') :
