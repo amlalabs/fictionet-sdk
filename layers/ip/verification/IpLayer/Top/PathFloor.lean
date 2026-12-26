@@ -16,7 +16,7 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-theorem path6_floor {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+theorem path6_floor {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (pmtu : Pmtu6Related mem s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths) (pmax : PayloadMax c e4 e6 g4 g6 s q)
     {path : PathKey} (six : path.ipv6 = true) :
@@ -24,7 +24,5 @@ theorem path6_floor {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List 
   obtain ⟨_, _, _, records, bounds⟩ := pmtu
   exact (IpLayerPmtu.estimate_bounds_effective _ pmax.mtu6_floor pmax.mtu6_le
     (records ▸ IpLayerPmtu.shape_of_table (IpLayerPathReport.tableOk_held6 bounds)) six).1
-
-#print axioms path6_floor
 
 end IpLayerTop

@@ -124,7 +124,7 @@ theorem text_since_now (rel : TcpRel mem laws config key cookieKey deviceMtu s l
     (took : TookScale option c.agreed (proj (entries log))) (waits : TextWaits c.agreed (entries log)) :
     TextSince mem s nm s.clock.val ∨ w.val ≤ s.clock.val ∨ PutOff mem s nm := by
   refine (text_since_or_owed rel reads named now_ live first took waits).imp_right
-    fun ⟨i, row, slot, called, open_, -, -, -, owes⟩ => ?_
+    fun ⟨i, row, slot, called, open_, _, _, _, owes⟩ => ?_
   by_cases putOff : RowPutOff s row
   · exact .inr ⟨putOff.2, i, row, slot, called, open_, putOff.1⟩
   · obtain ⟨-, _, inv, -⟩ := rel

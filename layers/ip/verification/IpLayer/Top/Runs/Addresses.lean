@@ -79,7 +79,7 @@ theorem ipNativeRoutedStep_addresses {st st' : IpEvolvedState} {e : IpNativeRout
     | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact .inr (same rfl rfl)
     | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact .inr (same rfl rfl)
     | configuredReconfig6 ev _ _ _ six' =>
-      obtain ⟨⟨_, after⟩, _, _, moved⟩ := hs
+      obtain ⟨⟨_, after⟩, _, _, _, moved⟩ := hs
       have cidrs : six'.configured.map (·.cidr) = st.q.six.configured.map (·.cidr) := by
         rw [after]; exact sixAfterReport_cidrs _ _
       rcases moved with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact .inr ⟨rfl, cidrs, rfl⟩
