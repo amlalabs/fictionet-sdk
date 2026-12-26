@@ -43,7 +43,7 @@ private theorem evolvedStep_ring {e : IpEvolvedEv} (hs : IpEvolvedStep c₀ st e
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; rfl
   | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, _, hc⟩ := hs
+    obtain ⟨_, _, _, _, hc⟩ := hs
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
 
 private theorem routedStep_ring {e : IpNativeRoutedEv} (hs : IpNativeRoutedStep c₀ st e st') :

@@ -78,7 +78,7 @@ private theorem keeps_routed (laws : MemLaws mem) (same : KeepsRouting ip.host n
   refine (IpAdmissionView.mk.injEq ..).mpr ⟨?_, ?_, ?_, ?_, ?_, ?_, rfl⟩
   · rw [read.config, reads.config, same.config]
   · rw [is4', is4, same.v4_len]
-  · rw [is6', is6, same.v6_len]
+  · rw [is6', is6, same.v6_len, same.networks]
   · rw [isR4', isR4, same.routes4_len]
   · rw [isR6', isR6, same.routes6_len]
   · rw [read.redirect4, reads.redirect4]

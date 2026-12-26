@@ -1,23 +1,18 @@
 import StackProofs.Top.Glue.PollConfiguredNativeSyncSteps
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 
-/-! # Full native `pollBeforeEgress` staged entry replay without unrestricted step premises
+/-! # Native poll entry steps for the staged invariant
 
 Carries `StagedOuter` (aligned `OuterChainInv` or clock-lagged
-`OuterChainInvAtLinkStage`) through every native operation of `pollBeforeEgress`:
+`OuterChainInvAtLinkStage`) through these steps:
 1. `stagedOuter_prepare_bootstrap`: bootstrap socket sync + `refresh_ipv4_bootstrap`.
 2. `stagedOuter_receive_frames`: 0 frames keeps `StagedOuter`; any received frame
    recovers full `OuterChainInv` on frame 1 via `laws.linkLaws.arrive_bridge`.
 3. `stagedOuter_pull_transports`: TCP/UDP report pulls preserve `StagedOuter`
    via upper-only `call` lifts without touching Link.
-4. `stagedOuter_drain_link_up` and `stagedOuter_pull_phase`: fast-path `linkTakes.pull`
-   leaves Link untouched in `StagedOuter`; slow-path `linkTakes.pull` recovers
-   full `OuterChainInv` via `laws.linkLaws.pull_bridge`, followed by transport
-   pulls and optional atomic `sync_sockets_slow`.
-5. `poll_before_egress_native_admitted`: complete native `pollBeforeEgress`
-   entry replay producing `PollReach (openPollAddressedConfigApi ...)`,
-   `EgressEntryByRows`, `LowerStackReady`, and `StagedOuter` with zero
-   `LinkRoutesStep`, `IpRoutesStep`, `UdpSyncStep`, or `clockAligned` premises. -/
+4. `stagedOuter_drain_link_up`: fast-path `linkTakes.pull` leaves Link untouched
+   in `StagedOuter`. Slow-path `linkTakes.pull` recovers `OuterChainInv` via
+   `laws.linkLaws.pull_bridge`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link fictionet_layer_ip

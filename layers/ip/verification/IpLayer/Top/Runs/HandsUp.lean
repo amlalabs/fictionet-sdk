@@ -103,9 +103,15 @@ variable {c₀ : Config} {st st' : IpEvolvedState}
 theorem ipEvolvedStep_paid {e : IpEvolvedEv} (inv : IpLayerRuns.SpecInv st.q) (step : IpEvolvedStep c₀ st e st') :
     Paid st.q st'.q (ipEvolvedUp c₀ e) (ipEvolvedBelow c₀ e) := by
   cases e with
-  | normal => obtain ⟨⟨_, _, step, rfl⟩, -⟩ := step; exact hostStep_paid inv step
-  | routed => obtain ⟨_, _, _, _, _, _, step, rfl⟩ := step; exact step_paid inv step
-  | taken => obtain ⟨_, _, _, _, _, _, _, step, rfl⟩ := step; exact takenStep_paid inv step
+  | normal =>
+    obtain ⟨⟨_, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩, -⟩ := step
+    exact (hostStep_paid (q := { st.q with sent4 := [] }) inv step :)
+  | routed =>
+    obtain ⟨_, _, _, _, _, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩ := step
+    exact (step_paid (q := { st.q with sent4 := [] }) inv step :)
+  | taken =>
+    obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩ := step
+    exact (takenStep_paid (q := { st.q with sent4 := [] }) inv step :)
   | routedWrap4 =>
     have held := (ipEvolvedStep_routedWrap4_frame_fields step).2.2.2.2.2.1
     obtain ⟨_, _, _, _, _, _, _, rfl, -⟩ := step
@@ -127,7 +133,7 @@ theorem ipEvolvedStep_paid {e : IpEvolvedEv} (inv : IpLayerRuns.SpecInv st.q) (s
     simp only [Paid, ipEvolvedUp, ipEvolvedBelow, List.countP_nil, Nat.zero_add]
     split <;> simp
   | configuredReconfig6 =>
-    obtain ⟨_, _, _, ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩⟩ := step <;> simp [Paid, ipEvolvedUp, ipEvolvedBelow]
+    obtain ⟨_, _, _, _, ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩⟩ := step <;> simp [Paid, ipEvolvedUp, ipEvolvedBelow]
 
 theorem ipNativeRoutedStep_paid {e : IpNativeRoutedEv} (inv : IpLayerRuns.SpecInv st.q)
     (step : IpNativeRoutedStep c₀ st e st') :

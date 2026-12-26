@@ -52,6 +52,7 @@ theorem trans (first : KeepsRouting a b) (second : KeepsRouting b c) : KeepsRout
   redirect4_dst := second.redirect4_dst.trans first.redirect4_dst
   redirect4_tos := second.redirect4_tos.trans first.redirect4_tos
   redirect4_gw := second.redirect4_gw.trans first.redirect4_gw
+  networks := second.networks.trans first.networks
   six := second.six.trans first.six
 
 /-- A call that writes only what the host owes keeps the routing. -/

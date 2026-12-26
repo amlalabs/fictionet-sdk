@@ -33,7 +33,7 @@ theorem redirect_ends : ∃ (ip : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice rou
   obtain ⟨started, start⟩ := ip_starts_net_default
   obtain ⟨g4, g6, built⟩ := IpLayerBuild.ip_build_spec testMem testMem_laws hostCfg hostLimits hostArenas
     hostAddrs4 hostAddrs6 emptyG4 emptyG6 started start
-  obtain ⟨q, old⟩ : ∃ q, RoutedInv testMem hostCfg hostAddrs4.val hostAddrs6.val [] [] g4 g6 started q :=
+  obtain ⟨q, old⟩ : ∃ q, RoutedInv testMem hostCfg hostAddrs4.val ⟨hostAddrs6.val, hostAddrs6.val⟩ [] [] g4 g6 started q :=
     ⟨_, .of_ipInv built.inv⟩
   let entry : RouteEntry :=
     ⟨⟨false, natBytes 4 hostV4.address.val, natBytes 4 destination.val, (0#u8 : U8).val⟩, natBytes 4 router.val⟩
@@ -41,7 +41,7 @@ theorem redirect_ends : ∃ (ip : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice rou
     redirect4_set := true, redirect4_src := hostV4.address, redirect4_dst := destination, redirect4_tos := 0#u8
     redirect4_gw := router, last4 := (0#u32, none) } }
   let paths : HostPaths := { q.paths with routes := [entry] }
-  have inv : RoutedInv testMem hostCfg hostAddrs4.val hostAddrs6.val [] [] g4 g6 ip { q with paths } :=
+  have inv : RoutedInv testMem hostCfg hostAddrs4.val ⟨hostAddrs6.val, hostAddrs6.val⟩ [] [] g4 g6 ip { q with paths } :=
     routedInv_frame old [.redirect4Set, .redirect4Src, .redirect4Dst, .redirect4Tos, .redirect4Gw, .last4] [.paths]
       (by ip_frame_same) (by ip_frame_same) (by
         routed_frame_rest

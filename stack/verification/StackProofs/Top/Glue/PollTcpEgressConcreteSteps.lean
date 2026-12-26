@@ -372,9 +372,8 @@ theorem tcp_active_step_by_rows
       simp only [↓reduceIte, ok.injEq] at hTxTail
       cases hTxTail
 
-/-- Concrete builder for `TcpEgressTurnSpec.stepTcpExact` (taking the quiet
-lower prepare receipt explicitly so `PollTcpEgressConcrete` can supply
-`exactLowerQuiet` or adapt if needed). -/
+/-- Concrete builder for `TcpEgressTurnSpec.stepTcpExact` that takes the quiet
+lower prepare receipt as an argument. -/
 theorem stepTcpExact_concrete
     {isIp : Bool} {inv : Point → Prop}
     {TEv TF TU TW TN TQ TA : Type} {tcpApi : Api (fictionet_layer_tcp.Tcp TM B G C O) TQ TA}

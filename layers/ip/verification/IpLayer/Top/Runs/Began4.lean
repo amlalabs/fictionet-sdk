@@ -135,7 +135,7 @@ theorem ipNativeRoutedStep_began4 {c₀ : fictionet_layer_ip.Config} {came : Lis
       obtain ⟨_, _, _, _, _, _, rfl⟩ := step
       exact h.kept fun _ held => (List.mem_filter.mp held).1
     | configuredReconfig6 =>
-      obtain ⟨_, _, _, cases⟩ := step
+      obtain ⟨_, _, _, _, cases⟩ := step
       rcases cases with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact h.kept fun _ held => held
 
 /-- In every run the fragments of an open IPv4 reassembly are packets that came. -/

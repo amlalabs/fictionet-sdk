@@ -187,12 +187,13 @@ theorem ip_arrives_held (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
     cases done
 
 /-- The empty log is recoverable from time `0`: the host starts at rest. -/
-theorem ip_recoverable_empty (config : Config) (H : Whole.Hosts) : (ipRfcIds4 config H).Recoverable [] 0 := by
-  let q : Whole.State := { IpLayerBuild.initialWholeState 1 1 (six := H.six₀) with
+theorem ip_recoverable_empty (config : Config) (H : Whole.Hosts) (hslots : 0 < H.slots₀) :
+    (ipRfcIds4 config H).Recoverable [] 0 := by
+  let q : Whole.State := { IpLayerBuild.initialWholeState H.slots₀ 1 (six := H.six₀) with
     gateway4 := H.gateway4₀, loopback := H.loopback₀, timeout4 := H.timeout4₀ }
   have start : Whole.StartDraws4 H (q, {}) :=
-    ⟨IpLayerBuild.initialWholeState_initial (slots := 1) (ring := 1) (pmtu4 := 61) (pmtu6 := 61) (arenaData4 := none)
-      (six := H.six₀) le_rfl le_rfl, ⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+    ⟨IpLayerBuild.initialWholeState_initial (slots := H.slots₀) (ring := 1) (pmtu4 := 61) (pmtu6 := 61)
+      (arenaData4 := none) (six := H.six₀) hslots le_rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   exact ⟨[], (fun _ h => by cases h), (fun _ h => by cases h), Whole.leftOutIds4_uniqueEach H ipChoices,
     ⟨_, .nil start, rfl, rfl, rfl⟩, fun pre e post _ _ eq => by simp at eq⟩
 

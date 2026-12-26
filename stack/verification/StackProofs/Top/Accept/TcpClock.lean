@@ -11,7 +11,7 @@ milliseconds after a poll, and the time it had before after any other call.
 `tcpClock_after_poll`: after each of the four polls from a reached state, the clock of the native
 TCP table is that time.
 
-The other calls are in TcpClockKept.lean, and every call of every trace in TcpClockRun.lean. -/
+The other calls are in TcpClockKept.lean. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 

@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.Host.OwedSource
 import IpLayer.Top.Runs.Answers4
 import IpLayer.Top.Runs.Owed
+import IpLayer.Top.Runs.TakenState
 
 /-! # The events that leave the IPv4 messages owed as they are
 
@@ -191,7 +192,7 @@ theorem ipNativeRoutedStep_left4 {c₀ : Config} {st st' : IpEvolvedState} {e : 
     | configuredOut => obtain ⟨_, queue, _, _, _, rfl⟩ := step; exact ⟨.of_q, queue ▸ fun _ inside _ => .tail _ inside⟩
     | configuredOutUnsent => obtain ⟨_, queue, _, _, rfl⟩ := step; exact ⟨.of_q, queue ▸ fun _ inside _ => .tail _ inside⟩
     | configuredReconfig6 =>
-      obtain ⟨_, _, _, ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩⟩ := step <;> exact ⟨.of_q, recheck_six_left4 _⟩
+      obtain ⟨_, _, _, _, ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩⟩ := step <;> exact ⟨.of_q, recheck_six_left4 _⟩
     | _ => cases leaves
   | _ => cases leaves
 

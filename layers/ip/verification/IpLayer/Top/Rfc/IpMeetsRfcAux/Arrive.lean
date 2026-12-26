@@ -240,8 +240,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
                       rcases (step_recv4_facts hstep).receive with accepted | refused
                       · exact accepted.right.left
                       · cases refused.right
-                  | icmp4 _ _ _ _ _ _ | frag4 _ _ _ | discardOverlap4 _ _ _
-                  | dropFull4 _ _ _ => cases htn
+                  | icmp4 _ _ _ _ _ _ | frag4 _ _ _ | discardOverlap4 _ _ _ => cases htn
                   | _ => cases hbel
                 · rw [hnw, hclk]; exact Nat.le_max_left _ _
               | _ => cases hru
@@ -538,7 +537,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
                       rcases hstep.1 with ⟨hrec, _⟩ | ⟨_, hc, _⟩
                       · exact hrec
                       · cases hc
-                  | icmp6 _ _ _ _ _ _ | frag6 _ _ _ _ _ | dropFull6 _ _ _ | reject6 _ _ _ _ _ => cases htn
+                  | icmp6 _ _ _ _ _ _ | frag6 _ _ _ _ _ | reject6 _ _ _ _ _ => cases htn
                   | _ => cases hbel
                 · rw [hnw, hclk]; exact Nat.le_max_left _ _
               | _ => cases hru
