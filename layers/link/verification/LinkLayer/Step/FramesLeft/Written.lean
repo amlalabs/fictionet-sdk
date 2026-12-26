@@ -24,22 +24,19 @@ private theorem emit_dad_frames {at_ : Usize} (ready : LinkReady s) (first : dis
   obtain ⟨_, back, sent, _, _, index, count, rfl⟩ := emit_dad_own_update run
   obtain ⟨_, read', write⟩ := LinkLayerResCap.slice_index_mut_ok_bounds _ _ _ _ index
   obtain rfl := Option.some.inj (read.symm.trans read')
-  refine ⟨?_, rfl⟩
-  have less : (((arrayMutBack s.nd.own (back _)).val).take s.nd.own_len.val).countP (dadMayAsk t s.nd.retrans_ms) <
-      testsLeft t s := by
+  have less {new : nd.Own} (may : dadMayAsk t s.nd.retrans_ms new = false) :
+      ((arrayMutBack s.nd.own (back new)).val.take s.nd.own_len.val).countP (dadMayAsk t s.nd.retrans_ms) <
+        testsLeft t s := by
     rw [write, List.take_set]
-    refine countP_set_lt (by rw [List.getElem?_take_of_lt inside, read]) ?_ ?_
-    · rcases spaced with none_ | spaced
-      · simp [dadMayAsk, tentative, show own.dad.sent = 0#u32 from UScalar.eq_of_val_eq none_]
-      · simp [dadMayAsk, tentative, spaced]
-    · have counted := Library.add_val count
-      have some_ : sent ≠ 0#u32 := fun zero => by simp [zero] at counted
-      have := ready.retrans
-      simp [dadMayAsk, tentative, some_]
-      omega
-  change s.owed_len.val + _ + solicitsLeft t s + rsBurst s + requestsLeft t s < framesAt t s
+    refine countP_set_lt (by rw [List.getElem?_take_of_lt inside, read]) ?_ may
+    rcases spaced with none_ | spaced
+    · simp [dadMayAsk, tentative, show own.dad.sent = 0#u32 from UScalar.eq_of_val_eq none_]
+    · simp [dadMayAsk, tentative, spaced]
+  have some_ : sent ≠ 0#u32 := fun zero => by simpa [zero] using Library.add_val count
+  refine ⟨?_, rfl⟩
   unfold framesAt
-  exact Nat.add_lt_add_right (Nat.add_lt_add_right (Nat.add_lt_add_right (Nat.add_lt_add_left less _) _) _) _
+  exact Nat.add_lt_add_right (Nat.add_lt_add_right (Nat.add_lt_add_right (Nat.add_lt_add_left
+    (less (by simpa [dadMayAsk, tentative, some_] using ready.retrans)) _) _) _) _
 
 /-- The solicitation of a neighbor (RFC 4861 section 7.2.2). -/
 private theorem emit_ns_frames {place : Usize} (ready : LinkReady s) (first : discovery.Link.ready_ns Mem s t = ok place)
@@ -55,7 +52,7 @@ private theorem emit_ns_frames {place : Usize} (ready : LinkReady s) (first : di
     rw [write, keeps.nd_retrans_ms, keeps.nd_ns_unheld]
     refine asksLeft_asked read used rfl ?_ ?_
     · cases last : row.ns_spaced_from <;> simp_all [spacedAt]
-    · simpa [spacedAt] using ready.retrans
+    · simpa [spacedAt] using ready.retrans.ne'
   have tests := testsLeft_same (t := t) keeps
   have routers := rsBurst_same keeps
   have requests := requestsLeft_same (t := t) keeps
@@ -109,7 +106,7 @@ theorem write_request_frames {place count : Usize} (first : Link.wanted Mem s s.
   have less : requestsLeft s.now s' < requestsLeft s.now s := by
     unfold requestsLeft rows
     rw [rows', write]
-    exact countP_set_lt read (decide_eq_true (.inr spaced)) (decide_eq_false (by simp [Spaced]))
+    exact countP_set_lt read (arpMayAsk_iff.mpr (.inr spaced)) (by simp [arpMayAsk, Spaced])
   have keeps := written.keeps
   have tests := testsLeft_same (t := s.now) keeps
   have solicits := solicitsLeft_same (t := s.now) keeps
