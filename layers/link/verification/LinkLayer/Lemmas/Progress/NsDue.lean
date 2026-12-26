@@ -576,4 +576,50 @@ theorem runs_nsDue {c : _root_.Link.Calls.Config}
       (p ∈ q.nd.owedNs ∧ nsDue q.nd p.1 ≤ nsDue q'.nd p.1) :=
   (runs_nsFine hruns hne).2
 
+/-- The events put off, at `t`, every solicitation of `n` that waits for an address test. -/
+def PutsOff (t : Nat) (n : _root_.Link.Calls.NdState) (es : List _root_.Link.Calls.Ev) : Prop :=
+  n.AwaitsTest → ∀ p ∈ n.owedNs, .nsUnsendable t p.1 p.2 ∈ es
+
+theorem PutsOff.append {t : Nat} {n : _root_.Link.Calls.NdState} {es : List _root_.Link.Calls.Ev}
+    (puts : PutsOff t n es) (more : List _root_.Link.Calls.Ev) : PutsOff t n (es ++ more) :=
+  fun waits p owed => List.mem_append_left _ (puts waits p owed)
+
+/-- Every solicitation owed after the events is due no earlier than the clock before them, or was owed then and
+not put off. -/
+theorem runs_nsDue_unless_putOff {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
+    {es : List _root_.Link.Calls.Ev} (runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
+    (undeferred : ∀ e ∈ es, ∀ t, e ≠ .deferred t) :
+    ∀ p ∈ q'.nd.owedNs, q.arp.clock ≤ nsDue q'.nd p.1 ∨ p ∈ q.nd.owedNs ∧ ∀ t, .nsUnsendable t p.1 p.2 ∉ es := by
+  induction runs with
+  | nil same => subst same; exact fun p owed => .inr ⟨owed, by simp⟩
+  | @snoc before q₁ q₂ e runs step ih =>
+    have undeferred₁ := fun e there => undeferred e (List.mem_append_left _ there)
+    have last := undeferred e (by simp)
+    have later := (runs_nsFine runs undeferred₁).1
+    intro p owed
+    rcases step_nsDue step last p owed with due | ⟨owed₁, due⟩
+    · exact .inl (later.trans due)
+    · rcases ih undeferred₁ p owed₁ with due₁ | ⟨owed₀, kept⟩
+      · exact .inl (due₁.trans due)
+      · by_cases put : ∃ t, e = .nsUnsendable t p.1 p.2
+        · obtain ⟨t, rfl⟩ := put
+          obtain ⟨m, step⟩ := LinkStep.nsUnsendable_iff.mp step
+          have := step.clock_le
+          obtain rfl := step.next
+          left
+          simp only [nsDue, ↓reduceIte]
+          omega
+        · refine .inr ⟨owed₀, fun t there => ?_⟩
+          rcases List.mem_append.mp there with there | there
+          · exact kept t there
+          · exact put ⟨t, (List.mem_singleton.mp there).symm⟩
+
+/-- What waited for an address test and was put off is due no earlier than the clock before the events. -/
+theorem PutsOff.due {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} {t : Nat}
+    {es : List _root_.Link.Calls.Ev} (puts : PutsOff t q.nd es)
+    (runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
+    (undeferred : ∀ e ∈ es, ∀ t, e ≠ .deferred t) (waits : q.nd.AwaitsTest) :
+    ∀ p ∈ q'.nd.owedNs, q.arp.clock ≤ nsDue q'.nd p.1 := fun p owed =>
+  (runs_nsDue_unless_putOff runs undeferred p owed).resolve_right fun ⟨owed₀, kept⟩ => kept t (puts waits p owed₀)
+
 end LinkLayerProgress

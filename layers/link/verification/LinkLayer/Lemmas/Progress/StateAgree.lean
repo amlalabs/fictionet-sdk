@@ -114,7 +114,8 @@ theorem StateAgree.overdue_iff {c : _root_.Link.Calls.Config}
     h.retransChangedAt_eq, h.cache_eq, h.since_eq, h.nsTimes_eq, h.own_eq, h.routers_eq,
     show q₁.nd.dadRetryAt = q₂.nd.dadRetryAt by
       funext a; simp [_root_.Link.Calls.NdState.dadRetryAt, h.dadRefused_eq, h.retransTimer_eq]]
-  simp only [h.owedNs_perm.mem_iff, h.owedNa_perm.mem_iff]
+  simp only [h.owedNs_perm.mem_iff, h.owedNa_perm.mem_iff, _root_.Link.Calls.NdState.AwaitsTest, h.assigned_eq,
+    h.tentative_eq]
 
 theorem StateAgree.missedAt_eq {c : _root_.Link.Calls.Config}
     {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂) (t : Nat) {m₁ m₂ : Bool}

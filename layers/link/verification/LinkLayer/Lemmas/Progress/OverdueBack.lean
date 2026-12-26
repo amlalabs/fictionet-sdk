@@ -8,7 +8,8 @@ import LinkLayer.Lemmas.Progress.OwnNodup
 later (so with a slack of at least one it is not overdue at `T + 1`), or is a
 timer of `n` with a deadline no earlier. `back_overdue` reads it: with a
 deferral recorded at `T`, a state `n'` overdue at `T + 1` had `n` overdue
-then. Each change a step makes to the Neighbor Discovery state has its
+then, when what `n` left waiting for an address test is due at `T` or later
+in `n'`. Each change a step makes to the Neighbor Discovery state has its
 lemma here. -/
 
 open Machines Aeneas.Std
@@ -83,7 +84,8 @@ macro "back_same" : tactic => `(tactic| exact back_of_eq rfl rfl rfl rfl rfl rfl
 
 theorem back_overdue {c : _root_.Link.Calls.Config} {T : Nat} {n n' : _root_.Link.Calls.NdState}
     (hb : Back c T n n') (hdefs : n'.deferrals = n.deferrals) (hdef : (n.deferrals T).isSome)
-    (hslack : 1 ≤ c.timerSlack) (hod : LinkLayerState.Late c n' (T + 1)) : LinkLayerState.Late c n (T + 1) := by
+    (hslack : 1 ≤ c.timerSlack) (hod : n'.Overdue c (T + 1))
+    (woken : n.AwaitsTest → ∀ p ∈ n'.owedNs, T ≤ nsDue n' p.1) : n.Overdue c (T + 1) := by
   obtain ⟨hip, hvars, hdad, hcache, hns, hrout⟩ := hb
   obtain ⟨s0, hs0⟩ := Option.isSome_iff_exists.mp hdef
   have hmv : ∀ due, due ≤ T → n'.Moved (T + 1) due (fun _ => True) := fun due h =>
@@ -111,11 +113,14 @@ theorem back_overdue {c : _root_.Link.Calls.Config} {T : Nat} {n n' : _root_.Lin
         · rw [hv, hrc] at hlt
           exact Or.inr ⟨hre ▸ hr, fun h => hm (howed _ h), fun h => hu (howed _ h), by omega⟩
   · refine ⟨hip hen, Or.inr (Or.inr (Or.inl ?_))⟩
-    obtain ⟨a, act, hp, hlt, hnm⟩ := h3
+    obtain ⟨a, act, hp, -, hlt, hnm⟩ := h3
     have hlt' : nsDue n' a + c.timerSlack < T + 1 := hlt
     rcases hns (a, act) hp with hle | ⟨hp0, hle⟩
     · exact absurd hle (by dsimp only at hle ⊢; omega)
-    · refine ⟨a, act, hp0, (by dsimp only at hle; omega : nsDue n a + c.timerSlack < T + 1), ?_⟩
+    · refine ⟨a, act, hp0, fun waits => ?_, (by dsimp only at hle; omega : nsDue n a + c.timerSlack < T + 1), ?_⟩
+      · have := woken waits _ hp
+        dsimp only at this
+        omega
       rintro ⟨s, hs, hle2, hsrc⟩
       exact hnm ⟨s, by rw [hdefs]; exact hs, by omega, hsrc⟩
   · obtain ⟨s, -, -, -, hlt, hnm⟩ := h4
@@ -185,6 +190,18 @@ theorem back_act_stamp {c : _root_.Link.Calls.Config} {T : Nat} (n : _root_.Link
   · right
     exact ⟨en', h, rfl, by simp [hxa, _root_.Link.Calls.NdState.act],
       fun act hp => List.mem_append_left _ hp⟩
+
+/-- A timer started again at `T`. -/
+theorem back_since {c : _root_.Link.Calls.Config} {T : Nat} (n : _root_.Link.Calls.NdState) (a : Ip6) (m : Bool) :
+    Back c T n { n with since := fun x => if x = a then T else n.since x, missedDeadline := m } := by
+  refine ⟨id, Or.inr ⟨rfl, rfl⟩, fun x d' h => Or.inr (Or.inr ⟨d', h, rfl, rfl⟩), fun x en' h => ?_,
+    nsFine_intro fun p hp => ?_, fun _ _ h => Or.inr h⟩
+  · by_cases same : x = a
+    · exact Or.inl (by simp [same])
+    · exact Or.inr ⟨en', h, rfl, by simp [same], fun _ => id⟩
+  · by_cases same : p.1 = a
+    · exact Or.inl (by simp [same])
+    · exact Or.inr (Or.inr ⟨hp, by simp [same], rfl, rfl, rfl⟩)
 
 theorem back_setTest {c : _root_.Link.Calls.Config} {T : Nat} {n : _root_.Link.Calls.NdState}
     {a : Ip6} {d' : Dad} (h : ∀ d, n.test a = some d → d.sent = d'.sent) :

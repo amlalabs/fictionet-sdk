@@ -20,6 +20,6 @@ theorem silentAt_step_preserves_not_overdue_missed {c : _root_.Link.Calls.Config
   | true =>
     exfalso; rcases hm.mp hm_v with h1 | h2
     · rw [hnm] at h1; cases h1
-    · exact hnod h2
+    · exact hnod (.of_overdue h2)
 
 end LinkLayerTop
