@@ -43,19 +43,21 @@ theorem PathsRest.step (saw : call.Saw m next seen) (reached : PublicReached p b
     (clock : before.sockets.tcp.host.clock.val ≤ before.ifaceState.stack.last_now.val)
     (stands : WaitsStand (PathsRest p) before.ifaceState.stack before.sockets) :
     WaitsStand (PathsRest p) after.ifaceState.stack after.sockets := by
-  have put (t : U64) (past : t.val ≤ before.ifaceState.stack.last_now.val) :=
-    (TcpTop.PutOffOnly.at_mtu (mtu := m.base.mtu)).mpr (stands.waits t past)
-  have kept := PutOffUpToNow.intake (p := p) SegmentRests.unmoved
-  refine kept.public_call (.kept p) PathsRest.waits call reached stands (fun _ _ t _ => ?_) (fun still => ?_)
+  have put (t : U64) (past : t.val ≤ before.ifaceState.stack.last_now.val) :
+      TcpTop.PutOffOnly p.tcp.fictionet_layer_tcpmemoryMemoryInst t.val (SegmentRests before.ifaceState.stack t)
+        (tcpAtMtu before.sockets.tcp.host m.base.mtu) := TcpTop.PutOffOnly.at_mtu.mpr (stands.waits t past)
+  have kept := PutOffUpToNow.intake (p := p) (Q := SegmentRests) SegmentRests.unmoved
+  refine kept.public_call (PathsWait.kept p) PathsRest.waits call reached stands (fun _ _ t _ => ?_) (fun still => ?_)
     fun sending waits => waits.rests there.lower.ready (put_off_since_poll due reached there sending)
   · -- What was put off by the old clock waits as before, and nothing was put off after it.
     rcases le_or_gt t.val before.ifaceState.stack.last_now.val with old | new
-    · exact stands.waits t old
-    · exact TcpTop.PutOffOnly.at_mtu.mp ((put _ le_rfl).past_clock p.storage.tcpLayer reached.tcp.1.1 (clock.trans_lt new))
+    · exact (stands.waits t old).weaker fun _ _ _ waits u upTo early =>
+        waits u upTo (early.imp_right fun rests => ⟨rests.timer, rests.routes⟩)
+    · exact TcpTop.PutOffOnly.at_mtu.mp ((put _ le_rfl).past_clock p.storage.tcpLayer reached.tcp.1 (clock.trans_lt new))
   · rcases saw.tcp_or_kept still with ⟨_, _, named, ran⟩ | same
     · exact fun t past =>
         TcpTop.PutOffOnly.at_mtu.mp (ran.1.keeps_put_off reached.tcp.1 (named.sets_options table) (put t past))
-    · exact kept.table (next := after.sockets.tcp) stands.waits same
+    · exact fun t past => by unfold SegmentsPutOff; rw [same]; exact stands.waits t past
 
 #print axioms PathsRest.start
 #print axioms PathsRest.step
