@@ -27,25 +27,39 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
+/-- The claim for a peer's message names the peer, as itself or as a router. -/
+theorem claim_names (s : ArrayLink) (address : U128) {solicit : nd.Solicit} (asks : solicit = .Nothing) :
+    readEvictClaim (ip6Of address) (apply6ClaimVal s address solicit) = .peer (ip6Of address) ∨
+      readEvictClaim (ip6Of address) (apply6ClaimVal s address solicit) = .router (ip6Of address) := by
+  subst asks
+  unfold apply6ClaimVal
+  split
+  · exact .inr rfl
+  · exact .inl rfl
+
 /-- The step that takes the place of another neighbour for `address`: a
-claim (`.evict`), or, for a packet of this host to send, the collection of a
-neighbour whose link address is known (`.collect`). -/
+claim (`.evict`), which names `address` when nothing is to be sent, or, for a packet
+of this host to send, the collection of a neighbour whose link address is known
+(`.collect`). `address` has no row then. -/
 def MakesRoom (s : ArrayLink) (address : U128) (solicit : nd.Solicit) (e : _root_.Link.Calls.Ev) : Prop :=
-  ∃ a, a ≠ ip6Of address ∧ ((∃ cl, e = .evict s.now.val cl a) ∨
-    (solicit ≠ .Nothing ∧ e = .collect s.now.val a))
+  (∀ nb ∈ s.nd.cache.val, nb.address ≠ address) ∧ ∃ a, a ≠ ip6Of address ∧
+    ((∃ cl, (solicit = .Nothing → cl = .peer (ip6Of address) ∨ cl = .router (ip6Of address)) ∧
+      e = .evict s.now.val cl a) ∨
+      (solicit ≠ .Nothing ∧ e = .collect s.now.val a))
 
 /-- A peer's message takes a place only by a claim. -/
 theorem MakesRoom.evicts {s : ArrayLink} {address : U128} {solicit : nd.Solicit}
     {e : _root_.Link.Calls.Ev} (room : MakesRoom s address solicit e) (asks : solicit = .Nothing) :
-    ∃ cl a, a ≠ ip6Of address ∧ e = .evict s.now.val cl a := by
-  obtain ⟨a, other, ⟨cl, rfl⟩ | ⟨solicits, _⟩⟩ := room
-  · exact ⟨cl, a, other, rfl⟩
+    ∃ cl a, a ≠ ip6Of address ∧ (cl = .peer (ip6Of address) ∨ cl = .router (ip6Of address)) ∧
+      e = .evict s.now.val cl a := by
+  obtain ⟨_, a, other, ⟨cl, named, rfl⟩ | ⟨solicits, _⟩⟩ := room
+  · exact ⟨cl, a, other, named asks, rfl⟩
   · exact absurd asks solicits
 
 theorem MakesRoom.silentAt {c : _root_.Link.Calls.Config} {s : ArrayLink} {address : U128}
     {solicit : nd.Solicit} {e : _root_.Link.Calls.Ev} (room : MakesRoom s address solicit e) :
     SilentAt c s.now.val e := by
-  obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := room <;> exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
+  obtain ⟨_, _, _, ⟨_, _, rfl⟩ | ⟨_, rfl⟩⟩ := room <;> exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
 
 theorem evict_failures4 {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} {t : Nat}
     {claim : _root_.Link.Calls.EvictClaim} {a : _root_.Link.Nd.Ip6} {m : Bool} (removes : claim.Removes c q t a m q') :
@@ -68,7 +82,7 @@ structure RoomKeeps (q q' : _root_.Link.Calls.State) : Prop where
 theorem MakesRoom.keeps {c : _root_.Link.Calls.Config} {s : ArrayLink} {address : U128}
     {solicit : nd.Solicit} {e : _root_.Link.Calls.Ev} {q q' : _root_.Link.Calls.State}
     (room : MakesRoom s address solicit e) (step : _root_.Link.Calls.Step c q e q') : RoomKeeps q q' := by
-  obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := room
+  obtain ⟨_, _, _, ⟨_, _, rfl⟩ | ⟨_, rfl⟩⟩ := room
   · have refused := step_evict_dadRefused step
     obtain ⟨_, read⟩ := LinkStep.evict_iff.mp step
     obtain ⟨_, failed4, nonce, deferrals⟩ := read.frame
@@ -83,6 +97,16 @@ def Apply6SilentEvent (c : _root_.Link.Calls.Config) (s : ArrayLink)
   SilentAt c s.now.val e ∧
   (MakesRoom s address solicit e ∨
    ∃ sol mac, e = .retargetNa sol mac)
+
+/-- For an address that has a row no place is given up. -/
+theorem Apply6SilentEvent.quiet {c : _root_.Link.Calls.Config} {s : ArrayLink} {address : U128}
+    {solicit : nd.Solicit} {e : _root_.Link.Calls.Ev} (event : Apply6SilentEvent c s address solicit e)
+    {row : nd.Neighbour6} (held : row ∈ s.nd.cache.val) (same : row.address = address) :
+    QuietAt c s.now.val e := by
+  refine ⟨event.1, ?_⟩
+  rcases event.2 with room | ⟨_, _, rfl⟩
+  · exact absurd same (room.1 row held)
+  · trivial
 
 theorem claim_of_spec (s : ArrayLink) (address : U128) (solicit : nd.Solicit) :
     discovery.Link.claim_of Mem s address solicit = ok (apply6ClaimVal s address solicit) := by

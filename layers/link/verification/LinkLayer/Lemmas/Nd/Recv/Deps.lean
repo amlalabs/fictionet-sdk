@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.Nd.Places
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -145,7 +146,7 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
             (_root_.Link.Calls.Step c) es q' ∨
           LinkLayerNdCore.Apply6Refusal c s q addr after q.nd.missedDeadline s' es q') ∧
         (∀ e ∈ es,
-          (∃ cl a, a ≠ ip6Of addr ∧ e = .evict s.now.val cl a) ∨
+          (∃ cl a, TakesFor q.nd.cache (ip6Of addr) after cl a ∧ e = .evict s.now.val cl a) ∨
           (∃ sol mac, e = .retargetNa sol mac)) ∧
         (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a) ∧
         (((after = none ∨ ∃ nb ∈ s.nd.cache.val, nb.address = addr) →
@@ -165,7 +166,7 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
         s'.nd.last_rs = s.nd.last_rs ∧
         (s'.nd.solicit_at = s.nd.solicit_at ∨ s'.nd.solicit_at = core.num.U64.MAX) ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-        (∀ e ∈ es, SilentAt c s.now.val e) ∧
+        (∀ e ∈ es, QuietAt c s.now.val e) ∧
         (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
           q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd s.now.val) ∧
         StateInv c s' q' ∧
@@ -178,7 +179,7 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_len.val ≤ s.owed_len.val ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-        (∀ e ∈ es, SilentAt c s.now.val e) ∧
+        (∀ e ∈ es, QuietAt c s.now.val e) ∧
         q'.nd.own = q.nd.own ∧ q'.nd.cache = q.nd.cache ∧ q'.nd.routers = q.nd.routers ∧
         q'.nd.dest = q.nd.dest ∧ q'.nd.vars = q.nd.vars ∧ q'.nd.ipv6Disabled = q.nd.ipv6Disabled ∧
         (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →

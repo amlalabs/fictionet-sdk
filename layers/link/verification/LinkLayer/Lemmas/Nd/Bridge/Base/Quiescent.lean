@@ -64,7 +64,7 @@ theorem assigned_source_ne_zero_of_assigned {c : _root_.Link.Calls.Config}
 structure DadTimerQuiescentPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (at' : Usize) (o : nd.Own) (s1 : ArrayLink) (es1 : List _root_.Link.Calls.Ev) (q1 : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.dad_timer Mem s s.now at' = ok s1
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1
-  silent : (∀ e ∈ es1, LinkLayerNdCore.SilentAt c s.now.val e)
+  silent : (∀ e ∈ es1, QuietAt c s.now.val e)
   frame : s1 = { s with
       nd := { s.nd with own := s1.nd.own, generation := s1.nd.generation }
       owed_up := s1.owed_up, owed_up_len := s1.owed_up_len, due := s1.due }

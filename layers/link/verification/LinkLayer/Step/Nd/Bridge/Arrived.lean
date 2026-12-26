@@ -32,7 +32,8 @@ theorem arrived (start : CallStart c s q now1 q1 es1)
          (_root_.Link.Calls.rfc c).controlOnly [] (.frame (below.bytes.val.map _root_.Link.ofWire)) ∧
          es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧ es.flatMap (_root_.Link.Calls.rfc c).up = []))
     (typed : (∃ f kind data, _root_.Link.Eth.Receives (below.bytes.val.map _root_.Link.ofWire) (.ok f) ∧
-        f.payload = .typed kind data) ∨ ∀ e ∈ es, LinkLayerArp.PlainFrame e) :
+        f.payload = .typed kind data) ∨ ∀ e ∈ es, LinkLayerArp.PlainFrame e)
+    (places : PlacesForHeard (AbsentAfter c q1) es) :
     ArriveDispatchTopSpecPost c s q now below a s' (es1 ++ es) q' := by
   have stays : s'.now.val = now1.val := by
     rw [← returned.clock_eq, runs_clock_const runs times (by rw [start.arp])]
@@ -45,6 +46,7 @@ theorem arrived (start : CallStart c s q now1 q1 es1)
         rw [← clock]
         exact (List.mem_append.mp member).elim (fun first => .inr (start.silent e first).time_eq) (times e)
       inv := returned
+      places := places.after start.runs start.keeps
       arp_record := record
       now_eq := stays.trans clock
       clean := fun settled => by
@@ -73,5 +75,6 @@ theorem arrived_by_station {e : _root_.Link.Calls.Ev} (inv : StateInv c s q) (st
   arrived start clock run cases (runs_single step) (by simp [above]) (by simp [down]) (by simp [untimed]) start.inv
     (.of_rows inv start.inv rfl (by rw [start.arp]) (by rw [start.arp]))
     (fun unmissed onTime => ⟨unmissed, onTime⟩) (.inl ⟨by simp [took], by simpa using up⟩) typed
+    (.inl (by simpa using keeps_of_below took))
 
 end LinkLayerNdBridge

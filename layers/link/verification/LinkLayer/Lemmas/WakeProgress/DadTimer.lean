@@ -129,7 +129,7 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     cases ho_st : o.state <;> cases ho'_st : o'.state <;> simp [isTentative, ho_st, ho'_st] at hcnt ⊢ <;> omega
   have hcore_le : coreWakeRank s' ≤ coreWakeRank s := by
     cases ho'_st : o'.state <;> simp [isTentative, hst, ho'_st] at hcore_eq <;> omega
-  refine ⟨s', es, q', hdad, hruns, hsil, hs'_eq, hup_le, hcore_le, hother, fun hceq => ?_, inv'⟩
+  refine ⟨s', es, q', hdad, hruns, silent_of_quiet hsil, hs'_eq, hup_le, hcore_le, hother, fun hceq => ?_, inv'⟩
   rcases hdad_cases with ⟨-, ho'_ass, -⟩ | ⟨-, hs'_s⟩
   · simp [isTentative, hst, ho'_ass] at hcore_eq; omega
   · rw [hs'_s]

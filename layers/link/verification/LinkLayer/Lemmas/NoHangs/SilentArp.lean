@@ -284,7 +284,7 @@ theorem timers_arp_count {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   obtain ⟨s2, es, q2, post⟩ := LinkLayerNdCore.timers_spec inv
   rw [post.run, ok.injEq] at htm
   subst htm
-  rw [arpOwedCount_eq post.inv, arpOwedCount_eq inv, runs_arp_owed post.runs post.silent]
+  rw [arpOwedCount_eq post.inv, arpOwedCount_eq inv, runs_arp_owed post.runs (silent_of_quiet post.silent)]
 
 /-- **The prune keeps the ARP replies owed.** -/
 theorem prune_arp_count {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
@@ -293,7 +293,7 @@ theorem prune_arp_count {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   obtain ⟨s2, es, q2, post⟩ := LinkLayerNdCore.prune_owed_spec inv
   rw [post.run, ok.injEq] at hpr
   subst hpr
-  rw [arpOwedCount_eq post.inv, arpOwedCount_eq inv, runs_arp_owed post.runs post.silent]
+  rw [arpOwedCount_eq post.inv, arpOwedCount_eq inv, runs_arp_owed post.runs (silent_of_quiet post.silent)]
 
 #print axioms runs_arp_record
 #print axioms runs_arp_record_without_receive

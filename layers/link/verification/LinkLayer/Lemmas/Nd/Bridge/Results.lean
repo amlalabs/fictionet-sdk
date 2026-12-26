@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.Nd.Places
 import LinkLayer.Inv.State.CleanAt
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -98,6 +99,7 @@ structure ArriveDispatchTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLin
   time_ok : (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
       (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1))))
   inv : StateInv c s' q'
+  places : PlacesForHeard (AbsentAfter c q) es := by exact .inl (by simp [KeepsPlaces])
   arp_record : ArriveArpRecord c s q s' q'
   now_eq : s'.now.val = max s.now.val (min now.val (U64.max - 1))
   clean : LinkLayerTop.SettledAt c s q (max s.now.val (min now.val (U64.max - 1))) →

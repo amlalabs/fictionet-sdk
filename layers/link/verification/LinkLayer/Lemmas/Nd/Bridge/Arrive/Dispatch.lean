@@ -112,7 +112,7 @@ private structure PruneOwedQuiescentAssignedSpecPost (c : _root_.Link.Calls.Conf
     (es_p : List _root_.Link.Calls.Ev) (q_p : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.prune_owed Mem s s.now = ok s_p
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_p q_p
-  silent : (∀ e ∈ es_p, LinkLayerNdRecv.SilentAt c s.now.val e)
+  silent : (∀ e ∈ es_p, QuietAt c s.now.val e)
   now_eq : s_p.now = s.now
   own_eq : s_p.nd.own = s.nd.own
   own_len_eq : s_p.nd.own_len = s.nd.own_len
@@ -163,7 +163,7 @@ private theorem prune_owed_quiescent_assigned_spec {c : _root_.Link.Calls.Config
   have now := hs2_now.trans hs1_now
   have own : s2.nd.own = s.nd.own := by rw [hs2_nd, hs1_own]
   have ownLen : s2.nd.own_len = s.nd.own_len := by rw [hs2_nd, hs1_own_len]
-  have silent : ∀ e ∈ es2, LinkLayerNdRecv.SilentAt c s.now.val e :=
+  have silent : ∀ e ∈ es2, QuietAt c s.now.val e :=
     fun e he => hs1_now ▸ exp_post.silent e he
   refine ⟨s2, es2, q2, {
     run := ?_, runs := exp_post.runs, silent := silent, now_eq := now,
@@ -179,7 +179,7 @@ private theorem prune_owed_quiescent_assigned_spec {c : _root_.Link.Calls.Config
     rw [hs1_exec, Std.bind_ok, ← hs1_now, exp_post.run]
   · intro hnm hnod
     obtain ⟨hnm', hnod'⟩ :=
-      runs_silent_preserves_not_overdue exp_post.runs silent hnm hnod (owedNsMatched_of_stateInv inv)
+      runs_silent_preserves_not_overdue exp_post.runs (silent_of_quiet silent) hnm hnod (owedNsMatched_of_stateInv inv)
     exact ⟨hnm', now ▸ hnod'⟩
 
 /-- What `discovery_full_dispatch_spec` gives about `s'`, `es`, `q'`. -/
@@ -221,6 +221,7 @@ structure DiscoveryFullDispatchSpecPost (c : _root_.Link.Calls.Config) (s : Arra
   clean : (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
       q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd s.now.val)
   inv : StateInv c s' q'
+  places : PlacesForHeard (AbsentAfter c q) es := by exact .inl (by simp [KeepsPlaces])
   below_eq : (es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b] ∨
       (es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
        discovery.Link.prune_owed Mem s s.now = ok s' ∧
@@ -345,8 +346,9 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
       obtain ⟨es_ns, since, missed, hrun_ns, inv_ns, hsil_ns, hclean_ns, late_accounted⟩ :=
         refresh_waiting inv_e
       have hrun_e := LinkLayerNdRecv.runs_append hrun_e hrun_ns
-      have hsil_e e (member : e ∈ es_e ++ es_ns) : LinkLayerNdRecv.SilentAt c s.now.val e :=
+      have quiet_e e (member : e ∈ es_e ++ es_ns) : QuietAt c s.now.val e :=
         (List.mem_append.mp member).elim (hsil_e e) (fun h => hs_e_now ▸ hsil_ns e h)
+      have hsil_e := silent_of_quiet quiet_e
       have hqe_clean (unmarked : q.nd.missedDeadline = false) (timely : ¬ Late c q.nd s.now.val) := by
         obtain ⟨mark_e, late_e⟩ := hqe_clean unmarked timely
         obtain ⟨mark_ns, late_ns⟩ := hclean_ns mark_e (hs_e_now.symm ▸ late_e)
@@ -368,7 +370,8 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
           (ht_d : ∀ e ∈ es_d, (_root_.Link.Calls.rfc c).time e = none ∨
             (_root_.Link.Calls.rfc c).time e = some s_e.now.val)
           (hcl_d : ∀ e ∈ es_d, IsRecvCleanEv s_e.now.val e)
-          (inv' : StateInv c s' q') =>
+          (inv' : StateInv c s' q')
+          (places : PlacesForHeard (AbsentAfter c q_e) es_d) =>
         ({ run := hrun_top
            runs := LinkLayerState.runs_append hrun_e hrun_d
            above_nil := by rw [List.flatMap_append, flatMap_silent_above hsil_e, List.nil_append, ha_d]
@@ -382,6 +385,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                       (owedNsReachCompat_of_inv inv_e) hnoexp_q
             exact ⟨h1, hs_e_now ▸ h2⟩
            inv := inv'
+           places := places.after hrun_e (keeps_of_quiet quiet_e)
            below_eq := Or.inl (by rw [List.flatMap_append, flatMap_silent_below hsil_e, List.nil_append, hb_d]) } : DiscoveryFullDispatchSpecPost c s q b p env s' (es_e ++ es_d) q')
       cases hhdr : rd.header with
       | RouterSolicitation =>
@@ -417,7 +421,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
             ) (runs_single hstep_rs) rfl rfl rfl rfl
             (fun e he => by simp only [List.mem_singleton] at he; subst he; exact Or.inr rfl)
             (fun e he => by simp only [List.mem_singleton] at he; subst he; rfl)
-            (inv_e.with_missedDeadline me hme_mono)⟩
+            (inv_e.with_missedDeadline me hme_mono) (.inl (by simp [KeepsPlaces]))⟩
       | RouterAdvertisement hop managed other lifetime reachable_time retrans_timer =>
         obtain ⟨s', es_d, q', ra_post⟩ :=
           router_advertised_spec deps inv_e late_accounted b f ip icmp env rd hop managed other lifetime
@@ -437,7 +441,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
             simp only [hhdr]
             rw [hra_ok, Std.bind_ok]
             ) ra_post.runs ra_post.below_eq ra_post.above_nil ra_post.up_nil
-          ra_post.down_nil ra_post.time_ok ra_post.clean ra_post.inv⟩
+          ra_post.down_nil ra_post.time_ok ra_post.clean ra_post.inv ra_post.places⟩
       | NeighborAdvertisement router solicited overrides target =>
         have hrec_na : _root_.Link.Nd.ReceivesConfiguredFor true (q_e.nd.rx c s_e.now.val) ip icmp
             (.accept (.na router solicited overrides (ip6Of target)) os) := by
@@ -459,7 +463,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
             simp only [hhdr]
             rw [hadv_ok, Std.bind_ok]
             ) na_post.runs na_post.below_eq na_post.above_nil na_post.up_nil
-          na_post.down_nil na_post.time_ok na_post.clean na_post.inv⟩
+          na_post.down_nil na_post.time_ok na_post.clean na_post.inv na_post.places⟩
       | Redirect target destination =>
         have hrec_rd : _root_.Link.Nd.ReceivesConfiguredFor true (q_e.nd.rx c s_e.now.val) ip icmp
             (.accept (.redirect (ip6Of target) (ip6Of destination)) os) := by
@@ -481,7 +485,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
             simp only [hhdr]
             rw [hred_ok, Std.bind_ok]
             ) rd_post.runs rd_post.below_eq rd_post.above_nil rd_post.up_nil
-          rd_post.down_nil rd_post.time_ok rd_post.clean rd_post.inv⟩
+          rd_post.down_nil rd_post.time_ok rd_post.clean rd_post.inv rd_post.places⟩
       | NeighborSolicitation target =>
         have hrec_ns : _root_.Link.Nd.ReceivesConfiguredFor true (q_e.nd.rx c s_e.now.val) ip icmp (.accept (.ns (ip6Of target)) os) := by
           rw [hhdr] at hrec_e; simpa [LinkNdValidate.bodyView, ip6Of_eq_linkWire] using hrec_e
@@ -504,7 +508,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
               simp only [hhdr]
               rw [hsol_ok, Std.bind_ok]
               ) ns_post.runs ns_post.below_eq ns_post.above_nil ns_post.up_nil
-            ns_post.down_nil ns_post.time_ok ns_post.clean ns_post.inv⟩
+            ns_post.down_nil ns_post.time_ok ns_post.clean ns_post.inv ns_post.places⟩
         · have hse_full : s_e.owed_len.val = 8 := by have := inv_e.owed_len_le; omega
           have hse_eq_s : s_e = s :=
             LinkLayerNdCore.expire_anycast_owed_eq_of_len_eq inv hexp_ok (UScalar.eq_of_val_eq (by omega))
@@ -535,7 +539,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                 (hsm_now : s_m.now = s_e.now)
                 (hnoexp_m : NoExpiredAnycast s_m)
                 (hrun_m : Machines.Rfc.Runs (fun x => x = q_e) (_root_.Link.Calls.Step c) es_m q_m)
-                (hsil_m : ∀ e ∈ es_m, LinkLayerNdRecv.SilentAt c s_e.now.val e)
+                (quiet_m : ∀ e ∈ es_m, QuietAt c s_e.now.val e)
                 (hcl_m : q_e.nd.missedDeadline = false → ¬ Late c q_e.nd s_e.now.val →
                   q_m.nd.missedDeadline = false ∧ ¬ Late c q_m.nd s_m.now.val)
                 (hrun_d : Machines.Rfc.Runs (fun x => x = q_m) (_root_.Link.Calls.Step c) es_d q')
@@ -546,7 +550,8 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                 (ht_d : ∀ e ∈ es_d, (_root_.Link.Calls.rfc c).time e = none ∨
                   (_root_.Link.Calls.rfc c).time e = some s_m.now.val)
                 (hcl_d : ∀ e ∈ es_d, IsRecvCleanEv s_m.now.val e)
-                (inv' : StateInv c s' q') =>
+                (inv' : StateInv c s' q') (places : PlacesForHeard (AbsentAfter c q_m) es_d) =>
+              have hsil_m := silent_of_quiet quiet_m
               ({ run := hrun_top
                  runs := LinkLayerState.runs_append hrun_e (LinkLayerState.runs_append hrun_m hrun_d)
                  above_nil := by rw [List.flatMap_append, flatMap_silent_above hsil_e, List.flatMap_append,
@@ -569,6 +574,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                       (owedNsReachCompat_of_inv inv_m) hnoexp_q
                   exact ⟨h1, (hsm_now.trans hs_e_now) ▸ h2⟩
                  inv := inv'
+                 places := (places.after hrun_m (keeps_of_quiet quiet_m)).after hrun_e (keeps_of_quiet quiet_e)
                  below_eq := Or.inl (by rw [List.flatMap_append, flatMap_silent_below hsil_e, List.flatMap_append,
                   flatMap_silent_below hsil_m, hb_d]; rfl) } : DiscoveryFullDispatchSpecPost c s q b p env s' (es_e ++ (es_m ++ es_d)) q')
             by_cases hsp_lt8 : s_p.owed_len.val < 8
@@ -600,7 +606,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                     simp only [hhdr]
                     rw [hsol_ok, Std.bind_ok]
                   ) prune_post.inv prune_post.now_eq prune_post.no_expired prune_post.runs prune_post.silent prune_post.deadline_clean
-                  br_post.runs br_post.below_eq br_post.above_nil br_post.up_nil br_post.down_nil br_post.time_ok br_post.clean br_post.inv⟩
+                  br_post.runs br_post.below_eq br_post.above_nil br_post.up_nil br_post.down_nil br_post.time_ok br_post.clean br_post.inv br_post.places⟩
             · have hsp_full : s_p.owed_len.val = 8 := by have := prune_post.inv.owed_len_le; omega
               have hsol_ref : discovery.Link.solicited Mem s_e s_e.now env target rd = ok s_p :=
                 solicited_full_refused env target rd idx o
@@ -609,12 +615,13 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                 hs_e_now ▸ hsol_ref
               have hpr_s : discovery.Link.prune_owed Mem s s.now = ok s_p := by
                 rw [← hse_eq_s]; exact prune_post.run
+              have silent_p := silent_of_quiet prune_post.silent
               refine ⟨s_p, es_e ++ es_p, q_p,
                 { run := ?_
                   runs := LinkLayerState.runs_append hrun_e prune_post.runs
-                  above_nil := by rw [List.flatMap_append, flatMap_silent_above hsil_e, flatMap_silent_above prune_post.silent]; rfl
-                  up_nil := by rw [List.flatMap_append, flatMap_silent_up hsil_e, flatMap_silent_up prune_post.silent]; rfl
-                  down_nil := by rw [List.flatMap_append, flatMap_silent_down hsil_e, flatMap_silent_down prune_post.silent]; rfl
+                  above_nil := by rw [List.flatMap_append, flatMap_silent_above hsil_e, flatMap_silent_above silent_p]; rfl
+                  up_nil := by rw [List.flatMap_append, flatMap_silent_up hsil_e, flatMap_silent_up silent_p]; rfl
+                  down_nil := by rw [List.flatMap_append, flatMap_silent_down hsil_e, flatMap_silent_down silent_p]; rfl
                   time_ok := fun e he => (List.mem_append.mp he).elim
                       (fun h1 => (hsil_e e h1).time_eq) (fun h2 => hs_e_now ▸ (prune_post.silent e h2).time_eq)
                   clean := fun hnm hnod => by
@@ -622,7 +629,8 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                       obtain ⟨hnm_p, hnod_p⟩ := prune_post.deadline_clean hnm_e (hs_e_now.symm ▸ hnod_e)
                       exact ⟨hnm_p, (prune_post.now_eq.trans hs_e_now) ▸ hnod_p⟩
                   inv := prune_post.inv
-                  below_eq := Or.inr ⟨by rw [List.flatMap_append, flatMap_silent_below hsil_e, flatMap_silent_below prune_post.silent]; rfl,
+                  places := .inl (List.forall_mem_append.mpr ⟨keeps_of_quiet quiet_e, keeps_of_quiet prune_post.silent⟩)
+                  below_eq := Or.inr ⟨by rw [List.flatMap_append, flatMap_silent_below hsil_e, flatMap_silent_below silent_p]; rfl,
                       hpr_s, hsp_full⟩ }⟩
               rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
               simp only [hdrop0, Bool.false_eq_true, ↓reduceIte]
@@ -654,6 +662,6 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                 rw [hexp_ok, Std.bind_ok]
                 simp only [hhdr]
                 rw [hsol_ok, Std.bind_ok]
-                ) post.runs post.below_eq post.above_nil post.up_nil post.down_nil post.time_ok post.clean post.inv⟩
+                ) post.runs post.below_eq post.above_nil post.up_nil post.down_nil post.time_ok post.clean post.inv post.places⟩
 
 end LinkLayerNdBridge

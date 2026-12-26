@@ -123,7 +123,7 @@ theorem linkConfig_onTime_of_cleanAt {c₀ : _root_.Link.Calls.Config}
 structure FinishLinkConfigPost (c₀ : _root_.Link.Calls.Config)
     (s s' : ArrayLink) (l : List LinkConfigEv) (cs : LinkConfigState)
     (now : U64) (h xs : LinkCrossed) (q' : _root_.Link.Calls.State)
-    (es_all : List _root_.Link.Calls.Ev) (q_fin : _root_.Link.Calls.State) : Prop where
+    (es es_all : List _root_.Link.Calls.Ev) (q_fin : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = cs.state)
     (_root_.Link.Calls.Step (effectiveConfig c₀ cs)) es_all q_fin
   body : LinkConfigRelBody c₀ s' (l ++ es_all.map LinkConfigEv.normal) (h ++ xs) { cs with state := q_fin }
@@ -141,14 +141,35 @@ structure FinishLinkConfigPost (c₀ : _root_.Link.Calls.Config)
     LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s' q_fin (max s.now.val (min now.val (U64.max - 1)))
   clean_from : ∀ t, q'.arp.clock ≤ t → LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s' q' t →
     LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s' q_fin t
+  /-- After the events of the call only expired pairs go. -/
+  flushed : ∃ last, es_all = es ++ last ∧ ∀ e ∈ last, KeepsPlaces e
+
+/-- After the record `l`, the events `es` give at most one neighbour's place away: for a neighbour that a
+message among them names and that had no entry before (`PlacesForHeard`). -/
+def LinkPlacesForHeard (c₀ : _root_.Link.Calls.Config) (l es : List LinkConfigEv) : Prop :=
+  ∃ events, es = events.map .normal ∧ PlacesForHeard (fun pre x => ∃ cs,
+    Machines.Rfc.Runs (fun y => y = linkConfigInit c₀) (LinkConfigStep c₀) (l ++ pre.map .normal) cs ∧
+      cs.state.nd.cache x = none) events
+
+theorem FinishLinkConfigPost.places {c₀ : _root_.Link.Calls.Config}
+    {s s' : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState}
+    {now : U64} {h xs : LinkCrossed} {before after : _root_.Link.Calls.State}
+    {own events : List _root_.Link.Calls.Ev}
+    (post : FinishLinkConfigPost c₀ s s' l cs now h xs before own events after)
+    (started : LinkConfigRelBody c₀ s l h cs)
+    (places : PlacesForHeard (AbsentAfter (effectiveConfig c₀ cs) cs.state) own) :
+    LinkPlacesForHeard c₀ l (events.map .normal) := by
+  obtain ⟨last, rfl, keep⟩ := post.flushed
+  exact ⟨_, rfl, (places.append keep).mono fun _ _ ⟨_, run, new⟩ =>
+    ⟨_, linkConfigRuns_append_normal started.runs run, new⟩⟩
 
 /-- Expiry at the end of the call keeps each remaining pair and each request time
 in the very run used by the returned Link relation. -/
 theorem FinishLinkConfigPost.arp_record {c₀ : _root_.Link.Calls.Config}
     {s s' : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState}
     {now : U64} {h xs : LinkCrossed} {before after : _root_.Link.Calls.State}
-    {events : List _root_.Link.Calls.Ev}
-    (post : FinishLinkConfigPost c₀ s s' l cs now h xs before events after)
+    {own events : List _root_.Link.Calls.Ev}
+    (post : FinishLinkConfigPost c₀ s s' l cs now h xs before own events after)
     (held : ∀ entry ∈ before.arp.table, ArpEntryHasRow s' entry)
     (requests : ArpRequestsRecorded s' before) :
     LinkArpTableHeld c₀ s' (l ++ events.map LinkConfigEv.normal) ∧
@@ -163,8 +184,8 @@ the clock and expiring entries keeps the reached ARP record. -/
 theorem FinishLinkConfigPost.arp_record_of_unchanged_rows {c₀ : _root_.Link.Calls.Config}
     {s s' : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState}
     {now : U64} {h xs : LinkCrossed} {before after : _root_.Link.Calls.State}
-    {events : List _root_.Link.Calls.Ev}
-    (post : FinishLinkConfigPost c₀ s s' l cs now h xs before events after)
+    {own events : List _root_.Link.Calls.Ev}
+    (post : FinishLinkConfigPost c₀ s s' l cs now h xs before own events after)
     (started : LinkConfigRelBody c₀ s l h cs) (rows : s'.neighbours = s.neighbours)
     (table : before.arp.table.Sublist cs.state.arp.table)
     (asked : before.arp.asked = cs.state.arp.asked) (within : s'.now.val < U64.max) :
@@ -211,7 +232,7 @@ theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
       intro t hmem
       simp [deferred_not_mem_pulled, deferred_not_mem_answer] at hmem)
     (plain : NoFrame xs ∨ ∀ e ∈ es, PlainFrame e := by exact .inl (by simp [NoFrame])) :
-    ∃ es_all q_fin, FinishLinkConfigPost c₀ s s' l cs now h xs q' es_all q_fin := by
+    ∃ es_all q_fin, FinishLinkConfigPost c₀ s s' l cs now h xs q' es es_all q_fin := by
   have hN : s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by
     rw [← inv'.clock_eq, hclk_eq]
   have hnodef : ∀ e ∈ es, ∀ t, e ≠ .deferred t := no_deferred_of_below hb hxs
@@ -293,7 +314,8 @@ theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
       asked_eq := flPost.asked_eq
       table_fresh := flPost.fresh
       clean := hclean_all
-      clean_from := flPost.clean }⟩
+      clean_from := flPost.clean
+      flushed := ⟨esf, rfl, fun e there => by obtain ⟨_, _, rfl⟩ := flPost.flushes e there; trivial⟩ }⟩
 
 /-- The end of a call at `now`: it started at `now1`, did `es`, and leaves `LinkConfigRel`. -/
 theorem finish_linkConfigCall {c₀ : _root_.Link.Calls.Config}
@@ -322,7 +344,7 @@ theorem finish_linkConfigCall {c₀ : _root_.Link.Calls.Config}
       intro t member
       simp [deferred_not_mem_pulled, deferred_not_mem_answer] at member)
     (plain : NoFrame xs ∨ ∀ e ∈ es, PlainFrame e := by exact .inl (by simp [NoFrame])) :
-    ∃ es_all q_fin, FinishLinkConfigPost c₀ s s' l cs now h xs q' es_all q_fin := by
+    ∃ es_all q_fin, FinishLinkConfigPost c₀ s s' l cs now h xs q' (es1 ++ es) es_all q_fin := by
   refine finish_linkConfigRel body (runs_append start.runs runs)
     (by rwa [List.flatMap_append, start.below_nil, List.nil_append])
     (by rwa [List.flatMap_append, start.above_nil, List.nil_append])

@@ -344,7 +344,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                 refine ⟨s3, [.evict s.now.val (readEvictClaim (ip6Of address) claim) (ip6Of before.address)], q_col,
                   .note rfl hbnz hgive hnote, rfl, h12.hs2_ulen, le_refl _, Or.inl ⟨rfl, rfl⟩,
                   h12.hs2_upeq, runs_single_step hstep_ev,
-                  fun e he => by simp at he; subst he; exact ⟨_, hbef_ne_ip, Or.inl ⟨_, rfl⟩⟩,
+                  fun e he => by simp at he; subst he; exact ⟨hnot_mem, _, hbef_ne_ip, Or.inl ⟨_, claim_names s2 address, rfl⟩⟩,
                   by simp,
                   ⟨by dsimp only [q_col]; rw [hcol_at], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
                     rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, hm_mono, rfl, rfl, rfl⟩,
@@ -434,7 +434,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                   Or.inr ⟨by change s2'.owed_up_len.val = s2.owed_up_len.val + 1; exact qpost.len_eq,
                     before, hbef_mem, hpend_bef, hbef_get, hbef_ne_addr⟩,
                   hs3_upeq, runs_single_step hstep_ev,
-                  fun e he => by simp at he; subst he; exact ⟨_, hbef_ne_ip, Or.inl ⟨_, rfl⟩⟩,
+                  fun e he => by simp at he; subst he; exact ⟨hnot_mem, _, hbef_ne_ip, Or.inl ⟨_, claim_names s2 address, rfl⟩⟩,
                   by simp,
                   ⟨by dsimp only [q_col]; rw [hcol_at], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
                     rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, hm_mono, rfl, rfl, rfl⟩,
@@ -461,7 +461,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                       dsimp only [claim, apply6ClaimVal] at hsend
                       rw [hnone] at hsend
                       split at hsend <;> cases hsend
-                    exact ⟨.collect s.now.val (ip6Of before.address), ⟨_, hbef_ne_ip, Or.inr ⟨solicits, rfl⟩⟩,
+                    exact ⟨.collect s.now.val (ip6Of before.address), ⟨hnot_mem, _, hbef_ne_ip, Or.inr ⟨solicits, rfl⟩⟩,
                       LinkStep.collect_iff.mpr ⟨readEntry before.entry, m_ev, {
                         clock_le := by rw [hqb_keep.arp, inv.clock_eq]
                         not_router := hnot_router hbf
@@ -470,7 +470,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                         missed := hm_ev
                         next := rfl }⟩⟩
                   refine ⟨.evict s.now.val (readEvictClaim (ip6Of address) claim) (ip6Of before.address),
-                    ⟨_, hbef_ne_ip, Or.inl ⟨_, rfl⟩⟩, LinkStep.evict_iff.mpr ⟨m_ev, {
+                    ⟨hnot_mem, _, hbef_ne_ip, Or.inl ⟨_, claim_names s2 address, rfl⟩⟩, LinkStep.evict_iff.mpr ⟨m_ev, {
                     clock_le := by rw [hqb_keep.arp, inv.clock_eq]
                     enabled := inv.allowClaimEviction_eq
                     vacant := .inl (hnot_router hbf)

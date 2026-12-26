@@ -309,7 +309,7 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       have hnb2_entry := neighbour_timer_aged_post.entry_stale
       have hinv2 := neighbour_timer_aged_post.inv
       have hs2_now : s2.now = s.now := by rw [hs2_eq, hs1_eq]
-      have hsil_nt' : ∀ e ∈ es_nt, SilentAt c s.now.val e := fun e he => hs1_now ▸ hsil_nt e he
+      have hsil_nt' : ∀ e ∈ es_nt, SilentAt c s.now.val e := fun e he => hs1_now ▸ (hsil_nt e he).toLinkSilentAt
       have hnt_exec' : discovery.Link.neighbour_timer Mem s1 s.now nb = ok s2 := by
         rw [← hs1_now]; exact hnt_exec
       have hdest_nt : q2s.nd.dest = d1 := runs_dest_eq hshape_nt hruns_nt
@@ -871,7 +871,7 @@ theorem neighbour_timer_failed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
     ∃ s' es q',
       discovery.Link.neighbour_timer Mem s s.now n = ok s' ∧
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es, SilentAt c s.now.val e) ∧
+      (∀ e ∈ es, QuietAt c s.now.val e) ∧
       s' = { s with
         nd := { s.nd with
           cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
@@ -940,8 +940,8 @@ theorem neighbour_timer_failed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
     rw [ite_eq_left_of_eq_true _ _ (eq_true hfl)]
     exact happly
   exact ⟨s', .tick s.now.val :: es, q', hnt, runs_append (runs_single_step hstep) hruns,
-    fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩)
-      (fun h => (hsil e h).1),
+    fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, trivial⟩)
+      (fun h => (hsil e h).quiet hn_mem rfl),
     hs'_eq, hpost.due_le, hinv'⟩
 
 end LinkLayerNdCore

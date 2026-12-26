@@ -292,7 +292,7 @@ theorem confirm6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
 structure NeighbourTimerAgedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (place : Usize) (n : nd.Neighbour6) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) (nb' : fictionet_layer_link.nd.Neighbour6) : Prop where
   run : discovery.Link.neighbour_timer Mem s s.now n = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
-  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  silent : (∀ e ∈ es, QuietAt c s.now.val e)
   shapes : (∀ e ∈ es, DestFreeEv e)
   frame : s' = { s with
       nd := { s.nd with
@@ -370,10 +370,10 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     { run := hnt_exec
       runs := runs_append (runs_single_step hstep_nud) hruns
       silent := fun e he => (List.mem_cons.mp he).elim
-        (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1)
+        (fun h => h ▸ ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, trivial⟩) (fun h => (hsil e h).quiet hn_mem rfl)
       shapes := fun e he => (List.mem_cons.mp he).elim (fun h => .inl ⟨_, _, h⟩)
         (fun h => .inr (.inr ((hsil e h).2.imp_left fun room => by
-          obtain ⟨cl, a, _, ha⟩ := room.evicts (by simp [LinkEffect.no_actions_eq])
+          obtain ⟨cl, a, _, _, ha⟩ := room.evicts (by simp [LinkEffect.no_actions_eq])
           exact ⟨_, cl, a, ha⟩)))
       frame := hs'_eq
       due_le := hpost.due_le

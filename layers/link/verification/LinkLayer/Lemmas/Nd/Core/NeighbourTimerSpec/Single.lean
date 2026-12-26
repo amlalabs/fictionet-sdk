@@ -49,7 +49,7 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 /-- The timers of neighbors take the link from `s` to `s'` by steps of the RFC that nobody sees. -/
 structure NeighboursTimed (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
-  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  silent : (∀ e ∈ es, QuietAt c s.now.val e)
   frame : s' = { s with
       nd := { s.nd with
         cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
@@ -213,7 +213,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
       exact ⟨s', .nud s.now.val (ip6Of n.address) .delayTimeout :: es, q',
         { run := hnt_exec,
           runs := runs_append (runs_single_step hstep_nud) hruns,
-          silent := fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
+          silent := fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, trivial⟩) (fun h => (hsil e h).quiet hn_mem rfl),
           frame := by
             have told := congrArg (fun state : ArrayLink => state.nd.router_told) hs'_eq
             have next := congrArg (fun state : ArrayLink => state.nd.router_next) hs'_eq
@@ -307,7 +307,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         exact ⟨s', .nud s.now.val (ip6Of n.address) (.retransTimeout n.sent.val) :: es, q',
           { run := hnt_exec,
             runs := runs_append (runs_single_step hstep_nud) hruns,
-            silent := fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
+            silent := fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, trivial⟩) (fun h => (hsil e h).quiet hn_mem rfl),
             frame := by
               have told := congrArg (fun state : ArrayLink => state.nd.router_told) hs'_eq
               have next := congrArg (fun state : ArrayLink => state.nd.router_next) hs'_eq
@@ -448,7 +448,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             exact ⟨s'', [.nud s.now.val (ip6Of n.address) (.retransTimeout 3) router], _,
               { run := hnt_of s'' (happly.trans hpass),
                 runs := runs_single_step (hstep_nud router hsel _ rfl),
-                silent := fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩,
+                silent := fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, trivial⟩,
                 frame := by rw [hs''_eq, hs'_eq],
                 due_le := by rw [hdue'']; exact hdue,
                 inv := hinv'' }⟩
@@ -483,7 +483,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             refine hstep_nud none (fun hp => by rw [np] at hp; cases hp) _ ?_
             rw [_root_.Link.Calls.NdState.afterNud_of_not_passes _ np, ← hq_next (fun h => (hnotFail h).elim)]
             simp [qNext, hnotFail])) hruns,
-            silent := fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
+            silent := fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, trivial⟩) (fun h => (hsil e h).quiet hn_mem rfl),
             frame := by
               have told := congrArg (fun state : ArrayLink => state.nd.router_told) hs'_eq
               have next := congrArg (fun state : ArrayLink => state.nd.router_next) hs'_eq

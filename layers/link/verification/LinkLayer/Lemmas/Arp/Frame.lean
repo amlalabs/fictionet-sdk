@@ -48,7 +48,9 @@ theorem arp_spec_kept {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       above_out := ?_
       up_out := ?_
       down_out := ?_
-      time_ok := ?_ }
+      time_ok := ?_
+      keeps := List.forall_mem_append.mpr
+        ⟨received.keeps, fun ev member => keeps_of_untimed (quiet ev member).time_eq⟩ }
   · rw [List.flatMap_append, received.below_out,
       List.flatMap_eq_nil_iff.mpr (fun ev member => (quiet ev member).below_nil), List.append_nil]
   · rw [List.flatMap_append, received.above_out,
@@ -89,7 +91,7 @@ theorem arp_frame_spec_kept {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
       (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
       StateInv c s' q' ∧
       (∀ entry ∈ q'.arp.table, ArpEntryHasRow s' entry) ∧
-      (ArpRequestsRecorded s q → ArpRequestsRecorded s' q')) := by
+      (ArpRequestsRecorded s q → ArpRequestsRecorded s' q') ∧ ∀ e ∈ es, KeepsPlaces e) := by
   rw [LinkEffect.arp_frame_eq]
   by_cases hfull : s.owed_len = 8#usize
   · left
@@ -104,7 +106,8 @@ theorem arp_frame_spec_kept {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     obtain ⟨s', received, _, forgot, q', _, arp_post, _, table, _, _⟩ :=
       arp_spec_kept inv b f p hrec hrecog htag hpay hlt8
     exact ⟨hlt8, s', received ++ forgot, q', arp_post.run, arp_post.runs, arp_post.below_out, arp_post.above_out,
-      arp_post.up_out, arp_post.down_out, arp_post.time_ok, arp_post.inv, table, arp_post.requests_recorded⟩
+      arp_post.up_out, arp_post.down_out, arp_post.time_ok, arp_post.inv, table, arp_post.requests_recorded,
+      arp_post.keeps⟩
 
 theorem arp_frame_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame) (p : Slice U8)
@@ -126,7 +129,7 @@ theorem arp_frame_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
       (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
       StateInv c s' q') := by
   rcases arp_frame_spec_kept inv b f p hrec hrecog htag hpay with full | ⟨room, s', es, q', run,
-    runs, below, above, up, down, times, kept, _, _⟩
+    runs, below, above, up, down, times, kept, _⟩
   · exact .inl full
   · exact .inr ⟨room, s', es, q', run, runs, below, above, up, down, times, kept⟩
 

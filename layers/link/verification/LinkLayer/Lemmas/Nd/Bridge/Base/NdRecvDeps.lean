@@ -70,7 +70,7 @@ theorem ndRecvDeps (c : _root_.Link.Calls.Config) : LinkLayerNdRecv.NdRecvDeps c
     have inv' := timers_quiescent_full_post.inv
     have hq' := timers_quiescent_full_post.quiescent
     exact ⟨s', es, q', htim, hnow', hrs.solicitations, hrs.enabled_at, hrs.rs_delay, hrs.last_rs, hrs.solicit_at,
-      hruns, hsil, fun hnm hnod => runs_silent_preserves_not_overdue hruns hsil hnm hnod (owedNsMatched_of_stateInv inv), inv', hq'⟩
+      hruns, hsil, fun hnm hnod => runs_silent_preserves_not_overdue hruns (silent_of_quiet hsil) hnm hnod (owedNsMatched_of_stateInv inv), inv', hq'⟩
   expire_anycast_owed_spec := fun {s q} inv => by
     obtain ⟨s', es, q', expire_anycast_owed_post⟩ :=
       LinkLayerNdCore.expire_anycast_owed_spec inv

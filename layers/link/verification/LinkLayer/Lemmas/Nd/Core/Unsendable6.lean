@@ -93,7 +93,7 @@ structure Unsendable6Post (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _r
     (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.unsendable6 Mem s s.now place = ok s'
   runs : Machines.Rfc.Runs (· = q) (_root_.Link.Calls.Step c) es q'
-  silent : ∀ e ∈ es, SilentAt c s.now.val e
+  silent : ∀ e ∈ es, QuietAt c s.now.val e
   frame : s' = { s with
     nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }
     owed_up := s'.owed_up, owed_up_len := s'.owed_up_len }
@@ -139,7 +139,7 @@ theorem unsendable6_spec (inv : StateInv c s q) {place : Usize} (inside : place.
     unfold discovery.Link.ns_ready at spaced
     rw [when_elapsed_spec] at spaced
     refine ⟨_, [.nsEnds s.now.val (ip6Of row.address)], q', run, runs_single_step ?_,
-      by simpa using ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, by rw [gone.frame], gone.longer, inv'⟩
+      by simpa using ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, trivial⟩, by rw [gone.frame], gone.longer, inv'⟩
     refine LinkStep.nsEnds_iff.mpr ⟨m, readEntry row.entry, {
       clock_le := inv.clock_eq.le
       ipv6_on := inv.ipv6_enabled

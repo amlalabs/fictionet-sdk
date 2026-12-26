@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.Nd.Places
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Progress.PutOff
@@ -55,7 +56,7 @@ theorem putOff_keeps_inv (inv : StateInv c s q) {owed : List (Ip6 × Action)}
 theorem refresh_waiting (inv : StateInv c s q) :
     ∃ es since m, let q' := { q with nd := { q.nd with since := since, missedDeadline := m } }
       Machines.Rfc.Runs (· = q) (Step c) es q' ∧ StateInv c s q' ∧
-      (∀ e ∈ es, LinkLayerNdRecv.SilentAt c s.now.val e) ∧
+      (∀ e ∈ es, QuietAt c s.now.val e) ∧
       (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
         q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd s.now.val) ∧
       (Late c q'.nd s.now.val → q'.nd.missedDeadline = true ∨ q'.nd.Overdue c s.now.val) := by
@@ -97,7 +98,7 @@ theorem refresh_waiting (inv : StateInv c s q) :
       simpa only [putOffs, List.map_cons, List.cons_append, List.nil_append] using run
     · intro e member
       obtain ⟨⟨a, act⟩, _, rfl⟩ := List.mem_map.mp member
-      exact nd_step_silent_of_nsUnsendable
+      exact ⟨nd_step_silent_of_nsUnsendable, trivial⟩
     · intro unmarked timely
       refine ⟨Bool.eq_false_iff.mpr (fun marked => (missed.mp marked).elim
         (fun old => by simp [unmarked] at old) (fun over => timely (Late.of_overdue over))), ?_⟩

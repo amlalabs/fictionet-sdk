@@ -57,7 +57,7 @@ theorem timers_loop2_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
     timers_loop2_spec 2 inv 0#usize (by decide) rfl
   have hl2 := timers_loop2_post.run
   have hruns := timers_loop2_post.runs
-  have hsil := timers_loop2_post.silent
+  have hsil := silent_of_quiet timers_loop2_post.silent
   have hn'_eq := timers_loop2_post.frame
   have inv' := timers_loop2_post.inv
   have hlen2 : s.nd.routers.val.length = 2 := routers_len_2 s.nd

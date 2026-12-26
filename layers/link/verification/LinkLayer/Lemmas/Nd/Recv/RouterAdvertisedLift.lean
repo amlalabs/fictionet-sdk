@@ -54,7 +54,7 @@ theorem router_advertised_nd_and_lift
     (es1 : List Link.Calls.Ev)
     (q1 : Link.Calls.State)
     (hkind1 : ∀ e ∈ es1,
-        (∃ (cl : Link.Calls.EvictClaim) (a : Ip6), a ≠ ip6Of env.source ∧ e = Link.Calls.Ev.evict (s.now.val) cl a) ∨
+        (∃ (cl : Link.Calls.EvictClaim) (a : Ip6), TakesFor q.nd.cache (ip6Of env.source) after cl a ∧ e = Link.Calls.Ev.evict (s.now.val) cl a) ∨
             ∃ (sol : Link.Calls.Solicited) (mac : Mac), e = Link.Calls.Ev.retargetNa sol mac)
     (htail1 : ∀ e ∈ es1.tail, ¬∃ (cl : Link.Calls.EvictClaim) (a : Ip6), e = Link.Calls.Ev.evict (s.now.val) cl a)
     (declined : Bool)
@@ -122,7 +122,7 @@ theorem router_advertised_nd_and_lift
     (c.station.deviceMtu = c.deviceMtu) →
     (_root_.Link.Nd.Host.raBaseReachableTime q.nd.vars
         ((if reachable_time.val = 0 then none else some reachable_time.val).getD 0) = base_new.val) →
-    (q1.nd.missedDeadline = true → m0 = true) ∧ ∃ es_pre, MessageRead c s.now.val b es_pre ∧
+    (q1.nd.missedDeadline = true → m0 = true) ∧ ∃ es_pre, MessageRead c q s.now.val b es_pre ∧
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre
         { q1 with nd := { q1.nd with
           vars := vars', routers := routers_ra, routerPlaces := places_ra, dest := dest_ra,
@@ -132,7 +132,8 @@ theorem router_advertised_nd_and_lift
     observationRun hq1_next hfull_q dl_ra routers_ra places_ra dest_ra ras_ra rca_ra selected routerTold owedUp_ra
     hdefault_of_cache changed listed hnotice deviceMtuMatch hbase_match
   obtain ⟨before, rest, q0, rfl, place, source, retargets, run⟩ := place_first inv.clock_eq hm0 marked
-    (marked_of_late_observed inv fresh (fun h => hm0.mpr (.inl h)) marked (hra_eq ▸ raLearn_reach)) hkind1 htail1
+    (marked_of_late_observed inv fresh (fun h => hm0.mpr (.inl h)) marked (hra_eq ▸ raLearn_reach))
+    (fun e member => (hkind1 e member).imp_left fun ⟨claim, v, taken, h⟩ => ⟨claim, v, taken.other, h⟩) htail1
     (fun d => (hdeclined d).2) observationRun
   obtain ⟨up1, cache1, told1, mark1⟩ := retarget_run_keeps run retargets
   let learned : _root_.Link.Calls.NdState :=
@@ -207,7 +208,7 @@ theorem router_advertised_nd_and_lift
       _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry]
   rw [taught] at lifted
   exact ⟨fun h => by rw [mark1, _root_.Link.Calls.NdState.observe_missedDeadline] at h; exact h, _,
-    messageRead fun e member => (hkind1 e member).imp_left fun ⟨claim, a, _, h⟩ => ⟨claim, a, h⟩,
+    messageRead place hkind1 (.inl hip_src) (.inl retargets),
     runs_append place.runs (runs_append (runs_single step) lifted)⟩
 
 end LinkLayerNdRecv

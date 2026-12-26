@@ -167,7 +167,7 @@ theorem timers_top_spec {c : _root_.Link.Calls.Config}
   obtain ⟨s', es, q', timers_post⟩ := LinkLayerNdCore.timers_spec inv
   have htim := timers_post.run
   have hruns := timers_post.runs
-  have hsil := timers_post.silent
+  have hsil := silent_of_quiet timers_post.silent
   have hnow' := timers_post.now_eq
   obtain ⟨halen, hnb, hkm, had, _, hup_mono, _⟩ := timers_post.fields_kept
   have inv' := timers_post.inv
@@ -223,7 +223,7 @@ theorem prune_owed_top_spec {c : _root_.Link.Calls.Config}
   obtain ⟨s', es, q', prune_owed_post⟩ := LinkLayerNdCore.prune_owed_spec inv
   have hpr := prune_owed_post.run
   have hruns := prune_owed_post.runs
-  have hsil := prune_owed_post.silent
+  have hsil := silent_of_quiet prune_owed_post.silent
   have hnow' := prune_owed_post.now_eq
   have hnoexp := prune_owed_post.anycast_fresh
   have hcache := prune_owed_post.cache_agree

@@ -42,7 +42,7 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 structure PruneOwedWithUpSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.prune_owed Mem s s.now = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
-  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  silent : (∀ e ∈ es, QuietAt c s.now.val e)
   now_eq : s'.now = s.now
   anycast_fresh : (∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
       ∀ t0 : U64, out.anycast_at = .At t0 →
@@ -69,7 +69,7 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
   have htm : ∃ s1 es1 q1,
       (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 ∧
-      (∀ e ∈ es1, SilentAt c s.now.val e) ∧
+      (∀ e ∈ es1, QuietAt c s.now.val e) ∧
       s1.now = s.now ∧
       (s1.addresses_len = s.addresses_len ∧ s1.neighbours = s.neighbours ∧
        s1.keep_ms = s.keep_ms ∧
@@ -105,7 +105,7 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
   have hinv2 := expire_anycast_owed_post.inv
   have hs2_now : s2.now = s1.now := by rw [hs2_eq]
   have runs := runs_append hruns1 hruns2
-  have silent : ∀ e ∈ es1 ++ es2, SilentAt c s.now.val e := fun e he =>
+  have silent : ∀ e ∈ es1 ++ es2, QuietAt c s.now.val e := fun e he =>
     (List.mem_append.mp he).elim (hsil1 e) (fun h => hs1_now ▸ hsil2 e h)
   refine ⟨s2, es1 ++ es2, q2, {
     run := ?_, runs := runs, silent := silent, now_eq := hs2_now.trans hs1_now,
@@ -117,7 +117,7 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
     deferred_eq := by rw [hs2_eq]; exact hdef1 }⟩
   · rw [LinkEffect.prune_owed_eq]
     rw [hs1_exec, Std.bind_ok, ← hs1_now, hexp_exec]
-  · have upper := owed_up_len_le_of_silent_runs inv hinv2 runs silent
+  · have upper := owed_up_len_le_of_silent_runs inv hinv2 runs (silent_of_quiet silent)
     refine ⟨?_, ?_, ?_, ?_, upper, ?_, ?_, ?_⟩
     · rw [hs2_eq]; exact ha1
     · rw [hs2_eq]; exact hnb1
@@ -136,7 +136,7 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
 structure PruneOwedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.prune_owed Mem s s.now = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
-  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  silent : (∀ e ∈ es, QuietAt c s.now.val e)
   now_eq : s'.now = s.now
   anycast_fresh : (∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
       ∀ t0 : U64, out.anycast_at = .At t0 →

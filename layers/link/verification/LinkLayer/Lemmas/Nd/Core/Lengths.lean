@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.Nd.Places
 import LinkLayer.Lemmas.Nd.Owned
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory

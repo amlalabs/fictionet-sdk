@@ -21,6 +21,7 @@ structure CallStart (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.L
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q1
   puts : PutsOff now.val q.nd es
   silent : ∀ e ∈ es, LinkSilentStamped c now.val e
+  keeps : ∀ e ∈ es, KeepsPlaces e
   arp : q1.arp = { q.arp with clock := now.val }
   inv : StateInv c { s with now := now } q1
   clean : SettledAt c s q now.val → CleanAt c { s with now := now } q1 now.val
@@ -42,13 +43,15 @@ theorem call_start (inv : StateInv c s q) {now : U64} (behind : s.now.val ≤ no
     { runs := runs_started (inv.clock_eq.le.trans behind) inv.ipv6_enabled seen
       puts := putsOff_startEvents
       silent := fun e member => ?_
+      keeps := fun e member => ?_
       arp := rfl
       inv := moved
       clean := fun settled =>
         cleanAt_of_not_overdue moved (le_refl _) (unmissed settled) (not_late_started settled.2.1)
       clean_next := fun settled next => cleanAt_of_not_overdue moved (Nat.le_succ _) (unmissed settled)
         (not_late_started next.2.1 (by rw [inv.timerSlack_eq]; omega)) }⟩
-  rcases mem_startEvents member with rfl | ⟨a, act, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · rcases mem_startEvents member with rfl | ⟨a, act, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · rcases mem_startEvents member with rfl | ⟨a, act, rfl⟩ <;> trivial
 
 /-- What is on time the time after was on time before. -/
 theorem SettledAt.before (inv : StateInv c s q) (quiet : Quiet c s q) {t : Nat} (behind : s.now.val ≤ t)

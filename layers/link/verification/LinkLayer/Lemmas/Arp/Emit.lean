@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.Nd.Places
 import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Effect.QueueUp
 import LinkLayer.Effect.FailDueArp
@@ -635,20 +636,22 @@ structure ArpRunsSidesPost (c : _root_.Link.Calls.Config) (es1 es2 : List _root_
   down_nil : ((es1 ++ [ev] ++ es2).flatMap (_root_.Link.Calls.rfc c).down) = []
   time_ok : ∀ e ∈ es1 ++ [ev] ++ es2,
     (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some now
+  keeps : ∀ e ∈ es1 ++ [ev] ++ es2, KeepsPlaces e
 
 /-- What the events of an ARP reception show at the sides: the flushes
 before it, the reception itself, and the silent events after it. -/
 theorem arp_runs_sides {c : _root_.Link.Calls.Config} {es1 es2 : List _root_.Link.Calls.Ev}
     {ev : _root_.Link.Calls.Ev} {now : Nat} {b : _root_.Link.Bytes}
     (h1 : ∀ e ∈ es1,
-      LinkSilentAt c now e)
+      QuietAt c now e)
     (h2 : ∀ e ∈ es2,
       LinkSilentUntimed c e)
     (hb : (_root_.Link.Calls.rfc c).below ev = [.frame b]) (ha : (_root_.Link.Calls.rfc c).above ev = [])
     (hu : (_root_.Link.Calls.rfc c).up ev = []) (hd : (_root_.Link.Calls.rfc c).down ev = [])
     (ht : (_root_.Link.Calls.rfc c).time ev = some now) :
     ArpRunsSidesPost c es1 es2 ev now b := by
-  refine { below_eq := ?_, above_nil := ?_, up_nil := ?_, down_nil := ?_, time_ok := ?_ }
+  refine { below_eq := ?_, above_nil := ?_, up_nil := ?_, down_nil := ?_, time_ok := ?_
+           keeps := fun e he => ?_ }
   · rw [List.flatMap_append, List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (h1 e he).below_nil),
       List.flatMap_eq_nil_iff.mpr (fun e he => (h2 e he).below_nil)]
     simp [hb]
@@ -667,6 +670,11 @@ theorem arp_runs_sides {c : _root_.Link.Calls.Config} {es1 es2 : List _root_.Lin
     · exact (h1 e h).time_eq
     · exact Or.inr ht
     · exact Or.inl (h2 e h).time_eq
+  · simp only [List.mem_append, List.mem_singleton] at he
+    rcases he with (h | rfl) | h
+    · exact (h1 e h).keeps
+    · exact keeps_of_below hb
+    · exact keeps_of_untimed (h2 e h).time_eq
 
 theorem stationBroadcast4 {s : ArrayLink} {cfg : _root_.Link.Station.Config}
     (agree : ArpBroadcastsAgree s cfg) {wire : _root_.Link.Bytes}

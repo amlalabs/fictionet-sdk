@@ -58,7 +58,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
       ∃ s' es q',
         LinkEffect.SweepOwed Mem (LinkEffect.anycastOver Mem s.now) 8#usize s k s' ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-        (∀ e ∈ es, SilentAt c s.now.val e) ∧
+        (∀ e ∈ es, QuietAt c s.now.val e) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_len.val ≤ s.owed_len.val ∧
         (AnycastOwedFresh s ∨ s'.owed_len = s.owed_len → s' = s) ∧
@@ -165,7 +165,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
             frame_same [hs1_eq]
           have hstep_exp : ∃ es1 q1,
               Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 ∧
-              (∀ e ∈ es1, SilentAt c s.now.val e) ∧
+              (∀ e ∈ es1, QuietAt c s.now.val e) ∧
               (q.nd.missedDeadline = false → ¬ Late c q.nd s.now.val →
                 q1.nd.missedDeadline = false ∧ ¬ Late c q1.nd s.now.val) ∧
               StateInv c s1 q1 := by
@@ -206,7 +206,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                 · exact hno ⟨hd, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
               have hinv_m := inv.with_missedDeadline m_e (fun h => hm_e.mpr (Or.inl h))
               refine ⟨[.expireUnresolvedAnycastNa s.now.val sol], q1, runs_single_step hstep,
-                fun e he => by simp at he; subst he; exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩,
+                fun e he => by simp at he; subst he; exact ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, trivial⟩,
                 hclean1, ?_⟩
               exact
                 (LinkStateFrame.inv_frame hinv_m [.owed, .owedStart, .owedLen] [.ndOwedNa]
@@ -341,7 +341,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
 structure ExpireAnycastOwedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.expire_anycast_owed Mem s s.now = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
-  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  silent : (∀ e ∈ es, QuietAt c s.now.val e)
   frame : s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len }
   owed_len_le : s'.owed_len.val ≤ s.owed_len.val
   kept : AnycastOwedFresh s ∨ s'.owed_len = s.owed_len → s' = s

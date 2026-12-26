@@ -38,6 +38,7 @@ structure AdvertisedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
       (_root_.Link.Calls.rfc c).time e = some s.now.val)
   clean : (∀ e ∈ es, IsRecvCleanEv s.now.val e)
   inv : StateInv c s' q'
+  places : PlacesForHeard (AbsentAfter c q) es := by exact .inl (by simp [KeepsPlaces])
 
 /-- An `AdvertisedCacheBranchPost` gives `AdvertisedSpecPost` once `hrun` shows
 `discovery.Link.advertised` reaches the same state. -/
@@ -50,7 +51,7 @@ private theorem advertisedSpecPost_of_cache {c : _root_.Link.Calls.Config} {s : 
     AdvertisedSpecPost c s q b router solicited overrides target tlla s' es q' :=
   { run := hrun, runs := h.runs, below_eq := h.below_eq, above_nil := h.above_nil,
     up_nil := h.up_nil, down_nil := h.down_nil, time_ok := h.time_ok, clean := h.clean,
-    inv := h.inv }
+    inv := h.inv, places := h.places }
 
 /-- Refinement of `discovery.Link.advertised` against `Step.nd (.accept (.na ...) os)`. -/
 theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
@@ -189,6 +190,7 @@ structure RedirectedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
       (_root_.Link.Calls.rfc c).time e = some s.now.val)
   clean : (∀ e ∈ es, IsRecvCleanEv s.now.val e)
   inv : StateInv c s' q'
+  places : PlacesForHeard (AbsentAfter c q) es := by exact .inl (by simp [KeepsPlaces])
 
 /-- Refinement of `discovery.Link.redirected` against `Step.nd (.accept (.redirect ...) os)`. -/
 theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
@@ -333,7 +335,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     have haux : ∀ {qa qb : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev},
         Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) es qb →
         (∀ e ∈ es,
-          (∃ cl a, a ≠ ip6Of target ∧ e = .evict s.now.val cl a) ∨
+          (∃ cl a, TakesFor q.nd.cache (ip6Of target) after cl a ∧ e = .evict s.now.val cl a) ∨
           (∃ sol mac, e = .retargetNa sol mac)) →
         qb.nd.dest = qa.nd.dest := by
       intro qa qb es hr hk
@@ -355,21 +357,34 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
   let s' : ArrayLink := { s1 with nd := nd' }
   let q' : _root_.Link.Calls.State := { q1 with nd := { q1.nd with dest := dest_new } }
   -- The place is given up first, unless the Redirect's own sender loses it.
-  obtain ⟨given, rest, q0, split, place, source, sender, run⟩ : ∃ before rest q0, es2 = before ++ rest ∧
+  obtain ⟨given, rest, q0, split, place, source, sender, order, run⟩ : ∃ before rest q0, es2 = before ++ rest ∧
       PlaceGiven c q s.now.val m before q0 ∧ q0.nd.cache (ip6Of target) = q.nd.cache (ip6Of target) ∧
       (∀ claim, .evict s.now.val claim ip.src ∉ before) ∧
+      ((∀ e ∈ rest, ∃ sol mac, e = .retargetNa sol mac) ∨ before = [] ∧ ∃ claim tail,
+        rest = .evict s.now.val claim ip.src :: tail ∧ ∀ e ∈ tail, ∃ sol mac, e = .retargetNa sol mac) ∧
       Machines.Rfc.Runs
         (fun x => x = { q0 with
           nd := ({ q0.nd with missedDeadline := m } : _root_.Link.Calls.NdState).observe s.now.val (ip6Of target)
             (after.map readEntry) declined })
         (_root_.Link.Calls.Step c) rest q1 := by
     by_cases own : ∀ claim, .evict s.now.val claim ip.src ∉ es2
-    · obtain ⟨before, rest, q0, rfl, place, source, _, run⟩ := place_first inv.clock_eq hm marked
-        (marked_of_late_observed inv fresh hm_mono marked (hrl_eq ▸ redirectLearn_reach)) hkind2 once
+    · obtain ⟨before, rest, q0, rfl, place, source, retargets, run⟩ := place_first inv.clock_eq hm marked
+        (marked_of_late_observed inv fresh hm_mono marked (hrl_eq ▸ redirectLearn_reach))
+        (fun e member => (hkind2 e member).imp_left fun ⟨claim, v, taken, h⟩ => ⟨claim, v, taken.other, h⟩) once
         (fun d => (hdeclined d).2) observationRun
       exact ⟨before, rest, q0, rfl, place, source,
-        fun claim member => own claim (List.mem_append_left _ member), run⟩
-    · exact ⟨[], es2, q, rfl, .none hm, rfl, by simp, observationRun⟩
+        fun claim member => own claim (List.mem_append_left _ member), .inl retargets, run⟩
+    · refine ⟨[], es2, q, rfl, .none hm, rfl, by simp, .inr ⟨rfl, ?_⟩, observationRun⟩
+      push Not at own
+      obtain ⟨claim, member⟩ := own
+      cases es2 with
+      | nil => cases member
+      | cons first tail =>
+        have later : ∀ e ∈ tail, ∃ sol mac, e = .retargetNa sol mac := fun e there =>
+          (hkind2 e (List.mem_cons_of_mem _ there)).resolve_left fun ⟨claim, v, _, h⟩ => once e there ⟨claim, v, h⟩
+        rcases List.mem_cons.mp member with rfl | there
+        · exact ⟨claim, tail, rfl, later⟩
+        · exact absurd ⟨_, _, rfl⟩ (once _ there)
   let learned : _root_.Link.Calls.NdState := { q0.nd.observe s.now.val (ip6Of target)
     (_root_.Link.Nd.Host.redirectLearn (ip6Of target) (ip6Of destination) (_root_.Link.Calls.tlla os)
       (q0.nd.cache (ip6Of target))) declined with dest := dest_new }
@@ -384,9 +399,10 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       exact (hdeclined d).1)
     (by simp [learned, place.ipv6Disabled])
   have kind : ∀ e ∈ given ++ rest,
-      (∃ claim a, e = .evict s.now.val claim a) ∨ ∃ sol mac, e = .retargetNa sol mac := fun e member =>
-    (hkind2 e (split ▸ member)).imp_left fun ⟨claim, a, _, h⟩ => ⟨claim, a, h⟩
-  have lifted := lift_runs_dest dest_new run fun e member => kind e (List.mem_append_right _ member)
+      (∃ claim a, TakesFor q.nd.cache (ip6Of target) after claim a ∧ e = .evict s.now.val claim a) ∨
+        ∃ sol mac, e = .retargetNa sol mac := fun e member => hkind2 e (split ▸ member)
+  have lifted := lift_runs_dest dest_new run fun e member =>
+    (kind e (List.mem_append_right _ member)).imp_left fun ⟨claim, a, _, h⟩ => ⟨claim, a, h⟩
   have taught : { ({ q0.nd with missedDeadline := m } : _root_.Link.Calls.NdState).observe s.now.val
         (ip6Of target) (after.map readEntry) declined with dest := dest_new } =
         { learned with missedDeadline := learned.missedDeadline || m } := by
@@ -494,12 +510,13 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
                       split <;> [rfl; exact ihy k h]
                 exact haux l at2.val hget
               rw [hpred s1.nd.dests.val 0 hat2_dest]))
-  have read : MessageRead c s.now.val b (given ++ .nd b f s.now.val ip icmp
-      (.accept (.redirect (ip6Of target) (ip6Of destination)) os) false declined :: rest) := messageRead kind
+  have read : MessageRead c q s.now.val b (given ++ .nd b f s.now.val ip icmp
+      (.accept (.redirect (ip6Of target) (ip6Of destination)) os) false declined :: rest) :=
+    messageRead place kind (.inr ⟨_, rfl⟩) (order.imp_right fun ⟨first, last⟩ => ⟨first, ⟨_, rfl⟩, last⟩)
   refine ⟨s', _, q', {
     run := ?_, runs := runs_append place.runs (runs_append (runs_single step) lifted)
     below_eq := read.below, above_nil := read.above, up_nil := read.up, down_nil := read.down
-    time_ok := read.time, clean := read.clean, inv := inv' }⟩
+    time_ok := read.time, clean := read.clean, places := read.places, inv := inv' }⟩
   unfold discovery.Link.redirected
   rw [LinkLayerState.host_does]
   rw [hbefore_ok, Std.bind_ok, hrl_ok, Std.bind_ok, happ_ok, Std.bind_ok, hset_ok, Std.bind_ok]

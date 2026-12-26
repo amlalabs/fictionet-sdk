@@ -80,7 +80,7 @@ theorem linkConfig_arp_request_emit_unsent {c₀ : _root_.Link.Calls.Config}
           clean := p.clean }, p.no_dad_frames,
         fun prior => ⟨p.table_held (by rw [harp]; exact prior.1.read hrun_r),
           p.requests_recorded (fun row mem at_ asked => by rw [harp]; exact prior.2.read hrun_r row mem at_ asked)⟩⟩)
-  intro next cs crossed mid history after finish kept prior
+  intro next cs crossed mid _ history after finish kept prior
   obtain ⟨table, requests⟩ := finish.arp_record (kept prior).1 (kept prior).2
   exact ⟨table, ⟨_, finish.body.runs, requests⟩⟩
 

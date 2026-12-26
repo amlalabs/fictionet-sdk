@@ -205,6 +205,7 @@ structure AdvertisedCacheBranchPost (c : _root_.Link.Calls.Config) (s : ArrayLin
       (_root_.Link.Calls.rfc c).time e = some s.now.val)
   clean : (∀ e ∈ es, IsRecvCleanEv s.now.val e)
   inv : StateInv c s' q'
+  places : PlacesForHeard (AbsentAfter c q) es := by exact .inl (by simp [KeepsPlaces])
 
 theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
@@ -378,6 +379,12 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
     rcases hkind2 e he with ⟨cl, a, _, rfl⟩ | ⟨sol, mac, rfl⟩
     · exact nd_step_silent_of_evict
     · exact nd_step_silent_of_retargetNa
+  have keeps : ∀ e ∈ es2, KeepsPlaces e := fun e member => by
+    rcases hkind2 e member with ⟨_, _, taken, rfl⟩ | ⟨_, _, rfl⟩
+    · have shape := congrArg Prod.fst hna_eq
+      rw [show q.nd.cache (ip6Of target) = none from taken.absent] at shape
+      exact absurd (by simpa [_root_.Link.Nd.Host.naUpdate] using shape) taken.learned
+    · trivial
   let ev_nd := _root_.Link.Calls.Ev.nd b f s.now.val ip icmp
     (.accept (.na router solicited overrides (ip6Of target)) os) false false d
   have hconf_ok : (if solicited then ok discovery.Confirmed.Yes else ok discovery.Confirmed.No) = ok conf := by
@@ -392,7 +399,8 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
                                     down_nil := by rw [List.flatMap_append, flatMap_silent_down hsil2]; rfl,
                                     time_ok := ?_,
                                     clean := ?_,
-                                    inv := inv' }⟩
+                                    inv := inv'
+                                    places := .inl (List.forall_mem_cons.mpr ⟨trivial, keeps⟩) }⟩
   · rw [hbefore_ok, Std.bind_ok, hna_ok, bind_ok_pair, hconf_ok, Std.bind_ok]
     exact happ_ok
   · intro e he

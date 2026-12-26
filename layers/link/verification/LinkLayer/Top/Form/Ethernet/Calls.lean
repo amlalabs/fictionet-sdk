@@ -307,7 +307,7 @@ theorem linkConfigRel_want_spec {c₀ : _root_.Link.Calls.Config}
   obtain ⟨out, events, ran, after, at_, time, ordinary, _⟩ := linkConfigRel_want_with_arp_table now rq hrel
   exact ⟨out, events, ran, after, at_, time, ordinary⟩
 
-/-- The taken or held-back frame, with both ARP facts on that exact Link run. -/
+/-- The taken or held-back frame, with both ARP facts and the place given up on that exact Link run. -/
 theorem linkConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
     (now : U64) (below : fictionet_interface_frames.Wire (Slice U8))
@@ -330,7 +330,8 @@ theorem linkConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
           (∀ e ∈ es', ¬ e.IsSetting) ∧
           (LinkArpRecord c₀ s' (l ++ es) → LinkArpRecord c₀ s'' (l ++ es ++ es'))) ∧
         (∀ e ∈ es, ¬ e.IsSetting) ∧
-        (s'.now.val < U64.max → LinkArpRecord c₀ s l → LinkArpRecord c₀ s' (l ++ es))) ∨
+        (s'.now.val < U64.max → LinkArpRecord c₀ s l → LinkArpRecord c₀ s' (l ++ es)) ∧
+        LinkPlacesForHeard c₀ l es) ∨
        (a = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
         0 < s'.owed_len.val ∧
         (linkConfigRfc c₀).controlOnly l (linkReading.below (Machines.Calls.downs h) (.record below)) ∧
@@ -339,7 +340,8 @@ theorem linkConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
           Machines.Calls.OnTime (linkConfigRfc c₀) l es
             ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
           (∀ e ∈ es, ¬ e.IsSetting) ∧
-          (s'.now.val < U64.max → LinkArpRecord c₀ s l → LinkArpRecord c₀ s' (l ++ es)))) := by
+          (s'.now.val < U64.max → LinkArpRecord c₀ s l → LinkArpRecord c₀ s' (l ++ es)) ∧
+          LinkPlacesForHeard c₀ l es)) := by
   obtain ⟨cs, body⟩ := hrel
   let deps := LinkLayerNdBridge.topDeps (effectiveConfig c₀ cs)
   obtain ⟨a, s', es, q', post⟩ := deps.arrive_dispatch_spec body.inv now below fits
@@ -350,7 +352,7 @@ theorem linkConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
   have hclk_q' : q'.arp.clock = max s.now.val (min now.val (U64.max - 1)) := by
     rw [post.inv.clock_eq, post.now_eq]
   have carries {xs : LinkCrossed} {all : List _root_.Link.Calls.Ev} {q_fin : _root_.Link.Calls.State}
-      (finished : FinishLinkConfigPost c₀ s s' l cs now h xs q' all q_fin)
+      (finished : FinishLinkConfigPost c₀ s s' l cs now h xs q' es all q_fin)
       (bound : s'.now.val < U64.max) (record : LinkArpRecord c₀ s l) :
       LinkArpRecord c₀ s' (l ++ all.map .normal) := by
     have sameClock : q'.arp.clock = q_fin.arp.clock := post.inv.clock_eq.trans finished.inv.clock_eq.symm
@@ -376,7 +378,8 @@ theorem linkConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
             · rw [hu]; exact .cons rfl .nil)
         (by rcases post.cases with rfl | ⟨x, rfl⟩ <;> (rw [post.down_nil]; exact .nil))
         post.time_ok post.inv hsol' hcap' hclk_q' post.clean post.puts (plain := .inr post.plainFrame)
-    refine ⟨es_all.map LinkConfigEv.normal, fpost.rel, fpost.at_time, fpost.on_time, ?_, ?_, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (linkUncalled_arrived below a), carries fpost⟩
+    refine ⟨es_all.map LinkConfigEv.normal, fpost.rel, fpost.at_time, fpost.on_time, ?_, ?_, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (linkUncalled_arrived below a), carries fpost,
+      fpost.places body post.places⟩
     · intro hheld; rcases post.cases with h | ⟨_, h⟩ <;> rw [h] at hheld <;> cases hheld
     · intro x ha_up why _
       subst ha_up
@@ -391,7 +394,8 @@ theorem linkConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
         (by rw [hu]; exact .nil)
         (by rw [post.down_nil]; exact .nil)
         post.time_ok post.inv hsol' hcap' hclk_q' post.clean post.puts
-    exact ⟨rfl, howes, waits, hctrl, es_all.map LinkConfigEv.normal, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp), carries fpost⟩
+    exact ⟨rfl, howes, waits, hctrl, es_all.map LinkConfigEv.normal, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp), carries fpost,
+      fpost.places body post.places⟩
 
 /-- `MeetsRfc.arrive` (frame intake, held-back control drop, and `refused`) for `LinkConfigRel c₀`. -/
 theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
@@ -424,11 +428,11 @@ theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
             ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
           ∀ e ∈ es, ¬ e.IsSetting)) := by
   obtain ⟨answer, returned, run, hands, took | left⟩ := linkConfigRel_arrive_with_arp_record now below hrel fits
-  · obtain ⟨events, rel, at_, time, held, refuses, ordinary, _⟩ := took
+  · obtain ⟨events, rel, at_, time, held, refuses, ordinary, _, _⟩ := took
     exact ⟨answer, returned, run, hands, .inl ⟨events, rel, at_, time, held, fun x up why any => by
       obtain ⟨next, tail, ran, there, timed, on, normal, _⟩ := refuses x up why any
       exact ⟨next, tail, ran, there, timed, on, normal⟩, ordinary⟩⟩
-  · obtain ⟨answerEq, waiting, positive, permitted, events, rel, at_, time, ordinary, _⟩ := left
+  · obtain ⟨answerEq, waiting, positive, permitted, events, rel, at_, time, ordinary, _, _⟩ := left
     exact ⟨answer, returned, run, hands, .inr ⟨answerEq, waiting, positive, permitted,
       events, rel, at_, time, ordinary⟩⟩
 

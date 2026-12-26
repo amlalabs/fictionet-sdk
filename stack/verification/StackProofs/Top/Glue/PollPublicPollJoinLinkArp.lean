@@ -323,7 +323,7 @@ theorem PublicBase.arrive_arp_record (base : PublicBase p) {before after : Stack
     subst actual
     subst out
     rcases result with took | offered
-    · obtain ⟨es, returned, at_, time, _, refuses, plain, keeps⟩ := took
+    · obtain ⟨es, returned, at_, time, _, refuses, plain, keeps, _⟩ := took
       have here : Stamped (LinkLayerForm.linkConfigRfc base.linkCfg) l now (l ++ es) := ⟨es, rfl, at_, time⟩
       have there := And.intro returned (limited.trans initial.2)
       have relation : base.link.Rel₁ after (l ++ es) (h ++ .below frame :: answer answer_) := by
@@ -339,7 +339,7 @@ theorem PublicBase.arrive_arp_record (base : PublicBase p) {before after : Stack
           obtain ⟨out, tail, run, there, timed, on, normal, kept⟩ := refuses packet up why trivial
           exact ⟨out, tail, run, ⟨there, (LinkLayerTop.refused_keeps_receive_limit run).trans (limited.trans initial.2)⟩,
             here.grow timed on, fun e member => LinkConfigEv.normal_of_not_setting (normal e member), kept afterArp⟩⟩
-    · obtain ⟨done, _, waits, control, es, returned, at_, time, plain, keeps⟩ := offered
+    · obtain ⟨done, _, waits, control, es, returned, at_, time, plain, keeps, _⟩ := offered
       have here : Stamped (LinkLayerForm.linkConfigRfc base.linkCfg) l now (l ++ es) := ⟨es, rfl, at_, time⟩
       have there := And.intro returned (limited.trans initial.2)
       have relation : base.link.Rel₁ after (l ++ es) (h ++ [.offered frame]) := by

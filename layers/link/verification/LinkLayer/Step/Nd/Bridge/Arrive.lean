@@ -352,7 +352,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   (if now1 ≥ s1.due then discovery.Link.timers Mem s1 now1 else ok s1) = ok st ∧
                   st.now = now1 ∧
                   Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) es_t qt ∧
-                  (∀ e ∈ es_t, LinkLayerNdRecv.SilentAt c now1.val e) ∧
+                  (∀ e ∈ es_t, QuietAt c now1.val e) ∧
                   StateInv c st qt ∧
                   TimersQuiescent st := by
                 by_cases hdue1 : now1 ≥ s1.due
@@ -394,16 +394,17 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                 have hrun_all := LinkLayerState.runs_append hrun_t hrun_d
                 have timely (unmissed : q1.nd.missedDeadline = false) (onTime : ¬ Late c q1.nd now1.val) :
                     q_out.nd.missedDeadline = false ∧ ¬ Late c q_out.nd now1.val := by
-                  obtain ⟨hnm1, hnod1⟩ := runs_silent_preserves_not_overdue hrun_t hsil_t unmissed onTime
+                  obtain ⟨hnm1, hnod1⟩ := runs_silent_preserves_not_overdue hrun_t (silent_of_quiet hsil_t) unmissed onTime
                     (owedNsMatched_of_stateInv inv1)
                   exact hst_now ▸ hcl_d hnm1 (hst_now.symm ▸ hnod1)
                 have done : ok (.Done, s_out) = E :=
                   (hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
                     fun h => by rw [h, bind_tc_ok]) hdisp').symm
                 exact ⟨.Done, s_out, _, q_out, arrived start hnow1_val (hE0.trans done.symm) (.inl rfl) hrun_all
-                  (by simp [flatMap_silent_above hsil_t, hab_d]) (by simp [flatMap_silent_down hsil_t, hdn_d]) htm_all inv_out
-                  (ndRecord inv_out hrun_all done (by simp [flatMap_silent_below hsil_t, hbel_d])) timely
-                  (.inl ⟨by simp [flatMap_silent_below hsil_t, hbel_d, b], by simp [flatMap_silent_up hsil_t, hup_d]⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
+                  (by simp [flatMap_silent_above (silent_of_quiet hsil_t), hab_d]) (by simp [flatMap_silent_down (silent_of_quiet hsil_t), hdn_d]) htm_all inv_out
+                  (ndRecord inv_out hrun_all done (by simp [flatMap_silent_below (silent_of_quiet hsil_t), hbel_d])) timely
+                  (.inl ⟨by simp [flatMap_silent_below (silent_of_quiet hsil_t), hbel_d, b], by simp [flatMap_silent_up (silent_of_quiet hsil_t), hup_d]⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)
+                  (disp_post.places.after hrun_t (keeps_of_quiet hsil_t))⟩
               · have hst_full : st.owed_len.val = 8 := by have := inv_t.owed_len_le; omega
                 obtain ⟨s_out, es_d, q_out, disp_post⟩ :=
                   discovery_full_dispatch_spec inv_t b f sub env hstart hlt hend hsize hst_full hq_t hcarries hrecog
@@ -423,7 +424,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                 have hrun_all := LinkLayerState.runs_append hrun_t hrun_d
                 have timely (unmissed : q1.nd.missedDeadline = false) (onTime : ¬ Late c q1.nd now1.val) :
                     q_out.nd.missedDeadline = false ∧ ¬ Late c q_out.nd now1.val := by
-                  obtain ⟨hnm1, hnod1⟩ := runs_silent_preserves_not_overdue hrun_t hsil_t unmissed onTime
+                  obtain ⟨hnm1, hnod1⟩ := runs_silent_preserves_not_overdue hrun_t (silent_of_quiet hsil_t) unmissed onTime
                     (owedNsMatched_of_stateInv inv1)
                   exact hst_now ▸ hcl_d hnm1 (hst_now.symm ▸ hnod1)
                 rcases hbel_or with hbel_d | ⟨hbel_nil, hpr_st, hs'_full⟩
@@ -431,9 +432,10 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     (hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
                       fun h => by rw [h, bind_tc_ok]) hdisp').symm
                   exact ⟨.Done, s_out, _, q_out, arrived start hnow1_val (hE0.trans done.symm) (.inl rfl) hrun_all
-                    (by simp [flatMap_silent_above hsil_t, hab_d]) (by simp [flatMap_silent_down hsil_t, hdn_d]) htm_all inv_out
-                    (ndRecord inv_out hrun_all done (by simp [flatMap_silent_below hsil_t, hbel_d])) timely
-                    (.inl ⟨by simp [flatMap_silent_below hsil_t, hbel_d, b], by simp [flatMap_silent_up hsil_t, hup_d]⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
+                    (by simp [flatMap_silent_above (silent_of_quiet hsil_t), hab_d]) (by simp [flatMap_silent_down (silent_of_quiet hsil_t), hdn_d]) htm_all inv_out
+                    (ndRecord inv_out hrun_all done (by simp [flatMap_silent_below (silent_of_quiet hsil_t), hbel_d])) timely
+                    (.inl ⟨by simp [flatMap_silent_below (silent_of_quiet hsil_t), hbel_d, b], by simp [flatMap_silent_up (silent_of_quiet hsil_t), hup_d]⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)
+                    (disp_post.places.after hrun_t (keeps_of_quiet hsil_t))⟩
                 · have hst_pos : st.owed_len > 0#usize := by change 0 < st.owed_len.val; omega
                   have hpr_if : (if st.owed_len > 0#usize then discovery.Link.prune_owed Mem st s1.now else ok st) = ok s_out := by
                     rw [ite_eq_left hst_pos]
@@ -453,22 +455,23 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     (hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
                       fun h => by rw [h, bind_tc_ok]) hdisp').symm
                   exact ⟨.Done, s_out, _, q_out, arrived start hnow1_val (hE0.trans done.symm) (.inl rfl) hrun_all
-                    (by simp [flatMap_silent_above hsil_t, hab_d]) (by simp [flatMap_silent_down hsil_t, hdn_d]) htm_all inv_out
-                    (ndRecord inv_out hrun_all done (by simp [flatMap_silent_below hsil_t, hbel_nil])) timely
-                    (.inr ⟨rfl, howes_ns, by omega, hctrl_nd, by simp [flatMap_silent_below hsil_t, hbel_nil],
-                    by simp [flatMap_silent_up hsil_t, hup_d]⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
+                    (by simp [flatMap_silent_above (silent_of_quiet hsil_t), hab_d]) (by simp [flatMap_silent_down (silent_of_quiet hsil_t), hdn_d]) htm_all inv_out
+                    (ndRecord inv_out hrun_all done (by simp [flatMap_silent_below (silent_of_quiet hsil_t), hbel_nil])) timely
+                    (.inr ⟨rfl, howes_ns, by omega, hctrl_nd, by simp [flatMap_silent_below (silent_of_quiet hsil_t), hbel_nil],
+                    by simp [flatMap_silent_up (silent_of_quiet hsil_t), hup_d]⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)
+                    (disp_post.places.after hrun_t (keeps_of_quiet hsil_t))⟩
           · rw [ho_none hk4 hk6] at hE
             by_cases hkarp : kind = ARP
             · simp only [hkarp, ↓reduceIte] at hE
               have hf_arp : f.payload = .typed _root_.Link.Eth.etherTypeArp (sub.val.map _root_.Link.ofWire) := by rw [hf_typed, hkarp, arp_val]
               rcases LinkLayerArp.arp_frame_spec_kept inv1 b f sub hrec_f hrecog hftag hf_arp with
-                ⟨hfull, harpf_eq⟩ | ⟨_, s', es2, q', harpf_ok, hrun2, hbel2, hab2, hup2, hdn2, htm2, inv', table2, requests2⟩
+                ⟨hfull, harpf_eq⟩ | ⟨_, s', es2, q', harpf_ok, hrun2, hbel2, hab2, hup2, hdn2, htm2, inv', table2, requests2, keeps2⟩
               · rw [harpf_eq] at hE
                 -- Step 1: `if s1.now ≥ s1.due then timers Mem s1 s1.now else ok s1 = ok s_t`
                 have hstep_t : ∃ s_t es_t q_t,
                     (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s_t ∧
                     Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) es_t q_t ∧
-                    (∀ e ∈ es_t, LinkLayerNdRecv.SilentAt c s1.now.val e) ∧
+                    (∀ e ∈ es_t, QuietAt c s1.now.val e) ∧
                     s_t.now = s1.now ∧
                     StateInv c s_t q_t := by
                   by_cases hdue : s1.due ≤ s1.now
@@ -486,14 +489,14 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                 obtain ⟨s_p, es_p, q_p, prune_post⟩ := LinkLayerNdCore.prune_owed_spec inv_t
                 have hpr_raw := prune_post.run
                 have hrun_p := prune_post.runs
-                have hsil_p : ∀ e ∈ es_p, LinkLayerNdRecv.SilentAt c s1.now.val e :=
+                have hsil_p : ∀ e ∈ es_p, QuietAt c s1.now.val e :=
                   fun e he => hs_t_now ▸ prune_post.silent e he
                 have hs_p_now : s_p.now = s1.now := prune_post.now_eq.trans hs_t_now
                 have inv_p := prune_post.inv
                 have hpr_ok : discovery.Link.prune_owed Mem s_t s1.now = ok s_p := by
                   rw [← hs_t_now]; exact hpr_raw
                 have hrun_pre := LinkLayerState.runs_append hrun_t hrun_p
-                have hsil_pre : ∀ e ∈ es_t ++ es_p, LinkLayerNdRecv.SilentAt c s1.now.val e :=
+                have hsil_pre : ∀ e ∈ es_t ++ es_p, QuietAt c s1.now.val e :=
                   fun e he => (List.mem_append.mp he).elim (hsil_t e) (hsil_p e)
                 have rows_t : s_t.neighbours = s.neighbours := by
                   split at htim_ok
@@ -502,18 +505,18 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     rfl
                 have rows_p : s_p.neighbours = s.neighbours :=
                   (prune_owed_step_kept hpr_raw).unchanged.1.trans rows_t
-                obtain ⟨_, asked_pre, table_pre⟩ := LinkNoHangs.runs_arp_record hrun_pre hsil_pre
+                obtain ⟨_, asked_pre, table_pre⟩ := LinkNoHangs.runs_arp_record hrun_pre (silent_of_quiet hsil_pre)
                 rw [start.arp] at asked_pre table_pre
                 have priorArp : ArriveArpRecord c s q s_p q_p :=
                   ArriveArpRecord.of_rows inv inv_p rows_p table_pre (fun _ member => asked_pre.symm ▸ member)
-                have hbel_pre := flatMap_silent_below hsil_pre
-                have hab_pre := flatMap_silent_above hsil_pre
-                have hup_pre := flatMap_silent_up hsil_pre
-                have hdn_pre := flatMap_silent_down hsil_pre
+                have hbel_pre := flatMap_silent_below (silent_of_quiet hsil_pre)
+                have hab_pre := flatMap_silent_above (silent_of_quiet hsil_pre)
+                have hup_pre := flatMap_silent_up (silent_of_quiet hsil_pre)
+                have hdn_pre := flatMap_silent_down (silent_of_quiet hsil_pre)
                 have htm_pre : ∀ e ∈ es_t ++ es_p, (_root_.Link.Calls.rfc c).time e = none ∨
                     (_root_.Link.Calls.rfc c).time e = some s1.now.val := fun e he => (hsil_pre e he).time_eq
                 have timely (unmissed : q1.nd.missedDeadline = false) (onTime : ¬ Late c q1.nd now1.val) :=
-                  runs_silent_preserves_not_overdue hrun_pre hsil_pre unmissed onTime (owedNsMatched_of_stateInv inv1)
+                  runs_silent_preserves_not_overdue hrun_pre (silent_of_quiet hsil_pre) unmissed onTime (owedNsMatched_of_stateInv inv1)
                 rw [htim_ok, Std.bind_ok, hpr_ok, Std.bind_ok] at hE
                 by_cases hsp_full : s_p.owed_len = 8#usize
                 · rw [ite_eq_left hsp_full, Std.bind_ok] at hE
@@ -561,7 +564,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   exact ⟨.Done, s_p, _, q_p, arrived start hnow1_val (hE0.trans hE.symm) (.inl rfl) hrun_pre hab_pre
                     hdn_pre htm_pre inv_p priorArp timely
                     (.inr ⟨rfl, howes_arp, by rw [hsp_full]; decide, hctrl_arp, hbel_pre, hup_pre⟩)
-                    (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
+                    (.inl ⟨f, _, _, hrec_f, hf_typed⟩) (.inl (keeps_of_quiet hsil_pre))⟩
                 · rw [ite_eq_right hsp_full] at hE
                   have hlt8 : s_p.owed_len.val < 8 := by
                     have hne : s_p.owed_len.val ≠ 8 := fun e => hsp_full (UScalar.eq_of_val_eq e)
@@ -590,7 +593,8 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                       obtain ⟨unmissed', onTime'⟩ := timely unmissed onTime
                       exact runs_no_nd_preserves_not_overdue hrun_a hab_a hup_a hdn_a htm_a hno_nd_a
                         unmissed' onTime' (owedNsMatched_of_stateInv inv_p))
-                    (.inl ⟨by rw [List.flatMap_append, hbel_pre, hbel_a]; rfl, by rw [List.flatMap_append, hup_pre, hup_a]; rfl⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
+                    (.inl ⟨by rw [List.flatMap_append, hbel_pre, hbel_a]; rfl, by rw [List.flatMap_append, hup_pre, hup_a]; rfl⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)
+                    (.inl (List.forall_mem_append.mpr ⟨keeps_of_quiet hsil_pre, arp_post.keeps⟩))⟩
               · rw [harpf_ok, Std.bind_ok] at hE
                 have hno_nd_2 := hno_nd_of_arp f _ hrec_f hf_arp q1 q' es2 hrun2 hbel2
                 exact ⟨.Done, s', _, q', arrived start hnow1_val (hE0.trans hE.symm) (.inl rfl) hrun2 hab2 hdn2 htm2 inv'
@@ -598,7 +602,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     rw [start.arp]; exact requests row member at_ stamp⟩
                   (fun unmissed onTime => runs_no_nd_preserves_not_overdue hrun2 hab2 hup2 hdn2 htm2 hno_nd_2 unmissed
                     onTime (owedNsMatched_of_stateInv inv1))
-                  (.inl ⟨hbel2, hup2⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)⟩
+                  (.inl ⟨hbel2, hup2⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩) (.inl keeps2)⟩
             · simp only [hkarp, ↓reduceIte] at hE
               have hne4_v : kind.val ≠ _root_.Link.Eth.etherTypeIPv4 := fun h => hk4 (UScalar.eq_of_val_eq (by rw [h, ipv4_val]))
               have hne6_v : kind.val ≠ _root_.Link.Eth.etherTypeIPv6 := fun h => hk6 (UScalar.eq_of_val_eq (by rw [h, ipv6_val]))

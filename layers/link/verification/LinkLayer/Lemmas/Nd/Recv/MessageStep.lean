@@ -98,8 +98,8 @@ theorem PlaceGiven.learns {c : _root_.Link.Calls.Config} {s : ArrayLink} {q q' :
   | na r s o target => exact (noAdvert r s o target rfl).elim
   | _ => rfl
 
-/-- What the record `es` of a receive of `b` at `t` shows. -/
-structure MessageRead (c : _root_.Link.Calls.Config) (t : Nat) (b : _root_.Link.Bytes)
+/-- What the record `es` of a receive of `b` at `t` shows, from the state `q`. -/
+structure MessageRead (c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) (t : Nat) (b : _root_.Link.Bytes)
     (es : List _root_.Link.Calls.Ev) : Prop where
   below : es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b]
   above : es.flatMap (_root_.Link.Calls.rfc c).above = []
@@ -107,24 +107,48 @@ structure MessageRead (c : _root_.Link.Calls.Config) (t : Nat) (b : _root_.Link.
   down : es.flatMap (_root_.Link.Calls.rfc c).down = []
   time : ∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some t
   clean : ∀ e ∈ es, IsRecvCleanEv t e
+  places : PlacesForHeard (AbsentAfter c q) es
 
 /-- A message between evictions and queued advertisements that take a new link address. -/
-theorem messageRead {c : _root_.Link.Calls.Config} {t : Nat} {b : _root_.Link.Bytes}
+theorem messageRead {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} {t : Nat} {m0 : Bool}
+    {b : _root_.Link.Bytes} {x : Ip6} {after : Option nd.Entry}
     {before rest : List _root_.Link.Calls.Ev} {f : Frame} {ip : IpFields} {icmp : _root_.Link.Bytes}
     {body : Body} {os : List Option'} {declined : Bool} {router : Option Ip6}
-    (kind : ∀ e ∈ before ++ rest, (∃ claim v, e = .evict t claim v) ∨ ∃ sol mac, e = .retargetNa sol mac) :
-    MessageRead c t b (before ++ .nd b f t ip icmp (.accept body os) false declined router :: rest) := by
+    (given : PlaceGiven c q t m0 before q')
+    (kind : ∀ e ∈ before ++ rest, (∃ claim v, TakesFor q.nd.cache x after claim v ∧ e = .evict t claim v) ∨
+      ∃ sol mac, e = .retargetNa sol mac)
+    (named : ip.src = x ∨ ∃ destination, body = .redirect x destination)
+    (order : (∀ e ∈ rest, ∃ sol mac, e = .retargetNa sol mac) ∨ before = [] ∧
+      (∃ destination, body = .redirect x destination) ∧ ∃ claim tail, rest = .evict t claim ip.src :: tail ∧
+        ∀ e ∈ tail, ∃ sol mac, e = .retargetNa sol mac) :
+    MessageRead c q t b (before ++ .nd b f t ip icmp (.accept body os) false declined router :: rest) := by
   have silent : ∀ e ∈ before ++ rest, SilentAt c t e := fun e member => by
-    rcases kind e member with ⟨claim, v, rfl⟩ | ⟨sol, mac, rfl⟩
+    rcases kind e member with ⟨claim, v, _, rfl⟩ | ⟨sol, mac, rfl⟩
     · exact nd_step_silent_of_evict
     · exact nd_step_silent_of_retargetNa
   have clean : ∀ e ∈ before ++ rest, IsRecvCleanEv t e := fun e member => by
-    rcases kind e member with ⟨claim, v, rfl⟩ | ⟨sol, mac, rfl⟩
+    rcases kind e member with ⟨claim, v, _, rfl⟩ | ⟨sol, mac, rfl⟩
     · rfl
     · trivial
   obtain ⟨first, last⟩ := List.forall_mem_append.mp silent
   obtain ⟨cleanFirst, cleanLast⟩ := List.forall_mem_append.mp clean
+  have stay {events : List _root_.Link.Calls.Ev} (moved : ∀ e ∈ events, ∃ sol mac, e = .retargetNa sol mac) :
+      ∀ e ∈ events, KeepsPlaces e := fun e member => by obtain ⟨_, _, rfl⟩ := moved e member; trivial
+  have places : PlacesForHeard (AbsentAfter c q)
+      (before ++ .nd b f t ip icmp (.accept body os) false declined router :: rest) := by
+    rcases order with moved | ⟨rfl, ⟨destination, rfl⟩, claim, tail, rfl, moved⟩
+    · rcases given.place with rfl | ⟨claim, v, rfl⟩
+      · exact .inl (List.forall_mem_cons.mpr ⟨trivial, stay moved⟩)
+      obtain ⟨_, _, taken, same⟩ := (kind _ List.mem_cons_self).resolve_right (by simp)
+      cases same
+      exact .inr ⟨[], [_, _], rest, claim, v, x, rfl, stay moved, ⟨q, .nil rfl, taken.absent⟩, taken.named,
+        .before named⟩
+    · obtain ⟨_, _, taken, same⟩ := (kind _ List.mem_cons_self).resolve_right (by simp)
+      cases same
+      exact .inr ⟨[], [_, _], tail, claim, _, x, rfl, stay moved, ⟨q, .nil rfl, taken.absent⟩, taken.named,
+        .redirected rfl⟩
   exact {
+    places
     below := by
       rw [List.flatMap_append, List.flatMap_cons, flatMap_silent_below first, flatMap_silent_below last]; rfl
     above := by

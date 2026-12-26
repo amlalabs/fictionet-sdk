@@ -240,8 +240,8 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       intro hinc e he
       have hret_nil : es_ret = [] := hinc_ret (by rw [hpl_entry]; exact hinc)
       rw [hret_nil, List.append_nil] at he
-      obtain ⟨a, _, ⟨cl, h⟩ | ⟨_, h⟩⟩ := hsil_col e he
-      · exact Or.inr ⟨cl, a, h⟩
+      obtain ⟨_, a, _, ⟨_, _, h⟩ | ⟨_, h⟩⟩ := hsil_col e he
+      · exact Or.inr ⟨_, a, h⟩
       · exact Or.inl ⟨a, h⟩
     have htail_no_ev : ∀ e ∈ (es_col ++ es_ret).tail, ¬ ∃ cl a, e = .evict s.now.val cl a := by
       intro e he

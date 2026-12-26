@@ -73,7 +73,7 @@ theorem timers_loop1_spec {c : _root_.Link.Calls.Config} (k : Nat) {s : ArrayLin
 structure TimersSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.timers Mem s s.now = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
-  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  silent : (∀ e ∈ es, QuietAt c s.now.val e)
   now_eq : s'.now = s.now
   routers_live : (∀ r ∈ s'.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
   fields_kept : (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
@@ -124,7 +124,7 @@ theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
     have hj2 : j < 2 := by rw [n3.nd.routers.property] at hj; exact hj
     exact hs2_now ▸ hlive3 j hj2 (Nat.zero_le _) _ (List.getElem?_eq_getElem hj) hnz
   have hruns_all := runs_append hruns0 (runs_append hruns1 hruns2)
-  have hsil_all : ∀ e ∈ es0 ++ (es1 ++ es2), SilentAt c s.now.val e :=
+  have hsil_all : ∀ e ∈ es0 ++ (es1 ++ es2), QuietAt c s.now.val e :=
     fun e he => (List.mem_append.mp he).elim (hsil0 e)
       (fun h => (List.mem_append.mp h).elim (fun h1 => hs1_now ▸ hsil1 e h1) (fun h2 => hs2_now ▸ hsil2 e h2))
   have hinv' : StateInv c s' q3 :=
@@ -141,7 +141,7 @@ theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
      by dsimp only [s']; rw [hn3_eq, hs2_eq, hs1_eq],
      by dsimp only [s']; rw [hn3_eq, hs2_eq, hs1_eq],
      by dsimp only [s']; rw [hn3_eq, hs2_eq, hs1_eq],
-     owed_up_len_le_of_silent_runs inv hinv' hruns_all hsil_all,
+     owed_up_len_le_of_silent_runs inv hinv' hruns_all (silent_of_quiet hsil_all),
      ⟨by dsimp only [s']; rw [hn3_eq, hs2_eq, hs1_eq],
       by dsimp only [s']; rw [hn3_eq, hs2_eq, hs1_eq],
       by dsimp only [s']; rw [hn3_eq, hs2_eq, hs1_eq],

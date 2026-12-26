@@ -141,7 +141,7 @@ theorem resolve6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       · obtain ⟨s1, es1, q1, timers_post⟩ := timers_spec inv
         have ht := timers_post.run
         have hr := timers_post.runs
-        have hs := timers_post.silent
+        have hs := silent_of_quiet timers_post.silent
         have hnow1 := timers_post.now_eq
         obtain ⟨-, -, -, -, -, -, keptRs⟩ := timers_post.fields_kept
         have hinv1 := timers_post.inv

@@ -28,6 +28,7 @@ structure RouterAdvertisedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink
       (_root_.Link.Calls.rfc c).time e = some s.now.val)
   clean : (∀ e ∈ es, IsRecvCleanEv s.now.val e)
   inv : StateInv c s' q'
+  places : PlacesForHeard (AbsentAfter c q) es := by exact .inl (by simp [KeepsPlaces])
 
 /-- Refinement of `discovery.Link.router_advertised` against
 `Step.nd (.accept (.ra ...) os)`. -/
@@ -329,7 +330,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
     have haux : ∀ {qa qb : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev},
         Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) es qb →
         (∀ e ∈ es,
-          (∃ cl a, a ≠ ip6Of env.source ∧ e = .evict s.now.val cl a) ∨
+          (∃ cl a, TakesFor q.nd.cache (ip6Of env.source) after cl a ∧ e = .evict s.now.val cl a) ∨
           (∃ sol mac, e = .retargetNa sol mac)) →
         qb.nd.routers = qa.nd.routers ∧ qb.nd.dest = qa.nd.dest ∧ qb.nd.vars = qa.nd.vars ∧
         qb.nd.ras = qa.nd.ras ∧ qb.nd.retransChangedAt = qa.nd.retransChangedAt ∧ qb.nd.routerTold = qa.nd.routerTold ∧
@@ -698,6 +699,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       down_nil := read.down,
       time_ok := read.time,
       clean := read.clean,
+      places := read.places,
       inv := inv_fin }⟩
   rw [hs1_now] at hrl2_ok
   exact (LinkEffect.router_advertised_effect Mem s s.now env rd s_fin).mpr (.advertised

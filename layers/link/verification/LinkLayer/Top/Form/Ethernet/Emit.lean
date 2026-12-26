@@ -126,8 +126,8 @@ theorem linkConfig_build_emit_unsent_preserving {c₀ : _root_.Link.Calls.Config
     {l es_all : List LinkConfigEv} {h : LinkCrossed} {now : U64}
     {s' : ArrayLink} {Core : ArrayLink → _root_.Link.Calls.State → Prop}
     {Kept : ArrayLink → List LinkConfigEv → Prop}
-    (finish : ∀ {s'' cs h' mid events after},
-      FinishLinkConfigPost c₀ s' s'' (l ++ es_all) cs now h h' mid events after →
+    (finish : ∀ {s'' cs h' mid own events after},
+      FinishLinkConfigPost c₀ s' s'' (l ++ es_all) cs now h h' mid own events after →
       Core s'' mid → Kept s'' ((l ++ es_all) ++ events.map .normal))
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (hrel' : LinkConfigRel c₀ s' (l ++ es_all) h)

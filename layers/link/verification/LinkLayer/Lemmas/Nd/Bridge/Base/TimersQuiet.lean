@@ -301,7 +301,7 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} (m : 
 structure TimersQuiescentFullPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.timers Mem s s.now = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
-  silent : (∀ e ∈ es, LinkLayerNdRecv.SilentAt c s.now.val e)
+  silent : (∀ e ∈ es, QuietAt c s.now.val e)
   now_eq : s'.now = s.now
   addresses_len_eq : s'.addresses_len = s.addresses_len
   neighbours_eq : s'.neighbours = s.neighbours
@@ -365,7 +365,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
   subst s2_spec
   obtain ⟨n3, es3, q3, loop2⟩ := timers_loop2_spec 2 loop1.inv 0#usize (by decide) rfl
   have hl2 := loop2.run
-  have notice_mono := owed_up_len_le_of_silent_runs loop1.inv loop2.inv loop2.runs loop2.silent
+  have notice_mono := owed_up_len_le_of_silent_runs loop1.inv loop2.inv loop2.runs (silent_of_quiet loop2.silent)
   have hn3_fields : n3.nd.own = s2.nd.own ∧ n3.nd.own_len = s2.nd.own_len ∧
       n3.nd.cache = s2.nd.cache ∧ n3.nd.retrans_ms = s2.nd.retrans_ms ∧
       n3.nd.reachable_ms = s2.nd.reachable_ms := by

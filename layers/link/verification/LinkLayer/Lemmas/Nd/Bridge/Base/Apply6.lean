@@ -278,7 +278,7 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
       (Machines.Rfc.Runs (fun x => x = q_app) (_root_.Link.Calls.Step c) es q' ∨
           LinkLayerNdCore.Apply6Refusal c s q addr after q.nd.missedDeadline s' es q') ∧
       (∀ e ∈ es,
-        (∃ cl a, a ≠ ip6Of addr ∧ e = .evict s.now.val cl a) ∨
+        (∃ cl a, TakesFor q.nd.cache (ip6Of addr) after cl a ∧ e = .evict s.now.val cl a) ∨
         (∃ sol mac, e = .retargetNa sol mac)) ∧
       (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a) ∧
       (((after = none ∨ ∃ nb ∈ s.nd.cache.val, nb.address = addr) →
@@ -342,7 +342,7 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
       | Incomplete => obtain ⟨nb, hnb, hna, _, _⟩ := hact_ex en ha (Or.inl hrc); exact absurd hna (habs nb hnb)
       | Delay => obtain ⟨nb, hnb, hna, _, _⟩ := hact_ex en ha (Or.inr (Or.inl hrc)); exact absurd hna (habs nb hnb)
       | Probe => obtain ⟨nb, hnb, hna, _, _⟩ := hact_ex en ha (Or.inr (Or.inr hrc)); exact absurd hna (habs nb hnb)
-    obtain ⟨s', es, q', happ, hs'_eq, hpost, hruns, hsil, ⟨_, htail⟩, hinv'⟩ :=
+    obtain ⟨s', es, q', happ, hs'_eq, hpost, hruns, hsil, ⟨_, htail, unlearned⟩, hinv'⟩ :=
       LinkLayerNdCore.apply6_spec inv addr after actions confirmed q.nd.missedDeadline hm
         haddr_nz haddr_nm hafter_lb
         ⟨(fun h => by rw [hsol_none] at h; cases h), (fun h => by rw [hsol_none] at h; cases h)⟩
@@ -409,7 +409,10 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
       exact ⟨hnm.routers, hnm.dests, hnm.generation, hpost.owed_len_le,
         fun hq_s ha_r => apply6_preserves_quiescent inv addr after hs'_eq hpost hq_s ha_r⟩
     · intro e he
-      exact (hsil e he).2.imp_left (·.evicts hsol_none)
+      refine (hsil e he).2.imp_left fun room => ?_
+      obtain ⟨cl, a, other, named, taken⟩ := room.evicts hsol_none
+      exact ⟨cl, a, ⟨other, named, cache_none_of_absent inv addr room.1,
+        fun forgot => by simp [unlearned forgot] at he⟩, taken⟩
   · -- `addr = 0#u128 ∨ addr.val / 2 ^ 120 = 0xff`: then `after = none`!
     have hafter_none : after = none := by
       cases ha : after with
@@ -639,7 +642,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
           (_root_.Link.Calls.Step c) es q' ∨
           LinkLayerNdCore.Apply6Refusal c s q addr after q.nd.missedDeadline s' es q') ∧
       (∀ e ∈ es,
-        (∃ cl a, a ≠ ip6Of addr ∧ e = .evict s.now.val cl a) ∨
+        (∃ cl a, TakesFor q.nd.cache (ip6Of addr) after cl a ∧ e = .evict s.now.val cl a) ∨
         (∃ sol mac, e = .retargetNa sol mac)) ∧
       (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a) ∧
       (((after = none ∨ ∃ nb ∈ s.nd.cache.val, nb.address = addr) →
@@ -745,7 +748,11 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
         exact Or.inl h
       · exfalso
         exact h.fresh nb0 (by rw [hs1_cache]; exact hnb0) hnb0a
-    · intro e he; rw [← hs1_now]; exact h5 e he
+    · intro e he
+      have taken := h5 e he
+      simp only [hq1] at taken
+      rw [← hs1_now]
+      exact taken
     · intro e he; rw [← hs1_now]; exact h6 e he
     · rw [← hs1_cache]; exact h7
 

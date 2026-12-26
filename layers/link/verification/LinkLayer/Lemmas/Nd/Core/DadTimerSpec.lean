@@ -42,7 +42,7 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 structure DadTimerSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (at' : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.dad_timer Mem s s.now at' = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
-  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  silent : (∀ e ∈ es, QuietAt c s.now.val e)
   frame : s' = { s with
       nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
       owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due }
@@ -144,7 +144,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
       · simp only [Bool.and_eq_true, beq_iff_eq] at hxp ⊢; exact ⟨hxp.1, trivial⟩
       · exact hxp
     refine ⟨s', [.dadEnd s.now.val (ip6Of o.address)], q', hdad_exec, runs_single_step hstep,
-      fun e he => by simp at he; subst he; exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩,
+      fun e he => by simp at he; subst he; exact ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, trivial⟩,
       hs'_keep, ?_, ?_, ?_⟩
     · intro j hj hne; rw [hs'_nd]; dsimp only; rw [ht1_val, List.getElem?_set_ne (Ne.symm hne)]
     · intro o' ho' hst'; rw [hs'_nd] at ho'; dsimp only at ho'
@@ -280,7 +280,7 @@ structure TimersLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
        s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
        s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
-  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  silent : (∀ e ∈ es, QuietAt c s.now.val e)
   frame : s' = { s with
       nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
       owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due }
@@ -313,7 +313,7 @@ theorem timers_loop0_spec {c : _root_.Link.Calls.Config} :
           let b ← match o.state with | .Tentative => ok true | .Assigned => ok false | .Duplicate => ok false
           if b && (o.deadline <= s.now) then discovery.Link.dad_timer Mem s s.now at' else ok s) = ok s1 ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 ∧
-        (∀ e ∈ es1, SilentAt c s.now.val e) ∧
+        (∀ e ∈ es1, QuietAt c s.now.val e) ∧
         s1 = { s with
           nd := { s.nd with own := s1.nd.own, generation := s1.nd.generation }
           owed_up := s1.owed_up, owed_up_len := s1.owed_up_len, due := s1.due } ∧
@@ -406,7 +406,7 @@ structure TimersLoop2SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
     (r : Usize) (out : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.timers_loop2 Mem s s.now r = ok (LinkLayerNdBridge.timerLinkFields out)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
-  silent : (∀ e ∈ es, SilentAt c s.now.val e)
+  silent : (∀ e ∈ es, QuietAt c s.now.val e)
   frame : out = { s with
     nd := { s.nd with
       routers := out.nd.routers
@@ -459,7 +459,7 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
             discovery.Link.routers_changed Mem { s with nd := n } 1#u64
           else ok s) = ok s1 ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 ∧
-        (∀ e ∈ es1, SilentAt c s.now.val e) ∧
+        (∀ e ∈ es1, QuietAt c s.now.val e) ∧
         s1 = { s with
           nd := { s.nd with
             routers := s1.nd.routers
@@ -647,7 +647,7 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
           dsimp only [q1]; rw [state_at_self q s.now.val inv.clock_eq]
         have hch_frame := notice.frame
         refine ⟨s_ch, [.routerExpires s.now.val (ip6Of rt.address) d], _, ?_, runs_single_step hstep,
-          fun e he => by simp at he; subst he; exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, ?_, ?_, ?_, notice.len_le_max, ?_,
+          fun e he => by simp at he; subst he; exact ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, trivial⟩, ?_, ?_, ?_, notice.len_le_max, ?_,
           notice.stateInv hinv_r⟩
         · rw [ite_eq_left_of_eq_true _ _ (eq_true hcond_t)]
           simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair, hsl2]

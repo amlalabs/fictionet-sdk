@@ -69,14 +69,14 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
       (∀ e ∈ es, Apply6SilentEvent c s address actions.solicit e) ∧
       ((∀ en, after1 = some en → en.reach = .Incomplete → ∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨
         (∃ cl a, e = .evict s.now.val cl a)) ∧
-       (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a)) ∧
+       (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a) ∧ (after1 = none → es = [])) ∧
       StateInv c s' q' := by
   obtain ⟨h12⟩ := apply6_step12 inv address after1 actions confirmed m hm haddr_nz hnu hkeep
   cases after1 with
   | none =>
     obtain ⟨s', es, q', hrun, hshape, hpost, hruns, rfl, hinv'⟩ :=
       apply6_none_branch inv address actions confirmed m hm haddr_nz hsol_reach h12 observed hquiet
-    exact ⟨s', [], q', hrun, hshape, hpost, Or.inl hruns, by simp, ⟨(fun _ h => by cases h), by simp⟩, hinv'⟩
+    exact ⟨s', [], q', hrun, hshape, hpost, Or.inl hruns, by simp, ⟨(fun _ h => by cases h), by simp, fun _ => rfl⟩, hinv'⟩
   | some en =>
     by_cases hfresh : h12.at0 = 8#usize
     · have h08 : h12.at0.val = 8 := by rw [hfresh]; rfl
@@ -175,7 +175,7 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
           obtain ⟨s', es, q', hrun, hshape, hpost, hruns, hsil, ⟨hinc_ev, htail⟩, hinv'⟩ :=
             apply6_finish inv address en actions confirmed m observed hm haddr_nz haddr_nm h12 hpre
           exact ⟨s', es, q', hrun, hshape, hpost, Or.inl hruns, hsil,
-            ⟨fun en' heq hrc => by cases heq; exact hinc_ev hrc, htail⟩, hinv'⟩
+            ⟨fun en' heq hrc => by cases heq; exact hinc_ev hrc, htail, by simp⟩, hinv'⟩
       · -- `v.val = 8`: cache full for this claim!
         have hv_eq8 : v = 8#usize := UScalar.eq_of_val_eq (by have : (8#usize).val = 8 := rfl; omega)
         rw [hv_eq8] at hv
@@ -211,7 +211,7 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
       obtain ⟨s', es, q', hrun, hshape, hpost, hruns, hsil, ⟨hinc_ev, htail⟩, hinv'⟩ :=
         apply6_finish inv address en actions confirmed m observed hm haddr_nz haddr_nm h12 hpre
       exact ⟨s', es, q', hrun, hshape, hpost, Or.inl hruns, hsil,
-        ⟨fun en' heq hrc => by cases heq; exact hinc_ev hrc, htail⟩, hinv'⟩
+        ⟨fun en' heq hrc => by cases heq; exact hinc_ev hrc, htail, by simp⟩, hinv'⟩
 
 
 end LinkLayerNdCore

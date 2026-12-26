@@ -59,6 +59,7 @@ structure SolicitedAssignedBranchPost (c : _root_.Link.Calls.Config) (s : ArrayL
       (_root_.Link.Calls.rfc c).time e = some s.now.val)
   clean : (∀ e ∈ es, IsRecvCleanEv s.now.val e)
   inv : StateInv c s' q'
+  places : PlacesForHeard (AbsentAfter c q) es := by exact .inl (by simp [KeepsPlaces])
 
 theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (fresh : NoExpiredAnycast s)
@@ -168,7 +169,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
     have haux : ∀ {qa qb : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev},
         Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) es qb →
         (∀ e ∈ es,
-          (∃ cl a, a ≠ ip6Of env.source ∧ e = .evict s.now.val cl a) ∨
+          (∃ cl a, TakesFor q.nd.cache (ip6Of env.source) after cl a ∧ e = .evict s.now.val cl a) ∨
           (∃ sol mac, e = .retargetNa sol mac)) →
         qb.nd.own = qa.nd.own := by
       intro qa qb es hr hk
@@ -185,15 +186,9 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
         · replace hst := LinkStep.retargetNa_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
     cases declined <;> simpa [_root_.Link.Calls.NdState.observe, _root_.Link.Calls.NdState.setObservedEntry,
       _root_.Link.Calls.NdState.setEntry] using haux observationRun hkind1
-  have hkind1' : ∀ e ∈ es1,
-      (∃ cl a, e = .evict s.now.val cl a) ∨
-      (∃ s0 mac, e = .retargetNa s0 mac) := by
-    intro e he
-    rcases hkind1 e he with ⟨cl, a, _, rfl⟩ | ⟨s0, mac, rfl⟩
-    · exact Or.inl ⟨cl, a, rfl⟩
-    · exact Or.inr ⟨s0, mac, rfl⟩
   obtain ⟨given, rest, q0, rfl, place, source, retargets, run⟩ := place_first inv.clock_eq hm0 marked
-    (marked_of_late_observed inv fresh hm0_mono marked (hns_eq ▸ nsLearn_reach)) hkind1 once
+    (marked_of_late_observed inv fresh hm0_mono marked (hns_eq ▸ nsLearn_reach))
+    (fun e member => (hkind1 e member).imp_left fun ⟨claim, v, taken, h⟩ => ⟨claim, v, taken.other, h⟩) once
     (fun d => (hdeclined d).2) observationRun
   let learned : _root_.Link.Calls.NdState := q0.nd.observe s.now.val ip.src
     (_root_.Link.Nd.Host.nsLearn ip.src (_root_.Link.Calls.slla os) (q0.nd.cache ip.src)) declined
@@ -219,8 +214,8 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
     place.learns (b := b) (f := f) inv hcarries hrecog hident hnlb hnmc (by simp) hrec
       (by simp [_root_.Link.Calls.NdState.tentative, hta.1]) (by simp)
       accepts enabled
-  have read : MessageRead c s.now.val b (given ++ .nd b f s.now.val ip icmp
-      (.accept (.ns (ip6Of target)) os) false declined :: rest) := messageRead hkind1'
+  have read : MessageRead c q s.now.val b (given ++ .nd b f s.now.val ip icmp
+      (.accept (.ns (ip6Of target)) os) false declined :: rest) := messageRead place hkind1 (.inl hip_src) (.inl retargets)
   -- Step 2: `na_reply`
   obtain ⟨reply, hrep_ok, hrep_eq⟩ :=
     na_reply_ok false s1.address env.source env.destination target o.anycast false true
@@ -358,7 +353,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
       run := hrun_full
       runs := runs_append place.runs (runs_append (runs_single (learns hacc (by simp [learned, place.ipv6Disabled]))) ?_)
       below_eq := read.below, above_nil := read.above, up_nil := read.up, down_nil := read.down
-      time_ok := read.time, clean := read.clean, inv := inv3 }⟩
+      time_ok := read.time, clean := read.clean, places := read.places, inv := inv3 }⟩
     simpa [learned] using lifted
   -- Step 3: Case split on unspecified source vs unicast source
   by_cases hsrc0 : env.source = 0#u128
@@ -485,6 +480,6 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
           run := hrun_full
           runs := runs_append place.runs (runs_append (runs_single (learns accepts (by simp [learned, place.ipv6Disabled]))) run)
           below_eq := read.below, above_nil := read.above, up_nil := read.up, down_nil := read.down
-          time_ok := read.time, clean := read.clean, inv := inv1 }⟩
+          time_ok := read.time, clean := read.clean, places := read.places, inv := inv1 }⟩
 
 end LinkLayerNdRecv
