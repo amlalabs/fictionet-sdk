@@ -161,7 +161,7 @@ theorem quiet_step (rests : TestsRest now owed a) (reached : min now.val (U64.ma
 theorem fail_due_arp {t : U64} (rests : TestsRest now owed a) (run : Link.fail_due_arp Mem a t = ok b) :
     TestsRest now owed b :=
   fail_due_arp_preserves (P := TestsRest now owed)
-    (fun {_ _ _ _ _ places} rests queued => rests.step (.queue_up queued (fun _ => up_capacity_places places) nofun))
+    (fun {_ _ _ _ _ places} rests queued => rests.step (.queue_up queued (fun _ => up_capacity_places places) (by nofun)))
     (fun rests _ _ _ => rests.unread) rests run
 
 end TestsRest
@@ -274,7 +274,8 @@ theorem of_pull {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {cl
   · obtain ⟨_, _, _, post⟩ := LinkLayerNdBridge.timers_quiescent_full inv
     obtain rfl := Library.ok_inj (post.run.symm.trans timers)
     refine ⟨(timers_step_kept timers).ready ready.unread, ?_, fun _ _ => trivial⟩
-    rw [show callClock now timed = timed.now.val by unfold callClock; rw [post.now_eq]; exact Nat.max_eq_right moved.ge]
+    unfold callClock
+    rw [Nat.max_eq_right (by rw [post.now_eq]; exact moved.ge)]
     exact post.quiescent.1
   · rename_i early
     obtain rfl := Library.ok_inj timers
@@ -286,8 +287,7 @@ theorem of_pull {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {cl
 theorem of_untested (ready : LinkReady a)
     (none_ : ∀ i < a.nd.own_len.val, ∀ own, a.nd.own.val[i]? = some own → own.state = .Assigned) :
     TestsRest now True a :=
-  ⟨ready, fun i inside own read tentative => by rw [none_ i inside own read] at tentative; cases tentative,
-    fun _ _ => trivial⟩
+  ⟨ready, fun i inside own read tentative => nomatch (none_ i inside own read).symm.trans tentative, fun _ _ => trivial⟩
 
 /-- Once nothing is queued, no address is reported. -/
 theorem emptied (rests : TestsRest now owed a) (empty : a.owed_up_len = 0#usize) : TestsRest now False a :=
