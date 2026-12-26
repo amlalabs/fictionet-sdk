@@ -128,7 +128,9 @@ theorem apply6_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Sta
       have serial := resolution_for_state Mem place.allocation
       have post := finish_apply6_cache_update place.finish
       have kept : LinkRecord.Keeps [.resolutionSerial] s resolved := by frame_same [serial]
-      refine .of_row read (by rw [post.cache_set, kept.nd_cache]) (changed _ rfl rfl rfl ?_) (kept.trans post.keeps).mono
+      have written := post.cache_set
+      rw [kept.nd_cache] at written
+      refine .of_row read written (changed _ rfl rfl rfl ?_) (kept.trans post.keeps).mono
         (post.owed_len_le.trans_eq (by rw [kept.owed_len]))
         ((finish_apply6_known_le place.finish (by rw [kept.owed_start]; exact inv.owed_start_lt)
           (by rw [kept.owed_len]; exact inv.owed_len_le)).trans_eq

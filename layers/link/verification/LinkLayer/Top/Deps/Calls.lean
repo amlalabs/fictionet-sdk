@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.ResCap.Prepare
 import LinkLayer.Effect.Address4
 import LinkLayer.Effect.Header
 import LinkLayer.Inv.State.Invariant

@@ -14,7 +14,6 @@ import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Progress.OnTime
 import LinkLayer.Lemmas.Progress.Weight
 import LinkLayer.Lemmas.StationSend
-import LinkLayer.Lemmas.ResCap.Nd
 import LinkLayer.Lemmas.WakeProgress.DadTimer
 import LinkLayer.Lemmas.WakeProgress.NeighbourTimer
 import LinkLayer.Lemmas.WakeProgress.Rank
@@ -22,7 +21,7 @@ import LinkLayer.Effect.Constants
 
 /-! # Progress rank, quiet non-overdue, and wake-step progress for `Link<Arrays>`
 
-This file: `timers_loop2_rank_post`, `timers_rank_post`, `timers_preserves_resolution_capacity`, `timers_rank_le`, `goodKnownCount`, `badKnownNoCacheCount`, and more. -/
+This file: `timers_loop2_rank_post`, `timers_rank_post`, `timers_rank_le`, `goodKnownCount`, `badKnownNoCacheCount`, and more. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerProgress
@@ -267,13 +266,6 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       hn3_own.2.2.1, hn3_own.2.2.2.1,
       hn3_rs.1,
       hn3_rs.2.1, hn3_rs.2.2.1, hn3_rs.2.2.2.1, hn3_rs.2.2.2.2⟩
-
-/-- The timer pass leaves a slot reserved for each incomplete resolution. -/
-theorem timers_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (run : discovery.Link.timers Mem s s.now = ok s') (cap : ResolutionCapacity s) :
-    ResolutionCapacity s' :=
-  (timers_preserves_resCapInv ⟨cap, inv.cache_nodup, inv.upward_notices_le⟩ run).1
 
 /-- `discovery.Link.timers` never increases `wakeRank`. -/
 theorem timers_rank_le {c : _root_.Link.Calls.Config} {s : ArrayLink}
