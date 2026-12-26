@@ -95,6 +95,9 @@ theorem step_owed {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q
     left
     cases dropped <;> simp only [_root_.Link.Calls.Step, StepOwn] at step <;> grind [State.at]
   | arpResolutionFailed => obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := step; exact .inl (List.mem_append_left _ old)
+  | nsEnds =>
+    obtain ⟨-, -, -, -, -, -, _, -, _, -, ⟨-, -, rfl⟩ | ⟨-, rfl⟩⟩ := step
+    exacts [.inl (List.mem_append_left _ old), .inl old]
   | resolve => obtain ⟨-, -, -, -, -, -, -, -, -, _, -, rfl⟩ := step; left; dsimp only; exact act_keeps old
   | send6 =>
     obtain ⟨-, -, -, -, -, -, -, -, _, -, step⟩ := step
@@ -145,7 +148,7 @@ private theorem nud_cools {ev : Event} {router : Option Ip6} (sent : ∀ k, ev =
           refine .inr ⟨?_, fails failed⟩
           simp only [failed, Bool.true_and, Bool.not_eq_true] at room
           cases ev <;> simp [NdState.act, NdState.setEntry, pushOwedUp, room, List.contains_iff_mem.mp failed]
-        · left; cases ev <;> simpa [is] using cools
+        · left; cases ev <;> simpa [is, NdState.act, NdState.setEntry] using cools
       · intro cools; left; cases ev <;> exact cools
   have passed : (n.passedNud c t b ev).failedUntil = (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev).failedUntil ∧
       (n.passedNud c t b ev).owedUp = (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev).owedUp := by
@@ -153,7 +156,8 @@ private theorem nud_cools {ev : Event} {router : Option Ip6} (sent : ∀ k, ev =
   rw [← passed.1, ← passed.2] at applied
   unfold NdState.afterNud at cools ⊢
   dsimp only at cools ⊢
-  split at cools
+  revert cools
+  split <;> intro cools
   · have same : ((n.passedNud c t b ev).tell c.maxOwedUp router).failedUntil = (n.passedNud c t b ev).failedUntil := by
       unfold NdState.tell; split <;> rfl
     exact (applied (same ▸ cools)).imp_right (.imp_left tell_keeps)
@@ -172,7 +176,7 @@ theorem step_cooled6 {c : Config} {q q' : State} {e : Ev} (step : _root_.Link.Ca
     obtain ⟨-, when_, -, _, -, -, rfl⟩ := step
     refine nud_cools (fun k is => ?_) cools
     subst is
-    simpa using when_
+    exact (show k = _ ∧ _ by simpa using when_).1
   | ns => obtain ⟨-, -, -, -, -, -, -, _, -, rfl⟩ := step; exact .inl cools
   | _ => exact .inl ((NoNewLookup.of_step step nofun nofun told).cools cools)
 
@@ -208,9 +212,10 @@ structure LookupFailed (c : Config) (log : List LinkEvent) (x : LinkHost) (hop :
   told : .unreachable hop ∈ x.state.nd.owedUp ∨ ∃ e ∈ log, .unreachable hop ∈ (linkForm c).up e
   asked : c.bareIp = false ∧ ∃ wire, .frame wire ∈ (linkForm c).madeDown log ∧ AskedIn wire hop
 
-/-- What Link owes IP it still owes after an event of its record, or the event handed it up. -/
-private theorem link_owed {c : Config} {q q' : LinkHost} {e : LinkEvent} (step : LinkStep c q e q') {u : Up}
-    (old : u ∈ q.state.nd.owedUp) : u ∈ q'.state.nd.owedUp ∨ u ∈ (linkForm c).up e := by
+/-- A notice that Link owes IP it still owes after an event of its record, or the event handed it up. -/
+private theorem link_owed {c : Config} {q q' : LinkHost} {e : LinkEvent} (step : LinkStep c q e q') {hop : _root_.Link.Bytes}
+    (old : .unreachable hop ∈ q.state.nd.owedUp) :
+    .unreachable hop ∈ q'.state.nd.owedUp ∨ .unreachable hop ∈ (linkForm c).up e := by
   cases e with
   | rule => obtain ⟨-, _, step, rfl⟩ := step; exact step_owed step old
   | address4 | address6 =>
@@ -273,9 +278,8 @@ theorem cooled_hop6 {c : Config} {log : List LinkEvent} {x : LinkHost}
     | rule | address4 | address6 =>
       obtain ⟨_, stepped, rfl⟩ : ∃ state, _root_.Link.Calls.Step (q.settings c) q.state _ state ∧
           q' = { q with state } := by first | exact step.2 | exact step
-      have told : ∀ why dropped, _ ≠ _root_.Link.Calls.Ev.deviceRefusedOwn why dropped := by
-        first | exact nofun | exact fun why dropped is => none_ why dropped (by simp [is])
-      rcases step_cooled6 stepped told cools with was | ⟨owed, counted⟩
+      rcases step_cooled6 stepped (by first | exact nofun | exact fun why dropped is => none_ why dropped (by simp [is])) cools
+        with was | ⟨owed, counted⟩
       · exact old was
       · obtain ⟨ether, wire, made, asks⟩ := solicited_made ran earlier plain counted
         exact ⟨.inl owed, made_more _ ⟨ether, wire, made, .inr asks⟩⟩
