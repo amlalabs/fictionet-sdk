@@ -58,14 +58,14 @@ private theorem Stood.away4 (stood : Stood codeOffsets s n state m g r) {destina
     cases a with
     | V4 octets =>
       obtain rfl : destination = core.num.U32.from_be_bytes octets :=
-        UScalar.eq_equiv_bv_eq.mpr (AddressesRoutes.Address.v4.inj address)
+        (UScalar.eq_equiv_bv_eq _ _).mpr (AddressesRoutes.Address.v4.inj address)
       exact away4_of_good good
     | V6 => cases address
   · have far := tcp_source stood.with_.reached.crossed (List.mem_filterMap.mpr ⟨_, came_, rfl⟩)
     cases ends : datagram.endpoints with
     | V4 a =>
       rw [ends] at source far
-      obtain rfl : a = destination := UScalar.eq_equiv_bv_eq.mpr (AddressesRoutes.Address.v4.inj source)
+      obtain rfl : a = destination := (UScalar.eq_equiv_bv_eq _ _).mpr (AddressesRoutes.Address.v4.inj source)
       exact ⟨by simpa [unspecifiedSource, AddressesRoutes.thisNetwork4] using specified, far⟩
     | V6 => rw [ends] at source; cases source
 
@@ -79,14 +79,14 @@ private theorem Stood.away6 (stood : Stood codeOffsets s n state m g r) {destina
     | V4 => cases address
     | V6 octets =>
       obtain rfl : destination = core.num.U128.from_be_bytes octets :=
-        UScalar.eq_equiv_bv_eq.mpr (AddressesRoutes.Address.v6.inj address)
+        (UScalar.eq_equiv_bv_eq _ _).mpr (AddressesRoutes.Address.v6.inj address)
       exact away6_of_good good
   · have far := tcp_source stood.with_.reached.crossed (List.mem_filterMap.mpr ⟨_, came_, rfl⟩)
     cases ends : datagram.endpoints with
     | V4 => rw [ends] at source; cases source
     | V6 a =>
       rw [ends] at source far
-      obtain rfl : a = destination := UScalar.eq_equiv_bv_eq.mpr (AddressesRoutes.Address.v6.inj source)
+      obtain rfl : a = destination := (UScalar.eq_equiv_bv_eq _ _).mpr (AddressesRoutes.Address.v6.inj source)
       refine ⟨fun zero => ?_, far⟩
       obtain rfl : a = 0#u128 := UScalar.eq_of_val_eq zero
       exact absurd specified (by decide)
