@@ -79,7 +79,7 @@ private theorem sending6_stale_helper {c : _root_.Link.Calls.Config}
   have hruns_post := hruns_post.resolve_right (fun refused => refused.fresh nb hrow.1 hrow.2)
   have hnud_rfc : _root_.Link.Nd.Host.nudStep (some (readEntry nb.entry)) (.send (readEntry nb.entry).isRouter) =
       (some (readEntry { nb.entry with reach := .Delay }), []) := by
-    rcases nb with ⟨a, _, ⟨rc, lk, rt⟩, _, _, _, _, _, _⟩; dsimp only at hrc; subst hrc
+    rcases nb with ⟨a, ⟨rc, lk, rt⟩, _, _, _, _, _, _, _⟩; dsimp only at hrc; subst hrc
     cases rt <;> rfl
   have hqsend_eq : apply6QBase s1 q_d address after1 nd.NO_ACTIONS discovery.Confirmed.No m =
       (let r := _root_.Link.Nd.Host.nudStep (some (readEntry nb.entry)) (.send (readEntry nb.entry).isRouter)
@@ -122,7 +122,7 @@ private theorem sending6_timer_step (s1 : ArrayLink) (n : nd.Neighbour6) (now : 
     (if n.entry.reach = .Reachable then
       (do let self2 ← discovery.Link.neighbour_timer Mem s1 now n; K self2)
      else K s1) := by
-  rcases n with ⟨a, _, ⟨rc, lk, rt⟩, sn, dl, st, fl, wn, ln⟩
+  rcases n with ⟨a, ⟨rc, lk, rt⟩, sn, dl, st, fl, wn, sp, cf⟩
   cases rc <;> cases wn <;> simp_all [Std.bind_ok]
 
 /-- The second half of `sending6`, from the neighbor's slot `pl` on. -/
