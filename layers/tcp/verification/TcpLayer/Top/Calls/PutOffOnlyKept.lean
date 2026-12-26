@@ -110,7 +110,6 @@ theorem of_rows_agree {rows : Rw} (same : RowsAgree mem.fictionet_corelayerPlace
   rows on now_ _ _ read := put.rows on now_ ((same.row _).symm.trans read)
   reset := put.reset
 
-omit laws in
 /-- A call of the application, a settlement or the pull of a report. -/
 theorem call {config key cookieKey deviceMtu l h question answer}
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
