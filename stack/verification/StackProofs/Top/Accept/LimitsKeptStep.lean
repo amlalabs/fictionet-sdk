@@ -8,10 +8,10 @@ import StackProofs.Top.Glue.PollTcpSetsNamed
 
 /-! # Every call keeps the time limits of the dials
 
-A poll calls nothing of TCP. After TCP logged the end of a dial nothing changes: the ledger reads that the connection is over
-(`StandsWith.over_iff_closes`). Before it, TCP took every SET on the dial, since a connection that refused one has on record
-what ended it (`CallsOnRecord.refused`). So the last limit on record is the one of the last SET (`limits_of_calls`), and
-that is the one of the options (`ProgramOf.runs`). -/
+A poll calls nothing of TCP. After TCP logged the end of a dial nothing changes: the ledger reads that the connection is
+over (`StandsWith.over_iff_closes`). Before it, TCP took every SET on the dial, since a connection that refused one has
+on record what ended it (`CallsOnRecord.refused`). So the last limit on record is the one of the last SET
+(`limits_of_calls`), and that is the one of the options (`ProgramOf.runs`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -28,10 +28,12 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g told : Program} {r : Records} {step : Step}
 
 /-- The last time limit that TCP took is the one of the last SET, when TCP refused none. -/
-private theorem limits_of_calls {nm : fictionet_interface_streams.tcp.TcpName} {made : List (TcpSettleCall × TcpSettleAnswer)}
-    (taken : ∀ c ∈ made, ∀ setting data why out, c ≠ (.inl (.Set nm setting, data), .inl (.Refused why, out))) (ms : Nat) :
-    (made.flatMap (TcpTop.limitsBy (tcpNameId nm))).getLast?.getD (limitAsked ms) =
-      limitAsked (settingNow (userCalls (tcpHostEvents made)) nm (fun | .UserTimeoutMs v => some v.val | _ => none) ms) := by
+private theorem limits_of_calls {nm : fictionet_interface_streams.tcp.TcpName}
+    {made : List (TcpSettleCall × TcpSettleAnswer)}
+    (taken : ∀ c ∈ made, ∀ setting data why out, c ≠ (.inl (.Set nm setting, data), .inl (.Refused why, out)))
+    (ms : Nat) : (made.flatMap (TcpTop.limitsBy (tcpNameId nm))).getLast?.getD (limitAsked ms) =
+      limitAsked (settingNow (userCalls (tcpHostEvents made)) nm
+        (fun | .UserTimeoutMs v => some v.val | _ => none) ms) := by
   induction made generalizing ms with
   | nil => rfl
   | cons c rest ih =>
@@ -44,8 +46,8 @@ private theorem limits_of_calls {nm : fictionet_interface_streams.tcp.TcpName} {
       · rename_i who setting
         by_cases same : who = nm
         · subst same
-          cases setting <;> simp [TcpTop.limitsBy, TcpTop.givenBy, TcpTop.givenOf, tcpReading, tcpSettingAsk, settingNow,
-            userCallOf, userCalls, tcpHostEvents, limitAsked] <;> split <;> rfl
+          cases setting <;> simp [TcpTop.limitsBy, TcpTop.givenBy, TcpTop.givenOf, tcpReading, tcpSettingAsk,
+            settingNow, userCallOf, userCalls, tcpHostEvents, limitAsked] <;> split <;> rfl
         · simp [TcpTop.limitsBy, TcpTop.givenBy, tcpReading, settingNow, userCallOf, userCalls, tcpHostEvents, same,
             fun is => same (tcpNameId_inj is)]
       · rename_i who setting why
@@ -156,15 +158,16 @@ theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries
           rcases List.mem_append.mp opened with first | later
           · exact .inr ⟨_, _, first⟩
           · have later := (List.mem_cons.mp later).resolve_left nofun
-            exact (Bool.false_ne_true ((List.pairwise_cons.mp (List.pairwise_append.mp last).2.1).1 _ later ⟨_, _, _, rfl⟩
-              _ _ rfl).symm).elim)
+            exact (Bool.false_ne_true ((List.pairwise_cons.mp (List.pairwise_append.mp last).2.1).1 _ later
+              ⟨_, _, _, rfl⟩ _ _ rfl).symm).elim)
       rw [← with_.records.tcpLog] at there
       rcases stopped with heard | closes | ⟨_, is⟩
       · exact unheard x there heard
       · exact opens' x there closes
       · exact stands.notLeft d dialled x there (is ▸ .inr (.inl rfl))
     have past : (TcpTop.limitsOf (recordOf r (tcpNameId d.nm))).getLast?.getD none =
-        limitAsked (settingNow (userCalls r.tcpEvents) d.nm (fun | .UserTimeoutMs v => some v.val | _ => none) U64.max) := by
+        limitAsked (settingNow (userCalls r.tcpEvents) d.nm
+          (fun | .UserTimeoutMs v => some v.val | _ => none) U64.max) := by
       rcases came with was | opened
       · have old := limits d was quiet
         rw [(with_.program.runs _ _ (with_.dials.each d was).nm).userTimeout, ← old.option opens, ← old.onRecord,

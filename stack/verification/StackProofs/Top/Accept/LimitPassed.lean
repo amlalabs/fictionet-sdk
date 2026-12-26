@@ -4,9 +4,9 @@ import StackProofs.Top.Accept.FinalStands
 
 /-! # A dial that heard nothing and is over waited out its time
 
-TCP ended it a millisecond over three minutes after a segment on its record, or when its user timeout had passed since one
-(`TcpTop.timed_out`). The segment is no older than the dial (`DialsTimed`), and the timeout is the one the program set
-(`LimitsKept`). -/
+TCP ended it a millisecond over three minutes after a segment on its record, or when its user timeout had passed since
+one (`TcpTop.timed_out`). The segment is no older than the dial (`DialsTimed`), and the timeout is the one the program
+set (`LimitsKept`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -17,8 +17,8 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program} {r : Records}
-  {clock : Int} {d : Dial}
+variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
+  {r : Records} {clock : Int} {d : Dial}
 
 theorem limit_passed (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
     (over : Over codeOffsets s r d.nm) (unheard : ∀ x ∈ recordOf r (tcpNameId d.nm), ¬ TcpTop.Heard x.ev) :

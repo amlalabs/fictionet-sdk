@@ -4,9 +4,9 @@ import TcpLayer.Top.Calls.SetRefused
 
 /-! # The time limit of a dial, on TCP's record and in the ledger
 
-`LimitsKept g r`: while a dial heard nothing, the last time limit on its record, up to the end that TCP logged, is the one
-the ledger has for it (`Program.timeout`). Until that end it is also the one in the options of its socket. The start has it,
-and every call keeps it (`CallRan.limitsKept`, LimitsKeptStep.lean). -/
+`LimitsKept g r`: while a dial heard nothing, the last time limit on its record, up to the end that TCP logged, is
+the one the ledger has for it (`Program.timeout`). Until that end it is also the one in the options of its socket. The
+start has it, and every call keeps it (`CallRan.limitsKept`, LimitsKeptStep.lean). -/
 
 open TcpProtoSpec.HostForm
 

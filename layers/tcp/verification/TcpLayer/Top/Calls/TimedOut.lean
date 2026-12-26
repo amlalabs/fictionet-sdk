@@ -32,7 +32,8 @@ theorem entries_split {l : List (TcpProtoSpec.Ev Message)} {pre post : List (Ent
       | nil =>
         obtain ⟨a, w, b, rfl, none_, inside⟩ := ih (pre := []) rest.symm
         rw [List.append_nil] at one
-        exact ⟨v :: a, w, b, rfl, by rw [← List.singleton_append, Uniq.entries_append, none_, one, List.append_nil], inside⟩
+        exact ⟨v :: a, w, b, rfl, by rw [← List.singleton_append, Uniq.entries_append, none_, one, List.append_nil],
+          inside⟩
       | cons x more =>
         obtain ⟨rfl, -⟩ := List.cons.inj rest
         have : pre = [] := by cases v <;> cases pre <;> simp_all [entries]
@@ -45,7 +46,7 @@ theorem userTimeoutNow_record {record : List (Tagged Message)} (whole : ∀ x �
       | .user _ (.setUserTimeout ms) => some ms
       | _ => none) = limitsOf record by
     rw [← this]
-    simp only [userTimeoutNow, Settings.read, lastCall, ← List.head?_reverse, List.filterMap_reverse]
+    simp only [userTimeoutNow, lastCall, ← List.head?_reverse, List.filterMap_reverse]
     congr 3
     refine List.filterMap_congr fun e _ => ?_
     cases e with
@@ -77,7 +78,8 @@ theorem ended_of_closed {l : List (TcpProtoSpec.Ev Message)} {t : Nat} {cause : 
     (there : .entry (.wire (.closed t cause)) ∈ l) : ended (proj (entries l)) = true := by
   obtain ⟨before, after, split⟩ := List.append_of_mem
     (List.mem_filterMap.mpr ⟨_, mem_entries (.inl rfl) there, rfl⟩ : Event.closed t cause ∈ proj (entries l))
-  exact List.any_eq_true.mpr ⟨(before, .closed t cause), split ▸ Uniq.mem_withPrefix_split _ _ _, rfl⟩
+  rw [show proj (entries l) = _ from split]
+  exact List.any_eq_true.mpr ⟨(before, .closed t cause), Uniq.mem_withPrefix_split _ _ _, rfl⟩
 
 end Log
 
@@ -120,14 +122,15 @@ theorem timed_out (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log c
   refine ⟨before, x, after, t, is, ?_, fun y there closes => ?_, ?_⟩
   · have := no_rebuilt reads unheard x here
     revert closes this
-    cases x.ev <;> simp [entries] <;> grind
+    cases x.ev <;> simp [entries]
+    grind
   · have event : (proj (entries (before.map Tagged.ev)), Event.closed t .timeout) ∈ withPrefix first.proto := by
       rw [Conn.proto, split, show proj (entries (before.map Tagged.ev) ++ .wire (.closed t .timeout) :: post) =
         proj (entries (before.map Tagged.ev)) ++ Event.closed t .timeout :: proj post by simp [proj, Entry.event?]]
       exact Uniq.mem_withPrefix_split _ _ _
     obtain ⟨t, cause, is⟩ := closes.closed
     exact Bool.false_ne_true ((trace.valid_trace.event_ok event).2.1.symm.trans
-      (ended_of_closed (is ▸ List.mem_map_of_mem there : _ ∈ before.map Tagged.ev)))
+      (ended_of_closed (t := t) (cause := cause) (by rw [← is]; exact List.mem_map_of_mem there)))
   · obtain ⟨y, there, is⟩ := recorded inside
     rw [userTimeoutNow_record fun y there => no_rebuilt reads unheard y (among there)] at late
     exact ⟨y, there, e, is, starts, late⟩
@@ -137,9 +140,9 @@ theorem TcpRel.record_time_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {id : Nat} {x : Tagged Msg}
-    (inside : x ∈ subLog id (toHostLog (project l))) {e : Entry Msg} (is : x.ev = .entry e) : e.time ≤ s.clock.val :=
-  let ⟨-, _, inv, -⟩ := rel
-  inv.toRel.clock_inv.host_time_le _ (Uniq.mem_subLog inside) _ (congrArg Ev.time is)
+    (inside : x ∈ subLog id (toHostLog (project l))) {e : Entry Msg} (is : x.ev = .entry e) : e.time ≤ s.clock.val := by
+  obtain ⟨-, _, inv, -⟩ := rel
+  exact inv.toRel.clock_inv.host_time_le _ (Uniq.mem_subLog inside) _ (congrArg Ev.time is)
 
 #print axioms timed_out
 
