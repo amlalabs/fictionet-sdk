@@ -355,14 +355,14 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     obtain ⟨m, hstep⟩ := hstep
     have hm := hstep.missed
     obtain ⟨_, _, rfl⟩ := hstep.next_eq
-    exact ⟨missedAt_false hm hnm hnod, fun h => hnod (late_after_routers_sub (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch⟩
+    exact ⟨missedAt_false hm hnm hnod, fun h => hnod (late_after_routers_sub (dest := q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch⟩
   | routerExpires t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.routerExpires_iff.mp hstep
     obtain ⟨_, m, hstep⟩ := hstep
     have hm := hstep.missed
     obtain ⟨_, _, rfl⟩ := hstep.next_eq
-    exact ⟨missedAt_false hm hnm hnod, fun h => hnod (late_after_routers_sub (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch⟩
+    exact ⟨missedAt_false hm hnm hnod, fun h => hnod (late_after_routers_sub (dest := q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch⟩
   | age t' own' reports =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.age_iff.mp hstep

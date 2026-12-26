@@ -73,7 +73,7 @@ theorem not_overdue_until (si : SimInv c dom rdom q t) (answered : q.nd.owedNa =
     have due := timer (test_deadline held status)
     rcases wait with ⟨unsent, late, -⟩ | ⟨sent, late⟩
     · rw [dadDue, ite_eq_left (by rw [si.transmits_one] at unsent; omega)] at due
-      omega
+      exact absurd late (Nat.not_lt.mpr (due.trans (Nat.le_add_right _ _)))
     · rw [dadDue, ite_eq_right (by rw [si.transmits_one] at sent; omega)] at due
       omega
   · rcases wait with ⟨delay, late⟩ | ⟨waits, multi, uni, late⟩

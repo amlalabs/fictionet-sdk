@@ -80,12 +80,12 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     let s4_pre : ArrayLink := { s3 with nd := { s3.nd with cache := c_arr }, resolution_serial := serial }
     have hsch1 := schedule_spec s4_pre place.deadline
     let s4 : ArrayLink := { s4_pre with due := if place.deadline < s4_pre.due then place.deadline else s4_pre.due }
-    have hs4_due : s4.due.val = min s.due.val place.deadline.val := by
-      change (if place.deadline < s3.due then place.deadline else s3.due).val = _
-      rw [hs3_nd_f.due]
-      by_cases h : place.deadline < s.due
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true h)]; have : place.deadline.val < s.due.val := h; omega
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false h)]; have : s.due.val ≤ place.deadline.val := Nat.not_lt.mp h; omega
+    have sooner (a b : U64) : (if a < b then a else b).val = min b.val a.val := by
+      by_cases h : a < b
+      · rw [ite_eq_left h]; have : a.val < b.val := h; omega
+      · rw [ite_eq_right h]; have : b.val ≤ a.val := Nat.not_lt.mp h; omega
+    have hs4_due : s4.due.val = min s.due.val place.deadline.val :=
+      (sooner _ _).trans (by rw [← hs3_nd_f.due])
     -- Second `schedule` when `place.want_ns ≠ Nothing`
     have hsch2 : ∃ s5 : ArrayLink,
         (∀ {α : Type} (K : ArrayLink → Result α),
@@ -107,12 +107,10 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       | Multicast | Unicast =>
         obtain ⟨ready, hready, hreadyv⟩ := ns_due_spec s4 place small
         rw [nsDueAt_congr (n' := s4.nd) hs3_nd_f.nd_own hs3_nd_f.nd_own_len hs3_nd_f.nd_retrans_ms] at hreadyv
-        have hs5_due : (if ready < s4.due then ready else s4.due).val = min s4.due.val ready.val := by
-          split <;> scalar_tac
-        have hrow : { place with want_ns := place.want_ns } = place := rfl
-        rw [hwn] at hrow
+        have hs5_due := sooner ready s4.due
+        have hrow {w} (wanted : place.want_ns = w) : { place with want_ns := w } = place := by rw [← wanted]
         refine ⟨{ s4 with due := if ready < s4.due then ready else s4.due }, fun K => ?_, rfl, ?_, ?_, fun _ => ?_⟩
-        · simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hrow, hready, schedule_spec s4 ready]
+        · simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hrow hwn, hready, schedule_spec s4 ready]
         all_goals dsimp only; omega
     obtain ⟨s5, hs5_exec, hs5_eq, hs5_due_s, hs5_due_dl, hs5_due_ns⟩ := hsch2
     -- Repair `owed_nd_rel` via `resolve_owed_na_repair_spec`!
@@ -220,9 +218,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         { s3 with resolution_serial := serial } s.now at1 place = ok s' := by
       unfold discovery.Link.finish_apply6
       simp only [array_as_mut_eq, uncurry_apply_pair, hsl3, Std.bind_ok]
-      change (Link.schedule Mem s4_pre place.deadline >>= _) = _
-      rw [hsch1, Std.bind_ok]
-      refine (hs5_exec _).trans ?_
+      refine (congrArg (· >>= _) hsch1).trans ((Std.bind_ok ..).trans ((hs5_exec _).trans ?_))
       rw [hpl_addr, ← nowAfterWrite]; exact hs'_res
     have happly_exec : discovery.Link.apply6 Mem s s.now address (some en) actions confirmed = ok s' :=
       hpre_run s' hfin_exec
