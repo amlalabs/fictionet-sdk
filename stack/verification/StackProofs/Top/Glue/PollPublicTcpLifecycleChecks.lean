@@ -23,10 +23,7 @@ public TCP socket lifecycle layer:
    - missing or mismatched poll outputs (`¬ PublicGrantPollStepObservation`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
-open Machines Machines.Calls Machines.Storage
-open FictionetSpec.Ip.Host
-open StackEffect.StorageSliceVec
-open UdpLayerTop UdpLayerSim
+open Machines.Storage
 
 set_option autoImplicit false
 
