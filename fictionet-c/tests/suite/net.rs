@@ -320,3 +320,22 @@ fn every_code_has_a_message() {
     assert_eq!(m, c"a buffer is out, or the network is polling");
     assert_eq!(FAMILY_IPV4, 4);
 }
+
+#[test]
+fn a_loopback_gateway_is_refused_through_the_c_api() {
+    let (h, _q) = Host::looped(1, &limits());
+    let loopback6 = Ip {
+        family: FAMILY_IPV6,
+        bytes: 1u128.to_be_bytes(),
+    };
+    unsafe {
+        assert_eq!(
+            fnet_set_default_route(h.net, &ipv4(127, 0, 0, 1)),
+            c(Code::RouteTableFull)
+        );
+        assert_eq!(
+            fnet_set_default_route(h.net, &loopback6),
+            c(Code::RouteTableFull)
+        );
+    }
+}

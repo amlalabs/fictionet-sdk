@@ -3,6 +3,7 @@
 
 use fictionet_core::{Address, micros_to_ms};
 
+use crate::routes::is_unicast6;
 use crate::{
     ADDRESSES, Cidr4, Cidr6, NO_CIDR4, NO_CIDR6, NO_ROUTE4, NO_ROUTE6, ROUTES, Route4, Route6,
 };
@@ -96,11 +97,14 @@ const fn same_address(a: Address, b: Address) -> bool {
     }
 }
 
-/// Whether `address` is an IPv4 group (RFC 1112 section 4).
-const fn is_group4(address: Address) -> bool {
+/// Whether the address can be used as a configured gateway.
+pub(crate) const fn gateway_valid(address: Address, local: bool) -> bool {
     match address {
-        Address::V4(a) => u32::from_be_bytes(a) >> 28 == 14,
-        Address::V6(_) => false,
+        Address::V4(a) => {
+            let address = u32::from_be_bytes(a);
+            (address >> 24 != 127) & (address >> 28 != 14) & (address != u32::MAX)
+        }
+        Address::V6(a) => is_unicast6(u128::from_be_bytes(a)) & !local,
     }
 }
 
@@ -218,10 +222,9 @@ impl GivenRoutes {
         view: [NO_GIVEN_ROUTE; IFACE_MAX_ROUTE_COUNT],
     };
 
-    /// `routes` as one list; `None` for more than [`IFACE_MAX_ROUTE_COUNT`],
-    /// or for a router that is an IPv4 group. No station answers ARP for a
-    /// group, and Linux refuses such a route (`fib_check_nh_v4_gw`, "Nexthop
-    /// has invalid gateway").
+    /// `routes` as one list; `None` for more than [`IFACE_MAX_ROUTE_COUNT`]
+    /// or for a loopback, multicast, IPv4 limited broadcast or unspecified
+    /// IPv6 gateway.
     #[must_use]
     pub const fn of(routes: &[GivenRoute]) -> Option<Self> {
         if routes.len() > IFACE_MAX_ROUTE_COUNT {
@@ -230,7 +233,7 @@ impl GivenRoutes {
         let mut list = Self::NONE;
         let mut i = 0;
         while i < routes.len() {
-            if is_group4(routes[i].via_router) {
+            if !gateway_valid(routes[i].via_router, false) {
                 return None;
             }
             list.view[i] = routes[i];
@@ -249,6 +252,21 @@ impl GivenRoutes {
             IFACE_MAX_ROUTE_COUNT
         };
         &self.view[..len]
+    }
+
+    /// Whether the gateways are valid with these interface addresses.
+    #[must_use]
+    pub fn gateways_valid(&self, own: &GivenAddrs) -> bool {
+        let routes = self.as_slice();
+        let mut at = 0;
+        while at < routes.len() {
+            let gateway = routes[at].via_router;
+            if !gateway_valid(gateway, own.holds(gateway)) {
+                return false;
+            }
+            at += 1;
+        }
+        true
     }
 
     /// What IP routes by, for a host holding `own`. A default route that

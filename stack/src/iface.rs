@@ -240,7 +240,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// that IP and the link hold, an address a host may not hold (RFC 1122
     /// section 3.2.1.3, RFC 4291 sections 2.5 and 2.7), or an IPv6 address
     /// on a link whose MTU is under 1280, which carries no IPv6 (RFC 8200
-    /// section 5; Linux's `ipv6_add_dev` refuses such a device).
+    /// section 5; Linux's `ipv6_add_dev` refuses such a device), or an address
+    /// that would make a configured IPv6 gateway local.
     pub fn set_ip_addrs<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
         cidrs: &[GivenCidr],
@@ -259,6 +260,9 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         let Some(addrs) = GivenAddrs::of(cidrs) else {
             return false;
         };
+        if !self.cx.given_routes.gateways_valid(&addrs) {
+            return false;
+        }
         let (v4, n4, v6, n6) = addrs.split();
         if (n4 > ADDRESSES) | (n6 > ADDRESSES) | ((n6 > 0) & self.stack.link.ipv6_disabled()) {
             return false;
@@ -281,12 +285,15 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Replaces the routes with `routes`; they apply at the next poll.
     /// `false`, with nothing changed, for more than
-    /// [`IFACE_MAX_ROUTE_COUNT`](crate::IFACE_MAX_ROUTE_COUNT), or a router
-    /// that is an IPv4 group.
+    /// [`IFACE_MAX_ROUTE_COUNT`](crate::IFACE_MAX_ROUTE_COUNT), or a gateway
+    /// that is invalid for the interface's addresses.
     pub fn set_routes(&mut self, routes: &[GivenRoute]) -> bool {
         let Some(list) = GivenRoutes::of(routes) else {
             return false;
         };
+        if !list.gateways_valid(&self.cx.given_addrs) {
+            return false;
+        }
         self.cx.given_routes = list;
         let (v4, n4, v6, n6) = self.cx.given_addrs.split();
         let routing = list.routing(&self.cx.given_addrs);

@@ -145,3 +145,30 @@ fn ipv6_addresses_past_the_configured_ones_are_never_held() {
         "a report drops only the duplicate"
     );
 }
+
+#[test]
+fn construction_refuses_invalid_default_gateways() {
+    let limits = Limits::new(1500, 1504);
+    for (gateway4, gateway6) in [
+        (0x7f00_0001, 0),
+        (0xe000_0001, 0),
+        (0, 1),
+        (0, 0xff02_0000_0000_0000_0000_0000_0000_0001),
+    ] {
+        let config = Config {
+            gateway4,
+            gateway6,
+            ..Config::new(1500)
+        };
+        assert!(Ip::new(config, &limits, heap(&limits)).is_none());
+        assert!(Ip::build(config, &limits, heap(&limits), &[], &[], &[], &[]).is_none());
+    }
+
+    let own = at(2);
+    let config = Config {
+        gateway6: own.address,
+        ..Config::new(1500)
+    };
+    assert!(Ip::build(config, &limits, heap(&limits), &[], &[own], &[], &[]).is_none());
+    assert!(Ip::new(Config::new(1500), &limits, heap(&limits)).is_some());
+}
