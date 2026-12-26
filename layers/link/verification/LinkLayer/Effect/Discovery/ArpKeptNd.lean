@@ -4,6 +4,7 @@ import LinkLayer.Effect.Discovery.Unsendable6
 import LinkLayer.Effect.Discovery.ExpireAnycastOwed
 import LinkLayer.Effect.Discovery.NeighbourTimer
 import LinkLayer.Effect.Discovery.ArpKeptCore
+import LinkLayer.Effect.Discovery.DadTimer
 import LinkLayer.Effect.ArpKept
 import LinkLayer.Effect.Schedule
 import LinkLayer.Effect.Prepare
@@ -112,23 +113,16 @@ theorem sending6_step_kept {s s' : ArrayLink} {now : U64} {address destination :
 
 theorem dad_timer_step_kept {s s' : ArrayLink} {now : U64} {at_ : Usize}
     (h : discovery.Link.dad_timer Mem s now at_ = ok s') : StepKept s s' := by
-  unfold discovery.Link.dad_timer at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · obtain ⟨_, _, asMut, h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, _, read, h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, _, asMut', h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, _, read', h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, s1, howe, h⟩ := bind_pair_ok_elim h
-    rw [ok.injEq] at h; rw [← h]
-    refine StepKept.trans ?_ (owe_up_step_kept howe)
-    exact .rows ((write_row asMut' read' (by rfl)).trans (write_row asMut read (by rfl))) rfl
-  · rw [ok.injEq] at h; rw [← h]; exact .kept rfl
+  obtain ⟨own, read, ran⟩ := dad_timer_run h
+  cases ran with
+  | waits _ _ => exact .refl s
+  | ends _ owe =>
+    refine (StepKept.rows (a := s) (b := assignOwn s at_ own) ?_ rfl).trans (owe_up_step_kept owe)
+    obtain ⟨inside, value⟩ := List.getElem?_eq_some_iff.mp read
+    have same : (assignedRow own).address = (s.nd.own.val.map nd.Own.address)[at_.val]'(by simpa using inside) := by
+      rw [List.getElem_map, value]; rfl
+    change (s.nd.own.set at_ (assignedRow own)).val.map _ = _
+    rw [Array.set_val_eq, List.map_set, same, List.set_getElem_self]
 
 theorem TimerStep.step_kept {now : U64} {s s' : ArrayLink} (step : TimerStep now s s') : StepKept s s' := by
   cases step with

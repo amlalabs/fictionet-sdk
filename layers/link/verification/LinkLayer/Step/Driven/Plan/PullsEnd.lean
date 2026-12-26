@@ -24,12 +24,12 @@ theorem CacheCounted.of_inv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     owed_up_len := inv.owed_up_len_le
     upward_notices := inv.upward_notices_le
     random := inv.random
-    nonces := inv.nonces }
+    nonces := inv.nonces
+    retrans := inv.retrans_bounds.1 }
   next := inv.router_next.2
   distinct := inv.cache_nodup
   failed row member held failed := (inv.cache_failed row member held failed).1
   ownNonzero i hi o ho := (inv.own_nonzero i hi o ho).1
-  retrans := inv.retrans_bounds.1
   reachable := inv.reachable_bounds.1
 
 /-- **Every pull that hands a notice up lowers `pullsLeft`.** -/
@@ -49,7 +49,7 @@ theorem CacheCounted.pull_lowers {s s' : ArrayLink} {now : U64} {x : fictionet_i
     obtain ⟨frame, consumed⟩ := retryAfterPop_frame rfl count (by rw [value]; exact Nat.mod_lt _ (by decide))
       (before.ready.upward_notices.trans (by decide)) before.next retry
     have told := noticesDue_told (a := swept) (b := s') (by frame_same [frame])
-    refine ⟨before.carry ready (by rw [frame]; exact before.next) (by rw [frame]) (by rw [frame]) (by rw [frame])
+    refine ⟨before.carry ready (by rw [frame]; exact before.next) (by rw [frame]) (by rw [frame])
       (by rw [frame]; exact before.ownNonzero), ?_⟩
     have same : s'.now = swept.now := by rw [frame]
     unfold pullsLeft at left ⊢

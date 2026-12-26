@@ -1,3 +1,4 @@
+import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollReceiveLoop
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 
@@ -58,6 +59,8 @@ private theorem deliver_ip_packet_upper_run {start out : Ip} {before after : S} 
     (run : deliver_ip_packet upper start before now packet = ok (refusal, out, after)) :
     ReceiveUpperRun upper before after := by
   unfold deliver_ip_packet at run
+  obtain ⟨_, told, run⟩ := StackEffect.RouteTold.of_run run
+  refine (told.keeps (P := ReceiveUpperRun upper before) .same .unblock).trans ?_
   obtain ⟨⟨arrival, ip⟩, _, run⟩ := Library.bind_ok_inv run
   cases arrival with
   | Done =>

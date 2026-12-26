@@ -361,46 +361,6 @@ variable {initial joined : Joined R MB TM UM B G C O U P Rows Addr}
 
 end LivePrefixMedium
 
-section ConfiguredActiveHooks
-
-/-! ## Section 2: Configured TCP and UDP active-network hooks -/
-
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D} {now : time.Instant}
-variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-variable {B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ Q₄ A₄ : Type}
-variable {deviceMtu : U32}
-variable {r₁ : Rfc _root_.Link.Calls.Ev B₁ U₁ W₁ D₁} {rd₁ : PollLinkReading B₁ U₁ W₁ D₁}
-variable {bk₁ : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
-variable {Rel₁ : StackDriven.LinkState → List _root_.Link.Calls.Ev → List PollLinkEv → Prop}
-variable {sz₁ : fictionet_interface_packets.Frame U32 → Nat → Prop}
-variable {sz₁d : fictionet_interface_frames.Device → Nat → Prop}
-variable {ipHosts : FictionetSpec.Ip.Host.Whole.Hosts} {ipCfg : fictionet_layer_ip.Config}
-variable {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
-variable {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
-variable {r₂ : Rfc FictionetSpec.Ip.Host.Whole.Ev B₂ U₂ W₂ D₂} {rd₂ : PollIpReading B₂ U₂ W₂ D₂}
-variable {bk₂ : fictionet_interface_datagrams.PortUnreachable
-  (fictionet_interface_datagrams.Datagram (Slice U8)) → PollIpUp → Prop}
-variable {al₂ : Bool} {ev₂ : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
-variable {a₃ : Api (fictionet_layer_tcp.Tcp TM B G C O) TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer}
-variable {r₃ : Rfc TcpLayerTopJoin.TcpSettleEv B₃ U₃ W₃ D₃}
-variable {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer}
-variable {tcpLaws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst}
-variable {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
-variable {cookieKey : Option TcpCookieKey}
-variable {al₃ : Bool} {ev₃ : Option (PollIpUp → Prop)}
-variable {a₄ : Api (fictionet_layer_udp.Udp UM U P Rows Addr) Q₄ A₄}
-variable {r₄ : Rfc E₄ B₄ U₄ W₄ D₄} {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ Q₄ A₄} {b₄ : Nat}
-variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List (PollUdpEv Q₄ A₄) → Prop}
-variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
-variable {initial : Joined R MB TM UM B G C O U P Rows Addr}
-variable {address : Option (Std.Array U8 6#usize)}
-variable {linkSources : fictionet_layer_link.Sources}
-variable {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-variable {dev₀ dev₀' : D} {now₀ : time.Instant} {s₀ : iface.InterfaceOf R MB}
-
-end ConfiguredActiveHooks
-
 #print axioms configured_linkBound
 #print axioms configured_tcpMaxPayload
 #print axioms configured_ipHeaderBound

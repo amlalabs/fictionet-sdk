@@ -112,14 +112,16 @@ theorem StandsWith.text_shown (stands : StandsWith codeOffsets s n before m g r)
         RunHolds Memory s.tcp after.sockets.tcp.host nm.row s.tcp.receive_bytes.val := by
   have whole := stands.dial_whole finished.polls dialled here synced (PollFrames.frame here synced run rest).moved on answered
   obtain ⟨intact, header, flags, seqs, acks, some_, short⟩ := text
-  obtain ⟨x, brought, bytes⟩ := stands.brought finished ran dialled went takes
-    (stands.hands_bare ip fits intact.2.2.1 here) List.prefix_rfl intact header here run
+  obtain ⟨_, x, found, brought, bytes⟩ := stands.brought finished ran dialled went takes
+    (stands.hands_bare ip fits intact.2.2.1 here) List.prefix_rfl intact header here synced run
   obtain ⟨flagsIs, seqIs, ackIs, -⟩ := header_segmentOf frame.val
   rw [seqs, ofNat_next] at seqIs
   rw [acks, ofNat_next] at ackIs
   rw [← bytes] at flagsIs seqIs ackIs
   have length : x.bytes.length = frame.val.length - 20 := by simp [bytes]
-  have taken := TcpTop.text_arrives (tcp_synced here.reached synced) on answered brought
+  have taken := TcpTop.text_arrives found.rel (found.dial_on on)
+    (answered.still (es := []) (more := []) (.of_holders found.rows.holders) (tcp_synced here.reached synced)
+      (by simpa using found.rel) on (by simp [project, toHostLog])) brought
     (flags.imp (flagsIs.trans <| congrArg _ ·) (flagsIs.trans <| congrArg _ ·))
     (seqIs.trans (congrArg (· + 1) (UInt32.toNat_inj.mp (by simp)))) ackIs (by omega) (by omega)
   rw [bytes, segmentOf, TcpSegmentRfc.tb, ← List.map_drop, List.drop_drop] at taken

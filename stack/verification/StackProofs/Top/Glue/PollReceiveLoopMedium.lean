@@ -1,5 +1,8 @@
 import LinkLayer.Effect.Discovery.ArpKeptCore
+import LinkLayer.Effect.Discovery.DadTimer
+import LinkLayer.Effect.Discovery.FinishApply6
 import LinkLayer.Effect.Discovery.RouterAdvertised
+import LinkLayer.Effect.Discovery.Unsendable6
 import LinkLayer.Effect.Arp
 import LinkLayer.Effect.Learn
 import LinkLayer.Effect.Arrive
@@ -167,86 +170,16 @@ private theorem fail_resolution6_keeps_medium {s s' : ArrayLink} {now : U64} {ad
       exact h4.trans ((schedule_keeps_medium h3).trans h2)
     · rw [ok.injEq] at h3; subst h3; exact h4.trans h2
 
-private theorem resolve_owed_na_keeps_medium {s s' : ArrayLink} {now : U64}
-    {destination : U128} {en : nd.Entry}
-    (h : discovery.Link.resolve_owed_na Mem s now destination en = ok s') : s'.medium = s.medium := by
-  have hloop : ∀ (link : Std.Array U8 6#usize) (size : Usize) (st : ArrayLink) (k : Usize)
-      (res : LinkLayerNdCore.LinkStateFields),
-      discovery.Link.resolve_owed_na_loop Mem st now destination link size k = ok res →
-      tuple22Medium res = st.medium := by
-    intro link size
-    delta discovery.Link.resolve_owed_na_loop
-    unfold discovery.Link.resolve_owed_na_loop.mutual
-    refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
-        ∀ st k res, f st k = ok res → tuple22Medium res = st.medium)
-      (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple22Medium res = st.medium))
-      ?_
-    intro f ih st k res hres
-    dsimp only at hres
-    split at hres
-    · obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨item, -, hres⟩ := bind_ok_elim hres
-      cases item with
-      | Arp _ =>
-        dsimp only at hres
-        obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
-        exact ih st k1 res hres
-      | Nd out =>
-        dsimp only at hres
-        split at hres
-        · obtain ⟨_, _, -, hres⟩ := bind_pair_ok_elim hres
-          split at hres
-          · obtain ⟨_, st1, hpop, hres⟩ := bind_pair_ok_elim hres
-            exact (ih st1 k res hres).trans (pop_owed_keeps_medium hpop)
-          · obtain ⟨_, _, -, hres⟩ := bind_pair_ok_elim hres
-            obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-            obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
-            have kept := ih _ k1 res hres
-            exact kept
-        · obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
-          exact ih st k1 res hres
-    · rw [ok.injEq] at hres; rw [← hres]; rfl
-  unfold discovery.Link.resolve_owed_na at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · rw [ok.injEq] at h; rw [← h]
-  · obtain ⟨sl, -, h⟩ := bind_ok_elim h
-    obtain ⟨res, hlp, h⟩ := bind_ok_elim h
-    have ht := hloop en.link (Slice.len sl) s 0#usize res hlp
-    rw [← ok.injEq.mp h]
-    exact ht
-
-private theorem finish_apply6_keeps_medium {s s' : ArrayLink} {now : U64}
-    {at_ : Usize} {place : nd.Neighbour6}
-    (h : discovery.Link.finish_apply6 Mem s now at_ place = ok s') : s'.medium = s.medium := by
-  unfold discovery.Link.finish_apply6 at h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h; dsimp only at h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-  have h1 : s1.medium = s.medium := by
-    have kept := schedule_keeps_medium hs1
-    exact kept
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
-  have h2 : s2.medium = s1.medium := by
-    split at hs2
-    · rw [ok.injEq] at hs2; rw [← hs2]
-    · obtain ⟨_, -, hs2⟩ := bind_ok_elim hs2
-      obtain ⟨_, -, hs2⟩ := bind_ok_elim hs2
-      exact schedule_keeps_medium hs2
-  exact (resolve_owed_na_keeps_medium h).trans (h2.trans h1)
-
 private theorem give_up_place_keeps_medium {s s' : ArrayLink} {ev : nd.Neighbour6} {b : Bool}
     (h : discovery.Link.give_up_place Mem s ev = ok (b, s')) : s'.medium = s.medium := by
   cases (LinkEffect.give_up_place_effect Mem s ev b s').mp h with
   | resolving _ _ _ queue => exact queue_up_keeps_medium queue
   | idle => rfl
+
+private theorem forget6_keeps_medium {s s' : ArrayLink} {place : Usize}
+    (h : discovery.Link.forget6 Mem s place = ok s') : s'.medium = s.medium := by
+  obtain ⟨_, -, -, kept⟩ := LinkLayerResCap.forget6_fields h
+  exact kept.medium
 
 private theorem apply6_keeps_medium {s s' : ArrayLink} {now : U64} {address : U128}
     {after1 : Option nd.Entry} {actions : nd.Actions} {confirmed : discovery.Confirmed}
@@ -272,12 +205,19 @@ private theorem apply6_keeps_medium {s s' : ArrayLink} {now : U64} {address : U1
     have routerStep := routersKeep settle.routers
     cases rest with
     | absent _ | full _ _ _ | exhaustedFresh | exhaustedUpdate => exact routerStep
-    | forget _ _ _ note _ _ => exact (note_ns_evicted_keeps_medium note).trans routerStep
+    | forget _ forgotten => exact (forget6_keeps_medium forgotten).trans routerStep
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact (give_up_place_keeps_medium giveUp).trans routerStep
     | fresh _ _ _ _ place | update _ place =>
-      have finished := finish_apply6_keeps_medium place.finish
+      have finished := (LinkEffect.finish_apply6_keeps_parts Mem place.finish).medium
       rw [LinkEffect.resolution_for_state Mem place.allocation] at finished
       exact finished.trans ((evictionKeeps place.evict).trans routerStep)
+
+private theorem unsendable6_keeps_medium {s s' : ArrayLink} {now : U64} {place : Usize}
+    (h : discovery.Link.unsendable6 Mem s now place = ok s') : s'.medium = s.medium := by
+  obtain ⟨_, -, run⟩ := LinkEffect.unsendable6_run h
+  cases run with
+  | stays _ | full _ _ => rfl
+  | ends _ giveUp forget => exact (forget6_keeps_medium forget).trans (give_up_place_keeps_medium giveUp)
 
 private theorem neighbour_timer_keeps_medium {s s' : ArrayLink} {now : U64} {n : nd.Neighbour6}
     (h : discovery.Link.neighbour_timer Mem s now n = ok s') : s'.medium = s.medium := by
@@ -309,23 +249,10 @@ private theorem neighbour_timer_keeps_medium {s s' : ArrayLink} {now : U64} {n :
 
 private theorem dad_timer_keeps_medium {s s' : ArrayLink} {now : U64} {at_ : Usize}
     (h : discovery.Link.dad_timer Mem s now at_ = ok s') : s'.medium = s.medium := by
-  unfold discovery.Link.dad_timer at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, s1, howe, h⟩ := bind_pair_ok_elim h
-    rw [ok.injEq] at h; rw [← h]
-    have kept := owe_up_keeps_medium howe
-    exact kept
-  · rw [ok.injEq] at h; rw [← h]
+  obtain ⟨_, _, run⟩ := LinkEffect.dad_timer_run h
+  cases run with
+  | waits _ _ => rfl
+  | ends _ owe => exact (owe_up_keeps_medium owe :)
 
 theorem timers_keeps_medium {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.timers Mem s now = ok s') : s'.medium = s.medium := by
@@ -373,18 +300,11 @@ theorem timers_keeps_medium {s s' : ArrayLink} {now : U64}
       have h1 : st1.medium = st.medium := by
         split at hst1
         · obtain ⟨_, _, -, hst1⟩ := bind_pair_ok_elim hst1
-          obtain ⟨_, -, hst1⟩ := bind_ok_elim hst1
-          split at hst1
-          · obtain ⟨_, _, -, hst1⟩ := bind_pair_ok_elim hst1
-            obtain ⟨_, _, -, hst1⟩ := bind_pair_ok_elim hst1
-            obtain ⟨_, -, hst1⟩ := bind_ok_elim hst1
-            obtain ⟨_, -, hst1⟩ := bind_ok_elim hst1
-            obtain ⟨_, _, -, hst1⟩ := bind_pair_ok_elim hst1
-            rw [ok.injEq] at hst1; rw [← hst1]
-          · obtain ⟨_, -, hst1⟩ := bind_ok_elim hst1
-            split at hst1
-            · exact neighbour_timer_keeps_medium hst1
-            · rw [ok.injEq] at hst1; rw [← hst1]
+          obtain ⟨_, timed, hst1⟩ := bind_ok_elim hst1
+          refine (unsendable6_keeps_medium hst1).trans ?_
+          split at timed
+          · exact neighbour_timer_keeps_medium timed
+          · rw [ok.injEq] at timed; rw [← timed]
         · rw [ok.injEq] at hst1; rw [← hst1]
       obtain ⟨place1, -, hres⟩ := bind_ok_elim hres
       exact (ih st1 place1 res hres).trans h1
@@ -556,6 +476,7 @@ private theorem found_duplicate_keeps_medium {s s' : ArrayLink} {at_ : Usize}
   obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, s1, hs1, h⟩ := bind_pair_ok_elim h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
   rw [ok.injEq] at h; rw [← h]
   have kept := owe_up_keeps_medium hs1
   exact kept

@@ -1,10 +1,15 @@
-import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedKeeps
 import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedWrites
+import LinkLayer.Effect.Entry.Deferred
+import LinkLayer.Effect.HeaderFrame
+import LinkLayer.Effect.Refused
+import LinkLayer.Effect.SetReceiveLimit
+import LinkLayer.Top.Broadcasts
+import LinkLayer.Top.WantRetry
 
 /-! # Any call of the Link keeps the reached station address -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
-open LinkEffect LinkLayerState StackGlue.Poll.StationKeeps
+open LinkEffect LinkLayerArp LinkLayerState LinkLayerTop
 
 set_option autoImplicit false
 
@@ -61,30 +66,32 @@ theorem StationLinkCall.later {link after : ArrayLink} {written : List (Slice U8
     (ran : StationLinkCall link after written) : StationLater link after := by
   have keeper := stationKeeper link
   have start := StationLater.refl link
+  have headed {request answer} (ran : native_header link request = ok (answer, after)) : StationLater link after := by
+    rw [header_frame Mem ran]; exact start
   cases ran with
-  | advance ran => exact advance_later ran
+  | advance ran => exact keeper.step start (advance_step_kept ran)
   | arrive ran => exact arrive_preserves keeper start ran
   | pull ran => exact pull_preserves keeper start ran
   | refused ran => rw [refused_eq, ok.injEq] at ran; exact ran ▸ start
-  | prepare ran => exact prepare_preserves keeper start ran
-  | unsent ran => exact unsent_preserves keeper start ran
-  | deferred ran => exact deferred_later ran
-  | unblocked ran => rw [unblocked_eq, ok.injEq] at ran; subst ran; exact ⟨rfl, Nat.le_refl _⟩
-  | want ran => exact want_preserves keeper start ran
-  | want_retry ran => exact want_retry_later ran
-  | header ran => exact header_later ran
-  | send_to ran => exact send_to_later ran
+  | prepare ran => exact prepare_preserves keeper.sending start ran
+  | unsent ran => exact unsent_preserves keeper.sending start ran
+  | deferred ran => exact deferred_preserves keeper start ran
+  | unblocked ran => exact unblocked_preserves keeper start ran
+  | want ran => exact want_preserves keeper.sending start ran
+  | want_retry ran => exact want_preserves keeper.sending start (want_of_want_retry Mem ran)
+  | header ran => exact headed ran
+  | send_to ran => exact headed (header_of_send_to Mem _ _ _ _ ran).choose_spec
   | call ran => exact call_preserves keeper start ran
-  | address4 ran => exact (address4_station_same ran).later
-  | request ran => exact (request_station_same ran).later
-  | broadcasts ran => exact set_ipv4_broadcasts_later ran
+  | address4 ran => exact keeper.step start (address4_step_kept ran) id
+  | request ran => exact keeper.step start (request_step_kept ran)
+  | broadcasts ran => rw [set_ipv4_broadcasts_frame ran]; exact start
   | receive_limit ran =>
     have kept := set_receive_limit_keeps_parts Mem ran
     exact ⟨kept.address, by rw [kept.now]⟩
-  | learn ran => exact learn_later ran
-  | emit ran => exact emit_preserves keeper start ran
-  | wrap ran => exact wrap_preserves keeper start ran
-  | wrap_resolved ran => exact wrap_resolved_preserves keeper start ran
+  | learn ran => rw [((learn_effect Mem _ _ _ _ _ _ _ _).mp ran).frame]; exact start
+  | emit ran => exact emit_preserves keeper.sending start ran
+  | wrap ran => exact wrap_preserves keeper.sending start ran
+  | wrap_resolved ran => exact wrap_resolved_preserves keeper.sending start ran
 
 /-- Every frame a call writes has the address set now. -/
 theorem StationLinkCall.source {link after : ArrayLink} {written : List (Slice U8)}
@@ -120,8 +127,5 @@ theorem StationAddressReached.call {changes : List StationAddressChange} {frames
       have next := ih _ (held.write (each head (by simp))) fun o inTail => each o (by simp [inTail])
       simpa using next
   exact (wrote written frames reached ran.source).step ran.later
-
-#print axioms StationLinkCall.later
-#print axioms StationAddressReached.call
 
 end StackGlue.Poll

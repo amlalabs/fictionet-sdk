@@ -30,13 +30,15 @@ variable {c : _root_.Link.Calls.Config} {s t : ArrayLink} {q : _root_.Link.Calls
 theorem of_ethernet (called : LinkCalled places defers s) (inv : StateInv c t q) (nd : s.nd = t.nd) (now : U64) :
     NoticesLeft now (pullsLeft now s) s :=
   have counted := CacheCounted.of_inv inv
-  ⟨counted.carry called.ready.1 (nd ▸ counted.next) (by rw [nd]) (by rw [nd]) (by rw [nd]), le_rfl⟩
+  ⟨counted.carry called.ready.1 (nd ▸ counted.next) (by rw [nd]) (by rw [nd])
+    (by rw [nd]; exact counted.ownNonzero), le_rfl⟩
 
 /-- Of an Ethernet link with IPv6 disabled. -/
 theorem of_disabled (called : LinkCalled places defers s) (inv : LinkLayerDisabledV6Eth.DisabledV6EthInv c t q)
     (nd : s.nd = t.nd) (now : U64) : NoticesLeft now (pullsLeft now s) s :=
   have shadow := CacheCounted.of_inv inv.shadow
-  ⟨shadow.carry called.ready.1 (nd ▸ shadow.next) (by rw [nd]; rfl) (by rw [nd]; rfl) (by rw [nd]; rfl), le_rfl⟩
+  ⟨shadow.carry called.ready.1 (nd ▸ shadow.next) (by rw [nd]; rfl) (by rw [nd]; rfl)
+    (by rw [nd]; exact shadow.ownNonzero), le_rfl⟩
 
 /-- Of a link on bare IP. -/
 theorem of_bare {ahead : Prop} (called : LinkCalled places defers s) (inv : LinkLayerBareIp.BareIpInv c t q ahead)
@@ -47,14 +49,14 @@ theorem of_bare {ahead : Prop} (called : LinkCalled places defers s) (inv : Link
     next := by rw [nd, inv.router_next_zero]; decide
     distinct := fun _ _ _ _ _ a _ here _ held => absurd (inv.cache_empty a (nd ▸ List.mem_of_getElem? here)) held
     failed := fun row member held => absurd (inv.cache_empty row (nd ▸ member)) held
-    retrans := nd ▸ inv.s_retrans_pos
+    ownNonzero := fun i hi o ho => (inv.own_assigned i (nd ▸ hi) o (nd ▸ ho)).nonzero
     reachable := nd ▸ inv.s_reachable_pos }
 
 variable {now : U64} {n : Nat} {a b : ArrayLink} {out out' : Slice U8}
 
 theorem most (old : NoticesLeft now n a) : pullsLeft now a ≤ n := old.left
 
-theorem retrans_pos (old : NoticesLeft now n a) : 0 < a.nd.retrans_ms.val := old.cache.retrans
+theorem retrans_pos (old : NoticesLeft now n a) : 0 < a.nd.retrans_ms.val := old.cache.ready.retrans
 
 /-- A pull that hands nothing up finds no notice held, and leaves none. -/
 theorem pull_nothing (old : NoticesLeft now n a) (ran : linkTakes.pull a now = ok (.Nothing, b)) :

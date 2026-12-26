@@ -89,15 +89,6 @@ theorem due_routes_settle {timed configured : iface.InterfaceOf R MB}
     rfl
   next still => cases Library.ok_inj run; exact Bool.eq_false_iff.mpr still
 
-private theorem set_acquiring4_fields {s : iface.InterfaceOf R MB} {stack : Stack R MB}
-    {ss : Sockets} {control : Control} {active : Bool}
-    (run : Stack.set_acquiring4 s.stack active = ok stack) :
-    stack.last_now = s.stack.last_now ∧ stack.link = s.stack.link ∧ stack.link_due = s.stack.link_due := by
-  obtain ⟨write, _⟩ := set_acquiring4_related s ss active
-    (control := control) (joined := joinedView s ss control) rfl
-  cases Library.ok_inj (run.symm.trans write)
-  exact ⟨rfl, rfl, rfl⟩
-
 #print axioms set_addressing_routes_due_iff
 
 end StackGlue.Poll

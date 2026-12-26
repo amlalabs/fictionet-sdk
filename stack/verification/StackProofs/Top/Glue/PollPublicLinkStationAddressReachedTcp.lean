@@ -6,7 +6,7 @@ The stack writes this header itself, without a call of the Link for an IPv4 hop.
 address. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open LinkLayerState StackGlue.Poll.StationKeeps StackGlue.Poll.StationOctets
+open LinkLayerArp LinkLayerState LinkLayerTop StackGlue.Poll.StationOctets
 
 set_option autoImplicit false
 
@@ -112,7 +112,7 @@ theorem emit_tcp_eth_station {M B G C O : Type} (memory : fictionet_layer_tcp.me
       obtain ⟨_, size4, _, put3⟩ := to_back h3
       have size5 : s5.length = plan.total.val := (link_wrap_resolved_length wrapped).trans size4
       refine ⟨?_, ((Counted.len_index_mut_range_to h3).2.2 s5).trans size2, ?_⟩
-      · have moved := wrap_resolved_preserves (stationKeeper before.link) (.refl _) wrapped
+      · have moved := wrap_resolved_preserves (stationKeeper before.link).sending (.refl _) wrapped
         rw [StackEffect.sync_link_due_eq] at sync
         split at sync <;> (rw [← Library.ok_inj sync]; exact moved)
       · rw [source_front (put3 s5) (by omega) (by change s5.length ≤ (back2 s3).length; omega)]

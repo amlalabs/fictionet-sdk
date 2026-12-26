@@ -41,9 +41,9 @@ theorem schedule_step_kept {s s' : ArrayLink} {at_ : U64}
   have keep := schedule_keeps_parts Mem h
   refine .kept ?_
   simp only [keptParts, heldParts, settingParts, broadcastParts, addressParts, readyParts, keep.device_mtu,
-    keep.addresses, keep.addresses_len,
-    keep.broadcasts_capacity, keep.ipv4_broadcasts, keep.broadcasts_len, keep.neighbours,
-    keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd, keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
+    keep.address, keep.addresses, keep.addresses_len, keep.broadcasts_capacity, keep.ipv4_broadcasts,
+    keep.broadcasts_len, keep.neighbours, keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd,
+    keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
 
 /-- A pass over the frames owed takes some off. -/
 theorem sweep_step_kept {gone : ArrayLink → Owed → Result Bool} {size : Usize} {s s' : ArrayLink} {k : Usize}
@@ -175,7 +175,7 @@ theorem resolve_owed_na_step_kept {s s' : ArrayLink} {now : U64} {destination : 
 /-- A step that writes the Neighbor Cache and its timer alone. -/
 theorem StepKept.of_cache {a b : ArrayLink} (kept : LinkRecord.Keeps [.ndCache, .due] a b) : StepKept a b :=
   .kept (by simp only [keptParts, heldParts, settingParts, broadcastParts, addressParts, readyParts, kept.device_mtu,
-    kept.addresses, kept.addresses_len, kept.broadcasts_capacity, kept.ipv4_broadcasts, kept.broadcasts_len,
+    kept.address, kept.addresses, kept.addresses_len, kept.broadcasts_capacity, kept.ipv4_broadcasts, kept.broadcasts_len,
     kept.neighbours, kept.neighbours_used, kept.neighbour_hint, kept.now, kept.nd_own, kept.nd_own_len,
     kept.nd_dad_transmits, kept.nd_random, kept.nd_nonces, kept.nd_retrans_ms, kept.owed_start, kept.owed_len, kept.owed_up_start,
     kept.owed_up_len, kept.upward_notices])

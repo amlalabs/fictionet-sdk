@@ -1,3 +1,4 @@
+import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollNativeConfigureReadiness
@@ -175,6 +176,7 @@ theorem deliver_ip_packet_clock_le {U : Type} (upperInst : Upper U)
       cases (Library.ok_pair_inj het).1
       exact ip_path_too_big_clock_le hptb h0 hnow
   unfold deliver_ip_packet at hDel
+  obtain ⟨_, _, hDel⟩ := StackEffect.RouteTold.of_run hDel
   obtain ⟨⟨a, ip1⟩, harr, hDel⟩ := Library.bind_ok_inv hDel
   simp only [Std.uncurry_apply_pair] at hDel
   have h1le := ip_arrive_clock_le harr hcur hnow
