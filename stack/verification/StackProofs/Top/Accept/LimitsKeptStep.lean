@@ -59,7 +59,7 @@ theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries
   have opens : ∀ x ∈ recordOf r (tcpNameId d.nm), ¬ TcpTop.Closes x.ev := fun x there is => closed ⟨x, there, is⟩
   cases polled : call.isPoll with
   | true =>
-    have none_ := (c.poll_gives_nothing tells polled).2 (tcpNameId d.nm)
+    have none_ := c.poll_gives_nothing polled (tcpNameId d.nm)
     obtain rfl : told = g := by
       obtain ⟨-, -, same⟩ := tells
       rw [c.ran.shown.said] at same

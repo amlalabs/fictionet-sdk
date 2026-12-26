@@ -71,7 +71,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     lost := c.lostPlaced c.stood.lost
     timed := c.dialsTimed c.stood.timed tells with_.notLeft (CallRan.tcpNow g step)
     limits := c.limitsKept c.stood.limits tells with_
-    services := c.servicesKept c.stood.services tells
+    services := c.servicesKept c.stood.services
     answers := c.answersKept tells with_
       (tcp.inTime.host_clock with_.program c.there with_.holds with_.records) }
 

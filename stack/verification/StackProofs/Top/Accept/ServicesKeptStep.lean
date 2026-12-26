@@ -18,11 +18,10 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {call : PublicCall p before after}
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
-  {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g told : Program} {r : Records} {step : Step}
+  {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
 theorem CallRan.servicesKept (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    (services : ServicesKept p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host r)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) :
+    (services : ServicesKept p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host r) :
     ServicesKept p.tcp.fictionet_layer_tcpmemoryMemoryInst after.sockets.tcp.host (r.and (recordsSeen seen items)) := by
   intro nm open_
   have with_ := c.stood.with_
@@ -36,9 +35,8 @@ theorem CallRan.servicesKept (c : CallRan codeOffsets s n call m next seen entri
   rw [recordOf_and, TcpTop.servicesOf, TcpTop.givenOn_append]
   cases polled : call.isPoll with
   | true =>
-    obtain ⟨uncalled, none_⟩ := c.poll_gives_nothing tells polled
-    rw [none_, List.append_nil, serviceNow, show (r.and (recordsSeen seen items)).tcpEvents =
-      r.tcpEvents ++ (recordsSeen seen items).tcpEvents from rfl, userCalls_append]
+    rw [c.poll_gives_nothing polled, List.append_nil, serviceNow, show (r.and (recordsSeen seen items)).tcpEvents =
+      r.tcpEvents ++ PublicObservation.tcps seen from rfl, (c.saw.noTcpCall polled).userCalls_append]
     exact past
   | false =>
     obtain ⟨made, events, onRecord, -, over⟩ := c.saw.madeCalls polled with_.reached with_.table

@@ -109,24 +109,30 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.madeCalls (saw : call.Saw m next se
     have quiet := quiet_of_saw (by cases call <;> first | rfl | exact (named : False).elim) whole
     exact none_ quiet.tcpSteps quiet.tcps
 
-variable {s : Settings} {n : Nat} {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
-  {items : List UdpItem} {g told : Program} {r : Records} {step : Step}
+/-- A poll makes no call of TCP's user. -/
+theorem _root_.StackGlue.Poll.PublicCall.Saw.noTcpCall (saw : call.Saw m next seen) (polled : call.isPoll = true) :
+    NoTcpCall (PublicObservation.tcps seen) := by
+  cases saw with
+  | poll _ _ _ _ _ kept =>
+    exact ⟨fun _ here => kept.noUserCall _ here trivial, fun _ here => kept.noUserCall _ here trivial⟩
+  | receiveLimit => cases polled
+  | nothing _ free => cases call <;> first | cases polled | cases free
+  | tcp _ _ named | udp _ _ _ named | made _ _ _ _ named | setting _ _ _ _ named =>
+    cases call <;> first | cases polled | exact (named : False).elim
 
-/-- A poll makes no call of TCP's user, so no connection is given anything on record. -/
+variable {s : Settings} {n : Nat} {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
+  {items : List UdpItem} {g : Program} {r : Records} {step : Step}
+
+/-- So it puts nothing on record as given to a connection. -/
 theorem CallRan.poll_gives_nothing (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (polled : call.isPoll = true) : userCalls (recordsSeen seen items).tcpEvents = [] ∧
-      ∀ nm, TcpTop.givenOn (recordOf (recordsSeen seen items) nm) = [] := by
-  have uncalled : userCalls (recordsSeen seen items).tcpEvents = [] := by
-    have told := tells.1
-    rw [c.ran.shown.said] at told
-    cases call <;> first | exact told | cases polled
+    (polled : call.isPoll = true) (nm : Nat) : TcpTop.givenOn (recordOf (recordsSeen seen items) nm) = [] :=
   have with_ := c.stood.with_
-  exact ⟨uncalled, TcpTop.no_given_entry (tcpRel_of_reached with_.reached with_.records with_.holds)
-    (tcpRel_of_reached c.there c.records c.holds) (no_call_of_userCalls uncalled)⟩
+  TcpTop.no_given_entry (tcpRel_of_reached with_.reached with_.records with_.holds)
+    (tcpRel_of_reached c.there c.records c.holds) (c.saw.noTcpCall polled).calls nm
 
 #print axioms given_goes_on
 #print axioms PublicCall.Saw.madeCalls
+#print axioms PublicCall.Saw.noTcpCall
 #print axioms CallRan.poll_gives_nothing
 
 end StackAccept

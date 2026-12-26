@@ -50,7 +50,7 @@ private theorem CallRan.sends (c : CallRan codeOffsets s n call m next seen entr
   have with_ := c.stood.with_
   cases polled : call.isPoll with
   | true =>
-    rw [OnlySends, (c.poll_gives_nothing tells polled).2]
+    rw [OnlySends, c.poll_gives_nothing polled]
     nofun
   | false =>
     obtain ⟨made, events, onRecord, -⟩ := c.saw.madeCalls polled with_.reached with_.table
