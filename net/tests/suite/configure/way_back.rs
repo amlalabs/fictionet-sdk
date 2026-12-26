@@ -6,6 +6,7 @@ use super::*;
 use fictionet_net::TcpStream;
 use fictionet_net::iface::{OwnedTcp, OwnedUdp};
 use fictionet_net::socket::tcp::State;
+use fictionet_net::time::Duration;
 use fictionet_net::wire::IpEndpoint;
 
 /// What is refused. `SynAgain` and `DataAgain` went once, and their timer
@@ -243,4 +244,49 @@ fn a_connection_without_a_way_ends_as_one_whose_peer_is_silent() {
             sleeps_until_the_end(data, bare, 100_000..2_000_000);
         }
     }
+}
+
+/// How long after `what` was made its connection ends: the way goes before
+/// the poll that would send it (again), the program sets a user timeout of
+/// 10 s, and it sleeps until `poll_at`.
+fn ends_after(what: What, way: Way, family: Family, bare: bool) -> i64 {
+    let mut c = Case::new(family, bare, way);
+    let mut made = c.h.now;
+    let stream = c.refused(what).unwrap();
+    if matches!(what, What::Data | What::DataAgain) {
+        // The time the connection takes to open.
+        made += 40;
+    }
+    let mut options = c.h.net.tcp(&stream).options().unwrap();
+    options.timeout = Some(Duration::from_secs(10));
+    c.h.net.tcp_mut(&stream).set_options(&options).unwrap();
+    while c.h.net.tcp(&stream).status().unwrap().state != State::Closed {
+        let now = Instant::from_millis(c.h.now);
+        let next = c.h.net.poll_at(now).expect("a timer runs");
+        c.h.now = next.total_micros() / 1000;
+        c.h.net.poll(next, &mut c.h.wire);
+    }
+    c.h.now - made
+}
+
+/// "For any state if the user timeout expires, flush all queues, signal the
+/// user" (RFC 9293 section 3.10.8), and "If data is not successfully
+/// delivered to the destination within the timeout period, the TCP endpoint
+/// will abort the connection" (section 3.9.1.1), also when the segment never
+/// went. A second more is one round of the first timer, from which Linux
+/// counts for data that it could not send (`tcp_probe_timer`).
+#[test]
+fn a_user_timeout_ends_a_connection_whose_segment_never_went() {
+    let mut late = Vec::new();
+    for way in [Way::Route, Way::Network, Way::Source] {
+        for what in [What::Syn, What::SynAgain, What::Data, What::DataAgain] {
+            for (family, bare) in [(V4, false), (V4, true), (V6, false), (V6, true)] {
+                let after = ends_after(what, way, family, bare);
+                if !(10_000..=11_000).contains(&after) {
+                    late.push((what, way, family, bare, after));
+                }
+            }
+        }
+    }
+    assert!(late.is_empty(), "not over at the user timeout: {late:?}");
 }
