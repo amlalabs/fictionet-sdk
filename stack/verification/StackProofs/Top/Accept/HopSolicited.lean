@@ -225,6 +225,7 @@ theorem NoNewLookup.of_step {q q' : State} {e : Ev} (step : _root_.Link.Calls.St
     obtain ⟨-, _, -, -, _, -, _, changed, rfl⟩ := step
     have quiet := quiet_changed changed (.of_same (n := q.nd) rfl rfl)
     exact ⟨quiet.count, quiet.cools⟩
+  | request => obtain ⟨-, _, -, ⟨-, -, -, rfl⟩ | ⟨-, -, _, -, -, rfl⟩⟩ := step <;> exact .of_same rfl rfl
   | up =>
     obtain ⟨_, _, -, step⟩ := step
     split at step
