@@ -5,7 +5,7 @@ import TcpLayer.Lemmas.Timers.Burst.Rows.ArmIdleWithFar
 
 `waiting_idle_rearm_owed`: when the retransmission timer expires and the idle
 timer is armed anew, the idle timer is reached only if it was before. The
-user timeout may move at an expiry (`utDeadline_after_backoff`), so what is kept
+user timeout may move at an expiry (`userTimeoutDeadline_after_backoff`), so what is kept
 is not its value but whether it has come (`UserTimeoutCovered`). -/
 
 open Aeneas Aeneas.Std Result
@@ -20,13 +20,15 @@ variable {B E : Type}
 
 /-- A user timeout that has come at `now` finds the idle timer reached. -/
 def UserTimeoutCovered (row : conn.Conn B E) (now : U64) : Prop :=
-  utDeadline row < seq.FAR.val ∧ utDeadline row ≤ now.val →
-    row.incarnation.timers.idle.val < seq.FAR.val ∧ row.incarnation.timers.idle.val ≤ now.val
+  (HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) ∧
+    (userTimeoutDeadline row < seq.FAR.val ∧ userTimeoutDeadline row ≤ now.val →
+      row.incarnation.timers.idle.val < seq.FAR.val ∧ row.incarnation.timers.idle.val ≤ now.val)
 
 theorem UserTimeoutCovered.of_cached {row : conn.Conn B E} {now : U64}
-    (cached : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row)) : UserTimeoutCovered row now :=
+    (hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
+    (cached : row.timers.idle.val ≤ min (kaDeadline row) (userTimeoutDeadline row)) : UserTimeoutCovered row now :=
   have least := cached.trans (min_le_right _ _)
-  fun reached => ⟨least.trans_lt reached.1, least.trans reached.2⟩
+  ⟨hiss, fun reached => ⟨least.trans_lt reached.1, least.trans reached.2⟩⟩
 
 /-- The end of an ECN hold moves a retransmission timer that has come: what waited for it waits no longer. -/
 theorem UserTimeoutCovered.released {row : conn.Conn B E} {now : U64} (covered : UserTimeoutCovered row now)
@@ -35,22 +37,28 @@ theorem UserTimeoutCovered.released {row : conn.Conn B E} {now : U64} (covered :
     (mark : mask.val &&& conn.COLD_DEFERRED.val = row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) :
     UserTimeoutCovered { row with
       incarnation.ecn := ecn, incarnation.timers.retransmit := retransmit, incarnation.cold_mask := mask } now := by
-  refine fun reached => covered ?_
+  refine ⟨covered.1, fun reached => covered.2 ?_⟩
   have ended := TcpEffect.resendUntil_due due
   let next : conn.Conn B E := { row with
     incarnation.ecn := ecn, incarnation.timers.retransmit := retransmit, incarnation.cold_mask := mask }
   have left : TcpEffect.resendLeft next = TcpEffect.resendLeft row := TcpEffect.resendLeft_congr rfl rfl mark
   have waits : TcpEffect.undelivered next = TcpEffect.undelivered row := rfl
   have half : TcpEffect.halfOpenPassive next = TcpEffect.halfOpenPassive row := rfl
-  change utDeadline next < _ ∧ utDeadline next ≤ _ at reached
-  unfold utDeadline at reached ⊢
+  change userTimeoutDeadline next < _ ∧ userTimeoutDeadline next ≤ _ at reached
+  unfold userTimeoutDeadline at reached ⊢
   rw [left, waits, half] at reached
-  dsimp only [next] at reached
+  dsimp only [next, conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered, conn.Conn.retrans,
+    conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered,
+    conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt] at reached
+  dsimp only [conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered, conn.Conn.retrans,
+    conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered,
+    conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
   generalize row.incarnation.state = state at reached ⊢
   cases state <;> dsimp only at reached ⊢ <;> split_ifs at reached ⊢ <;> omega
 
 /-- A user timeout that has not come at an expiry of the retransmission timer has not come after it. -/
-theorem utDeadline_after_backoff {before after : conn.Conn B E} {now : U64}
+theorem userTimeoutDeadline_after_backoff {before after : conn.Conn B E} {now : U64}
+    (hiss : HasFourTuple before.state → before.send.iss.val ≤ before.send.una.val)
     (kept : TcpEffect.TimeoutReadsKept before after now.val) (on : after.incarnation.idle = .On)
     (probes : (after.settings.keep_alive_ms, after.incarnation.probes_unanswered, after.incarnation.last_heard,
         after.incarnation.keep_alive_from) =
@@ -58,8 +66,8 @@ theorem utDeadline_after_backoff {before after : conn.Conn B E} {now : U64}
         before.incarnation.keep_alive_from))
     (grows : before.incarnation.rtt.rto.val ≤ after.incarnation.rtt.rto.val)
     (timer : timerReached after.incarnation.timers.retransmit now = 0)
-    (reached : utDeadline after < seq.FAR.val ∧ utDeadline after ≤ now.val) :
-    utDeadline before < seq.FAR.val ∧ utDeadline before ≤ now.val := by
+    (reached : userTimeoutDeadline after < seq.FAR.val ∧ userTimeoutDeadline after ≤ now.val) :
+    userTimeoutDeadline before < seq.FAR.val ∧ userTimeoutDeadline before ≤ now.val := by
   have later : after.incarnation.timers.retransmit.val < seq.FAR.val →
       now.val < after.incarnation.timers.retransmit.val := fun finite => by
     by_contra come
@@ -71,12 +79,21 @@ theorem utDeadline_after_backoff {before after : conn.Conn B E} {now : U64}
     simp only [TcpEffect.undelivered, una, max_, handoff]
   by_cases waiting : TcpEffect.undelivered before = true
   · by_contra early
-    rw [← userTimeoutAt_val_eq_utDeadline] at reached early
+    have afterIss : HasFourTuple after.state → after.send.iss.val ≤ after.send.una.val := by
+      change HasFourTuple after.incarnation.state →
+        after.incarnation.send.iss.val ≤ after.incarnation.send.una.val
+      rw [state, iss, una]
+      exact hiss
+    rw [← TcpLayerTopTimersTickRow.userTimeoutAt_val_eq after afterIss] at reached
+    rw [← TcpLayerTopTimersTickRow.userTimeoutAt_val_eq before hiss] at early
     exact absurd reached.2 (Nat.not_le.mpr (TcpEffect.userTimeoutAt_after_tick kept on (same.trans waiting)
       (fun finite => by omega) later reached.1))
-  · have less : utDeadline before ≤ utDeadline after := by
-      unfold utDeadline
-      rw [same, state, window, una, iss, answered, limit, probes.1, probes.2.1, probes.2.2.1, probes.2.2.2]
+  · have less : userTimeoutDeadline before ≤ userTimeoutDeadline after := by
+      unfold userTimeoutDeadline
+      dsimp only [conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered, conn.Conn.retrans,
+    conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered,
+    conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
+      simp only [same, state, window, una, iss, answered, limit, probes.1, probes.2.1, probes.2.2.1, probes.2.2.2]
       simp only [waiting, Bool.false_eq_true, ↓reduceIte]
       have probe : min (before.incarnation.keep_alive_from.val +
           TcpEffect.fullMs (min before.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val ≤
@@ -107,8 +124,16 @@ theorem waiting_idle_rearm_owed
           seq.FAR.val))
     (run : alive.Conn.arm_idle iR iM eR eM { row with incarnation.keep_alive_owed := ko } = ok after) :
     timerReached after.incarnation.timers.idle now ≤ timerReached before.incarnation.timers.idle now := by
+  have reads := kept.reads
+  simp only [TcpEffect.userTimeoutReads, Prod.mk.injEq] at reads
+  obtain ⟨state, -, -, _, una, iss, _, _, _, _, _⟩ := reads
+  have hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val := by
+    change HasFourTuple row.incarnation.state →
+      row.incarnation.send.iss.val ≤ row.incarnation.send.una.val
+    rw [state, iss, una]
+    exact covered.1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exactIdle, _, _⟩ :=
-    arm_idle_spec_with_far iR iM eR eM _ after run
+    arm_idle_spec_with_far iR iM eR eM { row with incarnation.keep_alive_owed := ko } after hiss run
   have quiet : ¬ (kaDeadline ({ row with incarnation.keep_alive_owed := ko } : conn.Conn B E) < seq.FAR.val ∧
       kaDeadline ({ row with incarnation.keep_alive_owed := ko } : conn.Conn B E) ≤ now.val) := by
     cases ko with
@@ -118,10 +143,10 @@ theorem waiting_idle_rearm_owed
   split
   · rename_i reached
     rw [exactIdle] at reached
-    have user : utDeadline row < seq.FAR.val ∧ utDeadline row ≤ now.val := by
-      change min _ (utDeadline row) < _ ∧ min _ (utDeadline row) ≤ _ at reached
+    have user : userTimeoutDeadline row < seq.FAR.val ∧ userTimeoutDeadline row ≤ now.val := by
+      change min _ (userTimeoutDeadline row) < _ ∧ min _ (userTimeoutDeadline row) ≤ _ at reached
       omega
-    rw [ite_eq_left (covered (utDeadline_after_backoff kept on probes grows timer user))]
+    rw [ite_eq_left (covered.2 (userTimeoutDeadline_after_backoff covered.1 kept on probes grows timer user))]
   · exact Nat.zero_le _
 
 end TcpLayerTopTimersBurstRows

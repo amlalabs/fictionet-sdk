@@ -167,14 +167,12 @@ theorem plan_row_ready_or_retry {B E : Type}
         rcases hsyn_st.1 with h | h <;> simp [placed, h]
       have userTimeout : userTimeoutDeadline (placed urgent) = userTimeoutDeadline row :=
         userTimeoutDeadline_seatedAt unaAt nextAt hsyn_st.2 start
-      have idle : utDeadline row = utDeadline (placed urgent) := by
-        rw [utDeadline_eq_userTimeoutDeadline _ fun _ => a2, utDeadline_eq_userTimeoutDeadline _ fun _ => le_refl _,
-          userTimeout]
       refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
         ⟨hwf.idle_exact.1, hwf.idle_exact.2.1, fun on => by rw [keepAlive, userTimeout]; exact hwf.idle_exact.2.2 on⟩,
         fun _ => ⟨a1, le_refl _, le_refl _, fun _ => le_refl _, le_refl _, le_refl _, hstart_lt,
           a6, a7, a8, a9, a10,
-          ⟨a11.1, a11.2.1.trans_eq keepAlive.symm, a11.2.2.1.trans_eq idle, a11.2.2.2⟩,
+          ⟨a11.1, a11.2.1.trans_eq keepAlive.symm, a11.2.2.1.trans_eq userTimeout.symm,
+            a11.2.2.2.1, fun _ => le_refl _⟩,
           a12, fun opened _ => (hsyn_st.1.elim opened.1 opened.2.1).elim⟩, clockLe, hwf.rto_cap, hwf.syn_unheld⟩
   obtain ⟨waited, waitRun, hplan⟩ := bind_ok_inv hplan
   have ⟨rowClock1, hseat1, waitedWf⟩ : waited.now = clock ∧ SynSeated waited ∧

@@ -117,8 +117,8 @@ theorem lastAck_una_lt_max
   omega
 
 /-- Every `idle_due` close (`user_timeout_at` reached or `idleUtAtFar`) on a
-related slot satisfies either `SND.UNA < SND.MAX` or both user-timeout and
-keep-alive configured. -/
+related slot has data in flight, a put-off first handoff, or the matching
+keep-alive settings. -/
 theorem idle_close_control_guard
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
@@ -128,7 +128,7 @@ theorem idle_close_control_guard
     (slot : SlotSome mem s i row)
     (idle : ((row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
       idleUtAtFar row eff) ∨ TcpLayerTopTimersTickRow.KeepAliveAbortDue row eff) :
-    row.send.una.val < row.send.max.val ∨
+    row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred ∨
       ((row.user_timeout_ms ≠ seq.FAR ∨ 2 ≤ row.probes_unanswered.val) ∧ row.keep_alive_ms ≠ seq.FAR) := by
   rcases idle with (⟨_, hlt⟩ | hfar) | hka
   · obtain ⟨_, _, _, notBefore, _⟩ := rel.witness
@@ -137,9 +137,10 @@ theorem idle_close_control_guard
       exact Nat.lt_irrefl _ hlt
     obtain ⟨hut_ms, _, hflight_or_ka⟩ := notBefore.user_timeout_valid i row slot hne
     rcases hflight_or_ka with hmax | ⟨hka_ms, _⟩
-    · exact .inl hmax
-    · exact .inr ⟨.inl hut_ms, hka_ms⟩
-  · exact .inl hfar.2.2.2.2.2.2.1
+    · exact (TcpEffect.undelivered_iff.mp hmax).elim Or.inl (fun waiting => .inr (.inl waiting))
+    · exact .inr (.inr ⟨.inl hut_ms, hka_ms⟩)
+  · exact (TcpEffect.undelivered_iff.mp hfar.2.2.2.2.2.2.1).elim Or.inl
+      (fun waiting => .inr (.inl waiting))
   · obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
     obtain ⟨e1, _, e3, e4, -⟩ := notBefore.idle_deadlines_exact i row slot
     have hms := (TcpLayerTopTimersTickRow.keepAliveAbortRow_info row eff hka
@@ -147,7 +148,7 @@ theorem idle_close_control_guard
     have hprobes_min := (rows.slot_wf i row slot).keep_alive_probes_ok.1
     have hprobes := hka.2.2.2
     change row.settings.keep_alive_probes.val ≤ row.probes_unanswered.val at hprobes
-    exact .inr ⟨.inr (Nat.le_trans hprobes_min hprobes), hms⟩
+    exact .inr (.inr ⟨.inr (Nat.le_trans hprobes_min hprobes), hms⟩)
 
 /-- A non-reset segment targeting a `CLOSING` or `LAST-ACK` row is `controlOnly`
 on the pre-arrival log whenever the row's current incarnation has an RTO

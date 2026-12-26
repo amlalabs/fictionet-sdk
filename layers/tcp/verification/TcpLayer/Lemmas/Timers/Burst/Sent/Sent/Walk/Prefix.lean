@@ -435,10 +435,7 @@ theorem sent_walk_prefix_karn {B E : Type}
         self2.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧ self2.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
         self2.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
         self2.incarnation.last_keep_alive = c.incarnation.last_keep_alive)) ∧
-      (((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧ c.incarnation.send.max = c.incarnation.send.una) →
-        self2.incarnation.retrans.retry_since = now) ∧
-      (¬ ((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧ c.incarnation.send.max = c.incarnation.send.una) →
-        self2.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since))
+      self2.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since)
     (_hs2_lka : self2.incarnation.last_keep_alive =
       if c.incarnation.idle = .On ∧ (built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧
         (built.plan.flags &&& arrive.FIN) = 0#u8) then now
@@ -690,10 +687,7 @@ theorem sent_walk_prefix {B E : Type}
         self2.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧ self2.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
         self2.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
         self2.incarnation.last_keep_alive = c.incarnation.last_keep_alive)) ∧
-      (((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧ c.incarnation.send.max = c.incarnation.send.una) →
-        self2.incarnation.retrans.retry_since = now) ∧
-      (¬ ((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧ c.incarnation.send.max = c.incarnation.send.una) →
-        self2.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since))
+      self2.incarnation.retrans.retry_since = c.incarnation.retrans.retry_since)
     (_hs2_lka : self2.incarnation.last_keep_alive =
       if c.incarnation.idle = .On ∧ (built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧
         (built.plan.flags &&& arrive.FIN) = 0#u8) then now

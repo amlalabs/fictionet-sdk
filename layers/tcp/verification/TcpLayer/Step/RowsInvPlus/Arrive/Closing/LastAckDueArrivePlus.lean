@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Arrive.DeferredControl
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -188,12 +189,17 @@ theorem closing_due_unicast_plus
           step tick frame currentSlot currentClosed keptPlus atTime onTime ?_
         intro proto' dg' src' dst' decoded' seg' input' addr' net' data' dec' segOf' full noRst'
         obtain ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩ := closes
-        · rw [dec0] at dec'
-          injection (Result.ok_injective dec') with sameDec
+        · have sameRun := dec0.symm.trans dec'
+          injection (Result.ok_injective sameRun) with sameDec
           subst sameDec
-          exact closing_due_controlOnly (h := h) (proto := proto') startRel state
-            (idle_close_control_guard startRel startSlot idle)
-            addr' net' data' dec0 segOf' startFind startSlot noRst'
+          rcases idle_close_control_guard startRel startSlot idle with outstanding | waiting | keepAlive
+          · exact closing_due_controlOnly (h := h) (proto := proto') startRel state (.inl outstanding)
+              addr' net' data' dec0 segOf' startFind startSlot noRst'
+          · exact TcpLayerTopCloseArriveDeferredControl.fourTuple_handoff_controlOnly
+              reads startRowsPlus startTarget four waiting proto' dg' net bytes _ seg'
+              input' data' dec' segOf' noRst'
+          · exact closing_due_controlOnly (h := h) (proto := proto') startRel state (.inr keepAlive)
+              addr' net' data' dec0 segOf' startFind startSlot noRst'
         · rw [dec0] at dec'
           injection (Result.ok_injective dec') with sameDec
           subst sameDec

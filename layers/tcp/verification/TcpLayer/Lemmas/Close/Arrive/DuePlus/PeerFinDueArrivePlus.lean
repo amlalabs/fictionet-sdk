@@ -245,7 +245,7 @@ theorem peerFin_due_arrive_plus
   cases closed with
   | true =>
     exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed (v6ev := v6ev) rel prepare offerRead openRow
-      unicast startRel observed startTarget publicRunMtu step tick frame currentSlot (isClosed.mp rfl)
+      unicast startRel reads startRowsPlus observed startTarget publicRunMtu step tick frame currentSlot (isClosed.mp rfl)
       keptPlus.toRel atTime onTime
       (fun defDue reached full => deferredControl now b relPlus selected openRow defDue reached full)
   | false =>
