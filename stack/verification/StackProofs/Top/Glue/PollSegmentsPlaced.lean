@@ -24,11 +24,12 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- IP has a SEND between the ends of `pair` on record as refused by the link, for the next hop `hop`. -/
+/-- IP has a SEND of TCP between the ends of `pair` on record as refused by the link, for the next hop `hop`. -/
 def IpRefused (c : fictionet_layer_ip.Config) (log : List IpNativeRoutedEv) (pair : Lookup.Pair HostForm.Address)
     (hop : List UInt8) : Prop :=
   ∃ e ∈ log, ∃ asked bytes tos, .request (RfcFormIpReading.ipRequestOf asked) ∈ ipNativeRoutedAbove c e ∧
-    tcpToAddr asked.source = pair.localSocket.address ∧ tcpToAddr asked.destination = pair.remoteSocket.address ∧
+    asked.protocol = 6#u8 ∧ tcpToAddr asked.source = pair.localSocket.address ∧
+    tcpToAddr asked.destination = pair.remoteSocket.address ∧
     .request hop bytes tos ∈ ipNativeRoutedDown c e ∧ .refused .localNetwork ∈ ipNativeRoutedUp c e
 
 /-- Link has a SEND to `hop` on record as refused for a local network error. -/
@@ -312,7 +313,7 @@ theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Con
       rw [← sole] at same
       cases x <;> cases same
       rfl
-    exact ⟨hop, ⟨e, ran, rq, bytes, tos, above ▸ List.mem_singleton_self _, read.1, read.2.1,
+    exact ⟨hop, ⟨e, ran, rq, bytes, tos, above ▸ List.mem_singleton_self _, read.2.2.1, read.1, read.2.1,
       down ▸ List.mem_singleton_self _, up⟩, link_side lower ipSteps linkSteps ipBelow ipDown linkAbove linkUp ran down below⟩
 
 end StackGlue.Poll

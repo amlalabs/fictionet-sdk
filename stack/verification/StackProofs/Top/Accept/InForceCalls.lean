@@ -120,10 +120,10 @@ theorem _root_.StackAccept.CallRan.inForce_poll_settings {o : Offsets} {s : Sett
   rw [shown.said]
   cases call <;> first | exact settings | trivial
 
-/-- The reached Ethernet state and its public record agree on the addresses the interface shows. -/
-theorem ethernet_addressing_in_record {state : p.State} {m : PublicModel p} {s : Settings}
+/-- The reached state and its public record agree on the addresses the interface shows. -/
+theorem addressing_in_record {state : p.State} {m : PublicModel p} {s : Settings}
     {n : Nat} {clock : U64} {r : Records} (reached : PublicReached p state m) (holds : HoldsSettings s m)
-    (starts : StartsWithTicks n clock m) (records : RecordsOf n m r) (ethernet : s.medium = .Ethernet) :
+    (starts : StartsWithTicks n clock m) (records : RecordsOf n m r) :
     let a := state.ifaceState.cx.addressing
     LinkNow s r fun q =>
       (∀ address, address ∈ q.state.addrs4.map Prod.snd ↔ address ∈ shown4 a) ∧
@@ -133,8 +133,6 @@ theorem ethernet_addressing_in_record {state : p.State} {m : PublicModel p} {s :
   let a := state.ifaceState.cx.addressing
   have given := reached.lower.held.shown.1
   obtain ⟨now, _, related⟩ := reached.link_log_held
-  have medium := holds.medium.symm.trans ethernet
-  rw [medium] at related
   have nativeRows : ∃ cs,
       Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) m.linkLog cs ∧
       cs.state.addrs4.Perm ((LinkAddress4.held4 native).map fun address => (0x0800, bytes4 address)) ∧
@@ -145,11 +143,18 @@ theorem ethernet_addressing_in_record {state : p.State} {m : PublicModel p} {s :
         Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) m.linkLog other ∧
         other.state.addrs4.Perm ((LinkAddress4.held4 native).map fun address => (0x0800, bytes4 address)) ∧
         other.broadcasts = (givenBroadcasts native).map bytes4 := by
-      by_cases six : 1280 ≤ m.base.mtu.val <;> simp only [configuredLinkLogRelForMedium, six, ↓reduceIte] at related
-      · obtain ⟨other, readRun, read⟩ := related.1.reads
+      cases medium : m.base.medium with
+      | Ip =>
+        rw [medium] at related
+        obtain ⟨other, readRun, read⟩ := related.1.reads
         exact ⟨other, readRun, read.addrs4, read.broadcasts⟩
-      · obtain ⟨other, readRun, read, _, _, _, _⟩ := related.1.reads
-        exact ⟨other, readRun, read.addrs4, read.broadcasts⟩
+      | Ethernet =>
+        by_cases six : 1280 ≤ m.base.mtu.val <;>
+          simp only [medium, configuredLinkLogRelForMedium, six, ↓reduceIte] at related
+        · obtain ⟨other, readRun, read⟩ := related.1.reads
+          exact ⟨other, readRun, read.addrs4, read.broadcasts⟩
+        · obtain ⟨other, readRun, read, _⟩ := related.1.reads
+          exact ⟨other, readRun, read.addrs4, read.broadcasts⟩
     obtain ⟨other, readRun, four, broadcast⟩ := checked
     refine ⟨cs, run, ?_, ?_, rows⟩
     · rw [linkConfigRuns_addrs4 run readRun]
@@ -199,7 +204,7 @@ theorem _root_.StackAccept.CallRan.inForce_poll_link {o : Offsets} {s : Settings
         (∀ a, a ∈ q.broadcasts ↔ a ∈ broadcasts4 step.addressing) ∧
         ∀ own ∈ q.state.nd.own, own.address.toList ∈ shown6 step.addressing
       | _ => True := by
-  obtain ⟨q, run, addressing⟩ := ethernet_addressing_in_record c.there c.holds c.starts c.records ethernet
+  obtain ⟨q, run, addressing⟩ := addressing_in_record c.there c.holds c.starts c.records
   have shown := c.ran.shown
   have asked : after.ifaceState.cx.addressing = step.addressing := Library.ok_inj shown.addressing
   refine ⟨q, run, ?_⟩

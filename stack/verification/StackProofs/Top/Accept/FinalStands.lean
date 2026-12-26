@@ -8,6 +8,7 @@ import StackProofs.Top.Accept.ProgramTrace
 import StackProofs.Top.Accept.RunSteps
 import StackProofs.Top.Accept.LastNow
 import StackProofs.Top.Accept.LinkStand
+import StackProofs.Top.Accept.LostStand
 import StackProofs.Top.Accept.MessagesStand
 import StackProofs.Top.Accept.StartsWithTicks
 import StackProofs.Top.Accept.StationsStand
@@ -58,6 +59,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   stale : StaleHeld state m g.stale
   ipHeld : HeldIn state.ifaceState.stack.ip (heldBy state.ifaceState.cx.addressing)
   stations : StationsStand state m g
+  lost : LostPlaced s r
 
 /-- The medium of the native Link is the one of the settings. -/
 theorem Stood.medium {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
