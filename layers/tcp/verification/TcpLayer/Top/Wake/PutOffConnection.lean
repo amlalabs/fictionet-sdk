@@ -16,6 +16,7 @@ that the record gives a connection, in every reading of it, once the connection 
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTop (localAddrOf remoteAddrOf)
 open TcpLayerTopInv TcpLayerTopJoin TcpLayerAcceptance TcpLayerTopHandshakeArriveDispatch
 
 set_option autoImplicit false
@@ -32,6 +33,10 @@ private theorem pair_of_tcbs {c : Inc Msg} {pair : Lookup.Pair AddressesRoutes.A
     (holds : Uniq.tcbsOf c = [pair]) : c.pair = pair := by
   unfold Uniq.tcbsOf at holds
   grind
+
+private theorem addresses_of_ends (ends : conn.Ends) : (endsToPair ends).localSocket.address = localAddrOf ends.network ∧
+    (endsToPair ends).remoteSocket.address = remoteAddrOf ends.network := by
+  rcases ends with ⟨_ | _⟩ <;> exact ⟨rfl, rfl⟩
 
 /-- What holds of every segment put off at the host's clock holds of a connection that is put off: of its addresses, and
 of the Differentiated Services field that its record has set last. -/
@@ -51,7 +56,7 @@ theorem PutOffOnly.connection (all : PutOffOnly mem s.clock.val Q s)
   obtain ⟨connects, holds⟩ := all.row base.toRel (congrArg _ at_.symm) slot.choose_spec.2.2 marked
   obtain ⟨_, active, -⟩ := active_of_open rows.rows slot open_
   have named := active.in_names
-  have table := recordAt_tcb own rows.rows slot (by cases state : row.state <;> first | trivial | contradiction)
+  have table := recordAt_tcb own rows.rows slot (by cases state : row.state <;> trivial)
   have pair := pair_of_tcbs ((Uniq.recordAt_tcbs (reads.1 _ named) (last_now reads named now).1).symm.trans
     (congrArg (·.tcbs) ((recordAt_same_reading base.toRel own rows.rows reads named).trans table)))
   have settings := Uniq.settingsNow_of_held (cfg := tcpEndpointConfig) own named (base.toRel.opened.first _) active.latest
@@ -59,8 +64,8 @@ theorem PutOffOnly.connection (all : PutOffOnly mem s.clock.val Q s)
   have octet :=
     active.matched.settings_sync.2.2.2.2.2.2.2.1.symm.trans (congrArg Settings.diffserv settings)
   refine ⟨_, _, ?_, ?_, ?_, holds⟩
-  · rw [pair]; unfold endsToPair localAddrOf; split <;> rfl
-  · rw [pair]; unfold endsToPair remoteAddrOf; split <;> rfl
+  · rw [pair]; exact (addresses_of_ends row.ends).1
+  · rw [pair]; exact (addresses_of_ends row.ends).2
   · rw [diffservNow, ← octet, ← TcpLayerTopHandshakeStatusSet.tos_mask_div4]
     exact (Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero
       (TcpLayerTopHandshakeSynRecvArmRstItem.tos_mask_mod4 _))).symm
