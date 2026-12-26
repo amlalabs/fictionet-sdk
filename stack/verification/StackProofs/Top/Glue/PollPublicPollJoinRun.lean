@@ -76,7 +76,7 @@ theorem PublicPollAt.joined {state : p.State} {m : PublicModel p} (at_ : PublicP
     (ready : clock state.ifaceState.stack.ip []) (control : Control) {T : U64} {heard : Prop} :
     ∃ link, PublicLinkFrom m state link ∧
       (PublicTurnReady p state m → link = (unlimitedStack state.ifaceState.stack).link) ∧
-      PublicJoinedSince m T clock heard
+      PublicJoinedSince m (tcpAtMtu state.sockets.tcp.host m.base.mtu) T clock heard
         { publicView state control with lower := { (publicView state control).lower with lower := link } } [] := by
   obtain ⟨link, from_, native, rel, ip⟩ : ∃ link, PublicLinkFrom m state link ∧
       (PublicTurnReady p state m → link = (unlimitedStack state.ifaceState.stack).link) ∧
@@ -92,15 +92,8 @@ theorem PublicPollAt.joined {state : p.State} {m : PublicModel p} (at_ : PublicP
       · exact ⟨_, .inl rfl, fun _ => rfl, aligned.link, aligned.ip⟩
   refine ⟨link, from_, native, [], [], ⟨[], ⟨[], [], LayerTimed.start ⟨⟨⟨rel, .refl⟩, at_.linkLeft⟩, at_.link_arp_at from_ rel⟩,
     ⟨LayerTimed.start ⟨⟨ip, .refl⟩, rfl⟩, ready⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
-    KeepsDeferrals.nil⟩, rfl⟩, ⟨⟨[], [], ⟨LayerTimed.start ?_, .nil⟩, ?_, .nil⟩, fromBelow_nil⟩, Linked.nil, rfl, rfl,
-    rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩
-  · have live := at_.tcp
-    unfold PublicTcpReached at live
-    have equal : tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host := by
-      rw [← synced.1]
-    rw [equal] at live
-    exact live
-  · exact ⟨_, _, _, _, at_.udpSince⟩
+    KeepsDeferrals.nil⟩, rfl⟩, ⟨⟨[], [], at_.tcp.since synced.1 T, ⟨_, _, _, _, at_.udpSince⟩, .nil⟩,
+    fromBelow_nil⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩
 
 /-- What a step leaves that the four layers do not say: the facts of the interface and
 the socket tables. Each is read off the native call. -/
@@ -204,6 +197,9 @@ theorem publicStepSeen_tcpSteps (dev : ∀ o ∈ shown, o.ofDevice) : tcpSteps S
 theorem publicStepSeen_tcps (dev : ∀ o ∈ shown, o.ofDevice) : tcps Shown = tcp := by
   read_shown
   exact List.filterMap_eq_nil_iff.mp (shown_none dev (fun _ => rfl) (fun _ => rfl) fun _ => rfl)
+theorem publicStepSeen_tcpSteps (dev : ∀ o ∈ shown, o.ofDevice) : tcpSteps Shown = tcpLog := by
+  read_shown
+  exact List.filterMap_eq_nil_iff.mp (shown_none dev (fun _ => rfl) (fun _ => rfl) fun _ => rfl)
 theorem publicStepSeen_udps (dev : ∀ o ∈ shown, o.ofDevice) : udps Shown = log := by
   read_shown
   exact List.filterMap_eq_nil_iff.mp (shown_none dev (fun _ => rfl) (fun _ => rfl) fun _ => rfl)
@@ -249,13 +245,13 @@ theorem unheard_of_calls {shown : List (PublicObservation p)} (dev : ∀ o ∈ s
     exact List.eq_nil_iff_forall_not_mem.mp udpUps t (List.mem_filterMap.mpr ⟨_, crossing.model_mem here, rfl⟩)
 
 /-- TCP has the interface's device MTU, by its own relation, and UDP keeps the payload sizes. -/
-theorem PublicJoinedSince.synced {before : p.State} {m : PublicModel p} {T : U64}
+theorem PublicJoinedSince.synced {before : p.State} {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64}
     {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop}
     {heard : Prop} {after : p.State} {control : Control} {H}
-    (joined : PublicJoinedSince m T clock heard (publicView after control) H) (at_ : PublicPollAt p before m)
+    (joined : PublicJoinedSince m host T clock heard (publicView after control) H) (at_ : PublicPollAt p before m)
     (was : PublicSynced p before m) : PublicSynced p after m := by
   have sizes := joined.sizes at_ was.2
-  obtain ⟨_, _, _, ⟨⟨_, _, ⟨⟨_, ⟨⟨_, _, top, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := joined
+  obtain ⟨_, _, _, ⟨⟨_, _, ⟨⟨_, ⟨⟨⟨_, _, top, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := joined
   exact ⟨top.clock_inv.device_mtu_eq, sizes⟩
 
 /-- The step of the model. Every event of the four layers comes from the one joined run
@@ -267,7 +263,7 @@ writes them, not both. Where it returned, Link is at its clock. What a transport
 theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
     {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop} {heard : Prop} {control : Control} {H}
     (at_ : PublicPollAt p before m)
-    (reached : PublicJoinedSince m before.ifaceState.stack.last_now clock heard (publicView after control) H)
+    (reached : PublicJoinedSince m (tcpAtMtu before.sockets.tcp.host m.base.mtu) before.ifaceState.stack.last_now clock heard (publicView after control) H)
     (unasked : ∀ {s h}, clock s h → NoUnitAbove h) (frame : PublicStepFrame before after m)
     (marks : SocketsMarked before.sockets ∨ heard ∨ outs H ≠ [] → SocketsMarked after.sockets)
     (written : EntriesTold m.base.mtu.val before.sockets after.sockets (outs H))
@@ -287,7 +283,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       ColdWildcardIngressLower next.base.link next.base.ipCfg [] [] [] publicInitialSix next.base.ipStart
         (unlimitedStack after.ifaceState.stack) next.linkLog next.linkEvents next.ipLog next.ipEvents := by
   obtain ⟨_, pairCrossed, ⟨netCrossed, ⟨link, ip, ⟨linkLog, ⟨linkRel, arp⟩, linkStamped⟩, ⟨⟨ipLog, ⟨ipRel, sent⟩, ipStamped⟩, passedIp⟩, inner, _, cameLink,
-    downLink, upIp, aboveIp, held, _⟩, rfl⟩, ⟨⟨tcp, udp, ⟨⟨tcpLog, tcpRel, tcpStamped⟩, noCall⟩, udpSince, merged⟩, hears⟩,
+    downLink, upIp, aboveIp, held, _⟩, rfl⟩, ⟨⟨tcp, udp, ⟨⟨tcpLog, ⟨tcpRel, texts⟩, tcpStamped⟩, noCall⟩, udpSince, merged⟩, hears⟩,
       outer, _,
       cameNet, downNet, outNet,
     _⟩ := reached
@@ -333,10 +329,11 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       (by rw [publicStepSeen_udps dev]; exact noUdpCall)
       (told fun still silent => unheard_of_calls dev merged crossing
         (fun record here isTcp => still (hears.arrivals record here isTcp)) (outNet.symm.trans silent)),
-      by rwa [publicStepSeen_tcps dev], _, by rwa [publicStepSeen_udps dev], udpErrors,
+      by rwa [publicStepSeen_tcps dev], ⟨_, by rwa [publicStepSeen_udps dev], udpErrors⟩,
       by rw [publicStepSeen_tcpSteps dev, publicStepSeen_tcps dev, publicStepSeen_ipSteps dev, publicStepSeen_linkSteps dev]
          exact at_.crossed.segments_placed linkKept ipRel.1.kept tcpRel.1.1 inner.records passed merged noCall.2
-           (.inl (unasked passedIp))⟩,
+           (.inl (unasked passedIp)),
+      by rw [publicStepSeen_tcpSteps dev, PublicTextStood, frame.synced.tcp_at_mtu]; exact texts⟩,
     ⟨?_, linkStamped, ipStamped, tcpStamped⟩, ?_, frame.synced, ?_⟩
   · rw [publicStepSeen_device]; exact native
   · rw [publicStepSeen_links dev, publicStepSeen_deviceLink, linkFrames, frames]
@@ -347,13 +344,11 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
   · have read := frame.timeRead
     rw [now] at read
     exact Library.ok_inj (read.symm.trans at_.lower.timeRead)
-  · have synced : tcpAtMtu after.sockets.tcp.host m.base.mtu = after.sockets.tcp.host := by
-      rw [← frame.synced.1]
-    have ipNow : after.ifaceState.stack.ip.host.now.val ≤ callTime after.ifaceState.stack.last_now := by
+  · have ipNow : after.ifaceState.stack.ip.host.now.val ≤ callTime after.ifaceState.stack.last_now := by
       rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock
     constructor
     · exact frame.lower at_.lower ⟨linkRel.1.1, ipRel.1, ipNow⟩ linkRel.1.2.extract inner.records ipRel.2.extract arp
-    · unfold PublicTcpReached; rw [synced]; exact tcpRel
+    · unfold PublicTcpReached; rw [frame.synced.tcp_at_mtu]; exact tcpRel
     · exact ⟨PublicSourceHistory.OnRows.carrier ⟨logged, q, tagged, st⟩ frame.table aligned.source_positions,
         ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms⟩
     · exact ⟨⟨linkKept, ipRel.1.kept, LinkedRecords.append at_.crossed.lower.linked inner.records⟩, ipRel.1.kept,

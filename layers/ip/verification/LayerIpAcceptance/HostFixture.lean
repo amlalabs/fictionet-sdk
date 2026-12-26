@@ -390,7 +390,7 @@ theorem ip_starts_net_default :
     obtain ⟨h0, hh0, hcfg0, hv4l0, hv4len0, hv6l0, hv6len0, hlink0⟩ := hhost
     have hreasm : ∃ r0, reasm.Reassembly.new testMem hostArenas.reassembly hostArenas.slots need = ok r0 := by
       obtain ⟨r0, hr0, _⟩ := IpLayerReassemble.reasm_new_spec testMem ⟨testMem_laws.lawSl, testMem_laws.lawRe⟩
-        hostArenas.reassembly hostArenas.slots need (by decide) (by decide)
+        hostArenas.reassembly hostArenas.slots need (by decide) (by decide) (by decide)
         ⟨hostArenas.slots, by simp [testMem, idAsRef], by
           simp only [need, hostArenas, slOf, Slice.length, Slice.from_val]; decide⟩
         ⟨hostArenas.reassembly, by simp [testMem, idAsRef], by

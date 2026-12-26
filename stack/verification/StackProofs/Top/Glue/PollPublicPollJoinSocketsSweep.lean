@@ -39,9 +39,7 @@ theorem PublicPollAt.tcpLive {before : p.State} {model : PublicModel p} (at_ : P
       model.tcpEvents := by
   have live := at_.tcp
   unfold PublicTcpReached at live
-  have same : tcpAtMtu before.sockets.tcp.host model.base.mtu = before.sockets.tcp.host := by
-    rw [tcpAtMtu, ← synced.1]
-  rw [same] at live
+  rw [synced.tcp_at_mtu] at live
   exact live
 
 /-- Host calls on the TCP table in a poll, once TCP has the device MTU, at the stack's clock: what they add
@@ -55,10 +53,10 @@ theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p
     (reports : TcpReportsKept before.sockets.tcp next (tcpHostEvents calls)) :
     PublicPollRan (told := told) p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
       (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last) := by
-  obtain ⟨steps, after, _, _, stamped⟩ := ran.stepped_left (at_.tcpLive synced)
+  obtain ⟨steps, after, _, _, texts, stamped⟩ := ran.stepped_left (at_.tcpLive synced)
   obtain ⟨⟨_, _, top, _⟩, _⟩ := id after
   exact (at_.tcpStep top.clock_inv.device_mtu_eq tcpHostEvents_above quiet after (stamped _ (.refl _ _))
-    (heard ∘ Or.imp_right tcpHostEvents_tells) reports).weaken
+    (heard ∘ Or.imp_right tcpHostEvents_tells) reports (.of_synced synced top.clock_inv.device_mtu_eq texts)).weaken
     (fun _ h => h)
     fun _ base _ h => ⟨by unfold PublicSynced; rw [base]; exact ⟨top.clock_inv.device_mtu_eq, synced.2⟩, h.2.1⟩
 

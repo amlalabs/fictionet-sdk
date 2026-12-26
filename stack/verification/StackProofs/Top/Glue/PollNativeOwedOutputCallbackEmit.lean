@@ -98,9 +98,10 @@ theorem ipNativeUnifiedAt_owed_emit
     change state.q.owed = frame :: rest at queue
     rw [queue]; rfl
   have left : after.q.owed = state.q.owed.tail := by
-    obtain ⟨⟨⟨_, _, ⟨_, _, aged⟩, stateEq⟩, _⟩, _⟩ := stepAge
+    obtain ⟨⟨⟨_, _, counted, stateEq⟩, _⟩, _⟩ := stepAge
+    obtain ⟨⟨_, ⟨_, _, aged⟩, restored⟩, _⟩ := counted
     change after.q.owed = _
-    rw [stateEq, aged]
+    rw [stateEq, restored, aged]
     rfl
   refine ⟨frame, state.q.owed.tail, s', out', keep4, keep6, after, first, ran, sized.trans length, hdown,
     ?_, left, hAt, ?_⟩

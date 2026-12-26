@@ -18,10 +18,10 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-/-- What the program set of the interface, the frames that came, what the last polls left and the neighbours named, as
-the ledger has them. -/
+/-- What the program set of the interface, the frames that came, what the last polls left, the neighbours named and
+the polls made, as the ledger has them. -/
 def Program.settings (g : Program) :=
-  (g.limit, g.anyIp, g.groups, g.got, g.asked, g.routes, g.routesSet, g.settledAt, g.idle, g.named)
+  (g.limit, g.anyIp, g.groups, g.got, g.asked, g.routes, g.routesSet, g.settledAt, g.idle, g.named, g.polledAt)
 
 /-- The settings, and the datagrams whose permission was withdrawn. -/
 def Program.kept (g : Program) := (g.settings, g.stale)
@@ -117,7 +117,11 @@ theorem Tells.got {o : Offsets} {s : Settings} {r more : Records} {g told : Prog
     (tells : Tells o s r more g told step) : told.got = g.got := congrArg (·.2.2.2.1) tells.settings
 
 theorem Tells.named {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
-    (tells : Tells o s r more g told step) : told.named = g.named := congrArg (·.2.2.2.2.2.2.2.2.2) tells.settings
+    (tells : Tells o s r more g told step) : told.named = g.named := congrArg (·.2.2.2.2.2.2.2.2.2.1) tells.settings
+
+theorem Tells.polledAt {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
+    (tells : Tells o s r more g told step) : told.polledAt = g.polledAt :=
+  congrArg (·.2.2.2.2.2.2.2.2.2.2) tells.settings
 
 #print axioms Tells.kept
 

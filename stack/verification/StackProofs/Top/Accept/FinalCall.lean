@@ -8,6 +8,7 @@ import StackProofs.Top.Accept.LateRefused
 import StackProofs.Top.Accept.Replays
 import StackProofs.Top.Accept.RunStepsShown
 import StackProofs.Top.Accept.TellsJoined
+import StackProofs.Top.Accept.TextSincePollsStep
 import StackProofs.Top.Glue.PollNetTraceCallSaw
 import StackProofs.Top.Glue.PollNetTraceStepLowerShown
 
@@ -44,11 +45,14 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
       (r.and (recordsSeen seen items)) :=
   have with_ := c.stood.with_.step (keepsProgram call) c.saw c.ordered c.low c.there c.ran c.items tells placed
     (tcpClock g step)
+  have tcp := c.stood.tcp.step shows tells
   { with_
     settings := c.stood.settings.step c.stood.with_.reached c.stood.with_.settings c.ran.shown tells
     sizes := c.stood.sizes.step c.stood.with_.reached call
     starts := c.starts
-    tcp := c.stood.tcp.step shows tells
+    tcp
+    texts := c.stood.texts.step c.stood.with_.tcpDue c.stood.with_.reached c.there c.saw c.ordered.valid.follows c.ran.shown tells
+      with_.records (tcp.inTime.host_clock with_.program c.there with_.holds with_.records)
     link := c.stood.link.step c.stood.with_.reached c.low c.ordered.valid.follows
     messages := c.stood.messages.step c.stood.with_.reached c.ordered c.there c.ran tells
     cause := c.stood.cause.step c.stood.with_ c.saw c.ordered.valid c.there c.ran.shown shows.frames tells

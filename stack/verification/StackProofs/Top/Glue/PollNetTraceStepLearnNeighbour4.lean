@@ -138,7 +138,7 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
       cases found
   · -- TCP and UDP: each told that it may send, at the history it had.
     obtain ⟨host, us, clears, unblocks, same⟩ := StackEffect.socket_unblocked_ran heard
-    obtain ⟨host', clears', tcpNext⟩ := tcp_unblocked_at_mtu (one := before.sockets.tcp) reached.tcp.1
+    obtain ⟨host', clears', -, tcpNext⟩ := tcp_unblocked_at_mtu (one := before.sockets.tcp) reached.tcp.1
     obtain rfl : host' = host := Library.ok_inj (clears'.symm.trans clears)
     have mtu := (tcp_unblocked_keeps_device_mtu p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer.rows
       clears).1

@@ -48,7 +48,7 @@ theorem public_bootstrap_read_law (p : PublicProfile) : PublicBootstrapReadLaw p
     obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
     exact ⟨rfl, rfl⟩
   refine ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
-    .of_none rfl rfl (refresh_ipv4_bootstrap_kept run),
+    .of_none rfl rfl (refresh_ipv4_bootstrap_kept run) (congrArg (·.host) fields.1),
       .same rfl rfl rfl rfl, at_.sameTables synced fields.1 fields.2,
       synced.sameTables fields.1 fields.2, rfl, rfl, rfl⟩
 

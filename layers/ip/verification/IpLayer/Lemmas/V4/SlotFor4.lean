@@ -47,9 +47,8 @@ structure SlotFor4Post
   count : r'.count = r.count
   data_max : r'.data_max = r.data_max
   holding : r'.holding = r.holding
-  /-- No slot: the reassembly is kept, and `key` is abandoned (or the table has zero slots). -/
-  no_slot : idx = r.count → r' = r ∧
-      ((∃ q, (keyOf key, q) ∈ qr ∧ q.abandoned = true) ∨ r.count.val = 0)
+  /-- No slot: the reassembly is kept, and `key` is abandoned. -/
+  no_slot : idx = r.count → r' = r ∧ ∃ q, (keyOf key, q) ∈ qr ∧ q.abandoned = true
   /-- A slot: the reassembly of `key`, kept or new (evicting the oldest if the table was full),
   is gathered there. -/
   slot : idx.val < r.count.val →
@@ -185,7 +184,7 @@ theorem v4_slot_for_spec
         count := rfl,
         data_max := rfl,
         holding := rfl,
-        no_slot := fun _ => ⟨rfl, Or.inl ⟨q0, hmem, hab⟩⟩,
+        no_slot := fun _ => ⟨rfl, q0, hmem, hab⟩,
         slot := fun h => by omega }⟩
       unfold v4.slot_for; rw [hfind, bind_ok]
       simp only [hlt, ↓reduceIte, hss, hsl, bind_ok, hph]
@@ -261,50 +260,29 @@ theorem v4_slot_for_spec
       obtain ⟨hr'_eq, hused⟩ := hfull hidx_eq
       subst r'
       have hfull_le : r.count.val ≤ qr.length := reasm_all_used_le mem cfg r qr hinv hhold (hused hdm_pos)
-      by_cases hcnt0 : r.count.val = 0
-      · have hrun_oo : reasm.Reassembly.open_oldest mem r key now timeout_ms = ok (r.count, r) := by
-          obtain ⟨ss0, bs0, hsl0⟩ := hinv.wf.memSlices
-          obtain ⟨oldIdx, hold_ok, hold_le, _, _⟩ := reasm_oldest_spec mem r hinv.wf ss0 hsl0.slots_ref
-          have hold_eq : oldIdx = r.count := UScalar.eq_of_val_eq (by omega)
-          have hdm0 : r.data_max ≠ 0#usize := fun h => by have : r.data_max.val = 0 := (by rw [h]; scalar_tac); omega
-          unfold reasm.Reassembly.open_oldest
-          simp only [hdm0, ↓reduceIte, hold_ok, bind_ok, hold_eq]
-        refine ⟨r.count, r, {
-          run := ?_,
-          idx_le := le_refl _,
-          count := rfl,
-          data_max := rfl,
-          holding := rfl,
-          no_slot := fun _ => ⟨rfl, Or.inr hcnt0⟩,
-          slot := fun h => by omega }⟩
-        unfold v4.slot_for; rw [hfind, bind_ok]
-        simp only [hlt, ↓reduceIte, hopen, bind_ok]
-        show (if idx < r.count then ok (idx, r) else reasm.Reassembly.open_oldest mem r key now timeout_ms) = _
-        simp only [hnot_lt, ↓reduceIte]
-        exact hrun_oo
-      · have hcnt_pos : 0 < r.count.val := by omega
-        obtain ⟨idx2, r1, r2, hoo_ok, hidx2_lt, hcnt1, hdm1, hhold1, hinv1, hopen1⟩ :=
-          reasm_open_oldest_spec mem cfg r qr key now timeout_ms hinv hhold hdm_pos hcnt_pos hfull_le
-            hcanon hfresh hhalf
-        have hfresh1 : ∀ q, (keyOf key, q) ∉ qr.tail := fun q hq => by
-          cases hqr : qr with
-          | nil => rw [hqr] at hq; cases hq
-          | cons hd tl => rw [hqr, List.tail_cons] at hq; exact hfresh q (hqr ▸ List.mem_cons_of_mem hd hq)
-        obtain ⟨hinv2, hgath2⟩ := slot_for_opened mem cfg r1 qr.tail key now timeout_ms hinv1 hcanon hfresh1
-          idx2 r2 hopen1 (by rw [hcnt1]; exact hidx2_lt)
-        refine ⟨idx2, r2, {
-          run := ?_,
-          idx_le := Nat.le_of_lt hidx2_lt,
-          count := hopen1.count_eq.trans hcnt1,
-          data_max := hopen1.data_max_eq.trans hdm1,
-          holding := hopen1.holding_eq.trans hhold1,
-          no_slot := fun heq => absurd (heq ▸ hidx2_lt) (Nat.lt_irrefl _),
-          slot := fun _ => ⟨_, hinv2, Or.inr ⟨hfresh, by simp [hfull_le]⟩, hgath2⟩ }⟩
-        unfold v4.slot_for; rw [hfind, bind_ok]
-        simp only [hlt, ↓reduceIte, hopen, bind_ok]
-        show (if idx < r.count then ok (idx, r) else reasm.Reassembly.open_oldest mem r key now timeout_ms) = _
-        simp only [hnot_lt, ↓reduceIte]
-        exact hoo_ok
+      have hcnt_pos : 0 < r.count.val := hinv.wf.countPos
+      obtain ⟨idx2, r1, r2, hoo_ok, hidx2_lt, hcnt1, hdm1, hhold1, hinv1, hopen1⟩ :=
+        reasm_open_oldest_spec mem cfg r qr key now timeout_ms hinv hhold hdm_pos hcnt_pos hfull_le
+          hcanon hfresh hhalf
+      have hfresh1 : ∀ q, (keyOf key, q) ∉ qr.tail := fun q hq => by
+        cases hqr : qr with
+        | nil => rw [hqr] at hq; cases hq
+        | cons hd tl => rw [hqr, List.tail_cons] at hq; exact hfresh q (hqr ▸ List.mem_cons_of_mem hd hq)
+      obtain ⟨hinv2, hgath2⟩ := slot_for_opened mem cfg r1 qr.tail key now timeout_ms hinv1 hcanon hfresh1
+        idx2 r2 hopen1 (by rw [hcnt1]; exact hidx2_lt)
+      refine ⟨idx2, r2, {
+        run := ?_,
+        idx_le := Nat.le_of_lt hidx2_lt,
+        count := hopen1.count_eq.trans hcnt1,
+        data_max := hopen1.data_max_eq.trans hdm1,
+        holding := hopen1.holding_eq.trans hhold1,
+        no_slot := fun heq => absurd (heq ▸ hidx2_lt) (Nat.lt_irrefl _),
+        slot := fun _ => ⟨_, hinv2, Or.inr ⟨hfresh, by simp [hfull_le]⟩, hgath2⟩ }⟩
+      unfold v4.slot_for; rw [hfind, bind_ok]
+      simp only [hlt, ↓reduceIte, hopen, bind_ok]
+      show (if idx < r.count then ok (idx, r) else reasm.Reassembly.open_oldest mem r key now timeout_ms) = _
+      simp only [hnot_lt, ↓reduceIte]
+      exact hoo_ok
 
 end IpLayerV4
 

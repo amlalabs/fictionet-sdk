@@ -383,7 +383,7 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
   -- the reassembly table
   have hlaws := (StackDriven.ipMem_laws (R := R) (MB := MB))
   obtain ⟨r0, hr0⟩ := IpLayerReassemble.reasm_new_spec mem ⟨hlaws.lawSl, hlaws.lawRe⟩
-    arenas.reassembly arenas.slots need (by omega) (by omega)
+    arenas.reassembly arenas.slots need (by omega) (by omega) (by rw [laid.slots, hlimSl]; decide)
     ⟨arenas.slots.to_slice, rfl, by
       simp only [arenas, StackEffect.stackIpArenas, laid.slots, hlimSl]
       simp [Slice.length, Std.Array.to_slice]⟩

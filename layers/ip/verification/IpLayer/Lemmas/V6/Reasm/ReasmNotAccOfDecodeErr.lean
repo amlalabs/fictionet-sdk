@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.SpecFields.StepArrive
+import IpLayer.Lemmas.SpecFields.FragEvent4
 import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Lemmas.SpecFields.StepReasm6
 import IpLayer.Lemmas.V6.TooBig
@@ -197,8 +198,13 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
   | completeReasmFrag6 t k p g pos fld => exact absurd rfl (hnotWhole t k p g pos fld)
   | frag4 now p link =>
     obtain ⟨_, _, _, _, _, _, r', _, hq'⟩ := hstep
-    rcases hq' with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;>
-      (rw [hq']; exact reasmV6Entries_append_v4 (reasmV6Entries_filter hinv6 _) ⟨_, _, _, _, rfl⟩)
+    rcases hq' with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;> (
+      rw [hq']; intro k0 r0 hm hv6
+      rcases Whole.mem_keep hm with hm | hpair
+      · exact hinv6 k0 r0 hm hv6
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpair
+        obtain ⟨_, _, _, hk6⟩ := hv6
+        cases hk6)
   | completeReasm4 _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
     rw [hq']; exact reasmV6Entries_filter hinv6 _
@@ -235,12 +241,6 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
   | recv4 _ _ _ =>
     rw [(step_recv4_facts hstep).state_eq]
     exact hinv6
-  | dropFull4 _ _ _ =>
-    rw [(step_drop_full4_facts hstep).state_eq]
-    exact hinv6
-  | dropFull6 _ _ _ =>
-    obtain ⟨_, facts⟩ := step_drop_full6_facts hstep
-    rw [facts.state_eq]; exact hinv6
   | recv6 _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
   | send4Unsent _ _ _ _ _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
   | send4Refused _ _ _ _ => obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
