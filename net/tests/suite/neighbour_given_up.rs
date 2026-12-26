@@ -36,7 +36,7 @@ pub const fn behind(router: u16) -> IpAddress {
 }
 
 /// A Router Advertisement from `router` that does not tell its link address.
-fn advertisement(router: u16) -> Vec<u8> {
+pub fn advertisement(router: u16) -> Vec<u8> {
     let from = 0xfe80 << 112 | u128::from(router);
     let mut advert = vec![134, 0, 0, 0, 64, 0, 7, 8];
     advert.extend_from_slice(&[0; 8]);
@@ -55,7 +55,7 @@ fn advertisement(router: u16) -> Vec<u8> {
 pub fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
     let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
-        .limits(Limits::new().tcp(1, 2048, 2048).udp(20, 4, 2048))
+        .limits(Limits::new().tcp(8, 2048, 2048).udp(20, 4, 2048))
         .build(port, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[
@@ -167,11 +167,12 @@ fn a_connect_whose_neighbour_gives_its_place_up_reads_it_after_the_same_poll() {
 }
 
 /// A Neighbor Advertisement from the on-link host `target`, solicited by the
-/// Neighbor Solicitation `asked`.
-fn answer(asked: &[u8]) -> Vec<u8> {
+/// Neighbor Solicitation `asked`; the Router flag is `router`.
+pub fn answer(asked: &[u8], router: bool) -> Vec<u8> {
     let target = u128::from_be_bytes(asked[62..78].try_into().unwrap());
     let mac = [2, 0, 0, 0, 1, target as u8];
-    let mut advert = vec![136, 0, 0, 0, 0x60, 0, 0, 0];
+    let flags = if router { 0xe0 } else { 0x60 };
+    let mut advert = vec![136, 0, 0, 0, flags, 0, 0, 0];
     advert.extend_from_slice(&target.to_be_bytes());
     advert.extend_from_slice(&[2, 1]);
     advert.extend_from_slice(&mac);
@@ -199,7 +200,7 @@ fn a_datagram_waits_for_the_lookup_after_the_one_that_gave_its_place_up() {
         let _ = send(&mut net, silent(host));
         net.poll(now, &mut port);
         for asked in frames(&mut wire) {
-            put(&mut wire, &answer(&asked));
+            put(&mut wire, &answer(&asked, false));
         }
         net.poll(now, &mut port);
         frames(&mut wire);
@@ -232,7 +233,7 @@ fn a_datagram_waits_for_the_lookup_after_the_one_that_gave_its_place_up() {
             break asked;
         }
     };
-    put(&mut wire, &answer(&question));
+    put(&mut wire, &answer(&question, false));
     net.poll(at, &mut port);
     assert_eq!(status(&mut net, &second), (0, None), "it went");
     let went = frames(&mut wire);
