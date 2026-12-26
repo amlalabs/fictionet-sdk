@@ -169,6 +169,7 @@ theorem _root_.IpLayerTop.IpEvolvedState.hostConfig_of_now {c₀ : Config} {st :
     ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = ({ st with q := q } : IpEvolvedState).hostConfig c₀ := by
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts Whole.Hosts.now
   rw [six, loopback, timeout, gateway]
+  rfl
 
 /-- An event that shows something above is no end of an IPv4 reassembly. -/
 theorem _root_.IpLayerTop.IpEvolvedEv.endsReasm4_of_above {c₀ : Config} {ev : IpEvolvedEv} {shown : Whole.FromTransport}
