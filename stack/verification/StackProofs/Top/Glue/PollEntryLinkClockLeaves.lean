@@ -316,8 +316,10 @@ theorem link_pull_clock_le {s s' : ArrayLink} {now bound : U64} {p}
         exact timed_le
     cases (LinkEffect.pull_owed_effect Mem s now p s').mp h with
     | nothing passes _ => exact swept_le passes
-    | up passes _ _ _ _ _ retry =>
-      rw [LinkEffect.retryAfterPop_fields Mem rfl retry]
+    | @up _ swept _ _ _ _ start len passes _ _ _ _ _ retry =>
+      have kept := LinkEffect.retryAfterPop_fields Mem (before := swept)
+        (popped := { swept with owed_up_start := start, owed_up_len := len }) rfl retry
+      rw [kept]
       exact swept_le passes
 
 end StackGlue.Poll
