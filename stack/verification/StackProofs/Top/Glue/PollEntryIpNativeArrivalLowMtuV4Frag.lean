@@ -268,7 +268,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
             rw [hhc1]; simpa [hsg, hostConfigWithStatic] using hsil.step
           | some gw =>
             dsimp only [ev2E]; rw [hsg]
-            have htm2 : (Whole.wholeAnyIds4 (hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) ipChoices).time ev2 = some t := by
+            have htm2 : (Whole.wholeAnyIds4 (hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩ 0) ipChoices).time ev2 = some t := by
               change ipEvolvedTime c₀ (.normal ev2) = some t
               rw [ipEvolvedTime_eq_whole c₀ (.fixed (hostOf c e4 e6 st.groups4 st.groups6)) ev2 _ (Or.inl rfl)]
               rcases hsil.time_ok with ⟨_, hnone⟩ | hts
@@ -367,10 +367,10 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
         have hn := Whole.step_now (H := st0.hosts c₀) hstep1 (Whole.not_setsHost_of_above_nil habv1)
         rw [← hhc0]; show (({ st0 with q := q1 } : IpEvolvedState).hosts c₀).now q1 = (st0.hosts c₀).now st0.q
         rw [← hn]; simp only [IpEvolvedState.hosts, h6]; rfl
-      have hnrC : ¬ evC.Reconfig := Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC habvC
+      have hnrC : ¬ evC.Reconfig := Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩ 0) (ch := ipChoices) hbelC habvC
       have hrunD : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ ((pre ++ [.normal ev1]) ++ [evD])) { st0 with q := qRel } := by
         rw [← List.append_assoc]
-        exact .snoc (runs_init_native_frag hrun1) (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) habvC) qRel hnrC
+        exact .snoc (runs_init_native_frag hrun1) (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩ 0) (ch := ipChoices) habvC) qRel hnrC
           (by change Whole.Step ({ st0 with q := q1 }.hostConfig c₀) _ _ _ _; rw [hhc1]; exact hstepC))
       obtain ⟨r', hrel_post⟩ := reasm_release_spec (ipMem R MB) hhd.rCfg s'.reasm
         (q1.reasm.filter (fun e => decide (e.1 ≠ hhd.k))) hhd.idx hhd.k hhd.heldInv
@@ -392,7 +392,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
       exact ipNativeEvolvedRel_heldThen_v4_of_lt_576 (plain4 := ready.plain4) (st := { st0 with q := q1 }) now low
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hinv6_q1 hkept1 hnow1
         (by rw [hnow_t, hclk]; exact Nat.le_max_left _ _) hhd
-    · -- Subcase 4: Dropped for an overlap or at a full table (`.discardOverlap4`, `.dropFull4`)
+    · -- Subcase 4: Dropped for an overlap (`.discardOverlap4`)
       obtain ⟨hbel1, habv1, hup1, hdwn1, htm1, hnr1, hns1⟩ :=
         fragment4_reads (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) (.inr hev1)
       have htm1' : ipEvolvedTime c₀ (.normal ev1) = some t := by
@@ -449,8 +449,5 @@ theorem ipNativeEvolvedAt_arrive_v4_addressed_of_lt_576_of_whole
   · exact ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576 now p link atSt low ready addressed hWhole
 
 end NativeLowMtuV4FragTop
-
-#print axioms ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
-#print axioms ipNativeEvolvedAt_arrive_v4_addressed_of_lt_576_of_whole
 
 end StackGlue.Poll
