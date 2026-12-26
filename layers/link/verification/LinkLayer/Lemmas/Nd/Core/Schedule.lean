@@ -59,7 +59,7 @@ theorem apply6_forgets (s : ArrayLink) (now : U64) {address : U128} {place : Usi
   have inside : place < 8#usize := inside
   unfold discovery.Link.apply6
   cases queued : actions.queued <;>
-    simp only [keeps, queued, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, found, cache_len_eq, inside]
+    simp only [keeps, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, found, cache_len_eq, inside]
   exact absurd queued quiet
 
 export LinkLayerState (owe_up_spec)
