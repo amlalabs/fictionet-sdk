@@ -681,8 +681,10 @@ fn poll_at_names_the_time_a_syn_waiting_for_a_redirects_router_can_go() {
 /// where the device takes no frame. New addresses end the wait. With the
 /// prefix 24 the address is a broadcast, which needs no ARP: the reply goes
 /// at once ("Every host MUST implement an ICMP Echo server function", RFC
-/// 1122 section 3.2.2.6). With the same addresses it waits as before, and no
-/// ARP request goes twice in a second.
+/// 1122 section 3.2.2.6). With the same addresses it waits as before and goes
+/// once ARP answers, and no ARP request goes twice in a second. Addresses the
+/// stack holds already are no change, so with the request sent `poll_at` still
+/// names the next one: a poll before it would have nothing to send.
 #[test]
 fn a_reply_that_waits_is_offered_again_at_new_addresses() {
     let ours = |bits| [IpCidr::new(IpAddress::v4(10, 0, 0, 1), bits).unwrap()];
@@ -690,11 +692,10 @@ fn a_reply_that_waits_is_offered_again_at_new_addresses() {
     for blocked in [false, true] {
         for prefix in [16, 24] {
             let (mut device, peer) = pair_pipes(Medium::Ethernet);
-            let mac = [2, 0, 0, 0, 0, 1];
-            let mut net = host(&mut device, EthernetAddress(mac), 9, 1, 1);
+            let mut net = host_a(&mut device);
             net.set_ip_addrs(&ours(16)).unwrap();
             let echo = [
-                &mac[..],
+                &MAC_A[..],
                 &[2, 0, 0, 0, 0, 9, 8, 0],
                 &[0x45, 0, 0, 28, 0, 0, 0, 0, 64, 1, 101, 226],
                 &[10, 0, 0, 255, 10, 0, 0, 1, 8, 0, 0xf7, 0xff, 0, 0, 0, 0],
@@ -712,9 +713,10 @@ fn a_reply_that_waits_is_offered_again_at_new_addresses() {
             device.transmit_blocked = false;
 
             net.set_ip_addrs(&ours(prefix)).unwrap();
+            let due = if blocked || prefix == 24 { 5 } else { 1005 };
             assert_eq!(
                 net.poll_at(five),
-                Some(five),
+                Some(Instant::from_millis(due)),
                 "blocked {blocked}, /{prefix}"
             );
             net.poll(Instant::from_millis(6), &mut device);
@@ -732,6 +734,15 @@ fn a_reply_that_waits_is_offered_again_at_new_addresses() {
                 );
                 let next = Instant::from_millis(if blocked { 1006 } else { 1005 });
                 assert_eq!(net.poll_at(Instant::from_millis(6)), Some(next));
+
+                let mut answer = arp_reply_to_a();
+                answer[31] = 255;
+                device.rx.borrow_mut().push_back(answer);
+                net.poll(Instant::from_millis(7), &mut device);
+                let sent = core::mem::take(&mut *peer.rx.borrow_mut());
+                assert_eq!(sent.len(), 1, "blocked {blocked}: the reply goes at 7 ms");
+                assert_eq!(sent[0][..6], MAC_B);
+                assert_eq!(sent[0][30..35], [10, 0, 0, 255, 0], "an Echo Reply");
             }
         }
     }
