@@ -133,7 +133,8 @@ theorem of_new {config : memory.Config} {arenas : ArrayArenas} {medium : Medium}
       owed_up_len := by rw [fields.owedUpLenEq]; decide
       upward_notices := by rw [fields.upwardNoticesEq]; exact upward_notices_le_of_fit layoutCall fitCall
       random := by rw [fields.ndEq, run.randomEq]; exact drawn.ok
-      nonces := by rw [fields.ndEq, run.noncesEq]; exact nonces }
+      nonces := by rw [fields.ndEq, run.noncesEq]; exact nonces
+      retrans := by rw [fields.ndEq, run.retransEq]; simp [nd.RETRANS_TIMER_MS] }
 
 private theorem broadcasts_loop_ready {a b : ArrayLink} {at_ : Usize}
     (run : SetIpv4BroadcastsLoopRun Mem a at_ b) (ready : LinkReady a) : LinkReady b := by

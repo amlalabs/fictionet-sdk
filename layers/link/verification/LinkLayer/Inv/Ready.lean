@@ -32,18 +32,20 @@ structure LinkReady (s : ArrayLink) : Prop where
   upward_notices : s.upward_notices.val ≤ 16
   random : LinkEffect.Nd.StreamOk s.nd.random
   nonces : LinkEffect.Nd.StreamOk s.nd.nonces
+  /-- Zero in a Router Advertisement leaves RetransTimer as it is (RFC 4861 section 6.3.4). -/
+  retrans : 0 < s.nd.retrans_ms.val
 
 /-- The parts `LinkReady` reads. -/
 def readyParts (s : ArrayLink) :=
   (s.nd.own, s.nd.own_len, s.nd.dad_transmits, s.owed_start, s.owed_len, s.owed_up_start, s.owed_up_len,
-    s.upward_notices, s.nd.random, s.nd.nonces)
+    s.upward_notices, s.nd.random, s.nd.nonces, s.nd.retrans_ms)
 
 /-- A change to parts `LinkReady` does not read. -/
 theorem LinkReady.unread {a b : ArrayLink} (ready : LinkReady a)
     (same : readyParts b = readyParts a := by exact rfl) : LinkReady b := by
   simp only [readyParts, Prod.mk.injEq] at same
-  obtain ⟨own, own_len, dad, start, len, upStart, upLen, notices, random, nonces⟩ := same
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  obtain ⟨own, own_len, dad, start, len, upStart, upLen, notices, random, nonces, retrans⟩ := same
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [own_len]; exact ready.own_len
   · rw [own, own_len]; exact ready.own_distinct
   · rw [dad]; exact ready.dad_transmits
@@ -54,6 +56,7 @@ theorem LinkReady.unread {a b : ArrayLink} (ready : LinkReady a)
   · rw [notices]; exact ready.upward_notices
   · rw [random]; exact ready.random
   · rw [nonces]; exact ready.nonces
+  · rw [retrans]; exact ready.retrans
 
 /-- Rows written without a change to their addresses. -/
 theorem LinkReady.rows {a b : ArrayLink} (ready : LinkReady a)

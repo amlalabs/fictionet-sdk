@@ -149,7 +149,7 @@ theorem timer_step_kept {now : U64} {s s' : ArrayLink} (step : LinkLayerArp.Time
   | unsendable read _ write kept =>
     exact restart_kept ⟨read, write, kept.mono⟩ (·.unread (by simp only [readyParts, kept.nd_own, kept.nd_own_len,
       kept.nd_dad_transmits, kept.owed_start, kept.owed_len, kept.owed_up_start, kept.owed_up_len,
-      kept.upward_notices, kept.nd_random, kept.nd_nonces])) rfl rfl rfl rfl
+      kept.upward_notices, kept.nd_random, kept.nd_nonces, kept.nd_retrans_ms])) rfl rfl rfl rfl
   | neighbour read held run => exact neighbour_timer_kept read held run
   | router read held over write drop run => exact router_timer_kept read held over write drop run
   | due => exact .unread (by frame_same) (·.unread)

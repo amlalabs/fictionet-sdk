@@ -164,7 +164,7 @@ theorem fail_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6}
   have countedMid : CacheCounted mid := counted2.written w
     (counted2.ready.unread (by simp only [readyParts, marked.nd_own, marked.nd_own_len, marked.nd_dad_transmits,
       marked.owed_start, marked.owed_len, marked.owed_up_start, marked.owed_up_len, marked.upward_notices,
-      marked.nd_random, marked.nd_nonces]))
+      marked.nd_random, marked.nd_nonces, marked.nd_retrans_ms]))
     distinct fun _ _ => waits
   have passed := pass_router_told pass
   refine ⟨passed.kept.now.trans (marked.now.trans sameNow), passed.counted countedMid, ?_⟩

@@ -139,17 +139,31 @@ theorem refresh_deadlines_step_kept {s s' : ArrayLink}
   · rw [List.getElem?_eq_none (by rw [out.nd.own.property]; exact Nat.le_of_not_lt inside),
       List.getElem?_eq_none (by rw [s.nd.own.property]; exact Nat.le_of_not_lt inside)]
 
-/-- The Reachable Time step of a Router Advertisement moves only the random stream. -/
-theorem reachable_step_kept {s : ArrayLink} {hop : U8} {base retransMs : U64} {mtu : U32} {n : ArrayNd}
-    (draw : LinkEffect.RaReachable Mem s.nd hop base n) :
+/-- An advertised RetransTimer is at least 100 ms. -/
+private theorem retrans_pos {timer : U32} {before after : U64} (retrans : LinkEffect.RaRetrans timer before after)
+    (old : 0 < before.val) : 0 < after.val := by
+  cases retrans with
+  | kept _ => exact old
+  | taken nonzero clamp =>
+    rw [LinkEffect.clamp_ms_eq, ok.injEq] at clamp
+    rw [← clamp, LinkEffect.clampMs_val]
+    have some_ : timer.val ≠ 0 := fun zero => nonzero (UScalar.eq_of_val_eq zero)
+    unfold _root_.Link.Nd.Host.advertisedTime _root_.Link.Nd.Host.minAdvertisedTime
+    split_ifs <;> first | omega | scalar_tac
+
+/-- The Reachable Time and RetransTimer steps of a Router Advertisement move only the random stream and the timer. -/
+theorem reachable_step_kept {s : ArrayLink} {hop : U8} {base retransMs : U64} {timer mtu : U32} {n : ArrayNd}
+    (draw : LinkEffect.RaReachable Mem s.nd hop base n) (retrans : LinkEffect.RaRetrans timer n.retrans_ms retransMs) :
     StepKept s { s with nd := { n with retrans_ms := retransMs, link_mtu := mtu } } := by
+  refine ⟨by cases draw with
+    | keep _ => exact .refl s
+    | draw _ sample => rw [LinkEffect.Nd.sample_reachable_keeps Mem sample]; exact .refl s, fun ready => ?_⟩
   cases draw with
-  | keep _ => exact .kept rfl
+  | keep _ => exact { ready with retrans := retrans_pos retrans ready.retrans }
   | draw _ sample =>
-    refine ⟨.refl s, fun ready => ?_⟩
     have random := LinkEffect.Nd.sample_reachable_ok Mem (by exact ready.random) sample
-    rw [LinkEffect.Nd.sample_reachable_keeps Mem sample]
-    exact { ready with random := random }
+    rw [LinkEffect.Nd.sample_reachable_keeps Mem sample] at retrans ⊢
+    exact { ready with random := random, retrans := retrans_pos retrans ready.retrans }
 
 theorem router_advertised_step_kept {s s' : ArrayLink} {now : U64}
     {env : ndwire.Envelope} {rd : ndwire.Read}
@@ -174,7 +188,7 @@ theorem router_advertised_step_kept {s s' : ArrayLink} {now : U64}
   | other _ => exact .kept rfl
   | advertised steps =>
     have applied := apply6_step_kept steps.apply6
-    have lifetime := StepKept.trans (reachable_step_kept steps.draw) (router_lifetime_step_kept steps.lifetime)
+    have lifetime := StepKept.trans (reachable_step_kept steps.draw steps.retrans) (router_lifetime_step_kept steps.lifetime)
     have report := report_keeps steps.report
     have deadlines := deadlines_keep steps.deadlines
     exact applied.trans (lifetime.trans (report.trans ((solicit_keeps _ _).trans deadlines)))
