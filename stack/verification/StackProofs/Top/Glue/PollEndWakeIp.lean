@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollUdpSentOperationLeaves
 import StackProofs.Top.Glue.PollTcpSentIpQuietLeaves
 import StackProofs.Top.Glue.PollNativeFragment6
 import IpLayer.Top.Routed.PrepareWaits
+import StackProofs.Top.Glue.TransportStepFullLink
 
 /-! # IP's wake is past the clock where the egress loop ends
 
@@ -78,11 +79,15 @@ theorem PublicLoopState.lower_nothing_ip {s : p.Iface} {dev dev' : p.D} {set : p
 
 theorem ip_rest_kept : RestKept p isIp now IpWaits where
   lower := PublicLoopState.lower_nothing_ip
-  tcp := fun waits step => by
+  tcp := fun waits on step => by
+    obtain rfl | rfl := on
+    case inr => obtain ⟨clock, ip, _⟩ := tcp_step_full_link step; exact waits.same clock ip
     obtain ⟨clock, ip | ⟨_, _, _, wrapped⟩⟩ := tcp_step_sent_ip_step step
     · exact waits.same clock ip
     · exact waits.wrap clock wrapped
-  udp := fun waits step => by
+  udp := fun waits on step => by
+    obtain rfl | rfl := on
+    case inr => obtain ⟨clock, ip, _⟩ := udp_step_full_link step; exact waits.same clock ip
     obtain ⟨⟨_, ops⟩, _, clock, _⟩ := udp_step_sent_lower_ops isIp p.driver p.tcp p.udp step
     cases ops <;> first | exact waits.same clock ‹_› | exact waits.wrap clock ‹_›
 

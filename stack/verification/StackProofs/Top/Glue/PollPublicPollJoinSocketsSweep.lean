@@ -52,13 +52,13 @@ theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p
     {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ call ∈ calls, TellsReport (.up (.answer call.2))) → told)
     (reports : TcpReportsKept before.sockets.tcp next (tcpHostEvents calls)) :
     PublicPollRan (told := told) p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
-      (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last) := by
+      (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last ∧ last.linkLog = model.linkLog) := by
   obtain ⟨steps, after, _, _, texts, stamped⟩ := ran.stepped_left (at_.tcpLive synced)
   obtain ⟨⟨_, _, top, _⟩, _⟩ := id after
   exact (at_.tcpStep top.clock_inv.device_mtu_eq tcpHostEvents_above quiet after (stamped _ (.refl _ _))
     (heard ∘ Or.imp_right tcpHostEvents_tells) reports (.of_synced synced top.clock_inv.device_mtu_eq texts)).weaken
     (fun _ h => h)
-    fun _ base _ h => ⟨by unfold PublicSynced; rw [base]; exact ⟨top.clock_inv.device_mtu_eq, synced.2⟩, h.2.1⟩
+    fun _ base _ h => ⟨by unfold PublicSynced; rw [base]; exact ⟨top.clock_inv.device_mtu_eq, synced.2⟩, h.2.1, h.2.2.link⟩
 
 /-- The state after host calls on the TCP table at any times is reached, and TCP still has the device MTU. -/
 theorem PublicPollAt.tcpRanReached {before : p.State} {model : PublicModel p} {next : p.TcpTable}
@@ -88,7 +88,8 @@ theorem public_finish_poll_law (p : PublicProfile) : PublicFinishPollLaw p := by
   rw [frame]
   change TcpHostRan _ _ _ _ tick _ _ _ at ran
   rw [clocked] at ran
-  exact (at_.tcpRan (next := next.tcp) synced ran quiet told reports).arrivalMark false
+  exact ((at_.tcpRan (next := next.tcp) synced ran quiet told reports).weaken (fun _ h => h)
+    fun _ _ _ h => ⟨h.1, h.2.1⟩).arrivalMark false
 
 /-- The sweep leaves a reached state where TCP has the device MTU, whatever the clock of the TCP table. -/
 theorem public_swept_reached {p : PublicProfile} {before : p.State} {swept : Bool} {next : p.Sockets}

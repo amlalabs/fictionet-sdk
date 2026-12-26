@@ -31,7 +31,7 @@ private theorem loop_text_polled {start mid : p.State} {next : p.Sockets} {now :
   subst at_
   have laws := public_poll_step_laws p
   obtain ⟨here, covers⟩ := start_
-  have swept_ {I} := finish_egress_poll_keeps (I := I) (ss := mid.sockets) (after := next) (swept := swept)
+  have swept_ {I} := finish_egress_poll_keeps (tcp := p.tcp) (udp := p.udp) (I := I) (ss := mid.sockets) (after := next) (swept := swept)
   have kept := (swept_ (I := fun _ => True) (fun _ _ => trivial) (fun _ _ => trivial) sweep trivial).2.2
   rcases egress_loop_tcp_ends laws loop here covers (kept.symm.trans time) with rests | ⟨_, _, -, waits, timers⟩
   · obtain ⟨⟨_, public_, synced, _⟩, -⟩ := loop.keeps laws here .nothing fun _ _ => trivial
@@ -54,7 +54,7 @@ theorem TcpDueKept.text_polled (kept : TcpDueKept before) (reached : PublicReach
       after.ifaceState.stack.last_now.val := by
   cases call with
   | poll _ _ _ ran =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, entry, loop, answered, sweep, same, _⟩ := poll_answered ran 0#usize
+    obtain ⟨_, _, _, _, _, _, _, _, _, entry, loop, answered, sweep, _, same, _⟩ := poll_answered ran 0#usize
     exact loop_text_polled answered sweep (kept.at_loop reached there ran entry loop same) (congrArg
       (·.ifaceState.stack.last_now) same) (reached.poll_sets_tcp_clock ran) there.tcp early timed waited
   | pollEgress _ _ _ ran =>

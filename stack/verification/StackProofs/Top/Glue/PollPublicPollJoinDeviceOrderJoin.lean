@@ -127,20 +127,29 @@ private theorem quiet_plain {before after : p.State} {one two : List (PublicDevi
   heard h := quiet.heard (h.imp_right fun loud silent => loud ⟨by rw [PublicObservation.plain_tcps]; exact silent.taken,
     by rw [PublicObservation.plain_tcps]; exact silent.reports, by rw [PublicObservation.plain_udps]; exact silent.udp⟩)
 
+/-- What the recording device refused, the device itself refused. -/
+private theorem refused_plain {before after : p.State} {whole : List (PublicDeviceEntry p.D)} {call : PublicCall p before after}
+    {recorded : PublicCall p.recording (PublicProfile.withEntries before []) (PublicProfile.withEntries after whole)}
+    (order : call.DeviceOrder whole) : recorded.Refused → call.Refused :=
+  fun ⟨_, _, _, run, refused⟩ =>
+    let ⟨_, own, list, native, same⟩ := run.entries
+    ⟨whole, own, order, (show whole = _ from list) ▸ native, mt same refused⟩
+
 /-- The step of a poll of the recording device, seen on the device itself, is one the poll there made. -/
 private theorem saw_plain {before after : p.State} {one two : List (PublicDeviceEntry p.D)}
     {call : PublicCall p before after} (polls : call.isPoll = true) {m : PublicModel p}
     {next : PublicModel p.recording} {seen : List (PublicObservation p.recording)}
     (kept : PublicPollKept (PublicProfile.withEntries before one) (PublicProfile.withEntries after two) seen
       m.recording call.Tells)
-    (timed : PublicOnClock (p := p.recording) after.ifaceState.stack m.recording next after.ifaceState.stack.last_now) :
+    (timed : PublicOnClock (p := p.recording) after.ifaceState.stack m.recording next after.ifaceState.stack.last_now)
+    (rests : call.sendsFrames = true → LinkRestsOnRecord call.Refused (PublicProfile.withEntries after two) next) :
     call.Saw m next.plain (seen.map PublicObservation.plain) :=
   .poll call polls m _ _ ⟨quiet_plain kept.toPublicPollQuiet,
     by rw [PublicObservation.plain_tcps]; exact kept.tcpReports,
     by rw [PublicObservation.plain_udps]; exact kept.udpErrors,
     by rw [PublicObservation.plain_tcpSteps, PublicObservation.plain_tcps, PublicObservation.plain_ipSteps,
         PublicObservation.plain_linkSteps]; exact kept.placed,
-    by rw [PublicObservation.plain_tcpSteps]; exact kept.texts⟩ ⟨timed.time, timed.link, timed.ip, timed.tcp⟩
+    by rw [PublicObservation.plain_tcpSteps]; exact kept.texts⟩ ⟨timed.time, timed.link, timed.ip, timed.tcp⟩ rests
 
 theorem PublicCall.poll_ordered {before next : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {timestamp : time.Instant} {answer : iface.PollResult}
@@ -152,7 +161,7 @@ theorem PublicCall.poll_ordered {before next : p.State} {m : PublicModel p} (rea
   obtain ⟨_, whole, _, _, _, all⟩ := poll_recorded ran
   have again := all []
   rw [List.nil_append] at again
-  obtain ⟨model, seen, valid, there, quiet, timedTcp⟩ := PublicCall.poll_shows (reached.recording [])
+  obtain ⟨model, seen, valid, there, quiet, timedTcp, rests⟩ := PublicCall.poll_shows (reached.recording [])
     (next := PublicProfile.withEntries next whole) again
   obtain ⟨_, frames, writes, prepared', rx, tx, events⟩ := valid.device
   obtain ⟨input, _, _, _, prepared, _⟩ := (public_poll_run_iff p.driver p.tcp p.udp before next timestamp answer).1 ran
@@ -177,7 +186,7 @@ theorem PublicCall.poll_ordered {before next : p.State} {m : PublicModel p} (rea
   have time : input.now = tick := by cases path <;> rfl
   refine ⟨model.plain, _, whole,
     frames.map (.received input.now before.ifaceState.stack.link.receive_limit) ++ [.nothing input.now] ++ calls,
-    saw_plain rfl quiet timedTcp, ⟨validPlain, again, ?_, ?_, ?_, ?_, ?_⟩, there.plain⟩
+    saw_plain rfl quiet timedTcp fun _ no => (rests no).imp_right (.imp_left (refused_plain again)), ⟨validPlain, again, ?_, ?_, ?_, ?_, ?_⟩, there.plain⟩
   · rw [list]; exact rxOrder.append txOrder
   · exact (list ▸ rxOrder.append txOrder : PublicDeviceOrder _ _ whole _ _).run
   · rw [List.filterMap_append, List.filterMap_append, shown, physical_of_events validPlain, seenDevice, List.map_append]
@@ -215,7 +224,7 @@ theorem PublicCall.pollEgress_ordered {before next : p.State} {m : PublicModel p
   obtain ⟨_, whole, _, _, _, all⟩ := poll_egress_recorded ran
   have again := all []
   rw [List.nil_append] at again
-  obtain ⟨model, seen, valid, there, quiet, timedTcp⟩ := PublicCall.pollEgress_shows (reached.recording [])
+  obtain ⟨model, seen, valid, there, quiet, timedTcp, rests⟩ := PublicCall.pollEgress_shows (reached.recording [])
     (next := PublicProfile.withEntries next whole) again
   obtain ⟨eff, timed, writes, advance, tx, events⟩ := valid.device
   obtain ⟨txNative, entries, calls, list, order, shown, times, none_⟩ := tx.entries
@@ -228,7 +237,7 @@ theorem PublicCall.pollEgress_ordered {before next : p.State} {m : PublicModel p
     ⟨eff, timed, writes.map DeviceTransmitFrame.plain, advance, txNative, rfl⟩ seenDevice fun _ there => by
       obtain ⟨_, own, _⟩ := poll_egress_steps ran
       exact (own.recorded []).one there ▸ own
-  refine ⟨model.plain, _, whole, calls, saw_plain rfl quiet timedTcp, ⟨validPlain, again, order, order.run, ?_,
+  refine ⟨model.plain, _, whole, calls, saw_plain rfl quiet timedTcp fun _ no => (rests no).imp_right (.imp_left (refused_plain again)), ⟨validPlain, again, order, order.run, ?_,
     fun call here => ⟨timed, by rw [times call here]; exact advance⟩, fun _ _ _ here => (none_ _ _ _ here).elim⟩,
     there.plain⟩
   rw [shown, physical_of_events validPlain, seenDevice]
@@ -262,7 +271,7 @@ theorem PublicCall.pollIngressSingle_ordered {before next : p.State} {m : Public
     ⟨eff, timed, cfg, acquiring, active, ready, frame, native, rfl⟩ seenDevice fun _ there => by
       obtain ⟨_, own, _⟩ := poll_ingress_single_steps ran
       exact (own.recorded []).one there ▸ own
-  refine ⟨model.plain, _, whole, _, saw_plain rfl quiet timedTcp, ⟨validPlain, again, order, order.run, ?_, ?_, ?_⟩,
+  refine ⟨model.plain, _, whole, _, saw_plain rfl quiet timedTcp nofun, ⟨validPlain, again, order, order.run, ?_, ?_, ?_⟩,
     there.plain⟩
   · rw [physical_of_events validPlain, seenDevice]
     cases frame <;> rfl

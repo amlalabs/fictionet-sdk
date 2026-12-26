@@ -9,11 +9,13 @@ import StackProofs.Top.Glue.PollTcpSentLinkQuietLeaves
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerPrepare
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerStaged
 import StackProofs.Top.Glue.PollUdpSentOperationLeaves
+import StackProofs.Top.Glue.TransportStepFullLink
 
 /-! # What Link has left to do where the egress loop ends
 
-A drain of the lower layers that has nothing to send ends with a `prepare` of Link that has nothing to send, and what
-the transports send after it keeps what that `prepare` left. So when no step of the loop answered Full, no timer of
+A step below the transports that sends nothing asks Link last for a frame of its own, or for the header of IP's frame
+(`PublicLoopState.lower_unsent_link`). With nothing to send that is a `prepare` with nothing to send, and what the
+transports send after it keeps what that `prepare` left. So when no step of the loop answered Full, no timer of
 Neighbor Discovery is due at the clock of the stack in the state the loop left (`egress_loop_link_rests`), and Link's
 wake is after that clock (`egress_loop_link_later`). The loop stops only when Link has no notice for IP. -/
 
@@ -28,12 +30,28 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty : Bool}
 
-/-- A preparation of the lower layers that found nothing ends with a `prepare` of Link that found nothing. -/
-private theorem last_link_prepare {R MB : Usize} {s mid : Stack R MB} {lh : List PollLinkEv} {ih : List IpLayerTop.IpEv}
+/-- What a preparation of the lower layers leaves of Link, by its last `prepare` of it, which answered `answer` in the
+state `after`: that state, or IP's frame took its header since. `idle` says that no layer had a frame. -/
+def LeftByPrepare (answer : Option (layer.Header fictionet_interface_frames.Device)) (after last : StackDriven.LinkState)
+    (idle : Prop) : Prop :=
+  last = after ∧ (answer = none ↔ idle) ∨
+    (answer = none ∧ ¬ idle) ∧ ∃ rq sent, linkTakes.LayerInst.header after rq = ok (sent, last)
+
+/-- Medium and MTU are those the `prepare` left. -/
+private theorem LeftByPrepare.same {answer after last} {idle : Prop} (left : LeftByPrepare answer after last idle) :
+    last.medium = after.medium ∧ last.device_mtu = after.device_mtu := by
+  obtain ⟨rfl, _⟩ | ⟨_, _, _, header⟩ := left
+  · exact ⟨rfl, rfl⟩
+  · rw [LinkEffect.header_frame linkMem header]; exact ⟨rfl, rfl⟩
+
+/-- The last `prepare` of Link that a preparation of the lower layers made. -/
+private theorem last_link_prepare {R MB : Usize} {s mid : Stack R MB} {plan : Option tx.LowerStep}
+    {lh : List PollLinkEv} {ih : List IpLayerTop.IpEv}
     {c : _root_.Link.Calls.Config} {Rel : StackDriven.LinkState → List LinkConfigEv → LinkCrossed → Prop}
     {l : List LinkConfigEv} {h : LinkCrossed} (logs : LogsOwn c _root_.Link.Calls.linkReading Rel)
-    (prepared : ColdWildcardLowerPrepared s mid none lh ih) (rel : Rel s.link l h) :
-    ∃ link l' h', Rel link l' h' ∧ linkTakes.LayerInst.prepare link s.last_now = ok (none, mid.link) := by
+    (prepared : ColdWildcardLowerPrepared s mid plan lh ih) (rel : Rel s.link l h) :
+    ∃ answer after link l' h', Rel link l' h' ∧ linkTakes.LayerInst.prepare link s.last_now = ok (answer, after) ∧
+      LeftByPrepare answer after mid.link (plan = none) := by
   have asked {rq : fictionet_interface_packets.Frame U32} {link headed : StackDriven.LinkState} {answer}
       (idle : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, link))
       (header : linkTakes.LayerInst.header link rq = ok (answer, headed)) : ∃ l' h', Rel headed l' h' := by
@@ -42,37 +60,33 @@ private theorem last_link_prepare {R MB : Usize} {s mid : Stack R MB} {lh : List
     obtain ⟨_, _, ran, rel, -⟩ := logs.header rq rel
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj (ran.symm.trans header)
     exact ⟨_, _, rel⟩
-  generalize planned : (none : Option tx.LowerStep) = plan at prepared
   cases prepared with
-  | idle run _ => exact ⟨_, _, _, rel, run⟩
-  | @refused _ _ _ _ _ next idle _ header _ again =>
-    cases next with
-    | some => cases planned
-    | none =>
-      obtain ⟨_, _, rel⟩ := asked idle header
-      exact ⟨_, _, _, rel, again⟩
-  | @deferred _ _ _ _ _ _ _ next idle _ header wanted again =>
-    cases next with
-    | some => cases planned
-    | none =>
-      obtain ⟨_, _, rel⟩ := asked idle header
-      obtain ⟨_, _, ran, rel, -⟩ := logs.want s.last_now _ rel
-      obtain rfl := Library.ok_inj (ran.symm.trans (LinkLayerTop.want_of_want_retry _ wanted))
-      exact ⟨_, _, _, rel, again⟩
-  | link | ip => cases planned
+  | idle run => exact ⟨_, _, _, _, _, rel, run, .inl ⟨rfl, by simp⟩⟩
+  | link run => exact ⟨_, _, _, _, _, rel, run, .inl ⟨rfl, by simp⟩⟩
+  | ip idle _ header => exact ⟨_, _, _, _, _, rel, idle, .inr ⟨⟨rfl, nofun⟩, _, _, header⟩⟩
+  | refused idle _ header _ again =>
+    obtain ⟨_, _, rel⟩ := asked idle header
+    exact ⟨_, _, _, _, _, rel, again, .inl ⟨rfl, by simp⟩⟩
+  | deferred idle _ header wanted again =>
+    obtain ⟨_, _, rel⟩ := asked idle header
+    obtain ⟨_, _, ran, rel, -⟩ := logs.want s.last_now _ rel
+    obtain rfl := Library.ok_inj (ran.symm.trans (LinkLayerTop.want_of_want_retry _ wanted))
+    exact ⟨_, _, _, _, _, rel, again, .inl ⟨rfl, by simp⟩⟩
 
-/-- Link after a `prepare` at `t` that had nothing to send, from a state of one of its three kinds. The proofs of the
+/-- Link after a `prepare` at `t` that answered `answer`, from a state of one of its three kinds. The proofs of the
 three kinds take any receive limit. -/
-def LinkIdleAt (after : StackDriven.LinkState) (t : U64) : Prop :=
-  ∃ c link limit l h, linkTakes.LayerInst.prepare link t = ok (none, { after with receive_limit := limit }) ∧
+def LinkPreparedAt (answer : Option (layer.Header fictionet_interface_frames.Device)) (after : StackDriven.LinkState)
+    (t : U64) : Prop :=
+  ∃ c link limit l h, linkTakes.LayerInst.prepare link t = ok (answer, { after with receive_limit := limit }) ∧
     (LinkConfigRel c link l h ∨ DisabledV6EthConfigRel c link l h ∧ after.device_mtu.val < 1280 ∨
       BareIpLogRel True c link l h ∧ after.medium = .Ip)
 
-/-- A step below the transports that had nothing to send. -/
-theorem PublicLoopState.lower_nothing_link (laws : PublicPollStepLaws p) {s : p.Iface} {dev dev' : p.D}
-    {set : p.Sockets} {stack : Stack p.R p.MB} (here : PublicLoopState p isIp ⟨s, dev, set⟩)
-    (run : iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (.Nothing, stack, dev')) :
-    LinkIdleAt stack.link stack.last_now ∧ stack.link.deferred = .Never ∧
+/-- A step below the transports that sent nothing: it had nothing to send, or the device took no frame. -/
+theorem PublicLoopState.lower_unsent_link (laws : PublicPollStepLaws p) {s : p.Iface} {dev dev' : p.D}
+    {set : p.Sockets} {stack : Stack p.R p.MB} {went : iface.Went} (here : PublicLoopState p isIp ⟨s, dev, set⟩)
+    (run : iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (went, stack, dev')) (unsent : went ≠ .Sent) :
+    (∃ answer after, LinkPreparedAt answer after stack.last_now ∧
+      LeftByPrepare answer after (unlimitedStack stack).link (went = .Nothing)) ∧ stack.link.deferred = .Never ∧
       stack.link.now.val ≤ stack.last_now.val ∧ stack.last_now.val < U64.max / 2 := by
   obtain ⟨m, at_, _⟩ := here
   obtain ⟨_, _, follows, _, _, _, _, _, _, _, _, there, _⟩ := laws.lowerStep (before := ⟨s, dev, set⟩) run m at_
@@ -83,8 +97,8 @@ theorem PublicLoopState.lower_nothing_link (laws : PublicPollStepLaws p) {s : p.
   have ready : LowerStackReady (unlimitedStack s.stack) :=
     ⟨at_.lower.ready.linkDue, at_.lower.ready.linkClock, at_.lower.ready.ipClock⟩
   obtain ⟨target, staged⟩ := at_.lower.lower.staged ready at_.lower.maxTime
-  obtain ⟨⟨_, _, prepared⟩, same⟩ :=
-    coldWildcardLowerPrepared_of_run ready (lower_step_nothing_prepared (lower_step_unlimited run).1)
+  obtain ⟨plan, planned, idle⟩ := lower_step_unsent_prepared (lower_step_unlimited run).1 unsent
+  obtain ⟨⟨_, _, prepared⟩, same⟩ := coldWildcardLowerPrepared_of_run ready planned
   have clock : stack.last_now = s.stack.last_now := congrArg (·.last_now) same
   obtain ⟨link, asks, rel⟩ : ∃ link, linkTakes.LayerInst.prepare link s.stack.last_now =
       linkTakes.LayerInst.prepare (unlimitedStack s.stack).link s.stack.last_now ∧
@@ -93,33 +107,39 @@ theorem PublicLoopState.lower_nothing_link (laws : PublicPollStepLaws p) {s : p.
       by rw [← m.base.linkRel]; exact m.base.linkClock.at_target staged.link⟩
   replace prepared :=
     ColdWildcardLowerPrepared.of_link_prepare_eq (s := { unlimitedStack s.stack with link }) asks prepared
-  rw [clock]
+  rw [clock, ← idle]
   cases kind : m.base.medium with
   | Ip =>
     rw [kind] at rel
-    obtain ⟨_, _, _, rel, last⟩ := last_link_prepare (bareIpLog_logsOwn _) prepared rel.1
-    exact ⟨_, _, _, _, _, last, .inr (.inr ⟨rel, medium.trans kind⟩)⟩
+    obtain ⟨_, _, _, _, _, rel, last, left⟩ := last_link_prepare (bareIpLog_logsOwn _) prepared rel.1
+    exact ⟨_, _, ⟨_, _, _, _, _, last, .inr (.inr ⟨rel, left.same.1.symm.trans (medium.trans kind)⟩)⟩, left⟩
   | Ethernet =>
     simp only [kind, configuredLinkLogRelForMedium] at rel
     split at rel
-    · obtain ⟨_, _, _, rel, last⟩ := last_link_prepare (linkConfigRel_logsOwn _) prepared rel.1
-      exact ⟨_, _, _, _, _, last, .inl rel⟩
+    · obtain ⟨_, _, _, _, _, rel, last, left⟩ := last_link_prepare (linkConfigRel_logsOwn _) prepared rel.1
+      exact ⟨_, _, ⟨_, _, _, _, _, last, .inl rel⟩, left⟩
     · rename_i small
-      obtain ⟨_, _, _, rel, last⟩ := last_link_prepare (disabledV6EthConfigRel_logsOwn _) prepared rel.1
-      exact ⟨_, _, _, _, _, last, .inr (.inl ⟨rel, mtu.trans_lt (not_le.mp small)⟩)⟩
+      obtain ⟨_, _, _, _, _, rel, last, left⟩ := last_link_prepare (disabledV6EthConfigRel_logsOwn _) prepared rel.1
+      exact ⟨_, _, ⟨_, _, _, _, _, last, .inr (.inl ⟨rel, by rw [← left.same.2]; exact mtu.trans_lt (not_le.mp small)⟩)⟩, left⟩
 
 /-- What a `prepare` of Link that had nothing to send leaves, and a packet sent by Link after it keeps. -/
 theorem link_kept (laws : PublicPollStepLaws p) {Kept : StackDriven.LinkState → U64 → Prop}
-    (prepare : ∀ {after t}, LinkIdleAt after t → after.deferred = .Never → after.now.val ≤ t.val →
+    (prepare : ∀ {after t}, LinkPreparedAt none after t → after.deferred = .Never → after.now.val ≤ t.val →
       t.val < U64.max / 2 → Kept after t)
     (send_to : ∀ {s mid rq answer t}, Kept s t → Link.send_to linkMem s rq = ok (answer, mid) → Kept mid t)
     (wrap_resolved : ∀ {s mid s' rq mac out out' t}, Kept s t → Link.send_to linkMem s rq = ok (.Now mac, mid) →
       Link.wrap_resolved linkMem mid t rq mac out = ok (s', out') → Kept s' t) :
     RestKept p isIp now fun stack => Kept stack.link stack.last_now where
   lower := fun here run =>
-    let ⟨idle, never, clock, early⟩ := here.lower_nothing_link laws run
-    prepare idle never clock early
-  tcp := fun rests step => by
+    let ⟨⟨_, _, prepared, left⟩, never, clock, early⟩ := here.lower_unsent_link laws run nofun
+    let ⟨same, idle⟩ := left.resolve_right fun sent => sent.1.2 rfl
+    prepare (show LinkPreparedAt none (unlimitedStack _).link _ from idle.mpr rfl ▸ same ▸ prepared) never clock early
+  tcp := fun rests on step => by
+    obtain rfl | rfl := on
+    case inr =>
+      obtain ⟨clock, -, same | ⟨_, _, chosen⟩⟩ := tcp_step_full_link step
+      · rwa [same, clock]
+      · rw [clock]; exact send_to rests chosen
     cases isIp with
     | true =>
       obtain ⟨link, _, clock⟩ := tcp_step_sent_bareIp_link_eq p.driver p.tcp p.udp step
@@ -129,7 +149,12 @@ theorem link_kept (laws : PublicPollStepLaws p) {Kept : StackDriven.LinkState �
         tcp_step_sent_eth_link_decomp p.driver p.tcp p.udp step
       · rw [link, clock]; exact send_to rests chosen
       · rw [clock]; exact wrap_resolved rests chosen wrapped
-  udp := fun rests step => by
+  udp := fun rests on step => by
+    obtain rfl | rfl := on
+    case inr =>
+      obtain ⟨clock, -, same | ⟨_, _, chosen⟩⟩ := udp_step_full_link step
+      · rwa [same, clock]
+      · rw [clock]; exact send_to rests chosen
     obtain ⟨⟨_, ops⟩, _, clock, _⟩ := udp_step_sent_lower_ops isIp p.driver p.tcp p.udp step
     rw [clock]
     cases ops with
@@ -137,12 +162,15 @@ theorem link_kept (laws : PublicPollStepLaws p) {Kept : StackDriven.LinkState �
     | ethShort _ _ _ _ _ chosen | ethV4 _ _ _ _ _ _ _ chosen => exact send_to rests chosen
     | ethV6 _ _ _ _ _ _ _ _ _ _ chosen _ _ _ _ _ wrapped _ link => rw [link]; exact wrap_resolved rests chosen wrapped
 
+theorem LinkPreparedAt.rests {after : StackDriven.LinkState} {t : U64} :
+    LinkPreparedAt none after t → after.deferred = .Never → t.val < U64.max / 2 → TimersRest after t :=
+  fun ⟨_, _, _, _, _, run, kind⟩ never early => kind.elim
+    (fun rel => (rel.rests_of_prepare run never (by omega)).any_limit)
+    (·.elim (fun small => .inr (.inl small.2)) fun bare => .inl bare.2)
+
 theorem link_rest_kept (laws : PublicPollStepLaws p) :
     RestKept p isIp now fun stack => TimersRest stack.link stack.last_now :=
-  link_kept laws (fun ⟨_, _, _, _, _, run, kind⟩ never _ early => kind.elim
-      (fun rel => (rel.rests_of_prepare run never (by omega)).any_limit)
-      (·.elim (fun small => .inr (.inl small.2)) fun bare => .inl bare.2))
-    TimersRest.send_to TimersRest.wrap_resolved
+  link_kept laws (fun prepared never _ early => prepared.rests never early) TimersRest.send_to TimersRest.wrap_resolved
 
 theorem link_none_due_kept (laws : PublicPollStepLaws p) :
     RestKept p isIp now fun stack => NoneDue stack.link stack.last_now :=

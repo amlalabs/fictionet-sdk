@@ -7,7 +7,6 @@ import StackProofs.Top.Accept.LinkAllDone
 import StackProofs.Top.Accept.WakesForIpDuties
 import StackProofs.Top.Glue.PollEndRestLink
 import StackProofs.Top.Glue.PollEndWakeIp
-import StackProofs.Top.Accept.TcpOnClock
 import StackProofs.Top.Accept.TcpRulesOfCode
 
 /-! Link, IP and TCP have nothing due after a sending poll whose frames the device took. The native poll's
@@ -31,26 +30,40 @@ theorem later (c : CallRan codeOffsets s n call m next seen entries calls items 
     msOf g.now ≤ msOf step.now :=
   msOf_mono (clocked_of_stands c.stood.with_.standsAt call c.ran.shown).after
 
+/-- No event in the prior TCP record is later than the call. -/
+theorem tcpUntil (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    (tcpRules codeOffsets s).latest r.tcpLog ≤ msOf step.now :=
+  c.stood.tcp.inTime.record.trans (c.stood.tcp.inTime.clock.trans c.later)
+
+/-- TCP's events of a poll that sends are on its clock. -/
+theorem tcpOnPoll (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
+    (sending : sends step.call = true) :
+    OnClock (tcpRules codeOffsets s) r.tcpLog (recordsSeen seen items).tcpLog (msOf step.now) := by
+  have polled : polls step.call = true := by
+    generalize step.call = call at sending ⊢
+    cases call <;> first | rfl | cases sending
+  simpa only [polled, ↓reduceIte] using c.tcpOnClock
+
+/-- After a poll that sends, the clock of the native host is not past the poll's. -/
+theorem tcp_clock (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
+    (sending : sends step.call = true) : after.sockets.tcp.host.clock.val ≤ msOf step.now := by
+  have added := IpLayerTop.latest_le_of_at _ _ _ (c.tcpOnPoll sending).«at»
+  rw [Nat.max_eq_left c.tcpUntil] at added
+  have record := (IpLayerTop.latest_append (tcpRules codeOffsets s) _ _).trans_le (max_le c.tcpUntil added)
+  have logs : r.tcpLog ++ (recordsSeen seen items).tcpLog = next.tcpLog := c.records.tcpLog
+  rw [tcpRules_code, c.holds.tcp, c.holds.mtu, c.holds.tcpKey, c.holds.cookieKey, logs] at record
+  exact (TcpTop.latest_eq_host_clock c.there.tcp.1).symm.trans_le record
+
 /-- TCP has nothing due at the clock of the poll after that poll has sent. -/
 theorem allDoneTcp (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (sending : sends step.call = true) (took : step.refused = []) :
     AllDone (tcpRules codeOffsets s) r.tcpLog (recordsSeen seen items).tcpLog (msOf step.now) := by
-  have polled : call.isPoll = true := by
-    rw [c.ran.shown.said] at sending
-    cases call <;> first | rfl | cases sending
-  have priorRules : tcpRules codeOffsets s = m.tcpRules := by
-    unfold PublicModel.tcpRules
-    have h := c.stood.with_.holds
-    rw [tcpRules_code, h.tcp, h.mtu, h.tcpKey, h.cookieKey]
   have nextRules : tcpRules codeOffsets s = next.tcpRules := by
     unfold PublicModel.tcpRules
     have h := c.holds
     rw [tcpRules_code, h.tcp, h.mtu, h.tcpKey, h.cookieKey]
-  have onClock := tcp_onClock_poll codeOffsets priorRules c.saw polled c.ordered.valid c.there
-    c.stood.with_.records.tcpLog items c.ran.shown
-  refine tcp_allDone_of_wake codeOffsets c.there nextRules c.records.tcpLog onClock fun wake read => ?_
-  have until_ := c.stood.tcp.inTime.record.trans (c.stood.tcp.inTime.clock.trans c.later)
-  rw [Nat.max_eq_left until_, c.ran.shown.clock_after, ← last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead]
+  refine tcp_allDone_of_wake codeOffsets c.there nextRules c.records.tcpLog (c.tcpOnPoll sending) fun wake read => ?_
+  rw [Nat.max_eq_left c.tcpUntil, c.ran.shown.clock_after, ← last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead]
   exact tcp_wake_after_sending_poll c.stood.with_.tcpDue c.stood.with_.reached c.there c.ran sending took read
 
 /-- No event in the prior IP record is later than the call. -/
@@ -74,11 +87,11 @@ theorem sending_loop (c : CallRan codeOffsets s n call m next seen entries calls
   cases call with
   | poll _ _ _ ran =>
     obtain ⟨_, _, _, _, _, clear, entry, loop, answered, _, same⟩ := answered_loop_after_poll c.ran
-    exact ⟨_, _, _, _, _, _, _, _, clear, (c.stood.with_.tcpDue.at_loop c.stood.with_.reached c.there ran entry loop same).1,
+    exact ⟨_, _, _, _, _, _, _, _, clear.mp, (c.stood.with_.tcpDue.at_loop c.stood.with_.reached c.there ran entry loop same).1,
       congrArg (·.ifaceState) same, answered⟩
   | pollEgress _ _ _ ran =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, clear, egress, answered⟩ := answered_loop_after_poll_egress c.ran
-    exact ⟨_, _, _, _, _, _, _, _, clear, (c.stood.with_.tcpDue.at_egress_loop c.stood.with_.reached c.there egress).1,
+    exact ⟨_, _, _, _, _, _, _, _, clear.mp, (c.stood.with_.tcpDue.at_egress_loop c.stood.with_.reached c.there egress).1,
       (congrArg (·.ifaceState) egress.final).symm, answered⟩
   | _ => cases sending
 

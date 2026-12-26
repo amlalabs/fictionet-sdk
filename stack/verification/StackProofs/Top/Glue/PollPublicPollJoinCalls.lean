@@ -1,11 +1,14 @@
 import StackProofs.Effect.Iface.PollResultOf
 import StackProofs.Top.Glue.PollPublicTableClock
+import StackProofs.Top.Glue.PollEndDeferral
 import StackProofs.Top.Glue.PollNetTraceIpPollsRan
 import StackProofs.Top.Glue.PollPublicPollJoinPrefix
 import StackProofs.Top.Glue.PollPublicPollJoinEgress
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
 import StackProofs.Top.Glue.PollPublicPollJoinArrivalMark
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
+import StackProofs.Top.Glue.PollAsksPoll
+import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderCall
 
 /-! # The calls that poll, from the laws of their native steps -/
 
@@ -70,20 +73,25 @@ variable (laws : PublicPollStepLaws p)
 
 include laws
 
-/-- The egress loop and the sweep after it, told by the bits of the two. -/
+/-- The egress loop, what goes on Link's record where it ends, and the sweep, told by the bits of the two. -/
 theorem egress_and_sweep {start mid : p.State} {after : p.Sockets} {now : time.Instant}
-    {isIp udpEmpty marked changed swept : Bool}
+    {isIp udpEmpty marked changed swept noFull : Bool} {refused : Prop}
     (medium : isIp = isIpMediumBool start.ifaceState.stack.link.medium)
     (loop : EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start mid marked changed)
+    (answered : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start mid marked changed noFull)
+    (full : noFull = false → refused)
     (sweep : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp mid.sockets = ok (swept, after))
     (clocked : start.sockets.tcp.now = start.ifaceState.stack.last_now)
     {m : PublicModel p} (at_ : PublicPollAt p start m) (synced : PublicSynced p start m) :
     PublicSent (told := (changed || swept) = true) p now start (mid.withSockets after) m
       (EgressSteps p isIp udpEmpty now start marked)
-      (PublicSynced p (mid.withSockets after)) :=
+      (fun next => PublicSynced p (mid.withSockets after) next ∧ LinkRestsOnRecord refused (mid.withSockets after) next) :=
   have midClock := egress_loop_table_clock loop at_.lower.maxTime clocked
+  have here : PublicLoopState p isIp start := ⟨m, at_, synced, medium.trans (by rw [at_.lower.medium])⟩
   (public_egress_loop_ran laws medium loop at_ synced).thenNone (fun _ _ at_ synced =>
-    .quiet ((PublicPollRan.madeNone at_ (laws.sweep sweep midClock _ at_ synced)).tells fun h => by simp [h]))
+    .quiet (PublicQuiet.thenNone (public_link_rested laws answered full here at_ synced) fun _ _ at_ ⟨⟨synced, rests⟩, _⟩ =>
+      (PublicPollRan.madeNone at_ ((laws.sweep sweep midClock _ at_ synced).weaken (fun _ h => h)
+        fun _ base _ ⟨synced, book, log⟩ => ⟨⟨synced, rests.frame rfl base log⟩, book⟩)).tells fun h => by simp [h]))
       (Or.imp_right fun h => by simp [h])
 
 /-- The native steps of `poll`, with its device calls and its list of the steps of IP. Its answer tells of
@@ -95,16 +103,20 @@ theorem PublicCall.poll_made {before : p.State} {model : PublicModel p} (reached
     PublicPollMade (T := next.ifaceState.stack.last_now) (told := answer ≠ .None) p before next model
       (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).DeviceCalls
       (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).IpSteps
-      (PublicSynced p next) := by
-  obtain ⟨input, mid, changed, swept, prefix_, loop, sweep, read, sameIface, sameDev⟩ :=
-    (public_poll_run_iff p.driver p.tcp p.udp before next timestamp answer).mp ran
-  have state : mid.withSockets next.sockets = next := by
-    cases next; cases sameIface; cases sameDev; rfl
+      (fun model => PublicSynced p next model ∧ LinkRestsOnRecord
+        (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).Refused
+        next model) := by
+  obtain ⟨input, mid, changed, swept, noFull, _, _, _, _, prefix_, loop, answered, sweep, read, state, clear, _, rxOrder,
+    loopOrder, _, _, again⟩ := poll_answered ran 0#usize
+  have refused (full : noFull = false) :
+      (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).Refused :=
+    ⟨_, _, again, rxOrder.append loopOrder, fun none_ =>
+      Bool.eq_false_iff.mp full (clear.mp (PublicDeviceCall.noneRefused_append.mp none_).2)⟩
   have medium : input.isIp = isIpMediumBool input.state.ifaceState.stack.link.medium := by
     obtain ⟨kept, selected, _⟩ := pollBeforeEgress_medium_and_isIp prefix_
     rw [kept]; exact selected
   have sent {m : PublicModel p} (at_ : PublicPollAt p input.state m) (synced : PublicSynced p input.state m) :=
-    (egress_and_sweep laws medium loop sweep (reached.poll_entry_clock prefix_) at_ synced).tells
+    (egress_and_sweep laws medium loop answered refused sweep (reached.poll_entry_clock prefix_) at_ synced).tells
       (answer_tells read)
   rw [state] at sent
   refine PublicPollMade.atEnd (PublicPollMade.then (public_poll_before_egress_ran laws prefix_ reached)
@@ -161,12 +173,17 @@ theorem PublicCall.pollEgress_made {before : p.State} {model : PublicModel p} (r
         PublicCall p before next).DeviceCalls
       (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran :
         PublicCall p before next).IpSteps
-      (PublicSynced p next) := by
-  obtain ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, run⟩ :=
-    (standalone_egress_run_iff p.driver p.tcp p.udp).mp ran
+      (fun model => PublicSynced p next model ∧ LinkRestsOnRecord
+        (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran : PublicCall p before next).Refused
+        next model) := by
+  obtain ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, noFull, _, _, run, answered, clear, order, _, _,
+    again⟩ := poll_egress_answered ran
+  have refused (full : noFull = false) :
+      (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran : PublicCall p before next).Refused :=
+    ⟨_, _, again, order, mt clear.mp (Bool.eq_false_iff.mp full)⟩
   have entered := public_standalone_egress_entered laws reached run
   have sent {m : PublicModel p} (at_ : PublicPollAt p entry m) (synced : PublicSynced p entry m) :=
-    (egress_and_sweep laws (public_is_ip_medium run.medium) run.loop run.sweep
+    (egress_and_sweep laws (public_is_ip_medium run.medium) run.loop answered refused run.sweep
       (reached.standalone_entry_clock run) at_ synced).tells (answer_tells run.answer)
   rw [show mid.withSockets next.sockets = next from run.final.symm] at sent
   refine PublicPollMade.atEnd (PublicPollMade.then entered (fun _ _ at_ synced => sent at_ synced) ?_ ?_)
