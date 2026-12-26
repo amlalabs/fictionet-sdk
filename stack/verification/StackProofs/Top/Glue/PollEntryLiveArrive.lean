@@ -1,3 +1,4 @@
+import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollEntryLiveSocket
 
 /-! A frame delivered through the typed socket set keeps the entry facts.
@@ -68,6 +69,8 @@ private theorem frame_packet (live : Ready ss) {i i' : StackDriven.IpState R MB}
     (run : deliver_ip_packet upper i ss tick p = ok (answer, i', after)) :
     Ready after := by
   unfold deliver_ip_packet at run
+  obtain ⟨_, told, run⟩ := StackEffect.RouteTold.of_run run
+  replace live := told.keeps live (unblocked live)
   obtain ⟨⟨a, _⟩, _, run⟩ := Library.bind_ok_inv run
   cases a with
   | Done =>

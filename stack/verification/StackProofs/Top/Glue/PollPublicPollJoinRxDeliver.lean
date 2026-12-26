@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.Receive
+import StackProofs.Effect.Ingress.RouteTold
+import StackProofs.Top.Glue.IpHeld
+import StackProofs.Top.Glue.Ingress
 import StackProofs.Top.Glue.PollEntryPrefixArrive
 
 /-! # `Stack.deliver_frame` at the socket tables, read at the two transport hosts
@@ -69,6 +71,8 @@ theorem UpperRead.deliver_ip_packet (read : UpperRead above hosts f now) {ip ip'
     {packet refusal} (run : deliver_ip_packet above ip u now packet = ok (refusal, ip', u')) :
     deliver_ip_packet hosts ip (f u) now packet = ok (refusal, ip', f u') := by
   unfold fictionet_stack.deliver_ip_packet at run ⊢
+  obtain ⟨told, first, run⟩ := StackEffect.RouteTold.of_run run
+  refine ((first.read read.unblocked).goes_on _).trans ?_
   obtain ⟨⟨answer, ip₁⟩, arrived, run⟩ := Library.bind_ok_inv run
   rw [arrived, Std.bind_ok]
   cases answer with

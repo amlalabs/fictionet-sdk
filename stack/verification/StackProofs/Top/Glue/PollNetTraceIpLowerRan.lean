@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNetTraceIpLower
 import StackProofs.Top.Glue.PollNetTraceIpFollow
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Top.Glue.PollNativeLowerFrame
+import StackProofs.Effect.Tx.PrepareIp
 
 /-! # A lower step that returned made the calls listed for it
 
@@ -44,7 +45,7 @@ theorem lowerIpCalls_ran {s ready : Stack R MB} {plan : Option tx.LowerStep}
   obtain ⟨⟨step, waiting⟩, whole, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   have asked := whole
-  unfold tx.Stack.prepare_ip at asked
+  rw [StackEffect.Tx.prepare_ip_eq] at asked
   obtain ⟨⟨offered, prepared⟩, first, asked⟩ := Library.bind_ok_inv asked
   change (ipTakes R MB).LayerInst.prepare s.ip s.last_now = _ at first
   simp only [uncurry_apply_pair] at asked
@@ -60,12 +61,11 @@ theorem lowerIpCalls_ran {s ready : Stack R MB} {plan : Option tx.LowerStep}
     change linkTakes.LayerInst.header s.link unit.requested = _ at header
     simp only [uncurry_apply_pair] at asked
     follow header
-    obtain ⟨⟨_, left_, result⟩, branch, asked⟩ := Library.bind_ok_inv asked
+    obtain ⟨⟨left_, result⟩, branch, asked⟩ := Library.bind_ok_inv asked
     simp only [uncurry_apply_pair] at asked
     obtain ⟨_, sync, asked⟩ := Library.bind_ok_inv asked
     cases Library.ok_inj asked
     obtain ⟨ip, clock⟩ := stack_sync_link_due_keeps sync
-    dsimp only at ip clock
     cases sending with
     | Now found =>
       obtain ⟨total, sum, branch⟩ := Library.bind_ok_inv branch
@@ -85,13 +85,16 @@ theorem lowerIpCalls_ran {s ready : Stack R MB} {plan : Option tx.LowerStep}
       obtain ⟨kept, _⟩ := stack_prepare_link_keeps again
       simp only [uncurry_apply_pair, bind_ok] at run
       refine ⟨_, rfl, ?_, ?_⟩
-      · have last : ready.ip = left_ := by
+      · have last : ready.ip = after := by
           cases next <;> (cases Library.ok_inj run; exact kept.trans ip)
         rw [last]; exact .call (.prepare first) (.one (.unsent dropped))
       · intro _ own; cases next <;> (cases Library.ok_inj run; cases own)
     | Later =>
-      obtain ⟨⟨retry, _⟩, _, branch⟩ := Library.bind_ok_inv branch
+      obtain ⟨⟨asked_, retry⟩, wait, branch⟩ := Library.bind_ok_inv branch
       cases Library.ok_inj branch
+      have askedIp : left_.ip = prepared := by
+        rcases StackEffect.Tx.askRetry_ran wait with ⟨_, _, rfl⟩ | ⟨rfl, _⟩ <;> rfl
+      have waitIp : waiting.ip = prepared := ip.trans askedIp
       dsimp only
       follow whole
       obtain ⟨⟨next, drained⟩, again, run⟩ := Library.bind_ok_inv run
@@ -104,7 +107,7 @@ theorem lowerIpCalls_ran {s ready : Stack R MB} {plan : Option tx.LowerStep}
       cases retry with
       | none =>
         cases Library.ok_inj tells
-        exact ⟨_, rfl, by rw [kept, ip]; exact .one (.prepare first), fun _ own => (notOwn _ own).elim⟩
+        exact ⟨_, rfl, by rw [kept, waitIp]; exact .one (.prepare first), fun _ own => (notOwn _ own).elim⟩
       | some retry =>
         follow again
         obtain ⟨⟨same, wait⟩, chosen, tells⟩ := Library.bind_ok_inv tells
@@ -135,7 +138,7 @@ theorem lowerIpCalls_ran {s ready : Stack R MB} {plan : Option tx.LowerStep}
         follow chose
         change (ipTakes R MB).LayerInst.deferred_for same.ip same.last_now wait = _ at written
         follow written
-        have from_ : same.ip = prepared := kept.trans ip
+        have from_ : same.ip = prepared := kept.trans waitIp
         refine ⟨_, rfl, .call (.prepare first) ?_, fun _ own => (notOwn _ own).elim⟩
         rw [← from_]; exact .one (.deferredFor written)
 
@@ -286,7 +289,5 @@ theorem lowerStepCalls_ran {driver : device.Device D} {now : time.Instant} {s af
       dsimp only
       rw [listed, bind_ok]
       exact ⟨_, rfl, ran.trans next⟩
-
-#print axioms lowerStepCalls_ran
 
 end StackGlue.Poll

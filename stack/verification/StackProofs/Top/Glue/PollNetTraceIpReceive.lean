@@ -50,9 +50,11 @@ def heldCalls (ip : StackIp) (u : U) (now : U64) : Result Calls := do
   ok (lesson ++ [⟨.release why, now, told, after⟩])
 
 /-- `deliver_ip_packet`: the arrival, then what its answer asks. A refusal comes before the
-lesson of an error. -/
+lesson of an error. The upper layer's answers are those it gives after it was told of a route that ends. -/
 def packetCalls (ip : StackIp) (u : U) (now : U64) (packet : fictionet_interface_packets.ToIp (Slice U8)) :
     Result Calls := do
+  let ends ← Ip.route_ends (ipMem R MB) ip now
+  let u ← if ends then up.unblocked u else ok u
   let (answer, arrived) ← (ipTakes R MB).arrive ip now packet
   let first : IpCallAt R MB := ⟨.arrive packet answer, now, ip, arrived⟩
   match answer with

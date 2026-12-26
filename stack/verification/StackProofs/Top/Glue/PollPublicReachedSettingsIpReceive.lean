@@ -1,3 +1,4 @@
+import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpKeeper
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
@@ -47,6 +48,7 @@ theorem deliver_ip_packet_keeps_ip_property (keep : IpAnswerKeeper P) {U : Type}
       cases (Library.ok_pair_inj het).1
       exact keep.path_too_big hptb
   unfold deliver_ip_packet at hDel
+  obtain ⟨_, _, hDel⟩ := StackEffect.RouteTold.of_run hDel
   obtain ⟨⟨a, ip1⟩, harr, hDel⟩ := Library.bind_ok_inv hDel
   simp only [Std.uncurry_apply_pair] at hDel
   have h1 := arrive harr

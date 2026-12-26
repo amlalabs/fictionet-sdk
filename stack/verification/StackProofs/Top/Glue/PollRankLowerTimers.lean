@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollRankLowerLink
+import LinkLayer.Effect.Discovery.TimersWalk
+import LinkLayer.Effect.Discovery.Unsendable6
 
 /-! Same-clock Link emission budget across `apply6`, ND timers, and
 owed-frame pruning. -/
@@ -9,6 +11,36 @@ open LinkLayerState LinkLayerWakeProgress
 set_option autoImplicit false
 
 namespace StackGlue.Poll
+
+private theorem forget6_work_le (eff : U64) {s s' : ArrayLink} {place : Usize}
+    (h : discovery.Link.forget6 Mem s place = ok s') : LinkWorkLe eff s s' := by
+  obtain ⟨row, read, _, _⟩ := LinkLayerResCap.forget6_fields h
+  obtain ⟨cache, set, run⟩ := LinkLayerNdCore.forget6_spec s place read
+  obtain rfl := Library.ok_inj (run.symm.trans h)
+  refine ⟨Nat.le_refl _, Nat.le_refl _, ?_, Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩
+  unfold nsAtCount
+  rw [set]
+  by_cases held : row.address = 0#u128
+  · have : Finite U128 := .of_injective (fun a : U128 => a.bv.toFin) fun _ _ same =>
+      UScalar.eq_of_val_eq (congrArg Fin.val same)
+    unfold LinkLayerTop.asksLeft
+    refine Nat.add_le_add (countP_set_le _ _ read (by simp [LinkLayerTop.rowAskable, nd.NO_NEIGHBOUR6]))
+      (Set.ncard_le_ncard fun a ⟨nz, none_, may⟩ => ⟨nz, fun n mem => ?_,
+        whenSpaced_early (whenRank_noted_other fun same => nz (held ▸ ip6Of_inj same)) may⟩)
+    obtain ⟨j, inJ, rfl⟩ := List.getElem_of_mem mem
+    by_cases same : j = place.val
+    · subst same
+      rw [List.getElem?_eq_getElem inJ, Option.some.injEq] at read
+      exact (read ▸ held).symm ▸ nz.symm
+    · exact none_ _ (List.mem_of_getElem? (i := j) (by simp [Ne.symm same]))
+  · exact LinkLayerTop.asksLeft_lost whenSpaced_early read held (by simp [nd.NO_NEIGHBOUR6])
+
+private theorem unsendable6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {place : Usize}
+    (h : discovery.Link.unsendable6 Mem s now place = ok s') : LinkWorkLe eff s s' := by
+  obtain ⟨_, _, run⟩ := LinkEffect.unsendable6_run h
+  cases run with
+  | stays _ | full _ _ => exact LinkWorkLe.refl eff s
+  | ends _ giveUp forget => exact (give_up_place_work_le eff giveUp).trans (forget6_work_le eff forget)
 
 /-- **`Link::apply6` never increases `lowerLinkWork`**, across deletions,
 in-place updates, empty-slot inserts, and `Claim.Router` evictions. -/
@@ -38,18 +70,7 @@ theorem apply6_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U12
     | absent _ | full _ _ _ | exhaustedFresh | exhaustedUpdate => exact hR
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp =>
       exact hR.trans (give_up_place_work_le eff giveUp)
-    | @forget sl evicted s2 sl2 sl3 back found hslice hrow hnote hborrow hclear =>
-      obtain rfl := Library.ok_inj hslice
-      have hget := (LinkLayerResCap.slice_index_ok_bounds s1.nd.cache pl evicted hrow).2
-      rw [LinkLayerNdCore.note_ns_evicted_spec, ok.injEq] at hnote
-      subst hnote
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hborrow)
-      obtain ⟨_, hc_val⟩ := LinkLayerResCap.slice_update_ok_bounds s1.nd.cache pl nd.NO_NEIGHBOUR6 sl3 hclear
-      refine hR.trans ⟨Nat.le_refl _, Nat.le_refl _, ?_, Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩
-      unfold nsAtCount
-      change LinkLayerTop.asksLeft _ (arrayMutBack s1.nd.cache sl3).val _ ≤ _
-      rw [hc_val]
-      exact LinkLayerTop.asksLeft_lost whenSpaced_early hget (held hget found).2 (by simp [nd.NO_NEIGHBOUR6])
+    | forget _ forgotten => exact hR.trans (forget6_work_le eff forgotten)
     | @fresh _ _ v _ before _ _ _ _ _ _ _ _ _ missing _ _ _ place =>
       have rowless : address ≠ 0#u128 → ∀ n ∈ s1.nd.cache.val, n.address ≠ address := fun used n member => by
         obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
@@ -182,7 +203,8 @@ theorem dad_timer_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {at_ : Usiz
         rw [htakeEq]
     have hmid : LinkWorkLe eff s { s with
         nd := { s.nd with own := arrayMutBack arr1 (put2 { o2 with deadline := core.num.U64.MAX }),
-                          generation := gen } } :=
+                          generation := gen },
+        due := 0#u64 } :=
       ⟨Nat.le_refl _, hdad, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩
     exact hmid.trans hOwe
   | false =>
@@ -212,139 +234,22 @@ def linkOfTuple38 (r : LinkLayerTop.LinkTuple38) : ArrayLink :=
 
 theorem timers_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.timers Mem s now = ok s') : LinkWorkLe eff s s' := by
-  have hloop0 : ∀ (st : ArrayLink) (at_ : Usize) (res : LinkLayerTop.LinkTuple38),
-      discovery.Link.timers_loop0 Mem st now at_ = ok res →
-      LinkWorkLe eff st (linkOfTuple38 res) := by
-    delta discovery.Link.timers_loop0
-    unfold discovery.Link.timers_loop0.mutual
-    refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkLayerTop.LinkTuple38) =>
-        ∀ st at_ res, f st at_ = ok res → LinkWorkLe eff st (linkOfTuple38 res))
-      (Lean.Order.admissible_pi_apply _ fun _ => Lean.Order.admissible_pi_apply _ fun _ =>
-        LinkLayerTop.result_admissible_ok _)
-      ?_
-    intro f ih st at_ res hres
-    dsimp only at hres
-    split at hres
-    · obtain ⟨_, -, hres⟩ := Library.bind_ok_inv hres
-      obtain ⟨_, -, hres⟩ := Library.bind_ok_inv hres
-      obtain ⟨_, -, hres⟩ := Library.bind_ok_inv hres
-      obtain ⟨st1, hst1, hres⟩ := Library.bind_ok_inv hres
-      have h1 : LinkWorkLe eff st st1 := by
-        split at hst1
-        · exact dad_timer_work_le eff hst1
-        · cases Library.ok_inj hst1; exact LinkWorkLe.refl eff st
-      obtain ⟨at1, -, hres⟩ := Library.bind_ok_inv hres
-      exact h1.trans (ih st1 at1 res hres)
-    · cases Library.ok_inj hres
-      exact LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-  have hloop1 : ∀ (st : ArrayLink) (place : Usize) (res : LinkLayerNdCore.LinkStateFields),
-      discovery.Link.timers_loop1 Mem st now place = ok res →
-      LinkWorkLe eff st (linkOfStateFields res) := by
-    delta discovery.Link.timers_loop1
-    unfold discovery.Link.timers_loop1.mutual
-    refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
-        ∀ st place res, f st place = ok res →
-          LinkWorkLe eff st (linkOfStateFields res))
-      (Lean.Order.admissible_pi_apply _ fun _ => Lean.Order.admissible_pi_apply _ fun _ =>
-        LinkLayerTop.result_admissible_ok _)
-      ?_
-    intro f ih st place res hres
-    dsimp only at hres
-    obtain ⟨_, -, hres⟩ := Library.bind_ok_inv hres
-    split at hres
-    · obtain ⟨_, -, hres⟩ := Library.bind_ok_inv hres
-      obtain ⟨_, -, hres⟩ := Library.bind_ok_inv hres
-      obtain ⟨st1, hst1, hres⟩ := Library.bind_ok_inv hres
-      have h1 : LinkWorkLe eff st st1 := by
-        split at hst1
-        · obtain ⟨⟨_, _⟩, -, hst1⟩ := Library.bind_ok_inv hst1
-          simp only [Std.uncurry_apply_pair] at hst1
-          obtain ⟨_, -, hst1⟩ := Library.bind_ok_inv hst1
-          split at hst1
-          · simp only [array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair] at hst1
-            obtain ⟨⟨entry, put⟩, hidx, hst1⟩ := Library.bind_ok_inv hst1
-            simp only [Std.uncurry_apply_pair] at hst1
-            obtain ⟨_, -, hst1⟩ := Library.bind_ok_inv hst1
-            obtain ⟨_, -, hst1⟩ := Library.bind_ok_inv hst1
-            obtain ⟨⟨newDead, back2⟩, hbr, hst1⟩ := Library.bind_ok_inv hst1
-            simp only [Std.uncurry_apply_pair] at hst1
-            cases Library.ok_inj hst1
-            have hback2 : back2 = id := by
-              split at hbr
-              · obtain ⟨_, -, hbr⟩ := Library.bind_ok_inv hbr
-                obtain ⟨_, -, hbr⟩ := Library.bind_ok_inv hbr
-                exact (Prod.mk.inj (Library.ok_inj hbr)).2.symm
-              · exact (Prod.mk.inj (Library.ok_inj hbr)).2.symm
-            subst hback2
-            have hb := LinkLayerResCap.slice_index_mut_ok_bounds st.nd.cache place entry put hidx
-            refine ⟨Nat.le_refl _, Nat.le_refl _, ?_, Nat.le_refl _, Nat.le_refl _, rfl, rfl⟩
-            unfold nsAtCount
-            dsimp only [id]
-            rw [hb.2.2]
-            exact LinkLayerTop.asksLeft_same hb.2.1 rfl id
-          · obtain ⟨_, -, hst1⟩ := Library.bind_ok_inv hst1
-            split at hst1
-            · exact neighbour_timer_work_le eff hst1
-            · cases Library.ok_inj hst1; exact LinkWorkLe.refl eff st
-        · cases Library.ok_inj hst1; exact LinkWorkLe.refl eff st
-      obtain ⟨place1, -, hres⟩ := Library.bind_ok_inv hres
-      exact h1.trans (ih st1 place1 res hres)
-    · cases Library.ok_inj hres
-      exact LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-  have hloop2 : ∀ (st : ArrayLink) (r : Usize) (res : LinkLayerNdCore.LinkStateFields),
-      discovery.Link.timers_loop2 Mem st now r = ok res →
-      LinkWorkLe eff st (linkOfStateFields res) := by
-    delta discovery.Link.timers_loop2
-    refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
-        ∀ st r res, f st r = ok res →
-          LinkWorkLe eff st (linkOfStateFields res))
-      (Lean.Order.admissible_pi_apply _ fun _ => Lean.Order.admissible_pi_apply _ fun _ =>
-        LinkLayerTop.result_admissible_ok _)
-      ?_
-    intro f ih st r res hres
-    dsimp only at hres
-    obtain ⟨_, -, hres⟩ := Library.bind_ok_inv hres
-    split at hres
-    · obtain ⟨_, -, hres⟩ := Library.bind_ok_inv hres
-      obtain ⟨_, -, hres⟩ := Library.bind_ok_inv hres
-      obtain ⟨_, -, hres⟩ := Library.bind_ok_inv hres
-      obtain ⟨st1, hst1, hres⟩ := Library.bind_ok_inv hres
-      have h1 : LinkWorkLe eff st st1 := by
-        split at hst1
-        · obtain ⟨⟨_, _⟩, -, hst1⟩ := Library.bind_ok_inv hst1
-          simp only [Std.uncurry_apply_pair] at hst1
-          obtain ⟨_, -, hst1⟩ := Library.bind_ok_inv hst1
-          obtain ⟨n1, hn1, hst1⟩ := Library.bind_ok_inv hst1
-          have hdrop : n1.own = st.nd.own ∧ n1.own_len = st.nd.own_len ∧
-              n1.cache = st.nd.cache ∧ n1.ns_unheld = st.nd.ns_unheld ∧
-              n1.solicit_at = st.nd.solicit_at ∧ n1.solicitations = st.nd.solicitations ∧
-              n1.retrans_ms = st.nd.retrans_ms := by
-            unfold nd.Nd.drop_router at hn1
-            split_ifs at hn1
-            · cases Library.ok_inj hn1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-            · obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
-              obtain ⟨_, -, hn1⟩ := Library.bind_ok_inv hn1
-              cases Library.ok_inj hn1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-          exact (routers_changed_work_le eff hst1).of_same_parts_trans rfl hdrop.1 hdrop.2.1 hdrop.2.2.1 hdrop.2.2.2.1
-            hdrop.2.2.2.2.1 hdrop.2.2.2.2.2.1 rfl rfl hdrop.2.2.2.2.2.2
-        · cases Library.ok_inj hst1; exact LinkWorkLe.refl eff st
-      obtain ⟨r1, -, hres⟩ := Library.bind_ok_inv hres
-      exact h1.trans (ih st1 r1 res hres)
-    · cases Library.ok_inj hres
-      exact LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-  unfold discovery.Link.timers at h
-  obtain ⟨r0, hr0, h⟩ := Library.bind_ok_inv h
-  have h0 := hloop0 s 0#usize r0 hr0
-  obtain ⟨r1, hr1, h⟩ := Library.bind_ok_inv h
-  have h1 := hloop1 _ 0#usize r1 hr1
-  obtain ⟨r2, hr2, h⟩ := Library.bind_ok_inv h
-  have h2 := hloop2 _ 0#usize r2 hr2
-  obtain ⟨due, -, h⟩ := Library.bind_ok_inv h
-  cases Library.ok_inj h
-  exact (h0.trans h1).trans (h2.trans (LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl))
+  have walk := LinkLayerArp.timers_walk h
+  clear h
+  induction walk with
+  | refl => exact LinkWorkLe.refl eff _
+  | tail _ step ih =>
+    refine ih.trans ?_
+    cases step with
+    | dad _ _ _ run => exact dad_timer_work_le eff run
+    | neighbour _ _ timer run =>
+      exact (timer.elim (fun eq => eq ▸ LinkWorkLe.refl eff _) (neighbour_timer_work_le eff)).trans
+        (unsendable6_work_le eff run)
+    | router _ _ _ _ drop run =>
+      have hrun := routers_changed_work_le eff run
+      rw [LinkEffect.drop_router_frame Mem drop] at hrun
+      exact hrun.of_same_parts_trans rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    | due _ => exact LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
 theorem expire_anycast_owed_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.expire_anycast_owed Mem s now = ok s') : LinkWorkLe eff s s' := by
