@@ -114,8 +114,8 @@ theorem prepare_tcp_eth_asked {mem : fictionet_layer_tcp.memory.Memory TM B G C 
     cases put_off with
     | waits asks _ _ sync _ =>
       obtain ⟨ip, clock⟩ := stack_sync_link_due_keeps sync
-      rw [StackEffect.Tx.ask_frame asks] at ip clock
-      exact ⟨⟨[], rfl, by dsimp only; rw [ip]; exact .none _⟩, clock⟩
+      have frame := StackEffect.Tx.ask_frame asks
+      exact ⟨⟨[], rfl, by dsimp only; rw [ip, frame]; exact .none _⟩, by rw [clock, frame]⟩
   | @refused _ _ found _ _ _ _ prepared header _ _ _ =>
     refine ⟨some found, _, prepared, ?_⟩
     unfold readAskCalls
@@ -144,9 +144,9 @@ private theorem unresolved_keeps {mem : fictionet_layer_udp.memory.Memory UM P Q
     after.ip = s.ip ∧ after.last_now = s.last_now := by
   cases StackEffect.Tx.DeferUdpEth.of_run run with
   | waits asks _ _ sync _ =>
-    have kept := stack_sync_link_due_keeps sync
-    rw [StackEffect.Tx.ask_frame asks] at kept
-    exact kept
+    obtain ⟨ip, clock⟩ := stack_sync_link_due_keeps sync
+    have frame := StackEffect.Tx.ask_frame asks
+    exact ⟨by rw [ip, frame], by rw [clock, frame]⟩
 
 theorem prepare_udp_eth_asked {mem : fictionet_layer_udp.memory.Memory UM P Q Rows Addr} {s ready : Stack R MB}
     {host unit : fictionet_layer_udp.Udp UM P Q Rows Addr} {step : tx.UdpEthStep}
