@@ -256,4 +256,15 @@ theorem next_hop6_at_static_exact
     ok_of_spec (next_hop6_at_spec mem model addresses readAddresses addressBound rfl dst now)
   rw [hrun, heq]
 
+/-- Before the time `deadline`, by which no route in force at `filled` has expired, the choice is the one of `filled`. -/
+theorem selectRoute6_before_deadline (rows : List routes.Route6) (dst : U128) {filled now deadline : U64}
+    (later : filled.val ≤ now.val) (fresh : now.val < deadline.val)
+    (lasts : ∀ row ∈ rows, filled.val < row.expires_at.val → deadline.val ≤ row.expires_at.val) :
+    selectRoute6 rows dst now = selectRoute6 rows dst filled := by
+  refine congrArg (Option.map Prod.snd) (List.foldl_ext _ _ _ fun acc row member => ?_)
+  have live : now.val < row.expires_at.val ↔ filled.val < row.expires_at.val :=
+    ⟨later.trans_lt, fun live => fresh.trans_le (lasts row member live)⟩
+  have same_ : route6MatchesAt now dst row = route6MatchesAt filled dst row := by unfold route6MatchesAt; simp only [live]
+  simp only [selectRoute6Step, same_]
+
 end IpLayerTop

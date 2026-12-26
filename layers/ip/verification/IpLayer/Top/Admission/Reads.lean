@@ -190,11 +190,10 @@ theorem IpAdmissionReads.next_hop4_run {mem : Mem} {host : HostState} {view : Ip
 theorem IpAdmissionReads6.next_hop6_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads6 mem host view) (destination : U128) (clock : U64) :
     Host.next_hop6_at mem host destination clock =
-      ok ((hop6Of ((selectRoute6 view.routes6 destination clock).getD view.config.gateway6)
-        view.addresses6 destination).map fun hop => .V6 (core.num.U128.to_be_bytes hop)) := by
+      ok ((view.nextHop6 clock destination).map fun hop => .V6 (core.num.U128.to_be_bytes hop)) := by
   obtain ⟨addresses, readAddresses, fits, sameAddresses⟩ := reads.addresses6
   obtain ⟨table, readTable, sameTable⟩ := reads.routes6
-  rw [next_hop6_at_static_exact mem host addresses table readAddresses fits readTable, sameAddresses,
-    sameTable, reads.config]
+  rw [next_hop6_at_static_exact mem host addresses table readAddresses fits readTable, IpAdmissionView.nextHop6,
+    sameAddresses, sameTable, reads.config]
 
 end IpLayerTop

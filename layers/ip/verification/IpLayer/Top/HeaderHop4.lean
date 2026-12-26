@@ -34,18 +34,6 @@ private theorem top_octet {address top : U32} (read : address >>> 24#i32 = ok to
   cases Library.ok_inj (run.symm.trans read)
   exact value
 
-/-- The invariant and the reading of IP give what a choice of a route reads. -/
-private theorem RoutedInv.admission_reads (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view) :
-    IpAdmissionReads mem ip.host view.toIpAdmissionView := by
-  obtain ⟨_, read4, fits4, _⟩ := inv.addr4
-  obtain ⟨_, read6, fits6, _⟩ := inv.addr6
-  obtain ⟨_, table4, is4⟩ := reads.addresses4
-  obtain ⟨_, table6, is6⟩ := reads.addresses6
-  cases Library.ok_inj (read4.symm.trans table4)
-  cases Library.ok_inj (read6.symm.trans table6)
-  exact ⟨reads.config, reads.stored, reads.redirect4, ⟨_, table4, fits4, is4⟩, ⟨_, table6, fits6, is6⟩, reads.routes4,
-    reads.routes6⟩
-
 /-- The last route IP chose is the one its reading gives, from every address the host holds. -/
 private theorem RoutedInv.cached_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
     {source destination hop : U32} (cached : IpEffect.cachedHop4 ip.host.last4 destination = some hop)
@@ -64,6 +52,18 @@ private theorem RoutedInv.cached_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 i
   rw [IpAdmissionView.nextHop4, view.not_taken held, Bool.and_false, ite_eq_right Bool.false_ne_true, reads.redirect4,
     plain, unrouted, redirOf, free]
   exact goes
+
+/-- IP refuses the arguments of an IPv4 packet without time to live. -/
+theorem header_lives {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+    {destination : Std.Array U8 4#usize} (to_ : request.destination = .V4 destination) {answer}
+    (run : Host.header_for mem host request = ok answer) (takes : answer ≠ .Never .Arguments) :
+    request.hop_limit ≠ some 0#u8 := by
+  intro zero
+  have ttl : IpEffect.ttl4 host request = 0#u8 := by rw [IpEffect.ttl4, zero]; rfl
+  cases (IpEffect.header_for_effect mem _ _ _).mp run with
+  | mixed | zeroTtl | unspecifiedRefused | unowned => exact takes rfl
+  | v6 there | v6Refused there => cases to_.symm.trans there
+  | unspecified _ _ lives | held _ _ lives | anyIp _ _ lives => exact lives ttl
 
 /-- What IP answers for an IPv4 packet of a transport, by the next hop of its reading. -/
 theorem RoutedInv.header_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
