@@ -1,4 +1,5 @@
 import LinkLayer.Lemmas.ResCap.Prepare
+import LinkLayer.Lemmas.ShortFrame
 import LinkLayer.Top.Deps.Wrap
 import LinkLayer.Top.Form.PacketsUp
 import LinkLayer.Top.Form.EventSetting
@@ -73,6 +74,7 @@ theorem linkConfig_arp_request_emit_unsent {c₀ : _root_.Link.Calls.Config}
           up_nil := p.up_out
           down_eq := p.down_frame
           time_ok := p.time_ok
+          plain := plainFrame_of_short p.runs p.below_out (by simp [p.down_frame, p.out_len])
           inv := p.inv
           solicit_at := solicitAtInv_of_rsFields (congrArg rsFields p.nd_eq) sol_r
           clean := p.clean }, p.no_dad_frames,

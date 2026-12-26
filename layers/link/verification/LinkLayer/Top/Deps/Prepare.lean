@@ -16,6 +16,7 @@ import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Lemmas.Progress.OnTime
+import LinkLayer.Lemmas.ShortFrame
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.WakeProgress.PruneOwed
 import LinkLayer.Step.Arp.Free
@@ -321,6 +322,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             up_nil := wrote.up_out
             down_eq := wrote.down_frame
             time_ok := wrote.time_ok
+            plain := plainFrame_of_short wrote.runs wrote.below_out (by simp [wrote.down_frame, wrote.out_len])
             inv := wrote.inv
             solicit_at := solicitAtInv_of_rsFields (congrArg rsFields wrote.nd_eq) rel.choose_spec.solicit_at
             clean := wrote.clean }, wrote.no_dad_frames⟩)
