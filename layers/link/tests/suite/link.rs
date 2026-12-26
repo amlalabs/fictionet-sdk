@@ -1249,6 +1249,10 @@ fn a_failed_arp_entry_honors_the_configured_hold_time() {
     assert!(drain(&mut link, failed).is_empty());
     assert_eq!(link.free_place(failed), 0, "free at once");
     assert_eq!(link.neighbours()[0].failed.until, expires);
+    assert!(matches!(
+        link.pull(failed),
+        Pulled::Up(ToIp::Unreachable(_))
+    ));
     link.want(expires - 1, &hop(YOU));
     assert!(drain(&mut link, expires - 1).is_empty(), "still refused");
     link.want(expires, &hop(YOU));

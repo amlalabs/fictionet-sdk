@@ -13,6 +13,7 @@ use crate::nd::{
 };
 use crate::ndwire::{self, Envelope, LinkOption, NdOut, Read};
 use crate::{Link, Medium, Memory, Owed, When};
+use fictionet_core::Address;
 use fictionet_interface_packets::{AddressReport, AddressRequest, Confirm, LinkParameters};
 
 /// Whether a step confirms the neighbour's reachability (RFC 4861 section
@@ -737,30 +738,13 @@ impl<M: Memory> Link<M> {
         self.resolve6_now(now, address);
     }
 
-    /// Whether IP has yet to be told that a resolution of `address` failed. No
-    /// new one starts till then: the failure is that of the packets that waited
-    /// for the old one (RFC 4861 section 7.2.2), as each of Linux's neighbours
-    /// keeps its own queue.
-    fn owes_failure6(&self, address: u128) -> bool {
-        let owed = self.owed_up.as_ref();
-        let mut k = 0;
-        while k < self.owed_up_len {
-            let at = crate::ring_at(self.owed_up_start, k, owed.len());
-            if matches!(owed[at], crate::OwedUp::Unreachable(hop) if hop == address) {
-                return true;
-            }
-            k += 1;
-        }
-        false
-    }
-
     /// Resolves `address` at `now` assuming due timers have already run.
     fn resolve6_now(&mut self, now: u64, address: u128) {
         if (address == 0) | (address == 1) | nd::is_multicast(address) {
             return;
         }
         if (self.nd.place(address) < self.nd.cache_len())
-            || self.owes_failure6(address)
+            || self.owes_failure(Address::V6(address.to_be_bytes()))
             || self.nd.assigned_source() == 0
             || !self.has_resolution_credit(true)
         {

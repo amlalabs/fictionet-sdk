@@ -1403,7 +1403,7 @@ impl<M: Memory> Link<M> {
         if self.arp_group4(address) {
             return;
         }
-        if self.failed4(now, address) {
+        if self.failed4(now, address) || self.owes_failure(Address::V4(address.to_be_bytes())) {
             return;
         }
         if self.addresses_len == 0 {
@@ -1563,6 +1563,28 @@ impl<M: Memory> Link<M> {
                 None => false,
             },
         }
+    }
+
+    /// Whether IP has yet to be told that a lookup of `hop` failed. No new one
+    /// starts till then: the failure is that of the packets that waited for the
+    /// old one (RFC 4861 section 7.2.2), as each of Linux's neighbours keeps
+    /// its own queue.
+    fn owes_failure(&self, hop: Address) -> bool {
+        let owed = self.owed_up.as_ref();
+        let mut k = 0;
+        while k < self.owed_up_len {
+            let at = ring_at(self.owed_up_start, k, owed.len());
+            let same = match (owed[at], hop) {
+                (OwedUp::Unreachable(failed), Address::V6(a)) => failed == u128::from_be_bytes(a),
+                (OwedUp::Unreachable4(failed), Address::V4(a)) => failed == u32::from_be_bytes(a),
+                _ => false,
+            };
+            if same {
+                return true;
+            }
+            k += 1;
+        }
+        false
     }
 
     fn failed4(&self, now: u64, address: u32) -> bool {
