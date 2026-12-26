@@ -219,10 +219,8 @@ private theorem dadUnsent_timers_loop0_le {c : _root_.Link.Calls.Config} :
     intro s s' q _ at' hle hdiff hlp
     have hge : ¬ (at' < s.nd.own_len) := fun h => by have : at'.val < s.nd.own_len.val := h; omega
     rw [discovery.Link.timers_loop0, ite_eq_right_of_eq_false _ _ (eq_false hge), ok.injEq] at hlp
-    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ =>
-    cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ _ =>
-    cases nd0; cases nd1; simp only [Prod.mk.injEq] at hlp
-    rcases hlp with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hown, hownl, _⟩
+    simp only [Prod.mk.injEq] at hlp
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hown, hownl, _⟩ := hlp
     unfold dadUnsentCount; rw [hown, hownl]
   | succ k ih =>
     intro s s' q inv at' hle hdiff hlp
@@ -422,10 +420,8 @@ private theorem ownSum_timers_loop0_le {c : _root_.Link.Calls.Config} (f : nd.Ow
     intro s s' q _ at' hle hdiff hlp
     have hge : ¬ (at' < s.nd.own_len) := fun h => by have : at'.val < s.nd.own_len.val := h; omega
     rw [discovery.Link.timers_loop0, ite_eq_right_of_eq_false _ _ (eq_false hge), ok.injEq] at hlp
-    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ =>
-    cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ _ =>
-    cases nd0; cases nd1; simp only [Prod.mk.injEq] at hlp
-    rcases hlp with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hown, hownl, _⟩
+    simp only [Prod.mk.injEq] at hlp
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hown, hownl, _⟩ := hlp
     unfold ownSum; rw [hown, hownl]
   | succ k ih =>
     intro s s' q inv at' hle hdiff hlp
