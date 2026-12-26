@@ -278,8 +278,7 @@ theorem advance_una_inner_sack_dups_zero {x d : conn.Conn B E}
       obtain ⟨after, timer, done⟩ := bind_ok_inv h
       have timed : after.send_cold.sack_dups = x1.send_cold.sack_dups := by
         exact congrArg (·.sack_dups) (set_retransmit_cc timer).2.1
-      obtain ⟨_, _, done⟩ := bind_ok_inv done
-      split at done <;> (rw [← ok_inj done]; exact timed)
+      rw [← ok_inj done]; exact timed
   rw [htail]; exact hsd1
 
 /-- The advancing ACK, for either controller, first applies `open_ack` (or
@@ -544,8 +543,6 @@ theorem handle_ece_cc {c d : conn.Conn B E}
   obtain rfl := ok_inj h
   exact ⟨hframe, hround, rfl, rfl, rfl, rfl, rfl, rfl, hwf'⟩
 
-#print axioms handle_ece_cc
-
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn) in
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut eceBlock eceGuard ece_bit) in
 /-- `accept_ack` in any state but TIME-WAIT, with `c.agreed.ecn = .On`, `ECE = true`,
@@ -739,9 +736,6 @@ theorem adv_ece_no_eceCut_congestion {B E : Type}
   rw [wrapper notInitial] at hgo
   exact accept_ack_ece_no_eceCut_congestion lwE hsacked hlim hwfc notTimeWait hgo hadv hle hnf
     hon hece hnc quiet
-
-#print axioms accept_ack_ece_no_eceCut_congestion
-#print axioms adv_ece_no_eceCut_congestion
 
 end Inner
 end TcpLayerTopDataGeneralGoAdvCongCc
