@@ -1,60 +1,65 @@
 //! A TCP segment that the layers below cannot send yet goes once they can,
 //! whatever number of TCP rows the host has, when the caller sleeps for
-//! `poll_delay` alone. Here A has lost its next hop B from its Neighbor
-//! Cache, and probes the neighbours in every other place of the cache but
-//! one, which stays free of probes (RFC 4861 section 7.3.3). So it cannot
-//! look up B until it has given one of them up, and nothing tells TCP then.
+//! `poll_delay` alone. Here A has lost its next hop B from its ARP table, and
+//! asked for the host in every place of it a moment ago. A place is kept for a
+//! second after its request, which spaces the requests for one host (RFC 1122
+//! section 2.3.2.1). So A cannot ask for B until that second has passed, and
+//! nothing tells TCP then.
+//!
+//! Over IPv6 A looks up as many silent hosts as its Neighbor Cache has places
+//! instead. TCP is told when a lookup ends.
 
+use fictionet_layer_link::NEIGHBOURS;
 use fictionet_layer_link::nd::NEIGHBOURS6;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, IpEndpoint};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
 
+use super::ninth_lookup::{asked_for, reply};
 use super::no_neighbour_place_free::{frames, on_link, put};
 use super::support::fixed_pipe::FixedPipe;
-use super::v6::eth_icmpv6;
 
-/// The host at `fd00::<last>`, of `rows` TCP rows.
-fn host(last: u8, rows: usize, device: &mut FixedPipe) -> OwnedNet {
+/// The host at `10.0.0.<last>` or `fd00::<last>`, of `rows` TCP rows.
+fn host(v6: bool, last: u8, rows: usize, device: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
     let mut net = Net::builder(super::net_config_of(hardware, u64::from(last), last))
-        .limits(Limits::new().tcp(rows, 4096, 4096).udp(1, 16, 8192))
+        .limits(
+            Limits::new()
+                .tcp(rows, 4096, 4096)
+                .udp(NEIGHBOURS6, 16, 8192),
+        )
         .build(device, Instant::ZERO)
         .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(on_link(true, last), 64).unwrap()])
+    let prefix = if v6 { 64 } else { 24 };
+    net.set_ip_addrs(&[IpCidr::new(on_link(v6, last), prefix).unwrap()])
         .unwrap();
     net
 }
 
-/// A neighbour that has gone silent is given up 8 s after A sent to it: 5 s
-/// in DELAY, then three probes 1 s apart (RFC 4861 section 10,
-/// `DELAY_FIRST_PROBE_TIME`, `MAX_UNICAST_SOLICIT`, `RETRANS_TIMER`).
-const PLACE_FREE_AT: i64 = 8;
+/// A place may be given to another host a second after its last request.
+const PLACE_FREE_AT: i64 = 1;
+
+/// A lookup fails after three solicitations 1 s apart (RFC 4861 section 10,
+/// `MAX_MULTICAST_SOLICIT`, `RETRANS_TIMER`).
+const LOOKUP_FAILS_AT: i64 = 3;
+
+/// Whether `frame` holds an IPv4 or IPv6 packet of `protocol`.
+fn holds(frame: &[u8], protocol: u8) -> bool {
+    match frame[12..14] {
+        [8, 0] => frame[23] == protocol,
+        [0x86, 0xdd] => frame[20] == protocol,
+        _ => false,
+    }
+}
 
 fn is_tcp(frame: &[u8]) -> bool {
-    frame[12..14] == [0x86, 0xdd] && frame[20] == 6
+    holds(frame, 6)
 }
 
-fn is_solicitation(frame: &[u8]) -> bool {
-    frame[12..14] == [0x86, 0xdd] && frame[20] == 58 && frame[54] == 135
-}
-
-fn is_advertisement(frame: &[u8]) -> bool {
-    frame[12..14] == [0x86, 0xdd] && frame[20] == 58 && frame[54] == 136
-}
-
-/// The Neighbor Solicitation with which the host at `fd00::<last>` asks for
-/// A's link address and gives its own, sent to A.
-fn solicitation_from(last: u8) -> Vec<u8> {
-    let a: u128 = (0xfd00 << 112) | 1;
-    let mac = [2, 0, 0, 0, 1, last];
-    let mut icmp = vec![135, 0, 0, 0, 0, 0, 0, 0];
-    icmp.extend_from_slice(&a.to_be_bytes());
-    icmp.extend_from_slice(&[1, 1]);
-    icmp.extend_from_slice(&mac);
-    let from = (0xfd00 << 112) | u128::from(last);
-    eth_icmpv6([2, 0, 0, 0, 0, 1], mac, from, a, icmp)
+/// Whether `frame` is an ARP request or a Neighbor Solicitation.
+fn is_lookup(frame: &[u8]) -> bool {
+    asked_for(frame).is_some() || (holds(frame, 58) && frame[54] == 135)
 }
 
 /// The one TCP segment that waits at `port`.
@@ -65,9 +70,10 @@ fn segment(port: &mut FixedPipe) -> Vec<u8> {
     segments.remove(0)
 }
 
-/// Two hosts at `fd00::1` and `fd00::2`, joined by a connection that A
+/// Two hosts, the first and second of one link, joined by a connection that A
 /// opened to B.
 struct Hosts {
+    v6: bool,
     a: OwnedNet,
     b: OwnedNet,
     port_a: FixedPipe,
@@ -78,21 +84,24 @@ struct Hosts {
 }
 
 impl Hosts {
-    fn new(rows: usize, keep_alive: Option<Duration>) -> Self {
+    fn new(v6: bool, rows: usize, keep_alive: Option<Duration>) -> Self {
         let (mut port_a, mut port_b) = FixedPipe::pair();
-        let mut a = host(1, rows, &mut port_a);
-        let mut b = host(2, 3, &mut port_b);
+        let mut a = host(v6, 1, rows, &mut port_a);
+        let mut b = host(v6, 2, 3, &mut port_b);
         let mut now = Instant::ZERO;
-        // Duplicate address detection ends before the connect.
-        run_both(&mut a, &mut port_a, &mut b, &mut port_b, &mut now, 5);
+        if v6 {
+            // Duplicate address detection ends before the connect.
+            run_both(&mut a, &mut port_a, &mut b, &mut port_b, &mut now, 5);
+        }
         let mut listener = b.listen(80).unwrap();
-        let remote = IpEndpoint::new(on_link(true, 2), 80);
+        let remote = IpEndpoint::new(on_link(v6, 2), 80);
         let client = a
             .connect_with(remote, 0, |o| o.keep_alive = keep_alive)
             .unwrap();
         run_both(&mut a, &mut port_a, &mut b, &mut port_b, &mut now, 1);
         let server = b.accept(&mut listener).unwrap().expect("the connection");
         Self {
+            v6,
             a,
             b,
             port_a,
@@ -120,47 +129,60 @@ impl Hosts {
         );
     }
 
-    /// Lets A forget B's link address, with no lookup free to ask for it.
-    /// Every place of A's Neighbor Cache but B's goes to a host that tells A
-    /// its link address, gets a datagram, and then is silent. A solicitation
-    /// from B with another link address makes B's entry STALE (RFC 4861
-    /// section 7.2.3), and one from a last host takes its place.
+    /// Lets A forget B's link address, with no place free to ask for it: A
+    /// sends a datagram to as many other hosts as its ARP table has places,
+    /// and each answers A's request at once. The last takes B's place. Over
+    /// IPv6 none of the other hosts answers.
     fn forget_b(&mut self) {
+        if self.v6 {
+            return self.look_up_silent_hosts();
+        }
         let udp = self.a.bind_udp(9).unwrap();
-        for last in (100..).take(NEIGHBOURS6 - 1) {
-            put(&mut self.port_b, &solicitation_from(last));
-            self.a.poll(self.now, &mut self.port_a);
-            let to = IpEndpoint::new(on_link(true, last), 9000);
+        for last in (100..).take(NEIGHBOURS) {
+            let to = IpEndpoint::new(on_link(false, last), 9000);
             self.a.udp_mut(&udp).send_to(b"a", to).unwrap();
             self.a.poll(self.now, &mut self.port_a);
-            let sent = frames(&mut self.port_b);
-            let datagrams = sent.iter().filter(|f| f[20] == 17).count();
-            assert_eq!(datagrams, 1, "the datagram to {last}");
-        }
-        for last in [2, 99] {
-            put(&mut self.port_b, &solicitation_from(last));
+            let asked: Vec<_> = frames(&mut self.port_b)
+                .iter()
+                .map(|f| asked_for(f))
+                .collect();
+            assert_eq!(asked, [Some(last)]);
+            put(&mut self.port_b, &reply(last, [2, 0, 0, 0, 1, last]));
             self.a.poll(self.now, &mut self.port_a);
-            assert_eq!(frames(&mut self.port_b).len(), 1, "the answer to {last}");
+            let sent = frames(&mut self.port_b);
+            assert_eq!(sent.len(), 1, "the datagram to {last}");
+            assert!(holds(&sent[0], 17), "the datagram to {last}");
         }
     }
 
-    /// Polls A once, answers its lookups of B, and sleeps until A asks for the
+    /// Starts as many lookups as A's Neighbor Cache has places, each of a host
+    /// that never answers. The last takes B's place.
+    fn look_up_silent_hosts(&mut self) {
+        for last in (100..).take(NEIGHBOURS6) {
+            let udp = self.a.bind_udp(u16::from(last)).unwrap();
+            let to = IpEndpoint::new(on_link(true, last), 9000);
+            self.a.udp_mut(&udp).send_to(b"a", to).unwrap();
+        }
+        self.a.poll(self.now, &mut self.port_a);
+        let sent = frames(&mut self.port_b);
+        assert_eq!(sent.len(), NEIGHBOURS6);
+        assert!(sent.iter().all(|f| is_lookup(f)));
+    }
+
+    /// Polls A once, answers its requests for B, and sleeps until A asks for the
     /// next poll; a delay of zero costs the caller 10 ms. The TCP segments A
     /// sent, which B does not get.
     fn poll_and_sleep(&mut self) -> usize {
         self.a.poll(self.now, &mut self.port_a);
         let sent = frames(&mut self.port_b);
         let segments = sent.iter().filter(|f| is_tcp(f)).count();
-        if sent.iter().any(|f| is_solicitation(f)) {
-            for lookup in sent.iter().filter(|f| is_solicitation(f)) {
+        if sent.iter().any(|f| is_lookup(f)) {
+            for lookup in sent.iter().filter(|f| is_lookup(f)) {
                 put(&mut self.port_a, lookup);
             }
             self.b.poll(self.now, &mut self.port_b);
-            for reply in frames(&mut self.port_a)
-                .iter()
-                .filter(|f| is_advertisement(f))
-            {
-                put(&mut self.port_b, reply);
+            for answer in frames(&mut self.port_a).iter().filter(|f| !is_tcp(f)) {
+                put(&mut self.port_b, answer);
             }
             return segments + self.poll_and_sleep();
         }
@@ -212,14 +234,13 @@ fn run_both(
 
 /// The seconds after which a connection with a keep-alive ends once its peer
 /// gets no more segments, its first keep-alive put off; none when it is still
-/// open after an hour. The first keep-alive is due 130 s after the
-/// connection's last segment, which went 1 s before the start, and the silent
-/// hosts are probed from 5 s before it is due to 3 s after. It goes only
-/// then.
+/// open after an hour. The first keep-alive is due 129.5 s after the
+/// connection's last segment, which went 1 s before the start, so half a
+/// second after A forgot B. It goes only when a place is free.
 fn end_of_a_connection_to_a_dead_peer(rows: usize) -> Option<i64> {
-    let mut hosts = Hosts::new(rows, Some(Duration::from_secs(130)));
+    let mut hosts = Hosts::new(false, rows, Some(Duration::from_millis(129_500)));
     let start = hosts.now;
-    hosts.run_both(124);
+    hosts.run_both(128);
     let forgotten_at = hosts.now;
     hosts.forget_b();
     let mut first = None;
@@ -246,9 +267,9 @@ fn a_put_off_keep_alive_still_ends_a_connection_to_a_dead_peer() {
 
 /// The seconds after which A answers the segment that `send` makes B send,
 /// when nothing else polls A and when something does three times.
-fn answered_at(rows: usize, send: fn(&mut Hosts)) -> [Vec<i64>; 2] {
+fn answered_at(v6: bool, rows: usize, send: fn(&mut Hosts)) -> [Vec<i64>; 2] {
     [0, 3].map(|others| {
-        let mut hosts = Hosts::new(rows, None);
+        let mut hosts = Hosts::new(v6, rows, None);
         send(&mut hosts);
         let segment = hosts.segment_of_b();
         hosts.forget_b();
@@ -258,29 +279,42 @@ fn answered_at(rows: usize, send: fn(&mut Hosts)) -> [Vec<i64>; 2] {
 
 const PLACE_FREE: [[i64; 1]; 2] = [[PLACE_FREE_AT], [PLACE_FREE_AT]];
 
+const LOOKUP_FAILS: [[i64; 1]; 2] = [[LOOKUP_FAILS_AT], [LOOKUP_FAILS_AT]];
+
+fn send_text(hosts: &mut Hosts) {
+    hosts.b.tcp_mut(&hosts.server).send(b"text").unwrap();
+}
+
+fn connect_to_a_closed_port(hosts: &mut Hosts) {
+    let closed = IpEndpoint::new(on_link(hosts.v6, 1), 81);
+    let _refused = hosts.b.connect(closed, 0).unwrap();
+}
+
 #[test]
 fn a_put_off_ack_goes_once_it_can() {
-    let send = |hosts: &mut Hosts| {
-        hosts.b.tcp_mut(&hosts.server).send(b"text").unwrap();
-    };
-    assert_eq!(answered_at(2, send), PLACE_FREE, "two rows");
-    assert_eq!(answered_at(1, send), PLACE_FREE, "one row");
+    assert_eq!(answered_at(false, 2, send_text), PLACE_FREE, "two rows");
+    assert_eq!(answered_at(false, 1, send_text), PLACE_FREE, "one row");
 }
 
 #[test]
 fn a_put_off_reset_goes_once_it_can() {
-    let send = |hosts: &mut Hosts| {
-        let closed = IpEndpoint::new(on_link(true, 1), 81);
-        let _refused = hosts.b.connect(closed, 0).unwrap();
-    };
-    assert_eq!(answered_at(2, send), PLACE_FREE, "two rows");
-    assert_eq!(answered_at(1, send), PLACE_FREE, "one row");
+    let send = connect_to_a_closed_port;
+    assert_eq!(answered_at(false, 2, send), PLACE_FREE, "two rows");
+    assert_eq!(answered_at(false, 1, send), PLACE_FREE, "one row");
+}
+
+#[test]
+fn an_ack_and_a_reset_wait_for_an_ipv6_lookup_to_end() {
+    for send in [send_text, connect_to_a_closed_port] {
+        assert_eq!(answered_at(true, 2, send), LOOKUP_FAILS, "two rows");
+        assert_eq!(answered_at(true, 1, send), LOOKUP_FAILS, "one row");
+    }
 }
 
 /// When A asks to be polled after `call`, made 30 ms after a segment was put
 /// off, in which time A took frames and sent none. Four octets wait to be read.
 fn asks_for_a_poll_after(call: fn(&mut Hosts)) -> Option<Instant> {
-    let mut hosts = Hosts::new(1, None);
+    let mut hosts = Hosts::new(false, 1, None);
     hosts.b.tcp_mut(&hosts.server).send(b"text").unwrap();
     hosts.run_both(1);
     hosts.forget_b();
