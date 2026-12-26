@@ -68,6 +68,18 @@ inductive TransportRetryCrossed (isIp : Bool) (s s' : Stack R MB) (rq : IpSend U
         link := s'.link, turn := s'.turn,
         link_due := if s'.link.due < s'.link.arp_due then s'.link.due else s'.link.arp_due }) :
       TransportRetryCrossed isIp s s' rq (.later token) (token.toList.map fun t => .resolving t.val) []
+  /-- Link has no address for the next hop IP chose, and the stack put the
+  lookup off so other output goes first. Link and IP stayed in place; `token`
+  names an already-running IPv6 lookup if there is one. -/
+  | linkPutOff {hd : layer.Header (Frame U32)} {token : Option U64} (ethernet : isIp = false)
+      (header : (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip))
+      (linkHeader : linkTakes.LayerInst.header s.link hd.requested = ok (.Later, s.link))
+      (resolving : linkTakes.LayerInst.resolving_v6 s.link hd.requested = ok (token, s.link))
+      (stack : s' = { s with
+        turn := s'.turn, lookups := .PutOff,
+        link_due := if s.link.due < s.link.arp_due then s.link.due else s.link.arp_due })
+      (nextPass : tx.Stack.lookups_next s' = ok (true, { s' with lookups := .Now })) :
+      TransportRetryCrossed isIp s s' rq (.later token) (token.toList.map fun t => .resolving t.val) []
   /-- Link refused the frame to the next hop IP chose. `why` is Link's reason and
   `told` is what the transport hears. -/
   | linkRefused {hd : layer.Header (Frame U32)} {why told : SendRefusal} (ethernet : isIp = false)
@@ -109,7 +121,7 @@ theorem TransportRetryCrossed.no_device_frames {isIp : Bool} {s s' : Stack R MB}
     linkDeviceFrames linkCrossed = [] := by
   cases crossed with
   | ipWait _ _ _ | ipRefused _ _ | bareDisabled _ _ _ _ | linkRefused _ _ _ _ _ => rfl
-  | @linkWait _ token _ _ _ _ _ _ => cases token <;> rfl
+  | @linkWait _ token _ _ _ _ _ _ | @linkPutOff _ token _ _ _ _ _ _ => cases token <;> rfl
 
 /-- The lookup the transport waits for is the one in Link's IPv6 neighbour table
 for the next hop IP chose for this SEND. -/
@@ -128,6 +140,13 @@ theorem TransportRetryCrossed.token_names_next_hop {isIp : Bool} {s s' : Stack R
     obtain ⟨_, read, found⟩ := LinkEffect.resolving_v6_read s'.link _
     obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj (read.symm.trans resolving))
     obtain ⟨address, index, row, next, _, inside, there, named, live, waits, same, nonzero⟩ := found hop rfl
+    exact ⟨ethernet, rfl, rfl, _, address, index, row, header, next, inside, there, named, live, waits, same, nonzero⟩
+  | linkPutOff ethernet header _ resolving stack _ =>
+    have linkEq : s'.link = s.link := by rw [stack]
+    obtain ⟨_, read, found⟩ := LinkEffect.resolving_v6_read s.link _
+    obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj (read.symm.trans resolving))
+    obtain ⟨address, index, row, next, _, inside, there, named, live, waits, same, nonzero⟩ := found hop rfl
+    rw [← linkEq] at there
     exact ⟨ethernet, rfl, rfl, _, address, index, row, header, next, inside, there, named, live, waits, same, nonzero⟩
 
 /-- Every native path of `udp_step` to `.Retry`, on both media. -/
@@ -156,13 +175,14 @@ theorem udp_step_retry_crossed_of_run {isIp : Bool} {driver : device.Device D}
     subst state socks
     exact ⟨unit, ready, _, _, _, .later taken wait deferred,
       .linkWait ethernet header linkHeader want resolving rfl⟩
+  | ethLookupPutOff ethernet unit ready _ _ _ _ taken header _ _ linkHeader resolving wait deferred
+      _ _ _ state nextPass socks =>
+    subst state socks
+    exact ⟨unit, ready, _, _, _, .later taken wait deferred,
+      .linkPutOff ethernet header linkHeader resolving rfl nextPass⟩
   | ethLinkRefused ethernet unit ready _ _ _ _ taken header _ _ linkHeader translated unsent _ _ _ state
       socks =>
     subst state socks
     exact ⟨unit, ready, _, _, _, .never taken unsent, .linkRefused ethernet header linkHeader translated rfl⟩
-
-#print axioms TransportRetryCrossed.no_device_frames
-#print axioms TransportRetryCrossed.token_names_next_hop
-#print axioms udp_step_retry_crossed_of_run
 
 end StackGlue.Poll
