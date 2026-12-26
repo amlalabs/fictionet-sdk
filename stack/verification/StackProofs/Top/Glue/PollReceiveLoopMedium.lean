@@ -304,7 +304,7 @@ theorem timers_keeps_medium {s s' : ArrayLink} {now : U64}
           refine (unsendable6_keeps_medium hst1).trans ?_
           split at timed
           · exact neighbour_timer_keeps_medium timed
-          · rw [← ok.inj timed]
+          · rw [ok.injEq] at timed; rw [← timed]
         · rw [ok.injEq] at hst1; rw [← hst1]
       obtain ⟨place1, -, hres⟩ := bind_ok_elim hres
       exact (ih st1 place1 res hres).trans h1
