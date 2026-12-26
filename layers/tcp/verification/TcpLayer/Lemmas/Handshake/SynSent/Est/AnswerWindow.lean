@@ -126,11 +126,10 @@ theorem answer_opens (lawful : PoolProofs.Lawful iR iM) {row next : conn.Conn B 
   | rst_reset _ rst | rst_ignored _ rst => exact absurd noRst rst
   | no_syn _ _ syn => rw [flags, arrive.SYN_eq] at syn; exact absurd syn (by decide)
   | syn_received status => cases taken status
-  | established_text _ _ _ _ _ _ _ _ _ _ more =>
+  | established_text _ _ _ _ _ _ _ _ _ more =>
     exact (more.elim (· noUrg)
       (·.elim (fun some => by rw [text] at some; exact absurd some (by decide)) (· noFin))).elim
-  | @established _ opened ack acked _ _ _ _ _ _ _ handshake _ syn wait offer =>
-    subst wait
+  | @established _ opened ack acked _ _ _ _ _ _ handshake _ syn offer =>
     obtain ⟨buffer, unscaled, irs, received, edge⟩ := handshake_received handshake
     have kept := syn_acked_kept iR iM eR eM _ _ _ syn
     have small := seg.seq.hBounds
@@ -184,11 +183,11 @@ theorem row_answer_opens (lwE : PoolProofs.Lawful eR eM) {lawful : PoolProofs.La
   obtain ⟨ticked, handled, tick, rfl, ended, waits⟩ := ticks_first run
   rcases row_ticked lwE timed tick with closed | ⟨timed, kept⟩
   · obtain rfl := ended closed
-    exact .inl ⟨closed, row_ticked_empty tick⟩
+    exact .inl ⟨closed, (row_ticked_empty tick :)⟩
   have answer := answer.kept kept
   have run := waits answer.state (by rw [TcpLayerHas.has_eq, answer.flags, arrive.ACK_eq]; rfl)
   rw [unscaled] at run
   rw [← kept.recv_buffer]
-  exact .inr (answer_opens lawful answer timed.recv_ring run)
+  exact .inr (answer_opens lawful answer timed.recv_ring run :)
 
 end TcpLayerAnswerWindow
