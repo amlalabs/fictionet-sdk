@@ -32,7 +32,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hperm : q.nd.owedNa.Perm live)
     (hnodrop : List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live) :
-    ∃ dom rdom, SimInv c dom rdom { q with arp := { q.arp with owed := [] } } t := by
+    ∃ dom rdom, SimInv c dom rdom (started { q with arp := { q.arp with owed := [] } } t false) t := by
   let cacheDom : List Ip6 :=
     s.nd.cache.val.filterMap fun n =>
       if n.address != 0#u128 &&

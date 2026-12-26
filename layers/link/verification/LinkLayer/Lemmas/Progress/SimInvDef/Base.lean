@@ -217,19 +217,6 @@ def simRank (dom : List Ip6) (q : _root_.Link.Calls.State) : Nat :=
   (q.nd.owedNa.map (simNaWeight q)).sum
 
 
-/-- The simulation invariant holds at any later time `next_t` at which no
-timer is overdue. -/
-theorem SimInv.advance {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
-    {q : _root_.Link.Calls.State} {cur_t next_t : Nat}
-    (si : SimInv c dom rdom q cur_t) (hle : cur_t ≤ next_t)
-    (hnod_next : ¬ Late c q.nd next_t) : SimInv c dom rdom q next_t :=
-  { si with
-    clock_le := Nat.le_trans si.clock_le hle
-    not_overdue := hnod_next
-    owedNa_inv := fun s hs => by
-      obtain ⟨h1, h2⟩ := si.owedNa_inv s hs
-      exact ⟨Nat.le_trans h1 hle, h2⟩ }
-
 /-- The simulation invariant does not read the failure cooldowns. -/
 theorem SimInv.with_failedUntil {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t : Nat}

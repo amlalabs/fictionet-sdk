@@ -49,4 +49,23 @@ theorem StateInv.awaitsTest_iff (inv : StateInv c s q) : awaitsTest s.nd ↔ q.n
     · subst read
       simp at holds
 
+/-- A link without a timer awaits no test: a test has a deadline. -/
+theorem StateInv.sends_of_no_timer (inv : StateInv c s q) (idle : s.due = core.num.U64.MAX) : ¬ awaitsTest s.nd := by
+  rintro ⟨-, o, member, tests⟩
+  obtain ⟨i, inside, there⟩ := List.getElem?_of_mem member
+  have inside : i < s.nd.own_len.val := by simp at inside; omega
+  rw [List.getElem?_take_of_lt inside] at there
+  have facts := inv.own_dad_inv i inside o there tests
+  have due := inv.due_bound.2.1 i inside o there tests
+  have never : s.due.val = U64.max := by rw [idle]; exact u64_max_val
+  have ends : ∃ n, o.deadline.val = activeAt n := by
+    have most := facts.sent_le
+    by_cases unsent : o.dad.sent.val = 0
+    · exact ⟨_, (facts.unsent unsent).2⟩
+    · exact ⟨_, (facts.sent_once (by omega)).2.2⟩
+  obtain ⟨n, ends⟩ := ends
+  have := u64_max_nat
+  unfold activeAt at ends
+  omega
+
 end LinkLayerState
