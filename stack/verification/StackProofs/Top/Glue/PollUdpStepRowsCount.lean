@@ -1,6 +1,6 @@
-import StackProofs.Top.Glue.PollAddressedTransportReplay
 import StackProofs.Top.Glue.PollUdpActiveReplay
 import StackProofs.Top.Glue.PollTcpEgressConcreteCache
+import StackProofs.Top.Glue.PollTransportIdleReplay
 
 /-! Unconditional UDP row-table count and `PrefixUdp` / `ConcreteSocketsReady`
 preservation across every native `InterfaceOf.udp_step` branch from

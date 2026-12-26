@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackShown
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
-import StackProofs.Top.Glue.PollPublicNetListenerHeadline
 import StackProofs.Effect.Sockets.TcpSweepLeaving
 import FictionetStack.Groups.sockets_tcp_TcpSockets_leaving
 import FictionetStack.Groups.sockets_tcp_icmp_message
