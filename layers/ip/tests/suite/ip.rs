@@ -539,10 +539,10 @@ fn echo_request(data: &[u8]) -> Vec<u8> {
     echo
 }
 
-/// With the one place for an owed message taken, an Echo Request and a
-/// Redirect wait, and time does not move for them. One whose checksum does not
-/// verify, or that ends before its eighth octet, is dropped at once (RFC 1122
-/// 3.2.2), and time moves.
+/// With the one place for an owed message taken, an Echo Request waits, and
+/// time does not move for it. A Redirect needs no place (RFC 1122 3.2.2.2), so
+/// it is read at once. A message whose checksum does not verify, or that ends
+/// before its eighth octet, is dropped at once (RFC 1122 3.2.2), and time moves.
 #[test]
 fn a_damaged_ipv4_control_message_is_dropped_while_no_place_is_free() {
     let summed = |mut message: Vec<u8>| {
@@ -551,7 +551,7 @@ fn a_damaged_ipv4_control_message_is_dropped_while_no_place_is_free() {
         message[2..4].copy_from_slice(&sum.to_be_bytes());
         message
     };
-    for kind in [8, 5] {
+    for (kind, waits) in [(8, 11), (5, 0)] {
         let mut good = vec![kind, 0, 0, 0, 10, 0, 0, 9];
         good.extend_from_slice(&v4(17, ME, 0x0a01_0001, &[1; 8]));
         let good = summed(good);
@@ -559,7 +559,7 @@ fn a_damaged_ipv4_control_message_is_dropped_while_no_place_is_free() {
         wrong[2] ^= 0x55;
         let short = summed(good[..6].to_vec());
         for (name, message, wake) in [
-            ("good", good, 11),
+            ("good", good, waits),
             ("checksum", wrong, 0),
             ("short", short, 0),
         ] {

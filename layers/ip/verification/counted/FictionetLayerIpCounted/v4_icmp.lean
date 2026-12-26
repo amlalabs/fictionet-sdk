@@ -127,29 +127,14 @@ def v4.icmp
       else
         if kind = 5#u8
         then
-          if host.icmp.len > 0#usize
-          then
-            let host1 ← Host.settle_owed memoryMemoryInst host now
-            if host1.icmp.len > 0#usize
-            then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host1)
-            else
-              let (now1, host2) ← Host.tick memoryMemoryInst host1 now
-              let host3 ←
-                if host2.routes4_len != 0#usize
-                then Host.set_now memoryMemoryInst host2 now1
-                else _root_.Counted.C.pure host2
-              let host4 ←
-                v4.handle_redirect memoryMemoryInst host3 h.source message
-              _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host4)
-          else
-            let (now1, host1) ← Host.tick memoryMemoryInst host now
-            let host2 ←
-              if host1.routes4_len != 0#usize
-              then Host.set_now memoryMemoryInst host1 now1
-              else _root_.Counted.C.pure host1
-            let host3 ←
-              v4.handle_redirect memoryMemoryInst host2 h.source message
-            _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host3)
+          let (now1, host1) ← Host.tick memoryMemoryInst host now
+          let host2 ←
+            if host1.routes4_len != 0#usize
+            then Host.set_now memoryMemoryInst host1 now1
+            else _root_.Counted.C.pure host1
+          let host3 ←
+            v4.handle_redirect memoryMemoryInst host2 h.source message
+          _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host3)
         else
           let (now1, host1) ← Host.tick memoryMemoryInst host now
           let host2 ←
