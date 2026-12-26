@@ -269,7 +269,7 @@ theorem finish_apply6_pure (s : ArrayLink) (place : Usize) (row : nd.Neighbour6)
       obtain ⟨_, due, -⟩ := ns_due_spec { s with
         nd := { s.nd with cache := arrayMutBack s.nd.cache written }
         due := if row.deadline < s.due then row.deadline else s.due } _ own
-      simp only [due, Std.bind_ok]
+      rw [due, Std.bind_ok, Std.bind_ok]
       exact (settles _).imp fun _ post => ⟨post.run, post.owed_start_lt⟩
   have post := LinkLayerResCap.finish_apply6_cache_update run
   exact ⟨s', run, post.keeps.mono, post.cache_set, started, post.owed_len_le⟩
