@@ -27,7 +27,10 @@ theorem wake_le_reassembly {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧
       ∀ k r, (k, r) ∈ q.reasm → w.val ≠ U64.max ∧ w.val ≤ r.deadline := by
   obtain ⟨front, read, _⟩ := IpLayerQueue.front_spec mem s.host.icmp q.owed inv.owed
-  obtain ⟨w, run, wakes⟩ := IpEffect.ip_wake_effect mem s ⟨front, read⟩
+  obtain ⟨rows4, read4, _⟩ := inv.routes4Take
+  obtain ⟨rows6, read6, _⟩ := inv.routes6Take
+  obtain ⟨w, run, wakes⟩ :=
+    IpEffect.ip_wake_effect mem s (Or.inr ⟨⟨rows4, read4⟩, rows6, read6⟩) ⟨front, read⟩
   refine ⟨w, run, fun k r inside => ?_⟩
   obtain ⟨_, hReasm⟩ := inv.reasm
   obtain ⟨ss, bs, hsl⟩ := hReasm.wf.memSlices
