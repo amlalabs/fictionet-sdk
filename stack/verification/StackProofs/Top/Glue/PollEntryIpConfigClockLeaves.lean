@@ -249,7 +249,7 @@ theorem install_routes_keeps_now {R MB : Usize}
 theorem stack_configure_loops_keep_now {R MB : Usize} :
     (∀ (addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize) (l : ArrayLink) (at_ : Usize) res,
       Stack.configure_loop0 addrs4 len4 l at_ = ok res →
-      res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now) ∧
+      res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now) ∧
     (∀ (addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize)
         (h : StackIpHost R MB) (l : ArrayLink)
         (kept : Usize) (bc : Std.Array U32 4#usize) (bcN i : Usize) res,
@@ -258,7 +258,7 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
     (∀ (addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize) (now : U64) (len6 : Usize)
         (l : ArrayLink) (at_ : Usize) res,
       Stack.configure_loop2 addrs6 now len6 l at_ = ok res →
-      res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now) ∧
+      res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now) ∧
     (∀ (addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize) (now : U64) (len6 : Usize)
         (l : ArrayLink) (j : Usize) (l' : ArrayLink),
       Stack.configure_loop3 addrs6 now len6 l j = ok l' → l'.now = l.now) := by
@@ -266,7 +266,7 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
   · intro addrs4 len4
     apply Stack.configure_loop0.fixpoint_induct addrs4 len4
       (motive := fun f => ∀ l at_ res, f l at_ = ok res →
-        res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now)
+        res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now)
     · exact Loop.answers_admissible2 _
     · intro f ih l at_ res hl
       dsimp only at hl
@@ -292,7 +292,7 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
     revert l at_ res hl
     apply Stack.configure_loop2.fixpoint_induct
       (motive := fun f => ∀ l at_ res, f l at_ = ok res →
-        res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now)
+        res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now)
     · exact Loop.answers_admissible2 _
     · intro f ih l at_ res hl
       dsimp only at hl
