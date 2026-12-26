@@ -1,4 +1,5 @@
-import LinkLayer.Top.StationKept
+import LinkLayer.Effect.Discovery.ArpKeptNd
+import LinkLayer.Effect.WrapResolved
 
 /-! # Link's own address across a header write
 
@@ -8,7 +9,7 @@ step of `sending6` changes that address, the medium or the device MTU, so the
 source is the address Link had before the send. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
-open LinkLayerState LinkLayerTop
+open LinkLayerState LinkLayerTop LinkLayerArp
 
 set_option autoImplicit false
 
@@ -32,8 +33,16 @@ own address, for an IPv6 next hop included. -/
 theorem link_wrap_resolved_keeps_station {link next : ArrayLink} {now : U64}
     {rq : fictionet_interface_packets.Frame U32} {mac : Std.Array U8 6#usize} {out out' : Slice U8}
     (run : Link.wrap_resolved Mem link now rq mac out = ok (next, out')) : StationKept link next := by
-  have later := StationLater.wrap_resolved run
-  exact ⟨later.medium, congrArg (·.1) later.1, later.address⟩
+  cases LinkEffect.wrap_resolved_to_run Mem run with
+  | bare | v4 => exact .refl _
+  | v6 _ _ wrapped =>
+    unfold Link.wrapping6 at wrapped
+    obtain ⟨advanced, advance, wrapped⟩ := Library.bind_ok_inv wrapped
+    obtain ⟨_, _, wrapped⟩ := Library.bind_ok_inv wrapped
+    rw [LinkEffect.advance_eq] at advance
+    cases Library.ok_inj advance
+    have kept := sending6_step_kept wrapped
+    exact ⟨congrArg (·.1.2.2.2.2) kept.held, congrArg (·.1.1) kept.held, kept.station⟩
 
 #print axioms link_wrap_resolved_keeps_station
 
