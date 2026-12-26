@@ -2,6 +2,7 @@ import IpLayer.Top.Wake
 import NetProofs.Acceptance.WakeTime
 import NetProofs.Acceptance.WakeTimeStart
 import LinkLayer.Top.WakeClock
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
 import StackProofs.Top.Glue.PollReturnsConfigure
 import StackProofs.Top.Glue.PollToldIdle

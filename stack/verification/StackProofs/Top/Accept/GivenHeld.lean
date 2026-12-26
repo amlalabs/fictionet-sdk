@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.Program
 import StackProofs.Effect.GivenReads
 import StackProofs.Effect.Iface.Addresses
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.SettingsTold
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNetTraceStart

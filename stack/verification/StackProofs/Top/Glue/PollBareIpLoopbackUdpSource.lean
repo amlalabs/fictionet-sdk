@@ -272,7 +272,6 @@ theorem bare_ip_loopback_check_pair (u : AppVecUdpState) (rowA rowB a' b' : Row)
       ((recheck_at first ad 1#usize 2#usize rowB b' (by decide) bRead checkedB oneTwo).trans done)
   have source : source4_of mem.AddressListInst u.source4 ad = ok bareIpLoopbackCidr.address := by
     rw [UdpEffect.source4_of_eq (reads_addresses ad)]
-    change ok (UdpEffect.source4Of u.source4 (addressLists ad)) = _
     rw [src4]
     simp [UdpEffect.source4Of, show bareIpLoopbackCidr.address ≠ 0#u32 by unfold bareIpLoopbackCidr; decide]
   let next : AppVecUdpState := { u with rows := second, source4 := bareIpLoopbackCidr.address }

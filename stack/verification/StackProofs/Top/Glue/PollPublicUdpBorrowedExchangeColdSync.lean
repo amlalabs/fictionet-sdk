@@ -95,15 +95,15 @@ theorem borrow_cold_sync_sockets_slow
     have hL1 : Udp.check_sources_loop borrowUdpMem (mkSlice [rowA', rowB] (by simp))
         bareIpLoopbackCidr.address 0#u128 iface1.stack.addresses 2#usize 1#usize =
         ok (mkSlice [rowA', rowB'] (by simp)) := by
-      rw [Udp.check_sources_loop]
-      simp only [show (1#usize : Usize) < 2#usize by decide, ↓reduceIte, hMut1, Std.bind_ok,
-        uncurry_apply_pair, hChk portB, hSet1, StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl, hL2]
+      rw [Udp.check_sources_loop, ite_eq_left (by decide : (1#usize : Usize) < 2#usize)]
+      exact thenOk hMut1 (thenOk (thenOk (hChk portB) (congrArg ok hSet1))
+        (thenOk (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl) hL2))
     have hL0 : Udp.check_sources_loop borrowUdpMem u2.rows
         bareIpLoopbackCidr.address 0#u128 iface1.stack.addresses 2#usize 0#usize =
         ok (mkSlice [rowA', rowB'] (by simp)) := by
-      rw [Udp.check_sources_loop]
-      simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte, hMut0, Std.bind_ok,
-        uncurry_apply_pair, hChk portA, hSet0, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, hL1]
+      rw [Udp.check_sources_loop, ite_eq_left (by decide : (0#usize : Usize) < 2#usize)]
+      exact thenOk hMut0 (thenOk (thenOk (hChk portA) (congrArg ok hSet0))
+        (thenOk (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) hL1))
     unfold Udp.check_sources
     have hCnt' : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count u2.rows = ok 2#usize := hCount2
     apply thenOk hSrc4
@@ -119,6 +119,7 @@ theorem borrow_cold_sync_sockets_slow
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
     sockets.udp.UdpSockets.unblock
   simp [hTcpDef, show u3.deferred_at = _ from hDefAt]
+  rfl
 
 #print axioms borrow_cold_sync_sockets_slow
 end StackGlue.Poll

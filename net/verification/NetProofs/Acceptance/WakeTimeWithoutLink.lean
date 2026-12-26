@@ -1,5 +1,6 @@
 import NetProofs.Acceptance.WakeTimeStart
 import NetProofs.Acceptance.WakeTimeWithout
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollCachedGuardsCache
 import StackProofs.Top.Glue.PollReturnsConfigure
 import StackProofs.Top.Glue.PollTestedAddress

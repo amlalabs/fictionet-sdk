@@ -1,4 +1,5 @@
 import StackProofs.Effect.AddUdp
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollReturnsTcpTablePolls

@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.WholeStack
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.Sockets.SocketSetKept
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 

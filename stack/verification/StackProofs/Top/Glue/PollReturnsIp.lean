@@ -74,7 +74,7 @@ theorem PublicReached.setAnyIp_returns (reached : PublicReached p before m) (set
   obtain ⟨stack, sets⟩ := stack_set_any_ip_returns reached.ipRead on
   obtain ⟨told, syncs⟩ := reached.pollTables.sync_sockets set { before.ifaceState with stack }
   unfold iface.InterfaceOf.set_any_ip
-  rw [sets, Std.bind_ok, syncs]
+  rw [sets, Std.bind_ok, syncs, Std.bind_ok]
   exact ⟨_, _, rfl⟩
 
 private theorem max_sizes_returns {R MB : Usize} {s : Stack R MB} (reads : IpTablesRead s.ip)

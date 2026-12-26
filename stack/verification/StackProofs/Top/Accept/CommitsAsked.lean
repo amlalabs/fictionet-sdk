@@ -1,5 +1,6 @@
 import IpLayer.Top.Runs.Addresses
 import StackProofs.Acceptance.WholeStack
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollNetTraceStepLowerShown
 import StackProofs.Top.Glue.PollPublicClockContextObservationsInstalled
 import StackProofs.Top.Glue.PollReachedTables
