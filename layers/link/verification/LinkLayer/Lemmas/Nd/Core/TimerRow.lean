@@ -76,11 +76,11 @@ theorem neighbour_timer_row (distinct : CacheNodup s) (read : s.nd.cache.val[slo
     case isFalse => exact same run
     obtain ⟨⟨after, actions⟩, step, run⟩ := Library.bind_ok_inv run
     refine apply6_row distinct read held ?_ run
-  case Reachable =>
+  case isFalse.Reachable.isTrue =>
     rw [nud_step_reachable_timeout reach] at step
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj step)
     simp [no_actions_eq]
-  case Delay =>
+  case isFalse.Delay.isTrue =>
     rw [nud_step_delay_timeout reach] at step
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj step)
     simp [no_actions_eq]

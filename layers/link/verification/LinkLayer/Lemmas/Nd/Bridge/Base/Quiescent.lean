@@ -410,53 +410,20 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
         none_slot := fun h => absurd hqq h, some_slot := fun h => absurd hqq h }⟩
   | Keep | Send =>
     have hnu : actions.queued ≠ .Unreachable := by rw [hqq]; intro h; cases h
-    obtain ⟨at0, hat0, hat0_le, -, hat0_lt, hat0_ne⟩ := place_spec s.nd n.address
-    have hat0_eq : at0 = place := by
-      apply UScalar.eq_of_val_eq
-      by_contra hne
-      by_cases hlt : at0.val < 8
-      · obtain ⟨hnbz, nb, hnb_get, hnb_a⟩ := hat0_lt hlt
-        exact absurd hnb_a (hnodup at0.val place.val hlt hpl8 hne nb n hnb_get hn_get (hnb_a ▸ hnbz) hnz)
-      · have hat0_8 : at0.val = 8 := by omega
-        exact hat0_ne hnz place.val (by omega) n hn_get rfl
-    rw [hat0_eq] at hat0
+    have hat0 := place_of_row s.nd hnodup hpl8 hn_get hnz
     cases after with
     | none =>
       obtain ⟨c_arr, hc_val, forgets⟩ := forget6_spec s place hn_get
-      let s1 : ArrayLink := { s with nd := { s.nd with ns_unheld := noted s.nd.ns_unheld n, cache := c_arr } }
-      have happ_ok : discovery.Link.apply6 Mem s s.now n.address none actions discovery.Confirmed.No = ok s1 :=
-        (apply6_forgets s s.now hat0 hpl8 hrr hnu).trans forgets
-      have hs1_c : s1.nd.cache = c_arr := rfl
-      refine ⟨s1, {
-        run := happ_ok, cache_pure := ?_, now_eq := rfl, own_eq := rfl, own_len_eq := rfl,
+      exact ⟨_, {
+        run := (apply6_forgets s s.now hat0 hpl8 hrr hnu).trans forgets
+        cache_pure := hcp.empty (by frame_same) hc_val houlen_le
+        now_eq := rfl, own_eq := rfl, own_len_eq := rfl,
         retrans_ms_eq := rfl, reachable_ms_eq := rfl, notices_eq := rfl, owed_up_len_ge := le_refl _,
         unreachable_len := fun h => absurd h hnu,
-        others_kept := fun j hj hjne => by rw [hs1_c, hc_val, List.getElem?_set_ne (Ne.symm hjne)],
+        others_kept := fun j hj hjne => by rw [hc_val, List.getElem?_set_ne (Ne.symm hjne)],
         unreachable_slot := fun h => absurd h hnu,
-        none_slot := fun _ _ => ⟨by rw [hs1_c, hc_val, List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)], rfl⟩,
+        none_slot := fun _ _ => ⟨by rw [hc_val, List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)], rfl⟩,
         some_slot := fun _ _ h => by cases h }⟩
-      refine ⟨hret_pos, hreach_pos, hunreach_pos, hown_le, host_lt, holen_le, houst_lt, houlen_le, ?_, ?_, ?_, hnotices, hrnext⟩
-      · intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
-        rw [hs1_c, hc_val] at hn1 hn2
-        by_cases hip : i = place.val
-        · subst hip; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)] at hn1; cases hn1; simp [LinkEffect.no_neighbour6_eq] at h1nz
-        · by_cases hjp : j = place.val
-          · subst hjp; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)] at hn2; cases hn2; simp [LinkEffect.no_neighbour6_eq] at h2nz
-          · rw [List.getElem?_set_ne (Ne.symm hip)] at hn1; rw [List.getElem?_set_ne (Ne.symm hjp)] at hn2
-            exact hnodup i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
-      · intro nb hnb hnbz hlive hnbw; rw [hs1_c, hc_val] at hnb
-        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
-        by_cases hjp : j = place.val
-        · subst hjp; rw [List.getElem_set_self] at hnbz; simp [LinkEffect.no_neighbour6_eq] at hnbz
-        · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz hlive hnbw ⊢
-          have hcd : cacheDeadline s1.nd (s.nd.cache.val[j]'(by simpa using hj)) = cacheDeadline s.nd (s.nd.cache.val[j]'(by simpa using hj)) := by
-            unfold cacheDeadline; rfl
-          rw [hcd]; exact hdl_inv _ (List.getElem_mem (by simpa using hj)) hnbz hlive hnbw
-      · intro nb hnb hnbz hnbw; rw [hs1_c, hc_val] at hnb
-        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
-        by_cases hjp : j = place.val
-        · subst hjp; rw [List.getElem_set_self] at hnbz; simp [LinkEffect.no_neighbour6_eq] at hnbz
-        · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz hnbw ⊢; exact hwn_inv _ (List.getElem_mem (by simpa using hj)) hnbz hnbw
     | some en =>
       have hn_live : n.failed = false := hlive_some rfl
       have hne8 : place ≠ 8#usize := fun h => by have : place.val = 8 := congrArg UScalar.val h; omega

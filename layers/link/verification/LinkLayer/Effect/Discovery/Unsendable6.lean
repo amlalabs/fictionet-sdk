@@ -20,6 +20,16 @@ structure Unsendable (s : ArrayLink) (now : U64) (row : nd.Neighbour6) : Prop wh
   untested : nd.Nd.has_tentative Mem s.nd = ok false
   spaced : discovery.Link.ns_ready Mem s row.ns_spaced_from now = ok true
 
+/-- Only the own addresses, `RetransTimer` and the row matter. -/
+theorem Unsendable.of_same {s s' : ArrayLink} {now : U64} {row : nd.Neighbour6} (unsendable : Unsendable s now row)
+    (own : s'.nd.own = s.nd.own) (len : s'.nd.own_len = s.nd.own_len) (retrans : s'.nd.retrans_ms = s.nd.retrans_ms) :
+    Unsendable s' now row := by
+  obtain ⟨wants, source, untested, spaced⟩ := unsendable
+  refine ⟨wants, ?_, ?_, ?_⟩
+  · simpa only [nd.Nd.assigned_source, nd.Nd.owned, own, len] using source
+  · simpa only [nd.Nd.has_tentative, own, len] using untested
+  · simpa only [discovery.Link.ns_ready, retrans] using spaced
+
 /-- The effect relation of `discovery::Link::unsendable6` on row `row` at `place`. -/
 inductive Unsendable6Run (s : ArrayLink) (now : U64) (place : Usize) (row : nd.Neighbour6) : ArrayLink → Prop
   | stays (sendable : ¬ Unsendable s now row) : Unsendable6Run s now place row s

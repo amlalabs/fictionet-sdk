@@ -45,11 +45,11 @@ theorem timers_loop1_next {s s₁ : ArrayLink} {now : U64} {place next : Usize} 
   obtain rfl : _ = next := UScalar.eq_of_val_eq (value.trans after.symm)
   rw [discovery.Link.timers_loop1, cache_len_eq, Std.bind_ok, ite_eq_left (show place < 8#usize from inside),
     mem_cache_ref, Std.bind_ok, index, Std.bind_ok]
-  refine (congrArg (· >>= _) (Eq.trans ?_ pass)).trans (by simp only [Std.bind_ok, sum])
+  refine (congrArg (· >>= _) (Eq.trans ?_ pass)).trans ((Std.bind_ok _ _).trans ((congrArg (· >>= _) sum).trans (Std.bind_ok _ _)))
   unfold rowTimers
   by_cases held : row.address = 0#u128
   · simp [held]
   · have same (asks : nd.Solicit) (is : row.want_ns = asks) : { row with want_ns := asks } = row := by subst is; rfl
-    cases wants : row.want_ns <;> simp [held, wants, same _ wants, uncurry_apply_pair, UScalar.le_equiv]
+    cases wants : row.want_ns <;> simp [held, same _ wants, uncurry_apply_pair, UScalar.le_equiv]
 
 end LinkEffect

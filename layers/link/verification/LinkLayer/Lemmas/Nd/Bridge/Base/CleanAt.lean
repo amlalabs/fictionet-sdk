@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.Unsendable6
 import LinkLayer.Lemmas.Nd.Bridge.Base.CleanAt.Base
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
@@ -495,15 +496,31 @@ theorem runs_silent_preserves_not_overdue {c : _root_.Link.Calls.Config}
   rw [hnd] at hb
   simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb
 
+/-- A solicitation has an address to go from, or a test under way may give it one. -/
+def CanSolicit (s : ArrayLink) : Prop :=
+  ¬ (nd.Nd.assigned_source Mem s.nd = ok 0#u128 ∧ nd.Nd.has_tentative Mem s.nd = ok false)
+
 /-- A cache entry that is live-active at `s.now`: a live failure-cooldown row (`failed = true ∧ now < deadline`),
-or a non-failed `.Incomplete`, `.Delay`, or non-expired `.Probe` entry. -/
+an `.Incomplete` entry, or a `.Delay` or `.Probe` entry the timers do not drop now. -/
 def IsLiveActive (s : ArrayLink) (n : nd.Neighbour6) : Prop :=
   n.address ≠ 0#u128 ∧
   ((n.failed = true ∧ s.now.val < n.deadline.val) ∨
    (n.failed = false ∧
-    (n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨
-      (n.entry.reach = .Probe ∧
-        (n.want_ns ≠ .Nothing ∨ n.sent.val < 3 ∨ s.now.val < n.since.val + s.nd.retrans_ms.val)))))
+    (n.entry.reach = .Incomplete ∨
+      (n.entry.reach = .Delay ∧ (s.now.val < n.since.val + 5000 ∨ CanSolicit s)) ∨
+      (n.entry.reach = .Probe ∧ ¬ LinkEffect.Unsendable s s.now n ∧
+        (n.want_ns ≠ .Nothing ∨ s.now.val < n.since.val + s.nd.retrans_ms.val ∨ (n.sent.val < 3 ∧ CanSolicit s))))))
+
+/-- It rests on the entry, the clock, the own addresses and `RetransTimer` only. -/
+theorem IsLiveActive.of_same {s s' : ArrayLink} {n : nd.Neighbour6} (live : IsLiveActive s n) (now : s'.now = s.now)
+    (own : s'.nd.own = s.nd.own) (len : s'.nd.own_len = s.nd.own_len) (retrans : s'.nd.retrans_ms = s.nd.retrans_ms) :
+    IsLiveActive s' n := by
+  have can : CanSolicit s' ↔ CanSolicit s := by
+    simp only [CanSolicit, nd.Nd.assigned_source, nd.Nd.owned, nd.Nd.has_tentative, own, len]
+  have unsendable : LinkEffect.Unsendable s' s'.now n ↔ LinkEffect.Unsendable s s.now n := by
+    rw [now]
+    exact ⟨fun u => u.of_same own.symm len.symm retrans.symm, fun u => u.of_same own len retrans⟩
+  simpa only [IsLiveActive, can, unsendable, now, retrans] using live
 
 /-- A tentative own address that will not finish cleanly to quiet state at `s.now`:
 either ordinary upward notices are enabled (`0 < s.upward_notices.val`, so promotion
