@@ -23,9 +23,8 @@ abbrev KaQuiet (r : conn.Conn B E) (now : U64) : Prop :=
 
 theorem ite_cases {α : Type _} {c : Prop} {_ : Decidable c} {a b : α} (P : α → Prop)
     (h : P (if c then a else b)) : P a ∨ P b := by
-  by_cases hc : c
-  · exact Or.inl (ite_eq_left (a := a) (b := b) hc ▸ h)
-  · exact Or.inr (ite_eq_right (a := a) (b := b) hc ▸ h)
+  split at h
+  exacts [.inl h, .inr h]
 
 theorem not_reached_of_far {x now : U64} (h : x = seq.FAR) :
     ¬ (x.val ≤ now.val ∧ x.val < seq.FAR.val) := by

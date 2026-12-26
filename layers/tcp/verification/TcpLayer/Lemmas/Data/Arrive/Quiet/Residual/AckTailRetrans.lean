@@ -59,7 +59,7 @@ private theorem take_window_clocks {x d : conn.Conn B E} {p u a w : U64}
   constructor
   · intro nonzero
     change (TcpEffect.closedSince x taken).retrans = _
-    rw [TcpEffect.closedSince_open fun _ => nonzero]
+    rw [TcpEffect.closedSince_open (self := x) (taken := taken) fun _ => nonzero]
     exact kept nonzero
   · intro flight unacked
     have since : TcpEffect.closedSince x taken = taken := by
