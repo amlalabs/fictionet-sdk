@@ -23,7 +23,7 @@ destination in 0/8 or 127/8, the flow does not go to one. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostCalls
-open TcpLayerTopJoin (project IsPathLimited segmentsOf SynBetween TcpSettleEv)
+open TcpLayerTopJoin (project IsRefused segmentsOf SynBetween TcpSettleEv)
 open LinkLayerTop LinkEffect IpLayerWire
 open StackEffect.Tx (ipMem)
 open StackGlue.Poll
@@ -34,7 +34,7 @@ namespace StackAccept
 
 /-- In these steps TCP gave IP a SYN of the flow with this sequence number and window. -/
 def GaveSyn (steps : List TcpSettleEv) (flow : Flow) (seq window : Nat) : Prop :=
-  ∃ e ∈ project steps, ¬ IsPathLimited e ∧ ∃ sent ∈ segmentsOf e.down, SynBetween flow.pair sent ∧
+  ∃ e ∈ project steps, ¬ IsRefused e ∧ ∃ sent ∈ segmentsOf e.down, SynBetween flow.pair sent ∧
     (parseHeader sent.2.2).seq.toNat = seq ∧ (parseHeader sent.2.2).window.toNat = window
 
 theorem GaveSyn.mono {steps steps' : List TcpSettleEv} {flow : Flow} {seq window : Nat}

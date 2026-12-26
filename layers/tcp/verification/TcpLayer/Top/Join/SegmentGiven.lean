@@ -19,7 +19,7 @@ theorem given_of_unit {config : memory.Config} {deviceMtu : U32} {key : Std.Arra
     (before : Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle log h)
     (after : Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle (log ++ es)
       (h ++ [.down (.unit request octets)])) :
-    ∃ e ∈ project es, ¬ IsPathLimited e ∧
+    ∃ e ∈ project es, ¬ IsRefused e ∧
       (tcpToAddr request.source, tcpToAddr request.destination, tcpOcts octets) ∈ segmentsOf e.down := by
   obtain ⟨below, -, -, down⟩ := before.step after
   obtain ⟨d, _, read, -, made⟩ := List.forall₂_cons_left_iff.mp down
@@ -28,8 +28,9 @@ theorem given_of_unit {config : memory.Config} {deviceMtu : U32} {key : Std.Arra
   | base e =>
     refine ⟨e, List.mem_flatMap.mpr ⟨_, inside, List.mem_singleton_self e⟩, fun limited => ?_,
       List.mem_filterMap.mpr ⟨d, gives, ?_⟩⟩
-    · cases e <;> try cases limited
-      cases below ▸ List.mem_flatMap.mpr ⟨_, inside, List.mem_singleton_self _⟩
+    · cases e <;> first
+        | cases limited
+        | cases below ▸ List.mem_flatMap.mpr ⟨_, inside, List.mem_singleton_self _⟩
     · cases d with
       | reply => obtain ⟨rfl, rfl, -, -, rfl⟩ := read; rfl
       | conn _ _ x =>

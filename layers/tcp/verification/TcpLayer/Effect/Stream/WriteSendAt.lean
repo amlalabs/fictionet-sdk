@@ -123,7 +123,7 @@ theorem write_send_at_any_mtu {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {place : Us
           split at ran
           · next more =>
             rw [ite_eq_left more]
-            simp only [step_clock_eq, stepped_eq, bind_ok, uncurry_apply_pair] at ran ⊢
+            simp only [text_untimed_eq, step_clock_eq, stepped_eq, bind_ok, uncurry_apply_pair] at ran ⊢
             obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; rfl
           · next none_ => rw [ite_eq_right none_]; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; rfl
 

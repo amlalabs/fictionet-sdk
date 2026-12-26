@@ -15,7 +15,7 @@ So no such dial goes to a loopback address, to a group or to an address of "this
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopJoin (project IsPathLimited segmentsOf SynBetween TcpSettleCall TcpSettleAnswer TcpSettleEv)
+open TcpLayerTopJoin (project IsRefused segmentsOf SynBetween TcpSettleCall TcpSettleAnswer TcpSettleEv)
 open StackGlue.Poll
 
 set_option autoImplicit false
