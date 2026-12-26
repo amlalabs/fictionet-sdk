@@ -741,12 +741,16 @@ def HostStep (H : Hosts) (ch : Choices) (q : State) : Ev → State → Prop
   | .setGateway4 g learned, q' => GatewaySet4 H q g learned q'
   | e, q' => Step (H.now q) ch q e q'
 
-/-- Control-only inputs for IP: only ICMPv4 packets, accepted ICMPv6 packets, or
+/-- What IP may leave untaken while its queue of ICMP replies is full. Of IPv4 only an Echo
+Request the host would answer: a whole datagram to one of its addresses, whose message of at
+least 8 octets has a good checksum. An Echo Request left this way is not offered again: it
+gets no reply. Of IPv6, accepted ICMPv6 packets, or
 malformed IPv6 packets that may trigger an ICMPv6 Parameter Problem. Valid
 upper-layer TCP/UDP datagrams NEVER satisfy `controlOnly` and are therefore
 always taken even when IP's outbound ICMP reply ring is full. -/
 def controlOnly (cfg : HostConfig) (_ : List Ev) : Below → Prop
-  | .input (.ipv4 p _) => FictionetSpec.Ip.v4Protocol p = 1
+  | .input (.ipv4 p _) => Whole4 p ∧ v4Protocol p = 1 ∧ 8 ≤ (payload4 p).length ∧
+      ChecksumVerifies (payload4 p) ∧ byteAt (payload4 p) 0 = 8 ∧ cfg.local4 (destination4 p) = true
   | .input (.ipv6 p _) =>
       (∃ pos, Accepted6 cfg p 58 pos) ∨
       (∃ e, FictionetSpec.Ip.Ipv6HasError (protocolConfig6 cfg) p e)

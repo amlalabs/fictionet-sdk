@@ -2,9 +2,9 @@ import StackProofs.Acceptance.ControlOwed
 
 /-! # Hosts that lose, repeat or invent a control message do not meet the rules
 
-Four wrong hosts, each beside what a program and the device see: one that sends nothing for a
+Five wrong hosts, each beside what a program and the device see: one that sends nothing for a
 datagram to a closed port, one that sends the error twice, one that sends a message for no event,
-and one that leaves a packet alone though it owes nothing. No record explains them. -/
+one that leaves a packet alone though it owes nothing, and one that leaves a Redirect alone. No record explains them. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
 open IpLayerWire IpLayerHost IpLayerTop
@@ -454,11 +454,15 @@ def echoRequest : List UInt8 :=
 /-- A host that leaves an Echo Request alone though it owes nothing. -/
 theorem ignored_refuted {c₀ : Config} {done : List IpNativeRoutedEv} (still : ∀ e ∈ done, Quiet c₀ e) (link) :
     ¬ IpBusy c₀ (· = host) done (.input (.ipv4 echoRequest link)) := by
-  rintro ⟨st, run, busy⟩
+  rintro ⟨st, run, full, -⟩
   obtain ⟨same, empty, -⟩ := idle_run run rfl rfl still
-  rcases busy with ⟨-, full⟩ | ⟨redirect, -⟩
-  · rw [same.book.ring, empty] at full
-    exact absurd full (by decide)
-  · exact absurd redirect (by decide)
+  rw [same.book.ring, empty] at full
+  exact absurd full (by decide)
+
+/-- A host that leaves a Redirect alone, whatever it owes (RFC 1122 3.2.2.2: "A host receiving a Redirect message MUST
+update its routing information accordingly"). -/
+theorem redirect_left_refuted {c₀ : Config} {start : IpEvolvedState → Prop} {done : List IpNativeRoutedEv} {p : List UInt8}
+    (redirect : byteAt (payload4 p) 0 = 5) (link) : ¬ IpBusy c₀ start done (.input (.ipv4 p link)) :=
+  fun ⟨_, _, _, echo⟩ => absurd (redirect.symm.trans echo) (by decide)
 
 end StackAccept

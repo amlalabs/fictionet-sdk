@@ -114,15 +114,13 @@ inductive ControlRun (c₀ : fictionet_layer_ip.Config) (start : IpEvolvedState 
       ControlRun c₀ start (log ++ [e]) st'
 
 /-- When IP may leave a packet alone: it asks for a message and the ring of owed messages is
-full, or it is a Redirect and a message is owed. An IPv6 packet asks for one when it is an Echo
-Request, or has an error that ends its processing. -/
+full. An IPv4 packet asks for one when it is an Echo Request. An IPv6 packet asks for one when it
+is an Echo Request, or has an error that ends its processing. -/
 def IpBusy (c₀ : fictionet_layer_ip.Config) (start : IpEvolvedState → Prop) (log : List IpNativeRoutedEv)
     (b : Whole.Below) : Prop :=
-  ∃ st, ControlRun c₀ start log st ∧ match b with
-    | .input (.ipv4 p _) =>
-      (byteAt (payload4 p) 0 = 8 ∧ st.q.ring ≤ st.q.owed.length) ∨ (byteAt (payload4 p) 0 = 5 ∧ st.q.owed ≠ [])
-    | .input (.ipv6 p _) => st.q.ring ≤ st.q.owed.length ∧
-      (EchoRequest6 (st.hostConfig c₀) p ∨ ∃ e, Stops6 (st.hostConfig c₀) p e)
+  ∃ st, ControlRun c₀ start log st ∧ st.q.ring ≤ st.q.owed.length ∧ match b with
+    | .input (.ipv4 p _) => byteAt (payload4 p) 0 = 8
+    | .input (.ipv6 p _) => EchoRequest6 (st.hostConfig c₀) p ∨ ∃ e, Stops6 (st.hostConfig c₀) p e
     | _ => False
 
 /-- Link has asked who has the next hop `hop`, and has no answer yet. -/
