@@ -80,6 +80,25 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
     obtain ⟨_, _, offers, -⟩ := offered prepare
     exact TcpTop.PutOffOnly.unsent laws (prepared prepare) offers
       (fun why => by rcases other with rfl | ⟨_, rfl⟩ <;> rcases why with is | is <;> cases is) unsent
+  -- The segment has to wait for a lookup.
+  have put_off {header host token marked last}
+      (prepare : (tcpLayer tcpMem).prepare s.sockets.tcp.host s.ifaceState.stack.last_now = ok (some header, host))
+      (told : (match (generalizing := false) token with
+        | none => ok host
+        | some hop => (tcpLayer tcpMem).waiting_for_v6 host hop) = ok marked)
+      (deferred : (tcpLayer tcpMem).deferred marked s.ifaceState.stack.last_now = ok last)
+      (same : after.sockets = { s.sockets with tcp := { s.sockets.tcp with host := last } })
+      (waits : ∀ {network tos}, TcpTop.AsksFor network tos header.requested →
+        SegmentWaits after.ifaceState.stack network tos) : PathsWait p after.ifaceState.stack after.sockets := by
+    obtain ⟨_, _, offers, asks⟩ := offered prepare
+    unfold PathsWait SegmentsPutOff
+    rw [same]
+    cases token with
+    | none =>
+      cases Library.ok_inj told
+      exact TcpTop.PutOffOnly.deferred laws (prepared prepare) offers (waits asks) deferred
+    | some => exact TcpTop.PutOffOnly.deferred laws (TcpTop.PutOffOnly.waiting_for_v6 laws (prepared prepare) told)
+        (offers.waiting laws told) (waits asks) deferred
   unfold PathsWait SegmentsPutOff
   cases went with
   | Sent =>
@@ -123,16 +142,14 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
       · exact .inl (Library.ok_inj said).symm
       · repeat obtain ⟨_, -, said⟩ := Library.bind_ok_inv said
         exact .inr ⟨_, (Library.ok_inj said).symm⟩
-    | @ethLinkWait _ _ _ _ _ _ _ _ _ _ _ _ token prepare _ ready _ _ hop want resolving told deferred stack _ _ same =>
-      obtain ⟨_, _, offers, asks⟩ := offered prepare
-      rw [same]
-      refine have ⟨put, offers⟩ := ?_; TcpTop.PutOffOnly.deferred laws put offers (fun _ _ four => ?_) deferred
-      · cases token with
-        | none => exact Library.ok_inj told ▸ ⟨prepared prepare, offers⟩
-        | some => exact ⟨TcpTop.PutOffOnly.waiting_for_v6 laws (prepared prepare) told, offers.waiting laws told⟩
-      · subst four
-        rw [stack]
-        exact PathWaits4.refused there.lower turn.ready.lowerAt none_ routes (asks4 asks) ready hop want resolving ⟨rfl, rfl, rfl⟩
+    | ethLinkWait prepare _ ready _ _ hop want resolving told deferred stack _ _ same =>
+      refine put_off prepare told deferred same fun asks _ _ four => ?_
+      subst four
+      rw [stack]
+      exact PathWaits4.refused there.lower turn.ready.lowerAt none_ routes (asks4 asks) ready hop want resolving
+        ⟨rfl, rfl, rfl⟩
+    | ethLookupPutOff prepare told deferred stack _ _ same =>
+      exact put_off prepare told deferred same fun _ _ _ _ _ _ _ _ _ _ => .inr (stack ▸ rfl)
 
 #print axioms PathsWait.tcp_step
 

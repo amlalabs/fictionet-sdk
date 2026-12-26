@@ -8,8 +8,8 @@ import StackProofs.Top.Glue.PollUntold
 /-! # An IPv4 path that waits for its next hop
 
 `PathWaits4 s source destination tos`: where IP sends this path, Link still asks for the next hop, at the clock of the
-stack, or a lookup is put off until the rest of the output is out. It holds where IP has no hop (`PathWaits4.no_hop`). It starts
-where a transport's datagram has to wait for a lookup (`PathWaits4.refused`), and it lasts until the
+stack, or a lookup is put off until the rest of the output is out. It holds where IP has no hop (`PathWaits4.no_hop`). It
+starts where a transport's datagram has to wait for a lookup (`PathWaits4.refused`), and it lasts until the
 transports are told to go on (`PathWaits4.untold`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -82,32 +82,29 @@ theorem PathWaits4.no_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : I
     · exact absurd rfl (small _)
 
 /-- **The start.** IP has a header for the datagram, Link has nothing to do and has to look the hop up first. The stack
-asks Link for it or puts the lookup off, as a transport's step does. -/
+asks Link for it, as a transport's step does. -/
 theorem PathWaits4.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (unlimitedStack i.stack))
     (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) (routes : IpRoutesNow i.stack)
     (asks : Asks4 source destination tos request) {header : layer.Header (fictionet_interface_packets.Frame U32)}
-    {ip} (ready : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (.Now header, ip)) {start asked : Stack p.R p.MB} {link token}
-    (hop : linkTakes.LayerInst.header i.stack.link header.requested = ok (.Later, start.link))
-    (asks_ : StackEffect.Tx.ask start i.stack.last_now header.requested = ok asked)
-    (resolving : linkTakes.LayerInst.resolving_v6 asked.link header.requested = ok (token, link))
-    (same : synced.link = link ∧ synced.ip = ip ∧ synced.last_now = i.stack.last_now ∧ synced.lookups = asked.lookups) :
+    {ip} (ready : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (.Now header, ip)) {headed asked link token}
+    (hop : linkTakes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
+    (want : linkTakes.LayerInst.want headed i.stack.last_now header.requested = ok asked)
+    (resolving : linkTakes.LayerInst.resolving_v6 asked header.requested = ok (token, link))
+    (same : synced.link = link ∧ synced.ip = ip ∧ synced.last_now = i.stack.last_now) :
     PathWaits4 synced source destination tos := by
   intro view next reads held away route
-  rcases StackEffect.Tx.ask_ran asks_ with ⟨_, want, rfl⟩ | rfl
-  swap
-  · exact .inr same.2.2.2
   obtain ⟨_, carries⟩ := at_.ip_carries request
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (carries.header.symm.trans ready)
-  obtain ⟨_, read, -⟩ := LinkEffect.resolving_v6_read _ header.requested
+  obtain ⟨_, read, -⟩ := LinkEffect.resolving_v6_read asked header.requested
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (read.symm.trans resolving)
   rw [same.2.1] at reads
-  rw [same.2.2.1] at route ⊢
+  rw [same.2.2] at route ⊢
   have answers := answers at_ routes asks ready reads held away
   rw [route] at answers
   obtain ⟨_, is, goes⟩ := answers
   cases is
   have related : LinkRelated m.base (unlimitedStack i.stack).link := ⟨_, _, at_.link⟩
-  have eth : EthernetAt start.link := (related.header (LinkReceiveLimit.unboundedReceive_header hop).1).ethernet
+  have eth : EthernetAt headed := (related.header (LinkReceiveLimit.unboundedReceive_header hop).1).ethernet
     (related.medium.symm.trans (later_ethernet hop))
   have now_ : i.stack.link.now = i.stack.last_now :=
     UScalar.eq_of_val_eq (Nat.le_antisymm there.ready.linkClock none_.1)
