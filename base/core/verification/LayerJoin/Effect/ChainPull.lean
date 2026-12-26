@@ -38,7 +38,7 @@ the lower layer. -/
 
 /-- The upper layer hears of the lower layer's failed resolution, if any. -/
 @[expose] def PullFailed (up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU) (now : U64) (u : U) :
-    Option U64 → U → Prop
+    Option U128 → U → Prop
   | none, u' => u' = u
   | some hop, u' => up.LayerInst.failed_v6 u now hop = ok u'
 
@@ -53,7 +53,7 @@ inductive PullRun (up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU) (lo : layer.Tak
       PullRun up lo tells learns s now p { s with lower := l, upper := u }
   /-- The lower layer took a step; the upper one hears of a failed
   resolution and may send again. -/
-  | step {l l₂ : L} {failed : Option U64} {u u₂ : U}
+  | step {l l₂ : L} {failed : Option U128} {u u₂ : U}
       (lower : lo.pull s.lower now = ok (.Taken, l))
       (read : lo.LayerInst.take_failed_v6 l = ok (failed, l₂))
       (report : PullFailed up now s.upper failed u)
