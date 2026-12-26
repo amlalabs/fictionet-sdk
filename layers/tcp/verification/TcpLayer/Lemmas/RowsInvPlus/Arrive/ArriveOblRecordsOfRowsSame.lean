@@ -528,6 +528,7 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   rr_fields
   case timer_start =>
     exact old.timer_start.of_append hag hlog (by simp [List.takeWhile, Entry.isReaction]) id rfl rfl rfl rfl rfl rfl
+      (.arrival (TcpLayerTopDataArriveRfcCore.acksNew_false_of_ne_process _ _ _ hne) (by simp))
   case hold_start =>
     exact (old.hold_start.arrival hag hlog (fun echo => hne echo.1) (by simp) (by simp)).of_same id
       rfl rfl rfl rfl ⟨rfl, rfl⟩ rfl

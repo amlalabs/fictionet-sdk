@@ -432,7 +432,8 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
     exact fun four =>
       (old.deferred_origin four).snoc_received rfl rfl rfl rfl rfl rfl hag hlog hdef_eq
   case timer_start =>
-    exact (old.timer_start.log_append hag hlog (by simp [List.takeWhile, Entry.isReaction])).of_same
+    exact (old.timer_start.log_append hag hlog (by simp [List.takeWhile, Entry.isReaction])
+      (.arrival (TcpLayerTopDataArriveRfcCore.acksNew_false_of_ne_process _ _ _ hne) (by simp))).of_same
       id rfl rfl rfl rfl rfl rfl
   case hold_start =>
     exact (old.hold_start.arrival hag hlog (fun echo => hne echo.1) (by simp) (by simp)).of_same

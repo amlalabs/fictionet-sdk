@@ -39,8 +39,8 @@ theorem EchoHoldsUntil.start {x : Rx} {m : RecvMore} (echo : EchoAtOneSegment a 
     (noExpiry : ∀ e ∈ es, e.ecnHoldExpiry? = none)
     (bound : ends ≤ (x.t : Rat) + wholeRto p a (tr ++ .received x m :: es)) :
     EchoHoldsUntil p a (tr ++ .received x m :: es) ends := by
-  obtain ⟨k, e, at_, ⟨here, rfl⟩, most⟩ := TcpLayerTimerStart.StartedBy.set
-    (P := fun before e => before = tr ∧ e = .received x m) ⟨rfl, rfl⟩ quiet noSamples bound
+  obtain ⟨k, e, at_, ⟨here, rfl⟩, -, most⟩ := TcpLayerTimerStart.StartedBy.set
+    (P := fun before e => before = tr ∧ e = .received x m) ⟨rfl, rfl⟩ quiet noSamples (.inl ⟨x, m, rfl⟩) bound
   obtain ⟨inside, -⟩ := List.getElem?_eq_some_iff.mp at_
   have place := congrArg List.length here
   rw [List.length_take_of_le inside.le] at place
@@ -51,6 +51,12 @@ theorem EchoHoldsUntil.start {x : Rx} {m : RecvMore} (echo : EchoAtOneSegment a 
   cases found : es[n]? with
   | none => rfl
   | some e => exact noExpiry e (List.mem_of_getElem? found)
+
+/-- The echo started the timer that the hold keeps, for whatever goes first next. -/
+theorem EchoHoldsUntil.starts (held : EchoHoldsUntil p a tr ends) (y : UInt32) :
+    TcpLayerTimerStart.StartedBy p a tr (TcpLayerTimerStart.startsTimer a · y ·) ends :=
+  let ⟨i, x, m, at_, echo, bound, _⟩ := held
+  ⟨i, _, at_, .inr (.inl echo), .inl ⟨x, m, rfl⟩, bound⟩
 
 /-- While the hold stands its window of data is reduced: the echo is counted, and no new data went
 since (`EceTimerOk`). -/

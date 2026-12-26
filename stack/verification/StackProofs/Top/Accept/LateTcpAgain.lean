@@ -34,7 +34,7 @@ theorem late_again_put_off (stood : Stood codeOffsets s n state m g r) (rest : A
       (tcpNameId nm) := by
   refine not_due_at_rest stood rest late fun {w _ _ _} run named reads now_ took ⟨live, y, waits, over⟩ => ?_
   refine (TcpTop.wake_by_resend stood.with_.reached.tcp.1 run reads named now_ live waits (option := codeOffsets.option)
-    (fun _ _ => rfl) fun syn others came => (took syn others came).2).imp_left fun ⟨k, e, at_, starts, by_⟩ => ?_
+    (fun _ _ => rfl) fun syn others came => (took syn others came).2).imp_left fun ⟨k, e, at_, starts, _, by_⟩ => ?_
   have due := over k e at_ <| by
     cases e with
     | received x more =>

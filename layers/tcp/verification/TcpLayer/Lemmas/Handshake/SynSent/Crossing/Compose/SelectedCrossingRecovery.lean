@@ -708,7 +708,7 @@ theorem selected_crossing_recovery {B E : Type}
       timer_start := .of_append (TcpLayerTopRowRecovery.TimerStart.agreed_noProc (a' := a) old.timer_start noProc) rfl
         (crossingInc_entries inc a x more) (fun _ member => nomatch member)
         (fun _ => ⟨four, by rw [state]; nofun⟩) una maximum (by rw [retrans]) (by rw [retrans]) retransmitKept
-        (by rw [rtt])
+        (by rw [rtt]) (.arrival (TcpLayerTopHandshakeSynSentCrossingStep.acksNew_of_no_ack _ _ ackOff) (by simp))
       hold_start := old.hold_start.first_processed noProc (crossingInc_entries inc a x more)
         ⟨four, by rw [state]; nofun⟩ una maximum (by rw [retrans]) retransmitKept holdKept (by rw [rtt])
       una_since_far := old.una_since_far.of_same (fun _ => four) (by rw [una])
@@ -791,12 +791,7 @@ theorem selected_crossing_recovery {B E : Type}
         (fun y => by
           rw [TcpLayerTopHandshakeSynSentCrossingFields.sndState_crossingInc (a' := a) send noProc
             action ackOff initial]; rfl)
-        (by
-          unfold acksNew
-          rw [TcpLayerTopHandshakeSynSentCrossingFields.sndState_crossingInc (a' := a) send noProc
-              action ackOff initial,
-            TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a inc.agreed _ noProc,
-            TcpLayerTopHandshakePreEstRxTrace.lt32_self_false]) }
+        (TcpLayerTopHandshakeSynSentCrossingStep.acksNew_of_no_ack _ _ ackOff) }
   · intro _ _
     have same := crossing_newreno_log (a := a) (more := more) send noProc action ackOff initial
     change newRenoRecoveryEnd a (entries result.log) = _ at same

@@ -143,6 +143,15 @@ appended, under the `Agreed` `a'` the peer's SYN fixes. -/
 def crossingInc (inc : Inc Msg) (a' : Agreed) (x : Rx) (m : RecvMore) : Inc Msg :=
   { TcpLayerTopDataGeneralGoLog.procInc inc [.received x m] with agreed := a' }
 
+/-- A segment without the ACK bit acknowledges nothing. -/
+theorem acksNew_of_no_ack (a : Agreed) (p : List Event) {x : Rx} (noAck : x.seg.header.flags.ack = false) :
+    acksNew a p x = false := by
+  have same (u : UInt32) : lt32 u u = false := TcpLayerTopHandshakePreEstRxTrace.lt32_self_false u
+  unfold acksNew sndState
+  rw [withPrefix_snoc_inv, List.foldl_append]
+  simp only [List.foldl_cons, List.foldl_nil, sndStep, noAck, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  split <;> exact same _
+
 theorem crossingInc_entries (inc : Inc Msg) (a' : Agreed) (x : Rx) (m : RecvMore) :
     entries (crossingInc inc a' x m).log = entries inc.log ++ [.received x m] :=
   TcpLayerTopDataGeneralGoLog.procInc_entries inc [.received x m]

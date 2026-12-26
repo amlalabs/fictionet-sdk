@@ -457,7 +457,7 @@ theorem crossing_recovery_unsent {B E : Type}
       timer_start := .of_append (TcpLayerTopRowRecovery.TimerStart.agreed_noProc (a' := a) old.timer_start noProc) rfl
         (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries inc a x more) (fun _ member => nomatch member)
         (fun _ => ⟨four, by rw [state]; nofun⟩) unaEq maxEq (by rw [retrans]) (by rw [retrans]) retransmitKept
-        (by rw [rtt])
+        (by rw [rtt]) (.arrival (TcpLayerTopHandshakeSynSentCrossingStep.acksNew_of_no_ack _ _ ackOff) (by simp))
       hold_start := old.hold_start.first_processed noProc
         (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries inc a x more)
         ⟨four, by rw [state]; nofun⟩ unaEq maxEq (by rw [retrans]) retransmitKept ecnKept.2.2.2.1 (by rw [rtt])

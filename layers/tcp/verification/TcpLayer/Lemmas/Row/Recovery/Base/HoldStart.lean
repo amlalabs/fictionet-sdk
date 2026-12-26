@@ -36,19 +36,12 @@ structure HoldStart (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
 theorem HoldStart.of_not_timed (not : ¬ Timed row) : HoldStart row inc :=
   ⟨fun f => absurd f not, fun f => absurd f not, fun f => absurd f not, fun f => absurd f not⟩
 
-/-- The echo started the hold, for whatever goes first next. -/
-theorem HoldStart.standing (h : HoldStart row inc) (timed : Timed row)
-    (on : row.ecn.timer_hold = true) (y : UInt32) :
-    TimerFrom inc (TcpLayerTimerStart.startsTimer inc.agreed · y ·) row.ecn.hold_end.val := by
-  obtain ⟨i, x, m, at_, echo, bound, -⟩ := h.held timed on
-  exact ⟨i, _, at_, Or.inr (Or.inl echo), bound⟩
-
 /-- With nothing in flight under a hold the echo started the timer. -/
 theorem HoldStart.idle (h : HoldStart row inc) (timed : Timed row) (on : row.ecn.timer_hold = true)
     (idle : row.send.una = row.send.max) (y : UInt32) :
     TimerFrom inc (TcpLayerTimerStart.startsTimer inc.agreed · y ·) row.timers.retransmit.val := by
   rw [h.timer timed on idle]
-  exact h.standing timed on y
+  exact (h.held timed on).starts y
 
 /-- No hold stands: a new connection, or the timer ran out. -/
 theorem HoldStart.of_free (counted : Timed row → EchoesCounted inc.agreed (entries inc.log))

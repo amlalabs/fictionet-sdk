@@ -45,7 +45,7 @@ theorem wake_by_syn (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
   by_cases answered : RetransmittedOnExpiry c.agreed (entries log)
   · obtain ⟨before, x, more, after, split, syn, quiet, waits, starts⟩ :=
       TcpLayerLate.last_syn_starts trace.1 trace.2.1 trace.events_ok trace.congestion_records answered live young sent
-    refine (wake_by_resend rel run reads named now_ live waits first took).imp (fun ⟨k, e, at_, is_, by_⟩ => ?_) (.inr ∘ .inl)
+    refine (wake_by_resend rel run reads named now_ live waits first took).imp (fun ⟨k, e, at_, is_, _, by_⟩ => ?_) (.inr ∘ .inl)
     refine ⟨before, x, more, after, split, syn, quiet, by_.trans (add_le_add ?_ ?_)⟩
     · exact_mod_cast starts k e at_ is_
     · exact (TcpLayerLate.timeout_grows (cap := 60000) rfl (by decide) (by decide) (by decide) trace.2.2.2.2.2.2.2.2.1 young).2 _
