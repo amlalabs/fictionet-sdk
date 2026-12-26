@@ -52,8 +52,9 @@ theorem RowKept.written (h : RowKept b c) (storage : a.send_buffer.storage = b.s
 
 /-- A row kept from one written with the storage, the mark and the ends of `c`. -/
 theorem RowKept.from_written (h : RowKept a b) (storage : b.send_buffer.storage = c.send_buffer.storage)
-    (mask : b.incarnation.cold_mask = c.incarnation.cold_mask) (ends : b.incarnation.ends = c.incarnation.ends) :
-    RowKept a c := h.trans (.same storage mask ends)
+    (mask : b.incarnation.cold_mask = c.incarnation.cold_mask) (ends : b.incarnation.ends = c.incarnation.ends)
+    (tos : b.settings.tos = c.settings.tos := by rfl) :
+    RowKept a c := h.trans (.same storage mask ends tos)
 
 /-- The mark is bit 2 of `cold_mask`. -/
 theorem marked_iff : Marked a ↔ a.incarnation.cold_mask.bv.getLsbD 2 = true := by
