@@ -158,7 +158,8 @@ private theorem routes_of_loop (routes : Slice given.GivenRoute) (h : routes.len
     · simp only [hlt, ↓reduceIte]
       have hil : i.val < routes.length := by scalar_tac
       step with Slice.index_usize_spec routes i hil as ⟨x, hx⟩
-      step with gateway_spec x.via_router as ⟨⟨a, valid⟩, same, accepted⟩
+      obtain ⟨⟨a, valid⟩, checked, same, accepted⟩ := ok_of_spec (gateway_spec x.via_router)
+      rw [checked, bind_ok]
       simp only at same accepted
       subst a
       have sameRoute : { x with via_router := x.via_router } = x := by cases x; rfl
@@ -225,7 +226,7 @@ theorem given_routes_of_spec (routes : Slice given.GivenRoute) :
   by_cases long : 8 < routes.length
   · have hgt : Slice.len routes > 8#usize := by scalar_tac
     simp only [route_count, hgt, ↓reduceIte]
-    exact ⟨⟨fun _ => .inl long, fun _ => rfl⟩, fun short => absurd long (by omega)⟩
+    exact ⟨⟨fun _ => .inl long, fun _ => trivial⟩, fun short => absurd long (by omega)⟩
   · have hng : ¬ Slice.len routes > 8#usize := by scalar_tac
     simp only [route_count, hng, ↓reduceIte]
     obtain ⟨made, ran, holds⟩ := ok_of_spec
@@ -239,7 +240,7 @@ theorem given_routes_of_spec (routes : Slice given.GivenRoute) :
         fun _ valid => absurd invalid (valid r inside)⟩
     | some list =>
       obtain ⟨len, view, valid⟩ := holds
-      refine ⟨⟨fun no => by cases no, fun why => ?_⟩,
+      refine ⟨Iff.intro (fun no => nomatch no) (fun why => ?_),
         fun _ _ => ⟨list, rfl, len, by rw [given.GivenRoutes.list, len, view]⟩⟩
       rcases why with past | ⟨r, inside, invalid⟩
       · exact absurd past long
