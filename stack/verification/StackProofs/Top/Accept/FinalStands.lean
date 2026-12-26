@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.AnswersKept
+import StackProofs.Top.Accept.AssignedStand
 import StackProofs.Top.Accept.CauseStand
 import StackProofs.Top.Accept.DialFrameClocks
 import StackProofs.Top.Accept.DialsTimed
@@ -30,7 +31,8 @@ field a group: the state is reached at the model `m`, with the records `r` and t
 clock and the dials of TCP (`TcpStand`); since when text waits after the polls of the program (`TextSincePolls`); what
 was asked of Link (`LinkStand`); that the path of every segment TCP put off waits (`PathsRest`); what the answers of a
 poll need (`MessagesStand`); what a long frame can be of (`CauseStand`); that no datagram whose permission was
-withdrawn may go (`StaleHeld`); that IP has only addresses the interface shows (`HeldIn`); that the ledger has what
+withdrawn may go (`StaleHeld`); that IP has only addresses the interface shows (`HeldIn`), and as assigned only those
+assigned at Link (`AssignedStand`); that the ledger has what
 the stations of its frames rest on (`StationsStand`).
 
 `Stands` is the same with the device and the model under an exists: it has the type `CallReplays` asks,
@@ -68,6 +70,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   cause : CauseStand g r
   stale : StaleHeld state m g.stale
   ipHeld : HeldIn state.ifaceState.stack.ip (heldBy state.ifaceState.cx.addressing)
+  assigned : m.base.medium = .Ethernet → AssignedStand state m
   stations : StationsStand state m g
   lost : LostPlaced s r
   timed : DialsTimed g r
@@ -107,6 +110,7 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
     starts := { stood.starts with }
     texts := ⟨stood.texts.timed, stood.texts.polls⟩
     link := { stood.link with }
+    assigned := fun ethernet => { stood.assigned ethernet with }
     paths := { stood.paths with }
     messages := stood.messages.on driver device
     stations := stood.stations.on driver device
@@ -134,6 +138,7 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
     starts := { stood.starts with }
     texts := ⟨stood.texts.timed, stood.texts.polls⟩
     link := { stood.link with }
+    assigned := fun ethernet => { stood.assigned ethernet with }
     paths := { stood.paths with }
     messages := stood.messages.back device
     stations := stood.stations.back device

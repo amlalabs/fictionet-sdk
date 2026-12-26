@@ -33,18 +33,17 @@ def SetsAddress : LinkEvent → Prop
   | _ => False
 
 /-- An address event is logged by the configuration of an accepted `set_ip_addrs`, as a direct call of the stack. -/
-private theorem address_event_asked (there : PublicReached p after next)
-    (follows : m.Follows seen next) (saw : call.Saw m next seen) (shown : StepOf call step) {event : LinkEvent}
-    (is : event ∈ (recordsSeen seen items).linkLog) (sets : SetsAddress event) :
-    (∃ asked, step.call = .addresses asked true) ∧ ∃ e time link ip, event = linkEventOf e ∧ ¬ LinkEvNormal e ∧ e ∈ link ∧
-      ConfigurationAdds m.base.linkCfg m.linkLog time before.ifaceState.stack after.ifaceState.stack step.addressing true link ip ∧
-      FitsTables before.ifaceState.stack.link step.addressing := by
-  obtain ⟨e, here, rfl⟩ := List.mem_map.mp is
+theorem address_event_given (there : PublicReached p after next) (follows : m.Follows seen next)
+    (saw : call.Saw m next seen) {e : LinkConfigEv} (here : e ∈ PublicObservation.linkSteps seen)
+    (sets : SetsAddress (linkEventOf e)) :
+    (∃ asked, shownBy call = .addresses asked true) ∧ ¬ LinkEvNormal e ∧ ∃ time link ip, e ∈ link ∧
+      ConfigurationAdds m.base.linkCfg m.linkLog time before.ifaceState.stack after.ifaceState.stack
+        after.ifaceState.cx.addressing true link ip ∧
+      FitsTables before.ifaceState.stack.link after.ifaceState.cx.addressing := by
   have direct : ¬ LinkEvNormal e := by
     rintro ⟨own, rfl⟩
     have plain := there.link_own_sets_nothing (own := own) (follows.linkLog ▸ List.mem_append_right _ here)
     cases own <;> first | exact sets | exact plain (by simp)
-  rw [← Library.ok_inj shown.addressing, shown.said]
   have low := saw.lowerShown
   cases call <;> simp only [PublicCall.LowerShown] at low
   case poll | pollEgress | pollIngressSingle | pollMaintenance =>
@@ -73,13 +72,24 @@ private theorem address_event_asked (there : PublicReached p after next)
     | false => rw [adds.1] at here; cases here
     | true =>
       obtain ⟨shown, -⟩ := set_ip_addrs_shown (StackEffect.set_ip_addrs_ran ran).1 listed split routed
-      change (∃ asked, ProgramCall.addresses cidrs.val true = .addresses asked true) ∧ ∃ e' time link ip, _ ∧ _ ∧ _ ∧
+      change (∃ asked, ProgramCall.addresses cidrs.val true = .addresses asked true) ∧ _ ∧ ∃ time link ip, _ ∧
         ConfigurationAdds m.base.linkCfg m.linkLog time _ next.stack next.cx.addressing true link ip ∧ FitsTables _ next.cx.addressing
       rw [shown]
-      exact ⟨⟨_, rfl⟩, e, _, link, ip, rfl, direct, here, adds, ⟨fits.1, fits.2.1, fits.2.2⟩⟩
+      exact ⟨⟨_, rfl⟩, direct, _, link, ip, here, adds, ⟨fits.1, fits.2.1, fits.2.2⟩⟩
   all_goals
     rw [low.1] at here
     cases here
+
+private theorem address_event_asked (there : PublicReached p after next)
+    (follows : m.Follows seen next) (saw : call.Saw m next seen) (shown : StepOf call step) {event : LinkEvent}
+    (is : event ∈ (recordsSeen seen items).linkLog) (sets : SetsAddress event) :
+    (∃ asked, step.call = .addresses asked true) ∧ ∃ e time link ip, event = linkEventOf e ∧ ¬ LinkEvNormal e ∧ e ∈ link ∧
+      ConfigurationAdds m.base.linkCfg m.linkLog time before.ifaceState.stack after.ifaceState.stack step.addressing true link ip ∧
+      FitsTables before.ifaceState.stack.link step.addressing := by
+  obtain ⟨e, here, rfl⟩ := List.mem_map.mp is
+  rw [← Library.ok_inj shown.addressing, shown.said]
+  obtain ⟨accepted, direct, time, link, ip, given_⟩ := address_event_given there follows saw here sets
+  exact ⟨accepted, e, time, link, ip, rfl, direct, given_⟩
 
 /-- **`link4` for one public call.** -/
 theorem link4_asked (reached : PublicReached p before m) (there : PublicReached p after next)
@@ -158,9 +168,5 @@ theorem link6_asked {s : Settings} {r : Records} (reached : PublicReached p befo
       obtain ⟨other, asks, same⟩ := List.mem_map.mp held
       exact left (LinkAddress6.octets_inj same ▸ asks)
   | _ => cases is
-
-#print axioms link4_asked
-#print axioms broadcasts_asked
-#print axioms link6_asked
 
 end StackAcceptJoin

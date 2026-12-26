@@ -71,20 +71,31 @@ theorem Stood.ip_mtu_least (stood : Stood codeOffsets s n state m g r) : 68 ≤ 
   rw [stood.with_.holds.ip, ← at_.mtu_eq_base]
   exact (nativeConfigOk_mtu4_ge_68 at_.inv.cfgOk).1
 
-theorem held_syn4 (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials) {a : Std.Array U8 4#usize}
-    (four : d.remote.address = .V4 a) (syn : tx.seg.isSyn = true) (held : HeldNow s r d tx) :
-    ∃ more, .unsentSeg (tcpNameId d.nm) d.toFlow.pair tx more (.refused .localNetwork) true ∈ project r.tcpLog := by
-  have plain : tx.seg.header.flags.rst = false := by
-    obtain ⟨_, _, _, named, reads, now, -, -, sent, -⟩ := held
-    obtain ⟨_, there, _, is⟩ := stood.dial_sent dialled named reads now sent
-    exact TcpTop.syn_no_reset reads there is syn
-  refine held_back4 stood dialled plain (fun e there back large => ?_) held
-  obtain ⟨_, -, over, floor⟩ := stood.lost.large e there d.toFlow.pair tx large ⟨_, congrArg tcpToAddr four⟩
-  have least := stood.ip_mtu_least
-  have short := TcpTop.TcpRel.lost_syn stood.with_.reached.tcp.1 (nm := tcpNameId d.nm) (pair := d.toFlow.pair) syn
+/-- A withheld SYN is not a reset owed by TCP. -/
+theorem held_syn_plain (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials)
+    (syn : tx.seg.isSyn = true) (held : HeldNow s r d tx) : tx.seg.header.flags.rst = false := by
+  obtain ⟨_, _, _, named, reads, now, -, -, sent, -⟩ := held
+  obtain ⟨_, there, _, is⟩ := stood.dial_sent dialled named reads now sent
+  exact TcpTop.syn_no_reset reads there is syn
+
+/-- The size of a SYN that TCP recorded as withheld for a size refusal. -/
+theorem withheld_syn_size (stood : Stood codeOffsets s n state m g r) (syn : tx.seg.isSyn = true)
+    {e : CallsEv fictionet_interface_datagrams.IcmpMessage} (there : e ∈ project r.tcpLog)
+    (back : HeldBack (tcpNameId d.nm) d.toFlow.pair tx e) (large : TooLarge d.toFlow.pair tx e) :
+    tx.bytes.length ≤ 40 := by
+  exact TcpTop.TcpRel.lost_syn stood.with_.reached.tcp.1 (nm := tcpNameId d.nm) (pair := d.toFlow.pair) syn
     (stood.with_.records.tcpLog ▸ there) (by
       rcases large with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ <;> obtain ⟨rfl, -, -, rfl⟩ := back
       exacts [.inl ⟨_, _, rfl⟩, .inl ⟨_, _, rfl⟩, .inr ⟨_, _, _, rfl⟩])
+
+theorem held_syn4 (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials) {a : Std.Array U8 4#usize}
+    (four : d.remote.address = .V4 a) (syn : tx.seg.isSyn = true) (held : HeldNow s r d tx) :
+    ∃ more, .unsentSeg (tcpNameId d.nm) d.toFlow.pair tx more (.refused .localNetwork) true ∈ project r.tcpLog := by
+  have plain := held_syn_plain stood dialled syn held
+  refine held_back4 stood dialled plain (fun e there back large => ?_) held
+  obtain ⟨_, -, over, floor⟩ := stood.lost.large e there d.toFlow.pair tx large ⟨_, congrArg tcpToAddr four⟩
+  have least := stood.ip_mtu_least
+  have short := withheld_syn_size stood syn there back large
   omega
 
 /-- Over IPv4 TCP loses no segment of text for its size. -/

@@ -1,8 +1,10 @@
 import LinkLayer.Lemmas.Arp.Words
+import LinkLayer.Lemmas.Progress.OwnTold
 import LinkLayer.Top.Form.BareIp.Rel
 import LinkLayer.Top.Form.DisabledV6.Clock
 import LinkLayer.Top.Form.Ethernet.Clock
 import LinkLayer.Top.Form.Ethernet.Recover
+import LinkLayer.Top.TellsNone
 
 /-! # What the link's fields say of the state of its rules
 
@@ -49,6 +51,8 @@ structure EthernetReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
   untimed : ∀ o ∈ cs.state.nd.own, o.validUntil = none
   own6 : ∀ a : U128, ip6Of a ∈ cs.state.nd.own.map (·.address) ↔
     ∃ o ∈ givenOwn s, o.address = a ∧ o.state ≠ .Duplicate
+  assigned6 : ∀ a : U128, cs.state.nd.assigned (ip6Of a) = true ↔ ∃ o ∈ givenOwn s, o.address = a ∧ o.state = .Assigned
+  told6 : ∀ a : U128, .report (.assigned (bytes16 a)) ∈ cs.state.nd.owedUp ↔ LinkLayerTop.AssignedOwed s a
   duplicate6 : ∀ a : U128, ip6Of a ∈ cs.state.dups.map Prod.fst ↔
     ∃ o ∈ givenOwn s, o.address = a ∧ o.state = .Duplicate
   asked4 : ∀ n ∈ s.neighbours.val, LinkLearn.Waiting n → 0 < n.sent.val →
@@ -82,6 +86,55 @@ private theorem forall₂_nil_iff {α β : Type} {R : α → β → Prop} {a : L
     (rel : List.Forall₂ R a b) : b = [] ↔ a = [] := by
   cases rel <;> simp
 
+/-- Each address of the rules is that of a row that is no duplicate, and is assigned only when the row is. -/
+private theorem own_row (inv : StateInv c s cs.state) {entry : _root_.Link.Nd.Host.OwnAddress}
+    (member : entry ∈ cs.state.nd.own) : ∃ o ∈ givenOwn s, entry.address = ip6Of o.address ∧ o.state ≠ .Duplicate ∧
+      entry.validUntil = none ∧ ∀ d, entry.status = .assigned d → o.state = .Assigned := by
+  rw [inv.own_eq] at member
+  obtain ⟨o, given, read⟩ := List.mem_filterMap.mp member
+  refine ⟨o, given, ?_⟩
+  cases state : o.state <;> rw [state] at read <;> cases read <;> simp
+
+/-- The rules have the address of each row that is no duplicate, and have it assigned when the row is. -/
+private theorem row_own (inv : StateInv c s cs.state) {o : nd.Own} (given : o ∈ givenOwn s) (live : o.state ≠ .Duplicate) :
+    ∃ entry ∈ cs.state.nd.own, entry.address = ip6Of o.address ∧
+      (o.state = .Assigned → entry.status = .assigned false) := by
+  rw [inv.own_eq]
+  cases state : o.state with
+  | Duplicate => exact absurd state live
+  | Tentative =>
+    exact ⟨⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩,
+      List.mem_filterMap.mpr ⟨o, given, by rw [state]⟩, rfl, nofun⟩
+  | Assigned =>
+    exact ⟨⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩,
+      List.mem_filterMap.mpr ⟨o, given, by rw [state]⟩, rfl, fun _ => rfl⟩
+
+/-- An address is assigned in the rules when its row is. -/
+private theorem assigned_reads (inv : StateInv c s cs.state) (a : U128) :
+    cs.state.nd.assigned (ip6Of a) = true ↔ ∃ o ∈ givenOwn s, o.address = a ∧ o.state = .Assigned := by
+  rw [LinkLayerProgress.assigned_iff]
+  constructor
+  · rintro ⟨entry, member, named, d, status⟩
+    obtain ⟨o, given, same, -, -, assigned⟩ := own_row inv member
+    exact ⟨o, given, ip6Of_inj (same.symm.trans named), assigned d status⟩
+  · rintro ⟨o, given, rfl, state⟩
+    obtain ⟨entry, member, named, assigned⟩ := row_own inv given (by simp [state])
+    exact ⟨entry, member, named, false, assigned state⟩
+
+/-- The rules owe IP the report that an address is assigned when it waits in Link's queue. -/
+private theorem told_reads (inv : StateInv c s cs.state) (a : U128) :
+    .report (.assigned (bytes16 a)) ∈ cs.state.nd.owedUp ↔ LinkLayerTop.AssignedOwed s a := by
+  rw [inv.owed_up_eq, List.mem_map]
+  constructor
+  · rintro ⟨item, here, read⟩
+    cases item with
+    | Address report =>
+      cases report with
+      | Assigned b => exact bytes16_inj (StackBoundary.AddressReport.assigned.inj (_root_.Link.Calls.Up.report.inj read)) ▸ here
+      | _ => cases read
+    | _ => cases read
+  · exact fun here => ⟨_, here, rfl⟩
+
 theorem reads_of_stateInv (inv : StateInv c s cs.state)
     (hw : c.station.st.hw = cs.address.hw) (mac : c.station.recog.station = cs.address.mac)
     (directed : c.station.ipv4Broadcasts = cs.broadcasts) : EthernetReads s cs where
@@ -96,24 +149,18 @@ theorem reads_of_stateInv (inv : StateInv c s cs.state)
     rw [none_] at perm
     exact (forall₂_nil_iff rows).mp (List.append_eq_nil_iff.mp perm.symm.eq_nil).2
   reports empty := by rw [inv.owed_up_eq, empty]; rfl
-  untimed entry member := by
-    rw [inv.own_eq] at member
-    obtain ⟨o, -, read⟩ := List.mem_filterMap.mp member
-    cases state : o.state <;> rw [state] at read <;> cases read <;> rfl
+  untimed _ member := (own_row inv member).choose_spec.2.2.2.1
   own6 a := by
-    rw [inv.own_eq]
     constructor
     · intro found
       obtain ⟨entry, member, named⟩ := List.mem_map.mp found
-      obtain ⟨o, given, read⟩ := List.mem_filterMap.mp member
-      refine ⟨o, given, ip6Of_inj ?_, ?_⟩
-      · rw [← named]; cases state : o.state <;> rw [state] at read <;> cases read <;> rfl
-      · intro state; rw [state] at read; cases read
-    · rintro ⟨o, given, rfl, state⟩
-      cases kept : o.state with
-      | Duplicate => exact absurd kept state
-      | Tentative | Assigned =>
-        exact List.mem_map.mpr ⟨_, List.mem_filterMap.mpr ⟨o, given, by rw [kept]⟩, rfl⟩
+      obtain ⟨o, given, same, live, -⟩ := own_row inv member
+      exact ⟨o, given, ip6Of_inj (same.symm.trans named), live⟩
+    · rintro ⟨o, given, rfl, live⟩
+      obtain ⟨entry, member, named, -⟩ := row_own inv given live
+      exact List.mem_map.mpr ⟨entry, member, named⟩
+  assigned6 := assigned_reads inv
+  told6 := told_reads inv
   duplicate6 a := by
     constructor
     · intro found
@@ -205,10 +252,7 @@ theorem LinkConfigRel.own_from_rows (rel : LinkConfigRel c₀ s l h) :
     ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
       ∀ own ∈ cs.state.nd.own, ∃ o ∈ givenOwn s, own.address = ip6Of o.address := by
   obtain ⟨cs, body⟩ := rel
-  refine ⟨cs, body.runs, fun own here => ?_⟩
-  rw [body.inv.own_eq] at here
-  obtain ⟨o, given, read⟩ := List.mem_filterMap.mp here
-  exact ⟨o, given, by cases state : o.state <;> rw [state] at read <;> cases read <;> rfl⟩
+  exact ⟨cs, body.runs, fun own here => have ⟨o, given, same, _⟩ := own_row body.inv here; ⟨o, given, same⟩⟩
 
 /-- Ethernet without IPv6, at the link's own clock. -/
 theorem DisabledV6EthConfigRel.reads (rel : DisabledV6EthConfigRel c₀ s l h) :

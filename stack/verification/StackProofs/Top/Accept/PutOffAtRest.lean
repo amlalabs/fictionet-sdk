@@ -76,6 +76,27 @@ theorem ends_of_one_family {nm : fictionet_interface_streams.tcp.TcpName}
   obtain ⟨net, is, -⟩ := each _ (TcpTop.open_now reads named now_).1
   exact ⟨net, is⟩
 
+/-- A connection put off by TCP has a waiting path with the addresses and service of its record. -/
+theorem Stood.connection_waits (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
+    (small : t.val < U64.max) {nm : fictionet_interface_streams.tcp.TcpName}
+    {c : Inc fictionet_interface_datagrams.IcmpMessage} (current : ConnectionNow codeOffsets s r nm fun c' _ => c' = c)
+    (put : TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst
+      (tcpAtMtu state.sockets.tcp.host m.base.mtu) (tcpNameId nm))
+    : ∃ network tos, c.pair.localSocket.address = TcpLayerTop.localAddrOf network ∧
+      c.pair.remoteSocket.address = TcpLayerTop.remoteAddrOf network ∧
+      tos.val = serviceNow r nm ∧ SegmentWaits state.ifaceState.stack t false network tos := by
+  obtain ⟨_, _, _, named, reads, now_, -, rfl⟩ := current
+  obtain ⟨named, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
+  have rel := stood.with_.reached.tcp.1
+  have all := (TcpTop.PutOffOnly.at_mtu (mtu := m.base.mtu)).mpr (stood.segments_wait rest small)
+  obtain ⟨network, tos, local_, remote, octet, waits⟩ := all.connection rel put reads now_
+  have service : tos.val = serviceNow r nm := by
+    obtain ⟨-, own, row, slot, same, open_, -⟩ := put
+    obtain rfl := tcpNameId_inj same
+    rw [octet, ← stood.services ⟨own, row.generation⟩ fun over => open_ (over row slot rfl), recordOf,
+      stood.with_.records.tcpLog]
+  exact ⟨network, tos, local_, remote, service, waits⟩
+
 /-- The IPv4 path read from a connection that is put off. -/
 theorem Stood.connection_path_waits4 (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
     (small : t.val < U64.max) {nm : fictionet_interface_streams.tcp.TcpName}
@@ -85,23 +106,18 @@ theorem Stood.connection_path_waits4 (stood : Stood codeOffsets s n state m g r)
     {source destination : U32} (from_ : c.pair.localSocket.address = .v4 source.bv)
     (to_ : c.pair.remoteSocket.address = .v4 destination.bv) : ∃ tos, PathWaits4 state.ifaceState.stack t source destination tos ∧
       connectionPath r nm c = ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ := by
+  obtain ⟨network, tos, local_, remote, service, waits⟩ := stood.connection_waits rest small current put
   obtain ⟨_, _, _, named, reads, now_, -, rfl⟩ := current
   obtain ⟨named, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
   have rel := stood.with_.reached.tcp.1
   have all := (TcpTop.PutOffOnly.at_mtu (mtu := m.base.mtu)).mpr (stood.segments_wait rest small)
-  obtain ⟨network, tos, local_, remote, octet, waits⟩ := all.connection rel put reads now_
   have away := stood.away4 to_ ((all.far_end rel put reads now_).imp_left
     fun ⟨x, inside, port, t, here, b, route, opens, is⟩ => ⟨_, x, inside, port, _, t, here, b, route, rfl, opens, is⟩)
   obtain ⟨rfl⟩ : network = .V4 source destination := by
     rw [from_] at local_
     rw [to_] at remote
     cases network <;> simp_all [TcpLayerTop.localAddrOf, TcpLayerTop.remoteAddrOf, UScalar.eq_equiv_bv_eq]
-  have service : tos.val = serviceNow r nm := by
-    obtain ⟨-, own, row, slot, same, open_, -⟩ := put
-    obtain rfl := tcpNameId_inj same
-    rw [octet, ← stood.services ⟨own, row.generation⟩ fun over => open_ (over row slot rfl), recordOf,
-      stood.with_.records.tcpLog]
-  refine ⟨tos, waits _ _ rfl fun _ => away, ?_⟩
+  refine ⟨tos, waits (fun _ => away), ?_⟩
   unfold connectionPath
   simp [from_, to_, service, pathOf, wireOf]
 
