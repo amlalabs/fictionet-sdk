@@ -115,6 +115,18 @@ theorem ns_ready_at_spec (s : ArrayLink) (ns_spaced_from : When) :
   obtain ⟨r, hr, hrv⟩ := when_ready_at_spec ns_spaced_from s.nd.retrans_ms
   exact ⟨r, hr, by cases h : ns_spaced_from <;> simpa [whenReady, h] using hrv⟩
 
+/-- What `discovery.Link.ns_due` answers: the timer of the solicitation that row `n` wants. -/
+theorem ns_due_spec (s : ArrayLink) (n : nd.Neighbour6) (small : s.nd.own_len.val ≤ 4) :
+    ∃ r, discovery.Link.ns_due Mem s n = ok r ∧ r.val = nsDueAt s.nd n.ns_spaced_from := by
+  obtain ⟨tested, test, isTested⟩ := has_tentative_spec s.nd small
+  obtain ⟨ready, spaced, readyValue⟩ := ns_ready_at_spec s n.ns_spaced_from
+  obtain ⟨due, active, dueValue, -⟩ := active_at_val ready
+  unfold discovery.Link.ns_due nsDueAt awaitsTest
+  rw [assigned_source_eq s.nd small, Std.bind_ok, test, Std.bind_ok, spaced, ← isTested]
+  by_cases waits : sourceIn (s.nd.own.val.take s.nd.own_len.val) = 0#u128 ∧ tested = true
+  · exact ⟨_, by simp [waits], by simp [waits, u64_max_val]⟩
+  · exact ⟨due, by simp [waits, active], by simp [waits, dueValue, readyValue, activeAt]⟩
+
 /-- What `next_due_loop1_spec` gives about `d`. -/
 structure NextDueLoop1SpecPost (s : ArrayLink) (due : U64) (place : Usize) (d : Aeneas.Std.U64) : Prop where
   run : discovery.Link.next_due_loop1 Mem
@@ -131,12 +143,12 @@ structure NextDueLoop1SpecPost (s : ArrayLink) (due : U64) (place : Usize) (d : 
   cache_ge : (∀ j, place.val ≤ j → j < 8 → ∀ n, s.nd.cache.val[j]? = some n → n.address ≠ 0#u128 →
       d.val ≤ n.deadline.val ∧
       (n.want_ns ≠ .Nothing →
-        d.val ≤ activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val)))
+        d.val ≤ nsDueAt s.nd n.ns_spaced_from))
   d_wit : (d = due ∨ ∃ j, place.val ≤ j ∧ j < 8 ∧ ∃ n, s.nd.cache.val[j]? = some n ∧ n.address ≠ 0#u128 ∧
       (d = n.deadline ∨ (n.want_ns ≠ .Nothing ∧
-        d.val = activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val))))
+        d.val = nsDueAt s.nd n.ns_spaced_from)))
 
-theorem next_due_loop1_spec (s : ArrayLink) :
+theorem next_due_loop1_spec (s : ArrayLink) (small : s.nd.own_len.val ≤ 4) :
     ∀ (k : Nat) (due : U64) (place : Usize), 8 - place.val = k → place.val ≤ 8 →
       ∃ d, NextDueLoop1SpecPost s due place d := by
   intro k
@@ -169,18 +181,17 @@ theorem next_due_loop1_spec (s : ArrayLink) :
             | nd.Solicit.Nothing => ok true | nd.Solicit.Multicast => ok false | nd.Solicit.Unicast => ok false
           if b then ok due2
           else do
-            let i24 ← discovery.Link.ns_ready_at Mem s n.ns_spaced_from
-            let ready ← discovery.active_at i24
+            let ready ← discovery.Link.ns_due Mem s n
             if ready < due2 then ok ready else ok due2
         else ok due) = ok due1 ∧
         due1.val ≤ due.val ∧
         (n.address ≠ 0#u128 →
           due1.val ≤ n.deadline.val ∧
           (n.want_ns ≠ .Nothing →
-            due1.val ≤ activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val))) ∧
+            due1.val ≤ nsDueAt s.nd n.ns_spaced_from)) ∧
         (due1 = due ∨ (n.address ≠ 0#u128 ∧
           (due1 = n.deadline ∨ (n.want_ns ≠ .Nothing ∧
-            due1.val = activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val))))) := by
+            due1.val = nsDueAt s.nd n.ns_spaced_from)))) := by
       by_cases hnz : n.address ≠ 0#u128
       · have hnzb : (n.address != 0#u128) = true := bne_iff_ne.mpr hnz
         rw [ite_eq_left_of_eq_true _ _ (eq_true hnzb)]
@@ -200,11 +211,8 @@ theorem next_due_loop1_spec (s : ArrayLink) :
             hcase2.imp id (fun h => ⟨hnz, Or.inl h⟩)⟩
         | Multicast | Unicast =>
           simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
-          obtain ⟨r, hr, hrv⟩ := ns_ready_at_spec s n.ns_spaced_from
-          obtain ⟨ready, hready, hreadyv, _⟩ := active_at_val r
-          rw [hr, Std.bind_ok, hready, Std.bind_ok]
-          have hrv_act : ready.val = activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val) := by
-            unfold activeAt; rw [hreadyv, hrv]
+          obtain ⟨ready, hready, hrv_act⟩ := ns_due_spec s n small
+          rw [hready, Std.bind_ok]
           by_cases hrlt : ready < due2
           · rw [ite_eq_left_of_eq_true _ _ (eq_true hrlt)]
             exact ⟨ready, rfl, by scalar_tac, fun _ => ⟨by scalar_tac, fun _ => by omega⟩,
@@ -310,7 +318,7 @@ theorem next_due_spec (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) :
         (∃ i < s.nd.own_len.val, ∃ o, s.nd.own.val[i]? = some o ∧ o.state = .Tentative ∧ d = o.deadline) ∨
         (∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧
           (d = n.deadline ∨ (n.want_ns ≠ .Nothing ∧
-            d.val = activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val)))) ∨
+            d.val = nsDueAt s.nd n.ns_spaced_from))) ∨
         (∃ r ∈ s.nd.routers.val, r.address ≠ 0#u128 ∧ d = r.until)) := by
   unfold discovery.Link.next_due
   obtain ⟨sl, hsl, hsl_val, hsl_len'⟩ := owned_spec s.nd hown
@@ -325,7 +333,7 @@ theorem next_due_spec (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) :
   have hd0_wit := next_due_loop0_post.found
   rw [hd0, Std.bind_ok, mem_cache_ref, Std.bind_ok]
   obtain ⟨d1, next_due_loop1_post⟩ :=
-    next_due_loop1_spec s 8 d0 0#usize (by decide) (by decide)
+    next_due_loop1_spec s hown 8 d0 0#usize (by decide) (by decide)
   have hd1 := next_due_loop1_post.run
   have hd1_le := next_due_loop1_post.d_le
   have hd1_all := next_due_loop1_post.cache_ge

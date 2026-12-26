@@ -397,7 +397,7 @@ theorem nd_ready_len_zero_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLin
       | At t0 =>
         rw [hwm] at hsp
         simp only [whenReady]; omega
-    have hact : activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val) ≤
+    have hact : nsDueAt s.nd n.ns_spaced_from ≤
         whenReady n.ns_spaced_from s.nd.retrans_ms.val := Nat.min_le_left _ _
     omega
   · -- `rs = false`

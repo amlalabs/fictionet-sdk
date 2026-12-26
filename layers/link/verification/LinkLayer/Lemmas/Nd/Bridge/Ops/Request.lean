@@ -302,7 +302,7 @@ theorem wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.Config}
                   (unfold activeAt; have := u64_max_nat; omega)
               omega
             · have hwn_le := hdb.2 hwn
-              have hlt : activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val) < U64.max := by
+              have hlt : nsDueAt s.nd n.ns_spaced_from < U64.max := by
                 unfold activeAt; have := u64_max_nat; omega
               omega
         · have hdb := inv.due_bound.2.1 i hi o ho htent

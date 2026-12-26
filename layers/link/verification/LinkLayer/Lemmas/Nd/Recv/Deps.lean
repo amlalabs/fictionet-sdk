@@ -73,7 +73,7 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
           (∃ i < s.nd.own_len.val, ∃ o, s.nd.own.val[i]? = some o ∧ o.state = .Tentative ∧ d = o.deadline) ∨
           (∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧
             (d = n.deadline ∨ (n.want_ns ≠ .Nothing ∧
-              d.val = activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val)))) ∨
+              d.val = nsDueAt s.nd n.ns_spaced_from))) ∨
           (∃ r ∈ s.nd.routers.val, r.address ≠ 0#u128 ∧ d = r.until))
   found_duplicate_spec :
     ∀ (s : ArrayLink) (at' : Usize) (o : nd.Own),

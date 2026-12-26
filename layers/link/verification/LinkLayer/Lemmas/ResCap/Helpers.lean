@@ -267,6 +267,19 @@ theorem note_ns_evicted_fields {s s' : ArrayLink} {row : nd.Neighbour6}
     s'.neighbours = s.neighbours ∧ s'.nd.cache = s.nd.cache ∧ s'.owed_up_len = s.owed_up_len ∧ s'.owed_len = s.owed_len := by
   rw [note_ns_evicted_spec, ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl, rfl⟩
 
+/-- What `forget6` leaves: the place it was told is empty. -/
+theorem forget6_fields {s s' : ArrayLink} {place : Usize} (h : discovery.Link.forget6 Mem s place = ok s') :
+    ∃ row, s.nd.cache.val[place.val]? = some row ∧ s'.nd.cache.val = s.nd.cache.val.set place.val nd.NO_NEIGHBOUR6 ∧
+      LinkRecord.Keeps [.ndCache, .ndNsUnheld] s s' := by
+  have inside : place.val < s.nd.cache.val.length := by
+    unfold discovery.Link.forget6 at h
+    rw [mem_cache_ref, Std.bind_ok] at h
+    obtain ⟨row, index, -⟩ := result_bind_eq_ok h
+    exact (slice_index_ok_bounds s.nd.cache place row index).1
+  obtain ⟨cache, set, run⟩ := forget6_spec s place (List.getElem?_eq_getElem inside)
+  obtain rfl := Library.ok_inj (run.symm.trans h)
+  exact ⟨_, List.getElem?_eq_getElem inside, set, by frame_same⟩
+
 theorem ask_at_fields {s s' : ArrayLink} {t : U64}
     (h : Link.ask_at Mem s t = ok s') :
     s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_up_len = s.owed_up_len := by
@@ -543,75 +556,42 @@ theorem found_duplicate_preserves_resCapInv {s s' : ArrayLink} {idx : Usize}
   obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨⟨_, s1⟩, howe, h⟩ := result_bind_eq_ok h
-  simp only [uncurry_apply_pair, ok.injEq] at h; subst h
-  exact (owe_up_preserves_resCapInv howe (resCapInv_frame hr rfl rfl (le_refl _))).1
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  rw [ok.injEq] at h; subst h
+  exact resCapInv_frame (owe_up_preserves_resCapInv howe (resCapInv_frame hr rfl rfl (le_refl _))).1 rfl rfl (le_refl _)
 
 /-! ## Section 2: `finish_apply6`, `fail_resolution6`, and `apply6` -/
 
-structure FinishApply6CacheUpdatePost (s s' : ArrayLink) (now : U64) (at' : Usize) (p : nd.Neighbour6) : Prop where
+/-- What `finish_apply6` does with the row `p`: it writes it to place `at'`, schedules it and settles what waited. -/
+structure FinishApply6CacheUpdatePost (s s' : ArrayLink) (at' : Usize) (p : nd.Neighbour6) : Prop where
   keeps : LinkRecord.Keeps [.ndCache, .owed, .owedStart, .owedLen, .due] s s'
   owed_len_le : s'.owed_len.val ≤ s.owed_len.val
   at_lt : at'.val < 8
-  cache_set : ∃ p', s'.nd.cache.val = s.nd.cache.val.set at'.val p' ∧
-    p'.address = p.address ∧ p'.entry = p.entry ∧ p'.failed = p.failed ∧
-    (p'.since = p.since ∨ p'.since = now)
+  cache_set : s'.nd.cache.val = s.nd.cache.val.set at'.val p
 
 theorem finish_apply6_cache_update {s s' : ArrayLink} {now : U64} {at' : Usize} {p : nd.Neighbour6}
     (h : discovery.Link.finish_apply6 Mem s now at' p = ok s') :
-    FinishApply6CacheUpdatePost s s' now at' p := by
+    FinishApply6CacheUpdatePost s s' at' p := by
   unfold discovery.Link.finish_apply6 at h
-  obtain ⟨⟨sw, _⟩, hsw, h⟩ := result_bind_eq_ok h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨⟨n, e, i1, i2, i3, s1⟩, hbr, h⟩ := result_bind_eq_ok h
-  have hbr_eq : n = s.nd ∧ e = p.entry ∧ (i1 = p.since ∨ i1 = now) := by
-    split_ifs at hbr
-    · obtain ⟨_, -, hbr⟩ := result_bind_eq_ok hbr
-      obtain ⟨⟨r, b1⟩, hrb, hbr⟩ := result_bind_eq_ok hbr
-      have hr_eq : r = p.entry.reach := by
-        cases hr : p.entry.reach <;> rw [hr] at hrb <;> (simp only [ok.injEq, Prod.mk.injEq] at hrb; exact hrb.1.symm)
-      obtain ⟨⟨n1, _⟩, hn1, hbr⟩ := result_bind_eq_ok hbr
-      have hn1_eq : n1 = s.nd := by
-        cases b1 with
-        | true =>
-          simp only [↓reduceIte] at hn1
-          obtain ⟨_, -, hn1⟩ := result_bind_eq_ok hn1
-          obtain ⟨_, -, hn1⟩ := result_bind_eq_ok hn1
-          rw [ok.injEq, Prod.mk.injEq] at hn1; exact hn1.1.symm
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hn1; exact hn1.1.symm
-      simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hbr
-      rcases hbr with ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      exact ⟨hn1_eq, by cases pe : p.entry; simp only [pe] at hr_eq; rw [hr_eq], .inr rfl⟩
-    · simp only [ok.injEq, Prod.mk.injEq] at hbr
-      rcases hbr with ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      exact ⟨rfl, rfl, .inl rfl⟩
-  rcases hbr_eq with ⟨rfl, rfl, restart⟩
-  simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
-  obtain ⟨sl3, hsl3, h⟩ := result_bind_eq_ok h
-  obtain ⟨hat8, hc_val⟩ := slice_update_ok_bounds s.nd.cache at' _ sl3 hsl3
-  rw [cache_len_8] at hat8
-  obtain ⟨s_sch, hsch, h⟩ := result_bind_eq_ok h
-  have written := LinkEffect.schedule_keeps_parts Mem hsch
-  obtain ⟨b1, -, h⟩ := result_bind_eq_ok h
+  simp only [mem_cache_mut, array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
+  obtain ⟨sl, update, h⟩ := result_bind_eq_ok h
+  obtain ⟨inside, value⟩ := slice_update_ok_bounds s.nd.cache at' p sl update
+  rw [cache_len_8] at inside
+  obtain ⟨s1, hs1, h⟩ := result_bind_eq_ok h
+  have written := LinkEffect.schedule_keeps_parts Mem hs1
+  obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
   obtain ⟨s2, hs2, h⟩ := result_bind_eq_ok h
-  have asked : LinkRecord.Keeps [.due] s_sch s2 := by
-    cases b1 with
-    | true => simp only [↓reduceIte, ok.injEq] at hs2; exact .of_eq hs2.symm
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hs2
-      obtain ⟨_, -, hs2⟩ := result_bind_eq_ok hs2
-      obtain ⟨_, -, hs2⟩ := result_bind_eq_ok hs2
+  have asked : LinkRecord.Keeps [.due] s1 s2 := by
+    split at hs2
+    · rw [ok.injEq] at hs2; exact .of_eq hs2.symm
+    · obtain ⟨_, -, hs2⟩ := result_bind_eq_ok hs2
       exact LinkEffect.schedule_keeps_parts Mem hs2
-  have row : LinkRecord.Keeps [.ndCache] s { s with nd := { s.nd with cache := arrayMutBack s.nd.cache sl3 } } := by
+  have row : LinkRecord.Keeps [.ndCache] s { s with nd := { s.nd with cache := arrayMutBack s.nd.cache sl } } := by
     frame_same
   have rest := (written.trans asked).trans (LinkEffect.resolve_owed_na_keeps_parts Mem h)
-  refine ⟨(row.trans rest).mono, ?_, hat8,
-    { p with since := i1, deadline := i2, sent := i3, want_ns := s1 }, ?_, rfl, rfl, rfl, restart⟩
-  · have shorter := LinkEffect.resolve_owed_na_len Mem h
-    rw [asked.owed_len, written.owed_len] at shorter
-    exact shorter
-  · rw [rest.nd_cache]
-    exact hc_val
+  refine ⟨(row.trans rest).mono, ?_, inside, by rw [rest.nd_cache]; exact value⟩
+  have shorter := LinkEffect.resolve_owed_na_len Mem h
+  rwa [asked.owed_len, written.owed_len] at shorter
 
 /-- The one place of an address in the cache. -/
 theorem place_eq_of_nodup {s : ArrayLink} {j : Nat} {nb : nd.Neighbour6} {addr : U128}

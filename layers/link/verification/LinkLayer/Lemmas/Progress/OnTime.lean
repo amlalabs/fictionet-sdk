@@ -592,7 +592,7 @@ def pureNextDue (s : ArrayLink) : Nat :=
       let acc1 := min acc n.deadline.val
       match n.want_ns with
       | .Nothing => acc1
-      | _ => min acc1 (activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val))) d1
+      | _ => min acc1 (nsDueAt s.nd n.ns_spaced_from)) d1
   s.nd.routers.val.foldl (fun acc r =>
     if r.address == 0#u128 then acc else min acc r.until.val) d2
 

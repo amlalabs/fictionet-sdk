@@ -4,6 +4,7 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Wire.EmitDad
+import LinkLayer.Lemmas.Nd.Core.NextDue.Scheduling
 import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Nd.Wire.Write
@@ -173,7 +174,7 @@ theorem emit_ns_spec
   have hcacheArr'_val : cacheArr'.val = s.nd.cache.val.set place.val n' := by
     dsimp only [cacheArr']; rw [arrayMutBack_val _ _ (by rw [hs4_val, List.length_set, hcache8]; simp), hs4_val]
   let s_mid : ArrayLink := { s with nd := { s.nd with cache := cacheArr' } }
-  obtain ⟨due', hdue', hdue'_bound⟩ := next_due_spec s_mid inv.own_len_le
+  obtain ⟨due', hdue', hdue'_bound, -⟩ := LinkLayerNdCore.next_due_spec s_mid inv.own_len_le
   let s' : ArrayLink := { s with nd := { s.nd with cache := cacheArr' }, due := due' }
   have hrun : discovery.Link.emit_ns Mem s s.now place out = ok (s', out') := by
     unfold discovery.Link.emit_ns
@@ -532,7 +533,7 @@ theorem emit_rs_spec
     if (¬ answered) && (sol1 < nd.MAX_RTR_SOLICITATIONS) then dl else core.num.U64.MAX
   let s_mid : ArrayLink :=
     { s with nd := { s.nd with solicitations := sol1, solicit_at := solAt', last_rs := .At s.now } }
-  obtain ⟨due', hdue', hdue'_bound⟩ := next_due_spec s_mid inv.own_len_le
+  obtain ⟨due', hdue', hdue'_bound, -⟩ := LinkLayerNdCore.next_due_spec s_mid inv.own_len_le
   let s' : ArrayLink :=
     { s with nd := { s.nd with solicitations := sol1, solicit_at := solAt', last_rs := .At s.now }, due := due' }
   have hrun : discovery.Link.emit_rs Mem s s.now out = ok (s', out') := by
