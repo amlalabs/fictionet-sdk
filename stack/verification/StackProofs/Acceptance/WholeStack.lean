@@ -71,10 +71,9 @@ instance of the same text. `StepOf` is the native one.
   interface, and not that it is the best by RFC 6724. Of the octets a UDP socket holds to read, only
   that the next datagram is among them.
 * A program that drives the `stack` crate itself, without `net`, has more public calls than a run
-  here: `configure` and `set_addressing` of the interface, and of the `Stack` under it `set_loopback`
-  after the start, `advance_clock`, `configure`, `sync6`, `set_acquiring4`, `path_mtu`,
-  `pull`, `poll_maintenance`, and those that take or build one frame (`deliver_frame…`, `prepare_…`,
-  `emit_…`). A program of `net` cannot call them, and `PublicCall` has none of them.
+  here, all of the `Stack` under the interface: `set_loopback` after the start, `advance_clock`,
+  `set_acquiring4`, `path_mtu`, `pull`, and those that take or build one frame (`deliver_frame…`,
+  `prepare_…`, `emit_…`, in `tx.rs`). A program of `net` cannot call them, and `PublicCall` has none of them.
 * That a call returns at all: that is `public_net_calls_return`.
 * That a run is infinite, or that a connection makes progress for ever: a run here is finite.
 * Why the permission to send from 0.0.0.0 was refused (`udpPermission`): no call reads the reason.
