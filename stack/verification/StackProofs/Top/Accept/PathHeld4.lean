@@ -9,7 +9,7 @@ In a stack at rest a path that waits (`PathWaits4`) has a source the host does n
 hop has no link address yet. -/
 
 open Aeneas.Std fictionet_layer_ip
-open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerTop
+open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerTop LinkLayerState LinkLayerTop
 
 set_option autoImplicit false
 
@@ -20,9 +20,12 @@ open StackGlue.Poll StackAcceptJoin
 variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
   {g : Program} {r : Records} {t : U64} {source destination : U32} {tos : U8}
 
-theorem path_held4 (stood : Stood o s n state m g r) (rest : AtRest state t.val)
+private theorem path_held4_read (stood : Stood o s n state m g r)
     (waits : PathWaits4 state.ifaceState.stack t source destination tos) :
-    Held s r False t.val ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ := by
+    let path : PathKey := ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩
+    NotHeld s r path.source ∨ (¬ ∃ hop, GoesTo s r t.val path hop) ∨
+      ∃ hop : U32, GoesTo s r t.val path (bytes4 hop) ∧
+        StillAsks state.ifaceState.stack.link hop t := by
   have ⟨holds, records⟩ := And.intro stood.with_.holds stood.with_.records
   obtain ⟨view, reads⟩ := IpReads.exists StackDriven.ipMem_laws state.ifaceState.stack.ip
   obtain ⟨st, run, recorded⟩ := stood.with_.reached.record_hop4 reads
@@ -33,15 +36,46 @@ theorem path_held4 (stood : Stood o s n state m g r) (rest : AtRest state t.val)
     exact ⟨st, run.any_start, here⟩
   rw [← holds.ip] at local_ hops
   cases held : view.holds4 source with
-  | false => exact .source (now_ (by simpa [natBytes, held] using local_))
+  | false => exact .inl (now_ (by simpa [natBytes, held] using local_))
   | true =>
     have hop := hops held t destination tos
     cases next : view.nextHop4 t source destination tos with
-    | none => exact .noHop (stood.no_hop (now_ (by simp [hop, next])))
+    | none => exact .inr (.inl (stood.no_hop (now_ (by simp [hop, next]))))
     | some address =>
-      refine .waits ⟨natBytes 4 address.val, now_ ((hop _).mpr ⟨address, next, rfl⟩), ?_⟩
-      rw [four_octets]
-      exact still_asked stood rest ((waits view address reads held next).resolve_right stood.link.over)
+      refine .inr (.inr ⟨address, ?_,
+        (waits view address reads held next).resolve_right stood.link.over⟩)
+      rw [← four_octets]
+      exact now_ ((hop _).mpr ⟨address, next, rfl⟩)
+
+theorem path_held4_cases (stood : Stood o s n state m g r) (rest : AtRest state t.val)
+    (waits : PathWaits4 state.ifaceState.stack t source destination tos) :
+    let path : PathKey := ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩
+    NotHeld s r path.source ∨ (¬ ∃ hop, GoesTo s r t.val path hop) ∨
+      ∃ hop : U32, GoesTo s r t.val path (bytes4 hop) ∧
+        (LinkWaits s r (bytes4 hop) ∨ NoRequestYet s r t.val (bytes4 hop)) := by
+  rcases path_held4_read stood waits with source | noHop | ⟨hop, goes, asks⟩
+  · exact .inl source
+  · exact .inr (.inl noHop)
+  · exact .inr (.inr ⟨hop, goes, still_asked stood rest asks⟩)
+
+/-- On bare IP, a waiting IPv4 path lacks its source or its next hop. -/
+theorem path_held4_bare (stood : Stood o s n state m g r) (rest : AtRest state t.val)
+    (bare : s.medium = .Ip) (waits : PathWaits4 state.ifaceState.stack t source destination tos) :
+    let path : PathKey := ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩
+    NotHeld s r path.source ∨ (¬ ∃ hop, GoesTo s r t.val path hop) := by
+  rcases path_held4_read stood waits with source | noHop | ⟨_, _, asks⟩
+  · exact .inl source
+  · exact .inr noHop
+  · exact ((stood.with_.reached.lower.bare_link (stood.medium.trans bare)).quiet.not_waits
+      (still_asked_waits stood rest asks)).elim
+
+theorem path_held4 (stood : Stood o s n state m g r) (rest : AtRest state t.val)
+    (waits : PathWaits4 state.ifaceState.stack t source destination tos) :
+    Held s r False t.val ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ := by
+  rcases path_held4_cases stood rest waits with source | noHop | ⟨hop, goes, held⟩
+  · exact .source source
+  · exact .noHop noHop
+  · exact .waits ⟨bytes4 hop, goes, held⟩
 
 #print axioms path_held4
 

@@ -12,7 +12,7 @@ Every IPv4 segment that TCP put off, at whatever time it did, waits for the next
 the records (`Stood.connection_held4`): its remote address is of a host outside (`Stood.away4`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open FictionetSpec.Ip.Host IpLayerTop LinkLayerTop
+open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerTop LinkLayerTop
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
@@ -76,14 +76,15 @@ theorem ends_of_one_family {nm : fictionet_interface_streams.tcp.TcpName}
   obtain ⟨net, is, -⟩ := each _ (TcpTop.open_now reads named now_).1
   exact ⟨net, is⟩
 
-/-- **A connection over IPv4 that is put off** is held, by the records. -/
-theorem Stood.connection_held4 (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
+/-- The IPv4 path read from a connection that is put off. -/
+theorem Stood.connection_path_waits4 (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
     (small : t.val < U64.max) {nm : fictionet_interface_streams.tcp.TcpName}
     {c : Inc fictionet_interface_datagrams.IcmpMessage} (current : ConnectionNow codeOffsets s r nm fun c' _ => c' = c)
     (put : TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst
       (tcpAtMtu state.sockets.tcp.host m.base.mtu) (tcpNameId nm))
     {source destination : U32} (from_ : c.pair.localSocket.address = .v4 source.bv)
-    (to_ : c.pair.remoteSocket.address = .v4 destination.bv) : Held s r False t.val (connectionPath r nm c) := by
+    (to_ : c.pair.remoteSocket.address = .v4 destination.bv) : ∃ tos, PathWaits4 state.ifaceState.stack t source destination tos ∧
+      connectionPath r nm c = ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ := by
   obtain ⟨_, _, _, named, reads, now_, -, rfl⟩ := current
   obtain ⟨named, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
   have rel := stood.with_.reached.tcp.1
@@ -100,11 +101,21 @@ theorem Stood.connection_held4 (stood : Stood codeOffsets s n state m g r) (rest
     obtain rfl := tcpNameId_inj same
     rw [octet, ← stood.services ⟨own, row.generation⟩ fun over => open_ (over row slot rfl), recordOf,
       stood.with_.records.tcpLog]
-  have held := path_held4 stood rest (waits _ _ rfl fun _ => away)
-  rw [service] at held
+  refine ⟨tos, waits _ _ rfl fun _ => away, ?_⟩
   unfold connectionPath
-  rw [from_, to_]
-  exact held
+  simp [from_, to_, service, pathOf, wireOf]
+
+/-- **A connection over IPv4 that is put off** is held, by the records. -/
+theorem Stood.connection_held4 (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
+    (small : t.val < U64.max) {nm : fictionet_interface_streams.tcp.TcpName}
+    {c : Inc fictionet_interface_datagrams.IcmpMessage} (current : ConnectionNow codeOffsets s r nm fun c' _ => c' = c)
+    (put : TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst
+      (tcpAtMtu state.sockets.tcp.host m.base.mtu) (tcpNameId nm))
+    {source destination : U32} (from_ : c.pair.localSocket.address = .v4 source.bv)
+    (to_ : c.pair.remoteSocket.address = .v4 destination.bv) : Held s r False t.val (connectionPath r nm c) := by
+  obtain ⟨_, waits, path⟩ := stood.connection_path_waits4 rest small current put from_ to_
+  rw [path]
+  exact path_held4 stood rest waits
 
 #print axioms Stood.segments_wait
 #print axioms Stood.connection_held4
