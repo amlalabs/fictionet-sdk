@@ -193,8 +193,11 @@ is, why, and whether it is meant to go away. Kinds are as in
   of this host's takes an empty place, else a failed resolution's, else the
   oldest idle `STALE` one; a send or message for a router on the
   Default Router List may take any non-router place (including `REACHABLE`,
-  `DELAY`, `PROBE`, or a cooling-down failed entry). Entries of routers on the
-  Default Router List are never evicted by another neighbor. Evicting an
+  `DELAY`, `PROBE`, or a cooling-down failed entry). The entry of a router on the
+  Default Router List is never evicted by another neighbor, unless its lookup
+  failed: then only the memory of the failure is in the place, and any claim may
+  take it. The next packet for that router starts a new lookup, whose
+  solicitations keep RetransTimer from the last one sent. Evicting an
   unresolved `INCOMPLETE` entry fails its resolution and queues one
   `AddressUnreachable` notice from the resolution reserve (refusing eviction if
   the reserve has no room).

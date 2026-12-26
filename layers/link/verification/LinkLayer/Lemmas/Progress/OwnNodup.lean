@@ -288,10 +288,8 @@ theorem step_ownNodup {c : _root_.Link.Calls.Config}
     obtain ⟨m, hstep⟩ := hstep
     have hb := hstep.body
     cases cl with
-    | peer =>
+    | peer | send =>
       rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> nodup_same h
-    | send =>
-      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> nodup_same h
     | router =>
       rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> nodup_same h
   | retargetNa _ _ =>

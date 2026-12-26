@@ -254,7 +254,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd.setEntry t a none false with missedDeadline := m } }
   | .evict t claim a, q' => q.arp.clock ≤ t ∧ c.allowClaimEviction = true ∧
-      (q.nd.routers a).isNone = true ∧ claim.Allowed q.nd a ∧
+      ((q.nd.routers a).isNone = true ∨ q.nd.cache a = none) ∧ claim.Allowed q.nd a ∧
       ∃ m, missedAt c q.nd t m ∧
       claim.Removes c q t a m q'
   | .collectDest d, q' => q' = { q with nd := { q.nd with dest := q.nd.dest.collect d } }

@@ -343,7 +343,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                   refine LinkStep.evict_iff.mpr ⟨m_ev, {
                     clock_le := by rw [hqb_keep.arp, inv.clock_eq]
                     enabled := inv.allowClaimEviction_eq
-                    not_router := hnot_router
+                    vacant := .inl hnot_router
                     claim_allowed := claimAllowed
                     missed := hm_ev
                     body := ?_ }⟩
@@ -351,8 +351,8 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                       (q_base.nd.failedUntil (ip6Of before.address)).isSome = true ∧ q_col = q_col :=
                     ⟨hbef_q_none, by rw [hcd_some]; rfl, rfl⟩
                   cases hcl : claim with
-                  | Peer => exact Or.inr freed
-                  | Send | Router => exact Or.inr (Or.inr freed)
+                  | Peer | Send => exact Or.inr freed
+                  | Router => exact Or.inr (Or.inr freed)
                 have hns_b := hns_bound_note s3 rfl
                 refine ⟨s3, [.evict s.now.val (readEvictClaim (ip6Of address) claim) (ip6Of before.address)], q_col,
                   .note rfl hbnz hgive hnote, rfl, h12.hs2_ulen, le_refl _, Or.inl ⟨rfl, rfl⟩,
@@ -427,7 +427,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                   refine LinkStep.evict_iff.mpr ⟨m_ev, {
                     clock_le := by rw [hqb_keep.arp, inv.clock_eq]
                     enabled := inv.allowClaimEviction_eq
-                    not_router := hnot_router
+                    vacant := .inl hnot_router
                     claim_allowed := claimAllowed
                     missed := hm_ev
                     body := ?_ }⟩
@@ -487,7 +487,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                     ⟨_, hbef_ne_ip, Or.inl ⟨_, rfl⟩⟩, LinkStep.evict_iff.mpr ⟨m_ev, {
                     clock_le := by rw [hqb_keep.arp, inv.clock_eq]
                     enabled := inv.allowClaimEviction_eq
-                    not_router := hnot_router
+                    vacant := .inl hnot_router
                     claim_allowed := claimAllowed
                     missed := hm_ev
                     body := ?_ }⟩⟩

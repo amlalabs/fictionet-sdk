@@ -716,8 +716,7 @@ theorem step_evict_dadRefused {c : _root_.Link.Calls.Config} {q q'' : _root_.Lin
     q''.nd.dadRefused = q.nd.dadRefused := by
   replace h := LinkStep.evict_iff.mp h; obtain ⟨m, h⟩ := h; have hb := h.body
   cases claim with
-  | peer => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
-  | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+  | peer | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
   | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
 
 theorem step_retargetNa_dadRefused {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.Calls.State}
