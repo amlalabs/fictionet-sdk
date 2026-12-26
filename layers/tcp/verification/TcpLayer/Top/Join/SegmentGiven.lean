@@ -28,9 +28,8 @@ theorem given_of_unit {config : memory.Config} {deviceMtu : U32} {key : Std.Arra
   | base e =>
     refine ⟨e, List.mem_flatMap.mpr ⟨_, inside, List.mem_singleton_self e⟩, fun limited => ?_,
       List.mem_filterMap.mpr ⟨d, gives, ?_⟩⟩
-    · cases e <;> first
-        | cases limited
-        | cases below ▸ List.mem_flatMap.mpr ⟨_, inside, List.mem_singleton_self _⟩
+    · cases e <;> cases limited <;>
+      cases below ▸ List.mem_flatMap.mpr ⟨_, inside, List.mem_singleton_self _⟩
     · cases d with
       | reply => obtain ⟨rfl, rfl, -, -, rfl⟩ := read; rfl
       | conn _ _ x =>

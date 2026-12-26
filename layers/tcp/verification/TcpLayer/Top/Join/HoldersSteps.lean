@@ -69,7 +69,7 @@ theorem RunsKept.of_prepare (laws : TcpStorageLaws mem) {now : U64} {header}
 
 theorem RunsKept.of_unblocked (laws : TcpStorageLaws mem)
     (run : (tcpTakes mem).LayerInst.unblocked before = ok after) : RunsKept mem before after :=
-  RowsKept.fronts (.of_unblocked laws .refl .of_walk run)
+  RowsKept.fronts (RowsRel.of_unblocked laws .refl .of_walk run)
 
 theorem RunsKept.of_failed (laws : TcpStorageLaws mem) {now token : U64}
     (run : (tcpTakes mem).LayerInst.failed_v6 before now token = ok after) : RunsKept mem before after := by
