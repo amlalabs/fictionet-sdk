@@ -28,6 +28,6 @@ theorem apply6_mark {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O
     discovery.Link.apply6 mem (Link.mk f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 d f26 f27) now address after1 actions confirmed = (apply6N mem (Link.mk f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 .Never f26 f27) now address after1 actions confirmed >>= fun r => ok (withMark d r)) := by
   unfold apply6N
   obtain ⟨routers, solicit, queued⟩ := actions
-  cases after1 <;> cases routers <;> mark_free_lite [Bool.false_eq_true, claimOf_mark, failResolution6_mark, finishApply6_mark, forget6_mark, giveUpPlace_mark, noteNsEvicted_mark, removeRouter_mark, LinkEffect.resolution_for_eq, discovery.Link.apply6]
+  cases after1 <;> cases routers <;> mark_free_lite [Bool.false_eq_true, claimOf_mark, failResolution6_mark, finishApply6_mark, forget6_mark, giveUpPlace_mark, noteNsEvicted_mark, removeRouter_mark, discovery.Link.apply6]
 
 end LinkMarkFree

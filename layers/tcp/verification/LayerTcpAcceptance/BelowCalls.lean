@@ -77,12 +77,9 @@ variable {cs : Nat → List (Inc Msg)} {l : List TcpSettleEv} {nm : Nat} {c : Tc
 theorem Waiting.last {token : Nat} (waits : Waiting cs l nm token) :
     LastWait (project l) nm token ∧ (recordAt cs (toHostLog (project l)) nm).tcbs ≠ [] := by
   obtain ⟨before, after, split, noWait, noFail, noSent, open_⟩ := waits
-  refine ⟨⟨before, after, split, noWait, noFail, ?_⟩, ?_⟩
-  · intro refused
-    obtain ⟨x, tx, more, member, sent⟩ := refused.sent
-    exact noSent x tx more member sent
-  · rw [split]
-    exact open_ after [] (List.append_nil _).symm
+  refine ⟨⟨before, after, split, noWait, noFail, fun ⟨x, tx, more, member, sent⟩ => noSent x tx more member sent⟩, ?_⟩
+  rw [split]
+  exact open_ after [] (List.append_nil _).symm
 
 theorem row_of_waiting
     (given : GivesRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h) (reads : Reads c l cs)
@@ -93,8 +90,8 @@ theorem row_of_waiting
   obtain ⟨last, open_⟩ := waits.last
   exact held.row base.toRel reads.tags last open_
 
-/-- An open connection whose last segment that did not go waited for `token` is told that the lookup failed, if
-its reports are on: also if it sent since (`LastWait`). Its settings are the same in every reading. -/
+/-- An open connection whose last segment did not go for want of `token` is told that the lookup failed, if its
+reports are on. Its settings are the same in every reading. -/
 theorem told_of_lastWait (given : GivesRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h)
     (reads : Reads c l cs) {told : List Nat} (from_ : ToldFrom mem s token told) {last : Inc Msg}
     (wait : LastWait (project l) nm token.val) (open_ : (recordAt cs (toHostLog (project l)) nm).tcbs ≠ [])

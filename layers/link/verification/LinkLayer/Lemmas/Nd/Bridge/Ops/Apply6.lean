@@ -171,29 +171,15 @@ private theorem apply6_existing_not_expired_gen {s s' : ArrayLink} {now : U64} {
       exact (Nat.lt_irrefl 8) within
     cases rest with
     | full missing _ _ => exact (found missing).elim
-    | exhaustedFresh missing _ _ _ _ _ _ _ => exact (found missing).elim
     | evictRefused missing _ _ _ _ _ _ _ _ _ => exact (found missing).elim
     | fresh missing _ _ _ _ => exact (found missing).elim
-    | @exhaustedUpdate _ sl old same _ _ _ _ exhausted =>
-      have incomplete : en.reach = .Incomplete := by
-        by_contra different
-        have allowed := (LinkEffect.apply6Exhausted_eq_false s.resolution_serial en.reach
-          (LinkEffect.apply6Moved false old same)).2 (fun equal => (different equal).elim)
-        rw [allowed] at exhausted
-        cases exhausted
-      exact ⟨rfl, rfl, pl.val, within, fun _ _ _ => rfl, present, before, beforeRead,
-        unchanged incomplete pl before settle.place beforeRead⟩
     | update _ place =>
-      have resolvedState := LinkEffect.resolution_for_state _ place.allocation
-      rw [place.evict.eq_of_held] at resolvedState
       have post := LinkLayerResCap.finish_apply6_cache_update place.finish
-      have cache := congrArg (fun j : ArrayLink => j.nd.cache) resolvedState
-      have oldClock := congrArg (fun j : ArrayLink => j.now) resolvedState
-      have oldRetrans := congrArg (fun j : ArrayLink => j.nd.retrans_ms) resolvedState
-      refine ⟨post.keeps.now.trans oldClock, post.keeps.nd_retrans_ms.trans oldRetrans,
+      rw [place.evict.eq_of_held] at post
+      refine ⟨post.keeps.now, post.keeps.nd_retrans_ms,
         pl.val, within, fun j _ neq => ?_, present, _,
         by rw [post.cache_set, List.getElem?_set_self (by rw [cache_len_8]; exact post.at_lt)], ?_⟩
-      · rw [post.cache_set, List.getElem?_set_ne (Ne.symm neq), cache]
+      · rw [post.cache_set, List.getElem?_set_ne (Ne.symm neq)]
       · intro _ _ _ _ probe quiet _
         rcases hgood with notProbe | unicast
         · exact (notProbe probe).elim

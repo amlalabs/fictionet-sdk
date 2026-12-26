@@ -92,8 +92,8 @@ theorem offer_tail_held_timers_spec
     ∃ persist wake : U64,
       output.Conn.hold mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.owesNothing row) (effNow s now) =
-        ok { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.timers with persist := persist, wake := wake } } ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } (effNow s now) =
+        ok { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } ∧
       wake.val = min row.timers.retransmit.val
         (min row.timers.ack.val (min row.timers.time_wait.val (min persist.val row.timers.idle.val))) ∧
       (persist ≠ seq.FAR → ∃ armedAt, armedAt ≤ (effNow s now).val ∧
@@ -106,7 +106,6 @@ theorem offer_tail_held_timers_spec
         { s with
           rows := back (some { row with
             owes := false,
-            incarnation.wait_v6 := 0#u128,
             incarnation.timers := { row.timers with persist := persist, wake := wake } }),
           clock := effNow s now }) ∧
       (persist ≠ seq.FAR → ¬ (row.send.max = row.send.una ∧ TcpLayerTopTimersWaits.Waits row) →
@@ -114,10 +113,10 @@ theorem offer_tail_held_timers_spec
         persist = core.num.U64.saturating_add (effNow s now) 1#u64 ∧
         ∃ room, output.Conn.ts_byte_room mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.owesNothing row) = ok room ∧
+          mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } = ok room ∧
           (room = 0#u64 ∨ room < row.agreed.send_mss)) ∧
       PersistWake (effNow s now)
-        { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.timers with persist := persist, wake := wake } } ∧
+        { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } ∧
       (∀ (lwB : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst)
         (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -125,12 +124,12 @@ theorem offer_tail_held_timers_spec
         {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg},
         RowMatchesInc deviceMtu lwB lwE l nm row inc →
         RowMatchesInc deviceMtu lwB lwE l nm
-          { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.timers with persist := persist, wake := wake } } inc) ∧
+          { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } inc) ∧
       (TcpLayerTopTimersPlan.StampSpent row → persist.val ≤ (effNow s now).val + 1) := by
   obtain ⟨persist, wake, holding, wakeTime, floor, armed, timestamp, spentWake⟩ :=
     TcpLayerTopTimersEmitRow.hold_spec_with_timestamp_wake mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.owesNothing row) (effNow s now)
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } (effNow s now)
       previousFloor retransmitFloor rtoPositive
   refine ⟨persist, wake, holding, wakeTime, floor, armed,
     offer_tail_held_spec mem s at_ now initial row back seats owes noReset atTime syn selected settled planned holding,

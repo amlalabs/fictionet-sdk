@@ -79,7 +79,7 @@ theorem row_matches_clear_owes
     {laws : TcpStorageLaws mem} {l : List (CallsEv Msg)}
     {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc) :
-    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm (TcpEffect.owesNothing row) inc := by
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm { row with owes := false } inc := by
   cases matched
   constructor <;> assumption
 

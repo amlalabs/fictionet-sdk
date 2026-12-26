@@ -508,7 +508,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
             cases b_p with
             | true =>
               simp only [↓reduceIte] at ht_p
-              have hr3_eq : row3 = { planned with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := t_p } :=
+              have hr3_eq : row3 = { planned with owes := false, incarnation.timers := t_p } :=
                 (Prod.mk.inj (Prod.mk.inj (ok_inj hfinal)).2).1.symm
               obtain ⟨htp_eq, htp_wake⟩ := TcpEffect.settle_wake _ t_p ht_p
               refine ⟨by rw [hr3_eq], fun hlt => ?_, fun hlt hne => ?_⟩
@@ -524,7 +524,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
             | false =>
               simp only [Bool.false_eq_true, ↓reduceIte] at ht_p
               obtain rfl := ok_inj ht_p
-              have hr3_eq : row3 = TcpEffect.owesNothing planned :=
+              have hr3_eq : row3 = { planned with owes := false } :=
                 (Prod.mk.inj (Prod.mk.inj (ok_inj hfinal)).2).1.symm
               have hpers_gt : eff.val < seq.FAR.val → eff.val < planned.incarnation.timers.persist.val := by
                 intro hlt
@@ -564,7 +564,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
     have hhp := hold_quiet_timers
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      eff eff2 (TcpEffect.owesNothing row_p) row3
+      eff eff2 { row_p with owes := false } row3
       heff2_ge
       (hrto1 hft_p) hack1
       (fun hlt => by

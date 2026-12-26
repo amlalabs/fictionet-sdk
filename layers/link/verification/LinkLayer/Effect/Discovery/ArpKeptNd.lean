@@ -62,9 +62,7 @@ theorem apply6_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
     | forget _ forgotten => exact routerStep.trans (forget6_step_kept forgotten)
     | evictRefused _ _ _ _ _ _ _ _ _ giveUp => exact routerStep.trans (give_up_place_step_kept giveUp)
     | fresh _ _ _ _ place | update _ place =>
-      have finished := finish_apply6_step_kept place.finish
-      rw [LinkEffect.resolution_for_state Mem place.allocation] at finished
-      exact (routerStep.trans (evictionKept place.evict)).trans finished.after
+      exact (routerStep.trans (evictionKept place.evict)).trans (finish_apply6_step_kept place.finish).after
 
 theorem unsendable6_step_kept {s s' : ArrayLink} {now : U64} {place : Usize}
     (h : discovery.Link.unsendable6 Mem s now place = ok s') : StepKept s s' := by

@@ -89,8 +89,8 @@ theorem slotInv_planned_nothing
       row.send_buffer.len = 0#usize)
     (records : HasFourTuple row.state → ∃ last,
       TcpLayerTopRowRecovery.RowRecovery row last ∧ TcpLayerTopRowReads.RowReads deviceMtu row last) :
-    SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i (TcpEffect.owesNothing row) := by
-  have hback : ∀ inc, ActiveAt deviceMtu laws cs l i (TcpEffect.owesNothing row) inc →
+    SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i { row with owes := false } := by
+  have hback : ∀ inc, ActiveAt deviceMtu laws cs l i { row with owes := false } inc →
       ActiveAt deviceMtu laws cs l i row inc := fun inc ha =>
     TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha rfl rfl
   have ackQuiet := plan_nothing_no_ack mem row nothing
@@ -108,12 +108,12 @@ theorem slotInv_planned_nothing
     rw [← same] at upper
     exact UScalar.eq_of_val_eq (Nat.le_antisymm upper lower)
   have deferredReady : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      RowReadyOrDeferred (TcpEffect.owesNothing row) := Or.inr
+      RowReadyOrDeferred { row with owes := false } := Or.inr
   have retransmitProgress {inc : Inc Msg} (live : ActiveAt deviceMtu laws cs l i row inc)
       (four : HasFourTuple row.state) (outstanding : row.send.una.val < row.send.max.val) :
-      RowReadyOrDeferred (TcpEffect.owesNothing row) ∨
+      RowReadyOrDeferred { row with owes := false } ∨
         row.timers.retransmit ≠ seq.FAR ∨
-        RtoProgressClock (TcpEffect.owesNothing row) clk := by
+        RtoProgressClock { row with owes := false } clk := by
     cases held : row.ecn.timer_hold
     · exact (rto four held outstanding).imp deferredReady (fun h => h.imp id Or.inl)
     · by_cases far : row.timers.retransmit = seq.FAR
@@ -124,7 +124,7 @@ theorem slotInv_planned_nothing
   have persistProgress (inc : Inc Msg) (live : ActiveAt deviceMtu laws cs l i row inc)
       (four : HasFourTuple row.state) (same : row.send.next = row.send.una)
       (buffered : 0 < row.send_buffer.len.val) :
-      RowReadyOrDeferred (TcpEffect.owesNothing row) ∨
+      RowReadyOrDeferred { row with owes := false } ∨
         row.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val := by
     by_cases tw : row.state = .TimeWait
     · rw [emptyTimeWait inc live tw] at buffered
@@ -290,7 +290,7 @@ theorem offer_tail_planned_nothing_records
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
     (records : HasFourTuple row.state → ∃ last,
       TcpLayerTopRowRecovery.RowRecovery row last ∧ TcpLayerTopRowReads.RowReads deviceMtu row last) :
-    let after := { s with rows := back (some (TcpEffect.owesNothing row)) }
+    let after := { s with rows := back (some { row with owes := false }) }
     offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (none, after) ∧
     TcpTopRel mem laws config key cookieKey deviceMtu after l h ∧
     RowsInv mem laws config key cookieKey deviceMtu after cs l ∧
@@ -300,7 +300,7 @@ theorem offer_tail_planned_nothing_records
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
   dsimp only
-  have update := offer_slot_update mem (laws := laws) (row := TcpEffect.owesNothing row) mutable
+  have update := offer_slot_update mem (laws := laws) (row := { row with owes := false }) mutable
   obtain ⟨relation', rows', notBefore', due'⟩ :=
     TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records relation reads rows notBefore due slot update
       (fun yes => yes) (fun yes => yes) rfl rfl rfl rfl rfl rfl rfl rfl

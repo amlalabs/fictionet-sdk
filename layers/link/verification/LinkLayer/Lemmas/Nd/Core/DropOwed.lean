@@ -138,7 +138,7 @@ structure FailResolution6RoomPost (s : ArrayLink) (now : U64) (address : U128) (
   due : s'.due = (if dl < s.due then dl else s.due)
   len_eq : s'.owed_up_len.val = s.owed_up_len.val + 1
   up_ring : ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32 =
-      ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [OwedUp.Unreachable address n.resolution]
+      ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [OwedUp.Unreachable address]
   owed_start_lt : s'.owed_start.val < 8
   owed_len_le : s'.owed_len.val ≤ s.owed_len.val
   owed_ring : ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =

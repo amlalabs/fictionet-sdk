@@ -52,9 +52,6 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
     (observed : Bool)
     (hquiet : observed = false → ∀ row ∈ s.nd.cache.val, row.address = address →
       row.failed = true → row.deadline.val ≤ s.now.val)
-    (resolution : ∀ en, after1 = some en → en.reach = .Incomplete →
-      s.resolution_serial ≠ core.num.U64.MAX ∨
-        ∃ row ∈ s.nd.cache.val, row.address = address ∧ row.failed = false ∧ row.entry.reach = .Incomplete)
     (hkeep : actions.routers = .Keep := by first | rfl | simp [LinkEffect.no_actions_eq] | simp_all) :
     let q_base := apply6QBase s q address after1 actions confirmed m observed
     ∃ s' es q',
@@ -79,9 +76,7 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
   | none =>
     obtain ⟨s', es, q', hrun, hshape, hpost, hruns, rfl, hinv'⟩ :=
       apply6_none_branch inv address actions confirmed m hm haddr_nz hsol_reach h12 observed hquiet
-    have serialFrame : s'.resolution_serial = s.resolution_serial :=
-      by conv_lhs => rw [hshape]
-    exact ⟨s', [], q', hrun, by rw [serialFrame]; exact hshape, hpost, Or.inl hruns, by simp, ⟨(fun _ h => by cases h), by simp⟩, hinv'⟩
+    exact ⟨s', [], q', hrun, hshape, hpost, Or.inl hruns, by simp, ⟨(fun _ h => by cases h), by simp⟩, hinv'⟩
   | some en =>
     by_cases hfresh : h12.at0 = 8#usize
     · have h08 : h12.at0.val = 8 := by rw [hfresh]; rfl

@@ -49,7 +49,6 @@ def Part.Same : Part → Link M A N O N6 R6 D6 W OU → Link M A N O N6 R6 D6 W 
   | .neighbourHint, s, s' => s'.neighbour_hint = s.neighbour_hint
   | .keepMs, s, s' => s'.keep_ms = s.keep_ms
   | .unreachableMs, s, s' => s'.unreachable_ms = s.unreachable_ms
-  | s, s' => s'.resolution_serial = s.resolution_serial
   | .owed, s, s' => s'.owed = s.owed
   | .owedStart, s, s' => s'.owed_start = s.owed_start
   | .owedLen, s, s' => s'.owed_len = s.owed_len

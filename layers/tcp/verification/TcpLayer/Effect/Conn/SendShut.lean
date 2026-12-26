@@ -1,4 +1,3 @@
-import TcpLayer.Effect.Conn.OwesNothing
 import TcpLayer.Effect.Seq.Max64
 
 /-! # What a step keeps of who holds a row
@@ -6,8 +5,8 @@ import TcpLayer.Effect.Seq.Max64
 `waiter row` says whose row it is. `SendShut row` says that no SEND can begin on it: it is
 CLOSED, or its FIN is queued or sent. Only an OPEN opens the send side again: the other
 functions that clear the FIN close the row, or return to LISTEN a row with no FIN, or accept a
-SYN in LISTEN. `Keeps next row` says that a step keeps the first, except that a step may
-end its wait for an IPv6 address, never undoes the second, leaves a CLOSED row
+SYN in LISTEN. `Keeps next row` says that a step keeps the first, except that a step that closes
+the row ends its wait for an IPv6 address, never undoes the second, leaves a CLOSED row
 CLOSED, with nothing unread if it had nothing unread, leaves nothing to send on a row in LISTEN
 (`ListenEmpty`), moves neither RCV.NXT nor the right edge of the receive window back once the row is past
 the handshake (`Synchronized`), unless it closes the row, and does not move the start of the receive ring up: only a
@@ -103,8 +102,12 @@ if `row` was, with nothing unread if `row` had nothing unread. In LISTEN it has 
 structure HolderKept (next row : Holder) : Prop where
   generation : next.1.1 = row.1.1
   orphaned : next.1.2.2 = row.1.2.2
-  /-- The row waits as before, or for nothing: a wait ends with the segment it was for. -/
-  waits : next.1.2.1 = 0#u128 ∨ next.1.2.1 = row.1.2.1
+  /-- A row the step leaves open waits as before. -/
+  waits : next.2.1 ≠ .Closed → next.1.2.1 = row.1.2.1
+  /-- A row the step closed waits for nothing (`Conn::close_row`); one it found CLOSED and did
+  not close again is as it was. -/
+  ended : next.2.1 = .Closed →
+    next.1.2.1 = 0#u128 ∨ (row.2.1 = .Closed ∧ next.1.2.1 = row.1.2.1)
   shut : sendShut row.2.1 row.2.2.1 → sendShut next.2.1 next.2.2.1
   closed : row.2.1 = .Closed → next.2.1 = .Closed
   /-- No text comes to a CLOSED row. -/
@@ -121,14 +124,20 @@ structure HolderKept (next row : Holder) : Prop where
 abbrev Keeps (next row : conn.Conn B E) : Prop := HolderKept (holder next) (holder row)
 
 theorem HolderKept.refl (row : Holder) : HolderKept row row :=
-  ⟨rfl, rfl, .inr rfl, id, id, fun _ => id, id,
+  ⟨rfl, rfl, fun _ => rfl, fun closed => .inr ⟨closed, rfl⟩, id, id, fun _ => id, id,
     fun past => .inr ⟨past, le_refl _⟩, le_rfl⟩
 
 theorem HolderKept.trans {last mid row : Holder} (late : HolderKept last mid) (early : HolderKept mid row) :
     HolderKept last row :=
   { generation := late.generation.trans early.generation
     orphaned := late.orphaned.trans early.orphaned
-    waits := late.waits.elim .inl fun same => early.waits.imp same.trans same.trans
+    waits := fun live =>
+      (late.waits live).trans (early.waits fun closed => live (late.closed closed))
+    ended := fun closed => by
+      rcases late.ended closed with gone | ⟨midClosed, last⟩
+      · exact .inl gone
+      · rw [last]
+        exact early.ended midClosed
     shut := fun over => late.shut (early.shut over)
     closed := fun closed => late.closed (early.closed closed)
     drained := fun closed empty => late.drained (early.closed closed) (early.drained closed empty)
@@ -139,15 +148,14 @@ theorem HolderKept.trans {last mid row : Holder} (late : HolderKept last mid) (e
 
 /-- A row that still waits after the step waited for the same address before it. -/
 theorem HolderKept.same_wait {next row : Holder} (kept : HolderKept next row) (waiting : next.1.2.1 ≠ 0#u128) :
-    next.1.2.1 = row.1.2.1 := kept.waits.resolve_left waiting
+    next.1.2.1 = row.1.2.1 := by
+  by_cases closed : next.2.1 = .Closed
+  · exact ((kept.ended closed).resolve_left waiting).2
+  · exact kept.waits closed
 
 theorem Keeps.of_eq {next row : conn.Conn B E} (same : next = row) : Keeps next row := by
   rw [same]
   exact .refl _
-
-/-- A row that owes no segment afterwards waits for nothing. -/
-theorem Keeps.owes_nothing {next row : conn.Conn B E} (kept : Keeps next row) : Keeps (owesNothing next) row :=
-  { kept with waits := .inl rfl }
 
 /-- The step leaves the start of the receive ring, or clears the ring. -/
 macro "keeps_front" : tactic => `(tactic| first | exact le_rfl | exact Nat.zero_le _)
@@ -160,7 +168,8 @@ theorem Keeps.of_state {next row : conn.Conn B E} (waiter : waiter next = waiter
     (sent : row.incarnation.state = .Listen → row.send_buffer.len = 0#usize → next.send_buffer.len = 0#usize)
     (forward : received row ≤ received next)
     (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row :=
-  ⟨congrArg (·.1) waiter, congrArg (·.2.2) waiter, .inr (congrArg (·.2.1) waiter), shut, state.trans, fun _ => drained,
+  ⟨congrArg (·.1) waiter, congrArg (·.2.2) waiter, fun _ => congrArg (·.2.1) waiter,
+    fun closed => .inr ⟨state.symm.trans closed, congrArg (·.2.1) waiter⟩, shut, state.trans, fun _ => drained,
     fun empty now => sent (state.symm.trans now) (empty (state.symm.trans now)),
     fun past => .inr ⟨state.symm.subst (motive := Synchronized) past, forward⟩, front⟩
 
@@ -176,20 +185,21 @@ theorem Keeps.of_same {next row : conn.Conn B E} (waiter : waiter next = waiter 
 
 /-- A step that leaves an open row open. -/
 theorem Keeps.of_open {next row : conn.Conn B E} (waiter : waiter next = waiter row)
-    (live : row.incarnation.state ≠ .Closed)
+    (live : row.incarnation.state ≠ .Closed) (opened : next.incarnation.state ≠ .Closed)
     (shut : SendShut row → SendShut next) (listening : ListenEmpty row → ListenEmpty next)
     (forward : Synchronized row.incarnation.state →
       Synchronized next.incarnation.state ∧ received row ≤ received next)
     (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row :=
-  ⟨congrArg (·.1) waiter, congrArg (·.2.2) waiter, .inr (congrArg (·.2.1) waiter), shut, fun closed => (live closed).elim,
+  ⟨congrArg (·.1) waiter, congrArg (·.2.2) waiter, fun _ => congrArg (·.2.1) waiter,
+    fun closed => (opened closed).elim, shut, fun closed => (live closed).elim,
     fun closed => (live closed).elim, listening, .inr ∘ forward, front⟩
 
 /-- A step from a row before the handshake is over, whose send side is not over. -/
 theorem Keeps.of_unshut {next row : conn.Conn B E} (waiter : waiter next = waiter row)
-    (begins : ¬ SendShut row)
+    (opened : next.incarnation.state ≠ .Closed) (begins : ¬ SendShut row)
     (early : ¬ Synchronized row.incarnation.state) (listening : ListenEmpty next)
     (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row :=
-  .of_open waiter (fun closed => begins (.inl closed)) (fun over => (begins over).elim) (fun _ => listening)
+  .of_open waiter (fun closed => begins (.inl closed)) opened (fun over => (begins over).elim) (fun _ => listening)
     (fun past => (early past).elim) front
 
 /-- A step that closes the row: the wait of its connection ends. -/
@@ -198,18 +208,18 @@ theorem Keeps.of_closed {next row : conn.Conn B E}
     (closed : next.incarnation.state = .Closed) (gone : next.incarnation.wait_v6 = 0#u128)
     (drained : row.recv_buffer.len = 0#usize → next.recv_buffer.len = 0#usize)
     (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row :=
-  ⟨generation, orphaned, .inl gone, fun _ => .inl closed,
+  ⟨generation, orphaned, fun live => (live closed).elim, fun _ => .inl gone, fun _ => .inl closed,
     fun _ => closed, fun _ => drained, fun _ now => (nomatch closed.symm.trans now), fun _ => .inl closed, front⟩
 
 /-- A step of a row that is not CLOSED to a state past LISTEN, with its FIN. -/
 theorem Keeps.of_live {next row : conn.Conn B E} (waiter : waiter next = waiter row)
-    (live : row.incarnation.state ≠ .Closed)
+    (live : row.incarnation.state ≠ .Closed) (opened : next.incarnation.state ≠ .Closed)
     (past : next.incarnation.state ≠ .Listen)
     (fin : next.incarnation.send.fin = row.incarnation.send.fin)
     (forward : Synchronized row.incarnation.state →
       Synchronized next.incarnation.state ∧ received row ≤ received next)
     (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row :=
-  .of_open waiter live
+  .of_open waiter live opened
     (fun over => .inr ⟨past, fun none => ((over.resolve_left live).2 (fin.symm.trans none))⟩)
     (fun _ listening => (past listening).elim) forward front
 
@@ -221,7 +231,7 @@ theorem Keeps.of_opening {next row : conn.Conn B E} (waiter : waiter next = wait
     (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row := by
   have live : row.incarnation.state ≠ .Closed ∧ row.incarnation.state ≠ .Listen := by
     rcases opening with now | now <;> rw [now] <;> exact ⟨nofun, nofun⟩
-  exact .of_live waiter live.1 (state ▸ live.2) fin
+  exact .of_live waiter live.1 (state ▸ live.1) (state ▸ live.2) fin
     (fun past => (opening.elim past.2.2.1 past.2.2.2).elim) front
 
 /-- Text for a row that was not CLOSED: what the receive buffer of `next` holds is free. -/
@@ -233,7 +243,9 @@ theorem Keeps.of_text {next mid row : conn.Conn B E} (live : row.incarnation.sta
     (front : next.recv_buffer.start.val ≤ mid.recv_buffer.start.val := by keeps_front) : Keeps next row where
   generation := (congrArg (·.1) same).trans kept.generation
   orphaned := (congrArg (·.2.2) same).trans kept.orphaned
-  waits := kept.waits.imp (congrArg (·.2.1) same).trans (congrArg (·.2.1) same).trans
+  waits opened := (congrArg (·.2.1) same).trans (kept.waits fun closed => opened (state.trans closed))
+  ended closed := (kept.ended (state.symm.trans closed)).imp (congrArg (·.2.1) same).trans
+    fun was => (live was.1).elim
   shut over := by
     show sendShut next.incarnation.state next.incarnation.send.fin
     rw [state, fin]
@@ -258,7 +270,7 @@ macro "keeps_row" : tactic =>
     | exact HolderKept.refl _
     | exact TcpEffect.Keeps.of_same rfl rfl rfl id (fun _ => id) (le_refl _)
     | exact TcpEffect.Keeps.of_closed rfl rfl rfl rfl id
-    | (refine TcpEffect.Keeps.of_open rfl ?_ ?_ ?_ ?_ <;>
+    | (refine TcpEffect.Keeps.of_open rfl ?_ ?_ ?_ ?_ ?_ <;>
         simp_all [TcpEffect.SendShut, TcpEffect.sendShut, TcpEffect.ListenEmpty, TcpEffect.Synchronized,
           TcpEffect.received]))
 

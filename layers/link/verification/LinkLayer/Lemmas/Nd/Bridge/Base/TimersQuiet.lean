@@ -66,9 +66,6 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
         state_frame_rest
         case owedNdRel =>
           rw [hs'_eq]; exact inv.owed_nd_rel
-        case cacheTokens =>
-          rw [hc_val]
-          exact cacheTokens_set _ _ _ inv.cache_tokens (fun nonzero => (nonzero (by simp [LinkEffect.no_neighbour6_eq])).elim)
         case cacheNodup =>
           intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
           rw [hc_val] at hn1 hn2
@@ -304,7 +301,6 @@ structure TimersQuiescentFullPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
   run : discovery.Link.timers Mem s s.now = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, LinkLayerNdRecv.SilentAt c s.now.val e)
-  serial_eq : s'.resolution_serial = s.resolution_serial
   now_eq : s'.now = s.now
   addresses_len_eq : s'.addresses_len = s.addresses_len
   neighbours_eq : s'.neighbours = s.neighbours
@@ -407,7 +403,6 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
   refine ⟨s', es, q', { run := htim,
                         runs := hruns,
                         silent := hsil,
-                        serial_eq := timers_post.serial_eq,
                         now_eq := hnow',
                         addresses_len_eq := halen,
                         neighbours_eq := hnb,

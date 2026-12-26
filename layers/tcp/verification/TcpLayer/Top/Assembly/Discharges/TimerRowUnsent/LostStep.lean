@@ -113,7 +113,7 @@ theorem lost_unsent_step
           (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
-        TcpLayerTopTimersRowUnsentCond.RefusedIn (slotRecordId at_ row) es' ∧
+        TcpLayerTopTimersRowUnsentCond.SentIn (slotRecordId at_ row) es' ∧
         TcpLayerTopTimersRowUnsentCond.LossesDue es' := by
   intro r
   have rel := H.toRel

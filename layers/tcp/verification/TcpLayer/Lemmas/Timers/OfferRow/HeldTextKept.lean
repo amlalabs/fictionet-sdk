@@ -125,7 +125,7 @@ theorem textKept_held {persist wake : U64} {inc : Inc Msg}
     (floor : TcpLayerTopRowReads.CwndFloor row) (mssPos : TcpLayerTopRowReads.MssPos row)
     (held : TcpLayerTopTimersWake.planOf mem row = ok .Held) (atTime : row.now = clock)
     (wakes : TcpLayerTopTimersPlan.StampSpent row → persist.val ≤ clock.val + 1) :
-    TextKept { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.timers with persist := persist, wake := wake } } :=
+    TextKept { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } :=
   fun _ acked una text window noHold mayGo =>
     have spent := stampSpent_of_held reads slot active floor mssPos held acked una text window noHold mayGo
     .inr ⟨spent.full.1, spent.full.2.2, (wakes spent).trans

@@ -298,10 +298,10 @@ theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
   | Held =>
     obtain ⟨row_h, hhold, hplan⟩ := bind_ok_inv hplan
     obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan)
-    match (TcpEffect.hold_effect _ _ _ _ (TcpEffect.owesNothing waited) now _).mp hhold with
+    match (TcpEffect.hold_effect _ _ _ _ { waited with owes := false } now _).mp hhold with
     | .mk (self1 := s_ap) (arm_ok := hap) .. =>
       have held : PlanRowRetains mem s_ap row res := by
-        cases (TcpEffect.arm_persist_effect _ _ _ _ (TcpEffect.owesNothing waited) now s_ap).mp hap <;> exact hcmp
+        cases (TcpEffect.arm_persist_effect _ _ _ _ { waited with owes := false } now s_ap).mp hap <;> exact hcmp
       exact held
   | Nothing => obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact hcmp
 

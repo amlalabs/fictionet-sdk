@@ -418,7 +418,7 @@ theorem plan_row_nothing_spec {row : conn.Conn Bf Rn} (sound : TcpTop.RowSound r
     ∃ time, (row.now = now → time = row.now) ∧
       plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row key built now = ok (0#u8, { row with owes := false, incarnation.wait_v6 := 0#u128, now := time }, built) := by
+        row key built now = ok (0#u8, { row with owes := false, now := time }, built) := by
   have seated : TcpEffect.synUnsent row = false := by
     classical
     by_contra due

@@ -31,7 +31,7 @@ queues its report if enabled. A size refusal goes to `too_large_chosen`, which r
   no path limit of the log, and as `pathLimited … true` when it does
   (`lost_unsent_step`, `sizeCallsLost`).
 
-A wait that the refusal ends is told in the log by the refused segment (`RefusalTold`). -/
+A wait that the refusal ends is told in the log by the segment (`SegmentTold`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -43,7 +43,7 @@ open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 open TcpLayerTopRowsInvPlusPrepare (TimerRowUnsentPlus)
 open TcpLayerTopTimersRowEmit (prepare_row_origin_spec)
 open TcpLayerTopRowPath (RowPathCong cfgPath rowIpVersion rowOptions)
-open TcpLayerTopTimersRowUnsentCond (LossesDue RefusalTold RefusedIn)
+open TcpLayerTopTimersRowUnsentCond (LossesDue SegmentTold SentIn)
 open TcpLayerScoreboard (ok_inj ok_of_spec)
 
 set_option autoImplicit false
@@ -72,7 +72,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ es) es'
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now)
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now) ∧
-      RefusalTold mem at_ s' s'' es' ∧ LossesDue es' := by
+      SegmentTold mem at_ s' s'' es' ∧ LossesDue es' := by
   have rel := H.toRel
   have due : f ≠ .NoRoute ∧ f ≠ .Arguments :=
     ⟨fun is => waits ⟨⟨at_, selected⟩, .inr is⟩, fun is => waits ⟨⟨at_, selected⟩, .inl is⟩⟩
@@ -158,7 +158,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ es) es'
           ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now)
           ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now) ∧
-        RefusalTold mem at_ s' s'' es' ∧ LossesDue es' := by
+        SegmentTold mem at_ s' s'' es' ∧ LossesDue es' := by
     intro pm t_ref tCount tRow heq pathSet sized
     obtain ⟨back, hmut, backCount, backRow⟩ := table pm t_ref tCount tRow
     obtain ⟨after, hsent, _, es', hPlus, hAt, hOn, told, lost⟩ :=
@@ -451,7 +451,7 @@ theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
         (h ++ [.down (.request hd.requested), .unsent f]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
-      RefusalTold mem at_ s' s'' es' ∧ LossesDue es' := by
+      SegmentTold mem at_ s' s'' es' ∧ LossesDue es' := by
   by_cases waits : TcpEffect.PutsOff s' f
   · obtain ⟨_, slot, -⟩ := prepare_row_origin_spec now hd at_ H.toRel prep selected H'.toRel
     exact put_off_step now hd at_ H prep selected H' waits slot

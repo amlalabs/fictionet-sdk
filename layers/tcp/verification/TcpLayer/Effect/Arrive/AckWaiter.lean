@@ -33,7 +33,7 @@ theorem ack_of_syn_waiter {row next : conn.Conn B E} {seq : U32} {offered : U64}
   cases (ack_of_syn_effect iR iM eR eM row seq offered ack next).mp run with
   | established state _ _ refresh | finWait1 state _ _ refresh =>
     have kept := refresh_cold_mask_waiter refresh
-    exact kept.trans (Keeps.of_live rfl (by rw [state]; nofun) nofun rfl fun _ =>
+    exact kept.trans (Keeps.of_live rfl (by rw [state]; nofun) nofun nofun rfl fun _ =>
       ⟨⟨nofun, nofun, nofun, nofun⟩, le_refl _⟩)
   | other _ _ refresh =>
     have kept := refresh_cold_mask_waiter refresh
@@ -100,7 +100,7 @@ theorem enter_time_wait_waiter {row next : conn.Conn B E} {now : U64}
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain rfl := Library.ok_inj run
-  exact .of_live rfl live nofun rfl fun _ => ⟨⟨nofun, nofun, nofun, nofun⟩, le_refl _⟩
+  exact .of_live rfl live nofun nofun rfl fun _ => ⟨⟨nofun, nofun, nofun, nofun⟩, le_refl _⟩
 
 private theorem arm_fin_wait_2_waiter {row next : conn.Conn B E}
     (run : alive.Conn.arm_fin_wait_2 iR iM eR eM row = ok next) : Keeps next row := by
@@ -115,12 +115,12 @@ theorem after_ack_waiter {row next : conn.Conn B E} {step : arrive.Step}
   | unchanged => keeps_row
   | fin_wait_1_idle_on _ state arm _ idle =>
     have kept := (arm_fin_wait_2_waiter arm).trans
-      (Keeps.of_live (row := row) rfl (by rw [state]; nofun) nofun rfl fun _ =>
+      (Keeps.of_live (row := row) rfl (by rw [state]; nofun) nofun nofun rfl fun _ =>
         ⟨⟨nofun, nofun, nofun, nofun⟩, le_refl _⟩)
     exact (arm_idle_waiter idle).trans kept
   | fin_wait_1_idle_off _ state arm _ =>
     have kept := (arm_fin_wait_2_waiter arm).trans
-      (Keeps.of_live (row := row) rfl (by rw [state]; nofun) nofun rfl fun _ =>
+      (Keeps.of_live (row := row) rfl (by rw [state]; nofun) nofun nofun rfl fun _ =>
         ⟨⟨nofun, nofun, nofun, nofun⟩, le_refl _⟩)
     exact kept
   | closing _ state enter => exact enter_time_wait_waiter enter (by rw [state]; nofun)

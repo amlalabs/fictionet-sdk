@@ -1,4 +1,3 @@
-import TcpLayer.Effect.Conn.OwesNothing
 import TcpLayer.Lemmas.Late.Rest.Kept
 import TcpLayer.Lemmas.Timers.OfferRow.HeldWaits
 
@@ -63,9 +62,9 @@ private theorem hold_spent (run : output.Conn.hold iR iM eR eM row now = ok out)
 theorem RestKept.of_hold {law : PoolProofs.Lawful eR eM} (clock : TextRests row → now.val ≤ row.now.val)
     (resumed : output.Conn.resume_wait iR iM eR eM row = ok row)
     (held : output.Conn.plan iR iM eR eM row = ok .Held)
-    (run : output.Conn.hold iR iM eR eM (TcpEffect.owesNothing row) now = ok out) : RestKept law row out := by
+    (run : output.Conn.hold iR iM eR eM { row with owes := false } now = ok out) : RestKept law row out := by
   obtain ⟨persist, wake, rfl⟩ := hold_shape run
-  have frame : RestFrame row { row with owes := false, incarnation.wait_v6 := 0#u128, incarnation.timers := { row.incarnation.timers with persist, wake } } := {}
+  have frame : RestFrame row { row with owes := false, incarnation.timers := { row.incarnation.timers with persist, wake } } := {}
   intro rests
   have old := frame.rests rests
   have time := clock old

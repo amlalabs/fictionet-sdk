@@ -103,7 +103,7 @@ theorem arrive_syn_sent_waiter_of_text
       (past : input.incarnation.state ≠ .Listen)
       (fin : input.incarnation.send.fin = shaken.incarnation.send.fin)
       (front : input.recv_buffer.start = shaken.recv_buffer.start) : Keeps input row :=
-    (Keeps.of_live waiter (by rw [syn_handshake_state handshake, opening]; nofun) past fin (fun over =>
+    (Keeps.of_live waiter (by rw [syn_handshake_state handshake, opening]; nofun) opened past fin (fun over =>
       (over.2.2.1 ((syn_handshake_state handshake).trans opening)).elim) (congrArg UScalar.val front).le).trans
       (syn_handshake_waiter handshake opening)
   cases (arrive_syn_sent_effect iR iM eR eM row mss scaling sack seg bytes shift _).mp run with

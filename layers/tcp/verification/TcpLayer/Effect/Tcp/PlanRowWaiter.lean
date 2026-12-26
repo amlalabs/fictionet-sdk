@@ -9,7 +9,7 @@ import TcpLayer.Effect.Output.ResumeWait
 import TcpLayer.Lemmas.Walk
 
 /-! Planning a segment can seat ISS, resume a wait, restart after idle or hold for a timer.
-Those writes keep the record's lower-layer waiter; a row with no segment to send waits for nothing. -/
+All of those writes keep the record's lower-layer waiter. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -68,7 +68,7 @@ elab "plan_waiter_step " h:ident : tactic => withMainContext do
         simp only [Prod.mk.injEq] at result
         obtain ⟨_, same, _⟩ := result
         rw [← same]
-        first | assumption | exact { (by assumption : Keeps _ _) with waits := .inl rfl })))
+        assumption)))
     else if headName == ``Bind.bind || headName == ``Aeneas.Std.bind then
       let step := lhs.getArg! (lhs.getAppNumArgs - 2)
       match step.consumeMData.getAppFn with
@@ -123,14 +123,14 @@ theorem plan_row_waiter {row out : conn.Conn B E} {key : Array U8 32#usize}
     have result := Library.ok_inj run
     simp only [Prod.mk.injEq] at result
     obtain ⟨_, rfl, _⟩ := result
-    exact resumedWaiter.owes_nothing
+    exact resumedWaiter
   | Held =>
     obtain ⟨_, held, done⟩ := Library.bind_ok_inv run
     have result := Library.ok_inj done
     simp only [Prod.mk.injEq] at result
     obtain ⟨_, rfl, _⟩ := result
     have heldWaiter := hold_waiter held
-    exact heldWaiter.trans resumedWaiter.owes_nothing
+    exact heldWaiter.trans resumedWaiter
   | Segment _ =>
     repeat' plan_waiter_step run
     all_goals contradiction

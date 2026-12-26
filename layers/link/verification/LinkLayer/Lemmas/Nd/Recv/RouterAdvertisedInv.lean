@@ -499,14 +499,6 @@ theorem router_advertised_mk_inv
                    deadline_eq := fun hnf => hdl ⟨hnz0, by rw [heq] at hnf; exact hnf⟩ } <;> rw [heq]
           exacts [hcf.since_eq, hcf.since_owed, hcf.since_le, hcf.sent_eq, hcf.sent_le, hcf.unicast_resolved,
             hcf.multicast_incomplete, hcf.want_ns_sent, hcf.not_loopback, hcf.spaced_le]
-        case cacheTokens =>
-          intro row member nonzero live incomplete
-          obtain ⟨i, bound, rfl⟩ := List.getElem_of_mem member
-          have inCache : i < 8 := by rwa [sf.nd.cache.property] at bound
-          obtain ⟨previous, read, same, -, -⟩ :=
-            hcache_get i inCache _ (List.getElem?_eq_getElem bound)
-          rw [same] at nonzero live incomplete ⊢
-          exact inv1_rl.cache_tokens previous (List.mem_of_getElem? read) nonzero live incomplete
         case cacheFailed =>
           intro n' hn' hnz hfl
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'

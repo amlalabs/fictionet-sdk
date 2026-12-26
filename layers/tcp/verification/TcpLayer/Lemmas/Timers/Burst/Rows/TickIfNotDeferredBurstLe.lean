@@ -275,7 +275,7 @@ theorem plan_row_burst_and_mss {B E : Type}
     obtain ⟨planned, hhold, h⟩ := bind_ok_inv h
     rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
     rcases Prod.mk.inj hr with ⟨rfl, _⟩
-    obtain ⟨e4, e3, e2, e1, mss, flight, send, buffer⟩ := hold_burst_eq iR iM eR eM clk now (TcpEffect.owesNothing waited) planned hhold
+    obtain ⟨e4, e3, e2, e1, mss, flight, send, buffer⟩ := hold_burst_eq iR iM eR eM clk now { waited with owes := false } planned hhold
     exact ⟨rowBurstLe_trans h1_le (Or.inr ⟨e4, Or.inr ⟨e3, Or.inr ⟨e2, le_of_eq e1⟩⟩⟩),
       mss.trans h1_mss, h1_flight.trans ⟨flight, Or.inl ⟨send, buffer⟩⟩⟩
   | Nothing =>

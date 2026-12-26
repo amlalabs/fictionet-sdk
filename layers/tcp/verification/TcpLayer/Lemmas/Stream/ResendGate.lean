@@ -139,7 +139,7 @@ private theorem plan_row_resend_gate {B E : Type}
               let t ← if b3 then conn.Timers.settle { r_in.incarnation.timers with persist := seq.FAR } else ok r_in.incarnation.timers
               let o ← output.Conn.plan_ack bR bM eR eM { r_in with incarnation := { r_in.incarnation with timers := t } }
               match o with
-              | none => ok (0#u8, { r_in with incarnation := { r_in.incarnation with timers := t, wait_v6 := 0#u128 }, owes := false }, built)
+              | none => ok (0#u8, { r_in with incarnation := { r_in.incarnation with timers := t }, owes := false }, built)
               | some ack => do
                 let o1 ← output.Conn.build bR bM eR eM { r_in with incarnation := { r_in.incarnation with timers := t } } ack
                 match o1 with

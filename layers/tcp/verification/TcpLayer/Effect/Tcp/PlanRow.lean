@@ -1,6 +1,4 @@
 import FictionetLayerTcp.Groups.PLAN_AGAIN
-import Library
-import TcpLayer.Effect.Conn.OwesNothing
 
 /-! # `plan_row`, the one place proofs read it
 
@@ -100,8 +98,12 @@ theorem plan_row_eq
                     match o with
                     | none =>
                       ok (0#u8,
-                        owesNothing
-                      { row3 with incarnation := { row3.incarnation with timers := t } }, built)
+                        {
+                          row3
+                            with
+                            incarnation := { row3.incarnation with timers := t },
+                            owes := false
+                        }, built)
                     | some ack =>
                       let o1 ←
                         output.Conn.build coreconvertAsRefBSliceU8Inst
@@ -184,8 +186,12 @@ theorem plan_row_eq
                   match o with
                   | none =>
                     ok (0#u8,
-                      owesNothing
-                      { row2 with incarnation := { row2.incarnation with timers := t } }, built)
+                      {
+                        row2
+                          with
+                          incarnation := { row2.incarnation with timers := t },
+                          owes := false
+                      }, built)
                   | some ack =>
                     let o1 ←
                       output.Conn.build coreconvertAsRefBSliceU8Inst
@@ -267,8 +273,12 @@ theorem plan_row_eq
                 match o with
                 | none =>
                   ok (0#u8,
-                    owesNothing
-                      { row2 with incarnation := { row2.incarnation with timers := t } }, built)
+                    {
+                      row2
+                        with
+                        incarnation := { row2.incarnation with timers := t },
+                        owes := false
+                    }, built)
                 | some ack =>
                   let o1 ←
                     output.Conn.build coreconvertAsRefBSliceU8Inst
@@ -314,13 +324,10 @@ theorem plan_row_eq
         let row3 ←
           output.Conn.hold coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst (owesNothing row2) now
+            coreconvertAsMutESliceRunInst { row2 with owes := false } now
         ok (0#u8, row3, built)
-      | output.Planned.Nothing => ok (0#u8, owesNothing row2, built)
-      ) : Result (Std.U8 × (conn.Conn B E) × output.Built)) := by
-  unfold plan_row
-  simp only [owes_nothing_eq, Std.bind_ok]
-  rfl
+      | output.Planned.Nothing => ok (0#u8, { row2 with owes := false }, built)
+      ) : Result (Std.U8 × (conn.Conn B E) × output.Built)) := rfl
 
 /-- The clock write of `plan_row` on a row at the call's time leaves the row's clock. -/
 theorem plan_row_clock {row now : Std.U64} (same : row = now) :

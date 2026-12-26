@@ -145,7 +145,7 @@ open TcpLayerTopRowsInvPlusPrepare (TimerProgressPlus PrepareStepPlus Phase4Time
   TickDeferredReceiptPlus SelectedTickReceiptPlus IdleRestartReceiptPlus
   DueOfferReceiptPlus unblocked_step_plus prepare_owed_reset_step_plus
   prepare_records_of_offers_at_prior_plus offer_row_records_at_prior_plus
-  dueOfferPlus_of_plus_inputs timerResetColdFallback_plus timer_row_emit_plus
+  dueOfferPlus_of_plus_inputs timerResetColdFallback_plus timer_row_emit_told
   timerRowDeferred_plus prepare_none_continuations_plus sent_preserves_path_and_cmss
   progress_step_of_prepare_step_plus idleRestartReceiptPlus
   heldFuturePlus offerRowPlusInputs_of_residual)
@@ -452,7 +452,10 @@ theorem prepareStepPlus_of_minimal
         exact ⟨hbound, trivial, onTime, hemit, hunsent, hdef⟩
       · exact ⟨TcpLayerTopTimersBurstHost.prepare_row_payload_bound rel run hrow,
           trivial, onTime,
-          timer_row_emit_plus rowEmitPlus now hd at_ H run hrow kept,
+          fun out len =>
+            let ⟨after, out', es', emitted, sameLen, rel', atTime, onTime', _⟩ :=
+              timer_row_emit_told rowEmitPlus now hd at_ H run hrow kept out len
+            ⟨after, out', es', emitted, sameLen, rel', atTime, onTime'⟩,
           timer_row_unsent_plus_of_minimal now hd at_ H run hrow kept,
           (timerRowDeferred_plus now hd at_ H run hrow kept kept).imp fun _ after => ⟨_, after⟩⟩
     · intro eq

@@ -226,7 +226,7 @@ theorem phase_four_timers_plus (prepare : PrepareStepPlus mem laws config key co
 /-- Unified `PrepareStepPlus` assembly over `TcpTopInvPlus`: wires
 `prepare_owed_reset_step_plus` (Section 2), `prepare_records_of_offers_at_prior_plus` &
 `offer_row_records_at_prior_plus` & `dueOfferPlus_of_plus_inputs` (Section 4),
-`timerResetColdFallback_plus` (Section 2), `timer_row_emit_plus` (Section 5),
+`timerResetColdFallback_plus` (Section 2), `timer_row_emit_told` (Section 5),
 `timerRowDeferred_plus` (**100% unconditional**, Section 3), and
 `prepare_none_continuations_plus` (Section 4)! -/
 theorem prepareStepPlus_of_plus_inputs
@@ -289,7 +289,10 @@ theorem prepareStepPlus_of_plus_inputs
         exact ⟨hbound, trivial, onTime, hemit, hunsent, hdef⟩
       · exact ⟨TcpLayerTopTimersBurstHost.prepare_row_payload_bound rel run hrow,
           trivial, onTime,
-          timer_row_emit_plus rowEmitResidual now hd at_ H run hrow kept,
+          fun out len =>
+            let ⟨after, out', es', emitted, sameLen, rel', atTime, onTime', _⟩ :=
+              timer_row_emit_told rowEmitResidual now hd at_ H run hrow kept out len
+            ⟨after, out', es', emitted, sameLen, rel', atTime, onTime'⟩,
           timerRowUnsent now hd at_ H run hrow kept,
           (timerRowDeferred_plus now hd at_ H run hrow kept kept).imp fun _ after => ⟨_, after⟩⟩
     · intro eq

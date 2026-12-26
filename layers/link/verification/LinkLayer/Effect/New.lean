@@ -37,7 +37,6 @@ structure LinkNewFields
   neighbourHintEq : link.neighbour_hint = NeighbourHint.EMPTY
   keepMsEq : link.keep_ms = KEEP_MS
   unreachableMsEq : link.unreachable_ms = unreachable
-  resolutionSerialEq : link.resolution_serial = 1#u64
   ndEq : link.nd = ndState
   owedEq : link.owed = arenas.owed
   owedStartEq : link.owed_start = 0#usize
@@ -255,7 +254,6 @@ theorem link_new_to_run
               neighbourHintEq := rfl
               keepMsEq := rfl
               unreachableMsEq := rfl
-              resolutionSerialEq := rfl
               ndEq := rfl
               owedEq := rfl
               owedStartEq := rfl

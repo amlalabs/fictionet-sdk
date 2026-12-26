@@ -240,7 +240,7 @@ theorem offer_tail_planned_nothing
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row)
     (nothing : planOf mem row = ok output.Planned.Nothing) :
     offerTail mem s at_ (TcpLayerStepClock.clockAt now) row back =
-      ok (none, { s with rows := back (some (TcpEffect.owesNothing row)), clock := effNow s now }) := by
+      ok (none, { s with rows := back (some { row with owes := false }), clock := effNow s now }) := by
   obtain ⟨_, kept, planned⟩ := TcpLayerTopTimersPlan.plan_row_nothing_any_time (key := s.key) (built := s.built)
     (effNow s now) seated settled nothing
   obtain rfl := kept atTime
@@ -462,7 +462,7 @@ theorem offer_tail_held_spec
     {heldRow : conn.Conn Bf Rn}
     (holding : output.Conn.hold mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.owesNothing row) (effNow s now) = ok heldRow) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } (effNow s now) = ok heldRow) :
     offerTail mem s at_ (TcpLayerStepClock.clockAt now) initial back =
       ok (none, { s with rows := back (some heldRow), clock := effNow s now }) := by
   have planner : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst

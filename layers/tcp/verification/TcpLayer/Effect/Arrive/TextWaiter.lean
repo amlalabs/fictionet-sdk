@@ -50,7 +50,7 @@ theorem arrive_fin_waiter {row next : conn.Conn B E}
         (fin : next.incarnation.send.fin = refreshed.incarnation.send.fin)
         (forward : received refreshed ≤ received next)
         (front : next.recv_buffer.start = refreshed.recv_buffer.start) : Keeps next row :=
-      (Keeps.of_live waiter live past.2.1 fin (fun _ => ⟨past, forward⟩) (congrArg UScalar.val front).le).trans
+      (Keeps.of_live waiter live past.1 past.2.1 fin (fun _ => ⟨past, forward⟩) (congrArg UScalar.val front).le).trans
         kept
     cases state : refreshed.incarnation.state <;> rw [state] at run
     case SynReceived | Established =>
