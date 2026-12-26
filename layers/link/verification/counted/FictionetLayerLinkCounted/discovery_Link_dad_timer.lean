@@ -57,8 +57,11 @@ def discovery.Link.dad_timer
     let t1 := as_mut_back1 s4
     let (_, self1) ←
       Link.owe_up memoryMemoryInst
-        { self with nd := { self.nd with own := t1, generation := i } }
-        (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned
+        {
+          self
+            with
+            nd := { self.nd with own := t1, generation := i }, due := 0#u64
+        } (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned
         own.address))
     _root_.Counted.C.pure self1
   else _root_.Counted.C.pure self
