@@ -19,6 +19,18 @@ namespace StackAccept
 
 open StackGlue.Poll
 
+/-- What each option a call sets is on record as. -/
+theorem givenOf_ask (setting : fictionet_interface_streams.tcp.TcpSetting) :
+    TcpTop.givenOf (tcpSettingAsk setting) = match setting with
+      | .UserTimeoutMs ms => some (.limit (if ms.val = U64.max then none else some (tcpClampIdleMs ms.val)))
+      | .KeepAliveMs ms => some (.probes (ms.val ≠ U64.max))
+      | .Tos v => some (.service (v.val / 4))
+      | _ => none := by
+  cases setting with
+  | KeepAliveMs ms => by_cases never : ms.val = U64.max <;> simp [tcpSettingAsk, never, TcpTop.givenOf]
+  | HopLimit limit => cases limit <;> simp only [tcpSettingAsk] <;> first | rfl | (split <;> rfl)
+  | _ => rfl
+
 section Given
 
 variable {A B : Type} {pick : TcpTop.Given → Option A} {kind : fictionet_interface_streams.tcp.TcpSetting → Option B}
@@ -64,14 +76,16 @@ theorem given_of_calls (sends : ∀ octets, pick (.octets octets) = none)
     cases ((rest.flatMap (TcpTop.givenBy (tcpNameId nm))).filterMap pick).getLast? <;> simp
 
 /-- So the record goes on as the calls do. -/
-theorem given_goes_on (sends : ∀ octets, pick (.octets octets) = none)
+theorem given_goes_on {start : B} {first : A} (starts : asked start = first)
+    (sends : ∀ octets, pick (.octets octets) = none)
     (reads : ∀ setting, (TcpTop.givenOf (tcpSettingAsk setting)).bind pick = (kind setting).map asked)
     (taken : ∀ c ∈ made, ∀ setting data why out, c ≠ (.inl (.Set nm setting, data), .inl (.Refused why, out)))
-    {start : B} {old new : List TcpTop.Given} {events : List TcpLayerTopJoin.LayerEvSettle}
-    (past : (old.filterMap pick).getLast?.getD (asked start) = asked (settingNow (userCalls events) nm kind start))
+    {old new : List TcpTop.Given} {events : List TcpLayerTopJoin.LayerEvSettle}
+    (past : (old.filterMap pick).getLast?.getD first = asked (settingNow (userCalls events) nm kind start))
     (added : new = made.flatMap (TcpTop.givenBy (tcpNameId nm))) :
-    ((old ++ new).filterMap pick).getLast?.getD (asked start) =
+    ((old ++ new).filterMap pick).getLast?.getD first =
       asked (settingNow (userCalls (events ++ tcpHostEvents made)) nm kind start) := by
+  subst starts
   rw [userCalls_append_tcpHostEvents, settingNow_append, ← given_of_calls sends reads taken, ← past, ← added,
     List.filterMap_append, List.getLast?_append]
   cases (new.filterMap pick).getLast? <;> rfl

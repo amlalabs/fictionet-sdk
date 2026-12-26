@@ -127,10 +127,9 @@ theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries
     · rw [untilClosed_open opens', recordOf_and, TcpTop.limitsOf, TcpTop.givenOn_append]
       change _ = limitAsked (limitOf (told.timeout d.handle))
       rw [settled]
-      refine (given_goes_on (asked := limitAsked) (ms := U64.max) (fun _ => rfl) (fun setting => ?_) taken ?_ added).trans
-        (congrArg limitAsked runs.userTimeout)
-      · cases setting <;> try rfl
-        simp only [tcpSettingAsk]; split <;> rfl
+      refine (given_goes_on (asked := limitAsked) (start := U64.max) rfl (fun _ => rfl) (fun setting => ?_) taken ?_
+        added).trans (congrArg limitAsked runs.userTimeout)
+      · rw [givenOf_ask]; cases setting <;> rfl
       · rcases came with was | ⟨asked, opened⟩
         · have old := limits d was quiet
           rw [(with_.program.runs _ _ (with_.dials.each d was).nm).userTimeout, ← old.option opens]
@@ -138,10 +137,9 @@ theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries
         · obtain ⟨none_, unset⟩ := unset ⟨asked, opened⟩
           rw [none_, unset.settingNow]; rfl
     · rw [recordOf_and, TcpTop.probesOf, TcpTop.givenOn_append]
-      refine (given_goes_on (asked := probesAsked) (ms := U64.max) (fun _ => rfl) (fun setting => ?_) taken ?_ added).trans
-        (congrArg probesAsked runs.keepAlive)
-      · cases setting <;> try rfl
-        simp only [tcpSettingAsk]; split <;> simp_all [TcpTop.givenOf, probesAsked]
+      refine (given_goes_on (asked := probesAsked) (start := U64.max) rfl (fun _ => rfl) (fun setting => ?_) taken ?_
+        added).trans (congrArg probesAsked runs.keepAlive)
+      · rw [givenOf_ask]; cases setting <;> rfl
       · rcases came with was | ⟨asked, opened⟩
         · rw [(with_.program.runs _ _ (with_.dials.each d was).nm).keepAlive]
           exact (limits d was quiet).probes opens
