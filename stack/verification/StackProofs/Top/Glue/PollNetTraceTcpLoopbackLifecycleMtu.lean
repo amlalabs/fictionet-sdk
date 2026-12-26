@@ -331,7 +331,7 @@ private theorem abort_before_open_at_mtu {ts next : TcpSocks} {at_ : Usize}
   obtain ⟨aborted, host, abort, rfl⟩ := StackEffect.tcpSockets_abort_before_open_ran run
   unfold sockets.tcp_calls.TcpSockets.abort_before_open sockets.tcp.TcpSockets.mark_input
   rw [(tcp_abort_at_ignores_mtu (mem := TcpMem) ts.now at_).at abort mtu, Std.bind_ok]
-  rcases aborted with _ | _ | _ <;> rfl
+  rcases aborted with _ | _ | _ <;> simp [tableAtMtu]
 
 /-- `connect` writes the interface's device MTU over what it finds, so a connect that opens a
 connection returns the same table. -/

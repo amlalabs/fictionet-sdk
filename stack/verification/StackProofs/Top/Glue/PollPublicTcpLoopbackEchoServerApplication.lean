@@ -39,13 +39,16 @@ structure LoopbackTcpEchoServerApplication
     ok (.Ok (), consumed.tcp)
   shownState : shown = { ss with tcp := loopbackShown ss.tcp 6#usize }
   sentState : sent = { shown with tcp := { shown.tcp with
-    host := { ss.tcp.host with rows := loopbackTcpRowsOf { server with owes := true, send_buffer := tx } client extra }
+    host := { ss.tcp.host with
+      text_untimed := ss.tcp.host.text_untimed || TcpEffect.textUntimed { server with owes := true, send_buffer := tx }
+      rows := loopbackTcpRowsOf { server with owes := true, send_buffer := tx } client extra }
     due_at := 0#u64
     input := true
     touched := true
     room_given := false } }
   consumedState : consumed = { ss with tcp := { ss.tcp with
     host := { ss.tcp.host with
+      text_untimed := ss.tcp.host.text_untimed || TcpEffect.textUntimed { server with owes := true, send_buffer := tx }
       rows := loopbackTcpRowsOf { loopbackEchoClearedReceive server with owes := true, send_buffer := tx } client extra }
     due_at := 0#u64
     input := true
@@ -122,7 +125,9 @@ theorem bare_ip_loopback_tcp_echo_server_application
   have idle : ss.tcp.now ≤ ss.tcp.host.clock := by rw [now, clock]
   rw [tcpCallClock, effNow_idle (show shown.tcp.now ≤ shown.tcp.host.clock from idle)] at sentNative
   let queued := { server with owes := true, send_buffer := tx }
-  let sqHost : AppVecTcpHost := { ss.tcp.host with rows := loopbackTcpRowsOf queued client extra }
+  let sqHost : AppVecTcpHost := { ss.tcp.host with
+    text_untimed := ss.tcp.host.text_untimed || TcpEffect.textUntimed queued
+    rows := loopbackTcpRowsOf queued client extra }
   let sent : AppVecSockets := { shown with tcp := { shown.tcp with
     host := sqHost
     due_at := 0#u64

@@ -100,14 +100,15 @@ theorem bare_ip_loopback_told_emit {s : iface.InterfaceOf 7172#usize 6000#usize}
   have finish := bare_ip_loopback_finish_sent s _ set out stamp frame
     (by change queued.tcp.pending = _; rw [sent.tcp]; exact sent.idle.tcpFacade.1)
     (by change queued.tcp.room_given = _; rw [sent.tcp]; exact sent.idle.tcpFacade.2) egress
-  refine ⟨_, _, sender, frame, packet, ?_, ?_, rfl, rfl, ?_,
+  refine ⟨_, _, sender, frame, packet, Eq.trans ?_ finish, ?_, rfl, rfl, ?_,
     { tcp := rfl, noError := by change out.udp.udp.send_error = none; rw [udp]; exact noError
       entries, generation := generation.trans sent.generation, rows, row, drained }⟩
   · rw [bare_ip_loopback_told_poll s queued stamp ready.now ready.unchanged ready.medium sent.generation]
     refine Eq.trans (congrArg (Std.bind · _) (pull queued.udp_quiet)) ?_
     simp only [Std.bind_ok, Std.uncurry_apply_pair]
     refine Eq.trans (congrArg (Std.bind · _) (pull false)) ?_
-    simpa only [Std.bind_ok, Std.uncurry_apply_pair] using finish
+    simp only [Std.bind_ok, Std.uncurry_apply_pair]
+    rfl
   · exact { ready with
       turn := rfl, lower := { ready.lower with }, due := sync_link_due_after_ip s.stack _ .First ready.due }
   · rw [sent.octets, sent.toPort] at wire

@@ -63,7 +63,7 @@ theorem borrowed_udp_told_poll1_egress
     (mkSlice [{ borrowedBoundRow portA .Held with tx := qTx }, borrowedBoundRow portB .Held] (by simp))
     iface1.stack.config_gen
   let set := clockedSockets queued iface1.stack.last_now
-  have tcp : s₄.tcp = ss.tcp := congrArg sockets.SocketSet.tcp pair.rest
+  have tcp : s₄.tcp = ss.tcp := (congrArg sockets.SocketSet.tcp pair.rest).trans rfl
   have len : m.len.val = data.length := congrArg UScalar.val hLen
   have own : resolved m.local set.udp.udp.source4 set.udp.udp.source6 = ok (.V4 borrowedBareIpLoopbackOctets) := by
     rw [hLoc, ← borrowedBareIpLoopbackOctets_to_be_bytes]
@@ -211,7 +211,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
   obtain ⟨tcpHost, udpState, ss, start⟩ := standard_borrowed_socket_start_before_sync id tcpKey udpKey
   obtain ⟨s₁, s₂, s₃, s₄, hA, hB, pair⟩ :=
     standard_borrowed_cold_udp_pair_bind start portA portB nonzeroA nonzeroB distinctPorts
-  have tcp : s₄.tcp = ss.tcp := congrArg sockets.SocketSet.tcp pair.rest
+  have tcp : s₄.tcp = ss.tcp := (congrArg sockets.SocketSet.tcp pair.rest).trans rfl
   have sync := borrow_cold_sync_sockets_slow cfg (s := s₄) (portA := portA) (portB := portB) (by rw [pair.udp₄])
     ((congrArg sockets.SocketSet.config_gen pair.rest).trans start.configGen)
     (by rw [pair.udp₄]; exact start.udpDeferredAt) (by rw [tcp]; exact start.tcpDeferredMask)

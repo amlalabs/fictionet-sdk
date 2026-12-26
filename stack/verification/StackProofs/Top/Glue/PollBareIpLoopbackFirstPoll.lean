@@ -71,7 +71,7 @@ theorem bare_ip_loopback_first_poll {R MB : Usize} (s : iface.InterfaceOf R MB)
         let (udpQuiet, next, sockets) ← iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory mid midSocks
         iface.InterfaceOf.finish_frame_cycle true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
           next stamp ⟨[], none⟩ sockets false udpQuiet) := by
-  obtain ⟨current, clocked⟩ := first_sync_current (ss := clockedSockets queued _) unconfigured generation sync
+  obtain ⟨current, clocked⟩ := first_sync_current (ss := clockedSockets queued s.stack.last_now) unconfigured generation sync
   rw [poll_after_sync (still clock) unchanged unconfigured generation sync,
     bare_ip_loopback_told_poll s synced stamp clock unchanged medium current, clockedSockets_self synced clocked]
 

@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollNetTraceStepAddTcp
 import StackProofs.Top.Glue.PollNetTraceStepLearnNeighbour4
 import StackProofs.Top.Glue.PollNetTraceStepSyncSockets

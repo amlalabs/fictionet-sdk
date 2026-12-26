@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.GivenTime.IpClock
 import StackProofs.Top.Glue.PollNetTraceIpClockedPolls
 import StackProofs.Top.Glue.PollNetTraceIpPollsRan

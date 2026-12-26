@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.ProgramCall
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollLimitKeptPolls

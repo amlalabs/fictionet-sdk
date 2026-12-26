@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Top.Glue.PollNetTraceReached
