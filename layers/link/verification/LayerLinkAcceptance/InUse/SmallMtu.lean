@@ -46,7 +46,12 @@ theorem small_mtu_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c�
     exact ⟨s', ran, clock, after⟩
   request := by
     intro s t l h request rel
-    exact ⟨s, t.val, [], [], [], rel.request6_run t request, rfl, (fun _ member => nomatch member), Nat.le_refl _,
+    have starts : CallStarts c₀ l t [] := ⟨(fun _ member => nomatch member), fun cs after enabled => by
+      obtain ⟨cs', body⟩ := rel.at_target
+      obtain ⟨_, agree⟩ := linkConfigRuns_agree body.runs after
+      rw [← agree.ipv6Disabled_eq, body.inv.q_ipv6_disabled] at enabled
+      cases enabled⟩
+    exact ⟨s, t.val, [], [], [], rel.request6_run t request, rfl, starts, Nat.le_refl _,
       fun _ large => absurd large (Nat.not_le.mpr small), by simpa using rel.request6_step t request⟩
   station mac individual _ rel :=
     ⟨rel.clock_le, rel.at_target.set_address_step mac individual⟩

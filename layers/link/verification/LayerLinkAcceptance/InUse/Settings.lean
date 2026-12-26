@@ -37,7 +37,7 @@ private theorem Kind.arrive_returns (kind : Kind medium mtu c₀ Base Behind) {r
 
 theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory.Config)
     (four : config.addresses.val ≤ 4) :
-    Settings shipped config medium mtu (related Base mtu config.addresses)
+    Settings c₀ shipped config medium mtu (related Base mtu config.addresses)
       (ahead Behind mtu config.addresses) where
   here := kind.at_clock
   later := by
@@ -77,10 +77,10 @@ theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory
       (congrArg (·.1) (set_ipv4_broadcasts_settings own).2).trans rel.2.2.device_mtu⟩
   request := by
     intro limit s t l h request rel
-    obtain ⟨x, time, addresses, reports, ticks, ran, clock, one_time, early, on, after⟩ := kind.request request rel.1
+    obtain ⟨x, time, addresses, reports, events, ran, clock, starts, early, on, after⟩ := kind.request request rel.1
     obtain ⟨s', own, rfl, keeps⟩ := lift_link (call := (discovery.Link.request Mem · t request))
       (request_kept Mem t request) ran
-    exact ⟨s', time, addresses, reports, _, own, clock, justTime_of_only one_time (Nat.le_refl _), early, on, after,
+    exact ⟨s', time, addresses, reports, events, own, clock, starts, early, on, after,
       keeps.trans rel.2.1,
       rel.2.2.after (.request · own) fun K old => K.step old (request_step_kept own)⟩
   set_hardware_addr := by
