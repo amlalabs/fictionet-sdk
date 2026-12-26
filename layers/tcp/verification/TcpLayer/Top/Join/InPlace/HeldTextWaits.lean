@@ -83,9 +83,9 @@ theorem held_text_waits_walked (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn R
         subst second; simpa using first
     intro at_ rows last walk counted
     induction walk with
-    | done past =>
-      have over {i row} (slot : SlotSome mem { s with rows := _ } i row) :
-          row = if _ ≤ i.val then TcpEffect.heldRow (effNow s now) row else row := by
+    | @done at_ rows past =>
+      have over {i row} (slot : SlotSome mem { s with rows } i row) :
+          row = if at_.val ≤ i.val then TcpEffect.heldRow (effNow s now) row else row := by
         obtain ⟨_, seen, inside, _⟩ := slot
         obtain rfl := Library.ok_inj (seen.symm.trans counted)
         exact (ite_eq_right fun late => past (late.trans_lt inside)).symm

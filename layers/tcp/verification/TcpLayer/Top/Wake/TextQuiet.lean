@@ -2,6 +2,7 @@ import CoreProofs.Lemmas.RowsAgree
 import TcpLayer.Lemmas.Frame.SendHeldHost
 import TcpLayer.Top.Join.HoldersSteps
 import TcpLayer.Top.Wake.TextTimed
+import TcpLayer.Effect.Tcp.CallLesson
 import TcpLayer.Effect.Tcp.LowerLesson
 
 /-! # The calls between two segments keep the time text waits from

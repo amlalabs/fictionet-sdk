@@ -52,8 +52,9 @@ private theorem confirm_cookie (steps : ArriveSteps mem Ready Taken) (laws : Tcp
     have seated := TcpEffect.seat_iss_waiter seat
     have opening := (TcpEffect.accept_syn_with_mtu_same_waiter accept).2.1
     refine steps.toRowSteps.write laws held read rfl
-      (steps.seated (.of_waiter (seated.trans (.trans (.of_opening rfl rfl rfl (.inr opening)) accepted))) state ?_)
-    cases (TcpEffect.seat_iss_effect _ _ _ _ _ _ _).mp seat <;> exact opening
+      (steps.seated (.of_waiter (seated.trans (.trans ?_ accepted))) state ?_)
+    · exact TcpEffect.Keeps.of_opening rfl rfl rfl (.inr opening)
+    · cases (TcpEffect.seat_iss_effect _ _ _ _ _ _ _).mp seat <;> exact opening
   | _ => exact held
 
 private theorem hand_off (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem) {i : Usize}

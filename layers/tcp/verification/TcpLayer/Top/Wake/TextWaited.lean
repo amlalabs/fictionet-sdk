@@ -2,6 +2,7 @@ import RfcFormTcpHeldEveryReading
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitEmpty
 import TcpLayer.Lemmas.Late.Rest.Resting
 import TcpLayer.Lemmas.Late.RowBefore
+import TcpLayer.Lemmas.Late.SeenBefore
 import TcpLayer.Lemmas.Late.WaitedBefore
 import TcpLayer.Lemmas.Late.Window.Open
 import TcpLayer.Lemmas.Timers.Tick.Frame.Log
@@ -39,6 +40,56 @@ def WaitedOn (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey :
       (∃ option : List Nat → Nat, (∀ v vs, option (v :: vs) = v) ∧
         TookScale option c.agreed (proj (entries after))) ∧
       StoodFrom (TextWaits c.agreed) (entries after) (entries before).length
+
+/-- What a reading of the log `l` saw of the connection, and its text waited from there on. The connection was open, so it
+is still the one of its record. -/
+theorem WaitedOn.of_seen (rel₀ : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') {cs cs₀ : Nat → List (Inc Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (project (l ++ es))) cs (tcpCookieTags cookieKey))
+    (named : nm ∈ names (toHostLog (project (l ++ es)))) {c c₀ : Inc Msg} {log log₀ : List (Ev Msg)}
+    (now_ : current (cs nm) (subLog nm (toHostLog (project (l ++ es)))).length = some (c, log))
+    (live : ended (proj (entries log)) = false) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
+    (took : TookScale option c.agreed (proj (entries log)))
+    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (project l)) cs₀ (tcpCookieTags cookieKey))
+    (named₀ : nm ∈ names (toHostLog (project l)))
+    (then_ : current (cs₀ nm) (subLog nm (toHostLog (project l))).length = some (c₀, log₀)) {k : Nat}
+    (same : entries log₀ = (entries log).take k) (stood : StoodFrom (TextWaits c.agreed) (entries log) k) :
+    WaitedOn config key cookieKey deviceMtu l es nm := by
+  obtain ⟨-, _, inv₀, -⟩ := rel₀
+  obtain ⟨-, _, inv, -⟩ := rel
+  obtain ⟨own₀, ownReads₀, rows₀, -⟩ := inv₀.witness
+  obtain ⟨own, ownReads, rows, -⟩ := inv.witness
+  obtain ⟨member, rfl⟩ := open_now reads named now_
+  obtain ⟨member₀, rfl⟩ := open_now reads₀ named₀ then_
+  have waits := stood.2 k le_rfl stood.1
+  rw [← same] at waits
+  have live₀ : ended c₀.proto = false := by
+    refine TcpLayerTopRecoverable.ended_prefix_false _ (proj ((entries c.log).drop k)) ?_
+    rwa [Conn.proto, same, ← SendStream.proj_append, List.take_append_drop]
+  have join : subLog nm (toHostLog (project (l ++ es))) =
+      subLog nm (toHostLog (project l)) ++ subLog nm (toHostLog (project es)) := by
+    rw [project_append, toHostLog_append, Uniq.subLog_append]
+  have stays := TcpLayerReceiveGives.stays_of_logged reads inv.toRel.only_logged nm
+  have clean := Uniq.listenClean_every_reading (ownReads.1 _ named) (reads.1 _ named)
+    (rows.rows.reopen_no_syn_data _ named) (rows.rows.listen_start_clean _ named)
+  have clean₀ := Uniq.listenClean_every_reading (ownReads₀.1 _ named₀) (reads₀.1 _ named₀)
+    (rows₀.rows.reopen_no_syn_data _ named₀) (rows₀.rows.listen_start_clean _ named₀)
+  obtain ⟨before, began, size⟩ := TcpLayerLate.seen_before (reads₀.1 _ named₀) (join ▸ reads.1 _ named) (join ▸ stays)
+    clean₀ clean (inv₀.toRel.opened.first _) (join ▸ inv.toRel.opened.first _)
+    (Uniq.passiveFirst_of_hostRules reads₀.2 _) (join ▸ Uniq.passiveFirst_of_hostRules reads.2 _)
+    (Uniq.activeNoPassiveIcmp_of_hostReads reads₀ named₀ (inv₀.toRel.opened.first _))
+    (join ▸ Uniq.activeNoPassiveIcmp_of_hostReads reads named (inv.toRel.opened.first _))
+    (inv₀.toRel.opened.timer _) (join ▸ inv.toRel.opened.timer _)
+    (TcpLayerTopTimersFinished.getLast?_of_not_ended (reads₀.1 _ named₀).2.1 member₀ live₀)
+    (TcpLayerTopTimersFinished.getLast?_of_not_ended (reads.1 _ named).2.1 member live) live
+    (fun none_ => by simpa [queued, written, none_] using stood.now.2.1) waits.1.1 (same ▸ List.take_prefix _ _)
+  obtain ⟨-, rest, whole⟩ := Uniq.current_mem _ _ _ _ began
+  rw [same, List.length_take, Nat.min_eq_left stood.1] at size
+  exact ⟨cs, reads, named, c, before, c.log, began, now_, live, ⟨option, first, took⟩,
+    by rw [← whole, Uniq.entries_append, List.length_append]; exact Nat.le_add_right _ _,
+    fun j low => stood.2 j (size.trans low)⟩
 
 /-- What waited through two calls waited through each of them. -/
 theorem WaitedOn.split {e₁ e₂ : List TcpSettleEv} (waited : WaitedOn config key cookieKey deviceMtu l (e₁ ++ e₂) nm)
