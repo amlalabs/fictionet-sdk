@@ -70,7 +70,7 @@ theorem hand_back_shown {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {t : Na
     | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, same, _⟩ := step.1; subst same; cases is_
     | routedWrap6 => obtain ⟨_, _, _, _, same, _⟩ := step.1; subst same; cases is_
     | configuredReconfig6 =>
-      obtain ⟨-, -, -, reports⟩ := step.1
+      obtain ⟨-, -, -, -, reports⟩ := step.1
       rcases reports with ⟨_, report, -⟩ | ⟨_, report, -⟩ <;> (subst report; cases is_)
     | _ => cases is_
   | _ => cases is_
