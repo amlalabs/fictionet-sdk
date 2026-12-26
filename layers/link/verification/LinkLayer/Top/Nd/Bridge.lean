@@ -41,9 +41,8 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 /-- What `prepare` leaves when it answers none: a deferral at the link's time, with the timers that have
 no frame quiet; or no frame owed, and no row's deadline reached. -/
-theorem prepare_none_cases {c c' : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {now : U64} {s' : ArrayLink} {q' : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (cap : ResolutionCapacity s) (inv' : StateInv c' s' q')
+theorem prepare_none_cases {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q : _root_.Link.Calls.State} {now : U64} (inv : StateInv c s q) (cap : ResolutionCapacity s)
     (hprep : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now = ok (none, s')) :
     (s'.deferred = .At s'.now ∧ LinkLayerNdBridge.Settled s') ∨
       (LinkEffect.deferredAt s'.deferred s'.now = false ∧ s'.owed_len.val = 0 ∧
@@ -92,7 +91,7 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hnm : q'.nd.missedDeadline = false)
     (hno : ¬ q'.nd.Overdue c s'.now.val) :
     ¬ q'.nd.Overdue c (s'.now.val + 1) := by
-  rcases prepare_none_cases inv cap inv' hprep with ⟨held, quiet⟩ | ⟨-, empty, rows⟩
+  rcases prepare_none_cases inv cap hprep with ⟨held, quiet⟩ | ⟨-, empty, rows⟩
   · have deferred : (q'.nd.deferrals s'.now.val).isSome := by
       rw [inv'.deferrals_rel s'.now.val (by omega), inv'.deferred_last _ held]
       simp [LinkEffect.whenAt]
