@@ -40,7 +40,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     | true =>
       exfalso; rcases hm.mp hm_v with h1 | h2
       · rw [hnm] at h1; cases h1
-      · exact hnod h2
+      · exact hnod (Late.of_overdue h2)
   cases e with
   | evict t' cl a =>
     subst he
@@ -92,9 +92,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     have hm := hstep.missed
     obtain rfl := hstep.next
     have hmf := hm_false_of hm
-    refine ⟨hmf, fun hov => hnod (overdue_after_nsUnsendable hov), ?_, hnoexp⟩
-    intro x act' hmem
-    exact hcomp x act' (List.mem_of_mem_erase hmem)
+    exact ⟨hmf, fun hov => hnod (late_after_refresh_since hov), hcomp, hnoexp⟩
   | collectRouter t' a =>
     subst he
     replace hstep := LinkStep.collectRouter_iff.mp hstep
@@ -102,9 +100,16 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     have hm := hstep.missed
     obtain ⟨_, _, rfl⟩ := hstep.next_eq
     have hmf := hm_false_of hm
-    refine ⟨hmf, fun hov => hnod (_root_.Link.Calls.overdue_of_routers_sub c q₁.nd t'
-      (fun x => if x = a then none else q₁.nd.routers x) (q₁.nd.dest.dropRouter a)
-      (fun x dd h => by split at h <;> first | exact h | cases h) hov), hcomp, hnoexp⟩
+    refine ⟨hmf, ?_, hcomp, hnoexp⟩
+    rintro ⟨enabled, late⟩
+    apply hnod
+    refine ⟨enabled, late.imp_right (Or.imp_right (Or.imp_right (Or.imp_right ?_)))⟩
+    rintro ⟨x, deadline, listed, due⟩
+    change (if x = a then none else q₁.nd.routers x) = some deadline at listed
+    refine ⟨x, deadline, ?_, due⟩
+    split at listed
+    · cases listed
+    · exact listed
   | dropUnresolvedNa t' sol =>
     subst he
     replace hstep := LinkStep.dropUnresolvedNa_iff.mp hstep
@@ -799,6 +804,7 @@ structure AdvertisedCacheBranchPost (c : _root_.Link.Calls.Config) (s : ArrayLin
 
 theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    (late_accounted : Late c q.nd s.now.val → q.nd.missedDeadline = true ∨ q.nd.Overdue c s.now.val)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)
     (router solicited overrides : Bool) (target : U128)
@@ -887,7 +893,7 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
         have heq := ip6Of_inj hp.2
         exact ⟨heq ▸ hp.1, nb, List.mem_of_find?_eq_some hf, heq⟩
   obtain ⟨d, s', es2, q', hd_def, happ_ok, hs'_eq, _, hrun2, hkind2, _, _, inv'⟩ :=
-    deps.apply6_spec inv_m (fun h => hm.mpr (Or.inr h)) target after acts conf hafter_nz hafter_lb
+    deps.apply6_spec inv_m (fun h => hm.mpr (late_accounted h)) target after acts conf hafter_nz hafter_lb
       hno_unreach hno_sol hafter_existing (fun en ha hnorow => by
         exfalso
         have hnone : q.nd.cache (ip6Of target) = none := by

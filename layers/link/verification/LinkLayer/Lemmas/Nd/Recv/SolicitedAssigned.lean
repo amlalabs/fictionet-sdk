@@ -155,7 +155,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
   have inv_m0 : StateInv c s { q with nd := { q.nd with missedDeadline := m0 } } :=
     inv.with_missedDeadline m0 hm0_mono
   obtain ⟨_, s1, es1, q1, _, happ_ok, hs1_eq, hs1_noact, hrun1, hkind1, _, hcache1, inv1⟩ :=
-    deps.apply6_spec inv_m0 (fun h => hm0.mpr (Or.inr h)) env.source after nd.NO_ACTIONS .No
+    deps.apply6_spec inv_m0 (fun h => hm0.mpr (.inr (h.overdue (fun waits => waits.1 ⟨_, hta.2⟩)))) env.source after nd.NO_ACTIONS .No
       hafter_nz (fun _ _ _ => hsrc_nlb)
       (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
       (active_existing_of_find (fun en ha => (hafter_reach en ha).elim Or.inl (fun h => Or.inr (Or.inr h))))

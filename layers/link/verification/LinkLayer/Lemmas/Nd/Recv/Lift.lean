@@ -205,12 +205,9 @@ theorem overdue_after_collect {c : _root_.Link.Calls.Config} {n : _root_.Link.Ca
       · simpa [_root_.Link.Calls.NdState.setEntry, hxa] using hca
   · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
 
-private theorem late_after_refresh_since {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
-    {t : Nat} {a : Ip6} {owed : List (Ip6 × Action)} {m : Bool}
-    (kept : ∀ x act, x ≠ a → (x, act) ∈ n.owedNs → (x, act) ∈ owed)
-    (old : ∀ u ∈ owed, u ∈ n.owedNs)
+theorem late_after_refresh_since {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
+    {t : Nat} {a : Ip6} {m : Bool}
     (h : Late c ({ n with
-        owedNs := owed
         since := fun x => if x = a then t else n.since x
         missedDeadline := m } : _root_.Link.Calls.NdState) t) :
     Late c n t := by
@@ -220,27 +217,13 @@ private theorem late_after_refresh_since {c : _root_.Link.Calls.Config} {n : _ro
     · subst x
       rcases due with ⟨_, late⟩ | ⟨_, _, _, late⟩ <;> simp at late <;> omega
     · simp only [same, ↓reduceIte] at due
-      refine ⟨enabled, .inr (.inl ⟨x, entry, cached, ?_⟩)⟩
-      exact due.imp id fun ⟨reach, multi, uni, late⟩ =>
-        ⟨reach, fun member => multi (kept _ _ same member), fun member => uni (kept _ _ same member), late⟩
+      exact ⟨enabled, .inr (.inl ⟨x, entry, cached, due⟩)⟩
   · by_cases same : x = a
     · subst x; simp at due; omega
     · simp only [same, ↓reduceIte] at due
-      exact ⟨enabled, .inr (.inr (.inl ⟨x, act, old _ member, due⟩))⟩
+      exact ⟨enabled, .inr (.inr (.inl ⟨x, act, member, due⟩))⟩
   · exact ⟨enabled, .inr (.inr (.inr (.inl anycast)))⟩
   · exact ⟨enabled, .inr (.inr (.inr (.inr router)))⟩
-
-theorem overdue_after_nsUnsendable {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
-    {t : Nat} {a : _root_.Link.Nd.Ip6} {act : _root_.Link.Nd.Host.Action} {m : Bool}
-    (h : Late c ({ n with
-        owedNs := n.owedNs.erase (a, act)
-        sent := fun x => if x = a then n.sent x + 1 else n.sent x
-        since := fun x => if x = a then t else n.since x
-        missedDeadline := m } : _root_.Link.Calls.NdState) t) :
-    Late c n t :=
-  late_after_refresh_since (m := m)
-    (fun _ _ other member => (List.mem_erase_of_ne fun same => other (congrArg Prod.fst same)).mpr member)
-    (fun _ => List.mem_of_mem_erase) h
 
 /-- The 4th (anycast NA) disjunct of `Overdue`, which is independent of `vars`,
 `routers`, `dest`, `ras`, `retransChangedAt`, and `owedUp`. -/
@@ -652,7 +635,7 @@ theorem lift_runs_ra_fields {c : _root_.Link.Calls.Config} {t : Nat}
           · exact hm2.mpr (.inr ⟨hna.1, .inr (.inr (.inr (.inl hna.2)))⟩)
       · intro hovn
         subst hq'
-        have prior := late_after_refresh_since (fun _ _ _ member => member) (fun _ member => member) hovn
+        have prior := late_after_refresh_since hovn
         exact (hovm prior).imp (fun hmd => hmiss.mpr (.inl hmd)) id
       · subst hq'; rfl
     · replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨pre, post, hstep⟩ := hstep
