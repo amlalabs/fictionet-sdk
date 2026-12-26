@@ -29,8 +29,8 @@ private theorem PutOffUpToNow.carried {Q : Stack p.R p.MB → U64 → Bool → f
 theorem PutOffUpToNow.intake {Q : Stack p.R p.MB → U64 → Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
     (unmoved : ∀ {a b t reset network tos}, Q a t reset network tos → Unmoved a b → Q b t reset network tos) :
     WaitsIntake p (PutOffUpToNow p Q) (PutOffUpToNow p Q) where
-  toWaitsCarried := .carried unmoved
-  first := .carried unmoved
+  toWaitsCarried := PutOffUpToNow.carried unmoved
+  first := PutOffUpToNow.carried unmoved
   before := id
   arrive waits run := fun t past => SegmentsPutOff.arrive (waits t past) run
   learned waits run := fun t past => SegmentsPutOff.learned (waits t past) run
@@ -39,7 +39,7 @@ theorem PutOffUpToNow.intake {Q : Stack p.R p.MB → U64 → Bool → fictionet_
 
 /-- What each call on the sockets does to them. -/
 theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsWait p) (PathsWait p) where
-  toWaitsIntake := .intake fun waits unmoved => waits.untold unmoved.toUntold
+  toWaitsIntake := PutOffUpToNow.intake fun waits unmoved => waits.untold unmoved.toUntold
   untold := PathsWait.untold
   pulled waits run := by obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run; exact waits
   textWaits waits run := fun t past => .held_text_waits p.storage.tcpLayer (waits t past) run
@@ -52,8 +52,8 @@ theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsWait p) (PathsWai
     exact waits.untold (.udp_step here.choose_spec.1.lower.ready ran) t past
 
 /-- The calls of the application on TCP's table put nothing off, where none offers ECN. -/
-theorem TcpHostRan.keeps_put_off {t : Nat} {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} {mem laws deviceMtu opens now}
-    {host last : fictionet_layer_tcp.Tcp p.TM p.TB p.TG p.TC p.TO} {calls config key cookieKey log events}
+theorem TcpHostRan.keeps_put_off {t : Nat} {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} {TM B G C O : Type}
+    {mem : fictionet_layer_tcp.memory.Memory TM B G C O} {laws deviceMtu opens now} {host last : fictionet_layer_tcp.Tcp TM B G C O} {calls config key cookieKey log events}
     (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
     (live : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log events)
     (options : ∀ {nm setting data answer}, (.inl (.Set nm setting, data), answer) ∈ calls → OfOptions setting)
@@ -66,14 +66,14 @@ theorem TcpHostRan.keeps_put_off {t : Nat} {Q : Bool → fictionet_proto_tcp.seg
         (cookieKey := cookieKey)).call now _ admitted live
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans native)
     exact ih after (fun set => options (.tail _ set))
-      (put.call laws live.1 ran fun _ is ⟨_, set⟩ => by subst is; exact options (setting := .Ecn true) (by rw [← set]; exact .head _))
+      (put.call laws live ran fun _ is ⟨_, set⟩ => by subst is; exact options (setting := .Ecn true) (by rw [← set]; exact .head _))
   | rows same _ ih => exact ih (openResolutionRelWithSettle_of_rowsAgree same live) options (put.of_rows_agree same)
   | room held _ ih => exact ih (live.of_rowsHeld held) options (put.of_rows_held laws held)
   | sent place owned ran written _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open _ _ live place owned ran written
     exact ih after (fun set => options (.tail _ set)) (put.send_in_place laws place ran)
-  | received place owned some_ held consumed _ ih =>
-    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open _ live _ place owned some_ held consumed
+  | @received _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
+    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open _ live data place owned some_ held consumed
     exact ih after (fun set => options (.tail _ set)) (put.consume_in_place laws place consumed)
 
 #print axioms PutOffUpToNow.intake
