@@ -28,23 +28,23 @@ def queuedSegment : QueuedReply → Address × Address × Bytes
 /-- The replies that TCP owes, in its ring and on its rows. -/
 def allOwed (owed : OwedState) : List QueuedReply := owed.replies ++ owed.aborts.map Prod.snd
 
-/-- IP refused the segment as longer than its path takes, and TCP chooses it again at the new size. -/
-def IsPathLimited : CallsEv Message → Prop
-  | .pathLimited .. => True
+/-- IP refused the segment, so it did not go. -/
+def IsRefused : CallsEv Message → Prop
+  | .unsentSeg .. | .pathLimited .. => True
   | _ => False
 
 private theorem one_event {before after : OwedState} {e : CallsEv Message}
     (step : HostCalls.owedStep before e = some after) (s : Address × Address × Bytes) :
-    (¬ IsPathLimited e → s ∈ segmentsOf e.down →
+    (¬ IsRefused e → s ∈ segmentsOf e.down →
       s ∈ segmentsOf ((toHostLog [e]).flatMap HostEv.down) ∨ s ∈ (allOwed before).map queuedSegment) ∧
     (s ∈ (allOwed after).map queuedSegment →
       s ∈ segmentsOf ((toHostLog [e]).flatMap HostEv.down) ∨ s ∈ (allOwed before).map queuedSegment) := by
   cases e <;> simp only [HostCalls.owedStep] at step <;> (repeat' split at step) <;> cases step <;>
-    simp [toHostLog, CallsEv.down, HostEv.down, Tagged.down, Ev.down, allOwed, segmentsOf, IsPathLimited, *] <;>
+    simp [toHostLog, CallsEv.down, HostEv.down, Tagged.down, Ev.down, allOwed, segmentsOf, IsRefused, *] <;>
     grind [queuedSegment, mem_of_erased]
 
 /-- **A segment that goes down in `log`** is in the host's log of it, or was owed before it. -/
-theorem sent_or_queued {log : List (CallsEv Message)} {e : CallsEv Message} (whole : ¬ IsPathLimited e)
+theorem sent_or_queued {log : List (CallsEv Message)} {e : CallsEv Message} (whole : ¬ IsRefused e)
     {s : Address × Address × Bytes} (down : s ∈ segmentsOf e.down) : ∀ {before after : OwedState},
     owedFrom before log = some after → e ∈ log →
       s ∈ segmentsOf ((toHostLog log).flatMap HostEv.down) ∨ s ∈ (allOwed before).map queuedSegment := by

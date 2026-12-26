@@ -272,9 +272,9 @@ structure HostQueueInv (mem : memory.Memory M Bf Rn Rw Ow)
       ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ r ∈ rowPendingReports row)
 
 /-- A row was put off no later than the host's clock. -/
-theorem HostQueueInv.put_off_le {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {bytes : Usize}
+theorem HostQueueInv.put_off_le {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
-    (queue : HostQueueInv mem laws s l) (clock : ClockInv mem laws bytes key cookieKey deviceMtu s l)
+    (queue : HostQueueInv mem laws s l) (clock : ClockInv mem laws config key cookieKey deviceMtu s l)
     (slot : SlotSome mem s i row) (live : row.state ≠ .Closed)
     (put : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) : s.deferred_at.val ≤ s.clock.val :=
   clock.deferred_clock fun none_ => queue.deferred_rows_sync ⟨i, row, slot, live, put⟩ (by

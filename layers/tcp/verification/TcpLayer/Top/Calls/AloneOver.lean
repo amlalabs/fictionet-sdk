@@ -133,15 +133,15 @@ theorem r2_from_entry (alone : ∀ e ∈ tr, Alone e) {y : UInt32} {t : Nat} {r2
       have := (alone _ inside).2.2.2
       cases c <;> first | exact (this _ rfl).elim | cases read
     · rfl
-  obtain rfl : r2 = .timeoutsAndElapsed 4 180000 := by
+  obtain ⟨ms, least, rfl⟩ : ∃ ms, 180000 ≤ ms ∧ r2 = .timeoutsAndElapsed 4 ms := by
     unfold thresholds at limit
     rw [unset] at limit
     dsimp only at limit
-    split at limit <;> exact (Option.some.inj limit).symm
+    split at limit <;> exact ⟨_, by decide, (Option.some.inj limit).symm⟩
   simp only [reached, Bool.and_eq_true, Option.any_eq_true, decide_eq_true_eq] at hit
   obtain ⟨-, f, stalled, late⟩ := hit
   obtain ⟨e, inside, rfl⟩ := rtoStall_from_entry (unheard_of_alone alone) stalled
-  exact ⟨e, inside, late⟩
+  exact ⟨e, inside, (Nat.add_le_add_left least _).trans late⟩
 
 /-- **A connection that hears nothing ends by a timeout alone**, three minutes after one of its entries, or when the time
 that the program set for it has passed since one. An ICMP error can end it too: `over_unheard` (UnheardOver.lean). -/
