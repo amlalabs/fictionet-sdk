@@ -45,9 +45,9 @@ theorem nsDue_of_native {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rcases hns n hn_mem hnz hwn with ⟨asrc, hasrc, hne⟩ | h
       · exact absurd ⟨_, (LinkLayerNdWire.assigned_source_iff_assigned inv hasrc).1 hne⟩ hnoa
       · exact h
-    have hsn : n.since.val = q.nd.since a :=
-      haeq ▸ (inv.cache_fields n hn_mem hnz).since_eq
-        (LinkLayerNdCore.live_of_want inv hn_mem hnz hwn)
+    have hsn : n.since.val ≤ q.nd.since a :=
+      haeq ▸ ((inv.cache_fields n hn_mem hnz).since_owed
+        (LinkLayerNdCore.live_of_want inv hn_mem hnz hwn)).1
     have hwr_le : s.now.val < q.nd.since a + s.nd.retrans_ms.val := by
       cases hl : n.ns_spaced_from with
       | Never => rw [hl] at hlate; simp [whenReady] at hlate

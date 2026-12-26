@@ -2,9 +2,14 @@ import FictionetStack.Groups.iface_egress_InterfaceOf_quiet
 import IpLayer.Top.Ready
 import Library
 import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Stack.LinkTook
+import StackProofs.Effect.Tx.Lookups
 import StackProofs.Effect.Tx.Memory
 
-/-! # `InterfaceOf::quiet`, the one place proofs read it -/
+/-! # `InterfaceOf::quiet`, the one place proofs read it
+
+It changes the turn of the lookups (`Stack.lookups`) and nothing else of the interface, unless lookups were put off: then
+IP and the sockets are told that they may ask again (`linkTook`). -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 
@@ -70,19 +75,56 @@ theorem goesOn_later {s : Stack R MB} {asked : Bool} {wake : U64} (none_ : owesN
   unfold goesOn
   cases asked <;> simp [none_, run, later]
 
-theorem quiet_eq (s : iface.InterfaceOf R MB) (asked changed : Bool) :
-    iface.egress.InterfaceOf.quiet udp s u asked changed = (do
-      let resume ← goesOn udp s.stack u asked
-      ok (changed || resume, resume)) := by
+variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
+  {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {s s' : iface.InterfaceOf R MB}
+
+/-- What IP and the sockets are told when the link took something itself. -/
+abbrev linkTook (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : Stack R MB)
+    (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) :=
+  Stack.link_took (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) s set
+
+/-- Lookups put off have their turn, and what waits for them is asked for again. -/
+theorem quiet_put_off (off : s.stack.lookups = .PutOff) (asked changed : Bool) :
+    iface.egress.InterfaceOf.quiet tcp udp s set asked changed = (do
+      let (stack, set) ← linkTook tcp udp { s.stack with lookups := .Now } set
+      ok ((true, true), { s with stack }, set)) := by
+  unfold iface.egress.InterfaceOf.quiet
+  simp only [Tx.lookups_next_eq, off, bind_ok, decide_true, ↓reduceIte, uncurry_apply_pair]
+
+/-- With none put off the layers decide, and of the interface only the turn of the lookups changes. -/
+theorem quiet_eq (off : s.stack.lookups ≠ .PutOff) (asked changed : Bool) :
+    iface.egress.InterfaceOf.quiet tcp udp s set asked changed = (do
+      let resume ← goesOn udp s.stack set.udp.udp asked
+      ok ((changed || resume, resume), { s with stack := { s.stack with lookups := .Last } }, set)) := by
   unfold iface.egress.InterfaceOf.quiet goesOn owesNow
-  rw [last_now_eq, bind_ok, IpEffect.ip_ready_effect, bind_ok]
-  cases IpEffect.ipReady s.stack.ip s.stack.last_now <;> simp
+  simp only [Tx.lookups_next_eq, off, bind_ok, decide_false, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair,
+    last_now_eq, IpEffect.ip_ready_effect]
+  cases IpEffect.ipReady s.stack.ip s.stack.last_now <;> cases asked <;>
+    by_cases up : s.stack.link.owed_up_len > 0#usize <;> simp [up, Std.bind_assoc]
 
 /-- With UDP not asked, the layers below decide. -/
-theorem quiet_unasked (s : iface.InterfaceOf R MB) (changed : Bool) :
-    iface.egress.InterfaceOf.quiet udp s u false changed = ok (changed || owesNow s.stack, owesNow s.stack) := by
-  rw [quiet_eq]
+theorem quiet_unasked (off : s.stack.lookups ≠ .PutOff) (changed : Bool) :
+    iface.egress.InterfaceOf.quiet tcp udp s set false changed =
+      ok ((changed || owesNow s.stack, owesNow s.stack), { s with stack := { s.stack with lookups := .Last } }, set) := by
+  rw [quiet_eq off]
   unfold goesOn
   cases owesNow s.stack <;> simp
+
+/-- What a run did: it told the layers above to ask again for the lookups put off, or it left the sockets alone. -/
+theorem quiet_ran {asked changed : Bool} {answer : Bool × Bool}
+    (ran : iface.egress.InterfaceOf.quiet tcp udp s set asked changed = ok (answer, s', set')) :
+    (∃ stack, linkTook tcp udp { s.stack with lookups := .Now } set = ok (stack, set') ∧
+      answer = (true, true) ∧ s' = { s with stack }) ∨
+    ∃ resume, goesOn udp s.stack set.udp.udp asked = ok resume ∧ answer = (changed || resume, resume) ∧
+      s' = { s with stack := { s.stack with lookups := .Last } } ∧ set' = set := by
+  by_cases off : s.stack.lookups = .PutOff
+  · rw [quiet_put_off off] at ran
+    obtain ⟨⟨stack, _⟩, took, ran⟩ := Library.bind_ok_inv ran
+    cases Library.ok_inj ran
+    exact .inl ⟨stack, took, rfl, rfl⟩
+  · rw [quiet_eq off] at ran
+    obtain ⟨resume, on, ran⟩ := Library.bind_ok_inv ran
+    cases Library.ok_inj ran
+    exact .inr ⟨resume, on, rfl, rfl, rfl⟩
 
 end StackEffect

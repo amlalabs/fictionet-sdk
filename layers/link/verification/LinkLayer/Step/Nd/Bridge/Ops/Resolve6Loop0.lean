@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.DadTimer
 import LinkLayer.Lemmas.Nd.Bridge.Base.Quiescent
 
 /-! # ND Bridge: the first timer loop keeps own addresses assigned or ready
@@ -79,51 +80,18 @@ theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Calls.Config
         · subst hj_eq; rw [ho_at_get, Option.some.injEq] at ho; subst ho
           rcases hcond with h | ⟨_, _, hsent, hle_now, _⟩
           · rw [hst_at] at h; cases h
-          · have hdt_u := hdt
-            unfold discovery.Link.dad_timer at hdt_u
-            simp only [array_as_ref_eq, Std.bind_ok, ho_at, lift] at hdt_u
-            have htr : core.convert.num.FromU32U8.from s.nd.dad_transmits = 1#u32 := by rw [inv.dad_one]; decide
-            obtain ⟨v, hv_exec, ready⟩ := LinkNdHostRfc.dad_done_once s.nd.retrans_ms o_at.last s.now o_at.dad
-            have hv_uniq := ready.mpr ⟨hsent, hle_now⟩
-            simp only [htr, hv_exec, hv_uniq, Std.bind_ok, ↓reduceIte, array_as_mut_eq] at hdt_u
-            obtain ⟨⟨om, hbm⟩, him, homv, hbmv⟩ := LinkStationSend.ok_of_spec
-              (Slice.index_mut_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice, hown4]; exact hat4))
-            let own_mid : Std.Array nd.Own 4#usize := arrayMutBack s.nd.own (hbm { om with state := nd.OwnState.Assigned })
-            have hmid_val : own_mid.val = s.nd.own.val.set at'.val { om with state := .Assigned } := by
-              have hb : (hbm { om with state := .Assigned }).val = s.nd.own.val.set at'.val { om with state := .Assigned } := by
-                rw [show hbm _ = s.nd.own.to_slice.set at' _ from congrFun hbmv _, slice_set_val, Array.val_to_slice]
-              exact (arrayMutBack_val s.nd.own _ (by rw [hb, List.length_set, hown4]; rfl)).trans hb
-            have hmid4 : own_mid.val.length = 4 := by rw [hmid_val, List.length_set, hown4]
-            obtain ⟨⟨om2, hbm2⟩, him2, hom2v, hbm2v⟩ := LinkStationSend.ok_of_spec
-              (Slice.index_mut_usize_spec own_mid.to_slice at' (by simp [Slice.length, Array.val_to_slice, hmid4]; exact hat4))
-            let own1 : Std.Array nd.Own 4#usize := arrayMutBack own_mid (hbm2 { om2 with deadline := core.num.U64.MAX })
-            have hown1_val : own1.val = own_mid.val.set at'.val { om2 with deadline := core.num.U64.MAX } := by
-              have hb : (hbm2 { om2 with deadline := core.num.U64.MAX }).val = own_mid.val.set at'.val { om2 with deadline := core.num.U64.MAX } := by
-                rw [show hbm2 _ = own_mid.to_slice.set at' _ from congrFun hbm2v _, slice_set_val, Array.val_to_slice]
-              exact (arrayMutBack_val own_mid _ (by rw [hb, List.length_set, hmid4]; rfl)).trans hb
-            let s_pre : ArrayLink := { s with nd := { s.nd with own := own1, generation := core.num.U64.wrapping_add s.nd.generation 1#u64 } }
-            obtain ⟨_, s_fin, owe_post⟩ := owe_up_any_spec s_pre (.Address (.Assigned o_at.address))
-              inv.owed_up_start_lt inv.owed_up_len_le (Nat.le_trans inv.upward_notices_le (by decide))
-            have howe := owe_post.run
-            have hsfin_eq := owe_post.frame
-            dsimp only [own_mid, own1] at him2
-            simp only [him, Std.bind_ok, uncurry_apply_pair, him2] at hdt_u
-            change (do
-              let (_, after) ← Link.owe_up Mem s_pre (.Address (.Assigned o_at.address))
-              ok after) = ok s1 at hdt_u
-            rw [howe, Std.bind_ok] at hdt_u
-            change ok s_fin = ok s1 at hdt_u
-            rw [ok.injEq] at hdt_u
-            have hs1_own_get : s1.nd.own.val[at'.val]? = some { om2 with deadline := core.num.U64.MAX } := by
-              rw [← hdt_u, hsfin_eq]; change own1.val[at'.val]? = _; rw [hown1_val, List.getElem?_set_self (by rw [hmid4]; exact hat4)]
-            have hom2_st : om2.state = .Assigned := by
-              have hget : own_mid.val[at'.val]? = some { om with state := .Assigned } := by
-                rw [hmid_val, List.getElem?_set_self (by omega)]
-              simp only [Array.val_to_slice] at hom2v
-              have h2 := List.getElem?_eq_getElem (by rw [hmid4]; exact hat4)
-              rw [hget, ← hom2v, Option.some.injEq] at h2; rw [← h2]
+          · have row : s1.nd.own.val[at'.val]? = some (LinkEffect.assignedRow o_at) := by
+              have htr : core.convert.num.FromU32U8.from s.nd.dad_transmits = 1#u32 := by rw [inv.dad_one]; decide
+              obtain ⟨v, hv_exec, ready⟩ := LinkNdHostRfc.dad_done_once s.nd.retrans_ms o_at.last s.now o_at.dad
+              cases (LinkEffect.dad_timer_effect ho_at_get).mp hdt with
+              | waits goes_on test =>
+                rw [htr, hv_exec] at test
+                exact absurd ((Library.ok_inj test).symm.trans (ready.mpr ⟨hsent, hle_now⟩)) goes_on
+              | ends _ owe =>
+                rw [(LinkEffect.queue_up_keeps_parts Mem ((LinkEffect.owe_up_run Mem).mp owe)).nd]
+                exact (congrArg (·[at'.val]?) (Array.set_val_eq ..)).trans (List.getElem?_set_self (by omega))
             exact ih inv1 at1 (by rw [hs1_ownl]; omega) (by rw [hs1_ownl]; omega) (hs1_now ▸ hl0)
-              at'.val (by rw [hs1_ownl]; exact hj) _ hs1_own_get (Or.inl hom2_st)
+              at'.val (by rw [hs1_ownl]; exact hj) _ row (Or.inl rfl)
         · have ho1 : s1.nd.own.val[j]? = some o := by rw [hoth1 j (by have := inv.own_len_le; omega) hj_eq]; exact ho
           exact ih inv1 at1 (by rw [hs1_ownl]; omega) (by rw [hs1_ownl]; omega) (hs1_now ▸ hl0)
             j (by rw [hs1_ownl]; exact hj) o ho1

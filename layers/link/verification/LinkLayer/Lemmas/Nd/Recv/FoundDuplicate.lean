@@ -343,25 +343,6 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
             rw [List.getElem?_set_self (by omega)] at ho'; cases ho'; cases htent'
           · rw [List.getElem?_set_ne (Ne.symm hia)] at ho'
             exact inv.own_nonce_inv i hi o' ho' htent'
-        case dueBoundFld =>
-          refine ⟨?_, ?_, ?_, ?_⟩
-          · rw [hinv_fields.due,
-              hinv_fields.nd_solicit_at]
-            exact inv.due_bound.1
-          · intro i hi o' ho' htent'
-            rw [hinv_fields.nd_own_len] at hi
-            rw [hinv_fields.due]
-            rw [hown_val] at ho'
-            by_cases hia : i = at'.val
-            · subst hia; rw [List.getElem?_set_self (by omega)] at ho'; cases ho'; cases htent'
-            · rw [List.getElem?_set_ne (Ne.symm hia)] at ho'
-              exact inv.due_bound.2.1 i hi o' ho' htent'
-          · rw [hinv_fields.due,
-              hinv_fields.nd_cache,
-              hinv_fields.nd_retrans_ms]
-            exact inv.due_bound.2.2.1
-          · rw [hinv_fields.due,
-              hinv_fields.nd_routers]
-            exact inv.due_bound.2.2.2))
+        case dueBoundFld => exact hbound))
 
 end LinkLayerNdRecv

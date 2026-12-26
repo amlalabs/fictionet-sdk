@@ -1,10 +1,10 @@
 import StackProofs.Effect.Tx.Memory
-import FictionetStack.Groups.IpArena
 import FictionetLayerIp.Groups.routes_ROUTES
 import LinkLayer.Inv.State.Memory
 import StackProofs.Effect.Stack.SyncLinkDue
 import Library
-import FictionetStack.Groups.tx_Stack_prepare_ip
+import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+import StackProofs.Effect.Tx.Lookups
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack fictionet_core
@@ -31,6 +31,30 @@ abbrev linkHeader :=
 abbrev linkWantRetry :=
   fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry linkMem
 
+/-- The stack asks the link for the next hop of IP's message, or puts the lookup off: then the message waits for what
+the lower layers do next. -/
+def askRetry (s : Stack R MB) (request : fictionet_interface_packets.Frame U32) :
+    Result (Stack R MB × Option layer.Retry) := do
+  let (off, s) ← tx.Stack.puts_off s request
+  if off then ok (s, some .OnLowerProgress)
+  else do
+    let (retry, link) ← linkWantRetry s.link s.last_now request
+    ok ({s with link}, retry)
+
+/-- The link was asked, or the lookup is put off and nothing else changed. -/
+theorem askRetry_ran {s asked : Stack R MB} {request : fictionet_interface_packets.Frame U32} {retry : Option layer.Retry}
+    (ran : askRetry s request = ok (asked, retry)) :
+    (∃ link, linkWantRetry s.link s.last_now request = ok (retry, link) ∧ asked = {s with link}) ∨
+      asked = {s with lookups := .PutOff} ∧ retry = some .OnLowerProgress := by
+  unfold askRetry at ran
+  obtain ⟨⟨off, left⟩, put, rest⟩ := Library.bind_ok_inv ran
+  rcases puts_off_ran put with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · obtain ⟨⟨_, link⟩, want, rest⟩ := Library.bind_ok_inv rest
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj rest
+    exact .inl ⟨link, want, rfl⟩
+  · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj rest
+    exact .inr ⟨rfl, rfl⟩
+
 /-- The exact IP preparation, including Link retry and terminal refusal. -/
 theorem prepare_ip_eq (s : Stack R MB) :
     tx.Stack.prepare_ip s = (do
@@ -38,21 +62,34 @@ theorem prepare_ip_eq (s : Stack R MB) :
       match offered with
       | none => ok (none, {s with ip})
       | some unit =>
-        let (sending, headed) ← linkHeader s.link unit.requested
-        let (link, ip, result) ← match sending with
+        let (sending, link) ← linkHeader s.link unit.requested
+        let (left, result) ← match sending with
           | .Now header => do
             let total ← header.len + unit.len
             let frameLen ← if total < header.least then ok header.least else ok total
-            ok (headed, ip, tx.IpStep.Emit
+            ok ({s with link, ip}, tx.IpStep.Emit
               { link_len := header.len, total, frame_len := frameLen, request := unit.requested })
           | .Later => do
-            let (retry, link) ← linkWantRetry headed s.last_now unit.requested
-            ok (link, ip, tx.IpStep.DrainLink retry)
+            let (left, retry) ← askRetry {s with link, ip} unit.requested
+            ok (left, tx.IpStep.DrainLink retry)
           | .Never why => do
             let ip ← ipUnsent R MB ip s.last_now why
-            ok (headed, ip, tx.IpStep.DrainLink none)
-        let next ← Stack.sync_link_due {s with link, ip}
-        ok (some result, next)) := rfl
+            ok ({s with link, ip}, tx.IpStep.DrainLink none)
+        let next ← Stack.sync_link_due left
+        ok (some result, next)) := by
+  unfold tx.Stack.prepare_ip askRetry
+  refine congrArg (Std.bind _) (funext fun ⟨offered, ip⟩ => ?_)
+  cases offered with
+  | none => rfl
+  | some unit =>
+    refine congrArg (Std.bind _) (funext fun ⟨sending, link⟩ => ?_)
+    cases sending <;> try rfl
+    simp only [puts_off_eq, Std.bind_assoc, uncurry_apply_pair]
+    split
+    · simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, Std.bind_assoc]
+    · simp only [Std.bind_assoc]
+      refine congrArg (Std.bind _) (funext fun known => ?_)
+      cases known <;> simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, Std.bind_assoc]
 
 /-- An empty IP preparation updates IP alone and leaves the Link deadline cached. -/
 theorem prepare_ip_empty (s : Stack R MB) (ip : _)
@@ -61,15 +98,15 @@ theorem prepare_ip_empty (s : Stack R MB) (ip : _)
   rw [prepare_ip_eq, prepared, Std.bind_ok]
   rfl
 
-/-- A pending link resolution preserves the exact retry and both layer writebacks. -/
+/-- A pending link resolution preserves the exact retry and what asking left. -/
 theorem prepare_ip_later (s : Stack R MB) (ip : _)
-    (unit : layer.Header (fictionet_interface_packets.Frame U32)) (link : _)
+    (unit : layer.Header (fictionet_interface_packets.Frame U32)) (asked : Stack R MB)
     (retry : Option layer.Retry)
     (prepared : ipPrepare R MB s.ip s.last_now = ok (some unit, ip))
     (resolved : linkHeader s.link unit.requested = ok (.Later, s.link))
-    (wait : linkWantRetry s.link s.last_now unit.requested = ok (retry, link)) :
+    (wait : askRetry {s with ip} unit.requested = ok (asked, retry)) :
     tx.Stack.prepare_ip s = (do
-      let next ← Stack.sync_link_due { s with link, ip }
+      let next ← Stack.sync_link_due asked
       ok (some (.DrainLink retry), next)) := by
   rw [prepare_ip_eq]
   simp only [prepared, resolved, wait, Std.bind_ok, uncurry_apply_pair]

@@ -913,7 +913,11 @@ impl<M: Memory> Link<M> {
         self.nd.own_len += 1;
         self.nd.generation = self.nd.generation.wrapping_add(1);
         if assigned_now {
-            self.schedule(active_at(now));
+            // What waits for an address may go: the timers run next. On bare
+            // IP nothing waits.
+            if ethernet {
+                self.due = 0;
+            }
             let _ = self.owe_up(crate::OwedUp::Address(AddressReport::Assigned(address)));
         }
     }
@@ -1085,6 +1089,8 @@ impl<M: Memory> Link<M> {
             self.nd.own.as_mut()[at].state = OwnState::Assigned;
             self.nd.own.as_mut()[at].deadline = u64::MAX;
             self.nd.generation = self.nd.generation.wrapping_add(1);
+            // What waits for an address may go: the timers run next.
+            self.due = 0;
             let _ = self.owe_up(crate::OwedUp::Address(AddressReport::Assigned(own.address)));
         }
     }

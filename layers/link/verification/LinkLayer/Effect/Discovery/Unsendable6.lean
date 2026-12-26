@@ -40,21 +40,21 @@ theorem unsendable6_run {s s' : ArrayLink} {now : U64} {place : Usize}
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj read) <;> simp
   rw [uncurry_apply_pair] at run
   obtain ⟨source, assigned, run⟩ := result_bind_eq_ok run
-  obtain ⟨at_, due, run⟩ := result_bind_eq_ok run
-  split at run
+  obtain ⟨at_, due, answer⟩ := result_bind_eq_ok run
+  split at answer
   · rename_i ends
     obtain ⟨⟨wants, rfl⟩, passed⟩ : (row.want_ns ≠ .Nothing ∧ source = 0#u128) ∧ at_ ≤ now := by
       simpa [← same] using ends
     have unsendable : Unsendable s now row := ⟨wants, assigned, at_, due, by scalar_tac⟩
-    obtain ⟨⟨told, mid⟩, giveUp, run⟩ := result_bind_eq_ok run
+    obtain ⟨⟨told, mid⟩, giveUp, rest⟩ := result_bind_eq_ok answer
     cases told with
-    | true => exact .ends unsendable giveUp run
+    | true => exact .ends unsendable giveUp rest
     | false =>
       obtain rfl := (give_up_place_fields giveUp).2.2.2.2.1 rfl
-      obtain rfl := Library.ok_inj run
+      obtain rfl := Library.ok_inj rest
       exact .full unsendable giveUp
   · rename_i stays
-    obtain rfl := Library.ok_inj run
+    obtain rfl := Library.ok_inj answer
     refine .stays fun ⟨wants, source', at', due', passed⟩ => stays ?_
     obtain rfl := Library.ok_inj (assigned.symm.trans source')
     obtain rfl := Library.ok_inj (due.symm.trans due')
