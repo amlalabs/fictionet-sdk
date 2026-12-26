@@ -342,7 +342,7 @@ private theorem pull_scan_arp {c : _root_.Link.Calls.Config}
     refine ⟨scanned, events, next, by rw [ite_eq_left due]; exact read,
       run, silent, valid, solicit, clock, ?_, ?_⟩
     · intro clean
-      have nd := stable clean.1 clean.2.1
+      have nd := stable clean.1 clean.settled.2.1
       exact cleanAt_of_not_overdue valid (le_of_eq (congrArg UScalar.val clock))
         (by rw [nd]; exact clean.1) (by rw [nd]; exact clean.2.1)
     · intro empty

@@ -26,7 +26,7 @@ theorem arrived (inv : StateInv c s q) (start : CallStart c s q now1 q1 es1)
     (timely : q1.nd.missedDeadline = false → ¬ Late c q1.nd now1.val →
       q'.nd.missedDeadline = false ∧ ¬ Late c q'.nd now1.val)
     (took : (es.flatMap (_root_.Link.Calls.rfc c).below = [.frame (below.bytes.val.map _root_.Link.ofWire)] ∧
-         es.flatMap (_root_.Link.Calls.rfc c).up = (match a with | .Up x => [readToIp x] | _ => [])) ∨
+         es.flatMap (_root_.Link.Calls.rfc c).up = (match (generalizing := false) a with | .Up x => [readToIp x] | _ => [])) ∨
         (a = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
          0 < s'.owed_len.val ∧
          (_root_.Link.Calls.rfc c).controlOnly [] (.frame (below.bytes.val.map _root_.Link.ofWire)) ∧
@@ -64,13 +64,13 @@ theorem arrived_by_station {e : _root_.Link.Calls.Ev} (inv : StateInv c s q) (st
     (step : _root_.Link.Calls.Step c q1 e q1) (above : (_root_.Link.Calls.rfc c).above e = [])
     (down : (_root_.Link.Calls.rfc c).down e = []) (untimed : (_root_.Link.Calls.rfc c).time e = none)
     (took : (_root_.Link.Calls.rfc c).below e = [.frame (below.bytes.val.map _root_.Link.ofWire)])
-    (up : (_root_.Link.Calls.rfc c).up e = (match a with | .Up x => [readToIp x] | _ => []))
+    (up : (_root_.Link.Calls.rfc c).up e = (match (generalizing := false) a with | .Up x => [readToIp x] | _ => []))
     (typed : (∃ f kind data, _root_.Link.Eth.Receives (below.bytes.val.map _root_.Link.ofWire) (.ok f) ∧
         f.payload = .typed kind data) ∨ ∀ e' ∈ [e], LinkLayerArp.TypedFrame e' := by
       exact .inr (by simp [LinkLayerArp.TypedFrame])) :
     ArriveDispatchTopSpecPost c s q now below a { s with now := now1 } (es1 ++ [e]) q1 :=
   arrived inv start clock run cases (runs_single step) (by simp [above]) (by simp [down]) (by simp [untimed]) start.inv
-    (.of_rows inv start.inv rfl (by rw [start.arp]) (by rw [start.arp]; exact fun _ member => member))
+    (.of_rows inv start.inv rfl (by rw [start.arp]) (by rw [start.arp]))
     (fun unmissed onTime => ⟨unmissed, onTime⟩) (.inl ⟨by simp [took], by simpa using up⟩) typed
 
 end LinkLayerNdBridge
