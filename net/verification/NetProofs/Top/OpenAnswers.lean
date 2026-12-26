@@ -67,11 +67,11 @@ theorem bind_udp_returns {p : PublicProfile} {T : Type} {into : core.convert.Int
     ∃ answer, nativeOpens.bindUdp p into n at_ = ok answer := by
   obtain ⟨dev, live⟩ := reached.live
   rw [native_runs_meet.bindUdp, converted, Std.bind_ok]
-  refine on_new_udp_returns addresses live fun made h minted live => ?_
-  obtain ⟨answer, udp, run⟩ := live.returns (.bindUdp h minted (stackListenEndpoint named)) rfl trivial
-  have left : Live (stateOf (withUdp made udp) dev) := live.step (.bindUdp h minted _ answer udp run)
-  have run : sockets.udp_calls.UdpSockets.bind p.udp made.sockets.udp h (stackListenEndpoint named) =
-    ok (answer, udp) := run
+  refine on_new_udp_returns live fun made h minted live => ?_
+  obtain ⟨answer, next, run⟩ := live.returns (.bindUdp h minted (stackListenEndpoint named)) rfl addresses
+  have left : Live (stateOf (withSockets made next) dev) := live.step (.bindUdp h minted _ answer next run)
+  have run : iface.InterfaceOf.bind_udp p.tcp p.udp made.iface.core made.sockets h (stackListenEndpoint named) =
+    ok (answer, next) := run
   rw [run, Std.bind_ok]
   exact ⟨_, _, rfl, left⟩
 
@@ -125,13 +125,13 @@ theorem bind_udp_binds {p : PublicProfile} {T : Type} {into : core.convert.Into 
   unfold UdpIs
   rw [sockets_eq] at found ⊢
   cases made with
-  | taken synced sync h minted next added options read kept changed last asked =>
+  | taken h minted next added options read kept changed last asked =>
     cases took
-    obtain ⟨_, _, _, r1⟩ := public_call_steps (.syncSockets synced sync) first
-    obtain ⟨_, _, _, r2⟩ := public_call_steps (.addUdp _ next added) r1
+    obtain ⟨_, _, _, r2⟩ := public_call_steps (.addUdp _ next added) first
     obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options _ kept changed) r2
     obtain ⟨_, _, _, r4⟩ := public_call_steps (.bindUdp h minted _ _ last asked) r3
-    obtain ⟨status, told, isOpen, nonzero, port, address⟩ := udp_bind_status r4 asked found
+    obtain ⟨_, _, _, _, bind, rfl⟩ := public_bind_of_run asked
+    obtain ⟨status, told, isOpen, nonzero, port, address⟩ := udp_bind_status r4 bind found
     exact ⟨status, told, isOpen, nonzero, port, .inl address⟩
   | _ => cases took
 

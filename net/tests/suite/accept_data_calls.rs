@@ -35,7 +35,9 @@ fn accept_data_calls_move_the_octets_in_order() {
     let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
     let (mut w, server) = open();
     let (mut next, mut under_way) = (0u8, VecDeque::new());
-    let (mut short, mut empty, mut past, mut wrapped) = (0, 0, 0, 0);
+    let (mut short, mut empty, mut past, mut wrapped, mut across) = (0, 0, 0, 0, 0);
+    // What the peeks showed and no call took yet.
+    let mut shown = 0;
     let mut now = 10;
     for _ in 0..20_000 {
         let status = w.a.tcp(&w.client).status().unwrap();
@@ -122,15 +124,17 @@ fn accept_data_calls_move_the_octets_in_order() {
         assert_eq!(w.b.tcp_mut(&server).peek(most).unwrap(), peeked);
         assert_eq!(peeked, first[..most.min(first.len())]);
         let mut out = vec![0xcc; most];
-        let copied = w.b.tcp(&server).peek_slice(&mut out).unwrap();
+        let copied = w.b.tcp_mut(&server).peek_slice(&mut out).unwrap();
         assert_eq!(copied, most.min(ready));
         assert!(out[..copied].iter().eq(under_way.iter().take(copied)));
         assert!(out[copied..].iter().all(|&x| x == 0xcc));
         let mut again = vec![0xcc; most];
         assert_eq!(w.b.tcp_mut(&server).peek_slice(&mut again), Ok(copied));
         assert_eq!(out, again);
+        shown = shown.max(copied);
 
         let mut stream = w.b.tcp_mut(&server);
+        let most_taken = first.len().max(shown);
         let taken = match dice.below(8) {
             0 | 1 => {
                 let mut again = vec![0xcc; most];
@@ -140,12 +144,13 @@ fn accept_data_calls_move_the_octets_in_order() {
                 copied
             }
             2 => {
-                let count = most.min(first.len());
+                let count = most.min(most_taken);
                 stream.consume(count).unwrap();
+                across += usize::from(count > first.len());
                 count
             }
             3 => {
-                let refused = stream.consume(first.len() + 1);
+                let refused = stream.consume(most_taken + 1);
                 assert_eq!(refused, Err(Error::InvalidCount));
                 past += 1;
                 0
@@ -177,9 +182,10 @@ fn accept_data_calls_move_the_octets_in_order() {
         let left = w.b.tcp(&server).status().unwrap().recv_queue;
         assert_eq!(left, ready - taken, "no more and no less");
         under_way.drain(..taken);
+        shown = shown.saturating_sub(taken);
     }
-    println!("short {short}, empty {empty}, past {past}, wrapped {wrapped}");
-    assert!(short > 50 && empty > 50 && past > 50 && wrapped > 50);
+    println!("short {short}, empty {empty}, past {past}, wrapped {wrapped}, across {across}");
+    assert!(short > 50 && empty > 50 && past > 50 && wrapped > 50 && across > 50);
 }
 
 /// Every call that reads the stream answers `why`; the octets of a buffer stay.
@@ -187,7 +193,7 @@ fn no_read(net: &mut fictionet_net::OwnedNet, stream: &TcpStream, why: Error) {
     let mut out = [7; 9];
     assert_eq!(net.tcp(stream).fill_buf(), Err(why));
     assert_eq!(net.tcp(stream).peek(3), Err(why));
-    assert_eq!(net.tcp(stream).peek_slice(&mut out), Err(why));
+    assert_eq!(net.tcp_mut(stream).peek_slice(&mut out), Err(why));
     assert_eq!(net.tcp_mut(stream).recv(&mut out), Err(why));
     assert_eq!(net.tcp_mut(stream).recv_with(|_| (0, ())), Err(why));
     assert_eq!(out, [7; 9]);
@@ -199,7 +205,7 @@ fn nothing_yet(net: &mut fictionet_net::OwnedNet, stream: &TcpStream) {
     let mut out = [7; 9];
     assert_eq!(net.tcp(stream).fill_buf(), Err(Error::WouldBlock));
     assert_eq!(net.tcp(stream).peek(3), Ok(&[][..]));
-    assert_eq!(net.tcp(stream).peek_slice(&mut out), Ok(0));
+    assert_eq!(net.tcp_mut(stream).peek_slice(&mut out), Ok(0));
     assert_eq!(net.tcp_mut(stream).recv(&mut out), Ok(0));
     let lent = net
         .tcp_mut(stream)

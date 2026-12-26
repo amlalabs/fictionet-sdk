@@ -72,6 +72,32 @@ theorem UdpTableSteady.refl (table : UdpSocks) : UdpTableSteady udp table table 
 theorem UdpTableSteady.of_eq {before after : UdpSocks} (same_ : after = before) : UdpTableSteady udp before after := by
   rw [same_]; exact .refl _
 
+theorem UdpEntrySteady.trans {a b c : sockets.UdpEntry} (first : UdpEntrySteady a b) (second : UdpEntrySteady b c) :
+    UdpEntrySteady a c := by
+  unfold UdpEntrySteady at *; grind
+
+theorem UdpRowSteady.trans {mem : memory.Memory UM U P Rows Addr} {a b c : Socket U P} (first : UdpRowSteady mem a b)
+    (second : UdpRowSteady mem b c) : UdpRowSteady mem a c :=
+  ⟨first.tx.trans second.tx, fun named => by
+    obtain ⟨port, address, remote⟩ := first.bound named
+    obtain ⟨port', address', remote'⟩ := second.bound (by rw [port]; exact named)
+    exact ⟨port'.trans port, address'.trans address, remote'.trans remote⟩⟩
+
+theorem UdpTableSteady.trans {a b c : UdpSocks} (first : UdpTableSteady udp a b) (second : UdpTableSteady udp b c) :
+    UdpTableSteady udp a c := by
+  refine ⟨second.set.trans first.set, second.count.trans first.count,
+    ⟨second.sizes.1.trans first.sizes.1, second.sizes.2.trans first.sizes.2⟩, fun old read => ?_,
+    second.rowCount.trans first.rowCount, fun i row read => ?_, fun i none_ => second.none_ i (first.none_ i none_)⟩
+  · obtain ⟨mid, readMid, size, each⟩ := first.entries old read
+    obtain ⟨new, readNew, size', each'⟩ := second.entries mid readMid
+    refine ⟨new, readNew, size'.trans size, fun i e here => ?_⟩
+    obtain ⟨e', here', steady⟩ := each i e here
+    obtain ⟨e'', here'', steady'⟩ := each' i e' here'
+    exact ⟨e'', here'', steady.trans steady'⟩
+  · obtain ⟨mid, readMid, steady⟩ := first.some_ i row read
+    obtain ⟨next, readNext, steady'⟩ := second.some_ i mid readMid
+    exact ⟨next, readNext, steady.trans steady'⟩
+
 /-- What a handle selects after a steady call. -/
 theorem UdpTableSteady.selects {before after : UdpSocks} (steady : UdpTableSteady udp before after)
     {handle : sockets.UdpHandle} {slot : Usize} {entry : sockets.UdpEntry}

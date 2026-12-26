@@ -1,5 +1,5 @@
 import StackProofs.Top.Accept.GivenOfHeld
-import StackProofs.Top.Accept.TcpRecordAfter
+import StackProofs.Top.Accept.RunsAfter
 import StackProofs.Top.Accept.TcpRowWritten
 import StackProofs.Top.Glue.PollTcpOpenRefusedCalls
 import StackProofs.Top.Glue.PollTcpTableRanOpenEntries
@@ -173,7 +173,8 @@ theorem StandsWith.keeps_written {mid : p.Sockets} {old new : sockets.TcpEntry}
   refine stands.keeps_tcp has shown tells clock udp ran.2.2 sameUdp (table.written written
     (live.heldBut_of wrote fun c mem => (onRow c mem).within)
     (stands.program.tcpPlaces.ran ran (written.places table.tcpPlaces)) same rows once
-    here rfl (fun c mem => (onRow c mem).sets) (fun k nm ne over has => ?_) fun k ne => ?_)
+    here rfl (fun c mem => (onRow c mem).sets) (fun k nm ne over has => ?_) (fun k ne => ?_)
+    fun k e nm ne named has => ?_)
   · rw [same.over k ne, alike.over k ne] at over
     rw [same.nm k ne, alike.nm k ne] at has
     exact stands.over_after reached ran rfl rfl over has
@@ -184,6 +185,11 @@ theorem StandsWith.keeps_written {mid : p.Sockets} {old new : sockets.TcpEntry}
       (fun nm has c mem => (onRow c mem).within.mono fun place on (same : place = nm.row) =>
         apart has (same.symm.trans on))
       fun _ has => gave_nothing fun _ _ _ _ mem is => apart has (is ▸ (onRow _ mem).receives _ _ _ rfl)
+  · rw [same.nm k ne] at has
+    rw [same.shown k ne]
+    exact (table.ahead k e nm named has).ran live stands.holds wrote (List.prefix_append _ _) fun _ _ _ _ mem is =>
+      table.others_apart ((table.tcps handle).mpr ⟨_, written.was⟩) ne has
+        (is.symm.trans ((onRow _ mem).receives _ _ _ rfl))
 
 /-- What an OPEN on the handle changes of the ledger. -/
 private theorem Program.opened_others (g : Program) (h : sockets.TcpHandle) (nm : TcpName)
@@ -212,7 +218,7 @@ theorem StandsWith.keeps_opened {mid : p.Sockets} {old : sockets.TcpEntry} {befo
     (given : ∀ c ∈ post, ∃ setting answer, c = (.inl (.Set nm setting, tcpNoOctets), .inl (answer, [])))
     (written : TcpRowWritten mid after.sockets handle calls old { old with
       opened := some nm.generation, listen := listens.getD ⟨none, 0#u16⟩, icmp := none, abandoned := 0#u64,
-      room := 0#usize })
+      room := 0#usize, shown := 0#usize })
     (toldIs : told = { base.opened handle nm' listens with dials })
     (once : OpensOnce (userCalls (tcpHostEvents calls)) before_ asked' nm')
     (runs : RunsWith (userCalls (r.tcpEvents ++ tcpHostEvents calls)) nm' (told.options handle)) :
@@ -239,9 +245,13 @@ theorem StandsWith.keeps_opened {mid : p.Sockets} {old : sockets.TcpEntry} {befo
       unreported := fun nm has => ?_
       over := fun over _ => by simp [Program.opened, put] at over
       shown := fun some_ => by simp [Program.opened, put] at some_
+      ahead := fun nm has => .of_whole ?_
       runs := fun nm has => ?_ }
   all_goals obtain rfl : nm' = nm := by simpa [Program.opened, put] using has
   · exact stands.not_reported ran split opening given
+  · rw [stands.holds.tcp]
+    exact live.opened_runs opening wrote split (takenOf_eq_zero fun _ _ _ _ mem => by
+      obtain ⟨_, _, is⟩ := given _ mem; cases is)
   · exact runs
 
 /-- The same where the connection was opened by `listen`. -/

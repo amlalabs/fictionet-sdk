@@ -129,7 +129,10 @@ theorem PublicSourceTxQueue.recheck {UM U P Rows Addr : Type} {mem : memory.Memo
     (checked : List.Forall₂ (QueueRechecked c'.s4 c'.s6 c'.addrs) es es') :
     PublicSourceTxQueue mem c' ports boots (entries.map (·.rechecked c'.s4 c'.s6 c'.addrs)) i q' pending
       es' met' pay := by
-  refine ⟨view, cap ▸ before.cap, fun e' he' at_ => ?_, ?_, ?_⟩
+  have runs : es.map run = es'.map run := by
+    refine (congrFun₂ List.forall₂_eq_eq_eq _ _).mp (List.forall₂_map_left_iff.mpr (List.forall₂_map_right_iff.mpr (checked.imp ?_)))
+    exact fun m m' one => by rw [one.sameBut.rest]; rfl
+  refine ⟨view, cap ▸ before.cap, fun e' he' at_ => ?_, ?_, ?_, runs ▸ before.packed⟩
   · obtain ⟨e, he, rfl⟩ := List.mem_map.mp he'
     rw [PublicSourceEntry.rechecked_slot] at at_
     obtain ⟨m, get, entry⟩ := before.tracked e he at_

@@ -78,6 +78,7 @@ theorem bare_ip_loopback_tcp_echo_client_application_after_ack
     (fourth : LoopbackTcpEchoAckPoll ifc ss pkt true receiver server extra)
     (hClient : sockets.TcpHandle) (out : Slice U8) (outFits : 6 ≤ out.length)
     (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hClient = ok (.Ok 1#usize))
+    (fresh : LoopbackNoneShown ss.tcp)
     (fields : LoopbackTcpEchoAckFields receiver)
     (owned : receiver.orphaned = false)
     (rxStart : receiver.recv_buffer.start = 0#usize)
@@ -94,7 +95,7 @@ theorem bare_ip_loopback_tcp_echo_client_application_after_ack
   have wide := loopback_echo_recv_wide row fields.edge fields.recvCap
   have fill : loopbackEchoPayload.len = row.recv_buffer.len := loopbackEchoPayload_len_usize.trans fields.recvLen.symm
   obtain ⟨ts, output, cleared, native, bytes, len, clearedEq, _, _, _, entries, set, count, now, pending, room, host⟩ :=
-    tcpSockets_recv_slice_single_run_clear (tcp := vecTcpSocketsMemory) (out := out) vecTcpStorageLaws
+    tcpSockets_recv_slice_single_run_clear (tcp := vecTcpSocketsMemory) (out := out) vecTcpStorageLaws vecTcpEntriesLawful
       (row_of_of_same_entries fourth.readback.tcpEntries lookup) rowRead fields.state owned ready emptyLen fill early cold
       (by rw [loopbackEchoPayload_len]; decide) (by rw [loopbackEchoPayload_len]; exact outFits) wide
   have hostEq : ts.host = { fourth.socketsAfter.tcp.host with
@@ -116,7 +117,7 @@ theorem bare_ip_loopback_tcp_echo_client_application_after_ack
     length := len
     otherSockets := rfl
     host := hostEq
-    entries := entries
+    entries := entries ((fresh.of_same fourth.readback.tcpEntries).shown_at _)
     set := set
     count := count
     now := now

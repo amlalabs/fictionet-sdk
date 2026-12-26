@@ -37,7 +37,6 @@ private theorem record_noPermit {record : UdpRecord} (no : asksPermission (shown
   cases call with
   | permitBootstrap => cases no
   | addUdp | udpSendRoom => cases (named : _ = _); exact ran_noPermit _ (fun _ h => nomatch h)
-  | bindUdp => obtain ⟨rfl, _⟩ := named; exact ran_noPermit _ (fun _ h => nomatch h)
   | udpSendSlice _ _ _ _ answer | udpSendWritten _ _ answer =>
     cases answer with
     | Ok _ => exact (named : False).elim
@@ -64,20 +63,13 @@ private theorem record_noPermit {record : UdpRecord} (no : asksPermission (shown
 
 private theorem made_noPermit (made : call.UdpMadeOf m next seen) :
     ∀ item ∈ (PublicObservation.udps seen).model, NoPermitItem item := by
-  have sent {s : PublicUdpSend} (made : UdpSendMade m s next seen) :
-      ∀ item ∈ (PublicObservation.udps seen).model, NoPermitItem item := by
-    obtain ⟨run, added, _, _, events, _, _, rfl⟩ := made
-    rw [(udpSendSeen_udp run added).2]
+  rcases made.step with ⟨_, _, _, _, _, _, _, settings, step, rfl⟩ | ⟨_, run, added, _, _, events, _, _, rfl⟩
+  · rw [PublicObservation.udps_append, PublicUdpLog.model_append, settings.2.2.2.2.2.2.model, List.nil_append]
+    rcases step with ⟨-, rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, _, -, rfl⟩
+    · exact fun _ h => nomatch h
+    · exact ran_noPermit _ (by simp [selectedBindItems, PublicUdpHistoryItem.layerEvent, NoPermitItem])
+  · rw [(udpSendSeen_udp run added).2]
     rcases events.model with is_ | is_ <;> simp [is_, publicUdpReadySendItems, NoPermitItem]
-  cases call with
-  | bindUdp =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := made
-    exact ran_noPermit _ (by simp [selectedBindItems, PublicUdpHistoryItem.layerEvent, NoPermitItem])
-  | udpSendSlice _ _ _ _ answer | udpSendWritten _ _ answer =>
-    cases answer with
-    | Ok result => cases result; exact sent made.choose_spec.2
-    | Err _ => exact (made : False).elim
-  | _ => exact (made : False).elim
 
 /-- **A call that does not ask for the permission logs no call for it.** -/
 theorem noPermit_of_saw (no : asksPermission (shownBy call) = false) (saw : call.Saw m next seen) :

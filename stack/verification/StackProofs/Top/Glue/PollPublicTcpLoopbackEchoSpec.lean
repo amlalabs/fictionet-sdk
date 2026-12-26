@@ -281,6 +281,7 @@ structure BareIpLoopbackTcpEchoOutcome {serverPort clientPort : U16}
   iface5 : iface.InterfaceOf R0 MB0
   ss1 : AppVecSockets
   ss2 : AppVecSockets
+  ssShown : AppVecSockets
   ssSrvSend : AppVecSockets
   ssSrvConsumed : AppVecSockets
   ss3 : AppVecSockets
@@ -307,11 +308,11 @@ structure BareIpLoopbackTcpEchoOutcome {serverPort clientPort : U16}
     iface1 loopbackZeroInstant (⟨[clientDataFrame], none⟩ : BareIpLoopbackState) ss1 =
     ok (iface.PollResult.SocketStateChanged, iface2, ⟨[serverAckFrame], none⟩, ss2)
   serverPeekCall : sockets.tcp_data.TcpSockets.peek_slice vecTcpSocketsMemory ss2.tcp a.hAccepted scratch =
-    ok (.Ok 6#usize, peekOut)
+    ok (.Ok 6#usize, ssShown.tcp, peekOut)
   serverPeekBytes : peekOut.val = loopbackEchoPayload.val ++ scratch.val.drop 6
-  serverConsumePastRefusal : sockets.tcp_data.TcpSockets.consume vecTcpSocketsMemory ss2.tcp a.hAccepted 7#usize =
-    ok (.Err .InvalidCount, ss2.tcp)
-  serverSendCall : sockets.tcp_data.TcpSockets.send_slice vecTcpSocketsMemory ss2.tcp a.hAccepted
+  serverConsumePastRefusal : sockets.tcp_data.TcpSockets.consume vecTcpSocketsMemory ssShown.tcp a.hAccepted 7#usize =
+    ok (.Err .InvalidCount, ssShown.tcp)
+  serverSendCall : sockets.tcp_data.TcpSockets.send_slice vecTcpSocketsMemory ssShown.tcp a.hAccepted
     loopbackEchoPayload = ok (.Ok 6#usize, ssSrvSend.tcp)
   serverConsumeCall : sockets.tcp_data.TcpSockets.consume vecTcpSocketsMemory ssSrvSend.tcp a.hAccepted 6#usize =
     ok (.Ok (), ssSrvConsumed.tcp)

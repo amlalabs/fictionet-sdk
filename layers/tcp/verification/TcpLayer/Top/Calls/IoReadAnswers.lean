@@ -94,27 +94,27 @@ theorem readable_second_nil_of_first_nil (rel : TcpRel mem laws config key cooki
   obtain ⟨rfl, -⟩ := Library.ok_pair_inj (runs.symm.trans live)
   exact absurd empty (List.ne_nil_of_length_pos front)
 
-/-- A non-empty first run from `Tcp::readable` witnesses that the row owns the name. -/
+/-- An octet to read from `Tcp::readable` witnesses that the row owns the name. -/
 theorem readable_nonempty_owns (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {nm : TcpName} {first second : Slice U8}
-    (runs : stream.Tcp.readable mem s nm = ok (first, second)) (some_ : first.val ≠ []) :
+    (runs : stream.Tcp.readable mem s nm = ok (first, second)) (octets : first.val ++ second.val ≠ []) :
     RowOwnsName mem s nm := by
-  have octets : first.val ++ second.val ≠ [] := fun none_ => some_ (List.append_eq_nil_iff.mp none_).1
   obtain ⟨row, read, owned⟩ := runs_owned rel runs octets
   refine ⟨fun zero => octets ?_, row, read, owned⟩
   exact List.append_eq_nil_iff.mpr
     (no_runs rel read owned (unnamed_row rel read (owned.1.trans zero)).2.1 first second runs)
 
-/-- A `ReceiveRead` host call for a positive count within the first run of `Tcp::readable` answers
+/-- A `ReceiveRead` host call for a positive count within what `Tcp::readable` reads answers
 `Received count`. -/
 theorem host_receive_answer_of_readable (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {nm : TcpName} {first second : Slice U8} {count : Usize} {now : U64}
     {ans : TcpHostAnswer} {host' : Tcp M Bf Rn Rw Ow}
     (runs : stream.Tcp.readable mem s nm = ok (first, second))
-    (some_ : 0 < count.val) (fits : count.val ≤ first.val.length)
+    (some_ : 0 < count.val) (fits : count.val ≤ first.val.length + second.val.length)
     (called : Tcp.host_call mem s now (.ReceiveRead nm count) = ok (ans, host')) :
     ans = .Received count := by
-  obtain ⟨-, row, read, owned⟩ := readable_nonempty_owns rel runs (List.ne_nil_of_length_pos (by omega))
+  obtain ⟨-, row, read, owned⟩ := readable_nonempty_owns rel runs
+    (List.ne_nil_of_length_pos (by rw [List.length_append]; omega))
   have length := (owned_runs rel read owned runs).2
   rw [List.length_append] at length
   obtain ⟨-, _, base, -⟩ := rel

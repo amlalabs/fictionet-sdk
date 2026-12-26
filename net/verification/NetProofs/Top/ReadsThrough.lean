@@ -56,10 +56,6 @@ private theorem through_meets : ReadsThroughMeet nativeReads where
     obtain ⟨view, back, lent, same, reads⟩ := tcp_mut_peek n stream max
     simp only [nativeReads, lent, Std.bind_ok, Std.uncurry, reads, same, tcp_peek_eq, answerOf_eq, recvError_eq,
       Std.bind_assoc, lentBy, showing]
-  tcpPeekSlice _ n stream out := by
-    obtain ⟨view, back, lent, same, reads⟩ := tcp_mut_peek_slice n stream out
-    simp only [nativeReads, lent, Std.bind_ok, Std.uncurry, reads, same, tcp_peek_slice_eq, answerOf_eq, recvError_eq,
-      Std.bind_assoc, showing]
   udpStatus _ _ bound n _ _ names := by
     simp only [nativeReads, net_udp_mut_eq bound n names, Std.bind_ok, Std.uncurry, udp_view_status_eq _ (read_on _),
       showing, Std.bind_assoc, lentBy]

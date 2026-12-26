@@ -176,10 +176,10 @@ theorem straight_there {s : Settings} {r : Records} {step : Step} {asked : time.
 
 /-! ## The run -/
 
-theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
-    ¬ MeetsRfc (changed asksEight) := by
+theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) : ¬ MeetsRfc (changed asksEight) := by
   intro meets
-  obtain ⟨i, ss, old, run, _, begun, _⟩ := owned_loopback_exchange_runs sources ports ⟨0#i64⟩ 1#u32
+  obtain ⟨i, ss, old, run, _, begun, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids ⟨0#i64⟩ 1#u32
     (Std.Array.repeat 32#usize 0#u8) (Std.Array.repeat 32#usize 0#u8) 1024#u16 80#u16 (by decide) (by decide) (by decide)
     hello hello (by decide) (by decide) (by decide)
   let dev : PeerState := ⟨[], false, none⟩

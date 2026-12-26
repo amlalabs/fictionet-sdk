@@ -756,10 +756,8 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         Err(refused)
     }
 
-    /// A free UDP row and the options it starts with, the sockets first
-    /// told of the interface's addresses.
+    /// A free UDP row and the options it starts with.
     fn new_udp(&mut self) -> Result<(UdpHandle, UdpOptions), Error> {
-        self.iface.core().sync_sockets(&mut self.sockets);
         let h = self.sockets.add_udp()?;
         match self.sockets.udp().options(h) {
             Ok(options) => Ok((h, options)),
@@ -778,9 +776,8 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         local: ListenEndpoint,
         options: UdpOptions,
     ) -> Result<UdpSocket, Error> {
-        let udp = self.sockets.udp_mut();
-        let refused = match udp.set_options(h, &options) {
-            Ok(()) => match udp.bind(h, local) {
+        let refused = match self.sockets.udp_mut().set_options(h, &options) {
+            Ok(()) => match self.iface.core().bind_udp(&mut self.sockets, h, local) {
                 Ok(()) => return Ok(UdpSocket { h }),
                 Err(e) => e.into(),
             },

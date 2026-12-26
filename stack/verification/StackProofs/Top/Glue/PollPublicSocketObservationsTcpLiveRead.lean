@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveLookup
 import StackProofs.Top.Glue.PollCopyRuns
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek_slice
+import FictionetStack.Groups.sockets_tcp_RecvError
+import StackProofs.Effect.Sockets.TcpPeekSlice
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_readable
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_empty
@@ -96,27 +96,29 @@ theorem tcpSockets_peek_live (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemor
       omega
 
 theorem tcpSockets_peek_slice_live (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
+    (entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     {table : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize} {entry : sockets.TcpEntry} {row : conn.Conn B G}
     (at_ : TcpLiveAt tcp table handle slot entry row) (received : RingWf (bufLaw laws) row.recv_buffer) (out : Slice U8) :
-    ∃ answer written, sockets.tcp_data.TcpSockets.peek_slice tcp table handle out = ok (answer, written) ∧
-      TcpLivePeekSlice (bufLaw laws) row out answer written := by
+    ∃ answer after written, sockets.tcp_data.TcpSockets.peek_slice tcp table handle out = ok (answer, after, written) ∧
+      StackEffect.TcpShownMoved tcp slot table after ∧ TcpLivePeekSlice (bufLaw laws) row out answer written := by
   obtain ⟨first, second, run, runs⟩ := at_.readable laws received
-  obtain ⟨isEmpty, _⟩ := runs_empty received runs
-  unfold sockets.tcp_data.TcpSockets.peek_slice
-  simp only [at_.selected, at_.recv_name, core.result.Result.Insts.CoreOpsTry.branch, run, isEmpty, Std.bind_ok,
-    uncurry_apply_pair, decide_eq_true_eq]
+  obtain ⟨_, empty_iff⟩ := runs_empty received runs
   by_cases none_ : row.recv_buffer.len = 0#usize
-  · obtain ⟨answer, emptyRun, why⟩ := at_.recv_empty none_
-    rw [ite_eq_left none_, emptyRun, Std.bind_ok]
+  · obtain ⟨answer, ended, why⟩ := at_.recv_empty none_
+    refine ⟨_, table, out, StackEffect.tcpSockets_peek_slice_effect.mpr
+      (.noneReady at_.selected at_.recv_name run (empty_iff.mp none_) ended), .inl rfl, ?_⟩
     cases answer with
-    | Ok _ => exact ⟨.Ok 0#usize, out, by simp, .nothing none_ why⟩
-    | Err error =>
-      exact ⟨.Err error, out, by simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from],
-        .refused error none_ why⟩
+    | Ok _ => exact .nothing none_ why
+    | Err error => exact .refused error none_ why
   · obtain ⟨count, written, copy, counted, bytes⟩ := observed_copy_runs first second out
-    refine ⟨.Ok count, written, ?_, .copied count written none_ (by rw [counted, runs.total])
-      (by rw [bytes, runs.octets])⟩
-    rw [ite_eq_right none_, copy, Std.bind_ok, uncurry_apply_pair]
+    obtain ⟨after, run'⟩ := StackEffect.TcpPeekSliceRun.copied_returns entries at_.selected at_.recv_name run
+      (fun zero => none_ (empty_iff.mpr zero)) copy
+    refine ⟨_, after, written, StackEffect.tcpSockets_peek_slice_effect.mpr run', ?_,
+      .copied count written none_ (by rw [counted, runs.total]) (by rw [bytes, runs.octets])⟩
+    obtain rfl | ⟨_, at', less⟩ := run'.moved
+    · exact .inl rfl
+    · cases Library.ok_inj (at_.selected.symm.trans at'); exact less.moved
 
 /-- The buffer keeps its length, whatever the answer. -/
 theorem TcpLivePeekSlice.length {refB : core.convert.AsRef B (Slice U8)} {mutB : core.convert.AsMut B (Slice U8)}

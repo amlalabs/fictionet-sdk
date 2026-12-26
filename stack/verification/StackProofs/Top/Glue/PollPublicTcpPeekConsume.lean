@@ -1,5 +1,9 @@
+import StackProofs.Effect.Sockets.TcpConsume
+import StackProofs.Effect.Sockets.TcpPeekSlice
 import StackProofs.Top.Glue.PollPublicTcpLifecycleSliceOps
+import StackProofs.Top.Glue.PollTcpPeekThenConsume
 import TcpLayer.Lemmas.Data.User.TcpHostReceiveSpec
+import TcpLayer.Top.Calls.Readable
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open fictionet_interface_streams.tcp
@@ -60,89 +64,47 @@ private theorem tcp_copy_prefix_fitting {src dst : Slice U8}
     simp [List.setSlice!, List.length_drop]
 
 /-- Peek the contiguous ready payload of the selected socket. The native
-read leaves the receive ring alone and overwrites exactly the prefix of
-the caller's scratch slice. -/
+read leaves the receive ring alone, overwrites exactly the prefix of
+the caller's scratch slice, and counts the octets as shown. -/
 theorem tcpSockets_peek_slice_single_run
-    {ts : TcpSocks} {handle : sockets.TcpHandle} {row : Usize} {nm : TcpName}
+    {ts after : TcpSocks} {handle : sockets.TcpHandle} {row shown : Usize} {nm : TcpName}
     {first second scratch : Slice U8}
     (lookup : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok row))
     (named : sockets.tcp_data.TcpSockets.recv_name tcp ts row = ok (.Ok nm))
     (readable : stream.Tcp.readable TcpMem ts.host nm = ok (first, second))
     (positive : 0 < first.length) (oneRun : second.length = 0)
-    (fits : first.length ≤ scratch.length) :
+    (fits : first.length ≤ scratch.length)
+    (showed : sockets.tcp_data.TcpSockets.shown_at tcp ts row = ok shown) (more : shown.val < first.len.val)
+    (written : StackEffect.TcpShownWritten tcp row first.len ts after) :
     ∃ out,
-      sockets.tcp_data.TcpSockets.peek_slice tcp ts handle scratch = ok (.Ok first.len, out) ∧
+      sockets.tcp_data.TcpSockets.peek_slice tcp ts handle scratch = ok (.Ok first.len, after, out) ∧
       out.val = first.val ++ scratch.val.drop first.length ∧ out.length = scratch.length := by
   obtain ⟨out, copy, bytes, len⟩ := tcp_copy_prefix_fitting positive fits
-  have hFirst : core.slice.Slice.is_empty first = ok false := by
-    unfold core.slice.Slice.is_empty
-    simpa [Slice.len_val] using (show ¬ first.length = 0 by omega)
   have hSecond : core.slice.Slice.is_empty second = ok true := by
     unfold core.slice.Slice.is_empty
     simp [oneRun]
   refine ⟨out, ?_, bytes, len⟩
-  unfold sockets.tcp_data.TcpSockets.peek_slice
-  rw [lookup, Std.bind_ok]
-  dsimp only
-  rw [named, Std.bind_ok]
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok]
-  rw [readable, Std.bind_ok, Std.uncurry_apply_pair, hFirst, Std.bind_ok]
-  simp only [Bool.false_eq_true, ↓reduceIte]
+  refine StackEffect.tcpSockets_peek_slice_effect.mpr
+    (.copied lookup named readable (by omega) ?_ showed (by rw [ite_eq_left more]; exact written))
   unfold sockets.tcp_calls.copy_runs
   rw [copy, Std.bind_ok, Std.uncurry_apply_pair, hSecond, Std.bind_ok]
   simp
 
-/-- Consume the exact positive prefix reported by the lower receive call on
-the selected socket, preserving the socket facade fields returned by
-the native input update. -/
-theorem tcpSockets_consume_received_prefix
-    {ts : TcpSocks} {hostAfter : Tcp TM B G C O}
-    {handle : sockets.TcpHandle} {row count : Usize} {nm : TcpName}
-    {first second : Slice U8}
-    (lookup : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok row))
-    (named : sockets.tcp_data.TcpSockets.recv_name tcp ts row = ok (.Ok nm))
-    (readable : stream.Tcp.readable TcpMem ts.host nm = ok (first, second))
-    (positive : count ≠ 0#usize) (fits : count ≤ first.len)
-    (read : Tcp.host_call TcpMem ts.host ts.now (.ReceiveRead nm count) =
-      ok (.Received count, hostAfter)) :
-    sockets.tcp_data.TcpSockets.consume tcp ts handle count =
-      ok (.Ok (), { ts with host := hostAfter, due_at := 0#u64, input := true, touched := true }) := by
-  unfold sockets.tcp_data.TcpSockets.consume
-  rw [lookup, Std.bind_ok]
-  dsimp only
-  rw [named, Std.bind_ok]
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok]
-  rw [ite_eq_right positive, readable, Std.bind_ok, Std.uncurry_apply_pair,
-    ite_eq_right (not_lt_of_ge fits)]
-  simp only [sockets.tcp.TcpSockets.mark_input, Std.bind_ok]
-  rw [read, Std.bind_ok]
-  rfl
-
-/-- A reached selected row with a nonempty ready prefix produces a native
-receive acknowledgement for exactly the requested count. -/
-theorem tcpSockets_consume_ready_prefix
-    {ts : TcpSocks} {handle : sockets.TcpHandle} {row count : Usize} {nm : TcpName}
-    {first second : Slice U8} {conn : conn.Conn B G}
-    (laws : TcpStorageLaws TcpMem)
-    (lookup : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok row))
-    (named : sockets.tcp_data.TcpSockets.recv_name tcp ts row = ok (.Ok nm))
-    (readable : stream.Tcp.readable TcpMem ts.host nm = ok (first, second))
-    (rowRead : layer.Rows.row TcpRows ts.host.rows nm.row = ok (some conn))
-    (owner : TcpEffect.ownsName conn nm.generation)
-    (positive : 0 < count.val) (fits : count ≤ first.len)
-    (fitRing : count.val ≤ conn.recv_buffer.len.val)
+/-- A RECEIVE of no more octets than wait on the row of its name gives them all. -/
+private theorem receive_ready (laws : TcpStorageLaws TcpMem) {host : Tcp TM B G C O} (now : U64) {nm : TcpName}
+    {count : Usize} {conn : conn.Conn B G}
+    (rowRead : layer.Rows.row TcpRows host.rows nm.row = ok (some conn)) (owner : TcpEffect.ownsName conn nm.generation)
+    (positive : 0 < count.val) (fitRing : count.val ≤ conn.recv_buffer.len.val)
     (ring : RingWf (bufLaw laws) conn.recv_buffer)
     (window : conn.incarnation.recv.edge.val - conn.incarnation.recv.next.val ≤ 1073741824)
     (scale :
       conn.incarnation.state = .Established ∨ conn.incarnation.state = .FinWait1 ∨
         conn.incarnation.state = .FinWait2 →
       conn.incarnation.agreed.receive_shift.val ≤ 14 ∧ conn.recv.next.val ≤ seq.LIMIT.val - 2) :
-    ∃ after,
-      Tcp.host_call TcpMem ts.host ts.now (.ReceiveRead nm count) = ok (.Received count, after.host) ∧
-      sockets.tcp_data.TcpSockets.consume tcp ts handle count = ok (.Ok (), after) := by
-  let stepped := TcpLayerStepClock.stepped ts.host ts.now
-  have sameRows : stepped.rows = ts.host.rows := by
-    change (TcpLayerStepClock.stepped ts.host ts.now).rows = ts.host.rows
+    ∃ after, Tcp.host_call TcpMem host now (.ReceiveRead nm count) = ok (.Received count, after) := by
+  let stepped := TcpLayerStepClock.stepped host now
+  have sameRows : stepped.rows = host.rows := by
+    change (TcpLayerStepClock.stepped host now).rows = host.rows
     rw [TcpLayerStepClock.stepped_eq]
   have rowStepped : layer.Rows.row TcpRows stepped.rows nm.row = ok (some conn) := by
     rw [sameRows]
@@ -150,7 +112,7 @@ theorem tcpSockets_consume_ready_prefix
   obtain ⟨ans, hostAfter, native, _plan, _clk, _gen, _owed, _start, _len, _key, _turn, _reports,
     _advice, _mask, _deadline, _cookies, _ackMtu, _mtu, _count, _other, _none, selected⟩ :=
       TcpLayerTopDataUser.tcp_host_receive_spec TcpMem laws stepped
-        (TcpLayerStepClock.effNow ts.host ts.now) nm count (by
+        (TcpLayerStepClock.effNow host now) nm count (by
           intro c atRow
           have eq := Option.some.inj (Library.ok_inj (atRow.symm.trans rowStepped))
           subst c
@@ -160,36 +122,98 @@ theorem tcpSockets_consume_ready_prefix
     unfold TcpEffect.receiveRefusal; rw [ite_eq_left unread])
   have countEq : received = count := UScalar.eq_of_val_eq (hCount.trans (min_eq_left fitRing))
   subst received
-  have read : Tcp.host_call TcpMem ts.host ts.now (.ReceiveRead nm count) =
-      ok (.Received count, hostAfter) := by
-    rw [TcpEffect.Tcp.host_call_eq, TcpLayerStepClock.step_clock_eq, Std.bind_ok, Std.uncurry_apply_pair]
-    exact native.trans (by rw [hAnswer])
+  refine ⟨hostAfter, ?_⟩
+  rw [TcpEffect.Tcp.host_call_eq, TcpLayerStepClock.step_clock_eq, Std.bind_ok, Std.uncurry_apply_pair]
+  exact native.trans (by rw [hAnswer])
+
+/-- A reached selected row with a nonempty ready prefix produces a native
+receive acknowledgement for exactly the requested count. No more octets count as shown than are left. -/
+theorem tcpSockets_consume_ready_prefix
+    {ts left_ : TcpSocks} {handle : sockets.TcpHandle} {row count shown : Usize} {nm : TcpName}
+    {first second : Slice U8} {conn : conn.Conn B G}
+    (laws : TcpStorageLaws TcpMem)
+    (lookup : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok row))
+    (named : sockets.tcp_data.TcpSockets.recv_name tcp ts row = ok (.Ok nm))
+    (readable : stream.Tcp.readable TcpMem ts.host nm = ok (first, second))
+    (rowRead : layer.Rows.row TcpRows ts.host.rows nm.row = ok (some conn))
+    (owner : TcpEffect.ownsName conn nm.generation)
+    (small : first.length + second.length ≤ Usize.max)
+    (showed : sockets.tcp_data.TcpSockets.shown_at tcp ts row = ok shown)
+    (written : StackEffect.TcpShownWritten tcp row (core.num.Usize.saturating_sub shown count) ts left_)
+    (positive : 0 < count.val) (fits : count.val ≤ first.length)
+    (fitRing : count.val ≤ conn.recv_buffer.len.val)
+    (ring : RingWf (bufLaw laws) conn.recv_buffer)
+    (window : conn.incarnation.recv.edge.val - conn.incarnation.recv.next.val ≤ 1073741824)
+    (scale :
+      conn.incarnation.state = .Established ∨ conn.incarnation.state = .FinWait1 ∨
+        conn.incarnation.state = .FinWait2 →
+      conn.incarnation.agreed.receive_shift.val ≤ 14 ∧ conn.recv.next.val ≤ seq.LIMIT.val - 2) :
+    ∃ host,
+      Tcp.host_call TcpMem ts.host ts.now (.ReceiveRead nm count) = ok (.Received count, host) ∧
+      sockets.tcp_data.TcpSockets.consume tcp ts handle count =
+        ok (.Ok (), { left_ with host := host, due_at := 0#u64, input := true, touched := true }) := by
+  obtain ⟨_, read⟩ := receive_ready laws ts.now rowRead owner positive fitRing ring window scale
   have nonzero : count ≠ 0#usize := by
     intro zero
     rw [zero] at positive
     exact Nat.lt_irrefl _ positive
-  exact ⟨_, read, tcpSockets_consume_received_prefix lookup named readable nonzero fits read⟩
+  exact ⟨_, read, StackEffect.tcpSockets_consume_effect.mpr
+    (.taken lookup named nonzero readable small showed (.inl fits) written read)⟩
 
-/-- A count across the first readable run is rejected before any mutation. -/
-theorem tcpSockets_consume_past_first_run
-    {ts : TcpSocks} {handle : sockets.TcpHandle} {row count : Usize} {nm : TcpName}
-    {first second : Slice U8}
-    (lookup : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok row))
-    (named : sockets.tcp_data.TcpSockets.recv_name tcp ts row = ok (.Ok nm))
-    (readable : stream.Tcp.readable TcpMem ts.host nm = ok (first, second))
-    (positive : count ≠ 0#usize) (tooLarge : first.len < count) :
-    sockets.tcp_data.TcpSockets.consume tcp ts handle count = ok (.Err .InvalidCount, ts) := by
-  unfold sockets.tcp_data.TcpSockets.consume
-  rw [lookup, Std.bind_ok]
-  dsimp only
-  rw [named, Std.bind_ok]
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok]
-  rw [ite_eq_right positive, readable, Std.bind_ok, Std.uncurry_apply_pair,
-    ite_eq_left tooLarge]
+/-- Under the layer's storage and row invariants, `consume` right after `peek_slice` is never
+refused and, whenever `count ≠ 0`, the TCP layer takes all `count` copied octets
+(`TcpHostAnswer.Received count`), even when the ready octets wrap across both runs of the receive
+ring. -/
+theorem tcpSockets_consume_after_peek_slice_received
+    (entriesLaw : Machines.Storage.SliceLawful
+      tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    (laws : TcpStorageLaws TcpMem)
+    {table after next : TcpSocks} {handle : sockets.TcpHandle}
+    {out written : Slice U8} {count : Usize}
+    {answer : core.result.Result Unit sockets.tcp.RecvError}
+    {slot : Usize} {nm : TcpName} {conn : conn.Conn B G}
+    (lookup : sockets.tcp.TcpSockets.row_of tcp table handle = ok (.Ok slot))
+    (named : sockets.tcp_data.TcpSockets.recv_name tcp table slot = ok (.Ok nm))
+    (rowRead : layer.Rows.row TcpRows table.host.rows nm.row = ok (some conn))
+    (owner : TcpEffect.ownsName conn nm.generation)
+    (ring : RingWf (bufLaw laws) conn.recv_buffer)
+    (window : conn.incarnation.recv.edge.val - conn.incarnation.recv.next.val ≤ 1073741824)
+    (scale :
+      conn.incarnation.state = .Established ∨ conn.incarnation.state = .FinWait1 ∨
+        conn.incarnation.state = .FinWait2 →
+      conn.incarnation.agreed.receive_shift.val ≤ 14 ∧ conn.recv.next.val ≤ seq.LIMIT.val - 2)
+    (peeked : sockets.tcp_data.TcpSockets.peek_slice tcp table handle out = ok (.Ok count, after, written))
+    (ran : sockets.tcp_data.TcpSockets.consume tcp after handle count = ok (answer, next)) :
+    answer = .Ok () ∧ (count ≠ 0#usize → ∃ first second shownAfter mid,
+      stream.Tcp.readable TcpMem table.host nm = ok (first, second) ∧
+      first.length + second.length = conn.recv_buffer.len.val ∧
+      count.val = min out.length (first.length + second.length) ∧
+      written.val = (first.val ++ second.val).take count.val ++ out.val.drop count.val ∧
+      Tcp.host_call TcpMem table.host table.now (.ReceiveRead nm count) = ok (.Received count, next.host) ∧
+      sockets.tcp_data.TcpSockets.shown_at tcp after slot = ok shownAfter ∧
+      StackEffect.TcpShownWritten tcp slot (core.num.Usize.saturating_sub shownAfter count) after mid ∧
+      next = { mid with host := next.host, due_at := 0#u64, input := true, touched := true }) := by
+  obtain ⟨okAns, rest⟩ := tcpSockets_consume_after_peek_slice entriesLaw peeked ran
+  refine ⟨okAns, fun nonzero => ?_⟩
+  obtain ⟨slot', nm', first, second, said, shownAfter, mid,
+    row', named', runs, counted, bytes, called, showedAfter, wroteMid, nextEq⟩ := rest nonzero
+  cases Library.ok_inj (lookup.symm.trans row')
+  cases Library.ok_inj (named.symm.trans named')
+  have ringLen : first.length + second.length = conn.recv_buffer.len.val :=
+    TcpTop.readable_total_len (bufLaw laws) rowRead owner ring runs
+  have pos : 0 < count.val := by
+    by_contra h
+    exact nonzero (UScalar.eq_of_val_eq (by change count.val = 0; omega))
+  have fitRing : count.val ≤ conn.recv_buffer.len.val := by
+    have hMin := Nat.min_le_right out.length (first.length + second.length)
+    omega
+  obtain ⟨_, read⟩ := receive_ready laws table.now rowRead owner pos fitRing ring window scale
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (called.symm.trans read)
+  exact ⟨first, second, shownAfter, mid, runs, ringLen, counted, bytes, called, showedAfter, wroteMid, nextEq⟩
 
 #print axioms tcpSockets_peek_slice_single_run
-#print axioms tcpSockets_consume_received_prefix
 #print axioms tcpSockets_consume_ready_prefix
-#print axioms tcpSockets_consume_past_first_run
+#print axioms tcpSockets_consume_after_peek_slice_received
 
 end StackGlue.Poll

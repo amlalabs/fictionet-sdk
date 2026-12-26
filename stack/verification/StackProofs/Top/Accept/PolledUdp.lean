@@ -1,6 +1,5 @@
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Accept.ProgramOfUdpFrame
-import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePolls
 
 /-! # What the program knows of its UDP sockets, after a poll
@@ -30,9 +29,7 @@ theorem udp_aged {before after : p.State} (call : PublicCall p before after)
   | poll _ _ _ ran => exact public_poll_udp_aged p.storage.udpLayer p.storage.udpEntries ran
   | pollEgress _ _ _ ran => exact public_poll_egress_udp_aged p.storage.udpLayer p.storage.udpEntries ran
   | pollIngressSingle _ _ _ ran => exact public_poll_ingress_single_udp_aged p.storage.udpLayer p.storage.udpEntries ran
-  | pollMaintenance _ _ _ ran =>
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.mp ran
-    exact .refl _
+  | pollMaintenance _ _ _ ran => exact public_poll_maintenance_udp_aged p.storage.udpLayer p.storage.udpEntries ran
   | _ => cases isPoll
 
 variable {set set' : p.Sockets} {row : U32}

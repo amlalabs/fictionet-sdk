@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNetTraceSawOne
 import StackProofs.Top.Accept.DialsAnsweredStep
 import StackProofs.Top.Accept.DialsNotLeftStep
 import StackProofs.Top.Accept.StandsReads
+import StackProofs.Top.Accept.PermitsHeld
 import StackProofs.Top.Accept.RecordsOfRun
 import StackProofs.Top.Accept.RunRecords
 import StackProofs.Top.Accept.RunSteps
@@ -18,9 +19,11 @@ is kept with the deadline TCP saved (`TcpDueKept`), IP holds what the program se
 (`SetsNamed`), the connection of a socket that listens was opened passively (`ListensPassive`), a room
 with octets in the ledger is lent in the code (`RoomsLent`), a row that its socket left and that is
 over waits for a sweep (`TcpLeavingKept`), each name TCP gave is that of an OPEN on record (`NamesCounted`), each
-row of UDP is bound to what the ledger has for it (`UdpNamesHeld`), and the dials of the ledger are on record
-(`DialsKept`), with the SYNs that went (`DialSyns`), what came of what they sent (`DialsSent`),
-what they heard (`DialsHeard`), those answered (`DialsAnswered`), and that the user left none of them (`DialsNotLeft`).
+row of UDP is bound to what the ledger has for it (`UdpNamesHeld`), and a datagram the program placed lies in
+its socket's send queue (`DraftsHeld`). A row of UDP may send from 0.0.0.0 exactly when the ledger has the
+permission for it (`PermitsHeld`, `PermittedRows`). The dials of the ledger are on record (`DialsKept`), with the
+SYNs that went (`DialSyns`), what came of what they sent (`DialsSent`), what they heard (`DialsHeard`), those
+answered (`DialsAnswered`), and that the user left none of them (`DialsNotLeft`).
 `StandsWith.step` is the step: from it before a call, a step of
 the model for the call, the step shown, what the call told and TCP's clock after it, it stands after the
 call, at the ledger and the records `Replay.next` goes on with.
@@ -30,10 +33,12 @@ after (given), the records (`RecordsOf.step`), the table (`PublicReached.tcpTabl
 deadline (`TcpDueKept.step`), the settings (`SettingsHeld.step`, `HoldsSettings.follows`), that nothing is owed
 (`PublicReached.udpUnowed`, Glue), the SETs (`SetsNamed.step`), the listeners (`ListensPassive.step`),
 the rows left (`PublicReached.leaving_kept`), the names of TCP (`NamesCounted.step`), the names of UDP's rows
-(`UdpNamesHeld.step`), the dials (`DialsKept.step`, `DialSyns.step`, `DialsSent.step`, `DialsHeard.step`,
-`StandsWith.answered_step`, `SynsFrom.kept`, `StandsWith.not_left_step`), and the rooms
-(`RoomsLent.step`), given the ledger. The one, the ledger (`ProgramOf`), is `KeepsProgram`, one statement for
-each call; `keepsProgram` (KeepsJoined) proves it for every call.
+(`UdpNamesHeld.step`), the rows of UDP that are bound to nothing (`udpUnboundIdle_step`), the dials
+(`DialsKept.step`, `DialSyns.step`, `DialsSent.step`, `DialsHeard.step`, `StandsWith.answered_step`,
+`SynsFrom.kept`, `StandsWith.not_left_step`), the datagrams placed (`DraftsHeld.step`), the permissions
+(`PermitsHeld.step`, `PermittedRows.step`), and the rooms (`RoomsLent.step`), given the ledger. The one, the
+ledger (`ProgramOf`), is `KeepsProgram`, one statement for each call. `keepsProgram` (KeepsJoined) proves
+it for every call.
 
 `KeepsProgram o s call Saw` takes what the step of the model saw as `Saw seen`: the per-call proof
 reads the call's records off it. It is what the law of the call gives for its own step (for a call
@@ -80,27 +85,31 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
       (r.and (recordsSeen seen items)) := by
   have valid := ordered.valid
   have program := keeps stands saw valid reached ran read tells placed clock
+  have records := stands.records.step valid read
   have syns := stands.syns.step stands.dials stands.records stands.holds.medium saw ordered ran tells tcpNow
   have heard := heard_in_call (items := items) stands.reached ordered reached stands.settings.limit ran
   exact
   { reached
-    records := stands.records.step valid read
+    records
     program
     table := stands.reached.tcpTableKept stands.table call
     tcpDue := stands.tcpDue.step stands.reached reached call
     settings := .step stands.reached stands.settings ran.shown tells
     holds := stands.holds.follows valid.follows
     unowed := stands.reached.udpUnowed stands.unowed call
-    sets := stands.sets.step stands.reached stands.table saw reached (stands.records.step valid read) ran.shown tells
+    sets := stands.sets.step stands.reached stands.table saw reached records ran.shown tells
     listens := stands.listens.step stands.reached stands.records stands.program stands.table saw
-      valid.follows.base reached
-      (stands.records.step valid read) ran.shown tells
+      valid.follows.base reached records ran.shown tells
     lent := stands.lent.step stands.reached stands.program ran.shown tells program
     leaving := stands.reached.leaving_kept reached stands.table stands.leaving call
     counted := stands.counted.step stands.reached stands.records saw valid.follows reached
-      (stands.records.step valid read) ran.shown tells
+      records ran.shown tells
     names := stands.names.step stands.reached stands.program saw read ran.shown tells
     idle := udpUnboundIdle_step stands.idle stands.reached stands.program stands.names ran.shown tells
+    drafts := stands.drafts.step stands.reached stands.program reached (stands.reached.udpUnowed stands.unowed call)
+      records ran.shown tells placed
+    permits := stands.permits.step stands.reached stands.program stands.names valid saw reached ran.shown tells
+    permitted := stands.permitted.step stands.reached stands.program stands.names reached ran.shown tells
     dials := stands.dials.step tells tcpNow
     syns
     sent := stands.sent.step stands.dials stands.records stands.holds.medium stands.reached ordered reached ran tells syns
@@ -108,7 +117,7 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     answered := stands.answered_step valid.follows heard reached ran tells tcpNow
     from_ := stands.from_.kept stands.holds.medium stands.reached low ordered reached ran tells tcpNow
     made := stands.made.step stands.reached ordered reached stands.settings.limit ran tells tcpNow
-    notLeft := stands.not_left_step saw valid.follows reached (stands.records.step valid read) ran.shown tells tcpNow }
+    notLeft := stands.not_left_step saw valid.follows reached records ran.shown tells tcpNow }
 
 theorem no_items {log : PublicUdpLog} {items : List UdpItem} (read : UdpItemsOf log items) (none_ : log = []) :
     items = [] := by

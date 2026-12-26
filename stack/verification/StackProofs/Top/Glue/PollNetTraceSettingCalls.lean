@@ -50,6 +50,14 @@ def ipSettingStep (m : PublicModel p) (event : IpNativeRoutedEv) (ip : StackEffe
     (next : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
   next = m.configured m.applied m.linkTarget [] [event] ⟨ip⟩ ∧ seen = configurationSeen [] [event]
 
+/-- The step from `before` in which UDP alone took the settings of `stack`, with nothing past its sides. -/
+abbrev SettingsCopied (stack : Stack p.R p.MB) (before : p.State) (m n : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
+  n.tcpLog = m.tcpLog ∧ PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = [] ∧
+  PublicObservation.tcpSteps seen = [] ∧ PublicObservation.tcps seen = [] ∧
+  SlowSyncRun stack before.sockets.udp.udp.size4_max before.sockets.udp.udp.size6_max
+    (PublicObservation.udpSteps seen) ∧
+  UdpSilentLog (PublicObservation.udps seen)
+
 /-- The model after a settings call and what the call showed. -/
 def PublicCall.SettingOf {before after : p.State} :
     PublicCall p before after → PublicModel p → PublicModel p → List (PublicObservation p) → Prop
@@ -101,11 +109,7 @@ def PublicCall.SettingOf {before after : p.State} :
     (facade.needs_config_sync before.sockets.config_gen before.ifaceState.stack.config_gen = ok false ∧
       n = m ∧ seen = []) ∨
     (facade.needs_config_sync before.sockets.config_gen before.ifaceState.stack.config_gen = ok true ∧
-      n.tcpLog = m.tcpLog ∧ PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = [] ∧
-      PublicObservation.tcpSteps seen = [] ∧ PublicObservation.tcps seen = [] ∧
-      SlowSyncRun before.ifaceState.stack before.sockets.udp.udp.size4_max before.sockets.udp.udp.size6_max
-        (PublicObservation.udpSteps seen) ∧
-      UdpSilentLog (PublicObservation.udps seen))
+      SettingsCopied before.ifaceState.stack before m n seen)
   | _, _, _, _ => False
 
 /-- The settings calls whose step is one. -/

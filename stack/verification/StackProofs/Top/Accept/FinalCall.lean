@@ -7,6 +7,7 @@ import StackProofs.Top.Accept.FinalShows
 import StackProofs.Top.Accept.KeepsJoined
 import StackProofs.Top.Accept.Replays
 import StackProofs.Top.Accept.RunStepsShown
+import StackProofs.Top.Accept.TellsJoined
 import StackProofs.Top.Glue.PollNetTraceCallSaw
 import StackProofs.Top.Glue.PollNetTraceStepLowerShown
 
@@ -68,7 +69,8 @@ theorem callReplays (s : Settings) (n : Nat) :
   obtain ⟨items, read⟩ := call_items saw
   have c : CallRan codeOffsets s n call (modelOn m driver) next seen entries calls items g r step :=
     ⟨stood', saw, ordered, saw.lowerShown, there, ran, read⟩
-  obtain ⟨told, tells, placed⟩ := FinalOpen.tells c
+  obtain ⟨told, tells, placed⟩ := tellsCall_joined call stood'.settings.addresses stood'.sizes stood'.with_ saw
+    ordered.valid there ran.shown read
   have hold := c.recordsHold
   have stoodAfter := c.stoodAfter (c.callShows hold) tells placed
   exact ⟨step, recordsSeen seen items, told, CallRan.tcpNow g step, ran, hold, c.callShows hold, tells,

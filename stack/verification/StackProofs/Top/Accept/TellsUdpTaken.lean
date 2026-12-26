@@ -52,7 +52,7 @@ theorem tellsCall_udpRecv (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (now : p.UdpTable)
     (ran : sockets.udp_calls.UdpSockets.recv p.udp before.sockets.udp handle = ok (answer, now)) :
     TellsCall o s (PublicCall.udpRecv (p := p) (before := before) handle minted answer now ran) := by
-  refine tellsCall_udp rfl fun addressing stands saw _ _ read => ?_
+  refine tellsCall_udp rfl fun addressing _ stands saw _ _ read => ?_
   have record := (saw.udp_record rfl rfl).resolve_right id
   cases answer with
   | Ok shown =>
@@ -67,7 +67,7 @@ theorem tellsCall_udpRecvSlice (minted : handle.tag ≠ 0#u64) (out filled : Sli
     (ran : sockets.udp_calls.UdpSockets.recv_slice p.udp before.sockets.udp handle out = ok (answer, now, filled)) :
     TellsCall o s
       (PublicCall.udpRecvSlice (p := p) (before := before) handle minted out answer now filled ran) := by
-  refine tellsCall_udp rfl fun addressing stands saw _ _ read => ?_
+  refine tellsCall_udp rfl fun addressing _ stands saw _ _ read => ?_
   have record := (saw.udp_record rfl rfl).resolve_right id
   cases answer with
   | Ok shown =>

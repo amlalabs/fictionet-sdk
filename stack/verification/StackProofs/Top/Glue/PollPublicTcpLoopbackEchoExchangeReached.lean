@@ -71,7 +71,8 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_established_with_release_plan
     rw [p4.polled.tcpCount, p3.ss3TcpCount]
     decide
   obtain ⟨echo⟩ :=
-    bare_ip_loopback_tcp_echo_fourth_fifth_after_reached_application first received second app third
+    bare_ip_loopback_tcp_echo_fourth_fifth_after_reached_application first socket.noneShown received second app
+      third
       read clientReady serverReady out outFits distinct (by intro spare impossible; cases impossible)
       cookie p3.iface3Now p3.iface3Changed (p4.polled.configGen.trans p3.ss3ConfigGen)
       noError udpEmpty tcpPresent p4.polled.tcpPending (by intro spare impossible; cases impossible)
@@ -84,7 +85,8 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_established_with_release_plan
       (appEntries.trans (second.readback.tcpEntries.trans first.readback.tcpEntries)))))
   have named : LoopbackEchoServerName echo.fifth.socketsAfter.tcp f.server third.sent.generation := by
     rw [third.sentPreserved.rowGeneration]
-    exact ⟨row_of_of_same_entries entries socket.row, recv_name_of_same_entries entries socket.recvName⟩
+    exact ⟨row_of_of_same_entries entries socket.row, recv_name_of_same_entries entries socket.recvName,
+      socket.noneShown.of_same entries⟩
   have owned : third.sent.orphaned = false := by
     rw [third.sentPreserved.orphaned]
     exact p4.serverQuiet.owned
@@ -340,7 +342,8 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_rearm_with_release_plan
     cases Option.some.inj same
     exact ⟨continuity.listeningWakePositive, continuity.listeningOwesNothing⟩
   obtain ⟨echo⟩ :=
-    bare_ip_loopback_tcp_echo_fourth_fifth_after_reached_application first received second app third
+    bare_ip_loopback_tcp_echo_fourth_fifth_after_reached_application first socket.noneShown received second app
+      third
       read clientReady serverReady out outFits distinct spareListen cookie p3.iface3Now p3.iface3Changed
       (continuity.native.configGen.trans (p4.polled.configGen.trans p3.ss3ConfigGen))
       noError udpEmpty tcpPresent (continuity.native.tcpPending.trans p4.polled.tcpPending) spareQuiet
@@ -353,7 +356,8 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_rearm_with_release_plan
       (appEntries.trans (second.readback.tcpEntries.trans first.readback.tcpEntries)))))
   have named : LoopbackEchoServerName echo.fifth.socketsAfter.tcp handshake.fixture.server third.sent.generation := by
     rw [third.sentPreserved.rowGeneration]
-    exact ⟨row_of_of_same_entries entries socket.row, recv_name_of_same_entries entries socket.recvName⟩
+    exact ⟨row_of_of_same_entries entries socket.row, recv_name_of_same_entries entries socket.recvName,
+      socket.noneShown.of_same entries⟩
   have owned : third.sent.orphaned = false := by
     rw [third.sentPreserved.orphaned]
     exact p4.serverQuiet.owned

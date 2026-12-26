@@ -451,6 +451,17 @@ theorem bare_ip_loopback_interface_configure (sources : fictionet_layer_link.Sou
     (iface_new_initial_facts bareIpLoopbackDevice none sources ports ipv4Ids _ _ stamp s make).nowEq, rfl, generation,
     noNotices, notDue, sixCurrent, ready, turn, lower, limit, linkDueCurrent⟩
 
+/-- A fresh interface over the bare-IP loopback has no address. -/
+theorem bare_ip_loopback_unaddressed {s : iface.InterfaceOf R0 MB0} {sources : fictionet_layer_link.Sources}
+    {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {stamp : time.Instant}
+    (make : iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
+      ok (some s, ⟨[], none⟩)) : Unaddressed s.stack := by
+  obtain ⟨_, again, mtu⟩ := bare_ip_loopback_interface sources ports ipv4Ids stamp
+  obtain rfl := Option.some.inj (Prod.mk.inj (Library.ok_inj (make.symm.trans again))).1
+  have fresh := bare_ip_loopback_fresh s sources ports ipv4Ids stamp make mtu
+  exact ⟨fresh.host4Empty, fresh.host6Empty, by rw [fresh.config]; rfl⟩
+
 #print axioms bare_ip_loopback_interface_configure
+#print axioms bare_ip_loopback_unaddressed
 
 end StackGlue.Poll

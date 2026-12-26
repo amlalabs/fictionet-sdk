@@ -102,6 +102,12 @@ inductive PublicRoutedMixedStep
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
       PublicRoutedMixedStep driver tcp udp deviceMtu before after
+  | peek_slice {before after : State} (h : sockets.TcpHandle) (scratch returned : Slice U8)
+      (res : core.result.Result Usize sockets.tcp.RecvError) (ts' : TcpSocks)
+      (ran : sockets.tcp_data.TcpSockets.peek_slice tcp before.sockets.tcp h scratch = ok (res, ts', returned))
+      (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
+      (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | send_slice {before after : State} (h : sockets.TcpHandle) (data : Slice U8)
       (res : core.result.Result Usize sockets.tcp.SendError) (ts' : TcpSocks)
       (hRowPos : ∀ at_ row,

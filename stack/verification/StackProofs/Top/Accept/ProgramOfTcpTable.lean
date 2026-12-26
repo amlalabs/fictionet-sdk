@@ -30,12 +30,14 @@ structure TcpTableOf (o : Offsets) (s : Settings) (set : p.Sockets) (g : Program
   tcpRows : ∀ row e, TcpEntryAt set row e → e.generation.val = g.tcpRows.count row
   over : ∀ {how} h nm, g.over h = some how → g.nm h = some nm → ConnectionNow o s r nm fun _ log => OverAs how log
   shown : ShownReceivable o s g r
+  ahead : ∀ h e nm, TcpNamed set h e → g.nm h = some nm →
+    RunAhead p.tcp.fictionet_layer_tcpmemoryMemoryInst s.tcp r.tcpLog set.tcp.host nm (g.shown h).length e.shown.val
   runs : ∀ h nm, g.nm h = some nm → RunsWith (userCalls r.tcpEvents) nm (g.options h)
 
 theorem ProgramOf.tcpTable {o : Offsets} {s : Settings} {state : p.State} {g : Program} {r : Records}
     (program : ProgramOf o s state g r) : TcpTableOf o s state.sockets g r :=
   ⟨program.tcps, program.tcpOnce, program.unheld, program.tcpPlaces, program.tcp, program.leaving,
-    program.tcpRows, program.over, program.shown, program.runs⟩
+    program.tcpRows, program.over, program.shown, program.ahead, program.runs⟩
 
 /-- A ledger that says the same of the TCP sockets holds the same of the TCP table. -/
 theorem TcpTableOf.same {o : Offsets} {s : Settings} {set : p.Sockets} {g g' : Program} {r : Records}
@@ -60,6 +62,7 @@ theorem TcpTableOf.same {o : Offsets} {s : Settings} {set : p.Sockets} {g g' : P
   tcpRows := by rw [same.tcpRows]; exact table.tcpRows
   over := by rw [same.over, same.nm]; exact table.over
   shown := table.shown.same same.shown same.nm
+  ahead := by rw [same.nm, same.shown]; exact table.ahead
   runs := by rw [same.nm, same.options]; exact table.runs
 
 /-- Records with the same of TCP hold the same of the TCP table. -/
@@ -103,6 +106,7 @@ theorem TcpTableOf.same_table {o : Offsets} {s : Settings} {set set' : p.Sockets
       tcpRows := fun row e at_ => table.tcpRows row e (back _ _ at_)
       over := table.over
       shown := table.shown
+      ahead := fun h e nm ⟨minted, at_, tag⟩ => by rw [host]; exact table.ahead h e nm ⟨minted, back _ _ at_, tag⟩
       runs := table.runs }
 
 /-- The two ledgers say the same of the UDP sockets. -/
@@ -184,6 +188,7 @@ theorem ProgramOf.frame_tcp_records {o : Offsets} {s : Settings} {state state' :
   tcpRows := table.tcpRows
   over := table.over
   shown := table.shown
+  ahead := table.ahead
   runs := table.runs
   udps := by
     intro h

@@ -35,28 +35,30 @@ variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Setting
 accepted. -/
 theorem tellsCall_udp {call : PublicCall p before after} (on : onUdpRecord (shownBy call) = true)
     (tells : ∀ {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)} {g : Program} {r : Records}
-      {items : List UdpItem} (addressing : iface.Addressing), StandsWith o s n before m g r → call.Saw m next seen →
-      call.Valid p m next seen → PublicReached p after next → UdpItemsOf (PublicObservation.udps seen) items →
+      {items : List UdpItem} (addressing : iface.Addressing), iface.InterfaceOf.addressing after.ifaceState = ok addressing →
+      StandsWith o s n before m g r → call.Saw m next seen → call.Valid p m next seen →
+      PublicReached p after next → UdpItemsOf (PublicObservation.udps seen) items →
       ∃ told, TellsUdp s (r.and (recordsSeen seen items)) addressing [] (udpCalls (ordinaryIn items)) g told
         (shownBy call)) : TellsCall o s call := by
   intro n m next seen g r step items stands saw valid reached shown read
-  obtain ⟨told, onUdp⟩ := tells step.addressing stands saw valid reached read
+  obtain ⟨told, onUdp⟩ := tells step.addressing shown.addressing stands saw valid reached read
   have socket : onUdpSocket (shownBy call) = true := by
     generalize shownBy call = c at on ⊢
     cases c <;> first | rfl | exact nomatch on
   have noPoll : call.isPoll = false := by cases call <;> first | rfl | exact nomatch socket
-  obtain ⟨run, passed, rfl⟩ : ∃ run passed, seen = udpRanSeen run passed := by
+  have none_ : acceptedIn items = [] := by
     rcases saw.udp_record noPoll on with ⟨record, _, rfl⟩ | made
-    · cases record <;> exact ⟨_, _, rfl⟩
+    · cases record <;> · rw [items_of_ran read]; simp [acceptedIn]
     · cases call <;> first
         | exact (made : False).elim
         | (cases on; done)
-        | obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := made; exact ⟨_, _, rfl⟩
-  have none_ : acceptedIn items = [] := by rw [items_of_ran read]; simp [acceptedIn]
-  have noTcp : PublicObservation.tcps (udpRanSeen (p := p) run passed) = [] :=
-    (udpRan_seen_others run passed).2.2.2.2.2.1
+        | (obtain ⟨_, _, _, _, _, _, settings, step, rfl⟩ := made
+           obtain ⟨-, run, passed, rfl⟩ := step.udpRan
+           rw [PublicObservation.udps_append] at read
+           rw [read.unique (settings.2.2.2.2.2.2.items.append (.of_ran run passed))]
+           simp [acceptedIn])
   refine ⟨told, ⟨?_, ?_, ?_⟩, ?_⟩ <;> rw [shown.said]
-  · simp only [recordsSeen, noTcp]
+  · simp only [recordsSeen, (saw.udp_noTcp socket).2]
     generalize shownBy call = c at on ⊢
     cases c <;> first | exact rfl | cases on
   · simpa only [recordsSeen, none_] using onUdp
@@ -110,14 +112,14 @@ theorem tellsCall_closeUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠
     (answer : core.result.Result Unit sockets.InvalidHandle) (now : p.UdpTable)
     (ran : sockets.udp_calls.UdpSockets.close p.udp before.sockets.udp handle = ok (answer, now)) :
     TellsCall o s (PublicCall.closeUdp (p := p) (before := before) handle minted answer now ran) :=
-  tellsCall_udp rfl fun addressing stands saw _ _ read =>
+  tellsCall_udp rfl fun addressing _ stands saw _ _ read =>
     tellsUdp_close minted ran stands ((saw.udp_record rfl rfl).resolve_right id) read _ addressing
 
 theorem tellsCall_removeUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (now : p.Sockets)
     (ran : sockets.SocketSet.remove_udp p.tcp p.udp before.sockets handle = ok (answer, now)) :
     TellsCall o s (PublicCall.removeUdp (p := p) (before := before) handle minted answer now ran) :=
-  tellsCall_udp rfl fun addressing stands saw _ _ read =>
+  tellsCall_udp rfl fun addressing _ stands saw _ _ read =>
     tellsUdp_close minted (socketSet_remove_udp_closes ran).1 stands ((saw.udp_record rfl rfl).resolve_right id) read _
       addressing
 
@@ -126,7 +128,7 @@ theorem tellsCall_endBootstrap (handle : sockets.UdpHandle) (minted : handle.tag
     (answer : core.result.Result Unit sockets.InvalidHandle) (now : p.Sockets)
     (ran : sockets.SocketSet.end_ipv4_bootstrap p.tcp p.udp before.sockets handle = ok (answer, now)) :
     TellsCall o s (PublicCall.endBootstrap (p := p) (before := before) handle minted answer now ran) := by
-  refine tellsCall_udp rfl fun {n m next seen g r items} addressing stands saw _ _ read => ?_
+  refine tellsCall_udp rfl fun {n m next seen g r items} addressing _ stands saw _ _ read => ?_
   have calls : udpCalls (ordinaryIn items) = [] := by
     obtain ⟨_, ⟨_, rfl⟩ | ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, rfl⟩⟩, rfl⟩ := (saw.udp_record rfl rfl).resolve_right id <;>
       rw [items_of_ran read] <;> rfl
@@ -141,7 +143,7 @@ theorem tellsCall_permitBootstrap (handle : sockets.UdpHandle) (minted : handle.
     (answer : core.result.Result Unit sockets.udp.BootstrapError) (now : p.Sockets)
     (ran : sockets.SocketSet.permit_ipv4_bootstrap p.tcp p.udp before.sockets handle = ok (answer, now)) :
     TellsCall o s (PublicCall.permitBootstrap (p := p) (before := before) handle minted answer now ran) := by
-  refine tellsCall_udp rfl fun {n m next seen g r items} addressing stands saw _ _ read => ?_
+  refine tellsCall_udp rfl fun {n m next seen g r items} addressing _ stands saw _ _ read => ?_
   have calls : udpCalls (ordinaryIn items) = [] := by
     obtain ⟨_, record, rfl⟩ := (saw.udp_record rfl rfl).resolve_right id
     rcases answer with _ | _ | _
@@ -192,7 +194,7 @@ theorem tellsCall_takeUdpError (handle : sockets.UdpHandle) (minted : handle.tag
 theorem tellsCall_addUdp_given (handle : sockets.UdpHandle) (now : p.Sockets)
     (ran : sockets.SocketSet.add_udp p.tcp p.udp before.sockets = ok (.Ok handle, now)) :
     TellsCall o s (PublicCall.addUdp (p := p) (before := before) (.Ok handle) now ran) := by
-  refine tellsCall_udp rfl fun {n m next seen g r items} addressing stands saw valid reached read => ?_
+  refine tellsCall_udp rfl fun {n m next seen g r items} addressing _ stands saw valid reached read => ?_
   obtain ⟨_, rfl, rfl⟩ := (saw.udp_record rfl rfl).resolve_right id
   obtain rfl := no_items read rfl
   obtain ⟨-, fresh, apart, table⟩ := stands.program.udpTable.added stands.reached.udp.carrier.table ran
@@ -201,16 +203,15 @@ theorem tellsCall_addUdp_given (handle : sockets.UdpHandle) (now : p.Sockets)
     udp_place_inside (before := { before with sockets := now }) reached (stands.holds.follows valid.follows) named, rfl⟩
 
 theorem tellsCall_bindUdp_taken (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
-    (endpoint : sockets.ListenEndpoint) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.bind p.udp before.sockets.udp handle endpoint = ok (.Ok (), now)) :
+    (endpoint : sockets.ListenEndpoint) (now : p.Sockets)
+    (ran : iface.InterfaceOf.bind_udp p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (.Ok (), now)) :
     TellsCall o s (PublicCall.bindUdp (p := p) (before := before) handle minted endpoint (.Ok ()) now ran) := by
-  refine tellsCall_udp rfl fun {n m next seen g r items} addressing stands saw _ _ read => ?_
-  obtain ⟨slot, port, place, ⟨_, bound⟩, calls⟩ := udpBind_calls saw read
+  refine tellsCall_udp rfl fun {n m next seen g r items} addressing _ stands saw _ _ read => ?_
+  obtain ⟨_, _, table, slot, _, port, ⟨selected, there, free⟩, place, ⟨_, bound⟩, calls⟩ := udpBind_calls saw read
   obtain ⟨nonzero, asked, address⟩ := bind_at_port _ bound
-  obtain ⟨_, _, _, selected, there, free, _⟩ := (udpSockets_checked_bind_of_run ran).bound_at
-  obtain ⟨held, here⟩ := held_of_selected stands.program minted selected
-  have known := stands.names.held handle held _ here
-  simp only [udpNames, udpNameAt, there, Std.bind_ok, Option.elim_some, ok.injEq, Prod.mk.injEq, free] at known
+  obtain ⟨held, here⟩ := held_of_selected stands.program minted ((table.row_of handle).symm.trans selected)
+  have known := (congrFun (table.aged.rows.names p.storage.udpLayer.rows) slot).trans (stands.names.held handle held _ here)
+  simp only [udpNameAt, there, Std.bind_ok, Option.elim_some, ok.injEq, Prod.mk.injEq, free] at known
   have unbound : g.port handle = none := by
     cases bound : g.port handle with
     | none => rfl

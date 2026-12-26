@@ -225,7 +225,8 @@ fn an_unbound_socket_has_no_room<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, 
         Err(UdpSendError::Unaddressable)
     );
     assert_eq!(udp.send_written(stack, h), Err(UdpSendError::InvalidCount));
-    udp.bind(h, PORT.into()).unwrap();
+    iface.core().bind_udp(set, h, PORT.into()).unwrap();
+    let udp = set.udp_mut();
     udp.send_room(stack, h, 4, &to)
         .unwrap()
         .copy_from_slice(b"kept");

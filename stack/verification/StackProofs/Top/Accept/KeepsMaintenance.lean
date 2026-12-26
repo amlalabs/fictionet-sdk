@@ -1,11 +1,13 @@
 import StackProofs.Top.Accept.PolledInterface
+import StackProofs.Top.Accept.PolledLeaving
+import StackProofs.Top.Accept.PolledRoom
 import StackProofs.Top.Accept.PolledTables
 import StackProofs.Top.Accept.SettledKept
 
 /-! # The step law for `poll_maintenance`
 
-It moves the clock of the TCP table and leaves the rest of the socket set, so the rooms and the rows left stand as
-they were. It touches no device, so no reset and no octets came in it.
+It moves the clock, tells the transports of an address change and pulls what they have to say. It ends no room and does
+not sweep, so the rooms and the rows left stand as they were. It reads no frame, so no reset and no octets came in it.
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -33,10 +35,12 @@ theorem keepsProgram_pollMaintenance {p : PublicProfile} {before : p.State} {s :
     tcpNow noPoll noFrame
   have kept := (saw.poll_kept rfl).1
   have isPoll : polls (shownBy (.pollMaintenance (p := p) (before := before) timestamp next nextSockets ran)) = true := rfl
-  obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.mp ran
-  have onTcp := stands.tcpTable_polled (step := step) (tcpNow := tcpNow) rfl valid reached read kept
-    (fun h e named => let is := stands.program.tcp h e named; ⟨by rw [same.room]; exact is.room, is.dated⟩)
-    (fun row e at_ leaves => by rw [same.leaving]; exact stands.program.leaving row e at_ leaves)
+  have onTcp := stands.tcpTable_polled (step := step) (tcpNow := tcpNow) isPoll valid reached read kept
+    (fun h e named => by
+      rw [same.room]
+      exact stands.program.tcp_room_kept (tcp_aged _ isPoll)
+        (poll_maintenance_frame p.storage.tcpLayer p.storage.tcpEntries _ ran).toTcpSlotMarks named)
+    (fun row e at_ leaves => by rw [same.leaving]; exact stands.left_before isPoll at_ leaves)
     (fun _ ⟨_, _, _, _, _, _, _, _, _, _, _, _, came, _⟩ => by rw [noFrame] at came; cases came)
     (fun _ ⟨_, _, _, _, some_, _⟩ => (some_ noFrame).elim)
   have onUdp := stands.udpTable_polled (step := step) (tcpNow := tcpNow) isPoll read kept

@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Effect.Sockets.SocketSetKept
+import StackProofs.Top.Glue.PollPublicUdpBindTable
 
 /-! # No call but a poll moves TCP's clock or takes a mark back
 
@@ -40,8 +41,10 @@ theorem tcpTable_kept {p : PublicProfile} {before after : p.State} (call : Publi
   | tcpSendRoom _ _ _ _ _ ran _ => exact (send_room_leaves (.refl _)).of_run ran _
   | tcpSendWritten _ _ _ _ _ ran => exact (send_written_leaves (.refl _)).of_run ran
   | tcpRecvSlice _ _ _ _ _ _ ran => exact (recv_slice_leaves (.refl _)).of_run ran
+  | tcpPeekSlice _ _ _ _ _ _ ran => exact (peek_slice_leaves (.refl _)).of_run ran
   | tcpConsume _ _ _ _ _ ran => exact (consume_leaves (.refl _)).of_run ran
   | addUdp _ _ ran => exact (add_udp_leaves (.refl _)).of_run ran
+  | bindUdp _ _ _ _ _ ran => obtain ⟨_, _, _, _, _, rfl⟩ := public_bind_of_run ran; exact .refl _
   | removeUdp _ _ _ _ ran => exact (remove_udp_leaves (.refl _)).of_run ran
   | permitBootstrap _ _ _ _ ran => exact (permit_ipv4_bootstrap_leaves (.refl _)).of_run ran
   | endBootstrap _ _ _ _ ran => exact (end_ipv4_bootstrap_leaves (.refl _)).of_run ran
@@ -49,7 +52,7 @@ theorem tcpTable_kept {p : PublicProfile} {before after : p.State} (call : Publi
   | leaveGroup6 | setReceiveLimit | setReassemblyTimeout | setHardwareAddr | drawPort | sourceFor
   | directedBroadcast | deviceIpMtu | readNow | readAddressing | readIpAddrs | readRoutes | readHardwareAddr
   | readMedium | readReceiveLimit | readReassemblyTimeout | readAnyIp | hasGroup4 | hasGroup6 | udpMaxSizes
-  | tcpStatus | tcpOptions | tcpReadable | tcpPeek | tcpPeekSlice | closeUdp | bindUdp | setUdpOptions
+  | tcpStatus | tcpOptions | tcpReadable | tcpPeek | closeUdp | setUdpOptions
   | takeUdpError | udpSendSlice | udpSendRoom | udpSendWritten | udpRecv | udpRecvSlice | udpStatus
   | udpOptions | udpPeek | udpPeekSlice => exact .refl _
 

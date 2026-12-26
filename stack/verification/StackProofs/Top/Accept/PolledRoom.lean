@@ -64,7 +64,24 @@ theorem ProgramOf.tcp_room_polled (before : ProgramOf o s state g r) (lent : Roo
     exact Nat.ne_of_lt (old fun none_ => some_ (by rw [none_]; rfl)) (congrArg (·.val) now)
   next => rfl
 
+/-- `room` and `dated` of `TcpSocketOf` after a poll that leaves the marks of the room. -/
+theorem ProgramOf.tcp_room_kept (before : ProgramOf o s state g r) {h : sockets.TcpHandle} {e' : sockets.TcpEntry}
+    (aged : TcpEntriesRel p.tcp TcpEntryAged state.sockets.tcp after.sockets.tcp)
+    (marks : TcpSlotMarks p.tcp (UScalar.cast .Usize h.row) state.sockets.tcp after.sockets.tcp)
+    (named : TcpNamed after.sockets h e') :
+    (g.room h).length = (if e'.room_epoch = after.sockets.tcp.epoch then e'.room.val else 0) ∧
+      (e'.room ≠ 0#usize → e'.room_epoch.val ≤ after.sockets.tcp.epoch.val) := by
+  obtain ⟨minted, at', tag⟩ := named
+  obtain ⟨e, at_, aged⟩ := tcp_back aged at'
+  have was := before.tcp h e ⟨minted, at_, aged.tag.symm.trans tag⟩
+  obtain ⟨es, read, _⟩ := id at_
+  obtain ⟨_, _, read', here', room, epoch, -, -⟩ := marks.entry es e read ((tcpEntryAt_iff read).1 at_)
+  obtain rfl := at'.unique ((tcpEntryAt_iff read').2 here')
+  rw [room, epoch, marks.epoch]
+  exact ⟨was.room, was.dated⟩
+
 #print axioms tcp_slot_polled
 #print axioms ProgramOf.tcp_room_polled
+#print axioms ProgramOf.tcp_room_kept
 
 end StackAccept

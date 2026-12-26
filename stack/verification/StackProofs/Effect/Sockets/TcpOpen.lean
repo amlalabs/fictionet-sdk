@@ -20,7 +20,7 @@ local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 
 /-- The entry of a socket that opened a connection. -/
 def entryOpened (generation : U64) (listen : sockets.ListenEndpoint) (e : sockets.TcpEntry) : sockets.TcpEntry :=
-  { e with opened := some generation, listen, icmp := none, abandoned := 0#u64, room := 0#usize }
+  { e with opened := some generation, listen, icmp := none, abandoned := 0#u64, room := 0#usize, shown := 0#usize }
 
 theorem tcpSockets_finish_open_ran {nm : TcpName} {listen : sockets.ListenEndpoint}
     (run : sockets.tcp.TcpSockets.finish_open tcp s i nm listen = ok b) :

@@ -138,6 +138,8 @@ pub struct TcpEntry {
     /// The room `send_room` last gave, and the poll count it gave it at.
     pub(crate) room: usize,
     pub(crate) room_epoch: u64,
+    /// How many of the ready octets `peek_slice` showed and are not taken.
+    pub(crate) shown: usize,
 }
 
 impl TcpEntry {
@@ -156,6 +158,7 @@ impl TcpEntry {
         settings: tcp::Settings::NEW,
         room: 0,
         room_epoch: 0,
+        shown: 0,
     };
 }
 

@@ -28,7 +28,10 @@ theorem TcpTableOf.reported {set set' : p.Sockets} (table : TcpTableOf o s set g
     (unset : ∀ c ∈ calls, ∀ n setting data, c.1 ≠ .inl (.Set n setting, data))
     (over : ∀ {how} k nm, g.over k = some how → g.nm k = some nm →
       ConnectionNow o s r' nm fun _ log => OverAs how log)
-    (shown : ShownReceivable o s g r') : TcpTableOf o s set' (g.reported (tcpHostEvents calls)) r' := by
+    (shown : ShownReceivable o s g r')
+    (ahead : ∀ k e nm, TcpNamed set k e → g.nm k = some nm →
+      RunAhead p.tcp.fictionet_layer_tcpmemoryMemoryInst s.tcp r'.tcpLog set'.tcp.host nm (g.shown k).length e.shown.val) :
+    TcpTableOf o s set' (g.reported (tcpHostEvents calls)) r' := by
   have at_ (row : U32) (e : sockets.TcpEntry) := tcpEntryAt_after (e := e) read left.read left.length
     (left.entry (UScalar.cast .Usize row))
   have named {k : sockets.TcpHandle} {e : sockets.TcpEntry} := tcpNamed_after (e := e) (at_ k.row)
@@ -52,6 +55,10 @@ theorem TcpTableOf.reported {set set' : p.Sockets} (table : TcpTableOf o s set g
         exact table.tcpRows row e was
       over
       shown
+      ahead := fun k _ nm now has => by
+        obtain ⟨e, was, rfl⟩ := named.1 now
+        rw [(keeps _ _).2.2.2.2.2.2.2.2]
+        exact ahead k e nm was has
       runs := fun k nm has => by
         rw [events, userCalls_append_tcpHostEvents]
         exact (table.runs k nm has).and_calls
@@ -81,16 +88,19 @@ theorem StandsWith.keeps_unopened {before after : p.State} {call : PublicCall p 
   have places := stands.program.tcpPlaces
   obtain ⟨-, ⟨_, again, length⟩, -⟩ := id places
   cases Library.ok_inj (read.symm.trans again)
-  refine stands.keeps_tcp has shown tells clock udp ran.2.2 (.refl _) (stands.program.tcpTable.reported read left
+  have unread : ∀ who count data answer, (.inl (.ReceiveRead who count, data), answer) ∉ calls := fun _ _ _ _ mem => by
+    obtain ⟨_, unopened⟩ := unopened _ mem
+    cases unopened with
+    | refused opening => cases opening
+  exact stands.keeps_tcp has shown tells clock udp ran.2.2 (.refl _) (stands.program.tcpTable.reported read left
     (stands.reached.tcpLive.heldBut_of ran quiet) (places.ran ran ⟨es', left.read, left.length.trans length⟩) rfl
     (fun c mem => let ⟨_, unopened⟩ := unopened c mem; unopened.not_set)
     (fun _ _ over has => stands.over_after reached ran rfl rfl over has)
-    fun k => stands.shown_after reached ran rfl rfl (k := k) (taken := [])
+    (fun k => stands.shown_after reached ran rfl rfl (k := k) (taken := [])
       (fun _ _ c mem => (quiet c mem).mono fun _ => False.elim)
-      fun _ _ => gave_nothing fun _ _ _ _ mem => ?_)
-  obtain ⟨_, unopened⟩ := unopened _ mem
-  cases unopened with
-  | refused opening => cases opening
+      fun _ _ => gave_nothing fun _ _ _ _ mem => (unread _ _ _ _ mem).elim)
+    fun k e nm named has => (stands.program.ahead k e nm named has).ran stands.reached.tcpLive stands.holds ran
+      (List.prefix_append _ _) fun _ _ _ _ mem => (unread _ _ _ _ mem).elim)
 
 #print axioms TcpTableOf.reported
 #print axioms StandsWith.keeps_unopened

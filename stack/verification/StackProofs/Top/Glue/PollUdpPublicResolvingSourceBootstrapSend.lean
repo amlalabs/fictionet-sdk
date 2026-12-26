@@ -219,7 +219,7 @@ theorem bootstrapUdp_send_written {udp : sockets.UdpMemory UM UE U P Rows Addr}
     have ends := udpSendEnds_taken found
     have read := rows.read
     obtain ⟨es, met, pay, view⟩ := table.views slot row read
-    obtain ⟨waited, met', pay', view', _, kept, bytes_⟩ := appended.view view
+    obtain ⟨waited, met', pay', view', _, kept, bytes_, _⟩ := appended.view view
     obtain ⟨iff_, notRevoked, unspecified_⟩ :=
       udpSplitEnds_unspecified (udp := udp) (table.checks slot row read) ends
     obtain ⟨srcPort, dstPort, _, same_, _⟩ := udpSplitEnds_source (udp := udp) ends

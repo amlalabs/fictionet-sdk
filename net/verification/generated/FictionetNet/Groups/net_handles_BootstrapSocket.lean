@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_UdpHandle
+public import FictionetStack.Groups.sockets_UdpHandle_Insts_CoreCloneClone_clone
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

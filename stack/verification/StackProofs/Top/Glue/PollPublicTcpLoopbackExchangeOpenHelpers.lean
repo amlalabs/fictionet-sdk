@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.TcpReadInto
 import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollTcpRecvNone
 import TcpLayer.Top.Calls.Reads
@@ -386,9 +387,42 @@ theorem loopback_recv_slice_pre_established
   · have hOther : row.incarnation.state ≠ .Listen := by
       rw [show row.incarnation.state = .SynSent from hSt]; nofun
     rw [tcp_recv_none_eq buf (tcp_listens_false hRd hOther), ite_eq_right (by decide)]
-    unfold sockets.tcp_data.TcpSockets.read_into
-    rw [hMem, hReadAt hSt, Std.bind_ok, Std.uncurry_apply_pair]
-    rfl
+    have hShowed := StackEffect.tcpSockets_shown_at_eq (tcp := vecTcpSocketsMemory) (slot := at_)
+      (table := ts) (vec_read ts.entries)
+    refine StackEffect.tcpSockets_read_into_effect.mpr (.given (hReadAt hSt) hShowed ?_)
+    split
+    · rename_i hPos
+      cases hAt : ts.entries.slice[at_]? with
+      | none =>
+        rw [hAt] at hPos
+        exact absurd hPos (by decide)
+      | some e =>
+        refine ⟨ts.entries.slice, alloc.vec.Vec.mk, vec_write ts.entries, ?_⟩
+        have hSub : core.num.Usize.saturating_sub e.shown 0#usize = e.shown := by
+          apply UScalar.eq_of_val_eq
+          change (max 0 (e.shown.val - 0)) % 2 ^ UScalarTy.Usize.numBits = e.shown.val
+          rw [Nat.sub_zero, Nat.zero_max, Nat.mod_eq_of_lt]
+          have := e.shown.hmax
+          scalar_tac
+        have hVal : ts.entries.slice.val[at_.val]? = some e := hAt
+        have hEq : ts.entries.slice.set_opt at_ (some e) = ts.entries.slice := by
+          apply Slice.ext
+          rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some]
+          apply List.ext_getElem?
+          intro i
+          by_cases hi : i = at_.val
+          · subst hi
+            have hlt : at_.val < ts.entries.slice.val.length := (List.getElem?_eq_some_iff.mp hVal).1
+            rw [List.getElem?_set_self hlt, hVal]
+          · rw [List.getElem?_set_ne (Ne.symm hi)]
+        have hMap : ts.entries.slice[at_]?.map (fun x : sockets.TcpEntry =>
+            { x with shown := (core.num.Usize.saturating_sub ((Option.map (fun x => x.shown) (some e)).getD 0#usize) 0#usize) }) =
+            some e := by
+          rw [hAt]
+          change some { e with shown := core.num.Usize.saturating_sub e.shown 0#usize } = some e
+          rw [hSub]
+        rw [hMap, hEq]
+    · rfl
 
 #print axioms loopback_native_tcp_new_cookie_sent_at
 #print axioms loopbackIpv4Octets

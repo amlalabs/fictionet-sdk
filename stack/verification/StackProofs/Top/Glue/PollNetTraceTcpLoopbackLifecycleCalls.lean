@@ -121,7 +121,7 @@ structure Echo (server client : sockets.TcpHandle) (options : sockets.tcp.TcpOpt
   mintedClient : client.tag ≠ 0#u64
   (iface1 iface2 iface3 iface4 iface5 : Net.Iface)
   (s₁ s₂ s₃ s₄ s₅ : Net.Sockets)
-  (setServer setClient queued replied consumed taken : Net.TcpTable)
+  (setServer setClient queued shown replied consumed taken : Net.TcpTable)
   (sent seen back got : Slice U8)
   (peeked filled : Slice U8)
   (count past : Usize)
@@ -130,10 +130,9 @@ structure Echo (server client : sockets.TcpHandle) (options : sockets.tcp.TcpOpt
   send : sockets.tcp_data.TcpSockets.send_slice Net.tcp setClient client data = ok (.Ok count, queued)
   poll₁ : Polled iface0 [] { ss with tcp := queued } iface1 [sent] s₁
   poll₂ : Polled iface1 [sent] s₁ iface2 [seen] s₂
-  peek : sockets.tcp_data.TcpSockets.peek_slice Net.tcp s₂.tcp server scratch = ok (.Ok count, peeked)
-  pastEnd : sockets.tcp_data.TcpSockets.consume Net.tcp s₂.tcp server past =
-    ok (.Err .InvalidCount, s₂.tcp)
-  reply : sockets.tcp_data.TcpSockets.send_slice Net.tcp s₂.tcp server data = ok (.Ok count, replied)
+  peek : sockets.tcp_data.TcpSockets.peek_slice Net.tcp s₂.tcp server scratch = ok (.Ok count, shown, peeked)
+  pastEnd : sockets.tcp_data.TcpSockets.consume Net.tcp shown server past = ok (.Err .InvalidCount, shown)
+  reply : sockets.tcp_data.TcpSockets.send_slice Net.tcp shown server data = ok (.Ok count, replied)
   consume : sockets.tcp_data.TcpSockets.consume Net.tcp replied server count = ok (.Ok (), consumed)
   poll₃ : Polled iface2 [seen] { s₂ with tcp := consumed } iface3 [back] s₃
   poll₄ : Polled iface3 [back] s₃ iface4 [got] s₄
@@ -151,8 +150,8 @@ def calls : PublicTrace Net (rest iface0 ss) (rest e.iface5 e.s₅) :=
   .cons (.tcpSendSlice client e.mintedClient data (.Ok e.count) e.queued e.send) <|
   .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface1, ⟨[e.sent], none⟩, e.s₁⟩ e.poll₁) <|
   .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface2, ⟨[e.seen], none⟩, e.s₂⟩ e.poll₂) <|
-  .cons (.tcpPeekSlice server e.mintedServer scratch (.Ok e.count) e.peeked e.peek) <|
-  .cons (.tcpConsume server e.mintedServer e.past (.Err .InvalidCount) e.s₂.tcp e.pastEnd) <|
+  .cons (.tcpPeekSlice server e.mintedServer scratch (.Ok e.count) e.shown e.peeked e.peek) <|
+  .cons (.tcpConsume server e.mintedServer e.past (.Err .InvalidCount) e.shown e.pastEnd) <|
   .cons (.tcpSendSlice server e.mintedServer data (.Ok e.count) e.replied e.reply) <|
   .cons (.tcpConsume server e.mintedServer e.count (.Ok ()) e.consumed e.consume) <|
   .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface3, ⟨[e.back], none⟩, e.s₃⟩ e.poll₃) <|
@@ -172,7 +171,7 @@ structure Refused (handle : sockets.TcpHandle) (data out : Slice U8) (ss : Net.S
   names : sockets.tcp.TcpSockets.row_of Net.tcp ss.tcp handle = ok (.Err ())
   status : sockets.tcp.TcpSockets.status Net.tcp ss.tcp handle = ok (.Err ())
   read : sockets.tcp_data.TcpSockets.recv_slice Net.tcp ss.tcp handle out = ok (.Err .InvalidHandle, ss.tcp, out)
-  peek : sockets.tcp_data.TcpSockets.peek_slice Net.tcp ss.tcp handle out = ok (.Err .InvalidHandle, out)
+  peek : sockets.tcp_data.TcpSockets.peek_slice Net.tcp ss.tcp handle out = ok (.Err .InvalidHandle, ss.tcp, out)
   consume : sockets.tcp_data.TcpSockets.consume Net.tcp ss.tcp handle 1#usize = ok (.Err .InvalidHandle, ss.tcp)
   send : sockets.tcp_data.TcpSockets.send_slice Net.tcp ss.tcp handle data = ok (.Err .InvalidHandle, ss.tcp)
   close : sockets.tcp_calls.TcpSockets.close Net.tcp ss.tcp handle = ok (.Err .InvalidHandle, ss.tcp)
@@ -183,7 +182,7 @@ def Refused.calls {handle : sockets.TcpHandle} {data out : Slice U8} {ss : Net.S
     PublicTrace Net ⟨i, ⟨frames, none⟩, ss⟩ ⟨i, ⟨frames, none⟩, ss⟩ :=
   .cons (.tcpStatus handle r.minted (.Err ()) r.status) <|
   .cons (.tcpRecvSlice handle r.minted out (.Err .InvalidHandle) ss.tcp out r.read) <|
-  .cons (.tcpPeekSlice handle r.minted out (.Err .InvalidHandle) out r.peek) <|
+  .cons (.tcpPeekSlice handle r.minted out (.Err .InvalidHandle) ss.tcp out r.peek) <|
   .cons (.tcpConsume handle r.minted 1#usize (.Err .InvalidHandle) ss.tcp r.consume) <|
   .cons (.tcpSendSlice handle r.minted data (.Err .InvalidHandle) ss.tcp r.send) <|
   .cons (.closeTcp handle r.minted (.Err .InvalidHandle) ss.tcp r.close) <|

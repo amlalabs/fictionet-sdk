@@ -1,15 +1,17 @@
 import StackProofs.Top.Accept.DialInPoll
 import StackProofs.Top.Accept.PolledRecords
+import StackProofs.Top.Glue.PollTcpRowsRuns
 import TcpLayer.Top.Calls.TextArrives
 
 /-! # The first octets that come for a dial, in a poll
 
 `StandsWith.octets_polled`: after a poll whose last frame has the first octets after the answer to a dial, the program
-may receive them, or the connection of the dial is over and nothing waits. -/
+may receive them, or the connection of the dial is over and nothing waits. The receive ring of the dial starts where it
+did, as no RECEIVE gave octets of it (`StandsWith.dial_whole`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpTop (DialOn NameAnswered NameTaken)
+open TcpTop (DialOn NameAnswered NameTaken RunHolds receivedOn)
 open StackGlue.Poll
 
 set_option autoImplicit false
@@ -68,6 +70,30 @@ theorem StandsWith.taken_shown (stands : StandsWith codeOffsets s n before m g r
   · have closed := TcpTop.NameClosed.of_reading rel₂ reads now ended
     exact .inr (over closed nothing)
 
+/-- The whole ring of a dial whose row took the answer alone lies ahead after the poll. -/
+theorem StandsWith.dial_whole (stands : StandsWith codeOffsets s n before m g r) (isPoll : polls (shownBy call) = true)
+    (dialled : d ∈ g.dials) (here : InPoll before m k at_ last) (synced : PublicSynced p at_ last)
+    (moved : ∃ reads, TcpTablePolled p.tcp p.udp reads at_.sockets.tcp after.sockets)
+    (on : DialOn Memory at_.sockets.tcp.host last.tcpLog d.nm d.toFlow.pair 1 seq window) {irs edge : Nat}
+    (answered : NameAnswered Memory at_.sockets.tcp.host d.nm irs edge) :
+    RunHolds Memory s.tcp after.sockets.tcp.host d.nm.row s.tcp.receive_bytes.val := by
+  have has := (stands.dials.each d dialled).nm
+  by_cases none_ : receivedOn last.tcpLog d.nm = []
+  · obtain ⟨_, whole⟩ := stands.reached.tcp_polled call isPoll
+    obtain ⟨_, named⟩ := (stands.program.tcps _).mp (stands.program.tcpTable.name_row has).1
+    obtain ⟨_, follows, _⟩ := here.follows
+    rw [follows.tcpLog, ← stands.records.tcpLog, TcpTop.receivedOn_append] at none_
+    have fresh := (stands.program.ahead _ _ _ named has).fresh
+    rw [(List.append_eq_nil_iff.mp none_).1] at fresh
+    exact whole.run_holds le_rfl fresh
+  · obtain ⟨_, moved⟩ := moved
+    obtain ⟨_, first, there, owned⟩ := stands.program.row_owns stands.table has
+    refine moved.run_holds le_rfl fun row slot open_ => ?_
+    obtain ⟨old, prior, held⟩ := here.rows.back _ row slot
+    obtain rfl := Option.some.inj (Library.ok_inj (prior.choose_spec.2.2.symm.trans there))
+    exact absurd ((answered.none_received (tcp_synced here.reached synced) on slot
+      (held.generation.trans owned.1)).resolve_right none_) open_
+
 /-- **The first octets**, as the last frame of a poll, where the row of the dial took the answer alone. -/
 theorem StandsWith.text_shown (stands : StandsWith codeOffsets s n before m g r)
     (finished : FinishesPoll (shownBy call)) (valid : call.Valid p m next seen)
@@ -81,7 +107,10 @@ theorem StandsWith.text_shown (stands : StandsWith codeOffsets s n before m g r)
     {stack : Stack p.R p.MB} {set : p.Sockets} {dev : p.D} {model : PublicModel p}
     (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set))
     (rest : PollFrames before m after (k + 1) ⟨{ at_.ifaceState with stack }, dev, set⟩ model []) :
-    ShownWaits codeOffsets s (r.and (recordsSeen seen items)) (g.nm d.handle) (frame.val.drop 40) := by
+    ShownWaits codeOffsets s (r.and (recordsSeen seen items)) (g.nm d.handle) (frame.val.drop 40) ∧
+      ∀ nm, g.nm d.handle = some nm →
+        RunHolds Memory s.tcp after.sockets.tcp.host nm.row s.tcp.receive_bytes.val := by
+  have whole := stands.dial_whole finished.polls dialled here synced (PollFrames.frame here synced run rest).moved on answered
   obtain ⟨intact, header, flags, seqs, acks, some_, short⟩ := text
   obtain ⟨x, brought, bytes⟩ := stands.brought finished ran dialled went takes
     (stands.hands_bare ip fits intact.2.2.1 here) List.prefix_rfl intact header here run
@@ -96,8 +125,8 @@ theorem StandsWith.text_shown (stands : StandsWith codeOffsets s n before m g r)
   rw [bytes, segmentOf, TcpSegmentRfc.tb, ← List.map_drop, List.drop_drop] at taken
   cases rest with | over here' synced' ends =>
   rw [(stands.dials.each d dialled).nm]
-  exact stands.taken_shown finished.polls valid reached read dialled here'.reached synced' ends
-    (stands.dial_on dialled went (Nat.le_refl _)).named taken
+  exact ⟨stands.taken_shown finished.polls valid reached read dialled here'.reached synced' ends
+    (stands.dial_on dialled went (Nat.le_refl _)).named taken, fun _ is => Option.some.inj is ▸ whole⟩
 
 /-- **The octets of `OctetsCame`**, whose answer came in the poll or before it. -/
 theorem StandsWith.octets_polled (stands : StandsWith codeOffsets s n before m g r)
@@ -105,7 +134,9 @@ theorem StandsWith.octets_polled (stands : StandsWith codeOffsets s n before m g
     (reached : PublicReached p after next) (ran : RunStepOf call step)
     (read : UdpItemsOf (PublicObservation.udps seen) items) (dialled : d ∈ g.dials) (came : OctetsCame s g step d) :
     ShownWaits codeOffsets s (r.and (recordsSeen seen items)) (g.nm d.handle)
-      ((step.read.getLast?.getD []).drop 40) := by
+      ((step.read.getLast?.getD []).drop 40) ∧
+      ∀ nm, g.nm d.handle = some nm →
+        RunHolds Memory s.tcp after.sockets.tcp.host nm.row s.tcp.receive_bytes.val := by
   obtain ⟨ip, some_, time, seq, window, theirs, answer, data, all, ⟨first, isFirst, went⟩, each, answers, text⟩ := came
   obtain ⟨frames, _, _, is, run⟩ := frames_read stands.reached ran finished some_
   have paired : (g.under.drop d.got).length = (g.got.drop d.got).length := by

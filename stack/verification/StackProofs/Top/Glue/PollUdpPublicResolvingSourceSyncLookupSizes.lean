@@ -36,7 +36,7 @@ theorem PublicSourceBody.with_sizes {mem : memory.Memory UM U P Rows Addr} {c : 
     fifo := fun i sock hi hR => by
       obtain ⟨handle, ⟨esR, metR, payR, rx⟩, es, met, pay, tx⟩ := b.fifo i sock hi hR
       exact ⟨handle, ⟨esR, metR, payR, ⟨rx.view, rx.cap, rx.datagrams, rx.unbound, rx.held⟩⟩,
-        es, met, pay, tx.view, tx.cap, tx.tracked, tx.ordinary.imp fun _ _ sent => sent.with_sizes, tx.plain⟩ }
+        es, met, pay, tx.view, tx.cap, tx.tracked, tx.ordinary.imp fun _ _ sent => sent.with_sizes, tx.plain, tx.packed⟩ }
 
 end Sizes
 

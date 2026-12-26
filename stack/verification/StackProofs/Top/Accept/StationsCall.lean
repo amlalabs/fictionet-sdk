@@ -26,17 +26,6 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {before afte
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
-/-- A step that wrote is a lower step or a step of a transport. -/
-private theorem WroteBy.lower_or_turn {now : time.Instant} {kind : IpStepKind p.TransportTurn} {by_ : IpCallAt p.R p.MB}
-    {write : DeviceTransmitFrame p.D} (wrote : WroteBy p now (kind, by_) write) :
-    (∃ turn went, kind = .lower turn ∧
-      LowerProduced turn.iface.stack turn.nextIface.stack now [by_] went [.wrote now write]) ∨
-        ∃ turn, kind.turn = some turn := by
-  obtain ⟨-, _, _, _, made⟩ := wrote
-  cases made with
-  | lower _ _ made => exact .inl ⟨_, _, rfl, made⟩
-  | transport made => cases made <;> exact .inr ⟨_, rfl⟩
-
 /-- At each step of a poll that can write, the stack has the settings of the program. -/
 theorem CallRan.settings (c : CallRan o s n call m next seen entries calls items g r step) (polls : call.isPoll = true)
     {turn : p.TransportTurn} (starts : TurnStarts after.ifaceState turn) {dev : p.D} {at_ : PublicModel p}

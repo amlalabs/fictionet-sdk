@@ -57,7 +57,7 @@ theorem data6_val (mtu : Usize) :
     exact ⟨0#usize, by simp [h], by simp [this]⟩
   · have : ¬ mtu.val < 1280 := by scalar_tac
     have h6 : memory.REASSEMBLED6 = 1500#usize := IpEffect.memory_REASSEMBLED6_eq
-    have hh : v6.HEADER = 40#usize := IpEffect.v6_HEADER_eq
+    have hh : v6.HEADER = 40#usize := IpLayerTop.v6_header_eq
     rw [h6, hh]
     obtain ⟨d, hd, hdv, -⟩ := Library.ok_of_spec
       (UScalar.sub_spec (x := 1500#usize) (y := 40#usize) (by scalar_tac))

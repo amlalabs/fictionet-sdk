@@ -3,6 +3,7 @@ import NetProofs.Acceptance.WakeTime
 import NetProofs.Acceptance.WakeTimeStart
 import LinkLayer.Top.WakeClock
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
+import StackProofs.Top.Glue.PollStandardOwnedPublicBind
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindOwnedRows
 import TcpLayer.Top.Wake.Far
 import UdpLayer.Top.Wake
@@ -68,22 +69,22 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
   obtain ⟨start⟩ := startOf make set
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair set
   obtain ⟨mintedA, mintedB⟩ := minted set pair
-  obtain ⟨_, _, _, rowA, rowB, m, met, pay, _, bindA, bindB, send, rows, _, _, view, rest⟩ :=
+  obtain ⟨s₃, s₄, _, rowA, rowB, m, met, pay, _, bindA, bindB, send, rows, _, _, view, rest⟩ :=
     standard_owned_udp_pair_send set pair 1#u16 2#u16 (by decide) (by decide) (by decide) (Array.repeat 4#usize 1#u8)
       bareIpLoopbackOctets (by decide) one_ (by decide) (by decide)
   have idle : OwnedSocketIdle _ := rest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have addA : sockets.SocketSet.add_udp Lo.tcp Lo.udp (ss : Lo.Sockets) = ok (.Ok a, (s₁ : Lo.Sockets)) := pair.first
   have addB : sockets.SocketSet.add_udp Lo.tcp Lo.udp (s₁ : Lo.Sockets) = ok (.Ok b, (s₂ : Lo.Sockets)) := pair.second
-  obtain ⟨boundA, ranA, rfl⟩ := ownedUdpBind_run bindA
-  obtain ⟨boundB, ranB, rfl⟩ := ownedUdpBind_run bindB
+  obtain ⟨publicA, publicB⟩ := standard_owned_udp_pair_public_bind set pair (by decide) (by decide) (by decide)
+    (bare_ip_loopback_unaddressed make) bindA bindB
   obtain ⟨u, ranSend, rfl⟩ := ownedUdpSend_run (send _ _ next.stack (by rw [ready.addressCount]; decide)
     (bare_ip_loopback_picks_own ready.addressCount ready.address _) (loopback_send_fits sizes (by decide)))
-  refine ⟨_, { iface := { core := next }, sockets := { s₂ with udp := u } }, ⟨[], none⟩, start,
-    .cons (.setIpAddrs bareIpLoopbackCidrs true next (by exact configured)) <|
+  refine ⟨_, { iface := { core := next }, sockets := { s₂ with udp := sized u fresh.stack.sizes } }, ⟨[], none⟩, start,
     .cons (.addUdp (.Ok a) s₁ (by exact addA)) <| .cons (.addUdp (.Ok b) s₂ (by exact addB)) <|
-    .cons (.bindUdp a mintedA ⟨none, 1#u16⟩ (.Ok ()) boundA (by exact ranA)) <|
-    .cons (.bindUdp b mintedB ⟨none, 2#u16⟩ (.Ok ()) boundB (by exact ranB)) <|
-    .cons (.udpSendSlice a mintedA _ _ (.Ok ()) u (by exact ranSend)) <| .nil _, rowA, rowB, now, idle.udpDeferred,
+    .cons (.bindUdp a mintedA ⟨none, 1#u16⟩ (.Ok ()) { s₂ with udp := sized s₃.udp fresh.stack.sizes } (by exact publicA)) <|
+    .cons (.bindUdp b mintedB ⟨none, 2#u16⟩ (.Ok ()) { s₂ with udp := sized s₄.udp fresh.stack.sizes } (by exact publicB)) <|
+    .cons (.setIpAddrs bareIpLoopbackCidrs true next (by exact configured)) <|
+    .cons (.udpSendSlice a mintedA _ _ (.Ok ()) _ (by exact send_slice_sized _ ranSend)) <| .nil _, rowA, rowB, now, idle.udpDeferred,
     rows, UdpLayerTop.queue_busy view⟩
 
 /-- A network with an address, no socket and nothing to do. -/

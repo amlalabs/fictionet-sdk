@@ -1,7 +1,8 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsOther
 import StackProofs.Top.Glue.PollTcpRecvNone
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_consume
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
+import StackProofs.Effect.Sockets.TcpConsume
+import StackProofs.Effect.Sockets.TcpPeekSlice
+import StackProofs.Effect.Sockets.TcpReadInto
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_slice
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_none
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
@@ -26,38 +27,36 @@ local notation "EntriesRef" => tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
 local notation "EntriesMut" => tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 
-theorem tcpSockets_consume_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {table after : TcpSocks}
-    {handle : sockets.TcpHandle} {count : Usize} {answer}
+private theorem shown_frame (law : SliceLawful EntriesRef EntriesMut) (slot : Usize) {table after : TcpSocks} {at_ : Usize}
+    (moved : StackEffect.TcpShownMoved tcp at_ table after) : TcpSlotFrame tcp slot table after := by
+  obtain rfl | ⟨count, entries, back, lent, rfl⟩ := moved
+  · exact .refl slot _
+  · refine ⟨⟨.of_update law lent (at_ := at_) (f := fun e : sockets.TcpEntry => { e with shown := count }) ?_ (fun _ _ => ⟨rfl, rfl, rfl, rfl⟩), rfl, id, id⟩,
+      .of_rows rfl⟩
+    unfold entriesUpdated
+    cases entries[at_]? <;> rfl
+
+theorem tcpSockets_consume_frame (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut) (slot : Usize)
+    {table after : TcpSocks} {handle : sockets.TcpHandle} {count : Usize} {answer}
     (ran : sockets.tcp_data.TcpSockets.consume tcp table handle count = ok (answer, after)) :
     TcpSlotFrame tcp slot table after := by
-  unfold sockets.tcp_data.TcpSockets.consume at ran
-  obtain ⟨found, _, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Err _ => obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .refl slot _
-  | Ok _ =>
-    obtain ⟨found, _, ran⟩ := Library.bind_ok_inv ran
-    cases found with
-    | Err _ =>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from] at ran
-      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-      exact .refl slot _
-    | Ok _ =>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
-      split at ran
-      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .refl slot _
-      · obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-        simp only [uncurry_apply_pair] at ran
-        split at ran
-        · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .refl slot _
-        · simp only [sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at ran
-          obtain ⟨⟨_, _⟩, called, ran⟩ := Library.bind_ok_inv ran
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-          exact .of_host (tcpHostCall_receive laws slot called) rfl rfl id (fun _ => rfl)
+  cases StackEffect.tcpSockets_consume_effect.mp ran with
+  | taken _ _ _ _ _ _ _ written called =>
+    have moved := StackEffect.TcpShownMoved.host (.inr ⟨_, written⟩)
+    exact (shown_frame law slot (.inr ⟨_, written⟩)).trans
+      (.of_host (moved ▸ tcpHostCall_receive laws slot called) rfl rfl id (fun _ => rfl))
+  | _ => exact .refl slot _
 
-theorem tcpSockets_recv_slice_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {table after : TcpSocks}
+theorem tcpSockets_peek_slice_frame (law : SliceLawful EntriesRef EntriesMut) (slot : Usize) {table after : TcpSocks}
     {handle : sockets.TcpHandle} {out out' : Slice U8} {answer}
+    (ran : sockets.tcp_data.TcpSockets.peek_slice tcp table handle out = ok (answer, after, out')) :
+    TcpSlotFrame tcp slot table after := by
+  obtain rfl | ⟨_, _, less⟩ := (StackEffect.tcpSockets_peek_slice_effect.mp ran).moved
+  · exact .refl slot _
+  · exact shown_frame law slot less.moved
+
+theorem tcpSockets_recv_slice_frame (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut) (slot : Usize)
+    {table after : TcpSocks} {handle : sockets.TcpHandle} {out out' : Slice U8} {answer}
     (ran : sockets.tcp_data.TcpSockets.recv_slice tcp table handle out = ok (answer, after, out')) :
     TcpSlotFrame tcp slot table after := by
   have leave : ∀ {a b : core.result.Result Usize sockets.tcp.RecvError} {t t' : TcpSocks} {c c' : Slice U8},
@@ -65,22 +64,13 @@ theorem tcpSockets_recv_slice_frame (laws : TcpStorageLaws TcpMem) (slot : Usize
   have into : ∀ {at_}, sockets.tcp_data.TcpSockets.read_into tcp table at_ out = ok (answer, after, out') →
       TcpSlotFrame tcp slot table after := by
     intro at_ run
-    unfold sockets.tcp_data.TcpSockets.read_into at run
-    obtain ⟨⟨said, host, _⟩, read, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
+    obtain ⟨_, _, _, owes, read, moved, rfl⟩ := (StackEffect.tcpSockets_read_into_effect.mp run).moved
     have kept := tcpReadRecvAt_kept laws slot read
-    cases said with
-    | Ok pair =>
-      obtain ⟨_, owes⟩ := pair
-      cases owes with
-      | true =>
-        simp only [sockets.tcp.TcpSockets.mark_input, Std.bind_ok, uncurry_apply_pair, ↓reduceIte] at run
-        exact leave run ▸ .of_host kept rfl rfl id (fun _ => rfl)
-      | false => exact leave run ▸ .of_host kept rfl rfl id id
-    | Err _ =>
-      dsimp only at run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      exact leave run ▸ .of_host kept rfl rfl id id
+    refine (shown_frame law slot moved).trans ?_
+    rw [← moved.host] at kept
+    cases owes with
+    | true => exact .of_host kept rfl rfl id (fun _ => rfl)
+    | false => exact .of_host kept rfl rfl id id
   unfold sockets.tcp_data.TcpSockets.recv_slice at ran
   obtain ⟨found, _, ran⟩ := Library.bind_ok_inv ran
   cases found with

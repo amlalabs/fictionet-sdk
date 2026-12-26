@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollInitialSockets
 import StackProofs.Top.Glue.PollEntryLiveSocket
 import FictionetStack.Groups.sockets_tag_of
 import FictionetStack.Groups.sockets_udp_UdpSockets_handle_at
-import FictionetStack.Groups.sockets_udp_UdpSockets_row_of
+import FictionetStack.Groups.sockets_UdpHandle
 import StackProofs.Effect.Stack.SocketSetNew
 
 /-! # Public UDP socket-table invariant core and constructor base case

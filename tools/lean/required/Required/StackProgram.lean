@@ -93,13 +93,13 @@ StackProofs.Acceptance.LinkRules 1903807396274013621
 StackProofs.Acceptance.Messages 12644241437958991965
 StackProofs.Acceptance.NextHop 2986623775221255170
 StackProofs.Acceptance.Program 7898234881856833612
-StackProofs.Acceptance.ProgramCall 6215003613235020655
+StackProofs.Acceptance.ProgramCall 185174944056401217
 StackProofs.Acceptance.ProgramTrace 10531846457450495624
 StackProofs.Acceptance.PublicCall 9406165378083631712
 StackProofs.Acceptance.PublicNetStart 2965635733545590818
 StackProofs.Acceptance.PublicProfile 1228187411273769825
 StackProofs.Acceptance.Reads 3331066327590947671
-StackProofs.Acceptance.Refused 8119166445103437689
+StackProofs.Acceptance.Refused 9046872443971725650
 StackProofs.Acceptance.Rules 16410274650420877386
 StackProofs.Acceptance.Sent 9254635397259355618
 StackProofs.Acceptance.Tells 1440387451544397643
