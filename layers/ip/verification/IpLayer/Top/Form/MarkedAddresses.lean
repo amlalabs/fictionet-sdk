@@ -1,10 +1,12 @@
 import IpLayer.Top.Form.TableMoves
+import IpLayer.Top.Runs.Routed
 
 /-! # Which IPv6 addresses the link told IP are assigned
 
 `Marked six a`: the table has the address `a` with the link's word that it is assigned. IP holds only such addresses
 (`marked_of_assigned`). A step marks an address only by a report of the link that it takes from below (`IpNativeRoutedStep.marked`),
-so an address marked after a run and not before was reported in it (`marked_of_runs`). -/
+so an address marked after a run and not before was reported in it (`marked_of_runs`). And IP holds only marked addresses at
+every step of a run that begins with none (`held_marked`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_ip
@@ -88,6 +90,44 @@ theorem IpNativeRoutedStep.marked {e : IpNativeRoutedEv} (step : IpNativeRoutedS
       rw [table, made] at marked
       exact (marked_of_report marked).imp_right fun is => by rw [is]; exact List.mem_singleton_self _
     | _ => exact .inl (kept ((IpEvolvedStep.move step).keeps_table (by simp) (by simp) (by simp)).1)
+
+/-- A step leaves IP with only marked addresses held, when it had only such before. -/
+private theorem IpNativeRoutedStep.held_marked {e : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ st e st')
+    (held : ∀ cidr ∈ st.q.six.held, Marked st.q.six cidr.1) : ∀ cidr ∈ st'.q.six.held, Marked st'.q.six cidr.1 := by
+  have kept (same : st'.q.six = st.q.six) : ∀ cidr ∈ st'.q.six.held, Marked st'.q.six cidr.1 := same ▸ held
+  have taken {n : Nat} (is : st'.q.six.held = st'.q.six.assigned.take n) :
+      ∀ cidr ∈ st'.q.six.held, Marked st'.q.six cidr.1 := fun _ here =>
+    marked_of_assigned ⟨_, List.mem_of_mem_take (is ▸ here), rfl⟩
+  cases e with
+  | orderedExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact held
+  | routedRedirect4 _ k =>
+    cases k with
+    | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := step; exact held
+    | some =>
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step
+      exact held
+  | evolved ev =>
+    have step := step.1
+    cases ev with
+    | normal => exact kept step.2
+    | commit change => obtain ⟨fits, rfl⟩ := step; exact taken fits.held_assigned
+    | configuredReconfig6 ev _ _ _ six =>
+      obtain ⟨⟨-, made⟩, _, _, _, moved⟩ := step
+      have table : st'.q.six = six := by rcases moved with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+      exact taken (by rw [table, made]; rfl)
+    | _ => exact kept ((IpEvolvedStep.move step).keeps_table (by simp) (by simp) (by simp)).1
+
+/-- **IP holds only addresses that the link told it are assigned**, after any run that begins with no address. -/
+theorem held_marked {e4 : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {log : List IpNativeRoutedEv}
+    (runs : IpNativeRoutedRuns c₀ e4 g4 g6 six₀ log st) (none_ : six₀.table.held = []) :
+    ∀ cidr ∈ st.q.six.held, Marked st.q.six cidr.1 := by
+  induction log using List.reverseRecOn generalizing st with
+  | nil =>
+    obtain ⟨_, -, -, -, -, ⟨six, -⟩, -⟩ := ipNativeRoutedRuns_nil_inv runs
+    intro _ here
+    rw [six] at here
+    cases none_ ▸ (here : _ ∈ six₀.table.held)
+  | append_singleton log e ih => obtain ⟨_, runs, step⟩ := ipNativeRoutedRuns_snoc_inv runs; exact step.held_marked (ih runs)
 
 /-- An address marked after the steps `more`, and not before them, was reported in them. -/
 theorem marked_of_runs {more : List IpNativeRoutedEv} (runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) more st')

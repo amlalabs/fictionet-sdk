@@ -37,7 +37,7 @@ theorem PublicCrossed.segments_placed (crossed : PublicCrossed p m) {Q A : Type}
     (lower : LinkedRecords link ip) (upper : LinkedRecords (unlesson ipLessonCall ipLessonAnswer ip) H)
     (merged : Merge (Bl := PollIpUp) ipUpRouted fictionet_layer_tcp.PROTOCOL fictionet_layer_udp.PROTOCOL H tcp udp)
     (answered : ∀ asked, .down (.request asked) ∈ tcp → ∃ why, .unsent why ∈ tcp)
-    (one : NoUnitAbove ip ∨ OneSend m.base.ipCfg.mtu.val m.base.linkCfg.bareIp H) :
+    (one : NoUnitAbove ip ∨ OneSend m.base.ipCfg.mtu.val H) :
     SegmentsPlaced m.base.ipCfg m.base.linkCfg tcpLog tcp ipLog linkLog := by
   have linkWas := crossed.lower.lower
   rw [m.base.linkRfc] at linkWas linkKept

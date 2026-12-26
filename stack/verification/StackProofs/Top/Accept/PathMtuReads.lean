@@ -1,5 +1,5 @@
 import FictionetStack.Groups.Stack_path_mtu
-import IpLayer.Top.HeaderMost4
+import IpLayer.Top.HeaderMost
 import IpLayer.Top.HeaderSizes
 import IpLayer.Top.PathFloor
 import StackProofs.Top.Accept.ReadsStored

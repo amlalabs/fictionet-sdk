@@ -110,30 +110,40 @@ theorem AssignedStand.of_start {start : PublicNetStart p before} (made : p.Initi
       cases inside
     | _ => simp at none_
 
+/-- **An address that IP has marked at some event of a call is assigned at Link after it**, if no event that Link logs in the
+call is a request about it. -/
+theorem AssignedStand.carried (stand : AssignedStand before m) (reached : PublicReached p before m)
+    (there : PublicReached p after next) (follows : m.Follows seen next) (ethernet : m.base.medium = .Ethernet)
+    {past later : List IpNativeRoutedEv} (split : PublicObservation.ipSteps seen = past ++ later) {st : IpEvolvedState}
+    (runs : IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix (m.ipLog ++ past) st)
+    (marked : Marked st.q.six (natBytes 16 a.val)) (spares : ∀ e ∈ PublicObservation.linkSteps seen, Spares (ip6Of a) e) :
+    LinkAssigned after.ifaceState.stack.link a := by
+  obtain ⟨cs, first, _, reads⟩ := reached.link_reads (reached.lower.medium.trans ethernet)
+  obtain ⟨cs', last, _, reads'⟩ := there.link_reads (there.lower.medium.trans (follows.base ▸ ethernet))
+  rw [follows.base, follows.linkLog] at last
+  obtain ⟨_, was, more⟩ := LinkLayerProgress.runs_split_append runs
+  obtain ⟨mid, first', rest⟩ := LinkLayerProgress.runs_split_append last
+  have same := (linkConfigRuns_agree first first').2
+  refine (reads'.assigned6 a).mp (assigned_of_runs rest ?_ ?_ ?_ spares ?_)
+  · exact linkConfigRuns_ownNodup first'
+  · rw [LinkLayerProgress.Untimed, ← same.own_eq]; exact reads.untimed
+  · intro owed
+    rw [← same.owedUp_perm.mem_iff, toldAssigned, ip6Of_toList, reads.told6] at owed
+    exact (stand.told a owed).elim
+  · refine (marked_of_runs more marked).imp (fun marked => ?_)
+      fun took => report_crossed reached there follows (by rw [split, List.flatMap_append]; exact List.mem_append_left _ took)
+    rw [_root_.Link.Calls.NdState.assigned, ← same.own_eq]
+    exact (reads.assigned6 a).mpr (stand.assigned _ was a marked)
+
 theorem AssignedStand.step {call : PublicCall p before after} (stand : AssignedStand before m)
     (reached : PublicReached p before m) (there : PublicReached p after next) (follows : m.Follows seen next)
     (saw : call.Saw m next seen) (held : HeldIn after.ifaceState.stack.ip (heldBy after.ifaceState.cx.addressing))
     (ethernet : m.base.medium = .Ethernet) : AssignedStand after next where
   told := call.owes_no_report reached ethernet stand.told
   assigned st runs a marked := by
-    obtain ⟨cs, first, _, reads⟩ := reached.link_reads (reached.lower.medium.trans ethernet)
-    obtain ⟨cs', last, _, reads'⟩ := there.link_reads (there.lower.medium.trans (follows.base ▸ ethernet))
-    rw [follows.base] at runs last
+    rw [follows.base] at runs
     have spares := spares_marked stand reached there follows saw held runs marked
-    rw [follows.ipLog] at runs
-    rw [follows.linkLog] at last
-    obtain ⟨_, was, more⟩ := LinkLayerProgress.runs_split_append runs
-    obtain ⟨mid, first', rest⟩ := LinkLayerProgress.runs_split_append last
-    have same := (linkConfigRuns_agree first first').2
-    refine (reads'.assigned6 a).mp (assigned_of_runs rest ?_ ?_ ?_ spares ?_)
-    · exact linkConfigRuns_ownNodup first'
-    · rw [LinkLayerProgress.Untimed, ← same.own_eq]; exact reads.untimed
-    · intro owed
-      rw [← same.owedUp_perm.mem_iff, toldAssigned, ip6Of_toList, reads.told6] at owed
-      exact (stand.told a owed).elim
-    · refine (marked_of_runs more marked).imp (fun marked => ?_) (report_crossed reached there follows)
-      rw [_root_.Link.Calls.NdState.assigned, ← same.own_eq]
-      exact (reads.assigned6 a).mpr (stand.assigned _ was a marked)
+    exact stand.carried reached there follows ethernet (List.append_nil _).symm (follows.ipLog ▸ runs) marked spares
 
 /-- **An IPv6 address that the host of the rules holds is assigned at Link.** -/
 theorem AssignedStand.of_own6 (stand : AssignedStand before m) (reached : PublicReached p before m) {st : IpEvolvedState}

@@ -1,6 +1,5 @@
 import LinkLayer.Top.LimitKept
-import StackProofs.Top.Glue.PollNetworkMost4
-import StackProofs.Top.Glue.PollNetworkMost6Bare
+import StackProofs.Top.Glue.PollNetworkMost
 import StackProofs.Top.Glue.PollScheduledTransportRetry
 import StackProofs.Top.Glue.PollConfiguredBareIpHooks
 import StackProofs.Top.Glue.PollPublicPollJoinTurn
@@ -199,7 +198,7 @@ private def StepPassed (m : PublicModel p) (host : fictionet_layer_tcp.Tcp p.TM 
     (writtenUnitsDown tcp = match turn with | .First => unit.toList | .Second => []) ∧
     (writtenUnitsDown udp = match turn with | .First => [] | .Second => unit.toList) ∧
     (turn = .First → ∀ handed, unit = some handed → tcp = [.down (.unit handed.1 handed.2)]) ∧
-    arrivals U = [] ∧ ups U = [] ∧ OneSend m.base.ipCfg.mtu.val m.base.linkCfg.bareIp U
+    arrivals U = [] ∧ ups U = [] ∧ OneSend m.base.ipCfg.mtu.val U
 
 /-- The step of the model, with the unit. -/
 private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64} {turn : layer.Turn}
@@ -418,7 +417,7 @@ private theorem none_passed {m : PublicModel p} {host : fictionet_layer_tcp.Tcp 
       (ChainInv linkTakes (ipStill p.R p.MB) (PublicLinkSince m T) (PublicIpTurn m T)) lower L)
     (above : PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpOn m) upper U) (linked : LinkedRecords L U)
     (cameNone : came L = []) (downNone : downs L = []) (units : writtenUnitsDown U = [])
-    (silent : arrivals U = [] ∧ ups U = [] ∧ OneSend m.base.ipCfg.mtu.val m.base.linkCfg.bareIp U) :
+    (silent : arrivals U = [] ∧ ups U = [] ∧ OneSend m.base.ipCfg.mtu.val U) :
     StepPassed m host T turn none [] lower upper.first upper.second := by
   obtain ⟨tcp, udp, tcpLive, udpLive, merged⟩ := above
   rw [numbers.1, numbers.2] at merged
@@ -612,9 +611,10 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
       retry_passed (s := chosen) net transports
       ((turnOuter_lookups (T := tick) spec udpLaws).unlessoned ipLessonCall ipLessonAnswer) rfl lowerLive
       ⟨upperLive, fromBelow_nil⟩ retried.still
-    have oneSend := at_.turn_one_send (pending := control.networkPending) (H := U) medium own one named
     exact finish (control := { control with transportPending := .Nothing }) []
-      (none_passed ⟨rfl, rfl⟩ below above.1 linked cameNone downNone units ⟨arrivedNone, upNone, oneSend⟩) (unsent_trace order nofun).1
+      (none_passed ⟨rfl, rfl⟩ below above.1 linked cameNone downNone units ⟨arrivedNone, upNone, one, fun _ here =>
+        let ⟨rq, _, there, header⟩ := named _ here
+        ⟨rq, there, at_.network_most rfl rfl rfl header⟩⟩) (unsent_trace order nofun).1
       (unsent_trace order nofun).2 (by simp) (by simp) (unsentUnits nofun)
       fun _ _ _ _ no => nomatch no
   | Full =>

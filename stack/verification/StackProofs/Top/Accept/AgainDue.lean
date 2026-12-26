@@ -2,7 +2,8 @@ import StackProofs.Top.Accept.AgainDuePutOff4
 import StackProofs.Top.Accept.AgainDueSent
 import StackProofs.Top.Accept.AtRest
 import StackProofs.Top.Accept.FinalStands
-import StackProofs.Top.Accept.LostSynBare4
+import StackProofs.Top.Accept.HeldBack
+import StackProofs.Top.Accept.LostHop
 import TcpLayer.Top.Calls.NothingLeftSyn
 
 /-! # When the SYN of a bare IP dial must go again -/
@@ -42,10 +43,10 @@ theorem again_due (stood : Stood codeOffsets s n state m g r) (rest : AtRest sta
       (TcpTop.nothing_left_syn stood.with_.reached.tcp.1 wake later reads' named' now' live begun unsent)))
   | some x =>
     by_cases held : Withheld (tcpNameId d.nm) d.toFlow.pair x r.tcpLog
-    · cases family : d.remote.address with
-      | V4 a => exact (lost_unsent_bare4 stood rest dialled bare ⟨a, family, x, current ⟨live, last_, held⟩⟩).elim
-      | V6 =>
-        exact (lost_unsent_bare6 stood dialled bare runs family (current ⟨live, last_, held⟩)).elim
+    · obtain ⟨sent, syn⟩ := List.mem_filter.mp (List.mem_of_getLast? last_)
+      obtain ⟨_, refused⟩ := held_syn stood dialled syn (current ⟨live, sent, held⟩)
+      obtain ⟨_, _, unanswered, _⟩ := lost_hop stood rest refused
+      cases bare.symm.trans unanswered.1
     · rcases again_due_sent stood rest dialled quiet runs went (current ⟨x, last_, held⟩) with timer | reason | deferred
       · exact .inr (.inl timer)
       · exact .inr (.inr reason)

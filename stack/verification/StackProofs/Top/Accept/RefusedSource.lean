@@ -1,10 +1,12 @@
+import IpLayer.Top.Form.MarkedAddresses
 import IpLayer.Top.Runs.LinkRefused
 import StackProofs.Acceptance.HopOctets
 
-/-! # A host asks its link for an IPv4 hop from an address it has
+/-! # A host asks its link for a hop from an address it has
 
 IP asks the link for the next hop of a TCP segment that has a source: an address of the host, or one that it takes in, and it
-takes one in only by a route to an address it has. So the host has an IPv4 address (`request_from_address`). -/
+takes one in only by a route to an address it has. So the host has an IPv4 address when the segment is IPv4
+(`request_from_address`), and one that the link told it is assigned when it is IPv6 (`request_from_marked`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core IpLayerWire
 open fictionet_layer_ip IpLayerHost IpLayerTop
@@ -82,6 +84,70 @@ theorem request_from_address (four : Four st) (step : IpNativeRoutedStep c st e 
     | _ => cases asked
   | _ => cases asked
 
-#print axioms request_from_address
+private theorem unsent_from6 {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {now : Nat}
+    {why : StackBoundary.SendRefusal} {req : Whole.SendRequest} {hop : List UInt8} {bytes tos : Nat}
+    (step : Whole.Step cfg ch q (.send6Unsent now req why hop bytes tos) q') (tcp : req.protocol = 6) :
+    ∃ a : U128, cfg.own6 (natBytes 16 a.val) = true := by
+  obtain ⟨-, -, -, -, _, ⟨-, long, -, named, packet, _, -, ⟨from_, -, -, -, away⟩, -, -, -, source, -⟩, -, -⟩ :=
+    step.1 (List.replicate _ 0) List.length_replicate
+  rcases from_ with own | none_ | ⟨no, -⟩
+  · exact ⟨⟨packet.header.src⟩, own⟩
+  · rw [source, addr6, BitVec.toNat_ofNat, Nat.mod_eq_of_lt ((beNat_lt _ _ 16).trans_eq (by norm_num))] at none_
+    have octets := beNat_of_wire_length _ 16 long
+    rw [none_] at octets
+    have := named (octets ▸ by decide)
+    simp [Initialization6Send, Whole.SendRequest.send, tcp] at this
+  · cases no
+
+private theorem marked_own {a : U128} (held : ∀ cidr ∈ st.q.six.held, Marked st.q.six cidr.1)
+    (own : (st.hostConfig c).own6 (natBytes 16 a.val) = true) : ∃ a : U128, Marked st.q.six (natBytes 16 a.val) := by
+  obtain ⟨cidr, here, same⟩ := List.any_eq_true.mp (show st.q.six.held.any _ = true from own)
+  exact ⟨a, (beq_iff_eq.mp same) ▸ held cidr here⟩
+
+/-- **IP asks the link for the hop of a TCP segment over IPv6** when the link told it that an address is assigned. -/
+theorem request_from_marked (held : ∀ cidr ∈ st.q.six.held, Marked st.q.six cidr.1) (step : IpNativeRoutedStep c st e st')
+    {req : Whole.SendRequest} {hop : List UInt8} {bytes tos : Nat} (asked : .request req ∈ ipNativeRoutedAbove c e)
+    (gave : .request hop bytes tos ∈ ipNativeRoutedDown c e) (v6 : req.ipv6 = true) (tcp : req.protocol = 6) :
+    ∃ a : U128, Marked st.q.six (natBytes 16 a.val) := by
+  have not_four {cfg : HostConfig} {q q' : Whole.State} {now clock : Nat} {why : StackBoundary.SendRefusal}
+      (step : Whole.Step cfg ipChoices q (.send4Unsent now clock req why hop bytes tos) q') : False := by
+    obtain ⟨-, -, -, _, ⟨four, -⟩, -⟩ := step.1 (List.replicate _ 0) List.length_replicate
+    exact absurd (four.symm.trans v6) (by decide)
+  cases e with
+  | evolved e =>
+    obtain ⟨step, -, -⟩ := step
+    cases e with
+    | normal e =>
+      obtain ⟨⟨-, _, ⟨⟨_, step, -⟩, -⟩, -⟩, -⟩ := step
+      rcases unsent_event asked gave with ⟨now, clock, why, rfl⟩ | ⟨now, why, rfl⟩
+      · exact (not_four (now := now) (clock := clock) (why := why) step).elim
+      · obtain ⟨_, own⟩ := unsent_from6 (ch := ipChoices) (now := now) (why := why) step tcp
+        exact marked_own held own
+    | routed e =>
+      obtain ⟨-, -, -, -, -, _, ⟨⟨_, step, -⟩, -⟩, -⟩ := step
+      rcases unsent_event asked gave with ⟨now, clock, why, rfl⟩ | ⟨now, why, rfl⟩
+      · exact (not_four (now := now) (clock := clock) (why := why) step).elim
+      · obtain ⟨_, own⟩ := unsent_from6 (ch := ipChoices) (now := now) (why := why) step tcp
+        exact marked_own (c := c) held own
+    | taken =>
+      obtain ⟨-, -, -, taking, -, -, _, ⟨⟨_, step, -⟩, -⟩, -⟩ := step
+      rcases unsent_event asked gave with ⟨now, clock, why, rfl⟩ | ⟨now, why, rfl⟩
+      · exact (not_four (now := now) (clock := clock) (why := why) step).elim
+      · obtain ⟨_, own⟩ := unsent_from6 (ch := ipChoices) (now := now) (why := why) step tcp
+        rcases Bool.or_eq_true_iff.mp own with own | named
+        · exact marked_own (c := c) held own
+        · obtain ⟨own, is, -⟩ := (Option.any_eq_true _ _).mp named
+          obtain ⟨router, -, among⟩ := (Option.any_eq_true _ _).mp (Bool.and_eq_true_iff.mp (taking.v6 own is).1).2
+          obtain ⟨cidr, here, same⟩ := List.any_eq_true.mp among
+          exact ⟨router, (beq_iff_eq.mp same) ▸ held cidr here⟩
+    | routedWrap4 =>
+      obtain ⟨_, _, _, _, _, _, _, rfl, -⟩ := step
+      exact absurd (List.mem_singleton.mp asked) nofun
+    | routedWrap6 =>
+      obtain ⟨_, _, _, _, rfl, -⟩ := step
+      exact absurd (List.mem_singleton.mp asked) nofun
+    | setting => cases gave
+    | _ => cases asked
+  | _ => cases asked
 
 end StackAccept

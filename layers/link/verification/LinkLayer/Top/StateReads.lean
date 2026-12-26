@@ -76,6 +76,7 @@ structure BareIpReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
   nothing_owed : owedFrames s = []
   untimed : ∀ o ∈ cs.state.nd.own, o.validUntil = none
   own6 : cs.state.nd.own.map (·.address) = (givenOwn s).map fun o => ip6Of o.address
+  all_assigned6 : ∀ own ∈ cs.state.nd.own, cs.state.nd.assigned own.address = true
   no_duplicate6 : cs.state.dups = []
   no_question6 : ∀ a, cs.state.nd.cache a = none
 
@@ -274,6 +275,11 @@ theorem BareIpLogRel.reads {ahead : Prop} (rel : BareIpLogRel ahead c₀ s l h) 
     nothing_owed := owedFrames_nil (by simp [inv.owed_len_zero])
     untimed := by rw [inv.own_eq]; exact List.forall_mem_map.mpr fun _ _ => rfl
     own6 := by rw [inv.own_eq, List.map_map]; rfl
+    all_assigned6 own here := by
+      refine LinkLayerProgress.assigned_iff.mpr ⟨own, here, rfl, false, ?_⟩
+      rw [inv.own_eq] at here
+      obtain ⟨_, -, rfl⟩ := List.mem_map.mp here
+      rfl
     no_duplicate6 := inv.dups_nil
     no_question6 := inv.nd_cache_none }⟩
 

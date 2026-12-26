@@ -5,11 +5,10 @@ import StackProofs.Top.Accept.InForceCalls
 import StackProofs.Top.Accept.SegmentInFrame
 import StackProofs.Top.Glue.HopWaits
 
-/-! # At rest, the hop of a segment that was lost over IPv4 did not answer
+/-! # At rest, the hop of a segment that was lost did not answer
 
-A stack at rest has told IP of each failed lookup (`reports_at_rest`). So a segment of a dial over IPv4 that TCP has as
-lost for a local network error was lost for a hop that the host asked for, on the device, and that did not answer
-(`lost_hop`). -/
+A stack at rest has told IP of each failed lookup (`reports_at_rest`). So a segment of a dial that TCP has as lost for a local
+network error was lost for a hop that the host asked for, on the device, and that did not answer (`lost_hop`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -43,14 +42,12 @@ private theorem reports_at_rest (stood : Stood codeOffsets s n state m g r) (res
       obtain ⟨cs, runs, reads⟩ := held.1.reads <;>
       first | exact ⟨cs, runs, fun _ => reads.reports empty⟩ | exact ⟨cs, runs, fun _ => reads.1.reports empty⟩
 
-/-- **A segment lost over IPv4 was lost for a hop that did not answer.** -/
-theorem lost_hop (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t) {a : Std.Array U8 4#usize}
-    (four : d.remote.address = .V4 a) {tx : Tx} {more : SendMore}
+/-- **A segment that was lost was lost for a hop that did not answer.** -/
+theorem lost_hop (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t) {tx : Tx} {more : SendMore}
     (lost : .unsentSeg (tcpNameId d.nm) d.toFlow.pair tx more (.refused .localNetwork) true ∈ project r.tcpLog) :
     ∃ hop, (∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop) ∧ Unanswered s r 0 hop ∧ RefusedFor s r d hop tx := by
   obtain ⟨hop, ⟨e, there, asked, bytes, tos, above, -, source, destination, down, up⟩, failed⟩ :=
     stood.lost.away _ _ _ _ lost
-  have failed := failed ⟨_, congrArg tcpToAddr four⟩
   have holds := stood.with_.holds
   have reached := stood.with_.reached
   obtain ⟨x, runs, none_⟩ := reports_at_rest stood rest

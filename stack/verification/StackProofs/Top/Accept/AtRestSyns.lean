@@ -11,9 +11,7 @@ import TcpLayer.Top.Join.SynOnRecord
 went again in time, or there is a reason (`SynAgain`). Each is a field of `NothingLeft` with no frame refused.
 
 A dial that is over and heard nothing has timed out. One that sent no SYN was put off, by TCP's wake. One that has SYNs on
-record sent them after the dial (`DialsSent`), in a frame or not.
-
-NOT PROVED: the lemmas of `FinalOpenSyns`. -/
+record sent them after the dial (`DialsSent`), in a frame or not. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

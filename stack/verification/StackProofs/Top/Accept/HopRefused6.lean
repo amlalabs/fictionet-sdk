@@ -62,14 +62,6 @@ theorem plain_solicits {p : PublicProfile} {n : Nat} {state : p.State} {m : Publ
 
 variable {s : Settings} {log : List LinkConfigEv} {more : List LinkEvent} {q : LinkConfigState}
 
-/-- A lookup that failed in one run of Link's record failed in each, and stays failed. -/
-theorem LookupFailed.lost {hop : List UInt8}
-    (runs : Machines.Rfc.Runs (· = linkConfigInit s.link) (LinkConfigStep s.link) log q)
-    (failed : LookupFailed s.link (log.map .of) (.of q) hop) : LookupLost s (log.map .of ++ more) hop := by
-  refine LookupLost.more (fun x record => ?_) _
-  obtain ⟨_, rfl, again⟩ := runs_back runs record
-  exact { failed with told := failed.told.imp_left (linkConfigRuns_agree runs again).2.owedUp_perm.mem_iff.mp }
-
 /-- **An IPv6 hop that Link refused had its lookup fail**, when Link has IPv6 on and an address. -/
 theorem refused_lost6 (runs : Machines.Rfc.Runs (· = linkConfigInit s.link) (LinkConfigStep s.link) log q)
     (setters : BySetters log) (never : ∀ why dropped, .rule (.deviceRefusedOwn why dropped) ∉ log.map .of ++ more)
