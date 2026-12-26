@@ -499,7 +499,7 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
           intro ha; subst ha; exact hnot_in_owedNs act hp
       cases hnd : q.nd
       simp only [hnd] at hca_eq hns_eq
-      simp only [Option.any, Bool.and_false, Bool.or_self, Bool.false_eq_true, and_false,
+      simp only [Option.any, Bool.false_and, Bool.and_false, Bool.or_self, Bool.false_eq_true, and_false,
         ↓reduceIte, hca_eq, hns_eq]
     have hsol_nil : (LinkLayerNdRecv.readActions actions).filter (fun x => x == .multicastNs || x == .unicastNs) = [] := by
       unfold LinkLayerNdRecv.readActions
