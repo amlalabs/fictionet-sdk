@@ -54,8 +54,7 @@ theorem PublicCall.limit_after {before after : p.State} {m : PublicModel p}
   case setReceiveLimit limit next ran =>
     have same : _ = next :=
       Library.ok_inj ((StackEffect.set_receive_limit_eq before.ifaceState.stack limit).symm.trans ran)
-    rw [← same]
-    rfl
+    exact (congrArg (fun s : Stack p.R p.MB => Stack.receive_limit s) same).symm
   case setReassemblyTimeout ran => exact congrArg ok (PublicCall.setReassemblyTimeout_limit ran)
   case setHardwareAddr ran => exact congrArg ok (PublicCall.setHardwareAddr_limit reached ran)
   case learnNeighbour4 ran => exact congrArg ok (PublicCall.learnNeighbour4_limit ran)
