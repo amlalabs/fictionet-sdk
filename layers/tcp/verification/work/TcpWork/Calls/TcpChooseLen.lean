@@ -23,7 +23,7 @@ set_option autoImplicit false
 namespace fictionet_layer_tcp.Counted
 
 /-- `Tcp.choose_len` on `n` rows with `RowWork R E F S`. -/
-def chooseLenWorkOf (n R E F S : Nat) : Nat := 12 + 22 * n + n * (1 + 2 * offerWorkOf R E F S)
+def chooseLenWorkOf (n R E F S : Nat) : Nat := 12 + 23 * n + n * (1 + 2 * offerWorkOf R E F S)
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -70,7 +70,7 @@ theorem Tcp.choose_len.work (self : Tcp M Bf Rn Rw Ow) (now : Std.U64) {n : Std.
       (fun s a p c h hr => RowsWork.table h (Tcp.offer.keeps hRows hr)) (hW.keeps hk) hat
       (Nat.lt_of_le_of_lt hstart hat)).mono (Nat.mul_le_mul_left cnt.val offerBound)
   have hmcd : ∀ (s : Tcp M Bf Rn Rw Ow) now, TableKeeps mem self.rows s.rows →
-      Bounded (Tcp.maybe_clear_deferred mem s now) (3 + 22 * n.val) :=
+      Bounded (Tcp.maybe_clear_deferred mem s now) (3 + 23 * n.val) :=
     fun s now hk => Tcp.maybe_clear_deferred.work mem s now n (hk.1.trans hn)
   have hmcdk : ∀ (s : Tcp M Bf Rn Rw Ow) now out c,
       (Tcp.maybe_clear_deferred mem s now).run = ok (out, c) → TableKeeps mem s.rows out.rows :=

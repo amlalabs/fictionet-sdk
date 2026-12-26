@@ -99,15 +99,16 @@ theorem deferred_move_silent_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow}
       rw [heff, ← hmove]
       simp only [decide_eq_true_eq]
       exact heffv
-    have shape : ArmedOf c armed := by
+    have shape : ArmedOf (effNow s₁ now) c armed := by
       rcases armFields with same | ⟨una, far, _, _, eq, _, _⟩
       · exact Or.inl same
-      · refine Or.inr ⟨una, far, _, _, ?_, eq⟩
-        rfl
+      · refine Or.inr ⟨una, far, _, _, ?_, ?_, ?_, ?_, eq⟩ <;> rfl
     have slot₁ : SlotSome mem s₁ ridx c := ⟨n, hcnt1, hlt, hc⟩
     obtain ⟨_, _, hRows₁, hNb₁, _⟩ := nextRel.toRel.witness
     have hidle := deferRow_idle (.of_inv hNb₁ slot₁)
-      (fun four => ((TcpLayerRowTimers.TimerInputs.of_slot hRows₁ slot₁).clocks four).1) shape
+      (.of_slot hRows₁ slot₁)
+      (TcpLayerStepClock.effNow_lt_far s₁ now nextRel.clock_inv.clock_lt_far) shape
+    rw [heffv] at hidle
     have hfall := rowSilent_deferRow_lt (effAt now s₁) c armed shape hidle (Or.inl howes)
     have hupd := sumRows_update mem s₁.rows t' (rowSilent (effAt now s₁) true) n ridx c
       (deferRow armed) hcnt1 hcnt' hlt hc (by rw [hread]; simp)
@@ -122,7 +123,5 @@ theorem deferred_move_silent_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow}
     · rw [hmarks, heff, ← hmove]
       change sumRows mem t' (rowSilent (effAt now s₁) true) < _
       omega
-
-#print axioms deferred_move_silent_lt_of_below
 
 end TcpLayerNoHangs

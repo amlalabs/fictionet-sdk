@@ -306,10 +306,24 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
       rcases deadlines with ⟨_, _, old⟩ | ⟨enabled, _, _, rearmed⟩
       · exact Or.inl old
       · exact Or.inr ⟨hmu, enabled, rearmed⟩
+    have hdef_b : (after.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+      have hrearms_false : TcpEffect.rearms (TcpLayerRetransmitTimeout.advised
+          (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))) = false := by
+        have hns : TcpEffect.inSynReceived (TcpLayerRetransmitTimeout.advised
+            (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))) = false := by
+          unfold TcpEffect.inSynReceived
+          change (match c.incarnation.state with | .SynReceived => true | _ => false) = false
+          cases hs : c.incarnation.state <;> simp_all
+        simp [TcpEffect.rearms, TcpEffect.halfOpenPassive, hns]
+      change (TcpEffect.backoffColdMask _).val &&& conn.COLD_DEFERRED.val = _
+      unfold TcpEffect.backoffColdMask
+      rw [hrearms_false]
+      exact hdef_i
     refine ⟨after, arm, hwf_tx, hwf_rx, rfl, rfl, rfl, rfl, fun h => absurd hmu h,
       Or.inr rfl, hrtt_cfg, ht_rtt_b, rfl, rfl, rfl, Or.inr ⟨rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hda, rfl, fun h => absurd hmu h, rfl, Or.inr hmu,
-      kaFrame, utFrame, rfl, rfl, rfl, hdef_i, hr1_pend, rfl, Or.inr ⟨hmu, rfl⟩,
+      kaFrame, utFrame, rfl, rfl, rfl, hdef_b, hr1_pend, rfl, Or.inr ⟨hmu, rfl⟩,
       Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩, fun h => absurd hmu h, rfl, idleFrame,
       fun h => absurd hmu h, fun _ => rfl, rfl⟩⟩
   | @retransmit _ _ _ _ st en red un _ sa _ cwr cg cc t clear _ _ hmu sackedClear _ _ cut refresh expire _ _ rearm =>
@@ -675,6 +689,4 @@ theorem output_tick_spec {B E : Type}
           · exact Or.inr ⟨hst2, hiss2, huna2, hmax2, hwin2, hmw2, hbuf2, hfin2, hrecv2, hrb2, hear2, hag2, hrst2,
               fun _ => howes2, fun h => hack_owed (hack2 h), hdef2, hrep2, hm2, by rw [ht'eq]; exact htw2⟩
 
-#print axioms output_retransmit_timeout_guarded_spec
-#print axioms output_tick_spec
 end TcpLayerTopDataTick

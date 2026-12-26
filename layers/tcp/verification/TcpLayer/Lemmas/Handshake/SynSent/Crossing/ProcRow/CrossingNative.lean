@@ -86,7 +86,7 @@ theorem utd_congr (c d : conn.Conn B E)
     (hc : c.state = .SynSent) (hd : d.state = .SynReceived)
     (hcu : c.send.una = c.send.iss) (hdu : d.send.una = d.send.iss)
     (h1 : d.user_timeout_ms = c.user_timeout_ms) (h2 : d.send.iss = c.send.iss)
-    (h3 : d.send.max = c.send.max) (h4 : d.retrans.retry_since = c.retrans.retry_since)
+    (h3 : d.send.max = c.send.max) (h4 : d.retrans = c.retrans)
     (h5 : d.keep_alive_ms = c.keep_alive_ms) (h6 : d.probes_unanswered = c.probes_unanswered)
     (h7 : d.last_heard = c.last_heard) (h8 : d.keep_alive_from = c.keep_alive_from)
     (h9 : d.rtt = c.rtt) (hnp : TcpEffect.halfOpenPassive d = false) :
@@ -94,7 +94,7 @@ theorem utd_congr (c d : conn.Conn B E)
   have hnc : TcpEffect.halfOpenPassive c = false := by
     simp [TcpEffect.halfOpenPassive, TcpEffect.inSynReceived, show c.incarnation.state = .SynSent from hc]
   unfold userTimeoutDeadline
-  simp [hc, hd, hnc, hnp, hcu, hdu, h1, h2, h3, h4, h5, h6, h7, h8, h9]
+  simp [TcpEffect.undelivered, hc, hd, hnc, hnp, hcu, hdu, h1, h2, h3, h4, h5, h6, h7, h8, h9]
 
 theorem utd_far_of_utm (d : conn.Conn B E) (h : d.user_timeout_ms = seq.FAR) :
     userTimeoutDeadline d = seq.FAR.val := by
@@ -108,7 +108,9 @@ theorem utd_outstanding (d : conn.Conn B E) (hd : d.state = .SynReceived)
     (hutm : d.user_timeout_ms ≠ seq.FAR) (hnp : TcpEffect.halfOpenPassive d = false) :
     userTimeoutDeadline d = min (d.retrans.retry_since.val + d.user_timeout_ms.val) seq.FAR.val := by
   unfold userTimeoutDeadline
-  simp [hd, hnp, hdu, hutm, hlt]
+  have waiting : TcpEffect.undelivered d = true :=
+    TcpEffect.undelivered_of_outstanding (by rw [show d.incarnation.send.una = _ from hdu]; exact hlt)
+  simp [hd, hnp, hdu, hutm, waiting]
 
 /-- RFC 9293 section 3.8.4: no keep-alive before the connection is
 established. -/

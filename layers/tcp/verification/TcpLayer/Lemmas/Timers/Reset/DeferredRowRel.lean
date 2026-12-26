@@ -151,9 +151,13 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       · exact old
       · by_cases tw : row.state = .TimeWait
         · rw [armTw tw]; exact old
-        · apply rowMatches_first_arm old empty tw _ _ _ deadline wake
-          intro held
-          simpa only [held, ↓reduceIte, stopped] using clock
+        · have pre := rowMatches_first_arm old empty tw (effNow s now)
+            (if (row.incarnation.send.una != row.incarnation.send.iss) = true then
+              if row.incarnation.send.window = 0#u64 then effNow s now else row.incarnation.retrans.probe_since
+            else row.incarnation.retrans.probe_since)
+            (TcpEffect.armDeferredPersist row (effNow s now)) deadline wake (fun held => by
+              simpa only [held, ↓reduceIte, stopped] using clock)
+          exact { pre with }
     exact { matched with }
   let s1 := stepped s now
   let s'' : Tcp M Bf Rn Rw Ow :=
@@ -281,11 +285,11 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         · rcases armFields with same | ⟨_, stopped, _, _, shape, _, _⟩
           · simpa only [marked, same, deferRow, EcnHoldClock] using old.clock_mono hclk_le
           · intro four live held
-            have oldFour : HasFourTuple r0.state := by simpa only [marked, shape, deferRow] using four
-            have oldLive : r0.state ≠ .TimeWait := by simpa only [marked, shape, deferRow] using live
-            have oldHeld : r0.ecn.timer_hold = true := by simpa only [marked, shape, deferRow] using held
+            have oldFour : HasFourTuple r0.state := by simpa only [frame] using four
+            have oldLive : r0.state ≠ .TimeWait := by simpa only [frame] using live
+            have oldHeld : r0.ecn.timer_hold = true := by simpa only [frame] using held
             obtain ⟨saturated, span⟩ := old oldFour oldLive oldHeld
-            exact ⟨fun _ => (saturated stopped).trans hclk_le, by simpa only [marked, shape, deferRow] using span⟩
+            exact ⟨fun _ => (saturated stopped).trans hclk_le, by simpa only [frame] using span⟩
       case row_fresh_isn =>
         intro j r' hs
         obtain ⟨r0, hs0, slot⟩ := hslot_back j r' hs
@@ -496,6 +500,11 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
               rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩
               · exact a22
               · exact a22
+            have retryClock : armed.retrans.retry_since.val ≤ r0.now.val := by
+              rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩
+              · exact a23
+              · dsimp only [TcpEffect.rearmed, TcpEffect.withMark]
+                exact preparedClock
             have probeClock : armed.retrans.probe_since = seq.FAR ∨
                 armed.retrans.probe_since.val ≤ r0.now.val := by
               rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩
@@ -507,7 +516,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
                   · exact a29
                 · exact a29
             exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-              a19, a20, a21, unaClock, a23, a24, a25, a26, a27, a28, probeClock, inc, b, by
+              a19, a20, a21, unaClock, retryClock, a24, a25, a26, a27, a28, probeClock, inc, b, by
                 simpa only [frame, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using markedMatch _ _ (rmi_same_host _ _ hsame hm), c⟩
       closed_inc_ended := fun nm' hnm' inc hinc hno => by
         rw [hsame] at hnm'
@@ -583,7 +592,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
               · exact le_rfl
             exact (min_le_min_right _ (Nat.add_le_add_left
               ((rtoFloorOf_le _).trans (max_eq_right minimum).le) _)).trans
-                (by simpa only [shape, deferRow] using bound)
+                (by simpa only [shape, deferRow, TcpEffect.rearmed, TcpEffect.withMark] using bound)
       persist_floor := fun j r' inc ha hne => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
@@ -683,6 +692,5 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-#print axioms deferred_row_rel
 end EmitUnsentReset
 end TcpLayerTopTimersReset

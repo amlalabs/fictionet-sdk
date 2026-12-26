@@ -190,7 +190,7 @@ def UtDueSyn {B E : Type} (c : conn.Conn B E) (now : U64) : Prop :=
   (c.user_timeout_at ≠ seq.FAR ∧ c.user_timeout_at.val ≤ now.val) ∨
   (now = seq.FAR ∧ c.user_timeout_ms.val < seq.FAR.val ∧
    ¬ (TcpEffect.halfOpenPassive c = true ∧ c.incarnation.retrans.retransmissions = 0#u8) ∧
-   c.send.una.val < c.send.max.val ∧ c.user_timeout_ms.val ≤ now.val - c.retrans.retry_since.val)
+   TcpEffect.undelivered c = true ∧ c.user_timeout_ms.val ≤ now.val - c.retrans.retry_since.val)
 
 theorem idle_due_syn_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -211,7 +211,7 @@ theorem idle_due_syn_spec {B E : Type}
               sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
               incarnation.ended := some .ConnectionTimedOut,
               reports := { c.reports with
-                close := if c.send.max > c.send.una then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted,
+                close := TcpEffect.closeReport c,
                 pending := true } } with
             owes := false, reopen := rs }) ∧
       (¬ UtDueSyn c now →
@@ -239,14 +239,14 @@ theorem idle_due_syn_spec {B E : Type}
   have atFarIff : TcpEffect.UserTimeoutAtFar c now el ↔
       (now = seq.FAR ∧ c.user_timeout_ms.val < seq.FAR.val ∧
         ¬ (TcpEffect.halfOpenPassive c = true ∧ c.incarnation.retrans.retransmissions = 0#u8) ∧
-        c.send.una.val < c.send.max.val ∧
+        TcpEffect.undelivered c = true ∧
         c.user_timeout_ms.val ≤ now.val - c.retrans.retry_since.val) := by
     constructor
     · intro far
-      exact ⟨far.at_far, far.timeout_on, far.not_half_open_first, far.outstanding, helv ▸ far.waited⟩
-    · intro ⟨atFar, on, notFirst, outstanding, waited⟩
+      exact ⟨far.at_far, far.timeout_on, far.not_half_open_first, far.waiting, helv ▸ far.waited⟩
+    · intro ⟨atFar, on, notFirst, waiting, waited⟩
       exact { at_far := atFar, timeout_on := on, active := active, not_answered := notAnswered,
-              not_half_open_first := notFirst, outstanding := outstanding, waited := helv ▸ waited }
+              not_half_open_first := notFirst, waiting := waiting, waited := helv ▸ waited }
   have dueIff : (((c.incarnation.user_timeout_at != seq.FAR) && (c.incarnation.user_timeout_at <= now)) = true ∨
       TcpEffect.UserTimeoutAtFar c now el) ↔ UtDueSyn c now := by
     rw [atFarIff]
@@ -260,7 +260,7 @@ theorem idle_due_syn_spec {B E : Type}
     have hrst' : c.reset = conn.Reset.None := hrst
     rw [TcpEffect.close_row_eq]
     rw [hrst']
-    simp [TcpEffect.closeRowOwes, TcpEffect.closeReport]
+    simp [TcpEffect.closeRowOwes]
   · have utReached : seq.reached c.incarnation.user_timeout_at now = ok false := by
       rw [TcpLayerTier1.reached_eq_ne_far, Bool.eq_false_iff.mpr (fun h => hut (dueIff.mp (.inl h)))]
     have notFar : ¬ TcpEffect.UserTimeoutAtFar c now el := fun far => hut (dueIff.mp (.inr far))

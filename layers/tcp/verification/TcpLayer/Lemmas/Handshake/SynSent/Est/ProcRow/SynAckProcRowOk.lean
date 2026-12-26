@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.ArmIdleResult
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.SynAckOfferedRowFacts
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Kept
+import TcpLayer.Lemmas.Handshake.SynSent.Est.ProcRow.NothingWaits
 import TcpLayer.Lemmas.Handshake.SynSent.Est.ProcRow.OfferWindowRoom
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.SynAckedKept
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
@@ -412,20 +413,10 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         e_ut (fun _ => by
           show after.send.iss.val ≤ after.send.una.val
           rw [hA_iss, hA_una]; omega)
-      have hho_after : TcpEffect.halfOpenPassive after = false := by
-        unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
-        have hst_e : after.incarnation.state = .Established := hA_st
-        simp [hst_e]
-      have hut_far : userTimeoutDeadline after = seq.FAR.val := by
-        unfold userTimeoutDeadline
-        dsimp only
-        simp only [hho_after, Bool.false_eq_true, ↓reduceIte]
-        split_ifs with h1 h2 h3 h4
-        · rfl
-        · rfl
-        · exfalso; omega
-        · exfalso; exact absurd h4.2 (by omega)
-        · rfl
+      have hut_far : userTimeoutDeadline after = seq.FAR.val :=
+        userTimeoutDeadline_syn_acked hum
+          (congrArg conn.RetransLimits.first_handoff hf.retrans)
+          (hRows.slot_wf at_ row hslot).deferred_first (by omega) pr'
       have ut' : after.user_timeout_at = seq.FAR := UScalar.eq_of_val_eq (ut_exact.trans hut_far)
       have e_idle' : after.timers.idle.val = min after.keep_alive_at.val after.user_timeout_at.val :=
         e_idle

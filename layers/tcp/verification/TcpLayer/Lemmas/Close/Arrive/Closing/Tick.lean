@@ -150,6 +150,7 @@ private theorem userTimeoutDeadline_mono {r r' : conn.Conn B E}
     (h9 : r'.keep_alive_ms = r.keep_alive_ms) (h10 : r'.probes_unanswered = r.probes_unanswered)
     (h11 : r'.last_heard = r.last_heard) (h12 : r'.keep_alive_from = r.keep_alive_from)
     (h13 : r.rtt.rto.val ≤ r'.rtt.rto.val)
+    (handoff : r'.retrans.first_handoff = r.retrans.first_handoff)
     (hnsr : r.state ≠ .SynReceived) :
     userTimeoutDeadline r ≤ userTimeoutDeadline r' := by
   have hho_r : TcpEffect.halfOpenPassive r = false := by
@@ -159,8 +160,13 @@ private theorem userTimeoutDeadline_mono {r r' : conn.Conn B E}
     unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
     have hs' : r'.incarnation.state = r.incarnation.state := h2
     rw [hs']; cases hs : r.incarnation.state <;> simp [hs] at hnsr ⊢
+  have waiting : TcpEffect.undelivered r' = TcpEffect.undelivered r := by
+    unfold TcpEffect.undelivered
+    rw [show r'.incarnation.send.una = r.incarnation.send.una from h3,
+      show r'.incarnation.send.max = r.incarnation.send.max from h7,
+      show r'.incarnation.retrans.first_handoff = r.incarnation.retrans.first_handoff from handoff]
   unfold userTimeoutDeadline
-  rw [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, hho_r, hho_r']
+  rw [waiting, h1, h2, h3, h4, h5, h6, h8, h9, h10, h11, h12, hho_r, hho_r']
   dsimp only
   simp only [Bool.false_eq_true, ↓reduceIte]
   have wait := Nat.succ_le_succ (min_le_min h13 (le_refl seq.FAR.val))
@@ -291,6 +297,7 @@ private theorem waiting_settles (marked X row2 : conn.Conn B E) (now : U64)
     (e10 : marked.probes_unanswered = X.probes_unanswered)
     (e11 : marked.last_heard = X.last_heard) (e12 : marked.keep_alive_from = X.keep_alive_from)
     (e13 : marked.rtt.rto = X.rtt.rto)
+    (handoff : marked.retrans.first_handoff = X.retrans.first_handoff)
     (p1 : HasFourTuple X.state → X.send.iss.val ≤ X.send.una.val)
     (p9 : X.rtt.rto.val ≤ 60000)
     (p10 : X.idle = conn.Idle.On → X.user_timeout_at.val = userTimeoutDeadline X)
@@ -301,6 +308,11 @@ private theorem waiting_settles (marked X row2 : conn.Conn B E) (now : U64)
       ¬ (row2.user_timeout_at.val ≤ now.val ∧ row2.user_timeout_at.val < seq.FAR.val)) ∧
     (idleUtAtFar row2 now → idleUtAtFar X now) := by
   obtain ⟨rtt, deadline, -, hrto, hlo, -, -, hdl, hidle⟩ := hwait
+  have waiting : TcpEffect.undelivered (backed marked deadline rtt) = TcpEffect.undelivered X := by
+    change TcpEffect.undelivered marked = TcpEffect.undelivered X
+    unfold TcpEffect.undelivered
+    rw [show marked.incarnation.send = X.incarnation.send from e6,
+      show marked.incarnation.retrans.first_handoff = X.incarnation.retrans.first_handoff from handoff]
   have hfar : idleUtAtFar (backed marked deadline rtt) now → idleUtAtFar X now := by
     intro h
     unfold idleUtAtFar at h ⊢
@@ -312,9 +324,9 @@ private theorem waiting_settles (marked X row2 : conn.Conn B E) (now : U64)
     have hnot_ho : ¬ (TcpEffect.halfOpenPassive X = true ∧ X.incarnation.retrans.retransmissions = 0#u8) :=
       fun ⟨hho, _⟩ => hnsr ((TcpEffect.halfOpenPassive_iff X).mp hho).1
     exact ⟨h1, by rw [← e7]; exact h2, by rw [← e5']; exact h3, by rw [← e5']; exact h4,
-      by rw [← e6', ← e8']; exact h5, hnot_ho, by rw [← e6']; exact h6,
+      by rw [← e6', ← e8']; exact h5, hnot_ho, waiting ▸ h6,
       by rw [← e7, ← e9']; exact h7⟩
-  rcases hidle with ⟨-, rfl⟩ | ⟨hon, ko, _, _, ka, ut, idl, wk, -, -, harm, hrow⟩
+  rcases hidle with ⟨-, rfl⟩ | ⟨hon, ko, ack, ackAt, ka, ut, idl, wk, -, -, harm, hrow⟩
   · refine ⟨e1, e2, not_reached_backoff hlo hdl, ?_, hfar⟩
     intro h; rw [← e3] at h; exact h
   · have hiss : HasFourTuple (backed marked deadline rtt).incarnation.state →
@@ -326,10 +338,19 @@ private theorem waiting_settles (marked X row2 : conn.Conn B E) (now : U64)
       change HasFourTuple marked.incarnation.state at h
       change marked.incarnation.send.iss.val ≤ marked.incarnation.send.una.val
       rw [e5'] at h; rw [e6']; exact p1 h
-    have hutv := arm_idle_ut bR bM eR eM _ _ harm hiss
-    have hmono : userTimeoutDeadline X ≤ userTimeoutDeadline
-        (backed marked deadline rtt) := by
-      refine userTimeoutDeadline_mono (hnsr := hnsr) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+    let input := { backed marked deadline rtt with
+      incarnation.ecn.reduced_until :=
+        TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss))
+      incarnation.congestion.recover := marked.incarnation.send.una
+      incarnation.cold_mask := TcpEffect.backoffColdMask marked
+      incarnation.send_cold.sack_dups := 0#u8
+      incarnation.keep_alive_owed := ko
+      incarnation.ack_owed := ack
+      incarnation.timers.ack := ackAt }
+    have hutv : row2.user_timeout_at.val = userTimeoutDeadline input :=
+      arm_idle_ut bR bM eR eM input row2 harm hiss
+    have hmono : userTimeoutDeadline X ≤ userTimeoutDeadline input := by
+      refine userTimeoutDeadline_mono (hnsr := hnsr) (handoff := handoff) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
       · exact congrArg (·.user_timeout_ms) e7
       · exact e5
       · exact congrArg (·.una) e6
@@ -351,8 +372,7 @@ private theorem waiting_settles (marked X row2 : conn.Conn B E) (now : U64)
     intro hX hh
     apply hX
     have hXv := p10 hXon
-    have hutv' : ut.val = userTimeoutDeadline
-        (backed marked deadline rtt) := hutv
+    change ut.val = userTimeoutDeadline input at hutv
     change ut.val ≤ now.val ∧ ut.val < seq.FAR.val at hh
     omega
 
@@ -393,7 +413,7 @@ theorem rto_settles (X row2 : conn.Conn B E) (now : U64) (prem : TickPremises X)
     · rcases ite_cases (fun m => TcpLayerTopTimersTickRto.WaitingBackoff bR bM eR eM m row2 now) hwait
         with hw | hw <;>
         exact waiting_settles bR bM eR eM _ X row2 now hw rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-          rfl rfl rfl p1 p9 p10' hns
+          rfl rfl rfl rfl p1 p9 p10' hns
     · rcases ite_cases (fun R : conn.Conn B E => row2 = TcpLayerTopTimersTickRto.halfOpenArmed ({ R with
             incarnation.cold_mask := mask,
             incarnation.resend := resend',
@@ -538,6 +558,7 @@ theorem tick_settles (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
                   conn.Conn.send, conn.Conn.probe_answered, conn.Conn.retrans,
                   conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered, conn.Conn.last_heard,
                   conn.Conn.keep_alive_from, conn.Conn.rtt, hho1, hho2, Bool.false_eq_true, ↓reduceIte]
+                rfl
               obtain ⟨o, n, r, u, f⟩ := rto_settles bR bM eR eM
                 ({ owed row now with
                   incarnation.ecn := TcpLayerTopTimersTickRto.deferredReleaseEcn (owed row now) deadline now,
