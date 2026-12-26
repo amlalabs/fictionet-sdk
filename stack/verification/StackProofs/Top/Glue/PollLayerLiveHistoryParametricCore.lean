@@ -1,3 +1,4 @@
+import LinkLayer.Top.LimitKept
 import StackProofs.Top.Glue.PollLayerLiveHistoryCore
 import StackProofs.Top.Glue.PollIpHeader
 import StackProofs.Top.Glue.PollIpExpireStep
@@ -276,7 +277,7 @@ theorem layerStatesLive_of_outerChainInv
   have nl : losts hC' = [] := by
     rcases eh₁ with e | ⟨⟨t, n, b, t', e⟩, -⟩
     · exact e
-    · exact absurd e (link_arrive_ne_held StackHeadlineJoin.arrayLinkMem t n b t')
+    · exact absurd e (LinkLayerTop.arrive_ne_held (s := t) (s' := t') (now := n) b)
   refine ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, rel₁, rel₂, rel₃, rel₄,
     ⟨bundle.m₁.kept rel₁, bundle.m₂.kept rel₂, lk₁.records⟩,
     ⟨bundle.m₂.kept rel₂, bundle.m₃.kept rel₃, bundle.m₄.kept rel₄, ⟨?_, ?_⟩, mg⟩⟩

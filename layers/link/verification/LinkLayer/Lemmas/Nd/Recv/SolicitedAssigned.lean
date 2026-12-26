@@ -5,6 +5,7 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Recv.Deps
 import LinkLayer.Lemmas.Nd.Recv.Lift
+import LinkLayer.Lemmas.Nd.Recv.MessageStep
 import LinkLayer.Lemmas.Nd.Recv.OweNd
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Nd.Recv.SolicitedDrop
@@ -60,7 +61,7 @@ structure SolicitedAssignedBranchPost (c : _root_.Link.Calls.Config) (s : ArrayL
   inv : StateInv c s' q'
 
 theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
-    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (fresh : NoExpiredAnycast s)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)
     (env : ndwire.Envelope) (target : U128)
@@ -84,17 +85,13 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
   obtain ⟨hns_typ, hns_cb, hns_tar, _⟩ := receives_accept_ns hrec
   obtain ⟨m0, hm0⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   have hm0_mono : q.nd.missedDeadline = true → m0 = true := fun h => hm0.mpr (Or.inl h)
-  have hm0_or : (q.nd.missedDeadline || m0) = m0 := by
-    cases hqm : q.nd.missedDeadline <;> simp [*]
-  have hqat : q.at s.now.val = q := state_at_eq inv.clock_eq
-  have hcond_nd : q.nd.ipv6Disabled = false ∧ _root_.Link.Nd.Host.Identifies q.nd.own (fun _ => false) ip.dst ∧
-      _root_.Link.Nd.isLoopback ip.src = false ∧ _root_.Link.Nd.isMulticast ip.src = false :=
-    ⟨inv.ipv6_enabled, hident, hnlb, hnmc⟩
   have hsrc_nlb : env.source ≠ 1#u128 := (ip6Of_not_loopback_iff env.source).mp (hip_src ▸ hnlb)
   have hsrc_nm : env.source.val / 2 ^ 120 ≠ 0xff :=
     (ip6Of_not_multicast_iff env.source).mp (hip_src ▸ hnmc)
   have hlen4 : s.nd.own.val.length = 4 := s.nd.own.property
   have hta := ((own_mem_iff_of_stateInv inv target).2 idx.val hlt_val o ho ho_addr).2.1 host
+  have marked : Late c q.nd s.now.val → m0 = true := fun late =>
+    hm0.mpr (.inr (late.overdue fun waits => waits.1 ⟨_, hta.2⟩))
   -- Step 1: `entry`, `ns_learn`, `apply6`
   obtain ⟨before, hbefore_ok, hbefore_eq⟩ := deps.entry_spec s.nd env.source
   have hbefore_map : before.map readEntry = q.nd.cache (ip6Of env.source) := by
@@ -154,8 +151,8 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
     · exact Or.inr ⟨en0, by rw [← hbefore_eq, hb0], hreach_inj en0.reach en.reach hreq⟩
   have inv_m0 : StateInv c s { q with nd := { q.nd with missedDeadline := m0 } } :=
     inv.with_missedDeadline m0 hm0_mono
-  obtain ⟨_, s1, es1, q1, _, happ_ok, hs1_eq, hs1_noact, hrun1, hkind1, _, hcache1, inv1⟩ :=
-    deps.apply6_spec inv_m0 (fun h => hm0.mpr (.inr (h.overdue (fun waits => waits.1 ⟨_, hta.2⟩)))) env.source after nd.NO_ACTIONS .No
+  obtain ⟨_, s1, es1, q1, _, happ_ok, hs1_eq, hs1_noact, hrun1, hkind1, once, hcache1, inv1⟩ :=
+    deps.apply6_spec inv_m0 marked env.source after nd.NO_ACTIONS .No
       hafter_nz (fun _ _ _ => hsrc_nlb)
       (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
       (active_existing_of_find (fun en ha => (hafter_reach en ha).elim Or.inl (fun h => Or.inr (Or.inr h))))
@@ -163,10 +160,6 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
   obtain ⟨declined, hdeclined, observationRun⟩ := apply6_observation_run (s := s) (s' := s1)
     (q := { q with nd := { q.nd with missedDeadline := m0 } }) (address := env.source) (after := after)
     (by simpa [_root_.Link.Calls.NdState.act] using hrun1)
-  have canDecline (hd : declined = true) : q.nd.CanDecline c ip.src
-      (_root_.Link.Nd.Host.nsLearn ip.src (_root_.Link.Calls.slla os) (q.nd.cache ip.src)) := by
-    rw [hip_src, ← hns_eq]
-    exact (hdeclined hd).1
   obtain ⟨-, -, -, hs1_owed_le, -⟩ := hs1_noact rfl
   have hs1_room : s1.owed_len.val < 8 := by omega
   have hs1_f : s1.address = s.address ∧ s1.now = s.now ∧ s1.nd.own = s.nd.own ∧ s1.nd.own_len = s.nd.own_len := by
@@ -199,11 +192,35 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
     rcases hkind1 e he with ⟨cl, a, _, rfl⟩ | ⟨s0, mac, rfl⟩
     · exact Or.inl ⟨cl, a, rfl⟩
     · exact Or.inr ⟨s0, mac, rfl⟩
-  have hsil1 : ∀ e ∈ es1, SilentAt c s.now.val e := by
-    intro e he
-    rcases hkind1' e he with ⟨cl, a, rfl⟩ | ⟨s0, mac, rfl⟩
-    · exact nd_step_silent_of_evict
-    · exact nd_step_silent_of_retargetNa
+  obtain ⟨given, rest, q0, rfl, place, source, retargets, run⟩ := place_first inv.clock_eq hm0 marked
+    (marked_of_late_observed inv fresh hm0_mono marked (hns_eq ▸ nsLearn_reach)) hkind1 once
+    (fun d => (hdeclined d).2) observationRun
+  let learned : _root_.Link.Calls.NdState := q0.nd.observe s.now.val ip.src
+    (_root_.Link.Nd.Host.nsLearn ip.src (_root_.Link.Calls.slla os) (q0.nd.cache ip.src)) declined
+  have source' : q0.nd.cache ip.src = q.nd.cache ip.src := hip_src ▸ source
+  have taught : { q0.nd with missedDeadline := m0 }.observe s.now.val (ip6Of env.source)
+      (after.map readEntry) declined = { learned with missedDeadline := learned.missedDeadline || m0 } := by
+    have mark := place.marked
+    cases declined <;> simp [learned, hip_src, hns_eq, source, mark, _root_.Link.Calls.NdState.observe,
+      _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry]
+  rw [taught] at run
+  have declines (d : declined = true) : q0.nd.CanDecline c ip.src
+      (_root_.Link.Nd.Host.nsLearn ip.src (_root_.Link.Calls.slla os) (q0.nd.cache ip.src)) := by
+    obtain rfl : given = [] := (List.append_eq_nil_iff.mp (hdeclined d).2).1
+    rw [place.same, hip_src, ← hns_eq]
+    exact (hdeclined d).1
+  have assigned0 : q0.nd.assigned (ip6Of target) = true := by
+    rw [_root_.Link.Calls.NdState.assigned, place.own]; exact hta.2
+  have untested0 : q0.nd.test (ip6Of target) = none := by
+    rw [_root_.Link.Calls.NdState.test, place.own]; exact hta.1
+  have learns {n : _root_.Link.Calls.NdState}
+      (accepts : _root_.Link.Calls.Accepts c q0.nd s.now.val ip icmp (.ns (ip6Of target)) os n declined)
+      (enabled : n.ipv6Disabled = q.nd.ipv6Disabled) :=
+    place.learns (b := b) (f := f) inv hcarries hrecog hident hnlb hnmc (by simp) hrec
+      (by simp [_root_.Link.Calls.NdState.tentative, hta.1]) (by simp)
+      accepts enabled
+  have read : MessageRead c s.now.val b (given ++ .nd b f s.now.val ip icmp
+      (.accept (.ns (ip6Of target)) os) false declined :: rest) := messageRead hkind1'
   -- Step 2: `na_reply`
   obtain ⟨reply, hrep_ok, hrep_eq⟩ :=
     na_reply_ok false s1.address env.source env.destination target o.anycast false true
@@ -245,20 +262,12 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
   have hopt_ok : (if core.option.Option.is_some reply.tlla then ok ndwire.LinkOption.Target
       else ok ndwire.LinkOption.Nothing) = ok opt := by
     cases h : reply.tlla <;> simp [opt, h, core.option.Option.is_some]
-  let q_app0 : _root_.Link.Calls.State :=
-    { q with nd :=
-        (({ q with nd := { q.nd with missedDeadline := m0 } }).nd.observe s.now.val (ip6Of env.source)
-          (after.map readEntry) declined) }
-  have hrun1' : Machines.Rfc.Runs (fun x => x = q_app0) (_root_.Link.Calls.Step c) es1 q1 := by
-    exact observationRun
   -- Shared finisher when a reply link `to1` is chosen (`reply_link = ok (some to1)`) and `sol` is queued.
   have hfin_some : ∀ (to1 : Std.Array U8 6#usize) (rmac : Option _root_.Link.Eth.Mac),
       discovery.Link.reply_link Mem s1 reply.destination slla = ok (some to1) →
       let sol : _root_.Link.Calls.Solicited := ⟨s.now.val, ip, icmp, ip6Of target, rmac⟩
-      let n_nd : _root_.Link.Calls.NdState :=
-        { (q.nd.observe s.now.val ip.src (_root_.Link.Nd.Host.nsLearn ip.src (_root_.Link.Calls.slla os) (q.nd.cache ip.src)) declined) with
-          owedNa := q.nd.owedNa ++ [sol] }
-      _root_.Link.Calls.Accepts c q.nd s.now.val ip icmp (.ns (ip6Of target)) os n_nd declined →
+      _root_.Link.Calls.Accepts c q0.nd s.now.val ip icmp (.ns (ip6Of target)) os
+        { learned with owedNa := q0.nd.owedNa ++ [sol] } declined →
       (if _root_.Link.Nd.isMulticast (ip6Of reply.destination) then
         macOf to1 = _root_.Link.Nd.multicastMac (ip6Of reply.destination) ∧ rmac = none
       else rmac = some (macOf to1)) →
@@ -266,25 +275,8 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
         ∀ en mac, q1.nd.cache (ip6Of reply.destination) = some en → en.reach ≠ .incomplete →
           en.linkAddr = some mac → macOf to1 = mac) →
       ∃ s' es q', SolicitedAssignedBranchPost c s q b env target slla o s' es q' := by
-    intro to1 rmac hrl sol n_nd hacc hrl_ok cache
-    let lift : _root_.Link.Calls.State → _root_.Link.Calls.State := fun x =>
-      { x with nd := { x.nd with owedNa := x.nd.owedNa ++ [sol] } }
-    have hstep_nd : _root_.Link.Calls.Step c q
-        (.nd b f s.now.val ip icmp (.accept (.ns (ip6Of target)) os) false declined) (lift q_app0) := by
-      refine LinkStep.nd_iff.mpr ⟨m0,
-        { clock_le := by rw [inv.clock_eq]
-          ethernet := inv.bareIp_false
-          carries := hcarries
-          recognized := hrecog
-          receives := by simp only [hcond_nd, inv.configured_mtu_bound, inv.enhancedDad_c, Bool.true_or, and_self, ↓reduceIte]; exact hrec
-          missed := hm0
-          outcome := ⟨n_nd, hacc,
-            by cases declined <;> simp [n_nd, _root_.Link.Calls.NdState.observe, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry], ?_⟩ }⟩
-      simp only [lift, q_app0, hqat, _root_.Link.Calls.NdState.tentative, hta.1,
-        Option.isSome_none, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      cases declined <;> simp [n_nd, hip_src, hns_eq, _root_.Link.Calls.NdState.observe, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hm0_or]
-    have hrun1_lift : Machines.Rfc.Runs (fun x => x = lift q_app0) (_root_.Link.Calls.Step c) es1 (lift q1) :=
-      lift_runs_append_sol (q₁ := q_app0) (q₂ := q1) sol rfl hrun1' hkind1'
+    intro to1 rmac hrl sol hacc hrl_ok cache
+    have lifted := lift_runs_append_sol sol rfl run fun e member => .inr (retargets e member)
     have hrep_q1 : _root_.Link.Nd.Host.naReply false (macOf s1.address) sol.ip.src sol.ip.dst sol.target
           (q1.nd.own.any fun x => x.address == sol.target && x.anycast) false true =
         ⟨ip6Of reply.destination, reply.router, reply.solicited, reply.overrides, ip6Of reply.target,
@@ -362,22 +354,12 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
               anycast_at := .Never } = ok (true, s3) := by
           simpa [mkOut, anyc_at, hoa] using howe_nd_ok
         rw [h1, bind_ok_pair]
-    refine ⟨s3, [_root_.Link.Calls.Ev.nd b f s.now.val ip icmp (.accept (.ns (ip6Of target)) os) false declined] ++ es1, lift q1,
-      { run := hrun_full
-        runs := runs_append (runs_single hstep_nd) hrun1_lift
-        below_eq := by rw [List.flatMap_append, flatMap_silent_below hsil1]; rfl
-        above_nil := by rw [List.flatMap_append, flatMap_silent_above hsil1]; rfl
-        up_nil := by rw [List.flatMap_append, flatMap_silent_up hsil1]; rfl
-        down_nil := by rw [List.flatMap_append, flatMap_silent_down hsil1]; rfl
-        time_ok := fun e he => by
-          rcases List.mem_append.mp he with h1 | h2
-          · simp only [List.mem_singleton] at h1; subst h1; exact Or.inr rfl
-          · exact (hsil1 e h2).time_eq
-        clean := fun e he => by
-          rcases List.mem_append.mp he with h1 | h2
-          · simp only [List.mem_singleton] at h1; subst h1; rfl
-          · rcases hkind1' e h2 with ⟨cl, a, rfl⟩ | ⟨s0, mac, rfl⟩ <;> first | rfl | trivial
-        inv := inv3 }⟩
+    refine ⟨s3, _, _, {
+      run := hrun_full
+      runs := runs_append place.runs (runs_append (runs_single (learns hacc (by simp [learned, place.ipv6Disabled]))) ?_)
+      below_eq := read.below, above_nil := read.above, up_nil := read.up, down_nil := read.down
+      time_ok := read.time, clean := read.clean, inv := inv3 }⟩
+    simpa [learned] using lifted
   -- Step 3: Case split on unspecified source vs unicast source
   by_cases hsrc0 : env.source = 0#u128
   · -- Unspecified source -> multicast NA to `ALL_NODES` (`replyMac = none`)
@@ -395,8 +377,8 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
       exact (LinkEffect.reply_link_effect Mem s1 _ _ _).mpr (.allNodes hdst_all hm_all_ok)
     exact hfin_some m_all none hrl
       (by
-        simp only [_root_.Link.Calls.Accepts, hta.1, hta.2, ↓reduceIte, _root_.Link.Calls.NdState.WithObservation]
-        exact ⟨canDecline, by simp only [inv.answerOnlyKnownNs_eq, hunsp, ↓reduceIte]⟩)
+        simp only [_root_.Link.Calls.Accepts, untested0, assigned0, ↓reduceIte, _root_.Link.Calls.NdState.WithObservation]
+        exact ⟨declines, by simp only [inv.answerOnlyKnownNs_eq, hunsp, ↓reduceIte]; rfl⟩)
       (by simp only [hmcast_dst, ↓reduceIte]; exact ⟨by rw [hdst_all]; exact hm_all_mac, trivial⟩)
       (fun unicast => by rw [hmcast_dst] at unicast; cases unicast)
   · -- Unicast source -> `reply.destination = env.source`
@@ -412,15 +394,15 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
       -- SLLA present: takes precedence over any cached MAC
       have hslla_os : _root_.Link.Calls.slla os = some (macOf m) := by
         rw [← hslla, hslla_v]; rfl
-      have hrmac : _root_.Link.Calls.nsReplyMac os (q.nd.cache ip.src) = some (macOf m) := by
+      have hrmac : _root_.Link.Calls.nsReplyMac os (q0.nd.cache ip.src) = some (macOf m) := by
         simp [_root_.Link.Calls.nsReplyMac, hslla_os]
       have hrl : discovery.Link.reply_link Mem s1 reply.destination slla = ok (some m) := by
         exact (LinkEffect.reply_link_effect Mem s1 _ _ _).mpr (.fromSlla hne_all hslla_v)
       rw [← hslla_v]
       exact hfin_some m (some (macOf m)) hrl
         (by
-          simp only [_root_.Link.Calls.Accepts, hta.1, hta.2, ↓reduceIte, _root_.Link.Calls.NdState.WithObservation]
-          exact ⟨canDecline, by simp only [inv.answerOnlyKnownNs_eq, hunsp, Bool.false_eq_true, ↓reduceIte, hrmac]⟩)
+          simp only [_root_.Link.Calls.Accepts, untested0, assigned0, ↓reduceIte, _root_.Link.Calls.NdState.WithObservation]
+          exact ⟨declines, by simp only [inv.answerOnlyKnownNs_eq, hunsp, Bool.false_eq_true, ↓reduceIte, hrmac]; rfl⟩)
         (by simp [hmcast_dst])
         (by
           intro _ en mac found _ link
@@ -464,14 +446,14 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
       | some m =>
         rw [hres_v] at hrl
         obtain ⟨entry, found, reach, link⟩ := resolved m hres_v
-        have hrmac : _root_.Link.Calls.nsReplyMac os (q.nd.cache ip.src) = some (macOf m) := by
-          rw [hip_src, ← hcache1_src, found]
+        have hrmac : _root_.Link.Calls.nsReplyMac os (q0.nd.cache ip.src) = some (macOf m) := by
+          rw [source', hip_src, ← hcache1_src, found]
           simp [_root_.Link.Calls.nsReplyMac, hslla_os, reach, link]
         rw [← hslla_v]
         exact hfin_some m (some (macOf m)) hrl
           (by
-            simp only [_root_.Link.Calls.Accepts, hta.1, hta.2, ↓reduceIte, _root_.Link.Calls.NdState.WithObservation]
-            exact ⟨canDecline, by simp only [inv.answerOnlyKnownNs_eq, hunsp, Bool.false_eq_true, ↓reduceIte, hrmac]⟩)
+            simp only [_root_.Link.Calls.Accepts, untested0, assigned0, ↓reduceIte, _root_.Link.Calls.NdState.WithObservation]
+            exact ⟨declines, by simp only [inv.answerOnlyKnownNs_eq, hunsp, Bool.false_eq_true, ↓reduceIte, hrmac]; rfl⟩)
           (by simp [hmcast_dst])
           (by
             intro _ en mac actual _ macEq
@@ -480,31 +462,16 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
             exact Option.some.inj (link.symm.trans macEq))
       | none =>
         rw [hres_v] at hrl
-        have hrmac : _root_.Link.Calls.nsReplyMac os (q.nd.cache ip.src) = none := by
-          rw [hip_src, ← hcache1_src]
+        have hrmac : _root_.Link.Calls.nsReplyMac os (q0.nd.cache ip.src) = none := by
+          rw [source', hip_src, ← hcache1_src]
           cases found : q1.nd.cache (ip6Of env.source) with
           | none => simp [_root_.Link.Calls.nsReplyMac, hslla_os]
           | some entry =>
             simp [_root_.Link.Calls.nsReplyMac, hslla_os, unresolved hres_v entry found]
-        let n_nd : _root_.Link.Calls.NdState :=
-          q.nd.observe s.now.val ip.src (_root_.Link.Nd.Host.nsLearn ip.src (_root_.Link.Calls.slla os) (q.nd.cache ip.src)) declined
-        have hstep_nd : _root_.Link.Calls.Step c q
-            (.nd b f s.now.val ip icmp (.accept (.ns (ip6Of target)) os) false declined) q_app0 := by
-          refine LinkStep.nd_iff.mpr ⟨m0,
-            { clock_le := by rw [inv.clock_eq]
-              ethernet := inv.bareIp_false
-              carries := hcarries
-              recognized := hrecog
-              receives := by simp only [hcond_nd, inv.configured_mtu_bound, inv.enhancedDad_c, Bool.true_or, and_self, ↓reduceIte]; exact hrec
-              missed := hm0
-              outcome := ⟨n_nd,
-                by
-                  simp only [_root_.Link.Calls.Accepts, hta.1, hta.2, ↓reduceIte, _root_.Link.Calls.NdState.WithObservation]
-                  exact ⟨canDecline, by simp only [n_nd, inv.answerOnlyKnownNs_eq, hunsp, Bool.false_eq_true, ↓reduceIte, hrmac]⟩,
-                by cases declined <;> simp [n_nd, _root_.Link.Calls.NdState.observe, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry], ?_⟩ }⟩
-          simp only [q_app0, hqat, _root_.Link.Calls.NdState.tentative, hta.1,
-            Option.isSome_none, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-          cases declined <;> simp [n_nd, hip_src, hns_eq, _root_.Link.Calls.NdState.observe, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hm0_or]
+        have accepts : _root_.Link.Calls.Accepts c q0.nd s.now.val ip icmp (.ns (ip6Of target)) os learned
+            declined := by
+          simp only [_root_.Link.Calls.Accepts, untested0, assigned0, ↓reduceIte, _root_.Link.Calls.NdState.WithObservation]
+          exact ⟨declines, by simp only [learned, inv.answerOnlyKnownNs_eq, hunsp, Bool.false_eq_true, ↓reduceIte, hrmac]⟩
         have hrun_full : (do
             let before ← nd.Nd.entry Mem s.nd env.source
             let after1 ← nd.ns_learn env.source slla before
@@ -514,21 +481,10 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
           unfold assignedReply
           rw [hrep_ok, Std.bind_ok, hrl, Std.bind_ok]
         rw [← hslla_v]
-        refine ⟨s1, [_root_.Link.Calls.Ev.nd b f s.now.val ip icmp (.accept (.ns (ip6Of target)) os) false declined] ++ es1, q1,
-          { run := hrun_full
-            runs := runs_append (runs_single hstep_nd) hrun1'
-            below_eq := by rw [List.flatMap_append, flatMap_silent_below hsil1]; rfl
-            above_nil := by rw [List.flatMap_append, flatMap_silent_above hsil1]; rfl
-            up_nil := by rw [List.flatMap_append, flatMap_silent_up hsil1]; rfl
-            down_nil := by rw [List.flatMap_append, flatMap_silent_down hsil1]; rfl
-            time_ok := fun e he => by
-              rcases List.mem_append.mp he with h1 | h2
-              · simp only [List.mem_singleton] at h1; subst h1; exact Or.inr rfl
-              · exact (hsil1 e h2).time_eq
-            clean := fun e he => by
-              rcases List.mem_append.mp he with h1 | h2
-              · simp only [List.mem_singleton] at h1; subst h1; rfl
-              · rcases hkind1' e h2 with ⟨cl, a, rfl⟩ | ⟨s0, mac, rfl⟩ <;> first | rfl | trivial
-            inv := inv1 }⟩
+        exact ⟨s1, _, _, {
+          run := hrun_full
+          runs := runs_append place.runs (runs_append (runs_single (learns accepts (by simp [learned, place.ipv6Disabled]))) run)
+          below_eq := read.below, above_nil := read.above, up_nil := read.up, down_nil := read.down
+          time_ok := read.time, clean := read.clean, inv := inv1 }⟩
 
 end LinkLayerNdRecv

@@ -1,7 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredSendInv
 import IpLayer.Top.Rfc.PreparedRefusal
-import IpLayer.Lemmas.Send.HeaderSpecV4
-import IpLayer.Lemmas.Id4.SentCounted
 
 /-! What IP's `header` and `headerRefusal` answer is what its host answers. -/
 
@@ -43,8 +41,5 @@ theorem layer_header_of_host {s : StackDriven.IpState R MB} {rq : IpSend U32 Uni
   rw [h, bind_ok]
 
 end ConfiguredHeaderV4
-
-#print axioms configured_headerRefusal_ok
-#print axioms layer_header_of_host
 
 end StackGlue.Poll

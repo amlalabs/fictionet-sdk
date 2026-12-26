@@ -67,7 +67,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   obtain ⟨hsrc_nz, hsrc_nlb, hsrc_nm⟩ := isLinkLocal_props hll
   obtain ⟨m0, hm0⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   have hm0_mono : q.nd.missedDeadline = true → m0 = true := fun h => hm0.mpr (Or.inl h)
-  have hqat : q.at s.now.val = q := state_at_eq inv.clock_eq
+  have marked : Late c q.nd s.now.val → m0 = true := fun late => hm0.mpr (late_accounted late)
   -- Step 1: `entry`, `ra_learn`, `apply6`
   obtain ⟨before, hbefore_ok, hbefore_eq⟩ := deps.entry_spec s.nd env.source
   have hbefore_map : before.map readEntry = q.nd.cache (ip6Of env.source) := by
@@ -108,7 +108,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         · exact Or.inr (Or.inr ⟨en0, by rw [← hbefore_eq, hb], (hreach_inj en.reach en0.reach (congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hra_eq))).symm⟩)
         · exact Or.inl (hreach_inj en.reach .Stale (by simpa [readEntry, readReach] using congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hra_eq)))
   obtain ⟨_, s1, es1, q1, _, happ_ok, hs1_eq, hs1_noact, hrun1, hkind1, htail1, _, inv1⟩ :=
-    deps.apply6_spec inv_m0 (fun h => hm0.mpr (late_accounted h)) env.source after nd.NO_ACTIONS .No
+    deps.apply6_spec inv_m0 marked env.source after nd.NO_ACTIONS .No
       (fun _ => ⟨hsrc_nz, hsrc_nm⟩) (fun _ _ _ => hsrc_nlb)
       (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq]) hafter_existing (fun _ _ _ => rfl)
       (by simp [LinkEffect.no_actions_eq])
@@ -427,7 +427,6 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       (places.trans (by rw [hq1_rl_eq])) (next.trans (by rw [hq1_rl_eq]))
   let changed := vars'.linkMtu ≠ q.nd.vars.linkMtu ∨ vars'.curHopLimit ≠ q.nd.vars.curHopLimit
   let listed := fullOmit = false ∧ (q.nd.routers (ip6Of env.source)).isSome ≠ dl_ra.isSome
-  have hq1_told := hq1_rd.2.2.2.2.2.1
   have hlen1 : q1.nd.owedUp.length = s1.owed_up_len.val := by
     rw [inv1.owed_up_eq]
     simp [ringElems]
@@ -515,10 +514,6 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       rw [last, apply_ite routerOf]
       simp only [hcap2, hselect2, report_iff, ← hntold]
     rwa [← ring, ← toldEq, ← inv1.maxOwedUp_eq] at notice
-  have hm0_or : (q.nd.missedDeadline || m0) = m0 := by
-    cases hqm : q.nd.missedDeadline
-    · simp
-    · simp [hm0_mono hqm]
   have deviceMtuMatch : c.station.deviceMtu = c.deviceMtu :=
     inv.station_device_mtu_eq.trans inv.device_mtu_eq.symm
   have hbase_match : _root_.Link.Nd.Host.raBaseReachableTime q.nd.vars
@@ -529,103 +524,20 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
     rw [inv.vars_eq, hbase_val, hr]
     unfold _root_.Link.Nd.Host.raBaseReachableTime
     simp only [← hadv]
-  have hov_app0 : Late c q_app0.nd s.now.val → m0 = true := by
-    intro hov
-    by_cases hd : declined = true
-    · apply hm0.mpr ∘ late_accounted
-      simpa [q_app0, _root_.Link.Calls.NdState.observe, hd, Late,
-        _root_.Link.Calls.NdState.test] using hov
-    by_cases hm0t : m0 = true
-    · exact hm0t
-    · exfalso
-      have hm0f : m0 = false := Bool.eq_false_iff.mpr hm0t
-      have hq_nm : q.nd.missedDeadline = false := by
-        cases h : q.nd.missedDeadline with
-        | false => rfl
-        | true => rw [hm0_mono h] at hm0f; cases hm0f
-      have hq_nod : ¬ Late c q.nd s.now.val := fun h => by
-        have ht : m0 = true := hm0.mpr (late_accounted h); rw [ht] at hm0f; cases hm0f
-      have hov_q : Late c (q.nd.setObservedEntry s.now.val (ip6Of env.source)
-          (_root_.Link.Nd.Host.raLearn (_root_.Link.Calls.slla os) (q.nd.cache (ip6Of env.source))) false) s.now.val := by
-        simpa [q_app0, hra_eq, _root_.Link.Calls.NdState.observe, hd, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, Late,
-          _root_.Link.Calls.NdState.test] using hov
-      rcases overdue_after_raLearn_or_na inv hov_q with hq_ov | hna
-      · exact hq_nod hq_ov
-      · obtain ⟨-, s0, hs0, hanyc, -, hexp, hmv⟩ := hna
-        have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
-        rcases no_expired_of_clean_noExpiredAnycast inv hnoexp hq_nm hq_nod s0 hs0 hanyc with hle | hm
-        · omega
-        · exact hmv hm
-  have hmd_app0 : q_app0.nd.missedDeadline = m0 := by simp [q_app0]
-  have hov_app0' : Late c q_app0.nd s.now.val → q_app0.nd.missedDeadline = true ∨ OverdueAnycastNa q_app0.nd s.now.val :=
-    fun hov => Or.inl (hmd_app0.trans (hov_app0 hov))
-  -- Helper: a run with no `.evict` preserves `owedUp` and lifts across RA fields.
-  have hno_evict_fields : ∀ {qa qb : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev},
-      Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) es qb →
-      (∀ e ∈ es,
-        (∃ sol mac, e = .retargetNa sol mac)) →
-      qb.nd.owedUp = qa.nd.owedUp ∧ qb.nd.cache = qa.nd.cache ∧ qb.nd.routerTold = qa.nd.routerTold := by
-    intro qa qb es hr hk
-    induction hr with
-    | nil h => subst h; exact ⟨rfl, rfl, rfl⟩
-    | snoc _ hst ih =>
-      have hp := ih (fun e he => hk e (List.mem_append_left _ he))
-      obtain ⟨sol, mac, rfl⟩ := hk _ (List.mem_append_right _ (List.mem_singleton_self _))
-      replace hst := LinkStep.retargetNa_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
-  have hruns_cons : ∀ {qa qb : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev} {es : List _root_.Link.Calls.Ev},
-      Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) (e :: es) qb →
-      ∃ qm, _root_.Link.Calls.Step c qa e qm ∧ Machines.Rfc.Runs (fun x => x = qm) (_root_.Link.Calls.Step c) es qb := by
-    intro qa qb e es hr
-    generalize hls : e :: es = ls at hr
-    induction hr generalizing es with
-    | nil _ => cases hls
-    | @snoc es_p qm_p qn_p e_last hpre hst ih =>
-      cases es_p with
-      | nil =>
-        simp only [List.nil_append, List.cons.injEq] at hls
-        obtain ⟨rfl, rfl⟩ := hls
-        have hqeq : qm_p = qa := by
-          generalize hl0 : ([] : List _root_.Link.Calls.Ev) = l0 at hpre
-          cases hpre with
-          | nil h => exact h
-          | snoc _ _ => simp at hl0
-        subst hqeq
-        exact ⟨qn_p, hst, .nil rfl⟩
-      | cons e0 es0 =>
-        simp only [List.cons_append, List.cons.injEq] at hls
-        obtain ⟨rfl, rfl⟩ := hls
-        obtain ⟨qm, hst0, hrun0⟩ := ih rfl
-        exact ⟨qm, hst0, .snoc hrun0 hst⟩
-  let ev_nd := _root_.Link.Calls.Ev.nd b f s.now.val ip icmp
-    (.accept (LinkNdValidate.bodyView rd.header) os) false declined selected
-  have hnd_and_lift :
-      ∃ es_pre m1_ra,
-        (q1.nd.missedDeadline = true → m1_ra = true) ∧
-        (Late c q1.nd s.now.val → q1.nd.missedDeadline = true ∨ OverdueAnycastNa q1.nd s.now.val) ∧
-        Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre
-          { q1 with nd := { q1.nd with
-            vars := vars', routers := routers_ra, routerPlaces := places_ra, dest := dest_ra,
-            ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, routerTold := routerTold, missedDeadline := m1_ra } } ∧
-        es_pre.flatMap (_root_.Link.Calls.rfc c).below = [.frame b] ∧
-        es_pre.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
-        es_pre.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
-        es_pre.flatMap (_root_.Link.Calls.rfc c).down = [] ∧
-        (∀ e ∈ es_pre, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
-        (∀ e ∈ es_pre, IsRecvCleanEv s.now.val e) := by
-    exact router_advertised_nd_and_lift c s q inv b f ip icmp env rd hop managed other lifetime reachable_time
-        retrans_timer os hcarries hrecog hident hnlb hnmc hip_src hrd_hdr hrec m0 hm0 hqat after hra_eq s1 es1
-        q1 hkind1 htail1 declined hdeclined canDecline base_new reach_new hreach_rok hvars'_eq fullOmit s3
-        hrun1' hq1_next hfull_q hdefault_of_cache hq1_told hnotice hm0_or deviceMtuMatch hbase_match hov_app0
-        hmd_app0 hov_app0' hno_evict_fields hruns_cons
-  obtain ⟨es_pre, m1_ra, hm1_ra, -, hrun_pre, hpre_bel, hpre_ab, hpre_up, hpre_dn, hpre_tm, hpre_cl⟩ :=
-    hnd_and_lift
-  have hm_rl_mono : q1_rl.nd.missedDeadline = true → m1_ra = true := by
-    rw [hq1_rl_eq]; exact hm1_ra
+  obtain ⟨hq1_marked, es_pre, read, hrun_pre⟩ :=
+    router_advertised_nd_and_lift c s q inv hnoexp b f ip icmp env rd hop managed other lifetime reachable_time
+      retrans_timer os hcarries hrecog hident hnlb hnmc hip_src hrd_hdr hrec m0 hm0 marked after hra_eq s1 es1
+      q1 hkind1 htail1 declined hdeclined canDecline base_new reach_new hreach_rok hvars'_eq fullOmit s3
+      hrun1' hq1_next hfull_q hdefault_of_cache hnotice deviceMtuMatch hbase_match
+  have hm_rl_mono : q1_rl.nd.missedDeadline = true → m0 = true := by
+    rw [hq1_rl_eq]; exact hq1_marked
   let q_final : _root_.Link.Calls.State :=
     { q1_rl with nd := { q1_rl.nd with
-      vars := vars', ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, routerTold := routerTold, missedDeadline := m1_ra } }
+      vars := vars', ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, routerTold := routerTold, missedDeadline := m0 } }
   have hrun_total : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre q_final := by
-    simpa [q_final, hq1_rl_eq] using hrun_pre
+    dsimp only [q_final]
+    rw [hq1_rl_eq]
+    exact hrun_pre
   -- Step 6: `solicit_at` update + optional `refresh_deadlines` + `next_due`
   let s4 : ArrayLink := LinkEffect.raSolicited lifetime s.now s3
   have hs4_fields : RouterRefreshFields s4 s1_rl s3 s4 base_new reach_new retrans_new hop_new mtu_new seed_new ∧
@@ -682,7 +594,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         StateInv c sf q_final := by
       exact fun sf changed own cache due cool => router_advertised_mk_inv c s q inv env rd hop lifetime retrans_timer s1 q1 hs1_eq hs1_now base_new
           reach_new seed_new hreach_pos hbase_le hreach_rok hseed_ok hretrans_bounds' hmtu_bounds' s1_rl
-          fullOmit hs1_rl_eq inv1_rl s3 hs3_up_le hs3_eq hq1_rd o_rl r_rl hq1_rl_eq m1_ra hm_rl_mono hs4_f
+          fullOmit hs1_rl_eq inv1_rl s3 hs3_up_le hs3_eq hq1_rd o_rl r_rl hq1_rl_eq m0 hm_rl_mono hs4_f
           hs4_own hs4_cache hbc4 hbcl4 hs4_sol hs4_last sf changed own cache due cool (by
             have ring := congrArg failures4 hs3_read
             rw [failures4_push _ _ (by split <;> rfl), hs2_read, failures4_append] at ring
@@ -780,12 +692,12 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   refine ⟨s_fin, es_pre, q_final,
     { run := ?_,
       runs := hrun_total,
-      below_eq := hpre_bel,
-      above_nil := hpre_ab,
-      up_nil := hpre_up,
-      down_nil := hpre_dn,
-      time_ok := hpre_tm,
-      clean := hpre_cl,
+      below_eq := read.below,
+      above_nil := read.above,
+      up_nil := read.up,
+      down_nil := read.down,
+      time_ok := read.time,
+      clean := read.clean,
       inv := inv_fin }⟩
   rw [hs1_now] at hrl2_ok
   exact (LinkEffect.router_advertised_effect Mem s s.now env rd s_fin).mpr (.advertised
