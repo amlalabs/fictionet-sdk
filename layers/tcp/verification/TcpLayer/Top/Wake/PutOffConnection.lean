@@ -5,6 +5,7 @@ import TcpLayer.Top.CallForm.OwedEncodes
 import TcpLayer.Top.Calls.ActiveLog
 import TcpLayer.Top.Calls.OpenNow
 import TcpLayer.Top.Calls.PutOffOnly
+import TcpLayer.Top.CallForm.OwedEncodes
 import TcpLayer.Top.Wake.PutOff
 
 /-! # A connection that is put off, on its record
