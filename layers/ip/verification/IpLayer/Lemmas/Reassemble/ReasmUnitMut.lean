@@ -326,7 +326,7 @@ private theorem reasm_hold_unheld_spec
         rw [show ss'.val[i]'hl' = (ss.val.set idx.val heldSl)[i]'(by rw [← hss'_val]; exact hl') by
           simp only [hss'_val]]
         by_cases heq : i = idx.val
-        · subst heq; rw [List.getElem_set_self]; exact congrArg reasm.Slot.turn hslv
+        · subst heq; rw [List.getElem_set_self]; show sl.turn = _; exact congrArg reasm.Slot.turn hslv
         · rw [List.getElem_set_ne (Ne.symm heq)]
     case holdingBound => exact Nat.le_of_lt hidx
     case slotsRef => exact hss'_ref

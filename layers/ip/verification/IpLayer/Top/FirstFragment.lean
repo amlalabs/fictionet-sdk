@@ -81,9 +81,8 @@ theorem takes_fragment {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {s 
   obtain ⟨idx, r0, slot⟩ := v4_slot_for_spec mem cfg s.reasm [] key eff s.host.config.reassembly_timeout_ms inv canon unheld
     (by omega) half
   have ne : idx ≠ s.reasm.count := fun same => by
-    rcases (slot.no_slot same).2 with ⟨_, here, _⟩ | ⟨_, full⟩
-    · cases here
-    · simp only [List.length_nil] at full; omega
+    obtain ⟨_, here, _⟩ := (slot.no_slot same).2
+    cases here
   have lt : idx.val < s.reasm.count.val :=
     lt_of_le_of_ne slot.idx_le fun same => ne (UScalar.eq_of_val_eq same)
   have lt0 : idx.val < r0.count.val := by rw [slot.count]; exact lt
@@ -94,7 +93,8 @@ theorem takes_fragment {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {s 
   have fresh : qr0 = [(keyOf key, begun)] := by
     rcases opened with ⟨_, _, no, _⟩ | ⟨_, is⟩
     · cases no
-    · exact is
+    · simp only [List.length_nil, Nat.not_le.mpr free, ↓reduceIte, List.nil_append] at is
+      exact is
   obtain ⟨ss0, bs0, slices0⟩ := inv0.wf.memSlices
   obtain ⟨len0, q, at0⟩ := gathered ss0 bs0 slices0.slots_ref slices0.memory_ref
   have emptyQ : q.fragments = [] ∧ q.last = none := by

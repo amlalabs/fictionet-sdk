@@ -121,3 +121,46 @@ fn active_open_rejects_limited_broadcast() {
         Err(Error::Unaddressable)
     );
 }
+
+/// No datagram may go to these over the network (RFC 1122 3.2.1.3 (b) and (g)), so no SYN could.
+#[test]
+fn active_open_rejects_this_network_and_loopback() {
+    let local = Ipv4Address::new(10, 0, 0, 1);
+    for remote in [
+        [0, 0, 0, 1],
+        [0, 255, 255, 255],
+        [127, 0, 0, 1],
+        [127, 255, 255, 255],
+    ] {
+        let remote = Ipv4Address::from(remote);
+        assert_eq!(
+            active_open(&[(local, 24)], remote, None),
+            Err(Error::Unaddressable),
+            "accepted {remote}"
+        );
+    }
+    for remote in [[1, 0, 0, 0], [126, 255, 255, 255], [128, 0, 0, 0]] {
+        assert_eq!(
+            active_open(&[(local, 24)], Ipv4Address::from(remote), None),
+            Ok(())
+        );
+    }
+}
+
+/// The loopback address "must not be used as the destination address in IPv6 packets that are sent outside of a single
+/// node" (RFC 4291 2.5.3).
+#[test]
+fn active_open_rejects_the_ipv6_loopback_address() {
+    let mut device = Loopback::new(Medium::Ip);
+    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
+        .limits(net_tcp_only(1, 64))
+        .build(&mut device, Instant::from_millis(0))
+        .unwrap();
+    let own = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1);
+    net.set_ip_addrs(&[IpCidr::new(own, 64).unwrap()]).unwrap();
+    let remote = IpEndpoint::new(IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 1), 80);
+    assert_eq!(
+        net.connect(remote, (own, 10000)).map(|_| ()),
+        Err(Error::Unaddressable)
+    );
+}

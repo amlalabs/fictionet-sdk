@@ -8,7 +8,7 @@ public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
-public import FictionetLayerTcp.Groups.conn_COLD_IW
+public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_loss_threshold

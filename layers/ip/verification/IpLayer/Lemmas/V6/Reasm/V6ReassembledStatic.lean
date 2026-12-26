@@ -180,6 +180,7 @@ theorem v6_reassembled_static_spec
             (ss1.val[j]'(by simp only [Slice.length] at hcnt1; omega)).phase.isActive = true →
             (ss1.val[i]'(by simp only [Slice.length] at hcnt1; omega)).key ≠
               (ss1.val[j]'(by simp only [Slice.length] at hcnt1; omega)).key) ∧
+          TurnsValid (backU u').count.val ss1 ∧
           (∀ (i : Nat), i < (backU u').count.val → ∀ (hilen : i < ss1.val.length), i ≠ atIdx.val →
             (ss1.val[i]'hilen).phase.isActive = true →
               ∃ q0, (keyOf (ss1.val[i]'hilen).key, q0) ∈ qrRest ∧
@@ -188,8 +189,10 @@ theorem v6_reassembled_static_spec
           (∀ k0 q0, (k0, q0) ∈ qrRest →
             ∃ (i : Nat), i < (backU u').count.val ∧ ∃ (hilen : i < ss1.val.length), i ≠ atIdx.val ∧
               (ss1.val[i]'hilen).phase.isActive = true ∧
-              SlotMatches (hostOf c e4 e6 g4 g6) (backU u').data_max.val bs1 i (ss1.val[i]'hilen) k0 q0) := by
-      refine ⟨ss, bs', by rw [hslots']; exact hss, hbs', hcnt'le, hblen', hswfs', fun i hi _ => hheld' i hi, huniq', ?_, ?_⟩
+              SlotMatches (hostOf c e4 e6 g4 g6) (backU u').data_max.val bs1 i (ss1.val[i]'hilen) k0 q0) ∧
+          TurnsOrdered (backU u').count.val ss1 qrRest := by
+      refine ⟨ss, bs', by rw [hslots']; exact hss, hbs', hcnt'le, hblen', hswfs', fun i hi _ => hheld' i hi, huniq',
+        hsl'.turns_valid, ?_, ?_, by rw [hcnt']; exact (hinv.reasm.turnOrder ss hss).of_filter _⟩
       · intro i hi hilen hne hact; rw [hcnt'] at hi
         obtain ⟨q0, hm0, hmt0⟩ := hact_qr i hi hilen hact
         have hkne : keyOf (ss.val[i]'hilen).key ≠ k := by
@@ -398,7 +401,10 @@ theorem v6_reassembled_static_spec
           exact slotMatches_of_mem_eq hwf_s.dataMaxAligned hblen_i hbs_ml (hother_m i hne) hmt0
       obtain ⟨r1, hhold_post⟩ :=
         reasm_hold_other_spec mem (hostOf c e4 e6 g4 g6) r_mut qrRest atIdx k hwf_m
-          (by rw [hcnt_m]; exact hat) (by rw [hhold_m]; exact hhold_ne) hnot_in_rest hpw_rest hother_hold
+          (by rw [hcnt_m]; exact hat) (by rw [hhold_m]; exact hhold_ne) hnot_in_rest hpw_rest
+          (fun ss1 hss1 => by
+            rw [hslots_m, hss, Result.ok.injEq] at hss1; subst hss1
+            rw [hcnt_m]; exact (hinv.reasm.turnOrder ss hss).of_filter _) hother_hold
       have hhold_op := hhold_post.ok_eq
       have hheldInv1 := hhold_post.held_inv
       have hcnt1 := hhold_post.count_eq

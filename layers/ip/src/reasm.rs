@@ -207,7 +207,7 @@ fn init_slots(slots: &mut [Slot], count: usize) {
 
 /// Makes slot `at` (which currently has `turn`) the last of the first `count`
 /// slots in arrival order.
-fn put_last_in(slots: &mut [Slot], count: usize, at: usize, turn: usize) {
+const fn put_last_in(slots: &mut [Slot], count: usize, at: usize, turn: usize) {
     let mut other = 0;
     while other < count {
         let slot = &mut slots[other];

@@ -246,8 +246,9 @@ theorem source_for6_held {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     ∃ res, Host.source_for6 mem host dst = ok res ∧
       (∀ own, res = some own → ∃ e ∈ e6.held, own = e.address) ∧
       (res = none → ∀ e ∈ e6.held, e.address.val ≠ 0 → v6IsMulticast e.address.val = true) := by
-  obtain ⟨s6, read, -, rfl⟩ := addresses
+  obtain ⟨s6, read, -, held⟩ := addresses
   obtain ⟨res, run, chosen⟩ := source_for6_spec read small dst
+  rw [held] at chosen
   refine ⟨res, run, ?_, ?_⟩
   · rintro own rfl
     obtain ⟨_, among, -, same, -⟩ := chosen

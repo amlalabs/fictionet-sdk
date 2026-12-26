@@ -57,7 +57,7 @@ theorem V6MadeFragment.completed {cfg : HostConfig} {k : Key} {entry : Reassembl
     {made : Slice U8} (nested : V6MadeFragment mem cfg s now i k entry r r1 cast made h at_f)
     (c : Config) (laws : MemLaws mem) (clock : s.host.now = now) (ran : v6.gather mem { s with reasm := r1 } now cast made h at_f = ok (a, s')) :
     v6.completed mem s now i = ok (a, s') := by
-  obtain ⟨f, start, from_, data, reads⟩ := (decode_fragment_props c [] [] [] [] made h at_f nested.decoded nested.tail).reads
+  obtain ⟨f, start, from_, data, reads⟩ := (decode_fragment_props c [] ⟨[], []⟩ [] [] made h at_f nested.decoded nested.tail).reads
   unfold v6.gather at ran
   obtain ⟨⟨next, ip⟩, keep, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran

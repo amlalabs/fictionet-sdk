@@ -16,6 +16,7 @@ mod accept_wake_time;
 mod accept_whole_stack;
 mod accept_wire;
 mod ack_due_and_poll_at;
+mod advertised_first;
 mod any_ip;
 mod arp_wait_deferred;
 mod built_sockets;
@@ -25,6 +26,7 @@ mod entropy;
 mod ethernet_jumbo;
 mod facade;
 mod full_table;
+mod half_open_device_full;
 mod host_calls;
 #[cfg(feature = "socket-tcp-cubic")]
 mod http1_byte_stream;

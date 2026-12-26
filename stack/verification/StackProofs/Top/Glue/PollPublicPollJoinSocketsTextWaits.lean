@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsSweep
 import TcpLayer.Top.Calls.HeldTextWaits
+import TcpLayer.Top.Wake.HeldText
 
 /-! # The wait of the text TCP holds back when the device is full
 
@@ -19,7 +20,10 @@ theorem public_text_waits_law (p : PublicProfile) : PublicTextWaitsLaw p := by
   obtain ⟨_, _, top, _⟩ := id after
   exact (at_.tcpStep (next := { before.sockets.tcp with host }) top.clock_inv.device_mtu_eq (items := []) nofun nofun
     ⟨by rwa [List.append_nil], by rw [List.append_nil]; exact live.2.append_log⟩
-    ((Stamped.refl _ _).grow timed onTime) (·.resolve_right nofun) (.of_entries rfl)).weaken (fun _ h => h)
+    ((Stamped.refl _ _).grow timed onTime) (·.resolve_right nofun) (.of_entries rfl)
+    (.of_synced synced top.clock_inv.device_mtu_eq ((TcpTop.TextStood.of_call
+      (fun rel' timed => timed.of_held_text_waits run rel') fun _ _ from_ =>
+      from_.of_held_text_waits p.storage.tcpLayer run).later _))).weaken (fun _ h => h)
     fun _ base _ h => ⟨by unfold PublicSynced; rw [base]; exact ⟨top.clock_inv.device_mtu_eq, synced.2⟩, h.2.1⟩
 
 #print axioms public_text_waits_law

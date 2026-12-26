@@ -10,7 +10,8 @@ import StackProofs.Effect.Time.MaxInstantMs
 asked for no other phase, and that round started ready for a turn, at a state that some model reaches. A
 layer's proof says with `LoopKept` what it carries through the loop to that round. `EgressLoopAnswered.keeps`:
 what outlasts a Full too holds where any loop ends. `EgressLoopAnswered.settles`: so does what every phase brings about
-itself, by its first drain or by the end of the reassemblies at a full device. -/
+itself, by its first drain or by the end of the reassemblies at a full device. `EgressLoopAnswered.ends`: how any loop
+ends. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -205,7 +206,7 @@ theorem LowerDrain.keeps {Between : p.State → Prop}
 /-- What a phase does last leaves a public state. -/
 theorem PublicLoopState.settle {s out : p.State} {ended : EgressEnd} (here : PublicLoopState p isIp s)
     (run : ended.settle p.tcp s = ok out) : PublicLoopState p isIp out := by
-  obtain rfl | ⟨_, _, waits, rfl⟩ := EgressEnd.settle_cases run
+  obtain ⟨-, rfl⟩ | ⟨_, _, waits, rfl⟩ := EgressEnd.settle_cases run
   · exact here
   · obtain ⟨m, at_, synced, medium⟩ := here
     obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, synced, _⟩ := laws.textWaits waits m at_ synced
@@ -271,6 +272,13 @@ def EndedByRound (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : time.
     EgressRoundAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp s before (.stop out changed (.quiet false)) true
 
 omit laws in
+/-- How a loop ends: by a round that asks for no other phase, or, with the device full, by what the phase does last. -/
+def LoopEnd (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : time.Instant) (Between Turn : p.State → Prop)
+    (out : p.State) (noFull : Bool) : Prop :=
+  EndedByRound p isIp udpEmpty tcpIdle now Turn out ∨
+    noFull = false ∧ ∃ s, Between s ∧ EgressEnd.full.settle p.tcp s = ok out
+
+omit laws in
 /-- That round had no transport due, or a turn that answered Nothing. IP has no message to send now, and UDP,
 when it was asked for a datagram, wants no poll now. -/
 theorem EndedByRound.cases {Turn : p.State → Prop} {out : p.State} (ended : EndedByRound p isIp udpEmpty tcpIdle now Turn out) :
@@ -315,7 +323,7 @@ private theorem settle_kept {s out : p.State} {ended : EgressEnd} (full : ended 
   cases ended with
   | quiet => cases Library.ok_inj run; exact carried
   | full =>
-    obtain rfl | ⟨over, _, waits, rfl⟩ := EgressEnd.settle_cases run
+    obtain ⟨-, rfl⟩ | ⟨over, _, waits, rfl⟩ := EgressEnd.settle_cases run
     · exact carried
     · exact kept.textWaits (full rfl) over waits carried
 
@@ -348,16 +356,17 @@ private theorem rounds_kept {s out : p.State} {before changed noFull : Bool} {en
     (run : EgressRoundsAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp s before out changed ended noFull)
     (full : noFull = false → afterFull) (here : PublicTurnState p isIp s) (carried : Turn s) :
     PublicLoopState p isIp out ∧ Between out ∧
-      (noFull = true → ended = .quiet false → EndedByRound p isIp udpEmpty tcpIdle now Turn out) := by
+      (ended = .quiet false → EndedByRound p isIp udpEmpty tcpIdle now Turn out) := by
   induction run with
   | stop done =>
-    refine ⟨here.stop laws done, round_stop laws kept full here carried done, fun none once => ?_⟩
-    subst once none
+    refine ⟨here.stop laws done, round_stop laws kept full here carried done, fun once => ?_⟩
+    subst once
+    obtain rfl : noFull = true := by cases done; rfl
     exact ⟨_, _, _, here, carried, done⟩
   | next advanced _ ih =>
     obtain ⟨out, between, last⟩ := ih (fun later => full (by simp [later])) (here.next laws advanced)
       (round_next laws kept here carried advanced)
-    exact ⟨out, between, fun none => last (noFull_and.mpr none).2⟩
+    exact ⟨out, between, last⟩
 
 /-- A phase, by what holds after its first drain. -/
 private theorem phase_ends {start out : p.State} {before changed resume noFull : Bool}
@@ -371,25 +380,24 @@ private theorem phase_ends {start out : p.State} {before changed resume noFull :
       LowerDrain p.driver now start.ifaceState.stack start.dev before stack dev true after →
       Turn ⟨{ start.ifaceState with stack }, dev, start.sockets⟩) :
     PublicLoopState p isIp out ∧ Between out ∧
-      (noFull = true → resume = false → EndedByRound p isIp udpEmpty tcpIdle now Turn out) := by
+      (resume = false → LoopEnd p isIp udpEmpty tcpIdle now Between Turn out noFull) := by
   cases phase with
   | full lower ended settled =>
     exact ⟨((here.lower_drain laws lower).expire laws ended).settle laws settled,
-      settle_kept kept (fun _ => full rfl) (expired lower ended) settled, nofun⟩
+      settle_kept kept (fun _ => full rfl) (expired lower ended) settled, fun _ => .inr ⟨rfl, _, expired lower ended, settled⟩⟩
   | ready lower turns settled =>
     obtain ⟨there, between, last⟩ := rounds_kept laws kept turns full (here.drained laws lower) (drained lower)
-    refine ⟨there.settle laws settled, settle_kept kept (fun one => full ?_) between settled, fun none once => ?_⟩
+    refine ⟨there.settle laws settled, settle_kept kept (fun one => full ?_) between settled, fun once => ?_⟩
     · exact Bool.eq_false_iff.mpr fun none => by rw [one] at turns; cases turns.quiet none
-    · have quiet := turns.quiet none
-      rw [once] at quiet
-      rw [quiet] at settled
-      exact Library.ok_inj settled ▸ last none quiet
+    · cases ended with
+      | quiet => cases once; exact .inl (Library.ok_inj settled ▸ last rfl)
+      | full => exact .inr ⟨Bool.eq_false_iff.mpr fun none => (by cases turns.quiet none), _, between, settled⟩
 
 private theorem phase_kept {start out : p.State} {before changed resume noFull : Bool}
     (phase : EgressPhaseAnswered p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before out changed resume noFull)
     (full : noFull = false → afterFull) (here : PublicLoopState p isIp start) (carried : Between start) :
     PublicLoopState p isIp out ∧ Between out ∧
-      (noFull = true → resume = false → EndedByRound p isIp udpEmpty tcpIdle now Turn out) :=
+      (resume = false → LoopEnd p isIp udpEmpty tcpIdle now Between Turn out noFull) :=
   phase_ends laws kept phase full here (fun lower ended => kept.expire (LowerDrain.keeps laws kept.lower lower here carried) ended)
     (kept.drained here carried)
 
@@ -398,19 +406,19 @@ private theorem resume_kept {Between Turn : Bool → p.State → Prop} (kept : L
     {start out : p.State} {noFull : Bool} (run : EgressResumeAnswered p.driver now p.tcp p.udp isIp start out noFull)
     (full : noFull = false → afterFull) (here : PublicLoopState p isIp start) (carried : ∃ tcpIdle, Between tcpIdle start) :
     PublicLoopState p isIp out ∧ Between false out ∧
-      (noFull = true → EndedByRound p isIp false false now (Turn false) out) := by
+      LoopEnd p isIp false false now (Between false) (Turn false) out noFull := by
   induction run with
   | stop pulled phase =>
     obtain ⟨_, carried⟩ := carried
     obtain ⟨out, between, last⟩ := phase_kept laws (kept.phase _ _) phase full (here.pull_phase laws pulled)
       (kept.again here carried pulled)
-    exact ⟨out, between, fun none => last none rfl⟩
+    exact ⟨out, between, last rfl⟩
   | again pulled phase _ ih =>
     obtain ⟨_, carried⟩ := carried
     obtain ⟨mid, carried, _⟩ := phase_kept laws (kept.phase _ _) phase (fun one => full (by simp [one]))
       (here.pull_phase laws pulled) (kept.again here carried pulled)
     obtain ⟨out, between, last⟩ := ih (fun later => full (by simp [later])) mid ⟨_, carried⟩
-    exact ⟨out, between, fun none => last (noFull_and.mpr none).2⟩
+    exact ⟨out, between, last.imp_right (.imp_left fun full => by simp [full])⟩
 
 omit kept in
 private theorem loop_kept {start out : p.State} {before changed noFull : Bool}
@@ -419,17 +427,17 @@ private theorem loop_kept {start out : p.State} {before changed noFull : Bool}
     (kept : LoopCarries p isIp now Between Turn afterFull)
     (carried : ∀ tcpIdle, EgressQueueChoice p.tcp start udpEmpty tcpIdle → Between tcpIdle start) :
     PublicLoopState p isIp out ∧ (∃ tcpIdle, Between tcpIdle out) ∧
-      (noFull = true → ∃ leftOut tcpIdle, (leftOut = true → udpEmpty = true) ∧
-        EndedByRound p isIp leftOut tcpIdle now (Turn tcpIdle) out) := by
+      ∃ leftOut tcpIdle, (leftOut = true → udpEmpty = true) ∧
+        LoopEnd p isIp leftOut tcpIdle now (Between tcpIdle) (Turn tcpIdle) out noFull := by
   cases run with
   | once choice phase =>
     obtain ⟨out, between, last⟩ := phase_kept laws (kept.phase _ _) phase full here (carried _ choice)
-    exact ⟨out, ⟨_, between⟩, fun none => ⟨_, _, id, last none rfl⟩⟩
+    exact ⟨out, ⟨_, between⟩, _, _, id, last rfl⟩
   | resumed choice phase tail =>
     obtain ⟨mid, carried, _⟩ := phase_kept laws (kept.phase _ _) phase (fun one => full (by simp [one])) here
       (carried _ choice)
     obtain ⟨out, between, last⟩ := resume_kept laws kept tail (fun later => full (by simp [later])) mid ⟨_, carried⟩
-    exact ⟨out, ⟨_, between⟩, fun none => ⟨false, false, nofun, last (noFull_and.mpr none).2⟩⟩
+    exact ⟨out, ⟨_, between⟩, false, false, nofun, last.imp_right (.imp_left fun full => by simp [full])⟩
 
 omit kept in
 /-- **The last round of a loop in which no step answered Full**, with what the loop carried to it. A round that
@@ -441,7 +449,8 @@ theorem EgressLoopAnswered.last_round {start out : p.State} {before changed noFu
     (carried : ∀ tcpIdle, EgressQueueChoice p.tcp start udpEmpty tcpIdle → Between tcpIdle start) :
     PublicLoopState p isIp out ∧ ∃ leftOut tcpIdle, (leftOut = true → udpEmpty = true) ∧
       EndedByRound p isIp leftOut tcpIdle now (Turn tcpIdle) out :=
-  (loop_kept laws run (by simp [none]) here kept carried).imp_right fun last => last.2 none
+  let ⟨out, _, _, _, named, last⟩ := loop_kept laws run (by simp [none]) here kept carried
+  ⟨out, _, _, named, last.resolve_right (by simp [none])⟩
 
 omit kept in
 /-- What outlasts every step holds where the loop ends, a Full or not. -/
@@ -452,6 +461,17 @@ theorem EgressLoopAnswered.keeps {start out : p.State} {before changed noFull : 
     (carried : ∀ tcpIdle, EgressQueueChoice p.tcp start udpEmpty tcpIdle → Between tcpIdle start) :
     PublicLoopState p isIp out ∧ ∃ tcpIdle, Between tcpIdle out :=
   (loop_kept laws run (fun _ => trivial) here kept carried).imp_right And.left
+
+omit kept in
+/-- **How any loop ends**: by its last round, or with the device full. -/
+theorem EgressLoopAnswered.ends {start out : p.State} {before changed noFull : Bool}
+    (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
+    (here : PublicLoopState p isIp start) {Between Turn : Bool → p.State → Prop}
+    (kept : LoopCarries p isIp now Between Turn True)
+    (carried : ∀ tcpIdle, EgressQueueChoice p.tcp start udpEmpty tcpIdle → Between tcpIdle start) :
+    ∃ leftOut tcpIdle, LoopEnd p isIp leftOut tcpIdle now (Between tcpIdle) (Turn tcpIdle) out noFull :=
+  let ⟨_, _, _, _, _, last⟩ := loop_kept laws run (fun _ => trivial) here kept carried
+  ⟨_, _, last⟩
 
 omit kept in
 /-- What outlasts every step, and holds after each drain that goes on and each end of the reassemblies whatever held

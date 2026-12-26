@@ -144,8 +144,9 @@ theorem quiet {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
       rw [none] at member
       cases member
     | configuredReconfig6 =>
-      obtain ⟨-, -, -, step⟩ := step
-      rcases step with ⟨_, rfl, -⟩ | ⟨_, rfl, -⟩ <;> exact absurd below (List.cons_ne_nil _ _)
+      obtain ⟨-, -, -, -, step⟩ := step
+      rcases step with ⟨_, report, -⟩ | ⟨_, report, -⟩ <;>
+        rw [report] at below <;> exact absurd below (List.cons_ne_nil _ _)
 
 /-- An event that hands an IPv4 datagram back is IP's own rule for it. -/
 theorem handedBack {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {past : List Nat} {p : List UInt8}
@@ -223,9 +224,8 @@ theorem not_error4 {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRouted
   | evolved ev =>
     cases ev <;> simp only [wholeEvent, Option.some.injEq, reduceCtorEq] at known
     case configuredReconfig6 =>
-      obtain ⟨⟨-, -, -, step⟩, -, -⟩ := step
-      subst known
-      rcases step with ⟨_, step, -⟩ | ⟨_, step, -⟩ <;> cases step
+      obtain ⟨⟨-, -, -, -, step⟩, -, -⟩ := step
+      rcases step with ⟨_, report, -⟩ | ⟨_, report, -⟩ <;> rw [report] at known <;> cases known
     all_goals subst known; exact absurd above (List.cons_ne_nil _ _)
 
 /-- Nothing came to a host at rest: it stays at rest and sends nothing. -/

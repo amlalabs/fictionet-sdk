@@ -190,7 +190,7 @@ theorem row_takes_text (lwE : PoolProofs.Lawful eR eM) {key : Std.Array U8 32#us
   obtain ⟨ticked, handled, tick, rfl, ended, _⟩ := ticks_first run
   rcases row_ticked lwE timed tick with closed | ⟨_, kept⟩
   · obtain rfl := ended closed
-    exact .inl ⟨closed, row_ticked_empty tick⟩
+    exact .inl ⟨closed, (row_ticked_empty tick :)⟩
   have state := kept.state ▸ takes.state
   have takes := takes.kept kept
   have text := text.kept kept

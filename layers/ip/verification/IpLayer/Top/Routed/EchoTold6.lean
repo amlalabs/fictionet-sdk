@@ -182,12 +182,12 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
       answer := fun now _ => allowed now (.inr ⟨rfl, rfl, why.imp_left (·.1)⟩), alone := nofun, sent := by simp
       discarded := fun _ => .inr reason, replied := nofun, unsent := nofun, refused := nofun
       silent := fun asked => iff_of_true rfl ?_ }⟩
-    rcases reason with zero | ⟨many, rfl⟩
+    rcases reason with zero | ⟨many, none_⟩
     case inl => exact .inr (.inl zero)
     refine .inr (.inr (.inr (.inr (.inr ⟨many, ?_⟩))))
     rintro ⟨a, held⟩
-    change taken.names6 (natBytes 16 a.toNat) = true at held
-    obtain ⟨d, some_, -⟩ := (Option.any_eq_true ..).mp held
+    have named := (Bool.or_eq_true_iff.mp held).resolve_left fun own => no_own_unicast6 c e4 none_ g4 g6 ⟨a, own⟩
+    obtain ⟨d, some_, -⟩ := (Option.any_eq_true ..).mp named
     obtain ⟨rfl, takes⟩ := asked.taken d some_
     simp only [unicastSource6, Bool.and_eq_true, bne_iff_ne, ne_eq] at takes
     rw [to_, multicast6_natBytes _ (u128_lt _)] at many

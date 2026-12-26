@@ -1,0 +1,41 @@
+import StackProofs.Top.Glue.PollNetTraceTcpLeftOnly
+import TcpLayer.Top.Wake.TextStood
+
+/-! # TCP's relation since a step began
+
+`TcpSinceRel` is TCP's relation where a step began at the host `start` and the log `began`: text that waited all along
+still counts its wait from where it did there (`TcpTop.TextStood`). Every call of the layer keeps it. -/
+
+open Aeneas Aeneas.Std Result fictionet_core
+open Machines Machines.Calls
+open TcpLayerTopJoin (TcpSettleEv LayerEvSettle)
+open TcpProtoSpec.HostCalls (tcpBack tcpArrivalEvidence)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
+  {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : fictionet_layer_tcp.memory.Config}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {start : fictionet_layer_tcp.Tcp TM B G C O} {began : List TcpSettleEv}
+
+/-- TCP's relation, and text that waited since the host was `start` at the log `began` counts its wait as there. -/
+def TcpSinceRel (mem : fictionet_layer_tcp.memory.Memory TM B G C O) (laws : TcpLayerTopInv.TcpStorageLaws mem)
+    (config : fictionet_layer_tcp.memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (deviceMtu : U32) (start : fictionet_layer_tcp.Tcp TM B G C O) (began : List TcpSettleEv)
+    (host : fictionet_layer_tcp.Tcp TM B G C O) (log : List TcpSettleEv) (events : List LayerEvSettle) : Prop :=
+  TcpLeftRel mem laws config key cookieKey deviceMtu host log events ∧
+    TcpTop.TextStood mem laws config key cookieKey deviceMtu start began host log
+
+theorem tcp_since_meets_rfc :
+    MeetsRfc (TcpLayerTopInv.tcpTakes mem) (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu)
+      (TcpTop.tcpForm config key cookieKey deviceMtu) TcpLayerTopJoin.tcpReadingWithSettle
+      TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True)
+      (TcpSinceRel mem laws config key cookieKey deviceMtu start began)
+      (arrivalEvidence := some (tcpArrivalEvidence deviceMtu)) :=
+  tcp_left_meets_rfc.restrict_log (TcpTop.text_stood_keeps fun rel => rel.1)
+
+#print axioms tcp_since_meets_rfc
+
+end StackGlue.Poll

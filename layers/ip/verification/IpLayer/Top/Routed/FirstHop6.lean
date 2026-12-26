@@ -126,10 +126,10 @@ theorem RoutedPaths.first_hop6 {c : Config} {redirect : Option (U32 × U32 × U8
           (by simp [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, zero]) (never _) (legal6 ..)
 
 /-- A host with no IPv6 address holds none to send from. -/
-theorem no_own_unicast6 (c : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) :
-    ¬ ∃ a, (nodeAddresses (hostOf c e4 ⟨[], []⟩ g4 g6)).ownUnicast a := by
+theorem no_own_unicast6 (c : Config) (e4 : List Cidr4) {e6 : Addresses6} (none_ : e6.held = []) (g4 : List U32)
+    (g6 : List U128) : ¬ ∃ a, (nodeAddresses (hostOf c e4 e6 g4 g6)).ownUnicast a := by
   rintro ⟨a, own⟩
-  simp [nodeAddresses, hostOf, RfcFormIpReading.ipHostOf] at own
+  simp [nodeAddresses, hostOf, RfcFormIpReading.ipHostOf, none_] at own
 
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
     {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}

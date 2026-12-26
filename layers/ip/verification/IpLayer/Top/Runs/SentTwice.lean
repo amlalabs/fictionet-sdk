@@ -28,7 +28,7 @@ theorem counted_refuses_twice (counter : BitVec 32 → BitVec 32 → Nat → Nat
   simp at between
 
 /-- A host at 192.0.2.2 with the router 192.0.2.1. -/
-def oneHost : Hosts := ⟨fun _ _ _ _ _ => gwCfg, ⟨[], [], none, none⟩, none, false, 0⟩
+def oneHost : Hosts := ⟨fun _ _ _ _ _ => gwCfg, ⟨[], [], none, none⟩, none, false, 0, 4⟩
 
 /-- It before it sent anything. -/
 def before : State :=
@@ -62,14 +62,16 @@ theorem sends_step (ch : Choices) (now : Nat) {q : State}
     (none_ : q.sent4 = []) :
     HostStep oneHost ch q (sends now)
       { q with paths := afterNonLoopPaths, sent4 := [(now, 120000, nonLoopDatagram)] } := by
-  have sendable : Ipv4Sendable gwCfg q.paths 0 nonLoopReq peerIp4 nonLoopDatagram afterNonLoopPaths false := by
+  have remote : direct gwCfg false nonLoopReq.source nonLoopReq.destination = false := by decide +kernel
+  have legal : LinkBroadcastLegal gwCfg (sendKey nonLoopReq) peerIp4 := by decide +kernel
+  have sendable : Ipv4Sendable (oneHost.now q) q.paths 0 nonLoopReq peerIp4 nonLoopDatagram
+      afterNonLoopPaths false := by
     refine ⟨nonLoop_built, ?_, ?_, fun _ => by decide +kernel⟩
     · rcases paths with is | is <;> rw [is]
-      · refine .byDefault peerIp4 (by decide +kernel) ?_ (by decide +kernel) ?_ (by decide +kernel)
+      · refine .byDefault peerIp4 remote ?_ (show peerIp4 ∈ defaultGateways gwCfg false by decide +kernel) ?_ legal
         · intro e he; simp [HostPaths.route, emptyPaths] at he
         · rintro ⟨-, h, -⟩; simp [emptyPaths] at h
-      · refine .cached ⟨sendKey nonLoopReq, peerIp4⟩ (by decide +kernel) (by simp [HostPaths.route, afterNonLoopPaths])
-          ?_ (by decide +kernel)
+      · refine .cached ⟨sendKey nonLoopReq, peerIp4⟩ remote (by simp [HostPaths.route, afterNonLoopPaths]) ?_ legal
         rintro ⟨-, h, -⟩; simp [afterNonLoopPaths] at h
     · rcases paths with is | is <;> rw [is] <;>
         exact ⟨rfl, rfl, rfl, fun e he => by simp [afterNonLoopPaths] at he; exact .inr he,
@@ -89,7 +91,7 @@ theorem sends_step (ch : Choices) (now : Nat) {q : State}
 
 theorem before_starts : State.Initial before ∧ oneHost.Start before := by
   refine ⟨⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by decide, by decide, rfl, rfl, rfl, rfl⟩,
-    rfl, rfl, rfl, rfl⟩
+    rfl, rfl, rfl, rfl, rfl⟩
 
 theorem first_any (ch : Choices) : HostStepAnyIds4 oneHost ch before (sends 0) (after [0]) :=
   ⟨_, sends_step ch 0 (.inl rfl) rfl rfl, rfl⟩

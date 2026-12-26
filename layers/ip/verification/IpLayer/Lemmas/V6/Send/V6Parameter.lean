@@ -86,12 +86,12 @@ theorem v6_parameter_routed
     intro h' run core last owes size limit why quiet
     refine ⟨h', none, { run, core, size, last := by omega, owes := by simpa using owes, limit := by simpa using limit
                         sent := nofun, quiet := fun _ => quiet, step := ⟨?_, rfl⟩ }⟩
-    rcases why with forbidden | rate | rfl | noHop
+    rcases why with forbidden | rate | none_ | noHop
     · exact .inl ⟨haddr, none, ⟨herr, by decide, by decide, hpast_le, limited,
         .inr (.inl (by rw [exception]; exact forbidden))⟩, trivial⟩
     · exact .inl ⟨haddr, none, ⟨herr, by decide, by decide, hpast_le, limited,
         .inr (.inr (by simpa [ipChoices, RfcFormIpReading.ipHostChoices, List.map_append] using rate))⟩, trivial⟩
-    · exact .inr ⟨rfl, haddr, .inl (no_own_unicast6 c e4 g4 g6)⟩
+    · exact .inr ⟨rfl, haddr, .inl (no_own_unicast6 c e4 none_ g4 g6)⟩
     · exact .inr ⟨rfl, haddr, .inr noHop⟩
   rcases v6_parameter_call mem s.host now cast p problem h40 hv6 (cast != .Unicast) false with
     ⟨carries, run⟩ | ⟨carries, inv, hinv_40, hinv_w, call⟩
@@ -175,8 +175,7 @@ theorem v6_parameter_routed
     · have no : Icmp6ErrorForbidden a false := .inr (.inr (.inl ⟨rfl, group.imp_right fun other => by
         show (cast != .Unicast) = true; simpa using other⟩))
       exact .inl (silent (.inl (by rw [show problem.group = false from plain]; exact no)) quiet)
-    · subst none_
-      exact .inl (silent (.inr (.inr (.inl rfl))) quiet)
+    · exact .inl (silent (.inr (.inr (.inl none_))) quiet)
     · obtain rfl : src_ = source := UScalar.eq_of_val_eq (by rw [hsrc_v, source_val])
       by_cases rate : Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100))
       swap

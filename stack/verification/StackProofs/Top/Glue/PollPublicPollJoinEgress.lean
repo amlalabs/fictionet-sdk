@@ -97,7 +97,7 @@ private theorem pull_quiet {start : p.State} {tick : U64} {next : p.UdpTable}
 private theorem settle_sent {start out : p.State} {ended : EgressEnd} (run : ended.settle p.tcp start = ok out)
     {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
     PublicSent (told := SocketsMarked out.sockets) p now start out m (PublicNoSteps p) (PublicInLoop p isIp out) := by
-  obtain rfl | ⟨_, _, waits, rfl⟩ := EgressEnd.settle_cases run
+  obtain ⟨-, rfl⟩ | ⟨_, _, waits, rfl⟩ := EgressEnd.settle_cases run
   · exact .quiet (PublicPollMade.still at_ here)
   · exact .quiet ((PublicPollRan.madeNone at_ (laws.textWaits waits m at_ here.synced)).weaken (fun _ h => h)
       fun _ base _ synced => ⟨synced, by rw [base]; exact here.medium⟩)

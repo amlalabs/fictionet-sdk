@@ -1,9 +1,8 @@
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
-import IpLayer.Lemmas.V4.EndSlot
-import IpLayer.Lemmas.V6.EndSlot
+import IpLayer.Lemmas.SpecFields.FragEvent4
 import IpLayer.Step.Send
 import IpLayer.Step.V4.Refused
-import IpLayer.Step.V6.Icmp
+import IpLayer.Lemmas.V6.Reasm.ReasmNotAccOfDecodeErr
 import IpLayer.Lemmas.SpecFields.HostState
 import IpLayer.Lemmas.SpecFields.StepArrive
 import IpLayer.Lemmas.SpecFields.StepPaths
@@ -105,10 +104,9 @@ theorem runs_reasm_first_le_latest (H : Whole.Hosts) (ch : Whole.Choices) :
         rw [latest_append, latest_singleton_some _ _ now rfl]; exact Nat.le_max_right _ _
       rcases hf.next_state with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
         rw [hq1] at hmem
-        simp only [List.mem_append, List.mem_singleton] at hmem
-        rcases hmem with hmf | rfl
-        · exact le_trans (ih kr (List.mem_filter.mp hmf).1) hle_prev
-        · rcases hf.entry with ⟨_, rfl⟩ | ⟨r0, hm0, _, _, rfl⟩
+        rcases Whole.mem_keep hmem with hmf | rfl
+        · exact le_trans (ih kr hmf) hle_prev
+        · rcases hf.entry with ⟨_, _, rfl⟩ | ⟨r0, hm0, _, _, rfl⟩
           · exact hnow_le
           · exact le_trans (ih (_, r0) hm0) hle_prev)
     | frag6 now p g pos fld =>
@@ -118,10 +116,9 @@ theorem runs_reasm_first_le_latest (H : Whole.Hosts) (ch : Whole.Choices) :
         rw [latest_append, latest_singleton_some _ _ now rfl]; exact Nat.le_max_right _ _
       rcases hf.next_state with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
         rw [hq1] at hmem
-        simp only [List.mem_append, List.mem_singleton] at hmem
-        rcases hmem with hmf | rfl
-        · exact le_trans (ih kr (List.mem_filter.mp hmf).1) hle_prev
-        · rcases hf.entry with ⟨_, rfl⟩ | ⟨r0, hm0, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩
+        rcases Whole.mem_keep hmem with hmf | rfl
+        · exact le_trans (ih kr hmf) hle_prev
+        · rcases hf.entry with ⟨_, _, rfl⟩ | ⟨r0, hm0, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩
           · exact hnow_le
           · exact le_trans (ih (_, r0) hm0) hle_prev
           · exact le_trans (ih (_, r0) hm0) hle_prev)
@@ -135,10 +132,9 @@ theorem runs_reasm_first_le_latest (H : Whole.Hosts) (ch : Whole.Choices) :
         fun e inside => ih e (List.mem_filter.mp inside).1
       rcases hf.next_state with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
         rw [hq1] at hmem
-        simp only [List.mem_append, List.mem_singleton] at hmem
-        rcases hmem with hmf | rfl
-        · exact le_trans (before kr (List.mem_filter.mp hmf).1) hle_prev
-        · rcases hf.entry with ⟨_, rfl⟩ | ⟨r0, hm0, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩
+        rcases Whole.mem_keep hmem with hmf | rfl
+        · exact le_trans (before kr hmf) hle_prev
+        · rcases hf.entry with ⟨_, _, rfl⟩ | ⟨r0, hm0, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩
           · exact hnow_le
           · exact le_trans (before (_, r0) hm0) hle_prev
           · exact le_trans (before (_, r0) hm0) hle_prev)
@@ -177,14 +173,8 @@ theorem runs_reasm_first_le_latest (H : Whole.Hosts) (ch : Whole.Choices) :
     | expireReasm6 _ _ _ =>
       obtain ⟨_, hf⟩ := step_expire_reasm6_facts hstep
       intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr (List.mem_filter.mp hm).1) hle_prev
-    | dropFull4 _ _ _ =>
-      have hf := step_drop_full4_facts hstep
-      intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr hm) hle_prev
     | recv4 _ _ _ =>
       have hf := step_recv4_facts hstep
-      intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr hm) hle_prev
-    | dropFull6 _ _ _ =>
-      obtain ⟨_, hf⟩ := step_drop_full6_facts hstep
       intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr hm) hle_prev
     | recv6 _ _ _ =>
       have hf := step_recv6_facts hstep

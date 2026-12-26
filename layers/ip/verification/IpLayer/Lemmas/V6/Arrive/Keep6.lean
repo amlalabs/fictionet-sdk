@@ -34,27 +34,19 @@ structure Ready6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (tables :
   unexpired : ∀ entry, (k, entry) ∈ q.reasm → t < entry.deadline
   none_due : (∀ entry, (k, entry) ∉ q.reasm) → q.slots ≤ q.reasm.length → ∀ e ∈ q.reasm, t < e.2.deadline
 
-/-- No slot: nothing changes. -/
+/-- No slot: the datagram is abandoned and nothing changes. -/
 private theorem Ready6.no_slot (ready : Ready6 mem tables q t r (keyOf (gatherKey h f)))
     (a : Arrived6 host p h at_f f start from_ data)
-    (none_ : (∃ entry, (keyOf (gatherKey h f), entry) ∈ q.reasm ∧ entry.abandoned = true) ∨
-      (∀ entry, (keyOf (gatherKey h f), entry) ∉ q.reasm) ∧ r.count.val ≤ q.reasm.length) :
+    (none_ : ∃ entry, (keyOf (gatherKey h f), entry) ∈ q.reasm ∧ entry.abandoned = true) :
     Keeps6 mem tables host q t (wire p.val) group at_f.val h.field.val r none r := by
   have table := ready.table
   have unexpired := ready.unexpired
-  have none_due := ready.none_due
-  rw [a.piece.key_eq] at none_ unexpired none_due
-  rcases frag6_no_slot (ch := ipChoices) (group := group) ready.free a.well a.addressed a.walk a.queueable table.inv.pairwise
-      unexpired ready.unfinished (none_.imp_right fun ⟨absent, full⟩ =>
-        ⟨absent, ready.slots ▸ full, none_due absent (ready.slots ▸ full)⟩) with
-    dropped | ⟨_, entries, same, distinct, step⟩
-  · exact .full dropped
-  · exact .waits step
-      { inv := table.inv.reordered same distinct, none_held := table.none_held
-        stored := fun k entry member => table.stored k entry ((same _).mp member)
-        sound := fun e member => table.sound e ((same e).mp member)
-        count := rfl, data_max := rfl, added := fun e member => .inl ((same e).mp member) }
-      fun e member => ready.unfinished e ((same e).mp member)
+  rw [a.piece.key_eq] at none_ unexpired
+  have step := frag6_no_slot (ch := ipChoices) (group := group) ready.free a.well a.addressed a.walk a.queueable
+    table.inv.pairwise unexpired ready.unfinished none_
+  exact .waits step
+    { table with count := rfl, data_max := rfl, added := fun _ member => .inl member }
+    ready.unfinished
 
 /-- A slot: it gathers the datagram's fragments, kept or none yet. -/
 private theorem Ready6.slot (native : protocolConfig6 host = protocolConfig6 tables)
@@ -76,14 +68,34 @@ private theorem Ready6.slot (native : protocolConfig6 host = protocolConfig6 tab
   rw [key_eq, time, ← lasts] at cases_
   have member := gathers.mem
   have unexpired := ready.unexpired
-  rw [key_eq] at member unexpired
-  obtain ⟨others, old, -, takes, whole⟩ := Whole.frag6_event (ch := ipChoices) (group := group) rfl ready.free a.well
-    a.addressed a.walk a.queueable before base member waits cases_ unexpired
-  refine ⟨before, slots, octets, base, native, ready.table, ready.free, ready.unfinished, key_eq, rfl, ?_, post.count, post.data_max,
+  have none_due := ready.none_due
+  rw [key_eq] at member unexpired none_due
+  have hcases : Whole.SlotTable4 host q
+      (.v6 (source6 (wire p.val)) (destination6 (wire p.val)) (fragId (wire p.val) at_f.val)) t before := by
+    rcases cases_ with h1 | ⟨hfresh, hbefore⟩
+    · exact .inl h1
+    · refine .inr ⟨hfresh, none_due hfresh, ?_⟩
+      rw [ready.slots]; exact hbefore
+  obtain ⟨-, -, old, -, takes, whole⟩ := Whole.frag6_event (ch := ipChoices) (group := group) rfl ready.free a.well
+    a.addressed a.walk a.queueable before base member waits hcases unexpired
+  refine ⟨before, slots, octets, base, native, ready.table, ready.free, ready.unfinished, key_eq, rfl, ?_,
+    fun r' => by rw [key_eq]; exact Whole.keep_eq_map hcases r', ?_, post.count, post.data_max,
     post.holding, fun _ => gathers.slot_matches, ?_, ?_, fun over => ?_, fun apart => ?_⟩
-  · exact ⟨rfl, rfl, inv, slices, by rw [post.count]; exact inside, fun _ => ⟨gathers.phase_gathering, gathers.key_eq⟩,
-      by rw [key_eq]; exact others, fun e there => by simpa using (List.mem_filter.mp there).2,
-      pairwise_filter ready.table.inv.pairwise _⟩
+  · exact ⟨rfl, rfl, inv, slices, by rw [post.count]; exact inside, fun _ => ⟨gathers.phase_gathering, gathers.key_eq⟩, rfl⟩
+  · intro e he
+    have hne : e.1 ≠ keyOf (gatherKey h f) := of_decide_eq_true (List.mem_filter.mp he).2
+    have hmem : e ∈ before := (List.mem_filter.mp he).1
+    rcases hcases with ⟨rfl, _⟩ | ⟨_, _, hbefore⟩
+    · exact hmem
+    · rw [hbefore] at hmem
+      rcases List.mem_append.mp hmem with h1 | h1
+      · split_ifs at h1
+        · cases hq : q.reasm with
+          | nil => simp [hq] at h1
+          | cons _ _ => exact List.mem_cons_of_mem _ (by simpa [hq] using h1)
+        · exact h1
+      · rw [List.mem_singleton.mp h1] at hne
+        exact absurd key_eq.symm hne
   · rw [key_eq]
     rcases old with old | rfl
     · exact ready.table.stored _ _ old ⟨_, _, _, rfl⟩
@@ -128,7 +140,7 @@ private theorem Joining6.keeps {before : List (Key × Reassembly)} {slots : Slic
       fun yes => by cases over.mpr yes
     rcases j.fits a heads apart room within post with
       ⟨r2, run, next, unfit⟩ | ⟨r2, slots2, octets2, end_, total, ecn, reach, end_val, fits, filled⟩
-    · exact ⟨false, r2, post.ok_eq, run, (j.joins apart).ends j.free j.key_eq unfit j.free_slot next⟩
+    · exact ⟨false, r2, post.ok_eq, run, (j.joins apart).ends j.free j.key_eq unfit (j.rest_keep _) next⟩
     · obtain ⟨whole, r3, run, keeps⟩ := j.filled a heads apart within end_val room fits filled
       exact ⟨whole, r3, post.ok_eq, run, keeps⟩
 

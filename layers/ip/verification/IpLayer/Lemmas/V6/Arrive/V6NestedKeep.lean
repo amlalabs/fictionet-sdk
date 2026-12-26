@@ -123,10 +123,10 @@ theorem v6_nested_dropped (kept : DataKept mem r r1) (freed : reasm.Reassembly.f
     (by rw [kept.data_max]; exact why), bind_ok, freed]
 
 /-- Its data, brought from its freed slot into the slot of its own datagram, is placed there. -/
-theorem nested_placed (wf : ReasmWf mem r) (kept : DataKept mem r r1) (memory : r2.memory = r1.memory)
-    (data_max : r2.data_max = r1.data_max) (inside : i.val < r.count.val) (used : IpLayerMoves.SlotUsed mem r.slots i.val)
-    (unit : reasm.Reassembly.unit mem r i = ok whole) (reads : GatherReads whole h at_f f start from_ data)
-    (some_ : 0 < data.length) (room : start.val + data.length ≤ r.data_max.val) :
+theorem nested_placed (wf : ReasmWf mem r) (kept : DataKept mem r r2) (inside : i.val < r.count.val)
+    (used : IpLayerMoves.SlotUsed mem r.slots i.val) (unit : reasm.Reassembly.unit mem r i = ok whole)
+    (reads : GatherReads whole h at_f f start from_ data) (some_ : 0 < data.length)
+    (room : start.val + data.length ≤ r.data_max.val) :
     ∃ pos, reasm.Reassembly.position mem r i from_ = ok pos ∧
       (to_.val < r.count.val → reasm.Reassembly.bring mem r2 to_ start pos (Slice.len data) =
         reasm.Reassembly.place mem r2 to_ start data .Refused) := by
@@ -158,9 +158,9 @@ theorem nested_placed (wf : ReasmWf mem r) (kept : DataKept mem r r1) (memory : 
   obtain ⟨bs2, memory2, size2, same2⟩ := kept.octets bs slices.memory_ref
   refine ⟨pos, pos_run, fun to_in => ?_⟩
   have there := ends_in to_.val to_in
-  exact bring_eq_place wf.laws.2 r2 to_ start pos data bs2 (by rw [memory]; exact memory2) some_
-    (by rw [data_max, kept.data_max]; exact wf.dataMaxBound) (by unfold slotBlocksOff at here; omega)
-    (by rw [data_max, kept.data_max]; unfold slotBlocksOff at there; omega) fun j below => by
+  exact bring_eq_place wf.laws.2 r2 to_ start pos data bs2 memory2 some_
+    (by rw [kept.data_max]; exact wf.dataMaxBound) (by unfold slotBlocksOff at here; omega)
+    (by rw [kept.data_max]; unfold slotBlocksOff at there; omega) fun j below => by
     rw [same2 i.val (pos.val + j) (by omega) (by unfold slotBlocksOff; omega), ← held j (by omega), value,
       List.getElem?_slice from_.val h.end.val j whole.val ⟨by simpa [Slice.length] using within, by omega⟩]
 
@@ -206,23 +206,23 @@ theorem v6_nested_kept (laws : MemLaws mem) (wf : ReasmWf mem r) (wf1 : ReasmWf 
     exact UScalar.eq_of_val_eq (by omega)
   have same_host : ({ s1.host with now := now } : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) = s1.host := by
     rw [← at_now]
-  obtain ⟨_, kept1⟩ := expire_key_kept wf1 expired
-  obtain ⟨same_memory, count2, data_max2⟩ := slot_for_kept found
-  have all : DataKept mem r s1.reasm := kept.trans kept1
+  obtain ⟨wf_s1, kept1⟩ := expire_key_kept wf1 expired
+  have kept2 := slot_for_kept wf_s1 found
+  have all : DataKept mem r r2 := (kept.trans kept1).trans kept2
   have within : to_.val ≤ s1.reasm.count.val := by
     have found : v4.slot_for mem s1.reasm (gatherKey h f) now
         (IpLayerMoves.slotTimeout 0#u64 (gatherKey h f).version) = ok (to_, r2) := by
       simpa only [IpLayerMoves.slotTimeout, v6.REASSEMBLY_MS] using found
     exact (IpLayerMoves.v4_slot_for_slots laws found).within
-  obtain ⟨pos, at_, placed⟩ := nested_placed wf all same_memory data_max2 inside used unit reads some_ room (to_ := to_)
+  obtain ⟨pos, at_, placed⟩ := nested_placed wf all inside used unit reads some_ room (to_ := to_)
   rw [v6_keep_run (cast := cast) (s := { s with reasm := r1 }) reads some_ near
       (by dsimp only; rw [kept.data_max]; exact room) (by dsimp only; rw [clock]; exact ite_self _) expired found heads,
     same_host, v6_nested_run freed unit reads some_ near room expired found at_ heads]
   by_cases full : to_ = r2.count
   · rw [ite_eq_left full, ite_eq_left full]
   have apart : to_.val ≠ r2.count.val := fun same => full (UScalar.eq_of_val_eq same)
-  rw [count2] at apart
-  rw [ite_eq_right full, ite_eq_right full, placed (by rw [← all.count]; omega)]
+  rw [kept2.count] at apart
+  rw [ite_eq_right full, ite_eq_right full, placed (by rw [← (kept.trans kept1).count]; omega)]
 
 /-- A packet put together that is a fragment itself is kept from its freed slot as the same fragment is that comes
 whole. -/

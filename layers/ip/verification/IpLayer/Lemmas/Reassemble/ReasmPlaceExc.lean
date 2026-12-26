@@ -538,7 +538,7 @@ theorem reasm_keep_headers_spec
     { r with memory := backB bs', slots := backS ss' }
   have hwf' : ReasmWf mem r' := by
     refine hwf.with_memory_slots hsl ss' bs'
-        ?slotsRef ?memoryRef ?countLe ?memoryFit ?slotWf ?heldIff ?keysDistinct
+        ?slotsRef ?memoryRef ?countLe ?memoryFit ?slotWf ?heldIff ?keysDistinct ?turnsValid
     case slotsRef => exact hss'_ref
     case memoryRef => exact hbs'_ref
     case countLe => rw [hss'_len]; exact hcnt
@@ -589,6 +589,13 @@ theorem reasm_keep_headers_spec
         · rw [List.getElem_set_ne (Ne.symm hiidx)] at hacti ⊢
           rw [List.getElem_set_ne (Ne.symm hjidx)] at hactj ⊢
           exact huniq i j hi hj hne hacti hactj
+    case turnsValid =>
+      refine hsl.turns_valid.of_same (by simp only [Slice.length] at *; omega) fun i hi hl hl' => ?_
+      rw [show ss'.val[i]'hl' = (ss.val.set idx.val newSl)[i]'(by rw [← hss'_val]; exact hl') by
+        simp only [hss'_val]]
+      by_cases heq : i = idx.val
+      · subst heq; rw [List.getElem_set_self]; show sl.turn = _; exact congrArg reasm.Slot.turn hslv
+      · rw [List.getElem_set_ne (Ne.symm heq)]
   refine ⟨r', { ok_eq := ?_, wf := hwf', count_eq := rfl, data_max_eq := rfl, holding_eq := rfl,
                 earliest_eq := rfl, slices_after := ?_ }⟩
   · unfold reasm.Reassembly.keep_headers

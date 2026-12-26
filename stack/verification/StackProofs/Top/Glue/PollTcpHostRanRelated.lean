@@ -9,6 +9,7 @@ import TcpLayer.Top.Join.RowsHeldRel
 import TcpLayer.Top.Join.ResolutionSettleMeets
 import TcpLayer.Top.Join.InPlace.Send
 import TcpLayer.Top.Join.InPlace.Receive
+import TcpLayer.Top.Wake.TextStood
 import StackProofs.Top.Glue.PollTcpRowsAgree
 import LayerOnTime
 
@@ -98,40 +99,61 @@ theorem CallsOnRecord.cons {next : fictionet_layer_tcp.Tcp TM B G C O} {question
   sends := by rw [TcpLayerTopJoin.project_append]; exact sends.append rest.sends
 
 /-- The relation after the calls, with the steps they added to TCP's log: none for no call. A log that went
-on from `from_` on the clock at `now` still does after them. `CallsOnRecord` says what the calls put on record. -/
+on from `from_` on the clock at `now` still does after them. `CallsOnRecord` says what the calls put on record, and
+text that waited through them counts its wait as before. -/
 theorem TcpHostRan.stepped (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
     (live : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log events) :
     ∃ steps, TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu last (log ++ steps)
         (events ++ tcpHostEvents calls) ∧ (calls = [] → steps = []) ∧ CallsOnRecord log calls steps ∧
+      TcpTop.TextStood mem laws config key cookieKey deviceMtu host log last (log ++ steps) ∧
       (∀ from_,
         Stamped (TcpLayerTopJoin.openResolutionFormWithSettle config deviceMtu key cookieKey) from_ now log →
         Stamped (TcpLayerTopJoin.openResolutionFormWithSettle config deviceMtu key cookieKey) from_ now
           (log ++ steps)) := by
   induction ran generalizing log events with
   | nil host =>
-    exact ⟨[], by simpa [tcpHostEvents] using live, fun _ => rfl, .nil,
+    exact ⟨[], by simpa [tcpHostEvents] using live, fun _ => rfl, .nil, .later .refl [],
       fun _ so_far => by simpa using so_far⟩
   | call admitted _ ran _ ih =>
     obtain ⟨after, at', onTime⟩ := TcpTop.TcpRel.host_steps live admitted ran
-    obtain ⟨steps, done, _, onRecord, stamped⟩ := ih after
+    obtain ⟨steps, done, _, onRecord, stood, stamped⟩ := ih after
     exact ⟨_ ++ steps, by simpa [tcpHostEvents, List.append_assoc] using done, nofun,
       .cons live after (fun _ _ _ _ _ _ _ _ asked answered => by
-        subst asked answered; exact .of_open live after (TcpTop.open_active_ran ran)) (TcpTop.hostSteps_onlyAborts ..) onRecord,
+        subst asked answered; exact .of_open live after (TcpTop.open_active_ran ran))
+        (TcpTop.hostSteps_onlyAborts ..) onRecord,
+      by simpa only [List.append_assoc] using ((TcpTop.TextStood.of_call (fun rel' timed => timed.of_host_call live ran rel')
+        fun rel' waited from_ => from_.of_host_call live ran rel' waited).later _).trans after stood,
       fun from_ so_far => by
         simpa only [List.append_assoc] using stamped from_ (so_far.grow at' onTime)⟩
-  | rows same _ ih => exact ih (openResolutionRelWithSettle_of_rowsAgree same live)
-  | room held _ ih => exact ih (live.of_rowsHeld held)
+  | rows same _ ih =>
+    have after := openResolutionRelWithSettle_of_rowsAgree same live
+    obtain ⟨steps, done, none_, onRecord, stood, stamped⟩ := ih after
+    exact ⟨steps, done, none_, onRecord,
+      .trans (.of_call (fun _ timed => timed.of_rows_agree same)
+        fun _ _ from_ => from_.of_rows_agree same) after stood, stamped⟩
+  | room held _ ih =>
+    obtain ⟨steps, done, none_, onRecord, stood, stamped⟩ := ih (live.of_rowsHeld held)
+    exact ⟨steps, done, none_, onRecord,
+      .trans (.of_call (fun _ timed => timed.of_rows_held held)
+        fun _ _ from_ => from_.of_rows_held held) (live.of_rowsHeld held) stood, stamped⟩
   | sent place owned ran written _ ih =>
-    obtain ⟨_, after, at', onTime, sends⟩ := TcpLayerTopJoin.send_in_place_open _ _ live place owned ran written
-    obtain ⟨steps, done, _, onRecord, stamped⟩ := ih after
+    obtain ⟨es, after, at', onTime, sends⟩ := TcpLayerTopJoin.send_in_place_open _ _ live place owned ran written
+    obtain ⟨steps, done, _, onRecord, stood, stamped⟩ := ih after
     exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, .cons live after nofun sends onRecord,
+      by simpa only [List.append_assoc] using ((TcpTop.TextStood.of_call
+        (fun rel' timed => timed.of_send_in_place live place ran rfl
+          (fun on => (Bool.or_eq_true ..).mpr (.inl on)) (fun _ _ on => (Bool.or_eq_true ..).mpr (.inr on)) rel') fun rel' waited from_ =>
+        from_.of_send_in_place live place ran rfl rel' waited).later es).trans after stood,
       fun from_ so_far => by
         simpa only [List.append_assoc] using stamped from_ (so_far.grow at' onTime)⟩
   | received place owned some_ held consumed _ ih =>
-    obtain ⟨_, after, at', onTime, sends⟩ :=
+    obtain ⟨es, after, at', onTime, sends⟩ :=
       TcpLayerTopJoin.consume_in_place_open _ live _ place owned some_ held consumed
-    obtain ⟨steps, done, _, onRecord, stamped⟩ := ih after
+    obtain ⟨steps, done, _, onRecord, stood, stamped⟩ := ih after
     exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done, nofun, .cons live after nofun sends onRecord,
+      by simpa only [List.append_assoc] using ((TcpTop.TextStood.of_call
+        (fun rel' timed => timed.of_consume_in_place live place consumed rfl id rel') fun rel' waited from_ =>
+        from_.of_consume_in_place live place consumed rfl rel' waited).later es).trans after stood,
       fun from_ so_far => by
         simpa only [List.append_assoc] using stamped from_ (so_far.grow at' onTime)⟩
 

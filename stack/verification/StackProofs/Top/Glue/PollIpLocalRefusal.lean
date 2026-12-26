@@ -67,14 +67,14 @@ theorem ip_local_refusal {c : fictionet_layer_ip.Config} {st st' : IpEvolvedStat
     obtain ⟨step, -⟩ := step
     cases e with
     | normal e =>
-      obtain ⟨⟨-, _, step, -⟩, -⟩ := step
+      obtain ⟨⟨-, _, ⟨⟨_, step, -⟩, -⟩, -⟩, -⟩ := step
       have some_ := of_send up
       cases e <;> first | exact some_.elim | exact link_refused step up
     | routed e =>
-      obtain ⟨-, -, -, -, -, _, step, -⟩ := step
+      obtain ⟨-, -, -, -, -, _, ⟨⟨_, step, -⟩, -⟩, -⟩ := step
       exact link_refused step up
     | taken e =>
-      obtain ⟨-, -, -, -, -, -, _, step, -⟩ := step
+      obtain ⟨-, -, -, -, -, -, _, ⟨⟨_, step, -⟩, -⟩, -⟩ := step
       have some_ := of_send up
       cases e <;> first | exact some_.elim | exact link_refused step up
     | routedWrap4 e =>

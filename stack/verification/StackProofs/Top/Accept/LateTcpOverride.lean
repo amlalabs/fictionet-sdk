@@ -10,10 +10,8 @@ more than a second (RFC 9293 3.8.6.2.1), and no ECN-Echo holds the connection (R
 (`TcpTop.wake_by_override`), unless the layer below put the connection off (`TcpTop.PutOff`). The wait runs from
 
 * a segment that came and left the text waiting (`TcpTop.text_since_of_arrival`), or
-* a time not before the stack's clock, as that of a question for the next poll is (`TcpTop.text_since_now`).
-
-NOT PROVED: the same from an earlier poll of the program that left the text waiting. Nothing that stands between two calls
-says yet that the text has waited since that poll (`TcpTop.TextSince`). -/
+* a time not before the stack's clock, as that of a question for the next poll is (`TcpTop.text_since_now`), or
+* a poll of the program that left the text waiting (`TextSincePolls`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -34,6 +32,8 @@ theorem late_override_put_off (stood : Stood codeOffsets s n state m g r) (rest 
           0 < queued c.agreed ((entries log).take j) ∧
           zeroWindowRegime c.agreed (proj ((entries log).take j)) = false) ∧
         (state.ifaceState.stack.last_now.val ≤ since ∨
+          (∃ before, (since, before) ∈ g.polledAt ∧
+            ConnectionNow codeOffsets s before nm fun _ then_ => entries then_ = (entries log).take k) ∨
           ∃ x more, 0 < k ∧ (entries log)[k - 1]? = some (.received x more) ∧ x.t ≤ since) ∧
         since + 1000 + 2 ≤ t ∧ ¬ EcnHeld c.agreed (entries log) t) :
     TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu state.sockets.tcp.host m.base.mtu)
@@ -52,9 +52,15 @@ theorem late_override_put_off (stood : Stood codeOffsets s n state m g r) (rest 
           (tcpNameId nm) start) ∨ w.val ≤ state.sockets.tcp.host.clock.val ∨
         TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu state.sockets.tcp.host m.base.mtu)
           (tcpNameId nm) := by
-    rcases from_ with later | ⟨x, more, some_, came, by_⟩
+    rcases from_ with later | ⟨before, polled, _, _, _, named₀, reads₀, then_, -, same⟩ | ⟨x, more, some_, came, by_⟩
     · exact (TcpTop.text_since_now rel run reads named now_ live (option := codeOffsets.option) (fun _ _ => rfl) scale
         waits).imp_left fun text => ⟨_, clock.trans later, clock, text⟩
+    · obtain ⟨clock, ⟨_, _, rel₀⟩, es, grown, texts⟩ := stood.texts.polls since before polled
+      rw [tcpHost_code, codeOffsets_cookie, stood.with_.holds.tcp, stood.with_.holds.mtu, stood.with_.holds.tcpKey,
+        stood.with_.holds.cookieKey] at reads₀
+      rw [grown] at rel reads named now_
+      exact .inl ⟨since, le_rfl, clock, texts _ (.of_seen rel₀ rel reads named now_ live (option := codeOffsets.option)
+        (fun _ _ => rfl) scale reads₀ named₀ then_ same stood_)⟩
     · obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero some_.ne'
       exact .inl ⟨x.t, by_, ((TcpTop.log_by_clock rel reads named now_).2.1 x more (List.mem_of_getElem? came)).trans clock,
         TcpTop.text_since_of_arrival rel reads named now_ live (option := codeOffsets.option) (fun _ _ => rfl) scale

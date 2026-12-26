@@ -4,7 +4,7 @@ public import FictionetLayerTcp.Groups.output_Conn_tick
 import all FictionetLayerTcp.Groups.output_Conn_tick
 public import FictionetLayerTcpCounted.alive_Conn_flush_and_close
 public import FictionetLayerTcpCounted.alive_Conn_idle_due
-public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.conn_Conn_end_time_wait
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.conn_Conn_time_wait_due

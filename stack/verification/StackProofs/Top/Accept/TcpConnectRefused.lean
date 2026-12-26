@@ -38,10 +38,12 @@ theorem mayConnect_of_active_ends (device : cx.device_ip_mtu = mtu)
     .inr (device ▸ tcp_active_ends_v6 run a there)
   obtain ⟨there | there, _⟩ := remote <;> rcases source with here | here <;> simp only [isV6, reduceCtorEq] at family <;>
     simp only [sockets.tcp_calls.bad_remote, lift, Std.bind_ok, Result.ok.injEq, Bool.or_eq_false_iff] at good
-  · refine ⟨_, TcpTop.network_of_v4 here there, port, ?_, ?_, wide⟩ <;>
-      simp only [TcpEffect.unspecifiedRemote, TcpEffect.invalidRemote, good, Bool.or_false]
-  · refine ⟨_, TcpTop.network_of_v6 here there, port, ?_, ?_, wide⟩ <;>
-      simp only [TcpEffect.unspecifiedRemote, TcpEffect.invalidRemote, good]
+  · have some_ : core.num.U32.from_be_bytes there ≠ 0#u32 := fun zero => by simp [zero] at good
+    refine ⟨_, TcpTop.network_of_v4 here there, port, ?_, ?_, wide⟩ <;>
+      simp only [TcpEffect.unspecifiedRemote, TcpEffect.invalidRemote, some_, decide_false, good, Bool.or_false]
+  · have some_ : core.num.U128.from_be_bytes there ≠ 0#u128 := fun zero => by simp [zero] at good
+    refine ⟨_, TcpTop.network_of_v6 here there, port, ?_, ?_, wide⟩ <;>
+      simp only [TcpEffect.unspecifiedRemote, TcpEffect.invalidRemote, some_, decide_false, good]
 
 variable {p : PublicProfile} {ts next : p.TcpTable} {config : fictionet_layer_tcp.memory.Config}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {log : List TcpLayerTopJoin.TcpSettleEv}

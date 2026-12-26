@@ -74,7 +74,7 @@ theorem deliver_ip_held_none_eq (s : Stack R MB) (u : upper.Transports T X B G C
 
 end Empty
 
-variable {p : PublicProfile} {m : PublicModel p} {T : U64}
+variable {p : PublicProfile} {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64}
 
 local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
@@ -113,8 +113,8 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
     {s : p.Iface} {next : Stack p.R p.MB} {before after : p.Sockets} {control : Control} {frame : Slice U8}
     (now : s.stack.last_now = T)
     (ran : Stack.deliver_frame (socketUpper p.tcp p.udp) s.stack before frame = ok (next, after))
-    (at_ : PublicJoinedSince m T (PublicAtMost p T) (SocketsMarked after) (joinedView s before control) []) :
-    ∃ holder H, PublicJoinedSince m T (PublicAtMost p T) (SocketsMarked after)
+    (at_ : PublicJoinedSince m host T (PublicAtMost p T) (SocketsMarked after) (joinedView s before control) []) :
+    ∃ holder H, PublicJoinedSince m host T (PublicAtMost p T) (SocketsMarked after)
         (joinedView { s with stack := next } after { control with holder }) H ∧
       framesOf H = [.received frame.val] ∧ (downs H).filterMap wentFrame = [] ∧
       (outs H ≠ [] → SocketsMarked after) ∧ EntriesTold m.base.mtu.val before after (outs H) := by
@@ -123,7 +123,7 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
   have joined : Stack.deliver_frame Hosts s.stack (socketTransports before) frame =
       StackGlue.joinedDelivery PTcp PUdp s.stack (socketTransports before) s.stack.turn control.holder
         control.networkPending control.transportPending frame → ∃ holder H,
-      PublicJoinedSince m s.stack.last_now (PublicAtMost p s.stack.last_now) (SocketsMarked after)
+      PublicJoinedSince m host s.stack.last_now (PublicAtMost p s.stack.last_now) (SocketsMarked after)
         (joinedView { s with stack := next } after { control with holder }) H ∧
       framesOf H = [.received frame.val] ∧ (downs H).filterMap wentFrame = [] ∧
       (outs H ≠ [] → SocketsMarked after) ∧ EntriesTold m.base.mtu.val before after (outs H) := fun same_ => by

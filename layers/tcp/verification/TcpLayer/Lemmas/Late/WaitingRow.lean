@@ -39,7 +39,7 @@ theorem stood_alike {Message : Type} {front₁ front₂ tail : List (Entry Messa
       (Unsent.of_front one front₁.length).established] at start
     cases start
   obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le late
-  refine ⟨front₁.length + n, stood_along alike stood, ?_⟩
+  refine ⟨front₁.length + n, stood_along (k := n + 1) alike stood, ?_⟩
   rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at at_ ⊢
   exact at_
 

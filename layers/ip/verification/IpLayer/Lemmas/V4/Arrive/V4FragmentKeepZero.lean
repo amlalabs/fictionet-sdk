@@ -109,9 +109,10 @@ theorem v4_fragment_finish_spec
     (hat_lt : atIdx.val < r_cur.count.val)
     (hcnt_c : r_cur.count = s.reasm.count) (hdm_c : r_cur.data_max = s.reasm.data_max)
     (hhold_c : r_cur.holding = s.reasm.holding)
-    (q1 : Whole.State) (rest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
-    (hrest_sub : ∀ e ∈ rest, e ∈ q.reasm)
-    (hq1_eq : q1 = { q with reasm := rest ++ [(k, r_new)] })
+    (q1 : Whole.State)
+    (hmem_new : (k, r_new) ∈ q1.reasm)
+    (hq1_other : ∀ e ∈ q1.reasm, e ∈ q.reasm ∨ e = (k, r_new))
+    (hq1_eq : q1 = { q with reasm := q1.reasm })
     (hrinv_c : ReasmInv mem (hostOf c e4 e6 g4 g6) r_cur q1.reasm)
     (hslot_c : ∀ ssc bsc,
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssc →
@@ -123,7 +124,6 @@ theorem v4_fragment_finish_spec
     let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with now := eff }
     ∃ a s', FragmentFinish4Post mem c e4 e6 g4 g6 s q eff t k r_new atIdx r_cur q1 host_eff a s' := by
   intro host_eff
-  subst hq1_eq
   obtain ⟨ssc, bsc, hslc⟩ := hrinv_c.wf.memSlices
   have hssc := hslc.slots_ref
   have hbsc := hslc.memory_ref
@@ -132,8 +132,8 @@ theorem v4_fragment_finish_spec
   have hswfsc := hslc.slot_wf
   obtain ⟨hvlc, hgath_c, hkey_c, hmatch_c⟩ := hslot_c ssc bsc hssc hbsc
   have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
-  have hinv_q1 : IpInv mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r_cur }
-      { q with reasm := rest ++ [(k, r_new)] } :=
+  have hinv_q1_aux : IpInv mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r_cur }
+      { q with reasm := q1.reasm } :=
     IpInvFrame.inv_frame hinv_eff [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
         (by ip_frame_same [hcnt_c, hdm_c, hhold_c])
         (by ip_frame_same)
@@ -142,9 +142,8 @@ theorem v4_fragment_finish_spec
           case reasm => exact hrinv_c
           case reasmV4Ok =>
             intro k0 r0' hm0 hv40 redir st hp hru
-            simp only [List.mem_append, List.mem_singleton] at hm0
-            rcases hm0 with hm_r | hpair
-            · exact hinv_eff.reasmV4Ok k0 r0' (hrest_sub _ hm_r) hv40 redir st hp hru
+            rcases hq1_other _ hm0 with hm_r | hpair
+            · exact hinv_eff.reasmV4Ok k0 r0' hm_r hv40 redir st hp hru
             · have hr0_eq : r0' = r_new := (Prod.mk.inj hpair).2
               rw [hr0_eq]
               have hz_inv : ∀ z, r_new.zero = some z →
@@ -173,20 +172,20 @@ theorem v4_fragment_finish_spec
               exact v4_expirable_of_zero c e4 e6 g4 g6 hinv.cfgOk r_new h.source h.destination h.protocol hz_inv redir st hp hru
           case sound =>
             intro k0 r0 hm0
-            simp only [List.mem_append, List.mem_singleton] at hm0
-            rcases hm0 with hm_r | hpair
-            · exact hinv_eff.sound k0 r0 (hrest_sub _ hm_r)
+            rcases hq1_other _ hm0 with hm_r | hpair
+            · exact hinv_eff.sound k0 r0 hm_r
             · rw [(Prod.mk.inj hpair).2]
               exact IpLayerSound.sound_of_slot hmatch_c hgath_c (hswfsc atIdx.val hat_lt)
           case v4Live =>
             intro s0 d0 p0 i0 r0 hm0
-            simp only [List.mem_append, List.mem_singleton] at hm0
-            rcases hm0 with hm_r | hpair
-            · exact hinv_eff.v4Live s0 d0 p0 i0 r0 (hrest_sub _ hm_r)
+            rcases hq1_other _ hm0 with hm_r | hpair
+            · exact hinv_eff.v4Live s0 d0 p0 i0 r0 hm_r
             · rw [(Prod.mk.inj hpair).2]
               rcases hmatch_c.phaseMatch with ⟨_, hab⟩ | ⟨hab, _⟩
               · exact hab
               · rw [hgath_c] at hab; cases hab)
+  have hinv_q1 : IpInv mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r_cur } q1 :=
+    hq1_eq ▸ hinv_q1_aux
   have hnf_c : ∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssx →
       ∀ (h : atIdx.val < ssx.val.length), (ssx.val[atIdx.val]'h).phase ≠ .Free := by
     intro ssx hssx h0; rw [hssc, Result.ok.injEq] at hssx; subst hssx
@@ -205,7 +204,7 @@ theorem v4_fragment_finish_spec
     exact ⟨.Done, { s with host := host_eff, reasm := r_cur }, {
       run := by refine step_bind hcomp ?_; rfl,
       limit_last := rfl,
-      outcome := Or.inl ⟨rfl, heff_val, Or.inl ⟨hinv_q1, hunf_new, rfl, rfl⟩⟩ }⟩
+      outcome := Or.inl ⟨rfl, heff_val, Or.inl ⟨hinv_q1, hunf_new, by rw [hq1_eq], by rw [hq1_eq]⟩⟩ }⟩
   | true =>
     obtain ⟨hhd_ne, htot_ne_c, hall_c⟩ := hb3_iff.mp rfl
     have htot_le_c : (ssc.val[atIdx.val]'hvlc).total.val ≤ r_cur.data_max.val := by
@@ -219,9 +218,9 @@ theorem v4_fragment_finish_spec
       reasm_complete_rfc hmatch_c hgath_c hrinv_c.wf.dataMaxAligned hblen_c hhd_ne htot_ne_c htot_le_c hall_c
     obtain ⟨a', s', hreas⟩ :=
       v4_reassembled_spec mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r_cur }
-        { q with reasm := rest ++ [(k, r_new)] } hinv_q1
+        q1 hinv_q1
         eff rfl t atIdx hat_lt ssc bsc hssc hbsc hvlc hgath_c
-        (by rw [hkey_c, hkv4]) k r_new z_fin (List.mem_append_right _ List.mem_cons_self) hmatch_c
+        (by rw [hkey_c, hkv4]) k r_new z_fin hmem_new hmatch_c
         htot_ne_c hfin_c hreasm_c.reassembles
     have hreasm_op := hreas.run
     have hlim' := hreas.limit_last
@@ -235,11 +234,13 @@ theorem v4_fragment_finish_spec
     · exact Or.inr ⟨rfl, {
         now_eq := by rw [hnow']; exact heff_val
         data := hhd_d
-        sent4_eq := rfl
-        errors6_eq := rfl }⟩
+        sent4_eq := by rw [hq1_eq]
+        errors6_eq := by rw [hq1_eq] }⟩
     · exact Or.inl ⟨rfl, by rw [hnow']; exact heff_val,
         Or.inr ⟨⟨_, z_fin, hfin_c⟩, drops, left, ev2, q2, heff_val ▸ room,
-          { hquiet with sent4_eq := hquiet.sent4_eq, errors6_eq := hquiet.errors6_eq }⟩⟩
+          { hquiet with
+            sent4_eq := hquiet.sent4_eq.trans (by rw [hq1_eq])
+            errors6_eq := hquiet.errors6_eq.trans (by rw [hq1_eq]) }⟩⟩
 
 /-- What keeping the header of the offset-zero IPv4 fragment `p` (data `data`) in slot `atIdx`
 does: the reassembly `r5` after it, with slots `ss5` and memory `bs4`. -/
@@ -301,11 +302,12 @@ structure KeepZero4Post
   /-- Every slot but `atIdx` is kept. -/
   others_kept : ∀ (h5l : ss5.length = ss0.length) i (hi : i < ss5.val.length), i ≠ atIdx.val →
     ss5.val[i]'hi = ss0.val[i]'(by simp only [Slice.length] at h5l; omega)
-  /-- Slot `atIdx` is still gathering the same key by the same deadline. -/
+  /-- Slot `atIdx` is still gathering the same key by the same deadline and turn. -/
   slot : ∀ (h5 : atIdx.val < ss5.val.length),
     (ss5.val[atIdx.val]'h5).phase = .Gathering ∧
     (ss5.val[atIdx.val]'h5).deadline = (ss0.val[atIdx.val]'hvl0).deadline ∧
-    (ss5.val[atIdx.val]'h5).key = key
+    (ss5.val[atIdx.val]'h5).key = key ∧
+    (ss5.val[atIdx.val]'h5).turn = (ss0.val[atIdx.val]'hvl0).turn
   /-- The bytes of every other slot are kept. -/
   other_bytes : ∀ j, j ≠ atIdx.val → ∀ pos, slotBase r0.data_max.val j ≤ pos →
     pos < slotBase r0.data_max.val (j + 1) → bs4.val[pos]? = bs0.val[pos]?
@@ -466,7 +468,7 @@ theorem v4_fragment_keep_zero_spec_at
         rw [show ss5.val[i]'hl' = (ss4.val.set atIdx.val sl5)[i]'(by rw [← hss5_val]; exact hl') by
           simp only [hss5_val]]
         by_cases hieq : i = atIdx.val
-        · subst hieq; rw [List.getElem_set_self]; exact congrArg reasm.Slot.turn hsl4_eq
+        · subst hieq; rw [List.getElem_set_self]; show sl4.turn = _; exact congrArg reasm.Slot.turn hsl4_eq
         · rw [List.getElem_set_ne (Ne.symm hieq)]
     case slotsRef => exact hss5_ref
     case countLe => rw [hss5_len]; exact hcnt4_le
@@ -673,7 +675,8 @@ theorem v4_fragment_keep_zero_spec_at
     have hg5 : ss5.val[atIdx.val]'h5 = sl5 := by simp only [hss5_val, List.getElem_set_self]
     exact ⟨by rw [hg5]; exact hsl4_gath,
       by rw [hg5]; show sl4.deadline = _; rw [hsl4_fields],
-      by rw [hg5]; show sl4.key = key; rw [hsl4_fields]; exact hkey0⟩
+      by rw [hg5]; show sl4.key = key; rw [hsl4_fields]; exact hkey0,
+      by rw [hg5]; show sl4.turn = _; rw [hsl4_fields]⟩
   · intro j hjne pos hp1 hp2
     have h1 := hbs4_ot j hjne pos (by rw [hdm3]; exact hp1) (by rw [hdm3]; exact hp2)
     exact h1.trans (hbs3_ot j hjne pos hp1 hp2)
@@ -793,8 +796,8 @@ structure FragDiscardedOverlap4
   errors6_eq : q'.errors6 = q.errors6
 
 /-- What the arrival of an IPv4 fragment does from the state `s`, `q` that remains once the reassembly of its key
-past its deadline has ended: it drops the fragment (`recv4` with no output, or `dropFull4` at a full table),
-or takes it (`frag4`) with the datagram it may complete, or holds the completed datagram. -/
+past its deadline has ended: it drops the fragment (`recv4` with no output), or takes it (`frag4`) with the datagram
+it may complete, or holds the completed datagram, or discards a partial overlap (`discardOverlap4`). -/
 abbrev FragBody
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
@@ -813,9 +816,7 @@ abbrev FragBody
   (a = .Held ∧ s'.host.now.val = t ∧
     ∃ q1, FragHeld4 mem c e4 e6 g4 g6 t link p q s' q1) ∨
   (a = .Done ∧ s'.host.now.val = t ∧
-    ∃ q', FragDiscardedOverlap4 mem c e4 e6 g4 g6 t link p q s' q') ∨
-  (a = .Done ∧ s'.host.now.val = t ∧ IpInv mem c e4 e6 g4 g6 s' q ∧
-    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropFull4 t (wire p.val) (castOf link)) q)
+    ∃ q', FragDiscardedOverlap4 mem c e4 e6 g4 g6 t link p q s' q')
 
 theorem hostOf_limit4_ge {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
     {g6 : List U128} (hok : ConfigOk c e4 e6 g4 g6) : 576 ≤ limit4 (hostOf c e4 e6 g4 g6) := by

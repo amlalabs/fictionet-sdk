@@ -7,6 +7,7 @@ public import FictionetLayerLinkCounted.discovery_active_at
 public import FictionetLayerLinkCounted.nd_Nd_assigned_source_loop
 public import FictionetLayerLinkCounted.nd_group_link
 public import FictionetLayerLinkCounted.ndwire_write
+public import FictionetLayerLinkCounted.when_is
 public import FictionetLayerLinkCounted.write_header
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -56,9 +57,10 @@ def discovery.Link.emit_rs
         option,
         anycast_at := When.Never
       } self.address s
+  let answered ← when_is self.nd.last_rs now
   let i ← _root_.Counted.lift (self.nd.solicitations + 1#u8)
   let (out2, i1) ←
-    if i < nd.MAX_RTR_SOLICITATIONS
+    if (¬ answered) && (i < nd.MAX_RTR_SOLICITATIONS)
     then
       counted_do
       let i2 ←
@@ -108,6 +110,7 @@ theorem discovery.Link.emit_rs.up
   have := @fictionet_layer_link.Counted.nd.group_link.up
   have := @fictionet_layer_link.Counted.write_header.up
   have := @fictionet_layer_link.Counted.ndwire.write.up
+  have := @fictionet_layer_link.Counted.when_is.up
   have := @fictionet_layer_link.Counted.discovery.active_at.up
   have := @fictionet_layer_link.Counted.discovery.Link.next_due.up
   unfold fictionet_layer_link.discovery.Link.emit_rs discovery.Link.emit_rs
@@ -128,6 +131,7 @@ theorem discovery.Link.emit_rs.down
   have := @fictionet_layer_link.Counted.nd.group_link.down
   have := @fictionet_layer_link.Counted.write_header.down
   have := @fictionet_layer_link.Counted.ndwire.write.down
+  have := @fictionet_layer_link.Counted.when_is.down
   have := @fictionet_layer_link.Counted.discovery.active_at.down
   have := @fictionet_layer_link.Counted.discovery.Link.next_due.down
   unfold fictionet_layer_link.discovery.Link.emit_rs discovery.Link.emit_rs

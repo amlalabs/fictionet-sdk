@@ -5,7 +5,7 @@ import all FictionetLayerTcp.Groups.arrive_Conn_arrive_fin
 public import FictionetLayerTcpCounted.alive_Conn_arm_idle
 public import FictionetLayerTcpCounted.assemble_Runs
 public import FictionetLayerTcpCounted.assemble_Runs_clear
-public import FictionetLayerTcpCounted.conn_COLD_IW
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.conn_MSL_MS
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

@@ -59,12 +59,9 @@ theorem noRemote_of_bad_remote {a : addresses.Address} (run : sockets.tcp_calls.
     unfold NoRemote
     dsimp only
     generalize core.num.U32.from_be_bytes octets = d at bad ⊢
-    rcases bad with (rfl | ⟨low, high⟩) | rfl
-    · exact .inl rfl
-    · have low : 3758096384 ≤ d.val := by scalar_tac
-      have high : d.val < 4026531840 := by scalar_tac
-      exact .inr (.inr (.inl (by omega)))
-    · exact .inr (.inr (.inr rfl))
+    have bad : ((d.val < 16777216 ∨ 2130706432 ≤ d.val ∧ d.val < 2147483648) ∨
+        3758096384 ≤ d.val ∧ d.val < 4026531840) ∨ d.val = 4294967295 := by scalar_tac
+    omega
   | V6 octets =>
     simp only [lift, Std.bind_ok] at run
     have bad := Library.ok_inj run
@@ -72,11 +69,9 @@ theorem noRemote_of_bad_remote {a : addresses.Address} (run : sockets.tcp_calls.
     unfold NoRemote
     dsimp only
     generalize core.num.U128.from_be_bytes octets = d at bad ⊢
-    rcases bad with rfl | low
-    · exact .inl rfl
-    · have low : 338953138925153547590470800371487866880 ≤ d.val := low
-      have high : d.val < 2 ^ 128 := d.hBounds
-      exact .inr (.inr (by omega))
+    have bad : d.val ≤ 1 ∨ 338953138925153547590470800371487866880 ≤ d.val := by scalar_tac
+    have high : d.val < 2 ^ 128 := d.hBounds
+    omega
 
 theorem unspecified_of_run {a : addresses.Address} (run : sockets.udp_calls.unspecified a = ok true) :
     Unspecified a := by

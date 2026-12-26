@@ -36,7 +36,7 @@ initial formal state, with nothing reassembled, owed, held or waiting, a clock a
 timeout at most half of `u64::MAX`. -/
 structure IpBuilt
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (config : Config)
+    (config : Config) (limits : memory.Limits)
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
     (groups4 : Slice U32) (groups6 : Slice U128)
     (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (g4' : List U32) (g6' : List U128) : Prop where
@@ -56,6 +56,7 @@ structure IpBuilt
   now_zero : s₀.host.now = 0#u64
   want_max : s₀.host.want_wake = core.num.U64.MAX
   icmp_pos : 0 < s₀.host.icmp.count.val
+  slots_eq : s₀.reasm.count = limits.slots
   slots_pos : 0 < s₀.reasm.count.val
   hold_none : s₀.reasm.holding = s₀.reasm.count
   /-- The reassembly timeout is one the IP layer takes (`RfcFormIpReading.reassemblyTimeoutOk`),
@@ -79,7 +80,7 @@ theorem ip_build_spec
     (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀)) :
     ∃ (g4' : List U32) (g6' : List U128),
-      IpBuilt mem config addrs4 addrs6 groups4 groups6 s₀ g4' g6' := by
+      IpBuilt mem config limits addrs4 addrs6 groups4 groups6 s₀ g4' g6' := by
   cases (IpEffect.ip_build_effect mem config limits arenas addrs4 addrs6 groups4 groups6
     (some s₀)).mp start with
   | @built layout w ip0 ip1 ip2 ip3 ip4 _ ok1 ok2 ok3 checks addrsValid few6 new add4 add6 group4 group6
@@ -405,7 +406,7 @@ theorem ip_build_spec
         rwa [← post3.config_mtu.1, hcfg4] at this }
   -- The reassembly table holds nothing
   obtain ⟨r0, hnew0⟩ := reasm_new_spec mem ⟨hlaws.lawSl, hlaws.lawRe⟩ arenas.reassembly arenas.slots
-    layout hneed_dm_le hneed_dm_mod ⟨sl, refSl, hssl_len⟩
+    layout hneed_dm_le hneed_dm_mod (by rw [hneed_sl]; exact hslots_pos) ⟨sl, refSl, hssl_len⟩
     ⟨re, refRe, by rw [hneed_sl]; exact hsre_len⟩ (hostOf config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' g6')
   have hr0 : ip0.reasm = r0 := by
     have hcall := reasmNew.symm.trans hnew0.ok_eq
@@ -422,6 +423,8 @@ theorem ip_build_spec
       icmp_pos := by
         show 0 < ip4.host.icmp.count.val; rw [hicmp_eq, rI.countEq, hneed_msg]
         exact hmsg_pos
+      slots_eq := by
+        show ip4.reasm.count = limits.slots; rw [hr4_eq, hnew0.count_eq, hneed_sl]
       slots_pos := by
         show 0 < ip4.reasm.count.val; rw [hr4_eq, hnew0.count_eq, hneed_sl]; exact hslots_pos
       hold_none := by

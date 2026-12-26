@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.Sim
-import FictionetLayerTcp.Groups.conn_COLD_IW
+import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 
 /-! # `conn::Conn::refresh_cold_mask` preserves the path MSS and IPv6 wait marker -/
 
