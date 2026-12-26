@@ -228,8 +228,7 @@ theorem advance_una_inner_full_keeps (x d : conn.Conn B E) (ack : U64) (stamps :
     obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
     have h2 : Keeps x2 x := by
       exact (set_retransmit_keeps iR iM eR eM _ _ _ hx2).trans h1
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h <;> (rw [← ok_inj h]; exact h2)
+    rw [← ok_inj h]; exact h2
 
 theorem advance_una_inner_keeps (x d : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32))
     (ece : Bool) (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece = ok d) :
@@ -251,11 +250,11 @@ theorem advance_una_inner_answered {x d : conn.Conn B E} {ack : U64} {stamps : O
     rw [conn.Conn.set_retransmit_eq] at set
     obtain rfl := ok_inj set
     exact absurd below (Nat.not_lt_of_le reached)
-  | in_flight _ _ _ _ _ _ _ _ _ _ timer idle =>
+  | in_flight _ _ _ _ _ _ _ _ _ _ timer =>
     obtain ⟨set⟩ := timer
     rw [conn.Conn.set_retransmit_eq] at set
     obtain rfl := ok_inj set
-    cases idle <;> rfl
+    rfl
 
 theorem advance_una_keeps (x d : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32))
     (h : arrive.Conn.advance_una iR iM eR eM x ack stamps = ok d) :
@@ -270,9 +269,5 @@ theorem advance_una_keeps_keep_alive (x d : conn.Conn B E) (ack : U64) (stamps :
   (advance_una_inner_full_keeps iR iM eR eM { x with recovery_exit := none } d ack stamps false h).2.2.2.2.2.2.2.2
 
 end keeps
-
-#print axioms advance_una_inner_keeps
-#print axioms advance_una_keeps
-#print axioms advance_una_keeps_keep_alive
 
 end TcpLayerTopDataGeneralPredictedRxw

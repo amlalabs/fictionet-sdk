@@ -118,22 +118,27 @@ theorem IdleClauses.congr {c d : conn.Conn B E} (v : IdleView c d) (h : IdleClau
     congrArg conn.RetransLimits.retransmissions v.retrans
   have hret : TcpEffect.resendUntil d = TcpEffect.resendUntil c :=
     TcpEffect.resendUntil_congr v.retransmit (congrArg TcpEffect.resendLimits v.retrans)
+  have hund : TcpEffect.undelivered d = TcpEffect.undelivered c := by
+    have hsd : d.incarnation.send = c.incarnation.send := v.send
+    have hrt0 : d.incarnation.retrans = c.incarnation.retrans := v.retrans
+    unfold TcpEffect.undelivered
+    rw [hsd, hrt0]
   have hut : userTimeoutDeadline d = userTimeoutDeadline c := by
     simp only [userTimeoutDeadline, v.state, v.user_timeout_ms, v.send, v.probe_answered,
       v.retry_since, v.keep_alive_ms, v.probes_unanswered, v.last_heard, v.keep_alive_from,
-      v.rtt, hho_eq, hrt, hret]
+      v.rtt, hho_eq, hrt, hret, hund]
     by_cases passive : TcpEffect.halfOpenPassive c = true
     · rw [hleft passive]
     · simp only [passive, Bool.false_eq_true, ↓reduceIte]
   have hel : IdleEligibleOrUserTimeoutActive d ↔ IdleEligibleOrUserTimeoutActive c := by
     simp only [IdleEligibleOrUserTimeoutActive, v.idle, v.keep_alive_at, v.keep_alive_ms,
       v.keep_alive_owed, v.state, v.send, v.user_timeout_at, v.user_timeout_ms, v.probe_answered,
-      v.probes_unanswered]
+      v.probes_unanswered, hund]
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [v.idle_timer, v.keep_alive_at, v.user_timeout_at]; exact h.idle_min
   · rw [hka, v.keep_alive_at]; exact h.ka_exact
   · rw [hut, v.user_timeout_at]; exact h.ut_exact
-  · rw [v.user_timeout_at, v.user_timeout_ms, v.state, v.send, v.keep_alive_ms,
+  · rw [v.user_timeout_at, v.user_timeout_ms, v.state, hund, v.keep_alive_ms,
       v.probes_unanswered]
     exact h.ut_valid
   · rw [hel, v.idle_timer, v.now]; exact h.idle_pos

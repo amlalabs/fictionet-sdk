@@ -269,22 +269,37 @@ theorem slotInv_after_idleRestart
         have owner : restarted.orphaned = row.orphaned := by rw [hframe.eq]
         exact hold.time_wait_only (by simpa only [ClosingTimerInactive, hframe.state, owner] using hntw)
       user_timeout_valid := fun hne => by
-        rw [hframe.user_timeout_ms, hframe.state, hframe.send, hframe.keep_alive_ms, hframe.probes_unanswered]
+        have hund : TcpEffect.undelivered restarted = TcpEffect.undelivered row := by
+          have hsd : restarted.incarnation.send = row.incarnation.send := hframe.send
+          have hrt0 : restarted.incarnation.retrans = row.incarnation.retrans := hframe.retrans
+          unfold TcpEffect.undelivered
+          rw [hsd, hrt0]
+        rw [hframe.user_timeout_ms, hframe.state, hund, hframe.keep_alive_ms, hframe.probes_unanswered]
         exact hold.user_timeout_valid (by rw [← hframe.user_timeout_at]; exact hne)
       idle_positive_and_eligible := fun hne => by
         obtain ⟨h1, t_arm, h2, h3⟩ :=
           hold.idle_positive_and_eligible (by rw [← hframe.timers]; exact hne)
         refine ⟨?_, t_arm, by rw [hframe.now]; exact h2, by rw [hframe.timers]; exact h3⟩
+        have hund : TcpEffect.undelivered restarted = TcpEffect.undelivered row := by
+          have hsd : restarted.incarnation.send = row.incarnation.send := hframe.send
+          have hrt0 : restarted.incarnation.retrans = row.incarnation.retrans := hframe.retrans
+          unfold TcpEffect.undelivered
+          rw [hsd, hrt0]
         simpa only [IdleEligibleOrUserTimeoutActive, hframe.state, hframe.idle, hframe.keep_alive_at,
           hframe.keep_alive_owed, hframe.user_timeout_at, hframe.probe_answered, hframe.keep_alive_ms,
-          hframe.user_timeout_ms, hframe.send, hframe.probes_unanswered] using h1
+          hframe.user_timeout_ms, hframe.send, hframe.probes_unanswered, hund] using h1
       idle_deadlines_exact := by
         have hopened : restarted.incarnation.opened = row.incarnation.opened := by rw [hframe.eq]
         have left : TcpEffect.resendLeft restarted = TcpEffect.resendLeft row :=
           TcpEffect.resendLeft_congr (by rw [hframe.eq]) (by rw [hframe.eq]) (by rw [hframe.eq])
         have wait : TcpEffect.resendUntil restarted = TcpEffect.resendUntil row :=
           TcpEffect.resendUntil_congr (by rw [hframe.eq]) (by rw [hframe.eq])
-        simpa only [left, wait, hframe.timers, hframe.state, hframe.rtt, hframe.probe_answered, hframe.settings,
+        have hund : TcpEffect.undelivered restarted = TcpEffect.undelivered row := by
+          have hsd : restarted.incarnation.send = row.incarnation.send := hframe.send
+          have hrt0 : restarted.incarnation.retrans = row.incarnation.retrans := hframe.retrans
+          unfold TcpEffect.undelivered
+          rw [hsd, hrt0]
+        simpa only [left, wait, hund, hframe.timers, hframe.state, hframe.rtt, hframe.probe_answered, hframe.settings,
           hframe.keep_alive_at, hframe.user_timeout_at, hframe.keep_alive_ms, hframe.user_timeout_ms,
           hframe.keep_alive_owed, hframe.idle, keepAliveDeadline, userTimeoutDeadline, KaOwedDue,
           RowReadyOrDeferred, hframe.owes, hframe.cold_mask,
@@ -659,6 +674,4 @@ theorem idleRestart_step
 
 end ReceiptAndPlus
 
-#print axioms slotInv_after_idleRestart
-#print axioms idleRestart_step
 end TcpLayerTopTimersIdleRestart

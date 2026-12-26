@@ -146,7 +146,7 @@ theorem tick_syn_spec {B E : Type}
               sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
               incarnation.ended := some .ConnectionTimedOut,
               reports := { c.reports with
-                close := if c.send.max > c.send.una then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted,
+                close := TcpEffect.closeReport c,
                 pending := true } } with
             owes := false, reopen := rs }
        | .r2Expired _ _ _ =>

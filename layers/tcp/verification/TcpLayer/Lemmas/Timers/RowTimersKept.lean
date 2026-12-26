@@ -43,14 +43,24 @@ theorem RowTimers.kept {row row' : conn.Conn B E} (h : RowTimers row)
     (howes : row.owes = true → row'.owes = true) :
     RowTimers row' where
   user_timeout_valid := fun hut_ne => by
-    rw [hut_ms, hstate, hsend, hka_ms, hprobes]
+    have hund : TcpEffect.undelivered row' = TcpEffect.undelivered row := by
+      have hsd : row'.incarnation.send = row.incarnation.send := hsend
+      have hrt0 : row'.incarnation.retrans = row.incarnation.retrans := hretrans
+      unfold TcpEffect.undelivered
+      rw [hsd, hrt0]
+    rw [hut_ms, hstate, hund, hka_ms, hprobes]
     exact h.user_timeout_valid (by rw [← hut_at]; exact hut_ne)
   idle_positive_and_eligible := fun hid_ne => by
     rw [htimers] at hid_ne ⊢
     obtain ⟨hel, ta, hta1, hta2⟩ := h.idle_positive_and_eligible hid_ne
     refine ⟨?_, ta, Nat.le_trans hta1 hnow_ge, hta2⟩
+    have hund : TcpEffect.undelivered row' = TcpEffect.undelivered row := by
+      have hsd : row'.incarnation.send = row.incarnation.send := hsend
+      have hrt0 : row'.incarnation.retrans = row.incarnation.retrans := hretrans
+      unfold TcpEffect.undelivered
+      rw [hsd, hrt0]
     unfold IdleEligibleOrUserTimeoutActive at hel ⊢
-    rw [hidle, hka_at, hka_ms, hka_owed, hstate, hsend, hut_at, hut_ms, hprobe_ans, hprobes]
+    rw [hidle, hka_at, hka_ms, hka_owed, hstate, hsend, hut_at, hut_ms, hprobe_ans, hprobes, hund]
     exact hel
   idle_deadlines_exact := by
     obtain ⟨h1, h1b, h2, h3, h4⟩ := h.idle_deadlines_exact
@@ -82,9 +92,14 @@ theorem RowTimers.kept {row row' : conn.Conn B E} (h : RowTimers row)
       have htm_eq : TcpEffect.resendUntil row' = TcpEffect.resendUntil row :=
         TcpEffect.resendUntil_congr (congrArg conn.Timers.retransmit htimers)
           (congrArg TcpEffect.resendLimits hretrans)
+      have hund : TcpEffect.undelivered row' = TcpEffect.undelivered row := by
+        have hsd : row'.incarnation.send = row.incarnation.send := hsend
+        have hrt0 : row'.incarnation.retrans = row.incarnation.retrans := hretrans
+        unfold TcpEffect.undelivered
+        rw [hsd, hrt0]
       unfold userTimeoutDeadline at hut_eq ⊢
       rw [hut_at, hstate, hprobe_ans, hut_ms, hsend, hout_since, hka_ms, hprobes, hlast_heard, hka_from, hrtt,
-        hho_eq, hrt_eq, htm_eq, hleft_eq]
+        hho_eq, hrt_eq, htm_eq, hleft_eq, hund]
       exact hut_eq
   timers_wake_eq := by rw [htimers]; exact h.timers_wake_eq
 

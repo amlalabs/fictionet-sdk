@@ -529,7 +529,8 @@ theorem retransmit_timeout_idle_ok {B E : Type}
     have hka2 : kaDeadline c_res = seq.FAR.val := by unfold kaDeadline keepAliveDeadline; rw [h8, h9]; simp [hne]
     rw [h2, hka2, ← hka1]; exact hidle.2.1
   · have hut_eq : utDeadline c_res = utDeadline row := by
-      unfold utDeadline; rw [h11, h6, h10, h12, h7, h8, h9, h13, hho_same]
+      unfold utDeadline; rw [h11, h6, h10, h12, h7, h8, h13, hho_same,
+        TcpEffect.undelivered_of_outstanding hgt, TcpEffect.undelivered_of_outstanding (by rw [h8, h9]; exact hgt)]
       by_cases hms : row.settings.user_timeout_ms = seq.FAR
       · simp [hms]
       · have hho_f : TcpEffect.halfOpenPassive row = false := hno_ho.resolve_right hms
@@ -538,7 +539,7 @@ theorem retransmit_timeout_idle_ok {B E : Type}
         | Closed | Listen | TimeWait => rfl
         | _ =>
           by_cases hza : row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧ row.incarnation.send.iss.val < row.incarnation.send.una.val <;>
-            simp [hza, hgt]
+            simp [hza]
     rw [h3, hut_eq]; exact hidle.2.2.1
 
 theorem stopped_burst_wf {B E : Type}
@@ -717,19 +718,20 @@ theorem waiting_backoff_preserves_wf {B E : Type}
   have active : ¬ (armed.state = .Closed ∨ armed.state = .Listen) := by
     change ¬ (row.state = .Closed ∨ row.state = .Listen)
     rintro (st | st) <;> simp [HasFourTuple, st] at tuple
+    have hut_armed : userTimeoutDeadline armed = userTimeoutDeadline pending := by
+      have hho : TcpEffect.halfOpenPassive armed = TcpEffect.halfOpenPassive pending := rfl
+      have hleft : TcpEffect.resendLeft armed = TcpEffect.resendLeft pending := rfl
+      have huntil : TcpEffect.resendUntil armed = TcpEffect.resendUntil pending :=
+        TcpEffect.resendUntil_congr retxSame rfl
+      have hwait : TcpEffect.undelivered armed = TcpEffect.undelivered pending := rfl
+      unfold userTimeoutDeadline
+      simp only [armed, conn.Conn.timers, hho, hleft, huntil, hwait]
   have idleOk : IdleDeadlineOk armed := by
     have snd : HasFourTuple armed.state → armed.send.iss.val ≤ armed.send.una.val := fun _ => iss
     refine ⟨idleRead, ?_, ?_, ?_⟩
     · rw [kaDeadline_eq_keepAliveDeadline]
       exact le_of_eq kaRead
     · rw [utDeadline_eq_userTimeoutDeadline armed snd]
-      have hut_armed : userTimeoutDeadline armed = userTimeoutDeadline pending := by
-        have hho : TcpEffect.halfOpenPassive armed = TcpEffect.halfOpenPassive pending := rfl
-        have hleft : TcpEffect.resendLeft armed = TcpEffect.resendLeft pending := rfl
-        have huntil : TcpEffect.resendUntil armed = TcpEffect.resendUntil pending :=
-          TcpEffect.resendUntil_congr retxSame rfl
-        unfold userTimeoutDeadline
-        simp only [armed, conn.Conn.timers, hho, hleft, huntil]
       rw [hut_armed]
       exact le_of_eq utRead
     · intro _ ho
@@ -741,6 +743,10 @@ theorem waiting_backoff_preserves_wf {B E : Type}
         rw [hno] at ho
         cases ho
       | On => rfl
+  have coldNext : ColdTxSound armed := fun tx => by
+    change (TcpEffect.backoffColdMask row).val &&& conn.COLD_TX.val ≠ 0
+    rw [TcpEffect.backoffColdMask_and row conn.COLD_TX (by simp [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq])]
+    exact cold tx
   refine ⟨{
     ka_ms_ok := wf.ka_ms_ok
     ut_ms_ok := wf.ut_ms_ok
@@ -749,15 +755,8 @@ theorem waiting_backoff_preserves_wf {B E : Type}
     closed_wake := fun h => (active (Or.inl h)).elim
     listen_wake := fun h => (active (Or.inr h)).elim
     idle_exact := ⟨idleRead, fun h => ⟨(disabled h).1, (disabled h).2.1⟩, fun _ => ⟨kaRead, by
-      have hut_armed : userTimeoutDeadline armed = userTimeoutDeadline pending := by
-        have hho : TcpEffect.halfOpenPassive armed = TcpEffect.halfOpenPassive pending := rfl
-        have hleft : TcpEffect.resendLeft armed = TcpEffect.resendLeft pending := rfl
-        have huntil : TcpEffect.resendUntil armed = TcpEffect.resendUntil pending :=
-          TcpEffect.resendUntil_congr retxSame rfl
-        unfold userTimeoutDeadline
-        simp only [armed, conn.Conn.timers, hho, hleft, huntil]
       rw [hut_armed]; exact utRead⟩⟩
-    ft := fun _ => ⟨cold, iss, start, una, next, sendMax, limit, cfg, boundedNext, floorNext,
+    ft := fun _ => ⟨coldNext, iss, start, una, next, sendMax, limit, cfg, boundedNext, floorNext,
       floor, kaFrom, idleOk, checksum, loss⟩
     now_le := wf.now_le
     rto_cap := fun _ => capNext }, (fun h => (active h).elim), rfl, rfl, fun flight => flight.kept rfl rfl rfl⟩

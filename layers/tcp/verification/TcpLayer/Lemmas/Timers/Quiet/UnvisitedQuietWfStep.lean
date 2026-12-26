@@ -335,20 +335,21 @@ theorem idle_due_false_gt {B E : Type}
           simp only [↓reduceIte] at hc1
           match (TcpEffect.keep_alive_due_effect iR iM eR eM row now (false, c1)).mp hc1 with
           | .owed .. | .owedAck .. | .restart .. => rfl)
-    have huntil1 : TcpEffect.resendUntil c1 = TcpEffect.resendUntil row := by
+    have hwaits1 : TcpEffect.resendUntil c1 = TcpEffect.resendUntil row ∧
+        TcpEffect.undelivered c1 = TcpEffect.undelivered row := by
       cases b4 with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at hc1
         obtain rfl := (Prod.mk.inj (ok_inj hc1)).2
-        rfl
+        exact ⟨rfl, rfl⟩
       | true =>
         simp only [↓reduceIte] at hc1
         match (TcpEffect.keep_alive_due_effect iR iM eR eM row now (false, c1)).mp hc1 with
-        | .owed .. | .owedAck .. | .restart .. => rfl
+        | .owed .. | .owedAck .. | .restart .. => exact ⟨rfl, rfl⟩
     have hut_gt : now.val < utDeadline c1 := by
       have hut_ge_row : utDeadline row ≤ utDeadline c1 := by
         unfold utDeadline
-        rw [hum1, hs1, hsn1, hpa1, hos1, hkm1, hpu1, hlh1, hrtt1, hho1, hop_rt1.2, huntil1, hleft1]
+        rw [hum1, hs1, hsn1, hpa1, hos1, hkm1, hpu1, hlh1, hrtt1, hho1, hop_rt1.2, hwaits1.1, hwaits1.2, hleft1]
         split
         · exact le_refl _
         · cases row.incarnation.state with

@@ -187,20 +187,22 @@ theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
       have hmarked : coldBit (deferRow armed) ≠ 0 := by
         unfold coldBit; rw [hdm]; exact cold_bit_or _
       have h0 := tickingCount_marked s₁.clock hmarked
-      have shape : ArmedOf { c with incarnation.wait_v6 := token } armed := by
+      have shape : ArmedOf (effNow s₁ now) { c with incarnation.wait_v6 := token } armed := by
         rcases armFields with same | ⟨una, far, _, _, eq, _, _⟩
         · exact Or.inl same
-        · refine Or.inr ⟨una, far, _, _, ?_, eq⟩
-          rfl
+        · refine Or.inr ⟨una, far, _, _, ?_, ?_, ?_, ?_, eq⟩ <;> rfl
       have slot₁ : SlotSome mem s₁ ridx c := ⟨n, hcnt1, hlt, hc⟩
       obtain ⟨_, _, hRows₁, hNb₁, _⟩ := nextRel.toRel.witness
       have timers := TcpLayerRowTimers.RowTimers.of_inv hNb₁ slot₁
+      have inputs := TcpLayerRowTimers.TimerInputs.of_slot hRows₁ slot₁
       have hidle : (c.incarnation.state = .SynReceived ∧ coldBit c = 0 ∧
             c.incarnation.send.next.val ≤ c.incarnation.send.una.val) ∨
-          c.incarnation.timers.idle.val ≤ (deferRow armed).incarnation.timers.idle.val :=
+          c.incarnation.timers.idle.val ≤ (deferRow armed).incarnation.timers.idle.val ∨
+          (effNow s₁ now).val < (deferRow armed).incarnation.timers.idle.val :=
         deferRow_idle (c := { c with incarnation.wait_v6 := token })
           ⟨timers.1, timers.2, timers.3, timers.4⟩
-          (fun four => ((TcpLayerRowTimers.TimerInputs.of_slot hRows₁ slot₁).clocks four).1) shape
+          ⟨inputs.1, inputs.2, inputs.3⟩
+          (TcpLayerStepClock.effNow_lt_far s₁ now nextRel.clock_inv.clock_lt_far) shape
       have h5 : L5 s' ≤ L5 s₁ := by
         rw [L5_of_at_clock (hs'at.trans hs'clk.symm)]; exact Nat.zero_le _
       have howed : s'.owed_len.val ≤ s₁.owed_len.val := by rw [hs'owed]
@@ -208,12 +210,18 @@ theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
       · -- Not marked before: its `tickingCount` falls to its idle timer.
         left
         have falls : tickingCount s₁.clock (deferRow armed) < tickingCount s₁.clock c := by
-          rcases hidle with ⟨syn, _, back⟩ | later
+          rcases hidle with ⟨syn, _, back⟩ | later | future
           · have h1 := tickingCount_syn_received s₁.clock hcold syn back
             have h2 := timerReached_le (deferRow armed).incarnation.timers.idle s₁.clock
             omega
           · have h1 := tickingCount_pos s₁.clock hcold hlive
             have h2 := TcpLayerTopTimersBurstSent.timerReached_mono_ge _ _ s₁.clock later
+            omega
+          · have h1 := tickingCount_pos s₁.clock hcold hlive
+            have hclk : s₁.clock.val = (effNow s₁ now).val := by rw [← hce, hs'clk]
+            have hzero : timerReached (deferRow armed).incarnation.timers.idle s₁.clock = 0 := by
+              unfold timerReached
+              split <;> omega
             omega
         have hlt' : rowBurstLt s₁.clock c (deferRow armed) := Or.inr ⟨hp4, Or.inl falls⟩
         exact retryBurst_lt_of_burst mem (burst_lt_of_row_update mem hce h5 howed hcnt1 hcnt's
@@ -221,7 +229,16 @@ theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
       · -- Marked before: it owes no more.
         right
         have hc0 := tickingCount_marked s₁.clock hcold
-        have h2 := TcpLayerTopTimersBurstSent.timerReached_mono_ge _ _ s₁.clock (hidle.resolve_left fun h => hcold h.2.1)
+        have h2 : timerReached (deferRow armed).incarnation.timers.idle s₁.clock ≤
+            timerReached c.incarnation.timers.idle s₁.clock := by
+          rcases hidle.resolve_left (fun h => hcold h.2.1) with later | future
+          · exact TcpLayerTopTimersBurstSent.timerReached_mono_ge _ _ s₁.clock later
+          · have hclk : s₁.clock.val = (effNow s₁ now).val := by rw [← hce, hs'clk]
+            have hzero : timerReached (deferRow armed).incarnation.timers.idle s₁.clock = 0 := by
+              unfold timerReached
+              split <;> omega
+            rw [hzero]
+            exact Nat.zero_le _
         have hle : rowBurstLe s₁.clock c (deferRow armed) :=
           Or.inr ⟨hp4, (Nat.lt_or_eq_of_le ((h0.trans_le h2).trans_eq hc0.symm)).imp id
             fun same => ⟨same, Or.inr ⟨hr2, le_of_eq hs1⟩⟩⟩

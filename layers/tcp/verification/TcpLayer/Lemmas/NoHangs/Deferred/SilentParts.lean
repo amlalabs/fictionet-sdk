@@ -114,11 +114,12 @@ theorem owed_bit_or_rows (m : U8) (h : (m.val &&& DEFERRED_OWED.val) ≠ 0) :
 
 /-- The marked row: one silent move less than the row it marks, when that
 row owed or was not marked (`deferRow_idle`: what the mark does to its idle timer). -/
-theorem rowSilent_deferRow_lt {B E : Type} (e : Nat) (c armed : conn.Conn B E)
-    (armFields : ArmedOf c armed)
+theorem rowSilent_deferRow_lt {B E : Type} {now : U64} (e : Nat) (c armed : conn.Conn B E)
+    (armFields : ArmedOf now c armed)
     (idle : (c.incarnation.state = .SynReceived ∧ coldBit c = 0 ∧
         c.incarnation.send.next.val ≤ c.incarnation.send.una.val) ∨
-      c.incarnation.timers.idle.val ≤ (deferRow armed).incarnation.timers.idle.val)
+      c.incarnation.timers.idle.val ≤ (deferRow armed).incarnation.timers.idle.val ∨
+      e < (deferRow armed).incarnation.timers.idle.val)
     (owing : c.owes = true ∨ coldBit c = 0) :
     rowSilent e true (deferRow armed) < rowSilent e true c := by
   have hsame : probeAnsBit (deferRow armed) = probeAnsBit c ∧
@@ -126,7 +127,7 @@ theorem rowSilent_deferRow_lt {B E : Type} (e : Nat) (c armed : conn.Conn B E)
       flightPart e true (deferRow armed) = flightPart e true c ∧
       (deferRow armed).owes = false ∧
       (deferRow armed).incarnation.cold_mask = c.incarnation.cold_mask ||| conn.COLD_DEFERRED := by
-    rcases armFields with rfl | ⟨_, _, _, _, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    rcases armFields with rfl | ⟨_, _, _, _, _, _, _, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨hp, hr, hf, howes, hmask⟩ := hsame
   have hcold : coldAt true (deferRow armed) = true := by
     simp only [coldAt, Bool.true_and, decide_eq_true_eq]
@@ -152,7 +153,7 @@ theorem rowSilent_deferRow_lt {B E : Type} (e : Nat) (c armed : conn.Conn B E)
     · exact le_refl _
   have h3 : 8 * reachedAt (deferRow armed).incarnation.timers.idle e ≤ 8 * tickingAt e (coldAt true c) c := by
     apply Nat.mul_le_mul_left
-    rcases idle with ⟨syn, clear, _⟩ | later
+    rcases idle with ⟨syn, clear, _⟩ | later | future
     · have open_ : coldAt true c = false := by
         simp only [coldAt, Bool.true_and, decide_eq_false_iff_not, not_not]
         exact clear
@@ -167,6 +168,11 @@ theorem rowSilent_deferRow_lt {B E : Type} (e : Nat) (c armed : conn.Conn B E)
       unfold tickingAt reachedAt
       simp only [↓reduceIte]
       split_ifs <;> omega
+    · have hzero : reachedAt (deferRow armed).incarnation.timers.idle e = 0 := by
+        unfold reachedAt
+        split <;> omega
+      rw [hzero]
+      exact Nat.zero_le _
   omega
 
 /-! ## `nhSilent` falls -/

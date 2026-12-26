@@ -113,6 +113,7 @@ theorem tick_body_unmarked {B E : Type}
     (hbnd : (RttProofs.tcp row.incarnation.rtt).Bounded)
     (hmin : 1000 ≤ row.incarnation.rtt_config.minimum.val)
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
+    (ordered : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
     (h : TcpEffect.TickRun iR iM eR eM row now row') :
     probeAnsBit row' < probeAnsBit row ∨
       ((row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧ rowBurstLe now row row') := by
@@ -219,7 +220,7 @@ theorem tick_body_unmarked {B E : Type}
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hb4)
         exact ⟨le_refl _, (fun hc => by cases hc), (fun _ => ⟨rfl, rfl⟩)⟩
     have hself2_props := tick_retransmit_burst iR iM eR eM now row self1 self2 hnodef hka_le hidle hcfg hbnd
-      hmin hcap hidle_due hb2 hret
+      hmin hcap ordered hidle_due hb2 hret
     -- Combine `self2` and `ack` (`b3`)
     rcases hself2_props with hpa_lt | ⟨hpa_le, hcl2 | hlsn2⟩ |
         ⟨hp2, hcm2, hst2_eq, hreo2, htw2, hid2, hack2, hret2_le, hret2_t, hret2_f⟩
@@ -303,9 +304,11 @@ theorem tick_body_burst_le {B E : Type}
     (hbnd : (RttProofs.tcp row.incarnation.rtt).Bounded)
     (hmin : 1000 ≤ row.incarnation.rtt_config.minimum.val)
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
+    (ordered : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
     (h : TcpEffect.TickRun iR iM eR eM row now row') :
     rowBurstLe now row row' :=
-  (tick_body_unmarked iR iM eR eM now row row' hnodef hka_le hidle hcfg hbnd hmin hcap h).elim
+  (tick_body_unmarked iR iM eR eM now row row' hnodef hka_le hidle hcfg hbnd hmin hcap
+    ordered h).elim
     Or.inl And.right
 
 end TcpLayerTopTimersBurstRows

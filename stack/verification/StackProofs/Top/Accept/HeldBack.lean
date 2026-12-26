@@ -51,7 +51,7 @@ theorem held_back4 (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ 
   | abortOwe | keepAliveAbortOwe => obtain ⟨rfl, rfl, -⟩ := back; exact (goes_on (.tail _ (.tail _ (.head _)))).elim
   | unsentSeg _ _ _ more why =>
     obtain ⟨rfl, rfl, rfl, rfl⟩ := back
-    obtain ⟨route, source⟩ := rel.lost_for logged
+    have other := TcpTop.TcpRel.lost_for rel logged
     have reached := stood.lost.reached _ _ _ _ _ _ there
     cases why with
     | addressUnreachableReport => exact (reached rfl).elim
@@ -59,8 +59,8 @@ theorem held_back4 (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ 
     | refused why =>
       cases why with
       | localNetwork => exact ⟨more, there⟩
-      | noRoute => exact (route rfl).elim
-      | arguments => exact (source rfl).elim
+      | noRoute => exact (other (by simp)).elim
+      | arguments => exact (other (by simp)).elim
       | addressUnreachable6 => exact (reached rfl).elim
       | tooLarge => exact (fits (.inr (.inl ⟨_, _, _, rfl⟩))).elim
   | pathLimited => obtain ⟨rfl, rfl, rfl, rfl⟩ := back; exact (fits (.inr (.inr ⟨_, _, _, _, _, rfl⟩))).elim
@@ -81,7 +81,7 @@ theorem held_syn4 (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g
   refine held_back4 stood dialled plain (fun e there back large => ?_) held
   obtain ⟨_, -, over, floor⟩ := stood.lost.large e there d.toFlow.pair tx large ⟨_, congrArg tcpToAddr four⟩
   have least := stood.ip_mtu_least
-  have short := stood.with_.reached.tcp.1.lost_syn (nm := tcpNameId d.nm) (pair := d.toFlow.pair) syn
+  have short := TcpTop.TcpRel.lost_syn stood.with_.reached.tcp.1 (nm := tcpNameId d.nm) (pair := d.toFlow.pair) syn
     (stood.with_.records.tcpLog ▸ there) (by
       rcases large with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ <;> obtain ⟨rfl, -, -, rfl⟩ := back
       exacts [.inl ⟨_, _, rfl⟩, .inl ⟨_, _, rfl⟩, .inr ⟨_, _, _, rfl⟩])
@@ -99,7 +99,7 @@ theorem text_fits (stood : Stood codeOffsets s n state m g r) {a : Std.Array U8 
     rcases large with ⟨_, more, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, t, _, more, _, rfl⟩ <;>
       obtain ⟨rfl, -, -, rfl⟩ := back <;> cases List.mem_singleton.mp told
     exacts [⟨more, .inl rfl⟩, ⟨more, .inr ⟨t, rfl⟩⟩]
-  have ⟨fits, device⟩ := stood.with_.reached.tcp.1.lost_size (congrArg tcpToAddr four)
+  have ⟨fits, device⟩ := TcpTop.TcpRel.lost_size stood.with_.reached.tcp.1 (congrArg tcpToAddr four)
     (stood.with_.records.tcpLog ▸ there) lost
   have mtu : s.ip.mtu.val = m.base.mtu.val := stood.with_.holds.ip ▸ m.base.ipMtu
   simp only [tcpDeviceMms] at device

@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Alive.PutOff
+import TcpLayer.Effect.Alive.Rearmed
 import TcpLayer.Effect.Conn.Unblocked
 import TcpLayer.Effect.Output.StartWait
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
@@ -79,7 +80,7 @@ theorem TimerInputs.of_slot {deviceMtu : Aeneas.Std.U32} {M Rw Ow : Type} {mem :
   have wf := rows.slot_wf i row slot
   exact ⟨wf.keep_alive_ms_ok, wf.user_timeout_ms_ok, fun four =>
     let c := wf.connected four
-    ⟨c.iss_le_una, c.keep_alive_from, c.retrans.retry_since, c.last_heard, c.rto_min⟩⟩
+    ⟨c.iss_le_una, c.keep_alive_from, c.retry_since, c.last_heard, c.rto_min⟩⟩
 
 /-- The invariant gives `RowTimers` of every row held. -/
 theorem RowTimers.of_inv {deviceMtu : Aeneas.Std.U32} {M Rw Ow : Type} {mem : memory.Memory M B E Rw Ow}
@@ -207,35 +208,102 @@ theorem RowTimers.putOff (waits : Bool) {row : conn.Conn B E} (h : RowTimers row
   · rw [TcpEffect.putOff_marked waits (Bool.eq_false_iff.mpr rearmed)]
     exact ⟨h.user_timeout_valid, h.idle_positive_and_eligible⟩
 
-/-- Nothing outstanding: the user timeout deadline reads neither the
-retransmission timer nor the count of retransmissions. -/
-theorem userTimeoutDeadline_firstArm {row : conn.Conn B E} (retrans : conn.RetransLimits) (timers : conn.Timers)
-    (empty : row.incarnation.send.una = row.incarnation.send.max) :
-    userTimeoutDeadline { row with incarnation.retrans := retrans, incarnation.timers := timers } =
-      userTimeoutDeadline row := by
-  have none : ¬ row.incarnation.send.una.val < row.incarnation.send.max.val := by
-    rw [empty]; exact Nat.lt_irrefl _
-  unfold userTimeoutDeadline
-  simp only [conn.Conn.send, none, ↓reduceIte]
-
-/-- Arming the retransmission timer with nothing outstanding keeps the idle timers, also when the persist timer
-stops. -/
+/-- Arming the retransmission timer and re-arming the idle timer keeps what the invariant says of the row's timers. -/
 theorem RowTimers.firstArm {row : conn.Conn B E} (h : RowTimers row) (retrans : conn.RetransLimits)
-    (persist deadline wake : U64) (empty : row.incarnation.send.una = row.incarnation.send.max)
+    (persist deadline wake : U64) (inputs : TimerInputs row)
     (settled : wake.val = min deadline.val
       (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val
         (min persist.val row.incarnation.timers.idle.val)))) :
-    RowTimers { row with
+    RowTimers (TcpEffect.rearmed { row with
       incarnation.retrans := retrans
-      incarnation.timers := { row.incarnation.timers with persist := persist, retransmit := deadline, wake := wake } } where
-  user_timeout_valid := h.user_timeout_valid
-  idle_positive_and_eligible := h.idle_positive_and_eligible
-  idle_deadlines_exact := by
-    obtain ⟨idle, noKeepAlive, off, on, due⟩ := h.idle_deadlines_exact
-    refine ⟨idle, noKeepAlive, off, fun o => ⟨(on o).1, ?_⟩, due⟩
-    rw [userTimeoutDeadline_firstArm retrans _ empty]
-    exact (on o).2
-  timers_wake_eq := settled
+      incarnation.timers := { row.incarnation.timers with persist := persist, retransmit := deadline, wake := wake } }) := by
+  let set : conn.Conn B E := { row with
+    incarnation.retrans := retrans
+    incarnation.timers := { row.incarnation.timers with persist := persist, retransmit := deadline, wake := wake } }
+  change RowTimers (TcpEffect.rearmed set)
+  obtain ⟨idleEq, noKeepAlive, off, on, due⟩ := h.idle_deadlines_exact
+  cases hidle : row.incarnation.idle with
+  | Off =>
+    have idleOff : TcpLayerIdleOn.idleOn set = false := by simp [TcpLayerIdleOn.idleOn, set, hidle]
+    rw [TcpEffect.rearmed_off idleOff]
+    obtain ⟨kaFar, utFar, kaNo⟩ := off hidle
+    have idleFar : row.incarnation.timers.idle = seq.FAR := UScalar.eq_of_val_eq (by
+      rw [idleEq, kaFar, utFar, Nat.min_self])
+    exact
+      { user_timeout_valid := fun hne => absurd utFar hne
+        idle_positive_and_eligible := fun hne => absurd idleFar hne
+        idle_deadlines_exact := ⟨idleEq, noKeepAlive, off, (fun o => nomatch hidle.symm.trans o), due⟩
+        timers_wake_eq := settled }
+  | On =>
+    have idleOn : TcpLayerIdleOn.idleOn set = true := by simp [TcpLayerIdleOn.idleOn, set, hidle]
+    rw [TcpEffect.rearmed_on idleOn]
+    have hka : (TcpEffect.keepAliveAt set).val = keepAliveDeadline set := keepAliveAt_val_eq set
+    have hut : (TcpEffect.userTimeoutAt set).val = userTimeoutDeadline set :=
+      userTimeoutAt_val_eq set (fun four => (inputs.clocks four).1)
+    have hless : (TcpEffect.lesser (TcpEffect.keepAliveAt set) (TcpEffect.userTimeoutAt set)).val =
+        min (TcpEffect.keepAliveAt set).val (TcpEffect.userTimeoutAt set).val := TcpEffect.lesser_val _ _
+    have utInfo : ∀ (hne : TcpEffect.userTimeoutAt set ≠ seq.FAR),
+        row.settings.user_timeout_ms ≠ seq.FAR ∧
+        HasFourTuple row.incarnation.state ∧
+        ¬ (row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
+          row.incarnation.send.una ≠ row.incarnation.send.iss) ∧
+        (TcpEffect.undelivered set = true ∨
+          (row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val)) ∧
+        ∃ t_arm, t_arm ≤ row.now.val ∧ t_arm < (TcpEffect.userTimeoutAt set).val := by
+      intro hne
+      have hlt : (TcpEffect.userTimeoutAt set).val < seq.FAR.val := by
+        have hle := u64_val_le_far (TcpEffect.userTimeoutAt set)
+        have hnv : (TcpEffect.userTimeoutAt set).val ≠ seq.FAR.val := fun eq => hne (UScalar.eq_of_val_eq eq)
+        omega
+      rw [hut] at hlt
+      have hft : HasFourTuple set.state := by
+        unfold userTimeoutDeadline at hlt
+        cases hs : set.state <;> simp [hs, HasFourTuple] at hlt ⊢
+      obtain ⟨hms, hft', hnz, hact, hprog⟩ := TcpLayerTopTimersRowEmitResidual.userTimeoutDeadline_lt_far set hlt hft
+        (fun hfar => (inputs.user_timeout_ms.resolve_left hfar).1)
+      exact ⟨hms, hft', hnz, hact, min set.retrans.retry_since.val set.last_heard.val,
+        (Nat.min_le_right _ _).trans (inputs.clocks hft').2.2.2.1, hut ▸ hprog⟩
+    have kaInfo : ∀ (hlt : (TcpEffect.keepAliveAt set).val < seq.FAR.val),
+        TcpEffect.keepAliveAt set ≠ seq.FAR ∧
+        row.settings.keep_alive_ms ≠ seq.FAR ∧
+        row.incarnation.keep_alive_owed = conn.KeepAlive.No ∧
+        (row.incarnation.state = .Established ∨ row.incarnation.state = .CloseWait ∨
+          row.incarnation.state = .FinWait2) ∧
+        row.incarnation.send.max = row.incarnation.send.una ∧
+        row.incarnation.keep_alive_from.val ≤ row.now.val ∧
+        row.incarnation.keep_alive_from.val < (TcpEffect.keepAliveAt set).val := by
+      intro hlt
+      have hne : TcpEffect.keepAliveAt set ≠ seq.FAR := fun eq => by rw [eq] at hlt; exact Nat.lt_irrefl _ hlt
+      rw [hka] at hlt
+      have hft : HasFourTuple set.state := by
+        unfold keepAliveDeadline at hlt
+        cases hs : set.state <;> simp [hs, HasFourTuple] at hlt ⊢
+      have clocks := inputs.clocks hft
+      obtain ⟨hms, howed, hst, hmax, hprog⟩ := TcpLayerTopTimersRowEmitResidual.keepAliveDeadline_lt_far set hlt
+        (fun hfar => (inputs.keep_alive_ms.resolve_left hfar).1)
+        (fun _ => Or.inr (Nat.le_trans (by decide) clocks.2.2.2.2))
+      exact ⟨hne, hms, howed, hst, hmax, clocks.2.1, hka ▸ hprog⟩
+    refine
+      { user_timeout_valid := fun hne => let ⟨h1, h2, _, h4, _⟩ := utInfo hne; ⟨h1, h2, h4⟩
+        idle_positive_and_eligible := fun hne => ?_
+        idle_deadlines_exact := ⟨hless, noKeepAlive, (fun o => nomatch hidle.symm.trans o), fun _ => ⟨hka, hut⟩, due⟩
+        timers_wake_eq := TcpEffect.wakeOf_val _ }
+    have hlt : (TcpEffect.lesser (TcpEffect.keepAliveAt set) (TcpEffect.userTimeoutAt set)).val < seq.FAR.val := by
+      have hle := u64_val_le_far (TcpEffect.lesser (TcpEffect.keepAliveAt set) (TcpEffect.userTimeoutAt set))
+      have hnv : (TcpEffect.lesser (TcpEffect.keepAliveAt set) (TcpEffect.userTimeoutAt set)).val ≠ seq.FAR.val :=
+        fun eq => hne (UScalar.eq_of_val_eq eq)
+      omega
+    rw [hless] at hlt
+    by_cases hle : (TcpEffect.keepAliveAt set).val ≤ (TcpEffect.userTimeoutAt set).val
+    · have hka_lt : (TcpEffect.keepAliveAt set).val < seq.FAR.val := by omega
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := kaInfo hka_lt
+      exact ⟨⟨hidle, Or.inl ⟨h1, h2, h3, h4, h5⟩⟩, row.incarnation.keep_alive_from.val, h6,
+        by change _ < (TcpEffect.lesser _ _).val; rw [hless, Nat.min_eq_left hle]; exact h7⟩
+    · have hut_lt : (TcpEffect.userTimeoutAt set).val < seq.FAR.val := by omega
+      have hut_ne : TcpEffect.userTimeoutAt set ≠ seq.FAR := fun eq => by rw [eq] at hut_lt; exact Nat.lt_irrefl _ hut_lt
+      obtain ⟨h1, h2, h3, h4, t_arm, h5, h6⟩ := utInfo hut_ne
+      exact ⟨⟨hidle, Or.inr ⟨hut_ne, h1, h2, h3, h4⟩⟩, t_arm, h5,
+        by change _ < (TcpEffect.lesser _ _).val; rw [hless, Nat.min_eq_right (Nat.le_of_not_le hle)]; exact h6⟩
 
 /-- `start_wait` moves the persist timer and settles the wake time. -/
 theorem RowTimers.waited {row : conn.Conn B E} (h : RowTimers row) : RowTimers (TcpEffect.waitedRow row) := by
