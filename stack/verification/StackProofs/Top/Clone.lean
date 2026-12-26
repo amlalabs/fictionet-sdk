@@ -35,7 +35,7 @@ theorem stack_copies (R MB : Usize) : Copies (Stack.Insts.CoreCloneClone R MB) :
   dsimp only [fictionet_layer_link.Link.Insts.CoreCloneClone] at hl
   dsimp only [fictionet_layer_ip.Ip.Insts.CoreCloneClone] at hi
   dsimp only [fictionet_core.layer.Turn.Insts.CoreCloneClone] at ht
-  simp [Stack.Insts.CoreCloneClone.clone, ha, hl, hi, ht, BuiltinClone, lift]
+  simp [Stack.Insts.CoreCloneClone.clone, Lookups.Insts.CoreCloneClone.clone, ha, hl, hi, ht, BuiltinClone, lift]
 
 theorem addressing_copies : Copies iface.Addressing.Insts.CoreCloneClone := fun _ => rfl
 

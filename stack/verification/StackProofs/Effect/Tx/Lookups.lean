@@ -11,7 +11,7 @@ import all FictionetStack.Groups.tx_Stack_lookups_stop
 
 @[expose] public section
 
-/-! # `Stack.lookups`: a lookup that would take a known neighbour's place comes last (#1591)
+/-! # `Stack.lookups`: a lookup that would take a known neighbour's place comes last
 
 Only the functions here read or write the field. -/
 
