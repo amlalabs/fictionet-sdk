@@ -112,7 +112,13 @@ private theorem untilBlockedRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : 
     (hRead : ∃ n, (udpRowsOf udp).count s.sockets.udp.udp.rows = ok n)
     (hRun : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) :
     UdpSocketsPollFrame udp s.sockets.udp out.sockets.udp := by
-  refine hRun.keeps (fun hRun => ?_) fun _ kept => kept
+  refine hRun.keeps {
+    lookups := fun turn kept => match turn with
+      | .turn _ => kept
+      | .told _ _ above =>
+        kept.trans (socket_unblocked_pollFrame udpRows (hRead.imp fun _ => kept.2.2.2.1.trans) above)
+    textWaits := fun _ kept => kept
+    runTimers := fun _ kept => kept } fun hRun => ?_
   cases hRun with
   | full _ => exact .refl _
   | ready _ turns =>

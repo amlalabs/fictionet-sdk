@@ -71,12 +71,7 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
     · exact synced_unowed unowed syncs
   | learnNeighbour4 _ _ _ _ ran =>
     obtain ⟨_, _, _, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran (stack_learn_neighbour4_told ran).2
-    unfold sockets.udp.UdpSockets.unblock sockets.udp.UdpSockets.unblock_cold at unblocks
-    split at unblocks
-    · obtain ⟨_, host, unblocks⟩ := Library.bind_ok_inv unblocks
-      cases Library.ok_inj unblocks
-      exact kept (UdpLayerTop.unblocked_keeps_send_error _ host)
-    · cases Library.ok_inj unblocks; exact unowed
+    exact kept (udp_unblock_told unblocks)
   | addTcp _ next ran =>
     change next.udp.udp.send_error = none
     rw [socketSet_add_tcp_keeps_udp ran]; exact unowed

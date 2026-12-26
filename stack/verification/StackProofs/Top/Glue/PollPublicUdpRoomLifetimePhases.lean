@@ -140,7 +140,12 @@ private theorem until_blocked_aged {isIp udpEmpty tcpIdle : Bool} (storage : Udp
     {start out : State} {before changed resume : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     UdpTableAged udp start.sockets.udp out.sockets.udp := by
-  refine run.keeps (fun run => ?_) fun _ kept => kept
+  refine run.keeps {
+    lookups := fun turn kept => match turn with
+      | .turn _ => kept
+      | .told _ _ above => kept.trans (udpSocketUnblocked_aged storage above)
+    textWaits := fun _ kept => kept
+    runTimers := fun _ kept => kept } fun run => ?_
   cases run with
   | full => exact .refl _
   | ready _ turns =>

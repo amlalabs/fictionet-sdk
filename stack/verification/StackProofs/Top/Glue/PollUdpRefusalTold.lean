@@ -199,7 +199,7 @@ private theorem round_told {isIp udpEmpty tcpIdle : Bool} {s : State} {changed :
     (told : s.sockets.udp.udp.send_error = none) :
     match result with
     | .next out _ => out.sockets.udp.udp.send_error = none
-    | .stop out _ ended => out.sockets.udp.udp.send_error = none ∨ ended.resumes = true := by
+    | .stop out _ ended => out.sockets.udp.udp.send_error = none ∨ ended = .again := by
   unfold egressRound egressRoundBody at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨due, _, run⟩ := Library.bind_ok_inv run
@@ -249,15 +249,26 @@ private theorem until_blocked_told {isIp udpEmpty tcpIdle : Bool} {s out : State
   have rounds : ∀ {s out : State} {before changed : Bool} {ended : EgressEnd},
       UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before out changed ended →
       s.sockets.udp.udp.send_error = none →
-      out.sockets.udp.udp.send_error = none ∨ ended.resumes = true := by
+      out.sockets.udp.udp.send_error = none ∨ ended = .again := by
     intro s out before changed ended walk told
     induction walk with
     | stop done => exact round_told done told
     | next round _ ih => exact ih (round_told round told)
-  refine run.keeps_end (fun run => ?_) fun _ kept => kept
-  cases run with
-  | full _ _ => exact .inl told
-  | ready _ turns => exact rounds turns told
+  obtain ⟨mid, _, ended, run, settled⟩ := run
+  have clear : mid.sockets.udp.udp.send_error = none ∨ ended = .again := by
+    cases run with
+    | full _ _ => exact .inl told
+    | ready _ turns => exact rounds turns told
+  obtain clear | rfl := clear
+  · refine .inl (EgressEnd.settle_keeps (Holds := fun s => s.sockets.udp.udp.send_error = none) {
+      lookups := fun turn kept => match turn with
+        | .turn _ => kept
+        | .told _ _ above => by
+          obtain ⟨_, _, -, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran above
+          exact (udp_unblock_told unblocks).trans kept
+      textWaits := fun _ kept => kept
+      runTimers := fun _ kept => kept } settled clear)
+  · cases Library.ok_inj settled; exact .inr rfl
 
 /-- A returned egress loop that started with no refusal noted ends with none. -/
 theorem egress_loop_told {isIp udpEmpty : Bool} {s out : State} {before changed : Bool}
