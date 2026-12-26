@@ -16,6 +16,7 @@ public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.ndwire_write
 public import FictionetLayerLink.Groups.nd_ALL_ROUTERS
 public import FictionetLayerLink.Groups.write_header
+public import FictionetLayerLink.Groups.when_is
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -74,9 +75,10 @@ def discovery.Link.emit_rs
         option,
         anycast_at := When.Never
       } self.address s
+  let answered ← when_is self.nd.last_rs now
   let i ← self.nd.solicitations + 1#u8
   let (out2, i1) ←
-    if i < nd.MAX_RTR_SOLICITATIONS
+    if (¬ answered) && (i < nd.MAX_RTR_SOLICITATIONS)
     then
       do
       let i2 ←

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetLayerLink.Groups.discovery_Confirmed
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.ndwire_Read
 public import FictionetLayerLink.Groups.ndwire_Envelope
 public import FictionetLayerLink.Groups.Kept
@@ -149,8 +150,16 @@ def discovery.Link.router_advertised
       let self4 ←
         if router_lifetime != 0#u16
         then
+          do
+          let (i17, w1) ←
+            if self3.nd.solicitations = 0#u8
+            then ok (self3.nd.solicit_at, When.At now)
+            else ok (core.num.U64.MAX, self3.nd.last_rs)
           ok
-            { self3 with nd := { self3.nd with solicit_at := core.num.U64.MAX }
+            {
+              self3
+                with
+                nd := { self3.nd with solicit_at := i17, last_rs := w1 }
             }
         else ok self3
       if ((reachable != 0#u64) && (reachable != self1.nd.base_reachable_ms)) ||

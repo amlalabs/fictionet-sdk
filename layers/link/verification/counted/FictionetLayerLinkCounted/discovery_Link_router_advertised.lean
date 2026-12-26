@@ -136,8 +136,16 @@ def discovery.Link.router_advertised
       let self4 ←
         if router_lifetime != 0#u16
         then
+          counted_do
+          let (i17, w1) ←
+            if self3.nd.solicitations = 0#u8
+            then _root_.Counted.C.pure (self3.nd.solicit_at, When.At now)
+            else _root_.Counted.C.pure (core.num.U64.MAX, self3.nd.last_rs)
           _root_.Counted.C.pure
-            { self3 with nd := { self3.nd with solicit_at := core.num.U64.MAX }
+            {
+              self3
+                with
+                nd := { self3.nd with solicit_at := i17, last_rs := w1 }
             }
         else _root_.Counted.C.pure self3
       if ((reachable != 0#u64) && (reachable != self1.nd.base_reachable_ms)) ||

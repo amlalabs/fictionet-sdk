@@ -1047,7 +1047,8 @@ pub struct Nd<M: Memory> {
     pub enabled_at: u64,
     /// Random delay drawn for the first Router Solicitation.
     pub rs_delay: u64,
-    /// When the last Router Solicitation went.
+    /// When the last Router Solicitation went; while none has, when the last
+    /// advertisement with a nonzero Router Lifetime came.
     pub last_rs: When,
     /// When the neighbours without an entry were last asked for: a new entry's
     /// solicitations are spaced from it (RFC 4861 section 7.3.3).

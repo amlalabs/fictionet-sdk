@@ -234,7 +234,9 @@ impl<M: Memory> Link<M> {
 
     /// A valid Router Advertisement (RFC 4861 section 6.3.4): its source's
     /// entry, the host variables, and the Default Router List. One with a
-    /// nonzero Router Lifetime ends the solicitations (section 6.3.7).
+    /// nonzero Router Lifetime ends the solicitations once one was sent
+    /// (section 6.3.7); before that "a host SHOULD send at least one", and as
+    /// in Linux (`ndisc_router_discovery`) it ends none.
     fn router_advertised(&mut self, now: u64, envelope: &Envelope, read: &Read) {
         if M::IS_ROUTER {
             return;
@@ -283,7 +285,11 @@ impl<M: Memory> Link<M> {
             self.owe_parameters();
         }
         if router_lifetime != 0 {
-            self.nd.solicit_at = u64::MAX;
+            if self.nd.solicitations == 0 {
+                self.nd.last_rs = When::At(now);
+            } else {
+                self.nd.solicit_at = u64::MAX;
+            }
         }
         if timing_changed {
             self.refresh_deadlines();
@@ -1283,7 +1289,9 @@ impl<M: Memory> Link<M> {
         self.due = self.next_due();
     }
 
-    /// Emits a Router Solicitation at `now`.
+    /// Emits a Router Solicitation at `now`. No other follows when an
+    /// advertisement came in the same millisecond: by the times it may be the
+    /// answer.
     fn emit_rs(&mut self, now: u64, out: &mut [u8]) {
         let source = self.nd.assigned_source();
         let option = if source == 0 {
@@ -1301,9 +1309,10 @@ impl<M: Memory> Link<M> {
         };
         crate::write_header(out, msg.to, self.address, crate::IPV6);
         ndwire::write(&msg, self.address, &mut out[crate::HEADER..]);
+        let answered = crate::when_is(self.nd.last_rs, now);
         self.nd.solicitations += 1;
         self.nd.last_rs = When::At(now);
-        self.nd.solicit_at = if self.nd.solicitations < MAX_RTR_SOLICITATIONS {
+        self.nd.solicit_at = if !answered & (self.nd.solicitations < MAX_RTR_SOLICITATIONS) {
             active_at(now.saturating_add(RTR_SOLICITATION_INTERVAL_MS))
         } else {
             u64::MAX
