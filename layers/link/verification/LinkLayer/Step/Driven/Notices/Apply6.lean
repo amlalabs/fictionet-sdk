@@ -37,7 +37,7 @@ theorem placeLeft_restarted {s : ArrayLink} {now : U64} {row : nd.Neighbour6} (c
     (sendable : wantsNs row = false ∨ noSource s.nd = false) :
     placeLeft s.nd now row = takenLeft s.nd row := by
   have fits : ranOut s.nd now row = false := by
-    have retrans := counted.retrans
+    have retrans := counted.ready.retrans
     have reachable := counted.reachable
     have delay : 0 < nd.DELAY_FIRST_PROBE_TIME_MS.val := by simp [LinkEffect.delay_first_probe_time_ms_eq]
     unfold ranOut lasts

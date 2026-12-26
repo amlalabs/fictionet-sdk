@@ -181,7 +181,6 @@ structure CacheCounted (s : ArrayLink) : Prop where
   distinct : LinkLayerResCap.CacheNodup s
   failed : ∀ row ∈ s.nd.cache.val, row.address ≠ 0#u128 → row.failed = true → row.entry.reach = .Incomplete
   ownNonzero : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.address ≠ 0#u128
-  retrans : 0 < s.nd.retrans_ms.val
   reachable : 0 < s.nd.reachable_ms.val
 
 end LinkDriven

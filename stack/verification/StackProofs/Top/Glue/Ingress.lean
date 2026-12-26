@@ -51,21 +51,23 @@ theorem deliver_link_done_eq (s : Stack R MB) (u : upper.Transports T X B G C O 
 
 /-- When IP consumes a Link packet or refuses it back to Link, the glue and
 the full join both unblock the transports and retain exactly the network
-state returned by that case. -/
-theorem deliver_ip_consumed_eq (s : Stack R MB) (u : upper.Transports T X B G C O U P D A)
+state returned by that case. The delivery has told them of a route that
+ends before (`told`). -/
+theorem deliver_ip_consumed_eq (s : Stack R MB) (u told : upper.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8)
     (packet : _) (afterLink afterIp answer : _)
     (linkUp : linkTakes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, afterLink))
     (ipArrival : (ipTakes R MB).arrive s.ip s.last_now packet = ok (answer, afterIp))
+    (first : StackEffect.RouteTold (glueUpper tcp udp) s.ip s.last_now u told)
     (consumed : answer = .Done ∨ ∃ why, answer = .Refused why) :
     Stack.deliver_frame (glueUpper tcp udp) s u frame =
-      joinedDelivery tcp udp s u turn holder inner outer frame := by
+      joinedDelivery tcp udp s told turn holder inner outer frame := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     StackEffect.Tx.linkMem s.link s.last_now { bytes := frame } = _ at linkUp
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
     (StackEffect.Tx.ipMem R MB) s.ip s.last_now packet = _ at ipArrival
-  have transport := transport_unblocked_eq tcp udp u turn holder
+  have transport := transport_unblocked_eq tcp udp told turn holder
   unfold Stack.deliver_frame joinedDelivery ifaceArrive
   rw [linkUp, bind_ok]
   unfold layer.Chain.Insts.Fictionet_coreLayerTakes.arrive layer.arrive_through
@@ -73,7 +75,7 @@ theorem deliver_ip_consumed_eq (s : Stack R MB) (u : upper.Transports T X B G C 
   dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
   unfold layer.Chain.Insts.Fictionet_coreLayerTakes.arrive layer.arrive_through layer.up_through
   rcases consumed with rfl | ⟨why, rfl⟩ <;>
-    simp only [linkUp, ipArrival, bind_ok, uncurry_apply_pair, deliver_ip_packet, layer.teach,
+    simp only [linkUp, first.goes_on, ipArrival, bind_ok, uncurry_apply_pair, deliver_ip_packet, layer.teach,
       ipLearns, fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson.learned,
       Stack.ip_refused, Std.bind_assoc, glueUpper,

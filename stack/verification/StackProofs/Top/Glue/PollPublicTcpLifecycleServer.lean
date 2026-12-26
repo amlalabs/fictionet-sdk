@@ -8,10 +8,7 @@ Completes the negative checks for public TCP socket lifecycle operations
 counts, and missing or mismatched poll outputs). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
-open Machines Machines.Calls Machines.Storage
-open FictionetSpec.Ip.Host
-open StackEffect.StorageSliceVec
-open UdpLayerTop UdpLayerSim
+open Machines.Storage
 
 set_option autoImplicit false
 

@@ -4,6 +4,7 @@ import FictionetStack.Groups.Stack_ip_refused
 import FictionetStack.Groups.is_error
 import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_refused
 import FictionetStack.Groups.Stack_deliver_frame
+import StackProofs.Effect.Ingress.RouteTold
 import FictionetStack.Groups.deliver_ip_packet
 
 /-! # Frame ingress through the two network layers
@@ -48,22 +49,24 @@ def joinedDelivery (s : Stack R MB) (u : upper.Transports T X B G C O U P D A)
   ok (stack, { tcp := next.upper.first, udp := next.upper.second })
 
 
-/-- Both paths hand the same IP record to the transport and apply any
-refusal and path lesson. The ordinary data path requires empty lesson
+/-- Both paths hand the same IP record to the transports, once the delivery
+has told them of a route that ends (`told`), and apply any refusal and path
+lesson. The ordinary data path requires empty lesson
 fields, since the glue skips reading them on a non-error record. -/
-theorem deliver_ip_up_eq (s : Stack R MB) (u : upper.Transports T X B G C O U P D A)
+theorem deliver_ip_up_eq (s : Stack R MB) (u told : upper.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8)
     (packet record : _) (link ip answer pair : _) (isError : Bool)
     (linkUp : linkTakes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link))
     (ipUp : (ipTakes R MB).arrive s.ip s.last_now packet = ok (.Up record, ip))
     (error : is_error record = ok isError)
+    (first : StackEffect.RouteTold (glueUpper tcp udp) s.ip s.last_now u told)
     (arrived : (transportsTakes tcp udp).arrive
-      ⟨u.tcp, fictionet_layer_tcp.PROTOCOL, u.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩
+      ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩
       s.last_now record = ok (answer, pair))
     (quiet : isError = false → pair.first.too_big = none ∧ pair.second.too_big = none) :
     Stack.deliver_frame (glueUpper tcp udp) s u frame =
-      joinedDelivery tcp udp s u turn holder inner outer frame := by
+      joinedDelivery tcp udp s told turn holder inner outer frame := by
   have linkRun :
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
         StackEffect.Tx.linkMem s.link s.last_now { bytes := frame } = ok (.Up packet, link) := linkUp
@@ -78,9 +81,9 @@ theorem deliver_ip_up_eq (s : Stack R MB) (u : upper.Transports T X B G C O U P 
     simp only [linkRun, ipRun, bind_ok, uncurry_apply_pair, layer.teach, ipLearns,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
-  have upperRun := transport_arrive_eq tcp udp u turn holder s.last_now record
+  have upperRun := transport_arrive_eq tcp udp told turn holder s.last_now record
   rw [arrived, bind_ok, uncurry_apply_pair] at upperRun
-  change upper.Transports.Insts.Fictionet_stackUpper.arrive tcp udp u s.last_now record = _ at upperRun
+  change upper.Transports.Insts.Fictionet_stackUpper.arrive tcp udp told s.last_now record = _ at upperRun
   dsimp only [transportsTakes,
     layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither] at arrived
   unfold Stack.deliver_frame joinedDelivery ifaceArrive
@@ -88,7 +91,7 @@ theorem deliver_ip_up_eq (s : Stack R MB) (u : upper.Transports T X B G C O U P 
   unfold layer.Chain.Insts.Fictionet_coreLayerTakes.arrive layer.arrive_through
   rw [lower, bind_ok]
   unfold layer.up_through deliver_ip_packet
-  simp only [ipRun, bind_ok, uncurry_apply_pair]
+  simp only [first.goes_on, ipRun, bind_ok, uncurry_apply_pair]
   simp only [upperRun, error, arrived, bind_ok, uncurry_apply_pair]
   have lesson (afterIp : _) := teach_eq (R := R) (MB := MB) tcp udp
     { s with link := link, ip := afterIp } pair inner s.last_now

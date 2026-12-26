@@ -1,3 +1,4 @@
+import IpLayer.Top.RouteEnds
 import StackProofs.Effect.Iface.Quiet
 import StackProofs.Effect.TcpQuietWake
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeIngressIp
@@ -219,7 +220,7 @@ theorem borrow_deliver_frame_ip_loopback {R MB : Usize}
     (hStackDue : st.link_due = core.num.U64.MAX)
     (hLoop : st.ip.host.config.loopback = true)
     (hV4Len : st.ip.host.v4_len = 1#usize) (hV4Head : st.ip.host.v4.val[0]? = some bareIpLoopbackCidr)
-    (hR4 : st.ip.host.routes4_len = 0#usize)
+    (hR4 : st.ip.host.routes4_len = 0#usize) (hR6 : st.ip.host.routes6_len = 0#usize)
     (hRows : s₆.udp.udp.rows =
       mkSlice [rowA, { concreteEmptySocket with port := portB, checked4 := .Held }] (by simp))
     (hRowAPort : rowA.port = portA) (hPortNe : portA ≠ portB) (hPortBNz : portB ≠ 0#u16)
@@ -309,6 +310,8 @@ theorem borrow_deliver_frame_ip_loopback {R MB : Usize}
   have hDelivIp : deliver_ip_packet (socketUpper borrowTcpSocketsMemory borrowUdpSockMem)
       st.ip s₆ st.last_now (.Packet (.Ipv4 pkt .Unicast)) = ok (none, st.ip, sRx) := by
     unfold deliver_ip_packet
+    apply thenOk (IpLayerTop.route_ends_none _ hR4 hR6 _)
+    apply thenOk (a := s₆) rfl
     apply thenOk hIpArr
     apply thenOk (a := false) rfl
     apply thenOk hUpperArr
@@ -365,7 +368,7 @@ theorem borrowed_udp_loopback_poll2_ingress
   obtain ⟨qRx1, mRx, metRx, payRx, hDeliv, hRxView, hMRxLoc, hMRxRem, hMRxPort, hMRxEnt, hMRxOct⟩ :=
     borrow_deliver_frame_ip_loopback iface2.stack s₆Pre rowA pkt udpOut data portA portB d
       p1.mediumIp p1.receiveLimit p1.linkDue p1.linkArpDue p1.stackLinkDue
-      (by rw [p1.ipConfig]; rfl) p1.ipV4Len p1.ipV4Head p1.ipRoutes4Len hRows6 rfl hPortNe hPortBNz
+      (by rw [p1.ipConfig]; rfl) p1.ipV4Len p1.ipV4Head p1.ipRoutes4Len p1.ipRoutes6Len hRows6 rfl hPortNe hPortBNz
       p1.pktLen p1.udpOutLen p1.pktDrop20 hFit p1.ipEnc p1.ipIhl p1.ipTot p1.ipMf p1.ipFrag
       p1.ipProto p1.ipSrc p1.ipDst p1.udpEnc
   let rowB1 : BorrowRow := { concreteEmptySocket with port := portB, checked4 := .Held, rx := qRx1 }

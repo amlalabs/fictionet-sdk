@@ -1,3 +1,4 @@
+import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.IpSameReading
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
@@ -58,6 +59,7 @@ theorem deliver_ip_packet_keeps_installed_routes {U : Type} (upperInst : Upper U
       cases (Library.ok_pair_inj het).1
       exact (SameFitted.of (IpLayerTop.path_too_big_reads StackDriven.ipMem_laws hptb)).settled
   unfold deliver_ip_packet at hDel
+  obtain ⟨_, _, hDel⟩ := StackEffect.RouteTold.of_run hDel
   obtain ⟨⟨a, ip1⟩, harr, hDel⟩ := Library.bind_ok_inv hDel
   simp only [Std.uncurry_apply_pair] at hDel
   have h1 := (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws harr)).settled

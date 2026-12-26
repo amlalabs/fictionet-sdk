@@ -1,3 +1,4 @@
+import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollNetTraceIpFast
 
 /-! # A frame and a pull make the calls listed for them
@@ -57,11 +58,12 @@ theorem deliver_ip_packet_calls {packet : fictionet_interface_packets.ToIp (Slic
     (run : deliver_ip_packet up ip u now packet = ok (refusal, ip', u')) :
     ∃ calls, packetCalls up ip u now packet = ok calls ∧ IpCallsRan calls ip ip' := by
   unfold deliver_ip_packet at run
+  obtain ⟨_, told, run⟩ := StackEffect.RouteTold.of_run run
   obtain ⟨⟨answer, arrived⟩, arrives, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   have arrives : (StackDriven.Prepare.ipTakes R MB).arrive ip now packet = ok (answer, arrived) := arrives
   unfold packetCalls
-  rw [arrives]
+  rw [told.goes_on, arrives]
   simp only [bind_ok, uncurry_apply_pair]
   cases answer with
   | Done =>

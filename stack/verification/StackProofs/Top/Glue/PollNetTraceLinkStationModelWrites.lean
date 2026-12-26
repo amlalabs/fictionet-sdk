@@ -25,7 +25,7 @@ def frameSourceRead (octets : Slice U8) : _root_.Link.Bytes := (frameSource octe
 theorem LinkAddressAt.call {link after : ArrayLink} {written : List (Slice U8)} (at_ : LinkAddressAt c₀ l link)
     (ran : StationLinkCall link after written) :
     LinkAddressAt c₀ l after ∧ ∀ octets ∈ written, frameSourceRead octets = (linkAddress c₀ l).hw := by
-  have same := ran.later.address
+  have same := ran.later.1
   refine ⟨by rwa [LinkAddressAt, same], fun octets held => ?_⟩
   rw [frameSourceRead, ran.source octets held, at_.1]
 
@@ -38,7 +38,7 @@ theorem LinkAddressAt.emit_tcp_eth {R MB : Usize} {M B G C O : Type}
     LinkAddressAt c₀ l after.link ∧
       (octets.val = buffer.val ∨ frameSourceRead octets = (linkAddress c₀ l).hw) := by
   obtain ⟨later, wrote⟩ := emit_tcp_eth_station memory ethernet ran
-  refine ⟨by rwa [LinkAddressAt, later.address], wrote.imp_right fun source => ?_⟩
+  refine ⟨by rwa [LinkAddressAt, later.1], wrote.imp_right fun source => ?_⟩
   rw [frameSourceRead, source, at_.1]
 
 /-- The native list of settings and the Link history name the same address now. -/

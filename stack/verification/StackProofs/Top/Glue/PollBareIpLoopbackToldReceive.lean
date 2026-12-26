@@ -56,7 +56,7 @@ theorem bare_ip_loopback_told_receive {s next : iface.InterfaceOf 7172#usize 600
       sent.spaceB fits whole start stop (by omega) ends specific unicast (wire.payload ▸ wire.udp)
   have deliver := bare_ip_loopback_deliver_udp next.stack { emitted with udp_quiet := true } frame packet d after wire.framing
     wire.ihl (by rw [ready.limit]; exact frame.length_ineq) ready.due
-    ready.lower.routes4Empty arrive specific take
+    ready.lower.routes4Empty ready.lower.routes6Empty arrive specific take
   have before := bare_ip_loopback_pull_after_receive next emitted sender rowB went.rows went.drained sent.idleB went.noError
     reports ready.lower.noNotices ready.lower.linkLater ready.sixCurrent
   have pulled := bare_ip_loopback_pull_after_receive next

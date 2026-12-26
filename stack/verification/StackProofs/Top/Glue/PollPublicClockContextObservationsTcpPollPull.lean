@@ -1,3 +1,4 @@
+import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollClosingSweepRows
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPoll
 import StackProofs.Top.Glue.PollTcpPullNumbers
@@ -61,6 +62,9 @@ theorem deliver_frame_tcp_polled {st st' : Stack R MB} {ss after : Socks} {frame
       TcpSocketsPolled tcp reads b.tcp a.tcp := by
     intro i i' tick p answer b a hp
     unfold deliver_ip_packet at hp
+    obtain ⟨_, told, hp⟩ := StackEffect.RouteTold.of_run hp
+    refine (told.keeps (P := fun next => TcpSocketsPolled tcp reads b.tcp next.tcp) (.refl _)
+      (socket_unblocked_tcp_polled tcpRows)).trans ?_
     obtain ⟨⟨act, _⟩, _, hp⟩ := Library.bind_ok_inv hp
     cases act with
     | Done =>
