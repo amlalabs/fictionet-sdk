@@ -1,3 +1,4 @@
+import LinkLayer.Top.SendTo
 import StackProofs.Top.Glue.PollUdpSentOperationLeaves
 import StackProofs.Top.Glue.PollLowerMatch
 import StackProofs.Top.Glue.PollTxTrace
@@ -142,26 +143,6 @@ theorem udp_prepare_some_frame
             refine ⟨rfl, rfl, ?_, ⟨m, hFirstChosen⟩, fun h => ?_⟩
             · rw [hSelf1.1]; simp only [hErr]
             · rw [hSelf1.2 h]; simp only [hErr]
-
-private theorem link_send_to_now_extract
-    {link linkNext : StackDriven.LinkState} {req : Frame U32} {mac : Std.Array U8 6#usize}
-    (hSendTo : Link.send_to linkMem link req = ok (.Now mac, linkNext)) :
-    ∃ linkLen linkLeast,
-      Link.prepare_header linkMem link req = ok (.Now ⟨linkLen, mac, linkLeast⟩, linkNext) ∧
-      linkTakes.LayerInst.header link req = ok (.Now ⟨linkLen, (), linkLeast⟩, linkNext) ∧
-      (link = linkNext ∨ ∃ slot, LinkEffect.RememberNeighbourRun linkMem link slot linkNext) := by
-  unfold Link.send_to at hSendTo
-  obtain ⟨⟨ans, l1⟩, hPrep, hRest⟩ := Library.bind_ok_inv hSendTo
-  simp only [uncurry_apply_pair] at hRest
-  cases ans with
-  | Later | Never _ => cases (Library.ok_pair_inj hRest).1
-  | Now hdr =>
-    rcases hdr with ⟨linkLen, mac', linkLeast⟩
-    obtain ⟨hMac, hL⟩ := Library.ok_pair_inj hRest
-    cases hMac; cases hL
-    have hHdr := (LinkEffect.send_to_header_now linkMem link linkNext req linkLen linkLeast mac' hPrep).2
-    have hFrame := LinkEffect.prepare_header_frame linkMem link linkNext req _ hPrep
-    exact ⟨linkLen, linkLeast, hPrep, hHdr, hFrame⟩
 
 private theorem lent_none_extract
     {driver : device.Device D} {dev : D} {ts : time.Instant} {reqLen : Usize}
@@ -411,8 +392,8 @@ theorem udp_eth_step_full_operations
               obtain ⟨-, rfl, rfl, rfl⟩ := sendRun
               have hUdpLeast := (udp_prepare_some_frame udpOffer).1
               have hLeast := (ip_ready_header_state ipHdrRun).2
-              obtain ⟨linkLen, linkLeast, hPrepHdr, hLinkHdr, hLinkFrame⟩ :=
-                link_send_to_now_extract sendToRun
+              obtain ⟨linkLen, linkLeast, hPrepHdr, hLinkHdr⟩ := LinkLayerTop.send_to_prepared sendToRun
+              have hLinkFrame := LinkEffect.prepare_header_frame linkMem _ _ _ _ hPrepHdr
               obtain ⟨raw, rawBack, hRec, hTx, hUnavail, hBackEq, hTrace, hOut⟩ :=
                 lent_none_extract lent
               have hDevEq : lentBack none = rawBack raw := congrFun hBackEq none

@@ -1,3 +1,4 @@
+import LinkLayer.Top.WantRetry
 import StackProofs.Top.Glue.PollTcpEgressSpecCore
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Top.SameHeader
@@ -215,60 +216,6 @@ theorem ip_want_keeps_resolving_v6_none
   rw [hStillLater, bind_ok]
   simp only [layer.Layer.resolving_v6.default, bind_ok, uncurry_apply_pair]
 
-private theorem link_prepare_header_of_decide_now
-    {link link' : StackDriven.LinkState} {req : Frame U32}
-    {dHdr : layer.Header (Std.Array U8 6#usize × Usize)}
-    {ans : layer.Sending (Std.Array U8 6#usize) SendRefusal}
-    (hDec : Link.decide linkMem link req = ok (.Now dHdr))
-    (h : Link.prepare_header linkMem link req = ok (ans, link')) :
-    ans = .Now { len := dHdr.len, requested := dHdr.requested.1, least := dHdr.least } := by
-  unfold Link.prepare_header at h
-  rw [hDec, bind_ok] at h
-  rcases hReq : dHdr.requested with ⟨toMac, slot⟩
-  change (let («to», s) := dHdr.requested;
-    if (s != core.num.Usize.MAX) = true then do
-      let self1 ← Link.remember_neighbour linkMem link s
-      ok (.Now { len := dHdr.len, requested := «to», least := dHdr.least }, self1)
-    else ok (.Now { len := dHdr.len, requested := «to», least := dHdr.least }, link)) =
-    ok (ans, link') at h
-  rw [hReq] at h
-  dsimp only at h
-  by_cases hSlot : (slot != core.num.Usize.MAX) = true
-  · simp only [hSlot, ↓reduceIte] at h
-    obtain ⟨_, _, hEq⟩ := Library.bind_ok_inv h
-    exact (Prod.mk.inj (Library.ok_inj hEq)).1.symm
-  · simp only [hSlot] at h
-    exact (Prod.mk.inj (Library.ok_inj h)).1.symm
-
-/-- On an Ethernet link, any `.Now` answer from `Link.prepare_header` has exact
-length `HEADER` and minimum frame `MIN_FRAME`. -/
-theorem link_prepare_header_ethernet_now
-    {link link' : StackDriven.LinkState} {req : Frame U32}
-    {hdr : layer.Header (Std.Array U8 6#usize)}
-    (medium : link.medium = .Ethernet)
-    (ready : Link.prepare_header linkMem link req = ok (.Now hdr, link')) :
-    hdr = ⟨HEADER, hdr.requested, MIN_FRAME⟩ := by
-  have hOrig := ready
-  unfold Link.prepare_header at ready
-  obtain ⟨dec, hDec, hTail⟩ := Library.bind_ok_inv ready
-  cases dec with
-  | Later | Never _ => cases (Prod.mk.inj (Library.ok_inj hTail)).1
-  | Now dHdr =>
-    have hAns := link_prepare_header_of_decide_now hDec hOrig
-    cases layer.Sending.Now.inj hAns
-    have hRun := (LinkEffect.decide_effect linkMem link req (.Now dHdr)).mp hDec
-    generalize hDecEq : layer.Sending.Now dHdr = decVal at hRun
-    cases hRun with
-    | @answer o _ noDest =>
-      cases o with
-      | Now hd =>
-        rw [noDest hd rfl] at medium
-        cases medium
-      | Later | Never _ => cases hDecEq
-    | now _ _ _ =>
-      cases layer.Sending.Now.inj hDecEq
-      rfl
-
 theorem ip_header_of_host_header_for
     {ip : StackDriven.IpState R MB} {req : IpSend U32 Unit}
     {ans : layer.Sending (Frame U32) SendRefusal}
@@ -283,30 +230,6 @@ theorem ip_header_of_host_header_for
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
   rw [h, bind_ok]
 
-theorem link_prepare_header_never_eq
-    {link link' : StackDriven.LinkState} {req : Frame U32} {why : SendRefusal}
-    (h : Link.prepare_header linkMem link req = ok (.Never why, link')) :
-    link' = link := by
-  have hOrig := h
-  unfold Link.prepare_header at h
-  obtain ⟨dec, hDec, hTail⟩ := Library.bind_ok_inv h
-  cases dec with
-  | Now dHdr => cases link_prepare_header_of_decide_now hDec hOrig
-  | Later => cases (Prod.mk.inj (Library.ok_inj hTail)).1
-  | Never _ => exact (Prod.mk.inj (Library.ok_inj hTail)).2.symm
-
-theorem link_prepare_header_later_eq
-    {link link' : StackDriven.LinkState} {req : Frame U32}
-    (h : Link.prepare_header linkMem link req = ok (.Later, link')) :
-    link' = link := by
-  have hOrig := h
-  unfold Link.prepare_header at h
-  obtain ⟨dec, hDec, hTail⟩ := Library.bind_ok_inv h
-  cases dec with
-  | Now dHdr => cases link_prepare_header_of_decide_now hDec hOrig
-  | Later => exact (Prod.mk.inj (Library.ok_inj hTail)).2.symm
-  | Never _ => cases (Prod.mk.inj (Library.ok_inj hTail)).1
-
 private theorem link_header_len_le_header
     {link headed : StackDriven.LinkState} {req : Frame U32}
     {offer : layer.Header fictionet_interface_frames.Device}
@@ -317,21 +240,6 @@ private theorem link_header_len_le_header
   | bare _ _ _ => simp [HEADER]
   | v4 _ _ _ hV4 => cases hV4; exact Nat.le_refl _
   | v6 _ _ _ _ hV6 => cases hV6; exact Nat.le_refl _
-
-private theorem link_want_retry_of_live
-    {s waiting : StackDriven.LinkState} {tick wake : U64} {request : Frame U32}
-    (want : linkTakes.LayerInst.want s tick request = ok waiting)
-    (wakes : linkTakes.LayerInst.wake waiting = ok wake) :
-    ∃ retry, linkTakes.LayerInst.want_retry s tick request = ok (some retry, waiting) := by
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want linkMem s tick request = _ at want
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake linkMem waiting = _ at wakes
-  change ∃ retry, Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
-    linkMem s tick request = ok (some retry, waiting)
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
-  rw [want, bind_ok, wakes, bind_ok]
-  split
-  · split <;> exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
 
 /-- Live Link and IP RFC relations with `HEADER.val + ipBound ≤ Usize.max`
 guarantee that the composed network chain's `prepare` succeeds on any pending
@@ -410,7 +318,8 @@ theorem network_prepare_ok_of_live
       | Later =>
         obtain ⟨waiting, _, hWant, waitingLive, _⟩ := linkSpec.want tick unit.requested link2Live
         obtain ⟨firstWake, hWakes, _⟩ := linkSpec.wake waitingLive
-        obtain ⟨retry, hWantRetry⟩ := link_want_retry_of_live hWant hWakes
+        obtain ⟨retry, hWantRetry⟩ : ∃ retry, linkTakes.LayerInst.want_retry _ tick unit.requested =
+            ok (some retry, waiting) := ⟨_, LinkLayerTop.want_retry_of_want linkMem hWant hWakes⟩
         obtain ⟨token, hResolving, _⟩ := LinkEffect.resolving_v6_read waiting unit.requested
         change linkTakes.LayerInst.resolving_v6 waiting unit.requested =
           ok (token, waiting) at hResolving

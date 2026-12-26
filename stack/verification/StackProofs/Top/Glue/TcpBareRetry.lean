@@ -1,3 +1,4 @@
+import LinkLayer.Top.SendTo
 import StackProofs.Top.Glue.TcpRetry
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.Host.Hop6For
@@ -29,34 +30,6 @@ open StackEffect.Tx (linkMem)
 variable {R MB : Usize} {T B G C O X U P D A : Type}
 variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
 variable (udp : fictionet_layer_udp.memory.Memory X U P D A)
-
-/-- A bare IP Link cannot wait for a next hop. -/
-theorem bare_link_ne_later (s : Stack R MB) (frame : Frame U32) (link : _)
-    (medium : s.link.medium = .Ip) :
-    linkTakes.LayerInst.header s.link frame ≠ ok (.Later, link) := by
-  intro waiting
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header linkMem s.link frame = _ at waiting
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header at waiting
-  obtain ⟨⟨answer, _⟩, prepared, returned⟩ := Library.bind_ok_inv waiting
-  cases answer with
-  | Now _ | Never _ => simp at returned
-  | Later =>
-    unfold Link.prepare_header at prepared
-    obtain ⟨decision, decided, completed⟩ := Library.bind_ok_inv prepared
-    cases decision with
-    | Never _ => simp at completed
-    | Now hd =>
-      rcases hd with ⟨len, ⟨mac, slot⟩, least⟩
-      change (if (slot != core.num.Usize.MAX) = true then _ else _) = _ at completed
-      split at completed
-      · obtain ⟨_, _, done⟩ := Library.bind_ok_inv completed
-        simp at done
-      · simp at completed
-    | Later =>
-      have header : LinkEffect.headerAnswer linkMem s.link frame = ok .Later := by
-        simp only [LinkEffect.headerAnswer, decided, bind_ok]
-      cases (LinkEffect.header_effect linkMem s.link frame .Later).mp header with
-      | v4 _ eth _ _ | v6 _ _ eth _ _ => rw [medium] at eth; cases eth
 
 private theorem header_to_bytes_le {send : IpSend U32 Unit} {len : Usize}
     {most : U32} {hop : Option addresses.Address} {header : layer.Header (Frame U32)}
@@ -148,14 +121,7 @@ private theorem network_link_refused (s : Stack R MB) (pending : layer.Pending (
     (converted : tx.transport_refusal why header.len = ok reported) :
     (networkTakes R MB).LayerInst.header ⟨s.link, s.ip, pending⟩ request =
       ok (.Never reported, ⟨s.link, s.ip, pending⟩) := by
-  obtain ⟨mac, slot, decision⟩ := LinkEffect.decide_of_header linkMem linkRefused
-  have prepared : Link.prepare_header linkMem s.link header.requested = ok (.Never why, s.link) := by
-    unfold Link.prepare_header
-    rw [LinkEffect.decide_of_run linkMem decision, bind_ok]
-    rfl
-  obtain ⟨_, called⟩ := LinkEffect.send_to_header linkMem s.link header.requested (.Never why) s.link prepared
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header linkMem s.link header.requested =
-    ok (.Never why, s.link) at called
+  have called := LinkLayerTop.header_refused linkRefused
   have converts := ip_prepared_refusal_eq s.ip why header.len limit
   rw [converted] at converts
   change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
@@ -233,7 +199,6 @@ theorem prepare_tcp_bare_over_link_mtu (s : Stack R MB)
     tcp t s.last_now = _ at tcpReady
   exact (StackEffect.Tx.PrepareTcpIp.emit tcpReady ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fast) size).run
 
-#print axioms bare_link_ne_later
 #print axioms bare_ip_ready_header
 #print axioms prepare_tcp_link_disabled_eq
 #print axioms prepare_tcp_bare_over_link_mtu

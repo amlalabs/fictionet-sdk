@@ -1,3 +1,4 @@
+import LinkLayer.Top.SendTo
 import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Top.Glue.PollNetTraceWriteProducerMedium
 import StackProofs.Top.Glue.TcpBareRetry
@@ -86,7 +87,7 @@ private theorem prepare_ip_keeps_ip_property (keep : IpLowerKeeper P) {s mid : S
     kept.trans (keep.unsent (now := s.last_now) (why := why) unsent), ?_⟩
   rintro ⟨_, rfl⟩ bare
   obtain ⟨_, _, later⟩ := StackEffect.Tx.prepare_ip_waits h
-  exact bare_link_ne_later s _ _ bare later
+  exact LinkLayerTop.header_bare_not_later bare later
 
 private theorem prepare_lower_ip_keeps_ip_property (keep : IpLowerKeeper P) {s mid : Stack R MB} {o : Option tx.LowerStep}
     (deferral : DeferralKeeps s.link.medium P)

@@ -1,3 +1,4 @@
+import LinkLayer.Top.SendTo
 import LinkLayer.Top.HeaderWaits
 import StackProofs.Top.Glue.PollUdpRetryLive
 import StackProofs.Top.Glue.PollUdpRetryClock
@@ -370,26 +371,16 @@ theorem udp_eth_step_retry_operations
       | Now ipHdr =>
         obtain ⟨⟨stLink, link1⟩, sendToRun, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
         simp only [uncurry_apply_pair] at ranPrepare
-        have hSendSave := sendToRun
-        unfold Link.send_to at sendToRun
-        obtain ⟨⟨linkAns, link2⟩, linkPrepHdr, hSendEnd⟩ := Library.bind_ok_inv sendToRun
-        simp only [uncurry_apply_pair] at hSendEnd
-        cases linkAns with
+        cases stLink with
         | Now _ =>
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hSendEnd
           obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
           obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
           split at ranPrepare <;> cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
         | Later =>
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hSendEnd
-          have hLinkSame : link2 = s.stack.link :=
-            LinkLayerTop.prepare_header_waits (fun _ eq => by cases eq) linkPrepHdr
-          subst hLinkSame
+          obtain ⟨rfl, linkPrepHdr, hLinkHdr⟩ := LinkLayerTop.send_to_prepared sendToRun
           obtain ⟨⟨st2, afterUdp⟩, hUnres, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
           simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at ranPrepare
           obtain ⟨-, rfl, rfl⟩ := ranPrepare
-          have hLinkHdr := (LinkEffect.send_to_header linkMem s.stack.link ipHdr.requested
-            .Later s.stack.link linkPrepHdr).2
           obtain ⟨asked, token, marked, asks, hRes, hWaitV6, hDef, hStEq⟩ :=
             udp_unresolved_eth_operations udp hUnres
           subst hStEq
@@ -400,27 +391,22 @@ theorem udp_eth_step_retry_operations
               rw [hWrote]; rfl
             rw [hSt]
             exact .ethLinkWait rfl unit offered marked afterUdp ipHdr asked.link token
-              udpOffer ipHdrRun hSendSave linkPrepHdr hLinkHdr hLinkWant hRes hWaitV6 hDef
+              udpOffer ipHdrRun sendToRun linkPrepHdr hLinkHdr hLinkWant hRes hWaitV6 hDef
               (.linkWant ipHdr.requested rfl hLinkWant) rfl (.nil dev) rfl rfl
           · have hLinkEq : asked.link = s.stack.link := by rw [hWrote]
             rw [hLinkEq] at hRes
             rw [hWrote] at hNextPass ⊢
             exact .ethLookupPutOff rfl unit offered marked afterUdp ipHdr token
-              udpOffer ipHdrRun hSendSave linkPrepHdr hLinkHdr hRes hWaitV6 hDef
+              udpOffer ipHdrRun sendToRun linkPrepHdr hLinkHdr hRes hWaitV6 hDef
               (.unchanged rfl rfl) rfl (.nil dev) rfl hNextPass rfl
         | Never why =>
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hSendEnd
-          have hLinkSame : link2 = s.stack.link :=
-            LinkLayerTop.prepare_header_waits (fun _ eq => by cases eq) linkPrepHdr
-          subst hLinkSame
+          obtain ⟨rfl, linkPrepHdr, hLinkHdr⟩ := LinkLayerTop.send_to_prepared sendToRun
           obtain ⟨sr, hConv, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
           obtain ⟨afterUdp, hUnsent, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
           simp only [ok.injEq, Prod.mk.injEq] at ranPrepare
           obtain ⟨-, rfl, rfl⟩ := ranPrepare
-          have hLinkHdr := (LinkEffect.send_to_header linkMem s.stack.link ipHdr.requested
-            (.Never why) s.stack.link linkPrepHdr).2
           exact .ethLinkRefused rfl unit offered afterUdp ipHdr why sr
-            udpOffer ipHdrRun hSendSave linkPrepHdr hLinkHdr hConv hUnsent
+            udpOffer ipHdrRun sendToRun linkPrepHdr hLinkHdr hConv hUnsent
             (.unchanged rfl rfl) rfl (.nil dev) rfl rfl
 
 /-- Unified extraction of `UdpRetryOps` from any native `InterfaceOf.udp_step`
@@ -531,12 +517,7 @@ theorem udp_retry_network_operations
     exact .refused udpOffer hNetHdr udpUnsent rfl rfl rfl socketsWrite
   | bareDisabled _ unit _ _ ipHdr udpOffer ipHeader _ _ hopDisabled _ udpUnsent _ _ _ stateWrite socketsWrite =>
     subst stateWrite
-    obtain ⟨_, _, hDec⟩ := LinkEffect.decide_of_header linkMem (.disabledV6 hopDisabled)
-    have hPrepLink : Link.prepare_header linkMem s.stack.link ipHdr.requested = ok (.Never .LocalNetwork, s.stack.link) := by
-      unfold Link.prepare_header; rw [LinkEffect.decide_of_run linkMem hDec, bind_ok]; rfl
-    have hLinkHdr : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header linkMem s.stack.link
-        ipHdr.requested = ok (.Never .LocalNetwork, s.stack.link) :=
-      (LinkEffect.send_to_header linkMem s.stack.link ipHdr.requested (.Never .LocalNetwork) s.stack.link hPrepLink).2
+    have hLinkHdr := LinkLayerTop.header_refused (mem := linkMem) (.disabledV6 hopDisabled)
     have hFwd : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal
         (ipMem R MB) s.stack.ip .LocalNetwork ipHdr.len = ok .LocalNetwork := rfl
     have hNetHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =

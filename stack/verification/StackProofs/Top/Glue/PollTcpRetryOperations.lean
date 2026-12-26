@@ -1,3 +1,4 @@
+import LinkLayer.Top.SendTo
 import StackProofs.Top.Glue.PollTcpRetryLive
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollEgressNetworkHistory
@@ -242,15 +243,13 @@ theorem tcp_eth_step_retry_operations
           hIface.symm hDev' hTx hSet.symm hNet
     | unresolved hTcpPrep hTxHdr hSendTo hDeferEth =>
       obtain ⟨hCarried, hIpReady⟩ := tx_ip_header_inv ((StackEffect.Tx.tx_ip_header_turn _ .First _).trans hTxHdr)
-      obtain ⟨rfl, hLinkPrep⟩ := link_send_to_later hSendTo
-      have hLinkHdr := (LinkEffect.send_to_header linkMem s.stack.link _ .Later s.stack.link hLinkPrep).2
+      obtain ⟨rfl, hLinkPrep, hLinkHdr⟩ := LinkLayerTop.send_to_prepared hSendTo
       obtain ⟨_, _, _, asks, hResolving, hRec, hTcpDefer, rfl⟩ := tcp_defer_eth_operations hDeferEth.run
       exact .ethLinkWait hTcpPrep hCarried hIpReady hSendTo hLinkPrep hLinkHdr
         asks hResolving hRec hTcpDefer hIface.symm hDev' hTx hSet.symm hNet
     | refused hTcpPrep hTxHdr hSendTo hMap hUnsent =>
       obtain ⟨hCarried, hIpReady⟩ := tx_ip_header_inv ((StackEffect.Tx.tx_ip_header_turn _ .First _).trans hTxHdr)
-      obtain ⟨rfl, hLinkPrep⟩ := link_send_to_never hSendTo
-      have hLinkHdr := (LinkEffect.send_to_header linkMem s.stack.link _ (.Never _) s.stack.link hLinkPrep).2
+      obtain ⟨rfl, hLinkPrep, hLinkHdr⟩ := LinkLayerTop.send_to_prepared hSendTo
       exact .ethLinkRefused hTcpPrep hCarried hIpReady hSendTo hLinkPrep hLinkHdr
         hMap hUnsent hIface.symm hDev' hTx hSet.symm hNet
 
@@ -346,14 +345,7 @@ theorem tcp_retry_network_operations
     rw [hIfaceEq]; exact .refused hTcpPrep hNetHdr hTcpUnsent rfl rfl rfl hSetEq
   | @familyDisabled _ _ _ _ _ _ _ _ unit _ _ ipHdr hTcpPrep _ _ hHopDis hIpReady _ hTcpUnsent
       hIfaceEq _ _ hSetEq _ =>
-    obtain ⟨_, _, hDec⟩ := LinkEffect.decide_of_header linkMem (.disabledV6 hHopDis)
-    have hLinkPrep : Link.prepare_header linkMem s.stack.link ipHdr.requested =
-        ok (.Never .LocalNetwork, s.stack.link) := by
-      unfold Link.prepare_header; rw [LinkEffect.decide_of_run linkMem hDec, bind_ok]; rfl
-    have hLinkHdr := (LinkEffect.send_to_header linkMem s.stack.link ipHdr.requested
-      (.Never .LocalNetwork) s.stack.link hLinkPrep).2
-    change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-      linkMem s.stack.link ipHdr.requested = ok (.Never .LocalNetwork, s.stack.link) at hLinkHdr
+    have hLinkHdr := LinkLayerTop.header_refused (mem := linkMem) (.disabledV6 hHopDis)
     have hFwd : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal
         (ipMem R MB) s.stack.ip .LocalNetwork ipHdr.len = ok .LocalNetwork := rfl
     have hNetHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =

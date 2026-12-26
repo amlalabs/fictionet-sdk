@@ -1,3 +1,5 @@
+import LinkLayer.Top.SendTo
+import LinkLayer.Effect.HeaderFrame
 import StackProofs.Top.Glue.BareNetwork
 import StackProofs.Top.Glue.PollIpHeader
 import StackProofs.Top.Glue.PollLowerMatch
@@ -45,38 +47,6 @@ private theorem not_min_frame_lt_header : ¬ MIN_FRAME < HEADER := by
   intro h
   unfold MIN_FRAME HEADER at h
   scalar_tac
-
-private theorem link_send_to_now_inv
-    {link linkNext : StackDriven.LinkState} {req : Frame U32} {mac : Std.Array U8 6#usize}
-    (hSend : Link.send_to linkMem link req = ok (.Now mac, linkNext)) :
-    ∃ linkLen linkLeast,
-      Link.prepare_header linkMem link req = ok (.Now ⟨linkLen, mac, linkLeast⟩, linkNext) ∧
-      linkTakes.LayerInst.header link req = ok (.Now ⟨linkLen, (), linkLeast⟩, linkNext) ∧
-      (link = linkNext ∨ ∃ slot, LinkEffect.RememberNeighbourRun linkMem link slot linkNext) ∧
-      linkNext = { link with neighbour_hint := linkNext.neighbour_hint } := by
-  unfold Link.send_to at hSend
-  obtain ⟨⟨ans, l1⟩, hPrep, hSend⟩ := Library.bind_ok_inv hSend
-  simp only [Std.uncurry_apply_pair] at hSend
-  cases ans with
-  | Later | Never _ =>
-    simp only [ok.injEq, Prod.mk.injEq] at hSend
-    cases hSend.1
-  | Now hdr =>
-    cases hdr with
-    | mk linkLen mac' linkLeast =>
-      simp only [ok.injEq, Prod.mk.injEq] at hSend
-      obtain ⟨hMac, hL⟩ := hSend
-      cases hMac
-      subst l1
-      have hLinkHdr :
-          linkTakes.LayerInst.header link req = ok (.Now ⟨linkLen, (), linkLeast⟩, linkNext) :=
-        (LinkEffect.send_to_header_now linkMem link linkNext req linkLen linkLeast mac hPrep).2
-      have hChange := LinkEffect.prepare_header_frame linkMem link linkNext req _ hPrep
-      have hFrame : linkNext = { link with neighbour_hint := linkNext.neighbour_hint } := by
-        rcases hChange with rfl | ⟨_, hRun⟩
-        · rfl
-        · exact hRun.frame
-      exact ⟨linkLen, linkLeast, hPrep, hLinkHdr, hChange, hFrame⟩
 
 /-- Every native bare-IP `InterfaceOf.tcp_step` returning `.Full` decomposes into
 its exact TCP prepare offer, IP header, unsigned total length, transmit denial
@@ -227,8 +197,9 @@ theorem tcp_eth_step_full_operations (driver : device.Device D)
             obtain ⟨hFamily, hIpHeader⟩ := StackGlue.tx_ip_header_now_inv fastHeader
             have hIpLeast := (ip_ready_header_state hIpHeader).2
             have hEnabled := ip_ready_next_hop_enabled hFamily hIpHeader
-            obtain ⟨linkLen, linkLeast, hPrepHdr, hLinkHdr, hLinkChange, hLinkFrame⟩ :=
-              link_send_to_now_inv hSendTo
+            obtain ⟨linkLen, linkLeast, hPrepHdr, hLinkHdr⟩ := LinkLayerTop.send_to_prepared hSendTo
+            have hLinkChange := LinkEffect.prepare_header_frame linkMem _ _ _ _ hPrepHdr
+            have hLinkFrame := LinkEffect.header_frame linkMem hLinkHdr
             exact ⟨unit, header, mac, linkNext, linkLen, linkLeast, hdrLen, total, prepared,
               (fun _ => rawBack raw), raw, rawBack,
               tcpOffer, fastHeader, hFamily, hIpHeader, hIpLeast, hEnabled,
@@ -395,11 +366,10 @@ theorem tcp_eth_step_full_network_header
     linkLeast = MIN_FRAME ∧
     (networkTakes R MB).LayerInst.header ⟨stack.link, stack.ip, netPending⟩ request =
       ok (.Now ⟨hdrLen, (), MIN_FRAME⟩, ⟨linkNext, stack.ip, netPending⟩) := by
-  have hEth := link_prepare_header_ethernet_now hMed hPrepareHeader
-  cases hEth
   have hLinkHdr :=
     (LinkEffect.send_to_header_now linkMem stack.link linkNext header.requested
-      HEADER MIN_FRAME mac hPrepareHeader).2
+      linkLen linkLeast mac hPrepareHeader).2
+  cases LinkLayerTop.header_ethernet hMed hLinkHdr
   refine ⟨rfl, rfl, ?_⟩
   change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
     linkTakes linkTold (ipLearns R MB) ⟨stack.link, stack.ip, netPending⟩ request = _
