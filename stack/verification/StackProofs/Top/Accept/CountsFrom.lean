@@ -42,4 +42,20 @@ theorem last_now_eq_msOf {now : I64} {last : U64} (most : last ≤ facade.MAX_IN
   unfold msOf
   split at value <;> omega
 
+/-- Convert the SYN timer's elapsed bound to the microsecond clock used by the ledger. -/
+theorem syn_elapsed_micros {clock last dial : Int} (lastFits : last ≤ 9223372036854775807)
+    (early : msOf clock + msOf dial < 2 * msOf last + 1000) :
+    clock < max last 0 + (max last 0 - max dial 0) + 1000 * (1000 + 1) := by
+  have clamp : U64.max - 1 = 18446744073709551614 := by scalar_tac
+  unfold msOf at early
+  rw [clamp] at early
+  have lastSmall : last.toNat / 1000 ≤ 9223372036854775 := by omega
+  rw [Nat.min_eq_left (show last.toNat / 1000 ≤ 18446744073709551614 by omega)] at early
+  have clockSmall : clock.toNat / 1000 ≤ 18446744073709551614 := by omega
+  have dialSmall : dial.toNat / 1000 ≤ 18446744073709551614 := by omega
+  rw [Nat.min_eq_left clockSmall, Nat.min_eq_left dialSmall] at early
+  rw [Int.max_def, Int.max_def]
+  split <;> split <;> omega
+
+
 end StackAcceptJoin
