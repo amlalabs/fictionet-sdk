@@ -416,8 +416,8 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
         rw [hevic_get] at h; simp only [Array.val_to_slice, hs2_keep.nd_cache] at hevic0v
         rw [hevic0v]; exact Option.some.inj h.symm
       rw [hevic0_eq] at hevic0
-      let s3 : ArrayLink := { s2 with nd := { s2.nd with ns_unheld := whenMax s2.nd.ns_unheld evic.ns_spaced_from } }
-      have hnote : discovery.Link.note_ns_evicted Mem s2 evic.ns_spaced_from = ok s3 := note_ns_evicted_spec s2 evic.ns_spaced_from
+      let s3 : ArrayLink := { s2 with nd := { s2.nd with ns_unheld := noted s2.nd.ns_unheld evic } }
+      have hnote : discovery.Link.note_ns_evicted Mem s2 evic = ok s3 := note_ns_evicted_spec s2 evic
       obtain ⟨sl2, hsl2, hsl2v⟩ := LinkStationSend.ok_of_spec
         (Slice.update_spec s3.nd.cache.to_slice at0 nd.NO_NEIGHBOUR6 (by simp [Slice.length, Array.val_to_slice]; exact hat0_8))
       let c_arr : Std.Array nd.Neighbour6 8#usize := arrayMutBack s3.nd.cache sl2
@@ -428,7 +428,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
         rw [arrayMutBack_val s3.nd.cache sl2 (by rw [hb, List.length_set, cache_len_8]; rfl), hb]
       have hs'_nd : s'.nd = { s.nd with
           cache := c_arr, routers := s2.nd.routers, dests := s2.nd.dests,
-          generation := s2.nd.generation, ns_unheld := whenMax s.nd.ns_unheld evic.ns_spaced_from } := by
+          generation := s2.nd.generation, ns_unheld := noted s.nd.ns_unheld evic } := by
         dsimp only [s', s3]
         rw [hs2_nd_eq]
       have hs'_exec : (do
@@ -441,7 +441,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
             if «at» < i then
               let s_ ← Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref self1.nd.cache
               let evicted ← Slice.index_usize s_ «at»
-              let self3 ← discovery.Link.note_ns_evicted Mem self1 evicted.ns_spaced_from
+              let self3 ← discovery.Link.note_ns_evicted Mem self1 evicted
               let (s1_, as_mut_back) ← Mem.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut self3.nd.cache
               let s2_ ← Slice.update s1_ «at» nd.NO_NEIGHBOUR6
               ok { self3 with nd := { self3.nd with cache := as_mut_back s2_ } }
@@ -710,16 +710,16 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                 intro a t ht
                 rw [hqb_keep.ns_times] at ht
                 have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
-                have hnu : s'.nd.ns_unheld = whenMax s.nd.ns_unheld evic.ns_spaced_from := by rw [hs'_nd]
+                have hnu : s'.nd.ns_unheld = noted s.nd.ns_unheld evic := by rw [hs'_nd]
                 rcases inv.nsTimes_bound a t ht with ⟨nb, hnb, hnbz, hnba, l, hnl, htl⟩ | ⟨hnc, u, hu, htu⟩
                 · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
                   have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
                   by_cases hja : j = at0.val
                   · subst hja; rw [hevic_el] at hnl hnba
-                    obtain ⟨u', hu', hle'⟩ := whenMax_ge_right s.nd.ns_unheld evic.ns_spaced_from l hnl
-                    refine Or.inr ⟨fun nb' hnb' => ?_, u', hnu.trans hu', by omega⟩
+                    subst hnba
+                    obtain ⟨u', hu', hle'⟩ := lastAsked_noted_own s.nd.ns_unheld hnl
+                    refine Or.inr ⟨fun nb' hnb' => ?_, u', hnu ▸ hu', by omega⟩
                     rw [hcs, hc_val] at hnb'
-                    rw [← hnba]
                     exact uncached_of_replaced (cache_len_8 _) hevic_get (hevic_addr ▸ haddr_nz) inv.cache_nodup
                       (fun h => by simp [LinkEffect.no_neighbour6_eq] at h) nb' hnb'
                   · left
@@ -728,16 +728,18 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                     have hmem_s : (s.nd.cache.val.set at0.val nd.NO_NEIGHBOUR6)[j]'(by rw [List.length_set]; exact hj) = s.nd.cache.val[j]'hj :=
                       List.getElem_set_ne (Ne.symm hja) _
                     rw [← hmem_s]; exact List.getElem_mem _
-                · obtain ⟨u', hu', hle'⟩ := whenMax_ge_left s.nd.ns_unheld evic.ns_spaced_from u hu
-                  refine Or.inr ⟨fun nb' hnb' => ?_, u', hnu.trans hu', by omega⟩
+                · obtain ⟨u', hu', hle'⟩ := lastAsked_noted_other (hnc evic hevic_mem (hevic_addr ▸ haddr_nz)).symm hu
+                  refine Or.inr ⟨fun nb' hnb' => ?_, u', hnu ▸ hu', by omega⟩
                   rw [hcs, hc_val] at hnb'
                   exact uncached_set hnc (fun h => by simp [LinkEffect.no_neighbour6_eq] at h) nb' hnb'
+              case nsSourced =>
+                rw [hqb_keep.ns_times, hs'_nd]
+                dsimp only
+                rw [hc_val]
+                exact inv.ns_sourced.lose _ hevic_mem (hevic_addr ▸ haddr_nz)
               case nsUnheldLe =>
-                intro u hu
-                have hnu : s'.nd.ns_unheld = whenMax s.nd.ns_unheld evic.ns_spaced_from := by rw [hs'_nd]
-                rw [hnu] at hu; rw [hs2_keep.now]
-                exact whenMax_le_bound s.nd.ns_unheld evic.ns_spaced_from s.now.val inv.ns_unheld_le
-                  (inv.cache_fields evic hevic_mem (hevic_addr ▸ haddr_nz)).spaced_le u hu
+                rw [hs'_nd, hs2_keep.now]
+                exact inv.ns_unheld_le.noted (inv.cache_fields evic hevic_mem (hevic_addr ▸ haddr_nz)).spaced_le
               case cacheSpacedLeSince =>
                 intro n hn hnz l hl
                 have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]

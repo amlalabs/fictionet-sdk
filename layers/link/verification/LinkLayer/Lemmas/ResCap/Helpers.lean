@@ -261,8 +261,8 @@ private theorem schedule_fields {s s' : ArrayLink} {t : U64}
     s'.owed_len = s.owed_len ∧ s'.upward_notices = s.upward_notices := by
   rw [schedule_spec, ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
-theorem note_ns_evicted_fields {s s' : ArrayLink} {w : When}
-    (h : discovery.Link.note_ns_evicted Mem s w = ok s') :
+theorem note_ns_evicted_fields {s s' : ArrayLink} {row : nd.Neighbour6}
+    (h : discovery.Link.note_ns_evicted Mem s row = ok s') :
     s'.neighbours = s.neighbours ∧ s'.nd.cache = s.nd.cache ∧ s'.owed_up_len = s.owed_up_len ∧ s'.owed_len = s.owed_len := by
   rw [note_ns_evicted_spec, ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl, rfl⟩
 

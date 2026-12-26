@@ -2,7 +2,7 @@
 module
 public import FictionetLayerLink.Groups.discovery_Link_note_ns_evicted
 import all FictionetLayerLink.Groups.discovery_Link_note_ns_evicted
-public import FictionetLayerLinkCounted.when_latest
+public import FictionetLayerLinkCounted.unheld_Unheld_note
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,14 +24,15 @@ def discovery.Link.note_ns_evicted
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (ns_spaced_from : When) :
+  Clause0_OwedUp) (evicted : nd.Neighbour6) :
   C (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp)
   := counted_do
   _root_.Counted.tick.{0}
-  let w ← when_latest self.nd.ns_unheld ns_spaced_from
-  _root_.Counted.C.pure { self with nd := { self.nd with ns_unheld := w } }
+  let u ←
+    unheld.Unheld.note self.nd.ns_unheld evicted.address evicted.ns_spaced_from
+  _root_.Counted.C.pure { self with nd := { self.nd with ns_unheld := u } }
 
 theorem discovery.Link.note_ns_evicted.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -42,9 +43,9 @@ theorem discovery.Link.note_ns_evicted.up
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (ns_spaced_from : When)  :
-    Up (fictionet_layer_link.discovery.Link.note_ns_evicted memoryMemoryInst self ns_spaced_from) (discovery.Link.note_ns_evicted memoryMemoryInst self ns_spaced_from) := by
-  have := @fictionet_layer_link.Counted.when_latest.up
+  Clause0_OwedUp) (evicted : nd.Neighbour6)  :
+    Up (fictionet_layer_link.discovery.Link.note_ns_evicted memoryMemoryInst self evicted) (discovery.Link.note_ns_evicted memoryMemoryInst self evicted) := by
+  have := @fictionet_layer_link.Counted.unheld.Unheld.note.up
   unfold fictionet_layer_link.discovery.Link.note_ns_evicted discovery.Link.note_ns_evicted
   count_walk
 
@@ -57,9 +58,9 @@ theorem discovery.Link.note_ns_evicted.down
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (ns_spaced_from : When)  :
-    Down (fictionet_layer_link.discovery.Link.note_ns_evicted memoryMemoryInst self ns_spaced_from) (discovery.Link.note_ns_evicted memoryMemoryInst self ns_spaced_from) := by
-  have := @fictionet_layer_link.Counted.when_latest.down
+  Clause0_OwedUp) (evicted : nd.Neighbour6)  :
+    Down (fictionet_layer_link.discovery.Link.note_ns_evicted memoryMemoryInst self evicted) (discovery.Link.note_ns_evicted memoryMemoryInst self evicted) := by
+  have := @fictionet_layer_link.Counted.unheld.Unheld.note.down
   unfold fictionet_layer_link.discovery.Link.note_ns_evicted discovery.Link.note_ns_evicted
   count_walk
 
@@ -72,10 +73,8 @@ theorem discovery.Link.note_ns_evicted.erase
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (ns_spaced_from : When)  :
-    Erases (fictionet_layer_link.discovery.Link.note_ns_evicted memoryMemoryInst self ns_spaced_from) (discovery.Link.note_ns_evicted memoryMemoryInst self ns_spaced_from) :=
-  Erases.of (discovery.Link.note_ns_evicted.up memoryMemoryInst self ns_spaced_from) (discovery.Link.note_ns_evicted.down memoryMemoryInst self ns_spaced_from)
+  Clause0_OwedUp) (evicted : nd.Neighbour6)  :
+    Erases (fictionet_layer_link.discovery.Link.note_ns_evicted memoryMemoryInst self evicted) (discovery.Link.note_ns_evicted memoryMemoryInst self evicted) :=
+  Erases.of (discovery.Link.note_ns_evicted.up memoryMemoryInst self evicted) (discovery.Link.note_ns_evicted.down memoryMemoryInst self evicted)
 
 end fictionet_layer_link.Counted
-
-counted_cost fictionet_layer_link.Counted.discovery.Link.note_ns_evicted

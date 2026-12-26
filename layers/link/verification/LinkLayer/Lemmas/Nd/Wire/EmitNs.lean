@@ -425,6 +425,18 @@ theorem emit_ns_spec
                 · exact hnc x (by rw [hcsplit]; simp [h1]) hxz
                 · exact fun e => ha e.symm
                 · exact hnc x (by rw [hcsplit]; simp [h2]) hxz
+          case nsSourced =>
+            have later : LaterTimes q.nd.nsTimes q'.nd.nsTimes := by
+              intro a t last
+              by_cases ha : a = ip6Of n.address
+              · exact ⟨s.now.val, by simp [q', ha], inv.nsTimes_le (List.mem_of_getLast? last)⟩
+              · exact ⟨t, by simpa [q', ha] using last, le_rfl⟩
+            refine ⟨inv.ns_sourced.memory.mono later, fun x hx hxz l hl => ?_⟩
+            rw [hc'split, List.mem_append, List.mem_cons] at hx
+            rcases hx with h1 | rfl | h2
+            · exact (inv.ns_sourced.rows x (by rw [hcsplit]; simp [h1]) hxz l hl).mono later le_rfl
+            · exact .inl ⟨s.now.val, by simp [q', n'], by simp [n'] at hl; rw [hl]⟩
+            · exact (inv.ns_sourced.rows x (by rw [hcsplit]; simp [h2]) hxz l hl).mono later le_rfl
           case cacheSpacedLeSince =>
             intro x hx hxz l hl
             rw [hc'split, List.mem_append, List.mem_cons] at hx

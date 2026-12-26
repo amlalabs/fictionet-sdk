@@ -436,7 +436,7 @@ theorem finish_tw_reset
         (fun _ hb => by cases hb)
       simpa only [List.append_nil] using h
     simpa [l', es, List.append_assoc] using h2
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' l' := by
+  have hClk' : ClockInv mem laws config key cookieKey deviceMtu s' l' := by
     refine hClk.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
     · clock_rest

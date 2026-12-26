@@ -1,7 +1,7 @@
 //! A listener: a row in LISTEN on a port, and the connections made on it
 //! handed over one at a time, each row replaced by a fresh one.
 
-use super::tcp::{ListenError, OptionsError, RecvError, State, TcpOptions};
+use super::tcp::{ListenError, RecvError, State, TcpOptions};
 use super::{ListenEndpoint, SocketSet, TcpHandle, TcpMemory, UdpMemory};
 
 /// A listener: the row listening now, where, and the settings each row it
@@ -38,29 +38,29 @@ const fn listen_refusal(e: ListenError) -> AcceptError {
     }
 }
 
-/// `set_options`'s refusal as `accept` gives it.
-const fn options_refusal(e: OptionsError) -> AcceptError {
-    match e {
-        OptionsError::InvalidHandle => AcceptError::InvalidHandle,
-        OptionsError::InvalidOption => AcceptError::InvalidOption,
-    }
-}
-
 impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     /// The connection made on `listener`, if one is: its row is handed over
     /// and the listener goes on on a fresh row, or on none while no row is
-    /// free. A row still in LISTEN or SYN-RECEIVED gives `None`. A CLOSED
-    /// row with nothing to hand over (no octet, and no end that only a
-    /// finished handshake has; a timeout may have ended one) listens again.
-    /// A listener with no row takes a fresh one when one is free.
+    /// free or TCP has no name left. A row still in LISTEN or SYN-RECEIVED
+    /// gives `None`. A CLOSED row with nothing to hand over (no octet, and
+    /// no end that only a finished handshake has; a timeout may have ended
+    /// one) listens again. A listener with no row asks for a fresh one.
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale row; the refusal of `listen` or of the
-    /// listener's settings, the fresh row then free again.
+    /// `Unaddressable` for port zero and `InvalidOption` for a hop limit of
+    /// zero, whatever the row holds; `InvalidHandle` for a stale row; the
+    /// refusal of `listen` on a row that listens again. The listener keeps
+    /// its row then, and no row is taken.
     pub fn accept(&mut self, listener: &mut Listening) -> Result<Option<TcpHandle>, AcceptError> {
+        if listener.local.port == 0 {
+            return Err(AcceptError::Unaddressable);
+        }
+        if matches!(listener.options.hop_limit, Some(0)) {
+            return Err(AcceptError::InvalidOption);
+        }
         let Some(h) = listener.row else {
-            listener.row = self.listen_fresh(listener.local, &listener.options)?;
+            listener.row = self.listen_fresh(listener.local, &listener.options);
             return Ok(None);
         };
         let Ok(status) = self.tcp.status(h) else {
@@ -75,11 +75,7 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
                 }
             }
             _ => {
-                // The stream is handed over whatever the new row does.
-                listener.row = match self.listen_fresh(listener.local, &listener.options) {
-                    Ok(fresh) => fresh,
-                    Err(_) => None,
-                };
+                listener.row = self.listen_fresh(listener.local, &listener.options);
                 Ok(Some(h))
             }
         }
@@ -94,28 +90,19 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         )
     }
 
-    /// A fresh row listening on `local` with `options`, `None` when no row
-    /// is free.
-    ///
-    /// # Errors
-    ///
-    /// The refusal of the settings or of `listen`, the row free again.
-    fn listen_fresh(
-        &mut self,
-        local: ListenEndpoint,
-        options: &TcpOptions,
-    ) -> Result<Option<TcpHandle>, AcceptError> {
+    /// A fresh row listening on `local` with `options`; `None`, with no row
+    /// taken, when TCP has given its last name or no row is free. `accept`
+    /// has looked at the port and the hop limit, so nothing refuses the
+    /// settings or the OPEN of a fresh row.
+    fn listen_fresh(&mut self, local: ListenEndpoint, options: &TcpOptions) -> Option<TcpHandle> {
+        if !self.tcp.host.names_left() {
+            return None;
+        }
         let Ok(h) = self.add_tcp() else {
-            return Ok(None);
+            return None;
         };
-        let opened = match self.tcp.set_options(h, options) {
-            Ok(()) => match self.tcp.listen(h, local) {
-                Ok(()) => return Ok(Some(h)),
-                Err(e) => listen_refusal(e),
-            },
-            Err(e) => options_refusal(e),
-        };
-        let _ = self.remove_tcp(h);
-        Err(opened)
+        let _ = self.tcp.set_options(h, options);
+        let _ = self.tcp.listen(h, local);
+        Some(h)
     }
 }

@@ -50,7 +50,7 @@ private theorem arrive_still {nets : List (Nat × Nat)} {answer} (plain : PlainP
   refine Prod.ext (arrive_given4 StackDriven.ipMem_laws ran)
     ((arrive_redirect4 StackDriven.ipMem_laws ran).resolve_right fun learned => ?_)
   obtain ⟨icmp, type⟩ := BringsRedirect4.isRedirect learned
-    (whole_ipWire (by rcases plain.2.2.2.2.2.1 with zero | zero <;> rw [zero]))
+    (whole_ipWire plain.taken.whole)
   rw [show wire p.val = RfcFormIpReading.ipWire p.val from rfl] at icmp type
   rw [v4Protocol, byteAt_ipWire] at icmp
   rw [v4HeaderLen, v4Ihl, byteAt_ipWire, byteAt_ipWire, plain.1, other icmp] at type
@@ -78,8 +78,8 @@ theorem echo_left (owes : Owes (ipMem R MB) s.host.icmp owed) (room : s.host.icm
   exact ⟨_, owed', run, ⟨clock, arrive_still echo.1 (fun _ => echo.2.2.2.1) run⟩, owes', by
     rw [answers, ← at_owed atSt owes]; exact leaves⟩
 
-/-- Every other plain packet goes up, and leaves what IP owes as it was. -/
-theorem upper_left (plain : PlainPacket (netsOf e4) most p.val) (other : octet p.val 9 ≠ 1) (now : U64) :
+/-- Every other packet that IP takes goes up, and leaves what IP owes as it was. -/
+theorem upper_left (plain : TakenPacket (netsOf e4) p.val) (other : octet p.val 9 ≠ 1) (now : U64) :
     ∃ proto dg s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p .Unicast)) = ok (.Up (.Upward (.Transport proto dg)), s') ∧
       proto.val = octet p.val 9 ∧ HandsUp4 c e4 e6 st.groups4 st.groups6 p .Unicast dg ∧
       ∃ q, Entered c e4 e6 r4 r6 st s now s'.host q ∧ s' = { s with host := s'.host } := by
@@ -94,9 +94,9 @@ theorem refused_left (owes : Owes (ipMem R MB) s.host.icmp owed) (room : s.host.
       proto.val = octet p.val 9 ∧ HandsUp4 c e4 e6 st.groups4 st.groups6 p .Unicast dg ∧
       ∀ why, refusal_of why = ok (some (dg, if octet p.val 9 = 17 then .Port else .Protocol)) →
         ∃ s' owed', (ipTakes R MB).refused up now why = ok s' ∧ Left s s' now p.val owed owed' := by
-  obtain ⟨proto, dg, up, ran, carries, hands, q, entered, moved⟩ := upper_left atSt plain other now
+  obtain ⟨proto, dg, up, ran, carries, hands, q, entered, moved⟩ := upper_left atSt plain.taken other now
   refine ⟨proto, dg, up, ran, carries, hands, fun why reason => ?_⟩
-  have packet := (hands_plain plain hands).1
+  have packet := (hands_plain plain.taken hands).1.trans plain.uncut
   obtain ⟨host, owed', run, owes', clock, leaves⟩ := refusal_call entered.ready (by rw [entered.icmp]; exact room)
     (by rw [entered.limit4]; exact ErrorsCounted.kept atSt.errors (atSt.now_eq ▸ entered.later))
     (by rw [entered.limit4]; exact within) few hands.cast (by rw [packet]; exact plain) (by rw [packet]; exact other) now reason

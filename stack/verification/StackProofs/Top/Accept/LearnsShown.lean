@@ -31,7 +31,7 @@ theorem CallRan.learns (c : CallRan codeOffsets s n call m next seen entries cal
   case learnNeighbour4 ran =>
     obtain ⟨rfl, rfl⟩ := said
     exact StackAcceptJoin.learned_or_refused_of_arp_record reached c.stood.with_.holds c.stood.starts
-      c.stood.with_.records c.stood.with_.reached.lower.arp ran shown.2
+      c.stood.with_.records ran shown.2
 
 #print axioms CallRan.learns
 

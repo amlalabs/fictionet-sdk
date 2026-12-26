@@ -82,7 +82,7 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (hrest : ∀ e ∈ rest, IsInternalConnEv (slotRecordId at_ row) y.t e)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment p.remoteSocket.address p.localSocket.address (y.input ym)))
-    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2
+    (hclk' : ClockInv mem laws config key cookieKey deviceMtu s2
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)))
     (hq' : HostQueueInv mem laws s2 (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)))
     (hs2_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =

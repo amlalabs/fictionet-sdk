@@ -151,23 +151,6 @@ theorem udpPermissionItems_host (slot : Usize) (out : Slice U8)
     | rfl
     | (obtain rfl := List.mem_singleton.mp here; first | exact .inr ⟨_, rfl⟩ | rfl)
 
-theorem UdpEndCall.occupied {TM UM TE UE B G C O U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {before after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {handle : sockets.UdpHandle}
-    {answer : core.result.Result Unit sockets.InvalidHandle} {capacity : Usize}
-    (call : UdpEndCall udp before handle answer after) (table : UdpSocketOccupiedTable udp before.udp capacity)
-    (minted : handle.tag ≠ 0#u64) : UdpSocketOccupiedTable udp after.udp capacity := by
-  have same_ : ∀ entry : sockets.UdpEntry, (udpEntryEnded entry).state = entry.state ∧
-      (udpEntryEnded entry).tag = entry.tag ∧ (udpEntryEnded entry).generation = entry.generation := by
-    intro entry; unfold udpEntryEnded; split <;> exact ⟨rfl, rfl, rfl⟩
-  cases call with
-  | invalidHandle => exact table
-  | noRow selected _ wrote frame =>
-    exact UdpSlotWritten.occupied ⟨wrote, fun j _ => by rw [frame]⟩ table (by rw [frame]) (by rw [frame])
-      (by rw [frame]) (selected.named table minted) (same_ _).1 (same_ _).2.1 (same_ _).2.2
-  | ended selected rows wrote frame =>
-    exact UdpSlotWritten.occupied ⟨wrote, rows.other⟩ table (by rw [frame]) (by rw [frame]) rows.count
-      (selected.named table minted) (same_ _).1 (same_ _).2.1 (same_ _).2.2
-
 /-- A permission, given or refused, writes no entry of the table, no port and no length. -/
 theorem UdpPermitCall.facade {TM UM TE UE B G C O U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)

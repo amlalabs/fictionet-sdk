@@ -347,6 +347,10 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
           · refine Or.inr ⟨fun nb hnb hnbz => ?_, u, hu, htu⟩
             rw [hcache'] at hnb
             exact uncached_set (n' := x) hnc (fun h => hnc n hn_mem h) nb hnb hnbz
+        case nsSourced =>
+          dsimp only
+          rw [hcache']
+          exact inv.ns_sourced.write _ (inv.ns_sourced.rows n hn_mem)
         case cacheSpacedLeSince =>
           intro nb hnb hnbz l hl
           rcases hmem_set nb hnb with rfl | ⟨hm', -⟩ | hz

@@ -3,6 +3,7 @@ import UdpLayer.Effect.SourceOk
 import UdpLayer.Effect.Resolved
 import UdpLayer.Lemmas.Rfc.Sources
 import UdpLayer.Effect.BootstrapModeAcquiring
+import UdpLayer.Top.BootstrapSend
 import CoreProofs.Effect.Addresses.V4
 import CoreProofs.Effect.Addresses.V6
 
@@ -89,20 +90,6 @@ theorem unspecified_source_spec (b : Bootstrap)
   cases hm : m.entry with
   | Outbound _ sc _ _ _ => cases sc <;> simp [unspecOf, acquiring]
   | Datagram _ _ _ => simp [unspecOf]
-
-/-- What `bootstrap_send` answers: the socket holds the permission, the
-datagram was queued from 0.0.0.0, and it goes to 255.255.255.255. -/
-def bootSendOf (bs : Bootstrap) (l r : fictionet_core.addresses.Address) : Bool :=
-  match bs, l, r with
-  | .Acquiring, .V4 s, .V4 d =>
-      decide (core.num.U32.from_be_bytes s = 0#u32) &&
-        decide (core.num.U32.from_be_bytes d = core.num.U32.MAX)
-  | _, _, _ => false
-
-theorem bootstrap_send_eq (bs : Bootstrap) (l r : fictionet_core.addresses.Address) :
-    bootstrap_send bs l r = ok (bootSendOf bs l r) := by
-  unfold bootstrap_send bootSendOf
-  cases bs <;> rcases l with s | s <;> rcases r with d | d <;> simp [lift]
 
 /-- A datagram from `l` to `r` that the socket's permission `bs` lets go
 from 0.0.0.0. -/

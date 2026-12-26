@@ -148,6 +148,14 @@ impl<M: Memory> Tcp<M> {
         false
     }
 
+    /// Whether a name is left for another connection. A host that gave its
+    /// last name refuses every OPEN.
+    #[inline]
+    #[must_use]
+    pub const fn names_left(&self) -> bool {
+        self.generation != u64::MAX
+    }
+
     /// Whether row `at` holds a live connection that may queue outbound octets.
     #[inline]
     #[must_use]
@@ -157,6 +165,18 @@ impl<M: Memory> Tcp<M> {
                 matches!(row.incarnation.state, State::Established | State::CloseWait)
                     & matches!(row.incarnation.send.fin, Fin::None)
             }
+            None => false,
+        }
+    }
+
+    /// Whether a SEND on row `at` is carried out now (RFC 9293 section
+    /// 3.10.2): open or opening (SYN-SENT and SYN-RECEIVED queue the octets
+    /// for the handshake's end), with no CLOSE before it.
+    #[inline]
+    #[must_use]
+    pub fn row_takes_send(&self, at: usize) -> bool {
+        match self.rows.row(at) {
+            Some(row) => row.send_refusal().is_none() & !row.send_past_limit(),
             None => false,
         }
     }

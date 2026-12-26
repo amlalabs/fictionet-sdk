@@ -33,8 +33,7 @@ def sockets.udp.Pending.NONE : sockets.udp.Pending :=
         «local» := none
       },
     place := 0#usize,
-    len := core.num.Usize.MAX,
-    bootstrap := false
+    len := core.num.Usize.MAX
   }
 
 end fictionet_stack

@@ -81,6 +81,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     (hTcpPend : sPull.tcp.pending = false)
     (hTcpCall : sPull.tcp.called = false)
     (hTcpRep : sPull.tcp.reported = false)
+    (hTcpRoom : sPull.tcp.room_given = false)
     (hUdpCnt : sPull.udp.count = 2#usize)
     (hUdpRows : sPull.udp.udp.rows = mkSlice
       [{ concreteEmptySocket with port := portA, checked4 := .Held, tx := qTx' },
@@ -410,11 +411,9 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     (isIp := true) (udpEmpty := false) (tcpIdle := false)
     (start := ⟨iface1, ⟨[], none⟩, sPull⟩) (before := false)
     ⟨_, _, .ready hLowerDrain (.stop hRound1), rfl, rfl⟩
-  let ep6 : U64 := if sAfterUdp.tcp.room_given
-    then core.num.U64.wrapping_add sAfterUdp.tcp.epoch 1#u64 else sAfterUdp.tcp.epoch
   let s₆ : AppBorrowSockets := { sAfterUdp with
     tcp := { sAfterUdp.tcp with
-      touched := false, called := false, reported := false, epoch := ep6, room_given := false }
+      touched := false, called := false, reported := false }
     arrived_changed := false }
   have hFinishEgress : sockets.upper.SocketSet.finish_egress_poll borrowTcpSocketsMemory
       borrowUdpSockMem sAfterUdp = ok (sAfterUdp.arrived_changed, s₆) := by
@@ -424,11 +423,8 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     have hC : sAfterUdp.tcp.called = false := hTcpCall
     have hR : sAfterUdp.tcp.reported = false := hTcpRep
     rw [hT, ite_eq_left rfl]
-    have hPair : (if sAfterUdp.tcp.room_given = true
-        then do let i ← lift (core.num.U64.wrapping_add sAfterUdp.tcp.epoch 1#u64); ok (i, false)
-        else ok (sAfterUdp.tcp.epoch, sAfterUdp.tcp.room_given)) = ok (ep6, false) := by
-      cases hRg : sAfterUdp.tcp.room_given <;> simp [ep6, hRg, lift]
-    apply thenOk hPair
+    apply thenOk (a := (sAfterUdp.tcp.entries, sAfterUdp.tcp.epoch, sAfterUdp.tcp.room_given))
+      (by rw [show sAfterUdp.tcp.room_given = false from hTcpRoom, ite_eq_right (by decide)])
     rw [hP, hC, hR]
     simp only [Bool.or_self, Bool.or_false]
     rfl
@@ -457,7 +453,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     apply thenOk2 hFinishEgress
     rw [ite_eq_left (Bool.true_or _), Std.bind_ok]
   exact ⟨link', hostNow, s₆, qTxEmpty, pkt, udpOut, d, hLinkShape, hFinishCycle,
-    rfl, rfl, hTcpDue0, rfl, hTcpPend, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, hTcpDue0, rfl, hTcpPend, rfl, rfl, hTcpRoom, rfl, rfl, rfl,
     hUdpSE, hUdpDef, rfl, hQEmptyLen, rfl,
     hPktLen, hUdpOutLen, hDrop20, hIpEnc, hIhl, hTot, hDf, hMf, hFrag, hTtl, hProto,
     hSrc, hDst, hOpts, hPay, hUdpEnc, hNativeEmit⟩

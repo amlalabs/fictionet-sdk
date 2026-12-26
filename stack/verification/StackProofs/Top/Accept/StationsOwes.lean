@@ -41,7 +41,7 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
     (prepared : tx.Stack.prepare_lower turn.iface.stack = ok (some (.Ip plan), ready)) :
     NextOwed (StackEffect.Tx.ipMem p.R p.MB) ready.ip (HopRight g step (liveAddrs4 turn.iface.stack.ip)) := by
   have stand := c.stood.stations
-  have limit := c.stood.settings.held.limit
+  have limit := c.stood.with_.settings.limit
   have clock := StackAcceptJoin.clocked_of_stands c.stood.with_.standsAt call c.ran.shown
   have settings := c.settings polls starts reached
   obtain ⟨soon, ms⟩ := c.ran.shown.ms

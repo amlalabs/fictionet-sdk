@@ -260,7 +260,7 @@ theorem rel_of_slot_update_observed_unreopened {s s' : Tcp M Bf Rn Rw Ow} {l : L
       exact ⟨row', (hcases j row').2 (Or.inl ⟨rfl, rfl⟩), hid, hstate, hreset, hgen, hpendR,
         fun inc hm => by rw [hid]; exact hrmi inc hm⟩
     · exact ⟨r0, (hcases j r0).2 (Or.inr ⟨hj, hs0⟩), rfl, rfl, rfl, rfl, rfl, fun _ hm => hm⟩
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' l := by
+  have hClk' : ClockInv mem laws config key cookieKey deviceMtu s' l := by
     refine hci.frame [.rows, .cookieSentAt] ?_ ?_
     · clock_same
       case key => exact hup.key_eq

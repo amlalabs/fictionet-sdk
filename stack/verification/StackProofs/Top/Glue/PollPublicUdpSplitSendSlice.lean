@@ -30,7 +30,7 @@ inductive UdpSendSliceGivesUp (udp : sockets.UdpMemory UM UE U P Rows Addr) (bef
   | invalidHandle (refused : sockets.udp.UdpSockets.row_of udp before handle = ok (.Err ())) (same_ : after = before)
   | named {slot : Usize} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp before handle slot entry)
       (entries : UdpSplitEntryWritten udp before.entries after.entries slot entry
-        (udpEntryReserved entry { entry.pending with len := core.num.Usize.MAX, bootstrap := false }))
+        (udpEntryReserved entry { entry.pending with len := core.num.Usize.MAX }))
       (rows : ∀ j, j ≠ slot → (rowsOf udp).row after.udp.rows j = (rowsOf udp).row before.udp.rows j)
 
 theorem udpSockets_send_slice_gives_up {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -86,10 +86,10 @@ theorem udpSockets_send_written_as_slice {udp : sockets.UdpMemory UM UE U P Rows
   obtain ⟨o, rowBack, readRow, mutRow⟩ := storage.rows.1 before.udp.rows slot
   obtain rfl := Library.ok_inj (stands.read.symm.trans readRow)
   cases udpSockets_send_written_call storage entriesLaw ran with
-  | @queued _ slot' entry' row' tx loc check sel _ placed reserved _ rows _ _ found held =>
+  | @queued _ slot' entry' row' tx loc check sel _ placed reserved _ rows _ _ found goes =>
     obtain ⟨rfl, rfl⟩ := selected.unique sel
     obtain rfl := Option.some.inj (Library.ok_inj (stands.read.symm.trans rows.read))
-    have now := UdpEndsNow.taken (slot := slot') rows.read found held
+    have now := UdpEndsNow.taken (slot := slot') rows.read found goes
     obtain ⟨entries, ran'⟩ := udpSockets_send_written_writes storage entriesLaw selected stands.active mutRow placed
       now reserved
     obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj (ran.symm.trans ran'))

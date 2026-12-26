@@ -5,6 +5,7 @@ use fictionet_core::layer::{Arrival, Layer, Learns, PairRefusal, Routed, Takes};
 use fictionet_interface_datagrams::{Specific, TooBig, Up, Upward};
 use fictionet_interface_datagrams_with_ports::FromUdp;
 
+use super::tcp::forget_rooms;
 use super::{SocketSet, TcpMemory, UdpError, UdpMemory};
 use crate::facade::{aux_gen_set, has_aux_flag, select_transport_wake};
 use crate::{IpAbove, IpRefusal, Upper};
@@ -68,7 +69,7 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         }
     }
 
-    /// The end of a poll that took a frame alone.
+    /// The end of a poll that takes one frame at most.
     #[inline]
     pub(crate) fn finish_poll(&mut self, now: u64) -> bool {
         self.tcp.now = now;
@@ -93,6 +94,9 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
             if self.tcp.room_given {
                 self.tcp.room_given = false;
                 self.tcp.epoch = self.tcp.epoch.wrapping_add(1);
+                if self.tcp.epoch == 0 {
+                    forget_rooms(self.tcp.entries.as_mut());
+                }
             }
             changed |= self.tcp.called | self.tcp.reported;
             self.tcp.called = false;

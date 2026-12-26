@@ -30,7 +30,7 @@ theorem udpFinishEgress_same {before after : Socks} {swept : Bool}
     (run : sockets.upper.SocketSet.finish_egress_poll tcp udp before = ok (swept, after)) : after.udp = before.udp := by
   unfold sockets.upper.SocketSet.finish_egress_poll at run
   split at run
-  · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  · obtain ⟨⟨_, _, _⟩, _, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     split at run
     · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -137,7 +137,11 @@ theorem public_poll_ingress_single_udp_aged (storage : UdpStorageLaws (memOf udp
   rw [clockedSockets_udp] at start
   refine start.trans ?_
   cases run.receive with
-  | empty => exact .refl _
+  | empty _ _ finish _ =>
+    unfold sockets.upper.SocketSet.finish_poll at finish
+    dsimp only
+    rw [udpFinishEgress_same finish]
+    exact .refl _
   | frame _ _ _ deliver _ _ pull finish _ =>
     have delivered := udpDeliverFrame_aged storage entriesLaw deliver
     have pulled := udpPullPhase_aged storage entriesLaw pull

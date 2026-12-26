@@ -383,7 +383,7 @@ theorem rowsInv_after_handoff
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey))
-    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ evs))
+    (hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ evs))
     (C : ChangedRows mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) at_ row' inc2)
     (P : ChangedPairs mem s' at_ row')
     (live : row.state ≠ .Closed)
@@ -631,7 +631,7 @@ theorem rowsInv_after
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey))
-    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ evs))
+    (hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ evs))
     (C : ChangedRows mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) at_ row' inc2)
     (P : ChangedPairs mem s' at_ row')
     (live : row.state ≠ .Closed)

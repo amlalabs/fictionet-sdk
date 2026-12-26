@@ -499,6 +499,7 @@ theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
                 row := hbef0
                 evict := .keep (by simp)
                 sameReach := same_reach_spec before.entry.reach en.reach
+                spacing := rfl
                 room := by
                   rw [hmv_eq]
                   refine (LinkEffect.apply6Exhausted_eq_false _ _ _).2 fun incomplete advance => ?_
@@ -539,7 +540,7 @@ theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
           by dsimp only [place]; split_ifs <;> rfl,
           .nil rfl, by simp, by simp,
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, id, rfl, rfl, rfl⟩,
-          hother_ne, hcache_eq', hfields', hns_perm', ?_, ?_, ?_, ?_, ?_,
+          hother_ne, hcache_eq', hfields', hns_perm', ?_, ?_, ?_, ?_, ?_, ?_,
           hpl_live, serialMatches, serialNonzero, tokenNonzero, hcooldown_col⟩⟩
         · intro a t ht
           rcases inv.nsTimes_bound a t ht with ⟨nb, hnb, hnbz, hnba, l, hnl, htl⟩ | ⟨hnc, u, hu, htu⟩
@@ -562,8 +563,11 @@ theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
             refine Or.inr ⟨uncached_set hnc (fun _ => ?_), u,
               by rw [hs2_keep.nd_ns_unheld]; exact hu, htu⟩
             rw [hpl_a, ← hbef_addr]; exact hnc before hbef_mem (hbef_addr ▸ haddr_nz)
-        · intro u hu; rw [hs2_keep.nd_ns_unheld] at hu
-          exact inv.ns_unheld_le u hu
+        · exact hs2_keep.nd_ns_unheld ▸ inv.ns_unheld_le
+        · have hpl_a : place.address = before.address := by dsimp only [place]; split_ifs <;> exact hbef_addr.symm
+          have hpl_l : place.ns_spaced_from = before.ns_spaced_from := by dsimp only [place]; split_ifs <;> rfl
+          rw [hs2_keep.nd_ns_unheld]
+          exact inv.ns_sourced.write _ (by rw [hpl_a, hpl_l]; exact inv.ns_sourced.rows before hbef_mem)
         · intro l hl
           have hpl_l : place.ns_spaced_from = before.ns_spaced_from := by dsimp only [place]; split_ifs <;> rfl
           rw [hpl_l] at hl

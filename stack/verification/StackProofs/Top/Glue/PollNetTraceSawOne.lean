@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicPollJoinReportsKept
 import StackProofs.Top.Glue.PollNetTraceSaw
 
 /-! # What a step the native code of a call made can be
@@ -114,17 +115,22 @@ theorem PublicCall.Saw.of_setting (several : call.oneSetting = false) (saw : cal
   | made _ _ _ _ named => cases call <;> cases several <;> exact (named : False).elim
 
 /-- The step of a poll is quiet for Link and IP, told by its answer, and on the clock the stack has after it. -/
-theorem PublicCall.Saw.of_poll (polls : call.isPoll = true) (saw : call.Saw m a seen) :
-    PublicPollQuiet before after seen m.udp.log.sends call.Tells ∧
+theorem PublicCall.Saw.poll_kept (polls : call.isPoll = true) (saw : call.Saw m a seen) :
+    PublicPollKept before after seen m call.Tells ∧
       PublicOnClock after.ifaceState.stack m a after.ifaceState.stack.last_now := by
   cases saw with
-  | poll _ _ _ _ _ quiet _ _ timed => exact ⟨quiet, timed⟩
+  | poll _ _ _ _ _ kept timed => exact ⟨kept, timed⟩
   | nothing _ free => rw [PublicCall.layerFree_no_poll free] at polls; cases polls
   | receiveLimit => cases polls
   | tcp _ _ named => rw [named.no_poll] at polls; cases polls
   | udp _ _ _ named => rw [named.no_poll] at polls; cases polls
   | made _ _ _ _ named => rw [named.no_poll] at polls; cases polls
   | setting _ _ _ _ named => rw [named.no_poll] at polls; cases polls
+
+theorem PublicCall.Saw.of_poll (polls : call.isPoll = true) (saw : call.Saw m a seen) :
+    PublicPollQuiet before after seen m.udp.log.sends call.Tells ∧
+      PublicOnClock after.ifaceState.stack m a after.ifaceState.stack.last_now :=
+  (saw.poll_kept polls).imp_left (·.toPublicPollQuiet)
 
 /-- A poll whose answer tells nothing took no record for TCP, and no transport handed anything up in it. -/
 theorem PublicCall.Saw.unheard (polls : call.isPoll = true) (saw : call.Saw m a seen) (untold : ¬ call.Tells) :
@@ -164,6 +170,18 @@ theorem PublicCall.Saw.of_no_call (none_ : call.TcpCallsOf []) (saw : call.Saw m
   · exact (none_.not_udp _ _ named).elim
   · exact (set.no_tcp _ none_).elim
   · exact (none_.not_made made).elim
+
+/-- The step of a call on the TCP table is its host calls. -/
+theorem PublicCall.Saw.of_tcp {calls : List (TcpSettleCall × TcpSettleAnswer)} (saw : call.Saw m a seen)
+    (has : call.TcpCallsOf calls) :
+    ∃ steps, (calls = [] → steps = []) ∧ a = m.tcpRan steps calls ∧ seen = tcpRanSeen steps calls := by
+  rcases saw.cases has.no_poll with ⟨_, _, none_, _⟩ | ⟨_, steps, has', made⟩ | ⟨_, udp, _⟩ | set | made
+  · exact (none_ _ has).elim
+  · obtain rfl := has'.unique has
+    exact ⟨steps, made⟩
+  · exact (has.not_udp _ _ udp).elim
+  · exact (set.no_tcp _ has).elim
+  · exact (has.not_made made).elim
 
 /-- The model with a settlement that cleared nothing added to TCP's log and events. -/
 abbrev withSettledNothing (m : PublicModel p) (slot : Usize) : PublicModel p :=

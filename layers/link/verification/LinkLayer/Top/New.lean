@@ -38,7 +38,7 @@ theorem nd_new_answers (arenas : ArrayArenas) (sources : Sources) (mtu : U32) :
       dad_transmits := nd.DUP_ADDR_DETECT_TRANSMITS, solicitations := 0#u8, solicit_at := core.num.U64.MAX
       random := next, nonces := nonce, generation := 0#u64, router_told := 0#u128, router_next := 0#usize
       dests := arrayMutBack arenas.destinations6 dests, enabled := .No, enabled_at := 0#u64, rs_delay := 0#u64
-      last_rs := .Never, ns_unheld := .Never, dest_next := 0#usize }
+      last_rs := .Never, ns_unheld := unheld.Unheld.NONE, dest_next := 0#usize }
     (w := ⟨random, reachable, next, nonce, arenas.own.to_slice, own, arrayMutBack arenas.own,
       arenas.neighbours6.to_slice, cache, arrayMutBack arenas.neighbours6, arenas.routers6.to_slice, routers,
       arrayMutBack arenas.routers6, arenas.destinations6.to_slice, dests, arrayMutBack arenas.destinations6,

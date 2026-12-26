@@ -19,11 +19,11 @@ namespace StackAccept
 variable {p : PublicProfile}
 
 /-- The frame carries `octets` for `request`: the link header names the family, the packet is one for the request, and
-what follows it is Link's padding. -/
+what follows it is Link's padding of zeros. -/
 structure CarriesUnit (medium : fictionet_layer_link.Medium) (request : IpSend U32 Unit) (octets frame : List U8) :
     Prop where
   typed : typeIs medium frame (if isV6 request.destination then 0x86DD else 0x0800)
-  packet : ∃ packet pad, packetIn medium frame = packet ++ pad ∧ PacketOf request octets packet
+  packet : ∃ packet n, packetIn medium frame = packet ++ List.replicate n 0#u8 ∧ PacketOf request octets packet
 
 /-- The next hop is of the family of the destination. -/
 private theorem hop_family {ip : StackDriven.IpState p.R p.MB} {request : IpSend U32 Unit}
@@ -37,10 +37,6 @@ private theorem hop_family {ip : StackDriven.IpState p.R p.MB} {request : IpSend
   | V6 =>
     obtain ⟨_, hop⟩ := ip_ready_v6_next_hop to_ ((IpEffect.header_effect _ ip ip _ _).mpr ⟨ready, rfl⟩)
     rw [hop]; rfl
-
-theorem octet_append {l : List U8} (more : List U8) {i : Nat} (inside : i < l.length) :
-    octet (l ++ more) i = octet l i := by
-  simp [octet, List.getElem?_append_left inside]
 
 /-- The two octets that follow the first `i` of a frame, as a number. -/
 theorem word_at {front : List U8} (two : List U8) (rest : List U8) {i : Nat} (at_ : front.length = i)
@@ -64,7 +60,7 @@ theorem _root_.StackGlue.Poll.FrameOf.carries {s s' : Stack p.R p.MB} {request :
     (holds : PacketOf request octets packet) : CarriesUnit s.link.medium request octets frame := by
   have family := hop_family ready
   cases medium : s.link.medium <;> rw [medium] at framed <;> cases framed
-  case Ip => exact ⟨trivial, packet, [], by simp [packetIn, linkHeader], holds⟩
+  case Ip => exact ⟨trivial, packet, 0, by simp [packetIn, linkHeader], holds⟩
   case Ethernet =>
     rename_i mac _ _
     refine ⟨?_, packet, _, by

@@ -413,7 +413,8 @@ theorem rowMatchesInc_after_emit_of_minimal
           rwa [TcpLayerTopSackNewest.newestOctet_snoc_nonrx _ _ _ rfl] at h)
     case our_syns_ws =>
       dsimp only [Fld.holds]
-      refine TcpLayerTopTimersRowEmitActive.our_syns_ws_after_emit hrm0 ?_ ?_
+      refine TcpLayerTopTimersRowEmitActive.our_syns_ws_after_emit hrm0 ?_ ?_ fun hsyn =>
+        List.eq_nil_of_length_eq_zero (hdlen.trans (by rw [(hff.syn_at_iss (hsyn_bit.symm.trans hsyn)).2.1]; rfl))
       swap
       · intro hsyn lacks
         by_cases hss : row.state = .SynSent
@@ -452,7 +453,7 @@ theorem rowMatchesInc_after_emit_of_minimal
         obtain ⟨first, found⟩ := Option.isSome_iff_exists.mp
           (List.find?_isSome (p := (·.isSynAck)).mpr ⟨s, hs, answers⟩)
         refine ⟨Bool.eq_iff_iff.mpr (hws0.trans (hsyn_ws hsa).symm),
-          (hrm0.our_syns_ws.2.2 hnc0 s hs first (List.mem_of_find?_eq_some found)).trans (Bool.not_inj ?_)⟩
+          (hrm0.our_syns_ws.2.2.1 hnc0 s hs first (List.mem_of_find?_eq_some found)).trans (Bool.not_inj ?_)⟩
         exact (hrm0.syn_ack_ts_stamps hft first found).2.trans (hwire_ts hsa).symm
     case syn_unacked_syn_acks =>
       intro _ hui' hnss' hnc s hs

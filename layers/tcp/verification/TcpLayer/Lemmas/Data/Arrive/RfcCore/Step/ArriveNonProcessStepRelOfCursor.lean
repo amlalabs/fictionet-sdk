@@ -422,7 +422,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     intro te hte
     simp only [ev, CallsEv.time, HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hte
     exact hte.symm.trans hxt
-  have hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev]) := by
+  have hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) := by
     refine hclk.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs'_clk]; omega

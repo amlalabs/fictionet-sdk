@@ -184,7 +184,7 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
     have hC : sAfterTcp.tcp.called = false := hTcpCall
     have hR : sAfterTcp.tcp.reported = false := hTcpRep
     rw [hT, ite_eq_left rfl]
-    apply thenOk (a := (sAfterTcp.tcp.epoch, false)) (by rw [hRG, ite_eq_right (by decide)])
+    apply thenOk (a := (sAfterTcp.tcp.entries, sAfterTcp.tcp.epoch, false)) (by rw [hRG, ite_eq_right (by decide)])
     rw [hP, hC, hR]
     simp only [Bool.or_self, Bool.or_false]
     rfl

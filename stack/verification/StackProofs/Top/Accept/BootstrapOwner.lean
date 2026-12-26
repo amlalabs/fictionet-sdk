@@ -168,12 +168,10 @@ theorem PublicReached.ended_not_goes {handle : sockets.UdpHandle} {told : p.Sock
   have at_ : i.val = handle.row.val := by rw [own, sends.slot]; exact slot
   obtain ⟨row, now, _, boot⟩ := holds
   cases socketSet_end_ipv4_bootstrap_call p.storage.udpLayer.rows p.storage.udpEntries ran with
-  | noRow selected missing _ frame =>
+  | noRow selected missing =>
     obtain rfl := UScalar.eq_of_val_eq (at_.trans selected.row.symm)
-    have same_ : told.udp.udp = before.sockets.udp.udp := by rw [frame]
-    rw [same_] at now
     cases Library.ok_inj (now.symm.trans missing)
-  | ended selected rows _ _ =>
+  | ended selected rows =>
     obtain rfl := UScalar.eq_of_val_eq (at_.trans selected.row.symm)
     obtain rfl := Option.some.inj (Library.ok_inj (rows.wrote.symm.trans now))
     cases boot

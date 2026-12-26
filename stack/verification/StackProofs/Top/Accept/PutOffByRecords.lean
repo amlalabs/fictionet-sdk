@@ -1,0 +1,81 @@
+import LinkLayer.Top.WaitsOnRecord
+import StackProofs.Top.Accept.AtRestLower
+import StackProofs.Top.Accept.CrossedLowerLeftOut
+import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Glue.HopWaits
+import StackProofs.Top.Glue.PollPublicLinkPrepared
+
+/-! # What IP put off waits by the records
+
+IP waits only on Ethernet, and for a hop it names. In a stack at rest Link asks for that IPv4 hop, or may not ask for it
+yet (`put_off_waits4`): the hop waits in Link's table (`PutOffWaits`), and the record of Link says why
+(`WaitRecorded`). -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open IpLayerTop IpLayerWire LinkLayerForm LinkLayerState LinkLayerTop
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll StackAcceptJoin
+
+variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
+  {g : Program} {r : Records} {t : U64}
+
+theorem put_off_named (stood : Stood o s n state m g r) : ¬ PutOffUnnamed state.ifaceState.stack.ip :=
+  stood.link.putOff.named
+
+theorem put_off_bare (stood : Stood o s n state m g r) (bare : s.medium = .Ip) :
+    ∀ hop, ¬ PutOff state.ifaceState.stack.ip t hop := fun _ put => by
+  cases bare.symm.trans (stood.with_.holds.medium.trans (stood.link.putOff.ethernet put))
+
+/-- While a lookup of the stack's Link waits, the log says why. -/
+private theorem wait_recorded (reached : PublicReached p state m) (holds : HoldsSettings s m)
+    (ethernet : m.base.medium = .Ethernet) (late : state.ifaceState.stack.last_now.val ≤ t.val) {address : U32}
+    (waits : Waits4 state.ifaceState.stack.link address t) :
+    ∃ cs, Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) m.linkLog cs ∧
+      WaitRecorded cs.state (bytes4 address) t.val := by
+  obtain ⟨_, early, stage, record⟩ := reached.arp_stage ethernet
+  have hold : m.base.linkCfg.unreachableMs ≤ 3000 := by rw [← holds.link]; exact le_rfl
+  rw [m.base.linkClock_stage, ethernet] at stage
+  by_cases ipv6 : 1280 ≤ m.base.mtu.val
+  · rw [configuredLinkStage_ethernet ipv6] at stage
+    exact stage.1.wait_recorded hold (early.trans late) record (waits.of_rows rfl)
+  · rw [configuredLinkStage_disabledV6 ipv6] at stage
+    exact stage.1.wait_recorded hold (early.trans late) record (waits.of_rows rfl)
+
+private theorem rows_due (reached : PublicReached p state m) (ethernet : m.base.medium = .Ethernet) :
+    RowsDue state.ifaceState.stack.link := by
+  obtain ⟨_, _, stage, _⟩ := reached.arp_stage ethernet
+  have related : LinkRelated m.base _ := ⟨_, _, m.base.linkClock.at_target stage⟩
+  rw [m.base.ethernet_atTarget ethernet] at related
+  have due := (related.ethernet ethernet).rows_due
+  exact due
+
+theorem put_off_waits4 (stood : Stood o s n state m g r) (rest : AtRest state t.val) (ethernet : s.medium = .Ethernet)
+    {hop : Std.Array U8 4#usize} (put : PutOff state.ifaceState.stack.ip t (addrOf (.V4 hop))) :
+    LinkWaits s r (addrOf (.V4 hop)) ∨ NoRequestYet s r t.val (addrOf (.V4 hop)) := by
+  have ⟨reached, holds⟩ := And.intro stood.with_.reached stood.with_.holds
+  have medium := holds.medium.symm.trans ethernet
+  obtain ⟨link, _, wakes, past, -⟩ := rest.lower_layers reached stood.with_.table.ready
+  have waits : Waits4 state.ifaceState.stack.link (core.num.U32.from_be_bytes hop) t := by
+    rcases stood.link.putOff.waits hop t put with waits | ⟨owed, -⟩
+    · exact waits.waits (reached.lower.ready.linkClock.trans rest.clock)
+    · have due := rows_due reached medium
+      have free : state.ifaceState.stack.link.deferred ≠ .At state.ifaceState.stack.link.now := by
+        rw [stood.link.called.never_deferred]; exact nofun
+      exact owed.waits due free wakes (past.resolve_left (owed.wakes due free wakes).ne)
+  have octets : addrOf (.V4 hop) = bytes4 (core.num.U32.from_be_bytes hop) :=
+    (u32_from_be_bytes_wire hop).symm.trans (four_octets _)
+  rw [octets]
+  obtain ⟨q, runs, asked | ⟨noPair, kept⟩⟩ := reached.linkNow holds stood.starts stood.with_.records
+    (P := (WaitRecorded · _ t.val)) (wait_recorded reached holds medium rest.clock waits) fun _ _ => id
+  · exact .inl ⟨q, runs, .inl asked⟩
+  · exact .inr (.inl ⟨by rw [← octets]; rfl, q, runs, fun entry there same => (noPair entry there same).elim, kept⟩)
+
+#print axioms put_off_named
+#print axioms put_off_bare
+#print axioms put_off_waits4
+
+end StackAccept

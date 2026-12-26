@@ -39,7 +39,7 @@ theorem tcpTopInvPlus_of_rowsAgree
   let s' : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow := { s with rows := rows' }
   have hslot : ∀ i r, TcpLayerTopInv.SlotSome mem s' i r ↔ TcpLayerTopInv.SlotSome mem s i r :=
     TcpLayerTopRowsInvPlusHost.slotSome_iff_of_rows (s := s) (s' := s') hAgree.count hAgree.row
-  have hClock : TcpLayerTopInv.ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' l :=
+  have hClock : TcpLayerTopInv.ClockInv mem laws config key cookieKey deviceMtu s' l :=
     { H.clock_inv with
       turn_bound := fun n hcnt hpos => H.clock_inv.turn_bound n (hAgree.count.symm.trans hcnt) hpos
       row_now_le := fun i row hs => H.clock_inv.row_now_le i row ((hslot i row).mp hs)

@@ -49,7 +49,7 @@ theorem plain_out_calls
       (toHostLog (L ++ [.unsentSeg nm inc.pair tx more reason true])) cs' (tcpCookieTags cookieKey))
     (rowsAfter : RowsInv mem laws config key cookieKey deviceMtu s'' cs'
       (L ++ [.unsentSeg nm inc.pair tx more reason true]))
-    (clockInvAfter : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s''
+    (clockInvAfter : ClockInv mem laws config key cookieKey deviceMtu s''
       (L ++ [.unsentSeg nm inc.pair tx more reason true]))
     (queueAfter : HostQueueInv mem laws s'' (L ++ [.unsentSeg nm inc.pair tx more reason true]))
     (live : row.state ≠ .Closed)

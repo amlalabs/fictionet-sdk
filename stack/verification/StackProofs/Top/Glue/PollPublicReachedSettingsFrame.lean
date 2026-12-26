@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.RoomsEnded
 import StackProofs.Effect.Stack.DrainLinkUpLoop
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 import StackProofs.Top.Glue.PollReceivePrepPull
@@ -72,7 +73,7 @@ theorem unblocked_cold (frame : TcpPhaseFrame tcp I) {ss after : Socks}
 
 theorem sync_sockets_slow (frame : TcpPhaseFrame tcp I) {s : iface.InterfaceOf R MB} {ss after : Socks}
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok after) (start : I ss.tcp) : I after.tcp := by
-  obtain ⟨_, _, _, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
+  obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   obtain ⟨entries, due⟩ := unblocked_cold_marks sync.unblocked
   exact frame.marked start ⟨entries.entries, entries.receive, entries.send⟩ due
 
@@ -166,7 +167,7 @@ theorem failed_v6 (frame : TcpPhaseFrame tcp I) {ss after : Socks} {now hop : U6
   pop run
   obtain ⟨out, _, run⟩ := Library.bind_ok_inv run
   have shape : after.tcp = { ss.tcp with host } := by
-    rcases out with ⟨i, t1, i1, i2, i3, i4, t2, i5, i6, o, i7, a, i8, i9, bm, o1, t3, i10, i11, i12, i13, i14, b⟩
+    rcases out with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     exact congrArg sockets.SocketSet.tcp (Library.ok_inj run).symm
   rw [shape]
   exact frame.failed start failed
