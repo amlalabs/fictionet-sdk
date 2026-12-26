@@ -76,6 +76,8 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_client_fields_with_reply_field
     rw [← show serverReceive.incarnation.recv.next = endSeq from fields.sent.recvNextEq]
     exact prev.ackWire
   have host : apps.consumed.tcp.host = { prev.socketsAfter.tcp.host with
+      text_untimed := prev.socketsAfter.tcp.host.text_untimed ||
+        TcpEffect.textUntimed { loopbackPureAckSentRow serverReceive with owes := true, send_buffer := apps.tx }
       rows := loopbackTcpRowsOf queued clientSent extra } := by
     rw [apps.consumedState]
   obtain ⟨clientAcked, flows, take, _, owes, wake, _, _, _, _, receive, reply⟩ :=

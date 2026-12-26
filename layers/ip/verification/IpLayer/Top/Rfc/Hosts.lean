@@ -60,6 +60,16 @@ theorem _root_.IpLayerSend.SixRel.defaultRouter {six : Configured6} {e6 : Addres
   unfold routerOf
   by_cases hg : six.gateway = 0#u128 <;> simp [hg]
 
+/-- The addresses the RFC state configures are those of the native table. -/
+theorem configuredOf_cidrs (six : Configured6) :
+    (configuredOf six).map (·.cidr) = (six.addresses.val.take six.len.val).map cidr6Of := by
+  have places : (six.addresses.val.take six.len.val).length ≤
+      ((six.assigned.val.take six.len.val).zip (six.deprecated.val.take six.len.val)).length := by
+    simp [six.addresses.property, six.assigned.property, six.deprecated.property]
+  unfold configuredOf placesOf
+  rw [List.map_map, show ((·.cidr) ∘ fun e : Cidr6 × Bool × Bool => (⟨cidr6Of e.1, e.2.1, e.2.2⟩ : Whole.SixEntry)) =
+    cidr6Of ∘ Prod.fst from rfl, ← List.map_map, List.map_fst_zip places]
+
 /-- The configuration of the RFC state's addresses, for hosts of `c₀`, is `hostOf` of the
 configuration that differs from `c₀` only in its IPv6 gateway, with the addresses IP holds. -/
 theorem hostsOf_now_of {H : Whole.Hosts} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}

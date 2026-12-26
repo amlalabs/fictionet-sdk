@@ -1,5 +1,6 @@
 import LinkLayer.Top.Address6
 import StackProofs.Acceptance.WholeStack
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.LinkOctets
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Glue.PollConfigureGivenLog

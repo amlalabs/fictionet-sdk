@@ -11,8 +11,6 @@ import LinkLayer.Inv.State.Invariant
 
 * `openRow_asks`: at a time before Link's ARP timer, a row that waits for its address was asked for, or names a
   request less than a second old.
-* `openRow6_asks`: at a time before Link's timer, a neighbor waits to be solicited since it or more than eight others
-  just were.
 * `link_quiet`: a wake past `t` puts both timers of Link past `t`, and Link owes nothing.
 * `resolve4_opens`: a lookup of an address Link does not hold opens its row, or Link has no credit or no place.
 * `resolve4_asks`: a lookup ends no other one. -/
@@ -83,53 +81,6 @@ theorem openRow_asks {link : ArrayLink} {past : Nat} {c : _root_.Link.Calls.Conf
       rw [asked] at bound
       simp only [whenReady] at bound
       exact ⟨a, rfl, by omega⟩
-
-/-- At a time before Link's timer, a neighbor whose entry stands owes no solicitation, or was solicited less than
-RetransTimer ago, or is new and more than eight others were. RFC 4861 section 7.3.3: "Neighbor Solicitations are
-rate-limited on a per-neighbor basis." -/
-theorem openRow6_asks {link : ArrayLink} {past : Nat} {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
-    (inv : StateInv c link q) {n : nd.Neighbour6} (row : n ∈ link.nd.cache.val) (some_ : n.address ≠ 0#u128)
-    (live : n.failed = false) (later : past < link.due.val) :
-    (∀ act, (ip6Of n.address, act) ∉ q.nd.owedNs) ∨
-    (∃ t ∈ (q.nd.nsTimes (ip6Of n.address)).getLast?, past < t + q.nd.vars.retransTimer) ∨
-    past < q.nd.since (ip6Of n.address) + q.nd.vars.retransTimer ∧
-      ∃ others : List _root_.Link.Nd.Ip6, others.Nodup ∧ ip6Of n.address ∉ others ∧ 8 < others.length ∧
-        ∀ b ∈ others, ∃ t ∈ (q.nd.nsTimes b).getLast?, past < t + q.nd.vars.retransTimer := by
-  have since := (inv.cache_fields n row some_).since_eq live
-  have retrans : q.nd.vars.retransTimer = link.nd.retrans_ms.val := by rw [inv.vars_eq]
-  by_cases wants : n.want_ns = .Nothing
-  · refine .inl fun act owed => ?_
-    obtain ⟨m, member, read⟩ := List.mem_filterMap.mp (inv.owedNs_perm.mem_iff.mp owed)
-    split at read
-    · cases read
-    · rename_i used
-      obtain ⟨_, asks, same⟩ := Option.map_eq_some_iff.mp read
-      obtain ⟨i, inI, rfl⟩ := List.getElem_of_mem member
-      obtain ⟨j, inJ, rfl⟩ := List.getElem_of_mem row
-      have one : i = j := by
-        by_contra other
-        exact inv.cache_nodup i j (by rwa [LinkLayerNdCore.cache_len_8] at inI) (by rwa [LinkLayerNdCore.cache_len_8] at inJ) other _ _
-          (List.getElem?_eq_getElem inI) (List.getElem?_eq_getElem inJ) (by simpa using used) some_
-          (ip6Of_inj (Prod.mk.inj same).1)
-      subst one
-      rw [wants] at asks
-      cases asks
-  · have due := (inv.due_bound.2.2.1 n row some_).2 wants
-    unfold activeAt at due
-    cases spaced : n.ns_spaced_from with
-    | Never => rw [spaced] at due; simp only [whenReady] at due; omega
-    | At w =>
-      rw [spaced] at due
-      simp only [whenReady] at due
-      have rested := inv.cache_spaced_le_since n row some_ w spaced
-      have soon {b : _root_.Link.Nd.Ip6} : (∃ t ∈ (q.nd.nsTimes b).getLast?, w.val ≤ t) →
-          ∃ t ∈ (q.nd.nsTimes b).getLast?, past < t + q.nd.vars.retransTimer :=
-        fun ⟨t, last, le⟩ => ⟨t, last, by omega⟩
-      rcases inv.ns_sourced.rows n row some_ w spaced with own | ⟨asked, distinct, more, all⟩
-      · exact .inr (.inl (soon own))
-      · by_cases self : ip6Of n.address ∈ asked
-        · exact .inr (.inl (soon (all _ self)))
-        · exact .inr (.inr ⟨by omega, asked, distinct, self, more, fun b among => soon (all b among)⟩)
 
 variable {a b : ArrayLink} {now : U64} {address : U32}
 
@@ -265,11 +216,5 @@ theorem resolve4_opens (table : LinkCoherent a ∧ Distinct a)
       refine ⟨row, ?_, open', named⟩
       rw [wrote]
       exact List.mem_set (List.getElem?_eq_some_iff.mp here).1 row
-
-#print axioms link_quiet
-#print axioms openRow_asks
-#print axioms openRow6_asks
-#print axioms resolve4_asks
-#print axioms resolve4_opens
 
 end LinkLayerTop

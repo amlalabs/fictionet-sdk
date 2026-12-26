@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollReturnsSyncSockets
 import StackProofs.Effect.Stack.LearnNeighbour4
 import IpLayer.Effect.Ip.Unblocked

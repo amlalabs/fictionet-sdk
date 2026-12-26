@@ -9,10 +9,10 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Top.Deps.Macros
-import LinkLayer.Top.Deps.Now
+import LinkLayer.Lemmas.Nd.NowRs
+import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Top.Deps.RouterAdvertisedSolicit
 import LinkLayer.Top.Deps.SolicitAtInv
-import LinkLayer.Top.Deps.Takes
 import Library
 import LinkLayer.Lemmas.U64
 import LinkLayer.Effect.Discovery.AdmitSolicited
@@ -337,6 +337,7 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     obtain ⟨⟨_, _⟩, -, hfd⟩ := bind_ok_elim hfd
     obtain ⟨_, -, hfd⟩ := bind_ok_elim hfd
     obtain ⟨_, st1, how, hfd⟩ := bind_pair_ok_elim hfd
+    obtain ⟨_, -, hfd⟩ := bind_ok_elim hfd
     rw [ok.injEq] at hfd; rw [← hfd]
     simpa [rsFields] using (owe_up_now_rs how).2
   have hsol_step : ∀ (st st' : ArrayLink) (t : U64) (env : ndwire.Envelope) (tgt : U128)

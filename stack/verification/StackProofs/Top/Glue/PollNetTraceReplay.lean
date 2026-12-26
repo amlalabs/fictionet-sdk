@@ -107,10 +107,14 @@ theorem PublicStepValid.then_quiet {p : PublicProfile} {before mid : p.State}
     bypass := fun _ here => nomatch none_ here
     read := fun _ here => by
       obtain ⟨_, there, is_⟩ := List.mem_filterMap.mp here
-      split at is_ <;> first | exact nomatch none_ there | exact nomatch is_
+      split at is_
+      · exact nomatch none_ there
+      · exact nomatch is_
     overLimit := fun _ here => by
       obtain ⟨_, there, is_⟩ := List.mem_filterMap.mp here
-      split at is_ <;> first | exact nomatch none_ there | exact nomatch is_ }
+      split at is_
+      · exact nomatch none_ there
+      · exact nomatch is_ }
 
 open PublicObservation in
 /-- A run without a step that can call IP: it gives IP no unit and ends no datagram. -/

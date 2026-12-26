@@ -93,17 +93,30 @@ theorem plan_timers {c : _root_.Link.Calls.Config} {y z : ArrayLink} {q : _root_
     have ez : z' = z := by have := post.run; rw [run, ok.injEq] at this; exact this.symm
     subst ez
     have almost := plan.rest.calm d
-    obtain ⟨frame, invz, rows⟩ := post.quiet almost.quiescent almost.want
+    obtain ⟨frame, invz, rows⟩ := post.quiet almost.quiescent almost.goes_on
     have znd : z'.nd = { y.nd with cache := z'.nd.cache, ns_unheld := z'.nd.ns_unheld } := by
-      exact congrArg Link.nd frame
+      have h1 := frame .ndOwn (by decide); have h2 := frame .ndOwnLen (by decide)
+      have h3 := frame .ndRouters (by decide); have h4 := frame .ndBaseReachableMs (by decide)
+      have h5 := frame .ndReachableMs (by decide); have h6 := frame .ndRetransMs (by decide)
+      have h7 := frame .ndCurHopLimit (by decide); have h8 := frame .ndLinkMtu (by decide)
+      have h9 := frame .ndDadTransmits (by decide); have h10 := frame .ndSolicitations (by decide)
+      have h11 := frame .ndSolicitAt (by decide); have h12 := frame .ndRandom (by decide)
+      have h13 := frame .ndNonces (by decide); have h14 := frame .ndGeneration (by decide)
+      have h15 := frame .ndRouterTold (by decide); have h16 := frame .ndRouterNext (by decide)
+      have h17 := frame .ndDests (by decide); have h18 := frame .ndEnabled (by decide)
+      have h19 := frame .ndEnabledAt (by decide); have h20 := frame .ndRsDelay (by decide)
+      have h21 := frame .ndLastRs (by decide); have h22 := frame .ndDestNext (by decide)
+      cases hyn : y.nd; cases hzn : z'.nd
+      simp only [LinkRecord.Part.Same, hyn, hzn] at h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22
+      simp only [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22]
     have znow : z'.now = y.now := post.now_eq
     have zneigh : z'.neighbours = y.neighbours := post.neighbours_eq
     have zaddr : z'.addresses_len = y.addresses_len := post.addresses_len_eq
     have zarp : z'.arp_due = y.arp_due := post.arp_due_eq
-    have zowed : z'.owed = y.owed := by rw [frame]
-    have zstart : z'.owed_start = y.owed_start := by rw [frame]
-    have zlen : z'.owed_len = y.owed_len := by rw [frame]
-    have zup : z'.owed_up_len = y.owed_up_len := by rw [frame]
+    have zowed : z'.owed = y.owed := frame .owed (by decide)
+    have zstart : z'.owed_start = y.owed_start := frame .owedStart (by decide)
+    have zlen : z'.owed_len = y.owed_len := frame .owedLen (by decide)
+    have zup : z'.owed_up_len = y.owed_up_len := frame .owedUpLen (by decide)
     have failed : ∀ nb ∈ z'.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true →
         z'.now.val < nb.deadline.val := by
       intro nb hnb hnz hf
@@ -116,10 +129,10 @@ theorem plan_timers {c : _root_.Link.Calls.Config} {y z : ArrayLink} {q : _root_
         subst get
         exact absurd (by simp [LinkEffect.no_neighbour6_eq]) hnz
     have calm : TimersCalm z' :=
-      ⟨post.quiescent, failed, post.want_none, post.due_set⟩
+      ⟨post.quiescent, failed, post.goes_on, post.due_set⟩
     have rest : AtRest z' :=
       ⟨fun _ => calm, plan.rest.fresh.frame znow zowed zstart zlen
-        (by rw [frame]) (by rw [frame])⟩
+        (frame .lastDeferral (by decide)) (frame .priorDeferral (by decide))⟩
     have capz : ResolutionCapacity z' := by
       have nd : pendingNdCount z' ≤ pendingNdCount y := by
         unfold pendingNdCount
@@ -141,7 +154,7 @@ theorem plan_timers {c : _root_.Link.Calls.Config} {y z : ArrayLink} {q : _root_
       intro n; unfold Link.wanted; rw [LinkEffect.neighbours_len_same Mem zneigh, zneigh, zaddr]
     have count : Link.neighbours_len Mem z' = Link.neighbours_len Mem y :=
       LinkEffect.neighbours_len_same Mem zneigh
-    have zdef : z'.deferred = y.deferred := by rw [frame]
+    have zdef : z'.deferred = y.deferred := frame .deferred (by decide)
     refine ⟨q, invz, capz, ?_, znow⟩
     cases plan with
     | owed _ hu h0 hs ho hl =>

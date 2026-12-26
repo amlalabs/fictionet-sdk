@@ -181,7 +181,7 @@ theorem wrongHop_refuted (sources : fictionet_layer_link.Sources) (ports : entro
     ¬ MeetsRfc (changed wrongHop) := by
   intro meets
   obtain ⟨i, ss, old, run, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids ⟨0#i64⟩ 1#u32 (Std.Array.repeat 32#usize 0#u8)
-    (Std.Array.repeat 32#usize 0#u8) 1024#u16 80#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide) (by decide)
+    (Std.Array.repeat 32#usize 0#u8) 1024#u16 80#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
   let dev : PeerState := ⟨[], false, none⟩
   obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor (peer ethernet silent) dev false station old.linkSources
     old.ports old.ipv4Ids old.now rfl (by decide)

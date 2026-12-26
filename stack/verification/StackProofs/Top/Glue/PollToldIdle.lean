@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollStandardOwnedSocketConstructor
 import StackProofs.Top.Glue.PollToldSockets
 
@@ -22,7 +23,8 @@ theorem OwnedTcpIdle.told {R MB : Usize} {s next : iface.InterfaceOf R MB} {ss t
     | false => cases Library.ok_inj sync; exact ⟨idle, rfl⟩
     | true =>
       obtain ⟨_, clears, tcp, ⟨_, udp⟩, -⟩ := sync_writes sync
-      cases Library.ok_inj ((tcp_unblocked_idle idle.deferred).symm.trans clears)
+      cases Library.ok_inj ((tcp_unblocked_idle
+        (host := { ss.tcp.host with device_mtu := next.cx.device_ip_mtu }) idle.deferred).symm.trans clears)
       rw [tcp, udp]
       exact ⟨{ idle with }, rfl⟩
 

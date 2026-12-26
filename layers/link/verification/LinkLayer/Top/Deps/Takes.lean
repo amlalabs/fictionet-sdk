@@ -4,6 +4,7 @@ import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Core.Apply6Repair
 import LinkLayer.Lemmas.Nd.Core.Lengths
+import LinkLayer.Lemmas.Nd.NowRs
 import LinkLayer.Lemmas.Nd.Wire.EmitDad
 import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Wire.Write
@@ -218,12 +219,5 @@ theorem sum_map_set_local {α : Type*} (f : α → Nat) :
     have ih := sum_map_set_local f xs i v (Nat.lt_of_succ_lt_succ hi)
     simp only [List.set_cons_succ, List.map_cons, List.sum_cons, List.getElem_cons_succ] at ih ⊢
     omega
-
-theorem bind_ok_elim {α β : Type} {m : Result α} {f : α → Result β} {y : β}
-    (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
-  cases hm : m with
-  | vis _ _ => simp [hm] at h
-  | div => simp [hm] at h
-  | ret x => exact ⟨x, rfl, by simpa [hm] using h⟩
 
 end LinkLayerTop

@@ -121,7 +121,7 @@ theorem settle_almost {c : _root_.Link.Calls.Config} {x s1 s2 s3 : ArrayLink}
     have vup : v.owed_up_len = u.owed_up_len := by rw [ex.frame]
     refine ⟨qv, ex.inv, vnow, ⟨fun h => ?_, ?_⟩⟩
     · have a := alm (by rw [← vnow, ← vdue]; exact h)
-      exact a.frame vnow (by rw [vnd]) vdue invu.own_len_le (fun n hn hnz hl hw =>
+      exact a.frame vnow (by rw [vnd]) vdue invu.own_len_le (Or.inl (by rw [vup])) (fun n hn hnz hl hw =>
         liveRowQuiet_mono (a.quiescent.2.1 n hn hnz hl hw) vnow (by rw [vnd]) (by rw [vnd])
           (by rw [vup]))
     · intro out hout t0 h
@@ -137,7 +137,7 @@ theorem settle_almost {c : _root_.Link.Calls.Config} {x s1 s2 s3 : ArrayLink}
     subst et
     have tnow : t.now = s1.now := post.now_eq
     have almT : TimersAlmost t :=
-      ⟨post.quiescent, post.want_none, post.due_set⟩
+      ⟨post.quiescent, post.goes_on, post.due_set⟩
     cases pru with
     | owed hpos run3 =>
       rw [LinkEffect.prune_owed_eq] at run3
@@ -149,7 +149,7 @@ theorem settle_almost {c : _root_.Link.Calls.Config} {x s1 s2 s3 : ArrayLink}
         subst eu
         have unow : u'.now = s1.now := post2.now_eq.trans tnow
         obtain ⟨q3, inv3, e3, rest⟩ := viaExpire post2.inv
-          (fun _ => ⟨post2.quiescent, post2.want_none, post2.due_set⟩)
+          (fun _ => ⟨post2.quiescent, post2.goes_on, post2.due_set⟩)
           (by rw [unow]; exact run3)
         exact ⟨q3, inv3, e3.trans unow, rest, le1⟩
       · rw [ite_eq_right d, Std.bind_ok] at run3

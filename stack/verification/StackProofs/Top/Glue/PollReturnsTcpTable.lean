@@ -1,4 +1,5 @@
 import StackProofs.Effect.AddUdp
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollReturnsTcpTablePolls
@@ -255,8 +256,10 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
   | syncSockets _ ran =>
     exact (sync_sockets_polled ran).rows_numbered entries p.storage.tcpLayer numbered
       (frame.polled.phase.sync_sockets ran start)
-  | setAnyIp _ _ _ ran => exact (sync_sockets_polled (StackEffect.set_any_ip_ran ran).2.2).rows_numbered entries p.storage.tcpLayer numbered
-      (frame.polled.phase.sync_sockets (StackEffect.set_any_ip_ran ran).2.2 start)
+  | setAnyIp _ _ _ ran =>
+    have told := (StackEffect.set_any_ip_ran ran).2.2
+    exact (sync_sockets_polled told).rows_numbered entries p.storage.tcpLayer numbered
+      (frame.polled.phase.sync_sockets told start)
   | setIpAddrs _ _ _ _ ran =>
     obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
     · exact numbered

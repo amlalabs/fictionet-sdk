@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollNetTraceStart
@@ -78,7 +79,7 @@ private theorem PublicCall.drawn (call : PublicCall p before after) {draws : Nat
     · exact drawn.more
     · exact drawn.draw drew
   | drawPort _ _ ran => exact drawn.draw ran
-  | poll | pollIngressSingle | pollEgress | pollMaintenance | pollAt | pollDelay =>
+  | poll | pollIngressSingle | pollEgress | pollMaintenance | pollAt | pollDelay | setAnyIp =>
     exact left (congrArg (·.ports) kept)
   | setRoutes _ _ _ ran => exact left (set_routes_frame ran).2.2.2
   | setIpAddrs _ answer _ _ ran =>
