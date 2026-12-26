@@ -98,8 +98,8 @@ theorem sim_step_nsEnds (si : SimInv c dom rdom q t) (answered : q.nd.owedNa = [
     exact (Option.some.inj time).le
   · have cache : (dom.map (simCacheWeight q')).sum + 20 ≤ (dom.map (simCacheWeight q)).sum := by
       refine list_sum_map_sub dom _ _ a 20 si.dom_nodup listed (fun x _ other => ?_) ?_
-      · simp only [simCacheWeight, cached, ite_eq_right other, sent x other, owes, other, ne_eq, not_false_eq_true,
-          and_true, le_refl]
+      · simp only [simCacheWeight, cached, sent x other, owes, other, ne_eq, not_false_eq_true, and_true]
+        rfl
       · simp only [simCacheWeight, cached, found, ↓reduceIte]
         rcases waits with reach | reach <;> simp only [reach] <;> omega
     have up : q'.nd.owedUp.length ≤ q.nd.owedUp.length + 1 := by
@@ -108,7 +108,7 @@ theorem sim_step_nsEnds (si : SimInv c dom rdom q t) (answered : q.nd.owedNa = [
     have na : q'.nd.owedNa = [] := answered
     have own : q'.nd.own = q.nd.own := rfl
     unfold simRank
-    rw [na, answered, own]
+    rw [na, answered, own, List.map_nil, List.map_nil]
     omega
 
 end LinkLayerProgress

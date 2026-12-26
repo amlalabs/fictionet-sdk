@@ -24,8 +24,7 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- Core spec for `discovery.Link.apply6` when no address resolution failed:
 router removal, cache deletion or insertion/update (with optional `.collect` /
-`.evict` eviction), optional `.nsUnsendable` when no assigned address exists,
-deadline scheduling, and `resolve_owed_na` (with optional `.retargetNa`). -/
+`.evict` eviction), deadline scheduling, and `resolve_owed_na` (with optional `.retargetNa`). -/
 theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) (after1 : Option nd.Entry)
     (actions : nd.Actions) (confirmed : discovery.Confirmed)
@@ -73,8 +72,7 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
         Apply6Refusal c s q address after1 m s' es q') ∧
       (∀ e ∈ es, Apply6SilentEvent c s q address actions.solicit e) ∧
       ((∀ en, after1 = some en → en.reach = .Incomplete → ∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨
-        (∃ cl a, e = .evict s.now.val cl a) ∨
-        ((∃ act, e = .nsUnsendable s.now.val (ip6Of address) act) ∧ ¬ ∃ a, q.nd.assigned a = true)) ∧
+        (∃ cl a, e = .evict s.now.val cl a)) ∧
        (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a)) ∧
       StateInv c s' q' := by
   obtain ⟨h12⟩ := apply6_step12 inv address after1 actions confirmed m hm haddr_nz hnu hkeep
