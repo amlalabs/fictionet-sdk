@@ -23,15 +23,15 @@ theorem PutOffOnly.timers_ran (laws : TcpStorageLaws mem) (put : PutOffOnly mem 
     (run : Tcp.run_timers mem s now = ok s') (past : t < Machines.callTime now) : PutOffOnly mem t Q' s' := by
   refine (put.run_timers laws run).other fun on => ?_
   obtain ⟨_, clocked, _, _, clock, clear, -, walk⟩ := TcpEffect.run_timers_ran mem run
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((TcpLayerStepClock.step_clock_eq s now).symm.trans clock)
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((TcpLayerStepClock.step_clock_eq mem s now).symm.trans clock)
   have late := TcpLayerStepClock.effNow_val s now
   rw [walk (fun x => x.deferred_mask ≠ 0#u8 → x.deferred_at = TcpLayerStepClock.effNow s now) ?_ ?_ on]
   · omega
   · split at clear
     · obtain ⟨_, counted⟩ := put.counted
-      have ⟨_, _, at_, _⟩ := TcpLayerTopTimersProgress.maybe_clear_deferred_fields mem laws.rows _ _ _ _
+      have cleared := TcpLayerTopTimersProgress.maybe_clear_deferred_fields mem laws.rows _ _ _ _
         (by rw [TcpLayerStepClock.stepped_eq]; exact counted) clear
-      exact fun on => (at_ on).1
+      exact fun on => (cleared.2.2.1 on).1
     · next off =>
       cases Library.ok_inj clear
       exact fun on => (off (bne_iff_ne.mpr on)).elim

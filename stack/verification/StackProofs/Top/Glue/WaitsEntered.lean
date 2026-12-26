@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.WaitsKept
 /-! # From one public call into the next poll
 
 `WaitsStand Waits a ss`: what holds between two public calls. The sockets are in step with the stack, or have taken no
-configuration yet. A poll sets the clock and the routes first (`WaitsKept.entered`). At a later clock a transport may have
+configuration yet. A poll sets the clock and the routes first (`WaitsIntake.entered`). At a later clock a transport may have
 less to say, and routes that IP takes are told to the sockets next. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -31,10 +31,10 @@ include stands
 
 theorem same : WaitsEntered Waits a ss := ⟨stands.marked, ⟨a, stands.waits⟩, .inl stands.waits⟩
 
-/-- The stack does something untold, and counts no new configuration. -/
-theorem untold (kept : WaitsCarried p Waits) (untold : Untold a b) (count : b.config_gen = a.config_gen) :
+/-- The stack does something untold that moves no timer, and counts no new configuration. -/
+theorem unmoved (kept : WaitsCarried p Waits) (unmoved : Unmoved a b) (count : b.config_gen = a.config_gen) :
     WaitsStand Waits b ss :=
-  ⟨count ▸ stands.marked, kept.untold stands.waits untold, count ▸ stands.inStep⟩
+  ⟨count ▸ stands.marked, kept.unmoved stands.waits unmoved, count ▸ stands.inStep⟩
 
 /-- A call on the sockets keeps their count. -/
 theorem sockets (waits : Waits a after)
@@ -67,7 +67,7 @@ theorem WaitsInStep.stand {a : Stack p.R p.MB} {ss : p.Sockets} (held : WaitsInS
   ⟨held.marked, held.waits, .inl held.has⟩
 
 /-- **The clock and the routes are set.** -/
-theorem WaitsKept.entered (kept : WaitsKept p Before Waits) {s timed cfg : p.Iface} {ss : p.Sockets}
+theorem WaitsIntake.entered (kept : WaitsIntake p Before Waits) {s timed cfg : p.Iface} {ss : p.Sockets}
     {timestamp eff : time.Instant} (stands : WaitsStand Waits s.stack ss) (ready : LowerStackReady s.stack)
     (later : ∀ t : U64, s.stack.last_now.val < t.val → Before { s.stack with last_now := t } ss)
     (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed))
@@ -78,7 +78,7 @@ theorem WaitsKept.entered (kept : WaitsKept p Before Waits) {s timed cfg : p.Ifa
   have waits : Before timed.stack (clockedSockets ss timed.stack.last_now) := by
     refine kept.first.table ?_ rfl
     rcases (advance_time_keeps_ready advance ready).2.1.eq_or_lt with same | less
-    · exact kept.first.untold (kept.before stands.waits) (.copy (congrArg (·.link) frame) (congrArg (·.ip) frame)
+    · exact kept.first.unmoved (kept.before stands.waits) (.copy (congrArg (·.link) frame) (congrArg (·.ip) frame)
         (UScalar.eq_of_val_eq same.symm) (congrArg (·.lookups) frame))
     · exact frame ▸ later _ less
   have still : WaitsEntered Before timed.stack (clockedSockets ss timed.stack.last_now) :=
@@ -94,6 +94,6 @@ theorem WaitsKept.entered (kept : WaitsKept p Before Waits) {s timed cfg : p.Ifa
       exact { stands.counted marked (count ▸ stack_configure_config_gen_changes configured) with held := ⟨_, waits⟩ }
   · cases Library.ok_inj routes; exact still
 
-#print axioms WaitsKept.entered
+#print axioms WaitsIntake.entered
 
 end StackGlue.Poll

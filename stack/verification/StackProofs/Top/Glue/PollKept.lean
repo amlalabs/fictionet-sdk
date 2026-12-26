@@ -28,10 +28,8 @@ structure PrepareKept (p : PublicProfile) (Before After : Stack p.R p.MB → p.S
   refresh : ∀ {a ss after active}, After a ss → sockets.upper.SocketSet.refresh_ipv4_bootstrap p.tcp p.udp ss = ok (active, after) →
     After a after
 
-/-- What each part of a poll does to a fact. A step below the transports is made at a state that public calls reach. -/
-structure PollKept (p : PublicProfile) (medium : fictionet_layer_link.Medium) (Rest : Stack p.R p.MB → Prop)
-    (Entered Synced Held : Stack p.R p.MB → p.Sockets → Prop) : Prop
-    extends TurnKept p Rest Held where
+/-- What each part of a poll that sends nothing does to a fact. -/
+structure IntakeKept (p : PublicProfile) (Entered Synced Held : Stack p.R p.MB → p.Sockets → Prop) : Prop where
   first : PrepareKept p Entered Synced
   /-- A poll for a host that acquires its address prepares the sockets once more. -/
   again : PrepareKept p Held Held
@@ -41,6 +39,15 @@ structure PollKept (p : PublicProfile) (medium : fictionet_layer_link.Medium) (R
   acquiring : ∀ {a b ss active}, Held a ss → Stack.set_acquiring4 a active = ok b → Held b ss
   frame : ∀ {a b ss after octets}, Held a ss → Stack.deliver_frame (socketUpper p.tcp p.udp) a ss octets = ok (b, after) →
     Held b after
+  finish : ∀ {a ss after swept}, Held a ss →
+    sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, after) → Held a after
+  /-- The table around TCP may change. -/
+  table : ∀ {a ss} {next : p.TcpTable}, Held a ss → next.host = ss.tcp.host → Held a { ss with tcp := next }
+
+/-- What each part of a poll does to a fact. A step below the transports is made at a state that public calls reach. -/
+structure PollKept (p : PublicProfile) (medium : fictionet_layer_link.Medium) (Rest : Stack p.R p.MB → Prop)
+    (Entered Synced Held : Stack p.R p.MB → p.Sockets → Prop) : Prop
+    extends IntakeKept p Entered Synced Held, TurnKept p Rest Held where
   lower : ∀ {s : p.Iface} {m : PublicModel p} {ss stack dev dev' went now}, m.base.medium = medium → PublicLowerReached p s m →
     Held s.stack ss →
     iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (went, stack, dev') → Held stack ss
@@ -58,8 +65,6 @@ structure PollKept (p : PublicProfile) (medium : fictionet_layer_link.Medium) (R
   runTimers : ∀ {a ss host}, Held a ss →
     fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
     Held a { ss with tcp := { ss.tcp with host } }
-  finish : ∀ {a ss after swept}, Held a ss →
-    sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, after) → Held a after
 
 private theorem PrepareKept.prepare {p : PublicProfile} {Before After : Stack p.R p.MB → p.Sockets → Prop}
     (kept : PrepareKept p Before After) {s : p.Iface} {ss after : p.Sockets} {active : Bool} (before : Before s.stack ss)
@@ -74,10 +79,10 @@ private theorem PrepareKept.prepare {p : PublicProfile} {Before After : Stack p.
   | false => cases Library.ok_inj synced; exact kept.current before (.inr read)
   | true => exact kept.sync before synced
 
-namespace PollKept
+namespace IntakeKept
 
-variable {p : PublicProfile} {Rest : Stack p.R p.MB → Prop} {Entered Synced Held : Stack p.R p.MB → p.Sockets → Prop}
-  {medium : fictionet_layer_link.Medium} (kept : PollKept p medium Rest Entered Synced Held)
+variable {p : PublicProfile} {Entered Synced Held : Stack p.R p.MB → p.Sockets → Prop}
+  (kept : IntakeKept p Entered Synced Held)
 
 include kept
 
@@ -87,6 +92,67 @@ private theorem entry {s : p.Iface} {ss first : p.Sockets} {acquiring : Bool} (e
   | matched same => exact kept.first.current entered (.inl same)
   | regular _ _ sync => exact kept.first.sync entered sync
   | acquiring _ _ prepare => exact kept.first.prepare entered prepare
+
+variable {before after : p.State} {timestamp : time.Instant}
+  (entered : ∀ {eff timed cfg}, iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) →
+    (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg →
+    Entered cfg.stack (clockedSockets before.sockets timed.stack.last_now))
+
+include entered
+
+/-- **`poll_maintenance`.** -/
+theorem poll_maintenance {next : p.Iface} {told : p.Sockets}
+    (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets = ok (next, told)) :
+    Held next.stack told := by
+  obtain ⟨_, _, _, _, _, advance, routes, sync, pull⟩ := poll_maintenance_ran ran
+  refine kept.pull ?_ pull
+  unfold iface.InterfaceOf.sync_sockets at sync
+  obtain ⟨_, gen, sync⟩ := Library.bind_ok_inv sync
+  cases Library.ok_inj gen
+  obtain ⟨needs, read, sync⟩ := Library.bind_ok_inv sync
+  cases needs with
+  | false => cases Library.ok_inj sync; exact kept.first.current (entered advance routes) (.inr read)
+  | true => exact kept.first.sync (entered advance routes) sync
+
+/-- **`poll_ingress_single`.** -/
+theorem poll_ingress_single {answer : iface.PollIngressSingleResult}
+    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+      before.sockets = ok (answer, after.toTuple)) : Held after.ifaceState.stack after.sockets := by
+  obtain ⟨_, _, _, _, _, asked, _, advance, routes, entry, _, receive⟩ := ingress_single_run_iff.1 ran
+  have clocked := entered advance routes
+  have first : Held asked.ifaceState.stack asked.sockets := by
+    cases entry with
+    | matched same pull => exact kept.pull (kept.entry clocked (.matched same)) pull
+    | regular other boot sync pull => exact kept.pull (kept.entry clocked (.regular other boot sync)) pull
+    | acquiring other boot prepare pull again =>
+      exact kept.again.prepare (kept.pull (kept.entry clocked (.acquiring other boot prepare)) pull) again
+  have finished {a : Stack p.R p.MB} {ss last : p.Sockets} {swept : Bool} (held : Held a ss)
+      (finish : sockets.upper.SocketSet.finish_poll p.tcp p.udp ss a.last_now = ok (swept, last)) : Held a last := by
+    unfold sockets.upper.SocketSet.finish_poll at finish
+    exact kept.finish (kept.table held rfl) finish
+  cases receive with
+  | empty _ _ finish => exact finished first finish
+  | @frame _ _ _ opened delivered closed _ _ _ _ _ _ _ _ _ _ enter deliver leave _ pull finish _ =>
+    refine finished (kept.pull (s := { asked.ifaceState with stack := closed }) (kept.synced ?_) pull) finish
+    have into : Held opened asked.sockets := by
+      split at enter
+      · exact kept.acquiring first enter
+      · cases Library.ok_inj enter; exact first
+    split at leave
+    · exact kept.acquiring (kept.frame into deliver) leave
+    · cases Library.ok_inj leave; exact kept.frame into deliver
+
+#print axioms poll_ingress_single
+#print axioms poll_maintenance
+
+end IntakeKept
+
+namespace PollKept
+
+variable {p : PublicProfile} {Rest : Stack p.R p.MB → Prop} {Entered Synced Held : Stack p.R p.MB → p.Sockets → Prop}
+  {medium : fictionet_layer_link.Medium} (kept : PollKept p medium Rest Entered Synced Held)
+
+include kept
 
 private theorem received {isIp acquiring received : Bool} {s s' : p.Iface} {now : time.Instant} {dev dev' : p.D}
     {ss after : p.Sockets} (held : Held s.stack ss) (kind : acquiring = false → isIp = isIpMediumBool s.stack.link.medium)
@@ -147,48 +213,6 @@ variable {before after : p.State} {m : PublicModel p} {timestamp : time.Instant}
 
 include entered
 
-/-- **`poll_maintenance`.** -/
-theorem poll_maintenance {next : p.Iface} {told : p.Sockets}
-    (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets = ok (next, told)) :
-    Held next.stack told := by
-  obtain ⟨_, _, _, _, _, advance, routes, sync, pull⟩ := poll_maintenance_ran ran
-  refine kept.pull ?_ pull
-  unfold iface.InterfaceOf.sync_sockets at sync
-  obtain ⟨_, gen, sync⟩ := Library.bind_ok_inv sync
-  cases Library.ok_inj gen
-  obtain ⟨needs, read, sync⟩ := Library.bind_ok_inv sync
-  cases needs with
-  | false => cases Library.ok_inj sync; exact kept.first.current (entered advance routes) (.inr read)
-  | true => exact kept.first.sync (entered advance routes) sync
-
-/-- **`poll_ingress_single`.** -/
-theorem poll_ingress_single {answer : iface.PollIngressSingleResult}
-    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp before.dev
-      before.sockets = ok (answer, after.toTuple)) : Held after.ifaceState.stack after.sockets := by
-  obtain ⟨_, _, _, _, _, asked, _, advance, routes, entry, _, receive⟩ := ingress_single_run_iff.1 ran
-  have clocked := entered advance routes
-  have first : Held asked.ifaceState.stack asked.sockets := by
-    cases entry with
-    | matched same pull => exact kept.pull (kept.entry clocked (.matched same)) pull
-    | regular other boot sync pull => exact kept.pull (kept.entry clocked (.regular other boot sync)) pull
-    | acquiring other boot prepare pull again =>
-      exact kept.again.prepare (kept.pull (kept.entry clocked (.acquiring other boot prepare)) pull) again
-  have finished {a : Stack p.R p.MB} {ss last : p.Sockets} {swept : Bool} (held : Held a ss)
-      (finish : sockets.upper.SocketSet.finish_poll p.tcp p.udp ss a.last_now = ok (swept, last)) : Held a last := by
-    unfold sockets.upper.SocketSet.finish_poll at finish
-    exact kept.finish (kept.table held rfl) finish
-  cases receive with
-  | empty _ _ finish => exact finished first finish
-  | @frame _ _ _ opened delivered closed _ _ _ _ _ _ _ _ _ _ enter deliver leave _ pull finish _ =>
-    refine finished (kept.pull (s := { asked.ifaceState with stack := closed }) (kept.synced ?_) pull) finish
-    have into : Held opened asked.sockets := by
-      split at enter
-      · exact kept.acquiring first enter
-      · cases Library.ok_inj enter; exact first
-    split at leave
-    · exact kept.acquiring (kept.frame into deliver) leave
-    · cases Library.ok_inj leave; exact kept.frame into deliver
-
 /-- **`poll`.** -/
 theorem poll (is : m.base.medium = medium) (reached : PublicReached p before m) {answer : iface.PollResult}
     (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
@@ -201,7 +225,7 @@ theorem poll (is : m.base.medium = medium) (reached : PublicReached p before m) 
   have kind := isIp.trans (congrArg isIpMediumBool (same_.symm.trans saw.there.lower.medium))
   refine kept.looped ?_ ⟨_, saw.there, synced, kind⟩ (by rw [kind, saw.follows.base, is]) loop finish
   obtain ⟨_, _, _, _, _, _, advance, routes, first, receive, _⟩ := poll_before_egress_steps entry
-  have held := kept.entry (entered advance routes) first
+  have held := kept.toIntakeKept.entry (entered advance routes) first
   cases receive with
   | regular asks firstPull _ frames _ pull =>
     refine kept.pull (kept.synced (kept.received (kept.pull held firstPull) (fun _ => ?_) frames)) pull
@@ -222,16 +246,14 @@ theorem poll_egress (is : m.base.medium = medium) (reached : PublicReached p bef
   refine kept.looped ?_ ⟨_, saw.there, synced, kind⟩ (by rw [kind, saw.follows.base, is]) run.loop run.sweep
   have clocked := entered run.advance run.routes
   cases run.entered with
-  | matched same pull => exact kept.pull (kept.entry clocked (.matched same)) pull
-  | regular other boot sync pull => exact kept.pull (kept.entry clocked (.regular other boot sync)) pull
+  | matched same pull => exact kept.pull (kept.toIntakeKept.entry clocked (.matched same)) pull
+  | regular other boot sync pull => exact kept.pull (kept.toIntakeKept.entry clocked (.regular other boot sync)) pull
   | acquiring other boot test sync refresh pull prepare =>
-    exact kept.again.prepare (kept.pull (kept.entry clocked (.acquiring other boot (prepared_of_parts test sync refresh)))
+    exact kept.again.prepare (kept.pull (kept.toIntakeKept.entry clocked (.acquiring other boot (prepared_of_parts test sync refresh)))
       pull) prepare
 
 #print axioms poll
 #print axioms poll_egress
-#print axioms poll_ingress_single
-#print axioms poll_maintenance
 
 end PollKept
 
