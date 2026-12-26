@@ -119,10 +119,12 @@ theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E} {now : 
   · apply UScalar.eq_of_val_eq
     change deadlines.user_timeout_at.val = row.user_timeout_at.val
     rw [rearmed.user_timeout_val, hUtExact rearmed.idle_on]
+    have hout' : row.incarnation.send.una.val < row.incarnation.send.max.val := hout
     rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;>
       (simp only [userTimeoutDeadline, TcpEffect.owedAckRow, TcpEffect.halfOpenPassive,
         TcpEffect.inSynReceived, TcpLayerReturnsToListen.returnsToListen,
-        TcpLayerReturnsToListen.openedPassive, TcpLayerReturnsToListen.noFin, hout, ↓reduceIte]; rfl)
+        TcpLayerReturnsToListen.openedPassive, TcpLayerReturnsToListen.noFin,
+        TcpEffect.undelivered_iff, hout', true_or, ↓reduceIte]; rfl)
 
 theorem r1Marked_now {B E : Type} {rowI rowR1 : conn.Conn B E} {now : U64}
     (hm : TcpLayerTopTimersTickReturnRun.R1Marked rowI rowR1 now) :
@@ -236,15 +238,5 @@ theorem synRecv_unsent_fresh_of_rowsInvPlus
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rowsPlus.1 hslot four
   have hr := rowsPlus.reads hslot hlast
   exact ⟨hr.unsent_wnd hsr hmax, hr.unsent_crossing hsr hmax⟩
-
-#print axioms synRecv_crossingOffers_of_match
-
-#print axioms synRecv_crossingTaken_of_rowsInvPlus
-
-#print axioms synRecv_challenge_of_rowsInvPlus
-
-#print axioms synRecv_unsent_fresh_of_rowsInvPlus
-
-#print axioms synRecv_established_false
 
 end TcpLayerTopHandshakeSynRecvDuePlus
