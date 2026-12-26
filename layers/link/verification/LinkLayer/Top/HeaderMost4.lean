@@ -18,7 +18,7 @@ theorem header_most4 {link next : ArrayLink} {request : fictionet_interface_pack
       ok (.Never (.TooLarge most), next)) : most = link.device_mtu ∧ link.device_mtu.val < request.bytes.val := by
   obtain ⟨hop, four⟩ := four
   cases (LinkEffect.header_effect Mem _ _ _).mp (LinkEffect.header_answer_of_ok Mem _ _ _ _ run) with
-  | tooLarge _ big => rw [LinkEffect.sendMtu, four] at big; exact ⟨by rw [LinkEffect.sendMtu, four], big⟩
+  | tooLarge _ big => simp only [four, LinkEffect.sendMtu] at big ⊢; exact ⟨trivial, big⟩
   | v4 _ _ _ send => cases send
   | v6 _ _ _ there => cases four.symm.trans there
 
