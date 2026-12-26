@@ -33,8 +33,8 @@ theorem controlRun_unjudged (before : AccountedLog c₀ start l st)
     (more : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st') (about : es.all unjudged = true) :
     AccountedLog c₀ start (l ++ es) st' :=
   controlRun_append before more fun done e later a b split _ step =>
-    controlled_plain step (plain_of_unjudged (List.all_eq_true.mp about e (by
-      rw [split]; exact List.mem_append_right _ List.mem_cons_self)))
+    have here := List.all_eq_true.mp about e (by rw [split]; exact List.mem_append_right _ List.mem_cons_self)
+    controlled_plain step (plain_of_unjudged here) (quiet_of_unjudged here)
 
 /-- When every event of the record is covered, every event of it is explained. -/
 def Controlled (c₀ : Config) (start : IpEvolvedState → Prop) (l : List IpNativeRoutedEv) (st : IpEvolvedState) : Prop :=

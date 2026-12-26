@@ -224,7 +224,7 @@ theorem clock_controlled (now : Nat) :
       (.evolved (.normal (.age now (fun _ => true) (fun _ => true)))) st' :=
     ⟨_, .normal (by nofun) _ (by nofun) ⟨nofun, nofun, rfl⟩, rfl, trivial⟩
   obtain ⟨st', step⟩ := step
-  exact ⟨st', step, controlled_plain step fun ev same => by cases same; rfl⟩
+  exact ⟨st', step, controlled_plain step (fun ev same => by cases same; rfl) rfl⟩
 
 /-- The packet with an option to refuse is covered. -/
 theorem optioned_covered : CoveredEvent settings (.evolved (.normal (.recv6 optioned false .none))) := by

@@ -81,7 +81,7 @@ def Reasoned6 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Pro
     | .completeReasmFrag6 _ _ p .. | .icmp6 _ p .. | .completeReasmIcmp6 _ _ p .. => told p
     | .reject6 now p group e none | .completeReasmReject6 now _ p group e none =>
         told [] ∧ (Unrecognized6 e → QuietError6 (st.hostConfig c₀) st.routes4 st.routes6 st.q now p group)
-    | .icmp4 .. | .completeReasmIcmp4 .. | .handBack4 .. => False
+    | .icmp4 .. | .completeReasmIcmp4 .. | .handBack4 .. | .send4 .. | .send6 .. | .out .. | .advice .. => False
     | _ => told []
 
 /-- Each message the event `e` makes owed goes to a first hop of its own path (RFC 1122 3.3.1.1, RFC 4861 5.2), at the

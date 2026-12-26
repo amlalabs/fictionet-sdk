@@ -47,24 +47,25 @@ def JudgedStep (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st'
 
 /-- An event about no packet to be judged is accounted for. -/
 theorem judgedStep_plain (step : IpNativeRoutedStep c₀ st e st')
-    (plain : ∀ ev, wholeEvent e = some ev → plainEvent ev = true) : JudgedStep c₀ st e st' :=
-  ⟨step, fun _ _ => controlled_plain step plain⟩
+    (plain : ∀ ev, wholeEvent e = some ev → plainEvent ev = true) (quiet : e.leavesRoute = false := by rfl) : JudgedStep c₀ st e st' :=
+  ⟨step, fun _ _ => controlled_plain step plain quiet⟩
 
 /-- The steps of a judged run are steps of the rules. -/
 theorem steps_of_judged {es : List IpNativeRoutedEv} (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es st') :
     Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st' :=
   runs_step_imp And.left run
 
-/-- The event is about no packet to be judged (`plainEvent`), or is none of the rules' own. -/
+/-- The event is about no packet to be judged (`plainEvent`), or is none of the rules' own, and no packet it sends leaves a
+route. -/
 def unjudged (e : IpNativeRoutedEv) : Bool :=
-  match wholeEvent e with
-  | none => true
-  | some ev => plainEvent ev
+  !e.leavesRoute && (wholeEvent e).all plainEvent
 
 theorem plain_of_unjudged (about : unjudged e = true) : ∀ ev, wholeEvent e = some ev → plainEvent ev = true := by
   intro ev is_
-  unfold unjudged at about
-  rwa [is_] at about
+  simpa [is_] using (Bool.and_eq_true_iff.mp about).2
+
+theorem quiet_of_unjudged (about : unjudged e = true) : e.leavesRoute = false := by
+  simpa using (Bool.and_eq_true_iff.mp about).1
 
 /-- A run of events about no packet to be judged is one of judged steps. -/
 theorem runs_judged {es : List IpNativeRoutedEv} (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')
@@ -73,7 +74,7 @@ theorem runs_judged {es : List IpNativeRoutedEv} (run : Machines.Rfc.Runs (· = 
   | nil same => exact .nil same
   | snoc _ step ih =>
     rw [List.all_append, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at about
-    exact (ih about.1).snoc (judgedStep_plain step (plain_of_unjudged about.2))
+    exact (ih about.1).snoc (judgedStep_plain step (plain_of_unjudged about.2) (quiet_of_unjudged about.2))
 
 /-- A record in which every event is accounted for grows by such steps. -/
 theorem controlRun_covered {start : IpEvolvedState → Prop} {l es : List IpNativeRoutedEv}

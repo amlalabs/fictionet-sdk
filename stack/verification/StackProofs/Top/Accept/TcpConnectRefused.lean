@@ -21,7 +21,7 @@ variable {cx cx' : iface.context.Context} {remote : sockets.Endpoint} {from_ : s
   {source : addresses.Address} {drawn : Bool} {mtu : U32}
 
 /-- The last test of `active_ends` let these ends pass. -/
-private theorem active_ends_pair (run : sockets.tcp_calls.active_ends cx remote from_ = ok (.Ok (source, drawn))) :
+theorem active_ends_pair (run : sockets.tcp_calls.active_ends cx remote from_ = ok (.Ok (source, drawn))) :
     remote.port ≠ 0#u16 ∧ sockets.tcp_calls.bad_remote remote.address = ok false := by
   simp only [sockets.tcp_calls.active_ends, lift, Std.bind_ok] at run
   repeat' first

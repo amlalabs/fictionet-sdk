@@ -47,7 +47,7 @@ theorem AccountedLog.answers {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U12
     (version : byteAt f.bytes 0 / 16 = 4) (station : v4Dst f.bytes / 2 ^ 28 ≠ 14) :
     (∃ t, ipNativeRoutedTime c₀ e = some t) ∧
       ∃ p, Came4 ((before ++ [e]).flatMap (ipNativeRoutedBelow c₀)) p ∧ Answers4 p f.bytes := by
-  obtain ⟨a, b, earlier, step, -, -, -, answered, returned⟩ := run.split is_
+  obtain ⟨a, b, earlier, step, -, -, -, answered, returned, -⟩ := run.split is_
   have called : ∀ change, e ≠ .evolved (.setting (.group change)) := by
     rintro change rfl
     exact station (IpSettingStep.group_hop4 step.1 made version).1

@@ -71,7 +71,7 @@ theorem arrival4_explained (log : List IpNativeRoutedEv) {ev : Whole.Ev} (step :
   obtain ⟨-, block, timed, kept⟩ := rule.2 ev _ (rule_of_wholeEvent is_)
   obtain ⟨now, clock, routed⟩ := timed answers
   refine ⟨?_, fun _ more added f inside => ?_, ?_, ⟨fun _ _ known => ?_, fun ev' known => ?_, fun _ known _ f inside _ => ?_⟩,
-    fun _ _ _ _ _ known => absurd rfl (Option.some.inj (is_.symm.trans known) ▸ answers)⟩
+    fun _ _ _ _ _ known => absurd rfl (Option.some.inj (is_.symm.trans known) ▸ answers), leavesRoute_of_whole is_ ?_⟩
   · cases ev <;> first | exact absurd rfl answers | simp only [Explained, is_]
   · rw [step_answer step is_ answers added] at inside
     obtain ⟨four, first⟩ := routed f inside
@@ -84,5 +84,6 @@ theorem arrival4_explained (log : List IpNativeRoutedEv) {ev : Whole.Ev} (step :
   · cases is_.symm.trans known
     have made : owedMadeBy ev = answer4 ev := by cases ev <;> first | rfl | exact absurd rfl answers
     exact ⟨now, clock, (routed f (made ▸ inside)).2⟩
+  · cases ev <;> first | rfl | exact absurd rfl answers
 
 end StackGlue.Poll

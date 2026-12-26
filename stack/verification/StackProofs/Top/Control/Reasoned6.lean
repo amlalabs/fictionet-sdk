@@ -40,7 +40,16 @@ theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNa
     JudgedStep c₀ st e st' := by
   refine ⟨one.1, fun known log =>
     have told := explained_of_reasoned (errors4 log) one untold
-    ⟨told.1, told.2, ?_, answered4_of_reasoned one, .none one.1 (by simp [untold])⟩⟩
+    ⟨told.1, told.2, ?_, answered4_of_reasoned one, .none one.1 (by simp [untold]), ?_⟩⟩
+  swap
+  · cases quiet : e.leavesRoute with
+    | false => rfl
+    | true =>
+      have reason := one.2.1
+      unfold Reasoned6 at reason
+      cases e with
+      | evolved e => cases e <;> (try cases ‹Whole.Ev›) <;> cases quiet <;> exact reason.elim
+      | _ => cases quiet
   obtain ⟨-, reason, -⟩ := one
   unfold Arrived
   cases is_ : wholeEvent e with
