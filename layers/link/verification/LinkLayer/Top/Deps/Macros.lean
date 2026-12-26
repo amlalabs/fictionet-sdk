@@ -12,6 +12,7 @@ import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Own
 import LinkLayer.Record.Clause.Station
 import LinkLayer.Effect.Constants
+import LinkLayer.Top.Deps.Crossed
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
@@ -28,6 +29,7 @@ This file: `linkTakes_macro_eq`, `linkApi_macro_eq`, `linkCfg_macro_eq`, `linkRe
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp
+open LinkLayerForm (LinkCrossed)
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
@@ -524,15 +526,7 @@ theorem forall₂_append {α β : Type} {R : α → β → Prop} {a₁ a₂ : Li
 /-- `Kept` preservation across appending events `es` and crossed items `xs`. -/
 theorem kept_extend {c : _root_.Link.Calls.Config}
     {l es : List _root_.Link.Calls.Ev} {q q' : _root_.Link.Calls.State}
-    {h xs : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-      (fictionet_interface_packets.ToIp (Slice U8))
-      (fictionet_interface_packets.Frame U32)
-      fictionet_interface_packets.Taken
-      fictionet_interface_frames.Device
-      fictionet_interface_frames.Device
-      fictionet_interface_packets.LinkCall
-      fictionet_interface_packets.LinkAnswer
-      fictionet_interface_datagrams.SendRefusal)}
+    {h xs : LinkCrossed}
     (hrun : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
     (hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
@@ -581,15 +575,7 @@ theorem CleanAt.settled {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 /-- Body of `TopRel` for a concrete model state `q`. -/
 structure TopRelBody (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link.Calls.Ev)
-    (h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-      (fictionet_interface_packets.ToIp (Slice U8))
-      (fictionet_interface_packets.Frame U32)
-      fictionet_interface_packets.Taken
-      fictionet_interface_frames.Device
-      fictionet_interface_frames.Device
-      fictionet_interface_packets.LinkCall
-      fictionet_interface_packets.LinkAnswer
-      fictionet_interface_datagrams.SendRefusal))
+    (h : LinkCrossed)
     (q : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
     (_root_.Link.Calls.Step c) l q
@@ -612,15 +598,7 @@ Includes `SolicitAtInv s` and `∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.st
 so that untimed `header` `.Never .LocalNetwork` holds at every `now : U64` without emitting
 timed flushes. -/
 def TopRel (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link.Calls.Ev)
-    (h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-      (fictionet_interface_packets.ToIp (Slice U8))
-      (fictionet_interface_packets.Frame U32)
-      fictionet_interface_packets.Taken
-      fictionet_interface_frames.Device
-      fictionet_interface_frames.Device
-      fictionet_interface_packets.LinkCall
-      fictionet_interface_packets.LinkAnswer
-      fictionet_interface_datagrams.SendRefusal)) : Prop :=
+    (h : LinkCrossed) : Prop :=
   ∃ q : _root_.Link.Calls.State, TopRelBody c s l h q
 
 /-- Lateness is invariant when `missedDeadline` changes. -/

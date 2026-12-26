@@ -30,6 +30,7 @@ import LinkLayer.Effect.Constants
 This file: `silentAt_runs_preserves_not_overdue`, `send6_nud_preserves`, `send6_preserves_not_overdue`, `nd_ready_len_zero_of_lt_due`, `FlushExpiredCleanPost`, `flush_expired_clean`, and more. -/
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp
+open LinkLayerForm (LinkCrossed)
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
@@ -859,23 +860,7 @@ structure UnsentRunOfEmitRunPost (c : _root_.Link.Calls.Config) (q : _root_.Link
   time_ok : (∀ e ∈ es', (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some t)
 
 /-- What `finish_topRel` gives about `es_all`, `q_fin`. -/
-structure FinishTopRelPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (s' : ArrayLink) (l : List _root_.Link.Calls.Ev) (q : _root_.Link.Calls.State) (now : U64) (h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-    (fictionet_interface_packets.ToIp (Slice U8))
-    (fictionet_interface_packets.Frame U32)
-    fictionet_interface_packets.Taken
-    fictionet_interface_frames.Device
-    fictionet_interface_frames.Device
-    fictionet_interface_packets.LinkCall
-    fictionet_interface_packets.LinkAnswer
-    fictionet_interface_datagrams.SendRefusal)) (xs : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-    (fictionet_interface_packets.ToIp (Slice U8))
-    (fictionet_interface_packets.Frame U32)
-    fictionet_interface_packets.Taken
-    fictionet_interface_frames.Device
-    fictionet_interface_frames.Device
-    fictionet_interface_packets.LinkCall
-    fictionet_interface_packets.LinkAnswer
-    fictionet_interface_datagrams.SendRefusal)) (q' : _root_.Link.Calls.State) (es_all : List _root_.Link.Calls.Ev) (q_fin : _root_.Link.Calls.State) : Prop where
+structure FinishTopRelPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (s' : ArrayLink) (l : List _root_.Link.Calls.Ev) (q : _root_.Link.Calls.State) (now : U64) (h : LinkCrossed) (xs : LinkCrossed) (q' : _root_.Link.Calls.State) (es_all : List _root_.Link.Calls.Ev) (q_fin : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_all q_fin
   rel : TopRel c s' (l ++ es_all) (h ++ xs)
   at_time : (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es_all
@@ -893,15 +878,7 @@ append `flush_expired_clean` to produce `TopRel c s' (l ++ es_all) (h ++ xs)`, `
 theorem finish_topRel {c : _root_.Link.Calls.Config}
     {s s' : ArrayLink} {l es : List _root_.Link.Calls.Ev}
     {q q' : _root_.Link.Calls.State} {now : U64}
-    {h xs : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-      (fictionet_interface_packets.ToIp (Slice U8))
-      (fictionet_interface_packets.Frame U32)
-      fictionet_interface_packets.Taken
-      fictionet_interface_frames.Device
-      fictionet_interface_frames.Device
-      fictionet_interface_packets.LinkCall
-      fictionet_interface_packets.LinkAnswer
-      fictionet_interface_datagrams.SendRefusal)}
+    {h xs : LinkCrossed}
     (hrun : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
     (hkept : Machines.Calls.Kept (_root_.Link.Calls.rfc c) linkReading l h)

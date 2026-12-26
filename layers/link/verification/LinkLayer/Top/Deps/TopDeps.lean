@@ -17,6 +17,7 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.WakeProgress.PruneOwed
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Lemmas.WakeProgress.HeldQuiet
+import LinkLayer.Top.Deps.CallStart
 import LinkLayer.Top.Deps.SilentAtRuns
 import LinkLayer.Top.Deps.SolicitAtInv
 import LinkLayer.Top.Deps.Takes
@@ -365,7 +366,9 @@ structure PullOwedSpecPost (c : _root_.Link.Calls.Config) (deps : TopDeps c) (s 
   inv : StateInv c s' q'
   solicit_at : SolicitAtInv s'
   now_eq : s'.now.val = max s.now.val (min now.val (U64.max - 1))
-  clean : (CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1))))
+  clean : SettledAt c s q (max s.now.val (min now.val (U64.max - 1))) →
+    SettledAt c s' q' (max s.now.val (min now.val (U64.max - 1)))
+  puts : LinkLayerProgress.PutsOff s'.now.val q.nd es
   rank_le : (p = .Nothing → deps.rank s' ≤ deps.rank s)
 
   arp_table_sublist : q'.arp.table.Sublist q.arp.table
@@ -373,7 +376,7 @@ structure PullOwedSpecPost (c : _root_.Link.Calls.Config) (deps : TopDeps c) (s 
   arp_requests : ArpRequestsRecorded s q → ArpRequestsRecorded s' q'
 
 /-- `pull_owed` executes cleanly, pops `owed_up` when non-empty (emitting `Step.up`), and preserves
-`StateInv`, `SolicitAtInv`, and `CleanAt`. -/
+`StateInv`, `SolicitAtInv`, and `SettledAt`. -/
 theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (hsol : SolicitAtInv s) (now : U64) :
@@ -382,29 +385,9 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   let s1 : ArrayLink := { s with now := now1 }
   have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
-  -- Step 1: tick to `now1`
-  obtain ⟨m_tick, hm_tick⟩ := _root_.Link.Calls.exists_missedAt c q.nd now1.val
-  let q1 : _root_.Link.Calls.State := { q.at now1.val with nd := { q.nd with missedDeadline := m_tick } }
-  have hstep1 : _root_.Link.Calls.Step c q (.tick now1.val) q1 :=
-    ⟨by rw [inv.clock_eq]; exact hle, m_tick, hm_tick, rfl⟩
-  have hrun1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) [.tick now1.val] q1 :=
-    runs_single hstep1
-  have inv1 : StateInv c s1 q1 :=
-    (inv.tick now1 hle).with_missedDeadline m_tick (fun hm => hm_tick.mpr (Or.inl hm))
+  obtain ⟨q1, es1, start⟩ := call_start inv hle
+  have inv1 := start.inv
   have hsol1 : SolicitAtInv s1 := solicitAtInv_tick hsol now1
-  have hclean1 : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s1 q1 now1.val := by
-    intro hcl
-    rw [← hnow1_val] at hcl
-    have hcl_t := cleanAt_tick inv hle hcl
-    have hm_f : m_tick = false := by
-      cases hm : m_tick with
-      | false => rfl
-      | true =>
-        exfalso; rcases hm_tick.mp hm with h1 | h2
-        · rw [hcl.1] at h1; cases h1
-        · exact hcl.2.1 h2
-    exact cleanAt_of_nd_eq hcl_t (le_refl _)
-      (by change { q.nd with missedDeadline := false } = q.nd; exact nd_with_missed_false hcl.1) hm_f rfl rfl
   -- Step 2: optional `timers`
   obtain ⟨swept, tickEvents, sweptState, htm, tickRun, tickBelow, tickAbove, tickUp, tickDown, tickTime, sweptInv, sweptSolicit, sweptClean, sweptClock, sweptRank⟩ :
       ∃ swept tickEvents sweptState,
@@ -464,6 +447,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         List.flatMap_eq_nil_iff.mp hu2 event member, List.flatMap_eq_nil_iff.mp hd2 event member,
         ht2 event member⟩
     obtain ⟨_, asked, table⟩ := LinkNoHangs.runs_arp_record hrun2 silent
+    rw [start.arp] at asked table
     exact ⟨table, asked⟩
   have livePairs (entry : _root_.Link.Arp.Entry × Nat)
       (held : ArpEntryHasRow { s with now := s2.now } entry) : ArpEntryHasRow s2 entry :=
@@ -474,32 +458,35 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     rw [keptRfc.2]
     exact saved row member at_ asked
   have hclean2 := scanClean ∘ sweptClean
+  have timeOk : ∀ e ∈ es1 ++ es2, (_root_.Link.Calls.rfc c).time e = none ∨
+      (_root_.Link.Calls.rfc c).time e = some now1.val := fun e he =>
+    (List.mem_append.mp he).elim (fun first => .inr (start.silent e first).time_eq) (ht2 e)
   have hrank_le (empty : s2.owed_up_len = 0#usize) : deps.rank s2 ≤ deps.rank s := by
     rw [unchanged empty]
     exact sweptRank.trans (deps.rank_advance_le s now1 hle)
   have passes : LinkEffect.Swept Mem s now swept s2 := ⟨htm, scanRead⟩
   by_cases h0 : s2.owed_up_len = 0#usize
-  · refine ⟨.Nothing, s2, .tick now1.val :: es2, q2, { run := ?_,
-                                                       cases := Or.inl rfl,
-                                                       runs := runs_append hrun1 (show Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) es2 q2 from hrun2),
-                                                       below_nil := by simp only [List.flatMap_cons, hb2]; rfl,
-                                                       above_nil := by simp only [List.flatMap_cons, ha2]; rfl,
-                                                       up_out := by simp only [List.flatMap_cons, hu2]; rfl,
-                                                       down_nil := by simp only [List.flatMap_cons, hd2]; rfl,
-                                                       time_ok := ?_,
-                                                       inv := inv2,
-                                                       solicit_at := hsol2,
-                                                       now_eq := by rw [hs2_now, hnow1_val],
-                                                       clean := fun hcl => by rw [← hnow1_val]; exact hclean2 (hclean1 hcl),
-                                                       rank_le := fun _ => hrank_le h0
-                                                       arp_table_sublist := keptRfc.1
-                                                       arp_pairs := livePairs
-                                                       arp_requests := requests }⟩
+  · refine ⟨.Nothing, s2, es1 ++ es2, q2, {
+      run := ?_
+      cases := Or.inl rfl
+      runs := runs_append start.runs hrun2
+      below_nil := by rw [List.flatMap_append, start.below_nil, hb2]; rfl
+      above_nil := by rw [List.flatMap_append, start.above_nil, ha2]; rfl
+      up_out := by rw [List.flatMap_append, start.up_nil, hu2]; rfl
+      down_nil := by rw [List.flatMap_append, start.down_nil, hd2]; rfl
+      time_ok := ?_
+      inv := inv2
+      solicit_at := hsol2
+      now_eq := by rw [hs2_now, hnow1_val]
+      clean := fun hcl => by rw [← hnow1_val] at hcl ⊢; exact (hclean2 (start.clean hcl)).settled
+      puts := by rw [hs2_now]; exact start.puts.append es2
+      rank_le := fun _ => hrank_le h0
+      arp_table_sublist := keptRfc.1
+      arp_pairs := livePairs
+      arp_requests := requests }⟩
     · exact LinkEffect.pull_owed_none Mem passes h0
-    · intro e he
-      rcases List.mem_cons.mp he with rfl | he'
-      · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
-      · simpa [hnow1_val] using ht2 e he'
+    · rw [← hnow1_val]
+      exact timeOk
   · have hpos : 0 < s2.owed_up_len.val := by
       have : s2.owed_up_len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq e); omega
     have hst_lt : s2.owed_up_start.val < 32 := inv2.owed_up_start_lt
@@ -578,7 +565,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         rw [ite_eq_right (fun h => full (full_iff.mp h.2))]
         rfl
     let event := _root_.Link.Calls.Ev.up (readOwedUp item) selected
-    have hrun_all := runs_append (runs_append hrun1 hrun2) (runs_single step)
+    have hrun_all := runs_append (runs_append start.runs hrun2) (runs_single step)
     have now4 : s4.now = s2.now := by rw [frame]
     have hsol4 : SolicitAtInv s4 := by rw [frame]; exact hsol2
     have hclean4 : CleanAt c s2 q2 now1.val → CleanAt c s4 q4 now1.val := by
@@ -587,7 +574,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       obtain ⟨hnm, hnod, lv, hp, hl⟩ := hcl
       rw [frame, qframe]
       exact ⟨hnm, hnod, lv, hp, hl.imp fun _ _ h => h⟩
-    refine ⟨.Up (queuedNotice item), s4, (.tick now1.val :: es2) ++ [event], q4, {
+    refine ⟨.Up (queuedNotice item), s4, es1 ++ es2 ++ [event], q4, {
       run := ?_
       cases := Or.inr ⟨_, rfl⟩
       runs := hrun_all
@@ -599,7 +586,8 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       inv := inv4
       solicit_at := hsol4
       now_eq := by rw [now4, hs2_now, hnow1_val]
-      clean := fun hcl => by rw [← hnow1_val]; exact hclean4 (hclean2 (hclean1 hcl))
+      clean := fun hcl => by rw [← hnow1_val] at hcl ⊢; exact (hclean4 (hclean2 (start.clean hcl))).settled
+      puts := by rw [now4, hs2_now]; exact (start.puts.append es2).append [event]
       rank_le := fun h => by cases h
       arp_table_sublist := by
         obtain ⟨_, _, same⟩ := _root_.Link.Calls.step_up_frame step
@@ -615,15 +603,16 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         exact requests prior }⟩
     · rw [LinkEffect.pull_owed_first Mem passes (mem_owed_up_ref _) hitem (up_capacity_spec _) hnxt
         popLen, retry, Std.bind_ok]
-    · simp only [List.flatMap_append, List.flatMap_cons, hb2, List.append_nil]; rfl
-    · simp only [List.flatMap_append, List.flatMap_cons, ha2, List.append_nil]; rfl
-    · simp only [List.flatMap_append, List.flatMap_cons, hu2, List.append_nil, read_queuedNotice]; rfl
-    · simp only [List.flatMap_append, List.flatMap_cons, hd2, List.append_nil]; rfl
-    · intro e he
-      simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at he
-      rcases he with (h1 | he') | h3
-      · rw [h1]; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
-      · simpa [hnow1_val] using ht2 e he'
-      · rw [h3]; exact Or.inl rfl
+    · rw [List.flatMap_append, List.flatMap_append, start.below_nil, hb2]; rfl
+    · rw [List.flatMap_append, List.flatMap_append, start.above_nil, ha2]; rfl
+    · rw [List.flatMap_append, List.flatMap_append, start.up_nil, hu2]
+      simp only [read_queuedNotice]
+      rfl
+    · rw [List.flatMap_append, List.flatMap_append, start.down_nil, hd2]; rfl
+    · rw [← hnow1_val]
+      intro e he
+      rcases List.mem_append.mp he with before | last
+      · exact timeOk e before
+      · rw [List.mem_singleton.mp last]; exact .inl rfl
 
 end LinkLayerTop
