@@ -221,11 +221,17 @@ theorem set_routes_refused {s next : iface.InterfaceOf R MB} {routes : Slice fic
   · exact refused
   · cases yes
 
-/-- A route list is refused exactly when it is too long or contains a refused gateway. -/
+/-- The gateways IP refuses are the addresses no router has. -/
+theorem refusedGateway_iff (a : fictionet_core.addresses.Address) :
+    IpGiven.RefusedGateway a ↔ StackAccept.NotForRouters a := by
+  cases a <;> simp [IpGiven.RefusedGateway, IpGiven.GroupAddress4, StackAccept.NotForRouters, StackAccept.isV6,
+    StackAccept.valueOf] <;> omega
+
+/-- `GivenRoutes::of` refuses a list for the two reasons of `SettingsAsked.noRoutes`, and for no other. -/
 theorem given_routes_of_refused {routes : Slice fictionet_layer_ip.given.GivenRoute} :
     fictionet_layer_ip.given.GivenRoutes.of routes = ok none ↔
-      8 < routes.length ∨ ∃ route ∈ routes.val, IpGiven.RefusedGateway route.via_router :=
-  (IpGiven.given_routes_of_spec routes).1
+      8 < routes.length ∨ ∃ route ∈ routes.val, StackAccept.NotForRouters route.via_router := by
+  simpa only [refusedGateway_iff] using (IpGiven.given_routes_of_spec routes).1
 
 #print axioms set_ip_addrs_made
 #print axioms set_ip_addrs_run
