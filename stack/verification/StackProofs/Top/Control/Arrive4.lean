@@ -28,7 +28,7 @@ theorem answerRule4_explained {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
   cases is_ : wholeEvent e with
   | none =>
     exact ⟨by simp only [Explained, is_], fun some_ => absurd is_ some_, by simp only [Arrived, is_],
-      .other (fun _ known => nomatch is_.symm.trans known), fun _ _ _ _ _ known => nomatch is_.symm.trans known,
+      .other (fun _ known => nomatch is_.symm.trans known), (fun _ _ _ _ _ known => nomatch is_.symm.trans known),
       leavesRoute_of_none is_⟩
   | some ev =>
     by_cases answers : answer4 ev = []

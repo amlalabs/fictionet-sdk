@@ -36,7 +36,7 @@ theorem controlled_plain {c₀ : Config} {log : List IpNativeRoutedEv} {st st' :
   cases known : wholeEvent e with
   | none =>
     refine ⟨?_, fun some => absurd known some, ?_, .other (fun _ is_ => nomatch known.symm.trans is_),
-      fun _ _ _ _ _ is_ => nomatch known.symm.trans is_, quiet⟩
+      (fun _ _ _ _ _ is_ => nomatch known.symm.trans is_), quiet⟩
     · unfold Explained; rw [known]; trivial
     · unfold Arrived; rw [known]; trivial
   | some ev =>

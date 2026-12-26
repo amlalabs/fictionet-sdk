@@ -176,6 +176,6 @@ theorem routedOwn_of_none {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
 theorem controlled_age {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {now : Nat} {k4 k6}
     (step : IpNativeRoutedStep c₀ st (.evolved (.normal (.age now k4 k6))) st') :
     Accounted c₀ log st (.evolved (.normal (.age now k4 k6))) st' :=
-  ⟨trivial, routedOwn_of_none step rfl, trivial, .other fun _ is_ => by cases is_; exact id, fun _ _ _ _ _ is_ => nomatch is_, rfl⟩
+  ⟨trivial, routedOwn_of_none step rfl, trivial, .other fun _ is_ => by cases is_; exact id, (fun _ _ _ _ _ is_ => nomatch is_), rfl⟩
 
 end StackGlue.Poll
