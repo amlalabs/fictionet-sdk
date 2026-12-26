@@ -46,7 +46,7 @@ theorem dial_ended (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) 
   have named := mem_names_of_conn_mem opened
   have record := reads.1 nm named
   obtain ⟨_, _, own, rows, -⟩ := dial_last rel opened
-  have clean := listenClean_every_reading (own.1 _ named) record (rows.reopen_no_syn_data _ named)
+  have clean := Uniq.listenClean_every_reading (own.1 _ named) record (rows.reopen_no_syn_data _ named)
     (rows.listen_start_clean _ named)
   have inOwn : x.ev ∈ ((cs nm).map fun c => c.own).flatten :=
     record.ownEvents ▸ List.mem_map_of_mem (TcpLayerCookie.mem_subLog_of_conn_mem' there)

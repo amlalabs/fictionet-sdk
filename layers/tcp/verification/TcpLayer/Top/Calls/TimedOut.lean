@@ -1,4 +1,6 @@
+import TcpLayer.Top.Calls.SentEntry
 import TcpLayer.Top.Calls.SetRefused
+import TcpLayer.Top.Calls.UnheardOver
 
 /-! # The record of a connection that heard nothing and is over
 
