@@ -14,7 +14,7 @@ namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config key cookieKey}
   {deviceMtu log h} {since t t' : Nat} {now : U64}
-  {Q Q' : fictionet_proto_tcp.segment.Network → U8 → Prop} {s held s' : Tcp M Bf Rn Rw Ow}
+  {Q Q' : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} {s held s' : Tcp M Bf Rn Rw Ow}
 
 /-- What TCP has put off, it put off at `since` or later. TCP's table can be counted. -/
 structure PutOffSince (mem : memory.Memory M Bf Rn Rw Ow) (since : Nat) (s : Tcp M Bf Rn Rw Ow) : Prop where

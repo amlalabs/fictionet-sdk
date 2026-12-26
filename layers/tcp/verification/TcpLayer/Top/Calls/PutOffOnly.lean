@@ -25,7 +25,7 @@ set_option autoImplicit false
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {t : Nat}
-  {Q : fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
+  {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
 
 /-- What `send_of_with` asks for. -/
 private theorem asks_for {network len tos hop} {request : fictionet_interface_datagrams.IpSend U32 Unit}
@@ -127,15 +127,15 @@ theorem Offers.waiting (laws : TcpStorageLaws mem) {now token : U64} {network to
 /-- **The layers below take no segment.** What TCP offered is put off, at `now` or later. `Q` holds of it, if that can be
 at `t`. -/
 theorem PutOffOnly.deferred (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {now : U64} {network tos}
-    (offers : Offers mem now network tos s) (holds : callTime now ≤ t → Q network tos)
+    (offers : Offers mem now network tos s) (holds : callTime now ≤ t → ∀ reset, Q reset network tos)
     (run : (tcpTakes mem).LayerInst.deferred s now = ok s') :
     PutOffOnly mem t Q s' :=
-  TcpLayerLetGo.deferred_chosen_put_off laws put offers holds
+  TcpLayerLetGo.deferred_chosen_put_off laws put offers (fun past _ _ => holds past _)
     ((TcpEffect.Tcp.layer_deferred_eq mem s now).symm.trans run)
 
 /-- **The layers below take segments again:** nothing is put off. -/
 theorem PutOffOnly.unblocked (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {t' : Nat}
-    {Q' : fictionet_proto_tcp.segment.Network → U8 → Prop} (run : (tcpTakes mem).LayerInst.unblocked s = ok s') :
+    {Q' : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} (run : (tcpTakes mem).LayerInst.unblocked s = ok s') :
     PutOffOnly mem t' Q' s' :=
   have kept := put.kept (unblocked_kept laws put.counted run)
   .none_ kept.counted kept.plain (TcpEffect.Tcp.layer_unblocked_free run)
@@ -145,7 +145,7 @@ theorem PutOffOnly.row {laws : TcpStorageLaws mem} {config : memory.Config} {key
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h} (put : PutOffOnly mem t Q s)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (now_ : s.deferred_at.val = t) {i row}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
-    (marked : Marked row) : row.incarnation.state ≠ .Listen ∧ Q row.incarnation.ends.network (rowTos row) :=
+    (marked : Marked row) : row.incarnation.state ≠ .Listen ∧ Q false row.incarnation.ends.network (rowTos row) :=
   put.rows (TcpLayerLetGo.marked_flagged rel read marked) now_ read marked
 
 end TcpTop

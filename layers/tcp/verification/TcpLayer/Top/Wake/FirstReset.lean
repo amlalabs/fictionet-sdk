@@ -19,7 +19,7 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
-  {Q : fictionet_proto_tcp.segment.Network → U8 → Prop}
+  {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
 
 /-- The reset goes between the addresses `network`, this host's first, with the octet `tos` but for its ECN field. -/
 def GoesOver (network : fictionet_proto_tcp.segment.Network) (tos : U8) : QueuedReply → Prop
@@ -32,7 +32,7 @@ theorem PutOffOnly.first_reset (all : PutOffOnly mem s.clock.val Q s)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (put : ResetPutOff s) {st : OwedState}
     (state : owedState (project l) = some st) {q : QueuedReply} {rest : List QueuedReply}
     (first : st.replies ++ st.aborts.map Prod.snd = q :: rest) :
-    ∃ network tos, GoesOver network tos q ∧ Q network tos := by
+    ∃ network tos, GoesOver network tos q ∧ Q true network tos := by
   obtain ⟨owed, ⟨some_, _, view, at_⟩, holds⟩ := all.reset put.2 (congrArg _ put.1.symm)
   refine ⟨_, _, ?_, holds⟩
   obtain ⟨-, _, inv, -⟩ := id rel

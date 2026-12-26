@@ -35,7 +35,7 @@ private theorem lower_rests (stood : Stood codeOffsets s n state m g r) (rest : 
 theorem Stood.segments_wait (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
     (small : t.val < U64.max) : TcpTop.PutOffOnly p.tcp.fictionet_layer_tcpmemoryMemoryInst
       state.sockets.tcp.host.clock.val (SegmentWaits state.ifaceState.stack t) state.sockets.tcp.host :=
-  (stood.paths.waits _ stood.tcp_clock).weaker fun _ _ waits =>
+  (stood.paths.waits _ stood.tcp_clock).weaker fun _ _ _ waits =>
     waits t (stood.tcp_clock.trans rest.clock) (.inr (lower_rests stood rest small))
 
 /-- **A connection over IPv4 that is put off**, by the records: the host does not hold its source, or it has no next hop,
@@ -47,7 +47,7 @@ theorem Stood.connection_held4 (stood : Stood codeOffsets s n state m g r) (rest
       (tcpAtMtu state.sockets.tcp.host m.base.mtu) (tcpNameId nm))
     {source destination : U32} (from_ : c.pair.localSocket.address = .v4 source.bv)
     (to_ : c.pair.remoteSocket.address = .v4 destination.bv)
-    (away : destination.val / 2 ^ 24 ≠ 0 ∧ destination.val / 2 ^ 24 ≠ 127) :
+    (away : Away4 destination) :
     let path := connectionPath r nm c
     NotHeld s r path.source ∨
       IpNow s r (fun st => ¬ ∃ hop, OrderedFirstHopWithStatic (st.hostConfig s.ip) st.routes4 st.routes6 st.q.paths
@@ -66,7 +66,7 @@ theorem Stood.connection_held4 (stood : Stood codeOffsets s n state m g r) (rest
     obtain ⟨-, _, row, slot, name, open_, -⟩ := put
     obtain rfl := tcpNameId_inj name
     rw [octet, ← stood.services _ fun over => open_ (over row slot rfl), recordOf, stood.with_.records.tcpLog]
-  have held := path_held4 stood rest away (waits _ _ rfl)
+  have held := path_held4 stood rest (waits _ _ rfl fun _ => away)
   rw [service] at held
   unfold connectionPath
   rw [from_, to_]

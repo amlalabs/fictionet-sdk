@@ -155,7 +155,7 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
     let ⟨_, counted, _⟩ := rows.count_ok
     p.kept (prepare_kept laws counted e (.refl _))
   emit _ p e := p.kept (emit_kept laws (.refl _) e)
-  unsent _ p e := (unsent_kept laws (.refl _) e).elim p.kept (deferred_fixed laws p ·.2)
+  unsent _ p e := (unsent_kept laws (.refl _) e).elim p.kept (deferred_fixed laws p ·.2.2)
   deferred _ p e := deferred_fixed laws p e
   unblocked := fun ⟨_, _, rel⟩ p e =>
     let ⟨_, _, rows, _, _⟩ := rel.toRel.witness

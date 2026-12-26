@@ -22,15 +22,15 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 def rowTos (row : conn.Conn Bf Rn) : U8 := row.settings.tos &&& 252#u8
 
 /-- `Q` holds of the addresses and the type of service octet of every segment the layers below put off at `t`: a row's,
-which does not listen, or the first reset TCP owes. TCP's table can be counted, and TCP is plain: no segment of it has a mark of ECN in that
+which does not listen (`Q false`), or the first reset TCP owes (`Q true`). TCP's table can be counted, and TCP is plain: no segment of it has a mark of ECN in that
 octet, or a hop limit of zero. -/
-structure PutOffOnly (t : Nat) (Q : fictionet_proto_tcp.segment.Network → U8 → Prop) (s : Tcp M Bf Rn Rw Ow) : Prop where
+structure PutOffOnly (t : Nat) (Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop) (s : Tcp M Bf Rn Rw Ow) : Prop where
   counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n
   rows : s.deferred_mask ≠ 0#u8 → s.deferred_at.val = t → ∀ {i row},
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
-      Marked row → row.incarnation.state ≠ .Listen ∧ Q row.incarnation.ends.network (rowTos row)
+      Marked row → row.incarnation.state ≠ .Listen ∧ Q false row.incarnation.ends.network (rowTos row)
   reset : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 → s.deferred_at.val = t →
-    ∃ owed, FirstOwed mem s owed ∧ Q owed.ends.network owed.tos
+    ∃ owed, FirstOwed mem s owed ∧ Q true owed.ends.network owed.tos
   plain : PlainHost mem s
 
 /-- At `now` TCP offers a segment from and to the addresses `network`, with the octet `tos`. What is put off was put off then. -/
@@ -52,7 +52,7 @@ structure AsksFor (network : fictionet_proto_tcp.segment.Network) (tos : U8)
   tos : request.tos = tos
   lives : request.hop_limit ≠ some 0#u8
 
-variable {mem} {t : Nat} {Q Q' : fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
+variable {mem} {t : Nat} {Q Q' : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
 
 theorem mask_of_owed (on : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8) : s.deferred_mask ≠ 0#u8 :=
   fun none_ => on (by rw [none_, DEFERRED_OWED_eq]; decide)
@@ -72,11 +72,11 @@ theorem PutOffOnly.kept (put : PutOffOnly mem t Q s) (kept : HostKept mem s s') 
     exact ⟨owed, first _ before, holds⟩
   plain := kept.plain put.plain
 
-theorem PutOffOnly.weaker (put : PutOffOnly mem t Q s) (weaker : ∀ network tos, Q network tos → Q' network tos) :
+theorem PutOffOnly.weaker (put : PutOffOnly mem t Q s) (weaker : ∀ reset network tos, Q reset network tos → Q' reset network tos) :
     PutOffOnly mem t Q' s where
   counted := put.counted
-  rows on now_ _ _ read marked := (put.rows on now_ read marked).imp_right (weaker _ _)
-  reset on now_ := (put.reset on now_).imp fun _ => And.imp_right (weaker _ _)
+  rows on now_ _ _ read marked := (put.rows on now_ read marked).imp_right (weaker _ _ _)
+  reset on now_ := (put.reset on now_).imp fun _ => And.imp_right (weaker _ _ _)
   plain := put.plain
 
 /-- What was put off at another time was not put off at `t'`. -/

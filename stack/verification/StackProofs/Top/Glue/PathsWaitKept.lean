@@ -15,10 +15,10 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-private theorem PutOffUpToNow.carried {Q : Stack p.R p.MB → U64 → fictionet_proto_tcp.segment.Network → U8 → Prop}
-    (unmoved : ∀ {a b t network tos}, Q a t network tos → Unmoved a b → Q b t network tos) :
+private theorem PutOffUpToNow.carried {Q : Stack p.R p.MB → U64 → Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
+    (unmoved : ∀ {a b t reset network tos}, Q a t reset network tos → Unmoved a b → Q b t reset network tos) :
     WaitsCarried p (PutOffUpToNow p Q) where
-  unmoved waits same := fun t past => (waits t (same.clock ▸ past)).weaker fun _ _ waits => unmoved waits same
+  unmoved waits same := fun t past => (waits t (same.clock ▸ past)).weaker fun _ _ _ waits => unmoved waits same
   told waits run _ := fun _ _ => SegmentsPutOff.unblocked (waits 0#u64 (Nat.zero_le _)) run
   failed waits failed run _ := fun _ _ => (SegmentsPutOff.failed_v6 (waits 0#u64 (Nat.zero_le _)) failed).unblocked run
   sync waits run _ := fun _ _ => SegmentsPutOff.sync (waits 0#u64 (Nat.zero_le _)) run
@@ -26,8 +26,8 @@ private theorem PutOffUpToNow.carried {Q : Stack p.R p.MB → U64 → fictionet_
   table waits same := fun t past => by unfold SegmentsPutOff; rw [same]; exact waits t past
 
 /-- What the calls on the sockets do to the segments TCP put off, in a poll that sends nothing. -/
-theorem PutOffUpToNow.intake {Q : Stack p.R p.MB → U64 → fictionet_proto_tcp.segment.Network → U8 → Prop}
-    (unmoved : ∀ {a b t network tos}, Q a t network tos → Unmoved a b → Q b t network tos) :
+theorem PutOffUpToNow.intake {Q : Stack p.R p.MB → U64 → Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
+    (unmoved : ∀ {a b t reset network tos}, Q a t reset network tos → Unmoved a b → Q b t reset network tos) :
     WaitsIntake p (PutOffUpToNow p Q) (PutOffUpToNow p Q) where
   toWaitsCarried := .carried unmoved
   first := .carried unmoved
@@ -52,7 +52,7 @@ theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsWait p) (PathsWai
     exact waits.untold (.udp_step here.choose_spec.1.lower.ready ran) t past
 
 /-- The calls of the application on TCP's table put nothing off, where none offers ECN. -/
-theorem TcpHostRan.keeps_put_off {t : Nat} {Q : fictionet_proto_tcp.segment.Network → U8 → Prop} {mem laws deviceMtu opens now}
+theorem TcpHostRan.keeps_put_off {t : Nat} {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} {mem laws deviceMtu opens now}
     {host last : fictionet_layer_tcp.Tcp p.TM p.TB p.TG p.TC p.TO} {calls config key cookieKey log events}
     (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
     (live : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log events)

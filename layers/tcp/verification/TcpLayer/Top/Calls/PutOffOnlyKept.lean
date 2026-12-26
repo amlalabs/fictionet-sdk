@@ -25,7 +25,7 @@ set_option autoImplicit false
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {t : Nat} {now : U64}
-  {Q : fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
+  {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
 
 namespace PutOffOnly
 
@@ -70,12 +70,14 @@ theorem held_text_waits (run : Tcp.held_text_waits mem s now = ok s') : PutOffOn
 theorem run_timers (run : Tcp.run_timers mem s now = ok s') : PutOffOnly mem t Q s' :=
   put.kept (run_timers_kept laws put.counted run (.refl _))
 
-/-- A refused segment is given up, or is put off where it has no route. -/
+/-- A refused segment is given up, or is put off where it has no route. A refused reset is always given up. -/
 theorem unsent {network tos} (offers : Offers mem now network tos s) {why}
-    (holds : why = .Arguments ∨ why = .NoRoute → Machines.callTime now ≤ t → Q network tos) (run : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
+    (holds : why = .Arguments ∨ why = .NoRoute → Machines.callTime now ≤ t → Q false network tos)
+    (run : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
     PutOffOnly mem t Q s' :=
-  (unsent_kept laws (.refl _) run).elim put.kept fun ⟨none_, put_⟩ =>
-    TcpLayerLetGo.deferred_chosen_put_off laws put offers (holds none_) put_
+  (unsent_kept laws (.refl _) run).elim put.kept fun ⟨none_, row, put_⟩ =>
+    TcpLayerLetGo.deferred_chosen_put_off laws put offers
+      (fun past reset is => (Bool.eq_false_iff.mpr (row ∘ is)) ▸ holds none_ past) put_
 
 /-- The table with a row written back. -/
 private theorem written {row row' : conn.Conn Bf Rn} {i : Usize} {back : Option (conn.Conn Bf Rn) → Rw} {untimed : Bool}
@@ -128,7 +130,7 @@ theorem call {config key cookieKey deviceMtu l h question answer}
 omit put in
 /-- What TCP put off, it put off no later than its clock. -/
 theorem past_clock {config key cookieKey deviceMtu l h} (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (put : PutOffOnly mem t Q s) {t' : Nat} {Q' : fictionet_proto_tcp.segment.Network → U8 → Prop}
+    (put : PutOffOnly mem t Q s) {t' : Nat} {Q' : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
     (past : s.clock.val < t') : PutOffOnly mem t' Q' s := by
   obtain ⟨_, _, base, _⟩ := rel
   exact put.other fun on => ((base.clock_inv.deferred_clock on).trans_lt past).ne

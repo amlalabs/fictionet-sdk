@@ -20,7 +20,6 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.S
   {g : Program} {r : Records} {t : U64} {source destination : U32} {tos : U8}
 
 theorem path_held4 (stood : Stood o s n state m g r) (rest : AtRest state t.val)
-    (away : destination.val / 2 ^ 24 ≠ 0 ∧ destination.val / 2 ^ 24 ≠ 127)
     (waits : PathWaits4 state.ifaceState.stack t source destination tos) :
     let path : PathKey := ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩
     NotHeld s r path.source ∨
@@ -45,7 +44,7 @@ theorem path_held4 (stood : Stood o s n state m g r) (rest : AtRest state t.val)
     | some address =>
       refine .inr (.inr ⟨natBytes 4 address.val, now_ ((hop _).mpr ⟨address, next, rfl⟩), ?_⟩)
       rw [four_octets]
-      exact still_asked stood rest ((waits view address reads held away next).resolve_right stood.link.over)
+      exact still_asked stood rest ((waits view address reads held next).resolve_right stood.link.over)
 
 #print axioms path_held4
 

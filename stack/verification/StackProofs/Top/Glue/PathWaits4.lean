@@ -20,22 +20,24 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- An address the host does not hold has no path here, and the destination is no address of the host's own network. -/
+/-- IP carries a packet to this destination: "MUST NOT be sent" (RFC 1122 3.2.1.3 (b)), "MUST NOT appear outside a host" (g). -/
+def Away4 (destination : U32) : Prop := destination.val / 2 ^ 24 ≠ 0 ∧ destination.val / 2 ^ 24 ≠ 127
+
+/-- An address the host does not hold has no path here. -/
 def PathWaits4 {R MB : Usize} (s : Stack R MB) (t : U64) (source destination : U32) (tos : U8) : Prop :=
   ∀ view hop, IpReads (ipMem R MB) s.ip view → view.holds4 source = true →
-    destination.val / 2 ^ 24 ≠ 0 ∧ destination.val / 2 ^ 24 ≠ 127 →
     view.nextHop4 t source destination tos = some hop →
       StillAsks s.link hop t ∨ s.lookups = .PutOff
 
 theorem PathWaits4.untold {R MB : Usize} {a b : Stack R MB} {t : U64} {source destination : U32} {tos : U8}
     (waits : PathWaits4 a t source destination tos) (untold : Untold a b) : PathWaits4 b t source destination tos := by
-  intro view hop reads held away route
+  intro view hop reads held route
   obtain ⟨before, read⟩ := IpReads.exists StackDriven.ipMem_laws a.ip
   obtain ⟨_, after, routed⟩ := untold.ip before read
   cases after.unique reads
   have held : before.holds4 source = true := by
     rwa [show view.toIpAdmissionView = _ from routed] at held
-  exact (waits before hop read held away ((routed.next_hop4 held _ _ _).symm.trans route)).imp (·.kept untold.link)
+  exact (waits before hop read held ((routed.next_hop4 held _ _ _).symm.trans route)).imp (·.kept untold.link)
     untold.lookups
 
 /-- `request` asks IP to carry a datagram from `source` to `destination`, with the octet `tos`. -/
@@ -53,10 +55,12 @@ private theorem answers (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpR
     (asks : Asks4 source destination tos request) {answer ip}
     (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (answer, ip)) {view}
     (reads : IpReads (ipMem p.R p.MB) i.stack.ip view) (held : view.holds4 source = true)
-    (away : destination.val / 2 ^ 24 ≠ 0 ∧ destination.val / 2 ^ 24 ≠ 127) :
+    (carried : answer ≠ .Never .Arguments ∨ Away4 destination) :
     AnswersHop4 (view.nextHop4 i.stack.last_now source destination tos) answer := by
   obtain ⟨_, carries⟩ := at_.ip_carries request
   obtain ⟨rfl, -⟩ := Library.ok_pair_inj (carries.header.symm.trans ran)
+  have away : Away4 destination := carried.elim
+    (by simpa only [Away4, AddressOctets.u32_from_to] using header_away asks.destination carries.decides) id
   obtain ⟨_, _, _, _, _, _, unified⟩ := at_.ip
   have := unified.inv.routed.header_hop4 reads asks.source asks.destination carries.decides
   simp only [AddressOctets.u32_from_to, asks.tos] at this
@@ -66,10 +70,11 @@ private theorem answers (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpR
 /-- **A path without a hop.** IP does not carry the datagram, and not because it is too large. -/
 theorem PathWaits4.no_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpRoutesNow i.stack)
     (asks : Asks4 source destination tos request) {answer ip}
-    (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (answer, ip)) (no : ∀ header, answer ≠ .Now header)
+    (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (answer, ip))
+    (carried : answer ≠ .Never .Arguments ∨ Away4 destination) (no : ∀ header, answer ≠ .Now header)
     (small : ∀ most, answer ≠ .Never (.TooLarge most)) : PathWaits4 i.stack i.stack.last_now source destination tos := by
-  intro view hop reads held away route
-  have answers := answers at_ routes asks ran reads held away
+  intro view hop reads held route
+  have answers := answers at_ routes asks ran reads held carried
   rw [route] at answers
   cases answer with
   | Now => exact absurd rfl (no _)
@@ -90,13 +95,13 @@ theorem PathWaits4.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (
     (resolving : linkTakes.LayerInst.resolving_v6 asked header.requested = ok (token, link))
     (same : synced.link = link ∧ synced.ip = ip) :
     PathWaits4 synced i.stack.last_now source destination tos := by
-  intro view next reads held away route
+  intro view next reads held route
   obtain ⟨_, carries⟩ := at_.ip_carries request
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (carries.header.symm.trans ready)
   obtain ⟨_, read, -⟩ := LinkEffect.resolving_v6_read asked header.requested
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (read.symm.trans resolving)
   rw [same.2] at reads
-  have answers := answers at_ routes asks ready reads held away
+  have answers := answers at_ routes asks ready reads held (.inl nofun)
   rw [route] at answers
   obtain ⟨_, is, goes⟩ := answers
   cases is

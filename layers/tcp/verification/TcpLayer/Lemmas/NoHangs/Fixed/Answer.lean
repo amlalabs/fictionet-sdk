@@ -199,7 +199,7 @@ route, as `deferred` does. -/
 theorem unsent_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal} (p : HostKept mem s₁ s)
     (e : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
-    HostKept mem s₁ s' ∨ (why = .Arguments ∨ why = .NoRoute) ∧ Tcp.deferred_chosen mem s now = ok s' := by
+    HostKept mem s₁ s' ∨ (why = .Arguments ∨ why = .NoRoute) ∧ s.prepared ≠ .Reset ∧ Tcp.deferred_chosen mem s now = ok s' := by
   have e' := (TcpEffect.Tcp.layer_unsent_eq mem s now why).symm.trans e
   cases why with
   | TooLarge limit => exact .inl (too_large_chosen_kept laws p e')
@@ -207,7 +207,7 @@ theorem unsent_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow} 
   | Arguments | NoRoute =>
     dsimp only at e'
     split at e'
-    · exact .inr ⟨by simp, e'⟩
+    · exact .inr ⟨by simp, by simp [*], e'⟩
     all_goals exact .inl (unsent_chosen_kept laws p e')
   | AddressUnreachable6 =>
     left

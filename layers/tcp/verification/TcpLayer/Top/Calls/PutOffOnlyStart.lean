@@ -36,7 +36,7 @@ private theorem emptied_plain {B E : Type} {bR : core.convert.AsRef B (Slice U8)
 theorem PutOffOnly.start (laws : TcpStorageLaws mem) {config : memory.Config} {arenas : memory.Arenas M Bf Rn Rw Ow}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {new s : Tcp M Bf Rn Rw Ow}
     (made : Tcp.new mem config arenas key = ok (some new)) (installed : InstallsCookieKey mem new s cookieKey) {t : Nat}
-    {Q : fictionet_proto_tcp.segment.Network → U8 → Prop} : PutOffOnly mem t Q s := by
+    {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} : PutOffOnly mem t Q s := by
   obtain ⟨-, -, ⟨count, counted, -⟩, -, -, _, emptied, rfl⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
   obtain ⟨counts, rows⟩ := reset_rows_spec laws.rows counted emptied
   rw [installs_eq installed rfl rfl]

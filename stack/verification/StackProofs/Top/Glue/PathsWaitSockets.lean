@@ -19,10 +19,10 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {t : Nat} {Q : fictionet_proto_tcp.segment.Network → U8 → Prop} {ss after : p.Sockets}
+variable {p : PublicProfile} {t : Nat} {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} {ss after : p.Sockets}
 
 /-- `Q` holds of every segment TCP put off at `t`. -/
-abbrev SegmentsPutOff (p : PublicProfile) (t : Nat) (Q : fictionet_proto_tcp.segment.Network → U8 → Prop) (ss : p.Sockets) :
+abbrev SegmentsPutOff (p : PublicProfile) (t : Nat) (Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop) (ss : p.Sockets) :
     Prop := TcpTop.PutOffOnly p.tcp.fictionet_layer_tcpmemoryMemoryInst t Q ss.tcp.host
 
 namespace SegmentsPutOff
@@ -32,13 +32,13 @@ variable (put : SegmentsPutOff p t Q ss)
 include put
 
 /-- The end of a change below: TCP is told to go on. -/
-theorem unblocked {t' : Nat} {Q' : fictionet_proto_tcp.segment.Network → U8 → Prop}
+theorem unblocked {t' : Nat} {Q' : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
     (run : (socketUpper p.tcp p.udp).unblocked ss = ok after) : SegmentsPutOff p t' Q' after := by
   obtain ⟨_, _, told, -, rfl⟩ := StackEffect.socket_unblocked_ran run
   exact TcpTop.PutOffOnly.unblocked p.storage.tcpLayer put told
 
 /-- The sockets take the interface's latest configuration. -/
-theorem sync {t' : Nat} {Q' : fictionet_proto_tcp.segment.Network → U8 → Prop} {s : p.Iface}
+theorem sync {t' : Nat} {Q' : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} {s : p.Iface}
     (run : iface.InterfaceOf.sync_sockets_slow p.tcp p.udp s ss = ok after) : SegmentsPutOff p t' Q' after := by
   obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   exact unblocked (ss := { ss with tcp := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } } })

@@ -26,7 +26,7 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
-  {Q : fictionet_proto_tcp.segment.Network → U8 → Prop}
+  {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
 
 /-- A connection that holds one pair is between its ends. -/
 private theorem pair_of_tcbs {c : Inc Msg} {pair : Lookup.Pair AddressesRoutes.Address}
@@ -49,7 +49,7 @@ theorem PutOffOnly.connection (all : PutOffOnly mem s.clock.val Q s)
     (now : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log)) :
     ∃ network tos, c.pair.localSocket.address = localAddrOf network ∧ c.pair.remoteSocket.address = remoteAddrOf network ∧
       tos.val = 4 * (servicesOf (subLog nm (toHostLog (project l)))).getLast?.getD 0 ∧
-      Q network tos := by
+      Q false network tos := by
   -- No call of the user is rebuilt from a cookie.
   have called : ∀ x ∈ subLog nm (toHostLog (project l)), ∀ t call, x.ev ≠ .rebuilt (.user t call) := by
     intro x there t call is

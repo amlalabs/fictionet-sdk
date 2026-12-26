@@ -65,6 +65,30 @@ theorem header_lives {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fi
   | v6 there | v6Refused there => cases to_.symm.trans there
   | unspecified _ _ lives | held _ _ lives | anyIp _ _ lives => exact lives ttl
 
+/-- IP refuses the arguments of a packet to 0/8 or 127/8. -/
+theorem header_away {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+    {destination : Std.Array U8 4#usize} (to_ : request.destination = .V4 destination) {answer}
+    (run : Host.header_for mem host request = ok answer) (takes : answer ≠ .Never .Arguments) :
+    (core.num.U32.from_be_bytes destination).val / 2 ^ 24 ≠ 0 ∧
+      (core.num.U32.from_be_bytes destination).val / 2 ^ 24 ≠ 127 := by
+  have away {first : U32} (read : core.num.U32.from_be_bytes destination >>> 24#i32 = ok first) (zero : first ≠ 0#u32)
+      (loop : first ≠ 127#u32) : (core.num.U32.from_be_bytes destination).val / 2 ^ 24 ≠ 0 ∧
+        (core.num.U32.from_be_bytes destination).val / 2 ^ 24 ≠ 127 :=
+    top_octet read ▸ ⟨mt UScalar.eq_of_val_eq zero, mt UScalar.eq_of_val_eq loop⟩
+  cases (IpEffect.header_for_effect mem _ _ _).mp run with
+  | mixed | zeroTtl | unspecifiedRefused | unowned => exact absurd rfl takes
+  | v6 there | v6Refused there => cases to_.symm.trans there
+  | unspecified there _ _ _ _ _ route | held there _ _ _ _ _ route =>
+    cases to_.symm.trans there
+    cases route with
+    | badDestination => exact absurd rfl takes
+    | routed read zero loop => exact away read zero loop
+  | anyIp there _ _ _ _ _ _ header =>
+    cases to_.symm.trans there
+    cases IpEffect.header_any_ip4_to_run mem header with
+    | refused | broadcast => exact absurd rfl takes
+    | routed read zero loop => exact away read zero loop
+
 /-- What IP answers for an IPv4 packet of a transport, by the next hop of its reading. -/
 theorem RoutedInv.header_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
     {request : fictionet_interface_datagrams.IpSend U32 Unit} {source destination : Std.Array U8 4#usize}
