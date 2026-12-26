@@ -62,8 +62,8 @@ theorem still_asked (stood : Stood o s n state m g r) (rest : AtRest state t.val
     LinkWaits s r (bytes4 address) ∨ NoRequestYet s r t.val (bytes4 address) := by
   have ⟨reached, holds⟩ := And.intro stood.with_.reached stood.with_.holds
   have waits : Waits4 state.ifaceState.stack.link address t := by
-    rcases asks with waits | owed
-    · exact waits.waits (reached.lower.ready.linkClock.trans rest.clock)
+    rcases asks with none_ | owed
+    · exact none_.waits (reached.lower.ready.linkClock.trans rest.clock)
     · obtain ⟨_, _, wakes, past, -⟩ := rest.lower_layers reached stood.with_.table.ready
       have due := rows_due reached
       have free : state.ifaceState.stack.link.deferred ≠ .At state.ifaceState.stack.link.now := by

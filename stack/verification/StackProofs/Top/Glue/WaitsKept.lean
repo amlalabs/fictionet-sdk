@@ -136,19 +136,19 @@ variable (kept : WaitsKept p Before Waits)
 
 include kept
 
+private theorem calls (waits : Waits a ss) (run : ReceiveUpperRun (socketUpper p.tcp p.udp) ss after) : Waits a after := by
+  induction run with
+  | same => exact waits
+  | unblock run => exact kept.told waits run _
+  | arrive run => exact kept.arrive waits run
+  | learn run => exact kept.learned waits run
+  | trans _ _ first next => exact next (first waits)
+
 private theorem frame {octets} (waits : Waits a ss)
     (ran : Stack.deliver_frame (socketUpper p.tcp p.udp) a ss octets = ok (b, after)) : Waits b after := by
-  rcases Untold.deliver_frame ran with untold | told
-  · refine kept.untold ?_ untold
-    have steps := deliver_frame_upper_run ran
-    clear ran untold
-    induction steps with
-    | same => exact waits
-    | unblock run => exact kept.told waits run _
-    | arrive run => exact kept.arrive waits run
-    | learn run => exact kept.learned waits run
-    | trans _ _ first next => exact next (first waits)
-  · exact kept.told waits told _
+  obtain ⟨_, ⟨rfl, untold⟩ | ⟨_, before, told⟩, last⟩ := Untold.deliver_frame ran
+  · exact kept.untold (kept.calls waits last) untold
+  · exact kept.calls (kept.told (kept.calls waits before) told _) last
 
 private theorem pull_phase {s s' : p.Iface} {quiet : Bool} (held : WaitsInStep Before s.stack ss)
     (run : iface.InterfaceOf.pull_phase p.tcp p.udp s ss = ok (quiet, s', after)) : WaitsInStep Waits s'.stack after := by

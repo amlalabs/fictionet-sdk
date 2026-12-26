@@ -101,11 +101,11 @@ theorem PathWaits4.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (
   obtain ⟨_, is, goes⟩ := answers
   cases is
   have related : LinkRelated m.base (unlimitedStack i.stack).link := ⟨_, _, at_.link⟩
-  have eth : EthernetAt headed := (related.header (LinkReceiveLimit.unboundedReceive_header hop).1).ethernet
-    (related.medium.symm.trans (later_ethernet hop))
+  have medium := related.medium.symm.trans (later_ethernet hop)
+  have eth : EthernetAt headed := (related.header (LinkReceiveLimit.unboundedReceive_header hop).1).ethernet medium
   have now_ : i.stack.link.now = i.stack.last_now :=
     UScalar.eq_of_val_eq (Nat.le_antisymm there.ready.linkClock none_.1)
-  have asks := there.called.still_asks eth none_.idle (now_ ▸ stack_time_half there.maxTime) goes hop (now_ ▸ want)
+  have asks := there.called.still_asks eth (related.hold medium) none_.idle (now_ ▸ stack_time_half there.maxTime) goes hop (now_ ▸ want)
   rw [AddressOctets.u32_from_to, now_] at asks
   rw [same.1]
   exact .inl asks

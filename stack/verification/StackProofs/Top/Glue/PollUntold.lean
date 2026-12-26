@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollEgressLowerReadiness
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpEgress
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
 import StackProofs.Top.Glue.PollRankLower
+import StackProofs.Top.Glue.PollReceiveUpperEffects
 import StackProofs.Top.Glue.PollUdpSourceCacheEgress
 import StackProofs.Top.Glue.SocketsInStep
 
@@ -15,7 +16,7 @@ The transports hear of a change below them by `unblocked`. `Untold a b`: from `a
 did not tell them. Then Link's lookups are as they were, a lookup put off still is, and so is the next hop IP picks for
 every path.
 
-A frame either does this or ends with `unblocked`. -/
+A frame does this, or the transports are told on the way (`Heard`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop LinkLayerTop
@@ -99,21 +100,33 @@ private theorem error_taken {ip ip' : StackDriven.IpState R MB} {now : U64}
     cases (Library.ok_pair_inj ran).1
     exact path_too_big_routed StackDriven.ipMem_laws taught
 
-/-- IP hands a packet up or holds it, or it tells the transports. Where IP refuses, the stack has yet to tell them. -/
-private theorem packet {ip ip' : StackDriven.IpState R MB} {now : U64} {packet refusal}
-    (ran : deliver_ip_packet upper ip u now packet = ok (refusal, ip', u')) :
-    match refusal with
-    | none => HopsKept ip ip' ∨ upper.unblocked u = ok u'
-    | some _ => u' = u := by
+/-- The transports were not told to go on and `Kept` holds, or they were and `mid` is what they became the last time.
+From there on they only take what arrives. -/
+def Heard (upper : Upper V) (u u' : V) (Kept : Prop) : Prop :=
+  ∃ mid, (mid = u ∧ Kept ∨ ∃ last, ReceiveUpperRun upper u last ∧ upper.unblocked last = ok mid) ∧ ReceiveUpperRun upper mid u'
+
+private theorem Heard.told {Kept : Prop} {last : V} (before : ReceiveUpperRun upper u last) (told : upper.unblocked last = ok u') :
+    Heard upper u u' Kept := ⟨u', .inr ⟨last, before, told⟩, .same⟩
+
+/-- A packet that IP does not refuse. -/
+private theorem packet {ip ip' : StackDriven.IpState R MB} {now : U64} {packet}
+    (ran : deliver_ip_packet upper ip u now packet = ok (none, ip', u')) : Heard upper u u' (HopsKept ip ip') := by
+  have whole := ran
   unfold deliver_ip_packet at ran
+  obtain ⟨told, first, ran⟩ := StackEffect.RouteTold.of_run ran
+  have last := deliver_ip_packet_told_run first whole
+  obtain ⟨_ | _, -, tell⟩ := first
+  case true => exact ⟨told, .inr ⟨u, .same, tell⟩, last⟩
+  cases Library.ok_inj tell
   obtain ⟨⟨answer, _⟩, arrived, ran⟩ := Library.bind_ok_inv ran
   cases answer with
   | Done =>
     obtain ⟨_, told, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    exact .inr told
-  | Refused => cases Library.ok_inj ran; exact rfl
+    exact .told .same told
+  | Refused => cases Library.ok_inj ran
   | Held =>
+    refine ⟨u, .inl ⟨rfl, ?_⟩, last⟩
     obtain ⟨⟨_, _⟩, held, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
     unfold deliver_ip_held at held
@@ -122,28 +135,28 @@ private theorem packet {ip ip' : StackDriven.IpState R MB} {now : U64} {packet r
     obtain ⟨⟨_, _⟩, error, held⟩ := Library.bind_ok_inv held
     obtain ⟨_, released, held⟩ := Library.bind_ok_inv held
     cases (Library.ok_pair_inj held).1
-    exact .inl (((arrive_routed StackDriven.ipMem_laws arrived nofun).trans (error_taken error)).trans
-      (release_routed StackDriven.ipMem_laws released))
+    exact ((arrive_routed StackDriven.ipMem_laws arrived nofun).trans (error_taken error)).trans
+      (release_routed StackDriven.ipMem_laws released)
   | Up =>
+    refine ⟨u, .inl ⟨rfl, ?_⟩, last⟩
     obtain ⟨err, -, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨⟨why, _⟩, -, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨last, answered, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨out, answered, ran⟩ := Library.bind_ok_inv ran
     have first : HopsKept ip _ := arrive_routed StackDriven.ipMem_laws arrived nofun
-    have second : HopsKept ip last := by
+    have second : HopsKept ip out := by
       unfold answer_ip_refusal at answered
       cases why with
       | none => cases Library.ok_inj answered; exact first
       | some => exact first.trans (refused_routed StackDriven.ipMem_laws answered)
     cases err with
-    | false => cases Library.ok_inj ran; exact .inl second
+    | false => cases Library.ok_inj ran; exact second
     | true =>
       obtain ⟨⟨_, _⟩, error, ran⟩ := Library.bind_ok_inv ran
       cases Library.ok_inj ran
-      exact .inl (second.trans (error_taken error))
+      exact second.trans (error_taken error)
 
-/-- **A frame**, whatever it is: the transports are not told, or they are told to go on. -/
-theorem deliver_frame {octets} (ran : Stack.deliver_frame upper a u octets = ok (b, u')) :
-    Untold a b ∨ upper.unblocked u = ok u' := by
+/-- **A frame**, whatever it is. -/
+theorem deliver_frame {octets} (ran : Stack.deliver_frame upper a u octets = ok (b, u')) : Heard upper u u' (Untold a b) := by
   have clock := (deliver_frame_keeps_fields upper ran).1
   have lookups := (deliver_frame_keeps_config_gen upper ran).2.trans
   unfold Stack.deliver_frame at ran
@@ -159,27 +172,27 @@ theorem deliver_frame {octets} (ran : Stack.deliver_frame upper a u octets = ok 
     obtain ⟨_, -, step⟩ := Library.bind_ok_inv step
     obtain ⟨_, told, step⟩ := Library.bind_ok_inv step
     cases (Library.ok_pair_inj step).2
-    exact .inr told
+    exact .told .same told
   | Held =>
     obtain ⟨_, told, step⟩ := Library.bind_ok_inv step
     cases (Library.ok_pair_inj step).2
-    exact .inr told
+    exact .told .same told
   | Refused =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj step
-    exact .inl ⟨link ▸ .arrive arrived nofun, ip ▸ .refl _, clock, lookups⟩
+    exact ⟨_, .inl ⟨rfl, link ▸ .arrive arrived nofun, ip ▸ .refl _, clock, lookups⟩, .same⟩
   | Up =>
     obtain ⟨⟨refusal, _, _⟩, delivered, step⟩ := Library.bind_ok_inv step
-    have handed := packet delivered
     cases refusal with
     | none =>
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj step
-      exact handed.imp_left fun kept => ⟨link ▸ .arrive arrived nofun, ip ▸ kept, clock, lookups⟩
+      obtain ⟨mid, first, last⟩ := packet delivered
+      exact ⟨mid, first.imp_left (.imp_right fun kept => ⟨link ▸ .arrive arrived nofun, ip ▸ kept, clock, lookups⟩), last⟩
     | some =>
       unfold Stack.ip_refused at step
       obtain ⟨_, -, step⟩ := Library.bind_ok_inv step
       obtain ⟨_, told, step⟩ := Library.bind_ok_inv step
       cases (Library.ok_pair_inj step).2
-      exact .inr (handed ▸ told)
+      exact .told (deliver_ip_packet_upper_run delivered) told
 
 end Frame
 
