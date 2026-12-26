@@ -436,15 +436,22 @@ def HeardOf (more : Records) (x : _root_.Link.Nd.Ip6) : Prop :=
     .rule (.nd b f t ip icmp (.accept body os) disable declined router) ∈ more.linkLog ∧
       (ip.src = x ∨ ∃ destination, body = .redirect x destination)
 
+/-- `before` ends with a Redirect from the neighbor `a` that names `x`, and `x` had no entry when it came. A host takes a Redirect
+only from "the current first-hop router" (RFC 4861 8.1), so it is read before the place of `a` can go to `x`. -/
+def RedirectedBy (before : List LinkEvent) (a x : _root_.Link.Nd.Ip6) : Prop :=
+  ∃ earlier b f t ip icmp destination os disable declined router,
+    before = earlier ++ [.rule (.nd b f t ip icmp (.accept (.redirect x destination) os) disable declined router)] ∧ ip.src = a ∧
+      LinkNow s { r with linkLog := r.linkLog ++ earlier } fun q => q.state.nd.cache x = none
+
 /-- In the poll that adds `more` to `r`, Link gave the place of the neighbor `a`, whose link address it had, to a lookup. A place
 that goes to a neighbor for a message that came (`HeardOf`), and that had none, is no such one: it may go before anything can be
-sent. -/
+sent. Nor is the place of `a` that goes to the target of its own Redirect (`RedirectedBy`). -/
 def GaveUp (more : Records) (a : _root_.Link.Nd.Ip6) : Prop :=
   ∃ before e after, more.linkLog = before ++ .rule e :: after ∧
     LinkNow s { r with linkLog := r.linkLog ++ before } fun q =>
       (∃ entry, q.state.nd.cache a = some entry ∧ entry.reach ≠ .incomplete) ∧
       ∃ t, e = .collect t a ∨ ∃ claim, e = .evict t claim a ∧
-        ∀ x, claim = .peer x ∨ claim = .router x → HeardOf more x → q.state.nd.cache x ≠ none
+        ∀ x, claim = .peer x ∨ claim = .router x → HeardOf more x → q.state.nd.cache x ≠ none ∧ ¬ RedirectedBy s r before a x
 
 /-- A packet went to the neighbor `a` in that poll. -/
 def SentTo (more : Records) (a : _root_.Link.Nd.Ip6) : Prop := ∃ t f asked wire, .rule (.send6 t f a asked wire) ∈ more.linkLog
