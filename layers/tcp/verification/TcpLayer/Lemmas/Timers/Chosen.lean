@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.SynExpiry
 import TcpLayer.Effect.Output.ArmDeferredFirst
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -300,6 +301,33 @@ theorem arm_deferred_first_fields {B E : Type}
     exact done
   · simp only [ready, ↓reduceIte]
     exact ⟨row, rfl, Or.inl rfl⟩
+
+open TcpProtoSpec in
+/-- The selected first SYN's deferral starts its deadline at the recorded clock. -/
+theorem deferred_syn_deadline {B E Message : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row armed : conn.Conn B E} {plan : output.Plan} {now : U64}
+    {p : RtoProfile} {a : Agreed} {tr : List (Entry Message)} {seqNo : UInt32}
+    (ready : canArmDeferredFirst row plan = true)
+    (run : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed)
+    (unheld : row.incarnation.ecn.timer_hold = false) (empty : earliestRtoPosition a tr = none)
+    (rto : (rtoAfter p a (tr ++ [.lowerDeferred now.val seqNo true])).rto ≤ row.incarnation.rtt.rto.val)
+    (before : TcpLayerSynExpiry.Expiries p a tr) :
+    TcpLayerSynExpiry.Expiries p a (tr ++ [.lowerDeferred now.val seqNo true]) ∧
+      TcpLayerSynExpiry.Deadline p a (tr ++ [.lowerDeferred now.val seqNo true])
+        armed.incarnation.timers.retransmit := by
+  have anchor : TcpLayerSynExpiry.Arm a tr (.lowerDeferred now.val seqNo true) := ⟨rfl, empty⟩
+  apply TcpLayerSynExpiry.arm before anchor (by intro _ h; cases h) rto
+  obtain ⟨other, sameRun, fields⟩ := arm_deferred_first_fields iR iM eR eM row plan now
+  have same : armed = other := ok_inj (run.symm.trans sameRun)
+  subst other
+  rcases fields with sameRow | ⟨_, _, deadline, _, fields, deadlineVal, _⟩
+  · have pending := (arm_deferred_first_count_readback iR iM eR eM row armed plan now ready run).2.2.2.2.2
+    have fresh := (canArmDeferredFirst_origin row plan ready).2
+    rw [sameRow, fresh] at pending
+    cases pending
+  · exact .inr (by rw [fields]; simpa only [Entry.time, unheld, Bool.false_eq_true, ↓reduceIte] using deadlineVal.ge)
 
 #print axioms arm_deferred_first_fields
 /-- The row `deferred` leaves of the timer-armed row `c`: its wait started (`start_wait`), marked as put off, and
