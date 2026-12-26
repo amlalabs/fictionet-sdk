@@ -172,8 +172,7 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   dsimp only
   have hspec := TcpLayerTopClosePull.takes_pull_spec mem s now
   cases hro : s.reports_owed
-  · rw [hro] at hspec
-    simp only [Bool.false_eq_true, ↓reduceIte] at hspec
+  · rw [ite_eq_right (by simp [hro])] at hspec
     by_cases free : s.deferred_mask = 0#u8
     · rw [TcpLayerTopClosePull.quietClock, ite_eq_left free] at hspec
       refine ⟨.Nothing, s, [], by simp only [pullSteps, hro, free, Bool.false_eq_true, ↓reduceIte], hspec, ?_, ?_,
@@ -207,11 +206,7 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     have hs1 : (if s.clock.val < (TcpLayerStepClock.clockAt now).val then { s with clock := TcpLayerStepClock.clockAt now } else s) =
         { s with clock := now1 } := by
       dsimp only [now1]; split <;> rfl
-    rw [hs1] at hspec
-    have hif : (if s.reports_owed = true then Tcp.pull_report mem { s with clock := now1 }
-        else ok (.Nothing, s)) = Tcp.pull_report mem { s with clock := now1 } := by
-      rw [hro]; rfl
-    rw [hif] at hspec
+    rw [hs1, ite_eq_left hro] at hspec
     obtain ⟨p, t', b', hpr, hout⟩ :=
       TcpLayerTopClosePull.pull_report_spec mem laws.rows { s with clock := now1 } count hcount
     rw [hpr] at hspec

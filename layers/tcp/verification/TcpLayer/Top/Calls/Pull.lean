@@ -43,7 +43,9 @@ theorem pull_nothing_again {next : Tcp M Bf Rn Rw Ow} (quiet : next.reports_owed
     cases Library.ok_inj read
     dsimp only
     rw [← TcpLayerStepClock.clockAt_val]
-    split <;> dsimp only <;> omega
+    split
+    · exact le_rfl
+    · omega
   · cases Library.ok_inj read
     rw [TcpLayerTopClosePull.quietClock]
     by_cases free : s.deferred_mask = 0#u8
