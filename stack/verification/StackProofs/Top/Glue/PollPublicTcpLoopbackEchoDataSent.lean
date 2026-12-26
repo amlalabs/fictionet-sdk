@@ -208,6 +208,7 @@ theorem loopback_echo_six_bytes_sent_window_readback
         0#u64 < row.incarnation.timers.wake → 0#u64 < rtoMs row → 0#u64 < sent.incarnation.timers.wake) ∧
       LoopbackTcpEchoSentPreserved row sent := by
   let queued := { row with owes := true, send_buffer := tx }
+  let cleared : LoopbackTcpRow := { queued with incarnation.wait_v6 := 0#u128 }
   let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
   let built : output.Built := { plan := plan, header := 20#usize, window := window }
   have val6 : (6#u64).val = 6 := rfl
@@ -220,14 +221,14 @@ theorem loopback_echo_six_bytes_sent_window_readback
   have openNext : queued.incarnation.send.next = sendSeq := est.sendNext
   have openMax : queued.incarnation.send.max = sendSeq := est.sendMax
   have openUna : queued.incarnation.send.una = sendSeq := est.sendUna
-  let karn := sentKarnValue queued sendSeq endSeq queued.incarnation.send.max 0#u64
-  have karnFields : karn = queued ∨ karn =
-      { queued with incarnation := { queued.incarnation with
+  let karn := sentKarnValue cleared sendSeq endSeq queued.incarnation.send.max 0#u64
+  have karnFields : karn = cleared ∨ karn =
+      { cleared with incarnation := { cleared.incarnation with
         karn := { seq := endSeq, sent_at := 0#u64, active := true } } } := by
     unfold karn sentKarnValue
     rw [openMax, ite_eq_right (lt_irrefl _)]
     split <;> simp
-  have karnInc : karn.incarnation = { queued.incarnation with karn := karn.incarnation.karn } := by
+  have karnInc : karn.incarnation = { cleared.incarnation with karn := karn.incarnation.karn } := by
     rcases karnFields with eq | eq <;> rw [eq]
   have karnFlight : karn.flight = row.flight := by rcases karnFields with eq | eq <;> rw [eq]
   have karnBuffer : karn.send_buffer = tx := by rcases karnFields with eq | eq <;> rw [eq]
@@ -469,12 +470,12 @@ theorem loopback_echo_six_bytes_sent_window_readback
   have sentRun : output.Conn.sent bRef bMut eRef eMut queued built 0#u64 =
       ok (sentFinalRow sent9 false) := by
     apply (sent_effect bRef bMut eRef eMut queued built 0#u64 _).2
-    refine .mk (f0 := queued.flight) (f1 := queued.flight) (self1 := queued) (self2 := queued)
-      (self3 := queued) (self4 := karn) (self5 := pre) (self6 := sent6) (self7 := sent6)
+    refine .mk (f0 := queued.flight) (f1 := queued.flight) (self1 := cleared) (self2 := cleared)
+      (self3 := cleared) (self4 := karn) (self5 := pre) (self6 := sent6) (self7 := sent6)
       (dataEnd := endSeq) (endSeq := endSeq) (idle := false) (timerChanged1 := sentAckTimerChanged karn false)
       (timerChanged2 := changed)
       repairRun (.no_resend est.resend) ?_ (.plain noSynFin endRun)
-      (.karn endNe (sent_karn_eq bRef bMut eRef eMut queued sendSeq endSeq queued.incarnation.send.max 0#u64))
+      (.karn endNe (sent_karn_eq bRef bMut eRef eMut cleared sendSeq endSeq queued.incarnation.send.max 0#u64))
       flightRun ackRun nativeRtx (.skip (.inl noSynFin)) nativeTail
     refine .off ?_
     unfold alive.Conn.idle_on
