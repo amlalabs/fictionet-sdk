@@ -149,10 +149,10 @@ theorem StandsWith.brought (stands : StandsWith o s n before m g r) (finished : 
   obtain ⟨_, inside, carries, -⟩ := went
   obtain ⟨away, single⟩ := stands.syns.to_host dialled inside carries intact.2.1
   obtain ⟨told, first⟩ := FrameTold.of_run run
-  have taken := intact_taken intact takes single
-  rw [ran.shown.addressing_eq, polled_context call finished, ← here.nets] at taken
-  obtain ⟨x, brought⟩ := intact_brought here.reached up cut taken intact header away first run
-  exact ⟨told, x, here.found synced first, brought⟩
+  refine ⟨told, (intact_brought here.reached up cut ?_ intact header away first run).imp fun _ there =>
+    ⟨here.found synced first, there⟩⟩
+  rw [here.nets, ← polled_context call finished, ← ran.shown.addressing_eq]
+  exact intact_taken intact takes single
 
 /-- The answer to the SYN of a dial, as TCP gets it. -/
 theorem StandsWith.answer_brought (stands : StandsWith o s n before m g r) (finished : FinishesPoll (shownBy call))
