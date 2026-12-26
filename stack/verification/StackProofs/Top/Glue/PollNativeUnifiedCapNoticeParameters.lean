@@ -40,8 +40,10 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
     (rel : IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Parameters p_) := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
-  obtain ⟨host, params, hnow1, hsix1, hlim1, -, hredir1, -, inv1⟩ :=
+  obtain ⟨host, params, hnow1, hsix1, -, -, hredir1, -, inv1⟩ :=
     ipNativeEvolvedInv_link_parameters atSt.inv p_
+  have hlim1 : tableLimits host = tableLimits s.host :=
+    (SameFitted.of (IpLayerTop.link_parameters_reads StackDriven.ipMem_laws params)).settled.limits
   let seen := RfcFormIpReading.ipLinkParametersOf p_
   let q' := { st.q with linkMtu6 := linkMtuAfter c.mtu.val st.q.linkMtu6 seen }
   by_cases same : host.six.router = p_.router
@@ -100,8 +102,5 @@ theorem ipNativeUnifiedRel_notice_parameters
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Parameters p_) :=
   (ipNativeUnifiedRel_notice_parameters_quiet (l₀ := l) now p_ ⟨rel, .refl⟩).imp (·.1)
-
-#print axioms ipNativeUnifiedRel_notice_parameters_quiet
-#print axioms ipNativeUnifiedRel_notice_parameters
 
 end StackGlue.Poll
