@@ -398,7 +398,6 @@ theorem commute_evict_before_setObserved {c : _root_.Link.Calls.Config}
       · by_cases hx2 : x = v
         · subst hx2; simp [hne, hne_s]
         · simp [hx1, hx2]
-    · simp [hne_s]
     · rw [List.filter_filter, List.filter_filter]
       exact List.filter_congr fun _ _ => Bool.and_comm _ _
     · funext x

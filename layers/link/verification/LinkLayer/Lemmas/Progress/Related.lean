@@ -1,6 +1,10 @@
-import Mathlib.Data.List.Forall2
+module
+
+public import Batteries.Data.List.Basic
 
 /-! # The partner of a member of one of two related lists -/
+
+public section
 
 set_option autoImplicit false
 
