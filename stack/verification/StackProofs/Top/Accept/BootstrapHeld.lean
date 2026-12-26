@@ -183,12 +183,12 @@ theorem PublicReached.queued_mem (reached : PublicReached p before m) {id : Nat}
 
 /-- Along kept bootstraps, a datagram that may go later may go now, where its port has a holder now. -/
 theorem UdpGoes.back {old now : p.Sockets} {accepted later : List PublicUdpOrdinalEntry} {id : Nat}
-    (kept : UdpBootstrapsKept accepted later) (inside : id < accepted.length) (goes : UdpGoes p now later id)
+    (kept : UdpLedgerKept accepted later) (inside : id < accepted.length) (goes : UdpGoes p now later id)
     (holder : ∀ entry t, later[id]? = some entry → entry.sourceEntry = some (.bootstrap t) → t.check = .Unspecified →
       ∀ i, PublicHolds p now t.occ.srcPort i → ∃ j, PublicHolds p old t.occ.srcPort j) :
     UdpGoes p old accepted id := by
   obtain ⟨entry', t', read', queued', check', i, holds⟩ := goes
-  obtain ⟨entry, t, read, queued, occ, check⟩ := kept.2 id entry' t' inside read' queued'
+  obtain ⟨entry, t, read, queued, occ, check⟩ := kept.bootstraps id entry' t' inside read' queued'
   obtain ⟨j, held⟩ := holder entry' t' read' queued' check' i holds
   refine ⟨entry, t, read, queued, ?_, j, by rw [← occ]; exact held⟩
   rcases check with same_ | revoked
@@ -200,7 +200,7 @@ theorem PublicCall.Valid.goes_back {call : PublicCall p before after} (valid : c
     (saw : call.Saw m next seen) (reached : PublicReached p before m)
     (there : PublicReached p after next) {id : Nat} (old : id < m.accepted.length)
     (goes : UdpGoes p after.sockets next.accepted id) : UdpGoes p before.sockets m.accepted id :=
-  goes.back valid.follows.bootstraps old fun _ _ read queued check i holds =>
+  goes.back valid.follows.ledgerKept old fun _ _ read queued check i holds =>
     ⟨i, valid.bootstrap_back saw reached there (there.queued_mem read queued) check holds⟩
 
 /-- Between two reached states where the log shows no permission call, the same. -/
@@ -208,7 +208,7 @@ theorem PublicReached.goes_between (reached : PublicReached p before m) (there :
     (follows : m.Follows seen next) (no : ∀ item ∈ (PublicObservation.udps seen).model, NoPermitItem item) {id : Nat}
     (old : id < m.accepted.length) (goes : UdpGoes p after.sockets next.accepted id) :
     UdpGoes p before.sockets m.accepted id :=
-  goes.back follows.bootstraps old fun _ _ _ _ _ _ holds => reached.held_before there follows no holds
+  goes.back follows.ledgerKept old fun _ _ _ _ _ _ holds => reached.held_before there follows no holds
 
 #print axioms PublicCall.Valid.goes_back
 #print axioms PublicReached.goes_between

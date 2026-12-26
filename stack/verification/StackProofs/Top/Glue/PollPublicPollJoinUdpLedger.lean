@@ -221,7 +221,7 @@ theorem PublicUdpAt.items {m : PublicModel p} {u u' : Udp p.UM p.U p.P p.Rows p.
       accepted ends owing q' tagged := by
   obtain ⟨model, looks⟩ := publicLayerLog_model items
   refine ⟨?_, ?_, ?_, at_.crossing.layer items taken, at_.ledger, ⟨?_, fun id owes => ?_⟩, ?_, ?_, ?_, ?_,
-    at_.bootstraps, ?_⟩
+    at_.ledgerKept, ?_⟩
   · exact at_.run.more rfl written
   · change next.log ++ _ = _; rw [at_.logged, List.append_assoc]
   · rw [PublicUdpLog.sends_append, at_.quiet, publicLayerLog_sends]; rfl

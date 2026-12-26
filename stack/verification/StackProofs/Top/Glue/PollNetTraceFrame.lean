@@ -28,7 +28,7 @@ theorem PublicCall.Steps.quiet {call : PublicCall p before after} (device : call
 /-- The UDP part reads the UDP table alone. -/
 theorem PublicUdpReached.withTcp {sockets : p.Sockets} (udp : PublicUdpReached p sockets model) (tcp : p.TcpTable) :
     PublicUdpReached p { sockets with tcp } model :=
-  ⟨⟨udp.carrier.rows, udp.carrier.table, udp.carrier.eligible, udp.carrier.aligned⟩, udp.aligned, udp.ledger, udp.rooms⟩
+  ⟨⟨udp.carrier.rows, udp.carrier.table, udp.carrier.eligible, udp.carrier.aligned⟩, udp.aligned, udp.ledger, udp.rooms, udp.order⟩
 
 /-- A call on the TCP table that leaves the TCP layer as it was. -/
 theorem PublicReached.tcpFacade (reached : PublicReached p before model) {next : p.TcpTable}
@@ -49,8 +49,8 @@ theorem PublicReached.udpFacade (reached : PublicReached p before model) {next :
   lower := reached.lower
   tcp := reached.tcp
   udp := by
-    obtain ⟨⟨⟨logged, q, tagged, st⟩, _, eligible, aligned⟩, sends, ledger, _⟩ := reached.udp
-    refine ⟨⟨⟨logged, q, tagged, ?_⟩, table, ?_, aligned⟩, ?_, ?_, rooms⟩
+    obtain ⟨⟨⟨logged, q, tagged, st⟩, _, eligible, aligned⟩, sends, ledger, _, order⟩ := reached.udp
+    refine ⟨⟨⟨logged, q, tagged, ?_⟩, table, ?_, aligned⟩, ?_, ?_, rooms, order⟩
     · simpa only [layer] using st
     · simpa only [layer] using eligible
     · simpa only [layer] using sends
@@ -74,7 +74,7 @@ theorem PublicReached.sameStack (reached : PublicReached p before model) {next :
       | simpa only [stack, now, mtu]
       | exact installed.of_same (by rw [stack]; exact .refl _)
   tcp := reached.tcp
-  udp := ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
+  udp := { reached.udp with }
   crossed := reached.crossed
   synced := reached.synced
   linkLeft := reached.linkLeft

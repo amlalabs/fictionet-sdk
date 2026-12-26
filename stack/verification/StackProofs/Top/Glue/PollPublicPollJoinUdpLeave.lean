@@ -118,7 +118,7 @@ structure UdpLedgerLeft (accepted next : List PublicUdpOrdinalEntry) (id : Nat) 
   length : next.length = accepted.length
   left : next[id]? = some { entry with queued := none }
   others : ∀ (j : Nat) old, j ≠ id → accepted[j]? = some old → ∃ new, next[j]? = some new ∧ old.Stays new
-  bootstraps : UdpBootstrapsKept accepted next
+  ledgerKept : UdpLedgerKept accepted next
 
 theorem UdpLedgerLeft.map {accepted next : List PublicUdpOrdinalEntry} {id : Nat} {entry : PublicUdpOrdinalEntry}
     (gone : UdpLedgerLeft accepted next id entry) (g : PublicSourceEntry → PublicSourceEntry)
@@ -132,7 +132,7 @@ theorem UdpLedgerLeft.map {accepted next : List PublicUdpOrdinalEntry} {id : Nat
   others j old ne read := by
     obtain ⟨new, here, stays⟩ := gone.others j old ne read
     exact ⟨_, by rw [List.getElem?_map, here]; rfl, stays.trans (new.mapSource_stays keeps)⟩
-  bootstraps := gone.bootstraps.trans (.mapSource next keepsBoot)
+  ledgerKept := gone.ledgerKept.trans (.mapSource next keepsBoot)
 
 /-- The report of the number that left is owed in its entry, or in the slot, or handed up. -/
 theorem UdpLedgerLeft.move {accepted next : List PublicUdpOrdinalEntry} {id : Nat} {entry entry' :
@@ -174,7 +174,10 @@ theorem PublicUdpOrdinalAlignment.source_leaves {ledger : List PublicUdpOrdinalE
   obtain ⟨next, length, get⟩ := aligned.source_head_left e.slot sources owed sends
   have place := PublicUdpOrdinalEntry.queued_source tracked
   refine ⟨id, entry, _, place, ⟨at_, by rw [place]; simp, length, ?_, fun j old ne read => ?_,
-    UdpBootstrapsKept.sourceHeadLeft ledger e.slot⟩, next⟩
+    ?_⟩, next⟩
+  rotate_left 2
+  · exact .of_head_left length (by rw [get, at_, Option.map_some, PublicUdpOrdinalEntry.source_head_cleared tracked head])
+      (fun j _ => get j) at_ fun _ => head ▸ PublicUdpOrdinalEntry.place_source tracked
   · rw [get, at_, Option.map_some, PublicUdpOrdinalEntry.source_head_cleared tracked head]
   · exact ⟨_, by rw [get, read]; rfl, old.headLeft_stays fun e' is at0 =>
       ne (unique j old e' read is at0.1 (at0.2.trans head.symm)).symm⟩
@@ -189,11 +192,11 @@ theorem PublicUdpOrdinalAlignment.packet_leaves {ledger : List PublicUdpOrdinalE
     (owed : after.refusal = history.refusal) (sends : after.log.sends = history.log.sends) :
     ∃ id entry next pos, entry.queued = some (.ordinary slot pos packet) ∧ UdpLedgerLeft ledger next id entry ∧
       PublicUdpOrdinalAlignment next after (earlier ++ later) := by
-  obtain ⟨id, entry, next, at_, tracked, _, after', left, length, get⟩ :=
+  obtain ⟨id, entry, next, at_, tracked, prior, after', left, length, get⟩ :=
     aligned.ordinary_head_left split first sources owed sends
   obtain ⟨pos, place⟩ := PublicUdpOrdinalEntry.queued_packet tracked
   refine ⟨id, entry, next, pos, place, ⟨at_, by rw [place]; simp, length, left, fun j old ne read => ?_,
-    UdpBootstrapsKept.of_head_left length left get⟩, after'⟩
+    .of_head_left length left get at_ fun order => order.first_ordinary aligned front at_ tracked prior⟩, after'⟩
   refine ⟨_, by rw [get j ne, read]; rfl, old.headLeft_stays fun e is at0 => ?_⟩
   have queued : e ∈ history.entries := by
     rw [← aligned.sources]
@@ -209,7 +212,7 @@ theorem PublicUdpOrdinalAlignment.report_up {ledger : List PublicUdpOrdinalEntry
     (free : after.refusal = none) (sends : after.log.sends = history.log.sends) :
     ∃ id entry next, ledger[id]? = some entry ∧ entry.reportOwed = some (occ, why) ∧
       PublicUdpOrdinalAlignment next after ordinary ∧ UdpLedger next (ended ++ [(id, .reported why)]) none ∧
-      UdpBootstrapsKept ledger next := by
+      UdpLedgerKept ledger next := by
   obtain ⟨id, entry, at_, is, unique⟩ := aligned.owed_id owed
   have notQueued : entry.queued = none := by
     rcases places.stays id entry at_ with ⟨_, no⟩ | ⟨none_, _⟩ | ⟨none_, _⟩

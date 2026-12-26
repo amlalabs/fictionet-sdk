@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollUdpPublicSourceAcceptanceOrdinals
 import StackProofs.Top.Glue.PollNetTraceCrossing
 import StackProofs.Top.Glue.PollNetTraceUdpLedger
 import StackProofs.Top.Glue.PollNetTraceUdpSendMade
+import StackProofs.Top.Glue.PollUdpPublicSourceQueuedOctets
 
 /-! # One accepted datagram on a reached UDP history
 
@@ -80,6 +81,8 @@ structure UdpSendAccepted (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg) (f
   events : UdpSendEvents s added
   slot : queue.slot = s.slot
   fifo : queue.fifo = pos
+  /-- It goes behind all that wait on its row. -/
+  last : pos = (history.entries.filter fun e => e.slot = s.slot).length + (pendingAtRow s.slot tagged).length
   holds : queue.Holds s
   state : ∃ q', PublicSourceState mem c₀ facts₀ n u' (history.ordinary ++ run) (history.log.model ++ added.model) q'
     (tagged ++ queue.ordinaryEntry.toList) (history.entries ++ queue.sourceEntry.toList) history.lookups history.refusal
@@ -109,6 +112,10 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
     ∃ run added queue, UdpSendAccepted mem c₀ facts₀ n u' history s es.length tagged run added queue := by
   have error : u'.send_error = u.send_error := by rw [w.fields]
   have cfg := st.body.config
+  have last : es.length = (history.entries.filter fun e => e.slot = s.slot).length + (pendingAtRow s.slot tagged).length := by
+    obtain ⟨_, _, _, tx⟩ := (st.body.fifo s.slot row inside w.read).tx
+    obtain ⟨rfl, -, -⟩ := coldWildcard_view_unique tx.view p.before
+    simpa using tx.sum (fun _ => 1) st.body.ordered st.body.queuedPhase
   -- An entry outside the ordinary run.
   have outside : ∀ (e : PublicSourceEntry) (event : PublicSourceEvent),
       (∀ {old log crossed}, PublicUdpCrossing old log crossed →
@@ -117,7 +124,7 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
       e.QueuedPhase (cfgWithLive c₀ q.live) u.chosen u.send_error → e.Match pay'.val m →
       ∃ run added queue, UdpSendAccepted mem c₀ facts₀ n u' history s es.length tagged run added queue := by
     intro e event quiet holds slot pos phase entry
-    refine ⟨[], [.send s, .source event], .source e, ⟨rfl, rfl, .inl rfl, fun below => ?_⟩, slot, pos, holds, q, ?_⟩
+    refine ⟨[], [.send s, .source event], .source e, ⟨rfl, rfl, .inl rfl, fun below => ?_⟩, slot, pos, last, holds, q, ?_⟩
     · have through := quiet (below.inside (event := .send s) trivial)
       have none_ : PublicUdpLog.model [.send s, .source event] = [] := rfl
       rw [none_]
@@ -217,7 +224,7 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
       have model : PublicUdpLog.model (.send s :: (publicUdpReadySendItems s.packet).map .model) =
           publicUdpReadySendItems s.packet := rfl
       refine ⟨[nativeReadyTake facts₀ c₀ q s.packet], .send s :: (publicUdpReadySendItems s.packet).map .model,
-        .ordinary s.slot es.length s.packet, ⟨rfl, rfl, .inr model, fun below => ?_⟩, rfl, rfl, ⟨rfl, rfl, rfl, check, zero⟩,
+        .ordinary s.slot es.length s.packet, ⟨rfl, rfl, .inr model, fun below => ?_⟩, rfl, rfl, last, ⟨rfl, rfl, rfl, check, zero⟩,
         { q with res := udpRunTaken q.res s.packet }, ?_⟩
       · have through := (below.inside (event := .send s) trivial).items (publicUdpReadySendItems s.packet)
           (by simp [publicUdpReadySendItems])

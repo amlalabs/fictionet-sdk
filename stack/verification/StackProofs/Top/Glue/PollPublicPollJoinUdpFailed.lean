@@ -101,11 +101,11 @@ theorem UdpLedger.scanned {mem : memory.Memory UM U P Rows Addr} {n : Usize}
     (refusal : after.refusal = publicSourceRefusalAfter history.refusal drops)
     (sends : after.log.sends = history.log.sends) :
     ∃ accepted' owing', PublicUdpOrdinalAlignment accepted' after tagged' ∧ UdpLedger accepted' ended owing' ∧
-      UdpOrdinaryOwing u' accepted' after.refusal owing' ∧ UdpBootstrapsKept accepted accepted' := by
+      UdpOrdinaryOwing u' accepted' after.refusal owing' ∧ UdpLedgerKept accepted accepted' := by
   -- The slot was looked at and nothing was taken.
   have still : drops = [] → entries' = history.entries → tagged' = tagged → u' = u →
       ∃ accepted' owing', PublicUdpOrdinalAlignment accepted' after tagged' ∧ UdpLedger accepted' ended owing' ∧
-        UdpOrdinaryOwing u' accepted' after.refusal owing' ∧ UdpBootstrapsKept accepted accepted' := by
+        UdpOrdinaryOwing u' accepted' after.refusal owing' ∧ UdpLedgerKept accepted accepted' := by
     rintro rfl rfl rfl rfl
     have same_ : after.refusal = history.refusal := refusal
     refine ⟨_, owing, (aligned.source_frame (·.settled) (fun e => ⟨e.settled_occ, e.settled_pos⟩) entries same_
@@ -136,7 +136,7 @@ theorem UdpLedger.scanned {mem : memory.Memory UM U P Rows Addr} {n : Usize}
           have held := ledger.holds entry (List.mem_iff_getElem?.mpr ⟨_, left.at_⟩) _ place
           cases e <;> exact held)),
         ⟨by rw [filled]; simp, fun _ no => nomatch no⟩,
-        left.bootstraps.trans (UdpBootstrapsKept.set_cleared _ rfl)⟩
+        left.ledgerKept.trans (UdpLedgerKept.set_cleared _ left.left rfl rfl)⟩
     | packet plain split head =>
       have front : publicSourceAt history.entries d.slot 0 = false := by
         rw [← publicSourceOccAt_isSome, ← drop.occ, plain]; rfl
@@ -147,7 +147,7 @@ theorem UdpLedger.scanned {mem : memory.Memory UM U P Rows Addr} {n : Usize}
         (.slot (ledger.queued_free left.at_ left.queued))
       rw [list_set_same left.left, List.append_nil] at moved
       refine ⟨next, some id, next_.of_same rfl (empty.trans clear.symm) rfl, moved,
-        ⟨by rw [empty, frame]; rfl, fun id' here => ?_⟩, left.bootstraps⟩
+        ⟨by rw [empty, frame]; rfl, fun id' here => ?_⟩, left.ledgerKept⟩
       obtain rfl := Option.some.inj here
       have row : d.slot = entry.accepted.slot :=
         (ledger.holds entry (List.mem_iff_getElem?.mpr ⟨_, left.at_⟩) _ place).1
@@ -193,10 +193,11 @@ theorem PublicUdpOn.failed {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Public
       obtain ⟨entry, read, row⟩ := at_.owing.row id here
       exact ⟨_, (List.getElem?_map ..).trans (congrArg _ read), row⟩⟩
     marks at_.state.body.ordered (fun free => (at_.state.body.free free).1) scan tags rfl rfl sends
-  have bootMap : UdpBootstrapsKept accepted (accepted.map (PublicUdpOrdinalEntry.mapPacket fun packet =>
+  have bootMap : UdpLedgerKept accepted (accepted.map (PublicUdpOrdinalEntry.mapPacket fun packet =>
       { packet with resolution := packet.resolution.recordFailure token.val })) :=
-    .map accepted fun ⟨_, _, queued, _⟩ t' is_ => by
-      rcases queued with _ | _ | _ <;> exact ⟨t', is_, rfl, .inl rfl⟩
+    .map accepted (fun ⟨_, _, queued, _⟩ t' is_ => by
+      rcases queued with _ | _ | _ <;> exact ⟨t', is_, rfl, .inl rfl⟩) fun ⟨_, _, queued, _⟩ _ => by
+      rcases queued with _ | _ | _ <;> rfl
   refine ⟨after, log ++ added, accepted', ends, owing', q', tagged', {
     run := at_.run.more rfl (.append (first := [retainedFailedV6 token]) (.none rfl)
       (.none (publicSourceRefillEvents_unset drops)))
@@ -220,7 +221,7 @@ theorem PublicUdpOn.failed {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Public
     lookups := ?_
     state := by rw [model]; exact state
     aligned
-    bootstraps := (at_.bootstraps.trans bootMap).trans bootScan
+    ledgerKept := (at_.ledgerKept.trans bootMap).trans bootScan
     noUdpCall := by
       rw [PublicUdpLog.model_append]
       refine List.forall_mem_append.mpr ⟨at_.noUdpCall, fun item hi => ?_⟩

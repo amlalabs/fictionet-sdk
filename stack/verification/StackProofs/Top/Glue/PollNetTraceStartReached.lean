@@ -61,7 +61,7 @@ theorem publicUdpStart_of_new {state : p.State} (start : PublicNetStart p state)
       reached := by
         intro m cfgEq factsEq rowsEq historyEq accepted ended
         refine ⟨?_, ?_, ?_, udpRoomsMade_of_new p.storage.udpLayer.rows p.storage.udpEntries start.udpNew
-          start.socketsNew⟩
+          start.socketsNew, by rw [accepted]; exact fun _ => rfl⟩
         · rw [cfgEq, factsEq, rowsEq, historyEq, accepted]
           exact rows.carrier occupied ⟨rfl, rfl⟩
         · rw [cfgEq, factsEq, rowsEq, historyEq, accepted]

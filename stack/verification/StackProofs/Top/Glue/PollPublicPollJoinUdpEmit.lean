@@ -88,7 +88,7 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
       PublicSourceHistory.next], rfl, rfl, rfl, fun {old l crossed} _ crossing => ?_,
       .cons ⟨_, gone, .sent (e.asked_send (source_sends carried.ledger.holds read source) asked ready) sameIp
         (datagram ▸ emitted.encodes)⟩ .nil, ?_,
-      UdpBootstrapsKept.sourceHeadLeft accepted e.slot, fun _ h => by rcases e with _ | _ | _ <;> cases h⟩
+      .of_head_left size' gone (fun j _ => get j) read fun _ => head ▸ PublicUdpOrdinalEntry.place_source source, fun _ h => by rcases e with _ | _ | _ <;> cases h⟩
     · have whole := (crossing.inside (event := .source (e.selectEvent (e.sendSource u))) (by rcases e with _ | _ | _ <;> exact ⟨rfl, rfl, rfl⟩)).wrote
         (e.emit_wrote u wire.val) (asked.asks ready) (length.trans payload.symm)
       rwa [List.append_assoc] at whole
@@ -99,7 +99,7 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
         rw [same_]; exact logged
       · rcases e with _ | _ | _ <;> simpa [after, PublicSourceHistory.entrySent, PublicSourceHistory.next, PublicUdpLog.model,
           List.filterMap_append] using state
-  · obtain ⟨emitted, _, state, id, entry, next', read, place, _, aligned, gone, size', others⟩ :=
+  · obtain ⟨emitted, _, state, id, entry, next', read, place, prior, aligned, gone, size', others⟩ :=
       publicSource_emit_ordinary_retires_ordinal storage sendFacts at_.aligned at_.noRefusal at_.state ordinary ready
         selected size run
     obtain ⟨some_, _, request⟩ := ordinary_holds carried.ledger.holds read place
@@ -122,7 +122,7 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
       fun {old l crossed} _ crossing =>
       crossing.model (PublicUdpHistoryItem.layerEvent (.down (.unit unit.requested wire.val))) nofun,
       .cons ⟨_, gone, ordinary_shown ready selected held emitted.encodes⟩ .nil, ?_,
-      UdpBootstrapsKept.of_head_left size' gone others,
+      .of_head_left size' gone others read fun order => order.first_ordinary at_.aligned ordinary read place prior,
       by simp [(publicLayerLog_model _).1, PublicUdpHistoryItem.layerEvent, UdpUserEvent]⟩
     refine ⟨ledger, ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩, ?_, _, _, state, aligned⟩
     have logged := carried.logged.settled.left u.chosen

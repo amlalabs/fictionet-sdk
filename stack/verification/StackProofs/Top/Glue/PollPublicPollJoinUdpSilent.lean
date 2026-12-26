@@ -53,7 +53,7 @@ theorem PublicUdpAt.silent {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pub
     aligned := (at_.aligned.source_frame (after := after) f keeps rfl rfl (by
       change PublicUdpLog.sends (next.log ++ added) = _
       rw [PublicUdpLog.sends_append, sends, List.append_nil])).1
-    bootstraps := at_.bootstraps.trans (.mapSource accepted keepsBoot)
+    ledgerKept := at_.ledgerKept.trans (.mapSource accepted keepsBoot)
     noUdpCall := by rw [PublicUdpLog.model_append, model, List.append_nil]; exact at_.noUdpCall }
 
 end StackGlue.Poll
