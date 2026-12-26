@@ -86,8 +86,7 @@ structure OpenLayerLive
       ipUpRouted joined.upper.first_number joined.upper.second_number
       g₂ h₂ g₃ h₃ g₄ h₄ H
 
-/-- Concrete native-point live invariants needed by `PollLowerLive`,
-`PollTcpReadyLive`, and `PollUdpAfterLower`.
+/-- Concrete native-point live invariants needed by `PollLowerLive` and `PollTcpReadyLive`.
 Explicitly separates RFC reach + row agreement (`linkLive`, `ipLive`, `tcpLive`
 on native `sockets.tcp.host`, `udpLive`, `ethCoherent`, `ipInv`, `retryCalls`)
 from scheduler-local `StackDriven.Own` (`link_due`, `link_clock`, `ip_clock`). -/

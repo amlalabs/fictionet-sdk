@@ -11,7 +11,7 @@ the layer's log is one its rules allow, and it reads as what passed at the layer
 the text's at the settings the network was made with.
 
 NOT here: the rest of `Crossed.lower` (Link's log and what Link and IP handed each other) and
-`Crossed.datagrams`. `Crossed.upper` is in CrossedUpperRun.lean. -/
+`Crossed.datagrams`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack Machines Machines.Calls
 

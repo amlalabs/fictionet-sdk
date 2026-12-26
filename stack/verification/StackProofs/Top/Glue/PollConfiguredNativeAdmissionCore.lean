@@ -3,13 +3,12 @@ import StackProofs.Top.Glue.PollEntryIpRecoveredPoll
 import StackProofs.Top.Glue.PollUdpConfiguredSync
 import StackProofs.Top.Glue.PollEntryAddressedConfig
 
-/-! # Native admitted configuration batch laws and staged prefix preservation
+/-! # Native configuration batch laws and the staged invariant
 
 Replaces the three unrestricted single-call configuration premises
 (`LinkRoutesStep`, `IpRoutesStep`, and `UdpSyncStep`) with the actual whole-batch
 native laws for `Stack.configure`, `Stack.set_acquiring4`, and
-`InterfaceOf.sync_sockets_slow`, and carries the resulting staged outer chain
-invariant through every native step of `pollBeforeEgress`:
+`InterfaceOf.sync_sockets_slow`:
 1. `IpConfigureCommitStep`: whole committed `Stack.configure = ok (true, out)`
    on IP (instantiated directly by `IpRecoveredPollRel.configure`).
 2. `StagedUdpSyncBatchStep`: whole native `InterfaceOf.sync_sockets_slow` on
@@ -21,9 +20,7 @@ invariant through every native step of `pollBeforeEgress`:
    (instantiated both trivially for direct Links and via `LinkClockRel c₀` for
    IPv6-capable Ethernet Links).
 4. `StagedOuter`: uniform outer invariant across aligned and clock-lagged Link
-   states, preserved through `advance_time`, `routes_due`, `sync_sockets_slow`,
-   `prepare_sockets_bootstrap`, `Stack.set_acquiring4`, `receive_frames`, and
-   `pull_phase` (`poll_before_egress_native_admitted`). -/
+   states. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link fictionet_layer_ip

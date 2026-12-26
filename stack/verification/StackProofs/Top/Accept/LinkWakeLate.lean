@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollWakeLinkLate
 
 `link_wake_late`: when a timer of Neighbor Discovery is late at `t` by the records (`NdLate`, no frame refused), Link's
 wake is at `t` or before. This is what `WakesFor.late` asks of Link. The records leave out the ticks Link's log starts
-with. That Link was never told of a deferral is `PublicTrace.never_deferred`. -/
+with. The theorem assumes Link was never told of a deferral. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Rfc LinkLayerForm
