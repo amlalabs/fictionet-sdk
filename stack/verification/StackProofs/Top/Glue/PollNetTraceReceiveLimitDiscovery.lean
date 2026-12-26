@@ -11,46 +11,18 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private theorem unbounded_owe_up {link out : ArrayLink} {item : OwedUp} {queued : Bool}
-    (run : Link.owe_up Mem link item = ok (queued, out)) :
-    Link.owe_up Mem (unboundedReceive link) item = ok (queued, unboundedReceive out) ∧
-      out.receive_limit = link.receive_limit := by
-  have atLimit (limit : Usize) :
-      Link.owe_up Mem (ReceiveLimit.withLimit limit link) item =
-        (ReceiveLimit.oweUpN Mem (ReceiveLimit.withLimit 0#usize link) item >>=
-          fun r => ok (ReceiveLimit.limitSnd limit r)) := by
-    cases link
-    exact ReceiveLimit.oweUp_limit ..
-  have native := atLimit link.receive_limit
-  rw [show ReceiveLimit.withLimit link.receive_limit link = link from rfl, run] at native
-  obtain ⟨⟨_, _⟩, normalized, same⟩ := Library.bind_ok_inv native.symm
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj same
-  change Link.owe_up Mem (ReceiveLimit.withLimit core.num.Usize.MAX link) item = _ ∧ _
-  rw [atLimit, normalized, bind_tc_eq, Std.bind_ok]
-  exact ⟨rfl, rfl⟩
-
 theorem unbounded_receive_found_duplicate {link out : ArrayLink} {slot : Usize}
     (run : discovery.Link.found_duplicate Mem link slot = ok out) :
     discovery.Link.found_duplicate Mem (unboundedReceive link) slot = ok (unboundedReceive out) ∧
       out.receive_limit = link.receive_limit := by
-  unfold discovery.Link.found_duplicate at run ⊢
-  have same : (unboundedReceive link).nd = link.nd := rfl
-  rw [same]
-  iterate 2
-    obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
-    rw [read, Std.bind_ok]
-  iterate 4
-    obtain ⟨⟨_, _⟩, opened, run⟩ := Library.bind_ok_inv run
-    rw [opened, Std.bind_ok]
-    simp only [Std.uncurry_apply_pair] at run ⊢
-  obtain ⟨_, updated, run⟩ := Library.bind_ok_inv run
-  rw [updated, Std.bind_ok]
-  obtain ⟨⟨_, _⟩, queued, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  obtain rfl := (Library.ok_inj run).symm
-  obtain ⟨written, limit⟩ := unbounded_owe_up queued
-  erw [written, Std.bind_ok]
-  exact ⟨rfl, limit⟩
+  have kept : ReceiveLimit.Kept (fun link : ArrayLink =>
+      discovery.Link.found_duplicate Mem link slot) :=
+    ReceiveLimit.kept_of_free
+      (call := fun link => discovery.Link.found_duplicate Mem link slot)
+      (callN := fun link => LinkReceiveLimit.foundDuplicateN Mem link slot)
+      (by rintro ⟨⟩ limit; exact LinkReceiveLimit.foundDuplicate_limit ..)
+  obtain ⟨projected, same⟩ := kept run
+  exact ⟨projected core.num.Usize.MAX, same⟩
 
 /-- The direct neighbour-table update used by advertisements and redirects. -/
 def ReceivePolicyApplySix : Prop :=
@@ -66,8 +38,8 @@ theorem unbounded_receive_apply_six : ReceivePolicyApplySix := by
       discovery.Link.apply6 Mem link now target entry actions confirmed) :=
     ReceiveLimit.kept_of_free
       (call := fun link => discovery.Link.apply6 Mem link now target entry actions confirmed)
-      (callN := fun link => ReceiveLimit.apply6N Mem link now target entry actions confirmed)
-      (by rintro ⟨⟩ limit; exact ReceiveLimit.apply6_limit ..)
+      (callN := fun link => LinkReceiveLimit.apply6N Mem link now target entry actions confirmed)
+      (by rintro ⟨⟩ limit; exact LinkReceiveLimit.apply6_limit ..)
   obtain ⟨projected, same⟩ := kept run
   exact ⟨projected core.num.Usize.MAX, same⟩
 
@@ -230,7 +202,7 @@ theorem unbounded_receive_discovery
             obtain ⟨_, accepted, run⟩ := Library.bind_ok_inv run
             obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
             obtain ⟨projected, same⟩ := LinkReceiveLimit.unboundedReceive_router_advertised accepted
-            rw [projected, Std.bind_ok]
+            erw [projected, Std.bind_ok]
             exact ⟨rfl, same.trans before⟩
           case NeighborSolicitation =>
             obtain ⟨_, accepted, run⟩ := Library.bind_ok_inv run
