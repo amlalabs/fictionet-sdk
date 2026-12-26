@@ -520,8 +520,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     }
 
     /// What `egress_until_blocked` answers when the device took no frame. TCP
-    /// may have connections that this poll did not ask, and the text they hold
-    /// back waits from here.
+    /// may have connections that this poll did not ask: the text they hold
+    /// back waits from here, and every timer due runs all the same.
     #[cold]
     #[inline(never)]
     fn full<TM: TcpMemory, UM: UdpMemory>(
@@ -532,6 +532,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         let now = self.stack.last_now();
         if socket_set.tcp.egress_due(now) {
             socket_set.tcp.host.held_text_waits(now);
+            socket_set.tcp.host.run_timers(now);
         }
         (changed, false)
     }
