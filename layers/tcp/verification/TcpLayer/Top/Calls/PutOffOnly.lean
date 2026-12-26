@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Late.PutOffOnly
 import TcpLayer.Lemmas.NoHangs.Fixed.ChooseKeeps
+import TcpLayer.Lemmas.NoHangs.Keeps
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Tos
 import TcpLayer.Lemmas.Timers.ColdReset.ChooseLenResetFacts
 import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
@@ -115,8 +116,10 @@ theorem PutOffOnly.deferred (laws : TcpStorageLaws mem) (put : PutOffOnly mem t 
     ((TcpEffect.Tcp.layer_deferred_eq mem s now).symm.trans run)
 
 /-- **The layers below take segments again:** nothing is put off. -/
-theorem PutOffOnly.unblocked (run : (tcpTakes mem).LayerInst.unblocked s = ok s') : PutOffOnly mem t Q s' :=
-  .none_ (TcpEffect.Tcp.layer_unblocked_free run)
+theorem PutOffOnly.unblocked (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {t' : Nat}
+    {Q' : fictionet_proto_tcp.segment.Network → U8 → Prop} (run : (tcpTakes mem).LayerInst.unblocked s = ok s') :
+    PutOffOnly mem t' Q' s' :=
+  .none_ (put.kept (unblocked_kept laws put.counted run)).counted (TcpEffect.Tcp.layer_unblocked_free run)
 
 /-- **The reading.** `Q` holds of a row that was put off at `t`. -/
 theorem PutOffOnly.row {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

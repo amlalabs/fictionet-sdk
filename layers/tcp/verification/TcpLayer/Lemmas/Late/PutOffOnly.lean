@@ -60,7 +60,7 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
       obtain rfl := Library.ok_inj or_
       obtain rfl := Library.ok_inj run
       obtain ⟨owed, first, rfl, rfl⟩ := asks
-      exact ⟨fun _ now_ _ _ => still now_, fun _ _ => ⟨owed, first, holds⟩⟩
+      exact ⟨put.counted, fun _ now_ _ _ => still now_, fun _ _ => ⟨owed, first, holds⟩⟩
     · obtain ⟨⟨_, taken⟩, take, run⟩ := Library.bind_ok_inv run
       obtain rfl := Library.ok_inj run
       have stepped : HostKept mem s { s with clock := TcpLayerStepClock.effNow s now } :=
@@ -100,7 +100,7 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
       rw [owed_after_row] at on
       exact put.reset on (time (mask_of_owed on) ▸ now_)
     split at run <;> (obtain rfl := Library.ok_inj run
-                      exact ⟨fun _ => rows, fun on now_ => reset now_ on⟩)
+                      exact ⟨put.counted.imp fun _ => (tables ▸ count_some laws edit _).trans, fun _ => rows, fun on now_ => reset now_ on⟩)
 
 /-- A row that is read is in its place. -/
 theorem slot_of_read {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

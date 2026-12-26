@@ -40,10 +40,6 @@ theorem learned (put : PutOffOnly mem t Q s) {lesson} (run : (TcpLayerTopJoin.tc
 variable (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s)
 include laws put
 
-/-- The layers below take segments again. -/
-theorem let_go {t' Q'} (run : (tcpTakes mem).LayerInst.unblocked s = ok s') : PutOffOnly mem t' Q' s' :=
-  .none_ (put.kept (unblocked_kept laws put.counted run)).counted (TcpEffect.Tcp.layer_unblocked_free run)
-
 theorem arrive {below answer} (run : (tcpTakes mem).arrive s now below = ok (answer, s')) : PutOffOnly mem t Q s' :=
   put.kept (arrive_kept laws run (.refl _))
 
@@ -123,7 +119,6 @@ theorem call {config key cookieKey deviceMtu l h question answer}
   obtain ⟨_, _, base, _⟩ := rel
   exact put.kept (settle_call_kept base run)
 
-#print axioms let_go
 #print axioms arrive
 #print axioms pull
 #print axioms settle
