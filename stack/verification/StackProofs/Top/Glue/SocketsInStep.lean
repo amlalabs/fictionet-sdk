@@ -100,7 +100,10 @@ theorem ReceiveUpperRun.keeps_config_gen (run : ReceiveUpperRun (socketUpper tcp
   induction run with
   | same => rfl
   | unblock run => exact unblocked_keeps_config_gen run
-  | arrive run => sorry
+  | arrive run =>
+    change sockets.SocketSet.Insts.Fictionet_stackUpper.arrive tcp udp _ _ _ = _ at run
+    unfold sockets.SocketSet.Insts.Fictionet_stackUpper.arrive at run
+    each_end run
   | learn run =>
     change sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken tcp udp _ = _ at run
     unfold sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken at run
