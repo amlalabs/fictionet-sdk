@@ -210,7 +210,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       (q.nd.passesRouter c.resolutionOwedUp a ev = true → (q.nd.passedNud c t a ev).DefaultRouter router) ∧
       q' = { q.at t with nd := { q.nd.afterNud c t a ev router with missedDeadline := m } }
   | .resolve t a, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
-      q.nd.cache a = none ∧ ¬ q.nd.CoolingDown a t ∧ q.nd.resolutionSerial < 2 ^ 64 - 1 ∧
+      q.nd.cache a = none ∧ ¬ q.nd.CoolingDown a t ∧ Up.unreachable a.toList ∉ q.nd.owedUp ∧
       isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false ∧
       ∃ m, missedAt c q.nd t m ∧
       let r := nudStep none (.send (q.nd.routers a).isSome)

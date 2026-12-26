@@ -220,8 +220,6 @@ structure NdState where
   since : Ip6 → Nat
   /-- Solicitations sent for each entry in its present state. -/
   sent : Ip6 → Nat
-  /-- Next unused IPv6 resolution token. At the limit, no new episode can start. -/
-  resolutionSerial : Nat := 1
   /-- The interface's addresses. -/
   own : List OwnAddress
   /-- When each address was installed: its test's start and the join of
@@ -414,8 +412,6 @@ def NdState.setEntry (n : NdState) (t : Nat) (a : Ip6) (e : Option Entry) (confi
     since := fun x => if x = a ∧ (moved || confirmed) = true then t else n.since x
     sent := fun x => if x = a ∧ moved = true then 0 else n.sent x
     lost := fun x => if x = a ∧ (moved && e.isNone) = true then (n.nsTimes a).getLast? else n.lost x
-    resolutionSerial :=
-      if moved && keepM then min (2 ^ 64 - 1) (n.resolutionSerial + 1) else n.resolutionSerial
     owedNs := n.owedNs.filter fun p =>
       if p.1 = a then (p.2 == .multicastNs && keepM) || (p.2 == .unicastNs && keepU) else true }
 

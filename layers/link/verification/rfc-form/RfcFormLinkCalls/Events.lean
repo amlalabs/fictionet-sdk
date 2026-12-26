@@ -115,7 +115,10 @@ inductive Ev where
   the host selects after when the timer fails the address resolution of a
   listed router (`NdState.passesRouter`). -/
   | nud (t : Nat) (a : Ip6) (ev : Event) (router : Option Ip6 := none)
-  /-- Address resolution for `a` starts at `t`. -/
+  /-- Address resolution for `a` starts at `t`. None starts while IP has yet to be told that the one before failed: "The
+  sender MUST return ICMP destination unreachable indications with code 3 (Address Unreachable) for each packet queued
+  awaiting address resolution" (RFC 4861 section 7.2.2). IP knows a failure by its address alone, so it would take one
+  told later for that of the packets that wait for the new resolution. -/
   | resolve (t : Nat) (a : Ip6)
   /-- IP's send of an IPv6 datagram to the next hop `hop`, as the frame `w`, at `t`. -/
   | send6 (t : Nat) (f : StackBoundary.Frame) (hop : Ip6) (r : Request) (w : Bytes)
@@ -188,8 +191,7 @@ def State.ArpRetriesExhausted (q : State) (nextHop : Bytes) : Prop :=
 
 /-- Whether the link may refuse a SEND of `bytes` octets to `nextHop` with
 `f` under RFC 894, RFC 826, RFC 2464 section 2, RFC 4291 sections 2.5.2 and
-2.5.3, and RFC 4861 section 7.2.2. Exhausting the local token supply
-is a local network error for an IPv6 hop that requires a new episode. -/
+2.5.3, and RFC 4861 section 7.2.2. -/
 def SendRefusable (c : Config) (q : State) (nextHop : List UInt8) (bytes : Nat)
     (f : StackBoundary.SendRefusal) : Prop :=
   (f = .tooLarge ∧
@@ -207,8 +209,7 @@ def SendRefusable (c : Config) (q : State) (nextHop : List UInt8) (bytes : Nat)
         | none => true) ∧
        (((¬ ∃ a, q.nd.assigned a = true) ∧
          (¬ ∃ o ∈ q.nd.own, ∃ d, o.status = .tentative d)) ∨
-        (q.nd.cache hop = none ∧
-          (q.nd.CoolingDown hop q.arp.clock ∨ (c.bareIp = false ∧ q.nd.resolutionSerial = 2 ^ 64 - 1)))))))
+        (q.nd.cache hop = none ∧ q.nd.CoolingDown hop q.arp.clock)))))
 
 /-- The state at a timed event at `t`: the clock moved to `t`. -/
 def State.at (q : State) (t : Nat) : State := { q with arp := { q.arp with clock := t } }
