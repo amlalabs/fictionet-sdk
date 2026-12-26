@@ -4,6 +4,7 @@ import LinkLayer.Lemmas.Nd.Bridge.Base.TimersQuiet
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Top.Called
 import LinkLayer.Top.LookupOwed
+import LinkLayer.Top.PulledUp
 import LinkLayer.Top.TellsNone
 import LinkLayer.Top.WantRetry
 
@@ -254,37 +255,13 @@ private theorem owed_pulled (timed : ∀ timed swept, Swept Mem a now timed swep
     · exact Library.ok_inj arp ▸ rests
   cases (pull_owed_effect Mem _ _ _ _).mp run with
   | nothing passes => exact swept passes
-  | @up _ mid _ _ _ capacity start used passes _ _ places next count retry =>
+  | up =>
+    obtain ⟨_, _, _, popped, passes, -, took, tells, -⟩ := pull_owed_up run
     have rests := swept passes
-    obtain rfl := Library.ok_inj ((up_capacity_spec mid).symm.trans places)
-    obtain ⟨_, ran, value⟩ := after_spec mid.owed_up_start 32#usize rests.ready.owed_up_start (by scalar_tac)
-    obtain rfl := Library.ok_inj (next.symm.trans ran)
-    have popped : TestsRest now owed { mid with owed_up_start := start, owed_up_len := used } := by
-      refine ⟨{ rests.ready with owed_up_start := ?_, owed_up_len := ?_ }, rests.tested, fun address told =>
-        rests.told address ?_⟩
-      · change start.val < 32
-        rw [value]
-        exact Nat.mod_lt _ (by decide)
-      · have := rests.ready.owed_up_len
-        change used.val ≤ 32
-        omega
-      · unfold AssignedOwed toldUp at told ⊢
-        rw [← count, ringElems_pop _ _ _ _ (by decide)]
-        dsimp only at told
-        rw [value] at told
-        exact .tail _ told
-    cases media : mid.medium with
-    | Ip =>
-      rw [retryAfterPop_bare Mem media (by rfl)] at retry
-      exact Library.ok_inj retry ▸ popped
-    | Ethernet =>
-      rw [retryAfterPop_ethernet Mem media (by rfl)] at retry
-      split at retry
-      · obtain ⟨_, -, retry⟩ := Library.bind_ok_inv retry
-        split at retry
-        · exact popped.step (.owe_parameters retry)
-        · exact Library.ok_inj retry ▸ popped
-      · exact Library.ok_inj retry ▸ popped
+    obtain ⟨parts, told, ready⟩ := took rests.ready
+    refine TestsRest.step ⟨ready, ?_, fun address owed => rests.told address ?_⟩ tells
+    · rw [parts]; exact rests.tested
+    · exact show _ ∈ toldUp _ from told ▸ .tail _ owed
 
 /-- **A `pull` leaves no test over at its time.** The clock of the link may be behind the one its rules have. -/
 theorem of_pull {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {clock : U64} (ready : LinkReady a)

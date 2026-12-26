@@ -72,18 +72,20 @@ theorem wake_put_off {f : StackBoundary.Frame} {more : List StackBoundary.Frame}
       scalar_tac
     · exact (never run).elim
 
-/-- An IPv4 hop is known by its octets. -/
-theorem addrOf_v4_eq {to_ : fictionet_core.addresses.Address} {hop : Std.Array U8 4#usize}
-    (same : addrOf to_ = addrOf (.V4 hop)) : to_ = .V4 hop := by
+/-- A hop is known by its octets. -/
+theorem addrOf_inj {a b : fictionet_core.addresses.Address} (same : addrOf a = addrOf b) : a = b := by
   have octet : Function.Injective fun x : U8 => UInt8.ofBitVec x.bv := fun x y same => by
     cases x; cases y; simpa using same
-  cases to_ with
-  | V4 octets =>
-    have same : octets.val.map _ = hop.val.map _ := same
-    exact congrArg _ (Std.Array.ext _ _ (List.map_injective_iff.mpr octet same))
-  | V6 octets =>
-    have length := congrArg List.length same
-    simp [addrOf] at length
+  have length := congrArg List.length same
+  cases a <;> cases b <;> simp [addrOf] at length
+  all_goals exact congrArg _ (Std.Array.ext _ _ (List.map_injective_iff.mpr octet same))
+
+/-- An IPv6 hop whose first octet is not `ff` is no group. -/
+theorem no_group6 {hop : Std.Array U8 16#usize} (single : hop.val[0]'(by simp) ≠ 255#u8) :
+    multicast6 (addrOf (.V6 hop)) = false := by
+  unfold multicast6 addrOf
+  rw [byteAt_wire hop.val 0 (by simp)]
+  exact beq_eq_false_iff_ne.mpr fun is => single (UScalar.eq_of_val_eq is)
 
 /-- After a call that keeps the deferral or clears it IP waits only as it did before. -/
 theorem _root_.IpLayerMoves.DeferralKept.put_off (kept : DeferralKept ip ip') (put : PutOff ip' t hop) (later : U64) :
@@ -187,6 +189,26 @@ theorem notice_put_off (laws : MemLaws mem) {below : fictionet_interface_packets
   cases below with
   | Packet packet => exact absurd rfl (notice packet)
   | _ => exact timed.2
+
+/-- After the notice that a hop is unreachable IP does not wait for that hop. -/
+theorem unreachable_put_off {failed : fictionet_interface_packets.AddressUnreachable (Slice U8)} {a}
+    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      mem).arrive ip now (.Unreachable failed) = ok (a, ip')) : ¬ PutOff ip' t (addrOf failed.next_hop) := by
+  intro put
+  replace run : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    mem ip now (.Unreachable failed) = ok (a, ip') := run
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive at run
+  rw [Machines.call_time_eq, bind_ok] at run
+  obtain ⟨_, lost, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, next, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  obtain ⟨_, -, rfl⟩ := IpLayerDropTo.unreachable_ran lost
+  obtain ⟨_, _, waits, same, -⟩ := (lower_progress_put_off next put).1
+  replace waits : (if ip.retry.any (fun wait => decide (addrOf wait.1 = addrOf failed.next_hop)) then none else ip.retry) =
+    some _ := waits
+  split at waits
+  · cases waits
+  · next other => exact other (by simp [waits, same])
 
 /-! ### Calls that keep `NoWait` -/
 

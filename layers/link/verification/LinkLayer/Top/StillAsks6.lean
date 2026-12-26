@@ -352,14 +352,15 @@ private theorem evicted (ready : LinkReady a) (step : Apply6Evict Mem a true bef
 theorem opened (clock : a.now = now) (distinct : CacheNodup a) (ready : LinkReady a) (some_ : other ≠ 0#u128)
     (absent : ∀ row ∈ a.nd.cache.val, row.address ≠ other) (looks : en.reach = .Incomplete)
     (step : Apply6Place Mem a now other en actions .No true place sl before s2 same since deadline sent
-      spaced b) : WaitsAt now b other t := by
+      spaced b) : WaitsAt now b other t ∧ RowOpen6 b other := by
   have tells := (TellsNone.evicted step.evict).trans (.placed step)
   obtain ⟨cache, -⟩ := evicted ready step.evict
   obtain ⟨new, w, named, entry, live, -⟩ := LinkDriven.placed step cache (by simp [apply6Restamp, apply6Moved])
   have write := cache ▸ w.write
-  refine ⟨cacheNodup_set_fresh distinct write fun _ _ _ row read => named ▸ absent row (List.mem_of_getElem? read),
-    tells.kept.ready ready, tells.kept.clock.trans clock, fun _ =>
-    .inr (.inl ⟨some_, new, w.write ▸ List.mem_set (List.getElem?_eq_some_iff.mp w.read).1 new, ⟨entry ▸ looks, live⟩, named⟩)⟩
+  have row : RowOpen6 b other :=
+    ⟨some_, new, w.write ▸ List.mem_set (List.getElem?_eq_some_iff.mp w.read).1 new, ⟨entry ▸ looks, live⟩, named⟩
+  exact ⟨⟨cacheNodup_set_fresh distinct write fun _ _ _ row read => named ▸ absent row (List.mem_of_getElem? read),
+    tells.kept.ready ready, tells.kept.clock.trans clock, fun _ => .inr (.inl row)⟩, row⟩
 
 /-- A new lookup that takes the place of another leaves the notice of that one. Only the lookup of a router takes the place
 of another lookup. -/

@@ -2,6 +2,7 @@ import LinkLayer.Lemmas.Arp.Clock
 import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Top.Hardware
 import LinkLayer.Top.NoPlace
+import LinkLayer.Top.PulledUp
 import LinkLayer.Top.ReceiveLimit
 import LinkLayer.Top.StillAsks6
 import LinkLayer.Top.WantRetry
@@ -10,7 +11,8 @@ import LinkLayer.Top.WantRetry
 
 `LookupsKept a b`: what waits for a lookup at `a` waits for it at `b`, and the directed broadcasts, whose addresses
 are never looked up, and the medium, are the same. Every call but a new list of broadcasts keeps the lookups but one that
-reads an ARP packet, and a pull that hands IP a notice: that one keeps the waits (`WaitsUntil.pull`). -/
+reads an ARP packet, and a pull that hands IP a notice: that one keeps the waits (`WaitsUntil.pull`), but for an IPv6 hop that
+the notice ends (`WaitsUntil6.pull`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkEffect LinkLayerArp LinkLayerReady LinkLayerState
@@ -44,6 +46,26 @@ structure LookupsKept (a b : ArrayLink) : Prop where
 theorem WaitsUntil.pull {answer} (waits : WaitsUntil a address t) (ran : linkTakes.pull a now = ok (answer, b)) :
     WaitsUntil b address t :=
   pull_preserves waitsKeeper waits ran
+
+/-- A pull that hands up a notice keeps the wait for an IPv6 hop, or the notice is that this hop is unreachable. -/
+theorem WaitsUntil6.pull {hop : Std.Array U8 16#usize} {up} (waits : WaitsUntil6 a (core.num.U128.from_be_bytes hop) t)
+    (ran : linkTakes.pull a now = ok (.Up up, b)) :
+    WaitsUntil6 b (core.num.U128.from_be_bytes hop) t ∨ ∃ failed, up = .Unreachable failed ∧ failed.next_hop = .V6 hop := by
+  by_cases quiet : Quiet a now
+  · exact nomatch (Library.ok_pair_inj ((pull_quiet Mem quiet).symm.trans ran)).1
+  obtain ⟨_, _, item, popped, passes, rfl, took, tells, cache, routers⟩ := pull_owed_up ((pull_busy Mem quiet).symm.trans ran)
+  have swept := (swept_advanced waitsUntil6Keeper waits passes).holds
+  obtain ⟨parts, told, ready⟩ := took swept.ready
+  by_cases failed : item = .Unreachable (core.num.U128.from_be_bytes hop)
+  · subst failed
+    exact .inr ⟨_, rfl, congrArg _ (AddressOctets.u128_from_be_bytes_inj _ _ (AddressOctets.u128_from_to _))⟩
+  have kept : WaitsUntil6 popped _ t := ⟨by rw [parts]; exact swept.distinct, ready, fun le => by
+    rw [parts] at le ⊢
+    refine (swept.waits le).imp (fun owed => ?_) (.imp id (.imp (·.same rfl) (·.kept le_rfl rfl rfl rfl fun _ => .inl)))
+    have owed : _ ∈ toldUp _ := owed
+    rw [told] at owed
+    exact parts ▸ (List.mem_cons.mp owed).resolve_left (Ne.symm failed)⟩
+  exact .inl (kept.at_.unread tells cache routers).until
 
 /-- What a pull hands up is a notice, never a packet. -/
 theorem pull_no_packet {up : fictionet_interface_packets.ToIp (Slice U8)} (ran : linkTakes.pull a now = ok (.Up up, b)) :

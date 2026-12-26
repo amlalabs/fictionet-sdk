@@ -1,4 +1,5 @@
 import LinkLayer.Top.Called.NeverDeferred
+import LinkLayer.Top.LooksUp6
 import LinkLayer.Top.WaitsAfterPrepare
 import LinkLayer.Top.ClockBound
 import StackProofs.Top.Glue.PollLowerCrossed
@@ -40,19 +41,26 @@ private theorem start {there link headed waiting next : StackDriven.LinkState}
   have put {t hop} := deferred_for_put_off (t := t) (hop := hop) StackDriven.ipMem_laws ready kept
   have linkRelated := related.prepare idle
   have medium := linkRelated.medium.symm.trans (later_ethernet later)
-  refine ⟨(put (t := now) (hop := [])).1, fun _ => medium, fun hop t waits => ?_⟩
-  obtain ⟨to_, until_⟩ := put.2.mp waits
-  have headedRelated := linkRelated.header later
+  have headed := (linkRelated.header later).ethernet medium
   have never := called.never_deferred
   subst clock
-  obtain ⟨timed, untimed⟩ := asked_waits called never ((related.ethernet medium).idle idle (by simp [never]) low) low le_rfl
-    (addrOf_v4_eq to_) later wanted again (headedRelated.ethernet medium)
-    ((headedRelated.want (want_of_want_retry _ wanted)).ethernet medium)
-  rcases chosen with rfl | ⟨is, wake, wakes, rfl⟩
-  · cases retry with
-    | At w => exact .inl (timed w rfl t (until_ w rfl))
-    | OnLowerProgress => exact .inr ⟨(untimed rfl).1, fun _ => put.2.mpr ⟨to_, nofun⟩⟩
-  · exact .inl ((untimed is).2 wake wakes t (until_ wake rfl))
+  have rests := (related.ethernet medium).idle idle (by simp [never]) low
+  refine ⟨(put (t := link.now) (hop := [])).1, fun _ => medium, fun hop t waits => ?_, fun waits => ?_, fun hop t small waits => ?_⟩
+  all_goals obtain ⟨to_, until_⟩ := put.2.mp waits
+  · obtain ⟨timed, untimed⟩ := asked_waits called never rests low le_rfl (addrOf_inj to_) later wanted again headed
+      (((linkRelated.header later).want (want_of_want_retry _ wanted)).ethernet medium)
+    rcases chosen with rfl | ⟨is, wake, wakes, rfl⟩
+    · cases retry with
+      | At w => exact .inl (timed w rfl t (until_ w rfl))
+      | OnLowerProgress => exact .inr ⟨(untimed rfl).1, fun _ => put.2.mpr ⟨to_, nofun⟩⟩
+    · exact .inl ((untimed is).2 wake wakes t (until_ wake rfl))
+  · exact no_group6 (later_no_group (addrOf_inj to_) later)
+  · obtain ⟨timed, untimed⟩ := called.asked_waits6 never rests (addrOf_inj to_) later wanted again headed
+    rcases chosen with rfl | ⟨is, wake, wakes, rfl⟩
+    · cases retry with
+      | At w => exact .inl (timed w rfl t (until_ w rfl))
+      | OnLowerProgress => exact (untimed rfl).1.symm.imp (· t small) (⟨·, fun _ => put.2.mpr ⟨to_, nofun⟩⟩)
+    · exact .inl ((untimed is).2 wake wakes t (until_ wake rfl))
 
 /-- Preparing the next frame of Link or IP. -/
 private theorem prepared {there : StackDriven.LinkState} (held : PutOffWaits b.medium s.link s.ip)
@@ -106,6 +114,7 @@ theorem _root_.StackGlue.Poll.PutOffHeld.lower_step {i : p.Iface} {m : PublicMod
   | link ran _ _ _ emitted _ progress _ _ same =>
     exact (prepared ran).imp same.trans fun held =>
       (held.link (.emit emitted)).timed (.lower_progress progress) (lower_progress_put_off progress) id
+        fun _ => id
   | ip ran _ _ _ emitted _ wrapped _ _ _ _ same =>
     exact (prepared ran).imp same.trans fun held => (held.ip (.emit emitted)).link (.wrap wrapped)
 

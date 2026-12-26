@@ -144,7 +144,8 @@ private theorem want_looks_up (eth : EthernetAt a) (same : now.val ≤ a.now.val
       have warm : cold = false := Bool.eq_false_iff.mpr fun is => Bool.false_ne_true (cools.mpr (coolsAt.mp is))
       exact ⟨⟨single, warm ▸ readAt, addressed, unheld⟩, ran⟩
 
-private theorem plainWake_val (frames : b.owed_len = 0#usize) (notices : b.owed_up_len.val = 0) :
+/-- With nothing queued, Link wakes for the timers alone. -/
+theorem plainWake_val (frames : b.owed_len = 0#usize) (notices : b.owed_up_len.val = 0) :
     (plainWake b).val = min b.arp_due.val b.due.val := by
   have none_ : b.owed_up_len = 0#usize := UScalar.eq_of_val_eq notices
   unfold plainWake
