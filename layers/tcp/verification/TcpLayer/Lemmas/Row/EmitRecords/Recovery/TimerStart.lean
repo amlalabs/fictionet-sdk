@@ -64,9 +64,13 @@ theorem emit_timer_start (C : EmitRecCtx mem laws config key cookieKey deviceMtu
       (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
       (at_una : s'.built.plan.seq.val = row.send.una.val) :
       startsTimer inc.agreed (entries inc.log) (UInt32.ofNat row'.send.una.val) (.sent tx more) := by
-    change occupies tx.seg _ = true
-    rw [una, ← at_una]
-    exact takes occ
+    refine ⟨?_, ?_⟩
+    · rw [C.htx]
+      exact (TcpLayerTopTimersRowEmitInputs.emit_ports_from_pair _ _ _ _ row s'.built hd.len out out' seg inc.pair
+        C.ready C.hspan ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩ (C.hrm0.pair_eq C.hfour) C.hwr
+        C.hencs).2.2.1.trans C.hplan.1.no_rst
+    · rw [una, ← at_una]
+      exact takes occ
   have idleFirst (occ : 0 < s'.built.plan.text.val ∨
       (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
       (idle : row.send.una.val = row.send.max.val) : s'.built.plan.seq.val = row.send.una.val := by

@@ -24,7 +24,7 @@ def ClosesWindow (a : Agreed) (before : List (Entry Message)) (x : Rx) : Prop :=
 /-- The entry starts, or starts again, the retransmission timer of the segment at `y`. A segment put off
 starts it only when none runs: "if the timer is not running, start it running" (RFC 6298 5.1). -/
 def startsTimer (a : Agreed) (before : List (Entry Message)) (y : UInt32) : Entry Message → Prop
-  | .sent x _ => occupies x.seg y = true
+  | .sent x _ => x.seg.header.flags.rst = false ∧ occupies x.seg y = true
   | .lowerDeferred _ seq _ => seq = y ∧ earliestRtoPosition a before = none
   | .received x _ => acksNew a (proj before) x = true ∨ EchoAtOneSegment a before x ∨ ClosesWindow a before x
   | .timerExpired _ => (earliestRtoPosition a before).isSome = true
