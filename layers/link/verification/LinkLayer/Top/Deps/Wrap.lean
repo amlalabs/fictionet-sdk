@@ -3,6 +3,7 @@ import LinkLayer.Effect.Discovery.ArpKeptNd
 import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.Wrap
+import LinkLayer.Effect.WrapResolved
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -542,15 +543,10 @@ theorem wrap_v6_started {s : ArrayLink} (medium : s.medium = .Ethernet) {rq : fi
     have still : (if callNow now > now1 then callNow now else now1) = now1 := by
       rw [advanced]; split <;> simp_all
     simp only [still]
-  have same : { s with medium := .Ethernet } = s := by rw [← medium]
-  have wrapped := LinkEffect.wrap_to_destination Mem medium (chosen s.now) now out
-  have started := LinkEffect.wrap_to_destination Mem (s := { s with now := now1 }) medium (chosen now1) now out
-  refine started.trans (Eq.trans ?_ wrapped.symm)
-  unfold Link.wrap_resolved
-  simp only [medium, hop, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, lift, call_time_eq,
-    wrapping6_callNow]
-  have eth : { s with medium := .Ethernet, now := now1 } = { s with now := now1 } := by rw [← medium]
-  rw [same, eth, moved]
+  refine (LinkEffect.wrap_to_destination Mem (s := { s with now := now1 }) medium (chosen now1) now out).trans
+    (Eq.trans ?_ (LinkEffect.wrap_to_destination Mem medium (chosen s.now) now out).symm)
+  rw [LinkEffect.wrap_resolved_eth6 Mem (s := { s with now := now1 }) medium now hop,
+    LinkEffect.wrap_resolved_eth6 Mem medium now hop, wrapping6_callNow, wrapping6_callNow, moved]
 
 /-- So does `header`. -/
 theorem header_v6_started {s : ArrayLink} (medium : s.medium = .Ethernet) {rq : fictionet_interface_packets.Frame U32}
