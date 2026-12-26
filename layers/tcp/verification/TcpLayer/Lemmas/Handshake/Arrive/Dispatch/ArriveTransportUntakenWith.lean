@@ -95,11 +95,9 @@ Provides:
   constructing `(r, bs)` via `WireRoundTrip.encode` + `encode_encodes` without invoking
   `Tcp.write_reset`.
 * Shared `step_host_reply_owe` stepper for `.closedOwe` and `.listenOwe` against `Tcp.owe_with`.
-* Complete `ArriveObl` proofs for:
-  - `arrive_transport_closed` (unmatched segment when `s.owed_len < cap`),
-  - `arrive_transport_listen_non_syn` (LISTEN row receiving RST, ACK, or non-SYN),
-  - `arrive_transport_untaken` (`s.owed_len = cap`, unmatched or `row_would_owe_reset = true`,
-    discharging `ArriveObl`'s right disjunct via `OwesPrepare` + `controlOnly` + `[.clockTick t]`).
+* `arrive_transport_untaken_with`: the arrival the host does not take (`s.owed_len = cap`, unmatched or
+  `row_would_owe_reset = true`), the right disjunct of `ArriveObl` via `OwesPrepare` + `controlOnly` +
+  `[.clockTick t]`.
 -/
 
 private theorem bind_ok_congr {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
@@ -315,8 +313,7 @@ theorem controlOnly_of_row_would_owe_reset {mem : memory.Memory M Bf Rn Rw Ow}
         | none => exact Or.inl rfl
         | some a => exact Or.inr (congrArg some (htk_w.2.1 a ha_w))
 
-/-- `arrive_transport_untaken` at a named witness `cs`: the row table and the witness
-are kept (`RowsSameAt`). -/
+/-- An arrival the host does not take keeps the row table and the witness `cs` (`RowsSameAt`). -/
 theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

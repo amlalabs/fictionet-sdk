@@ -63,10 +63,8 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.TakeGeneralSynSentSynAckText
 
 /-! # The connected `SYN-SENT` arrival from `SynSentProcessGuard`
 
-`arrive_synSent_crossing_taken` states the crossing-`<SYN>` arm as `TakenArriveObl`;
-`SynSentComposeInputs` gathers the arms, `arrive_synSent_process_taken` dispatches a
-taken `SynSentProcessGuard` arrival, and `connected_synSent_of_process` joins it with
-the unsent quiet `<ACK>` slice. -/
+`connected_synSent_of_process` joins the `SynSentProcessGuard` arrivals with the unsent
+quiet `<ACK>` slice. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -105,8 +103,7 @@ variable {M Bf Rn Rw Ow : Type}
 `TcpLayerTopHandshakeSynSentFolded.connected_synSent_of_remainder` directly to
 `TcpLayerTopHandshakeSynSentProcess.synSentRemainder_of` with
 `prepare`/`prepareAfter` discharged from `prepareTotal`; the two post-tick
-continuations are named (`SynSentAfterTickOk`). Matches `TcpLayerTopAssemblyDischarges.connected_synSent_live`'s
-conclusion (unfolded `ConnectedHandshakeArrival ... .SynSent`) verbatim. -/
+continuations are named (`SynSentAfterTickOk`). -/
 theorem connected_synSent_of_process
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}

@@ -65,10 +65,8 @@ Reusable transport-arrival setup and complete `ArriveObl` discharges for:
 * `netSwap` and `received_swap` (TCP checksum symmetry under swapping source/destination)
 * `arrive_transport_setup` (exact alignment between translated `Datagram` helpers
   and `RfcFormTcpReading.tcpReading.below`)
-* `arrive_transport_discarded_same` (any decode error where `Tcp.take`/`take_with_ce`
+* `arrive_transport_discarded_same_with` (any decode error where `Tcp.take`/`take_with_ce`
   leaves `s` unchanged)
-* `arrive_transport_ignored` (any `syn_ignored = true` arrival, including when `s`
-  holds `Established` rows, via `take_falls_to_general_of_syn` + `TcpLayerHost.syn_ignored_rfc`)
 -/
 
 /-! ## Network swap and checksum / `Received` symmetry -/

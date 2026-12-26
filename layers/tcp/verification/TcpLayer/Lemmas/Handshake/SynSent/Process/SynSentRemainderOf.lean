@@ -463,11 +463,7 @@ theorem arrive_synSent_process
 /-! ## Case e and the remainder -/
 
 /-- Named: the two post-tick continuations of `SynSentDueInputs`, in its
-plain-relation form. The leaves of the split read the row records, so
-`process_after_tick` needs `TcpTopInvPlus` of the ticked host; these two hold
-once `SynSentDueInputs` carries it (the ticked row's records step):
-`processOwedPos` is then `process_after_tick` and `processTakenEmptyQueue`
-`TcpLayerTopHandshakeSynSentCompose.takenEmpty_of_process`. -/
+plain-relation form. -/
 structure SynSentAfterTickOk
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)

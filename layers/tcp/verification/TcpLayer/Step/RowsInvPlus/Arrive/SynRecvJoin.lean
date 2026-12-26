@@ -71,7 +71,7 @@ Route split:
 * SYN,ACK sent, wake due: the other branches of `Tcp.tick_row_for_take`
   (`synRecv_due_tick_plus`): R2 passive return to LISTEN, R2 active abort,
   RTO backoff, calm.
-* SYN,ACK sent, wake not due (`synRecv_dispatch_crossing`): `quiet` (crossing not
+* SYN,ACK sent, wake not due: `quiet` (crossing not
   awaited), `crossing` (awaited).
 -/
 
@@ -290,8 +290,7 @@ theorem synRecv_unsent_deferred_waiting_carried {s : Tcp M Bf Rn Rw Ow}
   exact TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet.synRecv_unsent_deferred_waiting_carried_of
     H prepare prepareTotal deferred
 
-/-- Route 6 (unsent, calm): the retransmission timer is not due
-(`arrive_synRecv_unsent_calm_plus`). -/
+/-- Route 6 (unsent, calm): the retransmission timer is not due. -/
 theorem synRecv_unsent_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (_prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu) :
@@ -400,7 +399,7 @@ theorem synRecv_due_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
   exact (synRecv_due_not_calm H selected state cond.1.2 cond.2.1
     (by simpa only [RetransmitDue, TcpLayerStepClock.effNow_val] using cond.2.2)).elim
 
-/-! ## SYN,ACK sent, wake not due (`synRecv_dispatch_crossing`) -/
+/-! ## SYN,ACK sent, wake not due -/
 
 /-- Route 14 (sent, quiet): no crossing SYN,ACK awaited; the classifier's outcome
 (`synRecv_of_outcome`), the processed ACK through `GoRowRecords`. -/

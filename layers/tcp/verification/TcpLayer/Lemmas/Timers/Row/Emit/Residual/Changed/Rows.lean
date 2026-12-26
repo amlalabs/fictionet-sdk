@@ -683,7 +683,7 @@ theorem changedRows_after_emit
           · -- `una_since ≤ now`
             try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.retrans, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]
             rw [hcore.now_eq, hnow]; exact hpost.una_since_le (by rw [← hnow]; exact f_us)
-          · -- `outstanding_since ≤ now`
+          · -- `retry_since ≤ now`
             try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.retrans, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]
             rw [hcore.now_eq]
             rcases hpost.retry_since with kept | restarted
