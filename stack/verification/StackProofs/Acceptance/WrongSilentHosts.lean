@@ -186,8 +186,8 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor (peer ethernet silent) dev false station old.linkSources
     old.ports old.now rfl (by decide)
   let start := onNet old dev (some station) made
-  obtain ⟨taken, set, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) trivial
-  let calls₁ : PublicTrace (PeerNet ethernet silent) _ _ := .cons (.setIpAddrs hereCidrs taken set ranSet) (.nil _)
+  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
+  let calls₁ : PublicTrace (PeerNet ethernet silent) _ _ := .cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _)
   let calls₂ := join calls₁ (.cons (.addUdp (p := PeerNet ethernet silent) (.Ok run.handleA) run.added₁ run.addA) (.nil _))
   obtain ⟨bound, set₃, ran₃⟩ := public_net_calls_return start calls₂ (.bindUdp run.handleA run.mintedA ⟨some here, 1024#u16⟩) trivial
   let calls₃ := join calls₂ (.cons (.bindUdp run.handleA run.mintedA _ bound set₃ ran₃) (.nil _))

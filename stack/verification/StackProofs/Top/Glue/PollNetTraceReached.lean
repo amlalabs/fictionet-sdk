@@ -102,6 +102,8 @@ structure PublicUdpReached (p : PublicProfile) (sockets : p.Sockets) (m : Public
     UdpOrdinaryOwing sockets.udp.udp m.accepted m.udp.refusal owing
   /-- A room `send_room` gave stands on a bound row, to ends that a send may have. -/
   rooms : UdpRoomsMade p.udp sockets.udp
+  /-- The datagrams wait in the order they were accepted. -/
+  order : InQueueOrder m.accepted
 
 /-- What crossed between the layers is one run: what Link gave IP is what IP took,
 and what IP gave TCP and UDP, and they IP, is what the others took. -/

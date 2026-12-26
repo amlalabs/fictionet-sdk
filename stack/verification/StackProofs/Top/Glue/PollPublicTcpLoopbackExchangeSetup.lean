@@ -204,7 +204,7 @@ structure BareIpLoopbackTcpPairFixture
   ifaceNew :
     iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids
       ⟨[], none⟩ stamp = ok (some iface0, ⟨[], none⟩)
-  ifaceSetIpAddrs : iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
+  ifaceSetIpAddrs : iface.InterfaceOf.give_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
   addressing : iface1.cx.addressing = bareIpLoopbackAddressing
   deviceMtu : iface1.cx.device_ip_mtu = 1500#u32
   sources4 : iface1.stack.sources = (bareIpLoopbackCidr.address, 0#u128)
@@ -465,7 +465,7 @@ structure BareIpLoopbackTcpThreeFixture
   ifaceNew :
     iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ipv4Ids
       ⟨[], none⟩ stamp = ok (some iface0, ⟨[], none⟩)
-  ifaceSetIpAddrs : iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
+  ifaceSetIpAddrs : iface.InterfaceOf.give_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
   addressing : iface1.cx.addressing = bareIpLoopbackAddressing
   deviceMtu : iface1.cx.device_ip_mtu = 1500#u32
   sources4 : iface1.stack.sources = (bareIpLoopbackCidr.address, 0#u128)

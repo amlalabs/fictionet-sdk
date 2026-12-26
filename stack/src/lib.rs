@@ -568,20 +568,18 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     }
 
     /// Whether IP takes datagrams for addresses it does not hold whose
-    /// static route points at one of its own ([`Stack::set_any_ip`]).
+    /// static route points at one of its own
+    /// ([`iface::InterfaceOf::set_any_ip`]).
     #[must_use]
     pub const fn any_ip(&self) -> bool {
         self.ip.any_ip()
     }
 
-    /// Turns `any_ip` on or off. With it on, IP takes a unicast datagram
-    /// for an address it does not hold when that address's longest-prefix
-    /// static route points at one of the host's own addresses, and answers
-    /// from that address; UDP then leaves such a source to IP. A new
-    /// stack has it off. Without a static route it takes nothing in.
+    /// Turns `any_ip` on or off, before the sockets hear of it
+    /// ([`iface::InterfaceOf::set_any_ip`]).
     #[cold]
     #[inline(never)]
-    pub fn set_any_ip(&mut self, any_ip: bool) {
+    pub(crate) fn set_any_ip(&mut self, any_ip: bool) {
         self.ip.set_any_ip(self.last_now, any_ip);
         self.copied();
     }
@@ -638,7 +636,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub fn configure(
+    pub(crate) fn configure(
         &mut self,
         addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT],
         addrs4_len: usize,
@@ -762,7 +760,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         reason = "generation check runs at the end of egress_loop and stays a single compare"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub const fn sync6(&mut self) -> bool {
+    pub(crate) const fn sync6(&mut self) -> bool {
         if self.ip.host.configured6().changes == self.generation {
             return false;
         }
@@ -990,18 +988,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         reason = "a few compares when nothing is owed, on every poll"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn poll_maintenance_now<U: Upper>(&mut self, upper: &mut U) -> bool {
+    pub(crate) fn poll_maintenance_now<U: Upper>(&mut self, upper: &mut U) -> bool {
         let _ = self.pull(upper);
         self.sync6()
-    }
-
-    /// Clamps the clock to `raw_now_ms`, then [`Self::poll_maintenance_now`];
-    /// returns the clamped millisecond timestamp.
-    #[inline]
-    pub fn poll_maintenance<U: Upper>(&mut self, upper: &mut U, raw_now_ms: u64) -> u64 {
-        let now = self.advance_clock(raw_now_ms);
-        let _ = self.poll_maintenance_now(upper);
-        now
     }
 
     /// Earliest millisecond deadline at which the lower stack (link or IP) has
@@ -1319,11 +1308,27 @@ impl Upper for NoTransports {
     }
 }
 
+/// The tests name the crate as a program does.
+#[cfg(test)]
+extern crate self as fictionet_stack;
+
+#[cfg(test)]
+mod driven_tests;
+
+#[cfg(test)]
+mod egress_tests;
+
 #[cfg(test)]
 mod family_order_tests;
 
 #[cfg(test)]
+mod glue_chain_tests;
+
+#[cfg(test)]
 mod link_decision_tests;
+
+#[cfg(test)]
+mod open_stack_init_tests;
 
 #[cfg(test)]
 mod own_tests;
@@ -1339,6 +1344,9 @@ mod configure_config_tests;
 
 #[cfg(test)]
 mod configure_redirect_tests;
+
+#[cfg(test)]
+mod transports_tests;
 
 #[cfg(test)]
 mod tests {

@@ -181,7 +181,9 @@ fn data_goes_on_for_three_minutes_after_the_dial() {
     let syn = host.wire.tx.remove(0);
     let port = u16::from_be_bytes([syn[20], syn[21]]);
     let nxt = u32::from_be_bytes([syn[24], syn[25], syn[26], syn[27]]).wrapping_add(1);
-    host.wire.rx.push(peer(port, ISS, nxt, SYN | ACK, 1000, b""));
+    host.wire
+        .rx
+        .push(peer(port, ISS, nxt, SYN | ACK, 1000, b""));
     assert_eq!(poll(&mut host, 900), [ACK]);
     host.net.tcp_mut(&stream).send(b"abc").unwrap();
     goes_on_for_three_minutes(&mut host);

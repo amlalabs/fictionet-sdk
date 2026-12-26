@@ -27,8 +27,13 @@
 //! and reorders nothing unless a case says so.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-#[path = "support/egress.rs"]
-mod egress;
+extern crate std;
+
+use crate::egress_tests as egress;
+use std::format;
+use std::println;
+use std::string::String;
+use std::{vec, vec::Vec};
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Pulled, Retry, Sending, Takes, Told};

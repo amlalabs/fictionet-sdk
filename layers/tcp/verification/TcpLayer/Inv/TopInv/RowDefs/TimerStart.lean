@@ -30,20 +30,53 @@ def startsTimer (a : Agreed) (before : List (Entry Message)) (y : UInt32) : Entr
   | .timerExpired _ => (earliestRtoPosition a before).isSome = true
   | _ => False
 
+/-- No segment among `es`, which come after `log`, acknowledges new data. -/
+def NoneNew (a : Agreed) (log es : List (Entry Message)) : Prop :=
+  ∀ j x m, es[j]? = some (.received x m) → acksNew a (proj (log ++ es.take j)) x = false
+
+/-- The timer that the entry `k` of the log started still runs: "When an ACK is received that acknowledges new data,
+restart the retransmission timer" (RFC 6298 5.3), and none came since. The hold of an ECN-Echo, which a segment that came
+starts, goes on over such an ACK. -/
+def StillRuns (a : Agreed) (log : List (Entry Message)) (k : Nat) (e : Entry Message) : Prop :=
+  (∃ x m, e = .received x m) ∨ NoneNew a (log.take (k + 1)) (log.drop (k + 1))
+
 /-- `timer` runs out at most the whole timeout after an entry of the log that is `P` of what was
-before it. -/
+before it, and that timer still runs. -/
 def StartedBy (p : RtoProfile) (a : Agreed) (log : List (Entry Message))
     (P : List (Entry Message) → Entry Message → Prop) (timer : Rat) : Prop :=
-  ∃ k e, log[k]? = some e ∧ P (log.take k) e ∧
+  ∃ k e, log[k]? = some e ∧ P (log.take k) e ∧ StillRuns a log k e ∧
     timer ≤ (e.time : Rat) + wholeRto p a (log.take (reactionEnd log k))
 
 variable {p : RtoProfile} {a : Agreed} {log es : List (Entry Message)}
   {P Q : List (Entry Message) → Entry Message → Prop} {timer timer' : Rat}
 
+theorem NoneNew.of_quiet (quiet : ∀ x m, .received x m ∉ es) : NoneNew a log es :=
+  fun _ x m at_ => absurd (List.mem_of_getElem? at_) (quiet x m)
+
+/-- A segment that acknowledges nothing new comes, and no other. -/
+theorem NoneNew.arrival {x : Rx} {m : RecvMore} (old : acksNew a (proj log) x = false)
+    (quiet : ∀ y n, .received y n ∉ es) : NoneNew a log (.received x m :: es) := fun j y n at_ => by
+  cases j with
+  | zero => cases at_; simpa using old
+  | succ j => exact absurd (List.mem_of_getElem? (List.getElem?_cons_succ.symm.trans at_)) (quiet y n)
+
+theorem StillRuns.append {k : Nat} {e : Entry Message} (runs : StillRuns a log k e) (inside : k < log.length)
+    (noNew : NoneNew a log es) : StillRuns a (log ++ es) k e := by
+  refine runs.imp_right fun before j x m at_ => ?_
+  rw [List.take_append_of_le_length inside, List.drop_append_of_le_length inside] at *
+  by_cases old : j < (log.drop (k + 1)).length
+  · rw [List.getElem?_append_left old] at at_
+    rw [List.take_append_of_le_length old.le]
+    exact before j x m at_
+  · obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le (Nat.not_lt.mp old)
+    rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at at_
+    rw [List.take_length_add_append, ← List.append_assoc, List.take_append_drop]
+    exact noNew n x m at_
+
 theorem StartedBy.mono (started : StartedBy p a log P timer) (less : timer' ≤ timer)
     (also : ∀ before e, P before e → Q before e) : StartedBy p a log Q timer' :=
-  let ⟨k, e, at_, is_, bound⟩ := started
-  ⟨k, e, at_, also _ _ is_, less.trans bound⟩
+  let ⟨k, e, at_, is_, runs, bound⟩ := started
+  ⟨k, e, at_, also _ _ is_, runs, less.trans bound⟩
 
 /-- What an entry sets off does not move the timeout, unless it is a sample. -/
 theorem rtoAfter_reaction {e : Entry Message} (reaction : e.isReaction = true) (noSample : e.isRtt = false)
@@ -120,13 +153,13 @@ theorem wholeRto_reactionEnd_append {k : Nat} {e : Entry Message} (at_ : log[k]?
       omega
     rw [same, List.take_append_of_le_length fits]
 
-/-- The log goes on without a sample next, and the timer is not set later. -/
+/-- The log goes on without a sample next and without an ACK of new data, and the timer is not set later. -/
 theorem StartedBy.append (started : StartedBy p a log P timer) (less : timer' ≤ timer)
-    (noSample : ∀ x ∈ es.takeWhile Entry.isReaction, x.isRtt = false) :
+    (noSample : ∀ x ∈ es.takeWhile Entry.isReaction, x.isRtt = false) (noNew : NoneNew a log es) :
     StartedBy p a (log ++ es) P timer' := by
-  obtain ⟨k, e, at_, is_, bound⟩ := started
+  obtain ⟨k, e, at_, is_, runs, bound⟩ := started
   obtain ⟨inside, -⟩ := List.getElem?_eq_some_iff.mp at_
-  refine ⟨k, e, by rw [List.getElem?_append_left inside]; exact at_, ?_, ?_⟩
+  refine ⟨k, e, by rw [List.getElem?_append_left inside]; exact at_, ?_, runs.append inside noNew, ?_⟩
   · rw [List.take_append_of_le_length (by omega)]
     exact is_
   · rw [wholeRto_reactionEnd_append at_ noSample]
@@ -138,9 +171,10 @@ theorem StartedBy.set {e : Entry Message} (is_ : P log e)
     (quiet : rtoAfter p a (log ++ e :: es) =
       rtoAfter p a (log ++ e :: es.takeWhile Entry.isReaction))
     (noSamples : ∀ x ∈ es.dropWhile Entry.isReaction, x.isRtt = false)
+    (runs : (∃ x m, e = .received x m) ∨ ∀ x m, .received x m ∉ es)
     (bound : timer ≤ (e.time : Rat) + wholeRto p a (log ++ e :: es)) :
     StartedBy p a (log ++ e :: es) P timer := by
-  refine ⟨log.length, e, by simp, by simpa using is_, ?_⟩
+  refine ⟨log.length, e, by simp, by simpa using is_, runs.imp_right fun quiet => .of_quiet (by simpa using quiet), ?_⟩
   have split : log ++ e :: es = (log ++ e :: es.takeWhile Entry.isReaction) ++ es.dropWhile Entry.isReaction := by
     simp [List.takeWhile_append_dropWhile]
   have cut : (log ++ e :: es).take (reactionEnd (log ++ e :: es) log.length) =

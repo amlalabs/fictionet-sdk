@@ -51,18 +51,22 @@ abbrev PublicModel.udpRewritten (model : PublicModel p) (run : List RetainedUdpE
       entries := model.udp.entries.map g }
     accepted := model.accepted.map (PublicUdpOrdinalEntry.mapSource g) }
 
-theorem KeepsBootstraps.permittedOn (port : U16) : KeepsBootstraps (·.permittedOn port) := fun e t' is_ => by
-  cases e with
-  | bootstrap t =>
-    cases is_
-    refine ⟨t, rfl, (t.permittedOn_occ port).1, ?_⟩
-    unfold BootstrapUdpTracked.permittedOn
-    split
-    · split
-      · exact .inr rfl
+theorem KeepsBootstraps.permittedOn (port : U16) : KeepsBootstraps (·.permittedOn port) where
+  was e t' is_ := by
+    cases e with
+    | bootstrap t =>
+      cases is_
+      refine ⟨t, rfl, (t.permittedOn_occ port).1, ?_⟩
+      unfold BootstrapUdpTracked.permittedOn
+      split
+      · split
+        · exact .inr rfl
+        · exact .inl rfl
       · exact .inl rfl
-    · exact .inl rfl
-  | wildcard _ | named _ => cases is_
+    | wildcard _ | named _ => cases is_
+  place e :=
+    have rewrite := publicSource_permittedOn_rewrite port
+    ⟨congrArg (·.slot) (rewrite.occ e), rewrite.pos e⟩
 
 /-- `PublicReached.udpRan` for a call that rewrites entries of the history by `g`. -/
 theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached p before model)
@@ -116,7 +120,8 @@ theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached 
     .stepless ?_ (none_ ▸ device) ip rfl rfl rfl ⟨[], numbers.symm⟩ ?_ ?_ ?_ ?_,
     reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp ⟨rows.carrier table ordinals'.source_positions,
       ⟨q', tagged, st', ordinals'⟩, ledger.imp fun owing held => ⟨held.1.map _ (PublicUdpOrdinalEntry.mapSource_stays
-        fun e => (keeps e).1), ⟨held.2.slot.trans (by rw [slot.1]), fun id here => ?_⟩⟩, rooms⟩ ?_
+        fun e => (keeps e).1), ⟨held.2.slot.trans (by rw [slot.1]), fun id here => ?_⟩⟩, rooms,
+        (UdpLedgerKept.mapSource _ keepsBoot).order reached.udp.order⟩ ?_
       (reached.synced.imp_left (·.withUdp slot.2.2))⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> try exact .mapSource _ keepsBoot

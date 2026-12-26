@@ -97,12 +97,10 @@ theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at
     simp only [PublicModel.configured] at installed ⊢
     rw [ip]; exact installed
 
-/-- The call shows one event of IP, the setting with what the stack read, and nothing else. -/
+/-- The stack shows one event of IP, the setting with what it read, and nothing else. -/
 theorem PublicReached.any_ip_set {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    {out : Stack p.R p.MB} {on : Bool} (run : Stack.set_any_ip before.ifaceState.stack on = ok out)
-    {made : PublicCall p before (before.withStack out)} (device : made.DeviceCalls [])
-    (one : made.IpSteps [⟨.own, [stackCall (.setAnyIp on) before.ifaceState.stack out]⟩]) :
-    made.Valid p m (m.configured m.applied m.linkTarget [] [.evolved (.setting (.anyIp on (anyIpReadingOf
+    {out : Stack p.R p.MB} {on : Bool} (run : Stack.set_any_ip before.ifaceState.stack on = ok out) :
+    PublicStepValid p before (· = []) (· = [⟨.own, [stackCall (.setAnyIp on) before.ifaceState.stack out]⟩]) m (m.configured m.applied m.linkTarget [] [.evolved (.setting (.anyIp on (anyIpReadingOf
       before.ifaceState.stack)))] ⟨out.ip⟩)
         (configurationSeen [] [.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))]) ∧
       PublicReached p (before.withStack out)
@@ -117,14 +115,14 @@ theorem PublicReached.any_ip_set {before : p.State} {m : PublicModel p} (reached
   obtain ⟨quiet, read, over, frames⟩ := configurationSeen_quiet (p := p) [] ip
   exact ⟨{
     follows := m.configured_follows _ _ [] ip (owed := ⟨out.ip⟩)
-    device := quiet ▸ device, frames := frames
-    ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one,
+    device := quiet, frames := frames
+    ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], rfl,
       .own (m.configured_follows _ _ [] ip (owed := ⟨out.ip⟩)) calls rfl rfl rfl List.prefix_rfl⟩
     bypass := fun _ here => by simp [configurationSeen] at here
     read := fun _ here => by rw [read] at here; cases here
     overLimit := fun _ here => by rw [over] at here; cases here },
     reached.of_link_log_append rfl rfl rfl lower reached.tcp
-      ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
+      { reached.udp with }
       { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
         upper := reached.crossed.upper }
       reached.synced⟩

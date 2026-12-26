@@ -54,9 +54,15 @@ theorem startsTimer_agreed {y : UInt32} (reads : ∀ x more, e = .received x mor
 theorem StartedBy.agreed {p : RtoProfile} {log : List (Entry Msg)}
     {P Q : List (Entry Msg) → Entry Msg → Prop} {timer : Rat} (started : StartedBy p a log P timer)
     (rto : ∀ pre, pre <+: log → rtoAfter p a pre = rtoAfter p a' pre)
+    (new : ∀ k x more, log[k]? = some (.received x more) →
+      acksNew a' (proj (log.take k)) x = acksNew a (proj (log.take k)) x)
     (also : ∀ k e, log[k]? = some e → P (log.take k) e → Q (log.take k) e) : StartedBy p a' log Q timer := by
-  obtain ⟨k, e, at_, is_, bound⟩ := started
-  refine ⟨k, e, at_, also k e at_ is_, ?_⟩
+  obtain ⟨k, e, at_, is_, runs, bound⟩ := started
+  refine ⟨k, e, at_, also k e at_ is_, runs.imp_right fun none_ j x more here => ?_, ?_⟩
+  · have there := none_ j x more here
+    rw [← List.take_add] at there ⊢
+    rw [List.getElem?_drop] at here
+    exact (new _ x more here).trans there
   rwa [← TcpLayerRtoWhole.wholeRto_congr fun pre head => rto pre (head.trans (List.take_prefix _ _))]
 
 theorem TimerStart.agreed (h : TimerStart row inc)
@@ -66,9 +72,9 @@ theorem TimerStart.agreed (h : TimerStart row inc)
       TimerReads inc.agreed a' ((entries inc.log).take k) x)
     (waits : ∀ k, earliestRtoPosition a' ((entries inc.log).take k) =
       earliestRtoPosition inc.agreed ((entries inc.log).take k)) : TimerStart row { inc with agreed := a' } where
-  waits f some_ := StartedBy.agreed (h.waits f some_) rto fun k _ at_ =>
+  waits f some_ := StartedBy.agreed (h.waits f some_) rto (fun k x more at_ => (reads k x more at_).new) fun k _ at_ =>
     startsTimer_agreed (fun x more is_ => reads k x more (is_ ▸ at_)) (waits k)
-  stall f deferred := StartedBy.agreed (h.stall f deferred) rto fun k _ at_ =>
+  stall f deferred := StartedBy.agreed (h.stall f deferred) rto (fun k x more at_ => (reads k x more at_).new) fun k _ at_ =>
     startsTimer_agreed (fun x more is_ => reads k x more (is_ ▸ at_)) (waits k)
 
 theorem TimerStart.agreed_same (h : TimerStart row inc) (same : Same inc.agreed a' (proj (entries inc.log))) :

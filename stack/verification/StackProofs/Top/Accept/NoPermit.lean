@@ -101,7 +101,7 @@ private theorem asked_of_saw (saw : call.Saw m next seen) :
   | udp _ _ _ named => exact record_asked named
   | made _ _ _ _ made => exact made_asked made
   | setting _ _ _ _ named =>
-    rw [named.udpSilent.model]
+    rw [named.quiet.udpSilent.model]
     exact fun _ h => nomatch h
 
 /-- **A call that does not ask for the permission logs no call for it.** -/

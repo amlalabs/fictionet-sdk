@@ -49,15 +49,15 @@ abbrev ended (port : U16) : sockets.Endpoint := ⟨.V4 home, port⟩
 the SYN, its answer and the ACK, and the status the listener's `accept` reads. -/
 structure Opening (serverPort clientPort : U16) (iface0 : Net.Iface) (ss : Net.Sockets) where
   (iface1 iface2 iface3 iface4 iface5 : Net.Iface)
-  (added₁ added₂ s₁ s₂ s₃ s₄ : Net.Sockets)
+  (told added₁ added₂ s₁ s₂ s₃ s₄ : Net.Sockets)
   (listening connecting : Net.TcpTable)
   (server client : sockets.TcpHandle)
   mintedServer : server.tag ≠ 0#u64
   mintedClient : client.tag ≠ 0#u64
   (syn synAck ack : Slice U8)
   accepted : sockets.tcp.TcpStatus
-  setIpAddrs : iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
-  addServer : sockets.SocketSet.add_tcp Net.tcp Net.udp ss = ok (.Ok server, added₁)
+  setIpAddrs : iface.InterfaceOf.set_ip_addrs Net.tcp Net.udp iface0 bareIpLoopbackCidrs ss = ok (true, iface1, told)
+  addServer : sockets.SocketSet.add_tcp Net.tcp Net.udp told = ok (.Ok server, added₁)
   addClient : sockets.SocketSet.add_tcp Net.tcp Net.udp added₁ = ok (.Ok client, added₂)
   listen : sockets.tcp_calls.TcpSockets.listen Net.tcp added₂.tcp server ⟨none, serverPort⟩ =
     ok (.Ok (), listening)
@@ -75,7 +75,7 @@ variable {serverPort clientPort : U16} {iface0 : Net.Iface} {ss : Net.Sockets}
   (o : Opening serverPort clientPort iface0 ss)
 
 def calls : PublicTrace Net (rest iface0 ss) (rest o.iface5 o.s₄) :=
-  .cons (.setIpAddrs bareIpLoopbackCidrs true o.iface1 o.setIpAddrs) <|
+  .cons (.setIpAddrs bareIpLoopbackCidrs true o.iface1 o.told o.setIpAddrs) <|
   .cons (.addTcp (.Ok o.server) o.added₁ o.addServer) <|
   .cons (.addTcp (.Ok o.client) o.added₂ o.addClient) <|
   .cons (.listen o.server o.mintedServer ⟨none, serverPort⟩ (.Ok ()) o.listening o.listen) <|

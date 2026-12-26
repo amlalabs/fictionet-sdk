@@ -237,12 +237,15 @@ inductive Unsent (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop
       (waits : LostBelow o s r (msOf clock) d hop)
   | refused (no : noRoom)
 
-/-- What ends the connection of `d` without a frame of the peer: nobody answered for the hop its packets went to, or three
+/-- What ends the connection of `d` without a frame of the peer: nobody answered for the hop its packets went to, three
 minutes passed (RFC 9293 3.8.3: "R2 for a SYN segment MUST be set large enough to provide retransmission of the segment
-for at least 3 minutes"). -/
+for at least 3 minutes"), or the time that the program itself had set for the connection when it ended: "If data is not
+successfully delivered to the destination within the timeout period, the TCP endpoint will abort the connection" (RFC 9293
+3.9.1.1). -/
 def EndedAlone (clock : Int) (d : Dial) : Prop :=
   (∃ hop seen at_, GoesTo s { r with ipLog := r.ipLog.take seen } at_ (d.path r) hop ∧ msOf d.now ≤ at_ ∧ at_ ≤ msOf clock ∧
-    Unanswered s r d.link hop) ∨ d.now + 180000000 ≤ clock
+    Unanswered s r d.link hop) ∨ d.now + 180000000 ≤ clock ∨
+    ∃ wait, g.timeout d.handle = some wait ∧ d.now + wait.micros.val ≤ clock
 
 abbrev TcpEntries := List (Entry fictionet_interface_datagrams.IcmpMessage)
 
@@ -314,7 +317,7 @@ def StreamGone (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop :
   ∀ window, g.answered d.handle = some window → 0 < window → g.gave d.handle ≠ [] → (g.got.drop d.got).length = 1 →
     (∃ syn ∈ g.sent.drop d.sent, ∃ data ∈ g.sent.drop d.sent, ∃ seq, CarriesSyn s.medium syn.2 d.toFlow seq ∧
       CarriesFirst s.medium data.2 d.toFlow ((seq + 1) % 2 ^ 32) (g.gave d.handle)) ∨
-    (Over o s r d.nm ∧ EndedAlone s r clock d) ∨ Stopped o s r clock d ∨ Unsent o s r g noRoom addressing clock d
+    (Over o s r d.nm ∧ EndedAlone s r g clock d) ∨ Stopped o s r clock d ∨ Unsent o s r g noRoom addressing clock d
 
 /-- The user closed the connection. -/
 def closed (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : Bool :=

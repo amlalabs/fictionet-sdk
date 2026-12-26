@@ -24,7 +24,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
 
 theorem answered_over (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
     (answered : g.answered d.handle = some window) (single : (g.got.drop d.got).length = 1)
-    (over : Over codeOffsets s r d.nm) : EndedAlone s r clock d := sorry
+    (over : Over codeOffsets s r d.nm) : EndedAlone s r g clock d := sorry
 
 /-- The connection is not over, and TCP withheld a segment of it with the first octets that the program gave, which no
 frame since the dial carries. -/

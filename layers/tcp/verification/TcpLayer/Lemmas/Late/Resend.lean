@@ -138,8 +138,6 @@ theorem wake_before_resend (inv : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws 
     exact started_alike one along started
   obtain ⟨timers, -⟩ := (wake_row rows.rows rel.host_queue active.1 active.2.1 run).1 putOff
   have wakes := notBefore.timers_wake_eq at_ row active.1
-  obtain ⟨k, e, there, is_, bound⟩ := other
-  refine ⟨k, e, there, is_, le_trans ?_ bound⟩
-  exact_mod_cast (by omega : w.val ≤ row.timers.retransmit.val)
+  exact other.mono (by exact_mod_cast (by omega : w.val ≤ row.timers.retransmit.val)) fun _ _ => id
 
 end TcpLayerLate

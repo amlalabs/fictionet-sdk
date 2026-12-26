@@ -227,56 +227,32 @@ private theorem recheck_at (rows : alloc.vec.Vec Row) (ad : UdpAddresses) (idx n
   exact thenOk (owned_udp_layer_row_mut rows idx row read)
     (thenOk (thenOk checkRow rfl) (thenOk advance rfl))
 
-/-- The actual UDP source synchronization on a two-row owned socket state
-rechecks the queued IPv4 send on the first row, leaves the second send queue
-empty, and preserves both receive queues. -/
-theorem bare_ip_loopback_udp_check_sources
-    (ss : AppVecSockets) (rowA rowB : Row) (m : Meta) (met : Slice Meta) (pay : Slice U8)
-    (rows : ss.udp.udp.rows.slice.val = [rowA, rowB])
-    (src4 : ss.udp.udp.source4 = bareIpLoopbackCidr.address)
-    (src6 : ss.udp.udp.source6 = 0#u128)
-    (wildA : rowA.address = none) (wildB : rowB.address = none)
-    (emptyB : rowB.tx.len = 0#usize)
-    (view : UdpQueue.View metaRead payloadRead rowA.tx [m] met pay)
-    (port : U16) (tos : U8) (hopLimit : Option U8) (df : fictionet_interface_datagrams.DfMode)
-    (entry : m.entry = .Outbound port .Unchecked tos hopLimit df)
-    (localAddr : m.local = localIp)
-    (ip : Array U8 4#usize) (remote : m.remote = .V4 ip) :
-    ∃ (u : AppVecUdpState) (rowA' rowB' : Row) (met' : Slice Meta),
-      Udp.check_sources (vecUdpMemory .Off) ss.udp.udp = ok u ∧
-      u.rows.slice.val = [rowA', rowB'] ∧
-      u.source4 = bareIpLoopbackCidr.address ∧
-      rowA'.checked4 = .Held ∧ rowB'.checked4 = .Held ∧
-      rowA'.rx = rowA.rx ∧ rowB'.rx = rowB.rx ∧
-      rowB'.tx = rowB.tx ∧ rowA'.tx.payload = rowA.tx.payload ∧
-      (UdpQueue.View metaRead payloadRead rowA'.tx
-        [{ m with entry := .Outbound port .Held tos hopLimit df }] met' pay) ∧
-      u.deferred_at = ss.udp.udp.deferred_at ∧
-      u = { ss.udp.udp with rows := u.rows, source4 := bareIpLoopbackCidr.address } ∧
-      rowA' = { rowA with address := none, checked4 := .Held, checked6 := .Unchecked, tx := rowA'.tx } ∧
-      rowB' = { rowB with address := none, checked4 := .Held, checked6 := .Unchecked } := by
-  let u := ss.udp.udp
+/-- UDP's check of the sources of two owned rows writes the checked rows and the source it used. -/
+theorem bare_ip_loopback_check_pair (u : AppVecUdpState) (rowA rowB a' b' : Row)
+    (rows : u.rows.slice.val = [rowA, rowB])
+    (src4 : u.source4 = bareIpLoopbackCidr.address) (src6 : u.source6 = 0#u128)
+    (checkedA : Socket.check_source metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
+      rowA bareIpLoopbackCidr.address 0#u128 u.addresses = ok a')
+    (checkedB : Socket.check_source metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
+      rowB bareIpLoopbackCidr.address 0#u128 u.addresses = ok b') :
+    ∃ next : AppVecUdpState, Udp.check_sources (vecUdpMemory .Off) u = ok next ∧
+      next.rows.slice.val = [a', b'] ∧
+      next = { u with rows := next.rows, source4 := bareIpLoopbackCidr.address } := by
   let ad := u.addresses
-  obtain ⟨a', met', checkedA, flagA, keptRxA, keptBytes, queued, frameA⟩ :=
-    bare_ip_loopback_check_queued_send rowA ad m met pay view wildA port tos hopLimit df entry localAddr ip remote
-  let b' := { rowB with address := none, checked4 := SourceCheck.Held, checked6 := SourceCheck.Unchecked }
-  have checkedB : Socket.check_source metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
-      rowB bareIpLoopbackCidr.address 0#u128 ad = ok b' :=
-    bare_ip_loopback_check_empty_send rowB ad wildB emptyB
   let first : alloc.vec.Vec Row := ⟨u.rows.slice.set_opt 0#usize (some a')⟩
   let second : alloc.vec.Vec Row := ⟨first.slice.set_opt 1#usize (some b')⟩
   have count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok 2#usize := by
     have len : u.rows.slice.len = 2#usize := by
       apply UScalar.eq_of_val_eq
-      simp [Slice.len, rows, u]
+      simp [Slice.len, rows]
     change (do let slice ← ok u.rows.slice; ok slice.len) = _
     exact thenOk (a := u.rows.slice) rfl (congrArg Result.ok len)
   have aRead : u.rows.slice.val[(0#usize : Usize).val]? = some rowA := by
-    change ss.udp.udp.rows.slice.val[0]? = _
+    change u.rows.slice.val[0]? = _
     rw [rows]
     rfl
   have firstRows : first.slice.val = [a', rowB] := by
-    change (ss.udp.udp.rows.slice.set_opt 0#usize (some a')).val = _
+    change (u.rows.slice.set_opt 0#usize (some a')).val = _
     rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some, rows]
     rfl
   have bRead : first.slice.val[(1#usize : Usize).val]? = some rowB := by rw [firstRows]; rfl
@@ -296,20 +272,17 @@ theorem bare_ip_loopback_udp_check_sources
       ((recheck_at first ad 1#usize 2#usize rowB b' (by decide) bRead checkedB oneTwo).trans done)
   have source : source4_of mem.AddressListInst u.source4 ad = ok bareIpLoopbackCidr.address := by
     rw [UdpEffect.source4_of_eq (reads_addresses ad)]
-    change ok (UdpEffect.source4Of ss.udp.udp.source4 (addressLists ad)) = _
+    change ok (UdpEffect.source4Of u.source4 (addressLists ad)) = _
     rw [src4]
     simp [UdpEffect.source4Of, show bareIpLoopbackCidr.address ≠ 0#u32 by unfold bareIpLoopbackCidr; decide]
   let next : AppVecUdpState := { u with rows := second, source4 := bareIpLoopbackCidr.address }
-  refine ⟨next, a', b', met', ?_, secondRows, rfl, flagA, rfl, keptRxA, rfl, rfl, keptBytes,
-    queued, rfl, rfl, frameA, rfl⟩
+  refine ⟨next, ?_, secondRows, rfl⟩
   unfold Udp.check_sources
   apply thenOk source
   apply thenOk count
-  have src := src6
-  exact thenOk (show Udp.check_sources_loop mem u.rows bareIpLoopbackCidr.address u.source6 ad 2#usize 0#usize =
-      ok second by change Udp.check_sources_loop mem u.rows _ ss.udp.udp.source6 _ _ _ = _; rw [src]; exact loop) rfl
+  exact thenOk (by rw [src6]; exact loop) rfl
 
-#print axioms bare_ip_loopback_udp_check_sources
+#print axioms bare_ip_loopback_check_pair
 #print axioms bare_ip_loopback_check_queued_send
 #print axioms bare_ip_loopback_check_empty_send
 

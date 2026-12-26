@@ -89,14 +89,13 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
        { concreteEmptySocket with port := portB, checked4 := .Held }] (by simp))
     (hUdpTurn : sPull.udp.udp.turn = 0#usize)
     (hRes : resolved m.local sPull.udp.udp.source4 sPull.udp.udp.source6 = ok (.V4 borrowedBareIpLoopbackOctets))
-    (hUdpS4 : sPull.udp.udp.size4_max = 1480#usize)
-    (hUdpS6 : sPull.udp.udp.size6_max = 1460#usize)
+    (hSendable : Udp.sendable borrowUdpMem sPull.udp.udp m = ok true)
     (hUdpSE : sPull.udp.udp.send_error = none)
     (hUdpDef : sPull.udp.udp.deferred_at = core.num.U64.MAX)
     (hUdpBoot : sPull.udp.udp.bootstrap = { mode := .Off, memory := () })
     (hView' : UdpQueue.View bMetaRead bPayRead qTx' [m] met' pay)
     (hRem : m.remote = .V4 borrowedBareIpLoopbackOctets) (hPort : m.port = portB)
-    (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
+    (hEnt : m.entry = .Outbound portA .Unchecked 0#u8 none .Want)
     (hOct : UdpQueue.octetsOf pay.val m = data.val)
     (hMLen : m.len.val = data.length) (hFit : data.length ≤ 1452) :
     ∃ (link' : _) (hostNow : U64) (s₆ : AppBorrowSockets)
@@ -258,8 +257,6 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     have hUnspec : unspecified_source borrowUdpMem m sAfterTcp.udp.udp.bootstrap = ok false := by
       unfold unspecified_source; rw [show sAfterTcp.udp.udp.bootstrap = _ from hUdpBoot]
       simp [hEnt]
-    have hSendable : Udp.sendable borrowUdpMem sAfterTcp.udp.udp m = ok true :=
-      borrow_udp_sendable_held sAfterTcp.udp.udp m portA hUdpS4 hUdpS6 hRem hEnt (by omega)
     have hSendOf : send_of (.V4 borrowedBareIpLoopbackOctets) m.remote m.entry udpLen false = ok req := by
       unfold send_of; rw [hEnt, hRem]; exact thenOk hPayLenOk rfl
     have hUdpPrep : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -274,7 +271,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       apply thenOk hFirst0
       apply thenOk hUnspec
       rw [ite_eq_right (by decide)]
-      apply thenOk hSendable
+      apply thenOk (show Udp.sendable borrowUdpMem sAfterTcp.udp.udp m = ok true from hSendable)
       rw [ite_eq_left rfl]
       apply thenOk hRes
       apply thenOk hUdpLenAdd

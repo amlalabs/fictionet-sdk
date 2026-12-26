@@ -261,7 +261,7 @@ def UdpGoesOn (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg) (facts₀ : Ud
     (∀ {old l crossed}, old ++ l.sends = next.log.sends → PublicUdpCrossing old l crossed →
       PublicUdpCrossing old (l ++ log) (crossed ++ items)) ∧
     UdpEndsRead accepted ends items ∧ UdpCarried mem c₀ facts₀ n u after accepted (ended ++ ends) owing ∧
-    UdpBootstrapsKept accepted₀ accepted ∧ ∀ item ∈ log.model, ¬ UdpUserEvent item
+    UdpLedgerKept accepted₀ accepted ∧ ∀ item ∈ log.model, ¬ UdpUserEvent item
 
 end Carried
 
@@ -284,12 +284,12 @@ theorem PublicUdpOn.carried {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Publi
       (accepted : List PublicUdpOrdinalEntry) (ends : List (Nat × UdpOutcome)) (owing : Option Nat),
       UdpRunOn m next ∧ (next.log = m.udp.log ++ log ∧ log.sends = []) ∧
       PublicUdpCrossing m.udp.log.sends log h ∧ UdpSentRead next ends h ∧
-      UdpBootstrapsKept m.accepted accepted ∧ (∀ item ∈ log.model, ¬ UdpUserEvent item) ∧
+      UdpLedgerKept m.accepted accepted ∧ (∀ item ∈ log.model, ¬ UdpUserEvent item) ∧
       UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows u next
         accepted (m.ended ++ ends) owing :=
   let ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
   ⟨next, log, accepted, ends, owing, at_.run, ⟨at_.logged, at_.quiet⟩, at_.crossing, ⟨accepted, at_.aligned.sends, at_.read⟩,
-    at_.bootstraps, at_.noUdpCall,
+    at_.ledgerKept, at_.noUdpCall,
     ⟨at_.ledger, at_.owing, at_.lookups, q, tagged, at_.state, at_.aligned⟩⟩
 
 theorem UdpCarried.on {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHistoryItem}
@@ -298,7 +298,7 @@ theorem UdpCarried.on {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHi
     (carried : UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows u
       next accepted (m.ended ++ ends) owing) (run : UdpRunOn m next)
     (logged : next.log = m.udp.log ++ log ∧ log.sends = []) (crossing : PublicUdpCrossing m.udp.log.sends log h)
-    (written : UdpSentRead next ends h) (bootstraps : UdpBootstrapsKept m.accepted accepted)
+    (written : UdpSentRead next ends h) (ledgerKept : UdpLedgerKept m.accepted accepted)
     (noUdpCall : ∀ item ∈ log.model, ¬ UdpUserEvent item) :
     PublicUdpOn m u h :=
   let ⟨q, tagged, state, aligned⟩ := carried.state
@@ -306,7 +306,7 @@ theorem UdpCarried.on {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHi
   ⟨next, log, accepted, ends, owing, q, tagged,
     ⟨run, logged.1, logged.2, crossing, carried.ledger, carried.owes,
       reads.kept (more := []) (by rw [aligned.sends, sends, List.append_nil]), carried.logged, state, aligned,
-      bootstraps, noUdpCall⟩⟩
+      ledgerKept, noUdpCall⟩⟩
 
 theorem UdpGoesOn.on {u' : Udp p.UM p.U p.P p.Rows p.Addr} {h items : List PublicUdpHistoryItem}
     {next : PublicSourceHistory} {log : PublicUdpLog} {accepted₀ : List PublicUdpOrdinalEntry}
@@ -314,7 +314,7 @@ theorem UdpGoesOn.on {u' : Udp p.UM p.U p.P p.Rows p.Addr} {h items : List Publi
     (step : UdpGoesOn p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows next
       accepted₀ (m.ended ++ ends) u' items) (run : UdpRunOn m next)
     (logged : next.log = m.udp.log ++ log ∧ log.sends = []) (crossing : PublicUdpCrossing m.udp.log.sends log h)
-    (written : UdpSentRead next ends h) (bootstraps : UdpBootstrapsKept m.accepted accepted₀)
+    (written : UdpSentRead next ends h) (ledgerKept : UdpLedgerKept m.accepted accepted₀)
     (noUdpCall : ∀ item ∈ log.model, ¬ UdpUserEvent item) :
     PublicUdpOn m u' (h ++ items) := by
   obtain ⟨after, ordinary', log', accepted, ends', owing, run', unset, logged', quiet, crosses, written', carried,
@@ -326,7 +326,7 @@ theorem UdpGoesOn.on {u' : Udp p.UM p.U p.P p.Rows p.Addr} {h items : List Publi
     (crosses (by rw [logged.1, PublicUdpLog.sends_append]) crossing)
     ⟨accepted, UdpCarried.sends carried, (reads.kept (more := log'.sends) (by
       rw [UdpCarried.sends carried, sends, logged', PublicUdpLog.sends_append])).append written'⟩
-    (bootstraps.trans boot') (by
+    (ledgerKept.trans boot') (by
       rw [PublicUdpLog.model_append]
       exact List.forall_mem_append.mpr ⟨noUdpCall, noUdpCall'⟩)
 

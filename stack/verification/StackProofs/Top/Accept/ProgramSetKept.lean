@@ -55,14 +55,14 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
   case pollDelay ran => exact congrArg (fun i : p.Iface => programSet i.stack.ip.host) (PollDelayRead.of_run ran).2
   case setIpAddrs ran =>
     change programSet _ = programSet _
-    rcases set_ip_addrs_made ran with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, ⟨-, rfl, rfl⟩ | ⟨-, configured⟩, same⟩
+    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, ⟨-, rfl, rfl⟩ | ⟨-, configured⟩, same⟩
     · rw [same]
     · rw [same]; rfl
     · have kept := configure.interface configured rfl
       rw [same]
       split <;> exact kept
   case setRoutes ran => exact congrArg (fun s : Stack p.R p.MB => programSet s.ip.host) (set_routes_frame ran).1
-  case setAnyIp ran => exact (stack_set_any_ip_six_fit ran).settled.programSet_eq
+  case setAnyIp ran => exact (stack_set_any_ip_six_fit (StackEffect.set_any_ip_ran ran).1).settled.programSet_eq
   case joinGroup4 => exact absurd rfl (other _ _)
   case joinGroup6 => exact absurd rfl (other _ _)
   case leaveGroup4 => exact absurd rfl (other _ _)

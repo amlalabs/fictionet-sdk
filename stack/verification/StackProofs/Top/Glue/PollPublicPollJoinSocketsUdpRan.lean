@@ -27,7 +27,7 @@ theorem PublicPollAt.udpRan {next : p.UdpTable} (at_ : PublicPollAt p before mod
     (errors : UdpErrorsKept model.base.mtu.val before.sockets.udp next items) :
     PublicPollRan (told := told) p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
       (fun last => PublicBookStill model last ∧ PublicTransportsLogged model last [] [] ordinary log) := by
-  obtain ⟨_, logged, noSend, crossing, ledger, owes, written, lookups, st, ordinals, bootstraps, noUdpCall⟩ := since
+  obtain ⟨_, logged, noSend, crossing, ledger, owes, written, lookups, st, ordinals, ledgerKept, noUdpCall⟩ := since
   have shown : PublicObservation.udps (p := p)
       (ordinary.map .udpStep ++ log.map .udp ++ ends.map fun e => .udpEnded e.1 e.2) = log := by
     simp [PublicObservation.udps, List.filterMap_map]
@@ -51,7 +51,7 @@ theorem PublicPollAt.udpRan {next : p.UdpTable} (at_ : PublicPollAt p before mod
     .same rfl rfl rfl rfl, at_.of_same_link rfl rfl rfl { at_.lower with } at_.tcp ?_ ?_ synced,
       ⟨rfl, rfl, rfl⟩, rfl, rfl,
       (List.append_nil _).symm, (List.append_nil _).symm, ran, logged⟩
-  · constructor <;> try exact bootstraps
+  · constructor <;> try exact ledgerKept
     all_goals simp [ran, logged, PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
       PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
       PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
@@ -62,7 +62,7 @@ theorem PublicPollAt.udpRan {next : p.UdpTable} (at_ : PublicPollAt p before mod
   · intro _ here; simp [PublicObservation.framesOverLimit, List.filterMap_map] at here
   · have rows : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.base.udpRows
         { before.sockets with udp := next } := ⟨lookups, q, tagged, st⟩
-    exact ⟨rows.carrier table ordinals.source_positions, ⟨q, tagged, st, ordinals⟩, ⟨owing, ledger, owes⟩, rooms⟩
+    exact ⟨rows.carrier table ordinals.source_positions, ⟨q, tagged, st, ordinals⟩, ⟨owing, ledger, owes⟩, rooms, ledgerKept.order at_.udp.order⟩
   · obtain ⟨lower, ip, tcp, _, crossed, H, old, before_, linked, merge⟩ := at_.crossed
     refine ⟨lower, ip, tcp, st.kept.toKept, crossed ++ items, _, ?_, at_.endsRead logged ordinals before_ written, ?_, .second items merge ?_ ?_⟩
     · change PublicUdpCrossing [] history.log _

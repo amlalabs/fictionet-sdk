@@ -155,9 +155,9 @@ def shownBy {p : PublicProfile} {before after : p.State} : PublicCall p before a
   | .syncSockets _ _ => .sync
   | .pollAt asked due _ _ => .wakeAt asked due
   | .pollDelay asked wait _ _ => .wakeIn asked wait
-  | .setIpAddrs asked answer _ _ => .addresses asked.val answer
+  | .setIpAddrs asked answer _ _ _ => .addresses asked.val answer
   | .setRoutes asked answer _ _ => .routes asked.val answer
-  | .setAnyIp on _ _ => .anyIp on
+  | .setAnyIp on _ _ _ => .anyIp on
   | .joinGroup4 g answer _ _ => .group (.join4 g) answer
   | .leaveGroup4 g answer _ _ => .group (.leave4 g) answer
   | .joinGroup6 g answer _ _ => .group (.join6 g) answer

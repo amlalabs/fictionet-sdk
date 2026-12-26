@@ -164,12 +164,12 @@ structure PublicModel.Follows {p : PublicProfile} (before : PublicModel p) (seen
   udpRun : after.udp.ordinary = before.udp.ordinary ++ udpSteps seen
   udpLog : after.udp.log = before.udp.log ++ udps seen
   ended : after.ended = before.ended ++ udpEnds seen
-  bootstraps : UdpBootstrapsKept before.accepted after.accepted
+  ledgerKept : UdpLedgerKept before.accepted after.accepted
 
 theorem PublicModel.Follows.refl {p : PublicProfile} (m : PublicModel p) : m.Follows [] m := by
   constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
     PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
-    PublicObservation.udps, PublicObservation.udpEnds, UdpBootstrapsKept.refl]
+    PublicObservation.udps, PublicObservation.udpEnds, UdpLedgerKept.refl]
 
 theorem PublicModel.Follows.trans {p : PublicProfile} {a b c : PublicModel p}
     {first next : List (PublicObservation p)} (ab : a.Follows first b) (bc : b.Follows next c) :
@@ -184,6 +184,6 @@ theorem PublicModel.Follows.trans {p : PublicProfile} {a b c : PublicModel p}
   udpRun := by rw [bc.udpRun, ab.udpRun]; simp
   udpLog := by rw [bc.udpLog, ab.udpLog]; simp
   ended := by rw [bc.ended, ab.ended]; simp
-  bootstraps := ab.bootstraps.trans bc.bootstraps
+  ledgerKept := ab.ledgerKept.trans bc.ledgerKept
 
 end StackGlue.Poll

@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Challenge.Count
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
@@ -311,7 +312,7 @@ theorem rowRecovery_synRecv_nonProc
       (old.deferred_origin four).snoc_received rfl rfl rfl rfl rfl rfl hag hlog hdef_eq
   case timer_start =>
     exact old.timer_start.of_append hag hlog (by simp [List.takeWhile, Entry.isReaction]) id
-      rfl rfl rfl rfl rfl rfl
+      rfl rfl rfl rfl rfl rfl (.arrival (TcpLayerTopDataArriveRfcCore.acksNew_false_of_ne_process _ _ _ hne) (by simp))
   case hold_start =>
     exact (old.hold_start.arrival hag hlog (fun echo => hne echo.1) (by simp) (by simp)).of_same id
       rfl rfl rfl rfl ⟨rfl, rfl⟩ rfl

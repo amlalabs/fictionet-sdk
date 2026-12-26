@@ -360,7 +360,7 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
     (host : UdpHostItems items) {history : PublicSourceHistory} {accepted : List PublicUdpOrdinalEntry}
     (runEq : history.ordinary = model.udp.ordinary ++ run)
     (logEq : history.log = model.udp.log ++ items.map (fun item => .model (PublicUdpHistoryItem.layerEvent item)))
-    (bootstraps : UdpBootstrapsKept model.accepted accepted)
+    (ledgerKept : UdpLedgerKept model.accepted accepted)
     (udp : PublicUdpReached p { before.sockets with udp := next } { model with udp := history, accepted := accepted })
     (terminal : ∀ {past}, UdpEndsRead model.accepted model.ended past →
       UdpEndsRead accepted model.ended (past ++ items.map PublicUdpHistoryItem.layerEvent))
@@ -377,7 +377,7 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, -⟩ := udpRan_seen_others (p := p) run items
   have follows : model.Follows (udpRanSeen run items) { model with udp := history, accepted } := by
     obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
-    constructor <;> try exact bootstraps
+    constructor <;> try exact ledgerKept
     all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       runEq, logEq]
   refine ⟨follows, .none follows rfl rfl rfl grows,
@@ -501,7 +501,7 @@ private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : P
       have there := public_bind_valid reached host (history := history)
         (accepted := model.accepted) rfl rfl (.refl _)
         ⟨rows'.carrier table aligned'.source_positions, ⟨q', tagged, advanced, aligned'⟩,
-          ⟨owing, ledger, owed.kept slotReport⟩, rooms⟩
+          ⟨owing, ledger, owed.kept slotReport⟩, rooms, reached.udp.order⟩
         (fun ended => ended.quiet quietItems) sizes
       exact ⟨_, _, .inr ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res, reply, rfl, rfl⟩, there⟩
     | Bound port =>
@@ -517,7 +517,8 @@ private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : P
         ⟨logged', q', tagged, advanced⟩
       have there := public_bind_valid reached host (history := history) (accepted := accepted)
         rfl rfl (.mapSource _ ((KeepsBootstraps.rechecked _ _ _).onRow slot))
-        ⟨rows'.carrier table positions, ⟨q', tagged, advanced, ordinal⟩, ⟨owing, ledger', owed'⟩, rooms⟩
+        ⟨rows'.carrier table positions, ⟨q', tagged, advanced, ordinal⟩, ⟨owing, ledger', owed'⟩, rooms,
+          UdpLedgerKept.order (.mapSource _ ((KeepsBootstraps.rechecked _ _ _).onRow slot)) reached.udp.order⟩
         (fun terminal => (frame terminal).2.2.2.2.2.1) sizes
       exact ⟨_, _, .inr ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res, reply, rfl, rfl⟩, there⟩
 

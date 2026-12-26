@@ -68,6 +68,7 @@ theorem wake_by_resend (rel : TcpRel mem laws config key cookieKey deviceMtu s l
         (c.agreed.sndShift = 0 ∧ (ourSyns (proj (entries log))).any (·.wsValues.isEmpty) = true)) :
     (∃ k e, (entries log)[k]? = some e ∧
       TcpLayerTimerStart.startsTimer c.agreed ((entries log).take k) y e ∧
+      TcpLayerTimerStart.StillRuns c.agreed (entries log) k e ∧
       (w.val : Rat) ≤ e.time + TcpLayerRtoWhole.wholeRto tcpEndpointConfig.rto c.agreed
         ((entries log).take (reactionEnd (entries log) k))) ∨
       PutOff mem s nm := by

@@ -49,7 +49,7 @@ theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (c
   case pollDelay ran => exact still (congrArg (·.stack) (PollDelayRead.of_run ran).2)
   case setRoutes ran => exact still (set_routes_frame ran).1
   case setIpAddrs ran =>
-    rcases set_ip_addrs_made ran with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, takes, same⟩
+    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨-, -, same⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, takes, same⟩
     · exact still (congrArg (·.stack) same)
     rcases takes with ⟨-, rfl, rfl⟩ | ⟨-, configured⟩
     · subst same; exact held
@@ -59,7 +59,7 @@ theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (c
       subst same
       cases applied <;> (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj made; exact kept)
   case setAnyIp ran =>
-    obtain ⟨_, set, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, set, ran⟩ := Library.bind_ok_inv (StackEffect.set_any_ip_ran ran).1
     obtain ⟨link, ip, -⟩ := copied_preserves_layers ran
     change PutOffWaits _ (Stack.link _) (Stack.ip _)
     rw [link, ip]

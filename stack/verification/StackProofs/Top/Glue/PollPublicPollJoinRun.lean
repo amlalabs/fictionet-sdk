@@ -212,14 +212,14 @@ theorem publicStepSeen_follows (dev : ∀ o ∈ shown, o.ofDevice) {m : PublicMo
     {accepted : List PublicUdpOrdinalEntry}
     {owed : IpOwedPoint p.R p.MB}
     (nextRun : next.ordinary = m.udp.ordinary ++ ordinary) (nextLog : next.log = m.udp.log ++ log)
-    (bootstraps : UdpBootstrapsKept m.accepted accepted) :
+    (ledgerKept : UdpLedgerKept m.accepted accepted) :
     m.Follows Shown { m with
       linkLog := m.linkLog ++ linkLog, linkEvents := m.linkEvents ++ link, ipLog := m.ipLog ++ ipLog
       ipEvents := m.ipEvents ++ ip, tcpLog := m.tcpLog ++ tcpLog, tcpEvents := m.tcpEvents ++ tcp, udp := next
       accepted, ended := m.ended ++ ends, owed } := by
   constructor
   · rfl
-  all_goals try exact bootstraps
+  all_goals try exact ledgerKept
   all_goals try first | rw [nextRun] | rw [nextLog]
   all_goals
     congr 1; symm; read_shown
@@ -288,7 +288,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       cameNet, downNet, outNet,
     _⟩ := reached
   obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨ordinary, nextRun, _⟩, nextLog, quiet, crossing, ledger, owes, read_,
-    logged, st, aligned, bootstraps, noUdpCall⟩ := udpSince
+    logged, st, aligned, ledgerKept, noUdpCall⟩ := udpSince
   have settled : losts netCrossed = [] := by
     rcases held with none_ | ⟨⟨t, n, b, t', run⟩, -⟩
     · exact none_
@@ -319,7 +319,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       ipEvents := m.ipEvents ++ ip, tcpLog := m.tcpLog ++ tcpLog, tcpEvents := m.tcpEvents ++ tcp, udp := next
       accepted, ended := m.ended ++ ends, owed := ⟨after.ifaceState.stack.ip⟩ },
     publicStepSeen shown linkLog link ipLog ip tcpLog tcp ordinary log ends,
-    publicStepSeen_follows dev nextRun nextLog bootstraps,
+    publicStepSeen_follows dev nextRun nextLog ledgerKept,
     ?_, ?_, ?_, ?_, ?_, frame.limit,
     ⟨.of_normal frame.changed (congrArg (·.addressing) frame.context)
       (by rw [publicStepSeen_ipSteps dev]; exact ipRel.2.extract)
@@ -350,7 +350,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
     · exact frame.lower at_.lower ⟨linkRel.1.1, ipRel.1, ipNow⟩ linkRel.1.2.extract inner.records ipRel.2.extract arp
     · unfold PublicTcpReached; rw [frame.synced.tcp_at_mtu]; exact tcpRel
     · exact ⟨PublicSourceHistory.OnRows.carrier ⟨logged, q, tagged, st⟩ frame.table aligned.source_positions,
-        ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms⟩
+        ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms, ledgerKept.order at_.udp.order⟩
     · exact ⟨⟨linkKept, ipRel.1.kept, LinkedRecords.append at_.crossed.lower.linked inner.records⟩, ipRel.1.kept,
         tcpRel.1.1, st.kept.toKept,
         _, _, by rw [nextLog]; exact wasCrossing.append crossing, at_.endsRead nextLog aligned wasRead read_,

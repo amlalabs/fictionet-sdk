@@ -14,12 +14,18 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {before after : p.State} {model : PublicModel p}
 
-/-- A call that shows nothing: the same model, and a device nobody called. -/
+/-- A run that shows nothing: the same model, and a device without a call. -/
+theorem PublicStepValid.nothing {onDevice : List (PublicDeviceEvent p.D) → Prop}
+    {onIp : List (IpStepMade p.R p.MB p.TransportTurn) → Prop} (device : onDevice []) (ip : onIp []) :
+    PublicStepValid p before onDevice onIp model model [] :=
+  .stepless (.refl model) device ip rfl rfl rfl List.prefix_rfl rfl (fun _ here => nomatch here)
+    (fun _ here => nomatch here) (fun _ here => nomatch here)
+
+/-- A call that shows nothing. -/
 theorem PublicCall.Valid.quiet (call : PublicCall p before after) (device : call.DeviceCalls [])
     (ip : call.IpSteps []) :
     call.Valid p model model [] :=
-  .stepless (.refl model) device ip rfl rfl rfl List.prefix_rfl rfl (fun _ here => nomatch here)
-    (fun _ here => nomatch here) (fun _ here => nomatch here)
+  .nothing device ip
 
 theorem PublicCall.Steps.quiet {call : PublicCall p before after} (device : call.DeviceCalls [])
     (reached : PublicReached p after model) (ip : call.IpSteps [] := by exact rfl) : call.Steps model :=
@@ -28,7 +34,7 @@ theorem PublicCall.Steps.quiet {call : PublicCall p before after} (device : call
 /-- The UDP part reads the UDP table alone. -/
 theorem PublicUdpReached.withTcp {sockets : p.Sockets} (udp : PublicUdpReached p sockets model) (tcp : p.TcpTable) :
     PublicUdpReached p { sockets with tcp } model :=
-  ⟨⟨udp.carrier.rows, udp.carrier.table, udp.carrier.eligible, udp.carrier.aligned⟩, udp.aligned, udp.ledger, udp.rooms⟩
+  ⟨⟨udp.carrier.rows, udp.carrier.table, udp.carrier.eligible, udp.carrier.aligned⟩, udp.aligned, udp.ledger, udp.rooms, udp.order⟩
 
 /-- A call on the TCP table that leaves the TCP layer as it was. -/
 theorem PublicReached.tcpFacade (reached : PublicReached p before model) {next : p.TcpTable}
@@ -49,8 +55,8 @@ theorem PublicReached.udpFacade (reached : PublicReached p before model) {next :
   lower := reached.lower
   tcp := reached.tcp
   udp := by
-    obtain ⟨⟨⟨logged, q, tagged, st⟩, _, eligible, aligned⟩, sends, ledger, _⟩ := reached.udp
-    refine ⟨⟨⟨logged, q, tagged, ?_⟩, table, ?_, aligned⟩, ?_, ?_, rooms⟩
+    obtain ⟨⟨⟨logged, q, tagged, st⟩, _, eligible, aligned⟩, sends, ledger, _, order⟩ := reached.udp
+    refine ⟨⟨⟨logged, q, tagged, ?_⟩, table, ?_, aligned⟩, ?_, ?_, rooms, order⟩
     · simpa only [layer] using st
     · simpa only [layer] using eligible
     · simpa only [layer] using sends
@@ -74,7 +80,7 @@ theorem PublicReached.sameStack (reached : PublicReached p before model) {next :
       | simpa only [stack, now, mtu]
       | exact installed.of_same (by rw [stack]; exact .refl _)
   tcp := reached.tcp
-  udp := ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
+  udp := { reached.udp with }
   crossed := reached.crossed
   synced := reached.synced
   linkLeft := reached.linkLeft

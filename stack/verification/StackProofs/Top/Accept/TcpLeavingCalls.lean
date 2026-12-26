@@ -167,6 +167,11 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
     cases call with
     | poll | pollIngressSingle | pollEgress | pollMaintenance => cases isPoll
     | syncSockets _ ran => exact moved (sync_sockets_polled ran)
+    | setAnyIp _ _ _ ran => exact moved (sync_sockets_polled (StackEffect.set_any_ip_ran ran).2.2)
+    | setIpAddrs _ _ _ _ ran =>
+      obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+      · exact kept
+      · exact moved (sync_sockets_polled syncs)
     | learnNeighbour4 _ _ _ _ ran => exact moved (unblocked_polled (stack_learn_neighbour4_told ran).2)
     | addTcp _ _ ran => exact kept.add_tcp entries ran
     | removeTcp _ _ _ _ ran => exact kept.remove_tcp ran

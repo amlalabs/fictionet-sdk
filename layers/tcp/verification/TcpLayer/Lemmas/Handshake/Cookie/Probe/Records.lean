@@ -433,7 +433,8 @@ theorem probe_records {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws
           refine ⟨fun _ _ => ?_,
             fun _ deferred => (nomatch hnone0.symm.trans deferred)⟩
           refine TimerFrom.set (row := c0) (now := eff.val) log ?_
-            (Nat.le_of_eq (ctx.op.synAckAt.trans ctx.op.ackAt).symm) rfl (fun _ member => nomatch member) (by rw [rtt]; exact whole) ?_
+            (Nat.le_of_eq (ctx.op.synAckAt.trans ctx.op.ackAt).symm) rfl (fun _ member => nomatch member)
+            (.inr fun _ _ member => nomatch member) (by rw [rtt]; exact whole) ?_
           · refine ⟨TcpLayerCookieTrace.s_rst sh, ?_⟩
             rw [hunaq, TcpLayerTopRowRecoveryKarnOnce.occupies_iff, UInt32.sub_self]
             simp [Segment.segLen, TcpLayerCookieTrace.s_syn sh]

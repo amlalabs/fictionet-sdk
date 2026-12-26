@@ -37,8 +37,8 @@ theorem PublicCall.steps_listed {before after : p.State} (call : PublicCall p be
   | pollEgress _ _ _ ran => exact (poll_egress_steps ran).imp fun _ made => made.1
   | pollIngressSingle _ _ _ ran => exact (poll_ingress_single_steps ran).imp fun _ made => made.1
   | pollMaintenance _ _ _ ran => exact (poll_maintenance_steps ran).imp fun _ made => made.1
-  | setIpAddrs _ _ _ ran =>
-    rcases set_ip_addrs_made ran with ⟨refused, -, -⟩ | ⟨addrs, v4, n4, v6, n6, routing, _, listed, split, fits, routed, taken, -⟩
+  | setIpAddrs _ _ _ _ ran =>
+    rcases set_ip_addrs_made (StackEffect.set_ip_addrs_ran ran).1 with ⟨refused, -, -⟩ | ⟨addrs, v4, n4, v6, n6, routing, _, listed, split, fits, routed, taken, -⟩
     · exact ⟨[], Or.inl ⟨refused, rfl⟩⟩
     · rcases taken with ⟨holds, -, -⟩ | ⟨other, -⟩
       · exact ⟨[], Or.inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed, .inl ⟨holds, rfl⟩⟩⟩

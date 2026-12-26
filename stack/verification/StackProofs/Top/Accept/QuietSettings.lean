@@ -42,38 +42,6 @@ theorem QuietTransports.no_items (quiet : QuietTransports seen) {items : List Ud
 
 theorem QuietTransports.nil : QuietTransports (p := p) [] := .of_nothing rfl rfl rfl
 
-private theorem quiet_configuration (link : List LinkConfigEv) (ip : List IpNativeRoutedEv) :
-    QuietTransports (p := p) (configurationSeen link ip) :=
-  let ⟨_, _, _, _, tcpSteps, tcps, _, udps, _⟩ := configurationSeen_reads link ip
-  .of_nothing tcpSteps tcps udps
-
-private theorem quiet_of_setting (sets : setsInterface (shownBy call) = true) (named : call.SettingOf m next seen) :
-    QuietTransports seen := by
-  cases call with
-  | setHardwareAddr => rcases named with ⟨_, _, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact .of_nothing rfl rfl rfl
-  | setIpAddrs =>
-    rcases named with ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩⟩
-    · exact .nil
-    · exact .nil
-    · exact quiet_configuration _ _
-  | learnNeighbour4 =>
-    obtain ⟨_, _, _, rfl⟩ := named
-    apply QuietTransports.of_nothing <;> simp [PublicObservation.tcpSteps, PublicObservation.tcps,
-      PublicObservation.udps, List.filterMap_map]
-  | setReassemblyTimeout =>
-    obtain ⟨_, rfl⟩ := named
-    apply QuietTransports.of_nothing <;> simp [lowerSeen, PublicObservation.tcpSteps, PublicObservation.tcps,
-      PublicObservation.udps, List.filterMap_map]
-  | syncSockets =>
-    rcases named with ⟨_, _, rfl⟩ | ⟨_, _, _, _, tcpSteps, tcps, _, silent⟩
-    · exact .nil
-    · exact ⟨tcpSteps, tcps, silent⟩
-  | _ =>
-    first
-      | exact (named : False).elim
-      | (obtain ⟨_, rfl⟩ := named
-         exact quiet_configuration _ _)
-
 theorem quiet_of_saw (sets : setsInterface (shownBy call) = true) (saw : call.Saw m next seen) :
     QuietTransports seen := by
   have noPoll : call.isPoll = false := by cases call <;> first | rfl | exact nomatch sets
@@ -81,7 +49,7 @@ theorem quiet_of_saw (sets : setsInterface (shownBy call) = true) (saw : call.Sa
   · exact .nil
   · cases call <;> first | exact (named : False).elim | exact nomatch sets
   · cases call <;> first | exact (named : False).elim | exact nomatch sets
-  · exact quiet_of_setting sets named
+  · exact ⟨named.quiet.tcpSteps, named.quiet.tcps, named.quiet.udpSilent⟩
   · cases call <;> first | exact (named : False).elim | exact nomatch sets
 
 #print axioms quiet_of_saw

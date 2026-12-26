@@ -26,7 +26,7 @@ variable {p : PublicProfile}
 
 theorem PublicUdpReached.clocked {sockets : p.Sockets} {m : PublicModel p} (reached : PublicUdpReached p sockets m)
     (now : U64) : PublicUdpReached p (clockedSockets sockets now) m :=
-  ⟨reached.carrier.clocked now, reached.aligned, reached.ledger, reached.rooms⟩
+  { reached with carrier := reached.carrier.clocked now }
 
 theorem PublicReached.clocked {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) (now : U64) :
     PublicReached p (state.withSockets (clockedSockets state.sockets now)) m :=

@@ -573,7 +573,8 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
         rw [List.mem_singleton.mp member]
         rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl)
       (fun f => ⟨state ▸ f.1, fun t => f.2 (state.trans t)⟩) (by rw [send]) (by rw [send])
-      (by rw [retrans]) (by rw [retrans]) retransmit (by rw [rtt]))
+      (by rw [retrans]) (by rw [retrans]) retransmit (by rw [rtt])
+      (.of_quiet fun _ _ member => TcpLayerTopRowRecovery.not_received (quiet _ member) _ _ rfl))
     (holdStart := fun o => o.of_append agreed log (·.quiet fun _ _ member =>
         TcpLayerTopRowRecovery.not_received (quiet _ member) _ _ rfl)
       (fun x member => by

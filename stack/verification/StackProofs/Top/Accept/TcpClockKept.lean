@@ -25,6 +25,11 @@ theorem tcpTable_kept {p : PublicProfile} {before after : p.State} (call : Publi
   cases call with
   | poll | pollIngressSingle | pollEgress | pollMaintenance => simp [polls, shownBy] at other
   | syncSockets _ ran => exact (sync_sockets_leaves (.refl _)).of_run ran
+  | setAnyIp _ _ _ ran => exact (sync_sockets_leaves (.refl _)).of_run (StackEffect.set_any_ip_ran ran).2.2
+  | setIpAddrs _ _ _ _ ran =>
+    obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    · exact .refl _
+    · exact (sync_sockets_leaves (.refl _)).of_run syncs
   | learnNeighbour4 _ _ _ _ ran => exact learn_neighbour4_leaves ran
   | addTcp _ _ ran => exact (add_tcp_leaves (.refl _)).of_run ran
   | removeTcp _ _ _ _ ran => exact (remove_tcp_leaves (.refl _)).of_run ran
@@ -48,7 +53,7 @@ theorem tcpTable_kept {p : PublicProfile} {before after : p.State} (call : Publi
   | removeUdp _ _ _ _ ran => exact (remove_udp_leaves (.refl _)).of_run ran
   | permitBootstrap _ _ _ _ ran => exact (permit_ipv4_bootstrap_leaves (.refl _)).of_run ran
   | endBootstrap _ _ _ _ ran => exact (end_ipv4_bootstrap_leaves (.refl _)).of_run ran
-  | pollAt | pollDelay | setIpAddrs | setRoutes | setAnyIp | joinGroup4 | joinGroup6 | leaveGroup4
+  | pollAt | pollDelay | setRoutes | joinGroup4 | joinGroup6 | leaveGroup4
   | leaveGroup6 | setReceiveLimit | setReassemblyTimeout | setHardwareAddr | drawPort | sourceFor
   | directedBroadcast | deviceIpMtu | readNow | readAddressing | readIpAddrs | readRoutes | readHardwareAddr
   | readMedium | readReceiveLimit | readReassemblyTimeout | readAnyIp | hasGroup4 | hasGroup6 | udpMaxSizes
