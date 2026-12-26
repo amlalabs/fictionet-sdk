@@ -904,10 +904,8 @@ theorem sim_step_routerExpires {c : _root_.Link.Calls.Config} {dom rdom : List I
   · exact
       { dom_nodup := si.dom_nodup, dom_valid := si.dom_valid, arp_owed_nil := si.arp_owed_nil
         clock_le := le_refl _, ipv6_enabled := si.ipv6_enabled, missed_false := rfl
-        not_overdue := fun hod => hnod_next
-          (_root_.Link.Calls.overdue_of_routers_sub c q.nd next_t
-            (fun x => if x = r then none else q.nd.routers x) (q.nd.dest.dropRouter r)
-            (fun a dd h => hsub a dd h) hod)
+        not_overdue := fun ⟨on, late⟩ => hnod_next ⟨on, late.imp_right (Or.imp_right (Or.imp_right (Or.imp_right
+          fun ⟨a, dd, listed, over⟩ => ⟨a, dd, hsub a dd listed, over⟩)))⟩
         transmits_one := si.transmits_one, bareIp_false := si.bareIp_false, mtu_bounds := si.mtu_bounds
         own_nodup := si.own_nodup, own_valid := si.own_valid, dad_inv := si.dad_inv
         cache_dom := si.cache_dom, cache_link := si.cache_link, sent_le := si.sent_le

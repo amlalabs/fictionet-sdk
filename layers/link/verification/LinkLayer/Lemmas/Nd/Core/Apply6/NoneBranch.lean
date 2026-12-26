@@ -778,7 +778,7 @@ theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                 · rw [List.getElem_set_ne (Ne.symm hja)] at hnz ⊢
                   obtain ⟨ha, hb⟩ := d3 _ (List.getElem_mem (by simpa using hj)) hnz
                   refine ⟨by rw [hs2_keep.due]; exact ha, fun hwn => ?_⟩
-                  rw [hs2_keep.due, hrt]
+                  rw [hs2_keep.due, nsDueAt_congr (by rw [hs'_nd]) (by rw [hs'_nd]) hrt]
                   exact hb hwn))
     · -- `at0 = 8`: `address` not in cache, `after1 = none`, return `s2` unchanged!
       have hat0_8 : at0.val = 8 := by have : ¬ (at0.val < 8) := fun h => hlt h; omega
